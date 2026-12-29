@@ -55,7 +55,7 @@ const facts = (s: MoneySource) => Object.fromEntries(one(s).facts.map((f) => [f.
   eq("at the start", read(add("Oakline Foods", { ...base, payments: "start" })).once, "12000 0 0 0 0 0");
   eq("half and half", read(add("Oakline Foods", { ...base, payments: "half" })).once, "6000 0 6000 0 0 0");
   eq("at the end, said or not, is the agreement as it always was", [add("Oakline Foods", { ...base, payments: "end" }).clients[0].terms[0].payments, read(add("Oakline Foods", base)).once], [undefined, "0 0 12000 0 0 0"]);
-  eq("payments that don't add up are said", no({ ...base, payments: [{ on: START, amount: 4000 }, { on: "2027-04-15", amount: 5000 }] }), "payments: The payments add up to $9,000, and the project is $12,000.");
+  eq("payments that don't add up are said", no({ ...base, payments: [{ on: START, amount: 4000 }, { on: "2027-04-15", amount: 5000 }] }), "payments: The payments must add up to $12,000. They add up to $9,000.");
   eq("two left blank are asked for", no({ ...base, payments: [{ on: START }, { on: "2027-04-15" }] }), "payments: Type how much each payment is.");
   eq("a payment needs its day", no({ ...base, payments: [{ on: "", amount: 12000 }] }), "payments: Pick a day for each payment.");
   eq("paid at the start needs the start", no({ ...base, start: undefined, payments: "start" }), "start: Pick the day work starts.");
@@ -70,7 +70,7 @@ const facts = (s: MoneySource) => Object.fromEntries(one(s).facts.map((f) => [f.
   const larch = add("Larch Studio", { kind: "retainer", amount: 0, share: "10% of revenue", start: START });
   eq("Larch: a share alone saves, and counts nothing yet", read(larch), { committed: "0 0 0 0 0 0", forecast: "0 0 0 0 0 0", once: "0 0 0 0 0 0" });
   const v = one(larch);
-  eq("Larch: the page says what they pay in the member's own words", [v.type, v.pays, v.amount, v.sub, v.optOut, v.committedTo], ["Commission", "10% of revenue", "10% of revenue", "10% of revenue, month to month", null, null]);
+  eq("Larch: the page says what they pay in the member's own words", [v.type, v.pays, v.amount, v.sub, v.optOut, v.committedTo], ["Commission", "10% of revenue", "10% of revenue", "10% of revenue", null, null]);
   const about = tap(larch, { op: "setTerm", client: larch.clients[0].id, term: larch.clients[0].terms[0].id, set: { shareAbout: "$2,500" } });
   eq("Larch: with about how much, it is forecast and never committed", about.ok && read(about.source), { committed: "0 0 0 0 0 0", forecast: "2500 2500 2500 2500 2500 2500", once: "0 0 0 0 0 0" });
   check("Larch: no sentence says $0", !/\$0\b/.test(flat({ ...moneyPage(larch), source: null, now: null, tiles: null, goal: null, months: null })), flat({ ...moneyPage(larch), source: null, now: null, tiles: null, goal: null, months: null }).match(/.{80}\$0\b.{40}/g));
@@ -84,7 +84,7 @@ const facts = (s: MoneySource) => Object.fromEntries(one(s).facts.map((f) => [f.
   eq("Maple: the fee counts as it does without the share", read(maple), read(add("Maple Works", fee)));
   const mapleAbout = add("Maple Works", { ...fee, share: "10% of revenue", shareAbout: 1200 });
   eq("Maple: with about how much, that is on top in the forecast alone", read(mapleAbout), { committed: "5000 5000 5000 0 0 0", forecast: "1200 1200 1200 6200 6200 6200", once: "0 0 0 0 0 0" });
-  eq("Maple: said on the client", facts(mapleAbout)["On top"], "10% of revenue, about $1,200 a month");
+  eq("Maple: said on the client", facts(mapleAbout)["On top"], "10% of revenue (about $1,200 a month)");
   eq("an estimate needs what it is of", no({ ...fee, shareAbout: 1200 }), "share: Type what they pay on top first.");
 }
 /* ---------- 3. one opt-out day ---------- */
@@ -105,27 +105,27 @@ const facts = (s: MoneySource) => Object.fromEntries(one(s).facts.map((f) => [f.
 {
   const nettle = add("Nettle Bio", { kind: "hourly", amount: 150, hours: "unsure", start: START });
   eq("Nettle: hours not known save, and count nothing", read(nettle), { committed: "0 0 0 0 0 0", forecast: "0 0 0 0 0 0", once: "0 0 0 0 0 0" });
-  eq("Nettle: said so", [one(nettle).sub, facts(nettle)["Usual hours"], one(nettle).optOut], ["$150 an hour, hours not known yet, month to month", "Not known yet", null]);
+  eq("Nettle: said so", [one(nettle).sub, facts(nettle)["Usual hours"], one(nettle).optOut], ["$150 an hour", "Not known yet", null]);
   const set = (t: TermInput) => tap(nettle, { op: "setTerm", client: nettle.clients[0].id, term: nettle.clients[0].terms[0].id, set: t });
   const filled = set({ hours: 20 });
   eq("Nettle: filled in later, they count", filled.ok && [read(filled.source).forecast, filled.source.clients[0].terms[0].unsure], ["3000 3000 3000 3000 3000 3000", ["notice"]]);
   const most = add("Nettle Bio", { kind: "hourly", amount: 150, hours: 40, hoursAre: "most", start: START });
-  eq("at most: forecast up to there, and said as the most", [read(most).forecast, one(most).sub, facts(most)["Most hours"]], ["6000 6000 6000 6000 6000 6000", "$150 an hour, up to 40 hours a month, month to month", "40 a month"]);
+  eq("at most: forecast up to there, and said as the most", [read(most).forecast, one(most).sub, facts(most)["Most hours"]], ["6000 6000 6000 6000 6000 6000", "$150 an hour for up to 40 hours a month", "40 a month"]);
   const week = add("Nettle Bio", { kind: "hourly", amount: 150, hours: 10, hoursPer: "week", start: START });
-  eq("ten hours a week", [read(week, 2).forecast, one(week).sub], ["6500 6500", "$150 an hour, about 10 hours a week, month to month"]);
+  eq("ten hours a week", [read(week, 2).forecast, one(week).sub], ["6500 6500", "$150 an hour for about 10 hours a week"]);
   eq("typed with its own time, it says itself what it is for", read(add("Nettle Bio", { kind: "hourly", amount: 150, hours: "10 a week", hoursPer: "week", start: START }), 2).forecast, "6500 6500");
   const job = add("Nettle Bio", { kind: "hourly", amount: 150, hours: 40, hoursPer: "job", hoursAre: "most", start: START, until: "2027-04-30" });
   eq("hours for the whole job are shared over its months, and then it is over", [read(job).forecast, one(job).terms[0].rows.find((r) => r.field === "hours")], ["3000 3000 0 0 0 0", { field: "hours", label: "Hours", value: "up to 40 hours in all" }]);
-  eq("no more hours than a week has", no({ kind: "hourly", amount: 150, hours: 200, hoursPer: "week" }), "hours: Type 168 hours or fewer: a week has no more.");
+  eq("no more hours than a week has", no({ kind: "hourly", amount: 150, hours: 200, hoursPer: "week" }), "hours: Type 168 hours or fewer.");
   eq("hours left out are asked for, as ever", no({ kind: "hourly", amount: 150 }), "hours: Type the hours in a usual month, like 25.");
 }
 /* ---------- 5. another first payment ---------- */
 {
   const kelp = add("Kelp Marine", { kind: "retainer", amount: 9000, start: "2027-03-10", first: { amount: 3000, full: "2027-03-24" }, months: 3, then: "ends" });
   eq("Kelp: one entry is a part month and three full ones", [read(kelp).committed, kelp.clients[0].terms[0].until], ["12000 9000 9000 0 0 0", "2027-06-23"]);
-  eq("Kelp: said on the client", facts(kelp)["First payment"], "$3,000, then full months from March 24");
+  eq("Kelp: said on the client", facts(kelp)["First payment"], "$3,000 until full months start on March 24");
   eq("a first payment of another size", read(add("Kelp Marine", { kind: "retainer", amount: 9000, start: START, first: { amount: 12000 }, months: 3, then: "ends" })).committed, "12000 9000 9000 0 0 0");
-  eq("full months start after the first day", no({ kind: "retainer", amount: 9000, start: START, first: { amount: 1, full: START } }), "first: Pick a day after March 1, the first day of work.");
+  eq("full months start after the first day", no({ kind: "retainer", amount: 9000, start: START, first: { amount: 1, full: START } }), "first: Pick a day after March 1.");
 }
 /* ---------- 6. hours that can be cut, and a line to remember ---------- */
 {

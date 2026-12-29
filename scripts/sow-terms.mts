@@ -20,14 +20,14 @@ The project fee is $12,000, paid as $4,000 on March 1, 2027, $5,000 on April 15,
 Client: Iris Health
 The fee is $7,000 a month. The term runs from March 1, 2027 to August 31, 2027 and then ends.
 The Client may opt out once, by April 18, 2027.
-= client: Iris Health | amount: $7,000 a month | start: March 1, 2027 | until: August 31, 2027 | early: Once, by April 18 | then: Ends
+= client: Iris Health | amount: $7,000 a month | start: March 1, 2027 | until: August 31, 2027 | early: Once by April 18 | then: Ends
 ? signed
 == firstpay
 # Statement of Work
 Client: Kelp Marine
 The fee is $9,000 a month, starting March 10, 2027, month to month. Either party may end it with 30 days' notice.
 The first payment, for March 10 to March 23, 2027, is $3,000. Full months start March 24, 2027.
-= client: Kelp Marine | amount: $9,000 a month | first: $3,000, then full months from March 24 | start: March 10, 2027 | until: Month to month | notice: 30 days
+= client: Kelp Marine | amount: $9,000 a month | first: $3,000 until full months start on March 24 | start: March 10, 2027 | until: Month to month | notice: 30 days
 ? signed
 == onlyshare
 # Statement of Work
@@ -81,7 +81,7 @@ Everything above is in the retainer.
 Client: Harborline Data
 Billing Rate: $150/hr (Not to exceed 20 hours a month)
 Start date: March 1, 2027, month to month with 30 days' notice.
-= client: Harborline Data | amount: $150 an hour, up to 20 hours a month | start: March 1, 2027 | until: Month to month | notice: 30 days
+= client: Harborline Data | amount: $150 an hour for up to 20 hours a month | start: March 1, 2027 | until: Month to month | notice: 30 days
 ? signed
 == signline
 # Statement of Work
@@ -162,7 +162,7 @@ Optional: $8,000 per month from April 15, 2027 for ongoing support.
 Client: Coppervale Health
 The fee is $4,000 a month from March 1, 2027 to May 31, 2027, then month to month.
 The Client may opt out once, by May 31, 2027. After that either party may end it with 30 days' notice.
-= client: Coppervale Health | amount: $4,000 a month | start: March 1, 2027 | until: May 31, 2027 | early: Once, by May 31 | then: Month to month | notice: 30 days
+= client: Coppervale Health | amount: $4,000 a month | start: March 1, 2027 | until: May 31, 2027 | early: Once by May 31 | then: Month to month | notice: 30 days
 ? signed
 == split
 # Statement of Work
@@ -176,9 +176,9 @@ Start date: March 1, 2027. End date: May 28, 2027.
 == weekly
 # Statement of Work
 Client: Kestrel Bio
-Rate: $150 an hour, about 10 hours a week.
+Rate: $150 an hour for about 10 hours a week.
 Start date: March 1, 2027, month to month with 30 days' notice.
-= client: Kestrel Bio | amount: $150 an hour, about 10 hours a week | start: March 1, 2027 | until: Month to month | notice: 30 days
+= client: Kestrel Bio | amount: $150 an hour for about 10 hours a week | start: March 1, 2027 | until: Month to month | notice: 30 days
 ? signed
 == nohours
 # Statement of Work

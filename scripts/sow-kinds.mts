@@ -1215,7 +1215,7 @@ export const KINDS_WANT: Record<string, string[]> = {
   "X7": ["client: Birchwell Software | amount: $11,000 a month | start: January 1, 2027 | until: December 31, 2027 | notice: 30 days ? then early signed"],
   "X8": ["client: Alderbrook Labs | also: $5,000 | amount: $7,000 a month | start: February 1, 2027 | until: July 31, 2027 | then: Renews for 6 months | notice: 30 days ? early signed"],
   "X9": ["client: Dunmere Freight | amount: $6,000 a month | steps: $7,000 a month | steps1: $8,000 a month | start: January 2027 | until: December 31, 2027 ? then early signed"],
-  "X10": ["client: Millbrook AI | amount: $210 an hour, up to 60 hours a month | start: January 25, 2027 | until: April 30, 2027 | early: With 7 days' notice | notice: 7 days ? then signed"],
+  "X10": ["client: Millbrook AI | amount: $210 an hour for up to 60 hours a month | start: January 25, 2027 | until: April 30, 2027 | early: With 7 days' notice | notice: 7 days ? then signed"],
   "X11": ["client: ? | amount: $4,500 a month | start: February 8, 2027 | early: With 30 days' notice, from May 8 | notice: 30 days ? name until signed"],
   "X12": ["client: Larkfield Energy Services | amount: $8,500 a month | start: February 1, 2027 | until: January 31, 2028 | early: With 60 days' notice | notice: 60 days ? then signed"],
   "X13": ["client: Coppervale Health | start: January 11, 2027 | until: May 30, 2027 | early: With 14 days' notice | notice: 14 days ? amount then signed"],

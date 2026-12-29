@@ -216,7 +216,7 @@ The project costs $20,000 and starts on January 4, 2027.
 Vera Tran for Norwood Dental
 My fee is $205 an hour. Never more than 60 hours a month.
 We start on Monday, January 4, 2027.
-= client: Norwood Dental | amount: $205 an hour, up to 60 hours a month | start: January 4, 2027
+= client: Norwood Dental | amount: $205 an hour for up to 60 hours a month | start: January 4, 2027
 ? until | then | early | notice | signed
 == title
 # Statement of work
@@ -320,9 +320,9 @@ The engagement starts on January 4, 2027 and runs for six months.
 ? then | early | notice | signed
 == capped2
 Client: Norwood Dental
-The rate is $200 an hour, up to 30 hours a month.
+The rate is $200 an hour for up to 30 hours a month.
 The engagement starts on January 4, 2027 and runs for six months.
-= client: Norwood Dental | amount: $200 an hour, up to 30 hours a month | start: January 4, 2027 | until: July 3, 2027
+= client: Norwood Dental | amount: $200 an hour for up to 30 hours a month | start: January 4, 2027 | until: July 3, 2027
 ? then | early | notice | signed
 == recent
 # Proposal for Norwood Dental
@@ -703,7 +703,7 @@ Date: December 20, 2026
 Client: Norwood Dental
 $6,000 per month. January is prorated to $5,400 because work starts January 4, 2027.
 = client: Norwood Dental | amount: $6,000 a month | start: January 4, 2027
-? until | then | early | notice | first [$5,400, then full months from February 1 / $5,400 / No, the same] | signed
+? until | then | early | notice | first [$5,400 until full months start on February 1 / $5,400 / No, the same] | signed
 == freeweek
 Client: Norwood Dental
 Your first two weeks are free. After that the fee is $6,000 a month. We start on January 4, 2027.
@@ -881,7 +881,7 @@ A late fee of 1.5% a month applies after 30 days. Reports are due by January 31,
 Client: Norwood Dental
 Fee: $8,000 a month. The first invoice is $4,000 for the half month from January 18, 2027. The engagement ends July 31, 2027.
 = client: Norwood Dental | amount: $8,000 a month | start: January 18, 2027 | until: July 31, 2027
-? then | early | notice | first [$4,000, then full months from February 1 / $4,000 / No, the same] | signed
+? then | early | notice | first [$4,000 until full months start on February 1 / $4,000 / No, the same] | signed
 == equity
 Client: Norwood Dental
 Fee: $5,000 a month in cash and $3,000 a month in stock. Start: January 4, 2027. Term: 12 months.
@@ -1730,8 +1730,8 @@ Fee: $6,000 a month from January 4, 2027. This SOW covers a 12-month plan. The t
 ? notice | signed
 == hoursweek
 Client: Norwood Dental
-Rate: $200 an hour, about 10 hours a week, from January 4, 2027.
-= client: Norwood Dental | amount: $200 an hour, about 10 hours a week | start: January 4, 2027
+Rate: $200 an hour for about 10 hours a week, from January 4, 2027.
+= client: Norwood Dental | amount: $200 an hour for about 10 hours a week | start: January 4, 2027
 ? until | then | early | notice | signed
 == hoursrange
 Client: Norwood Dental
@@ -1740,8 +1740,8 @@ Rate: $200 an hour, 10 to 15 hours a week, from January 4, 2027.
 ? hours [10 hours a week / Not sure] | until | then | early | notice | signed
 == hoursupto
 Client: Norwood Dental
-Rate: $200 an hour, up to 40 hours a month, from January 4, 2027.
-= client: Norwood Dental | amount: $200 an hour, up to 40 hours a month | start: January 4, 2027
+Rate: $200 an hour for up to 40 hours a month, from January 4, 2027.
+= client: Norwood Dental | amount: $200 an hour for up to 40 hours a month | start: January 4, 2027
 ? until | then | early | notice | signed
 == minweek
 Client: Norwood Dental
@@ -2276,7 +2276,7 @@ Term: 24 months from February 1, 2027. Either side can end this with 14 days' no
 ? name [Millbrook AI] | amount [$2,500 a month] | then | signed
 == hourly1
 Juniper Field will pay $225 per hour for time worked, up to 40 hours a month unless both sides agree to more in writing. Work begins February 1, 2027 and goes on until either party gives 14 days' notice.
-= client: ? | amount: $225 an hour, up to 40 hours a month | start: February 1, 2027 | until: Month to month | notice: 14 days
+= client: ? | amount: $225 an hour for up to 40 hours a month | start: February 1, 2027 | until: Month to month | notice: 14 days
 ? name [Juniper Field] | signed
 == advance1
 Client: Harborline Data
@@ -2286,7 +2286,7 @@ The fee is $27,000 per quarter in advance, which is $9,000 a month. Year one run
 == weekhours
 Client: Birchwell Software
 Ten hours a week at $200 an hour, starting February 1, 2027 and ending July 30, 2027. Invoiced every two weeks.
-= client: Birchwell Software | amount: $200 an hour, about 10 hours a week | start: February 1, 2027 | until: July 30, 2027
+= client: Birchwell Software | amount: $200 an hour for about 10 hours a week | start: February 1, 2027 | until: July 30, 2027
 ? then | early | notice | signed
 == ramp1
 Client: Alderbrook Labs
@@ -3495,7 +3495,7 @@ What it costs: $5,500 a month. The first invoice is prorated.
 How long: through the end of June, and then we decide together.
 How to stop: tell me a month before.
 = client: Norwood Dental | amount: $5,500 a month | start: January 11, 2027
-? until | then | early | notice | first [$3,726, then full months from February 1 / No, the same] | signed
+? until | then | early | notice | first [$3,726 until full months start on February 1 / No, the same] | signed
 == real3
 # Agreement
 between
@@ -3616,7 +3616,7 @@ By: ______________________
 Vera Tran
 Date: ____________________
 = client: Norwood Dental | amount: $7,400 a month | start: January 18, 2027 | until: January 17, 2028 | early: With 60 days' notice | notice: 60 days
-? then | first [$3,342, then full months from February 1 / No, the same] | signed
+? then | first [$3,342 until full months start on February 1 / No, the same] | signed
 == norm2
 # Fractional CFO services for Juniper Field
 Vera Tran, December 19, 2026
@@ -4360,7 +4360,7 @@ Kindly sign and return one copy.
 Yours sincerely,
 Vera Tran
 Accepted for Coppervale Health: Renee Oduya, January 8, 2027
-= client: Coppervale Health | amount: $10,500 a month | first: $4,742, then full months from February 1 | start: January 18, 2027 | until: July 17, 2027 | then: Renews for 3 months | notice: 30 days
+= client: Coppervale Health | amount: $10,500 a month | first: $4,742 until full months start on February 1 | start: January 18, 2027 | until: July 17, 2027 | then: Renews for 3 months | notice: 30 days
 ? early [No / Yes, 30 days' notice / Not sure] | signed
 == doc4
 # Proposal and SOW: sales leadership for Larkfield Energy
@@ -4438,7 +4438,7 @@ Pay: $165 an hour, billed every two weeks.
 First day: Tuesday, January 12, 2027.
 Last day: Friday, June 25, 2027, unless we both agree to more.
 Leaving early: one week's notice, either side.
-= client: Birchwell Software | amount: $165 an hour, about 10 hours a week | start: January 12, 2027 | until: June 25, 2027 | early: With 7 days' notice | then: Renews only if you both agree
+= client: Birchwell Software | amount: $165 an hour for about 10 hours a week | start: January 12, 2027 | until: June 25, 2027 | early: With 7 days' notice | then: Renews only if you both agree
 ? minHours [None] | signed
 == new3
 # Marketing leadership for Norwood Dental
@@ -4638,7 +4638,7 @@ Coppervale Health will pay Consultant $9,750 per month. January 2027 is prorated
 Either party may end this SOW on 45 days' written notice.
 Signed: Renee Oduya, CFO, Coppervale Health, January 5, 2027. Vera Tran, January 4, 2027.
 = client: Coppervale Health | amount: $9,750 a month | start: January 18, 2027 | until: December 31, 2027 | early: With 45 days' notice | notice: 45 days
-? then | first [$4,403, then full months from February 1 / No, the same] | signed
+? then | first [$4,403 until full months start on February 1 / No, the same] | signed
 == real2
 # Fractional CMO: terms for Kestrel Bio
 Thanks for the call last week. Here is the short version.
@@ -4717,7 +4717,7 @@ This Statement of Work ("SOW") is between Larkfield Energy Corp. ("Client") and 
 6. Ending this SOW. Client may end this SOW for any reason with 30 days' written notice. Consultant may end it with 60 days' written notice.
 7. Extension. The parties may extend this SOW by a signed amendment.
 = client: Larkfield Energy | amount: $13,200 a month | start: February 8, 2027 | until: August 6, 2027 | early: With 30 days' notice | notice: 30 days
-? then | first [$9,900, then full months from March 1 / No, the same] | signed
+? then | first [$9,900 until full months start on March 1 / No, the same] | signed
 == ord2
 # Terms for a fractional VP Marketing
 Company: Juniper Field Company
