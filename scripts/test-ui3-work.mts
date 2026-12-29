@@ -559,8 +559,8 @@ async function main() {
   const AI = /\b(insights?|leverag\w*|seamless\w*|empower\w*|actionable|supercharge\w*|synerg\w*|unlock (your|new|more|the power))\b/i;
   /** What the member did themselves in the invite window, never where Merlin got something. */
   const OWN_ACT: Record<string, string> = { "app/post/ui3/work/community/InviteSheet.tsx": "Sent on LinkedIn." };
-  /** A made-up client's own results on the example case study, and the shape of a result to type. Merlin says none of them. */
-  const RESULTS: Record<string, string[]> = { "app/post/ui3/work/evidence/cases/example.ts": ["18%", "31%"], "app/post/ui3/work/evidence/cases/Fields.tsx": ["90%"] };
+  /** A made-up client's own results on the example case study, the shape of a result to type, and the shape of a share of revenue to type from an agreement. Merlin says none of them. */
+  const RESULTS: Record<string, string[]> = { "app/post/ui3/work/evidence/cases/example.ts": ["18%", "31%"], "app/post/ui3/work/evidence/cases/Fields.tsx": ["90%"], "app/post/ui3/work/money/TermForm.tsx": ["10% of revenue"] };
   for (const f of files) {
     const src = readFileSync(f, "utf8");
     const rel = path.relative(ROOT, f);

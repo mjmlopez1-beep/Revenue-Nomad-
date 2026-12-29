@@ -13,18 +13,32 @@
  * is released. No card, email or banner says so: the policy itself does, and the Privacy policy row in Settings (lib/policy/words.ts).
  * The steps a member takes in Merlin (#steps on the page) are recorded for everyone from that day (lib/policy/steps.ts).
  *
+ * Version 1.13 (owner, Dec 29, 2026) is 1.12 with one part more: the files a member picks from Google Drive (lib/policy/uses.ts DRIVE),
+ * said before Drive is on for anyone (RN_GDRIVE). It starts for members who joined before it by the policy's own rule: a new version is
+ * posted with the day it starts before it takes effect (startOf). What 1.12 starts on January 1, 2027 stays on that day.
+ *
  * There was a version 1.8, with names in pods and in a member's own emails and without the steps part. It was never released, so nobody
  * agreed to it, and no page names it. In the code "1.8" marks what those words allow: a yes to 1.9 is a yes to that.
  */
 const RELEASED = "2026-12-29";
+/**
+ * The day a version starts for members who joined before it: the day after its release, so it is always posted before it takes
+ * effect, and never before 1.12 does.
+ */
+export const startOf = (released: string): string => {
+  const next = new Date(Date.parse(`${released}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+  return next > POLICY_112.starts ? next : POLICY_112.starts;
+};
+/** Version 1.12 and its two days: the day people who joined agreed to it from, and the day it starts for everyone before them. /privacy?v=1.12. */
+export const POLICY_112 = { version: "1.12", released: "2026-12-29", starts: "2027-01-01" } as const;
 export const POLICY = {
-  version: "1.12",
+  version: "1.13" as string,
   /** The day this version was released, and the day people who join agree to it from. The one date to set, in the commit that ships it. Never a day still to come, but for tomorrow while `live` is false: a release can pass midnight UTC (scripts/test-legal.mts). */
   released: RELEASED,
   /** False until the release is live. While it is, scripts/test-legal.mts fails once `released` is more than a day old. True in the next commit after. */
-  live: true as boolean,
-  /** The day it starts for members who joined before. Set by the owner, not counted from the release. */
-  starts: "2027-01-01" as string,
+  live: false as boolean,
+  /** The day it starts for members who joined before, counted from the release. */
+  starts: startOf(RELEASED),
   before: { version: "1.7", effective: "2026-12-15" },
 } as const;
 /**
@@ -38,7 +52,7 @@ export const POLICY_110 = { version: "1.10", starts: "2026-12-28" } as const;
 /** Version 1.11 and its day, the same way: /privacy?v=1.11 (lib/policy/uses111.ts has the words 1.12 changed). */
 export const POLICY_111 = { version: "1.11", starts: "2026-12-29" } as const;
 /** A version people joined with before the one of today, and can still read. */
-export const JOINED_WITH: readonly string[] = [POLICY_19.version, POLICY_110.version, POLICY_111.version];
+export const JOINED_WITH: readonly string[] = [POLICY_19.version, POLICY_110.version, POLICY_111.version, POLICY_112.version];
 
 /**
  * How long until something deleted is gone from every backup too, as the policy says it. True of the daily and weekly copies
@@ -46,14 +60,14 @@ export const JOINED_WITH: readonly string[] = [POLICY_19.version, POLICY_110.ver
  */
 export const BACKUPS_GONE_DAYS = 30;
 
-/** It has started for members who joined before it. */
-export const policyStarted = (today = new Date().toISOString().slice(0, 10)): boolean => today >= POLICY.starts;
+/** Today's version, or `v`, has started for members who joined before it. */
+export const policyStarted = (today = new Date().toISOString().slice(0, 10), v: { starts: string } = POLICY): boolean => today >= v.starts;
 
 /**
  * The Terms of Service: 1.6, what a member shares or publishes of a case study is theirs to answer for, and how a new version is
  * posted. It starts with Privacy 1.12.
  */
-export const TERMS = { version: "1.6", released: POLICY.released, starts: "2027-01-01" as string } as const;
+export const TERMS = { version: "1.6", released: POLICY_112.released as string, starts: POLICY_112.starts as string } as const;
 /** How Settings says a new version, in one line: the day it starts until that day, then the day it was updated. Both documents promise it. */
 export const versionLine = (v: { version: string; released: string; starts: string }, today = new Date().toISOString().slice(0, 10)): string =>
   today < v.starts ? `Version ${v.version} starts ${dayWords(v.starts)}.` : `Updated ${dayWords(v.released)}.`;

@@ -7,7 +7,7 @@
  *
  * Pure: no I/O and relative imports only, safe in the browser.
  */
-import { monthOf, monthsApart, plusDays, renewsFor } from "./money";
+import { monthHours, monthOf, monthsApart, plusDays, renewsFor } from "./money";
 import { endOf, lockEnd, lockOf, lookAt, priceOn, renewalOf } from "./moneyLook";
 import { hoursIn, monthsIn, priceIn } from "./moneyTyped";
 import type { BookTerm, MoneyAnswer, MoneyOp, MoneySource, PayKind, PlanChoice, RenewalPlan } from "./moneyTypes";
@@ -63,7 +63,7 @@ export function renewalPlan(source: MoneySource, op: Extract<MoneyOp, { op: "ren
   const priced = (kind: PayKind, each = 1) => (typed(op.amount) ? priceIn(op.amount, { kind, every: each, name: c.name }) : { cents: 0 });
 
   /* After a project: one offer, at a price only the member knows. */
-  if (!base) {
+  if (!base || !base.cents) {
     const t = lastOf(l.projects.length ? l.projects : c.terms)!;
     const ask = t.want === "project" ? "project" : "retainer";
     const said = priced(ask);
@@ -97,7 +97,7 @@ export function renewalPlan(source: MoneySource, op: Extract<MoneyOp, { op: "ren
   const long = months ?? usual(t);
   const running = l.pays[0] ?? t;
   const [now, next] = [priceOn(running, running.start && running.start > today ? running.start : today), priceOn(t, from)];
-  const hours = hoursNow ?? t.hours ?? null;
+  const hours = hoursNow ?? (t.hoursPer === "job" || !t.hours ? null : monthHours(t.hours, t.hoursPer));
   // A quarter more of them, in fives: 34 hours a month is 10 more.
   const more = hours ? Math.max(5, Math.round(hours / 20) * 5) : 10;
   const picked: PlanChoice = op.choice ?? (months ? "same" : "raise");

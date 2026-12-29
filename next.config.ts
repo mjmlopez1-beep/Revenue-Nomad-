@@ -59,6 +59,25 @@ const CSP = [
 ].join("; ");
 
 /**
+ * The one page that holds something of another company's: Google's file picker (app/api/integrations/google/drive/page, RN_GDRIVE).
+ * It is a page of its own so that no other page of Merlin's has to allow Google's script or frame. No inline script runs on it.
+ */
+const PICKER_CSP = [
+  "default-src 'none'",
+  "script-src 'self' https://apis.google.com",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://www.gstatic.com https://ssl.gstatic.com",
+  "img-src 'self' data: https://ssl.gstatic.com https://www.gstatic.com",
+  "font-src 'self' https://fonts.gstatic.com",
+  "connect-src 'self' https://apis.google.com",
+  "frame-src https://docs.google.com https://accounts.google.com",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join("; ");
+const PICKER_PAGE = "/api/integrations/google/drive/page";
+
+/**
  * Sent with every page and API answer. HSTS only takes effect over https, so localhost is unchanged.
  * Permissions-Policy: Merlin uses no camera, microphone or location (nor payment, USB and the rest), so they are off
  * for the page and anything in it.
@@ -102,7 +121,7 @@ const nextConfig: NextConfig = {
   // An SOW's PDF is read in a thread that loads pdf.js by its path (lib/proposals/reader/pdfPages.ts): the self-contained
   // server has those files only when they are named here. Without them the PDF is read in the server's own thread.
   // So is the process it is read in (the file below).
-  outputFileTracingIncludes: { "/api/money/sow": ["./.next/server/fileprocess.js", "./node_modules/zod/**/*.{js,cjs,json}", "./node_modules/pdfjs-dist/legacy/build/pdf.mjs", "./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs"] },
+  outputFileTracingIncludes: Object.fromEntries(["/api/money/sow", "/api/integrations/google/drive"].map((r) => [r, ["./.next/server/fileprocess.js", "./node_modules/zod/**/*.{js,cjs,json}", "./node_modules/pdfjs-dist/legacy/build/pdf.mjs", "./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs"]])),
   // The process a member's file is read in (lib/apart/child.ts), as one file beside the server's own: `.next/server/fileprocess.js`.
   webpack(config, { isServer, nextRuntime }) {
     if (isServer && nextRuntime === "nodejs") {
@@ -118,6 +137,8 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: "/:path*", headers: SECURITY_HEADERS },
+      // After the line above, so it takes the place of that policy here.
+      { source: PICKER_PAGE, headers: [{ key: "Content-Security-Policy", value: PICKER_CSP }] },
       { source: "/((?!oauth/|api/oauth/).*)", headers: COOP },
       ...STATIC_DIRS.map((d) => ({ source: `/${d}/:path*`, headers: STATIC_CACHE })),
     ];

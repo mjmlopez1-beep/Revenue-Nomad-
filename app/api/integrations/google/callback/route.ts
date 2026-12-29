@@ -12,6 +12,7 @@ import { connectStep, noteStepFor } from "@/lib/steps/store";
 import { publicOrigin } from "@/lib/mcp/http";
 import { finishConnect } from "@/lib/google";
 import { STATE_COOKIE, STATE_COOKIE_PATH } from "@/lib/google/config";
+import { DRIVE_STATE_COOKIE, finishDrive, isDriveState } from "@/lib/gdrive";
 import { SEND_BACK_COOKIE, SEND_STATE_COOKIE, finishGrant, isSendState } from "@/lib/send";
 
 export const dynamic = "force-dynamic";
@@ -28,6 +29,13 @@ export const GET = guarded(async (req: NextRequest) => {
     r.cookies.set(SEND_STATE_COOKIE, "", { httpOnly: true, sameSite: "lax", secure: origin.startsWith("https://"), path: STATE_COOKIE_PATH, maxAge: 0 });
     // The page may tidy its address before the app reads the hash: the same answer, for two minutes, in a cookie the app reads once and clears.
     r.cookies.set(SEND_BACK_COOKIE, `${out.outcome}${out.id ? `.${out.id}` : ""}`, { httpOnly: false, sameSite: "lax", secure: origin.startsWith("https://"), path: "/", maxAge: 120 });
+    return r;
+  }
+  // Client agreements from Google Drive (lib/gdrive): on to the picker, or back to the page they tapped on.
+  if (await isDriveState(q.get("state"))) {
+    const to = await finishDrive(req.cookies.get(COOKIE)?.value ?? null, { state: q.get("state"), code: q.get("code"), error: q.get("error") }, req.cookies.get(DRIVE_STATE_COOKIE)?.value ?? null, origin);
+    const r = NextResponse.redirect(`${origin}${to}`, { status: 303, headers: { ...noStore, "referrer-policy": "no-referrer" } });
+    r.cookies.set(DRIVE_STATE_COOKIE, "", { httpOnly: true, sameSite: "lax", secure: origin.startsWith("https://"), path: STATE_COOKIE_PATH, maxAge: 0 });
     return r;
   }
   const { outcome } = await finishConnect(

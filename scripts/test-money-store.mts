@@ -1690,6 +1690,7 @@ const calendar = (today: string): CalDay[] => {
  */
 function diary(b: MoneyBook, deals: MoneyDeal[], today: string): Sums[] {
   const now = nth(today);
+  const most = (a: string, b?: string) => (b && b > a ? b : a);
   const out = Array.from({ length: 12 }, () => ({ committed: 0, renewals: 0, pipeline: 0, once: 0, onceMaybe: 0 }));
   /** Months from `from` to a day when it is the same day of the month (or that month's last), else null. */
   const step = (from: string, c: CalDay) => (c.d === Math.min(Number(from.slice(8)), c.last) ? c.n - nth(from) : null);
@@ -1710,20 +1711,40 @@ function diary(b: MoneyBook, deals: MoneyDeal[], today: string): Sums[] {
       const heirs = c.terms.filter((x) => x.replaces === t.id && x !== t && !x.unsigned).map((x) => nth(x.start ?? x.next ?? "9999-12-01"));
       const until = heirs.length ? Math.min(...heirs) : Infinity;
       if (t.kind === "project") {
-        const m = nth(t.until!) - now;
-        if (m >= 0 && m < 12 && m + now < until && (!c.leaving || t.until! <= c.leaving || t.until! <= today)) out[m].once += t.cents;
+        const paid = Array.isArray(t.payments) ? t.payments : t.payments === "start" ? [{ on: t.start!, cents: t.cents }] : t.payments === "half" ? [{ on: t.start!, cents: Math.round(t.cents / 200) * 100 }, { on: t.until!, cents: t.cents - Math.round(t.cents / 200) * 100 }] : [{ on: t.until!, cents: t.cents }];
+        for (const { on, cents } of paid) {
+          const m = nth(on) - now;
+          if (m >= 0 && m < 12 && m + now < until && (!c.leaving || on <= c.leaving || on <= today)) out[m].once += cents;
+        }
         continue;
+      }
+      // A part of a month before the full ones is one more payment, on the first day of work.
+      const open = t.first?.full ? t.first : undefined;
+      if (open) {
+        const [m, day] = [nth(t.start!) - now, t.start!];
+        t.start = open.full;
+        const off = c.pauses?.some((p) => monthName(nth(day)) >= p.from && (!p.to || monthName(nth(day)) <= p.to));
+        if (m >= 0 && m < 12 && m + now < until && !off && !(c.leaving && day >= c.leaving)) {
+          const way = !t.until ? back(day, t.notice ?? 0) : t.optOut ? (day > t.optOut ? t.optOut : null) : t.early === undefined || (t.earlyFrom && back(day, t.early) < t.earlyFrom) ? null : back(day, t.early);
+          const held = !!c.leaving || ((way === null || today > way || day <= today) && (t.cut === undefined || today > back(day, t.cut)));
+          (held ? (out[m].committed += open.cents) : (out[m].renewals += open.cents)), (mine[m] += open.cents);
+          if (t.shareCents) out[m].renewals += t.shareCents;
+        }
+        // The day a month starts on is the full months' own.
+        if (!t.until) delete t.next;
       }
       const every = t.kind === "retainer" ? (t.every ?? 1) : 1;
       const next = t.until ? back(t.until, -1) : null;
       const long = t.renewMonths || (t.start && t.until ? nth(next!) - nth(t.start) : 12) || 12;
       const lock = Math.max(every, long);
       const notice = t.notice ?? 0;
-      const early = (day: string) => (t.early === undefined || (t.earlyFrom && back(day, t.early) < t.earlyFrom) ? null : back(day, t.early));
+      const early = (day: string) => (t.optOut ? (day > t.optOut ? t.optOut : null) : t.early === undefined || (t.earlyFrom && back(day, t.early) < t.earlyFrom) ? null : back(day, t.early));
       const anchor = t.until ? (t.start ?? next!) : (t.next ?? t.start!);
       /** The day the month of pay number `s` starts on, and the number of its bill. */
       const on = (s: number, from = anchor) => `${monthName(nth(from) + s)}-${two(Math.min(Number(from.slice(8)), last(nth(from) + s)))}`;
       const bill = (s: number) => Math.floor(s / every);
+      /** The day of the first payment. */
+      const opens = t.start ? Array.from({ length: 81 }, (_, i) => on(i - 40)).find((day) => day >= t.start!) : undefined;
       /** The first month of pay after the locked time. */
       let free = 0;
       if (t.until && t.start) for (free = 1; on(free) < t.until; ) free++;
@@ -1750,11 +1771,11 @@ function diary(b: MoneyBook, deals: MoneyDeal[], today: string): Sums[] {
         else if (t.then === "renews") {
           const r = round(day);
           while (first < free || round(on(first)) !== r) first++;
-          const no = r === 0 ? back(t.until, notice) : back(on(r * lock, next!), notice + 1);
+          const no = r === 0 ? most(back(t.until, notice), t.optOut) : back(on(r * lock, next!), notice + 1);
           const way = early(on(first));
           drop = way !== null && way > no ? way : no;
         } else {
-          drop = bill(s) === bill(free) ? back(t.until, notice) : back(on(first), notice);
+          drop = bill(s) === bill(free) ? most(back(t.until, notice), t.optOut) : back(on(first), notice);
           if (first < free) first = free;
         }
         const m = cal.n - now;
@@ -1764,8 +1785,10 @@ function diary(b: MoneyBook, deals: MoneyDeal[], today: string): Sums[] {
         const usd = (n: number) => Math.round(n / 100) * 100;
         const part = s - bill(s) * every;
         const share = usd((price / every) * (part + 1)) - usd((price / every) * part);
-        const [whole, sure] = t.kind === "hourly" ? [Math.max(usd(price * (t.hours ?? 0)), usd(price * (t.minHours ?? 0))), usd(price * (t.minHours ?? 0))] : [share, share];
-        const held = !!c.leaving || drop === null || today > drop || on(first) <= today;
+        const month = (h = 0) => (t.hoursPer === "week" ? Math.round((h * 52 * 100) / 12) / 100 : h);
+        const [whole, sure] = t.kind === "hourly" ? [Math.max(usd(price * month(t.hours)), usd(price * month(t.minHours))), usd(price * month(t.minHours))] : t.first && !t.first.full && day === opens ? [t.first.cents, t.first.cents] : [share, share];
+        const held = !!c.leaving || ((drop === null || today > drop || on(first) <= today) && (t.cut === undefined || today > back(on(first), t.cut)));
+        if (t.shareCents) out[m].renewals += t.shareCents;
         if (t.unsigned) news.push({ t, m, cents: whole });
         else (out[m].committed += held ? sure : 0), (out[m].renewals += held ? whole - sure : whole), (mine[m] += whole);
       }
@@ -1801,7 +1824,7 @@ function diary(b: MoneyBook, deals: MoneyDeal[], today: string): Sums[] {
 }
 
 const pages: MoneyPage[] = [];
-part("8. 600 made-up books, counted a second way");
+part("8. 900 made-up books, counted a second way");
 {
   let rnd = seeded(2027);
   const pick = <V,>(...v: V[]): V => v[Math.floor(rnd() * v.length)];
@@ -1833,7 +1856,23 @@ part("8. 600 made-up books, counted a second way");
   const days: unknown[] = [];
   let [clients, agreements, cents] = [0, 0, 0];
   const start = RealDate.now();
-  for (let n0 = 0; n0 < 600; n0++) {
+  /** The third 300 have what real contracts have besides a price and a length. */
+  const more = (t: BookTerm): BookTerm => {
+    if (t.kind === "project") return clean({ ...t, start: back(t.until!, int(20, 200)), payments: pick<BookTerm["payments"]>(undefined, "start", "half", [{ on: back(t.until!, int(0, 90)), cents: 300_000 }, { on: back(t.until!, -int(0, 60)), cents: t.cents - 300_000 }]) });
+    const out: BookTerm = { ...t };
+    if (t.start && t.until && rnd() < 0.3) (out.optOut = back(t.until, int(0, 120))), delete out.early, delete out.earlyFrom;
+    if (rnd() < 0.2) out.cut = pick(0, 14, 30);
+    if (!t.unsigned && rnd() < 0.3) (out.share = "5% of revenue"), (out.shareCents = int(1, 40) * 5000);
+    if (t.kind === "hourly" && rnd() < 0.5) out.hoursPer = "week";
+    if (!t.unsigned && t.start && t.kind === "retainer" && !t.every && rnd() < 0.3) {
+      out.first = { cents: int(1, 40) * 10000, ...(rnd() < 0.5 ? { full: back(t.start, -int(1, 27)) } : {}) };
+      if (out.first.full) delete out.next;
+      if (out.first.full && t.until && back(t.until, 40) < out.first.full) delete out.first;
+    }
+    return out;
+  };
+  for (let n0 = 0; n0 < 900; n0++) {
+    if (n0 === 600) rnd = seeded(Number(process.env.BOOKS) || 31);
     // The second 300 are a set that once had two questions about one company in the same words.
     if (n0 === 300) rnd = seeded(Number(process.env.BOOKS) || 12);
     const i = n0 % 300;
@@ -1843,7 +1882,7 @@ part("8. 600 made-up books, counted a second way");
       const first: BookTerm = rnd() < 0.15 ? { id: `t${n}a`, kind: "project", cents: int(10, 400) * 10000, until: near(-40, 400, today) } : steady(`t${n}a`, today);
       const second = maybe(0.4, () => ({ ...(rnd() < 0.25 ? { id: `t${n}b`, kind: "project" as const, cents: int(10, 400) * 10000, until: near(-40, 400, today) } : steady(`t${n}b`, today)), ...(rnd() < 0.6 ? { replaces: `t${n}a` } : {}) }));
       const from = monthName(nth(today) + int(-1, 8));
-      return clean({ id: `c${n}`, name: names[n], site: site(names[n]), terms: [first, ...(second ? [second] : [])], from: "typed", at: iso(clock - 40 * DAY), leaving: maybe(0.12, () => near(-30, 250, today)), pauses: maybe(0.12, () => clean([{ from, to: maybe(0.7, () => monthName(nth(from) + int(0, 5))) }])) }) as BookClient;
+      return clean({ id: `c${n}`, name: names[n], site: site(names[n]), terms: [first, ...(second ? [second] : [])].map((t) => (n0 < 600 ? t : more(t))), from: "typed", at: iso(clock - 40 * DAY), leaving: maybe(0.12, () => near(-30, 250, today)), pauses: maybe(0.12, () => clean([{ from, to: maybe(0.7, () => monthName(nth(from) + int(0, 5))) }])) }) as BookClient;
     });
     const deals = Array.from({ length: int(0, 3) }, (_, n) => {
       const [once, price] = [rnd() < 0.2, rnd() < 0.1 ? 0 : int(1, 60) * 500];

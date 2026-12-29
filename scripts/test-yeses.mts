@@ -6,7 +6,7 @@
  *
  * In process, on made-up people. No network, no email.
  */
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -57,7 +57,7 @@ try {
   check("Settings lists what the member said yes to, and only theirs", (await yeses("m_ana")) === "drafts,workflows,messages,evidence,resume,sow" && (await yeses("m_bo")) === "drafts", [await yeses("m_ana"), await yeses("m_bo")]);
   for (const id of Y.YES_IDS) {
     const said = await back("m_ana", id);
-    check(`${Y.YES_WORDS[id]}: gone from the list, and Merlin says so`, said === `Taken back: ${Y.YES_WORDS[id]}. Merlin asks again first.` && !(await yeses("m_ana")).split(",").includes(id), said);
+    check(`${Y.YES_WORDS[id]}: gone from the list, and Merlin says so`, said === `Taken back: ${Y.YES_WORDS[id]}.${id === "resume" ? "" : " Merlin asks again first."}` && !(await yeses("m_ana")).split(",").includes(id), said);
   }
   const s = await t.loadState();
   const kept = [s.aiDrafts, s.workflowAi, s.messageAi, s.evidenceAi, s.auditAi].map((x) => x?.m_ana);
@@ -77,9 +77,8 @@ try {
   check("it is kept and on the list, but counts for no new request: the next use asks once more", (await yeses("m_bo")) === "drafts" && (await again("m_bo")) === "drafts" && agreedAt(s, "m_bo") === null && !Y.saysWho(AT) && !Y.saysWho(undefined));
   const D = await import("../lib/proposals/draft");
   await T.mutate((d: never) => void Object.assign(d, { evidenceAi: all("m_bo"), messageAi: all("m_bo"), auditAi: all("m_bo") }));
-  const { auditAiState } = await import("../lib/onboardAudit");
   const { messageAiView } = await import("../lib/messagesAi");
-  check("the resume and replies ask again too, and each still shows with its own way back", !(await auditAiState("tok-m_bo")).agreed && !(await messageAiView("tok-m_bo")).agreed && (await again("m_bo")) === "drafts,messages,evidence,resume", await again("m_bo"));
+  check("replies ask again too. A resume has no next use to ask at, and every one still shows with its own way back", (await yeses("m_bo")) === "drafts,messages,evidence,resume" && !(await messageAiView("tok-m_bo")).agreed && (await again("m_bo")) === "drafts,messages,evidence", await again("m_bo"));
   const wf = async (id: string) => Y.workflowsYes(await t.loadState(), id);
   const { aiReadOpen, needsYes } = await import("../lib/calls/read");
   const AI = { RN_AI_DRAFTS: "1", ANTHROPIC_API_KEY: "made-up-key", RN_AI_MODEL: "made-up" };
@@ -104,7 +103,7 @@ try {
     for (const k of Object.keys(AI)) delete process.env[k];
   }
   await back("m_ana", "drafts");
-  check("a yes on Workflows is for workflows alone: every other use still asks", (await t.perform("tok-m_bo", { type: "settings", yesAgain: Y.ASKED.workflows } as never)).message === "Merlin writes for your workflows." && (await wf("m_bo")) && agreedAt(await t.loadState(), "m_bo") === null && (await asks("m_bo")) === null && (await again("m_bo")) === "drafts,messages,evidence,resume" && (await yeses("m_bo")) === "drafts,workflows,messages,evidence,resume");
+  check("a yes on Workflows is for workflows alone: every other use still asks", (await t.perform("tok-m_bo", { type: "settings", yesAgain: Y.ASKED.workflows } as never)).message === "Merlin writes for your workflows." && (await wf("m_bo")) && agreedAt(await t.loadState(), "m_bo") === null && (await asks("m_bo")) === null && (await again("m_bo")) === "drafts,messages,evidence" && (await yeses("m_bo")) === "drafts,workflows,messages,evidence,resume");
   check("the name of a proposal's words is no yes for workflows", /Refresh the page/.test(await t.perform("tok-m_ana", { type: "settings", yesAgain: Y.ASKED.drafts } as never).then(() => "taken", (e: Error) => e.message)) && !(await wf("m_ana")));
   const was = (await t.loadState()).workflowAi!.m_bo;
   await t.perform("tok-m_bo", { type: "settings", yesAgain: Y.ASKED.workflows } as never);
@@ -114,7 +113,7 @@ try {
   check("taken back somewhere else while the card is on screen, then tapped: it is a yes to the words shown", await wf("m_ana"));
   await back("m_ana", "workflows");
   check("each is taken back alone: workflows, and the old one for proposals stays on the list", (await back("m_bo", "workflows")).startsWith("Taken back") && !(await wf("m_bo")) && (await yeses("m_bo")) === "drafts,messages,evidence,resume");
-  const words = [D.AI_CONSENT, (await import("../lib/evidence/draft")).AI_CONSENT_CASE, (await import("../lib/onboardAudit")).AI_CONSENT_AUDIT, (await import("../lib/messagesAi")).MESSAGE_AI_CONSENT, (await import("../lib/proposals/change")).CHANGE_CONSENT];
+  const words = [D.AI_CONSENT, (await import("../lib/evidence/draft")).AI_CONSENT_CASE, (await import("../lib/messagesAi")).MESSAGE_AI_CONSENT, (await import("../lib/proposals/change")).CHANGE_CONSENT];
   check("every line a yes is given to says who gets it", words.every((x) => /\bsends?\b.* to Anthropic/.test(x)), words);
   // The same yes is given on these screens, each with its own line beside the box.
   const beside = ["app/post/ChangeIt.tsx", "app/post/ProposalStart.tsx", "app/post/Proposals.tsx", "app/post/proposalsPage/LearnTemplate.tsx", "app/post/proposals3/MerlinOk.tsx"].filter((f) => !/\bsends?\b[^"<]* to Anthropic/.test(readFileSync(path.join(ROOT, f), "utf8")));
@@ -124,10 +123,15 @@ try {
   const loose = libs.flatMap((f) => readFileSync(path.join(ROOT, "lib", f), "utf8").split("\n").filter((l) => /(!!|if \(!)\w+\.(aiDrafts|workflowAi|messageAi|evidenceAi|auditAi)\?\.\[|\b(aiDrafts|workflowAi|messageAi|evidenceAi|auditAi) \?\?= \{\}\)\[[^\]]*\] (\?\?=|= (?!yesNow))/.test(l)).map((l) => `${f}: ${l.trim().slice(0, 90)}`));
   check("no other code takes an old yes as given", !loose.length, loose);
 
+  console.log("\n2a. A resume goes to nobody");
+  const app = (readdirSync(ROOT + "/app", { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f)).map((f) => readFileSync(path.join(ROOT, "app", f), "utf8"));
+  check("no address takes one, no code records that yes or counts it, and no page asks for it", !existsSync(path.join(ROOT, "app/api/onboard")) && !app.some((x) => /api\/onboard\b/.test(x)) && !("resume" in Y.ASKED) && !libs.some((f) => /\.auditAi\b/.test(readFileSync(path.join(ROOT, "lib", f), "utf8").replace(/^\s*del\(s\.auditAi\);$/m, ""))));
+  check("Settings has the row only for a member who said yes: it is on the list of theirs and no one else's", Y.yesesOf({ auditAi: { a: AT } } as never, "a").join() === "resume" && !Y.yesesOf({ auditAi: { a: AT } } as never, "b").length && /\(me\.yeses \?\? \[\]\)\.map\(\(y\)/.test(readFileSync(path.join(ROOT, "app/post/settings/SettingsPage.tsx"), "utf8")));
+
   console.log("\n2b. Which words a page showed");
   check("only the name of the words shown now is a yes, for its own use only", (Object.keys(Y.ASKED) as (keyof typeof Y.ASKED)[]).every((id) => Y.saidYes(id, Y.ASKED[id]) && ![true, "1", "yes", undefined, null, "drafts-1", ...Object.values(Y.ASKED).filter((x) => x !== Y.ASKED[id])].some((x) => Y.saidYes(id, x))));
   const at = (f: string) => readFileSync(path.join(ROOT, f), "utf8");
-  const servers = ["lib/table.ts", "lib/proposals/draft.ts", "lib/proposals/change.ts", "lib/proposals/quick.ts", "lib/proposals/learn.ts", "lib/proposals/p3/ai.ts", "lib/proposals/p3/server.ts", "lib/messagesAi.ts", "lib/evidence/store.ts", "lib/onboardAudit.ts"];
+  const servers = ["lib/table.ts", "lib/proposals/draft.ts", "lib/proposals/change.ts", "lib/proposals/quick.ts", "lib/proposals/learn.ts", "lib/proposals/p3/ai.ts", "lib/proposals/p3/server.ts", "lib/messagesAi.ts", "lib/evidence/store.ts"];
   const loosely = servers.filter((f) => !/saidYes\("/.test(at(f)) || /agree\s*[!=]==\s*true/.test(at(f)));
   check("every place that records one asks saidYes, and none takes a plain true", !loosely.length, loosely);
   const pages = (readdirSync(path.join(ROOT, "app"), { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f));

@@ -16,6 +16,7 @@
  */
 import { loadSeed, loadState, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { createHash } from "node:crypto";
+import { isDriveDraft } from "../gdrive/drop";
 import { rnLinkOn } from "../rnlink/client";
 import { coFold } from "../rnlink/model";
 import { covered } from "../policy/agree";
@@ -338,6 +339,7 @@ export async function saveStudy(token: string | null, p: Record<string, unknown>
     c.page = {};
     // The client shows by name unless the member hides it (owner, Dec 29, 2026).
     c.clientNamed = true;
+    if (typeof p.draft === "string" && isDriveDraft(s, me.id, p.draft)) c.drive = true;
     put(seed, s, me, c, p, nowMs);
     mine.push(c);
     return rowOf(s, me.id, c, false, nowMs);

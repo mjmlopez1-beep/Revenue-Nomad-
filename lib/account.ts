@@ -24,6 +24,7 @@ import { publicBase } from "./links";
 import { billingLive } from "./plan";
 import { forgetGranolaIn } from "./granola";
 import { forgetClayIn } from "./clay";
+import { closeDriveIn } from "./gdrive";
 import { forgetFathomIn } from "./calls/fathom";
 import { isLeavingReason } from "./leaving";
 import { readOf } from "./cow";
@@ -155,6 +156,8 @@ export async function closeAccount(
     forgetClayIn(s, id);
     // A Fathom key (lib/calls/fathom.ts) too.
     forgetFathomIn(s, id);
+    // The key to picked Drive files and what came from them unchecked (lib/gdrive) too.
+    closeDriveIn(s, id, at);
     const sub = s.billing?.members[id];
     return { email: m.email, name: m.name, id, by, removed, sub: sub?.subscriptionId && !sub.cancelAt ? sub.subscriptionId : null };
   });
