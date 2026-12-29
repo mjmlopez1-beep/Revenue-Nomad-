@@ -508,7 +508,7 @@ async function inProcess() {
   check("no em dash, no tool words", files.every((f) => !EM_DASH.test(f) && !AI_WORD.test(f) && !AI_NAMES.test(f)));
   const heads = files.flatMap((f) => [...f.matchAll(/<h[23][^>]*>\s*([^<{][^<{]*?)\s*<\/h/g)].map((m) => m[1]));
   check("every headline is one plain sentence with no twist (owner, Dec 25)", heads.length >= 4 && heads.every((h) => !/[.!?]\s+\S/.test(h)), heads);
-  const toasts = [...Object.values(F.RN_READ_WORDS).filter((x) => x !== F.RN_READ_WORDS.off), Ty.TOLD_BY("Vera"), Ty.buyerHead(l, NOW)];
+  const toasts = [...Object.values(F.RN_READ_WORDS).filter((x) => x !== F.RN_READ_WORDS.off), ...Ty.TOLD_BY("Vera"), Ty.buyerHead(l, NOW)];
   check("and so is every line", toasts.every((x) => !/[.!?]\s+\S/.test(x)), toasts);
 }
 
@@ -641,7 +641,7 @@ async function served() {
         b.on("pageerror", (e) => errs.push(String(e)));
         await b.goto(url);
         const text = await b.locator("main.cd").innerText();
-        check(`the public page at ${width}: the review, the numbers, who told them, one button`, text.includes("Reviewed by Renee Oduya, COO, September 8, 2026") && text.includes("Would hire Vera again") && text.includes("first inbound leads") && text.includes("Results as told by Vera. Vera can see when this page is opened.") && text.includes("Talk to Vera"), text);
+        check(`the public page at ${width}: the review, the numbers, who told them, one button`, text.includes("Reviewed by Renee Oduya, COO, September 8, 2026") && text.includes("Would hire Vera again") && text.includes("first inbound leads") && text.includes("Results as told by Vera") && text.includes("Vera can see when this page is opened") && text.includes("Talk to Vera"), text);
         const html = await b.content();
         check("never an address, the buyer's name, or an id in its source", !/@example\.com|larkfield\.example|Whitfield|mem_vera|ev_[a-z0-9]{6}/i.test(html));
         check("kept out of search", /<meta name="robots" content="noindex, nofollow/.test(html));

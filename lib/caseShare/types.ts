@@ -374,7 +374,7 @@ export function reviewedLine(r: { by: string; on: string }): string {
   const month = m ? ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][Number(m[2]) - 1] : undefined;
   return `Reviewed by ${r.by.replace(/^The /, "the ") || "the client"}${m && month ? `, ${month} ${Number(m[3])}, ${m[1]}` : ""}`;
 }
-export const TOLD_BY = (first: string) => `Results as told by ${first}. ${first} can see when this page is opened.`;
+export const TOLD_BY = (first: string): readonly [string, string] => [`Results as told by ${first}`, `${first} can see when this page is opened`];
 
 /** A prospect's company as typed: a website reads as its host ("www.acme.com/about" reads "acme.com"). */
 export function companyWords(raw: unknown): string {

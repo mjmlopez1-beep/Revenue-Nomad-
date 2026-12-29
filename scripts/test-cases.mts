@@ -650,7 +650,7 @@ async function served() {
       await g.getByRole("button", { name: "New case study" }).click();
       await g.locator('[data-build="claude"]').click();
       await g.locator('[data-send="claude"]').waitFor({ timeout: 15_000 });
-      check("Claude connected: the request, ready to send", /Using Merlin, build my case studies/.test(await g.locator('[data-send="claude"]').innerText()) && /claude\.ai/.test((await g.locator("[data-open-app]").getAttribute("href")) ?? ""));
+      check("Claude connected: the request, ready to send", /Build my case studies in Merlin/.test(await g.locator('[data-send="claude"]').innerText()) && /claude\.ai/.test((await g.locator("[data-open-app]").getAttribute("href")) ?? ""));
       await shot("17-press-send", phone);
       await g.getByRole("button", { name: "Copy the request" }).click();
       await g.locator('[data-waiting="claude"]').waitFor();

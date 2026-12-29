@@ -103,7 +103,9 @@ export function CaseDoc({ c, f, talk }: { c: NonNullable<CasePage["case"]>; f: N
         <div data-sec="end">
           {talk}
           <p className="cd-foot" data-view-note>
-            {TOLD_BY(f.first)}
+            {TOLD_BY(f.first)[0]}
+            <br />
+            {TOLD_BY(f.first)[1]}
           </p>
         </div>
       </div>

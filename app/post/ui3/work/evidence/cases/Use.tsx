@@ -196,7 +196,7 @@ export function LinkFor({ row, view, onRow, onBooking, onNote }: { row: api.Case
     setLinks(r.links);
   }, [row.id]);
   useEffect(() => void load(), [load]);
-  const copy = async (l: LinkView) => ((ok) => toast(ok ? `${theirs(first(l.to.name))} link is copied` : "Copy didn’t work. Select the link to copy it.", !ok))(await share.copyWords(l.url));
+  const copy = async (l: LinkView) => ((ok) => toast(ok ? `${theirs(first(l.to.name))} link is copied` : "Select the link to copy it", !ok))(await share.copyWords(l.url));
   const make = async () => {
     if (busy || !to.name.trim()) return;
     setBusy(true);
@@ -365,7 +365,7 @@ export function Note({ row, link, view }: { row: api.CaseRow; link: LinkView; vi
               Open your email
             </a>
           )}
-          <button type="button" className="m-btn m-btn-secondary cst-b1" onClick={async () => ((ok) => toast(ok ? "The note is copied" : "Copy didn’t work. Select the note to copy it.", !ok))(await share.copyWords(note.body))}>
+          <button type="button" className="m-btn m-btn-secondary cst-b1" onClick={async () => ((ok) => toast(ok ? "The note is copied" : "Select the note to copy it", !ok))(await share.copyWords(note.body))}>
             Copy
           </button>
         </div>

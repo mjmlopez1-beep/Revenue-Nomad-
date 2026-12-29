@@ -76,7 +76,7 @@ function LinkSheet({ study, onClose }: { study: Study; onClose: () => void }) {
     setHide(false);
     if (await api.copyWords(r.url)) toast(`${r.to.name}'s link is copied.`);
   };
-  const copy = async (l: LinkView) => toast((await api.copyWords(l.url)) ? `${l.to.name}'s link is copied.` : "Copy didn't work. Select the link and copy it.", false);
+  const copy = async (l: LinkView) => toast((await api.copyWords(l.url)) ? `${l.to.name}'s link is copied.` : "Select the link to copy it.", false);
   const change = async (l: LinkView, x: { on?: boolean; hideClient?: boolean }, said: string) => {
     const r = await api.changeLink(l.id, x);
     if (api.failed(r)) return toast(r.error, true);

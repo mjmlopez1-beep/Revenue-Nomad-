@@ -110,7 +110,7 @@ export function BuildWith({ app, view, reload, onBack, onApp, onQuestions, onChe
     return () => window.clearInterval(t);
   }, [on, sent, look, reload]);
 
-  const copy = async (t: string, said: string) => ((ok) => toast(ok ? said : "Copy didn’t work. Select the words to copy them.", !ok))(await copyWords(t));
+  const copy = async (t: string, said: string) => ((ok) => toast(ok ? said : "Select the words to copy them", !ok))(await copyWords(t));
   const start = () => {
     const x = { app, at: new Date().toISOString() };
     asked.set(x);
