@@ -375,7 +375,7 @@ function mergeOne(s: MergeState, seed: MergeSeed, from: string, to: string, now:
   n.people += s.contacts.filter((p) => p.companyId === from).length;
 
   // A win at each copy: both go on counting in that member's own Money.
-  mergedWins(s as unknown as Parameters<typeof mergedWins>[0], from, to);
+  mergedWins(s as unknown as Parameters<typeof mergedWins>[0], from, to, { today: now.slice(0, 10), seed: seed as Parameters<typeof mergedWins>[3]["seed"], pubId });
   // Everything else that names the copy names the survivor: its id, its public id, and keys made from them.
   rewrite(
     s,

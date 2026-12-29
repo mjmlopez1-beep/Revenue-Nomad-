@@ -5,6 +5,7 @@
  *   freshHeard   the ones still waiting (14 days)
  *   sweepHeard   takes the old ones out of the book
  *   rowOf        whose row an amount is for; null: a name that is not on the page, so the member is asked
+ *   asksFirst    a matched amount beside one that is there: its own card asks
  *   cellOf       what waits for one month of one row: two amounts, as two names matched to one client have, are one sum
  *
  * Pure: the browser runs the same code.
@@ -24,6 +25,8 @@ export const rowOf = (s: Pick<MoneySource, "clients" | "payers">, x: Pick<ToldAm
   if (x.row === "other" || (x.row && all.some((c) => c.id === x.row))) return x.row;
   return all.find((c) => sameClient(c.name, x.name))?.id ?? null;
 };
+/** An amount of another name that the member matched to this row, for a month that has one there: is it that money, or more? Only the member knows, so no tap for many takes it. */
+export const asksFirst = (list: readonly ToldAmount[], there: number | null): boolean => !!there && list.some((x) => !!x.row);
 export function cellOf(list: readonly ToldAmount[]): HeardCell | null {
   if (!list.length) return null;
   return { ...list[0], ids: list.map((x) => x.id), cents: list.reduce((n, x) => n + x.cents, 0), source: [...new Set(list.map((x) => x.source))].join(", ") };
