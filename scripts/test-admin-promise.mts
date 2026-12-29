@@ -69,9 +69,11 @@ try {
   const { namedStepsOk } = await import("../lib/adminPromise");
   type S = Awaited<ReturnType<typeof T.loadState>>;
   const seed = await T.loadSeed();
-  const s = await T.loadState();
+  const loaded = await T.loadState();
+  // The members of this suite keep their steps to themselves on whichever day it runs: from January 1, 2027 that is the switch off.
+  const s = { ...loaded, grow: { ...loaded.grow!, steps: { off: Object.fromEntries(real.map((id) => [id, ago(3)])) } } } as typeof loaded;
 
-  check("a member nobody told: totals only, today and in ten years", real.every((id) => !namedStepsOk(s, id, t0) && !namedStepsOk(s, id, t0 + 3650 * DAY)));
+  check("a member with the switch off: totals only, today and in ten years", real.every((id) => !namedStepsOk(s, id, t0) && !namedStepsOk(s, id, t0 + 3650 * DAY)));
 
   {
     const bare = { ...s, pipeline: {}, network: {}, companyNotes: {}, money: {}, profiles: Object.fromEntries(Object.entries(s.profiles).map(([id, p]) => [id, { onboarded: p.onboarded }])) } as unknown as S;
@@ -94,14 +96,13 @@ try {
     const steps = (id: string) => P.memberDetail(seed, s, id, t0)!.timeline.filter((e) => DEAL.test(e.what) || e.what === "Won a client").length;
     check("made in Admin, no-mail and the team's own accounts keep their steps", ["mem_made", "mem_nomail", "mem_owner"].every((id) => steps(id) > 0), ["mem_made", "mem_nomail", "mem_owner"].map(steps));
     check("a mark by hand doesn't open a member's steps", steps("mem_marked") === 0, steps("mem_marked"));
-    // The wording comes into force member by member (lib/policy/steps.ts).
-    const told = (at: number, more: object = {}) => ({ ...s, grow: { ...s.grow!, changes: { mem_ana: { shown: { steps: new Date(at).toISOString() } } }, steps: more } }) as unknown as S;
-    const cardAt = Date.parse("2026-12-28T15:00:00Z");
-    const start = Date.parse("2027-01-12T12:00:00Z");
+    // From before: totals only until January 1, 2027, then their steps show, the switch being on (lib/policy/steps.ts).
+    const on = (off: Record<string, string> = {}) => ({ ...s, grow: { ...s.grow!, steps: { off } } }) as unknown as S;
+    const start = Date.parse("2027-01-01T12:00:00Z");
     const named = (x: S, id: string, at: number) => P.memberDetail(seed, x, id, at)!.timeline.filter((e) => DEAL.test(e.what) || e.what === "Won a client").length;
-    check("shown the card, the day before: still totals only", named(told(cardAt), "mem_ana", start - 1) === 0);
-    check("their day: their own steps show, with no company named, and nobody else's do", named(told(cardAt), "mem_ana", start) > 0 && !JSON.stringify(P.memberDetail(seed, told(cardAt), "mem_ana", start)).includes("co_") && named(told(cardAt), "mem_pro", start) === 0);
-    check("they turned it off: totals only again", named(told(cardAt, { off: { mem_ana: ago(0) } }), "mem_ana", start) === 0);
+    check("the moment before January 1: still totals only", real.every((id) => named(on(), id, start - 1) === 0));
+    check("the day itself: their own steps show, with no company named", named(on(), "mem_ana", start) > 0 && named(on(), "mem_pro", start) > 0 && !JSON.stringify(P.memberDetail(seed, on(), "mem_ana", start)).includes("co_"));
+    check("one who turned it off: totals only still, and nobody else's change", named(on({ mem_ana: ago(0) }), "mem_ana", start) === 0 && named(on({ mem_ana: ago(0) }), "mem_pro", start) > 0);
     check("the totals still count deals", P.portalReport(seed, s, t0).windows.all.deals === 4, P.portalReport(seed, s, t0).windows.all);
   }
 

@@ -5,8 +5,8 @@
  *
  *  1. The list: 13 events, every field a fixed word or a yes or no; anything else refused whole; what a page may not say.
  *  2. Off (no flag, or no DATABASE_URL): no connection, no table, nothing kept in memory, the page told nothing.
- *  3. Who: stored only when the flag is on, the member's day has come (or they joined knowing) and their switch is on. Never a
- *     test or team account, a closed one, one never emailed, or a step from before their day.
+ *  3. Who: stored only when the flag is on, it is January 1, 2027 or later (or they joined knowing) and their switch is on. Never a
+ *     test or team account, a closed one, or a step from before the member's start.
  *  4. THE GATE: the switch off deletes the steps and the weekly totals, at once, with steps still waiting; with Postgres away
  *     the next look deletes them, with RN_EVENTS off too. Back on starts from nothing.
  *  5. Closing the account deletes them, whoever closes it.
@@ -60,7 +60,7 @@ globalThis.Date = class extends RealDate {
 const DAY = 86_400_000;
 const M = (id: string, name: string) => ({ id, name, email: `${id}@merlin-people.co`, title: "Fractional CMO", token: `tok-${id}` });
 const J = (id: string, name: string, more: object = {}) => ({ ...M(id, name), at: "2026-11-01T10:00:00Z", proven: true, ...more });
-/** The card about it was on their screen then: recording starts 14 full days later, at noon UTC. */
+/** When the card Home once had about it was on their screen: it decides nothing now. */
 const shown = (steps: string) => ({ shown: { steps } });
 writeFileSync(path.join(dir, "seed.json"), JSON.stringify({ builtAt: "2026-10-01T00:00:00Z", members: [M("m_admin", "Olive Owner")], companies: [], engagements: [], contacts: [] }));
 writeFileSync(
@@ -159,17 +159,18 @@ try {
   for (const id of everyone) S.noteStep(id, PAGE);
   await S.flushSteps();
   const kept = (await rows("SELECT DISTINCT member FROM steps ORDER BY 1")).map((r) => r.member);
-  check("stored for the one who joined knowing and the one whose day has come, and for nobody else", JSON.stringify(kept) === '["m_due","m_new"]', kept);
-  check("...not before their day, not without the email or with it unanswered, not on 1.8 alone, switched off, test, team, made by an admin, closed or unknown", S.stepsStatus()!.notAllowed === everyone.length - 2, S.stepsStatus());
-  check("the page is told to record for those two alone", (await me("m_new")).rec === true && (await me("m_due")).rec === true && !(await me("m_soon")).rec && !(await me("m_off")).rec && !(await me("m_eight")).rec);
-  S.noteStep("m_due", PAGE, { at: Date.parse("2027-01-18T11:59:00Z") });
-  S.noteStep("m_due", PAGE, { at: Date.parse("2027-01-18T12:01:00Z") });
+  const from = ["m_due", "m_eight", "m_new", "m_quiet", "m_sent", "m_soon"];
+  check("past January 1, stored for the one who joined knowing and for every member from before, card or no card, and for nobody else", JSON.stringify(kept) === JSON.stringify(from), kept);
+  check("...not switched off, test, team, made by an admin, closed or unknown", S.stepsStatus()!.notAllowed === everyone.length - from.length, S.stepsStatus());
+  check("the page is told to record for them, and not for who switched it off", (await me("m_new")).rec === true && (await me("m_due")).rec === true && (await me("m_quiet")).rec === true && !(await me("m_off")).rec);
+  S.noteStep("m_due", PAGE, { at: Date.parse("2027-01-01T11:59:00Z") });
+  S.noteStep("m_due", PAGE, { at: Date.parse("2027-01-01T12:01:00Z") });
   await S.flushSteps();
-  check("a step from before their day is not stored; one from after it is", (await count("m_due")) === 2);
+  check("a step from before January 1 is not stored; one from after it is", (await count("m_due")) === 2);
   now = Date.parse("2027-02-09T13:00:00Z");
-  S.noteStep("m_soon", PAGE);
+  S.noteStep("m_quiet", PAGE, { at: Date.parse("2026-12-31T20:00:00Z") });
   await S.flushSteps();
-  check("their day comes: stored from then", (await count("m_soon")) === 1);
+  check("nor one from before the day for who never saw a card", (await count("m_quiet")) === 1);
   const one = (await rows("SELECT * FROM steps WHERE member = 'm_new'"))[0];
   check("a row holds its listed fields and nothing more", Object.keys(one).sort().join() === "app,at,data,id,member,name,place,release,visit,word" && JSON.stringify(one.data) === '{"empty":false}' && one.visit === "" && one.release === "local", one);
   const cols = (await rows("SELECT column_name FROM information_schema.columns WHERE table_name IN ('steps','step_weeks')")).map((r) => r.column_name);

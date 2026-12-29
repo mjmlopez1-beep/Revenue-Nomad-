@@ -487,11 +487,108 @@ try {
     await s.getByRole("button", { name: "Add my website" }).click();
     await s.locator("[data-look-line]").waitFor();
     check("one card of steps at a time", (await s.locator("[data-look-find]").count()) === 0);
-    check("a website alone is enough: the line to paste, and the words for its privacy page", (await h1(s)) === "Merlin starts once the line is on your website." && /privacy page/.test(await s.locator("[data-look-line]").innerText()));
+    const put = s.locator("[data-look-line]");
+    check("a website alone is enough: the line to paste, and what the website is built with", (await h1(s)) === "Merlin starts once the line is on your website." && /What is your website built with\?/.test(await put.innerText()) && (await put.locator("[data-look-steps]").count()) === 0);
+    check("the privacy words are a recommendation, closed until it is opened", (await put.getByRole("button", { name: "Privacy recommendation" }).getAttribute("aria-expanded")) === "false" && !/uses Merlin to see/.test(await put.innerText()));
     await shot(s, "setup-website", w);
+    if (w >= 1100) {
+      // Beside the places, at a computer's window: nothing to scroll for.
+      const beside = () => s.evaluate(() => { const r = (q: string) => document.querySelector(q)!.getBoundingClientRect(); const [a, b, pick] = [r(".l2-set > :first-child"), r("[data-look-line]"), r(".l2-builtwith")]; const li = [...document.querySelectorAll("[data-look-line] li")].at(-1)?.getBoundingClientRect(); return { level: Math.abs(a.top - b.top) < 1, side: b.left > a.right, pick: pick.bottom, last: li?.bottom ?? 0, tall: innerHeight, at: document.activeElement?.closest("[data-look-line]") ? "card" : "" }; });
+      const was = await beside();
+      check(`the card of steps at ${w} stands beside the places, tops level, with the picker on the screen and the focus in it`, was.level && was.side && was.pick < was.tall && was.at === "card", was);
+    }
+    const picker = put.locator(".l2-builtwith");
+    const refused = async (button: string, what: string, holds: string) => {
+      await put.getByRole("button", { name: button, exact: true }).click();
+      const box = s.locator("[data-look-ask=not]");
+      await box.waitFor();
+      await sleep(what === "line" ? 8000 : 300);
+      const got = [await box.getByRole("heading").innerText(), await box.locator("textarea").inputValue(), await s.locator(".toast").count(), await box.locator("a").count()] as const;
+      check(`${button} at ${w}, refused by the browser: the box with the words, and it stays`, got[0] === `The ${what} didn't copy.` && got[1].startsWith(holds) && !got[2] && !got[3], got);
+      if (what === "line") {
+        await shot(s, "setup-not-copied", w, false);
+        await s.evaluate(() => { document.execCommand = () => true; });
+        await box.getByRole("button", { name: "Try again" }).click();
+        await box.waitFor({ state: "detached" });
+        await s.locator(".toast", { hasText: "Copied, now paste it on your website." }).first().waitFor();
+        check(`and once it copies at ${w}, the box goes and it says so`, true);
+        await s.evaluate(() => { document.execCommand = () => false; });
+        await s.locator(".toast").first().waitFor({ state: "detached" });
+      } else {
+        await s.keyboard.press("Escape");
+        await box.waitFor({ state: "detached" });
+      }
+      await sleep(500);
+    };
+    await picker.click();
+    check("what it is built with opens every choice at once, in its three groups", (await put.locator(".l2-every b").allInnerTexts()).join("|") === "Website builders|Built by chatting|Anything else" && (await put.locator(".l2-every .l2-chip:visible").count()) === 15);
+    await shot(s, "setup-pick", w);
+    await picker.focus();
+    await s.keyboard.press("Escape");
+    check("Escape closes the list with the focus on its own button", (await picker.getAttribute("aria-expanded")) === "false" && !(await put.locator(".l2-every").isVisible()) && (await picker.evaluate((e) => e === document.activeElement)));
+    await picker.click();
+    await put.getByRole("button", { name: "Lovable" }).click();
+    check("a website built by chatting: copy the request, paste it there, publish", (await put.getByRole("button", { name: "Copy the request" }).isVisible()) && (await put.locator("[data-look-steps=lovable] li").nth(2).innerText()) === "Click Publish, then Publish changes.");
+    await shot(s, "setup-lovable", w);
+    await picker.click();
+    await put.locator(".l2-every").getByRole("button", { name: "WordPress" }).click();
+    check("WordPress: its own steps, 4 at most, the last one to open the website once", (await put.locator("[data-look-steps=wordpress] li").count()) === 4 && (await put.locator("li").last().innerText()) === "Open your website once, and Merlin will say when the line works." && (await picker.innerText()).trim() === "WordPress" && !(await put.locator(".l2-every").isVisible()));
+    if (w >= 1100) {
+      const last = await put.locator("li").last().evaluate((e) => e.getBoundingClientRect().bottom);
+      check(`all of WordPress's steps are on the screen at ${w} by 900, with no scrolling`, last < 900 && (await s.locator(".l2-set > :first-child").evaluate((e) => e.getBoundingClientRect().top)) > 0, last);
+    }
+    await shot(s, "setup-wordpress", w);
+    await picker.click();
+    await put.getByRole("button", { name: "Something else" }).click();
+    check("Something else: paste it just before </head>, then publish", /just before <\/head>/.test(await put.locator("[data-look-steps=else]").innerText()) && /Publish your website\./.test(await put.locator("[data-look-steps=else]").innerText()));
+    await shot(s, "setup-else", w);
+    await put.getByRole("button", { name: "Line not working?" }).click();
+    check("the plain line and the security policy are one tap away, at the end of the steps", (await put.getByRole("button", { name: "Copy the plain line" }).isVisible()) && /content security policy, allow /.test(await put.innerText()) && (await put.innerText()).includes("Open your website for 5 seconds in a browser that allows tracking."));
+    await put.getByRole("button", { name: "Line not working?" }).click();
+    await put.getByRole("button", { name: "Privacy recommendation" }).click();
+    check("the recommendation opens to what to do, the statement and its button", /Add this statement to your privacy page\.\s+This website uses Merlin to see which companies visit, /.test(await put.innerText()) && !/if you have one/.test(await put.innerText()) && (await put.getByRole("button", { name: "Copy the statement" }).isVisible()));
+    await shot(s, "setup-privacy", w);
+    await s.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    await s.evaluate(() => navigator.clipboard.writeText("before"));
+    await put.getByRole("button", { name: "Ask Claude or ChatGPT" }).click();
+    const askBox = s.locator("[data-look-ask=copied]");
+    await askBox.waitFor();
+    const clip = await s.evaluate(() => navigator.clipboard.readText());
+    check("Ask Claude or ChatGPT: the prompt is copied by the time the two links are there", clip.startsWith("Add one line to every page of niaviewmade.example,") && clip.includes("## Webflow") && (await askBox.innerText()).includes("Paste it where your website is connected.") && (await askBox.getByRole("link").evaluateAll((xs) => xs.map((x) => `${x.getAttribute("href")} ${x.getAttribute("target")}`))).join("|") === "https://claude.ai/new _blank|https://chatgpt.com/ _blank", clip.slice(0, 200));
+    await shot(s, "setup-ask", w, false);
+    await s.keyboard.press("Escape");
+    await s.evaluate(() => { Object.defineProperty(navigator, "clipboard", { value: { writeText: () => Promise.reject(new Error("no")) }, configurable: true }); document.execCommand = () => false; });
+    await put.getByRole("button", { name: "Ask Claude or ChatGPT" }).click();
+    await s.locator("[data-look-ask=not]").waitFor();
+    check("not copied: no link to open, and the words are there to copy by hand", (await s.locator("[data-look-ask] a").count()) === 0 && (await s.locator("[data-look-ask] textarea").inputValue()) === clip);
+    await s.keyboard.press("Escape");
+    await s.locator("[data-look-ask]").waitFor({ state: "detached" });
+    await sleep(500);
+    // Every other copy button, refused: the same box, and it stays.
+    await put.getByRole("button", { name: "Line not working?" }).click();
+    for (const [button, what, holds] of [["Copy the line", "line", "<script>(function"], ["Copy the plain line", "plain line", "<script async src="], ["Copy the statement", "statement", "This website uses Merlin"]] as const) await refused(button, what, holds);
+    await picker.click();
+    await put.getByRole("button", { name: "Lovable" }).click();
+    await refused("Copy the request", "request", "Add this line once,");
+    await picker.click();
+    await put.getByRole("button", { name: "Something else" }).click();
     await s.reload();
     await listed(s);
-    check("and it is there after a refresh", (await s.locator("[data-look-line]").count()) === 1);
+    check("and it is there after a refresh, with what they picked", (await s.locator("[data-look-line]").count()) === 1 && (await s.locator("[data-look-steps=else]").count()) === 1);
+    if (w >= 1100) {
+      // The narrowest window with two cards, then a tap from far down the page.
+      await s.setViewportSize({ width: 1100, height: 900 });
+      await sleep(300);
+      check("at 1100 the two cards are side by side", await s.evaluate(() => document.querySelector("[data-look-line]")!.getBoundingClientRect().left > document.querySelector(".l2-set > :first-child")!.getBoundingClientRect().right));
+      await shot(s, "setup-else-narrow", 1100);
+      await s.setViewportSize({ width: w, height: 600 });
+      await s.getByRole("button", { name: "Change the website" }).scrollIntoViewIfNeeded();
+      await s.getByRole("button", { name: "Change the website" }).click();
+      await sleep(900);
+      const field = await s.locator("[data-look-site]").evaluate((c) => { const h = c.querySelector("h2")!.getBoundingClientRect(); const top = document.elementFromPoint(h.left + 10, h.top + h.height / 2); return { seen: !!top && c.contains(top) && h.top > 0, focus: document.activeElement?.id }; });
+      check(`Change the website, tapped from down the page at ${w}: its card is in view under the bar, with the field ready`, field.seen && field.focus === "lk-site", field);
+      await s.setViewportSize({ width: w, height: 900 });
+    }
     await db.query("UPDATE visitor_sites SET heard = now() WHERE member = 'mem_none'");
     await s.reload();
     await listed(s);
