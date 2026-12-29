@@ -102,7 +102,7 @@ export const HARD: SowDraft[] = [
     { k: "amount", q: Q.which(NOBODY), tab: TAB.prices, choices: [{ label: "$6,500 a month", set: { cents: usd(6500) }, page: 1 }, { label: "$9,000 a month", set: { cents: usd(9000) }, page: 4 }], type: "money", field: FIELD.other },
     { k: "start", q: Q.start(NOBODY), tab: TAB.dates, choices: [{ label: "January 1, 2027", set: { start: "2027-01-01" }, page: 1 }, { label: "February 1, 2027", set: { start: "2027-02-01" }, page: 3 }], type: "date", field: FIELD.date },
   ]), name: null, site: undefined },
-  { id: "h2", at: "2027-01-04T15:00:00.000Z", from: "app", app: "Claude", name: "Kestrel Bio", site: site("Kestrel Bio"), term: { kind: "hourly", cents: usd(250), hours: 25, minHours: 10 }, rows: [{ k: "amount", label: "Pays you", value: "$250 an hour, about 25 hours a month" }, { k: "minHours", label: "Fewest hours they pay for", value: "10 hours" }], asks: [] },
+  { id: "h2", at: "2027-01-04T15:00:00.000Z", from: "app", app: "Claude", name: "Kestrel Bio", site: site("Kestrel Bio"), term: { kind: "hourly", cents: usd(250), hours: 25, minHours: 10 }, rows: [{ k: "amount", label: "Pays you", value: "$250 an hour for about 25 hours a month" }, { k: "minHours", label: "Fewest hours they pay for", value: "10 hours" }], asks: [] },
 ];
 
 /** Only an address in the file points at who it is with: the box starts with it, to check. */

@@ -326,7 +326,7 @@ export const SAMPLES: Sample[] = [
       "The agreement begins December 1, 2026 and goes month to month. Either side can stop with 15 days' notice.",
     ],
     name: "Kestrel Bio",
-    rows: { amount: "$250 an hour, about 25 hours a month", minHours: "10 hours", start: "December 1, 2026", until: "Month to month", notice: "15 days" },
+    rows: { amount: "$250 an hour for about 25 hours a month", minHours: "10 hours", start: "December 1, 2026", until: "Month to month", notice: "15 days" },
     asks: ["signed"],
     said: { ...none, client: { name: "Kestrel Bio", quote: "Client: Kestrel Bio" }, prices: [price("$250", "hour", "at $250 per hour")], first_day: { date: "2026-12-01", quote: "The agreement begins December 1, 2026" }, after: { what: "month_to_month", quote: "goes month to month" }, notice: { number: 15, unit: "day", quote: "with 15 days' notice" }, hours: { number: 25, quote: "about 25 hours a month" } },
   },
