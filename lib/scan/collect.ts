@@ -37,7 +37,7 @@ import * as findfractionaljobs from "./sources/findfractionaljobs";
 import * as freehire from "./sources/freehire";
 import { postedValue } from "../rates";
 import { breathe } from "../stateCopy";
-import { bestPosting, cleanCompany, cleanTitle, companyDomain, companyKey, describedCompany, plain, posterKindOf, roleKey, sameRoleTitle } from "./clean";
+import { bestPosting, cleanCompany, cleanTitle, companyDomain, companyKey, describedCompany, plain, posterKindOf, postingText, roleKey, sameRoleTitle } from "./clean";
 import { TEACHING_WORK, isAssociateLead, isDirectorPlus, isGtmFunction, isLeaderSeat, juniorPay, keepsNonGtm } from "../seniority";
 import { classifyListing, repostCounts, REPOST_FUNCTIONS } from "../oppKind";
 
@@ -81,6 +81,8 @@ export interface ScanSource {
   fetchJobs: () => Promise<ScanRawJob[]>;
   /** Its own time limit, for a source that reads many feeds (lib/scan/sources/ats.ts). Else SOURCE_TIMEOUT_MS. */
   timeoutMs?: number;
+  /** After fetchJobs: every feed it reads answered and was read, so no postings means none are up. */
+  answered?: () => boolean;
 }
 
 /**
@@ -335,9 +337,10 @@ export function roleHours(raw: ScanRawJob, tags: Pick<ScoredTags, "commitment">)
  * back a role an older, looser screen let in (see applyScan).
  */
 export function screenJob(
-  raw: ScanRawJob,
+  sent: ScanRawJob,
   now = Date.now()
 ): { role: ScanRole; skip?: undefined } | { role?: undefined; skip: SkipReason; key?: string; /** With "company": the role as it would be, if the name turns out to be a company's on file. */ unsure?: ScanRole } {
+  const raw = { ...sent, description: postingText(sent.description) };
   if ((raw.kind || "listing") !== "listing") return { skip: "discussion" };
 
   const rawTitle = plain(raw.title);
@@ -619,7 +622,7 @@ export async function collectOpenRoles(
       }
       else if (out.skip === "full-time" && out.key) screenedOut.push({ key: out.key, url: String(raw.url || raw.hiddenUrl || ""), source: String(raw.source || source) });
     }
-    results.push({ source, fetched: raws.length, matched });
+    results.push({ source, fetched: raws.length, matched, ...(!raws.length && sources[i].answered?.() ? { empty: true as const } : {}) });
   }
 
   const all = newestFirst(markReposts(dedupeRoles(kept)));

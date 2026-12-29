@@ -3,7 +3,7 @@
  * member's draft (lib/cases/store.ts, lib/evidence/store.ts) and in a proposal already sent, each time it opens
  * (lib/evidence/printed.ts docAsPrinted; the document as it was sent, and its hash, stay). Pure.
  */
-import { clientSpellings, scrubClient } from "../evidence/scrub";
+import { clientSpellings, everyText, scrubClient } from "../evidence/scrub";
 import type { EvidenceCase } from "../evidence/types";
 import type { P3Proof } from "../proposals/p3/types";
 import { paletteColors } from "./color";
@@ -22,12 +22,12 @@ function paperHidden(p: PaperBlockData, c: Hidden): PaperBlockData {
   const t = wordsHidden(c);
   // "Dana Whitfield, CEO" is the title alone; a name with no title is nobody.
   const who = (x: string) => ((i) => (i < 0 ? "" : x.slice(i + 1).trim()))(x.lastIndexOf(","));
-  return { ...p, client: shortLabel(c.clientLabel), logo: null, colors: paletteColors(undefined), role: t(p.role), head: t(p.head), nums: p.nums.map((n) => ({ ...n, k: t(n.k) })), quote: p.quote ? { text: t(p.quote.text), by: t(who(p.quote.by)) } : null };
+  return { ...p, client: shortLabel(c.clientLabel), logo: null, colors: paletteColors(undefined), role: t(p.role), head: t(p.head), nums: p.nums.map((n) => everyText(n, t)), quote: p.quote ? { text: t(p.quote.text), by: t(who(p.quote.by)) } : null };
 }
 export function proofHidden<T extends ProofIn>(p: T, c: Hidden): T {
   const t = wordsHidden(c);
   const mine = proofNames(p, c);
-  return { ...p, client: mine ? shortLabel(c.clientLabel) : p.client, title: t(p.title), story: t(p.story), outs: p.outs.map((o) => ({ ...o, k: t(o.k) })), ...(p.paper ? { paper: mine ? paperHidden(p.paper, c) : p.paper } : {}) };
+  return { ...p, client: mine ? shortLabel(c.clientLabel) : p.client, title: t(p.title), story: t(p.story), outs: p.outs.map((o) => everyText(o, t)), ...(p.paper ? { paper: mine ? paperHidden(p.paper, c) : p.paper } : {}) };
 }
 
 /** The member's own proposals that hold this case. `was`: the client as it was named. */

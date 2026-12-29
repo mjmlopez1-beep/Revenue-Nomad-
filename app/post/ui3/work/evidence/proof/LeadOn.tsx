@@ -69,6 +69,7 @@ export function LeadOn({ deal, company }: { deal?: string; /** Its public id. */
         <span className="prf-tag">{l.done ? "Lead" : "New lead"}</span>
         <h2>{l.name} wants to talk to you.</h2>
         <p>{[l.title, l.email].filter(Boolean).join(" · ")}</p>
+        {l.company?.locked ? <p data-lead-locked>Company record locked</p> : null}
         {l.note ? <blockquote>“{l.note}”</blockquote> : null}
         <div className="cst-acts">
           {said ? null : <a className={`m-btn ${l.done ? "m-btn-secondary" : "m-btn-primary"}`} href={replyHref(l, c.me.name)} onClick={() => void run(() => api.leadDone(l.id))} data-reply>

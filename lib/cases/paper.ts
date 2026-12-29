@@ -8,7 +8,7 @@
  * Hidden: every word goes through `t` (the client's name and website scrubbed), what the client does gives way to its industry
  * and size, the logo and the client's color are gone, and nobody is named. Pure: no outside package.
  */
-import { clientSpellings, scrubClient } from "../evidence/scrub";
+import { clientSpellings, everyText, scrubClient } from "../evidence/scrub";
 import { monthWords, withUnit, type EvidenceCase } from "../evidence/types";
 import { nameMayShow } from "../california";
 import { colorsFrom, paletteColors, type PaperColors } from "./color";
@@ -202,6 +202,8 @@ export function wordsFor(c: Pick<PaperIn, "clientNamed" | "clientName" | "client
   return { named, t: (x) => say(named ? (x ?? "") : scrubClient(x ?? "", spell)).trim() };
 }
 
+/** The page's own parts and the member's, which say nothing of the client. A client who shows is written as the member wrote them. */
+const PAPER_OWN = ["look", "colors", "logo", "me"];
 /** One case, laid out. */
 export function paperOf(c: PaperIn, o: PaperAsk): PaperDoc {
   const p = c.page ?? {};
@@ -251,7 +253,8 @@ export function paperOf(c: PaperIn, o: PaperAsk): PaperDoc {
     pages: owned.length || steps.length || quote2 || still.length ? 2 : 1,
   };
   if (doc.swap && (!doc.swap[0] || doc.swap[0].length > 90)) doc.swap = null;
-  return doc;
+  // Last of all, every word on it once more: a bar's label, a figure with words in it, and whatever is added to this page later.
+  return everyText(doc, t, PAPER_OWN);
 }
 
 /** What a proposal shows of it: one block (app/c/Paper.tsx PaperBlock). */

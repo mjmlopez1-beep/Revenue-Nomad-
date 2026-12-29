@@ -770,9 +770,11 @@ export function atsSources(
   };
   const kinds = atsKinds();
   const list = boards.filter((x) => kinds.includes(x.board.ats)).slice(0, jobsWide() ? FEEDS_PER_RUN_WIDE : FEEDS_PER_RUN);
+  const allRead = new Set<AtsKind>();
   return kinds.filter((k) => list.some((x) => x.board.ats === k)).map((ats) => ({
     name: `careers:${ats}`,
     timeoutMs: FEEDS_TIMEOUT_MS,
+    answered: () => allRead.has(ats),
     fetchJobs: async () => {
       const mine = list.filter((x) => x.board.ats === ats);
       let ok = 0;
@@ -790,6 +792,7 @@ export function atsSources(
         if (parsed) opts.roles?.(company.domain.toLowerCase(), parsed);
         return parsed && opts.firstRead?.(company.domain.toLowerCase()) ? parsed.map((j) => (j.postedAt ? j : { ...j, backlog: true })) : (parsed ?? []);
       });
+      if (ok === mine.length) allRead.add(ats);
       if (!ok && mine.length) throw new Error(`No ${ats} feed answered (${mine.length} tried)`);
       return jobs.flatMap((x) => x ?? []);
     },

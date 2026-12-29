@@ -43,10 +43,10 @@ export const memberSlug = (name: string, free: (x: string) => boolean): string =
  * A case study's ending: the client and the first measure while the client shows by name, the result alone while they don't.
  * A hidden client's name, website or any telling word of either is never in it.
  */
-export function caseSlug(o: { client: string | null; measure: string; hide: { name?: string; site?: string } }, free: (x: string) => boolean): string {
+export function caseSlug(o: { client: string | null; measure: string; hide: { name?: string; site?: string }; /** How the member's other hidden clients are spelled. */ others?: string[] }, free: (x: string) => boolean): string {
   const m = slugOf(o.measure, 40);
   const words = o.client ? [slugOf(o.client, 36), m].filter(Boolean).join("-") : m;
-  const bad = o.client ? [] : clientSpellings(o.hide.name, o.hide.site).map((x) => slugOf(x, 80)).filter(Boolean);
+  const bad = [...(o.client ? [] : clientSpellings(o.hide.name, o.hide.site)), ...(o.others ?? [])].map((x) => slugOf(x, 80)).filter(Boolean);
   const says = bad.some((b) => `-${words}-`.includes(`-${b}-`) || (b.length > 4 && words.replace(/-/g, "").includes(b.replace(/-/g, ""))));
   return next(!words || says ? "case-study" : words, (x) => !TAKEN.has(x) && free(x));
 }

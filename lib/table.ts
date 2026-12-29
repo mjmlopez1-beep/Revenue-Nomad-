@@ -18602,6 +18602,7 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
       fetched: Math.max(0, Math.round(Number(x?.fetched) || 0)),
       matched: Math.max(0, Math.round(Number(x?.matched) || 0)),
       ...(x?.error ? { error: squeeze(x.error, 200) } : {}),
+      ...(x?.empty === true && !x.fetched ? { empty: true as const } : {}),
     }));
     // Boards that answered cleanly on this run. Only their own roles can be counted as missed.
     const boards = (s.scan.boards ??= {});
@@ -18615,7 +18616,9 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
     for (const x of sources) {
       const b = ownOf(boards, x.source) ?? (boards[x.source] = { baseline: 0, lastOkAt: null, healthy: false });
       b.at = now;
-      const answered = !x.error && x.fetched > 0;
+      // Every career feed behind it answered with an empty list: its few companies have nothing up (SmartRecruiters, Dec 2026:
+      // "0, usually 4" for good, since a number that is never taken can't become the usual one).
+      const answered = !x.error && (x.fetched > 0 || !!x.empty);
       // A board that gave postings before and gives none was not read: its page moved, or its markup did (Dec 2026, a board's
       // home page: 0 for three weeks, and no one was told). One that only ever has a posting or two can be empty.
       const usual = b.usual ?? b.fetched ?? 0;

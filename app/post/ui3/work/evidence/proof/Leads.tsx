@@ -105,6 +105,7 @@ function One({ l, me, run, gone }: { l: api.LeadView; me: string; run: (work: ()
           <span>
             <b>{l.company ? [l.title, l.company.name].filter(Boolean).join(", ") : l.email}</b>
             <small>{l.company ? l.email : "Private email address"}</small>
+            {l.company?.locked ? <small data-lead-locked>Company record locked</small> : null}
           </span>
         </div>
         {l.note ? <blockquote>“{l.note}”</blockquote> : null}

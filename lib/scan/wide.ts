@@ -12,8 +12,9 @@
  *  - benchCue(): the posting is a firm hiring fractionals for its own clients. It is kept under the firm, labeled as the
  *    scan labels any firm's (lib/oppKind.ts), and never counts as a company hiring.
  */
+import { bodyWork, FULL_TIME_TELLS, sentencesOf } from "../crawler/score";
 import { isDirectorPlus, isGtmTitle, roleLevel } from "../seniority";
-import { plain } from "./clean";
+import { noOpenTag, plain } from "./clean";
 
 type Env = Record<string, string | undefined>;
 export const jobsWide = (env: Env = process.env): boolean => env.RN_JOBS_WIDE === "1" && !!env.FIRECRAWL_API_KEY?.trim();
@@ -195,6 +196,97 @@ export function wideHint(title: string): string | undefined {
   if (/\b(?:labor|employee) relations\b/i.test(t)) return "People";
   if (/\bbusiness services\b/i.test(t)) return "Operations";
   return undefined;
+}
+
+/* ---------- a job type only its label says ---------- */
+
+/** The title says the work is no ordinary job. "Director of Contract Sales" sells contracts. */
+export const titleSaysWork = (title: string): boolean => /\b(?:fractional|interim|contract(?:or)?|freelance|part[- ]?time|temporary|outsourced|1099)\b/i.test(plain(title).replace(/[\u2010-\u2015]/g, "-").replace(/\bof contracts?\b|\bcontracts? (?=manag|sales|admin|negotiat|operations|compliance)/gi, " "));
+
+/* A year's pay: from $30,000, with "a year" after it, "salary" before it, or equity, a bonus or benefits on top. */
+const SUM = "(?:US)?\\$?\\s?(?:[3-9]\\d|[1-9]\\d\\d)(?:,\\d{3}(?:\\.\\d\\d)?|(?:\\.\\d+)?\\s?k)\\b(?:\\s?USD\\b)?";
+const SUMS = `${SUM}(?:\\s*(?:-|to|and)\\s*${SUM})?`;
+const YEARLY: RegExp[] = [
+  new RegExp(`${SUMS}\\s*(?:base\\s+)?(?:(?:\\/|per|an?|each)\\s*(?:year|yr|annum)|annually|yearly|annual)\\b(?!\\s+(?:recurring|revenue|budget|spend|sales|contract))`, "gi"),
+  new RegExp(`\\b(?:salary|compensation|pay|base|ote|earnings)\\b[^.!?$]{0,40}${SUMS}(?!\\s*(?:-|to|and)\\s*\\$?\\d)(?!\\s*(?:\\/|per|an?|each)\\s*(?:hour|hr|day|week|month|mo|quarter|project)\\b)(?!\\s*monthly)`, "gi"),
+  new RegExp(`${SUMS}\\s*(?:base\\s*)?(?:plus|\\+|and|with|&)\\s*(?:[\\w-]+\\s+){0,2}(?:equity|bonus|benefits|commissions?|stock|options)\\b`, "gi"),
+  // "$165K - $185K." and nothing else.
+  new RegExp(`(?:^|[.!?:;])\\s*${SUM}\\s*(?:-|to)\\s*${SUM}(?=\\s*(?:[.,;]|$))`, "gi"),
+];
+/** Money that is not the hire's: "a budget of $200,000 per year". */
+const NOT_PAY = /\b(?:budgets?|revenues?|arr|spend(?:ing)?|pipeline|funding|quota|deals?|raised)[\s:]*(?:(?:of|is|was|to|over|about|around|nearly|up|at|from|a|the)\s+){0,3}$/i;
+const yearlyPay = (t: string): boolean => YEARLY.some((re) => [...t.matchAll(re)].some((m) => !NOT_PAY.test(t.slice(Math.max(0, m.index! - 50), m.index!))));
+
+/** The same words as something a company sells: "health insurance software". */
+const PRODUCT = /\b(?:(?:health|medical|dental|vision|life|disability)(?: insurance| benefits| coverage)?|employee benefits|pto|401\s?\(?k\)?) (?:software|platforms?|compan(?:y|ies)|industry|providers?|carriers?|markets?|products?|brokers?|startups?|sector|administration)\b/gi;
+/** What an employer gives its employees. */
+const BENEFITS = new RegExp(
+  "(?:\\b401\\s?\\(?k\\)?|\\b403\\s?\\(?b\\)?|\\b(?:health(?:care)?|medical|dental|vision|life|disability)(?:,? (?:and |& )?(?:health|medical|dental|vision|life|disability))*,? (?:insurance|coverage|benefits)\\b|\\b(?:dental|vision) plans?\\b|\\b(?:medical|health), dental\\b|\\bpaid (?:time[- ]off|vacation|holidays?|sick|leave|parental|family)\\b|\\bpto\\b|\\b(?:parental|maternity) leave\\b|\\bunlimited (?:vacation|time off)\\b|\\b(?:employee|full|comprehensive|competitive|great|generous|excellent) benefits\\b|\\bbenefits package\\b|\\bplus (?:equity|benefits)\\b|\\bcompetitive (?:base )?salary\\b)",
+  "i",
+);
+/** "No health insurance, 401(k) or paid time off": from there to the sentence's end, nothing is given. */
+const NONE_GIVEN = /\b(?:no|without|not (?:eligible|entitled|include|included|offer|offered|provide|provided|come|receive)|(?:doesn'?t|don'?t|won'?t|isn'?t) (?:include|offer|provide|come|receive|eligible))\b(?:\s+[\w-]+){0,5}?\s+(?=(?:401|403|health|medical|dental|vision|life|disability|paid|pto|parental|employee|benefits))[^]*$/i;
+
+const FEW = "(?:[1-9]|1\\d|2\\d|30|a few|two|three|four|five|six|eight|ten|twelve|fifteen|twenty)";
+const FEW_HOURS = new RegExp(`\\b${FEW}(?:\\s*(?:-|to)\\s*${FEW})?\\s+(?:hours?|hrs?)\\s*(?:\\/|per|an?|each)\\s*(?:week|wk|month)\\b`, "i");
+const OF_THE_WORK = /\b(?:role|position|engagement|commitment|contract|requires?|needs?|seeking|hiring|looking for|approximately|expect(?:ed)?)\b/i;
+const TYPE_LINE = /\b(?:(?:job|employment|contract|engagement|position|work) type|commitment|engagement|employment|schedule)\s*:\s*(?:part[- ]time|contract(?:or)?|freelance|temporary|1099|fractional|interim)\b|\bcontract (?:length|duration|term)\s*:|(?:^|[.!?]\s+)(?:part[- ]time|contract|freelance)\s*(?:[,.(;]|$)/i;
+const PART_TIME = /\bpart[- ]time\b/gi;
+const CONTRACT_LEADER = /\bcontract (?=(?:c[a-z]o|chief|vp|vice president|head|director|leader)\b)/gi;
+const HOURS_SAVED = /\b(?:sav(?:e|es|ing)|free(?:s|ing)? up|meetings?|training)\b/i;
+
+/* A job for good, or one that turns into it: "a contract-to-hire job", "a permanent Head of Sales" (reviewer, Dec 2026). */
+const NOT_A_DENIAL = "(?!(?:not|no|non|never|and|or|temporary|interim|become|becoming)\\b)";
+const SEAT_IS = `\\b(?:this|the|our) (?:(?:role|position|job|opportunity|engagement|seat|hire|vacancy) )?is (?:an? )?(?:${NOT_A_DENIAL}[\\w-]+,? ){0,2}`;
+const TO_HIRE_WORDS = "(?:contract|temp|temporary|interim|engagement)[- ]to[- ](?:hire|perm(?:anent)?)";
+const A_JOB = "(?:role|position|job|opportunity|hire)";
+/** Said of this seat itself. */
+const SEAT_FOR_GOOD = new RegExp(`${SEAT_IS}(?:permanent|${TO_HIRE_WORDS})\\b|\\b(?:job|employment|contract|position|work) type\\s*:\\s*(?:permanent|${TO_HIRE_WORDS})\\b(?! (?:or|and)\\b|\\s?[,/])`, "i");
+const FOR_GOOD: RegExp[] = [
+  new RegExp(`\\b${TO_HIRE_WORDS}\\b`, "gi"),
+  /\b(?:seek(?:s|ing)?|hiring|hires|looking for|searching for|recruiting|needs?|wants?|adding|appoint(?:s|ing)?) (?:an?|our|their|its|the) (?:[\w-]+,? ){0,2}?permanent\b/gi,
+  new RegExp(`(?:^|[|*(\u2022])\\s*permanent,? (?:[\\w-]+ ){0,4}?${A_JOB}\\b|\\(permanent\\)`, "gi"),
+  new RegExp(`\\b(?:an?|as our) permanent (?:[\\w-]+ ){0,4}?${A_JOB}\\b|\\bas an? permanent (?:employee|member)\\b|\\bon a permanent basis\\b`, "gi"),
+];
+/** Right before it: the permanent leader is somebody still to come, or the words deny it. */
+const STILL_TO_COME = /\b(?:while|until|till|during|before|after|ahead of|pending|once|when|as (?:we|they|it|the \w+) \w+|transition\w*|prepar\w*|hand(?:s|ing)? off|become|becoming|convert\w*|conversion|potential\w*|possib\w*|options?|may|might|could|lead(?:s|ing)? to|exten(?:d|sion)\w*|opportunit(?:y|ies) for|not|no|non|never|isn't|rather than|instead of|without)\b/i;
+/** Or a firm says what it does for its clients: "we place people in contract, contract-to-hire and permanent jobs". */
+const FIRM_SELLS = /\b(?:offer(?:s|ing)?|provid\w+|speciali[sz]\w+|plac(?:e|es|ing|ement|ements)|staffing|services?|solutions?|deliver\w*|connect\w*|help(?:s|ing)?|fill(?:s|ing)?|suppl(?:y|ies|ying))\b[^|]*$/i;
+/** The same sentence goes on to the firm's own seat: "sells part-time CFO services and is hiring a permanent Head of Sales". */
+const OF_ITS_OWN = /(?:\b(?:is|are|and|now|also|offer(?:s|ing)?(?: an?)?)|'re)\s*$/i;
+const LISTED_BEFORE = /\b(?:direct[- ]hire|permanent|temporary|temp|contract|interim|fractional)\s*(?:,|and|or|&|\/|,\s*(?:and|or))\s*$/i;
+const LISTED_AFTER = /^\s*(?:,|and|or|&|\/|,\s*(?:and|or))\s*(?:direct[- ]hire|permanent|temporary|temp|contract|interim|fractional)\b/i;
+/** The seat itself is said to be for a time: the permanent one is another. */
+const FOR_A_TIME = /\b(?:this|the) (?:(?:role|position|job|opportunity|engagement|seat) )?is (?:an? )?(?:[\w-]+,? ){0,2}?(?:interim|contract|temporary|fractional|part-time|freelance)\b(?![- ]to[- ])|\bin the meantime\b|\b\d{1,2}[- ]months? (?:contract|engagement|assignment|project)\b/i;
+const forGood = (all: string[], t: string): boolean => {
+  if (SEAT_FOR_GOOD.test(t)) return true;
+  if (FOR_A_TIME.test(t)) return false;
+  return all.some((s) => FOR_GOOD.some((re) => [...s.matchAll(re)].some((m) => {
+    const before = s.slice(Math.max(0, m.index! - 80), m.index!);
+    const after = s.slice(m.index! + m[0].length, m.index! + m[0].length + 30);
+    return !STILL_TO_COME.test(before) && !LISTED_BEFORE.test(before) && !LISTED_AFTER.test(after) && !(FIRM_SELLS.test(before) && !OF_ITS_OWN.test(before));
+  })));
+};
+/** Every pattern above that reads a posting's own text, so the check can time each one: a long posting must never hold up the web process. */
+export const LABEL_PATTERNS: Record<string, RegExp> = {
+  ...Object.fromEntries(YEARLY.map((re, i) => [`YEARLY ${i + 1}`, re])),
+  NOT_PAY, PRODUCT, BENEFITS, NONE_GIVEN, FEW_HOURS, OF_THE_WORK, TYPE_LINE, PART_TIME, CONTRACT_LEADER, HOURS_SAVED,
+  SEAT_FOR_GOOD, ...Object.fromEntries(FOR_GOOD.map((re, i) => [`FOR_GOOD ${i + 1}`, re])), STILL_TO_COME, FIRM_SELLS, OF_ITS_OWN, LISTED_BEFORE, LISTED_AFTER, FOR_A_TIME,
+};
+/** The posting's own sentence says this work is part-time or on contract. */
+function saysSo(t: string): boolean {
+  // "A part-time CRO" and "a contract Head of Sales" are said the way "a fractional CRO" is.
+  const same = t.replace(PART_TIME, "fractional").replace(CONTRACT_LEADER, "fractional ");
+  return !!bodyWork(t) || !!bodyWork(same) || TYPE_LINE.test(t) || sentencesOf(t).some((s) => FEW_HOURS.test(s) && OF_THE_WORK.test(s) && !HOURS_SAVED.test(s));
+}
+/** A job board tags ordinary jobs "contract" and "part-time" (reviewer, Dec 2026). When only its label says so, the posting's own text has to agree: why it does not, or null. */
+export function labelOnly(text: unknown): "a yearly salary" | "full-time job" | "only its label says contract" | null {
+  const t = noOpenTag(plain(noOpenTag(String(text ?? "")))).replace(/[\u2010-\u2015]/g, "-").replace(/\u2019/g, "'");
+  if (yearlyPay(t)) return "a yearly salary";
+  const all = sentencesOf(t);
+  if (all.map((s) => s.replace(PRODUCT, " ").replace(NONE_GIVEN, " ")).some((s) => BENEFITS.test(s) || FULL_TIME_TELLS.test(s))) return "full-time job";
+  if (forGood(all, t)) return "full-time job";
+  return saysSo(t) ? null : "only its label says contract";
 }
 
 /* ---------- a firm's own bench ---------- */
