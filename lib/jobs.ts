@@ -135,6 +135,7 @@ async function dueTicks(origin: string | undefined, nowMs: number): Promise<void
   await part("workflow reminders", async () => (await import("./workflows")).workflowTick(nowMs));
   // Proof pages that show the member's Revenue Nomad reviews (lib/proof/nomad.ts): read again once a day, and gone here when gone there. Nothing while none does.
   await part("proof pages", async () => (await import("./proof/nomad")).nomadTick(nowMs));
+  await part("proof addresses", async () => (await import("./proof/domains")).hostTick(nowMs));
   await part("proof leads", async () => (await import("./proof/leads")).settleTick(nowMs));
   // The weekly pulse (lib/pulse, RN_PULSE): on Friday afternoon, the week of each client a member said yes to.
   if (process.env.RN_PULSE) await part("weekly pulse", async () => (await import("./pulse/tick")).pulseTick(nowMs, origin));

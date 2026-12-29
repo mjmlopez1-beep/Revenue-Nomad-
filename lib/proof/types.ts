@@ -103,6 +103,22 @@ export interface StoredLead extends Lead {
   /** Sent so fast, or without the page's own mark, that a program may have. It is a lead all the same. */
   doubt?: true;
 }
+/** The member's own address (./domains.ts). */
+export interface OwnHost {
+  name: string;
+  /** Random: in the record that says it is theirs, and in Merlin's own name for it. */
+  code: string;
+  at: string;
+  /** Since when it is theirs and opens. Links use it from then on. */
+  okAt?: string;
+  seenAt?: string;
+  saw?: { cname: boolean; txt: boolean };
+  /** When a record was first missing. */
+  goneAt?: string;
+  say?: string;
+  /** One more record, when the host in front wants its own. */
+  edge?: { name: string; value: string };
+}
 /** The Proof page: every public case study on one page. */
 export interface HomePub {
   on: boolean;
@@ -122,6 +138,7 @@ export interface ProofBook {
   pages: CasePub[];
   /** Newest first. Never behind a plan. */
   leads?: StoredLead[];
+  host?: OwnHost;
   /** Case study addresses given up (./address.ts spent). */
   spent: string[];
 }

@@ -12,7 +12,8 @@
  *  6. Report this page, and an admin's take-down.
  *  7. The form: a lead is on the disk before anyone is thanked, spam asks nothing of a person, and nothing doubtful is lost.
  *  8. The deal goes to Replied, never back, with Undo. A private address waits for a company.
- *  9. Privacy: nothing of it in the log, the export or another member's answers, and all of it gone with the account.
+ *  9. Their own address (RN_PROOF_DOMAINS): two records, theirs only by the record, the same pages, dropped when the records go.
+ * 10. Privacy: nothing of it in the log, the export or another member's answers, and all of it gone with the account.
  */
 import { createServer } from "node:http";
 import { writeFileSync } from "node:fs";
@@ -231,11 +232,68 @@ async function run() {
   await T.tableInternals.mutate((s) => void (s.billing!.members.mem_vera.trialEndsAt = new Date(Date.now() - 86_400_000).toISOString()));
   check("Pro ends: the button leaves the page, and every lead stays readable", !(await open(pageAt)).text.includes("Talk to Vera") && (await get(API.GET, "vera", "?leads=1")).status === 200 && (await L.leadsView(V)).leads.length === 6 && json(await L.leadsView(V)).includes("dana@birchwell.example"));
 
-  say("\n9. Privacy");
+  await T.tableInternals.mutate((s) => void (s.billing!.members.mem_vera.trialEndsAt = new Date(Date.now() + 9 * 86_400_000).toISOString()));
+
+  say("\n9. Their own address");
+  const D = await import("../lib/proof/domains");
+  const { middleware } = await import("../middleware");
+  check("off: no route, and a strange host is Merlin's own business", (await get(API.GET, "vera", "?host=1")).status === 404);
+  process.env.RN_PROOF_DOMAINS = "1";
+  check("no name of Merlin's to point at yet: said in words", (await refused(D.setHost(V, "proof.quillfern.example")))?.status === 503);
+  process.env.RN_PROOF_TARGET = "pages.merlin-proof.example";
+  for (const [x, w] of [["quillfern", "proof.yourcompany.com"], ["quillfern.example", "proof.quillfern.example"], ["www.quillfern.example", "proof.quillfern.example"], ["proof.example.com", "your own website"]] as const) check(`"${x}" is asked again, with an example`, ((await refused(D.setHost(V, x)))?.message ?? "").includes(w));
+  let hv = (await D.setHost(V, "https://Proof.Quillfern.example/")).host!;
+  const [cn, tx] = hv.records;
+  check("two records: one to a name of Merlin's for this member alone, one that says it is theirs", hv.records.length === 2 && cn.type === "CNAME" && cn.name === "proof" && /^m[0-9a-f]{16}\.pages\.merlin-proof\.example$/.test(cn.value) && tx.name === "_merlin.proof" && /^merlin=[0-9a-f]{16}$/.test(tx.value) && !hv.ok, hv);
+  const HP = "proof.quillfern.example";
+  const there = async (p: string, post?: Record<string, string>) => {
+    const m = await middleware(new NextRequest(`https://${HP}${p}`, { headers: { host: HP } }) as never);
+    const to = new URL(m.headers.get("x-middleware-rewrite") ?? "https://none/");
+    const req = new NextRequest(`https://${HP}${p}`, post ? { method: "POST", headers: { host: HP, "content-type": "application/x-www-form-urlencoded", ...from(30) }, body: new URLSearchParams(post).toString() } : { headers: { host: HP } });
+    const res = await (post ? PAGE.POST : PAGE.GET)(req as never, { params: Promise.resolve({ at: to.pathname.replace(/^\/proof\//, "").split("/").map(decodeURIComponent) }) } as never);
+    return { status: res.status, to: res.headers.get("location"), text: /html/.test(res.headers.get("content-type") ?? "") ? await res.text() : "" };
+  };
+  check("not theirs yet: nothing stands there, and no link leads there", (await there("/")).status === 404 && (await S.proofView(V, { origin: O })).home!.url === `${O}/proof/vera-tran`);
+  const say1 = (h: { txt: string[] | null; cname: string[] | null; open?: boolean }) => ({ txt: async () => h.txt, cname: async () => h.cname, open: async () => (h.open === false ? null : (await there("/merlin-check")).text) });
+  hv = (await D.checkHost(V, say1({ txt: [], cname: [cn.value] }))).host!;
+  check("one record missing: which one", !hv.ok && hv.say === "Merlin can’t see the TXT record yet." && hv.records[0].ok === true && hv.records[1].ok === false, hv);
+  await D.setHost(tok("dana"), HP);
+  await D.checkHost(tok("dana"), say1({ txt: [tx.value], cname: [cn.value] }));
+  check("another member's word for it is not enough", !(await D.hostFor(tok("dana"))).host!.ok);
+  hv = (await D.checkHost(V, say1({ txt: [tx.value], cname: [cn.value] }))).host!;
+  check("both there and it opens: theirs", hv.ok && !hv.say, hv);
+  const slug = pageAt.split("/").pop()!;
+  const hp = await there(`/${slug}`);
+  check("the page stands there, and its links are that address's own", hp.status === 200 && hp.text.includes(`<link rel="canonical" href="https://${HP}/${slug}">`) && !hp.text.includes("/proof/vera-tran") && hp.text.includes(`action="/${slug}/talk"`), hp.text.match(/.{40}\/proof\/vera-tran.{20}/)?.[0]);
+  check("the Proof page is its front page", (await there("/")).text.includes(`href="/${slug}"`));
+  check("Merlin's address leads there", ((r) => r.status === 302 && r.res.headers.get("location") === `https://${HP}/${slug}`)(await open(pageAt)));
+  check("the form there: back to the page there", (await there(`/${slug}/talk`, { name: "Dana Whitfield", email: "dana@birchwell.example", note: "From your own address", t: old() })).to === `/${slug}#sent`);
+  await until(async () => ((await state()).proof?.by.mem_vera.leads ?? []).every((x) => x.settled));
+  check("nothing else of Merlin is there", (await there("/privacy")).status === 404 && (await (API.GET as unknown as (r: unknown) => Promise<Response>)(new NextRequest(`https://${HP}/api/proof`, { headers: { host: HP, cookie: `rn_table=${V}` } }))).status === 404);
+  await S.unpublish(V, lark);
+  check("Unpublish: gone there at once", (await there(`/${slug}`)).status === 404 && (await there("/")).status === 404);
+  await S.publish(V, lark, {});
+  process.env.RN_PROOF_EDGE_KEY = "k".repeat(32);
+  const H = await import("../lib/proof/host");
+  const asked = (h: Record<string, string>) => H.proofHost({ headers: new Headers(h), url: "" });
+  check("a worker in front says which address it was, with its key and not without", asked({ host: "post.example.com", "x-merlin-key": "k".repeat(32), "x-merlin-host": HP }) === HP && asked({ host: "post.example.com", "x-merlin-key": "no", "x-merlin-host": HP }) === null);
+  check("Merlin's own address, the host's and a health check are never a member's", !asked({ host: "post.example.com" }) && !asked({ host: "x.up.railway.app" }) && !asked({ host: "127.0.0.1:3000" }) && !asked({ host: "localhost" }));
+  const DAYMS = 86_400_000;
+  await D.hostTick(Date.now() + DAYMS, { txt: async () => null, cname: async () => null, open: async () => null });
+  check("no answer from the network: nothing changes", (await D.hostFor(V)).host!.ok);
+  await D.hostTick(Date.now() + 2 * DAYMS, say1({ txt: [], cname: [] }));
+  const once = (await D.hostFor(V)).host!.ok;
+  await D.hostTick(Date.now() + 3 * DAYMS, say1({ txt: [], cname: [] }));
+  check("the records gone two days in a row: dropped, and Merlin's address serves again", once && !(await D.hostFor(V)).host!.ok && (await there("/")).status === 404 && (await open(pageAt)).status === 200);
+  const adm = (await get(ADMIN.GET, "admin", "?hosts=1")).j.hosts as { name: string; target: string }[];
+  check("an admin sees each address with the name to point, for the host in front", adm.some((x) => x.name === HP && x.target === cn.value));
+  await D.dropHost(V);
+
+  say("\n10. Privacy");
   check("another member gets none of them", !(await L.leadsView(tok("dana"))).leads.length && (await refused(L.dropLead(tok("dana"), birch.id)))?.status === 404);
   check("nothing of a lead or a page is in the log", !/dana@birchwell|Whitfield|first sales team/.test(logged.filter((x) => !/^(ok|FAIL)/.test(x)).join("\n")));
   await L.dropLead(V, birch.id);
-  check("deleted by the member: gone", !json((await state()).proof!.by.mem_vera).includes("dana@birchwell.example"));
+  check("deleted by the member: gone", !json((await state()).proof!.by.mem_vera).includes(birch.id) && !json((await state()).proof!.by.mem_vera).includes("first sales team"));
   await T.tableInternals.mutate((s, seed) => void T.tableInternals.purgeMember(s, seed, "mem_vera", new Date().toISOString()));
   check("account closed: every page, lead and company goes", !(await state()).proof?.by.mem_vera && (await open(pageAt)).status === 404 && !json((await state()).proof).includes("Quillfern"));
   void FULL_PAGE;

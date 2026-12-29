@@ -4,7 +4,7 @@ import { SOON_STATUS, soonFor, soonRefusal } from "@/lib/soon";
 import { limited } from "@/lib/rateLimit";
 import { memberForToken } from "@/lib/table";
 import { publicOrigin } from "@/lib/mcp/http";
-import { casePagesOn } from "@/lib/proof/flag";
+import { casePagesOn, proofDomainsOn } from "@/lib/proof/flag";
 import { EvidenceProblem } from "@/lib/evidence/types";
 import { parseOwn } from "@/lib/ownKeys";
 
@@ -30,6 +30,8 @@ const SLOW = "That's a lot in one minute. Try again in a minute.";
  * POST { op: "homeOff" }                         The Proof page is down: ProofView
  * GET  ?leads=1                                  { leads: LeadView[] }: who sent the Talk form (lib/proof/leads.ts), on every plan
  * POST { op: "leadDone" | "leadUndo" | "leadDrop", id }, { op: "leadCompany", id, name?, site? }    The same list, changed
+ * GET  ?host=1                                   { host: HostView | null }: their own address (lib/proof/domains.ts, RN_PROOF_DOMAINS)
+ * POST { op: "host", name } | { op: "hostCheck" } | { op: "hostOff" }    Set it, look at it now, take it off: the same
  */
 async function start(req: NextRequest) {
   if (!casePagesOn()) return { no: err("Not found.", 404) };
@@ -55,6 +57,7 @@ export const GET = guarded(async (req: NextRequest) => {
     const { leadsView } = await import("@/lib/proof/leads");
     return answer(() => leadsView(a.token));
   }
+  if (req.nextUrl.searchParams.get("host") === "1") return proofDomainsOn() ? answer(async () => (await import("@/lib/proof/domains")).hostFor(a.token)) : err("Not found.", 404);
   const { proofView } = await import("@/lib/proof/store");
   return answer(() => proofView(a.token, { origin: publicOrigin(req) }));
 });
@@ -79,6 +82,14 @@ export const POST = guarded(async (req: NextRequest) => {
     if (b.op === "leadDrop") return answer(() => D.dropLead(a.token, id));
     if (b.op === "leadCompany") return answer(() => D.nameLead(a.token, id, { name: b.name, site: b.site }));
     return err(BAD);
+  }
+  if (b.op === "host" || b.op === "hostCheck" || b.op === "hostOff") {
+    if (!proofDomainsOn()) return err("Not found.", 404);
+    const D = await import("@/lib/proof/domains");
+    if (b.op === "host") return answer(() => D.setHost(a.token, b.name));
+    if (b.op === "hostOff") return answer(() => D.dropHost(a.token));
+    if (limited(`proof-host:${a.me.id}`, 30, 60 * 60_000)) return err("Merlin checked this address a lot. Try again in an hour.", 429);
+    return answer(() => D.checkHost(a.token));
   }
   const S = await import("@/lib/proof/store");
   const o = { origin: publicOrigin(req) };

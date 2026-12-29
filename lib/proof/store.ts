@@ -27,7 +27,7 @@ import { domainOf, readBrand } from "../proposals/p3/brand";
 import { isFreeMail } from "../starter/types";
 import { caseSlug, casePath, isSlug, memberPath, memberSlug, spent, type Part } from "./address";
 import { bookFor, bookIn, freeIn, measureOf, proofOf } from "./core";
-import { proofLeadsOn } from "./flag";
+import { proofDomainsOn, proofLeadsOn } from "./flag";
 import { homePage, type HomeDoc, type HomeItem } from "./home";
 import { seamPage, talkForm, type Had, type PageOut, type Talk } from "./html";
 import { profileFor, readNomad } from "./nomad";
@@ -136,6 +136,8 @@ export interface Around {
 }
 /** `host`: the member's own address, once its record is checked (./domains.ts). */
 export const aroundOf = (slug: string, root: string, host?: string): Around => (host ? { home: `https://${host}`, under: "" } : { home: `${root}${memberPath(slug)}`, under: memberPath(slug) });
+/** Their own address, once it is theirs and opens. */
+const ownHost = (b: ProofBook | undefined) => (proofDomainsOn() && b?.host?.okAt ? b.host.name : undefined);
 const homeUnder = (w: Around) => w.under || "/";
 const pageUnder = (w: Around, p: CasePub | null) => (p ? `${w.under}/${p.slug}` : w.under);
 const urlOf = (w: Around, p: CasePub) => `${w.home}/${p.slug}`;
@@ -208,7 +210,7 @@ export async function proofView(token: string | null, o: { origin?: string } = {
 }
 function viewOf(s: State, me: Member, root: string, nowMs: number): ProofView {
   const b = bookIn(s, me.id);
-  const w = aroundOf(b?.slug ?? "", root);
+  const w = aroundOf(b?.slug ?? "", root, ownHost(b));
   const mail = (me.email ?? "").split("@")[1] ?? "";
   const up = b ? upIn(s, me.id, b, nowMs) : [];
   const h = b?.home;
@@ -367,7 +369,8 @@ export function findAt(seed: Seed, s: State, member: unknown, c: unknown, nowMs:
   return p && isUp(s, id, p, nowMs) ? { m, b, p, slug: member } : null;
 }
 export interface Stands {
-  page: PageOut;
+  /** Null: it stands at `url`, the member's own address. */
+  page: PageOut | null;
   url: string;
   picture: string;
 }
@@ -381,6 +384,9 @@ export async function pageAt(member: unknown, c: unknown, o: Where = {}, nowMs =
   const f = findAt(seed, s, member, c, nowMs);
   if (!f) return null;
   const w = aroundOf(f.slug, base(o.origin), o.host);
+  // One address for one page: with an address of their own, Merlin's leads there.
+  const own = o.host ? undefined : ownHost(f.b);
+  if (own) return { page: null, url: ((x) => (f.p ? urlOf(x, f.p) : x.home))(aroundOf(f.slug, "", own)), picture: "" };
   const page = f.p ? caseHtml(seed, s, f.m, f.p, w, { nowMs }) : homeHtml(seed, s, f.m, w, { nowMs });
   const url = f.p ? urlOf(w, f.p) : w.home;
   return { page, url, picture: `${url}/picture` };
@@ -389,14 +395,14 @@ export async function pageAt(member: unknown, c: unknown, o: Where = {}, nowMs =
 export async function formAgain(member: unknown, c: unknown, had: Had, o: Where = {}, nowMs = Date.now()): Promise<PageOut | null> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const f = findAt(seed, s, member, c, nowMs);
-  const at = f ? await pageAt(member, c, o, nowMs) : null;
-  if (!f || !at) return null;
+  if (!f) return null;
   const w = aroundOf(f.slug, base(o.origin), o.host);
   const me = meOn(s, f.m);
   const own = ownOf({ me: { name: me.name, photo: f.p?.hide.photo ? null : photoAt(s, f.m, w, f.p) }, title: me.title, company: f.b.company ?? null });
   const t = talkAt(s, f.m, `${pageUnder(w, f.p)}/talk`, nowMs);
-  const shut = at.page.body.indexOf('<div class="mpf mpt"');
-  return { ...at.page, body: (shut < 0 ? at.page.body : at.page.body.slice(0, shut)) + talkForm(own, t, had) };
+  const page = f.p ? caseHtml(seed, s, f.m, f.p, w, { nowMs }) : homeHtml(seed, s, f.m, w, { nowMs });
+  const shut = page.body.indexOf('<div class="mpf mpt"');
+  return { ...page, body: (shut < 0 ? page.body : page.body.slice(0, shut)) + talkForm(own, t, had) };
 }
 /** A case study as a list says it: the client while they show by name, else the label. "" when it is gone. */
 export function titleOf(s: State, memberId: string, caseId: string): string {
