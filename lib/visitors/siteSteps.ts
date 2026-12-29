@@ -24,6 +24,8 @@ export interface Builder {
   read: string | null;
 }
 const OPEN_ONCE = "Open your website once, and Merlin will say when the line works.";
+/** When Merlin says nothing: the line sends nothing for a browser that asks not to be tracked, and else only 3 seconds into a page. */
+export const OPEN_LONG = "Open your website for 5 seconds in a browser that allows tracking.";
 /** One whose own help has not been read yet. */
 const own = (key: string, name: string): Builder => ({ key, group: "builder", name, steps: null, help: null, read: null });
 /** One the member builds by chatting: they paste the request there. `press`: what puts the change on the live website, in its own words. */
@@ -61,9 +63,11 @@ export const BUILDERS: readonly Builder[] = [
     group: "builder",
     name: "Framer",
     // Once: the line itself notices when a visitor opens another page.
-    steps: ["Open Project Settings, then Custom Code.", "Click Add Script, paste the line, and place it in the head.", "Choose Once, on every page, then publish your website.", OPEN_ONCE],
-    help: "https://www.framer.com/help/articles/how-to-add-custom-code/",
-    read: "2026-12-28",
+    steps: ["Open Project Settings, then Custom Code.", "Click Add Script, name it, and paste the line.", "Pick no single pages, choose Once, and publish your website.", OPEN_ONCE],
+    // Its page names no place for the code. The line waits for the page to load by itself, so each one does.
+    plan: "Framer asks where to place it: any place works.",
+    help: "https://www.framer.com/help/articles/how-to-add-custom-code/", // publishing: /help/articles/how-to-set-up-google-analytics/
+    read: "2026-12-29",
   },
   {
     key: "squarespace",
@@ -157,7 +161,7 @@ const partOf = (b: Builder): string =>
 
 /**
  * The one prompt, for every builder. It holds the website and its two lines, which anyone can read on that website, and nothing else of the
- * member's. `notice`: the words for a privacy page (words.ts NOTICE), offered and never added.
+ * member's. `notice`: the statement for the privacy page (words.ts NOTICE), at the end.
  */
 export const sitePrompt = (p: { website: string; line: string; plain: string; notice: string }): string => `Add one line to every page of ${p.website}, just before </head>, once.
 
@@ -171,8 +175,8 @@ ${p.plain}
 
 Rules:
 - Look first whether either line is on the website already. If it is, add nothing and say so.
-- Change nothing else.
-- Show me the change, and wait for my yes before you save or publish it.
+- Change nothing else but my privacy page, at the end.
+- Show me each change, and wait for my yes before you save or publish it.
 - If you can't reach the website, or your connection has no tool for code on every page, say so and give me the steps by hand.
 
 Find out what the website is built with, then follow only that part:
@@ -194,7 +198,7 @@ ${numbered(ELSE.steps)}
 
 At the end:
 - Open ${p.website} and check that the line is on the page, once.
-- Then tell me: "${OPEN_ONCE}"
-- Last, offer me these words for the website's privacy page, if it has one. It is a recommendation, so add them only if I say yes:
+- Then tell me: "${OPEN_ONCE} If it says nothing: ${OPEN_LONG}"
+- Last, add this statement to my privacy page. If you can't find that page or change it, give me the statement to add myself:
 
 ${p.notice}`;

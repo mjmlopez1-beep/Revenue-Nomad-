@@ -108,11 +108,11 @@ export const RN_INSTEAD = "Add my profile";
 export const OWN_FIRM = { yes: "Yes, it's mine", no: "Use another website" } as const;
 /** By the button that adds one, as the Terms say it (app/terms/Terms.tsx). */
 export const YOURS_ONLY = "Add only a website that is yours.";
-/** What Merlin recommends for the privacy page of a member's own website. It names what the line does and nothing more (lib/policy/visitors.ts has it in full). */
-export const NOTICE = "This website uses Merlin to see which companies visit and to better understand its web traffic. Merlin and its lookup services use your internet address to find the company, not the person.";
+/** The statement for the privacy page of a member's own website, which the Terms and /privacy ask for. It names what the line does and nothing more (lib/policy/visitors.ts has it in full). */
+export const NOTICE = "This website uses Merlin to see which companies visit, using your internet address to find the company, not the person. Turn on Do Not Track or Global Privacy Control in your browser and Merlin looks nothing up.";
 /** The email to whoever looks after the website, opened in the member's own mail. */
 export const mailWords = (p: { website: string; line: string; plain: string }): string =>
-  `mailto:?subject=${encodeURIComponent(`One line for ${p.website}`)}&body=${encodeURIComponent(`Hi,\n\nPlease add this line to every page of ${p.website}, just before </head>:\n\n${p.line}\n\nIf the website blocks scripts written in its pages, use this one instead:\n\n${p.plain}\n\nMerlin recommends adding this to the website's privacy page, if it has one:\n\n${NOTICE}\n\nThank you.`)}`;
+  `mailto:?subject=${encodeURIComponent(`One line for ${p.website}`)}&body=${encodeURIComponent(`Hi,\n\nPlease add this line to every page of ${p.website}, just before </head>:\n\n${p.line}\n\nIf the website blocks scripts written in its pages, use this one instead:\n\n${p.plain}\n\nAdd this statement to the website's privacy page:\n\n${NOTICE}\n\nThank you.`)}`;
 /** What a member is told after "Add it", when Settings has nothing to show them (app/post/ui3/Looking.tsx addStep). */
 export const ADD_WORDS = {
   busy: "Looking for it",

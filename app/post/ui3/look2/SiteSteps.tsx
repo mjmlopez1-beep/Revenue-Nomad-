@@ -7,7 +7,7 @@
 import { useRef, useState } from "react";
 import { BrandLogo } from "../../../ui/BrandLogo";
 import { useToast } from "../../../ui/shared";
-import { CARD_BUILDERS, GROUPS, chatRequest, sitePrompt } from "@/lib/visitors/siteSteps";
+import { CARD_BUILDERS, GROUPS, OPEN_LONG, chatRequest, sitePrompt } from "@/lib/visitors/siteSteps";
 import { NOTICE, mailWords } from "@/lib/visitors/words";
 import { HowThis } from "../../HowThis";
 import { copyText } from "../../hooks";
@@ -45,7 +45,9 @@ export function SiteSteps({ site }: { site: SiteLine }) {
   const [asked, setAsked] = useState<"yes" | "no" | null>(null);
   const on = CARD_BUILDERS.find((b) => b.key === built) ?? null;
   const prompt = sitePrompt({ ...site, notice: NOTICE });
-  const copy = (words: string, said: string) => void copyText(words).then((ok) => toast(ok ? said : words, !ok));
+  /** Words the browser would not copy: they stay in a box until the member has them. */
+  const [stuck, setStuck] = useState<Words | null>(null);
+  const copy = async (w: Words) => ((await copyText(w.words)) ? (setStuck(null), toast(w.said)) : setStuck(w));
   /** Kept on this screen, and the list closes over the steps. */
   const pick = (key: string) => {
     setBuilt(key);
@@ -62,7 +64,7 @@ export function SiteSteps({ site }: { site: SiteLine }) {
   return (
     <>
       <div className="l2-ways">
-        <button type="button" className="m-btn m-btn-primary" onClick={() => copy(site.line, "Copied, now paste it on your website.")}>
+        <button type="button" className="m-btn m-btn-primary" onClick={() => void copy({ what: "line", words: site.line, said: "Copied, now paste it on your website." })}>
           Copy the line
         </button>
         <a className="m-btn m-btn-secondary" href={mailWords(site)}>
@@ -75,7 +77,7 @@ export function SiteSteps({ site }: { site: SiteLine }) {
         </button>
       </div>
       <h3 id="l2-built">What is your website built with?</h3>
-      <button ref={picker} type="button" className="l2-pick l2-builtwith" aria-expanded={open} aria-controls="l2-all" aria-describedby="l2-built" onClick={() => setOpen((x) => !x)}>
+      <button ref={picker} type="button" className="l2-pick l2-builtwith" aria-expanded={open} aria-controls="l2-all" aria-describedby="l2-built" onClick={() => setOpen((x) => !x)} onKeyDown={(e) => e.key === "Escape" && setOpen(false)}>
         {on?.name ?? "Pick one"}
         <Ic n="down" />
       </button>
@@ -106,7 +108,7 @@ export function SiteSteps({ site }: { site: SiteLine }) {
               <p className="l2-cant" data-look-steps={on.key}>{on.cant}</p>
             )}
             {on.group === "chat" ? (
-              <button type="button" className="m-btn m-btn-secondary l2-req" onClick={() => copy(chatRequest(site.line), `Copied, now paste it in ${on.name}'s chat.`)}>
+              <button type="button" className="m-btn m-btn-secondary l2-req" onClick={() => void copy({ what: "request", words: chatRequest(site.line), said: `Copied, now paste it in ${on.name}'s chat.` })}>
                 Copy the request
               </button>
             ) : null}
@@ -116,34 +118,46 @@ export function SiteSteps({ site }: { site: SiteLine }) {
       </div>
       {on?.steps && !open ? (
         <HowThis key={on.key} label="Line not working?">
+          <p>{OPEN_LONG}</p>
           <p>Use the plain line if your website blocks scripts written in its pages.</p>
           <p>If your website has a content security policy, allow {/\/\/([^"/]+)/.exec(site.plain)?.[1] ?? "Merlin"} in it for scripts and connections.</p>
-          <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => copy(site.plain, "Copied, now paste it on your website.")}>
+          <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => void copy({ what: "plain line", words: site.plain, said: "Copied, now paste it on your website." })}>
             Copy the plain line
           </button>
         </HowThis>
       ) : null}
       <HowThis label="Privacy recommendation">
-        <p>Merlin recommends adding this to your privacy page, if you have one.</p>
+        <p>Add this statement to your privacy page.</p>
         <p className="l2-notice">{NOTICE}</p>
-        <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => copy(NOTICE, "Copied, now paste it on your privacy page.")}>
-          Copy the words
+        <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => void copy({ what: "statement", words: NOTICE, said: "Copied, now paste it on your privacy page." })}>
+          Copy the statement
         </button>
       </HowThis>
-      {asked ? <AskSheet prompt={prompt} copied={asked === "yes"} again={ask} onClose={() => setAsked(null)} /> : null}
+      {asked ? <CopySheet what="prompt" words={prompt} copied={asked === "yes"} again={ask} onClose={() => setAsked(null)} /> : null}
+      {stuck ? <CopySheet what={stuck.what} words={stuck.words} copied={false} again={() => copy(stuck)} onClose={() => setStuck(null)} /> : null}
     </>
   );
 }
 
-/** Two plain links, so no browser, a phone's included, holds the new tab back. They are there only once the prompt is copied. */
-function AskSheet({ prompt, copied, again, onClose }: { prompt: string; copied: boolean; again: () => Promise<void>; onClose: () => void }) {
+interface Words {
+  /** What it is, in the box's headline. */
+  what: string;
+  words: string;
+  /** Once copied. */
+  said: string;
+}
+/**
+ * The prompt, copied: two plain links, so no browser, a phone's included, holds the new tab back. They are there only once it is copied.
+ * Anything the browser would not copy: the words themselves, to select, and a way to try again.
+ */
+function CopySheet({ what, words, copied, again, onClose }: { what: string; words: string; copied: boolean; again: () => Promise<void>; onClose: () => void }) {
   const ref = useDialog(onClose);
   return (
     <div className="m-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div ref={ref} className="m-sheet" role="dialog" aria-modal="true" aria-labelledby="l2-ask-h" data-look-ask={copied ? "copied" : "not"}>
         <div className="l2-sh">
           <h2 className="m-h3" id="l2-ask-h">
-            {copied ? "Your prompt is copied." : "The prompt didn't copy."}
+            {copied ? "Your prompt is copied." : `The ${what} didn't copy.`}
           </h2>
           <button type="button" className="m-iconbtn plain" aria-label="Close" onClick={onClose}>
             <Ic n="x" />
@@ -164,7 +178,7 @@ function AskSheet({ prompt, copied, again, onClose }: { prompt: string; copied: 
         ) : (
           <>
             <p>Select these words and copy them yourself.</p>
-            <textarea readOnly value={prompt} aria-label="The prompt" onFocus={(e) => e.currentTarget.select()} />
+            <textarea readOnly value={words} aria-label={`The ${what}`} onFocus={(e) => e.currentTarget.select()} />
             <button type="button" className="m-btn m-btn-secondary" onClick={() => void again()}>
               Try again
             </button>

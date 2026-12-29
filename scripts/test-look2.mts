@@ -498,9 +498,35 @@ try {
       check(`the card of steps at ${w} stands beside the places, tops level, with the picker on the screen and the focus in it`, was.level && was.side && was.pick < was.tall && was.at === "card", was);
     }
     const picker = put.locator(".l2-builtwith");
+    const refused = async (button: string, what: string, holds: string) => {
+      await put.getByRole("button", { name: button, exact: true }).click();
+      const box = s.locator("[data-look-ask=not]");
+      await box.waitFor();
+      await sleep(what === "line" ? 8000 : 300);
+      const got = [await box.getByRole("heading").innerText(), await box.locator("textarea").inputValue(), await s.locator(".toast").count(), await box.locator("a").count()] as const;
+      check(`${button} at ${w}, refused by the browser: the box with the words, and it stays`, got[0] === `The ${what} didn't copy.` && got[1].startsWith(holds) && !got[2] && !got[3], got);
+      if (what === "line") {
+        await shot(s, "setup-not-copied", w, false);
+        await s.evaluate(() => { document.execCommand = () => true; });
+        await box.getByRole("button", { name: "Try again" }).click();
+        await box.waitFor({ state: "detached" });
+        await s.locator(".toast", { hasText: "Copied, now paste it on your website." }).first().waitFor();
+        check(`and once it copies at ${w}, the box goes and it says so`, true);
+        await s.evaluate(() => { document.execCommand = () => false; });
+        await s.locator(".toast").first().waitFor({ state: "detached" });
+      } else {
+        await s.keyboard.press("Escape");
+        await box.waitFor({ state: "detached" });
+      }
+      await sleep(500);
+    };
     await picker.click();
     check("what it is built with opens every choice at once, in its three groups", (await put.locator(".l2-every b").allInnerTexts()).join("|") === "Website builders|Built by chatting|Anything else" && (await put.locator(".l2-every .l2-chip:visible").count()) === 15);
     await shot(s, "setup-pick", w);
+    await picker.focus();
+    await s.keyboard.press("Escape");
+    check("Escape closes the list with the focus on its own button", (await picker.getAttribute("aria-expanded")) === "false" && !(await put.locator(".l2-every").isVisible()) && (await picker.evaluate((e) => e === document.activeElement)));
+    await picker.click();
     await put.getByRole("button", { name: "Lovable" }).click();
     check("a website built by chatting: copy the request, paste it there, publish", (await put.getByRole("button", { name: "Copy the request" }).isVisible()) && (await put.locator("[data-look-steps=lovable] li").nth(2).innerText()) === "Click Publish, then Publish changes.");
     await shot(s, "setup-lovable", w);
@@ -517,10 +543,10 @@ try {
     check("Something else: paste it just before </head>, then publish", /just before <\/head>/.test(await put.locator("[data-look-steps=else]").innerText()) && /Publish your website\./.test(await put.locator("[data-look-steps=else]").innerText()));
     await shot(s, "setup-else", w);
     await put.getByRole("button", { name: "Line not working?" }).click();
-    check("the plain line and the security policy are one tap away, at the end of the steps", (await put.getByRole("button", { name: "Copy the plain line" }).isVisible()) && /content security policy, allow /.test(await put.innerText()));
+    check("the plain line and the security policy are one tap away, at the end of the steps", (await put.getByRole("button", { name: "Copy the plain line" }).isVisible()) && /content security policy, allow /.test(await put.innerText()) && (await put.innerText()).includes("Open your website for 5 seconds in a browser that allows tracking."));
     await put.getByRole("button", { name: "Line not working?" }).click();
     await put.getByRole("button", { name: "Privacy recommendation" }).click();
-    check("the recommendation opens to the words and their button", /Merlin recommends adding this to your privacy page, if you have one\./.test(await put.innerText()) && (await put.getByRole("button", { name: "Copy the words" }).isVisible()));
+    check("the recommendation opens to what to do, the statement and its button", /Add this statement to your privacy page\.\s+This website uses Merlin to see which companies visit, /.test(await put.innerText()) && !/if you have one/.test(await put.innerText()) && (await put.getByRole("button", { name: "Copy the statement" }).isVisible()));
     await shot(s, "setup-privacy", w);
     await s.context().grantPermissions(["clipboard-read", "clipboard-write"]);
     await s.evaluate(() => navigator.clipboard.writeText("before"));
@@ -538,6 +564,14 @@ try {
     await s.keyboard.press("Escape");
     await s.locator("[data-look-ask]").waitFor({ state: "detached" });
     await sleep(500);
+    // Every other copy button, refused: the same box, and it stays.
+    await put.getByRole("button", { name: "Line not working?" }).click();
+    for (const [button, what, holds] of [["Copy the line", "line", "<script>(function"], ["Copy the plain line", "plain line", "<script async src="], ["Copy the statement", "statement", "This website uses Merlin"]] as const) await refused(button, what, holds);
+    await picker.click();
+    await put.getByRole("button", { name: "Lovable" }).click();
+    await refused("Copy the request", "request", "Add this line once,");
+    await picker.click();
+    await put.getByRole("button", { name: "Something else" }).click();
     await s.reload();
     await listed(s);
     check("and it is there after a refresh, with what they picked", (await s.locator("[data-look-line]").count()) === 1 && (await s.locator("[data-look-steps=else]").count()) === 1);
