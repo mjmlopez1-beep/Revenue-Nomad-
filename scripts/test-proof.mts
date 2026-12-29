@@ -102,6 +102,9 @@ async function run() {
   const at = "/proof/vera-tran/larkfield-energy-win-rate";
   let p = await open(at);
   check("published: anyone can open it, and no browser keeps it", p.status === 200 && p.res.headers.get("cache-control") === "no-store");
+  const no = await call(API.POST, { op: "no", what: "home" }, "vera");
+  check("Not now ends an offer for good, for that member alone", no.status === 200 && json((await S.proofView(V)).no) === '["home"]' && !(await S.proofView(tok("dana"))).no.length && (await call(API.POST, { op: "no", what: "x" }, "vera")).status === 400);
+  await T.tableInternals.mutate((s) => void delete s.proof!.by.mem_vera.no);
   await S.unpublish(V, lark);
   check("Unpublish: gone at the next look, with its picture and PDF", (await open(at)).status === 404 && (await open(`${at}/picture`)).status === 404 && (await open(`${at}/pdf`)).status === 404);
   v = await S.publish(V, lark, {}, { origin: O });

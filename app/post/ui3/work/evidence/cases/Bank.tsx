@@ -26,6 +26,7 @@ import { LinkFor, Note, PlanCard, UseIt } from "./Use";
 import * as proof from "../proof/api";
 import { CompanyCard } from "../proof/Company";
 import { Leads } from "../proof/Leads";
+import { Look } from "../proof/Look";
 import { Edit, Numbers } from "../proof/Proof";
 import { Address, Public, Start } from "../proof/Public";
 import { takeOpenedLead } from "../../../../shell/pages";
@@ -58,6 +59,7 @@ export function CaseBank() {
   useEffect(() => void load(), [load]);
   /* Their public pages (RN_CASE_PAGES): asked for only when they are on. */
   const [web, setWeb] = useState<proof.ProofView | null>(null);
+  const noHome = () => void proof.no("home").then((r) => !proof.failed(r) && setWeb(r));
   const pages = !!v?.pages;
   const loadWeb = useCallback(async () => {
     const r = await proof.view();
@@ -172,12 +174,12 @@ export function CaseBank() {
         <CompanyCard v={web} cases={v.cases} me={v.me} onSaved={(x) => (setWeb(x), toast(x.company?.solo ? "Your pages use your own name" : "Your company is on every page"), go(scr.then))} onLater={() => go(scr.then)} />
       </>
     );
-  else if (web && scr.k === "start") body = <Start name={scr.name} onView={setWeb} onLater={home} onDone={() => go({ k: "proofEdit" })} />;
+  else if (web && scr.k === "start") body = <Start name={scr.name} onView={setWeb} onLater={() => (noHome(), home())} onDone={() => go({ k: "proofEdit" })} />;
   else if (web?.home && scr.k === "proof")
     body = (
       <>
         {back("Evidence Bank", home)}
-        <Numbers v={web} cases={v.cases} onEdit={() => go({ k: "proofEdit" })} onLeads={() => go({ k: "leads", lead: null })} />
+        <Numbers v={web} onView={setWeb} cases={v.cases} onEdit={() => go({ k: "proofEdit" })} onLeads={() => go({ k: "leads", lead: null })} />
       </>
     );
   else if (web?.home && scr.k === "proofEdit")
@@ -235,7 +237,7 @@ export function CaseBank() {
         )}
       </>
     );
-  } else body = <Home v={v} top={web ? <ProofTop v={web} ready={v.cases.find((r) => r.at === "ready" && !r.locked)?.id ?? null} onProof={openProof} onStart={() => go({ k: "start", name: null })} onLeads={(lead) => go({ k: "leads", lead })} onCase={seePage} /> : null} full={full} sure={sure} setSure={setSure} ask={() => ask()} go={go} openRow={openRow} finish={finish} reload={load} say={toast} fromRn={() => void fromRn()} reading={reading} noRn={noRn} />;
+  } else body = <Home v={v} top={web ? <ProofTop v={web} onNo={noHome} ready={v.cases.find((r) => r.at === "ready" && !r.locked)?.id ?? null} onProof={openProof} onStart={() => go({ k: "start", name: null })} onLeads={(lead) => go({ k: "leads", lead })} onCase={seePage} /> : null} full={full} sure={sure} setSure={setSure} ask={() => ask()} go={go} openRow={openRow} finish={finish} reload={load} say={toast} fromRn={() => void fromRn()} reading={reading} noRn={noRn} />;
   return (
     <div className="cst">
       {body}
@@ -245,7 +247,7 @@ export function CaseBank() {
 }
 
 /** Over the case studies: a message that waits, then the Proof page or the way to one. */
-function ProofTop({ v, ready, onProof, onStart, onLeads, onCase }: { v: proof.ProofView; ready: string | null; onProof: () => void; onStart: () => void; onLeads: (id: string | null) => void; onCase: (id: string) => void }) {
+function ProofTop({ v, onNo, ready, onProof, onStart, onLeads, onCase }: { v: proof.ProofView; onNo: () => void; ready: string | null; onProof: () => void; onStart: () => void; onLeads: (id: string | null) => void; onCase: (id: string) => void }) {
   const up = Object.values(v.pages).some((p) => p.on && !p.waits);
   return (
     <>
@@ -260,11 +262,27 @@ function ProofTop({ v, ready, onProof, onStart, onLeads, onCase }: { v: proof.Pr
           </button>
         </section>
       ) : null}
-      {v.home?.on || v.home?.held || up || ready ? (
+      {!v.home?.on && !v.home?.held && (up || ready) && !v.no.includes("home") ? (
+        <section className="prf-next prf-offer" data-proof-top>
+          <div>
+            <span className="prf-tag soft">Your Proof page</span>
+            <h2>{up ? "Put your public case studies on one page." : "Put your case studies on the web."}</h2>
+            <div className="cst-acts">
+              <button type="button" className="m-btn m-btn-primary cst-b1" onClick={up ? onStart : () => onCase(ready!)} data-open-proof>
+                {up ? "Start your Proof page" : "See the page"}
+              </button>
+              <button type="button" className="m-btn m-btn-secondary cst-b1" onClick={onNo} data-no-home>
+                Not now
+              </button>
+            </div>
+          </div>
+          <Look ask={up ? {} : { caseId: ready! }} h={0.62} label="Your page" />
+        </section>
+      ) : v.home?.on || v.home?.held || v.leads?.n ? (
         <section className="prf-next" data-proof-top>
           <div>
             <span className="prf-tag soft">Your Proof page</span>
-            {v.home?.on ? <Address url={v.home.url} on says="Public" /> : <h2>{v.home?.held ? "Merlin took your Proof page down after a report." : up ? "Put your public case studies on one page." : "Put your case studies on the web."}</h2>}
+            {v.home?.on ? <Address url={v.home.url} on says="Public" /> : <h2>{v.home?.held ? "Merlin took your Proof page down after a report." : "Messages from your pages"}</h2>}
           </div>
           <div className="cst-acts">
             {v.leads?.n && !v.leads.open ? (
@@ -272,9 +290,9 @@ function ProofTop({ v, ready, onProof, onStart, onLeads, onCase }: { v: proof.Pr
                 Your leads
               </button>
             ) : null}
-            {v.home?.held ? null : (
-              <button type="button" className="m-btn m-btn-secondary cst-b1" onClick={v.home?.on ? onProof : up ? onStart : () => onCase(ready!)} data-open-proof>
-                {v.home?.on ? "Open your Proof page" : up ? "Start your Proof page" : "See the page"}
+            {!v.home?.on ? null : (
+              <button type="button" className="m-btn m-btn-secondary cst-b1" onClick={onProof} data-open-proof>
+                Open your Proof page
               </button>
             )}
           </div>

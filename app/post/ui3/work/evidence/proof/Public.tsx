@@ -56,7 +56,7 @@ export function Public({ row, view, v, onView, onFirst, onCompany, onHome }: { r
   };
   const publish = () =>
     go(() => api.publish(row.id, hide), (r) => {
-      if (!up && !r.home?.on && !r.home?.held) return onFirst();
+      if (!up && !r.home?.on && !r.home?.held && !r.no.includes("home")) return onFirst();
       toast(up ? "The public page has your changes" : `${who} is public`);
     });
   const toggles = [

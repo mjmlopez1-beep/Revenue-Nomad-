@@ -36,7 +36,7 @@ import { recordsOn } from "./seen";
 import { rnLinkOn } from "../rnlink/client";
 import { stampNow } from "./stamp";
 import { askOf, ownOf, pitchOf, seamOf, type SeamDoc } from "./seam";
-import { HIDES, LETTERS, PROOF_LIMITS as L, REPORTS, type CasePub, type Company, type Hides, type Letters, type Mark, type ProofBook, type ProofReport, type ReportWhy } from "./types";
+import { HIDES, LETTERS, OFFERS, PROOF_LIMITS as L, REPORTS, type CasePub, type Company, type Hides, type Letters, type Mark, type Offer, type ProofBook, type ProofReport, type ReportWhy } from "./types";
 
 const iso = (ms: number) => new Date(ms).toISOString();
 const base = (origin?: string) => (publicBase() ?? origin ?? "").replace(/\/$/, "");
@@ -208,6 +208,8 @@ export interface ProofView {
   order: string[];
   /** Their pages have the Talk button. "pro": Pro adds it. */
   talk: boolean | "pro";
+  /** Offers they said Not now to: never made again. */
+  no: Offer[];
   /** Messages from their pages, and how many wait. Null: the form is off and none came. */
   leads: { n: number; open: number } | null;
   /** Merlin counts who reads the pages (./numbers.ts). */
@@ -236,6 +238,7 @@ function viewOf(s: State, me: Member, root: string, nowMs: number): ProofView {
     pages: Object.fromEntries((b?.pages ?? []).map((p) => [p.caseId, { on: p.on && !p.held, url: urlOf(w, p), at: p.at, hide: { ...p.hide }, changed: (live(s, me.id, p.caseId)?.updatedAt ?? "") > p.snap.updatedAt, held: !!p.held, waits: p.on && !planLets(s, me.id, p.caseId, nowMs) }])),
     order: ordered(up, b?.order).map((p) => p.caseId),
     talk: talkOn(s, me.id, nowMs) || (proofLeadsOn() ? "pro" : false),
+    no: b?.no ?? [],
     leads: proofLeadsOn() || b?.leads?.length ? { n: b?.leads?.length ?? 0, open: (b?.leads ?? []).filter((l) => !l.done).length } : null,
     seen: recordsOn(),
     own: proofDomainsOn() ? { host: ownHost(b) ?? null } : null,
@@ -339,6 +342,17 @@ export async function putFirst(token: string | null, idRaw: unknown, o: { origin
     const up = b ? ordered(upIn(s, me.id, b, nowMs), b.order).map((p) => p.caseId) : [];
     if (!b || !up.includes(String(idRaw))) throw new EvidenceProblem(NOT_YOURS, 404);
     b.order = [String(idRaw), ...up.filter((x) => x !== idRaw)];
+    return viewOf(s, me, base(o.origin), nowMs);
+  });
+}
+/** "Not now" to an offer, for good. What it offers stays where it always is. */
+export async function noOffer(token: string | null, what: unknown, o: { origin?: string } = {}, nowMs = Date.now()): Promise<ProofView> {
+  const x = OFFERS.find((k) => k === what);
+  if (!x) throw new EvidenceProblem("Nothing to put away.", 400);
+  return T.mutate((s, seed) => {
+    const me = caseParts.meOf(seed, s, token);
+    const b = bookFor(s, me.id);
+    b.no = [...new Set([...(b.no ?? []), x])];
     return viewOf(s, me, base(o.origin), nowMs);
   });
 }

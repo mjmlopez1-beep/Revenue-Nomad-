@@ -113,6 +113,9 @@ export interface HomePub {
   held?: true;
 }
 
+/** What Merlin offers beside the pages: the Proof page, and the Talk button. */
+export const OFFERS = ["home", "talk"] as const;
+export type Offer = (typeof OFFERS)[number];
 export interface ProofBook {
   /** /proof/<slug>: fixed at the first publish. */
   slug?: string;
@@ -121,6 +124,8 @@ export interface ProofBook {
   pages: CasePub[];
   /** Case studies the member put first, the first one first. The rest follow by date. */
   order?: string[];
+  /** Offers they said Not now to. None is made again. */
+  no?: Offer[];
   /** Newest first. Never behind a plan. */
   leads?: StoredLead[];
   host?: OwnHost;

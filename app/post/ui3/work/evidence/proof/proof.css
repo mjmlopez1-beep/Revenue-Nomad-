@@ -169,3 +169,15 @@
   .ui3 .prf-t :is(tbody th, td:nth-child(2)) { grid-column: 1 / -1; }
   .ui3 .prf-t td::before { content: attr(data-l); display: block; font-weight: 450; font-size: var(--m-fs-14); color: var(--m-muted); }
 }
+
+/* an offer: the ask on the left, a picture of what it gives on the right */
+.ui3 .prf-offer { display: grid; align-items: center; gap: 24px; }
+.ui3 .prf-offer .cst-acts { margin-top: 18px; }
+.ui3 .prf-pic { padding: 22px; border-radius: 14px; background: #eef4f1; }
+.ui3 .prf-pic > div { padding: 20px; border-radius: 14px; background: #fff; box-shadow: 0 12px 30px #1028201a; }
+.ui3 .prf-pic b { display: block; margin-top: 12px; font-size: var(--m-fs-20); line-height: 1.25; letter-spacing: -0.02em; }
+.ui3 .prf-pic q { display: block; margin-top: 8px; color: var(--m-muted); }
+.ui3 .prf-pic i { display: inline-block; margin-top: 16px; padding: 10px 18px; border-radius: 10px; background: #c8f34a; color: #10261f; font-style: normal; font-weight: 650; }
+@media (min-width: 900px) {
+  .ui3 .prf-offer { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 40px; padding: 28px; }
+}

@@ -22,7 +22,7 @@ export const Mark = ({ src, name }: { src: string | null | undefined; name: stri
 const logoOf = (r: CaseRow | undefined) => (r?.c.clientNamed ? r.c.page.brand?.logo : null);
 const peopleWords = (n: number) => `${n} ${n === 1 ? "person wants" : "people want"} to talk to you.`;
 
-export function Numbers({ v, cases, onEdit, onLeads }: { v: api.ProofView; cases: CaseRow[]; onEdit: () => void; onLeads: () => void }) {
+export function Numbers({ v, cases, onView, onEdit, onLeads }: { v: api.ProofView; onView: (v: api.ProofView) => void; cases: CaseRow[]; onEdit: () => void; onLeads: () => void }) {
   const [n, setN] = useState<api.ProofNumbers | null>(null);
   const [err, setErr] = useState("");
   const load = async () => {
@@ -117,8 +117,8 @@ export function Numbers({ v, cases, onEdit, onLeads }: { v: api.ProofView; cases
                 Open your leads
               </button>
             </section>
-          ) : v.talk === "pro" && n.readers ? (
-            <TalkOffer readers={n.readers} />
+          ) : v.talk === "pro" && n.readers && !v.no.includes("talk") ? (
+            <TalkOffer readers={n.readers} onNo={() => void api.no("talk").then((r) => !api.failed(r) && onView(r))} />
           ) : null}
         </>
       )}
@@ -126,17 +126,30 @@ export function Numbers({ v, cases, onEdit, onLeads }: { v: api.ProofView; cases
   );
 }
 /** On Free, once someone read: what the button would have let them do. */
-function TalkOffer({ readers }: { readers: number }) {
+function TalkOffer({ readers, onNo }: { readers: number; onNo: () => void }) {
   return (
-    <section className="prf-next" data-talk-offer>
+    <section className="prf-next prf-offer" data-talk-offer>
       <div>
         <span className="prf-tag">Your Proof page</span>
         <h2>{`${readers} ${readers === 1 ? "company" : "companies"} read a case study.`}</h2>
         <p>A Talk button lets them write to you.</p>
+        <div className="cst-acts">
+          <button type="button" className="m-btn m-btn-primary cst-b1" onClick={() => openPlans("billing")}>
+            Add a Talk button with Pro
+          </button>
+          <button type="button" className="m-btn m-btn-secondary cst-b1" onClick={onNo} data-no-talk>
+            Not now
+          </button>
+        </div>
       </div>
-      <button type="button" className="m-btn m-btn-primary cst-b1" onClick={() => openPlans("billing")}>
-        Add a Talk button with Pro
-      </button>
+      <div className="prf-pic" role="img" aria-label="A new lead: Dana Whitfield wants to talk to you.">
+        <div aria-hidden="true">
+          <span className="prf-tag">New lead</span>
+          <b>Dana Whitfield wants to talk to you.</b>
+          <q>We just hired our first sales team. Can we talk this week?</q>
+          <i>Reply to Dana</i>
+        </div>
+      </div>
     </section>
   );
 }

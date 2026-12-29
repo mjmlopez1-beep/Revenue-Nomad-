@@ -113,6 +113,8 @@ export const POST = guarded(async (req: NextRequest) => {
       return answer(() => S.publishHome(a.token, { head: b.head, rn: b.rn }, o));
     case "first":
       return answer(() => S.putFirst(a.token, b.caseId, o));
+    case "no":
+      return answer(() => S.noOffer(a.token, b.what, o));
     case "homeOff":
       return answer(() => S.unpublishHome(a.token, o));
     default:

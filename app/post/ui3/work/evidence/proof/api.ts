@@ -34,6 +34,8 @@ export const unpublish = (caseId: string) => post<ProofView>({ op: "unpublish", 
 export const home = (p: { head?: string; rn?: boolean } = {}) => post<ProofView>({ op: "home", ...p });
 export const homeOff = () => post<ProofView>({ op: "homeOff" });
 export const first = (caseId: string) => post<ProofView>({ op: "first", caseId });
+/** "Not now" to an offer: it is never made again. */
+export const no = (what: "home" | "talk") => post<ProofView>({ op: "no", what });
 export const numbers = () => call<{ numbers: ProofNumbers | null }>("?numbers=1");
 
 type Leads = { leads: LeadView[] };
