@@ -244,8 +244,8 @@ async function inProcess() {
   const mailName = P.readRnPage(pageHtml({ reviews: [review("rq-1", SECRET_MAIL, "COO", QUOTE), review("rq-2", "Marcus Bell", `Founder ${SECRET_MAIL}`, QUOTE)] })).flatMap((b) => b.reviews.filter((r) => r.request !== "rq-1" || r.name !== "Someone Else"));
   check("an address where a name or title should be: that review, or that title, is left out", mailName.length === 1 && mailName[0].title === "", mailName);
   check("a job that no longer says whether its client is hidden is not read", P.readRnPage(pageHtml({ other: false, jobs: JOBS().map((j) => ({ ...j, is_company_anonymous: undefined })) })).length === 0);
-  const gone = (x: Record<string, unknown>) => P.readRnPage(pageHtml({ other: false, reviews: [{ ...review("rq-1", "Renee Oduya", "COO", QUOTE), ...x }] })).flatMap((b) => b.reviews).length;
-  check("a review taken down, or not up yet, is not read", gone({}) === 1 && gone({ removed: true }) === 0 && gone({ published_at: null }) === 0 && gone({ published_at: "2026-11-02" }) === 1);
+  const readable = (x: Record<string, unknown>) => P.readRnPage(pageHtml({ other: false, reviews: [{ ...review("rq-1", "Renee Oduya", "COO", QUOTE), ...x }] })).flatMap((b) => b.reviews).length;
+  check("a review taken down, or not up yet, is not read", readable({}) === 1 && readable({ removed: true }) === 0 && readable({ published_at: null }) === 0 && readable({ published_at: "2026-11-02" }) === 1);
   check("renamed fields: nothing found, never a wrong case", P.readRnPage(pageHtml({ other: false }).replace(/engagements/g, "jobs2")).length === 0);
   const whole = pageHtml();
   check("a page cut at any point never throws, and gives only whole jobs", Array.from({ length: 60 }, (_, i) => P.readRnPage(whole.slice(0, Math.floor((whole.length * i) / 60)))).every((b) => b.every((x) => x.jobs.every((j) => !!j.id && !!j.company))));
