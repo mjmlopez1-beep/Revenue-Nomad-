@@ -33,7 +33,7 @@ The same content as the public page at `/data` (`app/data/DataFlows.tsx`), with 
 
 ## 3. What each outside service receives, and why
 
-The browser only talks to Merlin: the app loads no outside scripts, fonts (they are bundled), analytics or icons. Company icons used to come from Google's and DuckDuckGo's favicon services in the member's browser, and from Clearbit's autocomplete on the server by company name. That is gone: the server reads each icon from the company's own website and serves it from `/api/logo/<company id>` (`lib/logo.ts`).
+The browser only talks to Merlin, except on the page where a member picks files from Google Drive (`RN_GDRIVE`), which loads Google's own picker. Elsewhere the app loads no outside scripts, fonts (they are bundled), analytics or icons. Company icons used to come from Google's and DuckDuckGo's favicon services in the member's browser, and from Clearbit's autocomplete on the server by company name. That is gone: the server reads each icon from the company's own website and serves it from `/api/logo/<company id>` (`lib/logo.ts`).
 
 The time zone the browser reports goes to Merlin as Home or a company opens (`lib/table.ts` `keepZone`). The last one is kept (`State.zones`), so the member's days in Merlin and in its emails follow their own day. Merlin shows it to nobody else, and it is deleted when the account is (Privacy 1.7, line added December 23, 2026).
 
@@ -211,6 +211,15 @@ Not called: no AI model provider (except Anthropic's API for Merlin drafting or 
 - What a reading took (`State.aiUsage[memberId].log[].sow`, `SowRun` in `lib/proposals/aiUsage.ts`): the letters in the file, the seconds, the tokens in and out, the cost, and how many values were stated, asked and not found in the file. Numbers only: never the file's name, a word of it, the client or a price. An admin sees one line for everyone together in Health, with no member named ("SOW reading: 14 this month, 2.8 cents each, $0.39"). It goes with the account.
 - The member's own Claude or ChatGPT (`add_my_clients`, `lib/mcp/clients.ts`, `lib/moneySow/app.ts`, on every plan): the assistant reads the SOWs where they are and sends each client's name, website and terms with the sentences they stand in. A value that isn't in its own sentence is left out and said back. It saves drafts for the signed-in member only: there is no field for another member, an unknown field refuses the whole call, and it never writes a client. Its answer holds what it sent, the questions Merlin will ask, and the name of a client it sent that is in the member's Money already with the same pay. Nothing else from Money is told to it.
 - Who sees it: only the member. `State.money` is in no other member's view, no email, no alert, no admin panel and not in the admin export (`lib/table.ts` `exportState`). Closing an account deletes it when its personal data is deleted 30 days on (`purgeMember`).
+
+### Files picked from Google Drive (`RN_GDRIVE`, off by default)
+
+- The words are in Privacy 1.13 and on `/data` before Drive is on, each with when it starts (`lib/policy/uses.ts` `DRIVE`, the owner's seven sentences; `DRIVE_ALSO`, what the code does beside them; `DRIVE_WHEN`).
+- One permission, `drive.file`, asked for alone when the member taps: Merlin sees the files they pick in Google's own picker. Merlin only reads.
+- What is kept (`State.gdrive[memberId]`, that member's alone): the key, sealed, and for each picked file its id at Google, its name, its kind, the day, what came of it and the member's role if the file names one. Never the file or its text. Counts of files picked, found and kept.
+- What is sent: after the member's one yes for SOWs, the file's words to Anthropic's API, as for an SOW they upload. Without it nothing is sent.
+- The picker's page (`/api/integrations/google/drive/page`) is the one page that loads a script of Google's. It holds a Google key for the picked files, for an hour at most.
+- Disconnect takes the key, the list and the unchecked drafts. The counts and the day stay. Disconnect and delete everything takes the key alone.
 
 ### What a member let Merlin send to Anthropic, and taking it back (`lib/policy/yeses.ts`)
 
