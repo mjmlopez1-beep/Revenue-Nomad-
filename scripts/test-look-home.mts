@@ -454,7 +454,8 @@ try {
     ["unlock", { started: { ...upTo(4).started, pipeline: true } }, 8], ["draft", { started: { ...upTo(4).started, pipeline: true } }, 9], ["sent", { started: { ...upTo(4).started, pipeline: true, drafted: true } }, 10],
   ];
   const mailWas: string[] = [];
-  const atStep = async (w: number, key: string, me: object, left?: string) => {
+  /** `plain`: Merlin's own fonts never arrive, as in the moment before they load: the page is in the device's font. */
+  const atStep = async (w: number, key: string, me: object, left?: string, plain = false) => {
     // The last three are about a company in the pipeline: the member who has one.
     const k: Who = ["unlock", "draft", "sent"].includes(key) ? "NEW" : "DAY1";
     const ctx = await browser.newContext({ viewport: { width: w, height: w < 500 ? 844 : 1000 }, reducedMotion: "reduce", deviceScaleFactor: SHOTS ? 2 : 1 });
@@ -462,6 +463,7 @@ try {
     if (left) await ctx.addInitScript(`localStorage.setItem("tp_auto", ${JSON.stringify(JSON.stringify({ id: ID[k], phase: left }))})`);
     await ctx.addCookies([{ name: "rn_table", value: TOK[k], url: U }]);
     await ctx.route(/^https?:\/\/(?!localhost|127\.0\.0\.1)/, (r) => r.abort());
+    if (plain) await ctx.route(/\.woff2?(\?|$)/, (r) => r.abort());
     await ctx.route(/\/api\/visitors\/mine\?home=1/, (r) => r.fulfill({ json: answer({}) }));
     await ctx.route(/\/api\/integrations\/google\/drive/, (r) => r.fulfill({ json: { view: { on: true, ready: true, ask: true, connected: false, files: [], found: [], clients: [] } } }));
     // Their own contact's email: at the company they write to next for the note and the send, at another company for the email step.
@@ -498,17 +500,18 @@ try {
     await sleep(500);
     return p;
   };
+  const cardOf = () => {
+    const e = document.querySelector<HTMLElement>("[data-home-card]")!;
+    const box = e.getBoundingClientRect();
+    const cut = [...e.querySelectorAll<HTMLElement>("button, h2, p, b, small, em, i, span")].filter((q) => q.offsetParent && (q.scrollWidth > q.clientWidth + 1 && !["inline", "contents"].includes(getComputedStyle(q).display) && !q.matches(".stp-rings, .stp-rings *") || (q.innerText && q.getBoundingClientRect().right > box.right + 1))).map((q) => q.innerText || q.className);
+    return { text: e.innerText.replace(/\s+/g, " "), cards: document.querySelectorAll("[data-home-card]").length, row: !!document.querySelector('[data-fold="path"]:not([hidden])'), panel: !!document.querySelector("[data-journey]"), cut, over: document.documentElement.scrollWidth - innerWidth, small: [...e.querySelectorAll<HTMLElement>("button")].filter((b) => b.getBoundingClientRect().height < 40).map((b) => b.innerText) };
+  };
   for (const w of [1440, 390])
     for (const [key, me, n, left] of STEPS) {
       const p = await atStep(w, key, me, left).catch((e: Error) => (check(`step ${key} at ${w} shows`, false, e.message.slice(0, 300)), null));
       if (!p) continue;
       const a = SA.STEP_ASK[key as keyof typeof SA.STEP_ASK];
-      const o = await p.evaluate(() => {
-        const e = document.querySelector<HTMLElement>("[data-home-card]")!;
-        const box = e.getBoundingClientRect();
-        const cut = [...e.querySelectorAll<HTMLElement>("button, h2, p, b, small, em, i, span")].filter((q) => q.offsetParent && (q.scrollWidth > q.clientWidth + 1 && !["inline", "contents"].includes(getComputedStyle(q).display) && !q.matches(".stp-rings, .stp-rings *") || (q.innerText && q.getBoundingClientRect().right > box.right + 1))).map((q) => q.innerText || q.className);
-        return { text: e.innerText.replace(/\s+/g, " "), cards: document.querySelectorAll("[data-home-card]").length, row: !!document.querySelector('[data-fold="path"]:not([hidden])'), panel: !!document.querySelector("[data-journey]"), cut, over: document.documentElement.scrollWidth - innerWidth, small: [...e.querySelectorAll<HTMLElement>("button")].filter((b) => b.getBoundingClientRect().height < 40).map((b) => b.innerText) };
-      });
+      const o = await p.evaluate(cardOf);
       check(`step ${key} at ${w}: its words, its button, Not now and the count`, [a.tab, a.head, a.go, "Not now", `${n} of 11 done`, "See all steps"].every((y) => o.text.includes(y)) && !/\u2014|\bICP\b|Example/.test(o.text), o.text);
       check(`step ${key} at ${w}: one card, no second line for the path, nothing cut`, o.cards === 1 && !o.row && !o.panel && !o.cut.length && o.over <= 0 && !o.small.length, o);
       if (SHOTS) await p.locator("[data-home-card]").screenshot({ path: path.join(SHOTS, `step-${String(SA.STEP_ASK ? Object.keys(SA.STEP_ASK).indexOf(key) + 1 : 0).padStart(2, "0")}-${key}-${w}.png`) });
@@ -534,6 +537,25 @@ try {
       }
       await p.context().close();
     }
+  for (const [key, me, , left] of STEPS) {
+    const p = await atStep(390, key, me, left, true);
+    const o = await p.evaluate(cardOf);
+    check(`step ${key} at 390 in the device's own font: nothing cut`, !(await p.evaluate(() => [...document.fonts].some((f) => f.status === "loaded"))) && !o.cut.length && o.over <= 0, o);
+    if (SHOTS) await p.locator("[data-home-card]").screenshot({ path: path.join(SHOTS, `plain-${key}-390.png`) });
+    if (key === "network") {
+      const long = await p.evaluate(() => {
+        const goal = document.querySelector<HTMLElement>(".stp-goal")!, b = goal.querySelector("b")!, card = goal.closest("[data-home-card]")!.getBoundingClientRect();
+        return ["Alderbrook International Infrastructure Holdings", "Alderbrookinternationalinfrastructureholdings"].map((n) => {
+          b.textContent = n;
+          const g = goal.getBoundingClientRect(), t = b.getBoundingClientRect(), css = getComputedStyle(b);
+          return { inside: t.left >= g.left - 0.5 && t.right <= g.right + 0.5 && g.right <= card.right && b.scrollWidth <= b.clientWidth, lines: Math.round(t.height / parseFloat(css.lineHeight)), dots: css.webkitLineClamp === "2" && b.scrollHeight > b.clientHeight };
+        });
+      });
+      check("a longer company name there ends in an ellipsis after two lines, inside its box", long.every((x) => x.inside && x.lines === 2 && x.dots), long);
+      if (SHOTS) await p.locator("[data-home-card]").screenshot({ path: path.join(SHOTS, "plain-network-long-390.png") });
+    }
+    await p.context().close();
+  }
   check("the email step stays open with an email somewhere else, and is done with one where they write next", ["unlock other", "draft next", "sent next"].every((q) => mailWas.includes(q)), mailWas);
   // Every step done or put away: Analyze Google Drive, before the Proof page and the website.
   const stepsOff = { asks: { off: [...A.STEP_ASKS], quiet: false } };

@@ -20,7 +20,7 @@
 .ui3 .stp-row { display: flex; align-items: center; gap: 13px; min-width: 0; padding: 11px 18px; }
 .ui3 .stp-row + .stp-row { border-top: 1px solid var(--m-line); }
 .ui3 .stp-row > span:nth-child(2) { display: grid; gap: 2px; min-width: 0; }
-.ui3 .stp-row em { margin-left: auto; white-space: nowrap; }
+.ui3 .stp-row em { flex: none; margin-left: auto; white-space: nowrap; }
 .ui3 .sc .hc-p .stp-fits { display: inline-flex; align-items: center; gap: 5px; color: #17653f; font-weight: 600; }
 .ui3 .stp-fits svg { flex: none; width: 15px; height: 15px; }
 .ui3 .stp-chips { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -56,6 +56,9 @@
 .ui3 .stp-map > span { position: absolute; }
 .ui3 .stp-you { display: grid; place-items: center; width: 72px; height: 72px; border-radius: 50%; background: #0b1d18; color: #c9f24d; font: 700 var(--m-fs-16)/1 var(--m-f-text); transform: translate(-50%, -50%); }
 .ui3 .stp-way, .ui3 .stp-goal { display: flex; flex-direction: column; align-items: center; width: max-content; max-width: 150px; text-align: center; transform: translate(-50%, -28px); }
+/* A label never leaves its box, whatever the font or the name: two lines of name at most, then an ellipsis. */
+.ui3 .stp-map > span > :is(b, small) { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.ui3 .stp-map > span > b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
 .ui3 .stp-way .stp-face { box-shadow: 0 0 0 3px #f0b335; background: #fff; }
 .ui3 .stp-way b { margin-top: 5px; }
 .ui3 .stp-way.big { transform: translate(-50%, -38px); }
@@ -128,7 +131,7 @@
   .ui3 .stp-cli { flex-direction: column; align-items: flex-start; gap: 4px; transform: translateY(-24px); }
   .ui3 .stp-inv { height: 320px; }
   .ui3 .stp-inv > svg { height: 300px; }
-  .ui3 .stp-goal { max-width: 96px; }
+  .ui3 .stp-goal { width: 40%; max-width: none; }
   .ui3 .stp-goal .stp-mark { width: 60px; height: 60px; border-radius: 15px; }
   .ui3 .stp-goal { transform: translate(-50%, -30px); }
   .ui3 .stp-goal b { margin-top: 52px; }
