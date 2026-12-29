@@ -1,11 +1,12 @@
 /*
  * The two-page case studies in Evidence Bank (./Bank.tsx, RN_CASES): the start, the bank, the check, the ready page and where it
- * goes, and the interview that covers the window. The paper itself is app/c/paper.css.
+ * goes, and the interview that covers the window. The paper itself is app/c/paper.css: a rule here for a bare element leaves it
+ * out (:not(:where(.pp-doc *))), so the member sees the page a buyer opens.
  */
 .ui3 .cst { --lime: var(--m-action); padding-bottom: 40px; color: var(--m-ink); }
-.ui3 .cst h1, .ui3 .cst-qq h1 { margin: 0; font: 800 var(--m-fs-28)/1.14 var(--m-f-text); letter-spacing: -0.8px; text-wrap: balance; overflow-wrap: anywhere; outline: none; }
-.ui3 .cst h2 { margin: 0; font: 700 var(--m-fs-20)/1.25 var(--m-f-text); letter-spacing: -0.3px; text-wrap: balance; overflow-wrap: anywhere; }
-.ui3 .cst p, .ui3 .cst-qq p { margin: 0; font-size: var(--m-fs-16); line-height: 1.45; color: var(--m-muted); overflow-wrap: anywhere; }
+.ui3 .cst h1:not(:where(.pp-doc *)), .ui3 .cst-qq h1:not(:where(.pp-doc *)) { margin: 0; font: 800 var(--m-fs-28)/1.14 var(--m-f-text); letter-spacing: -0.8px; text-wrap: balance; overflow-wrap: anywhere; outline: none; }
+.ui3 .cst h2:not(:where(.pp-doc *)) { margin: 0; font: 700 var(--m-fs-20)/1.25 var(--m-f-text); letter-spacing: -0.3px; text-wrap: balance; overflow-wrap: anywhere; }
+.ui3 .cst p:not(:where(.pp-doc *)), .ui3 .cst-qq p:not(:where(.pp-doc *)) { margin: 0; font-size: var(--m-fs-16); line-height: 1.45; color: var(--m-muted); overflow-wrap: anywhere; }
 .ui3 .cst-sub { margin-top: 8px !important; }
 .ui3 .cst-h3 { margin: 24px 0 10px; font: 600 var(--m-fs-16)/1.3 var(--m-f-text); color: var(--m-ink-2); }
 .ui3 .cst-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -35,7 +36,8 @@
 .ui3 .cst-shot > div { transform-origin: 0 0; }
 
 /* the start */
-.ui3 .cst-st { display: grid; gap: 28px; }
+.ui3 .cst-st { display: grid; gap: 28px; margin-top: 16px; }
+.ui3 .cst-qw form > h1 + :not(p) { margin-top: 20px; }
 .ui3 .cst-ex { position: relative; margin: 40px 0 0; padding: 10px; border: 1px solid var(--m-line); border-radius: 0 16px 16px 16px; background: var(--m-bone); }
 
 /* the bank */
@@ -48,7 +50,7 @@
 .ui3 .cst-pic { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: pointer; text-align: left; }
 .ui3 .cst-pic:disabled { cursor: default; opacity: 0.55; }
 .ui3 .cst-tile > div:last-child { padding: 16px 18px 18px; }
-.ui3 .cst-tile p { margin-top: 4px; }
+.ui3 .cst-tile p:not(:where(.pp-doc *)) { margin-top: 4px; }
 .ui3 .cst-tile > div > .m-btn { margin-top: 14px; width: 100%; justify-content: center; }
 .ui3 .cst-ghosts .cst-tile { padding: 18px; display: grid; gap: 12px; }
 .ui3 .cst-ghosts i { display: block; height: 18px; border-radius: 6px; background: var(--m-bone); animation: cst-br 1.6s ease-in-out infinite alternate; }
@@ -148,8 +150,8 @@
 .ui3 .cst-qq > header .cst-pg { margin: 0; }
 .ui3 .cst-qw { flex: 1; display: grid; }
 .ui3 .cst-qw form { display: flex; flex-direction: column; padding: 16px 20px 0; min-width: 0; }
-.ui3 .cst-qw footer { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; gap: 10px; margin-top: auto; padding: 18px 0 calc(18px + env(safe-area-inset-bottom)); background: linear-gradient(#fbf9f400, #fbf9f4 18px); }
-.ui3 .cst-qw footer .m-btn { flex: 1; justify-content: center; }
+.ui3 .cst-qw footer:not(:where(.pp-doc *)) { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; gap: 10px; margin-top: auto; padding: 18px 0 calc(18px + env(safe-area-inset-bottom)); background: linear-gradient(#fbf9f400, #fbf9f4 18px); }
+.ui3 .cst-qw footer:not(:where(.pp-doc *)) .m-btn { flex: 1; justify-content: center; }
 .ui3 .cst-live { display: none; }
 
 /* check and ready */
@@ -162,6 +164,7 @@
 .ui3 .cst-adds { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 12px; font: 500 var(--m-fs-16)/1.4 var(--m-f-text); color: var(--m-ink-2); }
 .ui3 .cst-adds span { display: inline-flex; align-items: center; gap: 6px; }
 .ui3 .cst-adds svg { width: 14px; height: 14px; }
+.ui3 .cst-rd .cst-card { margin-top: 52px; }
 .ui3 .cst-looks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .ui3 .cst-looks button { min-width: 0; padding: 6px 6px 10px; border: 1px solid var(--m-line); border-radius: 12px; background: #fff; color: var(--m-ink); font: 600 var(--m-fs-14)/1.3 var(--m-f-text); text-align: center; cursor: pointer; }
 .ui3 .cst-looks .cst-shot { border-radius: 7px; margin-bottom: 8px; border: 1px solid var(--m-line); }
@@ -203,12 +206,12 @@
   .ui3 .cst-dl > div { grid-template-columns: 250px 1fr 44px; }
   .ui3 .cst-dl .cst-in[aria-label^="What"] { grid-column: 2; }
   .ui3 .cst-dl .cst-x { grid-column: 3; }
-  .ui3 .cst-qw footer .m-btn { flex: none; min-width: 150px; }
+  .ui3 .cst-qw footer:not(:where(.pp-doc *)) .m-btn { flex: none; min-width: 150px; }
   .ui3 .cst-nrs .cst-nr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr); gap: 14px; align-items: end; }
   .ui3 .cst-nrs .cst-nk { min-height: 56px; }
 }
 @media (min-width: 1024px) {
-  .ui3 .cst h1, .ui3 .cst-qq h1 { font-size: var(--m-fs-40); letter-spacing: -1.4px; line-height: 1.1; }
+  .ui3 .cst h1:not(:where(.pp-doc *)), .ui3 .cst-qq h1:not(:where(.pp-doc *)) { font-size: var(--m-fs-40); letter-spacing: -1.4px; line-height: 1.1; }
   .ui3 .cst .cst-uh h1 { max-width: 640px; }
   .ui3 .cst-st { grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr); gap: 48px; align-items: start; }
   .ui3 .cst-big { font-size: var(--m-fs-28) !important; letter-spacing: -0.7px !important; line-height: 1.18 !important; }
@@ -227,7 +230,7 @@
   .ui3 .cst-qw { grid-template-columns: minmax(0, 1fr) 400px; gap: 72px; padding: 0 48px; }
   .ui3 .cst-qw form { padding: 28px 0 0; }
   .ui3 .cst-live { display: block; padding-top: 24px; }
-  .ui3 .cst-live p { margin-bottom: 10px; font-size: var(--m-fs-14); }
+  .ui3 .cst-live p:not(:where(.pp-doc *)) { margin-bottom: 10px; font-size: var(--m-fs-14); }
   .ui3 .cst-live .cst-shot { box-shadow: 0 14px 44px #0b1d1824; border-radius: 12px; position: sticky; top: 24px; }
 }
 @media (prefers-reduced-motion: reduce) {

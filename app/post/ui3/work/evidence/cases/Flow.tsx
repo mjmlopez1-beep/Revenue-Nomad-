@@ -17,6 +17,7 @@ import { WIc } from "../../icons";
 import { useDialog } from "../../parts";
 import * as api from "./api";
 import { ChartFields, MonthPick, NumRow, OwnedFields, Own, Picks, QuoteFields, SourcePick, StepsFields, chartOut, draftOf, numOf, type ChartDraft, type NumDraft, type QuoteDraft, type Steps } from "./Fields";
+import { chartOf as cleanChart } from "@/lib/cases/clean";
 import { ASK, EMPTY, chartStart, docOf, monthName, nameOf, stepsStart, theirs, type StepKey } from "./model";
 import { Shot } from "./Shot";
 
@@ -92,7 +93,7 @@ export function Flow({ view, row: row0, steps, seed, app, onRow, onClose, onDone
   const begin = (k: ChartDraft["kind"]) => chartStart(k, c, view.now);
   const [chart, setChart] = useState<ChartDraft>(() => ((x) => (x ? { kind: x.kind, label: x.label, points: x.points.map((p) => ({ l: p.l, t: p.t })), keys: x.keys ?? ["", ""], src: x.src } : { kind: "year", label: "", points: begin("year"), keys: ["", ""], src }))(c.page.chart));
   const [owned, setOwned] = useState(c.page.owned ?? []);
-  const [dates, setDates] = useState<Steps>(c.page.steps ?? stepsStart(c));
+  const [dates, setDates] = useState<Steps>(c.page.steps ?? stepsStart(c, view.me.name.trim().split(/\s+/)[0] || "I"));
   const [quote2, setQuote2] = useState<QuoteDraft>(c.page.quote2 ? { text: c.page.quote2.text, by: c.page.quote2.by, title: c.page.quote2.title } : NONE);
   const [still, setStill] = useState(() => split(c.page.still, pick.still));
 
@@ -259,7 +260,7 @@ export function Flow({ view, row: row0, steps, seed, app, onRow, onClose, onDone
     const r = read(key, true);
     const x = apply(c, "f" in r ? r.f : {}, view.clients);
     const numbers = (x.page.nums ?? []).filter((n: CaseNum) => n.k);
-    return docOf({ ...x, page: { ...x.page, nums: numbers } }, view.me, key === "name" && named !== null ? named : c.page.asked ? c.clientNamed : true);
+    return docOf({ ...x, page: { ...x.page, nums: numbers, ...(x.page.chart ? { chart: cleanChart(x.page.chart) } : {}) } }, view.me, key === "name" && named !== null ? named : c.page.asked ? c.clientNamed : true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [row, key, seat, typed, words, start, end, wrong, did, nums, src, now, sub, quote, named, chart, owned, dates, quote2, still]);
 
@@ -382,7 +383,7 @@ export function Flow({ view, row: row0, steps, seed, app, onRow, onClose, onDone
   } else if (at("before") >= 0) {
     const j = at("before");
     const n = nums[j];
-    h = `What was ${lowerStart(n?.k ?? "the number")} at ${who} before you?`;
+    h = `${n?.k ?? "The number"} at ${who} before you started`;
     line = app ? `${app} did not find this number` : "";
     body = n ? (
       <>

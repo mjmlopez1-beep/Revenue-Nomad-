@@ -263,7 +263,7 @@ async function served() {
     const sdir = newDir(`cases-${width}`);
     writeData(sdir);
     const phone = width === 390;
-    const app = await startApp(port, sdir, 0, { RN_CASES: "1", RN_ABOUT_TEST_PORT: SITE, RN_PROPOSALS3: "on", NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --require ${dnsFile}`.trim() });
+    const app = await startApp(port, sdir, 0, { RN_CASES: "1", RN_PROPOSALS: "on", RN_ABOUT_TEST_PORT: SITE, RN_PROPOSALS3: "on", NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --require ${dnsFile}`.trim() });
     const browser = await pw.chromium.launch();
     try {
       const view = { viewport: { width, height: phone ? 844 : 900 }, deviceScaleFactor: 2 };
@@ -328,11 +328,18 @@ async function served() {
       await g.locator("[data-ready]").waitFor({ timeout: 30_000 });
       const page = await g.locator("[data-ready]").innerText();
       check("the page is made: their numbers, the quote and who said it", /Larkfield Energy/.test(page) && /31%/.test(page) && /58/.test(page) && /Marcus Bell/.test(page), page.slice(0, 900));
+      const looks = () => g.evaluate(() => {
+        const at = (x: string) => getComputedStyle([...document.querySelectorAll(`.cst-page ${x}`)].at(0)!);
+        return { quote: at("blockquote p").color === at("blockquote").color, band: at(".pp-bd p").color === at(".pp-bd").color, face: at("h1").fontFamily, words: at(".pp-tw p").color };
+      });
+      const lk = await looks();
+      check("the member sees the page a buyer opens: the quote and the client's line read on their color, words in ink", lk.quote && lk.band && lk.words === "rgb(20, 33, 29)", lk);
       await shot("07-ready", true);
       for (const look of ["light", "classic", "full"]) {
         await g.locator(`[data-look="${look}"]`).click();
         await g.locator(`[data-look="${look}"][aria-checked="true"]`).waitFor();
         await g.waitForTimeout(300);
+        if (look === "classic") check("  Classic has its own headline letters", /Fraunces/.test((await looks()).face), await looks());
         await shot(`08-look-${look}`, true);
       }
       await g.getByRole("button", { name: "Add the detail" }).click();
@@ -341,6 +348,7 @@ async function served() {
       const figs = g.locator(".cst-ys input.cst-in");
       for (const [i, x] of ["$1.3M", "$1.4M", "$2.6M"].entries()) await figs.nth(i).fill(x);
       await pick("Their books");
+      if (!phone) check("the page beside the question draws the bars", await g.evaluate(() => [...document.querySelectorAll(".cst-live .pp-yr i")].filter((x) => x.getBoundingClientRect().height > 4).length === 3));
       await shot("09-chart", phone);
       await next("owned");
       await pick("Sales process");
@@ -355,7 +363,13 @@ async function served() {
       await g.locator("[data-next]").click();
       await g.locator("[data-ready]").waitFor();
       await g.waitForTimeout(400);
+      check("  the first date says who starts", /Vera starts as Fractional VP Sales/.test(await g.locator("[data-ready]").innerText()));
       await shot("10-two-pages", true);
+      if (!phone) {
+        await g.locator(".cst-page .two").scrollIntoViewIfNeeded();
+        await g.locator(".cst-page .two").evaluate((x) => x.scrollIntoView({ block: "start" }));
+        await shot("10-two-pages-second");
+      }
       await g.getByRole("button", { name: "Change a line" }).click();
       await g.locator("[data-check]").waitFor();
       await shot("11-check", phone);
@@ -397,6 +411,21 @@ async function served() {
       const note = await g.locator("[data-note] textarea").inputValue();
       check("the follow-up is drafted with the case study and its link", /Dana/.test(note) && note.includes("/c/"), note);
       await shot("15-follow-up", phone);
+
+      // A proposal in progress takes it as a designed block.
+      const made = await g.evaluate(async () => (await fetch("/api/proposals3", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "blank", companyName: "Millbrook AI" }) })).status);
+      check("a proposal is started", made === 200, made);
+      await g.locator(".cst-back").first().click();
+      await g.locator(".cst-back").first().click();
+      await g.locator("[data-useit]").waitFor();
+      await g.locator('[data-usein="proposal"] button').click();
+      await g.locator("[data-proposals] .cst-cli").first().click();
+      await g.locator("[data-case-block]").first().waitFor({ timeout: 40_000 });
+      await g.locator("[data-case-block]").first().evaluate((x) => x.scrollIntoView({ block: "center" }));
+      check("the proposal has the case study's block", /31%/.test(await g.locator("[data-case-block]").first().innerText()));
+      await g.waitForTimeout(1500);
+      await shot("25-proposal");
+      await g.goto(`${app.base}/?p=evidence`);
 
       // Claude: connected over the real sign-in, asked, and three case studies saved over the real connector.
       await g.reload();

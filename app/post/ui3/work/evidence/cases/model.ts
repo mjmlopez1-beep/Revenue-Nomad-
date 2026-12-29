@@ -51,8 +51,8 @@ export function chartStart(kind: CaseChart["kind"], c: PaperIn, now: string): { 
   return [-5, -4, -3, -2, -1, 0].map((k) => ({ l: monthsAgo(m, k), t: "" }));
 }
 /** The dated list Merlin starts: the member's own start and end, nothing between. */
-export function stepsStart(c: PaperIn): { date: string; what: string }[] {
-  const role = c.role ? `I start as ${c.role}` : "I start";
+export function stepsStart(c: PaperIn, first: string): { date: string; what: string }[] {
+  const role = `${first} starts${c.role ? ` as ${c.role}` : ""}`;
   return [...(c.start ? [{ date: c.start, what: role }] : []), ...(c.end && c.end !== "Ongoing" ? [{ date: c.end, what: "The engagement ends" }] : [])];
 }
 
