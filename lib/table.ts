@@ -280,7 +280,7 @@ import { deriveRec } from "./viewWire";
 import { keepsakesOn, ownShelf, seeKeepsakes, type KeepsakesState, type RepRec } from "./keepsakes/compute";
 import { parseOperatorId, repSyncOn } from "./keepsakes/reputation";
 import { rnLinkOn } from "./rnlink/client";
-import { driveOn } from "./gdrive/types";
+import { driveOn, homeNo } from "./gdrive/types";
 import { asksOf, awayOf, isOffer } from "./visitors/asks";
 import { doneLead } from "./visitors/lead";
 import { LOOK_LATER_DAYS, lookHomeOn, look2On, lookingOpen, visitorsOn, visitorsSeen } from "./visitors/env";
@@ -15311,8 +15311,9 @@ export async function perform(
           if (lookHomeOn() && a.lookOffer && isOffer(a.lookOffer.id)) {
             const p = (s.profiles[me.id] ??= {});
             const { id, on } = a.lookOffer;
-            const { [id]: _was, ...rest } = p.lookOffers ?? {};
+            const { [id]: was, ...rest } = p.lookOffers ?? {};
             p.lookOffers = on === true ? { ...rest, [id]: now } : rest;
+            if (id === "drive" && driveOn()) homeNo(s, me.id, on === true, now, was);
             return { message: on === true ? "That card is off Home." : "It's back." };
           }
           if (lookHomeOn() && typeof a.leadDone === "string") {

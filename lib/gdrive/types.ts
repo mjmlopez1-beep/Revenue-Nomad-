@@ -66,6 +66,17 @@ export type WithDrive = State & { gdrive?: Record<string, DriveBook> };
 export const driveOf = (s: State, id: string): DriveBook | undefined => (s as WithDrive).gdrive?.[id];
 /** Inside a save. */
 export const driveIn = (s: State, id: string): DriveBook => (((s as WithDrive).gdrive ??= {})[id] ??= {});
+/**
+ * Home's Google Drive card (RN_LOOK_HOME, settings `lookOffer`): its Not now is Drive's own no as well. `was`: when Home last kept one for
+ * it. Its Undo takes back that no alone, never one they gave elsewhere. Inside a save.
+ */
+export function homeNo(s: State, id: string, on: boolean, now: string, was?: string): void {
+  const b = driveOf(s, id);
+  if (on) return void (!b?.no || b.no === was ? (driveIn(s, id).no = now) : null);
+  if (!b?.no || b.no !== was) return;
+  delete b.no;
+  if (!Object.keys(b).length) delete (s as WithDrive).gdrive![id];
+}
 export const tallyIn = (b: DriveBook): DriveTally => (b.tally ??= { picked: 0, found: 0, kept: 0, back: 0 });
 
 /** The member kept a client in Money: when its draft came from Drive, it is counted, once. Inside a save. */

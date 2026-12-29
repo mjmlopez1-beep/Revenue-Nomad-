@@ -45,6 +45,9 @@ const iso = (ms: number) => new Date(ms).toISOString();
 const dir = mkdtempSync(path.join(tmpdir(), "rn-look-home-"));
 writeWorld(dir);
 const file = (f: string) => path.join(dir, f);
+// The two companies in this suite's pictures have names from our made-up list; the shared world's other suites keep theirs.
+for (const f of ["intel-seed.json", "intel.json"])
+  writeFileSync(file(f), readFileSync(file(f), "utf8").replaceAll("Northwind Labs", "Birchwell Software").replaceAll("northwindlabs.", "birchwellsoftware.").replaceAll("Brightline Health", "Alderbrook Labs").replaceAll("brightlinehealth.", "alderbrooklabs."));
 {
   const seed = JSON.parse(readFileSync(file("intel-seed.json"), "utf8"));
   // An address at example.com is a test account, and Merlin looks for no visitors of those.
@@ -181,10 +184,10 @@ try {
   const home = async (id = ID.NEW, ms = Date.now()) => (await R.lookingHome(await meOf(id), "https://merlin.example.com", ms))!;
   const act = async (a: object, k: Who = "NEW") => t.perform(TOK[k], a as never, "https://merlin.example.com");
   useSources({
-    network: async (a: string) => ({ org: a.endsWith(".2") ? "AS64501 Northwind Labs LLC" : a.endsWith(".3") ? "AS64503 Brightline Health Inc" : "AS64502 Comcast Cable", hostname: null, country: "US", region: "Ohio" }),
+    network: async (a: string) => ({ org: a.endsWith(".2") ? "AS64501 Birchwell Software LLC" : a.endsWith(".3") ? "AS64503 Alderbrook Labs Inc" : "AS64502 Comcast Cable", hostname: null, country: "US", region: "Ohio" }),
     kind: async () => ({ kind: "business", site: null, credits: 1 }),
     pointsBack: async () => false,
-    company: async (a: string) => ({ sites: a.endsWith(".2") ? ["northwindlabs.example"] : a.endsWith(".3") ? ["brightlinehealth.example"] : [], credits: 1 }),
+    company: async (a: string) => ({ sites: a.endsWith(".2") ? ["birchwellsoftware.example"] : a.endsWith(".3") ? ["alderbrooklabs.example"] : [], credits: 1 }),
   } as Any);
   const zone = "America/New_York";
   const visit = (id: string, ip: string, evs: [string, object][], came = now) => evs.forEach(([what, more], i) => P.noteProof(ID.NEW, { visit: id, kind: "proof", what, ...more } as Any, ip, zone, came + ((more as Any).at ?? i * 1000)));
@@ -205,7 +208,7 @@ try {
   await P.proofTurn(now + 203_000 + P.LEFT_MS);
   const one = slack[0] ?? {};
   const raw1 = JSON.stringify(one);
-  check("one post when they left: the company, what it read the longest first, the Talk form, and where to turn posts off", slack.length === 1 && one.text === "Northwind Labs read your Larkfield Energy case study." && raw1.includes("Larkfield Energy · 3 minutes\\nProof page · 20 seconds\\nOpened the Talk form") && raw1.includes(P.OFF_WORDS), slack);
+  check("one post when they left: the company, what it read the longest first, the Talk form, and where to turn posts off", slack.length === 1 && one.text === "Birchwell Software read your Larkfield Energy case study." && raw1.includes("Larkfield Energy · 3 minutes\\nProof page · 20 seconds\\nOpened the Talk form") && raw1.includes(P.OFF_WORDS), slack);
   check("it says the company fits, and offers the way in the company's page names", raw1.includes(W.FITS_WORDS) && raw1.includes("Ask Priya") && raw1.includes("See the visit"), raw1);
   const read = await rows("SELECT what, secs, talk FROM visitor_reads WHERE member = $1 ORDER BY secs DESC", [ID.NEW]);
   check("what was read is stored by day, in seconds, with no address and no time of day", JSON.stringify(read) === JSON.stringify([{ what: "ev_lark", secs: 180, talk: true }, { what: "proof", secs: 20, talk: true }]) && !(await rows("SELECT column_name FROM information_schema.columns WHERE table_name IN ('visitor_reads','visitor_views')")).some((c) => /^ip|address|hash|time|^at$|_at$/.test(c.column_name)), read);
@@ -217,8 +220,8 @@ try {
   await sleep(500);
   await P.proofTurn(now + 3 * MIN);
   const two = JSON.stringify(slack[1] ?? {});
-  check("a hidden client is not named, a page can't claim more time than passed, and the second post of the day has no small line", slack.length === 2 && slack[1].text === "Brightline Health read your case study about a software company." && !two.includes("Harborline") && two.includes("A software company · 52 seconds") && !two.includes(P.OFF_WORDS), slack[1]);
-  check("with nobody it can write to on file the button is the company, never a name", two.includes("See Brightline Health") && !two.includes("Write to"), two);
+  check("a hidden client is not named, a page can't claim more time than passed, and the second post of the day has no small line", slack.length === 2 && slack[1].text === "Alderbrook Labs read your case study about a software company." && !two.includes("Harborline") && two.includes("A software company · 52 seconds") && !two.includes(P.OFF_WORDS), slack[1]);
+  check("with nobody it can write to on file the button is the company, never a name", two.includes("See Alderbrook Labs") && !two.includes("Write to"), two);
   visit("visit-nobody-1", "203.0.113.50", [["opened", {}], ["left", { at: 1000 }]]);
   await sleep(300);
   await P.proofTurn(now + 3 * MIN);
@@ -230,21 +233,21 @@ try {
   const h = (await home()).next!;
   check("Home leads with a company that fits, and its button", h.card?.is === "company" && !!(h.card as Any).row.fits && h.counts.companies === 2 && h.counts.days.at(-1)!.named === 2, h);
   const card = h.card as Any;
-  check("the button names a person only where there is a way to them", card.row.name === "Northwind Labs" ? card.step === "Ask Priya" : card.step === undefined, card);
+  check("the button names a person only where there is a way to them", card.row.name === "Birchwell Software" ? card.step === "Ask Priya" : card.step === undefined, card);
   check("the switch sends the shorter rows and nothing of it when off", !!((await t.buildView(TOK.NEW)).me as Any).look2?.home);
 
   // A lead: the pages store it, then tell.
-  const lead = { id: "ld_1", at: iso(now), name: "Dana Whitfield", email: "dana@brightlinehealth.example", title: "COO", company: { id: "c_lpbrightline", name: "Brightline Health", website: "brightlinehealth.example" }, note: "We need someone to run sales before our March launch.", reads: [{ kind: "case", title: "Larkfield Energy", secs: 180 }, { kind: "case", title: "Coppervale Health", secs: 50 }, { kind: "proof", title: "Proof page", secs: 20 }] };
+  const lead = { id: "ld_1", at: iso(now), name: "Dana Whitfield", email: "dana@alderbrooklabs.example", title: "COO", company: { id: "c_lpbrightline", name: "Alderbrook Labs", website: "alderbrooklabs.example" }, note: "We need someone to run sales before our March launch.", reads: [{ kind: "case", title: "Larkfield Energy", secs: 180 }, { kind: "case", title: "Coppervale Health", secs: 50 }, { kind: "proof", title: "Proof page", secs: 20 }] };
   await t.tableInternals.mutate((d: Any) => void d.proof.by[ID.NEW].leads.unshift(lead));
   const told = await T.tellLeadNow(ID.NEW, "ld_1");
   await T.tellLeadNow(ID.NEW, "ld_1");
   check("a lead goes out once, by email and in Slack", told.email && told.slack && mails.length === 1 && slack.length === 4, [told, mails.length, slack.length]);
-  check("a reply to the email goes to the person who wrote", mails[0]?.reply_to === lead.email && mails[0].subject === "New lead: Dana Whitfield, COO, Brightline Health" && mails[0].html.includes("Reply to Dana") && mails[0].html.includes("3 minutes"), mails[0]?.subject);
+  check("a reply to the email goes to the person who wrote", mails[0]?.reply_to === lead.email && mails[0].subject === "New lead: Dana Whitfield, COO, Alderbrook Labs" && mails[0].html.includes("Reply to Dana") && mails[0].html.includes("3 minutes"), mails[0]?.subject);
   if (SHOTS) (writeFileSync(path.join(SHOTS, "lead-email.html"), mails[0]?.html ?? ""), writeFileSync(path.join(SHOTS, "slack.json"), JSON.stringify(slack, null, 1)));
   const lp = JSON.stringify(slack[3]);
   check("the lead's post says their name to the member, what they wrote and what they read; no deal is claimed when none moved", lp.includes("<@U0MADEUP1>") && lp.includes("What Dana read") && lp.includes(">We need someone") && !lp.includes("moved to Replied") && !lp.includes("Open the deal"), slack[3]);
   const withLead = (await home()).next!;
-  check("Home has the lead on top, and the card is about another company", withLead.lead?.id === "ld_1" && (withLead.card as Any)?.row?.name === "Northwind Labs", withLead);
+  check("Home has the lead on top, and the card is about another company", withLead.lead?.id === "ld_1" && (withLead.card as Any)?.row?.name === "Birchwell Software", withLead);
   check("the bell has it once", ((await t.loadState()) as Any).inbox?.[ID.NEW]?.filter?.((x: Any) => x.id === "lead:ld_1").length === 1 || JSON.stringify(((await t.loadState()) as Any).inbox?.[ID.NEW] ?? "").split("lead:ld_1").length === 2);
   check("a lead that moved no deal claims none, and one lead waits", withLead.lead!.deal === null && withLead.lead!.waiting === 1 && withLead.lead!.company?.locked === false, withLead.lead);
   {
@@ -275,7 +278,7 @@ try {
     // Twelve in one hour, two of them doubtful: five by themselves (one went out above), then one alert for the rest.
     const [m0, s0] = [mails.length, slack.length];
     const at0 = Date.now();
-    const many = Array.from({ length: 12 }, (_, i) => ({ ...lead, id: `ld_f${i}`, name: `Marcus Bell ${i}`, email: `marcus${i}@brightline.example`, settled: true, ...(i < 2 ? { doubt: true } : {}) }));
+    const many = Array.from({ length: 12 }, (_, i) => ({ ...lead, id: `ld_f${i}`, name: `Marcus Bell ${i}`, email: `marcus${i}@alderbrooklabs.example`, settled: true, ...(i < 2 ? { doubt: true } : {}) }));
     await t.tableInternals.mutate((d: Any) => void d.proof.by[ID.NEW].leads.unshift(...many));
     check("Home shows a person's message before a doubtful one", L.openLead(await t.loadState(), ID.NEW)?.id === "ld_f2");
     check("Home says how many wait, on one card", ((x) => x?.id === "ld_f2" && x.waiting === 12)((await home()).next!.lead));
@@ -285,7 +288,7 @@ try {
     await t.tableInternals.mutate((d: Any) => void d.proof.by[ID.NEW].leads.forEach((l: Any) => real.includes(l.id) && delete l.done));
     for (const x of many.slice(2)) await T.tellLeadNow(ID.NEW, x.id, at0);
     check("a flood: the first ones by themselves, then one email and one Slack post for all that wait", mails.length - m0 === 5 && slack.length - s0 === 5 && mails.at(-1).subject === "8 new messages from your pages" && mails.at(-1).html.includes("Marcus Bell 6") && JSON.stringify(slack.at(-1)).includes("8 new messages from your pages"), [mails.length - m0, slack.length - s0, mails.at(-1)?.subject]);
-    const late = { ...lead, id: "ld_late", name: "Renee Oduya", email: "renee@brightline.example", settled: true };
+    const late = { ...lead, id: "ld_late", name: "Renee Oduya", email: "renee@alderbrooklabs.example", settled: true };
     await t.tableInternals.mutate((d: Any) => void d.proof.by[ID.NEW].leads.unshift(late));
     await T.tellLeadNow(ID.NEW, "ld_late", at0 + 5 * MIN);
     await T.tellWaiting(at0 + 60 * MIN);
@@ -299,6 +302,27 @@ try {
   }
   await act({ type: "settings", lookOffer: { id: "rest", on: true } });
   check("Not now is kept by its own card, and Undo takes it back", !!(await t.loadState()).profiles[ID.NEW].lookOffers?.rest && (await act({ type: "settings", lookOffer: { id: "rest", on: false } }), !(await t.loadState()).profiles[ID.NEW].lookOffers?.rest));
+
+  {
+    const book = async () => ((await t.loadState()) as Any).gdrive?.[ID.NEW];
+    const tap = (on: boolean) => act({ type: "settings", lookOffer: { id: "drive", on } });
+    await tap(true);
+    const no = await book();
+    await tap(true);
+    await tap(false);
+    const undone = await book();
+    await t.tableInternals.mutate((d: Any) => void ((d.gdrive ??= {})[ID.NEW] = { no: "2026-12-01T00:00:00.000Z" }));
+    await tap(true);
+    await tap(false);
+    const own = await book();
+    await t.tableInternals.mutate((d: Any) => void delete d.gdrive[ID.NEW]);
+    process.env.RN_GDRIVE = "0";
+    await tap(true);
+    const shut = await book();
+    await tap(false);
+    process.env.RN_GDRIVE = "1";
+    check("Not now on the Google Drive card is Drive's own no too, and Undo takes both back, never a no given in Drive", !!no?.no && undone === undefined && own?.no === "2026-12-01T00:00:00.000Z" && shut === undefined, [no, undone, own, shut]);
+  }
 
   // Off: as before.
   delete process.env.RN_LOOK_HOME;
@@ -336,22 +360,22 @@ try {
   const problems: string[] = [];
   const days = Array.from({ length: 30 }, (_, i) => ({ day: dayOf(now, 29 - i), n: [1, 0, 1, 2, 1, 0, 0, 2, 1, 2, 1, 1, 0, 1, 3, 1, 0, 1, 2, 2, 0, 1, 2, 2, 3, 0, 1, 3, 1, 4][i], named: [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0, 1, 0, 2][i] }));
   const counts = { days, visits: days.reduce((n, d) => n + d.n, 0), since: null, companies: 6 };
-  const looked = (more: object = {}) => ({ key: "k1", id: pub("c_lpnorthwind"), name: "Northwind Labs", website: "northwindlabs.example", locked: false, shut: false, client: null, about: { kind: "Software", size: "200 to 500 people", place: "Texas" }, opens: {}, days: [{ day: today, pages: ["pricing"] }, { day: dayOf(now, 3), pages: ["pricing"] }], latest: today, dayCount: 2, back: false, fits: true, ...more });
+  const looked = (more: object = {}) => ({ key: "k1", id: pub("c_lpnorthwind"), name: "Birchwell Software", website: "birchwellsoftware.example", locked: false, shut: false, client: null, about: { kind: "Software", size: "200 to 500 people", place: "Texas" }, opens: {}, days: [{ day: today, pages: ["pricing"] }, { day: dayOf(now, 3), pages: ["pricing"] }], latest: today, dayCount: 2, back: false, fits: true, ...more });
   const answer = (next: object, more: object = {}) => ({ today, rn: true, ready: true, n: 1, rows: [], plan: { name: "pro", used: 3, ultra: false }, next: { lead: null, card: null, offer: null, counts, ...next }, ...more });
-  const theLead = { ...lead, id: "ld_2", first: "Dana", from: "Larkfield Energy", undone: false, done: false, waiting: 1, company: { id: pub("c_lpbrightline"), name: "Brightline Health", website: "brightlinehealth.example", locked: false }, deal: { id: "plnew1", stage: "Replied", moved: true, was: "Target" } };
+  const theLead = { ...lead, id: "ld_2", first: "Dana", from: "Larkfield Energy", undone: false, done: false, waiting: 1, company: { id: pub("c_lpbrightline"), name: "Alderbrook Labs", website: "alderbrooklabs.example", locked: false }, deal: { id: "plnew1", stage: "Replied", moved: true, was: "Target" } };
   const STATES: Record<string, { v: object; card: string | null; words: string[]; go: string[]; no?: string[] }> = {
-    "1-company": { v: answer({ card: { is: "company", row: looked(), step: "Ask Priya" } }), card: "company", words: ["Northwind Labs read your pricing on 2 days this week.", W.FITS_WORDS, "visits in 30 days"], go: ["Ask Priya", "See all 6"] },
-    "1b-no-address": { v: answer({ card: { is: "company", row: looked() } }), card: "company", words: ["Northwind Labs"], go: ["See Northwind Labs", "See all 6"], no: ["Write to"] },
-    "2-free": { v: answer({ card: { is: "company", row: looked({ id: null, name: null, website: null, locked: true, fits: undefined }) } }, { plan: { name: "free", used: 0, ultra: false } }), card: "company", words: ["A software company read your pricing on 2 days this week.", "200 to 500 people · Texas"], go: ["See names with Pro", "See all 6"], no: ["Northwind Labs read"] },
+    "1-company": { v: answer({ card: { is: "company", row: looked(), step: "Ask Priya" } }), card: "company", words: ["Birchwell Software read your pricing on 2 days this week.", W.FITS_WORDS, "visits in 30 days"], go: ["Ask Priya", "See all 6"] },
+    "1b-no-address": { v: answer({ card: { is: "company", row: looked() } }), card: "company", words: ["Birchwell Software"], go: ["See Birchwell Software", "See all 6"], no: ["Write to"] },
+    "2-free": { v: answer({ card: { is: "company", row: looked({ id: null, name: null, website: null, locked: true, fits: undefined }) } }, { plan: { name: "free", used: 0, ultra: false } }), card: "company", words: ["A software company read your pricing on 2 days this week.", "200 to 500 people · Texas"], go: ["See names with Pro", "See all 6"], no: ["Birchwell Software read"] },
     "3a-quiet": { v: answer({ card: { is: "quiet", where: "site", link: "https://proof.quillfern.example" }, counts: { ...counts, visits: 4, companies: 0 } }), card: "quiet", words: ["Your website had 4 visits in the last 30 days.", "Your Proof page is one more way to be found."], go: ["Copy my Proof link", "See the visits"] },
     "3b-silent": { v: answer({ card: { is: "silent", website: "quillfern.example", since: dayOf(now, 17) } }), card: "silent", words: ["No visits to quillfern.example since ", "A website change can remove the Merlin line."], go: ["Check my website", "Not now"] },
     "4a-site": { v: answer({ offer: { is: "site" } }), card: "site", words: ["See which companies visit your website", "Slack tells you the day they visit.", "Dunmere Freight", W.FITS_WORDS, "About page"], go: ["Set it up", "Not now"] },
     "4b-site-free": { v: answer({ offer: { is: "site" } }, { plan: { name: "free", used: 0, ultra: false } }), card: "site", words: ["Freight company", "A software company read your pricing."], go: ["Set it up", "Not now"], no: ["Dunmere"] },
     "5-rest": { v: answer({ offer: { is: "rest" }, counts: { ...counts, companies: 0, since: dayOf(now, 9), days: days.slice(-10).map((d) => ({ ...d, named: 0 })) } }), card: "rest", words: ["Your Proof page is tracked", "See who visits the rest of your website", "Merlin sees only your Proof page today.", "since "], go: ["Track my website", "Not now"] },
     "6-proof": { v: answer({ offer: { is: "proof", studies: ["Larkfield Energy sells without its founders", "Coppervale Health hired its first sales team", "Millbrook AI doubled its win rate"], name: "Avery Loopmade" } }), card: "proof", words: ["3 case studies ready", "Start your Proof page", "One public page shows all your case studies."], go: ["See my Proof page", "Not now"] },
-    "7-lead": { v: answer({ lead: theLead, card: { is: "company", row: looked(), step: "Ask Priya" } }), card: "company", words: ["New lead", "Dana Whitfield wants to talk to you.", "COO, Brightline Health", "What Dana read", "Moved to Replied in Pipeline"], go: ["Reply to Dana", "Open the deal", "Undo"], no: ["Company record locked", "See all leads"] },
+    "7-lead": { v: answer({ lead: theLead, card: { is: "company", row: looked(), step: "Ask Priya" } }), card: "company", words: ["New lead", "Dana Whitfield wants to talk to you.", "COO, Alderbrook Labs", "What Dana read", "Moved to Replied in Pipeline"], go: ["Reply to Dana", "Open the deal", "Undo"], no: ["Company record locked", "See all leads"] },
     "7b-lead-new-deal": { v: answer({ lead: { ...theLead, deal: { ...theLead.deal, was: null } } }), card: null, words: ["Added to Pipeline at Replied"], go: ["Reply to Dana", "Undo"], no: ["Moved to Replied"] },
-    "7c-lead-free": { v: answer({ lead: { ...theLead, title: null, company: { ...theLead.company, locked: true } } }, { plan: { name: "free", used: 0, ultra: false } }), card: null, words: ["Dana Whitfield wants to talk to you.", "Brightline Health", "Company record locked"], go: ["Reply to Dana", "Open the deal", "Undo"], no: ["COO"] },
+    "7c-lead-free": { v: answer({ lead: { ...theLead, title: null, company: { ...theLead.company, locked: true } } }, { plan: { name: "free", used: 0, ultra: false } }), card: null, words: ["Dana Whitfield wants to talk to you.", "Alderbrook Labs", "Company record locked"], go: ["Reply to Dana", "Open the deal", "Undo"], no: ["COO"] },
     "7d-lead-many": { v: answer({ lead: { ...theLead, waiting: 7 } }), card: null, words: ["7 new leads", "Dana Whitfield wants to talk to you."], go: ["Reply to Dana", "See all leads"] },
     "7e-lead-plain": { v: answer({ lead: { ...theLead, company: null, title: null, note: null, reads: [], deal: null } }), card: null, words: ["Dana Whitfield wants to talk to you.", lead.email], go: ["Reply to Dana"], no: ["Pipeline at Replied", "Moved to Replied", "What Dana read"] },
     "8-none": { v: answer({}), card: null, words: [], go: [] },
@@ -528,7 +552,7 @@ try {
       await z.locator("[data-lead-undo]").waitFor({ state: "detached" });
       const said = await z.locator("main").first().innerText();
       check("Undo on Home is the lead's own Undo: the deal goes back, the lead stays", sent?.op === "leadUndo" && sent.id === "ld_2" && said.includes("Dana Whitfield wants to talk to you.") && !said.includes("Moved to Replied"), sent);
-      check("...and it says where the deal is", (await z.locator("body").innerText()).includes("Brightline Health is back at Target"));
+      check("...and it says where the deal is", (await z.locator("body").innerText()).includes("Alderbrook Labs is back at Target"));
       if (SHOTS) await z.locator("[data-home-lead]").screenshot({ path: path.join(SHOTS, "7f-lead-undone-1440.png") });
     }
     await z.locator("[data-lead-deal]").click();
@@ -545,7 +569,7 @@ try {
     const p = await ctx.newPage();
     p.on("pageerror", (e) => problems.push(`${w}: ${e.message}`));
     await p.goto(`${U}/?p=radar&look=1`, { waitUntil: "domcontentloaded" });
-    await p.getByText("Northwind Labs").first().waitFor({ timeout: 40_000 });
+    await p.getByText("Birchwell Software").first().waitFor({ timeout: 40_000 });
     await sleep(700);
     const said = await p.locator("main").first().innerText();
     check(`Who's looking at ${w} says who fits`, said.includes(W.FITS_WORDS) && (await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)), said.slice(0, 900));
