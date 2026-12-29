@@ -44,7 +44,7 @@ import { takeCompanyIntent } from "./companyIntent";
 import { Facts, IdealClient, NotesCard, WhyNow, historyOf, whyRoles } from "./company/Cards";
 import { PeopleCard } from "./company/People";
 import { SECTIONS, sectionFor, sectionId, type SectionKey } from "./company/pageModel";
-import { LeadOn } from "./work/evidence/proof/LeadOn";
+import { LeadOn, useNewLead } from "./work/evidence/proof/LeadOn";
 import { TopCardView, type NoteAsk } from "./company/Top";
 import { liveRecord, useCompanyRecord } from "./company/useRecord";
 import { Day1Done, day1DoneFor } from "./Day1";
@@ -159,6 +159,7 @@ function OnePage({ i, crystal, focus }: { i: CoInfo; crystal: boolean; focus: st
   }, [c.infos, c.byId, me, id, i]);
 
   const [note, setNote] = useState<NoteAsk>(null);
+  const lead = useNewLead(undefined, i.c.id);
   const [sheet, setSheet] = useState<"refer" | "team" | "deal" | "charge" | null>(null);
 
   // Counted for Pilot metrics' demand (a locked page opened) and the usage funnel's first open.
@@ -286,7 +287,7 @@ function OnePage({ i, crystal, focus }: { i: CoInfo; crystal: boolean; focus: st
               <Day1Done to={done.to} company={i.c.name} onHome={() => (done.seen(), c.openPage("today"))} />
             </div>
           ) : (
-            <TopCardView i={i} name={name} locked={locked} crystal={crystal} record={record} failed={failed} reload={reload} deal={deal} pipe={pipe} radar={radar} today={today} note={note} setNote={setNote} />
+            <TopCardView i={i} name={name} locked={locked} crystal={crystal} record={record} failed={failed} reload={reload} deal={deal} pipe={pipe} radar={radar} today={today} note={note} setNote={setNote} lead={lead} />
           )}
           <div className="cop-two level">
             <WhyNow i={i} record={record} radar={radar} roles={roles} fn={fn} onLocked={onLocked} />

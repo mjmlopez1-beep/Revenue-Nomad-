@@ -106,6 +106,7 @@
 .ui3 .prf-recs li { padding: 14px 16px 8px; border-radius: 12px; background: #f6f8f7; }
 .ui3 .prf-recs b { display: flex; align-items: center; gap: 10px; min-height: 30px; font-size: var(--m-fs-16); }
 .ui3 .prf-recs li > span { display: grid; grid-template-columns: 52px minmax(0, 1fr) 44px; align-items: center; gap: 8px; }
+.ui3 .prf-note { margin-top: 14px; height: auto; resize: vertical; }
 .ui3 .prf-recs small { font-size: var(--m-fs-14); color: var(--m-muted); }
 .ui3 .cst .prf-recs code { margin: 0; padding: 4px 0; border: 0; background: none; }
 

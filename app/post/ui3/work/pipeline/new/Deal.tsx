@@ -11,7 +11,7 @@ import { SendRetry } from "../../../../send/SendRetry";
 import { CardBox, Page, useMore } from "./kit";
 import { Mark, factsLine, mySeat, nameOf, titleIn, useHost, whole } from "./host";
 import { DealSite } from "./DealSite";
-import { LeadOn } from "../../evidence/proof/LeadOn";
+import { LeadOn, useNewLead } from "../../evidence/proof/LeadOn";
 
 /** Rows of history before "See 6 more". */
 const HISTORY_SHOWS = 4;
@@ -20,6 +20,9 @@ export function DealPage({ r, back, onBack }: { r: PipelineRec; back: string | n
   const h = useHost();
   const { x } = h;
   const card = dealCard(r, x);
+  // A new lead's own card has the button that answers them.
+  const lead = useNewLead(r.id) && r.stage === "replied";
+  const taps = lead ? card.taps.filter((t) => t.go !== "write") : card.taps;
   const open = isOpen(r.stage);
   const shut = r.stage === "lost" || r.stage === "notnow";
   const at = stepAt(r);
@@ -79,7 +82,7 @@ export function DealPage({ r, back, onBack }: { r: PipelineRec; back: string | n
           </span>
         </button>
       )}
-      <CardBox id="next" lab={card.label} tone={card.tone} cls={open ? `is-next${card.tone === "hot" ? " is-hot" : ""}` : undefined} title={whole(card.title, r)} line={card.line} lineHot={card.tone === "hot"} busy={h.busy("next")} taps={card.taps.map((t) => ({ t: t.t, go: () => h.tap(t.go, r, { key: "next" }) }))} />
+      <CardBox id="next" lab={card.label} tone={card.tone} cls={open ? `is-next${card.tone === "hot" ? " is-hot" : ""}` : undefined} title={whole(card.title, r)} line={card.line} lineHot={card.tone === "hot"} busy={h.busy("next")} taps={taps.map((t) => ({ t: t.t, go: () => h.tap(t.go, r, { key: "next" }) }))} />
       <div className="pn-quick" role="group" aria-label="Quick actions">
         {r.name !== null && (
           <button type="button" onClick={() => h.write(r)}>

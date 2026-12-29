@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useToast } from "../../../../../ui/shared";
 import { WIc } from "../../icons";
 import { copyWords } from "../share/api";
+import { webNote } from "@/lib/proof/webNote";
 import { Field } from "../cases/Fields";
 import * as api from "./api";
 
@@ -13,6 +14,8 @@ export function OwnAddress({ site, onLive }: { site: string; onLive: () => void 
   const [name, setName] = useState(site ? `proof.${site}` : "");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  // Shown only where the browser won't copy.
+  const [note, setNote] = useState("");
   useEffect(() => void api.host().then((r) => (api.failed(r) ? setErr(r.error) : setH(r.host))), []);
   const run = async (work: () => Promise<{ host: api.HostView | null } | api.Fail>, said?: (x: api.HostView | null) => string) => {
     setBusy(true);
@@ -23,6 +26,12 @@ export function OwnAddress({ site, onLive }: { site: string; onLive: () => void 
     if ((r.host?.state === "live") !== (h?.state === "live")) onLive();
     setH(r.host);
     if (said) toast(said(r.host));
+  };
+  const send = async () => {
+    const text = webNote(h!);
+    const ok = await copyWords(text);
+    setNote(ok ? "" : text);
+    toast(ok ? "The message is copied" : "Select the message to copy it", !ok);
   };
   if (h === undefined && !err) return null;
   const off = (
@@ -77,7 +86,11 @@ export function OwnAddress({ site, onLive }: { site: string; onLive: () => void 
               </li>
             ))}
           </ol>
+          {note ? <textarea className="cst-in prf-note" aria-label="Message for your web person" readOnly rows={9} value={note} onFocus={(e) => e.currentTarget.select()} /> : null}
           <div className="cst-acts">
+            <button type="button" className="m-btn m-btn-primary" onClick={() => void send()} data-web-note>
+              Send to my web person
+            </button>
             <button type="button" className="m-btn m-btn-secondary" disabled={busy} onClick={() => void run(api.checkHost, (x) => (x?.state === "live" ? "Your address is live" : "Merlin can’t see both records yet"))}>
               {busy ? "Checking" : h.state === "add" ? "I added them" : "Check again"}
             </button>

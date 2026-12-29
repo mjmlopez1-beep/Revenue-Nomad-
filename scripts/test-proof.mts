@@ -527,6 +527,11 @@ async function served() {
         await g.getByRole("button", { name: "Use this address" }).click();
         await g.locator('[data-own-address="add"]').waitFor();
         check("two records to add, each with a name and a value to copy", (await g.locator(".prf-recs li").count()) === 2 && (await g.locator(".prf-recs button").count()) === 4);
+        await g.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+        await g.locator("[data-web-note]").click();
+        const note = await g.evaluate(() => navigator.clipboard.readText());
+        const codes = await g.locator(".prf-recs code").allInnerTexts();
+        check("one tap copies a message for their web person, with both records", codes.length === 4 && codes.every((x) => note.includes(x)) && /^Hi,/.test(note) && /DNS records/.test(note), note);
         await g.locator("[data-own-address]").scrollIntoViewIfNeeded();
         await shot("06-address");
       }

@@ -26,16 +26,25 @@ async function load() {
 }
 const none: api.LeadView[] = [];
 
+const pick = (list: api.LeadView[], deal?: string, company?: string) => list.find((x) => (deal ? x.deal?.id === deal : !!company && x.company?.id === company && !x.done)) ?? null;
+/** Someone here waits for an answer: the lead's card has the button for it, so the page leaves its own out. */
+export function useNewLead(deal?: string, company?: string): boolean {
+  const on = !!useApp().me.pageLeads;
+  const list = useSyncExternalStore((f) => (hear.add(f), () => void hear.delete(f)), () => all ?? none, () => none);
+  const l = on ? pick(list, deal, company) : null;
+  return !!l && !l.done;
+}
+
 export function LeadOn({ deal, company }: { deal?: string; /** Its public id. */ company?: string }) {
   const c = useApp();
   const toast = useToast();
   const on = !!c.me.pageLeads;
   const list = useSyncExternalStore((f) => (hear.add(f), () => void hear.delete(f)), () => all ?? none, () => none);
   useEffect(() => void (on && load()), [on, deal, company]);
-  const l = on ? list.find((x) => (deal ? x.deal?.id === deal : !!company && x.company?.id === company && !x.done)) : null;
+  const l = on ? pick(list, deal, company) : null;
   if (!l) return null;
-  // The page itself says "Reply to Dana" while the deal is at Replied.
-  const said = l.deal?.stage === "Replied";
+  // Answered, and the deal at Replied: the page's own button writes to them from here on.
+  const said = !!l.done && l.deal?.stage === "Replied";
   const run = async (work: () => ReturnType<typeof api.leads>, say?: string) => {
     const r = await work();
     if (api.failed(r)) return toast(r.error, true);
@@ -62,7 +71,7 @@ export function LeadOn({ deal, company }: { deal?: string; /** Its public id. */
         <p>{[l.title, l.email].filter(Boolean).join(" · ")}</p>
         {l.note ? <blockquote>“{l.note}”</blockquote> : null}
         <div className="cst-acts">
-          {said ? null : <a className="m-btn m-btn-secondary" href={replyHref(l, c.me.name)} onClick={() => void run(() => api.leadDone(l.id))} data-reply>
+          {said ? null : <a className={`m-btn ${l.done ? "m-btn-secondary" : "m-btn-primary"}`} href={replyHref(l, c.me.name)} onClick={() => void run(() => api.leadDone(l.id))} data-reply>
             Reply to {l.first}
           </a>}
           {deal ? (

@@ -156,9 +156,14 @@ async function served(sdir: string) {
       await g.getByText("Juniper Field").first().click({ timeout: 40_000 });
       await g.locator("[data-lead-moved]").first().waitFor();
       check("the deal says who moved it", (await g.locator("[data-lead-moved]").first().innerText()).includes("Moved to Replied by Dana’s message"));
+      const acts = g.locator("[data-lead-on]").first().locator(".cst-acts > *");
+      check("the first button answers them, in lime, and Done is quiet beside it", (await acts.allInnerTexts()).join() === "Reply to Dana,Done" && /m-btn-primary/.test((await acts.first().getAttribute("class"))!));
+      check("  and nothing else on the page says it again", (await g.getByText("Reply to Dana", { exact: true }).filter({ visible: true }).count()) === 1);
+      if (width === 1440) check("  in view without a scroll", ((b) => !!b && b.y + b.height <= 900)(await acts.first().boundingBox()));
       await shot("22-deal");
       await g.goto(`${app.base}/?c=${await g.evaluate(() => fetch("/api/proof?leads=1").then((x) => x.json()).then((x) => x.leads[0].company.id))}`);
       await g.locator('[data-lead-on="Dana Whitfield"]').waitFor({ timeout: 40_000 });
+      check("one Reply on the company's page too", (await g.getByText("Reply to Dana", { exact: true }).filter({ visible: true }).count()) === 1);
       await shot("23-company");
       check("no error in the page", !errs.length, errs);
       if (width === 1440) {
