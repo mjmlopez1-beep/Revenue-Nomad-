@@ -32,6 +32,8 @@ function load(): Promise<void> {
     }
   })());
 }
+/** Set-up has not been on screen yet, for a member with no client in Money (Setup.tsx says so as it opens). */
+export const setupUnseen = (): boolean => !!held.aim && held.empty && !held.aim.setup;
 /** `on` false: nothing is asked for (the switch is off). */
 export function useAim(on = true): Held {
   const h = useSyncExternalStore(sub, () => held, () => held);
