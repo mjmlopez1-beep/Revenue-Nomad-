@@ -89,7 +89,6 @@ export function Flow({ view, row: row0, steps, seed, app, onRow, onClose, onDone
   /** Question 5's own screens: the numbers, what is different without one, or the follow-up on one number. */
   const [sub, setSub] = useState<"nums" | "now" | number>(c.page.now && !c.page.nums?.length ? "now" : "nums");
   const [quote, setQuote] = useState<QuoteDraft>(c.quote ? { text: c.quote.text, by: c.quote.by, title: c.quote.title } : NONE);
-  const [named, setNamed] = useState<boolean | null>(c.page.asked ? c.clientNamed : null);
   const begin = (k: ChartDraft["kind"]) => chartStart(k, c, view.now);
   const [chart, setChart] = useState<ChartDraft>(() => ((x) => (x ? { kind: x.kind, label: x.label, points: x.points.map((p) => ({ l: p.l, t: p.t })), keys: x.keys ?? ["", ""], src: x.src } : { kind: "year", label: "", points: begin("year"), keys: ["", ""], src }))(c.page.chart));
   const [owned, setOwned] = useState(c.page.owned ?? []);
@@ -149,8 +148,6 @@ export function Flow({ view, row: row0, steps, seed, app, onRow, onClose, onDone
         return said(quote, "quote", c.page.qsrc);
       case "quote2":
         return said(quote2, "quote2", c.page.quote2?.src);
-      case "name":
-        return need(named !== null, "Pick one", {});
       case "chart": {
         const x = chartOut(chart);
         if (!x && !chart.points.some((p) => p.t.trim())) return { f: { chart: null } };
@@ -226,8 +223,9 @@ export function Flow({ view, row: row0, steps, seed, app, onRow, onClose, onDone
       setEnd(x.c.end);
       if (!nums.length) setSub("nums");
     }
-    if (x && key === "name") {
-      const y = await api.name(x.id, named!);
+    if (x && asking && end0) {
+      // The client's website gives the page its color and logo, unless they are hidden.
+      const y = await api.name(x.id, x.c.clientNamed);
       const z = api.failed(y) ? y : y.gaps.length ? y : await api.ready(x.id);
       if (api.failed(z)) x = (setErr(z.error), null);
       else if (z.gaps.length) {
@@ -245,7 +243,7 @@ export function Flow({ view, row: row0, steps, seed, app, onRow, onClose, onDone
   };
   const later = async () => {
     const r = read(key, true);
-    if (!busy && "f" in r && key !== "name" && (row ? Object.keys(r.f).length : key === "client" && r.f.client)) await store(r.f, i + 1);
+    if (!busy && "f" in r && (row ? Object.keys(r.f).length : key === "client" && r.f.client)) await store(r.f, i + 1);
     onClose();
   };
   const back = () => {
@@ -260,9 +258,9 @@ export function Flow({ view, row: row0, steps, seed, app, onRow, onClose, onDone
     const r = read(key, true);
     const x = apply(c, "f" in r ? r.f : {}, view.clients);
     const numbers = (x.page.nums ?? []).filter((n: CaseNum) => n.k);
-    return docOf({ ...x, page: { ...x.page, nums: numbers, ...(x.page.chart ? { chart: cleanChart(x.page.chart) } : {}) } }, view.me, key === "name" && named !== null ? named : c.page.asked ? c.clientNamed : true);
+    return docOf({ ...x, page: { ...x.page, nums: numbers, ...(x.page.chart ? { chart: cleanChart(x.page.chart) } : {}) } }, view.me, row ? c.clientNamed : true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [row, key, seat, typed, words, start, end, wrong, did, nums, src, now, sub, quote, named, chart, owned, dates, quote2, still]);
+  }, [row, key, seat, typed, words, start, end, wrong, did, nums, src, now, sub, quote, chart, owned, dates, quote2, still]);
 
   /* ---------- each question ---------- */
   let h = "";
@@ -424,24 +422,6 @@ export function Flow({ view, row: row0, steps, seed, app, onRow, onClose, onDone
       </>
     );
     alt = key === "quoteBy" ? null : skip;
-  } else if (key === "name") {
-    const hid = docOf(c, view.me, false);
-    h = `Is ${who} fine with being named?`;
-    body = (
-      <div className="cst-nm" role="radiogroup" aria-label={h}>
-        <button type="button" role="radio" aria-checked={named === false} className={named === false ? "on" : ""} data-name="hide" onClick={() => setNamed(false)}>
-          <b>{hid.client}</b>
-          <small>Hide the name and use my color</small>
-        </button>
-        <button type="button" role="radio" aria-checked={named === true} className={named === true ? "on" : ""} data-name="show" onClick={() => setNamed(true)}>
-          <span>
-            <ClientMark name={who} site={c.clientSite} />
-            <b>{who}</b>
-          </span>
-          <small>Show their name, logo and color</small>
-        </button>
-      </div>
-    );
   } else if (key === "chart") {
     h = "Do you have yearly or monthly figures?";
     body = <ChartFields d={chart} set={setChart} start={begin} />;
@@ -512,7 +492,7 @@ export function Flow({ view, row: row0, steps, seed, app, onRow, onClose, onDone
               </button>
             ) : null}
             <button type="submit" className="m-btn m-btn-primary cst-b1" disabled={busy} data-next>
-              {busy ? (key === "name" ? "Making the page" : "Saving") : end0 ? last : "Next"}
+              {busy ? (asking && end0 ? "Making the page" : "Saving") : end0 ? last : "Next"}
             </button>
           </footer>
         </form>

@@ -1,7 +1,7 @@
 "use client";
 /**
  * Evidence Bank with the two-page case studies (RN_CASES). Empty: one start screen with two ways in, the member's own Claude or
- * ChatGPT, or 7 questions. Then a picture of each case study with what happened to it last, what is left to finish, and the past
+ * ChatGPT, or 6 questions. Then a picture of each case study with what happened to it last, what is left to finish, and the past
  * clients with none. Free makes one, through the questions. The member's own page: clients show by name here.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -165,7 +165,7 @@ function Home({ v, full, sure, setSure, ask, go, openRow, finish, reload, say }:
       <section className="cst-card" data-way="questions">
         <span className="cst-tab">About 2 minutes</span>
         <div>
-          <h2 className="cst-big">Answer 7 questions and Merlin designs it</h2>
+          <h2 className="cst-big">Answer 6 questions and Merlin designs it</h2>
           <button type="button" className={`m-btn ${free ? "m-btn-primary" : "m-btn-secondary"} cst-b1 full`} onClick={ask} data-questions>
             Start the questions
           </button>

@@ -9,7 +9,7 @@
  *   listCases    the member's cases as the bank draws them, past clients with none, and what they can use
  *   saveStudy    a new case (no id) or changes to one: only what was sent
  *   readyStudy   the member checked it: only then can it be used anywhere
- *   nameClient   the member says the client is fine with being named (their website is read for a color and a logo), or hides it
+ *   nameClient   the client shows by name, as every new one does (their website is read for a color and a logo), or is hidden
  *   removeStudy  gone, with its links
  *   setBooking   where "Talk to <first name>" goes. Empty: an email to the member
  *   pdfOf        the case as a PDF
@@ -198,7 +198,6 @@ function putClient(seed: Seed, s: State, me: Member, c: EvidenceCase, raw: unkno
     Object.assign(c, { industry: "", size: "", revenue: "" });
   }
   if (was && was !== c.clientName) {
-    c.clientNamed = false;
     if (c.page) for (const k of ["brand", "asked", "does"] as const) delete c.page[k];
   }
   if (c.companyId && c.page && !c.page.does) {
@@ -267,15 +266,18 @@ export async function saveStudy(token: string | null, p: Record<string, unknown>
     if (id) {
       const was = mineOf(s, me.id).find((x) => x.id === id);
       const c = change(s, me.id, id, (x) => put(seed, s, me, x, p, nowMs));
-      // Another client: the yes was for the old one, and an address that named them ends.
-      if (was?.clientNamed && !c.clientNamed) for (const l of s.caseShare?.[me.id] ?? []) if (l.caseId === id) hideOne(s, l, was.clientName, true, nowMs);
-      if (was?.clientNamed && !c.clientNamed) hideInDrafts(s.proposals, me.id, id, was);
+      // Another client: an address that named the old one ends, and a proposal in progress loses their name.
+      const other = !!was?.clientNamed && !!was.clientName && was.clientName !== c.clientName;
+      if (other) for (const l of s.caseShare?.[me.id] ?? []) if (l.caseId === id) hideOne(s, l, was.clientName, true, nowMs);
+      if (other) hideInDrafts(s.proposals, me.id, id, was);
       return rowOf(s, me.id, c, false, nowMs);
     }
     const mine = (caseParts.allOf(s)[me.id] ??= []);
     if (mine.length >= EVIDENCE_LIMITS.cases) throw new EvidenceProblem(FULL, 409);
     const c = caseParts.blank(caseParts.newId(), iso(nowMs));
     c.page = {};
+    // The client shows by name unless the member hides it (owner, Dec 29, 2026).
+    c.clientNamed = true;
     put(seed, s, me, c, p, nowMs);
     mine.push(c);
     return rowOf(s, me.id, c, false, nowMs);
@@ -304,8 +306,8 @@ export async function readyStudy(token: string | null, idRaw: unknown, o: { orig
 }
 
 /**
- * The client named or hidden, everywhere at once. Named only by the member's own tap that the client is fine with it: then the
- * client's website is read once for its color and its logo. Hidden: the color and the logo go, and every link hides the client
+ * The client named or hidden, everywhere at once. Named (every new client is, until the member hides it): the
+ * client's website is read once for its color and its logo, when the member finishes the page or opens it to check. Hidden: the color and the logo go, and every link hides the client
  * too (a link whose address names them gets a new address, lib/caseShare/store.ts).
  */
 export async function nameClient(token: string | null, idRaw: unknown, named: boolean, o: { origin?: string } = {}, nowMs = Date.now()): Promise<CaseRow> {

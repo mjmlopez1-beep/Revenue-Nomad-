@@ -87,9 +87,9 @@ export interface CaseStudy {
   look?: Look;
   /** The member's own color (PALETTE key). */
   color?: string;
-  /** The client's color and logo, read from the client's own website after the member said the client is fine with it. */
+  /** The client's color and logo, read from the client's own website while the client shows by name. */
   brand?: { domain: string; c: string; a: string; logo: string | null; at: string };
-  /** The member said the client is fine with being named, or hid it. Absent while never asked. */
+  /** The client's website was looked at for its color and logo, or the member hid the client. Absent before that. */
   asked?: true;
   /** Kept out of the notes Merlin drafts. */
   notes?: false;

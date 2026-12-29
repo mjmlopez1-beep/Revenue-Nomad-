@@ -6,13 +6,13 @@
  * On a made-up Merlin (scripts/pulseRig.mts): Vera Tran, on the trial, and Frankie Free, whose trial ended.
  *  1. Off: every route, tool and page answers as before.
  *  2. The interview: each answer saved, what is missing asked, nothing made up, a figure and a quote each with its source.
- *  3. The client: hidden until the member's yes, their site read once after it, and hidden again everywhere (links, the color,
+ *  3. The client: named by default, their site read once the page is made, and hidden everywhere at one tap (links, the color,
  *     the logo, proposals in progress and proposals already sent).
  *  4. Plans: Free makes one through the questions, and links, drafts and the connector stay on Pro.
  *  5. Claude or ChatGPT: the steps, a saved draft, what breaks a rule left out and named, and the client never named by an app.
  *  6. The page a buyer opens, the booking link, the PDF.
  *  7. Privacy: nothing in admin, the export or the log, and nothing of another member's.
- *  8. Served, at 390 and 1440: the start, the 7 questions, the page, page 2, a link, the public page, the bank.
+ *  8. Served, at 390 and 1440: the start, the 6 questions, the page, page 2, a link, the public page, the bank.
  */
 import fs, { writeFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -86,7 +86,7 @@ async function inProcess() {
   let r = await S.saveStudy(V, { client: { seatId: lark.seatId }, at: 2 }, {}, NOW);
   const id = r.id;
   check("a picked client brings their role and dates", r.at === "going" && r.c.clientName === "Larkfield Energy" && r.c.role === "Fractional VP Sales" && r.c.start === "2026-01" && r.c.end === "Ongoing" && r.c.page.at === 2, r.c);
-  check("the client starts hidden", r.c.clientNamed === false && !r.c.page.asked);
+  check("the client shows by name from the start, and their website is not read yet", r.c.clientNamed === true && !r.c.page.asked);
   check("what is missing is asked: what was wrong, what they did, a result", json(r.gaps.map((g) => g.k).sort()) === json(["did", "result", "wrong"]), r.gaps);
   check("it can't be marked ready while a question is left", (await refused(S.readyStudy(V, id, {}, NOW)))?.status === 409);
   check("the end can't be before the start, and nothing changed", !!(await refused(S.saveStudy(V, { id, start: "2026-05", end: "2025-01" }, {}, NOW))) && (await S.listCases(V, {}, NOW)).cases[0].c.start === "2026-01");
@@ -107,6 +107,7 @@ async function inProcess() {
     const [seed, s] = [await seedOf(), await T.loadState()];
     return S.paperFor(seed, s, (await T.memberForToken(V))!, s.evidence!.mem_vera.find((c) => c.id === cid)!);
   };
+  await S.nameClient(V, id, false, {}, NOW);
   let p = await paper(id);
   check("hidden: the client is nowhere on the page, in the quote included, and the quote is their title's", !LARK.test(json(p)) && !json(p).includes("Marcus") && p.logo === null, p);
   check("every number on the page is one they typed", (json({ h: p.head, n: p.nums.map((n) => [n.k, n.before, n.after]) }).match(/\d+/g) ?? []).every((n) => ["18", "31", "58"].includes(n)), p);
@@ -126,7 +127,7 @@ async function inProcess() {
   check("no beige anywhere: the paper, its lines, its bars, the PDF and Merlin's screens around it", !beige.length, beige);
 
   say("\n3. The client named, then hidden everywhere");
-  check("the client's site is not read before the member's yes", !asked.length, asked);
+  check("a hidden client's site is not read", !asked.length, asked);
   r = await S.nameClient(V, id, true, {}, NOW);
   check("named: their site is read, and its color and logo are on the page", r.c.clientNamed && r.c.page.brand?.domain === "larkfield.example" && !!r.c.page.brand.c && !!r.c.page.brand.logo && asked.length > 0, r.c.page.brand ?? asked);
   check("only the site's address was asked, nothing about the member", !asked.some((x) => /vera|mem_/i.test(x)));
@@ -161,7 +162,11 @@ async function inProcess() {
   const dun = v.clients.find((c) => c.name === "Dunmere Freight")!;
   await S.nameClient(V, id, true, {}, NOW);
   r = await S.saveStudy(V, { id, client: { seatId: dun.seatId } }, {}, NOW);
-  check("another client on the same case study: the yes was for the first one", r.c.clientName === "Dunmere Freight" && !r.c.clientNamed && !r.c.page.brand && !r.c.page.does);
+  check("another client on the same case study: nothing of the first one stays", r.c.clientName === "Dunmere Freight" && r.c.clientNamed && !r.c.page.brand && !r.c.page.does);
+  check("  and no link of it still says the first one's name", !(await CS.listLinks(V, id, {}, NOW)).links.some((l) => LARK.test(l.url)));
+  await S.nameClient(V, id, false, {}, NOW);
+  r = await S.saveStudy(V, { id, client: { name: "Juniper Field" } }, {}, NOW);
+  check("a member who hid the client keeps it hidden through a change of client", !r.c.clientNamed);
   await S.saveStudy(V, { id, client: { seatId: lark.seatId }, quote: { text: "Vera gave Larkfield a sales team that runs without me.", by: "Marcus Bell", title: "CEO" } }, {}, NOW);
   await S.readyStudy(V, id, {}, NOW);
   r = await S.saveStudy(V, { client: { name: "Kestrel Bio" } }, {}, NOW);
@@ -193,14 +198,17 @@ async function inProcess() {
   check("the steps: the fields, the rules and the past clients with none yet", st.can_use === true && !LARK.test(json(st.past_clients_without_a_case)) && json(st).includes("Coppervale Health"), st);
   check("  no credit, no look in chats or memory", !/memory|past chats|inbox/i.test(json(st)));
   const sv = await M.saveEvidenceTool(await ctx("vera"), {
-    client_name: "Coppervale Health", client_named: true, client_does: "Home care for older adults", start: "2026-05", end: "Ongoing", problem: "Referrals went unanswered for days.", what_i_did: "Built one intake team.",
+    client_name: "Coppervale Health", client_does: "Home care for older adults", start: "2026-05", end: "Ongoing", problem: "Referrals went unanswered for days.", what_i_did: "Built one intake team.",
     results: [{ label: "Referrals answered in a day", before: "40", after: "92", unit: "%", source: { kind: "report", what: "Your May report", when: "2026-05" } }, { label: "New patients", after: "58" }],
     headline: "Referrals answered in a day went from 40% to 92%", chart: { kind: "year", label: "Patients", points: [{ when: "2025", value: "120" }] }, quotes: [{ text: "Vera fixed our front door." }],
     steps: [{ date: "2019-01", what: "Too early" }, { date: "2026-06", what: "The intake team starts" }],
   } as never);
   const got = (await S.listCases(V, {}, NOW)).cases.find((c) => c.c.clientName === "Coppervale Health")!;
   check("saved as a private draft to check, from Claude", sv.saved === true && got.at === "check" && /claude/i.test(got.from ?? ""), sv);
-  check("  an app can't name the client, whatever it sends", !got.c.clientNamed && json(sv.left_out).includes("client_named"), sv.left_out);
+  check("  the client shows by name", got.c.clientNamed);
+  await S.nameClient(V, got.id, false, {}, NOW);
+  const un = await M.saveEvidenceTool(await ctx("vera"), { case_id: got.id, client_named: true } as never);
+  check("  one the member hid stays hidden, whatever an app sends", !(await S.listCases(V, {}, NOW)).cases.find((c) => c.id === got.id)!.c.clientNamed && json(un.left_out).includes("client_named"), un.left_out);
   check("  a chart of one point and a date before the work are left out and named", !got.c.page.chart && got.c.page.steps?.length === 1 && json(sv.left_out).includes("chart") && json(sv.left_out).includes("steps 1"), sv.left_out);
   check("  Merlin asks only for what is missing", got.gaps.length > 0 && got.gaps.every((g) => g.k === "before" || g.k === "source" || g.k === "quoteBy"), got.gaps);
   check("  it is in no proposal, card or link before the member checks it", !E.readyAllIn(await seedOf(), await T.loadState(), "mem_vera").some((x) => json(x).includes("intake")) && !!(await refused(CS.createLink(V, { caseId: got.id, name: "Dana" }, {}, NOW))) && (await refused(S.pdfOf(V, got.id)))?.status === 409);
@@ -340,13 +348,12 @@ async function served() {
       await g.getByLabel("What they said, word for word").fill("Vera gave us a sales team that runs without me.");
       await g.getByLabel("Who said it").fill("Marcus Bell");
       await g.getByLabel("Their title").fill("CEO");
-      await next("name");
-      await g.locator('[data-name="show"]').click();
-      await shot("06-name");
+      await shot("06-quote");
       await g.locator("[data-next]").click();
       await g.locator("[data-ready]").waitFor({ timeout: 30_000 });
       const page = await g.locator("[data-ready]").innerText();
       check("the page is made: their numbers, the quote and who said it", /Larkfield Energy/.test(page) && /31%/.test(page) && /58/.test(page) && /Marcus Bell/.test(page), page.slice(0, 900));
+      check("no question about being named, one quiet control to hide it", (await g.locator("[data-hide]").innerText()).trim() === "Hide the client’s name" && !/fine with/i.test(page));
       const looks = async () => {
         const [p, quote, line, band, h1, words] = await g.evaluate(() => ["blockquote p", "blockquote", ".pp-bd p", ".pp-bd", "h1", ".pp-tw p"].map((x) => getComputedStyle(document.querySelector(`.cst-page ${x}`)!)).map((x) => ({ color: x.color, face: x.fontFamily })));
         return { quote: p.color === quote.color, band: line.color === band.color, face: h1.face, words: words.color };
@@ -472,7 +479,7 @@ async function served() {
       await g.locator("[data-bank]").waitFor({ timeout: 40_000 });
       await g.locator('[data-case="Coppervale Health"]').getByRole("button", { name: "Check it" }).click();
       await g.locator("[data-check]").waitFor();
-      check("Claude's page is checked before it is used, its client hidden", /Coppervale/.test(await g.locator("[data-check]").innerText()));
+      check("Claude's page is checked before it is used", /Coppervale/.test(await g.locator("[data-check]").innerText()));
       await shot("21-check-from-claude", phone);
       await g.evaluate(() => localStorage.setItem("rn_cases_app", JSON.stringify({ app: "chatgpt", at: new Date(Date.now() - 11 * 60_000).toISOString() })));
 
@@ -501,11 +508,12 @@ async function served() {
       await fp.getByLabel("Win rate, after").fill("29");
       await tap("Their CRM");
       await on("quote");
-      await on("name");
-      await fp.locator('[data-name="hide"]').click();
       await fp.locator("[data-next]").click();
       await fp.locator("[data-ready]").waitFor({ timeout: 30_000 });
-      check("Free makes one, the client hidden", !/Pinecrest/.test(await fp.locator("[data-ready] .pp-doc").first().innerText()) && /29%/.test(await fp.locator("[data-ready]").innerText()));
+      check("Free makes one, the client named", /Pinecrest/.test(await fp.locator("[data-ready] .pp-doc").first().innerText()));
+      await fp.locator("[data-hide] [role=switch]").click();
+      await fp.locator("[data-hide] small").waitFor();
+      check("  and hidden with one tap", !/Pinecrest/.test(await fp.locator("[data-ready] .pp-doc").first().innerText()) && /29%/.test(await fp.locator("[data-ready]").innerText()));
       if (shots) await fp.screenshot({ path: path.join(shots, `22-free-made-${width}.png`), fullPage: true });
       await fp.locator("[data-use]").click();
       await fp.locator("[data-useit]").waitFor();

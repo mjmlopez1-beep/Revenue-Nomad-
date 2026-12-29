@@ -7,7 +7,7 @@
  *  - A case is its member's alone: never in another member's view, the shared table, an admin's
  *    panel or the admin export (lib/table.ts exportState leaves the whole part out). Closing an
  *    account deletes it with the rest of their personal data (lib/table.ts purgeMember).
- *  - The client is hidden by default (clientNamed false). Then the client's name never leaves the
+ *  - The client is hidden by default (clientNamed false; a two-page case, ../cases, names it until the member hides it). Then the client's name never leaves the
  *    server: what goes out reads as `clientLabel` ("A health care company, $20M to $50M"), and the
  *    case's words are scrubbed of the name and the website on the way out (safeText), in case the
  *    member typed them into an answer. Only the member's own Evidence page may ask for the name

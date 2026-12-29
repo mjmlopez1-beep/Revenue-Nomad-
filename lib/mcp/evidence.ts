@@ -198,8 +198,9 @@ export async function saveEvidenceTool(ctx: Ctx, a: SaveArgs): Promise<ToolOut> 
   // The two-page case study (RN_CASES): each part checked, and a part that breaks a rule left out and named in the answer.
   const two = casesOn() ? takeStudy(a, { start: a.start, end: a.end }) : null;
   if (two) {
-    // Named only by the member's own tap in Merlin that the client is fine with it.
-    if (a.client_named) (delete input.clientNamed, two.left.push("client_named: the client stays hidden until the member says in Merlin that the client is fine with being named."));
+    // A new client shows by name unless the app is told to hide it. One the member hid is shown again only by the member, in Merlin.
+    if (!a.case_id) input.clientNamed = a.client_named !== false;
+    else if (a.client_named && !caseIn(s, ctx.member.id, a.case_id)?.clientNamed) (delete input.clientNamed, two.left.push("client_named: the member hid this client, and only they show it again, in Merlin."));
     if (two.quote && a.quote === undefined) input.quote = { text: two.quote.text, by: two.quote.by, title: two.quote.title, where: two.quote.where ?? "" };
   }
   const who = { origin: ctx.origin, agent: ctx.app ?? "" };
@@ -239,7 +240,7 @@ export async function caseStepsTool(ctx: Ctx): Promise<ToolOut> {
       "Tell the member how many you saved, what was left out, and that they check each one in Merlin.",
     ],
     fields: {
-      client_name: "The client company. Private to the member: they choose in Merlin whether it is ever shown.",
+      client_name: "The client company. The finished page names them unless the member hides the name in Merlin.",
       client_does: `What the client does, one line of ${S.does} characters at most.`,
       role: "The member's title there.",
       start: "The start month, like 2025-03.",
@@ -331,7 +332,7 @@ export function registerEvidenceTools(server: McpServer, ctx: Ctx, run: Run): vo
     "save_evidence_case",
     {
       title: "Save a case to my Evidence Bank",
-      description: `Save a case study to the member's Evidence Bank, or change one (case_id from list_evidence), from what the member gives you for it. A write-up the member already has goes in whole, in story: every number, step, name and quote as written, never shorter. The parts: the client company, their role, the dates, the problem, what they did, the result (numbers only as the member or the source said them: never invent, round or estimate one), how long it took, and a quote from someone who can vouch for it. Where you aren't sure, leave a clearly marked blank in square brackets, like [add the result number] or [add a quote], and leave a date out rather than guess it. Only when the member asks to save a case study. Each call saves a private draft marked ${CHECK_THIS}, and nothing is used in outreach, matching or proposals until the member taps ${LOOKS_RIGHT} in Merlin. Where the member holds or held a seat at that company, Merlin's record of the seat's title and dates wins, and the case notes what differed for the member to check. The client stays hidden by default and reads as its label; set client_named only when the member asks. One call per case study.`,
+      description: `Save a case study to the member's Evidence Bank, or change one (case_id from list_evidence), from what the member gives you for it. A write-up the member already has goes in whole, in story: every number, step, name and quote as written, never shorter. The parts: the client company, their role, the dates, the problem, what they did, the result (numbers only as the member or the source said them: never invent, round or estimate one), how long it took, and a quote from someone who can vouch for it. Where you aren't sure, leave a clearly marked blank in square brackets, like [add the result number] or [add a quote], and leave a date out rather than guess it. Only when the member asks to save a case study. Each call saves a private draft marked ${CHECK_THIS}, and nothing is used in outreach, matching or proposals until the member taps ${LOOKS_RIGHT} in Merlin. Where the member holds or held a seat at that company, Merlin's record of the seat's title and dates wins, and the case notes what differed for the member to check. ${casesOn() ? "The page names the client; send client_named: false only when the member wants the client hidden." : "The client stays hidden by default and reads as its label; set client_named only when the member asks."} One call per case study.`,
       inputSchema: {
         case_id: z.string().optional().describe("A case to change, from list_evidence. Leave out for a new case."),
         title: z.string().optional().describe("A short plain title, without the client's name."),
@@ -345,8 +346,8 @@ export function registerEvidenceTools(server: McpServer, ctx: Ctx, run: Run): vo
         quote_by: z.string().optional().describe("Who said it: their name."),
         quote_title: z.string().optional().describe("Their title: CEO."),
         quote_where: z.string().optional().describe("Where that person is based (a city and state), when known."),
-        client_named: z.boolean().optional().describe("Name the client wherever the case is used. Only when the member asks. False by default."),
-        client_name: z.string().optional().describe("The client company's name, as the member gives it. Kept private to the member; out of proposals unless client_named."),
+        client_named: z.boolean().optional().describe(casesOn() ? "Send false when the member wants the client hidden. A new case study names the client otherwise." : "Name the client wherever the case is used. Only when the member asks. False by default."),
+        client_name: z.string().optional().describe(casesOn() ? "The client company's name, as the member gives it." : "The client company's name, as the member gives it. Kept private to the member; out of proposals unless client_named."),
         client_label: z.string().optional().describe('How the client reads while hidden, like "A health care company, $20M to $50M". Never the name.'),
         role: z.string().optional(),
         function: z.string().optional(),

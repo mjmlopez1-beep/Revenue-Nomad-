@@ -5,7 +5,8 @@ import { EMPTY } from "./model";
 export const EXAMPLE: PaperDoc = paperOf(
   {
     ...EMPTY,
-    clientNamed: false,
+    clientNamed: true,
+    clientName: "Dunmere Freight",
     clientLabel: "A freight carrier",
     role: "Fractional VP Sales",
     start: "2025-03",

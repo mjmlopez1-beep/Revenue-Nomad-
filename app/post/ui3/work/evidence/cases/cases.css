@@ -69,6 +69,8 @@
 .ui3 .cst-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
 .ui3 .cst-row b { display: block; font-size: var(--m-fs-16); overflow-wrap: anywhere; }
 .ui3 .cst-row small { font-size: var(--m-fs-14); color: var(--m-muted); }
+.ui3 .cst-hide { margin-top: 24px; }
+.ui3 .cst .cst-hide b { font-weight: 500; color: var(--m-muted); }
 .ui3 .cst-pl { margin-top: 20px; padding: 14px 18px; border: 1px solid var(--m-line); border-radius: 14px; background: var(--m-panel); }
 
 /* one app */
@@ -134,12 +136,6 @@
 .ui3 .cst-yt b { font-size: var(--m-fs-16); overflow-wrap: anywhere; }
 .ui3 .cst-aq { display: inline-block; margin-top: 16px; padding: 10px 0; font: 600 var(--m-fs-16)/1.3 var(--m-f-text); color: #2f6b52; text-decoration: underline; }
 .ui3 .cst-qq .cst-in.cst-tall { margin-top: 20px; }
-.ui3 .cst-nm { display: grid; gap: 14px; margin-top: 24px; }
-.ui3 .cst-nm button { display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; gap: 22px; min-height: 130px; padding: 20px; border: 1px solid var(--m-line); border-radius: 16px; background: #fff; color: var(--m-ink); text-align: left; font: 500 var(--m-fs-16)/1.35 var(--m-f-text); cursor: pointer; }
-.ui3 .cst-nm button > span { display: flex; align-items: center; gap: 12px; }
-.ui3 .cst-nm b { font-size: var(--m-fs-20); line-height: 1.25; overflow-wrap: anywhere; }
-.ui3 .cst-nm small { font-size: var(--m-fs-16); color: var(--m-ink-2); }
-.ui3 .cst-nm .on { border-color: #2f6b52; background: #e4f0ea; box-shadow: inset 0 0 0 1px #2f6b52; }
 .ui3 .cst-ys { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 12px; margin-top: 16px; }
 .ui3 .cst-yl { width: 100%; height: 36px; padding: 0 6px; margin-bottom: 4px; border: 1px solid transparent; border-radius: 8px; background: none; color: var(--m-ink-2); font: 600 var(--m-fs-14)/1 var(--m-f-text); }
 .ui3 .cst-yl:hover { border-color: var(--m-line); }
@@ -203,9 +199,8 @@
 
 @media (min-width: 720px) {
   .ui3 .cst-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .ui3 .cst-2, .ui3 .cst-mos, .ui3 .cst-ow, .ui3 .cst-qq .cst-cls, .ui3 .cst-nm { grid-template-columns: 1fr 1fr; }
+  .ui3 .cst-2, .ui3 .cst-mos, .ui3 .cst-ow, .ui3 .cst-qq .cst-cls { grid-template-columns: 1fr 1fr; }
   .ui3 .cst-ch:not(.pill, .one) { grid-template-columns: 1fr 1fr; }
-  .ui3 .cst-nm button { min-height: 180px; }
   .ui3 .cst-use { grid-template-columns: 44px minmax(0, 1fr) auto; }
   .ui3 .cst-use > .m-btn, .ui3 .cst-use > .w-switch { grid-column: auto; margin: 0; }
   .ui3 .cst-use > .m-btn { min-width: 156px; justify-content: center; }

@@ -59,7 +59,7 @@ export function stepsStart(c: PaperIn, first: string): { date: string; what: str
   return [...(c.start ? [{ date: c.start, what: role }] : []), ...(c.end && c.end !== "Ongoing" ? [{ date: c.end, what: "The engagement ends" }] : [])];
 }
 
-export type StepKey = "client" | "when" | "wrong" | "did" | "nums" | "quote" | "name" | "chart" | "owned" | "steps" | "quote2" | "still" | "quoteBy" | "result" | `before:${number}` | `source:${number}`;
-export const ASK: StepKey[] = ["client", "when", "wrong", "did", "nums", "quote", "name"];
+export type StepKey = "client" | "when" | "wrong" | "did" | "nums" | "quote" | "chart" | "owned" | "steps" | "quote2" | "still" | "quoteBy" | "result" | `before:${number}` | `source:${number}`;
+export const ASK: StepKey[] = ["client", "when", "wrong", "did", "nums", "quote"];
 export const DETAIL: StepKey[] = ["chart", "owned", "steps", "quote2", "still"];
 export const gapSteps = (gs: Gap[]): StepKey[] => gs.map((g) => (g.k === "before" || g.k === "source" ? (`${g.k}:${g.i}` as StepKey) : g.k === "result" ? "result" : g.k));

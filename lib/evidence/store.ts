@@ -789,9 +789,9 @@ export async function saveCase(token: string | null, input: Record<string, unkno
     const was = c.clientNamed;
     const name = c.clientName;
     Object.assign(c, work);
-    // Hidden here: the client's color and logo go, and a two-page link's address that named them ends (lib/cases/store.ts nameClient).
-    if (casesOn() && was && !c.clientNamed) {
-      if (c.page) delete c.page.brand;
+    // Hidden here, or another client: the old one's color and logo go, and a two-page link's address that named them ends (lib/cases/store.ts nameClient).
+    if (casesOn() && was && (!c.clientNamed || c.clientName !== name)) {
+      if (c.page) (delete c.page.brand, delete c.page.asked);
       for (const l of s.caseShare?.[me.id] ?? []) if (l.caseId === c.id && l.paper) hideOne(s, l, name, true, nowMs);
       hideInDrafts(s.proposals, me.id, c.id, { clientName: name, clientSite: c.clientSite, clientLabel: c.clientLabel });
     }

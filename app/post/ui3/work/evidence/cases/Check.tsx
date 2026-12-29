@@ -4,7 +4,7 @@
  * comes from, changes or takes out any of them, says whether the client may be named, and taps Looks right. Only then can the
  * case study go anywhere.
  */
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { BrandLogo } from "../../../../../ui/BrandLogo";
 import { useToast } from "../../../../../ui/shared";
 import { Paper, type PaperPart } from "../../../../../c/Paper";
@@ -150,27 +150,27 @@ function Editor({ row, d, part, view, onRow, onClose }: { row: api.CaseRow; d: P
   );
 }
 
-/** The client's name on or off, everywhere this case study is used. */
-export function NameSwitch({ row, onRow }: { row: api.CaseRow; onRow: (r: api.CaseRow) => void }) {
+/** The client shows by name everywhere this case study is used, until the member hides it here. */
+export function HideSwitch({ row, onRow }: { row: api.CaseRow; onRow: (r: api.CaseRow) => void }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const who = row.c.clientName;
   if (!who) return null;
-  const set = async (on: boolean) => {
+  const set = async (hide: boolean) => {
     setBusy(true);
-    const r = await api.name(row.id, on);
+    const r = await api.name(row.id, !hide);
     setBusy(false);
     if (api.failed(r)) return toast(r.error, true);
     onRow(r);
-    toast(on ? `The page names ${who}` : `${who} is hidden everywhere`);
+    toast(hide ? `${who} is hidden everywhere` : `The page names ${who}`);
   };
   return (
-    <div className="cst-row cst-pl" data-name-switch>
+    <div className="cst-row cst-hide" data-hide>
       <div>
-        <b>{`Show ${theirs(who)} name`}</b>
-        <small>{row.c.clientNamed ? "Their name, logo and color show" : "Only when they are fine with it"}</small>
+        <b>Hide the client’s name</b>
+        {row.c.clientNamed ? null : <small>Their name, logo and color are off every page and proposal</small>}
       </div>
-      <Switch on={row.c.clientNamed} set={(v) => void set(v)} disabled={busy} label={`Show ${theirs(who)} name`} />
+      <Switch on={!row.c.clientNamed} set={(v) => void set(v)} disabled={busy} label={`Hide ${theirs(who)} name`} />
     </div>
   );
 }
@@ -180,6 +180,12 @@ export function Check({ row, view, onRow, onDone }: { row: api.CaseRow; view: ap
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const d = docOf(row.c, view.me);
+  // Built by the member's Claude or ChatGPT: the client's own color and logo are read as the member opens it to check.
+  const look = row.c.clientNamed && !!row.c.clientSite && !row.c.page.asked;
+  useEffect(() => {
+    if (look) void api.name(row.id, true).then((r) => (api.failed(r) ? undefined : onRow(r)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [look, row.id]);
   const done = async () => {
     if (row.at === "ready") return onDone(row);
     setBusy(true);
@@ -200,7 +206,7 @@ export function Check({ row, view, onRow, onDone }: { row: api.CaseRow; view: ap
           </p>
         ))}
         {part ? <Editor key={part} row={row} d={d} part={part} view={view} onRow={onRow} onClose={() => setPart(null)} /> : null}
-        <NameSwitch row={row} onRow={onRow} />
+        <HideSwitch row={row} onRow={onRow} />
         {err ? (
           <p className="cst-err" role="alert">
             {err}

@@ -193,7 +193,7 @@ export function BuildWith({ app, view, reload, onBack, onApp, onQuestions, onChe
           <span className="cst-tab">Nothing saved yet</span>
           <div>
             <h2 className="cst-big">{`${name} has not saved a case study`}</h2>
-            <p>Your answers to 7 questions make the same page</p>
+            <p>Your answers to 6 questions make the same page</p>
             <button type="button" className="m-btn m-btn-primary cst-b1 full" onClick={() => (asked.set(null), onQuestions())}>
               Start the questions
             </button>

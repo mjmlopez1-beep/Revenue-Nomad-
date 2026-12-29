@@ -7,7 +7,7 @@ import { PALETTE } from "@/lib/cases/color";
 import { LOOKS } from "@/lib/cases/types";
 import { WIc } from "../../icons";
 import * as api from "./api";
-import { NameSwitch } from "./Check";
+import { HideSwitch } from "./Check";
 import { docOf, nameOf, theirs } from "./model";
 import { Shot } from "./Shot";
 
@@ -95,7 +95,7 @@ export function Ready({ row, view, onRow, onUse, onChange, onDetail }: { row: ap
             })}
           </div>
         </div>
-        <NameSwitch row={row} onRow={onRow} />
+        <HideSwitch row={row} onRow={onRow} />
       </div>
       <div className="cst-page">
         <Paper d={d} />
