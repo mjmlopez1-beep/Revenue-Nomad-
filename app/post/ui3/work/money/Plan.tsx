@@ -311,7 +311,7 @@ function Facts({ t, but = [], change }: { t: TermInput; but?: readonly string[];
       />
     );
   const notice = typeof t.notice === "number";
-  const pay = project ? { label: "The whole project", value: usd(cents) } : t.kind === "hourly" ? { label: "An hour", value: usd(cents) } : payLine(t, `${usd(cents)} ${everyWord(t.every ?? 1)}`);
+  const pay = project ? { label: "The whole project", value: usd(cents) } : t.kind === "hourly" ? { label: t.hoursPer === "day" ? "A day" : "An hour", value: usd(cents) } : payLine(t, `${usd(cents)} ${everyWord(t.every ?? 1)}`);
   return (
     <Card>
       {line("amount", "what you earn", pay.label, cents ? pay.value : "No price yet")}

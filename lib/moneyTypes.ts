@@ -154,6 +154,8 @@ export interface Agreed {
   extra?: true;
   term?: TermInput;
   saw?: string;
+  /** Agreed since a part of a month pays by its days (MoneyTerm.byDays). What was agreed before keeps its full months. */
+  days?: true;
 }
 export interface MoneyTap {
   /** The request's own `key`, when it had one. */
@@ -188,8 +190,8 @@ export interface TermInput {
   minHours?: string | number | null;
   /** hourly: the most there can be ("most"), or the usual ones. Null: usual. */
   hoursAre?: "usual" | "most" | null;
-  /** hourly: a month, a week or the whole job. Null: a month. */
-  hoursPer?: "month" | "week" | "job" | null;
+  /** hourly: a month, a week or the whole job. "day": the price is for a day, and `hours` are the days a month. Null: a month. */
+  hoursPer?: "month" | "week" | "job" | "day" | null;
   /** retainer: months in a billing cycle. */
   every?: 1 | 3 | 6 | 12 | null;
   /** The first day of work, or its month ("2027-02" is the 1st). Null: before this month. */
@@ -252,8 +254,10 @@ export interface SourceDeal extends MoneyDeal {
   extra?: true;
   /** Won already, and something is missing before it can count as signed: its price, the month work starts, or a project's last day. */
   won?: true;
-  /** Everything that was said about it so far, as the form sends it. */
+  /** Everything that was said about it so far in Money, as the form sends it. */
   term?: TermInput;
+  /** What the deal itself says beside its price, start and length (lib/dealMore.ts), the same way. */
+  says?: TermInput;
   /** Only inside a tap: the agreement on file it was signed as (its SOW was kept before the deal was moved). Such a deal is on no page: that work is no proposal any more. */
   own?: string;
 }

@@ -531,7 +531,7 @@ function tapIn(seed: Seed, d: State, me: Member, op: MoneyOp, key: string | null
   const deals = new Map(dealsNow().map((e) => [e.id, e]));
   if (op.op === "wonTerms" || op.op === "dealExtra") {
     const [on, e] = [r.source.deals.find((x) => x.id === op.deal), deals.get(op.deal)];
-    const agreed: Agreed | null = on && e && !on.won && (on.extra || on.term) ? { ...(on.extra ? { extra: true } : {}), ...(on.term ? { term: on.term, saw: saysOf(e).join("|") } : {}) } : null;
+    const agreed: Agreed | null = on && e && !on.won && (on.extra || on.term) ? { ...(on.extra ? { extra: true } : {}), ...(on.term ? { term: on.term, saw: saysOf(e).join("|"), days: true as const } : {}) } : null;
     next.agreed = agreed ? { ...next.agreed, [op.deal]: agreed } : omit(next.agreed ?? {}, op.deal);
   }
   const [raw, waits] = [new Set(book.clients), new Set([...seen.away.values()].flat())];

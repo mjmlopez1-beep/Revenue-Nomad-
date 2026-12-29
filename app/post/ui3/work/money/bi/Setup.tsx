@@ -11,13 +11,15 @@ import { plusDays, plusMonths, sinceDay } from "@/lib/money";
 import { sameClient } from "@/lib/moneySow/same";
 import { START } from "@/lib/moneyWords";
 import type { ClientView, Face, MoneyOp, MoneyPage, Suggestion, TermInput } from "@/lib/moneyTypes";
-import { dollars as whole, priceOf } from "@/lib/pipeToday";
+import { priceWords } from "@/lib/dealMore";
+import { dollars as whole } from "@/lib/pipeToday";
 import { OPEN_STAGES, STAGE_WORDS, type PipelineRec } from "@/lib/pipeline";
 import { SiteAsk } from "../../../../../ui/SiteAsk";
 import { useToast } from "../../../../../ui/shared";
 import { tapDeal, usePipeline } from "../../../../pipelineStore";
 import { useAppMaybe } from "../../../../shell/pages";
 import { CoTile } from "../../CoTile";
+import { LENGTH_LIST, ONGOING, lengthOf } from "../../Length";
 import { useMo } from "../nav";
 import { DriveBar, DriveDrafts, useMoneyDrive } from "../../../../gdrive/MoneyDrive";
 import { BuildCard, DraftBar, DraftRow } from "./Build";
@@ -413,10 +415,6 @@ function ClientRow({ r }: { r: Row }) {
 
 /* ---------- 2: which deals could start paying soon ---------- */
 
-const LONG = [
-  { k: "on", t: "Ongoing" },
-  ...[1, 2, 3, 4, 6, 9, 12, 18, 24].map((n) => ({ k: String(n), t: n === 1 ? "1 month" : `${n} months` })),
-];
 function DealsStep() {
   const { page, addDeal, act } = useMo();
   const { view } = usePipeline();
@@ -500,10 +498,10 @@ function DealRow({ r, today, hide }: { r: PipelineRec; today: string; hide: () =
   const [, again] = useState(0);
   const long = async (k: string) => {
     const had = ongoing.has(r.id);
-    if (k === "on") ongoing.add(r.id);
+    if (k === ONGOING) ongoing.add(r.id);
     else ongoing.delete(r.id);
     again((n) => n + 1);
-    const no = await set({ months: k === "on" ? null : Number(k) });
+    const no = await set({ months: k === ONGOING ? null : Number(k) });
     if (no) {
       if (had) ongoing.add(r.id);
       else ongoing.delete(r.id);
@@ -525,8 +523,8 @@ function DealRow({ r, today, hide }: { r: PipelineRec; today: string; hide: () =
         <Steps n={OPEN_STAGES.indexOf(r.stage) + 1} />
         {STAGE_WORDS[r.stage]}
       </td>
-      {r.once ? (
-        <td data-l="Price">{priceOf(r)}</td>
+      {r.once || r.more?.by ? (
+        <td data-l="Price">{priceWords(r)}</td>
       ) : (
         <td data-l="Price a month">
           <Price label={`Price a month for ${name}`} value={r.value ? whole(r.value) : ""} empty="Add price" save={(v) => set({ amount: v })} />
@@ -535,7 +533,7 @@ function DealRow({ r, today, hide }: { r: PipelineRec; today: string; hide: () =
       <td data-l="Starts">
         <Pick label={`Work with ${name} starts`} value={r.start ?? undefined} empty="Pick a month" items={starts} set={(k) => say(set({ start: k }))} />
       </td>
-      <td data-l="For">{!r.once && <Pick label={`How long for ${name}`} value={r.months ? String(r.months) : ongoing.has(r.id) || (r.start && r.value) ? "on" : undefined} empty="How long" items={r.months && !LONG.some((l) => l.k === String(r.months)) ? [{ k: String(r.months), t: `${r.months} months` }, ...LONG] : LONG} set={(k) => say(long(k))} />}</td>
+      <td data-l="For">{!r.once && <Pick label={`How long for ${name}`} value={lengthOf(r.months, ongoing.has(r.id) || !!(r.start && r.value)) || undefined} empty="How long" items={LENGTH_LIST} set={(k) => say(long(k))} />}</td>
       <td className="r">
         <button type="button" className="bi-lk" aria-label={`Hide ${name}`} onClick={hide}>
           Hide

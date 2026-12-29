@@ -230,7 +230,7 @@ function clientView(s: Seen, moves: MoveView[], today: string): ClientView {
       .find((x) => x.pays !== termPay(t, today).pays);
     if (price) add(F.newPrice(monthOf(price.from), today), price.pays);
     if (t.kind === "hourly") {
-      add(t.hoursAre ? F.most : F.hours, hoursFact(t));
+      add(t.hoursPer === "day" ? F.days : t.hoursAre ? F.most : F.hours, hoursFact(t));
       if (t.minHours) add(F.minHours, t.hoursPer ? hoursOf({ hoursPer: t.hoursPer }, t.minHours) : F.aMonth(t.minHours));
     }
     if (t.first && (t.first.full ?? t.start ?? "") >= today) add(F.first, firstWords(t.first, today));
@@ -326,7 +326,7 @@ export function termView(t: BookTerm, past: boolean, today: string): TermView {
   const paid = payLine(t, termPay(t, t.start && t.start > today ? t.start : today).pays);
   add("amount", paid.value, paid.label);
   if (t.kind === "hourly") {
-    if (t.hoursPer || t.hoursAre || t.hours === undefined) add("hours", t.hours === undefined ? PICK.notKnown : hoursOf(t), FORM_MORE.hours);
+    if (t.hoursPer || t.hoursAre || t.hours === undefined) add("hours", t.hours === undefined ? PICK.notKnown : hoursOf(t), t.hoursPer === "day" ? FORM_MORE.days : FORM_MORE.hours);
     else add("hours", hoursWord(t.hours));
     add("minHours", t.minHours ? hoursWord(t.minHours) : CLIENT.none);
   }

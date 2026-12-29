@@ -6,7 +6,7 @@
  * deal. One sheet stays up while its question changes, so closing one never closes the next.
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { SMALL_MONTH, addsToBest, boardLine, dealCard, didWords, dollars, oldTargets, proposalTotal, signedWords, startMonths, toStart, uncountedOf } from "@/lib/pipeToday";
+import { boardLine, dealCard, didWords, dollars, oldTargets, signedWords, toStart, uncountedOf } from "@/lib/pipeToday";
 import { monthLong } from "@/lib/dealNext";
 import { OPEN_STAGES, PIPELINE_LIMITS, STAGE_WORDS, cleanValue, isOpen, noteKey, pitchesFor, startNow, typedPrice, type PipelineRec, type Stage } from "@/lib/pipeline";
 import { useToast } from "../../../../../ui/shared";
@@ -21,6 +21,7 @@ import { Dock } from "./keyboard";
 import { Big, Bottom, Choices, DollarsIn, Say, Seg, TickRow, WordsIn, useMore } from "./kit";
 import { Mark, mySeat, nameOf, titleIn, useHost, useTitle, type Host, type Sh } from "./host";
 import { useForm } from "./Ask";
+import { Money, Months, Terms, amountIn, priceKept, typed, useSmall } from "./Terms";
 
 interface Shown {
   lab?: ReactNode;
@@ -61,6 +62,8 @@ function sheetOf(s: Sh, h: Host): Shown | null {
     case "month":
       return { title: `When does work start at ${at} now?`, body: <Month r={r} /> };
     case "value":
+      // Paid by the quarter, the hour or the day: its price is on the whole sheet.
+      if (r.more?.by) return { title: `What do you ask ${at} for?`, body: <Terms r={r} list={false} /> };
       return { title: `What do you ask ${at} for?`, body: <Price r={r} /> };
     case "seat":
       return { title: "Which seat are you pitching?", body: <Seat r={r} /> };
@@ -84,173 +87,7 @@ function sheetOf(s: Sh, h: Host): Shown | null {
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const dayLong = (day: string) => `${MONTHS[Number(day.slice(5, 7)) - 1]} ${Number(day.slice(8, 10))}`;
 
-/* ---------- what was proposed ---------- */
-
-/** The price ("9000", "$9,000", "9k") and whether it is paid each month or once. */
-function Money({ amount, set, once, setOnce, label }: { amount: string; set: (v: string) => void; once: boolean; setOnce: (v: boolean) => void; label: string }) {
-  return (
-    <div className="pn-two">
-      <DollarsIn label={label} value={amount} set={set} />
-      <Seg
-        label="Paid each month or once"
-        items={[
-          { k: "month", t: "A month" },
-          { k: "once", t: "Once" },
-        ]}
-        on={once ? "once" : "month"}
-        set={(k) => setOnce(k === "once")}
-      />
-    </div>
-  );
-}
-const typed = (n: number | null | undefined) => (n ? Math.round(n).toLocaleString("en-US") : "");
-/** The dollars in what was typed, for the total. "Per month" and "once" are the buttons' to say. */
-const amountIn = (v: string, once: boolean): number | null => {
-  const c = cleanValue(typedPrice(v, once));
-  return "value" in c ? (c.value?.amount ?? null) : null;
-};
-
-/** The month work starts: three as buttons, the rest behind "Other". */
-function Months({ on, set, signed, today }: { on: string | null; set: (m: string) => void; signed?: boolean; today: string }) {
-  const { near, other } = startMonths(today, signed);
-  const far = !!on && !near.some((m) => m.k === on);
-  const [open, setOpen] = useState(far);
-  return (
-    <>
-      <Choices label="The month work starts" cols={4} items={[...near, { k: "other", t: "Other" }]} on={open ? "other" : on} set={(k) => (k === "other" ? setOpen(true) : (setOpen(false), set(k)))} />
-      {open && (
-        <select className="pn-in" aria-label="Another month" value={far ? on! : ""} onChange={(e) => e.target.value && set(e.target.value)}>
-          <option value="">Pick a month</option>
-          {/* A month of its own that is past the list (a start typed long ago) stays pickable. */}
-          {far && !other.some((m) => m.k === on) && <option value={on!}>{monthLong(on!)}</option>}
-          {other.map((m) => (
-            <option key={m.k} value={m.k}>
-              {m.t}
-            </option>
-          ))}
-        </select>
-      )}
-    </>
-  );
-}
-
-const LENGTHS = [
-  { k: 3, t: "3 months" },
-  { k: 6, t: "6 months" },
-  { k: 12, t: "12 months" },
-  { k: 0, t: "Ongoing" },
-];
-/** The price a deal has, as the server compares it with what a form showed. */
-const priceKept = (r: PipelineRec): [number | null, number | null] => [r.value ?? null, r.once ?? null];
-/**
- * A price under $100 a month is nearly always thousands typed short ("9" for 9,000): asked once, right where the button was.
- * `pass(price)`: true when it may be saved. Else the question is up, and `ask` is what stands in the button's place.
- */
-function useSmall(go: () => void) {
-  const [asked, setAsked] = useState<number | null>(null);
-  const [fine, setFine] = useState<number | null>(null);
-  return {
-    pass: (price: number | null, once: boolean) => {
-      if (once || price === null || price >= SMALL_MONTH || price === fine) return true;
-      setAsked(price);
-      return false;
-    },
-    /** Null while nothing is asked, or the price was changed since. */
-    ask: (price: number | null, once: boolean) =>
-      asked === null || once || price !== asked || fine === asked ? null : (
-        <div className="pn-smallask" role="group" aria-label={`Is that ${dollars(asked)} a month?`}>
-          <Say>Is that {dollars(asked)} a month?</Say>
-          <div className="pn-pair">
-            <Big onClick={() => (setFine(asked), go())}>Yes, {dollars(asked)}</Big>
-            <Big soft onClick={(e) => (setAsked(null), e.currentTarget.closest(".pn-bottom")?.querySelector<HTMLInputElement>(".pn-money input")?.focus())}>
-              Change it
-            </Big>
-          </div>
-        </div>
-      ),
-  };
-}
-function Terms({ r, list }: { r: PipelineRec; list: boolean }) {
-  const { today } = useHost().x;
-  /** Nothing is missing yet: this changes what was saved, and there is nothing to skip. */
-  const full = !!(r.once ?? r.value) && !!r.start;
-  const price0 = priceKept(r);
-  const { h, v, put, was, err, busy, run, lacks } = useForm<{ amount: string; once: boolean; start: string | null; months: number | null }>(
-    `${r.id}:terms`,
-    // A deal with a start month and no length runs on; one with neither has not been asked.
-    { amount: typed(r.once ?? r.value), once: !!r.once, start: startNow(r, today)?.start ?? null, months: r.months ?? (r.start && !r.once ? 0 : null) },
-    { base: { amount: price0, once: price0, start: r.start ?? null, months: r.months ?? null }, needs: (d) => [!d.amount.trim() && "Type the price first.", !d.start && "Pick the month work starts.", !d.once && d.months === null && "Pick how long it runs."] },
-  );
-  const { amount, once, start, months } = v;
-  const price = amountIn(amount, once);
-  // A price paid once adds up to itself, and is not in the twelve months: nothing to say.
-  const total = once ? null : h.money && months !== null ? addsToBest(price, months, start, today) : proposalTotal(price, months);
-  const own = months && !LENGTHS.some((l) => l.k === months) ? [{ k: months, t: `${months} months` }] : [];
-  /** The next one to finish: by itself when it is the last, else the list again. */
-  const next = (): Sh | null => {
-    const rest = (list && uncountedOf(h.deals.filter((d) => d.id !== r.id), today)?.recs) || [];
-    return rest.length > 1 ? { k: "uncounted" } : rest.length ? { k: "terms", id: rest[0].id, list: true } : null;
-  };
-  const priced = "amount" in was || "once" in was;
-  const save = async () => {
-    if (lacks() || (priced && !small.pass(price, once))) return;
-    // Only what is new goes, with what this form showed for it. A month that passed is new too: it shows as this one.
-    const runs = "months" in was;
-    const begins = "start" in was || start !== (r.start ?? null);
-    if (!priced && !runs && !begins) return h.sheet(next());
-    const a = {
-      ...(priced ? { amount, per: once ? ("once" as const) : ("month" as const) } : {}),
-      ...(begins ? { start: start! } : {}),
-      ...(runs && !once ? { months: months || null } : {}),
-      was: { ...(priced ? { price: (was.amount ?? was.once) as [number | null, number | null] } : {}), ...(begins ? { start: "start" in was ? (was.start as string | null) : (r.start ?? null) } : {}), ...(runs && !once ? { months: was.months as number | null } : {}) },
-    };
-    if (await run({ type: "pipeline.terms", id: r.id, ...a })) h.sheet(next());
-  };
-  const small = useSmall(() => void go.current());
-  const go = useRef(save);
-  go.current = save;
-  const ask = small.ask(price, once);
-  return (
-    <form
-      noValidate
-      onSubmit={(e) => {
-        e.preventDefault();
-        void save();
-      }}
-    >
-      <Money label={`What you ask ${nameOf(r)} for`} amount={amount} set={(x) => put({ amount: x })} once={once} setOnce={(x) => put({ once: x })} />
-      <h2 className="pn-q">When does work start?</h2>
-      <Months on={start} set={(m) => put({ start: m })} today={today} />
-      {!once && (
-        <>
-          <h2 className="pn-q">For how long?</h2>
-          <Choices label="How long it runs" cols={4} items={[...LENGTHS.slice(0, 3), ...own, LENGTHS[3]]} on={months} set={(k) => put({ months: k })} />
-        </>
-      )}
-      {total !== null && (
-        <p className="pn-sum">
-          <span>{h.money ? "Next 12 months if they sign" : "Adds up to"}</span>
-          <span>{dollars(total)}</span>
-        </p>
-      )}
-      <Dock>
-        {ask ?? (
-          <>
-            <Say>{err}</Say>
-            <Big type="submit" busy={busy}>
-              Save proposal
-            </Big>
-          </>
-        )}
-      </Dock>
-      {!full && !ask && (
-        <Big soft busy={busy} onClick={() => h.sheet(null)}>
-          Skip for now
-        </Big>
-      )}
-    </form>
-  );
-}
+/* ---------- when it starts, and its price ---------- */
 
 function Signed({ r }: { r: PipelineRec }) {
   const { today } = useHost().x;

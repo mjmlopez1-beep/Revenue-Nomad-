@@ -6,6 +6,7 @@
  * Pure: no I/O and relative imports only, safe in the browser.
  */
 import { committedTo, cyclesOf, dealMonths, inDollars, monthOf, monthsApart, payAt, payless, plusDays, plusMonths, renewsFor, replacedFrom, sameDay, settled, takesOver, type Cycle, type MoneyClient, type MoneyTerm } from "./money";
+import { shiftInput, startsApart } from "./dealMore";
 import type { BookTerm, Pause, SourceClient, SourceDeal, TermInput } from "./moneyTypes";
 import { CLIENT, LOCKED, brief, dollars, everyWord, rate, shareAbout } from "./moneyWords";
 
@@ -402,7 +403,10 @@ export function termPay(t: BookTerm, today: string): { amount: string; per: stri
   const cents = priceOn(t, t.start && t.start > today ? t.start : today);
   // A share alone: in their own words, and what it comes to a month when that was said.
   if (!cents && t.share) return { amount: t.shareCents ? shareAbout(t.shareCents) : brief(t.share), per: t.shareCents ? everyWord(1) : "", pays: brief(t.share) };
-  if (t.kind === "hourly") return { amount: rate(cents), per: CLIENT.per.hour, pays: `${rate(cents)} ${CLIENT.per.hour}` };
+  if (t.kind === "hourly") {
+    const per = t.hoursPer === "day" ? CLIENT.per.day : CLIENT.per.hour;
+    return { amount: rate(cents), per, pays: `${rate(cents)} ${per}` };
+  }
   return { amount: dollars(cents), per: everyWord(t.every), pays: `${dollars(cents)} ${everyWord(t.every)}` };
 }
 /** What one agreement comes to a month on a day (a quarter's pay counts a third), in whole dollars like every month on the page. */
@@ -487,7 +491,10 @@ export const findClient = (clients: readonly SourceClient[], v: Named): SourceCl
 /** What was said about a proposal so far, as a form sends it. One whose month passed starts this month; one that was won, when it did. */
 export function dealTerm(d: SourceDeal, today: string): TermInput {
   const start = d.noStart ? null : d.won ? d.start : dealMonths(d, today, []).start;
-  const own: TermInput = { kind: d.once ? "project" : "retainer", ...(d.cents ? { amount: d.cents / 100 } : {}), ...(d.once || !start ? {} : { months: d.months ?? null, ...(d.months && d.then ? { then: d.then } : {}) }), ...d.term };
+  // Its exact days move along with the month.
+  const said = d.says && shiftInput(d.says, startsApart(d.says.start, start));
+  const own: TermInput = { kind: d.once ? "project" : "retainer", ...(d.cents ? { amount: d.cents / 100 } : {}), ...(d.once || !start ? {} : { months: d.months ?? null, ...(d.months && d.then ? { then: d.then } : {}) }), ...said, ...d.term };
+  if (own.until) delete own.months;
   // The month on the deal is the one that moves on.
   if (start && (typeof own.start !== "string" || own.start.slice(0, 7) !== start)) own.start = start;
   return own;

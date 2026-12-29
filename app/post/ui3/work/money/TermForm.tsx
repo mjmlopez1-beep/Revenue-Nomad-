@@ -9,11 +9,12 @@
  * the page (store.ts whatIf), before anything is saved. Editing sends only the parts that were changed.
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { monthHours, plusDays, plusMonths, sameDay } from "@/lib/money";
+import { heldMonths, monthHours, plusDays, plusMonths, sameDay } from "@/lib/money";
 import type { AfterTerm, Face, MoneyOp, PayKind, TermInput, WantNext } from "@/lib/moneyTypes";
 import { SAYS_WHEN, hoursIn, monthsIn } from "@/lib/moneyTyped";
 import { ASK, FORM, MONEY_LIMITS, NO, PICK } from "@/lib/moneyWords";
 import { HowThis } from "../../../HowThis";
+import { LENGTH_SAY, Length, lengthOf, monthsOf } from "../Length";
 import { Beside } from "./Beside";
 import { usd } from "./chart";
 import { useMo } from "./nav";
@@ -48,7 +49,7 @@ interface Draft {
   /** A project: when it is paid. */
   pay: "start" | "half" | "dates" | "end";
   dates: { on: string | null; amount: string }[];
-  hoursPer: "month" | "week" | "job" | "unsure";
+  hoursPer: "month" | "week" | "job" | "day" | "unsure";
   most: boolean;
   /** "By one day only". */
   once: boolean;
@@ -67,7 +68,7 @@ interface Draft {
 
 const text = (v: string | number | null | undefined): string => (v == null ? "" : typeof v === "number" ? asDollars(v) : v);
 const NOTICES = [0, 30, 60];
-const HOURS = { month: ASK.hours, week: ASK.weekHours, job: ASK.jobHours };
+const HOURS = { month: ASK.hours, week: ASK.weekHours, job: ASK.jobHours, day: ASK.days };
 const EARLIES = [15, 30, 60];
 /** `from`: the first day of work until another is picked, for a new agreement beside one on file. */
 const draftOf = (t: TermInput | null, from: string | null = null): Draft => ({
@@ -285,6 +286,8 @@ export function TermForm({
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [moreEvery, setMoreEvery] = useState(d.every !== 1);
   const [more, setMore] = useState(() => moreIn(d));
+  /** A length being typed that is no number of months yet. */
+  const [longText, setLongText] = useState<string | null>(null);
   const head = useTop(face.name);
   const { wide, page } = useMo();
   /** The questions about what longer contracts have: with RN_MONEY_SOW, and wherever an agreement has one of those already. */
@@ -326,6 +329,7 @@ export function TermForm({
   }
 
   const keep = (leave: (op: MoneyOp | null) => void) => {
+    if (longText) return setBad({ field: "until", say: LENGTH_SAY });
     if (edit && !Object.keys(sent).length) return leave(null);
     const no = refusal(op(sent));
     if (no) return setBad(no);
@@ -350,6 +354,15 @@ export function TermForm({
     </div>
   );
   const begins = first && startBox;
+  /** How long from the first day of work, where that is known: a length sets the last day, and a last day of its own is no length. */
+  const held = d.start && d.lock === "day" && d.until && d.until > d.start ? heldMonths(d.start, d.until, 1) : null;
+  const long = longText ?? lengthOf(held && d.start && plusDays(sameDay(d.start, held), -1) === d.until ? held : null, false);
+  const setLong = (v: string) => {
+    const n = monthsOf(v);
+    setLongText(n ? null : v);
+    if (n && d.start) set({ lock: "day", until: plusDays(sameDay(d.start, n), -1) });
+    else setBad(null);
+  };
   /** Pay that is counted from the first day of work asks for it, also where nothing else does. */
   const asksStart = d.kind === "project" ? d.pay === "start" || d.pay === "half" : d.kind === "retainer" && !d.only && d.firstIs !== "no";
   const cutDays = d.cutOther ? "other" : d.cut === null ? undefined : String(d.cut);
@@ -486,11 +499,11 @@ export function TermForm({
       )}
       {d.kind === "hourly" && (
         <>
-          <Dollars q={ASK.amount("hourly")} value={d.amount} onChange={(t) => set({ amount: t })} placeholder="$250" autoFocus={!start} error={err("amount")} />
-          {d.hoursPer !== "unsure" && <Num q={HOURS[d.hoursPer]} value={d.hours} onChange={(hours) => set({ hours })} placeholder={d.hoursPer === "week" ? "10" : d.hoursPer === "job" ? "80" : "25"} error={plus ? err("hours") : null} />}
-          {plus && <Choices label={ASK.hoursPer} cols={4} items={PICK.hoursPer.map((x) => ({ k: x.v as Draft["hoursPer"], label: x.t }))} on={d.hoursPer} set={(hoursPer) => set({ hoursPer })} />}
-          {plus && d.hoursPer !== "unsure" && d.hours.trim() && <Choices q={ASK.hoursAre} items={PICK.hoursAre.map((x) => ({ k: x.v as "usual" | "most", label: x.t }))} on={d.most ? "most" : "usual"} set={(k) => set({ most: k === "most" })} />}
-          <Num q={ASK.minHours} value={d.minHours} onChange={(minHours) => set({ minHours })} placeholder="0" error={plus ? err("minHours") : null} />
+          <Dollars q={d.hoursPer === "day" ? ASK.day : ASK.amount("hourly")} value={d.amount} onChange={(t) => set({ amount: t })} placeholder={d.hoursPer === "day" ? "$1,500" : "$250"} autoFocus={!start} error={err("amount")} />
+          {d.hoursPer !== "unsure" && <Num q={HOURS[d.hoursPer]} value={d.hours} onChange={(hours) => set({ hours })} placeholder={d.hoursPer === "week" ? "10" : d.hoursPer === "job" ? "80" : d.hoursPer === "day" ? "8" : "25"} error={plus ? err("hours") : null} />}
+          {plus && d.hoursPer !== "day" && <Choices label={ASK.hoursPer} cols={4} items={PICK.hoursPer.map((x) => ({ k: x.v as Draft["hoursPer"], label: x.t }))} on={d.hoursPer} set={(hoursPer) => set({ hoursPer })} />}
+          {plus && d.hoursPer !== "unsure" && d.hoursPer !== "day" && d.hours.trim() && <Choices q={ASK.hoursAre} items={PICK.hoursAre.map((x) => ({ k: x.v as "usual" | "most", label: x.t }))} on={d.most ? "most" : "usual"} set={(k) => set({ most: k === "most" })} />}
+          {d.hoursPer !== "day" && <Num q={ASK.minHours} value={d.minHours} onChange={(minHours) => set({ minHours })} placeholder="0" error={plus ? err("minHours") : null} />}
         </>
       )}
       {d.kind === "project" && (
@@ -547,7 +560,13 @@ export function TermForm({
         <>
           {begins}
           <div data-part="until">
-            <DayChoice q={ASK.until} day={d.until} on={d.lock === "day" && d.until ? "day" : "other"} onDay={(until) => set({ until, lock: "day" })} other={PICK.monthToMonth} onOther={() => set({ lock: "monthly" })} />
+            {begins && d.start && (
+              <>
+                <p className="mo-q">{ASK.runs}</p>
+                <Length look="form" label={ASK.runs} value={long} set={setLong} />
+              </>
+            )}
+            <DayChoice q={ASK.until} day={d.until} on={d.lock === "day" && d.until ? "day" : "other"} onDay={(until) => (setLongText(null), set({ until, lock: "day" }))} other={PICK.monthToMonth} onOther={() => (setLongText(null), set({ lock: "monthly" }))} />
             {err("until", "months") && (
               <p className="mo-err" role="alert">
                 {err("until", "months")}

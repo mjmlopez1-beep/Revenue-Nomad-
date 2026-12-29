@@ -557,7 +557,7 @@ part("2c. A new price and a new term, by the hour, the month, the quarter and th
   const year = (s: Src) => usd(moneyPage(s));
 
   const cop = with1("Coppervale Health", { amount: 8500, start: "2026-10", until: "2027-03-15", then: "monthly", notice: 30 });
-  check("locked in to March 15, then by the month: twelve payments, and the page's days agree", text(year(cop)) === text([25500, 102000]) && text(facts(cop)) === text(["Committed to: March 31", "Last day to opt out: February 13", "Then month to month: April 1"]), [year(cop), facts(cop)]);
+  check("locked in to March 15, then by the month: March is locked in for its first 15 days and pays in full, and the page's days agree", text(year(cop)) === text([17000 + 4113, 102000]) && text(facts(cop)) === text(["Last day to opt out: February 13", "Then month to month: March 16"]), [year(cop), facts(cop)]);
 
   const harbor = with1("Harborline Data", { kind: "hourly", amount: 200, hours: 20, start: "2026-10", months: 6, then: "monthly", notice: 30 });
   const dearer = after(harbor, { op: "newPrice", client: id(harbor), amount: "$250", from: "2027-04" });

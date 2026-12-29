@@ -19,7 +19,8 @@
  *   Pay typed in Money stays in Money: nothing here writes a price on a deal.
  */
 import { peek } from "./cow";
-import { dealMonths, monthOf, monthsApart, plusDays, plusMonths, type AfterTerm } from "./money";
+import { agreementOf, inputOf, monthOfDeal, wonSays, type DealSays } from "./dealMore";
+import { dealMonths, monthOf, monthsApart, plusDays, plusMonths, sameDay, type AfterTerm } from "./money";
 import { hostOf } from "./companyDirectory";
 import { besideTyped, dealTerm, dealWith, goesOn, oneRow, readTerm } from "./moneyBook";
 import { asCounted, asLeft, finder, joined, monthOfPay, underneath } from "./moneyLook";
@@ -50,12 +51,24 @@ export const wonAt = (e: Entry): string => e.dates.won ?? e.won?.at ?? "";
 /** The signing a "not a client" was said about. */
 export const signingOf = (e: Entry): string => `${e.id}|${wonAt(e)}`;
 /** Paid once for the whole project. Terms typed on the win by the month are what it is then. */
-const isOnce = (e: Entry): boolean => !!e.once && (!e.won || (e.won.pricing === "monthly" && e.won.rate === e.once && (e.won.months ?? 1) === 1));
+const isOnce = (e: Entry): boolean => !!e.once && (!e.won || (e.won.pricing === "monthly" && e.won.rate === e.once && ((e.won.months ?? 1) === 1 || !!e.won.project)));
 /** What happens after the months agreed, where the deal says so. */
 const thenOf = (e: Entry): AfterTerm | undefined => (e.won ? (e.won.months ? (e.won.then ?? e.then) : undefined) : e.months ? e.then : undefined);
+/** What was said on the proposal beside the plain terms, for as long as the win says the same. Null: nothing was. */
+const saidOf = (e: Entry): DealSays | null => (e.more ? wonSays({ ...P.saysNow(e), then: thenOf(e) ?? null }, e.won, isOnce(e)) : null);
 /** What the deal itself says about its pay, its start, its length and what comes after it, as marks: a mark that is another one later was typed on the deal since. */
-export function saysOf(e: Entry): [pay: string, start: string, months: string, then: string] {
+export function saysOf(e: Entry): string[] {
   const w = e.won;
+  const more = saidOf(e);
+  if (more) {
+    const m = more.more!;
+    const own = m.by ? `${m.by} ${m.price} ${m.many ?? ""}` : "";
+    const pay = more.once ? `once ${more.once}` : own || (more.value ? `month ${more.value}` : "");
+    const plain = [`${pay}${m.later ? ` ${m.later.from}:${m.later.price}` : ""}`, m.from ?? more.start ?? "", m.to ?? String((more.once ? m.span : more.months) ?? ""), more.once ? "" : (more.then ?? "")];
+    const rest = [m.notice === undefined ? "" : `notice ${m.notice}`, m.pays ? `pays ${m.pays}` : "", m.extra ?? ""];
+    while (rest.length && !rest[rest.length - 1]) rest.pop();
+    return [...plain, ...rest];
+  }
   const amount = w?.rate ?? e.value?.amount;
   const plan = `${w?.schedule?.length ? ` ${w.schedule.map((x) => `${x.from}:${x.amount}`).join(",")}` : ""}${w?.once ? ` +${w.once}` : ""}`;
   const pay = isOnce(e) ? `once ${e.once}` : w?.pricing === "hourly" ? `hour ${w.rate} ${w.hours ?? ""}` : amount ? `month ${amount}${plan}` : "";
@@ -68,6 +81,8 @@ type Plan = NonNullable<Suggestion["plan"]>;
 /** The deal's own terms, as a form would send them. Its start month and its length are asked together: a start with no length runs on. */
 function ownTerm(e: Entry): { term: TermInput; plan?: Plan } {
   const w = e.won;
+  const more = saidOf(e);
+  if (more && !w?.once && !w?.schedule?.length) return { term: inputOf(more) };
   const start = w?.start ?? e.start ?? null;
   const from = start ? { start } : {};
   if (isOnce(e)) return { term: { kind: "project", amount: e.once, ...from } };
@@ -80,8 +95,9 @@ function ownTerm(e: Entry): { term: TermInput; plan?: Plan } {
   const plan = { ...(steps.length ? { steps } : {}), ...(w?.once ? { once: w.once } : {}) };
   return { term: { kind: "retainer", ...(amount ? { amount } : {}), ...from, ...long }, ...(Object.keys(plan).length ? { plan } : {}) };
 }
-const PAY = ["kind", "amount", "hours", "minHours", "every", "steps"] as const;
-const GROUPS: readonly (readonly (keyof TermInput)[])[] = [PAY, ["start", "next"], ["until", "months"], ["then", "renewMonths"]];
+const PAY = ["kind", "amount", "hours", "hoursPer", "hoursAre", "minHours", "every", "steps"] as const;
+/** The parts of a deal, in the order of its marks (saysOf). */
+const GROUPS: readonly (readonly (keyof TermInput)[])[] = [PAY, ["start", "next"], ["until", "months"], ["then", "renewMonths"], ["notice"], ["payments"], ["share"]];
 /** What was agreed in Money goes over what the deal says, part by part, but for a part that was typed on the deal since. */
 function withAgreed(e: Entry, a: Agreed | undefined): { term: TermInput; plan?: Plan } {
   const own = ownTerm(e);
@@ -90,7 +106,7 @@ function withAgreed(e: Entry, a: Agreed | undefined): { term: TermInput; plan?: 
   const out: Record<string, unknown> = { ...a.term };
   let paid = true;
   GROUPS.forEach((keys, k) => {
-    if (says[k] === (saw[k] ?? "") && keys.some((x) => a.term![x] !== undefined)) return;
+    if ((says[k] ?? "") === (saw[k] ?? "") && keys.some((x) => a.term![x] !== undefined)) return;
     if (!k) paid = false;
     // A project has a last day, not a length.
     if (k >= 2 && a.term!.kind !== own.term.kind && (a.term!.kind === "project" || own.term.kind === "project") && a.term!.kind) return;
@@ -104,12 +120,14 @@ function withAgreed(e: Entry, a: Agreed | undefined): { term: TermInput; plan?: 
 }
 
 /** A won deal as agreements, or null while something is missing: its price, the month work starts, a project's last day. */
-function whole(e: Entry, x: { term: TermInput; plan?: Plan }, name: string, today: string): BookTerm[] | null {
+function whole(e: Entry, x: { term: TermInput; plan?: Plan }, name: string, today: string, old = false): BookTerm[] | null {
   const once = x.term.kind === "project";
   if (once ? !x.term.until : !x.term.start) return null;
   const r = readTerm(null, x.term, { id: `mt_${e.id}`, name, today });
   if (!r.ok) return null;
   const t: BookTerm = { ...r.term, deal: e.id, fresh: true };
+  // Agreed in Money before a part of a month paid by its days: it counts as it did.
+  if (old) delete t.byDays;
   const start = t.start;
   if (start && x.plan?.steps) t.steps = x.plan.steps.map((s) => ({ from: `${plusMonths(monthOf(start), s.month - 1)}-01`, cents: Math.round(s.amount * 100) }));
   return start && x.plan?.once ? [t, { id: `${t.id}_2`, kind: "project", cents: Math.round(x.plan.once * 100), start, until: lastDayOf(start, 1), want: "nothing", deal: e.id, fresh: true }] : [t];
@@ -173,22 +191,32 @@ export function signedAs(entries: readonly Entry[], book: MoneyBook, clientOf: (
 function follow(t: BookTerm, e: Entry, name: string, today: string): BookTerm {
   if (t.saw === undefined || t.id.endsWith("_2")) return t;
   const [says, saw] = [saysOf(e), t.saw.split("|")];
-  if (says.every((v, k) => v === (saw[k] ?? ""))) return t;
+  if (GROUPS.every((_, k) => (says[k] ?? "") === (saw[k] ?? ""))) return t;
   const { term: own } = ownTerm(e);
   const set: TermInput = {};
   if (says[0] !== saw[0] && says[0]) {
     if (own.kind !== t.kind) Object.assign(set, omit(own, "start"));
     // By the quarter it is three of those months.
-    else if (own.kind === "retainer") set.amount = `${own.amount} a month`;
-    else Object.assign(set, { amount: own.amount }, own.hours ? { hours: own.hours } : {});
-    if (own.kind !== "project") set.steps = null;
+    else if (own.kind === "retainer") Object.assign(set, own.every ? { amount: own.amount, every: own.every } : { amount: `${own.amount} a month` });
+    else Object.assign(set, { amount: own.amount }, own.hours ? { hours: own.hours, hoursPer: own.hoursPer ?? null } : {});
+    if (own.kind !== "project") set.steps = own.steps ?? null;
   }
   if (says[1] !== (saw[1] ?? "") && says[1]) {
     set.start = says[1];
     // As long as before, from its new first month.
-    if (t.start && t.until && t.kind !== "project") set.months = Math.max(1, monthsApart(monthOf(t.start), monthOf(plusDays(t.until, 1))));
+    if (t.start && t.until && t.byDays) set.until = plusDays(sameDay(plusDays(t.until, 1), monthsApart(monthOf(t.start), monthOf(says[1]))), -1);
+    else if (t.start && t.until && t.kind !== "project") set.months = Math.max(1, monthsApart(monthOf(t.start), monthOf(plusDays(t.until, 1))));
   }
-  if (says[2] !== (saw[2] ?? "") && t.kind !== "project") set.months = says[2] ? Number(says[2]) : null;
+  if (says[2] !== (saw[2] ?? "") && t.kind !== "project") {
+    delete set.until;
+    delete set.months;
+    if (own.until) set.until = own.until;
+    else set.months = own.months ?? null;
+  }
+  // A project's days and payments go together: they are worked out from its price, its start and its length.
+  if (t.kind === "project" && own.kind === "project" && own.until && [0, 1, 2, 5].some((k) => (says[k] ?? "") !== (saw[k] ?? ""))) Object.assign(set, { until: own.until, payments: own.payments ?? null });
+  if ((says[4] ?? "") !== (saw[4] ?? "") && t.kind !== "project") set.notice = own.notice ?? null;
+  if ((says[6] ?? "") !== (saw[6] ?? "")) set.share = own.share ?? null;
   if (says[3] !== (saw[3] ?? "") && t.kind !== "project") set.then = says[3] ? (says[3] as AfterTerm) : null;
   const r = readTerm(t, set, { id: t.id, name, today });
   return r.ok ? r.term : t;
@@ -296,7 +324,7 @@ export function booked(book: MoneyBook, clients: readonly SourceClient[], entrie
       put({ ...c, terms: c.terms.map((t) => (t === twin ? { ...(omit(t, "unsigned", "moved", "begun") as BookTerm), deal: e.id } : t)) });
       continue;
     }
-    const terms = whole(e, x, f.name, today);
+    const terms = whole(e, x, f.name, today, !!agreed?.term && !agreed.days);
     const end = terms?.[0].until;
     if (end && plusDays(end, OLD) < since) continue;
     if (!terms) {
@@ -315,16 +343,22 @@ export function dealFrom(e: Entry, agreed: Agreed | undefined, face: OnFile | nu
   const c = clientAt(face);
   const own = ownTerm(e).term;
   const once = own.kind === "project";
-  const start = typeof own.start === "string" ? own.start : null;
+  const start = typeof own.start === "string" ? monthOf(own.start) : null;
+  const said = saidOf(e);
+  const as = said && agreementOf(said);
+  // The months it touches, where its last day is no whole month on.
+  const long = said && !once ? said.months : own.months;
   let d: SourceDeal = {
     id: e.id,
     name: face.name,
-    cents: Math.round(Number(once ? e.once : (e.won?.rate ?? e.value?.amount ?? 0)) * 100),
+    cents: Math.round(Number(once ? e.once : said ? (monthOfDeal(said) ?? 0) : (e.won?.rate ?? e.value?.amount ?? 0)) * 100),
     ...(once ? { once: true } : {}),
     start: start ?? monthOf(today),
     ...(start ? {} : { noStart: true as const }),
-    ...(own.months && !once ? { months: Number(own.months), ...(own.then ? { then: own.then } : {}) } : {}),
+    ...(long && !once ? { months: Number(long), ...(own.then ? { then: own.then } : {}) } : {}),
     ...(e.moved ? { moved: e.moved } : {}),
+    ...(as ? { as } : {}),
+    ...(said ? { says: own } : {}),
     company: face.company,
     ...(face.site ? { site: face.site } : {}),
     ...(c ? { client: c.id } : {}),
