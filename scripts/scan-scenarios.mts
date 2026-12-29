@@ -3,7 +3,7 @@
  * scripts/test-scan.mts starts each scenario in its own process, because the server module
  * keeps its state in memory and every scenario needs a fresh table. To run one by hand:
  *
- *   npx tsx scripts/scan-scenarios.mts <cap|health|baseline|dates|refunds|names|small|claimgone|notfractional|seniority|functions|postingcheck|badday|manysites|intake|dupes|careers|nameonly>
+ *   npx tsx scripts/scan-scenarios.mts <cap|health|baseline|dates|refunds|names|small|claimgone|notfractional|seniority|functions|postingcheck|badday|manysites|midnight|intake|dupes|careers|nameonly>
  *
  * It runs on a made-up seed in a temporary data folder. No network, and nothing from the real
  * seed. Prints PASS and FAIL lines, then "##RESULT <passed> <failed>".
@@ -860,6 +860,36 @@ async function manysites() {
   eq("  and so do 5 of a handful", [tooManyClosed(Array(5).fill({ verdict: "closed" })), tooManyClosed(Array(6).fill({ verdict: "closed" })), tooManyClosed(Array(6).fill({ verdict: "closed" }), 12)], [false, true, false]);
 }
 
+/** Two looks either side of midnight UTC, minutes apart (a scan started by hand), are one look: a role closes on its second day, 12 hours on or more. */
+async function midnight() {
+  const T0 = NOON - 30 * DAY;
+  const MIN = 60_000;
+  const all = Array.from({ length: 10 }, (_, i) => sr(`Midnight${i} Labs`, "Fractional VP Sales", { source: "nightboard", function: "Sales", url: `https://night${i}.example.org/jobs/${i}` }));
+  const board = [{ source: "nightboard", fetched: 200, matched: 10 }];
+  await scan(all, board, T0);
+  await unlockAll("tok-sal", [{ entity: "company", id: companyOf(await admin(), "Midnight1 Labs")!.id, field: "identity" }]);
+  const paid = await credits("tok-sal");
+  check("Sal paid for one of them", paid < 25, paid);
+  /** One look at `at`, with the first `n` gone: how many closed, what was paid back. */
+  const look = async (n: number, at: number) => {
+    const r = await t.checkOpenPostings({ fetch: async (url) => (Number(url.split("/").pop()) < n ? { status: 404, url, text: "" } : { status: 200, url, text: "<p>Apply now</p>" }), now: iso(at) });
+    return [r.closed, r.refunded];
+  };
+  const late = T0 + DAY + 11 * HOUR + 50 * MIN; // 23:50 UTC
+  eq("gone at 23:50 and at 00:10 the next day: that is one look", [iso(late).slice(11, 16), iso(late + 20 * MIN).slice(11, 16), await look(2, late), await look(2, late + 20 * MIN)], ["23:50", "00:10", [0, 0], [0, 0]]);
+  eq("  nor a minute short of 12 hours on", await look(2, late + 12 * HOUR - MIN), [0, 0]);
+  eq("  nothing is paid back until then", await credits("tok-sal"), paid);
+  eq("  12 hours on, the next day: they close and Sal is paid back, once", [await look(2, late + 12 * HOUR), await credits("tok-sal"), await look(2, late + 36 * HOUR), await credits("tok-sal")], [[2, 1], 25, [0, 0], 25]);
+  // Twelve hours within one day are still one day.
+  const early = T0 + 3 * DAY - 11 * HOUR - 55 * MIN; // 00:05 UTC
+  eq("gone at 00:05 and at 23:55 the same day: one look too", [iso(early).slice(11, 16), await look(3, early), await look(3, early + 23 * HOUR + 50 * MIN)], ["00:05", [0, 0], [0, 0]]);
+  eq("  the next day it closes", (await look(3, early + DAY + 12 * HOUR))[0], 1);
+  // Too much closed at once waits for a third day: each of those looks 12 hours after the last one too.
+  const L = T0 + 6 * DAY + 11 * HOUR + 50 * MIN;
+  eq("7 of 7 gone wait for a third look, and one minutes past midnight is not it", [await look(10, L), await look(10, L + 20 * MIN), await look(10, L + DAY), await look(10, L + DAY + 20 * MIN)], Array(4).fill([0, 0]));
+  eq("  the third day closes them", (await look(10, L + 2 * DAY))[0], 7);
+}
+
 /** A board that gave postings and then gives none, or few: said as failed or low, with the day it last worked; its roles come back when it lists them again. */
 async function wentquiet() {
   const T0 = REAL_NOW - 40 * DAY;
@@ -1114,7 +1144,7 @@ async function nameonly() {
   eq("taken down by the board, they close", gone, 7);
 }
 
-const SCENARIOS: Record<string, () => Promise<void>> = { cap, health, baseline, dates, refunds, names, small, claimgone, notfractional, seniority, functions, postingcheck, badday, manysites, wentquiet, intake, dupes, careers, nameonly };
+const SCENARIOS: Record<string, () => Promise<void>> = { cap, health, baseline, dates, refunds, names, small, claimgone, notfractional, seniority, functions, postingcheck, badday, manysites, midnight, wentquiet, intake, dupes, careers, nameonly };
 const name = process.argv[2] ?? "";
 try {
   if (!SCENARIOS[name]) throw new Error(`unknown scenario "${name}". One of: ${Object.keys(SCENARIOS).join(", ")}`);

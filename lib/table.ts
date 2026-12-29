@@ -18979,7 +18979,7 @@ function mergeInto(s: State, surv: RoleTrack, dup: RoleTrack, site: string | nul
  *  - where more than half of a site's roles look closed at once, the site is not believed that day
  *    and none of them closes (untrustedSites in lib/scan/posting.ts);
  *  - a role its board listed on its last clean scan closes only when two checks on different days
- *    say so (RoleTrack.goneAt);
+ *    say so, 12 hours apart or more (RoleTrack.goneAt);
  *  - where more than 5 roles and over a third of the run look closed, on whatever sites, none closes
  *    (tooManyClosed), except one that has looked closed on two earlier days too (RoleTrack.goneAgain).
  * Anything unclear changes nothing but the date it was checked, and nothing is paid back until a role closes.
@@ -19007,7 +19007,8 @@ export async function checkOpenPostings(opts: { fetch: PostingFetch; now?: strin
     const now = iso(opts.now, new Date().toISOString());
     const closedNow: RoleTrack[] = [];
     const today = now.slice(0, 10);
-    const before = (at: string | undefined) => !!at && at.slice(0, 10) < today;
+    // An earlier look counts from the next day on, and never within 12 hours: 23:50 and 00:10 are one look, not two days.
+    const before = (at: string | undefined) => !!at && at.slice(0, 10) < today && Date.parse(now) - Date.parse(at) >= MISS_GAP;
     let held = 0;
     // Read before the change writes a status: which seats there are, and at which company, stays as it is.
     const g = readGraph(seedD, d);
