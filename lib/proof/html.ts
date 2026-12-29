@@ -187,6 +187,17 @@ function articleData(d: SeamDoc, a: PageAsk, about: string) {
 
 export { pitchOf };
 
+/** After Send: who has it, and the member's booking link when they gave one. */
+export function thanksPage(o: Own, a: { back: string; book?: string; font: (file: string) => string }): PageOut {
+  const e = esc;
+  const title = `${o.me.first} has your message`;
+  return {
+    title, about: "", data: null,
+    css: sheet(o.letters, true) + fontFaces(o.letters, a.font, true),
+    body: `<div class="mpf" lang="en"><div class="in" style="${ownVars(o)};--ink:#10261f"><header class="bar"><span class="co">${brandOf(o, false)}</span></header><div class="th">${face(o.me)}<h1 class="h h1">${e(title)}</h1><div class="ta">${a.book ? `<a class="bt" data-m="book" href="${e(safeHref(a.book))}">Pick a time</a>` : ""}<a class="nl" href="${e(a.back)}">Back to the page</a></div></div></div></div>`,
+  };
+}
+
 /** A whole document, for Merlin's own address. */
 export function wholePage(p: PageOut, o: { url: string; picture: string; icon?: string; index: boolean; script?: string }): string {
   const e = esc;
