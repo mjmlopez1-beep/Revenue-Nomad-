@@ -56,17 +56,17 @@ export function loadClay(force = false): Promise<void> {
   return loading;
 }
 
-/** The member's Clay status and their own results, shared. Status is null while it loads. */
-export function useClay(): Snap {
+/** The member's Clay status and their own results, shared. Status is null while it loads. `on` false: nothing is asked for. */
+export function useClay(on = true): Snap {
   const [s, setS] = useState(snap);
   useEffect(() => {
     subs.add(setS);
-    if (!snap.status && !loading) void loadClay();
+    if (on && !snap.status && !loading) void loadClay();
     setS(snap);
     return () => {
       subs.delete(setS);
     };
-  }, []);
+  }, [on]);
   return s;
 }
 

@@ -83,9 +83,13 @@ export function recipientEmail(x: RecipientIn): Recipient | null {
   return null;
 }
 
-/** The member has an email for someone at one of these companies (public ids): their own contact, one they added or one they opened (pure). */
-export const mailAtAny = (ids: ReadonlySet<string>, people: (id: string) => RecipientIn["people"], known: RecipientIn["known"]): boolean =>
-  (known ?? []).some((k) => !k.away && !!k.company && ids.has(k.company) && !!mailAddress(k.email)) || [...ids].some((id) => (people(id) ?? []).some(({ p }) => !!cellEmail(p.cells.email)));
+/** The company the member writes to next (public id), the one Home's email and note steps open: Day 1's own, else their first open deal. */
+export const nextCompany = (day1: string | null | undefined, deals: readonly { company: string; stage: string }[], has: (id: string) => boolean): string | null =>
+  day1 && has(day1) ? day1 : deals.find((e) => ["reach", "sent", "replied", "meeting", "proposal"].includes(e.stage) && has(e.company))?.company ?? null;
+
+/** The member has an email for someone at this company: their own contact, one they added or opened, or one their Clay found (pure). */
+export const mailAt = (id: string, people: RecipientIn["people"], known: RecipientIn["known"], clay?: RecipientIn["clay"]): boolean =>
+  (known ?? []).some((k) => !k.away && k.company === id && !!mailAddress(k.email)) || (people ?? []).some(({ p }) => !!cellEmail(p.cells.email) || !!mailAddress(clay?.(p.id)));
 
 /** Who Enrich with Clay looks up for a note's person: their record on Merlin ("p"), else the member's own contact ("k"). */
 export interface ClayTarget {

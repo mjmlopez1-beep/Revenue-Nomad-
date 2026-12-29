@@ -245,7 +245,7 @@ function LoopHome() {
           {/* Your first reply says these itself while it is on the page. */}
           {day?.reply ? null : <Firsts me={me} pipe={pipe} />}
           {/* Free: facts fellow fractionals added on companies the member knows, Yes or No (ConfirmQueue.tsx). Hidden when there is nothing. */}
-          <Fold name="confirm" title="Confirm facts, earn credits">
+          <Fold name="confirm" title="Confirm facts for credits">
             <ConfirmQueueCard />
           </Fold>
           {/* Your map (lib/grow.ts growTile): the fractionals the member knows, with Build your network, See your map and Find more. */}

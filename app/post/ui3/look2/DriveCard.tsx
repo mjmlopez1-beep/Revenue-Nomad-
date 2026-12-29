@@ -25,7 +25,7 @@ const gaps = monthly.reduce<{ gap: number; n: number }[]>((out, m) => {
 function Income() {
   return (
     <div className="stp-card stp-inc">
-      <b>Your income, next 12 months</b>
+      <b>Your next 12 months</b>
       <div className="stp-sums">
         {([["Committed", committed, "in"], ["Gap to goal", GOAL * 12 - committed, "gap"], ["Your goal", GOAL * 12, ""]] as const).map(([t, n, k]) => (
           <span key={t} className={k}>

@@ -2,7 +2,7 @@
  * Home, the daily loop (owner, Dec 21, 2026): one list a member a day, built on the server (lib/dayList.ts) and drawn as
  * it is. Its sections, in order:
  *
- *   picks     Crystal Ball, "Who to target today": up to three, the ones added today in their places
+ *   picks     Crystal Ball, "Your top signals": up to three, the ones added today in their places
  *   targets   the member's Target deals nothing has been written to yet, today's first, each with its best way in
  *   follow    everything on open deals that needs them, most overdue first
  *   pipeline  the six stages, with the money the member typed and nothing else
@@ -316,15 +316,14 @@ export const PHONE_LOGOS = 4;
 export const targetsHead = (n: number) => `${n0(n)} ${n === 1 ? "target is" : "targets are"} waiting for your first note.`;
 export function followHead(xs: readonly Pick<DayFollow, "late" | "kind">[]): string {
   const n = xs.length;
-  const order = n < 2 ? "" : xs[0].kind === "replied" ? ", replies first" : xs.some((x) => x.late > 0) ? ", most overdue first" : "";
-  return `${n0(n)} ${n === 1 ? "thing needs" : "things need"} you${order}.`;
+  return `${n0(n)} ${n === 1 ? "thing needs" : "things need"} you.`;
 }
-/** "14 companies in play, worth $42K a month." Only what the member typed: some without a value reads "so far", none drops the money. */
+/** "$42K a month in play." Only what the member typed: some without a value reads "so far", none at all counts the companies. */
 export function pipelineHead(p: DayPipeline): string {
   const n = inPlay(p);
   if (!n) return `${cos(wonDeals(p).length)} won.`;
   const v = worth(openStages(p).flatMap((s) => s.deals));
-  return v > 0 ? `${cos(n)} in play, ${openStages(p).some((s) => s.deals.some((x) => x.value === null)) ? `${moneyShort(v)} a month so far` : `worth ${moneyShort(v)} a month`}.` : `${cos(n)} in play.`;
+  return v > 0 ? `${moneyShort(v)} a month in play${openStages(p).some((s) => s.deals.some((x) => x.value === null)) ? " so far" : ""}.` : `${cos(n)} in play.`;
 }
 /** Beside the headline: what the member's won deals still going bring in a month, from their terms. Null with none on file. */
 export const wonWords = (p: DayPipeline): string | null => ((v) => (v > 0 && inPlay(p) ? `${moneyShort(v)} a month won` : null))(worth(wonDeals(p)));

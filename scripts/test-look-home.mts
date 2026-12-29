@@ -148,12 +148,14 @@ try {
     check("the email, the note and the send wait for a company in the pipeline, and each for the one before it", path({}, {}, ["slack", "network", "invite", "explore", "pipeline"]) === null && path({}, { targets: 1 }) === "unlock" && path({}, { targets: 1, mail: true }) === "draft" && path({ drafted: true }, { targets: 1, mail: true }) === "sent" && path({}, { targets: 1 }, ["unlock"]) === "slack" && path({ slack: "slack", network: true, invite: true, explored: true }, { targets: 1 }, ["unlock"]) === null);
     const steps = (over: object, live: object = {}, asks: object | null = { off: [], quiet: false }) => J.journeySteps({ added: 0, started: { note: false, network: false, pipeline: true, ...over }, asks } as Any, new Set(), { targets: 1, ...live } as Any, now);
     const isDone = (j: Any, k: string) => j.steps.find((q: Any) => q.key === k).done;
-    check("an email the member has, or a note already out, needs no unlock", isDone(steps({}, { mail: true }), "unlock") && isDone(steps({ emailFound: true }), "unlock") && isDone(steps({ sent: true }), "unlock") && isDone(steps({}, { sent: 1 }), "unlock") && !isDone(steps({}), "unlock"));
+    check("an email the member has where they write next, or a note already out, needs no unlock; one opened or found elsewhere does", isDone(steps({}, { mail: true }), "unlock") && !isDone(steps({ emailFound: true }), "unlock") && !isDone(J.journeySteps({ added: 0, contactsUnlocked: 2, started: { note: false, network: false, pipeline: true }, asks: { off: [], quiet: false } } as Any, new Set(), { targets: 1, mail: false } as Any, now), "unlock") && isDone(steps({ sent: true }), "unlock") && isDone(steps({}, { sent: 1 }), "unlock") && !isDone(steps({}), "unlock"));
     check("a note written in the old order stays done, and the email is next", isDone(steps({ drafted: true }), "draft") && steps({ drafted: true }).next?.key === "unlock");
     check("while who they know is read the email step says so, and asks nothing", !!SA.nextAsk(steps({}, { mail: null }), { off: [], quiet: false })?.finding && !SA.nextAsk(steps({}), { off: [], quiet: false })?.finding);
     check("the switch off keeps today's order and today's rule", steps({}, {}, null).next?.key === "draft" && !isDone(steps({ sent: true }, { mail: true }, null), "unlock"));
-    const targets = new Set(["c1"]), own: Any = { company: "c1", email: "dana@birchwell.example" }, rec = (cell: object): Any => () => [{ p: { cells: { email: cell } } }];
-    check("the email counts from their own contact there or one open to them, never a locked one or one elsewhere", RM.mailAtAny(targets, () => null, [own]) && RM.mailAtAny(targets, rec({ s: "value", v: "dana@birchwell.example" }), null) && !RM.mailAtAny(targets, rec({ s: "locked" }), [{ ...own, company: "c2" }, { ...own, away: true }, { ...own, email: null }]));
+    const own: Any = { company: "c1", email: "dana@birchwell.example" }, rec = (cell: object): Any => [{ p: { id: "p1", cells: { email: cell } } }];
+    check("the email counts from their own contact there or one open to them, never a locked one or one elsewhere", RM.mailAt("c1", null, [own]) && RM.mailAt("c1", rec({ s: "value", v: "dana@birchwell.example" }), null) && RM.mailAt("c1", rec({ s: "empty" }), null, (id) => (id === "p1" ? "dana@birchwell.example" : null)) && !RM.mailAt("c1", rec({ s: "locked" }), [{ ...own, company: "c2" }, { ...own, away: true }, { ...own, email: null }]));
+    const deal = (company: string, stage = "reach") => ({ company, stage });
+    check("the company they write to next: Day 1's own, else the first open deal on the page, never a closed one", RM.nextCompany("c9", [deal("c1")], () => true) === "c9" && RM.nextCompany("c9", [deal("c0", "lost"), deal("c2"), deal("c1")], (id) => !["c9", "c2"].includes(id)) === "c1" && RM.nextCompany(null, [deal("c1", "won")], () => true) === null);
     check("a day with a Not now asks for nothing more", path({}, {}, ["slack"], true) === null && A.asksOf({ slack: iso(now) }, now).quiet && !A.asksOf({ slack: iso(now - 2 * DAY) }, now).quiet);
     const setup = (more: object, live: object = {}) => J.journeySteps({ added: 0, setupLater: true, asks: { off: [], quiet: false }, started: { note: false, network: false }, ...more } as Any, new Set(), live as Any, now);
     check("set-up's three screens each have their own card, by where the member left it", setup({}).next?.key === "start" && setup({ draft: { step: 1 } }).next?.key === "work" && setup({ draft: { step: 1 } }, { setupAt: "review" }).next?.key === "check" && SA.nextAsk(setup({}), { off: ["setup"], quiet: false })?.key === "slack");
@@ -344,8 +346,9 @@ try {
   const STEPS: [string, object, number, string?][] = [
     ["start", { setupLater: true, draft: null }, 0], ["work", { setupLater: true, draft: { step: 1, clients: [] } }, 1], ["check", { setupLater: true, draft: { step: 1, clients: [] } }, 2, "review"],
     ["slack", upTo(0), 3], ["network", upTo(1), 4], ["invite", upTo(2), 5], ["explore", upTo(3), 6], ["pipeline", upTo(4), 7],
-    ["unlock", { started: { ...upTo(4).started, pipeline: true } }, 8], ["draft", { contactsUnlocked: 1, started: { ...upTo(4).started, pipeline: true } }, 9], ["sent", { contactsUnlocked: 1, started: { ...upTo(4).started, pipeline: true, drafted: true } }, 10],
+    ["unlock", { started: { ...upTo(4).started, pipeline: true } }, 8], ["draft", { started: { ...upTo(4).started, pipeline: true } }, 9], ["sent", { started: { ...upTo(4).started, pipeline: true, drafted: true } }, 10],
   ];
+  const mailWas: string[] = [];
   const atStep = async (w: number, key: string, me: object, left?: string) => {
     // The last three are about a company in the pipeline: the member who has one.
     const k: Who = ["unlock", "draft", "sent"].includes(key) ? "NEW" : "DAY1";
@@ -356,11 +359,25 @@ try {
     await ctx.route(/^https?:\/\/(?!localhost|127\.0\.0\.1)/, (r) => r.abort());
     await ctx.route(/\/api\/visitors\/mine\?home=1/, (r) => r.fulfill({ json: answer({}) }));
     await ctx.route(/\/api\/integrations\/google\/drive/, (r) => r.fulfill({ json: { view: { on: true, ready: true, ask: true, connected: false, files: [], found: [], clients: [] } } }));
+    // Their own contact's email: at the company they write to next for the note and the send, at another company for the email step.
+    let view: Any = null, deals: Any[] = [];
+    await ctx.route(/\/api\/paths\?known=1/, async (r) => {
+      const next = view && RM.nextCompany(view.me.day1?.company, deals, (id) => view.companies.some((c: Any) => c.id === id));
+      const other = view?.companies.find((c: Any) => c.id !== next)?.id;
+      const a = await r.fetch();
+      const j = await a.json().catch(() => null);
+      if (!next || !other || !j?.known) return r.fulfill({ response: a });
+      const at = key === "unlock" ? other : next;
+      mailWas.push(`${key} ${at === next ? "next" : "other"}`);
+      return r.fulfill({ response: a, json: { known: { ...j.known, people: [...j.known.people, { key: "k_made", name: "Renee Oduya", title: "CEO", email: "renee@birchwell.example", company: at, src: ["csv"], warmth: null, why: "In your contacts", last: null, lastKind: null, profile: null, record: null, member: null, away: false }] } } });
+    });
     await ctx.route(/\/api\/table/, async (r) => {
       if (r.request().method() !== "GET") return r.continue();
       const a = await r.fetch();
       const j = await a.json().catch(() => null);
+      if (/pipeline=1/.test(r.request().url())) deals = (j?.view ?? j)?.entries ?? [];
       if (!j?.me?.asks) return r.fulfill({ response: a });
+      view = j;
       Object.assign(j.me, { setupLater: undefined, draft: null, invited: 0, contactsUnlocked: 0, asks: { off: [], quiet: false }, ...me });
       return r.fulfill({ response: a, json: j });
     });
@@ -408,6 +425,7 @@ try {
       }
       await p.context().close();
     }
+  check("the email step stays open with an email somewhere else, and is done with one where they write next", ["unlock other", "draft next", "sent next"].every((q) => mailWas.includes(q)), mailWas);
   // Every step done or put away: Analyze Google Drive, before the Proof page and the website.
   const stepsOff = { asks: { off: [...A.STEP_ASKS], quiet: false } };
   for (const w of [1440, 390]) {

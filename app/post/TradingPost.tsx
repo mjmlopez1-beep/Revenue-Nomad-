@@ -125,7 +125,8 @@ import { useAddingTargets, usePipeline } from "./pipelineStore";
 import { useNetwork } from "./network/useNetwork"; // [google network]
 import { googleAdded } from "./network/googleAdded";
 import { useKnown, usePaths } from "./network/usePaths";
-import { mailAtAny } from "./recipientModel";
+import { clayValueOf, useClay } from "./clayClient";
+import { mailAt, nextCompany } from "./recipientModel";
 import "./post.css";
 import "./contactUnlock.css";
 
@@ -3053,14 +3054,18 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   const journeyNet = !!(journeyPaths?.linkedin || journeyPaths?.csv) || (!!network?.google && network.google.status !== "reconnect");
   // Notes marked sent, as the pipeline holds them (Mark as sent answers with it): the draft step ticks at once, no reload.
   const journeySent = journeyPipe ? journeyPipe.entries.filter((e) => !!e.dates.sent).length : null;
-  // The email step on Home (RN_LOOK_HOME): an email they have already for someone at a company in their pipeline. Read only while that step is open.
-  const mailAsked = !!me.asks && !!journeyPipe?.entries.length && !journeySent && !me.contactsUnlocked && !me.started?.emailFound;
+  // The email step on Home (RN_LOOK_HOME): an email they have already for someone at the company they write to next. Read only while that step is open.
+  const writeNext = nextCompany(me.day1?.company, journeyPipe?.entries ?? [], (id) => byId.has(id));
+  const mailAsked = !!me.asks && !!writeNext && !journeySent;
   const journeyKnown = useKnown(mailAsked);
+  const clayAsked = mailAsked && !!me.started?.emailFound;
+  const journeyClay = useClay(clayAsked);
   const journeyMail = useMemo(() => {
     if (!mailAsked) return false;
-    const ids = new Set(journeyPipe!.entries.map((e) => e.company));
-    return mailAtAny(ids, (id) => byId.get(id)?.people, journeyKnown.known?.people) || (journeyKnown.known || journeyKnown.off || journeyKnown.failed ? false : null);
-  }, [mailAsked, journeyPipe, byId, journeyKnown]);
+    if (mailAt(writeNext!, byId.get(writeNext!)?.people, journeyKnown.known?.people, (p) => clayValueOf(journeyClay.mine, "p", p, "email"))) return true;
+    const read = (journeyKnown.known || journeyKnown.off || journeyKnown.failed) && (!clayAsked || journeyClay.status || journeyClay.failed);
+    return read ? false : null;
+  }, [mailAsked, writeNext, byId, journeyKnown, clayAsked, journeyClay]);
   // What the network brought in, for the network step's result: real counts only (Google's people at companies on Merlin,
   // the files' rows, and the companies with a warm way in).
   const journeyNetCounts = useMemo(
@@ -3565,9 +3570,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     // Explore a company you have a warm way into: Home's Day 1 list of them.
     if (k === "explore") return ui3 ? openShellPage("today") : openShellPage("warm" as ShellPage);
     // Steps 4 to 7 happen on Day 1's company (the warm way in the member explored first), else an open target, else Warm Paths.
-    const open = (journeyPipe?.entries ?? []).filter((e) => ["reach", "sent", "replied", "meeting", "proposal"].includes(e.stage) && byId.has(e.company));
-    const day1 = me.day1?.company && byId.has(me.day1.company) ? me.day1.company : null;
-    const target = day1 ?? open[0]?.company ?? null;
+    const target = writeNext;
     if (target) {
       if (ui3) setCompanyIntent(target, "day1");
       return openCompany(target);
