@@ -134,4 +134,10 @@
   .ui3.ui3 .cx3 .cx3-setup .bi-btn { width: 100%; min-height: 44px; }
   .ui3 .cx3-mates > li > .cx3-p { flex: 1 1 60%; }
   .ui3.ui3 .cx3 .cx3-rows > li > .bi-btn { min-height: 44px; }
+  /* A thumb's 44 on what is drawn smaller. The room is taken back around it, so nothing moves. */
+  .ui3.ui3 .cx3-pods .cx3-podname button { min-height: 44px; margin-block: -6px; }
+  .ui3.ui3 .cx3-pods button.cx3-stk { min-height: 44px; margin-block: -2px; }
+  .ui3.ui3 .cx3-pods .bi-lk { min-height: 44px; margin-block: -6px; }
+  .ui3.ui3 .cx3-pods .cx3-dots { height: 44px; margin-block: -8px; }
+  .ui3.ui3 .cx3-pods .cx3-bc .cx3-bc-n { min-height: 44px; margin-top: 4px; }
 }
