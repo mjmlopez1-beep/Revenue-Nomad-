@@ -27,6 +27,7 @@ import { stringifySliced } from "./stateCopy";
 import { afterPurge } from "./account";
 import { forgetGranolaIn } from "./granola";
 import { forgetClayIn } from "./clay";
+import { forgetSiteIn } from "./site/store";
 import { forgetFathomIn } from "./calls/fathom";
 import { forgetCompany as forgetCompanyNotes } from "./companyNotes";
 import { forgetCompanyEvidence } from "./evidence/types";
@@ -288,6 +289,8 @@ async function run(): Promise<CleanupMark | null> {
         const before = d.conversations?.length ?? 0;
         forgetGranolaIn(d, id);
         forgetClayIn(d, id);
+        // Their website's connection (lib/site): Merlin's code taken out there and its access ended.
+        forgetSiteIn(d, id);
         forgetFathomIn(d, id);
         const nowIso = new Date().toISOString();
         const out = T.purgeMember(d, seedD, id, nowIso);

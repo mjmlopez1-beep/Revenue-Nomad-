@@ -139,7 +139,7 @@ export interface Around {
 /** `host`: the member's own address, once its record is checked (./domains.ts). */
 export const aroundOf = (slug: string, root: string, host?: string): Around => (host ? { home: `https://${host}`, under: "" } : { home: `${root}${memberPath(slug)}`, under: memberPath(slug) });
 /** Their own address, once it is theirs and opens. */
-const ownHost = (b: ProofBook | undefined) => (proofDomainsOn() && b?.host?.okAt ? b.host.name : undefined);
+export const ownHostOf = (b: ProofBook | undefined) => (proofDomainsOn() && b?.host?.okAt ? b.host.name : undefined);
 const homeUnder = (w: Around) => w.under || "/";
 const pageUnder = (w: Around, p: CasePub | null) => (p ? `${w.under}/${p.slug}` : w.under);
 const urlOf = (w: Around, p: CasePub) => `${w.home}/${p.slug}`;
@@ -225,7 +225,7 @@ export async function proofView(token: string | null, o: { origin?: string } = {
 }
 function viewOf(s: State, me: Member, root: string, nowMs: number): ProofView {
   const b = bookIn(s, me.id);
-  const w = aroundOf(b?.slug ?? "", root, ownHost(b));
+  const w = aroundOf(b?.slug ?? "", root, ownHostOf(b));
   const mail = (me.email ?? "").split("@")[1] ?? "";
   const up = b ? upIn(s, me.id, b, nowMs) : [];
   const h = b?.home;
@@ -241,7 +241,7 @@ function viewOf(s: State, me: Member, root: string, nowMs: number): ProofView {
     no: b?.no ?? [],
     leads: proofLeadsOn() || b?.leads?.length ? { n: b?.leads?.length ?? 0, open: (b?.leads ?? []).filter((l) => !l.done).length } : null,
     seen: recordsOn(),
-    own: proofDomainsOn() ? { host: ownHost(b) ?? null } : null,
+    own: proofDomainsOn() ? { host: ownHostOf(b) ?? null } : null,
     reviews: h?.rn?.count ?? ((r) => (rnLinkOn() && r?.found && !r.mine && r.data?.profileUrl ? (r.data.reviews ?? null) : null))(s.rnlink?.[me.id]),
   };
 }
@@ -430,7 +430,7 @@ export async function pageAt(member: unknown, c: unknown, o: Where = {}, nowMs =
   if (!f) return null;
   const w = aroundOf(f.slug, base(o.origin), o.host);
   // One address for one page: with an address of their own, Merlin's leads there.
-  const own = o.host ? undefined : ownHost(f.b);
+  const own = o.host ? undefined : ownHostOf(f.b);
   if (own) return { page: null, url: ((x) => (f.p ? urlOf(x, f.p) : x.home))(aroundOf(f.slug, "", own)), picture: "" };
   const page = f.p ? caseHtml(seed, s, f.m, f.p, w, { nowMs, seen: o.seen }) : homeHtml(seed, s, f.m, w, { nowMs, seen: o.seen });
   const url = f.p ? urlOf(w, f.p) : w.home;

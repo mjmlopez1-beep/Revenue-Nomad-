@@ -3,6 +3,7 @@
  * never in admin, another member's view, the export, an email or a log. Closing the account deletes all of it.
  */
 import type { EvidenceCase } from "../evidence/types";
+import type { SiteConn } from "../site/types";
 import type { Lead } from "../visitors/lead";
 
 export const LETTERS = [
@@ -113,8 +114,8 @@ export interface HomePub {
   held?: true;
 }
 
-/** What Merlin offers beside the pages: the Proof page, and the Talk button. */
-export const OFFERS = ["home", "talk"] as const;
+/** What Merlin offers beside the pages: the Proof page, the Talk button, and Case studies in their website's menu. */
+export const OFFERS = ["home", "talk", "site"] as const;
 export type Offer = (typeof OFFERS)[number];
 export interface ProofBook {
   /** /proof/<slug>: fixed at the first publish. */
@@ -129,6 +130,8 @@ export interface ProofBook {
   /** Newest first. Never behind a plan. */
   leads?: StoredLead[];
   host?: OwnHost;
+  /** Their website, connected (lib/site). */
+  site?: SiteConn;
   /** Case study addresses given up (./address.ts spent). */
   spent: string[];
 }

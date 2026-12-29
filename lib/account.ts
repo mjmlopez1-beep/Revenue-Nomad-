@@ -24,6 +24,7 @@ import { publicBase } from "./links";
 import { billingLive } from "./plan";
 import { forgetGranolaIn } from "./granola";
 import { forgetClayIn } from "./clay";
+import { forgetSiteIn } from "./site/store";
 import { forgetFathomIn } from "./calls/fathom";
 import { isLeavingReason } from "./leaving";
 import { readOf } from "./cow";
@@ -153,6 +154,8 @@ export async function closeAccount(
     forgetGranolaIn(s, id);
     // A Clay connection and what the member's Clay found (lib/clay) too: tokens revoked at Clay.
     forgetClayIn(s, id);
+    // Their website's connection (lib/site): Merlin's code taken out there and its access ended.
+    forgetSiteIn(s, id);
     // A Fathom key (lib/calls/fathom.ts) too.
     forgetFathomIn(s, id);
     const sub = s.billing?.members[id];

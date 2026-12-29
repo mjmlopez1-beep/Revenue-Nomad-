@@ -1,0 +1,310 @@
+/**
+ * Case studies in the menu of a member's own website (RN_SITE_CONNECT; owner, Dec 29, 2026): one yes at their builder, one press to
+ * publish, and a real look at the public website before Merlin says it is there. Every builder is one file (./webflow.ts); this file
+ * knows none of them.
+ *
+ *   start -> yes page -> finish -> (pick a website) -> put -> publish, or later -> look -> on the website
+ *
+ * A builder is asked nothing inside a change of the state. Whatever comes back is kept only while the same connection stands.
+ */
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { registrable } from "../about/fetch";
+import { EvidenceProblem } from "../evidence/types";
+import { caseParts } from "../evidence/store";
+import { seal, unseal } from "../google/crypto";
+import { publicBase } from "../links";
+import { parseOwn } from "../ownKeys";
+import { aroundOf, ownHostOf } from "../proof/store";
+import { bookIn } from "../proof/core";
+import { loadSeed, loadState, tableInternals as T, type State } from "../table";
+import { visitorSitesOn } from "../visitors/env";
+import { siteLine } from "../visitors/script";
+import { siteConnectOn, siteLet } from "./flag";
+import { OUTCOMES, type Outcome } from "./menuScript";
+import { CONNECTS, SiteProblem, type BuilderKey, type SiteBuilder, type SiteConn, type SiteRef } from "./types";
+import { webflow } from "./webflow";
+
+const BUILDERS: Record<BuilderKey, SiteBuilder> = { webflow };
+export const COOKIE = "rn_site";
+export const COOKIE_PATH = "/api/integrations";
+export const STATE_MS = 10 * 60_000;
+const LOOK_MS = 30 * 60_000;
+const iso = (ms: number) => new Date(ms).toISOString();
+const hash = (x: string) => createHash("sha256").update(`rn-site:${x}`).digest("hex");
+const same = (a: string, b: string) => ((x, y) => x.length === y.length && timingSafeEqual(x, y))(Buffer.from(a), Buffer.from(b));
+const builderOf = (k: unknown): SiteBuilder | null => ((x) => (x ? BUILDERS[x] : null))(CONNECTS.find((c) => c === k));
+const root = (origin: string) => (publicBase() ?? origin).replace(/\/$/, "");
+const backAt = (b: SiteBuilder, origin: string) => `${root(origin)}/api/integrations/${b.key}/callback`;
+
+export interface SiteView {
+  /** The builders Merlin can connect today. */
+  can: { key: BuilderKey; name: string }[];
+  /** Null: not connected. */
+  at: null | {
+    builder: { key: BuilderKey; name: string };
+    /** "pick": several websites. "add": nothing is there yet. "publish": it waits for a publish. "look": published, not seen yet. "on": seen. "hand": Merlin's link didn't fit. */
+    step: "pick" | "add" | "publish" | "look" | "on" | "hand";
+    sites?: { id: string; name: string; url: string }[];
+    url?: string;
+    /** Why it is theirs to do by hand. */
+    why?: Outcome;
+    /** Who visits is counted too. */
+    track: boolean;
+    /** The link leads to an address that is not theirs any more. */
+    old?: true;
+  };
+  /** Where the menu link leads. */
+  link: string;
+}
+/** Seen in the menu by the public website itself. */
+const seen = (c: SiteConn) => c.saw?.r === "added" || c.saw?.r === "there";
+function viewOf(s: State, memberId: string, origin: string): SiteView {
+  const b = bookIn(s, memberId);
+  const c = b?.site;
+  const link = b?.home?.on && b.slug ? aroundOf(b.slug, root(origin), ownHostOf(b)).home : "";
+  const x = c && builderOf(c.builder);
+  return {
+    can: CONNECTS.filter((k) => BUILDERS[k].ready()).map((k) => ({ key: k, name: BUILDERS[k].name })),
+    link,
+    at: !c || !x ? null : {
+      builder: { key: x.key, name: x.name },
+      step: !c.site ? "pick" : !c.put ? "add" : c.saw && !seen(c) ? "hand" : c.saw ? "on" : c.upAt ? "look" : "publish",
+      ...(!c.site && c.pick ? { sites: c.pick.map(({ id, name, url }) => ({ id, name, url })) } : {}),
+      ...(c.site ? { url: c.site.url } : {}),
+      ...(c.saw && !seen(c) ? { why: c.saw.r } : {}),
+      track: !!c.put?.track,
+      ...(c.put && link && c.put.url !== link ? { old: true as const } : {}),
+    },
+  };
+}
+async function mine(token: string | null) {
+  if (!siteConnectOn()) throw new EvidenceProblem("Not found.", 404);
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const me = caseParts.meOf(seed, s, token);
+  return { s, me, b: bookIn(s, me.id) };
+}
+export async function siteView(token: string | null, origin: string): Promise<SiteView> {
+  const { s, me } = await mine(token);
+  return viewOf(s, me.id, origin);
+}
+
+/** What went wrong at a builder, in the member's words. */
+function said(e: unknown, name: string): EvidenceProblem {
+  const why = e instanceof SiteProblem ? e.why : "down";
+  const [m, status] = ({
+    plan: [`Your ${name} plan doesn’t allow this.`, 402],
+    key: [`${name} ended the connection. Connect it again.`, 401],
+    busy: [`${name} allows one publish a minute. Try again in a minute.`, 429],
+    refused: [`${name} didn’t allow this.`, 409],
+    down: [`${name} didn’t answer. Try again in a minute.`, 503],
+  } as const)[why];
+  return Object.assign(new EvidenceProblem(m, status === 401 ? 409 : status), { why });
+}
+/** Asks a builder outside the state, then keeps what came of it while the connection is still the same one. */
+async function withSite(token: string | null, origin: string, work: (c: SiteConn & { site: SiteRef }, x: SiteBuilder, key: string, link: string, memberId: string) => Promise<(c: SiteConn) => void>): Promise<SiteView> {
+  const { s, me, b } = await mine(token);
+  const c = b?.site;
+  const x = c && builderOf(c.builder);
+  if (!c || !x || !c.site) throw new EvidenceProblem("Connect your website first.", 409);
+  const key = unseal(c.keys);
+  let keep: ((c: SiteConn) => void) | null = null;
+  try {
+    if (!key) throw new SiteProblem("key");
+    keep = await work(c as SiteConn & { site: SiteRef }, x, key, viewOf(s, me.id, origin).link, me.id);
+  } catch (e) {
+    if (e instanceof EvidenceProblem) throw e;
+    // The key is no good: it goes, and the member connects again.
+    if (e instanceof SiteProblem && e.why === "key") await T.mutate((d) => void ((y) => y?.site?.keys === c.keys && delete y.site)(bookIn(d, me.id)));
+    throw said(e, x.name);
+  }
+  return T.mutate((d) => {
+    const y = bookIn(d, me.id);
+    if (y?.site?.keys === c.keys) keep!(y.site);
+    return viewOf(d, me.id, origin);
+  });
+}
+
+/* ---------- the yes ---------- */
+
+export async function startSite(token: string | null, builder: unknown, origin: string, nowMs = Date.now()): Promise<{ url: string; cookie: string }> {
+  const { me, b } = await mine(token);
+  const x = builderOf(builder);
+  if (!x?.ready()) throw new EvidenceProblem("Merlin can’t connect that website yet.", 503);
+  if (!b?.home?.on) throw new EvidenceProblem("Publish your Proof page first.", 409);
+  const state = randomBytes(24).toString("base64url");
+  return { url: x.ask({ state, back: backAt(x, origin) }), cookie: seal(JSON.stringify({ s: state, m: me.id, t: hash(token ?? ""), b: x.key, x: nowMs + STATE_MS })) };
+}
+const g = globalThis as typeof globalThis & { __rnSiteUsed?: Map<string, number> };
+const used = (g.__rnSiteUsed ??= new Map<string, number>());
+/** The state came back to the browser, the session and the member it was made for, in time, once. */
+function stateOk(cookie: string | null, raw: string | null, token: string, memberId: string, builder: string, nowMs: number): boolean {
+  let j: { s?: unknown; m?: unknown; t?: unknown; b?: unknown; x?: unknown } | null = null;
+  try {
+    j = parseOwn(unseal(cookie) ?? "null");
+  } catch {
+    return false;
+  }
+  if (!j || !raw || raw.length > 200 || typeof j.s !== "string" || !same(j.s, raw)) return false;
+  for (const [k, till] of used) if (till <= nowMs) used.delete(k);
+  if (used.has(hash(raw))) return false;
+  used.set(hash(raw), nowMs + STATE_MS);
+  return typeof j.x === "number" && j.x > nowMs && j.m === memberId && j.t === hash(token) && j.b === builder;
+}
+export type Back = "connected" | "denied" | "failed";
+export async function finishSite(token: string | null, builder: string, q: URLSearchParams, cookie: string | null, origin: string, nowMs = Date.now()): Promise<Back> {
+  const x = builderOf(builder);
+  if (!siteConnectOn() || !x?.ready() || !token) return "failed";
+  const { me } = await mine(token);
+  if (!stateOk(cookie, q.get("state"), token, me.id, x.key, nowMs)) return "failed";
+  if (q.get("error")) return "denied";
+  try {
+    const key = await x.keys(q, backAt(x, origin));
+    if (!key) return "failed";
+    const own = registrable(new URL(publicBase() ?? "https://merlin.revenuenomad.com").hostname);
+    const sites = (await x.sites(key)).filter((r) => siteLet(r.hosts) && !r.hosts.some((h) => registrable(h) === own));
+    if (!sites.length) {
+      await x.end(key);
+      return "failed";
+    }
+    let was: SiteConn | undefined;
+    const kept = await T.mutate((d) => {
+      const b = bookIn(d, me.id);
+      if (!b?.home?.on) return false;
+      const theirs = b.company?.site;
+      const one = sites.length === 1 ? sites[0] : sites.find((r) => theirs && r.hosts.some((h) => h === theirs || h === `www.${theirs}`));
+      was = b.site;
+      // The same website again keeps what is known of it.
+      const kin = one && was?.site?.id === one.id ? { put: was.put, upAt: was.upAt, saw: was.saw } : {};
+      b.site = { builder: x.key, keys: seal(key), at: iso(nowMs), ...(one ? { site: one, ...kin } : { pick: sites }) };
+      return true;
+    });
+    const old = was && unseal(was.keys);
+    if (!kept || (old && old !== key)) await x.end(kept ? old! : key);
+    return kept ? "connected" : "failed";
+  } catch (e) {
+    if (!(e instanceof SiteProblem)) throw e;
+    return "failed";
+  }
+}
+export async function pickSite(token: string | null, id: unknown, origin: string): Promise<SiteView> {
+  const { me } = await mine(token);
+  return T.mutate((d) => {
+    const c = bookIn(d, me.id)?.site;
+    const one = c?.pick?.find((r) => r.id === id);
+    if (!c || !one) throw new EvidenceProblem("Pick a website from the list.");
+    c.site = one;
+    delete c.pick;
+    return viewOf(d, me.id, origin);
+  });
+}
+
+/* ---------- the link ---------- */
+
+/** The line that says who visits, where the member's visits are counted and this website is theirs to count. Never a reason to stop. */
+async function lineFor(memberId: string, site: SiteRef, origin: string): Promise<{ key: string; line: string } | null> {
+  if (!visitorSitesOn()) return null;
+  try {
+    const r = await (await import("../visitors/store")).addWebsite(memberId, new URL(site.url).hostname);
+    return r.ok ? { key: r.key, line: siteLine(origin, r.key) } : null;
+  } catch {
+    return null;
+  }
+}
+/** The menu link and the line go to the builder. Nothing is public yet. */
+export const putSite = (token: string | null, origin: string): Promise<SiteView> =>
+  withSite(token, origin, async (c, x, key, link, memberId) => {
+    if (!link) throw new EvidenceProblem("Publish your Proof page first.", 409);
+    const l = await lineFor(memberId, c.site, root(origin));
+    const marks = await x.put(key, c.site, { url: link, origin: root(origin), line: l?.line ?? null });
+    return (d) => {
+      d.put = { url: link, marks, ...(l ? { track: l.key } : {}) };
+      delete d.saw;
+      delete d.upAt;
+      delete d.later;
+      delete d.look;
+    };
+  });
+/** The member pressed "Publish my website". Nothing else calls a builder's publish but `offSite`, which is a press too. */
+export const publishSite = (token: string | null, origin: string, nowMs = Date.now()): Promise<SiteView> =>
+  withSite(token, origin, async (c, x, key) => {
+    if (!c.put) throw new EvidenceProblem("Connect your website first.", 409);
+    await x.publish(key, c.site);
+    return (d) => {
+      d.upAt = iso(nowMs);
+      delete d.later;
+      delete d.saw;
+    };
+  });
+export const laterSite = (token: string | null, origin: string): Promise<SiteView> => withSite(token, origin, async () => (d) => void (d.upAt || (d.later = true)));
+
+/* ---------- the look ---------- */
+
+/** An address to open on their website: the code after the # makes the script say what it did, for 30 minutes. */
+export async function lookSite(token: string | null, origin: string, nowMs = Date.now()): Promise<{ open: string }> {
+  const { me } = await mine(token);
+  const code = randomBytes(24).toString("base64url");
+  return T.mutate((d) => {
+    const c = bookIn(d, me.id)?.site;
+    if (!c?.site || !c.put) throw new EvidenceProblem("Connect your website first.", 409);
+    c.look = { h: hash(code), at: iso(nowMs) };
+    return { open: `${c.site.url}/#merlin=${code}` };
+  });
+}
+/** The website's own page says what the script did. Anyone may call this: only the code, made for one member and used once, says whose it is. */
+export async function seenSite(raw: { c?: unknown; r?: unknown; v?: unknown } | null, nowMs = Date.now()): Promise<boolean> {
+  const r = OUTCOMES.find((o) => o === raw?.r);
+  if (!siteConnectOn() || !r || typeof raw?.c !== "string" || !/^[\w-]{20,64}$/.test(raw.c)) return false;
+  const h = hash(raw.c);
+  const live = (c: SiteConn | undefined) => !!c?.look && c.look.h === h && nowMs - Date.parse(c.look.at) < LOOK_MS;
+  if (!Object.values((await loadState()).proof?.by ?? {}).some((b) => live(b.site))) return false;
+  return T.mutate((d) => {
+    const c = Object.values(d.proof?.by ?? {}).find((b) => live(b.site))?.site;
+    if (!c) return false;
+    delete c.look;
+    // In the page but nowhere to be seen: the menu had no place for it.
+    c.saw = { r: r === "added" && raw.v !== true ? "none" : r, at: iso(nowMs) };
+    return true;
+  });
+}
+
+/* ---------- the way out ---------- */
+
+/** "Take it off": what Merlin added goes, the website is published without it, and Merlin's access ends. */
+export async function offSite(token: string | null, origin: string): Promise<SiteView> {
+  const { me, b } = await mine(token);
+  const c = b?.site;
+  const x = c && builderOf(c.builder);
+  const key = c && unseal(c.keys);
+  if (c && x && key) {
+    try {
+      if (c.site && c.put) {
+        await x.takeOut(key, c.site);
+        // Public only once it was published.
+        if (c.upAt || c.saw || c.later) await x.publish(key, c.site);
+      }
+    } catch (e) {
+      // Without a key there is nothing more Merlin can do there. Anything else is tried again, connected as it was.
+      if (!(e instanceof SiteProblem) || e.why !== "key") throw said(e, x.name);
+    }
+    await x.end(key);
+  }
+  return T.mutate((d) => {
+    const y = bookIn(d, me.id);
+    if (y && c && y.site?.keys === c.keys) delete y.site;
+    return viewOf(d, me.id, origin);
+  });
+}
+/** Account closed, inside the caller's mutate: the keys go now. Merlin's code is taken out and its access ends after. No publish: nobody pressed one. */
+export function forgetSiteIn(s: State, memberId: string): void {
+  const b = bookIn(s, memberId);
+  const c = b?.site;
+  if (!b || !c) return;
+  delete b.site;
+  const x = builderOf(c.builder);
+  const key = unseal(c.keys);
+  if (!x || !key) return;
+  setTimeout(() => void (async () => {
+    if (c.site && c.put) await x.takeOut(key, c.site).catch(() => undefined);
+    await x.end(key);
+  })(), 0);
+}
