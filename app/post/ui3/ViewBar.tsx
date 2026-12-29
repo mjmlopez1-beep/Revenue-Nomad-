@@ -15,9 +15,9 @@ import { backOf, viewsFor } from "./navGroups";
 import { setActHost } from "./viewsAct";
 import type { U3Groups, U3Item } from "./Shell";
 
-export function ViewBar({ groups, current, onNav }: { groups: U3Groups; current: string | null; onNav: (n: NavItem2) => void }) {
+export function ViewBar({ groups, current, onNav, cases }: { groups: U3Groups; current: string | null; onNav: (n: NavItem2) => void; /** Me.cases (navGroups.ts mainKeys). */ cases?: boolean }) {
   const views = viewsFor(current, (k) => groups.all.has(k));
-  const up = backOf(current);
+  const up = backOf(current, cases);
   const back = up ? groups.all.get(up) ?? null : null;
   const on = views.length > 0 || !!back;
   const anchor = useRef<HTMLSpanElement>(null);

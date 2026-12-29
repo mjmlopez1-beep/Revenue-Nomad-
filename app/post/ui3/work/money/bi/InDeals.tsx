@@ -5,15 +5,15 @@ import { aimNumbers, standOf } from "@/lib/moneyAim";
 import { usd } from "../chart";
 import { useMoney } from "../store";
 
-/** "Short from Aug, $7,500 a month": the last cell of the strip of stages. Empty while there is no goal, or no month is short. */
+/** "Gap to goal, $108,000, 12 months short": the last cell of the strip of stages, as on Money. */
 export function ShortCell({ open }: { open: () => void }) {
   const { page } = useMoney();
   const n = page && aimNumbers(page);
-  if (!page || !n) return <div aria-hidden="true" />;
-  if (n.need === null)
+  if (!n) return <div aria-hidden="true" />;
+  if (!n.gap)
     return (
       <div>
-        <small>You need</small>
+        <small>Gap to goal</small>
         <b>
           <button type="button" className="bi-lk" onClick={open}>
             Set your goal
@@ -21,29 +21,15 @@ export function ShortCell({ open }: { open: () => void }) {
         </b>
       </div>
     );
-  if (!n.short)
-    return (
-      <div>
-        <small>Months covered</small>
-        <b>
-          {n.best} of {n.of}
-          <i>best case</i>
-        </b>
-        <div className="bi-bar" aria-hidden="true">
-          <i className="all" />
-        </div>
-      </div>
-    );
   return (
-    <div className="bad">
-      <small>Short {n.short.when}</small>
+    <div className={n.gap.cents ? "bad" : undefined}>
+      <small>Gap to goal</small>
       <b>
-        {n.short.upTo ? "Up to " : ""}
-        {usd(n.short.by)}
-        <i>a month</i>
+        {usd(n.gap.cents)}
+        <i>{n.gap.months === 0 ? "next 12 months" : n.gap.months === 1 ? "1 month short" : `${n.gap.months} months short`}</i>
       </b>
       <div className="bi-bar" aria-hidden="true">
-        <i style={{ width: `${Math.min(100, (n.short.by / n.need) * 100)}%`, background: "#b8432f" }} />
+        <i style={{ width: `${n.goal ? Math.min(100, (n.gap.cents / n.goal) * 100) : 0}%`, background: "#b8432f" }} />
       </div>
     </div>
   );

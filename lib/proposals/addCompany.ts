@@ -2,7 +2,7 @@
  * A client company that isn't on Merlin yet (a small agency, say), added from its website so a
  * proposal can be linked and the pipeline moves when they sign.
  *
- *  - siteName: the website as typed ("sevenfigureagency.com/", "https://www.X.com/about") read as
+ *  - siteName: the website as typed ("birchwellsoftware.com/", "https://www.X.com/about") read as
  *    its host, and the name the site gives itself (og:site_name, else its title), read the way
  *    lib/about reads homepages (robots.txt first, every hop checked) with a short timeout. The
  *    member can change the name.
@@ -45,7 +45,7 @@ function ogSiteName(html: string): string | null {
   }
   return before;
 }
-/** The name a homepage gives itself: og:site_name, else the title's shortest telling part ("Home | Seven Figure Agency" is "Seven Figure Agency"). */
+/** The name a homepage gives itself: og:site_name, else the title's shortest telling part ("Home | Birchwell Software" is "Birchwell Software"). */
 export function nameFromHtml(html: string): string | null {
   const og = ogSiteName(html);
   if (og) return unent(og).trim();
@@ -63,7 +63,7 @@ export function nameFromHtml(html: string): string | null {
 /** The website as its host, and the name its homepage gives, when it can be read in time. */
 export async function siteName(raw: unknown, read: typeof fetchHomepage = fetchHomepage): Promise<{ website: string; name: string | null }> {
   const website = normaliseSite(String(raw ?? ""));
-  if (!website) throw new ProposalProblem("Type its website, like sevenfigureagency.com.");
+  if (!website) throw new ProposalProblem("Type its website, like birchwellsoftware.com.");
   try {
     const page = await read(website, { timeoutMs: SITE_NAME_MS, maxBytes: 200 * 1024 });
     return { website, name: page.ok ? nameFromHtml(page.html) : null };
@@ -76,7 +76,7 @@ export async function siteName(raw: unknown, read: typeof fetchHomepage = fetchH
 export async function addCompanyFor(token: string | null, a: { proposalId?: unknown; name?: unknown; website?: unknown }, origin?: string, nowMs = Date.now()): Promise<{ proposal: ProposalRec | null; companyId: string; name: string; added: boolean }> {
   if (!token) throw new ProposalProblem("You're signed out. Sign in again.", 401);
   const website = normaliseSite(String(a.website ?? ""));
-  if (!website) throw new ProposalProblem("Type its website, like sevenfigureagency.com.");
+  if (!website) throw new ProposalProblem("Type its website, like birchwellsoftware.com.");
   const name = properCase(String(a.name ?? "").replace(/\s+/g, " ").trim()).slice(0, 80);
   if (name.length < 2) throw new ProposalProblem("Type the company's name as it goes by.");
   // On Merlin already, by its website or its exact name: that company.

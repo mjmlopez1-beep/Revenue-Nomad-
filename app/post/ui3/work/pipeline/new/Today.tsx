@@ -63,7 +63,7 @@ export function TaskList({ cards, all, onAll, of, grid }: { cards: readonly Toda
   const h = useHost();
   const shown = all ? cards : cards.slice(0, TODAY_SHOWS);
   const next = cards.length ? null : nextUp(h.deals, h.x);
-  const un = uncountedOf(h.deals, h.x.today, h.money);
+  const un = uncountedOf(h.deals, h.x.today);
   /** The shared card is as tall as its deals: it stands beside the next two, one over the other. */
   const wide = grid && shown[0]?.recs ? shown.slice(0, 3) : null;
   const put = (k: TodayCard) => <TaskCard key={k.key} card={k} grid={grid} of={of?.key === k.key ? of.t : null} />;
@@ -93,7 +93,6 @@ export function TaskList({ cards, all, onAll, of, grid }: { cards: readonly Toda
       )}
       {un && (
         <div className="pn-after">
-          <span>{un.text}</span>
           <button type="button" className="pn-link" onClick={() => (un.recs.length === 1 ? h.sheet({ k: "terms", id: un.recs[0].id }) : h.sheet({ k: "uncounted" }))}>
             {un.button}
           </button>

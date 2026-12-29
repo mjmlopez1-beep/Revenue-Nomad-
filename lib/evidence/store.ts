@@ -17,6 +17,7 @@
 import { askWords, saidYes, saysWho, yesNow } from "../policy/yeses";
 import { randomBytes } from "crypto";
 import { asPrinted } from "./printed";
+import { forCaller } from "./forCaller";
 import { loadSeed, loadState, memberByToken, storyProofOf, tableInternals as T, viewPatch, type Member, type Seed, type State } from "../table";
 import { FUNCTIONS, currentValue } from "../tableFields";
 import { toStandard } from "../industryMap";
@@ -33,6 +34,17 @@ import { caseMotionOf, rankCases, scoreCase, type CompanyFacts } from "./match";
 import { closestCase, type ClosestProof, type ProofCase } from "./closest";
 import { allTags, cleanTags, fitTags, suggestTags } from "./tags";
 import { nameMayShow } from "../california";
+import { pulseCaseOn, pulseOn, pulseWinsOn } from "../pulse/flags";
+import { pulseViewIn } from "../pulse/store";
+import { winsViewIn } from "../wins/store";
+import { caseDates, plainNumbers, winsOn } from "../wins/caseOf";
+import { casesOn } from "../cases/flag";
+import { nameTyped, readyToName } from "../cases/named";
+import { compose, follow } from "../cases/compose";
+import type { CaseStudy } from "../cases/types";
+import { hideOne } from "../caseShare/store";
+import { hideInDrafts } from "../cases/hide";
+import { rnLinkOn } from "../rnlink/client";
 import { NEEDS_WORDS, caseHasContent, caseReady, shownStatus } from "./quality";
 import { closeTierMonth, closeTierName, closeTierYear } from "../billing/rules";
 import {
@@ -56,6 +68,7 @@ import {
   outcomeLine,
   type CaseAnswers,
   type CaseMatch,
+  type CaseReview,
   type CaseView,
   type EvidenceCase,
   type EvidenceList,
@@ -69,9 +82,9 @@ import {
 
 export { EvidenceProblem };
 
-export const CLOSE_EVIDENCE = `Evidence Bank is on ${closeTierName()}: $${closeTierMonth()} a month, or $${closeTierYear()} a year. Your cases are kept, and come back when you upgrade.`;
+export const CLOSE_EVIDENCE = `Evidence Bank is on ${closeTierName()}: $${closeTierMonth()} a month, or $${closeTierYear()} a year. Your cases come back when you upgrade.`;
 export const AI_OFF_CASE = "Writing with Merlin isn't switched on. Merlin joins your answers into the case instead.";
-export const AI_BUSY_CASE = "Merlin is writing a case for you already. Wait for it, then try the next one.";
+export const AI_BUSY_CASE = "Merlin is still writing your last case.";
 export const LABEL_NAMES = "Keep the client's name out of how it reads while hidden.";
 
 const now = (ms: number) => new Date(ms).toISOString();
@@ -183,8 +196,38 @@ export function quoteOut(c: EvidenceCase): { text: string; by: string } | undefi
   if (!c.quote?.text) return undefined;
   return { text: safeText(c, c.quote.text), by: safeText(c, quoteByOut(c)) };
 }
+/** The client's review behind a case's quote: only while the quote is still theirs, word for word. Edited, it is the member's own quote again. */
+export function reviewOf(c: Pick<EvidenceCase, "quote" | "rn">): CaseReview | null {
+  const r = c.rn?.review;
+  const q = c.quote;
+  return r && q && q.text === r.text && q.by === r.by && q.title === r.title ? r : null;
+}
+/**
+ * A quote said by someone who left the member a review on Revenue Nomad holds only what is public there (RN_CASES): words of that
+ * review, their name and their title as they stand on it. Null when the words are not in it.
+ */
+export function asReviewed<Q extends { text: string; by: string; title: string }>(c: Pick<EvidenceCase, "rn">, q: Q): Q | null {
+  const r = c.rn?.review;
+  const same = (a: string, b: string) => !!a.trim() && a.trim().toLowerCase() === b.trim().toLowerCase();
+  if (!r || !(same(q.by, r.by) || q.text === r.text)) return q;
+  return r.text.includes(q.text) ? { ...q, by: r.by, title: r.title, where: "" } : null;
+}
+/** The numbers a Revenue Nomad case shows big: only while the sentence each stands in is still among the member's words. */
+export const bigOf = (c: Pick<EvidenceCase, "rn" | "answers">) => (c.rn?.big ?? []).filter((b) => c.answers.numbers.includes(b.from));
 /** Usable in proposals, matching and the card: ready, and checked by the member when their agent saved it. */
 export const usable = (c: EvidenceCase) => caseReady(c) && !c.review;
+
+function rnView(c: EvidenceCase): NonNullable<CaseView["rn"]> {
+  const r = reviewOf(c);
+  const o = c.outcomes[0];
+  const b = bigOf(c)[0];
+  return {
+    readAt: c.rn!.readAt,
+    result: o?.before && o.after ? outcomeLine(o) : b ? (b.k.startsWith("first ") ? `First ${b.n} ${b.k.slice(6)}` : `${b.n} ${b.k}`) : "",
+    review: r ? { by: r.by, title: r.title, on: r.on, again: r.again } : null,
+    had: !!c.rn!.had,
+  };
+}
 
 /** A case for its own member's page. `reveal`: the client's name too, for the member's own eye (never through the connector). */
 export function caseView(c: EvidenceCase, reveal = false): CaseView {
@@ -203,7 +246,7 @@ export function caseView(c: EvidenceCase, reveal = false): CaseView {
     fn: c.fn,
     start: c.start,
     end: c.end,
-    dates: datesOf(c.start, c.end),
+    dates: caseDates(c),
     hours: c.hours,
     size: c.size,
     revenue: c.revenue,
@@ -222,6 +265,7 @@ export function caseView(c: EvidenceCase, reveal = false): CaseView {
     review: !!c.review,
     blanks: blanksIn(...caseWords(c)),
     checks: [...(c.checks ?? [])],
+    ...(reveal && c.rn && pulseCaseOn() ? { rn: rnView(c) } : {}),
     text: out(c.text),
     textBy: c.textBy,
     showOnCard: c.showOnCard,
@@ -233,7 +277,7 @@ export function caseView(c: EvidenceCase, reveal = false): CaseView {
 
 /** A ready case as it goes into a proposal or onto a card: the client's name only when named, and nobody who took their name off (./printed.ts). Committed state only. */
 export function proofItem(seed: Seed, s: State, c0: EvidenceCase, match?: CaseMatch): ProofItem {
-  const c = asPrinted(seed, s, c0);
+  const c = asPrinted(seed, s, forCaller(seed, s, c0));
   return {
     caseId: c.id,
     title: safeText(c, c.title),
@@ -308,7 +352,7 @@ function quoteOf(raw: unknown): CaseQuote | undefined {
   const by = line(o.by, L.short);
   const title = line(o.title, L.short);
   const where = line(o.where, L.short);
-  if (/@|https?:\/\//i.test(`${by} ${title}`)) throw new EvidenceProblem("Who said it is a name and a title only, never an email or a link.");
+  if (/@|https?:\/\//i.test(`${by} ${title}`)) throw new EvidenceProblem("Give only a name and a title for who said it.");
   if (!text && !by && !title) return undefined;
   return { text, by, title, where };
 }
@@ -323,7 +367,7 @@ const PATCH_KEYS = ["title", "clientNamed", "clientName", "clientLabel", "role",
 function applyPatch(c: EvidenceCase, p: Record<string, unknown>, nowIso: string): void {
   const has = (k: string) => Object.prototype.hasOwnProperty.call(p, k) && p[k] !== undefined;
   const autoLabel = c.clientLabel === clientLabelOf(c);
-  const before = { named: c.clientNamed, name: c.clientName, label: c.clientLabel, answers: { ...c.answers }, outcomes: JSON.stringify(c.outcomes), took: c.took };
+  const before = { named: c.clientNamed, name: c.clientName, label: c.clientLabel, answers: { ...c.answers }, outcomes: JSON.stringify(c.outcomes), outs: c.outcomes, took: c.took };
   if (has("title")) c.title = line(p.title, L.title);
   if (has("clientNamed")) c.clientNamed = p.clientNamed === true;
   if (has("clientName")) {
@@ -367,7 +411,9 @@ function applyPatch(c: EvidenceCase, p: Record<string, unknown>, nowIso: string)
     else delete c.quote;
   }
   if (has("outcomes")) c.outcomes = outcomesOf(p.outcomes);
-  else if (c.answers.numbers !== before.answers.numbers) c.outcomes = parseOutcomes(c.answers.numbers).outcomes;
+  else if (c.answers.numbers !== before.answers.numbers) c.outcomes = parseOutcomes(plainNumbers(c)).outcomes;
+  // A win's line the member changed is their own words from now on.
+  if (c.wins && !(c.wins = winsOn(c)).length) delete c.wins;
   // How it reads while hidden: Merlin's from the facts until the member writes their own, and never with the name in it.
   if (has("clientLabel")) {
     const l = line(p.clientLabel, L.label);
@@ -386,6 +432,8 @@ function applyPatch(c: EvidenceCase, p: Record<string, unknown>, nowIso: string)
     c.text = caseText(c);
     c.textBy = "template";
   }
+  // The two-page case study (RN_CASES) is drawn from the same answers and numbers: a change here shows there.
+  if (c.page) follow(c, { answers: before.answers, outcomes: before.outs });
   if (!c.title) c.title = draftTitle(c.role, datesOf(c.start, c.end));
   if (has("status")) {
     if (p.status !== "ready" && p.status !== "draft") throw new EvidenceProblem("A case is a draft or ready.");
@@ -441,13 +489,19 @@ const blank = (id: string, nowIso: string): EvidenceCase => ({
 
 const aiState = (s: State, memberId: string) => ({ on: aiConfigured() && T.closeNow(s, memberId), agreed: saysWho(s.evidenceAi?.[memberId]) });
 
+/** Whether the member's Revenue Nomad profile can be read into case studies (their sign-in email's own, or not looked up yet), and when it last was. */
+function rnState(s: State, memberId: string): { can: boolean; readAt: string | null } {
+  const r = s.rnlink?.[memberId];
+  return { can: rnLinkOn() && (!r?.at || (r.found && !r.mine && !!r.data?.profileUrl)), readAt: r?.read?.at ?? null };
+}
+
 /** GET /api/evidence: the member's cases, newest first. Without Close: the words, the link and how many are kept. */
 export async function listEvidence(token: string | null, o: { reveal?: boolean; origin?: string } = {}, nowMs = Date.now()): Promise<EvidenceList> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = meOf(seed, s, token);
   const mine = mineIn(s, me.id);
   const tags = { categories: fitTags().categories.map((c) => c.name), tags: allTags() };
-  const common = { limit: L.cases, tags, problems: [...PROBLEMS], motions: [...CASE_MOTIONS], ai: aiState(s, me.id) };
+  const common = { limit: L.cases, tags, problems: [...PROBLEMS], motions: [...CASE_MOTIONS], ai: aiState(s, me.id), ...(pulseCaseOn() ? { kit: { rn: rnState(s, me.id), ...(pulseWinsOn() && T.closeNow(s, me.id, nowMs) ? { wins: winsViewIn(seed, s, me.id), ...(pulseOn() ? { pulse: pulseViewIn(seed, s, me.id) } : {}) } : {}) } } : {}) };
   if (!T.closeNow(s, me.id, nowMs)) return { canUse: false, plan: CLOSE_EVIDENCE, upgrade: upgradeUrl(base(o.origin), "evidence"), kept: mine.length, cases: [], ...common, tags: { categories: tags.categories, tags: [] }, ai: { on: false, agreed: common.ai.agreed } };
   const earns = earnsIn(seed, s, me, nowMs);
   const cases = [...mine].sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0)).map((c) => ({ ...caseView(c, !!o.reveal), ...(earns.has(c.id) ? { earns: earns.get(c.id)! } : {}) }));
@@ -668,13 +722,13 @@ function applySeatRecord(c: EvidenceCase, seat: SeatRecord): void {
   if (!c.clientName && seat.name) c.clientName = seat.name;
   if (!c.clientSite && seat.site) c.clientSite = seat.site;
   if (seat.role) {
-    if (c.role && normName(c.role) !== normName(seat.role)) checks.push(`Title on record: ${seat.role}, not ${c.role}`);
+    if (c.role && normName(c.role) !== normName(seat.role)) checks.push(`Title on record: ${seat.role} (you gave ${c.role})`);
     c.role = seat.role;
   }
   // One short line each (a card's line is 12 words or fewer): "Start on record: Feb 2024, not Jan 2024".
   const mw = (m: string) => (m === "Ongoing" ? "ongoing" : monthWords(m));
-  if (seat.start && c.start && !sameMonth(c.start, seat.start)) checks.push(`Start on record: ${mw(seat.start)}, not ${mw(c.start)}`);
-  if (seat.end && c.end && !sameMonth(c.end, seat.end)) checks.push(`End on record: ${mw(seat.end)}, not ${mw(c.end)}`);
+  if (seat.start && c.start && !sameMonth(c.start, seat.start)) checks.push(`Start on record: ${mw(seat.start)} (you gave ${mw(c.start)})`);
+  if (seat.end && c.end && !sameMonth(c.end, seat.end)) checks.push(`End on record: ${mw(seat.end)} (you gave ${mw(c.end)})`);
   if (seat.start) c.start = seat.start;
   if (seat.end) c.end = seat.end;
   if (!c.fn && FUNCTIONS.includes(seat.fn)) c.fn = seat.fn;
@@ -700,7 +754,7 @@ function patchOf(input: Record<string, unknown>, agent: string | undefined): { p
 }
 
 /** Save a case: a new one (no id), or changes to one of theirs. Close. `agent`: saved by the member's agent (the connector). */
-export async function saveCase(token: string | null, input: Record<string, unknown>, o: { origin?: string; agent?: string; keepCheck?: boolean } = {}, nowMs = Date.now()): Promise<CaseView> {
+export async function saveCase(token: string | null, input: Record<string, unknown>, o: { origin?: string; agent?: string; keepCheck?: boolean; /** The parts of the two-page case study the member's app gave, already checked (lib/cases/intake.ts, RN_CASES). */ page?: Partial<CaseStudy> } = {}, nowMs = Date.now()): Promise<CaseView> {
   const id = typeof input.id === "string" ? input.id : "";
   const { patch } = patchOf(input, o.agent);
   // An agent's save is checked against the member's seats on Merlin's record (read on the committed state).
@@ -711,10 +765,13 @@ export async function saveCase(token: string | null, input: Record<string, unkno
     if (me0) seats = seatRecordsIn(seed0, s0, me0.id);
   }
   const settle = (work: EvidenceCase) => {
-    if (o.agent === undefined) return;
-    const seat = seatFor(work, seats);
+    if (o.page && casesOn()) work.page = { ...work.page, ...o.page };
+    const seat = o.agent === undefined ? undefined : seatFor(work, seats);
     if (seat) applySeatRecord(work, seat);
+    if (casesOn() && work.quote) work.quote = asReviewed(work, work.quote) ?? { text: work.rn!.review!.text, by: work.rn!.review!.by, title: work.rn!.review!.title, where: "" };
+    if (o.page && casesOn()) compose(work);
   };
+  await readyToName();
   return T.mutate((s, seed) => {
     const me = meOf(seed, s, token);
     gate(s, me.id, nowMs, o.origin);
@@ -730,6 +787,7 @@ export async function saveCase(token: string | null, input: Record<string, unkno
       settle(work);
       markWho(work, o.agent, o.keepCheck);
       mine.push(work);
+      nameTyped(seed, s, me.id, null, work, nowMs);
       return caseView(work, o.agent === undefined);
     }
     // Changed on a copy: a refusal leaves the stored case as it was.
@@ -737,11 +795,22 @@ export async function saveCase(token: string | null, input: Record<string, unkno
     applyPatch(work, patch, now(nowMs));
     settle(work);
     markWho(work, o.agent, o.keepCheck);
+    nameTyped(seed, s, me.id, c, work, nowMs);
     if (!work.quote) delete c.quote;
     if (!work.took) delete c.took;
     if (!work.review) delete c.review;
     if (!work.checks) delete c.checks;
+    if (!work.wins) delete c.wins;
+    if (!work.page) delete c.page;
+    const was = c.clientNamed;
+    const name = c.clientName;
     Object.assign(c, work);
+    // Hidden here, or another client: the old one's color and logo go, and a two-page link's address that named them ends (lib/cases/store.ts nameClient).
+    if (casesOn() && was && (!c.clientNamed || c.clientName !== name)) {
+      if (c.page) (delete c.page.brand, delete c.page.asked);
+      for (const l of s.caseShare?.[me.id] ?? []) if (l.caseId === c.id && l.paper) hideOne(s, l, name, true, nowMs);
+      hideInDrafts(s.proposals, me.id, c.id, { clientName: name, clientSite: c.clientSite, clientLabel: c.clientLabel });
+    }
     return caseView(c, o.agent === undefined);
   });
 }
@@ -873,7 +942,7 @@ export function matchIn(seed: Seed, s: State, memberId: string, companyId: strin
   const facts = companyFactsIn(seed, s, companyId);
   if (!facts) return null;
   const all = mineIn(s, memberId);
-  const ready = all.filter(usable);
+  const ready = all.filter(usable).map((c) => forCaller(seed, s, c));
   return { companyId: T.pubId(companyId), cases: rankCases(ready, facts).map((r) => ({ ...r, title: safeText(ready.find((c) => c.id === r.caseId)!, r.title) })), skipped: all.length - ready.length };
 }
 
@@ -1045,7 +1114,7 @@ export async function writeCase(token: string | null, id: unknown, a: { paste?: 
   if (!budget.open) throw new EvidenceProblem(usedUpWords(nowMs, budget.trial), 402, AI_PACK_LINK);
   // Read here and dropped when this returns. Never logged or kept.
   const paste = cleanAnswer(a.paste, 20_000);
-  if (!paste && !c0.answers.problem && !c0.answers.did && !c0.answers.numbers) throw new EvidenceProblem("Answer a question first, or paste a results email or your notes.");
+  if (!paste && !c0.answers.problem && !c0.answers.did && !c0.answers.numbers) throw new EvidenceProblem("Answer a question first or paste a results email or your notes.");
   if (writing.has(me.id)) throw new EvidenceProblem(AI_BUSY_CASE, 409);
   writing.add(me.id);
   try {
@@ -1131,3 +1200,6 @@ export const tagsFor = (text: string) => suggestTags(text);
 
 /** For tests. */
 export const evidenceInternals = { companyFactsIn, scoreCase, mapsOf };
+
+/** For lib/evidence/fromRn.ts, which writes cases by the same rules. */
+export const caseParts = { allOf, applyPatch, blank, gate, meOf, newId, seatFor, seatRecordsIn };

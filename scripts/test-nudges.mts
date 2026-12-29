@@ -82,6 +82,7 @@ check(
   mergeToastText("Unlocked the seat holder and their role for 1 credit.", "Unlocked Acme for 2 credits."),
 );
 check("one credit each", mergeToastText("Unlocked the company for 1 credit.", "Unlocked the seat holder and their role for 1 credit.") === "Unlocked the company and the seat holder and their role · 2 credits");
+check("the same notice twice in a row is said once", mergeToastText("The win is saved", "The win is saved.") === "The win is saved" && mergeToastText("Saved. Added.", "Added") === "Saved. Added.");
 check("anything else: both sentences, whole", mergeToastText("Saved", "Added to the benchmarks.") === "Saved. Added to the benchmarks.");
 
 console.log(`\n${passed} passed, ${failed} failed`);

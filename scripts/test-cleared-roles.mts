@@ -185,7 +185,7 @@ function world(dir: string, without: boolean, plan: Plan) {
 
 /* ---------- one world, asked as one process (a child of this script) ---------- */
 async function child(dir: string, seed: string, out: string) {
-  Object.assign(process.env, { RN_DATA_DIR: dir, RN_INTEL_SEED: seed, RN_ADMIN_EMAILS: "team@example.com", RN_LOGO_LOOKUP: "off", RN_ID_SECRET: "test-id-secret-not-real", RN_PATHS: "1", RN_GOOGLE: "1", RN_MCP_OPENAI_UNLOCK: "1", NODE_ENV: "test" });
+  Object.assign(process.env, { RN_DATA_DIR: dir, RN_INTEL_SEED: seed, RN_ADMIN_EMAILS: "team@example.com", RN_LOGO_LOOKUP: "off", RN_ID_SECRET: "test-id-secret-not-real", RN_PATHS: "1", RN_GOOGLE: "1", RN_MCP_OPENAI_UNLOCK: "1", RN_CASES: "1", NODE_ENV: "test" });
   if (process.env.CLEARED_PLAN !== "No plans")
     Object.assign(process.env, { RN_BILLING: "1", STRIPE_SECRET_KEY: "sk_test_made_up", STRIPE_WEBHOOK_SECRET: "whsec_made_up", STRIPE_PRICE_MONTH: "a", STRIPE_PRICE_YEAR: "b", STRIPE_PRICE_CLOSE_MONTH: "c", STRIPE_PRICE_CLOSE_YEAR: "d", STRIPE_PRICE_TOPUP: "e", STRIPE_PRICE_AIPACK: "f" });
   for (const k of ["RESEND_API_KEY", "RN_EMAIL_FROM", "RN_REQUIRE_SEED", "RN_BACKUP_S3_ENDPOINT", "RN_ABOUT", "RN_SCAN", "DATABASE_URL"]) delete process.env[k];
@@ -232,6 +232,13 @@ async function child(dir: string, seed: string, out: string) {
   await t.perform("tok-marcus", { type: "pipeline.sent", companyId: pub("c_ald"), channel: "email", mark: true } as never, "https://merlin.example");
   made["note"] = await claude("update_pipeline", { company_id: pub("c_ald"), action: "note", note: NOTE });
   await claude("save_evidence_case", { title: "Pipeline rebuilt", problem: "No steady pipeline.", what_i_did: "Set up one weekly review.", numbers: "Meetings went from 4 to 9 a month." });
+  // A ready case study about Larkfield, whose size Merlin filled in from the listing ChatGPT is not given.
+  await T.mutate((s) => {
+    const list = s.evidence!.m1;
+    const size = s.values["c_lar.employees"] ? "501–1,000" : "";
+    list.push({ ...structuredClone(list[0]), id: "ev_larkfieldmadeup", title: "Win rate went from 18% to 31%", companyId: "c_lar", clientName: "Larkfield Energy", clientLabel: size ? "A SaaS company, 501 to 1,000 people" : "A SaaS company", industry: "SaaS", size, revenue: "", status: "ready", answers: { problem: "Founders closed every deal and nobody trusted the forecast.", did: "I wrote the sales process and coached the team every week.", numbers: "Win rate went from 18% to 31%." }, text: size ? "The client: a SaaS company, 501 to 1,000 people." : "The client: a SaaS company.", outcomes: [{ k: "Win rate", before: "18%", after: "31%" }] });
+    delete list[1].review;
+  });
   const calls: [string, string, Record<string, unknown>?][] = [
     ["search_companies", "search_companies", { limit: 25 }],
     ["search_companies, Sales", "search_companies", { function: "Sales", limit: 25 }],
@@ -254,6 +261,7 @@ async function child(dir: string, seed: string, out: string) {
     ["list_peers", "list_peers"],
     ["leads_passed_to_me", "leads_passed_to_me"],
     ["list_evidence", "list_evidence"],
+    ["case_study_steps", "case_study_steps"],
   ];
   for (const [id, name] of COS)
     calls.push(
@@ -480,6 +488,8 @@ function read(plan: Plan) {
   for (const k of ["list_open_roles", "find_clients", "get_company, Alderbrook Labs", "prep_meeting, Alderbrook Labs", "todays_moves", "weekly_changes"]) check(`Claude is told of an uncleared role by ${k}`, seen.includes(k), seen);
 
   check("  and of a fact read from one", /501/.test(got.claude["get_company, Larkfield Energy"]), got.claude["get_company, Larkfield Energy"].slice(0, 500));
+  if (plan !== "No plans" || got.chatgpt.list_evidence.includes("cases")) check("  and of the size Merlin put in a case study from it, which list_evidence leaves out for ChatGPT", /501/.test(got.claude.list_evidence) && /Win rate/.test(got.chatgpt.list_evidence) && !/501/.test(got.chatgpt.list_evidence), [got.claude.list_evidence.slice(0, 900), got.chatgpt.list_evidence.slice(0, 900)]);
+  check("  the member's own past clients are in the steps for a case study", /Norwood Dental/.test(got.chatgpt.case_study_steps) || /"can_use":\s*false/.test(got.chatgpt.case_study_steps), got.chatgpt.case_study_steps.slice(-500));
   const peerWhy = (a: Answers) => JSON.stringify(JSON.parse(a.list_peers).peers_who_serve_your_kind_of_clients);
   check("  and of the size in what a peer's clients are like", /501/.test(peerWhy(got.claude)) && /Dana/.test(peerWhy(got.chatgpt)) && !/501/.test(got.chatgpt.list_peers), [peerWhy(got.claude), peerWhy(got.chatgpt)]);
   // Somebody stands between the member and Alderbrook: its open role lifts the way in for Claude, and for nobody who isn't told of it.

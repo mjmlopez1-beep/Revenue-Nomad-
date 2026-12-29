@@ -341,7 +341,7 @@ export function connRows(x: ConnInput): ConnRow[] {
       status: gr.connected ? (gr.broken ? (gr.via === "oauth" ? "Needs connecting again" : "Key stopped working") : "Connected") : "Not connected",
       since: gr.connected ? (gr.via === "oauth" ? "Your Granola account" : gr.last4 ? `Key ends ${gr.last4}` : "Connected") : "Optional",
       trouble: !!gr.broken,
-      reads: "Your recent calls and their transcripts, for a proposal or a call workflow you turn on.",
+      reads: gr.weekly ? "Your recent calls and their transcripts, for a proposal, a call workflow you turn on, or the weekly update of a client you said yes to." : "Your recent calls and their transcripts, for a proposal or a call workflow you turn on.",
       never: "Store a transcript.",
       last: gr.connected && gr.connectedAt ? `Since ${day(gr.connectedAt)}` : "Nothing yet",
       feeds: [

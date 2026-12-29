@@ -422,7 +422,7 @@ function Bank() {
             })}
             {!shown.length && (
               <div className="ev-empty" role="row">
-                <span role="cell">{rows.length ? "Nothing matches that search." : "No case study yet. Add your first one, or let Merlin build them for you."}</span>
+                <span role="cell">{rows.length ? "Nothing matches that search." : "Add your first case study."}</span>
                 {rows.length ? (
                   <button type="button" className="btn btn-sm" onClick={() => setQ("")}>
                     Clear the search

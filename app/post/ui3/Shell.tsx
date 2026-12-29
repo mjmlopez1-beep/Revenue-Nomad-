@@ -31,7 +31,7 @@ import { COMMUNITY_HOME } from "./communityHome";
 import { askHalf, useHalf } from "./work/pipeline/new/tabAt";
 import { Avatar } from "../../ui/Avatar";
 import { compactCount, fullCount } from "@/lib/compactCount";
-import { PHONE_MORE, PHONE_TABS, SYNTH_PAGE, UI3_GROUP_KEYS, UI3_LABEL, crumbParents, holdCount, menuKeyOf, showCrumb, splitSoon } from "./navGroups";
+import { PHONE_MORE, PHONE_TABS, SYNTH_PAGE, UI3_GROUP_KEYS, UI3_LABEL, crumbParents, holdCount, mainKeys, menuKeyOf, showCrumb, splitSoon } from "./navGroups";
 export { UI3_GROUP_KEYS, UI3_LABEL } from "./navGroups";
 import "./fonts";
 import "./shell.css";
@@ -143,7 +143,7 @@ function useCounts() {
   return next;
 }
 
-export function useUi3Groups(nav2: NavItem2[], current: string | null, hrefOf: (k: string) => string, billing = false): U3Groups {
+export function useUi3Groups(nav2: NavItem2[], current: string | null, hrefOf: (k: string) => string, billing = false, cases = false): U3Groups {
   const member = countsMember;
   const settled = countsSettled;
   const counts = useCounts();
@@ -176,7 +176,7 @@ export function useUi3Groups(nav2: NavItem2[], current: string | null, hrefOf: (
       messages: { badge: msgBadge },
       referrals: { badge: refBadge },
     };
-    const on = menuKeyOf(current);
+    const on = menuKeyOf(current, cases);
     const mk = (key: string): U3Item | null => {
       // The plan is listed only while billing is live; Plan and credits then opens on Credits and usage.
       if (key === "billing" && !billing) return null;
@@ -188,8 +188,8 @@ export function useUi3Groups(nav2: NavItem2[], current: string | null, hrefOf: (
     // Coming soon pages are not in the menu at all (owner, Dec 22, 2026): each comes back the day the member can use it.
     const group = (keys: readonly string[]) => splitSoon(keys.map(mk).filter((x): x is U3Item => !!x)).live;
     const all = new Map(group([...new Set([...Object.keys(LABEL), ...nav2.map((n) => n.key)])]).map((x) => [x.key, x]));
-    return { main: group(UI3_GROUP_KEYS.main), work: group(UI3_GROUP_KEYS.work), more: group(UI3_GROUP_KEYS.more), all };
-  }, [nav2, current, hrefOf, billing, counts.companies, counts.warm, radarBadge, msgBadge, refBadge]);
+    return { main: cases ? group(mainKeys(true)) : group(UI3_GROUP_KEYS.main), work: group(UI3_GROUP_KEYS.work), more: group(UI3_GROUP_KEYS.more), all };
+  }, [nav2, current, hrefOf, billing, cases, counts.companies, counts.warm, radarBadge, msgBadge, refBadge]);
 }
 
 /** What is new in a place, in the menu: the short number, the exact one in its label. */

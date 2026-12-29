@@ -9,6 +9,8 @@
  *                         against it (POST /api/evidence op "match"): Same, Close or Different,
  *                         with what is the same and what differs. Words only, never a score.
  *                         Use in proposal starts one with that case (proposalWithCases).
+ *   Your week             one client's week and the email to them (pulse/PulseArea.tsx, RN_PULSE).
+ *   Your wins             the record of wins, a client at a time (wins/WinsCard.tsx, RN_PULSE_WINS).
  *   Seats to finish       past clients (the member's seats) with no case study yet; one tap starts
  *                         the draft from the seat (op "draftFromSeat").
  *   Check this            one short card per case the member's own Claude or ChatGPT saved
@@ -45,6 +47,11 @@ import "../../../evidence/evidence.css";
 import "./evidence.css";
 import { proposalsSoonNow } from "@/lib/soon";
 import { CoLink } from "../../../CoLink";
+import { RnCard } from "./RnCard";
+import { PulseArea } from "./pulse/PulseArea";
+import { WinsCard } from "./wins/WinsCard";
+import { CasePageSheet } from "./wins/CasePageSheet";
+import { CaseBank } from "./cases/Bank";
 import { ShareButton, ShareSheet } from "./share/ShareSheet";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
@@ -81,6 +88,13 @@ async function matchFor(companyId: string): Promise<{ cases: RankedCase[]; skipp
 
 export function Ui3Evidence() {
   const c = useApp();
+  // The two-page case studies (RN_CASES, lib/cases): the whole page is theirs, and Free makes one.
+  if (c.me.cases)
+    return (
+      <WorkMain group="Work" title="Evidence Bank" cls="w3-ev">
+        <CaseBank />
+      </WorkMain>
+    );
   const open = evidenceOpen(c.me.plan);
   if (!open)
     return (
@@ -106,10 +120,13 @@ function Bank() {
   const memberKey = wizKey(c.me.id);
   const [cases, setCases] = useState<Study[] | null>(null);
   const [catalogue, setCatalogue] = useState<TagCatalogue>({ categories: [], tags: [] });
+  const [kit, setKit] = useState<api.Bank["kit"]>(undefined);
   const [loadErr, setLoadErr] = useState<string | null>(null);
   const [editing, setEditing] = useState<Study | null>(null);
   const [sharing, setSharing] = useState<Study | null>(null);
   const [ask, setAsk] = useState<Study | null>(null);
+  /** Just built from wins: the page a buyer would see. */
+  const [built, setBuilt] = useState<Study | null>(null);
   // Sent here from a proposal ("Add one", or "Save this as a case study" once won): the add form opens with a
   // start, and saving it goes back to that proposal. Nothing is added until the member saves.
   const handoff = useMemo(() => evidenceHandoff(), []);
@@ -143,6 +160,7 @@ function Bank() {
     setLoadErr(null);
     setCases(r.cases);
     setCatalogue(r.tags);
+    setKit(r.kit);
     return r.cases;
   }, []);
   const openSeat = useCallback(
@@ -257,11 +275,19 @@ function Bank() {
   const needle = q.trim().toLowerCase();
   const shown = cases.filter((x) => (tag === "all" || x.workType.includes(tag)) && (!needle || `${x.client.name ?? ""} ${x.client.label} ${x.title} ${x.role} ${x.answers.problem} ${x.answers.numbers} ${x.workType.join(" ")}`.toLowerCase().includes(needle)));
   const resumeCase = resume ? cases.find((x) => x.id === resume.caseId) : null;
-  const sub = cases.length ? `Private to you. ${plural(ready, "case study", "case studies")} ready for proposals${toFinish ? `, ${toFinish} to finish` : ""}.` : "Your proof, private to you. Merlin puts the closest case study into your proposals.";
+  // The new bank says one plain sentence; the page as it is live today keeps its words.
+  const sub = kit
+    ? cases.length
+      ? `${plural(ready, "case study", "case studies")} ready for your proposals${toFinish ? ` and ${toFinish} to finish` : ""}`
+      : "Merlin puts your closest case study into each proposal"
+    : cases.length ? `Private to you. ${plural(ready, "case study", "case studies")} ready for proposals${toFinish ? `, ${toFinish} to finish` : ""}.` : "Your proof, private to you. Merlin puts the closest case study into your proposals.";
 
   return (
     <>
       <Band art="evidence" title="Evidence Bank" sub={sub} />
+      {kit ? <RnCard cases={cases} rn={kit.rn} reload={load} onEdit={(x) => (setWiz(null), setEditing(x))} onShare={setSharing} /> : null}
+      {kit?.pulse ? <PulseArea view={kit.pulse} seats={seats} onView={(v) => setKit((k) => (k ? { ...k, pulse: v } : k))} onWins={() => void load()} /> : null}
+      {kit?.wins ? <WinsCard wins={kit.wins} seats={seats} cases={cases} onWins={(w) => setKit((k) => (k ? { ...k, wins: w } : k))} onCase={(x) => (setWiz(null), put(x), setBuilt(x))} /> : null}
       <CheckCards cases={cases.filter((x) => x.review)} onCase={put} onEdit={(x) => (setWiz(null), setEditing(x))} onAsk={setAsk} />
       {ready > 0 && <Matcher cases={cases} />}
       {unfinished.length > 0 && !wiz && (
@@ -344,7 +370,7 @@ function Bank() {
       {!cases.length ? (
         <div className="pr3-empty ev3-empty">
           <b className="w-h4">No case study yet</b>
-          <p className="w-help">Add your first one in four short steps, or let Merlin build them from your email, marked for you to review. Building a case study never costs credits.</p>
+          <p className="w-help">Building a case study never costs credits.</p>
         </div>
       ) : (
         <div className="m-table ev-table" role="table" aria-label="Your case studies">
@@ -428,7 +454,8 @@ function Bank() {
       <div className="w3-host ev3-proof">
         <ExportProof />
       </div>
-      {sharing && <ShareSheet study={sharing} onClose={() => setSharing(null)} />}
+      {sharing && <ShareSheet study={sharing} kit={!!kit} onClose={() => setSharing(null)} />}
+      {built && <CasePageSheet study={built} onCase={(x) => (put(x), setBuilt(x))} onChange={() => (setEditing(built), setBuilt(null))} onShare={() => (setSharing(built), setBuilt(null))} onClose={() => setBuilt(null)} />}
       {ask && <QuoteAskSheet c={ask} me={{ name: c.me.name }} onClose={() => setAsk(null)} />}
       {editing && (
         <Drawer
@@ -530,7 +557,7 @@ function Matcher({ cases }: { cases: Study[] }) {
       <div className="ev-match-r">
         {!options.length ? (
           <div className="ev3-mnone">
-            <p className="w-help">Add a company to your pipeline and Merlin shows which of your stories fits it, and why.</p>
+            <p className="w-help">Merlin shows which of your stories fits each company in your pipeline.</p>
             <button type="button" className="w-link" onClick={() => c.openPage("pipeline")}>
               Open your pipeline <WIc n="arrow" />
             </button>

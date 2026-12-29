@@ -61,6 +61,7 @@ import { returnQuery } from "@/lib/radar";
 import { yourFeature } from "@/lib/radar/types";
 import { runDueJobs } from "@/lib/jobs";
 import { fractionalsHome, fractionalsView } from "@/lib/fractionals";
+import { withAdds } from "@/lib/moneyAimStore";
 import { ownerPage } from "@/lib/ownerFirst";
 import { pipelineViewFor } from "@/lib/pipelineActions";
 import { pipe2On } from "@/lib/pipeline";
@@ -1089,7 +1090,9 @@ export const POST = guarded(async (req: NextRequest) => {
     const since = new Date().toISOString();
     // The price of an email or phone the page showed: never charged more than that (lib/contactPriceSeen.ts).
     const shown = action?.type === "unlock" || action?.type === "unlockMany" ? { shownContact: Number(action.contactPrice) || 0 } : {};
-    const act = () => perform(token, action, origin(req), { asMember, ...shown });
+    const doIt = () => perform(token, action, origin(req), { asMember, ...shown });
+    // A deal saved says what it did to the months ahead (RN_BI), in the member's own page and nowhere else.
+    const act = () => (asMember ? doIt() : withAdds(token, String(action?.type ?? ""), doIt));
     // A tap on the owner's own deals while the new Pipeline is theirs alone (lib/ownerFirst.ts).
     const out = await (typeof action?.type === "string" && action.type.startsWith("pipeline.") ? ownerPage(req, act) : act());
     // Messages asks for its conversation back in part (body.tail), never the whole of a long one after each note.

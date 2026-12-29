@@ -14,7 +14,7 @@ export interface MoneyTabProps {
   tabs: ReactNode;
   toBoard: () => void;
   /** The deal's own page. With `at`, on the step that button names: the note to write, why it ended, or when work starts. */
-  openDeal: (dealId: string, at?: "followUp" | "lost" | "month") => void;
+  openDeal: (dealId: string, at?: "followUp" | "lost" | "month" | "price") => void;
   addDeal: () => void;
   /** What to open at: a client, or a deal that was just signed or moved. */
   at?: { client?: string; signed?: string; moved?: string; /** RN_BI: the first visit. */ setup?: true };

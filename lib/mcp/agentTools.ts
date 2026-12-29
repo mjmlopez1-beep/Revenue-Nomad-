@@ -39,7 +39,7 @@ export interface AgentTool {
   /** Where its result lands in the app. */
   land?: AgentLand;
   /** Only where the server offers it: Google network (RN_GOOGLE), ways in (RN_PATHS), Granola (RN_GRANOLA), call triggers (RN_CALL_TRIGGERS), Approve and send (RN_SEND), clients from an SOW (RN_MONEY_SOW). */
-  needs?: "network" | "paths" | "granola" | "calls" | "send" | "sow";
+  needs?: "network" | "paths" | "granola" | "calls" | "send" | "sow" | "wins" | "pulse" | "cases";
 }
 
 export const AGENT_GROUPS: { id: AgentGroup; name: string; d: string }[] = [
@@ -87,6 +87,7 @@ export const AGENT_TOOLS: AgentTool[] = [
   T("read", "get_call_pack", "A call, ready for Claude", "After a sales call: the summary, what was agreed, your template, closest cases and voice", "Read a call's pack", { cost: "close", land: "proposals", needs: "calls" }),
   T("read", "list_evidence", "Your Evidence Bank", "Your case studies, the client hidden unless you named it", "Read your Evidence Bank", { cost: "close", land: "evidence" }),
   T("read", "match_evidence", "Match your evidence", "Your closest cases for one company, in words", "Matched your evidence to a company", { cost: "close", land: "evidence" }),
+  T("read", "case_study_steps", "Steps for a case study", "What a case study needs from your past client work", "Read the steps for a case study", { cost: "close", land: "evidence", needs: "cases" }),
 
   T("add", "add_my_seat", "Add your seat", "A seat you held. It becomes a way in and a draft case study", "Added your seat", { cost: "earn", land: "seats" }),
   T("add", "add_company_fact", "Add a company fact", "A fact Merlin does not have yet", "Added a company fact", { cost: "earn", land: "companies" }),
@@ -103,6 +104,9 @@ export const AGENT_TOOLS: AgentTool[] = [
   T("add", "change_proposal", "Change a proposal", "Edits pricing options, add-ons or wording in a draft", "Changed a proposal", { cost: "close", asked: "Showed you a change to a proposal", draft: true, land: "proposals" }),
   T("add", "queue_note", "Queue a note to approve", "Puts a note in Merlin for you to approve and send. It never sends", "Queued a note for you to approve", { draft: true, land: "messages", needs: "send" }),
   T("add", "save_evidence_case", "Save a case study", "Writes a case study in your Evidence Bank, as a draft you check", "Saved a case study", { cost: "close", draft: true, land: "evidence" }),
+
+  T("add", "add_win", "Add a win", "One line in your record of wins at a client. Only you see it", "Added a win", { cost: "close", land: "evidence", needs: "wins" }),
+  T("add", "weekly_pulse", "Write a client's week", "The week with one client from your calls, for you to check. Nothing is sent", "Wrote a client's week", { cost: "close", draft: true, land: "evidence", needs: "pulse" }),
 
   T("spend", "unlock:company", "Open a company", "Its name, website and the posting of its open roles", "Opened a company", { cost: "c2", asked: "Asked the price of a company", land: "companies" }),
   T("spend", "unlock:person", "Open a person", "Their name and title, as one purchase", "Opened a person", { cost: "c1", asked: "Asked the price of a person", land: "companies" }),

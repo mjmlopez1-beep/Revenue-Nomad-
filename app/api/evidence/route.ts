@@ -4,14 +4,16 @@ import { SOON_STATUS, soonFor, soonRefusal } from "@/lib/soon";
 import { limited } from "@/lib/rateLimit";
 import { memberForToken } from "@/lib/table";
 import { EvidenceProblem, draftFromSeat, listEvidence, matchEvidence, noteDrafted, removeCase, saveCase, setCard, suggestFor, tagPicker, toProof, writeCase } from "@/lib/evidence/store";
+import { readFromRn } from "@/lib/evidence/fromRn";
 import { parseOwn } from "@/lib/ownKeys";
+import { pulseCaseOn } from "@/lib/pulse/flags";
 
 export const dynamic = "force-dynamic";
 
 const COOKIE = "rn_table";
 const MAX_BODY = 64 * 1024;
 const NO_STORE = { "cache-control": "no-store" };
-const SLOW = "That's a lot in one minute. Give it a moment, then try again.";
+const SLOW = "That's a lot in one minute. Try again in a minute.";
 const origin = (req: NextRequest) =>
   process.env.RN_PUBLIC_URL?.replace(/\/$/, "") ||
   `${req.headers.get("x-forwarded-proto") ?? req.nextUrl.protocol.replace(":", "")}://${req.headers.get("x-forwarded-host") ?? req.headers.get("host")}`;
@@ -49,6 +51,8 @@ async function answer(work: () => Promise<unknown>) {
  *                          { case, kept }. 409 when off, 428 to agree first, 402 when the usage is used up.
  * POST { op: "drafted", caseIds, companyId }       The app drafted an outreach note with these ready cases as its proof, at
  *                          that company (its public id): counted for "Used in N drafts this week", one a company a day.
+ * POST { op: "readRn" }    RnReadResult: reads the member's own public Revenue Nomad profile page once, now, into case studies
+ *                          (lib/evidence/fromRn.ts, RN_PULSE_CASE). 6 an hour.
  */
 export const GET = guarded(async (req: NextRequest) => {
   const token = req.cookies.get(COOKIE)?.value ?? null;
@@ -67,9 +71,9 @@ export const POST = guarded(async (req: NextRequest) => {
   if (!me) return err("You're signed out. Sign in again to work on your Evidence Bank.", 401);
   if (soonFor("evidence", me.email)) return err(soonRefusal("evidence"), SOON_STATUS);
   if (limited(`ev-post:${me.id}`, 120, 60_000)) return err(SLOW, 429);
-  if (Number(req.headers.get("content-length") ?? 0) > MAX_BODY) return err("That's too much to save at once. Shorten it, then try again.", 413);
+  if (Number(req.headers.get("content-length") ?? 0) > MAX_BODY) return err("That's too much to save at once. Try a shorter text.", 413);
   const text = await req.text();
-  if (text.length > MAX_BODY) return err("That's too much to save at once. Shorten it, then try again.", 413);
+  if (text.length > MAX_BODY) return err("That's too much to save at once. Try a shorter text.", 413);
   let b: Record<string, unknown>;
   try {
     b = parseOwn(text);
@@ -96,10 +100,14 @@ export const POST = guarded(async (req: NextRequest) => {
     case "suggestTags":
       return answer(() => suggestFor(token, b.text, o));
     case "write":
-      if (limited(`ev-write:${me.id}`, 12, 60 * 60_000)) return err("That's a lot of cases written at once. Give it a few minutes, then try again.", 429);
+      if (limited(`ev-write:${me.id}`, 12, 60 * 60_000)) return err("That's a lot of cases written at once. Try again in a few minutes.", 429);
       return answer(() => writeCase(token, b.id, { paste: b.paste, agree: b.agree }, o));
     case "drafted":
       return answer(() => noteDrafted(token, { caseIds: b.caseIds, companyId: b.companyId }));
+    case "readRn":
+      if (!pulseCaseOn()) return err("That didn't go through. Refresh the page and try again.");
+      if (limited(`ev-rn:${me.id}`, 6, 60 * 60_000)) return err("Merlin can read your profile again in an hour.", 429);
+      return answer(() => readFromRn(token, o));
     default:
       return err("That didn't go through. Refresh the page and try again.");
   }

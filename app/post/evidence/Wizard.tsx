@@ -252,11 +252,11 @@ export function Wizard({
         <>
           <label className="ev-field ev-wide">
             <span className="ev-field-k">The problem when you got there</span>
-            <textarea className="input" rows={3} value={problem} maxLength={1500} onChange={(e) => setProblem(e.target.value)} placeholder="Four reps sold four different ways, and the forecast missed every quarter." />
+            <textarea className="input" rows={3} value={problem} maxLength={1500} onChange={(e) => setProblem(e.target.value)} placeholder="The forecast missed every quarter." />
           </label>
           <label className="ev-field ev-wide">
             <span className="ev-field-k">What you did</span>
-            <textarea className="input" rows={3} value={did} maxLength={1500} onChange={(e) => setDid(e.target.value)} placeholder="Set one sales process, a weekly forecast call, and the first playbook." />
+            <textarea className="input" rows={3} value={did} maxLength={1500} onChange={(e) => setDid(e.target.value)} placeholder="Wrote the first sales playbook." />
           </label>
           {err && (
             <p className="ev-err" role="alert">

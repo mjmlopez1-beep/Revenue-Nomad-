@@ -32,7 +32,7 @@ const contactOnly = (type: string, a: Record<string, unknown>): boolean => {
 export function stepsOf(action: unknown, ok: boolean, why?: string): Raw[] {
   const a = (action ?? {}) as Record<string, unknown>;
   const type = typeof a.type === "string" ? a.type : "";
-  // The switch itself, and the card about what is new, are not steps.
+  // The switch itself is not a step, nor what an old open page says of a card Home no longer has.
   if (type === "settings" && ("steps" in a || "changesShown" in a || "changesClosed" in a)) return [];
   // Asked what it would cost, or said seats are not theirs: nothing was opened, nothing claimed.
   if ((type === "unlockMany" && a.quote) || (type === "foundSeats" && a.answer !== "mine")) return [];

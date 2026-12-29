@@ -394,27 +394,27 @@ async function main() {
     );
   };
   const call = [
-    "Brian Hain: I run operations here. I'm Brian Hain, VP of Operations at Seven Figure Agency.",
-    "Jordan Avery: Thanks Brian. What are you trying to get to?",
-    "Brian Hain: We want to get to $8M next year. Our pipeline is a guess every month and deals stall after the first call.",
-    "Brian Hain: Send it to me at brian@sevenfigureagency.example and I'll sign it myself.",
+    "Marcus Bell: I run operations here. I'm Marcus Bell, VP of Operations at Birchwell Software.",
+    "Jordan Avery: Thanks Marcus. What are you trying to get to?",
+    "Marcus Bell: We want to get to $8M next year. Our pipeline is a guess every month and deals stall after the first call.",
+    "Marcus Bell: Send it to me at marcus@birchwellsoftware.example and I'll sign it myself.",
     "Jordan Avery: I'd suggest two days a week at $11k a month for six months.",
   ].join("\n");
   const draftJson = {
-    title: "Fractional sales leader for Seven Figure Agency",
+    title: "Fractional sales leader for Birchwell Software",
     blocks: [
-      { block_id: "cover", title: "Prepared for Brian Hain", body: "Prepared for Brian Hain, VP of Operations, Seven Figure Agency.\nPrepared by Jordan Avery." },
+      { block_id: "cover", title: "Prepared for Marcus Bell", body: "Prepared for Marcus Bell, VP of Operations, Birchwell Software.\nPrepared by Jordan Avery." },
       { block_id: "what_we_heard", title: "What we heard", body: "You want to get to $8M next year.\n- The pipeline is a guess every month.\n- Deals stall after the first call." },
       { block_id: "investment", title: "Investment", body: "$11,000 a month for {{pricing.allocation}}, for six months from {{start.date}}." },
     ],
     fields: { monthly_fee: "$11,000", step_down_fee: "", allocation: "two days a week", initial_months: "6", notice_days: "", goal: "Get to $8M next year", call_date: "", next_step: "" },
-    signer: { name: "Brian Hain", title: "VP of Operations", email: "brian@sevenfigureagency.example" },
+    signer: { name: "Marcus Bell", title: "VP of Operations", email: "marcus@birchwellsoftware.example" },
     signer_on_call: "yes",
     notes: [],
     to_fix: [],
   };
   const parts = SP.sectionsSoFar(JSON.stringify(draftJson).slice(0, 330), "block_id");
-  check("reading a streamed answer: sections appear once their title has arrived, done only once their text closes", parts.length >= 2 && parts[0].done && parts[0].title === "Prepared for Brian Hain" && !parts[parts.length - 1].done && SP.unescapePartial('a\\nb\\u00e9\\') === "a\nb\u00e9", parts);
+  check("reading a streamed answer: sections appear once their title has arrived, done only once their text closes", parts.length >= 2 && parts[0].done && parts[0].title === "Prepared for Marcus Bell" && !parts[parts.length - 1].done && SP.unescapePartial('a\\nb\\u00e9\\') === "a\nb\u00e9", parts);
 
   const watch = (job: ReturnType<typeof LV.startJob>) =>
     new Promise<import("../lib/proposals/live").LiveEvent[]>((res) => {
@@ -431,32 +431,32 @@ async function main() {
   }
   aiAnswer = () => sse(JSON.stringify(draftJson), { chunk: 25 });
   const before = (await PS.listProposals(JOR, BASE)).proposals.length;
-  const j1 = LV.startJob("mem_jor", "draft", (pr) => DRF.draftWithClaude(JOR, { templateId: "fractional-sales-leader", companyName: "seven figure agency", transcript: call, agree: "drafts-2" }, BASE, Date.now(), pr));
+  const j1 = LV.startJob("mem_jor", "draft", (pr) => DRF.draftWithClaude(JOR, { templateId: "fractional-sales-leader", companyName: "birchwell software", transcript: call, agree: "drafts-2" }, BASE, Date.now(), pr));
   // A listener that leaves part way (a dropped connection) misses nothing: the job runs on, and the rest is read after the last event it had.
   let early = 0;
   const leave = LV.follow(j1, 0, () => void (++early >= 3 && leave()));
   const ev1 = await watch(j1);
   const labels = ev1.filter((e) => e.t === "step").map((e) => (e as { label: string }).label);
-  check("live draft: real steps in order, the call read with its words, the goal and the signer found", labels[0] === `Reading the call · ${call.split(/\s+/).length} words` && labels.some((l) => l.startsWith("Found the goals: We want to get to $8M next year")) && labels.includes("Who's signing: Brian Hain, VP of Operations"), labels);
+  check("live draft: real steps in order, the call read with its words, the goal and the signer found", labels[0] === `Reading the call · ${call.split(/\s+/).length} words` && labels.some((l) => l.startsWith("Found the goals: We want to get to $8M next year")) && labels.includes("Who's signing: Marcus Bell, VP of Operations"), labels);
   const secs = ev1.filter((e) => e.t === "section") as { key: string; title: string; state: string }[];
-  check("  each section as it's written, then done, in order", secs.map((x) => `${x.title}:${x.state}`).join("|") === "Prepared for Brian Hain:active|Prepared for Brian Hain:done|What we heard:active|What we heard:done|Investment:active|Investment:done", secs.map((x) => `${x.title}:${x.state}`));
+  check("  each section as it's written, then done, in order", secs.map((x) => `${x.title}:${x.state}`).join("|") === "Prepared for Marcus Bell:active|Prepared for Marcus Bell:done|What we heard:active|What we heard:done|Investment:active|Investment:done", secs.map((x) => `${x.title}:${x.state}`));
   const texts = ev1.filter((e) => e.t === "text" && (e as { key: string }).key === "s1").map((e) => (e as { text: string }).text);
   check("  the section's text fills in as it arrives", texts.length >= 1 && texts[texts.length - 1] === draftJson.blocks[1].body && ev1.every((e, i) => e.seq === i + 1), texts);
   check("  ends Draft ready with its sections and blanks", labels.at(-1)?.startsWith("Draft ready · 3 sections · ") === true && ev1.at(-1)?.t === "done", labels.at(-1));
   check("  a listener that dropped picks up the rest after its last event", LV.eventsAfter(j1, 3).events.length === ev1.length - 3 && LV.eventsAfter(j1, 3).status === "done");
   const made = (ev1.at(-1) as { result: { proposal: import("../lib/proposals/types").ProposalRec } }).result.proposal;
-  check("signer prefill: the draft's signer is set, with the email the call gave", made.signer?.name === "Brian Hain" && made.signer?.title === "VP of Operations" && made.signer?.email === "brian@sevenfigureagency.example" && made.fields["client.signerName"] === "Brian Hain", made.signer);
-  check("  the company typed in lower case reads with capitals", made.company.name === "Seven Figure Agency", made.company.name);
+  check("signer prefill: the draft's signer is set, with the email the call gave", made.signer?.name === "Marcus Bell" && made.signer?.title === "VP of Operations" && made.signer?.email === "marcus@birchwellsoftware.example" && made.fields["client.signerName"] === "Marcus Bell", made.signer);
+  check("  the company typed in lower case reads with capitals", made.company.name === "Birchwell Software", made.company.name);
   check("  a draft whose signer email the call didn't give keeps the name and title, the email blank", await (async () => {
-    aiAnswer = () => sse(JSON.stringify({ ...draftJson, signer: { name: "Brian Hain", title: "VP of Operations", email: "brian@made-up.example" } }));
-    const j = LV.startJob("mem_jor", "draft", (pr) => DRF.draftWithClaude(JOR, { companyName: "Seven Figure Agency", transcript: call.replace("Send it to me at brian@sevenfigureagency.example and I'll sign it myself.", "I'll sign it myself."), agree: "drafts-2" }, BASE, Date.now(), pr));
+    aiAnswer = () => sse(JSON.stringify({ ...draftJson, signer: { name: "Marcus Bell", title: "VP of Operations", email: "marcus@made-up.example" } }));
+    const j = LV.startJob("mem_jor", "draft", (pr) => DRF.draftWithClaude(JOR, { companyName: "Birchwell Software", transcript: call.replace("Send it to me at marcus@birchwellsoftware.example and I'll sign it myself.", "I'll sign it myself."), agree: "drafts-2" }, BASE, Date.now(), pr));
     const p2 = ((await watch(j)).at(-1) as { result?: { proposal: import("../lib/proposals/types").ProposalRec } }).result?.proposal;
-    return !!p2 && !p2.signer && p2.fields["client.signerName"] === "Brian Hain" && !p2.fields["client.signerEmail"];
+    return !!p2 && !p2.signer && p2.fields["client.signerName"] === "Marcus Bell" && !p2.fields["client.signerEmail"];
   })());
 
   aiAnswer = () => sse(JSON.stringify(draftJson), { chunk: 10, delayMs: 15 });
   const n0 = (await PS.listProposals(JOR, BASE)).proposals.length;
-  const j2 = LV.startJob("mem_jor", "draft", (pr) => DRF.draftWithClaude(JOR, { companyName: "Seven Figure Agency", transcript: call, agree: "drafts-2" }, BASE, Date.now(), pr));
+  const j2 = LV.startJob("mem_jor", "draft", (pr) => DRF.draftWithClaude(JOR, { companyName: "Birchwell Software", transcript: call, agree: "drafts-2" }, BASE, Date.now(), pr));
   const ev2p = watch(j2);
   await new Promise<void>((r) => {
     const stop = LV.follow(j2, 0, (e) => e.t === "section" && (stop(), r()));
@@ -469,7 +469,7 @@ async function main() {
 
   const cutAt = JSON.stringify(draftJson).indexOf('"investment"') + 30;
   aiAnswer = () => sse(JSON.stringify(draftJson), { cut: cutAt });
-  const j3 = LV.startJob("mem_jor", "draft", (pr) => DRF.draftWithClaude(JOR, { companyName: "Seven Figure Agency", transcript: call, agree: "drafts-2" }, BASE, Date.now(), pr));
+  const j3 = LV.startJob("mem_jor", "draft", (pr) => DRF.draftWithClaude(JOR, { companyName: "Birchwell Software", transcript: call, agree: "drafts-2" }, BASE, Date.now(), pr));
   const ev3 = await watch(j3);
   const last3 = ev3.at(-1) as { t: string; message: string; result?: { proposal: import("../lib/proposals/types").ProposalRec; partial: boolean } };
   check("a stream that drops: a plain message, and the sections written whole are kept as a draft", last3.t === "error" && /stopped after 2 sections. Merlin kept what was written/.test(last3.message) && last3.result?.partial === true && last3.result.proposal.blocks.length === 2, last3);
@@ -486,11 +486,11 @@ async function main() {
   check("live change: reading the proposal, each section being rewritten, then the numbers checked", l4[0] === `Reading your proposal · ${pr2.blocks.length} sections:done` && l4.includes(`Rewriting ${pr2.blocks[2].title}:done`) && l4.at(-1)!.startsWith("Checked:") && ev4.at(-1)?.t === "done", l4);
 
   // A company added from its website.
-  check("websites read as their host", AC && SC.normaliseSite("sevenfigureagency.com/") === "sevenfigureagency.com" && SC.normaliseSite("https://www.SevenFigureAgency.com/about?x=1") === "sevenfigureagency.com" && SC.normaliseSite("not a site") === null && SC.normaliseSite("http://localhost:3000") === null);
-  check("the site's own name: og:site_name, else the title's telling part", AC.nameFromHtml('<meta property="og:site_name" content="Seven Figure Agency">') === "Seven Figure Agency" && AC.nameFromHtml("<title>Home | Seven Figure Agency</title>") === "Seven Figure Agency" && AC.nameFromHtml("<title>Seven Figure Agency - We grow agencies to seven figures</title>") === "Seven Figure Agency");
-  const readSite = await AC.siteName("sevenfigureagency.example/", async () => ({ ok: true, url: "https://sevenfigureagency.example/", host: "sevenfigureagency.example", status: 200, html: "<title>Welcome | Seven Figure Agency</title>", truncated: false }));
+  check("websites read as their host", AC && SC.normaliseSite("birchwellsoftware.com/") === "birchwellsoftware.com" && SC.normaliseSite("https://www.BirchwellSoftware.com/about?x=1") === "birchwellsoftware.com" && SC.normaliseSite("not a site") === null && SC.normaliseSite("http://localhost:3000") === null);
+  check("the site's own name: og:site_name, else the title's telling part", AC.nameFromHtml('<meta property="og:site_name" content="Birchwell Software">') === "Birchwell Software" && AC.nameFromHtml("<title>Home | Birchwell Software</title>") === "Birchwell Software" && AC.nameFromHtml("<title>Birchwell Software - We grow software teams</title>") === "Birchwell Software");
+  const readSite = await AC.siteName("birchwellsoftware.example/", async () => ({ ok: true, url: "https://birchwellsoftware.example/", host: "birchwellsoftware.example", status: 200, html: "<title>Welcome | Birchwell Software</title>", truncated: false }));
   const slow = await AC.siteName("slow.example", async () => ({ ok: false, kind: "failed", reason: "timeout" }) as never);
-  check("  read with a short timeout; when the site can't be read, the member types the name", readSite.website === "sevenfigureagency.example" && readSite.name === "Seven Figure Agency" && slow.name === null && AC.SITE_NAME_MS <= 4000);
+  check("  read with a short timeout; when the site can't be read, the member types the name", readSite.website === "birchwellsoftware.example" && readSite.name === "Birchwell Software" && slow.name === null && AC.SITE_NAME_MS <= 4000);
   const unlinked = await PS.createProposal(JOR, { templateId: "fractional-sales-leader", companyName: "Quill Studio" }, BASE);
   check("a proposal for a company not on Merlin starts unlinked", unlinked.company.id === null);
   const addedCo = await AC.addCompanyFor(JOR, { proposalId: unlinked.id, name: "quill studio", website: "https://www.quillstudio.example/" }, BASE);
@@ -509,9 +509,9 @@ async function main() {
   const j5 = LV.startJob("mem_jor", "draft", (pr) => DRF.draftWithClaude(JOR, { transcript: `${call}\nDana Whitfield, CEO: you can reach me at dana@cedarpine.example.`, agree: "drafts-2" }, BASE, Date.now(), pr));
   const r5 = ((await watch(j5)).at(-1) as { result: { proposal: import("../lib/proposals/types").ProposalRec; company?: unknown } }).result;
   check("auto-link at draft time: the company found by the signer's email domain, linked", !!r5.proposal.company.id && r5.proposal.company.id === T.tableInternals.pubId("c_cedar") && !r5.company, r5.proposal.company);
-  check("  not found: the draft says so, with the website, for Draft ready's add-or-pick", !made.company.id && (ev1.at(-1) as { result: { company?: { website: string | null } } }).result.company?.website === "sevenfigureagency.example");
-  check("siteFromCall: the signer's domain, never a shared mail host or the member's own", SC.siteFromCall("Mail me at dana@gmail.com", { email: me.email }) === null && SC.siteFromCall("x", { email: me.email }, "brian@sevenfigureagency.example") === "sevenfigureagency.example" && SC.siteFromCall("Our site is www.quillstudio.example/about", { email: me.email }) === "quillstudio.example");
-  check("signerInCall: a name beside a title, not the member, with their email", JSON.stringify(SC.signerInCall(call, { name: "Jordan Avery", email: me.email })) === JSON.stringify({ name: "Brian Hain", title: "VP of Operations", email: "brian@sevenfigureagency.example" }), SC.signerInCall(call, { name: "Jordan Avery", email: me.email }));
+  check("  not found: the draft says so, with the website, for Draft ready's add-or-pick", !made.company.id && (ev1.at(-1) as { result: { company?: { website: string | null } } }).result.company?.website === "birchwellsoftware.example");
+  check("siteFromCall: the signer's domain, never a shared mail host or the member's own", SC.siteFromCall("Mail me at dana@gmail.com", { email: me.email }) === null && SC.siteFromCall("x", { email: me.email }, "marcus@birchwellsoftware.example") === "birchwellsoftware.example" && SC.siteFromCall("Our site is www.quillstudio.example/about", { email: me.email }) === "quillstudio.example");
+  check("signerInCall: a name beside a title, not the member, with their email", JSON.stringify(SC.signerInCall(call, { name: "Jordan Avery", email: me.email })) === JSON.stringify({ name: "Marcus Bell", title: "VP of Operations", email: "marcus@birchwellsoftware.example" }), SC.signerInCall(call, { name: "Jordan Avery", email: me.email }));
 
   // No "Build it in Claude" left in the proposal flow or Billing.
   const flow = ["app/post/ProposalStart.tsx", "app/post/Proposals.tsx", "app/post/ProposalParts.tsx", "app/post/ProposalLink.tsx", "app/post/WriteProposal.tsx", "app/post/Billing.tsx", "app/post/ChangeIt.tsx", "app/post/Live.tsx", "app/post/contracts/ContractsHome.tsx", "lib/proposals/aiUsage.ts", "lib/proposals/draft.ts", "lib/proposals/change.ts"].map((f) => [f, readFileSync(path.join(import.meta.dirname, "..", f), "utf8")] as const);

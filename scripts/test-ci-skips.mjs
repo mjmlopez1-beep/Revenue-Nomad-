@@ -60,7 +60,11 @@ try {
 const files = [...new Set([...all.matchAll(/scripts\/((?:test-|fresh-eyes)[\w-]*\.m[jt]s)/g)].map((m) => m[1]))].filter((f) => f !== "test-ci-skips.mjs" && f !== "test-summary.mjs" && existsSync(`scripts/${f}`));
 const src = Object.fromEntries(files.map((f) => [f, readFileSync(`scripts/${f}`, "utf8")]));
 const loads = files.filter((f) => /["'`]playwright["'`]\)|findPlaywright/.test(src[f].replace(/import\(["']playwright["']\)/g, "")));
-check(`every suite with a browser part (${loads.length}) finds Playwright in npm's global folder`, loads.length >= 30 && loads.every((f) => /npm root -g|"root", "-g"|from "\.\/perf-pages\.mts"/.test(src[f])), loads.filter((f) => !/npm root -g|"root", "-g"|from "\.\/perf-pages\.mts"/.test(src[f])));
+// Itself, or through a helper that does: perf-pages.mts, or pulseRig.mts, which is held to the same rule here.
+const npmsFolder = /npm root -g|"root", "-g"/;
+const rigFinds = npmsFolder.test(readFileSync("scripts/pulseRig.mts", "utf8"));
+const finds = (t) => npmsFolder.test(t) || /from "\.\/perf-pages\.mts"/.test(t) || (rigFinds && /from "\.\/pulseRig\.mts"/.test(t));
+check(`every suite with a browser part (${loads.length}) finds Playwright in npm's global folder`, loads.length >= 30 && loads.every((f) => finds(src[f])), loads.filter((f) => !finds(src[f])));
 const says = files.flatMap((f) => [...src[f].matchAll(/console\.log\((["'`])((?:(?!\1).)*)\1/g)].filter((m) => /\bskip(?:ped)?\b|not installed|isn't installed/i.test(m[2]) && !/^(?:\\n)?SKIP\b/.test(m[2])).map((m) => `${f}: ${m[2]}`));
 check("a suite that leaves a part out says so on a line starting with SKIP", !says.length, says);
 const quiet = files.flatMap((f) => [...src[f].matchAll(/if \(!(?:pw|PLAYWRIGHT)\b[^\n]*\n?[^\n]*/g)].filter((m) => !/SKIP|throw|FAIL|check\(|fail|try/.test(m[0])).map((m) => `${f}: ${m[0]}`));

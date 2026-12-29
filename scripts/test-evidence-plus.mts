@@ -160,7 +160,7 @@ async function main() {
   check("ready: true from the connector is ignored", c1.status === "draft" && (saved.case as { status: string }).status === "Draft");
   check("Merlin's record wins: the seat's title and start month, linked to the seat", c1.role === "Fractional VP Sales" && c1.start === "2024-02" && c1.end === "2024-12" && !!c1.seatId, { role: c1.role, start: c1.start, seatId: c1.seatId });
   const checks1 = c1.checks ?? [];
-  check("the case names each difference in a short line", checks1.length === 2 && checks1[0] === "Title on record: Fractional VP Sales, not Fractional CRO" && checks1[1] === "Start on record: Feb 2024, not Jan 2024", checks1);
+  check("the case names each difference in a short line", checks1.length === 2 && checks1[0] === "Title on record: Fractional VP Sales (you gave Fractional CRO)" && checks1[1] === "Start on record: Feb 2024 (you gave Jan 2024)", checks1);
   check("  each line is 12 words or fewer, no em dash", checks1.every((l) => words(l) <= 12 && !l.includes("—")), checks1.map(words));
   check("the connector's answer says it waits for Looks right and names the difference", /used nowhere until the member taps Looks right/.test(String(saved.message)) && /Merlin's record of the member's seat there won/.test(String(saved.message)), saved.message);
   check("a draft is never in the proof list (outreach, matching, the read)", T.storyProofOf(seed, st1, jordan.id).cases.length === 0 && S.proofIn(seed, st1, jordan.id, null).length === 0);

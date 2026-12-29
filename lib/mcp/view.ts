@@ -5,7 +5,7 @@
  * (asMember), so what Claude says is what members see. A view is kept for a few seconds
  * while the state has not changed, so a model's burst of calls costs one build.
  */
-import { buildView, isAdmin, loadSeed, loadState, stateVersion, tableHolds, tableInternals, type Member } from "../table";
+import { buildView, isAdmin, loadSeed, loadState, stateVersion, storyProofOf, tableHolds, tableInternals, type Member } from "../table";
 import type { View } from "../tableTypes";
 import { shared } from "../viewQueue";
 import { each, type Steps } from "../stepping";
@@ -61,9 +61,14 @@ const clearedViews = new WeakMap<MemberView, Promise<MemberView>>();
  * They leave the records themselves, so every tool's lists, counts, labels and drafts are made without them. The view
  * every other app reads is not touched.
  */
-async function withoutUnclearedRoles(mv: MemberView): Promise<MemberView> {
-  const u = unclearedOn(await loadSeed(), await loadState());
-  let some = false;
+async function withoutUnclearedRoles(mv: MemberView, memberId: string): Promise<MemberView> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const u = unclearedOn(seed, s);
+  // Their own proof says nothing of a client that came from a listing ChatGPT is not given (a case study's size, say).
+  const was = mv.view.me;
+  const had = was?.proof;
+  const proof = had && storyProofOf(seed, s, memberId, Date.now(), u);
+  let some = JSON.stringify(proof) !== JSON.stringify(had);
   const companies = mv.view.companies.map((c) => {
     const x = withoutUncleared(c, u);
     some ||= x !== c;
@@ -71,7 +76,7 @@ async function withoutUnclearedRoles(mv: MemberView): Promise<MemberView> {
   });
   if (!some) return mv;
   // In the table's order without them: one that led for its open role takes its new place.
-  const view = { ...mv.view, companies: companies.sort(tableInternals.companyOrder) };
+  const view = { ...mv.view, me: was && proof ? { ...was, proof } : was, companies: companies.sort(tableInternals.companyOrder) };
   return { ...mv, view, ...(await inSteps(indexSteps(view), "mcp.cleared")) };
 }
 
@@ -84,7 +89,7 @@ export async function memberView(member: Member, opts: { asSeen?: boolean } = {}
   if (!isPlain()) return mv;
   let p = clearedViews.get(mv);
   if (!p) {
-    clearedViews.set(mv, (p = withoutUnclearedRoles(mv)));
+    clearedViews.set(mv, (p = withoutUnclearedRoles(mv, member.id)));
     p.catch(() => clearedViews.delete(mv));
   }
   return p;

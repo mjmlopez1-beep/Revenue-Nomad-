@@ -6,7 +6,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { stampOf } from "../lib/moneyWins";
 import { moneyMember, nowOf } from "./moneyWorld.mts";
-import { WORLDS, client } from "./moneyWorlds.mts";
+import { WORLDS, client, deal } from "./moneyWorlds.mts";
 import { CO, dayOf, made, more, type CoKey } from "./pipe2World.mts";
 
 export const BI_DAY = "2026-12-28";
@@ -14,6 +14,8 @@ const usd = (n: number) => n * 100;
 const on = (key: string, o: object = {}) => ({ ...WORLDS[key](), today: BI_DAY, ...o });
 const goal = (n: number) => [{ from: "2026-12", cents: usd(n) }];
 const monthly = (name: string, pay: number, more: object = {}) => client(name, { cents: usd(pay), start: "2026-10-01", until: "2027-06-30", then: "monthly", notice: 30, ...more });
+
+const some = (n: number) => Array.from({ length: n }, (_, k) => monthly(more(k)[1], 1200 + (k % 9) * 350, k % 4 ? {} : { until: "2027-02-28" }));
 
 Object.assign(WORLDS, {
   /** The drawings: two retainers, a project, a proposal and a goal of $20,000. */
@@ -37,6 +39,17 @@ Object.assign(WORLDS, {
   biOnce: () => on("once", { goal: goal(10000) }),
   biHour: () => on("bare", { clients: [client("Kestrel Bio", { kind: "hourly", cents: usd(200), hours: 40, minHours: 20, next: "2027-01-01", start: "2026-11-01", notice: 30 })], goal: goal(9000) }),
   biPast: () => on("ended", { goal: goal(10000), clients: [monthly("Norwood Dental", 6000), client("Coppervale Health", { cents: usd(8500), start: "2026-04-01", until: "2026-11-30", then: "ends" })] }),
+  /** The page the owner said yes to (Dec 29, 2026): $8,000 of $17,000 a month, and $3,000 a month out with Larkfield. */
+  biDrawn: () => on("bare", { clients: [monthly("Coppervale Health", 4000), monthly("Norwood Dental", 2500, { start: "2026-11-01", until: "2027-03-31" }), client("Pinecrest Labs", { cents: usd(1500), start: "2026-09-10", next: "2027-01-10", notice: 15 })], deals: [deal("Larkfield Energy", { cents: usd(3000), start: "2027-02", months: 12 })], goal: goal(17000) }),
+  /** Covered until August, when one contract is over. */
+  biCovered: () => on("bare", { clients: [client("Coppervale Health", { cents: usd(9000), start: "2026-10-01", until: "2027-07-31", then: "ends" }), client("Norwood Dental", { cents: usd(8000), start: "2026-10-01", next: "2027-02-01", notice: 0 })], goal: goal(17000) }),
+  biEight: () => on("bare", { clients: some(8), goal: goal(30000) }),
+  /** Twenty clients, a proposal by the month and one for a project. */
+  biTwenty: () => on("bare", { clients: some(20), deals: [deal("Larkfield Energy", { cents: usd(12000), start: "2027-02", months: 6 }), deal("Kestrel Bio", { cents: usd(9000), once: true, start: "2027-03" })], goal: goal(140000) }),
+  /** A long name, a price that changes, a project, and amounts as long as they come. */
+  biWide: () => on("bare", { clients: [client("The Extraordinarily Long Winded Holding Company of Greater Alderbrook", { cents: usd(8000), start: "2026-04-01", until: "2027-09-30", then: "ends", steps: [{ from: "2027-03-01", cents: usd(9500) }] }), client("Pinecrest Labs", { kind: "project", cents: usd(15000), start: "2027-01-04", until: "2027-02-26" })], goal: goal(1234567) }),
+  /** A client nobody said the start of. */
+  biNoStart: () => on("bare", { clients: [client("Coppervale Health", { cents: usd(4000), notice: 30 }), monthly("Norwood Dental", 2500)], goal: goal(17000) }),
   /** Proposals only, one of them with no price. */
   biDeals: () => on("deals", { goal: goal(15000) }),
 });

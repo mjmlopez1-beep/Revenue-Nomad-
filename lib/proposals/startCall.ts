@@ -170,7 +170,7 @@ const EMAIL_G = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
 export const SHARED_MAIL = /^(gmail|googlemail|yahoo|hotmail|outlook|live|icloud|me|aol|proton|protonmail|hey|fastmail|zoho|gmx|mail|yandex)\./i;
 
 /**
- * Who signs, from the call: a name beside a title ("Brian Hain, VP of Operations", "CEO Dana
+ * Who signs, from the call: a name beside a title ("Marcus Bell, VP of Operations", "CEO Dana
  * Whitfield", "I'm Dana, the CEO" is not enough: a full name is needed), not the member. Their
  * email when it is on a line with their first name, or the only address in the call that isn't
  * the member's. Nothing is guessed.
@@ -200,7 +200,7 @@ export function signerInCall(text: string, me: { name: string; email?: string })
   return out;
 }
 
-/** "sevenfigureagency.com/", "https://www.SevenFigureAgency.com/about" read "sevenfigureagency.com". Null when it isn't a website. */
+/** "birchwellsoftware.com/", "https://www.BirchwellSoftware.com/about" read "birchwellsoftware.com". Null when it isn't a website. */
 export function normaliseSite(raw: string): string | null {
   const host = String(raw ?? "")
     .trim()
@@ -230,7 +230,7 @@ export function siteFromCall(text: string, me: { email?: string }, signerEmail?:
   return null;
 }
 
-/** A name typed all in lower case reads with capitals: "seven figure agency" is "Seven Figure Agency". Anything else is left as typed. */
+/** A name typed all in lower case reads with capitals: "birchwell software" is "Birchwell Software". Anything else is left as typed. */
 export function properCase(name: string): string {
   const t = String(name ?? "").trim();
   if (!t || t !== t.toLowerCase() || !/[a-z]/.test(t)) return t;

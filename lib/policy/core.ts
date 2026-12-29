@@ -5,27 +5,26 @@
  * (lib/policy/agree.ts). Everyone who joined before stays on 1.7: nobody is asked, and nothing 1.9 allows is theirs by a
  * date. It is decided member by member (agree.ts covered), never by the calendar.
  *
- * One part of 1.9 is for everyone: the steps a member takes in Merlin (#steps on the page), 14 days after Merlin's card about
- * it was on their screen, never sooner (lib/policy/steps.ts).
- *
  * Version 1.11 (owner, Dec 28, 2026) says every use in full: people who are not members, each use of Anthropic, what a connected
- * app can do (lib/policy/uses.ts). It asks nobody anything and gives Merlin nothing new: every member who joined before it sees one
- * small card that it is updated, three days before it starts for them (lib/policy/changes.ts).
+ * app can do. It was out for a day, so it covers who joined with it and never started for anyone else.
+ *
+ * Version 1.12 (owner, Dec 29, 2026) says the same (lib/policy/uses.ts), with case studies, Find who I know, Pipeline and Money as they
+ * will be, before any of them is on for everyone. It starts on January 1, 2027, for everyone who joined before it, on whichever day it
+ * is released. No card, email or banner says so: the policy itself does, and the Privacy policy row in Settings (lib/policy/words.ts).
+ * The steps a member takes in Merlin (#steps on the page) are recorded for everyone from that day (lib/policy/steps.ts).
  *
  * There was a version 1.8, with names in pods and in a member's own emails and without the steps part. It was never released, so nobody
  * agreed to it, and no page names it. In the code "1.8" marks what those words allow: a yes to 1.9 is a yes to that.
  */
 const RELEASED = "2026-12-29";
-/** Members who are here already are told this many days before a new version starts for them, as the policy promises. */
-export const POLICY_AHEAD_DAYS = 3;
 export const POLICY = {
-  version: "1.11",
+  version: "1.12",
   /** The day this version was released, and the day people who join agree to it from. The one date to set, in the commit that ships it. Never a day still to come, but for tomorrow while `live` is false: a release can pass midnight UTC (scripts/test-legal.mts). */
   released: RELEASED,
   /** False until the release is live. While it is, scripts/test-legal.mts fails once `released` is more than a day old. True in the next commit after. */
   live: true as boolean,
-  /** The day it starts for members who joined before. Nothing in the app waits for it: 1.11 lets Merlin do nothing new. */
-  starts: new Date(Date.parse(RELEASED) + POLICY_AHEAD_DAYS * 86_400_000).toISOString().slice(0, 10),
+  /** The day it starts for members who joined before. Set by the owner, not counted from the release. */
+  starts: "2027-01-01" as string,
   before: { version: "1.7", effective: "2026-12-15" },
 } as const;
 /**
@@ -36,8 +35,10 @@ export const POLICY_19 = { version: "1.9", starts: "2026-12-24" } as const;
 
 /** Version 1.10 and its day, the same way: /privacy?v=1.10. It named the companies that look at fractionals, and nothing else 1.9 didn't. */
 export const POLICY_110 = { version: "1.10", starts: "2026-12-28" } as const;
+/** Version 1.11 and its day, the same way: /privacy?v=1.11 (lib/policy/uses111.ts has the words 1.12 changed). */
+export const POLICY_111 = { version: "1.11", starts: "2026-12-29" } as const;
 /** A version people joined with before the one of today, and can still read. */
-export const JOINED_WITH: readonly string[] = [POLICY_19.version, POLICY_110.version];
+export const JOINED_WITH: readonly string[] = [POLICY_19.version, POLICY_110.version, POLICY_111.version];
 
 /**
  * How long until something deleted is gone from every backup too, as the policy says it. True of the daily and weekly copies
@@ -47,6 +48,15 @@ export const BACKUPS_GONE_DAYS = 30;
 
 /** It has started for members who joined before it. */
 export const policyStarted = (today = new Date().toISOString().slice(0, 10)): boolean => today >= POLICY.starts;
+
+/**
+ * The Terms of Service: 1.6, what a member shares or publishes of a case study is theirs to answer for, and how a new version is
+ * posted. It starts with Privacy 1.12.
+ */
+export const TERMS = { version: "1.6", released: POLICY.released, starts: "2027-01-01" as string } as const;
+/** How Settings says a new version, in one line: the day it starts until that day, then the day it was updated. Both documents promise it. */
+export const versionLine = (v: { version: string; released: string; starts: string }, today = new Date().toISOString().slice(0, 10)): string =>
+  today < v.starts ? `Version ${v.version} starts ${dayWords(v.starts)}.` : `Updated ${dayWords(v.released)}.`;
 
 /** Version `v` is `least` or a later one. "1.10" comes after "1.9". */
 export function atLeast(v: string | undefined, least: string): boolean {

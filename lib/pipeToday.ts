@@ -55,7 +55,7 @@ export interface Ctx {
   min?: number | null;
   /** What a company the member has not opened may be called ("A SaaS company"), and what else is free to say about it ("51-200 people, Colorado"). */
   locked?: (company: string) => { title: string; facts: string } | null;
-  /** The Money page is on too: a card may say what is out of its Best case. */
+  /** The Money page is on too: a card may say what it does not count. */
   money?: boolean;
 }
 
@@ -152,19 +152,19 @@ export function priceOf(r: Pick<PipelineRec, "stage" | "value" | "once" | "won">
 }
 /**
  * What a deal pays and when it runs: "$12,000 a month, March to August." With no start month yet, how long it runs ("$12,000 a
- * month, for 6 months."). `now`: the months are not the ones it began with ("..., now December to May."). Null with no price.
+ * month, for 6 months."). `now`: the months are not the ones it began with ("... now runs from December to May."). Null with no price.
  */
 export function payLine(p: { value?: number | null; once?: number | null; months?: number | null }, start: string | null, today: string, now = false): string | null {
   const from = start && isMonth(start) ? monthLong(start, today) : null;
-  const when = (words: string) => `, ${now ? "now " : ""}${words}`;
-  if (p.once) return `${dollars(p.once)} once${from ? when(`in ${from}`) : ""}.`;
+  const when = (words: string) => ` ${now ? "now runs " : ""}${words}`;
+  if (p.once) return `${dollars(p.once)} once${from ? ` ${now ? "now counts " : ""}in ${from}` : ""}.`;
   if (!p.value) return null;
   const month = `${dollars(p.value)} a month`;
-  if (!from) return `${month}${p.months ? `, for ${count(p.months, "month")}` : ""}.`;
+  if (!from) return `${month}${p.months ? ` for ${count(p.months, "month")}` : ""}.`;
   if (!p.months) return `${month}${when(`from ${from}`)}.`;
-  return p.months === 1 ? `${dollars(p.value)}${when(`for ${from}`)}.` : `${month}${when(`${from} to ${monthLong(plusMonths(start!, p.months - 1), today)}`)}.`;
+  return p.months === 1 ? `${dollars(p.value)} ${now ? "now counts in" : "for"} ${from}.` : `${month}${when(`from ${from} to ${monthLong(plusMonths(start!, p.months - 1), today)}`)}.`;
 }
-/** Where a moved proposal runs now: "$12,000 a month, now March to August." Null with no price. */
+/** Where a moved proposal runs now: "$12,000 a month now runs from March to August." Null with no price. */
 export const runsWords = (r: PipelineRec, today: string): string | null => ((s) => (s ? payLine(r, s.start, today, true) : null))(startNow(r, today));
 /** What a win is, under the months to pick from: what it pays and for how long, then the months themselves once a start is picked. */
 export const signedWords = (r: Pick<PipelineRec, "value" | "once" | "months">, start: string | null, today: string): string | null => payLine(r, start, today);
@@ -176,10 +176,10 @@ const lockedLine = (r: PipelineRec, x: Ctx): string | null => {
   const said = c ? [c.title, c.facts].filter(Boolean).join(", ") : "";
   return said ? `${said}.` : null;
 };
-/** "$72,000 is out of Best case until you answer.": what deals in doubt would add to it. Null when that is nothing (no price, or one paid once: those are never in it). */
+/** "$72,000 is not counted until you answer.": what deals in doubt would add if they sign. Null when that is nothing (no price, or one paid once: those are never in it). */
 function outWords(recs: readonly PipelineRec[], x: Ctx): string | null {
   const out = recs.reduce((n, r) => n + (inDoubt(r, x.today) && !r.once ? (addsToBest(r.value ?? null, r.months ?? null, r.start ?? null, x.today) ?? 0) : 0), 0);
-  return x.money && out > 0 ? `${dollars(out)} is out of Best case until you answer.` : null;
+  return x.money && out > 0 ? `${dollars(out)} is not counted until you answer.` : null;
 }
 
 /* ---------- Today ---------- */
@@ -277,7 +277,7 @@ function stepOf(r: PipelineRec, x: Ctx): TodayCard | null {
   const did: TodayCard["did"] = { t: ALREADY, go: key === "send" ? "terms" : "step" };
   const taps = key === "signed" ? [main, writes(r, SIGNED_TAPS[1].t), PICK_A_DAY] : key === "ask" ? [main, { t: "They replied", go: "replied" as const }, PICK_A_DAY] : [main, PICK_A_DAY];
   if (key === "send" && f.wants) return waits("Wants a proposal", r.due!, { taps, did });
-  const label = key === "signed" && r.saidYes ? `Said yes ${ago(r.saidYes, today)}` : key === "nudge" && r.intro?.askedAt ? `Asked ${ago(x.day(r.intro.askedAt), today)}` : `${STAGE_WORDS[r.stage]}, ${late === 0 ? "due today" : `${count(late, "day")} late`}`;
+  const label = key === "signed" && r.saidYes ? `Said yes ${ago(r.saidYes, today)}` : key === "nudge" && r.intro?.askedAt ? `Asked ${ago(x.day(r.intro.askedAt), today)}` : late === 0 ? "Due today" : `${count(late, "day")} late`;
   return lift(card(r, x, { rank: late > 0 ? 3 : 4, order: late, step: key, label, tone: late > 0 ? "hot" : "due", title: say.title, ...nextCall(f), taps, did }));
 }
 
@@ -298,16 +298,15 @@ function remindOf(r: PipelineRec, x: Ctx): TodayCard | null {
   const n = daysFrom(m.day, x.today);
   const title = m.text ? (/[.!?]$/.test(m.text) ? m.text : `${m.text}.`) : `Check in with ${r.name ?? "this client"}.`;
   const main: Tap = r.stage === "won" ? { t: "Open the deal", go: "deal" } : r.stage === "reach" ? writes(r, "Write a note", "first") : writes(r, "Draft a note");
-  return card(r, x, { rank: 1, order: 5_000 + n, step: "remind", label: n > 0 ? `Reminder, ${ago(m.day, x.today)}` : "Reminder", tone: "due", title, ...(m.text ? { line: r.name ?? "A locked company" } : {}), taps: [main, PICK_A_DAY], did: { t: ALREADY, go: "remind" } });
+  return card(r, x, { rank: 1, order: 5_000 + n, step: "remind", label: n > 0 ? `Reminder from ${ago(m.day, x.today)}` : "Reminder", tone: "due", title, ...(m.text ? { line: r.name ?? "A locked company" } : {}), taps: [main, PICK_A_DAY], did: { t: ALREADY, go: "remind" } });
 }
 
 /** A closed deal whose day to check back has come, while no other deal there is open or won. */
 function backOf(r: PipelineRec, x: Ctx, busy: Set<string>): TodayCard | null {
   if ((r.stage !== "lost" && r.stage !== "notnow") || !r.backOn || r.backOn > x.today || r.never || busy.has(r.company)) return null;
   const on = x.day(r.dates[r.stage] ?? r.updatedAt);
-  const why = r.lostWhy && r.lostWhy !== "cleared" ? `, ${LOST_WORDS[r.lostWhy].toLowerCase()}` : "";
   const late = daysFrom(r.backOn, x.today);
-  return card(r, x, { rank: 1, order: 1_000 + late, step: "back", label: late > 0 ? `${count(late, "day")} late` : "Due today", tone: "due", title: `Check back with ${r.name ?? "this company"}.`, line: `Closed ${shortDay(on)}${why}.`, taps: [writes(r, "Draft a note", "first"), { t: "Pick a day", go: "backday" }], did: { t: ALREADY, go: "back" } });
+  return card(r, x, { rank: 1, order: 1_000 + late, step: "back", label: late > 0 ? `${count(late, "day")} late` : "Due today", tone: "due", title: `Check back with ${r.name ?? "this company"}.`, line: `Closed ${shortDay(on)}.`, taps: [writes(r, "Draft a note", "first"), { t: "Pick a day", go: "backday" }], did: { t: ALREADY, go: "back" } });
 }
 
 /** How many targets one start is: a morning's work, and the most "Pick 3" picks. */
@@ -433,8 +432,8 @@ export function boardLine(r: PipelineRec, x: Ctx): Omit<BoardRow, "rec"> {
     case "first": {
       const n = targetAge(r, x);
       if (r.remind) return calm(`Reminder ${r.remind.day <= today ? "today" : dayShort(r.remind.day, today)}`);
-      if (n >= OLD_TARGET_DAYS) return hot(`No note, ${n} days`, n);
-      return calm(n === 0 ? "Added today" : n === 1 ? "Added yesterday" : `No note, ${n} days`);
+      if (n >= OLD_TARGET_DAYS) return hot(`${n} days without a note`, n);
+      return calm(n === 0 ? "Added today" : n === 1 ? "Added yesterday" : `${n} days without a note`);
     }
     case "reply": {
       const n = daysFrom(x.day(r.dates.replied ?? r.updatedAt), today);
@@ -449,7 +448,7 @@ export function boardLine(r: PipelineRec, x: Ctx): Omit<BoardRow, "rec"> {
     case "log":
       return again ? calm(`Call ${shortDay(call!.day)}`) : hot("Log your call", Math.max(1, daysFrom(call!.day, today)));
     case "signed":
-      return late !== null && late > 0 && !again ? hot("Said yes, not signed", late) : calm("Said yes, not signed");
+      return late !== null && late > 0 && !again ? hot("Said yes", late) : calm("Said yes");
     default:
   }
   if (late === null) return calm(key === "nudge" ? `Asked ${f.intro!.by}` : "Waiting to hear back");
@@ -485,14 +484,14 @@ export function findDeals(entries: readonly PipelineRec[], q: string, x: Ctx): B
 
 /* ---------- closed ---------- */
 
-/** Why a closed deal closed, and when Merlin asks again: "Bad timing, back Mar 24". `under`: its list is already called Won. */
+/** Why a closed deal closed, and when Merlin asks again: "Back Mar 24". `under`: its list is already called Won. */
 export function closedLine(r: PipelineRec, x: Ctx, under = false): string {
   const on = x.day(r.dates[r.stage] ?? r.updatedAt);
-  if (r.stage === "won") return r.won ? `${under ? "" : "Won, "}${payWords(r.won)}` : `Won ${shortDay(on)}`;
+  if (r.stage === "won") return r.won ? `${under ? "" : "Won at "}${payWords(r.won)}` : `Won ${shortDay(on)}`;
   if (r.stage === "quiet") return `Quiet since ${shortDay(r.lastOut ? x.day(r.lastOut) : on)}`;
   if (r.lostWhy === "cleared") return `Cleared ${shortDay(on)}`;
   const why = r.lostWhy ? LOST_WORDS[r.lostWhy] : r.stage === "lost" ? "Lost" : "Not now";
-  return r.never ? why : r.backOn ? `${why}, back ${shortDay(r.backOn)}` : `${why} ${shortDay(on)}`;
+  return r.never ? why : r.backOn ? `Back ${shortDay(r.backOn)}` : `${why} ${shortDay(on)}`;
 }
 export interface ClosedRow {
   rec: PipelineRec;
@@ -589,7 +588,7 @@ export function dealCard(r: PipelineRec, x: Ctx): DealCard {
   const words = r.remind?.text && !(f.next && call && call.day < r.remind.day) ? `Reminder ${r.remind.day <= today ? "today" : onDay(r.remind.day, today)}: ${r.remind.text}` : nextCall(f).line;
   // Late, or waiting on the member: the same words and color as its card on Today, without the stage, which the page shows.
   const now = stepOf(r, x);
-  const late = now?.tone === "hot" ? now.label.replace(`${STAGE_WORDS[r.stage]}, `, "") : null;
+  const late = now?.tone === "hot" ? now.label : null;
   return { label: late ?? "Next step", tone: late ? "hot" : "due", title: say.title, ...(words ? { line: words } : {}), taps, did: { t: ALREADY, go: key === "send" ? "terms" : key === "sign" ? "sign" : key === "log" ? "log" : key === "call" ? "call" : key === "first" ? "wrote" : "step" } };
 }
 
@@ -598,8 +597,8 @@ export function facesOf(r: Pick<PipelineRec, "to" | "decides" | "people">): Deal
   const main: DealFace[] = r.to.name || r.to.role ? [{ id: MAIN_PERSON, name: r.to.name, role: r.to.role, decides: !!r.decides, google: r.to.google }] : [];
   return [...main, ...(r.people ?? []).map((p) => ({ id: p.id, name: p.name, role: p.role ?? null, decides: !!p.decides, google: !!p.google }))];
 }
-/** "COO, decides", "COO", "Decides", or "" when only the name is known. */
-export const faceLine = (p: DealFace): string => (p.name && p.role ? `${p.role}${p.decides ? ", decides" : ""}` : p.decides ? "Decides" : "");
+/** "Decides as COO", "COO", "Decides", or "" when only the name is known. */
+export const faceLine = (p: DealFace): string => (p.name && p.role ? `${p.decides ? "Decides as " : ""}${p.role}` : p.decides ? "Decides" : "");
 
 /**
  * "Already did it" with what was done, where it stands alone in the deal's More: "I wrote to Priya", "I sent the proposal".
@@ -740,7 +739,7 @@ export function typedCaret(next: string, raw: string, at: number): number {
 
 /* ---------- money ---------- */
 
-/** What a price a month adds to Best case: its months among the twelve from this one, as the money engine counts them (a project paid once is in neither total). Null with no price or no start month. */
+/** What a price a month adds if they sign: its months among the twelve from this one, as the money engine counts them (a project paid once is in neither total). Null with no price or no start month. */
 export function addsToBest(amount: number | null, months: number | null, start: string | null, today: string): number | null {
   if (!amount || !start) return null;
   const year = Array.from({ length: 12 }, (_, i) => plusMonths(monthOf(today), i));
@@ -757,16 +756,14 @@ export function moneyDealOf(r: PipelineRec, today: string): MoneyDeal | null {
  * The proposals nothing counts yet, and what to say: "1 proposal isn't counted yet." with "Add a price". With no Money page to
  * count them, what is missing ("1 proposal needs a price."). Null when every one counts.
  */
-export function uncountedOf(entries: readonly PipelineRec[], today: string, money = true): { recs: PipelineRec[]; text: string; button: string } | null {
+export function uncountedOf(entries: readonly PipelineRec[], today: string): { recs: PipelineRec[]; button: string } | null {
   const recs = entries.filter((r) => {
     const d = moneyDealOf(r, today);
     return !!d && !(d.cents > 0);
   });
   if (!recs.length) return null;
-  const free = recs.filter((r) => !r.once && !r.value).length;
-  const one = recs.length === 1;
-  const what = !free ? "start month" : free === recs.length ? "price" : "price or start month";
-  const add = !free ? "Add start month" : "Add a price";
-  const text = `${count(recs.length, "proposal")} ${money ? `${one ? "isn't" : "aren't"} counted yet` : `${one ? "needs" : "need"} a ${what}`}.`;
-  return { recs, text, button: one ? add : "Finish them" };
+  // Each lacks something else: the sheet behind it says what.
+  const blank = recs.filter((r) => !r.once && !r.value).length;
+  const all = count(recs.length, "proposal");
+  return { recs, button: blank === recs.length ? `Add a price to ${all}` : blank ? `Finish ${all}` : `Add a start month to ${all}` };
 }

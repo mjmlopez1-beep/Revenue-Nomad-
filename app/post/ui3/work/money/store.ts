@@ -10,6 +10,7 @@
  */
 import { loadPipeline } from "../../../pipelineStore";
 import { useCallback, useEffect, useSyncExternalStore } from "react";
+import { addsWords } from "@/lib/moneyAim";
 import { applyMoney } from "@/lib/moneyBook";
 import { moneyPage } from "@/lib/moneyPage";
 import type { MoneyAnswer, MoneyOp, MoneyPage } from "@/lib/moneyTypes";
@@ -144,6 +145,14 @@ export function whatIf(op: MoneyOp): MoneyPage | null {
   }
 }
 
+/** The taps that say what they did to the months ahead: a client's pay, and an agreement signed. */
+const ADDS = new Set<MoneyOp["op"]>(["addClient", "setTerm", "addTerm", "keepDraft", "wonTerms", "newPrice", "renewed", "signed"]);
+/** "Adds $2,500 a month from January.": worked out from this tap alone, before it is made. */
+function addsOf(op: MoneyOp): string | null {
+  const after = ADDS.has(op.op) ? whatIf(op) : null;
+  return after && shown && addsWords(shown, after);
+}
+
 /** The sentence and the part of the form it is about, when the rules would refuse this tap. Null: it can be saved. */
 export function refusal(op: MoneyOp): { say: string; field: string } | null {
   if (!shown) return null;
@@ -190,18 +199,19 @@ export function useMoney(): { page: MoneyPage | null; failed: string | null } {
 
 /**
  * A tap with its toast: what was done, with Undo when there is one, or the sentence that says why not. `quiet`: the page shows
- * it by itself. Not when a deal in Pipeline moved with it: that is on another page, so it is said, with the one Undo for both.
+ * it by itself (`adds`: what it adds to the months ahead is said all the same). Not when a deal in Pipeline moved with it: that is on another page, so it is said, with the one Undo for both.
  */
 export function useAct() {
   const toast = useToast();
   return useCallback(
-    async (op: MoneyOp, o: { quiet?: boolean } = {}): Promise<MoneyAnswer> => {
+    async (op: MoneyOp, o: { quiet?: boolean; adds?: boolean } = {}): Promise<MoneyAnswer> => {
+      const adds = addsOf(op);
       const a = await money(op);
       if (!a.ok) {
         toast(a.say, true);
-      } else if ((!o.quiet || a.deals) && a.say) {
+      } else if ((!o.quiet || a.deals || (o.adds && adds)) && a.say) {
         const undo = a.undo;
-        toast(a.say, false, undo ? { action: { label: "Undo", onClick: () => void money({ op: "undo", id: undo }).then((u) => !u.ok && toast(u.say, true)) }, ms: 9000 } : undefined);
+        toast(adds ? `${a.say} ${adds}` : a.say, false, undo ? { action: { label: "Undo", onClick: () => void money({ op: "undo", id: undo }).then((u) => !u.ok && toast(u.say, true)) }, ms: 9000 } : undefined);
       }
       return a;
     },

@@ -122,8 +122,8 @@ async function dueTicks(origin: string | undefined, nowMs: number): Promise<void
   await part("visitors", async () => (await import("./visitors/tick")).visitorsTick(nowMs));
   // Money (lib/moneyStore.ts, RN_MONEY) and the new Pipeline: an Undo past its minutes and a draft past its days go, with the switch on or off. At most hourly, and nothing while none is on file.
   await part("money", async () => (await import("./moneyStore")).moneyTick(nowMs));
-  // "Remind me" on Money's day to start looking (lib/moneyAimStore.ts, RN_BI): one line in the member's own bell on that day, with no amount in it.
-  await part("start looking", async () => (await import("./moneyAimStore")).aimTick(nowMs));
+  // "Remind me" on Money (lib/moneyAimStore.ts, RN_BI): on that day one line in the member's own bell, with what to add to their proposals.
+  await part("money reminder", async () => (await import("./moneyAimStore")).aimTick(nowMs));
   // After a proposal or document went out, the reminders to the signer, the timed alerts and the renewal reminders (lib/close).
   await part("proposal follow-ups", async () => (await import("./close/server")).closeTick(origin, nowMs));
   // The alerts' watch (lib/notify/events.ts afterWatch): a list's seat, leader, fact and funding triggers, Companies you follow, Someone you know. At most every 15 minutes.
@@ -133,6 +133,8 @@ async function dueTicks(origin: string | undefined, nowMs: number): Promise<void
   await part("grow", async () => (await import("./grow")).growTick(nowMs, origin));
   // Workflows' reminders that are due go to the bell (lib/workflows, RN_WORKFLOWS). Nothing while off.
   await part("workflow reminders", async () => (await import("./workflows")).workflowTick(nowMs));
+  // The weekly pulse (lib/pulse, RN_PULSE): on Friday afternoon, the week of each client a member said yes to.
+  if (process.env.RN_PULSE) await part("weekly pulse", async () => (await import("./pulse/tick")).pulseTick(nowMs, origin));
   // My signals (lib/signals, RN_SIGNALS): who entered each member's Act now list sets off their Act now workflows once, and Mondays bring the weekly summary. At most hourly.
   if (process.env.RN_SIGNALS) await part("signals", async () => (await import("./signals")).signalsTick(nowMs, origin));
   // "A call ends" (lib/calls, RN_CALL_TRIGGERS): calls that ended in members' call recorders since the last look run their call workflows. The backup for the one-minute look (fastTick).
@@ -152,6 +154,8 @@ async function dueTicks(origin: string | undefined, nowMs: number): Promise<void
   if (process.env.RN_SELLS2 || process.env.RN_SELLS2_TEST) await part("sells2", async () => (await import("./sells2/run")).sells2Tick(nowMs));
   // A starter emails run (lib/starter, RN_STARTER=1) the server stopped mid-way carries on from its record.
   if (process.env.RN_STARTER === "1") await part("starter emails", async () => (await import("./starter/run")).maybeStarter());
+  // The nightly email search (RN_STARTER_NIGHTLY=<credits>), once that day's read of leadership pages has ended.
+  if (process.env.RN_STARTER === "1" && process.env.RN_STARTER_NIGHTLY) await part("nightly emails", async () => (await import("./starter/run")).maybeNightly(nowMs));
   // Keepsakes (lib/keepsakes, RN_KEEPSAKES): the Reputation Index read from linked Revenue Nomad profiles (RN_REPUTATION_SYNC, each at most
   // once a day, one at a time), then every member's shelf worked out at most every 10 minutes and stored.
   if (process.env.RN_KEEPSAKES)

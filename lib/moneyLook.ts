@@ -100,7 +100,7 @@ function comesAfter(terms: readonly BookTerm[], t: BookTerm, id: string, depth =
 }
 /**
  * An agreement that waits for a signature, as it counts today: like a proposal, a month that passes unsigned moves it to this
- * one, its end with it. `moved`: how often that was. `out`: the second time it is out of Best case until the member answers.
+ * one, its end with it. `moved`: how often that was. `out`: the second time it is not counted until the member answers.
  * Work that had begun when it was said stays where it is.
  */
 export function slipOf(t: BookTerm, today: string): { term: BookTerm; passed: number; moved: number; out: boolean } {
@@ -210,7 +210,7 @@ export interface Look {
   ahead: boolean;
   /** Everything live waits for a signature. */
   unsigned: boolean;
-  /** Agreements that wait for a signature, and the ones of them out of Best case, their month having passed twice. */
+  /** Agreements that wait for a signature, and the ones of them that are not counted, their month having passed twice. */
   waits: BookTerm[];
   out: BookTerm[];
   /** Off this month. */
@@ -456,9 +456,9 @@ export interface Named {
   company?: string;
 }
 /** The client on file for a company: its page on Merlin first, then its website, then its name when neither says otherwise. For many at once; `add` puts one more on the list. */
-export function finder(clients: readonly SourceClient[]): { (v: Named): SourceClient | undefined; add(c: SourceClient): void } {
-  const [pages, sites, names] = [new Map<string, SourceClient>(), new Map<string, SourceClient>(), new Map<string, SourceClient[]>()];
-  const add = (c: SourceClient) => {
+export function finder<C extends Named = SourceClient>(clients: readonly C[]): { (v: Named): C | undefined; add(c: C): void } {
+  const [pages, sites, names] = [new Map<string, C>(), new Map<string, C>(), new Map<string, C[]>()];
+  const add = (c: C) => {
     if (c.company && !pages.has(c.company)) pages.set(c.company, c);
     if (c.site && !sites.has(c.site)) sites.set(c.site, c);
     if (c.name === LOCKED) return;

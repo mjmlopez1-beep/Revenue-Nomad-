@@ -213,7 +213,7 @@ export function CallPage({ r, back, onBack }: Ask & { r: PipelineRec }) {
   return (
     <Page back={back} onBack={onBack} title={who ? `How did the call with ${who} go?` : "How did your call go?"}>
       <Choices label="How the call went" items={CALLS} on={how} set={(k) => put({ how: k as CallHow })} />
-      <WordsIn label="What they said" value={text} max={CALL_CHARS} placeholder="What they said, seen only by you" set={(t) => put({ text: t })} />
+      <WordsIn label="What they said" value={text} max={CALL_CHARS} placeholder="What they said" set={(t) => put({ text: t })} />
       <Dock>
         <Say>{err}</Say>
         <Big busy={busy} onClick={() => void save()}>
@@ -241,7 +241,7 @@ export function MeetPage({ r, next, back, onBack }: Ask & { r: PipelineRec; next
     <Page back={back} onBack={onBack} title={next ? "When is the next call?" : who ? `When is the call with ${who}?` : "When is the call?"}>
       <Days label="The day of the call" choices={days} on={v.on} day={v.day} put={put} from={today} today={today} />
       <label className="pn-lb">
-        <span>The time, if you know it</span>
+        <span>Time</span>
         <input className="pn-in" type="time" value={time} onChange={(e) => put({ time: e.target.value })} />
       </label>
       <Say>{err}</Say>
@@ -437,7 +437,7 @@ function IntroCard({ x }: { x: IntroRec }) {
   const taps: TapItem[] = !waits
     ? []
     : mine
-      ? [...(back && talk ? [{ t: "Read the answer", go: talk }] : nudge ? [{ t: `Nudge ${first}`, go: nudge }] : []), { t: `Yes, ${first} did`, go: () => mark("made") }, { t: `${first} said no`, go: () => mark("declined") }]
+      ? [...(back && talk ? [{ t: "Read the answer", go: talk }] : nudge ? [{ t: `Nudge ${first}`, go: nudge }] : []), { t: `${first} did`, go: () => mark("made") }, { t: `${first} said no`, go: () => mark("declined") }]
       : [
           { t: "I made it", go: () => mark("made") },
           { t: "I can't help", go: () => mark("declined") },

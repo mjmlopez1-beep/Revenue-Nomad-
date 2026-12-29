@@ -34,7 +34,7 @@ export function CaseOpens() {
       <p className="m-eyebrow tab forest">Read alerts</p>
       <div className="m-panel-h">
         <h2 className="m-h3" id="h-case-opens">
-          {moves.length === 1 ? "A prospect just read your case study." : `${moves.length} prospects just read your case studies.`}
+          {moves.length === 1 && moves[0].asked ? "A prospect wants to talk." : moves.length === 1 ? "A prospect just read your case study." : `${moves.length} prospects just read your case studies.`}
         </h2>
       </div>
       <ul className="moves">

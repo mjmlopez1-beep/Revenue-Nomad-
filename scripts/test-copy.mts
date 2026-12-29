@@ -112,6 +112,10 @@ console.log("\n3. Claude only where a member connects their own");
 // Where a member connects or uses their own Claude: the connector's pages, Agent access, the voice and
 // network prompts for their own Claude, Build this for me, the call workflow's Open in Claude, and the plans' row.
 const CLAUDE_OK = new Set([
+  // The weekly pulse (RN_PULSE): how a member has their own Claude or ChatGPT write the week, with the way to connect it.
+  "app/post/ui3/work/evidence/pulse/PulseArea.tsx",
+  // Case studies: "Build with Claude or ChatGPT" is one of its two approved ways in (RN_CASES, owner, 2026-12-28).
+  "app/post/ui3/work/evidence/cases/Bank.tsx",
   // Home map card's Find more: where a member connects their own Claude or ChatGPT, or asks it to save the fractionals they know.
   "app/post/ui3/FindMore.tsx",
   "app/post/UseInClaude.tsx",
@@ -145,6 +149,8 @@ const CLAUDE_OK = new Set([
   "lib/moneyWords.ts",
   // Warm paths, Go deeper: the member asks their own Claude or ChatGPT who they know, and keeps the right ones (owner, 2026-12-22).
   "app/post/ui3/warm2/Deeper.tsx",
+  // Who's looking: a member whose website is connected to their own Claude or ChatGPT has it add Merlin's line (owner, 2026-12-28).
+  "app/post/ui3/look2/SiteSteps.tsx",
   // Money: "Ask Claude or ChatGPT" is one of its three approved ways in: the member's own app finds their SOWs and sends the
   // clients here to be checked, where each one says which app it came from (RN_MONEY, owner, 2026-12-24).
   "app/post/ui3/work/money/Start.tsx",
@@ -191,7 +197,8 @@ console.log('\n4. "Merlin" speaks in the app, not "Revenue Nomad" or "we"');
 // The Revenue Nomad link (lib/rnlink, owner 2026-12-18) names the network as the source of what a member brings in: its card's
 // tab, "Linked to Revenue Nomad", the member's own badge ("Revenue Nomad Elite"), what came "from Revenue Nomad", and the
 // admin tile "Revenue Nomad link". Merlin still speaks.
-const RN_OK = /Merlin from Revenue Nomad|Revenue Nomad member|Revenue Nomad profile|^Revenue Nomad$|Linked to Revenue Nomad|^Revenue Nomad \$\{|(?:from|on) Revenue Nomad\b|Revenue Nomad link/;
+// "Use my Revenue Nomad reviews" (the two-page case studies, lib/evidence/fromRn.ts) names where the member's reviews are.
+const RN_OK = /Merlin from Revenue Nomad|Revenue Nomad member|Revenue Nomad profile|^Revenue Nomad$|Linked to Revenue Nomad|^Revenue Nomad \$\{|(?:from|on) Revenue Nomad\b|Revenue Nomad link|^Use my Revenue Nomad reviews$|^No Revenue Nomad profile uses this email$/;
 const rn = scan([...APP, ...RNLINK], /Revenue Nomad/, (w) => RN_OK.test(w));
 check('"Revenue Nomad" in the app only as a source or the network members published on', rn.length === 0, rn);
 // Merlin's own system lines never say "we": "We couldn't reach Merlin", "We'll email you", "Tell us".

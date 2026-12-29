@@ -739,9 +739,9 @@ function shown(was: unknown, now: unknown, next?: unknown): void {
 }
 /** The opened form's own id, sent with what it makes. */
 const tapId = (raw: unknown): string | null => (typeof raw === "string" && /^[\w-]{8,64}$/.test(raw) ? raw : null);
-const SAW: Partial<Record<P.Via, string>> = { calendar: ", as your calendar has a meeting there", gmail: ", as they wrote back already", message: ", as they wrote back already", seat: ", as your seat there is on Merlin" };
+const SAW: Partial<Record<P.Via, string>> = { calendar: " Your calendar has a meeting there.", gmail: " They wrote back already.", message: " They wrote back already.", seat: " Your seat there is on Merlin." };
 /** What a tap did (`said`, having put the deal at `put`), as the deal stands now: further on when a meeting there is on their calendar, or they answered already. */
-const stands = (d: P.PipelineEntry, put: P.Stage, said: string): string => (d.stage === put ? said : `Moved to ${P.STAGE_WORDS[d.stage]}${SAW[d.via[d.stage]!] ?? ""}.`);
+const stands = (d: P.PipelineEntry, put: P.Stage, said: string): string => (d.stage === put ? said : `Moved to ${P.STAGE_WORDS[d.stage]}.${SAW[d.via[d.stage]!] ?? ""}`);
 /** The deal's next day is a call's: one the member put in, or the next meeting there on their calendar (`booked`). */
 const callNext = (d: P.PipelineEntry, booked: string | undefined, today: string): boolean => !!d.due && d.due >= today && d.due === (d.meet?.day ?? booked);
 /** When a deal comes up next: its call, or the day Merlin reminds them of. "" for none. */
@@ -810,7 +810,7 @@ function undoNew(log: P.PipelineLog, raw: unknown[], at: unknown, nowMs: number)
     if (e.stage !== was) said = `Moved back to ${P.STAGE_WORDS[e.stage]}.`;
     done++;
   }
-  if (!done) throw new ActionError(two ? TWO_OPEN : "That deal has moved on, so nothing changed.");
+  if (!done) throw new ActionError(two ? TWO_OPEN : "That deal has moved on.");
   if (all.length === 1) return said;
   return done === all.length ? "Undone." : `Undone, except ${withCommas(all.length - done)} that moved on since.`;
 }
@@ -961,7 +961,7 @@ function performNew(
       if (!ids.size) throw new ActionError("Tick the targets first.");
       // One that moved on since the list was drawn is left as it is.
       const at = log.entries.filter((e) => ids.has(e.id) && e.stage === "reach");
-      if (!at.length) throw new ActionError("Those targets have moved on, so nothing changed.");
+      if (!at.length) throw new ActionError("Those targets have moved on.");
       for (const e of at) {
         x.hold(e);
         P.undoable(e, nowMs, () => (a.type === "pipeline.clear" ? P.clearTarget(e, nowMs) : P.wroteTo(e, nowMs)));
@@ -978,21 +978,21 @@ function performNew(
       const doubt = new Set(log.entries.filter((e) => P.inDoubt(e, today)));
       for (const e of log.entries) if (ids.has(e.id) && P.undoable(e, nowMs, () => P.keepReal(e, today, nowMs))) kept.push(e);
       const n = kept.length;
-      if (!n) throw new ActionError("Those deals have moved on, so nothing changed.");
+      if (!n) throw new ActionError("Those deals have moved on.");
       const month = monthLong(monthOf(today), today);
-      // It was out of Best case (lib/pipeline.ts inDoubt), and the Money page shows that total.
+      // It was not counted (lib/pipeline.ts inDoubt), and the Money page shows that total.
       if (n === 1 && P.moneyOn() && doubt.has(kept[0]) && (kept[0].value || kept[0].once)) return `${x.nameOf(kept[0].companyId) ?? "The locked company"} counts again.`;
       return n === 1 ? `Work starts in ${month} now.` : `Kept ${withCommas(n)} deals in ${month}.`;
     }
     case "pipeline.did": {
       const e = entry(a.id);
       const what = a.what;
-      if (a.sig !== P.didSig(e)) return "That deal has moved on, so nothing changed.";
+      if (a.sig !== P.didSig(e)) return "That deal has moved on.";
       if (what === "back" && P.otherOpen(log, e)) throw new ActionError(TWO_OPEN);
       const own = x.days(e.companyId);
       const call = what === "log" ? callOf({ ...e, ...own }, today, x.min) : null;
       const said = P.undoable(e, nowMs, () => P.didIt(e, what, { id: newId(), today, ...(call?.past ? { day: call.day } : {}), event: typeof a.event === "string" ? a.event.slice(0, 60) : null }, nowMs));
-      if (!said) return "That deal has moved on, so nothing changed.";
+      if (!said) return "That deal has moved on.";
       if (what === "track") return said;
       const put = e.stage;
       return tell(e, (d) => oneSay(stands(d, put, said), d, own.booked, today));

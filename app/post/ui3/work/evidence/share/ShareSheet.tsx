@@ -18,6 +18,7 @@ import { forwardLine, opensLine, reachedLine, type LinkView } from "@/lib/caseSh
 import { Drawer, Failed, Gate, More, Skel, St, Switch } from "../../parts";
 import { WIc } from "../../icons";
 import * as api from "./api";
+import { BuyerSheet } from "./BuyerSheet";
 import "./share.css";
 
 const tz = () => -new Date().getTimezoneOffset();
@@ -30,7 +31,12 @@ export function ShareButton({ study, onOpen }: { study: Study; onOpen: (s: Study
   );
 }
 
-export function ShareSheet({ study, onClose }: { study: Study; onClose: () => void }) {
+/** `kit`: the new page and a link for each buyer (RN_PULSE_CASE, ./BuyerSheet.tsx). */
+export function ShareSheet({ kit, ...p }: { study: Study; onClose: () => void; kit?: boolean }) {
+  return kit ? <BuyerSheet {...p} /> : <LinkSheet {...p} />;
+}
+
+function LinkSheet({ study, onClose }: { study: Study; onClose: () => void }) {
   const toast = useToast();
   const [links, setLinks] = useState<LinkView[] | null>(null);
   const [gate, setGate] = useState<string | null>(null);
@@ -70,12 +76,12 @@ export function ShareSheet({ study, onClose }: { study: Study; onClose: () => vo
     setHide(false);
     if (await api.copyWords(r.url)) toast(`${r.to.name}'s link is copied.`);
   };
-  const copy = async (l: LinkView) => toast((await api.copyWords(l.url)) ? `${l.to.name}'s link is copied.` : "Copy didn't work. Select the link and copy it.", false);
+  const copy = async (l: LinkView) => toast((await api.copyWords(l.url)) ? `${l.to.name}'s link is copied.` : "Select the link to copy it.", false);
   const change = async (l: LinkView, x: { on?: boolean; hideClient?: boolean }, said: string) => {
     const r = await api.changeLink(l.id, x);
     if (api.failed(r)) return toast(r.error, true);
     put(r);
-    toast(said);
+    toast(r.resend && r.url !== l.url ? `${r.to.name} needs the new link.` : said);
   };
   const remove = async (l: LinkView) => {
     const r = await api.removeLink(l.id);
@@ -96,7 +102,7 @@ export function ShareSheet({ study, onClose }: { study: Study; onClose: () => vo
       <Drawer head={head} onClose={onClose} label="Share this case study">
         <div data-share-gate>
           <Gate title="Sharing is on Pro" onPlans={() => openPlans("billing")} cta="See Pro">
-            Send each prospect their own link and see when they read it.
+            You see when each prospect reads it.
           </Gate>
         </div>
       </Drawer>
@@ -138,7 +144,7 @@ export function ShareSheet({ study, onClose }: { study: Study; onClose: () => vo
         <button type="submit" className="m-btn m-btn-primary cs3-make" disabled={busy}>
           <WIc n="link" /> {busy ? "Making the link" : "Make their link"}
         </button>
-        <HowThis>Each prospect gets their own link, so you see who opened it, for how long and how far they read. The page tells them you see when it is opened. Merlin never sends it: copy it, or email it yourself.</HowThis>
+        <HowThis>Each prospect gets their own link. You see who opened it, for how long and how far they read. The page tells them you see when it is opened. You send the link yourself.</HowThis>
       </form>
 
       <div className="cs3-list" data-share-links>
@@ -146,7 +152,7 @@ export function ShareSheet({ study, onClose }: { study: Study; onClose: () => vo
         {!links ? (
           <Skel rows={2} line="Loading your links" />
         ) : !links.length ? (
-          <p className="m-small">No link yet. Make one for each prospect.</p>
+          <p className="m-small">Make a link for each prospect.</p>
         ) : (
           <ul>
             {links.map((l) => {
@@ -162,7 +168,7 @@ export function ShareSheet({ study, onClose }: { study: Study; onClose: () => vo
                     <St tone={!l.on ? "" : l.opens ? "forest" : "gold"}>{!l.on ? "Off" : l.opens ? "Opened" : "Not opened"}</St>
                   </div>
                   <p className="cs3-opens" data-opens>
-                    {l.on ? opensLine(l, Date.now(), tz()) : "Turned off. The page says it's no longer shared."}
+                    {l.on ? opensLine(l, Date.now(), tz()) : "This link is off."}
                   </p>
                   {l.on && (reach || fwd) ? <p className="cs3-more">{[reach, fwd].filter(Boolean).join(" · ")}</p> : null}
                   {l.hideClient ? <p className="cs3-more">Client name hidden</p> : null}

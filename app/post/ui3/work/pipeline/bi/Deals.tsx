@@ -12,6 +12,7 @@ import { OPEN_STAGES, STAGE_WORDS, isOpen, payWords, shortDay, type PipelineRec 
 import { SendRetry } from "../../../../send/SendRetry";
 import { FindBox, Found, WideBoard } from "../new/Board";
 import { Mark, factsLine, mySeat, nameOf, titleIn, useHost, whole } from "../new/host";
+import { DealSite } from "../new/DealSite";
 import { FirstDeal } from "../new/Today";
 import { ShortCell, WonStand } from "./moneyBits";
 
@@ -276,6 +277,7 @@ function DealSide({ v, price }: { v: DealRow; price: () => void }) {
         )}
       </div>
       <SendRetry company={r.company} className="pn-hint" />
+      <DealSite r={r} className="bi-lk bi-site" />
       <span className={`bi-tag${card.tone === "hot" ? "" : " calm"}`}>{label}</span>
       <h2>{whole(card.title, r)}</h2>
       {card.line && <p className="bi-sub">{card.line}</p>}
@@ -373,7 +375,7 @@ const Reopen = ({ r }: { r: PipelineRec }) => {
 function Lost({ rows }: { rows: ReturnType<typeof lostRows> }) {
   const h = useHost();
   const [shown, more] = useSome(rows);
-  if (!rows.length) return <None><h2>A deal you lose comes here, with a day to try again.</h2></None>; // prettier-ignore
+  if (!rows.length) return <None><h2>Lost deals come here.</h2></None>; // prettier-ignore
   return (
     <Table label="Lost deals" cols={["Company", "Why it ended", "Got to", "Try again", <span key="r" className="w-sr">Reopen</span>]} foot={more}>
       {shown.map((v) => (

@@ -92,6 +92,9 @@ const TESTED: Tested[] = [
  * whose member-facing words matter belongs in TESTED instead.
  */
 const REGISTERED: [string, string, string][] = [
+  ["NOTES_MAX", "lib/pulse/read.ts", "Characters of one call's notes read for the weekly pulse (RN_PULSE). Service bound, for what a read may cost: real notes are shorter."],
+  ["BARE_MAX", "lib/pulse/read.ts", "Characters read of a call that has no notes, for the weekly pulse. Service bound, for what a read may cost."],
+  ["WEEK_MAX", "lib/pulse/read.ts", "Characters of one client's whole week read at once. Service bound, for what a read may cost."],
   ["WIDE_DAY_CAP", "lib/scan/wideStore.ts", "Firecrawl credits the wider job search spends in a UTC day. Service bound: the rest waits for the next day, never a stop a member meets (checked at its edge in test-jobs-wide)."],
   ["WIDE_MONTH_CAP", "lib/scan/wideStore.ts", "The same for a calendar month."],
   ["WIDE_FIRST_CAP", "lib/scan/wideStore.ts", "The same for the wider job search's first run, which looks back 60 days."],
@@ -126,6 +129,9 @@ const REGISTERED: [string, string, string][] = [
   ["TITLE_LIKE_MAX", "lib/memberName.ts", "The longest headline read as a member's own title on a proposal (checked in test-quickwins)."],
   ["PAGE_CAP", "lib/ownsites/types.ts", "Pages read on a site, the homepage included."],
   ["FULL_MAX", "lib/starter/types.ts", "The most one admin's full starter emails run may take (companies, fractionals, credits); admins only (checked in test-starter)."],
+  ["NIGHT_MAX", "lib/starter/types.ts", "Firecrawl credits the nightly email search spends in a UTC day (owner, Dec 29, 2026); server only (checked at its edge in test-nightly-emails)."],
+  ["NIGHT_MONTH_MAX", "lib/starter/types.ts", "The same for a calendar month."],
+  ["NIGHT_PEOPLE_MAX", "lib/starter/types.ts", "Companies, and people of each kind of fractional, one night looks at; the rest wait for the next night. Server only."],
   ["MAX_ERRORS_IN_A_ROW", "lib/starter/run.ts", "Provider errors in a row that stop a starter emails run; server only."],
   ["STEPS_WAITING_MAX", "lib/steps/store.ts", "Steps waiting to be written; past it they are dropped and counted, so a silent Postgres never fills memory (checked in test-steps)."],
   ["STEP_BATCH_MAX", "lib/steps/spec.ts", "Steps a page sends in one go; the page sends more in the next (app/post/recorder.ts)."],
@@ -366,6 +372,7 @@ const REGISTERED: [string, string, string][] = [
   ["LEADERS_MORE_MAX", "lib/leaders/types.ts", "People kept beside each function's leader (RN_SITE_FACTS)."],
   ["CARD_LINES_MAX", "lib/leaders/extract.ts", "Lines of one page read for people (RN_SITE_FACTS): a longer page gives nobody."],
   ["EVIDENCE_LIMITS", "lib/evidence/types.ts", "Cases and their parts kept."],
+  ["CASE_LIMITS", "lib/cases/types.ts", "The parts of a two-page case study; each screen names its own limit (RN_CASES)."],
   ["CLIENT_MAX", "lib/mcp/oauth.ts", "Registered connector clients kept."],
   ["ALERT_MAX", "lib/mcp/alerts.ts", "Saved views a member keeps (refused in words)."],
   ["LOG_MAX", "lib/mcp/log.ts", "Connector log lines kept."],

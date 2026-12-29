@@ -1319,6 +1319,7 @@ const SCENARIOS: [string, string][] = [
   ["postingcheck", "The posting check closes a role whose posting is gone"],
   ["badday", "A board's bad day takes no company off the list"],
   ["manysites", "Too much closed at once, whatever the sites, closes nothing for two days"],
+  ["midnight", "Two looks either side of midnight UTC are one look"],
   ["wentquiet", "A board that gave postings and gives none, or few"],
   ["intake", "The same role from two boards"],
   ["dupes", "Duplicates already on the table, merged on load"],

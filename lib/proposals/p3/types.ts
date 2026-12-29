@@ -7,6 +7,7 @@
  * `audit`, a block's `notes`, a money row's `source`, and why a case was picked. The client's
  * payload is built field by field in client.ts from an allow-list; nothing is copied whole.
  */
+import type { PaperBlockData } from "../../cases/paper";
 import type { Cadence, Discount, Money, MoneyPick, MoneySection, QuoteColumn } from "./money";
 
 export const BLOCK_KINDS = ["cover", "summary", "heard", "outcomes", "plan", "how", "operator", "proof", "investment", "terms", "accept", "custom"] as const;
@@ -89,6 +90,8 @@ export interface P3Proof {
   outs: { k: string; was: string; now: string }[];
   /** Why it was picked ("Same industry, same motion"). The member's own. */
   why: string;
+  /** RN_CASES: the two-page case study as one block, as it was when it was put in. */
+  paper?: PaperBlockData;
 }
 export interface Brand {
   /** The client's own site the look was read from, or null for Merlin's neutral. */
@@ -218,7 +221,7 @@ export interface Client3 {
   daysAWeek: string | null;
   /** `layout` and `style` are the block's look as the member set it (fixed choices only; a picture is the member's own upload). Absent on pages frozen before they existed. */
   blocks: { id: string; kind: BlockKind; title: string; heading: string; body: string; quotes: { text: string; who: string }[]; layout?: BlockLayout; style?: BlockStyle }[];
-  proof: { title: string; client: string; story: string; outs: { k: string; was: string; now: string }[] }[];
+  proof: { title: string; client: string; story: string; outs: { k: string; was: string; now: string }[]; paper?: PaperBlockData }[];
   money: {
     rows: { id: string; label: string; amount: number; cadence: Cadence; fromMonth?: number; toMonth?: number; optional?: boolean; defaultOn?: boolean; credit?: boolean; option?: string; qty?: number; discount?: Discount; section?: string }[];
     termMonths: number | null;

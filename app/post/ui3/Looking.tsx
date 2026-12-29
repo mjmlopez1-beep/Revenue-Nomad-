@@ -678,8 +678,8 @@ export function SetUp({ view, set, title }: { view: LookingView; set: (v: Lookin
   const own = view.places.filter((p) => p.kind === "website" && !p.company);
   const waits = own.find((p) => p.status === "waiting") ?? null;
   const editing = !!waits && !waits.connected && edit === waits.id;
-  const mail = waits?.line ? `mailto:?subject=${encodeURIComponent(`One line for ${waits.website}`)}&body=${encodeURIComponent(`Hi,\n\nPlease add this line to every page of ${waits.website}, just before </head>:\n\n${waits.line}\n\nIf the website blocks scripts written in its pages, use this one instead:\n\n${waits.plain}\n\nThank you.`)}` : null;
-  const copy = (line: string) => void copyText(line).then((ok) => toast(ok ? "Copied, now paste it just before </head> on your website." : line, !ok));
+  const mail = waits?.line ? `mailto:?subject=${encodeURIComponent(`One line for ${waits.website}`)}&body=${encodeURIComponent(`Hi,\n\nPlease add this line just before </head> on every page of ${waits.website}:\n\n${waits.line}\n\nUse this one if the website blocks scripts written in its pages:\n\n${waits.plain}\n\nThank you.`)}` : null;
+  const copy = (line: string) => void copyText(line).then((ok) => toast(ok ? "The line is copied." : line, !ok));
   return (
     <div className="lk-set">
       <article className="lk-detail">
@@ -723,7 +723,7 @@ export function SetUp({ view, set, title }: { view: LookingView; set: (v: Lookin
             </a>
             <HowThis>
               <p>Use the plain line if your website blocks scripts written in its pages.</p>
-              <p>If your website has a content security policy, allow {/\/\/([^"/]+)/.exec(waits.plain!)?.[1] ?? "Merlin"} in it for scripts and connections.</p>
+              <p>Allow {/\/\/([^"/]+)/.exec(waits.plain!)?.[1] ?? "Merlin"} for scripts and connections if your website has a content security policy.</p>
               <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => copy(waits.plain!)}>
                 Copy the plain line
               </button>

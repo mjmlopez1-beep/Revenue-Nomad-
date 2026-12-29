@@ -293,6 +293,9 @@ export function TermsView({ support, starter }: { support: string | null; starte
             You are responsible for whether a document suits electronic signature, for its content, and for following the law where you and your client are. The templates are
             a starting point, not legal advice. Revenue Nomad is not a party to the agreement between you and your client.
           </p>
+          <p className="cl-p">
+            You are responsible for the case studies and pages you share or publish from Merlin: that what they say is true, and that you may show the client&apos;s name, logo and words.
+          </p>
         </>
       ),
     },
@@ -379,7 +382,7 @@ export function TermsView({ support, starter }: { support: string | null; starte
       title: "Changes to these terms",
       body: (
         <p className="cl-p">
-          When these terms change, we update the effective date and version at the top. If a change matters, we tell members by email or in Merlin before it takes effect.
+          When these terms change, we update the effective date and version at the top. If a change matters, we post the new version here and in Settings, with the day it starts, before it takes effect.
           Using Merlin after that means you accept the new terms.
         </p>
       ),
@@ -398,7 +401,7 @@ export function TermsView({ support, starter }: { support: string | null; starte
     <LegalShell
       title="Terms of Service"
       version={TERMS_VERSION}
-      effective={{ day: TERMS_EFFECTIVE, words: TERMS_EFFECTIVE_WORDS }}
+      effective={{ day: TERMS_EFFECTIVE, words: TERMS_EFFECTIVE_WORDS, soon: new Date().toISOString().slice(0, 10) < TERMS_EFFECTIVE }}
       updated={sitesSaid() ? { day: SITES_UPDATED, words: dayWords(SITES_UPDATED, true) } : undefined}
       intro={
         <p className="cl-p">

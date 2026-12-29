@@ -119,7 +119,7 @@ export function Add({ first }: { first?: boolean }) {
       <ClientField
         value={null}
         label="Add another client"
-        placeholder={list.length ? "Add another client, name or website" : undefined}
+        placeholder={list.length ? "Client name or website" : undefined}
         autoFocus={!list.length}
         onChange={(v) => {
           if (!v) return;
@@ -167,7 +167,7 @@ export function Pay({ ids, n }: { ids: string[]; n: number }) {
       last={(t) => instead && t.kind !== "project" && <Instead words={instead} extra={extra} set={setExtra} />}
       save={last ? ASK.done : ASK.saveNext}
       onSave={(op) => {
-        if (op) void act(op, { quiet: true });
+        if (op) void act(op, { quiet: true, adds: true });
         next();
       }}
       foot={(keep) => (
@@ -317,7 +317,7 @@ export function Ask() {
         </section>
       )}
       <section className="mo-card mo-move">
-        <Lab>{first ? `Step 2: say this to ${name}` : `Say this to ${name}`}</Lab>
+        <Lab>Say this to {name}</Lab>
         <h2 className="mo-h2">{words}</h2>
         <div className="mo-acts">
           <B go={!first && !found} onClick={() => void copy()}>

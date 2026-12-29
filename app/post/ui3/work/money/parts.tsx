@@ -144,7 +144,7 @@ export const replacesOf = (x: { replaces?: { words: string } | null } | null | u
 /** A new agreement with a client on the list takes the place of what they pay now, from its first month on. Or it is work on top of it. */
 export const Instead = ({ words, extra, set }: { words: string; extra: boolean; set: (extra: boolean) => void }) => (
   <Choices
-    label="In place of what they pay now, or on top of it"
+    label="Replace or add"
     cols="long"
     items={[
       { k: "no", label: words },
@@ -433,7 +433,12 @@ const column = () => document.querySelector(".mo")?.closest("main") ?? null;
 export const placeNow = (): Place => [column()?.scrollTop ?? 0, window.scrollY];
 export function placeAt([y, win]: Place = [0, 0]) {
   const main = column();
-  if (main) main.scrollTop = y;
+  if (main) {
+    main.scrollTop = y;
+    // The page can be a few pixels shorter until its chart knows its width: once more then, unless the member has scrolled.
+    const got = main.scrollTop;
+    if (got < y - 1) requestAnimationFrame(() => void (main.isConnected && main.scrollTop === got && (main.scrollTop = y)));
+  }
   window.scrollTo({ top: win });
 }
 

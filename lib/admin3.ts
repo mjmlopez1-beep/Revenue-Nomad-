@@ -4,7 +4,7 @@
  *
  * The promise (lib/adminPromise.ts, the privacy page): totals only for what a member does in private. So
  *   - a person is named beside a pipeline step, a warm path, a note or a connected account only while namedStepsOk holds for
- *     them (they joined with Privacy 1.9, or their 14 days are over, and their switch is on);
+ *     them (they joined with Privacy 1.9, or it is January 1, 2027 or later, and their switch is on);
  *   - before that those steps are counts of everyone, with nobody behind them, and a person's stage is New, Set up or Paying;
  *   - while some may be named and some not, a total never says what the rest did by taking the named ones away (total);
  *   - no such count is given for a group small enough, or nearly whole enough, to name someone (countFor).

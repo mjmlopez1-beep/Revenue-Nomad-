@@ -11,7 +11,6 @@ import type { CompanyLeads, LeadersRunSummary } from "./leaders/types";
 import type { SellsMore } from "./sells2/types";
 import type { CompanyFunding, FundingAdminStats } from "./funding/types";
 import type { HealthStats } from "./health";
-import type { MeChange } from "./policy/changes";
 import type { MeSteps } from "./policy/steps";
 import type { StorageReport } from "./storage";
 import type { Freshness, UsageFunnel } from "./funnel";
@@ -577,10 +576,8 @@ export interface Me {
   podPicks?: boolean;
   /** Merlin's emails to them may name people from their Google contacts (lib/policy/names.ts). Absent: nothing to answer. `ask`: not answered yet. */
   names?: { on: boolean; ask?: true };
-  /** "Let Merlin record what I do" (lib/policy/steps.ts): the switch, the day it starts, and whether Home has the card. */
+  /** "Let Merlin record what I do" (lib/policy/steps.ts): the switch, and the day it starts. */
   steps?: MeSteps;
-  /** What is new in their settings and not closed yet: the card on Home (app/post/ChangesCard.tsx). */
-  changes?: MeChange[];
   /** What they said Merlin may send to Anthropic, and have not taken back (lib/policy/yeses.ts). Left out when there is none. */
   yeses?: import("./policy/yeses").YesId[];
   /** The ones among them said to words that didn't name Anthropic: asked once more at the next use. */
@@ -680,6 +677,8 @@ export interface Me {
   comm3?: true;
   /** The one-screen Proposals is on (RN_PROPOSALS2, lib/proposals/flag.ts). Left out while it is off. */
   proposals2?: true;
+  /** The two-page case studies are on (RN_CASES, lib/cases/flag.ts). Left out while off. */
+  cases?: true;
   /** Who's looking in Crystal Ball (RN_VISITORS, lib/visitors). Left out while it is off, and until Revenue Nomad's site was first heard from. */
   visitors?: true;
   /** The new Who's looking page and its card on Home (RN_LOOK2). `later`: they said Not now to the card in the last 30 days. Left out while it is off. */
@@ -1754,7 +1753,7 @@ export type Action =
    * (false), only while RN_UI2 is optin; `stripOff` dismisses a page's "what this page is for"
    * strip and `stripOn` brings it back (Profile.stripsOff).
    */
-  | { type: "settings"; digest?: boolean; messageEmail?: boolean; peerEmail?: boolean; inviteMonthly?: boolean; podPicks?: boolean; names?: boolean; podNames?: boolean; steps?: boolean; yesBack?: string; /** The name of the words on the card (lib/policy/yeses.ts ASKED). */ yesAgain?: string; changesShown?: string[]; changesClosed?: string[]; partners?: boolean; fractionals?: boolean; nameHidden?: boolean; sightShare?: boolean; headline?: string; city?: string; leads?: boolean; sentWith?: boolean; radar?: boolean; radarEmail?: "daily" | "twice" | "weekly" | "off"; radarSlack?: boolean; ui2?: boolean; stripOff?: string; stripOn?: string; ui3?: boolean; ui3Save?: { id: string; on: boolean }; ui3Hide?: { id: string; on: boolean }; lookLater?: boolean; keepsakeSeen?: string[]; rnProfile?: string }
+  | { type: "settings"; digest?: boolean; messageEmail?: boolean; peerEmail?: boolean; inviteMonthly?: boolean; podPicks?: boolean; names?: boolean; podNames?: boolean; steps?: boolean; yesBack?: string; /** The name of the words on the card (lib/policy/yeses.ts ASKED). */ yesAgain?: string; /** From a page left open since Home had a card: nothing is done with them. */ changesShown?: string[]; changesClosed?: string[]; partners?: boolean; fractionals?: boolean; nameHidden?: boolean; sightShare?: boolean; headline?: string; city?: string; leads?: boolean; sentWith?: boolean; radar?: boolean; radarEmail?: "daily" | "twice" | "weekly" | "off"; radarSlack?: boolean; ui2?: boolean; stripOff?: string; stripOn?: string; ui3?: boolean; ui3Save?: { id: string; on: boolean }; ui3Hide?: { id: string; on: boolean }; lookLater?: boolean; keepsakeSeen?: string[]; rnProfile?: string }
   /**
    * Fractionals: "Unlock · 1 credit" on a fractional not on Merlin yet (FractionalRec.id). The same
    * purchase as who held one of their seats: every seat of theirs then shows who held it, with the role.
@@ -1784,7 +1783,7 @@ export type Action =
   | { type: "journeyMark"; what: "invite"; who?: string }
   /** Day 1 (lib/day1.ts): step 3, a warm-path company opened; Day 1's start snapshot (the page's warm count); Day 3's pod card closed. */
   | { type: "journeyMark"; what: "explore"; companyId: string }
-  | { type: "journeyMark"; what: "start"; warm?: number | null; /** The privacy card was on the same page (app/post/ChangesCard.tsx): one save, not two. */ changesShown?: string[] }
+  | { type: "journeyMark"; what: "start"; warm?: number | null }
   | { type: "journeyMark"; what: "podNo" }
   /** Day 1's step 6: the note to the decision maker drafted (the sheet opened with it). */
   | { type: "journeyMark"; what: "draft" }

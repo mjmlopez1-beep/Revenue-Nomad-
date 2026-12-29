@@ -29,6 +29,7 @@ import { PER, defaultPick, money$, totals, type Money, type MoneyPick } from "@/
 import { QuoteView, TotalWidget } from "../post/proposals3/quote/QuoteBlock";
 import { SignView } from "./Sign";
 import { ActivityNotice, useProposalActivity } from "./activity";
+import { PaperBlock } from "../c/Paper";
 import { Rich, inline, itemsOf } from "../post/proposals3/rich";
 import { signerNameOk, signerNameProblem, tidySignerName } from "@/lib/signerName";
 import "./client3.css";
@@ -133,7 +134,7 @@ export function BlockBody({ c, b, pick, onPick, locked, title, prepared, openUnt
         <p className="pe-label">{b.title}</p>
         {b.heading ? <h2 className="pe-h">{b.heading}</h2> : null}
         <div className="pe-stories">
-          {c.proof.map((p) => (
+          {c.proof.map((p) => p.paper ? <PaperBlock key={p.title} d={p.paper} /> : (
             <article key={p.title}>
               <p className="pe-story-who">{p.client}</p>
               <h3>{p.title}</h3>

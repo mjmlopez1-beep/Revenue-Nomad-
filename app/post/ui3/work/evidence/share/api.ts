@@ -4,7 +4,7 @@
  * anything to a prospect: the member copies the link or uses their own email.
  */
 import { errorText } from "../../../../../ui/shared";
-import type { LinkView, ShareList, ShareMove } from "@/lib/caseShare/types";
+import type { CasePage, LinkView, ShareList, ShareMove } from "@/lib/caseShare/types";
 
 const URL = "/api/case-share";
 const NETWORK = "Merlin couldn't be reached. Check your connection and try again.";
@@ -28,6 +28,7 @@ export const listLinks = (caseId: string) => call<ShareList>(undefined, `?caseId
 export const moves = () => call<{ moves: ShareMove[] }>(undefined, "?moves=1");
 export const createLink = (x: { caseId: string; name: string; company?: string; email?: string; hideClient?: boolean }) => post<LinkView>({ op: "create", ...x });
 export const changeLink = (id: string, x: { on?: boolean; hideClient?: boolean; done?: boolean }) => post<LinkView>({ op: "change", id, ...x });
+export const pageOf = (caseId: string, hideClient: boolean) => post<CasePage>({ op: "page", caseId, hideClient });
 export const removeLink = (id: string) => post<{ ok: true }>({ op: "remove", id });
 
 /** Copy words to the clipboard, with the old textarea way as a fallback. */

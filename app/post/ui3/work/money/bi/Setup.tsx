@@ -7,11 +7,12 @@
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { aimHead, examplePage, startBy, type SetupStep } from "@/lib/moneyAim";
-import { plusDays, plusMonths } from "@/lib/money";
+import { monthsApart, plusDays, plusMonths, sameDay } from "@/lib/money";
 import { START } from "@/lib/moneyWords";
 import type { ClientView, Face, MoneyOp, MoneyPage, Suggestion, TermInput } from "@/lib/moneyTypes";
 import { dollars as whole, priceOf } from "@/lib/pipeToday";
 import { OPEN_STAGES, STAGE_WORDS, type PipelineRec } from "@/lib/pipeline";
+import { SiteAsk } from "../../../../../ui/SiteAsk";
 import { useToast } from "../../../../../ui/shared";
 import { tapDeal, usePipeline } from "../../../../pipelineStore";
 import { useAppMaybe } from "../../../../shell/pages";
@@ -21,15 +22,27 @@ import { ClientField, Dollars, Logo, asDollars, dayShort, dollars, monthWords, n
 import { SOW_FILES, addFiles } from "../sowStore";
 import { onList } from "../store";
 import { BiChart, Legend } from "./Chart";
-import { AimAsk, Btn, goalWrong, useStart } from "./Home";
+import { AimAsk, Btn, HiddenLine, goalWrong, useStart } from "./Home";
 import { saveAim, useAim } from "./aimStore";
 
 /** What was typed for a client who has no pay yet: it is saved with their pay, and is still here after a look elsewhere. */
-type Typed = { amount?: string; until?: string; notice?: string };
+type Typed = { amount?: string; until?: string; notice?: string; since?: string };
 const typed = new Map<string, Typed>();
 /** The rows keep the order they were first seen in, whatever is saved meanwhile. */
 let order: string[] = [];
-const keyOf = (f: Face) => f.company ?? f.name.toLowerCase();
+/** One key for a client for as long as set-up is open. A name typed in is on Merlin a moment later, with a company of its own. */
+const keys = new Map<string, string>();
+function keyOf(f: Face): string {
+  const name = `n:${f.name.toLowerCase()}`;
+  const [own, was] = [f.company ? keys.get(f.company) : undefined, keys.get(name)];
+  // Two companies of one name (two that are locked, say) are two clients.
+  const key = own ?? (was && (!f.company || was === name) ? was : (f.company ?? name));
+  if (f.company) keys.set(f.company, key);
+  if (!was) keys.set(name, key);
+  return key;
+}
+/** Named here just now with no website, and not skipped: their website is asked for, once. */
+const fresh = new Set<string>();
 const DEALS_SHOW = 8;
 
 export function Setup() {
@@ -91,7 +104,7 @@ export function Setup() {
 }
 
 function Example({ next, leave }: { next: () => void; leave: () => void }) {
-  const { page, wide } = useMo();
+  const { page } = useMo();
   const x = useMemo(() => examplePage(page.today), [page.today]);
   return (
     <>
@@ -99,7 +112,7 @@ function Example({ next, leave }: { next: () => void; leave: () => void }) {
       <header className="bi-hd">
         <div>
           <h1 tabIndex={-1}>Know months ahead when your income will drop.</h1>
-          <p>Merlin tells you the day to start looking for your next client.</p>
+          <p>See what to add to your pipeline.</p>
         </div>
         <div className="bi-act">
           <Btn onClick={leave}>Not now</Btn>
@@ -110,23 +123,23 @@ function Example({ next, leave }: { next: () => void; leave: () => void }) {
       </header>
       <section className="bi-card bi-pd" aria-label="An example of the next 12 months">
         <Legend page={x} />
-        <BiChart page={x} h={wide ? 480 : 300} start={startBy(x, 3)} />
+        <BiChart page={x} start={startBy(x, 3)} />
       </section>
     </>
   );
 }
 
-const Year = ({ page, h, goal = false, start }: { page: MoneyPage; h: number; goal?: boolean; start?: ReturnType<typeof startBy> }) => (
+const Year = ({ page, goal = false, start, onAdd }: { page: MoneyPage; goal?: boolean; onAdd?: () => void; start?: ReturnType<typeof startBy> }) => (
   <section className="bi-card bi-pd" aria-label="Your next 12 months">
-    {page.sum.best + page.sum.once + page.sum.onceMaybe > 0 ? <Legend page={page} goal={goal} /> : <p className="bi-leg"><b>What you type shows here.</b></p>}
-    <BiChart page={page} h={h} goal={goal} start={start} />
+    {page.sum.all + page.sum.once + page.sum.onceMaybe > 0 ? <Legend page={page} goal={goal} /> : <p className="bi-leg"><b>What you type shows here.</b></p>}
+    <BiChart page={page} goal={goal} start={start} onAdd={onAdd} />
   </section>
 );
 
 /* ---------- a box in a table ---------- */
 
 /** One of a few answers, in a box that looks like the others. Empty: what it asks for, on a dashed line. */
-function Pick({ label, value, empty, items, set }: { label: string; value: string | undefined; empty: string; items: { k: string; t: string }[]; set: (k: string) => void }) {
+export function Pick({ label, value, empty, items, set }: { label: string; value: string | undefined; empty: string; items: { k: string; t: string }[]; set: (k: string) => void }) {
   const on = items.find((x) => x.k === value);
   return (
     <span className={`bi-in${on ? "" : " no"}`}>
@@ -143,7 +156,7 @@ function Pick({ label, value, empty, items, set }: { label: string; value: strin
   );
 }
 /** A price, saved when the box is left. Refused: the sentence shows under it, and what was typed stays. */
-function Price({ label, value, save, empty }: { label: string; value: string; save: (t: string) => Promise<string | null> | void; empty: string }) {
+export function Price({ label, value, save, empty, clears }: { /** Emptied is an answer too: it is saved as none. */ clears?: boolean; label: string; value: string; save: (t: string) => Promise<string | null> | void; empty: string }) {
   const [t, setT] = useState(value);
   const [say, setSay] = useState<string | null>(null);
   const saved = useRef(value);
@@ -151,11 +164,11 @@ function Price({ label, value, save, empty }: { label: string; value: string; sa
     if (saved.current !== value) (saved.current = value), setT(value);
   }, [value]);
   const done = async () => {
-    if (t === saved.current || !t.trim()) return;
+    if (t === saved.current || (!t.trim() && !clears)) return;
     const had = saved.current;
     const n = dollars(t);
-    saved.current = n === null ? t : asDollars(n);
-    const no = await save(t);
+    saved.current = n === null ? t.trim() : asDollars(n);
+    const no = await save(t.trim());
     if (no) (saved.current = had), setSay(no);
   };
   return (
@@ -183,9 +196,22 @@ function untils(today: string, own?: string): { k: string; t: string }[] {
   return [{ k: MONTHLY, t: "Month to month" }, ...all.map((d) => ({ k: d, t: `${dayShort(d)}, ${d.slice(0, 4)}` }))];
 }
 
+/** This month and the five years before it, the latest first. */
+export function sinces(today: string, own?: string): { k: string; t: string }[] {
+  const all = nextMonths(plusMonths(today.slice(0, 7), -60), 61).reverse();
+  return (own && !all.includes(own) ? [own, ...all].sort().reverse() : all).map((m) => ({ k: m, t: monthWords(m) }));
+}
+/** The day of that month their billing month starts on: the day after a term ends, or the day the next one starts. Never a day to come. */
+export function sinceDay(month: string, t: Pick<TermInput, "until" | "next">, today: string): string {
+  const turn = t.until && t.until !== MONTHLY ? plusDays(t.until, 1) : t.next;
+  const day = turn ? sameDay(turn, monthsApart(turn.slice(0, 7), month)) : `${month}-01`;
+  return day > today && month <= today.slice(0, 7) ? `${month}-01` : day;
+}
+
 type Row = { key: string; face: Face; client?: ClientView; need?: Suggestion };
 function ClientsStep() {
-  const { page, wide, act, go } = useMo();
+  const { page, act, go } = useMo();
+  const [adding, setAdding] = useState(false);
   const ways = page.start.ways;
   const rows: Row[] = [...page.clients.filter((c) => c.pay).map((c) => ({ key: keyOf(c.face), face: c.face, client: c })), ...page.needPay.map((s) => ({ key: keyOf(s.face), face: s.face, need: s }))];
   for (const r of rows) if (!order.includes(r.key)) order = [...order, r.key];
@@ -195,7 +221,7 @@ function ClientsStep() {
       <header className="bi-hd">
         <h1 tabIndex={-1}>Who pays you now?</h1>
       </header>
-      <Year page={page} h={wide ? 216 : 200} />
+      <Year page={page} />
       <section className="bi-card bi-tab bi-form" aria-label="Your clients">
         <table>
           <thead>
@@ -204,6 +230,7 @@ function ClientsStep() {
               <th scope="col">Pays you a month</th>
               <th scope="col">Signed until</th>
               <th scope="col">Notice to opt out</th>
+              <th scope="col">Paying you since</th>
               <th />
             </tr>
           </thead>
@@ -211,23 +238,34 @@ function ClientsStep() {
             {rows.map((r) => (
               <ClientRow key={r.key} r={r} />
             ))}
-            <tr className="bi-addrow">
-              <td colSpan={5}>
-                <ClientField
-                  value={null}
-                  label="Add a client"
-                  placeholder="Client name or website"
-                  onChange={(v) => {
-                    if (!v) return;
-                    const op: MoneyOp = { op: "addClients", clients: [{ name: v.name, ...(v.website ? { site: v.website } : {}), ...(v.id ? { company: v.id } : {}) }] };
-                    // Named already: its row is there, and nothing is added twice.
-                    void act(op, { quiet: !onList(op) });
-                  }}
-                />
-              </td>
-            </tr>
+            {(adding || !rows.length) && (
+              <tr className="bi-addrow">
+                <td colSpan={6}>
+                  <ClientField
+                    value={null}
+                    label="Add a client"
+                    placeholder="Client name or website"
+                    autoFocus={adding}
+                    onChange={(v) => {
+                      if (!v) return;
+                      const op: MoneyOp = { op: "addClients", clients: [{ name: v.name, ...(v.website ? { site: v.website } : {}), ...(v.id ? { company: v.id } : {}) }] };
+                      // Named already: its row is there, and nothing is added twice.
+                      const had = onList(op);
+                      if (!had && !v.website && !v.id) fresh.add(v.name.toLowerCase());
+                      setAdding(false);
+                      void act(op, { quiet: !had });
+                    }}
+                  />
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
+        <div className="bi-addbtn">
+          <Btn tint disabled={adding} onClick={() => setAdding(true)}>
+            {rows.length ? "+ Add another client" : "+ Add a client"}
+          </Btn>
+        </div>
       </section>
       {(ways.sow || ways.app) && (
         <div className="bi-act left">
@@ -261,12 +299,12 @@ function ClientRow({ r }: { r: Row }) {
   // One agreement by the month is typed right here. Anything else (by the hour, a project, two at once, a price that changes) has its own page.
   const plain = !c || (live.length === 1 && t.value.kind === "retainer" && (t.value.every ?? 1) === 1 && !t.value.steps?.length);
   const mine = typed.get(r.key) ?? {};
-  const has = c && plain ? { amount: asDollars(Number(t.value.amount)), until: t.value.until ? String(t.value.until) : MONTHLY, notice: t.value.notice === undefined || t.value.notice === null ? undefined : String(t.value.notice) } : null;
-  const now: Typed = has ?? { amount: mine.amount ?? (s?.term?.amount !== undefined ? asDollars(dollars(String(s.term.amount))) : undefined), until: mine.until ?? (s?.term?.until ? String(s.term.until) : undefined), notice: mine.notice };
-  const termOf = (x: Typed): TermInput => ({ ...(x.until ? { until: x.until === MONTHLY ? null : x.until } : {}), ...(x.notice !== undefined ? { notice: x.notice === "unsure" ? "unsure" : Number(x.notice) } : {}) });
+  const has = c && plain ? { amount: asDollars(Number(t.value.amount)), until: t.value.until ? String(t.value.until) : MONTHLY, notice: t.value.notice === undefined || t.value.notice === null ? undefined : String(t.value.notice), since: t.value.start ? String(t.value.start).slice(0, 7) : undefined } : null;
+  const now: Typed = has ?? { amount: mine.amount ?? (s?.term?.amount !== undefined ? asDollars(dollars(String(s.term.amount))) : undefined), until: mine.until ?? (s?.term?.until ? String(s.term.until) : undefined), notice: mine.notice, since: mine.since ?? (s?.term?.start ? String(s.term.start).slice(0, 7) : undefined) };
+  const termOf = (x: Typed): TermInput => ({ ...(x.since ? { start: sinceDay(x.since, c && plain ? t.value : { until: x.until ?? now.until }, page.today) } : {}), ...(x.until ? { until: x.until === MONTHLY ? null : x.until } : {}), ...(x.notice !== undefined ? { notice: x.notice === "unsure" ? "unsure" : Number(x.notice) } : {}) });
   const save = async (x: Typed): Promise<string | null> => {
     if (c) {
-      const a = await act({ op: "setTerm", client: c.id, term: t.id, set: { ...termOf(x), ...(x.amount ? { amount: x.amount } : {}) } }, { quiet: true });
+      const a = await act({ op: "setTerm", client: c.id, term: t.id, set: { ...termOf(x), ...(x.amount ? { amount: x.amount } : {}) } }, { quiet: true, adds: true });
       return a.ok ? null : a.say;
     }
     const next = { ...now, ...x };
@@ -275,11 +313,13 @@ function ClientRow({ r }: { r: Row }) {
     // Without a price there is nothing to count yet: the rest waits here for it.
     if (!next.amount || !s) return null;
     const term: TermInput = { ...(s.term ?? {}), kind: "retainer", ...termOf(next), amount: next.amount };
-    const a = await act(s.client ? { op: "setTerm", client: s.id, set: term } : { op: "addClient", suggestion: s.id, term }, { quiet: true });
+    const a = await act(s.client ? { op: "setTerm", client: s.id, set: term } : { op: "addClient", suggestion: s.id, term }, { quiet: true, adds: true });
     if (a.ok) typed.delete(r.key);
     return a.ok ? null : a.say;
   };
   const name = face.name;
+  const asks = !face.site && fresh.has(name.toLowerCase()) && (!!c || !!s?.client);
+  const seen = () => (fresh.delete(name.toLowerCase()), again((n) => n + 1));
   return (
     <tr>
       <td>
@@ -287,6 +327,7 @@ function ClientRow({ r }: { r: Row }) {
           <Logo f={face} s={28} />
           <span>{name}</span>
         </span>
+        {asks && <SiteAsk name={name} onSkip={seen} onSave={(w) => act({ op: "rename", client: (c?.id ?? s?.id)!, site: w }).then((a) => (a.ok ? seen() : undefined))} />}
       </td>
       {plain ? (
         <>
@@ -299,9 +340,12 @@ function ClientRow({ r }: { r: Row }) {
           <td data-l="Notice to opt out">
             <Pick label={`Notice ${name} gives to opt out`} value={now.notice} empty="Pick notice" items={now.notice && !NOTICE.some((n) => n.k === now.notice) ? [{ k: now.notice, t: `${now.notice} days` }, ...NOTICE] : NOTICE} set={(k) => void save({ notice: k })} />
           </td>
+          <td data-l="Paying you since">
+            <Pick label={`${name} has paid you since`} value={now.since} empty="Pick a month" items={sinces(page.today, now.since)} set={(k) => void save({ since: k })} />
+          </td>
         </>
       ) : (
-        <td colSpan={3}>
+        <td colSpan={4}>
           {c.pays}{" "}
           <button type="button" className="bi-lk" aria-label={`Change ${name}`} onClick={() => go(live.length === 1 ? { k: "terms", id: c.id, term: t.id } : { k: "client", id: c.id })}>
             Change
@@ -333,40 +377,52 @@ const LONG = [
   ...[1, 2, 3, 4, 6, 9, 12, 18, 24].map((n) => ({ k: String(n), t: n === 1 ? "1 month" : `${n} months` })),
 ];
 function DealsStep() {
-  const { page, wide, addDeal } = useMo();
+  const { page, addDeal, act } = useMo();
   const { view } = usePipeline();
   const [all, setAll] = useState(false);
-  const deals = [...(view?.entries ?? [])]
-    .filter((r) => OPEN_STAGES.includes(r.stage) && r.stage !== "reach")
+  const [early, setEarly] = useState(false);
+  const out = new Set(page.source.hide ?? []);
+  const open = [...(view?.entries ?? [])]
+    .filter((r) => OPEN_STAGES.includes(r.stage) && r.stage !== "reach" && !out.has(r.id))
     .sort((a, b) => OPEN_STAGES.indexOf(b.stage) - OPEN_STAGES.indexOf(a.stage) || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
-  const shown = all || deals.length <= DEALS_SHOW + 1 ? deals : deals.slice(0, DEALS_SHOW);
+  // Only a proposal counts. What is not that far waits behind one line (owner, Dec 29, 2026).
+  const [ready, sooner] = [open.filter((r) => r.stage === "proposal"), open.filter((r) => r.stage !== "proposal")];
+  const shown = all || ready.length <= DEALS_SHOW + 1 ? ready : ready.slice(0, DEALS_SHOW);
+  const row = (r: PipelineRec) => <DealRow key={r.id} r={r} today={page.today} hide={() => void act({ op: "hideDeal", deal: r.id, name: r.name ?? "A locked company" })} />;
   return (
     <>
       <header className="bi-hd">
         <h1 tabIndex={-1}>Which deals could start paying soon?</h1>
       </header>
-      <Year page={page} h={wide ? 300 : 220} />
-      {deals.length > 0 && (
+      <Year page={page} />
+      {open.length > 0 && (
         <section className="bi-card bi-tab bi-form" aria-label="Your deals">
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">Deal</th>
-                <th scope="col">Stage</th>
-                <th scope="col">Pays you a month</th>
-                <th scope="col">Starts</th>
-                <th scope="col">For</th>
-              </tr>
-            </thead>
-            <tbody>
-              {shown.map((r) => (
-                <DealRow key={r.id} r={r} today={page.today} />
-              ))}
-            </tbody>
-          </table>
-          {shown.length < deals.length && (
+          {(shown.length > 0 || early) && (
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Deal</th>
+                  <th scope="col">Stage</th>
+                  <th scope="col">Pays you a month</th>
+                  <th scope="col">Starts</th>
+                  <th scope="col">For</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map(row)}
+                {early && sooner.map(row)}
+              </tbody>
+            </table>
+          )}
+          {shown.length < ready.length && (
             <button type="button" className="bi-more" onClick={() => setAll(true)}>
-              See {deals.length - shown.length} more
+              See {ready.length - shown.length} more
+            </button>
+          )}
+          {sooner.length > 0 && (
+            <button type="button" className="bi-more quiet" aria-expanded={early} onClick={() => setEarly(!early)}>
+              {early ? "Hide earlier deals" : sooner.length === 1 ? "1 earlier deal" : `${sooner.length} earlier deals`}
             </button>
           )}
         </section>
@@ -375,6 +431,7 @@ function DealsStep() {
         <Btn onClick={addDeal}>+ Add a deal</Btn>
         <small>A deal counts once you send a proposal.</small>
       </div>
+      <HiddenLine />
     </>
   );
 }
@@ -387,7 +444,7 @@ export const Steps = ({ n }: { n: number }) => (
 );
 /** Deals the member said are ongoing: a deal keeps no length then, the same as one nobody was asked about. */
 const ongoing = new Set<string>();
-function DealRow({ r, today }: { r: PipelineRec; today: string }) {
+function DealRow({ r, today, hide }: { r: PipelineRec; today: string; hide: () => void }) {
   const toast = useToast();
   const app = useAppMaybe();
   const name = r.name ?? "A locked company";
@@ -437,6 +494,11 @@ function DealRow({ r, today }: { r: PipelineRec; today: string }) {
         <Pick label={`Work with ${name} starts`} value={r.start ?? undefined} empty="Pick a month" items={starts} set={(k) => say(set({ start: k }))} />
       </td>
       <td data-l="For">{!r.once && <Pick label={`How long ${name} would pay you`} value={r.months ? String(r.months) : ongoing.has(r.id) || (r.start && r.value) ? "on" : undefined} empty="How long" items={r.months && !LONG.some((l) => l.k === String(r.months)) ? [{ k: String(r.months), t: `${r.months} months` }, ...LONG] : LONG} set={(k) => say(long(k))} />}</td>
+      <td className="r">
+        <button type="button" className="bi-lk" aria-label={`Hide ${name}`} onClick={hide}>
+          Hide
+        </button>
+      </td>
     </tr>
   );
 }
@@ -444,7 +506,7 @@ function DealRow({ r, today }: { r: PipelineRec; today: string }) {
 /* ---------- 3: the goal ---------- */
 
 function GoalStep(): ReactNode {
-  const { page, wide } = useMo();
+  const { page, findClient } = useMo();
   const { start } = useStart();
   return (
     <>
@@ -453,7 +515,7 @@ function GoalStep(): ReactNode {
         {(start.k === "by" || start.k === "now" || start.k === "ahead") && <span className="w-sr" role="status">{aimHead(start, page.today)}</span>}
       </header>
       <AimAsk />
-      <Year page={page} h={wide ? 360 : 260} goal start={start} />
+      <Year page={page} goal start={start} onAdd={findClient} />
     </>
   );
 }

@@ -55,14 +55,14 @@ export function readsAsWords(raw: unknown, minChars = MIN_CHARS, minWords = MIN_
   return real / words.length >= REAL_SHARE;
 }
 
-type CaseLike = { status: string; answers: { problem: string; did: string }; text?: string | null; textBy?: string | null };
+type CaseLike = { status: string; answers: { problem: string; did: string }; text?: string | null; textBy?: string | null; page?: { wrong?: string[]; did?: string[] } };
 
 /**
  * The problem and what the member did both read as words, or the member wrote the case in their own
- * words (a template's or Merlin's text is built from the answers, so it never counts on its own).
+ * words, or picked them in the interview (RN_CASES, `page`) (a template's or Merlin's text is built from the answers, so it never counts on its own).
  */
 export const caseHasContent = (c: CaseLike) =>
-  (readsAsWords(c.answers.problem) && readsAsWords(c.answers.did)) || (c.textBy === "member" && readsAsWords(c.text));
+  ((!!c.page?.wrong?.length || readsAsWords(c.answers.problem)) && (!!c.page?.did?.length || readsAsWords(c.answers.did))) || (c.textBy === "member" && readsAsWords(c.text));
 
 /** Ready as every screen, match and proposal reads it: stored as ready, with real words in it. */
 export const caseReady = (c: CaseLike) => c.status === "ready" && caseHasContent(c);
@@ -71,4 +71,4 @@ export const caseReady = (c: CaseLike) => c.status === "ready" && caseHasContent
 export const shownStatus = (c: CaseLike): "ready" | "draft" => (caseReady(c) ? "ready" : "draft");
 
 /** Said when a member asks for Ready on a case without real words in it. */
-export const NEEDS_WORDS = "Write the problem and what you did in a full sentence each. Then the case is ready.";
+export const NEEDS_WORDS = "Write the problem and what you did in full sentences.";

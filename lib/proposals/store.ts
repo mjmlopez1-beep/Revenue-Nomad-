@@ -666,7 +666,7 @@ export async function createProposal(
   if (isMineId(templateId) && !mineT) throw new ProposalProblem("That template of yours isn't there anymore.", 404);
   if (templateId && !mineT && !templateDef(templateId)) throw new ProposalProblem("That template isn't in the library.");
   const picked = typeof a.companyId === "string" && a.companyId ? a.companyId : null;
-  // A name typed all in lower case reads with capitals ("seven figure agency" is "Seven Figure Agency").
+  // A name typed all in lower case reads with capitals ("birchwell software" is "Birchwell Software").
   const typed = properCase(cleanLine(a.companyName, 120));
   // A company typed, not picked: its exact name or website links it, locked ones too (as find_company finds one), so the pipeline moves when it's signed.
   // With no name typed, the website a call gave (a draft from it: the signer's company domain), the same way.

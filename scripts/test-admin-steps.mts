@@ -65,7 +65,7 @@ writeFileSync(
     seen: Object.fromEntries([...TOLD, "m_new"].map((id) => [id, ago(9)])),
     profiles: { m_ana: { onboarded: true }, m_ben: { onboarded: true }, m_cat: { onboarded: true } },
     closures: { m_shut: { at: ago(1), purgeAt: ago(-20), by: "member" } },
-    grow: { cap: {}, invites: [], pairs: [], noMail: [], noInvite: [], offer: {}, swept: {}, mapSeen: {}, agreed: Object.fromEntries(TOLD.map((id) => [id, { v: "1.9", at: ago(60), how: "join" }])), steps: { off: { m_off: ago(5) } } },
+    grow: { cap: {}, invites: [], pairs: [], noMail: [], noInvite: [], offer: {}, swept: {}, mapSeen: {}, agreed: Object.fromEntries(TOLD.map((id) => [id, { v: "1.9", at: ago(60), how: "join" }])), steps: { off: { m_off: ago(5), m_new: ago(5) } } },
   }),
 );
 for (const k of Object.keys(process.env)) if (/^(RN_(?!TEST_DATABASE_URL)|DATABASE_URL|RESEND_)/.test(k)) delete process.env[k];
