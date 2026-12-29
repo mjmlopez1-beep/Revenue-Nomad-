@@ -60,8 +60,8 @@ export const CRYSTAL_UPGRADE = "Upgrade to open more";
 /** Get started's hint and the balance's line on Free while today's free move is left (Today's first move). */
 export const CRYSTAL_FREE_TODAY = "Today's first move opens free";
 /** Free gets one move (owner, Dec 16, 2026): the one upsell line under it, with See Pro (Home, the morning email, Slack, todays_moves). */
-export const MORE_MOVES_LINE = "Pro opens all 3 moves every morning.";
-export const CRYSTAL_USED_LINE = "Today's free move is open. Pro opens all 3 moves every morning.";
+export const MORE_MOVES_LINE = "Pro opens all 3 moves.";
+export const CRYSTAL_USED_LINE = "Today's free move is open. Pro opens all 3 moves.";
 /** Free sees the top of its Crystal Ball, described: this many companies (owner, Dec 16, 2026). Pro sees every one, named. */
 export const FREE_LIST_MAX = 10;
 /** Free, under a list cut at FREE_LIST_MAX: "Pro shows all 37, named." */

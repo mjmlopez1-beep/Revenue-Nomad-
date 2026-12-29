@@ -184,7 +184,7 @@ async function main() {
   check("Free: move 1 stays the one move, now named", fm2.wire.list.length === 1 && fm2.wire.list[0].id === m1.id && !!fm2.moves[0].name, fm2.moves.map((m) => [m.name, m.hidden]));
   const again = await refused(act(FRE, { type: "unlock", entity: "company", id: o3, field: "identity", from: "crystal" }));
   check("Free: a second free open the same day is refused, with words", !!again, again);
-  check("the upgrade line names what Pro opens", M.MORE_MOVES_LINE === "Pro opens all 3 moves every morning.");
+  check("the upgrade line names what Pro opens", M.MORE_MOVES_LINE === "Pro opens all 3 moves.");
 
   /* ================= Free's one move in the morning email, Slack and todays_moves ================= */
   console.log("\nFree's move, everywhere");

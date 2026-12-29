@@ -19,7 +19,7 @@ export const STEP_ASK: Record<PathKey, StepAsk> = {
   start: { tab: "Set-up", head: "Find companies that fit you", line: "Start from what you already have.", go: "Finish set-up" },
   work: { tab: "Set-up", head: "Tell Merlin about your work", line: "Your past clients show who fits next.", go: "Finish set-up" },
   check: { tab: "Set-up", head: "Check your ideal client", line: "Merlin picks companies from this.", go: "Finish set-up" },
-  slack: { tab: "Crystal Ball", tone: "gold", head: "Get your daily picks in Slack", line: "Get companies that fit you when something new happens.", go: "Connect Slack" },
+  slack: { tab: "Crystal Ball", tone: "gold", head: "Get companies that fit you in Slack", line: "Merlin posts when something new happens at one.", go: "Connect Slack" },
   network: { tab: "Warm Paths", head: "Connect your network", line: "See who can get you into the companies you want.", go: "Connect Google" },
   invite: { tab: "Your Fractional Network", head: "Invite a fractional you know", line: "Their clients become your warm ways in.", go: "Invite fractionals" },
   explore: { tab: "Warm Paths", head: "See your best way into a company", line: "Know who to ask.", go: "See warm ways in" },

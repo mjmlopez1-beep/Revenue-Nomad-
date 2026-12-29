@@ -698,7 +698,7 @@ async function main() {
   const welText = wel.map(textOf).join(" ");
   check(
     "from set-up, a direct message connects with one welcome post: today's top pick, or the hello when there is none",
-    resWel === "connected" && wel.length === 1 && (welText.includes("Your first daily pick") || welText.includes("Merlin is connected")) && welText.includes("each morning"),
+    resWel === "connected" && wel.length === 1 && (welText.includes("Your first pick") || welText.includes("Merlin is connected")) && welText.includes("Merlin posts here when something new happens."),
     { resWel, n: wel.length, welText: welText.slice(0, 300) },
   );
   check("the welcome carries no secret and nothing secret was logged", appLeaks(wel.map((x) => x.body)).length === 0 && appLeaks(logged.join("\n")).length === 0);

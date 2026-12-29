@@ -108,7 +108,7 @@ export function leadCards(cards: readonly RadarCard[], moves: readonly string[] 
 }
 /** The group above the moves, in the email and on Slack: "Your 3 moves today". */
 export const movesTitle = (n: number) => (n === 1 ? "Your move today" : `Your ${n} moves today`);
-/** Free, under its one move: "Pro opens all 3 moves every morning. See Pro: <link>". */
+/** Free, under its one move: "Pro opens all 3 moves. See Pro: <link>". */
 export const proLine = (url: string) => `${MORE_MOVES_LINE} See Pro: ${url}`;
 /** The group above the rest of the list once the moves lead it. */
 export const REST_TITLE = `More in your ${FEATURE_NAME}`;

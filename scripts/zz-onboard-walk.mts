@@ -118,7 +118,7 @@ async function finishToHome(r: string, page: Page) {
   await page.waitForTimeout(800);
   await snap(r, "review", page);
   if (await btn(page, /Looks right/).isEnabled().catch(() => false)) await btn(page, /Looks right/).click();
-  await page.getByText(/Get your daily picks in Slack/).first().waitFor({ timeout: 40_000 }).catch(() => {});
+  await page.getByText(/Get companies that fit you in Slack/).first().waitFor({ timeout: 40_000 }).catch(() => {});
   await page.waitForTimeout(1000);
   await snap(r, "slack-step", page);
   await btn(page, /Get them by email/).click();
@@ -244,7 +244,7 @@ const routes: Record<string, () => Promise<void>> = {
     await btn(page, /Next: check and save/i).click();
     await btn(page, /Looks right/).waitFor({ timeout: 40_000 }).catch(() => {});
     await btn(page, /Looks right/).click();
-    await page.getByText(/Get your daily picks in Slack/).first().waitFor({ timeout: 40_000 }).catch(() => {});
+    await page.getByText(/Get companies that fit you in Slack/).first().waitFor({ timeout: 40_000 }).catch(() => {});
     await snap(r, "slack-step", page);
     // Slack said no (or the tab closed mid-OAuth): set-up comes back on step 4.
     await page.goto(srv.base + "/?setupSlack=failed", { waitUntil: "networkidle" });
@@ -291,7 +291,7 @@ const routes: Record<string, () => Promise<void>> = {
     await page.locator(".as-step .m-btn-primary, .as-foot .m-btn-primary").last().click().catch(() => {});
     await btn(page, /Looks right/).waitFor({ timeout: 40_000 }).catch(() => {});
     await btn(page, /Looks right/).click();
-    await page.getByText(/Get your daily picks in Slack/).first().waitFor({ timeout: 40_000 }).catch(() => {});
+    await page.getByText(/Get companies that fit you in Slack/).first().waitFor({ timeout: 40_000 }).catch(() => {});
     await btn(page, /Get them by email/).click();
     await onHome(page);
     const lines = ["First Name,Last Name,URL,Email Address,Company,Position,Connected On"];

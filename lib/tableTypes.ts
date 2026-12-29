@@ -452,7 +452,7 @@ export interface Me {
     explored?: boolean;
     /** Day 1's step 7: a note out to a company in their pipeline (a deal at Sent: Send from Gmail, or I sent it). */
     sent?: boolean;
-    /** Step 4 (Connect Slack): their daily picks post to Slack, or come by email in its place. */
+    /** Step 4 (Connect Slack): companies that fit them post to Slack, or come by email in its place. */
     slack?: "slack" | "email";
   };
   /**

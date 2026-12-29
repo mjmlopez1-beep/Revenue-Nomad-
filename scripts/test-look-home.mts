@@ -557,7 +557,7 @@ try {
     await p.context().close();
   }
   // lib/radar/index.ts: Slack posts only when something new happened, one move on Free, up to five companies, and at once on Pro.
-  check("the Slack step promises no number of companies and no post every day", !/\b(\d+|one|two|three|four|five|every|daily)\b/i.test(SA.STEP_ASK.slack.line), SA.STEP_ASK.slack.line);
+  check("the Slack step promises no number of companies and no post every day", !/\b(\d+|one|two|three|four|five|every|daily|each)\b/i.test(`${SA.STEP_ASK.slack.head} ${SA.STEP_ASK.slack.line}`), SA.STEP_ASK.slack);
   check("the email step stays open with an email somewhere else, and is done with one where they write next", ["unlock other", "draft next", "sent next"].every((q) => mailWas.includes(q)), mailWas);
   // Every step done or put away: Analyze Google Drive, before the Proof page and the website.
   const stepsOff = { asks: { off: [...A.STEP_ASKS], quiet: false } };

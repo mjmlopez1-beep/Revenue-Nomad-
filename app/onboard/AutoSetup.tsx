@@ -1393,7 +1393,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                     {trialWords(plan?.founding ? FOUNDING_TRIAL_DAYS : TRIAL_DAYS)} starts when you confirm, no card. {TRIAL_RULE}
                   </p>
                 ) : null}
-                {gd ? null : <p className="m-small">Next: your daily picks, step {STEP_OF.slack} of {PATH_OF}. Change any of this later in Settings.</p>}
+                {gd ? null : <p className="m-small">Next: Connect Slack, step {STEP_OF.slack} of {PATH_OF}. Change any of this later in Settings.</p>}
               </div>
               <div className="as-act">
                 <button type="button" className="m-btn m-btn-primary as-go" onClick={() => void confirm()} disabled={!!busy || !pr.fn || !ready} aria-busy={!!busy}>

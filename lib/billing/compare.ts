@@ -57,7 +57,7 @@ export const PLAN_ROWS: [string, string, string, string][] = [
   ["Give them options to pick from", "In your trial only", PRO_NO, "Up to 3 options and add-ons: they pick one, see the total and sign it"],
   ["Sealed PDF anyone can check", "In your trial only", PRO_NO, "Every signed proposal and document, sealed and emailed to both sides"],
   ["Saved views", "1, with the weekly email", "As many as you want, with alerts", "As many as you want, with alerts"],
-  [FEATURE_NAME, "Your first move each morning, open free; your top 10 described", "All 3 moves open, every company named, signals in Slack as they happen", "All 3 moves open, every company named, signals in Slack as they happen"],
+  [FEATURE_NAME, "Your first move each day, open free; your top 10 described", "All 3 moves open, every company named, signals in Slack as they happen", "All 3 moves open, every company named, signals in Slack as they happen"],
   ["Rate benchmarks", RATES_PRO, "Ranges by function and client size", "Ranges by function and client size"],
   ["Slack", "The weekly roles post", "Every alert", "Every alert"],
   ["Claude", FREE_NO, AGENT_ROW[2], AGENT_ROW[3]],

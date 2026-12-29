@@ -13054,7 +13054,7 @@ export async function perform(
             // The company's unlock opens the rest with it (planSees): nothing is recorded fact by fact.
             give(idK);
             return {
-              message: `Opened ${co.name} free: your first move today. Everything on it is open but rates, emails and phones, ${CONTACT_SAY} each. Pro opens all 3 moves every morning.`,
+              message: `Opened ${co.name} free: your first move today. Everything on it is open but rates, emails and phones, ${CONTACT_SAY} each. Pro opens all 3 moves.`,
               cells: [
                 ...open.map((x) => changed(x.entity, x.node, x.field)),
                 ...(coLocked ? [...IDENTITY_FIELDS, "hq"].map((field) => changed("company", co, field)) : []),
@@ -15518,7 +15518,7 @@ export async function perform(
             j.slackEmail ??= now;
             delete prof.radarOff;
             if (prof.radarEmail === "off") delete prof.radarEmail;
-            return { message: "Your daily picks come by email each morning." };
+            return { message: "Companies that fit you come by email when something new happens." };
           }
           // Day 3's pod card: Not now. It doesn't come back.
           if (a.what === "podNo") {

@@ -4,7 +4,7 @@
  * Step 4 of 11, Connect Slack (owner, Dec 21, 2026: "add connect Slack as a part of the onboarding steps to ensure they
  * start getting daily company recommendation alerts ... Think RB2B. Should be an early step"; mockups S1 and S2).
  *
- *   S1  "Get your daily picks in Slack": what they get on their plan, the real Slack logo, one lime Connect Slack (the
+ *   S1  "Get companies that fit you in Slack": when Merlin posts, the real Slack logo, one lime Connect Slack (the
  *       existing Add to Slack, lib/notify/slackApp.ts, started with ?from=setup so Slack sends them back here), and the
  *       quiet "Not on Slack? Get them by email", which turns on the daily email (journeyMark slackEmail) and counts as done.
  *   S2  "Slack is connected": the welcome with today's top pick is already in their Slack (lib/notify/welcome.ts), and
@@ -23,15 +23,8 @@ import type { Me } from "@/lib/tableTypes";
 
 /** Where Connect Slack goes: Add to Slack, from set-up. */
 export const SLACK_START = "/api/integrations/slack/start?from=setup";
-/** S1's line, by plan (owner: Free's daily picks are one move, not three). */
-export const SLACK_LINE_PAID = "Three companies that fit you, every morning.";
-export const SLACK_LINE_FREE = "Your top company that fits you, every morning.";
-
-/** Free after set-up: one daily pick. A trial that starts on Looks right, Pro and Ultra: three. No billing: three. */
-export function slackLine(plan: Me["plan"] | undefined): string {
-  const free = !!plan && plan.tier === "free" && !(plan.name === "free" && !plan.hadTrial);
-  return free ? SLACK_LINE_FREE : SLACK_LINE_PAID;
-}
+/** S1's line, on every plan: Merlin posts when something new happened, never by a count or a clock (lib/radar/index.ts). */
+export const SLACK_LINE = "Merlin posts when something new happens at one.";
 
 interface IntegrationsBits {
   slackApp: boolean;
@@ -88,18 +81,18 @@ export function SlackStep({ me, act, back, headRef, onDone }: { me: Me; act: Act
     return (
       <main className="as-ai as-step as-slack" data-slack={mailed ? "mailed" : "connected"}>
         <PathBar done={done4} next={5} />
-        <span className="m-eyebrow forest">Daily picks</span>
+        <span className="m-eyebrow forest">Crystal Ball</span>
         <h1 className="m-display as-h1 sm" tabIndex={-1} ref={headRef}>
-          {mailed ? "Your picks come by email" : "Slack is connected"}
+          {mailed ? "Companies that fit you come by email" : "Slack is connected"}
         </h1>
-        {mailed ? null : <p className="m-lede">{back === "connected" ? "Today's top pick is in your Slack now." : "Your daily picks post to your Slack."}</p>}
+        {mailed ? null : <p className="m-lede">{back === "connected" ? "Merlin's first post is in your Slack now." : "Companies that fit you post to your Slack."}</p>}
         <section className="as-card as-slack-card">
           <span className="as-slack-ic ok" aria-hidden>
             <Ic n="check" />
           </span>
           <span className="as-slack-t">
-            <b>{mailed ? "Your daily email is on" : <>Posting to {iv?.slack?.channel ?? "your Slack"}</>}</b>
-            <span>Every morning, with today&apos;s picks.</span>
+            <b>{mailed ? "Your Crystal Ball email is on" : <>Posting to {iv?.slack?.channel ?? "your Slack"}</>}</b>
+            <span>{mailed ? "Merlin emails" : "Merlin posts"} when something new happens at one.</span>
           </span>
         </section>
         <button type="button" className="m-btn m-btn-primary as-wide" onClick={main.go}>
@@ -117,11 +110,11 @@ export function SlackStep({ me, act, back, headRef, onDone }: { me: Me; act: Act
   return (
     <main className="as-ai as-step as-slack" data-slack={waiting ? "confirm" : "connect"}>
       <PathBar done={before4} next={4} step={4} />
-      <span className="m-eyebrow forest">Daily picks</span>
+      <span className="m-eyebrow forest">Crystal Ball</span>
       <h1 className="m-display as-h1 sm" tabIndex={-1} ref={headRef}>
-        Get your daily picks in Slack
+        Get companies that fit you in Slack
       </h1>
-      <p className="m-lede">{slackLine(me.plan)}</p>
+      <p className="m-lede">{SLACK_LINE}</p>
       <section className="as-card as-slack-card">
         <span className="as-slack-ic" aria-hidden>
           <BrandLogo brand="slack" size={30} named />
