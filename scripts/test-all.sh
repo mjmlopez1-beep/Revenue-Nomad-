@@ -896,6 +896,8 @@ SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_UI3=on serve qualit
 # the switcher, Back through the sections, a direct plan link, Overview counting only what another member opens, Pods in the
 # phone's bottom bar, the pod bar and its sheet, and the bar's sizes, type and short cards. It makes its own made-up pods.
 SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_UI3=on RN_PODS=1 RN_POD_REACH=1 serve pods-ui npx tsx scripts/test-pods-ui.mts
+# The same in the look of Dec 28, 2026 (RN_COMM3): the menu whole, the pod's tabs on its page, the pods behind its name.
+SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_COMM3=1 RN_UI3=on RN_PODS=1 RN_POD_REACH=1 serve pods-ui-comm3 npx tsx scripts/test-pods-ui.mts
 
 # The top bar's search under stress (scripts/test-search-stress.mts, QA pass 2026-12-05, fixed 2026-12-06), in process and on the journey's
 # made-up seed and state with billing on (Free, Pro, Close and the trial as they are): a website and a LinkedIn company link in every form,
@@ -916,6 +918,8 @@ SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_UI3=on serve commun
 # once in a title, one button a row, every filter in All filters alone and in pairs matching its count, a person's card, Connect, Message, Your card, How credits work, Referrals, Invite a fractional (name or email, Already on Merlin,
 # their email asked for, a preview, nothing before Send), a slow directory and 250 cards, for Free, Pro and the trial at 1440 and 390.
 SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_UI3=on serve fractionals-page env SEED_FILE="$JSEED" npx tsx scripts/test-fractionals-page.mts
+# The same in the look of Dec 28, 2026 (RN_COMM3): one table, the first rows, then See more.
+SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_COMM3=1 RN_UI3=on serve fractionals-page-comm3 env SEED_FILE="$JSEED" npx tsx scripts/test-fractionals-page.mts
 # Fresh-eyes flow fixes (scripts/test-fresh-b.mts): Draft a note opens the note or says why with the one fix, Warm Paths before an import, the intro ask to a past fractional, the invite sheet's email field, the header HQ and the Full record's ⋯, the journey's first step on Home, the strip's hide button, Join free. In process, then in a browser at 1440 and on an iPhone 13.
 SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_UI3=on serve fresh-b env FRESH_TRIAL=tok-ci-qa63-cxre0000 FRESH_FREE=tok-ci-qa60-cffh0000 npx tsx scripts/test-fresh-b.mts
 # The top search never offers to add a company Merlin already has (scripts/test-search-add.mts, 2026-12-22): a slow look-up by exact name says it is looking and never shows Add; one that fails or never answers still offers it. In Chromium at 1440 and 390.

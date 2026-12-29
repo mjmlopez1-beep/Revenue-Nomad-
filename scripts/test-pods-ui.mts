@@ -17,6 +17,10 @@
  *
  *   BASE=http://localhost:PORT SEED_FILE=<the journey's made-up seed> npx tsx scripts/test-pods-ui.mts
  *
+ * With RN_COMM3=1 (the server and this script) it is the look of Dec 28, 2026 (app/post/ui3/work/community/new/Pods3.tsx), and
+ * the same things are checked where they are now: the menu stays whole and the pod has its tabs on the page, computer and phone
+ * (Overview, Companies, Board, Messages, Members, Settings), the pods are behind the pod's name, and leaving is the menu.
+ *
  * The server runs on that seed and the journey's state with RN_UI3=on RN_PODS=1 RN_POD_REACH=1 (scripts/test-all.sh).
  * It makes its own pods through /api/pods as made-up members. PODUI_SHOTS=<dir> keeps screenshots (podrail-real-*.png).
  * Every person and company on screen is made up.
@@ -30,6 +34,8 @@ import { BOARD_COLUMNS } from "../lib/pods/core";
 const BASE = process.env.BASE ?? "";
 const SEED_FILE = process.env.SEED_FILE ?? "";
 const SHOTS = process.env.PODUI_SHOTS ?? "";
+/** The look of Dec 28, 2026. */
+const NEW = process.env.RN_COMM3 === "1";
 
 let fails = 0;
 let passes = 0;
@@ -159,7 +165,7 @@ async function setup(seed: Seed) {
 
 /** The bar's measures on the screen as it stands. */
 async function bar(pg: any, where: string, phone: boolean) {
-  const r = await pg.evaluate((phone: boolean) => {
+  const r = await pg.evaluate(([phone, now]: [boolean, boolean]) => {
     const vis = (e: Element) => {
       const b = e.getBoundingClientRect();
       const s = getComputedStyle(e);
@@ -170,6 +176,9 @@ async function bar(pg: any, where: string, phone: boolean) {
     const els = scope.flatMap((r) => [r, ...r.querySelectorAll("*")]).filter(vis);
     const sizes = [...new Set(els.filter((e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim())).map((e) => getComputedStyle(e).fontSize))].filter((s) => !SIZES.has(s));
     const btns = els.filter((e) => e.matches(".pd-btn")).map((e) => ({ t: (e.textContent || "").trim().slice(0, 30), h: Math.round(e.getBoundingClientRect().height), r: getComputedStyle(e).borderTopLeftRadius })).filter((b) => ![36, 44, 48].includes(b.h) || b.r !== "12px");
+    // The new look's own buttons: 44, or 36 on a row, corners of 11. A board card is one of seven across: its button is 32 with
+    // corners of 9 on a computer, and 44 on a phone.
+    if (now) btns.push(...els.filter((e) => e.matches(".bi-btn")).map((e) => ({ t: (e.textContent || "").trim().slice(0, 30), h: Math.round(e.getBoundingClientRect().height), r: getComputedStyle(e).borderTopLeftRadius, card: !!e.closest(".cx3-bc") })).filter((b) => (b.card ? b.h !== (phone ? 44 : 32) || b.r !== "9px" : ![36, 44].includes(b.h) || b.r !== "11px")));
     const small = phone
       ? els.filter((e) => e.matches("button, a[href], [role=menuitem]") && !e.closest(".m-mtop, .m-tabbar")).map((e) => ({ t: (e.textContent || e.getAttribute("aria-label") || "").trim().slice(0, 30), w: Math.round(e.getBoundingClientRect().width), h: Math.round(e.getBoundingClientRect().height) })).filter((b) => b.h < 44 || b.w < 44)
       : [];
@@ -178,10 +187,17 @@ async function bar(pg: any, where: string, phone: boolean) {
       const lines = [...c.querySelectorAll(":scope > p")].filter(vis).map((p) => (p.textContent || "").trim()).filter(Boolean);
       return { h: (c.querySelector("h2, h3")?.textContent || "").trim().slice(0, 40), lines };
     });
+    if (now)
+      cards.push(
+        ...[...document.querySelectorAll(".pd-root .cx3-one, .pd-root .cx3-setup")].filter(vis).map((c) => ({
+          h: (c.querySelector("h2")?.textContent || "").trim().slice(0, 40),
+          lines: [...c.querySelectorAll(":scope > p, :scope > small")].filter(vis).map((p) => (p.textContent || "").trim()).filter(Boolean),
+        })),
+      );
     return { sizes, btns, small, dash: /—/.test(text), wide: document.documentElement.scrollWidth > window.innerWidth + 1, cards };
-  }, phone);
+  }, [phone, NEW]);
   check(`${where}: the six type sizes`, !r.sizes.length, r.sizes);
-  check(`${where}: buttons 36, 44 or 48 tall with corners of 12`, !r.btns.length, r.btns);
+  check(`${where}: buttons 36, 44 or 48 tall with corners of ${NEW ? "11 or " : ""}12`, !r.btns.length, r.btns);
   check(`${where}: tap targets of 44`, !r.small.length, r.small);
   check(`${where}: no em dash`, !r.dash);
   check(`${where}: no sideways scroll`, !r.wide);
@@ -255,6 +271,15 @@ async function browser(seed: Seed, made: Awaited<ReturnType<typeof setup>>) {
   const q = (pg: any) => new URL(pg.url()).searchParams;
   const railed = (pg: any) => pg.evaluate(() => !!document.querySelector("aside.m-nav.u3-rail"));
   const rail = (pg: any) => pg.locator(".pr-rail");
+  // The pod's own way around: the rail, or the tabs on its page. Its sections, the open one, the pods, and the way out.
+  const ways = (pg: any) => pg.locator(NEW ? "nav.cx3-tabs" : ".pr-rail");
+  const sec = (k: string) => (NEW ? `nav.cx3-tabs [data-sec="${k}"]` : k === "settings" ? ".pr-footbtn >> text=Pod settings" : `.pr-sec[data-sec="${k}"]`);
+  const on = (pg: any) => pg.locator(NEW ? 'nav.cx3-tabs [aria-current="page"]' : ".pr-sec.on").getAttribute("data-sec", { timeout: 5000 }).catch(() => null);
+  const pods = NEW ? ".cx3-podname button" : ".pr-switch";
+  /** The pod's sentence: a headline of its own, or the line under its name. */
+  const says = async (pg: any) => (NEW ? `${await pg.locator("h1").first().innerText()} | ${await pg.locator(".cx3-hd p").first().innerText()}` : ((await pg.locator("h1").first().innerText()) as string));
+  /** A choice over the board. The new look counts beside it. */
+  const pick = (w: string) => (NEW ? new RegExp(`^${w} [\\d,]+$`) : new RegExp(`^${w}$`));
 
   // No pods: the list, to start one or accept an invite.
   {
@@ -262,7 +287,7 @@ async function browser(seed: Seed, made: Awaited<ReturnType<typeof setup>>) {
     await pg.goto(`${BASE}/?p=pods`, { waitUntil: "networkidle" });
     await settle(pg);
     check("no pods: Pods lands on the list", (await pg.locator("h1").first().innerText()).includes("Your pods"), await pg.locator("h1").first().innerText());
-    check("no pods: no pod rail", !(await rail(pg).count()));
+    check("no pods: no pod rail", !(await rail(pg).count()) && !(await ways(pg).count()));
     check("no pods: the sidebar stays full", !(await railed(pg)));
     await ctx.close();
   }
@@ -283,10 +308,11 @@ async function browser(seed: Seed, made: Awaited<ReturnType<typeof setup>>) {
     await pg.goto(`${BASE}/?p=pods`, { waitUntil: "networkidle" });
     await settle(pg);
     check("one pod: Pods opens it", q(pg).get("pod") === made.A, pg.url());
-    check("one pod: on Overview", (await pg.locator(".pr-sec.on").getAttribute("data-sec").catch(() => null)) === "overview");
+    check("the look asked for is the one drawn", ((await pg.locator(".cx3").count()) > 0) === NEW);
+    check("one pod: on Overview", (await on(pg)) === "overview", await on(pg));
     const pod = (await api(seed.members[60].token, `?pod=${made.A}`)).pod;
-    const h = await pg.locator("h1[data-opened]").getAttribute("data-opened").catch(() => null);
-    check("the headline counts what the pod adds", Number(h) === pod.map.adds, { h, adds: pod.map.adds });
+    const h = NEW ? (await says(pg)).match(/Your pod opened ([\d,]+) compan/)?.[1].replace(/,/g, "") ?? null : await pg.locator("h1[data-opened]").getAttribute("data-opened").catch(() => null);
+    check("the headline counts what the pod adds", h !== null && pod.map.adds > 0 && Number(h) === pod.map.adds, { h, adds: pod.map.adds });
     await ctx.close();
   }
 
@@ -299,10 +325,15 @@ async function browser(seed: Seed, made: Awaited<ReturnType<typeof setup>>) {
     await pg.goto(`${BASE}/?p=pods`, { waitUntil: "networkidle" });
     await settle(pg);
     check("several pods: the most recently active opens", q(pg).get("pod") === made.B, pg.url());
-    check("inside a pod the sidebar folds", await railed(pg));
-    check("the pod rail opens", (await rail(pg).count()) === 1);
+    if (NEW) {
+      check("inside a pod the menu stays whole, with no second one beside it", !(await railed(pg)) && !(await rail(pg).count()));
+      check("the pod has its tabs on the page", (await ways(pg).count()) === 1 && (await pg.locator(sec("overview")).isVisible()));
+    } else {
+      check("inside a pod the sidebar folds", await railed(pg));
+      check("the pod rail opens", (await rail(pg).count()) === 1);
+    }
     // The switcher.
-    await pg.click(".pr-switch");
+    await pg.click(pods);
     await pg.waitForSelector(".pr-pop");
     const pop = await pg.locator(".pr-pop").innerText();
     check("switcher: every pod", pop.includes("Harbor Five") && pop.includes("Second Desk"), pop);
@@ -315,74 +346,89 @@ async function browser(seed: Seed, made: Awaited<ReturnType<typeof setup>>) {
     await pg.click(`.pr-podrow[data-pod="${made.A}"]`);
     await settle(pg);
     check("switcher: moves to the pod", q(pg).get("pod") === made.A, pg.url());
-    const railText = await rail(pg).innerText();
-    for (const w of ["Overview", "Companies", "Board", "Talk", "Members", "Invite a fractional", "Pod settings", "Back to Merlin"]) check(`rail: ${w}`, railText.toLowerCase().includes(w.toLowerCase()));
-    check("rail: Talk shows its unread", (await pg.locator('.pr-sec[data-sec="talk"] .pr-dotn').count()) === 1);
-    check("rail: Companies shows what is new", (await pg.locator('.pr-sec[data-sec="companies"] .pr-new').count()) === 1);
-    check("Overview: the headline", /Harbor Five opened \d+ compan/.test(await pg.locator("h1").first().innerText()), await pg.locator("h1").first().innerText());
+    if (NEW) {
+      const tabs = await pg.locator("nav.cx3-tabs [data-sec]").evaluateAll((xs: HTMLElement[]) => xs.map((x) => x.innerText.split(/\s*\n|\s+\d/)[0].trim()));
+      check("tabs: Overview, Companies, Board, Messages, Members, Settings", tabs.join() === "Overview,Companies,Board,Messages,Members,Settings", tabs);
+      check("tabs: Members counts them", new RegExp(`Members\\s*${(await api(seed.members[made.V].token, `?pod=${made.A}`)).pod.size}$`).test(await pg.locator(sec("members")).innerText()), await pg.locator(sec("members")).innerText());
+      check("the head: Invite a fractional", (await pg.locator(".cx3-hd button", { hasText: "Invite a fractional" }).count()) === 1);
+      check("what the pod sees is said once", (await pg.getByText("Only your pod sees this").count()) <= 1);
+    } else {
+      const railText = await rail(pg).innerText();
+      for (const w of ["Overview", "Companies", "Board", "Talk", "Members", "Invite a fractional", "Pod settings", "Back to Merlin"]) check(`rail: ${w}`, railText.toLowerCase().includes(w.toLowerCase()));
+    }
+    check("Talk shows its unread", (await pg.locator(NEW ? `${sec("talk")} .cx3-tag` : `${sec("talk")} .pr-dotn`).count()) === 1);
+    check("Companies shows what is new", (await pg.locator(NEW ? `${sec("companies")} .cx3-tag` : `${sec("companies")} .pr-new`).count()) === 1);
+    check("Overview: the headline", (NEW ? /^Harbor Five\b[\s\S]*\| Your pod opened \d+ compan/ : /Harbor Five opened \d+ compan/).test(await says(pg)), await says(pg));
     check("Overview: Needs you", (await pg.locator('[data-card="needs"]').count()) === 1);
     check("Overview: What changed", (await pg.getByText("What changed").count()) > 0);
     check("Overview: no multipliers", !/\d\s*[x×]\b/.test(await pg.locator(".pd-root").innerText()));
-    check("no section tabs under the cards", !(await pg.locator(".pd-tabs").count()));
+    check("no section tabs under the cards", !(await pg.locator(".pd-tabs").count()) && (!NEW || (await pg.locator("nav.cx3-tabs ~ * nav, nav.cx3-tabs ~ nav").count()) === 0));
     await shot(pg, "desktop-overview");
     await bar(pg, "desktop overview", false);
     // Sections, and Back.
-    await pg.click('.pr-sec[data-sec="companies"]');
+    await pg.click(sec("companies"));
     await settle(pg);
     check("Companies: its address", q(pg).get("pv") === "companies", pg.url());
     await settle(pg, 800);
-    await pg.click('.pr-sec[data-sec="board"]');
+    await pg.click(sec("board"));
     await settle(pg);
     check("Board: no opportunity cards above it", !(await pg.locator(".pd-opps, .pd-top, [data-opps]").count()));
-    check("Board: its heading", (await pg.locator("h1").first().innerText()) === "Board");
+    check("Board: its heading", NEW ? (await on(pg)) === "board" && /^Harbor Five/.test(await pg.locator("h1").first().innerText()) && (await pg.locator('section[aria-label="Board"]').count()) === 1 : (await pg.locator("h1").first().innerText()) === "Board");
     await bar(pg, "desktop board", false);
-    await pg.click('.pr-sec[data-sec="talk"]');
+    await pg.click(sec("talk"));
     await settle(pg);
-    check("Talk: its heading", (await pg.locator("h1").first().innerText()) === "Talk");
+    check("Talk: its heading", NEW ? (await on(pg)) === "talk" && (await pg.locator('.cx3-talk [role="log"]').count()) === 1 : (await pg.locator("h1").first().innerText()) === "Talk");
     check("Talk: no opportunity cards above it", !(await pg.locator(".pd-opps, .pd-top, [data-opps]").count()));
-    check("Talk: the button just says Send", (await pg.locator(".pd-compose button[type=submit]").innerText()) === "Send");
-    await pg.fill(".pd-compose textarea", "Rapid test");
-    for (let i = 0; i < 6; i++) await pg.locator(".pd-compose button[type=submit]").click({ force: true, timeout: 500 }).catch(() => {});
+    const T = NEW
+      ? { send: ".cx3-talk button[type=submit]", box: ".cx3-talk textarea", msg: ".ms2-b", mine: ".ms2-grp.me .ms2-m", del: ".cx3-del", ask: ".cx3-sure" }
+      : { send: ".pd-compose button[type=submit]", box: ".pd-compose textarea", msg: ".pd-msg", mine: ".pd-thread li.mine", del: ".pd-del", ask: ".pd-del-ask" };
+    check("Talk: the button just says Send", (await pg.locator(T.send).innerText()) === "Send", await pg.locator(T.send).innerText());
+    await pg.fill(T.box, "Rapid test");
+    for (let i = 0; i < 6; i++) await pg.locator(T.send).click({ force: true, timeout: 500 }).catch(() => {});
     await settle(pg, 1200);
-    check("Talk: six quick taps post one message", (await pg.locator(".pd-msg", { hasText: "Rapid test" }).count()) === 1, await pg.locator(".pd-msg", { hasText: "Rapid test" }).count());
-    check("Talk: the box is empty after a send", (await pg.inputValue(".pd-compose textarea")) === "");
-    await pg.locator(".pd-thread li.mine", { hasText: "Rapid test" }).locator(".pd-del").click();
-    check("Talk: Delete asks first", (await pg.locator(".pd-del-ask").innerText()).startsWith("Delete this message?"));
-    await pg.locator(".pd-del-ask button", { hasText: "No" }).click();
-    check("Talk: No keeps it", (await pg.locator(".pd-msg", { hasText: "Rapid test" }).count()) === 1);
-    await pg.locator(".pd-thread li.mine", { hasText: "Rapid test" }).locator(".pd-del").click();
-    await pg.locator(".pd-del-ask button", { hasText: "Yes" }).click();
+    check("Talk: six quick taps post one message", (await pg.locator(T.msg, { hasText: "Rapid test" }).count()) === 1, await pg.locator(T.msg, { hasText: "Rapid test" }).count());
+    check("Talk: the box is empty after a send", (await pg.inputValue(T.box)) === "");
+    await pg.locator(T.mine, { hasText: "Rapid test" }).locator(T.del).click();
+    check("Talk: Delete asks first", (await pg.locator(T.ask).innerText()).startsWith("Delete this message?"));
+    await pg.locator(`${T.ask} button`, { hasText: "No" }).click();
+    check("Talk: No keeps it", (await pg.locator(T.msg, { hasText: "Rapid test" }).count()) === 1);
+    await pg.locator(T.mine, { hasText: "Rapid test" }).locator(T.del).click();
+    await pg.locator(`${T.ask} button`, { hasText: "Yes" }).click();
     await settle(pg, 800);
-    check("Talk: Yes deletes it", (await pg.locator(".pd-msg", { hasText: "Rapid test" }).count()) === 0);
+    check("Talk: Yes deletes it", (await pg.locator(T.msg, { hasText: "Rapid test" }).count()) === 0);
     await pg.goBack();
     await settle(pg);
-    check("Back: to Board", q(pg).get("pv") === "board" && (await pg.locator(".pr-sec.on").getAttribute("data-sec")) === "board", pg.url());
+    check("Back: to Board", q(pg).get("pv") === "board" && (await on(pg)) === "board", pg.url());
     await pg.goBack();
     await settle(pg);
     check("Back again: to Companies", q(pg).get("pv") === "companies", pg.url());
     await pg.goForward();
     await settle(pg);
     // The Board's filter, then Back to Merlin and the Pods item.
-    await pg.locator("button", { hasText: /^Mine$/ }).first().click();
+    await pg.locator("button", { hasText: pick("Mine") }).first().click();
     await settle(pg);
-    check("Board filter: Mine", (await pg.locator('button[aria-pressed="true"]', { hasText: /^Mine$/ }).count()) === 1);
-    await pg.click(".pr-footbtn >> text=Back to Merlin");
+    check("Board filter: Mine", (await pg.locator('button[aria-pressed="true"]', { hasText: pick("Mine") }).count()) === 1);
+    // Out of the pod: Back to Merlin on the rail, or any page in the menu, which never left.
+    await pg.click(NEW ? '.m-nav [data-nav="today"]' : ".pr-footbtn >> text=Back to Merlin");
     await settle(pg);
-    check("Back to Merlin: the rail closes", !(await rail(pg).count()));
-    check("Back to Merlin: the sidebar unfolds", !(await railed(pg)));
+    check("Out of the pod: its way around closes", !(await ways(pg).count()) && !(await rail(pg).count()));
+    check("Out of the pod: the sidebar is whole", !(await railed(pg)));
     // Pods is a tab of Community (owner, Dec 22, 2026).
     await pg.click('.m-nav [data-nav="community"]');
-    await pg.click('[data-view="pods"]');
+    // In the new look the menu names Community's pages under it, and the row over the page is only for a screen without the menu.
+    if (NEW) await pg.locator('.m-nav [data-line="pods"]').waitFor({ timeout: 8000 }).catch(() => undefined), await settle(pg);
+    if (NEW) check("Community's pages are named once, in the menu", (await pg.locator('.m-nav [data-line="pods"]').isVisible()) && !(await pg.locator('[data-view="pods"]').isVisible().catch(() => false)));
+    await pg.click(NEW ? '.m-nav [data-line="pods"]' : '[data-view="pods"]');
     await settle(pg);
     check("Pods again: the same pod", q(pg).get("pod") === made.A, pg.url());
-    check("Pods again: on its Overview, what is new first", !q(pg).get("pv") && (await pg.locator(".pr-sec.on").getAttribute("data-sec")) === "overview", pg.url());
-    await pg.click('.pr-sec[data-sec="board"]');
+    check("Pods again: on its Overview, what is new first", !q(pg).get("pv") && (await on(pg)) === "overview", pg.url());
+    await pg.click(sec("board"));
     await settle(pg);
-    check("Pods again: the Board keeps its filter", (await pg.locator('button[aria-pressed="true"]', { hasText: /^Mine$/ }).count()) === 1);
-    await pg.locator("button", { hasText: /^All$/ }).first().click();
+    check("Pods again: the Board keeps its filter", (await pg.locator('button[aria-pressed="true"]', { hasText: pick("Mine") }).count()) === 1);
+    await pg.locator("button", { hasText: pick("All") }).first().click();
     await settle(pg, 400);
-    // Settings from the rail.
-    await pg.click(".pr-footbtn >> text=Pod settings");
+    // Settings, from the rail or its tab.
+    await pg.click(sec("settings"));
     await settle(pg);
     const set = await pg.locator(".pd-root").innerText();
     check("settings: invite, link and activity for the leader", set.includes("Invite, link and activity"), set.slice(0, 300));
@@ -391,7 +437,9 @@ async function browser(seed: Seed, made: Awaited<ReturnType<typeof setup>>) {
     await pg.goto(`${BASE}/?${qs({ k: "plan", id: made.A, co: made.plan })}`, { waitUntil: "networkidle" });
     await settle(pg);
     check("a plan link opens the plan", q(pg).get("pv") === "plan" && q(pg).get("co") === made.plan, pg.url());
-    check("a plan link keeps the rail", (await rail(pg).count()) === 1);
+    // The rail stays beside a plan; with the menu whole instead, the plan has its own way back into the pod.
+    if (NEW) check("a plan link keeps the menu, and has a way back to the pod", !(await railed(pg)) && (await pg.locator(".pd-back").first().isVisible()));
+    else check("a plan link keeps the rail", (await rail(pg).count()) === 1);
     await mapPlan(pg, seed, made, q);
     check("desktop: no page errors", !errs.length, errs.slice(0, 3));
     await ctx.close();
@@ -405,22 +453,48 @@ async function browser(seed: Seed, made: Awaited<ReturnType<typeof setup>>) {
     const tabs = await pg.locator(".m-tabbar [data-nav]").evaluateAll((xs: Element[]) => xs.map((x) => x.getAttribute("data-nav")));
     check("phone bar: the five places", tabs.join() === "today,radar,companies,pipeline,more", tabs);
     check("phone bar: Paths moved out", !tabs.includes("warm"), tabs);
-    check("phone: the pod bar", (await pg.locator(".pr-mbar").isVisible()) && (await pg.locator(".pr-mbar .pr-lime").innerText()) === "Overview");
-    check("phone: no desktop rail", !(await pg.locator(".pr-rail").isVisible().catch(() => false)));
-    await shot(pg, "phone-overview");
-    await bar(pg, "phone overview", true);
-    await pg.click(".pr-mbar-btn");
-    await pg.waitForSelector(".pr-sheet");
-    await settle(pg, 400);
-    const sheet = await pg.locator(".pr-sheet").innerText();
-    for (const w of ["Overview", "Companies", "Board", "Talk", "Invite", "Pod settings"]) check(`sheet: ${w}`, sheet.includes(w), sheet);
-    await shot(pg, "phone-sheet");
-    await bar(pg, "phone sheet", true);
-    await pg.click('.pr-sheet .pr-sec[data-sec="talk"]');
-    await settle(pg);
-    check("sheet: goes to Talk", q(pg).get("pv") === "talk" && (await pg.locator(".pr-mbar .pr-lime").innerText()) === "Talk", pg.url());
-    check("sheet: closes", !(await pg.locator(".pr-sheet").count()));
-    await bar(pg, "phone talk", true);
+    if (NEW) {
+      const at = () => pg.evaluate(() => { const b = document.querySelector('nav.cx3-tabs [aria-current="page"]')?.getBoundingClientRect(); return b ? { in: b.left >= 0 && b.right <= innerWidth + 1, h: Math.round(b.height) } : null; });
+      check("phone: the pod's tabs, on Overview", (await ways(pg).isVisible()) && (await on(pg)) === "overview");
+      check("phone: no second bar, no rail", !(await pg.locator(".pr-mbar, .pr-rail").count()));
+      await shot(pg, "phone-overview");
+      await bar(pg, "phone overview", true);
+      for (const k of ["companies", "board", "talk", "members", "settings"]) {
+        await pg.locator(sec(k)).click();
+        await settle(pg);
+        const a = await at();
+        check(`phone: ${k} opens, its tab in view and 44 tall`, (await on(pg)) === k && !!a?.in && a.h >= 44, { url: pg.url(), a });
+        await bar(pg, `phone ${k}`, true);
+        await shot(pg, `phone-${k}`);
+      }
+      await pg.click(pods);
+      await pg.waitForSelector(".pr-pop");
+      await settle(pg, 400);
+      const box = await pg.locator(".pr-pop").boundingBox();
+      check("phone: the pods open inside the screen", !!box && box.x >= 0 && box.x + box.width <= 391, box);
+      await bar(pg, "phone switcher", true);
+      await shot(pg, "phone-switcher");
+      await pg.click(`.pr-podrow[data-pod="${made.B}"]`);
+      await settle(pg);
+      check("phone: the switcher moves to the pod and closes", q(pg).get("pod") === made.B && !(await pg.locator(".pr-pop").count()), pg.url());
+    } else {
+      check("phone: the pod bar", (await pg.locator(".pr-mbar").isVisible()) && (await pg.locator(".pr-mbar .pr-lime").innerText()) === "Overview");
+      check("phone: no desktop rail", !(await pg.locator(".pr-rail").isVisible().catch(() => false)));
+      await shot(pg, "phone-overview");
+      await bar(pg, "phone overview", true);
+      await pg.click(".pr-mbar-btn");
+      await pg.waitForSelector(".pr-sheet");
+      await settle(pg, 400);
+      const sheet = await pg.locator(".pr-sheet").innerText();
+      for (const w of ["Overview", "Companies", "Board", "Talk", "Invite", "Pod settings"]) check(`sheet: ${w}`, sheet.includes(w), sheet);
+      await shot(pg, "phone-sheet");
+      await bar(pg, "phone sheet", true);
+      await pg.click('.pr-sheet .pr-sec[data-sec="talk"]');
+      await settle(pg);
+      check("sheet: goes to Talk", q(pg).get("pv") === "talk" && (await pg.locator(".pr-mbar .pr-lime").innerText()) === "Talk", pg.url());
+      check("sheet: closes", !(await pg.locator(".pr-sheet").count()));
+      await bar(pg, "phone talk", true);
+    }
     // More holds Paths, and Pods.
     await pg.click('.m-tabbar [data-nav="more"], .m-tabbar button:has-text("More")');
     await settle(pg, 500);
