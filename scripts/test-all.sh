@@ -1145,6 +1145,10 @@ run visitors npx tsx scripts/test-visitors.mts
 # with counts that are the rows'; no name to Free in anything the server sends; a private link's reader to its maker alone; day and month
 # ends; then a built server and Chromium at 390 and 1280. Skips without RN_TEST_DATABASE_URL, except in CI, where it fails.
 run look2 env LOOK2_PORT="$PORT" npx tsx scripts/test-look2.mts
+# Who's looking on Home (scripts/test-look-home.mts, RN_LOOK_HOME, off): which card shows, the member's own visits left out, one Slack post
+# when a visitor to their public pages left, a lead told once by email and Slack, off as before; then a built server and Chromium at 1440
+# and 390 for every state. Skips without RN_TEST_DATABASE_URL, except in CI, where it fails.
+run look-home env LOOK_HOME_PORT="$PORT" npx tsx scripts/test-look-home.mts
 # Commit versions and the change feed (scripts/test-db-feed.mts, lib/db/version.ts, lib/db/feed.ts): versions larger across
 # killed processes, a clock set back and a lost volume; a reader that follows the feed alone ends with the state exactly over
 # 400 random commits; restarts, outages, another writer, a full resync cut off half way, NOTIFY and pruning; and with the

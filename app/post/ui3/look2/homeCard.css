@@ -84,6 +84,9 @@
   .ui3 .hc-lead blockquote { font-size: var(--m-fs-16); }
   .ui3 .hc-go { width: 100%; }
   .ui3 .hc-go > .m-btn { flex: 1 1 auto; }
+  .ui3 .hc-float li { gap: 10px; padding-left: 12px; padding-right: 12px; }
+  .ui3 .hc-float .hc-fits { white-space: nowrap; }
+  .ui3 .hc-float .hc-fits svg { display: none; }
   .ui3 .hc-thin { flex-direction: column; align-items: stretch; padding: 16px; }
   .ui3 .hc-bars { height: 64px; gap: 2px; }
 }
