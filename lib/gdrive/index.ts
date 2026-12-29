@@ -29,10 +29,9 @@ import { dropDrive } from "./drop";
 import { foundOf, type FoundClient } from "./found";
 import type { SignedPay } from "./signed";
 import { reader, type ReadAnswer } from "./reader";
-import { DRIVE_FILES_MAX, DRIVE_FROM, DRIVE_PICK_MAX, driveIn, driveOf, driveOn, SCOPE_DRIVE_FILE, tallyIn, type DriveBook, type DriveFile, type DriveFrom } from "./types";
+import { DRIVE_FILES_MAX, DRIVE_FROM, DRIVE_PICK_MAX, driveIn, driveOf, driveOn, driveSet, SCOPE_DRIVE_FILE, tallyIn, type DriveBook, type DriveFile, type DriveFrom } from "./types";
+import { driveApplies } from "./who";
 import { DRIVE_NO } from "./words";
-
-export { driveOn } from "./types";
 
 const TTL_MS = 10 * 60_000;
 export const DRIVE_STATE_COOKIE = "rn_drive_state";
@@ -67,6 +66,12 @@ async function who(token: string | null): Promise<{ s: State; m: Member } | null
   return m ? { s, m } : null;
 }
 const keyOk = (b: DriveBook | undefined): b is DriveBook & { key: GoogleLink } => !!b?.key && b.key.status !== "reconnect";
+/** On for whoever asks: the switch, and for a member their policy too (who.ts). Signed out, the switch alone. */
+export async function driveHere(token: string | null): Promise<boolean> {
+  if (!driveOn()) return false;
+  const w = await who(token);
+  return !w || driveApplies(w.s, w.m.id, Date.now());
+}
 /** Everything a pick needs is set: the client, the picker's key, and someone to read what is picked. */
 export const driveReady = async (): Promise<boolean> => driveOn() && googleConfigured() && !!pickerKey() && !!projectNumber() && (await reader()).on();
 
@@ -99,7 +104,7 @@ async function goneNow(memberId: string, sealed: string, gone: boolean): Promise
 /** The member's other permission on this app was taken back (lib/google): is this one? Google takes a grant back whole. */
 export async function checkDrive(memberId: string): Promise<void> {
   const key = driveOf(await loadState(), memberId)?.key;
-  if (!driveOn() || !key || key.status === "reconnect") return;
+  if (!driveSet() || !key || key.status === "reconnect") return;
   access.delete(memberId);
   await withKey(memberId, key, async () => null).catch(() => null);
 }
@@ -133,6 +138,7 @@ export async function startDrive(token: string | null, origin: string, q: { back
   if (!(await driveReady())) return { no: "off" };
   const w = await who(token);
   if (!w) return { no: "signin" };
+  if (!driveApplies(w.s, w.m.id, Date.now())) return { no: "off" };
   const trip: Trip = { memberId: w.m.id, back: cleanBack(q.back), from: cleanFrom(q.from) };
   if (keyOk(driveOf(w.s, w.m.id))) return { url: await pageFor(trip) };
   const state = randomBytes(32).toString("base64url");
@@ -151,7 +157,7 @@ export async function finishDrive(token: string | null, q: { state: string | nul
   const back = (word: "denied" | "failed") => `${got?.back ?? "/"}#rn-drive=${word}`;
   if (!got || !cookie || !same(cookie, raw) || !(await driveReady())) return back("failed");
   const w = await who(token);
-  if (!w || w.m.id !== got.memberId) return back("failed");
+  if (!w || w.m.id !== got.memberId || !driveApplies(w.s, w.m.id, Date.now())) return back("failed");
   const saidNo = async () => {
     // Asked once. A no is kept, and only their own tap opens Google again.
     await T.mutate((d) => void (driveIn(d, w.m.id).no ??= iso(Date.now())));

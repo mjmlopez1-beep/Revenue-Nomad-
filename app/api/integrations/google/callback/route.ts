@@ -11,6 +11,7 @@ import { guarded } from "@/lib/apiGuard";
 import { connectStep, noteStepFor } from "@/lib/steps/store";
 import { publicOrigin } from "@/lib/mcp/http";
 import { finishConnect } from "@/lib/google";
+import { ownerPage } from "@/lib/ownerFirst";
 import { STATE_COOKIE, STATE_COOKIE_PATH } from "@/lib/google/config";
 import { DRIVE_STATE_COOKIE, finishDrive, isDriveState } from "@/lib/gdrive";
 import { SEND_BACK_COOKIE, SEND_STATE_COOKIE, finishGrant, isSendState } from "@/lib/send";
@@ -32,8 +33,11 @@ export const GET = guarded(async (req: NextRequest) => {
     return r;
   }
   // Client agreements from Google Drive (lib/gdrive): on to the picker, or back to the page they tapped on.
-  if (await isDriveState(q.get("state"))) {
-    const to = await finishDrive(req.cookies.get(COOKIE)?.value ?? null, { state: q.get("state"), code: q.get("code"), error: q.get("error") }, req.cookies.get(DRIVE_STATE_COOKIE)?.value ?? null, origin);
+  // On for the owner alone (RN_GDRIVE=owner), it is theirs alone here too.
+  const to = await ownerPage(req, async () =>
+    (await isDriveState(q.get("state"))) ? finishDrive(req.cookies.get(COOKIE)?.value ?? null, { state: q.get("state"), code: q.get("code"), error: q.get("error") }, req.cookies.get(DRIVE_STATE_COOKIE)?.value ?? null, origin) : null,
+  );
+  if (to) {
     const r = NextResponse.redirect(`${origin}${to}`, { status: 303, headers: { ...noStore, "referrer-policy": "no-referrer" } });
     r.cookies.set(DRIVE_STATE_COOKIE, "", { httpOnly: true, sameSite: "lax", secure: origin.startsWith("https://"), path: STATE_COOKIE_PATH, maxAge: 0 });
     return r;
