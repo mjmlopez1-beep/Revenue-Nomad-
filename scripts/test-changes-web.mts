@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import * as W from "./homeLoopWorld.mts";
 import { STEPS_DAY, startWords } from "../lib/policy/steps";
-import { POLICY, dayWords } from "../lib/policy/core.ts";
+import { POLICY, TERMS, versionLine } from "../lib/policy/core.ts";
 import { saysWho } from "../lib/policy/yeses.ts";
 import { STEPS_SWITCH, WF_ASK, YES_SETTING } from "../lib/policy/words.ts";
 
@@ -25,12 +25,15 @@ const PORT = Number(process.env.CHANGES_PORT ?? 4623);
 const BASE = `http://localhost:${PORT}`;
 const dir = mkdtempSync(path.join(tmpdir(), "rn-changes-web-"));
 const FILE = path.join(dir, "intel.json");
+const TOLD_LATER = { shown: { steps: "2026-12-24T18:00:00.000Z" }, closed: { steps: "2026-12-24T18:01:00.000Z" } };
 W.writeWorld(dir);
 {
   // Two who joined with a version that already says steps are recorded. Everyone else is from before.
   const s = JSON.parse(readFileSync(FILE, "utf8"));
   const at = new Date(Date.now() - 86_400_000).toISOString();
   s.grow = { ...(s.grow ?? {}), agreed: { ...(s.grow?.agreed ?? {}), [W.ID.TRIAL]: { v: "1.10", at, how: "join" }, [W.ID.FREE]: { v: "1.9", at, how: "join" } } };
+  // One whom Home's card told a later day (14 days after December 24): their day is January 1 like everyone's.
+  s.grow.changes = { ...(s.grow.changes ?? {}), [W.ID.LONG]: TOLD_LATER };
   s.aiDrafts = { ...(s.aiDrafts ?? {}), [W.ID.TRIAL]: at };
   s.workflows = { [W.ID.TRIAL]: { flows: [{ id: "wf_made1", name: "Tell me", on: false, trigger: "known", scope: { kind: "contacts" }, steps: [{ key: "tell" }], cap: 5, warn: null, createdAt: at, updatedAt: at }], runs: [], reminders: [], drafts: [], keys: [] } };
   s.evidenceAi = { ...(s.evidenceAi ?? {}), [W.ID.TRIAL]: at };
@@ -79,7 +82,7 @@ try {
       await nap(3500);
       const text = (await p.locator("body").innerText()) as string;
       check(`${who}: Home says nothing of a policy or of recording, and asks nothing`, !TOLD.test(text) && (await p.locator("[data-changes-card], .na-close").count()) === 0, text.match(TOLD));
-      check(`${who}: nothing is marked`, !kept(W.ID[who]), kept(W.ID[who]));
+      check(`${who}: nothing is marked`, who === "LONG" ? JSON.stringify(kept(W.ID.LONG)) === JSON.stringify(TOLD_LATER) : !kept(W.ID[who]), kept(W.ID[who]));
       if (PICS && who === "LONG") await p.screenshot({ path: path.join(PICS, `home-${w}.png`) });
       await p.context().close();
     }
@@ -91,9 +94,10 @@ try {
     const running = Date.now() >= Date.parse(`${STEPS_DAY}T12:00:00Z`);
     const text = (await p.locator("body").innerText()) as string;
     const says = STEPS_SWITCH.from(startWords(STEPS_DAY));
-    check("a member from before: the switch is on and says January 1, until it is that day", (await sw.getAttribute("aria-checked")) === "true" && says === "Starts January 1." && text.includes(says) === !running, says);
+    check("a member whom Home told January 7: the switch is on and says January 1, until it is that day", (await sw.getAttribute("aria-checked")) === "true" && says === "Starts January 1." && text.includes(says) === !running && !text.includes("January 7"), says);
     const row = p.locator("#yeses");
-    check("the policy's own row: when it was updated, and Read it opens what changed", text.includes(`Updated ${dayWords(POLICY.released)}.`) && (await row.innerText()) === YES_SETTING.read && (await row.getAttribute("href")) === "/privacy#changes");
+    const terms = p.locator("#terms");
+    check("the policy's own row and the Terms' own: the day each starts, until it has, and Read it opens what changed", text.includes(versionLine(POLICY)) && text.split(versionLine(TERMS)).length > 1 && (await row.innerText()) === YES_SETTING.read && (await row.getAttribute("href")) === "/privacy#changes" && (await terms.innerText()) === YES_SETTING.read && (await terms.getAttribute("href")) === "/terms#changes");
     const over = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     check("nothing past the edge", over <= 0, over);
     if (PICS) {

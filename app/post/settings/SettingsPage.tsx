@@ -19,7 +19,7 @@
  */
 import { CAP_WORDS } from "@/lib/cadence/core";
 import { startWords } from "@/lib/policy/steps";
-import { POLICY, dayWords } from "@/lib/policy/core";
+import { POLICY, TERMS, versionLine } from "@/lib/policy/core";
 import { NAMES_SWITCH, STEPS_SWITCH, YES_SETTING, seenBy } from "@/lib/policy/words";
 import { YES_WORDS } from "@/lib/policy/yeses";
 import { InvestorsCard } from "../InvestorsCard";
@@ -1334,9 +1334,18 @@ function PrivSec({ say }: { say: (t: string, err?: boolean) => void }) {
         <div className="st-act">
           <span className="st-two">
             <strong>{YES_SETTING.policy}</strong>
-            <span>{YES_SETTING.policyLine(dayWords(POLICY.released))}</span>
+            <span>{versionLine(POLICY)}</span>
           </span>
-          <a id="yeses" className="btn btn-sm" href="/privacy#changes" target="_blank" rel="noreferrer">
+          <a id="yeses" className="btn btn-sm" href="/privacy#changes" target="_blank" rel="noreferrer" aria-label={`${YES_SETTING.read}: ${YES_SETTING.policy}`}>
+            {YES_SETTING.read}
+          </a>
+        </div>
+        <div className="st-act">
+          <span className="st-two">
+            <strong>{YES_SETTING.terms}</strong>
+            <span>{versionLine(TERMS)}</span>
+          </span>
+          <a id="terms" className="btn btn-sm" href="/terms#changes" target="_blank" rel="noreferrer" aria-label={`${YES_SETTING.read}: ${YES_SETTING.terms}`}>
             {YES_SETTING.read}
           </a>
         </div>
