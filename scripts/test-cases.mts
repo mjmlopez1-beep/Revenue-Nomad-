@@ -420,6 +420,7 @@ async function served() {
       await g.locator("[data-useit]").waitFor();
       await g.locator('[data-usein="proposal"] button').click();
       await g.locator("[data-proposals] .cst-cli").first().click();
+      await g.getByRole("button", { name: "Add to Proof" }).click({ timeout: 40_000 });
       await g.locator("[data-case-block]").first().waitFor({ timeout: 40_000 });
       await g.locator("[data-case-block]").first().evaluate((x) => x.scrollIntoView({ block: "center" }));
       check("the proposal has the case study's block", /31%/.test(await g.locator("[data-case-block]").first().innerText()));
