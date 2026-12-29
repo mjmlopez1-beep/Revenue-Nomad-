@@ -5,6 +5,9 @@
  *
  * What stops spam asks nothing of a person: a field nobody sees, a signed mark of when the page was made, and limits by address (the
  * route) and by day. Whatever is only doubtful is a lead all the same.
+ *
+ * A lead opens no company. On Free the company's record stays locked: the lead shows what its sender gave and what their own website
+ * says of itself, and nothing Merlin has on file.
  */
 import { randomBytes } from "node:crypto";
 import { namedToday, tallyNamed } from "../cases/named";
@@ -124,6 +127,16 @@ const ownMail = (s: State, seed: Seed, memberId: string, l: StoredLead): boolean
   return mine.includes(l.email) || (!!l.company && (l.company.website === bookIn(s, memberId)?.company?.site || mine.some((x) => x.endsWith(`@${l.company!.website}`))));
 };
 
+/** The company's record is locked for this member (Free): nothing on it may be told. */
+function shutTo(seed: Seed, s: State, memberId: string): (companyId: string) => boolean {
+  const g = T.graph(seed, s);
+  const idx = T.memberIndex(seed, s);
+  const me = idx.byId.get(memberId) ?? null;
+  const tracks = T.tracksOf(seed, s);
+  const kept = new Map<string, boolean>();
+  return (id) => (kept.has(id) ? kept.get(id)! : (kept.set(id, !me || T.identityHidden(g, s, idx, tracks, me, id)), kept.get(id)!));
+}
+
 /** What Merlin works out once the lead is kept: its company, their title, the deal. Its own site is asked for its name when it is not on file. */
 export async function settleLead(memberId: string, leadId: string, nowMs = Date.now()): Promise<void> {
   const s0 = await loadState();
@@ -135,8 +148,9 @@ export async function settleLead(memberId: string, leadId: string, nowMs = Date.
   }
   await T.warmSiteNames();
   const site = l0.company.website;
-  const known = T.sitesAndNames(await loadSeed(), await loadState()).host.has(site);
-  const own = known ? null : (await siteName(site).catch(() => null))?.name ?? null;
+  const [seed1, s1] = await Promise.all([loadSeed(), loadState()]);
+  const at = T.sitesAndNames(seed1, s1).host.get(site);
+  const own = at && !shutTo(seed1, s1, memberId)(at) ? null : (await siteName(site).catch(() => null))?.name ?? null;
   await T.mutate((s, seed) => {
     const l = bookIn(s, memberId)?.leads?.find((x) => x.id === leadId);
     if (!l || l.settled) return;
@@ -155,16 +169,23 @@ export async function settleTick(nowMs = Date.now()): Promise<void> {
   const s = await loadState();
   for (const [id, b] of Object.entries(s.proof?.by ?? {})) for (const l of b.leads ?? []) if (!l.settled && nowMs - Date.parse(l.at) > 60_000) await settleLead(id, l.id, nowMs);
 }
-function link(seed: Seed, s: State, memberId: string, l: StoredLead, companyId: string | null, nowMs: number): void {
-  if (!companyId || !l.company) return;
+/** False: today's locked records are used up, and the lead waits without one. */
+function link(seed: Seed, s: State, memberId: string, l: StoredLead, companyId: string | null, nowMs: number): boolean {
+  if (!companyId || !l.company) return true;
   const g = T.graph(seed, s);
   const c = g.companies.get(companyId);
+  if (shutTo(seed, s, memberId)(companyId)) {
+    // Which locked record a website is, is an answer Free gets a few times a day, whoever fills in the form.
+    const day = (bookIn(s, memberId)?.leads ?? []).filter((x) => x.shut && nowMs - Date.parse(x.shut) < DAY).length;
+    if (day >= L.shutDay) return false;
+    l.shut = iso(nowMs);
+  } else {
+    if (c) l.company.name = c.name;
+    l.title = titleAt(seed, s, companyId, l.name);
+  }
   l.company.id = companyId;
-  if (c) l.company.name = c.name;
-  l.title = titleAt(seed, s, companyId, l.name);
-  // They wrote to the member themselves: the member sees who at.
-  if (c) T.giftCompany(g, s, T.tracksOf(seed, s), memberId, companyId);
   moveDeal(s, memberId, l, companyId, nowMs);
+  return true;
 }
 
 /* ---------- the member's own ---------- */
@@ -176,7 +197,8 @@ export interface LeadView {
   first: string;
   email: string;
   title: string | null;
-  company: { id: string | null; name: string; website: string } | null;
+  /** `locked`: its record is locked for them. The name is what its own website says. */
+  company: { id: string | null; name: string; website: string; locked: boolean } | null;
   note: string | null;
   reads: StoredLead["reads"];
   /** What page they wrote from. */
@@ -187,20 +209,20 @@ export interface LeadView {
   done: boolean;
 }
 const GONE = "That message is gone.";
-function viewOf(s: State, memberId: string, l: StoredLead): LeadView {
+function viewOf(s: State, memberId: string, l: StoredLead, shut: (companyId: string) => boolean): LeadView {
   const e = s.pipeline?.[memberId]?.entries.find((x) => x.id === l.entry);
   return {
     id: l.id, at: l.at, name: l.name, first: l.name.split(/\s+/)[0], email: l.email, title: l.title, note: l.note, reads: l.reads,
-    company: l.company ? { ...l.company, id: l.company.id ? T.pubId(l.company.id) : null } : null,
+    company: l.company ? { ...l.company, id: l.company.id ? T.pubId(l.company.id) : null, locked: !!l.company.id && shut(l.company.id) } : null,
     from: l.caseId ? titleOf(s, memberId, l.caseId) : "",
     deal: e ? { id: e.id, stage: P.STAGE_WORDS[e.stage], moved: !!l.undo && !l.undone && e.stage === "replied", was: l.undo?.from ? P.STAGE_WORDS[l.undo.from as P.Stage] : null } : null,
     undone: !!l.undone, done: !!l.done,
   };
 }
-const viewsOf = (s: State, memberId: string): LeadView[] => (bookIn(s, memberId)?.leads ?? []).map((l) => viewOf(s, memberId, l));
+const viewsOf = (seed: Seed, s: State, memberId: string): LeadView[] => ((shut) => (bookIn(s, memberId)?.leads ?? []).map((l) => viewOf(s, memberId, l, shut)))(shutTo(seed, s, memberId));
 export async function leadsView(token: string | null): Promise<{ leads: LeadView[] }> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
-  return { leads: viewsOf(s, caseParts.meOf(seed, s, token).id) };
+  return { leads: viewsOf(seed, s, caseParts.meOf(seed, s, token).id) };
 }
 function change(token: string | null, id: unknown, fn: (s: State, seed: Seed, memberId: string, l: StoredLead) => void, graph = false): Promise<{ leads: LeadView[] }> {
   return T.mutate((s, seed) => {
@@ -208,7 +230,7 @@ function change(token: string | null, id: unknown, fn: (s: State, seed: Seed, me
     const l = bookIn(s, me.id)?.leads?.find((x) => x.id === id);
     if (!l) throw new EvidenceProblem(GONE, 404);
     fn(s, seed, me.id, l);
-    return { leads: viewsOf(s, me.id) };
+    return { leads: viewsOf(seed, s, me.id) };
   }, graph ? { graph: true } : {});
 }
 /** Answered, or its deal opened: it is no news any more. */
@@ -245,14 +267,16 @@ export async function nameLead(token: string | null, id: unknown, p: { name?: un
   return change(token, id, (s, seed, me, l) => {
     if (l.entry) throw new EvidenceProblem("That message has a deal already.", 409);
     l.company = { id: null, name: typed || own || nameFromHost(site!), website: site ?? "" };
-    if (site) link(seed, s, me, l, companyAt(seed, s, me, site, l.company.name, true, nowMs), nowMs);
+    let ok = true;
+    if (site) ok = link(seed, s, me, l, companyAt(seed, s, me, site, l.company.name, true, nowMs), nowMs);
     else {
       const key = typed.toLowerCase();
       const hit = [...T.graph(seed, s).companies.values()].filter((c) => c.name.toLowerCase() === key);
       const was = s.companies.length;
       if (!hit.length) tallyNamed(s, me, T.nameCompanies(seed, s, me, [{ name: typed }], nowMs, namedToday(s, me, nowMs)), nowMs);
-      link(seed, s, me, l, hit.length === 1 ? hit[0].id : s.companies.length > was ? s.companies[s.companies.length - 1].id : null, nowMs);
+      ok = link(seed, s, me, l, hit.length === 1 ? hit[0].id : s.companies.length > was ? s.companies[s.companies.length - 1].id : null, nowMs);
     }
+    if (!ok) throw new EvidenceProblem("Add this company tomorrow.", 429);
   }, true);
 }
 /** For good. Its deal stays. */

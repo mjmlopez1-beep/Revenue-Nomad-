@@ -307,6 +307,40 @@ async function run() {
 
   await T.tableInternals.mutate((s) => void (s.billing!.members.mem_vera.trialEndsAt = new Date(Date.now() + 9 * 86_400_000).toISOString()));
 
+  say("\n8a. A lead opens nothing");
+  {
+    const I = T.tableInternals;
+    const freeAt = new URL(fv.pages[one].url).pathname;
+    const settled = (id: string) => until(async () => ((await state()).proof?.by[id].leads ?? []).every((x) => x.settled));
+    const shutTo = async (co: string) => {
+      const [seed, s] = [await T.loadSeed(), await state()];
+      const idx = I.memberIndex(seed, s);
+      return I.identityHidden(I.graph(seed, s), s, idx, I.tracksOf(seed, s), idx.byId.get("mem_free")!, co);
+    };
+    const opens = async () => Object.entries((await state()).unlocks).filter(([, who]) => who.includes("mem_free")).length;
+    const was = await opens();
+    check("the company is locked for a member on Free", await shutTo("c_dun"));
+    await open(`${freeAt}/talk`, { name: "Marcus Bell", email: "marcus@dunmere.example", note: "Can we talk?", t: old() }, from(60));
+    await settled("mem_free");
+    const got = (await L.leadsView(F)).leads.find((x) => x.email === "marcus@dunmere.example")!;
+    check("Free: a message from a locked company opens nothing there", (await shutTo("c_dun")) && (await opens()) === was, await opens());
+    check("...the lead shows its sender whole, says the record is locked, and has its deal", got.name === "Marcus Bell" && got.note === "Can we talk?" && !!got.company?.name && got.company.locked && got.title === null && got.deal?.stage === "Replied", got);
+    check("...and a member on Pro reads the same company as before", (await (async () => {
+      await open(`${pageAt}/talk`, { name: "Marcus Bell", email: "marcus@dunmere.example", note: "Hello", t: old() }, from(61));
+      await settled("mem_vera");
+      return (await L.leadsView(V)).leads[0];
+    })()).company?.locked === false);
+    await I.mutate((s) => {
+      const b = s.proof!.by.mem_free;
+      for (let i = 0; i < 25; i++) b.leads!.push({ id: `pl_s${i}`, at: new Date().toISOString(), name: "x", email: `x${i}@x.example`, title: null, company: null, note: null, reads: [], caseId: null, settled: true, shut: new Date().toISOString() });
+    });
+    await open(`${freeAt}/talk`, { name: "Dana Whitfield", email: "dana@larkfield.example", note: "Hi", t: old() }, from(62));
+    await settled("mem_free");
+    const over = (await L.leadsView(F)).leads[0];
+    check("which locked record a website is, is told only so many times a day; the lead stays", (await shutTo("c_lark")) ? over.name === "Dana Whitfield" && over.company?.id === null && over.company.website === "larkfield.example" : over.name === "Dana Whitfield", over);
+    await I.mutate((s) => void (s.proof!.by.mem_free.leads = s.proof!.by.mem_free.leads!.filter((x) => !x.id.startsWith("pl_s"))));
+  }
+
   say("\n8b. What a page says of being read");
   const at2 = (fn: unknown, url: string, o: { method?: string; headers?: Record<string, string>; body?: string } = {}) =>
     (fn as (r: unknown, c: unknown) => Promise<Response>)(new NextRequest(new URL(url, "http://localhost"), o), { params: Promise.resolve({ at: new URL(url, "http://localhost").pathname.split("/").slice(2) }) });

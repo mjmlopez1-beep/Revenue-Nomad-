@@ -83,6 +83,8 @@ export interface StoredLead extends Lead {
   settled?: true;
   /** Sent so fast, or without the page's own mark, that a program may have. It is a lead all the same. */
   doubt?: true;
+  /** When it was joined to a company whose record is locked for the member. */
+  shut?: string;
 }
 /** The member's own address (./domains.ts). */
 export interface OwnHost {
@@ -157,4 +159,4 @@ export interface ProofState {
   off?: { name: string; id?: string }[];
 }
 
-export const PROOF_LIMITS = { name: 60, head: 90, logo: 90_000, reports: 500, rn: 2, leads: 3000, leadsDay: 200 } as const;
+export const PROOF_LIMITS = { name: 60, head: 90, logo: 90_000, reports: 500, rn: 2, leads: 3000, leadsDay: 200, shutDay: 25 } as const;
