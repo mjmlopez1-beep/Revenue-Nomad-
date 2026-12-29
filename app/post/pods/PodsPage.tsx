@@ -11,7 +11,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { Avatar } from "../../ui/Avatar";
-import { useApp, takeOpenedPods, podsOpenedDone } from "../shell/pages";
+import { useApp, takeOpenedPods, podsOpenedDone, podWasAsked } from "../shell/pages";
 import { HowThis } from "../HowThis";
 import { NAMES_SWITCH } from "@/lib/policy/words";
 import { ONLY_POD, POD_MAX_SAY, count, plural, podCountSay, reachHead, shareCopy, wayInSay, type PodLevel } from "@/lib/pods/core";
@@ -86,6 +86,12 @@ export function PodsPage({ look }: { look?: PodsLook } = {}) {
     setScreen(s);
     writeScreen(s, how);
   }, []);
+  // Opened at a pod by another page (openPod): its screen goes in the address, once the page's own is there.
+  useEffect(() => {
+    if (!podWasAsked()) return;
+    const t = setTimeout(() => go(named, "replace"), 0);
+    return () => clearTimeout(t);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // Back and Forward between the pod's screens: the address names the screen.
   useEffect(() => {
     const onPop = () => {

@@ -11,7 +11,7 @@ import type { ConversationRec, MessageRec } from "@/lib/tableTypes";
 import type { LeadRec } from "@/lib/peersCore";
 import { Avatar } from "../../ui/Avatar";
 import { useToast } from "../../ui/shared";
-import { useApp } from "../shell/pages";
+import { openPod, useApp } from "../shell/pages";
 import { openWay } from "../network/useWays";
 import { useIntro } from "../IntroLine";
 import type { CoInfo } from "../model";
@@ -21,7 +21,7 @@ import { RowMenu, type MenuItem } from "../ui3/parts";
 import { send, tellUnread, type Act, type ActAnswer } from "./data";
 import { linesOf, timeOf } from "./lines";
 import { oneOf } from "./store";
-import { closedNote, companyWords, contextLine, type Kind, hasLeft, LEFT_LINE } from "./model";
+import { closedNote, companyWords, contextLine, keepsLine, type Kind, hasLeft, LEFT_LINE } from "./model";
 import { dropNote, retryNote, type Note } from "./outbox";
 import { LeadCard, PodAskCard } from "./cards";
 
@@ -202,7 +202,7 @@ export function Thread({
           </button>
         )}
         {c.pod ? (
-          <button type="button" className="m-btn m-btn-sm m-btn-secondary" onClick={() => app.openPage("pods")}>
+          <button type="button" className="m-btn m-btn-sm m-btn-secondary" onClick={() => openPod(app.openPage, c.pod!.id)}>
             Open the pod
           </button>
         ) : left ? null : seeCard ? (
@@ -250,6 +250,7 @@ export function Thread({
             {status === "Sent" && <Ic n="check" />}
             {status}
           </div>
+          {c.pod?.keeps && <p className="ms2-older">{keepsLine(c.pod.keeps)}</p>}
           {note && (
             <div className="ms2-note">
               <span>{note.text}</span>
@@ -315,10 +316,11 @@ const Lines = memo(function Lines({
             </div>
           );
         if (l.is === "card") return <div key={l.key}>{card}</div>;
-        const name = l.who || them.first;
+        const by = l.first.who;
+        const name = by || them.first;
         return (
           <div key={l.key} className={`ms2-grp${l.mine ? " me" : ""}`}>
-            {!l.mine && <Avatar className="ms2-av" name={l.who || them.name} id={l.who ? null : them.id} pic={l.first.pic ?? (l.who ? undefined : them.pic)} px={36} label="" />}
+            {!l.mine && <Avatar className="ms2-av" name={by || them.name} id={by ? null : them.id} pic={l.first.pic ?? (by ? undefined : them.pic)} px={36} label="" />}
             <div className="ms2-grp-in">
               <p className="ms2-gh">
                 {l.mine ? <span className="sr-only">You</span> : <b>{name}</b>} <time dateTime={l.at}>{timeOf(l.at)}</time>

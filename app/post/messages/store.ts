@@ -27,7 +27,7 @@ const set = (p: Partial<Kept>) => {
   subs.forEach((f) => f());
 };
 
-const sameNote = (a: MessageRec, b: MessageRec) => a.id === b.id && a.text === b.text && a.removed === b.removed && a.reported === b.reported && a.cid === b.cid;
+const sameNote = (a: MessageRec, b: MessageRec) => a.id === b.id && a.text === b.text && a.removed === b.removed && a.reported === b.reported && a.cid === b.cid && a.mate === b.mate && JSON.stringify(a.co) === JSON.stringify(b.co);
 /**
  * The newer version of a conversation, using the old one's own objects wherever nothing changed, so nothing is drawn twice.
  * Merlin answers with the last messages only (`earlier`: how many it left out); the older ones read before stay in front.

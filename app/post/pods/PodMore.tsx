@@ -11,6 +11,7 @@ import { findMembers, getMate, getReach, getShare, type CardView, type FoundMemb
 import { Back, Failed, Logo, Pill, Stat, Tag, type Go, type Run } from "./parts";
 import { NAMES_SWITCH } from "@/lib/policy/words";
 import { useApp } from "../shell/pages";
+import { openConversation } from "../messages/data";
 import { FAILED_LOAD, FAILED_SEARCH, latestOnly, type Loaded } from "./live";
 import { LEVEL_SAY } from "./PodViz";
 
@@ -413,6 +414,17 @@ export function Reach({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) 
 
 /* ---------- Talk ---------- */
 
+/** Talk draws the newest 200: the way to the rest, in Messages. */
+export function EarlierTalk({ pod, cls }: { pod: PodPageView; cls: string }) {
+  const { openPage } = useApp();
+  if (!pod.talkEarlier) return null;
+  return (
+    <button type="button" className={cls} onClick={() => openConversation(openPage, `pod_${pod.id}`)}>
+      See earlier messages
+    </button>
+  );
+}
+
 export function Talk({ pod, run }: { pod: PodPageView; run: Run }) {
   const [text, setText] = useState("");
   // What was just sent and is still on its way shows at once; one send at a time; a failure puts the words back.
@@ -468,6 +480,7 @@ export function Talk({ pod, run }: { pod: PodPageView; run: Run }) {
       <div className="pd-card pd-talk">
         <ul className="pd-thread" ref={thread} onScroll={(e) => void (atEnd.current = e.currentTarget.scrollHeight - e.currentTarget.scrollTop - e.currentTarget.clientHeight < 80)}>
           {pod.talk.length === 0 ? <li className="pd-muted">No messages yet. Say hello to your pod.</li> : null}
+          {pod.talkEarlier ? <li><EarlierTalk pod={pod} cls="pd-btn ghost sm" /></li> : null}
           {pod.talk.filter((m) => !gone.includes(m.id)).map((m) => {
             const who = pod.members.find((x) => x.id === m.mate);
             return (

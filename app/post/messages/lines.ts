@@ -31,7 +31,7 @@ export type Line =
   | { is: "day"; key: string; text: string }
   | { is: "new"; key: string }
   | { is: "card"; key: string }
-  | { is: "group"; key: string; mine: boolean; who: string | null; at: string; first: MessageRec; list: MessageRec[] };
+  | { is: "group"; key: string; mine: boolean; /** Who wrote it, to tell people apart (a pod-mate's id). Their name is `first.who`. */ who: string | null; at: string; first: MessageRec; list: MessageRec[] };
 
 /** `newAt`: the first unread message's id. `cardAt`: when the referral card belongs in the conversation. */
 export function linesOf(messages: readonly MessageRec[], x: { newAt?: string | null; cardAt?: string | null; now?: Date } = {}): Line[] {
@@ -58,7 +58,8 @@ export function linesOf(messages: readonly MessageRec[], x: { newAt?: string | n
       out.push({ is: "new", key: "new" });
       g = null;
     }
-    const who = m.mine ? null : m.who ?? "";
+    // A pod-mate by their id: two people who share a first name never share a group.
+    const who = m.mine ? null : m.mate ?? m.who ?? "";
     if (!g || g.mine !== m.mine || g.who !== who || t - last > TOGETHER_MS) {
       g = { is: "group", key: `g:${m.cid ?? m.id}`, mine: m.mine, who, at: m.at, first: m, list: [] };
       out.push(g);

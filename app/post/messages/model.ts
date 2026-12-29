@@ -188,6 +188,9 @@ function contextLineOf(c: ConversationRec, k: Kind, lead?: LeadRec | null): stri
   }
 }
 
+/** A pod at, or near, the most messages Merlin keeps for it (lib/pods/core.ts TALK_KEEP): said where the next one is written. */
+export const keepsLine = (n: number): string => `Merlin keeps this pod's newest ${withCommas(n)} messages.`;
+
 /** The person closed their account: there is no profile to open and nobody to write to. */
 export const hasLeft = (c: Pick<ConversationRec, "pod" | "with">): boolean => !c.pod && !c.with.id;
 /** In place of the box to write in, for someone who left. */

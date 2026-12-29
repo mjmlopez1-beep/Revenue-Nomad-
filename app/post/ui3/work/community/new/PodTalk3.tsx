@@ -13,7 +13,7 @@ import { useMessageAi } from "../../../../messages/ai";
 import { Composer } from "../../../../messages/Composer";
 import { linesOf, timeOf } from "../../../../messages/lines";
 import type { PodPageView } from "../../../../pods/api";
-import { PitchMine } from "../../../../pods/PodMore";
+import { EarlierTalk, PitchMine } from "../../../../pods/PodMore";
 import type { Run } from "../../../../pods/parts";
 import { useApp } from "../../../../shell/pages";
 import { Av } from "../../parts";
@@ -58,6 +58,7 @@ export function PodTalk3({ pod, run }: { pod: PodPageView; run: Run }) {
           <div ref={sc} className="ms2-sc" tabIndex={0} role="log" aria-label={`Messages in ${pod.name}`} onScroll={(e) => void (atEnd.current = e.currentTarget.scrollHeight - e.currentTarget.scrollTop - e.currentTarget.clientHeight < 80)}>
             <div className="ms2-sc-in">
               {!talk.length && <p className="ms2-context">{pod.size > 1 ? "Write the first message to your pod." : "You can write once somebody has joined."}</p>}
+              <EarlierTalk pod={pod} cls="bi-btn low" />
               {lines.map((l) =>
                 l.is === "day" ? (
                   <h3 key={l.key} className="ms2-day">{l.text}</h3>

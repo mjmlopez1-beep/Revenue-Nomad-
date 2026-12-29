@@ -411,6 +411,8 @@ export interface PodPageView {
   board: { cards: CardView[]; archived: CardView[]; live: number; max: number; filter: BoardFilter; hidden: string[] };
   plans: PlanView[];
   talk: { id: string; who: string; mate: string; mine: boolean; at: string; text: string; pitch: MyPitch | null }[];
+  /** How many came before `talk`, which holds the newest 200. Left out at none. Messages reads them all. */
+  talkEarlier?: number;
   /** The closest few targets with a path, for the pod's first screen (whatever list is asked for). */
   top: TargetView[];
   pitches: { id: string; company: string; team: { name: string; seat: string; hours: number }[]; at: string; proposal: boolean }[];
@@ -826,7 +828,8 @@ export async function podView(token: string | null, id: unknown, opts: PodViewOp
     // Newest archived first.
     archived: archivedCards(p).sort((a, b) => b.archived!.at.localeCompare(a.archived!.at)).slice(0, 100).map((c) => cardView(x, p, c)),
   };
-  const talk = talkFor(x.s, p, x.me.id).slice(-200).map((m) => ({ id: m.id, who: firstOf(x, m.by), mate: T.pubId(m.by), mine: m.by === x.me.id, at: m.at, text: talkText(x, p, m), pitch: myPitch(x, pitchOf(p, m)) }));
+  const said = talkFor(x.s, p, x.me.id);
+  const talk = said.slice(-200).map((m) => ({ id: m.id, who: firstOf(x, m.by), mate: T.pubId(m.by), mine: m.by === x.me.id, at: m.at, text: talkText(x, p, m), pitch: myPitch(x, pitchOf(p, m)) }));
   const pitches = p.pitches.map((pt) => ({ id: pt.id, company: coWord(companyRef(x, pt.companyId)), team: pt.team.filter((t) => isMember(p, t.id)).map((t) => ({ name: firstOf(x, t.id), seat: t.seat, hours: t.hours })), at: pt.at, proposal: !!pt.proposalId }));
   // Opened for the viewer: companies a pod-mate reaches and the viewer doesn't, at any step. Never one of the viewer's own.
   const openedAll = reached.filter((t) => t.together > 0 && !t.ties.some((y) => y.mate === meId));
@@ -870,6 +873,7 @@ export async function podView(token: string | null, id: unknown, opts: PodViewOp
     board,
     plans: planViews(x, p, levels),
     talk,
+    ...(said.length > 200 ? { talkEarlier: said.length - 200 } : {}),
     pitches,
     needFns,
     talkNew: talkFor(x.s, p, x.me.id).filter((m) => m.by !== x.me.id && m.at > readAt).length,
