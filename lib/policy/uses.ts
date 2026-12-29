@@ -151,6 +151,7 @@ export const LEADS = {
     "A message adds a deal to your Pipeline with the sender's name.",
     "Merlin tells you about new leads by email, and in Slack if you connect it.",
     "Merlin keeps a lead until you delete it, or until 30 days after you close your account.",
+    "The sender's name stays on the deal it made.",
     "A sender can ask us to delete what they sent.",
     "Merlin keeps your Slack ID to mention you.",
     "What a sender read stays with their message.",
