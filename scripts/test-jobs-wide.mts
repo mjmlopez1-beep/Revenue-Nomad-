@@ -155,7 +155,7 @@ for (const k of ["RN_JOBS_WIDE", "RN_JOBS_OFF", "FIRECRAWL_API_KEY", "RESEND_API
 
 const { abroad, abroadPlace, abroadTitle, benchCue, booksTitle, clientCue, directHire, fieldRep, fullTimeCue, jobsWide, longerName, namedByItself, namedEmployer, offBoards, otherEmployer, ownSeat, wideScreen } = await import("../lib/scan/wide");
 const { holdWide, WideStore, wideFile, WIDE_DAY_CAP, WIDE_FIRST_CAP, WIDE_MONTH_CAP } = await import("../lib/scan/wideStore");
-const { hirebaseRow, readWide, recheckShelf, rowJob, rowSkip } = await import("../lib/scan/sources/wide");
+const { GTM_TITLES, hirebaseRow, INDEED_SEARCHES, INTERIM_TITLES, readWide, recheckShelf, rowJob, rowSkip } = await import("../lib/scan/sources/wide");
 const { LIBRARY, throughFirecrawl, throughScan, withThrough } = await import("../lib/scan/through");
 const { collectOpenRoles, screenJob } = await import("../lib/scan/collect");
 const { atsKinds, atsSources, boardFromUrl, checkGuess, discoverOne, feedBody, parseFeed } = await import("../lib/scan/sources/ats");
@@ -240,6 +240,8 @@ type Job = Record<string, unknown>;
 const hb = (id: string, job_title: string, company_name: string, application_link: string, over: Job = {}): Job => ({ _id: id, job_title, company_name, application_link, date_posted: iso(NOW - 2 * DAY), description: `${company_name} is hiring a ${job_title} to lead the work ten hours a week on contract, reporting to the CEO.`, ...over });
 let supply: Job[] = [];
 let cards: Job[] = [];
+/** Indeed's answers to its searches by job type, by title asked for. */
+let tagged: Record<string, Job[]> = {};
 const gone = new Set<string>();
 const asked: Record<string, unknown>[] = [];
 let page: { status: number; url?: string; text: string } = { status: 200, text: "{}" };
@@ -254,11 +256,12 @@ const firecrawl = (async (_u: string, init: { body: string }) => {
     d = { jobs: supply.filter((j) => o.urls.includes(j.application_link) && !gone.has(String(j._id))), not_found: o.urls.filter((u: string) => supply.some((j) => j.application_link === u && gone.has(String(j._id)))) };
     creditsCost = (d.jobs as Job[]).length * 4;
   } else if (provider === "hirebase") {
-    const all = supply.filter((j) => (/interim/i.test(String(j.job_title)) ? "Interim" : "Fractional") === (o.job_titles[0] === "Fractional" ? "Fractional" : "Interim") && !gone.has(String(j._id)) && NOW - Date.parse(String(j.date_posted)) <= o.days_ago * DAY);
+    const named = (t: string) => (o.job_titles as string[]).some((x) => x.toLowerCase().split(" ").every((w) => new RegExp(`\\b${w}\\b`, "i").test(t)));
+    const all = supply.filter((j) => named(String(j.job_title)) && (!o.job_types || o.job_types.includes(j.job_type)) && !gone.has(String(j._id)) && NOW - Date.parse(String(j.date_posted)) <= o.days_ago * DAY);
     d = { jobs: all.slice((o.page - 1) * o.limit, o.page * o.limit), total_pages: Math.max(1, Math.ceil(all.length / o.limit)) };
     creditsCost = (d.jobs as Job[]).length * 4;
-  } else if (capability === "jobs/search") d = { jobs: o.title === "fractional" ? cards : [] };
-  else if (capability === "jobs/job") d = { job_key: o.job_key, expired: false, description_text: "Dunmere Freight is hiring a part-time leader for its own finance team, ten hours a week on contract." };
+  } else if (capability === "jobs/search") d = { jobs: o.job_type === "contract" ? (tagged[o.title] ?? []) : o.title === "fractional" ? cards : [] };
+  else if (capability === "jobs/job") d = { job_key: o.job_key, expired: false, description_text: o.job_key === "c2" ? "Larkfield Energy needs a leader for its revenue systems." : "Dunmere Freight is hiring a part-time leader for its own finance team, ten hours a week on contract." };
   return new Response(JSON.stringify({ data: { alexandria: [{ data: d }], creditsCost } }));
 }) as unknown as typeof fetch;
 const none = async () => ({ status: 404, text: "" });
@@ -395,7 +398,7 @@ cards = [
   };
   for (const [what, f] of [["no answer", timeout], ["an answer that can't be read", reply("<html>")], ["one that broke off", reply('{"data":')], ["an error with no cost", reply({ error: "upstream" }, 500)]] as const) {
     const x = await settled(f);
-    eq(`${what}: what was set aside stays counted, on file too, and each supplier is asked once`, [x.used, x.kept, x.calls, x.failed], [69, 69, 2, ["hirebase", "indeed"]]);
+    eq(`${what}: what was set aside stays counted, on file too, and each supplier is asked once`, [x.used, x.kept, x.calls, x.failed], [45, 45, 2, ["hirebase", "indeed"]]);
   }
   for (const status of [401, 402, 403, 429]) eq(`a plain refusal (${status}) costs nothing`, (await settled(reply({}, status))).used, 0);
   eq("an error that says what it cost counts that", (await settled(reply({ creditsUsed: 7 }, 500))).used % 7, 0);
@@ -504,6 +507,100 @@ cards = [
     check("  and a finished scan lets the next one in", (await holdWide(d, { wait: false }).then((x) => (x?.done(), !!x))) === true);
     rmSync(d, { recursive: true, force: true });
   }
+}
+
+/* ---------- sales, revenue operations, customer success and enablement: asked for by the names employers use, and first ---------- */
+{
+  const temp = () => mkdtempSync(path.join(tmpdir(), "rn-wide7-"));
+  const [was, wasCards] = [supply, cards];
+  gone.clear();
+  const calls = () => asked.flatMap((x) => (x.alexandria ? [(x.alexandria as { provider: string; capability: string; options: Job }).options] : []));
+  const indeedAsked = () => calls().filter((o) => typeof o.title === "string" && o.limit).map((o) => `${o.title}${o.job_type ? ` ${o.job_type}` : ""}`);
+  const hbAsked = () => calls().flatMap((o) => (Array.isArray(o.job_titles) ? [String(o.job_titles[0])] : []));
+  check("each title asked of Hirebase is one to three words", [...GTM_TITLES, ...INTERIM_TITLES].every((x) => x.split(" ").length <= 3));
+  eq("no two of Indeed's searches share a number, and the first nine keep the one on file", [new Set(INDEED_SEARCHES.map((x) => x.q)).size === INDEED_SEARCHES.length, INDEED_SEARCHES.filter((x) => !x.turn).sort((a, b) => a.q - b.q).map((x) => x.title)], [true, ["fractional", "interim chief", "interim vice president", "interim director", "interim controller", "part time cfo", "part time controller", "cfo", "part time director"]]);
+  for (const title of ["Fractional Revenue Operations Manager", "Fractional RevOps Consultant", "Interim Sales Operations Manager", "Fractional GTM Operations Lead", "Interim Head of Customer Success", "Fractional Sales Enablement Manager", "Interim VP of Sales"]) eq(`let in: ${title}`, wideScreen({ title, company: "Alderbrook Labs" }), null);
+  for (const title of ["Fractional Revenue Operations Analyst", "Interim Sales Operations Coordinator", "Interim Customer Success Associate", "Fractional Operations Manager", "Interim HR Manager"]) eq(`left out: ${title}`, wideScreen({ title, company: "Alderbrook Labs" }), "not a leader");
+
+  supply = [
+    hb("g1", "Chief Revenue Officer", "Alderbrook Labs", "https://jobs.example.com/g1", { job_type: "Part Time", description: "Alderbrook Labs needs a revenue leader a few hours a month." }),
+    hb("g2", "Head of Customer Success", "Birchwell Software", "https://jobs.example.com/g2", { job_type: "Contract / Temporary", salary_range: { min: 165000, max: 185000, currency: "USD", period: "yearly" }, description: "Birchwell Software is hiring. It is a contract position." }),
+    hb("g3", "Director of Revenue Operations", "Kestrel Bio", "https://jobs.example.com/g3", { job_type: "Contract / Temporary", salary_range: { min: 110, max: 140, currency: "USD", period: "hourly" }, description: "Kestrel Bio needs its revenue systems rebuilt." }),
+    hb("g4", "Fractional Head of Sales", "Dunmere Freight", "https://jobs.example.com/g4", { salary_range: { min: 90000, max: 120000, currency: "USD", period: "yearly" }, description: "Dunmere Freight needs a sales leader two days a week." }),
+  ];
+  cards = [];
+  const card = (job_key: string, title: string, name: string, formatted?: string): Job => ({ job_key, title, employer: { name }, source_url: `https://www.indeed.com/viewjob?jk=${job_key}`, posted_at: iso(NOW - DAY), snippet: "Lead the team.", ...(formatted ? { salary: { formatted } } : {}) });
+  tagged = { "revenue operations": [card("c1", "Senior Director of Revenue Operations", "Juniper Field", "$209,700 - $221,000 a year"), card("c2", "Director of Revenue Operations", "Larkfield Energy", "$90 - $120 an hour"), card("c3", "Revenue Operations Coordinator", "Millbrook AI"), card("c4", "Director of Contract Sales", "Millbrook AI", "$110,000 - $130,000 a year")] };
+  const d = temp();
+  let t = NOW;
+  const store = await WideStore.open(d, () => t);
+  // As the live file is: the first run over, two searches read, none of the new ones.
+  Object.assign(store.d, { firstDone: iso(NOW - DAY), asked: { fractional: iso(NOW - DAY), interim: iso(NOW - DAY) } });
+  asked.length = 0;
+  const r = await readWide({ ...base, store, now: t });
+  eq("the thin functions are asked for first, at both", [hbAsked().map((x) => x.split(" ")[0]), indeedAsked().slice(0, 8)], [["Chief", "Fractional", "Interim"], ["revenue operations contract", "customer success contract", "enablement contract", "head of contract", "sales operations contract", "sales director contract", "gtm contract", "fractional"]]);
+  const gtm = calls().find((o) => (o.job_titles as string[])?.[0] === "Chief Revenue Officer")!;
+  eq("  by job type, 60 days back the first time, a small page", [gtm.job_types, gtm.days_ago, gtm.limit, gtm.hide_recruiting_agencies], [["Part Time", "Contract / Temporary"], 60, 10, true]);
+  const src = (["hirebase", "indeed"] as const).map((name) => ({ name, fetchJobs: async () => r.jobs[name] }));
+  const kept = (await collectOpenRoles({ sources: src, now: NOW })).all.map((x) => [x.company, x.function]).sort();
+  eq("a part-time or contract leader is kept with neither word in the title", kept, [["Alderbrook Labs", "Sales"], ["Dunmere Freight", "Sales"], ["Kestrel Bio", "RevOps"], ["Larkfield Energy", "RevOps"]]);
+  eq("  a contract tag on a yearly salary is an ordinary job, and its text is never bought", [r.report.dropped["a yearly salary"], calls().filter((o) => o.job_key).map((o) => o.job_key)], [3, ["c2"]]);
+  const turnsOf = async (days: number) => {
+    t = NOW + days * DAY;
+    asked.length = 0;
+    const jobs = (await readWide({ ...base, store, now: t })).jobs;
+    return [indeedAsked().filter((x) => / contract$/.test(x)).map((x) => x.replace(" contract", "")), jobs.indeed.map((j) => j.company)];
+  };
+  eq("then they take turns, and what one of them listed stays while the others are asked", [await turnsOf(1), await turnsOf(3), await turnsOf(4), await turnsOf(5)], [
+    [[], ["Larkfield Energy"]],
+    [["revenue operations", "customer success", "enablement"], ["Larkfield Energy"]],
+    [["head of", "sales operations", "sales director"], ["Larkfield Energy"]],
+    [["gtm"], ["Larkfield Energy"]],
+  ]);
+  tagged = {};
+  eq("  it leaves when its own search no longer lists it", (await turnsOf(6))[1], []);
+  eq("  with a scan a week every one is asked", (await turnsOf(13))[0].length, 7);
+  rmSync(d, { recursive: true, force: true });
+
+  /* the credits run short */
+  {
+    const d2 = temp();
+    const s2 = await WideStore.open(d2, () => NOW);
+    Object.assign(s2.d, { firstDone: iso(NOW - DAY), month: iso(NOW).slice(0, 7), day: iso(NOW).slice(0, 10), dayUsed: WIDE_DAY_CAP - 110, asked: { fractional: iso(NOW - 9 * DAY), interim: iso(NOW - 8 * DAY) } });
+    supply = [supply[0], supply[2], ...Array.from({ length: 30 }, (_, i) => hb(`f${i}`, "Fractional CFO", `Norwood ${"abcdefghij"[i % 10]}${"abc"[Math.floor(i / 10)]}`, `https://jobs.example.com/f/${i}`))];
+    asked.length = 0;
+    const x = await readWide({ ...base, store: s2, now: NOW });
+    check("with few credits left the thin functions are still read, and what was cut short is said", hbAsked()[0] === "Chief Revenue Officer" && x.jobs.hirebase.some((j) => j.company === "Kestrel Bio") && !x.report.short.includes("hirebase gtm") && x.report.short.includes("hirebase fractional") && s2.d.dayUsed <= WIDE_DAY_CAP, [hbAsked(), x.report.short, s2.d.dayUsed]);
+    rmSync(d2, { recursive: true, force: true });
+  }
+  /* no match, and the supplier gives near ones */
+  {
+    const d3 = temp();
+    const s3 = await WideStore.open(d3, () => NOW);
+    s3.d.firstDone = iso(NOW - DAY);
+    let n = 0;
+    const near = (async (_u: string, init: { body: string }) => {
+      const { provider, options: o } = JSON.parse(init.body).alexandria;
+      const mine = provider === "hirebase" && o.job_types;
+      if (mine) n++;
+      return new Response(JSON.stringify({ data: { alexandria: [{ data: mine ? { jobs: [hb("z", "Director of Sales", "Pinecrest Labs", "https://jobs.example.com/z", { job_type: "Part Time" })], total_pages: 9, title_fallback: "close matches" } : { jobs: [], total_pages: 1 } }], creditsCost: mine ? 4 : 0 } }));
+    }) as unknown as typeof fetch;
+    const x = await readWide({ ...base, fetch: near, store: s3, now: NOW });
+    eq("near matches it gives in place of none are not taken, nor asked for page after page", [n, x.jobs.hirebase.length, x.report.dropped["another title"], !!s3.d.asked.gtm], [1, 0, 1, true]);
+    rmSync(d3, { recursive: true, force: true });
+  }
+  [supply, cards, tagged] = [was, wasCards, {}];
+}
+
+/* ---------- a career system whose few companies have nothing up ---------- */
+{
+  const co = (name: string, domain: string) => ({ board: { ats: "smartrecruiters" as const, slug: name.split(" ")[0].toLowerCase() }, company: { name, domain } });
+  const two = [co("Alderbrook Labs", "alderbrook.example"), co("Kestrel Bio", "kestrel.example")];
+  const none = { status: 200, text: '{"offset":0,"limit":100,"totalFound":0,"content":[]}' };
+  const seen = async (f: (u: string) => { status: number; text: string }) => (await collectOpenRoles({ sources: atsSources(two, { fetch: async (u) => f(u) }), now: NOW })).sources.map((x) => [x.fetched, x.empty ?? false, !!x.error]);
+  eq("every feed answered with an empty list: none are up", await seen(() => none), [[0, true, false]]);
+  eq("  one of them did not answer: not said", await seen((u) => (/kestrel/.test(u) ? { status: 429, text: "" } : none)), [[0, false, false]]);
+  eq("  nor when an answer is no list", await seen(() => ({ status: 200, text: "<html>moved</html>" })), [[0, false, true]]);
 }
 
 /* ---------- a board that turns Merlin away ---------- */

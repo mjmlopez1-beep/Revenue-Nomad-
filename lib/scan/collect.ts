@@ -81,6 +81,8 @@ export interface ScanSource {
   fetchJobs: () => Promise<ScanRawJob[]>;
   /** Its own time limit, for a source that reads many feeds (lib/scan/sources/ats.ts). Else SOURCE_TIMEOUT_MS. */
   timeoutMs?: number;
+  /** After fetchJobs: every feed it reads answered and was read, so no postings means none are up. */
+  answered?: () => boolean;
 }
 
 /**
@@ -619,7 +621,7 @@ export async function collectOpenRoles(
       }
       else if (out.skip === "full-time" && out.key) screenedOut.push({ key: out.key, url: String(raw.url || raw.hiddenUrl || ""), source: String(raw.source || source) });
     }
-    results.push({ source, fetched: raws.length, matched });
+    results.push({ source, fetched: raws.length, matched, ...(!raws.length && sources[i].answered?.() ? { empty: true as const } : {}) });
   }
 
   const all = newestFirst(markReposts(dedupeRoles(kept)));

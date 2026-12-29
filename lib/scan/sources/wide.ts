@@ -22,6 +22,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { posterOf } from "../../oppKind";
+import { titleWork } from "../../crawler/score";
 import { callCapability, realCost, type LookupOpts } from "../../starter/provider";
 import { NO_LINK_DAYS } from "../../noLink";
 import { companyKey, plain, sameRoleTitle } from "../clean";
@@ -34,25 +35,55 @@ import { discoverOne, feedBody, feedUrl, fetchFeed, parseFeed, pool, type FeedFe
 const DAY = 86_400_000;
 const COUNTRY = "United States";
 export const FRACTIONAL_TITLES = ["Fractional"];
-export const INTERIM_TITLES = ["Interim Chief", "Interim CFO", "Interim CMO", "Interim CRO", "Interim COO", "Interim CTO", "Interim CIO", "Interim CISO", "Interim CHRO", "Interim CPO", "Interim CEO", "Interim VP", "Interim Vice President", "Interim Head", "Interim Controller", "Interim Director", "Interim General Counsel", "Interim Marketing", "Interim Sales", "Interim Revenue"];
-/** Indeed's searches: words that must all be in the title, and the job type it tags. */
-export const INDEED_SEARCHES: { title: string; job_type?: string }[] = [
-  { title: "fractional" },
-  { title: "interim chief" },
-  { title: "interim vice president" },
-  { title: "interim director" },
-  { title: "interim controller" },
-  { title: "part time cfo" },
-  { title: "part time controller" },
-  { title: "cfo", job_type: "parttime" },
-  { title: "part time director" },
+export const INTERIM_TITLES = ["Interim Chief", "Interim CFO", "Interim CMO", "Interim CRO", "Interim COO", "Interim CTO", "Interim CIO", "Interim CISO", "Interim CHRO", "Interim CPO", "Interim CEO", "Interim VP", "Interim Vice President", "Interim Head", "Interim Controller", "Interim Director", "Interim General Counsel", "Interim Marketing", "Interim Sales", "Interim Revenue", "Interim RevOps", "Interim GTM", "Interim Customer Success", "Interim Enablement", "Interim Growth", "Interim Partnerships"];
+/**
+ * Leaders in sales, revenue operations, customer success and enablement whose title says neither "fractional" nor "interim":
+ * asked for by the job type instead (GTM_TYPES), the only way most employers say it. Every word of an entry must be in the title.
+ */
+export const GTM_TITLES = ["Chief Revenue Officer", "VP Revenue", "VP Sales", "Vice President Sales", "Head Sales", "Head Revenue", "Head RevOps", "Head GTM", "Director Revenue Operations", "Director RevOps", "Director Sales Operations", "Revenue Operations Manager", "RevOps Manager", "Revenue Operations Consultant", "RevOps Consultant", "Sales Operations Manager", "GTM Operations", "GTM Consultant", "Chief Customer Officer", "VP Customer Success", "Head Customer Success", "Director Customer Success", "Head Enablement", "Director Enablement", "Sales Enablement Manager"];
+const GTM_TYPES = ["Part Time", "Contract / Temporary"];
+/** Hirebase's searches, by the name each is kept under in the file of credits. The thin functions first. */
+const HIREBASE_SEARCHES = [
+  { name: "gtm", job_titles: GTM_TITLES, more: { job_types: GTM_TYPES, hide_recruiting_agencies: true } },
+  { name: "fractional", job_titles: FRACTIONAL_TITLES, more: {} },
+  { name: "interim", job_titles: INTERIM_TITLES, more: {} },
 ];
+/**
+ * Indeed's searches, in the order they are asked: words that must all be in the title, and the job type it tags. `q` is what
+ * the shelf knows a search by (ShelfRow.q), so a number on file is never given to another search. `turn`: one of the
+ * go-to-market searches that take turns: GTM_A_RUN in a run, each again after GTM_AGAIN_DAYS, and every one that waited GTM_LATE_DAYS.
+ */
+export const INDEED_SEARCHES: { q: number; title: string; job_type?: string; turn?: true }[] = [
+  { q: 9, title: "revenue operations", job_type: "contract", turn: true },
+  { q: 10, title: "customer success", job_type: "contract", turn: true },
+  { q: 11, title: "enablement", job_type: "contract", turn: true },
+  { q: 12, title: "head of", job_type: "contract", turn: true },
+  { q: 13, title: "sales operations", job_type: "contract", turn: true },
+  { q: 14, title: "sales director", job_type: "contract", turn: true },
+  { q: 15, title: "gtm", job_type: "contract", turn: true },
+  { q: 0, title: "fractional" },
+  { q: 1, title: "interim chief" },
+  { q: 2, title: "interim vice president" },
+  { q: 3, title: "interim director" },
+  { q: 8, title: "part time director" },
+  { q: 4, title: "interim controller" },
+  { q: 5, title: "part time cfo" },
+  { q: 6, title: "part time controller" },
+  { q: 7, title: "cfo", job_type: "parttime" },
+];
+const GTM_A_RUN = 3;
+const GTM_AGAIN_DAYS = 3;
+const GTM_LATE_DAYS = 6;
+/** The functions with the fewest open roles: their postings' texts are read before the others'. */
+const THIN = new Set(["RevOps", "Customer Success", "Enablement", "Sales"]);
 const PAGE = 100;
 /** Hirebase is charged for each posting, so its pages are small: one is held whole before it is asked for. */
 const HIREBASE_PAGE = 25;
+/** The go-to-market search has a posting or two in most weeks. With none it may give, and charge for, near matches: a small page bounds that. */
+const GTM_PAGE = 10;
 /** Credits left for Indeed's searches and texts when Hirebase is asked first: on the first run, and on any other. */
 const KEEP_FIRST = 250;
-const KEEP = 70;
+const KEEP = 80;
 /** Hirebase is asked between two scans when this long has passed. */
 const TOP_UP_DAYS = 3;
 /** A posting on the shelf is asked about again after this long, and leaves when nothing confirmed it for OPEN_DAYS. */
@@ -153,7 +184,7 @@ export function hirebaseRow(j: Obj, at: string): ShelfRow | null {
   };
 }
 /** Indeed's card as a shelf row. Its own page on Indeed stands in where it gives no link out. */
-export function indeedRow(j: Obj, at: string, q: number): ShelfRow | null {
+export function indeedRow(j: Obj, at: string, q: number, employment?: string): ShelfRow | null {
   const id = str(j.job_key);
   const title = plain(str(j.title));
   const out = tidyLink(j.apply_url);
@@ -165,11 +196,14 @@ export function indeedRow(j: Obj, at: string, q: number): ShelfRow | null {
     ...(isoOr(j.posted_at) ? { postedAt: isoOr(j.posted_at) } : {}),
     text: words(j.snippet),
     ...(payWords(j.salary) ? { salary: payWords(j.salary) } : pay ? { salary: pay } : {}),
+    ...(employment ? { employment } : {}),
     location: str(obj(j.location).formatted) || undefined,
     foundAt: at, openAt: at,
   };
 }
 
+/** Only the job type says "contract", and the pay is a year's salary: an ordinary job under a wrong tag, as most of those are. */
+const salaried = (r: ShelfRow): boolean => !!r.employment && !titleWork(r.title.replace(/\bof contract\b/gi, " ")) && /(?:\/yr|\ba year)\b/i.test(r.salary ?? "");
 /** Why a row is not one for Merlin, before the scan's own screen; null when it may go on. */
 export function rowSkip(r: ShelfRow): string | null {
   if (!r.company) return "no employer named";
@@ -177,6 +211,7 @@ export function rowSkip(r: ShelfRow): string | null {
   const w = wideScreen(r);
   if (w) return w;
   if (madeUpPay(r.salary)) return "made-up pay";
+  if (salaried(r)) return "a yearly salary";
   if (r.full && fullTimeCue(r.title, r.text)) return "full-time job";
   if (r.full && directHire(r.text)) return "full-time job";
   if (r.full && fieldRep(r.text)) return "not a leader";
@@ -303,34 +338,37 @@ function shelver(o: WideOpts, now: number, off: OffBoards, report: Pick<WideRepo
   };
 }
 
-/** Both of Hirebase's searches, newest first, for the days since each was last read. `keep`: credits left for what comes after. */
+/** Every title an entry of `asked` names: all its words are in it. */
+const titled = (title: string, asked: readonly string[]) => asked.some((x) => x.toLowerCase().split(" ").every((w) => new RegExp(`\\b${w}\\b`, "i").test(title)));
+
+/** Hirebase's searches, newest first, for the days since each was last read. `keep`: credits left for what comes after. */
 async function askHirebase(o: WideOpts, now: number, shelve: (r: ShelfRow, firstRead?: boolean) => void, report: Pick<WideReport, "given" | "dropped" | "short">, keep: number): Promise<{ answered: boolean; stop: boolean }> {
   const { store } = o;
   const { d } = store;
   const at = new Date(now).toISOString();
-  // On a day with little left, smaller pages: both searches are read, newest first, sooner than one of them twice.
-  const size = Math.max(5, Math.min(HIREBASE_PAGE, Math.floor((store.room() - keep) / SEARCH / 2)));
-  const hold = size * SEARCH;
+  // On a day with little left, smaller pages: every search is read, newest first, sooner than one of them twice.
+  const most = Math.max(5, Math.min(HIREBASE_PAGE, Math.floor((store.room() - keep) / SEARCH / 2)));
   let answered = false;
   let stop = false;
-  const searches = ([["fractional", FRACTIONAL_TITLES], ["interim", INTERIM_TITLES]] as const).map(([name, job_titles]) => {
+  const searches = HIREBASE_SEARCHES.map(({ name, job_titles, more }) => {
     const last = Date.parse(d.asked[name] ?? "");
     const days = Number.isFinite(last) ? Math.min(STALE_DAYS, Math.max(2, Math.ceil((now - last) / DAY) + 1)) : STALE_DAYS;
-    return { name, job_titles, days, firstRead: !Number.isFinite(last), read: 0, whole: false, broke: false, last: last || 0 };
+    return { name, job_titles, more, size: name === "gtm" ? Math.min(GTM_PAGE, most) : most, days, firstRead: !Number.isFinite(last), read: 0, whole: false, broke: false, last: last || 0 };
   });
-  // The one read longest ago goes first.
-  searches.sort((a, b) => a.last - b.last);
+  // The thin functions first, then the one read longest ago.
+  searches.sort((a, b) => Number(b.name === "gtm") - Number(a.name === "gtm") || a.last - b.last);
   /** The credits ran out: the older days are let go, not bought again from the top next time. */
   let spent = false;
   // A page of each in turn: a long list of the one never leaves the other unasked.
   for (let page = 1; page <= 20 && !stop && !spent; page++) {
     for (const s of searches) {
       if (s.whole || s.broke || stop || spent) continue;
+      const hold = s.size * SEARCH;
       if (store.room() < hold + keep) {
         spent = true;
         break;
       }
-      const r = await paid(o, "hirebase", hold, { provider: "hirebase", capability: "jobs/search", options: { job_titles: s.job_titles, geo_locations: [{ country: COUNTRY }], days_ago: s.days, sort_by: "date_posted", limit: size, page } }, "hirebase");
+      const r = await paid(o, "hirebase", hold, { provider: "hirebase", capability: "jobs/search", options: { job_titles: s.job_titles, geo_locations: [{ country: COUNTRY }], ...s.more, days_ago: s.days, sort_by: "date_posted", limit: s.size, page } }, "hirebase");
       stop = r.stop;
       if (!r.d || !Array.isArray(r.d.jobs)) {
         s.broke = true;
@@ -340,10 +378,12 @@ async function askHirebase(o: WideOpts, now: number, shelve: (r: ShelfRow, first
       s.read = page;
       for (const j of arr(r.d.jobs)) {
         const row = hirebaseRow(j, at);
-        if (row) shelve(row, s.firstRead);
+        // Nothing had the title, so it gave close ones: charged for, and not what was asked.
+        if (row && r.d.title_fallback && !titled(row.title, s.job_titles)) report.given.hirebase++, (report.dropped["another title"] = (report.dropped["another title"] ?? 0) + 1);
+        else if (row) shelve(row, s.firstRead);
         else (report.given.hirebase++, (report.dropped["not readable"] = (report.dropped["not readable"] ?? 0) + 1));
       }
-      s.whole = page >= (Number(r.d.total_pages) || 1);
+      s.whole = !!r.d.title_fallback || page >= (Number(r.d.total_pages) || 1);
       await store.save();
     }
   }
@@ -394,7 +434,12 @@ export async function readWide(o: WideOpts): Promise<{ jobs: Record<ShelfRow["by
   }
   if (!off.source("indeed")) {
     let answered = 0;
-    for (const [q, s] of INDEED_SEARCHES.entries()) {
+    // The go-to-market ones take turns, the ones asked longest ago first. With a scan a week, all of them are late and all are asked.
+    const turns = (d.turns ??= {});
+    const lastOf = (q: number) => Date.parse(turns[q] ?? "") || 0;
+    const waited = (q: number, days: number) => now - lastOf(q) >= days * DAY - DAY / 4;
+    const due = INDEED_SEARCHES.filter((s) => s.turn && waited(s.q, GTM_AGAIN_DAYS)).sort((a, b) => lastOf(a.q) - lastOf(b.q)).filter((s, i) => i < GTM_A_RUN || waited(s.q, GTM_LATE_DAYS));
+    for (const { q, turn, ...s } of [...due, ...INDEED_SEARCHES.filter((x) => !x.turn)]) {
       if (stop) break;
       const r = await paid(o, "indeed", INDEED, { provider: "indeed-com", capability: "jobs/search", options: { ...s, country: "US", posted_within_days: 30, limit: PAGE, include_attributes: false, sort: "date" } }, "indeed");
       stop ||= r.stop && store.room() >= INDEED;
@@ -403,10 +448,11 @@ export async function readWide(o: WideOpts): Promise<{ jobs: Record<ShelfRow["by
         continue;
       }
       answered++;
+      if (turn) turns[q] = at;
       // One its search no longer lists is gone, unless another search has it too (it is put back below).
       for (const x of Object.values(d.shelf)) if (x.by === "indeed" && x.q === q && x.openAt !== at) x.q = -1;
       for (const j of arr(r.d.jobs)) {
-        const row = indeedRow(j, at, q);
+        const row = indeedRow(j, at, q, turn && s.job_type);
         if (row) shelve(row);
         else (report.given.indeed++, drop(j.expired === true ? "expired" : "not readable"));
       }
@@ -433,8 +479,8 @@ export async function readWide(o: WideOpts): Promise<{ jobs: Record<ShelfRow["by
   const twins = (r: ShelfRow) => (ofCompany.get(companyKey(r.company)) ?? []).filter((x) => x.id !== r.id && sameJob(x, r));
 
   // Indeed's card holds a posting's first lines only. The rest says who the work is really for: from the other supplier's copy, else read once.
-  for (const r of rows) {
-    if (r.by !== "indeed" || r.full) continue;
+  const thin = (r: ShelfRow) => Number(THIN.has(roleFunction(r.title, { functions: [] }, wideHint(r.title))));
+  for (const r of rows.filter((x) => x.by === "indeed" && !x.full).sort((a, b) => thin(b) - thin(a))) {
     const copy = twins(r).find((x) => x.full);
     if (copy) Object.assign(r, { text: copy.text, full: true, ...(r.site || !copy.site ? {} : { site: copy.site }) });
     else if (!stop) {
@@ -486,9 +532,9 @@ export async function readWide(o: WideOpts): Promise<{ jobs: Record<ShelfRow["by
       report.kept[r.by]++;
     }
   }
-  // The first run is over once both of Hirebase's searches were read, or what is left of its larger allowance can't pay for
+  // The first run is over once each of Hirebase's searches was read, or what is left of its larger allowance can't pay for
   // another page: it never fills up again, so waiting on it would end the searches for good.
-  if (!d.firstDone && (Object.keys(d.asked).length >= 2 || off.source("hirebase") || store.room() < HIREBASE_PAGE * SEARCH + keep)) d.firstDone = at;
+  if (!d.firstDone && (HIREBASE_SEARCHES.every((x) => d.asked[x.name]) || off.source("hirebase") || store.room() < HIREBASE_PAGE * SEARCH + keep)) d.firstDone = at;
   await store.save();
   report.credits = d.monthUsed - before;
   return { jobs, failed, report };
