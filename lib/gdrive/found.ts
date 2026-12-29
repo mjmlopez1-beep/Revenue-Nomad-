@@ -29,6 +29,8 @@ export interface FoundClient {
   months?: number[];
   /** Questions Money asks before it counts. */
   left: number;
+  /** From a file in Google Drive, so it goes to the member's Money and nowhere else. */
+  drive?: true;
 }
 export function foundOf(drafts: readonly SowDraft[], roles: ReadonlyMap<string, string>, today: string): { found: FoundClient[]; signed: SignedPay | null } {
   let book: MoneySource = { today, clients: [], deals: [], goal: [], suggestions: [], later: {}, drafts: [...drafts] };
@@ -52,7 +54,7 @@ export function foundOf(drafts: readonly SowDraft[], roles: ReadonlyMap<string, 
     const fn = role ? functionOf(role) : null;
     const { kind, cents, every, start, until, unsure } = d.term;
     const whole = pays.get(d.id) ?? (kind === "retainer" && cents && (every ?? 1) === 1 && !unsure?.length && !d.asks.some((a) => a.type === "money") ? payWords(cents, "month") : undefined);
-    return { id: d.id, name: d.name, ...(d.site ? { site: d.site } : {}), ...(role ? { role } : {}), ...(fn ? { fn } : {}), ...(whole ? { pays: whole } : {}), ...(start ? { start: start.slice(0, 7) } : {}), ...(until ? { end: until.slice(0, 7) } : {}), ...(each.has(d.id) ? { months: each.get(d.id) } : {}), left: asksLeft(d) };
+    return { id: d.id, name: d.name, ...(d.site ? { site: d.site } : {}), ...(role ? { role } : {}), ...(fn ? { fn } : {}), ...(whole ? { pays: whole } : {}), ...(start ? { start: start.slice(0, 7) } : {}), ...(until ? { end: until.slice(0, 7) } : {}), ...(each.has(d.id) ? { months: each.get(d.id) } : {}), left: asksLeft(d), ...(d.drive ? { drive: true as const } : {}) };
   });
   if (!book.clients.length) return { found, signed: null };
   const p = moneyPage(book);

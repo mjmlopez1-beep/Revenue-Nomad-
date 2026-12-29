@@ -105,6 +105,7 @@ interface Kept {
   /** Google Drive (RN_GDRIVE): the clients read from their agreements, each with the draft it is in Money. */
   drafts?: FromFile[];
 }
+const omitOwn = ({ own: _own, ...r }: RoleRow): RoleRow => r;
 interface FromFile {
   id: string;
   row: RoleRow;
@@ -359,7 +360,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
     step("setup", { step: "later" });
     onSkip?.();
     // What they gave so far goes to the server too, so Finish set-up shows it in any browser (this one keeps the whole screen).
-    const draft = startDraft({ fn, country, companies: [...quick.map((q, k) => q?.name ?? quickText[k] ?? ""), ...roles.map((r) => r.company)] });
+    const draft = startDraft({ fn, country, companies: [...quick.map((q, k) => q?.name ?? quickText[k] ?? ""), ...roles.filter((r) => !r.own).map((r) => r.company)] });
     if (draft) await post({ action: { type: "onboardDraft", draft } });
     const done = await act({ type: "profile", setupLater: true }, { quiet: true });
     if (!done.ok) {
@@ -474,11 +475,13 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
     for (const f of found) {
       if (!f.name || drafts.some((d) => d.id === f.id)) continue;
       const row = await lookUp({ name: f.name, website: f.site ?? null });
-      news.push({ id: f.id, whole: !f.left, ...(f.pays ? { pays: f.pays } : {}), row: { ...row, title: f.role ?? "", ...(f.start ? { start: f.start } : {}), /* A month still to come is when the contract ends, not the seat: they work there now. */ ...(f.end && f.end < monthNow ? { end: f.end } : {}) } });
+      news.push({ id: f.id, whole: !f.left, ...(f.pays ? { pays: f.pays } : {}), row: { ...row, ...(f.drive ? { own: true as const } : {}), title: f.role ?? "", ...(f.start ? { start: f.start } : {}), /* A month still to come is when the contract ends, not the seat: they work there now. */ ...(f.end && f.end < monthNow ? { end: f.end } : {}) } });
     }
     const rs: RoleRow[] = [];
     for (const v of typed) rs.push(await lookUp(v));
-    const all = [...drafts, ...news];
+    // One they typed in as well is theirs to add, by their own word.
+    const said = (d: RoleRow) => rs.some((r) => (r.companyId && r.companyId === d.companyId) || coKey(r.company) === coKey(d.company));
+    const all = [...drafts, ...news].map((d) => (d.row.own && said(d.row) ? { ...d, row: omitOwn(d.row) } : d));
     const same = (r: RoleRow) => all.some((d) => (r.companyId && r.companyId === d.row.companyId) || coKey(r.company) === coKey(d.row.company));
     setBusy(null);
     again.current = true;
@@ -1240,12 +1243,12 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                   <span className="m-small">Missing one? Add it here.</span>
                   <CompanyField value={addCo} known={known} label="Add a company you worked with" placeholder="Start typing a company or its website" onChange={(v) => (v ? void addClient(v) : setAddCo(null))} />
                 </div>
-                <label className="as-check">
+                {pr.clients.length && pr.clients.every((c) => c.own) ? null : <label className="as-check">
                   <input type="checkbox" checked={hide} onChange={(e) => setHide(e.target.checked)} />
                   <span>
                     {gd ? "Hide my name on these seats" : <>Hide my name on my seats. {hide ? `Other members see "${NAME_HIDDEN}".` : "Otherwise members who can see a company see your name on your seat there."}</>}
                   </span>
-                </label>
+                </label>}
               </section>
 
               <section className="as-sec" aria-label="Your ideal client">

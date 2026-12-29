@@ -78,8 +78,12 @@ for (const [key, w] of [["ob", 1440], ["phone", 390]] as const)
     check(`set-up at ${w}: a client taken off leaves the sum`, (await p.locator("[data-signed]").getAttribute("data-signed")) === "$95,500", await p.locator("[data-signed]").getAttribute("data-signed"));
     await btn(p, "Looks right").click();
     await p.waitForFunction(() => !document.querySelector('.as-review'), null, { timeout: 30_000 });
-    const m = (await a.app.api(key);
+    const m = await a.app.api(key);
     check(`set-up at ${w}: Money has the two that were kept and no draft`, m.clients.map((c: any) => c.face?.name ?? c.name).sort().join() === "Coppervale Health,Larkfield Energy" && !m.drafts.length, [m.clients.map((c: any) => c.face?.name ?? c.name), m.drafts?.length]);
+    // Nothing from their Drive is anywhere another member could see it: no company, no seat, no title.
+    const { money: _m, gdrive: _g, ...rest } = a.state();
+    const own = Object.entries(rest.profiles).find(([id]) => id.endsWith(`_${key}`))![1] as { title?: string };
+    check(`set-up at ${w}: nothing from the files is on the rest of Merlin`, !/Larkfield/.test(JSON.stringify(rest)) && !(rest.engagements ?? []).length && own.title === "Fractional Sales", [(rest.engagements ?? []).length, own.title, JSON.stringify(rest).match(/.{80}Larkfield.{40}/)?.[0]]);
   });
 
 await part("files that can't be used", async () => {
@@ -123,7 +127,8 @@ await part("Money", async () => {
   const p = await a.open("mon", "/?p=pipeline");
   const start = btn(p, "Set up mine");
   await p.waitForSelector(".pn [data-tab-h], .mo h1", { state: "attached" });
-  await p.locator("a:visible, button:visible").filter({ hasText: /^Money$/ }).first().click();
+  // The page may draw itself again while it opens: tapped until it is there.
+  for (let i = 0; i < 20 && !(await start.isVisible()); i++) await p.locator("a:visible, button:visible").filter({ hasText: /^Money$/ }).first().click().catch(() => null), await p.waitForTimeout(500);
   await start.click();
   await p.waitForSelector("[data-drive-bar=offer]");
   check("Money: the offer takes the place of Upload SOWs", !(await p.locator(".bi-setup").innerText()).includes("Upload SOWs"));
@@ -139,8 +144,10 @@ await part("Money", async () => {
   await price.press("Enter");
   await btn(p, "Keep 2").click();
   await p.waitForFunction(() => document.querySelectorAll('[data-drive-draft]').length === 1);
-  const m = await a.app.api("mon");
-  check("Money: both are kept, one at the member's own price", m.clients.length === 2 && JSON.stringify(m.clients).includes("$7,000 a month") && JSON.stringify(m.clients).includes("$4,000 a month"));
+  // The row goes as it is tapped; the save lands a moment later.
+  let m = await a.app.api("mon");
+  for (let i = 0; i < 20 && m.clients.length < 2; i++) await p.waitForTimeout(250), (m = await a.app.api("mon"));
+  check("Money: both are kept, one at the member's own price", m.clients.length === 2 && JSON.stringify(m.clients).includes("$7,000 a month") && JSON.stringify(m.clients).includes("$4,000 a month"), m.clients.map((c: any) => [c.face?.name, c.pays]));
   await btn(p, "Check Birchwell Software").click();
   await p.waitForSelector("[data-drive-draft]", { state: "detached" });
   check("Money: a question left opens its own page", /Birchwell Software/.test(await p.locator(".mo").innerText()));

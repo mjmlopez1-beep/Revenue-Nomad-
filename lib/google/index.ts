@@ -45,7 +45,8 @@ import {
 } from "./config";
 import { seal, unseal } from "./crypto";
 import * as G from "./api";
-import { dropDriveKey, driveOf } from "../gdrive/types";
+import { dropDrive } from "../gdrive/drop";
+import { driveOf } from "../gdrive/types";
 import { forgetGrant, sendGrantToken } from "../send";
 import { CLAUDE_FIELDS, relationships, calendarSource, cleanDate, contactsSource, gmailSource, looksLikeText, makeDirectory, matchDomain, matchOrg, nameMatchKey, type Directory } from "./compute";
 import { likelyKeys, spelledName } from "../likelyName";
@@ -265,6 +266,8 @@ async function markGone(memberId: string, kind: Kind, connectedAt: string, nowMs
       if (kind === "google") forgetNames(s, memberId);
     }
   });
+  // Google takes a grant back whole, so the one for picked Drive files is looked at too, and what came from it goes with it.
+  if (kind === "google" && driveOf(await loadState(), memberId)?.key) await (await import("../gdrive")).checkDrive(memberId);
 }
 
 /**
@@ -1403,13 +1406,13 @@ export async function disconnectAll(token: string | null): Promise<NetworkAnswer
   // Approve and send's permission (lib/send) is revoked with the rest.
   const sendT = sendGrantToken(w.s, w.m.id);
   if (sendT) tokens.push(sendT);
-  // So is the one for picked Drive files (lib/gdrive), and its key goes: Google takes a grant back whole.
+  // So is the one for picked Drive files (lib/gdrive), and everything from it goes: Google takes a grant back whole.
   const driveT = unseal(driveOf(w.s, w.m.id)?.key?.token);
   if (driveT) tokens.push(driveT);
   const kept = await keptFrom(w.seed, w.s, w.m.id, "everything");
   await T.mutate((s) => {
     forgetIn(s, w.m.id, "everything", kept);
-    dropDriveKey(s, w.m.id);
+    dropDrive(s, w.m.id, new Date().toISOString());
   });
   await Promise.all(tokens.map((t) => G.revoke(t)));
   return (await networkView(token))!;

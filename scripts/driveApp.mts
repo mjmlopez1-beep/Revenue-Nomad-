@@ -62,11 +62,13 @@ export async function driveApp(port: number, o: { on?: boolean; keys: string[]; 
   await new Promise<void>((r) => google.listen(0, "127.0.0.1", () => r()));
   for (const k of o.keys) (WORLDS as Record<string, unknown>)[k] ??= () => ({ ...WORLDS.bare(), today: DAY });
   const br = await chromium().launch();
+  let home = "";
   const app = await moneyApp(br, port, DAY, o.keys, {
     ...(o.on === false ? {} : { RN_GDRIVE: "1" }), ...READER, RN_BI: "1", RN_ASK: "1", RN_MONEY_SOW: "1", RN_CASES: "1", RN_EVIDENCE: "1", RN_GOOGLE: "1", RN_GOOGLE_VERIFIED: "1",
     GOOGLE_PICKER_KEY: "PICKER-KEY-test", GOOGLE_CLIENT_ID: "123456789012-made-up.apps.example", GOOGLE_CLIENT_SECRET: "secret-test", SLACK_CLIENT_ID: "1.2", SLACK_CLIENT_SECRET: "made-up",
     RN_SCAN_TEST: "1", RN_GOOGLE_API_TEST: `http://127.0.0.1:${(google.address() as AddressInfo).port}`,
   }, (dir) => {
+    home = dir;
     // Members who have not been through set-up yet, and one name for everyone in the pictures.
     const f = path.join(dir, "intel.json"), j = JSON.parse(readFileSync(f, "utf8"));
     for (const k of o.fresh ?? []) (j.profiles[moneyMember(k)] = {}), delete j.billing?.members?.[moneyMember(k)];
@@ -107,5 +109,7 @@ export async function driveApp(port: number, o: { on?: boolean; keys: string[]; 
     await br.close();
     google.close();
   };
-  return { app, open, pick, google: google_, stop };
+  /** What is on file now. */
+  const state = () => JSON.parse(readFileSync(path.join(home, "intel.json"), "utf8"));
+  return { app, state, open, pick, google: google_, stop };
 }

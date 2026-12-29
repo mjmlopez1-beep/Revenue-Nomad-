@@ -46,6 +46,8 @@ export interface RoleRow {
   /** YYYY or YYYY-MM. */
   start?: string;
   end?: string;
+  /** From a file in the member's Google Drive: it goes to their Money, and to no seat and no company other members see. */
+  own?: true;
 }
 
 const FRACTIONAL = /\bfractional\b|\bpart[\s-]time\b|\bf(cmo|cro|cfo|coo|cto|cpo)\b|\binterim\b|\badvis[eo]r\b|\badvisory\b|\bconsult(ant|ing)\b|\bfreelance\b|\bcontract(or)?\b/i;
@@ -208,7 +210,7 @@ export function cleanRoles(raw: unknown): RoleRow[] {
     const key = `${companyId ? `id:${companyId}` : coKey(company)}|${title.toLowerCase()}|${start ?? ""}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    out.push({ company, title, ...(companyId ? { companyId } : {}), ...(website ? { website } : {}), ...(start ? { start } : {}), ...(end ? { end } : {}) });
+    out.push({ company, title, ...(companyId ? { companyId } : {}), ...(website ? { website } : {}), ...(start ? { start } : {}), ...(end ? { end } : {}), ...(o.own === true ? { own: true as const } : {}) });
     if (out.length >= 40) break;
   }
   return out;
@@ -240,6 +242,8 @@ export interface ClientPick {
   note: string;
   /** The claim may wait for a check (another name is on the seat, unverified): the server decides. */
   mayWait: boolean;
+  /** RoleRow.own: kept in Money only. */
+  own?: true;
   /** Ticked to start. */
   pre: boolean;
   /**
@@ -381,7 +385,9 @@ function clientsOf(infos: CoInfo[], me: Me, a: AuditInput, fn: string | null, li
     // A role from their file with no end is still going.
     const current = !r.end && !!r.title;
     const base = { company: c && !c.hidden ? c.name : r.company || (info ? companyLabel(info) : "A company on Merlin"), companyId: c?.id ?? r.companyId ?? null, website: c ? null : r.website ?? null, role: r.title, fn: rfn, start: r.start ?? null, end: r.end ?? null, current, facts: info ? factsLine(info) : "", pre: !r.title || readsAsClientWork(r.title) || !(a.roles ?? []).some((x) => readsAsClientWork(x.title)) };
-    if (at) {
+    if (r.own) {
+      out.push({ ...base, key: `a:${k}`, kind: "add", seatId: null, mayWait: false, own: true, note: "" });
+    } else if (at) {
       const named = !!at.cells.operator && at.cells.operator.s !== "empty";
       out.push({ ...base, key: `c:${at.id}`, kind: "claim", seatId: at.id, mayWait: named, note: named ? "An admin checks this seat first." : "Merlin has a seat on file here. It becomes yours." });
     } else {
@@ -455,7 +461,7 @@ export function auditProposal(infos: CoInfo[], me: Me, a: AuditInput = {}, p: Au
 
   const clients = clientsOf(infos, me, a, fn, linkOk);
   const on = clients.filter((c) => clientOn(c, p));
-  const now = on.filter((c) => c.current && /fractional|interim|chief|vp|head/i.test(c.role)).sort((x, y) => monthWord(y.start).localeCompare(monthWord(x.start)))[0];
+  const now = on.filter((c) => !c.own && c.current && /fractional|interim|chief|vp|head/i.test(c.role)).sort((x, y) => monthWord(y.start).localeCompare(monthWord(x.start)))[0];
   const given = (a.title ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
   const title = given || realTitle(me.title) || (now && readsAsClientWork(now.role) ? now.role.slice(0, 80) : "");
 
@@ -610,7 +616,8 @@ export function confirmPlan(infos: CoInfo[], me: Me, pr: Proposal, p: AuditPicks
     const on = clientOn(c, p);
     if (c.kind === "yours" && !on && !c.checking) seats.push({ type: "notMine", engagementId: c.seatId! });
     if (c.kind === "claim" && on) seats.push({ type: "claimSeat", engagementId: c.seatId! });
-    if (c.kind === "add" && on) {
+    // A client from their Google Drive is theirs alone: Money keeps it, and nothing of it goes where another member could see it.
+    if (c.kind === "add" && on && !c.own) {
       const fields: Record<string, string> = { status: c.current ? "Active" : "Ended", ...(c.fn && FUNCTIONS.includes(c.fn) ? { function: c.fn } : {}), ...(c.role ? { role: c.role } : {}), operator: me.name.trim() };
       if (c.start && /^\d{4}-\d{2}$/.test(c.start)) fields.start = c.start;
       if (!c.current && c.end && /^\d{4}-\d{2}$/.test(c.end)) fields.end = c.end;

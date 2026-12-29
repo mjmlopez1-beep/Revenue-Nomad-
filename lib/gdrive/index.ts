@@ -19,16 +19,17 @@ import { exchangeCode, GoogleError, isGone, refreshAccess, revoke } from "../goo
 import { googleConfigured } from "../google/config";
 import { seal, unseal } from "../google/crypto";
 import type { GoogleLink } from "../google/types";
-import { freshDrafts } from "../moneySow/draft";
+import { draftsOf, markDriveIn } from "../moneySow/drive";
 import { dropDraftsIn, waitingIds } from "../moneySow/store";
 import { READ_MAX_BYTES } from "../proposals/reader";
 import { functionOf } from "../tableFields";
 import { ActionError, loadSeed, loadState, memberByToken, tableInternals as T, type Member, type State } from "../table";
 import { canRead, driveBytes, driveMeta, driveUrl, EXPORTS, GID, PICK_KINDS, pickerKey, projectNumber } from "./google";
+import { dropDrive } from "./drop";
 import { foundOf, type FoundClient } from "./found";
 import type { SignedPay } from "./signed";
 import { reader, type ReadAnswer } from "./reader";
-import { DRIVE_FILES_MAX, DRIVE_FROM, DRIVE_PICK_MAX, driveIn, driveOf, driveOn, dropDriveKey, SCOPE_DRIVE_FILE, tallyIn, type DriveBook, type DriveFile, type DriveFrom, type WithDrive } from "./types";
+import { DRIVE_FILES_MAX, DRIVE_FROM, DRIVE_PICK_MAX, driveIn, driveOf, driveOn, SCOPE_DRIVE_FILE, tallyIn, type DriveBook, type DriveFile, type DriveFrom } from "./types";
 import { DRIVE_NO } from "./words";
 
 export { driveOn } from "./types";
@@ -77,20 +78,30 @@ async function accessFor(memberId: string, key: GoogleLink, fresh = false): Prom
   const hit = access.get(memberId);
   if (!fresh && hit && hit.sealed === key.token && hit.exp > Date.now() + 5 * 60_000) return hit.access;
   const refresh = unseal(key.token);
-  if (!refresh) throw new GoogleError("invalid_grant");
+  // Merlin can't open its own key: that is Merlin's trouble and not the member's answer, so nothing of theirs is deleted over it.
+  if (!refresh) throw new GoogleError("no_key");
   const t = await refreshAccess("google", refresh, false, SCOPE_DRIVE_FILE);
   // Narrow or not at all: this key is the one the picker's page holds.
   if (t.scopes.some((x) => x !== SCOPE_DRIVE_FILE)) throw new GoogleError("wide_key");
   access.set(memberId, { access: t.access, exp: t.expiresAt, sealed: key.token });
   return t.access;
 }
-/** Google says the permission is gone: said on the page, and asked for again only when they tap. */
-async function goneNow(memberId: string, sealed: string): Promise<void> {
+/** The key opens nothing any more. `gone`: Google says the member took it back there, which is the same as disconnecting here. */
+async function goneNow(memberId: string, sealed: string, gone: boolean): Promise<void> {
   access.delete(memberId);
   await T.mutate((d) => {
     const k = driveOf(d, memberId)?.key;
-    if (k && k.token === sealed) k.status = "reconnect";
+    if (!k || k.token !== sealed) return;
+    if (gone) dropDrive(d, memberId, iso(Date.now()), true);
+    else k.status = "reconnect";
   });
+}
+/** The member's other permission on this app was taken back (lib/google): is this one? Google takes a grant back whole. */
+export async function checkDrive(memberId: string): Promise<void> {
+  const key = driveOf(await loadState(), memberId)?.key;
+  if (!driveOn() || !key || key.status === "reconnect") return;
+  access.delete(memberId);
+  await withKey(memberId, key, async () => null).catch(() => null);
 }
 async function withKey<R>(memberId: string, key: GoogleLink, fn: (access: string) => Promise<R>): Promise<R> {
   try {
@@ -101,8 +112,8 @@ async function withKey<R>(memberId: string, key: GoogleLink, fn: (access: string
       return await fn(await accessFor(memberId, key, true));
     }
   } catch (e) {
-    if (isGone(e) || (e instanceof GoogleError && e.status === 401)) {
-      await goneNow(memberId, key.token);
+    if (isGone(e) || (e instanceof GoogleError && (e.status === 401 || e.code === "no_key"))) {
+      await goneNow(memberId, key.token, isGone(e));
       throw new GoogleError("invalid_grant");
     }
     throw e;
@@ -168,6 +179,7 @@ export async function finishDrive(token: string | null, q: { state: string | nul
     const b = driveIn(d, w.m.id);
     b.key = key;
     delete b.no;
+    delete b.gone;
     return true;
   });
   if (!kept) return back("failed");
@@ -255,9 +267,10 @@ export type DriveRead = { ok: true; file: DriveFileView; note?: string } | { ok:
 
 /**
  * One picked file. Until the member's one yes, nothing is fetched and nothing leaves Merlin. `rules`: "No, ask me more": Merlin's
- * own rules read it here. The file is in memory for as long as it takes to read, and nowhere else.
+ * own rules read it here. The file is in memory for as long as it takes to read, and nowhere else. Fetched once: again only with
+ * the member's own "Try again", or picked again, whatever went wrong and whichever page asks.
  */
-export async function readDrive(token: string | null, id: unknown, o: { agree?: boolean; rules?: boolean } = {}): Promise<DriveRead> {
+export async function readDrive(token: string | null, id: unknown, o: { agree?: boolean; rules?: boolean; /** "Try again": without it a file is fetched once. */ again?: boolean } = {}): Promise<DriveRead> {
   const w = await who(token);
   if (!w) throw new ActionError(DRIVE_NO.signin);
   const R = await reader();
@@ -274,11 +287,22 @@ export async function readDrive(token: string | null, id: unknown, o: { agree?: 
   }
   const one = `${w.m.id}|${f.gid}`;
   if (reading.has(one)) return { ok: false, code: "reading", title: DRIVE_NO.reading };
+  if (stuck(f) && !o.again) return refused(f, f.code ?? "slow_drive", R);
   // Room first, as for an upload: a file that finds none is not fetched.
   const done = roomFor(w.m.id, READ_MAX_BYTES);
   if (!done) return refused(f, "busy", R);
   reading.add(one);
   try {
+    // Said before it is fetched, on the record: a tab closed or a server restarted half way does not fetch it a second time.
+    const go = await T.mutate((d) => {
+      const x = driveOf(d, w.m.id)?.files?.find((y) => y.id === f.id);
+      if (!x) return "lost" as const;
+      if (x.state === "found" || (stuck(x) && !o.again)) return "had" as const;
+      x.opened = iso(Date.now());
+      return null;
+    });
+    if (go === "lost") return { ok: false, code: "lost", title: DRIVE_NO.lost };
+    if (go === "had") return { ok: false, code: "reading", title: DRIVE_NO.reading };
     let buf: Buffer | "big";
     try {
       buf = await withKey(w.m.id, b.key, (a) => driveBytes(a, f.gid, f.mime, READ_MAX_BYTES));
@@ -290,12 +314,11 @@ export async function readDrive(token: string | null, id: unknown, o: { agree?: 
     const ext = EXPORTS[f.mime]?.ext ?? "";
     const name = ext && !f.name.toLowerCase().endsWith(ext) ? f.name + ext : f.name;
     const role = await aside("roleOf", [name, buf], { late: () => new Error("late"), who: w.m.id }).catch(() => null);
-    const got: ReadAnswer = await R.read(token, { name, buf }, { ...o, opened: done });
+    const got: ReadAnswer = await R.read(token, { name, buf }, { agree: o.agree, rules: o.rules, opened: done, drive: true });
     buf = Buffer.alloc(0);
     if (!got.ok) {
       if (got.agree) return { ok: false, agree: got.agree };
-      // "Wait" and "busy" are about now, not about the file: it stays to be read.
-      return /^(wait|busy|full|signin|off)$/.test(got.code) ? refused(f, got.code, R) : await settle(w.m.id, f, { state: "no", code: got.code }, R);
+      return await settle(w.m.id, f, { state: "no", code: got.code }, R);
     }
     return await settle(w.m.id, f, { state: "found", draft: got.id, client: got.name, ...(role ? { role } : {}) }, R, got.note);
   } finally {
@@ -315,6 +338,7 @@ async function settle(memberId: string, f: DriveFile, to: Partial<DriveFile> & P
     }
     delete x.code;
     Object.assign(x, to);
+    if (to.draft) markDriveIn(d, memberId, to.draft);
     if (to.state === "found") tallyIn(driveIn(d, memberId)).found++;
     return { ...x };
   });
@@ -322,6 +346,8 @@ async function settle(memberId: string, f: DriveFile, to: Partial<DriveFile> & P
   return now.state === "found" ? { ok: true, file: viewOf(now, R), ...(note ? { note } : {}) } : refused(now, now.code!, R);
 }
 
+/** Fetched once already, and nothing came of it. */
+const stuck = (f: DriveFile): boolean => f.state === "no" || (f.state === "wait" && !!f.opened);
 type Reader = Awaited<ReturnType<typeof reader>>;
 /** Why a file is not used, in one line, and what may follow it. */
 function whyNot(f: DriveFile, code: string, R: Reader): NonNullable<DriveFileView["why"]> {
@@ -350,12 +376,16 @@ export interface DriveFileView {
   kept?: true;
   /** In their latest pick. */
   last?: true;
+  /** Nothing is wrong with the file: "Try again" is the way on. */
+  again?: true;
 }
+export const AGAIN = /^(busy|wait|full|slow|slow_drive|signin|off)$/;
 const kindOf = (m: string): DriveFileView["kind"] => (m.endsWith("google-apps.document") ? "doc" : m.endsWith("google-apps.spreadsheet") ? "sheet" : m === "application/pdf" ? "pdf" : /word/.test(m) ? "word" : "file");
 function viewOf(f: DriveFile, R: Reader): DriveFileView {
   const fn = f.role ? functionOf(f.role) : null;
+  const [no, code] = [stuck(f), f.code ?? "slow_drive"];
   return {
-    id: f.id, name: f.name, kind: kindOf(f.mime), state: f.state, ...(f.state === "no" ? { why: whyNot(f, f.code!, R) } : {}),
+    id: f.id, name: f.name, kind: kindOf(f.mime), state: no ? "no" : f.state, ...(no ? { why: whyNot(f, code, R), ...(AGAIN.test(code) ? { again: true as const } : {}) } : {}),
     ...(f.state === "found" ? { draft: f.draft, client: f.client ?? null, ...(f.role ? { role: f.role } : {}), ...(fn ? { fn } : {}), ...(f.kept ? { kept: true as const } : {}) } : {}),
   };
 }
@@ -387,10 +417,10 @@ export async function driveView(token: string | null): Promise<DriveView | null>
   const files = b?.files ?? [];
   const roles = new Map(files.flatMap((f) => (f.draft && f.role ? [[f.draft, f.role] as const] : [])));
   return {
-    on: true, ready, connected: keyOk(b), again: b?.key?.status === "reconnect", ask: ready && !b?.key && !b?.no && !b?.files?.length,
+    on: true, ready, connected: keyOk(b), again: b?.key?.status === "reconnect" || !!b?.gone, ask: ready && !b?.key && !b?.no && !b?.files?.length,
     agree: R.on() ? await R.ask(token) : null, most: DRIVE_PICK_MAX,
     files: files.map((f) => ({ ...viewOf(f, R), ...(f.at === files[0].at ? { last: true as const } : {}) })),
-    ...foundOf(freshDrafts({ drafts: w.s.money?.[w.m.id]?.drafts, clients: w.s.money?.[w.m.id]?.clients ?? [] }, Date.now()), roles, iso(Date.now()).slice(0, 10)),
+    ...foundOf(draftsOf(w.s, w.m.id, Date.now()), roles, iso(Date.now()).slice(0, 10)),
   };
 }
 
@@ -398,20 +428,6 @@ export async function later(token: string | null): Promise<void> {
   const w = await who(token);
   if (!w) throw new ActionError(DRIVE_NO.signin);
   await T.mutate((d) => void (driveIn(d, w.m.id).no ??= iso(Date.now())));
-}
-
-/**
- * Everything from Drive goes: the key (given back, sealed), the list, and its drafts still unchecked. A client the member kept
- * is theirs and stays. Inside a save.
- */
-function dropDrive(s: State, id: string, nowIso: string): string | null {
-  const b = driveOf(s, id);
-  if (!b) return null;
-  const t = dropDriveKey(s, id);
-  const mine = new Set((b.files ?? []).flatMap((f) => (!f.kept && f.draft ? [f.draft] : [])));
-  dropDraftsIn(s, id, mine);
-  (s as WithDrive).gdrive![id] = { ...(b.tally ? { tally: b.tally } : {}), no: nowIso };
-  return t;
 }
 
 /** Another of the member's permissions on the same Google app. Google takes a grant back whole, so while one stands Merlin only forgets this key. */

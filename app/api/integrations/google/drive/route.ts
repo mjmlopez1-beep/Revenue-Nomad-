@@ -55,7 +55,7 @@ export const POST = guarded(async (req: NextRequest) => {
         return ok(await picked(token, b.k, b.ids));
       case "read":
         if (limited(`drive-read:${me.id}`, FILES_PER_10_MIN, 10 * 60_000)) return fail(DRIVE_NO.many, 429);
-        return ok(await readDrive(token, b.file, { agree: b.agree === true, rules: b.way === "rules" }));
+        return ok(await readDrive(token, b.file, { agree: b.agree === true, rules: b.way === "rules", again: b.again === true }));
       case "later":
         await later(token);
         return ok({ view: await driveView(token) });

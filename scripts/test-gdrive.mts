@@ -29,11 +29,12 @@ const NOW = Date.now();
 const iso = (ms: number) => new Date(ms).toISOString();
 const dir = mkdtempSync(path.join(tmpdir(), "rn-gdrive-"));
 const people = [
-  { id: "mem_vera", name: "Vera Tran", email: "vera@tranadvisory.example", title: "Fractional CRO", token: "tok-vera-0001" },
+  { id: "mem_vera", name: "Vera Tran", email: "vera.driveqa@example.com", title: "Fractional CRO", token: "tok-vera-0001" },
   { id: "mem_marcus", name: "Marcus Bell", email: "marcus.driveqa@example.com", title: "Fractional CFO", token: "tok-marcus-001" },
   { id: "mem_renee", name: "Renee Oduya", email: "renee.driveqa@example.com", title: "Fractional CMO", token: "tok-renee-0001" },
+  { id: "mem_dana", name: "Dana Whitfield", email: "dana.driveqa@example.com", title: "Fractional CRO", token: "tok-dana-00001" },
 ];
-const [VERA, MARCUS, RENEE] = people.map((p) => p.token);
+const [VERA, MARCUS, RENEE, DANA] = people.map((p) => p.token);
 writeFileSync(path.join(dir, "intel-seed.json"), JSON.stringify({ builtAt: iso(NOW - 60 * DAY), members: people, companies: [], engagements: [], contacts: [] }));
 writeFileSync(
   path.join(dir, "intel.json"),
@@ -48,6 +49,7 @@ writeFileSync(
 const FILE = "https://www.googleapis.com/auth/drive.file";
 const CODES: Record<string, { refresh: string; scope: string }> = {
   good: { refresh: "REFRESH-vera-secret", scope: FILE },
+  dana: { refresh: "REFRESH-dana-secret", scope: FILE },
   marcus: { refresh: "REFRESH-marcus-secret", scope: FILE },
   wide: { refresh: "REFRESH-wide-secret", scope: `${FILE} https://www.googleapis.com/auth/calendar.events.readonly` },
   unticked: { refresh: "REFRESH-none", scope: "openid email" },
@@ -153,7 +155,7 @@ async function main() {
     return to(r);
   };
   const keyOf = (url: string) => new URL(url).searchParams.get("k")!;
-  const pick = async (token: string, ids: string[]) => post(token, { op: "picked", k: keyOf(to(await start(token))), ids });
+  const pick = async (token: string, ids: string[]) => post(token, { op: "picked", k: keyOf(`${ORIGIN}${((await D.startDrive(token, ORIGIN, { back: "/onboard?s=2", from: "onboard" })) as { url: string }).url}`), ids });
 
   console.log("\n1. Off");
   const gone = await Promise.all([start(VERA), call(R.page.GET, req("/api/integrations/google/drive/page?k=x", VERA)), call(R.script.GET, null), call(R.api.GET, req("/api/integrations/google/drive", VERA)), call(R.api.POST, req("/api/integrations/google/drive", VERA, { body: { op: "later" } }))]);
@@ -271,7 +273,10 @@ async function main() {
   check("none of them reached the reader, and no room is held", seen.length === 4 && filesHeld() === 0);
   files.slow_000000001.bytesFail = undefined;
   const slow = (await view(VERA)).files.find((f: any) => f.name === "Slow.pdf");
-  check("one that Google did not answer for is read on the next try", (await post(VERA, { op: "read", file: slow.id })).j.ok === true);
+  const asked0 = bytesAsked();
+  const quiet = await post(VERA, { op: "read", file: slow.id });
+  check("one that failed is not fetched again by itself, and says it can be", quiet.j.ok === false && quiet.j.code === "slow_drive" && slow.again === true && bytesAsked() === asked0, quiet);
+  check("it is read when the member presses try again, once", (await post(VERA, { op: "read", file: slow.id, again: true })).j.ok === true && bytesAsked() === asked0 + 1);
   answer = (name) => ({ ok: false, ...Wo.notUsed("invoice", name) });
   files.inv_0000000001 = { name: "Invoice 14.pdf", mime: "application/pdf", body: pdf };
   await pick(VERA, ["inv_0000000001"]);
@@ -280,8 +285,19 @@ async function main() {
   answer = (name) => ({ ok: false, ...Wo.notUsed("wait", name) });
   await pick(VERA, ["inv_0000000001"]);
   const wait = await post(VERA, { op: "read", file: (await view(VERA)).files[0].id });
-  check("the reader's \"wait\" leaves the file to be read", wait.j.code === "wait" && (await view(VERA)).files[0].state === "wait" && (await view(VERA)).files.filter((f: any) => f.name === "Invoice 14.pdf").length === 1);
+  const asked1 = bytesAsked();
+  await post(VERA, { op: "read", file: (await view(VERA)).files[0].id });
+  check("the reader's \"wait\", after the file was fetched: not fetched again without a tap", wait.j.code === "wait" && bytesAsked() === asked1 && (await view(VERA)).files[0].state === "no" && (await view(VERA)).files[0].again === true && (await view(VERA)).files.filter((f: any) => f.name === "Invoice 14.pdf").length === 1);
   answer = null;
+  // A server that stopped half way: the file was asked for, and nothing says what came of it.
+  await pick(VERA, ["inv_0000000001"]);
+  await t.tableInternals.mutate((s) => void (Ty.driveOf(s, "mem_vera")!.files![0].opened = iso(NOW)));
+  const half = (await view(VERA)).files[0];
+  const asked2 = bytesAsked();
+  await post(VERA, { op: "read", file: half.id });
+  check("a reading cut off half way is not started again by itself", half.state === "no" && half.again === true && bytesAsked() === asked2, half);
+  await pick(VERA, ["inv_0000000001"]);
+  check("picked again, it waits to be read as a new one", (await view(VERA)).files[0].state === "wait" && !book("mem_vera").files[0].opened);
   const tally0 = book("mem_vera").tally;
   await D.picked(VERA, keyOf(to(await start(VERA))), ["word_000000001"], NOW + 2 * DAY);
   check("counts only: picked, found, and who came back another day", tally0.found === 5 && tally0.back === 0 && book("mem_vera").tally.back === 1 && JSON.stringify(Object.keys(tally0).sort()) === '["back","found","kept","picked"]', [tally0, book("mem_vera").tally]);
@@ -315,10 +331,70 @@ async function main() {
     const answers: Record<string, { pick: number }> = {};
     for (let a = Dr.nextAsk(dr, answers); a; a = Dr.nextAsk(dr, answers)) answers[a.k] = { pick: Math.max(0, a.choices.findIndex((c) => c.label === Wo.CHOICE.no)) };
     const kept = await moneyTap(MARCUS, { op: "keepDraft", id: w1.j.file.draft, answers });
+    const M = (id: string) => JSON.parse(stateFile()).money?.[id];
+    const shared = () => (JSON.parse(stateFile()).companies ?? []).map((c: any) => c.name).join();
+    check("a client kept from Drive is on their own list and in nobody else's Merlin", M("mem_marcus").clients[0].name === "Coppervale Health" && M("mem_marcus").clients[0].drive === true && shared() === "", [shared(), M("mem_marcus").clients]);
+    await moneyTap(MARCUS, { op: "rename", client: kept.id, name: "Coppervale Health Group", site: "coppervalehealth.example" });
+    check("nor after its name is changed", M("mem_marcus").clients[0].name === "Coppervale Health Group" && shared() === "" && !JSON.parse(stateFile()).profiles.mem_marcus.named, [shared(), M("mem_marcus").clients]);
+    await moneyTap(MARCUS, { op: "rename", client: kept.id, name: "Coppervale Health" });
+    const typed = await moneyTap(DANA, { op: "addClient", name: "Juniper Field" });
+    check("one a member types still is added", shared() === "Juniper Field", [shared(), typed?.ok, typed?.say]);
     check("a kept client is counted once", kept.ok && book("mem_marcus").tally.kept === 1 && (await view(MARCUS)).files[0].kept === true, kept);
   }
 
   console.log("\n6. Letting go");
+  /** The whole record, before Drive and after it: the only things left are the counts, the no, and what Money counts of its readings. */
+  const whole = async () => {
+    const S = await import("../lib/cases/store.ts");
+    const { moneyTap: tap } = (await import("../lib/moneyStore.ts")) as any;
+    const E = { cases: process.env.RN_CASES, evidence: process.env.RN_EVIDENCE };
+    Object.assign(process.env, { RN_CASES: "1", RN_EVIDENCE: "1" });
+    Rd.useReader(null);
+    const rec = () => JSON.parse(stateFile());
+    const diff = (a: any, b: any, at = ""): string[] =>
+      JSON.stringify(a) === JSON.stringify(b) ? [] : a && b && typeof a === "object" && typeof b === "object" ? [...new Set([...Object.keys(a), ...Object.keys(b)])].flatMap((k) => diff(a[k], b[k], `${at}/${k}`)) : [at];
+    const text = own.text;
+    const name = (n: number) => `Harbor${"abcdefghijklmnopqrstuvwxyz"[n % 26]}${"abcdefghijklmnopqrstuvwxyz"[Math.floor(n / 26)]} Works`;
+    for (let i = 0; i < 65; i++) files[`many_${String(i).padStart(9, "0")}`] = { name: `File ${i}`, mime: DOC, body: wordOf(text.map((x) => x.replaceAll("Coppervale Health", name(i)))) };
+    const ids = (from: number, n: number) => Array.from({ length: n }, (_, i) => `many_${String(from + i).padStart(9, "0")}`);
+    const run = async (leave: () => Promise<unknown>, more: boolean) => {
+      const before = rec();
+      await connect(DANA, { code: "dana" });
+      await pick(DANA, ids(0, 3));
+      for (const f of (await view(DANA)).files) await post(DANA, { op: "read", file: f.id, way: "rules" });
+      const made = rec().money.mem_dana.drafts as any[];
+      const Dr = await import("../lib/moneySow/draft.ts");
+      const answers: Record<string, { pick: number }> = {};
+      for (let a = Dr.nextAsk(made[0], answers); a; a = Dr.nextAsk(made[0], answers)) answers[a.k] = { pick: Math.max(0, a.choices.findIndex((c) => c.label === Wo.CHOICE.no)) };
+      const kept = await tap(DANA, { op: "keepDraft", id: made[0].id, answers, key: `whole-${more}` });
+      const back = await tap(DANA, { op: "undo", id: kept.undo });
+      check("kept, then undone: it waits to be checked and counts as not kept", kept.ok && back.ok && rec().money.mem_dana.drafts.length === 3 && !book("mem_dana").files.some((f: any) => f.kept) && book("mem_dana").tally.kept === 0, [kept.say, back.say, book("mem_dana")]);
+      await tap(DANA, { op: "dropDraft", id: made[2].id });
+      const row = await S.saveStudy(DANA, { client: { name: made[1].name }, role: "Fractional CRO", fn: "Sales", draft: made[1].id, at: 2 });
+      check("a case study started from it is marked as theirs alone", rec().evidence.mem_dana.find((c: any) => c.id === row.id)?.drive === true);
+      if (more) for (let n = 3; n < 63; n += 10) await D.picked(DANA, keyOf(to(await start(DANA))), ids(n, 10));
+      check(more ? "sixty files on, the first ones are off the list and their clients still wait" : "the clients wait", (more ? !book("mem_dana").files.some((f: any) => f.draft) : true) && rec().money.mem_dana.drafts.length === 2, book("mem_dana").files.length);
+      await leave();
+      const after = rec();
+      const left = diff(before, after).filter((x) => !/^\/(gdrive\/mem_dana(\/(tally|no|gone).*)?|money\/mem_dana\/(agreedAt|sowReads))$/.test(x));
+      return { left, after };
+    };
+    const a = await run(() => post(DANA, { op: "disconnect" }), true);
+    check("disconnecting deletes everything: the member's whole record is as it was before connecting", !a.left.length, a.left);
+    check("what is left of Drive is counts and the day", Object.keys(a.after.gdrive.mem_dana).sort().join() === "no,tally", a.after.gdrive.mem_dana);
+    const G2 = await import("../lib/google/index.ts");
+    process.env.RN_GOOGLE = "1";
+    const b = await run(() => G2.disconnectAll(DANA), false);
+    check("so does Disconnect and delete everything", !b.left.length, b.left);
+    const c = await run(async () => {
+      dead.add("REFRESH-dana-secret");
+      await D.checkDrive("mem_dana");
+      dead.clear();
+    }, false);
+    check("so does taking Merlin off at Google, once Google says so", !c.left.length && c.after.gdrive.mem_dana.gone === true, c.left);
+    check("none of those names is anywhere on file", !/Harbor[a-z]{2} Works/.test(stateFile()));
+    for (const [k, v] of [["RN_CASES", E.cases], ["RN_EVIDENCE", E.evidence]] as const) v === undefined ? delete process.env[k] : (process.env[k] = v);
+  };
   const s0 = (await t.loadState()) as any;
   const rows = Ty.driveRows(s0);
   check("Health has counts and no names", rows.length === 5 && rows.every((r) => Number.isInteger(r.n)) && !/Coppervale|Vera|Marcus/.test(JSON.stringify(rows)), rows);
@@ -329,7 +405,7 @@ async function main() {
   check("and Google is told", off.j.revoked === true && revoked.includes("REFRESH-marcus-secret"), revoked);
   check("Home does not ask again", !(await view(MARCUS)).ask && !(await view(MARCUS)).connected);
   const { seal } = await import("../lib/google/crypto.ts");
-  const cal = () => t.tableInternals.mutate((s) => void ((((s as any).network ??= {}) as any).mem_vera = { google: { token: seal("REFRESH-calendar"), email: "vera@tranadvisory.example", scopes: [], connectedAt: iso(NOW), status: "ok" } }));
+  const cal = () => t.tableInternals.mutate((s) => void ((((s as any).network ??= {}) as any).mem_vera = { google: { token: seal("REFRESH-calendar"), email: "vera.driveqa@example.com", scopes: [], connectedAt: iso(NOW), status: "ok" } }));
   await cal();
   const at = revoked.length;
   const both = await post(VERA, { op: "disconnect" });
@@ -338,7 +414,7 @@ async function main() {
   const G = await import("../lib/google/index.ts");
   process.env.RN_GOOGLE = "1";
   await G.disconnectAll(VERA);
-  check("Disconnect Google takes the Drive key too", !book("mem_vera")?.key && revoked.includes("REFRESH-vera-secret") && revoked.includes("REFRESH-calendar"), [book("mem_vera"), revoked]);
+  check("Disconnect and delete everything takes the Drive key and the list of files too", !book("mem_vera")?.key && !book("mem_vera")?.files && !!book("mem_vera")?.tally && !(await view(VERA)).again && revoked.includes("REFRESH-vera-secret") && revoked.includes("REFRESH-calendar"), [book("mem_vera"), revoked]);
   await connect(VERA, { code: "good" });
   const left = to(await start(VERA));
   dead.add("REFRESH-vera-secret");
@@ -347,12 +423,33 @@ async function main() {
   await t.tableInternals.mutate((s) => void (Ty.driveOf(s, "mem_vera")!.key!.token = seal("REFRESH-vera-secret")));
   const dropped = await post(VERA, { op: "picked", k: keyOf(left), ids: ["late_000000001"] });
   const v9 = await view(VERA);
+  check("and what came from Drive went with it", !book("mem_vera").key && !book("mem_vera").files && book("mem_vera").gone === true, book("mem_vera"));
   check("taken back at Google: said, and the next tap asks Google again", dropped.j.back.endsWith("#rn-drive=failed") && v9.again && !v9.connected && to(await start(VERA)).includes("/o/oauth2/v2/auth"), [dropped, v9]);
   dead.clear();
+  await whole();
+  await connect(DANA, { code: "dana" });
+  await pick(DANA, ["many_000000001"]);
+  await t.tableInternals.mutate((s) => void (((s as any).network ??= {}).mem_dana = { google: { token: seal("REFRESH-dana-cal"), email: "", scopes: ["https://www.googleapis.com/auth/contacts.readonly"], connectedAt: iso(NOW), status: "ok" } }));
+  dead.add("REFRESH-dana-cal"), dead.add("REFRESH-dana-secret");
+  await G.syncMember("mem_dana");
+  check("the nightly read of the calendar hears it was taken back: Drive goes then, with no visit", !book("mem_dana").key && !book("mem_dana").files && book("mem_dana").gone === true, book("mem_dana"));
+  dead.clear();
+  // A finished case study that names its client: one typed goes on Merlin, one from a Drive file does not.
+  const Na = await import("../lib/cases/named.ts");
+  process.env.RN_CASES = "1";
+  await t.tableInternals.mutate((s, sd) => {
+    const c = { status: "ready", clientNamed: true, clientName: "Alderbrook Labs", drive: true } as const;
+    Na.nameTyped(sd, s, "mem_dana", null, c, NOW);
+    Na.nameTyped(sd, s, "mem_dana", null, { ...c, drive: undefined, clientName: "Millbrook AI" }, NOW);
+  });
+  delete process.env.RN_CASES;
+  const co = JSON.parse(stateFile()).companies.map((c: any) => c.name);
+  check("a finished case study from a Drive file names nobody to Merlin; a typed one does", !co.includes("Alderbrook Labs") && co.includes("Millbrook AI"), co);
   // Disconnected while a file is read: nothing of it is left.
   Rd.useReader({ on: () => true, ask: async () => null, read: async () => ({ ok: true, id: "d_late", name: "Late Client" }), no: (c, nm) => Wo.notUsed(c, nm) });
   await connect(VERA, { code: "good" });
-  await pick(VERA, ["late_000000001"]);
+  const again9 = await pick(VERA, ["late_000000001"]);
+  check("connected again, a file can be picked", again9.status === 200 && again9.j.back.endsWith("=picked"), again9);
   during = async () => {
     during = null;
     await D.disconnectDrive(VERA);

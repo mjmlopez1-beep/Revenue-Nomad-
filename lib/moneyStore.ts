@@ -20,6 +20,7 @@ import { peek } from "./cow";
 import { localDay } from "./localDay";
 import { monthOf, plusDays } from "./money";
 import { driveKept } from "./gdrive/types";
+import { driveUnkept, isDriveDraft } from "./gdrive/drop";
 import { applyMoney, type MoneyCtx } from "./moneyBook";
 import { freshDrafts, sweepDrafts } from "./moneyDrafts";
 import { finder, paysThen, sameName, type Named } from "./moneyLook";
@@ -453,9 +454,11 @@ function tapIn(seed: Seed, d: State, me: Member, op: MoneyOp, key: string | null
   const seenKey = key ? book.keys?.find((x) => x.k === key && nowMs - Date.parse(x.at) < KEY_MS) : undefined;
   const made = key ? (seenKey?.id ?? book.clients.find((c) => c.id === `mc_${key}` || c.terms.some((t) => t.id === `mt_${key}`))?.id) : undefined;
   if (seenKey || made) return { ok: true, say: op.op === "undo" ? SAY.undone : SAY.saved(), ...(made ? { id: made } : {}) };
+  /** The draft this tap is about came from the member's Google Drive. */
+  const drive = (op.op === "keepDraft" || op.op === "dropDraft") && isDriveDraft(d, me.id, op.id);
   const save = (next: MoneyBook, id?: string) => {
     next.since ??= today;
-    if (key) next.keys = [...(next.keys ?? []), { k: key, at: iso, ...(id ? { id } : {}) }];
+    if (key) next.keys = [...(next.keys ?? []), { k: key, at: iso, ...(id ? { id } : {}), ...(drive ? { drive: true as const } : {}) }];
     (d.money ??= {})[me.id] = tidied(next, dealsNow(), today, nowMs);
   };
 
@@ -493,6 +496,7 @@ function tapIn(seed: Seed, d: State, me: Member, op: MoneyOp, key: string | null
     if (e && was.deal) (e.markUndo = was.deal.mark), P.undoTap(e, nowMs);
     book.taps = taps.map((x) => (x === t ? { ...omit(x, "prev"), undone: true as const } : x));
     save(book, t.made);
+    for (const p of was.parts) if (p.k.startsWith("d:") && p.was) driveUnkept(d, me.id, p.k.slice(2));
     return { ...did, ...(was.deal ? { deals: true as const } : {}) };
   }
 
@@ -515,10 +519,15 @@ function tapIn(seed: Seed, d: State, me: Member, op: MoneyOp, key: string | null
   const [raw, waits] = [new Set(book.clients), new Set([...seen.away.values()].flat())];
   next.clients = next.clients.map((c) => (raw.has(c) || !c.terms.some((t) => t.deal) ? c : { ...c, terms: c.terms.map((t) => ((e) => (e?.stage === "won" && !waits.has(t) ? { ...t, ...stampOf(e) } : t))(deals.get(t.deal ?? ""))) }));
 
+  // One from a file in their Google Drive is the member's alone, now and whatever is changed on it later (Google's rules: nothing of it is shared).
+  if (drive && r.id) {
+    const had = book.clients.find((c) => c.id === r.id);
+    next.clients = next.clients.map((c) => (c.id === r.id && (!had || had.name !== c.name || had.site !== c.site) ? { ...c, drive: true as const } : c));
+  }
   // A client Merlin has no company for is added there by name and website, and nothing there says whose client it is.
   if (NAMING.has(op.op) && !T.testAccountIds(seed.members, d).has(me.id)) {
     const was = new Map(book.clients.map((c) => [c.id, c]));
-    const typed = next.clients.filter((c) => !c.companyId && c.name !== LOCKED && ((w) => !w || w.name !== c.name || w.site !== c.site)(was.get(c.id)));
+    const typed = next.clients.filter((c) => !c.companyId && !c.drive && c.name !== LOCKED && ((w) => !w || w.name !== c.name || w.site !== c.site)(was.get(c.id)));
     const paid = new Set((book.payers ?? []).map((p) => p.id));
     const all = [...typed, ...(next.payers ?? []).filter((p) => !paid.has(p.id))];
     // One day's limit for every place a member names a client (lib/cases/named.ts): this one, a case study, and the facts they add.
@@ -531,7 +540,7 @@ function tapIn(seed: Seed, d: State, me: Member, op: MoneyOp, key: string | null
   const undo = randomBytes(8).toString("hex");
   const before: Before = { parts, ...(deal ? { deal } : {}) };
   const say = won ? SAY.dealWon(r.say) : r.say;
-  next.taps = [...taps, { key: mark, id: undo, at: iso, say, ...(r.id ? { made: r.id } : {}), prev: JSON.stringify(before) }];
+  next.taps = [...taps, { key: mark, id: undo, at: iso, say, ...(r.id ? { made: r.id } : {}), ...(drive ? { drive: true as const } : {}), prev: JSON.stringify(before) }];
   save(next, r.id);
   if (op.op === "keepDraft") driveKept(d, me.id, op.id);
   return { ok: true, say, ...id, undo, ...(deal ? { deals: true as const } : {}) };

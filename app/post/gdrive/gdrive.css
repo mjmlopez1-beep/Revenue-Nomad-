@@ -95,7 +95,7 @@
 .gd-strip .gd-a { margin: 0; }
 .ui3.ui3 .gd-strip .gd-b { min-height: 44px; font-size: 14px; padding: 0 18px; }
 .gd-in { margin: 0 0 16px; }
-.ui3 .bi-tab tr.gd-draft td { background: #fffcf4; }
+.ui3 .bi-tab tr.gd-draft { background: #fffcf4; }
 .gd-draft .gd-tag { margin-top: 3px; padding: 2px 8px; font-size: 12px; }
 .gd-draft td.r .bi-lk { margin-right: 14px; }
 /* Evidence Bank */

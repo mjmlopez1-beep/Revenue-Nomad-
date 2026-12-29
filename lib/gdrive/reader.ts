@@ -10,7 +10,7 @@ export interface AgreementReader {
   on(): boolean;
   /** The one question, while it is still to be asked. Null: answered, or nothing would be sent. */
   ask(token: string | null): Promise<unknown | null>;
-  read(token: string | null, file: { name: string; buf: Buffer }, o: { agree?: boolean; rules?: boolean; opened?: () => void }): Promise<ReadAnswer>;
+  read(token: string | null, file: { name: string; buf: Buffer }, o: { agree?: boolean; rules?: boolean; opened?: () => void; drive?: true }): Promise<ReadAnswer>;
   /** Why a file can't be used, in the member's words. */
   no(code: NotUsed["code"], file?: string): NotUsed;
 }

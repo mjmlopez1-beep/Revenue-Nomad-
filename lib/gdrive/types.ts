@@ -34,6 +34,8 @@ export interface DriveFile {
   /** "wait": picked, not read yet. "found": a draft waits or was kept. "no": it could not be used (`code`). */
   state: "wait" | "found" | "no";
   code?: string;
+  /** When Merlin last asked Google for the file itself. Set, it is asked for again only when the member says so. */
+  opened?: string;
   /** The draft it became. */
   draft?: string;
   client?: string | null;
@@ -56,6 +58,8 @@ export interface DriveBook {
   day?: string;
   /** They said no (Not now, or no at Google) or disconnected: Merlin never asks again by itself. */
   no?: string;
+  /** Taken back at Google, until they connect again. */
+  gone?: true;
 }
 export type WithDrive = State & { gdrive?: Record<string, DriveBook> };
 

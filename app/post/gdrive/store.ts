@@ -3,7 +3,7 @@
 /**
  * Client agreements from Google Drive in the browser (RN_GDRIVE, lib/gdrive): what is connected, the files picked, and each one
  * read into a draft, three at a time. Files uploaded beside it go the same way (app/api/money/sow). Until the member's one yes
- * nothing is read. Every page that shows the offer uses this one list, so an answer given on one is there on the next.
+ * nothing is read, and a Drive file is fetched once: again only with the member's "Try again". Every page that shows the offer uses this one list, so an answer given on one is there on the next.
  *
  * Google opens in this tab and comes back to the page the member tapped on, with "#rn-drive=" and what happened.
  */
@@ -45,6 +45,8 @@ export interface Item {
   type?: boolean;
   file?: File;
   yes?: boolean;
+  /** The member pressed "Try again". */
+  asked?: boolean;
 }
 interface Now {
   view: DriveView | null;
@@ -111,7 +113,7 @@ function take(view: DriveView) {
   const had = new Set([...now.items.map((x) => x.id), ...gone]);
   const pick = view.files.filter((f) => f.last);
   const news = pick.some((f) => f.state === "wait") || now.word === "picked" ? pick.filter((f) => !had.has(f.id)) : [];
-  const items = [...now.items, ...news.map((f): Item => ({ id: f.id, name: f.name, kind: f.kind, from: "drive", state: f.state, ...(f.draft ? { draft: f.draft } : {}), ...(f.why ? { why: f.why } : {}) }))];
+  const items = [...now.items, ...news.map((f): Item => ({ id: f.id, name: f.name, kind: f.kind, from: "drive", state: f.state, ...(f.draft ? { draft: f.draft } : {}), ...(f.why ? { why: f.why } : {}), ...(f.again ? { again: true } : {}), ...(f.why?.type ? { type: true } : {}) }))];
   // The word is used up once its files are on the list, so a later read does not bring them again.
   put({ view, items, ...(now.word === "picked" ? { word: null } : {}) });
   next();
@@ -122,7 +124,7 @@ async function send(x: Item): Promise<void> {
   setItem(x.id, { state: "reading", why: undefined });
   let r: Read;
   if (x.from === "drive") {
-    const a = await call<Read & { ok: boolean }>({ op: "read", file: x.id, ...(x.yes ? { agree: true } : {}), ...(way === "rules" ? { way: "rules" } : {}) });
+    const a = await call<Read & { ok: boolean }>({ op: "read", file: x.id, ...(x.yes ? { agree: true } : {}), ...(way === "rules" ? { way: "rules" } : {}), ...(x.asked ? { again: true } : {}) });
     r = "ok" in a ? (a as Read) : { ok: false, title: (a as { error?: string }).error ?? OFFLINE };
   } else {
     const body = new FormData();
@@ -141,14 +143,14 @@ async function send(x: Item): Promise<void> {
     // Who it is comes with the list, so the row turns into the client in one step.
     await loadDrive(true);
     setItem(x.id, { state: "found", draft: r.file?.draft ?? r.id, file: undefined });
-  } else if (r.code === "busy" && (tries.get(x.id) ?? 0) < TRIES) {
+  } else if (r.code === "busy" && r.file?.state !== "no" && (tries.get(x.id) ?? 0) < TRIES) {
     tries.set(x.id, (tries.get(x.id) ?? 0) + 1);
     await new Promise((go) => setTimeout(go, AGAIN_MS));
     return now.items.some((y) => y.id === x.id) ? send(x) : next();
   } else if (r.agree) {
     put({ ask: { more: r.agree.more ?? "" } });
     setItem(x.id, { state: "ask" });
-  } else setItem(x.id, { state: "no", why: { title: r.short ?? r.title ?? r.say ?? OFFLINE, ...(r.line ? { line: r.line } : {}) }, ...(r.type ? { type: true } : {}), ...(!r.code || /^(busy|wait|slow|slow_drive|reading)$/.test(r.code) ? { again: true } : {}) });
+  } else setItem(x.id, { state: "no", why: { title: r.short ?? r.title ?? r.say ?? OFFLINE, ...(r.line ? { line: r.line } : {}) }, ...(r.type ? { type: true } : {}), ...(!r.code || /^(busy|wait|full|slow|slow_drive|reading)$/.test(r.code) ? { again: true } : {}) });
   next();
 }
 function next() {
@@ -166,7 +168,7 @@ function next() {
 /** "Try again": for a file Merlin could not get to. */
 export function retry(id: string) {
   tries.delete(id);
-  setItem(id, { state: "wait", why: undefined, again: undefined });
+  setItem(id, { state: "wait", why: undefined, again: undefined, asked: true });
   next();
 }
 export function answer(yes: boolean) {

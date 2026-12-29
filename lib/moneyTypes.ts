@@ -91,6 +91,8 @@ export interface BookClient {
   /** Every pause, the ones behind us too: their months count nothing in the past either. */
   pauses?: Pause[];
   from: ClientFrom;
+  /** Kept from a file in the member's Google Drive (lib/gdrive): never named to the rest of Merlin, whatever is changed on it later. */
+  drive?: true;
   /** When it was added, and last changed (ISO). */
   at: string;
   changed?: string;
@@ -123,7 +125,7 @@ export interface MoneyBook {
   /** The last taps, for Undo (10 minutes each) and so a tap sent twice is done once. Never shown. */
   taps?: MoneyTap[];
   /** The keys of a day's taps, with no words in them: a request that comes again later is still one. Newest last. */
-  keys?: { k: string; at: string; id?: string }[];
+  keys?: { k: string; at: string; id?: string; drive?: true }[];
 }
 /** What was agreed about an open deal in Money. `saw`: what the deal itself said then, so what is typed on it later wins. */
 export interface Agreed {
@@ -144,6 +146,8 @@ export interface MoneyTap {
   made?: string;
   /** Taken back already: asked again, the answer is the same. */
   undone?: true;
+  /** About a draft from a file in Google Drive: it goes when Drive is disconnected. */
+  drive?: true;
 }
 
 /* ---------- one agreement, as a form sends it ---------- */
@@ -806,6 +810,8 @@ export interface SowDraft {
   file?: string;
   /** The member's own role in it ("Fractional CRO"), when the file names one and only one (lib/gdrive/role.ts, RN_GDRIVE). */
   role?: string;
+  /** Read from a file in the member's Google Drive (lib/gdrive). */
+  drive?: true;
   /** Null: the file does not say who the client is, and the first question asks. */
   name: string | null;
   site?: string;

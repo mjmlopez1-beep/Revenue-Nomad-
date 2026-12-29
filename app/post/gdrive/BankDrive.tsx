@@ -38,7 +38,7 @@ export function useBankDrive(on: boolean, v: api.CasesView | null, put: (r: api.
         continue;
       }
       if (room <= 0) continue;
-      const r = await api.save({ client: { name: f.name, ...(f.site ? { site: f.site } : {}) }, ...(f.role ? { role: f.role } : {}), ...(f.fn ? { fn: f.fn } : {}), ...(f.start ? { start: f.start } : {}), ...(f.end ? { end: f.end } : {}), at: nextQ(f) });
+      const r = await api.save({ client: { name: f.name, ...(f.site ? { site: f.site } : {}) }, ...(f.role ? { role: f.role } : {}), ...(f.fn ? { fn: f.fn } : {}), ...(f.start ? { start: f.start } : {}), ...(f.end ? { end: f.end } : {}), at: nextQ(f), draft: f.id });
       if (api.failed(r)) {
         say(r.error, true);
         break;
