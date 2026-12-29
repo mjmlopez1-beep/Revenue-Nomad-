@@ -20,6 +20,7 @@ import { EXAMPLE } from "./example";
 import { Flow, type Seed } from "./Flow";
 import { HID, hidden, ASK, DETAIL, docOf, gapSteps, lineOf, nameOf, type StepKey } from "./model";
 import { Ready } from "./Ready";
+import { RN_SIGNUP } from "@/lib/rnlink/model";
 import { Shot } from "./Shot";
 import { LinkFor, Note, PlanCard, UseIt } from "./Use";
 import "./cases.css";
@@ -94,6 +95,7 @@ export function CaseBank() {
     void api.lookRn().then((found) => (found ? load() : undefined));
   }, [v, load]);
   const [reading, setReading] = useState(false);
+  const [noRn, setNoRn] = useState(false);
   const fromRn = async () => {
     if (reading) return;
     setReading(true);
@@ -101,7 +103,8 @@ export function CaseBank() {
     if (api.failed(r)) toast(r.error, true);
     else {
       await load();
-      if (r.ids.length) go({ k: "made", ids: r.ids });
+      if (r.none) setNoRn(true);
+      else if (r.ids.length) go({ k: "made", ids: r.ids });
       else if (r.line) toast(r.line);
     }
     setReading(false);
@@ -174,7 +177,7 @@ export function CaseBank() {
         )}
       </>
     );
-  } else body = <Home v={v} full={full} sure={sure} setSure={setSure} ask={() => ask()} go={go} openRow={openRow} finish={finish} reload={load} say={toast} fromRn={() => void fromRn()} reading={reading} />;
+  } else body = <Home v={v} full={full} sure={sure} setSure={setSure} ask={() => ask()} go={go} openRow={openRow} finish={finish} reload={load} say={toast} fromRn={() => void fromRn()} reading={reading} noRn={noRn} />;
   return (
     <div className="cst">
       {body}
@@ -186,13 +189,24 @@ export function CaseBank() {
 /** The clients on their profile with no case study, in a line. */
 const onProfile = (n: string[]) => (n.length === 1 ? `${n[0]} is on your profile` : n.length === 2 ? `${n[0]} and ${n[1]} are on your profile` : `${n[0]} and ${n.length - 1} more clients are on your profile`);
 
-function Home({ v, full, sure, setSure, ask, go, openRow, finish, reload, say, fromRn, reading }: { fromRn: () => void; reading: boolean; v: api.CasesView; full: boolean; sure: string | null; setSure: (x: string | null) => void; ask: () => void; go: (x: Scr) => void; openRow: (r: api.CaseRow) => void; finish: (r: api.CaseRow) => void; reload: () => Promise<unknown>; say: (t: string, bad?: boolean) => void }) {
+function Home({ v, full, sure, setSure, ask, go, openRow, finish, reload, say, fromRn, reading, noRn }: { noRn: boolean; fromRn: () => void; reading: boolean; v: api.CasesView; full: boolean; sure: string | null; setSure: (x: string | null) => void; ask: () => void; go: (x: Scr) => void; openRow: (r: api.CaseRow) => void; finish: (r: api.CaseRow) => void; reload: () => Promise<unknown>; say: (t: string, bad?: boolean) => void }) {
   const [adding, setAdding] = useState(false);
   const free = v.can === "one";
   const waiting = asked.get();
   const got = waiting ? landed(v, waiting).filter((r) => r.at !== "ready").length : 0;
   const build = (app: App) => go({ k: "build", app });
-  const rn = v.rn ? (
+  const rn = noRn ? (
+    <section className="cst-card" data-way="no-profile" role="status">
+      <span className="cst-tab">Revenue Nomad</span>
+      <div>
+        <h2 className="cst-big">No Revenue Nomad profile uses this email</h2>
+        <p>{v.signIn}</p>
+        <a className="m-btn m-btn-secondary cst-b1 full" href={RN_SIGNUP} target="_blank" rel="noopener noreferrer">
+          <BrandLogo brand="revenue-nomad" size={24} named /> Create a profile
+        </a>
+      </div>
+    </section>
+  ) : v.rn ? (
     <section className="cst-card" data-way="reviews">
       <span className="cst-tab">{v.rn.reviews ? `${v.rn.reviews} ${v.rn.reviews === 1 ? "review" : "reviews"}` : "One tap"}</span>
       <div>
@@ -262,7 +276,7 @@ function Home({ v, full, sure, setSure, ask, go, openRow, finish, reload, say, f
   const going = v.cases.filter((r) => r.at === "going" && !r.locked);
   const done = v.cases.filter((r) => r.at !== "going" || r.locked);
   const left = v.clients.filter((x) => !x.caseId);
-  const side = going.length || (left.length && !free) || got || full || v.rn;
+  const side = going.length || (left.length && !free) || got || full || v.rn || noRn;
   return (
     <div data-bank>
       <div className="cst-hd">

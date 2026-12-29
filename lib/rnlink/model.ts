@@ -501,6 +501,8 @@ export interface RnLinkWire {
  */
 export const rnFound = (w: RnLinkWire | null | undefined): w is RnLinkWire & { review: Review } => !!w?.on && w.status === "found" && !w.linked && !!w.review;
 /** The tile's line while rnFound. */
+/** Where someone with no profile makes one. */
+export const RN_SIGNUP = "https://www.revenuenomad.com/signup";
 export const RN_FOUND_LINE = "Merlin found your profile. Check it and add it.";
 
 /** Every word the cards and the review show (CLAUDE.md: short cards, no em dashes, name the subject). */

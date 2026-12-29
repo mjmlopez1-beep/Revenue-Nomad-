@@ -18,6 +18,7 @@ import { loadSeed, loadState, tableInternals as T, type Member, type Seed, type 
 import { createHash } from "node:crypto";
 import { rnLinkOn } from "../rnlink/client";
 import { coFold } from "../rnlink/model";
+import { covered } from "../policy/agree";
 import { FUNCTIONS, currentValue } from "../tableFields";
 import { EvidenceProblem, asReviewed, caseParts, companyIdOf, evidenceOpen, reviewOf, usable } from "../evidence/store";
 import { clientLabelOf } from "../evidence/draft";
@@ -69,16 +70,18 @@ export const mayMake = (s: State, memberId: string, nowMs: number, origin?: stri
 export const roomOf = (s: State, memberId: string, nowMs: number) => (planOf(s, memberId, nowMs) === "all" ? EVIDENCE_LIMITS.cases : 1);
 /** The member's own Revenue Nomad profile (their sign-in email's), while it shows a client or a review Merlin has not used. */
 export interface RnOffer {
+  /** Merlin has not looked for a profile, and looks only when they tap (a member from before Privacy 1.8). */
+  ask?: true;
   /** How many reviews are on it. Null: not known. */
   reviews: number | null;
   clients: string[];
 }
 /** A client's name as State.rnlink keeps it: scrambled, enough to know it again. */
 export const clientKey = (name: string) => createHash("sha256").update(`rn-client:${coFold(name)}`).digest("base64url").slice(0, 16);
-function rnOffer(s: State, memberId: string): RnOffer | "ask" | null {
+function rnOffer(s: State, memberId: string): RnOffer | "look" | null {
   if (!rnLinkOn()) return null;
   const r = s.rnlink?.[memberId];
-  if (!r?.at) return "ask";
+  if (!r?.at) return covered(s, memberId) ? "look" : { ask: true, reviews: null, clients: [] };
   if (!r.found || r.mine || !r.data?.profileUrl) return null;
   const had = new Set([...(r.read?.seen ?? []), ...mineOf(s, memberId).map((c) => clientKey(c.clientName ?? ""))]);
   const on = r.data.engagements.filter((e) => !e.anon && !!e.company);
@@ -129,9 +132,11 @@ export interface CasesView {
   clients: PastClient[];
   me: PaperMe & { email: string; title: string };
   booking: string;
+  /** The email they sign in with: the one Merlin asks Revenue Nomad about. */
+  signIn: string;
   /** "Use my Revenue Nomad reviews" (lib/evidence/fromRn.ts). Absent: nothing there to use. */
   rn?: RnOffer;
-  /** Merlin has not looked for their profile yet: the page asks (GET /api/rnlink), which looks only where the policy says it may. */
+  /** Merlin has not looked for their profile yet: a member Privacy 1.8 covers, so the page asks (GET /api/rnlink). */
   rnAsk?: true;
   limit: number;
   now: string;
@@ -190,7 +195,8 @@ export async function listCases(token: string | null, o: { origin?: string } = {
     clients: clientsIn(seed, s, me),
     me: who,
     booking: bookingOf(s, me.id),
-    ...(offer === "ask" ? { rnAsk: true as const } : offer && (can === "all" || !mine.length) ? { rn: offer } : {}),
+    signIn: me.email ?? "",
+    ...(offer === "look" ? { rnAsk: true as const } : offer && (can === "all" || !mine.length) ? { rn: offer } : {}),
     limit: EVIDENCE_LIMITS.cases,
     now: iso(nowMs),
   };

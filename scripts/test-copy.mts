@@ -196,7 +196,7 @@ console.log('\n4. "Merlin" speaks in the app, not "Revenue Nomad" or "we"');
 // tab, "Linked to Revenue Nomad", the member's own badge ("Revenue Nomad Elite"), what came "from Revenue Nomad", and the
 // admin tile "Revenue Nomad link". Merlin still speaks.
 // "Use my Revenue Nomad reviews" (the two-page case studies, lib/evidence/fromRn.ts) names where the member's reviews are.
-const RN_OK = /Merlin from Revenue Nomad|Revenue Nomad member|Revenue Nomad profile|^Revenue Nomad$|Linked to Revenue Nomad|^Revenue Nomad \$\{|(?:from|on) Revenue Nomad\b|Revenue Nomad link|^Use my Revenue Nomad reviews$/;
+const RN_OK = /Merlin from Revenue Nomad|Revenue Nomad member|Revenue Nomad profile|^Revenue Nomad$|Linked to Revenue Nomad|^Revenue Nomad \$\{|(?:from|on) Revenue Nomad\b|Revenue Nomad link|^Use my Revenue Nomad reviews$|^No Revenue Nomad profile uses this email$/;
 const rn = scan([...APP, ...RNLINK], /Revenue Nomad/, (w) => RN_OK.test(w));
 check('"Revenue Nomad" in the app only as a source or the network members published on', rn.length === 0, rn);
 // Merlin's own system lines never say "we": "We couldn't reach Merlin", "We'll email you", "Tell us".

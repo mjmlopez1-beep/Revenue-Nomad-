@@ -34,7 +34,7 @@ export const name = (id: string, named: boolean) => post<CaseRow>({ op: "name", 
 export const remove = (id: string) => post<{ ok: true }>({ op: "remove", id });
 export const booking = (url: string, email: string) => post<{ booking: string; email: string }>({ op: "booking", url, email });
 /** Reads their Revenue Nomad profile, because they tapped. */
-export const reviews = () => post<{ ids: string[]; line: string | null }>({ op: "reviews" });
+export const reviews = () => post<{ ids: string[]; line: string | null; none?: true }>({ op: "reviews" });
 /** Has Merlin found their profile? True when it just did. */
 export const lookRn = async () => {
   try {

@@ -39,8 +39,15 @@ const rnEnv = () => ({ RN_PLATFORM: "1", REVENUE_NOMAD_API_KEY: "0123456789abcde
 
 /* The client's own website, on this machine. */
 const asked: string[] = [];
+const looked: string[] = [];
+let rnVera = false;
 const site = createServer((req, res) => {
   asked.push(`${req.headers.host} ${req.url}`);
+  if (req.url?.startsWith("/api/v1/integrations/operators/lookup")) {
+    looked.push(decodeURIComponent(req.url));
+    const op = /email=vera/.test(decodeURIComponent(req.url)) && rnVera ? { found: true, profile: { profile_url: "https://revenuenomad.com/operators/dana-made-up" }, engagements: RN_JOBS.map((j) => ({ company: j.company_name, role: j.role_held, start_date: j.start_date, end_date: j.end_date, is_current: false })), review_summary: { count: 2 } } : null;
+    return void res.writeHead(op ? 200 : 404, { "content-type": "application/json" }).end(JSON.stringify(op ?? { message: "not found" }));
+  }
   if (req.url?.startsWith("/operators/")) return void res.writeHead(200, { "content-type": "text/html" }).end(RN_PAGE());
   if (req.url === "/robots.txt") return void res.writeHead(404).end();
   if (req.url === "/icon.svg") return void res.writeHead(200, { "content-type": "image/svg+xml" }).end(Buffer.from(LOGO.split(",")[1], "base64"));
@@ -72,6 +79,7 @@ const P3 = await import("../lib/proposals/p3/server");
 const { docAsPrinted } = await import("../lib/evidence/printed");
 const R = await import("../app/api/cases/route");
 const PDF = await import("../app/api/cases/pdf/route");
+const { POLICY } = await import("../lib/policy/core");
 const { CASE_LIMITS } = await import("../lib/cases/types");
 const V = tok("vera");
 const NOW = Date.now();
@@ -318,7 +326,14 @@ async function fromProfile() {
   const D = tok("dana");
   const view = async (id = "dana") => S.listCases(tok(id), {}, NOW);
   const link = async (id: string, rec: unknown) => T.tableInternals.mutate((s) => void ((s.rnlink ??= {})[`mem_${id}`] = rec as never));
-  check("not looked for yet: the page is told to ask, and offers nothing", (await view()).rnAsk === true && !(await view()).rn);
+  const asks = () => looked.length;
+  const old1 = await view();
+  check("a member from before Privacy 1.8 nobody looked up: the card with no count and no client, and nothing is looked up", json(old1.rn) === json({ ask: true, reviews: null, clients: [] }) && !old1.rnAsk && asks() === 0, old1.rn);
+  await T.tableInternals.mutate((s) => void (delete s.evidence!.mem_free));
+  const t1 = await call(R.POST, { op: "reviews" }, "free");
+  check("their tap asks with the sign-in email alone; none found says so, and the card is gone", t1.j.none === true && asks() === 1 && /email=free\.pulserig/.test(looked[0]) && !(await view("free")).rn, [t1, looked]);
+  await T.tableInternals.mutate((s) => void (((s.grow ??= {} as never).agreed ??= {}).mem_dana = { v: POLICY.version, at: new Date(NOW).toISOString(), how: "join", google: [] }));
+  check("one Privacy 1.8 covers: the page is told to ask, and offers nothing until then", (await view()).rnAsk === true && !(await view()).rn);
   await link("dana", { at: new Date(NOW).toISOString(), found: false });
   check("no profile: nothing is offered", !(await view()).rn && !(await view()).rnAsk);
   await link("dana", { ...rnRec(), mine: true });
@@ -360,6 +375,10 @@ async function fromProfile() {
   const fv = await view("free");
   check("Free makes one, the one that says the most, and is offered no second", (f.j.ids as string[])?.length === 1 && fv.cases.length === 1 && fv.cases[0].at === "ready" && !fv.rn, [f, fv.cases.map((c) => c.c.clientName)]);
   check("  a second read is refused", (await call(R.POST, { op: "reviews" }, "free")).status === 403);
+  rnVera = true;
+  const had = (await view("vera")).cases.length;
+  const t2 = await call(R.POST, { op: "reviews" }, "vera");
+  check("a member from before Privacy 1.8 with a profile: one tap looks it up and makes the pages", (t2.j.ids as string[])?.length === 3 && looked.length === 2 && (await view("vera")).cases.length === had + 3 && !(await view("vera")).rn, [t2, looked]);
   check("signed out, nothing is read", (await call(R.POST, { op: "reviews" })).status === 401);
 }
 
@@ -372,7 +391,7 @@ async function served() {
   const shots = shotsDir();
   for (const width of [390, 1440]) {
     const sdir = newDir(`cases-${width}`);
-    writeData(sdir, { flags: { rnSignIn: true }, rnlink: { mem_dana: rnRec() } });
+    writeData(sdir, { flags: { rnSignIn: true }, rnlink: { mem_dana: rnRec(), mem_vera: { at: new Date().toISOString(), found: false }, mem_free: { at: new Date().toISOString(), found: false } } });
     const phone = width === 390;
     const app = await startApp(port, sdir, 0, { ...rnEnv(), RN_CASES: "1", RN_PROPOSALS: "on", RN_ABOUT_TEST_PORT: SITE, RN_PROPOSALS3: "on", NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --require ${dnsFile}`.trim() });
     const browser = await pw.chromium.launch();
@@ -650,6 +669,22 @@ async function served() {
       await d.getByRole("button", { name: "Save both" }).click();
       await d.getByText("Your pages show dana@whitfield.example").waitFor();
       await dshot("31-email-on-the-page");
+      // A member nobody looked up: Merlin asks Revenue Nomad only when they tap.
+      const had = looked.length;
+      await dc.addCookies([{ name: "rn_table", value: tok("admin"), url: app.base }]);
+      await d.goto(`${app.base}/?p=evidence`);
+      await d.locator('[data-way="reviews"]').waitFor({ timeout: 40_000 });
+      const ask = await d.locator('[data-way="reviews"]').innerText();
+      check("not looked up yet: the same card, no count and no client", /Use my Revenue Nomad reviews/.test(ask) && !/\d|on your profile/.test(ask) && looked.length === had, [ask, looked.slice(had)]);
+      await dshot("32-start-not-looked-up");
+      await d.locator("[data-reviews]").click();
+      await d.locator('[data-way="no-profile"]').waitFor({ timeout: 30_000 });
+      check("  tapped, with none found: it says so, with the way to make one", looked.length === had + 1 && /admin-pulserig@example\.com/.test(await d.locator('[data-way="no-profile"]').innerText()) && /revenuenomad\.com\/signup/.test((await d.locator('[data-way="no-profile"] a').getAttribute("href")) ?? ""));
+      await dshot("33-no-profile");
+      await d.reload();
+      await d.locator("[data-start]").waitFor({ timeout: 40_000 });
+      await d.waitForTimeout(1500);
+      check("  and afterwards the card is gone", (await d.locator('[data-way="reviews"], [data-way="no-profile"]').count()) === 0);
       await d.close();
       check(`no page error at ${width}`, !errs.length, errs);
     } catch (e) {

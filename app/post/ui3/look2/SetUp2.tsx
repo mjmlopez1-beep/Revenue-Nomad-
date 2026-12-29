@@ -5,6 +5,7 @@
  * their Revenue Nomad profile, and the case studies they send by private link (where Evidence Bank is open to them). Any one works alone.
  * A member with no Revenue Nomad profile makes one there, in a new tab, and this page finds it by their sign-in email and nothing else.
  */
+import { RN_SIGNUP } from "@/lib/rnlink/model";
 import { useEffect, useRef, useState } from "react";
 import { BrandLogo } from "../../../ui/BrandLogo";
 import { useToast } from "../../../ui/shared";
@@ -17,9 +18,6 @@ import { openSettings } from "../../settings/at";
 import { useApp } from "../../shell/pages";
 import { Ic } from "../icons";
 import { ALERT_ROW, AskFunction, OwnFirm, SiteForm, ask, useAddProfile, type Refused } from "../Looking";
-
-/** Where a fractional makes a Revenue Nomad profile. */
-export const RN_SIGNUP = "https://www.revenuenomad.com/signup";
 
 export function SetUp2({ view, set, none }: { view: LookingView; set: (v: LookingView) => void; /** Nobody has looked yet: this is the page. */ none: boolean }) {
   const c = useApp();

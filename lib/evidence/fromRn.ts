@@ -41,6 +41,8 @@ export interface RnReadResult {
   ids: string[];
   /** What to say when there are none. */
   line: string | null;
+  /** Looked up, and no profile has the email they sign in with. */
+  none?: true;
 }
 
 const keyOf = (id: string) => createHash("sha256").update(`rn-job:${id}`).digest("base64url").slice(0, 16);
@@ -104,8 +106,8 @@ export async function readFromRn(token: string | null, o: { origin?: string } = 
   const w = await rnLinkFor(token, { again: !s0.rnlink?.[me.id]?.at, nowMs });
   const s1 = await loadState();
   const rec = s1.rnlink?.[me.id];
-  if (!rec?.at) return { ids: [], line: w?.status === "later" || w?.status === "ask" ? RN_READ_WORDS.later : RN_READ_WORDS.none };
-  if (!rec.found || rec.mine || !rec.data?.profileUrl) return { ids: [], line: RN_READ_WORDS.none };
+  if (!rec?.at) return { ids: [], ...(w?.status === "none" ? { none: true as const } : {}), line: w?.status === "later" || w?.status === "ask" ? RN_READ_WORDS.later : RN_READ_WORDS.none };
+  if (!rec.found || rec.mine || !rec.data?.profileUrl) return { ids: [], ...(rec.found ? {} : { none: true as const }), line: RN_READ_WORDS.none };
   const page = await readProfilePage(rec.data.profileUrl);
   if (page.outcome === "later") return { ids: [], line: RN_READ_WORDS.later };
   const first = (s1.profiles[me.id]?.displayName || me.name).trim().split(/\s+/)[0] ?? "";
