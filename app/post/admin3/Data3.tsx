@@ -23,6 +23,7 @@ import { copyText } from "../hooks";
 import { RunAsk, SENDS, nextText, useJobs, when } from "../AdminJobs";
 import { Review } from "../Credits";
 import { Ic, type IconName } from "../ui3/icons";
+import { SenderGone } from "./Pages3";
 import { SellsTest } from "./SellsTest";
 import { Fold, Bar, Head, Line, Tab, What } from "./Portal3";
 
@@ -376,6 +377,7 @@ export function Data({ view, stats, report, refresh }: { view: View; stats: Admi
       {report ? <Full d={report.data} /> : null}
       {view.me?.visitorsAdmin ? <Looking /> : null}
       {view.me?.sellsTest ? <SellsTest /> : null}
+      <SenderGone />
     </>
   );
 }

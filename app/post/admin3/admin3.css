@@ -414,3 +414,7 @@ a.a3-fx:hover b { text-decoration: underline; }
   .a3-jr li > :nth-child(2) { grid-area: 2/1/auto/-1; }
   .a3-pct.a3-lad .a3-fr { grid-template-columns: minmax(0,1fr) auto; min-height: 52px; }
 }
+.a3-sf { display: grid; gap: 6px; margin-top: 14px; color: var(--mut); }
+.a3-sf input { height: 48px; padding: 0 14px; border: 1px solid var(--line2); border-radius: 12px; background: #fff; color: var(--ink); min-width: 0; width: 100%; max-width: 420px; }
+.a3-sf ~ .a3-acts { margin-top: 14px; }
+.a3-sf input:focus-visible { outline: 2px solid var(--ink); }
