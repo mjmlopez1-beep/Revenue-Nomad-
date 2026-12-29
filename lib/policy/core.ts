@@ -36,7 +36,7 @@ export const POLICY = {
   /** The day this version was released, and the day people who join agree to it from. The one date to set, in the commit that ships it. Never a day still to come, but for tomorrow while `live` is false: a release can pass midnight UTC (scripts/test-legal.mts). */
   released: RELEASED,
   /** False until the release is live. While it is, scripts/test-legal.mts fails once `released` is more than a day old. True in the next commit after. */
-  live: false as boolean,
+  live: true as boolean,
   /** The day it starts for members who joined before, counted from the release. */
   starts: startOf(RELEASED),
   before: { version: "1.7", effective: "2026-12-15" },
