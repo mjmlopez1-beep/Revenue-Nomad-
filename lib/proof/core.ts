@@ -34,6 +34,7 @@ export function dropPub(s: S, memberId: string, caseId: string): void {
   if (!b || !p) return;
   giveUp(b, p.slug);
   b.pages = b.pages.filter((x) => x !== p);
+  if (!b.pages.length) delete b.home;
 }
 /** Account closure: every page and what they were made of. Only the scrambled address stays, so nobody else is given it. */
 export function forgetProof(s: S, memberId: string): void {

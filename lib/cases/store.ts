@@ -34,6 +34,7 @@ import { cleanStudy, month, quoteOf, words } from "./clean";
 import { compose, gapsOf } from "./compose";
 import { hideInDrafts } from "./hide";
 import { nameTyped, readyToName } from "./named";
+import { dropPub, hidePub } from "../proof/core";
 import { paperOf, type PaperBlockData, type PaperDoc, type PaperIn, type PaperMe } from "./paper";
 import type { CaseStudy, Gap } from "./types";
 
@@ -48,10 +49,10 @@ export const FREE_ONE = () => `Free members make one case study. Make more on ${
 /* ---------- who may ---------- */
 
 /** "all" with Evidence Bank open, "one" on Free. */
-const planOf = (s: State, memberId: string, nowMs: number): "all" | "one" => (evidenceOpen(s, memberId, nowMs) ? "all" : "one");
-const mineOf = (s: State, memberId: string): EvidenceCase[] => s.evidence?.[memberId] ?? [];
+export const planOf = (s: State, memberId: string, nowMs: number): "all" | "one" => (evidenceOpen(s, memberId, nowMs) ? "all" : "one");
+export const mineOf = (s: State, memberId: string): EvidenceCase[] => s.evidence?.[memberId] ?? [];
 /** The one case a Free member works on: the first they made. */
-const freeCase = (mine: EvidenceCase[]) => [...mine].sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];
+export const freeCase = (mine: EvidenceCase[]) => [...mine].sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];
 function gate(s: State, memberId: string, id: string, nowMs: number, origin?: string): void {
   if (planOf(s, memberId, nowMs) === "all") return;
   const mine = mineOf(s, memberId);
@@ -323,6 +324,7 @@ export async function saveStudy(token: string | null, p: Record<string, unknown>
       const other = !!was?.clientNamed && !!was.clientName && was.clientName !== c.clientName;
       if (other) for (const l of s.caseShare?.[me.id] ?? []) if (l.caseId === id) hideOne(s, l, was.clientName, true, nowMs);
       if (other) hideInDrafts(s.proposals, me.id, id, was);
+      if (was && was.clientName !== c.clientName) dropPub(s, me.id, id);
       nameTyped(seed, s, me.id, was, c, nowMs);
       return rowOf(s, me.id, c, false, nowMs);
     }
@@ -387,6 +389,7 @@ export async function nameClient(token: string | null, idRaw: unknown, named: bo
     });
     if (!named) for (const l of s.caseShare?.[me.id] ?? []) if (l.caseId === id) hideOne(s, l, c.clientName, was, nowMs);
     if (!named) hideInDrafts(s.proposals, me.id, id, c);
+    if (!named) hidePub(s, me.id, id);
     nameTyped(seed, s, me.id, old, c, nowMs);
     return { row: rowOf(s, me.id, c, false, nowMs), site: named && !c.page?.brand ? domainOf(c.clientSite ?? "") : null };
   });
@@ -414,6 +417,7 @@ export async function removeStudy(token: string | null, idRaw: unknown): Promise
     mine.splice(k, 1);
     if (!mine.length) delete s.evidence![me.id];
     if (s.caseShare?.[me.id]) s.caseShare[me.id] = s.caseShare[me.id].filter((l) => l.caseId !== idRaw);
+    dropPub(s, me.id, String(idRaw));
     return { ok: true as const };
   });
 }
@@ -471,7 +475,7 @@ export function blockFor(seed: Seed, s: State, memberId: string, id: string): Pa
 }
 
 /** A picture the member's own browser made as a PNG, at most 400 KB, or nothing. */
-function pngOf(x: unknown): Uint8Array | null {
+export function pngOf(x: unknown): Uint8Array | null {
   const m = typeof x === "string" && x.length < 560_000 ? /^data:image\/png;base64,([A-Za-z0-9+/]+=*)$/.exec(x) : null;
   const b = m ? Buffer.from(m[1], "base64") : null;
   return b && b.length > 60 && b.readUInt32BE(0) === 0x89504e47 && b.readUInt32BE(16) <= 1200 && b.readUInt32BE(20) <= 1200 ? new Uint8Array(b) : null;

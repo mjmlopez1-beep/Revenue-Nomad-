@@ -58,10 +58,31 @@ export interface CasePub {
   snap: EvidenceCase;
 }
 
+/** What clients said on the member's own Revenue Nomad profile, kept only while they show it here (./nomad.ts). */
+export interface NomadKeep {
+  url: string;
+  count: number;
+  /** `co`: the client it is about, so a client the member hides takes theirs along. Never shown. */
+  quotes: { text: string; by: string; title: string; co: string }[];
+  /** Last read. */
+  at: string;
+}
+/** The Proof page: every public case study on one page. */
+export interface HomePub {
+  on: boolean;
+  at: string;
+  upAt: string;
+  /** Written by the member. Without them, Merlin's own (./seam.ts pitchOf, askOf). */
+  head?: string;
+  rn?: NomadKeep;
+  held?: true;
+}
+
 export interface ProofBook {
   /** /proof/<slug>: fixed at the first publish. */
   slug?: string;
   company?: Company;
+  home?: HomePub;
   pages: CasePub[];
   /** Case study addresses given up (./address.ts spent). */
   spent: string[];
@@ -89,4 +110,4 @@ export interface ProofState {
   reports: ProofReport[];
 }
 
-export const PROOF_LIMITS = { name: 60, logo: 90_000, reports: 500 } as const;
+export const PROOF_LIMITS = { name: 60, head: 90, logo: 90_000, reports: 500, rn: 2 } as const;

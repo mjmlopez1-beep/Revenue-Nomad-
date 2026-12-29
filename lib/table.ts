@@ -228,6 +228,8 @@ import { slugOf } from "./paths/match";
 import { forgetMember as forgetRoutes, type RouteStats, type RoutesState } from "./paths/plan";
 import { forgetCompanyEvidence, forgetMemberEvidence, mergeCompanyEvidence, type EvidenceState } from "./evidence/types";
 import { forgetMemberShares, type CaseShareState } from "./caseShare/types";
+import { forgetProof, moveCompany as moveProofCompany } from "./proof/core";
+import type { ProofState } from "./proof/types";
 import { forgetCompanyPulse, forgetMemberPulse, mergeCompanyPulse, settleRestored, type PulseState } from "./pulse/types";
 import { forgetCompanyWins, forgetMemberWins, mergeCompanyWins, type WinsState } from "./wins/types";
 import { creditsMeterOf, meterBell, type BuyCtx, type CreditsMeter, type MeterBellMark } from "./creditsMeter";
@@ -1186,6 +1188,11 @@ export interface State extends MessagingState {
    * another member's view or the admin export; account closure's purge deletes them.
    */
   caseShare?: CaseShareState;
+  /**
+   * Public case study pages (lib/proof, RN_CASE_PAGES): each member's company, what they published and as it was then, and the
+   * reasons and dates of reports. The member's alone: never in another member's view or the admin export; account closure deletes it.
+   */
+  proof?: ProofState;
   /**
    * The record of wins (lib/wins, RN_PULSE_WINS): each member's wins by client, facts only. The member's alone: never in
    * another member's view, the admin portal or the export; account closure's purge deletes them.
@@ -4491,7 +4498,7 @@ const FRESH_QUIET = new Set([
   "follows", "signals", "seen", "ips", "digest", "schedule", "radar", "about", "websites", "lockedViews", "firstOpen", "visitDays", "zones",
   "pipeline", "money", "companyNotes", "personDrafts", "inbox", "alertLog", "alertPrefs", "alertWatch", "workflows", "moves", "voice", "setupDrafts",
   "aiDrafts", "workflowAi", "aiUsage", "messageAi", "evidenceAi", "auditAi", "actnow", "outbox", "routes", "routeStats", "proposals", "documents", "myTemplates",
-  "memberSignatures", "evidence", "caseShare", "wins", "pulse", "sentLinks", "fixLog", "findMisses", "signins", "signinWaits", "seatAsk", "emailGrants", "tokens", "leadersRun",
+  "memberSignatures", "evidence", "caseShare", "proof", "wins", "pulse", "sentLinks", "fixLog", "findMisses", "signins", "signinWaits", "seatAsk", "emailGrants", "tokens", "leadersRun",
   "leadersDaily", "ownSitesJob", "sells2Job", "starterJob", "claimPilot", "connector", "integrations", "inviteJoins", "verifications", "confirms", "fixes", "n", "at",
   "firstAt", "hist", "rises", "granola", "granolaApp", "clay", "clayApp", "clayFound", "clayCounts", "fathom", "messageReports", "funding", "headcount",
   "leaderDepartures", "leaderArrivals", "salesBuild", "teamBuild", "careerRoles", "siteFacts", "sells2", "namesOffIds", "leaderReports", "seatInvites", "needReports", "pe", "sellers", "deptHeadcount", "deptHeadcountRun",
@@ -8417,7 +8424,7 @@ const NOBODY_BLIND = new Set([
   // Each member's own, read for their own Me and pages only: their contacts and files (Google, LinkedIn), their routes,
   // their drafts and what AI wrote for them, their messages, proposals, documents, templates, signature, evidence and peers.
   "network", "paths", "routes", "routeStats", "setupDrafts", "aiDrafts", "workflowAi", "aiUsage", "messageAi", "evidenceAi", "auditAi", "actnow", "outbox",
-  "conversations", "blocks", "messageReports", "proposals", "documents", "myTemplates", "memberSignatures", "evidence", "caseShare", "wins", "pulse", "peers", "close", "grow", "sentLinks",
+  "conversations", "blocks", "messageReports", "proposals", "documents", "myTemplates", "memberSignatures", "evidence", "caseShare", "proof", "wins", "pulse", "peers", "close", "grow", "sentLinks",
   // Pods (lib/pods): members' own groups, sharing and threads. No record reads them.
   "pods",
   // The background jobs' run records and the month's paid calls (lib/worker/runs.ts, Data operations and the spend brakes):
@@ -14942,6 +14949,7 @@ export async function perform(
                 for (const bag of [s.values, s.unlocks, s.verifications] as Record<string, unknown>[]) for (const vk of Object.keys(bag)) if (owns(vk, co)) delete bag[vk];
                 forgetCompanyNotes(s.companyNotes, co);
                 forgetCompanyEvidence(s.evidence, co);
+                moveProofCompany(s, co, null);
                 forgetCompanyWins(s.wins, co);
                 forgetCompanyPulse(s.pulse, co);
                 for (const [m, ids] of Object.entries(s.follows)) if (ids.includes(co)) s.follows[m] = ids.filter((id) => id !== co);
@@ -15838,7 +15846,7 @@ export async function exportState(): Promise<Omit<State, "benchRates"> & { bench
   // A member's set-up draft (it can name their clients) and their saved proposal blocks and templates are theirs alone too.
   // Money (lib/moneyStore.ts: who pays them, how much and until when) is theirs alone as well.
   // Remove my name requests (the name and email someone typed, the confirmation links) are worked in Pilot metrics and never leave.
-  const { signins: _signins, signinWaits: _signinWaits, seatAsk: _seatAsk, emailGrants: _emailGrants, network: _network, voice: _voice, companyNotes: _companyNotes, personDrafts: _personDrafts, moves: _moves, paths: _paths, routes: _routes, pipeline: _pipeline, proposals: _proposals, documents: _documents, myTemplates: _myTemplates, memberSignatures: _memberSignatures, aiDrafts: _aiDrafts, workflowAi: _workflowAi, aiUsage: _aiUsage, peers: _peers, close: _close, granola: _granola, granolaApp: _granolaApp, clay: _clay, clayApp: _clayApp, clayFound: _clayFound, clayCounts: _clayCounts, fathom: _fathom, evidence: _evidence, evidenceAi: _evidenceAi, caseShare: _caseShare, wins: _wins, pulse: _pulse, auditAi: _auditAi, messageAi: _messageAi, inbox: _inbox, alertWatch: _alertWatch, outbox: _outbox, actnow: _actnow, forgets: _forgets, zones: _zones, setupDrafts: _setupDrafts, p3lib: _p3lib, money: _money, pods: _pods, ...rest } = s as State & { paths?: unknown; granola?: unknown; granolaApp?: unknown; clay?: unknown; clayApp?: unknown; clayFound?: unknown; clayCounts?: unknown; fathom?: unknown; outbox?: unknown }; // eslint-disable-line @typescript-eslint/no-unused-vars
+  const { signins: _signins, signinWaits: _signinWaits, seatAsk: _seatAsk, emailGrants: _emailGrants, network: _network, voice: _voice, companyNotes: _companyNotes, personDrafts: _personDrafts, moves: _moves, paths: _paths, routes: _routes, pipeline: _pipeline, proposals: _proposals, documents: _documents, myTemplates: _myTemplates, memberSignatures: _memberSignatures, aiDrafts: _aiDrafts, workflowAi: _workflowAi, aiUsage: _aiUsage, peers: _peers, close: _close, granola: _granola, granolaApp: _granolaApp, clay: _clay, clayApp: _clayApp, clayFound: _clayFound, clayCounts: _clayCounts, fathom: _fathom, evidence: _evidence, evidenceAi: _evidenceAi, caseShare: _caseShare, proof: _proof, wins: _wins, pulse: _pulse, auditAi: _auditAi, messageAi: _messageAi, inbox: _inbox, alertWatch: _alertWatch, outbox: _outbox, actnow: _actnow, forgets: _forgets, zones: _zones, setupDrafts: _setupDrafts, p3lib: _p3lib, money: _money, pods: _pods, ...rest } = s as State & { paths?: unknown; granola?: unknown; granolaApp?: unknown; clay?: unknown; clayApp?: unknown; clayFound?: unknown; clayCounts?: unknown; fathom?: unknown; outbox?: unknown }; // eslint-disable-line @typescript-eslint/no-unused-vars
   // Peers: who passed what to whom, teams and circles stay; what members wrote in them (a pass's note, a team's draft, a circle post) does not.
   const peers = s.peers && {
     ...s.peers,
@@ -15980,6 +15988,8 @@ function purgeMember(s: State, seed: Seed, id: string, nowIso: string): { member
   del(s.evidenceAi);
   // Their case study links (lib/caseShare): every link and what its page saw.
   forgetMemberShares(s.caseShare, id);
+  // Their public pages (lib/proof): every page, their company, and the reports about them.
+  forgetProof(s, id);
   // Their record of wins (lib/wins).
   forgetMemberWins(s.wins, id);
   // Their weekly pulse (lib/pulse): the clients, who got the email, the weeks.
@@ -19035,6 +19045,7 @@ function foldCompanies(s: State, seed: Seed, emptied: Map<string, string>, now: 
     dropFiled(s, from, filed);
     mergeCompanyNotes(s.companyNotes, from, to);
     mergeCompanyEvidence(s.evidence, from, to);
+    moveProofCompany(s, from, to);
     mergeCompanyWins(s.wins, from, to);
     mergeCompanyPulse(s.pulse, from, to);
     for (const [m, ids] of Object.entries(readOf(s.follows))) if (ids.includes(from)) s.follows[m] = [...new Set(ids.map((x) => (x === from ? to : x)))];

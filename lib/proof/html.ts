@@ -13,15 +13,21 @@ export const esc = (x: string) => x.replace(/&/g, "&amp;").replace(/</g, "&lt;")
 export const inScript = (x: unknown) => JSON.stringify(x).replace(/</g, "\\u003c").replace(/\u2028|\u2029/g, " ");
 const safeHref = (x: string) => (/^(https?:\/\/|mailto:|\/)/i.test(x) ? x : "#");
 
+export interface Talk {
+  action: string;
+  /** Says when the page was made, so a form sent by a program at once is told apart (./leads.ts). */
+  stamp: string;
+}
 export interface PageAsk {
   /** This page's own address and what it leads to. */
   url: string;
-  talk: string;
+  /** Where the Talk form is sent. Absent on Free: the page leads to the member's own website instead. */
+  talk?: Talk;
   pdf: string;
   /** The Proof page, once it is on. */
   all?: string;
   report?: string;
-  /** Written by the member for the band; suggested without. */
+  /** Written by the member for the band, or suggested. */
   pitch: string;
   published: string;
   updated: string;
@@ -80,6 +86,24 @@ export function bars(rows: SeamRow[], big: boolean, tile = false): string {
     .join("");
 }
 
+/* ---------- what every page ends with ---------- */
+
+export const talkButton = (o: Own, t?: Talk) => (t ? `<a class="bt" data-m="talk" href="#talk">Talk to ${esc(o.me.first)}</a>` : "");
+export const siteButton = (o: Own, home?: boolean) => (o.company?.site && !home ? `<a class="bt" data-m="site" href="https://${esc(o.company.site)}">Visit ${esc(o.company.site)}</a>` : "");
+/** On every page, on every plan. One plain link, nofollow: a link in a template's foot is not a vote (Google calls it link spam). */
+export const POWERED = { text: "Powered by Merlin, a Revenue Nomad product", href: "https://www.revenuenomad.com" } as const;
+export const footOf = (when: string, report?: string) =>
+  `<footer class="ft"><span class="g">${esc(when)}</span><a class="fl" href="${POWERED.href}" rel="nofollow noopener">${POWERED.text}</a>${report ? `<a class="fl" href="${esc(report)}" rel="nofollow">Report this page</a>` : ""}</footer>`;
+/**
+ * The form behind "Talk to Vera": over the page, opened by its own address (#talk), so it needs no script. It says who gets it.
+ * `web` is a field no person sees: what fills it in is a program.
+ */
+export function talkForm(o: Own, t: Talk, had: { name?: string; email?: string; note?: string; bad?: string } = {}): string {
+  const e = esc;
+  const to = o.company ? `${o.me.name}, ${o.company.name}` : o.me.name;
+  return `<div class="mpf mpt" id="talk" role="dialog" aria-modal="true" aria-labelledby="mpt-h" lang="en"><a class="tx" href="#" tabindex="-1" aria-label="Close"></a><form class="tf" method="post" action="${e(t.action)}" style="${ownVars(o)}"><a class="tc" href="#" aria-label="Close">×</a><h2 class="h h2" id="mpt-h">Talk to ${e(o.me.first)}</h2>${had.bad ? `<p class="tb" role="alert">${e(had.bad)}</p>` : ""}<label class="tl1">Your name<input class="ti1" name="name" autocomplete="name" required maxlength="80" value="${e(had.name ?? "")}"></label><label class="tl1">Your work email<input class="ti1" type="email" name="email" autocomplete="email" required maxlength="160" value="${e(had.email ?? "")}"></label><label class="tl1">What you need help with (optional)<input class="ti1" name="note" maxlength="300" value="${e(had.note ?? "")}"></label><input class="tw1" name="web" tabindex="-1" autocomplete="off" aria-hidden="true"><input type="hidden" name="t" value="${e(t.stamp)}"><button class="bt" type="submit">Send</button><div class="tg">${face(o.me)}<p>This goes to ${e(to)}.</p></div></form></div>`;
+}
+
 /* ---------- the page ---------- */
 
 const quoteCls = (t: string) => (t.length > 220 ? " sm" : t.length > 90 ? " md" : "");
@@ -109,7 +133,7 @@ export function seamPage(d: SeamDoc, a: PageAsk): PageOut {
   const vars = `${ownVars(d)};${inkVars(d)}`;
   const e = esc;
   const line = [d.role, d.span].filter(Boolean);
-  const header = a.home ? "" : `<header class="bar">${d.company?.site ? `<a class="co" href="https://${e(d.company.site)}">${brandOf(d, false)}</a>` : `<span class="co">${brandOf(d, false)}</span>`}${a.all ? `<a class="nl" href="${e(a.all)}">All case studies</a>` : ""}<a class="bt" data-m="talk" href="${e(safeHref(a.talk))}">Talk to ${e(d.me.first)}</a></header>`;
+  const header = a.home ? "" : `<header class="bar">${d.company?.site ? `<a class="co" href="https://${e(d.company.site)}">${brandOf(d, false)}</a>` : `<span class="co">${brandOf(d, false)}</span>`}${a.all ? `<a class="nl" href="${e(a.all)}">All case studies</a>` : ""}${talkButton(d, a.talk)}</header>`;
   // Without a company the member's face and name are at the top already.
   const beside = !d.company && !a.home ? `<div class="per"><span>${line.map((x, k) => (k ? `<span class="s">${e(x)}</span>` : `<b>${e(x)}</b>`)).join("")}</span></div>` : person(d.me, line[0] ?? "", line[1] ?? "");
   const top = `<div class="top"><div><p class="cl">${d.logo ? `<img src="${e(d.logo)}" alt="">` : ""}${e(d.client)}</p><h1 class="h h1${d.head.length > 60 ? " lg" : ""}">${e(d.head)}</h1></div>${line.length || d.company || a.home ? beside : ""}</div>`;
@@ -125,15 +149,15 @@ export function seamPage(d: SeamDoc, a: PageAsk): PageOut {
   const by = (q: { by: string }) => (q.by ? `<cite class="wo">${e(q.by)}</cite>` : "");
   const quotes = d.quotes.length ? `<section class="sec q${d.quotes.length > 1 ? "" : " one"}"><blockquote><p class="h qb${quoteCls(d.quotes[0].text)}">“${e(d.quotes[0].text)}”</p>${by(d.quotes[0])}</blockquote>${d.quotes[1] ? `<blockquote class="q2"><p>“${e(d.quotes[1].text)}”</p>${by(d.quotes[1])}</blockquote>` : ""}</section>` : "";
   const facts = d.facts.length ? `<div class="fx" style="--k:${cols(d.facts.length, 4)}">${d.facts.map((f) => `<div><b>${e(f.k)}</b>${f.href ? `<a class="v" href="${e(f.href)}" rel="noopener">${e(f.v)}</a>` : `<span class="v">${e(f.v)}</span>`}</div>`).join("")}</div>` : "";
-  const band = `<section class="by"><div class="g">${a.home || !d.company ? "" : `<p class="co">${brandOf(d, true)}</p>`}<h2 class="h h2">${e(a.pitch)}</h2><div class="pp">${[d.me, ...d.team].map((w) => person(w)).join("")}</div></div><div class="ac"><a class="bt" data-m="talk" href="${e(safeHref(a.talk))}">Talk to ${e(d.me.first)}</a><a class="bt se" data-m="pdf" href="${e(safeHref(a.pdf))}">Download the PDF</a></div></section>`;
-  const foot = a.home ? "" : `<footer class="ft"><span class="g">Published ${e(dayWords(a.published))}</span>${d.company?.site ? `<a class="fl" href="https://${e(d.company.site)}">${e(d.company.site)}</a>` : ""}<span>Made with Merlin</span>${a.report ? `<a class="fl" href="${e(a.report)}" rel="nofollow">Report this page</a>` : ""}</footer>`;
+  const band = `<section class="by"><div class="g">${a.home || !d.company ? "" : `<p class="co">${brandOf(d, true)}</p>`}<h2 class="h h2">${e(a.pitch)}</h2><div class="pp">${[d.me, ...d.team].map((w) => person(w)).join("")}</div></div><div class="ac">${talkButton(d, a.talk) || siteButton(d, a.home)}<a class="bt se" data-m="pdf" href="${e(safeHref(a.pdf))}">Download the PDF</a></div></section>`;
+  const foot = footOf(`Published ${dayWords(a.published)}`, a.report);
   const who = d.company ? `${d.me.name}, ${d.company.name}` : d.me.name;
   const about = clip([d.words ? `${d.words[0]}. ${d.words[1]}.` : "", ...d.rows.slice(0, 2).map((r) => (r.before ? `${r.k} from ${r.before} to ${r.after}.` : `${r.k} ${r.after}.`)), `By ${who}.`].filter(Boolean).join(" "), 300);
   return {
     title: `${d.head} | ${who}`,
     about,
     css: sheet(d.letters, !a.home) + fontFaces(d.letters, a.font, !a.home),
-    body: `<div class="mpf" data-mpf="case" lang="en"><article class="in" style="${vars}">${header}${top}${seam}${sit}${did}${chart}${still}${quotes}${facts}${band}${foot}</article></div>`,
+    body: `<div class="mpf" data-mpf="case" lang="en"><article class="in" style="${vars}">${header}${top}${seam}${sit}${did}${chart}${still}${quotes}${facts}${band}${foot}</article></div>${a.talk ? talkForm(d, a.talk) : ""}`,
     data: articleData(d, a, about),
   };
 }

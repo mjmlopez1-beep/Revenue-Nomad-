@@ -4,7 +4,7 @@
  * and the list narrows with styles alone, so it works where a website takes no script.
  */
 import { barOf } from "./colors";
-import { clip, brandOf, dayWords, esc, f2, face, fit, inkVars, ownVars, personData, seamOfDoc, type PageOut } from "./html";
+import { brandOf, clip, dayWords, esc, f2, face, fit, footOf, inkVars, ownVars, personData, seamOfDoc, siteButton, talkButton, talkForm, type PageOut, type Talk } from "./html";
 import type { Own, SeamDoc } from "./seam";
 import { fontFaces, scoped, sheet } from "./style";
 
@@ -30,7 +30,7 @@ export interface HomeDoc extends Own {
 }
 export interface HomeAsk {
   url: string;
-  talk: string;
+  talk?: Talk;
   updated: string;
   report?: string;
   home?: boolean;
@@ -104,10 +104,9 @@ export function homePage(d: HomeDoc, a: HomeAsk): PageOut {
   const e = esc;
   const n = d.items.length;
   const f = finds(d.items);
-  const talk = /^(https?:\/\/|mailto:)/i.test(a.talk) ? a.talk : "#";
   const site = d.company?.site ?? "";
   const header = a.home ? "" : `<header class="bar">${site ? `<a class="co" href="https://${e(site)}">${brandOf(d, false)}</a><a class="nl" href="https://${e(site)}">${e(site)}</a>` : `<span class="co">${brandOf(d, false)}</span>`}</header>`;
-  const top = `<div class="he${d.head.length > 70 ? " lg" : ""}"><h1 class="h h1">${e(d.head)}</h1><div class="pr">${face(d.me)}<div><b class="nm">${e(d.me.name)}</b>${d.me.title ? `<p class="jt">${e(d.me.title)}</p>` : '<p class="jt"></p>'}</div><a class="bt" data-m="talk" href="${e(talk)}">Talk to ${e(d.me.first)}</a></div></div>`;
+  const top = `<div class="he${d.head.length > 70 ? " lg" : ""}"><h1 class="h h1">${e(d.head)}</h1><div class="pr">${face(d.me)}<div><b class="nm">${e(d.me.name)}</b>${d.me.title ? `<p class="jt">${e(d.me.title)}</p>` : '<p class="jt"></p>'}</div>${talkButton(d, a.talk) || siteButton(d, a.home)}</div></div>`;
   const [one, ...rest] = d.items;
   const more = !rest.length ? "" : n === 2 ? lead(rest[0], 1) : n === 3 ? `<div class="tw">${rest.map(tile).join("")}</div>` : `<ul class="ls">${rest.map((x) => row(x, tags(x, f))).join("")}</ul>`;
   const o = one?.doc;
@@ -117,8 +116,8 @@ export function homePage(d: HomeDoc, a: HomeAsk): PageOut {
       : "";
   const r = d.rn;
   const rn = r ? `<section class="rn${r.quotes.length === 1 ? " o1" : ""}"><div><img class="rl" src="${e(r.logo)}" alt="Revenue Nomad"><h2 class="h h2">${r.count} client ${r.count === 1 ? "review" : "reviews"} on Revenue Nomad</h2><a class="go" href="${e(r.url)}" rel="noopener">See the profile</a></div>${r.quotes.slice(0, 2).map((q) => `<blockquote class="rq"><p>“${e(q.text)}”</p>${q.by ? `<cite class="wo">${e(q.by)}</cite>` : ""}</blockquote>`).join("")}</section>` : "";
-  const band = `<section class="by"><div class="g">${a.home || !d.company ? "" : `<p class="co">${brandOf(d, true)}</p>`}<h2 class="h h2">${e(d.close)}</h2></div><div class="ac"><a class="bt" data-m="talk" href="${e(talk)}">Talk to ${e(d.me.first)}</a>${a.home || !site ? "" : `<a class="bt se" href="https://${e(site)}">Visit ${e(site)}</a>`}</div></section>`;
-  const foot = a.home ? "" : `<footer class="ft"><span class="g">Updated ${e(dayWords(a.updated))}</span><span>Made with Merlin</span>${a.report ? `<a class="fl" href="${e(a.report)}" rel="nofollow">Report this page</a>` : ""}</footer>`;
+  const band = `<section class="by"><div class="g">${a.home || !d.company ? "" : `<p class="co">${brandOf(d, true)}</p>`}<h2 class="h h2">${e(d.close)}</h2></div><div class="ac">${a.talk ? `${talkButton(d, a.talk)}${siteButton(d, a.home).replace('class="bt"', 'class="bt se"')}` : siteButton(d, a.home)}</div></section>`;
+  const foot = footOf(`Updated ${dayWords(a.updated)}`, a.report);
   const rb = barOf(d.colors);
   const who = d.company ? `${d.me.name}, ${d.company.name}` : d.me.name;
   const about = clip(`${d.head}. ${n === 1 ? "One case study" : `${n} case studies`} by ${who}.`, 300);
@@ -129,7 +128,7 @@ export function homePage(d: HomeDoc, a: HomeAsk): PageOut {
     title: `${d.head} | ${who}`,
     about,
     css: sheet(d.letters, !a.home) + scoped(css) + fontFaces(d.letters, a.font, !a.home),
-    body: `<div class="mpf" data-mpf="proof" lang="en"><div class="in" style="${ownVars(d)};--ink:#10261f;--br:${d.colors.a};--qt:#3B5048;--ln:#D5DDD9;--rd:${d.colors.dim};--dn:${d.colors.dimNum};--rb:${rb.bg};--ro:${rb.fg}">${header}${top}${finder(f)}${one ? lead(one, n === 1 ? 3 : 1, f.i.length || f.p.length ? `fc0 ${tags(one, f)}` : "") : ""}${alone}${more.replace(/class="ro /g, 'class="ro fc0 ')}${rn}${band}${foot}</div></div>`,
+    body: `<div class="mpf" data-mpf="proof" lang="en"><div class="in" style="${ownVars(d)};--ink:#10261f;--br:${d.colors.a};--qt:#3B5048;--ln:#D5DDD9;--rd:${d.colors.dim};--dn:${d.colors.dimNum};--rb:${rb.bg};--ro:${rb.fg}">${header}${top}${finder(f)}${one ? lead(one, n === 1 ? 3 : 1, f.i.length || f.p.length ? `fc0 ${tags(one, f)}` : "") : ""}${alone}${more.replace(/class="ro /g, 'class="ro fc0 ')}${rn}${band}${foot}</div></div>${a.talk ? talkForm(d, a.talk) : ""}`,
     data: {
       "@context": "https://schema.org",
       "@graph": [

@@ -43,6 +43,7 @@ import { nameTyped, readyToName } from "../cases/named";
 import { compose, follow } from "../cases/compose";
 import type { CaseStudy } from "../cases/types";
 import { hideOne } from "../caseShare/store";
+import { dropPub, hidePub } from "../proof/core";
 import { hideInDrafts } from "../cases/hide";
 import { rnLinkOn } from "../rnlink/client";
 import { NEEDS_WORDS, caseHasContent, caseReady, shownStatus } from "./quality";
@@ -805,6 +806,8 @@ export async function saveCase(token: string | null, input: Record<string, unkno
     const was = c.clientNamed;
     const name = c.clientName;
     Object.assign(c, work);
+    if (c.clientName !== name) dropPub(s, me.id, c.id);
+    else if (was && !c.clientNamed) hidePub(s, me.id, c.id);
     // Hidden here, or another client: the old one's color and logo go, and a two-page link's address that named them ends (lib/cases/store.ts nameClient).
     if (casesOn() && was && (!c.clientNamed || c.clientName !== name)) {
       if (c.page) (delete c.page.brand, delete c.page.asked);
@@ -851,6 +854,7 @@ export async function removeCase(token: string | null, id: unknown, o: { origin?
     if (k < 0) throw new EvidenceProblem(NOT_YOURS, 404);
     mine.splice(k, 1);
     if (!mine.length) delete s.evidence![me.id];
+    dropPub(s, me.id, String(id));
     return { ok: true as const };
   });
 }
