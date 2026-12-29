@@ -3349,7 +3349,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
       page: (x) => (x === "proposals" ? proposalsHref(false) : pageOnlyHref(x as Page)),
     },
     admin: !!me.admin,
-    close: closeOn,
+    // The two-page case studies (Me.cases): Free makes one, so its item opens on every plan.
+    close: closeOn || !!me.cases,
     soon: me.soon?.keys,
     closeHidden: !!me.closeHidden,
     network: !!network,
@@ -3383,7 +3384,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     if (k === "today") return goHome();
     if (k === "hiring") return seeOpenRoles();
     // Evidence Bank is Close's: without it, the upgrade (the page itself comes in Stage 5).
-    if (k === "evidence" && it.gated) return openPlans("proposals");
+    if (k === "evidence" && it.gated && !me.cases) return openPlans("proposals");
     // Find was retired (owner, 2026-12-15): an old item that names it opens Companies.
     if (k === "find") {
       setDrawer(null);
@@ -3766,7 +3767,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     if (r.ok && r.message) toast(r.message, false, { only: true });
   };
   // The top bar's search and actions as they are now, read when a page's own header draws it (the API itself stays put).
-  const ui3Live = useRef<{ search: React.ReactNode; actions: React.ReactNode; menu: { current: string | null; label: (k: string) => string | null } }>({ search: null, actions: null, menu: { current: null, label: () => null } });
+  const ui3Live = useRef<{ search: React.ReactNode; actions: React.ReactNode; menu: { current: string | null; label: (k: string) => string | null; cases?: boolean } }>({ search: null, actions: null, menu: { current: null, label: () => null } });
   const ui3Api = useMemo<Ui3HeaderApi | null>(
     () =>
       ui3
@@ -3817,7 +3818,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   const pageWaits = !soonKey && !resultsShown && !ui3Page && !RecordPage && onScreen !== "today" && onScreen !== "table" && waiting && !drawsNow;
   const ui3Nav = ui3 ? ui3Current(onScreen, recordType, tab, !!RecordPage, navOn2?.key ?? null, RecordPage && drawer && !drawer.searched ? (drawer.over ?? drawer.returnTo ?? null) : null) : null;
   // The breadcrumb follows the highlighted menu item (navGroups.ts menuCrumbs): its group, then the item, then a view inside it.
-  const ui3Menu2 = { current: ui3Nav, label: (k: string) => UI3_LABEL[k] ?? nav2.find((n) => n.key === k)?.label ?? null };
+  const ui3Menu2 = { current: ui3Nav, label: (k: string) => UI3_LABEL[k] ?? nav2.find((n) => n.key === k)?.label ?? null, cases: !!me.cases };
   ui3Live.current = { search: searchField, actions: headerActions, menu: ui3Menu2 };
   const ui3Menu = ui3 ? (navSide ? menuRef : moreRef) : null;
 

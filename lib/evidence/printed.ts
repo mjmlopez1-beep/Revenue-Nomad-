@@ -69,8 +69,9 @@ const FACTS = [["industry", "industry", "industry"], ["size", "employees", "empl
  * member's seat. ChatGPT is not given one read from a job posting where the company has a listing not cleared for it
  * (lib/scan/cleared.ts), so that fact and its words in the label are left out. The case itself, and every other app's, stay.
  */
-export function forCaller(seed: Seed, s: State, c: EvidenceCase): EvidenceCase {
-  if (!isPlain() || !c.companyId || !unclearedOn(seed, s).companies.has(c.companyId)) return c;
+export const forCaller = (seed: Seed, s: State, c: EvidenceCase): EvidenceCase => (isPlain() ? withoutListing(seed, s, c, unclearedOn(seed, s)) : c);
+export function withoutListing(seed: Seed, s: State, c: EvidenceCase, cut: { companies: ReadonlySet<string> }): EvidenceCase {
+  if (!c.companyId || !cut.companies.has(c.companyId)) return c;
   const g = T.graph(seed, s);
   const co = g.companies.get(c.companyId);
   const seat = c.seatId ? g.engagements.get(c.seatId) : undefined;
@@ -87,8 +88,7 @@ export function forCaller(seed: Seed, s: State, c: EvidenceCase): EvidenceCase {
 const lowerStart = (x: string) => x.charAt(0).toLowerCase() + x.slice(1);
 
 /** The whole case, for a proposal, the connector and the card. */
-export function asPrinted(seed: Seed, s: State, c0: EvidenceCase): EvidenceCase {
-  const c = forCaller(seed, s, c0);
+export function asPrinted(seed: Seed, s: State, c: EvidenceCase): EvidenceCase {
   const { some, t, quote, off } = printer(seed, s, c);
   if (!some) return c;
   return {

@@ -16,7 +16,7 @@
  */
 import { radarView } from "./radar";
 import { networkView } from "./google";
-import { loadSeed, loadState, memberByToken, moveState, pinFreeMove, tableInternals as T, viewPatch } from "./table";
+import { loadSeed, loadState, memberByToken, moveState, pinFreeMove, storyProofOf, tableInternals as T, viewPatch } from "./table";
 import { blockedWith } from "./paths/links";
 import { companyInternalOf, warmPathAt } from "./paths/ways";
 import { rowWithout, withoutUncleared, type Uncleared } from "./scan/clearedOnFile";
@@ -105,6 +105,12 @@ export async function movesFor(token: string | null, opts: { rv?: RadarView | nu
   const patch = await viewPatch(token, [...rows, ...liveRows].map((r) => r.id), { max: rows.length + liveRows.length });
   if (!patch) return null;
   if (cut && patch.companies) patch.companies = patch.companies.map((c) => withoutUncleared(c, cut));
+  // Nor does their own proof in a draft say what was read from one (lib/table.ts storyProofOf).
+  if (cut && patch.me?.proof) {
+    const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+    const self = memberByToken(seed, token, s);
+    if (self) patch.me = { ...patch.me, proof: storyProofOf(seed, s, self.id, nowMs, cut) };
+  }
   const net = await networkView(token).catch(() => null);
   const know = new Map<string, KnowPerson>();
   if (net && net.on) {

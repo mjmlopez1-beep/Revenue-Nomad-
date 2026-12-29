@@ -59,7 +59,7 @@ export interface Ui3FrameProps {
   moreRef?: RefObject<HTMLButtonElement | null>;
   page?: Ui3PageKey;
   /** The highlighted menu item and the menu's labels: the breadcrumb matches them (navGroups.ts menuCrumbs). */
-  menu?: { current: string | null; label: (k: string) => string | null };
+  menu?: { current: string | null; label: (k: string) => string | null; /** Me.cases. */ cases?: boolean };
 }
 
 export function Ui3Frame(p: Ui3FrameProps) {
@@ -73,7 +73,7 @@ export function Ui3Frame(p: Ui3FrameProps) {
     );
   if (p.part === "top") {
     const own = (p.crumbs ?? []).filter((c) => c.label !== "Home");
-    const m = p.menu ? menuCrumbs(p.menu.current, own, p.title ?? "", p.menu.label) : { crumbs: own, title: p.title ?? "" };
+    const m = p.menu ? menuCrumbs(p.menu.current, own, p.title ?? "", p.menu.label, p.menu.cases) : { crumbs: own, title: p.title ?? "" };
     return <Ui3Top crumbs={m.crumbs as Crumb[]} title={m.title} search={p.search} actions={p.actions} hosts={p.hosts} />;
   }
   if (p.part === "mtop") return <Ui3MobileTop onHome={p.onHome!} search={p.search} actions={p.actions} onAccount={p.onAccount!} accountRef={p.accountRef!} hosts={p.hosts} />;
@@ -125,7 +125,7 @@ function NavParts(p: Ui3FrameProps) {
   const hrefOf = useCallback((k: string) => c.hrefOf(k as never), [c]);
   // Plan and billing is listed while billing is live (Me.plan).
   countsFor(c.me.id, !c.waiting);
-  const groups = useUi3Groups(p.nav2 ?? [], p.current ?? null, hrefOf, !!c.me.plan);
+  const groups = useUi3Groups(p.nav2 ?? [], p.current ?? null, hrefOf, !!c.me.plan, !!c.me.cases);
   // The brand is light only: the page is always marked light, and there is no Theme control (Shell.tsx useUi3Light).
   useUi3Light();
   const [gear, setGear] = useState<HTMLButtonElement | null>(null);
@@ -135,7 +135,7 @@ function NavParts(p: Ui3FrameProps) {
   const inPod = usePodNav();
   const pn = c.me.comm3 ? null : inPod;
   // Inside a pod its own rail leads: no views over it.
-  if (p.part === "views") return pn ? null : <ViewBar groups={groups} current={p.current ?? null} onNav={p.onNav!} />;
+  if (p.part === "views") return pn ? null : <ViewBar cases={!!c.me.cases} groups={groups} current={p.current ?? null} onNav={p.onNav!} />;
   if (p.part === "nav")
     return (
       <>

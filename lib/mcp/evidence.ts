@@ -18,7 +18,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import { loadSeed, loadState, type Seed, type State } from "../table";
-import { asPrinted } from "../evidence/printed";
+import { asPrinted, forCaller } from "../evidence/printed";
 import { publicBase } from "../links";
 import { upgradeUrl } from "../plan";
 import { gateSay, say } from "./apps";
@@ -54,7 +54,7 @@ const planOff = (ctx: Ctx): ToolOut => ({
 
 /** A case as the connector gives it: hidden-client-safe, nobody who took their name off (../evidence/printed.ts), no internal or company id. */
 export function caseOut(seed: Seed, s: State, c0: EvidenceCase): ToolOut {
-  const c = asPrinted(seed, s, c0);
+  const c = asPrinted(seed, s, forCaller(seed, s, c0));
   const t = (x: string) => safeText(c, x);
   return {
     case_id: c.id,

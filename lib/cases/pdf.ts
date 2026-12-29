@@ -138,8 +138,8 @@ class Pen {
   }
 }
 
-const PAPER = "#f7f5ef";
-const LINE = "#e2ded2";
+const PAPER = "#f8faf9";
+const LINE = "#e3e9e6";
 const SOFT = "#5a645f";
 const TEXT = "#14211d";
 
@@ -204,7 +204,7 @@ export async function drawPaper(d: PaperDoc, pics: { photo?: Uint8Array | Buffer
   };
   const foot = (n: 1 | 2) => {
     const y = H - 46;
-    pen.box(M, y, IN, 1, "#d9d5c8");
+    pen.box(M, y, IN, 1, "#d9e1dd");
     pen.line(d.me.name, M, y + 12, { f: "bold", s: 14 }, TEXT);
     if (d.me.email) pen.line(d.me.email, M + pen.width(d.me.name, { f: "bold", s: 14 }) + 14, y + 12, { f: "body", s: 14 }, SOFT);
     pen.line(`Made with Merlin${d.pages > 1 ? `   ${n} of ${d.pages}` : ""}`, W - M, y + 12, { f: "body", s: 14 }, SOFT, "r");
@@ -343,7 +343,7 @@ export async function drawPaper(d: PaperDoc, pics: { photo?: Uint8Array | Buffer
         c.rows.forEach((r, i) => {
           const bx = x + i * (bw + gap);
           const bh = Math.max(2, bars * r.p);
-          pen.box(bx, base - bh, bw, bh, r.on ? C.c : "#d9d6ca", [7, 7, 0, 0]);
+          pen.box(bx, base - bh, bw, bh, r.on ? C.c : "#d3ddd8", [7, 7, 0, 0]);
           const quiet = n > 6 && i !== 0 && i !== n - 1 && i !== c.at;
           const s = Math.min(n > 6 ? 14 : r.on ? 20 : 16, n > 6 ? 14 : 99);
           if (!quiet) pen.line(r.t, bx + bw / 2, base - bh - 26, { f: r.on ? "heavy" : "bold", s, lh: 26 / s }, r.on ? C.c : "#44504b", "c");

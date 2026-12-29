@@ -3,6 +3,9 @@
  * goes, and the interview that covers the window. The paper itself is app/c/paper.css: a rule here for a bare element leaves it
  * out (:not(:where(.pp-doc *))), so the member sees the page a buyer opens.
  */
+.ui3.ui3 .cst.cst, .ui3.ui3 .cst-qq.cst-qq { --m-bg: #f6f8f7; --m-bg-2: #f6f8f7; --m-panel: #fff; --m-line: #e3e9e6; --m-ink: #10201b; --m-ink-2: #33433d; --m-muted: #5a6963; --m-bone: #eaefec; --m-bone-2: #f6f8f7; }
+/* The ground is the page's own column, edge to edge, as in Deals (../../pipeline/bi/bi.css). */
+.ui3 :is(main, #tp-page):has(.cst), .ui3 .tp-main-page:has(.cst), .tp-app.tp-app.ui3.ui3:has(.cst), .ui3.ui3.ui3 .tp-col.tp-col:has(.cst), html:has(.cst), html:has(.cst) > body:has(.cst), .ui3.ui3:has(.cst) header.m-top { background: #f6f8f7; }
 .ui3 .cst { --lime: var(--m-action); padding-bottom: 40px; color: var(--m-ink); }
 .ui3 .cst h1:not(:where(.pp-doc *)), .ui3 .cst-qq h1:not(:where(.pp-doc *)) { margin: 0; font: 800 var(--m-fs-28)/1.14 var(--m-f-text); letter-spacing: -0.8px; text-wrap: balance; overflow-wrap: anywhere; outline: none; }
 .ui3 .cst h2:not(:where(.pp-doc *)) { margin: 0; font: 700 var(--m-fs-20)/1.25 var(--m-f-text); letter-spacing: -0.3px; text-wrap: balance; overflow-wrap: anywhere; }
@@ -28,12 +31,14 @@
 .ui3 .cst-card > div > .m-btn + .m-btn { margin-top: 10px; }
 .ui3 .cst-card > div > p { margin-top: 6px; }
 .ui3 .cst-card .cst-f { margin-top: 12px; }
-.ui3 .cst-tab { position: absolute; left: -1px; bottom: 100%; padding: 7px 16px; border-radius: 10px 10px 0 0; background: #0b1d18; color: #fbf9f4; font: 600 var(--m-fs-14)/16px var(--m-f-text); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.ui3 .cst-tab { position: absolute; left: -1px; bottom: 100%; padding: 7px 16px; border-radius: 10px 10px 0 0; background: #0b1d18; color: #f6f8f7; font: 600 var(--m-fs-14)/16px var(--m-f-text); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .ui3 .cst-tab.green { background: #2f6b52; }
 .ui3 .cst-tab.gold { background: #f2b63a; color: #0b1d18; }
 
-.ui3 .cst-shot { position: relative; overflow: hidden; background: #f7f5ef; border-radius: 10px; width: 100%; }
+.ui3 .cst-shot { position: relative; overflow: hidden; background: #f8faf9; border-radius: 10px; width: 100%; }
 .ui3 .cst-shot > div { transform-origin: 0 0; }
+/* A picture of the page ends with its box, not with a sheet's edge inside it. */
+.ui3 .cst-shot .pp-sheet { border-radius: 0; box-shadow: none; }
 
 /* the start */
 .ui3 .cst-st { display: grid; gap: 28px; margin-top: 16px; }
@@ -51,6 +56,7 @@
 .ui3 .cst-pic:disabled { cursor: default; opacity: 0.55; }
 .ui3 .cst-tile > div:last-child { padding: 16px 18px 18px; }
 .ui3 .cst-tile p:not(:where(.pp-doc *)) { margin-top: 4px; }
+.ui3 .cst-tile p.cst-hid:not(:where(.pp-doc *)) { margin-top: 2px; font-size: var(--m-fs-14); }
 .ui3 .cst-tile > div > .m-btn { margin-top: 14px; width: 100%; justify-content: center; }
 .ui3 .cst-ghosts .cst-tile { padding: 18px; display: grid; gap: 12px; }
 .ui3 .cst-ghosts i { display: block; height: 18px; border-radius: 6px; background: var(--m-bone); animation: cst-br 1.6s ease-in-out infinite alternate; }
@@ -72,7 +78,7 @@
 .ui3 .cst-ask p { margin-top: 12px; color: var(--m-ink); }
 .ui3 .cst-steps { list-style: none; counter-reset: s; margin: 24px 0 0; padding: 0; display: grid; gap: 14px; }
 .ui3 .cst-steps li { counter-increment: s; position: relative; padding: 18px 20px 18px 62px; border: 1px solid var(--m-line); border-radius: 16px; background: var(--m-panel); }
-.ui3 .cst-steps li::before { content: counter(s); position: absolute; left: 18px; top: 16px; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: #0b1d18; color: #fbf9f4; font: 700 var(--m-fs-14)/1 var(--m-f-text); }
+.ui3 .cst-steps li::before { content: counter(s); position: absolute; left: 18px; top: 16px; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: #0b1d18; color: #f6f8f7; font: 700 var(--m-fs-14)/1 var(--m-f-text); }
 .ui3 .cst-steps b { display: block; font-size: var(--m-fs-20); line-height: 1.3; }
 .ui3 .cst-steps p { margin-top: 6px; }
 .ui3 .cst-steps .m-btn { margin-top: 14px; }
@@ -145,12 +151,12 @@
 .ui3 .cst-dl .cst-x { grid-column: 2; grid-row: 1; }
 
 /* the interview */
-.ui3 .cst-qq { position: fixed; inset: 0; z-index: 60; overflow: auto; background: #fbf9f4; color: var(--m-ink); display: flex; flex-direction: column; }
+.ui3 .cst-qq { position: fixed; inset: 0; z-index: 60; overflow: auto; background: #f6f8f7; color: var(--m-ink); display: flex; flex-direction: column; }
 .ui3 .cst-qq > header { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px 18px; padding: 12px 20px; }
 .ui3 .cst-qq > header .cst-pg { margin: 0; }
 .ui3 .cst-qw { flex: 1; display: grid; }
 .ui3 .cst-qw form { display: flex; flex-direction: column; padding: 16px 20px 0; min-width: 0; }
-.ui3 .cst-qw footer:not(:where(.pp-doc *)) { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; gap: 10px; margin-top: auto; padding: 18px 0 calc(18px + env(safe-area-inset-bottom)); background: linear-gradient(#fbf9f400, #fbf9f4 18px); }
+.ui3 .cst-qw footer:not(:where(.pp-doc *)) { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; gap: 10px; margin-top: auto; padding: 18px 0 calc(18px + env(safe-area-inset-bottom)); background: linear-gradient(#f6f8f700, #f6f8f7 18px); }
 .ui3 .cst-qw footer:not(:where(.pp-doc *)) .m-btn { flex: 1; justify-content: center; }
 .ui3 .cst-live { display: none; }
 
@@ -160,7 +166,7 @@
 .ui3 .cst-edt .cst-tall { margin-top: 14px; }
 .ui3 .cst .cst-frm { display: flex; align-items: center; gap: 8px; margin-top: 14px; font-size: var(--m-fs-14); color: var(--m-ink-2); }
 .ui3 .cst .cst-frm.wrn { padding: 10px 14px; border-radius: 10px; background: var(--m-gold-wash); color: var(--m-gold-ink); font-weight: 600; }
-.ui3 .cst-page { margin-top: 24px; min-width: 0; border-radius: 16px; overflow: hidden; border: 1px solid var(--m-line); background: #e9e6dc; }
+.ui3 .cst-page { margin-top: 24px; min-width: 0; border-radius: 16px; overflow: hidden; border: 1px solid var(--m-line); background: #e9efec; }
 .ui3 .cst-adds { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 12px; font: 500 var(--m-fs-16)/1.4 var(--m-f-text); color: var(--m-ink-2); }
 .ui3 .cst-adds span { display: inline-flex; align-items: center; gap: 6px; }
 .ui3 .cst-adds svg { width: 14px; height: 14px; }
@@ -227,7 +233,7 @@
   .ui3 .cst-lf, .ui3 .cst-nt { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 40px; align-items: start; }
   .ui3 .cst-lf > div:last-child .cst-card:first-child, .ui3 .cst-nt .cst-card { margin-top: 36px; }
   .ui3 .cst-qq > header { padding: 22px 48px 8px; }
-  .ui3 .cst-qw { grid-template-columns: minmax(0, 1fr) 400px; gap: 72px; padding: 0 48px; }
+  .ui3 .cst-qw { grid-template-columns: minmax(0, 1fr) clamp(360px, 32vw, 600px); gap: 56px; padding: 0 48px; }
   .ui3 .cst-qw form { padding: 28px 0 0; }
   .ui3 .cst-live { display: block; padding-top: 24px; }
   .ui3 .cst-live p:not(:where(.pp-doc *)) { margin-bottom: 10px; font-size: var(--m-fs-14); }

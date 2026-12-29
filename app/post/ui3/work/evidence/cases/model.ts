@@ -21,6 +21,9 @@ export const theirs = possess;
 
 const n = (k: number, one: string, many = `${one}s`) => `${k} ${k === 1 ? one : many}`;
 export const questionsLeft = (r: CaseRow) => n(r.gaps.length, "question");
+/** Under a client's name while the page itself does not say it. */
+export const HID = "Name hidden on the page";
+export const hidden = (c: PaperIn) => !c.clientNamed && !!c.clientName;
 /** The one line under a case in the bank: what happened with it last. */
 export function lineOf(r: CaseRow): string {
   const u = r.used;
@@ -28,7 +31,7 @@ export function lineOf(r: CaseRow): string {
   if (u.proposals) return `In ${n(u.proposals, "proposal")}`;
   if (u.drafts) return `In ${n(u.drafts, "draft")} this week`;
   if (u.links) return `${n(u.links, "link")} made, not opened yet`;
-  return r.c.clientNamed ? "Not sent yet" : "The name is hidden";
+  return "Not sent yet";
 }
 
 export const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];

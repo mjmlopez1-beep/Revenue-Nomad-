@@ -265,7 +265,7 @@ export function caseView(c: EvidenceCase, reveal = false): CaseView {
 
 /** A ready case as it goes into a proposal or onto a card: the client's name only when named, and nobody who took their name off (./printed.ts). Committed state only. */
 export function proofItem(seed: Seed, s: State, c0: EvidenceCase, match?: CaseMatch): ProofItem {
-  const c = asPrinted(seed, s, c0);
+  const c = asPrinted(seed, s, forCaller(seed, s, c0));
   return {
     caseId: c.id,
     title: safeText(c, c.title),

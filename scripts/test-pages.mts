@@ -106,6 +106,8 @@ async function rules() {
   check("Community is Messages, Fractionals, Referrals and Pods", N.viewsFor("fractionals", () => true).map((v) => v.label).join() === "Messages,Fractionals,Referrals,Pods" && N.viewsFor("messages", (k) => k !== "pods").length === 3);
   check("Companies is Companies, People and Seats", N.viewsFor("people", () => true).map((v) => v.label).join() === "Companies,People,Seats");
   check("a page inside Settings, and the rates, have the way back", N.backOf("yourseats") === "settings" && N.backOf("alerts") === "settings" && N.backOf("rates") === "pipeline" && N.backOf("companies") === null && N.backOf("hiring") === null);
+  check("with the two-page case studies Evidence Bank is a place of its own, after Pipeline, and in More on a phone", N.mainKeys(true).join() === "today,radar,companies,warm,pipeline,evidence,community" && N.mainKeys().join() === N.UI3_GROUP_KEYS.main.join() && N.backOf("evidence", true) === null && N.menuKeyOf("evidence", true) === "evidence" && N.menuCrumbs("evidence", [], "Evidence Bank", (k) => N.UI3_LABEL[k] ?? k, true).crumbs.length === 0 && N.PHONE_MORE.some((g) => g.keys.includes("evidence")));
+  check("  without them it stays in Settings", N.backOf("evidence") === "settings" && N.menuKeyOf("evidence") === "settings");
   check("the breadcrumb says the place, then the page", ((x) => x.crumbs.map((c) => c.label).join() === "Companies" && x.title === "People")(N.menuCrumbs("people", [], "People", (k) => N.UI3_LABEL[k] ?? k)));
 
   console.log("\nOld addresses");

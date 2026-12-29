@@ -14,7 +14,7 @@ import { copyWords } from "../share/api";
 import { WIc } from "../../icons";
 import { Failed } from "../../parts";
 import type { CaseRow, CasesView } from "./api";
-import { REQUEST, docOf, nameOf, openWith, questionsLeft } from "./model";
+import { HID, hidden, REQUEST, docOf, nameOf, openWith, questionsLeft } from "./model";
 import { Shot } from "./Shot";
 
 /** Nothing saved after this long: the screen says so and offers the questions. */
@@ -119,6 +119,7 @@ export function BuildWith({ app, view, reload, onBack, onApp, onQuestions, onChe
                 <Shot d={docOf(r.c, view.me)} h={0.86} />
                 <div>
                   <h2>{nameOf(r.c)}</h2>
+                  {hidden(r.c) ? <p className="cst-hid">{HID}</p> : null}
                   <p>{r.at === "ready" ? "You checked it" : r.gaps.length ? `${r.gaps.length} ${r.gaps.length === 1 ? "part is" : "parts are"} missing` : page2 ? "Every part is filled in" : "Every part of page 1 is filled in"}</p>
                   <button type="button" className="m-btn m-btn-primary" onClick={() => (r.gaps.length ? onGaps(r) : onCheck(r))}>
                     {r.at === "ready" ? "Open it" : r.gaps.length ? `Answer ${questionsLeft(r)}` : "Check it"}

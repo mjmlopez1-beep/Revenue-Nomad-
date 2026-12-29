@@ -246,7 +246,7 @@ import type { MyTemplate, SavedSignature, StoredProposal } from "./proposals/typ
 import { isMilestoneKind, milestoneDue, milestonesSeen, type MilestoneKind } from "./milestones";
 import { isLeavingReason, type LeavingReason, type LeavingRec } from "./leaving";
 import { caseReady } from "./evidence/quality";
-import { asPrinted } from "./evidence/printed";
+import { asPrinted, withoutListing } from "./evidence/printed";
 import { clientSpellings, scrubClient } from "./evidence/scrub";
 import { aiMeter, budgetOf as aiBudgetOf, noticeSeenIn as aiNoticeSeenIn, proposalCountOf, type AiUsageRec } from "./proposals/aiUsage";
 import type { CloseState } from "./close/types";
@@ -16321,8 +16321,9 @@ function memberClients(seed: Seed, s: State, memberId: string): ClientFacts[] {
  * The member's proof for a note (Me.proof, lib/outreachStory.ts): their own seats with each client's industry, size and
  * revenue as of then (never a client's name), and their ready Evidence Bank cases with the first result they typed,
  * while Evidence Bank is open on their plan. The client reads by its label unless the member named it. Theirs alone.
+ * `cut`: for ChatGPT, the companies with a listing it is not given: nothing read from a posting is said of them.
  */
-export function storyProofOf(seed: Seed, s: State, memberId: string, nowMs = Date.now()): import("./outreachStory").MemberProof {
+export function storyProofOf(seed: Seed, s: State, memberId: string, nowMs = Date.now(), cut?: { companies: ReadonlySet<string> }): import("./outreachStory").MemberProof {
   const seats: import("./outreachStory").SeatProof[] = [];
   if (Array.isArray(s.companies) && Array.isArray(s.engagements)) {
     const g = viewGraph(seed, s);
@@ -16330,7 +16331,8 @@ export function storyProofOf(seed: Seed, s: State, memberId: string, nowMs = Dat
       const e = g.engagements.get(id);
       const c = e ? g.companies.get(e.companyId) : undefined;
       if (!e || !c) continue;
-      seats.push({ fn: fnOf(e, s), industry: live(c, s, "industry"), size: live(e, s, "employees") ?? live(c, s, "employees"), revenue: live(e, s, "revenue") ?? live(c, s, "revenue") });
+      const of = (f: string) => (cut?.companies.has(c.id) && valueOf(c, s, f)?.by === "scan" ? null : live(c, s, f));
+      seats.push({ fn: fnOf(e, s), industry: of("industry"), size: live(e, s, "employees") ?? of("employees"), revenue: live(e, s, "revenue") ?? of("revenue") });
     }
   }
   const cases = closeNow(s, memberId, nowMs)
@@ -16338,7 +16340,7 @@ export function storyProofOf(seed: Seed, s: State, memberId: string, nowMs = Dat
         .filter((k) => caseReady(k) && !k.review && k.page?.notes !== false)
         .map((c) => {
           // As a buyer may read it: without whoever at the client asked for their name to go (lib/evidence/printed.ts).
-          const k = asPrinted(seed, s, c);
+          const k = asPrinted(seed, s, cut ? withoutListing(seed, s, c, cut) : c);
           const o = k.outcomes.find((x) => x.k?.trim() && x.before?.trim() && x.after?.trim()) ?? null;
           // Hidden-client-safe: the client by its label unless named, and the title without the client's name or website.
           const hide = (t: string) => (k.clientNamed ? t : scrubClient(t, clientSpellings(k.clientName, k.clientSite)));

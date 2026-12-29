@@ -17,7 +17,7 @@ import { AppButtons, BuildWith, asked, landed } from "./BuildWith";
 import { Check } from "./Check";
 import { EXAMPLE } from "./example";
 import { Flow, type Seed } from "./Flow";
-import { ASK, DETAIL, docOf, gapSteps, lineOf, nameOf, type StepKey } from "./model";
+import { HID, hidden, ASK, DETAIL, docOf, gapSteps, lineOf, nameOf, type StepKey } from "./model";
 import { Ready } from "./Ready";
 import { Shot } from "./Shot";
 import { LinkFor, Note, PlanCard, UseIt } from "./Use";
@@ -235,6 +235,7 @@ function Home({ v, full, sure, setSure, ask, go, openRow, finish, reload, say }:
                 </button>
                 <div>
                   <h2>{nameOf(r.c)}</h2>
+                  {hidden(r.c) ? <p className="cst-hid">{HID}</p> : null}
                   <p>{r.locked ? "Pro opens this one" : r.at === "check" ? (r.gaps.length ? `${r.gaps.length} ${r.gaps.length === 1 ? "part is" : "parts are"} missing` : "Check it before you use it") : lineOf(r)}</p>
                   {sure === r.id ? (
                     <div className="cst-acts" role="alertdialog" aria-label={`Remove ${nameOf(r.c)}`}>

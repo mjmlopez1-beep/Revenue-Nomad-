@@ -30,8 +30,11 @@ export const PARENT: Readonly<Record<string, string>> = {
   billing: "plan", credits: "plan",
   yourseats: "settings", evidence: "settings", alerts: "settings", agent: "settings",
 };
+/** With the two-page case studies on (RN_CASES, Me.cases) Evidence Bank is a place of its own: in the menu after Pipeline on a computer, in More on a phone, and never inside Settings. */
+export const mainKeys = (cases = false): readonly string[] => (cases ? UI3_GROUP_KEYS.main.flatMap((k) => (k === "pipeline" ? [k, "evidence"] : [k])) : UI3_GROUP_KEYS.main);
+const parentOf = (key: string, cases: boolean): string | undefined => (cases && key === "evidence" ? undefined : PARENT[key]);
 /** The menu item to mark for a page: itself, or the place that holds it. */
-export const menuKeyOf = (key: string | null): string | null => (key ? PARENT[key] ?? key : null);
+export const menuKeyOf = (key: string | null, cases = false): string | null => (key ? parentOf(key, cases) ?? key : null);
 
 /** The views at the top of a place's pages, left to right. `label`: shorter than the page's name where the place says the rest. */
 export const VIEWS: Readonly<Record<string, readonly { key: string; label: string }[]>> = {
@@ -46,7 +49,10 @@ export function viewsFor(key: string | null, has: (k: string) => boolean): { key
   return xs.length > 1 && xs.some((v) => v.key === key) ? xs : [];
 }
 /** A page with no view bar that is inside a place: the way back to it ("Settings", "Pipeline"). */
-export const backOf = (key: string | null): string | null => (key && PARENT[key] && !VIEWS[PARENT[key]] && key !== "hiring" ? PARENT[key] : null);
+export const backOf = (key: string | null, cases = false): string | null => {
+  const up = key && key !== "hiring" ? parentOf(key, cases) : undefined;
+  return up && !VIEWS[up] ? up : null;
+};
 
 /** The phone's tab bar, left to right, before More (owner, Dec 22, 2026: Pipeline replaces Pods). */
 export const PHONE_TABS: readonly string[] = ["today", "radar", "companies", "pipeline"];
@@ -83,10 +89,11 @@ export const showCrumb = (crumbs: unknown[], title: string) => !(title === "Home
  * then the view inside it when the page is one (a company, "All people"). A page whose own name differs from its item
  * ("Find fractionals" under Fractionals) shows the item's name. With no item for it, the page's own.
  */
-export function menuCrumbs<C extends { label: string }>(current: string | null, crumbs: C[], title: string, label: (k: string) => string | null): { crumbs: (C | { label: string })[]; title: string } {
+export function menuCrumbs<C extends { label: string }>(current: string | null, crumbs: C[], title: string, label: (k: string) => string | null, cases = false): { crumbs: (C | { label: string })[]; title: string } {
   const item = current ? label(current) : null;
   if (!item) return { crumbs, title };
-  const place = PARENT[current!] ? label(PARENT[current!]) : null;
+  const up = parentOf(current!, cases);
+  const place = up ? label(up) : null;
   const parents: (C | { label: string })[] = place ? [crumbs.find((c) => c.label === place) ?? { label: place }] : [];
   if (title === item) return { crumbs: parents, title };
   // A view inside the item's page: the item is a parent (with the page's own link when it gave one).

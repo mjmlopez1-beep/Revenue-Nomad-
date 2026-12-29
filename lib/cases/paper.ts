@@ -89,8 +89,9 @@ export const possess = (n: string): string => `${n}${/s$/i.test(n) && /\s/.test(
 const firstOf = (n: string) => n.trim().split(/\s+/)[0] ?? "";
 const quoteless = (x: string) => x.trim().replace(/^["“”]+|["“”]+$/g, "").trim();
 const band = (x: string) => x.replace(/\s*[–-]\s*(?=[$\d])/, " to ");
+const NO_LABEL = "A client company";
 /** "A freight carrier" out of "A freight carrier, $20M to $50M". */
-export const shortLabel = (label: string) => label.split(/,\s+(?=(?:over|under|about|\$|\d))/i)[0].trim() || "A client company";
+export const shortLabel = (label: string) => label.split(/,\s+(?=(?:over|under|about|\$|\d))/i)[0].trim() || NO_LABEL;
 
 /** Who said it, as a reader may see it: named only while the client is, and never someone in California. */
 function byOf(q: { by: string; title: string; where?: string }, named: boolean, off: (name: string) => boolean): string {
@@ -107,7 +108,7 @@ export function sourceLine(figs: { k: string; src?: CaseSource }[], client: stri
   let said = false;
   const from = (s: CaseSource | undefined): string => {
     if (s?.kind === "crm" || s?.kind === "books") {
-      const who = said ? "its" : possess(/^An? /.test(client) ? lowerStart(client) : client);
+      const who = said ? "its" : possess(client);
       said = true;
       return `${who} ${s.kind === "crm" ? "CRM" : "books"}`;
     }
@@ -134,15 +135,33 @@ export function numsOf(c: Pick<PaperIn, "outcomes" | "page">): (PaperNum & { src
   return c.outcomes.filter((o) => o.k && (o.after || o.before)).slice(0, 3).map((o) => ({ k: o.k, before: o.after ? withUnit(o.before, o.unit) : "", after: withUnit(o.after || o.before, o.unit) }));
 }
 
+/** "Hours to a quote" and "4" as a sentence: "Quotes go out in 4 hours". A time Merlin has no sentence for reads "4 hours to first reply". */
+const TIMES: Readonly<Record<string, string>> = {
+  "to a quote": "Quotes go out", "to quote": "Quotes go out", "to send a quote": "Quotes go out", "to close": "Deals close", "to make the report": "The report is ready", "to answer a lead": "Leads get an answer",
+  "to set up a client": "New clients are set up", "to answer a ticket": "Tickets get an answer", "to close the books": "The books close", "to get paid": "Invoices are paid", "to release a change": "Changes go live",
+  "to fix an outage": "Outages are fixed", "to fill a job": "Jobs are filled", "to sign a contract": "Contracts are signed",
+};
+export function timeHead(k: string, after: string): string {
+  const m = /^(minutes|hours|days|weeks|months) (to .+)$/i.exec(k.trim());
+  const v = /^(\d[\d.,]*)(?:\s+(?:minute|hour|day|week|month)s?)?$/i.exec(after.trim())?.[1];
+  if (!m || !v) return "";
+  const long = `${v} ${v === "1" ? m[1].toLowerCase().slice(0, -1) : m[1].toLowerCase()}`;
+  const s = TIMES[m[2].toLowerCase()];
+  return s ? `${s} in ${long}` : `${long} ${m[2]}`;
+}
+
 /** The headline from the case's own facts, when the member wrote none. */
-export function headOf(o: { client: string; nums: PaperNum[]; now: string; role: string; keep?: string[] }): string {
+export function headOf(o: { client: string; nums: PaperNum[]; now: string; role: string; keep?: string[]; /** The client's name is not on the page: the number says it alone. */ hidden?: boolean }): string {
   const n = o.nums[0];
   const mid = (x: string) => lowerStart(x, o.keep);
   if (n) {
-    const who = `${possess(o.client)} ${mid(n.k)}`;
-    return n.change ? `${who} ${changeWords(n.change)}` : n.before ? `${who} went from ${n.before} to ${n.after}` : `${who} reached ${n.after}`;
+    const only = n.change || n.before ? "" : timeHead(n.k, n.after);
+    if (only) return o.hidden ? only : `${only} at ${o.client}`;
+    const who = o.hidden ? upperStart(n.k) : `${possess(o.client)} ${mid(n.k)}`;
+    return n.change ? `${who} ${changeWords(n.change)}` : n.before ? `${who} went from ${n.before} to ${n.after}` : `${who} came to ${n.after}`;
   }
-  if (o.now) return `At ${/^An? /.test(o.client) ? lowerStart(o.client) : o.client}, ${mid(o.now)}`;
+  if (o.now) return o.hidden ? upperStart(o.now) : `At ${o.client}, ${mid(o.now)}`;
+  if (o.role && o.client === NO_LABEL) return o.role;
   return o.role ? `${o.role} at ${/^An? /.test(o.client) ? lowerStart(o.client) : o.client}` : `The work at ${/^An? /.test(o.client) ? lowerStart(o.client) : o.client}`;
 }
 
@@ -211,14 +230,14 @@ export function paperOf(c: PaperIn, o: PaperAsk): PaperDoc {
     does,
     role: t(c.role),
     dates: datesLong(c.start, c.end),
-    head: t(own) || t(headOf({ client, nums, now, role: c.role, keep })),
+    head: t(own) || t(headOf({ client, nums, now, role: c.role, keep, hidden: !named })),
     nums: nums.map(({ src: _s, ...n }) => n),
     swap: now ? [upperStart(t(p.wrong?.[0] ?? "")) || upperStart(t(c.answers.problem)), upperStart(now)] : null,
     chart,
     sit,
     built,
     quote: q(c.quote),
-    src: t(sourceLine([...nums, ...(chart ? [{ k: chart.title, src: p.chart?.src }] : [])], client, first)),
+    src: t(sourceLine([...nums, ...(chart ? [{ k: chart.title, src: p.chart?.src }] : [])], named ? client : "the client", first)),
     owned,
     steps,
     quote2,
@@ -234,4 +253,4 @@ export function paperOf(c: PaperIn, o: PaperAsk): PaperDoc {
 export type PaperBlockData = Pick<PaperDoc, "client" | "logo" | "role" | "head" | "nums" | "quote" | "colors">;
 
 /** The headline of page 2: "The work at Dunmere Freight". */
-export const workAt = (d: Pick<PaperDoc, "client">) => `The work at ${/^An? /.test(d.client) ? lowerStart(d.client) : d.client}`;
+export const workAt = (d: Pick<PaperDoc, "client">) => d.client === NO_LABEL ? "The work in detail" : `The work at ${/^An? /.test(d.client) ? lowerStart(d.client) : d.client}`;

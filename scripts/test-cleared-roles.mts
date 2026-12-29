@@ -236,7 +236,7 @@ async function child(dir: string, seed: string, out: string) {
   await T.mutate((s) => {
     const list = s.evidence!.m1;
     const size = s.values["c_lar.employees"] ? "501–1,000" : "";
-    list.push({ ...structuredClone(list[0]), id: "ev_larkfieldmadeup", title: "Win rate went from 18% to 31%", companyId: "c_lar", clientName: "Larkfield Energy", clientLabel: size ? "A SaaS company, 501 to 1,000 people" : "A SaaS company", industry: "SaaS", size, revenue: "", status: "ready", text: size ? "The client: a SaaS company, 501 to 1,000 people." : "The client: a SaaS company.", outcomes: [{ k: "Win rate", before: "18%", after: "31%" }] });
+    list.push({ ...structuredClone(list[0]), id: "ev_larkfieldmadeup", title: "Win rate went from 18% to 31%", companyId: "c_lar", clientName: "Larkfield Energy", clientLabel: size ? "A SaaS company, 501 to 1,000 people" : "A SaaS company", industry: "SaaS", size, revenue: "", status: "ready", answers: { problem: "Founders closed every deal and nobody trusted the forecast.", did: "I wrote the sales process and coached the team every week.", numbers: "Win rate went from 18% to 31%." }, text: size ? "The client: a SaaS company, 501 to 1,000 people." : "The client: a SaaS company.", outcomes: [{ k: "Win rate", before: "18%", after: "31%" }] });
     delete list[1].review;
   });
   const calls: [string, string, Record<string, unknown>?][] = [

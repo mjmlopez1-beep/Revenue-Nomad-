@@ -4,11 +4,11 @@
  * Pure, except nothing: the caller saves.
  */
 import { withUnit, type EvidenceCase, type Outcome } from "../evidence/types";
-import { headOf, numsOf, type PaperNum } from "./paper";
+import { headOf, numsOf, timeHead, type PaperNum } from "./paper";
 import type { CaseSource, CaseStudy, Gap } from "./types";
 import { builtOf, changeWords, joinAnd, situationOf, upperStart } from "./words";
 
-const sentenceOf = (n: PaperNum) => `${n.k} ${n.change ? changeWords(n.change) : n.before ? `went from ${n.before} to ${n.after}` : `reached ${n.after}`}.`;
+const sentenceOf = (n: PaperNum) => `${n.k} ${n.change ? changeWords(n.change) : n.before ? `went from ${n.before} to ${n.after}` : `came to ${n.after}`}.`;
 
 /** Fills answers, outcomes and title from the page, in place. Prose from an app (no picks) is left as it is. */
 export function compose(c: EvidenceCase): void {
@@ -25,7 +25,7 @@ export function compose(c: EvidenceCase): void {
   const nums = numsOf(c);
   // The title others read holds no client name, so a hidden client never needs it cleaned.
   const n = nums[0];
-  c.title = (p.head || (n ? upperStart(sentenceOf(n).replace(/\.$/, "")) : p.now ? upperStart(p.now) : c.role ? headOf({ client: "a past client", nums: [], now: "", role: c.role }) : "Fractional work")).slice(0, 120);
+  c.title = (p.head || (n ? (!n.change && !n.before && timeHead(n.k, n.after)) || upperStart(sentenceOf(n).replace(/\.$/, "")) : p.now ? upperStart(p.now) : c.role ? headOf({ client: "a past client", nums: [], now: "", role: c.role }) : "Fractional work")).slice(0, 120);
 }
 
 /** An outside change to the case's plain fields (the connector, an older screen): the page follows. `before` is the case as it was. */

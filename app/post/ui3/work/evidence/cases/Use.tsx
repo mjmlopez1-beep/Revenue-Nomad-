@@ -5,6 +5,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { BrandLogo } from "../../../../../ui/BrandLogo";
+import { hasResult } from "@/lib/evidence/closest";
 import { useToast } from "../../../../../ui/shared";
 import { SECTIONS, dayWords, secsWords, type LinkView } from "@/lib/caseShare/types";
 import { gmailLink, mailtoLink } from "@/lib/moveNote";
@@ -55,6 +56,8 @@ export function UseIt({ row, view, onRow, onLink }: { row: api.CaseRow; view: ap
     toast(on ? "Your drafts can use this case study" : "Your drafts leave this case study out");
   };
   const u = row.used;
+  // What a draft needs to use it (lib/evidence/closest.ts).
+  const hasOne = row.c.outcomes.some((o) => hasResult({ outcome: o }));
   const Row = ({ ic, h, p, children, k }: { ic: string; h: string; p: string; children: React.ReactNode; k: string }) => (
     <div className="cst-use" data-usein={k}>
       <span aria-hidden="true">
@@ -110,8 +113,8 @@ export function UseIt({ row, view, onRow, onLink }: { row: api.CaseRow; view: ap
           </div>
         ) : null}
         {free ? null : (
-          <Row k="notes" ic="msg" h="Add it to your notes" p="Merlin adds the closest case study to each draft">
-            <Switch on={row.c.page.notes !== false} set={(v) => void notes(v)} label="Let your drafts use this case study" />
+          <Row k="notes" ic="msg" h="Add it to your notes" p={hasOne ? "Merlin offers it when you write to a similar company" : "Merlin needs a number with a before and an after"}>
+            {hasOne ? <Switch on={row.c.page.notes !== false} set={(v) => void notes(v)} label="Let your drafts use this case study" /> : null}
           </Row>
         )}
       </div>

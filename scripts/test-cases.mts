@@ -14,7 +14,7 @@
  *  7. Privacy: nothing in admin, the export or the log, and nothing of another member's.
  *  8. Served, at 390 and 1440: the start, the 7 questions, the page, page 2, a link, the public page, the bank.
  */
-import { writeFileSync } from "node:fs";
+import fs, { writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import type { AddressInfo } from "node:net";
@@ -47,6 +47,7 @@ catchLog();
 
 const T = await import("../lib/table");
 const S = await import("../lib/cases/store");
+const PA = await import("../lib/cases/paper");
 const CS = await import("../lib/caseShare/store");
 const E = await import("../lib/evidence/store");
 const M = await import("../lib/mcp/evidence");
@@ -109,6 +110,20 @@ async function inProcess() {
   let p = await paper(id);
   check("hidden: the client is nowhere on the page, in the quote included, and the quote is their title's", !LARK.test(json(p)) && !json(p).includes("Marcus") && p.logo === null, p);
   check("every number on the page is one they typed", (json({ h: p.head, n: p.nums.map((n) => [n.k, n.before, n.after]) }).match(/\d+/g) ?? []).every((n) => ["18", "31", "58"].includes(n)), p);
+
+  check("  its headline is the number's own sentence, and the source is the client's", p.head === "Win rate went from 18% to 31%" && /from the client’s CRM/.test(p.src), [p.head, p.src]);
+  const head = (o: Partial<Parameters<typeof PA.headOf>[0]>) => PA.headOf({ client: "A freight carrier", nums: [], now: "", role: "", hidden: true, ...o });
+  const num = (k: string, before: string, after: string, change?: string) => ({ nums: [{ k, before, after, ...(change ? { change } : {}) }] });
+  check(
+    "headlines read well with a hidden client",
+    head(num("Member plans sold a month", "35", "110")) === "Member plans sold a month went from 35 to 110" &&
+      head(num("Hours to a quote", "", "4")) === "Quotes go out in 4 hours" && head(num("Days to first result", "", "1 day")) === "1 day to first result" && head(num("Win rate", "", "31%")) === "Win rate came to 31%" &&
+      head(num("Revenue", "", "", "up 45%")) === "Revenue went up 45%" && head({ now: "the team runs without the owner" }) === "The team runs without the owner" && head({ role: "Fractional CFO", client: "A client company" }) === "Fractional CFO",
+  );
+  check("  and with a named one", head({ ...num("Hours to a quote", "", "4"), client: "Dunmere Freight", hidden: false }) === "Quotes go out in 4 hours at Dunmere Freight" && head({ ...num("Win rate", "18%", "31%"), client: "Norwood Dental", hidden: false }) === "Norwood Dental’s win rate went from 18% to 31%");
+  const colors = ["app/c/paper.css", "app/c/Paper.tsx", "lib/cases/pdf.ts", "app/post/ui3/work/evidence/cases/cases.css"].flatMap((f) => fs.readFileSync(f, "utf8").match(/#[0-9a-f]{6}/gi) ?? []);
+  const beige = colors.filter((x) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(x.slice(i, i + 2), 16)); return r > 200 && g > 190 && r >= g && b < g; });
+  check("no beige anywhere: the paper, its lines, its bars, the PDF and Merlin's screens around it", !beige.length, beige);
 
   say("\n3. The client named, then hidden everywhere");
   check("the client's site is not read before the member's yes", !asked.length, asked);
@@ -286,6 +301,9 @@ async function served() {
       await g.goto(`${app.base}/?p=evidence`);
       await g.locator("[data-start]").waitFor({ timeout: 40_000 });
       check("the start: two ways in, both apps by name", (await g.locator("[data-way]").count()) === 2 && /Claude/.test(await g.locator('[data-way="app"]').innerText()) && /ChatGPT/.test(await g.locator('[data-way="app"]').innerText()));
+      check("  one way to it: the menu's own item on a computer, More on a phone, and no way back to Settings", !(await g.locator(".u3-views-back").count()) && (await g.locator('.m-nav [data-nav="evidence"][aria-current="page"]').count()) === (phone ? 0 : 1) && !(await g.locator(".m-crumb").allInnerTexts()).join().includes("Settings"));
+      const ground = await g.evaluate(() => { let e: Element | null = document.querySelector(".cst"); while (e && getComputedStyle(e).backgroundColor === "rgba(0, 0, 0, 0)") e = e.parentElement; return e ? getComputedStyle(e).backgroundColor : ""; });
+      check("  the page is the cool ground", ground === "rgb(246, 248, 247)", ground);
       await shot("01-start", phone);
       await g.locator('[data-way="app"]').getByRole("button", { name: /ChatGPT/ }).click();
       await g.locator('[data-connect="chatgpt"]').waitFor();
@@ -316,6 +334,7 @@ async function served() {
       await g.getByLabel("Days to close, before").fill("94");
       await g.getByLabel("Days to close, after").fill("58");
       await pick("Their CRM");
+      if (!phone) check("the page beside the questions is at least 420 wide", await g.locator(".cst-live .cst-shot").evaluate((x) => x.getBoundingClientRect().width >= 420));
       await shot("05-numbers", phone);
       await next("quote");
       await g.getByLabel("What they said, word for word").fill("Vera gave us a sales team that runs without me.");
@@ -376,6 +395,7 @@ async function served() {
       await g.locator("[data-looks-right]").click();
       await g.locator("[data-use]").click();
       await g.locator("[data-useit]").waitFor();
+      check("the notes row says what it does", /Merlin offers it when you write to a similar company/.test(await g.locator('[data-usein="notes"]').innerText()));
       await shot("12-use", phone);
       const dl = g.waitForEvent("download", { timeout: 30_000 });
       await g.getByRole("button", { name: "Download PDF" }).click();
@@ -492,6 +512,7 @@ async function served() {
       if (shots) await fp.screenshot({ path: path.join(shots, `23-free-use-${width}.png`), fullPage: phone });
       await fp.locator(".cst-back").first().click();
       await fp.locator("[data-bank]").waitFor();
+      check("a hidden client's card says so once", ((await fp.locator("[data-bank]").innerText()).match(/hidden/gi) ?? []).length === 1 && /Name hidden on the page/.test(await fp.locator('[data-case="Pinecrest Labs"]').innerText()), await fp.locator("[data-bank]").innerText());
       check("Free's bank: their one, and no button for a second", (await fp.locator("[data-case]").count()) === 1 && (await fp.getByRole("button", { name: "New case study" }).count()) === 0);
       if (shots) await fp.screenshot({ path: path.join(shots, `24-free-bank-${width}.png`), fullPage: phone });
       check(`no page error at ${width}`, !errs.length, errs);
