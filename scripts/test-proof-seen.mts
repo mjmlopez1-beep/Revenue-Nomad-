@@ -132,6 +132,20 @@ async function served(sdir: string) {
       const g = await c.newPage();
       const errs: string[] = [];
       g.on("pageerror", (e) => errs.push(String(e)));
+      /** Home's lead, and its Open the deal: that deal's own page, with where the message moved it and one Undo. */
+      const fromHome = async () => {
+        await g.goto(`${app.base}/`);
+        const card = g.locator("[data-home-lead]");
+        await card.waitFor({ timeout: 40_000 });
+        check("Home has the lead, where it moved the deal and its Undo", (await card.innerText()).includes("Moved to Replied in Pipeline") && (await card.locator("[data-lead-undo]").count()) === 1, await card.innerText());
+        await shot("26-home");
+        await card.locator("[data-lead-deal]").click();
+        await g.getByRole("dialog", { name: "Deal with Juniper Field" }).or(g.locator(".pn-page, .pn-top").filter({ visible: true })).first().waitFor({ timeout: 40_000 });
+        await g.locator("[data-lead-moved]").first().waitFor({ timeout: 40_000 });
+        const write = (await g.locator("a, button").filter({ visible: true }).allInnerTexts()).filter((x) => /^(Reply|Write|Email)\b/.test(x.trim()));
+        check("  Open the deal opens that deal, with one Undo and a way to write", (await g.locator("[data-lead-undo]").filter({ visible: true }).count()) >= 1 && write.length >= 1, [g.url(), write]);
+        await shot("27-home-deal");
+      };
       const shot = async (name: string) => {
         const wide = await g.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
         check(`${name} at ${width}: no sideways scroll`, wide <= 1, wide);
@@ -169,15 +183,21 @@ async function served(sdir: string) {
         await whole.locator("[data-lead-moved]").waitFor();
         check("its name opens the whole deal, with one Reply and one Undo in it", (await whole.getByText("Reply to Dana", { exact: true }).filter({ visible: true }).count()) === 1 && (await whole.locator("[data-lead-undo]").count()) === 1);
       }
+      if (width === 390) {
+        // Opening the deal settles the lead: not yet here, the computer's turn comes next.
+        const keep = (r: import("playwright").Route) => (/"leadDone"/.test(r.request().postData() ?? "") ? r.fulfill({ json: {} }) : r.continue());
+        await g.route(/\/api\/table/, keep);
+        await fromHome();
+        await g.unroute(/\/api\/table/, keep);
+      }
       await g.goto(`${app.base}/?c=${await g.evaluate(() => fetch("/api/proof?leads=1").then((x) => x.json()).then((x) => x.leads[0].company.id))}`);
       await g.locator('[data-lead-on="Dana Whitfield"]').waitFor({ timeout: 40_000 });
       check("one Reply on the company's page too", (await g.getByText("Reply to Dana", { exact: true }).filter({ visible: true }).count()) === 1);
       await shot("23-company");
       check("no error in the page", !errs.length, errs);
       if (width === 1440) {
-        await g.goto(`${app.base}/?p=pipeline`);
-        await g.locator(".bi-tab tbody tr", { hasText: "Juniper Field" }).locator("td").nth(1).click({ timeout: 40_000 });
-        await g.locator("[data-lead-undo]").first().click();
+        await fromHome();
+        await g.getByRole("dialog", { name: "Deal with Juniper Field" }).locator("[data-lead-undo]").click();
         await g.locator("[data-lead-moved]").first().waitFor({ state: "detached" });
         const back = await g.evaluate(() => fetch("/api/table?pipeline=1").then((x) => x.json()));
         check("Undo: back at Sent, and the message stays", /"stage":"sent"/.test(json(back)) && (await g.evaluate(() => fetch("/api/proof?leads=1").then((x) => x.json()).then((x) => x.leads.length))) === 1);
@@ -186,7 +206,22 @@ async function served(sdir: string) {
         const p = await a.newPage();
         const rows = await a.request.get(`${app.base}/api/admin/proof`);
         check("an admin reads the reports, a member doesn't", rows.status() === 200 && (await c.request.get(`${app.base}/api/admin/proof`)).status() === 403);
+        await p.goto(`${app.base}/?p=metrics#/data`);
+        const gone = p.locator("[data-a3-sender]");
+        await gone.waitFor({ timeout: 40_000 });
+        await gone.locator("input").first().fill("nobody@birchwell.example");
+        await gone.getByRole("button", { name: "Find leads" }).click();
+        await gone.getByText("Merlin holds nothing from this person.").waitFor();
+        const mail = await g.evaluate(() => fetch("/api/proof?leads=1").then((x) => x.json()).then((x) => x.leads[0].email as string));
+        await gone.locator("input").first().fill(mail);
+        await gone.getByRole("button", { name: "Find leads" }).click();
+        await gone.getByText("1 lead will change.").waitFor();
+        if (shots) await gone.screenshot({ path: path.join(shots, "25-admin-sender.png") });
+        await gone.locator("[data-a3-sender-go]").click();
+        await p.getByText("What this person sent is deleted").first().waitFor();
+        check("an admin deletes what a sender sent", (await g.evaluate(() => fetch("/api/proof?leads=1").then((x) => x.json()).then((x) => x.leads.length))) === 0);
         await p.goto(`${app.base}/?p=metrics#/c/pages`);
+        await p.reload();
         await p.locator("[data-a3-page]").first().waitFor({ timeout: 40_000 });
         if (shots) await p.screenshot({ path: path.join(shots, "24-admin-1440.png") });
         await p.getByRole("button", { name: "Take the page down" }).click();

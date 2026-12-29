@@ -57,7 +57,7 @@ async function counted(name: string, d: HomeDay, k: Who = "NEW") {
   if (d.targets.length !== d.pipeline.find((x) => x.key === "reach")!.deals.length) bad.push("targets are the Target stage");
   if (n(D.followHead(d.follow)) !== d.follow.length) bad.push("follow up");
   const play = d.pipeline.filter((s) => s.key !== "won").reduce((k, s) => k + s.deals.length, 0);
-  if (play && n(D.pipelineHead(d.pipeline)) !== play) bad.push("in play");
+  if (play && !D.worth(d.pipeline.flatMap((s) => (s.key === "won" ? [] : s.deals))) && n(D.pipelineHead(d.pipeline)) !== play) bad.push("in play");
   if (new Set(d.pipeline.flatMap((s) => s.deals.map((x) => x.entry))).size !== d.pipeline.reduce((k, s) => k + s.deals.length, 0)) bad.push("a deal in two stages");
   if (new Set(d.follow.filter((f) => f.entry).map((f) => f.entry)).size !== d.follow.filter((f) => f.entry).length) bad.push("a deal twice in Follow up");
   if (new Set(d.picks.map((p) => p.co.id)).size !== d.picks.length) bad.push("a company twice in the picks");
@@ -190,7 +190,7 @@ async function inProcess() {
   await counted("a year in", l0, "LONG");
   const kinds = l0.follow.map((f) => f.kind);
   check("a reply first, then late, the most days first, then today, then the rest", kinds[0] === "replied" && same(l0.follow.slice(1, 4).map((f) => f.late), [18, 5, 4]) && l0.follow[4]?.why === "Due today" && kinds.at(-1) === "intro", l0.follow.map((f) => [f.kind, f.title, f.why]));
-  check("the headline counts the whole list and says its order", D.followHead(l0.follow) === `${l0.follow.length} things need you, replies first.` && l0.follow.length === 7 && D.followHead(l0.follow.slice(1)) === "6 things need you, most overdue first.", D.followHead(l0.follow));
+  check("the headline counts the whole list, and nothing else", D.followHead(l0.follow) === `${l0.follow.length} things need you.` && l0.follow.length === 7 && D.followHead(l0.follow.slice(1)) === "6 things need you.", D.followHead(l0.follow));
   check("an ask that was sent says who was asked and when, and offers Not now", l0.follow.some((f) => f.why === "Asked Sam, 8 days ago" && f.button === "Nudge Sam" && f.hide === "later"), l0.follow.filter((f) => f.kind === "intro"));
   check("the late rows are Pipeline's late deals, one test for late", same(l0.follow.filter((f) => f.late).map((f) => f.entry).sort(), M.lateShown((await PA.pipelineViewFor(TOK.LONG))!.entries, l0.day).map((r) => r.id).sort()));
   check("a reply waits with the way to answer it", l0.follow.some((f) => f.title === "Rhea Stone at Quarry Analytics replied" && f.why === "Replied yesterday" && f.button === "Reply to Rhea"));
@@ -206,7 +206,7 @@ async function inProcess() {
 
   console.log("\nMoney is only what the member typed");
   const deals = l0.pipeline.flatMap((s) => (s.key === "won" ? [] : s.deals));
-  check("the total is the sum of what they typed, said as so far while some have none", D.worth(deals) === 6000 + 8000 + 5000 + 9000 + 7000 + 12000 && D.pipelineHead(l0.pipeline) === "13 companies in play, $47K a month so far.", D.pipelineHead(l0.pipeline));
+  check("the total is the sum of what they typed, said as so far while some have none", D.worth(deals) === 6000 + 8000 + 5000 + 9000 + 7000 + 12000 && D.pipelineHead(l0.pipeline) === "$47K a month in play so far.", D.pipelineHead(l0.pipeline));
   check("a deal with no value has none, and Add value lists every one of them", D.unvalued(l0.pipeline).length === deals.filter((x) => x.value === null).length && D.unvalued(l0.pipeline).length === 7, D.unvalued(l0.pipeline).map((x) => x.name));
   check("Won counts real terms only, and says when there are none", D.wonWords(l0.pipeline) === "$9K a month won" && D.stageMoney(l0.pipeline[5]) === "$9K a month, 1 without terms", D.stageMoney(l0.pipeline[5]));
   const none = l0.pipeline.map((s) => ({ ...s, deals: s.deals.map((x) => ({ ...x, value: null })) }));
@@ -216,7 +216,7 @@ async function inProcess() {
   const l1 = await day("LONG");
   check("Add value: the total moves by exactly that, on the page and on the server", D.worth(l1.pipeline.flatMap((s) => (s.key === "won" ? [] : s.deals))) === 51000 && same(D.after(l0, { t: "value", id: v0.entry, amount: 4000 }).pipeline, l1.pipeline), D.pipelineHead(l1.pipeline));
   check("the closest deal lands in the next stage", same(D.landsNext(l1.pipeline), { stage: "won", name: "Birchwood Tech" }));
-  check("all with a value: worth, with no so far", D.pipelineHead(l1.pipeline.map((s) => ({ ...s, deals: s.deals.map((x) => ({ ...x, value: 1000 })) }))) === "13 companies in play, worth $13K a month.");
+  check("all with a value: the total, with no so far", D.pipelineHead(l1.pipeline.map((s) => ({ ...s, deals: s.deals.map((x) => ({ ...x, value: 1000 })) }))) === "$13K a month in play.");
 
   console.log("\nAct and hide");
   const top = l1.follow[1];

@@ -165,11 +165,11 @@ await names("a company of one word waits for the second source: there is more th
   [{ org: "AS64540 Summit LLC", file: files({ summit: "summitgroup.example" }), paid: ["summitgroup.example"] }, "summitgroup.example by sources"],
 ]);
 await names("the second source must name the network's owner, and never by its first word alone", [
-  [{ org: "AS64501 Northwind Labs LLC", paid: ["northwindlabs.example", "other.example"] }, "northwindlabs.example by sources"],
-  [{ org: "AS64501 Northwind Labs LLC", paid: ["other.example"] }, "unconfirmed"],
+  [{ org: "AS64501 Birchwell Software LLC", paid: ["birchwellsoftware.example", "other.example"] }, "birchwellsoftware.example by sources"],
+  [{ org: "AS64501 Birchwell Software LLC", paid: ["other.example"] }, "unconfirmed"],
   [{ org: "AS64541 Harbor Lane Systems LLC", paid: ["harbor.example"] }, "unconfirmed"],
   [{ org: "AS64542 Summit Electric Supply", paid: ["summit.example"] }, "unconfirmed"],
-  [{ org: "AS64501 Northwind Labs LLC", paid: ["comcast.net"] }, "unknown"],
+  [{ org: "AS64501 Birchwell Software LLC", paid: ["comcast.net"] }, "unknown"],
 ]);
 const RIDGE = { org: "AS64543 Tamarack Ridge LLC", file: files({ "tamarack ridge": "tamarackridge.example" }) };
 await names("a namesake is not the one that looked: a website the source gives is the one on file, or the second source says which", [
@@ -248,10 +248,10 @@ await names("homes, phones, hosting, VPNs, universities, government, abroad and 
 await names("a cloud's customer is not named by what its server is called", [[{ org: "AS64503 DigitalOcean, LLC", at: "mail.fernhill.example", points: true }, "hosting", "free"], [{ org: "AS16509 Amazon.com, Inc.", at: "vdi.fernhill.example", points: true }, "hosting", "free"]]);
 await names("a line named by its number is a home, in any of the ways a number is written", ["203-0-113-1.fernhill.example", "pool-12.fernhill.example", "1.113.0.203.fernhill.example", "cb007101.fernhill.example"].map((at) => [{ org: ATT, at, points: true }, "home", "free"] as const));
 await names("California, a place nobody says and IPv6 are never sent to the paid source", [
-  [{ org: "AS64501 Northwind Labs LLC", region: "California", paid: ["northwindlabs.example"] }, "california", "free"], [{ org: "AS64501 Northwind Labs LLC", region: null, paid: ["northwindlabs.example"] }, "unknown", "free"], [{ org: "AS64501 Northwind Labs LLC", ip: "2001:db8:5:6::1", paid: ["northwindlabs.example"] }, "unknown", "free"],
+  [{ org: "AS64501 Birchwell Software LLC", region: "California", paid: ["birchwellsoftware.example"] }, "california", "free"], [{ org: "AS64501 Birchwell Software LLC", region: null, paid: ["birchwellsoftware.example"] }, "unknown", "free"], [{ org: "AS64501 Birchwell Software LLC", ip: "2001:db8:5:6::1", paid: ["birchwellsoftware.example"] }, "unknown", "free"],
   [{ org: ATT, at: "gw.juniperworks.example", points: true, region: "California", paid: ["juniperworks.example"] }, "california", "free"],
 ]);
-await names("a source that is away is no answer yet", [[{ org: "AS64501 Northwind Labs LLC", kind: null }, "later", "free"], [{ org: "AS64501 Northwind Labs LLC", paid: null }, "later"]]);
+await names("a source that is away is no answer yet", [[{ org: "AS64501 Birchwell Software LLC", kind: null }, "later", "free"], [{ org: "AS64501 Birchwell Software LLC", paid: null }, "later"]]);
 check("a provider everyone knows is told by its name, and nothing is paid to ask", (await whose({ org: "AS64502 Comcast Cable" })).asked === "" && (await whose({ org: ATT, at: "gw.fernhill.example", points: true })).asked === "points");
 
 /* ---------- 3. who sees what, and the words ---------- */
@@ -334,15 +334,15 @@ check("a place works, waits for its line, or is off", C.placeStatus(true, back(1
   const fake = (async (_u: unknown, init?: RequestInit) => (sent.push(JSON.parse(String(init?.body))), next())) as typeof fetch;
   const s = firecrawl("fc-test", { fetch: fake });
   const says = (data: unknown, more: object = {}) => () => Response.json({ success: true, data: { alexandria: [{ data, ...more }] } });
-  next = says({ ip: A(9), org: "AS64501 Northwind Labs LLC", hostname: "gw.northwindlabs.example", country: "US", region: "Ohio", city: "Columbus", loc: "1,2" });
+  next = says({ ip: A(9), org: "AS64501 Birchwell Software LLC", hostname: "gw.birchwellsoftware.example", country: "US", region: "Ohio", city: "Columbus", loc: "1,2" });
   const n = await s.network(A(9));
-  check("the free source is sent the address alone, and only the owner, the name and the place are read", JSON.stringify(sent[0].alexandria) === JSON.stringify({ provider: "ipinfo-io", capability: "network-intelligence/lookup_ip", options: { ip: A(9) } }) && JSON.stringify(n) === JSON.stringify({ org: "AS64501 Northwind Labs LLC", hostname: "gw.northwindlabs.example", country: "US", region: "Ohio" }), [sent[0], n]);
-  next = says({ status: "ok", results: { companies: [{ domain: "northwindlabs.example", percentage: 100 }, { domain: "other.example", percentage: 3 }] } });
+  check("the free source is sent the address alone, and only the owner, the name and the place are read", JSON.stringify(sent[0].alexandria) === JSON.stringify({ provider: "ipinfo-io", capability: "network-intelligence/lookup_ip", options: { ip: A(9) } }) && JSON.stringify(n) === JSON.stringify({ org: "AS64501 Birchwell Software LLC", hostname: "gw.birchwellsoftware.example", country: "US", region: "Ohio" }), [sent[0], n]);
+  next = says({ status: "ok", results: { companies: [{ domain: "birchwellsoftware.example", percentage: 100 }, { domain: "other.example", percentage: 3 }] } });
   const c = await s.company(A(9));
-  check("the paid source is sent the address alone; its percentage is not read", JSON.stringify(sent[1].alexandria) === JSON.stringify({ provider: "moltsets", capability: "companies/ip", options: { ip_address: A(9) } }) && c?.sites.join() === "northwindlabs.example,other.example" && c.credits > 0 && !JSON.stringify(c).includes("100"), c);
-  next = says({ asn: "AS64501", as_name: "Northwind Labs LLC", as_type: "business", domain: "northwindlabs.example", ranges: ["x"] });
+  check("the paid source is sent the address alone; its percentage is not read", JSON.stringify(sent[1].alexandria) === JSON.stringify({ provider: "moltsets", capability: "companies/ip", options: { ip_address: A(9) } }) && c?.sites.join() === "birchwellsoftware.example,other.example" && c.credits > 0 && !JSON.stringify(c).includes("100"), c);
+  next = says({ asn: "AS64501", as_name: "Birchwell Software LLC", as_type: "business", domain: "birchwellsoftware.example", ranges: ["x"] });
   const k = await s.kind("AS64501");
-  check("what kind of network it is, is asked by its public number, and never with an address", JSON.stringify(sent[2].alexandria) === JSON.stringify({ provider: "ipinfo-io", capability: "network-intelligence/get_asn", options: { asn: "AS64501", max_ranges: 1 } }) && k?.kind === "business" && k.site === "northwindlabs.example" && k.credits === 1 && Object.keys(k).length === 3, [sent[2], k]);
+  check("what kind of network it is, is asked by its public number, and never with an address", JSON.stringify(sent[2].alexandria) === JSON.stringify({ provider: "ipinfo-io", capability: "network-intelligence/get_asn", options: { asn: "AS64501", max_ranges: 1 } }) && k?.kind === "business" && k.site === "birchwellsoftware.example" && k.credits === 1 && Object.keys(k).length === 3, [sent[2], k]);
   next = says({ status: "ok", results: { companies: [] } });
   check("a miss costs nothing", (await s.company(A(9)))?.credits === 0);
   next = () => new Response("no", { status: 500 });
@@ -648,7 +648,7 @@ const React = await import("react");
   );
   const verdict = (right: number, wrong: number) => score({ marks: { right, wrong } }).find((x) => / right/.test(x) && / of /.test(x) && !/Pass/.test(x));
   check("9 in 10 of 30 passes, less fails, and fewer than 30 is not said to do either", verdict(27, 3) === "27 of 30 right, passed" && verdict(26, 4) === "26 of 30 right, failed" && verdict(20, 1) === "20 of 21 right", [verdict(27, 3), verdict(26, 4), verdict(20, 1)]);
-  const named = [{ website: "fernhill.example", name: "Fernhill Data", id: "co_1", how: "network", first: back(3), last: T0, taps: 1, owner: null }, { website: "northwindlabs.example", name: null, id: null, how: "sources", first: T0, last: T0, taps: 0, owner: "right" }];
+  const named = [{ website: "fernhill.example", name: "Fernhill Data", id: "co_1", how: "network", first: back(3), last: T0, taps: 1, owner: null }, { website: "birchwellsoftware.example", name: null, id: null, how: "sources", first: T0, last: T0, taps: 0, owner: "right" }];
   const nc = draw(el(D.NamesCard, { names: named, unchecked: 1, mark: async () => {} }));
   const nameHead = (list: object[], unchecked: number) => text(draw(el(D.NamesCard, { names: list, unchecked, mark: async () => {} })))[1];
   {
@@ -828,8 +828,8 @@ try {
   };
   useSources(fake);
   nets.set(A(1), net("AS64500 Fernhill Data, Inc."));
-  nets.set(A(2), net("AS64501 Northwind Labs LLC"));
-  firms.set(A(2), { sites: ["northwindlabs.example"], credits: 5 });
+  nets.set(A(2), net("AS64501 Birchwell Software LLC"));
+  firms.set(A(2), { sites: ["birchwellsoftware.example"], credits: 5 });
   nets.set(A(3), net("AS64510 Harbor Works LLC"));
   firms.set(A(3), { sites: ["someoneelse.example"], credits: 5 });
   nets.set(A(4), net("AS64511 Coastline Tools Inc", null, "California"));
@@ -894,7 +894,7 @@ try {
   await visit(A(3), "ana-asks");
   check("a paid answer on its own is counted as unconfirmed and shown to nobody", asked.paid.includes(A(3)) && (await count("unconfirmed")) === 1 && (await rows("SELECT 1 FROM visitor_days WHERE company LIKE 'someone%' UNION ALL SELECT 1 FROM visitor_named WHERE company LIKE 'someone%'")).length === 0);
   await visit(A(2), "ana-asks");
-  check("both sources agreeing is a company", (await S.flushVisitors(), (await rows("SELECT 1 FROM visitor_days WHERE company = 'northwindlabs.example'")).length) === 1);
+  check("both sources agreeing is a company", (await S.flushVisitors(), (await rows("SELECT 1 FROM visitor_days WHERE company = 'birchwellsoftware.example'")).length) === 1);
   const visits0 = await count("visits");
   const named0 = await count("named");
   for (let i = 0; i < 20; i++) await S.noteVisit(site, { key, slug: "ana-asks", page: "profile", zone: EASTERN }, A(2), NOW + i * 1000);
@@ -1150,12 +1150,12 @@ try {
   check("a member it looked at is told only at 3 others, and taking their profile away does not tell them of 2", !with3[0].includes("tin.example") && with3[1].includes("tin.example") && !without.join().includes("tin.example") && (await rows("SELECT 1 FROM visitor_days WHERE slug = 'gus-gains'")).length === 0, [with3, without]);
   await t.tableInternals.mutate((d) => { (d as Any).rnlink.m_gus = gusLink; delete (d as Any).pipeline; });
   await db.query("DELETE FROM visitor_days WHERE company IN ('tin.example', 'mapleworks.example')");
-  await db.query("DELETE FROM visitor_shown WHERE company LIKE '%.example' AND company NOT IN ('fernhill.example', 'quarrytools.example', 'junipergrid.example', 'larkspur.example', 'northwindlabs.example')");
+  await db.query("DELETE FROM visitor_shown WHERE company LIKE '%.example' AND company NOT IN ('fernhill.example', 'quarrytools.example', 'junipergrid.example', 'larkspur.example', 'birchwellsoftware.example')");
   await db.query("UPDATE visitor_members SET lost = NULL");
   await db.query("UPDATE visitor_pages SET live = true, since = '2000-01-01'");
   await backToToday();
   const long = NOW - 40 * DAY;
-  await db.query("INSERT INTO visitor_days (day, company, key, slug, fn, page) VALUES ($1::date, 'northwindlabs.example', $2, 'gus-gains', 'Finance', 'profile')", [C.dayOf(long), key]);
+  await db.query("INSERT INTO visitor_days (day, company, key, slug, fn, page) VALUES ($1::date, 'birchwellsoftware.example', $2, 'gus-gains', 'Finance', 'profile')", [C.dayOf(long), key]);
   const g40 = (await mine("m_gus")).j.mine;
   check("a company that looked 40 days ago is still on the page, with its day, and is not counted as new", g40.length === 1 && g40[0].dayCount === 0 && g40[0].latest === C.dayOf(long) && (await mine("m_gus", undefined, "?count=1")).j.n === 0, g40);
   // Nia has a profile on Merlin and has not said what they do. The same company looked at three in Finance and at three in Marketing.
@@ -1229,7 +1229,7 @@ try {
   await plans(true);
   const free = (await mine("m_ana")).j;
   await plans(false);
-  check("on Free a company Merlin has no record of is not named, and one the member opened still is", names(v1.mine).includes("northwindlabs.example") && names(free.mine) === "Fernhill Data,Juniper Grid,Quarry Tools,locked,locked" && !/northwind/i.test(JSON.stringify(free)), names(free.mine));
+  check("on Free a company Merlin has no record of is not named, and one the member opened still is", names(v1.mine).includes("birchwellsoftware.example") && names(free.mine) === "Fernhill Data,Juniper Grid,Quarry Tools,locked,locked" && !/birchwell/i.test(JSON.stringify(free)), names(free.mine));
 
   /* what a plan shows (core.ts NAMES_MONTH_MAX), on Filler L, who knows no company here */
   {
@@ -1491,7 +1491,7 @@ try {
   /* Slack, the bell and email */
   const bellOf = async (id: string) => ((await t.loadState()) as Any).inbox?.[id]?.filter((x: Any) => x.kind === "looking") ?? [];
   // What the plans' part above posted on Free is set aside.
-  check("nothing posted on Free so far named a company", slack.every((x) => !/fernhill|northwind|juniper|quarry|larkspur|zebrano/i.test(x.raw)), slack.map((x) => x.text));
+  check("nothing posted on Free so far named a company", slack.every((x) => !/fernhill|birchwell|juniper|quarry|larkspur|zebrano/i.test(x.raw)), slack.map((x) => x.text));
   slack.length = 0;
   await db.query("DELETE FROM visitor_told");
   await t.tableInternals.mutate((d) => void ((d as Any).inbox = {}));
@@ -1510,7 +1510,7 @@ try {
   (t.tableInternals as Any).mutate = save;
   check("and a look with nothing new to tell saves nothing", saves === 0, saves);
   const bell = await bellOf("m_ana");
-  check("the bell says that a company looked, once a day, and never which", bell.length === 1 && bell[0].line === "A company looked at you" && bell[0].href === "/?p=radar&look=1" && !/fernhill|northwind|juniper/i.test(JSON.stringify((await t.loadState()) as Any)?.match(/"inbox":.*/)?.[0].slice(0, 5_000) ?? ""), bell);
+  check("the bell says that a company looked, once a day, and never which", bell.length === 1 && bell[0].line === "A company looked at you" && bell[0].href === "/?p=radar&look=1" && !/fernhill|birchwell|juniper/i.test(JSON.stringify((await t.loadState()) as Any)?.match(/"inbox":.*/)?.[0].slice(0, 5_000) ?? ""), bell);
   const p1 = await looking("m_ana", { slack: false });
   await visit(A(1), "ana-asks", NOW + DAY);
   const quiet = await Tick.visitorsTick(NOW + DAY);
@@ -1540,7 +1540,7 @@ try {
     const pro = { proUntil: iso(200), paidSince: iso(-20), interval: "month", tier: "pro" };
     // A name, a website, a logo, the id that opens it, the note's link, or a person.
     const ids = ["c_fern", "c_freight1", "c_law2", "c_lark"].map((x) => t.tableInternals.pubId(x));
-    const bare = (x: { raw: string }) => !/fernhill|zebrano|larkspur|northwind|nowhere|\.example(?!\.com)|api\/logo|image_url|write=1|Ben Books|Someone at/i.test(x.raw) && !ids.some((id) => x.raw.includes(id)) && buttons(x.raw).join() === "See who looked*" && (x.raw.match(/look=[^"&]*/g) ?? []).every((l) => l === "look=1");
+    const bare = (x: { raw: string }) => !/fernhill|zebrano|larkspur|birchwell|nowhere|\.example(?!\.com)|api\/logo|image_url|write=1|Ben Books|Someone at/i.test(x.raw) && !ids.some((id) => x.raw.includes(id)) && buttons(x.raw).join() === "See who looked*" && (x.raw.match(/look=[^"&]*/g) ?? []).every((l) => l === "look=1");
     await bill(null);
     const rung = (await bellOf("m_ana")).length;
     await visit(A(1), "ana-asks", day);
@@ -1649,13 +1649,13 @@ try {
   const ref = refOf(w.j, "fernhill.example");
   check("what a member hid is listed for them alone, with a way to show it again that nobody else can use", w.j.hidden.length === 1 && w.j.hidden[0].name === "Fernhill Data" && /^h_[\w-]{12}$/.test(ref) && (await mine("m_ben")).j.hidden.length === 0 && (await mine("m_ben", { op: "right", ref })).status === 400 && (await mine("m_ana", { op: "right", ref: "h_madeupmadeup" })).status === 400 && (await mine("m_ana", { op: "right", website: "fernhill.example" })).status === 400 && (await mine("m_ana")).j.hidden.length === 1, w.j.hidden);
   // One Merlin has no record of, which nobody on Free may see by name.
-  const named2 = (await mine("m_ana", { op: "wrong", website: "northwindlabs.example" })).j;
+  const named2 = (await mine("m_ana", { op: "wrong", website: "birchwellsoftware.example" })).j;
   await plans(true);
   const free2 = (await mine("m_ana")).j;
   const hidden2 = free2.hidden.map((h: Any) => [h.locked, h.name, h.website].join());
   const back2 = await mine("m_ana", { op: "right", ref: refOf(free2, null) });
   await plans(false);
-  check("one that is locked for them now is listed without its name or website, and still comes back", names(named2.hidden) === "Fernhill Data,northwindlabs.example" && hidden2.join(" ") === "false,Fernhill Data,fernhill.example true,," && back2.status === 200 && back2.j.hidden.length === 1 && names((await mine("m_ana")).j.mine).includes("northwindlabs.example"), [names(named2.hidden), hidden2]);
+  check("one that is locked for them now is listed without its name or website, and still comes back", names(named2.hidden) === "Fernhill Data,birchwellsoftware.example" && hidden2.join(" ") === "false,Fernhill Data,fernhill.example true,," && back2.status === 200 && back2.j.hidden.length === 1 && names((await mine("m_ana")).j.mine).includes("birchwellsoftware.example"), [names(named2.hidden), hidden2]);
   await mine("m_ana", { op: "wrong", website: "fernhill.example" });
   check("one member is one vote, however often they tap", !(await S.settledWrong()).has("fernhill.example") && Number((await rows("SELECT count(*) AS n FROM visitor_wrong"))[0].n) === 1);
   const benHid = (await mine("m_ben", { op: "wrong", website: "fernhill.example" })).j;
@@ -1692,14 +1692,14 @@ try {
   const all = (k: "visits" | "named" | "companies" | "later") => score.days.reduce((n, d) => n + d[k], 0);
   check("the scorecard counts different companies, not views or days", score.companies > 2 && score.companies <= all("companies") && all("companies") < all("named"), [score.companies, all("companies"), all("named")]);
   check("and wrong ones, why a visit named nobody, those not on Merlin or never asked about, and credits", today.taps === 1 && today.unconfirmed === 1 && today.ruled.california === 1 && today.ruled.peer === 1 && today.ruled.guest === 1 && today.unlinked === 1 && today.credits >= 25 + today.networks && (today.credits - today.networks) % 5 === 0 && all("later") >= 1, today);
-  const marked = await adm("m_own", { website: "northwindlabs.example", mark: "right" });
+  const marked = await adm("m_own", { website: "birchwellsoftware.example", mark: "right" });
   const seen = marked.j.names?.map((x: Any) => `${x.name ?? x.website} ${x.how} ${x.owner}`);
-  check("the owner sees the names, how each was found, and says Right or Wrong", marked.status === 200 && seen.includes("Fernhill Data network null") && seen.includes("northwindlabs.example sources right") && marked.j.marks.right === 1 && marked.j.marks.wrong === 0, [seen, marked.j.marks]);
-  const flip = (await adm("m_own", { website: "northwindlabs.example", mark: "wrong" })).j;
-  const none0 = (await adm("m_own", { website: "northwindlabs.example", mark: null })).j;
+  check("the owner sees the names, how each was found, and says Right or Wrong", marked.status === 200 && seen.includes("Fernhill Data network null") && seen.includes("birchwellsoftware.example sources right") && marked.j.marks.right === 1 && marked.j.marks.wrong === 0, [seen, marked.j.marks]);
+  const flip = (await adm("m_own", { website: "birchwellsoftware.example", mark: "wrong" })).j;
+  const none0 = (await adm("m_own", { website: "birchwellsoftware.example", mark: null })).j;
   check("a mark changed or taken back is counted once", flip.marks.right === 0 && flip.marks.wrong === 1 && none0.marks.right === 0 && none0.marks.wrong === 0, [flip.marks, none0.marks]);
   const second = await adm("m_adm");
-  check("another admin gets counts and the site's line, with no company, no member and no say", second.status === 200 && second.j.days.length > 0 && second.j.line.includes('s.setAttribute("data-profiles","/operators/")') && second.j.plain.includes('data-profiles="/operators/"') && !("names" in second.j) && !/fernhill|larkspur|northwind|m_ana/.test(JSON.stringify(second.j)) && (await adm("m_adm", { website: "fernhill.example", mark: "wrong" })).status === 403 && (await adm("m_ana")).status === 403 && (await adm("m_own", undefined, "; rn_as_member=1")).status === 403, second);
+  check("another admin gets counts and the site's line, with no company, no member and no say", second.status === 200 && second.j.days.length > 0 && second.j.line.includes('s.setAttribute("data-profiles","/operators/")') && second.j.plain.includes('data-profiles="/operators/"') && !("names" in second.j) && !/fernhill|larkspur|birchwell|m_ana/.test(JSON.stringify(second.j)) && (await adm("m_adm", { website: "fernhill.example", mark: "wrong" })).status === 403 && (await adm("m_ana")).status === 403 && (await adm("m_own", undefined, "; rn_as_member=1")).status === 403, second);
   check("not even the owner sees whose page a company read", !/m_ana|ana-asks|Ana Asks|ben-books/.test(JSON.stringify(none0)));
   said.length = 0;
   await S.sayVisitorDay(NOW + DAY);
@@ -1737,7 +1737,7 @@ try {
   check("acted on: a company added to the pipeline after it was shown, never one that was there before, and never which", (await rows("SELECT member FROM visitor_acted")).map((r) => r.member).join() === "m_ben" && (await S.visitorScore(30, NOW)).trial.acted === 1 && S.TRIAL_DAYS === 90, await rows("SELECT * FROM visitor_acted"));
 
   /* Off */
-  const benAt = async () => (await rows("SELECT count(*)::int AS n FROM visitor_days WHERE slug = 'ben-books' AND company = 'northwindlabs.example'"))[0].n;
+  const benAt = async () => (await rows("SELECT count(*)::int AS n FROM visitor_days WHERE slug = 'ben-books' AND company = 'birchwellsoftware.example'"))[0].n;
   await visit(A(2), "ben-books");
   const offNow = await mine("m_ben", { op: "place", id: "profile", on: false });
   await visit(A(2), "ben-books");
@@ -1753,7 +1753,7 @@ try {
   await visit(A(2), "eve-evens");
   for (const on of [false, true]) await mine("m_eve", { op: "place", id: "profile", on });
   await S.flushVisitors();
-  check("nor is one that waited when a place went off and on again at once", (await rows("SELECT 1 FROM visitor_days WHERE slug = 'eve-evens' AND company = 'northwindlabs.example'")).length === 0);
+  check("nor is one that waited when a place went off and on again at once", (await rows("SELECT 1 FROM visitor_days WHERE slug = 'eve-evens' AND company = 'birchwellsoftware.example'")).length === 0);
   await remake();
   check("and On counts for others from that day on: the days before it stay out", !names((await mine("m_eve")).j.others).includes("Fernhill"));
   await db.query("UPDATE visitor_pages SET since = '2000-01-01'");
@@ -2222,8 +2222,8 @@ try {
     firms.set(A(204), { sites: ["someoneelse.example"], credits: 5 });
     nets.set(A(205), net(ATT, "office.benfirm-made-up.co"));
     firms.set(A(205), { sites: ["benfirm-made-up.co"], credits: 5 });
-    nets.set(A(206), net("AS64501 Northwind Labs LLC"));
-    firms.set(A(206), { sites: ["northwindlabs.example"], credits: 5 });
+    nets.set(A(206), net("AS64501 Birchwell Software LLC"));
+    firms.set(A(206), { sites: ["birchwellsoftware.example"], credits: 5 });
     const daysWere = await rows("SELECT count(*) AS n FROM visitor_days");
     await go(A(203));
     await go(A(203), "rates");
@@ -2248,13 +2248,13 @@ try {
     await db.query("DELETE FROM visitor_counts WHERE what = 'credits'");
     // What members have, and the site's own word, is as it was.
     const score = await S.visitorScore(30, NOW);
-    check("members are shown none of it, their scorecard does not count it, and it is no word from revenuenomad.com", JSON.stringify(await rows("SELECT count(*) AS n FROM visitor_days")) === JSON.stringify(daysWere) && !(await rows("SELECT 1 FROM visitor_named WHERE company = 'northwindlabs.example' AND last >= $1::date", [T0])).length && score.days.every((d) => d.visits === 0 && d.named === 0) && !(await flagged()) && !(await tabOf("m_ben")) && (await mine("m_ben")).status === 404,
+    check("members are shown none of it, their scorecard does not count it, and it is no word from revenuenomad.com", JSON.stringify(await rows("SELECT count(*) AS n FROM visitor_days")) === JSON.stringify(daysWere) && !(await rows("SELECT 1 FROM visitor_named WHERE company = 'birchwellsoftware.example' AND last >= $1::date", [T0])).length && score.days.every((d) => d.visits === 0 && d.named === 0) && !(await flagged()) && !(await tabOf("m_ben")) && (await mine("m_ben")).status === 404,
       [daysWere, await rows("SELECT count(*) AS n FROM visitor_days"), await rows("SELECT * FROM visitor_named"), score.days.map((d) => [d.day, d.visits, d.named]), await flagged(), await tabOf("m_ben"), (await mine("m_ben")).status]);
     const outside = ["lib/inbox.ts", "lib/visitors/read.ts", "lib/visitors/pool.ts", "lib/visitors/tick.ts", "lib/visitors/about.ts", "app/api/visitors/mine/route.ts"].filter((f) => /visitor_self|noteSelf|selfScore/.test(src(f)));
     check("and nothing that serves a member reads where it is kept", !outside.length, outside);
     check("another admin is not given it", (await adm("m_adm")).j.self === undefined && (await adm("m_adm")).status === 200);
     const right = (await adm("m_own", { website: "fernhill.example", mark: "right" })).j;
-    check("the owner's Right holds, and is no part of the first test, which is of profiles", right.self.names[0].owner === "right" && right.marks.right === 0, [right.self.names, right.marks]);
+    check("the owner's Right holds, and is no part of the first test, which is of profiles", right.self.names.find((x: { website: string }) => x.website === "fernhill.example")?.owner === "right" && right.marks.right === 0, [right.self.names, right.marks]);
     check("and can be taken back", (await adm("m_own", { website: "fernhill.example", mark: null })).j.self.names[0].owner === null && !(await rows("SELECT 1 FROM visitor_marks")).length);
     const all = JSON.stringify([await self(), ...(await Promise.all(["visitor_self", "visitor_counts"].map((x) => rows(`SELECT * FROM ${x}`))))]) + said.join("\n");
     check("no address is in what is kept, shown or logged", ![201, 202, 203, 204, 205, 206, 207].some((x) => all.includes(A(x))));

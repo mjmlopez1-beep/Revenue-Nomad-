@@ -124,8 +124,9 @@ async function talk(req: NextRequest, w: Asked) {
     const p = await formAgain(w.member, w.c, had, { origin: publicOrigin(req), host: w.host, seen: records(req) });
     return p ? html(wholePage(p, { url: "", picture: "", index: false, ...(records(req) ? { script: seenScript(seenAt(w)) } : {}) }), status) : GONE();
   };
-  if (limited(`proof-talk:${clientAddress(req)}`, 8, 60 * 60_000)) return again({ name: x.name ?? "", email: x.email ?? "", note: x.note ?? "", bad: "Try again in an hour." }, 429);
-  const r = await takeLead(w.member, w.c, x);
+  if (limited(`proof-talk:${clientAddress(req)}`, 6, 60 * 60_000)) return again({ name: x.name ?? "", email: x.email ?? "", note: x.note ?? "", bad: "Try again in an hour." }, 429);
+  // The fourth message in an hour from one address is kept, and told with the others that wait.
+  const r = await takeLead(w.member, w.c, x, Date.now(), () => limited(`proof-lead:${clientAddress(req)}`, 3, 60 * 60_000));
   if (r.is === "gone") return GONE();
   if (r.is === "again") return again(r.had, 400);
   // The lead is on the disk. Its company and its deal are worked out after the reader is thanked.

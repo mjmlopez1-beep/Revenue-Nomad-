@@ -436,7 +436,7 @@ export function FirstReply({ plan: p, pipe }: { plan: ReplyPlan; pipe: PipelineV
           <BrandLogo brand="gmail" size={28} named />
           <span className="rp-t">
             <b>Let Merlin spot replies</b>
-            <small>Reads who wrote and when, never the words.</small>
+            <small>Merlin reads who wrote and when.</small>
           </span>
           <button type="button" className="m-btn m-btn-secondary" onClick={() => openSettings(c.openPage, "conn", "google")}>
             Connect Gmail

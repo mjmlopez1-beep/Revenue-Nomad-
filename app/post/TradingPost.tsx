@@ -66,6 +66,7 @@ import { ICP_SKIPPED, holderSeen, holderTarget, personSeen, personTarget, sameBu
 import { wallBack, type WallBack } from "./earnBack";
 import { InvitePanel } from "./Invite";
 import { PipelineDown } from "./PipelineDown";
+import { keptPhase } from "../onboard/kept";
 import { isJourneyKey, journeyCard, journeyLocal, journeySteps, tickJourney, type JourneyKey } from "./journey";
 import { setCompanyIntent } from "./ui3/companyIntent";
 import { freeEmailNow, loadDay } from "./ui3/homeDayStore";
@@ -123,7 +124,9 @@ import { usePeersNew } from "./peersStore";
 import { useAddingTargets, usePipeline } from "./pipelineStore";
 import { useNetwork } from "./network/useNetwork"; // [google network]
 import { googleAdded } from "./network/googleAdded";
-import { usePaths } from "./network/usePaths";
+import { useKnown, usePaths } from "./network/usePaths";
+import { clayValueOf, useClay } from "./clayClient";
+import { mailAt, nextCompany } from "./recipientModel";
 import "./post.css";
 import "./contactUnlock.css";
 
@@ -3051,6 +3054,18 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   const journeyNet = !!(journeyPaths?.linkedin || journeyPaths?.csv) || (!!network?.google && network.google.status !== "reconnect");
   // Notes marked sent, as the pipeline holds them (Mark as sent answers with it): the draft step ticks at once, no reload.
   const journeySent = journeyPipe ? journeyPipe.entries.filter((e) => !!e.dates.sent).length : null;
+  // The email step on Home (RN_LOOK_HOME): an email they have already for someone at the company they write to next. Read only while that step is open.
+  const writeNext = nextCompany(me.day1?.company, journeyPipe?.entries ?? [], (id) => byId.has(id));
+  const mailAsked = !!me.asks && !!writeNext && !journeySent;
+  const journeyKnown = useKnown(mailAsked);
+  const clayAsked = mailAsked && !!me.started?.emailFound;
+  const journeyClay = useClay(clayAsked);
+  const journeyMail = useMemo(() => {
+    if (!mailAsked) return false;
+    if (mailAt(writeNext!, byId.get(writeNext!)?.people, journeyKnown.known?.people, (p) => clayValueOf(journeyClay.mine, "p", p, "email"))) return true;
+    const read = (journeyKnown.known || journeyKnown.off || journeyKnown.failed) && (!clayAsked || journeyClay.status || journeyClay.failed);
+    return read ? false : null;
+  }, [mailAsked, writeNext, byId, journeyKnown, clayAsked, journeyClay]);
   // What the network brought in, for the network step's result: real counts only (Google's people at companies on Merlin,
   // the files' rows, and the companies with a warm way in).
   const journeyNetCounts = useMemo(
@@ -3063,9 +3078,9 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     [network, journeyPaths],
   );
   const journey = useMemo(
-    () => journeySteps(me, journeyLocal(me.id), { targets: journeyTargets, seatsHeld: seatStats.n, network: journeyNet, sent: journeySent, net: journeyNetCounts }),
+    () => journeySteps(me, journeyLocal(me.id), { targets: journeyTargets, seatsHeld: seatStats.n, network: journeyNet, sent: journeySent, net: journeyNetCounts, ...(me.asks ? { setupAt: keptPhase(me.id), mail: journeyMail } : {}) }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [me, journeyTick, journeyTargets, seatStats.n, journeyNet, journeySent, journeyNetCounts],
+    [me, journeyTick, journeyTargets, seatStats.n, journeyNet, journeySent, journeyNetCounts, journeyMail],
   );
   // Getting started, everywhere it is drawn (Home, the rail's card, More, Settings): the journey, one list and one count.
   const startCard = useMemo(() => journeyCard(journey), [journey]);
@@ -3555,9 +3570,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     // Explore a company you have a warm way into: Home's Day 1 list of them.
     if (k === "explore") return ui3 ? openShellPage("today") : openShellPage("warm" as ShellPage);
     // Steps 4 to 7 happen on Day 1's company (the warm way in the member explored first), else an open target, else Warm Paths.
-    const open = (journeyPipe?.entries ?? []).filter((e) => ["reach", "sent", "replied", "meeting", "proposal"].includes(e.stage) && byId.has(e.company));
-    const day1 = me.day1?.company && byId.has(me.day1.company) ? me.day1.company : null;
-    const target = day1 ?? open[0]?.company ?? null;
+    const target = writeNext;
     if (target) {
       if (ui3) setCompanyIntent(target, "day1");
       return openCompany(target);

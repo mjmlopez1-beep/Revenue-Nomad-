@@ -81,8 +81,14 @@ export interface StoredLead extends Lead {
   undone?: true;
   /** Its company and its deal were worked out. Until then the daily jobs try again. */
   settled?: true;
-  /** Sent so fast, or without the page's own mark, that a program may have. It is a lead all the same. */
+  /** Sent so fast, or without the page's own mark, that a program may have; or one of many from one address. It is a lead all the same. */
   doubt?: true;
+  /** Past the day's limit: a lead like any other, but its company is not added for everyone. */
+  over?: true;
+  /** When it was joined to a company whose record is locked for the member. */
+  shut?: string;
+  /** The member was told of it, by itself or with others (lib/visitors/tell.ts). */
+  told?: true;
 }
 /** The member's own address (./domains.ts). */
 export interface OwnHost {
@@ -128,6 +134,8 @@ export interface ProofBook {
   no?: Offer[];
   /** Newest first. Never behind a plan. */
   leads?: StoredLead[];
+  /** When leads were told by themselves in the last day, and when the rest were last told together. */
+  told?: { own: string[]; all?: string };
   host?: OwnHost;
   /** Case study addresses given up (./address.ts spent). */
   spent: string[];
@@ -157,4 +165,4 @@ export interface ProofState {
   off?: { name: string; id?: string }[];
 }
 
-export const PROOF_LIMITS = { name: 60, head: 90, logo: 90_000, reports: 500, rn: 2, leads: 3000, leadsDay: 200 } as const;
+export const PROOF_LIMITS = { name: 60, head: 90, logo: 90_000, reports: 500, rn: 2, leads: 3000, leadsDay: 200, shutDay: 25 } as const;

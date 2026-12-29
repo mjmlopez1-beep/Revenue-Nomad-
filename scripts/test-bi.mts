@@ -7,7 +7,7 @@
  *   BI_ONLY=pure     the first half alone, no build and no server
  *   BI_WALK=earned   only the walks with this in their name
  */
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { addsWords, addWords, aimHead, aimNumbers, changesOf, CLOSE_RATE, examplePage, sharesOf, shortOf, standOf, startBy, toAdd, winTime } from "../lib/moneyAim";
@@ -300,7 +300,7 @@ const half = async (p: any, k: "deals" | "money") => {
   if (k === "money") await p.waitForSelector(".bi-page h1");
 };
 
-const app = await moneyApp(br, PORT, BI_DAY, ["bi", "bi:board", "bi:sign", "biCovered:remind", "biSeats", "biEmpty", "biEmpty:deals", "biEmpty:clients", "biEmpty:path", "biEmpty:other", "biEmpty:fail", "biSteps", "biRaise", ...EDGES], { RN_BI: "1" }, (dir) => {
+const app = await moneyApp(br, PORT, BI_DAY, ["bi", "bi:board", "bi:sign", "biCovered:remind", "biSeats", "biEmpty", "biEmpty:deals", "biEmpty:clients", "biEmpty:path", "biEmpty:other", "biEmpty:fail", "biEmpty:tap", "biEmpty:tap390", "biEmpty:back", "biEmpty:late", "biSteps", "biRaise", ...EDGES], { RN_BI: "1" }, (dir) => {
   addBoard(dir, "bi:board");
   addWon(dir, "bi:board");
   addBoard(dir, "bi:sign");
@@ -781,6 +781,60 @@ try {
     is("Earned on file and no client: their own number alone", [await made(), await p.getByText("Example", { exact: true }).count(), await fits(p)], [0, 0, []]);
     if (process.env.BI_SHOT) await p.screenshot({ path: `${process.env.BI_SHOT}/nobody.png` });
   });
+
+  /* ---- a first visit, and a tap while the page still loads: Merlin's answer and Money's own code are held here until they are let go ---- */
+  {
+    const holds = () => {
+      const gate = () => {
+        let open = () => {};
+        const shut = new Promise<void>((r) => (open = r));
+        return { open, shut };
+      };
+      const [aim, code] = [gate(), gate()];
+      const isCode = (u: string) => {
+        try {
+          return readFileSync(path.join(import.meta.dirname, "../.next", decodeURIComponent(new URL(u).pathname).replace("/_next/", "")), "utf8").includes("Set up mine");
+        } catch {
+          return false;
+        }
+      };
+      const before = async (p: any) => {
+        await p.route("**/api/money/aim", async (r: any) => (r.request().method() === "GET" && (await aim.shut), r.continue()));
+        await p.route("**/_next/static/**/*.js", async (r: any) => (isCode(r.request().url()) && (await code.shut), r.continue()));
+      };
+      return { aim, code, before };
+    };
+    const tab = (p: any, k: "deals" | "money") => p.locator(`.u3-half[data-half="${k}"]:visible, .bi-halves button:text-is("${k === "money" ? "Money" : "Deals"}"):visible, .pn-tabs button[data-tab="${k === "money" ? "money" : "today"}"]:visible`).first();
+    const invited = (p: any) => p.getByRole("button", { name: "Set up mine" }).waitFor({ timeout: 10_000 }).then(() => true, () => false);
+    for (const [name, key, w, taps] of [
+      ["Money tapped while it loads", "biEmpty:tap", 1440, ["money"]],
+      ["Money tapped while it loads", "biEmpty:tap390", 390, ["money"]],
+      ["Deals, then Money, while it loads", "biEmpty:back", 1440, ["deals", "money"]],
+    ] as const) {
+      const h = holds();
+      await walk(name, key, w, async (p) => {
+        h.aim.open();
+        await p.getByRole("status", { name: "Loading Money" }).waitFor();
+        for (const k of taps) await tab(p, k).click();
+        h.code.open();
+        check(`${w}: ${name}: set-up still opens`, await invited(p), await words(p, "h1").catch(() => "no headline"));
+      }, h.before);
+    }
+    const h = holds();
+    h.code.open();
+    await walk("a client being added when a slow answer comes", "biEmpty:late", 1440, async (p) => {
+      await tab(p, "money").click();
+      await p.getByRole("button", { name: "+ Add a client" }).click();
+      const at = await words(p, ".mo h1, .mo h2");
+      h.aim.open();
+      await p.waitForTimeout(1500);
+      is("a slow answer never takes away what the member opened in Money", [await words(p, ".mo h1, .mo h2"), await p.getByRole("button", { name: "Set up mine" }).count()], [at, 0]);
+      await p.goBack();
+      await tab(p, "deals").click();
+      await tab(p, "money").click();
+      check("...and set-up opens the next time they open Money", await invited(p));
+    }, h.before);
+  }
 
   /* ---- set-up: clients one after another, and a deal from nothing to the numbers ---- */
   await walk("add clients", "biEmpty:clients", 1440, async (p) => {

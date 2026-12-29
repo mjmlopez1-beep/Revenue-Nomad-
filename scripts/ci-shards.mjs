@@ -92,7 +92,7 @@ export const LANES = 3;
  * (admin2: an admin's table and report on 30,000 companies: 7 s with a machine to itself, 24 s once on GitHub's beside others). Beside another suite they would
  * measure that one too, so they run one by one when the job's lanes are done.
  */
-export const ALONE = ["about", "admin2", "admin3", "apart", "burst", "db-mirror", "db-reads", "first-reply", "first-win", "fresh", "granola", "icp-paste", "jobs-wide", "latestwins", "leaders", "mcp-fast", "money", "money-store", "more-roles", "nameoff", "names-aside", "new-companies", "nightfreeze", "nightfreeze-scan", "pipe2", "pipeline", "proposals2", "save", "search-stress", "stalepasses", "steps", "truth2", "warmfix"];
+export const ALONE = ["about", "admin2", "admin3", "apart", "burst", "db-mirror", "db-reads", "first-reply", "first-win", "fresh", "granola", "icp-paste", "jobs-wide", "latestwins", "leaders", "mcp-fast", "money", "money-store", "more-roles", "msg2", "nameoff", "names-aside", "new-companies", "nightfreeze", "nightfreeze-scan", "pipe2", "pipeline", "proposals2", "save", "search-stress", "stalepasses", "steps", "truth2", "warmfix"];
 /** One job's suites in n lanes, and after those one more lane: the suites that run alone. One lane runs them all one by one anyway. */
 export const lanesOf = (suites, times, n) => (n === 1 ? [...deal(suites, times, 1), { seconds: 0, suites: [] }] : [...deal(suites.filter((s) => !ALONE.includes(s)), times, n), ...deal(suites.filter((s) => ALONE.includes(s)), times, 1)]);
 /** The suites, shared by n jobs. A suite that runs alone takes the time of every lane. */

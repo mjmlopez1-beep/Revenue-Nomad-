@@ -198,15 +198,23 @@ export function Composer({
     if (q === null) putAway.current = null;
     setNaming((n) => (q === null || putAway.current === el.selectionStart - q.length - 1 || !namesFor(names, q).length ? null : { from: el.selectionStart - q.length - 1, q, at: n?.q === q ? n.at : 0 }));
   };
+  const caret = useRef<number | null>(null);
   const put2 = (from: number, to: number, words: string) => {
     const el = area.current!;
     const next = text.slice(0, from) + words + text.slice(to);
-    if ([...next].length > MAX) return;
+    if ([...next].length > MAX) return false;
     typed(next);
     el.focus({ preventScroll: true });
-    // Once the box has the new words: the caret after them.
-    requestAnimationFrame(() => (el.setSelectionRange(from + words.length, from + words.length), lookAt(el)));
+    caret.current = from + words.length;
+    return true;
   };
+  // The caret goes after the new words as they land in the box, before the next key can: never a frame later.
+  useLayoutEffect(() => {
+    const at = caret.current;
+    if (at === null) return;
+    caret.current = null;
+    area.current?.setSelectionRange(at, at);
+  });
   const nameThem = (p: NamedFace) => {
     if (!naming) return;
     const end = naming.from + 1 + naming.q.length;
@@ -218,7 +226,9 @@ export function Composer({
     putAway.current = null;
     const el = area.current!;
     const at = document.activeElement === el ? el.selectionStart : text.length;
-    put2(at, at, at > 0 && !/[\s(]/.test(text[at - 1]!) ? " @" : "@");
+    const gap = at > 0 && !/[\s(]/.test(text[at - 1]!) ? " " : "";
+    // Open with the tap itself, so an Escape right behind it closes the names.
+    if (put2(at, at, `${gap}@`)) setNaming({ from: at + gap.length, q: "", at: 0 });
   };
   const count = left < 200 ? `${left} characters left` : "";
   return (

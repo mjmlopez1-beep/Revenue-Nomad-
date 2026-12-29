@@ -5,6 +5,7 @@
  */
 import { datesLong, monthLong, numsOf, band, paperOf, wordsFor, type PaperAsk, type PaperChart, type PaperIn } from "../cases/paper";
 import { byName, upperStart, valueOf } from "../cases/words";
+import { everyText } from "../evidence/scrub";
 import { ownColors, seamColors, type OwnColors, type SeamColors } from "./colors";
 import type { Company, Letters, Mark } from "./types";
 
@@ -123,8 +124,7 @@ export function seamOf(c: PaperIn, o: SeamAsk): SeamDoc {
   const services = (p.services ?? []).map(t).filter(Boolean);
   // The situation in the page's own words says nothing new when it is the one line over the before side.
   const sit = words && p.wrong?.length === 1 ? "" : d.sit;
-  return {
-    ...own,
+  const page: Omit<SeamDoc, keyof Own> = {
     named,
     client: d.client,
     logo: d.logo,
@@ -150,9 +150,12 @@ export function seamOf(c: PaperIn, o: SeamAsk): SeamDoc {
       ...(services.length ? [{ k: services.length > 1 ? "Services" : "Service", v: services.join(", ") }] : []),
       ...(!spanOf(c.start, c.end) && datesLong(c.start, c.end) ? [{ k: "Dates", v: datesLong(c.start, c.end) }] : []),
     ].filter((f) => f.v),
-    team: (p.team ?? []).filter((x) => x.name && !off(x.name)).map((x) => ({ name: x.name, title: t(x.title), initials: initials(x.name), photo: null })),
+    // Somebody typed with the hidden client's name is left out: half a name is nobody.
+    team: (p.team ?? []).filter((x) => x.name && !off(x.name) && t(x.name) === x.name.trim()).map((x) => ({ name: x.name, title: t(x.title), initials: initials(x.name), photo: null })),
     ink: seamColors(d.colors, Math.max(steps.length, 1)),
   };
+  // Every word of the page once more, whatever part it is in (lib/cases/paper.ts does the same).
+  return { ...own, ...everyText(page, t, ["logo", "ink"]) };
 }
 
 /** How wide a number is for each 1 of its size, so it sits in its bar or beside it (app/proof/Seam.tsx). */

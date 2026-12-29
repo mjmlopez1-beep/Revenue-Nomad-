@@ -140,7 +140,7 @@ export interface ReplyPlan {
   /** The trial's last day, "Saturday", "tomorrow" or "today" (ending). */
   ends: string | null;
   /** Companies the trial opened that lock again with it: how many, and which of the ones named on the card (the first TALK_ROWS). */
-  closes: { n: number; here: string[] };
+  closes: { n: number };
   /** Emails that open for 0 credits: how many are left, and whose (public person ids). */
   free: { left: number; people: string[] };
 }
@@ -428,7 +428,7 @@ export function firstReply(x: PlanIn): Omit<ReplyPlan, "free"> | null {
   const base: Omit<ReplyPlan, "free"> = {
     state: "start", first, goal: Math.min(PLAN_NOTES, n.notes + picks.length + pending.size), ...shown(0), swap: false,
     sent: [], ask: null, also: null, won: null, win: null, talks: [], n,
-    connect: !x.pipe.sees.gmail && !!x.pipe.sees.gmailOffered, ends: null, closes: { n: x.closes?.length ?? 0, here: [] },
+    connect: !x.pipe.sees.gmail && !!x.pipe.sees.gmailOffered, ends: null, closes: { n: x.closes?.length ?? 0 },
   };
   const lead = r.got.filter((e) => e.stage === "replied").sort((a, b) => b.dates.replied!.localeCompare(a.dates.replied!) || a.id.localeCompare(b.id))[0] ?? null;
   const booked = r.got.some((e) => e.stage !== "replied");
@@ -447,10 +447,9 @@ export function firstReply(x: PlanIn): Omit<ReplyPlan, "free"> | null {
     // The one asked about has its card under this one. The only one there is keeps its place here, and the question waits.
     const rest = going.filter((v) => !asked?.entry || v.entry !== asked.entry);
     const talks = rest.length ? rest : going;
-    const here = talks.slice(0, TALK_ROWS).flatMap((v) => (x.closes?.includes(v.co.id) && v.co.name) || []);
     const win = es.filter((e) => e.stage === "won" && !!r.after(e, "won")).sort((a, b) => b.dates.won!.localeCompare(a.dates.won!))[0] ?? null;
     // Whoever still waits keeps their row under the card, with "They replied".
-    if (talks.length || win) return { ...base, state: "ending", ...shown(1), talks, closes: { ...base.closes, here }, sent: rowsBut(null).filter((v) => v.waits && v.act !== "write"), win: win ? coOf(win) : null, also: talks.some((v) => v.entry === asked?.entry) ? null : asked, ends: left <= 0 ? "today" : left === 1 ? "tomorrow" : WEEK[new Date(`${endDay}T00:00:00Z`).getUTCDay()] };
+    if (talks.length || win) return { ...base, state: "ending", ...shown(1), talks, sent: rowsBut(null).filter((v) => v.waits && v.act !== "write"), win: win ? coOf(win) : null, also: talks.some((v) => v.entry === asked?.entry) ? null : asked, ends: left <= 0 ? "today" : left === 1 ? "tomorrow" : WEEK[new Date(`${endDay}T00:00:00Z`).getUTCDay()] };
   }
   // A call is booked: the plan did its work, and Home is their loop again.
   if (booked) return null;
@@ -503,31 +502,25 @@ export const PLAN_HEAD = "Get your first client reply.";
 export const PLAN_HEAD_NEXT = "Get your next client reply.";
 export const readyLine = (n: number) => `${numWord(n)} ${n === 1 ? "note is" : "notes are"} ready to send.`;
 /** Where Merlin has no email for everyone on the card yet. */
-export const DRAFT_LINE = "Merlin drafts each note, and you send it.";
-/** The line over the first picks: what is ready, and what every row would say again. */
+export const DRAFT_LINE = "Merlin drafts each note.";
+/** The line over the first picks: one fact, what every row would say again or how many notes are ready. */
 function startLine(p: Pick<ReplyPlan, "picks" | "ready" | "same">): string {
-  const n = numWord(p.picks.length);
-  if (p.same === KNOWS) return p.ready ? `${n} notes are ready, and ${KNOWS}.` : "Merlin drafts each note, and knows who to write to.";
-  if (p.same) return p.ready ? `${n} notes are ready, each with a warm path in.` : "Merlin drafts each note, and you have warm paths in.";
-  return p.ready ? readyLine(p.picks.length) : DRAFT_LINE;
+  const n = p.picks.length;
+  if (p.same && p.same !== KNOWS) return n === 1 ? "You have a warm path in." : `You have ${lower(numWord(n))} warm paths in.`;
+  return p.ready ? readyLine(n) : p.same ? `${KNOWS}.` : DRAFT_LINE;
 }
 export const NO_MORE_LINE = "No more companies fit today.";
 const notes = (n: number) => `${n} ${n === 1 ? "note" : "notes"}`;
 export const planTab = (p: Pick<ReplyPlan, "first">) => (p.first ? PLAN_TAB : PLAN_TAB_NEXT);
-/** The longest company name said in the line that asks to pay. */
-const HERE_FITS = 24;
 /** The longest client name in the headline over it: a longer one takes more than three lines on a phone, and pushes the price off its first screen. */
 const WON_FITS = 36;
-/** What locks again with the trial, in one line: the companies it opened, counted, with the people named under it, or what the next one costs. The day is on the tab. */
-export function closesLine(p: Pick<ReplyPlan, "closes" | "talks" | "win">): string {
-  const { n, here } = p.closes;
-  // A client won stays open whatever the plan (lib/table.ts knownCompanies), and that is the first thing to know after a win.
-  if (p.win) return n ? `Your client stays open, and ${n} other ${n === 1 ? "company" : "companies"} will lock again.` : `Your client stays open, and another company will cost ${COMPANY_SAY}.`;
+/** What locks again with the trial, in one line: the companies it opened, counted, or what the next one costs. The day is on the tab. */
+export function closesLine(p: Pick<ReplyPlan, "closes" | "win">): string {
+  const { n } = p.closes;
+  // A client won stays open whatever the plan (lib/table.ts knownCompanies), so the count is the other companies.
+  if (p.win) return n ? `${n} other ${n === 1 ? "company" : "companies"} will lock again.` : "Your client stays open.";
   if (n < 2) return n ? "The company you opened will lock again." : `After the trial, a company costs ${COMPANY_SAY} to open.`;
-  const all = here.length === Math.min(p.talks.length, TALK_ROWS);
-  const of = (k: number) => lower(numWord(k));
-  const who = !here.length ? "" : here.length === 1 ? (here[0].length <= HERE_FITS ? `, ${here[0]} included` : ", one of these included") : all ? `, these ${of(here.length)} included` : `, ${of(here.length)} of these included`;
-  return `${n} companies you opened will lock again${who}.`;
+  return `${n} companies you opened will lock again.`;
 }
 export function planHead(p: ReplyPlan): { head: string; line: string | null } {
   switch (p.state) {
@@ -537,7 +530,7 @@ export function planHead(p: ReplyPlan): { head: string; line: string | null } {
       if (none) return { head: `${notes(p.n.notes)} sent.`, line: none };
       const line = p.same === KNOWS ? `${KNOWS}.` : p.same ? "You have a warm path in at each." : null;
       if (p.n.notes >= PLAN_NOTES) return { head: p.picks.length === 1 ? "Here is one more company." : `Here are ${lower(numWord(p.picks.length))} more companies.`, line };
-      return { head: `${notes(p.n.notes)} sent, ${p.picks.length} to go.`, line };
+      return { head: `${notes(p.picks.length)} to go.`, line };
     }
     case "waiting": {
       const k = p.sent.filter((v) => v.act === "follow").length;

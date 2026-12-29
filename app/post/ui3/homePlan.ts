@@ -15,9 +15,11 @@ export interface HomePlanIn {
   afterTrial?: boolean;
   /** A company is in their pipeline: the next step is that company. */
   target?: boolean;
+  /** Not now to Finish set-up on Home (RN_LOOK_HOME): the daily loop has the page from then on. */
+  off?: boolean;
 }
 
 /** The pipeline step is done: the member has, or had, a company in their pipeline. */
 export const hasTarget = (j: Pick<Journey, "steps">): boolean => j.steps.some((s) => s.key === "pipeline" && s.done);
 
-export const pathLeads = ({ next, afterTrial, target }: HomePlanIn): boolean => !afterTrial && !target && !!next && isSetupKey(next);
+export const pathLeads = ({ next, afterTrial, target, off }: HomePlanIn): boolean => !afterTrial && !target && !off && !!next && isSetupKey(next);

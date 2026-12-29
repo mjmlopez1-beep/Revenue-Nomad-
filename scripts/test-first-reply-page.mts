@@ -264,7 +264,7 @@ async function seeNote(p: any, nth = 0) {
 /* ---------- every state, on a phone and a computer ---------- */
 
 const WANT: [Who, string, string, string, RegExp][] = [
-  ["TRIAL", "1-locked-day-one", "start", "Get your first client reply.", /Three notes are ready, and Merlin knows who to write to\..*Northwind Labs.*Posted \d+ days ago See note/],
+  ["TRIAL", "1-locked-day-one", "start", "Get your first client reply.", /Three notes are ready to send\..*Northwind Labs.*Posted \d+ days ago See note/],
   ["NEW", "2-day-one", "start", "Get your first client reply.", /Three notes are ready to send\..*Priya can introduce you See note.*Swap a company/],
   ["SENT", "4-did-you-send-it", "ask", "Did you send the note to Priya?", /You opened the note about Northwind Labs yesterday\..*Yes, I sent it Not yet/],
   ["LONG", "5-sent-and-waiting", "waiting", "Follow up with two people.", /Marisol Vega Halcyon Freight · sent 6 days ago Follow up They replied June Park Alder Systems · sent 5 days ago Follow up They replied Omar Haddad Quarry Analytics · sent yesterday They replied/],
@@ -273,8 +273,8 @@ const WANT: [Who, string, string, string, RegExp][] = [
   ["SEEN", "8-someone-else-wrote", "ask", "Someone at Quarry Analytics wrote back today.", /Do they want to talk\? .*Yes, they do They said not now They said no That wasn't a reply/],
   ["MADE", "9-introduced", "waiting", "Dana introduced you.", /Ana Reyesmade Halcyon Freight · introduced today See note They replied/],
   ["AWAY", "10-win", "won", "You got your first reply from Omar.", /Reply to Omar Call booked already Open Quarry Analytics.*Two more to write to today.*Waiting for a reply/],
-  ["DAY1", "11-last-days", "ending", "You have three conversations going.", /\d companies you opened will lock again, these three included\..*Keep .*a month See what stays on Free/],
-  ["WIN", "12-last-days-client-won", "ending", "You won Quarry Analytics.", /Your client stays open, and \d other companies will lock again\..*Keep .*a month See what stays on Free/],
+  ["DAY1", "11-last-days", "ending", "You have three conversations going.", /\d companies you opened will lock again\..*Keep .*a month See what stays on Free/],
+  ["WIN", "12-last-days-client-won", "ending", "You won Quarry Analytics.", /\d other companies will lock again\..*Keep .*a month See what stays on Free/],
   ["PAID", "13-paid", "ask", "Does Marisol want to talk?", /Marisol at Halcyon Freight replied/],
 ];
 /** Where Gmail reading is on offer, Merlin says so under the question it could answer itself. */
@@ -293,7 +293,7 @@ async function gmail() {
     );
     const card = x.p.locator("[data-plan-connect]");
     const v = await look(x.p);
-    check(`${w}: Merlin offers to spot replies, in one line and one tap`, (await card.innerText()).replace(/\s+/g, " ").trim() === "Let Merlin spot replies Reads who wrote and when, never the words. Connect Gmail" && v.state === "ask" && v.lime.length === 1 && !v.cut.length && !v.over.length && !v.small.length && !v.low.length && v.edges.length === 1, [await card.innerText(), v.cut, v.over, v.small, v.low, v.edges]);
+    check(`${w}: Merlin offers to spot replies, in one line and one tap`, (await card.innerText()).replace(/\s+/g, " ").trim() === "Let Merlin spot replies Merlin reads who wrote and when. Connect Gmail" && v.state === "ask" && v.lime.length === 1 && !v.cut.length && !v.over.length && !v.small.length && !v.low.length && v.edges.length === 1, [await card.innerText(), v.cut, v.over, v.small, v.low, v.edges]);
     const at = await card.evaluate((e: HTMLElement) => {
       const [c, t, q] = [e, e.querySelector<HTMLElement>(".rp-t") ?? e.querySelector<HTMLElement>("b")!, e.querySelector<HTMLElement>("button")!].map((y) => y.getBoundingClientRect());
       return { under: q.top >= t.bottom - 1, wide: Math.round(q.width), room: Math.round(c.width - 2 * parseFloat(getComputedStyle(e).paddingLeft) - 2) };
@@ -350,7 +350,7 @@ const looks = WANT.flatMap(([k, name, state, head, words]) =>
     if (k === "MADE") fault(6, `${at}: the row after an introduction is the client's, with both buttons as wide as the rows' below`, v.rows[0].acts.join("|") === "See note|They replied" && v.lime.join() === "See note" && new Set(v.rows.filter((r: any) => r.acts.length === 2).map((r: any) => r.wide.join())).size === 1, v.rows);
     if (k === "PAID") fault(17, `${at}: the plan goes on, without the pay card`, !/a month|Trial ends|Keep /.test(v.text), v.text);
     if (k === "LONG") fault(3, `${at}: "They replied" on everyone waiting`, v.rows.length === 3 && v.rows.every((r: any) => r.acts.includes("They replied")), v.rows);
-    if (k === "TRIAL") fault(18, `${at}: at three locked companies the card says once what Merlin knows, and each row when it was posted`, v.picks.length === 3 && v.picks.every((r: any) => /^Posted /.test(r.sub ?? "")) && v.text.split("Merlin knows who to write to").length === 2, v.picks);
+    if (k === "TRIAL") fault(18, `${at}: at three locked companies the card says once that the notes are ready, and each row when it was posted`, v.picks.length === 3 && v.picks.every((r: any) => /^Posted /.test(r.sub ?? "")) && v.text.split("Three notes are ready to send.").length === 2, v.picks);
     if (k === "SEEN") fault(8, `${at}: nobody is named who didn't write`, !/Omar (replied|does|said)|Does Omar|Reply to Omar/.test(v.text), v.text);
     if (k === "AWAY") fault(9, `${at}: the lime button answers the reply`, v.lime[0] === "Reply to Omar" && v.asks.join("|") === "Reply to Omar|Call booked already|Open Quarry Analytics", [v.lime, v.asks]);
     if (k === "AWAY") check(`${at}: the next two notes come right after the win, on a phone's first screen, and whoever waits after them`, v.cards.map((q: any) => q.head).slice(1, 3).join("|") === "Two more to write to today|Waiting for a reply" && (w !== PHONE || v.cards[1].end <= 844 - 72), v.cards);
@@ -396,7 +396,7 @@ const taps: Record<string, () => Promise<void>> = {
     check("Undo: the question is back", (await until(y.p, (v) => v.state === "ask")).head === asked.head);
     await y.p.click("[data-plan-yes]");
     const out = await until(y.p, (v) => v.state === "start" && v.rows.length === 1);
-    fault(3, "Yes: the introduction asked for waits, with They replied", out.state === "start" && out.rows.length === 1 && out.rows[0].acts.join() === "They replied" && out.head === "1 note sent, 2 to go.", [out.head, out.rows]);
+    fault(3, "Yes: the introduction asked for waits, with They replied", out.state === "start" && out.rows.length === 1 && out.rows[0].acts.join() === "They replied" && out.head === "2 notes to go.", [out.head, out.rows]);
     await y.p.click("[data-plan-replied]");
     const intro = await until(y.p, (v) => v.state === "ask");
     fault(3, "They replied, on an introduction, first asks if it was made", /^Did \w+ introduce you\?$/.test(intro.head), intro.head);
@@ -539,7 +539,7 @@ const taps: Record<string, () => Promise<void>> = {
     await x.p.unroute(day);
     await home(x.p);
     const v = await until(x.p, (q) => q.state !== "ask");
-    fault(8, "That wasn't a reply: the note waits again", v.head === "2 notes sent, 1 to go." && v.rows.some((r: any) => r.who === "Omar Haddad" && r.acts.join() === "They replied"), [v.head, v.rows]);
+    fault(8, "That wasn't a reply: the note waits again", v.head === "1 note to go." && v.rows.some((r: any) => r.who === "Omar Haddad" && r.acts.join() === "They replied"), [v.head, v.rows]);
     fault(7, "over a reload of the page the line and its Undo are still there", !!line && (await strip(x.p))?.say === line, [line, await strip(x.p)]);
     await x.ctx.setOffline(true);
     await undo(x.p);
@@ -666,20 +666,19 @@ async function longName() {
 }
 /** The last days on a phone, whatever the names: four conversations, the longest of everything, and the price on the first screen. */
 async function longPrice() {
-  // The longest name each line still says, and a longer one: the headline then says "a client", the line "one of these".
+  // The longest name the headline still says, and a longer one: it then says "a client".
   for (const [k, name, pic] of [["DAY1", LONG_CO, "11b-longest-names"], ["DAY1", "Birchwell Software Group", ""], ["WIN", LONG_CO, "12b-longest-names-client-won"], ["WIN", "Westchester Industrial Refrigeration", "12c-a-long-name-client-won"]] as const) {
     const x = await open(k, PHONE, withPlan((r) => {
       while (r.talks.length < 4) r.talks.push({ ...r.talks[r.talks.length - 1], entry: `more${r.talks.length}` });
       for (const v of r.talks) (v.co.name = LONG_CO), (v.who = LONG_NAME), (v.when = v.when.replace(/^.* · /, `${LONG_CO} · `));
       if (r.win) r.win.name = name;
-      r.closes.here = [name];
     }));
     const v = await look(x.p);
     const m = await price(x.p);
     const long = name === LONG_CO;
     priceSays(`${k}, four conversations, ${long ? "the longest names" : name}`, m);
     fault(12, `${k}: four conversations and ${long ? "the longest names" : `"${name}"`}: the price is still on a phone's first screen`, m.seen && m.scrolled === 0 && m.keep <= m.bar, [m, v.head, v.rows]);
-    check(`${k}: its headline and its line say ${long ? "it without the name" : "the name in full"}`, (k === "WIN" ? v.head === `You won ${long ? "a client" : name}.` : v.text.includes(long ? ", one of these included." : `, ${name} included.`)) && v.text.includes(LONG_CO), [v.head, v.text.slice(0, 260)]);
+    check(`${k}: its headline says ${long ? "it without the name" : "the name in full"}, and its line only counts`, (k === "WIN" ? v.head === `You won ${long ? "a client" : name}.` : / will lock again\./.test(v.text)) && v.text.includes(LONG_CO), [v.head, v.text.slice(0, 260)]);
     check(`${k}: and nothing is cut off the side`, v.wide <= 0 && !v.over.length && !v.cut.length && !v.small.length && /See all 4/.test(v.text), [v.wide, v.over, v.cut, v.small]);
     if (pic) await shot(x.p, pic, false);
     await x.ctx.close();

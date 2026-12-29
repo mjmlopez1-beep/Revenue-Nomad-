@@ -1,0 +1,150 @@
+/* Home's step cards (StepCard.tsx) and their pictures (stepPics.tsx). The card itself is homeCard.css. */
+.ui3 .hc.sc { min-height: 376px; }
+.ui3 .hc-tab.gold { background: #7a540c; color: #fff; }
+.ui3 .hc-tab.dark { background: #0b1d18; color: #fff; }
+.ui3 .sc .hc-go > .m-btn { gap: 9px; }
+.ui3 .sc-n { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 4px; font: 500 var(--m-fs-14)/1.3 var(--m-f-text); color: #465850; }
+.ui3 .sc-n b { font-weight: 700; color: var(--m-ink); }
+.ui3 .sc-n .dl-link { text-decoration: underline; text-underline-offset: 3px; }
+
+.ui3 .sc .hc-p { font: 500 var(--m-fs-14)/1.3 var(--m-f-text); color: var(--m-ink); }
+.ui3 .sc .hc-p :is(b, small, em, i) { font: 500 var(--m-fs-14)/1.3 var(--m-f-text); }
+.ui3 .sc .hc-p b { font-weight: 700; color: var(--m-ink); }
+.ui3 .sc .hc-p :is(small, em) { color: #465850; }
+.ui3 .stp-mark, .ui3 .stp-face { flex: none; display: block; }
+.ui3 .stp-face { overflow: hidden; border-radius: 50%; }
+.ui3 .stp-face svg { display: block; }
+.ui3 .stp-card { display: block; min-width: 0; border-radius: 14px; background: #fff; box-shadow: 0 10px 26px rgb(16 48 36 / 12%); }
+.ui3 .stp-pad { padding: 18px 20px; }
+.ui3 .stp-stack { display: grid; gap: 12px; min-width: 0; }
+.ui3 .stp-row { display: flex; align-items: center; gap: 13px; min-width: 0; padding: 11px 18px; }
+.ui3 .stp-row + .stp-row { border-top: 1px solid var(--m-line); }
+.ui3 .stp-row > span:nth-child(2) { display: grid; gap: 2px; min-width: 0; }
+.ui3 .stp-row em { flex: none; margin-left: auto; white-space: nowrap; }
+.ui3 .sc .hc-p .stp-fits { display: inline-flex; align-items: center; gap: 5px; color: #17653f; font-weight: 600; }
+.ui3 .stp-fits svg { flex: none; width: 15px; height: 15px; }
+.ui3 .stp-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.ui3 .stp-chip { display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 10px; background: #eef4f1; font-weight: 600; }
+.ui3 .stp-chip:has(svg) { padding-left: 7px; }
+.ui3 .stp-pad > small + .stp-chips { margin-top: 9px; }
+
+.ui3 .stp-start { display: grid; grid-template-columns: auto minmax(20px, 1fr) auto; align-items: center; }
+.ui3 .stp-src { display: grid; gap: 14px; }
+.ui3 .stp-src > span { display: flex; align-items: center; gap: 10px; padding: 14px 14px; font-weight: 600; white-space: nowrap; }
+.ui3 .stp-src svg { flex: none; width: 24px; height: 24px; }
+.ui3 .stp-in { width: 100%; height: 200px; overflow: visible; }
+.ui3 .sc .hc-p :is(.stp-in, .stp-map > svg) path { fill: none; stroke: #f0b335; stroke-width: 3; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.ui3 .sc .hc-p .stp-map > svg path.to { stroke: #a9bdb3; stroke-width: 2.6; }
+.ui3 .stp-fit { display: grid; gap: 13px; padding: 18px 16px; white-space: nowrap; }
+.ui3 .stp-fit > span { display: flex; align-items: center; gap: 11px; }
+.ui3 .stp-fit > span > span { display: grid; gap: 3px; min-width: 0; }
+.ui3 .stp-fit small { display: flex; align-items: center; gap: 6px; }
+
+.ui3 .stp-icp { display: grid; gap: 11px; }
+.ui3 .sc .hc-p .stp-icp > b { font-size: var(--m-fs-16); }
+.ui3 .stp-icp > div { display: grid; grid-template-columns: 76px minmax(0, 1fr) 20px; align-items: center; gap: 8px; }
+.ui3 .stp-icp > div > svg { width: 20px; height: 20px; color: #17805a; }
+
+.ui3 .stp-slack { display: grid; gap: 9px; padding-bottom: 12px; border-bottom: 1px solid var(--m-line); }
+.ui3 .stp-slack > span, .ui3 .stp-email small { display: flex; align-items: center; gap: 11px; }
+.ui3 .stp-slack > span > span { display: grid; }
+.ui3 .sc .hc-p .stp-slack > b { font-size: var(--m-fs-16); }
+
+.ui3 .stp-map { position: relative; height: 334px; }
+.ui3 .stp-inv { height: 300px; }
+.ui3 .stp-map > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ui3 .stp-map > span { position: absolute; }
+.ui3 .stp-you { display: grid; place-items: center; width: 72px; height: 72px; border-radius: 50%; background: #0b1d18; color: #c9f24d; font: 700 var(--m-fs-16)/1 var(--m-f-text); transform: translate(-50%, -50%); }
+.ui3 .stp-way, .ui3 .stp-goal { display: flex; flex-direction: column; align-items: center; width: max-content; max-width: 150px; text-align: center; transform: translate(-50%, -28px); }
+/* A label never leaves its box, whatever the font or the name: two lines of name at most, then an ellipsis. */
+.ui3 .stp-map > span > :is(b, small) { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.ui3 .stp-map > span > b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+.ui3 .stp-way .stp-face { box-shadow: 0 0 0 3px #f0b335; background: #fff; }
+.ui3 .stp-way b { margin-top: 5px; }
+.ui3 .stp-way.big { transform: translate(-50%, -38px); }
+.ui3 .stp-goal { max-width: 140px; transform: translate(-50%, -38px); }
+.ui3 .stp-goal .stp-mark { border-radius: 19px; box-shadow: 0 10px 26px rgb(16 40 32 / 25%); }
+.ui3 .stp-goal b { margin-top: 74px; }
+.ui3 .stp-rings { left: 79%; top: 146px; }
+.ui3 .stp-rings i { position: absolute; width: 120px; height: 120px; border: 2px solid #c9f24d; border-radius: 50%; background: #f3fbd8; transform: translate(-50%, -50%); }
+.ui3 .stp-rings i + i { width: 160px; height: 160px; background: none; opacity: 0.6; }
+.ui3 .stp-rings i + i + i { width: 200px; height: 200px; opacity: 0.3; }
+.ui3 .stp-cli { display: flex; align-items: center; gap: 12px; width: 32%; transform: translateY(-50%); }
+.ui3 .stp-cli b { min-width: 0; }
+
+.ui3 .stp-why { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 11px; background: #fdf0d5; color: #8a5a08; }
+.ui3 .stp-why svg { width: 20px; height: 20px; }
+.ui3 .stp-pipe { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.ui3 .stp-pipe > div { display: grid; align-content: start; gap: 9px; min-width: 0; height: 236px; padding: 12px 8px; border-radius: 13px; background: #d9e6df; }
+.ui3 .stp-pipe > div.on { background: #fff; box-shadow: 0 12px 30px rgb(16 40 32 / 13%); }
+.ui3 .stp-pipe > div > span { display: grid; gap: 5px; min-width: 0; padding: 8px; border: 1px solid #c9d8d0; border-radius: 10px; background: #fff; }
+.ui3 .sc .hc-p .stp-pipe i { overflow: hidden; font-style: normal; font-weight: 600; letter-spacing: -0.01em; color: var(--m-ink); }
+.ui3 .stp-pipe > .on > span { border: 2px solid #a8cf33; background: #edf9c8; }
+
+.ui3 .stp-email .stp-row { padding: 0; }
+.ui3 .sc .hc-p .stp-email .stp-row b { font-size: var(--m-fs-20); }
+.ui3 .stp-email small { gap: 7px; }
+.ui3 .stp-addr { display: flex; align-items: center; gap: 11px; margin-top: 18px; padding: 14px 16px; border-radius: 12px; background: #edf9c8; font: 600 var(--m-fs-16)/1.3 var(--m-f-text); overflow-wrap: anywhere; }
+.ui3 .stp-addr svg { flex: none; width: 20px; height: 20px; }
+.ui3 .stp-addr svg:last-child { margin-left: auto; color: #17805a; }
+.ui3 .stp-note .stp-row { padding: 14px 20px; border-bottom: 1px solid var(--m-line); }
+.ui3 .sc .hc-p .stp-note em { color: #17653f; font-weight: 700; }
+.ui3 .stp-note > span { display: block; padding: 14px 20px 18px; font: 500 var(--m-fs-16)/1.5 var(--m-f-text); }
+.ui3 .stp-note mark { padding: 1px 4px; border-radius: 5px; background: #fdebc4; color: inherit; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.ui3 .stp-back { margin-left: 48px; }
+
+/* Google Drive (DriveCard.tsx): the income by client and by month. */
+.ui3 .sc-drive .gd-w { width: 26px; height: 26px; }
+.ui3 .stp-inc { padding: 18px 16px 14px; }
+.ui3 .sc .hc-p .stp-inc > b { font-size: var(--m-fs-16); }
+.ui3 .stp-sums { display: flex; justify-content: space-between; gap: 10px; margin-top: 10px; }
+.ui3 .stp-sums > span { display: grid; gap: 2px; }
+.ui3 .sc .hc-p .stp-sums b { font: 800 var(--m-fs-28)/1.1 var(--m-f-display); letter-spacing: -0.04em; }
+.ui3 .sc .hc-p .stp-sums .in b { color: #12694a; }
+.ui3 .sc .hc-p .stp-sums .gap b { color: #b5371f; }
+.ui3 .stp-grid { display: grid; gap: 7px; margin-top: 14px; }
+.ui3 .stp-grid > div { display: grid; grid-template-columns: 116px repeat(12, minmax(0, 1fr)); align-items: center; }
+.ui3 .stp-grid span { grid-column: 1; display: flex; align-items: center; gap: 8px; font-weight: 600; white-space: nowrap; }
+.ui3 .sc .hc-p .stp-grid i { display: flex; align-items: center; min-width: 0; height: 30px; margin-right: 3px; padding: 0 9px; overflow: hidden; border-radius: 7px; background: linear-gradient(#1c8a62, #12694a); color: #fff; font-weight: 600; white-space: pre; }
+.ui3 .stp-grid u { text-decoration: none; }
+.ui3 .stp-grid .gap { padding-top: 8px; border-top: 1px solid var(--m-line); }
+.ui3 .stp-grid .gap span { color: #a8321c; }
+.ui3 .sc .hc-p .stp-grid .gap i { justify-content: center; padding: 0 2px; background: repeating-linear-gradient(135deg, #f6d9d3 0 4px, #fdf3f1 4px 9px); color: #a8321c; }
+.ui3 .stp-grid .gap u { padding: 1px 4px; border-radius: 6px; background: #fff; }
+.ui3 .sc .hc-p .stp-grid .mo small { white-space: nowrap; }
+.ui3 .stp-grid .mo small:nth-child(2n + 3) { visibility: hidden; }
+
+@media (max-width: 900px) {
+  .ui3 .hc.sc { min-height: 0; }
+}
+@media (max-width: 640px) {
+  .ui3 .stp-start { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .ui3 .stp-in { display: none; }
+  .ui3 .stp-src { gap: 8px; }
+  .ui3 .stp-src > span { padding: 11px 14px; }
+  .ui3 .stp-row { gap: 10px; padding-left: 14px; padding-right: 14px; }
+  .ui3 .stp-you { width: 54px; height: 54px; }
+  .ui3 .stp-map { margin-bottom: 4px; }
+  .ui3 .stp-way:not(.big) small { display: none; }
+  .ui3 .stp-goal small { white-space: nowrap; }
+  .ui3 .stp-addr { gap: 8px; padding: 13px 12px; font-size: var(--m-fs-14); }
+  .ui3 .stp-cli { flex-direction: column; align-items: flex-start; gap: 4px; transform: translateY(-24px); }
+  .ui3 .stp-inv { height: 320px; }
+  .ui3 .stp-inv > svg { height: 300px; }
+  .ui3 .stp-goal { width: 40%; max-width: none; }
+  .ui3 .stp-goal .stp-mark { width: 60px; height: 60px; border-radius: 15px; }
+  .ui3 .stp-goal { transform: translate(-50%, -30px); }
+  .ui3 .stp-goal b { margin-top: 52px; }
+  .ui3 .stp-rings { scale: 0.75; }
+  .ui3 .stp-pipe { gap: 6px; }
+  .ui3 .stp-pipe > div { height: 170px; padding: 10px 6px; justify-items: center; }
+  .ui3 .stp-pipe i { display: none; }
+  .ui3 .stp-back { margin-left: 24px; }
+  .ui3 .stp-inc { padding: 16px 12px 12px; }
+  .ui3 .sc .hc-p .stp-sums b { font-size: var(--m-fs-20); }
+  .ui3 .stp-grid > div { grid-template-columns: 92px repeat(12, minmax(0, 1fr)); }
+  .ui3 .stp-grid span { gap: 6px; }
+  .ui3 .stp-grid .stp-mark { display: none; }
+  .ui3 .sc .hc-p .stp-grid .gap i { padding: 0; }
+  .ui3 .stp-grid .gap u { padding: 1px 2px; letter-spacing: -0.05em; }
+}

@@ -11,7 +11,7 @@ type Env = Record<string, string | undefined>;
 export const visitorSitesOn = (env: Env = process.env): boolean => visitorsOn(env) && env.RN_VISITORS_SITES === "1";
 /** Merlin's own public pages too, for the owner alone (store.ts noteSelf): RN_VISITORS_SELF=1 beside RN_VISITORS=1. Off by default. */
 export const selfOn = (env: Env = process.env): boolean => visitorsOn(env) && env.RN_VISITORS_SELF === "1";
-/** Days Home keeps quiet after Not now. */
+/** Days Home keeps quiet after Not now on the first card (HomeLook.tsx). On the later ones it is for good (home.ts mayOffer). */
 export const LOOK_LATER_DAYS = 30;
 /**
  * The new Who's looking page, its set-up with three places and its card on Home (app/post/ui3/look2): RN_LOOK2=1 beside RN_VISITORS=1. Off by
@@ -23,8 +23,6 @@ export const look2On = (env: Env = process.env): boolean => visitorsOn(env) && e
  * own Proof page (RN_CASE_PAGES): RN_LOOK_HOME=1 beside RN_LOOK2=1. Off by default, and any other value is off: nothing new is kept, shown or sent.
  */
 export const lookHomeOn = (env: Env = process.env): boolean => look2On(env) && env.RN_LOOK_HOME === "1";
-/** Days between Not now on one of Home's cards and the next one's turn. */
-export const NEXT_OFFER_DAYS = 7;
 /**
  * What a member may see of it: nothing at all until revenuenomad.com's line was first heard from (State.flags.siteHeard, set once by
  * store.ts), since the line can only be added after the switch is on. Members who add their own website (RN_VISITORS_SITES) have a line without it.

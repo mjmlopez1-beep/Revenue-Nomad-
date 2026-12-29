@@ -139,13 +139,77 @@ async function run() {
   check("Hide the client's name on the case study hides it on the page at once", !/larkfield/i.test((await open(new URL((await S.proofView(V, { origin: O })).pages[lark].url).pathname)).text));
   await C.nameClient(V, lark, true);
 
+  say("\n3b. A hidden client in every typed field");
+  {
+    const { seamOf } = await import("../lib/proof/seam");
+    const { paperOf } = await import("../lib/cases/paper");
+    const { drawPaper } = await import("../lib/cases/pdf");
+    const N = "Tallowby";
+    const src = { kind: "crm" as const };
+    const typed = {
+      clientNamed: false, clientName: `${N} Systems`, clientSite: "tallowby.example", clientLabel: `A ${N} company`, title: `${N} grew`, role: `VP Sales at ${N}`, start: "2025-03", end: "2025-12", industry: `${N} software`, revenue: "", size: "", took: N,
+      answers: { problem: `${N} problem`, did: `${N} did`, numbers: N }, outcomes: [], quote: { text: `${N} sells now.`, by: "Marcus Bell", title: `CEO of ${N}` },
+      page: {
+        does: `${N} does`, head: `How ${N} grew`, now: `${N} now`, wrong: [`${N} wrong`], did: [`${N} built`], services: [`${N} coaching`], still: [`${N} playbook`],
+        nums: [{ k: `${N} leads`, before: `4 ${N}`, after: `9 ${N}`, src }, { k: `${N} mood`, before: "", after: "", change: `up at ${N}`, src }],
+        chart: { kind: "share" as const, label: `${N} mix`, keys: [`${N} owner`, `${N} team`] as [string, string], points: [{ l: `${N} before`, t: "80%", v: 80 }, { l: `${N} after`, t: "20%", v: 20 }], src },
+        owned: [{ name: `${N} hiring`, detail: `${N} detail` }], steps: [{ date: "2025-04", what: `${N} kickoff` }], team: [{ name: "Dana Whitfield", title: `COO, ${N}` }, { name: `${N} Dana`, title: "Ops" }],
+        quote2: { text: `${N} again.`, by: "Renee Oduya", title: `CFO, ${N}` },
+      },
+    };
+    const says = (x: unknown) => json(x).match(/.{0,50}tallowby.{0,30}/gi) ?? [];
+    const at = { me: { name: "Vera Tran" }, title: "Fractional VP Sales", company: null };
+    const doc = paperOf(typed as never, at);
+    check("hidden: no typed field of a case study names the client on its two pages, its PDF, a bar's label included", !says(doc).length && json(doc).includes("before"), says(doc));
+    check("...nor on the public page, its data and its picture, which read this", !says(seamOf(typed as never, at)).length, says(seamOf(typed as never, at)));
+    const years = { ...typed, page: { ...typed.page, chart: { kind: "year" as const, label: "Revenue", points: [{ l: `${N} 24`, t: `$1M ${N}`, v: 1 }, { l: "2025", t: "$2M", v: 2 }], src } } };
+    check("...nor over and under the bars of a chart by year", !says(paperOf(years as never, at)).length, says(paperOf(years as never, at)));
+    check("the PDF still draws", Buffer.from((await drawPaper(doc, { photo: null, logo: null })).slice(0, 5)).toString() === "%PDF-");
+    const shown = paperOf({ ...typed, clientNamed: true } as never, at);
+    check("shown: every word is as the member typed it", shown.chart?.rows[0].l === `${N} before` && shown.nums[0].before === `4 ${N}`, shown.chart);
+
+    // On the member's real pages: a second client, hidden, named by hand in the headline, in another study's words and in a review.
+    const tal = await study(V, "Tallowby Systems", "tallowby.example", [{ k: "Win rate", before: "10%", after: "20%" }]);
+    await C.nameClient(V, tal, false);
+    await S.publish(V, tal, {}, { origin: O });
+    await T.tableInternals.mutate((s) => {
+      const c = s.evidence!.mem_vera.find((x) => x.id === lark)!;
+      c.page!.now = "Reps use what worked at Tallowby Systems";
+      c.page!.still = ["The Tallowby playbook"];
+      const h = s.evidence!.mem_vera.find((x) => x.id === tal)!;
+      h.page!.chart = { kind: "share", label: "Who closes", keys: ["The owner", "The team"], points: [{ l: "Tallowby 2024", t: "80%", v: 80 }, { l: "Tallowby 2025", t: "20%", v: 20 }], src } as never;
+    });
+    await S.publish(V, tal, {}, { origin: O });
+    await S.publish(V, lark, {}, { origin: O });
+    await S.publishHome(V, { head: "Vera built the sales team at Tallowby Systems" }, { origin: O });
+    const urls = Object.values((await S.proofView(V, { origin: O })).pages).map((x) => new URL(x.url).pathname);
+    const all = [await open("/proof/vera-tran"), ...(await Promise.all(urls.map((u) => open(u))))];
+    const leaks = all.flatMap((x) => x.text.replace(/data:[^"')]+/g, "").match(/.{0,60}tallowby.{0,30}/gi) ?? []);
+    check("a hidden client named by hand in the headline or on another client's page is nobody there either", all.every((x) => x.status === 200) && !leaks.length && !urls.some((u) => /tallowby/.test(u)), leaks);
+    check("...and the client who shows still does", all.some((x) => x.text.includes("Larkfield Energy")) && all[0].text.includes("a client"));
+    const pv = await S.preview(V, { head: "Vera and Tallowby" }, { origin: O });
+    check("...and the member sees that before Publish", !/tallowby/i.test(pv.body + json(pv.data) + pv.title + pv.about));
+    // As it was, for what follows.
+    await S.unpublishHome(V);
+    await T.tableInternals.mutate((s) => {
+      const b = s.proof!.by.mem_vera;
+      delete b.home;
+      b.pages = b.pages.filter((x) => x.caseId !== tal);
+      s.evidence!.mem_vera = s.evidence!.mem_vera.filter((x) => x.id !== tal);
+      const c = s.evidence!.mem_vera.find((x) => x.id === lark)!;
+      delete c.page!.now;
+      delete c.page!.still;
+    });
+    await S.publish(V, lark, {}, { origin: O });
+  }
+
   say("\n4. Plans");
   p = await open(new URL((await S.proofView(V, { origin: O })).pages[lark].url).pathname);
   check("leads off: no Talk button, their website in its place", !p.text.includes('id="talk"') && p.text.includes("Visit quillfern.example"));
   process.env.RN_PROOF_LEADS = "1";
   const pageAt = new URL((await S.proofView(V, { origin: O })).pages[lark].url).pathname;
   p = await open(pageAt);
-  check("on Pro and the trial: Talk to Vera, and who gets it", p.text.includes("Talk to Vera") && p.text.includes("This goes to Vera Tran, Quillfern Advisory."));
+  check("on Pro and the trial: Talk to Vera, and who gets it", p.text.includes("Talk to Vera") && p.text.includes("Vera gets your name, email and message."));
   const one = await study(F, "Coppervale Health", "coppervale.example", [{ k: "Win rate", before: "10%", after: "22%" }]);
   const fv = await S.publish(F, one, {}, { origin: O });
   await S.saveCompany(F, { name: "Fernhollow Works", site: "fernhollow.example" });
@@ -243,6 +307,126 @@ async function run() {
 
   await T.tableInternals.mutate((s) => void (s.billing!.members.mem_vera.trialEndsAt = new Date(Date.now() + 9 * 86_400_000).toISOString()));
 
+  say("\n8a. A lead opens nothing, and a flood loses nobody");
+  {
+    const I = T.tableInternals;
+    const freeAt = new URL(fv.pages[one].url).pathname;
+    const settled = (id: string) => until(async () => ((await state()).proof?.by[id].leads ?? []).every((x) => x.settled));
+    const shutTo = async (co: string) => {
+      const [seed, s] = [await T.loadSeed(), await state()];
+      const idx = I.memberIndex(seed, s);
+      return I.identityHidden(I.graph(seed, s), s, idx, I.tracksOf(seed, s), idx.byId.get("mem_free")!, co);
+    };
+    const opens = async () => Object.entries((await state()).unlocks).filter(([, who]) => who.includes("mem_free")).length;
+    const was = await opens();
+    check("the company is locked for a member on Free", await shutTo("c_dun"));
+    await open(`${freeAt}/talk`, { name: "Marcus Bell", email: "marcus@dunmere.example", note: "Can we talk?", t: old() }, from(60));
+    await settled("mem_free");
+    const got = (await L.leadsView(F)).leads.find((x) => x.email === "marcus@dunmere.example")!;
+    check("Free: a message from a locked company opens nothing there", (await shutTo("c_dun")) && (await opens()) === was, await opens());
+    check("...the lead shows its sender whole, says the record is locked, and has its deal", got.name === "Marcus Bell" && got.note === "Can we talk?" && !!got.company?.name && got.company.locked && got.title === null && got.deal?.stage === "Replied", got);
+    check("...and in the trial a sender's company opens, as one of the day's opens", (await (async () => {
+      await open(`${pageAt}/talk`, { name: "Marcus Bell", email: "marcus@juniperfield.example", note: "Hello", t: old() }, from(61));
+      await settled("mem_vera");
+      return (await L.leadsView(V)).leads[0];
+    })()).company?.locked === false && !!(await state()).planOpens?.mem_vera?.c_juni);
+    {
+      // Only what is over 30 of the day's 40: a flood never takes the member's own.
+      const now = Date.now();
+      const s = structuredClone(await state());
+      s.planOpens = { mem_vera: Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`c_x${i}`, new Date(now).toISOString()])) };
+      I.trialLead(s, "mem_vera", "c_lark", now);
+      const had = !!s.planOpens.mem_vera.c_lark;
+      delete s.planOpens.mem_vera.c_x0;
+      I.trialLead(s, "mem_vera", "c_lark", now);
+      I.trialLead(s, "mem_free", "c_lark", now);
+      check("...ten a day at most, and none on Free", !had && !!s.planOpens.mem_vera.c_lark && !s.planOpens.mem_free);
+    }
+    // Their ids are none a real lead's could be: those are random after "pl_", so one in 64 starts with any letter picked here.
+    await I.mutate((s) => {
+      const b = s.proof!.by.mem_free;
+      for (let i = 0; i < 25; i++) b.leads!.push({ id: `made:${i}`, at: new Date().toISOString(), name: "x", email: `x${i}@x.example`, title: null, company: null, note: null, reads: [], caseId: null, settled: true, shut: new Date().toISOString() });
+    });
+    await open(`${freeAt}/talk`, { name: "Dana Whitfield", email: "dana@larkfield.example", note: "Hi", t: old() }, from(62));
+    await settled("mem_free");
+    const over = (await L.leadsView(F)).leads[0];
+    check("which locked record a website is, is told only so many times a day; the lead stays", (await shutTo("c_lark")) ? over.name === "Dana Whitfield" && over.company?.id === null && over.company.website === "larkfield.example" : over.name === "Dana Whitfield", over);
+    await I.mutate((s) => void (s.proof!.by.mem_free.leads = s.proof!.by.mem_free.leads!.filter((x) => !x.id.startsWith("made:"))));
+
+    const mine = async () => (await state()).proof!.by.mem_vera.leads!;
+    const keep = structuredClone(await mine());
+    const codes: number[] = [];
+    for (let i = 0; i < 8; i++) codes.push((await open(`${pageAt}/talk`, { name: "Dana Whitfield", email: `flood${i}@gmail.com`, note: `m${i}`, t: old() }, from(63))).status);
+    const sent = (await mine()).filter((x) => x.email.startsWith("flood"));
+    check("one address: three an hour as they come, the next ones kept but doubtful, then try again later", codes.join() === "303,303,303,303,303,303,429,429" && sent.length === 6 && sent.filter((x) => x.doubt).length === 3, [codes, sent.length]);
+    await I.mutate((s) => {
+      const b = s.proof!.by.mem_vera;
+      for (let i = 0; i < 260; i++) b.leads!.push({ id: `pl_d${i}`, at: new Date().toISOString(), name: "x", email: `d${i}@x.example`, title: null, company: null, note: null, reads: [], caseId: null, settled: true, doubt: true });
+    });
+    let r2 = await open(`${pageAt}/talk`, { name: "Renee Oduya", email: "renee.real@gmail.com", note: "A real one", t: old() }, from(64));
+    const real = (await mine()).find((x) => x.email === "renee.real@gmail.com");
+    check("260 doubtful ones in a day: a person's message is taken like any other", r2.status === 303 && !!real && !real.doubt, r2.status);
+    await I.mutate((s) => void s.proof!.by.mem_vera.leads!.forEach((x) => delete x.doubt));
+    r2 = await open(`${pageAt}/talk`, { name: "Renee Oduya", email: "renee.late@gmail.com", note: "Past the day's limit", t: old() }, from(65));
+    check("past the day's limit it is still saved and in the member's list", r2.status === 303 && (await L.leadsView(V)).leads[0].email === "renee.late@gmail.com" && !!(await mine())[0].over, r2.status);
+    await I.mutate((s) => void (s.proof!.by.mem_vera.leads = Array.from({ length: 3001 }, (_, i) => ({ id: `pl_r${i}`, at: "2026-11-01T00:00:00.000Z", name: "x", email: `r${i}@x.example`, title: null, company: null, note: null, reads: [], caseId: null, settled: true, done: "2026-11-02T00:00:00.000Z", ...(i === 10 || i === 2000 ? { doubt: true } : {}) }))));
+    await open(`${pageAt}/talk`, { name: "Renee Oduya", email: "renee.full@gmail.com", note: "One more", t: old() }, from(66));
+    const all3 = await mine();
+    check("past 3,000 only doubtful ones go, the oldest first; a person's message never", all3.length === 3000 && all3[0].email === "renee.full@gmail.com" && !all3.some((x) => x.doubt) && all3.some((x) => x.id === "pl_r3000"), all3.length);
+    await open(`${pageAt}/talk`, { name: "Renee Oduya", email: "renee.more@gmail.com", note: "And one", t: old() }, from(66));
+    check("...with none doubtful left, the list grows", (await mine()).length === 3001, (await mine()).length);
+    await I.mutate((s) => void (s.proof!.by.mem_vera.leads = keep));
+  }
+
+  say("\n8a2. A sender asks for what they sent to go");
+  {
+    const I = T.tableInternals;
+    const before = structuredClone({ p: (await state()).pipeline, l: (await state()).proof!.by.mem_vera.leads });
+    await I.mutate((s) => void ((s.pipeline!.mem_vera.entries = []), (s.proof!.by.mem_vera.leads = [])));
+    const done = async () => until(async () => ((await state()).proof?.by.mem_vera.leads ?? []).every((x) => x.settled));
+    const admin = async (id: string, body: unknown) => {
+      const r = await ADMIN.POST(new NextRequest(`${O}/api/admin/proof`, { method: "POST", headers: { cookie: `rn_table=${tok(id)}`, "content-type": "application/json", origin: O }, body: json(body) }) as never);
+      return { status: r.status, text: await r.text() };
+    };
+    await put("sent", "c_copper");
+    await open(`${pageAt}/talk`, { name: "Tallis Quoin", email: "tallis@coppervale.example", note: "Secret words", t: old() }, from(70));
+    await done();
+    await open(`${pageAt}/talk`, { name: "Dana Whitfield", email: "dana.w@coppervale.example", note: "Second", t: old() }, from(71));
+    await done();
+    const both = json((await state()).pipeline!.mem_vera);
+    check("the deal says who wrote", both.includes("Tallis Quoin") && both.includes("Dana Whitfield"));
+    check("a member can't ask", (await admin("vera", { op: "sender", email: "tallis@coppervale.example" })).status === 403);
+    check("a wrong address is refused in words", (await admin("admin", { op: "sender", email: "tallis" })).status === 400);
+    const look = await admin("admin", { op: "sender", email: "Tallis@Coppervale.example" });
+    check("an admin sees two counts and nothing else, and nothing changed", look.text === '{"leads":1,"deals":1}' && json((await state()).pipeline!.mem_vera) === both, look.text);
+    // The member deleted the lead before the sender asked: the deal is still found.
+    await L.dropLead(V, (await L.leadsView(V)).leads.find((x) => x.name === "Tallis Quoin")!.id);
+    const kept = json([(await state()).proof, (await state()).inbox]);
+    const { mailHashOf } = await import("../lib/table");
+    check("a deleted lead leaves no name and no address behind, the bell's line too", !/tallis|"went"/i.test(kept) && !json(await state()).includes(mailHashOf("tallis@coppervale.example")), kept.match(/.{60}tallis.{60}/i)?.[0]);
+    const again = await admin("admin", { op: "sender", email: "tallis@coppervale.example" });
+    check("...so the address alone finds nothing", again.text === '{"leads":0,"deals":0}', again.text);
+    const T1 = { op: "sender", email: "tallis@coppervale.example", name: " tallis quoin " };
+    check("...and the name finds the deal, a part of it doesn't", (await admin("admin", T1)).text === '{"leads":0,"deals":1}' && (await admin("admin", { ...T1, name: "Tallis" })).text === '{"leads":0,"deals":0}');
+    check("a name another address still writes under is that person's", (await admin("admin", { ...T1, name: "Dana Whitfield" })).text === '{"leads":0,"deals":0}');
+    {
+      // A deal no page's message touched is the member's own words.
+      const own = structuredClone(await state());
+      await I.mutate((s) => void delete s.pipeline!.mem_vera.entries[0].page);
+      check("a deal no page made is never touched", (await admin("admin", { ...T1, go: true })).text === '{"leads":0,"deals":0}' && json((await state()).pipeline!.mem_vera).includes("Tallis Quoin"));
+      await I.mutate((s) => void (s.pipeline = own.pipeline));
+    }
+    await admin("admin", { ...T1, go: true });
+    const s1 = await state();
+    const e1 = s1.pipeline!.mem_vera.entries[0];
+    check("gone: no name, address or word of theirs anywhere on file", !/tallis|quoin|secret words/i.test(json(s1)), json(s1).match(/.{80}(tallis|quoin).{80}/i)?.[0]);
+    check("...the deal, its stage and the other person's line stay", e1.stage === "replied" && e1.log.some((x) => x.text === "Someone wrote to you from your page") && e1.log.some((x) => x.text === "Dana Whitfield wrote to you from your page") && (await L.leadsView(V)).leads.length === 1);
+    check("...and there is nothing left to delete", (await admin("admin", T1)).text === '{"leads":0,"deals":0}');
+    await admin("admin", { op: "sender", email: "dana.w@coppervale.example", go: true });
+    check("a lead that is still there goes the same way", !(await L.leadsView(V)).leads.length && !json((await state()).pipeline!.mem_vera).includes("Dana Whitfield"));
+    await I.mutate((s) => void ((s.pipeline = before.p), (s.proof!.by.mem_vera.leads = before.l)));
+  }
+
   say("\n8b. What a page says of being read");
   const at2 = (fn: unknown, url: string, o: { method?: string; headers?: Record<string, string>; body?: string } = {}) =>
     (fn as (r: unknown, c: unknown) => Promise<Response>)(new NextRequest(new URL(url, "http://localhost"), o), { params: Promise.resolve({ at: new URL(url, "http://localhost").pathname.split("/").slice(2) }) });
@@ -256,9 +440,9 @@ async function run() {
   const seenEnv = { RN_LOOK_HOME: "1", RN_LOOK2: "1", RN_VISITORS: "1", RN_VISITORS_POLICY: "draft", DATABASE_URL: "postgres://x:y@127.0.0.1:1/x" };
   Object.assign(process.env, seenEnv);
   const on2 = await open(pageAt);
-  check("on: the page's script, and the form says what goes along", on2.text.includes("getRandomValues") && on2.text.includes("Vera gets your name, your email and what you read here."), on2.text.slice(-300));
+  check("on: the page's script, and the form says what goes along", on2.text.includes("getRandomValues") && on2.text.includes("Vera gets your name, email, message and what you read here."), on2.text.slice(-300));
   const gpc = await at2(PAGE.GET, pageAt, { headers: { "sec-gpc": "1", ...from(41) } });
-  check("a browser that asks not to be tracked: no script, and the form promises only what it does", !(await gpc.clone().text()).includes("getRandomValues") && (await gpc.text()).includes("This goes to Vera Tran"));
+  check("a browser that asks not to be tracked: no script, and the form promises only what it does", !(await gpc.clone().text()).includes("getRandomValues") && ((t) => t.includes("Vera gets your name, email and message.") && !t.includes("what you read here"))(await gpc.text()));
   check("from another website: refused", (await say2(pageAt, "opened", 0, {}, "https://other.example")) === 403 && !got2().length);
   check("a program, a browser that asks not to be, and the member's own visit: nothing", (await say2(pageAt, "opened", 0, { "user-agent": "Googlebot/2.1" })) === 204 && (await say2(pageAt, "opened", 0, { dnt: "1" })) === 204 && (await say2(pageAt, "opened", 0, { cookie: `rn_table=${V}` })) === 204 && !got2().length);
   check("what can't be read: refused", (await tellSeen(pageAt, "{")).status === 400 && (await tellSeen(pageAt, { v: "x", w: "opened" })).status === 400 && (await tellSeen(pageAt, { v: VIS, w: "stole" })).status === 400 && (await tellSeen(pageAt, "x".repeat(400))).status === 400);

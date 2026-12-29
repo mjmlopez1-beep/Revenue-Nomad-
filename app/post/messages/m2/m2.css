@@ -295,7 +295,7 @@
 .m2-hold-e { display: flex; justify-content: space-between; margin-bottom: 8px; padding: 0 16px 12px; border-bottom: 1px solid var(--m2-line); }
 .ui3.ui3 .m2 .m2-hold-e button { display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 50%; background: #f1f5f3; }
 .ui3.ui3 .m2 .m2-hold-e button[aria-checked="true"] { background: #ddefe7; box-shadow: inset 0 0 0 2px var(--m2-go); }
-.m2-hold-e button > span { font-size: 26px; }
+.m2-hold-e button > span { font-size: var(--m-fs-28); }
 .ui3.ui3 .m2 .m2-hold-b { display: flex; align-items: center; gap: 16px; width: 100%; min-height: 52px; padding: 0 22px; border: 0; background: none; color: #10201b; font: 600 var(--m-fs-16)/24px var(--m-f-text); text-align: left; }
 .ms2-layer .m2-re.full { position: absolute; inset: 0; z-index: 4; width: auto; border: 0; }
 .ms2-layer .m2-re.full .m2-head { padding: 0 8px 0 4px; }

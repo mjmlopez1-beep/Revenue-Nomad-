@@ -173,7 +173,7 @@ async function rules() {
   console.log("\nThe states");
   const day1 = walk().plan(0);
   check("day one: three picks and one more to swap in", day1!.state === "start" && day1!.picks.length === 3 && day1!.swap && say(day1).head === "Get your first client reply." && say(day1).line === "Three notes are ready to send." && say(day1).tab === "Your first reply", [say(day1), day1]);
-  fault(18, "\"ready to send\" is said only when everyone on the card has an email", say(walk({ mail: false }).plan(0)).line === "Merlin drafts each note, and you send it.", say(walk({ mail: false }).plan(0)));
+  fault(18, "\"ready to send\" is said only when everyone on the card has an email", say(walk({ mail: false }).plan(0)).line === "Merlin drafts each note.", say(walk({ mail: false }).plan(0)));
   const two = walk({ picks: 2 }).plan(0)!;
   check("fewer than three: what there is, and the words and the bar say two", two.picks.length === 2 && !two.swap && say(two).line === "Two notes are ready to send." && say(two).bar === "2 notes > Reply > Call" && say(two).note === "Note 1 of 2", say(two));
   check("none: no plan, so today's Home", walk({ picks: 0 }).plan(0) === null);
@@ -596,16 +596,16 @@ async function rules() {
     fault(12, "nobody on the card is said again in Follow up, and one next note is under it", !under.length && p!.picks.length === 1, under);
     fault(3, "in the last days whoever still waits is there too, with They replied", rowSays(p).join("; ") === "Eli Novak / Tidewater Apps · sent yesterday / - / They replied" && F.restOf(p!).length === 1 && !p!.talks.some((r) => r.entry === "d"), rowSays(p));
     const lock = (closes: string[]) => say(w.plan(12, 0, { closes })).line;
-    fault(13, "one line on what locks again, with the people named under it", say(p).line === "8 companies you opened will lock again, these three included." && lock(["halcyon", "x1"]) === "2 companies you opened will lock again, Halcyon Freight included." && lock(["halcyon", "alder", "x1"]) === "3 companies you opened will lock again, two of these included." && lock(["x1", "x2"]) === "2 companies you opened will lock again." && lock(["halcyon"]) === "The company you opened will lock again." && lock([]) === "After the trial, a company costs 3 credits to open.", [say(p).line, lock(["halcyon", "x1"]), lock(["halcyon", "alder", "x1"]), lock(["x1", "x2"]), lock(["halcyon"]), lock([])]);
+    fault(13, "one short line on what locks again: the companies, counted", say(p).line === "8 companies you opened will lock again." && lock(["halcyon", "x1"]) === "2 companies you opened will lock again." && lock(["halcyon", "alder", "x1"]) === "3 companies you opened will lock again." && lock(["x1", "x2"]) === "2 companies you opened will lock again." && lock(["halcyon"]) === "The company you opened will lock again." && lock([]) === "After the trial, a company costs 3 credits to open.", [say(p).line, lock(["halcyon", "x1"]), lock(["halcyon", "alder", "x1"]), lock(["x1", "x2"]), lock(["halcyon"]), lock([])]);
     P.moveEntry(w.by("a"), "won", at(11));
     const v = w.plan(12);
     fault(13, "a client won leads", say(v).head === "You won Quarry Analytics." && v!.win?.name === "Quarry Analytics" && !v!.talks.some((r) => r.entry === "a"), [say(v), v!.win]);
     // The client stays open whatever the plan, so it is not among the ones that lock (lib/table.ts knownCompanies).
-    fault(13, "and the first thing to know is that the client stays open", lock(EIGHT.slice(1)) === "Your client stays open, and 7 other companies will lock again." && lock(["halcyon"]) === "Your client stays open, and 1 other company will lock again." && lock([]) === "Your client stays open, and another company will cost 3 credits.", [lock(EIGHT.slice(1)), lock(["halcyon"]), lock([])]);
+    fault(13, "and the line counts the other companies, or says the client stays open", lock(EIGHT.slice(1)) === "7 other companies will lock again." && lock(["halcyon"]) === "1 other company will lock again." && lock([]) === "Your client stays open.", [lock(EIGHT.slice(1)), lock(["halcyon"]), lock([])]);
     const many = walk();
     for (const [k, id] of ["quarry", "halcyon", "alder", "tide"].entries()) (many.note(id, id, 5, `P${k} Mademate`), P.moveEntry(many.by(id), "replied", at(7, k)));
     const m4 = many.plan(12, 0, { closes: EIGHT });
-    fault(12, "three fit over the price, and Follow up keeps whoever is behind \"See all\"", F.TALK_ROWS === 3 && m4!.talks.length === 4 && [...F.spokenFor(m4!)].length === 3 && say(m4).line === "8 companies you opened will lock again, these three included.", [say(m4), [...F.spokenFor(m4!)]]);
+    fault(12, "three fit over the price, and Follow up keeps whoever is behind \"See all\"", F.TALK_ROWS === 3 && m4!.talks.length === 4 && [...F.spokenFor(m4!)].length === 3 && say(m4).line === "8 companies you opened will lock again.", [say(m4), [...F.spokenFor(m4!)]]);
     const old = walk();
     old.note("o", "quarry", -30);
     P.moveEntry(old.by("o"), "won", at(-5));

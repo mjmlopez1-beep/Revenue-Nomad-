@@ -163,7 +163,7 @@ export function FromYourPeers({ openCompany }: { openCompany: (id: string) => vo
                   {t.with.first} wants to team up on {t.name ?? (t.kind ? `a ${t.kind}` : "a company")}
                 </b>
               </p>
-              <p className="pe-muted pe-lead-meta">{t.me.fn && t.with.fn ? `A ${t.with.fn} and ${t.me.fn} pitch, together.` : "Two fractionals, one pitch."}</p>
+              <p className="pe-muted pe-lead-meta">{t.me.fn && t.with.fn ? `A joint ${t.with.fn} and ${t.me.fn} pitch.` : "A joint pitch."}</p>
               <div className="pe-row">
                 <button type="button" className="btn btn-sm btn-pine" onClick={() => go({ team: t.id })}>
                   See the team space
