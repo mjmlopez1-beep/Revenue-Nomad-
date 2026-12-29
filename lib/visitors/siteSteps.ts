@@ -23,21 +23,21 @@ export interface Builder {
   help: string | null;
   read: string | null;
 }
-const OPEN_ONCE = "Open your website once, and Merlin will say when the line works.";
+const OPEN_ONCE = "Open your website to check it works.";
 /** When Merlin says nothing: the line sends nothing for a browser that asks not to be tracked, and else only 3 seconds into a page. */
 export const OPEN_LONG = "Open your website for 5 seconds in a browser that allows tracking.";
 /** One whose own help has not been read yet. */
 const own = (key: string, name: string): Builder => ({ key, group: "builder", name, steps: null, help: null, read: null });
 /** One the member builds by chatting: they paste the request there. `press`: what puts the change on the live website, in its own words. */
-const chat = (key: string, name: string, press: string, help: string, more: Partial<Builder> = {}): Builder => ({ key, group: "chat", name, steps: ["Copy the request.", `Paste it in ${name}'s chat, and check the change it shows you.`, press, OPEN_ONCE], help, read: "2026-12-28", ...more });
+const chat = (key: string, name: string, press: string, help: string, more: Partial<Builder> = {}): Builder => ({ key, group: "chat", name, steps: ["Copy the request.", `Paste it in ${name}'s chat.`, "Check the change it shows you.", press, OPEN_ONCE], help, read: "2026-12-28", ...more });
 
 export const BUILDERS: readonly Builder[] = [
   {
     key: "wordpress",
     group: "builder",
     name: "WordPress",
-    steps: ["Install and activate the free Insert Headers and Footers plugin by WPCode.", "Open Code Snippets, then Header & Footer.", "Paste the line in the Header box, and click Save Changes.", OPEN_ONCE],
-    plan: "On WordPress.com, this needs a paid plan.",
+    steps: ["Install and activate the free Insert Headers and Footers plugin by WPCode.", "Open Header & Footer in Code Snippets.", "Paste the line in the Header box.", "Click Save Changes.", OPEN_ONCE],
+    plan: "WordPress.com needs a paid plan for this.",
     tool: "If this plugin or another one for header code is there already, use that one.",
     help: "https://wordpress.com/support/adding-code-to-headers/",
     read: "2026-12-28",
@@ -53,8 +53,8 @@ export const BUILDERS: readonly Builder[] = [
     key: "hubspot",
     group: "builder",
     name: "HubSpot",
-    steps: ["Click the settings icon, then open Content, then Pages.", "Choose the website's domain at the top.", "Paste the line in Site header HTML, after what is there, and click Save.", OPEN_ONCE],
-    plan: "HubSpot needs Content Hub Starter or Marketing Hub Professional, or higher.",
+    steps: ["Click the settings icon.", "Open Pages under Content.", "Choose the website's domain at the top.", "Paste the line at the end of Site header HTML.", "Click Save.", OPEN_ONCE],
+    plan: "HubSpot needs at least Content Hub Starter or Marketing Hub Professional.",
     help: "https://knowledge.hubspot.com/website-and-landing-pages/add-the-google-tag-manager-code-to-hubspot-content",
     read: "2026-12-28",
   },
@@ -63,9 +63,9 @@ export const BUILDERS: readonly Builder[] = [
     group: "builder",
     name: "Framer",
     // Once: the line itself notices when a visitor opens another page.
-    steps: ["Open Project Settings, then Custom Code.", "Click Add Script, name it, and paste the line.", "Pick no single pages, choose Once, and publish your website.", OPEN_ONCE],
+    steps: ["Open Custom Code in Project Settings.", "Click Add Script.", "Name the script and paste the line.", "Don't pick single pages.", "Choose Once.", "Publish your website.", OPEN_ONCE],
     // Its page names no place for the code. The line waits for the page to load by itself, so each one does.
-    plan: "Framer asks where to place it: any place works.",
+    plan: "Any place works in Framer.",
     help: "https://www.framer.com/help/articles/how-to-add-custom-code/", // publishing: /help/articles/how-to-set-up-google-analytics/
     read: "2026-12-29",
   },
@@ -73,7 +73,7 @@ export const BUILDERS: readonly Builder[] = [
     key: "squarespace",
     group: "builder",
     name: "Squarespace",
-    steps: ["Open the Code Injection panel.", "Paste the line in the Header field, and click Save.", OPEN_ONCE],
+    steps: ["Open the Code Injection panel.", "Paste the line in the Header field.", "Click Save.", OPEN_ONCE],
     plan: "Squarespace allows this on Core, Plus, Advanced and some older plans.",
     help: "https://support.squarespace.com/hc/en-us/articles/205815908-Using-code-injection",
     read: "2026-12-28",
@@ -82,7 +82,7 @@ export const BUILDERS: readonly Builder[] = [
     key: "wix",
     group: "builder",
     name: "Wix",
-    steps: ["In your site's dashboard, open Settings, then Custom Code.", "Click Add Custom Code, and paste the line.", "Choose All pages, on each page opened, and Head, then click Apply.", OPEN_ONCE],
+    steps: ["Open Custom Code in your site's Settings.", "Click Add Custom Code and paste the line.", "Choose All pages, each page opened and Head.", "Click Apply.", OPEN_ONCE],
     plan: "Wix asks for a published website with its own domain first.",
     help: "https://support.wix.com/en/article/embedding-custom-code-on-your-site",
     read: "2026-12-28",
@@ -102,15 +102,15 @@ export const BUILDERS: readonly Builder[] = [
     key: "ghost",
     group: "builder",
     name: "Ghost",
-    steps: ["Open Settings, then Code Injection.", "Paste the line in the Site Header box, after what is there, and save.", OPEN_ONCE],
+    steps: ["Open Code Injection in Settings.", "Paste the line at the end of the Site Header box.", "Save it.", OPEN_ONCE],
     help: "https://ghost.org/tutorials/use-code-injection-in-ghost/",
     read: "2026-12-28",
   },
   own("drupal", "Drupal"),
-  chat("lovable", "Lovable", "Click Publish, then Publish changes.", "https://docs.lovable.dev/features/publish"),
+  chat("lovable", "Lovable", "Click Publish and then Publish changes.", "https://docs.lovable.dev/features/publish"),
   chat("replit", "Replit", "Click Republish.", "https://docs.replit.com/build/publish-your-app"),
-  chat("bolt", "Bolt", "Click Publish, then Update.", "https://support.bolt.new/bolt-cloud/hosting/publish"),
-  chat("v0", "v0", "Click Publish, then Publish Changes.", "https://v0.app/docs/deployments", { tool: "A new website there is a Next.js one: the line belongs in the root layout (app/layout.tsx)." }),
+  chat("bolt", "Bolt", "Click Publish and then Update.", "https://support.bolt.new/bolt-cloud/hosting/publish"),
+  chat("v0", "v0", "Click Publish and then Publish Changes.", "https://v0.app/docs/deployments", { tool: "A new website there is a Next.js one: the line belongs in the root layout (app/layout.tsx)." }),
   chat("base44", "Base44", "Click Publish.", "https://docs.base44.com/documentation/performance-and-seo/app-analytics", { tool: "The line belongs in the head of index.html. Some websites there have no index.html: then it is the root layout. If visitor tracking is Off in Base44, it may block the line, so tell me." }),
   chat("emergent", "Emergent", "Click Re-publish.", "https://help.emergent.sh/put-your-app-live"),
   {
@@ -118,7 +118,7 @@ export const BUILDERS: readonly Builder[] = [
     group: "other",
     name: "Built with code",
     also: "Next.js, React, plain HTML and the like",
-    steps: ["Open the one file every page shares, like the root layout.", "Paste the line just before </head>.", "Publish your website.", OPEN_ONCE],
+    steps: ["Open the root layout or the file every page shares.", "Paste the line just before </head>.", "Publish your website.", OPEN_ONCE],
     tool: "Put the line in the one file every page shares, as a script in the page itself. In Next.js that is the root layout. In a React app with one index.html, it is the head of that file. In plain HTML, it is the shared head, or the head of each page when there is none. Then publish the way this website is always published.",
     help: "https://nextjs.org/docs/app/guides/scripts",
     read: "2026-12-28",
@@ -198,7 +198,8 @@ ${numbered(ELSE.steps)}
 
 At the end:
 - Open ${p.website} and check that the line is on the page, once.
-- Then tell me: "${OPEN_ONCE} If it says nothing: ${OPEN_LONG}"
+- Then tell me: "${OPEN_ONCE}"
+- If Merlin still waits for the line, tell me: "${OPEN_LONG}"
 - Last, add this statement to my privacy page. If you can't find that page or change it, give me the statement to add myself:
 
 ${p.notice}`;

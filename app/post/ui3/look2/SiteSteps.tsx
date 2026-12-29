@@ -64,7 +64,7 @@ export function SiteSteps({ site }: { site: SiteLine }) {
   return (
     <>
       <div className="l2-ways">
-        <button type="button" className="m-btn m-btn-primary" onClick={() => void copy({ what: "line", words: site.line, said: "Copied, now paste it on your website." })}>
+        <button type="button" className="m-btn m-btn-primary" onClick={() => void copy({ what: "line", words: site.line, said: "The line is copied." })}>
           Copy the line
         </button>
         <a className="m-btn m-btn-secondary" href={mailWords(site)}>
@@ -108,7 +108,7 @@ export function SiteSteps({ site }: { site: SiteLine }) {
               <p className="l2-cant" data-look-steps={on.key}>{on.cant}</p>
             )}
             {on.group === "chat" ? (
-              <button type="button" className="m-btn m-btn-secondary l2-req" onClick={() => void copy({ what: "request", words: chatRequest(site.line), said: `Copied, now paste it in ${on.name}'s chat.` })}>
+              <button type="button" className="m-btn m-btn-secondary l2-req" onClick={() => void copy({ what: "request", words: chatRequest(site.line), said: "The request is copied." })}>
                 Copy the request
               </button>
             ) : null}
@@ -120,8 +120,8 @@ export function SiteSteps({ site }: { site: SiteLine }) {
         <HowThis key={on.key} label="Line not working?">
           <p>{OPEN_LONG}</p>
           <p>Use the plain line if your website blocks scripts written in its pages.</p>
-          <p>If your website has a content security policy, allow {/\/\/([^"/]+)/.exec(site.plain)?.[1] ?? "Merlin"} in it for scripts and connections.</p>
-          <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => void copy({ what: "plain line", words: site.plain, said: "Copied, now paste it on your website." })}>
+          <p>Allow {/\/\/([^"/]+)/.exec(site.plain)?.[1] ?? "Merlin"} for scripts and connections if your website has a content security policy.</p>
+          <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => void copy({ what: "plain line", words: site.plain, said: "The plain line is copied." })}>
             Copy the plain line
           </button>
         </HowThis>
@@ -129,7 +129,7 @@ export function SiteSteps({ site }: { site: SiteLine }) {
       <HowThis label="Privacy recommendation">
         <p>Add this statement to your privacy page.</p>
         <p className="l2-notice">{NOTICE}</p>
-        <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => void copy({ what: "statement", words: NOTICE, said: "Copied, now paste it on your privacy page." })}>
+        <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => void copy({ what: "statement", words: NOTICE, said: "The statement is copied." })}>
           Copy the statement
         </button>
       </HowThis>

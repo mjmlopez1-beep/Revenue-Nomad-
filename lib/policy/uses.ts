@@ -207,7 +207,7 @@ export const MONEY_WHEN = "This starts once Money is on Your pipeline.";
 export const DEAL_WHEN = "More people on a deal, call notes, reminders and prices start once Your pipeline has them.";
 
 /** Claude or ChatGPT setting Money up for a member. */
-export const MONEY_SETUP = "If you ask Claude or ChatGPT to set up Money, the clients, prices and dates it sends are kept for you alone, and count only after you check them.";
+export const MONEY_SETUP = "If you ask Claude or ChatGPT to set up Money, the clients, prices, dates and monthly amounts it sends are kept for you alone, and count only after you check them.";
 /** Find who I know (RN_FINDWHO; lib/google/find.ts there): when the calendar is read, and what a look leaves. */
 export const CALENDAR_READ =
   "Merlin reads the past 24 months and the next 30 days of your calendar, and reads again about once a day while you stay connected; if you connected with Find who I know, it reads again only when you ask until you choose who to keep.";
