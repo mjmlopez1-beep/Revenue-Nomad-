@@ -46,6 +46,8 @@ export interface RoleRow {
   /** YYYY or YYYY-MM. */
   start?: string;
   end?: string;
+  /** From a file in the member's Google Drive: it goes to their Money, and to no seat and no company other members see. */
+  own?: true;
 }
 
 const FRACTIONAL = /\bfractional\b|\bpart[\s-]time\b|\bf(cmo|cro|cfo|coo|cto|cpo)\b|\binterim\b|\badvis[eo]r\b|\badvisory\b|\bconsult(ant|ing)\b|\bfreelance\b|\bcontract(or)?\b/i;
@@ -208,7 +210,7 @@ export function cleanRoles(raw: unknown): RoleRow[] {
     const key = `${companyId ? `id:${companyId}` : coKey(company)}|${title.toLowerCase()}|${start ?? ""}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    out.push({ company, title, ...(companyId ? { companyId } : {}), ...(website ? { website } : {}), ...(start ? { start } : {}), ...(end ? { end } : {}) });
+    out.push({ company, title, ...(companyId ? { companyId } : {}), ...(website ? { website } : {}), ...(start ? { start } : {}), ...(end ? { end } : {}), ...(o.own === true ? { own: true as const } : {}) });
     if (out.length >= 40) break;
   }
   return out;
@@ -240,6 +242,8 @@ export interface ClientPick {
   note: string;
   /** The claim may wait for a check (another name is on the seat, unverified): the server decides. */
   mayWait: boolean;
+  /** RoleRow.own: kept in Money only. */
+  own?: true;
   /** Ticked to start. */
   pre: boolean;
   /**
@@ -381,7 +385,9 @@ function clientsOf(infos: CoInfo[], me: Me, a: AuditInput, fn: string | null, li
     // A role from their file with no end is still going.
     const current = !r.end && !!r.title;
     const base = { company: c && !c.hidden ? c.name : r.company || (info ? companyLabel(info) : "A company on Merlin"), companyId: c?.id ?? r.companyId ?? null, website: c ? null : r.website ?? null, role: r.title, fn: rfn, start: r.start ?? null, end: r.end ?? null, current, facts: info ? factsLine(info) : "", pre: !r.title || readsAsClientWork(r.title) || !(a.roles ?? []).some((x) => readsAsClientWork(x.title)) };
-    if (at) {
+    if (r.own) {
+      out.push({ ...base, key: `a:${k}`, kind: "add", seatId: null, mayWait: false, own: true, note: "" });
+    } else if (at) {
       const named = !!at.cells.operator && at.cells.operator.s !== "empty";
       out.push({ ...base, key: `c:${at.id}`, kind: "claim", seatId: at.id, mayWait: named, note: named ? "An admin checks this seat first." : "Merlin has a seat on file here. It becomes yours." });
     } else {
@@ -455,7 +461,7 @@ export function auditProposal(infos: CoInfo[], me: Me, a: AuditInput = {}, p: Au
 
   const clients = clientsOf(infos, me, a, fn, linkOk);
   const on = clients.filter((c) => clientOn(c, p));
-  const now = on.filter((c) => c.current && /fractional|interim|chief|vp|head/i.test(c.role)).sort((x, y) => monthWord(y.start).localeCompare(monthWord(x.start)))[0];
+  const now = on.filter((c) => !c.own && c.current && /fractional|interim|chief|vp|head/i.test(c.role)).sort((x, y) => monthWord(y.start).localeCompare(monthWord(x.start)))[0];
   const given = (a.title ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
   const title = given || realTitle(me.title) || (now && readsAsClientWork(now.role) ? now.role.slice(0, 80) : "");
 
@@ -537,27 +543,18 @@ export interface AuditPreview {
 }
 const COUNT_WORDS = ["", "it", "both", "all three", "all four"];
 /**
- * The preview in one line that adds up, and promises only what Crystal Ball lists on day one: the
- * companies that fit and are hiring in the member's function now; else those that fit, saying none is
- * hiring for them yet and where the nearest set is (roles in their function outside the ideal client,
- * else the first saved view); else (none fit every part of the ideal client yet) how many the first
- * saved view holds. `parts`: how many of industry, size, revenue and country the ideal client sets.
+ * The preview in one or two short lines that add up, one fact a line (owner, Dec 29, 2026), and promises only what Crystal Ball
+ * lists on day one: the companies that fit and are hiring in the member's function now; else those that fit, saying none is
+ * hiring for them today; else (none fit every part of the ideal client yet) how many the first saved view holds. `parts`: how
+ * many of industry, size, revenue and country the ideal client sets. The nearest set is in the list under it (AutoSetup.tsx).
  */
-export function previewLine(pv: Pick<AuditPreview, "match" | "hiring" | "view"> & Partial<Pick<AuditPreview, "fn" | "outside">>, parts: number): string {
+export function previewLines(pv: Pick<AuditPreview, "match" | "hiring" | "view"> & Partial<Pick<AuditPreview, "fn">>, parts: number): string[] {
   const n = (x: number) => x.toLocaleString("en-US");
   // Home's words for the same number (lib/countRules.ts hiringLine).
-  if (pv.hiring > 0) return `${hiringLine({ companies: pv.hiring, fn: pv.fn ?? null, icp: parts > 0 })}. Crystal Ball lists ${pv.hiring === 1 ? "it" : "them"} today.`;
-  if (pv.match > 0) {
-    const near = pv.outside
-      ? ` ${pv.outside === 1 ? "1 company outside your ideal client is hiring. It is" : `${n(pv.outside)} companies outside your ideal client are hiring. They are`} in Crystal Ball, under Role posted.`
-      : pv.view?.n
-        ? ` Your first saved view lists ${n(pv.view.n)} that may need ${pv.fn ?? "you"} next.`
-        : "";
-    return `${pv.match === 1 ? "1 company fits" : `${n(pv.match)} companies fit`}. None is hiring${leaderWords(pv.fn)} right now; Crystal Ball adds one the day it opens.${near}`;
-  }
+  if (pv.hiring > 0) return [`${hiringLine({ companies: pv.hiring, fn: pv.fn ?? null, icp: parts > 0 })}.`, `Crystal Ball lists ${pv.hiring === 1 ? "it" : "them"} today.`];
+  if (pv.match > 0) return [`${pv.match === 1 ? "1 company fits" : `${n(pv.match)} companies fit`}${parts > 0 ? " your ideal client" : ""}.`, `None is hiring${leaderWords(pv.fn)} today.`];
   const all = COUNT_WORDS[Math.min(4, Math.max(1, parts))];
-  const most = pv.view?.n ? ` ${n(pv.view.n)} match most of it, saved as your first view.` : "";
-  return `None match ${all} yet.${most}`;
+  return [`None match ${all} yet.`, ...(pv.view?.n ? [`${n(pv.view.n)} match most of it, saved as your first view.`] : [])];
 }
 /** How many of the ideal client's four parts (industry, size, revenue, country) are set. */
 export const icpParts = (icp: Icp | null) => (icp ? [icp.industries, icp.employees, icp.revenue, icp.countries].filter((x) => x.length).length : 0);
@@ -610,7 +607,8 @@ export function confirmPlan(infos: CoInfo[], me: Me, pr: Proposal, p: AuditPicks
     const on = clientOn(c, p);
     if (c.kind === "yours" && !on && !c.checking) seats.push({ type: "notMine", engagementId: c.seatId! });
     if (c.kind === "claim" && on) seats.push({ type: "claimSeat", engagementId: c.seatId! });
-    if (c.kind === "add" && on) {
+    // A client from their Google Drive is theirs alone: Money keeps it, and nothing of it goes where another member could see it.
+    if (c.kind === "add" && on && !c.own) {
       const fields: Record<string, string> = { status: c.current ? "Active" : "Ended", ...(c.fn && FUNCTIONS.includes(c.fn) ? { function: c.fn } : {}), ...(c.role ? { role: c.role } : {}), operator: me.name.trim() };
       if (c.start && /^\d{4}-\d{2}$/.test(c.start)) fields.start = c.start;
       if (!c.current && c.end && /^\d{4}-\d{2}$/.test(c.end)) fields.end = c.end;

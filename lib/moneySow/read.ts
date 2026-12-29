@@ -37,7 +37,7 @@ const refused = (n: No, file?: string): SowAnswer => ({ ok: false, ...notUsed(n.
 const fileName = (raw: string): string => raw.replace(/^.*[\\/]/, "").replace(/[\u0000-\u001f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, "").trim().slice(0, 160) || "SOW";
 
 /** `agree`: they tapped "Yes, read them". `rules`: they tapped "No, read without it", this time. `opened`: told once the file itself is needed no more. */
-export async function readSow(token: string | null, file: SowFile, o: { agree?: boolean; rules?: boolean; opened?: () => void } = {}, nowMs = Date.now()): Promise<SowAnswer> {
+export async function readSow(token: string | null, file: SowFile, o: { agree?: boolean; rules?: boolean; opened?: () => void; /** From the member's Google Drive (lib/gdrive). */ drive?: true } = {}, nowMs = Date.now()): Promise<SowAnswer> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
   if (!me) return refused(new No("signin"));
@@ -86,7 +86,7 @@ export async function readSow(token: string | null, file: SowFile, o: { agree?: 
     } else if (sowState(await loadState(), me.id, nowMs).left === 0) note = USED_UP(SOW_READS_MAX, sowState(s, me.id, nowMs).resets);
   }
   const { draft: d, site } = built;
-  const draft: SowDraft = { id: `sd_${randomBytes(6).toString("hex")}`, at: new Date(nowMs).toISOString(), from: "sow", file: fileName(file.name), key: keyOf(got ? "a" : "r", f.text), ...(site ? { site } : {}), ...d };
+  const draft: SowDraft = { id: `sd_${randomBytes(6).toString("hex")}`, at: new Date(nowMs).toISOString(), from: "sow", file: fileName(file.name), key: keyOf(got ? "a" : "r", f.text), ...(site ? { site } : {}), ...(o.drive ? { drive: true as const } : {}), ...d };
   const kept = await T.mutate((x, sd) => {
     if (got) chargeIn(x, me.id, nowMs, { inTok: got.inTok, outTok: got.outTok, sow: run });
     if (back) giveBackIn(x, me.id, nowMs);

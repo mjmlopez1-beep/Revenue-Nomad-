@@ -151,6 +151,8 @@ const DATE = new RegExp(
     `(?<![\\d./-])(\\d{1,2})([/.-])(\\d{1,2})\\14(\\d{4}|\\d{2})(?![\\d/-]|\\.\\d)`,
     // Monday 5 April. "Weeks 2 to 10 March 8" is March 8.
     `(?<![\\p{L}\\d.,/$-])(\\d{1,2})(st|nd|rd|th)?\\s+(?:of\\s+)?(${MON})\\b(?!\\.?,?\\s+\\d)`,
+    // 10 / 01 / 2026, as a signing page writes it
+    `(?<![\\d./-]\\s?)(\\d{1,2}) / (\\d{1,2}) / (\\d{4})(?!\\d| / )`,
   ].join("|"),
   "giu"
 );
@@ -187,6 +189,10 @@ export function datesIn(text: string): Written[] {
     else if (m[13]) {
       const [a, b] = [Number(m[13]), Number(m[15])];
       const y = m[16].length === 2 ? 2000 + Number(m[16]) : Number(m[16]);
+      if (a > 12 && b <= 12) out.push({ y, m: b, d: a, ...base });
+      else if (a <= 12) out.push({ y, m: a, d: b, ...base, ...(b <= 12 && a !== b ? { odd: true as const } : {}) });
+    } else if (m[20]) {
+      const [a, b, y] = [Number(m[20]), Number(m[21]), Number(m[22])];
       if (a > 12 && b <= 12) out.push({ y, m: b, d: a, ...base });
       else if (a <= 12) out.push({ y, m: a, d: b, ...base, ...(b <= 12 && a !== b ? { odd: true as const } : {}) });
     } else if (m[17] && /^[A-Z]/.test(m[19]) && (m[18] || !/^may$/i.test(m[19]))) out.push({ m: monthNo(m[19]), d: Number(m[17]), ...base });

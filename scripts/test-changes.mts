@@ -72,11 +72,11 @@ try {
   {
     const w = (more: object = {}) => ({ grow: { agreed: {}, ...more } }) as never;
     const joined = (v: string, how = "join") => w({ agreed: { x: { v, at: "2026-12-24T00:00:00Z", how } } });
-    check("the day is January 1, 2027, and Privacy 1.12 starts on it", S.STEPS_DAY === "2027-01-01" && (await import("../lib/policy/core")).POLICY.starts === S.STEPS_DAY);
+    check("the day is January 1, 2027, and Privacy 1.12 starts on it, whichever day a later version does", S.STEPS_DAY === "2027-01-01" && (await import("../lib/policy/core")).POLICY_112.starts === S.STEPS_DAY);
     check("never shown a card: recorded from January 1, and not a moment before", [w(), {} as never].every((s0) => !S.recordsNow(s0, "x", START - 1) && S.recordsNow(s0, "x", START) && S.recordsNow(s0, "x", far)));
     check("...the same for who saw it, whenever they did", ["2026-12-24T00:00:00Z", "2026-12-31T23:00:00Z"].every((d) => { const s0 = w({ changes: { x: { shown: { steps: d } } } }); return !S.recordsNow(s0, "x", START - 1) && S.recordsNow(s0, "x", START); }));
     check("it is January 1 by then in every state of the US", ["America/New_York", "America/Los_Angeles", "Pacific/Honolulu"].every((timeZone) => new RealDate(START).toLocaleDateString("en-US", { timeZone }) === "1/1/2027"));
-    check("joined with 1.9 or later: from joining, as now", ["1.9", "1.10", "1.11", "1.12"].every((v) => S.recordsNow(joined(v), "x", now)));
+    check("joined with 1.9 or later: from joining, as now", ["1.9", "1.10", "1.11", "1.12", "1.13"].every((v) => S.recordsNow(joined(v), "x", now)));
     check("joined with 1.8, or a yes to names alone: like everyone from before", [joined("1.8"), joined("1.9", "switch")].every((s0) => !S.recordsNow(s0, "x", START - 1) && S.recordsNow(s0, "x", START)));
     check("the switch off, before or after the day: never, whoever they are", ["2026-12-28T00:00:00Z", "2027-02-01T00:00:00Z"].every((d) => [{}, { agreed: { x: { v: "1.12", at: d, how: "join" } } }].every((m) => !S.recordsNow(w({ ...m, steps: { off: { x: d } } }), "x", far))));
   }

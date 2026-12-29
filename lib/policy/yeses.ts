@@ -1,11 +1,14 @@
 /**
  * Each yes a member gave for Merlin to send words of theirs to Anthropic, and taking it back (Settings, Privacy; owner, Dec 28,
  * 2026). A yes is asked where the thing is used and kept with its time by that part, one for each use: proposals and
- * changes to them, workflows, replies in Messages, case studies, the resume at set-up and SOWs in Money. No yes counts for another use. Taken back, that part asks
+ * changes to them, workflows, replies in Messages, case studies and SOWs in Money. No yes counts for another use. Taken back, that part asks
  * again before its next request. Nothing it made is deleted: a draft or a saved case stays the member's.
  *
  * The words beside a yes name Anthropic since Dec 28, 2026. A yes given under them is kept with NAMED after its time. One from
  * before is kept too and shows in Settings, but it counts for no new request: the next use asks once more (saysWho).
+ *
+ * Set-up asked for one more, to read a resume. Merlin sends no resume to anyone now, so nothing asks for that yes or uses it. One
+ * already given stays in Settings for that member alone, to take back.
  *
  * A page sends the name of the words it had on screen (ASKED), and only while they were on screen; a plain "yes" from a page
  * opened before these words is not taken (saidYes). A connected app carries the member's own answer to the same words.
@@ -28,10 +31,11 @@ export const YES_WORDS: Record<YesId, string> = {
   resume: "Your resume",
   sow: "Your SOWs",
 };
+type Asked = Exclude<YesId, "sow" | "resume">;
 /** The words now beside each yes, by name: a page sends this with the member's tap. New words that say more need a new name. */
-export const ASKED: Record<Exclude<YesId, "sow">, string> = { drafts: "drafts-2", workflows: "workflows-1", messages: "messages-2", evidence: "evidence-2", resume: "resume-2" };
+export const ASKED: Record<Asked, string> = { drafts: "drafts-2", workflows: "workflows-1", messages: "messages-2", evidence: "evidence-2" };
 /** The member said yes to the words Merlin shows now. */
-export const saidYes = (id: Exclude<YesId, "sow">, x: unknown): boolean => x === ASKED[id];
+export const saidYes = (id: Asked, x: unknown): boolean => x === ASKED[id];
 /** To a page opened before these words, which can't show them. */
 export const askWords = (words: string, x: unknown): string => (x === undefined || x === false ? words : "Merlin's words about Anthropic are new. Refresh the page, then try again.");
 export const YES_IDS = Object.keys(YES_WORDS) as YesId[];
@@ -42,8 +46,8 @@ const kept = { drafts: "aiDrafts", workflows: "workflowAi", messages: "messageAi
 /** The yeses this member has given and not taken back. */
 export const yesesOf = (s: State, memberId: string): YesId[] => YES_IDS.filter((id) => (id === "sow" ? !!s.money?.[memberId]?.agreedAt : !!s[kept[id]]?.[memberId]));
 
-/** The ones among them given to the words that didn't name Anthropic: asked once more at the next use. SOWs always named it. */
-export const yesesAgain = (s: State, memberId: string): YesId[] => yesesOf(s, memberId).filter((id) => id !== "sow" && !saysWho(s[kept[id]]?.[memberId]));
+/** The ones among them given to the words that didn't name Anthropic: asked once more at the next use. SOWs always named it, and a resume has no next use. */
+export const yesesAgain = (s: State, memberId: string): YesId[] => yesesOf(s, memberId).filter((id) => id !== "sow" && id !== "resume" && !saysWho(s[kept[id]]?.[memberId]));
 
 /** Takes one back, inside a save. False: there was none. */
 export function takeYesBack(s: State, memberId: string, id: YesId): boolean {

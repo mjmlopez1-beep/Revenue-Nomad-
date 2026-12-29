@@ -12,6 +12,7 @@ export const BRANDS = {
   google: { name: "Google", file: "google.png" },
   gmail: { name: "Gmail", file: "gmail.png" },
   "google-calendar": { name: "Google Calendar", file: "google-calendar.png" },
+  "google-drive": { name: "Google Drive", file: "google-drive.svg" },
   linkedin: { name: "LinkedIn", file: "linkedin.svg" },
   claude: { name: "Claude", file: "claude.png" },
   chatgpt: { name: "ChatGPT", file: "chatgpt.png" },

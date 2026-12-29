@@ -10,11 +10,21 @@ Merlin was built as an alternative to cold, high-volume outreach, which Revenue 
 
 **Support email on the consent screen:** hello@revenuenomad.com (also `RN_SUPPORT_EMAIL` in production). It must be a Google Workspace user or a Google Group the submitting account manages.
 
-### drive.file (only when "Fill my Google Docs template" is part of the submission)
+### drive.file (client agreements from Google Drive, `RN_GDRIVE=1`)
 
-`https://www.googleapis.com/auth/drive.file` is a non-sensitive scope: Merlin can only see files the member picks with Google's file picker or files Merlin itself creates. Ask for it incrementally, the first time a member uses "Fill my Google Docs template" in Workflows, never at Connect Google.
+`https://www.googleapis.com/auth/drive.file` is a non-sensitive scope: Merlin can see only the files a member picks in Google's own file picker. It is asked for alone, on a tap to pick files, never at Connect Google. A member with no calendar connected can use it.
 
-> Merlin uses drive.file only for "Fill my Google Docs template": the member picks their own proposal template in Google's file picker, and Merlin makes a copy in the member's Drive and fills its {{placeholders}} with the proposal Merlin drafted for them. Merlin cannot see any other file in the member's Drive. Nothing is shared with other members, sold, used for ads or used to train AI models.
+> Merlin uses drive.file so a member can pick their own client agreements in Google's file picker instead of downloading and uploading them. Merlin reads each picked file once to find the client, the pay and the dates, shows them to that member to check, and does not keep the file. Merlin cannot see any other file in the member's Drive, and never creates, changes, shares or deletes a file there. After the member says yes, the text of a picked file is sent to Anthropic, which reads it for Merlin. Nothing is shared with other members, sold, used for ads or used to train AI models.
+
+What it needs in the main Google Cloud project (the one whose client is `GOOGLE_CLIENT_ID`):
+
+1. APIs and Services, Library: turn on **Google Drive API** and **Google Picker API**.
+2. Credentials, Create credentials, API key. Limit it to the Google Picker API, and to the websites `https://merlin.revenuenomad.com/*` and `https://docs.google.com/*` (the picker is a page of Google's own). It goes on the server as `GOOGLE_PICKER_KEY`. The picker's page shows this key to the member's browser, so the limits matter.
+3. Data Access: add `https://www.googleapis.com/auth/drive.file`. The redirect address does not change.
+
+The picker needs the project's number, which is the start of the client id. The browser holds a Google key for picked files only, for an hour at most, on the picker's page alone (`app/api/integrations/google/drive/page`).
+
+For the demo video: pick files from Money or onboarding, Google's page asking for the one permission, the picker, one agreement read, the client to check, then Disconnect in Settings.
 
 ## The recommendation
 
@@ -51,6 +61,7 @@ In Google Cloud Console, the main project (the one whose client is `GOOGLE_CLIEN
 | `https://www.googleapis.com/auth/contacts.readonly` | sensitive | Saved contacts' names, emails, company and title. |
 | `https://www.googleapis.com/auth/contacts.other.readonly` | sensitive | Other contacts' names and emails. |
 | `https://www.googleapis.com/auth/gmail.send` | sensitive | Sending a note the member approved, from their own Gmail (Approve and send). |
+| `https://www.googleapis.com/auth/drive.file` | non-sensitive | Client agreements the member picks in Google's file picker (add it when `RN_GDRIVE` is part of the submission). |
 
 Do **not** add `https://www.googleapis.com/auth/calendar.readonly` (the code accepts it from older grants, `SCOPE_CALENDAR_WIDE`, but never asks for it) or `https://www.googleapis.com/auth/gmail.metadata` to this project.
 

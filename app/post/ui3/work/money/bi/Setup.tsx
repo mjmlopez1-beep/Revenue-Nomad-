@@ -19,6 +19,7 @@ import { tapDeal, usePipeline } from "../../../../pipelineStore";
 import { useAppMaybe } from "../../../../shell/pages";
 import { CoTile } from "../../CoTile";
 import { useMo } from "../nav";
+import { DriveBar, DriveDrafts, useDraftsPage, useMoneyDrive } from "../../../../gdrive/MoneyDrive";
 import { BuildCard, DraftBar, DraftRow } from "./Build";
 import { ClientField, Dollars, Logo, asDollars, dayShort, dollars, monthWords, nextMonths } from "../parts";
 import { SOW_FILES, addFiles } from "../sowStore";
@@ -47,10 +48,11 @@ export function keyOf(f: Face): string {
 export const fresh = new Set<string>();
 const DEALS_SHOW = 8;
 
-export function Setup() {
+/** `files`: the member came back from picking files, or tapped them on Home. The clients are the page, set-up over or not. */
+export function Setup({ files }: { files?: true }) {
   const { page, home, toDeals } = useMo();
   const { aim } = useAim();
-  const [step, setStep] = useState<SetupStep>(() => (aim?.setup && !aim.setup.done ? aim.setup.step : 0));
+  const [step, setStep] = useState<SetupStep>(() => (files ? 1 : aim?.setup && !aim.setup.done ? aim.setup.step : 0));
   const top = useRef<HTMLDivElement>(null);
   const toast = useToast();
   const to = (n: SetupStep, done = false) => void saveAim({ setup: { step: n, ...(done ? { done: true as const } : {}) } }).then((no) => no && toast(no, true));
@@ -72,6 +74,17 @@ export function Setup() {
   const go = (n: SetupStep) => (setStep(n), to(n));
   // Back where they were: the deals, or Money when it has something to show.
   const leave = () => (page.empty ? toDeals() : home());
+  if (files && aim?.setup?.done)
+    return (
+      <div ref={top} className="bi-page bi-setup">
+        <ClientsStep />
+        <div className="bi-end">
+          <Btn lime onClick={home}>
+            Done
+          </Btn>
+        </div>
+      </div>
+    );
   if (step === 0) return <div ref={top} className="bi-page bi-setup"><Example next={() => go(1)} leave={leave} /></div>; // prettier-ignore
   return (
     <div ref={top} className="bi-page bi-setup">
@@ -110,7 +123,6 @@ function Example({ next, leave }: { next: () => void; leave: () => void }) {
   const x = useMemo(() => examplePage(page.today), [page.today]);
   return (
     <>
-      <span className="bi-tag calm">Example</span>
       <header className="bi-hd">
         <div>
           <h1 tabIndex={-1}>Know months ahead when your income will drop.</h1>
@@ -131,10 +143,10 @@ function Example({ next, leave }: { next: () => void; leave: () => void }) {
   );
 }
 
-const Year = ({ page, goal = false, start, onAdd }: { page: MoneyPage; goal?: boolean; onAdd?: () => void; start?: ReturnType<typeof startBy> }) => (
+const Year = ({ page, goal = false, start, onAdd, drafts }: { page: MoneyPage; drafts?: MoneyPage | null; goal?: boolean; onAdd?: () => void; start?: ReturnType<typeof startBy> }) => (
   <section className="bi-card bi-pd" aria-label="Your next 12 months">
-    {page.sum.all + page.sum.once + page.sum.onceMaybe > 0 ? <Legend page={page} goal={goal} /> : <p className="bi-leg"><b>What you type shows here.</b></p>}
-    <BiChart page={page} goal={goal} start={start} onAdd={onAdd} />
+    {page.sum.all + page.sum.once + page.sum.onceMaybe > 0 || drafts?.rows.length ? <Legend page={page} goal={goal} drafts={drafts} /> : <p className="bi-leg"><b>What you type shows here.</b></p>}
+    <BiChart page={page} goal={goal} start={start} onAdd={onAdd} drafts={drafts} />
   </section>
 );
 
@@ -180,7 +192,7 @@ export function Price({ label, value, save, empty, clears }: { /** Emptied is an
   );
 }
 
-/* ---------- 1: who pays you now ---------- */
+/* ---------- 1: active clients ---------- */
 
 export const MONTHLY = "monthly";
 export const NOTICE = [
@@ -223,9 +235,12 @@ function ClientsStep({ setup }: { setup?: true }) {
   const { page, act, go } = useMo();
   const [adding, setAdding] = useState(false);
   const ways = page.start.ways;
+  const gd = useMoneyDrive();
   const told = page.told?.drafts ?? [];
+  const waiting = useDraftsPage(gd, told);
+  const build = () => go({ k: "build", ...(setup ? { setup } : {}) });
   // A client with no pay yet that a draft is for is that draft's row until it is kept or removed.
-  const drafted = (s: Suggestion) => told.some((d) => d.clientId === s.id || sameClient(d.name ?? "", s.face.name));
+  const drafted = (s: Suggestion) => [...told, ...gd.drafts].some((d) => d.clientId === s.id || sameClient(d.name ?? "", s.face.name));
   const rows: Row[] = [...page.clients.filter((c) => c.pay).map((c) => ({ key: keyOf(c.face), face: c.face, client: c })), ...page.needPay.filter((s) => !drafted(s)).map((s) => ({ key: keyOf(s.face), face: s.face, need: s }))];
   for (const r of rows) if (!order.includes(r.key)) order = [...order, r.key];
   rows.sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
@@ -234,8 +249,9 @@ function ClientsStep({ setup }: { setup?: true }) {
       <header className="bi-hd">
         <h1 tabIndex={-1}>Active clients</h1>
       </header>
-      {page.told ? <DraftBar told={page.told} /> : ways.build && <BuildCard go={() => go({ k: "build", ...(setup ? { setup } : {}) })} />}
-      <Year page={page} />
+      {gd.on ? <DriveBar d={gd} /> : null}
+      {page.told ? <DraftBar told={page.told} /> : ways.build && !gd.on && <BuildCard go={build} />}
+      <Year page={page} drafts={waiting} />
       <section className="bi-card bi-tab bi-form" aria-label="Your clients">
         <table>
           <thead>
@@ -252,10 +268,11 @@ function ClientsStep({ setup }: { setup?: true }) {
             {rows.map((r) => (
               <ClientRow key={r.key} r={r} />
             ))}
+            {gd.on && <DriveDrafts d={gd} />}
             {told.map((d) => (
               <DraftRow key={d.id} d={d} />
             ))}
-            {(adding || !(rows.length + told.length)) && (
+            {(adding || !(rows.length + gd.drafts.length + told.length)) && (
               <tr className="bi-addrow">
                 <td colSpan={6}>
                   <ClientField
@@ -280,13 +297,13 @@ function ClientsStep({ setup }: { setup?: true }) {
         </table>
         <div className="bi-addbtn">
           <Btn tint disabled={adding} onClick={() => setAdding(true)}>
-            {rows.length + told.length ? "+ Add another client" : "+ Add a client"}
+            {rows.length + gd.drafts.length + told.length ? "+ Add another client" : "+ Add a client"}
           </Btn>
         </div>
       </section>
-      {(ways.sow || (ways.app && !ways.build)) && (
+      {((ways.sow && !gd.on) || (ways.app && (!ways.build || (gd.on && !page.told)))) && (
         <div className="bi-act left">
-          {ways.sow && (
+          {ways.sow && !gd.on && (
             <label className="bi-btn">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true">
                 <path d="M12 16V4M7 9l5-5 5 5M4 20h16" />
@@ -295,8 +312,8 @@ function ClientsStep({ setup }: { setup?: true }) {
               <input type="file" className="mo-file" aria-label="Upload SOWs" accept={SOW_FILES} multiple onChange={(e) => (addFiles([...(e.target.files ?? [])]), (e.target.value = ""), go({ k: "sow" }))} />
             </label>
           )}
-          {ways.app && !ways.build && (
-            <Btn onClick={() => go({ k: "ask" })}>
+          {ways.app && (!ways.build || (gd.on && !page.told)) && (
+            <Btn onClick={() => (ways.build ? build() : go({ k: "ask" }))}>
               <img src="/brands/claude.png" alt="" />
               <img src="/brands/chatgpt.png" alt="" />
               {START.app.title}

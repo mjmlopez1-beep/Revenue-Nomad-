@@ -305,6 +305,8 @@ export interface PipelineEntry {
   notes: PipelineNote[];
   log: PipelineNote[];
   won?: WonTerms;
+  /** A message from the member's public page made or moved it (lib/proof/leads.ts), and `named`: put its sender's name on it. Nothing about the sender. */
+  page?: { named?: true };
   /** The member's seat it became (internal id): the seat is confirmed by this win. */
   seatId?: string;
   /** The intro (IntroRecord.id) this deal came through. */

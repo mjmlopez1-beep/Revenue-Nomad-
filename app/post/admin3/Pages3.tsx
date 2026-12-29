@@ -13,6 +13,71 @@ const ask = async (body?: unknown): Promise<{ reports?: ReportRow[]; error?: str
   const r = await fetch("/api/admin/proof", body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : { cache: "no-store" }).catch(() => null);
   return ((await r?.json().catch(() => null)) as { reports?: ReportRow[]; error?: string } | null) ?? { error: "That didn't go through. Try again." };
 };
+/** On the Data page: a person who sent the Talk form asks for it to go. Counts only: no member and no message is shown. */
+export function SenderGone() {
+  const toast = useToast();
+  const [any, setAny] = useState(false);
+  const [email, setEmail] = useState("");
+  const [name, setName] = useState("");
+  const [n, setN] = useState<{ leads: number; deals: number } | null>(null);
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => void fetch("/api/admin/proof?sender=1", { cache: "no-store" }).then((r) => r.json()).then((j: { any?: boolean }) => setAny(!!j.any)).catch(() => undefined), []);
+  if (!any) return null;
+  const go = async (yes: boolean) => {
+    setBusy(true);
+    setErr("");
+    const r = (await ask({ op: "sender", email, name, go: yes })) as { leads?: number; deals?: number; error?: string };
+    setBusy(false);
+    if (r.leads === undefined || r.deals === undefined) return setErr(r.error ?? "That didn't go through. Try again.");
+    if (!yes) return setN({ leads: r.leads, deals: r.deals });
+    setN(null);
+    setEmail("");
+    setName("");
+    toast("What this person sent is deleted");
+  };
+  const count = (x: number, one: string) => `${x.toLocaleString("en-US")} ${one}${x === 1 ? "" : "s"}`;
+  const none = n && !n.leads && !n.deals;
+  return (
+    <article className="a3-card" data-a3-sender>
+      <Tab tone="moss">Privacy</Tab>
+      <h2>{!n ? "Delete a sender." : none ? "Merlin holds nothing from this person." : `${[n.leads ? count(n.leads, "lead") : "", n.deals ? count(n.deals, "deal") : ""].filter(Boolean).join(" and ")} will change.`}</h2>
+      {n && !none ? <p>Sent emails and Slack posts can’t be called back.</p> : null}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void go(false);
+        }}
+      >
+        <label className="a3-sf">
+          The sender’s email
+          <input type="email" value={email} maxLength={160} autoComplete="off" onChange={(e) => (setEmail(e.target.value), setN(null), setErr(""))} />
+        </label>
+        <label className="a3-sf">
+          Their full name, for deals whose lead is deleted
+          <input value={name} maxLength={80} autoComplete="off" onChange={(e) => (setName(e.target.value), setN(null), setErr(""))} />
+        </label>
+        {err ? <p role="alert">{err}</p> : null}
+        <div className="a3-acts">
+          {n && !none ? (
+            <>
+              <button type="button" className="m-btn m-btn-primary" disabled={busy} onClick={() => void go(true)} data-a3-sender-go>
+                Delete it
+              </button>
+              <button type="button" className="m-btn m-btn-secondary" disabled={busy} onClick={() => setN(null)}>
+                Keep it
+              </button>
+            </>
+          ) : (
+            <button type="submit" className="m-btn m-btn-secondary" disabled={busy || !email.trim()}>
+              Find leads
+            </button>
+          )}
+        </div>
+      </form>
+    </article>
+  );
+}
 export function PagesReported() {
   const toast = useToast();
   const [v, setV] = useState<ReportRow[] | null>(null);

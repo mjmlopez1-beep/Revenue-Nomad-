@@ -209,7 +209,7 @@ async function run() {
   process.env.RN_PROOF_LEADS = "1";
   const pageAt = new URL((await S.proofView(V, { origin: O })).pages[lark].url).pathname;
   p = await open(pageAt);
-  check("on Pro and the trial: Talk to Vera, and who gets it", p.text.includes("Talk to Vera") && p.text.includes("This goes to Vera Tran, Quillfern Advisory."));
+  check("on Pro and the trial: Talk to Vera, and who gets it", p.text.includes("Talk to Vera") && p.text.includes("Vera gets your name, email and message."));
   const one = await study(F, "Coppervale Health", "coppervale.example", [{ k: "Win rate", before: "10%", after: "22%" }]);
   const fv = await S.publish(F, one, {}, { origin: O });
   await S.saveCompany(F, { name: "Fernhollow Works", site: "fernhollow.example" });
@@ -325,11 +325,23 @@ async function run() {
     const got = (await L.leadsView(F)).leads.find((x) => x.email === "marcus@dunmere.example")!;
     check("Free: a message from a locked company opens nothing there", (await shutTo("c_dun")) && (await opens()) === was, await opens());
     check("...the lead shows its sender whole, says the record is locked, and has its deal", got.name === "Marcus Bell" && got.note === "Can we talk?" && !!got.company?.name && got.company.locked && got.title === null && got.deal?.stage === "Replied", got);
-    check("...and a member on Pro reads the same company as before", (await (async () => {
-      await open(`${pageAt}/talk`, { name: "Marcus Bell", email: "marcus@dunmere.example", note: "Hello", t: old() }, from(61));
+    check("...and in the trial a sender's company opens, as one of the day's opens", (await (async () => {
+      await open(`${pageAt}/talk`, { name: "Marcus Bell", email: "marcus@juniperfield.example", note: "Hello", t: old() }, from(61));
       await settled("mem_vera");
       return (await L.leadsView(V)).leads[0];
-    })()).company?.locked === false);
+    })()).company?.locked === false && !!(await state()).planOpens?.mem_vera?.c_juni);
+    {
+      // Only what is over 30 of the day's 40: a flood never takes the member's own.
+      const now = Date.now();
+      const s = structuredClone(await state());
+      s.planOpens = { mem_vera: Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`c_x${i}`, new Date(now).toISOString()])) };
+      I.trialLead(s, "mem_vera", "c_lark", now);
+      const had = !!s.planOpens.mem_vera.c_lark;
+      delete s.planOpens.mem_vera.c_x0;
+      I.trialLead(s, "mem_vera", "c_lark", now);
+      I.trialLead(s, "mem_free", "c_lark", now);
+      check("...ten a day at most, and none on Free", !had && !!s.planOpens.mem_vera.c_lark && !s.planOpens.mem_free);
+    }
     await I.mutate((s) => {
       const b = s.proof!.by.mem_free;
       for (let i = 0; i < 25; i++) b.leads!.push({ id: `pl_s${i}`, at: new Date().toISOString(), name: "x", email: `x${i}@x.example`, title: null, company: null, note: null, reads: [], caseId: null, settled: true, shut: new Date().toISOString() });
@@ -355,8 +367,63 @@ async function run() {
     check("260 doubtful ones in a day: a person's message is taken like any other", r2.status === 303 && !!real && !real.doubt, r2.status);
     await I.mutate((s) => void s.proof!.by.mem_vera.leads!.forEach((x) => delete x.doubt));
     r2 = await open(`${pageAt}/talk`, { name: "Renee Oduya", email: "renee.late@gmail.com", note: "Past the day's limit", t: old() }, from(65));
-    check("past the day's limit it is still saved and in the member's list", r2.status === 303 && (await L.leadsView(V)).leads[0].email === "renee.late@gmail.com" && (await mine())[0].doubt === true, r2.status);
+    check("past the day's limit it is still saved and in the member's list", r2.status === 303 && (await L.leadsView(V)).leads[0].email === "renee.late@gmail.com" && !!(await mine())[0].over, r2.status);
+    await I.mutate((s) => void (s.proof!.by.mem_vera.leads = Array.from({ length: 3001 }, (_, i) => ({ id: `pl_r${i}`, at: "2026-11-01T00:00:00.000Z", name: "x", email: `r${i}@x.example`, title: null, company: null, note: null, reads: [], caseId: null, settled: true, done: "2026-11-02T00:00:00.000Z", ...(i === 10 || i === 2000 ? { doubt: true } : {}) }))));
+    await open(`${pageAt}/talk`, { name: "Renee Oduya", email: "renee.full@gmail.com", note: "One more", t: old() }, from(66));
+    const all3 = await mine();
+    check("past 3,000 only doubtful ones go, the oldest first; a person's message never", all3.length === 3000 && all3[0].email === "renee.full@gmail.com" && !all3.some((x) => x.doubt) && all3.some((x) => x.id === "pl_r3000"), all3.length);
+    await open(`${pageAt}/talk`, { name: "Renee Oduya", email: "renee.more@gmail.com", note: "And one", t: old() }, from(66));
+    check("...with none doubtful left, the list grows", (await mine()).length === 3001, (await mine()).length);
     await I.mutate((s) => void (s.proof!.by.mem_vera.leads = keep));
+  }
+
+  say("\n8a2. A sender asks for what they sent to go");
+  {
+    const I = T.tableInternals;
+    const before = structuredClone({ p: (await state()).pipeline, l: (await state()).proof!.by.mem_vera.leads });
+    await I.mutate((s) => void ((s.pipeline!.mem_vera.entries = []), (s.proof!.by.mem_vera.leads = [])));
+    const done = async () => until(async () => ((await state()).proof?.by.mem_vera.leads ?? []).every((x) => x.settled));
+    const admin = async (id: string, body: unknown) => {
+      const r = await ADMIN.POST(new NextRequest(`${O}/api/admin/proof`, { method: "POST", headers: { cookie: `rn_table=${tok(id)}`, "content-type": "application/json", origin: O }, body: json(body) }) as never);
+      return { status: r.status, text: await r.text() };
+    };
+    await put("sent", "c_copper");
+    await open(`${pageAt}/talk`, { name: "Tallis Quoin", email: "tallis@coppervale.example", note: "Secret words", t: old() }, from(70));
+    await done();
+    await open(`${pageAt}/talk`, { name: "Dana Whitfield", email: "dana.w@coppervale.example", note: "Second", t: old() }, from(71));
+    await done();
+    const both = json((await state()).pipeline!.mem_vera);
+    check("the deal says who wrote", both.includes("Tallis Quoin") && both.includes("Dana Whitfield"));
+    check("a member can't ask", (await admin("vera", { op: "sender", email: "tallis@coppervale.example" })).status === 403);
+    check("a wrong address is refused in words", (await admin("admin", { op: "sender", email: "tallis" })).status === 400);
+    const look = await admin("admin", { op: "sender", email: "Tallis@Coppervale.example" });
+    check("an admin sees two counts and nothing else, and nothing changed", look.text === '{"leads":1,"deals":1}' && json((await state()).pipeline!.mem_vera) === both, look.text);
+    // The member deleted the lead before the sender asked: the deal is still found.
+    await L.dropLead(V, (await L.leadsView(V)).leads.find((x) => x.name === "Tallis Quoin")!.id);
+    const kept = json([(await state()).proof, (await state()).inbox]);
+    const { mailHashOf } = await import("../lib/table");
+    check("a deleted lead leaves no name and no address behind, the bell's line too", !/tallis|"went"/i.test(kept) && !json(await state()).includes(mailHashOf("tallis@coppervale.example")), kept.match(/.{60}tallis.{60}/i)?.[0]);
+    const again = await admin("admin", { op: "sender", email: "tallis@coppervale.example" });
+    check("...so the address alone finds nothing", again.text === '{"leads":0,"deals":0}', again.text);
+    const T1 = { op: "sender", email: "tallis@coppervale.example", name: " tallis quoin " };
+    check("...and the name finds the deal, a part of it doesn't", (await admin("admin", T1)).text === '{"leads":0,"deals":1}' && (await admin("admin", { ...T1, name: "Tallis" })).text === '{"leads":0,"deals":0}');
+    check("a name another address still writes under is that person's", (await admin("admin", { ...T1, name: "Dana Whitfield" })).text === '{"leads":0,"deals":0}');
+    {
+      // A deal no page's message touched is the member's own words.
+      const own = structuredClone(await state());
+      await I.mutate((s) => void delete s.pipeline!.mem_vera.entries[0].page);
+      check("a deal no page made is never touched", (await admin("admin", { ...T1, go: true })).text === '{"leads":0,"deals":0}' && json((await state()).pipeline!.mem_vera).includes("Tallis Quoin"));
+      await I.mutate((s) => void (s.pipeline = own.pipeline));
+    }
+    await admin("admin", { ...T1, go: true });
+    const s1 = await state();
+    const e1 = s1.pipeline!.mem_vera.entries[0];
+    check("gone: no name, address or word of theirs anywhere on file", !/tallis|quoin|secret words/i.test(json(s1)), json(s1).match(/.{80}(tallis|quoin).{80}/i)?.[0]);
+    check("...the deal, its stage and the other person's line stay", e1.stage === "replied" && e1.log.some((x) => x.text === "Someone wrote to you from your page") && e1.log.some((x) => x.text === "Dana Whitfield wrote to you from your page") && (await L.leadsView(V)).leads.length === 1);
+    check("...and there is nothing left to delete", (await admin("admin", T1)).text === '{"leads":0,"deals":0}');
+    await admin("admin", { op: "sender", email: "dana.w@coppervale.example", go: true });
+    check("a lead that is still there goes the same way", !(await L.leadsView(V)).leads.length && !json((await state()).pipeline!.mem_vera).includes("Dana Whitfield"));
+    await I.mutate((s) => void ((s.pipeline = before.p), (s.proof!.by.mem_vera.leads = before.l)));
   }
 
   say("\n8b. What a page says of being read");
@@ -372,9 +439,9 @@ async function run() {
   const seenEnv = { RN_LOOK_HOME: "1", RN_LOOK2: "1", RN_VISITORS: "1", RN_VISITORS_POLICY: "draft", DATABASE_URL: "postgres://x:y@127.0.0.1:1/x" };
   Object.assign(process.env, seenEnv);
   const on2 = await open(pageAt);
-  check("on: the page's script, and the form says what goes along", on2.text.includes("getRandomValues") && on2.text.includes("Vera gets your name, your email and what you read here."), on2.text.slice(-300));
+  check("on: the page's script, and the form says what goes along", on2.text.includes("getRandomValues") && on2.text.includes("Vera gets your name, email, message and what you read here."), on2.text.slice(-300));
   const gpc = await at2(PAGE.GET, pageAt, { headers: { "sec-gpc": "1", ...from(41) } });
-  check("a browser that asks not to be tracked: no script, and the form promises only what it does", !(await gpc.clone().text()).includes("getRandomValues") && (await gpc.text()).includes("This goes to Vera Tran"));
+  check("a browser that asks not to be tracked: no script, and the form promises only what it does", !(await gpc.clone().text()).includes("getRandomValues") && ((t) => t.includes("Vera gets your name, email and message.") && !t.includes("what you read here"))(await gpc.text()));
   check("from another website: refused", (await say2(pageAt, "opened", 0, {}, "https://other.example")) === 403 && !got2().length);
   check("a program, a browser that asks not to be, and the member's own visit: nothing", (await say2(pageAt, "opened", 0, { "user-agent": "Googlebot/2.1" })) === 204 && (await say2(pageAt, "opened", 0, { dnt: "1" })) === 204 && (await say2(pageAt, "opened", 0, { cookie: `rn_table=${V}` })) === 204 && !got2().length);
   check("what can't be read: refused", (await tellSeen(pageAt, "{")).status === 400 && (await tellSeen(pageAt, { v: "x", w: "opened" })).status === 400 && (await tellSeen(pageAt, { v: VIS, w: "stole" })).status === 400 && (await tellSeen(pageAt, "x".repeat(400))).status === 400);

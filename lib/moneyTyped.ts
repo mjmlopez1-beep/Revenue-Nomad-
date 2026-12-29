@@ -191,3 +191,5 @@ export function nameOfSite(host: string): string {
   const labels = host.split(".");
   return nameFromHost(twoEndings(labels) ? labels.slice(0, -1).join(".") : host);
 }
+/** Hours typed with the time they are for: "10 a week", "25 hrs/mo". */
+export const SAYS_WHEN = /\b(?:a|an|per|each|every)\s+(?:day|week|wk|month|mo|quarter|year)|\/\s*(?:d|w|m|q|y)|\b(?:daily|weekly|monthly|quarterly|yearly)\b/i;

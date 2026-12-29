@@ -26,6 +26,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { PDFDocument, StandardFonts } from "pdf-lib";
 import { cardOf, paidAs, questionsOf, SHAPES } from "./sow-shapes.mts";
 import { KINDS, KINDS_WANT, LEAVING, NOTHING, PRICED, PRICES } from "./sow-kinds.mts";
+import { TERMS, TERMS_READ_ON } from "./sow-terms.mts";
 import { OLD_WORD, pdfOf, pictureOf, SAMPLES, wordOf, zipOf, type Sample } from "./sow-samples.mts";
 
 (globalThis as { React?: unknown }).React = React;
@@ -196,6 +197,75 @@ async function main() {
   }
   console.log(`   ${SHAPES.length} short ones, each with one thing said one way`);
 
+  console.log("   the terms real contracts have: how they are read, and what each month comes to");
+  {
+    const { applyMoney } = await import("../lib/moneyBook");
+    const { moneyPage } = await import("../lib/moneyPage");
+    const texts = new Map<string, ReturnType<typeof fileText>>();
+    for (const x of TERMS) {
+      const f = fileText(await readLines("sow.docx", wordOf(x.text)));
+      texts.set(x.id, f);
+      const b = build({ f, own, today: TERMS_READ_ON });
+      eq(`${x.id}: the card`, b.ok ? cardOf(b.draft) : `refused: ${b.code}`, x.card);
+      eq(`${x.id}: the questions`, b.ok ? questionsOf(b.draft) : "", x.asks);
+    }
+    type Tapped = Parameters<typeof D.nextAsk>[1];
+    /** Every question answered (the last button where nothing is said), kept as a client, and its months: committed, forecast, one-time. */
+    const months = (id: string, answers: NonNullable<Tapped> = {}, on = TERMS_READ_ON, n = 6) => {
+      const b = build({ f: texts.get(id)!, own, today: TERMS_READ_ON });
+      if (!b.ok) return b.code;
+      const at = `${TERMS_READ_ON}T15:00:00.000Z`;
+      const draft = { id: "sd_terms", at, from: "sow" as const, ...b.draft };
+      const all: NonNullable<Tapped> = { ...answers };
+      const asked: string[] = [];
+      for (let a = D.nextAsk(draft, all); a && asked.length < 12; a = D.nextAsk(draft, all)) {
+        asked.push(a.k);
+        all[a.k] = a.choices.length ? { pick: a.k === "signed" ? 0 : a.choices.length - 1 } : { value: a.type === "date" ? "June 30, 2027" : "30" };
+      }
+      const r = applyMoney({ today: TERMS_READ_ON, clients: [], deals: [], goal: [], suggestions: [], later: {}, real: {}, drafts: [draft] }, { op: "keepDraft", id: draft.id, answers: all }, { id: "x1", at });
+      if (!r.ok) return r.say;
+      const page = moneyPage({ ...r.source, today: on });
+      const rows = (k: "committed" | "renewals" | "once") => page.months.slice(0, n).map((m) => m[k] / 100).join(" ");
+      return { committed: rows("committed"), forecast: rows("renewals"), once: rows("once"), asked: asked.join(" "), term: r.source.clients[0].terms[0] };
+    };
+    const see = (id: string, answers?: NonNullable<Tapped>, on?: string, n?: number) => {
+      const m = months(id, answers, on, n);
+      return typeof m === "string" ? m : { committed: m.committed, forecast: m.forecast, once: m.once };
+    };
+    // Worked out by hand, from March 2027 on: committed, forecast, one-time.
+    const O = "0 0 0 0 0 0";
+    const want: [string, string, string, string, string][] = [
+      ["payments", "three payments, each in the month it comes", O, O, "4000 5000 3000 0 0 0"],
+      ["prepaid", "paid on the first day, and the optional months after it are not counted", O, O, "20000 0 0 0 0 0"],
+      ["split", "two halves on their own days: both are read, not the first alone", O, O, "8000 0 8000 0 0 0"],
+      ["halves", "50% on signing and 50% on delivery", O, O, "12000 0 12000 0 0 0"],
+      ["block", "ten hours paid upfront, and the fee for hiring the consultant away is no price", O, O, "1800 0 0 0 0 0"],
+      ["optout", "one day to opt out by: the months that start before it are committed", "7000 7000 0 0 0 0", "0 0 7000 7000 7000 7000", O],
+      ["juniper", "one day to opt out by, then 30 days' notice", "4000 4000 4000 0 0 0", "0 0 0 4000 4000 4000", O],
+      ["firstpay", "a part month and the first full one, both in March", "12000 0 0 0 0 0", "0 9000 9000 9000 9000 9000", O],
+      ["bonus", "a bonus nobody knows the size of changes no month", "5000 0 0 0 0 0", "0 5000 5000 5000 5000 5000", O],
+      ["onlyshare", "a commission alone saves, and counts nothing", O, O, O],
+      ["capped", "up to 20 hours a month is forecast, never committed", O, "3000 3000 3000 3000 3000 3000", O],
+      ["weekly", "ten hours a week", O, "6500 6500 6500 6500 6500 6500", O],
+      ["nohours", "hours nobody knows yet save, and count nothing", O, O, O],
+      ["laterstep", "another price from month 2", "6000 0 0 0 0 0", "0 4000 4000 4000 4000 4000", O],
+      ["quarters", "renews by the quarter after its first term", "6000 0 0 0 0 0", "0 6000 6000 6000 6000 6000", O],
+      ["renewsq", "a quarter at a time", "6000 0 0 0 0 0", "0 6000 6000 6000 6000 6000", O],
+      ["hourmonth", "three months at one price, then another", "2700 0 0 0 0 0", "0 2700 2700 1400 1400 1400", O],
+      ["plain", "a first term, then month to month", "4000 0 0 0 0 0", "0 4000 4000 4000 4000 4000", O],
+    ];
+    for (const [id, what, committed, forecast, once] of want) eq(`${id}: ${what}`, see(id), { committed, forecast, once });
+    const later = see("optout", {}, "2027-04-19", 5);
+    eq("optout: the day after it, all that is left is committed", typeof later === "string" ? later : later.committed, "7000 7000 7000 7000 7000");
+    const may = see("juniper", {}, "2027-05-02", 3);
+    eq("juniper: on May 2 June is not committed", may, { committed: "4000 0 0", forecast: "0 4000 4000", once: "0 0 0" });
+    const month = months("onlyshare", { kind: { pick: 0 }, amount: { value: "$2,000" } });
+    check("by the month: nothing is asked about hours or about when a project is paid", typeof month !== "string" && !/hours|payments/.test(month.asked), month);
+    const signedOn = (id: string) => ((m) => (typeof m === "string" ? m : (m.term.signed ?? null)))(months(id));
+    eq("a last page that says who signed, and the page of a signing service: signed, on the last day there", [signedOn("signline"), signedOn("trail")], ["2027-03-01", "2027-02-26"]);
+    check("  somebody still has to sign: asked", TERMS.find((x) => x.id === "waiting")!.asks.includes("signed"));
+  }
+
   console.log("   whose SOW it is");
   {
     const fee = "The fee is $6,000 a month, starting January 4, 2027.";
@@ -350,7 +420,7 @@ async function main() {
     const way = await readAs(["Client: Norwood Dental", "Norwood Dental pays $8,500 a month from October 1, 2026 to March 31, 2027. Either party may end this SOW at any time with 30 days' notice."]);
     check("a way out says what it takes", lines(way).includes("Can leave early: With 30 days' notice"), lines(way));
     check("  once the locked time is over there is nothing left to leave early", !lines(way, {}, "2027-04-01").some((x) => x.startsWith("Can leave early")), lines(way, {}, "2027-04-01"));
-    const order = ["also", "amount", "minHours", "steps", "share", "start", "until", "next", "early", "then", "notice", "signed"];
+    const order = ["also", "amount", "minHours", "first", "steps", "share", "start", "until", "next", "payments", "early", "optOut", "cut", "then", "notice", "note", "signed"];
     const mixed: string[] = [];
     for (const x of SHAPES) {
       const b = build({ f: fileText(await readLines("sow.docx", wordOf(x.text))), own, today: TODAY, fileName: x.file });
@@ -433,7 +503,7 @@ async function main() {
     check("by the hour: how much an hour, then the hours of a month; for a project, how much for the project", byHour[0]?.q === W.Q.hourly("Norwood Dental") && byHour[1]?.k === "hours" && byHour[2]?.q === W.Q.project("Norwood Dental") && byHour[2]?.field === W.FIELD.project, byHour);
     const day = D.finishDraft(none, { kind: { pick: 0 }, amount: { value: "$2,000 a day" } });
     check("an amount for a day is no month's pay, and Merlin says what to type", !day.ok && /what Norwood Dental pays a month/.test(day.say), day);
-    const once = D.finishDraft(none, { kind: { pick: 2 }, amount: { value: "one-time $15,000" }, until: { value: "June 1" }, signed: { pick: 0 } });
+    const once = D.finishDraft(none, { kind: { pick: 2 }, amount: { value: "one-time $15,000" }, until: { value: "June 1" }, payments: { pick: 2 }, signed: { pick: 0 } });
     check("\"one-time $15,000\" is what a project pays", once.ok && once.term.cents === 1_500_000 && once.term.kind === "project", once);
     const when = await readAs(["Client: Norwood Dental", "The Client pays the Consultant $5,000 a month, month to month."]);
     const first = D.finishDraft(when, { start: { value: "October 1" }, notice: { value: "none" }, signed: { pick: 0 } });
@@ -911,6 +981,30 @@ async function main() {
     check("the page notices: \"3 clients are ready to check.\"", page!.found === "3 clients are ready to check.", page);
     const twice = await j.call({ clients: [norwood, kestrel, open] });
     check("sent again: the same three", twice.out.saved_as_drafts === 3 && (await mine("mem_dana"))!.drafts!.length === 3);
+
+    // The terms real contracts have, sent by the app: each in its own sentence, or it is left out and said.
+    {
+      const j2 = await agent("mem_marcus");
+      const q = (x: string) => ({ quote: x });
+      const p = "The fee is $12,000: $4,000 on March 1, 2027 and $8,000 on May 31, 2027.";
+      const m = "The fee is $9,000 a month from January 4, 2027 to June 30, 2027.";
+      const r2 = await j2.call({
+        clients: [
+          { client: "Sorrel Foods", prices: [{ amount: "$12,000", per: "once", quote: p }], first_day: { date: "2027-03-01", quote: "Work starts on March 1, 2027." }, last_day: { date: "2027-05-31", quote: "Work ends on May 31, 2027." }, payments: [{ date: "2027-03-01", amount: "$4,000", quote: p }, { date: "2027-05-31", amount: "$8,000", quote: p }] },
+          { client: "Millbrook AI", prices: [{ amount: "$9,000", per: "month", quote: m }], first_day: { date: "2027-01-04", quote: m }, last_day: { date: "2027-06-30", quote: m }, opt_out_day: { date: "2027-03-15", quote: "The Client may opt out once, by March 15, 2027." }, cut_notice: { number: 30, unit: "day", quote: "The Client may cut the hours with 30 days' notice." }, remember: q("Invoices are paid within 45 days.") },
+          { client: "Tidewater Books", prices: [{ amount: "$150", per: "hour", quote: "The rate is $150 an hour." }], hours: { number: 10, per: "week", at_most: true, quote: "Up to 10 hours a week." }, share_of_revenue: q("Plus 10% of the revenue from new clients.") },
+          { client: "Pinecrest Labs", prices: [{ amount: "$9,000", per: "month", quote: m }], first_day: { date: "2027-01-04", quote: m }, last_day: { date: "2027-06-30", quote: m }, opt_out_day: { date: "2027-04-20", quote: "The Client may opt out once, by March 15, 2027." } },
+        ],
+      });
+      const ds = (await mine("mem_marcus"))?.drafts ?? [];
+      const of = (n: string) => ds.find((x) => x.name === n)!;
+      const rows = (n: string) => Object.fromEntries((of(n)?.rows ?? []).map((x) => [x.k, x.value]));
+      eq("the app sends when a project is paid", of("Sorrel Foods")?.term.payments, [{ on: "2027-03-01", cents: 400_000 }, { on: "2027-05-31", cents: 800_000 }]);
+      eq("  one day to opt out, hours they may cut, and a line to remember", [of("Millbrook AI")?.term.optOut, of("Millbrook AI")?.term.cut, of("Millbrook AI")?.term.note], ["2027-03-15", 30, "Invoices are paid within 45 days."]);
+      eq("  the hours of a week, at most", [of("Tidewater Books")?.term.hours, of("Tidewater Books")?.term.hoursPer, of("Tidewater Books")?.term.hoursAre], [10, "week", "most"]);
+      check("  a share on top is shown", !!of("Tidewater Books")?.term.share, rows("Tidewater Books"));
+      check("  a day its sentence doesn't hold is left out", !of("Pinecrest Labs")?.term.optOut && (r2.out.left_out as string[]).some((x) => x.startsWith("Pinecrest Labs")), [r2.out.left_out, rows("Pinecrest Labs")]);
+    }
 
     // A client on the list already, with the same pay, isn't drafted again.
     const d = (await mine("mem_dana"))!.drafts!.find((x) => x.name === "Norwood Dental")!;

@@ -17,7 +17,7 @@ export interface MoneyTabProps {
   openDeal: (dealId: string, at?: "followUp" | "lost" | "month" | "price") => void;
   addDeal: () => void;
   /** What to open at: a client, or a deal that was just signed or moved. */
-  at?: { client?: string; signed?: string; moved?: string; /** RN_BI: the first visit. */ setup?: true };
+  at?: { client?: string; signed?: string; moved?: string; /** RN_BI: the first visit. */ setup?: true; /** With it: files picked in Google Drive (RN_GDRIVE). */ files?: true };
   /** RN_BI: back to the deals, from the first visit and from "See in Money". */
   toDeals?: () => void;
 }

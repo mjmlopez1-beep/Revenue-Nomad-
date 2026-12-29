@@ -21,7 +21,7 @@ import { FUNCTIONS, functionOf } from "../lib/tableFields";
 import { isGtmFunction as isGtmFn, isLeaderSeat, keepsNonGtm } from "../lib/seniority";
 import { screenJob } from "../lib/scan/collect";
 import { countedFn, hiringLine } from "../lib/countRules";
-import { previewLine } from "../app/onboard/audit";
+import { previewLines } from "../app/onboard/audit";
 import { classifyListing, isRecruiterTitle } from "../lib/oppKind";
 import { isFullTimeRole, isLevelTitle } from "../lib/matchRules";
 import { openRoleNow, companyHiringNow, roleStateWords } from "../lib/openNow";
@@ -79,12 +79,12 @@ for (const f of FUNCTIONS) {
   const what = fn ? ` ${a} ${f} leader` : "";
   eq(
     `${f}: ${hiringLine({ companies: 6, fn, icp: true })}`,
-    [hiringLine({ companies: 6, fn, icp: true }), hiringLine({ companies: 1, fn, icp: true }), hiringLine({ companies: 1, fn, icp: false }), previewLine({ match: 14, hiring: 0, view: null, fn, outside: 0 }, 3)],
+    [hiringLine({ companies: 6, fn, icp: true }), hiringLine({ companies: 1, fn, icp: true }), hiringLine({ companies: 1, fn, icp: false }), previewLines({ match: 14, hiring: 0, view: null, fn }, 3).join(" ")],
     [
       `6 companies that fit your ideal client are hiring${what} now`,
       `1 company that fits your ideal client is hiring${what} now`,
       `1 company is hiring${what} now`,
-      `14 companies fit. None is hiring${what} right now; Crystal Ball adds one the day it opens.`,
+      `14 companies fit your ideal client. None is hiring${what} today.`,
     ],
   );
 }

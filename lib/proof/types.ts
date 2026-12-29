@@ -83,8 +83,10 @@ export interface StoredLead extends Lead {
   undone?: true;
   /** Its company and its deal were worked out. Until then the daily jobs try again. */
   settled?: true;
-  /** Sent so fast, or without the page's own mark, that a program may have; or one of many from one address or in one day. It is a lead all the same. */
+  /** Sent so fast, or without the page's own mark, that a program may have; or one of many from one address. It is a lead all the same. */
   doubt?: true;
+  /** Past the day's limit: a lead like any other, but its company is not added for everyone. */
+  over?: true;
   /** When it was joined to a company whose record is locked for the member. */
   shut?: string;
   /** The member was told of it, by itself or with others (lib/visitors/tell.ts). */

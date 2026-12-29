@@ -163,8 +163,10 @@ export const callGiven = (s: Said): string =>
 
 /* ---------- Anthropic ---------- */
 
+const listOr = (xs: string[]): string => `${xs.slice(0, -1).join(", ")} or ${xs.at(-1)}`;
 /** Each use that sends words to Anthropic, only after the member's own yes to it (lib/policy/yeses.ts takes them back). */
-export const anthropicGets = (s: Said, sow: boolean): string =>
+/** `resume`: versions 1.11 and 1.12 name a resume picked at set-up, as published. Merlin sends none since, so 1.13 leaves it out. */
+export const anthropicGets = (s: Said, sow: boolean, resume = false): string =>
   [
     "Only after you say yes to that use, and only what that one request needs.",
     "A proposal: the call's words or notes you give it, the template, the company's facts you can see, the rate range, your name, title and writing voice, who signs, and the case studies on it. A change to it: the proposal, the lines kept from the call and what you ask for.",
@@ -173,10 +175,10 @@ export const anthropicGets = (s: Said, sow: boolean): string =>
     "A workflow step that writes or sorts: the facts that step works on. Never a person Merlin knows only from your Google account.",
     "A reply in Messages: that one conversation, what it is about, your title and your writing voice.",
     "A case study: your answers and what you paste.",
-    "A resume you pick while setting up: its text.",
+    ...(resume ? ["A resume you pick while setting up: its text."] : []),
     ...(sow ? ["An SOW you add in Money: the words of the file, and nothing from your account."] : []),
     ...(s.pulse ? ["Your weekly update: the notes of the calls with that client."] : []),
-    `Merlin keeps what comes back, never the transcript, the conversation${sow ? ", the resume or the SOW" : " or the resume"}. Anthropic's API terms don't let it train its models on any of it. You can take your yes back in Settings, under Privacy.`,
+    `Merlin keeps what comes back, never ${listOr(["the transcript", "the conversation", ...(resume ? ["the resume"] : []), ...(sow ? ["the SOW"] : [])])}. Anthropic's API terms don't let it train its models on any of it. You can take your yes back in Settings, under Privacy.`,
     ...(s.sells2 ? ["One use holds nothing of yours, so it needs no yes.", SELLS2_SAYS.gets] : []),
   ].join(" ");
 
@@ -206,6 +208,8 @@ export const RN_CARD_SAYS = [
 export const MONEY_WHEN = "This starts once Money is on Your pipeline.";
 export const DEAL_WHEN = "More people on a deal, call notes, reminders and prices start once Your pipeline has them.";
 
+/** BookTerm.note (lib/moneyTypes.ts), in the policy since 1.13. */
+export const MONEY_NOTES = "Merlin keeps the notes you add to a client in Money for you alone.";
 /** Claude or ChatGPT setting Money up for a member. */
 export const MONEY_SETUP = "If you ask Claude or ChatGPT to set up Money, the clients, prices, dates and monthly amounts it sends are kept for you alone, and count only after you check them.";
 /** Find who I know (RN_FINDWHO; lib/google/find.ts there): when the calendar is read, and what a look leaves. */
@@ -278,6 +282,47 @@ export const CLOSING = "your pipeline with the people, call notes, reminders and
 export const lookMore = (s: Said): string[] => [
   ...(s.look2 ? ["The best person to contact: beside a company, Merlin can show someone who works there, from the people already on Merlin. It does not say that they were the one who looked."] : []),
   ...(s.visitors ? ["In Slack, if you connect it: the same as in Merlin. Without a paid plan it says what kind of company looked, not its name."] : []),
+];
+
+/* ---------- Google Drive ---------- */
+
+/**
+ * The files a member picks from Google Drive (lib/gdrive, RN_GDRIVE). The owner's seven sentences (Dec 29, 2026), word for word:
+ * scripts/test-legal.mts holds them. What the code does beside them is in DRIVE_ALSO.
+ */
+export const DRIVE = {
+  sees: "Merlin sees only the Google Drive files you pick.",
+  once: "Merlin reads a picked file and does not keep it.",
+  keeps: "Merlin keeps the file's name, its Google ID, the client and the terms.",
+  sends: "With your yes, the text of a picked file goes to Anthropic to be read.",
+  changes: "Merlin never creates, changes or deletes a file in your Drive.",
+  leaves: "Disconnecting Google Drive deletes Merlin's key, the list of files, and any client or case study draft you have not kept.",
+  key: "Your browser gets a one-hour Google key only when you pick files from Drive.",
+} as const;
+export const DRIVE_TITLE = "Files you pick from Google Drive";
+/** Said before it is on, and true once it is. */
+export const DRIVE_WHEN = "This starts once Google Drive is on Merlin.";
+/** What the seven leave out, as the code does it. Not the owner's words. */
+export const DRIVE_ALSO = {
+  /** lib/gdrive/index.ts readDrive: a file is fetched again only with `again`, or picked again. */
+  again: "Merlin opens a file again only when you tap Try again or pick it again.",
+  /** lib/gdrive/types.ts DriveFile, lib/moneySow/store.ts. */
+  beside: "Beside them Merlin keeps the file's kind, the day you picked it, what came of it and your role if the file names one. Until you check a client, the short sentences its terms stand in wait with it, for up to 14 days.",
+  yes: "That yes is the one you give in Money for your client agreements. If you gave it already, Merlin does not ask again. Without it, Merlin reads the file on its own server and sends it to no one.",
+  /** lib/moneyStore.ts: a client from Drive carries `drive`, and nameCompanies leaves it out. */
+  use: "Merlin uses what it finds for you alone. A client counts only once you keep it, and Merlin does not add it to the companies other members see.",
+  /** lib/gdrive/index.ts dropDrive leaves the tally and the day. */
+  after: "After you disconnect, Merlin keeps the day and a count of the files you picked, with no file or client named.",
+  /** lib/gdrive/drop.ts dropDrive: from disconnectAll (lib/google/index.ts), and when Google says the key was taken back. */
+  all: "Disconnect and delete everything, on Your network, does the same for Drive: the key, the list of files and the clients you have not kept go. If you remove Merlin in your Google Account, they go the next time Merlin tries the key.",
+  /** app/api/integrations/google/drive/page, the one page whose rules let Google's script in (next.config.ts). */
+  page: "One page is different: the page where you pick files from Drive opens Google's own file picker, so your browser loads that from Google.",
+} as const;
+
+/** What 1.13 changed, in short, under "Changes to this policy". */
+export const changes113 = [
+  `Google Drive: the files you pick, what Merlin reads and keeps of them, and who gets their text. ${DRIVE_WHEN}`,
+  "The Google key your browser gets while you pick files, and Google's file picker on that one page.",
 ];
 
 /** What 1.12 changed, in short, under "Changes to this policy". */

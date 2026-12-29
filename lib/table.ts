@@ -280,6 +280,7 @@ import { deriveRec } from "./viewWire";
 import { keepsakesOn, ownShelf, seeKeepsakes, type KeepsakesState, type RepRec } from "./keepsakes/compute";
 import { parseOperatorId, repSyncOn } from "./keepsakes/reputation";
 import { rnLinkOn } from "./rnlink/client";
+import { driveOn } from "./gdrive/types";
 import { doneLead, isOffer } from "./visitors/lead";
 import { LOOK_LATER_DAYS, lookHomeOn, look2On, lookingOpen, visitorsOn, visitorsSeen } from "./visitors/env";
 import { signInOnly } from "./rnlink/signin";
@@ -1207,7 +1208,7 @@ export interface State extends MessagingState {
    * closure's purge deletes them.
    */
   pulse?: PulseState;
-  /** When each member agreed that the text of a resume or profile PDF they picked may go to Merlin to read their employers, titles and dates (lib/onboardAudit.ts), by member id. */
+  /** When each member agreed that the text of a resume or profile PDF they picked may go to Merlin to read their employers, titles and dates, by member id. Nothing asks for it or uses it now: kept until the member takes it back (lib/policy/yeses.ts). */
   auditAi?: Record<string, string>;
   /**
    * Peers (lib/peersCore.ts, lib/peers.ts): leads passed between members, teams pursuing a company
@@ -4503,7 +4504,7 @@ const FRESH_QUIET = new Set([
   "aiDrafts", "workflowAi", "aiUsage", "messageAi", "evidenceAi", "auditAi", "actnow", "outbox", "routes", "routeStats", "proposals", "documents", "myTemplates",
   "memberSignatures", "evidence", "caseShare", "proof", "wins", "pulse", "sentLinks", "fixLog", "findMisses", "signins", "signinWaits", "seatAsk", "emailGrants", "tokens", "leadersRun",
   "leadersDaily", "ownSitesJob", "sells2Job", "starterJob", "claimPilot", "connector", "integrations", "inviteJoins", "verifications", "confirms", "fixes", "n", "at",
-  "firstAt", "hist", "rises", "granola", "granolaApp", "clay", "clayApp", "clayFound", "clayCounts", "fathom", "messageReports", "funding", "headcount",
+  "firstAt", "hist", "rises", "granola", "gdrive", "granolaApp", "clay", "clayApp", "clayFound", "clayCounts", "fathom", "messageReports", "funding", "headcount",
   "leaderDepartures", "leaderArrivals", "salesBuild", "teamBuild", "careerRoles", "siteFacts", "sells2", "namesOffIds", "leaderReports", "seatInvites", "needReports", "pe", "sellers", "deptHeadcount", "deptHeadcountRun",
   "starterPeople", "starterSeats", "companyMerges", "keepsakes", "reputation", "repSync", "rnlink", "peopleSeen", "jobRuns", "spend",
 ]);
@@ -6667,6 +6668,7 @@ function metricsCopy(s: State, ids: Set<string>): State {
     network: omit(s.network),
     personDrafts: omit(s.personDrafts),
     money: omit(s.money),
+    ...((s as State & { gdrive?: Record<string, unknown> }).gdrive ? { gdrive: omit((s as State & { gdrive?: Record<string, unknown> }).gdrive) } : {}),
     seen: omit(s.seen)!,
     firstOpen: omit(s.firstOpen),
     visitDays: omit(s.visitDays),
@@ -8402,6 +8404,8 @@ const NOBODY_BLIND = new Set([
   "fixes", "fixLog",
   // A member's Granola key (lib/granola) is theirs alone, and Merlin's own client at Granola's sign-in names nobody.
   "granola", "granolaApp",
+  // The Google Drive files a member picked, and the key to them (lib/gdrive): theirs alone.
+  "gdrive",
   // A member's Clay connection and what their Clay found (lib/clay) are theirs alone; Merlin's own client at Clay names nobody.
   "clay", "clayApp", "clayFound", "clayCounts",
   // A member's Fathom key (lib/calls/fathom.ts) is theirs alone too.
@@ -10836,6 +10840,7 @@ async function fullView(
       ...(keepsakesOn() ? { keepsakes: { ...ownShelf(s.keepsakes?.m[me.id], repSyncOn() ? s.reputation?.[me.id] : undefined, { since: s.keepsakes?.since, rnOperator: repSyncOn() ? (prof.rnOperator ?? null) : null, link: repSyncOn() }), ...(prizesWait(s, me.id, nowMs) ? { fresh: [] } : {}) } } : {}),
       // The Revenue Nomad link is on (lib/rnlink, RN_PLATFORM and the key): the set-up and Settings cards ask for it.
       ...(rnLinkOn() ? { rnLink: true as const } : {}),
+      ...(driveOn() ? { gdrive: true as const } : {}),
       leads: !prof.leadsOff,
       // "Sent with Merlin" on what they send clients: on unless a Close member turned it off (sentWithShown).
       sentWith: sentWithShown(s, me.id, nowMs),
@@ -15097,7 +15102,7 @@ export async function perform(
           if (a.yesBack !== undefined) {
             if (!isYesId(a.yesBack)) throw new ActionError("Pick one from the list.");
             takeYesBack(s, me.id, a.yesBack);
-            return { message: `Taken back: ${YES_WORDS[a.yesBack]}. Merlin asks again first.` };
+            return { message: `Taken back: ${YES_WORDS[a.yesBack]}.${a.yesBack === "resume" ? "" : " Merlin asks again first."}` };
           }
           // Asked on Workflows, to words that name Anthropic (app/post/YesAgain.tsx).
           if (a.yesAgain !== undefined) {
@@ -15850,6 +15855,7 @@ export async function exportState(): Promise<Omit<State, "benchRates"> & { bench
   // snapshots keep them). One-time sign-in links are short-lived and stay behind.
   // [google network] a member's network (and its sealed Google tokens) is theirs alone: never in the export.
   // A member's writing voice and what they did with their moves are theirs alone too, and so are their LinkedIn connections (lib/paths).
+  // The Google Drive files a member picked and the sealed key to them (lib/gdrive) are theirs alone.
   // A member's Granola key or sign-in tokens (sealed, lib/granola) never leave in the export, nor Merlin's client secret at Granola.
   // Each member's pipeline (their deals, notes and intros) is theirs alone as well, and so are their plans for a way in (routes; the anonymous routeStats counts go).
   // Proposals are a member's own and a client's signature: never in the export. Documents to sign and a member's own templates neither, nor a member's AI usage.
@@ -15861,7 +15867,7 @@ export async function exportState(): Promise<Omit<State, "benchRates"> & { bench
   // A member's set-up draft (it can name their clients) and their saved proposal blocks and templates are theirs alone too.
   // Money (lib/moneyStore.ts: who pays them, how much and until when) is theirs alone as well.
   // Remove my name requests (the name and email someone typed, the confirmation links) are worked in Pilot metrics and never leave.
-  const { signins: _signins, signinWaits: _signinWaits, seatAsk: _seatAsk, emailGrants: _emailGrants, network: _network, voice: _voice, companyNotes: _companyNotes, personDrafts: _personDrafts, moves: _moves, paths: _paths, routes: _routes, pipeline: _pipeline, proposals: _proposals, documents: _documents, myTemplates: _myTemplates, memberSignatures: _memberSignatures, aiDrafts: _aiDrafts, workflowAi: _workflowAi, aiUsage: _aiUsage, peers: _peers, close: _close, granola: _granola, granolaApp: _granolaApp, clay: _clay, clayApp: _clayApp, clayFound: _clayFound, clayCounts: _clayCounts, fathom: _fathom, evidence: _evidence, evidenceAi: _evidenceAi, caseShare: _caseShare, proof: _proof, wins: _wins, pulse: _pulse, auditAi: _auditAi, messageAi: _messageAi, inbox: _inbox, alertWatch: _alertWatch, outbox: _outbox, actnow: _actnow, forgets: _forgets, zones: _zones, setupDrafts: _setupDrafts, p3lib: _p3lib, money: _money, pods: _pods, ...rest } = s as State & { paths?: unknown; granola?: unknown; granolaApp?: unknown; clay?: unknown; clayApp?: unknown; clayFound?: unknown; clayCounts?: unknown; fathom?: unknown; outbox?: unknown }; // eslint-disable-line @typescript-eslint/no-unused-vars
+  const { proof: _proof, signins: _signins, signinWaits: _signinWaits, seatAsk: _seatAsk, emailGrants: _emailGrants, network: _network, voice: _voice, companyNotes: _companyNotes, personDrafts: _personDrafts, moves: _moves, paths: _paths, routes: _routes, pipeline: _pipeline, proposals: _proposals, documents: _documents, myTemplates: _myTemplates, memberSignatures: _memberSignatures, aiDrafts: _aiDrafts, workflowAi: _workflowAi, aiUsage: _aiUsage, peers: _peers, close: _close, granola: _granola, gdrive: _gdrive, granolaApp: _granolaApp, clay: _clay, clayApp: _clayApp, clayFound: _clayFound, clayCounts: _clayCounts, fathom: _fathom, evidence: _evidence, evidenceAi: _evidenceAi, caseShare: _caseShare, wins: _wins, pulse: _pulse, auditAi: _auditAi, messageAi: _messageAi, inbox: _inbox, alertWatch: _alertWatch, outbox: _outbox, actnow: _actnow, forgets: _forgets, zones: _zones, setupDrafts: _setupDrafts, p3lib: _p3lib, money: _money, pods: _pods, ...rest } = s as State & { paths?: unknown; granola?: unknown; gdrive?: unknown; granolaApp?: unknown; clay?: unknown; clayApp?: unknown; clayFound?: unknown; clayCounts?: unknown; fathom?: unknown; outbox?: unknown }; // eslint-disable-line @typescript-eslint/no-unused-vars
   // Peers: who passed what to whom, teams and circles stay; what members wrote in them (a pass's note, a team's draft, a circle post) does not.
   const peers = s.peers && {
     ...s.peers,
@@ -15973,6 +15979,8 @@ function purgeMember(s: State, seed: Seed, id: string, nowIso: string): { member
   podsForget(s.pods, id, nowIso);
   // Their Granola key (lib/granola; account closure deletes it at once already).
   del((s as State & { granola?: Record<string, unknown> }).granola);
+  // Their picked Google Drive files (lib/gdrive; the key went the day the account closed).
+  del((s as State & { gdrive?: Record<string, unknown> }).gdrive);
   // Their Clay connection and what their Clay found (lib/clay; account closure deletes both at once already).
   del((s as State & { clay?: Record<string, unknown> }).clay);
   del((s as State & { clayFound?: Record<string, unknown> }).clayFound);
@@ -16009,7 +16017,7 @@ function purgeMember(s: State, seed: Seed, id: string, nowIso: string): { member
   forgetMemberWins(s.wins, id);
   // Their weekly pulse (lib/pulse): the clients, who got the email, the weeks.
   forgetMemberPulse(s.pulse, id);
-  // Their agreement for Merlin to read a resume during set-up (lib/onboardAudit.ts).
+  // Their agreement for Merlin to read a resume during set-up, from when it asked.
   del(s.auditAi);
   // Their agreement for Merlin to draft a reply in Messages (lib/messagesAi.ts).
   del(s.messageAi);
@@ -16224,6 +16232,18 @@ function giftCompany(g: Graph, s: State, tracks: Tracks, memberId: string, compa
       if (v && v.status === "live" && v.by !== memberId) add(fkey(e.id, f));
     }
   }
+}
+
+/**
+ * A lead from the member's own public page (lib/proof/leads.ts), in the trial: its company opens as their tap would open it, one of the
+ * day's TRIAL_OPENS_DAILY, while more than TRIAL_OPENS_KEPT are left, so a flood of messages never takes the day's opens. Nothing on Free.
+ */
+const TRIAL_OPENS_KEPT = 30;
+function trialLead(s: State, memberId: string, companyId: string, nowMs: number): void {
+  if (accessFor(s, memberId, nowMs) !== "trial" || trialOpened(s, memberId, companyId) || trialOpensLeft(s, memberId, nowMs) <= TRIAL_OPENS_KEPT) return;
+  const at = new Date(nowMs).toISOString();
+  s.ledger.push({ memberId, delta: 0, reason: "unlock", ref: fkey(companyId, "identity"), at, why: "plan" });
+  ((s.planOpens ??= {})[memberId] ??= {})[companyId] = at;
 }
 
 /* ---------- the ideal client that learns (lib/idealClient.ts) ---------- */
@@ -16678,7 +16698,7 @@ export const tableInternals = {
   graphSteps: viewGraphSteps,
   // The company behind a public id: its own, or its seat's or person's. Null: none.
   companyOf: (g: Graph, pub: string): string | null => companyIndex(g).get(pub) ?? null,
-  pauseFor, signedIn, isSystem, valueOf, live, cellOf, identityHidden, tracksOf, pubId, pubIndexOf, inboxKey, firstName, ID_KEY,
+  pauseFor, signedIn, isSystem, trialLead, valueOf, live, cellOf, identityHidden, tracksOf, pubId, pubIndexOf, inboxKey, firstName, ID_KEY,
   // What every table reads first on a served state (its graph, facts by record, members, fractionals...), worked out in steps and kept.
   prepare: (seed: Seed, s: State): Promise<void> | void => prepare(seed, s),
   // Your network's "Your seat" card: who is already on file at the member's own seat company; the seat a seat guess's Confirm claims.

@@ -61,9 +61,14 @@ import { SlackStep } from "./SlackStep";
 import { AccountMenu } from "./setupParts";
 import { ClaimedSeats } from "./ClaimedSeats";
 import { FoundSeats } from "../post/FoundSeats";
+import { DriveClients } from "./DriveSteps";
+import { SignedBars, signedWithout } from "../post/gdrive/parts";
+import { useDrive, type FoundClient, type SignedPay } from "../post/gdrive/store";
+import { DRIVE_UI } from "@/lib/gdrive/words";
+import { CoTile } from "../post/ui3/work/CoTile";
 import { RN_FOUND_LINE, RnSheet, rnFound, useRnLink } from "@/app/post/rnlink/RnLink";
 import {
-  NAME_RULE, QUICK_CLIENTS, signsWords, startDraft, startFromDraft, auditPreview, previewLine, icpParts, icpOfChips, auditProposal, chipKey, cleanRoles, clientOn, coKey, confirmPlan, linkName, looksLikeSite, shownTitle, whenWords, claimedFn,
+  NAME_RULE, QUICK_CLIENTS, signsWords, startDraft, startFromDraft, auditPreview, previewLines, icpParts, icpOfChips, auditProposal, chipKey, cleanRoles, clientOn, coKey, confirmPlan, linkName, looksLikeSite, shownTitle, whenWords, claimedFn,
   type AuditPicks, type ClientPick, type RoleRow,
   type AuditInput,
 } from "./audit";
@@ -97,7 +102,19 @@ interface Kept {
   title?: string | null;
   /** The ideal client came from Answer the questions myself: the review adds nothing to it. */
   byHand?: boolean;
+  /** Google Drive (RN_GDRIVE): the clients read from their agreements, each with the draft it is in Money. */
+  drafts?: FromFile[];
 }
+const omitOwn = ({ own: _own, ...r }: RoleRow): RoleRow => r;
+interface FromFile {
+  id: string;
+  row: RoleRow;
+  pays?: string;
+  /** Nothing is left to ask: "Looks right" counts it in Money. */
+  whole: boolean;
+}
+/** Clients typed beside the files. */
+const DRIVE_TYPED = 8;
 const KEY = "tp_auto";
 /** The set-up screen a history entry holds, and how many set-up entries sit above the start's. */
 const AS_PHASE = "asPhase";
@@ -249,7 +266,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
   const [fnOpen, setFnOpen] = useState(false);
   /** A tap past the limit on "Usually hired before you": said at once, in words. */
   const [beforeFull, setBeforeFull] = useState(false);
-  const [quick, setQuick] = useState<(CompanyValue | null)[]>(() => [0, 1, 2].map((k) => init?.quick?.[k] ?? null));
+  const [quick, setQuick] = useState<(CompanyValue | null)[]>(() => Array.from({ length: Math.max(3, Math.min(init?.quick?.length ?? 0, DRIVE_TYPED)) }, (_, k) => init?.quick?.[k] ?? null));
   /** The words in each company box that are not a pick yet: kept with the picks, and taken as typed on Continue. */
   const [quickText, setQuickText] = useState<string[]>(() => [0, 1, 2].map((k) => (typeof init?.quickText?.[k] === "string" ? init.quickText[k] : "")));
   /** What the member's own AI app drafted (set_up_my_merlin): its ideal client and preferences, shown on the review. */
@@ -259,6 +276,10 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
   const [found, setFound] = useState<PasteField[] | null>(init?.found ?? null);
   const [paste, setPaste] = useState(init?.paste ?? "");
   const [title, setTitle] = useState<string | null>(init?.title ?? null);
+  const gd = !!me.gdrive;
+  const [drafts, setDrafts] = useState<FromFile[]>(init?.drafts ?? []);
+  const [icpOpen, setIcpOpen] = useState(false);
+  const files = useDrive(gd && drafts.length > 0).view;
   /** The member stated the whole ideal client by hand: the review adds nothing to it (audit.ts AuditInput.stated). */
   const [byHand, setByHand] = useState(!!init?.byHand);
   /** Which app the member connects on the AI screen. */
@@ -298,8 +319,8 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
   const order = useMemo(() => beforeOrder(infos, pr.fn), [infos, pr.fn]);
 
   useEffect(() => {
-    writeKept({ id: me.id, phase, roles, link, fn, country, picks, hide, drafted, quick, quickText, ideal, found, paste, title, byHand });
-  }, [me.id, phase, roles, link, fn, country, picks, hide, drafted, quick, quickText, ideal, found, paste, title, byHand]);
+    writeKept({ id: me.id, phase, roles, link, fn, country, picks, hide, drafted, quick, quickText, ideal, found, paste, title, byHand, drafts: drafts.length ? drafts : undefined });
+  }, [me.id, phase, roles, link, fn, country, picks, hide, drafted, quick, quickText, ideal, found, paste, title, byHand, drafts]);
   useEffect(() => {
     headRef.current?.focus({ preventScroll: true });
     window.scrollTo({ top: 0 });
@@ -339,7 +360,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
     step("setup", { step: "later" });
     onSkip?.();
     // What they gave so far goes to the server too, so Finish set-up shows it in any browser (this one keeps the whole screen).
-    const draft = startDraft({ fn, country, companies: [...quick.map((q, k) => q?.name ?? quickText[k] ?? ""), ...roles.map((r) => r.company)] });
+    const draft = startDraft({ fn, country, companies: [...quick.map((q, k) => q?.name ?? quickText[k] ?? ""), ...roles.filter((r) => !r.own).map((r) => r.company)] });
     if (draft) await post({ action: { type: "onboardDraft", draft } });
     const done = await act({ type: "profile", setupLater: true }, { quiet: true });
     if (!done.ok) {
@@ -438,6 +459,38 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
     setRoles(cleanRoles(rs));
     setPhase("review");
   };
+
+  /** Step 2 with Google Drive: the clients read from the files, those of an earlier pick, and the ones typed in. */
+  const driveGo = async (found: FoundClient[], typed: CompanyValue[]) => {
+    setErr(null);
+    setBusy("Looking up your companies");
+    const cs: CompanyRec[] = [];
+    const lookUp = async (v: CompanyValue) => {
+      const { rec, row } = await clientRow(v);
+      if (rec) cs.push(rec);
+      return row;
+    };
+    const news: FromFile[] = [];
+    const monthNow = new Date().toISOString().slice(0, 7);
+    for (const f of found) {
+      if (!f.name || drafts.some((d) => d.id === f.id)) continue;
+      const row = await lookUp({ name: f.name, website: f.site ?? null });
+      news.push({ id: f.id, whole: !f.left, ...(f.pays ? { pays: f.pays } : {}), row: { ...row, ...(f.drive ? { own: true as const } : {}), title: f.role ?? "", ...(f.start ? { start: f.start } : {}), /* A month still to come is when the contract ends, not the seat: they work there now. */ ...(f.end && f.end < monthNow ? { end: f.end } : {}) } });
+    }
+    const rs: RoleRow[] = [];
+    for (const v of typed) rs.push(await lookUp(v));
+    // One they typed in as well is theirs to add, by their own word.
+    const said = (d: RoleRow) => rs.some((r) => (r.companyId && r.companyId === d.companyId) || coKey(r.company) === coKey(d.company));
+    const all = [...drafts, ...news].map((d) => (d.row.own && said(d.row) ? { ...d, row: omitOwn(d.row) } : d));
+    const same = (r: RoleRow) => all.some((d) => (r.companyId && r.companyId === d.row.companyId) || coKey(r.company) === coKey(d.row.company));
+    setBusy(null);
+    again.current = true;
+    setDrafts(all);
+    setNamed((x) => [...x, ...cs]);
+    setRoles(cleanRoles([...all.map((d) => d.row), ...rs.filter((r) => !same(r))]));
+    setPhase("review");
+  };
+  const typedNow = quick.filter((q): q is CompanyValue => !!q);
 
   /**
    * The AI screen (owner decision 2026-12-03): the member connects Merlin to the AI app they use, and it drafts
@@ -570,6 +623,19 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
   const toggleClient = (c: ClientPick) => setPicks((p) => ({ ...p, sel: { ...p.sel, [c.key]: !clientOn(c, p) } }));
   const dropChip = (k: string) => setPicks((p) => ({ ...p, chipsOff: [...(p.chipsOff ?? []), k] }));
   const kept = pr.clients.filter((c) => clientOn(c, picks));
+  /** A client's own file on the review, and what becomes of its draft: kept in Money, or dropped with the client. */
+  const fileOf = (c: ClientPick) => drafts.find((d) => (d.row.companyId ? d.row.companyId === c.companyId : coKey(d.row.company) === coKey(c.company)));
+  /** What the clients still on the list have signed. */
+  const offNow = drafts.filter((d) => pr.clients.some((c) => fileOf(c)?.id === d.id && !clientOn(c, picks))).map((d) => d.id);
+  const signed: SignedPay | null = signedWithout(files?.signed ?? null, files?.found ?? [], offNow);
+  const settleDrafts = async () => {
+    for (const d of drafts) {
+      const at = pr.clients.filter((c) => fileOf(c)?.id === d.id);
+      const op = at.length && !at.some((c) => clientOn(c, picks)) ? "dropDraft" : d.whole ? "keepDraft" : null;
+      // One with a question left waits in Money, where it is asked. So does one whose answer got lost.
+      if (op) await fetch("/api/money", { method: "POST", headers: { "Content-Type": "application/json", "x-rn-answer": "soft" }, body: JSON.stringify({ op, id: d.id, key: `setup-${d.id}` }) }).catch(() => null);
+    }
+  };
 
   /** Answer the questions myself, then "Next: check and save": the review (step 3) with every answer, nothing added to it. */
   const toReview = () => {
@@ -622,6 +688,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
       requestAnimationFrame(() => document.querySelector(".as-warn")?.scrollIntoView({ block: "center" }));
       return;
     }
+    if (drafts.length) await settleDrafts();
     if (hide !== !!me.nameHidden) await act({ type: "settings", nameHidden: hide }, { quiet: true, silentError: true });
     await act({ type: "settings", stripOff: "whatsnew" }, { quiet: true, silentError: true });
     if (!p0.chips.length)
@@ -691,14 +758,14 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
           <section className="as-ways" aria-label="How to start">
             <button type="button" className="as-way as-way-top" onClick={() => (setWay(null), setPhase("quick"))} disabled={!!busy}>
               <span className="as-way-ic" aria-hidden>
-                <Ic n="orb" />
+                {gd ? <BrandLogo brand="google-drive" size={24} named /> : <Ic n="orb" />}
               </span>
               <span className="as-way-t">
                 {/* "Fastest" is a tag on the tile's top edge (auto.css position: absolute), so it never changes the tile's height.
                     It comes after the title in the page, so the button's name starts with what it does: "Add your best fractional clients". */}
-                <strong>{claimed ? "Add your other fractional clients" : "Add your best fractional clients"}</strong>
+                <strong>{gd ? (claimed ? "Add your other clients" : "Add your clients") : claimed ? "Add your other fractional clients" : "Add your best fractional clients"}</strong>
                 <span className="m-chip soft sm as-way-chip">Fastest</span>
-                <span>Type up to {QUICK_CLIENTS} companies, by name or website.</span>
+                {gd ? <span>Pick your client agreements or type names.</span> : <span>Type up to {QUICK_CLIENTS} companies, by name or website.</span>}
               </span>
             </button>
             {(["linkedin", "rn"] as const).map((w) => (
@@ -953,6 +1020,34 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
             </button>
           </div>
         </main>
+      ) : phase === "quick" && gd ? (
+        <DriveClients
+          headRef={headRef}
+          step={STEP_OF.quick}
+          known={known}
+          typed={typedNow}
+          text={quickText[0] ?? ""}
+          onTyped={(v) => setQuick(v)}
+          onText={(t) => setQuickText((x) => (x[0] === t ? x : [t, "", ""]))}
+          fn={fnNow}
+          onFn={setFn}
+          has={!!claimed}
+          extra={
+            <>
+              <FoundSeats me={me} act={act} onAdd={() => document.querySelector<HTMLInputElement>(".gd-type input")?.focus()} />
+              {claimed ? <ClaimedSeats seats={claimed} /> : null}
+            </>
+          }
+          busy={busy}
+          ready={ready}
+          err={err}
+          onBack={() => setPhase("start")}
+          onSkip={() => void driveGo([], [])}
+          onNext={(found) => {
+            const last = typedCompany(quickText[0] ?? "");
+            void driveGo(found, [...typedNow, ...(last && last.name.trim().length > 1 ? [last] : [])].slice(0, DRIVE_TYPED));
+          }}
+        />
       ) : phase === "quick" ? (
         <main className="as-quick as-step">
           <SetupBar step={STEP_OF.quick} />
@@ -1026,14 +1121,14 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
           ) : null}
         </main>
       ) : (
-        <main className="as-review">
+        <main className="as-review" data-gd={gd || undefined}>
           <div className="as-rhead">
             <SetupBar step={STEP_OF.review} />
             <span className="m-eyebrow forest">Check what Merlin found</span>
             <h1 className="m-display as-h1 sm" tabIndex={-1} ref={headRef}>
-              Here is what Merlin found, {first}.
+              {drafts.length ? DRIVE_UI.found(kept.length) : <>Here is what Merlin found, {first}.</>}
             </h1>
-            <p className="m-lede">Take off anything that is wrong. Nothing is saved until you say it looks right.</p>
+            <p className="m-lede">{gd ? "Take off anything that is wrong." : "Take off anything that is wrong. Nothing is saved until you say it looks right."}</p>
           </div>
 
           <div className="as-cols">
@@ -1051,7 +1146,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                   <p className="as-you">
                     <strong>{shownTitle(pr)}</strong>
                     <span className="m-chip forest sm">{pr.fn}</span>
-                    <span className="m-small">{pr.fnFrom === "titles" ? "From the titles on file" : pr.fnFrom === "profile" ? "From your profile" : "You chose"}</span>
+                    <span className="m-small">{pr.fnFrom === "titles" ? (drafts.some((d) => d.row.title) ? "From your agreements" : "From the titles on file") : pr.fnFrom === "profile" ? "From your profile" : "You chose"}</span>
                   </p>
                 ) : (
                   <>
@@ -1095,14 +1190,18 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                     const when = whenWords(c, fmtMonth);
                     return (
                       <li key={c.key} className={`as-client${on ? "" : " off"}`}>
-                        <span className="as-tile" aria-hidden>
-                          {c.locked ? <Ic n="lock" /> : c.company.replace(/^(A|An) /, "").slice(0, 2)}
-                        </span>
+                        {gd && !c.locked ? (
+                          <CoTile id={c.companyId} name={c.company} site={fileOf(c)?.row.website} s={40} />
+                        ) : (
+                          <span className="as-tile" aria-hidden>
+                            {c.locked ? <Ic n="lock" /> : c.company.replace(/^(A|An) /, "").slice(0, 2)}
+                          </span>
+                        )}
                         <span className="as-client-t">
                           <strong>{c.locked ? "A locked company" : c.company}</strong>
                           <span>{[c.role || (c.fn ? `Fractional ${c.fn}` : ""), when].filter(Boolean).join(" · ") || c.facts}</span>
                           <span className="m-small">
-                            {on ? c.note : c.kind === "found" || c.kind === "yours" ? "Not yours: your name comes off it." : "Left out."}
+                            {on ? (fileOf(c) ? null : c.note) : c.kind === "found" || c.kind === "yours" ? "Not yours: your name comes off it." : "Left out."}
                             {c.checking ? <span className="m-chip gold sm as-wait">Being checked</span> : null}
                             {on && c.mayWait ? <span className="m-chip gold sm as-wait">Waits for a check</span> : null}
                           </span>
@@ -1129,6 +1228,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                             </>
                           ) : null}
                         </span>
+                        {gd ? <span className="as-client-pay">{on ? fileOf(c)?.pays : null}</span> : null}
                         {c.checking ? null : (
                           <button type="button" className="as-x" aria-pressed={!on} aria-label={on ? `Take off ${c.company}` : `Put back ${c.company}`} onClick={() => toggleClient(c)}>
                             {on ? <Ic n="x" /> : "Put back"}
@@ -1143,20 +1243,28 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                   <span className="m-small">Missing one? Add it here.</span>
                   <CompanyField value={addCo} known={known} label="Add a company you worked with" placeholder="Start typing a company or its website" onChange={(v) => (v ? void addClient(v) : setAddCo(null))} />
                 </div>
-                <label className="as-check">
+                {pr.clients.length && pr.clients.every((c) => c.own) ? null : <label className="as-check">
                   <input type="checkbox" checked={hide} onChange={(e) => setHide(e.target.checked)} />
                   <span>
-                    Hide my name on my seats. {hide ? `Other members see "${NAME_HIDDEN}".` : "Otherwise members who can see a company see your name on your seat there."}
+                    {gd ? "Hide my name on these seats" : <>Hide my name on my seats. {hide ? `Other members see "${NAME_HIDDEN}".` : "Otherwise members who can see a company see your name on your seat there."}</>}
                   </span>
-                </label>
+                </label>}
               </section>
 
               <section className="as-sec" aria-label="Your ideal client">
                 <div className="as-sec-h">
                   <h2 className="as-h2">Your ideal client</h2>
-                  <span className="m-small">{pr.chips.some((c) => c.from.length) ? "Learned from your clients" : "A starting point"}</span>
+                  {gd && pr.chips.length && !icpOpen ? (
+                    <button type="button" className="as-link" onClick={() => setIcpOpen(true)} aria-label="Change your ideal client">
+                      Change
+                    </button>
+                  ) : (
+                    <span className="m-small">{pr.chips.some((c) => c.from.length) ? "Learned from your clients" : "A starting point"}</span>
+                  )}
                 </div>
-                {pr.chips.length ? (
+                {gd && pr.chips.length && !icpOpen ? (
+                  <p className="gd-one">{pr.chips.map((c, i) => <Fragment key={c.v}>{i ? " · " : ""}<span>{c.v}</span></Fragment>)}</p>
+                ) : pr.chips.length ? (
                   <div className="as-crit">
                     {ICP_KEYS.filter((k) => pr.chips.some((c) => c.k === k)).map((k) => (
                       <div key={k} className="as-crit-row">
@@ -1189,7 +1297,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                 ) : null}
               </section>
 
-              {pr.fn ? (
+              {pr.fn && (!gd || icpOpen) ? (
                 <section className="as-sec" aria-label="Who is usually hired before you">
                   <div className="as-sec-h">
                     <h2 className="as-h2">Usually hired before you</h2>
@@ -1234,10 +1342,19 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                   Crystal Ball preview
                 </span>
                 <p className="as-big">
-                  <span>{pv ? previewLine(pv, icpParts(icpOfChips(pr.chips))) : "Counting the companies that fit"}</span>
+                  {(pv ? previewLines(pv, icpParts(icpOfChips(pr.chips))) : ["Counting the companies that fit"]).map((line) => (
+                    <span key={line} className="as-line">
+                      {line}{" "}
+                    </span>
+                  ))}
                 </p>
                 {pv ? (
                   <ul className="as-gets">
+                    {pv.outside && !pv.hiring && pv.match > 0 ? (
+                      <li>
+                        <strong className="m-num">{pv.outside.toLocaleString("en-US")}</strong> {pv.outside === 1 ? "company outside your ideal client is" : "companies outside your ideal client are"} hiring
+                      </li>
+                    ) : null}
                     {pv.view && pv.view.n && (pv.hiring > 0 || pv.match > 0) ? (
                       <li>
                         Your first saved view: {signsWords(pr.fn)} (<span className="m-num">{pv.view.n.toLocaleString("en-US")}</span>)
@@ -1251,6 +1368,12 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                   </ul>
                 ) : null}
               </section>
+              {signed && drafts.length ? (
+                <section className="gd-c">
+                  <SignedBars s={signed} />
+                  {signed.drop ? <p className="gd-drop">{DRIVE_UI.drop(signed.drop)}</p> : null}
+                </section>
+              ) : null}
               {err ? (
                 <p className="as-warn" role="alert" data-finish-error>
                   {err}
@@ -1262,12 +1385,14 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                 </p>
               ))}
               <div className="as-fineprint">
-                {trialAhead ? (
+                {gd && trialAhead ? (
+                  <p className="m-small">Starts your {plan?.founding ? FOUNDING_TRIAL_DAYS : TRIAL_DAYS}-day trial. No card.</p>
+                ) : trialAhead ? (
                   <p className="m-small">
                     {trialWords(plan?.founding ? FOUNDING_TRIAL_DAYS : TRIAL_DAYS)} starts when you confirm, no card. {TRIAL_RULE}
                   </p>
                 ) : null}
-                <p className="m-small">Next: your daily picks, step {STEP_OF.slack} of {PATH_OF}. Change any of this later in Settings.</p>
+                {gd ? null : <p className="m-small">Next: your daily picks, step {STEP_OF.slack} of {PATH_OF}. Change any of this later in Settings.</p>}
               </div>
               <div className="as-act">
                 <button type="button" className="m-btn m-btn-primary as-go" onClick={() => void confirm()} disabled={!!busy || !pr.fn || !ready} aria-busy={!!busy}>

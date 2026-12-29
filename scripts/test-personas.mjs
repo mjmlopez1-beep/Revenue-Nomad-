@@ -472,13 +472,13 @@ async function personaFree(r, device) {
   await p.waitForTimeout(1500);
   const setup = await r.look("onboarding: your setup");
   await r.shot("onboarding setup");
-  // The preview's one line (app/onboard/audit.ts previewLine): "3 companies that fit are hiring for Marketing now. Crystal Ball
-  // lists them today.", or "14 companies fit. None is hiring for Marketing right now; ..." with the nearest set.
+  // The preview's one line (app/onboard/audit.ts previewLines): "3 companies that fit are hiring for Marketing now. Crystal Ball
+  // lists them today.", or "14 companies fit your ideal client. None is hiring a Marketing leader today." with the nearest set under it.
   const hiringSaid = /(\d+|1) compan(?:y|ies) that fits?(?: your ideal client)? (?:is|are) hiring/.exec(setup);
   const noneSaid = /None is hiring/.test(setup);
   const promised = { match: Number(/(\d+) companies fit/.exec(setup)?.[1] ?? NaN), hiring: hiringSaid ? Number(hiringSaid[1]) : noneSaid ? 0 : NaN };
   r.step(Number.isNaN(promised.hiring) ? "the setup's preview gives no hiring count" : `the setup promises ${promised.hiring} ${promised.hiring === 1 ? "company" : "companies"} hiring in the member's function${Number.isNaN(promised.match) ? "" : ` (${promised.match} fit)`}`);
-  if (promised.hiring === 0 && !/Hiring now|first saved view/.test(setup)) r.promise("onboarding says none is hiring in the member's function but offers no nearest set");
+  if (promised.hiring === 0 && !/Hiring now|outside your ideal client|first saved view/.test(setup)) r.promise("onboarding says none is hiring in the member's function but offers no nearest set");
   if (/trial starts when you confirm/i.test(setup)) r.note("a cold sign-up starts a 14-day Close trial at once, so Free is only reached when the trial ends");
   await r.tap(p.getByRole("button", { name: /^Looks right$/ }), "Looks right");
   await settle(p);

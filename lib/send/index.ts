@@ -15,6 +15,7 @@
  * Every send is the member's own: an item is found in their own outbox or refused. Admins get
  * counts only (sendCounts).
  */
+import { driveOf } from "../gdrive/types";
 import { createHash, randomBytes, timingSafeEqual } from "crypto";
 import { ownerRules } from "../ownerFirst";
 import { ActionError, loadSeed, loadState, memberByToken, memberForToken, perform, tableInternals as T, MOVE_NOT_IN, type Member, type Seed, type State } from "../table";
@@ -1015,7 +1016,8 @@ export function sendGrantToken(s: State, memberId: string): string | null {
 function sharesGrant(s: State, memberId: string): boolean {
   const n = netOf(s, memberId);
   const from = boxOf(s, memberId)?.grant?.email?.toLowerCase();
-  return [n?.google, n?.gmail?.ownClient ? undefined : n?.gmail].some((l) => !!l && l.status !== "reconnect" && (!from || !l.email || l.email.toLowerCase() === from));
+  // The key to picked Drive files (lib/gdrive) names no address: it may be the same account, so it counts as one.
+  return [n?.google, n?.gmail?.ownClient ? undefined : n?.gmail, driveOf(s, memberId)?.key].some((l) => !!l && l.status !== "reconnect" && (!from || !l.email || l.email.toLowerCase() === from));
 }
 /**
  * The member's own "Stop sending from my Gmail": Merlin deletes its token for sending and the yes, and keeps when they
