@@ -327,5 +327,62 @@ eq("no month is billed twice, whatever day a contract begins or ends", twice, 0)
   check("how much is missing stands over the empty months it is about, on every made-up chart at every width", said > 1000 && !bad.length, `${said} said, ${bad.length} wrong: ${bad.slice(0, 4).join("; ")}`);
 }
 
+/* ---------- the terms real contracts have besides a price and a length ---------- */
+{
+  console.log("Payment days, a share, one opt-out day, hours, a first payment, hours that can be cut");
+  const from = "2027-03";
+  const cells = (c: MoneyClient, today: string, n = 6) => clientMonths(c, today, months(from, n));
+  const of = (key: "committed" | "stays" | "once" | "unsigned", c: MoneyClient, today: string, n = 6) => k(cells(c, today, n).map((x) => x[key]));
+
+  const ginkgo = client("Ginkgo", { kind: "project", cents: $(12000), start: "2027-03-01", until: "2027-05-31", payments: [{ on: "2027-03-01", cents: $(4000) }, { on: "2027-04-15", cents: $(5000) }, { on: "2027-05-31", cents: $(3000) }] });
+  eq("Ginkgo: a project on set dates pays in the months it is paid", of("once", ginkgo, "2027-03-01"), "4 5 3 0 0 0");
+  eq("Ginkgo: none of it is in the monthly totals", [of("committed", ginkgo, "2027-03-01"), of("stays", ginkgo, "2027-03-01")], ["0 0 0 0 0 0", "0 0 0 0 0 0"]);
+  eq("Ginkgo leaves on April 1: what was due by then stays, the rest is gone", of("once", { ...ginkgo, leaving: "2027-04-01" }, "2027-04-01"), "4 0 0 0 0 0");
+  const half = (cents: number, more: Partial<MoneyTerm>) => client("Half", { kind: "project", cents, start: "2027-03-01", until: "2027-05-31", ...more });
+  eq("half and half: at the start and at the end", of("once", half($(9001), { payments: "half" }), "2027-03-01"), "4.501 0 4.5 0 0 0");
+  eq("all of it at the start", of("once", half($(9001), { payments: "start" }), "2027-03-01"), "9.001 0 0 0 0 0");
+  eq("a project with no word on it is paid at the end, as before", of("once", half($(9001), {}), "2027-03-01"), "0 0 9.001 0 0 0");
+
+  const hazel = client("Hazel", { kind: "project", cents: $(20000), start: "2027-03-01", until: "2027-04-14", payments: "start" }, { cents: $(8000), start: "2027-04-15" });
+  eq("Hazel: paid in March, and the optional work after it is forecast", [of("once", hazel, "2027-03-01"), of("committed", hazel, "2027-03-01"), of("stays", hazel, "2027-03-01")], ["20 0 0 0 0 0", "0 0 0 0 0 0", "0 8 8 8 8 8"]);
+
+  const iris = client("Iris", { cents: $(7000), start: "2027-03-01", until: "2027-08-31", then: "ends", optOut: "2027-04-18" });
+  eq("Iris: on day 1 the months before the one opt-out day are committed", [of("committed", iris, "2027-03-01"), of("stays", iris, "2027-03-01")], ["7 7 0 0 0 0", "0 0 7 7 7 7"]);
+  eq("Iris: on the day itself they can still go", of("committed", iris, "2027-04-18"), "7 7 0 0 0 0");
+  eq("Iris: the day after, all six are committed", of("committed", iris, "2027-04-19"), "7 7 7 7 7 7");
+  eq("Iris: the opt-out day is the one the contract gives", nextOptOut(iris, "2027-03-01")?.by, "2027-04-18");
+  const juniper = client("Juniper", { cents: $(4000), start: "2027-03-01", until: "2027-05-31", then: "monthly", notice: 30, optOut: "2027-05-31" });
+  eq("Juniper: opting out by the last day of the term keeps June open on May 2", [of("committed", juniper, "2027-05-02"), of("stays", juniper, "2027-05-02")], ["4 4 4 0 0 0", "0 0 0 4 4 4"]);
+  eq("Juniper: the notice is for the months after it", of("committed", juniper, "2027-06-02"), "4 4 4 4 4 0");
+
+  const kelp = client("Kelp", { cents: $(9000), start: "2027-03-10", until: "2027-06-23", then: "ends", first: { cents: $(3000), full: "2027-03-24" } });
+  eq("Kelp: a part month and three full ones from one entry", of("committed", kelp, "2027-03-10"), "12 9 9 0 0 0");
+  eq("Kelp: said twice, the part month pays for the days before the full ones", cyclesOf(kelp.terms[0], "2027-03", "2027-08").map((c) => [c.start, c.cents / 100, c.to ?? null]), [["2027-03-10", 3000, "2027-03-23"], ["2027-03-24", 9000, null], ["2027-04-24", 9000, null], ["2027-05-24", 9000, null]]);
+  eq("another first payment stands in place of the first month's", of("committed", client("Kelp", { cents: $(9000), start: "2027-03-10", until: "2027-06-09", then: "ends", first: { cents: $(12000) } }), "2027-03-10"), "12 9 9 0 0 0");
+
+  const larch = client("Larch", { cents: 0, start: "2027-03-01", share: "10% of revenue" });
+  eq("Larch: a share alone with no estimate counts nothing", [of("committed", larch, "2027-03-01"), of("stays", larch, "2027-03-01")], ["0 0 0 0 0 0", "0 0 0 0 0 0"]);
+  const larchAbout = client("Larch", { ...larch.terms[0], shareCents: $(2500) });
+  eq("Larch: with an estimate it is forecast, and never committed", [of("committed", larchAbout, "2027-05-02"), of("stays", larchAbout, "2027-05-02")], ["0 0 0 0 0 0", "2.5 2.5 2.5 2.5 2.5 2.5"]);
+  eq("Larch: a share is nothing to opt out of", nextOptOut(larchAbout, "2027-03-01"), null);
+  const maple = client("Maple", { cents: $(5000), start: "2027-03-01", until: "2027-05-31", then: "monthly", notice: 30, share: "10% of revenue" });
+  const mapleAbout = client("Maple", { ...maple.terms[0], shareCents: $(1200) });
+  eq("Maple: the fee counts as ever", [of("committed", maple, "2027-03-01"), of("stays", maple, "2027-03-01")], ["5 5 5 0 0 0", "0 0 0 5 5 5"]);
+  eq("Maple: the share is forecast on top once it has an estimate", [of("committed", mapleAbout, "2027-03-01"), of("stays", mapleAbout, "2027-03-01")], ["5 5 5 0 0 0", "1.2 1.2 1.2 6.2 6.2 6.2"]);
+  eq("Maple: committed to the same day either way", committedTo(mapleAbout, "2027-03-01"), committedTo(maple, "2027-03-01"));
+
+  const nettle = client("Nettle", { kind: "hourly", cents: $(150), start: "2027-03-01" });
+  eq("Nettle: hours not known count nothing", [of("committed", nettle, "2027-03-01"), of("stays", nettle, "2027-03-01")], ["0 0 0 0 0 0", "0 0 0 0 0 0"]);
+  eq("ten hours a week are 43.33 a month", of("stays", client("Nettle", { ...nettle.terms[0], hours: 10, hoursPer: "week" }), "2027-02-20"), "6.5 6.5 6.5 6.5 6.5 6.5");
+  eq("hours for the whole job are spread over it, to the dollar", of("stays", client("Nettle", { ...nettle.terms[0], hours: 40, hoursPer: "job", until: "2027-05-31" }), "2027-02-20"), "2 2 2 0 0 0");
+  eq("hours for the whole job, committed over its months", cells(client("Nettle", { ...nettle.terms[0], hours: 40, minHours: 40, hoursPer: "job", until: "2027-05-31" }), "2027-02-20").map((x) => x.committed / 100), [2000, 2000, 2000, 0, 0, 0]);
+  eq("a block of hours with no end counts once", of("stays", client("Nettle", { ...nettle.terms[0], hours: 10, hoursPer: "job" }), "2027-02-20"), "1.5 0 0 0 0 0");
+
+  const cut = client("Oakline", { cents: $(10000), start: "2027-03-14", until: "2027-06-13", then: "monthly", notice: 30, cut: 30 });
+  eq("hours the client may cut on 30 days' notice: only what they can no longer cut is committed", [of("committed", cut, "2027-03-14"), of("stays", cut, "2027-03-14")], ["10 0 0 0 0 0", "0 10 10 10 10 10"]);
+  eq("the day after they could cut April, April is committed", of("committed", cut, "2027-03-16"), "10 10 0 0 0 0");
+  check("a month whose hours can be cut is not one they can opt out of", cells(cut, "2027-03-14").slice(1, 3).every((x) => x.cut && !x.optOut), cells(cut, "2027-03-14").slice(0, 4));
+}
+
 console.log(`\n${failed ? "FAILED" : "ok"} money: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

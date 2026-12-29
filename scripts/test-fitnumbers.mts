@@ -8,7 +8,7 @@
  *                                        idealCounts.roles.yours), the connector and emails (lib/counts.ts companiesHiring),
  *                                        Hiring now's companies (model.ts hireCounts with the ideal client on) and Target
  *                                        Companies' Hiring now tile rows (targetsModel baseRows .hire), in one wording
- *                                        (hiringLine), onboarding's preview line included (audit.ts previewLine).
+ *                                        (hiringLine), onboarding's preview line included (audit.ts previewLines).
  *   "fit your ideal client"              onboarding's match, Settings and Home (model.ts icpFitCount, fitsIcp).
  *   "Close to your ideal client"         Hiring now's second group: never counted in the first.
  *   Crystal Ball "new this week"         the nav badge, the trial card and the page's New this week tab (freshCount).
@@ -92,7 +92,7 @@ async function main() {
     check(`${label}: Home, onboarding, the connector, Companies and Hiring now say one number (${home.companies})`, new Set(Object.values(nums)).size === 1, nums);
     const words = CR.hiringLine(home);
     check(`${label}: one wording, naming the ideal client when there is one: "${words}"`, words === CR.hiringLine({ ...conn }) && (icp && !M.icpEmpty(icp as never) ? /fit your ideal client|fits your ideal client/.test(words) : !/ideal client/.test(words)) && words.includes(`hiring${CR.leaderWords(fn)} now`));
-    const pv = A.previewLine({ match: onboard.match, hiring: onboard.roles.yours, view: null, fn, outside: onboard.roles.yoursOutside ?? 0 }, icp ? [icp.industries, icp.employees, icp.revenue, icp.countries].filter((x) => x.length).length : 0);
+    const pv = A.previewLines({ match: onboard.match, hiring: onboard.roles.yours, view: null, fn }, icp ? [icp.industries, icp.employees, icp.revenue, icp.countries].filter((x) => x.length).length : 0).join(" ");
     if (home.companies > 0) check(`${label}: onboarding's preview says the same sentence`, pv.includes(CR.hiringLine({ companies: home.companies, fn, icp: !!icp && !M.icpEmpty(icp as never) }, (n) => n.toLocaleString("en-US"))) || pv.toLowerCase().includes(words.toLowerCase().replace(/^\S+ /, "")), { pv, words });
     const fit = M.icpFitCount(infos, icp as never);
     check(`${label}: "fit your ideal client" is one count (onboarding ${onboard.match}, Home and Settings ${fit ?? "all"})`, fit === null ? M.icpEmpty(icp as never) : onboard.match === fit, { match: onboard.match, fit });

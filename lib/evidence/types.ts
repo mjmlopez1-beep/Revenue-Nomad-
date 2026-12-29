@@ -95,6 +95,8 @@ export interface EvidenceCase {
   clientNamed: boolean;
   /** The client's name: from the seat's company, or typed. Leaves the server only when clientNamed (or to its member, asked). */
   clientName?: string;
+  /** Started from a file in the member's Google Drive (lib/gdrive): its client is never added to Merlin. */
+  drive?: true;
   /** The client's website host, kept only to scrub it from the text when the client is hidden. */
   clientSite?: string;
   /** How the client reads while hidden: "A health care company, $20M to $50M". */

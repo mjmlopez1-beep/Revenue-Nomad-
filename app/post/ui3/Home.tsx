@@ -18,6 +18,7 @@ import { awayWords, emptyDay, firstTarget } from "@/lib/dayTypes";
 import { FEATURE_NAME } from "@/lib/radar/types";
 import { planKind } from "../display";
 import type { RadarRow } from "@/lib/radar/types";
+import { HomeDrive } from "../gdrive/HomeDrive";
 import { useApp } from "../shell/pages";
 import { post } from "../../ui/shared";
 import { loadPipeline, usePipeline } from "../pipelineStore";
@@ -219,6 +220,7 @@ function LoopHome() {
             // Your first reply is the guide while it is on the page: one at a time.
             <PathRow empty={!!day && emptyDay(day)} />
           )}
+          {me.gdrive && !first && !day?.reply ? <HomeDrive on /> : null}
           {/* Day 3: the fractionals who joined from the member's invites, Build your pod (Day1.tsx PodCard). */}
           {/* The pod Home suggests above (Your Fractional Network) takes its place: one pod card at a time. */}
           <Fold name="pod" title="Your first pod" act={{ label: "Build your pod", go: () => c.openPage("pods") }}>

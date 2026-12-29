@@ -7,7 +7,7 @@
 import { POD_BEFORE, POD_SEES } from "@/lib/pods/core";
 import { GRANOLA } from "@/lib/externalSteps";
 import { visitorsInPolicy, visitorsServices } from "@/lib/policy/visitors";
-import { ASSISTANT, FIRECRAWL_PEOPLE, PEOPLE, PULSE_MAIL, brandLine, caseLink, evidenceMore, fathomGets, granolaGets, lookMore, said, comingRows, factsRead, POD_DOES, chatgptLess, MONEY_WHEN, CASES_WHEN, CASE_PAGE_WHEN, CLIENTS_ADDED, EVIDENCE, FIND_KEEPS, MONEY_SETUP } from "@/lib/policy/uses";
+import { ASSISTANT, FIRECRAWL_PEOPLE, PEOPLE, PULSE_MAIL, brandLine, caseLink, evidenceMore, fathomGets, granolaGets, lookMore, said, comingRows, factsRead, POD_DOES, chatgptLess, MONEY_WHEN, CASES_WHEN, CASE_PAGE_WHEN, CLIENTS_ADDED, DRIVE, DRIVE_ALSO, DRIVE_WHEN, EVIDENCE, FIND_KEEPS, MONEY_SETUP } from "@/lib/policy/uses";
 import { SELLS2_SAYS } from "@/lib/sells2/start";
 import { Brand } from "../ui/shared";
 import { DISCLOSURE_LONG, disclosureText, signedDisclosureText } from "@/lib/close/types";
@@ -33,8 +33,8 @@ const SERVICES: Service[] = [
   },
   {
     who: "Google",
-    gets: "Only for a member who connects Google: their sign-in and Merlin's read requests, sent with that member's own token. Merlin asks for calendar events without their title, description, location or attachments, for contacts' names, email addresses, companies and titles, and, if the member adds Gmail, only the From, To, Cc and Date headers. Never a subject, a snippet or an email's text.",
-    why: "To show that member their own network inside Merlin.",
+    gets: "Only for a member who connects Google: their sign-in and Merlin's read requests, sent with that member's own token. Merlin asks for calendar events without their title, description, location or attachments, for contacts' names, email addresses, companies and titles, and, if the member adds Gmail, only the From, To, Cc and Date headers. Never a subject, a snippet or an email's text. Once Google Drive is on Merlin, also Merlin's requests for the files a member picks there.",
+    why: "To show that member their own network inside Merlin, and to find their clients in the files they pick.",
     when: "Only for members who connect Google.",
   },
   {
@@ -166,6 +166,9 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
               </p>
             )}
             <p className="cl-p">
+              For Google Drive: {DRIVE.sends} {DRIVE_ALSO.yes} {DRIVE_WHEN}
+            </p>
+            <p className="cl-p">
               To count each member&apos;s new proposals and keep drafting within fair limits, Merlin keeps for each draft only numbers: which proposal it was for and how much it
               used, never a word of the call or the draft. You see how many new proposals you have left this month in Plan and billing.
             </p>
@@ -189,7 +192,7 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
             <p className="cl-p">No. Text Merlin sends to Anthropic&apos;s API for a draft{sow || S.sells2 ? " or a reading" : ""} is not used to train its models, and Merlin sends nothing to any other company like it.</p>
             <p className="cl-p">
               Google user data is used under the Google API Services User Data Policy, including its Limited Use requirements. It is never sold, never used for ads and
-              never used to train AI models. It is used only to show a member their own network, on Merlin and in Merlin&apos;s emails to that member alone, and is
+              never used to train AI models. Apart from the files a member picks in Google Drive, it is used only to show a member their own network, on Merlin and in Merlin&apos;s emails to that member alone, and is
               never shown to another member or an admin.{inPod} Merlin never reads
               an email&apos;s text or subject, or a meeting&apos;s title.
             </p>
@@ -200,7 +203,7 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
               Who receives what
             </h2>
             <p className="cl-p">
-              Your browser only talks to Merlin. The app loads no outside scripts, fonts, trackers or icons. Company icons are read by Merlin&apos;s server from each
+              Your browser only talks to Merlin. The app loads no outside scripts, fonts, trackers or icons. {DRIVE_ALSO.page} {DRIVE_WHEN} Company icons are read by Merlin&apos;s server from each
               company&apos;s own website and sent from Merlin&apos;s own address.
             </p>
             <ul className="df-list">
@@ -395,6 +398,21 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
             </section>
           )}
 
+          <section className="df-sec" aria-labelledby="df-drive">
+            <h2 className="df-h" id="df-drive">
+              Inside Merlin: files you pick from Google Drive
+            </h2>
+            <p className="cl-p">
+              {DRIVE_WHEN} {DRIVE.sees} {DRIVE.changes} {DRIVE.once} {DRIVE_ALSO.again}
+            </p>
+            <p className="cl-p">
+              {DRIVE.keeps} {DRIVE_ALSO.beside} {DRIVE_ALSO.use}
+            </p>
+            <p className="cl-p">
+              {DRIVE.key} {DRIVE.leaves} {DRIVE_ALSO.after}
+            </p>
+          </section>
+
           <section className="df-sec" aria-labelledby="df-evidence">
             <h2 className="df-h" id="df-evidence">
               Inside Merlin: your Evidence Bank
@@ -549,6 +567,7 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
               <li>Your connections file and your contacts file: People, Connect your network, or Your network. Each has its own Delete, and every way in found from it goes with it.</li>
               <li>Your connections export: Settings, Connections, Remove. Everything it brought in is deleted, with the ways in found from it.</li>
               <li>Google: Your network, Disconnect and delete everything. Merlin revokes its access at Google and deletes what it kept about your network, and what came from Google on Your pipeline. If you remove Merlin in your Google Account instead, Merlin deletes the same 30 days later unless you reconnect.</li>
+              <li>Google Drive, once it is on Merlin: it has its own Disconnect. {DRIVE_ALSO.all}</li>
               <li>What you let Merlin send to Anthropic: Settings, Privacy, Take it back. Merlin asks again before its next request.</li>
               <li>Claude, ChatGPT and other apps: Your credits, Connected apps, or Integrations. Disconnect any app you added. On Agent access: Revoke one, switch off its tools, or set a daily spend limit for all of them.</li>
               {S.fathom && <li>Fathom: Settings, Connections, Remove. Merlin deletes your key at once, and closing your account does the same. You can revoke the key in Fathom too.</li>}
@@ -572,6 +591,7 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
             <p className="cl-p">Each part that talks to an outside service has its own server switch, and stays off until it is turned on, except where noted:</p>
             <ul className="df-bullets">
               <li>Google network: off unless turned on.</li>
+              <li>Files picked from Google Drive: off unless turned on.</li>
               <li>Granola: off unless turned on.</li>
               <li>Clay: off unless turned on.</li>
               <li>Fathom: off unless turned on.</li>

@@ -1,6 +1,7 @@
 "use client";
 
 import "../admin3/place";
+import "../gdrive/opened"; // keeps the address the app opened with, before the shell tidies it
 import { HiringWait } from "../hiring/HireBones";
 import type { BoneShape } from "../bones";
 import { Loading } from "../states";

@@ -229,7 +229,7 @@ export function Dollars({ q, value, onChange, placeholder = "$8,500", big, autoF
 }
 
 /** A plain number (hours, days). Words can follow it, and are read with it: "2 weeks", "10 hours a week". */
-export function Num({ q, value, onChange, placeholder, after, label, autoFocus, error }: { q?: string; value: string; onChange: (t: string) => void; placeholder?: string; after?: string; label?: string; autoFocus?: boolean; error?: string | null }) {
+export function Num({ q, value, onChange, placeholder, after, words, max, label, autoFocus, error }: { q?: string; value: string; onChange: (t: string) => void; placeholder?: string; after?: string; /** Words, not a number: "10% of revenue". */ words?: boolean; max?: number; label?: string; autoFocus?: boolean; error?: string | null }) {
   const id = useId();
   return (
     <div className="mo-ask">
@@ -243,7 +243,8 @@ export function Num({ q, value, onChange, placeholder, after, label, autoFocus, 
           id={id}
           className="mo-in"
           aria-label={q ? undefined : label}
-          inputMode="numeric"
+          inputMode={words ? "text" : "numeric"}
+          maxLength={max}
           autoComplete="off"
           placeholder={placeholder}
           value={value}
@@ -294,11 +295,11 @@ function RealDate({ value, onChange, label, min, max }: { value: string | null; 
     />
   );
 }
-/** A box with the day written out. */
-export function DayBox({ q, value, onChange, empty = "Pick a date", near, min, max, error, small }: { q: string; value: string | null; onChange: (day: string) => void; empty?: string; near?: string; min?: string; max?: string; error?: string | null; small?: boolean }) {
+/** A box with the day written out. `bare`: in a row with others, its question only read out. */
+export function DayBox({ q, value, onChange, empty = "Pick a date", near, min, max, error, small, bare }: { bare?: boolean; q: string; value: string | null; onChange: (day: string) => void; empty?: string; near?: string; min?: string; max?: string; error?: string | null; small?: boolean }) {
   return (
-    <div className="mo-ask">
-      <p className={`mo-q${small ? " sm" : ""}`}>{q}</p>
+    <div className={bare ? undefined : "mo-ask"}>
+      {!bare && <p className={`mo-q${small ? " sm" : ""}`}>{q}</p>}
       <div className={`mo-in day${value ? "" : " none"}`}>
         <span aria-hidden="true">{value ? dayWords(value, near) : empty}</span>
         <RealDate value={value} onChange={onChange} label={q} min={min} max={max} />

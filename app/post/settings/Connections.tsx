@@ -50,6 +50,7 @@ import { AppDetail } from "./AppConnect";
 import { ConnCard } from "./ConnCard";
 import { runRemove, send } from "./calls";
 import { FathomRow } from "./FathomRow";
+import { DriveRow } from "./DriveRow";
 import { ClayConnRow } from "./ClayConnRow";
 
 export interface ConnData {
@@ -212,6 +213,7 @@ export function Connections({ rows, open, setOpen, data, onNotif, flash, newGoog
   return (
     <>
       <div className="st-conn" aria-label="Connections">
+        {c.me.gdrive ? <DriveRow on flash={flash} /> : null}
         {GROUPS.map((g) => {
           const list = rows.filter((r) => GROUP_OF[r.key] === g.k).sort((a, b) => KNOW_ORDER.indexOf(a.key) - KNOW_ORDER.indexOf(b.key));
           const shown = list.filter((r) => !(r.key === "csv" && tucked));

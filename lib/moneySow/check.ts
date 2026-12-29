@@ -9,6 +9,7 @@ import type { Claims } from "./build";
 import type { Said } from "./settle";
 import { pricesIn } from "./pay";
 import { aside, datedOn, order } from "./term";
+import { MONEY_LIMITS } from "../moneyWords";
 import { saidName } from "./same";
 import { find, isOpen, onlyIf, sentenceAt, type FileText } from "./text";
 import { amountsIn, dayOf, daysOf, datesIn, monthsOf, NUMBER_WORDS, spansIn, wordsToNumber } from "./values";
@@ -26,7 +27,12 @@ export const Reading = z.object({
   length: z.object({ number: z.number().positive().max(1000), unit, quote }).nullable(),
   after: z.object({ what: z.enum(["month_to_month", "renews", "ends"]), quote }).nullable(),
   notice: z.object({ number: z.number().min(0).max(1000), unit, quote }).nullable(),
-  hours: z.object({ number: z.number().positive().max(744), quote }).nullable(),
+  hours: z.object({ number: z.number().positive().max(MONEY_LIMITS.jobHours), per: z.enum(["month", "week", "job"]).nullish(), at_most: z.boolean().nullish(), quote }).nullable(),
+  payments: z.array(z.object({ when: z.enum(["start", "end"]).nullish(), date: z.string().max(20).nullish(), amount: z.string().max(60).nullish(), quote })).max(MONEY_LIMITS.payments).nullish(),
+  opt_out_day: z.object({ date: z.string().max(20), quote }).nullish(),
+  first_payment: z.object({ amount: z.string().max(60), full_months_from: z.string().max(20).nullish(), quote }).nullish(),
+  cut_notice: z.object({ number: z.number().min(0).max(1000), unit, quote }).nullish(),
+  remember: z.object({ quote }).nullish(),
   early: z.object({ can: z.boolean(), quote }).nullish(),
   signed: z.object({ date: z.string().max(20), quote }).nullable(),
 });
@@ -34,7 +40,7 @@ export type Reading = z.infer<typeof Reading>;
 
 /** How many of the values it gave were used as they were found in the file, and how many were not there. */
 export function refusedOf(r: Reading, c: Claims): number {
-  const not = [c.client, c.start, c.end, c.length, c.after, c.notice, c.hours, c.signed].filter((x) => x === "not there").length;
+  const not = [c.client, c.start, c.end, c.length, c.after, c.notice, c.hours, c.signed, c.optOut, c.first, c.cut, c.note].filter((x) => x === "not there").length;
   return not + r.prices.length - (c.prices?.length ?? 0);
 }
 
@@ -50,7 +56,13 @@ const ABOUT = {
   notice: /\bnotice|\bnotif|\b(?:in advance|ahead|beforehand|in writing|heads-up|warning)\b|\bbefore (?:the|its|their|your)?\s*(?:last|final|end|leaving|termination)/i,
   exit: /\b(?:terminat\w*|end|ends|ended|ending|cancel\w*|stop\w*|leave|leaves|leaving|exit\w*|opt[- ]out|walk away|withdraw\w*)\b/i,
   hours: /\bhours?\b/i,
+  first: /\b(?:first|initial|pro-?\s?rat\w*|part|partial)\b/i,
+  cut: /\b(?:reduc\w*|decreas\w*|lower\w*|cut\w*|scal\w*|fewer)\b/i,
 };
+/** What a number of hours is for, in the words around it. */
+const HOURS_FOR = { week: /\bweek(?:ly)?\b/i, month: /\bmonth(?:ly)?\b/i, job: /\b(?:total|in all|whole|entire|project|engagement|block|package|phase)\b/i };
+/** A sum as an app writes it: "$4,000", "4000", "4k". */
+const sumOf = (raw: string): number | null => ((n) => amountsIn(/^[\d.,]+k?$/i.test(n) ? `$${n}` : n)[0]?.cents ?? null)(raw.trim());
 /** Said to be likely, or in one case: never stated from it alone. */
 const PERHAPS = /\b(?:if|unless|may|might|could|expect\w*|estimat\w*|target\w*|propos\w*|tentativ\w*|about|around|approximately|previous\w*|former\w*|last year|other clients?)\b/i;
 const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
@@ -172,10 +184,15 @@ export function check(f: FileText, r: Reading, today: string): Claims {
   }
   if (r.hours) {
     const n = r.hours.number;
-    out.hours = at(r.hours.quote, n, (t) => {
-      for (const m of t.matchAll(new RegExp(`(\\d{1,3}|${NUMBER_WORDS})(?=[^.;\\d]{0,24}\\bhours?\\b)`, "gi"))) if ((/^\d/.test(m[1]) ? Number(m[1]) : wordsToNumber(m[1])) === n && !/\b(?:up to|(?:no|not|never) more than|maximum(?: of)?|not (?:to )?exceed(?:ing)?|capped at|at most)\s*$/i.test(t.slice(0, m.index))) return { at: m.index, end: m.index + m[1].length };
+    const most = !!r.hours.at_most;
+    const got = at(r.hours.quote, n, (t) => {
+      for (const m of t.matchAll(new RegExp(`(\\d{1,3}|${NUMBER_WORDS})(?=[^.;\\d]{0,24}\\bhours?\\b)`, "gi"))) if ((/^\d/.test(m[1]) ? Number(m[1]) : wordsToNumber(m[1])) === n && (most || !/\b(?:up to|(?:no|not|never) more than|maximum(?: of)?|not (?:to )?exceed(?:ing)?|capped at|at most)\s*$/i.test(t.slice(0, m.index)))) return { at: m.index, end: m.index + m[1].length };
       return null;
     });
+    // What the hours are for stands beside them: ten a week are never taken for ten a month.
+    const near = got && got !== "not there" ? says(got.at) : "";
+    const per = r.hours.per ?? (HOURS_FOR.week.test(near) && !HOURS_FOR.month.test(near) ? "week" : "month");
+    out.hours = got && got !== "not there" ? (r.hours.per && !HOURS_FOR[r.hours.per].test(near) ? "not there" : { ...got, v: { n, per, most } }) : got;
   }
   if (r.early) {
     const { can } = r.early;
@@ -184,6 +201,39 @@ export function check(f: FileText, r: Reading, today: string): Claims {
     // "Neither party may end it early" is a no, and a yes is never read from it.
     const no = /\b(?:not|cannot|neither|nobody|no|non-?\s?cancell?able)\b|n't\b/i.test(t.replace(/\b(?:does not|do not|need not|doesn't|don't|without|no|not)\b[^.;]{0,25}\b(?:reasons?|cause|penalty)\b/gi, ""));
     if (t && out.early !== "not there" && !aside(f, out.early!.at) && !out.early!.open && no !== can) out.early = { ...out.early!, plain: true };
+  }
+  if (r.payments?.length) {
+    const total = r.prices.filter((p) => p.per === "once" || p.per === "total").map((p) => sumOf(p.amount)).find(Boolean) ?? 0;
+    const list = r.payments.map((p) => {
+      const cents = p.amount ? sumOf(p.amount) : r.payments!.length === 1 ? total : null;
+      const on = p.date ? day({ date: p.date, quote: p.quote }) : undefined;
+      const place = find(f, p.quote)[0];
+      const there = !!place && (!p.amount || amountsIn(f.text.slice(place.at, place.end)).some((a) => a.cents === cents));
+      return { when: p.when ?? null, on: on && on !== "not there" ? on.v : null, missing: !there || on === "not there" || (!p.date && !p.when), cents, place };
+    });
+    const [a, b] = list;
+    const spot = a.place && { at: a.place.at, end: a.place.end, ...(list.every((p) => p.place && !onlyIf(f, p.place.at) && !isOpen(f, p.place.at, p.place.end)) ? { plain: true as const } : {}) };
+    if (!spot || list.some((p) => p.missing)) out.badPayments = true;
+    else if (list.length === 1 && a.when && !a.on) out.payments = { how: a.when, ...spot };
+    else if (list.length === 2 && a.when === "start" && b.when === "end" && !a.on && !b.on && a.cents === b.cents) out.payments = { how: "half", ...spot };
+    else if (total && list.every((p) => p.on && p.cents) && Math.abs(list.reduce((n, p) => n + p.cents!, 0) - total) < 100) out.payments = { how: "days", days: list.map((p) => ({ on: p.on!, cents: p.cents! })).sort((x, y) => x.on.localeCompare(y.on)), ...spot };
+    else out.badPayments = true;
+  }
+  out.optOut = day(r.opt_out_day ?? null, false, ABOUT.exit);
+  if (r.first_payment) {
+    const p = r.first_payment;
+    const cents = sumOf(p.amount);
+    const full = p.full_months_from ? day({ date: p.full_months_from, quote: p.quote }) : undefined;
+    const got: Said<number> = cents ? at(p.quote, cents, (t) => amountsIn(t).find((x) => x.cents === cents) ?? null, ABOUT.first) : "not there";
+    out.first = !got || got === "not there" || full === "not there" ? "not there" : { ...got, v: { cents: got.v, ...(full ? { full: full.v } : {}) } };
+  }
+  if (r.cut_notice) {
+    const days = daysOf({ n: r.cut_notice.number, unit: r.cut_notice.unit });
+    out.cut = at(r.cut_notice.quote, days, (t) => (!ABOUT.cut.test(t) ? null : days ? spansIn(t).find((s) => daysOf(s) === days) ?? null : { at: 0, end: t.length }), ABOUT.cut);
+  }
+  if (r.remember) {
+    const words = r.remember.quote.replace(/\s+/g, " ").trim();
+    out.note = at(r.remember.quote, words.length <= MONEY_LIMITS.note ? words : `${words.slice(0, MONEY_LIMITS.note - 3).replace(/\s+\S*$/, "")}...`, (t) => ({ at: 0, end: t.length }));
   }
   out.signed = day(r.signed);
   return out;
