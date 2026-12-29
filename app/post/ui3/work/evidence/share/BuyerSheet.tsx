@@ -58,7 +58,7 @@ export function BuyerSheet({ study, onClose }: { study: Study; onClose: () => vo
   };
   const copy = async (l: LinkView) => {
     const ok = await api.copyWords(l.url);
-    toast(ok ? `${possessive(firstOf(l.to.name))} link is copied` : "Copy didn't work. Open the page to copy its address.", !ok);
+    toast(ok ? `${possessive(firstOf(l.to.name))} link is copied` : "Open the page to copy its address", !ok);
   };
   const change = async (l: LinkView, x: { on?: boolean; hideClient?: boolean }, said: string) => {
     const r = await api.changeLink(l.id, x);

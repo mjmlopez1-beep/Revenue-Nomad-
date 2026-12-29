@@ -516,7 +516,7 @@ async function served() {
       await pick("Deals stalled after the quote");
       await pick("Nobody trusted the forecast");
       await pick("Leads got no reply");
-      check("a fourth pick says the limit", /3 is the most/.test(await g.locator(".cst-say").innerText()));
+      check("a fourth pick says the limit", /one of your 3 off first/.test(await g.locator(".cst-say").innerText()));
       await shot("04-wrong");
       await next("did");
       await pick("Wrote the sales process");
@@ -533,7 +533,7 @@ async function served() {
       if (!phone) check("the page beside the questions is at least 420 wide", await g.locator(".cst-live .cst-shot").evaluate((x) => x.getBoundingClientRect().width >= 420));
       await shot("05-numbers", phone);
       await next("quote");
-      await g.getByLabel("What they said, word for word").fill("Vera gave us a sales team that runs without me.");
+      await g.getByLabel("What they said").fill("Vera gave us a sales team that runs without me.");
       await g.getByLabel("Who said it").fill("Marcus Bell");
       await g.getByLabel("Their title").fill("CEO");
       await shot("06-quote");

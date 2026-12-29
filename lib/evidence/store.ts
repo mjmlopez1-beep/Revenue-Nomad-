@@ -722,13 +722,13 @@ function applySeatRecord(c: EvidenceCase, seat: SeatRecord): void {
   if (!c.clientName && seat.name) c.clientName = seat.name;
   if (!c.clientSite && seat.site) c.clientSite = seat.site;
   if (seat.role) {
-    if (c.role && normName(c.role) !== normName(seat.role)) checks.push(`Title on record: ${seat.role}`);
+    if (c.role && normName(c.role) !== normName(seat.role)) checks.push(`Title on record: ${seat.role} (you gave ${c.role})`);
     c.role = seat.role;
   }
   // One short line each (a card's line is 12 words or fewer): "Start on record: Feb 2024, not Jan 2024".
   const mw = (m: string) => (m === "Ongoing" ? "ongoing" : monthWords(m));
-  if (seat.start && c.start && !sameMonth(c.start, seat.start)) checks.push(`Start on record: ${mw(seat.start)}`);
-  if (seat.end && c.end && !sameMonth(c.end, seat.end)) checks.push(`End on record: ${mw(seat.end)}`);
+  if (seat.start && c.start && !sameMonth(c.start, seat.start)) checks.push(`Start on record: ${mw(seat.start)} (you gave ${mw(c.start)})`);
+  if (seat.end && c.end && !sameMonth(c.end, seat.end)) checks.push(`End on record: ${mw(seat.end)} (you gave ${mw(c.end)})`);
   if (seat.start) c.start = seat.start;
   if (seat.end) c.end = seat.end;
   if (!c.fn && FUNCTIONS.includes(seat.fn)) c.fn = seat.fn;
