@@ -139,6 +139,70 @@ async function run() {
   check("Hide the client's name on the case study hides it on the page at once", !/larkfield/i.test((await open(new URL((await S.proofView(V, { origin: O })).pages[lark].url).pathname)).text));
   await C.nameClient(V, lark, true);
 
+  say("\n3b. A hidden client in every typed field");
+  {
+    const { seamOf } = await import("../lib/proof/seam");
+    const { paperOf } = await import("../lib/cases/paper");
+    const { drawPaper } = await import("../lib/cases/pdf");
+    const N = "Tallowby";
+    const src = { kind: "crm" as const };
+    const typed = {
+      clientNamed: false, clientName: `${N} Systems`, clientSite: "tallowby.example", clientLabel: `A ${N} company`, title: `${N} grew`, role: `VP Sales at ${N}`, start: "2025-03", end: "2025-12", industry: `${N} software`, revenue: "", size: "", took: N,
+      answers: { problem: `${N} problem`, did: `${N} did`, numbers: N }, outcomes: [], quote: { text: `${N} sells now.`, by: "Marcus Bell", title: `CEO of ${N}` },
+      page: {
+        does: `${N} does`, head: `How ${N} grew`, now: `${N} now`, wrong: [`${N} wrong`], did: [`${N} built`], services: [`${N} coaching`], still: [`${N} playbook`],
+        nums: [{ k: `${N} leads`, before: `4 ${N}`, after: `9 ${N}`, src }, { k: `${N} mood`, before: "", after: "", change: `up at ${N}`, src }],
+        chart: { kind: "share" as const, label: `${N} mix`, keys: [`${N} owner`, `${N} team`] as [string, string], points: [{ l: `${N} before`, t: "80%", v: 80 }, { l: `${N} after`, t: "20%", v: 20 }], src },
+        owned: [{ name: `${N} hiring`, detail: `${N} detail` }], steps: [{ date: "2025-04", what: `${N} kickoff` }], team: [{ name: "Dana Whitfield", title: `COO, ${N}` }, { name: `${N} Dana`, title: "Ops" }],
+        quote2: { text: `${N} again.`, by: "Renee Oduya", title: `CFO, ${N}` },
+      },
+    };
+    const says = (x: unknown) => json(x).match(/.{0,50}tallowby.{0,30}/gi) ?? [];
+    const at = { me: { name: "Vera Tran" }, title: "Fractional VP Sales", company: null };
+    const doc = paperOf(typed as never, at);
+    check("hidden: no typed field of a case study names the client on its two pages, its PDF, a bar's label included", !says(doc).length && json(doc).includes("before"), says(doc));
+    check("...nor on the public page, its data and its picture, which read this", !says(seamOf(typed as never, at)).length, says(seamOf(typed as never, at)));
+    const years = { ...typed, page: { ...typed.page, chart: { kind: "year" as const, label: "Revenue", points: [{ l: `${N} 24`, t: `$1M ${N}`, v: 1 }, { l: "2025", t: "$2M", v: 2 }], src } } };
+    check("...nor over and under the bars of a chart by year", !says(paperOf(years as never, at)).length, says(paperOf(years as never, at)));
+    check("the PDF still draws", Buffer.from((await drawPaper(doc, { photo: null, logo: null })).slice(0, 5)).toString() === "%PDF-");
+    const shown = paperOf({ ...typed, clientNamed: true } as never, at);
+    check("shown: every word is as the member typed it", shown.chart?.rows[0].l === `${N} before` && shown.nums[0].before === `4 ${N}`, shown.chart);
+
+    // On the member's real pages: a second client, hidden, named by hand in the headline, in another study's words and in a review.
+    const tal = await study(V, "Tallowby Systems", "tallowby.example", [{ k: "Win rate", before: "10%", after: "20%" }]);
+    await C.nameClient(V, tal, false);
+    await S.publish(V, tal, {}, { origin: O });
+    await T.tableInternals.mutate((s) => {
+      const c = s.evidence!.mem_vera.find((x) => x.id === lark)!;
+      c.page!.now = "Reps use what worked at Tallowby Systems";
+      c.page!.still = ["The Tallowby playbook"];
+      const h = s.evidence!.mem_vera.find((x) => x.id === tal)!;
+      h.page!.chart = { kind: "share", label: "Who closes", keys: ["The owner", "The team"], points: [{ l: "Tallowby 2024", t: "80%", v: 80 }, { l: "Tallowby 2025", t: "20%", v: 20 }], src } as never;
+    });
+    await S.publish(V, tal, {}, { origin: O });
+    await S.publish(V, lark, {}, { origin: O });
+    await S.publishHome(V, { head: "Vera built the sales team at Tallowby Systems" }, { origin: O });
+    const urls = Object.values((await S.proofView(V, { origin: O })).pages).map((x) => new URL(x.url).pathname);
+    const all = [await open("/proof/vera-tran"), ...(await Promise.all(urls.map((u) => open(u))))];
+    const leaks = all.flatMap((x) => x.text.replace(/data:[^"')]+/g, "").match(/.{0,60}tallowby.{0,30}/gi) ?? []);
+    check("a hidden client named by hand in the headline or on another client's page is nobody there either", all.every((x) => x.status === 200) && !leaks.length && !urls.some((u) => /tallowby/.test(u)), leaks);
+    check("...and the client who shows still does", all.some((x) => x.text.includes("Larkfield Energy")) && all[0].text.includes("a client"));
+    const pv = await S.preview(V, { head: "Vera and Tallowby" }, { origin: O });
+    check("...and the member sees that before Publish", !/tallowby/i.test(pv.body + json(pv.data) + pv.title + pv.about));
+    // As it was, for what follows.
+    await S.unpublishHome(V);
+    await T.tableInternals.mutate((s) => {
+      const b = s.proof!.by.mem_vera;
+      delete b.home;
+      b.pages = b.pages.filter((x) => x.caseId !== tal);
+      s.evidence!.mem_vera = s.evidence!.mem_vera.filter((x) => x.id !== tal);
+      const c = s.evidence!.mem_vera.find((x) => x.id === lark)!;
+      delete c.page!.now;
+      delete c.page!.still;
+    });
+    await S.publish(V, lark, {}, { origin: O });
+  }
+
   say("\n4. Plans");
   p = await open(new URL((await S.proofView(V, { origin: O })).pages[lark].url).pathname);
   check("leads off: no Talk button, their website in its place", !p.text.includes('id="talk"') && p.text.includes("Visit quillfern.example"));

@@ -16,8 +16,9 @@ import path from "node:path";
 import { loadSeed, loadState, nameOffAt, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { ownerOf } from "../caseShare/store";
 import { bookingOf, freeCase, FREE_ONE, meOn, mineOf, planOf } from "../cases/store";
-import { paperOf, type PaperDoc, type PaperIn } from "../cases/paper";
+import { paperOf, wordsFor, type PaperDoc, type PaperIn } from "../cases/paper";
 import { asPrinted, printer } from "../evidence/printed";
+import { clientSpellings, scrubClient } from "../evidence/scrub";
 import { caseParts, usable } from "../evidence/store";
 import { EvidenceProblem, NOT_YOURS, type EvidenceCase } from "../evidence/types";
 import { publicBase } from "../links";
@@ -108,11 +109,28 @@ function cut(c: EvidenceCase, h: Hides): EvidenceCase {
 /** Named only while the member names them on the case study too, now. */
 const namedOn = (s: State, memberId: string, c: EvidenceCase, h: Hides) => c.clientNamed && !h.client && live(s, memberId, c.id)?.clientNamed !== false;
 
+/**
+ * How every client this member hides is spelled, but the one of `about` (its own page has its own rule, lib/cases/paper.ts): on a page about
+ * somebody else and in the member's own headline they are "a client". A word that is in a name shown here, or in the member's own, stays.
+ */
+function hiddenHere(s: State, m: Member, about?: EvidenceCase): string[] {
+  const b = bookIn(s, m.id);
+  const same = (a: string | undefined, z: string | undefined) => !!a?.trim() && a.trim().toLowerCase() === z?.trim().toLowerCase();
+  const pages = (b?.pages ?? []).filter((p) => p.on && !p.held);
+  const shown = pages.filter((p) => namedOn(s, m.id, p.snap, p.hide)).map((p) => p.snap.clientName ?? "");
+  const off = [...mineOf(s, m.id).filter((c) => !c.clientNamed), ...pages.filter((p) => !namedOn(s, m.id, p.snap, p.hide)).map((p) => p.snap)].filter((c) => c.clientName && !same(c.clientName, about?.clientName) && !shown.some((x) => same(x, c.clientName)));
+  if (!off.length) return [];
+  const kept = [...shown, about?.clientName ?? "", meOn(s, m).name, b?.company?.name ?? "", b?.company?.site ?? ""].map((x) => x.toLowerCase());
+  return [...new Set(off.flatMap((c) => clientSpellings(c.clientName, c.clientSite)))].filter((x) => !kept.some((k) => k.includes(x.toLowerCase()))).sort((a, z) => z.length - a.length);
+}
+const withoutHidden = (s: State, m: Member, about?: EvidenceCase) => ((sp) => (x: string) => (sp.length ? scrubClient(x, sp, "a client") : x))(hiddenHere(s, m, about));
+
 /** `photo`: where it is loaded from. Null: initials. */
 function askFor(seed: Seed, s: State, m: Member, c: EvidenceCase, h: Hides, photo: string | null) {
   const say = printer(seed, s, c);
   const me = meOn(s, m);
-  return { me: { name: me.name, ...(photo && !h.photo ? { photo } : {}) }, title: me.title, company: bookIn(s, m.id)?.company ?? null, named: namedOn(s, m.id, c, h), say: say.t, off: say.off };
+  const others = withoutHidden(s, m, c);
+  return { me: { name: me.name, ...(photo && !h.photo ? { photo } : {}) }, title: me.title, company: bookIn(s, m.id)?.company ?? null, named: namedOn(s, m.id, c, h), say: (x: string) => others(say.t(x)), off: say.off };
 }
 const docFor = (seed: Seed, s: State, m: Member, c: EvidenceCase, h: Hides, photo: string | null): SeamDoc => seamOf(asPrinted(seed, s, cut(c, h)) as PaperIn, askFor(seed, s, m, c, h, photo));
 /** The same case study for its PDF. No email on it: the page is how to reach them. */
@@ -158,7 +176,7 @@ function caseHtml(seed: Seed, s: State, m: Member, p: CasePub, w: Around, o: Dra
   const d = docFor(seed, s, m, p.snap, p.hide, o.look ? o.look.photo : photoAt(s, m, w, p));
   const up = b ? upIn(s, m.id, b, o.nowMs) : [];
   return seamPage(d, {
-    url: urlOf(w, p), pdf: `${pageUnder(w, p)}/pdf`, pitch: b?.home?.head || suggested(s, m, up.some((x) => x.caseId === p.caseId) ? up : [...up, p]).head, published: p.at, updated: p.upAt, font: fontAt,
+    url: urlOf(w, p), pdf: `${pageUnder(w, p)}/pdf`, pitch: withoutHidden(s, m)(b?.home?.head || suggested(s, m, up.some((x) => x.caseId === p.caseId) ? up : [...up, p]).head), published: p.at, updated: p.upAt, font: fontAt,
     ...(talkOn(s, m.id, o.nowMs) ? { talk: talkAt(s, m, `${pageUnder(w, p)}/talk`, o.nowMs, o.seen) } : {}),
     ...(b?.home?.on && !b.home.held && up.length ? { all: homeUnder(w) } : {}),
     report: `${pageUnder(w, p)}/report`,
@@ -174,15 +192,17 @@ function homeDoc(seed: Seed, s: State, m: Member, pages: CasePub[], w: Around, p
   const items = pages.map((p): HomeItem => {
     const doc = docFor(seed, s, m, p.snap, p.hide, null);
     const wrong = p.snap.page?.wrong?.[0] ?? "";
-    return { doc, url: pageUnder(w, p), industry: p.snap.industry, problem: doc.named && wrong.length <= 34 ? printer(seed, s, p.snap).t(wrong) : "" };
+    const { t } = wordsFor(p.snap, askFor(seed, s, m, p.snap, p.hide, null));
+    return { doc, url: pageUnder(w, p), industry: t(p.snap.industry), problem: doc.named && wrong.length <= 34 ? t(wrong) : "" };
   });
   const sug = suggested(s, m, pages);
   const k = b?.home?.rn;
   // A client hidden anywhere takes what they said along.
   const same = (a: string, x: string | undefined) => !!x && a.trim().toLowerCase() === x.trim().toLowerCase();
   const hidden = (co: string) => mineOf(s, m.id).some((c) => same(co, c.clientName) && !c.clientNamed) || pages.some((p) => same(co, p.snap.clientName) && !namedOn(s, m.id, p.snap, p.hide));
-  const quotes = (k?.quotes ?? []).filter((q) => !hidden(q.co)).slice(0, L.rn).map((q) => ({ text: q.text, by: nameOffAt(seed, s, { name: q.co })(q.by) ? q.title : [q.by, q.title].filter(Boolean).join(", ") }));
-  return { ...own, head: head || b?.home?.head || sug.head, close: sug.close, items, rn: k ? { url: k.url, count: k.count, logo: RN_MARK(), quotes } : null };
+  const t = withoutHidden(s, m);
+  const quotes = (k?.quotes ?? []).filter((q) => !hidden(q.co)).slice(0, L.rn).map((q) => ({ text: t(q.text), by: t(nameOffAt(seed, s, { name: q.co })(q.by) ? q.title : [q.by, q.title].filter(Boolean).join(", ")) }));
+  return { ...own, head: t(head || b?.home?.head || sug.head), close: sug.close, items, rn: k ? { url: k.url, count: k.count, logo: RN_MARK(), quotes } : null };
 }
 /** What the member put first, then the newest work. */
 const ordered = (pages: CasePub[], first: readonly string[] = []) => ((k, n) => [...pages].sort((a, b) => n(a) - n(b) || k(b).localeCompare(k(a)) || b.at.localeCompare(a.at)))((p: CasePub) => (/^ongoing$/i.test(p.snap.end) ? "9999" : p.snap.end || p.snap.start), (p: CasePub) => ((i) => (i < 0 ? first.length : i))(first.indexOf(p.caseId)));
@@ -312,7 +332,7 @@ export async function publish(token: string | null, idRaw: unknown, hide: unknow
     const had = b.pages.find((x) => x.caseId === c.id);
     if (had?.held) throw new EvidenceProblem(HELD, 403);
     const snap = structuredClone(c);
-    const name = () => caseSlug({ client: named ? c.clientName! : null, measure: measureOf(c), hide: { name: c.clientName, site: c.clientSite } }, freeIn(b, had));
+    const name = () => caseSlug({ client: named ? c.clientName! : null, measure: measureOf(c), hide: { name: c.clientName, site: c.clientSite }, others: hiddenHere(s, me, c) }, freeIn(b, had));
     if (had) {
       if (had.named && !named) {
         b.spent.push(spent(had.slug));
