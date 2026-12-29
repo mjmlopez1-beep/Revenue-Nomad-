@@ -410,6 +410,19 @@ async function run() {
   check("no log holds the token, the key or an address", ((xs) => xs.some((x) => x.includes("proof addresses:")) && !xs.some((x) => x.includes(TOKEN) || x.includes(HP) || x.includes(KEY)))(logged.filter((x) => !/^(ok|FAIL)/.test(x))));
 
   say("\n10. Privacy");
+  {
+    // Me.pageLeads is read from State.proof for the member whose table it is (test-viewparts.mts byOwnId): no one else's says a word of it.
+    const book = (await state()).proof!.by.mem_vera;
+    const mine = (book.leads ?? []).flatMap((l) => [l.id, l.email, ...(l.note && l.note.length > 8 ? [l.note] : [])]).concat(book.slug, book.host?.code ?? []);
+    const seen = async (who: string | null) => ((v) => ({ told: "pageLeads" in (v.me ?? {}), held: mine.filter((x) => json(v).includes(x)) }))(await T.buildView(who, { fresh: true }));
+    check("her own table says someone wrote", mine.length > 6 && (await seen(V)).told);
+    for (const [who, t] of [["another member's", tok("dana")], ["an admin's", tok("admin")], ["Nobody's", null]] as const) {
+      const got = await seen(t);
+      check(`${who} table holds nothing of her public pages`, !got.told && !got.held.length, got);
+    }
+    const theirs = await S.proofView(tok("dana"));
+    check("nor does another member's Proof page", !Object.keys(theirs.pages).length && !mine.some((x) => json(theirs).includes(x)));
+  }
   check("another member gets none of them", !(await L.leadsView(tok("dana"))).leads.length && (await refused(L.dropLead(tok("dana"), birch.id)))?.status === 404);
   check("nothing of a lead or a page is in the log", !/dana@birchwell|Whitfield|first sales team/.test(logged.filter((x) => !/^(ok|FAIL)/.test(x)).join("\n")));
   await L.dropLead(V, birch.id);
