@@ -300,18 +300,17 @@ export const DRIVE_TITLE = "Files you pick from Google Drive";
 export const DRIVE_WHEN = "This starts once Google Drive is on Merlin.";
 /** What the seven leave out, as the code does it. Not the owner's words. */
 export const DRIVE_ALSO = {
-  /** lib/gdrive/index.ts picked, readDrive. */
-  again: "If a reading fails, or you pick a file again after its client was thrown out, Merlin opens that file again.",
+  /** lib/gdrive/index.ts readDrive: a file is fetched again only with `again`, or picked again. */
+  again: "Merlin opens a file again only when you tap Try again or pick it again.",
   /** lib/gdrive/types.ts DriveFile, lib/moneySow/store.ts. */
   beside: "Beside them Merlin keeps which file it was at Google, its kind, the day you picked it, what came of it and your role if the file names one. Until you check a client, the short sentences its terms stand in wait with it, for up to 14 days.",
   yes: "That yes is the one you give in Money for your client agreements. If you gave it already, Merlin does not ask again. Without it, Merlin reads the file on its own server and sends it to no one.",
-  use: "Merlin uses what it finds for you alone, and a client counts only once you keep it.",
-  /** lib/moneyStore.ts NAMING has keepDraft, so nameCompanies runs. Goes if that stops for clients found in Drive, here and in Transfers. */
-  company: "If a client you keep is a company new to Merlin, its name and website are added for every member to see. Nothing says who added it or that it is your client.",
+  /** lib/moneyStore.ts: a client from Drive carries `drive`, and nameCompanies leaves it out. */
+  use: "Merlin uses what it finds for you alone. A client counts only once you keep it, and Merlin does not add it to the companies other members see.",
   /** lib/gdrive/index.ts dropDrive leaves the tally and the day. */
   after: "After you disconnect, Merlin keeps the day and a count of the files you picked, with no file or client named.",
-  /** lib/google/index.ts disconnectAll takes the key alone. */
-  all: "Disconnect and delete everything, on Your network, deletes Merlin's key to Drive too. The list of files and the clients you have not kept go when you disconnect Google Drive or close your account. Removing Merlin in your Google Account ends the key, and leaves those until you do.",
+  /** lib/gdrive/drop.ts dropDrive: from disconnectAll (lib/google/index.ts), and when Google says the key was taken back. */
+  all: "Disconnect and delete everything, on Your network, does the same for Drive: the key, the list of files and the clients you have not kept go. If you remove Merlin in your Google Account, they go the next time Merlin tries the key.",
   /** app/api/integrations/google/drive/page, the one page whose rules let Google's script in (next.config.ts). */
   page: "One page is different: the page where you pick files from Drive opens Google's own file picker, so your browser loads that from Google.",
 } as const;

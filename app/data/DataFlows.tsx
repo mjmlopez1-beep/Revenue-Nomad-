@@ -406,7 +406,7 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
               {DRIVE_WHEN} {DRIVE.sees} {DRIVE.changes} {DRIVE.once} {DRIVE_ALSO.again}
             </p>
             <p className="cl-p">
-              {DRIVE.keeps} {DRIVE_ALSO.beside} {DRIVE_ALSO.use} {DRIVE_ALSO.company}
+              {DRIVE.keeps} {DRIVE_ALSO.beside} {DRIVE_ALSO.use}
             </p>
             <p className="cl-p">
               {DRIVE.key} {DRIVE.leaves} {DRIVE_ALSO.after}
