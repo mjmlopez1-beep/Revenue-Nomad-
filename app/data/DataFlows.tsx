@@ -147,8 +147,7 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
             </h2>
             <p className="cl-p">
               {S.sells2 ? "For members, Merlin sends words to Anthropic only when one of them asks it to draft" : "Merlin sends words to Anthropic only when a member asks it to draft"} or read something for them, and each use is off until the member says yes: drafting or changing a
-              proposal, {S.proposals2 ? "learning a template from a past proposal, " : ""}reading a call for a proposal or a call workflow, drafting a message reply, writing an Evidence Bank case, reading a resume the member picks while
-              setting up{sow ? ", reading an SOW the member adds in Money" : ""}, and a workflow step the member adds that writes or sorts. The text for that one request goes to Anthropic&apos;s API. Merlin keeps what it drafted,
+              proposal, {S.proposals2 ? "learning a template from a past proposal, " : ""}reading a call for a proposal or a call workflow, drafting a message reply, writing an Evidence Bank case{sow ? ", reading an SOW the member adds in Money" : ""}, and a workflow step the member adds that writes or sorts. The text for that one request goes to Anthropic&apos;s API. Merlin keeps what it drafted,
               never the transcript, file or conversation it was given, and Anthropic does not use it for training. A member can take each yes back in Settings, under Privacy.
             </p>
             <p className="cl-p">

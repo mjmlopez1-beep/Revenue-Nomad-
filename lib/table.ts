@@ -1208,7 +1208,7 @@ export interface State extends MessagingState {
    * closure's purge deletes them.
    */
   pulse?: PulseState;
-  /** When each member agreed that the text of a resume or profile PDF they picked may go to Merlin to read their employers, titles and dates (lib/onboardAudit.ts), by member id. */
+  /** When each member agreed that the text of a resume or profile PDF they picked may go to Merlin to read their employers, titles and dates, by member id. Nothing asks for it or uses it now: kept until the member takes it back (lib/policy/yeses.ts). */
   auditAi?: Record<string, string>;
   /**
    * Peers (lib/peersCore.ts, lib/peers.ts): leads passed between members, teams pursuing a company
@@ -15102,7 +15102,7 @@ export async function perform(
           if (a.yesBack !== undefined) {
             if (!isYesId(a.yesBack)) throw new ActionError("Pick one from the list.");
             takeYesBack(s, me.id, a.yesBack);
-            return { message: `Taken back: ${YES_WORDS[a.yesBack]}. Merlin asks again first.` };
+            return { message: `Taken back: ${YES_WORDS[a.yesBack]}.${a.yesBack === "resume" ? "" : " Merlin asks again first."}` };
           }
           // Asked on Workflows, to words that name Anthropic (app/post/YesAgain.tsx).
           if (a.yesAgain !== undefined) {
@@ -16017,7 +16017,7 @@ function purgeMember(s: State, seed: Seed, id: string, nowIso: string): { member
   forgetMemberWins(s.wins, id);
   // Their weekly pulse (lib/pulse): the clients, who got the email, the weeks.
   forgetMemberPulse(s.pulse, id);
-  // Their agreement for Merlin to read a resume during set-up (lib/onboardAudit.ts).
+  // Their agreement for Merlin to read a resume during set-up, from when it asked.
   del(s.auditAi);
   // Their agreement for Merlin to draft a reply in Messages (lib/messagesAi.ts).
   del(s.messageAi);
