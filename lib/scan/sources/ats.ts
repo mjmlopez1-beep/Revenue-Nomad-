@@ -758,6 +758,8 @@ export function atsSources(
     roles?: (domain: string, jobs: ScanRawJob[]) => void;
     /** The postings on its board that are another company's (ownPostings). */
     others?: (domain: string, jobs: ScanRawJob[]) => void;
+    /** Its board was found in this run: a posting that says no day may be months old, so it is never told as new (ScanRawJob.backlog). */
+    firstRead?: (domain: string) => boolean;
   } = {},
 ): ScanSource[] {
   const ask = opts.fetch ?? fetchFeed;
@@ -786,7 +788,7 @@ export function atsSources(
         if (parsed) opts.salesCount?.(company.domain.toLowerCase(), salesHireCount(parsed));
         if (parsed) opts.teamCount?.(company.domain.toLowerCase(), teamHireCounts(parsed));
         if (parsed) opts.roles?.(company.domain.toLowerCase(), parsed);
-        return parsed ?? [];
+        return parsed && opts.firstRead?.(company.domain.toLowerCase()) ? parsed.map((j) => (j.postedAt ? j : { ...j, backlog: true })) : (parsed ?? []);
       });
       if (!ok && mine.length) throw new Error(`No ${ats} feed answered (${mine.length} tried)`);
       return jobs.flatMap((x) => x ?? []);

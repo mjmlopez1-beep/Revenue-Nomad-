@@ -237,6 +237,8 @@ export interface DigestRole {
   /** The open role's title (free while it is open), with the company's name and site taken out. */
   title: string;
   function: string | null;
+  /** "through a recruiter, for a client" (lib/oppKind.ts throughWords): the lister's own industry, size and region are then left out. */
+  through?: string;
   industry: string | null;
   employees: string | null;
   /** The HQ's region and country ("Texas, US"), never the city. Null when not on file. */

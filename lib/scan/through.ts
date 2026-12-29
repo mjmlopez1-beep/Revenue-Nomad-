@@ -14,7 +14,7 @@
  * together, and per board: how often it was needed, how often it gave the page, and what it cost.
  */
 import { AsyncLocalStorage } from "node:async_hooks";
-import { callCapability, creditsOf, readPage, type LookupOpts } from "../starter/provider";
+import { callCapability, readPage, realCost, type Cost, type LookupOpts } from "../starter/provider";
 import { isLinkedIn, type OffBoards } from "./wide";
 import type { WideStore } from "./wideStore";
 
@@ -108,6 +108,8 @@ export function throughFirecrawl(o: { store: WideStore; off: OffBoards; apiKey: 
   const opts = (key: string): LookupOpts => ({ apiKey: o.apiKey, fetch: o.fetch, url: o.url, requestId: `jobs-through-${key}`, timeoutMs: 90_000, maxBytes: BYTES });
   const id = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
   let stopped = false;
+  /** Readers that lost an answer in this run: what it cost is not known, so they are not asked again. */
+  const lost = new Set<string>();
   const read: Through["read"] = async (url) => {
     let host: string;
     try {
@@ -122,33 +124,37 @@ export function throughFirecrawl(o: { store: WideStore; off: OffBoards; apiKey: 
     const board = host.split(".").slice(-2).join(".");
     const n = (tally[board] ??= { needed: 0, gave: 0, credits: 0 });
     n.needed++;
-    const pay = async <T extends { credits: number }>(hold: number, go: () => Promise<T>): Promise<T | null> => {
-      if (stopped || hold > left || !(await o.store.take(hold, "boards"))) return null;
+    const pay = async <T extends { cost: Cost }>(who: string, hold: number, go: () => Promise<T>): Promise<T | null> => {
+      if (stopped || lost.has(who) || hold > left) return null;
       left -= hold;
+      if (!(await o.store.take(hold, "boards"))) return (left += hold), null;
       const r = await go();
-      o.store.settle(hold, r.credits, "boards");
-      left += hold - r.credits;
-      n.credits += r.credits;
+      // Set aside before the read, and put back only when the answer says what it cost or was a plain refusal.
+      const real = realCost(r.cost, hold);
+      if (r.cost.lost) lost.add(who);
+      o.store.settle(hold, real, "boards");
+      left += hold - real;
+      n.credits += real;
       await o.store.save();
       return r;
     };
     for (const l of LIBRARY) {
       const m = url.match(l.match);
       if (!m) continue;
-      const got = await pay(l.credits, async () => {
+      const got = await pay(l.provider, l.credits, async () => {
         const c = await callCapability({ provider: l.provider, capability: l.capability, options: l.options(m) }, opts(id()), l.credits);
         if (!c.ok) {
           if (c.out.s === "error" && c.out.spent) stopped = true;
-          return { credits: c.out.credits, text: null };
+          return { cost: c.cost, text: null };
         }
-        return { credits: creditsOf(c.top, c.r, true, l.credits), text: l.feed(obj(c.r.data)) };
+        return { cost: c.cost, text: l.feed(obj(c.r.data)) };
       });
       if (got?.text) {
         n.gave++;
         return { status: 200, url, text: got.text };
       }
     }
-    const p = await pay(PAGE_MOST_CREDITS, () => readPage(url, opts(id())));
+    const p = await pay("page", PAGE_MOST_CREDITS, () => readPage(url, opts(id())));
     if (!p) return null;
     if (!p.ok) {
       if (p.spent) stopped = true;

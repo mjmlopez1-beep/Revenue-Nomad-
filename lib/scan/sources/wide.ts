@@ -16,16 +16,18 @@
  *  3. A posting on the shelf that nobody confirmed in RECHECK_DAYS is asked about: free where the employer's system answers for
  *     one job (lib/scan/posting.ts apiCheck), else by the supplier (jobs/lookup, 4 credits a live one, a gone one free).
  *     One with no link to show is asked about every NO_LINK_RECHECK_DAYS, by the supplier alone, after all the others.
- *     Closed, expired, older than 60 days, or unconfirmed for OPEN_DAYS: it leaves the shelf, and the scan closes it as it closes any role.
+ *     Closed, expired, older than 60 days, or asked about for OPEN_DAYS with no word: it leaves the shelf, and the scan closes it as it
+ *     closes any role. One nobody could ask about, for want of credits or because the supplier did not answer, stays.
  *  4. A recruiter's or a firm's own posting carries that with it, and the scan labels it as it does today.
  */
 import { randomUUID } from "node:crypto";
-import { callCapability, creditsOf, type LookupOpts } from "../../starter/provider";
+import { posterOf } from "../../oppKind";
+import { callCapability, realCost, type LookupOpts } from "../../starter/provider";
 import { NO_LINK_DAYS } from "../../noLink";
 import { companyKey, plain, sameRoleTitle } from "../clean";
 import { roleFunction, STALE_DAYS, type ScanRawJob, type ScanSource } from "../collect";
 import { apiCheck, checkPosting, type PostingFetch } from "../posting";
-import { abroad, benchCue, booksTitle, directHire, fieldRep, clientCue, fullTimeCue, isLinkedIn, longerName, madeUpPay, namedByItself, namedEmployer, offBoards, otherEmployer, ownSeat, tidyLink, wideHint, wideScreen, type OffBoards } from "../wide";
+import { abroad, abroadPlace, abroadTitle, benchCue, booksTitle, directHire, fieldRep, clientCue, fullTimeCue, isLinkedIn, longerName, madeUpPay, namedByItself, namedEmployer, offBoards, otherEmployer, ownSeat, tidyLink, wideHint, wideScreen, type OffBoards } from "../wide";
 import { WideStore, type ShelfRow } from "../wideStore";
 import { discoverOne, feedBody, feedUrl, fetchFeed, parseFeed, pool, type FeedFetch, type SiteFetch } from "./ats";
 
@@ -118,6 +120,8 @@ export interface WideOpts {
   feed?: FeedFetch;
   site?: SiteFetch;
   hunts?: number;
+  /** Suppliers that lost an answer in this run: what it cost is not known, so they are not asked again until the next. */
+  lost?: Set<string>;
 }
 
 /** Hirebase's posting as a shelf row. */
@@ -130,7 +134,10 @@ export function hirebaseRow(j: Obj, at: string): ShelfRow | null {
   if (!id || !title || !company || !url) return null;
   const co = obj(j.company_data);
   const site = str(j.company_link);
-  const place = obj(arr(j.locations)[0]);
+  // The work's own country, where it gives one: the first place in the United States, else the first at all.
+  const places = arr(j.locations);
+  const inUs = (x: Obj) => !str(x.country) || /^(?:united states|usa?|puerto rico)\b/i.test(str(x.country));
+  const place = places.find(inUs) ?? obj(places[0]);
   return {
     id: `h:${id}`, by: "hirebase", title, company, url, ...(given !== url ? { given } : {}),
     ...(site && !isLinkedIn(site) ? { site } : {}),
@@ -140,6 +147,7 @@ export function hirebaseRow(j: Obj, at: string): ShelfRow | null {
     // Its "Full Time" says how many hours, not that the seat is permanent: an interim leader is often full-time.
     ...(str(j.job_type) && !/full/i.test(str(j.job_type)) ? { employment: str(j.job_type) } : {}),
     location: str(j.location_type) === "Remote" ? "Remote" : [str(place.city), str(place.region)].filter(Boolean).join(", ") || undefined,
+    ...(places.length && !places.some(inUs) ? { abroad: true as const } : {}),
     ...(j.recruiter_agency === true || co.is_recruiting_agency === true || co.is_3rd_party_agency === true ? { recruiter: true as const } : {}),
     foundAt: at, openAt: at,
   };
@@ -165,6 +173,7 @@ export function indeedRow(j: Obj, at: string, q: number): ShelfRow | null {
 /** Why a row is not one for Merlin, before the scan's own screen; null when it may go on. */
 export function rowSkip(r: ShelfRow): string | null {
   if (!r.company) return "no employer named";
+  if (r.abroad || abroadPlace(r.location) || abroadTitle(r.title)) return "outside the United States";
   const w = wideScreen(r);
   if (w) return w;
   if (madeUpPay(r.salary)) return "made-up pay";
@@ -177,8 +186,10 @@ export function rowSkip(r: ShelfRow): string | null {
 }
 /** Its only link may not be shown. */
 const noLinkRow = (r: ShelfRow): boolean => isLinkedIn(r.alt ?? r.url);
+/** The supplier calls it a recruiter, or it is a staffing firm Merlin knows: Indeed never marks one. */
+const agencyRow = (r: ShelfRow): boolean => !!r.recruiter || posterOf({ company: r.company, domain: r.site }).poster === "staffing";
 /** The row as any board's posting, for the scan's screen. */
-export function rowJob(r: ShelfRow, agency = !!r.recruiter): ScanRawJob {
+export function rowJob(r: ShelfRow, agency = agencyRow(r)): ScanRawJob {
   // The supplier took the employer for a recruiter: whatever else its record says of the company, its website too, is about another one.
   const itself = agency && ownSeat(r.company, r.text);
   const recruiter = agency && !itself;
@@ -204,14 +215,17 @@ export function rowJob(r: ShelfRow, agency = !!r.recruiter): ScanRawJob {
 }
 const sameJob = (a: ShelfRow, b: ShelfRow) => companyKey(a.company) === companyKey(b.company) && sameRoleTitle(a.title, b.title);
 
-/** One paid call: counted before it is made, put right after. Null when the credits don't reach or it failed. */
-async function paid(o: WideOpts, what: string, hold: number, body: Obj, price: (d: Obj) => number): Promise<{ d: Obj | null; stop: boolean }> {
-  if (!(await o.store.take(hold, what))) return { d: null, stop: true };
+/** One paid call to a supplier (`who`): counted before it is made, put right after. Null when the credits don't reach, it failed, or it lost an answer before in this run. */
+async function paid(o: WideOpts, what: string, hold: number, body: Obj, who: string): Promise<{ d: Obj | null; stop: boolean; lost: boolean }> {
+  if (o.lost?.has(who)) return { d: null, stop: false, lost: true };
+  if (!(await o.store.take(hold, what))) return { d: null, stop: true, lost: false };
   const opts: LookupOpts = { apiKey: o.apiKey, fetch: o.fetch, url: o.url, requestId: `jobs-wide-${randomUUID()}`, timeoutMs: 120_000, maxBytes: BYTES };
   const c = await callCapability(body, opts, hold);
   const d = c.ok ? obj(c.r.data) : null;
-  o.store.settle(hold, c.ok ? creditsOf({ ...c.top, creditsUsed: c.top.creditsUsed ?? c.top.creditsCost }, c.r, true, price(d!)) : c.out.credits, what);
-  return { d, stop: !c.ok && c.out.s === "error" && (!!c.out.spent || c.out.code === "key" || c.out.code === "terms") };
+  // Put back only what the answer says it did not cost, or all of it after a plain refusal.
+  o.store.settle(hold, realCost(c.cost, hold), what);
+  if (c.cost.lost) (o.lost ??= new Set()).add(who);
+  return { d, lost: !!c.cost.lost, stop: !c.ok && c.out.s === "error" && (!!c.out.spent || c.out.code === "key" || c.out.code === "terms") };
 }
 
 /** Confirms the shelf's oldest postings (see 3 above). `ids`: only these. */
@@ -224,6 +238,7 @@ export async function recheckShelf(o: WideOpts): Promise<WideReport["recheck"]> 
     .filter((r) => r.by === "hirebase" && now - Date.parse(r.openAt) >= (noLinkRow(r) ? NO_LINK_RECHECK_DAYS : RECHECK_DAYS) * DAY)
     .sort((a, b) => a.openAt.localeCompare(b.openAt));
   out.asked = due.length;
+  const yes = (r: ShelfRow) => ((r.openAt = at), delete r.unsaid);
   const ask: ShelfRow[] = [];
   const posting = o.posting;
   await pool(due, 4, async (r) => {
@@ -231,26 +246,27 @@ export async function recheckShelf(o: WideOpts): Promise<WideReport["recheck"]> 
     const link = r.alt ?? r.url;
     const c = posting && !noLinkRow(r) && apiCheck(link) ? await checkPosting(link, posting).catch(() => null) : null;
     if (c?.verdict === "closed") (delete shelf[r.id], out.closed++);
-    else if (c?.verdict === "open") r.openAt = at;
+    else if (c?.verdict === "open") yes(r);
     else ask.push(r);
   });
-  // The ones with a link first: what the day's credits don't reach waits for the next.
-  ask.sort((a, b) => Number(noLinkRow(a)) - Number(noLinkRow(b)) || a.openAt.localeCompare(b.openAt));
+  // Whichever has the least time left first: what the day's share of the credits doesn't reach waits for the next.
+  const ends = (r: ShelfRow) => Date.parse(r.openAt) + (noLinkRow(r) ? NO_LINK_DAYS : OPEN_DAYS) * DAY;
+  ask.sort((a, b) => ends(a) - ends(b));
   while (ask.length) {
-    const some = ask.splice(0, Math.min(25, Math.floor(o.store.room() / SEARCH)));
+    const some = ask.splice(0, Math.min(25, Math.floor(o.store.daysShare() / SEARCH)));
     if (!some.length) break;
-    const { d, stop } = await paid(o, "still open", some.length * SEARCH, { provider: "hirebase", capability: "jobs/lookup", options: { urls: some.map((r) => r.given ?? r.url) } }, (x) => arr(x.jobs).length * SEARCH);
+    const { d, stop, lost } = await paid(o, "still open", some.length * SEARCH, { provider: "hirebase", capability: "jobs/lookup", options: { urls: some.map((r) => r.given ?? r.url) } }, "hirebase");
     if (d) {
       const live = new Map(arr(d.jobs).map((j) => [`h:${str(j._id)}`, j.expired !== true]));
       const gone = new Set((Array.isArray(d.not_found) ? d.not_found : []).map((x) => tidyLink(typeof x === "string" ? x : obj(x).url)));
       for (const r of some) {
-        if (live.get(r.id)) r.openAt = at;
+        if (live.get(r.id)) yes(r);
         else if (live.has(r.id) || gone.has(tidyLink(r.given ?? r.url))) (delete shelf[r.id], out.closed++);
-        else out.unanswered++;
+        else (r.unsaid ??= at), out.unanswered++;
       }
     } else out.unanswered += some.length;
     await o.store.save();
-    if (stop) break;
+    if (stop || lost) break;
   }
   out.unanswered += ask.length;
   return out;
@@ -273,7 +289,7 @@ function shelver(o: WideOpts, now: number, off: OffBoards, report: Pick<WideRepo
   const at = new Date(now).toISOString();
   const { d } = o.store;
   const first = o.store.first;
-  return (r: ShelfRow): void => {
+  return (r: ShelfRow, firstRead = false): void => {
     report.given[r.by]++;
     const had = d.shelf[r.id];
     const why = rowSkip(r) ?? (r.postedAt && now - Date.parse(r.postedAt) > STALE_DAYS * DAY ? "older than 60 days" : null) ?? (off.link(r.url) ? "board switched off" : null);
@@ -282,46 +298,59 @@ function shelver(o: WideOpts, now: number, off: OffBoards, report: Pick<WideRepo
       delete d.shelf[r.id];
       return;
     }
-    if (had) Object.assign(had, { openAt: at, url: r.url, q: r.q ?? had.q, ...(r.given ? { given: r.given } : {}), ...(r.salary ? { salary: r.salary } : {}) }, r.full ? { text: r.text } : {});
-    else d.shelf[r.id] = { ...r, ...(first || (r.postedAt && now - Date.parse(r.postedAt) > NEW_DAYS * DAY) ? { backlog: true as const } : {}) };
+    if (had) Object.assign(had, { openAt: at, url: r.url, q: r.q ?? had.q, ...(r.given ? { given: r.given } : {}), ...(r.salary ? { salary: r.salary } : {}) }, r.full ? { text: r.text } : {}), delete had.unsaid;
+    else d.shelf[r.id] = { ...r, ...(first || (r.postedAt ? now - Date.parse(r.postedAt) > NEW_DAYS * DAY : firstRead) ? { backlog: true as const } : {}) };
   };
 }
 
 /** Both of Hirebase's searches, newest first, for the days since each was last read. `keep`: credits left for what comes after. */
-async function askHirebase(o: WideOpts, now: number, shelve: (r: ShelfRow) => void, report: Pick<WideReport, "given" | "dropped" | "short">, keep: number): Promise<{ answered: boolean; stop: boolean }> {
+async function askHirebase(o: WideOpts, now: number, shelve: (r: ShelfRow, firstRead?: boolean) => void, report: Pick<WideReport, "given" | "dropped" | "short">, keep: number): Promise<{ answered: boolean; stop: boolean }> {
   const { store } = o;
   const { d } = store;
   const at = new Date(now).toISOString();
-  const hold = HIREBASE_PAGE * SEARCH;
+  // On a day with little left, smaller pages: both searches are read, newest first, sooner than one of them twice.
+  const size = Math.max(5, Math.min(HIREBASE_PAGE, Math.floor((store.room() - keep) / SEARCH / 2)));
+  const hold = size * SEARCH;
   let answered = false;
   let stop = false;
-  for (const [name, job_titles] of [["fractional", FRACTIONAL_TITLES], ["interim", INTERIM_TITLES]] as const) {
+  const searches = ([["fractional", FRACTIONAL_TITLES], ["interim", INTERIM_TITLES]] as const).map(([name, job_titles]) => {
     const last = Date.parse(d.asked[name] ?? "");
     const days = Number.isFinite(last) ? Math.min(STALE_DAYS, Math.max(2, Math.ceil((now - last) / DAY) + 1)) : STALE_DAYS;
-    let whole = false;
-    /** The credits ran out: the older days are let go, not bought again from the top next time. */
-    let spent = false;
-    for (let page = 1; page <= 20 && !stop; page++) {
+    return { name, job_titles, days, firstRead: !Number.isFinite(last), read: 0, whole: false, broke: false, last: last || 0 };
+  });
+  // The one read longest ago goes first.
+  searches.sort((a, b) => a.last - b.last);
+  /** The credits ran out: the older days are let go, not bought again from the top next time. */
+  let spent = false;
+  // A page of each in turn: a long list of the one never leaves the other unasked.
+  for (let page = 1; page <= 20 && !stop && !spent; page++) {
+    for (const s of searches) {
+      if (s.whole || s.broke || stop || spent) continue;
       if (store.room() < hold + keep) {
-        spent = page > 1;
+        spent = true;
         break;
       }
-      const r = await paid(o, "hirebase", hold, { provider: "hirebase", capability: "jobs/search", options: { job_titles, geo_locations: [{ country: COUNTRY }], days_ago: days, sort_by: "date_posted", limit: HIREBASE_PAGE, page } }, (x) => arr(x.jobs).length * SEARCH);
+      const r = await paid(o, "hirebase", hold, { provider: "hirebase", capability: "jobs/search", options: { job_titles: s.job_titles, geo_locations: [{ country: COUNTRY }], days_ago: s.days, sort_by: "date_posted", limit: size, page } }, "hirebase");
       stop = r.stop;
-      if (!r.d || !Array.isArray(r.d.jobs)) break;
+      if (!r.d || !Array.isArray(r.d.jobs)) {
+        s.broke = true;
+        continue;
+      }
       answered = true;
+      s.read = page;
       for (const j of arr(r.d.jobs)) {
         const row = hirebaseRow(j, at);
-        if (row) shelve(row);
+        if (row) shelve(row, s.firstRead);
         else (report.given.hirebase++, (report.dropped["not readable"] = (report.dropped["not readable"] ?? 0) + 1));
       }
+      s.whole = page >= (Number(r.d.total_pages) || 1);
       await store.save();
-      whole = page >= (Number(r.d.total_pages) || 1);
-      if (whole) break;
     }
+  }
+  for (const s of searches) {
     // Read to its end, or it is asked for the same days again next time.
-    if (whole || spent) d.asked[name] = at;
-    if (!whole) report.short.push(`hirebase ${name}`);
+    if (s.whole || (spent && s.read > 0 && !s.broke)) d.asked[s.name] = at;
+    if (!s.whole) report.short.push(`hirebase ${s.name}`);
   }
   return { answered, stop };
 }
@@ -345,6 +374,7 @@ export async function readWide(o: WideOpts): Promise<{ jobs: Record<ShelfRow["by
   const now = o.now ?? Date.now();
   const at = new Date(now).toISOString();
   const off = o.off ?? offBoards();
+  o.lost ??= new Set();
   const { store } = o;
   const { d } = store;
   const first = store.first;
@@ -354,9 +384,11 @@ export async function readWide(o: WideOpts): Promise<{ jobs: Record<ShelfRow["by
   const drop = (why: string) => void (report.dropped[why] = (report.dropped[why] ?? 0) + 1);
   const shelve = shelver(o, now, off, report, drop);
   let stop = false;
+  /** Held back for Indeed when Hirebase is asked first. */
+  const keep = off.source("indeed") ? 0 : first ? KEEP_FIRST : KEEP;
 
   if (!off.source("hirebase")) {
-    const got = await askHirebase(o, now, shelve, report, off.source("indeed") ? 0 : first ? KEEP_FIRST : KEEP);
+    const got = await askHirebase(o, now, shelve, report, keep);
     stop ||= got.stop;
     if (!got.answered) failed.hirebase = "no search answered";
   }
@@ -364,7 +396,7 @@ export async function readWide(o: WideOpts): Promise<{ jobs: Record<ShelfRow["by
     let answered = 0;
     for (const [q, s] of INDEED_SEARCHES.entries()) {
       if (stop) break;
-      const r = await paid(o, "indeed", INDEED, { provider: "indeed-com", capability: "jobs/search", options: { ...s, country: "US", posted_within_days: 30, limit: PAGE, include_attributes: false, sort: "date" } }, () => INDEED);
+      const r = await paid(o, "indeed", INDEED, { provider: "indeed-com", capability: "jobs/search", options: { ...s, country: "US", posted_within_days: 30, limit: PAGE, include_attributes: false, sort: "date" } }, "indeed");
       stop ||= r.stop && store.room() >= INDEED;
       if (!r.d || !Array.isArray(r.d.jobs)) {
         report.short.push(`indeed ${s.title}`);
@@ -387,7 +419,7 @@ export async function readWide(o: WideOpts): Promise<{ jobs: Record<ShelfRow["by
   // Older ones: still open? Then whatever nobody confirmed lately, or is past 60 days, goes.
   if (!stop && !first) report.recheck = await recheckShelf({ ...o, now });
   for (const r of Object.values(d.shelf))
-    if (now - Date.parse(r.openAt) > (noLinkRow(r) ? NO_LINK_DAYS : OPEN_DAYS) * DAY || (r.postedAt && now - Date.parse(r.postedAt) > STALE_DAYS * DAY) || off.source(r.by) || rowSkip(r)) delete d.shelf[r.id];
+    if ((r.unsaid && now - Date.parse(r.openAt) > (noLinkRow(r) ? NO_LINK_DAYS : OPEN_DAYS) * DAY) || now - Date.parse(r.postedAt ?? r.foundAt) > STALE_DAYS * DAY || off.source(r.by) || rowSkip(r)) delete d.shelf[r.id];
 
   // Its employer's own name, where the posting says a job site filed it under a similar company's.
   const rename = (r: ShelfRow) => {
@@ -406,7 +438,7 @@ export async function readWide(o: WideOpts): Promise<{ jobs: Record<ShelfRow["by
     const copy = twins(r).find((x) => x.full);
     if (copy) Object.assign(r, { text: copy.text, full: true, ...(r.site || !copy.site ? {} : { site: copy.site }) });
     else if (!stop) {
-      const got = await paid(o, "indeed text", INDEED, { provider: "indeed-com", capability: "jobs/job", options: { job_key: r.id.slice(2), country: "US" } }, () => INDEED);
+      const got = await paid(o, "indeed text", INDEED, { provider: "indeed-com", capability: "jobs/job", options: { job_key: r.id.slice(2), country: "US" } }, "indeed");
       stop ||= got.stop && store.room() >= INDEED;
       if (got.d?.expired === true) delete d.shelf[r.id];
       else if (got.d && str(got.d.description_text)) Object.assign(r, { text: words(got.d.description_text), full: true }), rename(r);
@@ -438,7 +470,7 @@ export async function readWide(o: WideOpts): Promise<{ jobs: Record<ShelfRow["by
   }, Date.now() + 240_000);
 
   // A company the supplier calls a recruiter on one posting is one on all.
-  const agencies = new Set(rows.filter((r) => r.recruiter && !ownSeat(r.company, r.text)).map((r) => companyKey(r.company)));
+  const agencies = new Set(rows.filter((r) => agencyRow(r) && !ownSeat(r.company, r.text)).map((r) => companyKey(r.company)));
   const jobs: Record<ShelfRow["by"], ScanRawJob[]> = { hirebase: [], indeed: [] };
   // A recruiter's copy of a role the employer lists itself: the employer's is the one kept, unless only the recruiter's has a link.
   const listed = (r: ShelfRow) => {
@@ -454,8 +486,9 @@ export async function readWide(o: WideOpts): Promise<{ jobs: Record<ShelfRow["by
       report.kept[r.by]++;
     }
   }
-  // The first run is over once both of Hirebase's searches were read; until then what is left of its larger allowance stands.
-  if (!d.firstDone && (Object.keys(d.asked).length >= 2 || off.source("hirebase"))) d.firstDone = at;
+  // The first run is over once both of Hirebase's searches were read, or what is left of its larger allowance can't pay for
+  // another page: it never fills up again, so waiting on it would end the searches for good.
+  if (!d.firstDone && (Object.keys(d.asked).length >= 2 || off.source("hirebase") || store.room() < HIREBASE_PAGE * SEARCH + keep)) d.firstDone = at;
   await store.save();
   report.credits = d.monthUsed - before;
   return { jobs, failed, report };

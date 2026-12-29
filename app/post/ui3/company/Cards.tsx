@@ -18,6 +18,7 @@ import { checkedWords } from "@/lib/provenance";
 import type { RadarRow } from "@/lib/radar/types";
 import { leaderOfRec, whoLeadsAsk } from "@/lib/read/leaderStatus";
 import { rolesOf, type RoleLine } from "@/lib/read/theRead";
+import { listsLine } from "@/lib/oppKind";
 import { evidenceSoonNow } from "@/lib/soon";
 import { fieldDef } from "@/lib/tableFields";
 import { shortDay } from "@/lib/pipeline";
@@ -81,7 +82,8 @@ export function WhyNow({ i, record, radar: seen, roles: open, fn, onLocked }: { 
   const named = i.c.hidden ? i.c.shownName ?? null : i.c.name;
   const name = named ?? "This company";
   const list = all ? roles : firstOf(roles, ROLES_SHOWN);
-  const head = won ? `${name} posted a new role: ${roles[0].title}.` : reason ? withName(reason.line, named) : `${name} is hiring ${/^[aeiou]/i.test(roles[0].title) ? "an" : "a"} ${roles[0].title}.`;
+  const top = roles[0];
+  const head = reason ? withName(reason.line, named) : top.whom ? listsLine(name, top.title, top.whom) : won ? `${name} posted a new role: ${top.title}.` : `${name} is hiring ${/^[aeiou]/i.test(top.title) ? "an" : "a"} ${top.title}.`;
   // One role the headline already names: its day and its link, never its title again.
   const single = roles.length === 1 && head.toLowerCase().includes(roles[0].title.toLowerCase());
   const see = (r: RoleLine) =>

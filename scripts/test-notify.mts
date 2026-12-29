@@ -438,6 +438,13 @@ async function main() {
   await t.applyScan({ roles: [...found.roles, role("Echo Energy", "Fractional Head of Marketing", "Marketing")], sources: [{ source: "board", fetched: 5, matched: 5 }] });
   await settle();
   check("a scan that opens nothing sends nothing", outbox.length === 0, outbox.map(textOf));
+  clear();
+  skew += 16 * MIN;
+  const via = { ...role("Copperleaf Talent", "Interim CMO", "Marketing", "copperleaf.example"), kind: "via", poster: "staffing", kindWhy: "The posting says it is on behalf of a client" };
+  await t.applyScan({ roles: [...found.roles, role("Echo Energy", "Fractional Head of Marketing", "Marketing"), via], sources: [{ source: "board", fetched: 6, matched: 6 }] });
+  await settle();
+  const rec = to(SLACK).map((x) => JSON.stringify(x.body));
+  check("a recruiter's role for a client is never said to be at the recruiter", rec.length === 1 && /Fractional Marketing role, for a client/.test(rec[0]) && !/ at Copperleaf| at a [^"]*company| at a locked/.test(rec[0]), rec);
 
   /* ---------- other tools ---------- */
   console.log("\nOther tools");

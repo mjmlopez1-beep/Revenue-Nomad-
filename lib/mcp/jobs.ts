@@ -27,10 +27,10 @@ import { z } from "zod";
 import { FUNCTIONS, RN_EMPLOYEES, RN_INDUSTRIES, RN_REVENUE } from "../tableFields";
 import { CONTACT_SAY } from "../priceWords";
 import { clayPersonPlace, connectorState, loadSeed, loadState, memberOwnPubIds, voiceOf } from "../table";
-import { companyHiring } from "../oppKind";
+import { companyHiring, forWhom } from "../oppKind";
 import { crystalFits, fitParts, icpIsBlank, ICP_KEYS } from "../idealClient";
 import type { Icp, IcpKey } from "../tableTypes";
-import { coFitFacts, shown, isDemandRole, isOpenRole, type CoInfo } from "@/app/post/model";
+import { coFitFacts, shown, isDemandRole, isHiringRole, isOpenRole, type CoInfo } from "@/app/post/model";
 import { recipientEmail } from "@/app/post/recipientModel";
 import { draftNote, gmailLink, noteFacts, peerDraft, type NoteFacts } from "../moveNote";
 import { companyStory, peerTieOf, pickRecipient } from "../outreachStory";
@@ -81,10 +81,12 @@ export function prepQuestions(i: CoInfo, fn: string | null): string[] {
     const what = shown(ended.cells.role) ?? (shown(ended.cells.function) ? `fractional ${shown(ended.cells.function)} seat` : "fractional seat");
     out.push(`Your ${what} ended${shown(ended.cells.end) && shown(ended.cells.end) !== "Ongoing" ? ` in ${shown(ended.cells.end)}` : ""}. What worked, and what would you want done differently this time?`);
   }
-  const open = i.engs.filter(isDemandRole)[0];
+  const open = i.engs.find(isHiringRole) ?? i.engs.find(isDemandRole);
   if (open) {
     const title = shown(open.cells.role) ? `${shown(open.cells.role)} role` : shown(open.cells.function) ? `${shown(open.cells.function)} role` : "role";
-    out.push(`You have an open ${title}${open.openedAt || open.opened ? ` listed ${day(open.openedAt ?? open.opened)}` : ""}. What has to be true by day 90 for that hire to be a win?`);
+    const whom = forWhom(open.kind);
+    if (whom) out.push(`You list ${/^[aeiou]/i.test(title) ? "an" : "a"} ${title} for ${whom}. What does the client need done by day 90, and who there decides?`);
+    else out.push(`You have an open ${title}${open.openedAt || open.opened ? ` listed ${day(open.openedAt ?? open.opened)}` : ""}. What has to be true by day 90 for that hire to be a win?`);
   }
   const others = fn ? i.fnState.hired.filter((f) => f !== fn) : i.fnState.hired;
   if (others.length && fn && !i.fnState.hired.includes(fn)) out.push(`You have brought in fractional ${others.slice(0, 2).join(" and ")} help. How is that going, and who owns ${fn} today?`);
@@ -309,7 +311,7 @@ export async function draftOutreach(ctx: T.Ctx, a: { person_id?: string; company
   const nameCell = p?.cells.name;
   const full = nameCell?.s === "value" ? nameCell.v : bySeat ? (shown(bySeat.e.cells.operator) ?? null) : null;
   const myFull = me.name;
-  const open = i.engs.filter(isDemandRole)[0];
+  const open = i.engs.find(isHiringRole) ?? i.engs.find(isDemandRole);
   const fn = me.function;
   // Someone in the member's own network (their LinkedIn connections or contacts file, matched to this record): the one warm
   // note the app drafts to them (lib/moveNote.ts, lib/warmNote.ts), from facts on file only. Never someone from their Google
@@ -334,7 +336,7 @@ export async function draftOutreach(ctx: T.Ctx, a: { person_id?: string; company
       known: { name: k.name, title: k.title, email: k.email, warmth: k.warmth, last: k.last, why: k.why, google: false, dm: calledDecider(k.title, fn, i.c.name, sizeOnFile(i.c)), warm: tieOf(k), src: [...k.src], profile: k.profile, record: k.record },
       record: null,
       email: null,
-      role: open && shown(open.cells.role) ? { seatId: open.id, title: shown(open.cells.role)! } : null,
+      role: open && isHiringRole(open) && shown(open.cells.role) ? { seatId: open.id, title: shown(open.cells.role)! } : null,
       recent: kv && "recent" in kv ? (kv.recent ?? null) : null,
       story: companyStory(i.c, null, fn, Date.now(), { proof: me.proof ?? null }),
     });
@@ -469,7 +471,7 @@ export async function weeklyChanges(ctx: T.Ctx): Promise<T.ToolOut> {
         company_id: i.c.id,
         company: nameOf(i),
         ...(i.c.hidden ? { about: i.teaser || factsLine(i) } : {}),
-        what: `${opened ? "New open role" : "Role closed"}: ${shown(e.cells.role) ?? shown(e.cells.function) ?? "a fractional role"}`,
+        what: `${opened ? "New open role" : "Role closed"}${forWhom(e.kind) ? ` for ${forWhom(e.kind)}` : ""}: ${shown(e.cells.role) ?? shown(e.cells.function) ?? "a fractional role"}`,
         from: followed ? "A company you follow" : `Your saved search ${lists.slice(0, 2).join(", ")}`,
       });
     }

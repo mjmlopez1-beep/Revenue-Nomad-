@@ -124,6 +124,10 @@ const PUBLIC = /\b(?:police|sheriff|reentry|fire (?:chief|department|marshal)|ci
 /** A service or a line of business that uses these words, not a person's seat. */
 const NOT_A_SEAT = /\b(?:ocio|outsourced (?:cio|chief investment|investment|accounting|bookkeeping|sales (?:rep|agent)|services|crm|it (?:services|support))|(?:cfo|cmo|coo|cto|cro|ciso|cio|chro|c-?suite|executive) (?:services|solutions|practice|advisory services)|talent (?:pool|community|network|pipeline)|general application|future (?:openings?|opportunit\w*)|expression of interest|webinar|workshop|course|certificat(?:e|ion) program)\b/i;
 
+/** The word is about something else than the seat: small motors, a quarter's accounts, or the line of business a permanent leader runs. */
+const OTHER_SENSE =
+  /\bfractional[- ](?:horse ?power|hp|motors?|distillation|crystalli[sz]ation|laser|reserve|dosing|flow|derivatives?|units?|cores?)\b|\binterim (?:(?:condensed |consolidated |unaudited )*financials?(?: (?:statements?|reports?|reviews?|results))?(?=\s*(?:$|[,)|/&-]|and\b))|(?:condensed |consolidated |unaudited )*financial (?:statements?|reports?|results|reviews?)|statements?|(?:reporting )?periods?|results|audits|reviews|storage|fixation)\b|\b(?:director|head|vp|vice president|manager|leader|president|chief|officer|lead|partner)[, -]+(?:of|for)(?: the| our)? (?:fractional|interim)\b/i;
+
 /** The seat's own work is an office function every company has: kept at a hospital, a school, a city or a church too. */
 const OFFICE =
   /\b(?:cfo|cto|cio|ciso|cmo|cro|coo|chro|cpo|clo|ceo|chief (?:financial|finance|technology|information|digital|data|security|marketing|revenue|growth|commercial|operating|operations|people|human resources|hr|legal|product|executive|development|strategy|administrative|business|accounting|compliance|of staff|customer|communications?|brand|ai|transformation|talent|experience)|finance|financial|accounting|controller|comptroller|treasur(?:y|er)|budget|payroll|audit|fp&a|human resources|hr|people|talent|information technology|information security|it|cyber\w*|technology|data|software|engineering|marketing|communications?|sales|revenue|growth|business development|partnerships?|product|legal|general counsel|counsel|compliance|procurement|supply chain|development|advancement|fundrais\w*|operations|administrat(?:ion|ive)|executive director|program officer|programs|business services|labor relations|employee relations|applications|president|strategy|transformation|customer success)\b/i;
@@ -143,7 +147,7 @@ export function wideScreen(x: { title: string; company?: string | null }): WideS
   // The place and the shift, in brackets or after the last bar, are not the seat.
   const title = raw.replace(/\([^)]*\)/g, " ").trim() || raw;
   const company = plain(x.company ?? "");
-  if (NOT_A_SEAT.test(raw)) return "product or page, not a job";
+  if (NOT_A_SEAT.test(raw) || OTHER_SENSE.test(raw)) return "product or page, not a job";
   if (SHARE.test(raw) || /\b(?:air(?:share|craft|ways|lines?|charter)|jets?|aviation|vacat\w+|timeshare)\b/i.test(company)) return "jet or property share";
   const firm = OFFICE_FIRM.test(raw);
   if (NEVER.test(raw)) return "another trade";
@@ -272,8 +276,41 @@ export function otherEmployer(company: string, text: unknown): string | null {
   }
   return null;
 }
-/** The posting puts the work in another country. */
-export const abroad = (text: unknown): boolean => /\blocation:[^.\n]{0,80}\b(?:ireland|uk|united kingdom|england|scotland|india|philippines|pakistan|nigeria|south africa|australia|germany|france|spain|dubai|uae|singapore)\b/i.test(plain(String(text ?? "")).replace(/\*/g, "").slice(0, 400)) && !/\b(?:u\.?s\.?a?|united states)\b/i.test(plain(String(text ?? "")).slice(0, 400));
+const STATES = "Alabama|Alaska|Arizona|Arkansas|California|Colorado|Connecticut|Delaware|Florida|Georgia|Hawaii|Idaho|Illinois|Indiana|Iowa|Kansas|Kentucky|Louisiana|Maine|Maryland|Massachusetts|Michigan|Minnesota|Mississippi|Missouri|Montana|Nebraska|Nevada|New Hampshire|New Jersey|New Mexico|New York|North Carolina|North Dakota|Ohio|Oklahoma|Oregon|Pennsylvania|Rhode Island|South Carolina|South Dakota|Tennessee|Texas|Utah|Vermont|Virginia|Washington|West Virginia|Wisconsin|Wyoming";
+const STATE_CODES = "A[KLRZ]|C[OT]|D[CE]|FL|GA|HI|I[ADLN]|K[SY]|LA|M[ADEINOST]|N[CDEHJMVY]|O[HKR]|PA|RI|S[CD]|T[NX]|UT|V[AT]|W[AIVY]";
+const ELSEWHERE =
+  "Canada|Toronto|Vancouver|Montr[e\u00e9]al|Ottawa|Calgary|Edmonton|Winnipeg|Mississauga|Qu[e\u00e9]bec|Ontario|British Columbia|Alberta|Manitoba|Saskatchewan|Nova Scotia|New Brunswick|" +
+  "Mexico City|Mexico|Guadalajara|Monterrey|Tijuana|Brazil|S[a\u00e3]o Paulo|Argentina|Buenos Aires|Colombia|Bogot[a\u00e1]|Chile|Peru|Costa Rica|" +
+  "Ireland|Dublin|U\\.?K\\.?|United Kingdom|Great Britain|England|Scotland|Wales|London|Germany|Berlin|Munich|Frankfurt|Hamburg|France|Paris|Spain|Madrid|Barcelona|Portugal|Lisbon|Italy|Milan|Netherlands|Amsterdam|Belgium|Brussels|Switzerland|Zurich|Austria|Vienna|Poland|Warsaw|Sweden|Stockholm|Norway|Oslo|Denmark|Copenhagen|Finland|Helsinki|Romania|Czech Republic|Ukraine|Greece|Turkey|" +
+  "India|Bangalore|Bengaluru|Mumbai|Hyderabad|New Delhi|Pakistan|Philippines|Manila|Singapore|Malaysia|Indonesia|Vietnam|Thailand|Japan|Tokyo|South Korea|China|Shanghai|Hong Kong|Australia|Sydney|Melbourne|New Zealand|Auckland|" +
+  "Dubai|Abu Dhabi|UAE|United Arab Emirates|Saudi Arabia|Riyadh|Qatar|Israel|Tel Aviv|Egypt|Nigeria|Lagos|Kenya|Nairobi|Ghana|South Africa|Johannesburg|Cape Town";
+/** A place in another country, and not the American town of that name ("Vancouver, WA", "London, Kentucky", "Ontario, CA", "New Mexico"). */
+const FOREIGN = new RegExp(`(?<!New )(?<![\\w.-])(?:(?:Ontario|Dublin|Melbourne),? (?:CA|California)\\b|(${ELSEWHERE})(?![\\w-])(?!,? (?:${STATES}|(?:${STATE_CODES})\\b)))`, "g");
+const IN_US = /\b(?:U\.S\.A?|USA?|United States|America|Americas|North America|New Mexico)\b/;
+const elsewhere = (s: string): boolean => [...s.matchAll(FOREIGN)].some((m) => !!m[1]);
+/** A posting's place, as its supplier gives it, is in another country and none of it here. */
+export const abroadPlace = (place: unknown): boolean => {
+  const s = plain(String(place ?? ""));
+  return elsewhere(s) && !IN_US.test(s) && !new RegExp(`, (?:${STATES}|${STATE_CODES}|CA)\\b(?!, Canada)`).test(s.replace(/\b(?:Toronto|Vancouver|Montreal|Ottawa|Calgary), CA\b/g, "$&nada"));
+};
+/** The title ends with where the work is ("Interim CFO - Toronto", "Fractional CMO (London)"): never a word inside it ("Interim Canada Counsel"). */
+export const abroadTitle = (title: unknown): boolean => {
+  const s = plain(String(title ?? ""));
+  if (IN_US.test(s)) return false;
+  const tail = /(?:\(([^()]*)\)?|\s[-\u2013\u2014|]\s*([^-\u2013\u2014|()]*)|,\s*([^,()]*(?:, ?[A-Za-z. ]+)?))\s*$/.exec(s);
+  const at = (tail?.[1] ?? tail?.[2] ?? tail?.[3] ?? "").replace(/\b(?:remote|hybrid|on-?site|based|in|only|office)\b/gi, " ").replace(/^[\s,/]+|[\s,/]+$/g, "");
+  // Nothing but the place: "(EMEA and Canada expansion)" is what the job covers.
+  return !!at && at.split(/\s*[,/]\s*/).length <= 3 && elsewhere(at) && at.split(/\s*[,/]\s*/)[0].replace(FOREIGN, "").trim() === "";
+};
+/** The posting itself puts the work in another country: its "Location:" line, or "this role is based in Toronto". */
+export const abroad = (text: unknown): boolean => {
+  const t = plain(String(text ?? "")).replace(/\*/g, "");
+  if (IN_US.test(t.slice(0, 400))) return false;
+  const line = /\blocation:\s*([^.\n]{0,80})/i.exec(t.slice(0, 400))?.[1] ?? "";
+  if (line && elsewhere(line)) return true;
+  const based = /\b(?:role|position|job|assignment|engagement|candidates?|you) (?:is|are|will be|must be|should be)(?: (?:fully|a|an))? ?(?:remote,? |hybrid,? |on-?site,? )?(?:role )?(?:based|located|on-?site|resident|hybrid) (?:in|at|from)(?: our)?([^.;\n]{0,50})/gi;
+  return [...t.slice(0, 3_000).matchAll(based)].some((m) => elsewhere(m[1]) && !IN_US.test(m[1]));
+};
 
 /* ---------- whose seat it is ---------- */
 

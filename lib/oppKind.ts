@@ -85,6 +85,74 @@ export const KNOWN_STAFFING: { name: string; site?: string }[] = [
   { name: "Hollister Staffing" },
   { name: "Aquent", site: "aquent.com" },
   { name: "Creative Circle", site: "creativecircle.com" },
+  // The big ones a job board does not mark as recruiters (Indeed marks none).
+  { name: "LHH", site: "lhh.com" },
+  { name: "Lee Hecht Harrison" },
+  { name: "Aston Carter", site: "astoncarter.com" },
+  { name: "Accountemps", site: "accountemps.com" },
+  { name: "OfficeTeam" },
+  { name: "Robert Half Management Resources" },
+  { name: "Robert Half Finance & Accounting" },
+  { name: "The Adecco Group", site: "adeccogroup.com" },
+  { name: "Akkodis", site: "akkodis.com" },
+  { name: "Allegis Group", site: "allegisgroup.com" },
+  { name: "Actalent", site: "actalentservices.com" },
+  { name: "Major, Lindsey & Africa", site: "mlaglobal.com" },
+  { name: "Manpower", site: "manpower.com" },
+  { name: "Experis", site: "experis.com" },
+  { name: "Jefferson Wells", site: "jeffersonwells.com" },
+  { name: "Kelly Services US", site: "kellyservices.us" },
+  { name: "Spherion", site: "spherion.com" },
+  { name: "Randstad USA", site: "randstadusa.com" },
+  { name: "Randstad Digital" },
+  { name: "Tatum by Randstad", site: "tatum-us.com" },
+  { name: "Ajilon", site: "ajilon.com" },
+  { name: "Accounting Principals", site: "accountingprincipals.com" },
+  { name: "Parker + Lynch", site: "parkerlynch.com" },
+  { name: "The Mergis Group" },
+  { name: "Addison Group", site: "addisongroup.com" },
+  { name: "Beacon Hill Staffing Group", site: "beaconhillstaffing.com" },
+  { name: "Beacon Hill Solutions Group", site: "bhsg.com" },
+  { name: "Ledgent" },
+  { name: "Roth Staffing", site: "rothstaffing.com" },
+  { name: "Volt Workforce Solutions", site: "volt.com" },
+  { name: "Apex Systems", site: "apexsystems.com" },
+  { name: "The Judge Group", site: "judge.com" },
+  { name: "Judge Group" },
+  { name: "Motion Recruitment", site: "motionrecruitment.com" },
+  { name: "Jobot", site: "jobot.com" },
+  { name: "CyberCoders", site: "cybercoders.com" },
+  { name: "Express Employment Professionals", site: "expresspros.com" },
+  { name: "PrideStaff", site: "pridestaff.com" },
+  { name: "AppleOne", site: "appleone.com" },
+  { name: "LaSalle Network", site: "thelasallenetwork.com" },
+  { name: "Solomon Page", site: "solomonpage.com" },
+  { name: "Highspring", site: "highspring.com" },
+  { name: "Creative Financial Staffing", site: "cfstaffing.com" },
+  { name: "Robert Walters", site: "robertwalters.com" },
+  { name: "Page Executive", site: "pageexecutive.com" },
+  { name: "PageGroup", site: "page.com" },
+  { name: "Harvey Nash", site: "harveynash.com" },
+  { name: "Nigel Frank International", site: "nigelfrank.com" },
+  { name: "Collabera", site: "collabera.com" },
+  { name: "Artech", site: "artech.com" },
+  { name: "Mastech Digital", site: "mastechdigital.com" },
+  { name: "TalentBurst", site: "talentburst.com" },
+  { name: "Russell Reynolds Associates", site: "russellreynolds.com" },
+  { name: "Spencer Stuart", site: "spencerstuart.com" },
+  { name: "Egon Zehnder", site: "egonzehnder.com" },
+  { name: "DHR Global", site: "dhrglobal.com" },
+  { name: "WittKieffer", site: "wittkieffer.com" },
+  { name: "Witt/Kieffer" },
+  { name: "B.E. Smith", site: "besmith.com" },
+  { name: "AMN Healthcare", site: "amnhealthcare.com" },
+  { name: "Boyden", site: "boyden.com" },
+  { name: "Odgers Berndtson", site: "odgersberndtson.com" },
+  { name: "Diversified Search Group", site: "diversifiedsearchgroup.com" },
+  { name: "ZRG Partners", site: "zrgpartners.com" },
+  { name: "Isaacson, Miller", site: "imsearch.com" },
+  { name: "Stanton Chase", site: "stantonchase.com" },
+  { name: "Daversa Partners", site: "daversapartners.com" },
 ];
 export const KNOWN_MARKETPLACES: { name: string; site?: string }[] = [
   { name: "Upwork", site: "upwork.com" },
@@ -294,6 +362,21 @@ export const countsAsDemand = (kind: OppKind | null | undefined) => !kind || kin
 export const companyHiring = (kind: OppKind | null | undefined) => !kind || kind === "direct";
 /** The company the listing is filed under is not the one the role is at: a recruiter's, a staffing firm's, a talent network's. What its text says of "the company" is somebody else's. */
 export const throughAnother = (kind: OppKind | null | undefined) => kind === "via" || kind === "firm" || kind === "network" || kind === "staffing" || kind === "marketplace";
+
+/**
+ * Who such a role is for, in words: "a client" at a recruiter or a staffing firm, "another company" at the rest. Null for a
+ * company's own role. Whatever names the lister beside the role says it, so nothing reads as the lister hiring for itself
+ * (owner's coordinator, Dec 29, 2026: "Copperleaf Talent is hiring an Interim CFO" was wrong).
+ */
+export type ForWhom = "a client" | "another company";
+export const forWhom = (kind: OppKind | null | undefined): ForWhom | null => (!throughAnother(kind) ? null : kind === "via" || kind === "staffing" ? "a client" : "another company");
+/** "Copperleaf Talent lists an Interim CFO role for a client." */
+export const listsLine = (who: string, title: string, whom: ForWhom): string => {
+  const role = /\b(?:role|seat)$/i.test(title) ? title : `${title} role`;
+  return `${who} lists ${/^[aeiou]/i.test(role) ? "an" : "a"} ${role} for ${whom}.`;
+};
+/** Where the role is, in an email or an alert: "through Copperleaf Talent, for a client", or with no name at a company the member can't see. */
+export const throughWords = (name: string | null | undefined, whom: ForWhom): string => `through ${name || (whom === "a client" ? "a recruiter" : "another company's listing")}, for ${whom}`;
 
 export function groupOf(kind: OppKind | null | undefined): OppGroup {
   if (countsAsDemand(kind)) return "demand";

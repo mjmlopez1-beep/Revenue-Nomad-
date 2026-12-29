@@ -86,7 +86,7 @@ import { readOf, readWire } from "../read/theRead";
 import { closestCase, resultWords } from "../evidence/closest";
 import type { RadarRow } from "../radar/types";
 import { isFullTimeRole, roleKey } from "../matchRules";
-import { countsAsDemand, groupOf, kindLabel, networkGroupTitle } from "../oppKind";
+import { companyHiring, countsAsDemand, forWhom, groupOf, kindLabel, networkGroupTitle } from "../oppKind";
 import { seatGoing, seatUndated } from "../seatNow";
 import { MORE_MOVES_LINE, buyerWhat, findBuyer, hiredWords, isBuyer, knowLine, moveWithoutPerson, type FindBuyer } from "../moves";
 import { decidesFor, sizeOnFile } from "../decidesTitle";
@@ -444,7 +444,7 @@ export function seatOut(e: EngagementRec, i: CoInfo, mv: MemberView, base = publ
   return {
     id: e.id,
     // Open by the one rule (lib/openNow.ts); a posting still on file that is not open now says so, never "Open role".
-    ...(isDemandRole(e) ? { open_role: true } : {}),
+    ...(isDemandRole(e) ? { open_role: true, ...(forWhom(e.kind) ? { listed_for: `${forWhom(e.kind)}, never this company's own hire` } : {}) } : {}),
     ...(e.yours ? { yours: true } : {}),
     ...facts,
     ...creditOf(facts.posting),
@@ -976,7 +976,7 @@ export function roleOut(i: CoInfo, e: EngagementRec, mv?: MemberView): ToolOut {
     ...creditOf(facts.posting),
     // What kind of opportunity it is when not a direct client's (lib/oppKind.ts): "Through {intermediary}" on a confirmed
     // engagement, else the network, firm, marketplace or staffing firm that posted it. Added fields only.
-    ...(e.kind ? { kind: e.kind, kind_label: kindLabel(e.kind, i.c.hidden ? null : e.through), counts_as_hiring: countsAsDemand(e.kind), ...(e.kindWhy ? { kind_reason: e.kindWhy } : {}) } : {}),
+    ...(e.kind ? { kind: e.kind, kind_label: kindLabel(e.kind, i.c.hidden ? null : e.through), counts_as_hiring: companyHiring(e.kind), ...(e.kindWhy ? { kind_reason: e.kindWhy } : {}) } : {}),
     ...(e.opened ? { listed_since: dayOfIso(e.openedAt ?? e.opened) } : {}),
     ...(e.posted ? { posted: e.posted } : {}),
     ...(e.unseen ? { note: "Not seen in the last scan of its job board, so it may have closed." } : {}),

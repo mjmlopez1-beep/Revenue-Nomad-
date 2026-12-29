@@ -114,7 +114,29 @@ export function creditsOf(top: Record<string, unknown> | null, r: Record<string,
   return said ?? (hit ? price : 0);
 }
 
-export type Called = { ok: true; top: Record<string, unknown>; r: Record<string, unknown> } | { ok: false; out: LookupOutcome };
+/**
+ * What a paid call is known to have cost. `said`: the credits its answer states. `refused`: it was plainly turned down before
+ * any work (401, 402, 403, 429, or a code that says the same), so it cost nothing. `lost`: no answer that can be read came
+ * back, so nobody knows. A caller that sets credits aside puts them back only for the first two.
+ */
+export interface Cost {
+  said?: number;
+  refused?: true;
+  lost?: true;
+}
+/** The credits an answer states, wherever it states them; undefined when it does not. */
+function saidOf(...places: (Record<string, unknown> | null | undefined)[]): number | undefined {
+  for (const p of places) for (const k of ["creditsUsed", "creditsCost"]) {
+    const n = num(p?.[k]) ?? num(obj(p?.metadata)?.[k]);
+    if (n !== null) return n;
+  }
+  return undefined;
+}
+/** The credits to count for a call `held` credits were set aside for. */
+export const realCost = (c: Cost, held: number): number => c.said ?? (c.refused ? 0 : held);
+const REFUSED = new Set([401, 402, 403, 429]);
+
+export type Called = ({ ok: true; top: Record<string, unknown>; r: Record<string, unknown> } | { ok: false; out: LookupOutcome }) & { cost: Cost };
 
 /** One capability call through the scrape endpoint: its result, or the outcome when there is none to read (an error, a miss by code). */
 export async function callCapability(alexandria: Record<string, unknown>, o: LookupOpts, price: number): Promise<Called> {
@@ -128,30 +150,34 @@ export async function callCapability(alexandria: Record<string, unknown>, o: Loo
       signal: AbortSignal.timeout(o.timeoutMs ?? 60_000),
     });
   } catch {
-    return { ok: false, out: { s: "error", code: "network", credits: 0 } };
+    return { ok: false, out: { s: "error", code: "network", credits: 0 }, cost: { lost: true } };
   }
   const body = obj(await answerOf(res, o.maxBytes));
-  if (res.status === 402) return { ok: false, out: { s: "error", code: "key", credits: 0, spent: true } };
-  if (res.status === 401 || res.status === 403) return { ok: false, out: { s: "error", code: "key", credits: 0 } };
-  if (res.status === 429) return { ok: false, out: { s: "error", code: "rate", credits: 0 } };
-  if (!res.ok || !body) return { ok: false, out: { s: "error", code: "provider", credits: 0 } };
+  const said = saidOf(body);
+  const cost: Cost = { ...(said !== undefined ? { said } : {}), ...(REFUSED.has(res.status) ? { refused: true as const } : {}) };
+  if (res.status === 402) return { ok: false, out: { s: "error", code: "key", credits: 0, spent: true }, cost };
+  if (res.status === 401 || res.status === 403) return { ok: false, out: { s: "error", code: "key", credits: 0 }, cost };
+  if (res.status === 429) return { ok: false, out: { s: "error", code: "rate", credits: 0 }, cost };
+  if (!res.ok || !body) return { ok: false, out: { s: "error", code: "provider", credits: 0 }, cost: said === undefined ? { lost: true } : cost };
   const top = obj(body.data) ?? body;
   const results = Array.isArray(top.alexandria) ? top.alexandria : null;
   const r = obj(results?.[0]);
-  if (!r) return { ok: false, out: { s: "error", code: "provider", credits: 0 } };
+  const told = saidOf(r, top, body);
+  if (told !== undefined) cost.said = told;
+  if (!r) return { ok: false, out: { s: "error", code: "provider", credits: 0 }, cost: told === undefined ? { lost: true } : cost };
   const err = r.error;
   if (err) {
     const code = String(obj(err)?.code ?? err);
-    if (/THIRD_PARTY_DATA_TERMS_REQUIRED/i.test(code)) return { ok: false, out: { s: "error", code: "terms", credits: 0 } };
-    if (/NOT_FOUND|NO_RESULT|MISS/i.test(code)) return { ok: false, out: { s: "miss", credits: creditsOf(top, r, false, price) } };
-    if (/RATE/i.test(code)) return { ok: false, out: { s: "error", code: "rate", credits: 0 } };
-    if (/AUTH|CREDIT|PAYMENT|UNAUTHORI[ZS]ED/i.test(code)) return { ok: false, out: { s: "error", code: "key", credits: 0, one: true } };
-    return { ok: false, out: { s: "error", code: "provider", credits: creditsOf(top, r, false, price) } };
+    if (/THIRD_PARTY_DATA_TERMS_REQUIRED/i.test(code)) return { ok: false, out: { s: "error", code: "terms", credits: 0 }, cost: { ...cost, refused: true } };
+    if (/NOT_FOUND|NO_RESULT|MISS/i.test(code)) return { ok: false, out: { s: "miss", credits: creditsOf(top, r, false, price) }, cost };
+    if (/RATE/i.test(code)) return { ok: false, out: { s: "error", code: "rate", credits: 0 }, cost: { ...cost, refused: true } };
+    if (/AUTH|CREDIT|PAYMENT|UNAUTHORI[ZS]ED/i.test(code)) return { ok: false, out: { s: "error", code: "key", credits: 0, one: true }, cost: { ...cost, refused: true } };
+    return { ok: false, out: { s: "error", code: "provider", credits: creditsOf(top, r, false, price) }, cost };
   }
-  return { ok: true, top, r };
+  return { ok: true, top, r, cost };
 }
 
-export type PageRead = { ok: true; status: number; url: string; text: string; credits: number } | { ok: false; code: "key" | "rate" | "provider" | "network"; credits: number; spent?: true };
+export type PageRead = ({ ok: true; status: number; url: string; text: string; credits: number } | { ok: false; code: "key" | "rate" | "provider" | "network"; credits: number; spent?: true }) & { cost: Cost };
 /**
  * One public page or feed through Firecrawl's ordinary page read, as the site sent it: its own choice of connection
  * (`proxy: "auto"`), nothing cached, no sign-in, no profile, no actions on the page. 1 credit, more when its harder read was
@@ -167,17 +193,19 @@ export async function readPage(page: string, o: LookupOpts): Promise<PageRead> {
       signal: AbortSignal.timeout(o.timeoutMs ?? 60_000),
     });
   } catch {
-    return { ok: false, code: "network", credits: 0 };
+    return { ok: false, code: "network", credits: 0, cost: { lost: true } };
   }
   const body = obj(await answerOf(res, o.maxBytes));
-  if (res.status === 402) return { ok: false, code: "key", credits: 0, spent: true };
-  if (res.status === 401 || res.status === 403) return { ok: false, code: "key", credits: 0 };
-  if (res.status === 429) return { ok: false, code: "rate", credits: 0 };
   const data = obj(body?.data);
+  const said = saidOf(data, body);
+  const cost: Cost = { ...(said !== undefined ? { said } : body ? {} : { lost: true as const }), ...(REFUSED.has(res.status) ? { refused: true as const } : {}) };
+  if (res.status === 402) return { ok: false, code: "key", credits: 0, spent: true, cost };
+  if (res.status === 401 || res.status === 403) return { ok: false, code: "key", credits: 0, cost };
+  if (res.status === 429) return { ok: false, code: "rate", credits: 0, cost };
   const meta = obj(data?.metadata);
   const credits = num(meta?.creditsUsed) ?? num(body?.creditsUsed) ?? (data ? 1 : 0);
-  if (!res.ok || !data || typeof data.rawHtml !== "string") return { ok: false, code: "provider", credits };
-  return { ok: true, status: num(meta?.statusCode) ?? 200, url: typeof meta?.url === "string" ? meta.url : page, text: data.rawHtml, credits };
+  if (!res.ok || !data || typeof data.rawHtml !== "string") return { ok: false, code: "provider", credits, cost };
+  return { ok: true, status: num(meta?.statusCode) ?? 200, url: typeof meta?.url === "string" ? meta.url : page, text: data.rawHtml, credits, cost };
 }
 
 /** The search record in a profile lookup's result, however it is wrapped. */

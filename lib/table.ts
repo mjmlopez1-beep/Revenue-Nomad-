@@ -126,7 +126,7 @@ import type {
 import { BEFORE_MAX, CLIENT_COUNTS, SIZE_NOT_ON_FILE, type ConfirmItem, type ConfirmQueue, type PlanView } from "./tableTypes";
 import type { DigestData, DigestHires, PostingCheckResult, ScanApplyResult, ScanCollectResult, ScanSourceNote, ScanSourceResult } from "./scanTypes";
 import { companyNow, listedNow, roleNow, type OpenFacts } from "./openNow";
-import { companyHiring, countsAsDemand, handName, kindNow, OPP_KINDS, throughAnother, type OppClass, type OppKind, type PosterKind } from "./oppKind";
+import { companyHiring, countsAsDemand, forWhom, handName, kindNow, OPP_KINDS, throughAnother, throughWords, type OppClass, type OppKind, type PosterKind } from "./oppKind";
 import { followsHires, hireMonth, startMs } from "./hired";
 import { messageStats, reportedMessages, unreadCount, type MessagingState, type StoredConversation } from "./messageState";
 import { emptyConnector, type ConnectorState } from "./mcp/types";
@@ -18285,7 +18285,7 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
     const keyOfUrl = new Map<string, string>();
     for (const [k, r] of Object.entries(readOf(roles))) {
       keyOfEng.set(r.engagementId, k);
-      for (const u of [r.url, ...(r.urls ?? []), r.hiddenUrl]) if (u && !keyOfUrl.has(urlKey(u))) keyOfUrl.set(urlKey(u), k);
+      for (const u of [r.url, ...(r.urls ?? []), ...(r.oldUrls ?? []), r.hiddenUrl]) if (u && !keyOfUrl.has(urlKey(u))) keyOfUrl.set(urlKey(u), k);
     }
     /** The companies this scan adds, or gives a website: met again after everything on file. */
     const newHost = new Map<string, CompanyNode>();
@@ -18357,6 +18357,21 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
         if (r.everListed) r.everListed = [...new Set([...r.everListed, ...givenBy(raw)])];
         if (seen.has(k)) continue; // the same role on two boards
         seen.add(k);
+        // Its page is gone, and only a supplier with no link to share lists it now. Not since the page went: it stays closed.
+        // Said open since: it goes on with no link, or its dead page would close it again after every scan.
+        if (!url && hiddenUrl && r.closedAt && r.closedBy === "posting-closed") {
+          if (seenAt <= r.closedAt) continue;
+          const dead = keepLinks([...(r.oldUrls ?? []), r.url, ...(r.urls ?? [])]);
+          if (dead.length) r.oldUrls = dead;
+          r.url = "";
+          delete r.urls;
+          const pk = fkey(r.engagementId, "posting");
+          const was = s.values[pk];
+          if (was && isSystem(was.by)) {
+            delete s.values[pk];
+            delete s.verifications[pk];
+          }
+        }
         r.lastSeen = seenAt < now && r.lastSeen > seenAt ? r.lastSeen : seenAt;
         r.source = source;
         const several = (r.sources?.length ?? 0) > 1;
@@ -19380,7 +19395,7 @@ export async function careerSources(opts: { feed?: FeedFetch; site?: SiteFetch; 
   const teams = new Map<string, Record<string, number>>();
   const roles = new Map<string, RawRole[]>();
   const others = new Map<string, RawRole[]>();
-  const sources = atsSources(boards, { fetch: feed, gone: (d) => gone.add(d), salesCount: (d, n) => sales.set(d, n), teamCount: (d, c) => teams.set(d, c), roles: (d, j) => roles.set(d, j), others: (d, j) => others.set(d, j) });
+  const sources = atsSources(boards, { fetch: feed, gone: (d) => gone.add(d), salesCount: (d, n) => sales.set(d, n), teamCount: (d, c) => teams.set(d, c), firstRead: (d) => jobsWide() && !!fresh[d]?.board, roles: (d, j) => roles.set(d, j), others: (d, j) => others.set(d, j) });
   const save = async () => {
     // Everything read before the change: who is on file where, and what each posting says (18,000 postings of a few pages each).
     await warmSiteNames();
@@ -19425,28 +19440,29 @@ export function runScan(
   scanFlight ??= (async () => {
     const t0 = Date.now();
     scanTriedAt = t0;
+    let wide: Awaited<ReturnType<typeof wideRun>> | null = null;
     try {
       // Tests never reach a job board, a career feed or a posting.
       const test = process.env.RN_SCAN_TEST === "1";
       let found: Awaited<ReturnType<typeof collectOpenRoles>>;
-      const wide = await wideRun(DATA_DIR, { posting: onPosting(fetchPosting) });
+      wide = await wideRun(DATA_DIR, { posting: onPosting(fetchPosting) });
       if (from.collect) found = await from.collect();
       else if (test) found = { roles: [], all: [], sources: [], seenKeys: [] };
       else {
         // The boards, and the career pages of companies on Merlin (discovered a few a run). A discovery that fails costs only those sources.
         const careers = await careerSources().catch((e) => (console.error("career feed discovery failed", e), null));
         try {
-          found = await wide.within(() => collectOpenRoles({ sources: onSources([...scanSources(), ...(careers?.sources ?? []), ...wide.sources]) }));
+          found = await wide!.within(() => collectOpenRoles({ sources: onSources([...scanSources(), ...(careers?.sources ?? []), ...wide!.sources]) }));
         } finally {
           if (careers) await careers.save().then((c) => c.tried && console.log(`career feeds: looked up ${c.tried} companies, found ${c.found}, ${c.gone} feeds gone`)).catch((e) => console.error("career feed cache not saved", e));
         }
       }
       // Every role that passed the screen, not the capped list: a role still posted must be seen to stay open.
-      const result = await applyScan({ roles: found.all, sources: found.sources, screenedOut: "screenedOut" in found ? found.screenedOut : [], stillUp: "stillUp" in found ? found.stillUp : [], unsure: "unsure" in found ? found.unsure : [] }, from.now, wide.maxNew);
+      const result = await applyScan({ roles: found.all, sources: found.sources, screenedOut: "screenedOut" in found ? found.screenedOut : [], stillUp: "stillUp" in found ? found.stillUp : [], unsure: "unsure" in found ? found.unsure : [] }, from.now, wide?.maxNew);
       // The posting check: open roles whose every posting is clearly closed close now, before the weekly email counts them.
       const postingFetch = from.fetchPosting ?? (test ? null : onPosting(fetchPosting));
       const posting = postingFetch
-        ? await wide.within(() => checkOpenPostings({ fetch: postingFetch, now: from.now, skipSeenSince: result.at })).catch((e) => (console.error("posting check failed", e), null))
+        ? await wide!.within(() => checkOpenPostings({ fetch: postingFetch, now: from.now, skipSeenSince: result.at })).catch((e) => (console.error("posting check failed", e), null))
         : null;
       if (posting) result.postingClosed = posting.closed;
       const lapsed = await closeUnconfirmed(from.now).catch((e) => (console.error("unconfirmed roles not closed", e), null));
@@ -19465,7 +19481,7 @@ export function runScan(
           `closed ${result.closed} (${result.postingClosed ?? 0} by the posting check of ${posting?.roles ?? 0} roles, ${posting?.fetches ?? 0} fetches), merged ${result.merged ?? 0}, reopened ${result.reopened}, removed ${result.removed ?? 0} (${result.removedBelowBar ?? 0} below Director outside GTM), left out below Director ${result.belowBar ?? 0}, companies added ${result.companiesAdded}, left for a later run ${result.overCap ?? 0}, ` +
           `unlocks paid back ${result.refunded ?? 0}, emails ${digests}, ${((Date.now() - t0) / 1000).toFixed(1)}s`,
       );
-      const wideSaid = wide.said();
+      const wideSaid = wide?.said();
       if (wideSaid) console.log(wideSaid);
       const read = found.sources.length - failed;
       await import("./worker/runs").then((m) => m.noteJobRun("scan", result.at, { done: found.sources.length, failed, read, got: result.opened }));
@@ -19475,6 +19491,7 @@ export function runScan(
       await import("./worker/runs").then((m) => m.noteJobRun("scan", new Date(t0).toISOString(), { done: 0, failed: 0, read: 0, stopped: "error" })).catch(() => undefined);
       throw e;
     } finally {
+      wide?.end();
       scanFlight = null;
     }
   })();
@@ -19667,13 +19684,16 @@ export async function digestList(nowIso: string | undefined, base: string, only?
         const geo = geoOf(c, s);
         const country = geo.country ? ({ "United States": "US", "United Kingdom": "UK" } as Record<string, string>)[geo.country] ?? geo.country : null;
         const hq = live(c, s, "hq");
+        const whom = forWhom(oppOf(g, e, s, tracks).kind);
         return {
           title: !title || title.length > 90 || /https?:|www\.|@/i.test(title) ? fallback : title,
           function: rfn,
-          industry: live(c, s, "industry"),
-          employees: live(c, s, "employees"),
+          // A recruiter's role for a client: said so, with none of the recruiter's own facts beside it.
+          ...(whom ? { through: throughWords(null, whom) } : {}),
+          industry: whom ? null : live(c, s, "industry"),
+          employees: whom ? null : live(c, s, "employees"),
           // The region and country, never the city: what a hidden company shows.
-          region: geo.country ? [geo.region, country].filter(Boolean).join(", ") : hq ? hqRegion(hq) || null : null,
+          region: whom ? null : geo.country ? [geo.region, country].filter(Boolean).join(", ") : hq ? hqRegion(hq) || null : null,
           listed: seen(e).slice(0, 10) || null,
           posted: tracks.get(e.id)?.postedAt?.slice(0, 10) || null,
           url: `${url}&c=${encodeURIComponent(pubId(e.companyId))}`,

@@ -3,7 +3,7 @@
  * never shown, what it may spend, and what a member is told. In process, on made-up companies and a made-up Firecrawl.
  */
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import Module, { register } from "node:module";
@@ -65,6 +65,67 @@ if (process.argv[2] === "--look") {
   process.exit(0);
 }
 
+/** Everything a member reads about one company, as text, by place: what a recruiter's role must never make of the recruiter. */
+if (process.argv[2] === "--says") {
+  const id = process.argv[3];
+  const t = await import("../lib/table");
+  const React = await import("react");
+  (globalThis as { React?: unknown }).React = React.default ?? React;
+  const h = React.createElement;
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { WhyNow, historyOf, whyRoles } = await import("../app/post/ui3/company/Cards");
+  const { deriveAll } = await import("../app/post/model");
+  const { buyingSignals, openRole } = await import("../app/post/ui3/model");
+  const { hireFnOf } = await import("../app/post/ui3/coIntel");
+  const { readOf } = await import("../lib/read/theRead");
+  const { seatState } = await import("../lib/opportunity");
+  const { companyStory, storyNote } = await import("../lib/outreachStory");
+  const { radarView } = await import("../lib/radar");
+  const { renderDigest } = await import("../lib/digest");
+  const { makeWeekly } = await import("../lib/cadence/run");
+  const C = await import("../lib/mcp/tools");
+  const J = await import("../lib/mcp/jobs");
+  const base = "https://merlin.example";
+  const member = (await t.memberForToken("tok-vera"))!;
+  const ctx = { member, origin: base } as never;
+  // An ordinary member who opened the company: named to them everywhere.
+  await t.perform("tok-vera", { type: "unlock", entity: "company", id, field: "identity" } as never);
+  const view = await t.buildView("tok-vera");
+  const c = view.companies.find((x) => x.id === id)!;
+  const i = deriveAll([c])[0];
+  const now = Date.now();
+  const say = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+  const story = companyStory(c, null, "Finance", now, { proof: null });
+  const note = storyNote({ company: story, me: { first: "Vera", name: "Vera Tran", as: "a fractional CFO", fn: "Finance", proof: null }, to: null, tie: null, mode: "talk", nowMs: now } as never);
+  const read = readOf({ c, name: c.name, fn: "Finance", me: {}, now })!;
+  const [seed, s] = [await t.loadSeed(), await t.loadState()];
+  const weekly = await makeWeekly(seed, s, member as never, base, "America/New_York", now, new Map());
+  const digest = (await t.digestList(new Date(now).toISOString(), base))[0];
+  const listed = (await C.listOpenRoles(ctx, {} as never)) as { roles: { company_id: string; counts_as_hiring?: boolean; kind_label?: string }[] };
+  const seat = ((await C.getCompany(ctx, { company: id })) as { seats?: { open_role?: boolean; listed_for?: string }[] }).seats?.find((x) => x.open_role);
+  const draft = (await J.draftOutreach(ctx, { company: id })) as { draft: { subject: string; body: string } | null };
+  const prep = (await J.prepMeeting(ctx, { company: id })) as { questions_to_ask: string[]; read?: unknown };
+  const out = {
+    why: say(renderToStaticMarkup(h(WhyNow, { i, record: null, radar: null, roles: whyRoles(i, "Finance"), fn: "Finance", onLocked: () => undefined } as never))),
+    history: historyOf(i, c.name, null, null, [], "Finance", new Date(now).toISOString().slice(0, 10), now).map((x) => x.text),
+    read: [read.head, read.needTip, read.hiring, read.signal?.title ?? null, read.lines.map((l) => l.text).join(" ")],
+    hiring: [c.friendly.open, openRole(i, "Finance")?.title ?? null, buyingSignals(i, { function: "Finance" }).find((x) => x.key === "hiringNow")!.on, seatState({ c, me: { function: "Finance" }, now } as never).open?.id ?? null, hireFnOf(i, "Sales")],
+    ball: JSON.stringify(await radarView("tok-vera")).includes(id),
+    note: note.ok ? note.stories.map((x) => `${x.subject} | ${x.lines.map((l) => l.text).join(" ")}`) : [],
+    weekly: weekly?.mail.text ?? "",
+    digest: digest ? renderDigest(digest.data).text : "",
+    find: JSON.stringify(await J.findClients(ctx, {} as never)).includes(id),
+    moves: JSON.stringify(await C.todaysMoves(ctx)).includes(id),
+    listed: listed.roles.filter((x) => x.company_id === id).map((x) => [x.counts_as_hiring ?? true, x.kind_label ?? null]),
+    seat: [seat?.open_role ?? null, seat?.listed_for ?? null],
+    draft: draft.draft ? `${draft.draft.subject} | ${draft.draft.body}` : "",
+    prep: prep.questions_to_ask,
+    changes: JSON.stringify(await J.weeklyChanges(ctx)),
+  };
+  console.log(`SAYS ${JSON.stringify(out)}`);
+  process.exit(0);
+}
+
 const DAY = 86_400_000;
 const NOW = Date.now();
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -92,13 +153,13 @@ writeFileSync(
 Object.assign(process.env, { RN_DATA_DIR: dir, RN_INTEL_SEED: path.join(dir, "seed.json"), RN_ADMIN_EMAILS: "vera@example.com", RN_LOGO_LOOKUP: "off", RN_SCAN_TEST: "1" });
 for (const k of ["RN_JOBS_WIDE", "RN_JOBS_OFF", "FIRECRAWL_API_KEY", "RESEND_API_KEY", "RN_EMAIL_FROM"]) delete process.env[k];
 
-const { abroad, benchCue, booksTitle, clientCue, directHire, fieldRep, fullTimeCue, jobsWide, longerName, namedByItself, namedEmployer, offBoards, otherEmployer, ownSeat, wideScreen } = await import("../lib/scan/wide");
-const { WideStore, wideFile, WIDE_DAY_CAP, WIDE_FIRST_CAP, WIDE_MONTH_CAP } = await import("../lib/scan/wideStore");
-const { readWide, rowJob } = await import("../lib/scan/sources/wide");
+const { abroad, abroadPlace, abroadTitle, benchCue, booksTitle, clientCue, directHire, fieldRep, fullTimeCue, jobsWide, longerName, namedByItself, namedEmployer, offBoards, otherEmployer, ownSeat, wideScreen } = await import("../lib/scan/wide");
+const { holdWide, WideStore, wideFile, WIDE_DAY_CAP, WIDE_FIRST_CAP, WIDE_MONTH_CAP } = await import("../lib/scan/wideStore");
+const { hirebaseRow, readWide, recheckShelf, rowJob, rowSkip } = await import("../lib/scan/sources/wide");
 const { LIBRARY, throughFirecrawl, throughScan, withThrough } = await import("../lib/scan/through");
 const { collectOpenRoles, screenJob } = await import("../lib/scan/collect");
 const { atsKinds, atsSources, boardFromUrl, checkGuess, discoverOne, feedBody, parseFeed } = await import("../lib/scan/sources/ats");
-const { onFeed, onSources, wideRun, WIDE_NEW_ROLES } = await import("../lib/scan/run");
+const { onFeed, onSources, wideDaily, wideRun, WIDE_NEW_ROLES } = await import("../lib/scan/run");
 const on = () => Object.assign(process.env, { RN_JOBS_WIDE: "1", FIRECRAWL_API_KEY: "made-up" });
 const off = () => {
   delete process.env.RN_JOBS_WIDE;
@@ -126,6 +187,25 @@ eq("a posting that speaks of another company than the one it is filed under", ["
 check("a permanent job, or a field salesperson's, under a leader's title is left out", directHire("This is a full-time, direct-hire role.") && !directHire("The Interim CFO will oversee direct-hire recruiting.") && fieldRep("Fractional field sales representative role.") && !fieldRep("You will lead our sales team."));
 check("work abroad is left out", abroad("Location: Hybrid (client sites across Ireland & UK)") && !abroad("Location: Remote (U.S. or UK)"));
 check("a full-time salaried job called fractional is not one", fullTimeCue("Fractional CIO", "Job type: Full-time, exempt. This is a full-time, salaried position, not a contract or part-time role."));
+
+/* ---------- words with another sense, and work in another country ---------- */
+for (const title of ["Fractional Horsepower Sales Director", "Sales Director, Fractional HP Motors", "Director of Interim Financial Statements", "VP, Interim Financial Reports", "Director of Interim Programs", "VP of Fractional Services"])
+  check(`the word is not about the seat: ${title}`, wideScreen({ title, company: "Alderbrook Labs" }) !== null);
+for (const title of ["Interim Financial Controller", "Interim Director of Financial Reporting", "Interim Audit Director", "Director of Finance (Interim)", "Interim VP, Financial Planning", "Interim Finance Director"]) eq(`still let in: ${title}`, wideScreen({ title, company: "Alderbrook Labs" }), null);
+eq("places in another country", ["Toronto, ON", "Toronto, Ontario, Canada", "London, England", "Mexico City, Mexico", "Munich, Bavaria, Germany", "Remote in Canada", "Berlin"].filter((x) => !abroadPlace(x)), []);
+eq("American towns with the same names, and work open to both", ["Ontario, CA", "Vancouver, WA", "London, Kentucky", "Berlin, CT", "Mexico, MO", "Albuquerque, New Mexico", "Paris, TX 75460", "Dublin, OH", "Remote", "Remote - US or Canada", "Austin, TX"].filter((x) => abroadPlace(x)), []);
+eq("a title that ends with the place", ["Interim CFO - Toronto", "Fractional CMO (London)", "Fractional CFO | Berlin, Germany", "Interim CFO, Mexico City", "Interim Canada Commerce Counsel (Marketing + Ops)", "Fractional CRO (Canada and EMEA expansion)", "Interim CFO - Vancouver, WA", "Interim CFO (New Mexico)"].map((x) => abroadTitle(x)), [true, true, true, true, false, false, false, false]);
+eq("the posting's own words", ["Location: Toronto, Ontario (hybrid)", "The role is based in our London office.", "You will be based in Mexico City.", "Location: Remote, United States", "We are based in London and hire across the U.S.", "This role is based in New Mexico.", "The role is based in Canada or the United States."].map((x) => abroad(x)), [true, true, true, false, false, false, false]);
+{
+  const j = (countries: string[]) => hirebaseRow({ _id: "x", job_title: "Fractional CFO", company_name: "Alderbrook Labs", application_link: "https://jobs.example.com/x", description: "Ten hours a week.", locations: countries.map((country) => ({ city: "Springfield", country })) }, iso(NOW))!;
+  eq("the country the supplier gives decides, and one place here is enough", [["Germany"], ["Canada", "Mexico"], ["Germany", "United States"], ["United States"], []].map((x) => rowSkip(j(x))), ["outside the United States", "outside the United States", null, null, null]);
+}
+{
+  const { posterOf } = await import("../lib/oppKind");
+  eq("staffing firms no job board marks", ["LHH", "Aston Carter", "Accountemps", "Manpower", "The Judge Group", "Alderbrook Labs"].map((company) => posterOf({ company }).poster), ["staffing", "staffing", "staffing", "staffing", "staffing", "client"]);
+  const row = { id: "i:x", by: "indeed" as const, title: "Interim CFO", company: "LHH", url: "https://jobs.example.com/x", text: "LHH is seeking an Interim CFO for a manufacturing company in Ohio.", full: true as const, foundAt: iso(NOW), openAt: iso(NOW) };
+  eq("a role one lists is a client's, never its own", [screenJob(rowJob(row), NOW).role?.kind, screenJob(rowJob({ ...row, text: "An Interim CFO with ten years in finance." }), NOW).role?.kind], ["via", "staffing"]);
+}
 
 /* ---------- whose seat it is ---------- */
 {
@@ -295,6 +375,137 @@ cards = [
   rmSync(d2, { recursive: true, force: true });
 }
 
+/* ---------- credits: an answer that is lost, a first run that is too big, two runs at once, too many to ask about ---------- */
+{
+  const temp = () => mkdtempSync(path.join(tmpdir(), "rn-wide6-"));
+  const reply = (body: unknown, status = 200) => async () => new Response(typeof body === "string" ? body : JSON.stringify(body), { status });
+  const quiet = { apiKey: "made-up", feed: none, site: base.site };
+  const settled = async (f: () => Promise<Response>, firstDone = true) => {
+    const d = temp();
+    const store = await WideStore.open(d, () => NOW);
+    if (firstDone) store.d.firstDone = iso(NOW - DAY);
+    let calls = 0;
+    const r = await readWide({ ...quiet, store, now: NOW, fetch: (async () => (calls++, f())) as unknown as typeof fetch });
+    const kept = JSON.parse(readFileSync(wideFile(d), "utf8")).dayUsed as number;
+    rmSync(d, { recursive: true, force: true });
+    return { used: store.d.dayUsed, kept, calls, failed: Object.keys(r.failed) };
+  };
+  const timeout = async (): Promise<Response> => {
+    throw new Error("timed out");
+  };
+  for (const [what, f] of [["no answer", timeout], ["an answer that can't be read", reply("<html>")], ["one that broke off", reply('{"data":')], ["an error with no cost", reply({ error: "upstream" }, 500)]] as const) {
+    const x = await settled(f);
+    eq(`${what}: what was set aside stays counted, on file too, and each supplier is asked once`, [x.used, x.kept, x.calls, x.failed], [69, 69, 2, ["hirebase", "indeed"]]);
+  }
+  for (const status of [401, 402, 403, 429]) eq(`a plain refusal (${status}) costs nothing`, (await settled(reply({}, status))).used, 0);
+  eq("an error that says what it cost counts that", (await settled(reply({ creditsUsed: 7 }, 500))).used % 7, 0);
+  {
+    // The reviewer's case: a supplier that charges every time and whose answers never arrive.
+    const d = temp();
+    const store = await WideStore.open(d, () => NOW);
+    store.d.firstDone = iso(NOW - DAY);
+    let charged = 0;
+    const lossy = (async (_u: string, init: { body: string }) => {
+      charged += /hirebase/.test(init.body) ? 4 * JSON.parse(init.body).alexandria.options.limit : 5;
+      throw new Error("timed out");
+    }) as unknown as typeof fetch;
+    for (let i = 0; i < 6; i++) await readWide({ ...quiet, store, now: NOW, fetch: lossy });
+    check("a supplier that charges and never answers can't take more than the day's credits, run after run", charged <= WIDE_DAY_CAP && store.d.dayUsed === charged, [charged, store.d.dayUsed]);
+    const th = throughFirecrawl({ store: await WideStore.open(temp(), () => NOW), off: offBoards(), apiKey: "made-up", fetch: lossy });
+    charged = 0;
+    await withThrough(th, async () => {
+      for (const x of ["a", "b", "c"]) await throughScan(`https://board.example/${x}`, 403);
+    });
+    eq("the same for a board read through Firecrawl: counted, and not asked again in that run", [charged, th.tally["board.example"].credits], [5, 5]);
+    rmSync(d, { recursive: true, force: true });
+  }
+
+  const [was, wasCards] = [supply, cards];
+  cards = [];
+  const many = (n: number, word: string, over: (i: number) => Job = () => ({})) =>
+    Array.from({ length: n }, (_, i) => hb(`${word}${i}`, `${word} CFO`, `Alderbrook ${word} ${"abcdefghij"[i % 10]}${"abcdefghij"[Math.floor(i / 10) % 10]}${"abcdefghij"[Math.floor(i / 100)]}`, `https://jobs.example.com/${word}/${i}`, { date_posted: iso(NOW - (i % 58) * DAY - 3_600_000), ...over(i) }));
+  const words = () => asked.flatMap((x) => (x.alexandria as { options: { job_titles?: string[] } })?.options.job_titles?.[0] ?? []);
+  for (const [n, gone0] of [[300, 0], [600, 0], [150, 600]]) {
+    const d = temp();
+    let t = NOW;
+    supply = [...many(n, "Fractional"), ...many(40, "Interim")];
+    asked.length = 0;
+    const store = await WideStore.open(d, () => t);
+    if (gone0) await store.take(gone0, "boards");
+    await readWide({ ...base, store, now: t });
+    check(`a first run with ${n} fractional postings${gone0 ? ` and ${gone0} credits gone to refused boards` : ""}: interim ones are asked for too`, words().includes("Interim Chief"));
+    if (store.first) await readWide({ ...base, store: await WideStore.open(d, () => (t += 7 * DAY)), now: t });
+    check("  it ends, and the day's credits take over", !store.first && ((t += DAY), store.room()) === WIDE_DAY_CAP, [store.first, store.room()]);
+    supply = [hb("fresh", "Interim Chief Financial Officer", "Kestrel Bio", "https://kestrel.example/jobs/cfo", { date_posted: iso(t - DAY) }), ...supply];
+    t += 6 * DAY;
+    const later = await readWide({ ...base, store, now: t });
+    check("  new roles still come in after it", later.jobs.hirebase.some((j) => j.company === "Kestrel Bio"));
+    rmSync(d, { recursive: true, force: true });
+  }
+
+  /* 300 open postings, followed for 60 days as the server does: a scan a week, the daily check on the days between. */
+  {
+    const d = temp();
+    let t = NOW;
+    supply = [...many(220, "Fractional", (i) => ({ date_posted: iso(NOW - (i % 7) * DAY), ...(i % 3 ? {} : { application_link: `https://www.linkedin.com/jobs/view/8${i}` }) })), ...many(80, "Interim", (i) => ({ date_posted: iso(NOW - (i % 7) * DAY) }))];
+    gone.clear();
+    const store = await WideStore.open(d, () => t);
+    let [least, oldest, most, months] = [Infinity, 0, 0, new Map<string, number>()];
+    await readWide({ ...base, store, now: t });
+    const start = Object.keys(store.d.shelf).length;
+    for (let day = 1; day <= 52; day++) {
+      t = NOW + day * DAY;
+      if (day % 7 === 0) await readWide({ ...base, store, now: t });
+      else await recheckShelf({ ...base, store, now: t });
+      const rows = Object.values(store.d.shelf);
+      least = Math.min(least, rows.length);
+      oldest = Math.max(oldest, ...rows.filter((r) => /linkedin/.test(r.url)).map((r) => (t - Date.parse(r.openAt)) / DAY));
+      most = Math.max(most, store.d.dayUsed);
+      months.set(store.d.month, store.d.monthUsed);
+    }
+    check("300 open postings: none leaves while it is open", start === 300 && least === 300, [start, least]);
+    check("  one with no link is asked about before its 30 days are up", oldest < 30, oldest);
+    check("  within the day's and the month's credits", most <= WIDE_FIRST_CAP && [...months.values()].every((x) => x <= WIDE_MONTH_CAP), [most, [...months]]);
+    // The credits are gone for two weeks: nothing is asked, and nothing leaves for it.
+    Object.assign(store.d, { monthUsed: WIDE_MONTH_CAP });
+    const shelfed = Object.keys(store.d.shelf).length;
+    const at0 = t;
+    for (const day of [3, 6]) {
+      t = at0 + day * DAY;
+      store.room();
+      Object.assign(store.d, { monthUsed: WIDE_MONTH_CAP });
+      await recheckShelf({ ...base, store, now: t });
+    }
+    const still = Object.values(store.d.shelf).filter((r) => t - Date.parse(r.postedAt!) <= 60 * DAY).length;
+    check("with no credits left nothing leaves for not being asked about", shelfed === 300 && Object.keys(store.d.shelf).length === 300 && still > 0, [shelfed, still]);
+    rmSync(d, { recursive: true, force: true });
+  }
+  [supply, cards] = [was, wasCards];
+
+  /* two runs at once */
+  {
+    const d = temp();
+    const [a, b] = await Promise.all([WideStore.open(d, () => NOW), WideStore.open(d, () => NOW)]);
+    a.d.firstDone = iso(NOW - DAY);
+    const got = await Promise.all(Array.from({ length: 30 }, (_, i) => (i % 2 ? a : b).take(10, "x")));
+    eq("two that open the credits together count in one place, never over the cap, and the file has it all", [got.filter(Boolean).length, JSON.parse(readFileSync(wideFile(d), "utf8")).dayUsed, readdirSync(d)], [WIDE_DAY_CAP / 10, WIDE_DAY_CAP, ["wide-jobs.json"]]);
+    const first = (await holdWide(d, { wait: true, clock: () => NOW }))!;
+    let second = false;
+    const next = holdWide(d, { wait: true, clock: () => NOW }).then((x) => ((second = true), x!));
+    await new Promise((r) => setTimeout(r, 30));
+    const daily = await wideDaily(d, async (url) => ({ status: 0, url, text: "" }));
+    eq("one run at a time: a scan waits for the one before it, the daily check leaves the day to a scan, and none waits for ever", [second, daily, await holdWide(d, { wait: true, waitMs: 20 })], [false, null, null]);
+    first.done();
+    const two = await next;
+    check("  then it goes, with the same credits", second && two.store === first.store);
+    two.done();
+    const run = await wideRun(d);
+    run.end();
+    check("  and a finished scan lets the next one in", (await holdWide(d, { wait: false }).then((x) => (x?.done(), !!x))) === true);
+    rmSync(d, { recursive: true, force: true });
+  }
+}
+
 /* ---------- a board that turns Merlin away ---------- */
 {
   const d3 = mkdtempSync(path.join(tmpdir(), "rn-wide3-"));
@@ -414,6 +625,50 @@ cards = [
   check("  the same role all along", got.length === 1 && !got[0].closedAt, got.length);
 }
 
+/* ---------- its page is gone, and the supplier with no link to share still lists it ---------- */
+{
+  const t = await import("../lib/table");
+  const T0 = NOW - 8 * DAY;
+  const day = (n: number) => iso(T0 + n * DAY);
+  const at = "https://jobs.example.com/larkfield/cfo";
+  const linked = { key: "larkfield energy::fractional cfo", company: "Larkfield Energy", domain: "larkfield.example", title: "Fractional CFO", function: "Finance", type: "Fractional", url: at, source: "remotive", postedAt: day(-1), rate: null, hoursPerWeek: null };
+  const bare = (confirmed: string) => ({ ...linked, url: "", hiddenUrl: "https://www.linkedin.com/jobs/view/31", confirmedAt: confirmed, source: "hirebase" });
+  const src = [{ source: "remotive", fetched: 9, matched: 9 }, { source: "hirebase", fetched: 9, matched: 9 }];
+  const scan = (role: object, n: number) => t.applyScan({ roles: [role], sources: src } as never, day(n));
+  const asks: string[] = [];
+  const look = async (n: number) => (await t.checkOpenPostings({ now: day(n), fetch: async (url: string) => (asks.push(url), { status: url.includes("larkfield") ? 404 : 200, url, text: "<p>Apply now</p>" }) })).closed;
+  const eng = async () => (await t.buildView("tok-vera")).companies.find((x) => x.name === "Larkfield Energy")!.engagements[0];
+  await scan(linked, 0);
+  await scan(bare(day(0.5)), 1);
+  await look(2);
+  await look(3);
+  check("its own page is gone: closed", !!(await eng()).closedAt);
+  await scan(bare(day(2)), 4);
+  check("the supplier's word from before that does not open it again", !!(await eng()).closedAt);
+  await scan(bare(day(4.5)), 5);
+  const e = await eng();
+  const track = () => (Object.values(JSON.parse(readFileSync(path.join(dir, "intel.json"), "utf8")).scan.roles) as { hiddenUrl?: string; url: string; oldUrls?: string[] }[]).find((x) => /view\/31$/.test(x.hiddenUrl ?? ""))!;
+  check("its word from after does: open, with no link", !e.closedAt && e.noLink === true, e);
+  await new Promise((r) => setTimeout(r, 300));
+  eq("  the dead link is kept aside, to know the role by", [track().url, track().oldUrls], ["", ["jobs.example.com/larkfield/cfo"]]);
+  asks.length = 0;
+  eq("  and never read again, so no scan closes it for that", [await look(6), await look(7), asks.filter((x) => x.includes("larkfield")).length, !(await eng()).closedAt], [0, 0, 0, true]);
+  await scan(linked, 7.5);
+  const back = await eng();
+  check("  its link back on the board: the same role, with it", !back.closedAt && !back.noLink && track().url === "jobs.example.com/larkfield/cfo" && !track().oldUrls, track());
+}
+
+/* ---------- a job system read for the first time, whose postings say no day ---------- */
+{
+  const job = { id: 7, jobOpeningName: "Fractional CFO", location: { city: "Austin", state: "Texas" } };
+  const feed = async () => ({ status: 200, text: JSON.stringify({ result: [job] }) });
+  const read = async (firstRead: boolean) => atsSources([{ board: { ats: "bamboohr", slug: "larkfield" }, company: { name: "Larkfield Energy", domain: "larkfield.example" } }], { fetch: feed, firstRead: () => firstRead })[0].fetchJobs();
+  on();
+  const [one, two] = [await read(true), await read(false)];
+  eq("its first read is older finds, never told as new; what it lists later is new", [screenJob(one[0], NOW).role?.backlog, screenJob(two[0], NOW).role?.backlog], [true, undefined]);
+  off();
+}
+
 /* ---------- a role with no link, on file and in front of a member ---------- */
 {
   const { askLine: ask1 } = await import("../lib/noLink");
@@ -513,6 +768,47 @@ cards = [
     const { rolesOf: linesOf } = await import("../lib/read/theRead");
     eq("the company page's line asks the company", linesOf(two[0] as never, "Finance").map((x) => x.ask), ["Ask the company about this role"]);
     check("before: the pages, the email and the connector show both roles", ["the table and every company page", "a Free member's table", "Hiring now", "the weekly email", "list_open_roles"].every((k) => a.shows[k].every(Boolean)) && a.shows["get_company 1"][0] && a.shows["get_company 2"][1] && a.shows["find_clients"][0] && a.shows["Crystal Ball"][0], a.shows);
+
+    // A recruiter is never read as hiring for itself, whatever RN_SITE_FACTS holds.
+    const says = (id: string, facts: string): Record<string, unknown> => {
+      const copy = mkdtempSync(path.join(tmpdir(), "rn-wide-says-"));
+      cpSync(dir, copy, { recursive: true });
+      const r = spawnSync(process.execPath, [...process.execArgv, import.meta.filename, "--says", id], { env: { ...process.env, RN_DATA_DIR: copy, RN_SITE_FACTS: facts, RN_ADMIN_EMAILS: "" }, encoding: "utf8", maxBuffer: 1 << 26 });
+      rmSync(copy, { recursive: true, force: true });
+      const line = r.stdout.split("\n").find((x) => x.startsWith("SAYS "));
+      if (!line) throw new Error(`${r.stdout}\n${r.stderr}`.slice(-2500));
+      return JSON.parse(line.slice(5));
+    };
+    for (const facts of ["", "place,size,people", "place,size,people,pay"]) {
+      const at = `RN_SITE_FACTS=${facts || "(none)"}: `;
+      const x = says(two[1].id, facts);
+      if (process.env.WIDE_SAY) console.log(JSON.stringify(x, null, 1));
+      const why = String(x.why);
+      check(`${at}Why now says the recruiter lists it for a client`, why.includes("Copperleaf Talent lists an Interim CFO, Robotics Client role for a client.") && why.includes("Ask Copperleaf Talent about this role") && !/is hiring|posted a new role/.test(why), why);
+      const read = x.read as (string | null)[];
+      check(`${at}the read, the likely need and Home's line know of no role of theirs`, read[1] === null && read[2] === "none" && read[3] === null && !/hiring|posted|CFO/i.test(`${read[0]} ${read[4]}`), read);
+      eq(`${at}no score, no signal, no need and no "who hires for it" counts it`, x.hiring, [0, null, false, null, "Sales"]);
+      eq(`${at}Crystal Ball, today's moves and find_clients leave the recruiter out`, [x.ball, x.moves, x.find], [false, false, false]);
+      const notes = (x.note as string[]).concat(String(x.draft));
+      check(`${at}a drafted note asks about the role they list, never "your role"`, notes.length > 1 && notes.every((n) => /you list/.test(n) && !/your (?:interim|fractional) CFO|while you hire|you posted|you're hiring/i.test(n)), notes);
+      check(`${at}the weekly email says through whom`, /Through Copperleaf Talent, for a client/.test(String(x.weekly)) && !/^- .*\. Copperleaf Talent/m.test(String(x.weekly)), x.weekly);
+      check(`${at}the other weekly email says it is a recruiter's, for a client`, /Through a recruiter, for a client/.test(String(x.digest)) && !/Copperleaf/.test(String(x.digest)), x.digest);
+      eq(`${at}list_open_roles and get_company say it is no hire of theirs`, [x.listed, x.seat], [[[false, "Through Copperleaf Talent"]], [true, "a client, never this company's own hire"]]);
+      const prep = (x.prep as string[]).join(" ");
+      check(`${at}prep_meeting asks about the client`, /^You list an Interim CFO, Robotics Client role for a client\./.test((x.prep as string[])[0]) && !/You have an open/.test(prep), prep);
+    }
+    {
+      // The company next to it, hiring for itself, reads as it always did.
+      const x = says(two[0].id, "place,size,people");
+      const read = x.read as (string | null)[];
+      check("a company's own role still reads as its own", String(x.why).startsWith("Why now Kestrel Bio is hiring a Fractional CFO, Lab Division.") && read[2] === "fractional" && /posted a Fractional CFO/.test(read[0]!) && (x.hiring as unknown[])[2] === true && x.find === true && x.ball === true, x);
+      const { leadSeatWords } = await import("../lib/peers");
+      eq("a passed lead", [leadSeatWords("Finance", "a client"), leadSeatWords("Finance", null)], ["Listing a fractional Finance role for a client", "Hiring a fractional Finance leader now"]);
+      const { listsLine, forWhom } = await import("../lib/oppKind");
+      eq("who a role is for, by its kind", (["direct", "fulltime", "via", "staffing", "firm", "network", "marketplace"] as const).map((k) => forWhom(k)), [null, null, "a client", "a client", "another company", "another company", "another company"]);
+      eq("the owner's own words", [listsLine("Copperleaf Talent", "Interim CFO", "a client"), listsLine("This company", "Fractional Finance role", "a client")], ["Copperleaf Talent lists an Interim CFO role for a client.", "This company lists a Fractional Finance role for a client."]);
+      check("a workflow's Open roles are the company's own", !/openRoleNow/.test(readFileSync("lib/workflows/graphRun.ts", "utf8")));
+    }
 
     process.env.RN_JOBS_OFF = "linkedin.com";
     const b = everywhere();

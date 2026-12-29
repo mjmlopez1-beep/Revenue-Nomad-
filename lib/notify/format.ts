@@ -129,9 +129,9 @@ function roleEntry(r: RoleRow, base: string): AlertEntry {
   if (!a) return { title: r.label };
   const record = a.name ? links.company(base, r.companyId) : "";
   return {
-    title: a.name ?? lockedWords(a.industry),
+    title: a.name ?? (a.whom ? (a.whom === "a client" ? "A recruiter" : "A locked company") : lockedWords(a.industry)),
     ...(record ? { link: record } : {}),
-    text: roleByFunction(a.function),
+    text: `${roleByFunction(a.function)}${a.whom ? `, for ${a.whom}` : ""}`,
     fields: [
       { label: "Industry", value: a.industry },
       { label: "Size", value: a.employees ? `${a.employees} employees` : null },

@@ -16,6 +16,7 @@ import type { EngagementRec, PersonRec } from "@/lib/tableTypes";
 import type { KnownPersonView } from "@/lib/paths/types";
 import { MOVE_STAGES, STAGE_WORDS, type MoveStage, type PipelineRec, type PipelineView } from "@/lib/pipeline";
 import { askLine } from "@/lib/noLink";
+import { forWhom } from "@/lib/oppKind";
 import { COMPANY_FILL, cellKey, shown, type CoInfo, type Row, isDemandRole, isLiveRole } from "../model";
 import { earnNote, useUi } from "../ui";
 import { seatCell, personCell } from "../workbench/cells";
@@ -136,7 +137,7 @@ export function SeatTable({ i, onDetails, nameOf }: { i: CoInfo; onDetails: (id:
                   <span className="co-seat-meta">
                     {fn && <span className={`chip tp-fn${fn === mine ? " tp-fn-me" : ""}${isDemandRole(e) ? " tp-fn-hiring" : ""}`}>{fn}</span>}
                     <span className="co-sub">
-                      {isDemandRole(e) ? "Open role" : isOpenRole(e) ? roleStateWords(e) : status ?? ""}
+                      {isDemandRole(e) ? (forWhom(e.kind) ? `Open role, for ${forWhom(e.kind)}` : "Open role") : isOpenRole(e) ? roleStateWords(e) : status ?? ""}
                       {e.yours ? " · your seat" : ""}
                     </span>
                   </span>
@@ -292,7 +293,7 @@ export function RolesTable({ i, onTab }: { i: CoInfo; onTab: (t: TabKey) => void
               <Cell>
                 <span className="co-stack">
                   <strong className="co-role">{seatCell("role", r, mine)}</strong>
-                  <span className="co-sub">{e.closed ? `Closed ${fmtMonth(e.closed.slice(0, 7))}` : roleStateWords(e)}</span>
+                  <span className="co-sub">{e.closed ? `Closed ${fmtMonth(e.closed.slice(0, 7))}` : open && forWhom(e.kind) ? `Open, for ${forWhom(e.kind)}` : roleStateWords(e)}</span>
                 </span>
               </Cell>
               <Cell>{fn ? <span className={`chip tp-fn${open ? " tp-fn-hiring" : ""}${fn === mine ? " tp-fn-me" : ""}`}>{fn}</span> : null}</Cell>
