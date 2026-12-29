@@ -6,6 +6,7 @@ import type { Pic } from "@/lib/avatar";
 import type { DraftReason } from "@/lib/messagesDraft";
 import { Avatar } from "../../ui/Avatar";
 import type { CoInfo } from "../model";
+import { Face } from "./m2/parts2";
 import { useApp } from "../shell/pages";
 import { Ic } from "../ui3/icons";
 import { CoMark } from "../ui3/work/parts";
@@ -46,9 +47,48 @@ function factOf(p: Pick, s: SeatFacts | null): string {
   return /^(Works|Serves|Knows|Helps|Sells|Runs|Was|Is)\b/.test(w) ? `${p.first} ${w[0]!.toLowerCase()}${w.slice(1)}` : w === "A fractional on Merlin." ? `${p.first} is a fractional on Merlin.` : w;
 }
 
-export function NewThread({ to, seat, reason, onReason, onBack, composer }: { to: Pick; seat: SeatFacts | null; reason: DraftReason; onReason: (r: Reason) => void; onBack?: () => void; composer: ReactNode }) {
+export function NewThread({ to, seat, reason, onReason, onBack, composer, m2 }: { to: Pick; seat: SeatFacts | null; reason: DraftReason; onReason: (r: Reason) => void; onBack?: () => void; composer: ReactNode; /** The new Messages (RN_MSG2). */ m2?: boolean }) {
   const id = useId();
   const locked = (reason === "intro" || reason === "q") && !!to.seat && !!seat && !seat.named;
+  const starters = (
+    <div className="ms2-starts">
+      {STARTERS.map((s) => (
+        <button key={s.key} type="button" className={m2 ? "m2-btn soft" : "m-btn m-btn-sm m-btn-secondary"} onClick={() => onReason(s.key)}>
+          {s.t}
+        </button>
+      ))}
+    </div>
+  );
+  const lockline = locked && <p className="ms2-small ms2-lockline">This company opens first, because your note is about {to.first}&apos;s seat there.</p>;
+  if (m2) {
+    const fact = factOf(to, seat);
+    return (
+      <section className="m2-th" aria-labelledby={`${id}-h`}>
+        <header className="m2-head">
+          {onBack && (
+            <button type="button" className="m2-ib" aria-label="Back to your messages" onClick={onBack}>
+              <Ic n="back" size={21} />
+            </button>
+          )}
+          <Face p={{ name: to.name, id: to.memberId, pic: to.pic }} s={40} />
+          <div className="m2-who">
+            <h2 id={`${id}-h`}>{to.name}</h2>
+            {to.title && <small>{to.title}</small>}
+          </div>
+        </header>
+        <div className="m2-hello">
+          <Face p={{ name: to.name, id: to.memberId, pic: to.pic }} s={72} />
+          <h3>Say hello to {to.first}.</h3>
+          {!/ is a fractional on Merlin\.$/.test(fact) && <p>{fact}</p>}
+          {starters}
+        </div>
+        <div className="m2-cp">
+          {lockline}
+          {composer}
+        </div>
+      </section>
+    );
+  }
   return (
     <section className="ms2-th" aria-labelledby={`${id}-h`}>
       <header className="ms2-th-h">
@@ -71,14 +111,8 @@ export function NewThread({ to, seat, reason, onReason, onBack, composer }: { to
         </div>
       </div>
       <div className="ms2-cp">
-        <div className="ms2-starts">
-          {STARTERS.map((s) => (
-            <button key={s.key} type="button" className="m-btn m-btn-sm m-btn-secondary" onClick={() => onReason(s.key)}>
-              {s.t}
-            </button>
-          ))}
-        </div>
-        {locked && <p className="ms2-small ms2-lockline">This company opens first, because your note is about {to.first}&apos;s seat there.</p>}
+        {starters}
+        {lockline}
         {composer}
       </div>
     </section>

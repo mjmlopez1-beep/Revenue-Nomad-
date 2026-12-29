@@ -49,8 +49,8 @@ export const ARCHIVE_KEEP = 500;
 export const TARGETS_PAGE = 60;
 export const TALK_MAX = 2000;
 /**
- * Messages a pod keeps. A full pod of ordinary messages (about 100 letters) is 1.2 MB of the state, in memory and on disk; of the
- * longest ones, 11 MB. From TALK_TELL on the pod is told, before its first one goes.
+ * Messages a pod keeps. A full pod of ordinary messages (about 100 letters) is 1.1 MB on disk and 1.5 MB in memory; of the
+ * longest ones, 10 MB in each. From TALK_TELL on the pod is told, before its first one goes.
  */
 export const TALK_KEEP = 5000;
 export const TALK_TELL = TALK_KEEP - 100;

@@ -500,6 +500,7 @@ export function Messages2({ head }: { head?: MessagesHead } = {}) {
         to={to}
         seat={toSeat}
         reason={composeReason}
+        m2={v2}
         onReason={startWith}
         onBack={back ?? (first ? () => setMode("thread") : undefined)}
         composer={
@@ -507,6 +508,7 @@ export function Messages2({ head }: { head?: MessagesHead } = {}) {
             key={to.memberId}
             k="new"
             label={`Your message to ${to.first}`}
+            share={v2 ? "none" : undefined}
             to={to.first}
             canSend
             ai={null}
@@ -520,7 +522,7 @@ export function Messages2({ head }: { head?: MessagesHead } = {}) {
         }
       />
     ) : (
-      <section className="ms2-th" />
+      <section className={v2 ? "m2-th" : "ms2-th"} />
     );
   const detail = about && (
     <Details

@@ -87,8 +87,8 @@
 .m2-g { position: relative; display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 0 12px; padding: 8px 20px 6px; }
 .m2-g.join { padding-top: 0; margin-top: -2px; }
 .m2-nm { display: flex; align-items: baseline; gap: 8px; min-width: 0; line-height: 20px; white-space: nowrap; }
-.m2-nm > b { font-size: var(--m-fs-16); font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
-.m2-nm > span { flex: 0 1000 auto; min-width: 0; color: var(--m2-mut); overflow: hidden; text-overflow: ellipsis; font-size: var(--m-fs-14); }
+.m2-nm > b { flex: none; max-width: calc(100% - 72px); font-size: var(--m-fs-16); font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
+.m2-nm > span { min-width: 0; color: var(--m2-mut); overflow: hidden; text-overflow: ellipsis; font-size: var(--m-fs-14); }
 .m2-nm > time { flex: none; color: var(--m2-mut); font-size: var(--m-fs-12); }
 .m2-m { position: relative; }
 .m2-m + .m2-m { margin-top: 4px; }
@@ -145,6 +145,7 @@
 .m2-pop { position: absolute; right: 20px; bottom: calc(100% + 4px); left: 20px; z-index: 6; padding: 8px; border: 1px solid var(--m2-line); border-radius: 14px; background: #fff; box-shadow: 0 16px 48px rgba(11, 29, 24, .18); }
 .m2-pop-f { display: flex; align-items: center; gap: 9px; height: 44px; padding: 0 12px; border: 1px solid var(--m2-go); border-radius: 11px; box-shadow: 0 0 0 3px #ddefe7; color: var(--m2-mut); }
 .ui3.ui3 .m2 :is(.m2-pop-f, .m2-qs-i) input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: none; background: none; box-shadow: none; color: #10201b; font: 500 var(--m-fs-16)/24px var(--m-f-text); }
+.ui3.ui3 .m2 :is(.m2-pop-f, .m2-qs-i) input:focus-visible { outline: none; }
 .m2-pop ul { max-height: 260px; margin-top: 8px; overflow-y: auto; }
 .m2-pop li, .m2-qs-l [role="option"] { display: flex; align-items: center; gap: 11px; padding: 7px 10px; border-radius: 9px; cursor: pointer; }
 :is(.m2-pop li, .m2-qs-l [role="option"])[aria-selected="true"] { background: #eaf3ee; }
@@ -189,6 +190,14 @@
 .ui3.ui3 .m2.m2 .m2-solo li .m2-btn { width: 92px; }
 .m2-solo > div > .m2-btn { display: flex; margin: 24px auto 0; }
 .ui3.ui3 .m2.m2 .m2-solo-l { display: flex; justify-content: center; width: 100%; min-height: 44px; padding-top: 14px; border-top: 1px solid var(--m2-line); }
+
+/* ---------- the first message to someone ---------- */
+.m2-hello { flex: 1; min-height: 0; display: grid; align-content: center; justify-items: center; gap: 12px; padding: 20px; overflow-y: auto; text-align: center; }
+.ui3.ui3 .m2.m2 .m2-hello h3 { font: 700 var(--m-fs-28)/34px var(--m-f-display); letter-spacing: -.028em; color: #10201b; text-wrap: balance; }
+.m2-hello > p { max-width: 440px; color: var(--m2-mut); }
+.ui3 .m2 .m2-hello .ms2-starts { justify-content: center; padding: 8px 0 0; }
+.ui3.ui3 .m2.m2 .ms2-layer .m2-hello .m2-btn { min-height: 44px; }
+.ui3 .m2 .m2-cp .ms2-lockline { padding: 0 20px 8px; }
 
 /* ---------- find ---------- */
 .ui3 .m2 .m2-scrim { display: flex; align-items: flex-start; justify-content: center; padding: 120px 20px 20px; background: rgba(11, 29, 24, .42); }

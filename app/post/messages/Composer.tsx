@@ -52,8 +52,8 @@ export function Composer({
   sendText?: string;
   /** A reply: the note goes to the conversation at once and the box is free for the next one. */
   instant?: boolean;
-  /** The new Messages: the words over a row with Share a company, Draft it and Send, and no hint under it. */
-  share?: { open: boolean; toggle: () => void };
+  /** The new Messages: the words over a row with Share a company, Draft it and Send, and no hint under it. "none": the first message to someone, which has nothing to share in yet. */
+  share?: { open: boolean; toggle: () => void } | "none";
   /** Start in the box (a computer, a conversation just opened). */
   focus?: boolean;
 }) {
@@ -248,10 +248,10 @@ export function Composer({
         />
         {share ? (
           <div className="m2-bx-r">
-            <button type="button" className="m2-t" data-share-co aria-expanded={share.open} aria-haspopup="dialog" aria-label="Share a company" title="Share a company" onClick={share.toggle}>
+            {share !== "none" && <button type="button" className="m2-t" data-share-co aria-expanded={share.open} aria-haspopup="dialog" aria-label="Share a company" title="Share a company" onClick={share.toggle}>
               <Ic n="building" size={18} />
               <span>Share a company</span>
-            </button>
+            </button>}
             <i id={`${id}-n`}>{count}</i>
             {!(touch && !sendText) && (
               <button type="button" className="m2-t" disabled={!!busy} aria-busy={drafting} onClick={() => draft(false)}>
