@@ -902,6 +902,8 @@ console.log("\nThe API's routes");
     "api/money",
     // The day to start looking (lib/moneyAimStore.ts, RN_BI): the member's cookie and only their own answers; 404 while a switch is off; 240 taps a minute, 4 KB at most.
     "api/money/aim",
+    // Which of Claude and ChatGPT is connected, and how many of the member's own drafts wait. 404 unless RN_MONEY_BUILD is on.
+    "api/money/build",
     // A member's SOWs read into drafts they check (lib/moneySow, RN_MONEY_SOW): the member's cookie and Merlin's own origin; off (404) unless switched on.
     "api/money/sow",
     "api/oauth/apps", "api/oauth/authorize", "api/oauth/register", "api/oauth/revoke", "api/oauth/token",

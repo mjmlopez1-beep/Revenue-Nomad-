@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { addsWords, addWords, aimHead, aimNumbers, changesOf, CLOSE_RATE, examplePage, sharesOf, shortOf, standOf, startBy, toAdd, winTime } from "../lib/moneyAim";
 import { moneyPage } from "../lib/moneyPage";
+import { headWords } from "../lib/moneyWords";
 import { applyMoney } from "../lib/moneyBook";
 import type { MoneyOp, MoneySource } from "../lib/moneyTypes";
 import { lostHead, lostRows, needHead, openRows, reached, stagesOf } from "../lib/pipeBi";
@@ -63,6 +64,15 @@ const pageOf = (key: string, more: Partial<MoneySource> = {}) => moneyPage({ ...
   const nums = (pg: typeof dec) => ((x) => [x.committed / 100, x.best / 100, x.sign / 100, x.gap!.cents / 100, x.gap!.months, x.gap!.after / 100])(aimNumbers(pg));
   is("...its numbers", nums(dec), [41000, 96000, 30000, 108000, 12, 78000]);
 
+  /* The owner's words (Dec 29, 2026): Earned monthly, Start date, renew. Only where they are true. */
+  const row_ = (t: object) => own({ clients: [((c) => ({ ...c, terms: [{ ...c.terms[0], ...t }] }))(pay("a", "Coppervale Health", 8500, "2026-10-01", "2027-03-31", "monthly"))] as never });
+  const lines_ = (t: object) => row_(t).clients[0].terms[0].rows.slice(0, 1).map((r) => [r.label, r.value])[0];
+  is("pay by the month is Earned monthly, with no \"a month\" after it", lines_({}), ["Earned monthly", "$8,500"]);
+  is("...a quarter's, an hour's and a project's say what they are", [lines_({ every: 3 }), lines_({ kind: "hourly", cents: 25_000, hours: 20 }), lines_({ kind: "project", until: "2027-03-31" })], [["Retainer", "$8,500 a quarter"], ["Hourly rate", "$250 an hour"], ["Project fee", "$8,500 once"]]);
+  is("...and it began on its Start date, begun or not", [row_({}), row_({ start: "2027-06-01", until: undefined })].map((p) => p.clients[0].terms[0].rows.find((r) => r.field === "start")!.label), ["Start date", "Start date"]);
+  is("a client who is signed renews; one who is month to month has nothing to renew", [row_({}).rows[0], row_({ until: undefined, then: undefined }).rows[0]].map((r) => [r.lines.forecast, !!r.rolling]), [["If they renew", false], ["Month to month", true]]);
+  is("the headline too", ([false, true] as const).map((rolling) => headWords({ k: "goal-if", month: "2027-03", goal: 2_000_000, deals: ["d"], stay: true, gap: null }, { today: DAY, deals: ["Larkfield"], stay: ["Norwood"], rolling, gap: null } as never).title), ["You pass $20,000 in March if Larkfield signs and Norwood renews.", "You pass $20,000 in March if Larkfield signs and Norwood keeps paying."]);
+
   /* What the mark says. */
   const covered = (more: Partial<MoneySource> = {}) => own({ clients: [pay("a", "Coppervale Health", 9000, "2026-10-01", "2027-07-31"), pay("b", "Norwood Dental", 8000, "2026-10-01")], goal: goalOf(["2027-01", 17000]), ...more });
   is("covered until August: the day to have it out by", say(covered()), ["You are covered until August.", "Add $18,000/mo to proposal pipeline by May 1"]);
@@ -81,7 +91,7 @@ const pageOf = (key: string, more: Partial<MoneySource> = {}) => moneyPage({ ...
   const over_ = own({ clients: [pay("a", "Coppervale Health", 24000, "2027-02-01", "2027-07-31"), pay("b", "Norwood Dental", 12500, "2027-08-01")], goal: goalOf(["2027-01", 20000]) });
   check("a month over the goal hides none under it", over_.months.some((m) => m.best > m.goal!) && aimNumbers(over_).gap!.cents === 2_000_000 + 5 * 750_000 && aimNumbers(over_).gap!.months === 6, aimNumbers(over_));
   is("the 12 months of December go into the next year", [pageOf("bi").months[0].month, pageOf("bi").months[11].month], ["2026-12", "2027-11"]);
-  is("what could change the plan", changesOf(p).map((c) => [c.face.short, c.line, c.button?.label]), [["Larkfield", "$72,000 more if they sign", "Draft check-in"], ["Norwood", "Can opt out until January 15", "Ask for 6 months"], ["Coppervale", "68% of what clients pay you", "Plan renewal"]]);
+  is("what could change the plan", changesOf(p).map((c) => [c.face.short, c.line, c.button?.label]), [["Larkfield", "$72,000 more if they sign", "Draft check-in"], ["Norwood", "Can opt out until January 15", "Ask for 6 months"], ["Coppervale", "68% of what you earn monthly", "Plan renewal"]]);
   is("who pays: whole percents that come to 100", sharesOf(p).map((s) => s.pct), [68, 32]);
   is("where they stand", p.clients.map((c) => standOf(c, p.today)).sort((a, b) => a.text.localeCompare(b.text)), [{ text: "Can opt out until Jan 15", hot: true }, { text: "Project ends Feb 26", hot: false }, { text: "Signed to Mar 31", hot: false }]);
 
@@ -307,7 +317,19 @@ try {
       const k = await words(p, ".bi-k");
       check(`${w}: the four numbers`, ["Committed", "Best case", "Gap to goal", "Earned YTD", "$90,000", "12 months short", "+$72,000 if proposals sign", "See by month"].every((t) => k.includes(t)), k);
       const say = await p.locator(".bi-months button").evaluateAll((b: Element[]) => b.map((x) => x.getAttribute("aria-label")));
-      check(`${w}: each month says all of its numbers`, say.length === 12 && say[0] === "December 2026: $12,500 best case. $12,500 signed. $7,500 short of $20,000." && say[2] === "February 2027: $12,500 best case. $8,500 signed. $4,000 if they stay. $12,000 more if they sign. $15,000 once. $7,500 short of $20,000.", say);
+      check(`${w}: each month says all of its numbers`, say.length === 12 && say[0] === "December 2026: $12,500 best case. $12,500 signed. $7,500 short of $20,000." && say[2] === "February 2027: $12,500 best case. $8,500 signed. $4,000 if they renew. $12,000 more if they sign. $15,000 once. $7,500 short of $20,000.", say);
+      // The owner's words (Dec 29, 2026), on the home and on one client.
+      const home = await words(p, ".bi-page");
+      check(`${w}: Active clients, Earned monthly, If they renew`, ["If they renew", ...(w > 600 ? ["Active clients", "Earned monthly"] : [])].every((t) => home.includes(t)) && !/pays you|paying you|if they stay|everyone stays/i.test(home), home);
+      const pic = async (n: string) => process.env.BI_SHOT && (await p.screenshot({ path: `${process.env.BI_SHOT}/${n}-${w}.png`, fullPage: true }));
+      const cell = p.locator('tr:has(button[data-client]:has-text("Coppervale Health")) td').nth(1);
+      is(`${w}: ...the amount needs no "a month" under its name`, (await cell.innerText()).trim().split(",").slice(0, 2).join(","), w > 600 ? "$8,500" : "$8,500 a month"); // a phone has no column names
+      await pic("words-home");
+      await p.locator('button[data-client]:has-text("Coppervale Health")').first().click();
+      const line = p.locator(".bi-kv div:has(dt:text-is('Earned monthly')) b").first();
+      await line.waitFor();
+      is(`${w}: ...and on the client's own page`, [await line.innerText(), await p.locator(".bi-kv dt:text-is('Start date')").count()], ["$8,500", 1]);
+      await pic("words-client");
     });
     await walk("deals", "bi:board", w, async (p) => {
       if (w > 600) {
@@ -442,7 +464,7 @@ try {
       await p.waitForTimeout(3000);
       is(`${how}: "seen" is sent once a visit, not again and again`, sent(), 1);
       await p.getByRole("button", { name: "Set up mine" }).click();
-      is(`${how}: set-up goes on all the same`, await words(p, "h1"), "Who pays you now?");
+      is(`${how}: set-up goes on all the same`, await words(p, "h1"), "Active clients");
       await p.waitForTimeout(1000);
       is(`${how}: and each step is sent once`, sent(), 2);
     }, async (p) => (sent = await failing(p, how as never)));
@@ -505,7 +527,7 @@ try {
     await p.getByRole("button", { name: "Set up", exact: true }).click();
     const row = await words(p, ".bi-form tbody tr");
     check("a client with a raise has what they pay now, and Change", /\$9,000/.test(row) && !/\$8,000/.test(row) && /Change/.test(row), row);
-    is("...and no box for one price", await p.getByLabel("What Coppervale Health pays you a month").count(), 0);
+    is("...and no box for one price", await p.getByLabel("Earned monthly from Coppervale Health").count(), 0);
     await p.getByRole("button", { name: "Change Coppervale Health" }).click();
     await p.waitForTimeout(400);
     check("Change opens their terms", (await words(p, ".mo")).includes("Coppervale"));
@@ -514,7 +536,7 @@ try {
     await p.locator('.bi-tabs [data-half="won"]').click();
     await p.getByText("Can opt out until Jan 15").waitFor();
     const t = await words(p, ".bi-tab");
-    check("Won: what each pays, the day signed, where it stands", ["$8,500 a month", "$4,000 a month", "$15,000 once", "Oct 14, 2026", "Signed to Mar 31"].every((s) => t.includes(s)), t);
+    check("Won: what each pays, the day signed, where it stands", ["Earned monthly", "$8,500 ", "$4,000 ", "$15,000 once", "Oct 14, 2026", "Signed to Mar 31"].every((s) => t.includes(s)) && !/a month/.test(t), t);
     await p.getByRole("button", { name: "See Norwood Dental in Money" }).click();
     await p.waitForSelector(".mo h1");
     check("See in Money goes to that client", (await words(p, ".mo")).includes("Norwood"));
@@ -539,7 +561,7 @@ try {
   });
   await walk("setup", "biSeats", 1440, async (p) => {
     await p.getByRole("button", { name: "Set up mine" }).click();
-    const b = p.getByLabel("What Coppervale Health pays you a month");
+    const b = p.getByLabel("Earned monthly from Coppervale Health");
     await b.fill("8500");
     await p.keyboard.press("Tab");
     await p.locator(".bi-chart svg", { hasText: "Coppervale" }).waitFor();
@@ -553,8 +575,8 @@ try {
     await p.waitForSelector(".pn h1");
     await p.waitForTimeout(600);
     await p.getByRole("button", { name: "Set up", exact: true }).click();
-    is("Set up goes on where it stopped", await words(p, "h1"), "Who pays you now?");
-    is("what was typed is there", await p.getByLabel("What Coppervale Health pays you a month").inputValue(), "$8,500");
+    is("Set up goes on where it stopped", await words(p, "h1"), "Active clients");
+    is("what was typed is there", await p.getByLabel("Earned monthly from Coppervale Health").inputValue(), "$8,500");
     is("clients fit", await fits(p), []);
     await p.getByRole("button", { name: "Next" }).click();
     is("deals fit", await fits(p), []);
@@ -574,13 +596,13 @@ try {
     is("no proposal yet: one quiet line, and no empty table", [await p.locator(".bi-form tbody tr").count(), await p.locator(".bi-form table").count()], [0, 0]);
     await p.getByRole("button", { name: "3 earlier deals" }).click();
     is("it opens to the ones that are not that far", await p.locator(".bi-form tbody tr").count(), 3);
-    const b = p.getByLabel("What Kestrel Bio would pay you a month");
+    const b = p.getByLabel("Price a month for Kestrel Bio");
     await b.fill("10000");
     await p.keyboard.press("Tab");
     await p.waitForTimeout(600);
     await p.getByLabel("Work with Kestrel Bio starts").selectOption("2027-03");
     await p.waitForTimeout(500);
-    const long = p.getByLabel("How long Juniper Field would pay you");
+    const long = p.getByLabel("How long for Juniper Field");
     is("nobody said how long", await long.inputValue(), "");
     await long.selectOption("on");
     await p.waitForTimeout(700);
@@ -625,8 +647,8 @@ try {
   await walk("earned", "biNoStart", 1440, async (p) => {
     await half(p, "money");
     const k = await words(p, ".bi-k");
-    check("with a start missing the sum is the least it can be, and asks", /\$\d[\d,]* or more/.test(k) && k.includes("Add 1 start month"), k);
-    await p.getByRole("button", { name: "Add 1 start month" }).click();
+    check("with a start missing the sum is the least it can be, and asks", /\$\d[\d,]* or more/.test(k) && k.includes("Add 1 start date"), k);
+    await p.getByRole("button", { name: "Add 1 start date" }).click();
     await p.locator(".bi-earned").waitFor();
     is("the page of it fits", await fits(p), []);
     const at = (name: string) => p.getByLabel(name, { exact: true });
@@ -720,7 +742,7 @@ try {
       } else await p.getByRole("group", { name: `Website of ${name}` }).getByRole("button", { name: "Skip" }).click();
       await p.getByRole("group", { name: `Website of ${name}` }).waitFor({ state: "hidden" });
     }
-    const b = p.getByLabel("What Quillfeather Works pays you a month");
+    const b = p.getByLabel("Earned monthly from Quillfeather Works");
     await b.fill("2500");
     await p.keyboard.press("Tab");
     await p.getByText("Adds $2,500 a month from this month.").first().waitFor();
@@ -744,13 +766,13 @@ try {
     await box.waitFor({ state: "hidden" });
     await p.waitForTimeout(700);
     const now = async () => { const g = await app.api("biEmpty:path"); return [g.sum.all / 100, g.sum.best / 100, g.months[3].all / 100]; };
-    is("back on the same step, with the deal in its row and its price", [await words(p, "h1"), await p.getByLabel("What Larchmere Labs would pay you a month").inputValue()], ["Which deals could start paying soon?", "$6,000"]);
+    is("back on the same step, with the deal in its row and its price", [await words(p, "h1"), await p.getByLabel("Price a month for Larchmere Labs").inputValue()], ["Which deals could start paying soon?", "$6,000"]);
     is("no deal opens over the step", await p.locator(".w-drawer").count(), 0);
     is("no start yet: not in the numbers", await now(), [0, 0, 0]);
     await p.getByLabel("Work with Larchmere Labs starts").selectOption("2027-03");
     await p.getByText("Adds $6,000 a month from March.").first().waitFor();
     is("a start: in, from March, and Best case stays", await now(), [54000, 0, 6000]);
-    await p.getByLabel("How long Larchmere Labs would pay you").selectOption("6");
+    await p.getByLabel("How long for Larchmere Labs").selectOption("6");
     await p.waitForTimeout(700);
     is("six months", await now(), [36000, 0, 6000]);
     await p.getByRole("button", { name: "Hide Larchmere Labs" }).click();

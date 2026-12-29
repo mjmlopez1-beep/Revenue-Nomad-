@@ -1,9 +1,9 @@
 /**
  * The new Pipeline and Money for the owner's own account first: RN_PIPE2=owner, RN_MONEY=owner, RN_BI=owner (each beside =1, on
- * for everyone; anything else is off).
+ * for everyone; anything else is off). RN_MONEY_BUILD=owner is a fourth, on top of them.
  *
- * A switch that says "owner" is off everywhere (lib/pipeline.ts pipe2On, moneyOn, biOn), and on only inside `asOwner`. Three
- * places go inside it, and only for the owner's own member record (lib/table.ts isOwner: the first address in RN_ADMIN_EMAILS):
+ * A switch that says "owner" is off everywhere (lib/pipeline.ts pipe2On, moneyOn, biOn), and on only inside `asOwner`. These
+ * go inside it, and only for the owner's own member record (lib/table.ts isOwner: the first address in RN_ADMIN_EMAILS):
  *
  *   ownerPage     the owner's own requests for their Pipeline and Money, from their own session. Never while they see Merlin as
  *                 a member, and never by an address, a header or a setting of the browser.
@@ -12,7 +12,14 @@
  *   a proposal    one of the owner's sent, signed or declined, whoever's request that is (lib/table.ts setPipelineHook): their deal
  *                 gets its price, how long it runs and a price paid once.
  *
- * So what nobody thought of stays off: the connector, emails, Slack, the bell, workflows, jobs, admin, other members and other
+ *   their clients   whether the owner's own Claude or ChatGPT is offered draft_my_clients (lib/moneyBuild.ts, RN_MONEY_BUILD=owner).
+ *                   Nothing else of the connector.
+ *
+ *   timed work      what the clock does to one member's Pipeline or Money goes by the rules that member's pages have (`byTheirRules`,
+ *                   `ownerRules`): "Remind me" on Money, an Undo past its minutes, the follow-ups in the morning email, a note
+ *                   that went at its time, and a workflow's step that adds or moves a deal.
+ *
+ * So what nobody thought of stays off: the rest of the connector, other emails, Slack, the bell, admin, other members and other
  * admins. Work for everyone that such a request starts leaves it again (`everyones`): the state's one writer, a list that is
  * kept for later, a workflow. Server only.
  */
@@ -22,8 +29,8 @@ import { AsyncLocalStorage } from "node:async_hooks";
 const g = globalThis as { __merlinOwnerFirst?: AsyncLocalStorage<string | undefined> };
 const scope = (g.__merlinOwnerFirst ??= new AsyncLocalStorage<string | undefined>());
 
-/** Does any of the three switches say "owner"? */
-export const ownerFirst = (): boolean => [process.env.RN_PIPE2, process.env.RN_MONEY, process.env.RN_BI].includes("owner");
+/** Does any of the switches say "owner"? */
+export const ownerFirst = (): boolean => [process.env.RN_PIPE2, process.env.RN_MONEY, process.env.RN_BI, process.env.RN_MONEY_BUILD].includes("owner");
 /** Run `fn` with the new parts on, as the owner. */
 export const asOwner = <T>(ownerId: string, fn: () => T): T => scope.run(ownerId, fn);
 /** Run `fn` as it runs for everyone. */
@@ -52,9 +59,11 @@ export async function ownerPage<T>(req: Request, fn: () => Promise<T>): Promise<
   const me = await memberForToken(token);
   return me && isOwner(me) ? asOwner(me.id, fn) : fn();
 }
+/** Work on one member's Pipeline or Money, whoever's turn it runs in, by the rules their own pages have. `owner`: lib/table.ts isOwner. */
+export const byTheirRules = <T>(memberId: string, owner: boolean, fn: () => T): T => (!ownerFirst() ? fn() : owner ? asOwner(memberId, fn) : everyones(fn));
 /** This member's own deals are moved by the rules their pages have. */
 export async function ownerRules<T>(me: { id: string } & Parameters<typeof import("./table").isOwner>[0], fn: () => Promise<T>): Promise<T> {
   if (!ownerFirst()) return fn();
   const { isOwner } = await import("./table");
-  return isOwner(me) ? asOwner(me!.id, fn) : everyones(fn);
+  return byTheirRules(me?.id ?? "", isOwner(me), fn);
 }

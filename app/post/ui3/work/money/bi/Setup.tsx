@@ -7,7 +7,8 @@
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { aimHead, examplePage, startBy, type SetupStep } from "@/lib/moneyAim";
-import { monthsApart, plusDays, plusMonths, sameDay } from "@/lib/money";
+import { plusDays, plusMonths, sinceDay } from "@/lib/money";
+import { sameClient } from "@/lib/moneySow/same";
 import { START } from "@/lib/moneyWords";
 import type { ClientView, Face, MoneyOp, MoneyPage, Suggestion, TermInput } from "@/lib/moneyTypes";
 import { dollars as whole, priceOf } from "@/lib/pipeToday";
@@ -18,6 +19,7 @@ import { tapDeal, usePipeline } from "../../../../pipelineStore";
 import { useAppMaybe } from "../../../../shell/pages";
 import { CoTile } from "../../CoTile";
 import { useMo } from "../nav";
+import { BuildCard, DraftBar, DraftRow } from "./Build";
 import { ClientField, Dollars, Logo, asDollars, dayShort, dollars, monthWords, nextMonths } from "../parts";
 import { SOW_FILES, addFiles } from "../sowStore";
 import { onList } from "../store";
@@ -26,13 +28,13 @@ import { AimAsk, Btn, HiddenLine, goalWrong, useStart } from "./Home";
 import { saveAim, useAim } from "./aimStore";
 
 /** What was typed for a client who has no pay yet: it is saved with their pay, and is still here after a look elsewhere. */
-type Typed = { amount?: string; until?: string; notice?: string; since?: string };
-const typed = new Map<string, Typed>();
+export type Typed = { amount?: string; until?: string; notice?: string; since?: string };
+export const typed = new Map<string, Typed>();
 /** The rows keep the order they were first seen in, whatever is saved meanwhile. */
 let order: string[] = [];
 /** One key for a client for as long as set-up is open. A name typed in is on Merlin a moment later, with a company of its own. */
 const keys = new Map<string, string>();
-function keyOf(f: Face): string {
+export function keyOf(f: Face): string {
   const name = `n:${f.name.toLowerCase()}`;
   const [own, was] = [f.company ? keys.get(f.company) : undefined, keys.get(name)];
   // Two companies of one name (two that are locked, say) are two clients.
@@ -42,7 +44,7 @@ function keyOf(f: Face): string {
   return key;
 }
 /** Named here just now with no website, and not skipped: their website is asked for, once. */
-const fresh = new Set<string>();
+export const fresh = new Set<string>();
 const DEALS_SHOW = 8;
 
 export function Setup() {
@@ -84,7 +86,7 @@ export function Setup() {
           Skip
         </button>
       </div>
-      {step === 1 && <ClientsStep />}
+      {step === 1 && <ClientsStep setup />}
       {step === 2 && <DealsStep />}
       {step === 3 && <GoalStep />}
       <div className="bi-end">
@@ -180,8 +182,8 @@ export function Price({ label, value, save, empty, clears }: { /** Emptied is an
 
 /* ---------- 1: who pays you now ---------- */
 
-const MONTHLY = "monthly";
-const NOTICE = [
+export const MONTHLY = "monthly";
+export const NOTICE = [
   { k: "0", t: "None" },
   { k: "15", t: "15 days" },
   { k: "30", t: "30 days" },
@@ -190,7 +192,7 @@ const NOTICE = [
   { k: "unsure", t: "Not sure" },
 ];
 /** Month to month, or the end of any of the next 24 months. */
-function untils(today: string, own?: string): { k: string; t: string }[] {
+export function untils(today: string, own?: string): { k: string; t: string }[] {
   const ends = nextMonths(today.slice(0, 7), 24).map((m) => plusDays(`${plusMonths(m, 1)}-01`, -1));
   const all = own && !ends.includes(own) ? [own, ...ends].sort() : ends;
   return [{ k: MONTHLY, t: "Month to month" }, ...all.map((d) => ({ k: d, t: `${dayShort(d)}, ${d.slice(0, 4)}` }))];
@@ -201,36 +203,48 @@ export function sinces(today: string, own?: string): { k: string; t: string }[] 
   const all = nextMonths(plusMonths(today.slice(0, 7), -60), 61).reverse();
   return (own && !all.includes(own) ? [own, ...all].sort().reverse() : all).map((m) => ({ k: m, t: monthWords(m) }));
 }
-/** The day of that month their billing month starts on: the day after a term ends, or the day the next one starts. Never a day to come. */
-export function sinceDay(month: string, t: Pick<TermInput, "until" | "next">, today: string): string {
-  const turn = t.until && t.until !== MONTHLY ? plusDays(t.until, 1) : t.next;
-  const day = turn ? sameDay(turn, monthsApart(turn.slice(0, 7), month)) : `${month}-01`;
-  return day > today && month <= today.slice(0, 7) ? `${month}-01` : day;
-}
 
 type Row = { key: string; face: Face; client?: ClientView; need?: Suggestion };
-function ClientsStep() {
+/** The table by itself, once the first visit is over: what the member's Claude or ChatGPT saved, checked in the same rows. */
+export function Drafts() {
+  const { home } = useMo();
+  return (
+    <div className="bi-page bi-setup">
+      <ClientsStep />
+      <div className="bi-end">
+        <Btn lime onClick={home}>
+          Done
+        </Btn>
+      </div>
+    </div>
+  );
+}
+function ClientsStep({ setup }: { setup?: true }) {
   const { page, act, go } = useMo();
   const [adding, setAdding] = useState(false);
   const ways = page.start.ways;
-  const rows: Row[] = [...page.clients.filter((c) => c.pay).map((c) => ({ key: keyOf(c.face), face: c.face, client: c })), ...page.needPay.map((s) => ({ key: keyOf(s.face), face: s.face, need: s }))];
+  const told = page.told?.drafts ?? [];
+  // A client with no pay yet that a draft is for is that draft's row until it is kept or removed.
+  const drafted = (s: Suggestion) => told.some((d) => d.clientId === s.id || sameClient(d.name ?? "", s.face.name));
+  const rows: Row[] = [...page.clients.filter((c) => c.pay).map((c) => ({ key: keyOf(c.face), face: c.face, client: c })), ...page.needPay.filter((s) => !drafted(s)).map((s) => ({ key: keyOf(s.face), face: s.face, need: s }))];
   for (const r of rows) if (!order.includes(r.key)) order = [...order, r.key];
   rows.sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
   return (
     <>
       <header className="bi-hd">
-        <h1 tabIndex={-1}>Who pays you now?</h1>
+        <h1 tabIndex={-1}>Active clients</h1>
       </header>
+      {page.told ? <DraftBar told={page.told} /> : ways.build && <BuildCard go={() => go({ k: "build", ...(setup ? { setup } : {}) })} />}
       <Year page={page} />
       <section className="bi-card bi-tab bi-form" aria-label="Your clients">
         <table>
           <thead>
             <tr>
               <th scope="col">Client</th>
-              <th scope="col">Pays you a month</th>
+              <th scope="col">Earned monthly</th>
               <th scope="col">Signed until</th>
               <th scope="col">Notice to opt out</th>
-              <th scope="col">Paying you since</th>
+              <th scope="col">Start date</th>
               <th />
             </tr>
           </thead>
@@ -238,7 +252,10 @@ function ClientsStep() {
             {rows.map((r) => (
               <ClientRow key={r.key} r={r} />
             ))}
-            {(adding || !rows.length) && (
+            {told.map((d) => (
+              <DraftRow key={d.id} d={d} />
+            ))}
+            {(adding || !(rows.length + told.length)) && (
               <tr className="bi-addrow">
                 <td colSpan={6}>
                   <ClientField
@@ -263,11 +280,11 @@ function ClientsStep() {
         </table>
         <div className="bi-addbtn">
           <Btn tint disabled={adding} onClick={() => setAdding(true)}>
-            {rows.length ? "+ Add another client" : "+ Add a client"}
+            {rows.length + told.length ? "+ Add another client" : "+ Add a client"}
           </Btn>
         </div>
       </section>
-      {(ways.sow || ways.app) && (
+      {(ways.sow || (ways.app && !ways.build)) && (
         <div className="bi-act left">
           {ways.sow && (
             <label className="bi-btn">
@@ -278,7 +295,7 @@ function ClientsStep() {
               <input type="file" className="mo-file" aria-label="Upload SOWs" accept={SOW_FILES} multiple onChange={(e) => (addFiles([...(e.target.files ?? [])]), (e.target.value = ""), go({ k: "sow" }))} />
             </label>
           )}
-          {ways.app && (
+          {ways.app && !ways.build && (
             <Btn onClick={() => go({ k: "ask" })}>
               <img src="/brands/claude.png" alt="" />
               <img src="/brands/chatgpt.png" alt="" />
@@ -331,8 +348,8 @@ function ClientRow({ r }: { r: Row }) {
       </td>
       {plain ? (
         <>
-          <td data-l="Pays you a month">
-            <Price label={`What ${name} pays you a month`} value={now.amount ?? ""} empty="Add pay" save={(v) => save({ amount: v })} />
+          <td data-l="Earned monthly">
+            <Price label={`Earned monthly from ${name}`} value={now.amount ?? ""} empty="Add pay" save={(v) => save({ amount: v })} />
           </td>
           <td data-l="Signed until">
             <Pick label={`${name} is signed until`} value={now.until} empty="Pick a day" items={untils(page.today, now.until === MONTHLY ? undefined : now.until)} set={(k) => void save({ until: k })} />
@@ -340,8 +357,8 @@ function ClientRow({ r }: { r: Row }) {
           <td data-l="Notice to opt out">
             <Pick label={`Notice ${name} gives to opt out`} value={now.notice} empty="Pick notice" items={now.notice && !NOTICE.some((n) => n.k === now.notice) ? [{ k: now.notice, t: `${now.notice} days` }, ...NOTICE] : NOTICE} set={(k) => void save({ notice: k })} />
           </td>
-          <td data-l="Paying you since">
-            <Pick label={`${name} has paid you since`} value={now.since} empty="Pick a month" items={sinces(page.today, now.since)} set={(k) => void save({ since: k })} />
+          <td data-l="Start date">
+            <Pick label={`Start date for ${name}`} value={now.since} empty="Pick a month" items={sinces(page.today, now.since)} set={(k) => void save({ since: k })} />
           </td>
         </>
       ) : (
@@ -403,7 +420,7 @@ function DealsStep() {
                 <tr>
                   <th scope="col">Deal</th>
                   <th scope="col">Stage</th>
-                  <th scope="col">Pays you a month</th>
+                  <th scope="col">Price a month</th>
                   <th scope="col">Starts</th>
                   <th scope="col">For</th>
                   <th />
@@ -484,16 +501,16 @@ function DealRow({ r, today, hide }: { r: PipelineRec; today: string; hide: () =
         {STAGE_WORDS[r.stage]}
       </td>
       {r.once ? (
-        <td data-l="Pays you">{priceOf(r)}</td>
+        <td data-l="Price">{priceOf(r)}</td>
       ) : (
-        <td data-l="Pays you a month">
-          <Price label={`What ${name} would pay you a month`} value={r.value ? whole(r.value) : ""} empty="Add price" save={(v) => set({ amount: v })} />
+        <td data-l="Price a month">
+          <Price label={`Price a month for ${name}`} value={r.value ? whole(r.value) : ""} empty="Add price" save={(v) => set({ amount: v })} />
         </td>
       )}
       <td data-l="Starts">
         <Pick label={`Work with ${name} starts`} value={r.start ?? undefined} empty="Pick a month" items={starts} set={(k) => say(set({ start: k }))} />
       </td>
-      <td data-l="For">{!r.once && <Pick label={`How long ${name} would pay you`} value={r.months ? String(r.months) : ongoing.has(r.id) || (r.start && r.value) ? "on" : undefined} empty="How long" items={r.months && !LONG.some((l) => l.k === String(r.months)) ? [{ k: String(r.months), t: `${r.months} months` }, ...LONG] : LONG} set={(k) => say(long(k))} />}</td>
+      <td data-l="For">{!r.once && <Pick label={`How long for ${name}`} value={r.months ? String(r.months) : ongoing.has(r.id) || (r.start && r.value) ? "on" : undefined} empty="How long" items={r.months && !LONG.some((l) => l.k === String(r.months)) ? [{ k: String(r.months), t: `${r.months} months` }, ...LONG] : LONG} set={(k) => say(long(k))} />}</td>
       <td className="r">
         <button type="button" className="bi-lk" aria-label={`Hide ${name}`} onClick={hide}>
           Hide

@@ -15,6 +15,7 @@ import { Mark, factsLine, mySeat, nameOf, titleIn, useHost, whole } from "../new
 import { DealSite } from "../new/DealSite";
 import { LeadOn } from "../../evidence/proof/LeadOn";
 import { FirstDeal } from "../new/Today";
+import { PayCell } from "./PayCell";
 import { ShortCell, WonStand } from "./moneyBits";
 
 type Tab = "open" | "won" | "lost" | "quiet";
@@ -337,7 +338,7 @@ function Won({ rows, toMoney }: { rows: PipelineRec[]; toMoney: (client: string)
   const [shown, more] = useSome(rows);
   if (!rows.length) return <None><h2>A deal comes here when they sign.</h2></None>; // prettier-ignore
   return (
-    <Table label="Won deals" cols={["Client", "Pays you", "Signed", ...(h.money ? ["Where it stands"] : [])]} foot={more}>
+    <Table label="Won deals" cols={["Client", "Earned monthly", "Signed", ...(h.money ? ["Where it stands"] : [])]} foot={more}>
       {shown.map((r) => (
         <tr key={r.id}>
           <td>
@@ -345,7 +346,7 @@ function Won({ rows, toMoney }: { rows: PipelineRec[]; toMoney: (client: string)
           </td>
           <td>
             {r.won ? (
-              payWords(r.won)
+              <PayCell pays={payWords(r.won)} />
             ) : (
               <button type="button" className="bi-lk" aria-label={`Add the terms, ${titleIn(h.x, r)}`} onClick={() => h.won(r.id)}>
                 Add the terms
