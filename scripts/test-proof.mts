@@ -718,8 +718,13 @@ async function served() {
       check("their headline is on the page", (await (await fetch(`${app.base}/proof/vera-tran`)).text()).includes("Sales teams that run without their founders"));
       await look();
       await shot("05-proof");
-      if (await g.locator("[data-own-address]").count()) {
-        await g.getByRole("button", { name: "Use this address" }).click();
+      if (await g.locator("[data-own-open]").count()) {
+        await g.locator("[data-own-open]").click();
+        await g.locator('[data-own-address="none"]').waitFor();
+        await look();
+        await shot("06-own");
+        check("their own address, the page at it, and one way to leave it be", (await g.locator("[data-own-address]").innerText()).includes("proof.quillfern.example") && (await g.locator("[data-own-keep]").count()) === 1);
+        await g.locator("[data-own-records]").click();
         await g.locator('[data-own-address="add"]').waitFor();
         check("two records to add, each with a name and a value to copy", (await g.locator(".prf-recs li").count()) === 2 && (await g.locator(".prf-recs button").count()) === 4);
         await g.context().grantPermissions(["clipboard-read", "clipboard-write"]);
@@ -729,6 +734,9 @@ async function served() {
         check("one tap copies a message for their web person, with both records", codes.length === 4 && codes.every((x) => note.includes(x)) && /^Hi,/.test(note) && /DNS records/.test(note), note);
         await g.locator("[data-own-address]").scrollIntoViewIfNeeded();
         await shot("06-address");
+        await g.locator("[data-own-keep]").click();
+        await g.locator("[data-proof-edit]").waitFor();
+        await g.locator("[data-own-open]").getByText("Use my address").waitFor();
       }
 
       /* A reader, signed in nowhere. */

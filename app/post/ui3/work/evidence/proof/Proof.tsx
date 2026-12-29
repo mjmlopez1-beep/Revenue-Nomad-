@@ -12,7 +12,7 @@ import { Field } from "../cases/Fields";
 import { nameOf, theirs } from "../cases/model";
 import * as api from "./api";
 import { Look } from "./Look";
-import { OwnAddress } from "./Own";
+import { OwnRow } from "./Own";
 import { Address, HELD, plainUrl } from "./Public";
 import { SiteOffer } from "./Site";
 
@@ -157,7 +157,7 @@ function TalkOffer({ readers, onNo }: { readers: number; onNo: () => void }) {
   );
 }
 
-export function Edit({ v, view, onView, onCase, onCompany, onDown, onSite, onMenu }: { onMenu: () => void; onSite: () => void; v: api.ProofView; view: CasesView; onView: (v: api.ProofView) => void; onCase: (id: string) => void; onCompany: () => void; onDown: () => void }) {
+export function Edit({ v, view, onView, onCase, onCompany, onDown, onSite, onMenu, onOwn }: { onMenu: () => void; onOwn: () => void; onSite: () => void; v: api.ProofView; view: CasesView; onView: (v: api.ProofView) => void; onCase: (id: string) => void; onCompany: () => void; onDown: () => void }) {
   const toast = useToast();
   const h = v.home!;
   const [head, setHead] = useState(h.head);
@@ -270,7 +270,7 @@ export function Edit({ v, view, onView, onCase, onCompany, onDown, onSite, onMen
             </div>
           </div>
         ) : null}
-        {v.own ? <OwnAddress site={v.company?.site || v.guess} onLive={() => void api.view().then((r) => (api.failed(r) ? undefined : onView(r)))} /> : null}
+        {v.own ? <OwnRow own={v.own} onOpen={onOwn} /> : null}
         <div className="cst-acts">
           <button type="button" className="m-btn m-btn-secondary cst-b1" onClick={onCompany}>
             {v.company ? "Change my company" : "Add your company"}
