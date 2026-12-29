@@ -119,26 +119,14 @@ export function lowerStart(x: string, keep: readonly string[] = []): string {
 }
 export const upperStart = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
 export const joinAnd = (xs: readonly string[]): string => (xs.length < 2 ? xs[0] ?? "" : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
-/** Words that make a clause a sentence of its own: they can't sit in a list. */
-const ownSentence = (x: string) => x.length > 70 || /[.!?;]\s/.test(x) || /, /.test(x);
 /** "I hired two reps" and "We hired two reps" read "hired two reps" after a name. */
 const noSelf = (x: string) => tidy(x).replace(/^(?:i|we)(?:'ve|’ve| have)?\s+/i, "");
 
-/** "When Vera started, deals stalled after the quote and nobody trusted the forecast." `who` is "Vera" or "I". */
-export function situationOf(wrong: readonly string[], who: string, keep: readonly string[] = []): string {
-  const xs = wrong.map(tidy).filter(Boolean);
-  const inList = xs.filter((x) => !ownSentence(x));
-  const alone = xs.filter(ownSentence);
-  return [inList.length ? `When ${who} started, ${joinAnd(inList.map((x) => lowerStart(x, keep)))}.` : "", ...alone.map((x) => `${upperStart(x)}.`)].filter(Boolean).join(" ");
-}
-/** "Vera wrote the sales process and hired two reps." In a third person's words, "myself" goes. */
-export function builtOf(did: readonly string[], who: string, keep: readonly string[] = []): string {
-  const other = who !== "I";
-  const xs = did.map(noSelf).filter(Boolean).map((x) => (other ? x.replace(/\s+myself\b/gi, "") : x));
-  const inList = xs.filter((x) => !ownSentence(x));
-  const alone = xs.filter(ownSentence);
-  return [inList.length ? `${who} ${joinAnd(inList.map((x) => lowerStart(x, keep)))}.` : "", ...alone.map((x) => `${who} ${lowerStart(x, keep)}.`)].filter(Boolean).join(" ");
-}
+/** "Deals stalled after the quote. Nobody trusted the forecast." Each one is its own short statement (owner, Dec 29, 2026), under "The situation". */
+export const situationOf = (wrong: readonly string[]): string => statements(wrong.map(tidy));
+/** "Wrote the sales process. Hired two reps.", under "What Vera built". On someone else's page (`who`), "myself" goes. */
+export const builtOf = (did: readonly string[], who: string): string => statements(did.map(noSelf).map((x) => (who === "I" ? x : x.replace(/\s+myself\b/gi, ""))));
+const statements = (xs: readonly string[]): string => xs.filter(Boolean).map((x) => `${upperStart(x)}.`).join(" ");
 /** Someone else's page: "The people I hired" reads "The people Vera hired". */
 export const byName = (x: string, first: string) => tidy(x).replace(/\bI hired\b/g, `${first} hired`).replace(/\bmyself\b/gi, "").trim();
 

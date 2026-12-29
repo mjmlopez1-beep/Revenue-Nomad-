@@ -116,7 +116,20 @@ async function inProcess() {
   check("it can't be marked ready while a question is left", (await refused(S.readyStudy(V, id, {}, NOW)))?.status === 409);
   check("the end can't be before the start, and nothing changed", !!(await refused(S.saveStudy(V, { id, start: "2026-05", end: "2025-01" }, {}, NOW))) && (await S.listCases(V, {}, NOW)).cases[0].c.start === "2026-01");
   r = await S.saveStudy(V, { id, wrong: ["Founders closed every deal", "Deals stalled after the quote"], did: ["Wrote the sales process", "Hired reps"], at: 5 }, {}, NOW);
-  check("the taps become sentences, by rule", /^When \w+ started, founders closed every deal and deals stalled after the quote\.$/.test(r.c.answers.problem) && /wrote the sales process and hired reps\.$/.test(r.c.answers.did), r.c.answers);
+  check("each tap is its own short statement", r.c.answers.problem === "Founders closed every deal. Deals stalled after the quote." && r.c.answers.did === "Wrote the sales process. Hired reps.", r.c.answers);
+  {
+    const { headOf, sourceLine } = await import("../lib/cases/paper");
+    const src = sourceLine([{ k: "Win rate", src: { kind: "crm" } }, { k: "Revenue", src: { kind: "books" } }], "Larkfield Energy", "Vera");
+    check("...so is where each figure is from", src === "Win rate comes from Larkfield Energy’s CRM. Revenue comes from its books.", src);
+    const head = headOf({ client: "Larkfield Energy", nums: [], now: "the team follows one process", role: "" });
+    check("...and a headline in words", head === "The team follows one process at Larkfield Energy", head);
+    // Owner, Dec 29, 2026: "stop mocking text with the statement comma statement". Quoted examples of what not to write don't count.
+    const { readFileSync, readdirSync } = await import("node:fs");
+    const dir = "app/post/ui3/work/evidence/cases";
+    const files = [...readdirSync(dir).filter((f) => /\.tsx?$/.test(f)).map((f) => `${dir}/${f}`), "app/post/ui3/work/evidence/share/BuyerSheet.tsx", "app/post/ui3/work/evidence/share/ShareSheet.tsx", "app/c/Paper.tsx", "lib/cases/pdf.ts", "lib/cases/store.ts", "lib/caseShare/types.ts"];
+    const two = files.flatMap((f) => readFileSync(f, "utf8").split("\n").filter((l) => !/^\s*(\/\/|\/?\*|\{?\/\*)/.test(l)).flatMap((l) => [...l.replace(/\/[/*].*$/, "").matchAll(/["`>]([A-Z][^"`<>]*[a-z}], (?:and|so|not|but|then) [a-z$][^"`<>]*)["`<]/g)].map((m) => `${f}: ${m[1]}`)));
+    check("no line on these screens is two statements joined by a comma", !two.length, two);
+  }
   r = await S.saveStudy(V, { id, nums: [{ k: "Win rate", before: "", after: "31%" }] }, {}, NOW);
   check("a number with no before and no source: both are asked", json(r.gaps.map((g) => g.k).sort()) === json(["before", "source"]), r.gaps);
   r = await S.saveStudy(V, { id, nums: [{ k: "Win rate", before: "18%", after: "31%", src: { kind: "crm" } }, { k: "Days to close", before: "", after: "58", noBefore: true, src: { kind: "crm" } }] }, {}, NOW);

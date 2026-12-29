@@ -1,5 +1,5 @@
 /** The follow-up a member sends a buyer who has the case study: plain rules, their own facts, and nothing about having seen them open it. Pure. */
-import { lowerStart } from "@/lib/cases/words";
+import { lowerStart, upperStart } from "@/lib/cases/words";
 import type { PaperDoc } from "@/lib/cases/paper";
 
 const first = (n: string) => n.trim().split(/\s+/)[0] ?? "";
@@ -7,7 +7,7 @@ const first = (n: string) => n.trim().split(/\s+/)[0] ?? "";
 export function caseLine(d: PaperDoc): string {
   const n = d.nums.find((x) => x.before && x.after);
   const at = d.named ? d.client : lowerStart(d.client);
-  return n ? `At ${at}, ${lowerStart(n.k)} went from ${n.before} to ${n.after} while I worked there.` : `${d.head.replace(/[.]$/, "")}.`;
+  return n ? `${upperStart(n.k)} at ${at} went from ${n.before} to ${n.after}.` : `${d.head.replace(/[.]$/, "")}.`;
 }
 export function followUp(o: { to: string; company?: string | null; me: string; line?: string; url?: string }): { subject: string; body: string } {
   const them = o.company ? o.company : "your team";

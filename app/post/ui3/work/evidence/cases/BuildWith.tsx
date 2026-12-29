@@ -110,7 +110,7 @@ export function BuildWith({ app, view, reload, onBack, onApp, onQuestions, onChe
     return () => window.clearInterval(t);
   }, [on, sent, look, reload]);
 
-  const copy = async (t: string, said: string) => ((ok) => toast(ok ? said : "Copy didn’t work, so select the words and copy them", !ok))(await copyWords(t));
+  const copy = async (t: string, said: string) => ((ok) => toast(ok ? said : "Copy didn’t work. Select the words to copy them.", !ok))(await copyWords(t));
   const start = () => {
     const x = { app, at: new Date().toISOString() };
     asked.set(x);
@@ -215,7 +215,7 @@ export function BuildWith({ app, view, reload, onBack, onApp, onQuestions, onChe
   return (
     <div data-waiting={app}>
       {back}
-      <h1>{opened ? `Press Send, and ${name} builds your case studies` : `${name} is building your case studies`}</h1>
+      <h1>{opened ? `Press Send in ${name}` : `${name} is building your case studies`}</h1>
       <p className="cst-sub">Each one shows here when it is saved</p>
       <div className="cst-tiles cst-ghosts" aria-hidden="true">
         {[0, 1, 2].map((x) => (

@@ -82,9 +82,9 @@ import {
 
 export { EvidenceProblem };
 
-export const CLOSE_EVIDENCE = `Evidence Bank is on ${closeTierName()}: $${closeTierMonth()} a month, or $${closeTierYear()} a year. Your cases are kept, and come back when you upgrade.`;
+export const CLOSE_EVIDENCE = `Evidence Bank is on ${closeTierName()}: $${closeTierMonth()} a month, or $${closeTierYear()} a year. Your cases come back when you upgrade.`;
 export const AI_OFF_CASE = "Writing with Merlin isn't switched on. Merlin joins your answers into the case instead.";
-export const AI_BUSY_CASE = "Merlin is writing a case for you already. Wait for it, then try the next one.";
+export const AI_BUSY_CASE = "Merlin is still writing your last case.";
 export const LABEL_NAMES = "Keep the client's name out of how it reads while hidden.";
 
 const now = (ms: number) => new Date(ms).toISOString();
@@ -352,7 +352,7 @@ function quoteOf(raw: unknown): CaseQuote | undefined {
   const by = line(o.by, L.short);
   const title = line(o.title, L.short);
   const where = line(o.where, L.short);
-  if (/@|https?:\/\//i.test(`${by} ${title}`)) throw new EvidenceProblem("Who said it is a name and a title only, never an email or a link.");
+  if (/@|https?:\/\//i.test(`${by} ${title}`)) throw new EvidenceProblem("Give only a name and a title for who said it.");
   if (!text && !by && !title) return undefined;
   return { text, by, title, where };
 }
@@ -722,13 +722,13 @@ function applySeatRecord(c: EvidenceCase, seat: SeatRecord): void {
   if (!c.clientName && seat.name) c.clientName = seat.name;
   if (!c.clientSite && seat.site) c.clientSite = seat.site;
   if (seat.role) {
-    if (c.role && normName(c.role) !== normName(seat.role)) checks.push(`Title on record: ${seat.role}, not ${c.role}`);
+    if (c.role && normName(c.role) !== normName(seat.role)) checks.push(`Title on record: ${seat.role}`);
     c.role = seat.role;
   }
   // One short line each (a card's line is 12 words or fewer): "Start on record: Feb 2024, not Jan 2024".
   const mw = (m: string) => (m === "Ongoing" ? "ongoing" : monthWords(m));
-  if (seat.start && c.start && !sameMonth(c.start, seat.start)) checks.push(`Start on record: ${mw(seat.start)}, not ${mw(c.start)}`);
-  if (seat.end && c.end && !sameMonth(c.end, seat.end)) checks.push(`End on record: ${mw(seat.end)}, not ${mw(c.end)}`);
+  if (seat.start && c.start && !sameMonth(c.start, seat.start)) checks.push(`Start on record: ${mw(seat.start)}`);
+  if (seat.end && c.end && !sameMonth(c.end, seat.end)) checks.push(`End on record: ${mw(seat.end)}`);
   if (seat.start) c.start = seat.start;
   if (seat.end) c.end = seat.end;
   if (!c.fn && FUNCTIONS.includes(seat.fn)) c.fn = seat.fn;
@@ -1114,7 +1114,7 @@ export async function writeCase(token: string | null, id: unknown, a: { paste?: 
   if (!budget.open) throw new EvidenceProblem(usedUpWords(nowMs, budget.trial), 402, AI_PACK_LINK);
   // Read here and dropped when this returns. Never logged or kept.
   const paste = cleanAnswer(a.paste, 20_000);
-  if (!paste && !c0.answers.problem && !c0.answers.did && !c0.answers.numbers) throw new EvidenceProblem("Answer a question first, or paste a results email or your notes.");
+  if (!paste && !c0.answers.problem && !c0.answers.did && !c0.answers.numbers) throw new EvidenceProblem("Answer a question first or paste a results email or your notes.");
   if (writing.has(me.id)) throw new EvidenceProblem(AI_BUSY_CASE, 409);
   writing.add(me.id);
   try {

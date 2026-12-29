@@ -167,13 +167,13 @@ export const LINK_ID_RE = /^sl_[A-Za-z0-9_-]{12}$/;
 
 export const SHARE_NAME = "Share";
 export const PRO_SHARE = "Sharing a case study is on Pro.";
-export const PRO_SHARE_LINE = "Send each prospect their own link and see when they read it.";
+export const PRO_SHARE_LINE = "You see when each prospect reads it.";
 export const NOT_YOURS_LINK = "That link isn't one of yours.";
-export const ONLY_READY_SHARE = "Finish this case study first. Then you can share it.";
+export const ONLY_READY_SHARE = "Finish this case study to share it.";
 export const NEEDS_NAME = "Add who it's for.";
-export const BAD_EMAIL = "That email doesn't look right. Check it, or leave it blank.";
-export const TOO_MANY_LINKS = `This case study has ${CASE_SHARE_KEEP.perCase} links, which is the most. Turn one off and remove it first.`;
-export const TOO_MANY_TODAY = `That's ${CASE_SHARE_KEEP.daily} new links today, the most for one day. Make more tomorrow.`;
+export const BAD_EMAIL = "That email doesn't look right. Fix it or leave it blank.";
+export const TOO_MANY_LINKS = `A case study holds ${CASE_SHARE_KEEP.perCase} links. Turn one off and remove it first.`;
+export const TOO_MANY_TODAY = `You can make ${CASE_SHARE_KEEP.daily} links a day. Make more tomorrow.`;
 export const NO_LONGER = "This page is no longer shared";
 export const VIEW_NOTE = (first: string) => `${first} sees when this page is opened.`;
 
@@ -374,7 +374,7 @@ export function reviewedLine(r: { by: string; on: string }): string {
   const month = m ? ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][Number(m[2]) - 1] : undefined;
   return `Reviewed by ${r.by.replace(/^The /, "the ") || "the client"}${m && month ? `, ${month} ${Number(m[3])}, ${m[1]}` : ""}`;
 }
-export const TOLD_BY = (first: string) => `Results as told by ${first}, who can see when this page is opened`;
+export const TOLD_BY = (first: string) => `Results as told by ${first}. ${first} can see when this page is opened.`;
 
 /** A prospect's company as typed: a website reads as its host ("www.acme.com/about" reads "acme.com"). */
 export function companyWords(raw: unknown): string {
@@ -397,7 +397,7 @@ export const initialsOf = (name: string) =>
 /** A Follow up now email the member sends from their own app: a mailto link with the address and a subject. */
 export function followUpHref(m: Pick<ShareMove, "email" | "caseTitle">): string | null {
   if (!m.email) return null;
-  return `mailto:${encodeURIComponent(m.email)}?subject=${encodeURIComponent(`Following up: ${m.caseTitle}`.slice(0, 120))}`;
+  return `mailto:${encodeURIComponent(m.email)}?subject=${encodeURIComponent(`Following up on ${m.caseTitle}`.slice(0, 120))}`;
 }
 
 /* ---------- account closure ---------- */

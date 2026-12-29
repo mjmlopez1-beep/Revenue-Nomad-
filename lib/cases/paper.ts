@@ -102,7 +102,7 @@ function byOf(q: { by: string; title: string; where?: string }, named: boolean, 
 }
 
 const come = (labels: string[]) => (labels.length > 1 || (/s$/i.test(labels[0]) && !/ss$/i.test(labels[0])) ? "come" : "comes");
-/** Where every figure comes from, in one line. A guess always says so. */
+/** Where every figure comes from, one short statement for each place. A guess always says so. */
 export function sourceLine(figs: { k: string; src?: CaseSource }[], client: string, first: string): string {
   const groups = new Map<string, string[]>();
   let said = false;
@@ -126,7 +126,7 @@ export function sourceLine(figs: { k: string; src?: CaseSource }[], client: stri
     groups.set(w, l);
   }
   const parts = [...groups].map(([w, ls]) => `${joinAnd(ls.map((x) => lowerStart(x)))} ${come(ls)} from ${w}`);
-  return parts.length ? `${upperStart(joinAnd(parts))}.` : "";
+  return parts.map((x) => `${upperStart(x)}.`).join(" ");
 }
 
 /** A case's numbers as its page shows them, units on. Old cases have them in `outcomes`. */
@@ -160,7 +160,7 @@ export function headOf(o: { client: string; nums: PaperNum[]; now: string; role:
     const who = o.hidden ? upperStart(n.k) : `${possess(o.client)} ${mid(n.k)}`;
     return n.change ? `${who} ${changeWords(n.change)}` : n.before ? `${who} went from ${n.before} to ${n.after}` : `${who} came to ${n.after}`;
   }
-  if (o.now) return o.hidden ? upperStart(o.now) : `At ${o.client}, ${mid(o.now)}`;
+  if (o.now) return o.hidden ? upperStart(o.now) : `${upperStart(o.now)} at ${/^An? /.test(o.client) ? lowerStart(o.client) : o.client}`;
   if (o.role && o.client === NO_LABEL) return o.role;
   return o.role ? `${o.role} at ${/^An? /.test(o.client) ? lowerStart(o.client) : o.client}` : `The work at ${/^An? /.test(o.client) ? lowerStart(o.client) : o.client}`;
 }
@@ -208,8 +208,8 @@ export function paperOf(c: PaperIn, o: PaperAsk): PaperDoc {
   const q = (x: PageQuote | EvidenceCase["quote"] | undefined) => (x?.text.trim() ? { text: t(quoteless(x.text)), by: t(byOf(x, named, off)) } : null);
   const nums = numsOf(c).map((n) => ({ ...n, k: t(n.k), ...(n.change ? { change: t(n.change) } : {}) }));
   const now = nums.length ? "" : t(p.now);
-  const sit = p.wrong?.length ? t(situationOf(p.wrong, first, keep)) : t(c.answers.problem);
-  const built = p.did?.length ? t(builtOf(p.did, first, keep)) : t(c.answers.did);
+  const sit = p.wrong?.length ? t(situationOf(p.wrong)) : t(c.answers.problem);
+  const built = p.did?.length ? t(builtOf(p.did, first)) : t(c.answers.did);
   const chart = chartOf(c, first, t);
   const owned = (p.owned ?? []).filter((x) => x.name).map((x) => ({ name: t(x.name), detail: t(x.detail) }));
   const steps = [...(p.steps ?? [])].filter((x) => x.date && x.what).sort((a, b) => a.date.localeCompare(b.date)).map((x) => ({ d: monthWords(x.date), what: t(byName(x.what, first)) }));

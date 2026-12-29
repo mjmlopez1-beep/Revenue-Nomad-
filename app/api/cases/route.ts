@@ -15,7 +15,7 @@ export const runtime = "nodejs";
 const COOKIE = "rn_table";
 const MAX_BODY = 32 * 1024;
 const NO_STORE = { "cache-control": "no-store" };
-const SLOW = "That's a lot in one minute. Give it a moment, then try again.";
+const SLOW = "That's a lot in one minute. Try again in a minute.";
 const BAD = "That didn't go through. Refresh the page and try again.";
 const origin = (req: NextRequest) =>
   process.env.RN_PUBLIC_URL?.replace(/\/$/, "") ||
@@ -62,9 +62,9 @@ export const POST = guarded(async (req: NextRequest) => {
   if (!me) return err("You're signed out. Sign in again to work on your Evidence Bank.", 401);
   if (soonFor("evidence", me.email)) return err(soonRefusal("evidence"), SOON_STATUS);
   if (limited(`cases-post:${me.id}`, 120, 60_000)) return err(SLOW, 429);
-  if (Number(req.headers.get("content-length") ?? 0) > MAX_BODY) return err("That's too much to save at once. Shorten it, then try again.", 413);
+  if (Number(req.headers.get("content-length") ?? 0) > MAX_BODY) return err("That's too much to save at once. Try a shorter text.", 413);
   const text = await req.text();
-  if (text.length > MAX_BODY) return err("That's too much to save at once. Shorten it, then try again.", 413);
+  if (text.length > MAX_BODY) return err("That's too much to save at once. Try a shorter text.", 413);
   let b: Record<string, unknown>;
   try {
     b = parseOwn(text);
@@ -84,7 +84,7 @@ export const POST = guarded(async (req: NextRequest) => {
     case "remove":
       return answer(() => removeStudy(token, b.id));
     case "reviews":
-      if (limited(`ev-rn:${me.id}`, 6, 60 * 60_000)) return err("Merlin read your profile a few times already, so try again in an hour.", 429);
+      if (limited(`ev-rn:${me.id}`, 6, 60 * 60_000)) return err("Merlin can read your profile again in an hour.", 429);
       return answer(() => readFromRn(token, o));
     case "booking":
       return answer(() => setBooking(token, b.url, b.email));

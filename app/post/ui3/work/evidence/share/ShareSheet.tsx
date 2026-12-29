@@ -102,7 +102,7 @@ function LinkSheet({ study, onClose }: { study: Study; onClose: () => void }) {
       <Drawer head={head} onClose={onClose} label="Share this case study">
         <div data-share-gate>
           <Gate title="Sharing is on Pro" onPlans={() => openPlans("billing")} cta="See Pro">
-            Send each prospect their own link and see when they read it.
+            You see when each prospect reads it.
           </Gate>
         </div>
       </Drawer>
@@ -144,7 +144,7 @@ function LinkSheet({ study, onClose }: { study: Study; onClose: () => void }) {
         <button type="submit" className="m-btn m-btn-primary cs3-make" disabled={busy}>
           <WIc n="link" /> {busy ? "Making the link" : "Make their link"}
         </button>
-        <HowThis>Each prospect gets their own link, so you see who opened it, for how long and how far they read. The page tells them you see when it is opened. Merlin never sends it: copy it, or email it yourself.</HowThis>
+        <HowThis>Each prospect gets their own link. You see who opened it, for how long and how far they read. The page tells them you see when it is opened. You send the link yourself.</HowThis>
       </form>
 
       <div className="cs3-list" data-share-links>
@@ -152,7 +152,7 @@ function LinkSheet({ study, onClose }: { study: Study; onClose: () => void }) {
         {!links ? (
           <Skel rows={2} line="Loading your links" />
         ) : !links.length ? (
-          <p className="m-small">No link yet. Make one for each prospect.</p>
+          <p className="m-small">Make a link for each prospect.</p>
         ) : (
           <ul>
             {links.map((l) => {
@@ -168,7 +168,7 @@ function LinkSheet({ study, onClose }: { study: Study; onClose: () => void }) {
                     <St tone={!l.on ? "" : l.opens ? "forest" : "gold"}>{!l.on ? "Off" : l.opens ? "Opened" : "Not opened"}</St>
                   </div>
                   <p className="cs3-opens" data-opens>
-                    {l.on ? opensLine(l, Date.now(), tz()) : "Turned off. The page says it's no longer shared."}
+                    {l.on ? opensLine(l, Date.now(), tz()) : "This link is off."}
                   </p>
                   {l.on && (reach || fwd) ? <p className="cs3-more">{[reach, fwd].filter(Boolean).join(" · ")}</p> : null}
                   {l.hideClient ? <p className="cs3-more">Client name hidden</p> : null}

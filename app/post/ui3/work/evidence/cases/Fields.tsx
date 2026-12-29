@@ -46,7 +46,7 @@ export function Picks({ list, on, set, max, cls = "", label }: { list: readonly 
       </div>
       {full ? (
         <p className="cst-say" role="status">
-          {`${max} is the most, so tap one to take it off first`}
+          {`Take one of your ${max} off first`}
         </p>
       ) : null}
     </>
@@ -167,7 +167,7 @@ export interface QuoteDraft {
 export function QuoteFields({ q, set, by = "Their name" }: { q: QuoteDraft; set: (x: QuoteDraft) => void; by?: string }) {
   return (
     <>
-      <textarea className="cst-in cst-tall" value={q.text} maxLength={L.quote} rows={4} aria-label="What they said, word for word" placeholder="Their words, exactly as they wrote them" onChange={(e) => set({ ...q, text: e.target.value })} />
+      <textarea className="cst-in cst-tall" value={q.text} maxLength={L.quote} rows={4} aria-label="What they said" placeholder="Their exact words" onChange={(e) => set({ ...q, text: e.target.value })} />
       <div className="cst-2">
         <Field label="Who said it">
           <input className="cst-in" value={q.by} maxLength={60} placeholder={by} autoComplete="off" onChange={(e) => set({ ...q, by: e.target.value })} />

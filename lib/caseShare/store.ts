@@ -182,7 +182,7 @@ export async function createLink(token: string | null, a: Record<string, unknown
     const list = (allOf(s)[me.id] ??= []);
     if (list.filter((l) => l.caseId === caseId).length >= K.perCase) throw new ShareProblem(TOO_MANY_LINKS);
     if (linksMadeToday(list, nowMs) >= K.daily) throw new ShareProblem(TOO_MANY_TODAY, 429);
-    if (list.length >= K.links) throw new ShareProblem(`You have ${K.links} links, which is the most. Remove a link you turned off first.`);
+    if (list.length >= K.links) throw new ShareProblem(`Merlin holds ${K.links} links for you. Remove a link you turned off first.`);
     // Unguessable, and never the same as another link's (checked across every member).
     const taken = new Set(Object.values(allOf(s)).flatMap((l) => l.map((x) => x.token)));
     let tok = newToken();
@@ -245,7 +245,7 @@ export async function removeLink(token: string | null, id: unknown): Promise<{ o
   return T.mutate((s, seed) => {
     const me = meOf(seed, s, token);
     const l = findMine(s, me.id, id);
-    if (l.on) throw new ShareProblem("Turn the link off first. Then you can remove it.");
+    if (l.on) throw new ShareProblem("Turn the link off before you remove it.");
     allOf(s)[me.id] = mineIn(s, me.id).filter((x) => x !== l);
     return { ok: true as const };
   });

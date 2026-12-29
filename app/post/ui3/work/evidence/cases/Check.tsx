@@ -56,7 +56,7 @@ function Editor({ row, d, part, view, onRow, onClose }: { row: api.CaseRow; d: P
       return void send({ nums: nums.map((x) => numOf(!x.b.trim() && !x.change ? { ...x, noBefore: true } : x)) });
     }
     if (part === "quote" || part === "quote2") {
-      if (!quote.text.trim() || !(quote.by.trim() || quote.title.trim())) return setErr("Add their words, and who said them");
+      if (!quote.text.trim() || !(quote.by.trim() || quote.title.trim())) return setErr("Add the quote and who said it");
       // New words are the member's own to stand behind.
       return void send({ [part]: { ...quote, src: quote.text.trim() === (q0?.text ?? "").trim() && from ? from : { kind: "member" } } });
     }
@@ -75,7 +75,7 @@ function Editor({ row, d, part, view, onRow, onClose }: { row: api.CaseRow; d: P
   const out = () => {
     if (n) {
       const left = nums.filter((_, k) => k !== Number(j)).map(numOf);
-      return !left.length && !c.page.now ? setErr("The page needs one number, so change this one instead") : void send({ nums: left });
+      return !left.length && !c.page.now ? setErr("The page needs at least one number") : void send({ nums: left });
     }
     void send({ [part]: part === "owned" || part === "steps" || part === "still" ? [] : part === "head" || part === "does" ? "" : null });
   };
@@ -128,7 +128,7 @@ function Editor({ row, d, part, view, onRow, onClose }: { row: api.CaseRow; d: P
           {`From ${((x) => (/^(Your|A|One|Their) /.test(x) ? x.charAt(0).toLowerCase() + x.slice(1) : x))(sourceWords(from, monthName))}`}
         </p>
       ) : (part === "quote" || part === "quote2") && app ? (
-        <p className="cst-frm wrn">Nothing says where these words are from, so check them</p>
+        <p className="cst-frm wrn">Check where these words are from</p>
       ) : null}
       {n ? <SourcePick v={n.src} set={(src) => setNums(nums.map((y, k) => (k === Number(j) ? { ...y, src } : y)))} title="Where the number comes from" /> : null}
       {err ? (
