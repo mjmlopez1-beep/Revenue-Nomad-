@@ -390,6 +390,30 @@ cards = [
   check("the first large run is not cut at the usual cap", WIDE_NEW_ROLES > 200);
 }
 
+/* ---------- an old board's page outlives the job ---------- */
+{
+  const t = await import("../lib/table");
+  const { dedupeRoles } = await import("../lib/scan/collect");
+  const T0 = NOW - 9 * DAY;
+  const copy = (source: string, url: string) => ({ key: url, company: "Pinecrest Labs", domain: "pinecrest.example", title: "Fractional CFO", function: "Finance", type: "Fractional", url, source, postedAt: iso(T0 - DAY), rate: null, hoursPerWeek: null }) as never;
+  const own = copy("careers:greenhouse", "https://boards.greenhouse.io/pinecrest/jobs/1");
+  const board = copy("remotive", "https://remotive.com/pinecrest-1");
+  const scan = (roles: never[], day: number, down = false) =>
+    t.applyScan({ roles, sources: [{ source: "careers:greenhouse", fetched: 9, matched: 9 }, down ? { source: "remotive", fetched: 0, matched: 0, error: "down" } : { source: "remotive", fetched: 9, matched: 9 }] } as never, iso(T0 + day * DAY));
+  /** The company's own page is gone; the other board still shows its copy. */
+  const look = async (day: number) => (await t.checkOpenPostings({ now: iso(T0 + day * DAY), fetch: async (url: string) => (url.includes("greenhouse") ? { status: 404, url, text: "" } : { status: 200, url, text: "<p>Apply now</p>" }) })).closed;
+  const both = dedupeRoles([own, board]) as never[];
+  await scan(both, 0);
+  await scan([own], 1, true);
+  eq("a board that did not answer: its link still counts, and the role stays", [await look(2), await look(3)], [0, 0]);
+  await scan([own], 4);
+  eq("a board that dropped it: its page no longer keeps the role open, which closes on the second day its own is down", [await look(5), await look(6)], [0, 1]);
+  await scan(both, 7);
+  eq("both list it again: open, and either page keeps it so", [await look(8), await look(9)], [0, 0]);
+  const got = (await t.buildView("tok-vera")).companies.find((x) => x.name === "Pinecrest Labs")!.engagements;
+  check("  the same role all along", got.length === 1 && !got[0].closedAt, got.length);
+}
+
 /* ---------- a role with no link, on file and in front of a member ---------- */
 {
   const { askLine: ask1 } = await import("../lib/noLink");

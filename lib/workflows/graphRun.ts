@@ -150,6 +150,12 @@ const V2_FIELD = G.V2_LIMITS.field;
 
 /** Fields that can rest on the member's Google account (who they know there, a stage mail or the calendar moved, and what was matched with it): they stay in Merlin. */
 const STAYS = /^(?:google contacts there|ways in|pipeline stage|in my crystal ball|on my list)$/i;
+/** What a step the rules did adds when only the member's yes for their workflows is missing. Empty in a test, and for news that never goes out. */
+async function yesFirst(cx: Cx): Promise<string> {
+  if (cx.test || rulesOnly(cx)) return "";
+  const { YES_FIRST, needsYes } = await import("../calls/read");
+  return needsYes(await loadState(), cx.m.id, cx.nowMs) ? ` ${YES_FIRST}` : "";
+}
 const BEST_LINE = /^best (?:\d+|opportunities)$/i;
 /**
  * A run whose own news can rest on the member's Google account: someone only that account knows moved (WfEvent.inApp), or
@@ -830,12 +836,13 @@ async function newNode(cx: Cx, n: G.GNode): Promise<void> {
         } else if (rulesOnly(cx)) {
           return void put(cx, n, "skipped", "Merlin's rules write this one, and only about a company you can see. Nothing was drafted.");
         } else {
-          return void put(cx, n, "skipped", "Merlin isn't drafting for you yet, and Merlin's rules write a note only about a company you can see, so nothing was drafted. Your prompt is never sent as the note.");
+          const y = await yesFirst(cx);
+          return void put(cx, n, "skipped", y ? `Merlin's rules write a note only about a company you can see. Nothing was drafted.${y}` : "Merlin isn't drafting for you yet, and Merlin's rules write a note only about a company you can see, so nothing was drafted. Your prompt is never sent as the note.");
         }
       }
       const out: G.Fields = { [outKey]: body, "Draft subject": subject, "Draft body": body };
       Object.assign(run.item, out);
-      return void put(cx, n, "done", via === "merlin" ? "Merlin wrote it from your prompt and what you attached." : cx.test ? "Test: Merlin's rules wrote it (a test never drafts with Merlin)." : ev.inApp ? IN_APP_RULES : rulesOnly(cx) ? "Merlin's rules wrote it: news of someone you worked with stays in Merlin." : "Merlin's rules wrote it: Merlin isn't on for you.", 0, { output: out });
+      return void put(cx, n, "done", via === "merlin" ? "Merlin wrote it from your prompt and what you attached." : cx.test ? "Test: Merlin's rules wrote it (a test never drafts with Merlin)." : ev.inApp ? IN_APP_RULES : rulesOnly(cx) ? "Merlin's rules wrote it: news of someone you worked with stays in Merlin." : ((y) => (y ? `Merlin's rules wrote it.${y}` : "Merlin's rules wrote it: Merlin isn't on for you."))(await yesFirst(cx)), 0, { output: out });
     }
     case "ai.extract": {
       const fields = (s0.fields as { name: string; hint: string }[]) ?? [];
@@ -865,7 +872,7 @@ async function newNode(cx: Cx, n: G.GNode): Promise<void> {
         }
       }
       Object.assign(run.item, out);
-      return void put(cx, n, "done", via === "merlin" ? `Merlin filled ${fields.length === 1 ? "1 field" : `${fields.length} fields`}.` : "Merlin's rules filled what they could find.", 0, { output: out });
+      return void put(cx, n, "done", via === "merlin" ? `Merlin filled ${fields.length === 1 ? "1 field" : `${fields.length} fields`}.` : `Merlin's rules filled what they could find.${await yesFirst(cx)}`, 0, { output: out });
     }
     case "act.move": {
       if (!ev.companyId) return void put(cx, n, "skipped", "Nothing to move: this isn't about a company.");
@@ -1198,7 +1205,7 @@ async function decide(cx: Cx, n: G.GNode): Promise<string[]> {
   }
   cx.run.item.Decision = pick ?? "Unsure";
   const out = pick ? `label:${G.slug(pick)}` : "unsure";
-  put(cx, n, "done", `${pick ?? "Unsure"}${via === "merlin" ? ", by Merlin" : ", by Merlin's rules"}.`, 0, { out, output: { Decision: pick ?? "Unsure" } });
+  put(cx, n, "done", `${pick ?? "Unsure"}${via === "merlin" ? ", by Merlin" : ", by Merlin's rules"}.${via === "merlin" ? "" : await yesFirst(cx)}`, 0, { out, output: { Decision: pick ?? "Unsure" } });
   return [out];
 }
 

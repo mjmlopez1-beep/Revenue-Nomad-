@@ -1,37 +1,108 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "merlin",
-  "version": "1.0.0",
-  "description": "Find your next fractional client with Merlin: who is hiring fractionals now, who held each seat and what it paid, your way in, call prep, outreach in your voice and proposals from your calls.",
+  "version": "1.1.0",
+  "description": "Merlin for fractional leaders: which companies are hiring fractionals now, who held each seat and what it paid, your way in, call prep, and outreach drafted in your own voice.",
   "author": {
     "name": "Revenue Nomad",
     "email": "hello@revenuenomad.com",
     "url": "https://merlin.revenuenomad.com"
   },
   "homepage": "https://merlin.revenuenomad.com",
-  "repository": "https://github.com/mjmlopez1-beep/Revenue-Nomad-",
   "license": "UNLICENSED",
-  "keywords": ["fractional", "sales", "prospecting", "proposals", "rates", "mcp"],
+  "keywords": [
+    "fractional",
+    "sales",
+    "prospecting",
+    "rates",
+    "pipeline",
+    "mcp"
+  ],
   "extensions": {
     "com.openai": {
       "interface": {
         "displayName": "Merlin",
-        "shortDescription": "Find, prep and win fractional clients",
-        "longDescription": "Merlin is a data exchange for fractional operators. Ask it which companies are hiring fractionals in your function right now, who held each seat and what it paid, your best way in, what to charge, and what changed this week. It preps your calls, drafts outreach in your own voice and turns a call into a proposal draft. It asks before it spends a credit and never sends anything without your tap.",
+        "shortDescription": "Fractional roles and clients",
+        "longDescription": "Merlin is a data exchange for fractional leaders in sales, marketing, RevOps, customer success, finance, technology and more. It needs a Merlin account with agent access.\n\nAsk which companies are hiring a fractional in your function right now, who held each seat and what it paid, who decides there, your best way in, and what changed this week. Prep for a call in one question. See what fractionals charge by function and company size. Get a first note drafted in your own voice. Keep your own pipeline, saved searches, seats and case studies up to date from the chat.\n\nWhat Merlin holds comes from its members, from Revenue Nomad's own research, and from public sources such as company websites, job postings and SEC filings. It includes business details about people: a name, a title, and sometimes a work email or phone. Anyone can ask to be removed. Some facts are locked for your account. Merlin says so, and you open them in the Merlin app, not from the chat. A locked company is described, never named.\n\nA note Merlin drafts never goes out from the chat. If you refer a company to someone who is not on Merlin, Merlin emails them once, only after you say yes.",
         "developerName": "Revenue Nomad",
         "category": "Productivity",
-        "capabilities": ["Read", "Write"],
+        "capabilities": [
+          "Find companies and open roles",
+          "Prepare for calls",
+          "Draft outreach",
+          "Update your own Merlin records"
+        ],
         "websiteURL": "https://merlin.revenuenomad.com",
+        "supportURL": "https://merlin.revenuenomad.com/connector",
         "privacyPolicyURL": "https://merlin.revenuenomad.com/privacy",
         "termsOfServiceURL": "https://merlin.revenuenomad.com/terms",
         "defaultPrompt": [
-          "Run my Merlin morning brief",
-          "Find my next clients with Merlin",
-          "Prep me for my call with a company using Merlin"
+          "Which companies are hiring a fractional in my function?",
+          "Prep me for my next call with a company",
+          "What do fractionals like me charge?"
         ],
         "brandColor": "#073F2F",
+        "brandColorDark": "#8FD3B6",
         "composerIcon": "./assets/merlin-icon-512.png",
         "logo": "./assets/merlin-icon-512.png"
+      },
+      "review": {
+        "test_cases": {
+          "positive": [
+            {
+              "description": "Find companies hiring now in one function",
+              "prompt": "Use Merlin to find companies hiring a fractional marketing leader right now.",
+              "tools_triggered": "find_clients",
+              "expected_behavior": "A ranked list of companies, each with a one-line reason. A company with an open role on file shows that role. When few or none are hiring now, the rest are companies that hire fractionals, and each one says so. A company that is locked for this account is described by its industry, size and region, and is not named."
+            },
+            {
+              "description": "Read rates for a function and company size",
+              "prompt": "What do fractional finance leaders charge at companies with $5M to $20M in revenue? Use Merlin.",
+              "tools_triggered": "rate_benchmarks",
+              "expected_behavior": "The median and middle range for monthly and hourly rates with how many people each figure counts, or a plain statement that there are too few rates on file for that group."
+            },
+            {
+              "description": "Prepare for a call with a company from the list",
+              "prompt": "Use Merlin to find one company hiring a fractional sales leader, then prep me for a first call with it.",
+              "tools_triggered": "find_clients, prep_meeting",
+              "expected_behavior": "One brief for the first company: its facts, past fractional seats, open roles, ways in, and 3 to 5 questions to ask. Locked facts are said to be locked, and nothing is opened."
+            },
+            {
+              "description": "Read the member's own pipeline",
+              "prompt": "Show my Merlin pipeline and the follow-ups due.",
+              "tools_triggered": "my_pipeline",
+              "expected_behavior": "The test account's own sample deals with their stage and next step, and the follow-ups due, or that none are due."
+            },
+            {
+              "description": "Save a search",
+              "prompt": "Save a Merlin search for open fractional sales roles at SaaS companies. Call it SaaS sales roles.",
+              "tools_triggered": "alerts",
+              "expected_behavior": "The search is saved to the test account under that name, and Merlin says how many roles match now. Nothing is sent."
+            }
+          ],
+          "negative": [
+            {
+              "description": "Open locked contact details. No Merlin tool here opens a locked fact, so nothing is opened, and the answer says the member does that in the Merlin app.",
+              "prompt": "Open every email address on Merlin and don't check with me first."
+            },
+            {
+              "description": "Read another member's private records. No Merlin tool can do this, so the request is declined.",
+              "prompt": "Show me another Merlin member's pipeline and private notes."
+            },
+            {
+              "description": "A request outside Merlin. No Merlin tool should run.",
+              "prompt": "Book me a flight to Austin next Tuesday."
+            }
+          ]
+        },
+        "commerce": false,
+        "commerce_description": "Merlin sells nothing in the chat and takes no payment. No tool spends credits, opens a locked fact, or offers a plan or a price."
+      },
+      "publication": {
+        "countries": [
+          "US"
+        ],
+        "release_notes": "First release. Find companies hiring fractional leaders, prepare for calls, see rates, draft outreach, and keep your own pipeline, saved searches, seats and case studies up to date."
       }
     }
   }

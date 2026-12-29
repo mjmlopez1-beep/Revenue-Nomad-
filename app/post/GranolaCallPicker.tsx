@@ -313,7 +313,7 @@ export function GranolaCallPicker({ companyId, email, companyName, pickedId, onP
           </div>
         </div>
       )}
-      <p className="gr-note">Merlin reads a call&apos;s transcript only when you pick it, and keeps the draft, not the transcript.</p>
+      <p className="gr-note">Merlin drafts from the call you pick, and keeps the draft, not the transcript.</p>
     </div>
   );
 }

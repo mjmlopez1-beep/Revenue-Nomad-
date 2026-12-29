@@ -14,6 +14,7 @@
  * (async, by member id), and casesIn, proofIn, matchIn, markUsedIn, cardIn on a state already in
  * hand (inside mutate, say). All of them answer hidden-client-safe.
  */
+import { askWords, saidYes, saysWho, yesNow } from "../policy/yeses";
 import { randomBytes } from "crypto";
 import { asPrinted } from "./printed";
 import { loadSeed, loadState, memberByToken, storyProofOf, tableInternals as T, viewPatch, type Member, type Seed, type State } from "../table";
@@ -25,6 +26,8 @@ import { publicBase } from "../links";
 import { aiConfigured } from "../proposals/aiConfig";
 import { AI_PACK_LINK, budgetOf, chargeIn, usedUpWords } from "../proposals/aiUsage";
 import type { Cell } from "../tableTypes";
+import { isPlain } from "../mcp/apps";
+import { unclearedOn } from "../scan/clearedOnFile";
 import { AI_CONSENT_CASE, AiCaseProblem, caseText, clientLabelOf, clientSpellings, cleanAnswer, draftTitle, numbersOk, parseOutcomes, scrubClient, whoOf, writeWithAi } from "./draft";
 import { caseMotionOf, rankCases, scoreCase, type CompanyFacts } from "./match";
 import { closestCase, type ClosestProof, type ProofCase } from "./closest";
@@ -131,8 +134,10 @@ export function companyFactsIn(seed: Seed, s: State, companyId: string): Company
   const g = T.graph(seed, s);
   const c = g.companies.get(companyId);
   if (!c) return null;
+  // ChatGPT is not given the open roles whose source is not cleared for it, nor a fact read from a posting where there is one.
+  const cut = isPlain() ? unclearedOn(seed, s) : null;
   const v = (f: string) => {
-    const x = T.live(c, s, f);
+    const x = cut?.companies.has(companyId) && T.valueOf(c, s, f)?.by === "scan" ? null : T.live(c, s, f);
     return x ? currentValue(f, x) : "";
   };
   const tracks = T.tracksOf(seed, s);
@@ -141,12 +146,14 @@ export function companyFactsIn(seed: Seed, s: State, companyId: string): Company
   const endedFns = new Set<string>();
   let founderLed = false;
   for (const e of mapsOf(g).engsByCompany.get(companyId) ?? []) {
+    if (cut?.ids.has(e.id) && !T.live(e, s, "operator")) continue;
     const fn = T.live(e, s, "function") ?? "";
     const reason = T.live(e, s, "reason");
     const why = T.live(e, s, "whyNow") ?? "";
     if (reason) reasons.add(reason);
     if (reason === FOUNDER_REASON || why.split(/,\s*/).includes(FOUNDER_WHY)) founderLed = true;
     if (T.isOpenRole(e, s, tracks)) {
+      if (cut?.ids.has(e.id)) continue;
       if (fn && T.hiringRole(g, e, s, tracks)) openFns.add(fn);
     } else if (fn && T.live(e, s, "status") === "Ended") endedFns.add(fn);
   }
@@ -432,7 +439,7 @@ const blank = (id: string, nowIso: string): EvidenceCase => ({
 
 /* ---------- the member's own: list, save, remove ---------- */
 
-const aiState = (s: State, memberId: string) => ({ on: aiConfigured() && T.closeNow(s, memberId), agreed: !!s.evidenceAi?.[memberId] });
+const aiState = (s: State, memberId: string) => ({ on: aiConfigured() && T.closeNow(s, memberId), agreed: saysWho(s.evidenceAi?.[memberId]) });
 
 /** GET /api/evidence: the member's cases, newest first. Without Close: the words, the link and how many are kept. */
 export async function listEvidence(token: string | null, o: { reveal?: boolean; origin?: string } = {}, nowMs = Date.now()): Promise<EvidenceList> {
@@ -1012,7 +1019,7 @@ const writing = new Set<string>();
 export async function agreeToCaseAi(token: string | null, nowMs = Date.now()): Promise<{ ok: true }> {
   await T.mutate((s, seed) => {
     const me = meOf(seed, s, token);
-    (s.evidenceAi ??= {})[me.id] ??= now(nowMs);
+    if (!saysWho(s.evidenceAi?.[me.id])) (s.evidenceAi ??= {})[me.id] = yesNow(nowMs);
   });
   return { ok: true };
 }
@@ -1030,8 +1037,8 @@ export async function writeCase(token: string | null, id: unknown, a: { paste?: 
   gate(s, me.id, nowMs, o.origin);
   const c0 = mineIn(s, me.id).find((x) => x.id === id);
   if (!c0) throw new EvidenceProblem(NOT_YOURS, 404);
-  if (!s.evidenceAi?.[me.id]) {
-    if (a.agree !== true) throw new EvidenceProblem(`${AI_CONSENT_CASE} Tick the box to agree, then try again.`, 428);
+  if (!saysWho(s.evidenceAi?.[me.id])) {
+    if (!saidYes("evidence", a.agree)) throw new EvidenceProblem(askWords(`${AI_CONSENT_CASE} Tick the box to agree, then try again.`, a.agree), 428);
     await agreeToCaseAi(token, nowMs);
   }
   const budget = budgetOf(s, me.id, nowMs);

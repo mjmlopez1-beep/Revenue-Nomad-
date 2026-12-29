@@ -22,6 +22,7 @@
  *  7. Send: one sheet, client first and the member countersigns last by default, through the existing send path.
  *  8. No "Add what you know" or "Add <Name> to Merlin" in the flow; copy without em dashes.
  */
+import { yesNow } from "../lib/policy/yeses";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -75,7 +76,7 @@ writeFileSync(
     profiles: { mem_jor: { function: "Sales", title: "Fractional CRO", onboarded: true }, mem_fre: { function: "Sales", onboarded: true } },
     billing: { members: { mem_jor: { trialStartedAt: iso(-5 * DAY), trialEndsAt: iso(400 * DAY) }, mem_fre: { trialStartedAt: iso(-30 * DAY), trialEndsAt: iso(-9 * DAY) } }, events: [], payments: [], ended: [] },
     evidence: { mem_jor: cases },
-    aiDrafts: { mem_jor: iso(-5 * DAY) },
+    aiDrafts: { mem_jor: yesNow(Date.now() - 5 * DAY) },
     voice: { mem_jor: { greeting: "Hey {first},", signoff: "Cheers,", name: "first", length: "short", formality: "casual", contractions: true, exclamations: "never", emoji: false, opener: "direct", phrases: [], at: iso(-DAY), by: "you" } },
   }),
 );

@@ -65,8 +65,8 @@ export function writeFirstReplyWorld(dir: string, t0 = Date.now()): void {
     s.billing.members[id] = bill;
     s.pipeline[id] = log;
     s.seen[id] = iso(t0 - DAY);
-    // The notice on the steps Merlin records was closed: Home starts with the plan.
-    markChanges(s, id, ["steps"], true, t0);
+    // The notice on the steps Merlin records and on the new policy was closed: Home starts with the plan.
+    markChanges(s, id, ["steps", "policy"], true, t0);
     s.profiles[id] = { ...s.profiles[id], function: "Sales", onboarded: true, icp: k === "CALM" ? s.profiles[id].icp : ICP };
     if (k !== "TRIAL" && k !== "CALM" && k !== "FREE") (s.planOpens ??= {})[id] = Object.fromEntries(OPENED.map((c) => [c, iso(t0 - DAY)]));
   };

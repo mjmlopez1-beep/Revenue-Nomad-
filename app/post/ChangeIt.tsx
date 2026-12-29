@@ -22,10 +22,11 @@ import { Sheet } from "./ui";
 import { openPlans } from "./Billing";
 import { api } from "./ProposalParts";
 import { LiveView, useLive } from "./Live";
+import { ASKED } from "@/lib/policy/yeses";
 
 /** Said when asking isn't switched on (lib/proposals/change.ts CHANGE_OFF says the same). */
 export const CHANGE_OFF_WORDS = "Asking Merlin to change it isn't switched on yet. You can edit any section directly.";
-const CONSENT = "Merlin makes the change from this proposal, the lines you kept from the call and your request.";
+const CONSENT = "Merlin sends this proposal, the lines you kept from the call and your request to Anthropic to make the change.";
 
 type SpeechRec = { lang: string; interimResults: boolean; continuous: boolean; start: () => void; stop: () => void; onresult: ((e: { resultIndex: number; results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }> }) => void) | null; onend: (() => void) | null; onerror: (() => void) | null };
 type SpeechCtor = new () => SpeechRec;
@@ -107,16 +108,22 @@ export function ChangeItPanel({
   const ideas = useMemo(() => changeIdeas(p, usualTerms(others)), [p, others]);
   const signer = first(p.signer?.name || p.fields["client.signerName"]);
   const live = useLive();
+  /** The box shows until they said yes, and again once a yes was taken back somewhere else since this page opened. */
+  const [asked, setAsked] = useState(!data.aiAgreed);
+  const [ok, setOk] = useState(false);
 
   const ask = async (instruction: string) => {
     if (!instruction.trim()) return setErr("Say what you want different, in a sentence.");
+    if (asked && !ok) return setErr("Tick the box first.");
     setErr(null);
     setBusy("ask");
     // Live: the sections Merlin is rewriting show as it writes them, and the numbers check (Live.tsx).
-    const end = await live.start({ op: "change", id: p.id, instruction: instruction.trim(), agree: true });
+    const end = await live.start({ op: "change", id: p.id, instruction: instruction.trim(), ...(asked && ok ? { agree: ASKED.drafts } : {}) });
     setBusy(null);
     live.reset();
+    if (!end.ok && end.status === 428) return setAsked(true), setOk(false), setErr("Merlin asks once more. Tick the box, then try again.");
     if (!end.ok) return end.status === 499 ? undefined : setErr(end.message);
+    setAsked(false);
     const r = end.result as ChangeProposal;
     if (r.unclear && !r.changes.length) return setErr(r.unclear);
     setMore("");
@@ -132,6 +139,12 @@ export function ChangeItPanel({
     onAccepted(r.proposal, r.saved);
   };
 
+  const box = asked ? (
+    <label className="ci-ok">
+      <input type="checkbox" checked={ok} onChange={(e) => (setOk(e.target.checked), setErr(null))} />
+      <span>{CONSENT}</span>
+    </label>
+  ) : null;
   const head = (
     <div className="ci-head">
       <span className="ci-t">Change it</span>
@@ -212,6 +225,7 @@ export function ChangeItPanel({
             <input id="ci-more" className="input" value={more} placeholder="Like: make the opt-in date day 40, not day 45" onChange={(e) => setMore(e.target.value)} disabled={!!busy} />
             <MicButton speech={speech} />
           </span>
+          {box}
           {live.state.status === "running" && <LiveView compact state={live.state} title="Making the change" onCancel={() => void live.cancel()} />}
         </form>
       </section>
@@ -242,6 +256,7 @@ export function ChangeItPanel({
       </label>
       <textarea id="ci-ask" className="input ci-ask" rows={4} value={text} placeholder="Like: make it two phases, a 45-day assessment at a fixed fee, then the ongoing role if they opt in" onChange={(e) => setText(e.target.value)} disabled={!!busy} />
       {live.state.status === "running" && <LiveView compact state={live.state} title="Making the change" onCancel={() => void live.cancel()} />}
+      {box}
       {err && <p className="pp-err">{err}</p>}
       <div className="ci-row">
         <MicButton speech={speech} />
@@ -250,7 +265,6 @@ export function ChangeItPanel({
         </button>
       </div>
       <span className="ci-hint">{speech.can ? "Tap the mic to talk instead of typing. " : ""}Nothing changes until you accept it.</span>
-      {!data.aiAgreed && <span className="ci-hint">{CONSENT}</span>}
     </section>
   );
 }

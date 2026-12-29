@@ -28,6 +28,7 @@ import {
 import { whenWords } from "./model";
 import { DESK_N, deskN, isDesk } from "@/lib/workflows/desk";
 import { SortHeader, useSort, type SortCol, type Sorter } from "../../ui/sortable";
+import { YesAgain } from "../YesAgain";
 import { SendLaunch, draftKey } from "../send/Send";
 import { useSend } from "../send/sendStore";
 import "./alerts.css";
@@ -198,6 +199,7 @@ export function WorkflowsTab({
   );
   return (
     <>
+      <YesAgain has={v.flows.length > 0} />
       {!!v.paused?.length && (
         <section className="al-soon wf-paused" aria-label="Paused workflows">
           <h2>{v.paused.length === 1 ? "1 workflow from the new design is paused" : `${v.paused.length} workflows from the new design are paused`}</h2>

@@ -717,7 +717,11 @@ export function leftOver(i: Pick<CoInfo, "engs">): LeftSeat {
   return LEFT_ORDER.find((k) => has.has(k)) ?? "seat";
 }
 /** The company's tier (fitTier) from its own records: every chip and the connector read this one. */
-export const fitTierOf = (i: CoInfo, f: Friendly = i.c.friendly) => fitTier(f, i.engs.length, !!lastClosedPosting(i), seatHeldNow(i), leftOver(i));
+export const fitTierOf = (i: CoInfo, f: Friendly = i.c.friendly) => {
+  const t = fitTier(f, i.engs.length, !!lastClosedPosting(i), seatHeldNow(i), leftOver(i));
+  // No link to share for any of them (lib/noLink.ts): a role is on file, never a posting to open.
+  return t.label === "Posting on file" && noPostingHere(i) ? { ...t, label: "Role on file" } : t;
+};
 
 /** Why an open posting on file is no sign of hiring now, in one sentence. */
 function postingWhy(e: EngagementRec, many: boolean): string {

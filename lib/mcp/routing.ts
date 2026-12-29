@@ -49,11 +49,11 @@ export const ROUTING: Record<string, Routing> = {
     when: "names a prospect company in full or gives its website and Merlin does not have its id yet",
   },
   get_company: {
-    returns: "Returns everything the member can see about one company: facts, each seat with who held it and its rate where visible, people, warm paths, open roles, and what each locked item costs.",
+    returns: "Returns everything the member can see about one company: facts, each seat with who held it and its rate where visible, people, warm paths, open roles, and what is still locked.",
     when: "mentions a prospect company by id or a company they can already see, or asks who held a seat there, who decides there, or what it paid",
   },
   list_open_roles: {
-    returns: "Returns open fractional roles from the weekly scan, newest first, with title, function, whether a rate was posted and what opening the company costs.",
+    returns: "Returns open fractional roles from the weekly scan, newest first, with title, function, and whether a rate was posted.",
     when: "asks about open fractional roles, job postings, who is hiring now, or what is new this week in a function",
   },
   rate_benchmarks: {
@@ -78,7 +78,7 @@ export const ROUTING: Record<string, Routing> = {
   },
   my_account: {
     returns: "Returns the member's plan, credits, ideal client, seats on file with what is missing, followed companies, saved searches and invite link.",
-    when: "asks about their plan, credits, ideal client, their own seats, or before an unlock to check what it will cost",
+    when: "asks about their plan, credits, ideal client or their own seats",
   },
   unlock: {
     returns: "Returns the price and what an unlock would open when called without confirm, and the opened values when called again with confirm true after the member said yes.",
@@ -102,13 +102,17 @@ export const ROUTING: Record<string, Routing> = {
     returns: "Returns the company's follow status after following it or stopping.",
     when: "asks to watch, track or follow a company, or to stop",
   },
+  my_saved_searches: {
+    returns: "Returns the member's saved searches, each with its id and how many roles match now and this week.",
+    when: "asks which searches or alerts they saved, or what a saved search found",
+  },
   alerts: {
-    returns: "Returns the member's saved searches with how many roles match now and this week, or the one saved, changed or deleted.",
+    returns: "Returns the saved search as it was saved or changed, or that it was deleted.",
     when: "asks to be told about new roles, to save a search, or to change or stop an alert",
   },
   save_my_network: {
     returns: "Returns counts of the companies matched from who the member knows, and the top warm matches.",
-    when: "asks Merlin to learn who they already know at companies from their own inbox",
+    when: "asks to save their network, or who they know at companies, to Merlin",
   },
   my_network: {
     returns: "Returns the companies the member knows someone at, warmest first, with warmth, last contact and where it came from, and seats they might have held.",
@@ -116,11 +120,11 @@ export const ROUTING: Record<string, Routing> = {
   },
   set_up_my_merlin: {
     returns: "Returns the set-up draft as saved (function, best clients, ideal client, client count) and anything left out because it was not on Merlin's lists.",
-    when: "asks you to set up Merlin, or pastes the set-up request from Merlin's start screen",
+    when: "asks you to set up Merlin, or to draft their Merlin account set-up",
   },
   add_my_clients: {
-    returns: "Returns each client saved as a draft with the terms Merlin read from the sentences you quoted, the questions Merlin will ask the member, and anything left out.",
-    when: "asks you to find their signed SOWs or agreements and add their clients to Merlin, or to put a client and what they pay into Merlin",
+    returns: "Returns each client saved as a draft with the terms Merlin read from the quoted sentences, the questions Merlin will ask the member, and anything left out.",
+    when: "asks to add the clients in their signed SOWs or agreements to Merlin, or to put a client and what they pay into Merlin",
   },
   save_my_voice: {
     returns: "Returns a summary of the member's writing style to agree to, and saves it only after they say yes.",
@@ -173,7 +177,7 @@ export const ROUTING: Record<string, Routing> = {
     when: "asks which of their past work fits a prospect company, or what proof to use in a proposal",
   },
   save_evidence_case: {
-    returns: "Returns how a case study would read to agree to, and saves it only after the member says yes.",
+    returns: "Returns a case study as saved: a private draft the member checks in Merlin before it is used anywhere.",
     when: "describes a past result or engagement and wants it saved as a case study",
   },
   list_granola_calls: {
@@ -233,6 +237,7 @@ export const NEXT_MOVES: Record<string, string[]> = {
   add_person: ["Draft outreach to them", "Prep me for a call with this company"],
   add_my_seat: ["What else is missing on my seats?", "What should I charge next time?"],
   follow_company: ["What changed this week at companies I follow?", "Prep me for a call with this company"],
+  my_saved_searches: ["What is new this week?", "Find me my next client"],
   alerts: ["What is new this week?", "Find me my next client"],
   my_network: ["Find clients where I already know someone", "What should I do today?"],
   my_voice: ["Draft outreach in my voice", "Draft my follow-ups due today"],
@@ -251,9 +256,9 @@ export const NEXT_MOVES: Record<string, string[]> = {
   leads_passed_to_me: ["Prep me for the referral", "Draft outreach for the referral"],
 };
 
-/** The answer with next_moves added: only a JSON object that is no error, and only when the tool has some. */
-export function withNextMoves(name: string, text: string): string {
-  const moves = NEXT_MOVES[name];
+/** The answer with next_moves added: only a JSON object that is no error, and only when the tool has some. None leads to a proposal while Proposals is coming soon. */
+export function withNextMoves(name: string, text: string, proposals = true): string {
+  const moves = NEXT_MOVES[name]?.filter((m) => proposals || !/proposal/i.test(m));
   if (!moves?.length) return text;
   try {
     const o = parseOwn(text);

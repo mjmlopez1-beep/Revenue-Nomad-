@@ -269,7 +269,7 @@ export function Ask() {
   const on = picked ?? (state?.say.chatgpt.connected && !state.say.claude.connected ? "chatgpt" : "claude");
   const name = on === "claude" ? "Claude" : "ChatGPT";
   const say = state?.say?.[on];
-  const words = say?.words ?? "Find my signed SOWs and add my clients to Merlin.";
+  const words = say?.words ?? "Find my signed SOWs in my files and add my clients to Merlin.";
   const first = say?.connected === false;
   const copy = async () => {
     // The page opens in the same tap: a browser stops one that opens later.

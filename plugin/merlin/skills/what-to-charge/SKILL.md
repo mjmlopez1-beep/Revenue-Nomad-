@@ -1,6 +1,6 @@
 ---
 name: what-to-charge
-description: Tell the member what to charge for a fractional seat using Merlin's rate benchmarks, against their own rate. Use when the user asks what to charge, what a seat pays, whether their rate is right, or how to price a proposal.
+description: Tell the member what to charge for a fractional seat using Merlin's rate benchmarks, against their own rate. Use when the user asks what to charge, what a seat pays, whether their rate is right, or how to price their work.
 ---
 
 # What to charge

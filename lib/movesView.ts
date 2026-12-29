@@ -19,6 +19,7 @@ import { networkView } from "./google";
 import { loadSeed, loadState, memberByToken, moveState, pinFreeMove, tableInternals as T, viewPatch } from "./table";
 import { blockedWith } from "./paths/links";
 import { companyInternalOf, warmPathAt } from "./paths/ways";
+import { rowWithout, withoutUncleared, type Uncleared } from "./scan/clearedOnFile";
 import { foundReady } from "./paths";
 import { noWarmPath, warmLayersKept } from "./paths/layers";
 import { runSliced } from "./radar/steps";
@@ -67,9 +68,11 @@ export interface MovesAnswer {
  * when the caller has it (Home), else in the last zone their browser sent (lib/table.ts zoneOf), so the morning email,
  * Slack, Crystal Ball's page and the connector turn over when Home does.
  */
-export async function movesFor(token: string | null, opts: { rv?: RadarView | null; nowMs?: number; tz?: string | null; /** The next ranked companies too, up to this many (`pool`): Your first reply picks from them (lib/firstReply.ts). The day's own moves are the same with or without it. */ pool?: number } = {}): Promise<MovesAnswer | null> {
+export async function movesFor(token: string | null, opts: { rv?: RadarView | null; nowMs?: number; tz?: string | null; /** The next ranked companies too, up to this many (`pool`): Your first reply picks from them (lib/firstReply.ts). The day's own moves are the same with or without it. */ pool?: number; /** For ChatGPT: the open roles left out (lib/scan/clearedOnFile.ts). Their companies' other signals stay, and nothing is pinned. */ without?: Uncleared } = {}): Promise<MovesAnswer | null> {
   const nowMs = opts.nowMs ?? Date.now();
-  const rv = opts.rv ?? (await radarView(token));
+  const cut = opts.without;
+  const fit = (r: RadarView | null) => (r && cut ? { ...r, rows: r.rows.flatMap((x) => rowWithout(x, cut) ?? []) } : r);
+  const rv = fit(opts.rv ?? (await radarView(token)));
   if (!rv) return null;
   const st = await moveState(token, nowMs, opts.tz);
   if (!st) return null;
@@ -86,7 +89,7 @@ export async function movesFor(token: string | null, opts: { rv?: RadarView | nu
   // Executive posting that arrived today. A day whose moves were all marked done stays done until the member's day ends; one the member said Not now to,
   // or added to their targets, gives way to the next ranked company.
   if (rv.ready && !(rv.rows.length && rv.rows.every((r) => st.done.has(r.id)) && rv.rows.some((r) => st.doneToday.has(r.id)))) {
-    const ranged = await radarView(token, null, new Date(nowMs).toISOString(), "auto").catch(() => null);
+    const ranged = fit(await radarView(token, null, new Date(nowMs).toISOString(), "auto").catch(() => null));
     const have = new Set([...rows, ...liveRows].map((r) => r.id));
     const more = hiringFirst((ranged?.rows ?? []).filter((r) => seen(r) && !have.has(r.id))).slice(0, MOVE_CANDIDATES);
     // A day's row carries no signal days; the range's row of the same company does, so its Timing reads the same as on
@@ -101,6 +104,7 @@ export async function movesFor(token: string | null, opts: { rv?: RadarView | nu
   }
   const patch = await viewPatch(token, [...rows, ...liveRows].map((r) => r.id), { max: rows.length + liveRows.length });
   if (!patch) return null;
+  if (cut && patch.companies) patch.companies = patch.companies.map((c) => withoutUncleared(c, cut));
   const net = await networkView(token).catch(() => null);
   const know = new Map<string, KnowPerson>();
   if (net && net.on) {
@@ -146,7 +150,7 @@ export async function movesFor(token: string | null, opts: { rv?: RadarView | nu
     if (c) picked = [...pickMoves([c], patch.me, 1), ...picked].slice(0, picked.length || Math.min(1, slots));
     else if (st.crystal === "one") free = null;
   }
-  if (st.crystal === "one" && !free && picked.length) {
+  if (st.crystal === "one" && !free && !cut && picked.length) {
     // The first move with something locked to open: a company whose name is locked, else one with a fact still locked on
     // its record (its people, who held a seat).
     const locked = (id: string) => JSON.stringify(byId.get(id) ?? {}).includes('"s":"locked"');

@@ -21,6 +21,8 @@ import { companyInternalOf, routesOf, wayInOf, waysTally } from "../paths/ways";
 import { asksAt, waysReady } from "../paths";
 import { HOW_ESTIMATED, WAY_BANDS, betweenWords } from "../paths/rank";
 import { connFast } from "./fast";
+import { COMPANY_IN_THE_APP, lockSay } from "./apps";
+import { leftOutNow } from "./view";
 import { ToolProblem, type Ctx, type ToolOut } from "./tools";
 
 type Run = (ctx: Ctx, work: () => Promise<ToolOut>) => Promise<CallToolResult>;
@@ -33,15 +35,17 @@ export async function waysIn(ctx: Ctx, a: { company_id?: string }): Promise<Tool
   const id = companyInternalOf(seed, s, String(a.company_id ?? ""));
   if (!id) throw new ToolProblem("That company isn't on Merlin. Pass company_id from search_companies or get_company.");
   if (connFast()) await waysReady(seed, s, ctx.member);
-  const v = wayInOf(seed, s, ctx.member, id);
+  // The open roles ChatGPT is not given lift no route for it.
+  const cut = await leftOutNow();
+  const v = wayInOf(seed, s, ctx.member, id, undefined, cut);
   if (v.locked)
     return {
       company: v.facts ? `a locked ${v.facts} company` : "a locked company",
       company_id: v.id,
       routes: [],
-      next: "The member hasn't opened this company, so its routes stay closed. Opening it is the usual unlock (unlock, field identity): it asks first. Never guess its name.",
+      next: `The member hasn't opened this company, so its routes stay closed. ${lockSay("Opening it is the usual unlock (unlock, field identity): it asks first.", COMPANY_IN_THE_APP)} Never guess its name.`,
     };
-  const built = routesOf(seed, s, ctx.member, id);
+  const built = routesOf(seed, s, ctx.member, id, undefined, cut);
   const srcOf = new Map(built.map((b) => [b.view.id, b.srcs]));
   const waiting = await asksAt(seed, s, ctx.member, id);
   const out = v.routes.map((r, k) => {

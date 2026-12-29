@@ -302,7 +302,7 @@ async function main() {
     to_fix: [],
   };
   aiAnswer = () => ({ id: "msg_fake", type: "message", role: "assistant", model: "model-from-the-env", content: [{ type: "text", text: JSON.stringify(draftJson) }], stop_reason: "end_turn", stop_sequence: null, usage: { input_tokens: 1200, output_tokens: 600 } });
-  const drafted = await DRF.draftWithClaude(JOR, { templateId: "fractional-sales-leader", companyId: CEDAR, transcript: callPick.transcript, callDate: callPick.when.slice(0, 10), callWith: callPick.attendees[0]?.name, agree: true }, BASE);
+  const drafted = await DRF.draftWithClaude(JOR, { templateId: "fractional-sales-leader", companyId: CEDAR, transcript: callPick.transcript, callDate: callPick.when.slice(0, 10), callWith: callPick.attendees[0]?.name, agree: "drafts-2" }, BASE);
   check("drafted from the picked call: one request to the fake AI, with the call in it", aiCalls.length === 1 && aiCalls[0].messages[0].content.includes(SAID), aiCalls.length);
   check("  a draft is saved for the company, its signer from the call", drafted.proposal.company.id === CEDAR && drafted.proposal.signer?.email === "dana@cedarpine.example" && drafted.proposal.blocks.length === 3, drafted.proposal.signer);
   const stateText = () => readFileSync(path.join(dir, "intel.json"), "utf8");
@@ -316,12 +316,11 @@ async function main() {
   const toolsOn = Object.keys((MSV.makeServer(jctx) as unknown as { _registeredTools: Record<string, unknown> })._registeredTools);
   // While Proposals is coming soon (RN_PROPOSALS unset, production's default) the seven builder tools are not registered (lib/mcp/server.ts); the contract's send and the Granola list stay.
   const builderTools = ["draft_proposal_from_call", "change_proposal", "create_or_update_proposal", "send_proposal_for_signature", "get_proposal", "get_proposal_kit", "list_proposal_templates"];
-  if (PROPS_ON) check("  the connector's tools with Granola on: C1's three, C4's one, and the rest", ["draft_proposal_from_call", "change_proposal", "send_document_for_signature", "list_granola_calls", "create_or_update_proposal", "send_proposal_for_signature"].every((t) => toolsOn.includes(t)) && toolsOn.length === 38, toolsOn.length);
+  if (PROPS_ON) check("  the connector's tools with Granola on: C1's three, C4's one, and the rest", ["draft_proposal_from_call", "change_proposal", "send_document_for_signature", "list_granola_calls", "create_or_update_proposal", "send_proposal_for_signature"].every((t) => toolsOn.includes(t)) && toolsOn.length === 39 - (CT_ON ? 0 : 1), toolsOn.length);
   else {
-    // Held back (owner 2026-12-15): the builder tools stay listed, each described as Coming soon and answering so (soonTools).
-    const reg = (MSV.makeServer(jctx) as unknown as { _registeredTools: Record<string, { description?: string }> })._registeredTools;
+    // Held back (owner 2026-12-15): not registered at all (soonTools, 2026-12-28).
     const held = [...builderTools, ...(CT_ON ? [] : ["send_document_for_signature"])];
-    check("  the connector's tools with Granola on, Proposals coming soon: every tool listed, the held ones saying Coming soon, list_granola_calls there", ["send_document_for_signature", "list_granola_calls"].every((t) => toolsOn.includes(t)) && toolsOn.length === 38 && held.every((t) => /^Coming soon: /.test(reg[t]?.description ?? "")), toolsOn.length);
+    check("  the connector's tools with Granola on, Proposals coming soon: none of the held ones, list_granola_calls there", toolsOn.includes("list_granola_calls") && toolsOn.length === 39 - held.length && held.every((t) => !toolsOn.includes(t)), toolsOn.length);
   }
   for (const k of ["RN_AI_DRAFTS", "ANTHROPIC_API_KEY", "RN_AI_MODEL", "RN_AI_TEST_BASE_URL"]) delete process.env[k];
 
@@ -572,7 +571,7 @@ async function main() {
 
   /* ================= 9. wording, the plan rows, the legal versions ================= */
   console.log("\n9. wording, plans and legal");
-  const strip = (f: string) => src(f).replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "").replace(/\{\/\*[\s\S]*?\*\/\}/g, "");
+  const strip = (f: string) => src(f).replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "").replace(/\{\/\*[\s\S]*?\*\/\}/g, "").replace(/ to Anthropic(?= to (write|learn|make) )/g, ""); // The line beside a yes says who gets the words (Dec 28, 2026): "to Anthropic to write", and nowhere else.
   const mergedUi = ["app/post/SendReminders.tsx", "app/post/ProposalStart.tsx", "app/post/GranolaCallPicker.tsx", "app/post/contracts/ContractsHome.tsx", "app/sign/activity.tsx", "app/sign/ProposalView.tsx", "app/sign/Sign.tsx", "app/post/Activity.tsx"];
   check("Merlin's own AI features name neither Claude nor Anthropic in the merged screens", mergedUi.every((f) => !/Claude|Anthropic/.test(strip(f))), mergedUi.filter((f) => /Claude|Anthropic/.test(strip(f))));
   const names = CP.PLAN_ROWS.map((r) => r[0]);

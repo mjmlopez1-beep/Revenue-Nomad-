@@ -19,7 +19,8 @@
  */
 import { CAP_WORDS } from "@/lib/cadence/core";
 import { startWords } from "@/lib/policy/steps";
-import { NAMES_SWITCH, STEPS_SWITCH, seenBy } from "@/lib/policy/words";
+import { NAMES_SWITCH, STEPS_SWITCH, YES_SETTING, seenBy } from "@/lib/policy/words";
+import { YES_WORDS } from "@/lib/policy/yeses";
 import { InvestorsCard } from "../InvestorsCard";
 import { trialEnd } from "@/lib/trialEnd";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -1313,6 +1314,32 @@ function PrivSec({ say }: { say: (t: string, err?: boolean) => void }) {
           busy={busy === "sight"}
           onFlip={() => void flip("sight", { type: "settings", sightShare: !me.sightShare })}
         />
+        <div className="st-act" data-yeses={(me.yeses ?? []).length}>
+          <span className="st-two">
+            <strong>{YES_SETTING.label}</strong>
+            <span>{me.yeses?.length ? YES_SETTING.some : YES_SETTING.none}</span>
+          </span>
+        </div>
+        {(me.yeses ?? []).map((y) => (
+          <div className="st-act" key={y}>
+            <span className="st-two">
+              <strong>{YES_WORDS[y]}</strong>
+              {me.yesesAgain?.includes(y) ? <span>{YES_SETTING.again}</span> : null}
+            </span>
+            <button type="button" className="btn btn-sm" aria-label={`${YES_SETTING.back}: ${YES_WORDS[y]}`} disabled={!!busy} onClick={() => void flip(`yes-${y}`, { type: "settings", yesBack: y })}>
+              {YES_SETTING.back}
+            </button>
+          </div>
+        ))}
+        <div className="st-act">
+          <span className="st-two">
+            <strong>{YES_SETTING.policy}</strong>
+            <span>{YES_SETTING.policyLine}</span>
+          </span>
+          <a id="yeses" className="btn btn-sm" href="/privacy#changes" target="_blank" rel="noreferrer">
+            {YES_SETTING.read}
+          </a>
+        </div>
         {!evidenceSoon && (
         <div className="st-act">
           <span className="st-two">

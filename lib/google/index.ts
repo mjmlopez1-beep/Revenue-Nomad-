@@ -30,7 +30,8 @@ import { domainName, judgeCompany, personKind, seatPattern } from "./judge";
 import { oddsForSteps } from "./odds";
 import { companyFacts } from "../radar/signals";
 import { icpIsEmpty, inIcp, warmthMultiplier } from "../radar/match";
-import { crystalCompanyIds, warmCrystal } from "../radar";
+import { crystalCompanyIds, crystalIdsExcept, warmCrystal } from "../radar";
+import { sentRestsOn, type Uncleared } from "../scan/clearedOnFile";
 import { passesFresh, passToken } from "../radar/signals";
 import { inTurn, runSliced, runSync, STEP_EVERY } from "../radar/steps";
 import { together, type Steps } from "../stepping";
@@ -1729,7 +1730,18 @@ export function howHere(hows: readonly string[]): string {
  * my_network: the member's own network on Merlin, companies with warmth, and the seats they might
  * have held (the same list Your seats offers to confirm). Never the people's names or emails.
  */
-export async function myNetworkForClaude(member: Member, nowMs = Date.now(), most = 100) {
+/** The network's companies as if these listings were not on file: how likely each is to hire, and whether it is in Crystal Ball, are read again without them. */
+async function networkWithout(seed: Seed, s: State, member: Member, all: CompaniesList, u: Uncleared, nowMs: number): Promise<CompaniesList> {
+  const ids = all.map((c) => c.internal).filter((id) => u.companies.has(id));
+  if (!ids.length) return all;
+  const ideal = T.idealIcpOf(seed, s, member.id);
+  const odds = await runSliced(oddsForSteps(seed, s, ids, s.profiles[member.id]?.function ?? null, nowMs, ideal && !icpIsEmpty(ideal) ? ideal : null, member, u.ids), "network.cleared");
+  const ball = all.some((c) => c.ball && u.companies.has(c.internal)) ? crystalIdsExcept(seed, s, member, nowMs, (x) => sentRestsOn(x, u)) : new Set<string>();
+  return all.map((c) => (u.companies.has(c.internal) ? { ...c, odds: odds.get(c.internal) ?? null, ball: c.ball && ball.has(c.internal) } : c));
+}
+
+/** `without`: the listings an app is not given (lib/scan/clearedOnFile.ts). */
+export async function myNetworkForClaude(member: Member, nowMs = Date.now(), most = 100, without?: Uncleared) {
   if (!networkOn()) throw new NetworkProblem("Your network isn't on for Merlin yet.");
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const n = netOf(s, member.id);
@@ -1739,7 +1751,8 @@ export async function myNetworkForClaude(member: Member, nowMs = Date.now(), mos
   const paths = await import("../paths");
   // Both in steps: a big network and a big file held the thread for seconds between them.
   if (paths.pathsOn()) await paths.foundReady(seed, s, member, nowMs, true);
-  const all = await companiesReady(seed, s, n, nowMs, member);
+  const whole = await companiesReady(seed, s, n, nowMs, member);
+  const all = without ? await networkWithout(seed, s, member, whole, without, nowMs) : whole;
   // The rest is read at once, each part in a turn of its own.
   await inTurn();
   const by = paths.pathsOn() ? paths.knowsBy(seed, s, member, nowMs) : null;

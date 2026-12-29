@@ -47,7 +47,7 @@ function actOf(r: PipelineRec, card: DealCard): string {
   const go = card.taps[0]?.go;
   const say = (verb: string, by: string) => (who ? `${verb} ${by} ${who}` : verb);
   if (go === "log") return "Log your call";
-  if (r.meet && r.stage === "meeting" && (go === "open" || card.did?.go === "call")) return say("Call", "with");
+  if ((r.meet || r.booked) && r.stage === "meeting" && (go === "open" || card.did?.go === "call")) return say("Call", "with");
   if (r.stage === "reach" && go === "first") return "Write the first note";
   if (r.stage === "replied" && go === "write") return say("Write back", "to");
   if (r.stage === "proposal" && go === "write") return say("Check in", "with");

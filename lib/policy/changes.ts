@@ -9,10 +9,10 @@
  *     change does may wait for it: recording a member's steps does (lib/policy/steps.ts).
  */
 import { growOf, type GrowState } from "../growCore";
-import { POLICY_19, atLeast } from "./core";
+import { POLICY, POLICY_19, atLeast, dayWords } from "./core";
 
 export interface SettingChange {
-  id: "steps";
+  id: "steps" | "policy";
   /** The day it was released. No card before it, and the newest leads the card. */
   day: string;
   /** The policy version that says it. */
@@ -34,6 +34,8 @@ export interface ChangesSeen {
 
 export const SETTING_CHANGES: readonly SettingChange[] = [
   { id: "steps", day: POLICY_19.starts, version: POLICY_19.version, line: "New: choose if Merlin records the steps you take.", sec: "priv", row: "steps", answered: (s, id) => !!s.grow?.steps?.off?.[id] },
+  // Privacy 1.11 (owner, Dec 28, 2026): every member who joined before it is told once, before it starts for them, and never asked.
+  { id: "policy", day: POLICY.released, version: "1.11", line: `New: the privacy policy says more from ${dayWords(POLICY.starts)}.`, sec: "priv", row: "yeses", answered: () => false },
 ];
 
 /** Joined with a version that says it. */

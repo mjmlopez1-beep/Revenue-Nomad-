@@ -41,7 +41,7 @@ export const POST = guarded(async (req: NextRequest) => {
     }
     const files = (Array.isArray(b.files) ? b.files : []).slice(0, 2).map((f) => ({ name: String(f?.name ?? "").slice(0, 160), bytes: Buffer.from(String(f?.data ?? ""), "base64") }));
     try {
-      return NextResponse.json(await learnTemplate(token, files, { agree: b.agree === true }), { headers: NO_STORE });
+      return NextResponse.json(await learnTemplate(token, files, { agree: b.agree }), { headers: NO_STORE });
     } catch (e) {
       if (e instanceof MineProblem) return err(e.message, e.status, e.upgrade);
       throw e;

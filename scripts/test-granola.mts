@@ -778,7 +778,8 @@ async function main() {
   }
   const df = readFileSync(new URL("../app/data/DataFlows.tsx", import.meta.url), "utf8");
   const md = readFileSync(new URL("../docs/data-flows.md", import.meta.url), "utf8");
-  check("the data page names Granola, reading on demand, nothing kept, how to disconnect", /who: "Granola"/.test(df) && /Only when the member picks a call does Merlin read its transcript/.test(df) && /no note, title, summary or transcript/.test(df) && /Granola: Integrations, Disconnect/.test(df) && /Granola: off unless turned on/.test(df));
+  const uses = readFileSync(new URL("../lib/policy/uses.ts", import.meta.url), "utf8");
+  check("the data page names Granola, what is read, no transcript kept, how to disconnect", /who: "Granola"/.test(df) && /granolaGets\(S\)/.test(df) && /reads a call's transcript when you pick that call/.test(uses) && /encrypted, and never a transcript/.test(uses) && /Granola: Integrations, Disconnect/.test(df) && /Granola: off unless turned on/.test(df));
   check("the doc has the host, the switch and what is kept", md.includes("public-api.granola.ai") && md.includes("`RN_GRANOLA=1`") && md.includes("`State.granola[memberId]`") && /Granola webhooks are not used/.test(md));
 
   /* ---------- 10. Connect Granola: the sign-in and Granola's MCP server ---------- */
@@ -977,7 +978,7 @@ async function main() {
   const conSrc = readFileSync(new URL("../app/post/settings/Connections.tsx", import.meta.url), "utf8");
   const pkSrc = readFileSync(new URL("../app/post/GranolaCallPicker.tsx", import.meta.url), "utf8");
   check("the cards: Connect Granola while oauth, the key form behind Or paste a Granola API key, the key form alone without it", [secSrc, conSrc].every((x) => /status\.oauth \?/.test(x) && x.includes("startGranola()") && x.includes("<summary>Or paste a Granola API key</summary>")) && /status\.oauth \? \(\s*<button[^>]*onClick=\{\(\) => \(setGoing\(true\), startGranola\(\)\)\}/.test(pkSrc), "");
-  check("the words say what Merlin reads and never does, with no LinkedIn", /reads only the calls you pick/.test(secSrc) && /never stores a transcript, and never reads a call you didn.t pick/.test(secSrc) && ![secSrc, conSrc, pkSrc].some((x) => /linkedin/i.test(x.slice(x.indexOf("function GranolaDetail") >= 0 ? x.indexOf("function GranolaDetail") : 0))));
+  check("the words say what Merlin reads and never does, with no LinkedIn", /drafts from the call you pick\. If you turn on a call workflow, it reads each new call with someone from outside your company\. It keeps the drafts, never the transcript\./.test(secSrc) && ![secSrc, conSrc, pkSrc].some((x) => /linkedin/i.test(x.slice(x.indexOf("function GranolaDetail") >= 0 ? x.indexOf("function GranolaDetail") : 0))));
   check("the way back's notice is read with the shell, before the address is rewritten (settings/at.ts loads granolaNotice.ts)", /import "\.\.\/granolaNotice";/.test(readFileSync(new URL("../app/post/settings/at.ts", import.meta.url), "utf8")) && /useGranolaNotice\(/.test(secSrc) && /useGranolaNotice\(/.test(conSrc) && /useGranolaNotice\(/.test(pkSrc));
   await G.disconnectGranola(JORDAN);
   oa.down = false;

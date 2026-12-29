@@ -20,6 +20,7 @@ import { firstOrFormer, isReferredLine, keptWithoutName } from "./formerName";
 import { randomBytes } from "crypto";
 import { ActionError, loadSeed, loadState, memberByToken, normName, tableInternals as T, zoneOf, type Member, type Seed, type State } from "./table";
 import { isLooking } from "./look";
+import { everyones, ownerRules } from "./ownerFirst";
 import * as P from "./pipeline";
 import { callOf, dayNear, monthLong, moreFacts, onDay, timeWords, waitsOnMember, type NextFacts } from "./dealNext";
 import { monthOf } from "./money";
@@ -57,7 +58,8 @@ export const gmailOnPlan = (s: State, me: Pick<Member, "id">, nowMs = Date.now()
 export const GMAIL_PRO_LINE = P.GMAIL_PRO_LINE;
 
 /** The member's crystal ball companies (internal ids), where a new email out may open an entry by itself. */
-async function crystalOf(seed: Seed, s: State, me: Member, nowMs: number): Promise<Set<string>> {
+const crystalOf = (seed: Seed, s: State, me: Member, nowMs: number): Promise<Set<string>> => everyones(() => crystalFor(seed, s, me, nowMs));
+async function crystalFor(seed: Seed, s: State, me: Member, nowMs: number): Promise<Set<string>> {
   try {
     const radar = await import("./radar");
     await radar.warmCrystal(seed, s, me, nowMs);
@@ -191,6 +193,10 @@ export async function detectNow(memberId: string, nowMs = Date.now(), after?: (l
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = T.memberIndex(seed, s).byId.get(memberId);
   if (!me) return 0;
+  return ownerRules(me, () => detectFor(seed, s, me, nowMs, after));
+}
+async function detectFor(seed: Seed, s: State, me: Member, nowMs: number, after?: (log: P.PipelineLog) => void): Promise<number> {
+  const memberId = me.id;
   // Their Crystal Ball (a tenth of a second or more of the thread after any change) only where it is read.
   const see = seeFor(seed, s, me, mailOpens(s, me) ? await crystalOf(seed, s, me, nowMs) : new Set(), nowMs);
   const copy = { pipeline: s.pipeline?.[memberId] ? { [memberId]: structuredClone(s.pipeline[memberId]) } : {} } as State;
@@ -1457,7 +1463,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
   // What Merlin sees moves it on at once (a new entry's first look at the member's seats there, say).
   await detectNow(me0.id, nowMs, p2 ? (log) => undoSeenToo(log, before, tap, nowMs) : undefined).catch(() => 0);
   // The member's own Mark as sent: their workflows that start with "I mark a note sent" run (a reminder to follow up, say). Never sends anything.
-  if (a.type === "pipeline.sent" && a.mark) await markedEvent(me0.id, String(a.companyId ?? ""), nowMs).catch(() => 0);
+  if (a.type === "pipeline.sent" && a.mark) await everyones(() => markedEvent(me0.id, String(a.companyId ?? ""), nowMs)).catch(() => 0);
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s)!;
   // The words are about the deal as it stands now, and Undo is only for what this tap changed: never the last change of another device.

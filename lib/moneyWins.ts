@@ -375,9 +375,9 @@ export function noteTakenBack(s: State, memberId: string): void {
  * two pays and stay two, so it is marked as work on top. Only with Money on.
  */
 export function mergedWins(s: State, from: string, to: string): void {
-  if (!P.moneyOn()) return;
   for (const [id, log] of Object.entries(peek(s.pipeline) ?? {})) {
     const held = peek(s.money)?.[id];
+    if (!P.moneyKept(!!held)) continue;
     const at = (co: string) => {
       const won = (log?.entries ?? []).filter((e) => e.companyId === co && e.stage === "won");
       const filed = (held?.clients ?? []).some((c) => c.companyId === co);

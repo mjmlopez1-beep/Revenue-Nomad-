@@ -13,6 +13,7 @@ import { draftWords } from "@/lib/messagesDraft";
 import { useApp } from "../shell/pages";
 import { aiPost, type AiView } from "./ai";
 import { setDraft, useDraft, type Draft } from "./drafts";
+import { ASKED } from "@/lib/policy/yeses";
 
 export const MAX = 2000;
 const TALL = 212;
@@ -131,7 +132,7 @@ export function Composer({
     const before = text;
     setBusy("ai");
     setErr(null);
-    const r = await aiPost({ op: "draft", conversationId, short, ...(agree ? { agree: true } : {}) });
+    const r = await aiPost({ op: "draft", conversationId, short, ...(agree ? { agree: ASKED.messages } : {}) });
     setBusy(null);
     if (r.ai) setAi(r.ai);
     if (r.status === 428) return setConsent(true);

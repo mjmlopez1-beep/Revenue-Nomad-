@@ -10,6 +10,7 @@
  * day at most. The text is used for that one request and never kept or logged. What comes back is
  * a list the member confirms on the review: nothing is saved here but the agreement and the usage.
  */
+import { askWords, saidYes, saysWho, yesNow } from "./policy/yeses";
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import { loadSeed, loadState, memberByToken, tableInternals as T } from "./table";
@@ -17,7 +18,7 @@ import { aiConfigured, aiModel, aiTestBase } from "./proposals/aiConfig";
 import { AI_PACK_LINK, budgetOf, chargeIn, usedUpWords } from "./proposals/aiUsage";
 import { parseOwn } from "./ownKeys";
 
-export const AI_CONSENT_AUDIT = "Let Merlin read this file's text to list your employers, titles and dates. The text is used once and not kept.";
+export const AI_CONSENT_AUDIT = "Let Merlin send this file's text to Anthropic to list your employers, titles and dates. The text is used once and not kept.";
 /** The most text of a file that is sent: about ten pages. */
 export const AUDIT_TEXT_MAX = 24_000;
 /** Reads a member may ask for in 24 hours. */
@@ -42,7 +43,7 @@ export async function auditAiState(token: string | null): Promise<{ on: boolean;
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
   if (!me) throw new AuditProblem(SIGNED_OUT, 401);
-  return { on: aiConfigured(), agreed: !!s.auditAi?.[me.id], consent: AI_CONSENT_AUDIT };
+  return { on: aiConfigured(), agreed: saysWho(s.auditAi?.[me.id]), consent: AI_CONSENT_AUDIT };
 }
 
 /* ---------- the request ---------- */
@@ -142,10 +143,10 @@ export async function extractRoles(token: string | null, a: { text?: unknown; ag
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
   if (!me) throw new AuditProblem(SIGNED_OUT, 401);
-  if (!s.auditAi?.[me.id]) {
-    if (a.agree !== true) throw new AuditProblem(`${AI_CONSENT_AUDIT} Tick the box to agree, then try again.`, 428);
+  if (!saysWho(s.auditAi?.[me.id])) {
+    if (!saidYes("resume", a.agree)) throw new AuditProblem(askWords(`${AI_CONSENT_AUDIT} Tick the box to agree, then try again.`, a.agree), 428);
     await T.mutate((st) => {
-      (st.auditAi ??= {})[me.id] ??= new Date(nowMs).toISOString();
+      (st.auditAi ??= {})[me.id] = yesNow(nowMs);
     });
   }
   const budget = budgetOf(s, me.id, nowMs);

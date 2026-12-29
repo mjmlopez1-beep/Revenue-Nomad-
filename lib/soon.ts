@@ -144,8 +144,6 @@ export const setPlanShow = (x: PlanShow) => void (shown = { closeHidden: !!x.clo
 
 /** What an API says to a member when they ask for a feature that is soon (403). */
 export const soonRefusal = (key: SoonKey) => `${SOON_PAGE[key].name} is coming soon. Merlin kept what you made.`;
-/** The same, for an agent (lib/mcp): plain words, nothing to retry. */
-export const soonToolRefusal = (key: SoonKey) => `Coming soon: ${SOON_PAGE[key].name} isn't open on Merlin yet. The member can request beta access on its page in Merlin. What they already made is kept.`;
 
 /** The status and body of that refusal, for a route. */
 export const SOON_STATUS = 403;
