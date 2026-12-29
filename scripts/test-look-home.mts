@@ -174,7 +174,7 @@ try {
   await sleep(500);
   await P.proofTurn(now + 3 * MIN);
   const two = JSON.stringify(slack[1] ?? {});
-  check("a hidden client is not named, a page can't claim more time than passed, and the second post of the day has no small line", slack.length === 2 && !two.includes("Harborline") && two.includes("A software company · 52 seconds") && !two.includes(P.OFF_WORDS), slack[1]);
+  check("a hidden client is not named, a page can't claim more time than passed, and the second post of the day has no small line", slack.length === 2 && slack[1].text === "Brightline Health read your case study about a software company." && !two.includes("Harborline") && two.includes("A software company · 52 seconds") && !two.includes(P.OFF_WORDS), slack[1]);
   check("with nobody it can write to on file the button is the company, never a name", two.includes("See Brightline Health") && !two.includes("Write to"), two);
   visit("visit-nobody-1", "203.0.113.50", [["opened", {}], ["left", { at: 1000 }]]);
   await sleep(300);
@@ -197,7 +197,7 @@ try {
   await T.tellLeadNow(ID.NEW, "ld_1");
   check("a lead goes out once, by email and in Slack", told.email && told.slack && mails.length === 1 && slack.length === 4, [told, mails.length, slack.length]);
   check("a reply to the email goes to the person who wrote", mails[0]?.reply_to === lead.email && mails[0].subject === "New lead: Dana Whitfield, COO, Brightline Health" && mails[0].html.includes("Reply to Dana") && mails[0].html.includes("3 minutes"), mails[0]?.subject);
-  if (SHOTS) writeFileSync(path.join(SHOTS, "lead-email.html"), mails[0]?.html ?? "");
+  if (SHOTS) (writeFileSync(path.join(SHOTS, "lead-email.html"), mails[0]?.html ?? ""), writeFileSync(path.join(SHOTS, "slack.json"), JSON.stringify(slack, null, 1)));
   const lp = JSON.stringify(slack[3]);
   check("the lead's post says their name to the member, what they wrote and what they read; no deal is claimed when none moved", lp.includes("<@U0MADEUP1>") && lp.includes("What Dana read") && lp.includes(">We need someone") && !lp.includes("moved to Replied") && !lp.includes("Open the deal"), slack[3]);
   const withLead = (await home()).next!;
@@ -218,8 +218,6 @@ try {
   check("off: Home's answer has no new part, nobody is posted to and nothing is written", off.next === undefined && !((await t.buildView(TOK.NEW)).me as Any).look2?.home && slack.length === 4 && JSON.stringify(await rows("SELECT (SELECT count(*) FROM visitor_views)::int AS a, (SELECT count(*) FROM visitor_reads)::int AS b")) === JSON.stringify(was) && !(await T.tellLeadNow(ID.NEW, "ld_1")).email);
   check("off: a company's row says nothing of a fit", (await R.lookingView(await meOf(ID.NEW), "https://merlin.example.com"))!.mine.every((r) => r.fits === undefined));
   process.env.RN_LOOK_HOME = "1";
-  await S.wipeVisitors(ID.NEW);
-  check("a closed account's counts and reads go with it", (await rows("SELECT 1 FROM visitor_views WHERE member = $1 UNION ALL SELECT 1 FROM visitor_reads WHERE member = $1", [ID.NEW])).length === 0);
 
   /* ---------- 3. a built server and a browser ---------- */
   globalThis.fetch = realFetch;
@@ -323,6 +321,22 @@ try {
     check("Open the deal opens Pipeline", true);
     await z.context().close();
   }
+  for (const w of [1440, 390]) {
+    // The page itself, from what was really counted above.
+    const ctx = await browser.newContext({ viewport: { width: w, height: w < 500 ? 844 : 1000 }, reducedMotion: "reduce", deviceScaleFactor: SHOTS ? 2 : 1 });
+    await ctx.addInitScript("window.__name = (f) => f;");
+    await ctx.addCookies([{ name: "rn_table", value: TOK.NEW, url: U }]);
+    await ctx.route(/^https?:\/\/(?!localhost|127\.0\.0\.1)/, (r) => r.abort());
+    const p = await ctx.newPage();
+    p.on("pageerror", (e) => problems.push(`${w}: ${e.message}`));
+    await p.goto(`${U}/?p=radar&look=1`, { waitUntil: "domcontentloaded" });
+    await p.getByText("Northwind Labs").first().waitFor({ timeout: 40_000 });
+    await sleep(700);
+    const said = await p.locator("main").first().innerText();
+    check(`Who's looking at ${w} says who fits`, said.includes(W.FITS_WORDS) && (await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)), said.slice(0, 900));
+    if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `9-looking-${w}.png`) });
+    await ctx.close();
+  }
   if (SHOTS) {
     const p = await (await browser.newContext({ viewport: { width: 720, height: 900 }, deviceScaleFactor: 2 })).newPage();
     await p.route(/^https?:/, (r) => r.abort());
@@ -331,6 +345,8 @@ try {
   }
   check("no page threw", !problems.length, problems);
   await browser.close();
+  await S.wipeVisitors(ID.NEW);
+  check("a closed account's counts and reads go with it", (await rows("SELECT 1 FROM visitor_views WHERE member = $1 UNION ALL SELECT 1 FROM visitor_reads WHERE member = $1", [ID.NEW])).length === 0);
 } catch (e) {
   check("the suite ran to its end", false, e instanceof Error ? e.stack : e);
 }
