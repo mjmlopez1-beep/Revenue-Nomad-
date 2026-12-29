@@ -307,7 +307,7 @@ async function run() {
 
   await T.tableInternals.mutate((s) => void (s.billing!.members.mem_vera.trialEndsAt = new Date(Date.now() + 9 * 86_400_000).toISOString()));
 
-  say("\n8a. A lead opens nothing");
+  say("\n8a. A lead opens nothing, and a flood loses nobody");
   {
     const I = T.tableInternals;
     const freeAt = new URL(fv.pages[one].url).pathname;
@@ -339,6 +339,24 @@ async function run() {
     const over = (await L.leadsView(F)).leads[0];
     check("which locked record a website is, is told only so many times a day; the lead stays", (await shutTo("c_lark")) ? over.name === "Dana Whitfield" && over.company?.id === null && over.company.website === "larkfield.example" : over.name === "Dana Whitfield", over);
     await I.mutate((s) => void (s.proof!.by.mem_free.leads = s.proof!.by.mem_free.leads!.filter((x) => !x.id.startsWith("pl_s"))));
+
+    const mine = async () => (await state()).proof!.by.mem_vera.leads!;
+    const keep = structuredClone(await mine());
+    const codes: number[] = [];
+    for (let i = 0; i < 8; i++) codes.push((await open(`${pageAt}/talk`, { name: "Dana Whitfield", email: `flood${i}@gmail.com`, note: `m${i}`, t: old() }, from(63))).status);
+    const sent = (await mine()).filter((x) => x.email.startsWith("flood"));
+    check("one address: three an hour as they come, the next ones kept but doubtful, then try again later", codes.join() === "303,303,303,303,303,303,429,429" && sent.length === 6 && sent.filter((x) => x.doubt).length === 3, [codes, sent.length]);
+    await I.mutate((s) => {
+      const b = s.proof!.by.mem_vera;
+      for (let i = 0; i < 260; i++) b.leads!.push({ id: `pl_d${i}`, at: new Date().toISOString(), name: "x", email: `d${i}@x.example`, title: null, company: null, note: null, reads: [], caseId: null, settled: true, doubt: true });
+    });
+    let r2 = await open(`${pageAt}/talk`, { name: "Renee Oduya", email: "renee.real@gmail.com", note: "A real one", t: old() }, from(64));
+    const real = (await mine()).find((x) => x.email === "renee.real@gmail.com");
+    check("260 doubtful ones in a day: a person's message is taken like any other", r2.status === 303 && !!real && !real.doubt, r2.status);
+    await I.mutate((s) => void s.proof!.by.mem_vera.leads!.forEach((x) => delete x.doubt));
+    r2 = await open(`${pageAt}/talk`, { name: "Renee Oduya", email: "renee.late@gmail.com", note: "Past the day's limit", t: old() }, from(65));
+    check("past the day's limit it is still saved and in the member's list", r2.status === 303 && (await L.leadsView(V)).leads[0].email === "renee.late@gmail.com" && (await mine())[0].doubt === true, r2.status);
+    await I.mutate((s) => void (s.proof!.by.mem_vera.leads = keep));
   }
 
   say("\n8b. What a page says of being read");

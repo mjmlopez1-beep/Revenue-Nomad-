@@ -4,7 +4,8 @@
  * to Replied by itself, never backwards, with the reason on the deal and an Undo that stays.
  *
  * What stops spam asks nothing of a person: a field nobody sees, a signed mark of when the page was made, and limits by address (the
- * route) and by day. Whatever is only doubtful is a lead all the same.
+ * route) and by day. Whatever is only doubtful, or past a limit, is a lead all the same: kept and shown, and told with the others
+ * waiting (lib/visitors/tell.ts), so a flood never costs the member a real one.
  *
  * A lead opens no company. On Free the company's record stays locked: the lead shows what its sender gave and what their own website
  * says of itself, and nothing Merlin has on file.
@@ -19,7 +20,7 @@ import { siteName } from "../proposals/addCompany";
 import { domainOf } from "../proposals/p3/brand";
 import { isFreeMail } from "../starter/types";
 import { readsOf } from "../visitors/proofVisits";
-import { tellLead } from "../visitors/tell";
+import { tellLead, tellWaiting } from "../visitors/tell";
 import { loadSeed, loadState, tableInternals as T, type Seed, type State } from "../table";
 import { bookIn } from "./core";
 import { VISIT, recordsOn } from "./seen";
@@ -47,9 +48,10 @@ export interface Sent {
   v?: unknown;
 }
 /** "sent": thanked. "gone": no such page. Else the form again, with what is wrong. */
+/** `many`: asked once, for a message that will be kept: this address sent a lot already. */
 export type Took = { is: "sent"; lead?: string; member?: string } | { is: "gone" } | { is: "again"; had: Had };
 
-export async function takeLead(member: unknown, c: unknown, x: Sent, nowMs = Date.now()): Promise<Took> {
+export async function takeLead(member: unknown, c: unknown, x: Sent, nowMs = Date.now(), many: () => boolean = () => false): Promise<Took> {
   const [seed0, s0] = await Promise.all([loadSeed(), loadState()]);
   const f = findAt(seed0, s0, member, c, nowMs);
   if (!f) return { is: "gone" };
@@ -60,6 +62,7 @@ export async function takeLead(member: unknown, c: unknown, x: Sent, nowMs = Dat
   if (!MAIL.test(had.email!)) return { is: "again", had: { ...had, bad: "Type your email like you@company.com." } };
   const age = stampAge(x.t, nowMs);
   const doubt = age === null || (age !== "old" && (age < TOO_FAST || age > TOO_OLD)) || (had.note!.match(/https?:|www\./gi)?.length ?? 0) > 1;
+  const past = doubt || many();
   const email = had.email!.toLowerCase();
   const id = `pl_${randomBytes(9).toString("base64url")}`;
   const caseId = f.p?.caseId ?? null;
@@ -72,10 +75,11 @@ export async function takeLead(member: unknown, c: unknown, x: Sent, nowMs = Dat
       const today = all.filter((l) => nowMs - Date.parse(l.at) < DAY);
       // The same words sent twice (a double tap, the page loaded again) are one lead.
       if (today.some((l) => l.email === email && (l.note ?? "") === had.note)) return "twice" as const;
-      if (today.length >= L.leadsDay) return "full" as const;
+      // Doubtful ones never use up the day of the people who are not.
+      const quiet = past || today.filter((l) => !l.doubt).length >= L.leadsDay;
       const host = domainOf(email.split("@")[1]);
       const site = host && !isFreeMail(host) ? host : null;
-      all.unshift({ id, at: iso(nowMs), name: had.name!, email, title: null, company: site ? { id: null, name: nameFromHost(site), website: site } : null, note: had.note || null, reads, caseId, ...(doubt ? { doubt: true as const } : {}) });
+      all.unshift({ id, at: iso(nowMs), name: had.name!, email, title: null, company: site ? { id: null, name: nameFromHost(site), website: site } : null, note: had.note || null, reads, caseId, ...(quiet ? { doubt: true as const } : {}) });
       // The oldest one already answered makes room, a doubtful one before it.
       while (all.length > L.leads) ((k) => all.splice(k < 0 ? all.length - 1 : k, 1))(Math.max(all.map((l) => !!l.doubt).lastIndexOf(true), all.map((l) => !!l.done).lastIndexOf(true)));
       return "new" as const;
@@ -83,7 +87,6 @@ export async function takeLead(member: unknown, c: unknown, x: Sent, nowMs = Dat
     { durable: true },
   );
   if (got === "gone") return { is: "gone" };
-  if (got === "full") return { is: "again", had: { ...had, bad: "This form took too many messages today. Try again tomorrow." } };
   return got === "new" ? { is: "sent", lead: id, member: f.m.id } : { is: "sent" };
 }
 
@@ -168,6 +171,7 @@ export async function settleLead(memberId: string, leadId: string, nowMs = Date.
 export async function settleTick(nowMs = Date.now()): Promise<void> {
   const s = await loadState();
   for (const [id, b] of Object.entries(s.proof?.by ?? {})) for (const l of b.leads ?? []) if (!l.settled && nowMs - Date.parse(l.at) > 60_000) await settleLead(id, l.id, nowMs);
+  await tellWaiting(nowMs);
 }
 /** False: today's locked records are used up, and the lead waits without one. */
 function link(seed: Seed, s: State, memberId: string, l: StoredLead, companyId: string | null, nowMs: number): boolean {

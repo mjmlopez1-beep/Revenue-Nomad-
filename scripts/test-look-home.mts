@@ -212,6 +212,27 @@ try {
   check("the bell has it once", ((await t.loadState()) as Any).inbox?.[ID.NEW]?.filter?.((x: Any) => x.id === "lead:ld_1").length === 1 || JSON.stringify(((await t.loadState()) as Any).inbox?.[ID.NEW] ?? "").split("lead:ld_1").length === 2);
   await act({ type: "settings", leadDone: "ld_1" });
   check("answered: the lead leaves Home, and it is still in the member's list", (await home()).next!.lead === null && L.leadOf(await t.loadState(), ID.NEW, "ld_1")?.done !== undefined);
+  {
+    // Twelve in one hour, two of them doubtful: five by themselves (one went out above), then one alert for the rest.
+    const [m0, s0] = [mails.length, slack.length];
+    const at0 = Date.now();
+    const many = Array.from({ length: 12 }, (_, i) => ({ ...lead, id: `ld_f${i}`, name: `Marcus Bell ${i}`, email: `marcus${i}@brightline.example`, settled: true, ...(i < 2 ? { doubt: true } : {}) }));
+    await t.tableInternals.mutate((d: Any) => void d.proof.by[ID.NEW].leads.unshift(...many));
+    check("Home shows a person's message before a doubtful one", L.openLead(await t.loadState(), ID.NEW)?.id === "ld_f2");
+    for (const x of many.slice(2)) await T.tellLeadNow(ID.NEW, x.id, at0);
+    check("a flood: the first ones by themselves, then one email and one Slack post for all that wait", mails.length - m0 === 5 && slack.length - s0 === 5 && mails.at(-1).subject === "8 new messages from your pages" && mails.at(-1).html.includes("Marcus Bell 6") && JSON.stringify(slack.at(-1)).includes("8 new messages from your pages"), [mails.length - m0, slack.length - s0, mails.at(-1)?.subject]);
+    const late = { ...lead, id: "ld_late", name: "Renee Oduya", email: "renee@brightline.example", settled: true };
+    await t.tableInternals.mutate((d: Any) => void d.proof.by[ID.NEW].leads.unshift(late));
+    await T.tellLeadNow(ID.NEW, "ld_late", at0 + 5 * MIN);
+    await T.tellWaiting(at0 + 60 * MIN);
+    check("...nothing more in the next hours, and the lead that came then is in the list", mails.length - m0 === 5 && L.leadOf(await t.loadState(), ID.NEW, "ld_late")?.name === "Renee Oduya", mails.length - m0);
+    await T.tellWaiting(at0 + 241 * MIN);
+    await T.tellWaiting(at0 + 242 * MIN);
+    check("...and it is told by itself after that, once: no lead stays untold", mails.length - m0 === 6 && slack.length - s0 === 6 && mails.at(-1).subject === "1 new message from your pages" && mails.at(-1).html.includes("Renee Oduya"), mails.at(-1)?.subject);
+    await t.tableInternals.mutate((d: Any) => void (d.proof.by[ID.NEW].leads = d.proof.by[ID.NEW].leads.filter((x: Any) => x.id === "ld_1")));
+    mails.splice(m0);
+    slack.splice(s0);
+  }
   await act({ type: "settings", lookOffer: { id: "rest", on: true } });
   check("Not now is kept by its own card, and Undo takes it back", !!(await t.loadState()).profiles[ID.NEW].lookOffers?.rest && (await act({ type: "settings", lookOffer: { id: "rest", on: false } }), !(await t.loadState()).profiles[ID.NEW].lookOffers?.rest));
 
