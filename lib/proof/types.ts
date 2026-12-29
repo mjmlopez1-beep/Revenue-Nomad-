@@ -115,9 +115,11 @@ export interface OwnHost {
   saw?: { cname: boolean; txt: boolean };
   /** When a record was first missing. */
   goneAt?: string;
-  say?: string;
-  /** One more record, when the host in front wants its own. */
-  edge?: { name: string; value: string };
+  /** Merlin asked Cloudflare to answer for it, and its id there (./front.ts). */
+  asked?: true;
+  /** The member said the records are there. */
+  told?: true;
+  front?: string;
 }
 /** The Proof page: every public case study on one page. */
 export interface HomePub {
@@ -163,6 +165,8 @@ export interface ProofState {
   /** Members' addresses given up by a closed account. */
   spent: string[];
   reports: ProofReport[];
+  /** Addresses to take away at Cloudflare: gone from here, and tried until it says so. */
+  off?: { name: string; id?: string }[];
 }
 
 export const PROOF_LIMITS = { name: 60, head: 90, logo: 90_000, reports: 500, rn: 2, leads: 3000, leadsDay: 200 } as const;

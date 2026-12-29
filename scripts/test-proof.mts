@@ -240,28 +240,73 @@ async function run() {
   check("off: no route, and a strange host is Merlin's own business", (await get(API.GET, "vera", "?host=1")).status === 404);
   process.env.RN_PROOF_DOMAINS = "1";
   check("no name of Merlin's to point at yet: said in words", (await refused(D.setHost(V, "proof.quillfern.example")))?.status === 503);
-  process.env.RN_PROOF_TARGET = "pages.merlin-proof.example";
+  const KEY = "k".repeat(32);
+  Object.assign(process.env, { RN_PROOF_TARGET: "pages.merlin-proof.example", RN_PROOF_EDGE_KEY: KEY, RN_PROOF_CF_ZONE: "a".repeat(32) });
+  check("without Cloudflare's token it isn't ready either", (await refused(D.setHost(V, "proof.quillfern.example")))?.status === 503);
+  const TOKEN = "cf-token-for-the-suite-only";
+  process.env.RN_PROOF_CF_TOKEN = TOKEN;
   for (const [x, w] of [["quillfern", "proof.yourcompany.com"], ["quillfern.example", "proof.quillfern.example"], ["www.quillfern.example", "proof.quillfern.example"], ["proof.example.com", "your own website"]] as const) check(`"${x}" is asked again, with an example`, ((await refused(D.setHost(V, x)))?.message ?? "").includes(w));
   let hv = (await D.setHost(V, "https://Proof.Quillfern.example/")).host!;
   const [cn, tx] = hv.records;
-  check("two records: one to a name of Merlin's for this member alone, one that says it is theirs", hv.records.length === 2 && cn.type === "CNAME" && cn.name === "proof" && /^m[0-9a-f]{16}\.pages\.merlin-proof\.example$/.test(cn.value) && tx.name === "_merlin.proof" && /^merlin=[0-9a-f]{16}$/.test(tx.value) && !hv.ok, hv);
+  check("two records: one to a name of Merlin's for this member alone, one that says it is theirs", hv.records.length === 2 && cn.type === "CNAME" && cn.name === "proof" && /^m[0-9a-f]{16}\.pages\.merlin-proof\.example$/.test(cn.value) && tx.name === "_merlin.proof" && /^merlin=[0-9a-f]{16}$/.test(tx.value) && hv.state === "add", hv);
   const HP = "proof.quillfern.example";
-  const there = async (p: string, post?: Record<string, string>) => {
-    const m = await middleware(new NextRequest(`https://${HP}${p}`, { headers: { host: HP } }) as never);
-    const to = new URL(m.headers.get("x-middleware-rewrite") ?? "https://none/");
-    const req = new NextRequest(`https://${HP}${p}`, post ? { method: "POST", headers: { host: HP, "content-type": "application/x-www-form-urlencoded", ...from(30) }, body: new URLSearchParams(post).toString() } : { headers: { host: HP } });
-    const res = await (post ? PAGE.POST : PAGE.GET)(req as never, { params: Promise.resolve({ at: to.pathname.replace(/^\/proof\//, "").split("/").map(decodeURIComponent) }) } as never);
-    return { status: res.status, to: res.headers.get("location"), text: /html/.test(res.headers.get("content-type") ?? "") ? await res.text() : "" };
+  // The real worker, with Merlin's routes behind it.
+  const worker = (await import("../docs/proof-worker.js" as string)).default as { fetch(r: Request, env: { MERLIN: string; KEY: string }): Promise<Response> };
+  const behind = async (r: Request): Promise<Response> => {
+    const headers = new Headers(r.headers);
+    headers.set("host", new URL(r.url).host);
+    const m = await middleware(new NextRequest(r.url, { headers }) as never);
+    const to = new URL(m.headers.get("x-middleware-rewrite") ?? "https://none/none");
+    const req = new NextRequest(r.url, r.method === "POST" ? { method: "POST", headers, body: await r.text() } : { headers });
+    return (r.method === "POST" ? PAGE.POST : PAGE.GET)(req as never, { params: Promise.resolve({ at: to.pathname.replace(/^\/proof\//, "").replace(/^\//, "").split("/").map(decodeURIComponent) }) } as never);
   };
+  const net = globalThis.fetch;
+  const there = async (p: string, post?: Record<string, string>, more: Record<string, string> = {}, key = KEY, at = HP) => {
+    globalThis.fetch = (async (u: URL | string, o?: RequestInit) => behind(new Request(u, { method: o?.method, headers: o?.headers, body: o?.body, ...(o?.body ? { duplex: "half" } : {}) } as RequestInit))) as typeof fetch;
+    try {
+      const res = await worker.fetch(new Request(`https://${at}${p}`, post ? { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", "cf-connecting-ip": "203.0.113.30", ...more }, body: new URLSearchParams(post).toString() } : { headers: { "cf-connecting-ip": "203.0.113.30", ...more } }), { MERLIN: O, KEY: key });
+      return { status: res.status, to: res.headers.get("location"), text: /html/.test(res.headers.get("content-type") ?? "") ? await res.text() : "" };
+    } finally {
+      globalThis.fetch = net;
+    }
+  };
+  // Cloudflare as its documentation has it: one zone's custom hostnames, and only for the token.
+  const { cloudflare } = await import("../lib/proof/front");
+  const cf = { rows: [] as { id: string; hostname: string; status: string; ssl: { status: string } }[], calls: [] as string[], down: false, n: 0 };
+  const cfAsk = (async (u: string, o: RequestInit) => {
+    const url = new URL(u);
+    cf.calls.push(`${o.method} ${url.pathname.split("/custom_hostnames")[1] || "/"}`);
+    if (cf.down) throw new Error("down");
+    const give = (status: number, result?: unknown) => new Response(JSON.stringify({ result }), { status });
+    if (url.host !== "api.cloudflare.com" || !url.pathname.startsWith(`/client/v4/zones/${"a".repeat(32)}/custom_hostnames`) || new Headers(o.headers).get("authorization") !== `Bearer ${TOKEN}`) return give(403);
+    const id = url.pathname.split("/custom_hostnames/")[1];
+    const row = cf.rows.find((x) => x.id === id);
+    if (o.method === "POST") {
+      const b = JSON.parse(String(o.body)) as { hostname: string; ssl: { method: string; type: string } };
+      if (b.ssl.method !== "http" || b.ssl.type !== "dv" || cf.rows.some((x) => x.hostname === b.hostname)) return give(409);
+      cf.rows.push({ id: `h${++cf.n}`, hostname: b.hostname, status: "active", ssl: { status: "active" } });
+      return give(201, cf.rows.at(-1));
+    }
+    if (!id) return give(200, cf.rows.filter((x) => x.hostname === url.searchParams.get("hostname")));
+    if (!row) return give(404);
+    if (o.method === "DELETE") cf.rows.splice(cf.rows.indexOf(row), 1);
+    if (o.method === "PATCH") row.status = row.ssl.status = "active";
+    return give(200, row);
+  }) as unknown as typeof fetch;
+  const front = cloudflare(cfAsk);
   check("not theirs yet: nothing stands there, and no link leads there", (await there("/")).status === 404 && (await S.proofView(V, { origin: O })).home!.url === `${O}/proof/vera-tran`);
-  const say1 = (h: { txt: string[] | null; cname: string[] | null; open?: boolean }) => ({ txt: async () => h.txt, cname: async () => h.cname, open: async () => (h.open === false ? null : (await there("/merlin-check")).text) });
+  const say1 = (h: { txt: string[] | null; cname: string[] | null; open?: boolean }) => ({ txt: async () => h.txt, cname: async () => h.cname, open: async () => (h.open === false || !cf.rows.some((x) => x.hostname === HP) ? null : (await there("/merlin-check")).text), front });
   hv = (await D.checkHost(V, say1({ txt: [], cname: [cn.value] }))).host!;
-  check("one record missing: which one", !hv.ok && hv.say === "Merlin can’t see the TXT record yet." && hv.records[0].ok === true && hv.records[1].ok === false, hv);
+  check("one record there: it waits, says which, and Cloudflare is asked nothing", hv.state === "wait" && hv.records[0].ok && !hv.records[1].ok && !cf.calls.length, hv);
   await D.setHost(tok("dana"), HP);
   await D.checkHost(tok("dana"), say1({ txt: [tx.value], cname: [cn.value] }));
-  check("another member's word for it is not enough", !(await D.hostFor(tok("dana"))).host!.ok);
+  check("another member's word for it is not enough", (await D.hostFor(tok("dana"))).host!.state !== "live" && !cf.calls.length);
+  cf.down = true;
   hv = (await D.checkHost(V, say1({ txt: [tx.value], cname: [cn.value] }))).host!;
-  check("both there and it opens: theirs", hv.ok && !hv.say, hv);
+  check("Cloudflare doesn't answer: it waits", hv.state === "wait" && hv.records.every((x) => x.ok), hv);
+  cf.down = false;
+  hv = (await D.checkHost(V, say1({ txt: [tx.value], cname: [cn.value] }))).host!;
+  check("both there: Merlin adds it at Cloudflare, opens it, and it is live", hv.state === "live" && cf.rows.length === 1 && cf.rows[0].hostname === HP && json((await state()).proof!.by.mem_vera.host).includes(cf.rows[0].id), hv);
   const slug = pageAt.split("/").pop()!;
   const hp = await there(`/${slug}`);
   check("the page stands there, and its links are that address's own", hp.status === 200 && hp.text.includes(`<link rel="canonical" href="https://${HP}/${slug}">`) && !hp.text.includes("/proof/vera-tran") && hp.text.includes(`action="/${slug}/talk"`), hp.text.match(/.{40}\/proof\/vera-tran.{20}/)?.[0]);
@@ -269,25 +314,55 @@ async function run() {
   check("Merlin's address leads there", ((r) => r.status === 302 && r.res.headers.get("location") === `https://${HP}/${slug}`)(await open(pageAt)));
   check("the form there: back to the page there", (await there(`/${slug}/talk`, { name: "Dana Whitfield", email: "dana@birchwell.example", note: "From your own address", t: old() })).to === `/${slug}#sent`);
   await until(async () => ((await state()).proof?.by.mem_vera.leads ?? []).every((x) => x.settled));
-  check("nothing else of Merlin is there", (await there("/privacy")).status === 404 && (await (API.GET as unknown as (r: unknown) => Promise<Response>)(new NextRequest(`https://${HP}/api/proof`, { headers: { host: HP, cookie: `rn_table=${V}` } }))).status === 404);
+  const HK = { "x-merlin-key": KEY, "x-merlin-host": HP };
+  check("nothing else of Merlin is there", (await there("/privacy")).status === 404 && (await (API.GET as unknown as (r: unknown) => Promise<Response>)(new NextRequest(`${O}/api/proof`, { headers: { ...HK, cookie: `rn_table=${V}` } }))).status === 404);
   await S.unpublish(V, lark);
   check("Unpublish: gone there at once", (await there(`/${slug}`)).status === 404 && (await there("/")).status === 404);
   await S.publish(V, lark, {});
-  process.env.RN_PROOF_EDGE_KEY = "k".repeat(32);
   const H = await import("../lib/proof/host");
-  const asked = (h: Record<string, string>) => H.proofHost({ headers: new Headers(h), url: "" });
-  check("a worker in front says which address it was, with its key and not without", asked({ host: "post.example.com", "x-merlin-key": "k".repeat(32), "x-merlin-host": HP }) === HP && asked({ host: "post.example.com", "x-merlin-key": "no", "x-merlin-host": HP }) === null);
-  check("Merlin's own address, the host's and a health check are never a member's", !asked({ host: "post.example.com" }) && !asked({ host: "x.up.railway.app" }) && !asked({ host: "127.0.0.1:3000" }) && !asked({ host: "localhost" }));
+  const { clientAddress, clientIp } = await import("../lib/rateLimit");
+  const asks = (h: Record<string, string>) => new Request(`${O}/`, { headers: h });
+  const real1 = { "x-forwarded-for": "198.51.100.7" };
+  check("the reader's own address comes through the worker, on every read of it", clientAddress(asks({ ...real1, ...HK, "x-merlin-ip": "203.0.113.30" })) === "203.0.113.30" && clientIp(asks({ ...real1, ...HK, "x-merlin-ip": "2001:db8::30" })) === "2001:db8::30");
+  for (const [n, k] of [["no key", {}], ["a wrong key", { "x-merlin-key": "j".repeat(32) }], ["an empty key", { "x-merlin-key": "" }]] as [string, Record<string, string>][]) {
+    const h = { ...real1, "x-merlin-host": HP, "x-merlin-ip": "203.0.113.99", ...k };
+    check(`${n}: no other member's address, and no other visitor`, H.proofHost(asks(h)) === null && clientAddress(asks(h)) === "198.51.100.7");
+  }
+  check("a member's address in the usual headers says nothing", H.proofHost(asks({ host: HP, "x-forwarded-host": HP })) === null);
+  check("a path that names an address opens nothing by itself", (await open(`${O}/proof/~host/${HP}/${slug}`)).status === 404);
+  check("a worker with another key gets nowhere", (await there(`/${slug}`, undefined, {}, "j".repeat(32))).status === 404);
+  const lied = { "x-merlin-host": "proof.other.example", "x-merlin-ip": "203.0.113.99", "x-merlin-key": "x" };
+  check("a reader who sends those headers to the worker changes nothing", (await there(`/${slug}`, undefined, lied)).status === 200);
+  check("an address nobody has: nothing", (await there("/", undefined, {}, KEY, "proof.other.example")).status === 404);
+  check("the key with no readable address: nobody's, never the worker's own", clientAddress(asks({ ...real1, ...HK })) === "unknown");
   const DAYMS = 86_400_000;
-  await D.hostTick(Date.now() + DAYMS, { txt: async () => null, cname: async () => null, open: async () => null });
-  check("no answer from the network: nothing changes", (await D.hostFor(V)).host!.ok);
+  await D.hostTick(Date.now() + DAYMS, { txt: async () => null, cname: async () => null, open: async () => null, front });
+  check("no answer from the network: nothing changes", (await D.hostFor(V)).host!.state === "live");
   await D.hostTick(Date.now() + 2 * DAYMS, say1({ txt: [], cname: [] }));
-  const once = (await D.hostFor(V)).host!.ok;
+  const once = (await D.hostFor(V)).host!.state === "live";
   await D.hostTick(Date.now() + 3 * DAYMS, say1({ txt: [], cname: [] }));
-  check("the records gone two days in a row: dropped, and Merlin's address serves again", once && !(await D.hostFor(V)).host!.ok && (await there("/")).status === 404 && (await open(pageAt)).status === 200);
-  const adm = (await get(ADMIN.GET, "admin", "?hosts=1")).j.hosts as { name: string; target: string }[];
-  check("an admin sees each address with the name to point, for the host in front", adm.some((x) => x.name === HP && x.target === cn.value));
+  check("the records gone two days in a row: dropped, and Merlin's address serves again", once && (await D.hostFor(V)).host!.state === "wait" && (await there("/")).status === 404 && (await open(pageAt)).status === 200);
+  const quiet = say1({ txt: [], cname: [] });
+  await D.hostTick(Date.now() + 3 * DAYMS, quiet);
+  check("dropped at Cloudflare too", !cf.rows.length && !(await state()).proof!.off?.length, cf.rows);
+  await D.checkHost(V, say1({ txt: [tx.value], cname: [cn.value] }));
+  cf.rows[0].status = "moved";
+  await D.checkHost(V, say1({ txt: [tx.value], cname: [cn.value] }));
+  check("records back: live again, and an address Cloudflare gave up on is asked for once more", (await D.hostFor(V)).host!.state === "live" && cf.rows.length === 1 && cf.rows[0].status === "active");
   await D.dropHost(V);
+  cf.down = true;
+  await D.hostTick(Date.now(), quiet);
+  const kept1 = (await state()).proof!.off?.length;
+  cf.down = false;
+  delete process.env.RN_PROOF_DOMAINS;
+  await D.hostTick(Date.now(), quiet);
+  process.env.RN_PROOF_DOMAINS = "1";
+  check("taken off: tried at Cloudflare until it is gone, with the switch off too", kept1 === 1 && !cf.rows.length && !(await state()).proof!.off?.length);
+  await D.setHost(V, HP);
+  const mine = (await D.hostFor(V)).host!;
+  await D.checkHost(V, say1({ txt: [mine.records[1].value], cname: [mine.records[0].value] }));
+  check("one more, for the closed account below", cf.rows.length === 1);
+  check("no log holds the token, the key or an address", ((xs) => xs.some((x) => x.includes("proof addresses:")) && !xs.some((x) => x.includes(TOKEN) || x.includes(HP) || x.includes(KEY)))(logged.filter((x) => !/^(ok|FAIL)/.test(x))));
 
   say("\n10. Privacy");
   check("another member gets none of them", !(await L.leadsView(tok("dana"))).leads.length && (await refused(L.dropLead(tok("dana"), birch.id)))?.status === 404);
@@ -296,6 +371,8 @@ async function run() {
   check("deleted by the member: gone", !json((await state()).proof!.by.mem_vera).includes(birch.id) && !json((await state()).proof!.by.mem_vera).includes("first sales team"));
   await T.tableInternals.mutate((s, seed) => void T.tableInternals.purgeMember(s, seed, "mem_vera", new Date().toISOString()));
   check("account closed: every page, lead and company goes", !(await state()).proof?.by.mem_vera && (await open(pageAt)).status === 404 && !json((await state()).proof).includes("Quillfern"));
+  await D.hostTick(Date.now(), quiet);
+  check("and its own address goes at Cloudflare", !cf.rows.length && !(await state()).proof!.off?.length);
   void FULL_PAGE;
 }
 await run().catch((e: Error) => check("the run came to its end", false, e.stack));

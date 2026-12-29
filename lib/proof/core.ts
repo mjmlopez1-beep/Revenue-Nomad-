@@ -36,10 +36,17 @@ export function dropPub(s: S, memberId: string, caseId: string): void {
   b.pages = b.pages.filter((x) => x !== p);
   if (!b.pages.length) delete b.home;
 }
+/** A member's own address goes: here now, at Cloudflare with the next look (./domains.ts hostTick). */
+export function letHostGo(s: S, b: ProofBook): void {
+  const h = b.host;
+  delete b.host;
+  if (h?.asked) (proofOf(s).off ??= []).push({ name: h.name, ...(h.front ? { id: h.front } : {}) });
+}
 /** Account closure: every page and what they were made of. Only the scrambled address stays, so nobody else is given it. */
 export function forgetProof(s: S, memberId: string): void {
   const b = bookIn(s, memberId);
   if (!s.proof || !b) return;
+  letHostGo(s, b);
   if (b.slug) {
     const h = spent(b.slug);
     if (!s.proof.spent.includes(h)) s.proof.spent.push(h);

@@ -5,7 +5,7 @@ import { casePagesOn, proofLeadsOn } from "@/lib/proof/flag";
 import { settleLead, takeLead } from "@/lib/proof/leads";
 import { bodyUpTo } from "@/lib/visitors/body";
 import { PARTS, type Part } from "@/lib/proof/address";
-import { CHECK, HOSTED, edgeAddress, proofHost } from "@/lib/proof/host";
+import { CHECK, HOSTED, proofHost } from "@/lib/proof/host";
 import { REPORTS } from "@/lib/proof/types";
 import { esc, wholePage } from "@/lib/proof/html";
 import { REPORT_WORDS, formAgain, pageAt, partAt, report } from "@/lib/proof/store";
@@ -49,7 +49,6 @@ interface Asked {
   /** The page's own path there. */
   path: string;
 }
-const who = (req: NextRequest) => edgeAddress(req) ?? clientAddress(req);
 async function read(req: NextRequest, ctx: { params: Promise<{ at: string[] }> }): Promise<Asked | string | null> {
   let at = casePagesOn() ? ((await ctx.params).at ?? []) : [];
   let host: string | undefined;
@@ -75,11 +74,11 @@ export const GET = guarded(async (req: NextRequest, ctx: { params: Promise<{ at:
   const w = await read(req, ctx);
   if (typeof w === "string") return html(plain(w));
   if (!w) return GONE();
-  if (limited(`proof:${who(req)}`, 240, 60_000)) return WAIT("a minute");
+  if (limited(`proof:${clientAddress(req)}`, 240, 60_000)) return WAIT("a minute");
   // The form's own address opened by hand (a page loaded again after a mistake): the page it is on.
   if (w.end === "talk") return to(w.path);
   if (w.end && w.end !== "report") {
-    if (w.end !== "photo" && limited(`proof-draw:${who(req)}`, 30, 60_000)) return WAIT("a minute");
+    if (w.end !== "photo" && limited(`proof-draw:${clientAddress(req)}`, 30, 60_000)) return WAIT("a minute");
     const x = await partAt(w.member, w.c, w.end);
     if (!x) return GONE();
     return new NextResponse(new Uint8Array(x.bytes), { headers: { ...HEAD, "content-type": x.type, "content-length": String(x.bytes.length), ...(x.name ? { "content-disposition": `attachment; filename="${x.name}"` } : {}) } });
@@ -100,7 +99,7 @@ async function talk(req: NextRequest, w: Asked) {
     const p = await formAgain(w.member, w.c, had, { origin: publicOrigin(req), host: w.host });
     return p ? html(wholePage(p, { url: "", picture: "", index: false }), status) : GONE();
   };
-  if (limited(`proof-talk:${who(req)}`, 8, 60 * 60_000)) return again({ name: x.name ?? "", email: x.email ?? "", note: x.note ?? "", bad: "Try again in an hour." }, 429);
+  if (limited(`proof-talk:${clientAddress(req)}`, 8, 60 * 60_000)) return again({ name: x.name ?? "", email: x.email ?? "", note: x.note ?? "", bad: "Try again in an hour." }, 429);
   const r = await takeLead(w.member, w.c, x);
   if (r.is === "gone") return GONE();
   if (r.is === "again") return again(r.had, 400);
@@ -114,7 +113,7 @@ export const POST = guarded(async (req: NextRequest, ctx: { params: Promise<{ at
   if (typeof w === "string") return GONE();
   if (w?.end === "talk") return talk(req, w);
   if (!w || w.end !== "report") return GONE();
-  if (limited(`proof-report:${who(req)}`, 6, 60 * 60_000)) return WAIT("an hour");
+  if (limited(`proof-report:${clientAddress(req)}`, 6, 60 * 60_000)) return WAIT("an hour");
   const why = Number(req.headers.get("content-length") ?? 0) > 2000 ? null : new URLSearchParams((await req.text()).slice(0, 2000)).get("why");
   if (!REPORTS.some((r) => r.k === why)) return html(form(REPORT_WORDS.pick), 400);
   return (await report(w.member, w.c, why)) ? html(plain(REPORT_WORDS.thanks)) : GONE();
