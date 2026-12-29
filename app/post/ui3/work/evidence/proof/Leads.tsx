@@ -1,5 +1,6 @@
 "use client";
 /** Who wrote from the member's public pages: the list, and one message with what they read and the deal it moved. Never behind a plan. */
+import { studyWords } from "../../../look2/model";
 import { useCallback, useEffect, useState } from "react";
 import { CompanyLogo, useToast } from "../../../../../ui/shared";
 import { shortDay } from "@/lib/pipeline";
@@ -182,7 +183,7 @@ export const Reads = ({ list }: { list: { kind: "proof" | "case"; title: string;
   <ul className="prf-reads">
     {list.map((r, i) => (
       <li key={i}>
-        <span>{r.kind === "case" && r.title !== "Case study" ? `${r.title} case study` : r.title}</span>
+        <span>{r.kind === "case" ? studyWords(r.title) : r.title}</span>
         {r.secs >= 1 ? <small>{short(r.secs)}</small> : null}
       </li>
     ))}

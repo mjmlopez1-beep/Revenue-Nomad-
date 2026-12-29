@@ -172,7 +172,9 @@ const inLine = (x: string) => x.split(/(\s+|&)/).map((w) => (/[A-Z].*[A-Z]/.test
  */
 export function pitchOf(first: string, fn: string, industries: readonly string[]): string {
   const does = DOES[fn] ?? "helps growing companies";
-  const xs = [...new Set(industries.filter(Boolean).map(inLine))].slice(0, 2);
+  const all = [...new Set(industries.filter(Boolean).map(inLine))].slice(0, 2);
+  // Two of them, or one and its pair: "health care and freight", never "health care and freight and trucking".
+  const xs = all.length > 1 ? all.map((x) => (/^oil /.test(x) ? x : x.split(/ (?:and|&) |, /)[0])) : all;
   return `${first} ${does}${xs.length && DOES[fn] ? ` for ${xs.join(" and ")} companies` : ""}`;
 }
 /** "Talk to Vera about your sales team". */

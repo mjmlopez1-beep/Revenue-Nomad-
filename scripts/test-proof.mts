@@ -88,6 +88,11 @@ async function run() {
   check("no page and no route", (await open("/proof/vera-tran")).status === 404 && (await call(API.POST, { op: "publish", caseId: "x" }, "vera")).status === 404 && (await get(API.GET, "vera")).status === 404 && (await get(ADMIN.GET, "admin")).status === 404);
   process.env.RN_CASE_PAGES = "1";
 
+  const { pitchOf } = await import("../lib/proof/seam");
+  const sheet = (await import("node:fs")).readFileSync(path.join(import.meta.dirname, "../lib/proof/style.ts"), "utf8");
+  check("two industries read as two, and one keeps its whole name", pitchOf("Vera", "Sales", ["Health Care", "Freight & Trucking"]) === "Vera builds sales teams for health care and freight companies" && pitchOf("Vera", "Sales", ["Freight & Trucking"]) === "Vera builds sales teams for freight and trucking companies" && pitchOf("Vera", "Sales", ["Oil & Gas", "SaaS"]) === "Vera builds sales teams for oil and gas and SaaS companies");
+  check("the form's red line colors nothing else on the page", sheet.split(".tb{").length === 2 && sheet.includes(".tf .tb{"));
+
   say("\n2. Publish and Unpublish");
   const lark = await study(V, "Larkfield Energy", "larkfield.example", [{ k: "Win rate", before: "18%", after: "31%" }]);
   check("a finished case study is not public by itself", (await open("/proof/vera-tran")).status === 404 && !Object.keys((await S.proofView(V)).pages).length);
@@ -157,7 +162,7 @@ async function run() {
   say("\n6. Report this page");
   check("the form asks why", (await open(`${pageAt}/report`)).text.includes("without permission"));
   check("no reason: asked again", (await open(`${pageAt}/report`, {}, from(9))).status === 400);
-  check("a reason is taken", (await open(`${pageAt}/report`, { why: "permission" }, from(9))).text.includes("Thank you"));
+  check("a reason is taken", (await open(`${pageAt}/report`, { why: "permission" }, from(9))).text.includes("Merlin will look at this page."));
   const rep = (await get(ADMIN.GET, "admin")).j.reports as { id: string; path: string }[];
   check("an admin sees the page, the reason and the time, and not who", rep.length === 1 && rep[0].path === pageAt && !json(rep).includes("203.0.113"));
   check("a member sees none of them", (await get(ADMIN.GET, "vera")).status === 403);

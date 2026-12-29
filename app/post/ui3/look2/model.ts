@@ -67,16 +67,21 @@ export interface Row {
   /** Everything it looked at, the newest first. */
   seen: Seen[];
 }
+/** A client who is hidden has no name here, only "A software company". */
+const unnamed = (title: string) => /^an? /i.test(title);
+const about = (title: string) => `about ${title.charAt(0).toLowerCase()}${title.slice(1)}`;
+export const studyWords = (title: string) => (title === "Case study" ? title : unnamed(title) ? `Case study ${about(title)}` : `${title} case study`);
 /** "Read Larkfield Energy for 3 minutes", "Downloaded the Larkfield Energy PDF". */
 export const visitWords = (x: DayRead): string => {
-  const named = x.title === "Case study" ? "your case study" : x.kind === "proof" ? "your Proof page" : x.title;
-  return x.pdf ? (x.title === "Case study" ? "Downloaded your PDF" : `Downloaded the ${x.title} PDF`) : x.secs >= 1 ? `Read ${named} for ${howLong(x.secs)}` : `Opened ${named}`;
+  const plain = x.title === "Case study" ? "your case study" : unnamed(x.title) ? `your case study ${about(x.title)}` : null;
+  const named = x.kind === "proof" ? "your Proof page" : (plain ?? x.title);
+  return x.pdf ? (plain ? `Downloaded the PDF of ${plain}` : `Downloaded the ${x.title} PDF`) : x.secs >= 1 ? `Read ${named} for ${howLong(x.secs)}` : `Opened ${named}`;
 };
 const back = (today: string, n: number): string => new Date(Date.parse(today) - n * 86_400_000).toISOString().slice(0, 10);
 const seenOf = (r: LookingRow | null, people: readonly LinkPerson[]): Seen[] =>
   [
     ...people.flatMap((p) => p.opened.flatMap((o) => [...o.days.map((day) => ({ day, other: false })), ...o.others.map((day) => ({ day, other: true }))].map(({ day, other }): Seen => ({ day, place: "case", what: o.study, who: { name: p.name, other, forwarded: other || !o.others.length ? o.forwarded : null } })))),
-    ...(r?.reads ?? []).map((x): Seen => ({ day: x.day, place: "case", what: x.kind === "proof" ? "Proof page" : x.title === "Case study" ? "Case study" : `${x.title} case study`, read: visitWords(x) })),
+    ...(r?.reads ?? []).map((x): Seen => ({ day: x.day, place: "case", what: x.kind === "proof" ? "Proof page" : studyWords(x.title), read: visitWords(x) })),
     ...(r?.days ?? []).flatMap((d) => pagesOf(d.pages).filter((x) => !((x.kind === "case" || x.kind === "proof") && r!.reads?.some((y) => y.day === d.day))).map((x): Seen => ({ day: d.day, place: x.kind === "profile" ? "profile" : x.kind === "proof" || x.kind === "case" ? "case" : "site", what: x.word }))),
   ].sort((a, b) => b.day.localeCompare(a.day));
 

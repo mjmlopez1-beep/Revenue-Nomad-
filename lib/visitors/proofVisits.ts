@@ -161,8 +161,9 @@ async function takePost(member: string, nowMs: number): Promise<{ first: boolean
   return { first: n + other === 0 };
 }
 /** The case study as the member's own page heads it (lib/proof/store.ts). A client they hide is never named. */
-const studyTitle = (s: State, member: string, caseId: string): string => titleOf(s, member, caseId) || "Case study";
-const yours = (title: string) => (title === "Case study" ? "read your case study" : `read your ${title} case study`);
+export const studyTitle = (s: State, member: string, caseId: string): string => titleOf(s, member, caseId) || "Case study";
+/** "Larkfield Energy case study"; a client who is hidden reads "case study about a software company". */
+const study = (title: string) => (title === "Case study" ? "case study" : /^an? /i.test(title) ? `case study about ${title[0].toLowerCase()}${title.slice(1)}` : `${title} case study`);
 /** The company's own way in, as its page names it: "Write to Dana" only when that note can be written, else the company. */
 async function wayTo(me: Member, id: string, name: string, base: string, nowMs: number): Promise<{ button: string; url: string }> {
   const at = `${base}${HREF}${encodeURIComponent(id)}`;
@@ -219,7 +220,7 @@ export function visitAlert(v: Pick<Visit, "reads" | "talk" | "pdf">, row: Visito
   if (unnamed && !about.kind) return null;
   const name = row.company.name ?? site;
   const reads = listed(v);
-  const top = reads[0][0] === "proof" ? "read your Proof page" : yours(studyTitle(s, member, reads[0][0]));
+  const top = reads[0][0] === "proof" ? "read your Proof page" : `read your ${study(studyTitle(s, member, reads[0][0]))}`;
   const lines = [
     unnamed ? sizePlace(about) : null,
     row.company.fits ? FITS_WORDS : null,
@@ -265,7 +266,7 @@ export async function postLinks(nowMs = Date.now()): Promise<number> {
       const own = l.opens.length === 1 && l.readers.length === 1 && l.secs >= 1;
       const lines = [`${title}${own ? ` · ${howLong(l.secs)}` : ""}`, `From the link you sent on ${shortDay(l.createdAt.slice(0, 10))}`];
       const see = { text: "See the visit", url: `${x.base}${HREF}1` };
-      const a: Alert = { kind: "watch", count: 1, headline: `${l.to.name} opened your ${title === "Case study" ? "case study" : `${title} case study`}.`, lines, card: { lines }, ...(took.first ? { footer: OFF_WORDS } : {}), url: see.url, button: l.to.email ? `Write to ${firstWord(l.to.name)}` : see.text, ...(l.to.email ? { second: see } : {}) };
+      const a: Alert = { kind: "watch", count: 1, headline: `${l.to.name} opened your ${study(title)}.`, lines, card: { lines }, ...(took.first ? { footer: OFF_WORDS } : {}), url: see.url, button: l.to.email ? `Write to ${firstWord(l.to.name)}` : see.text, ...(l.to.email ? { second: see } : {}) };
       if ((await x.n.postToKind(member, "slack", a, [{ alert: "looking", count: 1 }])) === true) sent++;
     }
   }

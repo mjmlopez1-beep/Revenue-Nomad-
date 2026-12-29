@@ -74,6 +74,8 @@ async function run() {
   check("in words: what and for how long", M.lastWords(juni) === "Read Larkfield Energy for 3 minutes", M.lastWords(juni));
   check("  a download is said apart, and each thing once", json(juni.seen.map((e) => e.read)) === json(["Read Larkfield Energy for 3 minutes", "Read your Proof page for 20 seconds", "Downloaded the Larkfield Energy PDF"]), juni.seen);
   check("  the panel says the longest read", M.visitWords(M.mainRead(juni)!) === "Read Larkfield Energy for 3 minutes");
+  const hid = (secs: number, pdf?: true) => M.visitWords({ day: v.today, kind: "case", title: "A software company", secs, ...(pdf ? { pdf } : {}) });
+  check("a hidden client is never a name", hid(60) === "Read your case study about a software company for 1 minute" && hid(0, true) === "Downloaded the PDF of your case study about a software company" && M.studyWords("A software company") === "Case study about a software company", [hid(60), hid(0, true)]);
   check("a read before the days picked is in neither", rows.find((x) => x.r?.website === "birchwell.example")?.seen.length === 1);
   const free = (await R.lookingView((await T.memberForToken(tok("dana")))!, "https://post.example.com", now))!;
   check("another member is told of none of it", !json(free).includes("Larkfield Energy") && !free.mine.length);
@@ -102,7 +104,7 @@ async function run() {
 
   // The served part works on a copy, before the case study goes.
   const RPT = await import("../lib/proof/store");
-  await RPT.report("vera-tran", null, "wrong", now).catch(() => null);
+  check("a report is kept", await RPT.report("vera-tran", null, "permission", now));
   await T.tableInternals.mutate(() => undefined, { durable: true });
   const kept = newDir("proof-seen-web");
   cpSync(dir, kept, { recursive: true });
