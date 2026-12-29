@@ -19,6 +19,13 @@ export const LOOK_LATER_DAYS = 30;
  */
 export const look2On = (env: Env = process.env): boolean => visitorsOn(env) && env.RN_LOOK2 === "1";
 /**
+ * Who's looking on Home (one card, HomeLook.tsx), "Fits your ideal client", the visits counted by day, leads and visits to the member's
+ * own Proof page (RN_CASE_PAGES): RN_LOOK_HOME=1 beside RN_LOOK2=1. Off by default, and any other value is off: nothing new is kept, shown or sent.
+ */
+export const lookHomeOn = (env: Env = process.env): boolean => look2On(env) && env.RN_LOOK_HOME === "1";
+/** Days between Not now on one of Home's cards and the next one's turn. */
+export const NEXT_OFFER_DAYS = 7;
+/**
  * What a member may see of it: nothing at all until revenuenomad.com's line was first heard from (State.flags.siteHeard, set once by
  * store.ts), since the line can only be added after the switch is on. Members who add their own website (RN_VISITORS_SITES) have a line without it.
  */
@@ -85,6 +92,14 @@ export const schemaVisitorsSelf = (): string[] => [
 
 /** Migration 2104: the day a member said that a company on file whose website they added is their own firm. It goes with the website. */
 export const schemaVisitorsOwn = (): string[] => [`ALTER TABLE visitor_sites ADD COLUMN IF NOT EXISTS own date`];
+
+/** Migration 2105 (lookHomeOn): how many visits a member's places had each day, and what a company read on their public pages. */
+export const schemaVisitorsHome = (): string[] => [
+  // One row: this member's visits at this kind of place that day, and how many of them a company was named for. A number, never an address or a time.
+  `CREATE TABLE IF NOT EXISTS visitor_views (day date NOT NULL, member text NOT NULL, place text NOT NULL, n int NOT NULL DEFAULT 0, named int NOT NULL DEFAULT 0, PRIMARY KEY (day, member, place))`,
+  // One row: what this company read on this member's public pages that day: "proof", or the case study's own id, and for how many seconds in all.
+  `CREATE TABLE IF NOT EXISTS visitor_reads (day date NOT NULL, member text NOT NULL, company text NOT NULL, what text NOT NULL, secs int NOT NULL DEFAULT 0, talk boolean NOT NULL DEFAULT false, PRIMARY KEY (day, member, company, what))`,
+];
 
 /** Migration 2101: what others are told is saved once a day (lib/visitors/pool.ts), a changed function waits, and nothing at all is finer than the day. */
 export const schemaVisitorsSaved = (): string[] => [
