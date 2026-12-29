@@ -288,11 +288,11 @@ export const lookMore = (s: Said): string[] => [
  */
 export const DRIVE = {
   sees: "Merlin sees only the Google Drive files you pick.",
-  once: "Merlin reads a picked file once and does not keep it.",
-  keeps: "Merlin keeps the file's name, the client and the terms.",
+  once: "Merlin reads a picked file and does not keep it.",
+  keeps: "Merlin keeps the file's name, its Google ID, the client and the terms.",
   sends: "With your yes, the text of a picked file goes to Anthropic to be read.",
   changes: "Merlin never creates, changes or deletes a file in your Drive.",
-  leaves: "Disconnecting Google Drive deletes Merlin's key, the list of files and any client you have not kept.",
+  leaves: "Disconnecting Google Drive deletes Merlin's key, the list of files, and any client or case study draft you have not kept.",
   key: "Your browser gets a one-hour Google key only when you pick files from Drive.",
 } as const;
 export const DRIVE_TITLE = "Files you pick from Google Drive";
