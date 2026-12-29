@@ -32,15 +32,15 @@ const Seg = ({ n }: { n: number }) => (
   </span>
 );
 
-/** Where the member was, for the way back from a company's page. */
-let kept: { tab: Tab; board: boolean } = { tab: "open", board: false };
+/** Where the member was, and the deal beside the table, for the way back from a deal's own page. */
+let kept: { tab: Tab; board: boolean; on?: string } = { tab: "open", board: false };
 
 export function Deals({ q, setQ, intros, extra, toMoney }: { q: string; setQ: (q: string) => void; intros: ReactNode; /** "Set up", while Money waits for it. */ extra?: ReactNode; toMoney: (client?: string) => void }) {
   const h = useHost();
   const { deals, x } = h;
   const [tab, setTab] = useState<Tab>(kept.tab);
   const [board, setBoard] = useState(kept.board);
-  useEffect(() => void (kept = { tab, board }), [tab, board]);
+  useEffect(() => void (kept = { ...kept, tab, board }), [tab, board]);
   const { need, rows } = openRows(deals, x);
   const { won, quiet } = closedOf(deals, x);
   const lost = lostRows(deals, x);
@@ -127,12 +127,12 @@ export function Deals({ q, setQ, intros, extra, toMoney }: { q: string; setQ: (q
   );
 }
 
-/** A company in a table: its logo and name, and its deal behind them. */
-function Who({ r, go }: { r: PipelineRec; go?: () => void }) {
+/** A company in a table: its logo and name, which open its deal wherever they stand. */
+function Who({ r }: { r: PipelineRec }) {
   const h = useHost();
   const facts = factsLine(h, r);
   return (
-    <button type="button" className="bi-who" data-deal={r.id} onClick={go ?? (() => h.go({ k: "deal", id: r.id }))}>
+    <button type="button" className="bi-who" data-deal={r.id} onClick={() => h.go({ k: "deal", id: r.id })}>
       <Mark r={r} s={28} />
       <span>
         {titleIn(h.x, r)}
@@ -177,7 +177,8 @@ function useSome<T>(rows: readonly T[]): [T[], ReactNode] {
 
 function Open({ rows, intros }: { rows: DealRow[]; intros: ReactNode }) {
   const h = useHost();
-  const [on, setOn] = useState<string | null>(null);
+  const [on, pick] = useState<string | null>(kept.on ?? null);
+  const setOn = (id: string) => ((kept.on = id), pick(id));
   const [all, setAll] = useState(false);
   const [n, setN] = useState(ROWS_SHOW);
   const calm = rows.filter((r) => r.rec.stage === "reach" && !r.hot);
@@ -214,9 +215,9 @@ function Open({ rows, intros }: { rows: DealRow[]; intros: ReactNode }) {
           }
         >
           {shown.map((v) => (
-            <tr key={v.rec.id} className={v === sel ? "on" : undefined} onClick={(e) => !(e.target as Element).closest("button") && setOn(v.rec.id)}>
+            <tr key={v.rec.id} className={v === sel ? "on" : undefined} onFocus={() => setOn(v.rec.id)} onClick={(e) => !(e.target as Element).closest("button") && setOn(v.rec.id)}>
               <td>
-                <Who r={v.rec} go={() => setOn(v.rec.id)} />
+                <Who r={v.rec} />
               </td>
               <td>
                 <Seg n={v.step} />
@@ -254,15 +255,18 @@ function DealSide({ v, price }: { v: DealRow; price: () => void }) {
   const soft: Tap[] = [...more.filter((t) => t.go !== "signed" && t.go !== "lose" && t.go !== "day"), ...(open ? ([{ t: "Log call", go: "log" }, { t: "Pick a day", go: "day" }] as Tap[]) : [])].filter((t, i, a) => t.go !== main?.go && a.findIndex((s) => s.go === t.go || s.t === t.t) === i).slice(0, 4);
   const past = historyOf(r, x.day).slice(0, HISTORY);
   const seat = r.pitch ?? mySeat(h);
+  const see = () => h.go({ k: "deal", id: r.id });
   const label = r.stage === "replied" && r.dates.replied && !r.remind ? `Replied ${agoWords(x.day(r.dates.replied), x.today).toLowerCase()}` : card.label;
   return (
     <aside className="bi-card bi-pd bi-side" aria-label={`Deal with ${nameOf(r)}`}>
       <div className="bi-id">
-        <button type="button" className="bi-logo" aria-label={r.name ? `Open ${r.name}` : "Open this company"} onClick={() => h.tap("open", r)}>
+        <button type="button" className="bi-logo" tabIndex={-1} aria-hidden="true" aria-label={`Open ${nameOf(r)}`} onClick={see}>
           <Mark r={r} s={38} />
         </button>
         <div>
-          <b>{titleIn(x, r)}</b>
+          <button type="button" className="bi-name" onClick={see}>
+            {titleIn(x, r)}
+          </button>
           {seat && <small>{seat}</small>}
         </div>
         {priceOf(r) ? (
@@ -311,7 +315,7 @@ function DealSide({ v, price }: { v: DealRow; price: () => void }) {
           </div>
         ))}
       </dl>
-      <button type="button" className="bi-lk bi-else" onClick={() => h.go({ k: "deal", id: r.id })}>
+      <button type="button" className="bi-lk bi-else" onClick={see}>
         See the whole deal
       </button>
       {open && (

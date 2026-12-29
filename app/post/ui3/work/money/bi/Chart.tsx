@@ -2,24 +2,25 @@
 
 /**
  * Money's chart (RN_BI; owner, Dec 29, 2026: "This is the best chart of the bunch"): twelve months from this one, a line for each
- * client, then what they come to in the best case and the gap to the goal as lines of their own, then what proposals would add.
+ * client and each proposal, then what they all come to in the best case and the gap to the goal as lines of their own. What a
+ * proposal brings after its locked months is a lighter blue.
  * A small client is as easy to read as a big one, and a gap takes one line however large it is.
  *
  * Each month is a button: it says all of its numbers (so the chart can be read with no picture), shows them under the pointer,
  * and opens the month beside the chart. The black marker says what to add to the proposals (lib/moneyAim.ts toAdd), and by when.
  */
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { CLOSE_SAY, addWords, shortOf, toAdd, type StartBy } from "@/lib/moneyAim";
+import { CLOSE_SAY, addWords, shortOf, type toAdd } from "@/lib/moneyAim";
 import type { MoneyPage, RowView } from "@/lib/moneyTypes";
 import { usd } from "../chart";
 
-type Tone = "signed" | "stay" | "sign" | "once";
+type Tone = "signed" | "stay" | "sign" | "after" | "once";
 const INK = "#10201b", MUTE = "#5a6963", BAD = "#b8432f";
-const FILL: Record<Tone, string> = { signed: "#0e6b4f", stay: "#bfe0d1", sign: "#cbd8f6", once: "#a9b7b1" };
+const FILL: Record<Tone, string> = { signed: "#0e6b4f", stay: "#bfe0d1", sign: "#cbd8f6", after: "#edf2fe", once: "#a9b7b1" };
 /** Top, middle and bottom of a block. Its words keep 4.5 to 1 on all three. */
-const DEPTH: Record<Exclude<Tone, "sign">, [string, string, string]> = { signed: ["#1d8566", "#0e6b4f", "#095540"], stay: ["#ddf1e8", "#bfe0d1", "#a6d0be"], once: ["#d3dcd8", "#bcc8c3", "#a9b7b1"] };
-const ON: Record<Tone, string> = { signed: "#fff", stay: "#0b3b2c", sign: "#1c326f", once: INK };
-export const SAYS: Record<Tone, string> = { signed: "signed", stay: "if they renew", sign: "if they sign", once: "once" };
+const DEPTH: Record<Exclude<Tone, "sign" | "after">, [string, string, string]> = { signed: ["#1d8566", "#0e6b4f", "#095540"], stay: ["#ddf1e8", "#bfe0d1", "#a6d0be"], once: ["#d3dcd8", "#bcc8c3", "#a9b7b1"] };
+const ON: Record<Tone, string> = { signed: "#fff", stay: "#0b3b2c", sign: "#1c326f", after: "#1c326f", once: INK };
+export const SAYS: Record<Tone, string> = { signed: "signed", stay: "if they renew", sign: "if they sign", after: "month to month", once: "once" };
 /** This many lines of a kind are shown as they are. With more, the biggest, then "12 more", which opens. */
 const LINES = { client: 7, deal: 4 };
 
@@ -33,6 +34,8 @@ interface Block extends Run {
   tone: Tone | "all";
   /** A project that is only proposed. */
   maybe?: boolean;
+  /** It renews after its locked months, and does not run month to month. */
+  renews?: boolean;
   /** Of a client with no end day: nothing to renew. */
   rolling?: boolean;
 }
@@ -40,6 +43,8 @@ interface Line {
   key: string;
   name: string;
   blocks: Block[];
+  /** Whose it is. */
+  row?: RowView;
   /** Opens the lines it stands for, or closes them again. */
   more?: "client" | "deal";
 }
@@ -65,13 +70,15 @@ function linesOf(page: MoneyPage): { client: Line[]; deal: Line[]; sum: (k: "cli
     const put = (k: "client" | "deal", key: string, label: string, blocks: Block[]) => {
       if (!blocks.length) return;
       const total = page.months.map((_, i) => blocks.reduce((n, b) => n + (b.tone !== "once" && b.a <= i && i < b.z ? b.cents : 0), 0));
-      out[k].push({ line: { key, name: label, blocks: blocks.sort((a, b) => a.a - b.a) }, total });
+      out[k].push({ line: { key, name: label, row: r, blocks: blocks.sort((a, b) => a.a - b.a) }, total });
     };
     const of = (f: (c: RowView["cells"][number]) => number, tone: Tone, maybe = false): Block[] => runs(r.cells.map(f)).map((x) => ({ ...x, tone, ...(maybe ? { maybe } : {}) }));
+    /** Waits for a signature: the months it would be locked, then what comes after them. */
+    const waits = (f: (c: RowView["cells"][number]) => number): Block[] => [...of((c) => f(c) - (c.after ?? 0), "sign"), ...of((c) => c.after ?? 0, "after").map((b) => (r.renews ? { ...b, renews: true } : b))];
     const client = r.kind === "client" || won.has(r.id);
-    const steady = client ? [...of((c) => c.committed, "signed"), ...of((c) => c.forecast - (c.signs ?? 0), "stay").map((b) => (r.rolling ? { ...b, rolling: true } : b))] : of((c) => c.forecast, "sign");
+    const steady = client ? [...of((c) => c.committed, "signed"), ...of((c) => c.forecast - (c.signs ?? 0), "stay").map((b) => (r.rolling ? { ...b, rolling: true } : b))] : waits((c) => c.forecast);
     put(client ? "client" : "deal", r.id, name, steady);
-    if (client) put("deal", `${r.id}:sign`, name, of((c) => c.signs ?? 0, "sign"));
+    if (client) put("deal", `${r.id}:sign`, name, waits((c) => c.signs ?? 0));
     put(client ? "client" : "deal", `${r.id}:once`, steady.length ? `${name} project` : name, of((c) => c.once, "once", !client));
   }
   return {
@@ -87,27 +94,21 @@ const fit = (t: string, px: number, room: number) => (wide(t, px) <= room ? t : 
 /** What one month comes to, in one sentence after another. */
 export function monthWords(page: MoneyPage, i: number): string {
   const m = page.months[i];
-  const part = [m.committed && `${usd(m.committed)} signed`, m.renewals && `${usd(m.renewals)} if they renew`].filter(Boolean).join(". ");
+  const part = [m.committed && `${usd(m.committed)} signed`, m.renewals && `${usd(m.renewals)} if they renew`, m.pipeline && `${usd(m.pipeline)} if they sign`].filter(Boolean).join(". ");
   const by = shortOf(m);
   return [
     `${m.name} ${m.year}: ${usd(m.best)} best case.`,
     part && `${part}.`,
-    m.pipeline ? `${usd(m.pipeline)} more if they sign.` : "",
     m.once || m.onceMaybe ? `${usd(m.once + m.onceMaybe)} once.` : "",
     m.goal === null ? "" : by ? `${usd(by)} short of ${usd(m.goal)}.` : `Reaches ${usd(m.goal)}.`,
   ]
     .filter(Boolean)
     .join(" ");
 }
-/** "$6,000 if Larkfield signs": what the gap would be with every proposal signed. */
-function ifSigned(cents: number, who: readonly string[]): string {
-  const say = who.length === 1 ? `if ${who[0]} signs` : who.length === 2 ? "if both sign" : `if all ${who.length} sign`;
-  return cents > 0 ? `${usd(cents)} ${say}` : `Covered ${say}`;
-}
 
 const ROW = 34, PHONE_ROW = 50, BAR = 25;
 
-export function BiChart({ page, start, goal = true, sel, onMonth, onAdd }: { page: MoneyPage; start?: StartBy | null; goal?: boolean; sel?: string | null; onMonth?: (month: string) => void; /** The marker was tapped. */ onAdd?: () => void }) {
+export function BiChart({ page, add: ask, goal = true, sel, onMonth, onAdd, onRow }: { page: MoneyPage; /** What the marker says. */ add?: ReturnType<typeof toAdd>; goal?: boolean; sel?: string | null; onMonth?: (month: string) => void; /** The marker was tapped. */ onAdd?: () => void; /** A name was tapped. */ onRow?: (r: RowView) => void }) {
   const box = useRef<HTMLDivElement>(null);
   const [w, setW] = useState(0);
   const [at, setAt] = useState<number | null>(null);
@@ -127,7 +128,7 @@ export function BiChart({ page, start, goal = true, sel, onMonth, onAdd }: { pag
   }, []);
   const lines = useMemo(() => linesOf(page), [page]);
   const small = w < 560;
-  const add = goal && start ? toAdd(page, start) : null;
+  const add = goal && ask ? ask : null;
   const goals = goal && page.months.some((m) => m.goal !== null);
 
   /* ---- the lines, from the top ---- */
@@ -150,14 +151,14 @@ export function BiChart({ page, start, goal = true, sel, onMonth, onAdd }: { pag
   const row = () => ((y += H), y - H);
   const clientY = clients.map(row);
   if (none) for (let i = 0; i < 3; i++) row();
-  const rule1 = clients.length ? (y += 5) : null;
-  if (rule1) y += 5;
-  const bestY = clients.length || goals ? row() : null;
-  const gapY = goals ? row() + 3 : null;
-  if (gapY !== null) y += 3;
-  const rule2 = deals.length && (bestY !== null || clients.length) ? (y += 5) : null;
+  const rule2 = deals.length && clients.length ? (y += 5) : null;
   if (rule2) y += 5;
   const dealY = deals.map(row);
+  const rule1 = none ? null : (y += 5);
+  if (rule1) y += 5;
+  const bestY = !none || goals ? row() : null;
+  const gapY = goals ? row() + 3 : null;
+  if (gapY !== null) y += 3;
   const end = y + 4;
   const h = end + 28;
   const barY = (top: number) => (small ? top + 21 : top + 4);
@@ -186,9 +187,9 @@ export function BiChart({ page, start, goal = true, sel, onMonth, onAdd }: { pag
   const inks = (key: string) => up?.block === key;
   const bar = (key: string, b: Block, top: number) => {
     const [x, by, bw] = [X(b.a) + 2, barY(top), Math.max(3, X(b.z) - X(b.a) - 4)];
-    const dash = b.tone === "sign" || b.maybe;
+    const dash = b.tone === "sign" || b.tone === "after" || b.maybe;
     const lift = inks(key) || (up?.month !== undefined && b.a <= up.month && up.month < b.z);
-    const say = b.tone === "all" ? "a month" : b.maybe ? "once if they sign" : b.rolling ? "month to month" : SAYS[b.tone];
+    const say = b.tone === "all" ? "a month" : b.maybe ? "once if they sign" : b.rolling ? "month to month" : b.renews ? "if they renew" : SAYS[b.tone];
     const t = [`${usd(b.cents)} ${say}`, usd(b.cents)].find((s) => wide(s, 13) + 20 <= bw);
     // One month is too narrow for a project's price: it stands beside its block.
     const out = !t && !small && b.tone === "once" ? `${usd(b.cents)} ${say}` : null;
@@ -197,7 +198,7 @@ export function BiChart({ page, start, goal = true, sel, onMonth, onAdd }: { pag
     return (
       <g key={key} className={lift ? "bi-block up" : "bi-block"}>
         {dash ? (
-          <rect x={x} y={by} width={bw} height={BAR} rx="7" fill={b.maybe ? "#eef2f0" : "#dbe5fb"} stroke={b.maybe ? "#8a9893" : "#6f8fdc"} strokeWidth="1.4" strokeDasharray="5 4" />
+          <rect x={x} y={by} width={bw} height={BAR} rx="7" fill={b.maybe ? "#eef2f0" : b.tone === "after" ? FILL.after : "#cbd8f6"} stroke={b.maybe ? "#8a9893" : b.tone === "after" ? "#a9bdec" : "#6f8fdc"} strokeWidth="1.4" strokeDasharray="5 4" />
         ) : (
           <>
             <rect x={x} y={by} width={bw} height={BAR} rx="7" fill={tone ? `url(#${id}${tone})` : "#d5e6de"} filter={tone ? `url(#${id}low)` : undefined} />
@@ -232,7 +233,7 @@ export function BiChart({ page, start, goal = true, sel, onMonth, onAdd }: { pag
   );
   const drawn = (l: Line, top: number) => (
     <g key={l.key}>
-      {(small || !l.more) && label(l.more ? "" : l.name, top, saysOf(l))}
+      {(small || !l.more) && label(l.more || (onRow && l.row) ? "" : l.name, top, saysOf(l))}
       {l.blocks.map((b, k) => bar(`${l.key}:${k}`, b, top))}
     </g>
   );
@@ -243,15 +244,6 @@ export function BiChart({ page, start, goal = true, sel, onMonth, onAdd }: { pag
     const pw = t ? wide(t, 14.6) + 26 : 0;
     // Clear of the marker's line, when there is room.
     const px = sx !== null && sx > x - 4 && sx < x + 12 + pw && sx + 8 + pw < x + gw ? sx + 8 : x + Math.min(12, (gw - pw) / 2);
-    // What it would be if everyone signed, at the end of the stretch it is true for.
-    const last = page.months[g.z - 1];
-    const after = Math.max(0, last.goal! - last.all);
-    const who = last.pipeline > 0 && !near(after, g.cents) ? [...new Set(page.rows.filter((r) => (r.kind === "deal" ? r.cells[g.z - 1].forecast : (r.cells[g.z - 1].signs ?? 0)) > 0).map((r) => r.face.short))] : [];
-    let from = g.z - 1;
-    while (from > g.a && near(Math.max(0, page.months[from - 1].goal! - page.months[from - 1].all), after)) from--;
-    const quiet = who.length ? ifSigned(after, who) : null;
-    const qw = quiet ? wide(quiet, 13) + 24 : 0;
-    const qx = X(g.z) - 14 - qw;
     return (
       <g key={k}>
         <rect x={x} y={top - 2} width={gw} height={BAR + 5} rx="7" fill={`url(#${id})`} />
@@ -260,14 +252,6 @@ export function BiChart({ page, start, goal = true, sel, onMonth, onAdd }: { pag
             <rect x={px} y={top} width={pw} height={BAR + 1} rx="8" fill="#fff" stroke="#e9b4a8" />
             <text x={px + pw / 2} y={top + 18} textAnchor="middle" fontSize="14" fontWeight="700" fill={BAD}>
               {t}
-            </text>
-          </>
-        )}
-        {quiet && qx > (t ? px + pw + 10 : x + 6) && qx >= X(from) && (
-          <>
-            <rect x={qx} y={top} width={qw} height={BAR + 1} rx="8" fill="#fff" />
-            <text x={qx + qw / 2} y={top + 17.5} textAnchor="middle" fontSize="13" fontWeight="500" fill={MUTE}>
-              {quiet}
             </text>
           </>
         )}
@@ -384,6 +368,16 @@ export function BiChart({ page, start, goal = true, sel, onMonth, onAdd }: { pag
               {l.name}
             </button>
           ))}
+        {onRow &&
+          w > 0 &&
+          [...clients.map((l, i) => [l, clientY[i]] as const), ...deals.map((l, i) => [l, dealY[i]] as const)].map(
+            ([l, top]) =>
+              l.row && (
+                <button key={l.key} type="button" className="bi-rowname" data-of={l.row.id} aria-label={`Open ${l.row.face.name}`} style={{ top: small ? top - 1 : top + 5, ...(small ? { background: "#fff", paddingRight: 6 } : {}) }} onClick={() => onRow(l.row!)}>
+                  {fit(l.name, 14.6, small ? w - wide(saysOf(l), 13) - 20 : L - 10)}
+                </button>
+              ),
+          )}
         {add && w > 0 && (
           <div className="bi-mark" style={{ left: fx }}>
             {onAdd ? (
@@ -405,6 +399,7 @@ export function BiChart({ page, start, goal = true, sel, onMonth, onAdd }: { pag
               [
                 ["signed", "Signed", tip.committed],
                 ["stay", "If they renew", tip.renewals],
+                ["sign", "If they sign", tip.pipeline],
               ] as const
             )
               .filter((r) => r[2] > 0)
@@ -428,12 +423,6 @@ export function BiChart({ page, start, goal = true, sel, onMonth, onAdd }: { pag
                 Gap<em>{usd(shortOf(tip))}</em>
               </span>
             )}
-            {tip.pipeline > 0 && (
-              <span>
-                <i style={{ background: FILL.sign }} />
-                If they sign<em>+{usd(tip.pipeline)}</em>
-              </span>
-            )}
             {tip.once + tip.onceMaybe > 0 && (
               <span>
                 <i style={{ background: FILL.once }} />
@@ -455,6 +444,7 @@ export function Legend({ page, goal = true }: { page: MoneyPage; goal?: boolean 
     { k: "signed", t: "Signed", c: FILL.signed, is: sum.committed > 0 },
     { k: "stay", t: "If they renew", c: FILL.stay, is: sum.renewals > 0 },
     { k: "sign", t: "If they sign", c: FILL.sign, is: sum.pipeline > 0 },
+    { k: "after", t: "After their term", c: FILL.after, is: page.rows.some((r) => r.cells.some((c) => c.after)) },
     { k: "once", t: "One-time project", c: FILL.once, is: sum.once + sum.onceMaybe > 0 },
     { k: "short", t: "Short of goal", c: "repeating-linear-gradient(45deg,#e9b4a8 0 2px,#fdf3f0 2px 5px)", is: goal && page.months.some((m) => shortOf(m) > 0) },
   ].filter((x) => x.is);
@@ -464,7 +454,7 @@ export function Legend({ page, goal = true }: { page: MoneyPage; goal?: boolean 
       <p>
         {on.map((x) => (
           <span key={x.k}>
-            <i style={{ background: x.c }} />
+            <i style={{ background: x.c, ...(x.k === "after" ? { boxShadow: "inset 0 0 0 1px #a9bdec" } : {}) }} />
             {x.t}
           </span>
         ))}

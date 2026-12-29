@@ -16,9 +16,9 @@
  */
 import { firstOrFormer } from "./formerName";
 import { callDay, callOf, dayNear, daysFrom, dealNext, factsOf, monthLong, onDay, stepCard, timeWords, type NextFacts, type NextKey } from "./dealNext";
-import { dealMonths, isMonth, monthOf, monthsApart, plusDays, plusMonths, sameDay, type MoneyDeal } from "./money";
+import { dealMonths, isMonth, monthOf, monthsApart, plusDays, plusMonths, sameDay, type AfterTerm, type MoneyDeal } from "./money";
 import { memberTimeZone } from "./localDay";
-import { CALL_WORDS, LOST_WORDS, MAIN_PERSON, OPEN_STAGES, STAGE_WORDS, inDoubt, isOpen, noteKey, payWords, shortDay, startNow, type DealFace, type PipelineRec, type Stage } from "./pipeline";
+import { CALL_WORDS, LOST_WORDS, MAIN_PERSON, OPEN_STAGES, STAGE_WORDS, THEN_SAY, inDoubt, isOpen, noteKey, payWords, shortDay, startNow, type DealFace, type PipelineRec, type Stage } from "./pipeline";
 
 /** The member's own calendar day of a moment (ISO). One formatter for the whole list: a new one for every date of 500 deals takes a second. */
 export function dayReader(tz: string = memberTimeZone()): (iso: string) => string {
@@ -154,22 +154,23 @@ export function priceOf(r: Pick<PipelineRec, "stage" | "value" | "once" | "won">
  * What a deal pays and when it runs: "$12,000 a month, March to August." With no start month yet, how long it runs ("$12,000 a
  * month, for 6 months."). `now`: the months are not the ones it began with ("... now runs from December to May."). Null with no price.
  */
-export function payLine(p: { value?: number | null; once?: number | null; months?: number | null }, start: string | null, today: string, now = false): string | null {
+export function payLine(p: { value?: number | null; once?: number | null; months?: number | null; then?: AfterTerm | null }, start: string | null, today: string, now = false): string | null {
   const from = start && isMonth(start) ? monthLong(start, today) : null;
   const when = (words: string) => ` ${now ? "now runs " : ""}${words}`;
   if (p.once) return `${dollars(p.once)} once${from ? ` ${now ? "now counts " : ""}in ${from}` : ""}.`;
   if (!p.value) return null;
   const month = `${dollars(p.value)} a month`;
-  if (!from) return `${month}${p.months ? ` for ${count(p.months, "month")}` : ""}.`;
+  const then = p.months && p.then ? `, then ${THEN_SAY[p.then]}` : "";
+  if (!from) return `${month}${p.months ? ` for ${count(p.months, "month")}${then}` : ""}.`;
   if (!p.months) return `${month}${when(`from ${from}`)}.`;
-  return p.months === 1 ? `${dollars(p.value)} ${now ? "now counts in" : "for"} ${from}.` : `${month}${when(`from ${from} to ${monthLong(plusMonths(start!, p.months - 1), today)}`)}.`;
+  return p.months === 1 ? `${dollars(p.value)} ${now ? "now counts in" : "for"} ${from}${then}.` : `${month}${when(`from ${from} to ${monthLong(plusMonths(start!, p.months - 1), today)}${then}`)}.`;
 }
 /** Where a moved proposal runs now: "$12,000 a month now runs from March to August." Null with no price. */
 export const runsWords = (r: PipelineRec, today: string): string | null => ((s) => (s ? payLine(r, s.start, today, true) : null))(startNow(r, today));
 /** What a win is, under the months to pick from: what it pays and for how long, then the months themselves once a start is picked. */
-export const signedWords = (r: Pick<PipelineRec, "value" | "once" | "months">, start: string | null, today: string): string | null => payLine(r, start, today);
+export const signedWords = (r: Pick<PipelineRec, "value" | "once" | "months" | "then">, start: string | null, today: string): string | null => payLine(r, start, today);
 /** What a won deal pays and when it runs. */
-const wonLine = (w: NonNullable<PipelineRec["won"]>, today: string): string => payLine(w.project ? { once: w.rate } : { value: w.monthly, months: w.months }, w.start ? w.start.slice(0, 7) : null, today) ?? `${payWords(w)}.`;
+const wonLine = (w: NonNullable<PipelineRec["won"]>, today: string): string => payLine(w.project ? { once: w.rate } : { value: w.monthly, months: w.months, then: w.then }, w.start ? w.start.slice(0, 7) : null, today) ?? `${payWords(w)}.`;
 /** The free facts of a company the member has not opened, as a card's one line: "A SaaS company, 51-200 people, Colorado." Null for an open one, or when nothing is known. */
 const lockedLine = (r: PipelineRec, x: Ctx): string | null => {
   const c = r.name === null ? x.locked?.(r.company) : null;
@@ -178,7 +179,7 @@ const lockedLine = (r: PipelineRec, x: Ctx): string | null => {
 };
 /** "$72,000 is not counted until you answer.": what deals in doubt would add if they sign. Null when that is nothing (no price, or one paid once: those are never in it). */
 function outWords(recs: readonly PipelineRec[], x: Ctx): string | null {
-  const out = recs.reduce((n, r) => n + (inDoubt(r, x.today) && !r.once ? (addsToBest(r.value ?? null, r.months ?? null, r.start ?? null, x.today) ?? 0) : 0), 0);
+  const out = recs.reduce((n, r) => n + (inDoubt(r, x.today) && !r.once ? (addsToBest(r.value ?? null, r.months ?? null, r.start ?? null, x.today, r.then) ?? 0) : 0), 0);
   return x.money && out > 0 ? `${dollars(out)} is not counted until you answer.` : null;
 }
 
@@ -739,18 +740,18 @@ export function typedCaret(next: string, raw: string, at: number): number {
 
 /* ---------- money ---------- */
 
-/** What a price a month adds if they sign: its months among the twelve from this one, as the money engine counts them (a project paid once is in neither total). Null with no price or no start month. */
-export function addsToBest(amount: number | null, months: number | null, start: string | null, today: string): number | null {
+/** What a price a month adds to Best case: its months among the twelve from this one, as the money engine counts them (a project paid once is in neither total). Null with no price or no start month. */
+export function addsToBest(amount: number | null, months: number | null, start: string | null, today: string, then?: AfterTerm | null): number | null {
   if (!amount || !start) return null;
   const year = Array.from({ length: 12 }, (_, i) => plusMonths(monthOf(today), i));
-  const { cells } = dealMonths({ id: "", name: "", cents: Math.round(amount * 100), start, ...(months ? { months } : {}) }, today, year);
+  const { cells } = dealMonths({ id: "", name: "", cents: Math.round(amount * 100), start, ...(months ? { months } : {}), ...(months && then ? { then } : {}) }, today, year);
   return cells.reduce((n, c) => n + c.cents, 0) / 100;
 }
 /** A proposal as the money engine counts it (lib/money.ts). Cents 0 while the price or the start month is missing: it is named as not counted. Null at every other stage. */
 export function moneyDealOf(r: PipelineRec, today: string): MoneyDeal | null {
   if (r.stage !== "proposal") return null;
   const price = r.once ?? r.value ?? 0;
-  return { id: r.id, name: r.name ?? "Locked company", cents: r.start ? Math.round(price * 100) : 0, start: r.start ?? monthOf(today), ...(r.once ? { once: true } : {}), ...(r.months ? { months: r.months } : {}), ...(r.moved ? { moved: r.moved } : {}) };
+  return { id: r.id, name: r.name ?? "Locked company", cents: r.start ? Math.round(price * 100) : 0, start: r.start ?? monthOf(today), ...(r.once ? { once: true } : {}), ...(r.months ? { months: r.months } : {}), ...(r.months && r.then ? { then: r.then } : {}), ...(r.moved ? { moved: r.moved } : {}) };
 }
 /**
  * The proposals nothing counts yet, and what to say: "1 proposal isn't counted yet." with "Add a price". With no Money page to

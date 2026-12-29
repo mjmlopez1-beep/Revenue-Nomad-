@@ -511,10 +511,14 @@ function tapIn(seed: Seed, d: State, me: Member, op: MoneyOp, key: string | null
 
   const next = keptOf(h, { ...seen, source: from }, r.source, op);
   // A client whose name or website now links them to a company takes in what was won there: a month typed on either has both.
-  if (NAMING.has(op.op) && Object.keys(next.got ?? {}).length) {
+  if (NAMING.has(op.op) && (op.op === "rename" || Object.keys(next.got ?? {}).length)) {
     const left = new Set(sourceOf({ ...h, book: next }).source.clients.map((c) => c.id));
     const gone = new Set(r.source.clients.flatMap((c) => (left.has(c.id) ? [] : [c.id])));
-    if (gone.size) next.got = { ...next.got, ...besideTyped(next.got, r.source.clients, gone, today) };
+    // A new name changes no pay: they were two pays and stay two, as when two copies of a company are made one (`mergedWins`).
+    const kept = new Set(next.clients.flatMap((c) => c.terms.map((t) => t.deal)));
+    const own = op.op === "rename" ? r.source.clients.flatMap((c) => (gone.has(c.id) ? c.terms.flatMap((t) => (t.deal && !kept.has(t.deal) ? [t.deal] : [])) : [])) : [];
+    if (own.length) next.agreed = { ...next.agreed, ...Object.fromEntries(own.map((id) => [id, { ...next.agreed?.[id], extra: true as const }])) };
+    if (gone.size && Object.keys(next.got ?? {}).length) next.got = { ...next.got, ...besideTyped(next.got, r.source.clients, gone, today) };
   }
   const won = op.op === "wonTerms" ? undefined : winWith(d, me.id, h, seen.source, r.source, next);
   const deal = op.op === "wonTerms" ? tellPipeline(d, me.id, op.deal, r.source, today, nowMs) : op.op === "stillReal" && "deal" in op && op.deal ? keepDeal(d, me.id, op.deal, today, nowMs) : won;

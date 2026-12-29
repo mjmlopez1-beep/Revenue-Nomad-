@@ -11,7 +11,7 @@ import { BUTTON, CLIENT, monthlyPay } from "@/lib/moneyWords";
 import { signsOf, usd } from "./chart";
 import { Cut, Sky, Total } from "./Months";
 import { useMo } from "./nav";
-import { B, Back, Card, Lab, Logo } from "./parts";
+import { B, Back, Card, Lab, Logo, LogoGo } from "./parts";
 
 /** The colors on this chart, in words: only the ones it shows. One that waits for a signature is named: "If Larkfield signs". */
 export function useLegend(months: MonthView[]) {
@@ -42,14 +42,16 @@ export function Acts({ m }: { m: MoveView }) {
 }
 /** One dated move: who, how soon, one sentence, and the buttons. */
 export function MoveCard({ m }: { m: MoveView }) {
+  const { go, openDeal } = useMo();
+  const see = m.client ? () => go({ k: "client", id: m.client! }) : m.deal ? () => openDeal(m.deal!) : null;
   return (
     <section className="mo-card mo-move" data-move={m.kind}>
       <div className="mo-row">
-        {m.face && <Logo f={m.face} />}
+        {m.face && (see ? <LogoGo f={m.face} go={see} label={`Open ${m.face.name}`} /> : <Logo f={m.face} />)}
         {!m.face && m.clients && (
           <span className="mo-faces" aria-hidden="true">
             {m.clients.slice(0, 3).map((c) => (
-              <Logo key={c.id} f={c.face} />
+              <LogoGo key={c.id} f={c.face} go={() => go({ k: "client", id: c.id })} />
             ))}
           </span>
         )}
@@ -63,11 +65,13 @@ export function MoveCard({ m }: { m: MoveView }) {
         <ul className="mo-list mo-in-move">
           {m.deals.slice(0, 5).map((d) => (
             <li key={d.id}>
-              <Logo f={d.face} s={26} />
-              <b>
-                <Cut t={d.face.name} />
-              </b>
-              <span>{d.amount}</span>
+              <button type="button" onClick={() => openDeal(d.id)}>
+                <Logo f={d.face} s={26} />
+                <b>
+                  <Cut t={d.face.name} />
+                </b>
+                <span>{d.amount}</span>
+              </button>
             </li>
           ))}
         </ul>
@@ -257,7 +261,7 @@ export function Totals() {
       <div>
         <small>Best case</small>
         <Total cents={page.sum.best} all={[page.sum.committed, page.sum.best]} />
-        {page.sum.pipeline > 0 && <small>+{usd(page.sum.pipeline)} if proposals sign</small>}
+        {page.sum.pipeline > 0 && <small>{usd(page.sum.pipeline)} from proposals</small>}
         {out && (
           <button type="button" className="mo-link hot" onClick={() => go({ k: "each", ids: out.deals.map((d) => d.id) })}>
             {out.words}
@@ -326,7 +330,7 @@ function SkyCard({ h }: { h: number }) {
 }
 
 /** Some month pays: an empty chart says nothing. */
-const useLive = () => useMo().page.months.some((m) => m.all > 0);
+const useLive = () => useMo().page.months.some((m) => m.best > 0);
 
 function Phone() {
   const { page, tabs, go } = useMo();

@@ -6,7 +6,7 @@
  */
 import { dealCard, dollars, faceLine, facesOf, hereWords, historyOf, priceOf, stepAt, type HistoryRow } from "@/lib/pipeToday";
 import { monthLong, paperOpens } from "@/lib/dealNext";
-import { DEAL_PEOPLE_MAX, OPEN_STAGES, STAGE_WORDS, isOpen, shortDay, startNow, type PipelineRec } from "@/lib/pipeline";
+import { DEAL_PEOPLE_MAX, OPEN_STAGES, STAGE_WORDS, THEN_SAY, isOpen, shortDay, startNow, type PipelineRec } from "@/lib/pipeline";
 import { SendRetry } from "../../../../send/SendRetry";
 import { CardBox, Page, useMore } from "./kit";
 import { Mark, factsLine, mySeat, nameOf, titleIn, useHost, whole } from "./host";
@@ -119,7 +119,7 @@ function Terms({ r }: { r: PipelineRec }) {
       <small>{paper.state}</small>
     </span>
   );
-  const when = from ? `From ${monthLong(from, today)}${!r.once && r.months ? ` for ${r.months === 1 ? "1 month" : `${r.months} months`}` : ""}` : amount ? "No start month yet" : null;
+  const when = from ? `From ${monthLong(from, today)}${!r.once && r.months ? ` for ${r.months === 1 ? "1 month" : `${r.months} months`}${r.then ? `, then ${THEN_SAY[r.then]}` : ""}` : ""}` : amount ? "No start month yet" : null;
   return (
     <section className="pn-card pn-secs" aria-label="Your proposal">
       {r.stage === "proposal" && (

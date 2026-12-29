@@ -25,10 +25,8 @@ export interface ChartMonth {
   committed: number;
   renewals: number;
   pipeline: number;
-  /** Signed, and everyone staying. */
+  /** Signed, everyone staying, and every proposal: how high the picture stands. */
   best: number;
-  /** With every proposal signed on top: how high the picture stands. */
-  all: number;
   goal: number | null;
 }
 export type ChartRow = Pick<RowView, "id" | "kind" | "cells" | "once" | "more" | "rolling"> & { face: { name: string; short: string } };
@@ -159,12 +157,11 @@ export function skyOf(months: ChartMonth[], rows: ChartRow[], today: string, o: 
   // Room for "Now" above the tallest block, and as much again for that block's number.
   const H = NOW * 2 + o.h;
   const wide = (t: string, size: number, weight: number) => o.measure(t, size, weight) + (size <= 12 ? TIGHT * t.length : 0);
-  const top = Math.max(...months.map((m) => Math.max(m.all, m.goal ?? 0)), 1);
+  const top = Math.max(...months.map((m) => Math.max(m.best, m.goal ?? 0)), 1);
   const Y = (cents: number) => (cents * o.h) / top;
   const goals = months.map((m) => m.goal);
-  const sure = months.map((m) => m.best);
   /** The roof of the picture, proposals and all. */
-  const best = months.map((m) => m.all);
+  const best = months.map((m) => m.best);
   const paid = rows.filter((r) => r.cells.some((c) => c.committed || c.forecast));
   const byKind = o.by === "kind" || paid.length > 5;
   // The odd dollar of a quarter's pay is no step.
@@ -237,13 +234,12 @@ export function skyOf(months: ChartMonth[], rows: ChartRow[], today: string, o: 
   const gaps: Rect[] = [];
   for (let i = 0; i < N; i++) {
     const goal = goals[i];
-    // Proposals stand over the best case: only the months they leave under the goal are hatched, and named.
     if (goal === null || best[i] >= goal || same(best[i], goal)) continue;
     const g = missed[missed.length - 1];
     if (g && g.j === i - 1) {
       g.j = i;
-      g.by.push(goal - sure[i]);
-    } else missed.push({ i, j: i, by: [goal - sure[i]] });
+      g.by.push(goal - best[i]);
+    } else missed.push({ i, j: i, by: [goal - best[i]] });
     gaps.push({ x0: i * cw, x1: (i + 1) * cw, y0: Y(best[i]), y1: Y(goal) });
   }
 

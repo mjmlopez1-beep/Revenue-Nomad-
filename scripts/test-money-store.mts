@@ -238,13 +238,13 @@ let golden: MoneyBook;
   eq("Committed", k(p.months.map((m) => m.committed)), "12.5 8.5 8.5 0 0 0 0 0 0 0 0 0");
   eq("Renewals", k(p.months.map((m) => m.renewals)), "0 4 4 12.5 12.5 12.5 12.5 12.5 12.5 12.5 12.5 12.5");
   eq("Pipeline", k(p.months.map((m) => m.pipeline)), "0 12 12 12 12 12 12 0 0 0 0 0");
-  eq("Best case: signed, and everyone staying", k(p.months.map((m) => m.best)), "12.5 12.5 12.5 12.5 12.5 12.5 12.5 12.5 12.5 12.5 12.5 12.5");
-  eq("...and with the proposal signed", k(p.months.map((m) => m.all)), "12.5 24.5 24.5 24.5 24.5 24.5 24.5 12.5 12.5 12.5 12.5 12.5");
+  eq("signed, and everyone staying", k(p.months.map((m) => m.committed + m.renewals)), "12.5 12.5 12.5 12.5 12.5 12.5 12.5 12.5 12.5 12.5 12.5 12.5");
+  eq("Best case: the proposal too", k(p.months.map((m) => m.best)), "12.5 24.5 24.5 24.5 24.5 24.5 24.5 12.5 12.5 12.5 12.5 12.5");
   eq("the project is beside them, in February", p.months.filter((m) => m.once).map((m) => [m.month, m.once]), [["2027-02", 1_500_000]]);
-  eq("the year's sums", p.sum, { committed: 2_950_000, renewals: 12_050_000, pipeline: 7_200_000, best: 15_000_000, all: 22_200_000, once: 1_500_000, onceMaybe: 0 });
-  eq("four whole quarters", p.quarters.map((q) => [q.whole, q.best / 100, q.committed / 100]), [[true, 37500, 29500], [true, 37500, 0], [true, 37500, 0], [true, 37500, 0]]);
+  eq("the year's sums", p.sum, { committed: 2_950_000, renewals: 12_050_000, pipeline: 7_200_000, best: 22_200_000, once: 1_500_000, onceMaybe: 0 });
+  eq("four whole quarters", p.quarters.map((q) => [q.whole, q.best / 100, q.committed / 100]), [[true, 61500, 29500], [true, 73500, 0], [true, 49500, 0], [true, 37500, 0]]);
   eq("the headline and its one line", [p.head.title, p.head.line], ["You pass $20,000 in February if Larkfield signs.", "From August you are $7,500 short."]);
-  eq("the goal's own card", p.goal.gap?.card, "You are $7,500 short of your goal from January.");
+  eq("the goal's own card", p.goal.gap?.card, "You are $7,500 short of your goal in 6 of 12 months.");
   eq("three cards by their day: Norwood, Pinecrest, Coppervale", p.moves.map((m) => [m.label, m.title, m.buttons[0].label]), [
     ["11 days left", "Norwood Dental can opt out of the next month until January 15.", "Ask for 6 months"],
     ["Project ends Feb 26", "Turn the Pinecrest Labs project into a retainer.", "Draft retainer"],
@@ -285,7 +285,7 @@ part("2. Every tap, and Undo");
   const more = deal("mo_more", CO.copper[0], "proposal", { value: { amount: 2000, per: "month" }, start: "2027-02", months: 6 });
   const [copper, norwood, pine] = [ids.Coppervale, ids.Norwood, ids.Pinecrest];
   /** Everything, proposals and all. */
-  const best = (p: MoneyPage) => p.sum.all / 100;
+  const best = (p: MoneyPage) => p.sum.best / 100;
   const of = (id: string, b: MoneyBook) => b.clients.find((c) => c.id === id)!;
   const cards = (p: MoneyPage) => [...p.moves, ...(p.more?.moves ?? [])];
   const TAPS: [string, Op, string, (p: MoneyPage, b: MoneyBook, was: MoneyPage) => unknown, PipelineEntry?][] = [
@@ -381,7 +381,7 @@ const onDay = (s: Src, today: string): Src => ({ ...s, today });
 /** A client without the note of when it was last changed. */
 const kept = (s: Src) => text(s.clients.map(({ changed: _c, ...c }) => c));
 /** Committed, and everything with every proposal signed. */
-const usd = (p: MoneyPage) => [p.sum.committed / 100, p.sum.all / 100];
+const usd = (p: MoneyPage) => [p.sum.committed / 100, p.sum.best / 100];
 const who = (p: MoneyPage, name: string) => [...p.clients, ...p.past].find((c) => c.face.name === name)!;
 part("2a. Two deals at one company");
 {
@@ -584,7 +584,7 @@ part("2d. They renewed, a pause, a day picked, and who comes first");
   const all = (s: Src) => ((p) => [...p.moves, ...(p.more?.moves ?? [])])(moneyPage(s));
   const card = (s: Src, id: string) => all(s).find((m) => m.id === id);
   const saying = (s: Src, op: Op) => ((r) => r.say)(applyMoney(s, op as MoneyOp, { id: `t${++taps}`, at: `${s.today}T12:00:00.000Z` }));
-  const best = (s: Src) => k(moneyPage(s).months.map((m) => m.all));
+  const best = (s: Src) => k(moneyPage(s).months.map((m) => m.best));
   const one = (s: Src) => [...moneyPage(s).clients, ...moneyPage(s).past][0];
   const fact = (s: Src, label: string) => one(s).facts.find((f) => f.label === label)?.value ?? null;
   const renew = (months: number, more: object = {}): Op => ({ op: "renewed", client: "c1", months, ...more });
@@ -759,6 +759,20 @@ part("3. A deal that is won");
   const card = async (id: string) => cards(await page()).find((m) => m.id === id);
   const filed = async () => (await book())!.clients.flatMap((c) => c.terms.filter((t) => t.deal).map((t) => [c.name, t.id, t.cents / 100, t.start, t.until ?? null]));
   const [PROPOSED, SIGNED, LOST] = [[29500, 222000, 0], [101500, 282000, 1], [29500, 150000, 0]];
+
+  /* What happens after the months proposed: said once on the deal, and never asked again. */
+  await reset();
+  await pipe({ type: "pipeline.terms", id: "mo_lark", amount: 2000, per: "month", start: "2027-02", months: 3, then: "monthly" } as never);
+  eq("3 months, then month to month: Best case has all eleven, the last eight marked as after", ((p) => [p.sum.pipeline / 100, p.sum.best / 100, p.rows.find((r) => r.id === "mo_lark")!.cells.map((c) => (c.after ?? 0) / 100)])(await page()), [22000, 172000, [0, 0, 0, 0, 2000, 2000, 2000, 2000, 2000, 2000, 2000, 2000]]);
+  await pipe({ type: "pipeline.signed", id: "mo_lark", start: "2027-02" });
+  eq("...signed: 3 months committed, the rest a forecast, the same Best case", [await now(), client(await page(), "Larkfield Energy").terms[0].value.then, (await page()).needPay.length], [[35500, 172000, 1], "monthly", 0]);
+  await ok({ op: "wonTerms", deal: "mo_lark", signed: true });
+  eq("...and it is on file so", ((t) => [t.until, t.then])((await book())!.clients.at(-1)!.terms[0]), ["2027-04-30", "monthly"]);
+  await reset();
+  await pipe({ type: "pipeline.terms", id: "mo_lark", months: 4, then: "ends" } as never);
+  eq("4 months, then it ends", ((p) => [p.sum.pipeline / 100, !!p.rows.find((r) => r.id === "mo_lark")!.cells.some((c) => c.after)])(await page()), [48000, false]);
+  await pipe({ type: "pipeline.terms", id: "mo_lark", months: null } as never);
+  eq("...ongoing after all: nothing comes after it", [(await entry("mo_lark"))!.months, (await entry("mo_lark"))!.then], [undefined, undefined]);
 
   await reset();
   const s = await ok({ op: "wonTerms", deal: "mo_lark", signed: true, term: { amount: 11000, start: "2027-03", months: 12, then: "renews", renewMonths: 12, notice: 60 } });
@@ -1064,7 +1078,7 @@ part("3. A deal that is won");
   // A raise proposed never takes away what they pay today.
   await put(golden, [deal("mo_up", CO.copper[0], "proposal", { value: { amount: 9350, per: "month" }, start: "2027-04", months: 6 })]);
   p = await page();
-  check("$8,500 with $9,350 for 6 months proposed: Coppervale's best case stays $102,000, their page says what the proposal adds, and the card about March 31 stays", client(p, "Coppervale Health").best === 10_200_000 && usd(p)[1] === 155100 && !!(await card(`renew:${ids.Coppervale}`)), [client(p, "Coppervale Health").best, usd(p), cards(p).map((m) => m.id)]);
+  check("$8,500 with $9,350 for 6 months proposed: Coppervale's best case is $107,100, their page says what the proposal adds, and the card about March 31 stays", client(p, "Coppervale Health").best === 10_710_000 && usd(p)[1] === 155100 && !!(await card(`renew:${ids.Coppervale}`)), [client(p, "Coppervale Health").best, usd(p), cards(p).map((m) => m.id)]);
 
   // Proposed from February to a client whose signed pay starts in April: as a proposal it brings what it brings once it is signed.
   const ahead = { clients: [{ id: "c7", name: "Harborline Data", companyId: CO.harbor[0], terms: [{ id: "t7", kind: "retainer", cents: 850_000, start: "2027-04-01", notice: 30 }], from: "typed", at: iso(clock - DAY) }] } as unknown as MoneyBook;
@@ -1312,6 +1326,25 @@ part("3. A deal that is won");
       await ok({ op: "undo", id: a.undo! } as Op);
       eq(`a client renamed to two added payers, typed on ${on}: the year's total stays, and Undo`, [now_, await totals(), (await book())!.payers?.length], [was, was, 2]);
     }
+  }
+  // A client renamed so that Merlin knows the company, by a name the list does not take for one that is there: a note in brackets.
+  // They were typed with no website: one with a website of their own is another company, and stays so.
+  // That company's won deal has a client of its own, and the two are one from then on.
+  for (const [on, months] of Object.entries({ neither: [[], []], "the renamed one": [[["2026-11", 900]], []], "the won one": [[], [["2026-11", 1300]]], both: [[["2026-11", 900]], [["2026-11", 1300]]] } as Record<string, [string, number][][]>)) {
+    await put(golden, [deal("mo_lark", CO.lark[0], "won", won_(12000, "2026-10", 6))]);
+    const own = (await ok({ op: "addClient", name: "Bramble Works", term: { kind: "retainer", amount: 2000, start: "2026-10", until: null } })).id!;
+    const p0 = await page();
+    const lark = p0.clients.find((c) => c.face.name === CO.lark[1])!.id;
+    const cells = [own, lark].flatMap((row, i) => months[i].map(([month, amount]) => ({ row, month, amount })));
+    if (cells.length) await ok({ op: "setEarned", cells });
+    const sums = async () => ((p) => [p.earned.cents, p.earned.last.cents, usd(p), p.clients.length])(await page());
+    const was = await sums();
+    const got = structuredClone((await book())!.got ?? {});
+    const a = await ok({ op: "rename", client: own, name: `${CO.lark[1]} (US)` });
+    const p1 = await page();
+    eq(`a client renamed to a company with a won deal, typed on ${on}: linked, one client with both agreements, and no total moves`, [(await book())!.clients.find((c) => c.id === own)?.companyId, p1.clients.find((c) => c.id === own)?.terms.length, await sums()], [CO.lark[0], 2, [was[0], was[1], was[2], (was[3] as number) - 1]]);
+    await ok({ op: "undo", id: a.undo! } as Op);
+    eq("...Undo: two clients again, each with its own", [await sums(), (await book())!.got ?? {}, (await book())!.agreed?.mo_lark], [was, got, undefined]);
   }
   // Someone added on Earned, and a client who gets their name.
   for (const how of ["renamed", "added"] as const) {
@@ -1577,7 +1610,7 @@ part("6. Two tabs at once");
   await give(sow("dr7", "f-five", "harbor", { ...half, signed: "2027-01-04" }));
   await ok({ op: "keepDraft", id: "dr7" });
   const signs1 = client(await page(), "Harborline Data");
-  check("an unsigned SOW, then its signed copy: one agreement, signed", text([waits1.committed, waits1.best, waits1.title, signs1.committed, signs1.best]) === text([0, 0, "$48,000 if they sign.", 4_800_000, 4_800_000]) && (await theirs("harbor")).length === 1, [waits1, signs1.best, await theirs("harbor")]);
+  check("an unsigned SOW, then its signed copy: one agreement, signed", text([waits1.committed, waits1.best, waits1.title, signs1.committed, signs1.best]) === text([0, 4_800_000, "$48,000 if they sign.", 4_800_000, 4_800_000]) && (await theirs("harbor")).length === 1, [waits1, signs1.best, await theirs("harbor")]);
 }
 
 /* ---------- 7. what can't be read ---------- */
@@ -1865,11 +1898,11 @@ part("8. 600 made-up books, counted a second way");
       if ((one ? `${one.by} ${one.from}` : null) !== (two ? `${two.by} ${two.from}` : null)) outs.push([today, c, one, two]);
     }
     const rows = p.rows.reduce((n, r) => [n[0] + r.committed, n[1] + r.sum, n[2] + r.once], [0, 0, 0]);
-    if (text(rows) !== text([p.sum.committed, p.sum.all, p.sum.once + p.sum.onceMaybe]) || p.months.some((m) => m.best !== m.committed + m.renewals || m.all !== m.best + m.pipeline)) sums.push([i, rows, p.sum]);
+    if (text(rows) !== text([p.sum.committed, p.sum.best, p.sum.once + p.sum.onceMaybe]) || p.months.some((m) => m.best !== m.committed + m.renewals + m.pipeline)) sums.push([i, rows, p.sum]);
     // As printed: what a member adds up by hand is the total beside it.
     const said = (n: number) => Number(dollarsOf(n).replace(/[$,]/g, ""));
     const added = (list: number[]) => list.reduce((n, x) => n + said(x), 0);
-    if (added(p.months.map((m) => m.best)) !== said(p.sum.best) || added(p.quarters.map((q) => q.best)) !== said(p.sum.best) || added(p.rows.map((r) => r.sum)) !== said(p.sum.all) || added(p.months.map((m) => m.all)) !== said(p.sum.all) || added(p.months.map((m) => m.committed)) !== said(p.sum.committed) || p.months.some((m, k) => added(p.rows.map((r) => r.cells[k].committed + r.cells[k].forecast)) !== said(m.all) || (m.goal !== null && m.over !== null && Math.abs(said(m.goal) - said(m.best) + m.over / 100) > p.source.clients.length * 2))) printed.push([i, p.sum, p.quarters]);
+    if (added(p.months.map((m) => m.best)) !== said(p.sum.best) || added(p.quarters.map((q) => q.best)) !== said(p.sum.best) || added(p.rows.map((r) => r.sum)) !== said(p.sum.best) || added(p.months.map((m) => m.best)) !== said(p.sum.best) || added(p.months.map((m) => m.committed)) !== said(p.sum.committed) || p.months.some((m, k) => added(p.rows.map((r) => r.cells[k].committed + r.cells[k].forecast)) !== said(m.best) || (m.goal !== null && m.over !== null && Math.abs(said(m.goal) - said(m.best) + m.over / 100) > p.source.clients.length * 2))) printed.push([i, p.sum, p.quarters]);
     // Each month a client could still drop says its own day: the same as when that month is the first one asked about.
     for (const r of p.rows) for (const [k, x] of r.cells.entries()) if (r.kind === "client" && x.optOut && !(x.forecast > (x.signs ?? 0))) days.push([i, r.id, k, x]);
   }

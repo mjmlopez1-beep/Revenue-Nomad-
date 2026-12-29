@@ -76,7 +76,7 @@ function Month({ i, set }: { i: number; set: (i: number) => void }) {
       <Pair label="Committed" value={usd(m.committed)} />
       <Pair label="Best case" value={usd(m.best)} />
       {m.over !== null && <Pair label="Best case vs goal" value={vsGoal(m.over)} />}
-      {m.pipeline > 0 && <Pair label="If all sign" value={usd(m.all)} />}
+      {m.pipeline > 0 && <Pair label="From proposals" value={usd(m.pipeline)} />}
       {shown.length > 0 && (
         <ul className="mo-list lined">
           {shown.map((r) => {
@@ -205,7 +205,7 @@ function Phone({ by: first, month }: { by?: "month" | "client"; month?: string }
         <Card>
           <small>Best case</small>
           <Total cents={page.sum.best} all={[page.sum.committed, page.sum.best]} />
-          {page.sum.pipeline > 0 && <small>+{usd(page.sum.pipeline)} if proposals sign</small>}
+          {page.sum.pipeline > 0 && <small>{usd(page.sum.pipeline)} from proposals</small>}
         </Card>
       </div>
       <div className="mo-seg" role="group" aria-label="Show the 12 months">
@@ -295,7 +295,7 @@ function Schedule() {
     </div>
   );
   const strip = (r: RowView) => row(r, <span>{usd(r.sum)}</span>);
-  const wideEnd = usd(page.sum.all).length > 8;
+  const wideEnd = usd(page.sum.best).length > 8;
   return (
     <>
       <Back to={backTo} onClick={back} />
@@ -324,10 +324,10 @@ function Schedule() {
           <Sky months={months} rows={page.rows} today={page.today} h={clients.length > 12 ? 110 : 172} by="kind" num={14} axis="big" lane={false} onceWords={once} />
           <small className="foot">12 months</small>
         </div>
-        {([...(["committed", "best"] as const), ...(page.sum.pipeline > 0 ? (["all"] as const) : [])]).map((k) => (
+        {(["committed", "best"] as const).map((k) => (
           <div key={k} className={`mo-sg sum${k === "committed" ? " rule" : ""}`}>
-            <b>{k === "all" ? "If all sign" : k === "best" ? "Best case" : "Committed"}</b>
-            <Amounts values={months.map((m) => m[k])} all={months.flatMap((m) => [m.committed, m.all])} />
+            <b>{k === "best" ? "Best case" : "Committed"}</b>
+            <Amounts values={months.map((m) => m[k])} all={months.flatMap((m) => [m.committed, m.best])} />
             <b>{usd(page.sum[k])}</b>
           </div>
         ))}

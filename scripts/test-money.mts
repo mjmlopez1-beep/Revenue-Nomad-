@@ -73,14 +73,14 @@ eq("on Dec 24 the same money starts with December, and runs to November", ((v) =
 eq("Committed", k(next12.map((m) => m.committed)), "12.5 8.5 8.5 0 0 0 0 0 0 0 0 0");
 eq("Renewals", k(next12.map((m) => m.renewals)), "0 4 4 12.5 12.5 12.5 12.5 12.5 12.5 12.5 12.5 12.5");
 eq("Pipeline", k(next12.map((m) => m.pipeline)), "0 12 12 12 12 12 12 0 0 0 0 0");
-eq("Best case: signed, and everyone staying", k(next12.map((m) => m.best)), "12.5 12.5 12.5 12.5 12.5 12.5 12.5 12.5 12.5 12.5 12.5 12.5");
-eq("...and with the proposal signed", k(next12.map((m) => m.all)), "12.5 24.5 24.5 24.5 24.5 24.5 24.5 12.5 12.5 12.5 12.5 12.5");
+eq("signed, and everyone staying", k(next12.map((m) => m.committed + m.renewals)), "12.5 12.5 12.5 12.5 12.5 12.5 12.5 12.5 12.5 12.5 12.5 12.5");
+eq("Best case: the proposal too", k(next12.map((m) => m.best)), "12.5 24.5 24.5 24.5 24.5 24.5 24.5 12.5 12.5 12.5 12.5 12.5");
 eq("the project is on its own line, in February alone", next12.filter((m) => m.once).map((m) => [m.month, m.once]), [["2027-02", $(15000)]]);
-eq("the year's sums", V.sum, { committed: $(29500), renewals: $(120500), pipeline: $(72000), best: $(150000), all: $(222000) });
+eq("the year's sums", V.sum, { committed: $(29500), renewals: $(120500), pipeline: $(72000), best: $(222000) });
 eq("the quarters", quartersOf(next12), [
-  { quarter: "2027-Q1", committed: $(29500), best: $(37500) },
-  { quarter: "2027-Q2", committed: 0, best: $(37500) },
-  { quarter: "2027-Q3", committed: 0, best: $(37500) },
+  { quarter: "2027-Q1", committed: $(29500), best: $(61500) },
+  { quarter: "2027-Q2", committed: 0, best: $(73500) },
+  { quarter: "2027-Q3", committed: 0, best: $(49500) },
   { quarter: "2027-Q4", committed: 0, best: $(37500) },
 ]);
 eq("Coppervale can opt out until March 1", nextOptOut(coppervale, JAN4), { by: "2027-03-01", from: "2027-04-01" });
@@ -171,9 +171,20 @@ eq("the month passes unsigned: it moves to this month, whole", D({}, "2027-03-01
 eq("and again the month after", D({}, "2027-04-02").moved, 2);
 eq("  a new month the member picks keeps the count", D({ start: "2027-05", moved: 2 }, "2027-04-02"), { start: "2027-05", moved: 2, cells: "0 0 0 12 12 12 12 12" });
 eq("a year's silence is twelve moves, not a crash", D({}, "2028-02-10", "2028-02", 3), { start: "2028-02", moved: 12, cells: "12 12 12" });
+eq("nobody said what comes after its months: nothing after them counts", D({ months: 3 }, TODAY, "2027-02", 5).cells, "12 12 12 0 0");
+eq("  it ends: the same", D({ months: 3, then: "ends" }, TODAY, "2027-02", 5).cells, "12 12 12 0 0");
+eq("  month to month, or it renews: it goes on", (["monthly", "renews"] as const).map((then) => D({ months: 3, then }, TODAY, "2027-02", 5).cells), ["12 12 12 12 12", "12 12 12 12 12"]);
+eq("  ...and the months after are marked", dealMonths(deal("D", { cents: $(2000), months: 3, then: "monthly" }), TODAY, months("2027-02", 5)).cells.map((c) => !!c.after), [false, false, false, true, true]);
+eq("  a price paid once has nothing after it", D({ once: true, months: undefined, then: "monthly" }, TODAY, "2027-02", 3).cells, "12 0 0");
+{
+  const v = moneyView({ clients: [], deals: [deal("Larkfield", { cents: $(2000), start: "2027-02", months: 3, then: "monthly" })] }, JAN4);
+  eq("  Best case has the months agreed and the ones after them", [v.sum.pipeline, v.sum.best, v.sum.committed, v.rows[0].cells.reduce((n, c) => n + (c.after ?? 0), 0)], [$(22000), $(22000), 0, $(16000)]);
+  const waits = moneyView({ clients: [client("A", { cents: $(2000), start: "2027-02-01", until: "2027-04-30", then: "monthly", unsigned: true })], deals: [] }, JAN4);
+  eq("  an agreement on file that nobody signed says it the same way", waits.rows[0].cells.map((c) => (c.after ?? 0) / 100), [0, 0, 0, 0, 2000, 2000, 2000, 2000, 2000, 2000, 2000, 2000]);
+}
 eq("a deal with no end runs on", D({ months: undefined }, TODAY, "2027-01", 4).cells, "0 12 12 12");
 const renewal = moneyView({ clients: [coppervale], deals: [deal("Coppervale renewal", { cents: $(9500), start: "2027-04", months: 6, replaces: "coppervale health" })] }, JAN4);
-eq("a renewal at a new price takes the place of the old one, never adds to it", k(renewal.months.map((m) => m.all)), "8.5 8.5 8.5 9.5 9.5 9.5 9.5 9.5 9.5 8.5 8.5 8.5");
+eq("a renewal at a new price takes the place of the old one, never adds to it", k(renewal.months.map((m) => m.best)), "8.5 8.5 8.5 9.5 9.5 9.5 9.5 9.5 9.5 8.5 8.5 8.5");
 const covered = moneyView({ clients: [coppervale], deals: [deal("More from Coppervale", { cents: $(9500), start: "2027-02", months: 6, replaces: "coppervale health" })] }, TODAY);
 eq("  what they pay now stays where it is, and only what the proposal adds is forecast", covered.months.slice(1, 5).map((m) => [m.committed, m.renewals, m.pipeline]), [[$(8500), 0, 0], [$(8500), 0, $(1000)], [$(8500), 0, $(1000)], [0, $(8500), $(1000)]]);
 eq("a proposed project is in neither total", moneyView({ clients: [], deals: [deal("P", { cents: $(20000), once: true, start: "2027-03" })] }, TODAY).months.slice(3, 5).map((m) => [m.best, m.onceMaybe]), [[0, $(20000)], [0, 0]]);
@@ -246,7 +257,7 @@ const t0 = performance.now();
 const big = moneyView(many, TODAY);
 const took = performance.now() - t0;
 check("the rows add up to the totals, to the cent", big.months.every((m, i) => big.rows.reduce((n, r) => n + r.cells[i].committed, 0) === m.committed && big.rows.reduce((n, r) => n + r.cells[i].forecast, 0) === m.renewals + m.pipeline));
-check("Best case is always committed and renewals, a proposal only in the whole", big.months.every((m) => m.best === m.committed + m.renewals && m.all === m.best + m.pipeline));
+check("Best case is always committed, renewals and proposals", big.months.every((m) => m.best === m.committed + m.renewals + m.pipeline));
 check("every sum is a whole number of cents", big.months.every((m) => [m.committed, m.renewals, m.pipeline, m.once].every(Number.isInteger)));
 check(`forty clients and twenty-five proposals take under 100 ms (${took.toFixed(1)})`, took < 100);
 const odd: Partial<MoneyTerm>[] = [

@@ -6,7 +6,7 @@
  * fills in at once and "Skip" loses nothing. How far they got is kept too (lib/moneyAim.ts Aim.setup).
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { aimHead, examplePage, startBy, type SetupStep } from "@/lib/moneyAim";
+import { aimHead, examplePage, toAdd, type SetupStep } from "@/lib/moneyAim";
 import { plusDays, plusMonths, sinceDay } from "@/lib/money";
 import { sameClient } from "@/lib/moneySow/same";
 import { START } from "@/lib/moneyWords";
@@ -125,16 +125,16 @@ function Example({ next, leave }: { next: () => void; leave: () => void }) {
       </header>
       <section className="bi-card bi-pd" aria-label="An example of the next 12 months">
         <Legend page={x} />
-        <BiChart page={x} start={startBy(x, 3)} />
+        <BiChart page={x} add={toAdd(x, 3)} />
       </section>
     </>
   );
 }
 
-const Year = ({ page, goal = false, start, onAdd }: { page: MoneyPage; goal?: boolean; onAdd?: () => void; start?: ReturnType<typeof startBy> }) => (
+const Year = ({ page, goal = false, add, onAdd }: { page: MoneyPage; goal?: boolean; onAdd?: () => void; add?: ReturnType<typeof toAdd> }) => (
   <section className="bi-card bi-pd" aria-label="Your next 12 months">
-    {page.sum.all + page.sum.once + page.sum.onceMaybe > 0 ? <Legend page={page} goal={goal} /> : <p className="bi-leg"><b>What you type shows here.</b></p>}
-    <BiChart page={page} goal={goal} start={start} onAdd={onAdd} />
+    {page.sum.best + page.sum.once + page.sum.onceMaybe > 0 ? <Legend page={page} goal={goal} /> : <p className="bi-leg"><b>What you type shows here.</b></p>}
+    <BiChart page={page} goal={goal} add={add} onAdd={onAdd} />
   </section>
 );
 
@@ -340,10 +340,17 @@ function ClientRow({ r }: { r: Row }) {
   return (
     <tr>
       <td>
-        <span className="bi-who">
-          <Logo f={face} s={28} />
-          <span>{name}</span>
-        </span>
+        {c ? (
+          <button type="button" className="bi-who" onClick={() => go({ k: "client", id: c.id })}>
+            <Logo f={face} s={28} />
+            <span>{name}</span>
+          </button>
+        ) : (
+          <span className="bi-who">
+            <Logo f={face} s={28} />
+            <span>{name}</span>
+          </span>
+        )}
         {asks && <SiteAsk name={name} onSkip={seen} onSave={(w) => act({ op: "rename", client: (c?.id ?? s?.id)!, site: w }).then((a) => (a.ok ? seen() : undefined))} />}
       </td>
       {plain ? (
@@ -464,6 +471,7 @@ const ongoing = new Set<string>();
 function DealRow({ r, today, hide }: { r: PipelineRec; today: string; hide: () => void }) {
   const toast = useToast();
   const app = useAppMaybe();
+  const { openDeal } = useMo();
   const name = r.name ?? "A locked company";
   const set = async (x: { amount?: string; start?: string; months?: number | null }): Promise<string | null> => {
     const n = x.amount === undefined ? undefined : dollars(x.amount);
@@ -491,10 +499,10 @@ function DealRow({ r, today, hide }: { r: PipelineRec; today: string; hide: () =
   return (
     <tr>
       <td>
-        <span className="bi-who">
+        <button type="button" className="bi-who" onClick={() => openDeal(r.id)}>
           <CoTile i={app?.byId.get(r.company) ?? null} name={name} s={28} />
           <span>{name}</span>
-        </span>
+        </button>
       </td>
       <td data-l="Stage">
         <Steps n={OPEN_STAGES.indexOf(r.stage) + 1} />
@@ -524,7 +532,7 @@ function DealRow({ r, today, hide }: { r: PipelineRec; today: string; hide: () =
 
 function GoalStep(): ReactNode {
   const { page, findClient } = useMo();
-  const { start } = useStart();
+  const { start, add } = useStart();
   return (
     <>
       <header className="bi-hd">
@@ -532,7 +540,7 @@ function GoalStep(): ReactNode {
         {(start.k === "by" || start.k === "now" || start.k === "ahead") && <span className="w-sr" role="status">{aimHead(start, page.today)}</span>}
       </header>
       <AimAsk />
-      <Year page={page} goal start={start} onAdd={findClient} />
+      <Year page={page} goal add={add} onAdd={findClient} />
     </>
   );
 }

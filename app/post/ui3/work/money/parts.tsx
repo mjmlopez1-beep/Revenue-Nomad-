@@ -25,6 +25,13 @@ export function Logo({ f, s = 42 }: { f: Face; s?: number }) {
   return <CoTile i={i && !i.c.hidden ? i : null} id={f.company} name={f.name} site={f.site} s={s} />;
 }
 
+/** A logo that opens what it stands for. `label`: said, where no name beside it opens the same. */
+export const LogoGo = ({ f, s, go, label }: { f: Face; s?: number; go: () => void; label?: string }) => (
+  <button type="button" className="mo-logo" {...(label ? { "aria-label": label } : { tabIndex: -1, "aria-hidden": true })} onClick={go}>
+    <Logo f={f} s={s} />
+  </button>
+);
+
 /**
  * One client: a name or a website, in any form, with suggestions as it is typed. What was typed is settled a moment after the
  * box is left (which company it is may still be on its way), and a tap on the lime button is sooner than that: the tap waits

@@ -432,7 +432,7 @@ export const CLIENT = {
   },
   /** The headline of the client's own page: "$25,500 of $102,000 is committed." */
   title: (committed: number, best: number, once: number, sign = 0): string =>
-    committed ? (best > committed ? `${dollars(committed)} of ${dollars(best)} is committed.` : `${dollars(committed)} is committed.`) : best ? `${dollars(best)} best case.` : sign ? `${dollars(sign)} if they sign.` : once ? `${dollars(once)} once.` : "No pay in the next 12 months.",
+    committed ? (best > committed ? `${dollars(committed)} of ${dollars(best)} is committed.` : `${dollars(committed)} is committed.`) : best > sign ? `${dollars(best)} best case.` : sign ? `${dollars(sign)} if they sign.` : once ? `${dollars(once)} once.` : "No pay in the next 12 months.",
   /** The same for someone in the past: they left, a project is done, or a contract ended by its own terms. */
   gone: (name: string, how: "left" | "project" | "ended"): string =>
     how === "left" ? `${open(name)} has left.` : how === "project" ? (name === LOCKED ? "This project is done." : `The ${said(name)} project is done.`) : name === LOCKED ? "This contract has ended." : `${apostrophe(open(name))} contract has ended.`,

@@ -474,7 +474,7 @@ export interface MoneyPage {
   /** What is committed this month: "Committed for January", "$12,500". */
   now: { month: string; label: string; cents: number; amount: string };
   /** The twelve months together. One-time projects are in neither total: `once` signed, `onceMaybe` proposed. */
-  sum: { committed: number; renewals: number; pipeline: number; best: number; all: number; once: number; onceMaybe: number };
+  sum: { committed: number; renewals: number; pipeline: number; best: number; once: number; onceMaybe: number };
   /**
    * What the agreements say was earned since January 1, up to today, who left since included. `need`: clients whose agreement
    * does not say when it began, so `cents` is the least it can be. `before`: the part the member typed. `last`: the year before.
@@ -536,10 +536,8 @@ export interface MonthView {
   committed: number;
   renewals: number;
   pipeline: number;
-  /** Committed and renewals. */
+  /** Committed, renewals and pipeline. */
   best: number;
-  /** Best case and what waits for a signature: "If all sign". */
-  all: number;
   once: number;
   onceMaybe: number;
   goal: number | null;
@@ -554,9 +552,9 @@ export interface RowView {
   face: Face;
   /**
    * One for each month of page.months. `signs`: what of a client's forecast waits for their signature; the totals count it as
-   * Pipeline. `optOut`: until when they can still drop that very month, "Can opt out until Jul 2".
+   * Pipeline. `after`: what of all that waits for a signature comes after its locked time. `optOut`: until when they can still drop that very month, "Can opt out until Jul 2".
    */
-  cells: { committed: number; forecast: number; once: number; signs?: number; optOut?: string }[];
+  cells: { committed: number; forecast: number; once: number; signs?: number; after?: number; optOut?: string }[];
   /** Twelve months: all of it, signed or not, the part of it committed, and projects. */
   sum: number;
   committed: number;
@@ -573,6 +571,8 @@ export interface RowView {
   more?: true;
   /** Every agreement of theirs is month to month: there is nothing to renew. */
   rolling?: true;
+  /** What waits for a signature renews after its locked time. Absent: it would go on month to month. */
+  renews?: true;
 }
 
 export type MoveKind =

@@ -66,6 +66,7 @@ export function writeMoneyWorld(dir: string, worlds: readonly string[]): Record<
         ...(d.noStart ? {} : { start: d.start }),
         ...(d.saidYes ? { saidYes: d.saidYes } : {}),
         ...(d.months ? { months: d.months } : {}),
+        ...(d.months && d.then ? { then: d.then } : {}),
         ...(d.moved ? { moved: d.moved } : {}),
       }),
     );

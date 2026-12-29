@@ -483,7 +483,7 @@ export const findClient = (clients: readonly SourceClient[], v: Named): SourceCl
 /** What was said about a proposal so far, as a form sends it. One whose month passed starts this month; one that was won, when it did. */
 export function dealTerm(d: SourceDeal, today: string): TermInput {
   const start = d.noStart ? null : d.won ? d.start : dealMonths(d, today, []).start;
-  const own: TermInput = { kind: d.once ? "project" : "retainer", ...(d.cents ? { amount: d.cents / 100 } : {}), ...(d.once || !start ? {} : { months: d.months ?? null }), ...d.term };
+  const own: TermInput = { kind: d.once ? "project" : "retainer", ...(d.cents ? { amount: d.cents / 100 } : {}), ...(d.once || !start ? {} : { months: d.months ?? null, ...(d.months && d.then ? { then: d.then } : {}) }), ...d.term };
   // The month on the deal is the one that moves on.
   if (start && (typeof own.start !== "string" || own.start.slice(0, 7) !== start)) own.start = start;
   return own;

@@ -59,7 +59,7 @@ import { firstOrFormer, isFormerName } from "./formerName";
 import { localDay } from "./localDay";
 import { callDay, daysFrom, dealNext, monthLong, moreFacts, nextAt, onDay, sendsNow, waitsOnMember, type NextFacts } from "./dealNext";
 import { dollarsFor } from "./priceTyped";
-import { isDay as realDay, isMonth, monthOf, monthsApart, sameDay } from "./money";
+import { isDay as realDay, isMonth, monthOf, monthsApart, sameDay, type AfterTerm } from "./money";
 import { firstReplyOn } from "./firstReplyWords";
 
 /* ---------- stages and channels ---------- */
@@ -232,6 +232,8 @@ export interface WonTerms {
   start: string | null;
   /** Expected length in months. */
   months: number | null;
+  /** RN_PIPE2. What happens after those months, as the proposal said it. */
+  then?: AfterTerm;
   /** "Did this come through Merlin?" */
   merlin: boolean;
   at: string;
@@ -346,6 +348,8 @@ export interface PipelineEntry {
   once?: number;
   start?: string;
   months?: number;
+  /** What happens after those months. Absent: not asked yet. */
+  then?: AfterTerm;
   /** Times the start month had passed unsigned when the member last set it (lib/money.ts dealMonths counts on from here). */
   moved?: number;
   /** The start month the member said is still right, asked a week before it. */
@@ -1248,8 +1252,8 @@ export function cleanWon(raw: unknown, nowMs: number): { terms?: Omit<WonTerms, 
  * No length typed: ongoing. No start: the month the terms were entered. No terms: still counted as going (nothing says
  * it ended). Money totals count only these, never an ended engagement.
  */
-export function wonActive(w: Pick<WonTerms, "start" | "months" | "at"> | undefined | null, nowMs: number): boolean {
-  if (!w || !w.months || w.months <= 0) return true;
+export function wonActive(w: Pick<WonTerms, "start" | "months" | "then" | "at"> | undefined | null, nowMs: number): boolean {
+  if (!w || !w.months || w.months <= 0 || w.then === "monthly" || w.then === "renews") return true;
   const m = /^(\d{4})-(\d{2})/.exec(w.start ?? w.at ?? "");
   if (!m) return true;
   const startIdx = Number(m[1]) * 12 + Number(m[2]) - 1;
@@ -1448,6 +1452,8 @@ export interface DealTerms {
   start?: string;
   /** null: ongoing. */
   months?: number | null;
+  /** What happens after those months. Null: not said. */
+  then?: AfterTerm | null;
 }
 /**
  * A price in the words people type, as the number cleanValue reads: "about 9k", "9.500", "9k p.m.", and "108k a year" as 9000 a
@@ -1455,7 +1461,7 @@ export interface DealTerms {
  */
 export const typedPrice = (raw: unknown, once = false): unknown => (typeof raw === "string" && raw.trim() ? dollarsFor(raw, once ? "once" : "month") : raw);
 /** The three things a proposal is asked (a part left out stays as it is), or the first one that can't be read. */
-export function cleanTerms(raw: { amount?: unknown; per?: unknown; start?: unknown; months?: unknown }, today: string): DealTerms | DealSay {
+export function cleanTerms(raw: { amount?: unknown; per?: unknown; start?: unknown; months?: unknown; then?: unknown }, today: string): DealTerms | DealSay {
   const out: DealTerms = {};
   if (raw.amount !== undefined) {
     const once = raw.per === "once";
@@ -1474,6 +1480,11 @@ export function cleanTerms(raw: { amount?: unknown; per?: unknown; start?: unkno
     const n = raw.months === null || raw.months === "" ? null : Number(raw.months);
     if (n !== null && !(Number.isInteger(n) && n >= 1 && n <= DEAL_MONTHS_MAX)) return { error: `Pick how long, from 1 to ${DEAL_MONTHS_MAX} months, or Ongoing.` };
     out.months = n;
+  }
+  if (raw.then !== undefined) {
+    const k = raw.then === "" ? null : raw.then;
+    if (k !== null && k !== "monthly" && k !== "renews" && k !== "ends") return { error: "Pick what happens after that: month to month, it renews, or it ends." };
+    out.then = k;
   }
   return out;
 }
@@ -1506,7 +1517,7 @@ export const inDoubt = (e: Pick<PipelineEntry, "stage" | "start" | "moved">, tod
 export const sawSlip = (e: PipelineEntry, today: string): boolean => !inDoubt(e, today) && seeSlip(e, today);
 /** Put a price, a start month or a length on a deal. Returns whether anything changed. */
 export function setTerms(e: PipelineEntry, t: DealTerms, nowMs: number, today: string): boolean {
-  const was = JSON.stringify([e.value?.amount, e.once, e.start, e.months]);
+  const was = JSON.stringify([e.value?.amount, e.once, e.start, e.months, e.then]);
   if (t.value !== undefined || t.once !== undefined) {
     const now = [e.value?.amount ?? null, e.once ?? null];
     if (t.value) (e.value = t.value), delete e.once;
@@ -1518,8 +1529,11 @@ export function setTerms(e: PipelineEntry, t: DealTerms, nowMs: number, today: s
     if (t.months) e.months = t.months;
     else delete e.months;
   }
-  // A price paid once has no length: one picked before, or beside it, goes.
+  if (t.then) e.then = t.then;
+  else if (t.then === null) delete e.then;
+  // A price paid once has no length: one picked before, or beside it, goes. With no length there is nothing after it.
   if (e.once) delete e.months;
+  if (!e.months) delete e.then;
   if (t.start) {
     // A month that passed is dealt with: the next check-in is three business days on, never late for the old one.
     if (seeSlip(e, today) && e.due && e.due <= today) e.due = nextDue(e.stage, nowMs);
@@ -1527,16 +1541,18 @@ export function setTerms(e: PipelineEntry, t: DealTerms, nowMs: number, today: s
     e.start = t.start;
     delete e.onTrack;
   }
-  const changed = was !== JSON.stringify([e.value?.amount, e.once, e.start, e.months]);
+  const changed = was !== JSON.stringify([e.value?.amount, e.once, e.start, e.months, e.then]);
   if (changed) e.updatedAt = iso(nowMs);
   return changed;
 }
 
+/** "for 3 months, then month to month". */
+export const THEN_SAY: Record<AfterTerm, string> = { monthly: "month to month", renews: "it renews", ends: "it ends" };
 /** What a proposal comes to, in words: "$12,000 a month from February, for 6 months". Null with no price yet. */
-export function termsWords(e: Pick<PipelineEntry, "value" | "once" | "start" | "months">, today: string): string | null {
+export function termsWords(e: Pick<PipelineEntry, "value" | "once" | "start" | "months" | "then">, today: string): string | null {
   const price = e.once ? `${money(e.once)} once` : e.value ? monthWords(e.value.amount) : null;
   if (!price) return null;
-  return `${price}${e.start ? ` from ${monthLong(e.start, today)}` : ""}${!e.once && e.months ? ` for ${e.months === 1 ? "1 month" : `${e.months} months`}` : ""}`;
+  return `${price}${e.start ? ` from ${monthLong(e.start, today)}` : ""}${!e.once && e.months ? ` for ${e.months === 1 ? "1 month" : `${e.months} months`}${e.then ? `, then ${THEN_SAY[e.then]}` : ""}` : ""}`;
 }
 
 /** Move a deal forward because of something the member said (a call, a booked call), never back, and say it as their own move. */
@@ -1777,7 +1793,7 @@ export function signDeal(e: PipelineEntry, start: string | null, nowMs: number) 
   const months = once ? 1 : e.months ?? null;
   moveEntry(e, "won", nowMs);
   if (start) e.start = start;
-  if (price) setWonTerms(e, { pricing: "monthly", rate: price, hours: null, start: e.start ?? null, months, merlin: merlinByDefault(e), ...(once ? { project: true as const } : {}) }, nowMs);
+  if (price) setWonTerms(e, { pricing: "monthly", rate: price, hours: null, start: e.start ?? null, months, merlin: merlinByDefault(e), ...(once ? { project: true as const } : {}), ...(months && !once && e.then ? { then: e.then } : {}) }, nowMs);
 }
 
 /** Close a deal, or change what was said when it closed: Lost with a reason or Not now, and when to check back. */
@@ -1905,7 +1921,7 @@ export type PipelineDealAction =
    * the same form sent twice (its first answer was lost) is one note, call or person.
    */
   /** What a proposal comes to: how much and per what, the month work starts, how long (null: ongoing). `stage`: move it to Proposal with them, or without any (Skip). Change month is this with a month alone. */
-  | { type: "pipeline.terms"; id: string; amount?: number | string | null; per?: "month" | "once"; start?: string; months?: number | null; stage?: "proposal"; today?: string; was?: { price?: [value: number | null, once: number | null]; start?: string | null; months?: number | null } }
+  | { type: "pipeline.terms"; id: string; amount?: number | string | null; per?: "month" | "once"; start?: string; months?: number | null; then?: AfterTerm | null; stage?: "proposal"; today?: string; was?: { price?: [value: number | null, once: number | null]; start?: string | null; months?: number | null; then?: AfterTerm | null } }
   /** "They signed": Won, with the month work really starts. */
   | { type: "pipeline.signed"; id: string; start: string; today?: string }
   | { type: "pipeline.call"; id: string; how: CallHow; text?: string; today?: string; tap?: string }
@@ -2892,6 +2908,8 @@ export interface PipelineRec {
   once?: number;
   start?: string;
   months?: number;
+  /** What happens after those months. Absent: not asked yet. */
+  then?: AfterTerm;
   moved?: number;
   onTrack?: string;
   saidYes?: string;

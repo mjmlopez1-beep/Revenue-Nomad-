@@ -371,11 +371,13 @@ function WriteRows({ ids, back, onBack }: Ask & { ids: string[] }) {
             return (
               <li key={r.id}>
                 <div className="pn-row">
-                  <Mark r={r} />
-                  <span className="pn-row-t">
-                    <b>{title(r)}</b>
-                    {out(r) && <small>{r.stage === "reach" ? "Your ask is out" : "Your note is out"}</small>}
-                  </span>
+                  <button type="button" className="pn-row-open" data-deal={r.id} onClick={() => h.go({ k: "deal", id: r.id })}>
+                    <Mark r={r} />
+                    <span className="pn-row-t">
+                      <b>{title(r)}</b>
+                      {out(r) && <small>{r.stage === "reach" ? "Your ask is out" : "Your note is out"}</small>}
+                    </span>
+                  </button>
                   {!out(r) && (
                     <button type="button" className={`m-btn ${r === next ? "m-btn-primary" : "m-btn-secondary"}`} aria-label={`${say.button}: ${title(r)}`} onClick={() => h.tap(r.name === null ? "open" : "first", r)}>
                       {say.button}

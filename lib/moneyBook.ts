@@ -1060,7 +1060,7 @@ function applied(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): MoneyDone {
       }
       const last: TermInput = { ...(deal ? dealTerm(deal, today) : won!.term) };
       // Another way to pay picked on the form: of what was said, the month work starts still holds, and how long, but for a project.
-      const long = last.months && set.kind !== "project" && last.kind !== "project" ? { months: last.months } : {};
+      const long = last.months && set.kind !== "project" && last.kind !== "project" ? { months: last.months, ...(last.then ? { then: last.then } : {}) } : {};
       const said: TermInput = set.kind === undefined || set.kind === last.kind ? last : { ...(last.start ? { start: last.start } : {}), ...long };
       if (!op.signed) {
         if (!deal || deal.won) return no(NO.signedAlready(name));
@@ -1192,7 +1192,9 @@ export function dealWith(d: SourceDeal, said: TermInput, set: TermInput, extra: 
     if (bad) return { say: bad, field: "months" };
     months = n!;
   } else if (set.months === null || set.until === null) months = undefined;
-  const { once: _once, months: _months, noStart: _noStart, extra: _extra, replaces, ...rest } = d;
+  // What was said about the time after it holds only while there is an end to come after.
+  const then = !once && months && isKey(AFTER_WORDS, all.then) ? all.then : undefined;
+  const { once: _once, months: _months, then: _then, noStart: _noStart, extra: _extra, replaces, ...rest } = d;
   const onTop = extra ?? d.extra;
   const { unsigned: _unsigned, ...term } = { ...d.term, ...set };
   return {
@@ -1202,6 +1204,7 @@ export function dealWith(d: SourceDeal, said: TermInput, set: TermInput, extra: 
       start,
       ...(once ? { once: true as const } : {}),
       ...(months && !once ? { months } : {}),
+      ...(then ? { then } : {}),
       ...(noStart ? { noStart } : {}),
       ...(onTop ? { extra: true as const } : !once && (replaces ?? d.client) ? { replaces: replaces ?? d.client } : {}),
       saidYes: d.saidYes ?? today,

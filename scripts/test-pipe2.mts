@@ -315,6 +315,7 @@ console.log("\nOne deal's page");
   const p1 = won({ project: true, rate: 15000, monthly: 0, months: 1 });
   check("a win paid once is once everywhere, never $0 a month", TD.dealCard(p1, x).title === "$15,000 once in December." && TD.priceOf(p1) === "$15,000 once" && TD.closedLine(p1, x) === "Won at $15,000 once" && TD.closedLine(p1, x, true) === "$15,000 once" && TD.historyOf(p1)[0].text === "You won at $15,000 once", [TD.dealCard(p1, x).title, TD.priceOf(p1), TD.closedLine(p1, x)]);
   const sign = { value: 12000, once: null, months: 6 };
+  check("...and what comes after it, where the deal says so", TD.signedWords({ ...sign, then: "monthly" }, null, MONDAY) === "$12,000 a month for 6 months, then month to month." && TD.signedWords({ ...sign, months: 4, then: "ends" }, "2027-01", MONDAY) === "$12,000 a month from January to April, then it ends.");
   check("They signed says what is won: how long at first, the months once one is tapped", TD.signedWords(sign, null, MONDAY) === "$12,000 a month for 6 months." && TD.signedWords(sign, "2027-01", MONDAY) === "$12,000 a month from January to June." && TD.signedWords({ value: null, once: null, months: 6 }, null, MONDAY) === null, [TD.signedWords(sign, null, MONDAY), TD.signedWords(sign, "2027-01", MONDAY)]);
   // A call logged the day after stands on the day of the call, under what came later and over what came before.
   const dayOf = TD.historyOf(rec("Kestrel Bio", "meeting", { who: "Priya Raman", calls: [{ id: "c1", at: at("2026-12-25"), day: "2026-12-24", how: "again", text: "Wants numbers" }] as never, notes: [{ id: "n1", at: at("2026-12-25", 1), text: "After" }, { id: "n2", at: at("2026-12-24", 23), text: "Before" }] }));
@@ -388,7 +389,7 @@ console.log("\nWhat a proposal adds to the money");
   const un = TD.uncountedOf([lark, rec("Kestrel Bio", "proposal")], MONDAY);
   const month = TD.uncountedOf([rec("Kestrel Bio", "proposal", { value: 9000 })], MONDAY);
   /* What the sheet says a proposal adds is what the engine's own months go up by. */
-  const best = (r: PipelineRec, today: string) => M.moneyView({ clients: [], deals: [TD.moneyDealOf(r, today)!], goal: null } as never, today).sum.all / 100;
+  const best = (r: PipelineRec, today: string) => M.moneyView({ clients: [], deals: [TD.moneyDealOf(r, today)!], goal: null } as never, today).sum.best / 100;
   const kinds: [number, number | null, string, number][] = [[12000, 6, "2027-02", 72000], [9000, null, "2027-01", 99000], [9000, 0, "2027-01", 99000], [9000, 24, "2026-12", 108000], [9000, 12, "2027-06", 54000], [9000, 3, "2028-06", 0]];
   const adds = kinds.map(([amount, months, start]) => TD.addsToBest(amount, months, start, "2026-12-24"));
   check("what a price a month adds if they sign: only its months in the twelve from this one, as the engine counts them", same(adds, kinds.map((k) => k[3])) && kinds.every(([amount, months, start], i) => best(rec("Kestrel Bio", "proposal", { value: amount, start, ...(months ? { months } : {}) }), "2026-12-24") === adds[i]), adds);

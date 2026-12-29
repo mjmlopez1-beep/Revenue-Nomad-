@@ -443,6 +443,7 @@ const moreOn = (e: P.PipelineEntry, days: { booked?: string; met?: string }): Pa
   ...(e.once ? { once: e.once } : {}),
   ...(e.start ? { start: e.start } : {}),
   ...(e.months ? { months: e.months } : {}),
+  ...(e.then ? { then: e.then } : {}),
   ...(e.moved ? { moved: e.moved } : {}),
   ...(e.onTrack ? { onTrack: e.onTrack } : {}),
   ...(e.saidYes ? { saidYes: e.saidYes } : {}),
@@ -853,6 +854,7 @@ function performNew(
       if (a.amount !== undefined && a.was?.price) shown(JSON.stringify(a.was.price), priced(e.value, e.once), priced(t.value, t.once));
       if (a.start !== undefined) shown(a.was?.start, e.start ?? null, t.start);
       if (a.months !== undefined) shown(a.was?.months, e.months ?? null, t.months);
+      if (a.then !== undefined) shown(a.was?.then, e.then ?? null, t.then);
       const moves = a.stage === "proposal" && e.stage !== "proposal";
       const changed = P.undoable(e, nowMs, () => {
         if (moves) P.moveEntry(e, "proposal", nowMs);
