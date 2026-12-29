@@ -24,6 +24,7 @@ import { freshDrafts, sweepDrafts } from "./moneyDrafts";
 import { finder, paysThen, sameName, type Named } from "./moneyLook";
 import { cardsOf, moneyPage } from "./moneyPage";
 import { renewalPlan } from "./moneyPlan";
+import { namedToday, staleNamed, sweepNamed, tallyNamed } from "./cases/named";
 import { moneySowOn } from "./moneySow/flag";
 import { sowState } from "./moneySow/reads";
 import { isLooking } from "./look";
@@ -45,8 +46,6 @@ const UNDO_MS = 10 * 60_000;
 const TAPS_KEPT = 50;
 /** A tap that comes again is known by its key for a day, long after its words are gone. */
 const KEY_MS = 86_400_000;
-/** The day's limit on facts counts the companies they named here for as long. */
-const NAMED_MS = 86_400_000;
 const KEYS_KEPT = 500;
 /** The very same request with no key of its own, sent again this soon, is a double tap. */
 const TWICE_MS = 60_000;
@@ -381,10 +380,9 @@ function tidied(b: MoneyBook, entries: readonly P.PipelineEntry[], today: string
   if (b.later) b.later = Object.fromEntries(Object.entries(b.later).filter(([, day]) => day > today));
   if (b.not) b.not = b.not.slice(-NOT_KEPT);
   if (b.hide) b.hide = b.hide.filter((id) => entries.some((e) => e.id === id && P.isOpen(e.stage)));
-  if (b.named) b.named = b.named.filter((at) => nowMs - Date.parse(at) < NAMED_MS);
   if (b.taps) b.taps = b.taps.filter((t) => nowMs - Date.parse(t.at) < UNDO_MS).slice(-TAPS_KEPT);
   if (b.keys) b.keys = b.keys.filter((t) => nowMs - Date.parse(t.at) < KEY_MS).slice(-KEYS_KEPT);
-  for (const k of ["goal", "drafts", "not", "hide", "named", "taps", "keys"] as const) if (!b[k]?.length) delete b[k];
+  for (const k of ["goal", "drafts", "not", "hide", "taps", "keys"] as const) if (!b[k]?.length) delete b[k];
   for (const k of ["later", "before"] as const) if (!Object.keys(b[k] ?? {}).length) delete b[k];
   return b;
 }
@@ -416,8 +414,10 @@ export async function moneyTick(nowMs: number): Promise<number> {
   const logs = s.pipeline ?? {};
   const books = Object.keys(s.money ?? {}).filter((id) => stale(s.money![id], logs[id]?.entries ?? [], nowMs));
   const deals = Object.keys(logs).filter((id) => logs[id]?.entries?.some((e) => lateUndo(e, nowMs)));
-  if (books.length + deals.length)
+  const named = staleNamed(s, nowMs);
+  if (books.length + deals.length + named.length)
     await T.mutate((d) => {
+      sweepNamed(d, named, nowMs);
       for (const id of books) sweepMoney(d, id, nowMs);
       for (const id of deals) for (const e of d.pipeline?.[id]?.entries ?? []) if (lateUndo(e, nowMs)) delete e.markUndo;
     });
@@ -513,9 +513,8 @@ function tapIn(seed: Seed, d: State, me: Member, op: MoneyOp, key: string | null
   if (NAMING.has(op.op) && !T.testAccountIds(seed.members, d).has(me.id)) {
     const was = new Map(book.clients.map((c) => [c.id, c]));
     const typed = next.clients.filter((c) => !c.companyId && c.name !== LOCKED && ((w) => !w || w.name !== c.name || w.site !== c.site)(was.get(c.id)));
-    const named = (book.named ?? []).filter((at) => nowMs - Date.parse(at) < NAMED_MS);
-    const n = T.nameCompanies(seed, d, me.id, typed.map((c) => ({ name: c.name, ...(c.site ? { site: c.site } : {}) })), nowMs, named.length);
-    if (n) next.named = [...named, ...Array.from({ length: n }, () => iso)];
+    // One day's limit for every place a member names a client (lib/cases/named.ts): this one, a case study, and the facts they add.
+    tallyNamed(d, me.id, T.nameCompanies(seed, d, me.id, typed.map((c) => ({ name: c.name, ...(c.site ? { site: c.site } : {}) })), nowMs, namedToday(d, me.id, nowMs)), nowMs);
   }
 
   const parts = changesOf(book, next);

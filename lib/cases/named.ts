@@ -16,13 +16,24 @@ const DAY = 86_400_000;
 
 /**
  * When companies this member named went on Merlin in the last day: times only, never which. One list for every place a member
- * names a client, so a day's limit counts them together: Money keeps its records to itself, and writes its times here (tallyNamed).
+ * names a client, so a day's limit counts them together: a case study, and Money (lib/moneyStore.ts), which keeps the rest to itself.
  */
 const timesOf = (s: State, memberId: string, nowMs: number): string[] => (s.profiles[memberId]?.named ?? []).filter((at) => nowMs - Date.parse(at) < DAY);
 export const namedToday = (s: State, memberId: string, nowMs: number): number => timesOf(s, memberId, nowMs).length;
 /** `n` more went on now. */
 export function tallyNamed(s: State, memberId: string, n: number, nowMs: number): void {
   if (n > 0) (s.profiles[memberId] ??= {}).named = [...timesOf(s, memberId, nowMs), ...Array.from({ length: n }, () => new Date(nowMs).toISOString())];
+}
+/** Whose times have had their day, and those times gone: nothing on a member says for longer than that when they named a client. */
+export const staleNamed = (s: State, nowMs: number): string[] => Object.keys(s.profiles ?? {}).filter((id) => ((n) => !!n && timesOf(s, id, nowMs).length < n.length)(s.profiles[id]?.named));
+export function sweepNamed(s: State, members: readonly string[], nowMs: number): void {
+  for (const id of members) {
+    const p = s.profiles[id];
+    if (!p) continue;
+    const left = timesOf(s, id, nowMs);
+    if (left.length) p.named = left;
+    else delete p.named;
+  }
 }
 
 type Case = Pick<EvidenceCase, "status" | "review" | "clientNamed" | "clientName" | "clientSite" | "companyId" | "seatId">;

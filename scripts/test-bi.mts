@@ -45,9 +45,13 @@ const pageOf = (key: string, more: Partial<MoneySource> = {}) => moneyPage({ ...
   const say = (pg: ReturnType<typeof own>, m = 3) => ((s) => [aimHead(s, pg.today), ((a) => a && addWords(a, pg.today))(toAdd(pg, s))])(startBy(pg, m));
 
   // Vera has $12,500 a month of a $20,000 goal, and Larkfield's $12,000 a month from February for six months is only a proposal.
-  is("short every month: the gap a month", say(p), ["You need $7,500 more a month.", "Add $3,000/mo to proposal pipeline"]);
-  is("half of what is out signs: $7,500 at 50% is $15,000, less Larkfield's $12,000", [CLOSE_RATE, toAdd(p, startBy(p, 3))], [0.5, { cents: 300_000, day: null }]);
-  is("six months to win one: Larkfield's work is over by August, so all $15,000", say(p, 6)[1], "Add $15,000/mo to proposal pipeline");
+  is("short every month: the gap a month", say(p), ["You need $7,500 more a month.", "Add $15,000/mo to proposal pipeline"]);
+  is("half signs: $7,500 at 50% is $15,000. Larkfield's work is over in July and the gap runs to December, so it takes nothing off", [CLOSE_RATE, toAdd(p, startBy(p, 3))], [0.5, { cents: 1_500_000, day: null }]);
+  const low = pageOf("golden", { goal: goalOf(["2027-01", 17000]) as never });
+  is("at $17,000 the gap is back in August: never enough", say(low), ["You need $4,500 more a month.", "Add $9,000/mo to proposal pipeline"]);
+  const long = (months?: number) => pageOf("golden", { goal: goalOf(["2027-01", 17000]) as never, deals: WORLDS.golden().deals.map((d) => ({ ...d, months })) });
+  is("...one that pays to the last short month counts", [say(long(11))[1], say(long(10))[1]], ["Enough proposals are out", "Add $9,000/mo to proposal pipeline"]);
+  is("six months to win one: the same $15,000", say(p, 6)[1], "Add $15,000/mo to proposal pipeline");
   const n = aimNumbers(p);
   is("the four numbers", [n.committed, n.best, n.sign, n.gap, n.goal, n.most, n.earned.cents, n.earned.last.cents], [2_950_000, 15_000_000, 7_200_000, { cents: 9_000_000, months: 12, after: 4_500_000 }, 24_000_000, 24_000_000, 850_000, 7_350_000]);
 

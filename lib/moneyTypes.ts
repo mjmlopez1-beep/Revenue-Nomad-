@@ -106,8 +106,6 @@ export interface MoneyBook {
   hide?: string[];
   /** What they earned in a year beside the clients on file, by the year: "Earned before Merlin". Cents. */
   before?: Record<string, number>;
-  /** When companies they named here went on Merlin in the last day, for the day's limit on facts: times only, never which. */
-  named?: string[];
   /** The last taps, for Undo (10 minutes each) and so a tap sent twice is done once. Never shown. */
   taps?: MoneyTap[];
   /** The keys of a day's taps, with no words in them: a request that comes again later is still one. Newest last. */

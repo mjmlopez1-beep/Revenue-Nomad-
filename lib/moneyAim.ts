@@ -121,13 +121,18 @@ export const CLOSE_SAY = "Assumes half your proposals sign.";
 const ROUND_UP = 50_000;
 /**
  * What to add to the proposals that are out, a month: the gap at the month the plan is about, over CLOSE_RATE, less what the
- * proposals out already would bring in that month. Projects paid once, deals taken out of Money and those in doubt are in no
- * row's months, so they count for nothing. 0: enough are out. Null: no goal, or nothing short.
+ * proposals out already would bring in that month. One counts only if it still pays in the last short month of the twelve, or
+ * the gap would be back when it ends (owner, Dec 29, 2026). Projects paid once, deals taken out of Money and those in doubt are
+ * in no row's months, so they count for nothing. 0: enough are out. Null: no goal, or nothing short.
  */
 export function toAdd(page: Pick<MoneyPage, "months" | "rows">, s: StartBy): { cents: number; day: string | null } | null {
   if (s.k !== "now" && s.k !== "by") return null;
   const i = page.months.findIndex((m) => m.month === s.at);
-  const out = page.rows.reduce((n, r) => n + (r.kind === "deal" ? r.cells[i].forecast : (r.cells[i].signs ?? 0)), 0);
+  const last = page.months.reduce((at, m, k) => (shortOf(m) > 0 ? k : at), i);
+  const out = page.rows.reduce((n, r) => {
+    const at = (k: number) => (r.kind === "deal" ? r.cells[k].forecast : (r.cells[k].signs ?? 0));
+    return n + (at(last) > 0 ? at(i) : 0);
+  }, 0);
   return { cents: Math.max(0, Math.ceil(Math.round(s.by / CLOSE_RATE - out) / ROUND_UP) * ROUND_UP), day: s.k === "by" ? s.day : null };
 }
 /** "Add $15,000/mo to proposal pipeline by May 1". `short`: "Add $15,000/mo", where there is no room for more. */

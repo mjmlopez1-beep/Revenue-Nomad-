@@ -274,6 +274,26 @@ async function inProcess() {
   await S.saveStudy(V, { id: pc, client: { name: "Quillfern Tools" } }, {}, NOW);
   await S.saveStudy(V, { id: pc, client: { name: "Quillfern Works" } }, {}, NOW);
   check("  the 150th fact of a day is added, and past it the name is taken and stays theirs", (await on("Quillfern Tools")).length === 1 && !(await on("Quillfern Works")).length && (await S.listCases(V, {}, NOW)).cases.find((c) => c.id === pc)!.c.clientName === "Quillfern Works");
+  // One day's limit for both places a client is named (lib/moneyStore.ts, lib/cases/named.ts), and the facts they add count too.
+  const Mo = await import("../lib/moneyStore");
+  Object.assign(process.env, { RN_PIPE2: "1", RN_MONEY: "1" });
+  const clock = Date.now();
+  const room = (n: number) => T.tableInternals.mutate((s) => void (s.profiles.mem_vera!.named = Array(150 - n).fill(new Date(clock).toISOString())));
+  const inMoney = async (name: string) => (await Mo.moneyTap(V, { op: "addClient", name, term: { kind: "retainer", amount: "$4,000" } }))?.ok === true;
+  await room(2);
+  const inOrder = [await inMoney("Tarrowby Works"), namedToday(await T.loadState(), "mem_vera", clock)];
+  await S.saveStudy(V, { id: pc, client: { name: "Tarrowby Tools" } }, {}, clock);
+  check("one named in Money and one on a case study take the day's last two places", inOrder[0] === true && inOrder[1] === 149 && (await on("Tarrowby Works")).length === 1 && (await on("Tarrowby Tools")).length === 1 && namedToday(await T.loadState(), "mem_vera", clock) === 150, inOrder);
+  await S.saveStudy(V, { id: pc, client: { name: "Tarrowby Mills" } }, {}, clock);
+  check("  past it neither adds one, and both names stay the member's own", (await inMoney("Tarrowby Farms")) && !(await on("Tarrowby Mills")).length && !(await on("Tarrowby Farms")).length && JSON.stringify((await T.loadState()).money!.mem_vera).includes("Tarrowby Farms"));
+  await room(1);
+  await S.saveStudy(V, { id: pc, client: { name: "Tarrowby Rail" } }, {}, clock);
+  check("  the other way round: the case study takes the last place, and Money adds none", (await on("Tarrowby Rail")).length === 1 && (await inMoney("Tarrowby Glass")) && !(await on("Tarrowby Glass")).length);
+  check("  Money keeps no count of its own", !("named" in (await T.loadState()).money!.mem_vera));
+  await Mo.moneyTick(clock + 25 * 3_600_000);
+  check("  a day later the times are gone by themselves", !(await T.loadState()).profiles.mem_vera?.named);
+  await T.tableInternals.mutate((s) => void (delete s.money!.mem_vera));
+  for (const k of ["RN_PIPE2", "RN_MONEY"]) delete process.env[k];
   await T.tableInternals.mutate((s) => void (s.profiles.mem_vera!.named = kept));
   const by = await M.saveEvidenceTool(await ctx("vera"), { client_name: "Fernhollow Works", problem: "Leads got no reply.", what_i_did: "Fixed the CRM.", results: [{ label: "Replies in a day", before: "10", after: "90", unit: "%", source: { kind: "report", what: "Your May report", when: "2026-05" } }] } as never);
   const fh = (await S.listCases(V, {}, NOW)).cases.find((c) => c.c.clientName === "Fernhollow Works")!;
