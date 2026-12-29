@@ -949,7 +949,9 @@ export async function noteProofRead(member: string, at: { key: string; fn: strin
 }
 /** A case study that is gone: what companies read of it goes with it. */
 export async function forgetReads(member: string, what: string): Promise<void> {
-  if (everOn() && lookHomeOn()) await (await visitorsPool()).query("DELETE FROM visitor_reads WHERE member = $1 AND what = ANY($2)", [member, [what, `pdf:${what}`]]).catch((e) => say("what was read of a case study is still to be deleted", e));
+  if (!everOn()) return;
+  const p = await visitorsPool();
+  if (await hasHome(p)) await p.query("DELETE FROM visitor_reads WHERE member = $1 AND what = ANY($2)", [member, [what, `pdf:${what}`]]);
 }
 /** Beside the people one address counted for: one of them was for `whole`. */
 const WHOLE = "";

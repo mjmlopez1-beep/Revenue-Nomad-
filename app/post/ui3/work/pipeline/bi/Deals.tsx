@@ -13,6 +13,7 @@ import { SendRetry } from "../../../../send/SendRetry";
 import { FindBox, Found, WideBoard } from "../new/Board";
 import { Mark, factsLine, mySeat, nameOf, titleIn, useHost, whole } from "../new/host";
 import { DealSite } from "../new/DealSite";
+import { LeadOn } from "../../evidence/proof/LeadOn";
 import { FirstDeal } from "../new/Today";
 import { ShortCell, WonStand } from "./moneyBits";
 
@@ -278,6 +279,7 @@ function DealSide({ v, price }: { v: DealRow; price: () => void }) {
       </div>
       <SendRetry company={r.company} className="pn-hint" />
       <DealSite r={r} className="bi-lk bi-site" />
+      <LeadOn deal={r.id} />
       <span className={`bi-tag${card.tone === "hot" ? "" : " calm"}`}>{label}</span>
       <h2>{whole(card.title, r)}</h2>
       {card.line && <p className="bi-sub">{card.line}</p>}

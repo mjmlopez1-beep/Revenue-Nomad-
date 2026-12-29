@@ -44,6 +44,7 @@ import { takeCompanyIntent } from "./companyIntent";
 import { Facts, IdealClient, NotesCard, WhyNow, historyOf, whyRoles } from "./company/Cards";
 import { PeopleCard } from "./company/People";
 import { SECTIONS, sectionFor, sectionId, type SectionKey } from "./company/pageModel";
+import { LeadOn } from "./work/evidence/proof/LeadOn";
 import { TopCardView, type NoteAsk } from "./company/Top";
 import { liveRecord, useCompanyRecord } from "./company/useRecord";
 import { Day1Done, day1DoneFor } from "./Day1";
@@ -279,6 +280,7 @@ function OnePage({ i, crystal, focus }: { i: CoInfo; crystal: boolean; focus: st
             <RowMenu label={`More for ${coName(i)}`} title={coName(i)} className="cop-moreb" items={menu} />
           </header>
 
+          {locked ? null : <LeadOn company={i.c.id} />}
           {done ? (
             <div id={sectionId("top")}>
               <Day1Done to={done.to} company={i.c.name} onHome={() => (done.seen(), c.openPage("today"))} />

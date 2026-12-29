@@ -40,7 +40,7 @@ import { useNextStep } from "../NextStep";
 import { Av, Wait } from "../parts";
 import { useDialog } from "../work/parts";
 import { SetUp2 } from "./SetUp2";
-import { ADD_ALL, CHART_FROM, EXTRA_WORDS, ORDERS, ORDER_WORDS, PLACES, PLACE_WORDS, START, TIMES, addable, byOther, chartOf, dayCount, daysOf, dotWords, extrasFor, headWords, lastWords, lookCode, lookFrom, noneWords, openedWords, otherWords, ownSeen, readOf, rowsOf, showWords, shownRows, sinceWords, timeWords, type Extra, type Facts, type Place, type Row, type Show, type Shown } from "./model";
+import { ADD_ALL, CHART_FROM, EXTRA_WORDS, ORDERS, ORDER_WORDS, PLACES, PLACE_WORDS, START, TIMES, addable, byOther, chartOf, dayCount, daysOf, dotWords, extrasFor, headWords, lastWords, lookCode, lookFrom, noneWords, openedWords, otherWords, ownSeen, readOf, rowsOf, showWords, shownRows, sinceWords, mainRead, timeWords, visitWords, type Extra, type Facts, type Place, type Row, type Show, type Shown } from "./model";
 import "../looking.css";
 import "./look2.css";
 
@@ -499,6 +499,7 @@ function Reads({ rows }: { rows: readonly Shown[] }) {
 
 /** What it looked at in the days picked, the last three to start with: the way in and its button stay in sight. */
 const SEEN = 3;
+const lower = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
 function Panel({ x, plan, rec, today, go, hold, notFit, set, add, adding }: { x: Shown; plan: LookingView["plan"]; rec: CompanyRecord | null; today: string; go: (id: string) => void; hold: () => void; notFit: (r: LookingRow, name: string) => Promise<void>; set: (v: LookingView) => void; add: (id: string, draft: () => void) => void; adding: boolean }) {
   const c = useApp();
   const ui = useUi();
@@ -514,6 +515,7 @@ function Panel({ x, plan, rec, today, go, hold, notFit, set, add, adding }: { x:
   const line = r ? sizePlace(r.about) : x.people[0].company && !byOther(x) ? [...new Set(x.seen.flatMap((e) => (e.who && !e.who.other ? [e.who.name] : [])))].join(", ") : null;
   const why = r ? (r.locked ? (r.about.hiring ? `This company is hiring a ${r.about.hiring}.` : null) : (rec?.reason?.line ?? null)) : null;
   const write = x.people.find((p) => p.write);
+  const read = mainRead(x);
   const wrong = async () => {
     setBusy(true);
     const y = await ask({ op: "wrong", website: r!.website });
@@ -545,12 +547,18 @@ function Panel({ x, plan, rec, today, go, hold, notFit, set, add, adding }: { x:
           <h3>{why}</h3>
         </>
       ) : null}
+      {read ? (
+        <>
+          <span className="lk-tab gold">What they read</span>
+          <h3 data-look-read>{`Someone at ${r!.locked ? "this company" : name} ${lower(visitWords(read))}.`}</h3>
+        </>
+      ) : null}
       <ul className="l2-seen" aria-label={`What they looked at, ${dayCount(x.n)}`}>
         {(all ? x.seen : x.seen.slice(0, SEEN)).map((e, n) => (
           <li key={n}>
             <i className={`l2-c ${e.place}`} aria-hidden />
             <span>
-              {e.who ? openedWords(e.who, e.what) : e.what}
+              {e.who ? openedWords(e.who, e.what) : (e.read ?? e.what)}
               {e.who?.forwarded ? <small>{e.who.forwarded}</small> : null}
             </span>
             <time dateTime={e.day}>{dayWord(e.day, today)}</time>

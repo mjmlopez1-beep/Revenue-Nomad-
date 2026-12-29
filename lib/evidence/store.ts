@@ -844,9 +844,14 @@ export async function previewCase(token: string | null, input: Record<string, un
 /** A member's case by id, as stored, on a state in hand (the connector's projection reads it). */
 export const caseIn = (s: State, memberId: string, id: string): EvidenceCase | null => mineIn(s, memberId).find((c) => c.id === id) ?? null;
 
+/** What companies read of it is deleted too (lib/visitors, RN_PROOF_TRACK). The case study is gone either way. */
+export const forgetRead = async (gone: { ok: true; me: string }, id: string): Promise<{ ok: true }> => {
+  await import("../visitors/store").then((v) => v.forgetReads(gone.me, id)).catch((e: Error) => console.error("visitors: what was read of a case study is still to be deleted:", e.name));
+  return { ok: true };
+};
 /** Remove one of their cases. */
 export async function removeCase(token: string | null, id: unknown, o: { origin?: string } = {}, nowMs = Date.now()): Promise<{ ok: true }> {
-  return T.mutate((s, seed) => {
+  const gone = await T.mutate((s, seed) => {
     const me = meOf(seed, s, token);
     gate(s, me.id, nowMs, o.origin);
     const mine = mineIn(s, me.id);
@@ -855,8 +860,9 @@ export async function removeCase(token: string | null, id: unknown, o: { origin?
     mine.splice(k, 1);
     if (!mine.length) delete s.evidence![me.id];
     dropPub(s, me.id, String(id));
-    return { ok: true as const };
+    return { ok: true as const, me: me.id };
   });
+  return forgetRead(gone, String(id));
 }
 
 /* ---------- a draft from a seat they held ---------- */

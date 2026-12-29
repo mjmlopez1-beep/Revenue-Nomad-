@@ -20,6 +20,7 @@ import { rnLinkOn } from "../rnlink/client";
 import { look2On, lookHomeOn, visitorSitesOn, visitorsOn } from "./env";
 import { targetFits } from "../marketFunnel";
 import { homeOf, type HomeNew } from "./home";
+import { titleOf } from "../proof/store";
 import { peopleByLink, type LinkPerson } from "./people";
 import { POOL_DAYS, VISITORS_KEEP_DAYS, countsFrom, dayOf, ownVisitors, placeStatus, type OwnRow, type PageKind, type PlaceStatus, type VisitorPlan } from "./core";
 import { othersFor, workThere, workedAt } from "./pool";
@@ -87,6 +88,8 @@ export interface VisitorFacts {
   plan: { name: VisitorPlan; used: number } | null;
   /** For Slack alone (`tell`), by a row's ref: the company's website, so it is told once a day whether it has a name here or not, and what may be said of it without one. Never sent to a screen. */
   tell: Map<string, { site: string; about: About }> | null;
+  /** By a row's ref: what it read of the member's own public pages, the newest day first. */
+  reads: Map<string, DayRead[]>;
 }
 
 /** A row's own key, which stands for the company to this member alone. */
@@ -145,6 +148,14 @@ export async function visitorFacts(me: Member, nowMs = Date.now(), pool = true, 
   const names = plan
     ? await claimNames(me.id, plan, [...own7.map((r) => ({ company: r.company, latest: r.latest })), ...told.filter((x) => !open(x)).sort((a, b) => (lockedOrder(a) < lockedOrder(b) ? -1 : 1)).map((company) => ({ company, latest: null }))], nowMs)
     : null;
+  const read = lookHomeOn() ? (await p.query<{ day: string; company: string; what: string; secs: number }>("SELECT day::text AS day, company, what, secs FROM visitor_reads WHERE member = $1 AND day > $2::date ORDER BY day DESC, secs DESC", [me.id, dayOf(nowMs, VISITORS_KEEP_DAYS)])).rows : [];
+  const reads = new Map<string, DayRead[]>();
+  for (const r of read) {
+    const pdf = r.what.startsWith("pdf:");
+    const kind = r.what === "proof" ? "proof" : "case";
+    const ref = lookRef(me.id, r.company);
+    reads.set(ref, [...(reads.get(ref) ?? []), { day: r.day, kind, title: kind === "proof" ? "Proof page" : titleOf(s, me.id, pdf ? r.what.slice(4) : r.what) || "Case study", secs: r.secs, ...(pdf ? { pdf: true as const } : {}) }]);
+  }
   const words = pool || tell || home ? await describer(seed, s, fn, warmOpensOf(seed, s, me).nameOnly) : null;
   const icp = lookHomeOn() ? s.profiles[me.id]?.icp ?? null : null;
   const fitted = new Map<string, boolean>();
@@ -189,6 +200,7 @@ export async function visitorFacts(me: Member, nowMs = Date.now(), pool = true, 
     pool: told.sort(by).map((x) => ({ ref: lookRef(me.id, x), company: seen(x) })),
     hidden: voted.sort(by).map((x) => ({ ref: hiddenRef(me.id, x), company: seen(x) })),
     plan: plan && { name: plan, used: names!.used },
+    reads,
     tell: tell ? new Map(mine.map((r) => [lookRef(me.id, r.company), { site: r.company, about: words!.unnamed(idOf(r.company)).about }])) : null,
   };
 }
@@ -209,6 +221,16 @@ export interface LookingRow extends Partial<Omit<OwnRow, "company">> {
   shut: boolean;
   opens: SeenCompany["opens"];
   fits?: true;
+  /** What it read of the member's own public pages, by day, the longest first (RN_PROOF_TRACK). Their own titles. */
+  reads?: DayRead[];
+}
+export interface DayRead {
+  day: string;
+  kind: "proof" | "case";
+  title: string;
+  secs: number;
+  /** Downloaded, not read. */
+  pdf?: true;
 }
 export interface LookingView {
   /** The day the server goes by (YYYY-MM-DD). */
@@ -239,6 +261,7 @@ export async function lookingView(me: Member, origin: string, nowMs = Date.now()
 }
 async function viewOf(f: VisitorFacts, me: Member, origin: string, nowMs: number): Promise<LookingView> {
   const next = look2On();
+  const reads = f.reads;
   const row = ({ companyId, ...c }: SeenCompany, key: string) => ({ ...c, key, id: companyId && !(f.plan && c.locked) ? tableInternals.pubId(companyId) : null });
   return {
     today: dayOf(nowMs),
@@ -246,7 +269,7 @@ async function viewOf(f: VisitorFacts, me: Member, origin: string, nowMs: number
     peers: f.peers,
     from: f.from,
     // Locked, only the days its sentence counts. The new page draws them all: a day and a kind of page say nothing of which company it is.
-    mine: f.mine.map(({ company, ref, ...r }) => ({ ...r, ...(company.locked && !next ? { days: r.days.slice(0, Math.max(1, r.dayCount)) } : {}), ...row(company, ref) })),
+    mine: f.mine.map(({ company, ref, ...r }) => ({ ...r, ...(reads.has(ref) ? { reads: reads.get(ref) } : {}), ...(company.locked && !next ? { days: r.days.slice(0, Math.max(1, r.dayCount)) } : {}), ...row(company, ref) })),
     others: f.pool.map((r) => row(r.company, r.ref)),
     hidden: f.hidden.map((r) => ({ ref: r.ref, ...row(r.company, r.ref) })),
     plan: f.plan && { ...f.plan, ultra: f.plan.name !== "ultra" && !closeHiddenOn() && closeReady() },

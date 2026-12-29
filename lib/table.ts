@@ -10886,6 +10886,7 @@ async function fullView(
       ...(proposals2On() ? { proposals2: true as const } : {}),
       // The two-page case studies (RN_CASES, lib/cases): left out while it is off.
       ...(casesOn() ? { cases: true as const } : {}),
+      ...(s.proof?.by[me.id]?.leads?.length ? { pageLeads: true as const } : {}),
       // Who's looking in Crystal Ball (RN_VISITORS): left out while it is off, until Revenue Nomad's site was first heard from, and for someone Revenue Nomad
       // has no profile for. An admin's Data page has its card, with the site's line, from the switch on.
       // The test of the second reader (RN_SELLS2_TEST): its card on the Data page.

@@ -20,7 +20,7 @@ import { rnLinkOn } from "../rnlink/client";
 import { coFold } from "../rnlink/model";
 import { covered } from "../policy/agree";
 import { FUNCTIONS, currentValue } from "../tableFields";
-import { EvidenceProblem, asReviewed, caseParts, companyIdOf, evidenceOpen, reviewOf, usable } from "../evidence/store";
+import { EvidenceProblem, asReviewed, caseParts, companyIdOf, evidenceOpen, forgetRead, reviewOf, usable } from "../evidence/store";
 import { clientLabelOf } from "../evidence/draft";
 import { asPrinted, printer } from "../evidence/printed";
 import { EVIDENCE_LIMITS, FULL, NOT_YOURS, type EvidenceCase } from "../evidence/types";
@@ -412,7 +412,7 @@ export async function nameClient(token: string | null, idRaw: unknown, named: bo
   });
 }
 export async function removeStudy(token: string | null, idRaw: unknown): Promise<{ ok: true }> {
-  return T.mutate((s, seed) => {
+  const gone = await T.mutate((s, seed) => {
     const me = caseParts.meOf(seed, s, token);
     // Taking something of theirs away works on every plan.
     const mine = s.evidence?.[me.id] ?? [];
@@ -422,8 +422,9 @@ export async function removeStudy(token: string | null, idRaw: unknown): Promise
     if (!mine.length) delete s.evidence![me.id];
     if (s.caseShare?.[me.id]) s.caseShare[me.id] = s.caseShare[me.id].filter((l) => l.caseId !== idRaw);
     dropPub(s, me.id, String(idRaw));
-    return { ok: true as const };
+    return { ok: true as const, me: me.id };
   });
+  return forgetRead(gone, String(idRaw));
 }
 
 const EMAIL = /^[^\s@<>()",;:]+@[^\s@<>()",;:]+\.[a-z]{2,}$/i;

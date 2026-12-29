@@ -31,6 +31,7 @@ import { day, nyWall, when } from "@/lib/nyTime";
 import { goTo, useHash } from "./place";
 import { Data, Reported } from "./Data3";
 import { NotCompanies } from "./Odd3";
+import { PagesReported } from "./Pages3";
 import { DONE_WORDS, SIGN_WORDS, SPAN_WORDS, STAGES, nextFor } from "./words";
 import "./admin3.css";
 
@@ -865,6 +866,7 @@ export const CONTROLS: { group: string; items: Control[] }[] = [
     items: [
       { key: "requests", icon: "seat", title: "Seats, claims and names", now: ({ a }) => { const n = (a.pendingSeats?.length ?? 0) + (a.names?.claims.length ?? 0) + (a.names?.forget?.length ?? 0); return n ? `${n} waiting` : "None waiting"; }, draw: slot("data.requests") },
       { key: "accuracy", icon: "flag", title: "Facts reported wrong", now: ({ view }) => (view?.reported.length ? `${view.reported.length} waiting` : "None waiting"), draw: ({ view, slots }) => <>{view ? <Reported view={view} /> : null}{slots["data.accuracy"]}</> },
+      { key: "pages", icon: "flag", title: "Public pages reported", draw: () => <PagesReported /> },
     ],
   },
   {

@@ -1,0 +1,192 @@
+/**
+ * Who read a member's public pages, and who wrote (RN_PROOF_TRACK, RN_PROOF_LEADS; lib/proof/numbers.ts, lib/visitors/read.ts, the
+ * screens in app/post/ui3), on a real Postgres and a made-up Merlin (scripts/pulseRig.mts).
+ *
+ *   RN_TEST_DATABASE_URL=postgres://… npx tsx scripts/test-proof-seen.mts     PROOF_PORT for the served part, SHOTS_DIR for pictures
+ *
+ *  1. What Who's looking is told: the case study by the member's own title, for how long, and a download apart from a read.
+ *  2. The Proof page's numbers: 30 days, companies counted once, and another member's nowhere.
+ *  3. A case study that is gone takes what was read of it along.
+ *  4. Served at 390 and 1440: the numbers, the row and its panel, the deal with its reason and Undo, the company, an admin's reports.
+ */
+import { cpSync } from "node:fs";
+import pg from "pg";
+import path from "node:path";
+import { call, catchLog, check, count, findPlaywright, newDir, ownEnv, say, shotsDir, startApp, tok, writeData } from "./pulseRig.mts";
+import * as M from "../app/post/ui3/look2/model";
+import type { PipelineEntry } from "../lib/pipeline";
+
+const BASE = process.env.RN_TEST_DATABASE_URL ?? "";
+if (!BASE) {
+  console.log("RN_TEST_DATABASE_URL is not set, so what is read on a public page is not tested here.");
+  process.exit(process.env.CI ? 1 : 0);
+}
+const DB = `rn_proof_${process.pid}`;
+const admin = new pg.Client({ connectionString: BASE });
+await admin.connect();
+await admin.query(`CREATE DATABASE ${DB}`);
+const url = ((u) => ((u.pathname = `/${DB}`), u.toString()))(new URL(BASE));
+const dir = newDir("proof-seen");
+writeData(dir);
+ownEnv(dir);
+const ON = {
+  RN_CASES: "1", RN_CASE_PAGES: "1", RN_PROOF_LEADS: "1", RN_PROOF_TRACK: "1", RN_VISITORS: "1", RN_VISITORS_SITES: "1", RN_VISITORS_POLICY: "draft", RN_LOOK2: "1", RN_LOOK_HOME: "1",
+  RN_PIPE2: "1", RN_BI: "1", RN_ADMIN3: "1", DATABASE_URL: url,
+};
+Object.assign(process.env, ON);
+catchLog();
+const json = (x: unknown) => JSON.stringify(x);
+const V = tok("vera");
+const DAY = 86_400_000;
+
+async function run() {
+  const T = await import("../lib/table");
+  const C = await import("../lib/cases/store");
+  const S = await import("../lib/proof/store");
+  const L = await import("../lib/proof/leads");
+  const N = await import("../lib/proof/numbers");
+  const VS = await import("../lib/visitors/store");
+  const R = await import("../lib/visitors/read");
+  const study = async (client: string, site: string, k: string, before: string, after: string) => {
+    const { id } = await C.saveStudy(V, { client: { name: client, site }, role: "Fractional VP Sales", start: "2025-03", end: "2025-12", wrong: ["Founders closed every deal"], did: ["Hired two reps"], nums: [{ k, before, after, src: { kind: "crm" } }], quote: { text: "The team sells without me now.", by: "Marcus Bell", title: "CEO", src: { kind: "member" } } } as never, {});
+    await C.readyStudy(V, id, {});
+    await S.publish(V, id, {});
+    return id;
+  };
+  const lark = await study("Larkfield Energy", "larkfield.example", "Win rate", "18%", "31%");
+  const dun = await study("Dunmere Freight", "dunmere.example", "Days to close", "94", "58");
+  await S.publishHome(V, {});
+
+  say("\n1. Who's looking");
+  const site = await VS.proofSite("mem_vera");
+  const at = (company: string) => ({ key: site.key, fn: "Sales", company });
+  const now = Date.now();
+  await VS.noteProofRead("mem_vera", at("juniperfield.example"), [{ what: "proof", secs: 20 }, { what: lark, secs: 175 }, { what: `pdf:${lark}`, secs: 0 }], false, now);
+  await VS.noteProofRead("mem_vera", at("birchwell.example"), [{ what: lark, secs: 40 }], false, now - DAY);
+  await VS.noteProofRead("mem_vera", at("birchwell.example"), [{ what: dun, secs: 61 }], false, now - 40 * DAY);
+  await VS.flushVisitors();
+  const me = (await T.memberForToken(V))!;
+  const v = (await R.lookingView(me, "https://post.example.com", now))!;
+  const row = v.mine.find((r) => r.website === "juniperfield.example")!;
+  check("the row holds what it read, by the member's own titles", json(row?.reads?.map((r) => [r.title, r.secs, !!r.pdf])) === json([["Larkfield Energy", 175, false], ["Proof page", 20, false], ["Larkfield Energy", 0, true]]), row?.reads);
+  const rows = M.shownRows(M.rowsOf(v, new Set()), M.START, v.today, { fits: () => true, warm: () => true, known: () => false });
+  const juni = rows.find((x) => x.key === row.key)!;
+  check("in words: what and for how long", M.lastWords(juni) === "Read Larkfield Energy for 3 minutes", M.lastWords(juni));
+  check("  a download is said apart, and each thing once", json(juni.seen.map((e) => e.read)) === json(["Read Larkfield Energy for 3 minutes", "Read your Proof page for 20 seconds", "Downloaded the Larkfield Energy PDF"]), juni.seen);
+  check("  the panel says the longest read", M.visitWords(M.mainRead(juni)!) === "Read Larkfield Energy for 3 minutes");
+  check("a read before the days picked is in neither", rows.find((x) => x.r?.website === "birchwell.example")?.seen.length === 1);
+  const free = (await R.lookingView((await T.memberForToken(tok("dana")))!, "https://post.example.com", now))!;
+  check("another member is told of none of it", !json(free).includes("Larkfield Energy") && !free.mine.length);
+
+  say("\n2. The numbers");
+  const n = (await N.proofNumbers(V, now)).numbers!;
+  check("30 days, each company once", n.companies === 2 && n.readers === 2 && n.pdfs === 1 && n.leads === 0, n);
+  check("  by case study, the most read first", json(n.cases.map((c) => [c.title, c.companies, c.secs, c.pdfs])) === json([["Larkfield Energy", 2, 108, 1], ["Dunmere Freight", 0, 0, 0]]), n.cases);
+  check("another member's are their own", ((x) => x.companies === 0 && !x.cases.length)((await N.proofNumbers(tok("dana"), now)).numbers!));
+  const API = await import("../app/api/proof/route");
+  const { NextRequest } = await import("next/server");
+  const get = async (id: string) => (API.GET as unknown as (r: unknown) => Promise<Response>)(new NextRequest("https://post.example.com/api/proof?numbers=1", id ? { headers: { cookie: `rn_table=${tok(id)}` } } : {}));
+  check("the route: theirs, and nobody's signed out", ((await (await get("vera")).json()) as { numbers: { companies: number } }).numbers.companies === 2 && (await get("")).status === 401);
+
+  say("\n3. The lead");
+  const iso = new Date(now).toISOString();
+  await T.tableInternals.mutate((s) => {
+    const log = ((s.pipeline ??= {}).mem_vera ??= { entries: [], intros: [] } as never);
+    log.entries.push({ id: "pe_seen_1", companyId: "c_juni", stage: "sent", channel: "email", to: {}, source: "self", dates: { sent: iso }, via: { sent: "tap" }, due: null, follow: 0, lastOut: iso, seen: {}, notes: [], log: [], createdAt: iso, updatedAt: iso } as unknown as PipelineEntry);
+    s.proof!.by.mem_vera.leads = [{ id: "pl_seen_1", at: iso, name: "Dana Whitfield", email: "dana@juniperfield.example", title: null, company: { id: null, name: "Juniper Field", website: "juniperfield.example" }, note: "We just hired our first sales team. Can we talk this week?", reads: [{ kind: "case", title: "Larkfield Energy", secs: 175 }, { kind: "proof", title: "Proof page", secs: 20 }], caseId: lark }];
+  });
+  await L.settleLead("mem_vera", "pl_seen_1");
+  const one = (await L.leadsView(V)).leads[0];
+  check("the deal at Sent is at Replied, and says from where", one.deal?.id === "pe_seen_1" && one.deal.moved && one.deal.was === "Sent", one.deal);
+  check("the number of leads, on the page and on its case study", ((x) => x.leads === 1 && x.cases[0].leads === 1)((await N.proofNumbers(V, now)).numbers!));
+
+  // The served part works on a copy, before the case study goes.
+  const RPT = await import("../lib/proof/store");
+  await RPT.report("vera-tran", null, "wrong", now).catch(() => null);
+  await T.tableInternals.mutate(() => undefined, { durable: true });
+  const kept = newDir("proof-seen-web");
+  cpSync(dir, kept, { recursive: true });
+  if (process.env.PROOF_SERVED !== "0") await served(kept);
+
+  say("\n5. A case study that is gone");
+  await C.removeStudy(V, lark);
+  await new Promise((r) => setTimeout(r, 400));
+  const left = (await (await VS.visitorsPool()).query<{ what: string }>("SELECT what FROM visitor_reads WHERE member = 'mem_vera'")).rows.map((r) => r.what);
+  check("what was read and downloaded of it goes with it", !left.some((w) => w.includes(lark)) && left.includes(dun), left);
+  void call;
+}
+
+async function served(sdir: string) {
+  say("\n4. Served");
+  const pw = findPlaywright();
+  check("Playwright is here", !!pw);
+  if (!pw) return;
+  const shots = shotsDir();
+  const app = await startApp(Number(process.env.PROOF_PORT || process.env.PORT || 5898), sdir, 0, ON);
+  const browser = await pw.chromium.launch();
+  try {
+    for (const width of [390, 1440]) {
+      const c = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, deviceScaleFactor: shots ? 2 : 1 });
+      await c.addCookies([{ name: "rn_table", value: V, url: app.base }]);
+      const g = await c.newPage();
+      const errs: string[] = [];
+      g.on("pageerror", (e) => errs.push(String(e)));
+      const shot = async (name: string) => {
+        const wide = await g.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+        check(`${name} at ${width}: no sideways scroll`, wide <= 1, wide);
+        if (!shots) return;
+        await g.waitForTimeout(500);
+        await g.screenshot({ path: path.join(shots, `${name}-${width}.png`), fullPage: true });
+      };
+      await g.goto(`${app.base}/?p=evidence`);
+      await g.locator("[data-open-proof]").click({ timeout: 40_000 });
+      await g.locator(".prf-t").waitFor();
+      check("the numbers, and one thing to do next", (await g.locator(".prf-nums dd").allInnerTexts()).join() === "2,2,1,1" && /1 person wants to talk to you\./.test(await g.locator(".prf-next h2").innerText()));
+      await shot("20-numbers");
+      await g.goto(`${app.base}/?p=radar&look=1`);
+      const r = g.locator("[data-looking-row]").filter({ hasText: "Juniper Field" });
+      await r.waitFor({ timeout: 40_000 });
+      check("the row says what they read", (await r.innerText()).includes("Read Larkfield Energy for 3 minutes"));
+      await r.click();
+      check("beside it, in a sentence", (await g.locator("[data-look-read]").innerText()) === "Someone at Juniper Field read Larkfield Energy for 3 minutes.");
+      await shot("21-looking");
+      await g.goto(`${app.base}/?p=pipeline`);
+      await g.getByText("Juniper Field").first().click({ timeout: 40_000 });
+      await g.locator("[data-lead-moved]").first().waitFor();
+      check("the deal says who moved it", (await g.locator("[data-lead-moved]").first().innerText()).includes("Moved to Replied by Dana’s message"));
+      await shot("22-deal");
+      await g.goto(`${app.base}/?c=${await g.evaluate(() => fetch("/api/proof?leads=1").then((x) => x.json()).then((x) => x.leads[0].company.id))}`);
+      await g.locator('[data-lead-on="Dana Whitfield"]').waitFor({ timeout: 40_000 });
+      await shot("23-company");
+      check("no error in the page", !errs.length, errs);
+      if (width === 1440) {
+        await g.goto(`${app.base}/?p=pipeline`);
+        await g.getByText("Juniper Field").first().click({ timeout: 40_000 });
+        await g.locator("[data-lead-undo]").first().click();
+        await g.locator("[data-lead-moved]").first().waitFor({ state: "detached" });
+        const back = await g.evaluate(() => fetch("/api/table?pipeline=1").then((x) => x.json()));
+        check("Undo: back at Sent, and the message stays", /"stage":"sent"/.test(json(back)) && (await g.evaluate(() => fetch("/api/proof?leads=1").then((x) => x.json()).then((x) => x.leads.length))) === 1);
+        const a = await browser.newContext({ viewport: { width, height: 900 } });
+        await a.addCookies([{ name: "rn_table", value: tok("admin"), url: app.base }]);
+        const p = await a.newPage();
+        const rows = await a.request.get(`${app.base}/api/admin/proof`);
+        check("an admin reads the reports, a member doesn't", rows.status() === 200 && (await c.request.get(`${app.base}/api/admin/proof`)).status() === 403);
+        await p.goto(`${app.base}/?p=admin#/c/pages`);
+        await p.locator("[data-a3-page]").first().waitFor({ timeout: 40_000 });
+        if (shots) await p.screenshot({ path: path.join(shots, "24-admin-1440.png") });
+        await p.getByRole("button", { name: "Take the page down" }).click();
+        await p.locator('[data-a3-page="removed"]').waitFor();
+        check("  and takes a page down for everyone", (await fetch(`${app.base}/proof/vera-tran`)).status === 404);
+      }
+      await c.close();
+    }
+  } finally {
+    await browser.close();
+    await app.stop();
+  }
+}
+await run().catch((e: Error) => check("the run came to its end", false, e.stack));
+await admin.query(`DROP DATABASE IF EXISTS ${DB} WITH (FORCE)`).catch(() => {});
+await admin.end().catch(() => {});
+say(`\n${count.passes} passed, ${count.failures} failed`);
+process.exit(count.failures ? 1 : 0);

@@ -683,6 +683,8 @@ export interface Me {
   visitors?: true;
   /** The new Who's looking page and its card on Home (RN_LOOK2). `later`: they said Not now to the card in the last 30 days. Left out while it is off. */
   look2?: { later: boolean; /** The new card on Home (RN_LOOK_HOME). */ home?: true };
+  /** Somebody wrote from one of their public pages (RN_PROOF_LEADS, lib/proof/leads.ts). Left out when nobody did. */
+  pageLeads?: true;
   /** Likeness is read by the new rule (RN_LIKE2, lib/like.ts). Left out while it is off. */
   like2?: true;
   /** Admins only, from the switch on: the Data page's card, with the line for the site. */
