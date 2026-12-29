@@ -43,7 +43,8 @@ function useNames() {
 export function PodPanel({ c }: { c: ConversationRec }) {
   const app = useApp();
   const pod = c.pod!;
-  const people = pod.people ?? [];
+  // The member first, then the others as the pod has them.
+  const people = [...(pod.people ?? [])].sort((a, b) => Number(!!b.me) - Number(!!a.me));
   const side = usePodSide(pod.id);
   return (
     <>

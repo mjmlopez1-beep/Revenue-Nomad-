@@ -34,8 +34,11 @@ export function Head2({ c, id, title, menu, side, onSide, card, onCard, onBack, 
   const people = c.pod?.people ?? [];
   const solo = !!c.pod && people.length < 2;
   const phone = !!onBack;
+  // A long name needs the room: the button is then the first line of the menu.
+  const long = c.with.name.length > 20;
   const items: MenuItem[] = c.pod
     ? [
+        ...(long && !phone ? [{ icon: "pipe" as const, label: "Open the board", onClick: () => openPod(app.openPage, c.pod!.id, "board") }] : []),
         { icon: "team", label: "Open the pod", onClick: () => openPod(app.openPage, c.pod!.id) },
         { icon: "gear", label: "Pod settings", onClick: () => openPod(app.openPage, c.pod!.id, "settings") },
       ]
@@ -49,7 +52,7 @@ export function Head2({ c, id, title, menu, side, onSide, card, onCard, onBack, 
       )}
       <ConvPic c={c} s={phone ? 36 : 40} />
       <div className="m2-who">
-        <h2 id={`${id}-h`}>{c.with.name}</h2>
+        <h2 id={`${id}-h`} title={c.with.name.length > 20 ? c.with.name : undefined}>{c.with.name}</h2>
         {!c.pod && title && <small>{title}</small>}
       </div>
       <div className="m2-head-e">
@@ -63,7 +66,7 @@ export function Head2({ c, id, title, menu, side, onSide, card, onCard, onBack, 
             {people.length}
           </button>
         )}
-        {c.pod && !solo && !phone && (
+        {c.pod && !solo && !phone && !long && (
           <button type="button" className="m2-btn soft" onClick={() => openPod(app.openPage, c.pod!.id, "board")}>
             Open the board
           </button>
@@ -129,7 +132,7 @@ export const Lines2 = memo(function Lines2({ c, newAt, card, cardAt, me, onCopy,
               {card}
             </div>
           );
-        const p = l.first.mate ? people.get(l.first.mate) : undefined;
+        const p = l.mine ? pod?.people?.find((x) => x.me) : l.first.mate ? people.get(l.first.mate) : undefined;
         const who = l.mine ? { name: me.name, id: me.id, pic: l.first.pic ?? me.pic } : pod ? { name: p?.name ?? l.first.who ?? "", id: l.first.mate, pic: l.first.pic ?? p?.pic } : { name: c.with.name, id: c.with.id, pic: c.with.pic };
         return (
           <div key={l.key} className="m2-g" data-by={l.mine ? "me" : l.first.mate ?? "them"}>

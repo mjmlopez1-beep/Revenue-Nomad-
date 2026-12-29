@@ -179,6 +179,7 @@ function Mark({ t, q }: { t: string; q: string }) {
 /** Find (Cmd or Ctrl and K): conversations, people on Merlin and companies by name. `write`: who to write to, so no companies. */
 export function Find2({ all, tctx, people, write, onOpen, onPerson, onClose }: { all: ConversationRec[]; tctx: ThreadCtx; people: Person[] | null; write: boolean; onOpen: (id: string) => void; onPerson: (id: string) => void; onClose: () => void }) {
   const app = useApp();
+  const { phone } = app;
   const box = useRef<HTMLDivElement>(null);
   const id = useId();
   const [q, setQ] = useState("");
@@ -193,7 +194,7 @@ export function Find2({ all, tctx, people, write, onOpen, onPerson, onClose }: {
     const ps = (people ?? []).filter((p) => !had.has(p.id) && (!t || hit(p))).slice(0, t ? 6 : write ? 5 : 0);
     const cos = write ? [] : findNamed(app.infos, t, 4);
     type R = { key: string; pic: ReactNode; name: string; sub: string; tag?: string; go: () => void };
-    const conv = cs.map((c): R => ({ key: c.id, pic: <ConvPic c={c} s={36} />, name: c.with.name, sub: c.pod ? `${c.pod.people?.length ?? c.pod.members.length + 1} ${(c.pod.people?.length ?? 2) === 1 ? "person" : "people"}` : c.with.title, go: () => onOpen(c.id) }));
+    const conv = cs.map((c): R => ({ key: c.id, pic: <ConvPic c={c} s={36} />, name: c.with.name, sub: c.pod ? `${c.pod.people?.length ?? c.pod.members.length + 1} ${(c.pod.people?.length ?? 2) === 1 ? "person" : "people"}` : c.with.title || (people ?? []).find((p) => p.id === c.with.id)?.title || "", go: () => onOpen(c.id) }));
     const ppl = ps.map((p): R => ({ key: p.id, pic: <Face p={p} s={36} />, name: p.name, sub: p.title, tag: "New message", go: () => onPerson(p.id) }));
     const co = cos.map((i): R => ({ key: i.c.id, pic: <CoLogo id={i.c.id} name={i.c.name} s={36} />, name: i.c.name, sub: factWords(asShared(i)), go: () => app.openCompany(i.c.id) }));
     return [
@@ -243,7 +244,7 @@ export function Find2({ all, tctx, people, write, onOpen, onPerson, onClose }: {
             }}
           />
           <button type="button" aria-label="Close" onClick={onClose}>
-            Esc
+            {phone ? <Ic n="x" size={18} /> : "Esc"}
           </button>
         </label>
         <div role="listbox" id={`${id}-l`} aria-label="Results" className="m2-qs-l">
