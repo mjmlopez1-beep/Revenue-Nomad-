@@ -282,6 +282,22 @@ async function pages() {
     const small = await f.p.locator(".ms2-layer button:visible").evaluateAll((xs: HTMLElement[]) => xs.filter((x) => { const r = x.getBoundingClientRect(); return getComputedStyle(x.closest(".m2-hv") ?? x).opacity !== "0" && r.height > 0 && r.height < 43.5; }).map((x) => x.outerHTML.slice(0, 120)));
     check("phone: every button in a conversation is 44 high", small.length === 0, small);
     check("phone: nothing is wider than the screen", await f.p.locator(".ms2-layer").evaluate((e: HTMLElement) => e.scrollWidth <= window.innerWidth + 1));
+    // A finger held on a message shows what can be done with it.
+    const one = f.p.locator(".ms2-layer .m2-m").last();
+    await one.dispatchEvent("touchstart");
+    await f.p.waitForTimeout(700);
+    await one.dispatchEvent("touchend");
+    check("phone: holding a message shows Copy", (await one.locator(".m2-hv").evaluate((e: HTMLElement) => getComputedStyle(e).opacity)) === "1" && (await one.getByRole("button", { name: "Copy" }).count()) === 1);
+    await f.ctx.route("**/api/**", (r: { request: () => { method: () => string }; abort: () => void; continue: () => void }) => (r.request().method() === "POST" ? r.abort() : r.continue()));
+    await f.p.locator(".ms2-layer .m2-bx textarea").fill("This one will not go");
+    await f.p.locator(".ms2-layer .m2-bx .m2-btn").click();
+    await f.p.locator(".m2-notsent").waitFor({ timeout: 40_000 });
+    check("a message that did not go says so, with Try again and Delete", /Not sent\./.test(await f.p.locator(".m2-notsent").innerText()) && (await f.p.locator(".m2-notsent button").count()) === 2);
+    if (process.env.MSG2_SHOT) await f.p.screenshot({ path: process.env.MSG2_SHOT });
+    await f.ctx.unroute("**/api/**");
+    await f.p.locator(".m2-notsent").getByRole("button", { name: "Try again" }).click();
+    await f.p.locator(".m2-notsent").waitFor({ state: "detached", timeout: 15_000 });
+    check("and goes on Try again", /This one will not go/.test(await f.p.locator(".ms2-layer .m2-sc").innerText()));
     await f.p.locator(".m2-stk").click();
     await f.p.locator(".m2-sheet").waitFor();
     check("phone: the count opens the board and the people", /12 people/.test(await f.p.locator(".m2-sheet").innerText()));
@@ -300,7 +316,7 @@ async function pages() {
     await start(false);
     for (const W of [1440, 1920]) {
       const o = await open(W, 900);
-      await o.go("?p=messages", ".ms2-bubble, .ms2-context");
+      await o.go("?p=messages", ".ms2-hint");
       check(`off at ${W}: none of the new page`, (await o.p.locator(".m2").count()) === 0 && (await o.p.locator(".ms2-hint").count()) === 1);
       await o.p.getByText("Dana Whitmade").first().click();
       await o.p.locator(".ms2-context").waitFor();
