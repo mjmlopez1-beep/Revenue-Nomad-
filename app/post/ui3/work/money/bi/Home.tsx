@@ -237,8 +237,8 @@ function Numbers({ page }: { page: MoneyPage }) {
   const need = e.need.length;
   return (
     <section className="bi-card bi-k four" aria-label="Your numbers">
-      {cell("Committed", usd(n.committed), <Bar n={n.committed} of={n.most} c="#0e6b4f" />, "Signed, next 12 months")}
-      {cell("Best case", usd(n.best), <Bar n={n.best} of={n.most} c="#4fa583" plus={n.sign} />, n.sign ? <span className="sign">+{usd(n.sign)} if proposals sign</span> : "Signed, and they all stay")}
+      {cell("Committed", usd(n.committed), <Bar n={n.committed} of={n.most} c="#0e6b4f" />, "Signed")}
+      {cell("Best case", usd(n.best), <Bar n={n.best} of={n.most} c="#4fa583" plus={n.sign} />, n.sign ? <span className="sign">+{usd(n.sign)} if proposals sign</span> : "If everyone stays")}
       {gap
         ? cell(
             "Gap to goal",
@@ -250,19 +250,19 @@ function Numbers({ page }: { page: MoneyPage }) {
             </>,
             gap.cents > 0,
           )
-        : cell("Gap to goal", link("Set your goal", () => go({ k: "aim" })), <Bar n={0} of={1} c="#b8432f" />, "Then Merlin counts the gap")}
+        : cell("Gap to goal", link("Set your goal", () => go({ k: "aim" })), <Bar n={0} of={1} c="#b8432f" />, null)}
       {cell(
         "Earned YTD",
         need && !e.cents ? link("Add start months", toEarned) : `${usd(e.cents)}${need ? " or more" : ""}`,
         <Bar n={e.cents} of={n.most} c="#7f938b" />,
         need ? (
           <>
-            {e.cents > 0 ? link(need === 1 ? "1 client needs a start month" : `${need} clients need a start month`, toEarned) : need === 1 ? "1 client needs one" : `${need} clients need one`}
+            {e.cents > 0 ? link(need === 1 ? "Add 1 start month" : `Add ${need} start months`, toEarned) : need === 1 ? "For 1 client" : `For ${need} clients`}
             {last && <span>{last}</span>}
           </>
         ) : (
           <>
-            Since January 1. {link("Add income", toEarned)}
+            {link("See by month", toEarned)}
             {last && <span>{last}</span>}
           </>
         ),
@@ -320,7 +320,7 @@ function Clients({ sel, open }: { sel?: string; open: (id: string) => void }) {
       id: d.id,
       face: d.face,
       pays: d.cents ? `${d.amount}${d.once ? " once" : " a month"}` : null,
-      stand: d.saidYes ? "Said yes, not signed" : `Proposal${/, (.+)$/.exec(d.words)?.[1] ? `, ${/, ([^,]+)$/.exec(d.words)![1]}` : ""}`,
+      stand: d.saidYes ? "Said yes" : "Proposal",
       hot: false,
       next: d.cents ? { label: "Draft check-in", go: () => openDeal(d.id, "followUp") } : { label: "Add a price", go: () => openDeal(d.id) },
       open: () => openDeal(d.id),
@@ -330,7 +330,7 @@ function Clients({ sel, open }: { sel?: string; open: (id: string) => void }) {
   const blank = (page.uncounted?.deals ?? []).map((d): Line => {
     const x = page.source.deals.find((y) => y.id === d.id);
     const go = () => missing(page, d.id, openDeal);
-    return { id: d.id, face: d.face, pays: x?.cents ? `${usd(x.cents)}${x.once ? " once" : " a month"}` : null, stand: "Proposal, not counted yet", hot: true, next: { label: x?.cents ? ADD_START : ADD_PRICE, go }, open: () => openDeal(d.id) };
+    return { id: d.id, face: d.face, pays: x?.cents ? `${usd(x.cents)}${x.once ? " once" : " a month"}` : null, stand: "Proposal", hot: true, next: { label: x?.cents ? ADD_START : ADD_PRICE, go }, open: () => openDeal(d.id) };
   });
   const need = page.needPay.map((s, i): Line => ({ id: `need:${s.id}`, face: s.face, pays: null, stand: s.line ?? "No pay on file yet", hot: false, next: { label: "Add pay", go: () => go({ k: "pay", ids: [...page.needPay.slice(i), ...page.needPay.slice(0, i)].map((x) => x.id), n: 0 }) }, open: () => go({ k: "pay", ids: [s.id], n: 0 }) }));
   const rows = [...hot.map(ofClient), ...rest.filter((c) => c.type !== "Project").map(ofClient), ...deals, ...blank, ...rest.filter((c) => c.type === "Project").map(ofClient), ...need];
@@ -550,7 +550,7 @@ function MonthSide({ month, close, client, deal }: { month: string; close?: () =
         [c.committed, "signed", "Signed"],
         [c.forecast - signs, "stay", "If they stay"],
         [signs, "sign", "If they sign"],
-        [c.once, "once", "Once, not in the total"],
+        [c.once, "once", "One time"],
       ] as const
     )
       .filter(([v]) => v > 0)

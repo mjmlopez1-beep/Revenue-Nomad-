@@ -253,6 +253,8 @@ function sourceOf(h: Here): Seen {
       hide: entries.filter((e) => hide.has(e.id) && P.isOpen(e.stage)).map((e) => e.id),
       hidden: proposals.filter((d) => hide.has(d.id)),
       ...(book.before ? { before: book.before } : {}),
+      ...(book.got ? { got: book.got } : {}),
+      ...(book.payers ? { payers: book.payers } : {}),
       goal: book.goal ?? [],
       suggestions: offers.map((o) => omit(o, "companyId", "seatId")),
       later: Object.fromEntries(Object.entries(book.later ?? {}).filter(([, day]) => day > today)),
@@ -324,6 +326,8 @@ function partsOf(b: MoneyBook): Map<string, unknown> {
   for (const k of b.not ?? []) out.set(`n:${k}`, true);
   for (const k of b.hide ?? []) out.set(`h:${k}`, true);
   for (const [k, v] of Object.entries(b.before ?? {})) out.set(`b:${k}`, v);
+  for (const [k, v] of Object.entries(b.got ?? {})) out.set(`e:${k}`, v);
+  for (const p of b.payers ?? []) out.set(`p:${p.id}`, p);
   for (const [k, v] of Object.entries(b.agreed ?? {})) out.set(`a:${k}`, v);
   return out;
 }
@@ -363,10 +367,11 @@ function putBack(b: MoneyBook, p: Part): void {
   else if (p.k.startsWith("l:")) b.later = into(b.later);
   else if (p.k.startsWith("a:")) b.agreed = into(b.agreed);
   else if (p.k.startsWith("b:")) b.before = into(b.before);
+  else if (p.k.startsWith("e:")) b.got = into(b.got);
   else if (p.k.startsWith("h:")) b.hide = p.was === null ? (b.hide ?? []).filter((x) => x !== id) : [...(b.hide ?? []), id];
   else if (p.k.startsWith("n:")) b.not = p.was === null ? (b.not ?? []).filter((x) => x !== id) : [...(b.not ?? []), id];
   else {
-    const list = (p.k.startsWith("c:") ? b.clients : (b.drafts ??= [])) as { id: string }[];
+    const list = (p.k.startsWith("c:") ? b.clients : p.k.startsWith("p:") ? (b.payers ??= []) : (b.drafts ??= [])) as { id: string }[];
     const at = list.findIndex((x) => x.id === id);
     if (p.was === null) at >= 0 && list.splice(at, 1);
     else if (at >= 0) list[at] = p.was as { id: string };
@@ -383,8 +388,8 @@ function tidied(b: MoneyBook, entries: readonly P.PipelineEntry[], today: string
   if (b.hide) b.hide = b.hide.filter((id) => entries.some((e) => e.id === id && P.isOpen(e.stage)));
   if (b.taps) b.taps = b.taps.filter((t) => nowMs - Date.parse(t.at) < UNDO_MS).slice(-TAPS_KEPT);
   if (b.keys) b.keys = b.keys.filter((t) => nowMs - Date.parse(t.at) < KEY_MS).slice(-KEYS_KEPT);
-  for (const k of ["goal", "drafts", "not", "hide", "taps", "keys"] as const) if (!b[k]?.length) delete b[k];
-  for (const k of ["later", "before"] as const) if (!Object.keys(b[k] ?? {}).length) delete b[k];
+  for (const k of ["goal", "drafts", "not", "hide", "taps", "keys", "payers"] as const) if (!b[k]?.length) delete b[k];
+  for (const k of ["later", "before", "got"] as const) if (!Object.keys(b[k] ?? {}).length) delete b[k];
   return b;
 }
 /** An Undo past its minutes holds a copy of a client, a draft past its days a client's own words, and a signature that was taken back its agreement. None of them is kept. */
@@ -514,8 +519,10 @@ function tapIn(seed: Seed, d: State, me: Member, op: MoneyOp, key: string | null
   if (NAMING.has(op.op) && !T.testAccountIds(seed.members, d).has(me.id)) {
     const was = new Map(book.clients.map((c) => [c.id, c]));
     const typed = next.clients.filter((c) => !c.companyId && c.name !== LOCKED && ((w) => !w || w.name !== c.name || w.site !== c.site)(was.get(c.id)));
+    const paid = new Set((book.payers ?? []).map((p) => p.id));
+    const all = [...typed, ...(next.payers ?? []).filter((p) => !paid.has(p.id))];
     // One day's limit for every place a member names a client (lib/cases/named.ts): this one, a case study, and the facts they add.
-    tallyNamed(d, me.id, T.nameCompanies(seed, d, me.id, typed.map((c) => ({ name: c.name, ...(c.site ? { site: c.site } : {}) })), nowMs, namedToday(d, me.id, nowMs)), nowMs);
+    tallyNamed(d, me.id, T.nameCompanies(seed, d, me.id, all.map((c) => ({ name: c.name, ...(c.site ? { site: c.site } : {}) })), nowMs, namedToday(d, me.id, nowMs)), nowMs);
   }
 
   const parts = changesOf(book, next);
@@ -613,6 +620,8 @@ function keptOf(h: Here, seen: Seen, now: MoneySource, op: MoneyOp): MoneyBook {
     not: [...not],
     hide: now.hide ?? [],
     before: now.before ?? {},
+    got: now.got ?? {},
+    payers: now.payers ?? [],
   };
 }
 
@@ -698,7 +707,7 @@ function asked(raw: Record<string, unknown>, merlin: Merlin): MoneyOp {
     const on = id ? merlin.face(id) : null;
     return on ? { ...x, name: on.name, ...(on.site ? { site: on.site } : {}), company: on.company } : x;
   };
-  if (op.op === "addClient") return known(op) as unknown as MoneyOp;
+  if (op.op === "addClient" || op.op === "addPayer") return known(op) as unknown as MoneyOp;
   if (op.op === "addClients") return { ...op, clients: Array.isArray(op.clients) ? op.clients.map(known) : [] } as unknown as MoneyOp;
   return op as unknown as MoneyOp;
 }
@@ -708,7 +717,7 @@ function putAway(d: State, memberId: string, later: Record<string, string>, toda
   b.later = { ...b.later, ...later };
 }
 /** Taps that name a client: the companies on file are looked up by name and website. */
-const NAMING = new Set<unknown>(["addClient", "addClients", "rename", "keepDraft"]);
+const NAMING = new Set<unknown>(["addClient", "addClients", "rename", "keepDraft", "addPayer"]);
 /** A tap is a few levels deep. One with a thousand would run every reader out of room, so nothing of it is read. */
 const tooDeep = (v: unknown, left = 12): boolean => !!v && typeof v === "object" && (left === 0 || Object.values(v).some((x) => tooDeep(x, left - 1)));
 

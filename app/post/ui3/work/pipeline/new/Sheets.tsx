@@ -92,7 +92,7 @@ function Money({ amount, set, once, setOnce, label }: { amount: string; set: (v:
     <div className="pn-two">
       <DollarsIn label={label} value={amount} set={set} />
       <Seg
-        label="Paid each month, or once"
+        label="Paid each month or once"
         items={[
           { k: "month", t: "A month" },
           { k: "once", t: "Once" },
@@ -163,7 +163,7 @@ function useSmall(go: () => void) {
           <div className="pn-pair">
             <Big onClick={() => (setFine(asked), go())}>Yes, {dollars(asked)}</Big>
             <Big soft onClick={(e) => (setAsked(null), e.currentTarget.closest(".pn-bottom")?.querySelector<HTMLInputElement>(".pn-money input")?.focus())}>
-              No, change it
+              Change it
             </Big>
           </div>
         </div>
@@ -229,7 +229,7 @@ function Terms({ r, list }: { r: PipelineRec; list: boolean }) {
       )}
       {total !== null && (
         <p className="pn-sum">
-          <span>{h.money ? "If they sign, next 12 months" : "Adds up to"}</span>
+          <span>{h.money ? "Next 12 months if they sign" : "Adds up to"}</span>
           <span>{dollars(total)}</span>
         </p>
       )}
@@ -349,7 +349,7 @@ function Seat({ r }: { r: PipelineRec }) {
   const host = useHost();
   const list = pitchesFor(host.c.me.function);
   const had = r.pitch ?? mySeat(host) ?? "";
-  const { h, v, put, err, busy, run, lacks } = useForm<{ on: string | null; own: string }>(`${r.id}:seat`, list.includes(had) ? { on: had, own: "" } : { on: null, own: had }, { needs: (d) => [!(d.on ?? d.own.trim()) && "Pick a seat, or type yours."] });
+  const { h, v, put, err, busy, run, lacks } = useForm<{ on: string | null; own: string }>(`${r.id}:seat`, list.includes(had) ? { on: had, own: "" } : { on: null, own: had }, { needs: (d) => [!(d.on ?? d.own.trim()) && "Pick or type a seat."] });
   const [was] = useState(r.pitch ?? null);
   const pitch = v.on ?? v.own.trim();
   const save = async () => {
@@ -392,7 +392,7 @@ function Note({ r, note, call, text: had }: { r: PipelineRec; note: string | nul
   };
   return (
     <>
-      <WordsIn focus label="Your note" placeholder="What to remember, seen only by you" value={text} max={PIPELINE_LIMITS.noteChars} set={(t) => put({ text: t })} />
+      <WordsIn focus label="Your note" placeholder="What to remember" value={text} max={PIPELINE_LIMITS.noteChars} set={(t) => put({ text: t })} />
       <Dock>
         <Say>{err}</Say>
         <div className="pn-pair">

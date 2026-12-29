@@ -1536,7 +1536,7 @@ export function setTerms(e: PipelineEntry, t: DealTerms, nowMs: number, today: s
 export function termsWords(e: Pick<PipelineEntry, "value" | "once" | "start" | "months">, today: string): string | null {
   const price = e.once ? `${money(e.once)} once` : e.value ? monthWords(e.value.amount) : null;
   if (!price) return null;
-  return `${price}${e.start ? ` from ${monthLong(e.start, today)}` : ""}${e.once ? "" : e.months ? `, for ${e.months === 1 ? "1 month" : `${e.months} months`}` : e.start ? ", ongoing" : ""}`;
+  return `${price}${e.start ? ` from ${monthLong(e.start, today)}` : ""}${!e.once && e.months ? ` for ${e.months === 1 ? "1 month" : `${e.months} months`}` : ""}`;
 }
 
 /** Move a deal forward because of something the member said (a call, a booked call), never back, and say it as their own move. */

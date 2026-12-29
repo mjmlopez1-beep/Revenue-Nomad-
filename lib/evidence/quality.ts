@@ -71,4 +71,4 @@ export const caseReady = (c: CaseLike) => c.status === "ready" && caseHasContent
 export const shownStatus = (c: CaseLike): "ready" | "draft" => (caseReady(c) ? "ready" : "draft");
 
 /** Said when a member asks for Ready on a case without real words in it. */
-export const NEEDS_WORDS = "Write the problem and what you did in a full sentence each. Then the case is ready.";
+export const NEEDS_WORDS = "Write the problem and what you did in full sentences.";

@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 const COOKIE = "rn_table";
 const MAX_BODY = 64 * 1024;
 const NO_STORE = { "cache-control": "no-store" };
-const SLOW = "That's a lot in one minute. Give it a moment, then try again.";
+const SLOW = "That's a lot in one minute. Try again in a minute.";
 const origin = (req: NextRequest) =>
   process.env.RN_PUBLIC_URL?.replace(/\/$/, "") ||
   `${req.headers.get("x-forwarded-proto") ?? req.nextUrl.protocol.replace(":", "")}://${req.headers.get("x-forwarded-host") ?? req.headers.get("host")}`;
@@ -71,9 +71,9 @@ export const POST = guarded(async (req: NextRequest) => {
   if (!me) return err("You're signed out. Sign in again to work on your Evidence Bank.", 401);
   if (soonFor("evidence", me.email)) return err(soonRefusal("evidence"), SOON_STATUS);
   if (limited(`ev-post:${me.id}`, 120, 60_000)) return err(SLOW, 429);
-  if (Number(req.headers.get("content-length") ?? 0) > MAX_BODY) return err("That's too much to save at once. Shorten it, then try again.", 413);
+  if (Number(req.headers.get("content-length") ?? 0) > MAX_BODY) return err("That's too much to save at once. Try a shorter text.", 413);
   const text = await req.text();
-  if (text.length > MAX_BODY) return err("That's too much to save at once. Shorten it, then try again.", 413);
+  if (text.length > MAX_BODY) return err("That's too much to save at once. Try a shorter text.", 413);
   let b: Record<string, unknown>;
   try {
     b = parseOwn(text);
@@ -100,13 +100,13 @@ export const POST = guarded(async (req: NextRequest) => {
     case "suggestTags":
       return answer(() => suggestFor(token, b.text, o));
     case "write":
-      if (limited(`ev-write:${me.id}`, 12, 60 * 60_000)) return err("That's a lot of cases written at once. Give it a few minutes, then try again.", 429);
+      if (limited(`ev-write:${me.id}`, 12, 60 * 60_000)) return err("That's a lot of cases written at once. Try again in a few minutes.", 429);
       return answer(() => writeCase(token, b.id, { paste: b.paste, agree: b.agree }, o));
     case "drafted":
       return answer(() => noteDrafted(token, { caseIds: b.caseIds, companyId: b.companyId }));
     case "readRn":
       if (!pulseCaseOn()) return err("That didn't go through. Refresh the page and try again.");
-      if (limited(`ev-rn:${me.id}`, 6, 60 * 60_000)) return err("Merlin read your profile a few times already, so try again in an hour.", 429);
+      if (limited(`ev-rn:${me.id}`, 6, 60 * 60_000)) return err("Merlin can read your profile again in an hour.", 429);
       return answer(() => readFromRn(token, o));
     default:
       return err("That didn't go through. Refresh the page and try again.");

@@ -7,7 +7,7 @@
 import { POD_BEFORE, POD_SEES } from "@/lib/pods/core";
 import { GRANOLA } from "@/lib/externalSteps";
 import { visitorsInPolicy, visitorsServices } from "@/lib/policy/visitors";
-import { ASSISTANT, FIRECRAWL_PEOPLE, PEOPLE, PULSE_MAIL, brandLine, caseLink, evidenceMore, fathomGets, granolaGets, lookMore, said, comingRows, factsRead, POD_DOES, chatgptLess, MONEY_WHEN, CASES_WHEN, CLIENTS_ADDED, EVIDENCE, FIND_KEEPS, MONEY_SETUP } from "@/lib/policy/uses";
+import { ASSISTANT, FIRECRAWL_PEOPLE, PEOPLE, PULSE_MAIL, brandLine, caseLink, evidenceMore, fathomGets, granolaGets, lookMore, said, comingRows, factsRead, POD_DOES, chatgptLess, MONEY_WHEN, CASES_WHEN, CASE_PAGE_WHEN, CLIENTS_ADDED, EVIDENCE, FIND_KEEPS, MONEY_SETUP } from "@/lib/policy/uses";
 import { SELLS2_SAYS } from "@/lib/sells2/start";
 import { Brand } from "../ui/shared";
 import { DISCLOSURE_LONG, disclosureText, signedDisclosureText } from "@/lib/close/types";
@@ -408,10 +408,10 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
               your Fractionals card only when you put it there.
             </p>
             <p className="cl-p">
-              On Pro you can send someone a link to a case. {EVIDENCE.client} {CASES_WHEN}
+              On Pro you can send someone a link to a case. {EVIDENCE.client}
             </p>
             <ul className="df-bullets">
-              {[...caseLink, ...evidenceMore(S), ...(S.pulse ? [`For the person who gets a weekly update: ${PULSE_MAIL}`] : [])].map((x) => (
+              {[...caseLink, CASE_PAGE_WHEN, ...evidenceMore(S), CASES_WHEN, ...(S.pulse ? [`For the person who gets a weekly update: ${PULSE_MAIL}`] : [])].map((x) => (
                 <li key={x}>{x}</li>
               ))}
             </ul>

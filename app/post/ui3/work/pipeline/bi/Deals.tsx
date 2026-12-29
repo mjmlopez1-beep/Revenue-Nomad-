@@ -375,7 +375,7 @@ const Reopen = ({ r }: { r: PipelineRec }) => {
 function Lost({ rows }: { rows: ReturnType<typeof lostRows> }) {
   const h = useHost();
   const [shown, more] = useSome(rows);
-  if (!rows.length) return <None><h2>A deal you lose comes here, with a day to try again.</h2></None>; // prettier-ignore
+  if (!rows.length) return <None><h2>Lost deals come here.</h2></None>; // prettier-ignore
   return (
     <Table label="Lost deals" cols={["Company", "Why it ended", "Got to", "Try again", <span key="r" className="w-sr">Reopen</span>]} foot={more}>
       {shown.map((v) => (

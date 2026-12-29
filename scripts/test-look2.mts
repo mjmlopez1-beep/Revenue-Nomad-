@@ -510,7 +510,7 @@ try {
         await s.evaluate(() => { document.execCommand = () => true; });
         await box.getByRole("button", { name: "Try again" }).click();
         await box.waitFor({ state: "detached" });
-        await s.locator(".toast", { hasText: "Copied, now paste it on your website." }).first().waitFor();
+        await s.locator(".toast", { hasText: "The line is copied." }).first().waitFor();
         check(`and once it copies at ${w}, the box goes and it says so`, true);
         await s.evaluate(() => { document.execCommand = () => false; });
         await s.locator(".toast").first().waitFor({ state: "detached" });
@@ -528,11 +528,11 @@ try {
     check("Escape closes the list with the focus on its own button", (await picker.getAttribute("aria-expanded")) === "false" && !(await put.locator(".l2-every").isVisible()) && (await picker.evaluate((e) => e === document.activeElement)));
     await picker.click();
     await put.getByRole("button", { name: "Lovable" }).click();
-    check("a website built by chatting: copy the request, paste it there, publish", (await put.getByRole("button", { name: "Copy the request" }).isVisible()) && (await put.locator("[data-look-steps=lovable] li").nth(2).innerText()) === "Click Publish, then Publish changes.");
+    check("a website built by chatting: copy the request, paste it there, publish", (await put.getByRole("button", { name: "Copy the request" }).isVisible()) && (await put.locator("[data-look-steps=lovable] li").nth(3).innerText()) === "Click Publish and then Publish changes.");
     await shot(s, "setup-lovable", w);
     await picker.click();
     await put.locator(".l2-every").getByRole("button", { name: "WordPress" }).click();
-    check("WordPress: its own steps, 4 at most, the last one to open the website once", (await put.locator("[data-look-steps=wordpress] li").count()) === 4 && (await put.locator("li").last().innerText()) === "Open your website once, and Merlin will say when the line works." && (await picker.innerText()).trim() === "WordPress" && !(await put.locator(".l2-every").isVisible()));
+    check("WordPress: its own steps, one statement each, the last one to open the website", (await put.locator("[data-look-steps=wordpress] li").count()) === 5 && (await put.locator("li").last().innerText()) === "Open your website to check it works." && (await picker.innerText()).trim() === "WordPress" && !(await put.locator(".l2-every").isVisible()));
     if (w >= 1100) {
       const last = await put.locator("li").last().evaluate((e) => e.getBoundingClientRect().bottom);
       check(`all of WordPress's steps are on the screen at ${w} by 900, with no scrolling`, last < 900 && (await s.locator(".l2-set > :first-child").evaluate((e) => e.getBoundingClientRect().top)) > 0, last);
@@ -543,7 +543,7 @@ try {
     check("Something else: paste it just before </head>, then publish", /just before <\/head>/.test(await put.locator("[data-look-steps=else]").innerText()) && /Publish your website\./.test(await put.locator("[data-look-steps=else]").innerText()));
     await shot(s, "setup-else", w);
     await put.getByRole("button", { name: "Line not working?" }).click();
-    check("the plain line and the security policy are one tap away, at the end of the steps", (await put.getByRole("button", { name: "Copy the plain line" }).isVisible()) && /content security policy, allow /.test(await put.innerText()) && (await put.innerText()).includes("Open your website for 5 seconds in a browser that allows tracking."));
+    check("the plain line and the security policy are one tap away, at the end of the steps", (await put.getByRole("button", { name: "Copy the plain line" }).isVisible()) && /for scripts and connections if your website has a content security policy/.test(await put.innerText()) && (await put.innerText()).includes("Open your website for 5 seconds in a browser that allows tracking."));
     await put.getByRole("button", { name: "Line not working?" }).click();
     await put.getByRole("button", { name: "Privacy recommendation" }).click();
     check("the recommendation opens to what to do, the statement and its button", /Add this statement to your privacy page\.\s+This website uses Merlin to see which companies visit, /.test(await put.innerText()) && !/if you have one/.test(await put.innerText()) && (await put.getByRole("button", { name: "Copy the statement" }).isVisible()));

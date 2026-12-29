@@ -70,7 +70,7 @@ function linesOf(page: MoneyPage): { client: Line[]; deal: Line[]; sum: (k: "cli
     const steady = client ? [...of((c) => c.committed, "signed"), ...of((c) => c.forecast - (c.signs ?? 0), "stay")] : of((c) => c.forecast, "sign");
     put(client ? "client" : "deal", r.id, name, steady);
     if (client) put("deal", `${r.id}:sign`, name, of((c) => c.signs ?? 0, "sign"));
-    put(client ? "client" : "deal", `${r.id}:once`, steady.length ? `${name}, once` : name, of((c) => c.once, "once", !client));
+    put(client ? "client" : "deal", `${r.id}:once`, steady.length ? `${name} project` : name, of((c) => c.once, "once", !client));
   }
   return {
     client: out.client.map((x) => x.line),
@@ -85,13 +85,13 @@ const fit = (t: string, px: number, room: number) => (wide(t, px) <= room ? t : 
 /** What one month comes to, in one sentence after another. */
 export function monthWords(page: MoneyPage, i: number): string {
   const m = page.months[i];
-  const part = [m.committed && `${usd(m.committed)} signed`, m.renewals && `${usd(m.renewals)} if they stay`].filter(Boolean).join(", ");
+  const part = [m.committed && `${usd(m.committed)} signed`, m.renewals && `${usd(m.renewals)} if they stay`].filter(Boolean).join(". ");
   const by = shortOf(m);
   return [
     `${m.name} ${m.year}: ${usd(m.best)} best case.`,
     part && `${part}.`,
     m.pipeline ? `${usd(m.pipeline)} more if they sign.` : "",
-    m.once || m.onceMaybe ? `${usd(m.once + m.onceMaybe)} once, not in the total.` : "",
+    m.once || m.onceMaybe ? `${usd(m.once + m.onceMaybe)} once.` : "",
     m.goal === null ? "" : by ? `${usd(by)} short of ${usd(m.goal)}.` : `Reaches ${usd(m.goal)}.`,
   ]
     .filter(Boolean)
@@ -186,7 +186,7 @@ export function BiChart({ page, start, goal = true, sel, onMonth, onAdd }: { pag
     const [x, by, bw] = [X(b.a) + 2, barY(top), Math.max(3, X(b.z) - X(b.a) - 4)];
     const dash = b.tone === "sign" || b.maybe;
     const lift = inks(key) || (up?.month !== undefined && b.a <= up.month && up.month < b.z);
-    const say = b.tone === "all" ? "a month" : b.maybe ? "once, if they sign" : SAYS[b.tone];
+    const say = b.tone === "all" ? "a month" : b.maybe ? "once if they sign" : SAYS[b.tone];
     const t = [`${usd(b.cents)} ${say}`, usd(b.cents)].find((s) => wide(s, 13) + 20 <= bw);
     // One month is too narrow for a project's price: it stands beside its block.
     const out = !t && !small && b.tone === "once" ? `${usd(b.cents)} ${say}` : null;
@@ -337,7 +337,7 @@ export function BiChart({ page, start, goal = true, sel, onMonth, onAdd }: { pag
                 {gaps.map(pill)}
                 {!gaps.length && !small && (
                   <text x={X(0) + 14} y={barY(gapY) + 18} fontSize="13" fontWeight="600" fill="#0e6b4f">
-                    None. Every month reaches your goal.
+                    Every month reaches your goal
                   </text>
                 )}
               </g>

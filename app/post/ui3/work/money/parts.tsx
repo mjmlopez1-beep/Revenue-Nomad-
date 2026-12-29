@@ -144,7 +144,7 @@ export const replacesOf = (x: { replaces?: { words: string } | null } | null | u
 /** A new agreement with a client on the list takes the place of what they pay now, from its first month on. Or it is work on top of it. */
 export const Instead = ({ words, extra, set }: { words: string; extra: boolean; set: (extra: boolean) => void }) => (
   <Choices
-    label="In place of what they pay now, or on top of it"
+    label="Replace or add"
     cols="long"
     items={[
       { k: "no", label: words },

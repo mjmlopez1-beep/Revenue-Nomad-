@@ -257,10 +257,10 @@ export function CaseForm({
             </span>
           </Field>
           <Field label="The problem when you got there" hint={blankNote(problem)} wide>
-            <textarea className="input" rows={2} value={problem} maxLength={1500} onChange={(e) => setProblem(e.target.value)} placeholder="Four reps sold four different ways, and the forecast missed every quarter." />
+            <textarea className="input" rows={2} value={problem} maxLength={1500} onChange={(e) => setProblem(e.target.value)} placeholder="The forecast missed every quarter." />
           </Field>
           <Field label="What you did" hint={blankNote(did)} wide>
-            <textarea className="input" rows={2} value={did} maxLength={1500} onChange={(e) => setDid(e.target.value)} placeholder="Set one sales process, a weekly forecast call, and the first playbook." />
+            <textarea className="input" rows={2} value={did} maxLength={1500} onChange={(e) => setDid(e.target.value)} placeholder="Wrote the first sales playbook." />
           </Field>
           <Field label="The result, with numbers" hint={blankNote(numbers) ?? "Only numbers you can stand behind. Before and after reads best."} wide>
             <textarea className="input" rows={2} value={numbers} maxLength={1500} onChange={(e) => setNumbers(e.target.value)} placeholder="Win rate went from 22% to 31%. Sales cycle went from 94 days to 61 days." />

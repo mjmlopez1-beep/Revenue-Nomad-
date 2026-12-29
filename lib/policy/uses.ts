@@ -86,7 +86,7 @@ export const OWN_EMAIL =
 
 /** lib/rnlink: what the lookup keeps. 1.10 said Merlin does not take the availability; it does (lib/rnlink/index.ts, kept for them alone). */
 export const RN_LOOKUP =
-  "Your Revenue Nomad profile. During set-up, and when you visit later, Merlin looks for your Revenue Nomad profile with the email you sign in with. The lookup happens before you tap anything, and sends only that email address, to Revenue Nomad's own service. The address of a Google account you connect is never sent to Revenue Nomad. When there is a profile, Merlin keeps a copy of what it uses from the answer, even before you use it: your past clients with your role and dates there, your function, your one line, your industries, your hourly rate, your availability, your badge and score, how many reviews you have, and the link to your profile page. If you build case studies from the profile, Merlin also keeps a scrambled mark for each client and job it read, so a case study you removed does not come back. The marks stay when the copy is deleted. Once Revenue Nomad turns on Use my profile, the copy also holds your results at each client and your ideal client. When there is none, Merlin keeps that answer. It asks again when you visit, at most about once a week unless you ask sooner. When it finds your profile again, the new copy replaces the old one. In this lookup Merlin does not take your name, location, photo or the words of your reviews. If you add nothing from it, Merlin deletes the copy 30 days after the last lookup. If you do, the copy stays until your account's data is deleted.";
+  "Your Revenue Nomad profile. During set-up, and when you visit later, Merlin looks for your Revenue Nomad profile with the email you sign in with. The lookup happens before you tap anything, and sends only that email address, to Revenue Nomad's own service. The address of a Google account you connect is never sent to Revenue Nomad. When there is a profile, Merlin keeps a copy of what it uses from the answer, even before you use it: your past clients with your role and dates there, your function, your one line, your industries, your hourly rate, your availability, your badge and score, how many reviews you have, and the link to your profile page. If you build case studies from the profile, Merlin also keeps a scrambled mark for each client and job it read, so a case study you removed does not come back. The marks stay when the copy is deleted. The number of reviews and the marks start once Evidence Bank has Build from my profile. Once Revenue Nomad turns on Use my profile, the copy also holds your results at each client and your ideal client. When there is none, Merlin keeps that answer. It asks again when you visit, at most about once a week unless you ask sooner. When it finds your profile again, the new copy replaces the old one. In this lookup Merlin does not take your name, location, photo or the words of your reviews. If you add nothing from it, Merlin deletes the copy 30 days after the last lookup. If you do, the copy stays until your account's data is deleted.";
 
 export const EVIDENCE = {
   /** lib/evidence/store.ts. */
@@ -102,11 +102,14 @@ export const caseLink: readonly string[] = [
   "When it is opened, Merlin tells you with the name you typed, such as \"Dana opened your case study\". Merlin knows the link, not the person: a link passed on is opened by someone else.",
   "The page and its PDF show your name, title, headshot and an email address: the one you sign in with, unless you type another. The Talk button opens your booking page if you gave one, or an email to you. The page can show a review that a client left on your public Revenue Nomad profile, with the reviewer's name and title.",
 ];
-/** Beside them: the two-page case studies (RN_CASES) are in 1.12 before a member has them. True with the switch off and on. */
-export const CASES_WHEN = "The newer parts of a case study start once Evidence Bank has them: the client's logo and color, the PDF, the Talk button, the time on each part and Build from my profile.";
+/** The two-page case studies (RN_CASES) are in 1.12 before a member has them: this beside what Evidence Bank keeps, CASE_PAGE_WHEN beside what a page shows. True with the switch off and on. */
+export const CASES_WHEN = "The newer parts of a case study start once Evidence Bank has them: the client's logo and color, and Build from my profile.";
+/** Before it, Hide the client's name works on the one link it is turned on for (lib/caseShare). */
+export const CASE_PAGE_WHEN =
+  "These parts start once Evidence Bank has them: the client's logo and color, hiding the client everywhere at once, the PDF, the email on the page, the Talk button and the time on each part. Until then, Hide the client's name hides the client on the one link you turn it on for.";
 /** A client a member typed (lib/table.ts nameCompanies). */
 export const CLIENTS_ADDED =
-  "When you add a client in Money or finish a case study, a company Merlin does not have yet is added for every member to see, by its name and website only. Nothing says who added it or that they are your client. A client whose name you hid in a case study is not added. A company already added stays if you remove the client, hide the name later or close your account.";
+  "Once Merlin adds companies from Money and case studies, it works like this. When you add a client in Money or finish a case study, a company Merlin does not have yet is added for every member to see, by its name and website only. Nothing says who added it or that they are your client. A client whose name you hid in a case study is not added. A company already added stays if you remove the client, hide the name later or close your account.";
 
 /** The new Evidence Bank's words, each with its own switch. */
 export const evidenceMore = (s: Said): string[] => [
@@ -204,14 +207,14 @@ export const MONEY_WHEN = "This starts once Money is on Your pipeline.";
 export const DEAL_WHEN = "More people on a deal, call notes, reminders and prices start once Your pipeline has them.";
 
 /** Claude or ChatGPT setting Money up for a member. */
-export const MONEY_SETUP = "If you ask Claude or ChatGPT to set up Money, the clients, prices and dates it sends are kept for you alone, and count only after you check them.";
+export const MONEY_SETUP = "If you ask Claude or ChatGPT to set up Money, the clients, prices, dates and monthly amounts it sends are kept for you alone, and count only after you check them.";
 /** Find who I know (RN_FINDWHO; lib/google/find.ts there): when the calendar is read, and what a look leaves. */
 export const CALENDAR_READ =
   "Merlin reads the past 24 months and the next 30 days of your calendar, and reads again about once a day while you stay connected; if you connected with Find who I know, it reads again only when you ask until you choose who to keep.";
 export const FIND_KEEPS =
   "When you use Find who I know, Merlin holds the people it found for you alone for up to 30 days, or until you choose Keep or Not now. It then keeps the people you picked. For the others it keeps only a code that stops them from coming back, unless their company becomes an open deal in your pipeline.";
 /** Beside a signed proposal and its audit trail. */
-export const SIGNED_HIDDEN = "If you hide a client later, the page of a proposal you sent stops naming them. The signed copy does not change.";
+export const SIGNED_HIDDEN = "If you hide a client later, the page of a proposal you sent stops naming them. The signed copy does not change. This starts once Evidence Bank can hide a client everywhere at once.";
 /** What we record from January 1, 2027, whoever joined when. The switch and the day: lib/policy/steps.ts. */
 export const STEPS_ALL = (day: string): string => `From ${day}, Merlin records the steps every member takes, unless they turn it off in Settings. Turning it off deletes them.`;
 
@@ -280,8 +283,8 @@ export const lookMore = (s: Said): string[] => [
 /** What 1.12 changed, in short, under "Changes to this policy". */
 export const changes112 = (day: string): string[] => [
   `The steps you take in Merlin. ${STEPS_ALL(day)}`,
-  "Your case studies: clients are named unless you hide them, what a page shows, and what a link records.",
-  "Clients you add in Money or name on a finished case study: a company new to Merlin is added, by name and website only.",
+  "Your case studies: clients are named unless you hide them, what a page shows, and what a link records. The newer parts start once Evidence Bank has them.",
+  "Clients you add in Money or name on a finished case study: once Merlin does this, a company new to it is added, by name and website only.",
   "Find who I know: what Merlin holds, for how long, and what it keeps of people you didn't pick.",
   "What Claude or ChatGPT can read on a deal and in your case studies, and Money set up with either.",
   "How you hear of a new version: it is posted on this page and in Settings, with the day it starts.",

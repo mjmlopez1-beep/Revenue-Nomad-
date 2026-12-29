@@ -114,7 +114,7 @@ function Example({ next, leave }: { next: () => void; leave: () => void }) {
       <header className="bi-hd">
         <div>
           <h1 tabIndex={-1}>Know months ahead when your income will drop.</h1>
-          <p>Merlin tells you what to add to your pipeline, and by when.</p>
+          <p>See what to add to your pipeline.</p>
         </div>
         <div className="bi-act">
           <Btn onClick={leave}>Not now</Btn>

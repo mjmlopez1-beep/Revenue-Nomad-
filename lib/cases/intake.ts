@@ -47,7 +47,7 @@ export function takeStudy(a: StudyArgs, dates: { start?: string; end?: string } 
       if (n.k.length > L.numLabel) n.k = label;
       if (!label || (!n.after && !n.change)) left.push(`results ${i + 1}: it needs a label and an after, or a change.`);
       else if (n.before.length > L.num || n.after.length > L.num) (left.push(`results ${i + 1}: a figure is ${L.num} characters at most.`), (n.k = ""));
-      else if (!src) left.push(`results ${i + 1}: kept, and Merlin asks the member where the figure comes from.`);
+      else if (!src) left.push(`results ${i + 1}: Merlin asks the member where the figure comes from.`);
       return n;
     });
     if (a.results.length > L.nums) left.push(`results: the first ${L.nums} are kept.`);
@@ -81,7 +81,7 @@ export function takeStudy(a: StudyArgs, dates: { start?: string; end?: string } 
   if (a.headline !== undefined) {
     const known = new Set([...(set.nums ?? []).flatMap((n) => digits(`${n.k} ${n.before} ${n.after} ${n.change ?? ""}`)), ...(set.chart?.points ?? []).flatMap((p) => digits(`${p.l} ${p.t}`))]);
     const odd = digits(a.headline).filter((d) => !known.has(d));
-    if (odd.length) left.push(`headline: ${odd.join(" and ")} ${odd.length === 1 ? "is" : "are"} not in results, so Merlin writes the headline.`);
+    if (odd.length) left.push(`headline: ${odd.join(" and ")} ${odd.length === 1 ? "is" : "are"} not in results. Merlin writes the headline.`);
     else Object.assign(set, cleanStudy({ head: a.headline }).set);
   }
   let quote: PageQuote | null = null;

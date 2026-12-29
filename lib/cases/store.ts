@@ -43,7 +43,7 @@ const base = (origin?: string) => (publicBase() ?? origin ?? "").replace(/\/$/, 
 const LOGO_KEEP = 33_000;
 const WEEK = 7 * 86_400_000;
 
-export const FREE_ONE = () => `Free members make one case study, and ${closeTierName()} makes more.`;
+export const FREE_ONE = () => `Free members make one case study. Make more on ${closeTierName()}.`;
 
 /* ---------- who may ---------- */
 
@@ -219,7 +219,7 @@ function putClient(seed: Seed, s: State, me: Member, c: EvidenceCase, raw: unkno
   const seats = caseParts.seatRecordsIn(seed, s, me.id);
   const seat = typeof o.seatId === "string" && o.seatId ? seats.find((x) => T.pubId(x.seatId) === o.seatId) : undefined;
   const typed = words(o.name, EVIDENCE_LIMITS.clientName);
-  if (!seat && !typed) throw new EvidenceProblem("Pick a client, or type their name or website.");
+  if (!seat && !typed) throw new EvidenceProblem("Pick a client or type their name.");
   const was = c.clientName;
   const auto = c.clientLabel === clientLabelOf(c) || c.clientLabel === "A client company";
   delete c.seatId;
@@ -485,7 +485,7 @@ export async function pdfOf(token: string | null, idRaw: unknown, o: { origin?: 
   const c = mineOf(s, me.id).find((x) => x.id === id);
   if (!c) throw new EvidenceProblem(NOT_YOURS, 404);
   gate(s, me.id, id, nowMs, o.origin);
-  if (!usable(c)) throw new EvidenceProblem("Finish this case study first. Then you can download it.", 409);
+  if (!usable(c)) throw new EvidenceProblem("Finish this case study to download it.", 409);
   const doc = paperFor(seed, s, me, c);
   const { drawPaper } = await import("./pdf");
   const bytes = await drawPaper(doc, { photo: s.profiles[me.id]?.picture?.kind === "photo" ? pngOf(o.photo) : null, logo: doc.logo ? pngOf(o.logo) : null });

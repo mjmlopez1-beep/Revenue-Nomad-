@@ -72,7 +72,9 @@ export default async function Page({ params }: { params: Promise<{ token: string
           }
         />
         <p className="ppw-note" data-view-note>
-          {TOLD_BY(p.from.first)}
+          {TOLD_BY(p.from.first)[0]}
+          <br />
+          {TOLD_BY(p.from.first)[1]}
         </p>
         <KitTracker token={token} />
       </main>

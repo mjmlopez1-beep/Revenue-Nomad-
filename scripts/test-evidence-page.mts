@@ -214,7 +214,7 @@ async function main() {
   check("coming back reads the bank again with the wizard or a form open too (Build this for me sits inside the wizard), once a return", !/const back = \(\) => [^\n]*(!editing|!wiz)/.test(ev) && /\[load\]\);/.test(ev.slice(ev.indexOf('addEventListener("visibilitychange", back)'))) && ev.includes("Date.now() - lastBack.current < 2000"));
 
   /* ----- the wizard ----- */
-  check("four steps in fractional words", M.WIZ_STEPS.map((s) => s.h).join(" | ") === "Pick a client you did great work for | What was the problem, and what did you do? | What changed? | Who can vouch for it?");
+  check("four steps in fractional words", M.WIZ_STEPS.map((s) => s.h).join(" | ") === "Pick a client you did great work for | What was the problem? What did you do? | What changed? | Who can vouch for it?");
   const blankA = { problem: "", did: "", numbers: "" };
   check("where a case study picks up: the work, then the result, then who can vouch", M.stepOf(null) === 0 && M.stepOf({ answers: blankA }) === 1 && M.stepOf({ answers: { ...blankA, problem: "x", did: "y" } }) === 2 && M.stepOf({ answers: { problem: "x", did: "y", numbers: "z" } }) === 3);
   const d1 = study("d1", { status: "draft", answers: { problem: "x", did: "y", numbers: "" }, outcomes: [] });

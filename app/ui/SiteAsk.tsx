@@ -1,14 +1,14 @@
 "use client";
 
 /**
- * "Website, so Merlin finds their logo": asked for a company Merlin has no website for, right where it was typed. It can be
+ * "Company website": asked for a company Merlin has no website for, right where it was typed. It can be
  * skipped. A likely one is offered by name and never filled in by itself: another company's logo is worse than a letter.
  */
 import { useId, useState } from "react";
 import { hostOf, likelySite } from "@/lib/companyDirectory";
 import "./siteAsk.css";
 
-export const SITE_ASK = "Website, so Merlin finds their logo";
+export const SITE_ASK = "Company website";
 export const SITE_SHAPE = "Type a website, like company.com.";
 
 /** `onSave` answers with a sentence when it was refused. `onDraft`: what is in the box, for a form that saves with its own button. */

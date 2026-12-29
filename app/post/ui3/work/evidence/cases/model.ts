@@ -9,7 +9,7 @@ import type { App } from "../../../../../onboard/connectApps";
 
 export type Me = CasesView["me"];
 /** The request, filled in for the member to send in their own app. */
-export const REQUEST = "Using Merlin, build my case studies from my past client work. Get the steps from Merlin first, and save each case study there as a draft.";
+export const REQUEST = "Build my case studies in Merlin from my past client work. Get the steps from Merlin first. Save each case study there as a draft.";
 export const openWith = (a: App) => `${a === "claude" ? CLAUDE_ASK : CHATGPT_ASK}${encodeURIComponent(REQUEST)}`;
 
 export const EMPTY: PaperIn & { fn: string; page: CaseStudy } = { clientNamed: false, clientName: "", clientSite: "", clientLabel: "A client company", title: "", role: "", fn: "", start: "", end: "", industry: "", revenue: "", size: "", answers: { problem: "", did: "", numbers: "" } as PaperIn["answers"], outcomes: [], took: "", page: {} };
@@ -30,7 +30,7 @@ export function lineOf(r: CaseRow): string {
   if (u.opened) return u.opened.asked ? `${u.opened.name} asked to talk` : `${u.opened.name} opened the link${u.opened.opens > 1 ? (u.opened.opens === 2 ? " twice" : ` ${u.opened.opens} times`) : ""}`;
   if (u.proposals) return `In ${n(u.proposals, "proposal")}`;
   if (u.drafts) return `In ${n(u.drafts, "draft")} this week`;
-  if (u.links) return `${n(u.links, "link")} made, not opened yet`;
+  if (u.links) return `${n(u.links, "link")} not opened yet`;
   return "Not sent yet";
 }
 

@@ -12,7 +12,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { addsWords, addWords, aimHead, aimNumbers, changesOf, CLOSE_RATE, examplePage, sharesOf, shortOf, standOf, startBy, toAdd, winTime } from "../lib/moneyAim";
 import { moneyPage } from "../lib/moneyPage";
-import type { MoneySource } from "../lib/moneyTypes";
+import { applyMoney } from "../lib/moneyBook";
+import type { MoneyOp, MoneySource } from "../lib/moneyTypes";
 import { lostHead, lostRows, needHead, openRows, reached, stagesOf } from "../lib/pipeBi";
 import type { PipelineRec } from "../lib/pipeline";
 import { BI_DAY, addBoard, addWon } from "./biWorld.mts";
@@ -73,14 +74,14 @@ const pageOf = (key: string, more: Partial<MoneySource> = {}) => moneyPage({ ...
   is("a hidden deal counts for nothing", (() => { const w = covered({ hidden: [offer("d", "Larkfield Energy", 6000, "2027-02")] }); return [say(w)[1], w.hidden.length]; })(), ["Add $18,000/mo to proposal pipeline by May 1", 1]);
   is("up to the next $500", toAdd({ months: [{ month: "2027-05" }] as never, rows: [] }, { k: "now", at: "2027-05", by: 450_100 }), { cents: 950_000, day: null });
   const later = own({ clients: [pay("a", "Coppervale Health", 8000, "2026-10-01", "2027-07-31"), pay("b", "Norwood Dental", 8000, "2026-10-01")], goal: goalOf(["2027-01", 17000]) });
-  is("a gap that grows later: both are said, and the mark is about the one a client won now can fill", say(later), ["You need $1,000 more a month, $9,000 from August.", "Add $2,000/mo to proposal pipeline"]);
+  is("a gap that grows later: the headline is about today, and the mark is about the one a client won now can fill", say(later), ["You need $1,000 more a month.", "Add $2,000/mo to proposal pipeline"]);
   is("a long amount has its short form", addWords({ cents: 123_456_700, day: "2027-05-01" }, DAY, true), "Add $1,234,567/mo");
 
   // February to July are over. That is never taken off what the other months are short.
   const over_ = own({ clients: [pay("a", "Coppervale Health", 24000, "2027-02-01", "2027-07-31"), pay("b", "Norwood Dental", 12500, "2027-08-01")], goal: goalOf(["2027-01", 20000]) });
   check("a month over the goal hides none under it", over_.months.some((m) => m.best > m.goal!) && aimNumbers(over_).gap!.cents === 2_000_000 + 5 * 750_000 && aimNumbers(over_).gap!.months === 6, aimNumbers(over_));
   is("the 12 months of December go into the next year", [pageOf("bi").months[0].month, pageOf("bi").months[11].month], ["2026-12", "2027-11"]);
-  is("what could change the plan", changesOf(p).map((c) => [c.face.short, c.line, c.button?.label]), [["Larkfield", "If they sign, $72,000 more in 12 months", "Draft check-in"], ["Norwood", "Can opt out until January 15", "Ask for 6 months"], ["Coppervale", "68% of what clients pay you", "Plan renewal"]]);
+  is("what could change the plan", changesOf(p).map((c) => [c.face.short, c.line, c.button?.label]), [["Larkfield", "$72,000 more if they sign", "Draft check-in"], ["Norwood", "Can opt out until January 15", "Ask for 6 months"], ["Coppervale", "68% of what clients pay you", "Plan renewal"]]);
   is("who pays: whole percents that come to 100", sharesOf(p).map((s) => s.pct), [68, 32]);
   is("where they stand", p.clients.map((c) => standOf(c, p.today)).sort((a, b) => a.text.localeCompare(b.text)), [{ text: "Can opt out until Jan 15", hot: true }, { text: "Project ends Feb 26", hot: false }, { text: "Signed to Mar 31", hot: false }]);
 
@@ -123,6 +124,55 @@ const pageOf = (key: string, more: Partial<MoneySource> = {}) => moneyPage({ ...
   check("clients who left and one-time work are in it", gone.earned.cents === 2_400_000 && !gone.months.some((m) => m.best), gone.earned);
   const unsure = own({ clients: [{ id: "a", name: "Coppervale Health", from: "typed", at: `${DAY}T09:00:00.000Z`, terms: [{ id: "at", kind: "retainer", cents: 500_000 }] } as never, pay("b", "Norwood Dental", 1000, "2026-05-01")], today: "2026-12-28" } as never);
   check("a client with no start is asked for, and the sum says it is the least", unsure.earned.need.length === 1 && unsure.earned.cents >= 700_000, unsure.earned);
+
+  /* The sheet behind it: what was typed for a month wins over the agreement, and changes nothing else. */
+  {
+    const base = { today: "2026-12-28", clients: [pay("a", "Coppervale Health", 4000, "2026-10-01"), pay("b", "Norwood Dental", 2500, "2026-11-01", "2027-03-31")], deals: [], goal: goalOf(["2026-12", 17000]), suggestions: [], later: {}, drafts: [] } as unknown as MoneySource;
+    let n = 0;
+    const act = (src: MoneySource, op: MoneyOp) => ((r) => (r.ok ? { ok: true as const, source: r.source, id: r.id, say: r.say } : { ok: false as const, say: r.message, source: src }))(applyMoney(src, op, { id: `e${++n}`, now: `${src.today}T09:00:00.000Z` } as never));
+    const cell = (src: MoneySource, row: string, month: string, amount: string | number | null) => act(src, { op: "setEarned", cells: [{ row, month, amount }] });
+    const row = (src: MoneySource, id: string, y = 0) => moneyPage(src).earned.years[y].rows.find((r) => r.id === id)!;
+    const whole = (src: MoneySource, y = 0) => ((e) => e.rows.reduce((t, r) => t + r.said.reduce<number>((a, v, i) => a + (r.typed[i] ?? v ?? 0), 0), 0) + e.other)(moneyPage(src).earned.years[y]);
+    is("every month that began holds what the agreement says", row(base, "a").said, [null, null, null, null, null, null, null, null, null, 400_000, 400_000, 400_000]);
+    const typed = cell(base, "a", "2026-11", "4,250").source;
+    is("typed over", [row(typed, "a").typed[10], row(typed, "a").cents, moneyPage(typed).earned.cents], [425_000, 1_225_000, 1_225_000 + 500_000]);
+    is("...and the agreement, the price and the forecast are as they were", [JSON.stringify(typed.clients), aimNumbers(moneyPage(typed)).committed, aimNumbers(moneyPage(typed)).best], [JSON.stringify(base.clients), aimNumbers(moneyPage(base)).committed, aimNumbers(moneyPage(base)).best]);
+    const dearer = { ...typed, clients: typed.clients.map((c) => (c.id === "a" ? { ...c, terms: c.terms.map((t) => ({ ...t, cents: 900_000 })) } : c)) };
+    is("the agreement changes: the typed month stays, the others follow", [row(dearer, "a").typed[10], row(dearer, "a").cents], [425_000, 2_225_000]);
+    const zero = cell(typed, "a", "2026-12", 0).source;
+    is("$0 is an amount", [row(zero, "a").typed[11], row(zero, "a").cents], [0, 825_000]);
+    is("empty is not: the agreement is back", [row(cell(zero, "a", "2026-12", "").source, "a").typed[11], row(cell(zero, "a", "2026-12", null).source, "a").cents], [null, 1_225_000]);
+    is("a month to come is refused", [cell({ ...base, today: "2026-11-30" }, "a", "2026-12", 5).ok, cell(base, "a", "2027-01", 5).ok], [false, false]);
+    is("a word is refused, and so is a row that is not there", [cell(base, "a", "2026-11", "soon").ok, cell(base, "zz", "2026-11", 5).ok], [false, false]);
+    const part = act(base, { op: "setEarned", cells: [{ row: "a", month: "2026-10", amount: "1" }, { row: "a", month: "2026-11", amount: "x" }] });
+    check("a pasted row with one wrong amount changes nothing", !part.ok && part.source === base);
+    const other = cell(base, "other", "2026-03", "1,200.50").source;
+    is("other income has its months too", [row(other, "other").typed[2], moneyPage(other).earned.cents], [120_050, 1_700_000 + 120_050]);
+
+    const add = act(base, { op: "addPayer", name: "Dunmere Freight" });
+    const paid = act(add.source, { op: "setEarned", cells: [{ row: add.ok ? add.id! : "", month: "2026-02", amount: 6000 }, { row: add.ok ? add.id! : "", month: "2026-03", amount: 6000 }] }).source;
+    const [was, is2] = [moneyPage(base), moneyPage(paid)];
+    is("someone who paid this year and left is in Earned", [is2.earned.cents - was.earned.cents, is2.earned.years[0].rows.map((r) => r.face?.name ?? "Other income")], [1_200_000, ["Coppervale Health", "Norwood Dental", "Dunmere Freight", "Other income"]]);
+    is("...and in nothing else", [aimNumbers(is2).committed, aimNumbers(is2).best, is2.clients.length, is2.rows.length, JSON.stringify(is2.months), is2.needPay.length], [aimNumbers(was).committed, aimNumbers(was).best, was.clients.length, was.rows.length, JSON.stringify(was.months), was.needPay.length]);
+    const known = act(base, { op: "addPayer", name: "coppervale health" });
+    is("a client on the list is that row, never a second one", [known.ok && known.id, known.source.payers ?? []], ["a", []]);
+    const back = act(paid, { op: "addClient", name: "Dunmere Freight" } as never);
+    const now = back.source.clients.find((c) => c.name === "Dunmere Freight");
+    check("they become a client: one row, with what was typed", !!now && !back.source.payers?.length && row(back.source, now.id).cents === 1_200_000, [back.say, back.source.payers, back.source.got]);
+    const off = act(paid, { op: "removePayer", id: add.ok ? add.id! : "" }).source;
+    is("removed with their amounts", [off.payers, off.got], [[], {}]);
+    const left = act(typed, { op: "removeClient", client: "a" }).source;
+    is("so are a client's", left.got, {});
+
+    is("one year has no switch", moneyPage(typed).earned.years.map((y) => y.year), [2026]);
+    const later = { ...typed, today: "2027-02-10" };
+    is("in 2027 both years are there", moneyPage(later).earned.years.map((y) => [y.year, y.upTo]), [[2027, 2], [2026, 12]]);
+    const fixed = cell(later, "a", "2026-10", 100).source;
+    is("...and 2026 can still be typed in", [row(fixed, "a", 1).typed[9], moneyPage(fixed).earned.last.cents], [10_000, 10_000 + 425_000 + 400_000 + 500_000]);
+    is("the number on Money is the sum of the sheet, whatever was typed", [base, typed, zero, dearer, other, paid, back.source, left, later, fixed].filter((x) => moneyPage(x).earned.cents !== whole(x)).length, 0);
+    const none = { ...base, clients: [pay("n", "Harborline Data", 3000, "2026-10-01")].map((c) => ({ ...(c as object), terms: (c as { terms: { start?: string }[] }).terms.map(({ start: _s, ...t }) => t) })) } as unknown as MoneySource;
+    is("no start month: asked for, until its months are typed", [moneyPage(none).earned.need.length, moneyPage(cell(none, "n", "2026-12", 3000).source).earned.need.length], [1, 0]);
+  }
 
   /* A save says what it did. */
   is("a client added", addsWords(own({}), own({ clients: [pay("a", "Coppervale Health", 2500, "2027-01-01")] })), "Adds $2,500 a month from this month.");
@@ -255,9 +305,9 @@ try {
       is(`${w}: Money's headline`, await words(p, ".bi-page h1"), "You need $7,500 more a month.");
       is(`${w}: Money fits`, await fits(p), []);
       const k = await words(p, ".bi-k");
-      check(`${w}: the four numbers`, ["Committed", "Best case", "Gap to goal", "Earned YTD", "$90,000", "12 months short", "+$72,000 if proposals sign", "Since January 1"].every((t) => k.includes(t)), k);
+      check(`${w}: the four numbers`, ["Committed", "Best case", "Gap to goal", "Earned YTD", "$90,000", "12 months short", "+$72,000 if proposals sign", "See by month"].every((t) => k.includes(t)), k);
       const say = await p.locator(".bi-months button").evaluateAll((b: Element[]) => b.map((x) => x.getAttribute("aria-label")));
-      check(`${w}: each month says all of its numbers`, say.length === 12 && say[0] === "December 2026: $12,500 best case. $12,500 signed. $7,500 short of $20,000." && say[2] === "February 2027: $12,500 best case. $8,500 signed, $4,000 if they stay. $12,000 more if they sign. $15,000 once, not in the total. $7,500 short of $20,000.", say);
+      check(`${w}: each month says all of its numbers`, say.length === 12 && say[0] === "December 2026: $12,500 best case. $12,500 signed. $7,500 short of $20,000." && say[2] === "February 2027: $12,500 best case. $8,500 signed. $4,000 if they stay. $12,000 more if they sign. $15,000 once. $7,500 short of $20,000.", say);
     });
     await walk("deals", "bi:board", w, async (p) => {
       if (w > 600) {
@@ -545,7 +595,7 @@ try {
     await half(p, "money");
     is("the headline", await words(p, "h1"), "You need $9,000 more a month.");
     const k = await words(p, ".bi-k");
-    check("the four numbers, as approved", ["Committed $41,000", "Best case $96,000", "+$30,000 if proposals sign", "Gap to goal $108,000", "12 months short", "$78,000 if proposals sign", "Earned YTD $23,000", "Since January 1"].every((t) => k.includes(t)), k);
+    check("the four numbers, as approved", ["Committed $41,000", "Best case $96,000", "+$30,000 if proposals sign", "Gap to goal $108,000", "12 months short", "$78,000 if proposals sign", "Earned YTD $23,000", "See by month"].every((t) => k.includes(t)), k);
     is("the mark", [await words(p, ".bi-mark button"), await words(p, ".bi-mark small")], ["Add $15,000/mo to proposal pipeline", "Assumes half your proposals sign."]);
     const t = (await p.locator(".bi-chart svg").textContent()) ?? "";
     check("a line for each client, the two sums, and the proposal under them", ["Coppervale", "Norwood", "Pinecrest", "$8,000 a month", "$9,000 a month", "$6,000 if Larkfield signs", "$3,000 if they sign"].every((x) => t.includes(x)), t);
@@ -573,13 +623,81 @@ try {
   await walk("earned", "biNoStart", 1440, async (p) => {
     await half(p, "money");
     const k = await words(p, ".bi-k");
-    check("with a start missing the sum is the least it can be, and asks", /\$\d[\d,]* or more/.test(k) && k.includes("1 client needs a start month"), k);
-    await p.getByRole("button", { name: "1 client needs a start month" }).click();
+    check("with a start missing the sum is the least it can be, and asks", /\$\d[\d,]* or more/.test(k) && k.includes("Add 1 start month"), k);
+    await p.getByRole("button", { name: "Add 1 start month" }).click();
     await p.locator(".bi-earned").waitFor();
     is("the page of it fits", await fits(p), []);
-    await p.getByLabel(/Coppervale Health has paid you since/).selectOption({ index: 3 });
+    const at = (name: string) => p.getByLabel(name, { exact: true });
+    const sum = async () => Number((await words(p, ".bi-earned header b")).replace(/[^\d]/g, ""));
+    const foot = async () => Number((await words(p, ".bi-earned tfoot .t")).replace(/[^\d]/g, ""));
+    const start = await sum();
+    await at("Coppervale Health, October").fill("4000");
+    await p.keyboard.press("Enter");
+    await p.waitForTimeout(500);
+    is("typed, Enter: it counts, and the cursor is one down", [await sum(), await foot(), await p.evaluate(() => document.activeElement?.getAttribute("aria-label"))], [start + 4000, start + 4000, "Other income, October"]);
+    await p.keyboard.press("ArrowUp");
+    await p.keyboard.press("ArrowRight");
+    is("the arrows move", await p.evaluate(() => document.activeElement?.getAttribute("aria-label")), "Coppervale Health, November");
+    await p.keyboard.press("Tab");
+    is("...and Tab", await p.evaluate(() => document.activeElement?.getAttribute("aria-label")), "Coppervale Health, December");
+    await at("Coppervale Health, January").focus();
+    await p.evaluate(() => {
+      const d = new DataTransfer();
+      d.setData("text/plain", "1,000\t$2,000\t\t500\n");
+      document.activeElement!.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true }));
+    });
+    await p.waitForTimeout(600);
+    is("a row from a sheet fills the row", [await Promise.all(["January", "February", "March", "April"].map((m) => at(`Coppervale Health, ${m}`).inputValue())), await sum()], [["1,000", "2,000", "", "500"], start + 7500]);
+    const had = await at("Norwood Dental, December").inputValue();
+    await at("Norwood Dental, December").fill("0");
+    await p.keyboard.press("Enter");
+    await p.waitForTimeout(500);
+    is("$0 stays a typed amount", [await at("Norwood Dental, December").inputValue(), await p.locator('tr:has([aria-label="Norwood Dental, December"]) td.typed').count()], ["0", 1]);
+    await at("Norwood Dental, December").focus();
+    await p.locator("[data-putback]").click();
+    await p.waitForTimeout(500);
+    is("one tap puts the agreement back", [await at("Norwood Dental, December").inputValue(), await p.locator('tr:has([aria-label="Norwood Dental, December"]) td.typed').count()], [had, 0]);
+    await p.getByRole("button", { name: "Undo" }).last().click();
     await p.waitForTimeout(700);
-    check("one pick and the number is whole", !/or more/.test(await words(p, "h1")), await words(p, "h1"));
+    is("Undo works", await at("Norwood Dental, December").inputValue(), "0");
+    await at("Norwood Dental, November").fill("99");
+    await p.keyboard.press("Escape");
+    await p.keyboard.press("Tab");
+    check("Escape leaves it as it was", (await at("Norwood Dental, November").inputValue()) !== "99");
+    await at("Norwood Dental, November").fill("soon");
+    await p.keyboard.press("Enter");
+    await p.waitForTimeout(600);
+    check("a word is not kept", (await at("Norwood Dental, November").inputValue()) !== "soon");
+    await p.getByRole("button", { name: "+ Add client" }).click();
+    await p.getByPlaceholder("Client name or website").fill("Winterbourne Mills");
+    await p.keyboard.press("Enter");
+    await at("Winterbourne Mills, May").fill("1500");
+    await p.keyboard.press("Enter");
+    await p.waitForTimeout(600);
+    const end = await sum();
+    await p.locator(".bi-earned .bi-back, .bi-earned .mo-back, .bi-earned > button").first().click();
+    await p.locator(".bi-k").waitFor();
+    const top = await words(p, ".bi-k");
+    check("Earned YTD is the sum of the sheet", top.includes(`Earned YTD $${end.toLocaleString("en-US")}`), [top, end]);
+    check("who left is nowhere else on the page", !(await p.locator(".bi-page").innerText()).includes("Winterbourne"));
+    await p.reload({ waitUntil: "domcontentloaded" });
+    await half(p, "money");
+    is("it is all there after a reload", await words(p, ".bi-k"), top);
+  });
+  await walk("earned, many clients", "biEight", 1440, async (p) => {
+    await p.setViewportSize({ width: 1440, height: 900 });
+    await half(p, "money");
+    await p.getByRole("button", { name: "See by month" }).click();
+    await p.locator(".bi-earned").waitFor();
+    is("eight clients are one screen", [await p.locator(".bi-sheet tbody tr").count(), await p.evaluate(() => document.querySelector(".bi-sheet footer")!.getBoundingClientRect().bottom <= innerHeight), await p.evaluate(() => { const r = document.querySelector(".bi-roll")!; return r.scrollWidth - r.clientWidth; })], [9, true, 0]);
+  });
+  await walk("earned on a phone", "biDrawn", 390, async (p) => {
+    await half(p, "money");
+    await p.getByRole("button", { name: "See by month" }).click();
+    await p.locator(".bi-earned").waitFor();
+    is("names and totals, no months", [await p.locator(".bi-sheet input:visible").count(), await fits(p)], [0, []]);
+    await p.locator(".bi-sheet .bi-who", { hasText: "Coppervale" }).click();
+    is("a client opens its months", [await p.locator(".bi-sheet input:visible").count(), await fits(p)], [12, []]);
   });
 
   /* ---- set-up: clients one after another, and a deal from nothing to the numbers ---- */

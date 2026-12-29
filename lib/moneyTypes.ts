@@ -64,6 +64,12 @@ export interface Pause {
   /** The member said work is back on, so nobody asks. */
   back?: true;
 }
+/** Someone who paid the member and is no client on the list. */
+export interface Payer {
+  id: string;
+  name: string;
+  site?: string;
+}
 export interface BookClient {
   id: string;
   name: string;
@@ -104,8 +110,12 @@ export interface MoneyBook {
   agreed?: Record<string, Agreed>;
   /** Open deals the member took out of Money (PipelineEntry.id). The deal itself stays as it is in Pipeline. */
   hide?: string[];
-  /** What they earned in a year beside the clients on file, by the year: "Earned before Merlin". Cents. */
+  /** What they earned in a year beside the clients on file, by the year: "Other income". Cents. */
   before?: Record<string, number>;
+  /** Earned, typed by the member over what the agreement says: "<row>|2026-03" and cents (0 counts). Row: BookClient.id, Payer.id or "other". */
+  got?: Record<string, number>;
+  /** Who paid this year and is no client: a row on Earned, and in nothing else. */
+  payers?: Payer[];
   /** The last taps, for Undo (10 minutes each) and so a tap sent twice is done once. Never shown. */
   taps?: MoneyTap[];
   /** The keys of a day's taps, with no words in them: a request that comes again later is still one. Newest last. */
@@ -212,6 +222,9 @@ export interface MoneySource {
   hidden?: SourceDeal[];
   /** MoneyBook.before. */
   before?: Record<string, number>;
+  /** MoneyBook.got and MoneyBook.payers. */
+  got?: Record<string, number>;
+  payers?: Payer[];
   goal: GoalStep[];
   /** Clients with no pay yet that are not on the list: the member's own current seats, and won deals. */
   suggestions: Suggestion[];
@@ -311,8 +324,16 @@ export type MoneyOp =
   | { op: "stillReal"; client: string }
   /** Out of Money's numbers, or back in them (`off`). Nothing about the deal changes in Pipeline. `name`: how the page shows it, for the answer. */
   | { op: "hideDeal"; deal: string; name?: string; off?: true }
-  /** "Earned before Merlin": what they earned this year beside the clients on file. Null: none of it. */
-  | { op: "setBefore"; amount: string | number | null }
+  /** "Other income": what they earned beside the clients on file, this year or the one before it (`year`). Null: none of it. */
+  | { op: "setBefore"; amount: string | number | null; year?: number }
+  /**
+   * What was really earned in a month, over what the agreement says: this year or the one before it, never a month to come. `row`:
+   * a client, a Payer, or "other". Null or empty: what the agreement says is there again. No agreement and no price changes.
+   */
+  | { op: "setEarned"; cells: { row: string; month: string; amount: string | number | null }[] }
+  /** "+ Add client" on Earned: a row of its own for someone who is no client. Someone on the list already is that row (`id` in the answer). */
+  | { op: "addPayer"; name?: string; site?: string; company?: string }
+  | { op: "removePayer"; id: string }
   /** Take back a tap: `undo` from its answer, for 10 minutes. */
   | { op: "undo"; id: string };
 
@@ -380,6 +401,25 @@ export interface Face {
   site: string | null;
 }
 
+/** A row of Earned, January first. `said`: what the agreement says. `typed`: what the member typed over it, which wins. `open`: the agreement does not say when it began. */
+export interface EarnedRow {
+  id: string;
+  /** Null: "Other income". */
+  face: Face | null;
+  payer?: true;
+  open?: true;
+  said: (number | null)[];
+  typed: (number | null)[];
+  cents: number;
+}
+/** One year of the Earned page. `upTo`: how many of its months have begun. `other`: an amount typed for the year before each month had its own. `cents`: all of it. */
+export interface EarnedYear {
+  year: number;
+  cents: number;
+  upTo: number;
+  other: number;
+  rows: EarnedRow[];
+}
 export interface MoneyPage {
   /** The member's own day. */
   today: string;
@@ -404,8 +444,9 @@ export interface MoneyPage {
   /**
    * What the agreements say was earned since January 1, up to today, who left since included. `need`: clients whose agreement
    * does not say when it began, so `cents` is the least it can be. `before`: the part the member typed. `last`: the year before.
+   * `years`: the page behind it, this year first, then the one before when anything was earned in it.
    */
-  earned: { year: number; cents: number; before: number; need: { id: string; term: string; face: Face }[]; last: { cents: number; least: boolean } };
+  earned: { year: number; cents: number; before: number; need: { id: string; term: string; face: Face }[]; last: { cents: number; least: boolean }; years: EarnedYear[] };
   /** Proposals the member took out of these numbers. */
   hidden: { id: string; face: Face }[];
   /** Twelve, this month first. */

@@ -58,7 +58,7 @@ export function BuyerSheet({ study, onClose }: { study: Study; onClose: () => vo
   };
   const copy = async (l: LinkView) => {
     const ok = await api.copyWords(l.url);
-    toast(ok ? `${possessive(firstOf(l.to.name))} link is copied` : "Copy didn't work, so open the page and copy its address", !ok);
+    toast(ok ? `${possessive(firstOf(l.to.name))} link is copied` : "Open the page to copy its address", !ok);
   };
   const change = async (l: LinkView, x: { on?: boolean; hideClient?: boolean }, said: string) => {
     const r = await api.changeLink(l.id, x);
@@ -109,7 +109,7 @@ export function BuyerSheet({ study, onClose }: { study: Study; onClose: () => vo
       <Drawer head={head} onClose={onClose} label={label}>
         <div data-share-gate>
           <Gate title="Sharing is on Pro" onPlans={() => openPlans("billing")} cta="See Pro">
-            Each buyer gets their own link, and you see when they read it.
+            You see when each buyer reads it.
           </Gate>
         </div>
       </Drawer>
@@ -148,7 +148,7 @@ export function BuyerSheet({ study, onClose }: { study: Study; onClose: () => vo
         <button type="button" className="m-btn m-btn-secondary by-wide" onClick={() => void preview()}>
           <WIc n="eye" /> See the page
         </button>
-        <HowThis>Every buyer gets their own link, so you see who opened it and what they read. The page says that you can see it, and you send the link yourself.</HowThis>
+        <HowThis>Every buyer gets their own link. You see who opened it and what they read. The page says that you can see it. You send the link yourself.</HowThis>
       </form>
 
       {!links && !err ? <Skel rows={2} line="Loading your links" /> : null}

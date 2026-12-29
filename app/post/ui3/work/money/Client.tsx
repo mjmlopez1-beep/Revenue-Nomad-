@@ -265,7 +265,8 @@ export function Changed({ x, at = "ask", onClose }: { x: ClientView; at?: Part; 
   if (part === "remove")
     return (
       <Low title={`Take ${said(x.face.name)} off your list?`} onClose={onClose}>
-        <p className="mo-line">{lost > 0 ? `${usd(lost)} leaves Best case, and their past months go too.` : "Their past months go too."}</p>
+        {lost > 0 && <p className="mo-line">{usd(lost)} leaves Best case.</p>}
+        <p className="mo-line">Their earned months go too.</p>
         <B
           full
           className="danger"

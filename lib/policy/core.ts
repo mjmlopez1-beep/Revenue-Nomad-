@@ -49,6 +49,15 @@ export const BACKUPS_GONE_DAYS = 30;
 /** It has started for members who joined before it. */
 export const policyStarted = (today = new Date().toISOString().slice(0, 10)): boolean => today >= POLICY.starts;
 
+/**
+ * The Terms of Service: 1.6, what a member shares or publishes of a case study is theirs to answer for, and how a new version is
+ * posted. It starts with Privacy 1.12.
+ */
+export const TERMS = { version: "1.6", released: POLICY.released, starts: "2027-01-01" as string } as const;
+/** How Settings says a new version, in one line: the day it starts until that day, then the day it was updated. Both documents promise it. */
+export const versionLine = (v: { version: string; released: string; starts: string }, today = new Date().toISOString().slice(0, 10)): string =>
+  today < v.starts ? `Version ${v.version} starts ${dayWords(v.starts)}.` : `Updated ${dayWords(v.released)}.`;
+
 /** Version `v` is `least` or a later one. "1.10" comes after "1.9". */
 export function atLeast(v: string | undefined, least: string): boolean {
   if (!/^\d+\.\d+$/.test(v ?? "")) return false;

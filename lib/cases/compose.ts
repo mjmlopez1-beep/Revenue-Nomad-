@@ -14,9 +14,8 @@ const sentenceOf = (n: PaperNum) => `${n.k} ${n.change ? changeWords(n.change) :
 export function compose(c: EvidenceCase): void {
   const p = c.page;
   if (!p) return;
-  const keep = c.clientName ? [c.clientName] : [];
-  if (p.wrong) c.answers.problem = p.wrong.length ? situationOf(p.wrong, "I", keep) : "";
-  if (p.did) c.answers.did = p.did.length ? builtOf(p.did, "I", keep) : "";
+  if (p.wrong) c.answers.problem = p.wrong.length ? situationOf(p.wrong) : "";
+  if (p.did) c.answers.did = p.did.length ? builtOf(p.did, "I") : "";
   if (p.nums) {
     const ns = numsOf(c);
     c.outcomes = ns.filter((n) => n.after).map((n): Outcome => ({ k: n.k, before: n.before, after: n.after }));

@@ -4886,7 +4886,7 @@ Section 1: The Contractor will act as Chief Financial Officer, part time.
 Section 2: The Client will pay $165 per hour. The Client guarantees 40 hours each month.
 Section 3: This agreement starts on February 15, 2027 and stays in force until ended by either party on 30 days' written notice.
 Section 4: Invoices are sent monthly and are due in 30 days.
-= client: Millbrook AI | amount: $165 an hour, about 40 hours a month | start: February 15, 2027 | until: Month to month | notice: 30 days
+= client: Millbrook AI | amount: $165 an hour for about 40 hours a month | start: February 15, 2027 | until: Month to month | notice: 30 days
 ? minHours [None / 40 hours] | signed
 == o5
 # Interim COO engagement

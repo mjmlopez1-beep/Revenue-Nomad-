@@ -126,7 +126,7 @@ export function SetUp2({ view, set, none }: { view: LookingView; set: (v: Lookin
               <span className="l2-ic"><Ic n="globe" /></span>
               <div>
                 <b>Your website</b>
-                <small>Add one line, about 2 minutes</small>
+                <small>Takes about 2 minutes</small>
               </div>
               <button type="button" className="m-btn m-btn-primary m-btn-sm" aria-expanded={adding} onClick={() => (setAdding(true), setMine(false), bring("card"))}>
                 {heard ? "Add it" : "Add your website"}

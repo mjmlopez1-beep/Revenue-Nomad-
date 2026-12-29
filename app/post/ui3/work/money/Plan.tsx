@@ -554,9 +554,9 @@ export function Moved({ deal: id }: { deal: string }) {
         ) : (
           <>
             <p className="mo-over">Before</p>
-            <Squares row={{ kind: "deal", cells: cells(src.start) }} months={months} line={`Before: from ${was}`} letters={false} faint />
+            <Squares row={{ kind: "deal", cells: cells(src.start) }} months={months} line={`Before from ${was}`} letters={false} faint />
             <p className="mo-over">Now</p>
-            <Squares row={{ kind: "deal", cells: cells(deal.start) }} months={months} line={`Now: from ${now}`} />
+            <Squares row={{ kind: "deal", cells: cells(deal.start) }} months={months} line={`Now from ${now}`} />
             <div className="mo-gapped">
               <Pair label="Still in your forecast" value={`${deal.amount}${deal.once ? " once" : " a month"}`} />
             </div>

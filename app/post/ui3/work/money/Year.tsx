@@ -306,7 +306,7 @@ function Schedule() {
           </h1>
           {goal && page.head.line && <p className="mo-line strong">{page.head.line}</p>}
         </div>
-        <B onClick={() => go({ k: "goal" })}>{goal ? `Goal: ${usd(page.goal.cents!)}` : "Set a goal"}</B>
+        <B onClick={() => go({ k: "goal" })}>{goal ? `Goal ${usd(page.goal.cents!)}` : "Set a goal"}</B>
         {page.goal.gap && (
           <B go onClick={findClient}>
             Find a client

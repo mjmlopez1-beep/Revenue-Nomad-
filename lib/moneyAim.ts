@@ -148,7 +148,7 @@ export function aimHead(s: StartBy, today: string): string {
     case "by":
       return s.hole ? `You need ${dollarsOf(s.by)} more a month from ${monthLong(s.at, today)}.` : `You are covered until ${monthLong(s.at, today)}.`;
     case "now":
-      return `You need ${dollarsOf(s.by)} more a month${s.more ? `, ${dollarsOf(s.more.by)} from ${monthLong(s.more.from, today)}` : s.through ? ` through ${monthLong(s.through, today)}` : ""}.`;
+      return `You need ${dollarsOf(s.by)} more a month${!s.more && s.through ? ` through ${monthLong(s.through, today)}` : ""}.`;
     case "ahead":
       return `Your goal is met from ${monthLong(s.from, today)}.`;
     case "met":
@@ -247,7 +247,7 @@ export function changesOf(page: MoneyPage): Change[] {
   const out: Change[] = [];
   // The proposal that would bring most.
   const best = page.rows.filter((r) => r.kind === "deal" && r.sum > 0).sort((a, b) => b.sum - a.sum)[0];
-  if (best) out.push({ key: `deal:${best.id}`, k: "deal", face: best.face, client: null, deal: best.id, line: `If they sign, ${dollarsOf(best.sum)} more in 12 months`, button: { label: "Draft check-in", act: "followUp" }, move: moves.find((m) => m.deal === best.id) ?? null });
+  if (best) out.push({ key: `deal:${best.id}`, k: "deal", face: best.face, client: null, deal: best.id, line: `${dollarsOf(best.sum)} more if they sign`, button: { label: "Draft check-in", act: "followUp" }, move: moves.find((m) => m.deal === best.id) ?? null });
   // The client who can leave soonest.
   const leave = page.clients.filter((c) => c.optOut && !c.leaving && c.pay).sort((a, b) => a.optOut!.day.localeCompare(b.optOut!.day) || b.cents - a.cents);
   const outNow = leave[0];
@@ -284,7 +284,7 @@ const soon = (day: string, today: string): boolean => Date.parse(day) - Date.par
 /** Where a client stands, in one line of the table. `hot`: a day to act by is near. */
 export function standOf(c: ClientView, today: string): { text: string; hot: boolean } {
   if (c.pay && !c.over && !c.leaving && !c.paused && c.optOut && soon(c.optOut.day, today)) return { text: `Can opt out until ${shortDay(c.optOut.day)}`, hot: true };
-  return { text: c.line.replace(/^Committed to/, "Signed to").replace(/^Project, ends/, "Project ends"), hot: false };
+  return { text: c.line.replace(/^Committed to/, "Signed to"), hot: false };
 }
 /** A client's own headline in the panel, and the tab over it. */
 export function clientHead(c: ClientView, today: string): { tag: string | null; title: string } {
