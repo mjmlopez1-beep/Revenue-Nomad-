@@ -14,6 +14,7 @@
  *  8. The deal goes to Replied, never back, with Undo. A private address waits for a company.
  *  9. Their own address (RN_PROOF_DOMAINS): two records, theirs only by the record, the same pages, dropped when the records go.
  * 10. Privacy: nothing of it in the log, the export or another member's answers, and all of it gone with the account.
+ * 11. Served: from a finished case study to a public one, the Proof page and its settings, a reader who writes, and the lead.
  */
 import { createServer } from "node:http";
 import { writeFileSync } from "node:fs";
@@ -21,12 +22,12 @@ import { createRequire } from "node:module";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { FULL_PAGE, LOGO } from "./caseRig.mts";
-import { call, catchLog, check, count, logged, newDir, ownEnv, refused, say, tok, writeData } from "./pulseRig.mts";
+import { call, catchLog, check, count, logged, findPlaywright, newDir, noticesTwice, ownEnv, refused, say, shotsDir, startApp, tok, watchNotices, writeData } from "./pulseRig.mts";
 
 /* The companies that write in: their websites are this machine. */
 const site = createServer((req, res) => {
   if (req.url === "/robots.txt") return void res.writeHead(404).end();
-  const name = /birchwell/.test(req.headers.host ?? "") ? "Birchwell Software" : /larkfield/.test(req.headers.host ?? "") ? "Larkfield Energy" : "";
+  const name = /birchwell/.test(req.headers.host ?? "") ? "Birchwell Software" : /larkfield/.test(req.headers.host ?? "") ? "Larkfield Energy" : /quillfern/.test(req.headers.host ?? "") ? "Quillfern Advisory" : "";
   if (!name) return void res.writeHead(500).end();
   res.writeHead(200, { "content-type": "text/html" }).end(`<!doctype html><html><head><title>${name}</title><meta property="og:site_name" content="${name}"><meta name="theme-color" content="#1f5f4a"></head><body><h1>${name}</h1></body></html>`);
 });
@@ -362,6 +363,10 @@ async function run() {
   const lied = { "x-merlin-host": "proof.other.example", "x-merlin-ip": "203.0.113.99", "x-merlin-key": "x" };
   check("a reader who sends those headers to the worker changes nothing", (await there(`/${slug}`, undefined, lied)).status === 200);
   check("an address nobody has: nothing", (await there("/", undefined, {}, KEY, "proof.other.example")).status === 404);
+  const target = cn.value;
+  const behindTheirs = await there(`/${slug}`, undefined, { "x-forwarded-host": target, "x-original-host": target, "cdn-loop": "cloudflare" });
+  check("a member behind their own Cloudflare: the page is theirs by the request's address, whatever name the route matched", behindTheirs.status === 200 && !behindTheirs.text.includes(target));
+  check("  and the name their record points at is no address of anybody", (await there("/", undefined, {}, KEY, target)).status === 404);
   check("the key with no readable address: nobody's, never the worker's own", clientAddress(asks({ ...real1, ...HK })) === "unknown");
   const DAYMS = 86_400_000;
   await D.hostTick(Date.now() + DAYMS, { txt: async () => null, cname: async () => null, open: async () => null, front });
@@ -370,6 +375,10 @@ async function run() {
   const once = (await D.hostFor(V)).host!.state === "live";
   await D.hostTick(Date.now() + 3 * DAYMS, say1({ txt: [], cname: [] }));
   check("the records gone two days in a row: dropped, and Merlin's address serves again", once && (await D.hostFor(V)).host!.state === "wait" && (await there("/")).status === 404 && (await open(pageAt)).status === 200);
+  await D.checkHost(V, say1({ txt: [tx.value], cname: [] }));
+  check("behind their own Cloudflare no CNAME shows: the TXT record and the open address are enough", (await D.hostFor(V)).host!.state === "live" && (await D.hostFor(V)).host!.records.every((x) => x.ok));
+  await D.hostTick(Date.now() + 5 * DAYMS, say1({ txt: [], cname: [] }));
+  await D.hostTick(Date.now() + 6 * DAYMS, say1({ txt: [], cname: [] }));
   const quiet = say1({ txt: [], cname: [] });
   await D.hostTick(Date.now() + 3 * DAYMS, quiet);
   check("dropped at Cloudflare too", !cf.rows.length && !(await state()).proof!.off?.length, cf.rows);
@@ -403,7 +412,175 @@ async function run() {
   check("and its own address goes at Cloudflare", !cf.rows.length && !(await state()).proof!.off?.length);
   void FULL_PAGE;
 }
+const CLIENTS: [string, string, string, string, string][] = [
+  ["Larkfield Energy", "larkfield.example", "Win rate", "18%", "31%"],
+  ["Dunmere Freight", "dunmere.example", "Days to close", "94", "58"],
+  ["Coppervale Health", "coppervale.example", "Meetings a week", "4", "17"],
+];
+/** The whole way in a real browser, on the built app. */
+async function served() {
+  say("\n11. Served");
+  const pw = findPlaywright();
+  check("Playwright is here", !!pw);
+  if (!pw) return;
+  const shots = shotsDir();
+  const port = Number(process.env.PROOF_PORT || process.env.PORT || 5897);
+  for (const width of [390, 1440]) {
+    const sdir = newDir(`proof-${width}`);
+    writeData(sdir);
+    const app = await startApp(port, sdir, 0, {
+      RN_CASES: "1", RN_CASE_PAGES: "1", RN_PROOF_LEADS: "1", RN_PROOF_DOMAINS: "1", RN_PROOF_TARGET: "pages.merlin-proof.example", RN_PROOF_EDGE_KEY: "k".repeat(32), RN_PROOF_CF_ZONE: "a".repeat(32), RN_PROOF_CF_TOKEN: "cf-token-for-the-suite-only",
+      RN_ABOUT_TEST_PORT: process.env.RN_ABOUT_TEST_PORT!, NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --require ${dns}`.trim(),
+    });
+    const browser = await pw.chromium.launch();
+    try {
+      const ids: string[] = [];
+      const ask = async (at: string, body: unknown) => {
+        const res = await fetch(`${app.base}${at}`, { method: "POST", headers: { "content-type": "application/json", origin: app.base, cookie: `rn_table=${V}` }, body: JSON.stringify(body) });
+        return { status: res.status, j: (await res.json()) as Record<string, unknown> };
+      };
+      for (const [name, web, k, before, after] of CLIENTS) {
+        const made = await ask("/api/cases", { op: "save", client: { name, site: web }, role: "Fractional VP Sales", start: "2025-03", end: "2025-12", wrong: ["Founders closed every deal"], did: ["Wrote the sales process", "Hired two reps"], nums: [{ k, before, after, src: { kind: "crm" } }], quote: { text: `${name.split(" ")[0]} sells without me now.`, by: "Marcus Bell", title: "CEO", src: { kind: "member" } } });
+        ids.push(String(made.j.id));
+        await ask("/api/cases", { op: "ready", id: made.j.id });
+      }
+      const phone = width === 390;
+      const view = { viewport: { width, height: phone ? 844 : 900 }, deviceScaleFactor: shots ? 2 : 1 };
+      const c = await browser.newContext({ ...view, permissions: ["clipboard-read", "clipboard-write"] });
+      await c.addCookies([{ name: "rn_table", value: V, url: app.base }]);
+      const g = await c.newPage();
+      await watchNotices(g);
+      const errs: string[] = [];
+      g.on("pageerror", (e) => errs.push(String(e)));
+      const shot = async (name: string, p = g) => {
+        const wide = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+        check(`${name} at ${width}: no sideways scroll`, wide <= 1, wide);
+        if (!shots) return;
+        await p.waitForTimeout(500);
+        await p.screenshot({ path: path.join(shots, `${name}-${width}.png`), fullPage: true });
+      };
+      const look = async () => {
+        await g.locator("[data-look-page] iframe").waitFor({ timeout: 20_000 });
+        await g.waitForFunction(() => ((f) => !!f?.contentDocument?.querySelector(".mpf"))(document.querySelector<HTMLIFrameElement>("[data-look-page] iframe")), null, { timeout: 20_000 });
+      };
+      await g.goto(`${app.base}/?p=evidence`);
+      await g.locator("[data-open-proof]").waitFor({ timeout: 40_000 });
+      await shot("01-bank");
+      await g.locator("[data-open-proof]").click();
+      await g.locator("[data-company]").waitFor();
+      check("their company is asked once, first", /Your company on every case study/.test(await g.locator("[data-company] h1").innerText()));
+      await g.getByLabel("Your company’s website").fill("quillfern.example");
+      await g.getByLabel("Name", { exact: true }).fill("Quillfern Advisory");
+      await g.locator(".prf-hold").filter({ hasText: "Quillfern Advisory" }).waitFor();
+      await g.locator(".cst-wait").waitFor({ state: "detached", timeout: 30_000 });
+      await g.getByLabel("Your logo (PNG or JPG)").setInputFiles({ name: "logo.svg", mimeType: "image/svg+xml", buffer: Buffer.from(LOGO.split(",")[1], "base64") });
+      await g.locator(".prf-mark img").first().waitFor();
+      await g.getByLabel("Main color").fill("#1d2452");
+      await g.getByLabel("Second color").fill("#ff6a4d");
+      await shot("02-company");
+      await g.getByRole("button", { name: "Save my company" }).click();
+      await g.locator("[data-public]").waitFor();
+      await look();
+      check("the public page is shown before anything is public", /Only you can see this/.test(await g.locator(".prf-adr").innerText()) && (await fetch(`${app.base}/proof/vera-tran`)).status === 404);
+      await shot("03-check");
+      const theirName = await g.locator("[data-public]").getAttribute("data-public");
+      await g.locator("[data-publish]").click();
+      await g.locator("[data-start-proof]").waitFor();
+      check("the first one public: the Proof page is offered", (await g.locator("[data-start-proof] h1").innerText()).includes("Start your Proof page") && (await g.locator(".prf-ok").innerText()).includes(theirName!));
+      await look();
+      await shot("04-first");
+      await g.locator("[data-publish-home]").click();
+      await g.locator("[data-proof-edit]").waitFor();
+      check("the Proof page is public", (await fetch(`${app.base}/proof/vera-tran`)).status === 200);
+      for (const [n, id] of ids.entries()) {
+        const row = g.locator(`[data-on-proof="${CLIENTS[n][0]}"]`);
+        if (await row.locator("[role=switch]").count()) continue;
+        await row.getByRole("button", { name: "Check and publish" }).click();
+        await g.locator("[data-publish]").click();
+        await g.locator("[data-unpublish]").waitFor();
+        await g.getByRole("button", { name: "Your Proof page" }).click();
+        await g.locator("[data-proof-edit]").waitFor();
+        void id;
+      }
+      check("three on the page, one leads it", (await g.locator('[data-on-proof] [role=switch][aria-checked="true"]').count()) === 3 && (await g.getByText("Leads the page").count()) === 1);
+      const third = g.locator("[data-on-proof]").nth(2);
+      const lead = await third.getAttribute("data-on-proof");
+      await third.getByRole("button", { name: "Put first" }).click();
+      await g.locator("[data-on-proof]").first().filter({ hasText: lead! }).waitFor();
+      const list = await (await fetch(`${app.base}/proof/vera-tran`)).text();
+      check("Put first: it leads the public page too", ((at) => at.every((x) => x > 0) && at[0] === Math.min(...at))([lead!, ...CLIENTS.map((x) => x[0]).filter((x) => x !== lead)].map((n) => list.replace(/<head>.*?<\/head>/s, "").indexOf(n))));
+      await g.getByLabel("The headline").fill("Sales teams that run without their founders");
+      await g.getByRole("button", { name: "Save the headline" }).click();
+      await g.waitForTimeout(800);
+      check("their headline is on the page", (await (await fetch(`${app.base}/proof/vera-tran`)).text()).includes("Sales teams that run without their founders"));
+      await look();
+      await shot("05-proof");
+      if (await g.locator("[data-own-address]").count()) {
+        await g.getByRole("button", { name: "Use this address" }).click();
+        await g.locator('[data-own-address="add"]').waitFor();
+        check("two records to add, each with a name and a value to copy", (await g.locator(".prf-recs li").count()) === 2 && (await g.locator(".prf-recs button").count()) === 4);
+        await g.locator("[data-own-address]").scrollIntoViewIfNeeded();
+        await shot("06-address");
+      }
+
+      /* A reader, signed in nowhere. */
+      const r = await (await browser.newContext(view)).newPage();
+      const page = `/proof/vera-tran`;
+      await r.goto(`${app.base}${page}`);
+      await shot("07-public-proof", r);
+      const link = await r.locator('.mpf a[href*="/proof/vera-tran/"]').first().getAttribute("href");
+      await r.goto(new URL(link!, app.base).href);
+      await shot("08-public-case", r);
+      await r.locator('a[href="#talk"]').first().click();
+      await r.locator("#talk").waitFor();
+      await shot("09-talk", r);
+      const f = r.locator("#talk");
+      await f.locator('input[name="name"]').fill("Dana Whitfield");
+      await f.locator('input[name="email"]').fill("dana@birchwell.example");
+      await f.locator('input[name="note"]').fill("We just hired our first sales team. Can we talk this week?");
+      await f.locator('button[type="submit"], button:not([type])').first().click();
+      await r.waitForURL(/#sent/, { timeout: 15_000 });
+      check("a reader writes, and is thanked in the same window", await r.locator("#sent").isVisible());
+      await shot("10-sent", r);
+
+      let leads: { id: string; deal: { id: string } | null }[] = [];
+      for (let k = 0; k < 60 && !leads[0]?.deal; k++) {
+        leads = ((await (await fetch(`${app.base}/api/proof?leads=1`, { headers: { cookie: `rn_table=${V}` } })).json()) as { leads: typeof leads }).leads;
+        await r.waitForTimeout(500);
+      }
+      check("the lead is Vera's, with a deal", leads.length === 1 && !!leads[0].deal, leads);
+      await g.goto(`${app.base}/?p=evidence`);
+      await g.locator("[data-new-leads]").waitFor({ timeout: 40_000 });
+      await shot("11-bank-lead");
+      await g.locator("[data-new-leads] button").click();
+      await g.locator('[data-lead="Dana Whitfield"]').waitFor();
+      await shot("12-leads");
+      await g.goto(`${app.base}/?p=evidence&lead=${leads[0].id}`);
+      await g.locator('[data-lead-open="Dana Whitfield"]').waitFor({ timeout: 40_000 });
+      check("the link in the email opens the message", /Dana Whitfield wants to talk to you\./.test(await g.locator("[data-lead-open] h1").innerText()) && (await g.locator("[data-reply]").getAttribute("href"))!.startsWith("mailto:dana@birchwell.example"));
+      await shot("13-lead");
+      await g.locator("[data-lead-undo]").click();
+      await g.locator("[data-moved]").waitFor({ state: "detached" });
+      check("Undo takes the company off again", !(await g.getByRole("button", { name: "Open the deal" }).count()));
+      await g.locator(".cst-back").click();
+      await g.locator(".cst-back").click();
+      await g.locator("[data-open-proof]").click();
+      await g.locator("[data-proof-edit]").waitFor();
+      await g.locator("[data-home-off]").click();
+      await g.getByRole("alertdialog").getByRole("button", { name: "Take it down" }).click();
+      await g.locator("[data-proof-edit]").waitFor({ state: "detached" });
+      check("Take it down works at once", (await fetch(`${app.base}/proof/vera-tran`)).status === 404);
+      const said = await noticesTwice(g);
+      check("every notice is one sentence", said.seen.length > 0 && !said.bad.length, said);
+      check("no error in the page", !errs.length, errs);
+    } finally {
+      await browser.close();
+      await app.stop();
+    }
+  }
+}
 await run().catch((e: Error) => check("the run came to its end", false, e.stack));
+if (process.env.PROOF_SERVED !== "0") await served().catch((e: Error) => check("the served part came to its end", false, e.stack));
 site.close();
 say(`\n${count.passes} passed, ${count.failures} failed`);
 process.exit(count.failures ? 1 : 0);
