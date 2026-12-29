@@ -95,7 +95,7 @@ export const POST = guarded(async (req: NextRequest, ctx: Ctx) => {
       return answer(() => S.pickSite(token, b.id, origin));
     }
     case "spot": {
-      if (limited(`site-read:${me.id}`, 20, 60 * 60_000)) return err(READS, 429);
+      if (limited(`site-spot:${me.id}`, 20, 60 * 60_000)) return err(READS, 429);
       const b = await body(req);
       return answer(async () => (await import("@/lib/site/built")).spotSite(token, b.site));
     }

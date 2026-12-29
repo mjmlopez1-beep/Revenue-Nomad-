@@ -8,14 +8,15 @@ import type { HostView } from "@/lib/proof/domains";
 import type { LeadView } from "@/lib/proof/leads";
 import type { ProofNumbers } from "@/lib/proof/numbers";
 import type { Company, Hides, Mark } from "@/lib/proof/types";
+import type { SiteView } from "@/lib/site/store";
 
-export type { Company, Hides, HostView, LeadView, Mark, ProofNumbers, ProofView };
+export type { Company, Hides, HostView, LeadView, Mark, ProofNumbers, ProofView, SiteView };
 export type Fail = { error: string; upgrade?: string; status?: number };
 export const failed = (x: unknown): x is Fail => !!x && typeof x === "object" && typeof (x as Fail).error === "string";
 
-async function call<T>(q = "", init?: RequestInit): Promise<T | Fail> {
+async function call<T>(q = "", init?: RequestInit, at = "/api/proof"): Promise<T | Fail> {
   try {
-    const r = await fetch(`/api/proof${q}`, init ?? { cache: "no-store" });
+    const r = await fetch(`${at}${q}`, init ?? { cache: "no-store" });
     const j = (await r.json().catch(() => ({}))) as Record<string, unknown>;
     if (!r.ok) return { error: errorText(r.status, j.error, "That didn't go through. Try again."), status: r.status, ...(typeof j.upgrade === "string" ? { upgrade: j.upgrade } : {}) };
     return j as T;
@@ -35,8 +36,17 @@ export const home = (p: { head?: string; rn?: boolean } = {}) => post<ProofView>
 export const homeOff = () => post<ProofView>({ op: "homeOff" });
 export const first = (caseId: string) => post<ProofView>({ op: "first", caseId });
 /** "Not now" to an offer: it is never made again. */
-export const no = (what: "home" | "talk") => post<ProofView>({ op: "no", what });
+export const no = (what: "home" | "talk" | "site") => post<ProofView>({ op: "no", what });
 export const numbers = () => call<{ numbers: ProofNumbers | null }>("?numbers=1");
+
+/* Their own website (app/api/integrations/site, RN_SITE_CONNECT). */
+const site = <T,>(op: string, body?: Record<string, unknown>) => call<T>("", body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : { cache: "no-store" }, `/api/integrations/site/${op}`);
+export const siteView = () => site<SiteView>("view");
+/** A page of the builder's own opens: this is an address to go to, never fetched. */
+export const siteStart = (builder: string) => `/api/integrations/site/start?builder=${encodeURIComponent(builder)}`;
+export const siteDo = (op: "pick" | "put" | "publish" | "later" | "off" | "built" | "alert" | "check" | "said", body: Record<string, unknown> = {}) => site<SiteView>(op, body);
+export const siteLook = () => site<{ open: string }>("look", {});
+export const siteSpot = (s: string) => site<{ site: string; b: string | null; menu: string[] }>("spot", { site: s });
 
 type Leads = { leads: LeadView[] };
 export const leads = () => call<Leads>("?leads=1");

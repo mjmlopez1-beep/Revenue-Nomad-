@@ -62,6 +62,8 @@ export interface SiteView {
   link: string;
   /** Their website's address, as far as Merlin knows it. */
   site: string;
+  /** Who visits that website can be shown too. */
+  visits: boolean;
   /** A website Merlin can't connect (./built.ts). Null: not said yet. */
   built: null | {
     /** A builder of ./hand.ts HAND, or null: a name they typed, or none. */
@@ -87,6 +89,7 @@ function viewOf(s: State, memberId: string, origin: string): SiteView {
     can: CONNECTS.filter((k) => BUILDERS[k].ready()).map((k) => ({ key: k, name: BUILDERS[k].name })),
     link,
     site: u?.site || b?.company?.site || "",
+    visits: visitorSitesOn(),
     built: !u ? null : {
       key: handOf(u.b)?.key ?? null,
       name: handOf(u.b)?.name ?? u.b,

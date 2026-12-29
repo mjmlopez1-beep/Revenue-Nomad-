@@ -124,7 +124,7 @@ export function Public({ row, view, v, onView, onFirst, onCompany, onHome }: { r
 }
 
 /** The first case study is public: the page that holds all of them. */
-export function Start({ name, onView, onLater, onDone }: { name: string | null; onView: (v: api.ProofView) => void; onLater: () => void; onDone: () => void }) {
+export function Start({ name, onView, onLater, onDone }: { name: string | null; onView: (v: api.ProofView) => void; onLater: () => void; onDone: (v: api.ProofView) => void }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const go = async () => {
@@ -133,8 +133,8 @@ export function Start({ name, onView, onLater, onDone }: { name: string | null; 
     setBusy(false);
     if (api.failed(r)) return toast(r.error, true);
     onView(r);
-    toast("Your Proof page is public");
-    onDone();
+    if (!r.site) toast("Your Proof page is public");
+    onDone(r);
   };
   return (
     <div className="prf-start" data-start-proof>

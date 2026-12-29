@@ -29,11 +29,12 @@ import { Leads } from "../proof/Leads";
 import { Look } from "../proof/Look";
 import { Edit, Numbers } from "../proof/Proof";
 import { Address, Public, Start } from "../proof/Public";
-import { takeOpenedLead } from "../../../../shell/pages";
+import { Live, Site, type Came } from "../proof/Site";
+import { takeOpenedLead, takeOpenedSite } from "../../../../shell/pages";
 import "./cases.css";
 import "../proof/proof.css";
 
-type Scr = { k: "home" } | { k: "made"; ids: string[] } | { k: "build"; app: App } | { k: "check" | "ready" | "use" | "link"; id: string } | { k: "note"; id: string; link: LinkView } | { k: "public"; id: string } | { k: "company"; then: Scr } | { k: "start"; name: string | null } | { k: "proof" | "proofEdit" } | { k: "leads"; lead: string | null };
+type Scr = { k: "home" } | { k: "live" } | { k: "site"; came: Came } | { k: "made"; ids: string[] } | { k: "build"; app: App } | { k: "check" | "ready" | "use" | "link"; id: string } | { k: "note"; id: string; link: LinkView } | { k: "public"; id: string } | { k: "company"; then: Scr } | { k: "start"; name: string | null } | { k: "proof" | "proofEdit" } | { k: "leads"; lead: string | null };
 interface Asking {
   id: string | null;
   steps: StepKey[];
@@ -60,6 +61,7 @@ export function CaseBank() {
   /* Their public pages (RN_CASE_PAGES): asked for only when they are on. */
   const [web, setWeb] = useState<proof.ProofView | null>(null);
   const noHome = () => void proof.no("home").then((r) => !proof.failed(r) && setWeb(r));
+  const noSite = () => void proof.no("site").then((r) => !proof.failed(r) && setWeb(r));
   const pages = !!v?.pages;
   const loadWeb = useCallback(async () => {
     const r = await proof.view();
@@ -96,6 +98,8 @@ export function CaseBank() {
     came.current = true;
     const lead = v.pages ? takeOpenedLead() : null;
     if (lead) return go({ k: "leads", lead: lead === "1" ? null : lead });
+    const site = v.pages ? takeOpenedSite() : null;
+    if (site) return go({ k: "site", came: site });
     const h = evidenceHandoff();
     if (h && !h.opened && !(v.can === "one" && v.cases.length)) {
       h.opened = true;
@@ -174,19 +178,28 @@ export function CaseBank() {
         <CompanyCard v={web} cases={v.cases} me={v.me} onSaved={(x) => (setWeb(x), toast(x.company?.solo ? "Your pages use your own name" : "Your company is on every page"), go(scr.then))} onLater={() => go(scr.then)} />
       </>
     );
-  else if (web && scr.k === "start") body = <Start name={scr.name} onView={setWeb} onLater={() => (noHome(), home())} onDone={() => go({ k: "proofEdit" })} />;
+  else if (web && scr.k === "start") body = <Start name={scr.name} onView={setWeb} onLater={() => (noHome(), home())} onDone={(x) => go({ k: x.site ? "live" : "proofEdit" })} />;
+  else if (web?.home && scr.k === "live")
+    body = (
+      <>
+        {back("Evidence Bank", home)}
+        <Live v={web} onSite={() => go({ k: "site", came: null })} onNo={() => noSite()} onEdit={() => go({ k: "proofEdit" })} />
+      </>
+    );
+  else if (web?.home?.on && web.site && scr.k === "site") body = <Site v={web} came={scr.came} onChange={() => void loadWeb()} onBack={openProof} onNo={() => (noSite(), openProof())} />;
+  else if (scr.k === "site" && !web) body = <Skel />;
   else if (web?.home && scr.k === "proof")
     body = (
       <>
         {back("Evidence Bank", home)}
-        <Numbers v={web} onView={setWeb} cases={v.cases} onEdit={() => go({ k: "proofEdit" })} onLeads={() => go({ k: "leads", lead: null })} />
+        <Numbers v={web} onView={setWeb} cases={v.cases} onEdit={() => go({ k: "proofEdit" })} onLeads={() => go({ k: "leads", lead: null })} onSite={() => go({ k: "site", came: null })} />
       </>
     );
   else if (web?.home && scr.k === "proofEdit")
     body = (
       <>
         {back(web.home.on && web.seen ? "Your Proof page" : "Evidence Bank", web.home.on && web.seen ? () => go({ k: "proof" }) : home)}
-        <Edit v={web} view={v} onView={setWeb} onCase={(id) => go({ k: "public", id })} onCompany={() => go({ k: "company", then: { k: "proofEdit" } })} onDown={home} />
+        <Edit v={web} view={v} onView={setWeb} onCase={(id) => go({ k: "public", id })} onCompany={() => go({ k: "company", then: { k: "proofEdit" } })} onDown={home} onSite={() => go({ k: "site", came: null })} />
       </>
     );
   else if (scr.k === "public" && at) {
