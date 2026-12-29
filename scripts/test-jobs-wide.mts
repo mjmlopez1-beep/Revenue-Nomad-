@@ -2,6 +2,7 @@
  * The wider job search (RN_JOBS_WIDE=1, lib/scan/run.ts) and each board's off switch (RN_JOBS_OFF): what gets in, what is
  * never shown, what it may spend, and what a member is told. In process, on made-up companies and a made-up Firecrawl.
  */
+import { companyIn, FOR_A_TIME, FOR_GOOD, UNCLEAR_GIVEN, UNCLEAR_LEFT_OUT } from "./jobs-wide-postings.mts";
 import { spawnSync } from "node:child_process";
 import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -773,6 +774,11 @@ cards = [
     return rowSkip(r) ?? (screenJob(rowJob(r), NOW).role ? "kept" : "screen");
   };
   for (const [title, text] of [
+    // both are said, and "we are hiring one" may tell of another person: it stays
+    ["VP of Sales", "This is a contract position. We are hiring a permanent VP of Sales."],
+    ["VP of Sales", "We are hiring a permanent Vice President of Sales to lead the team. This is a contract position."],
+    ["Vice President, Sales", "Juniper Field seeks a permanent VP of Sales. The role is contract."],
+    ["VP of Sales", "We are looking for a permanent sales leader. This is a contract position."],
     ["VP of Sales", "You will be covering leave for our permanent Director."],
     ["Director of Sales", "Covering leave for our permanent Director."],
     ["Director of Sales", "Juniper Field needs someone covering maternity leave for our permanent Director of Sales."],
@@ -803,15 +809,15 @@ cards = [
   ]) for (const type of ["Contract / Temporary", "Part Time"]) eq(`whole path, labeled ${type}, for a time, kept: ${title}, ${text}`, whole(title, text, type), "kept");
   for (const [title, text] of [
     ["VP of Sales", "Hiring a permanent VP of Sales. This is a contract position."],
-    ["VP of Sales", "This is a contract position. We are hiring a permanent VP of Sales."],
-    ["VP of Sales", "We are hiring a permanent Vice President of Sales to lead the team. This is a contract position."],
-    ["Vice President, Sales", "Juniper Field seeks a permanent VP of Sales. The role is contract."],
+    
+    
+    
     ["Chief Revenue Officer", "Hiring a permanent CRO. This is a contract position."],
     ["CRO", "Hiring a permanent Chief Revenue Officer. This is a contract position."],
     ["Head of Sales", "Hiring a permanent, senior Head of Sales. This is a contract position."],
     ["Director of Sales", "This is a contract position. This is a permanent role."],
     ["Director of Sales", "This is a contract position. This permanent role reports to our CEO."],
-    ["VP of Sales", "We are looking for a permanent sales leader. This is a contract position."],
+    
     ["VP of Sales", "This is a contract position. Our benefits include parental leave and medical leave cover for all staff."],
     ["VP of Sales", "This is a contract position. Insurance covering medical leave and dental benefits."],
     ["VP of Sales", "This is a contract position. We offer paid parental leave."],
@@ -819,6 +825,14 @@ cards = [
     ["VP of Sales", "Alderbrook Labs sells part-time CFO services. We don't micromanage and are hiring a permanent VP of Sales."],
     ["VP of Sales", "The team has been without a permanent leader. We are hiring a permanent VP of Sales."],
   ]) for (const type of ["Contract / Temporary", "Part Time"]) eq(`whole path, labeled ${type}, a job for good, left out: ${title}, ${text}`, whole(title, text, type), "full-time job");
+  /* postings in fresh words, through the whole path. A new refusal needs the posting to say nothing else (reviewer, Dec 2026) */
+  const read = (title: string, text: string) => {
+    const r = hirebaseRow(hb("l6", title, companyIn(text), "https://jobs.example.com/l6", { job_type: "Contract / Temporary", description: text }), at)!;
+    return rowSkip(r) ? "left out" : screenJob(rowJob(r), NOW).role ? "kept" : "screen";
+  };
+  for (const [name, list, want] of [["for a time", FOR_A_TIME, "kept"], ["a job for good", FOR_GOOD, "left out"], ["unclear", UNCLEAR_GIVEN, "kept"], ["unclear", UNCLEAR_LEFT_OUT, "left out"]] as const)
+    for (const [title, text] of list) eq(`${name}, ${want}: ${title}, ${text}`, read(title, text), want);
+  eq("a permanent leader is hired too, and anything more is said: it stays", read("VP of Sales", "Hiring a permanent VP of Sales. This is a contract position. Lead our sellers."), "kept");
   eq("no text read says nothing", labelOnly(""), "only its label says contract");
   for (const list of ["Medical, dental and vision coverage", "health, dental, vision and mental health insurance", "health & dental insurance", "Health, dental, and life insurance", "medical dental vision benefits", "healthcare coverage", "vision, insurance"]) eq(`a list of benefits is read: ${list}`, LABEL_PATTERNS.BENEFITS.test(list), true);
 
