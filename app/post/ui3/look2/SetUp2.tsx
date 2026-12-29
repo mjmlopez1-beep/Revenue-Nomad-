@@ -47,7 +47,9 @@ export function SetUp2({ view, set, none }: { view: LookingView; set: (v: Lookin
     const says = go.to === "card" ? (at.querySelector<HTMLElement>("#lk-site") ?? at.querySelector("h2")) : null;
     if (says?.tagName === "H2") says.tabIndex = -1;
     says?.focus({ preventScroll: true });
-    at.scrollIntoView({ block: go.to === "card" ? "start" : "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    // Beside the places on a wide screen, the card is mostly in view already: then nothing moves.
+    const beside = matchMedia("(min-width: 1100px)").matches;
+    at.scrollIntoView({ block: go.to === "card" && !beside ? "start" : "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   }, [go]);
   /** Looks for their profile now, by their sign-in email. None there: the card with what to do. */
   const look = async (at: "row" | "card") => {
@@ -97,7 +99,7 @@ export function SetUp2({ view, set, none }: { view: LookingView; set: (v: Lookin
   const title = !none ? "Where Merlin looks" : settled ? "No company Merlin could name yet." : on ? "Merlin will tell you when a company looks." : waits ? "Merlin starts once the line is on your website." : heard || !view.sites ? "See which companies look at you." : "See which companies look at your website.";
   const sw = (p: LookingView["places"][number], label: string) => <button type="button" role="switch" aria-checked={p.on} aria-label={label} className="lk-sw" disabled={busy} onClick={() => void send({ op: "place", id: p.id, on: !p.on })} />;
   return (
-    <div className="lk-set" ref={box}>
+    <div className="lk-set l2-set" ref={box}>
       <article className="lk-detail">
         {none && on ? <span className="lk-tab">{heard && rn?.linked && rn.on ? "Your profile is on" : "Your website is on"}</span> : null}
         <h1 className="lk-h1">{title}</h1>

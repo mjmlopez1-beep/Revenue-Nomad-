@@ -116,6 +116,14 @@
 .ui3 [data-look-ask] textarea { margin: 0 0 12px; }
 .ui3 .l2-apps { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 
+/* A computer: the places, and beside them the card a tap there opens, tops level. The left column is as wide with no card. */
+@media (min-width: 1100px) {
+  .u3p .l2-set { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; max-width: 1136px; align-items: start; }
+  .u3p .l2-set > * { grid-column: 1; }
+  .u3p .l2-set:has(> [data-look-card]) { grid-template-rows: auto auto 1fr; }
+  .u3p .l2-set > [data-look-card] { grid-column: 2; grid-row: 1 / span 3; scroll-margin-top: 84px; }
+}
+
 /* Home */
 .u3p .l2-home { margin: 12px 0 16px; }
 .u3p .l2-home h2 { margin-top: 12px; }
@@ -163,4 +171,11 @@
   .u3p .l2-bars small { flex: none; height: 26px; padding-top: 6px; font-size: var(--m-fs-12); line-height: 20px; color: var(--m-muted); white-space: nowrap; }
   .u3p .l2-bars .now { font-weight: 700; color: var(--m-ink); }
   .u3p .l2-home .m-btn:not(.m-btn-sm) { max-width: 360px; margin-right: 10px; }
+}
+/* Two cards on a small computer: each is as narrow as a phone's. */
+@media (min-width: 1100px) and (max-width: 1399px) {
+  .u3p .l2-set .l2-every > div > div { grid-template-columns: 1fr 1fr; }
+}
+@media (min-width: 1100px) and (max-width: 1279px) {
+  .u3p .l2-set .l2-ways { grid-template-columns: minmax(0, 1fr); }
 }

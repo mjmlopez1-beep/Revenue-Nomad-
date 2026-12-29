@@ -109,7 +109,7 @@ export const OWN_FIRM = { yes: "Yes, it's mine", no: "Use another website" } as 
 /** By the button that adds one, as the Terms say it (app/terms/Terms.tsx). */
 export const YOURS_ONLY = "Add only a website that is yours.";
 /** What Merlin recommends for the privacy page of a member's own website. It names what the line does and nothing more (lib/policy/visitors.ts has it in full). */
-export const NOTICE = "This website uses Merlin to see which companies visit and to better understand its web traffic. Merlin and its lookup services use your internet address to find the company, and Merlin does not save it.";
+export const NOTICE = "This website uses Merlin to see which companies visit and to better understand its web traffic. Merlin and its lookup services use your internet address to find the company, not the person.";
 /** The email to whoever looks after the website, opened in the member's own mail. */
 export const mailWords = (p: { website: string; line: string; plain: string }): string =>
   `mailto:?subject=${encodeURIComponent(`One line for ${p.website}`)}&body=${encodeURIComponent(`Hi,\n\nPlease add this line to every page of ${p.website}, just before </head>:\n\n${p.line}\n\nIf the website blocks scripts written in its pages, use this one instead:\n\n${p.plain}\n\nMerlin recommends adding this to the website's privacy page, if it has one:\n\n${NOTICE}\n\nThank you.`)}`;

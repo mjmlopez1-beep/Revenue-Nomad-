@@ -141,7 +141,8 @@ export const chatRequest = (line: string): string => `Add this line once, inside
 
 ${line}`;
 
-const numbered = (steps: readonly string[]): string => steps.map((s, n) => `${n + 1}. ${s}`).join("\n");
+/** The steps by hand, in the prompt: opening the website once is every builder's last step, so the prompt says it once, at its end. */
+const numbered = (steps: readonly string[]): string => steps.filter((s) => s !== OPEN_ONCE).map((s, n) => `${n + 1}. ${s}`).join("\n");
 const partOf = (b: Builder): string =>
   [
     `## ${b.name}${b.also ? ` (${b.also})` : ""}`,
@@ -193,6 +194,7 @@ ${numbered(ELSE.steps)}
 
 At the end:
 - Open ${p.website} and check that the line is on the page, once.
-- Then offer me these words for the website's privacy page, if it has one. It is a recommendation, so add them only if I say yes:
+- Then tell me: "${OPEN_ONCE}"
+- Last, offer me these words for the website's privacy page, if it has one. It is a recommendation, so add them only if I say yes:
 
 ${p.notice}`;

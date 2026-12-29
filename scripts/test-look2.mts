@@ -491,6 +491,12 @@ try {
     check("a website alone is enough: the line to paste, and what the website is built with", (await h1(s)) === "Merlin starts once the line is on your website." && /What is your website built with\?/.test(await put.innerText()) && (await put.locator("[data-look-steps]").count()) === 0);
     check("the privacy words are a recommendation, closed until it is opened", (await put.getByRole("button", { name: "Privacy recommendation" }).getAttribute("aria-expanded")) === "false" && !/uses Merlin to see/.test(await put.innerText()));
     await shot(s, "setup-website", w);
+    if (w >= 1100) {
+      // Beside the places, at a computer's window: nothing to scroll for.
+      const beside = () => s.evaluate(() => { const r = (q: string) => document.querySelector(q)!.getBoundingClientRect(); const [a, b, pick] = [r(".l2-set > :first-child"), r("[data-look-line]"), r(".l2-builtwith")]; const li = [...document.querySelectorAll("[data-look-line] li")].at(-1)?.getBoundingClientRect(); return { level: Math.abs(a.top - b.top) < 1, side: b.left > a.right, pick: pick.bottom, last: li?.bottom ?? 0, tall: innerHeight, at: document.activeElement?.closest("[data-look-line]") ? "card" : "" }; });
+      const was = await beside();
+      check(`the card of steps at ${w} stands beside the places, tops level, with the picker on the screen and the focus in it`, was.level && was.side && was.pick < was.tall && was.at === "card", was);
+    }
     const picker = put.locator(".l2-builtwith");
     await picker.click();
     check("what it is built with opens every choice at once, in its three groups", (await put.locator(".l2-every b").allInnerTexts()).join("|") === "Website builders|Built by chatting|Anything else" && (await put.locator(".l2-every .l2-chip:visible").count()) === 15);
@@ -501,6 +507,10 @@ try {
     await picker.click();
     await put.locator(".l2-every").getByRole("button", { name: "WordPress" }).click();
     check("WordPress: its own steps, 4 at most, the last one to open the website once", (await put.locator("[data-look-steps=wordpress] li").count()) === 4 && (await put.locator("li").last().innerText()) === "Open your website once, and Merlin will say when the line works." && (await picker.innerText()).trim() === "WordPress" && !(await put.locator(".l2-every").isVisible()));
+    if (w >= 1100) {
+      const last = await put.locator("li").last().evaluate((e) => e.getBoundingClientRect().bottom);
+      check(`all of WordPress's steps are on the screen at ${w} by 900, with no scrolling`, last < 900 && (await s.locator(".l2-set > :first-child").evaluate((e) => e.getBoundingClientRect().top)) > 0, last);
+    }
     await shot(s, "setup-wordpress", w);
     await picker.click();
     await put.getByRole("button", { name: "Something else" }).click();
@@ -531,6 +541,20 @@ try {
     await s.reload();
     await listed(s);
     check("and it is there after a refresh, with what they picked", (await s.locator("[data-look-line]").count()) === 1 && (await s.locator("[data-look-steps=else]").count()) === 1);
+    if (w >= 1100) {
+      // The narrowest window with two cards, then a tap from far down the page.
+      await s.setViewportSize({ width: 1100, height: 900 });
+      await sleep(300);
+      check("at 1100 the two cards are side by side", await s.evaluate(() => document.querySelector("[data-look-line]")!.getBoundingClientRect().left > document.querySelector(".l2-set > :first-child")!.getBoundingClientRect().right));
+      await shot(s, "setup-else-narrow", 1100);
+      await s.setViewportSize({ width: w, height: 600 });
+      await s.getByRole("button", { name: "Change the website" }).scrollIntoViewIfNeeded();
+      await s.getByRole("button", { name: "Change the website" }).click();
+      await sleep(900);
+      const field = await s.locator("[data-look-site]").evaluate((c) => { const h = c.querySelector("h2")!.getBoundingClientRect(); const top = document.elementFromPoint(h.left + 10, h.top + h.height / 2); return { seen: !!top && c.contains(top) && h.top > 0, focus: document.activeElement?.id }; });
+      check(`Change the website, tapped from down the page at ${w}: its card is in view under the bar, with the field ready`, field.seen && field.focus === "lk-site", field);
+      await s.setViewportSize({ width: w, height: 900 });
+    }
     await db.query("UPDATE visitor_sites SET heard = now() WHERE member = 'mem_none'");
     await s.reload();
     await listed(s);
