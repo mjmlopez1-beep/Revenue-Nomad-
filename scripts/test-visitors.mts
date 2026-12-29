@@ -2254,7 +2254,7 @@ try {
     check("and nothing that serves a member reads where it is kept", !outside.length, outside);
     check("another admin is not given it", (await adm("m_adm")).j.self === undefined && (await adm("m_adm")).status === 200);
     const right = (await adm("m_own", { website: "fernhill.example", mark: "right" })).j;
-    check("the owner's Right holds, and is no part of the first test, which is of profiles", right.self.names[0].owner === "right" && right.marks.right === 0, [right.self.names, right.marks]);
+    check("the owner's Right holds, and is no part of the first test, which is of profiles", right.self.names.find((x: { website: string }) => x.website === "fernhill.example")?.owner === "right" && right.marks.right === 0, [right.self.names, right.marks]);
     check("and can be taken back", (await adm("m_own", { website: "fernhill.example", mark: null })).j.self.names[0].owner === null && !(await rows("SELECT 1 FROM visitor_marks")).length);
     const all = JSON.stringify([await self(), ...(await Promise.all(["visitor_self", "visitor_counts"].map((x) => rows(`SELECT * FROM ${x}`))))]) + said.join("\n");
     check("no address is in what is kept, shown or logged", ![201, 202, 203, 204, 205, 206, 207].some((x) => all.includes(A(x))));
