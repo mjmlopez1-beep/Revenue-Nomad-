@@ -216,7 +216,7 @@ Not called: no AI model provider (except Anthropic's API for Merlin drafting or 
 
 - The words are in Privacy 1.13 and on `/data` before Drive is on, each with when it starts (`lib/policy/uses.ts` `DRIVE`, the owner's seven sentences; `DRIVE_ALSO`, what the code does beside them; `DRIVE_WHEN`).
 - One permission, `drive.file`, asked for alone when the member taps: Merlin sees the files they pick in Google's own picker. Merlin only reads.
-- What is kept (`State.gdrive[memberId]`, that member's alone): the key, sealed, and for each picked file its id at Google, its name, its kind, the day, what came of it and the member's role if the file names one. Never the file or its text. Counts of files picked, found and kept.
+- What is kept (`State.gdrive[memberId]`, that member's alone): the key, sealed, and for each picked file its id at Google, its name, its kind, the day, what came of it, the client found in it and the member's role if the file names one. A client removed, or not kept in 14 days, goes from the list with the role (`lib/gdrive/drop.ts` `tidyDrive`). Never the file or its text. Counts of files picked, found and kept.
 - What is sent: after the member's one yes for SOWs, the file's words to Anthropic's API, as for an SOW they upload. Without it nothing is sent.
 - The picker's page (`/api/integrations/google/drive/page`) is the one page that loads a script of Google's. It holds a Google key for the picked files, for an hour at most.
 - Disconnect, Disconnect and delete everything, and access taken back at Google (heard at the next refresh) take the key, the list, the clients not kept, the taps that could bring one back and the case studies started there and not touched. The counts and the day stay.

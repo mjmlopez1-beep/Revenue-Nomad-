@@ -343,6 +343,26 @@ async function main() {
     const typed = await moneyTap(DANA, { op: "addClient", name: "Juniper Field" });
     check("one a member types still is added", shared() === "Juniper Field", [shared(), typed?.ok, typed?.say]);
     check("a kept client is counted once", kept.ok && book("mem_marcus").tally.kept === 1 && (await view(MARCUS)).files[0].kept === true, kept);
+    // Privacy 1.13: a client nobody kept is not on file, in the list of files either.
+    const { moneyTick } = await import("../lib/moneyStore.ts");
+    const two = () => book("mem_marcus").files.find((f: any) => f.name === "Coppervale SOW 2.pdf");
+    const nobody = () => !/Norwood/.test(JSON.stringify(JSON.parse(stateFile()).gdrive.mem_marcus)) && !two().role && two().state === "found";
+    const had = two();
+    const off1 = await moneyTap(MARCUS, { op: "dropDraft", id: had.draft });
+    check("a client removed: the list of files has neither its name nor the member's role there", /Norwood/.test(had.client) && had.role === "Fractional CRO" && off1.ok && nobody(), two());
+    check("...and the kept one's file still says both", ((f) => /Coppervale/.test(f.client) && f.role === "Fractional CRO" && f.kept === true)(book("mem_marcus").files.find((f: any) => f.name === "Coppervale SOW")), book("mem_marcus").files);
+    const on1 = await moneyTap(MARCUS, { op: "undo", id: off1.undo });
+    check("Undo: the client is back to be checked, with the role", on1.ok && two().client === had.client && two().role === had.role && (await view(MARCUS)).found.some((f: any) => f.id === had.draft && f.role === "Fractional CRO"), [on1, two()]);
+    await moneyTick(NOW + 13 * DAY);
+    check("on its 13th day it still waits", drafts().length === 1 && two().client === had.client, two());
+    await moneyTick(NOW + 14 * DAY + 60 * 60_000);
+    check("after 14 days the draft goes, and its name and role go from the list of files", drafts().length === 0 && nobody(), two());
+    await t.tableInternals.mutate((s) => void Object.assign(Ty.driveOf(s, "mem_marcus")!.files!.find((f) => f.draft === had.draft)!, { client: had.client, role: had.role }));
+    await moneyTick(NOW + 15 * DAY);
+    check("one left there by an earlier release goes at the next look", nobody(), two());
+    await pick(MARCUS, ["real_000000002"]);
+    const w3 = await post(MARCUS, { op: "read", file: (await view(MARCUS)).files[0].id, way: "rules" });
+    check("picked again, it is read again", w3.j.ok && /Norwood/.test(w3.j.file.client) && drafts().length === 1, w3);
   }
 
   console.log("\n6. Letting go");
