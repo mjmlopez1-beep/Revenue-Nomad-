@@ -36,7 +36,7 @@ import { leadLandingOn } from "./landing";
 import { askOf, asksBy, asksTo, withJoinEmail } from "./growCore";
 import { ActionError, inviteCode, fractionalInternals as F, isAdmin, carriedAcross, committedVersion, isCommittedState, loadSeed, loadState, memberByToken, normName, tableInternals as T, type Member, type Seed, type State } from "./table";
 import { HIDDEN_COMPANY, REFERRAL_BONUS, functionOf } from "./tableFields";
-import { baseSteps, fractionalRecords, recordSteps } from "./fractionals";
+import { baseSteps, clientsWithout, fractionalRecords, recordSteps } from "./fractionals";
 import { runSync, STEP_EVERY, type Steps } from "./stepping";
 import { handBack, runSliced } from "./radar/steps";
 import { timed } from "./slow";
@@ -93,8 +93,9 @@ type Ctx = ReturnType<typeof ctxBuild>;
 /** Members whose context and records are kept for one state (functions, and records of the state itself: counted, not weighed). */
 const PER_STATE = 60;
 const ctxMemo = new WeakMap<State, Map<string, Ctx>>();
-function ctxOf(seed: Seed, s: State, me: Member, nowMs: number): Ctx {
-  if (!isCommittedState(s)) return ctxBuild(seed, s, me, nowMs);
+/** `kindCut`: listings an app is not given (lib/scan/clearedOnFile.ts). Then it is built for that answer alone, never kept. */
+function ctxOf(seed: Seed, s: State, me: Member, nowMs: number, kindCut?: Uncleared): Ctx {
+  if (kindCut || !isCommittedState(s)) return ctxBuild(seed, s, me, nowMs, kindCut);
   let per = ctxMemo.get(s);
   if (!per) ctxMemo.set(s, (per = new Map()));
   const hit = per.get(me.id);
@@ -119,7 +120,7 @@ function* recsSteps(seed: Seed, s: State, me: Member, nowMs: number): Steps<Frac
   per.set(k, r);
   return r;
 }
-function ctxBuild(seed: Seed, s: State, me: Member, nowMs: number) {
+function ctxBuild(seed: Seed, s: State, me: Member, nowMs: number, kindCut?: Uncleared) {
   const g = T.graph(seed, s);
   const idx = T.memberIndex(seed, s);
   const tracks = T.tracksOf(seed, s);
@@ -181,9 +182,10 @@ function ctxBuild(seed: Seed, s: State, me: Member, nowMs: number) {
   const companyKind = (companyId: string) => {
     const c = g.companies.get(companyId);
     if (!c) return null;
+    const cut = kindCut?.companies.has(companyId) ? (k: string) => T.valueOf(c, s, k)?.by === "scan" : null;
     // "SaaS company of 51–200 people": read after "a" ("a SaaS company of 51–200 people"), and never the name.
-    const ind = T.live(c, s, "industry");
-    const emp = T.live(c, s, "employees");
+    const ind = cut?.("industry") ? null : T.live(c, s, "industry");
+    const emp = cut?.("employees") ? null : T.live(c, s, "employees");
     return ind ? `${ind} company${emp ? ` of ${emp} people` : ""}` : emp ? `company of ${emp} people` : null;
   };
   /** A record someone made to try Merlin ("Northwind Test Company", lib/scan/clean.ts isTestRecordName): never named, or counted as a company both know, for a real member (DATA-5). */
@@ -509,7 +511,7 @@ export function connectWaits(x: Ctx): { asks: ConnectedPerson[]; asked: Connecte
 /** The Peers page, in steps: its records are the directory's, thousands of them. */
 const viewOf = (seed: Seed, s: State, me: Member, nowMs: number, cut?: Uncleared): Promise<PeersView> => runSliced(viewSteps(seed, s, me, nowMs, cut), "peers");
 function* viewSteps(seed: Seed, s: State, me: Member, nowMs: number, cut?: Uncleared): Steps<PeersView> {
-  const x = ctxOf(seed, s, me, nowMs);
+  const x = ctxOf(seed, s, me, nowMs, cut);
   yield;
   const recs = yield* recsSteps(seed, s, me, nowMs);
   yield;
@@ -566,12 +568,13 @@ function* viewSteps(seed: Seed, s: State, me: Member, nowMs: number, cut?: Uncle
     const rec = byMember.get(T.pubId(m.id));
     const ball = ballCut && rec?.ball ? new Set(rec.seats.map((q) => q.co).filter((id) => ballCut.has(id))).size : rec?.ball?.n ?? 0;
     const overlap = overlapOf(shape, x.shapeOf(m.id));
-    const score = ball * 4 + (rec?.fits ? 3 : 0) + overlap + (rec?.now ? 1 : 0) + (x.related(m.id) ? 1 : 0);
+    const serves = rec && (cut ? clientsWithout(seed, s, me, rec, cut.companies) : { line: rec.clients?.line ?? "", fits: !!rec.fits });
+    const score = ball * 4 + (serves?.fits ? 3 : 0) + overlap + (rec?.now ? 1 : 0) + (x.related(m.id) ? 1 : 0);
     const card = peerCard(x, m.id, rec, undefined, cut);
     card.why = ball
       ? `Serves ${ball} ${ball === 1 ? "company" : "companies"} in your Crystal Ball`
-      : rec?.fits || overlap
-        ? `Works with clients like yours${rec?.clients?.line ? `: ${rec.clients.line}` : ""}`
+      : serves?.fits || overlap
+        ? `Works with clients like yours${serves?.line ? `: ${serves.line}` : ""}`
         : fn
           ? `A ${fn} fractional`
           : "A fractional on Merlin";

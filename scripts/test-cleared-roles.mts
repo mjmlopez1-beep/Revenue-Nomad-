@@ -42,6 +42,8 @@ interface Role {
   closed?: boolean;
   /** Someone held the seat the listing was for. */
   holder?: string;
+  /** Every source that ever listed it, as the scan keeps it. None: on file before the list was kept, or its history isn't known. */
+  ever?: string[];
 }
 const NOT = { rate: "$9,123/mo" };
 const COS: [string, string, Record<string, string | undefined>?][] = [
@@ -51,28 +53,35 @@ const COS: [string, string, Record<string, string | undefined>?][] = [
 const site = (id: string) => `${id.slice(2)}-company.example`;
 const ROLES: Role[] = [
   { id: "e_ald", co: "c_ald", fn: "Sales", title: "Fractional Head of Sales, Quillmark", source: "fractionaljobs", url: "https://www.fractionaljobs.io/jobs/e-ald", cleared: false },
-  { id: "e_bir", co: "c_bir", fn: "Sales", title: "Fractional VP of Sales", source: "weworkremotely", url: "https://weworkremotely.com/remote-jobs/e-bir", cleared: true, rate: "$7,000/mo" },
+  { id: "e_bir", co: "c_bir", fn: "Sales", title: "Fractional VP of Sales", source: "weworkremotely", url: "https://weworkremotely.com/remote-jobs/e-bir", cleared: true, ever: ["weworkremotely"], rate: "$7,000/mo" },
   // Both kinds at one company, in the member's function.
   { id: "e_cop", co: "c_cop", fn: "Sales", title: "Fractional Sales Leader Zephyrline", source: "findfractionaljobs", url: "https://findfractionaljobs.com/e-cop", cleared: false },
-  { id: "e_cop2", co: "c_cop", fn: "Sales", title: "Interim Head of Sales", source: "remoteok", url: "https://remoteok.com/remote-jobs/e-cop2", cleared: true, rate: "$8,000/mo" },
+  { id: "e_cop2", co: "c_cop", fn: "Sales", title: "Interim Head of Sales", source: "remoteok", url: "https://remoteok.com/remote-jobs/e-cop2", cleared: true, ever: ["remoteok"], rate: "$8,000/mo" },
   // The seat an uncleared listing was for: somebody held it.
   { id: "e_dun", co: "c_dun", fn: "Marketing", title: "Fractional CMO Quillmark", source: "remotive", url: "https://remotive.com/e-dun", cleared: false, holder: "Renee Oduya", closed: true },
-  { id: "e_har", co: "c_har", fn: "Sales", title: "Fractional Chief Revenue Officer", source: "careers:greenhouse", url: "https://boards.greenhouse.io/harborline/jobs/1", cleared: true },
-  // From Merlin's own records: the link says it.
-  { id: "e_jun", co: "c_jun", fn: "Sales", title: "Fractional Sales Director", source: "seed", url: `https://careers.${site("c_jun")}/sales`, cleared: true },
+  { id: "e_har", co: "c_har", fn: "Sales", title: "Fractional Chief Revenue Officer", source: "careers:greenhouse", url: "https://boards.greenhouse.io/harborline/jobs/1", cleared: true, ever: ["careers:greenhouse"] },
+  // First on a board that is not cleared, now on the company's own feed alone: its title and rate are still that board's.
+  { id: "e_pin", co: "c_pin", fn: "Sales", title: "Fractional Head of Sales Quillmark", source: "careers:greenhouse", url: "https://boards.greenhouse.io/pinecrest/jobs/1", cleared: false, ever: ["fractionaljobs", "careers:greenhouse"] },
+  // On file before Merlin kept every source: whatever the link says, nobody knows where its title came from.
+  { id: "e_jun", co: "c_jun", fn: "Sales", title: "Fractional Sales Director Quillmark", source: "careers:lever", url: `https://careers.${site("c_jun")}/sales`, cleared: false },
   { id: "e_kes", co: "c_kes", fn: "Sales", title: "Fractional Sales Director Zephyrline", source: "seed", url: "https://unknown-board.example/e-kes", cleared: false },
   { id: "e_lar", co: "c_lar", fn: "Sales", title: "Fractional Sales Lead Quillmark", source: "remotive", url: "https://remotive.com/e-lar", cleared: false, closed: true },
   { id: "e_mil", co: "c_mil", fn: "Sales", title: "Fractional Head of Sales Zephyrline", source: "seed", url: "", cleared: false },
   // At a company the member follows, and one they have a seat at.
   { id: "e_nor", co: "c_nor", fn: "Sales", title: "Fractional Sales Leader Quillmark", source: "freehire", url: "https://unknown-board.example/e-nor", cleared: false },
 ];
+const YEAR = new Date(NOW).getUTCFullYear();
 const SEATS = [
-  { id: "s_ald", companyId: "c_ald", fields: { source: "Published engagement", role: "Fractional CFO", function: "Finance", type: "Fractional", operator: "Renee Oduya", start: "2025-02", end: "2026-10", status: "Ended" } },
+  { id: "s_ald", companyId: "c_ald", fields: { source: "Published engagement", role: "Fractional CFO", function: "Finance", type: "Fractional", operator: "Renee Oduya", start: `${YEAR - 3}-02`, status: "Active" } },
   { id: "s_kes", companyId: "c_kes", fields: { source: "Published engagement", role: "Fractional CMO", function: "Marketing", type: "Fractional", operator: "Renee Oduya", start: "2026-06", status: "Active" } },
   // The member's own seat, and their words: a posting board's name in it is theirs to keep.
   { id: "s_nor", companyId: "c_nor", fields: { source: "Published engagement", role: "Fractional Sales Leader", function: "Sales", type: "Fractional", operator: "Marcus Bell", start: "2024-02", end: "2025-04", status: "Ended" } },
+  // A peer whose only client is Larkfield, whose size came from a listing ChatGPT is not given.
+  { id: "s_lar", companyId: "c_lar", fields: { source: "Published engagement", role: "Fractional CMO", function: "Marketing", type: "Fractional", operator: "Dana Whitfield", start: "2024-01", end: "2025-01", status: "Ended" } },
 ];
-const CONTACTS = COS.map(([id]) => ({ id: `p_${id}`, companyId: id, fields: { name: "Vera Tran", title: "CEO", source: "Published engagement" } }));
+const CONTACTS = COS.map(([id]) => ({ id: `p_${id}`, companyId: id, ...(id === "c_ald" ? { engagementId: "s_ald" } : {}), fields: { name: "Vera Tran", title: "CEO", source: "Published engagement", ...(id === "c_ald" ? { relationship: "Reported to" } : {}) } }));
+/** Companies where the member knows nobody themselves: at Alderbrook somebody in a seat there stands in between; Larkfield stays locked without a plan. */
+const BETWEEN = new Set(["c_ald", "c_lar"]);
 /** The member's own words about a deal. */
 const NOTE = "Found them on Remotive: the Quillmark role, $9,123 a month.";
 
@@ -102,7 +111,7 @@ function world(dir: string, without: boolean, plan: Plan) {
   const tracks = Object.fromEntries(
     roles
       .filter((r) => !(without && !r.cleared))
-      .map((r) => [`scan:${r.id}`, { engagementId: r.id, companyId: r.co, firstSeen: iso(3), lastSeen: iso(0.2), closedAt: r.closed ? iso(2) : null, ...(r.closed ? { closedBy: "scan" } : {}), url: r.url, source: r.source, postedAt: iso(3) }]),
+      .map((r) => [`scan:${r.id}`, { engagementId: r.id, companyId: r.co, firstSeen: iso(3), lastSeen: iso(0.2), closedAt: r.closed ? iso(2) : null, ...(r.closed ? { closedBy: "scan" } : {}), url: r.url, source: r.source, ...(r.ever ? { everListed: r.ever } : {}), postedAt: iso(3) }]),
   );
   const seed = path.join(dir, "seed.json");
   writeFileSync(
@@ -112,7 +121,7 @@ function world(dir: string, without: boolean, plan: Plan) {
       members: [
         { id: "m1", name: "Marcus Bell", email: "marcus@example.com", title: "Fractional CRO", token: "tok-marcus" },
         { id: "m2", name: "Renee Oduya", email: "renee@example.com", title: "Fractional CMO", token: "tok-renee" },
-        { id: "m9", name: "Dana Whitfield", email: "dana@example.com", title: "Founder", token: "tok-dana" },
+        { id: "m9", name: "Dana Whitfield", email: "dana@example.com", title: "Fractional CMO", token: "tok-dana" },
       ],
       companies: COS.map(([id, name, more]) => ({ id, fields: { name, website: site(id), industry: "SaaS", employees: "51-200", revenue: "$5M–$20M", hq: "Austin, Texas, United States", ...more } })),
       engagements,
@@ -126,7 +135,7 @@ function world(dir: string, without: boolean, plan: Plan) {
       ledger: [],
       // What the listing said about its company.
       values: without ? {} : { "c_lar.employees": { value: "501-1000", by: "scan", at: iso(3), status: "live" }, "c_lar.about": { value: "Quillmark is what Larkfield Energy sells to 40 utilities in Texas.", by: "scan", at: iso(3), status: "live" } },
-      unlocks: {}, verifications: {}, seen: {}, billing: { members: plan === "Pro" ? { m1: { trialStartedAt: iso(40), trialEndsAt: iso(19), proUntil: new Date(NOW + 20 * DAY).toISOString(), interval: "month", paidSince: iso(19), subscriptionId: "sub_made_up" } } : { m1: { trialStartedAt: iso(2), trialEndsAt: new Date(NOW + 19 * DAY).toISOString() } } },
+      unlocks: {}, verifications: {}, seen: { m9: iso(1) }, billing: { members: plan === "Pro" ? { m1: { trialStartedAt: iso(40), trialEndsAt: iso(19), proUntil: new Date(NOW + 20 * DAY).toISOString(), interval: "month", paidSince: iso(19), subscriptionId: "sub_made_up" } } : { m1: { trialStartedAt: iso(2), trialEndsAt: new Date(NOW + 19 * DAY).toISOString() } } },
       profiles: { m1: { function: "Sales", icp: { industries: ["SaaS", "Health Care"], employees: [], revenue: [], countries: [] } }, m2: { function: "Marketing" } },
       follows: { m1: ["c_ald", "c_bir", "c_lar", "c_nor"] },
       scan: { lastRunAt: iso(0.2), lastOkAt: iso(0.2), sources: [], roles: tracks },
@@ -141,8 +150,11 @@ function world(dir: string, without: boolean, plan: Plan) {
         m1: [
           ...(without ? [] : [
             { id: "roles:1", at: iso(1), kind: "roles", line: "New open role: Fractional Head of Sales, Quillmark", sub: "On your list Sales", href: "/?v=hiring", alert: "list:x" },
-            { id: "fact:1", at: iso(1), kind: "fact", line: "New at Alderbrook Labs: a new open role and the job posting", sub: "A company you follow", href: "/?v=hiring", alert: "follows" },
+            { id: "fact:1", at: iso(1), kind: "fact", line: "New at Alderbrook Labs: a new open role and the job posting", sub: "A company you follow", href: `/?c=PUB:c_ald`, alert: "follows" },
+            // No word of a role in it: the seat it names is the listing's.
+            { id: "fact:PUB:c_nor:2026", at: iso(1), kind: "fact", line: "New at Norwood Dental: a new Sales seat", sub: "A company you follow", href: "/?c=PUB:c_nor", alert: "follows" },
           ]),
+          { id: "fact:PUB:c_bir:2026", at: iso(1), kind: "fact", line: "New at Birchwell Software: its industry", sub: "A company you follow", href: "/?c=PUB:c_bir", alert: "follows" },
           { id: "hire:1", at: iso(1), kind: "hire", line: "A company on your list hired a Finance leader", sub: "On your list Sales", href: "/", alert: "list:x" },
         ],
       },
@@ -173,7 +185,7 @@ function world(dir: string, without: boolean, plan: Plan) {
 
 /* ---------- one world, asked as one process (a child of this script) ---------- */
 async function child(dir: string, seed: string, out: string) {
-  Object.assign(process.env, { RN_DATA_DIR: dir, RN_INTEL_SEED: seed, RN_ADMIN_EMAILS: "dana@example.com", RN_LOGO_LOOKUP: "off", RN_ID_SECRET: "test-id-secret-not-real", RN_PATHS: "1", RN_GOOGLE: "1", RN_MCP_OPENAI_UNLOCK: "1", NODE_ENV: "test" });
+  Object.assign(process.env, { RN_DATA_DIR: dir, RN_INTEL_SEED: seed, RN_ADMIN_EMAILS: "team@example.com", RN_LOGO_LOOKUP: "off", RN_ID_SECRET: "test-id-secret-not-real", RN_PATHS: "1", RN_GOOGLE: "1", RN_MCP_OPENAI_UNLOCK: "1", NODE_ENV: "test" });
   if (process.env.CLEARED_PLAN !== "No plans")
     Object.assign(process.env, { RN_BILLING: "1", STRIPE_SECRET_KEY: "sk_test_made_up", STRIPE_WEBHOOK_SECRET: "whsec_made_up", STRIPE_PRICE_MONTH: "a", STRIPE_PRICE_YEAR: "b", STRIPE_PRICE_CLOSE_MONTH: "c", STRIPE_PRICE_CLOSE_YEAR: "d", STRIPE_PRICE_TOPUP: "e", STRIPE_PRICE_AIPACK: "f" });
   for (const k of ["RESEND_API_KEY", "RN_EMAIL_FROM", "RN_REQUIRE_SEED", "RN_BACKUP_S3_ENDPOINT", "RN_ABOUT", "RN_SCAN", "DATABASE_URL"]) delete process.env[k];
@@ -187,6 +199,7 @@ async function child(dir: string, seed: string, out: string) {
   // The Crystal Ball rows name a role by its public id, which only the server can work out.
   await T.mutate((s) => {
     for (const x of Object.values(s.radar!.members.m1.days ?? {}).flat()) x.k = x.k.replace(/PUB:(\w+)/, (_, id: string) => T.pubId(id));
+    for (const x of s.inbox!.m1) for (const k of ["id", "href"] as const) x[k] = x[k].replace(/PUB:(\w+)/, (_, id: string) => T.pubId(id));
   });
   const pub = (id: string) => T.pubId(id);
   // A member has 60 calls a minute: a minute passes after every 50.
@@ -213,7 +226,7 @@ async function child(dir: string, seed: string, out: string) {
   const gpt = await connect(true);
   const made: Answers = {};
   // What the member has of their own: a network, a deal with a note, a case study and a saved search.
-  made["save_my_network"] = await claude("save_my_network", { member_agreed: true, entries: COS.map(([id], k) => ({ company: site(id), person_name: `Vera Tran`, person_title: "CEO", emails: 20 + k, both_ways: true, last_contact: ago(20) })) });
+  made["save_my_network"] = await claude("save_my_network", { member_agreed: true, entries: [...COS.filter(([id]) => !BETWEEN.has(id)).map(([id], k) => ({ company: site(id), person_name: `Vera Tran`, person_title: "CEO", emails: 20 + k, both_ways: true, last_contact: ago(20) })), { company: site("c_kes"), person_name: "Renee Oduya", person_title: "Fractional CMO", emails: 30, both_ways: true, last_contact: ago(150) }] });
   await claude("alerts", { action: "save", name: "Sales roles", function: "Sales" });
   await t.perform("tok-marcus", { type: "unlock", entity: "company", id: pub("c_ald"), field: "identity" } as never, "https://merlin.example").catch(() => {});
   await t.perform("tok-marcus", { type: "pipeline.sent", companyId: pub("c_ald"), channel: "email", mark: true } as never, "https://merlin.example");
@@ -267,6 +280,78 @@ async function child(dir: string, seed: string, out: string) {
   writeFileSync(out, JSON.stringify({ listed, made, claude: plain(before), chatgpt: plain(chatgpt), after: plain(after), direct, ids: Object.fromEntries(ROLES.map((r) => [r.id, pub(r.id)])) }));
 }
 
+/* ---------- roles that move between boards, through the scan itself ---------- */
+interface Scanned { made: Record<string, { title: string; rate: string | null; ever: string[] | null; links: string[]; gpt: boolean; claude: boolean } | null>; looks: number[]; closedBy: string | null }
+const SCANNED = ["Alderbrook Labs", "Birchwell Software", "Coppervale Health", "Harborline Data", "Juniper Field", "Kestrel Bio", "Millbrook AI", "Norwood Dental"] as const;
+async function scanChild(dir: string, seed: string, out: string) {
+  Object.assign(process.env, { RN_DATA_DIR: dir, RN_INTEL_SEED: seed, RN_LOGO_LOOKUP: "off", RN_ID_SECRET: "test-id-secret-not-real", NODE_ENV: "test" });
+  for (const k of ["RESEND_API_KEY", "RN_EMAIL_FROM", "RN_REQUIRE_SEED", "RN_BACKUP_S3_ENDPOINT", "RN_ABOUT", "RN_SCAN", "DATABASE_URL", "RN_BILLING"]) delete process.env[k];
+  console.log = console.warn = () => {};
+  const t = await import("../lib/table");
+  const { dedupeRoles } = await import("../lib/scan/collect");
+  const { unclearedOn } = await import("../lib/scan/clearedOnFile");
+  const { forApp } = await import("../lib/mcp/apps");
+  const { memberView } = await import("../lib/mcp/view");
+  const T = t.tableInternals;
+  type R = Parameters<typeof t.applyScan>[0]["roles"][number];
+  const HOST: Record<string, string> = { fractionaljobs: "https://www.fractionaljobs.io/jobs/", remotive: "https://remotive.com/", remoteok: "https://remoteok.com/remote-jobs/", "careers:greenhouse": "https://boards.greenhouse.io/x/jobs/" };
+  const role = (company: string, source: string, more: Partial<R> = {}): R => {
+    const key = `${source}:${company.toLowerCase().replace(/ /g, "-")}`;
+    return { key, title: "Fractional Head of Sales", company, url: `${HOST[source]}${key.replace(/\W/g, "-")}`, source, function: "Sales", type: "Fractional", postedAt: iso(2), ...more } as R;
+  };
+  const scan = (roles: R[], days: number) => t.applyScan({ roles, sources: [...new Set(roles.map((r) => r.source))].map((source) => ({ source, fetched: 9, matched: 9 })) } as never, iso(days));
+  const [ald, bir, cop, har, jun, kes, mil, nor] = SCANNED;
+  // Juniper's was on file before Merlin kept every source; Kestrel's is a seat a member added themselves.
+  await T.mutate((s) => {
+    for (const [id, c] of [["e_jun1", "c_jun"], ["e_kes1", "c_kes"]]) {
+      s.engagements.push({ id, companyId: c, by: id === "e_jun1" ? "scan" : "m2", at: iso(9), source: id === "e_jun1" ? "Demand scan" : "Member added" } as never);
+      for (const [f, value] of [["role", "Fractional Head of Sales"], ["function", "Sales"], ["type", "Fractional"], ["status", "Open role"]]) s.values[`${id}.${f}`] = { value, by: id === "e_jun1" ? "scan" : "m2", at: iso(9), status: "live" };
+    }
+    s.scan.roles["old:jun"] = { engagementId: "e_jun1", companyId: "c_jun", firstSeen: iso(9), lastSeen: iso(5), closedAt: null, url: `${HOST["careers:greenhouse"]}old`, source: "careers:greenhouse" };
+  });
+  const board = { title: "Fractional Head of Sales (Quillmark)", rate: "$9,123/mo" };
+  await scan([role(ald, "fractionaljobs", board), role(har, "careers:greenhouse"), role(mil, "remotive", board), role(nor, "remotive", board)], 4);
+  await scan(
+    [
+      // Alderbrook: found on a board that is not cleared, and now on its own feed.
+      role(ald, "careers:greenhouse"),
+      // Birchwell: two listings of one role in one scan, the cleared one first.
+      role(bir, "careers:greenhouse"), role(bir, "fractionaljobs", { rate: "$9,123/mo" }),
+      // Coppervale: the collector has joined two boards' copies, and the rate is the other board's.
+      ...dedupeRoles([role(cop, "remoteok", { description: "A long posting." } as never), role(cop, "remotive", { rate: "$9,123/mo" })]),
+      // Harborline: its own feed first, then a cleared board as well.
+      role(har, "remoteok"),
+      role(jun, "careers:greenhouse"), role(kes, "careers:greenhouse"),
+    ],
+    3,
+  );
+  // Millbrook leaves the first board, and comes back on its own feed after two scans. Norwood is listed by three in turn, more than its links could show.
+  await scan([role(nor, "remoteok"), role(ald, "careers:greenhouse"), role(har, "careers:greenhouse")], 2);
+  await scan([role(mil, "careers:greenhouse"), role(nor, "careers:greenhouse"), role(ald, "careers:greenhouse"), role(har, "careers:greenhouse"), role(bir, "careers:greenhouse"), role(cop, "remoteok")], 1);
+  const [sd, s] = await Promise.all([t.loadSeed(), t.loadState()]);
+  const m1 = (await t.memberById("m1"))!;
+  const seats = async (openai: boolean) => new Set((await forApp(openai, () => memberView(m1))).view.companies.flatMap((c) => c.engagements.map((e) => e.id)));
+  const gpt = await seats(true);
+  const claude = await seats(false);
+  const u = unclearedOn(sd, s);
+  const g = T.graph(sd, s);
+  const made = Object.fromEntries(
+    SCANNED.map((name) => {
+      const co = [...g.companies.values()].find((c) => c.name === name)!;
+      const r = Object.values(s.scan.roles).find((x) => x.companyId === co.id);
+      if (!r) return [name, null];
+      const id = T.pubId(r.engagementId);
+      const e = g.engagements.get(r.engagementId)!;
+      return [name, { title: T.live(e, s, "role"), rate: T.live(e, s, "rate"), ever: r.everListed ?? null, links: [r.url, ...(r.urls ?? [])], gpt: gpt.has(id) && !u.pubs.has(id), claude: claude.has(id) }];
+    }),
+  );
+  // Alderbrook's page on its own feed is down on two days. The first board still shows its copy.
+  const look = (days: number) => t.checkOpenPostings({ now: iso(days), fetch: async (url: string) => (url.includes("alderbrook") && !url.includes("fractionaljobs.io") ? { status: 404, url, text: "" } : { status: 200, url, text: "<p>Apply now</p>" }) });
+  const looks = [(await look(0.9)).closed, (await look(-0.2)).closed];
+  const track = Object.values((await t.loadState()).scan.roles).find((r) => made["Alderbrook Labs"] && r.companyId === "c_ald");
+  writeFileSync(out, JSON.stringify({ made, looks, closedBy: track?.closedBy ?? null }));
+}
+
 /* ---------- the checks ---------- */
 let passed = 0;
 let failed = 0;
@@ -299,6 +384,8 @@ function rules() {
     ["a board nobody has cleared", { source: "freehire", url: "https://freehire.me/x" }, false],
     ["a source with a new name", { source: "careers:somethingnew", url: "https://boards.greenhouse.io/harborline/jobs/1" }, false],
     ["a cleared board, with a link on one that is not", { source: "remoteok", url: "https://remoteok.com/remote-jobs/1", urls: ["https://remotive.com/x"] }, false],
+    ["a cleared source now, one that is not before", { source: "careers:greenhouse", sources: ["fractionaljobs", "careers:greenhouse"], url: "https://boards.greenhouse.io/harborline/jobs/1" }, false],
+    ["two cleared sources", { source: "remoteok", sources: ["careers:lever", "remoteok"], url: "https://remoteok.com/remote-jobs/1" }, true],
     ["no source said, on the company's own site", { source: "seed", url: "https://www.harborline.example/careers/1", site: `https://${own}` }, true],
     ["no source said, on a job feed", { url: "https://jobs.ashbyhq.com/harborline/1" }, true],
     ["no source said, on another site", { source: "seed", url: "https://jobs.example/1", site: own }, false],
@@ -330,11 +417,45 @@ function ask(without: boolean, plan: Plan): Got {
   }
 }
 
+if (process.argv[2] === "--scan") {
+  await scanChild(process.argv[3], process.argv[4], process.argv[5]);
+  process.exit(0);
+}
 if (process.argv[2] === "--world") {
   await child(process.argv[3], process.argv[4], process.argv[5]);
   process.exit(0);
 }
 rules();
+function moving() {
+  console.log("\nA role that moves between boards");
+  const dir = mkdtempSync(path.join(tmpdir(), "rn-cleared-"));
+  try {
+    const seed = path.join(dir, "seed.json");
+    const out = path.join(dir, "answers.json");
+    writeFileSync(seed, JSON.stringify({ builtAt: iso(30), members: [{ id: "m1", name: "Marcus Bell", email: "marcus@example.com", token: "tok-marcus" }, { id: "m2", name: "Renee Oduya", email: "renee@example.com", token: "tok-renee" }], companies: COS.map(([id, name]) => ({ id, fields: { name, website: site(id), industry: "SaaS" } })), engagements: [], contacts: [] }));
+    const r = spawnSync("npx", ["tsx", fileURLToPath(import.meta.url), "--scan", dir, seed, out], { encoding: "utf8", env: { ...process.env, CLEARED_NOW: String(NOW) }, timeout: 280_000 });
+    if (r.status !== 0) throw new Error(`the scans could not be read: ${(r.stderr || r.stdout || String(r.error)).slice(-2000)}`);
+    const { made, looks, closedBy } = JSON.parse(readFileSync(out, "utf8")) as Scanned;
+    const [ald, bir, cop, har, jun, kes, mil, nor] = SCANNED.map((n) => made[n]);
+    const hid = (what: string, x: Scanned["made"][string]) => check(`${what}: on file and told to Claude, never to ChatGPT`, !!x && x.claude && !x.gpt, x);
+    hid("first on a board that is not cleared, now on the company's own feed", ald);
+    check("  its title and rate are still the first board's, and that board is kept, but not its link, which the daily check would wait for", !!ald && /Quillmark/.test(ald.title) && /9,123/.test(ald.rate ?? "") && !!ald.ever?.includes("fractionaljobs") && !!ald.ever.includes("careers:greenhouse") && !ald.links.some((l) => l.includes("fractionaljobs.io")) && ald.links[0].includes("greenhouse.io"), ald);
+    check("  it closes on the second day its own page is down, whatever the first board still shows", looks.join() === "0,1" && closedBy === "posting-closed", [looks, closedBy]);
+    hid("listed twice in one scan, the second time on a board that is not cleared", bir);
+    check("  where else it was listed is kept", !!bir?.ever?.includes("fractionaljobs") && !bir.links.some((l) => l.includes("fractionaljobs.io")), bir);
+    hid("two boards' copies joined, the rate from the one that is not cleared", cop);
+    check("  both are kept, two scans later too", !!cop?.ever?.includes("remotive") && !!cop.ever.includes("remoteok"), cop);
+    check("on cleared sources alone from the start: ChatGPT is told", !!har && har.claude && har.gpt && JSON.stringify([...(har.ever ?? [])].sort()) === '["careers:greenhouse","remoteok"]', har);
+    hid("on file before every source was kept, and listed again on the company's own feed", jun);
+    check("  no list is begun for it", jun?.ever === null, jun);
+    hid("a role a member added first, then on the company's own feed", kes);
+    hid("off the first board for two scans, then on the company's own feed", mil);
+    hid("on three boards in turn", nor);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+moving();
 function read(plan: Plan) {
   const got = ask(false, plan);
   const clean = ask(true, plan);
@@ -350,6 +471,16 @@ function read(plan: Plan) {
   for (const k of ["list_open_roles", "find_clients", "get_company, Alderbrook Labs", "prep_meeting, Alderbrook Labs", "todays_moves", "weekly_changes"]) check(`Claude is told of an uncleared role by ${k}`, seen.includes(k), seen);
 
   check("  and of a fact read from one", /501/.test(got.claude["get_company, Larkfield Energy"]), got.claude["get_company, Larkfield Energy"].slice(0, 500));
+  const peerWhy = (a: Answers) => JSON.stringify(JSON.parse(a.list_peers).peers_who_serve_your_kind_of_clients);
+  check("  and of the size in what a peer's clients are like", /501/.test(peerWhy(got.claude)) && /Dana/.test(peerWhy(got.chatgpt)) && !/501/.test(got.chatgpt.list_peers), [peerWhy(got.claude), peerWhy(got.chatgpt)]);
+  // Somebody stands between the member and Alderbrook: its open role lifts the way in for Claude, and for nobody who isn't told of it.
+  const wayIn = (a: Answers) => (JSON.parse(a["ways_in, Alderbrook Labs"]).routes as { way_in: string; people_in_between: string }[]).find((r) => /^1 person/.test(r.people_in_between))?.way_in;
+  if (plan !== "Trial") {
+    check("  and its open role lifts the way in for Claude, someone in between", wayIn(got.claude) === "Warm intro" && wayIn(clean.claude) === "Good path", [wayIn(got.claude), wayIn(clean.claude)]);
+    check("  but not for ChatGPT", wayIn(got.chatgpt) === "Good path", wayIn(got.chatgpt));
+  }
+  check("  and by an alert that has no word of a role in it", got.claude.weekly_changes.includes("a new Sales seat") && !got.chatgpt.weekly_changes.includes("a new Sales seat"), got.chatgpt.weekly_changes.slice(0, 600));
+  check("  while an alert at a company with no uncleared listing reaches ChatGPT too", got.chatgpt.weekly_changes.includes("New at Birchwell Software: its industry"), got.chatgpt.weekly_changes.slice(0, 600));
   if (plan === "Pro") check("  and by leads_passed_to_me", seen.includes("leads_passed_to_me"), got.claude.leads_passed_to_me.slice(0, 300));
   // Proposals, Granola calls and prepared calls are behind their own switches, and off here.
   const held = new Set(["get_proposal_kit", "list_proposal_templates", "get_proposal", "list_granola_calls", "get_call_prep"]);

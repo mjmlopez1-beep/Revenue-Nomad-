@@ -13,6 +13,8 @@
 export interface RoleSource {
   /** The scan's name for the source that listed it ("remoteok", "careers:greenhouse"). "seed", or nothing: not said. */
   source?: string | null;
+  /** Every other source that ever listed it. */
+  sources?: readonly string[] | null;
   /** The posting's link, and every other link the role was listed under. */
   url?: string | null;
   urls?: readonly (string | null | undefined)[] | null;
@@ -76,15 +78,14 @@ function linkCleared(url: string, site: string | null | undefined): boolean {
 }
 
 /**
- * The role may be shown in ChatGPT. Its source has to be a cleared one, and so does every link it was listed under: a role
- * also listed on a board that is not cleared may hold that board's rate or hours. With no source said, the links decide.
+ * The role may be shown in ChatGPT. Every source that ever listed it has to be a cleared one, and so does every link it was
+ * listed under: a role also listed on a board that is not cleared may hold that board's title, rate or hours. With no source said, the links decide.
  */
 export function sourceCleared(role: RoleSource): boolean {
   const links = [role.url, ...(role.urls ?? [])].map((u) => String(u ?? "").trim()).filter(Boolean);
-  const name = String(role.source ?? "").trim().toLowerCase().replace(/^careers:/, "");
-  const said = name && name !== "seed";
-  if (said && !BOARDS.some((b) => b.source === name) && !Object.hasOwn(FEEDS, name)) return false;
-  if (!said && !links.length) return false;
+  const said = [role.source, ...(role.sources ?? [])].map((x) => String(x ?? "").trim().toLowerCase().replace(/^careers:/, "")).filter((x) => x && x !== "seed");
+  if (said.some((name) => !BOARDS.some((b) => b.source === name) && !Object.hasOwn(FEEDS, name))) return false;
+  if (!said.length && !links.length) return false;
   return links.every((u) => linkCleared(u, role.site));
 }
 

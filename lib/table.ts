@@ -673,6 +673,14 @@ interface RoleTrack {
   checkedAt?: string;
   /** The board that last listed it, or "seed" for open roles that came with the seed. */
   source: string;
+  /**
+   * Every source that ever listed it, from the scan that found it on: none is ever taken off, since the title or rate on file
+   * may be one's that lists it no longer. Absent on a role whose history isn't known in full (on file before this list was
+   * kept, from the seed, or added by a member first): never begun later, and such a role is not given to ChatGPT
+   * (lib/scan/clearedOnFile.ts). A board it left is kept here and not in `urls`: the posting check closes a role once every
+   * link in `urls` is down, and an old board's page can outlive the job. On the server only: no page or answer names them.
+   */
+  everListed?: string[];
   postedAt?: string | null;
   /** Clean scans of its board that did not list it since it was last seen (at most one counted per 12 hours), and when the last was counted. */
   misses?: number;
@@ -18184,6 +18192,8 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
     const domain = siteKey(raw.domain) === hostOf(raw.domain) ? hostOf(raw.domain) : null;
     return { raw, unsure, company, title, coKey, titleKey, links, linkKeys: links.map(urlKey), domain, firm: companyFirm(company), fn: scanFunction(title, raw.function), keeps: keepsNonGtm(title, typeof raw.function === "string" ? raw.function : null, typeof raw.type === "string" ? raw.type : null) };
   };
+  /** Every source that gives this listing now. */
+  const listedBy = (raw: ScanCollectResult["roles"][number]): string[] => [...new Set([squeeze(raw.source, 60) || "scan", ...(Array.isArray(raw.sources) ? raw.sources : []).map((x) => squeeze(x, 60))].filter(Boolean))];
   const listings: NonNullable<ReturnType<typeof read>>[] = [];
   const passedOver: string[] = [];
   const sure = (Array.isArray(found?.roles) ? found.roles : []).slice(0, SCAN_MAX_ROLES);
@@ -18281,9 +18291,10 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
         k = undefined;
       }
       if (k) {
-        if (seen.has(k)) continue; // the same role on two boards
-        seen.add(k);
         const r = roles[k];
+        if (r.everListed) r.everListed = [...new Set([...r.everListed, ...listedBy(raw)])];
+        if (seen.has(k)) continue; // the same role on two boards: where else it was listed is in everListed
+        seen.add(k);
         r.lastSeen = now;
         r.source = source;
         if (url) r.url = url;
@@ -18389,6 +18400,8 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
       const hours = Math.round(Number(raw.hoursPerWeek));
       if (hours >= 1 && hours <= 80) fill("hours", String(hours));
       roles[key] = { engagementId: eng.id, companyId: co.id, firstSeen: now, lastSeen: now, closedAt: null, url, source, postedAt: raw.postedAt ? iso(raw.postedAt, "") || null : null };
+      // A seat already on file has facts from before this listing: whose they are isn't known, so no list is begun.
+      if (!adopted) roles[key].everListed = listedBy(raw);
       keepKind(roles[key], raw);
       if (links.length > 1) roles[key].urls = keepLinks([url, ...links]);
       keyOfEng.set(eng.id, key);
@@ -18900,6 +18913,8 @@ function mergeInto(s: State, surv: RoleTrack, dup: RoleTrack, site: string | nul
   // The track: every link, the latest sighting.
   const links = keepLinks([surv.url, ...(surv.urls ?? []), dup.url, ...(dup.urls ?? [])]);
   if (links.length > 1) surv.urls = links;
+  if (surv.everListed && dup.everListed) surv.everListed = [...new Set([...surv.everListed, ...dup.everListed])];
+  else delete surv.everListed;
   if (dup.lastSeen > surv.lastSeen) {
     surv.lastSeen = dup.lastSeen;
     surv.source = dup.source;

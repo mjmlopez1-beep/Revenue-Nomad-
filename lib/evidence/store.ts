@@ -134,18 +134,19 @@ export function companyFactsIn(seed: Seed, s: State, companyId: string): Company
   const g = T.graph(seed, s);
   const c = g.companies.get(companyId);
   if (!c) return null;
+  // ChatGPT is not given the open roles whose source is not cleared for it, nor a fact read from a posting where there is one.
+  const cut = isPlain() ? unclearedOn(seed, s) : null;
   const v = (f: string) => {
-    const x = T.live(c, s, f);
+    const x = cut?.companies.has(companyId) && T.valueOf(c, s, f)?.by === "scan" ? null : T.live(c, s, f);
     return x ? currentValue(f, x) : "";
   };
   const tracks = T.tracksOf(seed, s);
-  // ChatGPT is not given the open roles whose source is not cleared for it.
-  const cut = isPlain() ? unclearedOn(seed, s) : null;
   const reasons = new Set<string>();
   const openFns = new Set<string>();
   const endedFns = new Set<string>();
   let founderLed = false;
   for (const e of mapsOf(g).engsByCompany.get(companyId) ?? []) {
+    if (cut?.ids.has(e.id) && !T.live(e, s, "operator")) continue;
     const fn = T.live(e, s, "function") ?? "";
     const reason = T.live(e, s, "reason");
     const why = T.live(e, s, "whyNow") ?? "";
