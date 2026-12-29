@@ -7,7 +7,7 @@
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { aimHead, examplePage, startBy, type SetupStep } from "@/lib/moneyAim";
-import { monthsApart, plusDays, plusMonths, sameDay } from "@/lib/money";
+import { plusDays, plusMonths, sinceDay } from "@/lib/money";
 import { START } from "@/lib/moneyWords";
 import type { ClientView, Face, MoneyOp, MoneyPage, Suggestion, TermInput } from "@/lib/moneyTypes";
 import { dollars as whole, priceOf } from "@/lib/pipeToday";
@@ -18,6 +18,7 @@ import { tapDeal, usePipeline } from "../../../../pipelineStore";
 import { useAppMaybe } from "../../../../shell/pages";
 import { CoTile } from "../../CoTile";
 import { useMo } from "../nav";
+import { DriveBar, DriveDrafts, useMoneyDrive } from "../../../../gdrive/MoneyDrive";
 import { ClientField, Dollars, Logo, asDollars, dayShort, dollars, monthWords, nextMonths } from "../parts";
 import { SOW_FILES, addFiles } from "../sowStore";
 import { onList } from "../store";
@@ -26,7 +27,7 @@ import { AimAsk, Btn, HiddenLine, goalWrong, useStart } from "./Home";
 import { saveAim, useAim } from "./aimStore";
 
 /** What was typed for a client who has no pay yet: it is saved with their pay, and is still here after a look elsewhere. */
-type Typed = { amount?: string; until?: string; notice?: string; since?: string };
+export type Typed = { amount?: string; until?: string; notice?: string; since?: string };
 const typed = new Map<string, Typed>();
 /** The rows keep the order they were first seen in, whatever is saved meanwhile. */
 let order: string[] = [];
@@ -45,10 +46,11 @@ function keyOf(f: Face): string {
 const fresh = new Set<string>();
 const DEALS_SHOW = 8;
 
-export function Setup() {
+/** `files`: the member came back from picking files, or tapped them on Home. The clients are the page, set-up over or not. */
+export function Setup({ files }: { files?: true }) {
   const { page, home, toDeals } = useMo();
   const { aim } = useAim();
-  const [step, setStep] = useState<SetupStep>(() => (aim?.setup && !aim.setup.done ? aim.setup.step : 0));
+  const [step, setStep] = useState<SetupStep>(() => (files ? 1 : aim?.setup && !aim.setup.done ? aim.setup.step : 0));
   const top = useRef<HTMLDivElement>(null);
   const toast = useToast();
   const to = (n: SetupStep, done = false) => void saveAim({ setup: { step: n, ...(done ? { done: true as const } : {}) } }).then((no) => no && toast(no, true));
@@ -70,6 +72,17 @@ export function Setup() {
   const go = (n: SetupStep) => (setStep(n), to(n));
   // Back where they were: the deals, or Money when it has something to show.
   const leave = () => (page.empty ? toDeals() : home());
+  if (files && aim?.setup?.done)
+    return (
+      <div ref={top} className="bi-page bi-setup">
+        <ClientsStep />
+        <div className="bi-end">
+          <Btn lime onClick={home}>
+            Done
+          </Btn>
+        </div>
+      </div>
+    );
   if (step === 0) return <div ref={top} className="bi-page bi-setup"><Example next={() => go(1)} leave={leave} /></div>; // prettier-ignore
   return (
     <div ref={top} className="bi-page bi-setup">
@@ -180,8 +193,8 @@ export function Price({ label, value, save, empty, clears }: { /** Emptied is an
 
 /* ---------- 1: who pays you now ---------- */
 
-const MONTHLY = "monthly";
-const NOTICE = [
+export const MONTHLY = "monthly";
+export const NOTICE = [
   { k: "0", t: "None" },
   { k: "15", t: "15 days" },
   { k: "30", t: "30 days" },
@@ -190,7 +203,7 @@ const NOTICE = [
   { k: "unsure", t: "Not sure" },
 ];
 /** Month to month, or the end of any of the next 24 months. */
-function untils(today: string, own?: string): { k: string; t: string }[] {
+export function untils(today: string, own?: string): { k: string; t: string }[] {
   const ends = nextMonths(today.slice(0, 7), 24).map((m) => plusDays(`${plusMonths(m, 1)}-01`, -1));
   const all = own && !ends.includes(own) ? [own, ...ends].sort() : ends;
   return [{ k: MONTHLY, t: "Month to month" }, ...all.map((d) => ({ k: d, t: `${dayShort(d)}, ${d.slice(0, 4)}` }))];
@@ -201,18 +214,12 @@ export function sinces(today: string, own?: string): { k: string; t: string }[] 
   const all = nextMonths(plusMonths(today.slice(0, 7), -60), 61).reverse();
   return (own && !all.includes(own) ? [own, ...all].sort().reverse() : all).map((m) => ({ k: m, t: monthWords(m) }));
 }
-/** The day of that month their billing month starts on: the day after a term ends, or the day the next one starts. Never a day to come. */
-export function sinceDay(month: string, t: Pick<TermInput, "until" | "next">, today: string): string {
-  const turn = t.until && t.until !== MONTHLY ? plusDays(t.until, 1) : t.next;
-  const day = turn ? sameDay(turn, monthsApart(turn.slice(0, 7), month)) : `${month}-01`;
-  return day > today && month <= today.slice(0, 7) ? `${month}-01` : day;
-}
-
 type Row = { key: string; face: Face; client?: ClientView; need?: Suggestion };
 function ClientsStep() {
   const { page, act, go } = useMo();
   const [adding, setAdding] = useState(false);
   const ways = page.start.ways;
+  const gd = useMoneyDrive();
   const rows: Row[] = [...page.clients.filter((c) => c.pay).map((c) => ({ key: keyOf(c.face), face: c.face, client: c })), ...page.needPay.map((s) => ({ key: keyOf(s.face), face: s.face, need: s }))];
   for (const r of rows) if (!order.includes(r.key)) order = [...order, r.key];
   rows.sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
@@ -221,6 +228,7 @@ function ClientsStep() {
       <header className="bi-hd">
         <h1 tabIndex={-1}>Who pays you now?</h1>
       </header>
+      {gd.on && <DriveBar d={gd} />}
       <Year page={page} />
       <section className="bi-card bi-tab bi-form" aria-label="Your clients">
         <table>
@@ -238,7 +246,8 @@ function ClientsStep() {
             {rows.map((r) => (
               <ClientRow key={r.key} r={r} />
             ))}
-            {(adding || !rows.length) && (
+            {gd.on && <DriveDrafts d={gd} />}
+            {(adding || !(rows.length + gd.drafts.length)) && (
               <tr className="bi-addrow">
                 <td colSpan={6}>
                   <ClientField
@@ -263,13 +272,13 @@ function ClientsStep() {
         </table>
         <div className="bi-addbtn">
           <Btn tint disabled={adding} onClick={() => setAdding(true)}>
-            {rows.length ? "+ Add another client" : "+ Add a client"}
+            {rows.length + gd.drafts.length ? "+ Add another client" : "+ Add a client"}
           </Btn>
         </div>
       </section>
-      {(ways.sow || ways.app) && (
+      {((ways.sow && !gd.on) || ways.app) && (
         <div className="bi-act left">
-          {ways.sow && (
+          {ways.sow && !gd.on && (
             <label className="bi-btn">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true">
                 <path d="M12 16V4M7 9l5-5 5 5M4 20h16" />

@@ -804,6 +804,8 @@ export interface SowDraft {
   app?: string;
   /** The file's own name, as the member has it. */
   file?: string;
+  /** The member's own role in it ("Fractional CRO"), when the file names one and only one (lib/gdrive/role.ts, RN_GDRIVE). */
+  role?: string;
   /** Null: the file does not say who the client is, and the first question asks. */
   name: string | null;
   site?: string;

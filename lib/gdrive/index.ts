@@ -19,11 +19,14 @@ import { exchangeCode, GoogleError, isGone, refreshAccess, revoke } from "../goo
 import { googleConfigured } from "../google/config";
 import { seal, unseal } from "../google/crypto";
 import type { GoogleLink } from "../google/types";
+import { freshDrafts } from "../moneySow/draft";
 import { dropDraftsIn, waitingIds } from "../moneySow/store";
 import { READ_MAX_BYTES } from "../proposals/reader";
 import { functionOf } from "../tableFields";
 import { ActionError, loadSeed, loadState, memberByToken, tableInternals as T, type Member, type State } from "../table";
 import { canRead, driveBytes, driveMeta, driveUrl, EXPORTS, GID, PICK_KINDS, pickerKey, projectNumber } from "./google";
+import { foundOf, type FoundClient } from "./found";
+import type { SignedPay } from "./signed";
 import { reader, type ReadAnswer } from "./reader";
 import { DRIVE_FILES_MAX, DRIVE_FROM, DRIVE_PICK_MAX, driveIn, driveOf, driveOn, dropDriveKey, SCOPE_DRIVE_FILE, tallyIn, type DriveBook, type DriveFile, type DriveFrom, type WithDrive } from "./types";
 import { DRIVE_NO } from "./words";
@@ -344,6 +347,8 @@ export interface DriveFileView {
   role?: string;
   fn?: string;
   kept?: true;
+  /** In their latest pick. */
+  last?: true;
 }
 const kindOf = (m: string): DriveFileView["kind"] => (m.endsWith("google-apps.document") ? "doc" : m.endsWith("google-apps.spreadsheet") ? "sheet" : m === "application/pdf" ? "pdf" : /word/.test(m) ? "word" : "file");
 function viewOf(f: DriveFile, R: Reader): DriveFileView {
@@ -366,7 +371,11 @@ export interface DriveView {
   agree: unknown | null;
   most: number;
   files: DriveFileView[];
+  /** The clients found and not checked yet, from Drive or uploaded, and what they come to. */
+  found: FoundClient[];
+  signed: SignedPay | null;
 }
+export type { FoundClient, SignedPay };
 /** Null: signed out. */
 export async function driveView(token: string | null): Promise<DriveView | null> {
   const w = await who(token);
@@ -374,9 +383,13 @@ export async function driveView(token: string | null): Promise<DriveView | null>
   const R = await reader();
   const b = driveOf(w.s, w.m.id);
   const ready = await driveReady();
+  const files = b?.files ?? [];
+  const roles = new Map(files.flatMap((f) => (f.draft && f.role ? [[f.draft, f.role] as const] : [])));
   return {
     on: true, ready, connected: keyOk(b), again: b?.key?.status === "reconnect", ask: ready && !b?.key && !b?.no && !b?.files?.length,
-    agree: R.on() ? await R.ask(token) : null, most: DRIVE_PICK_MAX, files: (b?.files ?? []).map((f) => viewOf(f, R)),
+    agree: R.on() ? await R.ask(token) : null, most: DRIVE_PICK_MAX,
+    files: files.map((f) => ({ ...viewOf(f, R), ...(f.at === files[0].at ? { last: true as const } : {}) })),
+    ...foundOf(freshDrafts({ drafts: w.s.money?.[w.m.id]?.drafts, clients: w.s.money?.[w.m.id]?.clients ?? [] }, Date.now()), roles, iso(Date.now()).slice(0, 10)),
   };
 }
 

@@ -68,7 +68,7 @@ function asked(at: MoneyTabProps["at"], deals: readonly PipelineRec[] | undefine
     const all = !r.once && (r.value || r.won?.monthly) && r.start;
     return all ? null : { k: "agreed", deal: at.signed, missing: true };
   }
-  if (at?.setup) return { k: "setup" };
+  if (at?.setup) return { k: "setup", ...(at.files ? { files: true } : {}) };
   return at?.moved ? { k: "moved", deal: at.moved } : at?.client ? { k: "client", id: at.client } : null;
 }
 /** Each ask opens its screen once: coming back to the tab later opens Money itself. */
@@ -319,7 +319,7 @@ function Screen({ r }: { r: Route }) {
     case "earned":
       return <Earned />;
     case "setup":
-      return <Setup />;
+      return <Setup files={r.files} />;
     case "won":
       return <Won deal={r.deal} />;
     case "agreed":

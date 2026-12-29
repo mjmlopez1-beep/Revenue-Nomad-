@@ -49,6 +49,12 @@ export function addDraftsIn(d: State, memberId: string, drafts: readonly SowDraf
   return left;
 }
 
+/** The member's role, beside the draft it was read with. */
+export const noteRole = (memberId: string, id: string, role: string): Promise<void> =>
+  T.mutate((d) => {
+    const x = d.money?.[memberId]?.drafts?.find((y) => y.id === id);
+    if (x) x.role = role;
+  });
 /** The drafts still to be checked, by id. */
 export const waitingIds = (s: State, memberId: string, nowMs: number): Set<string> => new Set((s.money?.[memberId]?.drafts ?? []).filter((d) => nowMs - Date.parse(d.at) < DRAFT_DAYS * 86_400_000).map((d) => d.id));
 /** Unchecked drafts go: the member let go of where they came from. Inside a save. */

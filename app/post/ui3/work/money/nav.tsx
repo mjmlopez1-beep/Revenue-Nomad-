@@ -28,8 +28,8 @@ export type Route =
   | { k: "aim" }
   /** RN_BI: what was earned this year, and what is missing of it. */
   | { k: "earned" }
-  /** RN_BI: the first visit, a step at a time. */
-  | { k: "setup" }
+  /** RN_BI: the first visit, a step at a time. `files`: straight to the clients found in files (RN_GDRIVE). */
+  | { k: "setup"; files?: true }
   | { k: "won"; deal: string }
   /** What was agreed on a won deal, changed, or what is still missing of it. */
   | { k: "agreed"; deal: string; missing?: boolean }
