@@ -545,6 +545,8 @@ async function run() {
       check("WordPress: disconnected, and as it was", wp.items.length === 3 && wp.revoked);
       wp = null;
 
+      // Nobody presses this much in a minute.
+      await g.waitForTimeout(60_000);
       /* Lovable: asked, read, accepted, published, seen, and taken out again. */
       onLovable = true;
       lv.code = JSON.parse(JSON.stringify(lv.FILES)) as typeof lv.code;

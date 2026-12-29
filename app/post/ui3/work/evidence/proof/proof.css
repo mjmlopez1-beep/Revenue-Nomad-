@@ -255,3 +255,5 @@
 @media (min-width: 1024px) { .ui3 .prf-menu .m { gap: 14px; padding: 24px 18px; } .ui3 .prf-menu .m > span:last-child { gap: 8px 12px; } }
 .ui3 .prf-mform { display: block; padding-block: 14px 18px; }
 .ui3 .prf-list > div:has(> .prf-mform) ~ .prf-r, .ui3 .prf-list > .prf-r ~ div:has(> .prf-mform) { border-top: 1px solid #e6ece9; }
+.ui3 .cst [data-draft-lines] .prf-copy code { display: block; -webkit-line-clamp: none; max-height: none; overflow: visible; overflow-wrap: anywhere; }
+.ui3 .cst [data-draft-lines] .prf-copy b { display: block; font-weight: 650; }

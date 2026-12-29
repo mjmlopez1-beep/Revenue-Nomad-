@@ -624,6 +624,7 @@ function Draft({ at, busy, run, bad, pic }: Pick<Part, "busy" | "run" | "bad" | 
         {d.lines!.map((l) => (
           <div key={l.line} className="prf-copy">
             <span>
+              <b>{l.line.startsWith("<script") ? "Shows who visits your website" : "The menu link"}</b>
               <small>{l.file}</small>
               <code>{l.line}</code>
             </span>

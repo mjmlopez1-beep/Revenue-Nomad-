@@ -90,7 +90,8 @@ export const POST = guarded(async (req: NextRequest, ctx: Ctx) => {
   const token = req.cookies.get("rn_table")?.value ?? null;
   const me = await memberForToken(token);
   if (!me) return err("You're signed out. Sign in again.", 401);
-  if (limited(`site-post:${me.id}`, 30, 60_000)) return err(SLOW, 429);
+  // A page asks every few seconds whether a change is written: that never uses up the member's own presses.
+  if (limited(op === "draft" ? `site-draft:${me.id}` : `site-post:${me.id}`, 30, 60_000)) return err(SLOW, 429);
   if (Number(req.headers.get("content-length") ?? 0) > 1000) return err(AGAIN, 413);
   switch (op) {
     case "pick": {
