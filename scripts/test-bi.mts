@@ -293,6 +293,8 @@ const half = async (p: any, k: "deals" | "money") => {
     if (!(await to.isVisible())) continue;
     await to.click({ timeout: 2000 }).catch(() => {});
     await p.waitForTimeout(400);
+    // Before the first client the invitation to set up comes once Money has answered, which can take longer on a slow machine.
+    if (k === "money") await p.waitForSelector(".bi-page h1"), await p.waitForLoadState("networkidle", { timeout: 5000 }).catch(() => {});
     if (!(await away())) break;
   }
   if (k === "money") await p.waitForSelector(".bi-page h1");

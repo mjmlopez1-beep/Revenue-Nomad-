@@ -152,7 +152,10 @@ async function served(sdir: string) {
       check("beside it, in a sentence", (await g.locator("[data-look-read]").innerText()) === "Someone at Juniper Field read Larkfield Energy for 3 minutes.");
       await shot("21-looking");
       await g.goto(`${app.base}/?p=pipeline`);
-      await g.getByText("Juniper Field").first().click({ timeout: 40_000 });
+      // On a computer the deal stands beside the table: a tap on its row, not on its name, which opens the whole deal over it.
+      const beside = g.locator(".bi-tab tbody tr", { hasText: "Juniper Field" }).locator("td").nth(1);
+      if (width === 1440) await beside.click({ timeout: 40_000 });
+      else await g.getByText("Juniper Field").first().click({ timeout: 40_000 });
       await g.locator("[data-lead-moved]").first().waitFor();
       check("the deal says who moved it", (await g.locator("[data-lead-moved]").first().innerText()).includes("Moved to Replied by Dana’s message"));
       const acts = g.locator("[data-lead-on]").first().locator(".cst-acts > *");
@@ -160,6 +163,12 @@ async function served(sdir: string) {
       check("  and nothing else on the page says it again", (await g.getByText("Reply to Dana", { exact: true }).filter({ visible: true }).count()) === 1);
       if (width === 1440) check("  in view without a scroll", ((b) => !!b && b.y + b.height <= 900)(await acts.first().boundingBox()));
       await shot("22-deal");
+      if (width === 1440) {
+        await g.locator("button.bi-who", { hasText: "Juniper Field" }).first().click();
+        const whole = g.getByRole("dialog", { name: "Deal with Juniper Field" });
+        await whole.locator("[data-lead-moved]").waitFor();
+        check("its name opens the whole deal, with one Reply and one Undo in it", (await whole.getByText("Reply to Dana", { exact: true }).filter({ visible: true }).count()) === 1 && (await whole.locator("[data-lead-undo]").count()) === 1);
+      }
       await g.goto(`${app.base}/?c=${await g.evaluate(() => fetch("/api/proof?leads=1").then((x) => x.json()).then((x) => x.leads[0].company.id))}`);
       await g.locator('[data-lead-on="Dana Whitfield"]').waitFor({ timeout: 40_000 });
       check("one Reply on the company's page too", (await g.getByText("Reply to Dana", { exact: true }).filter({ visible: true }).count()) === 1);
@@ -167,7 +176,7 @@ async function served(sdir: string) {
       check("no error in the page", !errs.length, errs);
       if (width === 1440) {
         await g.goto(`${app.base}/?p=pipeline`);
-        await g.getByText("Juniper Field").first().click({ timeout: 40_000 });
+        await g.locator(".bi-tab tbody tr", { hasText: "Juniper Field" }).locator("td").nth(1).click({ timeout: 40_000 });
         await g.locator("[data-lead-undo]").first().click();
         await g.locator("[data-lead-moved]").first().waitFor({ state: "detached" });
         const back = await g.evaluate(() => fetch("/api/table?pipeline=1").then((x) => x.json()));

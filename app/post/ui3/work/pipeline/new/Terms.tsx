@@ -394,7 +394,7 @@ export function Terms({ r, list }: { r: PipelineRec; list: boolean }) {
             </>
           )}
           {q("Commission or equity")}
-          <input className="pn-in" autoComplete="off" aria-label="Commission or equity" placeholder="2% of new revenue" maxLength={120} value={v.extra} onChange={(e) => put({ extra: e.target.value })} />
+          <input className="pn-in" autoComplete="off" aria-label="Commission or equity" placeholder="Share of new revenue" maxLength={120} value={v.extra} onChange={(e) => put({ extra: e.target.value })} />
         </div>
       )}
       {sum && <div className="pn-adds">{sum}</div>}
