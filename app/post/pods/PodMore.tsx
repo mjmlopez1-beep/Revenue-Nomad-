@@ -520,7 +520,7 @@ export function Talk({ pod, run }: { pod: PodPageView; run: Run }) {
         </ul>
         <form className="pd-compose" onSubmit={(e) => (e.preventDefault(), void send())}>
           <textarea className="pd-input" rows={2} maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} placeholder="Write to the pod" aria-label="Write to the pod" />
-          {failed ? <span className="pd-muted" role="alert">Didn't send. Try again.</span> : null}
+          {failed ? <span className="pd-muted" role="alert">Didn't send.</span> : null}
           <button type="submit" className="pd-btn primary pd-keep" disabled={!text.trim()}>Send</button>
         </form>
       </div>

@@ -1,5 +1,5 @@
 /**
- * The new Messages (RN_MSG2, owner, Dec 29, 2026), step 1, and the plain faults fixed for everyone.
+ * The new Messages (RN_MSG2, owner, Dec 29, 2026), step 1, and the plain faults fixed for everyone. Step 2: reactions, replies, names and words.
  *
  *   npx tsx scripts/test-msg2.mts                                 the rules, in process
  *   npm run build && MSG2_PORT=7391 npx tsx scripts/test-msg2.mts  and the pages, in Chromium at 1920, 1440, 1280 and 390
@@ -12,6 +12,12 @@
  *                    company as it treats a message
  *   Names            a pod that named itself reads "Jordan's pod"; one a member named keeps its name
  *   Full             a pod keeps 5,000, says so before the first one goes, and a new word still counts as new at the limit
+ *   Reactions        one of six, by somebody in the conversation, on a message they can see; nothing is unread, nobody is told,
+ *                    and nothing goes to email, Slack or the connector
+ *   Replies          stand under the first message; the bell and the count treat them as messages
+ *   Names            only people in the pod; one line in the bell, never for a stranger, somebody blocked or a retry
+ *   Find             only what the member reads, as they read it; a locked company's name finds nothing
+ *   Closing          what somebody reacted, wrote and was named in goes with their messages
  *   Page             no paperclip, no mute, no helper line; the right pod opens; off is today's page
  *
  * Every company, person and token is made up (scripts/msg2World.mts).
@@ -48,7 +54,7 @@ async function rules() {
   const L = await import("../app/post/messages/lines");
   const W = await import("../app/post/messages/m2/words");
   const { TALK_KEEP, TALK_TELL } = await import("../lib/pods/core");
-  const { closeAccount } = await import("../lib/account");
+  const { closeAccount, purgeDue } = await import("../lib/account");
   const act = (tok: string, a: object) => M.performMessage(tok, a as never).then((r) => ({ ok: true, error: "", ...r }), (e: Error) => ({ ok: false, error: e.message, conversation: undefined }));
   const list = async (tok: string) => (await M.listConversations(tok))!.conversations;
   const stored = async () => (await new Promise((r) => setTimeout(r, 900)), JSON.parse(readFileSync(path.join(dir, "intel.json"), "utf8"))) as { pods: { list: { id: string; name: string; talk: { messages: { id: string; by: string; text: string; co?: string }[] } }[] }; conversations: { messages: { text: string; co?: string }[] }[] };
@@ -91,6 +97,91 @@ async function rules() {
   check("the invite link and who was invited are the leader's only", !!sideL.link && !("link" in sideM) && sideM.invited.length === 0, sideM);
   check("a mate's line on the panel names no Google contact as the reason", ![...sideL.board, ...sideM.board].some((b) => /google|email/i.test(b.line ?? "")), sideL.board);
 
+  console.log("\nReplies");
+  const say2 = (tok: string, conv: string, text: string, cid: string, o: object = {}) => act(tok, { type: "message.send", conversationId: conv, text, cid, ...o });
+  const at0 = north(await list(TOK.LONG));
+  const one = (c: typeof mine | undefined, id: string) => c?.messages.find((m) => m.id === id);
+  const ans = await say2(TOK.LONG, mine.id, "Then I'll write to them.", "reply-0001-aaaa", { re: "n2" });
+  const deep = await say2(MAYA_TOKEN, mine.id, "Good luck.", "reply-0002-aaaa", { re: "r3" });
+  const read = await M.readReplies(TOK.LONG, mine.id, "n2");
+  check("an answer to an answer stands under the first message", ans.ok && deep.ok && !!read && read !== "gone" && read.messages.length === 6 && read.messages.slice(1).every((m) => m.re === "n2") && read.messages.at(-1)!.text === "Good luck.", read);
+  check("the first message says how many, from whom and when", one(at0, "n2")?.th?.n === 3 && one(at0, "n2")!.th!.by.length === 2 && !!one(at0, "n2")!.th!.at, one(at0, "n2"));
+  check("an answer to a message that isn't there is refused", !(await say2(TOK.LONG, mine.id, "Hm", "reply-0003-aaaa", { re: "zz" })).ok);
+  check("somebody outside reads none of it", (await M.readReplies(TOK.CAL, mine.id, "n2")) === "gone");
+  check("a reply is unread for the others, as any message is", (north(await list(TOK.FREE)).unread ?? 0) >= 2);
+  const dq = (await list(TOK.LONG)).find((c) => c.id === "cvloopdana")!;
+  const dr = await say2(TOK.LONG, dq.id, "About that one.", "reply-0004-aaaa", { re: dq.messages[0]!.id });
+  check("the same between two people", dr.ok && dr.conversation!.messages.at(-1)!.re === dq.messages[0]!.id, dr.error);
+
+  console.log("\nReactions");
+  const raw = async () => JSON.parse(JSON.stringify(await stored())) as unknown as { inbox?: Record<string, { kind: string; line: string; id: string }[]>; pods: { list: { id: string; updatedAt?: string; talk: { readAt: object; messages: { id: string; rx?: Record<string, string[]>; men?: { id: string; w: string }[] }[] } }[] }; outbox?: unknown[] };
+  const before = await raw();
+  const rx = (tok: string, id: string, e: string, on = true, conv = mine.id) => act(tok, { type: "message.react", conversationId: conv, messageId: id, e, on }) as Promise<{ ok: boolean; error: string; rx?: { e: string; n: number; mine?: true; who: string[] }[] }>;
+  const r1 = await rx(TOK.LONG, "n6", "👏");
+  await rx(TOK.LONG, "n6", "👏");
+  const r2 = await rx(MAYA_TOKEN, "n6", "👏");
+  check("one person counts once, and each reader sees who", r1.ok && r2.rx?.[0]?.n === 2 && r2.rx[0].mine === true && r2.rx[0].who.includes("You") && one(north(await list(TOK.LONG)), "n6")?.rx?.[0]?.n === 2, r2);
+  const mid = await raw();
+  const bare = (x: typeof before) => JSON.stringify({ ...x, pods: x.pods.list.map((p) => ({ ...p, talk: { ...p.talk, messages: p.talk.messages.map((m) => ({ ...m, rx: null })) } })) });
+  check("a reaction changes nothing else that is stored: no bell, no email, nothing unread, no new order", bare(before) === bare(mid));
+  check("taking it back leaves the other's", (await rx(MAYA_TOKEN, "n6", "👏", false)).rx?.[0]?.n === 1 && (await rx(TOK.LONG, "n6", "👏", false)).rx?.length === 0 && !(await raw()).pods.list.find((p) => p.id === M2.north)!.talk.messages.find((m) => m.id === "n6")!.rx);
+  check("only the six, only on a message that is there, only by somebody in it", !(await rx(TOK.LONG, "n6", "💣")).ok && !(await rx(TOK.LONG, "n6", "__proto__")).ok && !(await rx(TOK.LONG, "zz", "👍")).ok && !(await rx(TOK.CAL, "n6", "👍")).ok && !(await rx(TOK.CAL, dq.messages[0]!.id, "👍", true, dq.id)).ok);
+  check("and between two people", (await rx(TOK.LONG, dq.messages[0]!.id, "✅", true, dq.id)).rx?.[0]?.n === 1);
+
+  console.log("\nNames");
+  const { inboxFor } = await import("../lib/inbox");
+  const bell = async (tok: string) => (await inboxFor(tok))!.items.filter((x) => x.kind === "mention");
+  const men0 = (await bell(TOK.FREE)).length;
+  const freeName = north(await list(TOK.LONG)).pod!.people!.find((x) => pub(ID.FREE) === x.id)!.name;
+  const w0 = `@${freeName.split(" ")[0]}`;
+  const named = await say2(TOK.LONG, mine.id, `${w0} could you look?`, "names-0001-aaaa", { re: "n6" });
+  await say2(TOK.LONG, mine.id, `${w0} could you look?`, "names-0001-aaaa", { re: "n6" });
+  const heard = await bell(TOK.FREE);
+  check("whoever is named hears it once in the bell, with who and where", named.ok && men0 === 0 && heard.length === 1 && heard[0]!.line === "Jordan mentioned you in Northgate pod" && heard[0]!.conversation === mine.id && !!heard[0]!.message && heard[0]!.message.re === "n6" && !heard[0]!.read, heard);
+  check("the words stored for the bell name nobody", (await raw()).inbox![ID.FREE]!.filter((x) => x.kind === "mention").every((x) => x.line === "You were mentioned in a pod"));
+  check("the message shows it to them", one(north(await list(TOK.FREE)), heard[0]!.message!.id)?.men?.some((x) => x.w === w0 && x.me) === true);
+  await say2(TOK.LONG, mine.id, `And ${w0}, one more.`, "names-0002-aaaa");
+  check("one line a pod: the newest", (await bell(TOK.FREE)).length === 1);
+  await say2(TOK.LONG, mine.id, "@Theo @Nobody mail me at x@Maya.example", "names-0003-aaaa");
+  check("a name that isn't in the pod, or an address, names nobody", !(await bell("tok-mem_loop_theo-01")).length && !(await bell(MAYA_TOKEN)).length && !one(north(await list(TOK.LONG)), (await talkOf(M2.north)).at(-1)!.id)?.men);
+  await act(TOK.FREE, { type: "message.read", conversationId: mine.id });
+  check("read in the pod is read in the bell", (await bell(TOK.FREE)).every((x) => x.read), await bell(TOK.FREE));
+  const kinds = /const CHANGE_KINDS[^\n]*= (\{[^\n]*\});/.exec(readFileSync(path.join(ROOT, "lib/mcp/jobs.ts"), "utf8"))?.[1];
+  check("the connector is not told", !!kinds && !kinds.includes("mention"), kinds);
+
+  console.log("\nFind");
+  const find = async (tok: string, q: string) => ((await act(tok, { type: "message.find", q })) as unknown as { said?: { conv: string; id: string; re?: string; who: string; pod?: string; text: string }[] }).said ?? [];
+  const f1 = await find(TOK.LONG, "how SOON");
+  check("Find reads what was said, and says which message it answers", f1.length === 1 && f1[0]!.id === "r2" && f1[0]!.re === "n2" && f1[0]!.pod === "Northgate pod" && /How soon/.test(f1[0]!.text), f1);
+  check("inside a word too, and one letter finds nothing", (await find(TOK.LONG, "ricin")).length > 0 && !(await find(TOK.LONG, "a")).length);
+  check("only in what the member is in", !(await find(TOK.CAL, "how soon")).length && !(await find(TOK.LONG, "how sooner")).length);
+  check("a company's name finds it for who can see it, and nothing for who can't", (await find(TOK.LONG, "Larkfield")).length === 1 && !(await find(TOK.FREE, "Larkfield")).length && !JSON.stringify(await find(TOK.FREE, "locked comp")).includes("Larkfield"), await find(TOK.LONG, "Larkfield"));
+  const t0 = Date.now();
+  const lots = await find(TOK.LONG, "COO");
+  check("the newest 20 of thousands, quickly", lots.length === 20 && Date.now() - t0 < 1500, [lots.length, Date.now() - t0]);
+
+  console.log("\nBlocked");
+  const T2 = T.tableInternals;
+  await T2.mutate((s) => void ((s.blocks ??= {})[ID.FREE] = [ID.LONG]));
+  const gone0 = (await bell(TOK.FREE)).length;
+  await say2(TOK.LONG, mine.id, `${w0} are you there?`, "names-0004-aaaa");
+  const bf = north(await list(TOK.FREE));
+  check("nobody is named to, found by or seen reacting for somebody who blocked them", gone0 === 0 && !(await bell(TOK.FREE)).length && !(await find(TOK.FREE, "are you there")).length && !JSON.stringify(bf?.messages.map((m) => m.rx) ?? []).includes("Jordan"), [gone0, bf?.messages.map((m) => m.rx)]);
+  await T2.mutate((s) => void delete s.blocks![ID.FREE]);
+
+  console.log("\nLive");
+  const Live = await import("../lib/chatLive");
+  process.env.RN_CHAT_LIVE = "1";
+  const told: { id: string; kind: string; back?: number }[] = [];
+  const shut = Live.openLine(ID.LONG, { token: "t", send: (e) => void told.push(e), close: () => {} })!;
+  const len = (await talkOf(M2.north)).length;
+  const place = (await talkOf(M2.north)).findIndex((m) => m.id === "n6");
+  await rx(TOK.FREE, "n6", "👀");
+  await stored();
+  check("a reaction is told once, as how far back it is, and as nothing new", told.length === 1 && told[0]!.kind === "state" && told[0]!.back === len - place && !JSON.stringify(told).includes("👀"), told);
+  shut();
+  delete process.env.RN_CHAT_LIVE;
+
   console.log("\nWhat a person opens, from seats alone");
   type Rec = import("../lib/tableTypes").FractionalRec;
   const rec = (o: Partial<Rec>): Rec => ({ id: "f1", name: "Dana Made", first: "Dana", memberId: "m1", onMerlin: true, title: "", functions: [], seats: [], ...o }) as unknown as Rec;
@@ -122,6 +213,10 @@ async function rules() {
   const trick = W.bitsOf(`https://a.example/"onmouseover="alert(1) and 'https://b.example/<img src=x onerror=alert(1)>`);
   check("a quote or a bracket ends an address", trick.filter((b) => b.href).map((b) => b.href).join("|") === "https://a.example/|https://b.example/", trick);
 
+  const site = (t: string) => W.bitsOf(t).find((b) => b.href)?.site;
+  check("a lookalike address shows the site the browser opens", site("https://g\u043e\u043egle.example/login") === "xn--ggle-55da.example" && site("http://0x7f.1/") === "127.0.0.1" && site("https://good.example\u3002evil.example/") === "good.example.evil.example", [site("https://g\u043e\u043egle.example/login"), site("http://0x7f.1/"), site("https://good.example\u3002evil.example/")]);
+  check("so does one whose real end is out of sight, and an ordinary one shows nothing more", site(`https://accounts.good.example.${"a".repeat(50)}.evil.example/`)!.endsWith(".evil.example") && ![ "https://a.example/x?y=1", "HTTP://A.Example:8080/x", "https://www.good.example"].some(site));
+
   console.log("\nThe filter");
   const F = await import("../app/post/messages/model");
   const tx = (pods: boolean) => ({ intros: new Map(), leads: new Map(), drafts: new Set<string>(), pods });
@@ -130,10 +225,10 @@ async function rules() {
 
   console.log("\nA pod that is nearly full");
   const full = async () => (await list(TOK.LONG)).find((c) => c.pod?.id === M2.full)!;
-  check("the limit is 5,000 and is said before the first message goes", TALK_KEEP === 5000 && TALK_TELL < TALK_KEEP && (await full()).pod!.keeps === TALK_KEEP && !mine.pod!.keeps);
+  check("the limit is 5,000 and is said before the first message goes", TALK_KEEP === 5000 && TALK_TELL < TALK_KEEP && (await full()).pod!.keeps === true && !mine.pod!.keeps);
   let state = await talkOf(M2.full);
   const first = state[0]!.id;
-  for (let i = 0; i < 52; i++) await act(i % 2 ? TOK.LONG : MAYA_TOKEN, { type: "message.send", conversationId: (await full()).id, text: `More ${i}`, cid: `full-${String(i).padStart(4, "0")}-aaaa` });
+  for (let i = 0; i < 52; i++) await act([TOK.LONG, MAYA_TOKEN, "tok-mem_loop_owen-01"][i % 3]!, { type: "message.send", conversationId: (await full()).id, text: `More ${i}`, cid: `full-${String(i).padStart(4, "0")}-aaaa` });
   state = await talkOf(M2.full);
   check("at the limit the oldest goes and the newest stays", state.length === TALK_KEEP && state[0]!.id !== first && state.at(-1)!.text === "More 51", [state.length, state.at(-1)]);
 
@@ -149,6 +244,9 @@ async function rules() {
   await act(TOK.LONG, { type: "message.send", conversationId: mine.id, text: "", share: pub("c_cf4"), cid: "share-0006-aaaa" });
   await closeAccount(MAYA_TOKEN).catch((e: Error) => console.log("     close:", e.message));
   const s2 = north(await list(TOK.LONG));
+  await purgeDue(Date.now() + 400 * 86_400_000);
+  const after = (await raw()).pods.list.find((p) => p.id === M2.north)!.talk.messages;
+  check("and their reactions, replies and names are gone with their messages", !JSON.stringify(after).includes("mem_loop_maya"), after.filter((m) => JSON.stringify(m).includes("mem_loop_maya")));
   check("someone who closed their account is not named in the pod", !s2.pod!.people!.some((p) => p.name.startsWith("Maya")) && !s2.messages.some((m) => m.who?.startsWith("Maya")), s2.pod!.people);
 
   console.log("\nOff");
@@ -158,6 +256,10 @@ async function rules() {
   check("off: no people, no card, no short name, and a shared company in words", !/"people"|"co":|"lead":true/.test(off) && offNorth.messages.some((m) => m.text === "Shared Harborline Data.") && !off.includes("Jordan's pod"), offNorth.messages.map((m) => m.text));
   const said = await act(TOK.LONG, { type: "message.send", conversationId: mine.id, text: "", share: pub("c_cf3"), cid: "share-0007-aaaa" });
   check("off: nothing can be shared", !said.ok, said);
+  check("off: no reaction, no Find, no line in the bell, and no reply apart", !(await rx(TOK.LONG, "n6", "👍")).ok && !(await find(TOK.LONG, "how soon")).length && !(await bell(TOK.LONG)).length && !/"(rx|th|men|re)":/.test(off));
+  const plain = await say2(TOK.LONG, mine.id, `${w0} hello`, "off-00001-aaaa", { re: "n6" });
+  const last = (await raw()).pods.list.find((p) => p.id === M2.north)!.talk.messages.at(-1)! as object;
+  check("off: a message is stored as it is today", plain.ok && !("re" in last) && !("men" in last), last);
   rmSync(dir, { recursive: true, force: true });
 }
 
@@ -226,6 +328,7 @@ async function pages() {
     await p.locator(".m2-th h2", { hasText: "Northgate pod" }).waitFor();
     await p.locator("#m2-board").waitFor();
     check("New stands over the first unread, and everybody is on the left", (await p.locator(".ms2-newline").count()) === 1 && (await p.locator(".m2-g > .m2-av").count()) > 3);
+    check("replies the member has not seen are marked on their message", (await p.locator("[data-th=n6] i").count()) === 1 && (await p.locator("[data-th=n2] i").count()) === 0);
     check("the panel has the board and the five people", /See all 11/.test(await p.locator(".m2-side").innerText()) && /5 people/.test(await p.locator(".m2-side").innerText()));
     check("the name of the pod is whole beside its buttons", await p.locator(".m2-who h2").evaluate((e: HTMLElement) => e.scrollWidth <= e.clientWidth + 1));
     check("no paperclip, no mute, no file row, no helper line", (await p.locator(".m2 input[type=file]").count()) === 0 && !/attach|mute|\.pdf|Enter sends|Everyone in the pod reads/i.test((await text()) + (await p.locator(".m2").innerHTML()).replace(/data-[a-z-]+/g, "")));
@@ -286,7 +389,7 @@ async function pages() {
     check("scrolling up brings earlier messages in", (await p.locator(".m2-m").count()) > n0 + 100, [n0, await p.locator(".m2-m").count()]);
     await row(p, "Full pod").click();
     await p.locator(".m2-keeps").waitFor();
-    check("a nearly full pod says what it keeps", /newest 5,000 messages/.test(await p.locator(".m2-keeps").innerText()));
+    check("a nearly full pod says that its oldest go", /The oldest messages go when this pod is full\./.test(await p.locator(".m2-keeps").innerText()));
     await w.ctx.close();
 
     const free = await open(1440, 900, TOK.FREE);
@@ -295,6 +398,75 @@ async function pages() {
     await free.p.locator(".m2-cc").first().waitFor();
     check("a Free member sees a locked company and Unlock company", /Locked company/.test(await free.p.locator(".m2-cc").first().innerText()) && (await free.p.locator(".m2-cc").first().getByRole("button", { name: "Unlock company" }).count()) === 1 && !(await free.p.content()).includes("Larkfield"), await free.p.locator(".m2-cc").first().innerText());
     await free.ctx.close();
+
+    console.log("\nReplies, reactions, names and Find");
+    const t = await open(1440, 900);
+    const q = t.p;
+    await t.go("?p=messages", ".m2-ws [data-conv]");
+    await row(q, "Northgate pod").click();
+    await q.locator('[data-mid="n9"]').waitFor();
+    check("a name stands out, and a reply is not among the others", (await q.locator('[data-mid="n9"] .m2-at').innerText()) === "@Jordan" && (await q.locator(".m2-sc [data-mid=r4]").count()) === 0);
+    check("a message with replies says how many", /2 replies/.test(await q.locator("[data-th=n6]").innerText()));
+    await q.locator('[data-mid="n9"]').hover();
+    // From the end of the words straight up to the bar, over the name line, a little at a time.
+    const from = (await q.locator('[data-mid="n9"]').boundingBox())!;
+    const bar = (await q.locator('[data-mid="n9"] .m2-hv').boundingBox())!;
+    await q.mouse.move(bar.x - 60, from.y + 14);
+    await q.mouse.move(bar.x + 14, bar.y + 14, { steps: 25 });
+    check("the bar stays while the mouse goes to it", (await q.locator('[data-mid="n9"] .m2-hv').evaluate((e: HTMLElement) => getComputedStyle(e).opacity)) === "1");
+    await q.locator('[data-mid="n9"] .m2-hv').getByRole("button", { name: "Thumbs up" }).click();
+    await q.locator('[data-mid="n9"] .m2-rx button[aria-pressed="true"]', { hasText: "3" }).waitFor({ timeout: 5_000 });
+    await q.locator('[data-mid="n9"] .m2-hv').getByRole("button", { name: "React" }).click();
+    check("six reactions to pick from", (await q.locator(".m2-emo button").count()) === 6);
+    await q.locator(".m2-emo").getByRole("menuitemcheckbox", { name: "Celebrate" }).click();
+    await q.locator('[data-mid="n9"] .m2-rx button', { hasText: "🎉" }).waitFor({ timeout: 5_000 });
+    await q.locator('[data-mid="n9"] .m2-rx button', { hasText: "🎉" }).click();
+    await q.locator('[data-mid="n9"] .m2-rx button', { hasText: "🎉" }).waitFor({ state: "detached", timeout: 5_000 });
+    check("a tap on it again takes it back", (await q.locator('[data-mid="n9"] .m2-rx button').count()) === 1);
+    await q.locator("[data-th=n6]").click();
+    const side = q.locator(".m2-re");
+    await side.locator("[data-mid=r5]").waitFor();
+    check("the replies stand beside the conversation, in the panel's place", (await q.locator(".m2-side").count()) === 0 && /2 replies/.test(await side.innerText()) && (await q.locator("[data-th=n6] i").count()) === 0 && (await wide(q)));
+    check("its box has no paperclip, no Draft it and no Share", !/draft|share/i.test(await side.locator(".m2-cp").innerText()));
+    await side.locator("textarea").pressSequentially("Monday it is, @na");
+    await side.locator(".m2-names [role=option]").first().waitFor();
+    check("typing @ offers who is in the pod", (await side.locator(".m2-names [role=option]").count()) === 1);
+    await q.keyboard.press("Enter");
+    check("one key puts the name in", (await side.locator("textarea").inputValue()) === "Monday it is, @Nadia ", await side.locator("textarea").inputValue());
+    await q.keyboard.press("Enter");
+    await side.locator(".m2-at", { hasText: "@Nadia" }).waitFor({ timeout: 10_000 });
+    await q.locator("[data-th=n6]", { hasText: "3 replies" }).waitFor({ timeout: 10_000 });
+    check("a reply is counted under the first message, and is not in the conversation", !/Monday it is/.test(await q.locator(".m2-th").innerText()));
+    await side.getByRole("button", { name: "Close replies" }).click();
+    await q.locator(".m2-side").waitFor();
+    await q.locator(".m2-th .m2-bx").getByRole("button", { name: "Name someone" }).click();
+    check("the @ button offers the other four", (await q.locator(".m2-names [role=option]").count()) === 4);
+    await q.keyboard.press("Escape");
+    check("Escape closes only the names", (await q.locator(".m2-names").count()) === 0 && (await q.locator(".m2-th .m2-bx").count()) === 1);
+    await q.keyboard.press("Control+k");
+    await q.locator(".m2-qs input").fill("soon somebody");
+    await q.locator(".m2-qs [role=option]", { hasText: "Northgate pod" }).first().waitFor();
+    check("Find finds what was said, and marks it", /Messages/.test(await q.locator(".m2-qs").innerText()) && /soon somebody/i.test(await q.locator(".m2-qs mark").first().innerText()));
+    await q.keyboard.press("Enter");
+    await side.locator("[data-mid=r2]").waitFor({ timeout: 10_000 });
+    check("a reply that was found opens among its replies", /3 replies/.test(await side.innerText()));
+    await q.keyboard.press("Control+k");
+    await q.locator(".m2-qs input").fill("(4705)");
+    await q.locator(".m2-qs [role=option]", { hasText: "Full pod" }).first().click();
+    await q.locator(".m2-sc [data-mid=f4704]").waitFor({ timeout: 20_000 });
+    await q.waitForTimeout(500);
+    check("one said long ago is brought in and shown", await q.locator(".m2-sc [data-mid=f4704]").evaluate((e: HTMLElement) => { const r = e.getBoundingClientRect(); return r.top > 60 && r.bottom < window.innerHeight; }));
+    // Named by somebody else, while the member is on another page.
+    const post = (token: string, body: object) => fetch(`${BASE}/api/table`, { method: "POST", headers: { "content-type": "application/json", cookie: `rn_table=${token}`, origin: BASE }, body: JSON.stringify({ action: body }) });
+    const told = await post(MAYA_TOKEN, { type: "message.send", conversationId: `pod_${M2.north}`, text: "@Jordan are you free at ten?", cid: "page-0001-aaaa", re: "n9" });
+    await t.go("?p=pipeline", "[data-bell], .bell, header button");
+    await q.getByRole("button", { name: /notification/i }).first().click();
+    const line = q.getByText("Maya mentioned you in Northgate pod").first();
+    await line.waitFor({ timeout: 15_000 });
+    await line.click();
+    await side.getByText("are you free at ten?").waitFor({ timeout: 15_000 });
+    check("a name rings the bell, and the line opens that message", told.ok && /this one is yours/.test(await side.innerText()), told.status);
+    await t.ctx.close();
 
     console.log("\nPhone, and other widths");
     const f = await open(390, 844, TOK.LONG, true);
@@ -310,7 +482,16 @@ async function pages() {
     await one.dispatchEvent("touchstart");
     await f.p.waitForTimeout(700);
     await one.dispatchEvent("touchend");
-    check("phone: holding a message shows Copy", (await one.locator(".m2-hv").evaluate((e: HTMLElement) => getComputedStyle(e).opacity)) === "1" && (await one.getByRole("button", { name: "Copy" }).count()) === 1);
+    const hold = f.p.locator(".m2-hold");
+    check("phone: holding a message shows the six reactions, Reply and Copy", (await hold.locator(".m2-hold-e button").count()) === 6 && (await hold.getByRole("button", { name: "Reply" }).count()) === 1 && (await hold.getByRole("button", { name: "Copy" }).count()) === 1);
+    await hold.getByRole("button", { name: "Reply" }).click();
+    await f.p.locator(".m2-re.full textarea").fill("Me too");
+    await f.p.locator(".m2-re.full .m2-bx .m2-btn").click();
+    await f.p.locator(".m2-re.full [data-mid]", { hasText: "Me too" }).waitFor({ timeout: 10_000 });
+    check("phone: replies are a whole screen, and nothing is wider", await f.p.locator(".m2-re.full").evaluate((e: HTMLElement) => { const r = e.getBoundingClientRect(); return r.width === window.innerWidth && e.scrollWidth <= window.innerWidth; }));
+    await f.p.locator(".m2-re.full header button").click();
+    await f.p.locator(".m2-re").waitFor({ state: "detached" });
+    check("phone: Back is back in the conversation", (await one.locator(".m2-rp").count()) === 1);
     await f.ctx.route("**/api/**", (r: { request: () => { method: () => string }; abort: () => void; continue: () => void }) => (r.request().method() === "POST" ? r.abort() : r.continue()));
     await f.p.locator(".ms2-layer .m2-bx textarea").fill("This one will not go");
     await f.p.locator(".ms2-layer .m2-bx .m2-btn").click();

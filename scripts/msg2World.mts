@@ -62,7 +62,15 @@ export function writeMsg2World(dir: string, t0 = Date.now(), o: { full?: number;
     say("n6", nadia, 2 * HOUR, "I worked with their COO for two years. Happy to introduce whoever takes this one, and I can join the first call if it helps you get the numbers right before you talk about price."),
     say("n7", nadia, 2 * HOUR - 20_000, LONG_WORD),
     say("n8", ID.FREE, 1 * HOUR, "I'd like to help on this."),
-  ];
+    // Step 2: what answers a message, reactions, and one that names the member.
+    { ...say("n9", nadia, 50 * 60_000, "@Jordan this one is yours."), men: [{ id: me, w: "@Jordan" }], rx: { "👍": [owen, maya] } },
+    { ...say("r1", me, 25.7 * HOUR, "What does the CEO want to hear first?"), re: "n2" },
+    { ...say("r2", maya, 25.6 * HOUR, "How soon somebody can start."), re: "n2" },
+    { ...say("r3", me, 25.5 * HOUR, "Two weeks."), re: "n2" },
+    { ...say("r4", owen, 45 * 60_000, "I can do the first call on Monday."), re: "n6" },
+    { ...say("r5", maya, 40 * 60_000, "Monday works for me too."), re: "n6" },
+  ].sort((a, b) => a.at.localeCompare(b.at));
+  Object.assign(north.talk.messages.find((m) => m.id === "n1")!, { rx: { "🎉": [me, owen], "👏": [nadia] } });
   const auto = pod(M2.auto, podNameOf(ICP as never), 3, []);
   auto.icp = ICP as never;
   const dozen = pod(M2.dozen, "Lakeside operators who meet on Thursdays", 60, [maya, owen, nadia, theo, ...extra.slice(0, 7).map((x) => x.id)], 3);

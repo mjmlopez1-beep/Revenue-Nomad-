@@ -29,7 +29,7 @@ import { Ic } from "../ui3/icons";
 import { usePipeline, pipelineAct } from "../pipelineStore";
 import { PassSheet } from "../PeerSheets";
 import { openFractionalFor } from "../fractionalsModel";
-import { SEAT_LOCKED_FIRST, readM, rememberOne, send, tellUnread, loadOlder, unlockSendCost, unlockSendPrice, useConversations, warmThread, type ActAnswer } from "./data";
+import { OPEN_EVENT, SEAT_LOCKED_FIRST, readM, readSpot, rememberOne, send, tellUnread, tookOpen, loadOlder, unlockSendCost, unlockSendPrice, useConversations, warmThread, type ActAnswer, type Spot } from "./data";
 import { useMessageAi } from "./ai";
 import { Composer } from "./Composer";
 import { Details, DetailsLayer, type About } from "./Details";
@@ -41,6 +41,7 @@ import { setDraft, useDrafts } from "./drafts";
 import { FILTERS, companyWords, hasLeft, inFilter, introsByConversation, kindOf, leadsByConversation, noneHead, pickState, scopeWords, type FilterKey, type Kind, type ThreadCtx } from "./model";
 import { Find2, List2 } from "./m2/List2";
 import { PersonPanel, PodPanel } from "./m2/Panels";
+import { Replies } from "./m2/Replies";
 import { Share } from "./m2/Share";
 import "../messages.css";
 import "./messages2.css";
@@ -106,6 +107,7 @@ export function Messages2({ head }: { head?: MessagesHead } = {}) {
   const drafts = useDrafts(me.id);
   const [asked] = useState(() => readM());
   const [sel, setSel] = useState<string | null>(asked ?? lastOpen);
+  useEffect(() => tookOpen(), []);
   const [mode, setMode] = useState<Mode>("thread");
   const [filter, setFilter] = useState<FilterKey>("all");
   // Read while "Unread" was on: it stays in the list until the member looks at another filter.
@@ -114,6 +116,10 @@ export function Messages2({ head }: { head?: MessagesHead } = {}) {
   const [details, setDetails] = useState(() => !phone && !v2 && (detailsOpen ?? window.innerWidth >= 1720));
   const [side, setSide] = useState(() => !phone && (sideOpen ?? window.innerWidth >= SIDE_FROM));
   const [sharing, setSharing] = useState(false);
+  /** The new Messages: the message to open at (found in Find, or named in the bell), and the one whose replies are open. */
+  const [firstSpot] = useState(() => (asked && v2 ? readSpot() : null));
+  const [spot, setSpot] = useState<{ conv: string; id: string } | null>(() => (firstSpot && !firstSpot.re ? { conv: asked!, id: firstSpot.id } : null));
+  const [re, setRe] = useState<({ conv: string } & Spot) | null>(() => (firstSpot?.re ? { conv: asked!, ...firstSpot } : null));
   /** Find opened by New message: who to write to, and no companies. */
   const [writing, setWriting] = useState(false);
   const [passing, setPassing] = useState<string | null>(null);
@@ -266,7 +272,9 @@ export function Messages2({ head }: { head?: MessagesHead } = {}) {
     if (phone) setPhoneOpen(true);
   };
   const openThread = useCallback(
-    (id: string) => {
+    (id: string, at?: Spot) => {
+      setSpot(at && !at.re ? { conv: id, id: at.id } : null);
+      setRe(at?.re ? { conv: id, ...at } : null);
       setSel(id);
       setMode("thread");
       setPassing(null);
@@ -274,6 +282,20 @@ export function Messages2({ head }: { head?: MessagesHead } = {}) {
     },
     [phone],
   );
+
+  // "Renee mentioned you" tapped in the bell while Messages is on the screen.
+  useEffect(() => {
+    if (!v2) return;
+    const on = () =>
+      setTimeout(() => {
+        const id = readM();
+        const at = readSpot();
+        tookOpen();
+        if (id) pickFilter("all"), openThread(id, at ?? undefined);
+      }, 0);
+    window.addEventListener(OPEN_EVENT, on);
+    return () => window.removeEventListener(OPEN_EVENT, on);
+  }, [v2, openThread, pickFilter]);
 
   /* ----- finding someone ----- */
   const passKey = useRef(false);
@@ -308,7 +330,7 @@ export function Messages2({ head }: { head?: MessagesHead } = {}) {
     return left.length ? left : NO_NOTES;
   }, [outbox, all]);
   const openNotes = useMemo(() => {
-    const mine = notes.filter((n) => n.conv === open?.id);
+    const mine = notes.filter((n) => n.conv === open?.id && !n.re);
     return mine.length ? mine : NO_NOTES;
   }, [notes, open?.id]);
   useEffect(
@@ -357,6 +379,16 @@ export function Messages2({ head }: { head?: MessagesHead } = {}) {
     toast(r.message || "Sent.");
     return null;
   };
+  const openReplies = useCallback(
+    (x: { id: string }) => {
+      if (!open?.id) return;
+      setDetails(false);
+      setRe({ conv: open.id, id: x.id });
+    },
+    [open?.id],
+  );
+  /** Who can be named with @ in the pod that is open. */
+  const others = useMemo(() => (open?.pod?.people ?? []).filter((p) => !p.me), [open?.pod?.people]);
   const closeShare = useCallback(() => setSharing(false), []);
   // Another conversation: its own card and its own Share are asked for again.
   useEffect(() => {
@@ -414,9 +446,11 @@ export function Messages2({ head }: { head?: MessagesHead } = {}) {
         co: coId ? { id: coId, label: lead ? (lead.side === "to-you" ? "Referred to you" : "You referred") : "The company in question", words: open ? companyWords(open, lead) : "", seat: open && !lead ? [open.about.seat, open.about.years].filter(Boolean).join(", ") : open ? lead?.role ?? "" : toSeat?.role ?? "" } : null,
       }
     : null;
+  const reAt = re && re.conv === open?.id ? re : null;
   const toggleDetails = () => {
+    if (reAt) setRe(null);
     if (!v2) detailsOpen = !details;
-    setDetails(!details);
+    setDetails(reAt && !phone ? true : !details);
   };
   const back = phone ? () => setPhoneOpen(false) : undefined;
 
@@ -458,6 +492,46 @@ export function Messages2({ head }: { head?: MessagesHead } = {}) {
                 onSide: () => (setSide(!side), phone || (sideOpen = !side)),
                 dir,
                 title: open.with.title || rec?.title || "",
+                openRe: reAt ? reAt.re ?? reAt.id : null,
+                onReply: openReplies,
+                spot: spot?.conv === open.id ? spot.id : null,
+                onSpot: () => setSpot(null),
+                replies: (acts, onReport) => {
+                  const root = reAt!.re ?? reAt!.id;
+                  return (
+                    <Replies
+                      key={root}
+                      c={open}
+                      at={reAt!}
+                      notes={notes.filter((n) => n.conv === open.id && n.re === root)}
+                      member={me.id}
+                      me={{ id: me.id, name: me.name, pic: me.picture }}
+                      phone={phone}
+                      can={open.canSend && !hasLeft(open)}
+                      onClose={() => setRe(null)}
+                      acts={acts}
+                      onReport={onReport}
+                      box={(m) => (
+                        <Composer
+                          k={`${open.id}:${root}`}
+                          label={m.mine ? "Write a reply" : `Reply to ${m.who ?? open.with.first}`}
+                          hint={m.mine ? "Write a reply" : `Reply to ${m.who ?? open.with.first}`}
+                          to=""
+                          share="none"
+                          names={others}
+                          canSend={open.canSend}
+                          ai={null}
+                          setAi={setAi}
+                          conversationId={null}
+                          template={() => ""}
+                          onSend={async (t) => (sendNote(me.id, open.id, t, undefined, root), null)}
+                          instant
+                          focus
+                        />
+                      )}
+                    />
+                  );
+                },
                 over: sharing && <Share onClose={closeShare} onShare={(co) => void sendNote(me.id, open.id, "", co)} />,
               }
             : undefined
@@ -469,6 +543,7 @@ export function Messages2({ head }: { head?: MessagesHead } = {}) {
             label={open.pod ? (v2 ? `Write to ${open.with.name}` : "Write to your pod") : `Reply to ${open.with.first}`}
             to={open.pod ? (v2 ? open.with.name : "Your pod") : open.with.first}
             share={v2 ? { open: sharing, toggle: () => setSharing((x) => !x) } : undefined}
+            names={v2 ? others : undefined}
             canSend={open.canSend}
             ai={ai}
             setAi={setAi}
@@ -589,7 +664,7 @@ export function Messages2({ head }: { head?: MessagesHead } = {}) {
         {list2}
         <div className="m2-card">
           {center}
-          {card ? (
+          {reAt ? null : card ? (
             <aside className="ms2-dt m2-side card" aria-label={sideName}>
               {detail}
               {!wide && beside}

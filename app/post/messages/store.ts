@@ -14,6 +14,8 @@ export interface Kept {
   loaded: boolean;
   failed: string | null;
   at: number;
+  /** A message and everything that answers it, read when its replies are opened (the new Messages), by "conversation|message". */
+  replies?: Record<string, MessageRec[]>;
 }
 let kept: Kept = { list: null, loaded: false, failed: null, at: 0 };
 const subs = new Set<() => void>();
@@ -27,7 +29,7 @@ const set = (p: Partial<Kept>) => {
   subs.forEach((f) => f());
 };
 
-const sameNote = (a: MessageRec, b: MessageRec) => a.id === b.id && a.text === b.text && a.removed === b.removed && a.reported === b.reported && a.cid === b.cid && a.mate === b.mate && JSON.stringify(a.co) === JSON.stringify(b.co);
+const sameNote = (a: MessageRec, b: MessageRec) => a.id === b.id && a.text === b.text && a.removed === b.removed && a.reported === b.reported && a.cid === b.cid && a.mate === b.mate && a.re === b.re && JSON.stringify([a.co, a.th, a.rx, a.men]) === JSON.stringify([b.co, b.th, b.rx, b.men]);
 /**
  * The newer version of a conversation, using the old one's own objects wherever nothing changed, so nothing is drawn twice.
  * Merlin answers with the last messages only (`earlier`: how many it left out); the older ones read before stay in front.
@@ -109,6 +111,17 @@ export function keepOlder(id: string, page: ConversationRec, before: string) {
   const next = { ...rest, messages: [...page.messages, ...c.messages], ...(page.earlier ? { earlier: page.earlier } : {}) };
   set({ list: kept.list!.map((x) => (x.id === id ? next : x)) });
 }
+
+/** One message as it now is (a reaction): where it stands in its conversation, and among the replies that are open. */
+export function keepNote(id: string, note: string, p: Partial<MessageRec>) {
+  did.set(id, ++step);
+  const put = (l: MessageRec[]) => l.map((m) => (m.id === note ? { ...m, ...p } : m));
+  set({
+    list: kept.list && kept.list.map((c) => (c.id === id ? { ...c, messages: put(c.messages) } : c)),
+    ...(kept.replies ? { replies: Object.fromEntries(Object.entries(kept.replies).map(([k, l]) => [k, k.startsWith(`${id}|`) ? put(l) : l])) } : {}),
+  });
+}
+export const keepReplies = (id: string, root: string, l: MessageRec[]) => set({ replies: { ...kept.replies, [`${id}|${root}`]: l } });
 
 export const keepFailed = (failed: string) => set({ failed });
 /** Signed out: nothing of theirs stays. */

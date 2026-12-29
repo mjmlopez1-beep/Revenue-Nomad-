@@ -36,10 +36,11 @@ const DAY = 86_400_000;
 
 /** What a line is about, for its mark and where it goes. */
 /** reply, meeting: a deal moved because they wrote back (Gmail) or a meeting is on the calendar. answer: someone asked for an intro wrote back (dealLines). */
+/** mention: someone in a pod named them (RN_MSG2). The line kept names nobody: who and where are put in as they read the bell (mentionLines). */
 /** credits: the credits meter's line, once a period at 80% used and at 0 (lib/creditsMeter.ts meterBell). */
 /** looking: a company looked at them (lib/visitors/tick.ts). The line never says which. */
-export type InboxKind = "roles" | "hire" | "seat" | "leader" | "fact" | "funding" | "known" | "looking" | "radar" | "engaged" | "workflow" | "credits" | "keepsake" | "case" | "reply" | "meeting" | "answer" | "test";
-export const INBOX_KINDS: InboxKind[] = ["roles", "hire", "seat", "leader", "fact", "funding", "known", "looking", "radar", "engaged", "workflow", "credits", "keepsake", "case", "reply", "meeting", "answer", "test"];
+export type InboxKind = "roles" | "hire" | "seat" | "leader" | "fact" | "funding" | "known" | "looking" | "radar" | "engaged" | "workflow" | "credits" | "keepsake" | "case" | "reply" | "meeting" | "answer" | "mention" | "test";
+export const INBOX_KINDS: InboxKind[] = ["roles", "hire", "seat", "leader", "fact", "funding", "known", "looking", "radar", "engaged", "workflow", "credits", "keepsake", "case", "reply", "meeting", "answer", "mention", "test"];
 
 export interface InboxEntry {
   /** Unique in the member's inbox: the event's key ("seat:<seat public id>"), so the same news never comes twice. */
@@ -64,6 +65,8 @@ export interface InboxEntry {
   /** The one button beside the line, as read ("Open the deal", "Read the answer"), and the conversation it opens. */
   act?: string;
   conversation?: string;
+  /** The message it opens there, and the one it answers (mention). */
+  message?: { id: string; re?: string };
   /**
    * A workflow's run waiting at its monthly cap (lib/workflows/run.ts): the bell shows "Say yes · N
    * credits" until the member answers (POST { action: { type: "workflow.approve", run, yes } }).
@@ -297,7 +300,7 @@ export async function inboxFor(token: string | null): Promise<InboxView | null> 
   if (!m) return null;
   // What Merlin sees now first (a reply in Gmail, a meeting, an introducer's answer), so the bell says it at once.
   const { ask } = await import("./data/ask");
-  const lines = async (at: typeof s) => connectedLines(inboxOf({ inbox: { [m.id]: await ask("notifications", { memberId: m.id }, at) } }, m.id), seed, at, m.id);
+  const lines = async (at: typeof s) => mentionLines(await connectedLines(inboxOf({ inbox: { [m.id]: await ask("notifications", { memberId: m.id }, at) } }, m.id), seed, at, m.id), seed, at, m);
   if (!s.pipeline?.[m.id]) return lines(s);
   const { pipelineViewFor } = await import("./pipelineActions");
   const pipe = await pipelineViewFor(token).catch(() => null);
@@ -320,6 +323,27 @@ async function connectedLines(v: InboxView, seed: import("./table").Seed, s: imp
     return id ? [x] : [];
   });
   return { items, unread: v.unread - v.items.filter((x) => !x.read && !items.some((y) => y.id === x.id)).length };
+}
+/** A mention's line, as "mention:<pod>:<message>". */
+export const MENTION = "mention:";
+/** "Renee mentioned you in Northgate pod", while the member is in the pod and the message is there for them. Read there, it is read here. */
+async function mentionLines(v: InboxView, seed: import("./table").Seed, s: import("./table").State, me: import("./table").Member): Promise<InboxView> {
+  if (!v.items.some((x) => x.kind === "mention")) return v;
+  const { msg2For, tableInternals: T } = await import("./table");
+  const { podNamed, podTalkOf } = await import("./pods");
+  let gone = 0;
+  const items = v.items.flatMap((x) => {
+    if (x.kind !== "mention") return [x];
+    const [pod = "", id = ""] = x.id.slice(MENTION.length).split(":");
+    const all = msg2For(me) ? podTalkOf(s, me.id, pod) : null;
+    const m = all?.find((y) => y.id === id && y.men?.some((a) => a.id === me.id));
+    const read = x.read || !m || (podNamed(seed, s, me, pod)?.readAt ?? "") >= m.at;
+    if (!x.read && read) gone++;
+    if (!m) return [];
+    const re = m.re && all!.some((y) => y.id === m.re) ? m.re : undefined;
+    return [{ ...x, read, line: `${T.firstName(T.memberNameById(seed, s, m.by, me.id))} mentioned you in ${podNamed(seed, s, me, pod)!.name}`, conversation: `pod_${pod}`, message: { id, ...(re ? { re } : {}) } }];
+  });
+  return { items, unread: Math.max(0, v.unread - gone) };
 }
 /** The bell's lines about one member, by their public id (lib/connectAsk.ts, lib/grow.ts). */
 const ABOUT = /^(connect-yes|connect-joined|connect-ask|known-pair):/;

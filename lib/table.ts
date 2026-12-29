@@ -243,6 +243,7 @@ import { ACTIVATE_INVITERS_PAID, groupSeatsSteps, type SeatLink } from "./fracti
 import { looksLikeTestAccount, type PeersState } from "./peersCore";
 import { connectSends, dropAsks, purgeGrow, type GrowState } from "./growCore";
 import { inviteBonusRef, listInvites, podNudge, type PodNudge, type PodPerson } from "./day1";
+import { forgetIn } from "./talk2";
 import { podsForget, podsOn, type PodStore } from "./pods/core";
 import { cleanSentSrc, type SentLinks, type SentSrc } from "./sentWith";
 
@@ -15879,7 +15880,7 @@ export async function exportState(): Promise<Omit<State, "benchRates"> & { bench
     ...(s.peers.invites ? { invites: s.peers.invites.map((i) => ({ ...i, note: "", nameKey: "", seat: "" })) } : {}),
     circles: s.peers.circles.map((c) => ({ ...c, posts: c.posts.map((x) => ({ ...x, text: "" })) })),
   };
-  const conversations = s.conversations?.map((c) => ({ ...c, messages: c.messages.map((m) => ({ ...m, text: "" })) }));
+  const conversations = s.conversations?.map((c) => ({ ...c, messages: c.messages.map(({ rx: _rx, men: _men, ...m }) => ({ ...m, text: "" })) }));
   // Connection requests: who is connected leaves. One that waits, and a "Not now", are the two members' own.
   const grow = s.grow?.connects ? { ...s.grow, connects: s.grow.connects.filter((x) => !!x.yes) } : s.grow;
   // A generic inbox on a one-person site (lib/ownsites ownInvitesOnly) may carry an invite to Merlin and nothing else: never exported.
@@ -16081,7 +16082,10 @@ function purgeMember(s: State, seed: Seed, id: string, nowIso: string): { member
   if (s.seatPrivate) for (const [k, v] of Object.entries(s.seatPrivate)) if (v.by === id) delete s.seatPrivate[k];
   // Messages they wrote go; a conversation left with nothing goes too. Their blocks and reports go.
   if (s.conversations) {
-    for (const c of s.conversations) if (c.a === id || c.b === id) c.messages = c.messages.filter((m) => m.by !== id);
+    for (const c of s.conversations) if (c.a === id || c.b === id) {
+      c.messages = c.messages.filter((m) => m.by !== id);
+      forgetIn(c.messages, id);
+    }
     s.conversations = s.conversations.filter((c) => !((c.a === id || c.b === id) && c.messages.length === 0));
   }
   del(s.blocks);
