@@ -221,6 +221,10 @@ Not called: no AI model provider (except Anthropic's API for Merlin drafting or 
 - The picker's page (`/api/integrations/google/drive/page`) is the one page that loads a script of Google's. It holds a Google key for the picked files, for an hour at most.
 - Disconnect takes the key, the list and the unchecked drafts. The counts and the day stay. Disconnect and delete everything takes the key alone.
 
+### Public case studies and the Proof page (`RN_CASE_PAGES`, `RN_PROOF_DOMAINS`, both off by default)
+
+- The words are in Privacy 1.13 and on `/data` before either is on, each part with when it starts (`lib/policy/uses.ts` `PUBLIC_PAGES`, `OWN_ADDRESS`: the owner's fifteen sentences; `PUBLIC_WHEN`, `ADDRESS_WHEN`). The code has to keep to them.
+
 ### What a member let Merlin send to Anthropic, and taking it back (`lib/policy/yeses.ts`)
 
 - Six yeses, one for each use, each kept as a time by the part that asks: proposals and changes to them (`State.aiDrafts`), workflows (`State.workflowAi`), replies in Messages (`State.messageAi`), case studies (`State.evidenceAi`), the resume at set-up (`State.auditAi`), SOWs (`State.money[memberId].agreedAt`). Settings, Privacy lists the ones given, to that member alone (`Me.yeses`), each with Take it back (settings `yesBack`). The part asks again before its next request. What it wrote stays the member's.

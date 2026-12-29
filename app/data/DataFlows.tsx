@@ -7,7 +7,7 @@
 import { POD_BEFORE, POD_SEES } from "@/lib/pods/core";
 import { GRANOLA } from "@/lib/externalSteps";
 import { visitorsInPolicy, visitorsServices } from "@/lib/policy/visitors";
-import { ASSISTANT, FIRECRAWL_PEOPLE, PEOPLE, PULSE_MAIL, brandLine, caseLink, evidenceMore, fathomGets, granolaGets, lookMore, said, comingRows, factsRead, POD_DOES, chatgptLess, MONEY_WHEN, CASES_WHEN, CASE_PAGE_WHEN, CLIENTS_ADDED, DRIVE, DRIVE_ALSO, DRIVE_WHEN, EVIDENCE, FIND_KEEPS, MONEY_SETUP } from "@/lib/policy/uses";
+import { ADDRESS_WHEN, ASSISTANT, FIRECRAWL_PEOPLE, OWN_ADDRESS, PEOPLE, PUBLIC, PUBLIC_PAGES, PUBLIC_WHEN, PULSE_MAIL, brandLine, caseLink, evidenceMore, fathomGets, granolaGets, lookMore, said, comingRows, factsRead, POD_DOES, chatgptLess, MONEY_WHEN, CASES_WHEN, CASE_PAGE_WHEN, CLIENTS_ADDED, DRIVE, DRIVE_ALSO, DRIVE_WHEN, EVIDENCE, FIND_KEEPS, MONEY_SETUP } from "@/lib/policy/uses";
 import { SELLS2_SAYS } from "@/lib/sells2/start";
 import { Brand } from "../ui/shared";
 import { DISCLOSURE_LONG, disclosureText, signedDisclosureText } from "@/lib/close/types";
@@ -420,7 +420,7 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
             <p className="cl-p">
               You can keep up to 50 case studies of your work, by plan: the client, the problem, what you did, the numbers before and after as you typed them, and
               the type of work. When a client is hidden, in a proposal, on your card or on a page you share, it reads as a short description, like a health care company of its size, and
-              its name is taken out of the words wherever a case is used. Only you see your cases. They are not in anyone else&apos;s view or in Revenue
+              its name is taken out of the words wherever a case is used. Only you see your cases until you share or publish one. They are not in anyone else&apos;s view or in Revenue
               Nomad&apos;s copy for admins. When you start a proposal, Merlin puts your one or two closest ready cases in its Proof part, read as above, and you can
               swap them or take them out before it goes; the proposal keeps which of your cases it holds, so the case can show where it was used. A case goes onto
               your Fractionals card only when you put it there.
@@ -432,6 +432,16 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
               {[...caseLink, CASE_PAGE_WHEN, ...evidenceMore(S), CASES_WHEN, ...(S.pulse ? [`For the person who gets a weekly update: ${PULSE_MAIL}`] : [])].map((x) => (
                 <li key={x}>{x}</li>
               ))}
+            </ul>
+            <h3 className="df-h3">{PUBLIC.title}</h3>
+            <p className="cl-p">{PUBLIC_WHEN}</p>
+            <ul className="df-bullets">
+              {PUBLIC_PAGES.map((x) => (
+                <li key={x}>{x}</li>
+              ))}
+              <li>
+                {OWN_ADDRESS.join(" ")} {ADDRESS_WHEN}
+              </li>
             </ul>
             <p className="cl-p">
               Merlin writes a case by joining your answers. Only if you switch on writing with Merlin and agree, your answers and anything you paste go to Anthropic&apos;s
@@ -576,7 +586,7 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
               <li>Your way in: drop a plan from its page. Your deal stays in your pipeline.</li>
               <li>Your Money: remove any client, agreement or goal in Money, on Your pipeline. Closing your account deletes all of it.</li>
               <li>Your notes on a company: remove any note from the company&apos;s Notes and activity tab.</li>
-              <li>Your Evidence Bank: remove any case, hide its client, or take it off your card, on the Evidence Bank page.</li>
+              <li>Your Evidence Bank: remove any case, hide its client, or take it off your card, on the Evidence Bank page. A public one also has Unpublish, once you can publish.</li>
               {sow && <li>Your SOWs: nothing is read until you add a file, and none goes to Anthropic&apos;s API until you say yes. Throw out a draft, or remove a client, in Money.</li>}
               <li>Crystal Ball: Reset in Tune puts every weight back, and Bring it back in Not in your ball returns a company you took out.</li>
               <li>Email: the weekly email and message emails each have a switch in Your credits. Crystal Ball emails have an unsubscribe link. Peers emails have a switch in Notifications.</li>
@@ -592,6 +602,7 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
             <ul className="df-bullets">
               <li>Google network: off unless turned on.</li>
               <li>Files picked from Google Drive: off unless turned on.</li>
+              <li>Public case study pages, and a web address of your own: each off unless turned on.</li>
               <li>Granola: off unless turned on.</li>
               <li>Clay: off unless turned on.</li>
               <li>Fathom: off unless turned on.</li>

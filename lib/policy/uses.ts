@@ -88,11 +88,39 @@ export const OWN_EMAIL =
 export const RN_LOOKUP =
   "Your Revenue Nomad profile. During set-up, and when you visit later, Merlin looks for your Revenue Nomad profile with the email you sign in with. The lookup happens before you tap anything, and sends only that email address, to Revenue Nomad's own service. The address of a Google account you connect is never sent to Revenue Nomad. When there is a profile, Merlin keeps a copy of what it uses from the answer, even before you use it: your past clients with your role and dates there, your function, your one line, your industries, your hourly rate, your availability, your badge and score, how many reviews you have, and the link to your profile page. If you build case studies from the profile, Merlin also keeps a scrambled mark for each client and job it read, so a case study you removed does not come back. The marks stay when the copy is deleted. The number of reviews and the marks start once Evidence Bank has Build from my profile. Once Revenue Nomad turns on Use my profile, the copy also holds your results at each client and your ideal client. When there is none, Merlin keeps that answer. It asks again when you visit, at most about once a week unless you ask sooner. When it finds your profile again, the new copy replaces the old one. In this lookup Merlin does not take your name, location, photo or the words of your reviews. If you add nothing from it, Merlin deletes the copy 30 days after the last lookup. If you do, the copy stays until your account's data is deleted.";
 
+/**
+ * What a member publishes (RN_CASE_PAGES), and a web address of their own for it (RN_PROOF_DOMAINS). The owner's fifteen sentences
+ * (Dec 29, 2026), word for word: scripts/test-legal.mts holds them. In 1.13 before either is on, each part with when it starts.
+ */
+export const PUBLIC = {
+  title: "When you publish a case study",
+  hidden: "When you hide a client, Merlin leaves the client's name out of the page, its address, its picture and its PDF.",
+} as const;
+export const PUBLIC_PAGES: readonly string[] = [
+  "A case study becomes public only when you press Publish.",
+  "Anyone can read a public case study.",
+  "Search engines can list a public case study.",
+  "A public case study shows your name, your photo, your company and what you wrote.",
+  PUBLIC.hidden,
+  "Unpublish takes the page down from Merlin at once.",
+  "Search engines and other websites can keep a copy for a while after you unpublish.",
+  "Merlin keeps your company name, logo, website and colors to use on your case studies.",
+  "Closing your account takes down your public pages.",
+  "Anyone can report a public page to us.",
+  "Merlin keeps the reason and the date of a report.",
+  "Your Proof page shows the case studies you publish.",
+  "Your Proof page shows your Revenue Nomad reviews only when you turn them on.",
+];
+export const OWN_ADDRESS: readonly string[] = ["Merlin keeps the web address you connect for your Proof page.", "Merlin checks the records of that address every day."];
+/** Not the owner's words, in the style of DRIVE_WHEN. */
+export const PUBLIC_WHEN = "This starts once public case study pages are on Merlin.";
+export const ADDRESS_WHEN = "This starts once your Proof page can have a web address of your own.";
+
 export const EVIDENCE = {
   /** lib/evidence/store.ts. */
-  keeps: "Your Evidence Bank: each case study you make or have Claude or ChatGPT save, with the client, the work, the dates, the numbers and where each came from, a chart, any quote with who said it and their title, and the client's logo and color. Only you see it until you share it, put it on your card or put it in a proposal.",
+  keeps: "Your Evidence Bank: each case study you make or have Claude or ChatGPT save, with the client, the work, the dates, the numbers and where each came from, a chart, any quote with who said it and their title, and the client's logo and color. Only you see it until you share it, publish it, put it on your card or put it in a proposal.",
   /** lib/caseShare/store.ts, ShareSheet.tsx. */
-  client: "A page you share names your client, with their logo and color, unless you turn on Hide the client's name. Hiding takes the name, logo and color off the page, its links, its PDF, your drafts and the proposals you already sent.",
+  client: `A page you share names your client, with their logo and color, unless you turn on Hide the client's name. ${PUBLIC.hidden} Hiding also takes their logo and color off, and changes your drafts and the proposals you already sent.`,
 } as const;
 
 /** A case study's link (lib/caseShare). */
@@ -320,6 +348,8 @@ export const DRIVE_ALSO = {
 export const changes113 = [
   `Google Drive: the files you pick, what Merlin reads and keeps of them, and who gets their text. ${DRIVE_WHEN}`,
   "The Google key your browser gets while you pick files, and Google's file picker on that one page.",
+  `Case studies you publish and your Proof page: who can read them, what they show and how they come down. ${PUBLIC_WHEN}`,
+  `A web address of your own for your Proof page. ${ADDRESS_WHEN}`,
 ];
 
 /** What 1.12 changed, in short, under "Changes to this policy". */

@@ -13,8 +13,8 @@
  * is released. No card, email or banner says so: the policy itself does, and the Privacy policy row in Settings (lib/policy/words.ts).
  * The steps a member takes in Merlin (#steps on the page) are recorded for everyone from that day (lib/policy/steps.ts).
  *
- * Version 1.13 (owner, Dec 29, 2026) is 1.12 with one part more: the files a member picks from Google Drive (lib/policy/uses.ts DRIVE),
- * said before Drive is on for anyone (RN_GDRIVE). It starts for members who joined before it by the policy's own rule: a new version is
+ * Version 1.13 (owner, Dec 29, 2026) is 1.12 with two parts more, each said before it is on for anyone (lib/policy/uses.ts): the files a
+ * member picks from Google Drive (DRIVE, RN_GDRIVE), and the case studies they publish (PUBLIC_PAGES, RN_CASE_PAGES, RN_PROOF_DOMAINS). It starts for members who joined before it by the policy's own rule: a new version is
  * posted with the day it starts before it takes effect (startOf). What 1.12 starts on January 1, 2027 stays on that day.
  *
  * There was a version 1.8, with names in pods and in a member's own emails and without the steps part. It was never released, so nobody

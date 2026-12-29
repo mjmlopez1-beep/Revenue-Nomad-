@@ -11,10 +11,11 @@ import { SITES_UPDATED, sitesSaid, visitorsChange, visitorsInPolicy, visitorsPar
 import { OPENED_KEEP_DAYS } from "@/lib/pipeline";
 import { BACKUPS_GONE_DAYS, POLICY, policyStarted, POLICY_110, POLICY_111, POLICY_112, POLICY_19, dayWords } from "@/lib/policy/core";
 import {
-  ASSISTANT, CALENDAR_READ, CASES_WHEN, CASE_PAGE_WHEN, CLAY_GETS, CLIENTS_ADDED, CLOSING, EVIDENCE, FIND_KEEPS, FIRECRAWL_PEOPLE, KEEP, MONEY_SETUP, NEVER_READ, NEVER_SELL, OWN_EMAIL, PEOPLE, PULSE_MAIL, RN_CARD_SAYS, RN_LOOKUP, SIGNED_BEFORE, SIGNED_HIDDEN, STEPS_ALL,
+  ADDRESS_WHEN, ASSISTANT, CALENDAR_READ, CASES_WHEN, CASE_PAGE_WHEN, CLAY_GETS, CLIENTS_ADDED, CLOSING, EVIDENCE, FIND_KEEPS, FIRECRAWL_PEOPLE, KEEP, MONEY_SETUP, NEVER_READ, NEVER_SELL, OWN_ADDRESS, OWN_EMAIL, PEOPLE, PUBLIC, PUBLIC_PAGES, PUBLIC_WHEN, PULSE_MAIL, RN_CARD_SAYS, RN_LOOKUP, SIGNED_BEFORE, SIGNED_HIDDEN, STEPS_ALL,
   anthropicGets, brandLine, callGiven, caseLink, changes112, changes113, chatgptLess, comingRows, DRIVE, DRIVE_ALSO, DRIVE_TITLE, DRIVE_WHEN, evidenceMore, factsRead, fathomGets, granolaGets, DEAL_WHEN, lookMore, MONEY_WHEN, POD_DOES, said, type Said,
 } from "@/lib/policy/uses";
 import { CASE_LINK_111, CLOSING_111, EVIDENCE_111, KEEP_EVIDENCE_111, RN_LOOKUP_111, brandLine111, changes111, reads111, said111 } from "@/lib/policy/uses111";
+import { EVIDENCE_112 } from "@/lib/policy/uses112";
 import { SELLS2_SAYS } from "@/lib/sells2/start";
 import { IP_WORDS, IP_WORDS_17, STEPS_SWITCH } from "@/lib/policy/words";
 import { moneyOn } from "@/lib/pipeline";
@@ -140,8 +141,9 @@ export function PrivacyView({ support, send = false, next = true, v19 = false, v
   const full = next && !v19 && !v110;
   /** 1.12 and since. */
   const now = full && !v111;
-  /** Today's version: 1.12, and the files picked from Google Drive. */
+  /** Today's version: 1.12, with the files picked from Google Drive and the case studies a member publishes. */
   const drive = now && !v112;
+  const EV = v112 ? EVIDENCE_112 : EVIDENCE;
   const S = v111 || v112 ? said111() : said();
   /** Today's version has started for members who joined before it, and so has 1.12. In 1.12's own words the day is still to come, as published. */
   const started = policyStarted();
@@ -152,7 +154,7 @@ export function PrivacyView({ support, send = false, next = true, v19 = false, v
   const COMES = (
     <>
       <a href={`/privacy?v=${POLICY_112.version}`}>Version {POLICY_112.version}</a> says in full what Merlin does, and {started112 ? "started" : "starts"} for you on {STARTS_112}.{" "}
-      <a href="/privacy">Version {PRIVACY_VERSION}</a> adds the files you pick from Google Drive, and {startsForYou}. You have nothing to agree to.
+      <a href="/privacy">Version {PRIVACY_VERSION}</a> adds the files you pick from Google Drive and the case studies you publish, and {startsForYou}. You have nothing to agree to.
     </>
   );
   const PART = full ? visitorsPart() : visitorsPart(false, v110);
@@ -311,7 +313,7 @@ export function PrivacyView({ support, send = false, next = true, v19 = false, v
               <>
                 <li>Granola. {granolaGets(S)} If you connected it with a key, Merlin shows you its last four characters.</li>
                 {S.fathom ? <li>Fathom. {fathomGets(S)}</li> : null}
-                <li>{now ? `${EVIDENCE.keeps} ${CASES_WHEN}` : EVIDENCE_111.keeps}</li>
+                <li>{now ? `${EV.keeps} ${CASES_WHEN}` : EVIDENCE_111.keeps}</li>
                 {(now ? evidenceMore(S) : []).map((x) => (
                   <li key={x}>{x}</li>
                 ))}
@@ -410,7 +412,7 @@ export function PrivacyView({ support, send = false, next = true, v19 = false, v
             <>
               <p className="cl-p">A member on Pro can send a prospect a link to one of their case studies. This is how it works for the member.</p>
               <ul className="df-bullets">
-                {(now ? [EVIDENCE.client, ...caseLink, CASE_PAGE_WHEN] : [EVIDENCE_111.client, ...CASE_LINK_111]).map((x) => (
+                {(now ? [EV.client, ...caseLink, CASE_PAGE_WHEN] : [EVIDENCE_111.client, ...CASE_LINK_111]).map((x) => (
                   <li key={x}>{x}</li>
                 ))}
               </ul>
@@ -419,6 +421,22 @@ export function PrivacyView({ support, send = false, next = true, v19 = false, v
                 cookie on that page, keeps only a scrambled form of that id, and never uses your IP address or a fingerprint of your device for this. The member can turn the link off at any time, and
                 the page then reads &quot;This page is no longer shared.&quot;
               </p>
+              {drive ? (
+                <>
+                  <h3 className="df-h3" id="public">
+                    {PUBLIC.title}
+                  </h3>
+                  <p className="cl-p">{PUBLIC_WHEN}</p>
+                  <ul className="df-bullets">
+                    {PUBLIC_PAGES.map((x) => (
+                      <li key={x}>{x}</li>
+                    ))}
+                    <li>
+                      {OWN_ADDRESS.join(" ")} {ADDRESS_WHEN}
+                    </li>
+                  </ul>
+                </>
+              ) : null}
               {S.pulse ? (
                 <>
                   <h3 className="df-h3">When a member emails you a weekly update</h3>
@@ -1014,7 +1032,7 @@ export function PrivacyView({ support, send = false, next = true, v19 = false, v
         ) : next && v112 ? (
           <>
             This version covers people who agreed to it when they joined Merlin, from {RELEASED_112}, before version {PRIVACY_VERSION} was released on {RELEASED}. If you joined before that, it{" "}
-            {started112 ? "started" : "starts"} for you on {STARTS_112}. <a href="/privacy">Version {PRIVACY_VERSION}</a> adds the files you pick from Google Drive, and {startsForYou}. You have nothing to
+            {started112 ? "started" : "starts"} for you on {STARTS_112}. <a href="/privacy">Version {PRIVACY_VERSION}</a> adds the files you pick from Google Drive and the case studies you publish, and {startsForYou}. You have nothing to
             agree to.
           </>
         ) : next ? (
