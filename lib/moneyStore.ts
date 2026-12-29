@@ -21,6 +21,7 @@ import { localDay } from "./localDay";
 import { monthOf, plusDays } from "./money";
 import { applyMoney, type MoneyCtx } from "./moneyBook";
 import { freshDrafts, sweepDrafts } from "./moneyDrafts";
+import { freshHeard, sweepHeard } from "./moneyHeard";
 import { finder, paysThen, sameName, type Named } from "./moneyLook";
 import { cardsOf, moneyPage } from "./moneyPage";
 import { renewalPlan } from "./moneyPlan";
@@ -255,6 +256,7 @@ function sourceOf(h: Here): Seen {
       ...(book.before ? { before: book.before } : {}),
       ...(book.got ? { got: book.got } : {}),
       ...(book.payers ? { payers: book.payers } : {}),
+      ...(P.moneyBuildOn() && book.heard ? { heard: freshHeard(book.heard, h.nowMs) } : {}),
       goal: book.goal ?? [],
       suggestions: offers.map((o) => omit(o, "companyId", "seatId")),
       later: Object.fromEntries(Object.entries(book.later ?? {}).filter(([, day]) => day > today)),
@@ -328,6 +330,7 @@ function partsOf(b: MoneyBook): Map<string, unknown> {
   for (const [k, v] of Object.entries(b.before ?? {})) out.set(`b:${k}`, v);
   for (const [k, v] of Object.entries(b.got ?? {})) out.set(`e:${k}`, v);
   for (const p of b.payers ?? []) out.set(`p:${p.id}`, p);
+  for (const x of b.heard ?? []) out.set(`s:${x.id}`, x);
   for (const [k, v] of Object.entries(b.agreed ?? {})) out.set(`a:${k}`, v);
   return out;
 }
@@ -371,7 +374,7 @@ function putBack(b: MoneyBook, p: Part): void {
   else if (p.k.startsWith("h:")) b.hide = p.was === null ? (b.hide ?? []).filter((x) => x !== id) : [...(b.hide ?? []), id];
   else if (p.k.startsWith("n:")) b.not = p.was === null ? (b.not ?? []).filter((x) => x !== id) : [...(b.not ?? []), id];
   else {
-    const list = (p.k.startsWith("c:") ? b.clients : p.k.startsWith("p:") ? (b.payers ??= []) : (b.drafts ??= [])) as { id: string }[];
+    const list = (p.k.startsWith("c:") ? b.clients : p.k.startsWith("p:") ? (b.payers ??= []) : p.k.startsWith("s:") ? (b.heard ??= []) : (b.drafts ??= [])) as { id: string }[];
     const at = list.findIndex((x) => x.id === id);
     if (p.was === null) at >= 0 && list.splice(at, 1);
     else if (at >= 0) list[at] = p.was as { id: string };
@@ -381,6 +384,7 @@ function putBack(b: MoneyBook, p: Part): void {
 /** Lists with nothing in them are not kept, and what has had its day goes. */
 function tidied(b: MoneyBook, entries: readonly P.PipelineEntry[], today: string, nowMs: number): MoneyBook {
   sweepDrafts(b, nowMs);
+  sweepHeard(b, nowMs);
   markTakenBack(b, entries);
   dropTakenBack(b, entries, nowMs);
   if (b.later) b.later = Object.fromEntries(Object.entries(b.later).filter(([, day]) => day > today));
@@ -388,13 +392,13 @@ function tidied(b: MoneyBook, entries: readonly P.PipelineEntry[], today: string
   if (b.hide) b.hide = b.hide.filter((id) => entries.some((e) => e.id === id && P.isOpen(e.stage)));
   if (b.taps) b.taps = b.taps.filter((t) => nowMs - Date.parse(t.at) < UNDO_MS).slice(-TAPS_KEPT);
   if (b.keys) b.keys = b.keys.filter((t) => nowMs - Date.parse(t.at) < KEY_MS).slice(-KEYS_KEPT);
-  for (const k of ["goal", "drafts", "not", "hide", "taps", "keys", "payers"] as const) if (!b[k]?.length) delete b[k];
+  for (const k of ["goal", "drafts", "not", "hide", "taps", "keys", "payers", "heard"] as const) if (!b[k]?.length) delete b[k];
   for (const k of ["later", "before", "got"] as const) if (!Object.keys(b[k] ?? {}).length) delete b[k];
   return b;
 }
 /** An Undo past its minutes holds a copy of a client, a draft past its days a client's own words, and a signature that was taken back its agreement. None of them is kept. */
 const stale = (b: MoneyBook, entries: readonly P.PipelineEntry[], nowMs: number): boolean =>
-  !!b.taps?.some((t) => t.prev && !(nowMs - Date.parse(t.at) < UNDO_MS)) || freshDrafts(b, nowMs).length !== (b.drafts?.length ?? 0) || hasTakenBack(b, entries, nowMs);
+  !!b.taps?.some((t) => t.prev && !(nowMs - Date.parse(t.at) < UNDO_MS)) || freshDrafts(b, nowMs).length !== (b.drafts?.length ?? 0) || freshHeard(b.heard, nowMs).length !== (b.heard?.length ?? 0) || hasTakenBack(b, entries, nowMs);
 export function sweepMoney(s: State, memberId: string, nowMs: number): boolean {
   const held = peek(s.money)?.[memberId];
   const entries = peek(peek(peek(s.pipeline)?.[memberId])?.entries) ?? [];
@@ -622,6 +626,8 @@ function keptOf(h: Here, seen: Seen, now: MoneySource, op: MoneyOp): MoneyBook {
     before: now.before ?? {},
     got: now.got ?? {},
     payers: now.payers ?? [],
+    // With the switch off they are not on the page, so no tap there takes one away.
+    heard: was.heard ? (now.heard ?? []) : (book.heard ?? []),
   };
 }
 

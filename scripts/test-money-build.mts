@@ -84,7 +84,7 @@ const own = { people: ["Vera Tran"], firms: ["Tran Advisory"] };
   const one = (c: object) => readTold({ clients: [{ client: "Kestrel Bio", ...c }] }, { own, today: TODAY });
   const { id: _i, ...x } = one({ website: "www.kestrelbio.example/about", pays_a_month: "$2,500", signed_until: "2027-03-31", notice_days: 30, paying_since: "2026-04" }).drafts[0] as Any;
   is("all of it", x, { name: "Kestrel Bio", site: "kestrelbio.example", term: { kind: "retainer", cents: 250000, until: "2027-03-31", notice: 30, start: "2026-04-01" }, told: {}, rows: [], asks: [] });
-  is("a name alone is a draft, with nothing filled in", one({}), { drafts: [{ name: "Kestrel Bio", term: { kind: "retainer" }, told: {}, rows: [], asks: [] }], left: [] });
+  is("a name alone is a draft, with nothing filled in", one({}), { drafts: [{ name: "Kestrel Bio", term: { kind: "retainer" }, told: {}, rows: [], asks: [] }], amounts: [], left: [] });
   is("month to month, a month as its last day, no notice", [one({ signed_until: "Month to month" }).drafts[0].told, one({ signed_until: "2027-03" }).drafts[0].term.until, one({ notice_days: 0 }).drafts[0].term.notice], [{ monthly: true }, "2027-03-31", 0]);
   is("a price by the year is told by the month", one({ pays_a_month: "$30,000 a year" }).drafts[0].term.cents, 250000);
   for (const [what, c, words] of [
@@ -97,8 +97,30 @@ const own = { people: ["Vera Tran"], firms: ["Tran Advisory"] };
     const r = one(c);
     check(`${what}: left out and said back, and the client is still a draft`, r.drafts.length === 1 && JSON.stringify(r.drafts[0].term) === '{"kind":"retainer"}' && r.left.length === 1 && words.test(r.left[0]), r);
   }
-  is("the member is not their own client", readTold({ clients: [{ client: "Tran Advisory LLC" }] }, { own, today: TODAY }), { drafts: [], left: ["Tran Advisory: that is the member, not a client."] });
+  is("the member is not their own client", readTold({ clients: [{ client: "Tran Advisory LLC" }] }, { own, today: TODAY }), { drafts: [], amounts: [], left: ["Tran Advisory: that is the member, not a client."] });
   is("one client twice is one draft, as it was said last", readTold({ clients: [{ client: "Kestrel Bio", pays_a_month: 1000 }, { client: "Kestrel Bio, Inc.", pays_a_month: 2000 }] }, { own, today: TODAY }).drafts.map((d) => d.term.cents), [200000]);
+  // What was earned, month by month.
+  const paid = (earned: object[], c: object = {}) => readTold({ clients: [{ client: "Kestrel Bio", ...c, earned }] }, { own, today: TODAY });
+  const inv = { month: "2026-06", amount: "$750", source: "Invoice 1042" };
+  is("an amount with its month and source, and no draft of a client", paid([inv]), { drafts: [], amounts: [{ name: "Kestrel Bio", month: "2026-06", cents: 75000, source: "Invoice 1042" }], left: [] });
+  is("with what they pay now: both", ((x) => [x.drafts.length, x.amounts.length])(paid([inv], { pays_a_month: 2500 })), [1, 1]);
+  is("$0 is an amount", paid([{ ...inv, amount: 0 }]).amounts.map((a) => a.cents), [0]);
+  is("a month sent twice is one amount, as it was sent last", paid([inv, { ...inv, amount: 900 }]).amounts.map((a) => a.cents), [90000]);
+  for (const [what, e, words] of [
+    ["no source", { ...inv, source: "  " }, /no source/],
+    ["a month to come", { ...inv, month: "2027-01" }, /not started/],
+    ["three years ago", { ...inv, month: "2024-06" }, /too long ago/],
+    ["an amount nobody can read", { ...inv, amount: "a lot" }, /can't be read as US dollars/],
+    ["a month nobody can read", { ...inv, month: "soon" }, /can't be read/],
+  ] as const) {
+    const x = paid([e]);
+    check(`${what}: no amount, and said back`, !x.amounts.length && !x.drafts.length && x.left.length === 1 && words.test(x.left[0]), x);
+  }
+  for (const [what, e] of [["an unknown field", { ...inv, member: "mem_owner" }], ["no source at all", { month: "2026-06", amount: 750 }]] as const) {
+    let no = "";
+    try { paid([e]); } catch (x) { no = String((x as Error).message); }
+    check(`${what} refuses the call`, /Nothing was saved/.test(no), no);
+  }
   const on = [{ name: "Kestrel Bio, Inc.", terms: [{ id: "t", kind: "retainer" as const, cents: 250000, until: "2027-03-31", notice: 30 }] }];
   is("the same as on the list is known; another price is not", [{ pays_a_month: 2500 }, { pays_a_month: 2500, notice_days: 30 }, {}, { pays_a_month: 3000 }, { signed_until: "month to month" }].map((c) => knownTold(on, one(c).drafts[0])), [true, true, true, false, false]);
 }
@@ -151,7 +173,7 @@ const vera = await agent("mem_vera");
   check("three clients: three drafts, on Free, for no credits", !r.isError && r.out.saved_as_drafts === 3 && r.out.drafts[2].still_missing.join("|") === "what they pay a month|until when they are signed", r.text);
   check("...and the app is told that nothing counts yet", /Saved as drafts only.*Nothing counts until they do/.test(r.out.next), r.out.next);
   const p = await page();
-  is("the page has them apart, with whom they are from", [p.told.words, p.told.drafts.map((d: Any) => [d.name, d.from, d.app]), p.drafts, p.draftsWords], ["3 drafts from Claude. None of them count yet.", PAYS.map((c) => [c.client, "app", "Claude"]), [], null]);
+  is("the page has them apart, with whom they are from", [p.told.words, p.told.drafts.map((d: Any) => [d.name, d.from, d.app]), p.drafts, p.draftsWords], ["3 drafts from Claude", PAYS.map((c) => [c.client, "app", "Claude"]), [], null]);
   check("before Keep: no number, month, client, headline or move has one of them", counted(p) === before && !NAMES.test(counted(p)), counted(p).slice(0, 400));
   is("...and no company is added to Merlin", JSON.stringify((await t.loadState()).companies ?? null), cos);
   const again = await vera.call({ clients: [{ ...PAYS[1], pays_a_month: 2500 }] });
@@ -211,6 +233,63 @@ const vera = await agent("mem_vera");
   check("a draft nobody checked is gone after 14 days", !later.told);
 }
 
+/* ---------- 3b: amounts for Earned ---------- */
+{
+  const ren = await agent("mem_renee");
+  const pg = () => page("mem_renee");
+  const act = (op: object) => tap(op, "mem_renee");
+  await act({ op: "addClient", name: "Coppervale Health", term: { kind: "retainer", amount: "$4,000", start: "2026-10-01", until: "2027-06-30", notice: 30 } });
+  const cop = (await pg()).clients[0].id;
+  await act({ op: "setEarned", cells: [{ row: cop, month: "2026-11", amount: "4500" }] });
+  const row = (p: Any, name: string) => p.earned.years[0].rows.find((r: Any) => (r.face?.name ?? "other") === name);
+  const nums = ({ source: _s, earned: e, ...p }: Any) => JSON.stringify([p, e.cents, e.years.map((y: Any) => [y.cents, y.rows.filter((r: Any) => !r.unknown && (r.cents || r.payer)).map(({ heard: _h, ...r }: Any) => r)])]);
+  const before = nums(await pg());
+  const cos = JSON.stringify((await t.loadState()).companies ?? null);
+  const at = (month: string, amount: number, source = "Invoice 1042") => ({ month, amount, source });
+  const send = { clients: [{ client: "Coppervale Health", earned: [at("2026-08", 3_871), at("2026-10", 4_000), at("2026-11", 3_872), at("2026-12", 4_100)] }, { client: "Juniper Field", earned: [at("2026-01", 2_000), at("2026-02", 2_000)] }] };
+  const r = await ren.call(send);
+  check("six amounts saved as suggestions, and said back with where each is from", !r.isError && r.out.saved_as_suggested_amounts === 6 && r.out.saved_as_drafts === 0 && r.out.amounts[0].source === "Invoice 1042" && /Nothing counts until they do/.test(r.out.next), r.text);
+  let p = await pg();
+  check("none is in a number, a row of money or a month ahead", nums(p) === before && !p.told, nums(p).slice(0, 300));
+  is("...and no company is added to Merlin", JSON.stringify((await t.loadState()).companies ?? null), cos);
+  is("beside its month; the very amount that is there already is not asked about", row(p, "Coppervale Health").heard.map((h: Any) => h?.cents ?? null).slice(7), [387100, null, null, 387200, 410000]);
+  is("a name on no list is a row of its own, to add or match", [row(p, "Juniper Field").unknown, row(p, "Juniper Field").cents], [true, 0]);
+  is("one tap takes the ones that are sure: not a typed month, not a stranger", [p.earned.years[0].heard.words, p.earned.years[0].heard.use.length, p.earned.years[0].heard.all.length, p.earned.years[0].heard.app], ["4 suggested amounts", 2, 5, "Claude"]);
+  check("no other member has them", !/Juniper|3872/.test(JSON.stringify(await page("mem_owner"))));
+  check("no log names them", !/Juniper|3,?87[12]/.test(JSON.stringify((await t.loadState()).connector ?? {})) && !/Juniper|3,?87[12]/.test(logged.join("\n")));
+  const all = p.earned.years[0].heard.all;
+  const typed = row(p, "Coppervale Health").heard[10].id;
+  let a = await act({ op: "useHeard", ids: all });
+  is("Use these amounts: the typed month stays as typed", [a.ok, row(a.page, "Coppervale Health").typed.slice(7), row(a.page, "Coppervale Health").heard[10].cents], [true, [387100, null, null, 450000, 410000], 387200]);
+  is("...no agreement and no price changed", [a.page.now, a.page.clients[0].pays], [JSON.parse(before)[0].now, JSON.parse(before)[0].clients[0].pays]);
+  a = await act({ op: "undo", id: a.undo });
+  check("Undo: suggestions again", a.ok && nums(a.page) === before && a.page.earned.years[0].heard.all.length === 5, a.say);
+  a = await act({ op: "useHeard", ids: [typed], over: true });
+  is("a typed month is replaced only by its own tap", row(a.page, "Coppervale Health").typed[10], 387200);
+  const june = row(a.page, "Juniper Field").heard.flatMap((h: Any) => (h ? [h.id] : []));
+  is("a stranger can't be used", (await act({ op: "useHeard", ids: june })).ok, false);
+  a = await act({ op: "matchHeard", ids: june, row: cop });
+  is("matched to a client: in that row, still only suggested", [row(a.page, "Juniper Field"), row(a.page, "Coppervale Health").heard.slice(0, 2).map((h: Any) => h.cents), row(a.page, "Coppervale Health").typed[0]], [undefined, [200000, 200000], null]);
+  a = await act({ op: "undo", id: a.undo });
+  a = await act({ op: "addPayer", name: "Juniper Field" });
+  is("added: a row that is no client, with its amounts to check", [row(a.page, "Juniper Field").payer, row(a.page, "Juniper Field").heard[1].cents, a.page.clients.length], [true, 200000, 1]);
+  a = await act({ op: "dropHeard", ids: [june[0]] });
+  is("one cell refused, the next stays", row(a.page, "Juniper Field").heard.slice(0, 2).map((h: Any) => h?.cents ?? null), [null, 200000]);
+  a = await act({ op: "setEarned", cells: [{ row: row(a.page, "Juniper Field").id, month: "2026-02", amount: "1900" }] });
+  is("typed over: the suggestion is answered", [row(a.page, "Juniper Field").heard, row(a.page, "Juniper Field").typed[1]], [undefined, 190000]);
+  const again = await ren.call({ clients: [{ client: "Coppervale Health", earned: [at("2026-08", 3_900)] }] });
+  is("sent again: in place of what waited for that month", [again.out.saved_as_suggested_amounts, (await t.loadState()).money!.mem_renee.heard!.filter((x) => x.month === "2026-08").map((x) => x.cents)], [1, [390000]]);
+  delete process.env.RN_MONEY_BUILD;
+  p = await pg();
+  check("the switch off: none on the page", !p.earned.years[0].heard && !p.source.heard && !p.source.build);
+  await act({ op: "setGoal", amount: "$9,000" });
+  process.env.RN_MONEY_BUILD = "1";
+  check("...and on again they are still there", !!(await pg()).earned.years[0].heard);
+  const later = Store.pageOf(await t.loadSeed(), await t.loadState(), (await t.memberById("mem_renee"))!, NOW + 15 * DAY) as Any;
+  check("gone after 14 days", !later.earned.years.some((y: Any) => y.heard));
+  await ren.client.close();
+}
+
 /* ---------- 4: the switch, and the words ---------- */
 {
   const { AGENT_TOOLS } = await import("../lib/mcp/agentTools");
@@ -220,7 +299,9 @@ const vera = await agent("mem_vera");
   const words = [JSON.stringify(tool), BUILD.say, BUILD.line, JSON.stringify(ROUTING.draft_my_clients)].join("\n");
   check("the tool says to ask the member, to send only what they answer, and that it only drafts", /First ask the member/.test(words) && /Send only what the member answers/.test(words) && /never guess/.test(words) && /DRAFTS only/.test(words));
   check("...and never to look in memory, past chats, files, mail or a calendar", !/memor|histor|past chat|previous|earlier conversation|files?\b|document|SOW|email(?! address)|calendar|search|look (?:in|through|up)|what you (?:already )?know/i.test(words), words.match(/memor|histor|past chat|previous|files?\b|document|SOW|calendar|search|look (?:in|through|up)/i)?.[0]);
-  check("no em dash", !/[—–]/.test(words));
+  check("no source, no amount: the tool says so", /never an amount with no source/.test(words) && /Never an estimate/.test(words));
+  check("the member's own request may name what they connected, and asks where each amount is from", /Google Drive and Granola/.test(BUILD.fillSay(2026)) && /where each amount came from/.test(BUILD.fillSay(2026)) && !/Google Drive|Granola/.test(words));
+  check("no em dash", !/[—–]/.test(words + BUILD.fillSay(2026)));
   is("not read only, not destructive, inside Merlin alone", [tool.annotations.readOnlyHint, tool.annotations.destructiveHint, tool.annotations.openWorldHint], [false, false, false]);
   check("on Agent access with its own switch", AGENT_TOOLS.some((x) => x.tool === "draft_my_clients" && x.group === "add" && x.needs === "build"));
 
@@ -230,7 +311,7 @@ const vera = await agent("mem_vera");
     const r = await h(new NextRequest(`https://post.example.com${url}`, { headers: { ...(id ? { cookie: `rn_table=${tok(id)}` } : {}), "x-forwarded-for": "198.51.100.7" } }));
     return { status: r.status, body: (await r.json()) as Any };
   };
-  is("the page asks which one is connected and what waits", await get(GET, "/api/money/build", "mem_vera"), { status: 200, body: { claude: false, chatgpt: false, drafts: 3, words: "3 drafts from Claude. None of them count yet." } });
+  is("the page asks which one is connected and what waits", await get(GET, "/api/money/build", "mem_vera"), { status: 200, body: { claude: false, chatgpt: false, amounts: null, drafts: 3, words: "3 drafts from Claude" } });
   is("signed out: nothing", (await get(GET, "/api/money/build", null)).status, 401);
   const sees = async (id: string) => {
     const a = await agent(id);
@@ -263,14 +344,21 @@ if (PORT) {
   const { chromium, moneyApp } = await import("./moneyApp.mts");
   const { moneyMember } = await import("./moneyWorld.mts");
   const two = () => ({ ...WORLDS.bare(), today: TODAY, clients: [client("Coppervale Health", { cents: 400000, start: "2026-10-01", until: "2027-06-30", then: "monthly", notice: 30 })], goal: [{ from: "2026-12", cents: 1200000 }] });
-  Object.assign(WORLDS, { buildone: two, buildtwo: two, buildnone: two });
+  Object.assign(WORLDS, { buildone: two, buildtwo: two, buildnone: two, buildearn: two, buildearn2: two });
   const draft = (id: string, name: string, term: object, told: object = {}) => ({ id, at: `${TODAY}T14:00:00.000Z`, from: "app", app: "Claude", name, term: { kind: "retainer", ...term }, told, rows: [], asks: [] });
   const three = [draft("sd_a", "Norwood Dental", { cents: 250000, until: "2027-03-31", notice: 30 }), draft("sd_b", "Pinecrest Labs", { cents: 150000 }, { monthly: true }), draft("sd_c", "Kestrel Bio", {})];
   const br = await chromium().launch();
-  const app = await moneyApp(br, PORT, TODAY, ["buildone", "buildtwo", "buildnone"], { RN_BI: "1", RN_MONEY_BUILD: "1", RN_MONEY_SOW: "0" }, (d: string) => {
+  const app = await moneyApp(br, PORT, TODAY, ["buildone", "buildtwo", "buildnone", "buildearn", "buildearn2"], { RN_BI: "1", RN_MONEY_BUILD: "1", RN_MONEY_SOW: "0" }, (d: string) => {
     const f = path.join(d, "intel.json");
     const s = JSON.parse(readFileSync(f, "utf8"));
     for (const k of ["buildone", "buildtwo"]) s.money[moneyMember(k)].drafts = three;
+    const amount = (id: string, name: string, month: string, dollars: number) => ({ id, at: `${TODAY}T14:00:00.000Z`, app: "Claude", name, month, cents: dollars * 100, source: "Invoice 1042, Google Drive" });
+    for (const k of ["buildearn", "buildearn2"]) {
+      const b = s.money[moneyMember(k)];
+      b.heard = [amount("sa_1", "Coppervale Health", "2026-08", 3750), amount("sa_2", "Coppervale Health", "2026-11", 3900), amount("sa_3", "Coppervale Health", "2026-12", 4100), amount("sa_4", "Coppervale Health", "2026-09", 3750), amount("sa_5", "Juniper Field", "2026-01", 2000)];
+      b.got = { [`${b.clients[0].id}|2026-11`]: 450000 };
+      (s.moneyAim ??= {})[moneyMember(k)] = { setup: { step: 3, done: true } };
+    }
     // The first visit is over for the second member.
     (s.moneyAim ??= {})[moneyMember("buildtwo")] = { setup: { step: 3, done: true } };
     writeFileSync(f, JSON.stringify(s));
@@ -294,7 +382,7 @@ if (PORT) {
       await p.getByRole("button", { name: "Add a client", exact: false }).first().click();
       await p.locator('[data-way="build"]').click();
       await p.getByRole("heading", { name: "Let your assistant start your list." }).waitFor();
-      await p.getByText("Neither one can reach Merlin yet.").waitFor();
+      await p.getByText("Connect the one you use").waitFor();
       check(`${w}: what to say, word for word, and both to connect`, (await p.locator(".bi-say").innerText()) === "Help me add my clients to Merlin. Ask me who pays me, how much a month, until when, and their notice. Save them as drafts." && (await p.getByRole("button", { name: "Connect Claude" }).count()) === 1 && (await p.getByRole("button", { name: "Connect ChatGPT" }).count()) === 1);
       await shot(p, `build-say-${w}`);
       await wide(p, `the words at ${w}`);
@@ -309,7 +397,7 @@ if (PORT) {
       await p.context().close();
     }
     const p = await money("buildtwo", 1440);
-    check("Money says what waits", /3 drafts from Claude\. None of them count yet\./.test(await p.locator("[data-told]").innerText()));
+    check("Money says what waits", /3 drafts from Claude/.test(await p.locator("[data-told]").innerText()));
     await shot(p, "build-home-1440");
     await p.locator("[data-told]").click();
     await p.locator('[data-drafts="3"]').waitFor();
@@ -335,6 +423,53 @@ if (PORT) {
     await p.locator("[data-build]").waitFor();
     check("Remove all: the way in is there again", (await p.getByRole("button", { name: "Build it for me" }).count()) === 1);
     await shot(p, "build-card-1440");
+    for (const w of [1440, 390]) {
+      const p = await money(w > 600 ? "buildearn" : "buildearn2", w);
+      check(`${w}: Money says what waits`, /4 suggested amounts/.test(await p.locator("[data-heard]").first().innerText()));
+      await p.locator("button[data-heard]").click();
+      await p.locator(".bi-earned").waitFor();
+      const sum = async () => (await p.locator(".bi-earned header b").first().innerText()).trim();
+      const was = await sum();
+      is(`${w}: the two ways in, with their logos`, [await p.getByRole("button", { name: "Fill in with Claude" }).count(), await p.getByRole("button", { name: "Fill in with ChatGPT" }).count()], [1, 1]);
+      await shot(p, `fill-grid-${w}`);
+      await wide(p, `the sheet with suggestions at ${w}`);
+      if (w > 600) {
+        const cell = p.getByLabel("Coppervale Health, August");
+        await cell.hover();
+        const tip = p.locator("[data-tip]");
+        await tip.waitFor();
+        check("an amount says where it is from", /\$3,750[\s\S]*Invoice 1042[\s\S]*From Claude/.test(await tip.innerText()), await tip.innerText());
+        await shot(p, "fill-tip-1440");
+        await tip.getByRole("button", { name: "Remove", exact: true }).click();
+        await p.locator('section[data-heard="4"]').waitFor();
+        is("refused: gone, and the sum is as it was", [await cell.inputValue(), await sum()], ["", was]);
+        await p.getByLabel("Coppervale Health, November").hover();
+        check("a typed month shows its own amount, and can take the other", (await p.getByLabel("Coppervale Health, November").inputValue()) === "4,500" && (await tip.getByRole("button", { name: "Use $3,900" }).count()) === 1);
+        await p.mouse.move(5, 5);
+        await p.getByRole("button", { name: "Use these amounts" }).click();
+        await p.waitForTimeout(500);
+        check("used: in the sum, and the typed month stays", (await sum()) !== was && (await p.getByLabel("Coppervale Health, December").inputValue()) === "4,100" && (await p.getByLabel("Coppervale Health, November").inputValue()) === "4,500", await sum());
+        await p.getByRole("button", { name: "Add or match" }).click();
+        await p.locator("[data-who]").waitFor();
+        await shot(p, "fill-who-1440");
+        await p.getByRole("button", { name: "Add as new" }).click();
+        await p.getByLabel("Juniper Field, January").and(p.locator("input")).waitFor();
+        await p.getByRole("button", { name: "Use these amounts" }).click();
+        await p.waitForTimeout(500);
+        is("added, then used: a row like the others", await p.locator('tr:has-text("Juniper Field") td.t').innerText(), "$2,000");
+        await p.getByRole("button", { name: "Fill in with ChatGPT" }).click();
+        await p.getByRole("heading", { name: "Fill in with ChatGPT" }).waitFor();
+        check("what to paste, for that one alone", /^Fill in what I earned in 2026 on Merlin\./.test(await p.locator(".bi-say").innerText()) && (await p.getByRole("button", { name: "Connect ChatGPT" }).count()) === 1 && (await p.getByRole("button", { name: "Connect Claude" }).count()) === 0);
+        await shot(p, "fill-say-1440");
+      } else {
+        await p.locator('tr:has-text("Coppervale Health") .bi-who').click();
+        await p.getByLabel("Coppervale Health, August").click();
+        await p.locator("[data-tip]").waitFor();
+        await shot(p, "fill-open-390");
+        await wide(p, "a client's months with suggestions at 390");
+      }
+      await p.context().close();
+    }
     is("nothing broke in a page or on the server", app.errors, []);
   } catch (e) {
     check("the walk", false, String((e as Error).stack).slice(0, 900));

@@ -11,6 +11,8 @@
  *
  * Pure: no I/O and relative imports only.
  */
+import { rowOf as heardRow } from "./moneyHeard";
+import { sameClient } from "./moneySow/same";
 import { clientMonths, cyclesOf, dealMonths, dealsOnTop, earnedOf, goalFor, growthThisYear, headOf, inDollars, monthOf, monthsApart, moneyView, oddDollars, plusDays, plusMonths, quartersOf, replacedFrom, settled, takesOver, type ClientMonth, type GoalStep, type MoneyInput, type MoneyRow } from "./money";
 import { BACK_MONTHS, besideRenewal, clientPay, committedDay, dealTerm, endOf, endedOf, engineClient, finder, lastDaysOf, lastPaid, lockOf, lookAt, monthOfPay, optOutOf, pauseNext, pauseNow, pauseOn, paysThen, priceOn, renewalOf, slipOf, termPay, type Look, type OptOut } from "./moneyLook";
 import type { BookTerm, ClientView, DealView, EarnedRow, EarnedYear, Face, GoalView, MonthView, MoneyPage, MoneySource, MoveView, RowView, SourceClient, SourceDeal, SowDraft, Suggestion, TermInput, TermView } from "./moneyTypes";
@@ -871,25 +873,43 @@ function build(source: MoneySource): { page: MoneyPage; cards: MoveView[] } {
   /* What was earned, this year and in the one before it: what the agreements say, and what the member typed over it. */
   const year = Number(today.slice(0, 4));
   const got = source.got ?? {};
+  const heard = (source.heard ?? []).map((x) => ({ x, row: heardRow(source, x) }));
   const oneYear = (y: number, to: string) => {
     const upTo = y === year ? Number(today.slice(5, 7)) : 12;
     const by = Array.from({ length: 12 }, (_, i) => `${y}-${String(i + 1).padStart(2, "0")}`);
     const row = (id: string, face: Face | null, e?: ReturnType<typeof earnedOf>): EarnedRow => {
       const said = by.map((m) => e?.by[m] ?? null);
       const typed = by.map((m) => got[`${id}|${m}`] ?? null);
-      return { id, face, ...(e?.open && typed.every((v) => v === null) ? { open: true as const } : {}), said, typed, cents: said.reduce<number>((n, v, i) => n + (typed[i] ?? v ?? 0), 0) };
+      // The very amount that is there already is nothing to check.
+      const told = by.map((m, i) => heard.find((h) => h.row === id && h.x.month === m && h.x.cents !== (typed[i] ?? said[i]))?.x ?? null);
+      return { id, face, ...(told.some(Boolean) ? { heard: told } : {}), ...(e?.open && typed.every((v) => v === null) ? { open: true as const } : {}), said, typed, cents: said.reduce<number>((n, v, i) => n + (typed[i] ?? v ?? 0), 0) };
     };
     const own = looks.map((l) => ({ l, e: earnedOf(l.e, `${y}-01-01`, to) }));
     // In the order of what the agreements say, so typing in a row never moves it.
     const clients = own
       .map(({ l, e }) => ({ n: e.cents, r: row(l.client.id, faceOf(l.client), e) }))
-      .filter(({ n, r }) => n > 0 || r.open || r.typed.some((v) => v !== null))
+      .filter(({ n, r }) => n > 0 || r.open || r.heard || r.typed.some((v) => v !== null))
       .sort((a, b) => b.n - a.n || a.r.face!.name.localeCompare(b.r.face!.name));
     const payers = (source.payers ?? []).map((p) => ({ ...row(p.id, faceOf(p)), payer: true as const }));
+    const strangers: EarnedRow[] = [];
+    for (const { x, row } of heard) {
+      const i = by.indexOf(x.month);
+      if (row || i < 0) continue;
+      let r = strangers.find((s) => sameClient(s.face!.name, x.name));
+      if (!r) strangers.push((r = { id: `new:${x.id}`, face: { name: x.name, short: x.name, company: null, site: x.site ?? null }, unknown: true, said: by.map(() => null), typed: by.map(() => null), cents: 0, heard: by.map(() => null) }));
+      r.heard![i] = x;
+    }
     // Who paid only in the other year has no row in this one.
-    const rows = [...clients.map((x) => x.r), ...payers.filter((r) => r.typed.some((v) => v !== null) || (y === year && !Object.keys(got).some((k) => k.startsWith(`${r.id}|`)))), row("other", null)];
+    const rows = [...clients.map((x) => x.r), ...payers.filter((r) => r.heard || r.typed.some((v) => v !== null) || (y === year && !Object.keys(got).some((k) => k.startsWith(`${r.id}|`)))), ...strangers, row("other", null)];
     const other = source.before?.[y] ?? 0;
-    const view: EarnedYear = { year: y, cents: sum(rows, (r) => r.cents) + other, upTo, other, rows };
+    const waits = rows.flatMap((r) => (r.heard ?? []).flatMap((x, i) => (x ? [{ x, r, typed: r.typed[i] !== null }] : [])));
+    const use = waits.filter((w) => !w.r.unknown && !w.typed).map((w) => w.x.id);
+    const names = [...new Set(waits.map((w) => w.x.app ?? null))];
+    const lost = waits.filter((w) => w.r.unknown).length;
+    const view: EarnedYear = {
+      ...{ year: y, cents: sum(rows, (r) => r.cents) + other, upTo, other, rows },
+      ...(waits.length ? { heard: { words: use.length ? BUILD.amounts(use.length + lost) : lost ? BUILD.whose(lost) : BUILD.differ(waits.length), app: names.length === 1 ? names[0] : null, use, all: waits.map((w) => w.x.id) } } : {}),
+    };
     // Someone whose months the member typed is answered for.
     const answered = new Set(rows.filter((r) => r.typed.some((v) => v !== null)).map((r) => r.id));
     return { view, need: own.filter((x) => x.e.open && !answered.has(x.l.client.id)) };

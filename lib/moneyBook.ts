@@ -16,6 +16,7 @@
 import { hostOf, suggestCompanies } from "./companyDirectory";
 import { dealMonths, monthOf, monthsApart, plusDays, plusMonths, replacedFrom, takesOver, type GoalStep } from "./money";
 import { finishDraft, freshDrafts } from "./moneyDrafts";
+import { rowOf } from "./moneyHeard";
 import { asLeft, dealTerm, endOf, endedOf, findClient, finder, joined, lookAt, pauseNow, paysThen, priceOn, renewalOf, sameName, slipOf, stopOf, termPay, underneath, type Named } from "./moneyLook";
 import { cardOf } from "./moneyPage";
 import { centsOf, dayIn, daysIn, forMonths, hoursIn, monthIn, monthsIn, nameIn, nameOfSite, priceIn, samePay, siteIn, typedText, wrongAmount } from "./moneyTyped";
@@ -830,8 +831,39 @@ function applied(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): MoneyDone {
         if (r.per && r.per !== "once" && r.per !== "month") return no(NO.earned);
         got[k] = r.cents;
       }
-      const same = Object.keys(got).length === Object.keys(source.got ?? {}).length && Object.entries(got).every(([k, v]) => source.got?.[k] === v);
-      return yes(same ? source : { ...source, got }, SAY.saved());
+      // A month the member answered has nothing left to suggest.
+      const answered = new Set(cells.map((c) => `${c.row}|${c.month}`));
+      const heard = source.heard?.filter((x) => !answered.has(`${rowOf(source, x)}|${x.month}`));
+      const same = heard?.length === source.heard?.length && Object.keys(got).length === Object.keys(source.got ?? {}).length && Object.entries(got).every(([k, v]) => source.got?.[k] === v);
+      return yes(same ? source : { ...source, got, ...(heard ? { heard } : {}) }, SAY.saved());
+    }
+    case "useHeard": {
+      const ids = new Set(Array.isArray(op.ids) ? op.ids : []);
+      const got = { ...source.got };
+      const used = new Set<string>();
+      for (const x of source.heard ?? []) {
+        const row = ids.has(x.id) && x.month <= now ? rowOf(source, x) : null;
+        const k = `${row}|${x.month}`;
+        // What the member typed stays, unless they tapped this one amount.
+        if (!row || (source.got?.[k] !== undefined && op.over !== true)) continue;
+        got[k] = x.cents;
+        used.add(x.id);
+      }
+      if (!used.size) return no(NO.heard);
+      return yes({ ...source, got, heard: source.heard!.filter((x) => !used.has(x.id)) }, SAY.heardUsed(used.size));
+    }
+    case "dropHeard": {
+      const ids = new Set(Array.isArray(op.ids) ? op.ids : []);
+      const left = (source.heard ?? []).filter((x) => !ids.has(x.id));
+      const n = (source.heard ?? []).length - left.length;
+      return yes(n ? { ...source, heard: left } : source, SAY.heardOff(Math.max(1, n)));
+    }
+    case "matchHeard": {
+      const ids = new Set(Array.isArray(op.ids) ? op.ids : []);
+      const to = op.row === "other" ? "Other income" : (clientOf(op.row)?.name ?? source.payers?.find((p) => p.id === op.row)?.name);
+      if (!to) return no(NO.payer);
+      if (!source.heard?.some((x) => ids.has(x.id))) return no(NO.heard);
+      return yes({ ...source, heard: source.heard.map((x) => (ids.has(x.id) ? { ...x, row: op.row } : x)) }, SAY.heardFor(to));
     }
     case "addPayer": {
       const v = whoOf(op);

@@ -45,7 +45,8 @@ export function BuildCard({ go }: { go: () => void }) {
 
 /* ---------- what to say to it ---------- */
 
-type Now = { claude: boolean; chatgpt: boolean; drafts: number; words: string | null };
+type Now = { claude: boolean; chatgpt: boolean; drafts: number; words: string | null; amounts: string | null };
+export const NAMES = { claude: "Claude", chatgpt: "ChatGPT" } as const;
 const ASK_MS = 5_000;
 /** Which one is connected and what it saved so far, asked while the page is looked at: the member is in Claude or ChatGPT meanwhile. */
 function useBuild(): Now | null {
@@ -74,28 +75,32 @@ function useBuild(): Now | null {
   return now;
 }
 
-export function Build({ setup }: { setup?: true }) {
+/** The page with what to say. `fill`: from Earned, for one of the two, with the request for amounts by month. */
+export function Build({ setup, fill }: { setup?: true; fill?: { app: "claude" | "chatgpt"; year: number } }) {
   const { back, backTo, swap } = useMo();
   const app = useAppMaybe();
   const toast = useToast();
   const now = useBuild();
-  const on = [now?.claude && "Claude", now?.chatgpt && "ChatGPT"].filter((x): x is string => !!x);
+  const both = fill ? [fill.app] : (["claude", "chatgpt"] as const);
+  const on = both.filter((k) => now?.[k]).map((k) => NAMES[k]);
+  const say = fill ? BUILD.fillSay(fill.year) : BUILD.say;
+  const came = fill ? now?.amounts : now?.words;
   // The table is one screen back when this was opened from it. The page has the drafts before it is shown.
-  const check = () => void loadMoney(true).then(() => (backTo === "Your clients" ? back() : swap({ k: "drafts" })));
+  const check = () => void loadMoney(true).then(() => (fill || backTo === "Your clients" ? back() : swap({ k: "drafts" })));
   const connect = (k: "claude" | "chatgpt") => app && openSettings(app.openPage, "conn", k);
   const copy = async () => {
-    const ok = await copyText(BUILD.say);
-    toast(ok ? `Copied. Paste it in ${on.length === 1 ? on[0] : "Claude or ChatGPT"}.` : "Copy didn't work. Type the words in yourself.", !ok);
+    const ok = await copyText(say);
+    toast(ok ? `Copied. Paste it in ${on.length === 1 ? on[0] : fill ? NAMES[fill.app] : "Claude or ChatGPT"}.` : "Copy didn't work. Type the words in yourself.", !ok);
   };
   return (
     <div className="bi-page bi-build">
       <Back to={backTo} onClick={back} />
       <header className="bi-hd">
-        <h1 tabIndex={-1}>{BUILD.head}</h1>
+        <h1 tabIndex={-1}>{fill ? BUILD.fillHead(NAMES[fill.app]) : BUILD.head}</h1>
       </header>
-      {now?.words && (
+      {came && (
         <section className="bi-ask draft" role="status">
-          <h2>{now.words}</h2>
+          <h2>{came}</h2>
           <Btn lime onClick={check}>
             Check them
           </Btn>
@@ -104,18 +109,17 @@ export function Build({ setup }: { setup?: true }) {
       <div className="bi-steps2">
         <section className="bi-card bi-pd">
           <span className="bi-tag calm">Step 1</span>
-          <h2>{on.length ? `${on.join(" and ")} ${on.length === 1 ? "is" : "are"} connected.` : "Connect the one you use."}</h2>
-          {now && !on.length && <small>Neither one can reach Merlin yet.</small>}
-          {on.length < 2 && (
+          <h2>{on.length ? `${on.join(" and ")} ${on.length === 1 ? "is" : "are"} connected` : fill ? `Connect ${NAMES[fill.app]}` : "Connect the one you use"}</h2>
+          {on.length < both.length && (
             <div className="bi-act left">
-              {!now?.claude && (
-                <Btn lime={!on.length} onClick={() => connect("claude")}>
+              {!now?.claude && fill?.app !== "chatgpt" && (
+                <Btn lime={!on.length && !came} onClick={() => connect("claude")}>
                   <img src="/brands/claude.png" alt="" />
                   Connect Claude
                 </Btn>
               )}
-              {!now?.chatgpt && (
-                <Btn onClick={() => connect("chatgpt")}>
+              {!now?.chatgpt && fill?.app !== "claude" && (
+                <Btn lime={!!fill && !came} onClick={() => connect("chatgpt")}>
                   <img src="/brands/chatgpt.png" alt="" />
                   Connect ChatGPT
                 </Btn>
@@ -125,19 +129,21 @@ export function Build({ setup }: { setup?: true }) {
         </section>
         <section className="bi-card bi-pd">
           <span className="bi-tag calm">Step 2</span>
-          <h2>Say this to {on.length === 1 ? on[0] : "it"}.</h2>
-          <p className="bi-say">{BUILD.say}</p>
+          <h2>Paste this in {fill ? NAMES[fill.app] : on.length === 1 ? on[0] : "Claude or ChatGPT"}</h2>
+          <p className="bi-say">{say}</p>
           <div className="bi-act left">
-            <Btn lime={on.length > 0 && !now?.words} onClick={() => void copy()}>
+            <Btn lime={on.length > 0 && !came} onClick={() => void copy()}>
               Copy these words
             </Btn>
           </div>
         </section>
       </div>
-      <section className="bi-ask plain">
-        <h2>Use neither? Type your clients in.</h2>
-        <Btn onClick={() => (setup || backTo === "Your clients" ? back() : swap({ k: "add" }))}>Type them in</Btn>
-      </section>
+      {!fill && (
+        <section className="bi-ask plain">
+          <h2>No Claude or ChatGPT?</h2>
+          <Btn onClick={() => (setup || backTo === "Your clients" ? back() : swap({ k: "add" }))}>Type them in</Btn>
+        </section>
+      )}
     </div>
   );
 }

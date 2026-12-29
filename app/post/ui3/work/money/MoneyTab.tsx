@@ -50,6 +50,8 @@ function nameOf(r: Route | undefined, name: (id: string) => string | undefined):
     case "moves":
     case "each":
       return "Moves";
+    case "earned":
+      return "Earned";
     case "outs":
       return r.id.startsWith("won:") ? "Won deals" : "Opt-outs";
     default:
@@ -323,6 +325,8 @@ function Screen({ r }: { r: Route }) {
       return <Earned />;
     case "setup":
       return <Setup />;
+    case "fill":
+      return <Build fill={r} />;
     case "build":
       return <Build setup={r.setup} />;
     case "drafts":

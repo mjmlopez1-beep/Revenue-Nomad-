@@ -528,14 +528,28 @@ export const DRAFT = {
 /** "Build it with Claude or ChatGPT": the member's own one asks who pays them, and saves drafts they check in the table. */
 export const BUILD = {
   title: "Build it with Claude or ChatGPT",
-  line: "You check every row before anything counts.",
+  line: "You check every row.",
   go: "Build it for me",
   head: "Let your assistant start your list.",
   /** What the member says to it. */
   say: "Help me add my clients to Merlin. Ask me who pays me, how much a month, until when, and their notice. Save them as drafts.",
+  /** On Earned. The member's own request: it names what they may have connected there. */
+  fill: (app: string): string => `Fill in with ${app}`,
+  fillSay: (year: number): string =>
+    `Fill in what I earned in ${year} on Merlin. Use what I have connected here, such as Google Drive and Granola, and the invoices and agreements in it. Send what each client paid me each month. Say where each amount came from. Leave out a month you can't find. Save them as drafts.`,
+  fillHead: (app: string): string => `Fill in with ${app}`,
+  amounts: (n: number): string => many(n, "suggested amount"),
+  /** Left on the page: only what can't be used in one tap. */
+  whose: (n: number): string => `${many(n, "suggested amount")} to match`,
+  differ: (n: number): string => `${many(n, "suggestion")} for a month you typed`,
+  suggested: "Suggested",
+  use: "Use these amounts",
+  useOne: (amount: string): string => `Use ${amount}`,
+  match: "Add or match",
+  who: (name: string): string => `Who is ${name}?`,
   waiting: (n: number, apps: readonly (string | undefined)[]): string => {
     const from = [...new Set(apps.map((a) => a ?? "your app"))].join(" and ");
-    return n === 1 ? `1 draft from ${from}. Merlin does not count it yet.` : `${group(n)} drafts from ${from}. None of them count yet.`;
+    return `${many(n, "draft")} from ${from}`;
   },
   draft: "Draft",
   keep: "Keep",
@@ -786,6 +800,9 @@ export const SAY = {
   payer: (name: string): string => `${open(name)} is added.`,
   payerOff: (name: string): string => `${open(name)} is removed.`,
   draftOff: "Draft removed.",
+  heardUsed: (n: number): string => `${many(n, "amount")} added.`,
+  heardOff: (n: number): string => (n === 1 ? "Suggestion removed." : `${group(n)} suggestions removed.`),
+  heardFor: (name: string): string => `Matched to ${name}.`,
   signed: (name: string, pays?: string | null): string => `${open(name)} is signed${pays ? ` at ${pays}` : ""}.`,
   saidYes: (name: string): string => `${open(name)} said yes.`,
   later: (day: string, today: string): string => `Back on your list ${dayLong(day, today)}.`,
@@ -855,6 +872,7 @@ export const NO = {
   earned: "Type an amount, like $6,000.",
   earnedAhead: "That month has not started yet.",
   payer: "That row is not there anymore.",
+  heard: "That suggestion is not there anymore.",
   goalStep: "Pick a later month for the raise.",
   later: "Pick a day from tomorrow on, up to a year ahead.",
   card: "That card is gone already.",

@@ -6,7 +6,7 @@
 import { z } from "zod";
 import { hostOf } from "./companyDirectory";
 import { monthOf, sinceDay } from "./money";
-import type { BookTerm, SourceClient, SowDraft } from "./moneyTypes";
+import type { BookTerm, SourceClient, SowDraft, ToldAmount } from "./moneyTypes";
 import { dayIn, daysIn, monthIn, nameIn, priceIn } from "./moneyTyped";
 import { MONEY_LIMITS } from "./moneyWords";
 import type { Own } from "./moneySow/names";
@@ -19,6 +19,11 @@ export const TOLD_MAX = 20;
 const NONE_SAVED = "Nothing was saved.";
 const text = (say: string) => z.string().max(200).nullish().describe(say);
 /** One client. Only these fields: anything else refuses the call. */
+const MONTH_FIELDS = {
+  month: z.string().max(40).describe("The month it was paid for, YYYY-MM."),
+  amount: z.union([z.string().max(60), z.number()]).describe('What the client paid the member for that month, in US dollars, e.g. "$2,500".'),
+  source: z.string().max(300).describe('Where the amount comes from, e.g. "Invoice 1042". An amount with no source is left out.'),
+};
 const FIELDS = {
   client: z.string().max(200).describe("The client's name, as the member says it."),
   website: text("The client's website, if the member gives it."),
@@ -26,10 +31,15 @@ const FIELDS = {
   signed_until: text('The last day the client is signed for, YYYY-MM-DD (or YYYY-MM for the end of that month), or "month to month".'),
   notice_days: z.union([z.string().max(60), z.number()]).nullish().describe('The notice the client gives to opt out, in days, e.g. 30. 0 when the member says there is none.'),
   paying_since: text("The month the client started paying the member, YYYY-MM."),
+  earned: z.array(z.looseObject(MONTH_FIELDS)).max(24).nullish().describe("Only when the member asks to fill in what they earned: one entry for each month this client paid, this year or last year."),
 };
 export const TOLD_INPUT = z.array(z.looseObject(FIELDS)).describe(`Up to ${TOLD_MAX} clients, one entry for each. Call again for more.`);
 type Told = z.infer<typeof TOLD_INPUT>[number];
 export type ToldDraft = Omit<SowDraft, "id" | "at" | "from" | "app" | "name" | "told"> & { name: string; told: NonNullable<SowDraft["told"]> };
+
+/** An amount for Earned, as it was sent (lib/moneyHeard.ts). */
+export type Heard = Omit<ToldAmount, "id" | "at" | "app" | "row">;
+const SOURCE_MAX = 120;
 
 function sentTold(raw: unknown): Told[] {
   const top = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
@@ -44,6 +54,7 @@ function sentTold(raw: unknown): Told[] {
   }
   got.data.forEach((c, i) => {
     if (Object.keys(c).some((k) => !Object.hasOwn(FIELDS, k))) throw new AppProblem(`Client ${i + 1}: only these fields are taken: ${Object.keys(FIELDS).join(", ")}. ${NONE_SAVED}`);
+    if ((c.earned ?? []).some((e) => Object.keys(e).some((k) => !Object.hasOwn(MONTH_FIELDS, k)))) throw new AppProblem(`Client ${i + 1}, earned: only these fields are taken: ${Object.keys(MONTH_FIELDS).join(", ")}. ${NONE_SAVED}`);
     const name = saidName(nameIn(c.client));
     if (name.length < 2) throw new AppProblem(`Client ${i + 1}: send the client's name. ${NONE_SAVED}`);
     if (name.length > MONEY_LIMITS.name) throw new AppProblem(`Client ${i + 1}: that name is too long. ${NONE_SAVED}`);
@@ -54,8 +65,9 @@ const MONTHLY = /^\W*(?:month(?:ly)?[\s-]*(?:to|by)[\s-]*month(?:ly)?|monthly|ro
 const none = (v: unknown) => v === undefined || v === null || (typeof v === "string" && !v.trim());
 
 /** The drafts, and each part that can't be used, with why. One client named twice in a call is one draft, as it was said last. */
-export function readTold(raw: unknown, x: { own: Own; today: string }): { drafts: ToldDraft[]; left: string[] } {
+export function readTold(raw: unknown, x: { own: Own; today: string }): { drafts: ToldDraft[]; amounts: Heard[]; left: string[] } {
   const left: string[] = [];
+  const amounts: Heard[] = [];
   const drafts: ToldDraft[] = [];
   for (const c of sentTold(raw)) {
     const name = saidName(nameIn(c.client));
@@ -64,6 +76,26 @@ export function readTold(raw: unknown, x: { own: Own; today: string }): { drafts
       continue;
     }
     const no = (why: string) => void left.push(`${name}: ${why}`);
+    const site = none(c.website) ? null : hostOf(c.website!);
+    const at = site && !isFreeMail(site) ? { site } : {};
+    for (const e of c.earned ?? []) {
+      const month = monthIn(e.month, x.today);
+      const from = nameIn(e.source).slice(0, SOURCE_MAX);
+      const paid = priceIn(e.amount, { kind: "retainer", name });
+      if (!month) no("a month can't be read. Send YYYY-MM.");
+      else if (month > monthOf(x.today)) no(`${month} has not started yet.`);
+      else if (Number(month.slice(0, 4)) < Number(x.today.slice(0, 4)) - 1) no(`${month} is too long ago. Merlin keeps this year and last year.`);
+      else if (from.length < 2) no(`${month} has no source, so it is left out.`);
+      else if (typeof paid === "string") no(`the amount for ${month} can't be read as US dollars.`);
+      else {
+        const twice = amounts.findIndex((a) => a.month === month && sameClient(a.name, name));
+        const one: Heard = { name, ...at, month, cents: paid.cents, source: from };
+        if (twice >= 0) amounts[twice] = one;
+        else amounts.push(one);
+      }
+    }
+    // Only what was earned: nothing about what they pay now, so no draft of a client.
+    if (c.earned?.length && [c.pays_a_month, c.signed_until, c.notice_days, c.paying_since].every(none)) continue;
     const term: Partial<BookTerm> = { kind: "retainer" };
     const told: ToldDraft["told"] = {};
     if (!none(c.pays_a_month)) {
@@ -88,13 +120,12 @@ export function readTold(raw: unknown, x: { own: Own; today: string }): { drafts
       if (!month) no("the month they started can't be read. Send YYYY-MM.");
       else term.start = month > monthOf(x.today) ? `${month}-01` : sinceDay(month, { until: term.until }, x.today);
     }
-    const site = none(c.website) ? null : hostOf(c.website!);
-    const draft: ToldDraft = { name, ...(site && !isFreeMail(site) ? { site } : {}), term, told, rows: [], asks: [] };
+    const draft: ToldDraft = { name, ...at, term, told, rows: [], asks: [] };
     const twice = drafts.findIndex((d) => sameClient(d.name, name));
     if (twice >= 0) drafts[twice] = draft;
     else drafts.push(draft);
   }
-  return { drafts, left };
+  return { drafts, amounts, left };
 }
 
 /** On the member's list already with everything that was said: nothing new to check. */
