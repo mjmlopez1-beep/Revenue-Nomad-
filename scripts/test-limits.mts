@@ -373,6 +373,7 @@ const REGISTERED: [string, string, string][] = [
   ["CARD_LINES_MAX", "lib/leaders/extract.ts", "Lines of one page read for people (RN_SITE_FACTS): a longer page gives nobody."],
   ["EVIDENCE_LIMITS", "lib/evidence/types.ts", "Cases and their parts kept."],
   ["CASE_LIMITS", "lib/cases/types.ts", "The parts of a two-page case study; each screen names its own limit (RN_CASES)."],
+  ["PROOF_LIMITS", "lib/proof/types.ts", "What a member's public pages keep: names, the logo, reports and messages; the form names its own day limit (RN_CASE_PAGES)."],
   ["CLIENT_MAX", "lib/mcp/oauth.ts", "Registered connector clients kept."],
   ["ALERT_MAX", "lib/mcp/alerts.ts", "Saved views a member keeps (refused in words)."],
   ["LOG_MAX", "lib/mcp/log.ts", "Connector log lines kept."],

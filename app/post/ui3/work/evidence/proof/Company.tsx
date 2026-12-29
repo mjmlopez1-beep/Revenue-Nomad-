@@ -1,7 +1,7 @@
 "use client";
 /** The member's own company, asked once and shown on every public page: read from its website, checked and changed here. */
 import { useRef, useState } from "react";
-import { ownColors } from "@/lib/proof/colors";
+import { barOf, ownColors } from "@/lib/proof/colors";
 import { LETTERS, PROOF_LIMITS, type Letters } from "@/lib/proof/types";
 import { FONTS } from "@/lib/proof/style";
 import { docOf } from "../cases/model";
@@ -200,8 +200,8 @@ export function CompanyCard({ v, cases, me, onSaved, onLater }: { v: api.ProofVi
             <b>{p.head}</b>
           </div>
           <div className="s">
-            <span>{n?.before ?? "18%"}</span>
-            <span>{n?.after ?? "31%"}</span>
+            <span style={{ background: own.dim, color: own.dimNum }}>{n?.before ?? "18%"}</span>
+            <span style={{ background: barOf(own).bg, color: barOf(own).fg }}>{n?.after ?? "31%"}</span>
           </div>
           <div className="f" style={{ background: own.c, color: own.onC }}>
             {d.solo ? <b>{me.name}</b> : <Brand c={{ ...d, name }} dark />}

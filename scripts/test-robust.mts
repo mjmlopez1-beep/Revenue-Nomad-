@@ -856,6 +856,8 @@ console.log("\nThe API's routes");
     "api/c", "api/c/photo/[token]", "api/case-share",
     // The two-page case studies (lib/cases, RN_CASES): the member's cookie for their own only; 404 while off.
     "api/cases", "api/cases/pdf",
+    // Their public pages (lib/proof, RN_CASE_PAGES): the member's cookie for their own; api/admin/proof: an admin's cookie only, never as "See it as a member". 404 while off.
+    "api/proof", "api/admin/proof",
     // Check a copy (/check, lib/seal.ts): public on purpose; the PDF is hashed in memory and kept nowhere, and the answer names only who signed and when.
     "api/check",
     // The "Claim your seat" pilot (lib/claimPilot.ts): stop is "Don't email me again" (the pilot's one-way key is the only key; a GET asks first);

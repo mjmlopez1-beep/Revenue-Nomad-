@@ -535,6 +535,8 @@ async function served() {
       await r.locator("#talk").waitFor();
       await shot("09-talk", r);
       const f = r.locator("#talk");
+      // Nobody types that fast: a form sent at once is kept as doubtful, and adds no company.
+      await r.waitForTimeout(5000);
       await f.locator('input[name="name"]').fill("Dana Whitfield");
       await f.locator('input[name="email"]').fill("dana@birchwell.example");
       await f.locator('input[name="note"]').fill("We just hired our first sales team. Can we talk this week?");
@@ -566,6 +568,8 @@ async function served() {
       await g.locator(".cst-back").click();
       await g.locator("[data-open-proof]").click();
       await g.locator("[data-proof-edit]").waitFor();
+      // Two quick taps share one notice: the first is read and closed.
+      await g.locator(".toast-x").first().click();
       await g.locator("[data-home-off]").click();
       await g.getByRole("alertdialog").getByRole("button", { name: "Take it down" }).click();
       await g.locator("[data-proof-edit]").waitFor({ state: "detached" });
