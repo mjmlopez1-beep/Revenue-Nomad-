@@ -666,6 +666,8 @@ async function walk(br: any, w: number) {
     await ans.waitFor({ state: "detached" });
     check(T("Not now: the row goes, and no email"), mails.length === sentBefore);
     // A member still in set-up: the row is on their Home too.
+    // Abe's page would see that somebody else signed in and load itself again (app/ui/whoseTab.ts), which cut this goto off once.
+    await h.goto("about:blank");
     await hc.addCookies([{ name: "rn_table", value: "tok-mem_lia", url: BASE }]);
     await h.goto(`${BASE}/`, { waitUntil: "domcontentloaded", timeout: 90_000 });
     await h.getByRole("button", { name: "Not now", exact: true }).first().click();

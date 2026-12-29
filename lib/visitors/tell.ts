@@ -1,7 +1,12 @@
 /**
  * A lead, told the moment it is stored (RN_LOOK_HOME; lib/proof stores it first, in State.proof): an email whose reply goes to them, the
- * member's own Slack with their name on it, and the bell. Home shows it by itself (home.ts). There is no limit on these.
+ * member's own Slack with their name on it, and the bell. Home shows it by itself (home.ts).
+ *
+ * A flood never becomes a flood of alerts: after LEADS_HOUR in an hour or LEADS_DAY in a day, and for every doubtful one, the leads that
+ * wait are told together, at most once in WAIT. None is left untold, and each is in the member's list the moment it is sent.
  */
+import { bookIn } from "../proof/core";
+import type { ProofBook } from "../proof/types";
 import { sendEmail } from "../email";
 import { mailButton, mailCompany, mailH, mailP, mailQuote, mailShell } from "../emailArt";
 import { MAIL, escHtml } from "../mailTokens";
@@ -10,6 +15,54 @@ import { loadSeed, loadState, tableInternals, type Member, type State } from "..
 import { lookHomeOn } from "./env";
 import { firstWord, leadHead, leadOf, replyHref, roleAt, type Lead } from "./lead";
 import { howLong } from "./words";
+
+const HOUR = 3_600_000;
+export const LEADS_HOUR = 5;
+export const LEADS_DAY = 15;
+const WAIT = 4 * HOUR;
+type Told = { own: true } | { n: number; who: string[] } | null;
+
+/** The leads nobody was told of yet, as one: marked told here, inside mutate. Null: none, or the last such alert was a moment ago. */
+function together(d: State, b: ProofBook, member: string, nowMs: number): Told {
+  const t = (b.told ??= { own: [] });
+  if (t.all && nowMs - Date.parse(t.all) < WAIT) return null;
+  const wait = (b.leads ?? []).filter((l) => l.settled && !l.told && !l.done);
+  if (!wait.length) return null;
+  for (const l of wait) l.told = true;
+  t.all = new Date(nowMs).toISOString();
+  pushInbox(d, member, [{ id: `leads:${t.all}`, at: t.all, kind: "looking", line: manyHead(wait.length), href: "/?p=evidence", alert: "looking" }]);
+  return { n: wait.length, who: wait.filter((l) => !l.doubt).slice(0, 5).map((l) => [l.name, l.company?.name].filter(Boolean).join(", ")) };
+}
+/** "7 new messages from your pages". */
+export const manyHead = (n: number): string => `${n} new ${n === 1 ? "message" : "messages"} from your pages`;
+async function sendMany(member: string, x: { n: number; who: string[] }, nowMs: number): Promise<{ email: boolean; slack: boolean }> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const me = tableInternals.memberIndex(seed, s).byId.get(member);
+  const n = await import("../notify/index");
+  const url = `${n.baseOf(s)}/?p=evidence`;
+  const head = manyHead(x.n);
+  const [email, slack] = await Promise.all([
+    me?.email
+      ? sendEmail(me.email, head, [head, x.who.map((w) => `- ${w}`).join("\n"), `See your leads: ${url}`].filter(Boolean).join("\n\n"), mailShell({
+          title: head, preheader: x.who[0] ?? head, link: url,
+          body: [mailH(escHtml(head)), ...x.who.map((w) => mailP(escHtml(w), "margin:0 0 6px")), mailButton(url, "See your leads", "margin:14px 0 0")].join("\n"),
+          footer: ["You get this email when someone sends the form on your public pages."],
+        }), { onceKey: `leads-${member}-${nowMs}` })
+      : false,
+    n.postToKind(member, "slack", { kind: "watch", count: x.n, headline: head, lines: x.who, url, button: "See your leads" }, [{ alert: "looking", count: x.n }]),
+  ]);
+  return { email: !!email, slack: slack === true };
+}
+/** The daily jobs' look (lib/jobs.ts, each turn): leads that waited for the alert about all of them. */
+export async function tellWaiting(nowMs = Date.now()): Promise<void> {
+  if (!lookHomeOn()) return;
+  const s = await loadState();
+  for (const [id, b] of Object.entries(s.proof?.by ?? {})) {
+    if (s.closures?.[id] || !b.leads?.some((l) => l.settled && !l.told && !l.done)) continue;
+    const got = await tableInternals.mutate((d) => ((x) => (x ? together(d, x, id, nowMs) : null))(bookIn(d, id)));
+    if (got && "n" in got) await sendMany(id, got, nowMs).catch(() => console.error("visitors: leads were not told; they are in the list"));
+  }
+}
 
 /** Tells the member. Once a lead, and never throws. */
 export function tellLead(member: string, leadId: string): void {
@@ -22,10 +75,22 @@ export async function tellLeadNow(member: string, leadId: string, nowMs = Date.n
   const me = tableInternals.memberIndex(seed, s0).byId.get(member);
   const l = leadOf(s0, member, leadId);
   if (!me || !l || s0.closures?.[member]) return none;
-  // The bell's line is written first, once: a second call finds it and stops, so nobody is told twice.
+  // The bell's line and the mark are written first, once: a second call finds them and stops, so nobody is told twice.
   const at = new Date(nowMs).toISOString();
-  const first = await tableInternals.mutate((d) => pushInbox(d, member, [{ id: `lead:${l.id}`, at, kind: "looking", line: leadHead(l), href: "/", alert: "looking" }]) > 0);
-  if (!first) return none;
+  const how = await tableInternals.mutate((d): Told => {
+    const b = bookIn(d, member);
+    const x = b?.leads?.find((y) => y.id === leadId);
+    if (!b || !x || x.told) return null;
+    const t = (b.told ??= { own: [] });
+    t.own = t.own.filter((y) => nowMs - Date.parse(y) < 24 * HOUR);
+    if (x.doubt || t.own.length >= LEADS_DAY || t.own.filter((y) => nowMs - Date.parse(y) < HOUR).length >= LEADS_HOUR) return together(d, b, member, nowMs);
+    x.told = true;
+    t.own.push(at);
+    pushInbox(d, member, [{ id: `lead:${l.id}`, at, kind: "looking", line: leadHead(l), href: "/", alert: "looking" }]);
+    return { own: true };
+  });
+  if (!how) return none;
+  if ("n" in how) return sendMany(member, how, nowMs);
   const n = await import("../notify/index");
   const s = await loadState();
   const base = n.baseOf(s);

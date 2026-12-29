@@ -20,6 +20,8 @@ export interface Lead {
   entry?: string;
   /** Set when the member taps Reply or Open the deal. */
   done?: string;
+  /** A program may have sent it, or it is one of many (lib/proof/types.ts StoredLead). */
+  doubt?: true;
 }
 /** What of a member's public pages is read here. */
 export interface Book {
@@ -30,8 +32,8 @@ export interface Book {
 }
 export const bookOf = (s: State, member: string): Book | null => (s as unknown as { proof?: { by?: Record<string, Book> } }).proof?.by?.[member] ?? null;
 export const leadOf = (s: State, member: string, id: string): Lead | null => bookOf(s, member)?.leads?.find((l) => l.id === id) ?? null;
-/** The newest one nobody answered. It stays until they reply or open the deal, however long that takes. */
-export const openLead = (s: State, member: string): Lead | null => bookOf(s, member)?.leads?.find((l) => !l.done) ?? null;
+/** The newest one nobody answered, a doubtful one only when there is no other. It stays until they reply or open the deal, however long that takes. */
+export const openLead = (s: State, member: string): Lead | null => ((open) => open.find((l) => !l.doubt) ?? open[0] ?? null)((bookOf(s, member)?.leads ?? []).filter((l) => !l.done));
 export function doneLead(s: State, member: string, id: string, at: string): void {
   const l = leadOf(s, member, id);
   if (l) l.done ??= at;
