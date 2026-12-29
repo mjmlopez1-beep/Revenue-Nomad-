@@ -298,6 +298,9 @@ try {
     check("a run that sends email asks first, on the Data page as on the jobs' own card", !!J.SENDS.radar && !!J.SENDS.scan && /SENDS\[r\.id\] \? setAsk\(true\) : run\(\)/.test(src("app/post/admin3/Data3.tsx")) && (src("app/post/AdminJobs.tsx").match(/<RunAsk/g) ?? []).length === 1);
     const todo = D3.toClean({ reported: [{}, {}] as never }, { pendingSeats: [{}], names: { claims: [{}], forget: [] } } as never);
     check("what waits is counted, and every line opens a control that is there", todo.map((x) => x.n).join() === "2,1,1,0" && todo.every((x) => items.some((y) => y.key === x.to)));
+    const portal = src("app/post/admin3/Portal3.tsx");
+    check("a button in an old page opens a control that is there, and none does nothing", !/\bgo=\{noop\}/.test(portal) && [...portal.matchAll(/goTo\("c\/(\w+)"\)/g)].length >= 2 && [...portal.matchAll(/goTo\("c\/(\w+)"\)/g)].every((m) => items.some((y) => y.key === m[1])));
+    check("Create a test member, on Test accounts, opens New test member", /key: "tests"[^\n]*goTo\("c\/newtest"\)/.test(portal));
     check("the links on Data go to controls that are there", [...src("app/post/admin3/Data3.tsx").matchAll(/href="#\/c\/(\w+)"|to: "(\w+)"/g)].every((m) => items.some((y) => y.key === (m[1] ?? m[2]))));
   }
 
