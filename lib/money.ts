@@ -685,3 +685,9 @@ export function growthThisYear(clients: readonly MoneyClient[], today: string): 
     return then ? n + now - then : n;
   }, 0);
 }
+/** The day of that month their billing month starts on: the day after a term ends, or the day the next one starts. Never a day to come. */
+export function sinceDay(month: string, t: { until?: string | null; next?: string | null }, today: string): string {
+  const turn = t.until && t.until !== "monthly" ? plusDays(t.until, 1) : t.next;
+  const day = turn ? sameDay(turn, monthsApart(turn.slice(0, 7), month)) : `${month}-01`;
+  return day > today && month <= today.slice(0, 7) ? `${month}-01` : day;
+}

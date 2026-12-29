@@ -7,7 +7,7 @@
  */
 import { useEffect, useState, type ReactNode } from "react";
 import type { ClientView, MonthView, MoveView } from "@/lib/moneyTypes";
-import { BUTTON, CLIENT } from "@/lib/moneyWords";
+import { BUTTON, CLIENT, monthlyPay } from "@/lib/moneyWords";
 import { signsOf, usd } from "./chart";
 import { Cut, Sky, Total } from "./Months";
 import { useMo } from "./nav";
@@ -20,7 +20,7 @@ export function useLegend(months: MonthView[]) {
   const has = (k: "committed" | "renewals" | "pipeline") => months.some((m) => m[k] > 0);
   return [
     ...(has("committed") ? [{ tone: "c" as const, t: "Committed" }] : []),
-    ...(has("renewals") ? [{ tone: "r" as const, t: "If clients stay" }] : []),
+    ...(has("renewals") ? [{ tone: "r" as const, t: "If clients renew" }] : []),
     ...(has("pipeline") ? [{ tone: "p" as const, t: deals.length === 1 ? `If ${deals[0].face.short} signs` : "If proposals sign" }] : []),
   ];
 }
@@ -234,7 +234,7 @@ function FirstClient() {
   return (
     <section className="mo-card mo-move" data-first>
       <Lab>Your clients</Lab>
-      <h2 className="mo-h2">Add the clients who pay you today.</h2>
+      <h2 className="mo-h2">Add your active clients.</h2>
       {page.start.already && <p className="mo-line">{page.start.already}</p>}
       <div className="mo-acts">
         <B go onClick={() => go({ k: "start" })}>
@@ -370,7 +370,7 @@ function Table({ only, past }: { only?: ClientView[]; past?: boolean }) {
       </colgroup>
       <thead>
         <tr>
-          {["Client", "Type", ...(past ? ["Paid you", "Last day", ""] : ["Pays you", "Committed to", "Opt-out date", "Next move"])].map((t, i) => (
+          {["Client", "Type", ...(past ? ["Earned monthly", "Last day", ""] : ["Earned monthly", "Committed to", "Opt-out date", "Next move"])].map((t, i) => (
             <th key={i} scope="col">
               {t}
             </th>
@@ -394,7 +394,7 @@ function Table({ only, past }: { only?: ClientView[]; past?: boolean }) {
               </button>
             </th>
             <td>{x.pay ? x.type : ""}</td>
-            <td>{x.pays}</td>
+            <td>{monthlyPay(x.pays)}</td>
             {/* A project is in neither total: its last day is an end, and nothing is committed up to it. */}
             <td>{past ? x.lastDays[0]?.words : !x.pay ? "" : !x.committedTo ? "None" : x.type === CLIENT.type.project ? `${CLIENT.facts.ends} ${x.committedTo.words}` : x.committedTo.words}</td>
             {!past && <td className={x.optOut?.day === page.today ? "hot" : undefined}>{x.pay ? (x.optOut?.words ?? "None") : ""}</td>}

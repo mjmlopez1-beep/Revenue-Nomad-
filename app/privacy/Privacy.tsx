@@ -662,7 +662,6 @@ export function PrivacyView({ support, send = false, next = true, v19 = false, v
                   {DRIVE.sends} {DRIVE_ALSO.yes}
                 </li>
                 <li>{DRIVE_ALSO.use}</li>
-                <li>{DRIVE_ALSO.company}</li>
                 <li>
                   {DRIVE.leaves} {DRIVE_ALSO.after}
                 </li>
@@ -722,14 +721,14 @@ export function PrivacyView({ support, send = false, next = true, v19 = false, v
           </ul>
           <h3 className="df-h3">Transfers</h3>
           <p className="cl-p">
-            Merlin transfers Google data to no one, with {drive ? "seven" : next ? "five" : "two"} exceptions you control. The people you pick on Invite the fractionals you know get your invite by email
+            Merlin transfers Google data to no one, with {drive ? "six" : next ? "five" : "two"} exceptions you control. The people you pick on Invite the fractionals you know get your invite by email
             (see above). And if you add Merlin&apos;s connector to {full ? "Claude, ChatGPT or another app" : "your own AI assistant"} and ask it about your
             network, {next ? "Merlin answers with the companies you know people at, how many people and how many of them decide, how warm each is, how often you met, when you were last in touch and when you next meet, and past clients your calendar suggests." : "Merlin answers with the companies you know people at, how warm each is and when you were last in touch."} It never sends your contacts&apos; names or email
             addresses that way. See <a href="#assistant">{full ? ASSISTANT.title : "Your own AI assistant"}</a>.
             {next
               ? " And with your yes, Merlin's emails to you can name people in your own contacts, such as fractionals you could invite or someone who changed jobs, and say where you know someone. Those emails go only to you, through Resend, Merlin's email provider. They never include a contact's email address. You can take your yes back in Settings, and disconnecting Google ends it. And the people in your pods see the names, titles and companies of people in your Google data, and how well you know them, never an email address or phone number. Merlin says so when you join and beside Connect Google. A Google account you connected without that line stays out until you turn it on in What you share. You can turn names off at any time in Settings. And a number alone, such as how many ways in you have at a company, can be in the alerts and workflows you send to your own email or Slack."
               : ""}
-            {drive ? ` Two more start once Google Drive is on Merlin. ${DRIVE.sends} ${DRIVE_ALSO.company}` : ""}
+            {drive ? ` One more starts once Google Drive is on Merlin. ${DRIVE.sends}` : ""}
           </p>
           <h3 className="df-h3">Disconnecting</h3>
           <p className="cl-p">

@@ -12,10 +12,11 @@ import type { ClientView, DealView, Face, MoneyPage } from "@/lib/moneyTypes";
 import { SiteAsk } from "../../../../../ui/SiteAsk";
 import { useToast } from "../../../../../ui/shared";
 import { usePipeline } from "../../../../pipelineStore";
+import { PayCell } from "../../pipeline/bi/PayCell";
 import { Changed } from "../Client";
 import { usd } from "../chart";
 import { useMo } from "../nav";
-import { ADD_PRICE, ADD_START } from "@/lib/moneyWords";
+import { ADD_PRICE, ADD_START, ROW } from "@/lib/moneyWords";
 import { Back, Dollars, Logo, asDollars } from "../parts";
 import { BiChart, Legend } from "./Chart";
 import { saveAim, useAim } from "./aimStore";
@@ -75,7 +76,8 @@ export function BiHome({ at }: { at?: Side }) {
   const client = side?.k === "client" ? [...page.clients, ...page.past].find((c) => c.id === side.id) : undefined;
   const money = page.sum.all > 0 || page.sum.once + page.sum.onceMaybe > 0;
   const setup = aim && !aim.setup?.done && (aim.setup || page.empty);
-  const none = page.empty && !page.uncounted && !page.needPay.length && !page.drafts.length && !page.past.length;
+  const heard = page.earned.years.find((y) => y.heard);
+  const none = page.empty && !heard && !page.uncounted && !page.needPay.length && !page.drafts.length && !page.told && !page.past.length;
   return (
     <div className="bi-page">
       {tabs}
@@ -100,6 +102,16 @@ export function BiHome({ at }: { at?: Side }) {
       {page.draftsWords && (
         <button type="button" className="bi-news" onClick={() => go({ k: "sow", id: page.drafts[0]?.id })}>
           {page.draftsWords} <b>Check them</b>
+        </button>
+      )}
+      {heard && (
+        <button type="button" className="bi-news" data-heard onClick={() => go({ k: "earned" })}>
+          {heard.heard!.words} <b>Check them</b>
+        </button>
+      )}
+      {page.told && (
+        <button type="button" className="bi-news" data-told onClick={() => go({ k: "drafts" })}>
+          {page.told.words} <b>Check them</b>
         </button>
       )}
       {page.uncounted && (
@@ -233,7 +245,7 @@ function Numbers({ page }: { page: MoneyPage }) {
   return (
     <section className="bi-card bi-k four" aria-label="Your numbers">
       {cell("Committed", usd(n.committed), <Bar n={n.committed} of={n.most} c="#0e6b4f" />, "Signed")}
-      {cell("Best case", usd(n.best), <Bar n={n.best} of={n.most} c="#4fa583" plus={n.sign} />, n.sign ? <span className="sign">+{usd(n.sign)} if proposals sign</span> : "If everyone stays")}
+      {cell("Best case", usd(n.best), <Bar n={n.best} of={n.most} c="#4fa583" plus={n.sign} />, n.sign ? <span className="sign">+{usd(n.sign)} if proposals sign</span> : "If everyone renews")}
       {gap
         ? cell(
             "Gap to goal",
@@ -248,11 +260,11 @@ function Numbers({ page }: { page: MoneyPage }) {
         : cell("Gap to goal", link("Set your goal", () => go({ k: "aim" })), <Bar n={0} of={1} c="#b8432f" />, null)}
       {cell(
         "Earned YTD",
-        need && !e.cents ? link("Add start months", toEarned) : `${usd(e.cents)}${need ? " or more" : ""}`,
+        need && !e.cents ? link("Add start dates", toEarned) : `${usd(e.cents)}${need ? " or more" : ""}`,
         <Bar n={e.cents} of={n.most} c="#7f938b" />,
         need ? (
           <>
-            {e.cents > 0 ? link(need === 1 ? "Add 1 start month" : `Add ${need} start months`, toEarned) : need === 1 ? "For 1 client" : `For ${need} clients`}
+            {e.cents > 0 ? link(need === 1 ? "Add 1 start date" : `Add ${need} start dates`, toEarned) : need === 1 ? "For 1 client" : `For ${need} clients`}
             {last && <span>{last}</span>}
           </>
         ) : (
@@ -338,7 +350,7 @@ function Clients({ sel, open }: { sel?: string; open: (id: string) => void }) {
           <span>{r.face.name}</span>
         </button>
       </td>
-      <td className="r">{r.pays ?? <span className="bi-mute">No price yet</span>}</td>
+      <td className="r">{typeof r.pays === "string" ? <PayCell pays={r.pays} /> : <span className="bi-mute">No price yet</span>}</td>
       <td className={r.hot ? "w" : undefined}>{r.stand}</td>
       <td>
         {r.next && (
@@ -357,7 +369,7 @@ function Clients({ sel, open }: { sel?: string; open: (id: string) => void }) {
           <tr>
             <th scope="col">Client</th>
             <th scope="col" className="r">
-              Pays you
+              Earned monthly
             </th>
             <th scope="col">Where it stands</th>
             <th scope="col">Next move</th>
@@ -421,7 +433,7 @@ function PlanSide({ client }: { client: (id: string) => void }) {
       )}
       {parts.length > 1 && (
         <div className="bi-split">
-          <b>Who pays you each month</b>
+          <b>Active clients</b>
           <div aria-hidden="true">
             {parts.map((s, i) => (
               <i key={s.id} style={{ flexGrow: s.pct, background: TONE[i] }} />
@@ -543,7 +555,7 @@ function MonthSide({ month, close, client, deal }: { month: string; close?: () =
     return (
       [
         [c.committed, "signed", "Signed"],
-        [c.forecast - signs, "stay", "If they stay"],
+        [c.forecast - signs, "stay", r.rolling ? ROW.rolling : ROW.ifRenews],
         [signs, "sign", "If they sign"],
         [c.once, "once", "One time"],
       ] as const
@@ -572,7 +584,7 @@ function MonthSide({ month, close, client, deal }: { month: string; close?: () =
             </button>
           </li>
         ))}
-        {!rows.length && <li className="bi-mute">Nobody pays you in {m.name} yet.</li>}
+        {!rows.length && <li className="bi-mute">No active clients in {m.name} yet.</li>}
       </ul>
       <dl className="bi-kv">
         <div>
