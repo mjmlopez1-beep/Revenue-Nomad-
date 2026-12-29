@@ -154,6 +154,8 @@ async function dueTicks(origin: string | undefined, nowMs: number): Promise<void
   if (process.env.RN_SELLS2 || process.env.RN_SELLS2_TEST) await part("sells2", async () => (await import("./sells2/run")).sells2Tick(nowMs));
   // A starter emails run (lib/starter, RN_STARTER=1) the server stopped mid-way carries on from its record.
   if (process.env.RN_STARTER === "1") await part("starter emails", async () => (await import("./starter/run")).maybeStarter());
+  // The nightly email search (RN_STARTER_NIGHTLY=<credits>), once that day's read of leadership pages has ended.
+  if (process.env.RN_STARTER === "1" && process.env.RN_STARTER_NIGHTLY) await part("nightly emails", async () => (await import("./starter/run")).maybeNightly(nowMs));
   // Keepsakes (lib/keepsakes, RN_KEEPSAKES): the Reputation Index read from linked Revenue Nomad profiles (RN_REPUTATION_SYNC, each at most
   // once a day, one at a time), then every member's shelf worked out at most every 10 minutes and stored.
   if (process.env.RN_KEEPSAKES)

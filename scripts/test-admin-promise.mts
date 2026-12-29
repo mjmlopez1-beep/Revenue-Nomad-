@@ -109,7 +109,8 @@ try {
   const out = await T.exportState();
   const prof = JSON.stringify(out.profiles);
   check("the download has no member's pipeline, network, notes or Money", !("pipeline" in out) && !("network" in out) && !("companyNotes" in out) && !("money" in out) && !/secret-note|secret-client/.test(JSON.stringify(out)));
-  check("and no deal dates or companies left in a profile", !/milestones|exploreCo|co_secret|"draft"|777/.test(prof), prof);
+  // 777 is the pipeline count put in above; the thousandths of a second of a kept date (".777Z") are not it.
+  check("and no deal dates or companies left in a profile", !/milestones|exploreCo|co_secret|"draft"|777(?!Z)/.test(prof), prof);
   check("the journey's other marks stay in it (no email goes twice after a restore)", !!out.profiles.mem_ana?.journey?.podMailed && !!out.profiles.mem_ana?.journey?.start?.at);
   check("the state itself is untouched", !!(await T.loadState()).profiles.mem_ana.milestones?.won);
 } finally {
