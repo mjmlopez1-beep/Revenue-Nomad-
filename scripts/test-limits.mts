@@ -375,6 +375,8 @@ const REGISTERED: [string, string, string][] = [
   ["MAX_HOPS", "lib/companyLookup.ts", "Redirects followed finding a company."],
   ["AGENT_DRAFTS_DAILY", "lib/send/index.ts", "Drafts from the member's assistant a day (refused in words)."],
   ["DAILY_CAP", "lib/send/types.ts", "Emails sent through Gmail a day (refused in words, test-send)."],
+  ["DRIVE_PICK_MAX", "lib/gdrive/types.ts", "Files in one pick from Google Drive (refused in words, test-gdrive)."],
+  ["DRIVE_FILES_MAX", "lib/gdrive/types.ts", "Picked Google Drive files kept in a member's list."],
   ["OUTBOX_MAX", "lib/send/types.ts", "Outbox items kept."],
   ["SUBJECT_MAX", "lib/send/types.ts", "Characters in a subject."],
   ["BODY_MAX", "lib/send/types.ts", "Characters in a body."],

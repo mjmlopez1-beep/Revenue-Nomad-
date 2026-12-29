@@ -304,6 +304,7 @@ Not called: no AI model provider (except Anthropic's API for Merlin drafting or 
 | Switch | Off by default? | What it stops | Where |
 |---|---|---|---|
 | `RN_GOOGLE=1` | off unless set | The Google network: no page, no tool, no Google calls. | `lib/google/types.ts` `networkOn` |
+| `RN_GDRIVE=1` | off unless set | Client agreements picked from Google Drive: the addresses under `/api/integrations/google/drive` answer 404, nothing is asked of Google and nothing is kept. Needs `GOOGLE_PICKER_KEY` and `RN_MONEY_SOW=1`. | `lib/gdrive/types.ts` `driveOn` |
 | `RN_CALL_TRIGGERS=1` | off unless set | "A call ends" workflows: no trigger in the builder, no recipes, nothing read from a call recorder, no `get_call_pack` tool. Needs `RN_WORKFLOWS=1` and a call recorder (`RN_GRANOLA=1` or `RN_FATHOM=1`). | `lib/calls/index.ts` `callTriggersOn` |
 | `RN_FATHOM=1` | off unless set | Fathom: no row in Settings, Connections, no calls to Fathom. | `lib/calls/fathom.ts` `fathomOn` |
 | `RN_CHAT_LIVE=1` | off unless set | New messages show by themselves (server-sent events on `/api/table/live`: a conversation's id and the kind of change, to its own members only, never a word of it). Off: the page checks every 15 seconds, and `/api/table/live` answers 404. | `lib/chatLive.ts` `chatLiveOn` |

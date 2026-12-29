@@ -19,6 +19,7 @@ import { exchangeCode, GoogleError, isGone, refreshAccess, revoke } from "../goo
 import { googleConfigured } from "../google/config";
 import { seal, unseal } from "../google/crypto";
 import type { GoogleLink } from "../google/types";
+import { DRAFT_DAYS } from "../moneySow/draft";
 import { READ_MAX_BYTES } from "../proposals/reader";
 import { functionOf } from "../tableFields";
 import { ActionError, loadSeed, loadState, memberByToken, tableInternals as T, type Member, type State } from "../table";
@@ -30,6 +31,7 @@ import { DRIVE_NO } from "./words";
 export { driveOn } from "./types";
 
 const TTL_MS = 10 * 60_000;
+const DAY_MS = 86_400_000;
 export const DRIVE_STATE_COOKIE = "rn_drive_state";
 export const PICK_PATH = "/api/integrations/google/drive/page";
 
@@ -205,8 +207,9 @@ export async function picked(token: string | null, k: unknown, ids: unknown, now
   if (!list.length) return { back: `${trip.back}#rn-drive=none` };
   if (list.length > DRIVE_PICK_MAX) throw new ActionError(DRIVE_NO.most(DRIVE_PICK_MAX));
   if (!keyOk(b)) return { back: `${trip.back}#rn-drive=failed` };
-  // A file read already is not read again: its client is on their list.
-  const had = new Set((b.files ?? []).filter((f) => f.state === "found").map((f) => f.gid));
+  // A file whose client was kept, or still waits to be checked, is not read again. One whose draft was dropped or is past its 14 days is.
+  const waits = new Set((w.s.money?.[w.m.id]?.drafts ?? []).filter((d) => nowMs - Date.parse(d.at) < DRAFT_DAYS * DAY_MS).map((d) => d.id));
+  const had = new Set((b.files ?? []).filter((f) => f.kept || (f.draft && waits.has(f.draft))).map((f) => f.gid));
   const at = iso(nowMs);
   const got = await Promise.all(
     list.filter((g) => !had.has(g)).map(async (gid): Promise<DriveFile | "gone"> => {
@@ -226,7 +229,7 @@ export async function picked(token: string | null, k: unknown, ids: unknown, now
     if (memberByToken(sd, token, d)?.id !== w.m.id || !driveOf(d, w.m.id)?.key) return;
     const x = driveIn(d, w.m.id);
     const again = new Set(news.map((f) => f.gid));
-    x.files = [...news, ...(x.files ?? []).filter((f) => f.state === "found" || !again.has(f.gid))].slice(0, DRIVE_FILES_MAX);
+    x.files = [...news, ...(x.files ?? []).filter((f) => !again.has(f.gid))].slice(0, DRIVE_FILES_MAX);
     const t = tallyIn(x);
     t.picked += news.length;
     const day = at.slice(0, 10);
