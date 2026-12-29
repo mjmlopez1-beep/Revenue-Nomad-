@@ -21,7 +21,7 @@ import { RowMenu, type MenuItem } from "../ui3/parts";
 import { send, tellUnread, type Act, type ActAnswer } from "./data";
 import { linesOf, timeOf } from "./lines";
 import { oneOf } from "./store";
-import { closedNote, companyWords, contextLine, keepsLine, type Kind, hasLeft, LEFT_LINE } from "./model";
+import { closedNote, companyWords, contextLine, KEEPS_LINE, type Kind, hasLeft, LEFT_LINE } from "./model";
 import { dropNote, retryNote, type Note } from "./outbox";
 import { LeadCard, PodAskCard } from "./cards";
 import { Head2, Lines2, Notes2 } from "./m2/Thread2";
@@ -247,7 +247,7 @@ export function Thread({
                 <p className="sr-only" role="status">
                   {status}
                 </p>
-                {c.pod?.keeps && <p className="m2-keeps">{keepsLine(c.pod.keeps)}</p>}
+                {c.pod?.keeps && <p className="m2-keeps">{KEEPS_LINE}</p>}
                 {noteAt}
                 {failedSay}
               </div>
@@ -320,7 +320,7 @@ export function Thread({
             {status === "Sent" && <Ic n="check" />}
             {status}
           </div>
-          {c.pod?.keeps && <p className="ms2-older">{keepsLine(c.pod.keeps)}</p>}
+          {c.pod?.keeps && <p className="ms2-older">{KEEPS_LINE}</p>}
           {noteAt}
           {failedSay}
         </div>

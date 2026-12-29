@@ -130,10 +130,10 @@ async function rules() {
 
   console.log("\nA pod that is nearly full");
   const full = async () => (await list(TOK.LONG)).find((c) => c.pod?.id === M2.full)!;
-  check("the limit is 5,000 and is said before the first message goes", TALK_KEEP === 5000 && TALK_TELL < TALK_KEEP && (await full()).pod!.keeps === TALK_KEEP && !mine.pod!.keeps);
+  check("the limit is 5,000 and is said before the first message goes", TALK_KEEP === 5000 && TALK_TELL < TALK_KEEP && (await full()).pod!.keeps === true && !mine.pod!.keeps);
   let state = await talkOf(M2.full);
   const first = state[0]!.id;
-  for (let i = 0; i < 52; i++) await act(i % 2 ? TOK.LONG : MAYA_TOKEN, { type: "message.send", conversationId: (await full()).id, text: `More ${i}`, cid: `full-${String(i).padStart(4, "0")}-aaaa` });
+  for (let i = 0; i < 52; i++) await act([TOK.LONG, MAYA_TOKEN, "tok-mem_loop_owen-01"][i % 3]!, { type: "message.send", conversationId: (await full()).id, text: `More ${i}`, cid: `full-${String(i).padStart(4, "0")}-aaaa` });
   state = await talkOf(M2.full);
   check("at the limit the oldest goes and the newest stays", state.length === TALK_KEEP && state[0]!.id !== first && state.at(-1)!.text === "More 51", [state.length, state.at(-1)]);
 
@@ -286,7 +286,7 @@ async function pages() {
     check("scrolling up brings earlier messages in", (await p.locator(".m2-m").count()) > n0 + 100, [n0, await p.locator(".m2-m").count()]);
     await row(p, "Full pod").click();
     await p.locator(".m2-keeps").waitFor();
-    check("a nearly full pod says what it keeps", /newest 5,000 messages/.test(await p.locator(".m2-keeps").innerText()));
+    check("a nearly full pod says that its oldest go", /The oldest messages go when this pod is full\./.test(await p.locator(".m2-keeps").innerText()));
     await w.ctx.close();
 
     const free = await open(1440, 900, TOK.FREE);

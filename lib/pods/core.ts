@@ -50,10 +50,53 @@ export const TARGETS_PAGE = 60;
 export const TALK_MAX = 2000;
 /**
  * Messages a pod keeps. A full pod of ordinary messages (about 100 letters) is 1.1 MB on disk and 1.5 MB in memory; of the
- * longest ones, 10 MB in each. From TALK_TELL on the pod is told, before its first one goes.
+ * longest ones it would be 10 MB, so a pod's messages also stop at 2 MB: whichever comes first, the oldest go (keepTalk).
+ * Near either one the pod is told, before its first one goes (talkNearFull).
  */
 export const TALK_KEEP = 5000;
 export const TALK_TELL = TALK_KEEP - 100;
+export const TALK_BYTES_MAX = 2_000_000;
+const sizes = new WeakMap<PodTalkMessage, number>();
+const utf8 = new TextEncoder();
+/** What one message takes as it is stored. */
+const sizeOf = (m: PodTalkMessage): number => {
+  let n = sizes.get(m);
+  if (n === undefined) sizes.set(m, (n = utf8.encode(JSON.stringify(m)).length + 1));
+  return n;
+};
+const talkSize = (l: readonly PodTalkMessage[]): number => l.reduce((n, m) => n + sizeOf(m), 0);
+/** The newest messages that fit, oldest first: the same list when they all do. */
+export function keepTalk(l: PodTalkMessage[]): PodTalkMessage[] {
+  let from = Math.max(0, l.length - TALK_KEEP);
+  let size = talkSize(from ? l.slice(from) : l);
+  // The one just written always stays.
+  while (size > TALK_BYTES_MAX && from < l.length - 1) size -= sizeOf(l[from++]!);
+  return from ? l.slice(from) : l;
+}
+export const talkNearFull = (l: readonly PodTalkMessage[]): boolean => l.length >= TALK_TELL || talkSize(l) >= TALK_BYTES_MAX * 0.9;
+
+/** Messages one member can write in all their pods in a UTC day, and in any one minute: far past a busy conversation, so only a flood meets them. */
+export const TALK_DAILY = 300;
+export const TALK_MINUTE_MAX = 30;
+export const TALK_DAY_FULL = "You can write again tomorrow.";
+export const TALK_SLOW = "Slow down for a minute.";
+/** What a member wrote today: how many, and the times within the last minute. Counted here, not from the messages, so taking one back never makes room. */
+export interface Wrote {
+  day: string;
+  n: number;
+  last: string[];
+}
+/** One more message by them now. The words to refuse it with, or null and it is counted. */
+export function countTalk(st: PodStore, id: string, now: string): string | null {
+  const was = st.wrote?.[id];
+  const day = now.slice(0, 10);
+  const n = was?.day === day ? was.n : 0;
+  const last = (was?.last ?? []).filter((x) => Math.abs(Date.parse(now) - Date.parse(x)) < 60_000);
+  if (n >= TALK_DAILY) return TALK_DAY_FULL;
+  if (last.length >= TALK_MINUTE_MAX) return TALK_SLOW;
+  st.wrote = { ...st.wrote, [id]: { day, n: n + 1, last: [...last, now] } };
+  return null;
+}
 
 export const POD_MAX_SAY = `Up to ${POD_MAX} people`;
 export const POD_FULL = `A pod holds up to ${POD_MAX} people. This pod is full.`;
@@ -352,6 +395,8 @@ export interface StoredPod {
 export interface PodStore {
   list: StoredPod[];
   share: Record<string, ShareSettings>;
+  /** What each member wrote in their pods today (countTalk). */
+  wrote?: Record<string, Wrote>;
 }
 
 export const newPod = (id: string, name: string, leader: string, icp: Icp | null, link: string, now: string): StoredPod => ({
@@ -630,4 +675,5 @@ export function podsForget(st: PodStore | undefined, id: string, now: string): v
   }
   st.list = st.list.filter((p) => p.members.length > 0);
   delete st.share[id];
+  if (st.wrote) delete st.wrote[id];
 }

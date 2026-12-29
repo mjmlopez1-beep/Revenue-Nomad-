@@ -45,8 +45,8 @@ import { agreementOf, coverGoogle, googleCovered, namesLive, namesOut, setNames 
 import { NAMES_SWITCH } from "../policy/words";
 import type { StoredConversation } from "../messageState";
 import {
-  ARCHIVE_KEEP, CARDS_FULL, CARDS_MAX, LEVEL_RANK, LOCKED_COMPANY, NEED_FUNCTIONS, NEEDS_PICK, NOTE_MAX, PITCH_PICK, POD_FULL, POD_MAX, PODS_FULL, PODS_PER_MEMBER, REACH_MAX,
-  SEEN_KEEP, STEP_MAX, STEPS_MAX, TALK_KEEP, TALK_MAX, TALK_TELL, TARGETS_PAGE,
+  ARCHIVE_KEEP, CARDS_FULL, CARDS_MAX, countTalk, keepTalk, LEVEL_RANK, LOCKED_COMPANY, NEED_FUNCTIONS, NEEDS_PICK, NOTE_MAX, PITCH_PICK, POD_FULL, POD_MAX, PODS_FULL, PODS_PER_MEMBER, REACH_MAX,
+  SEEN_KEEP, STEP_MAX, STEPS_MAX, TALK_MAX, talkNearFull, TARGETS_PAGE,
   archivedCards, cleanName, cleanText, closeLabel, columnLabel, columnOf, contactsFlow, coverageOf, describeCompany, givesNames, giveTake, isBoardClose, isBoardColumn, isMember, joinedLine, leavePod, liveCards, migrateBoard, namesFlow,
   newPod, pathLabel, podNameOf, podsOf, podsOn, roomLeft, shareCopy, shareOf,
   isRateUnit, RATE_MAX, LINK_DAYS, NO_LINK, currentLink, endedLink, podCountSay, expiredLine, invitedNow, keepLinks, linkCheck, linkExp, linkOff, logPush, removeFromPod,
@@ -1676,6 +1676,7 @@ export async function podAct(token: string | null, a: PodOp): Promise<PodActResu
         const lockedForMe = !node || T.identityHidden(g, s, idx, T.tracksOf(seed, s), me, co);
         const mineName = lockedForMe ? coWord({ locked: true, name: describeCompany(node ? T.live(node, s, "industry") : null, node ? T.live(node, s, "employees") : null) }) : node!.name;
         p.talk.messages.push({ id: newId("pm"), by: me.id, at: now, text: "I started a pod proposal. Please review.", pitch: pt.id });
+        p.talk.messages = keepTalk(p.talk.messages);
         p.version++;
         pitchAfter.company = T.pubId(co);
         pitchAfter.title = `Pod proposal for ${mineName}`;
@@ -1732,8 +1733,11 @@ export async function podAct(token: string | null, a: PodOp): Promise<PodActResu
           p.talk.readAt[me.id] = now;
           return { message: "", pod: p.id };
         }
+        // A flood stops here, whichever way it comes in: this pod's own Talk, or Messages (lib/messages.ts). A retry of one that landed is not another.
+        const full = countTalk(st, me.id, now);
+        if (full) throw new ActionError(full);
         p.talk.messages.push({ id: newId("pm"), by: me.id, at: now, text, ...(cid ? { cid } : {}), ...(share ? { co: share } : {}) });
-        if (p.talk.messages.length > TALK_KEEP) p.talk.messages = p.talk.messages.slice(-TALK_KEEP);
+        p.talk.messages = keepTalk(p.talk.messages);
         p.talk.readAt[me.id] = now;
         return { message: "", pod: p.id };
       }
@@ -1802,7 +1806,7 @@ export function podThreads(seed: Seed, s: State, me: Member, part?: { n: number;
     const from = part ? Math.max(0, to - part.n) : 0;
     const talk = to < 0 ? [] : all.slice(from, to);
     const name = nameOf({ seed, s, me }, p);
-    const keeps = p.talk.messages.length >= TALK_TELL ? { keeps: TALK_KEEP } : {};
+    const keeps = talkNearFull(p.talk.messages) ? { keeps: true as const } : {};
     const people = () => mateViews(ctx(), p).map((m) => ({ id: m.id, name: m.name, first: m.first, title: m.title, fn: m.fn, pic: m.pic, ...(m.me ? { me: true as const } : {}) }));
     out.push({
       id: `pod_${p.id}`,

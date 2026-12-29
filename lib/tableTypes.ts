@@ -1091,7 +1091,7 @@ export interface ConversationRec {
   teamId?: string;
   /** A pod's group thread (Talk, lib/pods): its members by first name. `with` names the pod. */
   /** `people` (RN_MSG2): everyone in it as the viewer may see them, the viewer too. `keeps`: the pod is at, or near, the most messages it keeps. */
-  pod?: { id: string; members: string[]; people?: { id: string; name: string; first: string; title: string; fn: string | null; pic: Pic; me?: true }[]; lead?: true; keeps?: number };
+  pod?: { id: string; members: string[]; people?: { id: string; name: string; first: string; title: string; fn: string | null; pic: Pic; me?: true }[]; lead?: true; /** At, or near, the most Merlin keeps of it. */ keeps?: true };
   /** An intro ask from a pod-mate (kind pod): the line, and the answer once given. Free on every plan. */
   podAsk?: { line: string; status: "open" | "made" | "no"; mine: boolean };
   /** The other member: name, title and public id. Never their email or phone. */

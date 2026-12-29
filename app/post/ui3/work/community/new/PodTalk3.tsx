@@ -103,7 +103,7 @@ export function PodTalk3({ pod, run }: { pod: PodPageView; run: Run }) {
               template={(short) => draftMessage({ reason: "reply", to: pod.name, me: { first: firstOrFormer(me.name, me.name), name: me.name, title: me.title || null, clients: clientKinds(me.icp) }, company: null, kind: "team", mine: pod.isLeader, lead: null }, me.voice ?? null, short)}
               onSend={async (text) => {
                 atEnd.current = true;
-                return (await run({ op: "talk", pod: pod.id, text })) ? null : "Didn't send. Try again.";
+                return (await run({ op: "talk", pod: pod.id, text })) ? null : "Didn't send.";
               }}
               focus={!phone}
             />
