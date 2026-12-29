@@ -99,7 +99,7 @@ export function Flow({ view, row: row0, steps, seed, app, onRow, onClose, onDone
   const who = nameOf(apply(c, seat ? { client: { seatId: seat } } : typed ? { client: { name: typed.name } } : {}, view.clients));
   const listOf = (x: { on: string[]; own: string }, max: number): string[] | string => {
     const all = [...x.on, ...(x.own.trim() ? [x.own.trim()] : [])];
-    return all.length > max ? `Pick up to ${max}, your own words included` : all;
+    return all.length > max ? `Pick up to ${max} in total` : all;
   };
 
   /* ---------- what each question saves ---------- */
@@ -111,34 +111,34 @@ export function Flow({ view, row: row0, steps, seed, app, onRow, onClose, onDone
     };
     const said = (q: QuoteDraft, f: "quote" | "quote2", mine: CaseSource | undefined): Out => {
       if (!q.text.trim()) return { f: { [f]: null } };
-      return need(q.by.trim() || q.title.trim(), "Add who said it, or their title", { [f]: { ...q, src: mine ?? { kind: "member" } } });
+      return need(q.by.trim() || q.title.trim(), "Add their name or title", { [f]: { ...q, src: mine ?? { kind: "member" } } });
     };
     if (k.startsWith("before:") || k.startsWith("source:")) {
       const j = Number(k.split(":")[1]);
       const n = nums[j];
       if (!n) return { f: {} };
-      if (k.startsWith("before:") && !n.b.trim() && !n.noBefore) return need(false, "Add the number, or tap I don’t know", {});
+      if (k.startsWith("before:") && !n.b.trim() && !n.noBefore) return need(false, "Add the number or tap I don’t know", {});
       if (k.startsWith("source:") && !n.src) return need(false, "Pick where the number comes from", {});
       return { f: { nums: nums.map(numOf) } };
     }
     switch (k) {
       case "client":
-        return need(seat || typed?.name || words.trim(), "Pick a client, or type their name or website", { client: seat ? { seatId: seat } : typed ? { name: typed.name, site: typed.website ?? "", companyId: typed.id } : { name: words.trim() } });
+        return need(seat || typed?.name || words.trim(), "Pick a client or type their name", { client: seat ? { seatId: seat } : typed ? { name: typed.name, site: typed.website ?? "", companyId: typed.id } : { name: words.trim() } });
       case "when":
         return { f: { start, end } };
       case "wrong":
-        return many(wrong, L.wrong, "wrong", "Pick one, or type your own");
+        return many(wrong, L.wrong, "wrong", "Pick one or type your own");
       case "did":
-        return many(did, L.did, "did", "Pick one, or type your own");
+        return many(did, L.did, "did", "Pick one or type your own");
       case "result":
       case "nums": {
         if (sub === "now") {
           const xs = listOf(now, 1);
-          return typeof xs === "string" ? { bad: "Pick one, or type your own" } : need(xs.length, "Pick one, or type your own", { now: xs[0], nums: [] });
+          return typeof xs === "string" ? { bad: "Pick one or type your own" } : need(xs.length, "Pick one or type your own", { now: xs[0], nums: [] });
         }
         const live = nums.filter((n) => n.k.trim() || n.a.trim() || n.b.trim());
         const half = live.find((n) => !n.k.trim() || (!n.a.trim() && !n.change && !changeOf(n.k)));
-        if (!light && !live.length) return { bad: "Pick a number, or tap I don’t have a number" };
+        if (!light && !live.length) return { bad: "Pick a number or tap I don’t have a number" };
         if (!light && half) return { bad: half.k.trim() ? `Add the after for ${lowerStart(half.k)}` : "Say what the number measures" };
         if (!light && !src && live.some((n) => !n.src)) return { bad: "Pick where the numbers come from" };
         return { f: { nums: live.map((n) => numOf({ ...n, src: n.src ?? src })), now: null } };
@@ -151,7 +151,7 @@ export function Flow({ view, row: row0, steps, seed, app, onRow, onClose, onDone
       case "chart": {
         const x = chartOut(chart);
         if (!x && !chart.points.some((p) => p.t.trim())) return { f: { chart: null } };
-        if (!x) return need(false, chart.label.trim() ? "Add 2 figures or more, or tap Skip" : "Say what the figures show", {});
+        if (!x) return need(false, chart.label.trim() ? "Add 2 figures or tap Skip" : "Say what the figures show", {});
         return need(x.src && (x.kind !== "share" || (chart.keys.every((y) => y.trim()) && x.points.length === 2)), x.src ? "Name both sides and fill in both shares" : "Pick where the figures come from", { chart: x });
       }
       case "owned":
@@ -189,7 +189,7 @@ export function Flow({ view, row: row0, steps, seed, app, onRow, onClose, onDone
     if ((key === "nums" || key === "result") && typeof sub === "number") {
       const n = nums[sub];
       if (skip) nums[sub] = n.change ? n : { ...n, noBefore: true };
-      else if (!n.b.trim() || (n.change && !n.a.trim())) return setErr(n.change ? `Fill in both numbers, or tap ${onlyKnow(n)}` : "Add the number, or tap I don’t know");
+      else if (!n.b.trim() || (n.change && !n.a.trim())) return setErr(n.change ? `Fill in both numbers or tap ${onlyKnow(n)}` : "Add the number or tap I don’t know");
       else nums[sub] = { ...n, change: undefined };
       setNums([...nums]);
       const next = follow(nums, sub);
@@ -274,7 +274,7 @@ export function Flow({ view, row: row0, steps, seed, app, onRow, onClose, onDone
     h = "Which client is it about?";
     body = (
       <>
-        <CompanyField label="Another company, name or website" placeholder="Another company, name or website" value={typed} draft={words} onDraft={setWords} onChange={(v) => (setTyped(v), v && setSeat(""))} />
+        <CompanyField label="Another company’s name or website" placeholder="Another company’s name or website" value={typed} draft={words} onDraft={setWords} onChange={(v) => (setTyped(v), v && setSeat(""))} />
         {list.length ? <h3 className="cst-h3">Your past clients</h3> : null}
         <div className="cst-cls">
           {list.map((x) => (
@@ -439,7 +439,7 @@ export function Flow({ view, row: row0, steps, seed, app, onRow, onClose, onDone
   } else if (key === "quote2") {
     h = "Did anyone else say something good?";
     line = "Paste a line from an email, a text or a review";
-    body = <QuoteFields q={quote2} set={setQuote2} by="Name, if they agree" />;
+    body = <QuoteFields q={quote2} set={setQuote2} by="Name if they agree" />;
     alt = skip;
   } else if (key === "still") {
     h = "What is still running today?";

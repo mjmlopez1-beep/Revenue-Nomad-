@@ -370,7 +370,7 @@ function Bank() {
       {!cases.length ? (
         <div className="pr3-empty ev3-empty">
           <b className="w-h4">No case study yet</b>
-          <p className="w-help">Add your first one in four short steps, or let Merlin build them from your email, marked for you to review. Building a case study never costs credits.</p>
+          <p className="w-help">Building a case study never costs credits.</p>
         </div>
       ) : (
         <div className="m-table ev-table" role="table" aria-label="Your case studies">
@@ -557,7 +557,7 @@ function Matcher({ cases }: { cases: Study[] }) {
       <div className="ev-match-r">
         {!options.length ? (
           <div className="ev3-mnone">
-            <p className="w-help">Add a company to your pipeline and Merlin shows which of your stories fits it, and why.</p>
+            <p className="w-help">Merlin shows which of your stories fits each company in your pipeline.</p>
             <button type="button" className="w-link" onClick={() => c.openPage("pipeline")}>
               Open your pipeline <WIc n="arrow" />
             </button>

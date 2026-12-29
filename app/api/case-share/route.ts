@@ -13,7 +13,7 @@ export const runtime = "nodejs";
 const COOKIE = "rn_table";
 const MAX_BODY = 8 * 1024;
 const NO_STORE = { "cache-control": "no-store" };
-const SLOW = "That's a lot in one minute. Give it a moment, then try again.";
+const SLOW = "That's a lot in one minute. Try again in a minute.";
 const origin = (req: NextRequest) =>
   process.env.RN_PUBLIC_URL?.replace(/\/$/, "") ||
   `${req.headers.get("x-forwarded-proto") ?? req.nextUrl.protocol.replace(":", "")}://${req.headers.get("x-forwarded-host") ?? req.headers.get("host")}`;

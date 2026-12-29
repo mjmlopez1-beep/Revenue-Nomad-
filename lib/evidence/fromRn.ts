@@ -33,7 +33,7 @@ export const RN_READ_WORDS = {
   off: "That didn't go through. Refresh the page and try again.",
   none: "No Revenue Nomad profile has the email you sign in with.",
   nothing: "Merlin found no work on your Revenue Nomad profile to use.",
-  later: "Revenue Nomad didn't answer, so try again in a few minutes.",
+  later: "Try Revenue Nomad again in a few minutes.",
 } as const;
 
 export interface RnReadResult {

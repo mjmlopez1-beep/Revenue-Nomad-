@@ -35,8 +35,8 @@ export const UPGRADE = {
     { h: "Built from your seats", p: "Each client you worked with starts a case study with the company, your role and the dates filled in. A few short questions finish it: the problem, what you did, the result." },
     { h: "Private by default", p: "Only you see your case studies. In a proposal the client's name stays out, and it reads like \"A health care company, $20M to $50M\", until you choose to name the client." },
     { h: "Matched to any company", p: "Merlin says which case study is closest to a company and why, in words. Matching never costs a credit." },
-    { h: "Build this for me", p: "Merlin looks through your email and the work you have on file, saves the case studies it finds, and leaves blanks for you to fill." },
-    { h: "Share with prospects", p: "Send each prospect their own link to a one-page case study, and see when they read it." },
+    { h: "Build this for me", p: "Merlin drafts case studies from your email and the work you have on file." },
+    { h: "Share with prospects", p: "See when each prospect reads your one-page case study." },
   ],
   get cta() { return `See the ${closeTierName()} plan`; },
 } as const;
@@ -290,7 +290,7 @@ export function coverageOf(cases: readonly Pick<Study, "workType" | "fn" | "role
 
 export const WIZ_STEPS = [
   { key: "client", h: "Pick a client you did great work for", p: "One of your seats on Merlin, or type the company." },
-  { key: "work", h: "What was the problem, and what did you do?", p: "Two short answers, in your own words." },
+  { key: "work", h: "What was the problem? What did you do?", p: "Two short answers, in your own words." },
   { key: "result", h: "What changed?", p: "The result with a number, and how long it took." },
   { key: "vouch", h: "Who can vouch for it?", p: "A quote from the client, if you have one. You can skip this." },
 ] as const;
