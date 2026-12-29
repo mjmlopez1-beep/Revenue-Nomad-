@@ -367,12 +367,16 @@ export interface PipelineEntry {
   createdAt: string;
   updatedAt: string;
 }
-/** The new Pipeline (RN_PIPE2=1, server-read): the app learns it from the view. Off, nothing below reads or writes its fields. */
-export const pipe2On = (): boolean => process.env.RN_PIPE2 === "1";
+/** "1" is on for everyone. "owner" is on only while the owner's own request runs (lib/ownerFirst.ts), so off anywhere else. */
+const switched = (v: string | undefined): boolean => v === "1" || (v === "owner" && (globalThis as { __merlinOwnerFirst?: { getStore(): string | undefined } }).__merlinOwnerFirst?.getStore() !== undefined);
+/** The new Pipeline (RN_PIPE2=1, or =owner; server-read): the app learns it from the view. Off, nothing below reads or writes its fields. */
+export const pipe2On = (): boolean => switched(process.env.RN_PIPE2);
 /** Money, the new Pipeline's third tab (RN_MONEY=1 on top of RN_PIPE2=1). The app learns it from the view too. */
-export const moneyOn = (): boolean => pipe2On() && process.env.RN_MONEY === "1";
+export const moneyOn = (): boolean => pipe2On() && switched(process.env.RN_MONEY);
+/** Money for a member's own record, in work done for everyone at once (lib/companyMerge.ts): with "owner", the one who keeps Money already. */
+export const moneyKept = (hasBook: boolean): boolean => moneyOn() || (hasBook && [process.env.RN_PIPE2, process.env.RN_MONEY].every((v) => v === "1" || v === "owner"));
 /** The look approved on Dec 28, 2026 for Deals and Money (RN_BI=1 on top of RN_PIPE2=1). Off, both are as they were. */
-export const biOn = (): boolean => pipe2On() && process.env.RN_BI === "1";
+export const biOn = (): boolean => pipe2On() && switched(process.env.RN_BI);
 /** How long "Mark as sent" can be undone. */
 export const MARK_UNDO_MS = 10 * 60_000;
 /**

@@ -3,6 +3,7 @@ import { guarded } from "@/lib/apiGuard";
 import { readText } from "@/lib/mcp/http";
 import { aimFor, aimSet } from "@/lib/moneyAimStore";
 import { NO } from "@/lib/moneyWords";
+import { ownerPage } from "@/lib/ownerFirst";
 import { parseOwn } from "@/lib/ownKeys";
 import { biOn, moneyOn } from "@/lib/pipeline";
 import { limited } from "@/lib/rateLimit";
@@ -23,7 +24,8 @@ const off = () => !moneyOn() || !biOn();
  * How long winning a client takes the member, the day to be reminded, and how far they got in setting Money up (RN_BI,
  * lib/moneyAimStore.ts). The member's own, from their own session only; 404 while a switch is off.
  */
-export const GET = guarded(async (req: NextRequest) => {
+export const GET = guarded((req: NextRequest) => ownerPage(req, () => get(req)));
+async function get(req: NextRequest): Promise<NextResponse> {
   if (off()) return err("This page isn't here.", 404);
   const token = req.cookies.get(COOKIE)?.value ?? null;
   const me = await memberForToken(token);
@@ -31,9 +33,10 @@ export const GET = guarded(async (req: NextRequest) => {
   if (limited(`money-page:${me.id}`, 240, 60_000)) return err(A_LOT, 429);
   const had = await aimFor(token);
   return had ? NextResponse.json(had, { headers: NO_STORE }) : err(SIGNED_OUT, 401);
-});
+}
 
-export const POST = guarded(async (req: NextRequest) => {
+export const POST = guarded((req: NextRequest) => ownerPage(req, () => post(req)));
+async function post(req: NextRequest): Promise<NextResponse> {
   if (off()) return err("This page isn't here.", 404);
   const token = req.cookies.get(COOKIE)?.value ?? null;
   const me = await memberForToken(token);
@@ -50,4 +53,4 @@ export const POST = guarded(async (req: NextRequest) => {
   }
   const done = await aimSet(token, body);
   return done ? NextResponse.json(done, { headers: NO_STORE }) : err(SIGNED_OUT, 401);
-});
+}
