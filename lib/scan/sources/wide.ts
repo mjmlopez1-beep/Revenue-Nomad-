@@ -22,13 +22,13 @@
  */
 import { randomUUID } from "node:crypto";
 import { posterOf } from "../../oppKind";
-import { titleWork } from "../../crawler/score";
 import { callCapability, realCost, type LookupOpts } from "../../starter/provider";
 import { NO_LINK_DAYS } from "../../noLink";
 import { companyKey, plain, sameRoleTitle } from "../clean";
 import { roleFunction, STALE_DAYS, type ScanRawJob, type ScanSource } from "../collect";
+import { isDirectorPlus } from "../../seniority";
 import { apiCheck, checkPosting, type PostingFetch } from "../posting";
-import { abroad, abroadPlace, abroadTitle, benchCue, booksTitle, directHire, fieldRep, clientCue, fullTimeCue, isLinkedIn, longerName, madeUpPay, namedByItself, namedEmployer, offBoards, otherEmployer, ownSeat, tidyLink, wideHint, wideScreen, type OffBoards } from "../wide";
+import { abroad, abroadPlace, abroadTitle, benchCue, booksTitle, directHire, fieldRep, clientCue, fullTimeCue, isLinkedIn, labelOnly, longerName, madeUpPay, namedByItself, namedEmployer, offBoards, otherEmployer, ownSeat, tidyLink, titleSaysWork, wideHint, wideScreen, type OffBoards } from "../wide";
 import { WideStore, type ShelfRow } from "../wideStore";
 import { discoverOne, feedBody, feedUrl, fetchFeed, parseFeed, pool, type FeedFetch, type SiteFetch } from "./ats";
 
@@ -97,6 +97,8 @@ const NEW_DAYS = 7;
 /** A role with no link to show costs the same to confirm and helps a member less: asked about less often, and kept unconfirmed for NO_LINK_DAYS at most. */
 export const NO_LINK_RECHECK_DAYS = 14;
 const TEXT_CHARS = 6_000;
+/** Of a posting known only by its label: the pay and the benefits that settle it are at the end. */
+const LABEL_TEXT_CHARS = 20_000;
 const BYTES = 12_000_000;
 /** Credits a posting, for a search and for "is it still open": the most held; what an answer says it cost is what counts. */
 const SEARCH = 4;
@@ -106,7 +108,7 @@ type Obj = Record<string, unknown>;
 const obj = (x: unknown): Obj => (x && typeof x === "object" && !Array.isArray(x) ? (x as Obj) : {});
 const arr = (x: unknown): Obj[] => (Array.isArray(x) ? x.map(obj) : []);
 const str = (x: unknown): string => (typeof x === "string" ? x.trim() : "");
-const words = (x: unknown) => plain(String(x ?? "")).slice(0, TEXT_CHARS);
+const words = (x: unknown, most = TEXT_CHARS) => plain(String(x ?? "")).slice(0, most);
 const isoOr = (x: unknown): string | undefined => {
   const t = Date.parse(str(x));
   return Number.isFinite(t) ? new Date(t).toISOString() : undefined;
@@ -173,7 +175,7 @@ export function hirebaseRow(j: Obj, at: string): ShelfRow | null {
     id: `h:${id}`, by: "hirebase", title, company, url, ...(given !== url ? { given } : {}),
     ...(site && !isLinkedIn(site) ? { site } : {}),
     ...(isoOr(j.date_posted) ? { postedAt: isoOr(j.date_posted) } : {}),
-    text: words(j.description), full: true,
+    text: words(j.description, /part|contract/i.test(str(j.job_type)) ? LABEL_TEXT_CHARS : TEXT_CHARS), full: true,
     ...(payWords(j.salary_range) ? { salary: payWords(j.salary_range) } : {}),
     // Its "Full Time" says how many hours, not that the seat is permanent: an interim leader is often full-time.
     ...(str(j.job_type) && !/full/i.test(str(j.job_type)) ? { employment: str(j.job_type) } : {}),
@@ -202,8 +204,11 @@ export function indeedRow(j: Obj, at: string, q: number, employment?: string): S
   };
 }
 
-/** Only the job type says "contract", and the pay is a year's salary: an ordinary job under a wrong tag, as most of those are. */
-const salaried = (r: ShelfRow): boolean => !!r.employment && !titleWork(r.title.replace(/\bof contract\b/gi, " ")) && /(?:\/yr|\ba year)\b/i.test(r.salary ?? "");
+/** Only the supplier's label says part-time or contract: the title does not. */
+const byLabel = (r: ShelfRow): boolean => !!r.employment && !titleSaysWork(r.title);
+/** An ordinary job under a wrong label, as most of those are. Until its text is read the row waits: only a full one is ever given to the scan. */
+const wrongLabel = (r: ShelfRow): string | null =>
+  !byLabel(r) ? null : /(?:\/yr|\ba year)\b/i.test(r.salary ?? "") ? "a yearly salary" : !isDirectorPlus(r.title) ? "not a leader" : r.full ? labelOnly(r.text) : null;
 /** Why a row is not one for Merlin, before the scan's own screen; null when it may go on. */
 export function rowSkip(r: ShelfRow): string | null {
   if (!r.company) return "no employer named";
@@ -211,7 +216,8 @@ export function rowSkip(r: ShelfRow): string | null {
   const w = wideScreen(r);
   if (w) return w;
   if (madeUpPay(r.salary)) return "made-up pay";
-  if (salaried(r)) return "a yearly salary";
+  const label = wrongLabel(r);
+  if (label) return label;
   if (r.full && fullTimeCue(r.title, r.text)) return "full-time job";
   if (r.full && directHire(r.text)) return "full-time job";
   if (r.full && fieldRep(r.text)) return "not a leader";
@@ -327,7 +333,7 @@ function shelver(o: WideOpts, now: number, off: OffBoards, report: Pick<WideRepo
   return (r: ShelfRow, firstRead = false): void => {
     report.given[r.by]++;
     const had = d.shelf[r.id];
-    const why = rowSkip(r) ?? (r.postedAt && now - Date.parse(r.postedAt) > STALE_DAYS * DAY ? "older than 60 days" : null) ?? (off.link(r.url) ? "board switched off" : null);
+    const why = rowSkip(r) ?? (byLabel(r) ? d.refused?.[r.id]?.why : null) ?? (r.postedAt && now - Date.parse(r.postedAt) > STALE_DAYS * DAY ? "older than 60 days" : null) ?? (off.link(r.url) ? "board switched off" : null);
     if (why) {
       drop(why);
       delete d.shelf[r.id];
@@ -487,12 +493,18 @@ export async function readWide(o: WideOpts): Promise<{ jobs: Record<ShelfRow["by
       const got = await paid(o, "indeed text", INDEED, { provider: "indeed-com", capability: "jobs/job", options: { job_key: r.id.slice(2), country: "US" } }, "indeed");
       stop ||= got.stop && store.room() >= INDEED;
       if (got.d?.expired === true) delete d.shelf[r.id];
-      else if (got.d && str(got.d.description_text)) Object.assign(r, { text: words(got.d.description_text), full: true }), rename(r);
+      else if (got.d && str(got.d.description_text)) Object.assign(r, { text: words(got.d.description_text, byLabel(r) ? LABEL_TEXT_CHARS : TEXT_CHARS), full: true }), rename(r);
       await store.save();
     }
     const why = d.shelf[r.id] && r.full ? rowSkip(r) : null;
-    if (why) (drop(why), delete d.shelf[r.id]);
+    if (why) {
+      drop(why);
+      delete d.shelf[r.id];
+      // Its search lists it again for weeks: the text that was paid for is not bought again.
+      if (byLabel(r)) (d.refused ??= {})[r.id] = { at, why };
+    }
   }
+  for (const [id, x] of Object.entries(d.refused ?? {})) if (now - Date.parse(x.at) > STALE_DAYS * DAY) delete d.refused![id];
 
   // LinkedIn's links: never shown, so the same role's link elsewhere, or no link.
   const own = rows.filter((r) => d.shelf[r.id] && isLinkedIn(r.url));

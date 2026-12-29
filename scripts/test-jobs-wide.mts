@@ -153,7 +153,7 @@ writeFileSync(
 Object.assign(process.env, { RN_DATA_DIR: dir, RN_INTEL_SEED: path.join(dir, "seed.json"), RN_ADMIN_EMAILS: "vera@example.com", RN_LOGO_LOOKUP: "off", RN_SCAN_TEST: "1" });
 for (const k of ["RN_JOBS_WIDE", "RN_JOBS_OFF", "FIRECRAWL_API_KEY", "RESEND_API_KEY", "RN_EMAIL_FROM"]) delete process.env[k];
 
-const { abroad, abroadPlace, abroadTitle, benchCue, booksTitle, clientCue, directHire, fieldRep, fullTimeCue, jobsWide, longerName, namedByItself, namedEmployer, offBoards, otherEmployer, ownSeat, wideScreen } = await import("../lib/scan/wide");
+const { labelOnly, abroad, abroadPlace, abroadTitle, benchCue, booksTitle, clientCue, directHire, fieldRep, fullTimeCue, jobsWide, longerName, namedByItself, namedEmployer, offBoards, otherEmployer, ownSeat, wideScreen } = await import("../lib/scan/wide");
 const { holdWide, WideStore, wideFile, WIDE_DAY_CAP, WIDE_FIRST_CAP, WIDE_MONTH_CAP } = await import("../lib/scan/wideStore");
 const { GTM_TITLES, hirebaseRow, INDEED_SEARCHES, INTERIM_TITLES, readWide, recheckShelf, rowJob, rowSkip } = await import("../lib/scan/sources/wide");
 const { LIBRARY, throughFirecrawl, throughScan, withThrough } = await import("../lib/scan/through");
@@ -261,7 +261,7 @@ const firecrawl = (async (_u: string, init: { body: string }) => {
     d = { jobs: all.slice((o.page - 1) * o.limit, o.page * o.limit), total_pages: Math.max(1, Math.ceil(all.length / o.limit)) };
     creditsCost = (d.jobs as Job[]).length * 4;
   } else if (capability === "jobs/search") d = { jobs: o.job_type === "contract" ? (tagged[o.title] ?? []) : o.title === "fractional" ? cards : [] };
-  else if (capability === "jobs/job") d = { job_key: o.job_key, expired: false, description_text: o.job_key === "c2" ? "Larkfield Energy needs a leader for its revenue systems." : "Dunmere Freight is hiring a part-time leader for its own finance team, ten hours a week on contract." };
+  else if (capability === "jobs/job") d = { job_key: o.job_key, expired: false, description_text: o.job_key === "c2" ? "Larkfield Energy needs a leader for its revenue systems. This is a 6-month contract position." : "Dunmere Freight is hiring a part-time leader for its own finance team, ten hours a week on contract." };
   return new Response(JSON.stringify({ data: { alexandria: [{ data: d }], creditsCost } }));
 }) as unknown as typeof fetch;
 const none = async () => ({ status: 404, text: "" });
@@ -523,9 +523,9 @@ cards = [
   for (const title of ["Fractional Revenue Operations Analyst", "Interim Sales Operations Coordinator", "Interim Customer Success Associate", "Fractional Operations Manager", "Interim HR Manager"]) eq(`left out: ${title}`, wideScreen({ title, company: "Alderbrook Labs" }), "not a leader");
 
   supply = [
-    hb("g1", "Chief Revenue Officer", "Alderbrook Labs", "https://jobs.example.com/g1", { job_type: "Part Time", description: "Alderbrook Labs needs a revenue leader a few hours a month." }),
+    hb("g1", "Chief Revenue Officer", "Alderbrook Labs", "https://jobs.example.com/g1", { job_type: "Part Time", description: "Alderbrook Labs is seeking a part-time Chief Revenue Officer, a few hours a month." }),
     hb("g2", "Head of Customer Success", "Birchwell Software", "https://jobs.example.com/g2", { job_type: "Contract / Temporary", salary_range: { min: 165000, max: 185000, currency: "USD", period: "yearly" }, description: "Birchwell Software is hiring. It is a contract position." }),
-    hb("g3", "Director of Revenue Operations", "Kestrel Bio", "https://jobs.example.com/g3", { job_type: "Contract / Temporary", salary_range: { min: 110, max: 140, currency: "USD", period: "hourly" }, description: "Kestrel Bio needs its revenue systems rebuilt." }),
+    hb("g3", "Director of Revenue Operations", "Kestrel Bio", "https://jobs.example.com/g3", { job_type: "Contract / Temporary", salary_range: { min: 110, max: 140, currency: "USD", period: "hourly" }, description: "Kestrel Bio needs its revenue systems rebuilt. This is a six-month contract role." }),
     hb("g4", "Fractional Head of Sales", "Dunmere Freight", "https://jobs.example.com/g4", { salary_range: { min: 90000, max: 120000, currency: "USD", period: "yearly" }, description: "Dunmere Freight needs a sales leader two days a week." }),
   ];
   cards = [];
@@ -590,6 +590,70 @@ cards = [
     rmSync(d3, { recursive: true, force: true });
   }
   [supply, cards, tagged] = [was, wasCards, {}];
+}
+
+/* ---------- a job type only the label says: the posting's own text has to agree ---------- */
+{
+  const at = iso(NOW);
+  const row = (title: string, text: string, over: object = {}) => ({ id: "i:x", by: "indeed" as const, title, company: "Juniper Field", url: "https://jobs.example.com/x", text, full: true as const, employment: "contract", foundAt: at, openAt: at, ...over });
+  const verdict = (title: string, text: string, over: object = {}) => rowSkip(row(title, text, over)) ?? (screenJob(rowJob(row(title, text, over)), NOW).role ? "kept" : "screen");
+  const says = "This is a contract position. ";
+  const out: [string, string, string][] = [
+    ["Director of Revenue Operations", "Lead revenue operations at Juniper Field. $160,000 - $190,000 per year. Benefits: 401(k).", "a yearly salary"],
+    ["Head of Customer Success", "Lead our customer team. $170K plus equity. Onsite five days a week.", "a yearly salary"],
+    ["VP of Sales", "Lead our sales team. We offer health insurance, paid time off and a 401(k).", "full-time job"],
+    ["Director of Revenue Operations", `${says}The salary range is $160,000 - $190,000.`, "a yearly salary"],
+    ["Director of Revenue Operations", `${says}Compensation: $160K to $190K.`, "a yearly salary"],
+    ["VP of Sales", `${says}Pay is $185,000 annually with commission.`, "a yearly salary"],
+    ["VP of Sales", `${says}We offer 401(k).`, "full-time job"],
+    ["VP of Sales", `${says}Medical, dental and vision coverage.`, "full-time job"],
+    ["VP of Sales", `${says}Not a startup. Benefits include PTO and paid holidays.`, "full-time job"],
+    ["VP of Sales", "Lead our sales team in Denver and report to the CEO.", "only its label says contract"],
+    ["VP of Sales", "You will negotiate every customer contract and manage part-time staff.", "only its label says contract"],
+    ["Head of Customer Success", "Our product saves teams ten hours a week.", "only its label says contract"],
+    ["Revenue Operations Manager", `${says}$80 per hour.`, "not a leader"],
+  ];
+  for (const [title, text, why] of out) eq(`labeled contract, left out: ${title}, ${text}`, verdict(title, text), why);
+  eq("  the same from the other supplier", rowSkip(hirebaseRow(hb("l1", "VP of Sales", "Juniper Field", "https://jobs.example.com/l1", { job_type: "Contract / Temporary", description: `Lead the team. ${"We sell to plants. ".repeat(500)}We offer health insurance and a 401(k).` }), at)!), "full-time job");
+  for (const [title, text] of [
+    ["Director of Revenue Operations", "This is a 6-month contract role at $120 to $150 per hour."],
+    ["VP of Sales", "Juniper Field is seeking a part-time VP of Sales, about ten hours a week."],
+    ["Head of Customer Success", "We need a contract Head of Customer Success for two quarters. $12,000 - $15,000 per month."],
+    ["Chief Revenue Officer", "Job type: Part-time. You will own a pipeline of $500K and a budget of $200,000 per year."],
+    ["Head of Enablement", "You will work as an independent contractor. No health insurance, 401(k) or paid time off is provided."],
+    ["VP of Sales", "Freelance contract role. You will call on health systems and health plans."],
+    ["VP of Sales", "Freelance contract role. You will sell our health insurance software to employers. Pay is $35,000 - $40,000 per month plus travel."],
+    ["Director of Sales Operations", "The role is a contract position. This engagement does not include benefits such as medical coverage."],
+  ]) eq(`labeled contract and honest, kept: ${title}, ${text}`, verdict(title, text), "kept");
+  for (const title of ["Fractional Head of Sales", "Interim VP of Sales", "VP of Sales (Contract)"]) eq(`a title that says so stays as it was: ${title}`, verdict(title, "Lead our sales team. $160,000 - $190,000 per year. Benefits: 401(k)."), "kept");
+  eq("no text read says nothing", labelOnly(""), "only its label says contract");
+
+  /* no text yet: it waits; read once, and a refused one is never bought again */
+  const [was, wasTagged] = [[supply, cards] as const, tagged];
+  [supply, cards] = [[], []];
+  tagged = { "head of": [{ job_key: "w1", title: "Head of Customer Success", employer: { name: "Juniper Field" }, source_url: "https://www.indeed.com/viewjob?jk=w1", posted_at: iso(NOW - DAY), snippet: "This is a contract position." }] };
+  const d = mkdtempSync(path.join(tmpdir(), "rn-wide8-"));
+  let t = NOW;
+  const store = await WideStore.open(d, () => t);
+  store.d.firstDone = iso(NOW - DAY);
+  let text: string | null = null;
+  let bought = 0;
+  const f = (async (u: string, init: { body: string }) => {
+    if (!/jobs\/job"/.test(init.body)) return firecrawl(u, init as never);
+    bought++;
+    return new Response(JSON.stringify(text === null ? { error: "busy" } : { data: { alexandria: [{ data: { job_key: "w1", description_text: text } }], creditsCost: 5 } }), { status: text === null ? 429 : 200 });
+  }) as unknown as typeof fetch;
+  const go = async (days: number) => {
+    t = NOW + days * DAY;
+    const r = await readWide({ ...base, fetch: f, store, now: t });
+    return [r.jobs.indeed.length, r.report.waiting, bought];
+  };
+  eq("with its text not read yet it waits, and is not given", await go(0), [0, 1, 1]);
+  text = "Juniper Field needs a leader. $170K plus equity. Onsite five days a week.";
+  eq("  its text says otherwise: it goes", await go(1), [0, 0, 2]);
+  eq("  listed again, its text is not bought again", await go(8), [0, 0, 2]);
+  rmSync(d, { recursive: true, force: true });
+  [[supply, cards], tagged] = [[...was], wasTagged];
 }
 
 /* ---------- a career system whose few companies have nothing up ---------- */
