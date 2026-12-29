@@ -46,6 +46,10 @@ Sharing a seat you held still earns credits. It sits beside the path, under Gett
 
 The home page is not the end of onboarding. It is where the journey continues.
 
+Every ask on Home shows its result (owner, Dec 29, 2026).
+- The headline and the buttons are on the left. On the right is a picture of what the member gets, clear to someone who has never seen Merlin. No "Example" label.
+- Home shows one ask at a time. "Not now" ends that ask on Home for good. It comes up again only where it fits naturally.
+
 ### Automate it, or don't ask for it (owner, Dec 15, 2026)
 Members come to Merlin to hunt. They want to find the companies that fit them, the people who decide there, a warm way in, and fractionals like them to know. Much of what follows happens off Merlin, over email and Zoom. Some members will use Pipeline and many won't, and that is fine.
 

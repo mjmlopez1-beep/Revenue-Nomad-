@@ -8,6 +8,7 @@
  *
  * Call these on the committed state (loadState()), not a draft inside mutate: they read the table's graph, built once for it.
  */
+import { everyText } from "./scrub";
 import { namesOff, withoutNames } from "../personName";
 import { nameOffAt, tableInternals as T, type Seed, type State } from "../table";
 import { clientLabelOf } from "./label";
@@ -22,7 +23,7 @@ import type { CaseStudy } from "../cases/types";
 const offAt = (seed: Seed, s: State, c: EvidenceCase) => nameOffAt(seed, s, { companyId: c.companyId, name: c.clientName, site: c.clientSite });
 
 /** Every word of a two-page case study (RN_CASES), its second quote too: one list, so a part added there is cleaned here. */
-const pageWords = (p: CaseStudy | undefined): string[] => (p ? [p.does, p.head, p.now, ...(p.wrong ?? []), ...(p.did ?? []), ...(p.nums ?? []).flatMap((n) => [n.k, n.change]), p.chart?.label, ...(p.chart?.keys ?? []), ...(p.owned ?? []).flatMap((x) => [x.name, x.detail]), ...(p.steps ?? []).map((x) => x.what), ...(p.still ?? []), ...(p.services ?? []), ...(p.team ?? []).map((x) => x.title), p.quote2?.text, p.quote2?.title].filter((x): x is string => !!x) : []);
+const pageWords = (p: CaseStudy | undefined): string[] => (p ? [p.does, p.head, p.now, ...(p.wrong ?? []), ...(p.did ?? []), ...(p.nums ?? []).flatMap((n) => [n.k, n.before, n.after, n.change]), p.chart?.label, ...(p.chart?.keys ?? []), ...(p.chart?.points ?? []).flatMap((x) => [x.l, x.t]), ...(p.owned ?? []).flatMap((x) => [x.name, x.detail]), ...(p.steps ?? []).map((x) => x.what), ...(p.still ?? []), ...(p.services ?? []), ...(p.team ?? []).map((x) => x.title), p.quote2?.text, p.quote2?.title].filter((x): x is string => !!x) : []);
 function pageAs(p: CaseStudy, t: (x: string) => string, off: (name: string) => boolean): CaseStudy {
   const put = (k: "does" | "head" | "now") => (p[k] === undefined ? {} : { [k]: t(p[k]!) });
   return {
@@ -32,8 +33,8 @@ function pageAs(p: CaseStudy, t: (x: string) => string, off: (name: string) => b
     ...put("now"),
     ...(p.wrong ? { wrong: p.wrong.map(t) } : {}),
     ...(p.did ? { did: p.did.map(t) } : {}),
-    ...(p.nums ? { nums: p.nums.map((n) => ({ ...n, k: t(n.k), ...(n.change ? { change: t(n.change) } : {}) })) } : {}),
-    ...(p.chart ? { chart: { ...p.chart, label: t(p.chart.label), ...(p.chart.keys ? { keys: p.chart.keys.map(t) as [string, string] } : {}) } } : {}),
+    ...(p.nums ? { nums: p.nums.map((n) => ({ ...n, k: t(n.k), before: t(n.before), after: t(n.after), ...(n.change ? { change: t(n.change) } : {}) })) } : {}),
+    ...(p.chart ? { chart: { ...p.chart, label: t(p.chart.label), points: p.chart.points.map((x) => ({ ...x, l: t(x.l), t: t(x.t) })), ...(p.chart.keys ? { keys: p.chart.keys.map(t) as [string, string] } : {}) } } : {}),
     ...(p.owned ? { owned: p.owned.map((x) => ({ name: t(x.name), detail: t(x.detail) })) } : {}),
     ...(p.steps ? { steps: p.steps.map((x) => ({ ...x, what: t(x.what) })) } : {}),
     ...(p.still ? { still: p.still.map(t) } : {}),
@@ -110,8 +111,8 @@ export function asPrinted(seed: Seed, s: State, c: EvidenceCase): EvidenceCase {
 const byTitle = (x: string) => x.replace(/\(someone there, (?:the )?([^()]+)\)/gi, "(The $1)");
 
 /** A two-page case study's block in Proof, with the names taken off; a quote's name alone is nobody. */
-const blockAs = (p: PaperBlockData, t: (x: string) => string): PaperBlockData => ({ ...p, role: t(p.role), head: t(p.head), nums: p.nums.map((n) => ({ ...n, k: t(n.k) })), quote: p.quote ? { text: t(p.quote.text), by: t(p.quote.by).replace(/^someone there(?:, (?:the )?(.+))?$/i, (_m, x: string | undefined) => (x ? `The ${x}` : "")) } : null });
-const blockWords = (p: PaperBlockData | undefined) => (p ? [p.role, p.head, ...p.nums.map((n) => n.k), ...(p.quote ? [p.quote.text, p.quote.by] : [])] : []);
+const blockAs = (p: PaperBlockData, t: (x: string) => string): PaperBlockData => ({ ...p, role: t(p.role), head: t(p.head), nums: p.nums.map((n) => everyText(n, t)), quote: p.quote ? { text: t(p.quote.text), by: t(p.quote.by).replace(/^someone there(?:, (?:the )?(.+))?$/i, (_m, x: string | undefined) => (x ? `The ${x}` : "")) } : null });
+const blockWords = (p: PaperBlockData | undefined) => (p ? [p.role, p.head, ...p.nums.flatMap((n) => [n.k, n.before, n.after, n.change ?? ""]), ...(p.quote ? [p.quote.text, p.quote.by] : [])] : []);
 
 type Client = { companyId?: string | null; name?: string; site?: string };
 

@@ -33,8 +33,8 @@ export function clientSpellings(name?: string, site?: string): string[] {
   for (const w of n.replace(/^the\s+/i, "").replace(LEGAL, "").split(/[\s,&/+-]+/)) if (w.length >= 4 && /^[A-Z0-9]/.test(w) && !GENERIC.has(w.toLowerCase())) out.add(w);
   return [...out].filter((x) => x.length >= 3).sort((a, b) => b.length - a.length);
 }
-/** A text with every spelling of the client replaced by "the client". */
-export function scrubClient(text: string, spellings: string[]): string {
+/** A text with every spelling of the client replaced by "the client". `as`: "a client", on a page about somebody else. */
+export function scrubClient(text: string, spellings: string[], as: "the client" | "a client" = "the client"): string {
   let t = String(text ?? "");
   // "Northwind Clinics: sales off the founder's desk" reads "Sales off the founder's desk", not "The client: ...".
   for (const s of spellings) {
@@ -45,8 +45,15 @@ export function scrubClient(text: string, spellings: string[]): string {
       break;
     }
   }
-  for (const s of spellings) t = t.replace(new RegExp(`(^|[^A-Za-z0-9])${esc(s)}(?=$|[^A-Za-z0-9])`, "gi"), (_m, pre: string) => `${pre}the client`);
+  for (const s of spellings) t = t.replace(new RegExp(`(^|[^A-Za-z0-9])${esc(s)}(?=$|[^A-Za-z0-9])`, "gi"), (_m, pre: string) => `${pre}${as}`);
   // "the client's" stays; a sentence that now starts with "the client" starts with a capital.
-  return t.replace(/(^|[.!?]\s+)the client/g, (_m, pre: string) => `${pre}The client`);
+  return t.replace(as === "a client" ? /(^|[.!?]\s+)a client/g : /(^|[.!?]\s+)the client/g, (_m, pre: string) => `${pre}${as === "a client" ? "A client" : "The client"}`);
 }
 
+/** Every text in a value goes through `t`, however deep, but under these keys: a part added to a page later is cleaned without anyone remembering to. */
+export function everyText<V>(v: V, t: (x: string) => string, but: readonly string[] = []): V {
+  if (typeof v === "string") return t(v) as V;
+  if (Array.isArray(v)) return v.map((x) => everyText(x, t)) as V;
+  if (!v || typeof v !== "object") return v;
+  return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, but.includes(k) ? x : everyText(x, t)])) as V;
+}

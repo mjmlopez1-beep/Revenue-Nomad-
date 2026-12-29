@@ -1,20 +1,21 @@
 "use client";
 
 /**
- * Who's looking on Home (RN_LOOK_HOME; which card is the server's, lib/visitors/home.ts). `HomeLead`: someone sent the form on the member's
- * page, above everything until they reply or open the deal. `HomeCard`: one card at most, between Today and Your targets.
+ * Who's looking on Home (RN_LOOK_HOME; what each says is the server's, lib/visitors/home.ts, and which one shows is slot.ts). `HomeLead`: someone sent the form on the member's
+ * page, above everything until they reply or open the deal. It says what their list of leads says (evidence/proof/Leads.tsx). `HomeCard`: one card at most, between Today and Your targets.
  */
 import { useState, type ReactNode } from "react";
 import { useToast } from "../../../ui/shared";
 import { SlackMark } from "../../../ui/ServiceIcon";
 import { shortDay } from "@/lib/pipeline";
-import { firstWord, replyHref, roleAt, type Offer } from "@/lib/visitors/lead";
+import type { Offer } from "@/lib/visitors/asks";
+import { firstWord, replyHref, roleAt } from "@/lib/visitors/lead";
 import { FITS_WORDS, homeWords, howLong, kindWords, sizePlace } from "@/lib/visitors/words";
-import type { HomeCounts } from "@/lib/visitors/home";
+import type { HomeCardData, HomeCounts } from "@/lib/visitors/home";
 import type { LookingRow } from "@/lib/visitors/read";
 import { openPlans } from "../../Billing";
 import { openEvidence } from "../../evidence/open";
-import { usePipeline } from "../../pipelineStore";
+import { loadPipeline, usePipeline } from "../../pipelineStore";
 import { useApp } from "../../shell/pages";
 import { askLookSetup, setCrystalView, setLookView } from "../crystalView";
 import { setDealFocus } from "../dealFocus";
@@ -24,7 +25,9 @@ import { FromVisit } from "../LookNote";
 import { Logo, nameOf } from "../Looking";
 import { useNextStep } from "../NextStep";
 import { Av } from "../parts";
+import * as proof from "../work/evidence/proof/api";
 import type { HomeNews } from "./homeNew";
+import { Mark, type MadeUp } from "./stepPics";
 import "../looking.css";
 import "./homeCard.css";
 
@@ -46,22 +49,38 @@ function whenWords(at: string): string {
 }
 export function HomeLead({ v }: { v: HomeNews }) {
   const c = useApp();
+  const toast = useToast();
   const [gone, setGone] = useState<string | null>(null);
-  const l = v.next.lead;
-  if (!l || gone === l.id) return null;
+  const [busy, setBusy] = useState(false);
+  /** The same lead after Undo. */
+  const [now, setNow] = useState<proof.LeadView | null>(null);
+  const sent = v.next.lead;
+  if (!sent || gone === sent.id) return null;
+  const l = now?.id === sent.id ? now : sent;
+  const deal = l.deal;
   const first = firstWord(l.name);
   const role = roleAt(l);
   // Answered is saved at once. The card goes when the member is back from their email.
   const done = () => void c.act({ type: "settings", leadDone: l.id }, { quiet: true, silentError: true });
+  const undo = async () => {
+    setBusy(true);
+    const r = await proof.leadUndo(l.id);
+    setBusy(false);
+    if (proof.failed(r)) return toast(r.error, true);
+    setNow(r.leads.find((x) => x.id === l.id) ?? null);
+    toast(deal!.was ? `${l.company!.name} is back at ${deal!.was}` : `${l.company!.name} is off your pipeline`, false, { only: true });
+    void loadPipeline(true);
+  };
   return (
     <section className="hc hc-lead" aria-labelledby="hc-lead-h" data-home-lead={l.id}>
       <div className="hc-l">
-        <span className="hc-tab">New lead</span>
+        <span className="hc-tab">{sent.waiting > 1 ? `${sent.waiting} new leads` : "New lead"}</span>
         <h2 id="hc-lead-h">{l.name} wants to talk to you.</h2>
         <div className="hc-who">
           <Av name={l.name} s={52} />
           <span>
             <b>{role || l.email}</b>
+            {l.company?.locked ? <small data-lead-locked>Company record locked</small> : null}
             <small>{whenWords(l.at)}</small>
           </span>
         </div>
@@ -70,14 +89,19 @@ export function HomeLead({ v }: { v: HomeNews }) {
           <a className="m-btn m-btn-primary" href={replyHref(l, c.me.name)} onClick={() => (done(), setTimeout(() => setGone(l.id), 400))} data-lead-reply>
             Reply to {first}
           </a>
-          {l.entry ? (
-            <button type="button" className="m-btn m-btn-secondary" onClick={() => (done(), setDealFocus(l.entry!), c.openPage("pipeline"))} data-lead-deal>
+          {deal ? (
+            <button type="button" className="m-btn m-btn-secondary" onClick={() => (done(), setDealFocus(deal.id), c.openPage("pipeline"))} data-lead-deal>
               Open the deal
             </button>
           ) : null}
         </div>
+        {sent.waiting > 1 ? (
+          <a className="hc-all" href="/?p=evidence&lead=1" data-lead-all>
+            See all leads
+          </a>
+        ) : null}
       </div>
-      {l.reads.length || l.entry ? (
+      {l.reads.length || deal?.moved ? (
         <div className="hc-p">
           {l.reads.length ? (
             <>
@@ -92,10 +116,13 @@ export function HomeLead({ v }: { v: HomeNews }) {
               </ul>
             </>
           ) : null}
-          {l.entry ? (
+          {deal?.moved ? (
             <p className="hc-moved">
               <Ic n="check" />
-              Moved to Replied in Pipeline
+              <span>{deal.was ? "Moved to Replied in Pipeline" : "Added to Pipeline at Replied"}</span>
+              <button type="button" disabled={busy} onClick={() => void undo()} data-lead-undo>
+                Undo
+              </button>
             </p>
           ) : null}
         </div>
@@ -148,16 +175,15 @@ function Counts({ x, low = false }: { x: HomeCounts; low?: boolean }) {
   );
 }
 
-/* ---------- the example ---------- */
+/* ---------- the picture on an ask ---------- */
 
-const EX = [
-  { name: "Birchwell Software", kind: "Software company", site: "birchwell.example", line: "Read your pricing", when: "Today", fits: false },
-  { name: "Dunmere Freight", kind: "Freight company", site: "dunmere.example", line: FITS_WORDS, when: "About page", fits: true },
+const EX: { name: MadeUp; kind: string; line: string; when: string; fits: boolean }[] = [
+  { name: "Birchwell Software", kind: "Software company", line: "Read your pricing", when: "Today", fits: false },
+  { name: "Dunmere Freight", kind: "Freight company", line: FITS_WORDS, when: "About page", fits: true },
 ];
 function Example({ free }: { free: boolean }) {
   return (
-    <div className="hc-ex" aria-label="Example">
-      <span className="hc-extab">Example</span>
+    <div className="hc-ex">
       <ul className="hc-float">
         {EX.map((x) => (
           <li key={x.name}>
@@ -166,9 +192,7 @@ function Example({ free }: { free: boolean }) {
                 <Ic n="lock" />
               </span>
             ) : (
-              <span className={`hc-mark ${x.fits ? "b" : "a"}`} aria-hidden>
-                {x.name[0]}
-              </span>
+              <Mark n={x.name} s={36} />
             )}
             <span>
               <b>{free ? x.kind : x.name}</b>
@@ -191,20 +215,13 @@ function Example({ free }: { free: boolean }) {
 
 /* ---------- the one card ---------- */
 
-export function HomeCard({ v }: { v: HomeNews }) {
+export function HomeCard({ v, card, notNow }: { v: HomeNews; /** What slot.ts picked. */ card: HomeCardData; notNow: (id: Offer) => void }) {
   const c = useApp();
   const toast = useToast();
-  const [gone, setGone] = useState(false);
-  const { card, counts } = v.next;
-  if (!card || gone) return null;
+  const { counts } = v.next;
   const free = v.plan?.name === "free";
   const see = () => (setCrystalView("looking"), setLookView("30"), c.openPage("radar"));
   const setUp = () => (askLookSetup(), setCrystalView("looking"), c.openPage("radar"));
-  const notNow = (id: Offer) => {
-    const say = (on: boolean) => c.act({ type: "settings", lookOffer: { id, on } }, { quiet: true });
-    setGone(true);
-    void say(true).then((r) => (r.ok ? toast("Merlin will offer it again in 30 days.", false, { action: { label: "Undo", onClick: () => (setGone(false), void say(false)) } }) : setGone(false)));
-  };
   const Not = ({ id, quiet = false }: { id: Offer; quiet?: boolean }) => (
     <button type="button" className={quiet ? "dl-link" : "m-btn m-btn-secondary"} onClick={() => notNow(id)} data-home-notnow>
       Not now

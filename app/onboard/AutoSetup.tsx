@@ -53,6 +53,7 @@ import { BEFORE_FULL_SAY, BEFORE_MAX, beforeOrder, tapBefore } from "./firstView
 import { localCountry, type OnboardingProps } from "./types";
 import { SetupBar } from "@/app/post/ui3/PathBar";
 import { PATH_OF } from "@/app/post/journey";
+import { KEPT_KEY } from "./kept";
 import { AskPaste, CheckFoot, ChooseBuild, EMPTY_IDEAL, IdealForm, type IdealValue } from "./AskApp";
 import { pastedProfile, type PasteField } from "@/lib/icpPaste";
 import { targetFits } from "@/lib/marketFunnel";
@@ -115,7 +116,7 @@ interface FromFile {
 }
 /** Clients typed beside the files. */
 const DRIVE_TYPED = 8;
-const KEY = "tp_auto";
+const KEY = KEPT_KEY;
 /** The set-up screen a history entry holds, and how many set-up entries sit above the start's. */
 const AS_PHASE = "asPhase";
 const AS_DEPTH = "asDepth";

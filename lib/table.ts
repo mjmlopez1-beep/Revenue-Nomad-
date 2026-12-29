@@ -280,8 +280,10 @@ import { deriveRec } from "./viewWire";
 import { keepsakesOn, ownShelf, seeKeepsakes, type KeepsakesState, type RepRec } from "./keepsakes/compute";
 import { parseOperatorId, repSyncOn } from "./keepsakes/reputation";
 import { rnLinkOn } from "./rnlink/client";
+import { homeNo } from "./gdrive/types";
 import { driveFor } from "./gdrive/who";
-import { doneLead, isOffer } from "./visitors/lead";
+import { asksOf, awayOf, isOffer } from "./visitors/asks";
+import { doneLead } from "./visitors/lead";
 import { LOOK_LATER_DAYS, lookHomeOn, look2On, lookingOpen, visitorsOn, visitorsSeen } from "./visitors/env";
 import { signInOnly } from "./rnlink/signin";
 import { landingOn, leadLandingOn } from "./landing";
@@ -10897,6 +10899,7 @@ async function fullView(
       // The test of the second reader (RN_SELLS2_TEST): its card on the Data page.
       ...(sells2TestOn() && isAdmin(me) ? { sellsTest: true as const } : {}),
       ...(visitorsOn() && isAdmin(me) ? { visitorsAdmin: true as const } : {}),
+      ...(lookHomeOn() ? { asks: asksOf(awayOf(prof, nowMs), nowMs, zoneOf(s, me.id)) } : {}),
       ...(visitorsSeen(s) && (isAdmin(me) || lookingOpen(s.rnlink?.[me.id], rnLinkOn())) ? { visitors: true as const, ...(look2On() ? { look2: { later: !!prof.lookLater && nowMs - Date.parse(prof.lookLater) < LOOK_LATER_DAYS * 86_400_000, ...(lookHomeOn() ? { home: true as const } : {}) } } : {}) } : {}),
       // "Coming soon" (RN_SOON, lib/soon.ts): left out when nothing is soon for them (always for an admin).
       ...((keys) => (keys.length ? { soon: { keys, kept: { proposals: (s.proposals ?? []).filter((p) => p.memberId === me.id).length, contracts: (s.documents ?? []).filter((d) => d.memberId === me.id).length, evidence: (s.evidence?.[me.id] ?? []).length }, beta: betaListOf(s, me.id) } } : {}))(soonOf(me.email)),
@@ -15309,9 +15312,10 @@ export async function perform(
           if (lookHomeOn() && a.lookOffer && isOffer(a.lookOffer.id)) {
             const p = (s.profiles[me.id] ??= {});
             const { id, on } = a.lookOffer;
-            const { [id]: _was, ...rest } = p.lookOffers ?? {};
+            const { [id]: was, ...rest } = p.lookOffers ?? {};
             p.lookOffers = on === true ? { ...rest, [id]: now } : rest;
-            return { message: on === true ? `Merlin will offer it again in ${LOOK_LATER_DAYS} days.` : "It's back." };
+            if (id === "drive" && driveFor(s, me.id, isOwner(me), Date.parse(now))) homeNo(s, me.id, on === true, now, was);
+            return { message: on === true ? "That card is off Home." : "It's back." };
           }
           if (lookHomeOn() && typeof a.leadDone === "string") {
             doneLead(s, me.id, a.leadDone, now);
@@ -16234,6 +16238,18 @@ function giftCompany(g: Graph, s: State, tracks: Tracks, memberId: string, compa
   }
 }
 
+/**
+ * A lead from the member's own public page (lib/proof/leads.ts), in the trial: its company opens as their tap would open it, one of the
+ * day's TRIAL_OPENS_DAILY, while more than TRIAL_OPENS_KEPT are left, so a flood of messages never takes the day's opens. Nothing on Free.
+ */
+const TRIAL_OPENS_KEPT = 30;
+function trialLead(s: State, memberId: string, companyId: string, nowMs: number): void {
+  if (accessFor(s, memberId, nowMs) !== "trial" || trialOpened(s, memberId, companyId) || trialOpensLeft(s, memberId, nowMs) <= TRIAL_OPENS_KEPT) return;
+  const at = new Date(nowMs).toISOString();
+  s.ledger.push({ memberId, delta: 0, reason: "unlock", ref: fkey(companyId, "identity"), at, why: "plan" });
+  ((s.planOpens ??= {})[memberId] ??= {})[companyId] = at;
+}
+
 /* ---------- the ideal client that learns (lib/idealClient.ts) ---------- */
 
 /** A company's facts as the ideal client's criteria read them: what is on file today. */
@@ -16686,7 +16702,7 @@ export const tableInternals = {
   graphSteps: viewGraphSteps,
   // The company behind a public id: its own, or its seat's or person's. Null: none.
   companyOf: (g: Graph, pub: string): string | null => companyIndex(g).get(pub) ?? null,
-  pauseFor, signedIn, isSystem, valueOf, live, cellOf, identityHidden, tracksOf, pubId, pubIndexOf, inboxKey, firstName, ID_KEY,
+  pauseFor, signedIn, isSystem, trialLead, valueOf, live, cellOf, identityHidden, tracksOf, pubId, pubIndexOf, inboxKey, firstName, ID_KEY,
   // What every table reads first on a served state (its graph, facts by record, members, fractionals...), worked out in steps and kept.
   prepare: (seed: Seed, s: State): Promise<void> | void => prepare(seed, s),
   // Your network's "Your seat" card: who is already on file at the member's own seat company; the seat a seat guess's Confirm claims.

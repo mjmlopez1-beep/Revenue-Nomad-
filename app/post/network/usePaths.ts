@@ -197,17 +197,17 @@ export function loadKnown(force = false): Promise<void> {
 }
 
 /** Everyone the member knows at companies on Merlin, merged across their own sources; null while loading or with ways in off (`off`). */
-export function useKnown(): KnownSnap {
+export function useKnown(on = true): KnownSnap {
   const [s, setS] = useState<KnownSnap>(ksnap);
   useEffect(() => {
     ksubs.add(setS);
     // What arrived between the first render and this subscription.
     setS(ksnap);
-    if (!ksnap.known && !kloading && !ksnap.off) void loadKnown();
+    if (on && !ksnap.known && !kloading && !ksnap.off) void loadKnown();
     return () => {
       ksubs.delete(setS);
     };
-  }, []);
+  }, [on]);
   return s;
 }
 

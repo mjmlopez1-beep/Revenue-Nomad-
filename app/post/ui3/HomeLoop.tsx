@@ -279,7 +279,7 @@ function Picks({ day, n }: { day: HomeDay; n: number }) {
     <section className="dl-cb" aria-labelledby="dl-picks" data-day-picks={day.picks.length}>
       <div className="dl-line">
         <Head n={n} tab="Crystal Ball" cls="gold" id="dl-picks">
-          Who to target today, and why.
+          Your top signals
         </Head>
         {signalsButton(day.market) ? (
           <button type="button" className="dl-link" data-market-all onClick={signals}>

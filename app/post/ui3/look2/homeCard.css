@@ -25,9 +25,8 @@
 .ui3 .hc-bars i.co { background: #17805a; }
 .ui3 .hc-ax { display: flex; justify-content: space-between; margin-top: 7px; font: 500 var(--m-fs-14)/1.3 var(--m-f-text); color: #4e5f58; }
 
-.ui3 .hc.ex .hc-p { padding: 40px 28px 28px; }
+.ui3 .hc.ex .hc-p { padding: 28px; }
 .ui3 .hc-ex { display: flex; flex-direction: column; gap: 12px; }
-.ui3 .hc-extab { position: absolute; top: 0; right: 0; padding: 7px 13px; border-radius: 0 0 0 12px; background: var(--m-forest); color: #fff; font: 600 var(--m-fs-12)/1.3 var(--m-f-text); }
 .ui3 .hc-float { margin: 0; padding: 0; list-style: none; border-radius: 14px; background: #fff; box-shadow: 0 10px 26px rgb(16 48 36 / 12%); }
 .ui3 .hc-float li { display: flex; align-items: center; gap: 13px; padding: 11px 16px; }
 .ui3 .hc-float li + li { border-top: 1px solid var(--m-line); }
@@ -35,8 +34,6 @@
 .ui3 .hc-float b { font: 700 var(--m-fs-14)/1.3 var(--m-f-text); color: var(--m-ink); text-wrap: balance; }
 .ui3 .hc-float small, .ui3 .hc-float em { font: 500 var(--m-fs-14)/1.3 var(--m-f-text); color: #465850; }
 .ui3 .hc-float em { margin-left: auto; white-space: nowrap; }
-.ui3 .hc-mark { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 9px; color: #fff; font: 800 var(--m-fs-16)/1 var(--m-f-display); background: #1d3fae; }
-.ui3 .hc-mark.b { background: #15263f; color: #ffcf33; }
 .ui3 .hc-slack { display: flex; gap: 14px; padding: 14px 16px; }
 .ui3 .hc-slack svg { flex: none; }
 
@@ -67,6 +64,10 @@
 .ui3 .hc-reads span { min-width: 0; overflow-wrap: anywhere; }
 .ui3 .hc-reads small { flex: none; font: 500 var(--m-fs-16)/1.3 var(--m-f-text); color: #465850; }
 .ui3 .hc .hc-moved { display: flex; align-items: center; gap: 9px; margin-top: 16px; padding: 12px 15px; border-radius: 12px; background: #fff; color: var(--m-ink); font: 600 var(--m-fs-14)/1.3 var(--m-f-text); }
+.ui3 .hc-moved span { flex: 1; min-width: 0; }
+.ui3 .hc-moved button, .ui3 .hc-all { border: 0; background: none; color: var(--m-ink); font: 600 var(--m-fs-14)/1.3 var(--m-f-text); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.ui3 .hc-moved button { flex: none; min-height: 44px; margin: -12px -8px -12px 0; padding: 0 8px; }
+.ui3 .hc-all { align-self: flex-start; padding: 12px 0; }
 .ui3 .hc-moved svg { flex: none; width: 17px; height: 17px; }
 
 @media (max-width: 900px) {
@@ -77,7 +78,7 @@
 @media (max-width: 640px) {
   .ui3 .hc-l { padding: 18px 16px; gap: 10px; }
   .ui3 .hc-p { padding: 18px 16px; }
-  .ui3 .hc.ex .hc-p { padding: 40px 16px 18px; }
+  .ui3 .hc.ex .hc-p { padding: 18px 16px; }
   .ui3 .hc.page .hc-p { padding: 18px 16px 0; }
   .ui3 .hc h2 { font-size: var(--m-fs-20); line-height: 1.25; }
   .ui3 .hc-lead h2 { font-size: var(--m-fs-28); line-height: 1.15; }
