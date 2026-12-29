@@ -11,6 +11,7 @@
 import type { FractionalRec, Me } from "@/lib/tableTypes";
 import { COMPANY_PRICE, RATES_PRO, RN_EMPLOYEES, RN_REVENUE } from "@/lib/tableFields";
 import { bandWords } from "@/lib/ask";
+import { NO_LINK } from "@/lib/noLink";
 import {
   EMPTY_FILTERS, ENDED_WINDOWS, FIT_STEPS, LIST_OPTIONS, SIGNAL_LABEL, TOGGLE_LABEL, absolutePlace, applyFilters, criteriaOf, endedLabel, endedTest, fitsIcp, icpEmpty, icpMatch, withIcpSpelled,
   isFirm, isOpenRole, known, listedDays,
@@ -450,7 +451,7 @@ export function previewRow(kind: FindKind, r: Row, me: Me, like?: { why: string;
     const role = shown(e.cells.role) ?? (fn ? `Fractional ${fn} leader` : "Fractional seat");
     if (kind === "roles") {
       const days = listedDays(e);
-      const posting = r.i.c.hidden ? "Opens with the company" : known(e.cells.posting) ? (shown(e.cells.posting) ? "On file" : "Opens for 1 credit") : "No posting on file";
+      const posting = r.i.c.hidden && !e.noLink ? "Opens with the company" : known(e.cells.posting) ? (shown(e.cells.posting) ? "On file" : "Opens for 1 credit") : e.noLink ? NO_LINK : "No posting on file";
       return {
         key: r.key,
         companyId: r.i.c.id,

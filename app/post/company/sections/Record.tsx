@@ -347,7 +347,7 @@ export function PeopleSection({ i, title }: { i: CoInfo; title?: ReactNode }) {
 
 /** Where the seats came from, as the record's last line reads them ("From job postings and what members added"). */
 export function sourcesOf(i: CoInfo): string[] {
-  return [...new Set(i.engs.map((e) => SOURCE_SAY[e.source] ?? (SOURCE_LABEL[e.source] ?? e.source).toLowerCase()))];
+  return [...new Set(i.engs.map((e) => (e.noLink ? "job listings" : undefined) ?? SOURCE_SAY[e.source] ?? (SOURCE_LABEL[e.source] ?? e.source).toLowerCase()))];
 }
 
 /** The record's last line: where its facts came from, when it changed, and how many facts are on file. */

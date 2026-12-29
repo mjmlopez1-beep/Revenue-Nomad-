@@ -26,6 +26,15 @@ export interface ScanRole {
   source: string;
   /** Every source that gave it, `source` included, when there is more than one. On the server only: no page or answer names them. */
   sources?: string[];
+  /** An older posting found by a first or late look back: listed like any open role, never announced as new. */
+  backlog?: true;
+  /**
+   * It has no link to show (`url` is empty): where it was found. On the server only. It tells copies of one role apart; it is
+   * never shown, named, opened or read (lib/noLink.ts).
+   */
+  hiddenUrl?: string;
+  /** With `hiddenUrl` and no link: when its supplier last said it is open. */
+  confirmedAt?: string;
   /** ISO date the posting went up, when known. */
   postedAt: string | null;
   /** Rate as posted ("$150/hr", "$8k/mo"), when stated. */
@@ -228,6 +237,8 @@ export interface DigestRole {
   /** The open role's title (free while it is open), with the company's name and site taken out. */
   title: string;
   function: string | null;
+  /** "through a recruiter, for a client" (lib/oppKind.ts throughWords): the lister's own industry, size and region are then left out. */
+  through?: string;
   industry: string | null;
   employees: string | null;
   /** The HQ's region and country ("Texas, US"), never the city. Null when not on file. */

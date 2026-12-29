@@ -18,6 +18,8 @@ export interface RoleSource {
   /** The posting's link, and every other link the role was listed under. */
   url?: string | null;
   urls?: readonly (string | null | undefined)[] | null;
+  /** Where it was found, when Merlin has no link to share for it (lib/noLink.ts). */
+  hiddenUrl?: string | null;
   /** The company's own website. */
   site?: string | null;
 }
@@ -82,7 +84,9 @@ function linkCleared(url: string, site: string | null | undefined): boolean {
  * listed under: a role also listed on a board that is not cleared may hold that board's title, rate or hours. With no source said, the links decide.
  */
 export function sourceCleared(role: RoleSource): boolean {
-  const links = [role.url, ...(role.urls ?? [])].map((u) => String(u ?? "").trim()).filter(Boolean);
+  // No link to share: never cleared, whichever source or supplier listed it (owner, Dec 28, 2026).
+  if (String(role.hiddenUrl ?? "").trim() && !String(role.url ?? "").trim()) return false;
+  const links = [role.url, role.hiddenUrl, ...(role.urls ?? [])].map((u) => String(u ?? "").trim()).filter(Boolean);
   const said = [role.source, ...(role.sources ?? [])].map((x) => String(x ?? "").trim().toLowerCase().replace(/^careers:/, "")).filter((x) => x && x !== "seed");
   if (said.some((name) => !BOARDS.some((b) => b.source === name) && !Object.hasOwn(FEEDS, name))) return false;
   if (!said.length && !links.length) return false;

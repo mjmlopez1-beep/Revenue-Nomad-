@@ -58,6 +58,22 @@ export interface ScanRawJob extends RawJob {
   functionHint?: string;
   /** The board's own employment type for the listing ("Part-time", "Contract", "freelance, part-time"). */
   employment?: string;
+  /** Its source knows the poster is a recruiter or staffing firm. */
+  recruiter?: boolean;
+  /** The hire works for the poster's clients, and why (lib/scan/wide.ts benchCue): kept under the poster as a firm's listing. */
+  bench?: string;
+  /** The recruiter's posting is for one seat at one employer, and what says so (lib/scan/wide.ts clientCue). */
+  via?: string;
+  /** Filed under the function its title or `functionHint` names, never one its text mentions (the wide searches). */
+  functionByTitle?: boolean;
+  /** The function, where the title borrows another's word (lib/scan/wide.ts booksTitle). */
+  functionIs?: string;
+  /** Found by a first or late look back, not new this week (ScanRole.backlog). */
+  backlog?: boolean;
+  /** `url` is empty and this is where it was found: never shown, never opened (ScanRole.hiddenUrl). */
+  hiddenUrl?: string;
+  /** When its supplier last said it is open (ScanRole.confirmedAt). */
+  confirmedAt?: string;
 }
 
 export interface ScanSource {
@@ -338,6 +354,7 @@ export function screenJob(
 
   // And in a GTM function: the title names one, or the posting talks about one and the title is not a seat outside GTM.
   const tags = scoreJob(raw);
+  const fnTags = raw.functionByTitle ? { functions: [] } : tags;
   // A Director-and-above seat outside GTM (Fractional CFO, Interim Head of People) is welcome too:
   // the owner opened the table to every function at that level.
   // So is a fractional or interim leader's seat with no such level ("Fractional Finance", or "Finance" on a fractional board).
@@ -347,7 +364,7 @@ export function screenJob(
   if (!gtmByTitle(rawTitle) && !senior && tags.functions.length === 0) return { skip: "bar" };
   if (!gtmByTitle(rawTitle) && !senior && NON_GTM_TITLE.test(rawTitle)) return { skip: "not-gtm" };
   // Outside GTM, only a leader's seat (lib/seniority.ts, the bar "hiring now" uses too).
-  if (!keepsNonGtm(rawTitle, roleFunction(rawTitle, tags, raw.functionHint), type)) return { skip: "seniority" };
+  if (!keepsNonGtm(rawTitle, roleFunction(rawTitle, fnTags, raw.functionHint), type)) return { skip: "seniority" };
 
   const hours = roleHours(raw, tags);
   const rate = roleRate(raw, tags, text);
@@ -374,13 +391,15 @@ export function screenJob(
   if (title.length < 3 || key.endsWith("::")) return { skip: "title" };
 
   // Who posted it and what it is (lib/oppKind.ts): a talent network's evergreen call is kept, with its kind, never counted as a client hiring.
-  const opp = classifyListing({ company, domain, title: rawTitle, text: body, type, employment: raw.employment ?? null, intermediary: poster === "intermediary" });
+  const opp = classifyListing({ company, domain, title: rawTitle, text: body, type, employment: raw.employment ?? null, intermediary: poster === "intermediary" || !!raw.recruiter });
+  if (raw.bench && opp.kind === "direct") Object.assign(opp, { kind: "firm", poster: "firm", why: raw.bench });
+  if (raw.via && (opp.kind === "staffing" || opp.kind === "direct")) Object.assign(opp, { kind: "via", why: raw.via });
   const role: ScanRole = {
     key,
     company,
     domain,
     title,
-    function: roleFunction(title, tags, raw.functionHint),
+    function: raw.functionIs ?? roleFunction(title, fnTags, raw.functionHint),
     type,
     url: raw.url,
     source: raw.source,
@@ -389,6 +408,8 @@ export function screenJob(
     hoursPerWeek: typeof hours === "number" ? hours : null,
     ...(hours === "open" ? { hoursOpen: true as const } : {}),
     ...(opp.kind !== "direct" ? { kind: opp.kind, poster: opp.poster, kindWhy: opp.why } : {}),
+    ...(raw.backlog ? { backlog: true as const } : {}),
+    ...(raw.hiddenUrl && !raw.url ? { hiddenUrl: raw.hiddenUrl, ...(raw.confirmedAt ? { confirmedAt: raw.confirmedAt } : {}) } : {}),
   };
   return unsure ? { skip: "company", unsure: role } : { role };
 }
@@ -480,11 +501,15 @@ export function dedupeRoles(roles: ScanRole[]): ScanRole[] {
     }
     const sources = [...new Set(group.flatMap((r) => [r.source, ...(r.sources ?? [])]))];
     if (sources.length > 1) merged.sources = sources;
+    if (merged.backlog && group.some((r) => !r.backlog)) delete merged.backlog;
     const links = linksOf(group);
-    if (links.length > 1) {
-      merged.urls = links;
-      merged.url = bestPosting([best.url, ...links], merged.domain) ?? best.url;
-    }
+    if (links.length > 1) merged.urls = links;
+    if (links.length > 1 || !best.url) merged.url = bestPosting([best.url, ...links], merged.domain) ?? best.url;
+    // One copy has no link to show: its address still tells the copies apart, and the link of any other is the role's.
+    const hidden = group.find((r) => r.hiddenUrl);
+    if (hidden) merged.hiddenUrl = hidden.hiddenUrl;
+    // Any copy with a link is listed today, so that is the word on whether it is open.
+    if (merged.url) delete merged.confirmedAt;
     return merged;
   });
 }
@@ -587,12 +612,12 @@ export async function collectOpenRoles(
       if (out.role) {
         kept.push(out.role);
         matched++;
-      } else if ((out.skip === "company" || (out.skip === "stale" && raw.fractionalBoard)) && raw.url) {
+      } else if ((out.skip === "company" || (out.skip === "stale" && raw.fractionalBoard)) && (raw.url || raw.hiddenUrl)) {
         // Listed today: a role on file under this link is still open, whatever the screen makes of the name now.
-        stillUp.push(String(raw.url));
+        stillUp.push(String(raw.url || raw.hiddenUrl));
         if (out.unsure) unsure.push(out.unsure);
       }
-      else if (out.skip === "full-time" && out.key) screenedOut.push({ key: out.key, url: String(raw.url ?? ""), source: String(raw.source || source) });
+      else if (out.skip === "full-time" && out.key) screenedOut.push({ key: out.key, url: String(raw.url || raw.hiddenUrl || ""), source: String(raw.source || source) });
     }
     results.push({ source, fetched: raws.length, matched });
   }

@@ -195,7 +195,7 @@ async function inProcess() {
   await S.saveStudy(V, { id, client: { seatId: lark.seatId }, quote: { text: "Vera gave Larkfield a sales team that runs without me.", by: "Marcus Bell", title: "CEO" } }, {}, NOW);
   await S.readyStudy(V, id, {}, NOW);
   r = await S.saveStudy(V, { client: { name: "Kestrel Bio" } }, {}, NOW);
-  check("a client Merlin has no record of is taken as typed, and kept private", r.c.clientName === "Kestrel Bio" && !json((await T.loadState()).companies ?? {}).includes("Kestrel"), r.c);
+  check("a client Merlin has no record of is taken as typed, and is not on Merlin before the case is finished", r.c.clientName === "Kestrel Bio" && !json((await T.loadState()).companies ?? {}).includes("Kestrel"), r.c);
   await S.removeStudy(V, r.id);
   // A quote from a Revenue Nomad review: only what is public there.
   const rv = (await S.saveStudy(V, { client: { name: "Harborline Data" }, quote: { text: "Vera fixed our forecast.", by: "Renee Oduya", title: "COO" } }, {}, NOW)).id;
@@ -217,6 +217,74 @@ async function inProcess() {
   await S.saveStudy(V, { id, notes: false }, {}, NOW);
   check("kept out of drafts when they say so", (await S.listCases(V, {}, NOW)).cases[0].c.page.notes === false);
   await S.saveStudy(V, { id, notes: true }, {}, NOW);
+
+  say("\n3b. A client typed here goes on Merlin");
+  const on = async (name: string) => (await T.loadState()).companies.filter((c) => c.name === name);
+  const siteOf = async (cid: string) => (await T.loadState()).values[`${cid}|website`] ?? Object.entries((await T.loadState()).values).find(([k]) => k.includes(cid) && k.includes("website"))?.[1];
+  const TOLD = { wrong: ["Leads got no reply"], did: ["Fixed the CRM"], now: "Every lead gets a reply" };
+  const typed = async (name: string, site?: string, t = V) => (await S.saveStudy(t, { client: { name, ...(site ? { site } : {}) }, ...TOLD }, {}, NOW)).id;
+  const drop = async (...ids: string[]) => { for (const x of ids) await S.removeStudy(V, x); };
+  const mb = await typed("Quillfern Press", "https://www.quillfern.example/about");
+  check("while the case waits for its check, nothing is added", !(await on("Quillfern Press")).length);
+  await S.readyStudy(V, mb, {}, NOW);
+  const co = await on("Quillfern Press");
+  check("finished, its client is a company with no author and only the day", co.length === 1 && co[0].by === T.UNNAMED_MEMBER && /T00:00:00\.000Z$/.test(co[0].at) && json(Object.keys(co[0]).sort()) === json(["at", "by", "id", "name"]), co);
+  const w = await siteOf(co[0].id);
+  check("  with its website, given by nobody", /quillfern\.example/.test(w?.value ?? "") && w?.by === T.UNNAMED_MEMBER && /T00:00:00\.000Z$/.test(w.at), w);
+  const raw = (await T.loadState()) as unknown as Record<string, unknown>;
+  const elsewhere = json({ ...raw, evidence: null, companies: (raw.companies as { id: string }[]).filter((c) => c.id !== co[0].id), values: Object.fromEntries(Object.entries(raw.values as object).filter(([k]) => !k.includes(co[0].id))) });
+  check("  no other fact, credit, seat or follow has its name or id, and the case itself does not hold the id", !elsewhere.includes("Quillfern Press") && !elsewhere.includes(co[0].id) && !json(raw.evidence).includes(co[0].id) && Object.keys(raw.values as object).filter((k) => k.includes(co[0].id)).length === 1, Object.entries({ ...raw, companies: null }).filter(([, x]) => json(x ?? null).includes("Quillfern Press") || json(x ?? null).includes(co[0].id)).map(([k, x]) => [k, json(x).slice(Math.max(0, json(x).search(/Quillfern Press/) - 80)).slice(0, 200)]));
+  for (const who of ["dana", "admin"]) {
+    const seen = (await T.buildView(tok(who), { fresh: true })) as unknown as { companies: { name: string }[] };
+    const theirs = seen.companies.filter((c) => c.name === "Quillfern Press");
+    const vera = json(theirs).includes("mem_vera") || json(theirs).includes("Vera Tran");
+    check(`  ${who === "admin" ? "an admin" : "another member"} is not told who typed it, nor when it was named`, !vera && !json(seen).includes(T.UNNAMED_MEMBER) && !json(seen).includes("caseNamed") && !json(seen).includes("Leads got no reply") && (who !== "admin" || theirs.length === 1), theirs);
+  }
+  check("  nor is anything of it in the log or the admin's export of members", !logged.some((x) => /quillfern/i.test(x)) && !json(await T.exportState()).includes("caseNamed"));
+  await T.tableInternals.mutate((s) => void (s.companies = s.companies.filter((c) => c.name !== "Quillfern Press")));
+  await S.saveStudy(V, { id: mb, headline: "Every lead gets a reply" }, {}, NOW);
+  check("  one that an admin took off is not put back by another change to the case", !(await on("Quillfern Press")).length);
+
+  const pc = await typed("Pinecrest Labs", "pinecrest.example");
+  await S.nameClient(V, pc, false, {}, NOW);
+  await S.readyStudy(V, pc, {}, NOW);
+  await S.saveStudy(V, { id: pc, client: { name: "Pinecrest Labs", site: "pinecrest-labs.example" } }, {}, NOW);
+  await E.saveCase(V, { id: pc, role: "Fractional VP Sales" } as never, {}, NOW);
+  check("with the client's name hidden, nothing is added", !(await on("Pinecrest Labs")).length && !json((await T.loadState()).values).includes("pinecrest"));
+  await S.nameClient(V, pc, true, {}, NOW);
+  check("  shown again, it is", (await on("Pinecrest Labs")).length === 1);
+  await S.nameClient(V, pc, false, {}, NOW);
+  await S.nameClient(V, pc, true, {}, NOW);
+  check("  once, however often it is hidden and shown", (await on("Pinecrest Labs")).length === 1);
+  await S.saveStudy(V, { id: pc, client: { name: "Kestrel Bio" } }, {}, NOW);
+  check("another client on a finished case is added too", (await on("Kestrel Bio")).length === 1 && !(await siteOf((await on("Kestrel Bio"))[0].id)));
+  for (const odd of ["Client A", "TBD"]) {
+    await S.saveStudy(V, { id: pc, client: { name: odd } }, {}, NOW);
+    check(`  "${odd}" is no company: it stays the member's alone`, !(await on(odd)).length && (await S.listCases(V, {}, NOW)).cases.find((c) => c.id === pc)!.c.clientName === odd);
+  }
+  const many = (await T.loadState()).companies.length;
+  await S.saveStudy(V, { id: pc, client: { name: "Harborline Data" } }, {}, NOW);
+  await S.saveStudy(V, { id: pc, client: { name: "harborline data" } }, {}, NOW);
+  check("  one Merlin has is not added again", (await T.loadState()).companies.filter((c) => /^harborline data$/i.test(c.name)).length <= 1 && (await T.loadState()).companies.length <= many + 1);
+  const { namedToday } = await import("../lib/cases/named");
+  const times = async () => (await T.loadState()).profiles.mem_vera?.caseNamed ?? [];
+  check("  the day's count has times only, and drops them a day later", (await times()).length >= 3 && (await times()).every((x) => /^\d{4}-/.test(x)) && namedToday(await T.loadState(), "mem_vera", NOW) === (await times()).length && namedToday(await T.loadState(), "mem_vera", NOW + 25 * 3_600_000) === 0, await times());
+  const kept = await times();
+  await T.tableInternals.mutate((s) => void (s.profiles.mem_vera!.caseNamed = Array(149).fill(new Date(NOW).toISOString())));
+  await S.saveStudy(V, { id: pc, client: { name: "Quillfern Tools" } }, {}, NOW);
+  await S.saveStudy(V, { id: pc, client: { name: "Quillfern Works" } }, {}, NOW);
+  check("  the 150th fact of a day is added, and past it the name is taken and stays theirs", (await on("Quillfern Tools")).length === 1 && !(await on("Quillfern Works")).length && (await S.listCases(V, {}, NOW)).cases.find((c) => c.id === pc)!.c.clientName === "Quillfern Works");
+  await T.tableInternals.mutate((s) => void (s.profiles.mem_vera!.caseNamed = kept));
+  const by = await M.saveEvidenceTool(await ctx("vera"), { client_name: "Fernhollow Works", problem: "Leads got no reply.", what_i_did: "Fixed the CRM.", results: [{ label: "Replies in a day", before: "10", after: "90", unit: "%", source: { kind: "report", what: "Your May report", when: "2026-05" } }] } as never);
+  const fh = (await S.listCases(V, {}, NOW)).cases.find((c) => c.c.clientName === "Fernhollow Works")!;
+  check("one their Claude saved waits for the member's check", by.saved === true && !(await on("Fernhollow Works")).length);
+  if (!fh.gaps.length) await S.readyStudy(V, fh.id, {}, NOW);
+  check("  and is added once they checked it", (await on("Fernhollow Works")).length === 1, fh.gaps);
+  delete process.env.RN_CASES;
+  await E.saveCase(V, { id: pc, clientName: "Tallowby Systems", clientNamed: true } as never, {}, NOW);
+  check("  with the switch off, nothing is ever added", !(await on("Tallowby Systems")).length);
+  process.env.RN_CASES = "1";
+  await drop(mb, pc, fh.id);
 
   say("\n4. Plans");
   const F = tok("free");

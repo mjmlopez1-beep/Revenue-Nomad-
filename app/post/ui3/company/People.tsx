@@ -53,7 +53,7 @@ export function PeopleCard({ i, name, record, routes, all, seats, fn, focus, dea
   const [sheet, setSheet] = useState<{ k: "seats" | "people"; at: string | null } | null>(() => (focus && seats.some((s) => s.id === focus) ? { k: "seats", at: focus } : null));
   const hidden = !!i.c.hidden;
   const hireFn = useMemo(() => hireFnOf(i, fn), [i, fn]);
-  const hm = useMemo(() => hiringManager(all, hireFn, shown(i.c.cells.employees), !!hireFn && openRolesOf(i).some((r) => r.fn === hireFn)), [all, hireFn, i]);
+  const hm = useMemo(() => hiringManager(all, hireFn, shown(i.c.cells.employees), !!hireFn && openRolesOf(i).some((r) => r.own && r.fn === hireFn)), [all, hireFn, i]);
   const rows = useMemo(() => peopleRows({ all, decides: hm.person, seats, routes, way: record?.wayIn ?? { nodes: [], route: null }, with: deal && deal.stage !== "reach" ? deal.to : null, hidden }), [all, hm.person, seats, routes, record, deal, hidden]);
   const ways = useMemo(() => new Map(seatWays(seats, true).map((w) => [w.s.id, w])), [seats]);
   const atFocus = focus ? rows.findIndex((r) => r.x?.p?.id === focus || r.seat?.id === focus) : -1;

@@ -280,6 +280,8 @@ export interface OpenRole {
   rate: string | null;
   /** A leadership opening in the member's function, still listed (lib/roleLevel.ts): an AE or SDR posting is never "mine". */
   mine: boolean;
+  /** No link to show (lib/noLink.ts). */
+  noLink?: true;
 }
 /**
  * A posting to hire a recruiter ("GTM Recruiter", "Talent Acquisition Partner") is not a fractional GTM seat,
@@ -310,7 +312,7 @@ function openRoleNow(i: CoInfo, myFn: string | null): OpenRole | null {
   const role = shown(e.cells.role);
   const since = openSince(e);
   const rate = e.cells.rate && e.cells.rate.s === "value" ? e.cells.rate.v : null;
-  return { e, title: role ?? (f ? `Fractional ${f} role` : "An open fractional role"), ago: agoWords(since), dated: roleAgoWords(e.posted, e.opened), fresh: freshIso(since), rate, mine: lead(e) };
+  return { e, title: role ?? (f ? `Fractional ${f} role` : "An open fractional role"), ago: agoWords(since), dated: roleAgoWords(e.posted, e.opened), fresh: freshIso(since), rate, mine: lead(e), ...(e.noLink ? { noLink: true as const } : {}) };
 }
 
 /** A relationship band, only where the app derives one (Warmth from mail, calendar or messages). */

@@ -39,6 +39,7 @@ import { pulseViewIn } from "../pulse/store";
 import { winsViewIn } from "../wins/store";
 import { caseDates, plainNumbers, winsOn } from "../wins/caseOf";
 import { casesOn } from "../cases/flag";
+import { nameTyped, readyToName } from "../cases/named";
 import { compose, follow } from "../cases/compose";
 import type { CaseStudy } from "../cases/types";
 import { hideOne } from "../caseShare/store";
@@ -770,6 +771,7 @@ export async function saveCase(token: string | null, input: Record<string, unkno
     if (casesOn() && work.quote) work.quote = asReviewed(work, work.quote) ?? { text: work.rn!.review!.text, by: work.rn!.review!.by, title: work.rn!.review!.title, where: "" };
     if (o.page && casesOn()) compose(work);
   };
+  await readyToName();
   return T.mutate((s, seed) => {
     const me = meOf(seed, s, token);
     gate(s, me.id, nowMs, o.origin);
@@ -785,6 +787,7 @@ export async function saveCase(token: string | null, input: Record<string, unkno
       settle(work);
       markWho(work, o.agent, o.keepCheck);
       mine.push(work);
+      nameTyped(seed, s, me.id, null, work, nowMs);
       return caseView(work, o.agent === undefined);
     }
     // Changed on a copy: a refusal leaves the stored case as it was.
@@ -792,6 +795,7 @@ export async function saveCase(token: string | null, input: Record<string, unkno
     applyPatch(work, patch, now(nowMs));
     settle(work);
     markWho(work, o.agent, o.keepCheck);
+    nameTyped(seed, s, me.id, c, work, nowMs);
     if (!work.quote) delete c.quote;
     if (!work.took) delete c.took;
     if (!work.review) delete c.review;

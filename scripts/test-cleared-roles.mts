@@ -290,7 +290,7 @@ async function child(dir: string, seed: string, out: string) {
 
 /* ---------- roles that move between boards, through the scan itself ---------- */
 interface Scanned { made: Record<string, { title: string; rate: string | null; ever: string[] | null; links: string[]; gpt: boolean; claude: boolean } | null>; looks: number[]; closedBy: string | null }
-const SCANNED = ["Alderbrook Labs", "Birchwell Software", "Coppervale Health", "Harborline Data", "Juniper Field", "Kestrel Bio", "Millbrook AI", "Norwood Dental"] as const;
+const SCANNED = ["Alderbrook Labs", "Birchwell Software", "Coppervale Health", "Harborline Data", "Juniper Field", "Kestrel Bio", "Millbrook AI", "Norwood Dental", "Pinecrest Labs", "Dunmere Freight"] as const;
 async function scanChild(dir: string, seed: string, out: string) {
   Object.assign(process.env, { RN_DATA_DIR: dir, RN_INTEL_SEED: seed, RN_LOGO_LOOKUP: "off", RN_ID_SECRET: "test-id-secret-not-real", NODE_ENV: "test" });
   for (const k of ["RESEND_API_KEY", "RN_EMAIL_FROM", "RN_REQUIRE_SEED", "RN_BACKUP_S3_ENDPOINT", "RN_ABOUT", "RN_SCAN", "DATABASE_URL", "RN_BILLING"]) delete process.env[k];
@@ -308,7 +308,7 @@ async function scanChild(dir: string, seed: string, out: string) {
     return { key, title: "Fractional Head of Sales", company, url: `${HOST[source]}${key.replace(/\W/g, "-")}`, source, function: "Sales", type: "Fractional", postedAt: iso(2), ...more } as R;
   };
   const scan = (roles: R[], days: number) => t.applyScan({ roles, sources: [...new Set(roles.map((r) => r.source))].map((source) => ({ source, fetched: 9, matched: 9 })) } as never, iso(days));
-  const [ald, bir, cop, har, jun, kes, mil, nor] = SCANNED;
+  const [ald, bir, cop, har, jun, kes, mil, nor, pin, dun] = SCANNED;
   // Juniper's was on file before Merlin kept every source; Kestrel's is a seat a member added themselves.
   await T.mutate((s) => {
     for (const [id, c] of [["e_jun1", "c_jun"], ["e_kes1", "c_kes"]]) {
@@ -333,6 +333,9 @@ async function scanChild(dir: string, seed: string, out: string) {
     ],
     3,
   );
+  // Listed on cleared sources with no link Merlin may show (lib/noLink.ts): Pinecrest's has none at all, Dunmere's has one on another copy.
+  const hiddenUrl = "https://www.linkedin.com/jobs/view/7";
+  await scan([role(pin, "remoteok", { url: "", hiddenUrl, confirmedAt: iso(2.5) }), role(dun, "careers:greenhouse", { hiddenUrl: `${hiddenUrl}1` })], 2.5);
   // Millbrook leaves the first board, and comes back on its own feed after two scans. Norwood is listed by three in turn, more than its links could show.
   await scan([role(nor, "remoteok"), role(ald, "careers:greenhouse"), role(har, "careers:greenhouse")], 2);
   await scan([role(mil, "careers:greenhouse"), role(nor, "careers:greenhouse"), role(ald, "careers:greenhouse"), role(har, "careers:greenhouse"), role(bir, "careers:greenhouse"), role(cop, "remoteok")], 1);
@@ -401,6 +404,9 @@ function rules() {
     ["no source said, on a board on file as the company's website", { url: "https://www.fractionaljobs.io/x", site: "fractionaljobs.io" }, false],
     ["no source and no link", { source: "seed", url: "", site: own }, false],
     ["nothing at all", {}, false],
+    ["a cleared board, with no link to share", { source: "remoteok", url: "", hiddenUrl: "https://www.linkedin.com/jobs/view/1" }, false],
+    ["  whatever link another copy had", { source: "careers:lever", url: "", urls: ["https://jobs.lever.co/harborline/1"], hiddenUrl: "https://jobs.lever.co/harborline/1" }, false],
+    ["a cleared feed, found on a site that is not too", { source: "careers:lever", url: "https://jobs.lever.co/harborline/1", hiddenUrl: "https://www.linkedin.com/jobs/view/1" }, false],
   ] as const) check(`${want ? "cleared" : "not cleared"}: ${what}`, sourceCleared(role) === want);
   check("Remote OK and We Work Remotely are credited by name, and nothing else is", boardCredit("https://remoteok.com/remote-jobs/1") === "Remote OK" && boardCredit("https://weworkremotely.com/x") === "We Work Remotely" && boardCredit("https://boards.greenhouse.io/x") === null && boardCredit("https://notremoteok.com/x") === null && boardCredit(null) === null);
 }
@@ -444,7 +450,7 @@ function moving() {
     const r = spawnSync("npx", ["tsx", fileURLToPath(import.meta.url), "--scan", dir, seed, out], { encoding: "utf8", env: { ...process.env, CLEARED_NOW: String(NOW) }, timeout: 280_000 });
     if (r.status !== 0) throw new Error(`the scans could not be read: ${(r.stderr || r.stdout || String(r.error)).slice(-2000)}`);
     const { made, looks, closedBy } = JSON.parse(readFileSync(out, "utf8")) as Scanned;
-    const [ald, bir, cop, har, jun, kes, mil, nor] = SCANNED.map((n) => made[n]);
+    const [ald, bir, cop, har, jun, kes, mil, nor, pin, dun] = SCANNED.map((n) => made[n]);
     const hid = (what: string, x: Scanned["made"][string]) => check(`${what}: on file and told to Claude, never to ChatGPT`, !!x && x.claude && !x.gpt, x);
     hid("first on a board that is not cleared, now on the company's own feed", ald);
     check("  its title and rate are still the first board's, and that board is kept, but not its link, which the daily check would wait for", !!ald && /Quillmark/.test(ald.title) && /9,123/.test(ald.rate ?? "") && !!ald.ever?.includes("fractionaljobs") && !!ald.ever.includes("careers:greenhouse") && !ald.links.some((l) => l.includes("fractionaljobs.io")) && ald.links[0].includes("greenhouse.io"), ald);
@@ -459,6 +465,9 @@ function moving() {
     hid("a role a member added first, then on the company's own feed", kes);
     hid("off the first board for two scans, then on the company's own feed", mil);
     hid("on three boards in turn", nor);
+    hid("on a cleared board, with no link to share", pin);
+    hid("on a cleared feed, and on a site that is not cleared, whose address Merlin never shows", dun);
+    check("  for both, every source is a cleared one: the address alone keeps them out", pin?.ever?.join() === "remoteok" && dun?.ever?.join() === "careers:greenhouse", [pin, dun]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

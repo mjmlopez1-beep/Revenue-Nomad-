@@ -23,12 +23,14 @@
  */
 import { memo, useContext, useRef, useState, type ReactNode } from "react";
 import type { Cell, EngagementRec, Me, PersonRec } from "@/lib/tableTypes";
+import { movedSince } from "@/lib/earlier";
 import { COMPANY_PRICE } from "@/lib/tableFields";
 import { AddPill, CompanyLogo, IconCheck, IconChevron, IconLock, IconStar, LockedName, LockedSite, fmtMonth } from "../ui/shared";
 import {
   ADD_AFTER_NAME, COMPANY_GTM, NOT_YET_ON_OPEN_ROLE, PERSON_NO_ADD, coverOf, personBothLocked, personCoverOf, personNoun, personUnseen, fitReason, fitTierOf, leftOver, hireLine, hireOfRow, isOpenRole, isUnheldOpenRole, namedFn,
-  recentSeats, seatNoun, seatWhat, shown, waitWords, gapWords, onTheTeamWords, type CoInfo, type FactRef, type HireCtx, type LeftSeat, type Row, type SortKey, type Tab, isDemandRole, isHiringRole,
+  recentSeats, seatNoun, seatWhat, shown, waitWords, gapWords, onTheTeamWords, type CoInfo, type FactRef, type HireCtx, type LeftSeat, type Row, type SortKey, type Tab, isDemandRole, isHiringRole, isLiveRole, noPostingHere,
 } from "./model";
+import { NO_LINK, allLinkless, askLine, listingWords } from "@/lib/noLink";
 import "./hired.css";
 import { Anchored, FactCell, UiCtx, YourSeat, earnNote, useCellUi, type AppPage, type Ui } from "./ui";
 import { RoleDate, datesAreStatus, statusText } from "./RoleDate";
@@ -124,11 +126,13 @@ const MUTED: Record<LeftSeat, { title: (fn: string) => string; tag: string; why:
   seat: { title: (fn) => `A ${fn} record is on file here, not a fractional leader's seat.`, tag: "on file", why: "on file, not a fractional leader's seat" },
   unconfirmed: { title: (fn) => `A ${fn} seat here is not confirmed yet.`, tag: "unconfirmed", why: "a seat not confirmed yet" },
 };
-export const storyTitle = (i: CoInfo, fn: string) => MUTED[mutedBy(i, fn)].title(fn);
+/** The same words, where every record of the function here is a role with no link to show (lib/noLink.ts): a listing, never a posting. */
+const plainOf = (i: CoInfo, fn: string, text: string) => (allLinkless(i.engs.filter((e) => shown(e.cells.function) === fn)) ? listingWords(text) : text);
+export const storyTitle = (i: CoInfo, fn: string) => plainOf(i, fn, MUTED[mutedBy(i, fn)].title(fn));
 /** The chip's short tag: "posting closed", "full-time". */
-export const storyTag = (i: CoInfo, fn: string) => MUTED[mutedBy(i, fn)].tag;
+export const storyTag = (i: CoInfo, fn: string) => plainOf(i, fn, MUTED[mutedBy(i, fn)].tag);
 /** The same, short, for a screen reader after the chip's name. */
-const storyWhy = (i: CoInfo, fn: string) => MUTED[mutedBy(i, fn)].why;
+const storyWhy = (i: CoInfo, fn: string) => plainOf(i, fn, MUTED[mutedBy(i, fn)].why);
 
 /** They hired fractionals in other functions, not the member's yet. Dashed, like anything missing. */
 export function NoSeatYet({ fn, led, teamAt }: { fn: string; led?: LeadLine | null; teamAt?: string | null }) {
@@ -286,6 +290,8 @@ export function RowFact({
 
 /** The tooltip on a locked company's name. */
 export const LOCKED_TIP = "Locked. Open it to see its name, website, job posting and who held the seat.";
+/** The same, where no open role there has a link to show (lib/noLink.ts). */
+export const lockedTip = (i: Pick<CoInfo, "engs">) => (noPostingHere(i) ? LOCKED_TIP.replace("job posting", "open roles") : LOCKED_TIP);
 
 /**
  * A company the member hasn't unlocked (every company, until they know it): a blurred tile where
@@ -322,7 +328,7 @@ export function HiddenCompany({ i, big, bare, quiet }: { i: CoInfo; big?: boolea
       <CompanyLogo name="" domain={null} hidden seed={i.c.id} />
       <span className="tp-co-text">
         <span className="tp-co-name">
-          <span className="tp-hidden-name" title={LOCKED_TIP}>
+          <span className="tp-hidden-name" title={lockedTip(i)}>
             <LockedName seed={i.c.id} shown={i.c.shownName} />
           </span>
           {table && !quiet && !companyLater(ui.me, i.c) && (
@@ -466,6 +472,8 @@ const rowProps = (r: Row, sel: boolean, onOpen: (r: Row) => void) => ({
  */
 export function engCell(i: CoInfo, e: EngagementRec, field: string, opts: { render?: (v: string) => ReactNode; addLabel?: string } = {}) {
   if (NOT_YET_ON_OPEN_ROLE.includes(field) && isUnheldOpenRole(e) && e.cells[field]?.s === "empty") return <None title={NOT_YET} label="Not yet, the role is still open" />;
+  // No link to show for this role (lib/noLink.ts): said in words, never "+ Add" and never a lock.
+  if (field === "posting" && e.noLink) return <span className="tp-src">{isLiveRole(e) ? askLine(e, i.c) : NO_LINK}</span>;
   return <RowFact t={{ entity: "engagement", id: e.id, field }} cell={e.cells[field]} cover={coverOf(i, e, field)} noun={seatNoun(e, field)} what={seatWhat(e, field)} {...opts} />;
 }
 
@@ -968,7 +976,7 @@ export function DataTable({
                 mine={me.function}
                 sel={selected === r.key}
                 onOpen={onOpen}
-                isNew={!!newSince && !!r.i.c.updatedAt && r.i.c.updatedAt > newSince && r.i.c.following}
+                isNew={movedSince(r.i.c, newSince) && r.i.c.following}
                 gap={!notMine || hired}
                 hire={hired ? hire : null}
               />

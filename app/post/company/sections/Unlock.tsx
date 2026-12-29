@@ -287,7 +287,7 @@ export function UnlockCompany({ id, rate, roles, bar, short }: { id: string; rat
   const later = companyLater(ui.me, bare) || trialUsed;
   const label = bare.empty ? OPEN_EMPTY : free ? (short && ui.me.proOpens ? OPEN_FREE_SHORT : unlockFreeWords(ui.me)) : UNLOCK_COMPANY;
   // What it opens, in a few words. On Free: everything on the company but rates, emails and phones (owner decision, Dec 16, 2026).
-  const included = bare.empty ? NOTHING_HERE.replace(/\.$/, "") : planKind(ui.me) === "free" ? COMPANY_INCLUDES : !roles ? "Name, website and logo" : rate ? "Job posting and rate included" : "Job posting included";
+  const included = bare.empty ? NOTHING_HERE.replace(/\.$/, "") : planKind(ui.me) === "free" ? COMPANY_INCLUDES : !roles ? "Name, website and logo" : ui.noPostingAt?.(id) ? "Its open roles included" : rate ? "Job posting and rate included" : "Job posting included";
   // Short of the price: "Get 3 credits" opens the ways to get them (earn one, the top-up, Pro).
   const say = useOpenSay();
   // Free, at a locked company that fits their ideal client: the two choices side by side (LockedPair.tsx), the zero-credit case included.

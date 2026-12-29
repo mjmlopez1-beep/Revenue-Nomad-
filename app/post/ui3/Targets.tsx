@@ -47,7 +47,7 @@ import { oppOfRow } from "./oppView";
 import { setCompanyIntent } from "./companyIntent";
 import { Bone } from "../bones";
 import { markOpened, useFlashRow } from "../keepOpened";
-import { icpEmpty } from "../model";
+import { icpEmpty, noPostingHere } from "../model";
 import { FIT_TIP, coLine, coName, coTitle, isGoodFit, keepPlace, plural, predicted } from "./model";
 import { oppTitle } from "./Home";
 import { sigShown } from "../crystal/crystalModel";
@@ -581,7 +581,7 @@ export function TRowView({ r, cols, radar, fn, onPipe, onHide, busy, opened, fla
         <div>
           <span className="m-name">
             {/* A locked company says so in its name and its lock: no second "Locked" chip to squeeze the name (F29). */}
-            <span title={i.c.hidden ? (i.c.empty ? "Not opened yet. It opens free." : i.c.shownName ? "Not opened yet. Open it free to see its website and job postings." : "Not opened yet. Open it to see its name, website and job postings.") : undefined}>{name}</span>
+            <span title={i.c.hidden ? (i.c.empty ? "Not opened yet. It opens free." : i.c.shownName ? `Not opened yet. Open it free to see its website and ${noPostingHere(i) ? "open roles" : "job postings"}.` : `Not opened yet. Open it to see its name, website and ${noPostingHere(i) ? "open roles" : "job postings"}.`) : undefined}>{name}</span>
           </span>
           {!tapInd && <small>{coLine(i)}</small>}
         </div>
@@ -726,7 +726,7 @@ export function TRowView({ r, cols, radar, fn, onPipe, onHide, busy, opened, fla
           </button>
         ) : i.c.hidden ? (
           // A locked company opens first (F10): one verb, Open, with its price on the button; the question before the spend says the same words.
-          <button type="button" className="m-btn m-btn-secondary" data-co-act="open" title={freeCompanyNow(c.me) ? "Opens free: its name, website, job posting and who held the seat." : `${OPEN_FOR}: its name, website, job posting and who held the seat. Merlin asks before it spends.`} aria-label={freeCompanyNow(c.me) ? `Open ${name} free` : `${OPEN_FOR}: ${name}`} disabled={opening} aria-busy={opening || undefined} onClick={() => void openIt()}>
+          <button type="button" className="m-btn m-btn-secondary" data-co-act="open" title={freeCompanyNow(c.me) ? `Opens free: its name, website, ${noPostingHere(i) ? "open roles" : "job posting"} and who held the seat.` : `${OPEN_FOR}: its name, website, ${noPostingHere(i) ? "open roles" : "job posting"} and who held the seat. Merlin asks before it spends.`} aria-label={freeCompanyNow(c.me) ? `Open ${name} free` : `${OPEN_FOR}: ${name}`} disabled={opening} aria-busy={opening || undefined} onClick={() => void openIt()}>
             {freeCompanyNow(c.me) ? "Open free" : OPEN_FOR}
           </button>
         ) : (

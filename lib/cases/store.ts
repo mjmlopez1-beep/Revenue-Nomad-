@@ -33,6 +33,7 @@ import { upgradeUrl } from "../plan";
 import { cleanStudy, month, quoteOf, words } from "./clean";
 import { compose, gapsOf } from "./compose";
 import { hideInDrafts } from "./hide";
+import { nameTyped, readyToName } from "./named";
 import { paperOf, type PaperBlockData, type PaperDoc, type PaperIn, type PaperMe } from "./paper";
 import type { CaseStudy, Gap } from "./types";
 
@@ -311,6 +312,7 @@ function change(s: State, memberId: string, id: string, work: (c: EvidenceCase) 
 
 export async function saveStudy(token: string | null, p: Record<string, unknown>, o: { origin?: string } = {}, nowMs = Date.now()): Promise<CaseRow> {
   const id = typeof p.id === "string" ? p.id : "";
+  await readyToName();
   return T.mutate((s, seed) => {
     const me = caseParts.meOf(seed, s, token);
     gate(s, me.id, id, nowMs, o.origin);
@@ -321,6 +323,7 @@ export async function saveStudy(token: string | null, p: Record<string, unknown>
       const other = !!was?.clientNamed && !!was.clientName && was.clientName !== c.clientName;
       if (other) for (const l of s.caseShare?.[me.id] ?? []) if (l.caseId === id) hideOne(s, l, was.clientName, true, nowMs);
       if (other) hideInDrafts(s.proposals, me.id, id, was);
+      nameTyped(seed, s, me.id, was, c, nowMs);
       return rowOf(s, me.id, c, false, nowMs);
     }
     const mine = (caseParts.allOf(s)[me.id] ??= []);
@@ -338,9 +341,11 @@ export async function saveStudy(token: string | null, p: Record<string, unknown>
 /** Looks right, or the interview's last button: the member has read it. Anything Merlin must know is asked first. */
 export async function readyStudy(token: string | null, idRaw: unknown, o: { origin?: string } = {}, nowMs = Date.now()): Promise<CaseRow> {
   const id = typeof idRaw === "string" ? idRaw : "";
+  await readyToName();
   return T.mutate((s, seed) => {
     const me = caseParts.meOf(seed, s, token);
     gate(s, me.id, id, nowMs, o.origin);
+    const was = mineOf(s, me.id).find((x) => x.id === id);
     const c = change(s, me.id, id, (x) => {
       const g = gapsOf(x);
       if (g.length) throw new EvidenceProblem(g.length === 1 ? "One question is left on this case study." : `${g.length} questions are left on this case study.`, 409);
@@ -352,6 +357,7 @@ export async function readyStudy(token: string | null, idRaw: unknown, o: { orig
       x.status = "ready";
       x.updatedAt = iso(nowMs);
     });
+    nameTyped(seed, s, me.id, was, c, nowMs);
     return rowOf(s, me.id, c, false, nowMs);
   });
 }
@@ -363,10 +369,12 @@ export async function readyStudy(token: string | null, idRaw: unknown, o: { orig
  */
 export async function nameClient(token: string | null, idRaw: unknown, named: boolean, o: { origin?: string } = {}, nowMs = Date.now()): Promise<CaseRow> {
   const id = typeof idRaw === "string" ? idRaw : "";
+  if (named) await readyToName();
   const row = await T.mutate((s, seed) => {
     const me = caseParts.meOf(seed, s, token);
     gate(s, me.id, id, nowMs, o.origin);
     let was = false;
+    const old = mineOf(s, me.id).find((x) => x.id === id);
     const c = change(s, me.id, id, (x) => {
       was = x.clientNamed;
       if (named && !x.clientName) throw new EvidenceProblem("Pick the client first.");
@@ -379,6 +387,7 @@ export async function nameClient(token: string | null, idRaw: unknown, named: bo
     });
     if (!named) for (const l of s.caseShare?.[me.id] ?? []) if (l.caseId === id) hideOne(s, l, c.clientName, was, nowMs);
     if (!named) hideInDrafts(s.proposals, me.id, id, c);
+    nameTyped(seed, s, me.id, old, c, nowMs);
     return { row: rowOf(s, me.id, c, false, nowMs), site: named && !c.page?.brand ? domainOf(c.clientSite ?? "") : null };
   });
   if (!row.site) return row.row;

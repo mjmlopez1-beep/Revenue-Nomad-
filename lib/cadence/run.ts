@@ -35,6 +35,7 @@ import { homeDay } from "../dayList";
 import { crystalPage, movesFor } from "../movesView";
 import { buildMove, moveFacts } from "../moves";
 import { factOf, signalWords } from "../company/record";
+import { forWhom, throughWords } from "../oppKind";
 import { companyRecords } from "../company/records";
 import type { DayWay } from "../dayTypes";
 import { radarPrefs, type RadarRow } from "../radar/types";
@@ -214,7 +215,7 @@ export async function makeWeekly(seed: Seed, s: State, m: Member, base: string, 
     .flatMap((e) => {
       const t = tracks.get(e.id);
       const at = Date.parse(t?.firstSeen ?? "");
-      return t && t.source !== "seed" && !t.closedAt && at > since && at <= nowMs && !T.isUnseen(t) && T.demandRole(g, e, s, tracks) && (!mine || T.fnOf(e, s) === mine) ? [{ e, t, at }] : [];
+      return t && t.source !== "seed" && !t.backlog && !t.closedAt && at > since && at <= nowMs && !T.isUnseen(t) && T.demandRole(g, e, s, tracks) && (!mine || T.fnOf(e, s) === mine) ? [{ e, t, at }] : [];
     })
     .sort((a, b) => b.at - a.at || a.e.id.localeCompare(b.e.id));
   const day = (iso: string) => new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "long" }).format(new Date(iso));
@@ -232,9 +233,11 @@ export async function makeWeekly(seed: Seed, s: State, m: Member, base: string, 
     const size = T.live(c, s, "employees");
     const about = [T.live(c, s, "industry"), size ? `${size} people` : null].filter(Boolean).join(", ");
     const posted = t.postedAt && nowMs - Date.parse(t.postedAt) < 7 * DAY && Date.parse(t.postedAt) <= nowMs ? `Posted ${day(t.postedAt)}` : `Found ${day(t.firstSeen)}`;
+    const whom = forWhom(T.oppOf(g, e, s, tracks).kind);
+    const at = whom ? throughWords(locked ? null : c?.name, whom).replace(/^t/, "T") : locked ? about || "This company" : (c?.name ?? "This company");
     return {
       title: Number.isFinite(hours) && hours > 0 ? `${title}, ${hours} hours a week` : title,
-      line: `${locked ? about || "This company" : (c?.name ?? "This company")} · ${posted}`,
+      line: `${at} · ${posted}`,
       url: link(`${rolesPath}&c=${encodeURIComponent(T.pubId(e.companyId))}`),
       open: !locked,
     };

@@ -29,6 +29,7 @@
  * be turned off from the account menu (WCAG 2.1.4), for speech input and for anyone who
  * types into the page by accident.
  */
+import { movedSince } from "@/lib/earlier";
 import { CONTACT_EARN, CONTACT_PRICE, LOW_CREDITS, isContactDetail, priceOf } from "@/lib/priceWords";
 import { POD_KEYS } from "./pods/live";
 import { chipCount, hiringScoped } from "@/lib/countRules";
@@ -56,7 +57,7 @@ import {
   notMineLabel, rowsFor, seatsHeld, seatsMissing, shown, sortRows, clearedFilters, icpEmpty, namedFn, splitByFn, hireCounts, isFirm, viewName, criteriaOf, withIcpSpelled, bestFit, icpTest,
   icpApplies, icpMatch, newThisWeek, buysCompany, ICP_FREE_TABS, TYPE_PARAM, absolutePlace, decodeFilters, encodeFilters, hiredOn, placeFilters, suggestHiredFn,
   type CheckStep, type CoInfo, type FactRef, type Filters, type HireCtx, type RecordType, type Row, type SortKey, type Tab, type ToggleKey,
-  statedIcp, fitsIcp, isHiringRole,
+  statedIcp, fitsIcp, isHiringRole, noPostingHere,
 } from "./model";
 import { COLS_PARAM, colsOf, PLACE_KEYS, PLACE_PAGES, PRESET_KEYS, freshCount, listKeyOf, parsePlace, placeDefaults, placeRows, placeSortDefault, presetFacets, savedViewPlace, ui2PageOf, weekN, type FirstList, type Ui2Page } from "./place";
 import { ui2Action } from "@/lib/ui2";
@@ -1093,7 +1094,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     return {
       at: prev,
       // Before the whole table is here, the first page's count of them (on the whole table).
-      n: v === view && pf?.follows !== undefined ? pf.follows : v.companies.filter((c) => c.following && c.updatedAt && c.updatedAt > prev).length,
+      n: v === view && pf?.follows !== undefined ? pf.follows : v.companies.filter((c) => c.following && movedSince(c, prev)).length,
       invite: paid("referral").reduce((n, l) => n + l.delta, 0),
       confirm: paid("confirm").length,
       // One email or phone confirmed, and nothing else: the line says which.
@@ -1220,6 +1221,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   const flagOn = (which: "busy" | "flash", keys: string[]) => cellFlags.set((f) => ({ [which]: new Set([...f[which], ...keys]) }));
   const flagOff = (which: "busy" | "flash", keys: string[]) => cellFlags.set((f) => ({ [which]: new Set([...f[which]].filter((k) => !keys.includes(k))) }));
   /** A locked company with nothing on file (CompanyRec.empty): it opens for 0 credits on every plan, outside the day's opens and unlocks, up to EMPTY_OPENS_DAILY a day. */
+  const noPostingAt = useStable((id: string) => { const o = ownerOf.get(id) ?? foundById.get(id); return !!o && noPostingHere(o); });
   const nothingAt = useStable((id: string) => !!(ownerOf.get(id)?.c ?? foundById.get(id)?.c)?.empty);
   /**
    * What an unlock will likely cost, before the server says: a company COMPANY_PRICE (free while a free open is left, or from Crystal Ball), an email or phone CONTACT_PRICE, any other fact 1.
@@ -1231,7 +1233,9 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     return name?.s === "value" ? name.v.trim().split(/\s+/)[0] || null : null;
   });
   const whatOf = (t: FactRef) => {
-    const what = spendWhat(buysCompany(ownerOf.get(t.id), t) ? { entity: "company", id: t.id, field: "identity" } : t);
+    const company = t.field === "identity" || buysCompany(ownerOf.get(t.id), t);
+    const noLink = company ? noPostingAt(t.id) : !!ownerOf.get(t.id)?.engs.find((e) => e.id === t.id)?.noLink;
+    const what = spendWhat(company ? { entity: "company", id: t.id, field: "identity" } : t, noLink);
     if (t.entity !== "contact" || !isContactDetail(t.field)) return what;
     // "Dana's email", once their name shows.
     const first = firstNameOf(t.id);
@@ -2038,6 +2042,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
       isHidden,
       fitsLocked,
       nothingAt,
+      noPostingAt,
       holdsSeat,
       seats: seatStats,
       openSeats,
@@ -2765,7 +2770,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
         seen.add(r.i.c.id);
         for (const e of r.i.engs) {
           const at = Date.parse(e.openedAt ?? (e.opened ? `${e.opened}T00:00:00Z` : ""));
-          if (Number.isFinite(at) && at >= since) caught++;
+          if (!e.earlier && Number.isFinite(at) && at >= since) caught++;
         }
       }
       openPlans("views", { caught });
