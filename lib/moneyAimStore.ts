@@ -1,18 +1,18 @@
 /**
- * The day to start looking, on the server (RN_BI=1, on top of RN_PIPE2 and RN_MONEY): lib/moneyAim.ts's Aim inside the member's
+ * The plan and its reminder, on the server (RN_BI=1, on top of RN_PIPE2 and RN_MONEY): lib/moneyAim.ts's Aim inside the member's
  * own Money record, read and changed from their own session only.
  *
  *   aimFor(token)         GET /api/money/aim
  *   aimSet(token, body)   POST /api/money/aim: how long winning takes, a reminder, how far set-up got
- *   aimTick(now)          by the clock (lib/jobs.ts): on the day they asked for, one line in their own bell. It has no amount and
- *                         no name in it, and goes to no email and no Slack.
+ *   aimTick(now)          by the clock (lib/jobs.ts): on the day they asked for, one line in their own bell, with the amount
+ *                         their chart shows then (toAdd). It names nobody, and goes to no email and no Slack.
  *
  * Server only.
  */
 import { pushInbox } from "./inbox";
 import { localDay } from "./localDay";
-import type { Aim, SetupStep, WinMonths } from "./moneyAim";
-import { bookIn, bookOf, booksIn } from "./moneyStore";
+import { addWords, addsWords, startBy, toAdd, winTime, type Aim, type SetupStep, type WinMonths } from "./moneyAim";
+import { bookIn, bookOf, booksIn, pageOf } from "./moneyStore";
 import * as P from "./pipeline";
 import { loadSeed, loadState, memberByToken, tableInternals as T, zoneOf } from "./table";
 
@@ -70,6 +70,16 @@ export async function aimSet(token: string | null, body: unknown): Promise<{ ok:
   return { ok: true, aim };
 }
 
+const NO_AMOUNT = "Check your plan for the next 12 months";
+/** "Add $15,000/mo to proposal pipeline today", or that enough are out by now. With nothing short any more, the plan itself. */
+function lineFor(seed: Awaited<ReturnType<typeof loadSeed>>, s: Awaited<ReturnType<typeof loadState>>, id: string, nowMs: number): string {
+  const me = T.memberIndex(seed, s).byId.get(id);
+  if (!me) return NO_AMOUNT;
+  const page = pageOf(seed, s, me, nowMs);
+  const deals = (s.pipeline?.[id]?.entries ?? []).map((e) => ({ stage: e.stage, dates: e.dates, createdAt: e.createdAt }));
+  const add = toAdd(page, startBy(page, winTime(bookOf(s, id)?.aim, deals).months));
+  return add ? `${addWords({ ...add, day: null }, page.today)}${add.cents ? " today" : ""}` : NO_AMOUNT;
+}
 const LOOK_MS = 60 * 60_000;
 let lookedAt = 0;
 /** At most hourly, and nothing while nobody asked. How many were reminded. */
@@ -80,13 +90,43 @@ export async function aimTick(nowMs: number): Promise<number> {
   const due = (id: string, a: Aim | undefined): boolean => !!a?.remind && !a.rang && a.remind <= localDay(nowMs, zoneOf(s, id));
   const ids = booksIn(s).filter((id) => due(id, bookOf(s, id)?.aim));
   if (!ids.length) return 0;
+  const seed = await loadSeed();
+  await T.prepare(seed, s);
+  /** What their chart says on the day it rings. */
+  const line = new Map(ids.map((id) => [id, lineFor(seed, s, id, nowMs)]));
   await T.mutate((d) => {
     for (const id of ids) {
       const aim = bookOf(d, id)?.aim;
       if (!aim || !due(id, aim)) continue;
-      pushInbox(d, id, [{ id: `start:${aim.remind}`, at: new Date(nowMs).toISOString(), kind: "workflow", line: "Start looking for your next client today", sub: "You asked Merlin to remind you", href: "/?p=pipeline" }]);
+      pushInbox(d, id, [{ id: `start:${aim.remind}`, at: new Date(nowMs).toISOString(), kind: "workflow", line: line.get(id)!, sub: "You asked Merlin to remind you", href: "/?p=pipeline" }]);
       aim.rang = true;
     }
   });
   return ids.length;
+}
+
+/* ---------- what a saved deal did to the months ahead ---------- */
+
+const PRICED = new Set(["pipeline.deal", "pipeline.terms", "pipeline.value", "pipeline.move"]);
+/**
+ * A tap on a deal with its answer, and what it did in the member's own Money after it: "Adds $3,000 a month from February.", or
+ * what is missing before a proposal can count. Only for the member's own page (app/api/table/route.ts), never the connector.
+ */
+export async function withAdds<R extends { message: string }>(token: string | null, type: string, run: () => Promise<R>): Promise<R> {
+  if (!P.biOn() || !P.moneyOn() || !PRICED.has(type)) return run();
+  const now = async () => {
+    const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+    const me = memberByToken(seed, token, s);
+    return me ? pageOf(seed, s, me, Date.now()) : null;
+  };
+  const was = await now();
+  const out = await run();
+  const is = was && (await now());
+  if (!was || !is) return out;
+  const adds = addsWords(was, is);
+  // A proposal that this tap put in, or changed, and that still counts nowhere.
+  const old = new Map(was.source.deals.map((d) => [d.id, JSON.stringify(d)]));
+  const blank = adds ? undefined : is.source.deals.find((d) => !d.won && (!d.cents || d.noStart) && old.get(d.id) !== JSON.stringify(d));
+  const more = adds ?? (blank ? `Add a ${blank.cents ? "start month" : "price"} to count it in Money.` : null);
+  return more ? { ...out, message: `${out.message} ${more}` } : out;
 }

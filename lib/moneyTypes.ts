@@ -102,6 +102,12 @@ export interface MoneyBook {
   not?: string[];
   /** Deals still open, as they were agreed here ("said yes, not signed", "It's extra work"). What is typed in Money never goes on the deal itself. */
   agreed?: Record<string, Agreed>;
+  /** Open deals the member took out of Money (PipelineEntry.id). The deal itself stays as it is in Pipeline. */
+  hide?: string[];
+  /** What they earned in a year beside the clients on file, by the year: "Earned before Merlin". Cents. */
+  before?: Record<string, number>;
+  /** When companies they named here went on Merlin in the last day, for the day's limit on facts: times only, never which. */
+  named?: string[];
   /** The last taps, for Undo (10 minutes each) and so a tap sent twice is done once. Never shown. */
   taps?: MoneyTap[];
   /** The keys of a day's taps, with no words in them: a request that comes again later is still one. Newest last. */
@@ -203,6 +209,11 @@ export interface MoneySource {
   today: string;
   clients: SourceClient[];
   deals: SourceDeal[];
+  /** Open deals taken out of Money, whatever their stage, and the proposals among them, as they would count. */
+  hide?: string[];
+  hidden?: SourceDeal[];
+  /** MoneyBook.before. */
+  before?: Record<string, number>;
   goal: GoalStep[];
   /** Clients with no pay yet that are not on the list: the member's own current seats, and won deals. */
   suggestions: Suggestion[];
@@ -293,11 +304,15 @@ export type MoneyOp =
   /** "Not a client anymore" on a suggestion. */
   | { op: "notClient"; suggestion: string }
   /**
-   * The deal passed its month twice and is out of Best case: count it again, from this month. The deal itself keeps it, so
+   * The deal passed its month twice and is not counted: count it again, from this month. The deal itself keeps it, so
    * Pipeline says the same. `client`: the same for an agreement on file that is not signed.
    */
   | { op: "stillReal"; deal: string }
   | { op: "stillReal"; client: string }
+  /** Out of Money's numbers, or back in them (`off`). Nothing about the deal changes in Pipeline. `name`: how the page shows it, for the answer. */
+  | { op: "hideDeal"; deal: string; name?: string; off?: true }
+  /** "Earned before Merlin": what they earned this year beside the clients on file. Null: none of it. */
+  | { op: "setBefore"; amount: string | number | null }
   /** Take back a tap: `undo` from its answer, for 10 minutes. */
   | { op: "undo"; id: string };
 
@@ -385,7 +400,14 @@ export interface MoneyPage {
   /** What is committed this month: "Committed for January", "$12,500". */
   now: { month: string; label: string; cents: number; amount: string };
   /** The twelve months together. One-time projects are in neither total: `once` signed, `onceMaybe` proposed. */
-  sum: { committed: number; renewals: number; pipeline: number; best: number; once: number; onceMaybe: number };
+  sum: { committed: number; renewals: number; pipeline: number; best: number; all: number; once: number; onceMaybe: number };
+  /**
+   * What the agreements say was earned since January 1, up to today, who left since included. `need`: clients whose agreement
+   * does not say when it began, so `cents` is the least it can be. `before`: the part the member typed. `last`: the year before.
+   */
+  earned: { year: number; cents: number; before: number; need: { id: string; term: string; face: Face }[]; last: { cents: number; least: boolean } };
+  /** Proposals the member took out of these numbers. */
+  hidden: { id: string; face: Face }[];
   /** Twelve, this month first. */
   months: MonthView[];
   /** By calendar quarter, in order. Print the `whole` ones: the first and last may hold only part of their months. */
@@ -409,7 +431,7 @@ export interface MoneyPage {
   tiles: { id: "committed" | "renewals" | "proposals" | "growth"; label: string; value: string; line: string | null }[];
   /** What current clients pay a month that they could still drop by `month`: "Up for renewal by April". */
   renewals: { month: string; cents: number; clients: string[] };
-  /** Proposals out: what they come to a month, and once. One that is left out of Best case is out all the same. */
+  /** Proposals out: what they come to a month, and once. One in doubt is out all the same. */
   proposals: { count: number; cents: number; once: number; deals: DealView[] };
   /** This year's change in what the same clients pay a month, up or down: "+$2,500". Null until two prices are on file. */
   growth: { cents: number; words: string } | null;
@@ -417,7 +439,7 @@ export interface MoneyPage {
   uncounted: { words: string; deals: { id: string; face: Face }[] } | null;
   /** Each deal whose month passed unsigned, as its own card, the largest first: for "Go one by one", and for the deal by itself. */
   late: MoveView[];
-  /** Deals that passed their month twice: out of Best case until "Still real". "1 deal left out". */
+  /** Deals that passed their month twice: not counted until "Still real". "1 deal left out". */
   leftOut: { words: string; deals: DealView[] } | null;
   /** Waiting to be checked, whole, as lib/moneySow/ made them (14 days), nothing internal in them. "3 clients are ready to check." */
   drafts: SowDraft[];
@@ -437,7 +459,10 @@ export interface MonthView {
   committed: number;
   renewals: number;
   pipeline: number;
+  /** Committed and renewals. */
   best: number;
+  /** Best case and what waits for a signature: "If all sign". */
+  all: number;
   once: number;
   onceMaybe: number;
   goal: number | null;
@@ -455,7 +480,7 @@ export interface RowView {
    * Pipeline. `optOut`: until when they can still drop that very month, "Can opt out until Jul 2".
    */
   cells: { committed: number; forecast: number; once: number; signs?: number; optOut?: string }[];
-  /** Twelve months: Best case, the part of it committed, and projects. */
+  /** Twelve months: all of it, signed or not, the part of it committed, and projects. */
   sum: number;
   committed: number;
   once: number;
@@ -484,7 +509,7 @@ export type MoveKind =
   | "still"
   /** "Larkfield Energy moved to March.", or several, those that moved twice too: "4 deals moved to March." */
   | "moved"
-  /** It moved a second time, and is out of Best case: "Is the Larkfield Energy deal still real?" */
+  /** It moved a second time, and is not counted: "Is the Larkfield Energy deal still real?" */
   | "real"
   /** A pause ends this month: "Is work back on at Juniper Field?" */
   | "back"
@@ -563,7 +588,7 @@ export interface ClientView {
   line: string;
   /** Under the name on the client's own page: "$4,000 a month, month to month", "$8,500 a month, locked in to March 31". A project beside pay by the month is not in it. */
   sub: string;
-  /** The client's own page: "$25,500 committed, $102,000 best case.", "Norwood Dental has left." */
+  /** The client's own page: "$25,500 committed, $102,000 best case.", "Nothing committed yet, $24,000 if they sign.", "Norwood Dental has left." */
   title: string;
   /** Twelve months. */
   committed: number;
@@ -640,7 +665,7 @@ export interface DealView {
   last: string | null;
   /** Times its month passed unsigned. */
   moved: number;
-  /** It moved a second time: out of Best case until "Still real". */
+  /** It moved a second time: not counted until "Still real". */
   out: boolean;
   saidYes: boolean;
   /** The client on the list it is with. */

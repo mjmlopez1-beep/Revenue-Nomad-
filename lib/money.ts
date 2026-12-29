@@ -6,7 +6,8 @@
  *   Renewals    the same clients staying at today's price, until they can no longer drop those cycles too.
  *   Pipeline    proposals, from their start month for the length proposed, and work agreed but not signed. To a client who pays
  *               by the month already: only what it would bring on top of that.
- *   Best case   the three together.
+ *   Best case   committed and renewals together (owner, Dec 29, 2026). A proposal is never in it.
+ *   If all sign best case with the pipeline on top.
  *   One time    projects. On a line of their own, in neither total.
  *
  * The last day to opt out is the date the contract names less the notice: "30 days before March 31" is March 1, and a cycle that
@@ -428,7 +429,10 @@ export interface MoneyMonth {
   committed: number;
   renewals: number;
   pipeline: number;
+  /** Committed and renewals. */
   best: number;
+  /** Best case, and everything that waits for a signature. */
+  all: number;
   once: number;
   /** One-time projects still only proposed. */
   onceMaybe: number;
@@ -446,7 +450,7 @@ export interface MoneyView {
   months: MoneyMonth[];
   rows: MoneyRow[];
   /** Those months together. */
-  sum: { committed: number; renewals: number; pipeline: number; best: number };
+  sum: { committed: number; renewals: number; pipeline: number; best: number; all: number };
   /** Proposals with no price yet, which nothing here counts: the page says so, so a total is never quietly short. */
   uncounted: string[];
 }
@@ -485,7 +489,7 @@ export function moneyView(input: MoneyInput, today: string, count = 12, paid?: R
   const months = Array.from({ length: count }, (_, k) => plusMonths(now, k));
   const byClient = paid ?? new Map(input.clients.map((c) => [c.id, clientMonths(c, today, months)]));
   const rows: MoneyRow[] = [];
-  const total = new Map(months.map((m) => [m, { month: m, committed: 0, renewals: 0, pipeline: 0, best: 0, once: 0, onceMaybe: 0, goal: goalFor(input.goal, m) } as MoneyMonth]));
+  const total = new Map(months.map((m) => [m, { month: m, committed: 0, renewals: 0, pipeline: 0, best: 0, all: 0, once: 0, onceMaybe: 0, goal: goalFor(input.goal, m) } as MoneyMonth]));
 
   for (const c of input.clients) {
     const cells = byClient.get(c.id)!;
@@ -510,9 +514,9 @@ export function moneyView(input: MoneyInput, today: string, count = 12, paid?: R
     }
   }
   const list = [...total.values()];
-  for (const t of list) t.best = t.committed + t.renewals + t.pipeline;
-  const add = (k: "committed" | "renewals" | "pipeline" | "best") => list.reduce((n, t) => n + t[k], 0);
-  return { months: list, rows, sum: { committed: add("committed"), renewals: add("renewals"), pipeline: add("pipeline"), best: add("best") }, uncounted: input.deals.filter((d) => !(d.cents > 0)).map((d) => d.id) };
+  for (const t of list) t.all = (t.best = t.committed + t.renewals) + t.pipeline;
+  const add = (k: "committed" | "renewals" | "pipeline" | "best" | "all") => list.reduce((n, t) => n + t[k], 0);
+  return { months: list, rows, sum: { committed: add("committed"), renewals: add("renewals"), pipeline: add("pipeline"), best: add("best"), all: add("all") }, uncounted: input.deals.filter((d) => !(d.cents > 0)).map((d) => d.id) };
 }
 
 /** The months ahead in calendar quarters. A quarter that has begun holds only the months still ahead. */
@@ -545,14 +549,15 @@ export type MoneyHead =
   | { k: "drops"; month: string; to: number; by: number }
   | { k: "steady"; cents: number; to: string };
 
-/** The goal missed in the best case: from which month, by how much at most, and whether some of those months miss it by less. */
+/** The goal missed: from which month, by how much at most, and whether some of those months miss it by less. */
 export interface Gap {
   month: string;
   by: number;
   upTo: boolean;
 }
-function gapFrom(months: readonly MoneyMonth[], odd: number): Gap | null {
-  const short = months.filter((m) => m.goal !== null && m.best + odd < m.goal).map((m) => ({ month: m.month, by: m.goal! - m.best }));
+/** `k`: in the best case, or with everything signed as well, for a sentence that starts with who signs. */
+function gapFrom(months: readonly MoneyMonth[], odd: number, k: "best" | "all"): Gap | null {
+  const short = months.filter((m) => m.goal !== null && m[k] + odd < m.goal).map((m) => ({ month: m.month, by: m.goal! - m[k] }));
   if (!short.length) return null;
   const by = Math.max(...short.map((s) => s.by));
   return { month: short[0].month, by, upTo: short.some((s) => by - s.by > odd) };
@@ -562,13 +567,13 @@ function gapFrom(months: readonly MoneyMonth[], odd: number): Gap | null {
 export function headOf(input: MoneyInput, view: MoneyView, today: string): MoneyHead {
   const { months } = view;
   const odd = oddDollars(input.clients);
-  if (!months.some((m) => m.best || m.once || m.onceMaybe)) return { k: "empty" };
+  if (!months.some((m) => m.all || m.once || m.onceMaybe)) return { k: "empty" };
   const wanted = months.filter((m) => m.goal !== null);
   if (wanted.length) {
     const missed = wanted.find((m) => m.committed + odd < m.goal!);
     if (!missed) return { k: "at-goal", to: months[months.length - 1].month, end: true };
     if (missed !== wanted[0]) return { k: "at-goal", to: plusMonths(missed.month, -1), end: false };
-    const met = wanted.find((m) => m.best + odd >= m.goal!);
+    const met = wanted.find((m) => m.all + odd >= m.goal!);
     if (met) {
       const i = months.indexOf(met);
       const deals = new Map(input.deals.map((d) => [d.id, d]));
@@ -605,9 +610,9 @@ export function headOf(input: MoneyInput, view: MoneyView, today: string): Money
       const alone = need(met.committed, true);
       const with_ = need(met.committed + met.renewals, false);
       const stay = !(alone && (!with_ || alone.length <= with_.length));
-      return { k: "goal-if", month: met.month, goal: met.goal!, deals: (stay ? with_ : alone) ?? [], stay, gap: gapFrom(months.slice(i + 1), odd) };
+      return { k: "goal-if", month: met.month, goal: met.goal!, deals: (stay ? with_ : alone) ?? [], stay, gap: gapFrom(months.slice(i + 1), odd, "all") };
     }
-    return { k: "short", gap: gapFrom(wanted, odd)! };
+    return { k: "short", gap: gapFrom(wanted, odd, "best")! };
   }
   let worst = 0;
   for (let i = 1; i < months.length; i++) if (months[i - 1].committed - months[i].committed > (worst ? months[worst - 1].committed - months[worst].committed : odd)) worst = i;
@@ -618,6 +623,37 @@ export function headOf(input: MoneyInput, view: MoneyView, today: string): Money
     return { k: "none-after", month: last, rolling };
   }
   return { k: "drops", month: months[worst].month, to: months[worst].committed, by: months[worst - 1].committed - months[worst].committed };
+}
+
+/* ---------- what was earned ---------- */
+
+/**
+ * What one client's agreements say was earned from `from` up to `today`: a cycle from the day after it starts, a project from the
+ * day after it ends. `open`: an agreement among them does not say when it began, so only its month now counts and the rest is
+ * not known. It is what was agreed, never what a bank received.
+ */
+export function earnedOf(client: MoneyClient, from: string, today: string): { cents: number; open: boolean } {
+  let [cents, open] = [0, false];
+  const now = monthOf(today);
+  for (const t of client.terms) {
+    if (t.unsigned) continue;
+    const cut = endsBy(client, t);
+    const stop = lastOn(client, t);
+    if (t.kind === "project") {
+      if (t.until && t.until >= from && t.until < today && !(stop && t.until > stop) && !(cut && monthOf(t.until) >= cut)) cents += inDollars(t.cents);
+      continue;
+    }
+    const known = !!t.start;
+    if (!known && t.cents > 0 && !(t.until && t.until < from) && !(stop && stop < from)) open = true;
+    const since = known || from > `${now}-01` ? from : `${now}-01`;
+    for (const c of cyclesOf(t, monthOf(since), now))
+      for (const [i, m] of c.months.entries()) {
+        const day = sameDay(c.anchor, c.n + i);
+        if (day < since || day >= today || (cut && m >= cut) || (stop && day >= stop) || t.off?.includes(m)) continue;
+        cents += c.cents;
+      }
+  }
+  return { cents, open };
 }
 
 /* ---------- growth from the clients they have ---------- */

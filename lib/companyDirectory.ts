@@ -140,6 +140,14 @@ export function suggestCompanies(typed: string, limit = 6): DirectoryCompany[] {
   return scored.sort((a, b) => a[0] - b[0]).slice(0, limit).map(([, c]) => c);
 }
 
+/** The website a company typed by name alone may have: the directory's one that starts with the same words. Offered, never taken. */
+export function likelySite(name: string): string | null {
+  const key = fold(name);
+  if (key.length < 3) return null;
+  const hit = suggestCompanies(name, 3).find((c) => ((k) => k === key || k.startsWith(`${key} `) || key.startsWith(`${k} `))(fold(c.name)));
+  return hit?.domain ?? null;
+}
+
 /** A name for a website no directory entry knows: "acme-widgets.io" → "Acme Widgets". The member can change it. */
 export function nameFromHost(host: string): string {
   const label = host.split(".").slice(-2, -1)[0] ?? host;

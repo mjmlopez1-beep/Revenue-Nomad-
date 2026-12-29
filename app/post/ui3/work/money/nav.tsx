@@ -26,6 +26,8 @@ export type Route =
   | { k: "goal" }
   /** RN_BI: what they need a month, and how long winning a client takes. */
   | { k: "aim" }
+  /** RN_BI: what was earned this year, and what is missing of it. */
+  | { k: "earned" }
   /** RN_BI: the first visit, a step at a time. */
   | { k: "setup" }
   | { k: "won"; deal: string }
@@ -57,11 +59,11 @@ export interface Mo {
   swap: (r: Route) => void;
   home: () => void;
   /** One tap, with its toast. */
-  act: (op: MoneyOp, o?: { quiet?: boolean }) => Promise<MoneyAnswer>;
+  act: (op: MoneyOp, o?: { quiet?: boolean; /** Quiet, but for what it adds to the months ahead. */ adds?: boolean }) => Promise<MoneyAnswer>;
   /** What a move's button does. */
   press: (m: Pick<MoveView, "id" | "client" | "deal" | "deals"> & { face?: MoveView["face"] }, b: MoveView["buttons"][number]) => void;
   toBoard: () => void;
-  openDeal: (deal: string, at?: "followUp" | "lost" | "month") => void;
+  openDeal: (deal: string, at?: "followUp" | "lost" | "month" | "price") => void;
   addDeal: () => void;
   /** The deals: the other half of Pipeline. */
   toDeals: () => void;

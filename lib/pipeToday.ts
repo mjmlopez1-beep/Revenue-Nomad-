@@ -55,7 +55,7 @@ export interface Ctx {
   min?: number | null;
   /** What a company the member has not opened may be called ("A SaaS company"), and what else is free to say about it ("51-200 people, Colorado"). */
   locked?: (company: string) => { title: string; facts: string } | null;
-  /** The Money page is on too: a card may say what is out of its Best case. */
+  /** The Money page is on too: a card may say what it does not count. */
   money?: boolean;
 }
 
@@ -176,10 +176,10 @@ const lockedLine = (r: PipelineRec, x: Ctx): string | null => {
   const said = c ? [c.title, c.facts].filter(Boolean).join(", ") : "";
   return said ? `${said}.` : null;
 };
-/** "$72,000 is out of Best case until you answer.": what deals in doubt would add to it. Null when that is nothing (no price, or one paid once: those are never in it). */
+/** "$72,000 is not counted until you answer.": what deals in doubt would add if they sign. Null when that is nothing (no price, or one paid once: those are never in it). */
 function outWords(recs: readonly PipelineRec[], x: Ctx): string | null {
   const out = recs.reduce((n, r) => n + (inDoubt(r, x.today) && !r.once ? (addsToBest(r.value ?? null, r.months ?? null, r.start ?? null, x.today) ?? 0) : 0), 0);
-  return x.money && out > 0 ? `${dollars(out)} is out of Best case until you answer.` : null;
+  return x.money && out > 0 ? `${dollars(out)} is not counted until you answer.` : null;
 }
 
 /* ---------- Today ---------- */
@@ -740,7 +740,7 @@ export function typedCaret(next: string, raw: string, at: number): number {
 
 /* ---------- money ---------- */
 
-/** What a price a month adds to Best case: its months among the twelve from this one, as the money engine counts them (a project paid once is in neither total). Null with no price or no start month. */
+/** What a price a month adds if they sign: its months among the twelve from this one, as the money engine counts them (a project paid once is in neither total). Null with no price or no start month. */
 export function addsToBest(amount: number | null, months: number | null, start: string | null, today: string): number | null {
   if (!amount || !start) return null;
   const year = Array.from({ length: 12 }, (_, i) => plusMonths(monthOf(today), i));

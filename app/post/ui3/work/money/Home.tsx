@@ -8,7 +8,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { ClientView, MonthView, MoveView } from "@/lib/moneyTypes";
 import { BUTTON, CLIENT } from "@/lib/moneyWords";
-import { signsOf } from "./chart";
+import { signsOf, usd } from "./chart";
 import { Cut, Sky, Total } from "./Months";
 import { useMo } from "./nav";
 import { B, Back, Card, Lab, Logo } from "./parts";
@@ -261,6 +261,7 @@ export function Totals() {
       <div>
         <small>Best case</small>
         <Total cents={page.sum.best} all={[page.sum.committed, page.sum.best]} />
+        {page.sum.pipeline > 0 && <small>+{usd(page.sum.pipeline)} if proposals sign</small>}
         {out && (
           <button type="button" className="mo-link hot" onClick={() => go({ k: "each", ids: out.deals.map((d) => d.id) })}>
             {out.words}
@@ -329,7 +330,7 @@ function SkyCard({ h }: { h: number }) {
 }
 
 /** Some month pays: an empty chart says nothing. */
-const useLive = () => useMo().page.months.some((m) => m.best > 0);
+const useLive = () => useMo().page.months.some((m) => m.all > 0);
 
 function Phone() {
   const { page, tabs, go } = useMo();

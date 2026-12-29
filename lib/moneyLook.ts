@@ -100,7 +100,7 @@ function comesAfter(terms: readonly BookTerm[], t: BookTerm, id: string, depth =
 }
 /**
  * An agreement that waits for a signature, as it counts today: like a proposal, a month that passes unsigned moves it to this
- * one, its end with it. `moved`: how often that was. `out`: the second time it is out of Best case until the member answers.
+ * one, its end with it. `moved`: how often that was. `out`: the second time it is not counted until the member answers.
  * Work that had begun when it was said stays where it is.
  */
 export function slipOf(t: BookTerm, today: string): { term: BookTerm; passed: number; moved: number; out: boolean } {
@@ -210,7 +210,7 @@ export interface Look {
   ahead: boolean;
   /** Everything live waits for a signature. */
   unsigned: boolean;
-  /** Agreements that wait for a signature, and the ones of them out of Best case, their month having passed twice. */
+  /** Agreements that wait for a signature, and the ones of them that are not counted, their month having passed twice. */
   waits: BookTerm[];
   out: BookTerm[];
   /** Off this month. */

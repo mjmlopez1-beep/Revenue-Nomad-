@@ -265,11 +265,11 @@ for (let d = START; d <= END; d = plus(d, 1)) {
       for (const m of p.months) {
         const o = old.months.find((x) => x.month === m.month);
         if (!o) continue;
-        for (const f of ["best", "committed", "once", "onceMaybe"] as const) if (m[f] !== o[f] && !(f === "committed" && m[f] > o[f]) && !(passedBy && (f === "best" || f === "onceMaybe"))) jumps.push(`${who} ${d}: ${m.month} ${f} ${o[f] / 100} to ${m[f] / 100}`);
+        for (const f of ["all", "best", "committed", "once", "onceMaybe"] as const) if (m[f] !== o[f] && !(f === "committed" && m[f] > o[f]) && !(passedBy && (f === "all" || f === "onceMaybe"))) jumps.push(`${who} ${d}: ${m.month} ${f} ${o[f] / 100} to ${m[f] / 100}`);
       }
     }
     before[who] = p;
-    if (plus(d, 1).endsWith("-01")) came[who].push(p.months[0].best / 100);
+    if (plus(d, 1).endsWith("-01")) came[who].push(p.months[0].all / 100);
   }
 }
 check("every tap of the year was taken", !refused.length, refused);

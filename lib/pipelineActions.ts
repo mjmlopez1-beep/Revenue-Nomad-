@@ -980,7 +980,7 @@ function performNew(
       const n = kept.length;
       if (!n) throw new ActionError("Those deals have moved on, so nothing changed.");
       const month = monthLong(monthOf(today), today);
-      // It was out of Best case (lib/pipeline.ts inDoubt), and the Money page shows that total.
+      // It was not counted (lib/pipeline.ts inDoubt), and the Money page shows that total.
       if (n === 1 && P.moneyOn() && doubt.has(kept[0]) && (kept[0].value || kept[0].once)) return `${x.nameOf(kept[0].companyId) ?? "The locked company"} counts again.`;
       return n === 1 ? `Work starts in ${month} now.` : `Kept ${withCommas(n)} deals in ${month}.`;
     }

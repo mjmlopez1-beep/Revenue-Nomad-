@@ -82,7 +82,7 @@ type Home = ReturnType<typeof readHome>;
 
 /** What it has to read, from the page the engine makes. */
 function homeOf(x: MoneyPage, ph: boolean): Home {
-  const live = x.months.some((m) => m.best > 0);
+  const live = x.months.some((m) => m.all > 0);
   const cut = <T,>(l: T[], n: number) => (l.length > n + 1 ? l.slice(0, n) : l);
   // A computer has room for two beside the chart; the table's own column says the others.
   const cards = ph ? x.moves : x.moves.slice(0, 2);
@@ -1524,7 +1524,8 @@ async function sweep(t: Walk) {
       const sums = await t.words(".mo-sch .mo-side-sums b");
       t.check("Committed and Best case at the end of the year", same(sums, [usd(x.sum.committed), usd(x.sum.best)]), sums);
       const best = (await t.words(".mo-sg.sum .mo-m12")).length;
-      t.check("twelve months in each row of totals", best === 2);
+      // Committed, Best case, and with proposals out a row for all of them signing.
+      t.check("twelve months in each row of totals", best === (x.sum.pipeline > 0 ? 3 : 2), best);
     }
     await t.tidy("12 months");
     await t.back();

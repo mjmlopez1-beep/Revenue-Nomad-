@@ -109,6 +109,8 @@ export function Pipe2({ view }: { view: PipelineView }) {
   const [stack, setStack] = useState<Pg[]>(was?.stack ?? []);
   const [sheet, setSheet] = useState<Sh | null>(null);
   const [side, setSide] = useState<"add" | "list" | null>(null);
+  /** Asked for from Money: a deal there is a proposal. */
+  const [toPropose, setToPropose] = useState(false);
   const [over, setOver] = useState<Over | null>(null);
   const [all, setAll] = useState(was?.all ?? false);
   /** "Go one by one": the deals that moved together, answered one at a time in the shared card's place. */
@@ -364,7 +366,7 @@ export function Pipe2({ view }: { view: PipelineView }) {
     write,
     won,
     pass: (company) => void later(() => setOver({ k: "pass", company })),
-    add: () => void later(() => setSide("add")),
+    add: () => void later(() => (setToPropose(false), setSide("add"))),
     list: () => void later(() => setSide("list")),
     head: (co) => ((w) => (w && w.kind !== "find" ? w.head : null))(recs.get(co)?.wayIn),
   };
@@ -389,10 +391,11 @@ export function Pipe2({ view }: { view: PipelineView }) {
         openDeal={(id, at) => {
           setStack(at === "lost" ? [{ k: "deal", id }, { k: "lose", id }] : [{ k: "deal", id }]);
           if (at === "month") setSheet({ k: "month", id });
+          if (at === "price") setSheet({ k: "terms", id });
           const r = deal(id);
           if (at === "followUp" && r) write(r);
         }}
-        addDeal={host.add}
+        addDeal={() => void later(() => (setToPropose(true), setSide("add")))}
         at={moneyAt}
         toDeals={() => setTab("today")}
       />
@@ -526,10 +529,12 @@ export function Pipe2({ view }: { view: PipelineView }) {
             {side === "add" ? (
               <AddDeal
                 top={ways}
+                start={toPropose ? "proposal" : undefined}
                 stageAt={withClosed(deals)}
                 onClose={() => setSide(null)}
                 onAdded={(company) => {
-                  fresh.current = company;
+                  // From Money the member goes on where they were: the deal is in the list there.
+                  if (!toPropose) fresh.current = company;
                   setSide(null);
                 }}
               />

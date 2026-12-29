@@ -167,7 +167,7 @@ export function Pay({ ids, n }: { ids: string[]; n: number }) {
       last={(t) => instead && t.kind !== "project" && <Instead words={instead} extra={extra} set={setExtra} />}
       save={last ? ASK.done : ASK.saveNext}
       onSave={(op) => {
-        if (op) void act(op, { quiet: true });
+        if (op) void act(op, { quiet: true, adds: true });
         next();
       }}
       foot={(keep) => (

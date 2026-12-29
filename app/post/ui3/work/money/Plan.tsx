@@ -148,7 +148,7 @@ export function Renewal({ id, months, retainer }: { id: string; months?: number;
   return (
     <Beside
       then={yes}
-      title={yes && yes.sum.best !== page.sum.best ? "If they say yes" : undefined}
+      title={yes && yes.sum.all !== page.sum.all ? "If they say yes" : undefined}
       head={
         <>
           <Back to={backTo} onClick={back} />

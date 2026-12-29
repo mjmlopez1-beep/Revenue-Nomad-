@@ -765,6 +765,36 @@ export function applyMoney(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): Mon
       const kept = before.filter((g, i) => g.from > now || !(before[i + 1] && before[i + 1].from <= now));
       return yes({ ...source, goal: from <= now ? steps : [...kept, ...steps] }, SAY.goal(cents));
     }
+    case "hideDeal": {
+      const id = typeof op.deal === "string" ? op.deal : "";
+      const out = source.hide ?? [];
+      const d = (op.off ? (source.hidden ?? []) : source.deals).find((x) => x.id === id);
+      if (!id || d?.won) return no(NO.deal);
+      const name = d?.name ?? (nameIn(op.name) || LOCKED);
+      const say = op.off ? SAY.shown(name) : SAY.hidden(name);
+      if (out.includes(id) !== !!op.off) return yes(source, say, id);
+      return yes(
+        {
+          ...source,
+          hide: op.off ? out.filter((x) => x !== id) : [...out, id],
+          deals: op.off ? [...source.deals, ...(d ? [d] : [])] : source.deals.filter((x) => x !== d),
+          hidden: op.off ? (source.hidden ?? []).filter((x) => x !== d) : [...(source.hidden ?? []), ...(d ? [d] : [])],
+        },
+        say,
+        id,
+      );
+    }
+    case "setBefore": {
+      const year = today.slice(0, 4);
+      const { [year]: had, ...rest } = source.before ?? {};
+      if (blank(op.amount)) return yes(had === undefined ? source : { ...source, before: rest }, SAY.saved());
+      const r = centsOf(op.amount);
+      if (typeof r === "string") return no(wrongAmount(r, NO.before));
+      if (r.per && r.per !== "once") return no(NO.before);
+      const { cents } = r;
+      return yes({ ...source, before: cents ? { ...rest, [year]: cents } : rest }, SAY.saved());
+    }
+
     case "clearGoal":
       return yes(source.goal.length ? { ...source, goal: [] } : source, SAY.goalOff);
 

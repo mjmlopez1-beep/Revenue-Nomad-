@@ -122,8 +122,8 @@ async function dueTicks(origin: string | undefined, nowMs: number): Promise<void
   await part("visitors", async () => (await import("./visitors/tick")).visitorsTick(nowMs));
   // Money (lib/moneyStore.ts, RN_MONEY) and the new Pipeline: an Undo past its minutes and a draft past its days go, with the switch on or off. At most hourly, and nothing while none is on file.
   await part("money", async () => (await import("./moneyStore")).moneyTick(nowMs));
-  // "Remind me" on Money's day to start looking (lib/moneyAimStore.ts, RN_BI): one line in the member's own bell on that day, with no amount in it.
-  await part("start looking", async () => (await import("./moneyAimStore")).aimTick(nowMs));
+  // "Remind me" on Money (lib/moneyAimStore.ts, RN_BI): on that day one line in the member's own bell, with what to add to their proposals.
+  await part("money reminder", async () => (await import("./moneyAimStore")).aimTick(nowMs));
   // After a proposal or document went out, the reminders to the signer, the timed alerts and the renewal reminders (lib/close).
   await part("proposal follow-ups", async () => (await import("./close/server")).closeTick(origin, nowMs));
   // The alerts' watch (lib/notify/events.ts afterWatch): a list's seat, leader, fact and funding triggers, Companies you follow, Someone you know. At most every 15 minutes.

@@ -332,7 +332,7 @@ export const MOVE = {
     if (name === LOCKED) return pay ? `Is the ${pay} deal${which} still real?` : "Is this deal still real?";
     return `Is the ${pay ? `${pay} ` : ""}${said(name)} deal${which} still real?`;
   },
-  outOf: (cents: number): string => `${dollars(cents)} is out of Best case until you answer.`,
+  outOf: (cents: number): string => `${dollars(cents)} is not counted until you answer.`,
   back: (name: string, month: string | null, today: string): string => `Is work back on at ${said(name)}${month ? ` in ${monthWord(month, today)}` : ""}?`,
   /** One agreement of theirs ended, and they are still paying another. */
   stillPays: { title: (name: string, pays: string): string => `Does ${said(name)} still pay ${pays}?`, yes: "Yes, they do", no: "No, that ended" },
@@ -425,8 +425,9 @@ export const CLIENT = {
     ended: (pays: string, day: string, today: string): string => `${pays}, ended ${dayGone(day, today)}`,
   },
   /** The headline of the client's own page: "$25,500 committed, $102,000 best case." */
-  title: (committed: number, best: number, once: number): string => {
-    const sums = committed && best > committed ? `${dollars(committed)} committed, ${dollars(best)} best case` : committed ? `${dollars(committed)} committed` : best ? `Nothing committed yet, ${dollars(best)} best case` : "";
+  title: (committed: number, best: number, once: number, sign = 0): string => {
+    const more = best > committed ? `${dollars(best)} best case` : sign ? `${dollars(sign)} if they sign` : "";
+    const sums = committed ? `${dollars(committed)} committed${more && `, ${more}`}` : more ? `Nothing committed yet, ${more}` : "";
     if (sums && once) return `${sums}, ${dollars(once)} once.`;
     return sums ? `${sums}.` : once ? `${dollars(once)} once, not in the totals.` : "No pay in the next 12 months.";
   },
@@ -772,6 +773,8 @@ export const SAY = {
   real: (name: string): string => `${open(name)} counts again.`,
   extra: (name: string): string => `${open(name)} pays both.`,
   instead: (name: string): string => `${apostrophe(open(name))} new terms replace the old.`,
+  hidden: (name: string): string => `${open(name)} is out of Money's numbers. It stays in Deals.`,
+  shown: (name: string): string => `${open(name)} is back in Money's numbers.`,
   undone: "Undone.",
   plan: "Nothing is sent until you send it.",
 };
@@ -828,6 +831,7 @@ export const NO = {
   pause: "Pick the month the pause starts.",
   pauseTo: (from: string, today: string): string => `Pick ${monthWord(from, today)} or a later month.`,
   goal: "Type your goal for a month, like $20,000.",
+  before: "Type what you earned this year, like $40,000.",
   goalStep: "Pick a later month for the raise.",
   later: "Pick a day from tomorrow on, up to a year ahead.",
   card: "That card is gone already.",

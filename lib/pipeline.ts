@@ -1366,6 +1366,8 @@ export function addDeal(
   if (!r.created && !r.woke) return { ...r, saved: setDeal(r.entry, { value: r.entry.value ? undefined : (o.value ?? undefined), pitch: r.entry.pitch ? undefined : (o.pitch ?? undefined) }, o.nowMs) };
   if (r.created) r.entry.log[r.entry.log.length - 1].text = "Target: you added the deal";
   if (r.woke) setDeal(r.entry, { ...(o.value ? { value: o.value } : {}), ...(o.pitch ? { pitch: o.pitch } : {}) }, o.nowMs);
+  // A price it was added with is in its history, as one typed later is (setDeal). The old Pipeline keeps the history it had.
+  if (pipe2On() && r.created && o.value) logLine(r.entry, `Value: ${monthWords(o.value.amount)}`, o.nowMs);
   if (o.value) r.entry.value = o.value;
   if (o.pitch) r.entry.pitch = o.pitch;
   if (o.stage && o.stage !== "reach" && isMoveStage(o.stage)) moveEntry(r.entry, o.stage, o.nowMs);
@@ -1491,7 +1493,7 @@ export function seeSlip(e: PipelineEntry, today: string): boolean {
   return true;
 }
 /**
- * A proposal whose month passed for the second time, or more, with no answer yet: out of Best case until "Still real", another
+ * A proposal whose month passed for the second time, or more, with no answer yet: not counted in Money until "Still real", another
  * month or a yes (owner's rule, Dec 24, 2026). After the first time it moves to this month and still counts.
  */
 export const inDoubt = (e: Pick<PipelineEntry, "stage" | "start" | "moved">, today: string): boolean => {

@@ -10,6 +10,7 @@ import { DEAL_PEOPLE_MAX, OPEN_STAGES, STAGE_WORDS, isOpen, shortDay, startNow, 
 import { SendRetry } from "../../../../send/SendRetry";
 import { CardBox, Page, useMore } from "./kit";
 import { Mark, factsLine, mySeat, nameOf, titleIn, useHost, whole } from "./host";
+import { DealSite } from "./DealSite";
 
 /** Rows of history before "See 6 more". */
 const HISTORY_SHOWS = 4;
@@ -62,6 +63,7 @@ export function DealPage({ r, back, onBack }: { r: PipelineRec; back: string | n
       }
     >
       <SendRetry company={r.company} className="pn-hint" />
+      <DealSite r={r} className="pn-link" />
       {at >= 0 && (
         <button type="button" className="pn-stage" aria-label={`${STAGE_WORDS[r.stage]}. ${hereWords(r, x)}. Move the deal`} onClick={() => h.sheet({ k: "stage", id: r.id })}>
           <span className="pn-bar" aria-hidden="true">

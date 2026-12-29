@@ -20,6 +20,8 @@ import { COMPANY_PRICE } from "@/lib/tableFields";
 import { CompanyLogo, IconX, LockedName, useToast } from "../../ui/shared";
 import { CompanyField, type CompanyValue } from "../../ui/CompanyField";
 import { findCompany } from "../../ui/find";
+import { SiteAsk } from "../../ui/SiteAsk";
+import { hostOf } from "@/lib/companyDirectory";
 import { useUi } from "../ui";
 import { icpEmpty, icpMatch, shown, type CoInfo } from "../model";
 import { useApp } from "../shell/pages";
@@ -53,7 +55,7 @@ const STARTS: MoveStage[] = [...LINE] as MoveStage[];
 
 /* ---------- Add a deal ---------- */
 
-export function AddDeal({ top, onClose, onAdded, stageAt }: { /** The new Pipeline: the other way to add one, over the form. */ top?: ReactNode; onClose: () => void; onAdded: (companyId: string) => void; stageAt: Map<string, string> }) {
+export function AddDeal({ top, onClose, onAdded, stageAt, start = "reach" }: { /** The stage it opens on: Proposal from Money. */ start?: MoveStage; /** The new Pipeline: the other way to add one, over the form. */ top?: ReactNode; onClose: () => void; onAdded: (companyId: string) => void; stageAt: Map<string, string> }) {
   const c = useApp();
   const ui = useUi();
   const toast = useToast();
@@ -68,7 +70,7 @@ export function AddDeal({ top, onClose, onAdded, stageAt }: { /** The new Pipeli
   const [pitch, setPitch] = useState<string>(pitches[0]);
   const [other, setOther] = useState("");
   const [val, setVal] = useState("");
-  const [stage, setStage] = useState<MoveStage>("reach");
+  const [stage, setStage] = useState<MoveStage>(start);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   /** The value box's own error, said under it (the server's answer about the value lands here too). */
@@ -76,6 +78,9 @@ export function AddDeal({ top, onClose, onAdded, stageAt }: { /** The new Pipeli
   /** The companies the member can see, for the field's suggestions. */
   const known = useMemo(() => c.infos.filter((i) => !i.c.hidden && i.c.name).map((i) => ({ name: i.c.name, domain: i.domain })), [c.infos]);
   const seq = useRef(0);
+  /** What stands in the website box, saved with the deal too, and whether it was skipped. */
+  const site = useRef("");
+  const [noSite, setNoSite] = useState(false);
   const pickRec = (r: CompanyRec) => (setPicked({ id: r.id, name: r.name, i: c.byId.get(r.id) }), setLockedRec(null), setErr(null));
   /**
    * What the member gave, matched to a company: one they can see (by its id, name or website), one found by its exact
@@ -87,6 +92,8 @@ export function AddDeal({ top, onClose, onAdded, stageAt }: { /** The new Pipeli
     setPicked(null);
     setLockedRec(null);
     setErr(null);
+    site.current = "";
+    setNoSite(false);
     if (!v) return;
     const mine = dealCompany(c.infos, v);
     if (mine) return setPicked({ id: mine.c.id, name: mine.c.name, i: mine });
@@ -119,7 +126,7 @@ export function AddDeal({ top, onClose, onAdded, stageAt }: { /** The new Pipeli
     let id = "id" in picked ? picked.id : null;
     if (!id && "fresh" in picked) {
       // A company the member names that Merlin doesn't have: added the way Add a company adds one, then the deal.
-      const a = await ui.act({ type: "add", company: picked.fresh.name, website: picked.fresh.website ?? undefined }, { quiet: true, silentError: true });
+      const a = await ui.act({ type: "add", company: picked.fresh.name, website: picked.fresh.website ?? hostOf(site.current) ?? undefined }, { quiet: true, silentError: true });
       id = a.ok ? ((a as { id?: string }).id ?? null) : null;
       if (!id) return (setBusy(false), setErr(a.ok ? "Merlin couldn't add that company. Check its name, then try again." : a.message));
       setPicked({ id, name: picked.name });
@@ -155,6 +162,8 @@ export function AddDeal({ top, onClose, onAdded, stageAt }: { /** The new Pipeli
         )}
         {co && picked && "id" in picked && stageAt.has(picked.id) && <span className="pl2-small">In your pipeline already, at {stageAt.get(picked.id)}.</span>}
         {co && picked && "fresh" in picked && <span className="pl2-small">{ADD_DEAL_SAY.fresh}</span>}
+        {/* The website may be a company Merlin has already: it is looked up again with it. */}
+        {co && picked && "fresh" in picked && !picked.fresh.website && !noSite && <SiteAsk key={picked.name} name={picked.name} onSave={(w) => choose({ name: picked.name, website: w })} onSkip={() => (setNoSite(true), (site.current = ""))} onDraft={(t) => (site.current = t)} />}
         {lockedRec && (
           <span className="pl2-found">
             <CompanyLogo name="" domain={null} hidden seed={lockedRec.id} />

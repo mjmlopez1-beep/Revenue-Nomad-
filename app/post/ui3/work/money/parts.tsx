@@ -433,7 +433,12 @@ const column = () => document.querySelector(".mo")?.closest("main") ?? null;
 export const placeNow = (): Place => [column()?.scrollTop ?? 0, window.scrollY];
 export function placeAt([y, win]: Place = [0, 0]) {
   const main = column();
-  if (main) main.scrollTop = y;
+  if (main) {
+    main.scrollTop = y;
+    // The page can be a few pixels shorter until its chart knows its width: once more then, unless the member has scrolled.
+    const got = main.scrollTop;
+    if (got < y - 1) requestAnimationFrame(() => void (main.isConnected && main.scrollTop === got && (main.scrollTop = y)));
+  }
   window.scrollTo({ top: win });
 }
 

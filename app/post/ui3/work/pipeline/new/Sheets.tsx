@@ -183,7 +183,7 @@ function Terms({ r, list }: { r: PipelineRec; list: boolean }) {
   );
   const { amount, once, start, months } = v;
   const price = amountIn(amount, once);
-  // A price paid once adds up to itself, and is not in Best case: nothing to say.
+  // A price paid once adds up to itself, and is not in the twelve months: nothing to say.
   const total = once ? null : h.money && months !== null ? addsToBest(price, months, start, today) : proposalTotal(price, months);
   const own = months && !LENGTHS.some((l) => l.k === months) ? [{ k: months, t: `${months} months` }] : [];
   /** The next one to finish: by itself when it is the last, else the list again. */
@@ -229,7 +229,7 @@ function Terms({ r, list }: { r: PipelineRec; list: boolean }) {
       )}
       {total !== null && (
         <p className="pn-sum">
-          <span>{h.money ? "Adds to Best case" : "Adds up to"}</span>
+          <span>{h.money ? "If they sign, next 12 months" : "Adds up to"}</span>
           <span>{dollars(total)}</span>
         </p>
       )}
