@@ -98,9 +98,10 @@ export async function exchangeCode(kind: "google" | "gmail", code: string, origi
   return tokensOf(await form(`${bases().token}/token`, { code, client_id: c.id, client_secret: c.secret, redirect_uri: redirectUri(origin), grant_type: "authorization_code" }), Date.now());
 }
 
-export async function refreshAccess(kind: "google" | "gmail", refresh: string, own?: boolean): Promise<Tokens> {
+/** `scope`: a key for that alone, whatever else the grant holds. */
+export async function refreshAccess(kind: "google" | "gmail", refresh: string, own?: boolean, scope?: string): Promise<Tokens> {
   const c = clientFor(kind, own);
-  return tokensOf(await form(`${bases().token}/token`, { refresh_token: refresh, client_id: c.id, client_secret: c.secret, grant_type: "refresh_token" }), Date.now());
+  return tokensOf(await form(`${bases().token}/token`, { refresh_token: refresh, client_id: c.id, client_secret: c.secret, grant_type: "refresh_token", ...(scope ? { scope } : {}) }), Date.now());
 }
 
 /** Revoke at Google. True when Google took it (or it was already gone). */

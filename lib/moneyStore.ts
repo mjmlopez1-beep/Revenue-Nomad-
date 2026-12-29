@@ -19,6 +19,7 @@ import { hostOf } from "./companyDirectory";
 import { peek } from "./cow";
 import { localDay } from "./localDay";
 import { monthOf, plusDays } from "./money";
+import { driveKept } from "./gdrive/types";
 import { applyMoney, type MoneyCtx } from "./moneyBook";
 import { freshDrafts, sweepDrafts } from "./moneyDrafts";
 import { finder, paysThen, sameName, type Named } from "./moneyLook";
@@ -500,6 +501,7 @@ function tapIn(d: State, me: Member, op: MoneyOp, key: string | null, merlin: Me
   const say = won ? SAY.dealWon(r.say) : r.say;
   next.taps = [...taps, { key: mark, id: undo, at: iso, say, ...(r.id ? { made: r.id } : {}), prev: JSON.stringify(before) }];
   save(next, r.id);
+  if (op.op === "keepDraft") driveKept(d, me.id, op.id);
   return { ok: true, say, ...id, undo, ...(deal ? { deals: true as const } : {}) };
 }
 /** "They signed" about a deal still on its way: it is a proposal for this tap. `own`: the agreement on file it was signed as. */

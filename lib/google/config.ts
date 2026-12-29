@@ -95,17 +95,19 @@ export interface Bases {
   calendar: string;
   people: string;
   gmail: string;
+  drive: string;
 }
 /** Google's hosts, or the fake server's on a test run. */
 export function bases(): Bases {
   const t = process.env.RN_SCAN_TEST === "1" ? process.env.RN_GOOGLE_API_TEST?.replace(/\/+$/, "") : undefined;
-  if (t) return { auth: `${t}/accounts`, token: `${t}/oauth2`, calendar: `${t}/calendar`, people: `${t}/people`, gmail: `${t}/gmail` };
+  if (t) return { auth: `${t}/accounts`, token: `${t}/oauth2`, calendar: `${t}/calendar`, people: `${t}/people`, gmail: `${t}/gmail`, drive: `${t}/drive` };
   return {
     auth: "https://accounts.google.com",
     token: "https://oauth2.googleapis.com",
     calendar: "https://www.googleapis.com",
     people: "https://people.googleapis.com",
     gmail: "https://gmail.googleapis.com",
+    drive: "https://www.googleapis.com",
   };
 }
 
