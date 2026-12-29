@@ -74,7 +74,7 @@ const pageOf = (key: string, more: Partial<MoneySource> = {}) => moneyPage({ ...
   is("a hidden deal counts for nothing", (() => { const w = covered({ hidden: [offer("d", "Larkfield Energy", 6000, "2027-02")] }); return [say(w)[1], w.hidden.length]; })(), ["Add $18,000/mo to proposal pipeline by May 1", 1]);
   is("up to the next $500", toAdd({ months: [{ month: "2027-05" }] as never, rows: [] }, { k: "now", at: "2027-05", by: 450_100 }), { cents: 950_000, day: null });
   const later = own({ clients: [pay("a", "Coppervale Health", 8000, "2026-10-01", "2027-07-31"), pay("b", "Norwood Dental", 8000, "2026-10-01")], goal: goalOf(["2027-01", 17000]) });
-  is("a gap that grows later: both are said, and the mark is about the one a client won now can fill", say(later), ["You need $1,000 more a month, $9,000 from August.", "Add $2,000/mo to proposal pipeline"]);
+  is("a gap that grows later: the headline is about today, and the mark is about the one a client won now can fill", say(later), ["You need $1,000 more a month.", "Add $2,000/mo to proposal pipeline"]);
   is("a long amount has its short form", addWords({ cents: 123_456_700, day: "2027-05-01" }, DAY, true), "Add $1,234,567/mo");
 
   // February to July are over. That is never taken off what the other months are short.
@@ -307,7 +307,7 @@ try {
       const k = await words(p, ".bi-k");
       check(`${w}: the four numbers`, ["Committed", "Best case", "Gap to goal", "Earned YTD", "$90,000", "12 months short", "+$72,000 if proposals sign", "See by month"].every((t) => k.includes(t)), k);
       const say = await p.locator(".bi-months button").evaluateAll((b: Element[]) => b.map((x) => x.getAttribute("aria-label")));
-      check(`${w}: each month says all of its numbers`, say.length === 12 && say[0] === "December 2026: $12,500 best case. $12,500 signed. $7,500 short of $20,000." && say[2] === "February 2027: $12,500 best case. $8,500 signed, $4,000 if they stay. $12,000 more if they sign. $15,000 once, not in the total. $7,500 short of $20,000.", say);
+      check(`${w}: each month says all of its numbers`, say.length === 12 && say[0] === "December 2026: $12,500 best case. $12,500 signed. $7,500 short of $20,000." && say[2] === "February 2027: $12,500 best case. $8,500 signed. $4,000 if they stay. $12,000 more if they sign. $15,000 once. $7,500 short of $20,000.", say);
     });
     await walk("deals", "bi:board", w, async (p) => {
       if (w > 600) {
@@ -634,7 +634,7 @@ try {
     await at("Coppervale Health, October").fill("4000");
     await p.keyboard.press("Enter");
     await p.waitForTimeout(500);
-    is("typed, Enter: it counts, and the cursor is one down", [await sum(), await foot(), await p.evaluate(() => document.activeElement?.getAttribute("aria-label"))], [start + 4000, start + 4000, "Norwood Dental, October"]);
+    is("typed, Enter: it counts, and the cursor is one down", [await sum(), await foot(), await p.evaluate(() => document.activeElement?.getAttribute("aria-label"))], [start + 4000, start + 4000, "Other income, October"]);
     await p.keyboard.press("ArrowUp");
     await p.keyboard.press("ArrowRight");
     is("the arrows move", await p.evaluate(() => document.activeElement?.getAttribute("aria-label")), "Coppervale Health, November");
@@ -669,9 +669,9 @@ try {
     await p.waitForTimeout(600);
     check("a word is not kept", (await at("Norwood Dental, November").inputValue()) !== "soon");
     await p.getByRole("button", { name: "+ Add client" }).click();
-    await p.getByPlaceholder("Client name or website").fill("Tansybrook Foods");
+    await p.getByPlaceholder("Client name or website").fill("Winterbourne Mills");
     await p.keyboard.press("Enter");
-    await at("Tansybrook Foods, May").fill("1500");
+    await at("Winterbourne Mills, May").fill("1500");
     await p.keyboard.press("Enter");
     await p.waitForTimeout(600);
     const end = await sum();
@@ -679,7 +679,7 @@ try {
     await p.locator(".bi-k").waitFor();
     const top = await words(p, ".bi-k");
     check("Earned YTD is the sum of the sheet", top.includes(`Earned YTD $${end.toLocaleString("en-US")}`), [top, end]);
-    check("who left is nowhere else on the page", !(await p.locator(".bi-page").innerText()).includes("Tansybrook"));
+    check("who left is nowhere else on the page", !(await p.locator(".bi-page").innerText()).includes("Winterbourne"));
     await p.reload({ waitUntil: "domcontentloaded" });
     await half(p, "money");
     is("it is all there after a reload", await words(p, ".bi-k"), top);

@@ -454,7 +454,7 @@ part("2b. They are leaving, whenever it is said");
   check("They are staying: the very same page", shown(after(going, { op: "leaving", client: "c1", day: null })) === shown(norwood));
   eq("Change the last day to June 30: six months", usd(moneyPage(after(going, { op: "leaving", client: "c1", day: "2027-06-30" }))), [24000, 24000]);
   eq("a last day given as a month is that month's last", ((x) => [x.leaving?.day, usd(moneyPage(after(norwood, { op: "leaving", client: "c1", day: "2027-03" })))[1]])(who(moneyPage(after(norwood, { op: "leaving", client: "c1", day: "2027-03" })), N)), ["2027-03-31", 12000]);
-  check("on the last day itself they still work there; the day after, they are a past client", ((a, b) => a.over === false && a.line === "Last day Feb 13" && b.over === true && b.sub === "$4,000 a month, ended February 13")(who(moneyPage(onDay(going, "2027-02-13")), N), who(moneyPage(onDay(going, "2027-02-14")), N)));
+  check("on the last day itself they still work there; the day after, they are a past client", ((a, b) => a.over === false && a.line === "Last day Feb 13" && b.over === true && b.sub === "$4,000 a month until February 13")(who(moneyPage(onDay(going, "2027-02-13")), N), who(moneyPage(onDay(going, "2027-02-14")), N)));
   check("leaving ends no agreement: its page says the last day, and the agreement what it said", text(going.clients[0].terms) === text(norwood.clients[0].terms) && who(moneyPage(going), N).facts.some((f) => f.label === "Last day" && f.value === "February 13") && who(moneyPage(going), N).committedTo?.day === "2027-02-13", who(moneyPage(going), N).facts);
 
   // They left, and came back later at another price: the old agreement stopped the day they left, and says so.
@@ -695,7 +695,7 @@ part("2d. They renewed, a pause, a day picked, and who comes first");
   const ten = (until: string) => lines(src("2027-11-30", [C1("c1", "Coppervale Health", T1({ id: "t1", cents: 850000, start: "2027-10-01", until, then: "monthly", notice: 30 }))]));
   eq("...so has September 30 said on November 30, which was two months ago; May 31 is plain", [ten("2028-09-30"), ten("2028-05-31")], [["Committed to Sep 30, 2028", "$8,500 a month to September 30, 2028"], ["Committed to May 31", "$8,500 a month to May 31"]]);
   const mixed = src("2027-07-15", [C1("c1", "Kestrel Bio", T1({ id: "t1", cents: 900000, start: "2026-10-01", until: "2027-03-31", then: "ends" }), { id: "t2", kind: "project", cents: 500000, start: "2027-04-01", until: "2027-06-30" })]);
-  eq("pay by the month ended March 31, a project June 30: the line gives that pay its own last day", lines(mixed), ["Ended Jun 30", "$9,000 a month, ended March 31"]);
+  eq("pay by the month ended March 31, a project June 30: the line gives that pay its own last day", lines(mixed), ["Ended Jun 30", "$9,000 a month until March 31"]);
   eq("$36,000 a quarter from February: the agreement's own row says a quarter too", one(src(TODAY, [C1("c1", "Dunmere Freight", T1({ id: "t1", cents: 3_000_000, every: 3, start: "2026-10-01", notice: 30, steps: [{ from: "2027-02-01", cents: 3_600_000 }] }))])).terms[0].rows.filter((r) => /36,000/.test(r.value)).map((r) => r.value), ["$36,000 a quarter from February"]);
   eq("a share both agreements have is said once", one(after(src(TODAY, [C1("c1", "Coppervale Health", T1({ id: "t1", cents: 850000, start: "2026-10-01", until: "2027-03-31", then: "monthly", notice: 30, share: "2% of new revenue" }))]), renew(6))).facts.filter((f) => /2%/.test(f.value)).length, 1);
   // They may leave early, or no hours are sure: the card on Money and the client's page name the same day, or none.
@@ -1434,7 +1434,7 @@ part("6. Two tabs at once");
   await ok({ op: "addClient", name: "norwood dental", term: { amount: 4200 } });
   const typed = await facts();
   const no1 = await tap({ op: "undo", id: off.undo! });
-  check("off the list, then typed in again: Undo says so, and changes nothing", !no1.ok && no1.say === "Norwood Dental is on your list again." && (await facts()) === typed, no1.ok || no1.say);
+  check("off the list, then typed in again: Undo says so, and changes nothing", !no1.ok && no1.say === "That can't be undone. Norwood Dental is on your list again." && (await facts()) === typed, no1.ok || no1.say);
   // The same client under another way of writing it: by website, or an entry renamed to it.
   for (const again of ["website", "rename"]) {
     await reset();
@@ -1463,7 +1463,7 @@ part("6. Two tabs at once");
   await I.mutate((s) => void s.pipeline![ID.VERA].entries.push(JSON.parse(JSON.stringify(deal("mo_lark2", CO.lark[0], "proposal", { value: { amount: 3000, per: "month" }, start: "2027-04", months: 3 })))));
   const [open1, open2] = [await facts(), text(await entry("mo_lark"))];
   const no2 = await tap({ op: "undo", id: won1.undo! });
-  check("signed, then a new deal with them: Undo of the signature says so, and changes nothing", !no2.ok && no2.say === "Larkfield Energy has another open deal now." && (await facts()) === open1 && text(await entry("mo_lark")) === open2, no2.ok || no2.say);
+  check("signed, then a new deal with them: Undo of the signature says so, and changes nothing", !no2.ok && no2.say === "That can't be undone. Larkfield Energy has another open deal now." && (await facts()) === open1 && text(await entry("mo_lark")) === open2, no2.ok || no2.say);
   await reset();
   const start1 = await facts();
   const steps1: string[] = [];
@@ -1527,7 +1527,7 @@ part("7. What can't be read");
     [{ op: "rename", client: c, name: "Norwood Dental" }, "name", "Norwood Dental is on your list already. Open it to change what they pay."],
     [{ op: "addClient", suggestion: "gone" }, "name", "That suggestion is gone. Type the client's name."],
     [{ op: "setTerm", client: c, set: { amount: -5 } }, "amount", "Type what Coppervale Health pays you, like $8,500."],
-    [{ op: "setTerm", client: c, term: terms.Coppervale[1], set: { until: "2020-01-01" } }, "until", "Pick a day after October 1, the first day of work."],
+    [{ op: "setTerm", client: c, term: terms.Coppervale[1], set: { until: "2020-01-01" } }, "until", "Pick a day after October 1."],
     [{ op: "setTerm", client: c, set: { notice: "a while" } }, "notice", "Type the notice in days, like 30."],
     [{ op: "setTerm", client: c, term: "nope", set: { amount: 5 } }, null, "That agreement isn't on file anymore."],
     [{ op: "leaving", client: c, day: "soon" }, "day", "Pick a day, like March 31."],
@@ -1550,8 +1550,8 @@ part("7. What can't be read");
   const EDGES: [string, Op, Op, string][] = [
     ["letters in a name", { op: "addClient", name: "K".repeat(120) }, { op: "addClient", name: "K".repeat(121) }, "Type a shorter name, up to 120 letters."],
     ["dollars", { op: "setTerm", client: ids.Norwood, set: { amount: 99_999_999 } }, { op: "setTerm", client: ids.Norwood, set: { amount: 100_000_001 } }, "Type an amount under $100,000,000."],
-    ["hours in a month", { op: "setTerm", client: ids.Norwood, set: { ...h, hours: 744 } }, { op: "setTerm", client: ids.Norwood, set: { ...h, hours: 745 } }, "Type 744 hours or fewer: a month has no more."],
-    ["the fewest hours", { op: "setTerm", client: ids.Norwood, set: { ...h, hours: 25, minHours: 25 } }, { op: "setTerm", client: ids.Norwood, set: { ...h, hours: 25, minHours: 26 } }, "Type 25 or fewer: that is a usual month."],
+    ["hours in a month", { op: "setTerm", client: ids.Norwood, set: { ...h, hours: 744 } }, { op: "setTerm", client: ids.Norwood, set: { ...h, hours: 745 } }, "Type 744 hours or fewer."],
+    ["the fewest hours", { op: "setTerm", client: ids.Norwood, set: { ...h, hours: 25, minHours: 25 } }, { op: "setTerm", client: ids.Norwood, set: { ...h, hours: 25, minHours: 26 } }, "Type 25 hours or fewer."],
     ["days of notice", { op: "setTerm", client: ids.Norwood, set: { notice: 365 } }, { op: "setTerm", client: ids.Norwood, set: { notice: 366 } }, "Type 365 days or fewer."],
     ["months of an agreement", { op: "renewed", client: c, months: 120 }, { op: "renewed", client: c, months: 121 }, "Type 120 months or fewer."],
     ["letters about a share or a bonus", { op: "setTerm", client: ids.Norwood, set: { share: "s".repeat(120) } }, { op: "setTerm", client: ids.Norwood, set: { share: "s".repeat(121) } }, "Type it in 120 letters or fewer."],

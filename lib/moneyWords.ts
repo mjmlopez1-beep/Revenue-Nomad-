@@ -841,7 +841,7 @@ export const NO = {
   still: (name: string): string => `${open(name)} has no end date to ask about.`,
   undoLate: "Undo works for 10 minutes.",
   undoChanged: "That can't be undone anymore.",
-  undoClient: (name: string): string => `${open(name)} is on your list again.`,
-  undoDeal: (name: string): string => `${open(name)} has another open deal now.`,
+  undoClient: (name: string): string => `That can't be undone. ${open(name)} is on your list again.`,
+  undoDeal: (name: string): string => `That can't be undone. ${open(name)} has another open deal now.`,
   op: "That didn't go through. Refresh the page and try again.",
 };

@@ -71,7 +71,7 @@ const readHome = () => {
     sums: all(".mo-pairs .mo-n").map(t),
     tiles: all(".mo-tiles .mo-card").map((e) => [...e.children].map(t)),
     moves: all("[data-move]").map((e) => ({ kind: e.dataset.move, label: t(e.querySelector(".mo-lab")), title: t(e.querySelector("h2")), line: t(e.querySelector(".mo-line")), taps: all(".mo-acts button", e).map(t) })),
-    quiet: all(".mo-quiet").map((e) => t(e.querySelector("span"))),
+    quiet: all(".mo-quiet").map((e) => t(e.querySelector("span") ?? e.querySelector("button"))),
     clients: all(".mo-cl[data-client]").filter((e) => !e.closest("[data-past]")).map(row),
     past: all("[data-past] .mo-cl[data-client]").map(row),
     table: all(".mo-table:not([data-past]) tbody tr").map(cells),
@@ -102,7 +102,7 @@ function homeOf(x: MoneyPage, ph: boolean): Home {
     sums: live ? [usd(x.sum.committed), usd(x.sum.best)] : [],
     tiles: ph || !live ? [] : x.tiles.map((t) => [t.label, t.line ? `${t.value} ${t.line}` : t.value]),
     moves: cards.map((m) => ({ kind: m.kind, label: m.label, title: m.title, line: m.line ?? "", taps: m.buttons.map((b) => b.label) })),
-    quiet: [...rest.map((m) => m.title), ...(x.more ? [x.more.words] : []), ...(asks ? [`${x.needPayWords}.`] : []), ...(x.uncounted ? [x.uncounted.words.replace(/ [^.]+[.]$/, "")] : [])],
+    quiet: [...rest.map((m) => m.title), ...(x.more ? [x.more.words] : []), ...(asks ? [`${x.needPayWords}.`] : []), ...(x.uncounted ? [x.uncounted.words] : [])],
     clients: ph ? cut(x.clients, 8).map(row) : [],
     past: ph ? cut(over, 3).map(row) : [],
     table: ph ? [] : cut(x.clients, 10).map((c) => [c.face.name, c.pay ? c.type : "", c.pays, c.pay ? ends(c) : "", c.pay ? (c.optOut?.words ?? "None") : "", !c.pay ? "Add pay" : (c.next?.label ?? "")]),
@@ -602,7 +602,9 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.p.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: t.app.base }).catch(() => {});
         await t.p.locator('[data-way="ask"]').click();
         await t.title("Which one has your SOWs?");
-        t.check("Claude or ChatGPT, with their own logos", same(await t.words(".mo-pick2 button"), ["Claude", "ChatGPT"]) && (await t.p.locator(".mo-pick2 img").evaluateAll((l: HTMLImageElement[]) => l.every((i) => i.complete && i.naturalWidth > 0))));
+        // The title is there before its pictures are: they get 10 seconds, and one that never loads fails here.
+        const logos = await t.p.waitForFunction(() => ((l) => l.length === 2 && l.every((i) => i.complete && i.naturalWidth > 0))([...document.querySelectorAll<HTMLImageElement>(".mo-pick2 img")]), undefined, { timeout: 10_000 }).then(() => true, () => false);
+        t.check("Claude or ChatGPT, with their own logos", same(await t.words(".mo-pick2 button"), ["Claude", "ChatGPT"]) && logos);
         t.check("not connected yet: that is the first step", await t.has("[data-connect] h2", "Claude can't reach Merlin yet."), await t.words(".mo h2"));
         await t.tidy("Claude or ChatGPT");
         await t.p.locator('[data-app="chatgpt"]').click();
@@ -1330,8 +1332,8 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         t.check("the answer to a client taken off", (await t.says(/off your list/)) === gone, await t.words(".toast .toast-t"));
         await t.app.api(t.key, { op: "addClient", name, term: { kind: "retainer", amount: "7000", until: null, next: "2027-02-01", notice: 30 } });
         await t.undo(gone);
-        const no = `${name} is on your list again.`;
-        t.check("an Undo that can't be says why in one line", (await t.says(/nothing was undone/)) === no, await t.words(".toast .toast-t"));
+        const no = `That can't be undone. ${name} is on your list again.`;
+        t.check("an Undo that can't be says why in one line", (await t.says(/can't be undone/)) === no, await t.words(".toast .toast-t"));
         const now = (await t.app.api(t.key)) as MoneyPage;
         await t.home("...and changes nothing", now);
         // Taken off in another window while their page is open in this one: Money itself, never an empty page.
