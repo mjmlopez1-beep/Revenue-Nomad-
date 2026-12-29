@@ -1328,7 +1328,7 @@ function PrivSec({ say }: { say: (t: string, err?: boolean) => void }) {
           <div className="st-act" key={y}>
             <span className="st-two">
               <strong>{YES_WORDS[y]}</strong>
-              {me.yesesAgain?.includes(y) ? <span>{YES_SETTING.again}</span> : null}
+              {y === "resume" ? <span>{YES_SETTING.over}</span> : me.yesesAgain?.includes(y) ? <span>{YES_SETTING.again}</span> : null}
             </span>
             <button type="button" className="btn btn-sm" aria-label={`${YES_SETTING.back}: ${YES_WORDS[y]}`} disabled={!!busy} onClick={() => void flip(`yes-${y}`, { type: "settings", yesBack: y })}>
               {YES_SETTING.back}
