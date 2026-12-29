@@ -303,7 +303,7 @@ export const DRIVE_ALSO = {
   /** lib/gdrive/index.ts readDrive: a file is fetched again only with `again`, or picked again. */
   again: "Merlin opens a file again only when you tap Try again or pick it again.",
   /** lib/gdrive/types.ts DriveFile, lib/moneySow/store.ts. */
-  beside: "Beside them Merlin keeps which file it was at Google, its kind, the day you picked it, what came of it and your role if the file names one. Until you check a client, the short sentences its terms stand in wait with it, for up to 14 days.",
+  beside: "Beside them Merlin keeps the file's kind, the day you picked it, what came of it and your role if the file names one. Until you check a client, the short sentences its terms stand in wait with it, for up to 14 days.",
   yes: "That yes is the one you give in Money for your client agreements. If you gave it already, Merlin does not ask again. Without it, Merlin reads the file on its own server and sends it to no one.",
   /** lib/moneyStore.ts: a client from Drive carries `drive`, and nameCompanies leaves it out. */
   use: "Merlin uses what it finds for you alone. A client counts only once you keep it, and Merlin does not add it to the companies other members see.",
