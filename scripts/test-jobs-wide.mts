@@ -153,9 +153,11 @@ writeFileSync(
 Object.assign(process.env, { RN_DATA_DIR: dir, RN_INTEL_SEED: path.join(dir, "seed.json"), RN_ADMIN_EMAILS: "vera@example.com", RN_LOGO_LOOKUP: "off", RN_SCAN_TEST: "1" });
 for (const k of ["RN_JOBS_WIDE", "RN_JOBS_OFF", "FIRECRAWL_API_KEY", "RESEND_API_KEY", "RN_EMAIL_FROM"]) delete process.env[k];
 
-const { abroad, abroadPlace, abroadTitle, benchCue, booksTitle, clientCue, directHire, fieldRep, fullTimeCue, jobsWide, longerName, namedByItself, namedEmployer, offBoards, otherEmployer, ownSeat, wideScreen } = await import("../lib/scan/wide");
+const { labelOnly, LABEL_PATTERNS, abroad, abroadPlace, abroadTitle, benchCue, booksTitle, clientCue, directHire, fieldRep, fullTimeCue, jobsWide, longerName, namedByItself, namedEmployer, offBoards, otherEmployer, ownSeat, wideScreen } = await import("../lib/scan/wide");
+const { noOpenTag, POSTING_CHARS, postingText } = await import("../lib/scan/clean");
+const { FULL_TIME_TELLS, bodyWork } = await import("../lib/crawler/score");
 const { holdWide, WideStore, wideFile, WIDE_DAY_CAP, WIDE_FIRST_CAP, WIDE_MONTH_CAP } = await import("../lib/scan/wideStore");
-const { hirebaseRow, readWide, recheckShelf, rowJob, rowSkip } = await import("../lib/scan/sources/wide");
+const { GTM_TITLES, hirebaseRow, INDEED_SEARCHES, INTERIM_TITLES, readWide, recheckShelf, rowJob, rowSkip } = await import("../lib/scan/sources/wide");
 const { LIBRARY, throughFirecrawl, throughScan, withThrough } = await import("../lib/scan/through");
 const { collectOpenRoles, screenJob } = await import("../lib/scan/collect");
 const { atsKinds, atsSources, boardFromUrl, checkGuess, discoverOne, feedBody, parseFeed } = await import("../lib/scan/sources/ats");
@@ -240,6 +242,8 @@ type Job = Record<string, unknown>;
 const hb = (id: string, job_title: string, company_name: string, application_link: string, over: Job = {}): Job => ({ _id: id, job_title, company_name, application_link, date_posted: iso(NOW - 2 * DAY), description: `${company_name} is hiring a ${job_title} to lead the work ten hours a week on contract, reporting to the CEO.`, ...over });
 let supply: Job[] = [];
 let cards: Job[] = [];
+/** Indeed's answers to its searches by job type, by title asked for. */
+let tagged: Record<string, Job[]> = {};
 const gone = new Set<string>();
 const asked: Record<string, unknown>[] = [];
 let page: { status: number; url?: string; text: string } = { status: 200, text: "{}" };
@@ -254,11 +258,12 @@ const firecrawl = (async (_u: string, init: { body: string }) => {
     d = { jobs: supply.filter((j) => o.urls.includes(j.application_link) && !gone.has(String(j._id))), not_found: o.urls.filter((u: string) => supply.some((j) => j.application_link === u && gone.has(String(j._id)))) };
     creditsCost = (d.jobs as Job[]).length * 4;
   } else if (provider === "hirebase") {
-    const all = supply.filter((j) => (/interim/i.test(String(j.job_title)) ? "Interim" : "Fractional") === (o.job_titles[0] === "Fractional" ? "Fractional" : "Interim") && !gone.has(String(j._id)) && NOW - Date.parse(String(j.date_posted)) <= o.days_ago * DAY);
+    const named = (t: string) => (o.job_titles as string[]).some((x) => x.toLowerCase().split(" ").every((w) => new RegExp(`\\b${w}\\b`, "i").test(t)));
+    const all = supply.filter((j) => named(String(j.job_title)) && (!o.job_types || o.job_types.includes(j.job_type)) && !gone.has(String(j._id)) && NOW - Date.parse(String(j.date_posted)) <= o.days_ago * DAY);
     d = { jobs: all.slice((o.page - 1) * o.limit, o.page * o.limit), total_pages: Math.max(1, Math.ceil(all.length / o.limit)) };
     creditsCost = (d.jobs as Job[]).length * 4;
-  } else if (capability === "jobs/search") d = { jobs: o.title === "fractional" ? cards : [] };
-  else if (capability === "jobs/job") d = { job_key: o.job_key, expired: false, description_text: "Dunmere Freight is hiring a part-time leader for its own finance team, ten hours a week on contract." };
+  } else if (capability === "jobs/search") d = { jobs: o.job_type === "contract" ? (tagged[o.title] ?? []) : o.title === "fractional" ? cards : [] };
+  else if (capability === "jobs/job") d = { job_key: o.job_key, expired: false, description_text: o.job_key === "c2" ? "Larkfield Energy needs a leader for its revenue systems. This is a 6-month contract position." : "Dunmere Freight is hiring a part-time leader for its own finance team, ten hours a week on contract." };
   return new Response(JSON.stringify({ data: { alexandria: [{ data: d }], creditsCost } }));
 }) as unknown as typeof fetch;
 const none = async () => ({ status: 404, text: "" });
@@ -395,7 +400,7 @@ cards = [
   };
   for (const [what, f] of [["no answer", timeout], ["an answer that can't be read", reply("<html>")], ["one that broke off", reply('{"data":')], ["an error with no cost", reply({ error: "upstream" }, 500)]] as const) {
     const x = await settled(f);
-    eq(`${what}: what was set aside stays counted, on file too, and each supplier is asked once`, [x.used, x.kept, x.calls, x.failed], [69, 69, 2, ["hirebase", "indeed"]]);
+    eq(`${what}: what was set aside stays counted, on file too, and each supplier is asked once`, [x.used, x.kept, x.calls, x.failed], [45, 45, 2, ["hirebase", "indeed"]]);
   }
   for (const status of [401, 402, 403, 429]) eq(`a plain refusal (${status}) costs nothing`, (await settled(reply({}, status))).used, 0);
   eq("an error that says what it cost counts that", (await settled(reply({ creditsUsed: 7 }, 500))).used % 7, 0);
@@ -504,6 +509,277 @@ cards = [
     check("  and a finished scan lets the next one in", (await holdWide(d, { wait: false }).then((x) => (x?.done(), !!x))) === true);
     rmSync(d, { recursive: true, force: true });
   }
+}
+
+/* ---------- sales, revenue operations, customer success and enablement: asked for by the names employers use, and first ---------- */
+{
+  const temp = () => mkdtempSync(path.join(tmpdir(), "rn-wide7-"));
+  const [was, wasCards] = [supply, cards];
+  gone.clear();
+  const calls = () => asked.flatMap((x) => (x.alexandria ? [(x.alexandria as { provider: string; capability: string; options: Job }).options] : []));
+  const indeedAsked = () => calls().filter((o) => typeof o.title === "string" && o.limit).map((o) => `${o.title}${o.job_type ? ` ${o.job_type}` : ""}`);
+  const hbAsked = () => calls().flatMap((o) => (Array.isArray(o.job_titles) ? [String(o.job_titles[0])] : []));
+  check("each title asked of Hirebase is one to three words", [...GTM_TITLES, ...INTERIM_TITLES].every((x) => x.split(" ").length <= 3));
+  eq("no two of Indeed's searches share a number, and the first nine keep the one on file", [new Set(INDEED_SEARCHES.map((x) => x.q)).size === INDEED_SEARCHES.length, INDEED_SEARCHES.filter((x) => !x.turn).sort((a, b) => a.q - b.q).map((x) => x.title)], [true, ["fractional", "interim chief", "interim vice president", "interim director", "interim controller", "part time cfo", "part time controller", "cfo", "part time director"]]);
+  for (const title of ["Fractional Revenue Operations Manager", "Fractional RevOps Consultant", "Interim Sales Operations Manager", "Fractional GTM Operations Lead", "Interim Head of Customer Success", "Fractional Sales Enablement Manager", "Interim VP of Sales"]) eq(`let in: ${title}`, wideScreen({ title, company: "Alderbrook Labs" }), null);
+  for (const title of ["Fractional Revenue Operations Analyst", "Interim Sales Operations Coordinator", "Interim Customer Success Associate", "Fractional Operations Manager", "Interim HR Manager"]) eq(`left out: ${title}`, wideScreen({ title, company: "Alderbrook Labs" }), "not a leader");
+
+  supply = [
+    hb("g1", "Chief Revenue Officer", "Alderbrook Labs", "https://jobs.example.com/g1", { job_type: "Part Time", description: "Alderbrook Labs is seeking a part-time Chief Revenue Officer, a few hours a month." }),
+    hb("g2", "Head of Customer Success", "Birchwell Software", "https://jobs.example.com/g2", { job_type: "Contract / Temporary", salary_range: { min: 165000, max: 185000, currency: "USD", period: "yearly" }, description: "Birchwell Software is hiring. It is a contract position." }),
+    hb("g3", "Director of Revenue Operations", "Kestrel Bio", "https://jobs.example.com/g3", { job_type: "Contract / Temporary", salary_range: { min: 110, max: 140, currency: "USD", period: "hourly" }, description: "Kestrel Bio needs its revenue systems rebuilt. This is a six-month contract role." }),
+    hb("g4", "Fractional Head of Sales", "Dunmere Freight", "https://jobs.example.com/g4", { salary_range: { min: 90000, max: 120000, currency: "USD", period: "yearly" }, description: "Dunmere Freight needs a sales leader two days a week." }),
+  ];
+  cards = [];
+  const card = (job_key: string, title: string, name: string, formatted?: string): Job => ({ job_key, title, employer: { name }, source_url: `https://www.indeed.com/viewjob?jk=${job_key}`, posted_at: iso(NOW - DAY), snippet: "Lead the team.", ...(formatted ? { salary: { formatted } } : {}) });
+  tagged = { "revenue operations": [card("c1", "Senior Director of Revenue Operations", "Juniper Field", "$209,700 - $221,000 a year"), card("c2", "Director of Revenue Operations", "Larkfield Energy", "$90 - $120 an hour"), card("c3", "Revenue Operations Coordinator", "Millbrook AI"), card("c4", "Director of Contract Sales", "Millbrook AI", "$110,000 - $130,000 a year")] };
+  const d = temp();
+  let t = NOW;
+  const store = await WideStore.open(d, () => t);
+  // As the live file is: the first run over, two searches read, none of the new ones.
+  Object.assign(store.d, { firstDone: iso(NOW - DAY), asked: { fractional: iso(NOW - DAY), interim: iso(NOW - DAY) } });
+  asked.length = 0;
+  const r = await readWide({ ...base, store, now: t });
+  eq("the thin functions are asked for first, at both", [hbAsked().map((x) => x.split(" ")[0]), indeedAsked().slice(0, 8)], [["Chief", "Fractional", "Interim"], ["revenue operations contract", "customer success contract", "enablement contract", "head of contract", "sales operations contract", "sales director contract", "gtm contract", "fractional"]]);
+  const gtm = calls().find((o) => (o.job_titles as string[])?.[0] === "Chief Revenue Officer")!;
+  eq("  by job type, 60 days back the first time, a small page", [gtm.job_types, gtm.days_ago, gtm.limit, gtm.hide_recruiting_agencies], [["Part Time", "Contract / Temporary"], 60, 10, true]);
+  const src = (["hirebase", "indeed"] as const).map((name) => ({ name, fetchJobs: async () => r.jobs[name] }));
+  const kept = (await collectOpenRoles({ sources: src, now: NOW })).all.map((x) => [x.company, x.function]).sort();
+  eq("a part-time or contract leader is kept with neither word in the title", kept, [["Alderbrook Labs", "Sales"], ["Dunmere Freight", "Sales"], ["Kestrel Bio", "RevOps"], ["Larkfield Energy", "RevOps"]]);
+  eq("  a contract tag on a yearly salary is an ordinary job, and its text is never bought", [r.report.dropped["a yearly salary"], calls().filter((o) => o.job_key).map((o) => o.job_key)], [3, ["c2"]]);
+  const turnsOf = async (days: number) => {
+    t = NOW + days * DAY;
+    asked.length = 0;
+    const jobs = (await readWide({ ...base, store, now: t })).jobs;
+    return [indeedAsked().filter((x) => / contract$/.test(x)).map((x) => x.replace(" contract", "")), jobs.indeed.map((j) => j.company)];
+  };
+  eq("then they take turns, and what one of them listed stays while the others are asked", [await turnsOf(1), await turnsOf(3), await turnsOf(4), await turnsOf(5)], [
+    [[], ["Larkfield Energy"]],
+    [["revenue operations", "customer success", "enablement"], ["Larkfield Energy"]],
+    [["head of", "sales operations", "sales director"], ["Larkfield Energy"]],
+    [["gtm"], ["Larkfield Energy"]],
+  ]);
+  tagged = {};
+  eq("  it leaves when its own search no longer lists it", (await turnsOf(6))[1], []);
+  eq("  with a scan a week every one is asked", (await turnsOf(13))[0].length, 7);
+  rmSync(d, { recursive: true, force: true });
+
+  /* the credits run short */
+  {
+    const d2 = temp();
+    const s2 = await WideStore.open(d2, () => NOW);
+    Object.assign(s2.d, { firstDone: iso(NOW - DAY), month: iso(NOW).slice(0, 7), day: iso(NOW).slice(0, 10), dayUsed: WIDE_DAY_CAP - 110, asked: { fractional: iso(NOW - 9 * DAY), interim: iso(NOW - 8 * DAY) } });
+    supply = [supply[0], supply[2], ...Array.from({ length: 30 }, (_, i) => hb(`f${i}`, "Fractional CFO", `Norwood ${"abcdefghij"[i % 10]}${"abc"[Math.floor(i / 10)]}`, `https://jobs.example.com/f/${i}`))];
+    asked.length = 0;
+    const x = await readWide({ ...base, store: s2, now: NOW });
+    check("with few credits left the thin functions are still read, and what was cut short is said", hbAsked()[0] === "Chief Revenue Officer" && x.jobs.hirebase.some((j) => j.company === "Kestrel Bio") && !x.report.short.includes("hirebase gtm") && x.report.short.includes("hirebase fractional") && s2.d.dayUsed <= WIDE_DAY_CAP, [hbAsked(), x.report.short, s2.d.dayUsed]);
+    rmSync(d2, { recursive: true, force: true });
+  }
+  /* no match, and the supplier gives near ones */
+  {
+    const d3 = temp();
+    const s3 = await WideStore.open(d3, () => NOW);
+    s3.d.firstDone = iso(NOW - DAY);
+    let n = 0;
+    const near = (async (_u: string, init: { body: string }) => {
+      const { provider, options: o } = JSON.parse(init.body).alexandria;
+      const mine = provider === "hirebase" && o.job_types;
+      if (mine) n++;
+      return new Response(JSON.stringify({ data: { alexandria: [{ data: mine ? { jobs: [hb("z", "Director of Sales", "Pinecrest Labs", "https://jobs.example.com/z", { job_type: "Part Time" })], total_pages: 9, title_fallback: "close matches" } : { jobs: [], total_pages: 1 } }], creditsCost: mine ? 4 : 0 } }));
+    }) as unknown as typeof fetch;
+    const x = await readWide({ ...base, fetch: near, store: s3, now: NOW });
+    eq("near matches it gives in place of none are not taken, nor asked for page after page", [n, x.jobs.hirebase.length, x.report.dropped["another title"], !!s3.d.asked.gtm], [1, 0, 1, true]);
+    rmSync(d3, { recursive: true, force: true });
+  }
+  [supply, cards, tagged] = [was, wasCards, {}];
+}
+
+/* ---------- a job type only the label says: the posting's own text has to agree ---------- */
+{
+  const at = iso(NOW);
+  const row = (title: string, text: string, over: object = {}) => ({ id: "i:x", by: "indeed" as const, title, company: "Juniper Field", url: "https://jobs.example.com/x", text, full: true as const, employment: "contract", foundAt: at, openAt: at, ...over });
+  const verdict = (title: string, text: string, over: object = {}) => rowSkip(row(title, text, over)) ?? (screenJob(rowJob(row(title, text, over)), NOW).role ? "kept" : "screen");
+  const says = "This is a contract position. ";
+  const out: [string, string, string][] = [
+    ["Director of Revenue Operations", "Lead revenue operations at Juniper Field. $160,000 - $190,000 per year. Benefits: 401(k).", "a yearly salary"],
+    ["Head of Customer Success", "Lead our customer team. $170K plus equity. Onsite five days a week.", "a yearly salary"],
+    ["VP of Sales", "Lead our sales team. We offer health insurance, paid time off and a 401(k).", "full-time job"],
+    ["Director of Revenue Operations", `${says}The salary range is $160,000 - $190,000.`, "a yearly salary"],
+    ["Director of Revenue Operations", `${says}Compensation: $160K to $190K.`, "a yearly salary"],
+    ["VP of Sales", `${says}Pay is $185,000 annually with commission.`, "a yearly salary"],
+    ["VP of Sales", `${says}We offer 401(k).`, "full-time job"],
+    ["VP of Sales", `${says}Medical, dental and vision coverage.`, "full-time job"],
+    ["VP of Sales", `${says}Not a startup. Benefits include PTO and paid holidays.`, "full-time job"],
+    ["VP of Sales", "Lead our sales team in Denver and report to the CEO.", "only its label says contract"],
+    ["VP of Sales", "You will negotiate every customer contract and manage part-time staff.", "only its label says contract"],
+    ["Head of Customer Success", "Our product saves teams ten hours a week.", "only its label says contract"],
+    ["Revenue Operations Manager", `${says}$80 per hour.`, "not a leader"],
+  ];
+  for (const [title, text, why] of out) eq(`labeled contract, left out: ${title}, ${text}`, verdict(title, text), why);
+  eq("  the same from the other supplier", rowSkip(hirebaseRow(hb("l1", "VP of Sales", "Juniper Field", "https://jobs.example.com/l1", { job_type: "Contract / Temporary", description: `Lead the team. ${"We sell to plants. ".repeat(500)}We offer health insurance and a 401(k).` }), at)!), "full-time job");
+  for (const [title, text] of [
+    ["Director of Revenue Operations", "This is a 6-month contract role at $120 to $150 per hour."],
+    ["VP of Sales", "Juniper Field is seeking a part-time VP of Sales, about ten hours a week."],
+    ["Head of Customer Success", "We need a contract Head of Customer Success for two quarters. $12,000 - $15,000 per month."],
+    ["Chief Revenue Officer", "Job type: Part-time. You will own a pipeline of $500K and a budget of $200,000 per year."],
+    ["Head of Enablement", "You will work as an independent contractor. No health insurance, 401(k) or paid time off is provided."],
+    ["VP of Sales", "Freelance contract role. You will call on health systems and health plans."],
+    ["VP of Sales", "Freelance contract role. You will sell our health insurance software to employers. Pay is $35,000 - $40,000 per month plus travel."],
+    ["Director of Sales Operations", "The role is a contract position. This engagement does not include benefits such as medical coverage."],
+  ]) eq(`labeled contract and honest, kept: ${title}, ${text}`, verdict(title, text), "kept");
+  for (const title of ["Fractional Head of Sales", "Interim VP of Sales", "VP of Sales (Contract)"]) eq(`a title that says so stays as it was: ${title}`, verdict(title, "Lead our sales team. $160,000 - $190,000 per year. Benefits: 401(k)."), "kept");
+  /* a job for good, or one that turns into it, whatever else its firm sells */
+  const sells = "Alderbrook Labs sells part-time CFO services to small companies. ";
+  for (const text of [
+    "This is a contract-to-hire job. Lead our sales team.",
+    "Contract to hire role leading revenue operations.",
+    "We are looking for a contract-to-hire VP of Sales.",
+    "Position type: Contract-to-Hire. Lead sales.",
+    "This is a 6-month contract-to-hire position.",
+    "The role is contract to permanent.",
+    "We offer a contract-to-hire role as a contract Head of Sales.",
+    sells + "We are hiring a permanent Head of Sales.",
+    sells + "This is a permanent role.",
+    sells + "The position is permanent and based in Denver.",
+    sells + "Permanent position. Lead our team.",
+    sells + "Head of Sales (Permanent).",
+    sells + "We need a permanent, senior Head of Sales.",
+    "Alderbrook Labs, which sells part-time CFO services, is hiring a permanent Head of Sales.",
+    sells + "Employment type: Permanent.",
+    sells + "You will join as a permanent employee.",
+    sells + "This is an exciting opportunity. It is a permanent Head of Sales role.",
+    sells + "Alderbrook Labs is seeking a dynamic, permanent Head of Sales.",
+    "Alderbrook Labs provides part-time CFO services and is hiring a permanent Head of Sales.",
+    "We provide part-time CFO services and need a permanent Head of Sales.",
+    "We provide interim CFO services. We're hiring a permanent Head of Sales.",
+  ]) eq(`labeled contract, a job for good, left out: ${text}`, labelOnly(text), "full-time job");
+  for (const text of [
+    "We place talent on a contract-to-hire basis. This is a contract position.",
+    "We help firms seeking a permanent CFO. This is a part-time role as our contract Head of Sales.",
+    sells + "This is a contract Head of Sales role.",
+    sells + "We are hiring a contract Head of Sales while we search for a permanent leader.",
+    sells + "This is a contract position, not a permanent role.",
+    "Alderbrook Labs places people in contract, contract-to-hire and permanent jobs. This is a contract VP of Sales role.",
+    "We offer direct hire, contract-to-hire, and temporary placement services. This is a freelance position.",
+    "Juniper Field is searching for a permanent CFO. In the meantime we need a contract CFO.",
+    "This is a 6-month contract role with potential to become permanent.",
+    "Contract role, 3 months, until a permanent Head of Sales is hired.",
+    "This is a contract position. Prepare the team for the permanent VP of Sales.",
+    "We provide permanent placement and part-time leaders. We are seeking a part-time Head of Sales.",
+    "This is a non-permanent contract position.",
+    "This is a temporary, not permanent, contract role.",
+    "An independent contractor role. We help companies fill a permanent role or a fractional one.",
+    "Hiring an interim Head of Sales during the search for a permanent one.",
+    "Our firm offers temporary and permanent staffing. We need a contract Head of Sales for two quarters.",
+    "Freelance contract role. Lead a permanent team of six.",
+    "A 3-month contract with the option of a permanent job.",
+    "This engagement is part-time and may lead to a permanent position.",
+  ]) eq(`labeled contract, for a time, kept: ${text}`, labelOnly(text), null);
+  eq("  a contract role at a firm that sells part-time leaders reaches the list", verdict("Head of Sales", `${sells}This is a contract Head of Sales role. You report to our CEO.`), "kept");
+  eq("  a permanent one there does not", verdict("Head of Sales", `${sells}We are hiring a permanent Head of Sales.`), "full-time job");
+  eq("no text read says nothing", labelOnly(""), "only its label says contract");
+  for (const list of ["Medical, dental and vision coverage", "health, dental, vision and mental health insurance", "health & dental insurance", "Health, dental, and life insurance", "medical dental vision benefits", "healthcare coverage", "vision, insurance"]) eq(`a list of benefits is read: ${list}`, LABEL_PATTERNS.BENEFITS.test(list), true);
+
+  /* a long text never holds up the web process: each pattern's own words, over and over, 20,000 characters, ending in no match */
+  const LONG = 20_000;
+  const MOST_MS = 200;
+  const long = (unit: string) => unit.repeat(Math.ceil(LONG / unit.length)).slice(0, LONG - 3) + " zq";
+  const joins = [" ", ", ", ",", "-", ".", " - ", " and ", ", and ", " & ", "/", ". ", ": ", " to "];
+  const more = ["30", "$30k", "$165,000", "no", "a-b", "401(k", "<", "<p"];
+  const wordsIn = (re: RegExp) => [...new Set([...(re.source.replace(/\\[a-zA-Z]/g, " ").match(/[a-z]{2,}/gi) ?? []), ...more])];
+  const slowest = (ws: string[], read: (t: string) => unknown) => {
+    let worst = { ms: 0, unit: "" };
+    const units = [...joins.flatMap((j) => [...ws.map((w) => w + j), ws.join(j) + j]), ...ws.map((w, i) => `${w}, ${ws[(i + 1) % ws.length]} and 30 - `)];
+    for (const unit of units) {
+      const t = long(unit);
+      const once = () => { const a = performance.now(); read(t); return performance.now() - a; };
+      // A busy machine can stall one reading, so a slow one is timed twice more. A slow pattern is slow every time.
+      let ms = once();
+      if (ms >= MOST_MS) ms = Math.min(ms, once(), once());
+      if (ms > worst.ms) worst = { ms, unit };
+      if (ms >= MOST_MS) break;
+    }
+    return worst;
+  };
+  const quick = (name: string, ws: string[], read: (t: string) => unknown) => {
+    const { ms, unit } = slowest(ws, read);
+    check(`20,000 characters under ${MOST_MS} ms: ${name}`, ms < MOST_MS, `${Math.round(ms)} ms on ${JSON.stringify(unit.slice(0, 40))}`);
+  };
+  const eachRead = (re: RegExp) => (t: string) => (re.global ? [...t.matchAll(re)].length : re.test(t));
+  eq('"health, " 28 times is read, and says nothing', labelOnly("health, ".repeat(28)), "only its label says contract");
+  quick('"health, " to the end', ["health"], labelOnly);
+  for (const [name, re] of Object.entries(LABEL_PATTERNS)) quick(name, wordsIn(re), eachRead(re));
+  quick("FULL_TIME_TELLS", wordsIn(FULL_TIME_TELLS), eachRead(FULL_TIME_TELLS));
+  quick("bodyWork", ["this", "the role is", "fractional", "contract", "seeking a", "independent contractor", "6 month", ...more], (t) => bodyWork(noOpenTag(t)));
+  const every = [...new Set(Object.values(LABEL_PATTERNS).flatMap(wordsIn))];
+  quick("the whole reading", every, labelOnly);
+  quick("from the supplier's text to the list", [...every, "&lt;p", "in"], (t) => {
+    const r = hirebaseRow(hb("l2", "VP of Sales", "Juniper Field", "https://jobs.example.com/l2", { job_type: "Contract / Temporary", description: `${says}${t}` }), at)!;
+    return rowSkip(r) ?? screenJob(rowJob(r), NOW);
+  });
+
+  /* a posting far longer than any real one is cut before it is read, whatever its label */
+  const endless = (unit: string, chars: number) => unit.repeat(Math.ceil(chars / unit.length)).slice(0, chars);
+  const huge: [string, string][] = [["<", endless("<", 100_000)], ["<script", endless("<script", 400_000)], ["<script and an end", `${endless("<script ", 400_000)}>`], ["&lt;", endless("&lt;", 400_000)], ["<p>", endless("<p>", 400_000)], ["<style>", endless("<style>", 400_000)]];
+  const MOST_HUGE_MS = 1_000;
+  for (const [name, text] of huge) for (const job_type of ["Contract / Temporary", "Other"]) {
+    const once = () => {
+      const a = performance.now();
+      const r = hirebaseRow(hb("l3", "Interim VP of Sales", "Juniper Field", "https://jobs.example.com/l3", { job_type, description: text }), at)!;
+      if (!rowSkip(r)) screenJob(rowJob(r), NOW);
+      return performance.now() - a;
+    };
+    let ms = once();
+    if (ms >= MOST_HUGE_MS) ms = Math.min(ms, once(), once());
+    check(`${text.length} characters of ${name}, labeled ${job_type}, read under ${MOST_HUGE_MS} ms`, ms < MOST_HUGE_MS, Math.round(ms));
+  }
+  for (const [name, text] of huge) {
+    const once = () => { const a = performance.now(); screenJob({ ...rowJob(hirebaseRow(hb("l4", "Interim VP of Sales", "Juniper Field", "https://jobs.example.com/l4"), at)!), description: text }, NOW); return performance.now() - a; };
+    let ms = once();
+    if (ms >= MOST_HUGE_MS) ms = Math.min(ms, once(), once());
+    check(`  the same from a career page: ${name}`, ms < MOST_HUGE_MS, Math.round(ms));
+  }
+  eq("a posting's own words are not cut or changed", postingText("<p>Work < 10 hours a week.</p> Pay < $200"), "<p>Work < 10 hours a week.</p> Pay < $200");
+  eq("  one too long stops at the limit", postingText("a".repeat(POSTING_CHARS + 5)).length, POSTING_CHARS);
+  eq("  and never in the middle of a tag", postingText(`${"a".repeat(POSTING_CHARS - 9)}<a href="https://jobs.example.com/x">`), "a".repeat(POSTING_CHARS - 9));
+
+  /* no text yet: it waits; read once, and a refused one is never bought again */
+  const [was, wasTagged] = [[supply, cards] as const, tagged];
+  [supply, cards] = [[], []];
+  tagged = { "head of": [{ job_key: "w1", title: "Head of Customer Success", employer: { name: "Juniper Field" }, source_url: "https://www.indeed.com/viewjob?jk=w1", posted_at: iso(NOW - DAY), snippet: "This is a contract position." }] };
+  const d = mkdtempSync(path.join(tmpdir(), "rn-wide8-"));
+  let t = NOW;
+  const store = await WideStore.open(d, () => t);
+  store.d.firstDone = iso(NOW - DAY);
+  let text: string | null = null;
+  let bought = 0;
+  const f = (async (u: string, init: { body: string }) => {
+    if (!/jobs\/job"/.test(init.body)) return firecrawl(u, init as never);
+    bought++;
+    return new Response(JSON.stringify(text === null ? { error: "busy" } : { data: { alexandria: [{ data: { job_key: "w1", description_text: text } }], creditsCost: 5 } }), { status: text === null ? 429 : 200 });
+  }) as unknown as typeof fetch;
+  const go = async (days: number) => {
+    t = NOW + days * DAY;
+    const r = await readWide({ ...base, fetch: f, store, now: t });
+    return [r.jobs.indeed.length, r.report.waiting, bought];
+  };
+  eq("with its text not read yet it waits, and is not given", await go(0), [0, 1, 1]);
+  text = "Juniper Field needs a leader. $170K plus equity. Onsite five days a week.";
+  eq("  its text says otherwise: it goes", await go(1), [0, 0, 2]);
+  eq("  listed again, its text is not bought again", await go(8), [0, 0, 2]);
+  rmSync(d, { recursive: true, force: true });
+  [[supply, cards], tagged] = [[...was], wasTagged];
+}
+
+/* ---------- a career system whose few companies have nothing up ---------- */
+{
+  const co = (name: string, domain: string) => ({ board: { ats: "smartrecruiters" as const, slug: name.split(" ")[0].toLowerCase() }, company: { name, domain } });
+  const two = [co("Alderbrook Labs", "alderbrook.example"), co("Kestrel Bio", "kestrel.example")];
+  const none = { status: 200, text: '{"offset":0,"limit":100,"totalFound":0,"content":[]}' };
+  const seen = async (f: (u: string) => { status: number; text: string }) => (await collectOpenRoles({ sources: atsSources(two, { fetch: async (u) => f(u) }), now: NOW })).sources.map((x) => [x.fetched, x.empty ?? false, !!x.error]);
+  eq("every feed answered with an empty list: none are up", await seen(() => none), [[0, true, false]]);
+  eq("  one of them did not answer: not said", await seen((u) => (/kestrel/.test(u) ? { status: 429, text: "" } : none)), [[0, false, false]]);
+  eq("  nor when an answer is no list", await seen(() => ({ status: 200, text: "<html>moved</html>" })), [[0, false, true]]);
 }
 
 /* ---------- a board that turns Merlin away ---------- */

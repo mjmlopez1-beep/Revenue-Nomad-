@@ -7,7 +7,7 @@ import { applyMoney } from "../moneyBook";
 import { moneyPage } from "../moneyPage";
 import { asksLeft } from "../moneySow/draft";
 import { payWords } from "../moneySow/words";
-import type { MoneySource, SowDraft } from "../moneyTypes";
+import type { MoneyPage, MoneySource, SowDraft, TermInput } from "../moneyTypes";
 import { functionOf } from "../tableFields";
 import { signedOf, type SignedPay } from "./signed";
 
@@ -59,4 +59,24 @@ export function foundOf(drafts: readonly SowDraft[], roles: ReadonlyMap<string, 
   if (!book.clients.length) return { found, signed: null };
   const p = moneyPage(book);
   return { found, signed: signedOf(p.months.map((m) => ({ short: m.short, name: m.name, cents: m.committed + m.once }))) };
+}
+
+/**
+ * The drafts as the chart draws them: a page with a row for each, as it would pay once kept (`set`: what its boxes say now). Each is
+ * worked out alone. With a question left, a price and a start the file does give are drawn as read. One with no price has no row.
+ * Never the member's own page: nothing here counts.
+ */
+export function draftsPage(drafts: readonly { d: SowDraft; set?: TermInput }[], today: string): MoneyPage {
+  const none: MoneySource = { today, clients: [], deals: [], goal: [], suggestions: [], later: {}, drafts: [] };
+  const at = `${today}T12:00:00.000Z`;
+  const rows = drafts.flatMap(({ d, set }) => {
+    const { cents, start, kind } = d.term;
+    const { replaces: _r, clientId: _c, ...own } = d;
+    const kept = asksLeft(d) ? null : applyMoney({ ...none, drafts: [own] }, { op: "keepDraft", id: d.id, ...(set ? { set } : {}) }, { id: d.id, at });
+    const asRead = cents && start && kind === "retainer" && !d.asks.some((a) => a.type === "money");
+    const book: MoneySource | null = kept?.ok ? kept.source : asRead ? { ...none, clients: [{ id: d.id, name: d.name ?? "", from: d.from, at, terms: [{ ...d.term, id: d.id, kind, cents }] }] } : null;
+    const row = book && moneyPage(book).rows[0];
+    return row ? [{ ...row, id: d.id, face: { ...row.face, short: d.name ?? d.file ?? "This client" } }] : [];
+  });
+  return { ...moneyPage(none), rows };
 }

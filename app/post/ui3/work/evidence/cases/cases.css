@@ -43,7 +43,7 @@
 /* the start */
 .ui3 .cst-st { display: grid; gap: 28px; margin-top: 16px; }
 .ui3 .cst-qw form > h1 + :not(p) { margin-top: 20px; }
-.ui3 .cst-ex { position: relative; margin: 40px 0 0; padding: 10px; border: 1px solid var(--m-line); border-radius: 0 16px 16px 16px; background: var(--m-bone); }
+.ui3 .cst-ex { position: relative; margin: 40px 0 0; padding: 10px; border: 1px solid var(--m-line); border-radius: 16px; background: var(--m-bone); }
 
 /* the bank */
 .ui3 .cst-hd { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 14px; margin-bottom: 24px; }

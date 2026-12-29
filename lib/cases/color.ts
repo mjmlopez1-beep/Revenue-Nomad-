@@ -11,8 +11,8 @@ export const contrastOf = (a: string, b: string): number => {
   const [x, y] = [lum(rgb(a)), lum(rgb(b))];
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 };
-const mix = (a: string, b: string, t: number): string => hex(rgb(a).map((x, i) => x + (rgb(b)[i] - x) * t) as RGB);
-const until = (c: string, on: string, to: string, min: number): string => {
+export const mix = (a: string, b: string, t: number): string => hex(rgb(a).map((x, i) => x + (rgb(b)[i] - x) * t) as RGB);
+export const until = (c: string, on: string, to: string, min: number): string => {
   let x = c;
   for (let i = 0; i < 40 && contrastOf(x, on) < min; i++) x = mix(x, to, 0.08);
   return x;

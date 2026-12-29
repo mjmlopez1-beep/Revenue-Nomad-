@@ -128,7 +128,7 @@ export function BiHome({ at }: { at?: Side }) {
               <BiChart page={page} start={start} onAdd={findClient} sel={side?.k === "month" ? side.month : null} onMonth={(month) => open(side?.k === "month" && side.month === month ? null : { k: "month", month })} />
             </section>
           )}
-          {none ? <Nobody /> : <Clients sel={client?.id} open={(id) => open({ k: "client", id })} />}
+          {none ? !(money || page.earned.cents > 0) && <Nobody /> : <Clients sel={client?.id} open={(id) => open({ k: "client", id })} />}
         </div>
         {!none && (
           <aside ref={panel} className="bi-card bi-pd bi-side" aria-label={client ? client.face.name : side?.k === "month" ? "One month" : "Your plan"}>
@@ -280,13 +280,12 @@ function Numbers({ page }: { page: MoneyPage }) {
 
 /* ---------- the table ---------- */
 
-/** Before the first client: what the page will show, on made-up clients. */
+/** Before the first client: what the page will show, on made-up clients. Never beside a number of their own. */
 function Nobody() {
   const { page } = useMo();
   const x = useMemo(() => examplePage(page.today), [page.today]);
   return (
     <section className="bi-card bi-pd" aria-label="An example of the next 12 months">
-      <span className="bi-tag calm">Example</span>
       <Legend page={x} />
       <BiChart page={x} start={startBy(x, 3)} />
     </section>

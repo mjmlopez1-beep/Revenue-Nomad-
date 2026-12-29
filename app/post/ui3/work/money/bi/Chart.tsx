@@ -20,8 +20,11 @@ const FILL: Record<Tone, string> = { signed: "#0e6b4f", stay: "#bfe0d1", sign: "
 const DEPTH: Record<Exclude<Tone, "sign">, [string, string, string]> = { signed: ["#1d8566", "#0e6b4f", "#095540"], stay: ["#ddf1e8", "#bfe0d1", "#a6d0be"], once: ["#d3dcd8", "#bcc8c3", "#a9b7b1"] };
 const ON: Record<Tone, string> = { signed: "#fff", stay: "#0b3b2c", sign: "#1c326f", once: INK };
 export const SAYS: Record<Tone, string> = { signed: "signed", stay: "if they renew", sign: "if they sign", once: "once" };
+/** A client still to be kept: paler than one that counts, in a broken line. */
+const DRAFT = { fill: "#f0f8f4", line: "#7fb39c", ink: "#0b3b2c" };
 /** This many lines of a kind are shown as they are. With more, the biggest, then "12 more", which opens. */
-const LINES = { client: 7, deal: 4 };
+const LINES = { client: 7, deal: 4, draft: 7 };
+type Kind = keyof typeof LINES;
 
 /** The same amount from month `a` up to `z`. */
 interface Run {
@@ -31,6 +34,8 @@ interface Run {
 }
 interface Block extends Run {
   tone: Tone | "all";
+  /** Of a draft: it is in no total. */
+  draft?: true;
   /** A project that is only proposed. */
   maybe?: boolean;
   /** Of a client with no end day: nothing to renew. */
@@ -41,7 +46,7 @@ interface Line {
   name: string;
   blocks: Block[];
   /** Opens the lines it stands for, or closes them again. */
-  more?: "client" | "deal";
+  more?: Kind;
 }
 /** A quarter's pay in whole dollars leaves one month a dollar off: the same pay all the same. */
 const near = (a: number, b: number) => Math.abs(a - b) <= 100;
@@ -80,6 +85,14 @@ function linesOf(page: MoneyPage): { client: Line[]; deal: Line[]; sum: (k: "cli
     sum: (k, from) => runs(page.months.map((_, i) => out[k].slice(from).reduce((n, x) => n + x.total[i], 0))).map((x) => ({ ...x, tone: k === "client" ? ("all" as const) : ("sign" as const) })),
   };
 }
+/** The drafts as lines of their own, drawn paler. */
+function draftsOf(page: MoneyPage | null | undefined) {
+  const l = page?.rows.length ? linesOf(page) : null;
+  const pale = (b: Block): Block => ({ ...b, draft: true });
+  return { list: (l?.client ?? []).map((x): Line => ({ ...x, blocks: x.blocks.map(pale) })), sum: (from: number) => (l?.sum("client", from) ?? []).map(pale) };
+}
+/** What the drafts come to in a month, beside its numbers and in none of them. */
+const inDrafts = (page: MoneyPage | null | undefined, i: number) => (page?.rows ?? []).reduce((n, r) => n + r.cells[i].committed + r.cells[i].forecast + r.cells[i].once, 0);
 const wide = (t: string, px: number) => t.length * px * 0.56;
 /** A name in the room there is, cut with an ellipsis. */
 const fit = (t: string, px: number, room: number) => (wide(t, px) <= room ? t : `${t.slice(0, Math.max(1, Math.floor(room / (px * 0.56)) - 1)).trimEnd()}…`);
@@ -107,12 +120,12 @@ function ifSigned(cents: number, who: readonly string[]): string {
 
 const ROW = 34, PHONE_ROW = 50, BAR = 25;
 
-export function BiChart({ page, start, goal = true, sel, onMonth, onAdd }: { page: MoneyPage; start?: StartBy | null; goal?: boolean; sel?: string | null; onMonth?: (month: string) => void; /** The marker was tapped. */ onAdd?: () => void }) {
+export function BiChart({ page, start, goal = true, sel, onMonth, onAdd, drafts }: { page: MoneyPage; /** The clients still to be kept (lib/gdrive/found.ts draftsPage). */ drafts?: MoneyPage | null; start?: StartBy | null; goal?: boolean; sel?: string | null; onMonth?: (month: string) => void; /** The marker was tapped. */ onAdd?: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   const [w, setW] = useState(0);
   const [at, setAt] = useState<number | null>(null);
   const [tab, setTab] = useState(0);
-  const [open, setOpen] = useState<{ client?: boolean; deal?: boolean }>({});
+  const [open, setOpen] = useState<Partial<Record<Kind, boolean>>>({});
   /** What rises: the block under the pointer, or a month's blocks while the keyboard is on it. */
   const [up, setUp] = useState<{ block?: string; month?: number } | null>(null);
   const id = useId().replace(/[^a-zA-Z0-9]/g, "");
@@ -125,24 +138,28 @@ export function BiChart({ page, start, goal = true, sel, onMonth, onAdd }: { pag
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const lines = useMemo(() => linesOf(page), [page]);
+  const lines = useMemo(() => {
+    const l = linesOf(page);
+    const d = draftsOf(drafts);
+    return { client: l.client, deal: l.deal, draft: d.list, sum: (k: Kind, from: number) => (k === "draft" ? d.sum(from) : l.sum(k, from)) };
+  }, [page, drafts]);
   const small = w < 560;
   const add = goal && start ? toAdd(page, start) : null;
   const goals = goal && page.months.some((m) => m.goal !== null);
 
   /* ---- the lines, from the top ---- */
-  const some = (k: "client" | "deal"): Line[] => {
+  const some = (k: Kind): Line[] => {
     const all = lines[k];
     if (all.length <= LINES[k]) return all;
     if (open[k]) return [...all, { key: `${k}:less`, name: "Show fewer", blocks: [], more: k }];
     const own = all.slice(0, LINES[k] - 1);
     return [...own, { key: `${k}:more`, name: `${all.length - own.length} more`, blocks: lines.sum(k, own.length), more: k }];
   };
-  const [clients, deals] = [some("client"), some("deal")];
+  const [clients, deals, waits] = [some("client"), some("deal"), some("draft")];
   const best = runs(page.months.map((m) => m.best));
   const gaps = goals ? runs(page.months.map(shortOf)) : [];
-  const none = !clients.length && !deals.length;
-  const names = [...clients, ...deals].map((l) => l.name);
+  const none = !clients.length && !deals.length && !waits.length;
+  const names = [...clients, ...deals, ...waits].map((l) => l.name);
   const L = small ? 0 : Math.min(168, Math.max(goals ? 100 : 92, ...names.map((n) => wide(n, 14.6) + 18)));
   const H = small ? PHONE_ROW : ROW;
   const T = add ? 38 : 6;
@@ -158,6 +175,9 @@ export function BiChart({ page, start, goal = true, sel, onMonth, onAdd }: { pag
   const rule2 = deals.length && (bestY !== null || clients.length) ? (y += 5) : null;
   if (rule2) y += 5;
   const dealY = deals.map(row);
+  const rule3 = waits.length && y > T ? (y += 5) : null;
+  if (rule3) y += 5;
+  const waitY = waits.map(row);
   const end = y + 4;
   const h = end + 28;
   const barY = (top: number) => (small ? top + 21 : top + 4);
@@ -186,9 +206,10 @@ export function BiChart({ page, start, goal = true, sel, onMonth, onAdd }: { pag
   const inks = (key: string) => up?.block === key;
   const bar = (key: string, b: Block, top: number) => {
     const [x, by, bw] = [X(b.a) + 2, barY(top), Math.max(3, X(b.z) - X(b.a) - 4)];
-    const dash = b.tone === "sign" || b.maybe;
+    const dash = b.draft || b.tone === "sign" || b.maybe;
+    const pale = b.draft ? DRAFT : b.maybe ? { fill: "#eef2f0", line: "#8a9893" } : { fill: "#dbe5fb", line: "#6f8fdc" };
     const lift = inks(key) || (up?.month !== undefined && b.a <= up.month && up.month < b.z);
-    const say = b.tone === "all" ? "a month" : b.maybe ? "once if they sign" : b.rolling ? "month to month" : SAYS[b.tone];
+    const say = b.tone === "all" || (b.draft && b.tone === "signed") ? "a month" : b.maybe ? "once if they sign" : b.rolling ? "month to month" : SAYS[b.tone];
     const t = [`${usd(b.cents)} ${say}`, usd(b.cents)].find((s) => wide(s, 13) + 20 <= bw);
     // One month is too narrow for a project's price: it stands beside its block.
     const out = !t && !small && b.tone === "once" ? `${usd(b.cents)} ${say}` : null;
@@ -197,7 +218,7 @@ export function BiChart({ page, start, goal = true, sel, onMonth, onAdd }: { pag
     return (
       <g key={key} className={lift ? "bi-block up" : "bi-block"}>
         {dash ? (
-          <rect x={x} y={by} width={bw} height={BAR} rx="7" fill={b.maybe ? "#eef2f0" : "#dbe5fb"} stroke={b.maybe ? "#8a9893" : "#6f8fdc"} strokeWidth="1.4" strokeDasharray="5 4" />
+          <rect x={x} y={by} width={bw} height={BAR} rx="7" fill={pale.fill} stroke={pale.line} strokeWidth="1.4" strokeDasharray="5 4" />
         ) : (
           <>
             <rect x={x} y={by} width={bw} height={BAR} rx="7" fill={tone ? `url(#${id}${tone})` : "#d5e6de"} filter={tone ? `url(#${id}low)` : undefined} />
@@ -205,7 +226,7 @@ export function BiChart({ page, start, goal = true, sel, onMonth, onAdd }: { pag
           </>
         )}
         {t && !small && (
-          <text x={x + 12} y={by + 17.5} fontSize="13" fontWeight="600" fill={tone && !b.maybe ? ON[tone] : INK}>
+          <text x={x + 12} y={by + 17.5} fontSize="13" fontWeight="600" fill={b.draft ? DRAFT.ink : tone && !b.maybe ? ON[tone] : INK}>
             {t}
           </text>
         )}
@@ -278,12 +299,12 @@ export function BiChart({ page, start, goal = true, sel, onMonth, onAdd }: { pag
     const r = e.currentTarget.getBoundingClientRect();
     const [x, py] = [e.clientX - r.left, e.clientY - r.top];
     let hit: string | undefined;
-    for (const [list, tops] of [[clients, clientY], [deals, dealY]] as const)
+    for (const [list, tops] of [[clients, clientY], [deals, dealY], [waits, waitY]] as const)
       list.forEach((l, i) => l.blocks.forEach((b, k) => x >= X(b.a) && x < X(b.z) && py >= barY(tops[i]) && py <= barY(tops[i]) + BAR && (hit = `${l.key}:${k}`)));
     if (up?.block !== hit || up?.month !== undefined) setUp(hit ? { block: hit } : null);
   };
   const tip = at === null ? null : page.months[at];
-  const toggles = [...clients.map((l, i) => [l, clientY[i]] as const), ...deals.map((l, i) => [l, dealY[i]] as const)].filter(([l]) => l.more);
+  const toggles = [...clients.map((l, i) => [l, clientY[i]] as const), ...deals.map((l, i) => [l, dealY[i]] as const), ...waits.map((l, i) => [l, waitY[i]] as const)].filter(([l]) => l.more);
   return (
     <>
       <div className="bi-chart" ref={box} style={{ height: h }} onPointerMove={over} onPointerLeave={() => (setAt(null), setUp(null))}>
@@ -345,6 +366,8 @@ export function BiChart({ page, start, goal = true, sel, onMonth, onAdd }: { pag
               </g>
             )}
             {deals.map((l, i) => drawn(l, dealY[i]))}
+            {rule3 && <line x1="0" x2={w} y1={rule3} y2={rule3} stroke="#dfe6e2" />}
+            {waits.map((l, i) => drawn(l, waitY[i]))}
             {page.months.map((m, i) => {
               // The year is said where it changes.
               const turn = i > 0 && m.year !== page.months[i - 1].year;
@@ -362,7 +385,7 @@ export function BiChart({ page, start, goal = true, sel, onMonth, onAdd }: { pag
               key={m.month}
               type="button"
               data-month={m.month}
-              aria-label={monthWords(page, i)}
+              aria-label={[monthWords(page, i), inDrafts(drafts, i) ? `${usd(inDrafts(drafts, i))} in drafts.` : ""].filter(Boolean).join(" ")}
               aria-pressed={onMonth ? sel === m.month : undefined}
               tabIndex={i === tab ? 0 : -1}
               onPointerEnter={() => setAt(i)}
@@ -440,6 +463,12 @@ export function BiChart({ page, start, goal = true, sel, onMonth, onAdd }: { pag
                 Once<em>{usd(tip.once + tip.onceMaybe)}</em>
               </span>
             )}
+            {inDrafts(drafts, at!) > 0 && (
+              <span>
+                <i style={{ background: DRAFT.line }} />
+                Drafts<em>{usd(inDrafts(drafts, at!))}</em>
+              </span>
+            )}
           </div>
         )}
       </div>
@@ -449,7 +478,7 @@ export function BiChart({ page, start, goal = true, sel, onMonth, onAdd }: { pag
 }
 
 /** What the colors stand for: only the ones the chart has. */
-export function Legend({ page, goal = true }: { page: MoneyPage; goal?: boolean }) {
+export function Legend({ page, goal = true, drafts }: { page: MoneyPage; drafts?: MoneyPage | null; goal?: boolean }) {
   const { sum } = page;
   const on = [
     { k: "signed", t: "Signed", c: FILL.signed, is: sum.committed > 0 },
@@ -457,6 +486,7 @@ export function Legend({ page, goal = true }: { page: MoneyPage; goal?: boolean 
     { k: "sign", t: "If they sign", c: FILL.sign, is: sum.pipeline > 0 },
     { k: "once", t: "One-time project", c: FILL.once, is: sum.once + sum.onceMaybe > 0 },
     { k: "short", t: "Short of goal", c: "repeating-linear-gradient(45deg,#e9b4a8 0 2px,#fdf3f0 2px 5px)", is: goal && page.months.some((m) => shortOf(m) > 0) },
+    { k: "draft", t: "Draft", c: DRAFT.fill, line: DRAFT.line, is: !!drafts?.rows.length },
   ].filter((x) => x.is);
   return (
     <div className="bi-leg">
@@ -464,7 +494,7 @@ export function Legend({ page, goal = true }: { page: MoneyPage; goal?: boolean 
       <p>
         {on.map((x) => (
           <span key={x.k}>
-            <i style={{ background: x.c }} />
+            <i style={{ background: x.c, ...("line" in x ? { border: `1.5px dashed ${x.line}` } : {}) }} />
             {x.t}
           </span>
         ))}

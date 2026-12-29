@@ -5,13 +5,16 @@
  * found, and a "Draft" row in the table for each client found. Nothing counts until the member taps Keep. A draft with a question
  * left opens the check that asks it (money/Sow.tsx).
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { sinceDay } from "@/lib/money";
 import { asksLeft } from "@/lib/moneySow/draft";
-import type { SowDraft, TermInput } from "@/lib/moneyTypes";
+import type { MoneyPage, SowDraft, TermInput } from "@/lib/moneyTypes";
+import { draftsPage } from "@/lib/gdrive/found";
 import { DRIVE_UI } from "@/lib/gdrive/words";
 import { useAppMaybe } from "../shell/pages";
 import { MONTHLY, NOTICE, Pick, Price, sinces, untils, type Typed } from "../ui3/work/money/bi/Setup";
+import { editedOf } from "../ui3/work/money/bi/Build";
+import { editsAt, onEdits, redrawn } from "../ui3/work/money/bi/edits";
 import { Btn } from "../ui3/work/money/bi/Home";
 import { useMo } from "../ui3/work/money/nav";
 import { Logo, asDollars, dollars } from "../ui3/work/money/parts";
@@ -20,7 +23,7 @@ import { AskCard, Drive, DriveButton, FileRow, offerSays, UploadButton } from ".
 import { clearItems, landed, seenWord, useDrive } from "./store";
 
 /** What was changed in a draft's boxes, until it is kept. */
-const edits = new Map<string, Typed>();
+const edits = redrawn(new Map<string, Typed>());
 /** One agreement by the month is checked in the table. Anything else, or a question left, has its own page. */
 const plain = (d: SowDraft) => !asksLeft(d) && !!d.name && d.term.kind === "retainer" && (d.term.every ?? 1) === 1 && !d.term.steps?.length && !d.also;
 const readOf = (d: SowDraft): Typed => {
@@ -57,6 +60,16 @@ export function useMoneyDrive() {
   return { ...s, on, drafts: on ? page.drafts : [] };
 }
 type D = ReturnType<typeof useMoneyDrive>;
+/** Every draft in the table, as it would pay with what its boxes say now, for the chart over it. In no total. */
+export function useDraftsPage(d: D, told: readonly SowDraft[]): MoneyPage | null {
+  const { page } = useMo();
+  const at = useSyncExternalStore(onEdits, editsAt, () => 0);
+  return useMemo(() => {
+    if (!d.on || !(d.drafts.length + told.length)) return null;
+    return draftsPage([...d.drafts.map((x) => ({ d: x, set: changed(x, page.today) })), ...told.map((x) => ({ d: x, set: editedOf(x, page.today) }))], page.today);
+    // `at`: a box was changed.
+  }, [d.on, d.drafts, told, page.today, at]);
+}
 
 export function DriveBar({ d }: { d: D }) {
   const { page, act } = useMo();

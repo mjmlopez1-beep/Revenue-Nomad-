@@ -12,6 +12,7 @@
  *  - Someone who opened a link the member made for them is named, by the name the member typed (postLinks): that link is theirs.
  */
 import { randomUUID } from "node:crypto";
+import { titleOf } from "../proof/store";
 import { shortDay } from "../pipeline";
 import { fixedPref } from "../inbox";
 import type { Alert } from "../notify/format";
@@ -55,6 +56,8 @@ interface Visit {
   reads: Map<string, { secs: number; kept: number; order: number }>;
   talk: boolean;
   pdf: boolean;
+  /** Which case studies' PDFs, and which of them are stored. */
+  pdfs: Map<string, boolean>;
   who: Promise<{ key: string; fn: string; company: string | null } | null>;
   told: boolean;
   busy: boolean;
@@ -72,7 +75,7 @@ export function noteProof(member: string, ev: ProofEvent, rawAddress: string, zo
   let v = st.all.get(k);
   if (!v) {
     if (ev.what !== "opened" || st.all.size >= VISITS_MAX) return;
-    v = { member, came: nowMs, last: nowMs, left: null, reads: new Map(), talk: false, pdf: false, told: false, busy: false, who: noteProofOpen(member, rawAddress, zone, nowMs).catch(() => null) };
+    v = { member, came: nowMs, last: nowMs, left: null, reads: new Map(), talk: false, pdf: false, pdfs: new Map(), told: false, busy: false, who: noteProofOpen(member, rawAddress, zone, nowMs).catch(() => null) };
     st.all.set(k, v);
   }
   const what = whatOf(ev);
@@ -83,7 +86,10 @@ export function noteProof(member: string, ev: ProofEvent, rawAddress: string, zo
     read.secs = Math.min(SECS_MAX, read.secs + Math.max(0, Math.min(ev.n!, (nowMs - v.came) / 1000 + 2 - spent)));
   }
   if (ev.what === "pressed") v.talk = true;
-  if (ev.what === "pdf") v.pdf = true;
+  if (ev.what === "pdf") {
+    v.pdf = true;
+    if (ev.caseId && !v.pdfs.has(ev.caseId)) v.pdfs.set(ev.caseId, false);
+  }
   v.last = nowMs;
   v.left = ev.what === "left" ? nowMs : null;
   wake();
@@ -115,8 +121,10 @@ export async function proofTurn(nowMs = Date.now()): Promise<number> {
       const who = await v.who;
       if (who?.company && lookHomeOn()) {
         const more = [...v.reads].flatMap(([what, r]) => (r.secs - r.kept >= 1 || !v.told ? [{ what, secs: r.secs - r.kept, r }] : []));
-        if (more.length) {
-          await noteProofRead(v.member, { ...who, company: who.company }, more, v.talk, nowMs);
+        const pdfs = [...v.pdfs].flatMap(([id, kept]) => (kept ? [] : [{ what: `pdf:${id}`, secs: 0 }]));
+        if (more.length || pdfs.length) {
+          await noteProofRead(v.member, { ...who, company: who.company }, [...more, ...pdfs], v.talk, nowMs);
+          for (const id of v.pdfs.keys()) v.pdfs.set(id, true);
           for (const x of more) x.r.kept = x.r.secs;
         }
         if (!v.told) {
@@ -152,12 +160,8 @@ async function takePost(member: string, nowMs: number): Promise<{ first: boolean
   const other = (await p.query<{ n: number }>("SELECT count(*)::int AS n FROM visitor_told WHERE member = $1 AND day = $2::date AND company NOT LIKE 'proof:%' AND company NOT LIKE 'link:%'", [member, day])).rows[0].n;
   return { first: n + other === 0 };
 }
-/** The case study as the member's own page heads it. A client they hide is never named. */
-export const studyTitle = (s: State, member: string, caseId: string): string => {
-  const c = s.evidence?.[member]?.find((x) => x.id === caseId);
-  const p = (bookOf(s, member)?.pages ?? []).find((x) => x.caseId === caseId) as { hide?: { client?: true } } | undefined;
-  return !c ? "Case study" : c.clientName && c.clientNamed !== false && !p?.hide?.client ? c.clientName : c.clientLabel || c.title || "Case study";
-};
+/** The case study as the member's own page heads it (lib/proof/store.ts). A client they hide is never named. */
+export const studyTitle = (s: State, member: string, caseId: string): string => titleOf(s, member, caseId) || "Case study";
 /** "Larkfield Energy case study"; a client who is hidden reads "case study about a software company". */
 const study = (title: string) => (title === "Case study" ? "case study" : /^an? /i.test(title) ? `case study about ${title[0].toLowerCase()}${title.slice(1)}` : `${title} case study`);
 /** The company's own way in, as its page names it: "Write to Dana" only when that note can be written, else the company. */

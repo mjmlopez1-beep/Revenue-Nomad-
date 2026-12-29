@@ -57,6 +57,8 @@ export interface ScanSourceResult {
   fetched: number;
   matched: number;
   error?: string;
+  /** No postings, and every feed behind it answered properly: none are up. */
+  empty?: true;
 }
 
 /** A listing a board answered with, left out because the work is not fractional, interim, freelance or contract. */

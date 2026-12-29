@@ -165,6 +165,7 @@ export async function closeAccount(
   await (await import("./steps/store")).wipeStepsSoon(out.id);
   // Their websites on Merlin and what companies looked at there (lib/visitors/store.ts).
   await (await import("./visitors/store")).wipeVisitorsSoon(out.id);
+  (await import("./visitors/proofVisits")).forgetProof(out.id);
   // Counts only, never a name.
   if (out.by === "admin") console.log(`account closed by an admin; companies removed with it: ${out.removed}`);
   // A paid plan stops renewing (Stripe: cancel at the period's end). Best effort: the closure stands either way.

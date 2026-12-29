@@ -19,7 +19,7 @@ import { tapDeal, usePipeline } from "../../../../pipelineStore";
 import { useAppMaybe } from "../../../../shell/pages";
 import { CoTile } from "../../CoTile";
 import { useMo } from "../nav";
-import { DriveBar, DriveDrafts, useMoneyDrive } from "../../../../gdrive/MoneyDrive";
+import { DriveBar, DriveDrafts, useDraftsPage, useMoneyDrive } from "../../../../gdrive/MoneyDrive";
 import { BuildCard, DraftBar, DraftRow } from "./Build";
 import { ClientField, Dollars, Logo, asDollars, dayShort, dollars, monthWords, nextMonths } from "../parts";
 import { SOW_FILES, addFiles } from "../sowStore";
@@ -123,7 +123,6 @@ function Example({ next, leave }: { next: () => void; leave: () => void }) {
   const x = useMemo(() => examplePage(page.today), [page.today]);
   return (
     <>
-      <span className="bi-tag calm">Example</span>
       <header className="bi-hd">
         <div>
           <h1 tabIndex={-1}>Know months ahead when your income will drop.</h1>
@@ -144,10 +143,10 @@ function Example({ next, leave }: { next: () => void; leave: () => void }) {
   );
 }
 
-const Year = ({ page, goal = false, start, onAdd }: { page: MoneyPage; goal?: boolean; onAdd?: () => void; start?: ReturnType<typeof startBy> }) => (
+const Year = ({ page, goal = false, start, onAdd, drafts }: { page: MoneyPage; drafts?: MoneyPage | null; goal?: boolean; onAdd?: () => void; start?: ReturnType<typeof startBy> }) => (
   <section className="bi-card bi-pd" aria-label="Your next 12 months">
-    {page.sum.all + page.sum.once + page.sum.onceMaybe > 0 ? <Legend page={page} goal={goal} /> : <p className="bi-leg"><b>What you type shows here.</b></p>}
-    <BiChart page={page} goal={goal} start={start} onAdd={onAdd} />
+    {page.sum.all + page.sum.once + page.sum.onceMaybe > 0 || drafts?.rows.length ? <Legend page={page} goal={goal} drafts={drafts} /> : <p className="bi-leg"><b>What you type shows here.</b></p>}
+    <BiChart page={page} goal={goal} start={start} onAdd={onAdd} drafts={drafts} />
   </section>
 );
 
@@ -238,6 +237,7 @@ function ClientsStep({ setup }: { setup?: true }) {
   const ways = page.start.ways;
   const gd = useMoneyDrive();
   const told = page.told?.drafts ?? [];
+  const waiting = useDraftsPage(gd, told);
   const build = () => go({ k: "build", ...(setup ? { setup } : {}) });
   // A client with no pay yet that a draft is for is that draft's row until it is kept or removed.
   const drafted = (s: Suggestion) => [...told, ...gd.drafts].some((d) => d.clientId === s.id || sameClient(d.name ?? "", s.face.name));
@@ -251,7 +251,7 @@ function ClientsStep({ setup }: { setup?: true }) {
       </header>
       {gd.on ? <DriveBar d={gd} /> : null}
       {page.told ? <DraftBar told={page.told} /> : ways.build && !gd.on && <BuildCard go={build} />}
-      <Year page={page} />
+      <Year page={page} drafts={waiting} />
       <section className="bi-card bi-tab bi-form" aria-label="Your clients">
         <table>
           <thead>

@@ -1,0 +1,264 @@
+/**
+ * What the Talk form on a public page makes: a lead (RN_PROOF_LEADS; owner, Dec 29, 2026). It is stored before anything else is told
+ * or worked out, is on the disk before the reader is thanked, and is never hidden, held back or behind a plan. Its company's deal goes
+ * to Replied by itself, never backwards, with the reason on the deal and an Undo that stays.
+ *
+ * What stops spam asks nothing of a person: a field nobody sees, a signed mark of when the page was made, and limits by address (the
+ * route) and by day. Whatever is only doubtful is a lead all the same.
+ */
+import { randomBytes } from "node:crypto";
+import { namedToday, tallyNamed } from "../cases/named";
+import { nameFromHost } from "../companyDirectory";
+import { caseParts } from "../evidence/store";
+import { EvidenceProblem } from "../evidence/types";
+import * as P from "../pipeline";
+import { siteName } from "../proposals/addCompany";
+import { domainOf } from "../proposals/p3/brand";
+import { isFreeMail } from "../starter/types";
+import { readsOf } from "../visitors/proofVisits";
+import { tellLead } from "../visitors/tell";
+import { loadSeed, loadState, tableInternals as T, type Seed, type State } from "../table";
+import { bookIn } from "./core";
+import { VISIT, recordsOn } from "./seen";
+import { stampAge } from "./stamp";
+import { findAt, titleOf } from "./store";
+import type { Had } from "./html";
+import { PROOF_LIMITS as L, type StoredLead } from "./types";
+
+const iso = (ms: number) => new Date(ms).toISOString();
+const line = (x: unknown, n: number) => [...String(x ?? "").replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ").replace(/\s+/g, " ").trim()].slice(0, n).join("");
+const MAIL = /^[^\s@<>,;:"'()\\]+@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/i;
+const DAY = 86_400_000;
+/** Nobody opens a form, types a name and an address and sends it faster. */
+const TOO_FAST = 2500;
+/** A page left open longer is nothing odd; one older than this was kept by a program. */
+const TOO_OLD = 7 * DAY;
+
+export interface Sent {
+  name?: unknown;
+  email?: unknown;
+  note?: unknown;
+  web?: unknown;
+  t?: unknown;
+  /** The visit it was sent in (./seen.ts). */
+  v?: unknown;
+}
+/** "sent": thanked. "gone": no such page. Else the form again, with what is wrong. */
+export type Took = { is: "sent"; lead?: string; member?: string } | { is: "gone" } | { is: "again"; had: Had };
+
+export async function takeLead(member: unknown, c: unknown, x: Sent, nowMs = Date.now()): Promise<Took> {
+  const [seed0, s0] = await Promise.all([loadSeed(), loadState()]);
+  const f = findAt(seed0, s0, member, c, nowMs);
+  if (!f) return { is: "gone" };
+  const had: Had = { name: line(x.name, 80), email: line(x.email, 160), note: line(x.note, 300) };
+  // Only a program fills in what nobody sees. It hears what a person would.
+  if (line(x.web, 10)) return { is: "sent" };
+  if (!had.name) return { is: "again", had: { ...had, bad: "Type your name." } };
+  if (!MAIL.test(had.email!)) return { is: "again", had: { ...had, bad: "Type your email like you@company.com." } };
+  const age = stampAge(x.t, nowMs);
+  const doubt = age === null || (age !== "old" && (age < TOO_FAST || age > TOO_OLD)) || (had.note!.match(/https?:|www\./gi)?.length ?? 0) > 1;
+  const email = had.email!.toLowerCase();
+  const id = `pl_${randomBytes(9).toString("base64url")}`;
+  const caseId = f.p?.caseId ?? null;
+  const reads = recordsOn() && typeof x.v === "string" && VISIT.test(x.v) ? readsOf(x.v, f.m.id, (k) => titleOf(s0, f.m.id, k) || "Case study") : [];
+  const got = await T.mutate(
+    (s) => {
+      const b = bookIn(s, f.m.id);
+      if (!b) return "gone" as const;
+      const all = (b.leads ??= []);
+      const today = all.filter((l) => nowMs - Date.parse(l.at) < DAY);
+      // The same words sent twice (a double tap, the page loaded again) are one lead.
+      if (today.some((l) => l.email === email && (l.note ?? "") === had.note)) return "twice" as const;
+      if (today.length >= L.leadsDay) return "full" as const;
+      const host = domainOf(email.split("@")[1]);
+      const site = host && !isFreeMail(host) ? host : null;
+      all.unshift({ id, at: iso(nowMs), name: had.name!, email, title: null, company: site ? { id: null, name: nameFromHost(site), website: site } : null, note: had.note || null, reads, caseId, ...(doubt ? { doubt: true as const } : {}) });
+      // The oldest one already answered makes room, a doubtful one before it.
+      while (all.length > L.leads) ((k) => all.splice(k < 0 ? all.length - 1 : k, 1))(Math.max(all.map((l) => !!l.doubt).lastIndexOf(true), all.map((l) => !!l.done).lastIndexOf(true)));
+      return "new" as const;
+    },
+    { durable: true },
+  );
+  if (got === "gone") return { is: "gone" };
+  if (got === "full") return { is: "again", had: { ...had, bad: "This form took too many messages today. Try again tomorrow." } };
+  return got === "new" ? { is: "sent", lead: id, member: f.m.id } : { is: "sent" };
+}
+
+/** The company on file at this website, else added with the name its own site gives. Null: neither. */
+function companyAt(seed: Seed, s: State, memberId: string, site: string, name: string, add: boolean, nowMs: number): string | null {
+  const find = () => T.sitesAndNames(seed, s).host.get(site) ?? null;
+  const had = find();
+  if (had || !add) return had;
+  const was = s.companies.length;
+  const n = T.nameCompanies(seed, s, memberId, [{ name, site }], nowMs, namedToday(s, memberId, nowMs));
+  tallyNamed(s, memberId, n, nowMs);
+  return s.companies.length > was ? s.companies[s.companies.length - 1].id : null;
+}
+/** Merlin's own title for them, when it shows them at that company to members. */
+function titleAt(seed: Seed, s: State, companyId: string, name: string): string | null {
+  const key = name.trim().toLowerCase();
+  const hits = [...T.graph(seed, s).contacts.values()].filter((p) => p.companyId === companyId && T.live(p, s, "name")?.trim().toLowerCase() === key);
+  return hits.length === 1 ? (T.live(hits[0], s, "title") ?? null) : null;
+}
+function moveDeal(s: State, memberId: string, l: StoredLead, companyId: string, nowMs: number): void {
+  const log = ((s.pipeline ??= {})[memberId] ??= P.emptyPipeline());
+  const open = log.entries.find((e) => e.companyId === companyId && P.isOpen(e.stage)) ?? log.entries.find((e) => e.companyId === companyId && e.stage === "quiet");
+  const was = open ? P.beforeTap(open) : null;
+  const kept = open?.markUndo;
+  const r = P.pageLead(log, { id: `pe_${randomBytes(9).toString("base64url")}`, companyId, name: l.name, role: l.title, nowMs });
+  if (!r.entry) return;
+  l.entry = r.entry.id;
+  delete l.undone;
+  if (r.created) l.undo = { from: null };
+  else if (r.moved && was) {
+    // The deal keeps the member's own last tap to undo; the lead keeps its own.
+    P.keepUndo(r.entry, was, nowMs);
+    l.undo = { from: r.from, prev: r.entry.markUndo?.prev ?? undefined, post: r.entry.markUndo?.post };
+    if (kept) r.entry.markUndo = kept;
+    else delete r.entry.markUndo;
+  }
+}
+/** A member's own company, or their own address: they are trying the form. It is a lead, and no deal. */
+const ownMail = (s: State, seed: Seed, memberId: string, l: StoredLead): boolean => {
+  const mine = [T.memberIndex(seed, s).byId.get(memberId)?.email, s.profiles[memberId]?.caseEmail].map((x) => x?.toLowerCase() ?? "");
+  return mine.includes(l.email) || (!!l.company && (l.company.website === bookIn(s, memberId)?.company?.site || mine.some((x) => x.endsWith(`@${l.company!.website}`))));
+};
+
+/** What Merlin works out once the lead is kept: its company, their title, the deal. Its own site is asked for its name when it is not on file. */
+export async function settleLead(memberId: string, leadId: string, nowMs = Date.now()): Promise<void> {
+  const s0 = await loadState();
+  const l0 = bookIn(s0, memberId)?.leads?.find((l) => l.id === leadId);
+  if (!l0 || l0.settled) return;
+  if (!l0.company) {
+    await T.mutate((s) => void ((l) => l && (l.settled = true))(bookIn(s, memberId)?.leads?.find((x) => x.id === leadId)));
+    return tellLead(memberId, leadId);
+  }
+  await T.warmSiteNames();
+  const site = l0.company.website;
+  const known = T.sitesAndNames(await loadSeed(), await loadState()).host.has(site);
+  const own = known ? null : (await siteName(site).catch(() => null))?.name ?? null;
+  await T.mutate((s, seed) => {
+    const l = bookIn(s, memberId)?.leads?.find((x) => x.id === leadId);
+    if (!l || l.settled) return;
+    l.settled = true;
+    if (!l.company || l.entry || l.company.id) return;
+    if (own) l.company.name = own;
+    if (ownMail(s, seed, memberId, l)) return;
+    // A site nobody answers at is no company to add for everyone. The lead has it all the same.
+    link(seed, s, memberId, l, companyAt(seed, s, memberId, site, l.company.name, !!own && !l.doubt, nowMs), nowMs);
+  }, { graph: true });
+  // The email, Slack and the bell, with the deal it moved (RN_LOOK_HOME). Once a lead.
+  tellLead(memberId, leadId);
+}
+/** A restart between the thank-you and that: the daily jobs finish it (lib/jobs.ts). */
+export async function settleTick(nowMs = Date.now()): Promise<void> {
+  const s = await loadState();
+  for (const [id, b] of Object.entries(s.proof?.by ?? {})) for (const l of b.leads ?? []) if (!l.settled && nowMs - Date.parse(l.at) > 60_000) await settleLead(id, l.id, nowMs);
+}
+function link(seed: Seed, s: State, memberId: string, l: StoredLead, companyId: string | null, nowMs: number): void {
+  if (!companyId || !l.company) return;
+  const g = T.graph(seed, s);
+  const c = g.companies.get(companyId);
+  l.company.id = companyId;
+  if (c) l.company.name = c.name;
+  l.title = titleAt(seed, s, companyId, l.name);
+  // They wrote to the member themselves: the member sees who at.
+  if (c) T.giftCompany(g, s, T.tracksOf(seed, s), memberId, companyId);
+  moveDeal(s, memberId, l, companyId, nowMs);
+}
+
+/* ---------- the member's own ---------- */
+
+export interface LeadView {
+  id: string;
+  at: string;
+  name: string;
+  first: string;
+  email: string;
+  title: string | null;
+  company: { id: string | null; name: string; website: string } | null;
+  note: string | null;
+  reads: StoredLead["reads"];
+  /** What page they wrote from. */
+  from: string;
+  /** The deal as it is now. */
+  deal: { id: string; stage: string; moved: boolean; was: string | null } | null;
+  undone: boolean;
+  done: boolean;
+}
+const GONE = "That message is gone.";
+function viewOf(s: State, memberId: string, l: StoredLead): LeadView {
+  const e = s.pipeline?.[memberId]?.entries.find((x) => x.id === l.entry);
+  return {
+    id: l.id, at: l.at, name: l.name, first: l.name.split(/\s+/)[0], email: l.email, title: l.title, note: l.note, reads: l.reads,
+    company: l.company ? { ...l.company, id: l.company.id ? T.pubId(l.company.id) : null } : null,
+    from: l.caseId ? titleOf(s, memberId, l.caseId) : "",
+    deal: e ? { id: e.id, stage: P.STAGE_WORDS[e.stage], moved: !!l.undo && !l.undone && e.stage === "replied", was: l.undo?.from ? P.STAGE_WORDS[l.undo.from as P.Stage] : null } : null,
+    undone: !!l.undone, done: !!l.done,
+  };
+}
+const viewsOf = (s: State, memberId: string): LeadView[] => (bookIn(s, memberId)?.leads ?? []).map((l) => viewOf(s, memberId, l));
+export async function leadsView(token: string | null): Promise<{ leads: LeadView[] }> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  return { leads: viewsOf(s, caseParts.meOf(seed, s, token).id) };
+}
+function change(token: string | null, id: unknown, fn: (s: State, seed: Seed, memberId: string, l: StoredLead) => void, graph = false): Promise<{ leads: LeadView[] }> {
+  return T.mutate((s, seed) => {
+    const me = caseParts.meOf(seed, s, token);
+    const l = bookIn(s, me.id)?.leads?.find((x) => x.id === id);
+    if (!l) throw new EvidenceProblem(GONE, 404);
+    fn(s, seed, me.id, l);
+    return { leads: viewsOf(s, me.id) };
+  }, graph ? { graph: true } : {});
+}
+/** Answered, or its deal opened: it is no news any more. */
+export const doneLead = (token: string | null, id: unknown, nowMs = Date.now()) => change(token, id, (_s, _seed, _me, l) => void (l.done ??= iso(nowMs)));
+/** The deal back as it was before the lead moved it. What happened on it since stays. The lead stays too. */
+export const undoLead = (token: string | null, id: unknown, nowMs = Date.now()) =>
+  change(token, id, (s, _seed, me, l) => {
+    const log = s.pipeline?.[me];
+    const e = log?.entries.find((x) => x.id === l.entry);
+    if (!log || !e || !l.undo || l.undone) throw new EvidenceProblem("That deal was changed already.", 409);
+    if (e.stage !== "replied") throw new EvidenceProblem(`That deal is at ${P.STAGE_WORDS[e.stage]} now. Move it in Pipeline.`, 409);
+    if (l.undo.from === null) {
+      if (P.typedOn(e) || log.intros.some((i) => i.entryId === e.id)) throw new EvidenceProblem("You worked on that deal already. Close it in Pipeline.", 409);
+      log.entries.splice(log.entries.indexOf(e), 1);
+      delete l.entry;
+    } else {
+      const kept = e.markUndo;
+      e.markUndo = { ...P.tapAt(nowMs), prev: l.undo.prev ?? "{}", post: l.undo.post ?? "{}" };
+      const ok = P.undoTap(e, nowMs);
+      if (kept) e.markUndo = kept;
+      else delete e.markUndo;
+      if (!ok) throw new EvidenceProblem("That deal was changed already.", 409);
+    }
+    l.undone = true;
+  });
+/** Whose company a private address is at, in the member's own words: a name, a website or both. */
+export async function nameLead(token: string | null, id: unknown, p: { name?: unknown; site?: unknown }, nowMs = Date.now()): Promise<{ leads: LeadView[] }> {
+  const name = line(p.name, L.name);
+  const site = domainOf(p.site) ?? domainOf(name);
+  if (!name && !site) throw new EvidenceProblem("Type their company’s name or website.");
+  await T.warmSiteNames();
+  const typed = name && !domainOf(name) ? name : "";
+  const own = typed || !site ? null : ((await siteName(site).catch(() => null))?.name ?? null);
+  return change(token, id, (s, seed, me, l) => {
+    if (l.entry) throw new EvidenceProblem("That message has a deal already.", 409);
+    l.company = { id: null, name: typed || own || nameFromHost(site!), website: site ?? "" };
+    if (site) link(seed, s, me, l, companyAt(seed, s, me, site, l.company.name, true, nowMs), nowMs);
+    else {
+      const key = typed.toLowerCase();
+      const hit = [...T.graph(seed, s).companies.values()].filter((c) => c.name.toLowerCase() === key);
+      const was = s.companies.length;
+      if (!hit.length) tallyNamed(s, me, T.nameCompanies(seed, s, me, [{ name: typed }], nowMs, namedToday(s, me, nowMs)), nowMs);
+      link(seed, s, me, l, hit.length === 1 ? hit[0].id : s.companies.length > was ? s.companies[s.companies.length - 1].id : null, nowMs);
+    }
+  }, true);
+}
+/** For good. Its deal stays. */
+export const dropLead = (token: string | null, id: unknown) =>
+  change(token, id, (s, _seed, me, l) => {
+    // The words and the address go. The deal it moved is the member's own work and stays.
+    const b = bookIn(s, me)!;
+    b.leads = b.leads!.filter((x) => x !== l);
+  });

@@ -831,6 +831,8 @@ console.log("\nThe API's routes");
     "api/admin/people",
     // The admin portal's numbers (lib/adminPortal.ts): an admin's cookie only, never as "See it as a member"; read only, nothing logged.
     "api/admin/portal",
+    // Public pages somebody reported (lib/proof, RN_CASE_PAGES): an admin's cookie only, never as "See it as a member"; which page and why, never who. 404 while off.
+    "api/admin/proof",
     // Reputation Index override (lib/keepsakes): an admin's cookie only, never as "See it as a member"; off with RN_KEEPSAKES.
     "api/admin/reputation",
     // The second reader of how a company sells, and its test (lib/sells2): admins only, 404 with both switches off.
@@ -925,6 +927,8 @@ console.log("\nThe API's routes");
     "api/pods",
     // The landing page's live preview (lib/preview.ts describedPreview): public on purpose; companies described, never named, no people; 60 a minute an address.
     "api/preview",
+    // A member's public pages and their leads (lib/proof, RN_CASE_PAGES): the member's cookie for their own only. 404 while off.
+    "api/proof",
     "api/proposals",
     // Merlin drafting and changing a proposal, live (lib/proposals/live.ts): the member's cookie, and only their own jobs.
     "api/proposals/live",
