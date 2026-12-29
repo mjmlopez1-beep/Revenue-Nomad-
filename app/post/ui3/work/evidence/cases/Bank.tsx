@@ -23,9 +23,16 @@ import { Ready } from "./Ready";
 import { RN_SIGNUP } from "@/lib/rnlink/model";
 import { Shot } from "./Shot";
 import { LinkFor, Note, PlanCard, UseIt } from "./Use";
+import * as proof from "../proof/api";
+import { CompanyCard } from "../proof/Company";
+import { Leads } from "../proof/Leads";
+import { Edit, Numbers } from "../proof/Proof";
+import { Address, Public, Start } from "../proof/Public";
+import { takeOpenedLead } from "../../../../shell/pages";
 import "./cases.css";
+import "../proof/proof.css";
 
-type Scr = { k: "home" } | { k: "made"; ids: string[] } | { k: "build"; app: App } | { k: "check" | "ready" | "use" | "link"; id: string } | { k: "note"; id: string; link: LinkView };
+type Scr = { k: "home" } | { k: "made"; ids: string[] } | { k: "build"; app: App } | { k: "check" | "ready" | "use" | "link"; id: string } | { k: "note"; id: string; link: LinkView } | { k: "public"; id: string } | { k: "company"; then: Scr } | { k: "start"; name: string | null } | { k: "proof" | "proofEdit" } | { k: "leads"; lead: string | null };
 interface Asking {
   id: string | null;
   steps: StepKey[];
@@ -49,6 +56,14 @@ export function CaseBank() {
     setV(r);
   }, []);
   useEffect(() => void load(), [load]);
+  /* Their public pages (RN_CASE_PAGES): asked for only when they are on. */
+  const [web, setWeb] = useState<proof.ProofView | null>(null);
+  const pages = !!v?.pages;
+  const loadWeb = useCallback(async () => {
+    const r = await proof.view();
+    if (!proof.failed(r)) setWeb(r);
+  }, []);
+  useEffect(() => void (pages && loadWeb()), [pages, loadWeb]);
   const go = (x: Scr) => {
     setScr(x);
     window.scrollTo(0, 0);
@@ -77,6 +92,8 @@ export function CaseBank() {
   useEffect(() => {
     if (!v || came.current) return;
     came.current = true;
+    const lead = v.pages ? takeOpenedLead() : null;
+    if (lead) return go({ k: "leads", lead: lead === "1" ? null : lead });
     const h = evidenceHandoff();
     if (h && !h.opened && !(v.can === "one" && v.cases.length)) {
       h.opened = true;
@@ -113,7 +130,15 @@ export function CaseBank() {
   if (err && !v) return <Failed what="Your case studies didn’t load" error={err} retry={() => void load()} />;
   if (!v) return <Skel />;
 
-  const home = () => (go({ k: "home" }), void load());
+  const home = () => (go({ k: "home" }), void load(), pages && void loadWeb());
+  /** Their company is asked for once, before the first public page. */
+  const seePage = (id: string) => go(web && !web.company && !Object.keys(web.pages).length ? { k: "company", then: { k: "public", id } } : { k: "public", id });
+  const openProof = () => go({ k: web?.home?.on && web.seen ? "proof" : "proofEdit" });
+  const back = (t: string, to: () => void) => (
+    <button type="button" className="cst-lk cst-back" onClick={to}>
+      <WIc n="back" /> {t}
+    </button>
+  );
   const over = flow ? (
     <Flow
       key={`${flow.id ?? "new"}:${flow.steps.join()}`}
@@ -139,7 +164,40 @@ export function CaseBank() {
 
   const at = "id" in scr ? row(scr.id) : null;
   let body: React.ReactNode;
-  if (scr.k === "build")
+  if (scr.k === "leads") body = <Leads id={scr.lead} me={v.me.name} onOpen={(lead) => go({ k: "leads", lead })} onBack={home} onCount={() => void loadWeb()} />;
+  else if (web && scr.k === "company")
+    body = (
+      <>
+        {back("Evidence Bank", home)}
+        <CompanyCard v={web} cases={v.cases} me={v.me} onSaved={(x) => (setWeb(x), toast(x.company?.solo ? "Your pages use your own name" : "Your company is on every page"), go(scr.then))} onLater={() => go(scr.then)} />
+      </>
+    );
+  else if (web && scr.k === "start") body = <Start name={scr.name} onView={setWeb} onLater={home} onDone={() => go({ k: "proofEdit" })} />;
+  else if (web?.home && scr.k === "proof")
+    body = (
+      <>
+        {back("Evidence Bank", home)}
+        <Numbers v={web} cases={v.cases} onEdit={() => go({ k: "proofEdit" })} onLeads={() => go({ k: "leads", lead: null })} />
+      </>
+    );
+  else if (web?.home && scr.k === "proofEdit")
+    body = (
+      <>
+        {back(web.home.on && web.seen ? "Your Proof page" : "Evidence Bank", web.home.on && web.seen ? () => go({ k: "proof" }) : home)}
+        <Edit v={web} view={v} onView={setWeb} onCase={(id) => go({ k: "public", id })} onCompany={() => go({ k: "company", then: { k: "proofEdit" } })} onDown={home} />
+      </>
+    );
+  else if (scr.k === "public" && at) {
+    const id = at.id;
+    body = web ? (
+      <>
+        {back("Use it", () => go({ k: "use", id }))}
+        <Public key={id} row={at} view={v} v={web} onView={setWeb} onFirst={() => go({ k: "start", name: nameOf(at.c) })} onCompany={() => go({ k: "company", then: { k: "public", id } })} onHome={openProof} />
+      </>
+    ) : (
+      <Skel />
+    );
+  } else if (scr.k === "build")
     body = <BuildWith key={scr.app} app={scr.app} view={v} reload={load} onBack={home} onApp={(app) => go({ k: "build", app })} onQuestions={() => (home(), ask())} onCheck={(r) => go({ k: r.at === "ready" ? "ready" : "check", id: r.id })} onGaps={gaps} />;
   else if (scr.k === "made") {
     const got = scr.ids.map(row).filter((r): r is api.CaseRow => !!r);
@@ -157,7 +215,7 @@ export function CaseBank() {
         </div>
       </div>
     );
-  } else if (scr.k !== "home" && at) {
+  } else if ((scr.k === "note" || scr.k === "check" || scr.k === "ready" || scr.k === "use" || scr.k === "link") && at) {
     const up = scr.k === "note" ? ({ k: "link", id: at.id } as const) : scr.k === "link" ? ({ k: "use", id: at.id } as const) : null;
     body = (
       <>
@@ -171,13 +229,13 @@ export function CaseBank() {
         ) : scr.k === "ready" ? (
           <Ready key={at.id} row={at} view={v} onRow={put} onUse={() => go({ k: "use", id: at.id })} onChange={() => go({ k: "check", id: at.id })} onDetail={() => setFlow({ id: at.id, steps: DETAIL, then: "ready" })} />
         ) : scr.k === "use" ? (
-          <UseIt row={at} view={v} onRow={put} onLink={() => go({ k: "link", id: at.id })} />
+          <UseIt row={at} view={v} web={web ? { on: !!web.pages[at.id]?.on, go: () => seePage(at.id) } : undefined} onRow={put} onLink={() => go({ k: "link", id: at.id })} />
         ) : (
           <LinkFor row={at} view={v} onRow={() => void load()} onBooking={(booking, email) => setV({ ...v, booking, me: { ...v.me, email } })} onNote={(link) => go({ k: "note", id: at.id, link })} />
         )}
       </>
     );
-  } else body = <Home v={v} full={full} sure={sure} setSure={setSure} ask={() => ask()} go={go} openRow={openRow} finish={finish} reload={load} say={toast} fromRn={() => void fromRn()} reading={reading} noRn={noRn} />;
+  } else body = <Home v={v} top={web ? <ProofTop v={web} ready={v.cases.find((r) => r.at === "ready" && !r.locked)?.id ?? null} onProof={openProof} onStart={() => go({ k: "start", name: null })} onLeads={(lead) => go({ k: "leads", lead })} onCase={seePage} /> : null} full={full} sure={sure} setSure={setSure} ask={() => ask()} go={go} openRow={openRow} finish={finish} reload={load} say={toast} fromRn={() => void fromRn()} reading={reading} noRn={noRn} />;
   return (
     <div className="cst">
       {body}
@@ -186,10 +244,50 @@ export function CaseBank() {
   );
 }
 
+/** Over the case studies: a message that waits, then the Proof page or the way to one. */
+function ProofTop({ v, ready, onProof, onStart, onLeads, onCase }: { v: proof.ProofView; ready: string | null; onProof: () => void; onStart: () => void; onLeads: (id: string | null) => void; onCase: (id: string) => void }) {
+  const up = Object.values(v.pages).some((p) => p.on && !p.waits);
+  return (
+    <>
+      {v.leads?.open ? (
+        <section className="prf-next" data-new-leads>
+          <div>
+            <span className="prf-tag">New lead</span>
+            <h2>{v.leads.open === 1 ? "1 person wants to talk to you." : `${v.leads.open} people want to talk to you.`}</h2>
+          </div>
+          <button type="button" className="m-btn m-btn-primary cst-b1" onClick={() => onLeads(null)}>
+            Open your leads
+          </button>
+        </section>
+      ) : null}
+      {v.home?.on || v.home?.held || up || ready ? (
+        <section className="prf-next" data-proof-top>
+          <div>
+            <span className="prf-tag soft">Your Proof page</span>
+            {v.home?.on ? <Address url={v.home.url} on says="Public" /> : <h2>{v.home?.held ? "Merlin took your Proof page down after a report." : up ? "Put your public case studies on one page." : "Put your case studies on the web."}</h2>}
+          </div>
+          <div className="cst-acts">
+            {v.leads?.n && !v.leads.open ? (
+              <button type="button" className="m-btn m-btn-secondary cst-b1" onClick={() => onLeads(null)}>
+                Your leads
+              </button>
+            ) : null}
+            {v.home?.held ? null : (
+              <button type="button" className="m-btn m-btn-secondary cst-b1" onClick={v.home?.on ? onProof : up ? onStart : () => onCase(ready!)} data-open-proof>
+                {v.home?.on ? "Open your Proof page" : up ? "Start your Proof page" : "See the page"}
+              </button>
+            )}
+          </div>
+        </section>
+      ) : null}
+    </>
+  );
+}
+
 /** The clients on their profile with no case study, in a line. */
 const onProfile = (n: string[]) => (n.length === 1 ? `${n[0]} is on your profile` : n.length === 2 ? `${n[0]} and ${n[1]} are on your profile` : `${n[0]} and ${n.length - 1} more clients are on your profile`);
 
-function Home({ v, full, sure, setSure, ask, go, openRow, finish, reload, say, fromRn, reading, noRn }: { noRn: boolean; fromRn: () => void; reading: boolean; v: api.CasesView; full: boolean; sure: string | null; setSure: (x: string | null) => void; ask: () => void; go: (x: Scr) => void; openRow: (r: api.CaseRow) => void; finish: (r: api.CaseRow) => void; reload: () => Promise<unknown>; say: (t: string, bad?: boolean) => void }) {
+function Home({ v, top, full, sure, setSure, ask, go, openRow, finish, reload, say, fromRn, reading, noRn }: { noRn: boolean; fromRn: () => void; reading: boolean; v: api.CasesView; /** Their Proof page and new messages. */ top: React.ReactNode; full: boolean; sure: string | null; setSure: (x: string | null) => void; ask: () => void; go: (x: Scr) => void; openRow: (r: api.CaseRow) => void; finish: (r: api.CaseRow) => void; reload: () => Promise<unknown>; say: (t: string, bad?: boolean) => void }) {
   const [adding, setAdding] = useState(false);
   const free = v.can === "one";
   const waiting = asked.get();
@@ -289,6 +387,7 @@ function Home({ v, full, sure, setSure, ask, go, openRow, finish, reload, say, f
           </button>
         )}
       </div>
+      {top}
       <div className={side ? "cst-bk" : ""}>
         <div className={`cst-tiles${side ? " two" : ""}`}>
           {done.map((r) => {

@@ -97,7 +97,7 @@ export const schemaVisitorsOwn = (): string[] => [`ALTER TABLE visitor_sites ADD
 export const schemaVisitorsHome = (): string[] => [
   // One row: this member's visits at this kind of place that day, and how many of them a company was named for. A number, never an address or a time.
   `CREATE TABLE IF NOT EXISTS visitor_views (day date NOT NULL, member text NOT NULL, place text NOT NULL, n int NOT NULL DEFAULT 0, named int NOT NULL DEFAULT 0, PRIMARY KEY (day, member, place))`,
-  // One row: what this company read on this member's public pages that day: "proof", or the case study's own id, and for how many seconds in all.
+  // One row: what this company read on this member's public pages that day: "proof", the case study's own id, or "pdf:" and that id for a download, and for how many seconds in all.
   `CREATE TABLE IF NOT EXISTS visitor_reads (day date NOT NULL, member text NOT NULL, company text NOT NULL, what text NOT NULL, secs int NOT NULL DEFAULT 0, talk boolean NOT NULL DEFAULT false, PRIMARY KEY (day, member, company, what))`,
 ];
 

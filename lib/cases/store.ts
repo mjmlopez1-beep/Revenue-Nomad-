@@ -35,6 +35,7 @@ import { compose, gapsOf } from "./compose";
 import { hideInDrafts } from "./hide";
 import { nameTyped, readyToName } from "./named";
 import { dropPub, hidePub } from "../proof/core";
+import { casePagesOn } from "../proof/flag";
 import { paperOf, type PaperBlockData, type PaperDoc, type PaperIn, type PaperMe } from "./paper";
 import type { CaseStudy, Gap } from "./types";
 
@@ -140,6 +141,8 @@ export interface CasesView {
   rn?: RnOffer;
   /** Merlin has not looked for their profile yet: a member Privacy 1.8 covers, so the page asks (GET /api/rnlink). */
   rnAsk?: true;
+  /** They can make case studies public (lib/proof, RN_CASE_PAGES). */
+  pages?: true;
   limit: number;
   now: string;
 }
@@ -199,6 +202,7 @@ export async function listCases(token: string | null, o: { origin?: string } = {
     booking: bookingOf(s, me.id),
     signIn: me.email ?? "",
     ...(offer === "look" ? { rnAsk: true as const } : offer && (can === "all" || !mine.length) ? { rn: offer } : {}),
+    ...(casePagesOn() ? { pages: true as const } : {}),
     limit: EVIDENCE_LIMITS.cases,
     now: iso(nowMs),
   };

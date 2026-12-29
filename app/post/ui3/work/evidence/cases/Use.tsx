@@ -27,7 +27,7 @@ const first = (n: string) => n.trim().split(/\s+/)[0] || "them";
 const times = (n: number) => (n === 1 ? "" : n === 2 ? " twice" : ` ${n} times`);
 type P3Row = { id: string; title: string; client: string; stage: string; archived?: boolean; state?: string };
 
-export function UseIt({ row, view, onRow, onLink }: { row: api.CaseRow; view: api.CasesView; onRow: (r: api.CaseRow) => void; onLink: () => void }) {
+export function UseIt({ row, view, web, onRow, onLink }: { row: api.CaseRow; view: api.CasesView; /** Its public page (RN_CASE_PAGES). */ web?: { on: boolean; go: () => void }; onRow: (r: api.CaseRow) => void; onLink: () => void }) {
   const c = useApp();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
@@ -84,8 +84,15 @@ export function UseIt({ row, view, onRow, onLink }: { row: api.CaseRow; view: ap
             </button>
           </Row>
         )}
+        {web ? (
+          <Row k="web" ic="globe" h="Put it on the web" p={web.on ? "Anyone can read its public page" : "A public page buyers and Google can find"}>
+            <button type="button" className={`m-btn ${free ? "m-btn-primary" : "m-btn-secondary"}`} onClick={web.go}>
+              {web.on ? "Change the page" : "See the page"}
+            </button>
+          </Row>
+        ) : null}
         <Row k="pdf" ic="doc" h="Attach it to an email" p={`${d.pages === 2 ? "Two pages" : "One page"} to print`}>
-          <button type="button" className={`m-btn ${free ? "m-btn-primary" : "m-btn-secondary"}`} disabled={busy} onClick={() => void pdf()}>
+          <button type="button" className={`m-btn ${free && !web ? "m-btn-primary" : "m-btn-secondary"}`} disabled={busy} onClick={() => void pdf()}>
             Download PDF
           </button>
         </Row>

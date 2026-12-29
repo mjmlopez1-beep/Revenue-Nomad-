@@ -32,6 +32,8 @@ import { homePage, type HomeDoc, type HomeItem } from "./home";
 import { seamPage, talkForm, type Had, type PageOut, type Talk } from "./html";
 import { profileFor, readNomad } from "./nomad";
 import { PROOF_PLANS } from "./plan";
+import { recordsOn } from "./seen";
+import { rnLinkOn } from "../rnlink/client";
 import { stampNow } from "./stamp";
 import { askOf, ownOf, pitchOf, seamOf, type SeamDoc } from "./seam";
 import { HIDES, LETTERS, PROOF_LIMITS as L, REPORTS, type CasePub, type Company, type Hides, type Letters, type Mark, type ProofBook, type ProofReport, type ReportWhy } from "./types";
@@ -182,11 +184,11 @@ function homeDoc(seed: Seed, s: State, m: Member, pages: CasePub[], w: Around, p
   const quotes = (k?.quotes ?? []).filter((q) => !hidden(q.co)).slice(0, L.rn).map((q) => ({ text: q.text, by: nameOffAt(seed, s, { name: q.co })(q.by) ? q.title : [q.by, q.title].filter(Boolean).join(", ") }));
   return { ...own, head: head || b?.home?.head || sug.head, close: sug.close, items, rn: k ? { url: k.url, count: k.count, logo: RN_MARK(), quotes } : null };
 }
-/** Newest work first. */
-const ordered = (pages: CasePub[]) => ((k) => [...pages].sort((a, b) => k(b).localeCompare(k(a)) || b.at.localeCompare(a.at)))((p: CasePub) => (/^ongoing$/i.test(p.snap.end) ? "9999" : p.snap.end || p.snap.start));
+/** What the member put first, then the newest work. */
+const ordered = (pages: CasePub[], first: readonly string[] = []) => ((k, n) => [...pages].sort((a, b) => n(a) - n(b) || k(b).localeCompare(k(a)) || b.at.localeCompare(a.at)))((p: CasePub) => (/^ongoing$/i.test(p.snap.end) ? "9999" : p.snap.end || p.snap.start), (p: CasePub) => ((i) => (i < 0 ? first.length : i))(first.indexOf(p.caseId)));
 function homeHtml(seed: Seed, s: State, m: Member, w: Around, o: Draw): PageOut {
   const b = bookIn(s, m.id);
-  const pages = ordered(b ? upIn(s, m.id, b, o.nowMs) : []);
+  const pages = ordered(b ? upIn(s, m.id, b, o.nowMs) : [], b?.order);
   const d = homeDoc(seed, s, m, pages, w, o.look ? o.look.photo : photoAt(s, m, w, null), o.look?.head);
   const last = [b?.home?.upAt ?? iso(o.nowMs), ...pages.map((p) => p.upAt)].sort().pop()!;
   return homePage(d, { url: w.home, updated: last, font: fontAt, report: `${w.under}/report`, ...(talkOn(s, m.id, o.nowMs) ? { talk: talkAt(s, m, `${w.under}/talk`, o.nowMs, o.seen) } : {}) });
@@ -202,8 +204,18 @@ export interface ProofView {
   /** Merlin's own words for the top of the Proof page. */
   head: string;
   pages: Record<string, { on: boolean; url: string; at: string; hide: Hides; changed: boolean; held: boolean; /** Free: its one page is another case study's. */ waits: boolean }>;
-  /** Their pages have the Talk button. */
-  talk: boolean;
+  /** The case studies on the Proof page, as it lists them. */
+  order: string[];
+  /** Their pages have the Talk button. "pro": Pro adds it. */
+  talk: boolean | "pro";
+  /** Messages from their pages, and how many wait. Null: the form is off and none came. */
+  leads: { n: number; open: number } | null;
+  /** Merlin counts who reads the pages (./numbers.ts). */
+  seen: boolean;
+  /** They may use a web address of their own (./domains.ts), and the one that works. */
+  own: { host: string | null } | null;
+  /** Reviews on their Revenue Nomad profile. Null: no profile with one is known. */
+  reviews: number | null;
 }
 export async function proofView(token: string | null, o: { origin?: string } = {}, nowMs = Date.now()): Promise<ProofView> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
@@ -222,7 +234,12 @@ function viewOf(s: State, me: Member, root: string, nowMs: number): ProofView {
     home: h ? { on: h.on && !h.held && !!up.length, url: w.home, head: h.head ?? sug, rn: !!h.rn, held: !!h.held, up: up.length } : null,
     head: sug,
     pages: Object.fromEntries((b?.pages ?? []).map((p) => [p.caseId, { on: p.on && !p.held, url: urlOf(w, p), at: p.at, hide: { ...p.hide }, changed: (live(s, me.id, p.caseId)?.updatedAt ?? "") > p.snap.updatedAt, held: !!p.held, waits: p.on && !planLets(s, me.id, p.caseId, nowMs) }])),
-    talk: talkOn(s, me.id, nowMs),
+    order: ordered(up, b?.order).map((p) => p.caseId),
+    talk: talkOn(s, me.id, nowMs) || (proofLeadsOn() ? "pro" : false),
+    leads: proofLeadsOn() || b?.leads?.length ? { n: b?.leads?.length ?? 0, open: (b?.leads ?? []).filter((l) => !l.done).length } : null,
+    seen: recordsOn(),
+    own: proofDomainsOn() ? { host: ownHost(b) ?? null } : null,
+    reviews: h?.rn?.count ?? ((r) => (rnLinkOn() && r?.found && !r.mine && r.data?.profileUrl ? (r.data.reviews ?? null) : null))(s.rnlink?.[me.id]),
   };
 }
 
@@ -311,6 +328,17 @@ export async function unpublish(token: string | null, idRaw: unknown, o: { origi
     const p = bookIn(s, me.id)?.pages.find((x) => x.caseId === idRaw);
     if (!p) throw new EvidenceProblem(NOT_YOURS, 404);
     p.on = false;
+    return viewOf(s, me, base(o.origin), nowMs);
+  });
+}
+/** This case study leads the Proof page. The others keep their order. */
+export async function putFirst(token: string | null, idRaw: unknown, o: { origin?: string } = {}, nowMs = Date.now()): Promise<ProofView> {
+  return T.mutate((s, seed) => {
+    const me = caseParts.meOf(seed, s, token);
+    const b = bookIn(s, me.id);
+    const up = b ? ordered(upIn(s, me.id, b, nowMs), b.order).map((p) => p.caseId) : [];
+    if (!b || !up.includes(String(idRaw))) throw new EvidenceProblem(NOT_YOURS, 404);
+    b.order = [String(idRaw), ...up.filter((x) => x !== idRaw)];
     return viewOf(s, me, base(o.origin), nowMs);
   });
 }
@@ -428,7 +456,7 @@ export async function partAt(member: unknown, c: unknown, part: Part, nowMs = Da
   if (part === "picture") {
     const { drawPicture, drawHomePicture } = await import("./picture");
     const w = aroundOf(f.slug, "");
-    return { bytes: p ? await drawPicture(docFor(seed, s, m, p.snap, p.hide, null)) : await drawHomePicture(homeDoc(seed, s, m, ordered(upIn(s, m.id, f.b, nowMs)), w, null)), type: "image/png" };
+    return { bytes: p ? await drawPicture(docFor(seed, s, m, p.snap, p.hide, null)) : await drawHomePicture(homeDoc(seed, s, m, ordered(upIn(s, m.id, f.b, nowMs), f.b.order), w, null)), type: "image/png" };
   }
   const photo = photoV(s, m) !== null && !p?.hide.photo ? await readPhoto(m.id) : null;
   if (part === "photo") return photo ? { bytes: new Uint8Array(photo), type: "image/webp" } : null;

@@ -119,6 +119,8 @@ export interface ProofBook {
   company?: Company;
   home?: HomePub;
   pages: CasePub[];
+  /** Case studies the member put first, the first one first. The rest follow by date. */
+  order?: string[];
   /** Newest first. Never behind a plan. */
   leads?: StoredLead[];
   host?: OwnHost;

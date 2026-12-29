@@ -1,0 +1,260 @@
+"use client";
+/** The member's Proof page in Merlin: who read it over 30 days, and what is on it. */
+import { useEffect, useState } from "react";
+import { BrandLogo } from "../../../../../ui/BrandLogo";
+import { useToast } from "../../../../../ui/shared";
+import { PROOF_LIMITS } from "@/lib/proof/types";
+import { howLong } from "@/lib/visitors/words";
+import { openPlans } from "../../../../Billing";
+import { Failed, Skel, Switch } from "../../parts";
+import type { CaseRow, CasesView } from "../cases/api";
+import { Field } from "../cases/Fields";
+import { nameOf, theirs } from "../cases/model";
+import * as api from "./api";
+import { Look } from "./Look";
+import { OwnAddress } from "./Own";
+import { Address, HELD, plainUrl } from "./Public";
+
+export const short = (secs: number) => howLong(secs).replace(/minutes?/, "min").replace(/seconds?/, "sec");
+export const Mark = ({ src, name }: { src: string | null | undefined; name: string }) =>
+  // eslint-disable-next-line @next/next/no-img-element
+  src ? <img className="prf-mk" src={src} alt="" /> : <span className="prf-mk" aria-hidden="true">{name.trim().charAt(0).toUpperCase()}</span>;
+const logoOf = (r: CaseRow | undefined) => (r?.c.clientNamed ? r.c.page.brand?.logo : null);
+const peopleWords = (n: number) => `${n} ${n === 1 ? "person wants" : "people want"} to talk to you.`;
+
+export function Numbers({ v, cases, onEdit, onLeads }: { v: api.ProofView; cases: CaseRow[]; onEdit: () => void; onLeads: () => void }) {
+  const [n, setN] = useState<api.ProofNumbers | null>(null);
+  const [err, setErr] = useState("");
+  const load = async () => {
+    const r = await api.numbers();
+    if (api.failed(r)) return setErr(r.error);
+    setErr("");
+    setN(r.numbers);
+  };
+  useEffect(() => void load(), []);
+  const url = v.home!.url;
+  const top = Math.max(1, ...(n?.cases ?? []).map((c) => c.companies));
+  return (
+    <div data-proof-numbers>
+      <div className="prf-hd">
+        <div>
+          <h1>Your Proof page</h1>
+          <p>{`${plainUrl(url)} · Last 30 days`}</p>
+        </div>
+        <div className="cst-acts">
+          <a className="m-btn m-btn-secondary cst-b1" href={url} target="_blank" rel="noopener">
+            Open the page
+          </a>
+          <button type="button" className="m-btn m-btn-secondary cst-b1" onClick={onEdit} data-edit-proof>
+            Edit
+          </button>
+        </div>
+      </div>
+      {err ? (
+        <Failed what="Your numbers didn’t load" error={err} retry={() => void load()} />
+      ) : !n ? (
+        <Skel />
+      ) : (
+        <>
+          <dl className="prf-nums">
+            {[
+              [n.companies, n.companies === 1 ? "Company visited" : "Companies visited"],
+              [n.readers, "Read a case study"],
+              [n.leads, n.leads === 1 ? "Lead" : "Leads"],
+              [n.pdfs, "Downloaded a PDF"],
+            ].map(([x, t]) => (
+              <div key={t}>
+                <dt>{t}</dt>
+                <dd>{x.toLocaleString("en-US")}</dd>
+              </div>
+            ))}
+          </dl>
+          {n.cases.length ? (
+            <div className="prf-scroll" role="region" aria-label="Your case studies" tabIndex={0}>
+              <table className="prf-t">
+                <thead>
+                  <tr>
+                    <th scope="col">Case study</th>
+                    <th scope="col">Companies that read it</th>
+                    <th scope="col">Usual read</th>
+                    <th scope="col">Leads</th>
+                    <th scope="col">PDF</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {n.cases.map((c) => (
+                    <tr key={c.id}>
+                      <th scope="row">
+                        <span>
+                          <Mark src={logoOf(cases.find((r) => r.id === c.id))} name={c.title} />
+                          {c.title}
+                        </span>
+                      </th>
+                      <td>
+                        <span>
+                          <i aria-hidden="true">
+                            <u style={{ width: `${(c.companies / top) * 100}%` }} />
+                          </i>
+                          {c.companies}
+                        </span>
+                      </td>
+                      <td>{c.companies ? short(c.secs) : "None yet"}</td>
+                      <td>{c.leads}</td>
+                      <td>{c.pdfs}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
+          {v.leads?.open ? (
+            <section className="prf-next">
+              <div>
+                <span className="prf-tag">Do this next</span>
+                <h2>{peopleWords(v.leads.open)}</h2>
+              </div>
+              <button type="button" className="m-btn m-btn-primary cst-b1" onClick={onLeads}>
+                Open your leads
+              </button>
+            </section>
+          ) : v.talk === "pro" && n.readers ? (
+            <TalkOffer readers={n.readers} />
+          ) : null}
+        </>
+      )}
+    </div>
+  );
+}
+/** On Free, once someone read: what the button would have let them do. */
+function TalkOffer({ readers }: { readers: number }) {
+  return (
+    <section className="prf-next" data-talk-offer>
+      <div>
+        <span className="prf-tag">Your Proof page</span>
+        <h2>{`${readers} ${readers === 1 ? "company" : "companies"} read a case study.`}</h2>
+        <p>A Talk button lets them write to you.</p>
+      </div>
+      <button type="button" className="m-btn m-btn-primary cst-b1" onClick={() => openPlans("billing")}>
+        Add a Talk button with Pro
+      </button>
+    </section>
+  );
+}
+
+export function Edit({ v, view, onView, onCase, onCompany, onDown }: { v: api.ProofView; view: CasesView; onView: (v: api.ProofView) => void; onCase: (id: string) => void; onCompany: () => void; onDown: () => void }) {
+  const toast = useToast();
+  const h = v.home!;
+  const [head, setHead] = useState(h.head);
+  const [busy, setBusy] = useState("");
+  const [sure, setSure] = useState(false);
+  const run = async (k: string, work: () => Promise<api.ProofView | api.Fail>, say: string, done?: () => void) => {
+    if (busy) return;
+    setBusy(k);
+    const r = await work();
+    setBusy("");
+    if (api.failed(r)) return toast(r.error, true);
+    onView(r);
+    toast(say);
+    done?.();
+  };
+  const ready = view.cases.filter((r) => r.at === "ready" && !r.locked);
+  const rows = [...v.order.flatMap((id) => ready.find((r) => r.id === id) ?? []), ...ready.filter((r) => !v.order.includes(r.id))];
+  const typed = head.trim();
+  return (
+    <div className="prf-two wide" data-proof-edit>
+      <section>
+        <h1>Your Proof page</h1>
+        <Address url={h.url} on={h.on} says={h.held ? "Taken down" : h.on ? "Public" : "Not public"} />
+        {h.held ? <p>{HELD}</p> : null}
+        <div className="prf-list">
+          <p>Case studies on the page</p>
+          {rows.map((r) => {
+            const on = v.order.includes(r.id);
+            const who = nameOf(r.c);
+            return (
+              <div key={r.id} className="prf-r" data-on-proof={who}>
+                <Mark src={logoOf(r)} name={who} />
+                <button type="button" className="prf-nm" onClick={() => onCase(r.id)}>
+                  {who}
+                </button>
+                {on && v.order[0] === r.id ? (
+                  <em>Leads the page</em>
+                ) : on ? (
+                  <button type="button" className="cst-lk" disabled={!!busy} onClick={() => void run(r.id, () => api.first(r.id), `${who} leads the page`)}>
+                    Put first
+                  </button>
+                ) : null}
+                {v.pages[r.id] ? (
+                  <Switch on={on} disabled={!!busy || v.pages[r.id].held} set={(x) => void run(r.id, () => (x ? api.publish(r.id, v.pages[r.id].hide) : api.unpublish(r.id)), x ? `${who} is public` : `${theirs(who)} page is down`)} label={`Show ${who}`} />
+                ) : (
+                  <button type="button" className="m-btn m-btn-secondary" onClick={() => onCase(r.id)}>
+                    Check and publish
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+        {v.reviews ? (
+          <div className="prf-list">
+            <div className="prf-r">
+              <BrandLogo brand="revenue-nomad" size={36} named />
+              <span>
+                Show my Revenue Nomad reviews
+                <small>{`${v.reviews} ${v.reviews === 1 ? "review" : "reviews"} on your profile`}</small>
+              </span>
+              <Switch on={h.rn} disabled={!!busy} set={(x) => void run("rn", () => api.home({ rn: x }), x ? "Your reviews are on the page" : "Your reviews are off the page")} label="Show my Revenue Nomad reviews" />
+            </div>
+          </div>
+        ) : null}
+        <form
+          className="prf-list pad"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void run("head", () => api.home({ head: typed }), "The page has your headline", () => setHead(typed));
+          }}
+        >
+          <Field label="The headline">
+            <input className="cst-in" value={head} maxLength={PROOF_LIMITS.head} onChange={(e) => setHead(e.target.value)} />
+          </Field>
+          <div className="cst-acts">
+            <button type="submit" className="m-btn m-btn-secondary" disabled={!!busy || !typed || typed === h.head}>
+              Save the headline
+            </button>
+            {typed !== v.head ? (
+              <button type="button" className="cst-lk gr" onClick={() => setHead(v.head)}>
+                Use Merlin’s headline
+              </button>
+            ) : null}
+          </div>
+        </form>
+        {v.own ? <OwnAddress site={v.company?.site || v.guess} onLive={() => void api.view().then((r) => (api.failed(r) ? undefined : onView(r)))} /> : null}
+        <div className="cst-acts">
+          <button type="button" className="m-btn m-btn-secondary cst-b1" onClick={onCompany}>
+            {v.company ? "Change my company" : "Add your company"}
+          </button>
+          {h.on ? (
+            sure ? (
+              <span className="cst-acts" role="alertdialog" aria-label="Take your Proof page down">
+                <button type="button" className="m-btn m-btn-primary" disabled={!!busy} onClick={() => void run("off", api.homeOff, "Your Proof page is down", onDown)}>
+                  Take it down
+                </button>
+                <button type="button" className="m-btn m-btn-secondary" onClick={() => setSure(false)}>
+                  Keep it
+                </button>
+              </span>
+            ) : (
+              <button type="button" className="cst-lk gr" onClick={() => setSure(true)} data-home-off>
+                Take it down
+              </button>
+            )
+          ) : null}
+        </div>
+      </section>
+      <aside>
+        <p>What buyers see</p>
+        <Look ask={{ head: typed }} key={`${v.order.join()} ${h.rn} ${v.company?.at ?? ""}`} label="Your Proof page" />
+      </aside>
+    </div>
+  );
+}

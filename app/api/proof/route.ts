@@ -27,7 +27,9 @@ const SLOW = "That's a lot in one minute. Try again in a minute.";
  * POST { op: "publish", caseId, hide }           Public now, or its changes are: ProofView
  * POST { op: "unpublish", caseId }               Down now: ProofView
  * POST { op: "home", head?, rn? }                Publish my Proof page: ProofView. rn: show their Revenue Nomad reviews
+ * POST { op: "first", caseId }                   This case study leads the Proof page: ProofView
  * POST { op: "homeOff" }                         The Proof page is down: ProofView
+ * GET  ?numbers=1                                { numbers: ProofNumbers | null }: 30 days of readers (lib/proof/numbers.ts)
  * GET  ?leads=1                                  { leads: LeadView[] }: who sent the Talk form (lib/proof/leads.ts), on every plan
  * POST { op: "leadDone" | "leadUndo" | "leadDrop", id }, { op: "leadCompany", id, name?, site? }    The same list, changed
  * GET  ?host=1                                   { host: HostView | null }: their own address (lib/proof/domains.ts, RN_PROOF_DOMAINS)
@@ -57,6 +59,7 @@ export const GET = guarded(async (req: NextRequest) => {
     const { leadsView } = await import("@/lib/proof/leads");
     return answer(() => leadsView(a.token));
   }
+  if (req.nextUrl.searchParams.get("numbers") === "1") return answer(async () => (await import("@/lib/proof/numbers")).proofNumbers(a.token));
   if (req.nextUrl.searchParams.get("host") === "1") return proofDomainsOn() ? answer(async () => (await import("@/lib/proof/domains")).hostFor(a.token)) : err("Not found.", 404);
   const { proofView } = await import("@/lib/proof/store");
   return answer(() => proofView(a.token, { origin: publicOrigin(req) }));
@@ -108,6 +111,8 @@ export const POST = guarded(async (req: NextRequest) => {
     case "home":
       if (b.rn === true && limited(`ev-rn:${a.me.id}`, 6, 60 * 60_000)) return err("Merlin can read your profile again in an hour.", 429);
       return answer(() => S.publishHome(a.token, { head: b.head, rn: b.rn }, o));
+    case "first":
+      return answer(() => S.putFirst(a.token, b.caseId, o));
     case "homeOff":
       return answer(() => S.unpublishHome(a.token, o));
     default:

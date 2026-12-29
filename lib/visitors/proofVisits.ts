@@ -56,6 +56,8 @@ interface Visit {
   reads: Map<string, { secs: number; kept: number; order: number }>;
   talk: boolean;
   pdf: boolean;
+  /** Which case studies' PDFs, and which of them are stored. */
+  pdfs: Map<string, boolean>;
   who: Promise<{ key: string; fn: string; company: string | null } | null>;
   told: boolean;
   busy: boolean;
@@ -73,7 +75,7 @@ export function noteProof(member: string, ev: ProofEvent, rawAddress: string, zo
   let v = st.all.get(k);
   if (!v) {
     if (ev.what !== "opened" || st.all.size >= VISITS_MAX) return;
-    v = { member, came: nowMs, last: nowMs, left: null, reads: new Map(), talk: false, pdf: false, told: false, busy: false, who: noteProofOpen(member, rawAddress, zone, nowMs).catch(() => null) };
+    v = { member, came: nowMs, last: nowMs, left: null, reads: new Map(), talk: false, pdf: false, pdfs: new Map(), told: false, busy: false, who: noteProofOpen(member, rawAddress, zone, nowMs).catch(() => null) };
     st.all.set(k, v);
   }
   const what = whatOf(ev);
@@ -84,7 +86,10 @@ export function noteProof(member: string, ev: ProofEvent, rawAddress: string, zo
     read.secs = Math.min(SECS_MAX, read.secs + Math.max(0, Math.min(ev.n!, (nowMs - v.came) / 1000 + 2 - spent)));
   }
   if (ev.what === "pressed") v.talk = true;
-  if (ev.what === "pdf") v.pdf = true;
+  if (ev.what === "pdf") {
+    v.pdf = true;
+    if (ev.caseId && !v.pdfs.has(ev.caseId)) v.pdfs.set(ev.caseId, false);
+  }
   v.last = nowMs;
   v.left = ev.what === "left" ? nowMs : null;
   wake();
@@ -116,8 +121,10 @@ export async function proofTurn(nowMs = Date.now()): Promise<number> {
       const who = await v.who;
       if (who?.company && lookHomeOn()) {
         const more = [...v.reads].flatMap(([what, r]) => (r.secs - r.kept >= 1 || !v.told ? [{ what, secs: r.secs - r.kept, r }] : []));
-        if (more.length) {
-          await noteProofRead(v.member, { ...who, company: who.company }, more, v.talk, nowMs);
+        const pdfs = [...v.pdfs].flatMap(([id, kept]) => (kept ? [] : [{ what: `pdf:${id}`, secs: 0 }]));
+        if (more.length || pdfs.length) {
+          await noteProofRead(v.member, { ...who, company: who.company }, [...more, ...pdfs], v.talk, nowMs);
+          for (const id of v.pdfs.keys()) v.pdfs.set(id, true);
           for (const x of more) x.r.kept = x.r.secs;
         }
         if (!v.told) {
