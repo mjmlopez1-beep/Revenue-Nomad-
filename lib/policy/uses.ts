@@ -280,6 +280,47 @@ export const lookMore = (s: Said): string[] => [
   ...(s.visitors ? ["In Slack, if you connect it: the same as in Merlin. Without a paid plan it says what kind of company looked, not its name."] : []),
 ];
 
+/* ---------- Google Drive ---------- */
+
+/**
+ * The files a member picks from Google Drive (lib/gdrive, RN_GDRIVE). The owner's seven sentences (Dec 29, 2026), word for word:
+ * scripts/test-legal.mts holds them. What the code does beside them is in DRIVE_ALSO.
+ */
+export const DRIVE = {
+  sees: "Merlin sees only the Google Drive files you pick.",
+  once: "Merlin reads a picked file once and does not keep it.",
+  keeps: "Merlin keeps the file's name, the client and the terms.",
+  sends: "With your yes, the text of a picked file goes to Anthropic to be read.",
+  changes: "Merlin never creates, changes or deletes a file in your Drive.",
+  leaves: "Disconnecting Google Drive deletes Merlin's key, the list of files and any client you have not kept.",
+  key: "Your browser gets a one-hour Google key only when you pick files from Drive.",
+} as const;
+export const DRIVE_TITLE = "Files you pick from Google Drive";
+/** Said before it is on, and true once it is. */
+export const DRIVE_WHEN = "This starts once Google Drive is on Merlin.";
+/** What the seven leave out, as the code does it. Not the owner's words. */
+export const DRIVE_ALSO = {
+  /** lib/gdrive/index.ts readDrive: a file is fetched again only with `again`, or picked again. */
+  again: "Merlin opens a file again only when you tap Try again or pick it again.",
+  /** lib/gdrive/types.ts DriveFile, lib/moneySow/store.ts. */
+  beside: "Beside them Merlin keeps which file it was at Google, its kind, the day you picked it, what came of it and your role if the file names one. Until you check a client, the short sentences its terms stand in wait with it, for up to 14 days.",
+  yes: "That yes is the one you give in Money for your client agreements. If you gave it already, Merlin does not ask again. Without it, Merlin reads the file on its own server and sends it to no one.",
+  /** lib/moneyStore.ts: a client from Drive carries `drive`, and nameCompanies leaves it out. */
+  use: "Merlin uses what it finds for you alone. A client counts only once you keep it, and Merlin does not add it to the companies other members see.",
+  /** lib/gdrive/index.ts dropDrive leaves the tally and the day. */
+  after: "After you disconnect, Merlin keeps the day and a count of the files you picked, with no file or client named.",
+  /** lib/gdrive/drop.ts dropDrive: from disconnectAll (lib/google/index.ts), and when Google says the key was taken back. */
+  all: "Disconnect and delete everything, on Your network, does the same for Drive: the key, the list of files and the clients you have not kept go. If you remove Merlin in your Google Account, they go the next time Merlin tries the key.",
+  /** app/api/integrations/google/drive/page, the one page whose rules let Google's script in (next.config.ts). */
+  page: "One page is different: the page where you pick files from Drive opens Google's own file picker, so your browser loads that from Google.",
+} as const;
+
+/** What 1.13 changed, in short, under "Changes to this policy". */
+export const changes113 = [
+  `Google Drive: the files you pick, what Merlin reads and keeps of them, and who gets their text. ${DRIVE_WHEN}`,
+  "The Google key your browser gets while you pick files, and Google's file picker on that one page.",
+];
+
 /** What 1.12 changed, in short, under "Changes to this policy". */
 export const changes112 = (day: string): string[] => [
   `The steps you take in Merlin. ${STEPS_ALL(day)}`,

@@ -621,6 +621,8 @@ export interface Me {
   keepsakes?: import("./keepsakes/catalog").OwnShelf;
   /** The Revenue Nomad link is on (lib/rnlink): set-up and Settings ask GET /api/rnlink for the member's own profile. Absent while off. */
   rnLink?: true;
+  /** Client agreements from Google Drive (RN_GDRIVE): the offer may show where the page asks GET /api/integrations/google/drive. */
+  gdrive?: true;
   /** Their card in Fractionals: one line about them and where they are based (Profile.headline, city). */
   headline?: string;
   city?: string;

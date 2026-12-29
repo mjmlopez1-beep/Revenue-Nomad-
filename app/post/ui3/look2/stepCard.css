@@ -90,6 +90,27 @@
 .ui3 .stp-note mark { padding: 1px 4px; border-radius: 5px; background: #fdebc4; color: inherit; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .ui3 .stp-back { margin-left: 48px; }
 
+/* Google Drive (DriveCard.tsx): the income by client and by month. */
+.ui3 .sc-drive .gd-w { width: 26px; height: 26px; }
+.ui3 .stp-inc { padding: 18px 16px 14px; }
+.ui3 .sc .hc-p .stp-inc > b { font-size: var(--m-fs-16); }
+.ui3 .stp-sums { display: flex; justify-content: space-between; gap: 10px; margin-top: 10px; }
+.ui3 .stp-sums > span { display: grid; gap: 2px; }
+.ui3 .sc .hc-p .stp-sums b { font: 800 var(--m-fs-28)/1.1 var(--m-f-display); letter-spacing: -0.04em; }
+.ui3 .sc .hc-p .stp-sums .in b { color: #12694a; }
+.ui3 .sc .hc-p .stp-sums .gap b { color: #b5371f; }
+.ui3 .stp-grid { display: grid; gap: 7px; margin-top: 14px; }
+.ui3 .stp-grid > div { display: grid; grid-template-columns: 116px repeat(12, minmax(0, 1fr)); align-items: center; }
+.ui3 .stp-grid span { grid-column: 1; display: flex; align-items: center; gap: 8px; font-weight: 600; white-space: nowrap; }
+.ui3 .sc .hc-p .stp-grid i { display: flex; align-items: center; min-width: 0; height: 30px; margin-right: 3px; padding: 0 9px; overflow: hidden; border-radius: 7px; background: linear-gradient(#1c8a62, #12694a); color: #fff; font-weight: 600; white-space: pre; }
+.ui3 .stp-grid u { text-decoration: none; }
+.ui3 .stp-grid .gap { padding-top: 8px; border-top: 1px solid var(--m-line); }
+.ui3 .stp-grid .gap span { color: #a8321c; }
+.ui3 .sc .hc-p .stp-grid .gap i { justify-content: center; padding: 0 2px; background: repeating-linear-gradient(135deg, #f6d9d3 0 4px, #fdf3f1 4px 9px); color: #a8321c; }
+.ui3 .stp-grid .gap u { padding: 1px 4px; border-radius: 6px; background: #fff; }
+.ui3 .sc .hc-p .stp-grid .mo small { white-space: nowrap; }
+.ui3 .stp-grid .mo small:nth-child(2n + 3) { visibility: hidden; }
+
 @media (max-width: 900px) {
   .ui3 .hc.sc { min-height: 0; }
 }
@@ -116,4 +137,11 @@
   .ui3 .stp-pipe > div { height: 170px; padding: 10px 6px; justify-items: center; }
   .ui3 .stp-pipe i { display: none; }
   .ui3 .stp-back { margin-left: 24px; }
+  .ui3 .stp-inc { padding: 16px 12px 12px; }
+  .ui3 .sc .hc-p .stp-sums b { font-size: var(--m-fs-20); }
+  .ui3 .stp-grid > div { grid-template-columns: 92px repeat(12, minmax(0, 1fr)); }
+  .ui3 .stp-grid span { gap: 6px; }
+  .ui3 .stp-grid .stp-mark { display: none; }
+  .ui3 .sc .hc-p .stp-grid .gap i { padding: 0; }
+  .ui3 .stp-grid .gap u { padding: 1px 2px; letter-spacing: -0.05em; }
 }

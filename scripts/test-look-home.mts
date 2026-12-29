@@ -82,7 +82,7 @@ for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !/^(RN_
 const PORT = Number(process.env.LOOK_HOME_PORT ?? 7562);
 for (const k of Object.keys(process.env)) if (!(k in outer)) delete process.env[k];
 for (const k of WORLD_UNSET) delete process.env[k];
-const LOOK = { RN_JOBS: "0", RN_UI2: "on", RN_VISITORS: "1", RN_VISITORS_SITES: "1", RN_VISITORS_POLICY: "draft", RN_LOOK2: "1", RN_LOOK_HOME: "1", RN_CASES: "1", RN_CASE_PAGES: "1" };
+const LOOK = { RN_JOBS: "0", RN_UI2: "on", RN_VISITORS: "1", RN_VISITORS_SITES: "1", RN_VISITORS_POLICY: "draft", RN_LOOK2: "1", RN_LOOK_HOME: "1", RN_CASES: "1", RN_CASE_PAGES: "1", RN_GDRIVE: "1" };
 Object.assign(process.env, worldEnv(dir, "https://merlin.example.com"), LOOK, { DATABASE_URL: url, RESEND_API_KEY: "made-up", RN_EMAIL_FROM: "Merlin <hello@merlin.example.com>" });
 
 const realFetch = globalThis.fetch;
@@ -139,9 +139,9 @@ try {
     check("time read is said in whole minutes or seconds", W.howLong(180) === "3 minutes" && W.howLong(60) === "1 minute" && W.howLong(50) === "50 seconds" && W.howLong(1) === "1 second");
     // One place, one card: news of the day, then the next step, then an offer, then older news.
     const news = (d: number): Any => ({ is: "company", row: row("a", [[d, ["home"]]]) }), offer: Any = { is: "site" }, step: Any = { key: "network" }, since = dayOf(now, 1);
-    const slot = (more: object) => { const v = SL.slotOf({ news: null, offer: null, step: null, since, ...more }) as Any; return v && (v.is === "step" ? "step" : v.card.is); };
+    const slot = (more: object) => { const v = SL.slotOf({ news: null, offer: null, step: null, since, ...more }) as Any; return v && (v.is === "step" || v.is === "drive" ? v.is : v.card.is); };
     check("a company that looked today or yesterday, or a website gone quiet, goes before the next step", slot({ news: news(0), step, offer }) === "company" && slot({ news: news(1), step }) === "company" && slot({ news: { is: "silent" }, step, offer }) === "silent");
-    check("an older one waits: the next step first, then the offer, and it has the place when nothing is asked", slot({ news: news(3), step, offer }) === "step" && slot({ news: news(3), offer }) === "site" && slot({ news: news(3) }) === "company" && slot({}) === null);
+    check("an older one waits: the next step first, then the offer, and it has the place when nothing is asked", slot({ news: news(3), step, drive: true, offer }) === "step" && slot({ news: news(3), drive: true, offer }) === "drive" && slot({ news: news(3), offer }) === "site" && slot({ news: news(3) }) === "company" && slot({}) === null);
     const path = (over: object = {}, live: object = {}, off: string[] = [], quiet = false) => { const asks = { off, quiet }; const j = J.journeySteps({ added: 0, started: { note: false, network: false, filesOn: true, ...over }, asks } as Any, new Set(), live as Any, now); return SA.nextAsk(j, asks)?.key ?? null; };
     check("the steps come in the path's order, and one put away gives its turn to the next", path() === "slack" && path({}, {}, ["slack"]) === "network" && path({}, {}, ["slack", "network", "invite", "explore"]) === "pipeline");
     check("the email, the note and the send wait for a company in the pipeline, and the send for a note", path({}, {}, ["slack", "network", "invite", "explore", "pipeline"]) === null && path({}, { targets: 1 }) === "draft" && path({}, { targets: 1 }, ["draft"]) === "slack" && path({ slack: "slack", network: true, invite: true, explored: true }, { targets: 1 }, ["draft", "unlock"]) === null);
@@ -253,7 +253,7 @@ try {
   {
     // Every step put away some days ago: what is left is who looked, and what the visitor cards ask for.
     const f = path.join(live, "intel.json"), s = JSON.parse(readFileSync(f, "utf8"));
-    (s.profiles[ID.NEW] ??= {}).lookOffers = Object.fromEntries(A.STEP_ASKS.map((k) => [k, iso(now - 5 * DAY)]));
+    (s.profiles[ID.NEW] ??= {}).lookOffers = Object.fromEntries([...A.STEP_ASKS, "drive"].map((k) => [k, iso(now - 5 * DAY)]));
     writeFileSync(f, JSON.stringify(s));
   }
   let log = "";
@@ -346,6 +346,7 @@ try {
     await ctx.addCookies([{ name: "rn_table", value: TOK[k], url: U }]);
     await ctx.route(/^https?:\/\/(?!localhost|127\.0\.0\.1)/, (r) => r.abort());
     await ctx.route(/\/api\/visitors\/mine\?home=1/, (r) => r.fulfill({ json: answer({}) }));
+    await ctx.route(/\/api\/integrations\/google\/drive/, (r) => r.fulfill({ json: { view: { on: true, ready: true, ask: true, connected: false, files: [], found: [], clients: [] } } }));
     await ctx.route(/\/api\/table/, async (r) => {
       if (r.request().method() !== "GET") return r.continue();
       const a = await r.fetch();
@@ -358,7 +359,7 @@ try {
     p.setDefaultTimeout(20_000);
     p.on("pageerror", (e) => problems.push(`${key} ${w}: ${e.message}`));
     await p.goto(U + "/", { waitUntil: "domcontentloaded" });
-    await p.locator(`[data-home-step="${key}"]`).waitFor({ timeout: 40_000 });
+    await p.locator(key === "drive" ? '[data-home-card="drive"]' : `[data-home-step="${key}"]`).waitFor({ timeout: 40_000 });
     await sleep(500);
     return p;
   };
@@ -398,6 +399,21 @@ try {
       }
       await p.context().close();
     }
+  // Every step done or put away: Analyze Google Drive, before the Proof page and the website.
+  const stepsOff = { asks: { off: [...A.STEP_ASKS], quiet: false } };
+  for (const w of [1440, 390]) {
+    const p = await atStep(w, "drive", stepsOff);
+    const card = p.locator('[data-home-card="drive"]');
+    const o = await card.evaluate((e) => ({ text: (e as HTMLElement).innerText.replace(/\s+/g, " "), cut: [...e.querySelectorAll<HTMLElement>("button, h2, p, b, small, i, u")].filter((q) => q.offsetParent && getComputedStyle(q).visibility === "visible" && getComputedStyle(q).display !== "inline" && !q.matches(".mo *") && q.scrollWidth > q.clientWidth + 2).map((q) => q.innerText), months: [...e.querySelectorAll(".mo small")].filter((q) => getComputedStyle(q).visibility === "visible").map((q) => { const g = document.createRange(); g.selectNodeContents(q); const b = g.getBoundingClientRect(); return [b.left, b.right]; }), panel: e.querySelector(".stp-inc")!.getBoundingClientRect().right, cards: document.querySelectorAll("[data-home-card], [data-drive-home]").length, over: document.documentElement.scrollWidth - innerWidth }));
+    check(`Google Drive at ${w}: the owner's words, committed beside the gap to goal, one card`, ["Money", "Analyze Google Drive", "See your income for the next 12 months.", "Connect", "Not now", "Committed $156,000", "Gap to goal $84,000", "Your goal $240,000"].every((y) => o.text.includes(y)) && o.cards === 1 && !o.cut.length && o.months.length === 6 && o.months.every(([, right], k) => right + 3 <= (o.months[k + 1]?.[0] ?? o.panel)) && o.over <= 0, o);
+    if (SHOTS) await card.screenshot({ path: path.join(SHOTS, `drive-${w}.png`) });
+    if (w === 1440) {
+      await p.locator("[data-home-notnow]").click();
+      await card.waitFor({ state: "detached" });
+      check("Not now to Google Drive asks for nothing else today", (await p.locator("[data-home-card], [data-drive-home]").count()) === 0);
+    }
+    await p.context().close();
+  }
   {
     const p = await open(1440, STATES["4a-site"].v);
     await p.locator("[data-home-notnow]").click();

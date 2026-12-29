@@ -11,9 +11,9 @@
  *
  * Pure: no I/O and relative imports only.
  */
-import { cellOf, rowOf as heardRow } from "./moneyHeard";
+import { asksFirst, cellOf, rowOf as heardRow } from "./moneyHeard";
 import { sameClient } from "./moneySow/same";
-import { clientMonths, cyclesOf, dealMonths, dealsOnTop, earnedOf, goalFor, growthThisYear, headOf, inDollars, monthOf, monthsApart, moneyView, oddDollars, plusDays, plusMonths, quartersOf, replacedFrom, settled, takesOver, type ClientMonth, type GoalStep, type MoneyInput, type MoneyRow } from "./money";
+import { clientMonths, cyclesOf, dealMonths, dealsOnTop, earnedOf, goalFor, growthThisYear, headOf, inDollars, monthOf, monthsApart, moneyView, oddDollars, paymentsOf, plusDays, plusMonths, quartersOf, replacedFrom, settled, takesOver, type ClientMonth, type GoalStep, type MoneyInput, type MoneyRow } from "./money";
 import { BACK_MONTHS, besideRenewal, clientPay, committedDay, dealTerm, endOf, endedOf, engineClient, finder, lastDaysOf, lastPaid, lockOf, lookAt, monthOfPay, optOutOf, pauseNext, pauseNow, pauseOn, paysThen, priceOn, renewalOf, slipOf, termPay, type Look, type OptOut } from "./moneyLook";
 import type { BookTerm, ClientView, DealView, EarnedRow, EarnedYear, Face, GoalView, MonthView, MoneyPage, MoneySource, MoveView, RowView, SourceClient, SourceDeal, SowDraft, Suggestion, TermInput, TermView } from "./moneyTypes";
 import {
@@ -35,6 +35,7 @@ import {
   TILE,
   WANT_WORDS,
   change,
+  cutWords,
   dayFull,
   dayGone,
   dayLong,
@@ -42,9 +43,11 @@ import {
   dollars,
   earlyWords,
   everyWord,
+  firstWords,
   gapWords,
   goalCard,
   headWords,
+  hoursOf,
   hoursWord,
   leftOutWords,
   leftWords,
@@ -55,7 +58,9 @@ import {
   moreWords,
   needPayWords,
   noticeWords,
+  paymentWords,
   rate,
+  shareWords,
   shortNames,
   uncountedWords,
   type GapFacts,
@@ -173,7 +178,7 @@ function clientView(s: Seen, moves: MoveView[], today: string): ClientView {
                   : CLIENT.monthly;
 
   // A project beside it is said under "Pays you", with its end: this line is about what they pay by the month.
-  const words = !t ? pay.pays : t.kind === "hourly" && l.pays.length === 1 ? CLIENT.hourly(priceOn(t, starts ?? today), Math.max(t.hours ?? 0, t.minHours ?? 0)) : `${pay.amount} ${pay.per}`;
+  const words = !t || !t.cents ? pay.pays : t.kind === "hourly" && l.pays.length === 1 ? CLIENT.hourlyOf(priceOn(t, starts ?? today), t) : `${pay.amount} ${pay.per}`;
   const sub = !c.terms.length
     ? CLIENT.noPay
     : l.over
@@ -225,12 +230,16 @@ function clientView(s: Seen, moves: MoveView[], today: string): ClientView {
       .find((x) => x.pays !== termPay(t, today).pays);
     if (price) add(F.newPrice(monthOf(price.from), today), price.pays);
     if (t.kind === "hourly") {
-      add(F.hours, F.aMonth(t.hours ?? 0));
-      if (t.minHours) add(F.minHours, F.aMonth(t.minHours));
+      add(t.hoursAre ? F.most : F.hours, hoursFact(t));
+      if (t.minHours) add(F.minHours, t.hoursPer ? hoursOf({ hoursPer: t.hoursPer }, t.minHours) : F.aMonth(t.minHours));
     }
+    if (t.first && (t.first.full ?? t.start ?? "") >= today) add(F.first, firstWords(t.first, today));
+    if (t.cut !== undefined) add(F.cut, cutWords(t.cut));
   }
   // Of a project alone the line under the name says it.
   if (!l.over && t) for (const x of l.projects) if (x.until) add(F.projectEnds, dayLong(x.until, today));
+  const coming = l.over ? [] : l.projects.filter((x) => x.payments && !x.unsigned).flatMap(paymentsOf).filter((p) => p.on >= today).sort((a, b) => a.on.localeCompare(b.on));
+  if (coming.length) add(F.nextPay, paymentWords(coming[0], today));
   // Beside what they pay now: the agreement that "They signed" is about.
   if (!l.unsigned)
     for (const w of l.waits) {
@@ -239,7 +248,8 @@ function clientView(s: Seen, moves: MoveView[], today: string): ClientView {
       add(F.waits, w.start && w.start > today ? CLIENT.sub.starts(pays, w.start, today) : pays);
     }
   // Said once, also when the agreement and the renewal after it both have it.
-  for (const share of new Set(l.live.map((x) => x.share))) if (share) add(FORM.share, share);
+  for (const share of new Set(l.live.map((x) => x.share && shareWords(x)))) if (share) add(FORM.share, share);
+  for (const note of new Set(l.live.map((x) => x.note))) if (note) add(FORM.note, note);
 
   const mine = moves.find((m) => m.client === c.id && !["still", "back", "won", "unsigned", "real"].includes(m.kind));
   const button = mine?.buttons[0];
@@ -272,7 +282,7 @@ function clientView(s: Seen, moves: MoveView[], today: string): ClientView {
     pay: c.terms.length > 0,
     over: !!l.over,
     cents: pay.cents,
-    type: !c.terms.length ? T.none : t ? (l.pays.every((x) => x.kind === "hourly") ? T.hourly : lock || starts ? T.retainer : T.monthly) : p ? T.project : T.retainer,
+    type: !c.terms.length ? T.none : t && !t.cents ? T.share : t ? (l.pays.every((x) => x.kind === "hourly") ? T.hourly : lock || starts ? T.retainer : T.monthly) : p ? T.project : T.retainer,
     amount: pay.amount,
     per: pay.per,
     pays: pay.pays,
@@ -304,6 +314,7 @@ const renewMonths = (t: BookTerm) => {
   return t.start && t.until ? Math.max(1, monthsApart(monthOf(t.start), monthOf(plusDays(t.until, 1)))) : 12;
 };
 
+const hoursFact = (t: BookTerm): string => (t.hours === undefined ? PICK.notKnown : t.hoursPer ? hoursOf({ hoursPer: t.hoursPer }, t.hours) : CLIENT.facts.aMonth(t.hours));
 /** All they pay by the month runs with no end day, so there is nothing to renew. */
 const rolls = (l: Look, today: string): boolean => ((on) => on.length > 0 && on.every((t) => !t.until || (t.until < today && t.then !== "renews")))(l.live.filter((t) => t.kind !== "project"));
 /** A month's first day is its month in a form ("2027-04"), any other day is itself. */
@@ -315,10 +326,13 @@ export function termView(t: BookTerm, past: boolean, today: string): TermView {
   const paid = payLine(t, termPay(t, t.start && t.start > today ? t.start : today).pays);
   add("amount", paid.value, paid.label);
   if (t.kind === "hourly") {
-    add("hours", hoursWord(t.hours ?? 0));
+    if (t.hoursPer || t.hoursAre || t.hours === undefined) add("hours", t.hours === undefined ? PICK.notKnown : hoursOf(t), FORM_MORE.hours);
+    else add("hours", hoursWord(t.hours));
     add("minHours", t.minHours ? hoursWord(t.minHours) : CLIENT.none);
   }
   if (t.start) add("start", dayFull(t.start));
+  if (t.first) add("first", firstWords(t.first, today));
+  if (t.payments) for (const p of paymentsOf(t)) add("payments", paymentWords(p, today));
   if (t.kind === "project") add("until", t.until ? dayFull(t.until) : CLIENT.none, FORM_MORE.projectEnds);
   else {
     // Left before it was over: the day it stopped is what it ran to.
@@ -333,19 +347,21 @@ export function termView(t: BookTerm, past: boolean, today: string): TermView {
     if (!t.until && t.next && !unsure("next") && !t.left) add("next", dayLong(t.next, today));
     for (const s of [...(t.steps ?? [])].sort((a, b) => a.from.localeCompare(b.from))) add("steps", `${termPay({ ...t, cents: s.cents, steps: undefined }, today).pays} from ${s.from.endsWith("-01") ? monthWord(monthOf(s.from), today) : dayLong(s.from, today)}`);
   }
-  if (t.share) add("share", t.share);
+  if (t.cut !== undefined) add("cut", cutWords(t.cut));
+  if (t.share || t.shareCents) add("share", shareWords(t));
+  if (t.note) add("note", t.note);
   if (t.kind === "project") add("want", WANT_WORDS[t.want ?? "retainer"]);
   if (t.unsigned) add("signed", FORM_MORE.notSigned);
   else if (t.signed) add("signed", dayFull(t.signed));
   const value: TermInput & { kind: BookTerm["kind"]; amount: number } = {
     kind: t.kind,
     amount: t.cents / 100,
-    ...(t.kind === "hourly" ? { hours: t.hours ?? 0, minHours: t.minHours ?? null } : {}),
+    ...(t.kind === "hourly" ? { hours: t.hours ?? "unsure", minHours: t.minHours ?? null, ...(t.hoursPer ? { hoursPer: t.hoursPer } : {}), ...(t.hoursAre ? { hoursAre: t.hoursAre } : {}) } : {}),
     ...(t.kind === "retainer" ? { every: (t.every ?? 1) as 1 | 3 | 6 | 12 } : {}),
     start: t.start ?? null,
     until: t.until ?? null,
     ...(t.kind === "project"
-      ? { want: t.want ?? "retainer" }
+      ? { want: t.want ?? "retainer", ...(t.payments ? { payments: Array.isArray(t.payments) ? t.payments.map((p) => ({ on: p.on, amount: p.cents / 100 })) : t.payments } : {}) }
       : {
           then: t.until ? (t.then ?? "monthly") : null,
           renewMonths: t.then === "renews" ? renewMonths(t) : null,
@@ -357,6 +373,11 @@ export function termView(t: BookTerm, past: boolean, today: string): TermView {
     signed: t.signed ?? null,
     ...(t.unsigned ? { unsigned: true } : {}),
     share: t.share ?? null,
+    ...(t.shareCents ? { shareAbout: t.shareCents / 100 } : {}),
+    ...(t.optOut ? { optOut: t.optOut } : {}),
+    ...(t.first ? { first: { amount: t.first.cents / 100, full: t.first.full ?? null } } : {}),
+    ...(t.cut !== undefined ? { cut: t.cut } : {}),
+    ...(t.note ? { note: t.note } : {}),
   };
   return { id: t.id, past, rows, value };
 }
@@ -743,7 +764,7 @@ function build(source: MoneySource): { page: MoneyPage; cards: MoveView[] } {
   const rows: RowView[] = [];
   for (const s of seen) {
     const c = s.l.client;
-    const cells = s.row.cells.map(({ committed, forecast, once, signs, optOut }) => ({ committed, forecast, once, ...(signs ? { signs } : {}), ...(optOut ? { optOut: ROW.optOut(optOut, today) } : {}) }));
+    const cells = s.row.cells.map(({ committed, forecast, once, signs, optOut, cut }) => ({ committed, forecast, once, ...(signs ? { signs } : {}), ...(optOut ? { optOut: ROW.optOut(optOut, today) } : cut ? { optOut: ROW.cut(cut, today) } : {}) }));
     const committed = sum(cells, (x) => x.committed);
     const total = committed + sum(cells, (x) => x.forecast);
     const once = sum(cells, (x) => x.once);
@@ -754,7 +775,7 @@ function build(source: MoneySource): { page: MoneyPage; cards: MoveView[] } {
     if (s.l.ahead) mark(s.l.pays[0]?.start, ROW.marks.starts);
     mark(s.opt?.by, ROW.marks.optOut);
     // The day of someone who is leaving stands on their page once, as its first line.
-    if (!c.leaving) for (const t of s.l.live) if (!replacedFrom(c.terms, t)) mark(endOf(t), ROW.marks.ends);
+    if (!c.leaving) for (const t of s.l.live) if (!replacedFrom(c.terms, t)) mark(t.kind === "project" ? t.until : endOf(t), ROW.marks.ends);
     rows.push({
       id: c.id,
       kind: "client",
@@ -860,7 +881,10 @@ function build(source: MoneySource): { page: MoneyPage; cards: MoveView[] } {
     .map((c) => {
       const s = (c.company && known.get(`c:${c.company}`)) || known.get(`n:${c.name.toLowerCase()}`);
       if (s) used.add(s.id);
-      return { id: c.id, client: true, from: "list" as const, face: faceOf(c), line: s?.line ?? null, term: s?.term ?? null, shared: s?.shared ?? false };
+      // What was said of them before there was a price goes over what Merlin knows. A last day takes the place of a length.
+      const { months: _months, ...known_ } = s?.term ?? {};
+      const term = c.said ? { ...(c.said.until === undefined ? (s?.term ?? {}) : known_), ...c.said } : (s?.term ?? null);
+      return { id: c.id, client: true, from: "list" as const, face: faceOf(c), line: s?.line ?? null, term, shared: s?.shared ?? false };
     });
   const paidFor = new Set(source.clients.filter((c) => c.terms.length).flatMap((c) => [`n:${c.name.toLowerCase()}`, ...(c.company ? [`c:${c.company}`] : [])]));
   // A won deal is asked about until it is on file. A seat, until its company has pay.
@@ -894,7 +918,7 @@ function build(source: MoneySource): { page: MoneyPage; cards: MoveView[] } {
         const cell = cellOf(list);
         const there = typed[i] ?? said[i];
         // Another name's amount, matched to this row by the member, may come on top of what is there.
-        if (cell && there && list.some((x) => x.row === id)) return { ...cell, sum: there + cell.cents };
+        if (cell && there && asksFirst(list, there)) return { ...cell, sum: there + cell.cents };
         // The very amount that is there already is nothing to check.
         return cell && cell.cents !== there ? cell : null;
       });
@@ -919,7 +943,7 @@ function build(source: MoneySource): { page: MoneyPage; cards: MoveView[] } {
     const rows = [...clients.map((x) => x.r), ...payers.filter((r) => r.heard || r.typed.some((v) => v !== null) || (y === year && !Object.keys(got).some((k) => k.startsWith(`${r.id}|`)))), ...strangers, row("other", null)];
     const other = source.before?.[y] ?? 0;
     const waits = rows.flatMap((r) => (r.heard ?? []).flatMap((x, i) => (x ? [{ x, r, typed: r.typed[i] !== null }] : [])));
-    const use = waits.filter((w) => !w.r.unknown && !w.typed);
+    const use = waits.filter((w) => !w.r.unknown && !w.typed && w.x.sum === undefined);
     const names = [...new Set(waits.map((w) => w.x.app ?? null))];
     const lost = waits.filter((w) => w.r.unknown).length;
     const view: EarnedYear = {

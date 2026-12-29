@@ -9,6 +9,7 @@ Each file is the company's own favicon or mark, downloaded from that company's o
 | google.png | https://www.gstatic.com/images/branding/googleg/1x/googleg_standard_color_128dp.png |
 | gmail.png | https://ssl.gstatic.com/ui/v1/icons/mail/rfr/gmail.ico (largest frame) |
 | google-calendar.png | https://ssl.gstatic.com/calendar/images/dynamiclogo_2020q4/calendar_31_2x.png |
+| google-drive.svg | https://ssl.gstatic.com/images/branding/productlogos/drive_2020q4/v10/192px.svg |
 | linkedin.svg | https://www.linkedin.com (its `<link rel="icon">`, static.licdn.com/aero-v1/sc/h/akt4ae504epesldzj74dzred8) |
 | claude.png | https://claude.ai/favicon.ico (largest frame) |
 | chatgpt.png | https://chatgpt.com/cdn/assets/startup-v2/optimized/assets/favicon-180x180.9e0103ce69.png |

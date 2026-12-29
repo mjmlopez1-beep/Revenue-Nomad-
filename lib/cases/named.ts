@@ -36,9 +36,9 @@ export function sweepNamed(s: State, members: readonly string[], nowMs: number):
   }
 }
 
-type Case = Pick<EvidenceCase, "status" | "review" | "clientNamed" | "clientName" | "clientSite" | "companyId" | "seatId">;
+type Case = Pick<EvidenceCase, "status" | "review" | "clientNamed" | "clientName" | "clientSite" | "companyId" | "seatId" | "drive">;
 /** The client as it may be told: typed, on a finished case that names it. */
-const toldOf = (c: Case | null | undefined): string | null => (c && c.status === "ready" && !c.review && c.clientNamed && !c.companyId && !c.seatId && c.clientName?.trim() ? `${c.clientName}|${c.clientSite ?? ""}` : null);
+const toldOf = (c: Case | null | undefined): string | null => (c && c.status === "ready" && !c.review && c.clientNamed && !c.companyId && !c.seatId && !c.drive && c.clientName?.trim() ? `${c.clientName}|${c.clientSite ?? ""}` : null);
 
 /** Before a save that may name one: the companies' websites and names, worked out in steps. */
 export const readyToName = async (): Promise<void> => (casesOn() ? T.warmSiteNames() : undefined);

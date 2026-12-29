@@ -513,6 +513,13 @@
   font: 500 19px/1.25 var(--m-f-display);
   color: var(--m-ink);
 }
+/* One fact a line. */
+.as-big .as-line {
+  flex: 1 0 100%;
+}
+.as-big:has(.as-line) {
+  row-gap: 4px;
+}
 .as-gets {
   display: grid;
   gap: 6px;

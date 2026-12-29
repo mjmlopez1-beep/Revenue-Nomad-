@@ -23,6 +23,8 @@ import { Ready } from "./Ready";
 import { RN_SIGNUP } from "@/lib/rnlink/model";
 import { Shot } from "./Shot";
 import { LinkFor, Note, PlanCard, UseIt } from "./Use";
+import { BankFiles, BankMade, BankWay, useBankDrive } from "../../../../gdrive/BankDrive";
+import { useAppMaybe } from "../../../../shell/pages";
 import "./cases.css";
 
 type Scr = { k: "home" } | { k: "made"; ids: string[] } | { k: "build"; app: App } | { k: "check" | "ready" | "use" | "link"; id: string } | { k: "note"; id: string; link: LinkView };
@@ -54,6 +56,7 @@ export function CaseBank() {
     window.scrollTo(0, 0);
   };
   const put = (r: api.CaseRow) => setV((x) => (x ? { ...x, cases: x.cases.some((y) => y.id === r.id) ? x.cases.map((y) => (y.id === r.id ? r : y)) : [r, ...x.cases] } : x));
+  const gd = useBankDrive(!!useAppMaybe()?.me.gdrive, v, put, toast);
   const row = (id: string) => v?.cases.find((x) => x.id === id) ?? null;
 
   /** Free holds one: a second start goes back to the first. */
@@ -177,7 +180,9 @@ export function CaseBank() {
         )}
       </>
     );
-  } else body = <Home v={v} full={full} sure={sure} setSure={setSure} ask={() => ask()} go={go} openRow={openRow} finish={finish} reload={load} say={toast} fromRn={() => void fromRn()} reading={reading} noRn={noRn} />;
+  } else if (gd.made) body = <BankMade rows={gd.made.map(row).filter((r): r is api.CaseRow => !!r)} side={<ExampleFig />} onOpen={openRow} onBack={() => (gd.done(), void load())} />;
+  else if (gd.items.length) body = <BankFiles d={gd} side={<ExampleFig />} onQuestions={() => (gd.done(), ask())} />;
+  else body = <Home files={gd.on ? <BankWay d={gd} /> : null} v={v} full={full} sure={sure} setSure={setSure} ask={() => ask()} go={go} openRow={openRow} finish={finish} reload={load} say={toast} fromRn={() => void fromRn()} reading={reading} noRn={noRn} />;
   return (
     <div className="cst">
       {body}
@@ -189,7 +194,14 @@ export function CaseBank() {
 /** The clients on their profile with no case study, in a line. */
 const onProfile = (n: string[]) => (n.length === 1 ? `${n[0]} is on your profile` : n.length === 2 ? `${n[0]} and ${n[1]} are on your profile` : `${n[0]} and ${n.length - 1} more clients are on your profile`);
 
-function Home({ v, full, sure, setSure, ask, go, openRow, finish, reload, say, fromRn, reading, noRn }: { noRn: boolean; fromRn: () => void; reading: boolean; v: api.CasesView; full: boolean; sure: string | null; setSure: (x: string | null) => void; ask: () => void; go: (x: Scr) => void; openRow: (r: api.CaseRow) => void; finish: (r: api.CaseRow) => void; reload: () => Promise<unknown>; say: (t: string, bad?: boolean) => void }) {
+const ExampleFig = () => (
+  <figure className="cst-ex">
+    <figcaption className="cst-tab">Example</figcaption>
+    <Shot d={EXAMPLE} label="An example case study" />
+  </figure>
+);
+
+function Home({ files, v, full, sure, setSure, ask, go, openRow, finish, reload, say, fromRn, reading, noRn }: { files: React.ReactNode; noRn: boolean; fromRn: () => void; reading: boolean; v: api.CasesView; full: boolean; sure: string | null; setSure: (x: string | null) => void; ask: () => void; go: (x: Scr) => void; openRow: (r: api.CaseRow) => void; finish: (r: api.CaseRow) => void; reload: () => Promise<unknown>; say: (t: string, bad?: boolean) => void }) {
   const [adding, setAdding] = useState(false);
   const free = v.can === "one";
   const waiting = asked.get();
@@ -220,11 +232,12 @@ function Home({ v, full, sure, setSure, ask, go, openRow, finish, reload, say, f
   ) : null;
   const ways = (
     <div className="cst-ways">
+      {files}
       {free ? null : (
         <section className="cst-card" data-way="app">
-          <span className="cst-tab green">From work you already have</span>
+          <span className="cst-tab green">{files ? "Claude or ChatGPT" : "From work you already have"}</span>
           <div>
-            <h2 className="cst-big">Claude or ChatGPT builds it from your past work</h2>
+            <h2 className="cst-big">{files ? "Build it from your past work" : "Claude or ChatGPT builds it from your past work"}</h2>
             <AppButtons go={build} cls="full" />
           </div>
         </section>
@@ -253,10 +266,7 @@ function Home({ v, full, sure, setSure, ask, go, openRow, finish, reload, say, f
         <h1>{v.cases.length ? "Build your next case study" : "Build your first case study"}</h1>
         <div className="cst-st">
           {ways}
-          <figure className="cst-ex">
-            <figcaption className="cst-tab">Example</figcaption>
-            <Shot d={EXAMPLE} label="An example case study" />
-          </figure>
+          <ExampleFig />
         </div>
       </div>
     );

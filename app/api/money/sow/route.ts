@@ -1,11 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { guarded } from "@/lib/apiGuard";
+import { aside } from "@/lib/apart/files";
 import { bodyOf } from "@/lib/apart/room";
+import { driveOn } from "@/lib/gdrive/types";
 import { limited } from "@/lib/rateLimit";
 import { AS_MEMBER_SAY, isAdmin, memberForToken } from "@/lib/table";
 import { moneySowOn } from "@/lib/moneySow/flag";
 import type { SowFile } from "@/lib/moneySow/open";
 import { readSow, sowPage, type SowAnswer } from "@/lib/moneySow/read";
+import { noteRole } from "@/lib/moneySow/store";
 import { AGREE, notUsed, REFUSED, type Refusal } from "@/lib/moneySow/words";
 import { READ_MAX_BYTES } from "@/lib/proposals/reader";
 
@@ -58,7 +61,11 @@ export const POST = guarded(async (req: NextRequest) => {
     got.body = NOTHING;
     if (!file) return no("empty");
     if (file.buf.length > READ_MAX_BYTES) return no("big", file.name);
-    return answer(await readSow(token, file, { ...how, opened: got.done }));
+    // Set-up fills in the member's role there too (RN_GDRIVE): the file is read for it here, before it is let go.
+    const role = driveOn() ? await aside("roleOf", [file.name, file.buf], { late: () => new Error("late"), who: me.id }).catch(() => null) : null;
+    const said = await readSow(token, file, { ...how, opened: got.done });
+    if (role && said.ok) await noteRole(me.id, said.id, role);
+    return answer(said);
   } finally {
     got.done();
   }

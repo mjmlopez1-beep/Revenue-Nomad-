@@ -22,6 +22,7 @@
  *    Won, follow-ups due, what Merlin detected the stages from, intros. Never whose.
  *  - insights: "What's working" and "What isn't", plain sentences from the numbers above (insights()).
  */
+import { driveRows } from "./gdrive/types";
 import type { State } from "./table";
 import { planOf } from "./plan";
 import { laneCounts, type AfterTrialLane } from "./afterTrial";
@@ -358,7 +359,7 @@ function* healthSteps(o: HealthInput): Generator<void, HealthStats, void> {
     scheduled: { ...schedCounts(s.grow), on: cadenceOn() },
     sentLinks: sentHealth(s.sentLinks),
     plans: { billing: o.billing, trialsEnded, trialsPaid, paidNow, beta: betaCounts(s), lanes: laneCounts(s, nowMs, o.isMember) },
-    outcomes: [...outcomeRows(outcomeStats(s, nowMs)), ...sendRows(s, nowMs)],
+    outcomes: [...outcomeRows(outcomeStats(s, nowMs)), ...sendRows(s, nowMs), ...driveRows(s)],
     ai: aiUsageTotals(s, nowMs),
     insights: { working: [], notWorking: [], waiting: [] },
     retention: { signals: [], leftGood: { n: 0, of: 0 }, closedNoReason: 0 },

@@ -20,11 +20,13 @@
  */
 import { peek } from "./cow";
 import { dealMonths, monthOf, monthsApart, plusDays, plusMonths } from "./money";
-import { dealTerm, dealWith, goesOn, readTerm } from "./moneyBook";
+import { hostOf } from "./companyDirectory";
+import { besideTyped, dealTerm, dealWith, goesOn, oneRow, readTerm } from "./moneyBook";
 import { asCounted, asLeft, finder, joined, monthOfPay, underneath } from "./moneyLook";
 import type { Agreed, BookTerm, MoneyBook, SourceClient, SourceDeal, Suggestion, TermInput } from "./moneyTypes";
 import { lastDayOf } from "./moneyWords";
 import { parseOwn } from "./ownKeys";
+import { goingNow } from "./seatNow";
 import * as P from "./pipeline";
 import type { State } from "./table";
 
@@ -369,15 +371,57 @@ export function noteTakenBack(s: State, memberId: string): void {
   const b: MoneyBook = { clients: held.clients };
   if (markTakenBack(b, entries)) s.money![memberId].clients = b.clients;
 }
+/** The parts of the seed a merge has at hand. */
+interface MergeFacts {
+  companies: { id: string; fields: Record<string, string | undefined> }[];
+  engagements?: { id: string; fields?: Record<string, string | undefined> }[];
+}
 /**
  * A company that was on file twice is about to be one (lib/companyMerge.ts, before it is). Each deal won there stays a deal of its
  * own, with its own terms. One the member has not looked at in Money would now take the place of what the other copy pays: they were
- * two pays and stay two, so it is marked as work on top. Only with Money on.
+ * two pays and stay two, so it is marked as work on top. And where a month was typed on Earned for one of them, what the other one's
+ * agreement says of that month is noted as its own amount, so the one row they become has both. Only with Money on.
  */
-export function mergedWins(s: State, from: string, to: string): void {
+export function mergedWins(s: State, from: string, to: string, x: { today: string; seed: MergeFacts; pubId: (id: string) => string }): void {
+  // A company by its name and website. Used for nothing but telling whose row a deal is on: nothing of it is kept or shown.
+  const seen = new Map<string, OnFile | null>();
+  const face = (id: string): OnFile | null => {
+    if (!seen.has(id)) {
+      const own = s.companies.find((c) => c.id === id);
+      const seeded = own ? undefined : x.seed.companies.find((c) => c.id === id)?.fields;
+      const v = s.values[`${id}.website`];
+      const site = hostOf((v ? (v.status === "live" ? v.value : "") : seeded?.website) ?? "");
+      const name = own?.name ?? seeded?.name;
+      seen.set(id, name ? { name, company: x.pubId(id), ...(site ? { site } : {}) } : null);
+    }
+    return seen.get(id)!;
+  };
+  const over = (seatId: string): boolean => {
+    const old = x.seed.engagements?.find((e) => e.id === seatId)?.fields;
+    const [status, start, end] = ["status", "start", "end"].map((f) => s.values[`${seatId}.${f}`]?.value ?? old?.[f]);
+    return (!!old || s.engagements.some((e) => e.id === seatId)) && !goingNow(status, start, end);
+  };
   for (const [id, log] of Object.entries(peek(s.pipeline) ?? {})) {
     const held = peek(s.money)?.[id];
     if (!P.moneyKept(!!held)) continue;
+    if (held && Object.keys(held.got ?? {}).length) {
+      const mine = (log?.entries ?? []).filter((e) => e.companyId === from || e.companyId === to);
+      const listed = held.clients.map((c): SourceClient => ({ ...omit(c, "companyId", "seatId"), ...(c.companyId ? { company: x.pubId(c.companyId) } : {}) }));
+      const now = mine.some((e) => e.stage === "won") ? booked(held, listed, mine, face, over, x.today).clients : [];
+      // The rows at either copy, amounts of deals that joined them before included.
+      const row = finder(now);
+      const both = new Set([from, to].flatMap((co) => ((f) => (f && row(f)?.id) || [])(face(co))));
+      const pair = new Set([x.pubId(from), x.pubId(to)]);
+      const rows = now.filter((c) => both.has(c.id) || (c.company && pair.has(c.company)));
+      if (rows.length > 1) {
+        const { got } = oneRow({ today: x.today, clients: rows, deals: [], goal: [], suggestions: [], later: {}, drafts: [], got: held.got });
+        // As it is once they are one: the row that is there no more is the one that joins.
+        const one = listed.map((c) => (c.company === x.pubId(from) ? { ...c, company: x.pubId(to) } : c));
+        const left = new Set(booked(held, one, mine.map((e) => (e.companyId === from ? { ...e, companyId: to } : e)), face, over, x.today).clients.map((c) => c.id));
+        const more = besideTyped(got, rows, new Set(rows.flatMap((c) => (left.has(c.id) ? [] : [c.id]))), x.today);
+        if (Object.keys(more).length) s.money![id].got = { ...got, ...more };
+      }
+    }
     const at = (co: string) => {
       const won = (log?.entries ?? []).filter((e) => e.companyId === co && e.stage === "won");
       const filed = (held?.clients ?? []).some((c) => c.companyId === co);

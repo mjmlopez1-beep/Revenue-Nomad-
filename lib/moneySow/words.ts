@@ -48,11 +48,16 @@ export const Q = {
   hours: (name: string): string => `How many hours does ${said(name)} use in a usual month?`,
   minHours: (name: string): string => `What are the fewest hours ${said(name)} pays for?`,
   later: (name: string): string => `Does ${said(name)} pay more later?`,
+  change: (name: string): string => `Does the price for ${said(name)} change later?`,
   start: (name: string): string => `When does work for ${said(name)} start?`,
   until: (name: string): string => `How long is ${said(name)} locked in?`,
   ends: (name: string): string => `When does the project for ${said(name)} end?`,
   after: (until: string | null, today: string): string => (until ? ASK.after(until, today) : "What happens after the locked time?"),
   renews: (name: string): string => `How long does ${said(name)} renew for?`,
+  payments: ASK.payments,
+  onTop: ASK.onTop,
+  first: ASK.first,
+  cut: ASK.cut,
   early: (name: string, until: string | null, today: string): string => (until ? ASK.early(said(name), until, today) : `Can ${said(name)} leave before the locked time ends?`),
   notice: (name: string): string => `What notice must ${said(name)} give to opt out?`,
   signed: ASK.signed,
@@ -68,6 +73,10 @@ export const CHOICE = {
   weeks: (n: number): string => `${n} weeks`,
   no: "No",
   yesNotice: (days: number): string => (days ? `Yes, ${days} days' notice` : "Yes, any day"),
+  /** The one day they can opt out by. */
+  byDay: (day: string): string => `Yes, once by ${day}`,
+  onDay: (day: string): string => `On ${day}`,
+  onDays: (n: number): string => `On ${n} set dates`,
   none: "None",
   days: (n: number): string => `${n} day${n === 1 ? "" : "s"}`,
   notSure: "Not sure",
@@ -92,6 +101,8 @@ export const LINE = {
   noName: "No name yet",
   renews: (months: number | undefined): string => (months ? `Renews for ${months} month${months === 1 ? "" : "s"}` : "Renews"),
   ends: "Ends",
+  /** What a project pays at the start and at the end, while one of the two days is still a question. */
+  parts: (pay: readonly { at: string; cents: number }[], today: string): string => pay.map((p) => `${payWords(p.cents, null)} ${/^\d/.test(p.at) ? `on ${dayLong(p.at, today)}` : `at the ${p.at}`}`).join(", "),
   fromFirst: (n: number, unit: string): string => `${n} ${unit}${n === 1 ? "" : "s"} from the first day`,
 };
 

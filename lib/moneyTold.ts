@@ -133,10 +133,12 @@ export function readTold(raw: unknown, x: { own: Own; today: string }): { drafts
 }
 
 /** On the member's list already with everything that was said: nothing new to check. */
-export const knownTold = (clients: readonly Pick<SourceClient, "name" | "terms">[], d: ToldDraft): boolean =>
+export const knownTold = (clients: readonly Pick<SourceClient, "name" | "terms" | "said">[], d: ToldDraft): boolean =>
   clients.some(
     (c) =>
       sameClient(c.name, d.name) &&
       ((d.term.cents === undefined && d.term.until === undefined && d.term.notice === undefined && !d.told.monthly) ||
+        // Kept before with no price, and the same is said again.
+        (!c.terms.length && !!c.said && d.term.cents === undefined && (d.told.monthly ? c.said.until === null : d.term.until === undefined || c.said.until === d.term.until) && (d.term.notice === undefined || c.said.notice === d.term.notice)) ||
         c.terms.some((t) => (["cents", "until", "notice"] as const).every((k) => d.term[k] === undefined || t[k] === d.term[k]) && (!d.told.monthly || !t.until))),
   );

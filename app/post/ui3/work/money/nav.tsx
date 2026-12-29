@@ -28,8 +28,8 @@ export type Route =
   | { k: "aim" }
   /** RN_BI: what was earned this year, and what is missing of it. */
   | { k: "earned" }
-  /** RN_BI: the first visit, a step at a time. */
-  | { k: "setup" }
+  /** RN_BI: the first visit, a step at a time. `files`: straight to the clients found in files (RN_GDRIVE). */
+  | { k: "setup"; files?: true }
   /** RN_MONEY_BUILD: "Let Claude or ChatGPT start your list." `setup`: opened from the first visit's table, which it goes back to. */
   | { k: "build"; setup?: true }
   /** RN_MONEY_BUILD: "Fill in with Claude", from Earned. */

@@ -260,7 +260,7 @@ export function Earned() {
               {BUILD.sum(usd(told.sum))}
             </button>
           )}
-          {tipRow.typed[tip.m] !== null && (
+          {(tipRow.typed[tip.m] !== null || told.sum !== undefined) && (
             <button type="button" className="bi-lk" onClick={() => (setTip(null), void act({ op: "useHeard", ids: told.ids, over: true }))}>
               {BUILD.useOne(usd(told.cents))}
             </button>

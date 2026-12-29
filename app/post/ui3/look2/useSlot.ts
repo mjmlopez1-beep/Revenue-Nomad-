@@ -4,6 +4,7 @@
 import { useSyncExternalStore } from "react";
 import { useToast } from "../../../ui/shared";
 import type { Asks, Offer } from "@/lib/visitors/asks";
+import { useDrive } from "../../gdrive/store";
 import { useApp } from "../../shell/pages";
 import { nextAsk } from "../../stepAsks";
 import type { HomeNews } from "./homeNew";
@@ -38,8 +39,9 @@ export function useNotNow(): (id: Offer) => void {
 export function useSlot(news: HomeNews | null | undefined, { only = false }: { only?: boolean } = {}): Slot {
   const c = useApp();
   const asks = useAsks();
+  const { view } = useDrive(!!c.me.gdrive && !!asks && !only);
   if (!asks || news === undefined) return null;
   const step = only || c.me.plan?.afterTrial ? null : nextAsk(c.start.journey, asks);
   // One asked for and put away on this page: the server's next offer waits for tomorrow too.
-  return slotOf({ news: put.has("silent") && news?.next.card?.is === "silent" ? null : news?.next.card ?? null, offer: only || asks.quiet ? null : news?.next.offer ?? null, step, since: new Date(Date.now() - 86_400_000).toISOString().slice(0, 10) });
+  return slotOf({ news: put.has("silent") && news?.next.card?.is === "silent" ? null : news?.next.card ?? null, offer: only || asks.quiet ? null : news?.next.offer ?? null, step, drive: !!view?.ask && view.ready && !asks.quiet && !asks.off.includes("drive"), since: new Date(Date.now() - 86_400_000).toISOString().slice(0, 10) });
 }
