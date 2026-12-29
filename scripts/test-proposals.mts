@@ -196,8 +196,14 @@ async function main() {
   const P = await import("../lib/pipeline");
   const HL = await import("../lib/health");
   type State = import("../lib/table").State;
-  // lib/table.ts wired the pipeline in when it loaded: the real hook, on the change's own state.
-  check("at start-up the proposals are wired to the pipeline (lib/table.ts registers proposalToPipeline)", H.pipelineHookNow() === H.proposalToPipeline);
+  // lib/table.ts wired the pipeline in when it loaded: one event, on a state of its own, opens the deal and fills it from the proposal.
+  {
+    const row = { id: "r1", label: "Retainer", amount: 9000, cadence: "monthly", optional: false, by: "member" };
+    const own = { pipeline: {}, proposals: [{ id: "p_w", memberId: "m_w", companyId: "c_w", p3: { money: { termMonths: 6, rows: [row] } }, sends: [{ sentAt: iso(-DAY) }], signer: { name: "Priya Raman", title: "COO", email: "priya@example.com" }, updatedAt: iso(-DAY) }] } as unknown as State;
+    H.pipelineEvent(own, "m_w", "c_w", "proposal_sent", iso(-DAY));
+    const deals = own.pipeline?.m_w?.entries ?? [];
+    check("at start-up the proposals are wired to the pipeline (lib/table.ts): one sent opens its deal at Proposal, with its price and who it went to", deals.length === 1 && deals[0].companyId === "c_w" && deals[0].stage === "proposal" && deals[0].value?.amount === 9000 && deals[0].to.name === "Priya Raman", deals);
+  }
   const pipe: { memberId: string; companyId: string; kind: string; at: string }[] = [];
   // Every event is noted here, then goes on to the real hook, so the member's pipeline moves as it would.
   H.setPipelineHook((s, memberId, companyId, kind, at) => {

@@ -68,7 +68,8 @@ const textOf = (html: string) =>
 const bodyOf = (html: string) => html.replace(/<script[\s\S]*?<\/script>/gi, "");
 
 async function get(path: string): Promise<{ status: number; html: string }> {
-  const r = await fetch(BASE + path, { redirect: "manual", headers: { accept: "text/html" } });
+  // A connection of its own: between two pages the checks can work for longer than the server keeps an idle one open (5 s).
+  const r = await fetch(BASE + path, { redirect: "manual", headers: { accept: "text/html", connection: "close" } });
   return { status: r.status, html: await r.text() };
 }
 
@@ -189,7 +190,7 @@ async function main() {
       const none = await page(undefined, {});
       check("and the version people join with says Money and the people in a deal whether they are on yet or not, each with when it starts, in the owner's own words", [now, none].every((v) => [
         "What you keep in Money: your clients, what each one pays, the dates and the notice, any month off, your goal, and what you answered when Merlin asked about them. You type it, or it comes from a deal you won or a seat you added. Only you see it: no other member, no admin and no email. This starts once Money is on Your pipeline.",
-        "the names and job titles of the people you add to a deal, your notes about calls, your reminders and the prices you type. People, call notes, reminders and prices start once Your pipeline has them.",
+        "the names and job titles of the people you add to a deal, your notes about calls, your reminders and the prices you type. More people on a deal, call notes, reminders and prices start once Your pipeline has them.",
         "all you keep in Money", "Money, once it is on Your pipeline: your clients and what they pay, kept for you alone.",
       ].every((x) => v.whole.split(x).length === 2)) && !none.whole.includes("SOW"), [now, none].map((v) => v.whole.match(/[^.]*\bMoney\b[^.]*\./g)));
     }
@@ -404,7 +405,7 @@ async function main() {
     {
       const cn = textOf(renderToStaticMarkup(createElement(ConnectorView, { mcpAddress: "https://example.com/api/mcp", support: "x@example.com" })));
       const less = [pt, textOf(renderToStaticMarkup(createElement(DataFlows, {})))].every((x) => x.includes(U.chatgptLess(false)));
-      check("ChatGPT gets less, said alike on the policy, the data page, the connector page and the Terms: roles from cleared boards alone, and no credits spent", less && !ot.includes("ChatGPT gets less") && /ChatGPT can't spend credits: there you open the fact in Merlin/.test(cn) && /ChatGPT can't spend them/.test(terms) && !/can't spend/.test(U.chatgptLess(true)) && /job boards that haven't cleared/.test(U.chatgptLess(true)), less);
+      check("ChatGPT gets less, said alike on the policy, the data page, the connector page and the Terms: no open role Merlin knows came from a board that hasn't cleared it, and no credits spent", less && !ot.includes("ChatGPT gets less") && /ChatGPT can't spend credits: there you open the fact in Merlin/.test(cn) && /ChatGPT can't spend them/.test(terms) && !/can't spend/.test(U.chatgptLess(true)) && /leaves out open roles it knows came from job boards that haven't cleared their listings for it\./.test(U.chatgptLess(true)), less);
     }
     const callsOf = (x: string) => [U.granolaGets(O), U.fathomGets(O)].every((y) => x.includes(y));
     check("Granola and Fathom: the same words on both pages, with everything on and with everything off", callsOf(on.now) && callsOf(on.data) && off.now.includes(U.granolaGets(none)) && off.data.includes(U.granolaGets(none)));
