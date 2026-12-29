@@ -81,8 +81,12 @@ export interface StoredLead extends Lead {
   undone?: true;
   /** Its company and its deal were worked out. Until then the daily jobs try again. */
   settled?: true;
-  /** Sent so fast, or without the page's own mark, that a program may have; or one of many from one address or in one day. It is a lead all the same. */
+  /** Sent so fast, or without the page's own mark, that a program may have; or one of many from one address. It is a lead all the same. */
   doubt?: true;
+  /** Past the day's limit: a lead like any other, but its company is not added for everyone. */
+  over?: true;
+  /** Its name was put on the deal, which had none. */
+  named?: true;
   /** When it was joined to a company whose record is locked for the member. */
   shut?: string;
   /** The member was told of it, by itself or with others (lib/visitors/tell.ts). */
@@ -132,6 +136,8 @@ export interface ProofBook {
   no?: Offer[];
   /** Newest first. Never behind a plan. */
   leads?: StoredLead[];
+  /** Leads that are gone, and the deal that still says who wrote: the sender's address and name, both scrambled, so an admin can take the name off when that person asks (./leads.ts forgetSender). */
+  went?: { m: string; n: string; e: string; named?: true }[];
   /** When leads were told by themselves in the last day, and when the rest were last told together. */
   told?: { own: string[]; all?: string };
   host?: OwnHost;

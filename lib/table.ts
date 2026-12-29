@@ -16226,6 +16226,18 @@ function giftCompany(g: Graph, s: State, tracks: Tracks, memberId: string, compa
   }
 }
 
+/**
+ * A lead from the member's own public page (lib/proof/leads.ts), in the trial: its company opens as their tap would open it, one of the
+ * day's TRIAL_OPENS_DAILY, while more than TRIAL_OPENS_KEPT are left, so a flood of messages never takes the day's opens. Nothing on Free.
+ */
+const TRIAL_OPENS_KEPT = 30;
+function trialLead(s: State, memberId: string, companyId: string, nowMs: number): void {
+  if (accessFor(s, memberId, nowMs) !== "trial" || trialOpened(s, memberId, companyId) || trialOpensLeft(s, memberId, nowMs) <= TRIAL_OPENS_KEPT) return;
+  const at = new Date(nowMs).toISOString();
+  s.ledger.push({ memberId, delta: 0, reason: "unlock", ref: fkey(companyId, "identity"), at, why: "plan" });
+  ((s.planOpens ??= {})[memberId] ??= {})[companyId] = at;
+}
+
 /* ---------- the ideal client that learns (lib/idealClient.ts) ---------- */
 
 /** A company's facts as the ideal client's criteria read them: what is on file today. */
@@ -16678,7 +16690,7 @@ export const tableInternals = {
   graphSteps: viewGraphSteps,
   // The company behind a public id: its own, or its seat's or person's. Null: none.
   companyOf: (g: Graph, pub: string): string | null => companyIndex(g).get(pub) ?? null,
-  pauseFor, signedIn, isSystem, valueOf, live, cellOf, identityHidden, tracksOf, pubId, pubIndexOf, inboxKey, firstName, ID_KEY,
+  pauseFor, signedIn, isSystem, trialLead, valueOf, live, cellOf, identityHidden, tracksOf, pubId, pubIndexOf, inboxKey, firstName, ID_KEY,
   // What every table reads first on a served state (its graph, facts by record, members, fractionals...), worked out in steps and kept.
   prepare: (seed: Seed, s: State): Promise<void> | void => prepare(seed, s),
   // Your network's "Your seat" card: who is already on file at the member's own seat company; the seat a seat guess's Confirm claims.
