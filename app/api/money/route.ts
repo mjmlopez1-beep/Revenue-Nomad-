@@ -3,6 +3,7 @@ import { guarded } from "@/lib/apiGuard";
 import { readText } from "@/lib/mcp/http";
 import { moneyFor, moneyTap } from "@/lib/moneyStore";
 import { NO } from "@/lib/moneyWords";
+import { ownerPage } from "@/lib/ownerFirst";
 import { parseOwn } from "@/lib/ownKeys";
 import { moneyOn } from "@/lib/pipeline";
 import { limited } from "@/lib/rateLimit";
@@ -28,7 +29,8 @@ const OFF = "This page isn't here.";
  * GET  ?today=YYYY-MM-DD       MoneyPage: the whole of Money in one answer. `today` is the day on the member's screen.
  * POST { op, key?, dry?, ... }  MoneyRequest: one tap. MoneyAnswer: what was done and the page as it is now, or one plain sentence.
  */
-export const GET = guarded(async (req: NextRequest) => {
+export const GET = guarded((req: NextRequest) => ownerPage(req, () => get(req)));
+async function get(req: NextRequest): Promise<NextResponse> {
   if (!moneyOn()) return err(OFF, 404);
   const token = req.cookies.get(COOKIE)?.value ?? null;
   const me = await memberForToken(token);
@@ -36,9 +38,10 @@ export const GET = guarded(async (req: NextRequest) => {
   if (limited(`money-page:${me.id}`, 240, 60_000)) return err(A_LOT, 429);
   const page = await moneyFor(token, { today: req.nextUrl.searchParams.get("today") });
   return page ? NextResponse.json(page, { headers: NO_STORE }) : err(SIGNED_OUT, 401);
-});
+}
 
-export const POST = guarded(async (req: NextRequest) => {
+export const POST = guarded((req: NextRequest) => ownerPage(req, () => post(req)));
+async function post(req: NextRequest): Promise<NextResponse> {
   if (!moneyOn()) return err(OFF, 404);
   const token = req.cookies.get(COOKIE)?.value ?? null;
   const me = await memberForToken(token);
@@ -59,4 +62,4 @@ export const POST = guarded(async (req: NextRequest) => {
   const done = await moneyTap(token, body);
   // Refused in words is an expected answer, so it is a 200 with ok: false, never an error in the browser's log.
   return done ? NextResponse.json(done, { headers: NO_STORE }) : err(SIGNED_OUT, 401);
-});
+}

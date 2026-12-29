@@ -192,8 +192,8 @@ async function main() {
   check("plans: 25 trials ended, 3 paid, 3 paid now, no beta sign-ups, 22 quiet after the trial", same(h.plans, { billing: true, trialsEnded: 25, trialsPaid: 3, paidNow: 3, beta: { signups: 0, converted: 0 }, lanes: { aha: 0, halfway: 0, gave: 0, quiet: 22 } }), h.plans);
   const row = (rows: { label: string; n: number; unit?: string }[] | null, label: string) => rows?.find((x) => x.label === label);
   check(
-    "outcomes: wired, every count 0 with nobody's pipeline, no share with nothing to divide by",
-    Array.isArray(h.outcomes) && h.outcomes.length === 25 && row(h.outcomes, "Won from a signed proposal")?.n === 0 && h.outcomes.every((x) => x.n === 0) && !h.outcomes.some((x) => x.unit === "%") && row(h.outcomes, "Deals")?.n === 0,
+    "outcomes: wired, every count 0 with nobody's pipeline, no share with nothing to divide by, no dollars with fewer than 5 members in them",
+    Array.isArray(h.outcomes) && h.outcomes.length === 23 && row(h.outcomes, "Won from a signed proposal")?.n === 0 && h.outcomes.every((x) => x.n === 0) && !h.outcomes.some((x) => x.unit === "%" || x.unit === "$") && row(h.outcomes, "Deals")?.n === 0,
     h.outcomes,
   );
 

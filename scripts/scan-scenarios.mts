@@ -27,8 +27,9 @@ const eq = (name: string, got: unknown, want: unknown) => check(name, JSON.strin
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
-// The last noon UTC, not this minute: a check that looks twice in one day, an hour apart, crossed midnight when it ran after 23:00 UTC.
-const REAL_NOW = Math.floor((Date.now() - 12 * HOUR) / DAY) * DAY + 12 * HOUR;
+const REAL_NOW = Date.now();
+/** Noon of today, UTC. The posting check counts UTC days, so "the same day, an hour later" has to start at an hour that leaves room for it. */
+const NOON = Math.floor(REAL_NOW / 86_400_000) * 86_400_000 + 12 * 3_600_000;
 const iso = (ms: number) => new Date(ms).toISOString();
 const dayOf = (ms: number) => iso(ms).slice(0, 10);
 
@@ -756,7 +757,7 @@ async function postingcheck() {
 
 /** A board of 40 that has a bad day takes no company off the list: neither its short answers in a scan, nor its pages in the posting check (reviewer, Dec 28, 2026). */
 async function badday() {
-  const T0 = REAL_NOW - 30 * DAY;
+  const T0 = NOON - 30 * DAY;
   const host = "https://bigboard.example.org";
   const all = Array.from({ length: 40 }, (_, i) => sr(`Badday${i} Labs`, "Fractional VP Sales", { source: "bigboard", function: "Sales", url: `${host}/jobs/${i}` }));
   const big = (matched: number, fetched = 200) => [{ source: "bigboard", fetched, matched }];
@@ -828,7 +829,7 @@ async function badday() {
 
 /** Forty roles on forty sites that all look closed at once: Merlin's own bad day, for two days, and the truth on the third (reviewer, Dec 28, 2026). */
 async function manysites() {
-  const T0 = REAL_NOW - 30 * DAY;
+  const T0 = NOON - 30 * DAY;
   const all = Array.from({ length: 40 }, (_, i) => sr(`Manysite${i} Labs`, "Fractional VP Sales", { function: "Sales", url: `https://co${i}.example.org/jobs/${i}` }));
   const board = (n: number) => [{ source: "board", fetched: 200, matched: n }];
   await scan(all, board(40), T0);

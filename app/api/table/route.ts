@@ -61,6 +61,7 @@ import { returnQuery } from "@/lib/radar";
 import { yourFeature } from "@/lib/radar/types";
 import { runDueJobs } from "@/lib/jobs";
 import { fractionalsHome, fractionalsView } from "@/lib/fractionals";
+import { ownerPage } from "@/lib/ownerFirst";
 import { pipelineViewFor } from "@/lib/pipelineActions";
 import { pipe2On } from "@/lib/pipeline";
 import { joinFind, joinInviteTo, peerFind, peerInviteTo, peerPicks, peersHome, peersView, settleLeadLinks } from "@/lib/peers";
@@ -701,8 +702,9 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
   // Your pipeline (lib/pipelineActions.ts): the member's own deals, moved by what Merlin sees, with the follow-ups due and their intros.
   if (req.nextUrl.searchParams.get("pipeline") !== null) {
     // An admin looking as a member saves nothing here (RN_PIPE2, lib/table.ts perform): what Merlin sees moves their deals the next time they open it themselves.
+    // Never the owner's new pages either (lib/ownerFirst.ts): in that view this is as it is for every member.
     const look = pipe2On() && req.cookies.get(AS_MEMBER_COOKIE)?.value === "1" && isAdmin(await memberForToken(token));
-    const p = await pipelineViewFor(token, undefined, look);
+    const p = await ownerPage(req, () => pipelineViewFor(token, undefined, look));
     return p ? sendJson(req, p) : err("You're signed out. Sign in again to see your pipeline.", 401);
   }
   // The one company record (lib/company/records.ts): status, reason, way in and next step, for the companies a page draws.
@@ -1087,7 +1089,9 @@ export const POST = guarded(async (req: NextRequest) => {
     const since = new Date().toISOString();
     // The price of an email or phone the page showed: never charged more than that (lib/contactPriceSeen.ts).
     const shown = action?.type === "unlock" || action?.type === "unlockMany" ? { shownContact: Number(action.contactPrice) || 0 } : {};
-    const out = await perform(token, action, origin(req), { asMember, ...shown });
+    const act = () => perform(token, action, origin(req), { asMember, ...shown });
+    // A tap on the owner's own deals while the new Pipeline is theirs alone (lib/ownerFirst.ts).
+    const out = await (typeof action?.type === "string" && action.type.startsWith("pipeline.") ? ownerPage(req, act) : act());
     // Messages asks for its conversation back in part (body.tail), never the whole of a long one after each note.
     if (Number(body.tail) > 0 && out.conversation) out.conversation = partOf(out.conversation, Number(body.tail));
     for (const x of stepsOf(action, true)) noteStep(me.id, x);
