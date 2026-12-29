@@ -16,6 +16,7 @@ import type { View3, Patch3 } from "@/lib/proposals/p3/server";
 import type { MoneyPick } from "@/lib/proposals/p3/money";
 import { layoutOf, type BlockLayout, type BlockStyle, type P3Block, type SavedBlock } from "@/lib/proposals/p3/types";
 import { BlockBody, blockLook } from "../../../sign/Client3";
+import { PaperBlock } from "../../../c/Paper";
 import { QuoteBlock } from "../quote/QuoteBlock";
 import { AcceptBlock } from "../accept/AcceptBlock";
 import { usd } from "../api";
@@ -289,7 +290,12 @@ export function Canvas({ v, pick, setPick, edit, sel, setSel, patch, saved, onAs
           <p className="pe-label">{b.title}</p>
           {heading("h2")}
           <div className="pe-stories">
-            {x.proof.map((c) => (
+            {x.proof.map((c) => c.paper ? (
+              <div key={c.id} className="pe-paper">
+                <PaperBlock d={c.paper} />
+                {edit ? <PaperTools id={c.id} proof={x.proof} bank={v.bank} set={(proof) => patch({ proof })} /> : null}
+              </div>
+            ) : (
               <article key={c.id}>
                 <p className="pe-story-who">{c.client}{c.named ? "" : " (not named)"}</p>
                 <h3>{c.title}</h3>
@@ -360,6 +366,25 @@ export function Canvas({ v, pick, setPick, edit, sel, setSel, patch, saved, onAs
           </div>
         );
       })}
+    </div>
+  );
+}
+
+/** Under a case study in the page: take it out, or swap it for another of theirs. Only the member sees these. */
+function PaperTools({ id, proof, bank, set }: { id: string; proof: { id: string }[]; bank: { id: string; title: string; client: string }[]; set: (ids: string[]) => void }) {
+  const [open, setOpen] = useState(false);
+  const rest = bank.filter((b) => !proof.some((q) => q.id === b.id));
+  return (
+    <div className="pe-private pe-swap">
+      <button type="button" onClick={() => set(proof.filter((q) => q.id !== id).map((q) => q.id))}>Take it out</button>
+      {rest.length ? <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>Swap it</button> : null}
+      {open ? (
+        <ul>
+          {rest.map((b) => (
+            <li key={b.id}><button type="button" onClick={() => (setOpen(false), set(proof.map((q) => (q.id === id ? b.id : q.id))))}>{b.title}<small>{b.client}</small></button></li>
+          ))}
+        </ul>
+      ) : null}
     </div>
   );
 }

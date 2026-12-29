@@ -92,6 +92,9 @@ const TESTED: Tested[] = [
  * whose member-facing words matter belongs in TESTED instead.
  */
 const REGISTERED: [string, string, string][] = [
+  ["NOTES_MAX", "lib/pulse/read.ts", "Characters of one call's notes read for the weekly pulse (RN_PULSE). Service bound, for what a read may cost: real notes are shorter."],
+  ["BARE_MAX", "lib/pulse/read.ts", "Characters read of a call that has no notes, for the weekly pulse. Service bound, for what a read may cost."],
+  ["WEEK_MAX", "lib/pulse/read.ts", "Characters of one client's whole week read at once. Service bound, for what a read may cost."],
   ["WIDE_DAY_CAP", "lib/scan/wideStore.ts", "Firecrawl credits the wider job search spends in a UTC day. Service bound: the rest waits for the next day, never a stop a member meets (checked at its edge in test-jobs-wide)."],
   ["WIDE_MONTH_CAP", "lib/scan/wideStore.ts", "The same for a calendar month."],
   ["WIDE_FIRST_CAP", "lib/scan/wideStore.ts", "The same for the wider job search's first run, which looks back 60 days."],
@@ -366,6 +369,7 @@ const REGISTERED: [string, string, string][] = [
   ["LEADERS_MORE_MAX", "lib/leaders/types.ts", "People kept beside each function's leader (RN_SITE_FACTS)."],
   ["CARD_LINES_MAX", "lib/leaders/extract.ts", "Lines of one page read for people (RN_SITE_FACTS): a longer page gives nobody."],
   ["EVIDENCE_LIMITS", "lib/evidence/types.ts", "Cases and their parts kept."],
+  ["CASE_LIMITS", "lib/cases/types.ts", "The parts of a two-page case study; each screen names its own limit (RN_CASES)."],
   ["CLIENT_MAX", "lib/mcp/oauth.ts", "Registered connector clients kept."],
   ["ALERT_MAX", "lib/mcp/alerts.ts", "Saved views a member keeps (refused in words)."],
   ["LOG_MAX", "lib/mcp/log.ts", "Connector log lines kept."],

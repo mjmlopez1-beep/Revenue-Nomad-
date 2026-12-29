@@ -173,7 +173,7 @@ export function Editor({ v, setV, onBack, onGone }: { v: View3; setV: (v: View3)
           <button type="button" className={`pe-icon${preview ? " on" : ""}`} aria-pressed={preview} aria-label="Preview as the client" title="Preview as the client (never counted as a view)" onClick={() => setPreview(!preview)}><Ic n="eye" s={19} /></button>
           {!locked && v.ready.length ? <button type="button" className={`pe-count${hard.length ? "" : " clear"}`} aria-expanded={readyOpen} aria-label={hard.length ? `Ready check: ${hard.length} to settle` : "Ready check: clear"} title="Ready check" onClick={() => (setReadyOpen(!readyOpen), setMore(false))}>{hard.length || <Ic n="check" s={14} />}</button> : null}
           {shared ? <button type="button" className={`pe-icon${activity ? " on" : ""}`} aria-pressed={activity} aria-label="Activity" title="Activity: what the client did on the page" onClick={() => (setActivity(!activity), setDetails(false), setShare(false))}><Ic n="pulse" s={19} /></button> : null}
-          <button type="button" className="pe-share" aria-expanded={share} onClick={() => setShare(!share)}>Share</button>
+          <button type="button" className="pe-sharebtn" aria-expanded={share} onClick={() => setShare(!share)}>Share</button>
           <button type="button" className="pe-icon" aria-label="Page options" aria-expanded={more} onClick={() => (setMore(!more), setReadyOpen(false))}><Ic n="vdots" s={20} /></button>
         </span>
         {readyOpen ? (

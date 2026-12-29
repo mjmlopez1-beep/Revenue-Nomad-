@@ -249,3 +249,25 @@ export function transcriptLines(raw: string, meName: string, themName: string, c
     minutes,
   };
 }
+
+/** get_meetings: each meeting's own summary, by id. The member's private notes are not read. */
+export function readSummaries(a: { text: string; data: unknown }): Map<string, string> {
+  const out = new Map<string, string>();
+  const put = (id: string, t: string) => id && t.trim() && out.set(id.trim(), t.trim());
+  if (a.data && typeof a.data === "object") {
+    const o = a.data as Record<string, unknown>;
+    const list = Array.isArray(a.data) ? a.data : (o.meetings ?? o.results ?? o.notes ?? o.items ?? o.data ?? [o]);
+    if (Array.isArray(list))
+      for (const x of list) {
+        const r = x && typeof x === "object" ? (x as Record<string, unknown>) : {};
+        const t = r.summary ?? r.ai_summary ?? r.summary_markdown ?? r.summary_text;
+        put(str(r.id ?? r.meeting_id ?? r.note_id ?? r.document_id), typeof t === "string" ? t : t && typeof t === "object" ? str((t as Record<string, unknown>).text ?? (t as Record<string, unknown>).markdown) : "");
+      }
+    return out;
+  }
+  for (const m of a.text.matchAll(/<(meeting|note|document)\b([^>]*)>([\s\S]*?)<\/\1>/gi)) {
+    const at = attrs(m[2]);
+    put(at.id || at.meeting_id || at.note_id || child(m[3], "id", "meeting_id"), child(m[3], "summary", "ai_summary"));
+  }
+  return out;
+}

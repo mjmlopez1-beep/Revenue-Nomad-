@@ -7,7 +7,7 @@
  *  - A case is its member's alone: never in another member's view, the shared table, an admin's
  *    panel or the admin export (lib/table.ts exportState leaves the whole part out). Closing an
  *    account deletes it with the rest of their personal data (lib/table.ts purgeMember).
- *  - The client is hidden by default (clientNamed false). Then the client's name never leaves the
+ *  - The client is hidden by default (clientNamed false; a two-page case, ../cases, names it until the member hides it). Then the client's name never leaves the
  *    server: what goes out reads as `clientLabel` ("A health care company, $20M to $50M"), and the
  *    case's words are scrubbed of the name and the website on the way out (safeText), in case the
  *    member typed them into an answer. Only the member's own Evidence page may ask for the name
@@ -19,6 +19,9 @@
  *
  * Pure: no imports from lib/table.ts, so lib/table.ts can import the purge and merge helpers.
  */
+import type { PulseView } from "../pulse/types";
+import type { ClientWinsView } from "../wins/types";
+import type { CaseStudy } from "../cases/types";
 
 export type CaseStatus = "draft" | "ready";
 /** How a case's text was written: joined from the answers by Merlin's template, by Merlin, or typed by the member. */
@@ -53,6 +56,16 @@ export interface CaseQuote {
   where: string;
 }
 
+/** A client's review on Revenue Nomad: one sentence of theirs, who they are, the day, and whether they would hire the member again. Never an address. */
+export interface CaseReview {
+  text: string;
+  by: string;
+  title: string;
+  /** YYYY-MM-DD, or "". */
+  on: string;
+  again: boolean;
+}
+
 /** The three questions of "Build from a seat", as the member answered them. */
 export interface CaseAnswers {
   /** What was broken or stuck when they arrived. */
@@ -61,6 +74,14 @@ export interface CaseAnswers {
   did: string;
   /** What changed, in numbers, as they typed it. */
   numbers: string;
+}
+
+/** A win from the member's record on a case (RN_PULSE_WINS): the line of the answers it is, and its parts. Shown by itself while that line is still there. */
+export interface CaseWin {
+  line: string;
+  day: string;
+  what: string;
+  detail?: string;
 }
 
 export interface EvidenceCase {
@@ -120,6 +141,16 @@ export interface EvidenceCase {
    * Looks right or saves the case on their page.
    */
   checks?: string[];
+  /**
+   * Made from the member's own public Revenue Nomad profile page (lib/evidence/fromRn.ts, RN_PULSE_CASE): a scrambled form
+   * of the job's id there, when it was read, the numbers its page shows big (each with the member's sentence it stands in),
+   * and the review as it stood. "Reviewed by" shows only while the case's quote is still that review, word for word.
+   */
+  rn?: { key: string; readAt: string; big?: { n: string; k: string; from: string }[]; review?: CaseReview; had?: true };
+  /** The wins it was built from (lib/wins/caseOf.ts). */
+  wins?: CaseWin[];
+  /** The two-page case study (RN_CASES, lib/cases/types.ts). Absent on a case made before it, which is drawn from the fields above. */
+  page?: CaseStudy;
   /** Outreach drafts this case went into: when, and the company's public id (one a company a day). The newest kept. */
   drafted?: { at: string; co: string }[];
   /** The case as it reads. */
@@ -278,6 +309,8 @@ export interface CaseView {
    * (never a whole-dataset total), and the outreach drafts it went into in the last 7 days.
    */
   earns?: { matches: number; drafts: number };
+  /** Made from Revenue Nomad (RN_PULSE_CASE, the member's own page only): when, its first result in a line, and who reviewed it. */
+  rn?: { readAt: string; result: string; review: Omit<CaseReview, "text"> | null; had: boolean };
   text: string;
   textBy: TextBy;
   showOnCard: boolean;
@@ -302,6 +335,8 @@ export interface EvidenceList {
   motions: string[];
   /** Merlin can write a case from the answers (switched on, and this member's plan has it). */
   ai: { on: boolean; agreed: boolean };
+  /** The new case study page and a link for each buyer (RN_PULSE_CASE). Absent while off. `rn`: whether their Revenue Nomad profile can be read, and when it last was. */
+  kit?: { rn: { can: boolean; readAt: string | null }; wins?: ClientWinsView[]; pulse?: PulseView };
 }
 
 export type MatchLabel = "Same" | "Close" | "Different";

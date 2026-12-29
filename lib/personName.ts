@@ -339,6 +339,14 @@ export function namesOff(text: string, off: (name: string) => boolean): string[]
   return [...gone];
 }
 
+/** Who said something ("Renee Oduya, COO"), as it may be printed: the title only ("The COO") when their name may not be, or nothing. */
+export function whoOut(by: string, off: (name: string) => boolean): string {
+  const [name, ...rest] = by.split(",");
+  if (!off(name.trim())) return by;
+  const title = rest.join(",").trim();
+  return title ? `The ${title.replace(/^the\s+/i, "")}` : "";
+}
+
 /** Text with those names taken out, and the first name alone of each of them and of `known` (names already found to be off): "someone there". `whole`: the whole names only. */
 export function withoutNames(text: string, off: (name: string) => boolean, known: readonly string[] = [], whole = false): string {
   const gone = new Set([...known.map((n) => n.trim()).filter(Boolean), ...namesOff(text, off)]);

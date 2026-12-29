@@ -13,6 +13,7 @@
  */
 import { FUNCTIONS, functionOf } from "../tableFields";
 import { industryOf } from "../industryMap";
+import { casesOn } from "../cases/flag";
 
 /** One engagement as Merlin keeps it: the client, the title, months (YYYY-MM), current, and whether the company was withheld. */
 export interface RnEngagement {
@@ -37,6 +38,8 @@ export interface RnData {
   reputation: { score: number; badge: string } | null;
   profileUrl: string | null;
   engagements: RnEngagement[];
+  /** How many reviews the profile has, kept only for the two-page case studies (RN_CASES): the count alone. */
+  reviews?: number;
 }
 
 const str = (v: unknown, max = 200): string | null => {
@@ -99,6 +102,7 @@ export function readLookup(raw: unknown): RnData | null {
   const badge = str(rep?.badge, 40);
   const hours = Number(av?.hours_per_week);
   const engs = Array.isArray(j.engagements) ? j.engagements : [];
+  const reviews = Number((j.review_summary as { count?: unknown } | null | undefined)?.count);
   return {
     roleCategory: str(p.role_category, 60),
     headline: str(p.headline, 300),
@@ -131,6 +135,7 @@ export function readLookup(raw: unknown): RnData | null {
         : null,
     reputation: score !== null && badge ? { score, badge } : null,
     profileUrl: rnProfileUrl(p.profile_url),
+    ...(casesOn() && Number.isInteger(reviews) && reviews > 0 && reviews < 1000 ? { reviews } : {}),
     engagements: engs.slice(0, 50).map((e) => {
       const x = (e && typeof e === "object" ? e : {}) as Record<
         string,
@@ -452,6 +457,14 @@ export interface RnLinkRec {
   imported?: { at: string; seats: number; facts: number };
   /** A link they made before Dec 22, 2026 (signin.ts): a "none" leaves it alone. Gone once the sign-in email finds a profile. */
   mine?: true;
+  /** Case studies made from their public profile page (lib/evidence/fromRn.ts): when it was last read, and the jobs already read, so one they removed never comes back. */
+  read?: {
+    at: string;
+    keys: string[];
+    /** The clients on the profile that read has dealt with (scrambled), and how many reviews there were (RN_CASES). */
+    seen?: string[];
+    reviews?: number;
+  };
   /** What they chose to keep for themselves alone: the words, the badge and its link. */
   kept?: {
     rate?: string;
@@ -488,6 +501,8 @@ export interface RnLinkWire {
  */
 export const rnFound = (w: RnLinkWire | null | undefined): w is RnLinkWire & { review: Review } => !!w?.on && w.status === "found" && !w.linked && !!w.review;
 /** The tile's line while rnFound. */
+/** Where someone with no profile makes one. */
+export const RN_SIGNUP = "https://www.revenuenomad.com/signup";
 export const RN_FOUND_LINE = "Merlin found your profile. Check it and add it.";
 
 /** Every word the cards and the review show (CLAUDE.md: short cards, no em dashes, name the subject). */

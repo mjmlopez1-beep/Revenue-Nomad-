@@ -176,9 +176,21 @@ export const ROUTING: Record<string, Routing> = {
     returns: "Returns the member's cases ranked for one company as Same, Close or Different, with what matches in words.",
     when: "asks which of their past work fits a prospect company, or what proof to use in a proposal",
   },
+  case_study_steps: {
+    returns: "Returns the fields and rules of a two-page case study, and the member's past clients that have none yet.",
+    when: "asks to build case studies from their past client work",
+  },
   save_evidence_case: {
     returns: "Returns a case study as saved: a private draft the member checks in Merlin before it is used anywhere.",
     when: "describes a past result or engagement and wants it saved as a case study",
+  },
+  add_win: {
+    returns: "Returns the win as it was saved in the member's record at that client, and the client's other wins.",
+    when: "asks to add something that went well at a client to their record of wins",
+  },
+  weekly_pulse: {
+    returns: "Returns the week and the goals to read against, then puts the lines read on the member's Evidence Bank to check. Sends nothing.",
+    when: "asks to write their week, a weekly update or a pulse for a client from their calls",
   },
   list_granola_calls: {
     returns: "Returns the member's Granola calls from the last 30 days with a company or a person: when, how long, who was on it and the note id.",

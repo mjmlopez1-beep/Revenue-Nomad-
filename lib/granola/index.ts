@@ -20,10 +20,12 @@ import { loadSeed, loadState, memberByToken, tableInternals as T, type Member, t
 import { seal, unseal } from "../google/crypto";
 import { domainOf } from "../google/types";
 import { MAX_TRANSCRIPT } from "../proposals/extract";
+import { pulseOn } from "../pulse/flags";
+import { stopReading } from "../pulse/types";
 import * as G from "./api";
 import * as O from "./oauth";
 import { McpClient, codeOfToolError, type ToolAnswer } from "./mcp";
-import { nextCursor, readMeetings, readTranscriptPage, transcriptLines, type Meeting } from "./meetings";
+import { nextCursor, readMeetings, readSummaries, readTranscriptPage, transcriptLines, type Meeting } from "./meetings";
 import {
   CALLS_MAX, CALL_DAYS, GRANOLA_WORDS as W, KEY_SHAPE, MEETING_ID, NOTES_READ_MAX, NOTE_ID, granolaOn,
   type CallPerson, type CallsAnswer, type GranolaCall, type GranolaLink, type GranolaStatus, type GranolaTranscript,
@@ -61,13 +63,15 @@ async function signedIn(token: string | null | undefined) {
   return w;
 }
 
+/** The weekly pulse is there (RN_PULSE), so Settings says what it reads. */
+const weekly = () => (pulseOn() ? { weekly: true } : {});
 function statusOf(s: State, m: Member, nowMs = Date.now()): GranolaStatus {
   const l = linkOf(s, m.id);
   const canDraft = T.closeNow(s, m.id, nowMs);
   if (!granolaOn()) return { on: false, connected: false, canDraft };
-  if (!l) return { on: true, connected: false, canDraft };
-  if (l.via === "oauth") return { on: true, connected: true, via: "oauth", connectedAt: l.connectedAt, ...(l.badAt ? { broken: true } : {}), canDraft };
-  return { on: true, connected: true, via: "key", last4: l.last4, connectedAt: l.connectedAt, ...(l.badAt ? { broken: true } : {}), canDraft };
+  if (!l) return { on: true, connected: false, ...weekly(), canDraft };
+  if (l.via === "oauth") return { on: true, connected: true, via: "oauth", connectedAt: l.connectedAt, ...weekly(), ...(l.badAt ? { broken: true } : {}), canDraft };
+  return { on: true, connected: true, via: "key", last4: l.last4, connectedAt: l.connectedAt, ...weekly(), ...(l.badAt ? { broken: true } : {}), canDraft };
 }
 /** The status, and for a member not connected whether Connect Granola can be offered (discovery and Merlin's client, cached a few hours). */
 async function statusNow(s: State, m: Member, nowMs = Date.now()): Promise<GranolaStatus> {
@@ -374,6 +378,7 @@ export async function disconnectGranola(token: string | null | undefined, nowMs 
   forgetInMemory(w.m.id);
   const s = await T.mutate((d) => {
     delete (d as GState).granola?.[w.m.id];
+    stopReading(d.pulse, w.m.id, new Date(nowMs).toISOString());
     return d;
   });
   const message =
@@ -389,6 +394,7 @@ export async function disconnectGranola(token: string | null | undefined, nowMs 
 export function forgetGranolaIn(s: State, memberId: string): void {
   const l = (s as GState).granola?.[memberId];
   delete (s as GState).granola?.[memberId];
+  stopReading(s.pulse, memberId, new Date().toISOString());
   forgetInMemory(memberId);
   if (l?.via === "oauth") setTimeout(() => void endAtGranola(l), 0);
 }
@@ -814,4 +820,79 @@ export async function transcriptForPicker(token: string | null | undefined, note
   const w = await signedIn(token);
   if (!T.closeNow(w.s, w.m.id, nowMs)) throw new GranolaProblem(W.close, 403, "close");
   return granolaTranscript(w.m.id, String(noteId ?? ""), { titles: o.titles === true || o.titles === "1" });
+}
+
+/* ---------- a week's calls with their notes, for the weekly pulse (lib/pulse) ---------- */
+
+export interface NotedCall {
+  id: string;
+  title: string;
+  startedAt: string;
+  endedAt: string;
+  with: CallPerson[];
+  /** Granola's own summary of the call. Never the member's private notes. "" when there is none yet. */
+  notes: string;
+}
+const WEEK_NOTES = 40;
+const NOTES_CHARS = 20_000;
+
+/**
+ * The member's calls that started in [fromMs, nowMs] and are over, oldest first, each with its title, who was on it and
+ * Granola's summary, so Merlin can tell which were with the client the member said yes to (lib/pulse/find.ts). In memory,
+ * for the caller alone: nothing is kept, and the member's private notes are never taken from the answer.
+ */
+export async function weekNotes(memberId: string, fromMs: number, nowMs: number): Promise<NotedCall[]> {
+  if (!granolaOn()) throw new GranolaProblem(W.off, 404, "off");
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const m = T.memberIndex(seed, s).byId.get(memberId);
+  if (!m) throw new GranolaProblem("You're signed out. Sign in again.", 401, "signed_out");
+  const own = ownOf(m);
+  const done = (xs: (NotedCall | null)[]) => xs.filter((x): x is NotedCall => !!x && Date.parse(x.startedAt) >= fromMs && Date.parse(x.endedAt) <= nowMs).sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+  return withLink(m.id, {
+    key: async (key) => {
+      const refs: G.NoteRef[] = [];
+      let cursor: string | null = null;
+      for (let page = 0; page < 2 && refs.length < WEEK_NOTES; page++) {
+        const p = await G.listNotes(key, { createdAfterMs: fromMs - DAY, cursor });
+        refs.push(...p.notes.filter((n) => NOTE_ID.test(n.id)));
+        cursor = p.cursor;
+        if (!cursor) break;
+      }
+      const list = refs.slice(0, WEEK_NOTES);
+      const notes = await Promise.all(list.map((r) => G.getNote(key, r.id).catch((e) => (e instanceof G.GranolaError && e.code === "not_found" ? null : Promise.reject(e)))));
+      return done(
+        notes.map((n, i) => {
+          const c = n ? callOf(n, list[i], own, { kind: "recent" }, true) : null;
+          return n && c ? { id: c.noteId, title: c.title ?? "", startedAt: c.when, endedAt: endOf(c.when, c.minutes), with: c.with, notes: String(n.summary_markdown || n.summary_text || "").slice(0, NOTES_CHARS) } : null;
+        }),
+      );
+    },
+    mcp: async (c) => {
+      const found = new Map<string, Meeting>();
+      const args = { from_date: new Date(fromMs).toISOString(), to_date: new Date(nowMs).toISOString(), limit: 40, attended_only: true };
+      let cursor: string | null = null;
+      for (let page = 0; page < 2 && found.size < WEEK_NOTES; page++) {
+        const a = await tool(c, "search_meetings", cursor ? { cursor } : args);
+        for (const x of readMeetings(a)) if (MEETING_ID.test(x.id) && !found.has(x.id)) found.set(x.id, x);
+        cursor = nextCursor(a);
+        if (!cursor) break;
+      }
+      const ids = [...found.keys()].slice(0, WEEK_NOTES);
+      const notes = new Map<string, string>();
+      for (let i = 0; i < ids.length; i += 10) {
+        const a = await tool(c, "get_meetings", { meeting_ids: ids.slice(i, i + 10), attachments: "none", max_participants: 20 });
+        for (const [id, t] of readSummaries(a)) notes.set(id, t.slice(0, NOTES_CHARS));
+        for (const x of readMeetings(a)) {
+          const was = found.get(x.id);
+          if (was) found.set(x.id, { ...was, when: was.when ?? x.when, minutes: was.minutes ?? x.minutes, title: was.title || x.title, people: x.people.length ? x.people : was.people, creator: was.creator ?? x.creator });
+        }
+      }
+      return done(
+        ids.map((id) => {
+          const x = found.get(id)!;
+          return x.when ? { id, title: x.title, startedAt: x.when, endedAt: endOf(x.when, x.minutes), with: othersOf(x, own), notes: notes.get(id) ?? "" } : null;
+        }),
+      );
+    },
+  });
 }

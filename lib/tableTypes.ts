@@ -677,6 +677,8 @@ export interface Me {
   comm3?: true;
   /** The one-screen Proposals is on (RN_PROPOSALS2, lib/proposals/flag.ts). Left out while it is off. */
   proposals2?: true;
+  /** The two-page case studies are on (RN_CASES, lib/cases/flag.ts). Left out while off. */
+  cases?: true;
   /** Who's looking in Crystal Ball (RN_VISITORS, lib/visitors). Left out while it is off, and until Revenue Nomad's site was first heard from. */
   visitors?: true;
   /** The new Who's looking page and its card on Home (RN_LOOK2). `later`: they said Not now to the card in the last 30 days. Left out while it is off. */

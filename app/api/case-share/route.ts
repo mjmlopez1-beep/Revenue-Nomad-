@@ -3,8 +3,9 @@ import { guarded } from "@/lib/apiGuard";
 import { SOON_STATUS, soonFor, soonRefusal } from "@/lib/soon";
 import { limited } from "@/lib/rateLimit";
 import { memberForToken } from "@/lib/table";
-import { ShareProblem, changeLink, createLink, listLinks, removeLink, shareMoves } from "@/lib/caseShare/store";
+import { ShareProblem, changeLink, createLink, listLinks, pagePreview, removeLink, shareMoves } from "@/lib/caseShare/store";
 import { parseOwn } from "@/lib/ownKeys";
+import { pulseCaseOn } from "@/lib/pulse/flags";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -37,6 +38,7 @@ async function answer(work: () => Promise<unknown>) {
  * POST { op: "create", caseId, name, company?, email?, hideClient? }   LinkView (its url is the page to send).
  * POST { op: "change", id, on?, hideClient?, done? }                     LinkView.
  * POST { op: "remove", id }                                              a link already turned off.
+ * POST { op: "page", caseId, hideClient? }                               CasePage: the page as a buyer reads it, before there is a link (RN_PULSE_CASE).
  */
 export const GET = guarded(async (req: NextRequest) => {
   const token = req.cookies.get(COOKIE)?.value ?? null;
@@ -74,6 +76,9 @@ export const POST = guarded(async (req: NextRequest) => {
       return answer(() => changeLink(token, b.id, { on: b.on, hideClient: b.hideClient, done: b.done }, o));
     case "remove":
       return answer(() => removeLink(token, b.id));
+    case "page":
+      if (!pulseCaseOn()) return err("That didn't go through. Refresh the page and try again.");
+      return answer(() => pagePreview(token, b, o));
     default:
       return err("That didn't go through. Refresh the page and try again.");
   }

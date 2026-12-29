@@ -18,8 +18,8 @@
 .pe-ghost:hover { background: var(--m-bg-2); } .pe-ghost:disabled { opacity: .5; }
 .pe-count { min-width: 26px; height: 26px; padding: 0 7px; border-radius: 999px; border: 0; background: var(--m-gold-wash); color: var(--m-gold-ink); font: 700 var(--m-fs-14)/1 var(--m-f-text); display: grid; place-items: center; cursor: pointer; box-shadow: inset 0 0 0 1px var(--m-gold-soft); }
 .pe-count.clear { background: var(--m-forest-wash); color: var(--m-forest-ink); box-shadow: none; }
-.pe-share { height: 36px; padding: 0 16px; border: 0; border-radius: 6px; background: var(--m-forest); color: #fbf9f4; font: 600 var(--m-fs-14)/1 var(--m-f-text); cursor: pointer; }
-.pe-share:hover { background: var(--m-forest-2); }
+.pe-sharebtn { height: 36px; padding: 0 16px; border: 0; border-radius: 6px; background: var(--m-forest); color: #fbf9f4; font: 600 var(--m-fs-14)/1 var(--m-f-text); cursor: pointer; }
+.pe-sharebtn:hover { background: var(--m-forest-2); }
 .pe-topmenu { position: absolute; top: 48px; right: 8px; z-index: 20; width: 250px; padding: 6px; background: var(--m-panel, #fff); border: 1px solid var(--m-line); border-radius: 8px; box-shadow: 0 18px 40px -18px rgba(0, 0, 0, .4); display: grid; }
 .pe-topmenu button { display: flex; align-items: center; gap: 12px; padding: 9px 10px; border: 0; background: none; border-radius: 6px; font: 500 var(--m-fs-14)/1.2 var(--m-f-text); color: var(--m-ink-2); text-align: left; cursor: pointer; }
 .pe-topmenu button:hover:not(:disabled) { background: var(--m-bg-2); color: var(--m-ink); } .pe-topmenu button:disabled { opacity: .45; cursor: default; }
@@ -68,6 +68,11 @@ span.pe-ed { display: inline-block; min-width: 60px; }
 /* bio */
 /* proof */
 .pe-private { margin-top: 12px !important; padding: 8px 10px; border-radius: 6px; background: var(--m-am-wash); color: var(--m-am-ink); font-size: var(--m-fs-14) !important; }
+.pe-paper { grid-column: 1 / -1; }
+.pe-swap { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.pe-swap button { min-height: 44px; padding: 0 2px; text-align: left; }
+.pe-swap ul { list-style: none; flex-basis: 100%; margin: 0; padding: 0; }
+.pe-swap small { display: block; margin-top: 2px; font-size: var(--m-fs-14); font-weight: 500; }
 .pe-private button { border: 0; background: none; color: inherit; font: 600 var(--m-fs-14)/1 var(--m-f-text); text-decoration: underline; cursor: pointer; }
 /* the two mounts: the client page's own blocks, shown as they are */
 /* block toolbar */
@@ -205,7 +210,7 @@ span.pe-ed { display: inline-block; min-width: 60px; }
 
 @media (max-width: 900px) {
   .pe-hide-s, .pe-value em { display: none; }
-  .pe-top { gap: 4px; padding: 0 6px; } .pe-name { flex-basis: 110px; } .pe-value { padding: 0 4px; font-size: var(--m-fs-14); } .pe-share { padding: 0 12px; }
+  .pe-top { gap: 4px; padding: 0 6px; } .pe-name { flex-basis: 110px; } .pe-value { padding: 0 4px; font-size: var(--m-fs-14); } .pe-sharebtn { padding: 0 12px; }
   .pe-panel.open { position: absolute; z-index: 9; top: 0; bottom: 0; left: 0; width: min(304px, 86vw); box-shadow: 24px 0 50px -24px rgba(0, 0, 0, .5); }
   .pe-work { position: relative; } .pe-collapse { right: -22px; width: 22px; height: 52px; }
   .pe-tb { left: 8px; top: 8px; gap: 4px; flex-wrap: wrap; } .pe-canvas.edit .pe-tb { opacity: 1; } .pe-pill { height: 30px; } .pe-pill button { min-width: 26px; height: 26px; }

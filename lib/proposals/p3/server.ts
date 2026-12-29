@@ -21,6 +21,9 @@ import { loadSeed, loadState, tableInternals as T, type State } from "../../tabl
 import { emailEnabled } from "../../email";
 import { sendFor } from "../../send";
 import { docAsPrinted } from "../../evidence/printed";
+import { casesOn } from "../../cases/flag";
+import type { PaperBlockData } from "../../cases/paper";
+import { blockFor } from "../../cases/store";
 import { rankedLines, type CaseLine } from "../../evidenceWire";
 import { forgetProposalIn, markUsedIn } from "../../evidence/store";
 import { MAX_TRANSCRIPT } from "../extract";
@@ -99,14 +102,17 @@ function whyOf(c: CaseLine, callKeys: Set<string>): string | null {
   if (c.label === "Different") return null;
   return shared.length >= 3 ? problem.replace(/^s/, "S") : null;
 }
-const proofOf = (c: CaseLine, why: string): P3Proof => ({ id: c.id, title: c.title, client: c.client, named: c.named, story: c.story, outs: c.outs.map((o) => ({ ...o })), why });
+const proofOf = (c: CaseLine, why: string, paper?: PaperBlockData): P3Proof => ({ id: c.id, title: c.title, client: c.client, named: c.named, story: c.story, outs: c.outs.map((o) => ({ ...o })), why, ...(paper ? { paper } : {}) });
 /** The member's ready cases for this client: the ones that fit first (closest first), with why. */
-function bank(seed: Awaited<ReturnType<typeof loadSeed>>, s: State, memberId: string, companyId: string | null, callText: string): { all: CaseLine[]; picks: P3Proof[]; rows: BankCase[] } {
+function bank(seed: Awaited<ReturnType<typeof loadSeed>>, s: State, memberId: string, companyId: string | null, callText: string): { all: CaseLine[]; paper: (id: string) => PaperBlockData | undefined; picks: P3Proof[]; rows: BankCase[] } {
   const all = rankedLines(seed, s, memberId, companyId);
   const ck = keys(callText);
   const scored = all.map((c) => ({ c, why: whyOf(c, ck) }));
   const fit = scored.filter((x) => x.why).sort((a, b) => (a.c.label === "Same" ? 0 : a.c.label === "Close" ? 1 : 2) - (b.c.label === "Same" ? 0 : b.c.label === "Close" ? 1 : 2));
-  return { all, picks: fit.slice(0, 3).map((x) => proofOf(x.c, x.why!)), rows: scored.map((x) => ({ id: x.c.id, title: x.c.title, client: x.c.client, named: x.c.named, why: x.why ?? "Not a close match for this client", fits: !!x.why })) };
+  // Drawn from the committed state, once each: a pick is made inside a change.
+  const drawn = new Map(casesOn() ? all.map((c) => [c.id, blockFor(seed, s, memberId, c.id)] as const) : []);
+  const paper = (id: string) => drawn.get(id) ?? undefined;
+  return { all, paper, picks: fit.slice(0, 3).map((x) => proofOf(x.c, x.why!, paper(x.c.id))), rows: scored.map((x) => ({ id: x.c.id, title: x.c.title, client: x.c.client, named: x.c.named, why: x.why ?? "Not a close match for this client", fits: !!x.why })) };
 }
 /** Every figure and quotable line in the member's ready cases: an allowed source for the check. */
 const bankSources = (all: CaseLine[]) => ({ figures: figuresIn(all.map((c) => `${c.title} ${c.story} ${c.outs.map((o) => `${o.k} ${o.was} ${o.now}`).join(" ")}`).join("\n")), lines: all.map((c) => norm(`${c.title} ${c.story}`)) });
@@ -652,7 +658,7 @@ export async function patch3(token: string | null, id: string, a: Patch3, origin
       x.proof = ids.flatMap((cid) => {
         const c = cases.all.find((q) => q.id === cid);
         if (!c) throw new ProposalProblem("That case isn't one of your ready cases.");
-        return [proofOf(c, x.proof.find((q) => q.id === cid)?.why ?? cases.rows.find((r) => r.id === cid && r.fits)?.why ?? "You picked it")];
+        return [proofOf(c, x.proof.find((q) => q.id === cid)?.why ?? cases.rows.find((r) => r.id === cid && r.fits)?.why ?? "You picked it", cases.paper(cid))];
       });
       x.proofOff = !x.proof.length;
       const added = ids.filter((i) => !was.includes(i)).length;

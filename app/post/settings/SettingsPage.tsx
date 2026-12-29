@@ -311,7 +311,7 @@ export function SettingsPage() {
             {g.items.map((d) => {
               if ("page" in d) {
                 // A page still coming soon is not listed (its address opens its Coming soon page).
-                if (d.page === "evidence" && me.soon?.keys.includes("evidence")) return null;
+                if (d.page === "evidence" && (me.cases || me.soon?.keys.includes("evidence"))) return null;
                 return (
                   <a
                     key={d.page}
@@ -1340,7 +1340,7 @@ function PrivSec({ say }: { say: (t: string, err?: boolean) => void }) {
             {YES_SETTING.read}
           </a>
         </div>
-        {!evidenceSoon && (
+        {!evidenceSoon && !me.cases && (
         <div className="st-act">
           <span className="st-two">
             <strong>Evidence on your card</strong>

@@ -869,7 +869,7 @@ function stepsOfDraft(cx: Cx, d: Draft, companyName: string | null, sig: Signals
   // A follow-up goes to the address the first note went to, when the member has it (Open in Gmail needs it: never an empty To).
   // The note and its follow-up come from the outreach engine (lib/outreachStory.ts): one true reason now and the member's
   // closest proof, or no note at all. A follow-up adds one new thing, or there is none.
-  const proof = storyProofOf(cx.seed, cx.s, cx.m.id, cx.nowMs);
+  const proof = storyProofOf(cx.seed, cx.s, cx.m.id, cx.nowMs, cx.cut);
   // The same read as the company page (lib/read/theRead.ts): people as the member may see them, and their own proof.
   const story = storyCompanyFor(cx.seed, cx.s, companyId, cx.fn, !!companyName, cx.nowMs, { see: (id) => personOf(cx, id), proof, viewer: cx.m.id });
   const meS = { first: sign, name: cx.m.name, as: voice.as || (cx.fn ? `a fractional ${cx.fn} leader` : "a fractional leader"), fn: cx.fn, proof };

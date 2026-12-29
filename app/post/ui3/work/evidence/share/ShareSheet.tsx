@@ -18,6 +18,7 @@ import { forwardLine, opensLine, reachedLine, type LinkView } from "@/lib/caseSh
 import { Drawer, Failed, Gate, More, Skel, St, Switch } from "../../parts";
 import { WIc } from "../../icons";
 import * as api from "./api";
+import { BuyerSheet } from "./BuyerSheet";
 import "./share.css";
 
 const tz = () => -new Date().getTimezoneOffset();
@@ -30,7 +31,12 @@ export function ShareButton({ study, onOpen }: { study: Study; onOpen: (s: Study
   );
 }
 
-export function ShareSheet({ study, onClose }: { study: Study; onClose: () => void }) {
+/** `kit`: the new page and a link for each buyer (RN_PULSE_CASE, ./BuyerSheet.tsx). */
+export function ShareSheet({ kit, ...p }: { study: Study; onClose: () => void; kit?: boolean }) {
+  return kit ? <BuyerSheet {...p} /> : <LinkSheet {...p} />;
+}
+
+function LinkSheet({ study, onClose }: { study: Study; onClose: () => void }) {
   const toast = useToast();
   const [links, setLinks] = useState<LinkView[] | null>(null);
   const [gate, setGate] = useState<string | null>(null);
@@ -75,7 +81,7 @@ export function ShareSheet({ study, onClose }: { study: Study; onClose: () => vo
     const r = await api.changeLink(l.id, x);
     if (api.failed(r)) return toast(r.error, true);
     put(r);
-    toast(said);
+    toast(r.resend && r.url !== l.url ? `${r.to.name} needs the new link.` : said);
   };
   const remove = async (l: LinkView) => {
     const r = await api.removeLink(l.id);

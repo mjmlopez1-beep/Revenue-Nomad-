@@ -852,7 +852,10 @@ console.log("\nThe API's routes");
     "api/billing", "api/billing/ai-pack", "api/billing/webhook",
     // Case share (lib/caseShare): api/c, the public case page's reading beacon, a valid live share token is the only key, a random reader cookie, never the IP;
     // api/case-share, the member's cookie for their own links only.
-    "api/c", "api/case-share",
+    // api/c/photo/[token] (RN_PULSE_CASE): the sender's own headshot, only while that page's link is on; the same 404 for everything else.
+    "api/c", "api/c/photo/[token]", "api/case-share",
+    // The two-page case studies (lib/cases, RN_CASES): the member's cookie for their own only; 404 while off.
+    "api/cases", "api/cases/pdf",
     // Check a copy (/check, lib/seal.ts): public on purpose; the PDF is hashed in memory and kept nowhere, and the answer names only who signed and when.
     "api/check",
     // The "Claim your seat" pilot (lib/claimPilot.ts): stop is "Don't email me again" (the pilot's one-way key is the only key; a GET asks first);
@@ -924,6 +927,9 @@ console.log("\nThe API's routes");
     "api/proposals/template",
     // Proposals, rebuilt (RN_PROPOSALS3, lib/proposals/p3): the member's cookie and only their own; 404 while the switch is off.
     "api/proposals3",
+    // The weekly pulse (lib/pulse, RN_PULSE): the member's cookie for their own clients and weeks; 404 while off.
+    // stop: "Stop these emails" in a client's weekly email, for a person with no account: their own link's random key; a GET changes nothing.
+    "api/pulse", "api/pulse/stop",
     // The radar: Send now (an admin's cookie), and the email's open pixel and tracked links (the radar's signature; a click only ever goes to a path in the app).
     "api/radar", "api/radar/go", "api/radar/open",
     // The Revenue Nomad link (lib/rnlink, RN_PLATFORM): the member's cookie, their own verified addresses only (never an email in the request); { on: false } and no lookup while off.
@@ -952,6 +958,8 @@ console.log("\nThe API's routes");
     "api/visitors", "api/visitors/mine", "api/visitors/script",
     // Merlin's own public pages (RN_VISITORS_SELF): the kind of page and a time zone, from Merlin's own origin, never from a signed-in browser. Limited, and 404 while off.
     "api/visitors/self",
+    // The record of wins (lib/wins, RN_PULSE_WINS): the member's cookie for their own wins; 404 while off.
+    "api/wins",
     // Workflows v2 (lib/workflows/v2.ts, RN_WORKFLOWS_V2): the member's cookie and Merlin's own origin; off (404) unless switched on.
     // ?hook=: an incoming webhook, that workflow's own secret is the only key.
     "api/workflows2",
