@@ -381,6 +381,8 @@ export interface AgentOffer {
   send?: boolean;
   /** Clients from an SOW (RN_MONEY_SOW): add_my_clients. */
   sow?: boolean;
+  /** Clients the member tells it (RN_MONEY_BUILD): draft_my_clients. */
+  build?: boolean;
   /** "Coming soon" for the member (lib/soon.ts): the tools that land there are left out of the list, as they refuse. */
   soon?: string[];
 }

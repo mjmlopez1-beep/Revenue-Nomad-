@@ -13,8 +13,9 @@ import { pushInbox } from "./inbox";
 import { localDay } from "./localDay";
 import { addWords, addsWords, startBy, toAdd, winTime, type Aim, type SetupStep, type WinMonths } from "./moneyAim";
 import { bookIn, bookOf, booksIn, pageOf } from "./moneyStore";
+import { ownerFirst, byTheirRules } from "./ownerFirst";
 import * as P from "./pipeline";
-import { loadSeed, loadState, memberByToken, tableInternals as T, zoneOf } from "./table";
+import { isOwner, loadSeed, loadState, memberByToken, tableInternals as T, zoneOf } from "./table";
 
 const copy = (a: Aim | undefined): Aim => ({ ...a, ...(a?.setup ? { setup: { ...a.setup } } : {}) });
 export async function aimFor(token: string | null): Promise<{ aim: Aim; empty: boolean } | null> {
@@ -84,16 +85,21 @@ const LOOK_MS = 60 * 60_000;
 let lookedAt = 0;
 /** At most hourly, and nothing while nobody asked. How many were reminded. */
 export async function aimTick(nowMs: number): Promise<number> {
-  if (!P.biOn() || !P.moneyOn() || (nowMs >= lookedAt && nowMs - lookedAt < LOOK_MS)) return 0;
+  const on = () => P.biOn() && P.moneyOn();
+  if ((!on() && !ownerFirst()) || (nowMs >= lookedAt && nowMs - lookedAt < LOOK_MS)) return 0;
   lookedAt = nowMs;
   const s = await loadState();
   const due = (id: string, a: Aim | undefined): boolean => !!a?.remind && !a.rang && a.remind <= localDay(nowMs, zoneOf(s, id));
-  const ids = booksIn(s).filter((id) => due(id, bookOf(s, id)?.aim));
-  if (!ids.length) return 0;
+  const asked = booksIn(s).filter((id) => due(id, bookOf(s, id)?.aim));
+  if (!asked.length) return 0;
   const seed = await loadSeed();
+  // The clock is nobody's own page: each member's reminder goes by the rules their page has (lib/ownerFirst.ts).
+  const as = <V>(id: string, fn: () => V): V => byTheirRules(id, isOwner(T.memberIndex(seed, s).byId.get(id) ?? null), fn);
+  const ids = asked.filter((id) => as(id, on));
+  if (!ids.length) return 0;
   await T.prepare(seed, s);
   /** What their chart says on the day it rings. */
-  const line = new Map(ids.map((id) => [id, lineFor(seed, s, id, nowMs)]));
+  const line = new Map(ids.map((id) => [id, as(id, () => lineFor(seed, s, id, nowMs))]));
   await T.mutate((d) => {
     for (const id of ids) {
       const aim = bookOf(d, id)?.aim;

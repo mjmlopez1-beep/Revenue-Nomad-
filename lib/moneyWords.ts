@@ -202,9 +202,11 @@ export function gapWords(g: GapFacts, today: string): string {
 
 export interface HeadFacts {
   today: string;
-  /** The proposals the headline names, by their short names, and the clients who must stay for it. */
+  /** The proposals the headline names, by their short names, and the clients who must renew for it. */
   deals: string[];
   stay: string[];
+  /** All of them pay month to month. */
+  rolling?: boolean;
   /** Where the goal is missed again after the headline's month. */
   gap: GapFacts | null;
   /** The goal's first month among the twelve. */
@@ -230,15 +232,17 @@ export function headWords(h: MoneyHead, x: HeadFacts): { title: string; line: st
   switch (h.k) {
     case "empty":
       if (!x.listed) return { title: START.title, line: null };
-      if (!x.paid) return { title: "Add what your clients pay you.", line: null };
+      if (!x.paid) return { title: "Add what you earn from your clients.", line: null };
       return { title: x.running ? "No pay is due in the next 12 months." : "Every contract on your list has ended.", line: null };
     case "at-goal":
       if (h.end) return { title: later ? `You are past your goal from ${m(later)} on.` : "You are past your goal all 12 months.", line: null };
       return { title: later ? `You are past your goal from ${m(later)} to ${m(h.to)}.` : `You are past your goal to the end of ${m(h.to)}.`, line: gap };
     case "goal-if": {
       const sign = x.deals.length > 2 ? `${countWord(x.deals.length)} deals sign` : x.deals.length ? `${list(x.deals)} ${x.deals.length === 1 ? "signs" : "sign"}` : "";
-      const stay = !x.stay.length ? "" : x.stay.length === 1 ? `${x.stay[0]} stays` : "your clients stay";
-      return { title: `You pass ${dollars(h.goal)} in ${m(h.month)} if ${[sign, stay].filter(Boolean).join(" and ") || "your clients stay"}.`, line: gap };
+      // Month to month there is nothing to renew: they keep paying.
+      const [one, more] = x.rolling ? ["keeps paying", "keep paying"] : ["renews", "renew"];
+      const stay = !x.stay.length ? "" : x.stay.length === 1 ? `${x.stay[0]} ${one}` : `your clients ${more}`;
+      return { title: `You pass ${dollars(h.goal)} in ${m(h.month)} if ${[sign, stay].filter(Boolean).join(" and ") || `your clients ${more}`}.`, line: gap };
     }
     case "short": {
       const by = `${h.gap.upTo ? "up to " : ""}${missing(h.gap.by)}`;
@@ -265,7 +269,7 @@ export const START = {
   type: { title: "Add your existing clients" },
   already: (n: number): string => `${group(n)} already on Merlin`,
   /** The list of names waiting for pay. */
-  list: "What does each client pay you?",
+  list: "What do you earn from each client?",
   add: "Client name or website",
   shared: "Shared on Merlin",
   won: (month: string, today: string): string => `You won this in ${monthWord(month, today)}`,
@@ -363,7 +367,7 @@ export const MOVE = {
     /** With a fee paid once beside it: "... for 6 months plus $4,500 once." */
     and: (line: string, once: number): string => `${line.replace(/\.$/, "")} plus ${dollars(once)} once.`,
     /** What is still missing, one question at a time. */
-    pay: (name: string): string => `What does ${said(name)} pay you?`,
+    pay: (name: string): string => `What do you earn from ${said(name)}?`,
     start: (name: string): string => `When does work start at ${said(name)}?`,
     end: (name: string): string => (name === LOCKED ? "When does this project end?" : `When does the ${said(name)} project end?`),
   },
@@ -441,7 +445,7 @@ export const CLIENT = {
   /** The same for someone in the past: they left, a project is done, or a contract ended by its own terms. */
   gone: (name: string, how: "left" | "project" | "ended"): string =>
     how === "left" ? `${open(name)} has left.` : how === "project" ? (name === LOCKED ? "This project is done." : `The ${said(name)} project is done.`) : name === LOCKED ? "This contract has ended." : `${apostrophe(open(name))} contract has ended.`,
-  addPay: (name: string): string => `Add what ${said(name)} pays you.`,
+  addPay: (name: string): string => `Add what you earn from ${said(name)}.`,
   /** How they pay, in the computer's table. */
   type: { share: "Commission", retainer: "Retainer", monthly: "Monthly", project: "Project", hourly: "Hourly", none: "No pay yet" },
   per: { once: "one time", hour: "an hour" },
@@ -489,7 +493,9 @@ export const ROW = {
   committed: "Committed",
   optOut: (day: string, today: string): string => `Can opt out until ${dayShort(day, today)}`,
   cut: (day: string, today: string): string => `Can cut hours until ${dayShort(day, today)}`,
-  ifStays: "If they stay",
+  ifRenews: "If they renew",
+  /** The same months of a client with no end day: there is nothing to renew. */
+  rolling: "Month to month",
   proposal: "Proposal out",
   newTerms: "New terms proposed",
   unsigned: "Said yes",
@@ -543,16 +549,53 @@ export const DRAFT = {
   kept: "Merlin doesn't keep your file.",
 };
 
+/** "Build it with Claude or ChatGPT": the member's own one looks for who pays them, asks what is missing, and saves drafts they check in the table. */
+export const BUILD = {
+  title: "Build it with Claude or ChatGPT",
+  line: "You check every row.",
+  go: "Build it for me",
+  head: "Let Claude or ChatGPT start your list.",
+  /** What the member says to it. */
+  say: "Help me add my active clients to Merlin. Look in my agreements, Google Drive and Granola for what I earn monthly from each, their start date, until when they are signed and their notice. Say where each came from. Ask me only what is missing. Save them as drafts in Merlin.",
+  /** On Earned. The member's own request: it names what they may have connected there. */
+  fill: (app: string): string => `Fill in with ${app}`,
+  fillSay: (year: number): string =>
+    `Fill in what I earned in ${year} on Merlin. Use what I have connected here, such as Google Drive and Granola, and the invoices and agreements in it. Send what each client paid me each month. Say where each amount came from. Leave out a month you can't find. Save them as drafts.`,
+  fillHead: (app: string): string => `Fill in with ${app}`,
+  amounts: (n: number): string => many(n, "suggested amount"),
+  /** Left on the page: only what can't be used in one tap. */
+  whose: (n: number): string => `${many(n, "suggested amount")} to match`,
+  differ: (n: number): string => `${many(n, "suggestion")} for a month you typed`,
+  suggested: "Suggested",
+  use: "Use these amounts",
+  useOne: (amount: string): string => `Use ${amount}`,
+  /** Matched to a row that has an amount for that month: both together. */
+  sum: (amount: string): string => `Make it ${amount}`,
+  match: "Add or match",
+  who: (name: string): string => `Who is ${name}?`,
+  waiting: (n: number, apps: readonly (string | undefined)[]): string => {
+    const from = [...new Set(apps.map((a) => a ?? "your app"))].join(" and ");
+    return `${many(n, "draft")} from ${from}`;
+  },
+  draft: "Draft",
+  keep: "Keep",
+  keepAll: (n: number): string => (n === 1 ? "Keep it" : n === 2 ? "Keep both" : `Keep all ${group(n)}`),
+  kept: (n: number): string => `${many(n, "client")} added.`,
+  remove: "Remove",
+  removeAll: "Remove all",
+  removed: (n: number): string => (n === 1 ? "Draft removed." : `${group(n)} drafts removed.`),
+};
+
 /* ---------- one agreement, line by line ---------- */
 
 /** The check card and "What is on file" print these. */
 export const FORM: Record<TermField, string> = {
   kind: "How they pay",
-  amount: "Pays you",
+  amount: "Earned monthly",
   hours: "Hours in a usual month",
   minHours: "Fewest hours they pay for",
   every: "Billed",
-  start: "Starts",
+  start: "Start date",
   until: "Locked in until",
   months: "How long",
   then: "After that",
@@ -574,7 +617,7 @@ export const FORM: Record<TermField, string> = {
   cut: "Can cut the hours",
   note: "To remember",
 };
-export const FORM_MORE = { projectEnds: "Project ends", started: "Started", notSigned: "Not yet", hours: "Hours", onlyShare: "Pays you" };
+export const FORM_MORE = { projectEnds: "Project ends", notSigned: "Not yet", hours: "Hours" };
 /** "10% of revenue, about $1,200 a month". */
 export const shareWords = (t: Pick<BookTerm, "share" | "shareCents">): string => `${t.share ?? "On top"}${t.shareCents ? ` (about ${dollars(t.shareCents)} a month)` : ""}`;
 /** "$4,000 on March 1, 2027". */
@@ -582,6 +625,11 @@ export const paymentWords = (p: { on: string; cents: number }, today: string): s
 /** "$3,000, then full months from March 24". */
 export const firstWords = (f: NonNullable<BookTerm["first"]>, today: string): string => `${dollars(f.cents)}${f.full ? ` until full months start on ${dayLong(f.full, today)}` : ""}`;
 export const cutWords = (days: number): string => (days ? `With ${noticeOf(days)}` : "Any day");
+/** Under "Earned monthly" an amount needs no "a month". An hour's rate, a quarter's pay and a project's price keep their own words. */
+export const monthlyPay = (pays: string): string => pays.replace(/ a month\b/g, "");
+/** The line of an agreement's pay: "Earned monthly" is true only of pay by the month. */
+export const payLine = (t: { kind?: PayKind; every?: number | null }, pays: string): { label: string; value: string } =>
+  t.kind === "project" ? { label: "Project fee", value: pays } : t.kind === "hourly" ? { label: "Hourly rate", value: pays } : (t.every ?? 1) > 1 ? { label: "Retainer", value: pays } : { label: FORM.amount, value: monthlyPay(pays) };
 export const noticeWords = (t: Pick<BookTerm, "notice" | "unsure">): string => (t.unsure?.includes("notice") ? "Not sure" : t.notice ? daysWord(t.notice) : "None");
 export const earlyWords = (t: Pick<BookTerm, "early" | "earlyFrom" | "optOut" | "unsure">, today: string): string =>
   t.optOut ? `Once by ${dayLong(t.optOut, today)}` :
@@ -847,6 +895,9 @@ export const SAY = {
   payer: (name: string): string => `${open(name)} is added.`,
   payerOff: (name: string): string => `${open(name)} is removed.`,
   draftOff: "Draft removed.",
+  heardUsed: (n: number): string => `${many(n, "amount")} added.`,
+  heardOff: (n: number): string => (n === 1 ? "Suggestion removed." : `${group(n)} suggestions removed.`),
+  heardFor: (name: string): string => `Matched to ${name}.`,
   signed: (name: string, pays?: string | null): string => `${open(name)} is signed${pays ? ` at ${pays}` : ""}.`,
   saidYes: (name: string): string => `${open(name)} said yes.`,
   later: (day: string, today: string): string => `Back on your list ${dayLong(day, today)}.`,
@@ -865,7 +916,7 @@ export const SAY = {
 export const NO = {
   name: "Type the client's name or website.",
   nameLong: `Type a shorter name, up to ${MONEY_LIMITS.name} letters.`,
-  amount: (name: string | null): string => (name ? `Type what ${said(name)} pays you, like $8,500.` : "Type the amount, like $8,500."),
+  amount: (name: string | null): string => (name ? `Type what you earn from ${said(name)}, like $8,500.` : "Type the amount, like $8,500."),
   /** An hour's or a day's price typed where they pay by the month, the quarter or the year. */
   each: (name: string | null, every: number): string => `Type ${name ? `what ${said(name)} pays` : "the amount"} ${everyWord(every)}, like ${dollars(850_000 * every)}.`,
   project: "Type what the whole project pays, like $15,000.",
@@ -920,7 +971,7 @@ export const NO = {
   deal: "That deal isn't open anymore.",
   signedAlready: (name: string): string => `${open(name)} signed already. Move the deal in Pipeline to change that.`,
   draft: "That draft is gone. Upload the file again.",
-  noPay: (name: string): string => `Add what ${said(name)} pays you first.`,
+  noPay: (name: string): string => `Add what you earn from ${said(name)} first.`,
   other: (name: string): string => `${open(name)} is on your list already. Open it to change what they pay.`,
   priceFrom: "Pick the month the new price starts.",
   priceProject: "A project has one price. Change it on the agreement.",
@@ -931,6 +982,7 @@ export const NO = {
   earned: "Type an amount, like $6,000.",
   earnedAhead: "That month has not started yet.",
   payer: "That row is not there anymore.",
+  heard: "That suggestion is not there anymore.",
   goalStep: "Pick a later month for the raise.",
   later: "Pick a day from tomorrow on, up to a year ahead.",
   card: "That card is gone already.",

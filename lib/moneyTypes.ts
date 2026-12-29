@@ -74,6 +74,23 @@ export interface Payer {
   name: string;
   site?: string;
 }
+/**
+ * What a client paid in a month, as the member's own Claude or ChatGPT sent it (lib/moneyHeard.ts). In no number until the member
+ * uses it. `source`: where it came from, in the app's words. `row`: the client it is for, when the member picked one.
+ */
+export interface ToldAmount {
+  id: string;
+  at: string;
+  app?: string;
+  name: string;
+  site?: string;
+  row?: string;
+  month: string;
+  cents: number;
+  source: string;
+}
+/** All that waits for one month of one row, as its cell shows it (lib/moneyHeard.ts cellOf). `sum`: the member matched it to a row that has an amount for that month, and this is both together. */
+export type HeardCell = ToldAmount & { ids: string[]; sum?: number };
 export interface BookClient {
   id: string;
   name: string;
@@ -122,6 +139,8 @@ export interface MoneyBook {
   got?: Record<string, number>;
   /** Who paid this year and is no client: a row on Earned, and in nothing else. */
   payers?: Payer[];
+  /** Amounts for Earned from Claude or ChatGPT, not used yet. Dropped after 14 days. */
+  heard?: ToldAmount[];
   /** The last taps, for Undo (10 minutes each) and so a tap sent twice is done once. Never shown. */
   taps?: MoneyTap[];
   /** The keys of a day's taps, with no words in them: a request that comes again later is still one. Newest last. */
@@ -249,6 +268,8 @@ export interface MoneySource {
   /** MoneyBook.got and MoneyBook.payers. */
   got?: Record<string, number>;
   payers?: Payer[];
+  /** Only with RN_MONEY_BUILD=1: MoneyBook.heard. */
+  heard?: ToldAmount[];
   goal: GoalStep[];
   /** Clients with no pay yet that are not on the list: the member's own current seats, and won deals. */
   suggestions: Suggestion[];
@@ -256,6 +277,8 @@ export interface MoneySource {
   drafts: SowDraft[];
   /** Only with RN_MONEY_SOW=1. Made by lib/moneySow/reads.ts sowState. */
   sow?: SowState;
+  /** Only with RN_MONEY_BUILD=1: "Build it with Claude or ChatGPT". */
+  build?: true;
 }
 
 /* ---------- POST /api/money ---------- */
@@ -356,6 +379,11 @@ export type MoneyOp =
   /** "+ Add client" on Earned: a row of its own for someone who is no client. Someone on the list already is that row (`id` in the answer). */
   | { op: "addPayer"; name?: string; site?: string; company?: string }
   | { op: "removePayer"; id: string }
+  /** Amounts from Claude or ChatGPT (ToldAmount.id) that count from now on, as typed. `over`: also in a month the member typed. */
+  | { op: "useHeard"; ids: string[]; over?: true }
+  | { op: "dropHeard"; ids: string[] }
+  /** Amounts for a name that is not on the page: whose they are. `row`: a client, a Payer or "other". */
+  | { op: "matchHeard"; ids: string[]; row: string }
   /** Take back a tap: `undo` from its answer, for 10 minutes. */
   | { op: "undo"; id: string };
 
@@ -433,6 +461,10 @@ export interface EarnedRow {
   said: (number | null)[];
   typed: (number | null)[];
   cents: number;
+  /** Amounts from Claude or ChatGPT to check, January first: in no sum. Only when the row has one. */
+  heard?: (HeardCell | null)[];
+  /** A name from Claude or ChatGPT that is on no list: nothing but `heard`. */
+  unknown?: true;
 }
 /** One year of the Earned page. `upTo`: how many of its months have begun. `other`: an amount typed for the year before each month had its own. `cents`: all of it. */
 export interface EarnedYear {
@@ -441,6 +473,8 @@ export interface EarnedYear {
   upTo: number;
   other: number;
   rows: EarnedRow[];
+  /** Amounts from Claude or ChatGPT to check. `words`: "7 suggested amounts". `use`: the ones one tap takes. */
+  heard?: { words: string; app: string | null; use: string[]; all: string[] };
 }
 export interface MoneyPage {
   /** The member's own day. */
@@ -455,7 +489,7 @@ export interface MoneyPage {
     /** "Pay you add here stays with you." */
     private: string;
     /** The doors that are open: reading a file (RN_MONEY_SOW), and Claude or ChatGPT. */
-    ways: { sow: boolean; app: boolean };
+    ways: { sow: boolean; app: boolean; /** RN_MONEY_BUILD: Claude or ChatGPT asks who pays them, and saves drafts. */ build?: true };
   };
   /** The one headline and the one line under it, the same on a phone and a computer. `gap`: the month that line is about. */
   head: { k: MoneyHead["k"]; title: string; line: string | null; gap: string | null };
@@ -507,6 +541,8 @@ export interface MoneyPage {
   /** Waiting to be checked, whole, as lib/moneySow/ made them (14 days), nothing internal in them. "3 clients are ready to check." */
   drafts: SowDraft[];
   draftsWords: string | null;
+  /** RN_MONEY_BUILD: what the member told their Claude or ChatGPT, to check in the table of clients. In no number until it is kept. */
+  told?: { drafts: SowDraft[]; words: string };
   /** Only with RN_MONEY_SOW=1: whether reading was agreed to, and how many are left this month. */
   sow?: SowState;
   /** What all of this was worked out from: moneyPage(source) makes the same page again. */
@@ -547,7 +583,7 @@ export interface RowView {
   sum: number;
   committed: number;
   once: number;
-  /** Under the name in a month's list: when that month is committed ("Committed to Mar 31"), a forecast the cell itself says nothing of ("If they stay", "Proposal out") or a project ("Project, not in the totals"). */
+  /** Under the name in a month's list: when that month is committed ("Committed to Mar 31"), a forecast the cell itself says nothing of ("If they renew", "Month to month", "Proposal out") or a project ("Project, not in the totals"). */
   lines: { committed: string; forecast: string; once: string };
   /** Under the name in the list by client: "$25,500 committed", "Nothing committed yet", "One-time project, signed". */
   line: string;
@@ -557,6 +593,8 @@ export interface RowView {
   marks: { day: string; text: string }[];
   /** A proposal to a client on the list: what counts is what it brings on top of what they pay now ("$850 more a month if they sign"). */
   more?: true;
+  /** Every agreement of theirs is month to month: there is nothing to renew. */
+  rolling?: true;
 }
 
 export type MoveKind =
@@ -822,6 +860,12 @@ export interface SowDraft {
   clientId?: string;
   /** What was read and checked; whole once every question is answered. */
   term: Partial<BookTerm>;
+  /**
+   * The member said it to their Claude or ChatGPT (draft_my_clients, lib/moneyBuild.ts): no paper, and no questions. What they did
+   * not say is an empty box beside the others, and it can be kept without a price. `monthly`: they said month to month. `source`: where
+   * it came from ("Agreement, March 2026"). It goes with the draft: kept or removed, nothing on file has it.
+   */
+  told?: { monthly?: true; source?: string };
   /** A one-time fee beside the retainer in the same file ("$12,000 in month 1, then $7,000 a month"). */
   also?: Partial<BookTerm>;
   /** The parts that count from the first day, while that day is itself a question ("12 months from signing"). finishDraft turns them into days. */

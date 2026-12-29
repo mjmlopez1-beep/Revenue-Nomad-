@@ -17,7 +17,8 @@
  */
 import { driveOf } from "../gdrive/types";
 import { createHash, randomBytes, timingSafeEqual } from "crypto";
-import { ActionError, loadSeed, loadState, memberByToken, perform, tableInternals as T, MOVE_NOT_IN, type Member, type Seed, type State } from "../table";
+import { ownerRules } from "../ownerFirst";
+import { ActionError, loadSeed, loadState, memberByToken, memberForToken, perform, tableInternals as T, MOVE_NOT_IN, type Member, type Seed, type State } from "../table";
 import type { Action } from "../tableTypes";
 import { Handoffs, claimsOn, once } from "../db/claims";
 import { clientFor, googleConfigured, redirectUri, SCOPE_GMAIL, bases } from "../google/config";
@@ -645,12 +646,14 @@ async function repliedSince(s: State, memberId: string, it: OutboxItem, mine: Se
 async function applyEffect(token: string, it: OutboxItem) {
   const e = it.effect;
   if (!e) return;
+  // A note that goes at its time counts on the deal as one sent from the member's own Pipeline (lib/ownerFirst.ts).
+  const own = async (a: Action) => ((me) => (me ? ownerRules(me, () => perform(token, a)) : perform(token, a)))(await memberForToken(token));
   try {
-    await perform(token, e as Action);
+    await (e.type.startsWith("pipeline.") ? own(e as Action) : perform(token, e as Action));
   } catch (err) {
     // A move that left the Crystal Ball since: the note still went, so the company goes into the pipeline as a note used at a record.
     if (e.type === "move" && err instanceof ActionError && err.message === MOVE_NOT_IN) {
-      await perform(token, { type: "pipeline.sent", companyId: e.id, channel: e.channel ?? "email", to: e.to, from: "record", intro: e.intro } as Action).catch(() => {});
+      await own({ type: "pipeline.sent", companyId: e.id, channel: e.channel ?? "email", to: e.to, from: "record", intro: e.intro } as Action).catch(() => {});
     }
   }
 }

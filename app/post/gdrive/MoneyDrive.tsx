@@ -199,7 +199,7 @@ function DriveDraft({ d }: { d: SowDraft }) {
             <Pick label={`Notice ${name} gives to opt out`} value={now.notice} empty="Pick notice" items={now.notice && !NOTICE.some((n) => n.k === now.notice) ? [{ k: now.notice, t: `${now.notice} days` }, ...NOTICE] : NOTICE} set={(k) => set({ notice: k })} />
           </td>
           <td data-l="Start date">
-            <Pick label={`Start date with ${name}`} value={now.since} empty="Pick a month" items={sinces(page.today, now.since)} set={(k) => set({ since: k })} />
+            <Pick label={`Start date for ${name}`} value={now.since} empty="Pick a month" items={sinces(page.today, now.since)} set={(k) => set({ since: k })} />
           </td>
         </>
       ) : (

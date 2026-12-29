@@ -255,7 +255,7 @@ export function changesOf(page: MoneyPage): Change[] {
   if (outNow) out.push({ key: `out:${outNow.id}`, k: "out", face: outNow.face, client: outNow.id, deal: null, line: `Can opt out until ${outNow.optOut!.words}`, button: outNow.next, move: moves.find((m) => m.client === outNow.id) ?? null });
   if (share && share.pct >= MOST * 100 && sharesOf(page).length > 1 && share.id !== outNow?.id) {
     const c = page.clients.find((x) => x.id === share.id)!;
-    out.push({ key: `share:${c.id}`, k: "share", face: c.face, client: c.id, deal: null, line: `${share.pct}% of what clients pay you`, button: c.next, move: moves.find((m) => m.client === c.id) ?? null });
+    out.push({ key: `share:${c.id}`, k: "share", face: c.face, client: c.id, deal: null, line: `${share.pct}% of what you earn monthly`, button: c.next, move: moves.find((m) => m.client === c.id) ?? null });
   }
   // Then whatever else waits for the member, one line for one company.
   for (const m of moves) {

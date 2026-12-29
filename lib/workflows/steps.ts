@@ -13,6 +13,7 @@
  */
 import { decidesFor, sizeOnFile } from "../decidesTitle";
 import { randomBytes } from "node:crypto";
+import { ownerRules } from "../ownerFirst";
 import { ActionError, perform, tableInternals as T, type Member, type Seed, type State } from "../table";
 import type { Action } from "../tableTypes";
 import { STEPS, type WfStepKey, type WfTrigger } from "./types";
@@ -157,7 +158,7 @@ export async function companyOpen(m: Member, companyId: string): Promise<{ open:
 /** Add to my targets: the app's pipeline.add. */
 export async function stepPipe(m: Member, companyPub: string): Promise<{ ok: boolean; note: string }> {
   try {
-    const r = await perform(m.token, { type: "pipeline.add", companyIds: [companyPub] } as Action);
+    const r = await ownerRules(m, () => perform(m.token, { type: "pipeline.add", companyIds: [companyPub] } as Action));
     return { ok: true, note: r.message || "Added to your targets." };
   } catch (e) {
     if (e instanceof ActionError) return { ok: false, note: e.message };

@@ -25,7 +25,7 @@ export { AppProblem };
 const onList = (b: MoneyBook | undefined, d: AppDraft): boolean =>
   !!b?.clients.some((c) => sameClient(c.name, d.name) && (d.term.cents === undefined || c.terms.some((t) => t.cents === d.term.cents && (!d.term.start || t.start === d.term.start) && (!d.term.until || t.until === d.term.until))));
 /** Claude and ChatGPT by name. The name any other app registered under is its own word, so it is never shown. */
-const appWord = (raw: string | undefined): string => (/chatgpt|openai/i.test(raw ?? "") ? "ChatGPT" : /claude|anthropic/i.test(raw ?? "") ? "Claude" : "your app");
+export const appWord = (raw: string | undefined): string => (/chatgpt|openai/i.test(raw ?? "") ? "ChatGPT" : /claude|anthropic/i.test(raw ?? "") ? "Claude" : "your app");
 
 /** add_my_clients: saves the drafts for the signed-in member, and says what was read, what is left to ask and what was left out. */
 export async function clientsFromApp(me: Member, app: string | undefined, raw: unknown, nowMs = Date.now()): Promise<Record<string, unknown>> {

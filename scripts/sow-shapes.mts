@@ -16,7 +16,9 @@ const USUAL: Record<string, string> = {
   signed: "Yes, signed / Said yes, not signed",
 };
 type Read = Pick<SowDraft, "name" | "rows" | "asks">;
-export const cardOf = (d: Read): string => [`client: ${d.name ?? "?"}`, ...d.rows.map((r) => `${r.k}: ${r.value}`)].join(" | ");
+/** "Earned monthly: $8,500" is $8,500 a month: the line's name is checked with its amount. */
+export const paidAs = (r: { label?: string; value: string }): string => (r.label === "Earned monthly" ? `${r.value} a month` : r.value);
+export const cardOf = (d: Read): string => [`client: ${d.name ?? "?"}`, ...d.rows.map((r) => `${r.k}: ${paidAs(r)}`)].join(" | ");
 export const questionsOf = (d: Read): string =>
   d.asks
     .map((a) => {
