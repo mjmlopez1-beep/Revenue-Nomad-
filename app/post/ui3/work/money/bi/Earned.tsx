@@ -11,7 +11,7 @@ import { BUILD } from "@/lib/moneyWords";
 import { usd } from "../chart";
 import { useMo } from "../nav";
 import { Back, ClientField, Logo } from "../parts";
-import { NAMES } from "./Build";
+import { NAMES, logoOf } from "./Build";
 import { Btn } from "./Home";
 import { Pick } from "./Setup";
 
@@ -112,7 +112,7 @@ export function Earned() {
       </header>
       {e.heard && (
         <section className="bi-ask told" data-heard={e.heard.all.length}>
-          {e.heard.app && Object.values(NAMES).includes(e.heard.app as "Claude") && <img src={`/brands/${e.heard.app.toLowerCase()}.png`} alt="" />}
+          {logoOf(e.heard.app) && <img src={logoOf(e.heard.app)!} alt="" />}
           <h2>{e.heard.words}</h2>
           <button type="button" className="bi-lk" onClick={() => drop(e.heard!.all)}>
             {BUILD.removeAll}

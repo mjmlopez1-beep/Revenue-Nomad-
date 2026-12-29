@@ -47,6 +47,8 @@ export function BuildCard({ go }: { go: () => void }) {
 
 type Now = { claude: boolean; chatgpt: boolean; drafts: number; words: string | null; amounts: string | null };
 export const NAMES = { claude: "Claude", chatgpt: "ChatGPT" } as const;
+/** The logo of the app that sent something, when Merlin knows which it was. */
+export const logoOf = (app: string | null): string | null => ((k) => (k ? `/brands/${k}.png` : null))((["claude", "chatgpt"] as const).find((k) => NAMES[k] === app));
 const ASK_MS = 5_000;
 /** Which one is connected and what it saved so far, asked while the page is looked at: the member is in Claude or ChatGPT meanwhile. */
 function useBuild(): Now | null {

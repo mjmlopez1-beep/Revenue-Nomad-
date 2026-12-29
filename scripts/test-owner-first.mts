@@ -274,7 +274,7 @@ try {
   is("on: everyone", await three(MEMBER.token), [true, true, true, 200, 200]);
   // Where the owner's rules may start: these files and no other. A new one is a decision, not an accident.
   const files = (d: string): string[] => readdirSync(path.join(ROOT, d), { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? files(`${d}/${f.name}`) : /\.tsx?$/.test(f.name) ? [`${d}/${f.name}`] : []));
-  is("the owner's rules start in five places only", [...files("app"), ...files("lib")].filter((f) => f !== "lib/ownerFirst.ts" && /\b(asOwner|ownerPage|ownerRules)\(/.test(readFileSync(path.join(ROOT, f), "utf8"))).sort(), ["app/api/money/aim/route.ts", "app/api/money/route.ts", "app/api/table/route.ts", "lib/pipelineActions.ts", "lib/table.ts"]);
+  is("the owner's rules start in seven places only", [...files("app"), ...files("lib")].filter((f) => f !== "lib/ownerFirst.ts" && /\b(asOwner|ownerPage|ownerRules)\(/.test(readFileSync(path.join(ROOT, f), "utf8"))).sort(), ["app/api/money/aim/route.ts", "app/api/money/build/route.ts", "app/api/money/route.ts", "app/api/table/route.ts", "lib/moneyBuild.ts", "lib/pipelineActions.ts", "lib/table.ts"]);
 
   /* ---------- 3 ---------- */
   say("\nAt the same moment");
