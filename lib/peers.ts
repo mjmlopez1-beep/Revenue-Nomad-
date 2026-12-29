@@ -36,7 +36,7 @@ import { leadLandingOn } from "./landing";
 import { askOf, asksBy, asksTo, withJoinEmail } from "./growCore";
 import { ActionError, inviteCode, fractionalInternals as F, isAdmin, carriedAcross, committedVersion, isCommittedState, loadSeed, loadState, memberByToken, normName, tableInternals as T, type Member, type Seed, type State } from "./table";
 import { HIDDEN_COMPANY, REFERRAL_BONUS, functionOf } from "./tableFields";
-import { baseSteps, fractionalRecords, recordSteps } from "./fractionals";
+import { baseSteps, clientsWithout, fractionalRecords, recordSteps } from "./fractionals";
 import { runSync, STEP_EVERY, type Steps } from "./stepping";
 import { handBack, runSliced } from "./radar/steps";
 import { timed } from "./slow";
@@ -568,12 +568,13 @@ function* viewSteps(seed: Seed, s: State, me: Member, nowMs: number, cut?: Uncle
     const rec = byMember.get(T.pubId(m.id));
     const ball = ballCut && rec?.ball ? new Set(rec.seats.map((q) => q.co).filter((id) => ballCut.has(id))).size : rec?.ball?.n ?? 0;
     const overlap = overlapOf(shape, x.shapeOf(m.id));
-    const score = ball * 4 + (rec?.fits ? 3 : 0) + overlap + (rec?.now ? 1 : 0) + (x.related(m.id) ? 1 : 0);
+    const serves = rec && (cut ? clientsWithout(seed, s, me, rec, cut.companies) : { line: rec.clients?.line ?? "", fits: !!rec.fits });
+    const score = ball * 4 + (serves?.fits ? 3 : 0) + overlap + (rec?.now ? 1 : 0) + (x.related(m.id) ? 1 : 0);
     const card = peerCard(x, m.id, rec, undefined, cut);
     card.why = ball
       ? `Serves ${ball} ${ball === 1 ? "company" : "companies"} in your Crystal Ball`
-      : rec?.fits || overlap
-        ? `Works with clients like yours${rec?.clients?.line ? `: ${rec.clients.line}` : ""}`
+      : serves?.fits || overlap
+        ? `Works with clients like yours${serves?.line ? `: ${serves.line}` : ""}`
         : fn
           ? `A ${fn} fractional`
           : "A fractional on Merlin";

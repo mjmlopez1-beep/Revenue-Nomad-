@@ -76,6 +76,8 @@ const SEATS = [
   { id: "s_kes", companyId: "c_kes", fields: { source: "Published engagement", role: "Fractional CMO", function: "Marketing", type: "Fractional", operator: "Renee Oduya", start: "2026-06", status: "Active" } },
   // The member's own seat, and their words: a posting board's name in it is theirs to keep.
   { id: "s_nor", companyId: "c_nor", fields: { source: "Published engagement", role: "Fractional Sales Leader", function: "Sales", type: "Fractional", operator: "Marcus Bell", start: "2024-02", end: "2025-04", status: "Ended" } },
+  // A peer whose only client is Larkfield, whose size came from a listing ChatGPT is not given.
+  { id: "s_lar", companyId: "c_lar", fields: { source: "Published engagement", role: "Fractional CMO", function: "Marketing", type: "Fractional", operator: "Dana Whitfield", start: "2024-01", end: "2025-01", status: "Ended" } },
 ];
 const CONTACTS = COS.map(([id]) => ({ id: `p_${id}`, companyId: id, ...(id === "c_ald" ? { engagementId: "s_ald" } : {}), fields: { name: "Vera Tran", title: "CEO", source: "Published engagement", ...(id === "c_ald" ? { relationship: "Reported to" } : {}) } }));
 /** Companies where the member knows nobody themselves: at Alderbrook somebody in a seat there stands in between; Larkfield stays locked without a plan. */
@@ -119,7 +121,7 @@ function world(dir: string, without: boolean, plan: Plan) {
       members: [
         { id: "m1", name: "Marcus Bell", email: "marcus@example.com", title: "Fractional CRO", token: "tok-marcus" },
         { id: "m2", name: "Renee Oduya", email: "renee@example.com", title: "Fractional CMO", token: "tok-renee" },
-        { id: "m9", name: "Dana Whitfield", email: "dana@example.com", title: "Founder", token: "tok-dana" },
+        { id: "m9", name: "Dana Whitfield", email: "dana@example.com", title: "Fractional CMO", token: "tok-dana" },
       ],
       companies: COS.map(([id, name, more]) => ({ id, fields: { name, website: site(id), industry: "SaaS", employees: "51-200", revenue: "$5M–$20M", hq: "Austin, Texas, United States", ...more } })),
       engagements,
@@ -133,7 +135,7 @@ function world(dir: string, without: boolean, plan: Plan) {
       ledger: [],
       // What the listing said about its company.
       values: without ? {} : { "c_lar.employees": { value: "501-1000", by: "scan", at: iso(3), status: "live" }, "c_lar.about": { value: "Quillmark is what Larkfield Energy sells to 40 utilities in Texas.", by: "scan", at: iso(3), status: "live" } },
-      unlocks: {}, verifications: {}, seen: {}, billing: { members: plan === "Pro" ? { m1: { trialStartedAt: iso(40), trialEndsAt: iso(19), proUntil: new Date(NOW + 20 * DAY).toISOString(), interval: "month", paidSince: iso(19), subscriptionId: "sub_made_up" } } : { m1: { trialStartedAt: iso(2), trialEndsAt: new Date(NOW + 19 * DAY).toISOString() } } },
+      unlocks: {}, verifications: {}, seen: { m9: iso(1) }, billing: { members: plan === "Pro" ? { m1: { trialStartedAt: iso(40), trialEndsAt: iso(19), proUntil: new Date(NOW + 20 * DAY).toISOString(), interval: "month", paidSince: iso(19), subscriptionId: "sub_made_up" } } : { m1: { trialStartedAt: iso(2), trialEndsAt: new Date(NOW + 19 * DAY).toISOString() } } },
       profiles: { m1: { function: "Sales", icp: { industries: ["SaaS", "Health Care"], employees: [], revenue: [], countries: [] } }, m2: { function: "Marketing" } },
       follows: { m1: ["c_ald", "c_bir", "c_lar", "c_nor"] },
       scan: { lastRunAt: iso(0.2), lastOkAt: iso(0.2), sources: [], roles: tracks },
@@ -183,7 +185,7 @@ function world(dir: string, without: boolean, plan: Plan) {
 
 /* ---------- one world, asked as one process (a child of this script) ---------- */
 async function child(dir: string, seed: string, out: string) {
-  Object.assign(process.env, { RN_DATA_DIR: dir, RN_INTEL_SEED: seed, RN_ADMIN_EMAILS: "dana@example.com", RN_LOGO_LOOKUP: "off", RN_ID_SECRET: "test-id-secret-not-real", RN_PATHS: "1", RN_GOOGLE: "1", RN_MCP_OPENAI_UNLOCK: "1", NODE_ENV: "test" });
+  Object.assign(process.env, { RN_DATA_DIR: dir, RN_INTEL_SEED: seed, RN_ADMIN_EMAILS: "team@example.com", RN_LOGO_LOOKUP: "off", RN_ID_SECRET: "test-id-secret-not-real", RN_PATHS: "1", RN_GOOGLE: "1", RN_MCP_OPENAI_UNLOCK: "1", NODE_ENV: "test" });
   if (process.env.CLEARED_PLAN !== "No plans")
     Object.assign(process.env, { RN_BILLING: "1", STRIPE_SECRET_KEY: "sk_test_made_up", STRIPE_WEBHOOK_SECRET: "whsec_made_up", STRIPE_PRICE_MONTH: "a", STRIPE_PRICE_YEAR: "b", STRIPE_PRICE_CLOSE_MONTH: "c", STRIPE_PRICE_CLOSE_YEAR: "d", STRIPE_PRICE_TOPUP: "e", STRIPE_PRICE_AIPACK: "f" });
   for (const k of ["RESEND_API_KEY", "RN_EMAIL_FROM", "RN_REQUIRE_SEED", "RN_BACKUP_S3_ENDPOINT", "RN_ABOUT", "RN_SCAN", "DATABASE_URL"]) delete process.env[k];
@@ -279,7 +281,7 @@ async function child(dir: string, seed: string, out: string) {
 }
 
 /* ---------- roles that move between boards, through the scan itself ---------- */
-interface Scanned { made: Record<string, { title: string; rate: string | null; ever: string[] | null; links: string[]; gpt: boolean; claude: boolean } | null> }
+interface Scanned { made: Record<string, { title: string; rate: string | null; ever: string[] | null; links: string[]; gpt: boolean; claude: boolean } | null>; looks: number[]; closedBy: string | null }
 const SCANNED = ["Alderbrook Labs", "Birchwell Software", "Coppervale Health", "Harborline Data", "Juniper Field", "Kestrel Bio", "Millbrook AI", "Norwood Dental"] as const;
 async function scanChild(dir: string, seed: string, out: string) {
   Object.assign(process.env, { RN_DATA_DIR: dir, RN_INTEL_SEED: seed, RN_LOGO_LOOKUP: "off", RN_ID_SECRET: "test-id-secret-not-real", NODE_ENV: "test" });
@@ -343,7 +345,11 @@ async function scanChild(dir: string, seed: string, out: string) {
       return [name, { title: T.live(e, s, "role"), rate: T.live(e, s, "rate"), ever: r.everListed ?? null, links: [r.url, ...(r.urls ?? [])], gpt: gpt.has(id) && !u.pubs.has(id), claude: claude.has(id) }];
     }),
   );
-  writeFileSync(out, JSON.stringify({ made }));
+  // Alderbrook's page on its own feed is down on two days. The first board still shows its copy.
+  const look = (days: number) => t.checkOpenPostings({ now: iso(days), fetch: async (url: string) => (url.includes("alderbrook") && !url.includes("fractionaljobs.io") ? { status: 404, url, text: "" } : { status: 200, url, text: "<p>Apply now</p>" }) });
+  const looks = [(await look(0.9)).closed, (await look(-0.2)).closed];
+  const track = Object.values((await t.loadState()).scan.roles).find((r) => made["Alderbrook Labs"] && r.companyId === "c_ald");
+  writeFileSync(out, JSON.stringify({ made, looks, closedBy: track?.closedBy ?? null }));
 }
 
 /* ---------- the checks ---------- */
@@ -429,13 +435,14 @@ function moving() {
     writeFileSync(seed, JSON.stringify({ builtAt: iso(30), members: [{ id: "m1", name: "Marcus Bell", email: "marcus@example.com", token: "tok-marcus" }, { id: "m2", name: "Renee Oduya", email: "renee@example.com", token: "tok-renee" }], companies: COS.map(([id, name]) => ({ id, fields: { name, website: site(id), industry: "SaaS" } })), engagements: [], contacts: [] }));
     const r = spawnSync("npx", ["tsx", fileURLToPath(import.meta.url), "--scan", dir, seed, out], { encoding: "utf8", env: { ...process.env, CLEARED_NOW: String(NOW) }, timeout: 280_000 });
     if (r.status !== 0) throw new Error(`the scans could not be read: ${(r.stderr || r.stdout || String(r.error)).slice(-2000)}`);
-    const { made } = JSON.parse(readFileSync(out, "utf8")) as Scanned;
+    const { made, looks, closedBy } = JSON.parse(readFileSync(out, "utf8")) as Scanned;
     const [ald, bir, cop, har, jun, kes, mil, nor] = SCANNED.map((n) => made[n]);
     const hid = (what: string, x: Scanned["made"][string]) => check(`${what}: on file and told to Claude, never to ChatGPT`, !!x && x.claude && !x.gpt, x);
     hid("first on a board that is not cleared, now on the company's own feed", ald);
-    check("  its title and rate are still the first board's, and that board and its link are kept", !!ald && /Quillmark/.test(ald.title) && /9,123/.test(ald.rate ?? "") && !!ald.ever?.includes("fractionaljobs") && !!ald.ever.includes("careers:greenhouse") && ald.links.some((l) => l.includes("fractionaljobs.io")) && ald.links[0].includes("greenhouse.io"), ald);
+    check("  its title and rate are still the first board's, and that board is kept, but not its link, which the daily check would wait for", !!ald && /Quillmark/.test(ald.title) && /9,123/.test(ald.rate ?? "") && !!ald.ever?.includes("fractionaljobs") && !!ald.ever.includes("careers:greenhouse") && !ald.links.some((l) => l.includes("fractionaljobs.io")) && ald.links[0].includes("greenhouse.io"), ald);
+    check("  it closes on the second day its own page is down, whatever the first board still shows", looks.join() === "0,1" && closedBy === "posting-closed", [looks, closedBy]);
     hid("listed twice in one scan, the second time on a board that is not cleared", bir);
-    check("  where else it was listed is kept", !!bir?.ever?.includes("fractionaljobs") && bir.links.some((l) => l.includes("fractionaljobs.io")), bir);
+    check("  where else it was listed is kept", !!bir?.ever?.includes("fractionaljobs") && !bir.links.some((l) => l.includes("fractionaljobs.io")), bir);
     hid("two boards' copies joined, the rate from the one that is not cleared", cop);
     check("  both are kept, two scans later too", !!cop?.ever?.includes("remotive") && !!cop.ever.includes("remoteok"), cop);
     check("on cleared sources alone from the start: ChatGPT is told", !!har && har.claude && har.gpt && JSON.stringify([...(har.ever ?? [])].sort()) === '["careers:greenhouse","remoteok"]', har);
@@ -464,6 +471,8 @@ function read(plan: Plan) {
   for (const k of ["list_open_roles", "find_clients", "get_company, Alderbrook Labs", "prep_meeting, Alderbrook Labs", "todays_moves", "weekly_changes"]) check(`Claude is told of an uncleared role by ${k}`, seen.includes(k), seen);
 
   check("  and of a fact read from one", /501/.test(got.claude["get_company, Larkfield Energy"]), got.claude["get_company, Larkfield Energy"].slice(0, 500));
+  const peerWhy = (a: Answers) => JSON.stringify(JSON.parse(a.list_peers).peers_who_serve_your_kind_of_clients);
+  check("  and of the size in what a peer's clients are like", /501/.test(peerWhy(got.claude)) && /Dana/.test(peerWhy(got.chatgpt)) && !/501/.test(got.chatgpt.list_peers), [peerWhy(got.claude), peerWhy(got.chatgpt)]);
   // Somebody stands between the member and Alderbrook: its open role lifts the way in for Claude, and for nobody who isn't told of it.
   const wayIn = (a: Answers) => (JSON.parse(a["ways_in, Alderbrook Labs"]).routes as { way_in: string; people_in_between: string }[]).find((r) => /^1 person/.test(r.people_in_between))?.way_in;
   if (plan !== "Trial") {

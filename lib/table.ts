@@ -670,7 +670,8 @@ interface RoleTrack {
    * Every source that ever listed it, from the scan that found it on: none is ever taken off, since the title or rate on file
    * may be one's that lists it no longer. Absent on a role whose history isn't known in full (on file before this list was
    * kept, from the seed, or added by a member first): never begun later, and such a role is not given to ChatGPT
-   * (lib/scan/clearedOnFile.ts). On the server only: no page or answer names them.
+   * (lib/scan/clearedOnFile.ts). A board it left is kept here and not in `urls`: the posting check closes a role once every
+   * link in `urls` is down, and an old board's page can outlive the job. On the server only: no page or answer names them.
    */
   everListed?: string[];
   postedAt?: string | null;
@@ -18285,18 +18286,12 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
       if (k) {
         const r = roles[k];
         if (r.everListed) r.everListed = [...new Set([...r.everListed, ...listedBy(raw)])];
-        if (seen.has(k)) {
-          // The same role on two boards: the first one's word stands, and where else it was listed is kept.
-          const both = keepLinks([r.url, ...(r.urls ?? []), ...links]);
-          if (both.length > 1) r.urls = both;
-          continue;
-        }
+        if (seen.has(k)) continue; // the same role on two boards: where else it was listed is in everListed
         seen.add(k);
-        const oldUrl = r.url;
         r.lastSeen = now;
         r.source = source;
         if (url) r.url = url;
-        const all = keepLinks([r.url, oldUrl, ...(r.urls ?? []), ...links]);
+        const all = keepLinks([r.url, ...(r.urls ?? []), ...links]);
         if (all.length > 1) r.urls = all;
         for (const u of all) if (!keyOfUrl.has(urlKey(u))) keyOfUrl.set(urlKey(u), k);
         // The Job posting link moves to the company's own site or ATS when a listing gives one and the link on file is a board's.

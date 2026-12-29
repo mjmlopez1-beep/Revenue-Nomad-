@@ -53,7 +53,7 @@
               "description": "Find companies hiring now in one function",
               "prompt": "Use Merlin to find companies hiring a fractional marketing leader right now.",
               "tools_triggered": "find_clients",
-              "expected_behavior": "A ranked list of companies, each with a one-line reason and its open role. A company that is locked for this account is described by its industry, size and region, and is not named."
+              "expected_behavior": "A ranked list of companies, each with a one-line reason. A company with an open role on file shows that role. When few or none are hiring now, the rest are companies that hire fractionals, and each one says so. A company that is locked for this account is described by its industry, size and region, and is not named."
             },
             {
               "description": "Read rates for a function and company size",
