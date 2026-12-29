@@ -1,6 +1,7 @@
 /**
  * Checks of the nightly email search (lib/starter, mode "nightly", RN_STARTER_NIGHTLY): off by default, once a UTC day after
- * the read of leadership pages, the newest leaders first, then the older ones, then fractionals nobody tried; every rule of
+ * the read of leadership pages, the newest leaders first, then the older ones, then fractionals nobody tried, with a fifth of
+ * the night kept for them and what either side can't use the other's; every rule of
  * the starter emails kept; its credits held at a supplier that never answers, over a restart, in two processes, at midnight
  * and at the month's cap; never at once with an admin's run; counts only in the log and on the admin's card.
  *
@@ -22,6 +23,7 @@ const dir = child ? process.argv[3] : mkdtempSync(path.join(tmpdir(), "rn-nightl
 const DAY = 86_400_000;
 const KEY = Buffer.alloc(32, 7).toString("base64");
 const holderKey = (id: string) => `p_${createHmac("sha256", Buffer.from(KEY, "base64")).update(`person:${id}`).digest("hex").slice(0, 20)}`;
+const range = (a: number, b: number) => Array.from({ length: b - a }, (_, i) => a + i);
 const today = new Date().toISOString().slice(0, 10);
 const at = (time: string, days = 0) => new Date(Date.parse(`${today}T${time}:00Z`) + days * DAY);
 const NIGHT = at("06:20");
@@ -33,6 +35,11 @@ const FIRST = ["Vera", "Marcus", "Renee", "Dana", "Theo", "Quinn", "Ines", "Owen
 const LAST = ["Tranby", "Bellamy", "Odumah", "Whitlock", "Farrow", "Hollis", "Kestrin", "Marlowe", "Pemberly"];
 const ceo = (i: number) => `${FIRST[i % 10]} ${LAST[Math.floor(i / 10)]}`;
 const N = 90;
+/** Fractionals with a website of their own, beside the three below. */
+const F = 60;
+const FLAST = ["Ashdown", "Brackley", "Corwin", "Dunmore", "Elsworth", "Fenwick"];
+const frac = (i: number) => `${FIRST[i % 10]} ${FLAST[Math.floor(i / 10)]}`;
+const siteOf = (name: string) => `${name.toLowerCase().replace(" ", "")}.test`;
 const co = (id: string, site: string, hq = "Austin, TX") => ({ id, fields: { name: `Made Up ${id}`, website: site, hq, industry: "Software", employees: "51–200" } });
 const seat = (id: string, companyId: string, who: string) => ({
   id, companyId, holderKey: holderKey(id), holderFrom: "public profile",
@@ -48,9 +55,9 @@ if (!child) {
       companies: [
         ...Array.from({ length: N }, (_, i) => co(`n${i}`, `co${i}.test`)),
         co("ca", "caco.test", "San Diego, CA"), co("de", "deco.test", "Berlin, Germany"), co("rule", "ruleco.test"), co("off", "offco.test"), co("old", "oldco.test"),
-        co("s1", "sone.test"), co("s2", "stwo.test"), co("s3", "sthree.test"),
+        co("s1", "sone.test"), co("s2", "stwo.test"), co("s3", "sthree.test"), ...Array.from({ length: F }, (_, i) => co(`g${i}`, `gco${i}.test`)),
       ],
-      engagements: [seat("e1", "s1", "Nora Fielding"), seat("e2", "s2", "Hugo Lindqvist"), seat("e3", "s3", "Iris Calloway")],
+      engagements: [seat("e1", "s1", "Nora Fielding"), seat("e2", "s2", "Hugo Lindqvist"), seat("e3", "s3", "Iris Calloway"), ...Array.from({ length: F }, (_, i) => seat(`f${i}`, `g${i}`, frac(i)))],
       contacts: [
         contact("p_cal", "rule", "Cal Ferndale", { location: "Oakland, California" }),
         contact("p_abroad", "rule", "Ada Brightwell", { location: "London, United Kingdom" }),
@@ -58,7 +65,7 @@ if (!child) {
         contact("p_old", "old", "Olin Prescott"),
         contact("p_e2", "s2", "Hugo Lindqvist", { linkedin: "https://www.linkedin.com/in/hugo-made-up", title: "Advisor" }),
       ],
-      ownSites: { [holderKey("e1")]: { site: "norafielding.test", how: "known site" } },
+      ownSites: { [holderKey("e1")]: { site: "norafielding.test", how: "known site" }, ...Object.fromEntries(Array.from({ length: F }, (_, i) => [holderKey(`f${i}`), { site: siteOf(frac(i)), how: "known site" }])) },
     }),
   );
 }
@@ -139,8 +146,14 @@ let clock = NIGHT;
 const opts = { env: ON as Record<string, string | undefined>, fetch: fake, rateWaits: [] as number[], log: (l: string) => void log.push(l), now: () => clock.toISOString() };
 const job = async () => (await table.loadState()).starterJob;
 const file = () => JSON.parse(readFileSync(nightMod.nightFile(), "utf8")) as { day: string; used: number; month: string; monthUsed: number; run: string };
-/** Nobody tried, no email found, no night had: everything back to the start. */
-const fresh = async (o: { used?: Record<string, unknown> } = {}) => {
+const tried = (keys: string[]) =>
+  T.mutate((s) => {
+    const job = (s.starterJob ??= types.emptyStarter());
+    for (const k of keys) job.people[k] = { s: "miss", at: at("00:00", -6).toISOString(), g: "dm", c: 0 };
+  }, { durable: true });
+const fractionalsNow = async () => (await Promise.all([store.frTargets(), store.fpTargets(), store.fsTargets()])).flat();
+/** No email found, no night had: everything back to the start. The fractionals were all tried before, but the first `fractionals` with a website, or all of them ("all"). */
+const fresh = async (o: { used?: Record<string, unknown>; fractionals?: number | "all" } = {}) => {
   await T.mutate((s) => {
     delete s.starterJob;
     for (const k of Object.keys(s.values)) if (s.values[k].by === types.STARTER_BY) delete s.values[k];
@@ -150,6 +163,10 @@ const fresh = async (o: { used?: Record<string, unknown> } = {}) => {
   }, { durable: true });
   for (const f of ["starter-nightly.json", "starter-run.lock", "wide-jobs.json"]) rmSync(path.join(dir, f), { force: true });
   if (o.used) writeFileSync(nightMod.nightFile(), JSON.stringify({ v: 1, day: "", used: 0, month: today.slice(0, 7), monthUsed: 0, run: "", ...o.used }));
+  if (o.fractionals !== "all") {
+    const open = new Set(range(0, o.fractionals ?? 0).map(frac));
+    for (let l = await fractionalsNow(); l.some((t) => !open.has(t.name)); l = await fractionalsNow()) await tried(l.filter((t) => !open.has(t.name)).map((t) => t.key));
+  }
   asked = [];
   calls = 0;
   balance = 100_000;
@@ -168,7 +185,6 @@ const paid = (r: { by: Record<string, { credits: number }> } | null | undefined)
 const leader = (name: string, day: Date) => ({ level: "C-level", kind: "full-time", how: "team page", url: "https://co.test/team", seenAt: day.toISOString(), name, title: "Chief Executive Officer", rank: 0 });
 const readAt = (rows: [string, string][], day: Date) =>
   table.saveLeaders(rows.map(([companyId, name]) => ({ companyId, status: "found", functions: {}, top: leader(name, day), pages: 1, team: true, teamUrl: "https://co.test/team" })) as never, null, day.toISOString());
-const range = (a: number, b: number) => Array.from({ length: b - a }, (_, i) => a + i);
 // 60 older ones 10 days ago, 30 newer ones today, and the older ones' pages read again today: they stay the older ones.
 await readAt(range(0, 60).map((i) => [`n${i}`, ceo(i)]), at("06:05", -10));
 await readAt([["off", "Otis Farraday"], ["ca", "Cora Winslow"], ["de", "Dieter Vossen"]], at("06:05", -10));
@@ -227,6 +243,8 @@ check("  one statement each", words.slice(1).every((w) => !/[,:;.]/.test(w)));
 const card = readFileSync(new URL("../app/post/AdminStarter.tsx", import.meta.url), "utf8");
 check("  named Nightly, in the list that was there", /data-starter-ledger>[\s\S]*data-starter-nightly>\s*Nightly\s*<ul>/.test(card));
 
+check("  the price of an email is read from the one place it is written", /Members open each work email for \{CONTACT_PRICE\} credits\.</.test(card) && !/for \d+ credit/.test(card));
+
 console.log("\nThe next night");
 clock = at("06:20", 1);
 await T.mutate((s) => {
@@ -237,7 +255,7 @@ const before = new Set(names);
 asked = [];
 r = await go({}, clock.getTime());
 const second = asked.map((a) => a.name);
-check("the rest of the older leaders, then people with no date, then fractionals", r.run?.stopped === "done" && second.indexOf("Olin Prescott") > second.findIndex((n) => n === ceo(33)) && second.slice(-3).join("|") === 'Nora Fielding|https://www.linkedin.com/in/hugo-made-up|search "Iris Calloway" fractional', second);
+check("the rest of the older leaders, then people with no date", r.run?.stopped === "done" && second.indexOf("Olin Prescott") > second.findIndex((n) => n === ceo(33)), second);
 check("  nobody from the night before", second.every((n) => !before.has(n)));
 check("never California, abroad, an email on file", !["Cal Ferndale", "Ada Brightwell", "Mia Holloway", "Cora Winslow", "Dieter Vossen"].some((n) => before.has(n) || second.includes(n)));
 clock = at("06:20", 2);
@@ -247,6 +265,48 @@ calls = 0;
 log.length = 0;
 r = await go({}, clock.getTime());
 eq("a night with nobody new: no request at all, 0 credits, one line", [r.started, r.run?.stopped, paid(r.run), calls, log.length], [true, "done", 0, 0, 1]);
+
+console.log("\nA part kept for fractionals");
+const isF = (n: string) => range(0, F).some((i) => frac(i) === n);
+const split = () => [asked.filter((a) => range(0, 90).some((i) => ceo(i) === a.name)).length, asked.filter((a) => isF(a.name)).length];
+eq("100 of 500, a fifth of a lower cap", [500, 50, 9, 3].map(types.nightForFractionals), [100, 10, 1, 0]);
+await fresh({ fractionals: F });
+r = await go();
+eq("plenty of both: 44 leaders (396 of their 400), then 11 fractionals with the rest", [split(), file().used, r.run?.stopped], [[44, 11], 495, "cap"]);
+check("  the leaders came first", !asked.slice(0, 44).some((a) => isF(a.name)));
+await fresh({ fractionals: F });
+await tried(range(10, 90).map((i) => store.personKey(ceo(i), `co${i}.test`)));
+await tried([store.personKey("Otis Farraday", "offco.test"), store.personKey("Olin Prescott", "oldco.test")]);
+r = await go();
+eq("10 leaders left: the fractionals use what they leave", [split(), file().used], [[10, 45], 495]);
+await fresh({ fractionals: 2 });
+r = await go();
+eq("2 fractionals left: the leaders go on with the rest", [split(), file().used], [[53, 2], 495]);
+check("  after them", isF(asked[44].name) && isF(asked[45].name) && !isF(asked[46].name));
+await fresh();
+r = await go();
+eq("no fractional left: all of it for the leaders", [split(), file().used], [[55, 0], 495]);
+await fresh({ fractionals: F });
+r = await go({ env: { ...ON, RN_STARTER_NIGHTLY: "50" } });
+eq("a cap of 50: 40 at most for the leaders", [split(), file().used], [[4, 1], 45]);
+await fresh({ fractionals: F });
+how = (n) => (isF(n) ? "hit" : "silent");
+await go({ env: { ...ON, RN_STARTER_NIGHTLY: "100" } });
+eq("leaders' lost answers count in their part, never the fractionals'", [split(), file().used], [[8, 3], 99]);
+await fresh({ fractionals: F });
+{
+  // Stopped after the leaders' part, before it was saved in the state: only the file knows of the 396.
+  const left = store.newRun({ mode: "nightly", maxCredits: 500, companies: 500, fractionals: 500, profiles: 500, searches: 500 }, NIGHT.toISOString());
+  await store.claimRun(left, today);
+  writeFileSync(nightMod.nightFile(), JSON.stringify({ v: 1, day: today, used: 396, month: today.slice(0, 7), monthUsed: 396, run: left.id }));
+  await run.maybeStarter(opts);
+  await run.starterFlight();
+  eq("a restart keeps the fractionals' part", [split(), file().used], [[0, 11], 495]);
+}
+await fresh({ fractionals: "all" });
+await tried([...range(0, 90).map((i) => store.personKey(ceo(i), `co${i}.test`)), ...range(0, F).map((i) => store.personKey(frac(i), siteOf(frac(i))))]);
+await go();
+eq("their website first, then the profile link, then a search", asked.slice(-3).map((a) => a.name), ["Nora Fielding", "https://www.linkedin.com/in/hugo-made-up", 'search "Iris Calloway" fractional']);
 
 console.log("\nOpted out, and added by a member");
 await fresh();

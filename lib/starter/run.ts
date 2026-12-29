@@ -16,7 +16,8 @@
  *    cheapest), then the firm-site path, then search first, until `target` fractional emails are
  *    found or the cap is hit.
  *  - Every night (mode "nightly", maybeNightly): the same run under the night's own credits (lib/starter/night.ts), decision
- *    makers first, the newest leaders before the older ones, then the fractionals as in a full run.
+ *    makers first, the newest leaders before the older ones, then the fractionals as in a full run, who have a fifth of the night
+ *    kept for them. With nobody left there, decision makers go on with the rest.
  *  - The second pass (mode "again") goes its own way: lib/starter/again.ts.
  *  - Before every call the cap is checked at that call's listed price (LOOKUP_PRICE by name and
  *    domain, PROFILE_PRICE by profile link), so the run never spends past it. What each call spent
@@ -41,7 +42,7 @@ import { claimRun, dmTargets, nightTargets, fpTargets, frTargets, fsTargets, new
 import { driveAgain, openAgain } from "./again";
 import {
   LOOKUP_PRICE, NIGHT_PEOPLE_MAX, PROFILE_PRICE, SEARCH_PRICE, acceptEmail, acceptProfileEmail, acceptProfileHit, clientTitled, emptyCounts, emptyStarter, firmDomainFrom, firmFromProfile, firmFromResults,
-  firmQuery, guessFirmDomain, namesakeOk, nightlyCredits, pickProfile, priceOf, runWords, searchQuery, snippetPlaces, starterEnabled, starterKeySet, starterProgress, type AgainCounts, type StarterRun, type StarterStop,
+  firmQuery, guessFirmDomain, namesakeOk, nightForFractionals, nightlyCredits, pickProfile, priceOf, runWords, searchQuery, snippetPlaces, starterEnabled, starterKeySet, starterProgress, type AgainCounts, type StarterRun, type StarterStop,
 } from "./types";
 
 /** A step of the search path that failed: the person is recorded as failed. */
@@ -333,29 +334,34 @@ async function drive(run: StarterRun, o: RunOpts): Promise<StarterRun> {
   };
 
   try {
-    // Decision makers, company by company.
-    while (!run.endedAt && run.companiesDone.length < run.companyLimit) {
-      const limit = Math.min(25, run.companyLimit - run.companiesDone.length);
-      // A night goes by person: a company may come again for someone older there, and the ledger says who was asked.
-      const batch = night ? await nightTargets({ limit }) : await dmTargets({ skip: run.companiesDone, limit });
-      if (!batch.length) break;
-      for (const co of batch) {
-        if (run.endedAt) break;
-        let asked = 0;
-        for (const t of co.people) {
-          if (!(await ask(t))) break;
-          asked++;
+    // Decision makers, company by company. `most`: the credits a night lets them use while fractionals wait. Whatever isn't
+    // known to be a fractional's counts as theirs, a call lost with a restart too.
+    const decisionMakers = async (most = Infinity) => {
+      const full = () => !!night && night.used - run.by.fr.credits - run.by.fp.credits - run.by.fs.credits + LOOKUP_PRICE > most;
+      while (!run.endedAt && !full() && run.companiesDone.length < run.companyLimit) {
+        const limit = Math.min(25, run.companyLimit - run.companiesDone.length);
+        // A night goes by person: a company may come again for someone older there, and the ledger says who was asked.
+        const batch = night ? await nightTargets({ limit }) : await dmTargets({ skip: run.companiesDone, limit });
+        if (!batch.length) break;
+        for (const co of batch) {
+          if (run.endedAt) break;
+          let asked = 0;
+          for (const t of co.people) {
+            if (full() || !(await ask(t))) break;
+            asked++;
+          }
+          if (asked && !run.companiesDone.includes(co.companyId)) {
+            run.by.dm.companies++;
+            run.companiesDone.push(co.companyId);
+          }
+          if (full() || (!asked && run.endedAt)) break;
+          if (run.companiesDone.length >= run.companyLimit) break;
         }
-        if (asked && !run.companiesDone.includes(co.companyId)) {
-          run.by.dm.companies++;
-          run.companiesDone.push(co.companyId);
-        }
-        if (!asked && run.endedAt) break;
-        if (run.companiesDone.length >= run.companyLimit) break;
+        // Save before the next batch is chosen: the ledger is what keeps a person from being chosen twice.
+        await save(true);
       }
-      // Save before the next batch is chosen: the ledger is what keeps a person from being chosen twice.
-      await save(true);
-    }
+    };
+    await decisionMakers(night ? run.maxCredits - nightForFractionals(run.maxCredits) : undefined);
     const byFirmSite = async () => {
       while (!run.endedAt && run.fractionalsDone.length < run.fractionalLimit) {
         const batch = await frTargets({ skip: run.fractionalsDone, limit: Math.min(25, run.fractionalLimit - run.fractionalsDone.length) });
@@ -410,6 +416,8 @@ async function drive(run: StarterRun, o: RunOpts): Promise<StarterRun> {
       await byProfile();
       await bySearch();
     }
+    // No fractional left: what they didn't use is the decision makers'.
+    if (night) await decisionMakers();
     if (!run.endedAt) stop("done");
     await night?.close().catch(() => undefined);
     await save(true);

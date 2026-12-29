@@ -35,7 +35,8 @@
  *  - A credit cap per run, checked before each call at that call's listed price (LOOKUP_PRICE for a
  *    name and domain, PROFILE_PRICE for a profile link).
  *  - Every night (mode "nightly", owner, Dec 29, 2026, RN_STARTER_NIGHTLY=<credits>, lib/starter/night.ts): after the read of
- *    leadership pages, decision makers at companies, the newest leaders first, then fractionals nobody tried. NIGHT_MAX credits
+ *    leadership pages, decision makers at companies, the newest leaders first, then fractionals nobody tried, who have a fifth of
+ *    the night kept for them (nightForFractionals). What either can't use goes to the other. NIGHT_MAX credits
  *    a UTC day and NIGHT_MONTH_MAX a month at most. Every rule above holds.
  *  - Logs and the admin's status carry counts only: never a name, an email or a domain.
  *
@@ -245,6 +246,8 @@ export const nightlyCredits = (env: Record<string, string | undefined> = process
   const v = env.RN_STARTER_NIGHTLY?.trim() ?? "";
   return /^\d{1,9}$/.test(v) ? Math.min(NIGHT_MAX, Number(v)) : 0;
 };
+/** The part of a night kept for fractionals nobody tried: 100 of 500, a fifth of a lower cap (owner, Dec 29, 2026: people and fractionals every day). */
+export const nightForFractionals = (credits: number): number => Math.floor(credits / 5);
 /** Decision makers per company: the CEO or founder and the head of each function it hires fractionals for. */
 export const PER_COMPANY = 3;
 /** The highest price of one email lookup (the provider's listed price per hit; a miss is free). The cap is checked against it. */

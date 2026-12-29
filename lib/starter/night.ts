@@ -150,6 +150,10 @@ export class Night {
   static async open(run: string, day: string, o: { env: Env; now: () => string; fetch?: typeof fetch; waits: number[]; everyMs?: number }): Promise<Night> {
     return new Night(await readNight(), run, day, o);
   }
+  /** The credits this night used so far, one set aside before a restart included. */
+  get used(): number {
+    return this.d.day === this.day ? this.d.used : 0;
+  }
   /** Why nothing more may go tonight whatever it costs, or null. */
   over(): StarterStop | null {
     if (!nightlyCredits(this.o.env)) return "nightOff";
@@ -162,7 +166,7 @@ export class Night {
     const why = this.over();
     if (why) return why;
     const month = this.day.slice(0, 7);
-    const used = this.d.day === this.day ? this.d.used : 0;
+    const used = this.used;
     const monthUsed = this.d.month === month ? this.d.monthUsed : 0;
     if (used + price > nightlyCredits(this.o.env)) return "cap";
     if (monthUsed + price > NIGHT_MONTH_MAX) return "month";
