@@ -20,18 +20,21 @@ const Face = ({ l, s }: { l: api.LeadView; s: number }) => <i className="prf-fac
 export function Leads({ id, me, onOpen, onBack, onCount }: { id: string | null; me: string; onOpen: (id: string | null) => void; onBack: () => void; onCount: () => void }) {
   const toast = useToast();
   const [all, setAll] = useState<api.LeadView[] | null>(null);
+  const [full, setFull] = useState<api.LeadList["full"]>();
   const [err, setErr] = useState("");
   const load = useCallback(async () => {
     const r = await api.leads();
     if (api.failed(r)) return setErr(r.error);
     setErr("");
     setAll(r.leads);
+    setFull(r.full);
   }, []);
   useEffect(() => void load(), [load]);
-  const run = async (work: () => Promise<{ leads: api.LeadView[] } | api.Fail>, say?: string) => {
+  const run = async (work: () => Promise<api.LeadList | api.Fail>, say?: string) => {
     const r = await work();
     if (api.failed(r)) return toast(r.error, true), false;
     setAll(r.leads);
+    setFull(r.full);
     onCount();
     if (say) toast(say, false, { only: true });
     return true;
@@ -52,6 +55,7 @@ export function Leads({ id, me, onOpen, onBack, onCount }: { id: string | null; 
         <>
           <h1>Your leads</h1>
           {id ? <p className="cst-sub">That message is gone.</p> : null}
+          {full ? <Full full={full} run={run} /> : null}
           {all.length ? (
             <div className="prf-list prf-leads">
               {all.map((x) => (
@@ -75,7 +79,34 @@ export function Leads({ id, me, onOpen, onBack, onCount }: { id: string | null; 
   );
 }
 
-function One({ l, me, run, gone }: { l: api.LeadView; me: string; run: (work: () => Promise<{ leads: api.LeadView[] } | api.Fail>, say?: string) => Promise<boolean>; gone: () => void }) {
+/** The list is full: how many were turned away, and one press that makes room. */
+function Full({ full, run }: { full: NonNullable<api.LeadList["full"]>; run: (work: () => Promise<api.LeadList | api.Fail>, say?: string) => Promise<boolean> }) {
+  const [sure, setSure] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const n = (x: number, one: string) => `${x.toLocaleString("en-US")} ${one}${x === 1 ? "" : "s"}`;
+  const go = async (spam: boolean) => {
+    setBusy(true);
+    await run(() => api.leadRoom(spam), spam ? "The likely spam is deleted" : undefined);
+    setBusy(false);
+  };
+  return (
+    <section className="prf-alert" data-leads-full>
+      <h2>{sure ? `Delete ${n(full.spam, "message")} for good?` : `Merlin turned away ${n(full.turned, "message")} because your list is full.`}</h2>
+      <div className="cst-acts">
+        {full.spam ? (
+          <button type="button" className="m-btn m-btn-secondary cst-b1" disabled={busy} onClick={() => (sure ? void go(true) : setSure(true))} data-leads-room>
+            {sure ? "Delete them" : "Delete likely spam"}
+          </button>
+        ) : null}
+        <button type="button" className="m-btn m-btn-secondary cst-b1" disabled={busy} onClick={() => (sure ? setSure(false) : void go(false))}>
+          {sure ? "Keep them" : full.spam ? "Not now" : "Got it"}
+        </button>
+      </div>
+    </section>
+  );
+}
+
+function One({ l, me, run, gone }: { l: api.LeadView; me: string; run: (work: () => Promise<api.LeadList | api.Fail>, say?: string) => Promise<boolean>; gone: () => void }) {
   const c = useApp();
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");

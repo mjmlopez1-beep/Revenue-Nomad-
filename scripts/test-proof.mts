@@ -369,13 +369,42 @@ async function run() {
     await I.mutate((s) => void s.proof!.by.mem_vera.leads!.forEach((x) => delete x.doubt));
     r2 = await open(`${pageAt}/talk`, { name: "Renee Oduya", email: "renee.late@gmail.com", note: "Past the day's limit", t: old() }, from(65));
     check("past the day's limit it is still saved and in the member's list", r2.status === 303 && (await L.leadsView(V)).leads[0].email === "renee.late@gmail.com" && !!(await mine())[0].over, r2.status);
-    await I.mutate((s) => void (s.proof!.by.mem_vera.leads = Array.from({ length: 3001 }, (_, i) => ({ id: `pl_r${i}`, at: "2026-11-01T00:00:00.000Z", name: "x", email: `r${i}@x.example`, title: null, company: null, note: null, reads: [], caseId: null, settled: true, done: "2026-11-02T00:00:00.000Z", ...(i === 10 || i === 2000 ? { doubt: true } : {}) }))));
-    await open(`${pageAt}/talk`, { name: "Renee Oduya", email: "renee.full@gmail.com", note: "One more", t: old() }, from(66));
-    const all3 = await mine();
-    check("past 3,000 only doubtful ones go, the oldest first; a person's message never", all3.length === 3000 && all3[0].email === "renee.full@gmail.com" && !all3.some((x) => x.doubt) && all3.some((x) => x.id === "pl_r3000"), all3.length);
-    await open(`${pageAt}/talk`, { name: "Renee Oduya", email: "renee.more@gmail.com", note: "And one", t: old() }, from(66));
-    check("...with none doubtful left, the list grows", (await mine()).length === 3001, (await mine()).length);
-    await I.mutate((s) => void (s.proof!.by.mem_vera.leads = keep));
+    {
+      // The list has an end: old answered ones are slimmed, doubtful ones are refused first, then everyone, and nothing kept is dropped.
+      const { PROOF_LIMITS: PL } = await import("../lib/proof/types");
+      const undo = { from: "sent", prev: json({ log: "p".repeat(400) }), post: json({ log: "q".repeat(300) }) };
+      const fill = (n: number, more: (i: number) => object = () => ({})) =>
+        I.mutate((s) => void (s.proof!.by.mem_vera.leads = Array.from({ length: n }, (_, i) => ({ id: `pl_r${i}`, at: "2026-11-01T00:00:00.000Z", name: "Dana Whitfield", email: `r${i}@x.example`, title: "COO", company: { id: null, name: "Birchwell Software", website: "birchwell.example" }, note: "Can we talk?", reads: [{ kind: "proof" as const, title: "Proof page", secs: 40 }], caseId: null, settled: true as const, told: true as const, entry: `pe_r${i}`, undo, ...more(i) }))));
+      const send = (email: string, n: number, t = old()) => open(`${pageAt}/talk`, { name: "Renee Oduya", email, note: "One more", t }, from(n));
+      await fill(1500, (i) => (i % 2 ? { done: "2026-11-02T00:00:00.000Z" } : {}));
+      const was = await mine();
+      await send("renee.full@gmail.com", 66);
+      const got = await mine();
+      const { undo: _u, told: _t, ...rest } = got.length ? was[1201] : was[0];
+      check("past 1,000 an old answered lead gives up its Undo and nothing else", got.length === 1501 && json(got[1202]) === json(rest) && json(rest).length < json(was[1201]).length / 2, [got.length, got[1202], json(was[1201]).length, json(rest).length]);
+      check("...one nobody answered stays whole, and so do the newest 1,000", json(got[1201]) === json(was[1200]) && got.slice(1, PL.leadsWhole).every((x, i) => json(x) === json(was[i])));
+      await fill(PL.leadsDoubt, () => ({ doubt: true }));
+      let no = await send("renee.fast@gmail.com", 67, stampNow(Date.now()));
+      check("at 4,000 a doubtful one is refused, in words, and none that is kept goes", no.status === 429 && no.text.includes("Vera’s inbox is full. Try again later.") && no.text.includes("renee.fast@gmail.com") && (await mine()).length === PL.leadsDoubt, [no.status, (await mine()).length]);
+      check("...a person's message is taken all the same", (await send("renee.on@gmail.com", 68)).status === 303 && (await mine())[0].email === "renee.on@gmail.com");
+      await I.mutate((s) => s.proof!.by.mem_vera.leads!.slice(0, PL.leadsDay).forEach((x) => ((x.at = new Date().toISOString()), delete x.doubt)));
+      check("...one past the day's limit is refused too", (await send("renee.200@gmail.com", 69)).status === 429);
+      await fill(PL.leads);
+      no = await send("renee.last@gmail.com", 72);
+      const list = await L.leadsView(V);
+      check("at 5,000 everyone is, and the list never grows past it", no.status === 429 && list.leads.length === PL.leads && list.leads[0].id === "pl_r0", [no.status, list.leads.length]);
+      check("the member sees how many were turned away, and the bell says it once a day", list.full?.turned === 3 && (await state()).inbox!.mem_vera.filter((x) => x.line === "Your lead list is full").length === 1, list.full);
+      check("nothing of a refused sender is kept", !/renee\.(fast|200|last)/.test(json(await state())));
+      const adm = async (id: string) => { const r = await ADMIN.GET(new NextRequest(`${O}/api/admin/proof?sender=1`, { headers: { cookie: `rn_table=${tok(id)}` } }) as never); return [r.status, await r.text()]; };
+      check("an admin sees two counts, a member doesn't", (await adm("admin"))[1] === '{"any":true,"full":{"lists":1,"turned":3}}' && (await adm("vera"))[0] === 403, await adm("admin"));
+      await I.mutate((s) => s.proof!.by.mem_vera.leads!.forEach((x, i) => void (i < 4900 && (x.over = true), i < 10 && (x.done = "2026-11-02T00:00:00.000Z"))));
+      check("Not now deletes nothing", ((x) => x.leads.length === PL.leads && !x.full)(await L.roomForLeads(V, false)));
+      check("...and asked again with nothing refused, it still deletes nothing", (await L.roomForLeads(V, true)).leads.length === PL.leads);
+      await send("renee.again@gmail.com", 73);
+      check("Delete likely spam: 4,890 go, the answered and the rest stay", (await L.leadsView(V)).full?.spam === 4890 && ((x) => x.leads.length === 110 && !x.full)(await L.roomForLeads(V, true)));
+      check("...and there is room again", (await send("renee.room@gmail.com", 74)).status === 303 && (await mine()).length === 111);
+    }
+    await I.mutate((s) => void ((s.proof!.by.mem_vera.leads = keep), delete s.proof!.by.mem_vera.full));
   }
 
   say("\n8a2. A sender asks for what they sent to go");
@@ -397,31 +426,52 @@ async function run() {
     check("the deal says who wrote", both.includes("Tallis Quoin") && both.includes("Dana Whitfield"));
     check("a member can't ask", (await admin("vera", { op: "sender", email: "tallis@coppervale.example" })).status === 403);
     check("a wrong address is refused in words", (await admin("admin", { op: "sender", email: "tallis" })).status === 400);
+    const NONE = '{"leads":0,"deals":0,"pages":[]}';
     const look = await admin("admin", { op: "sender", email: "Tallis@Coppervale.example" });
-    check("an admin sees two counts and nothing else, and nothing changed", look.text === '{"leads":1,"deals":1}' && json((await state()).pipeline!.mem_vera) === both, look.text);
+    check("an admin sees two counts and nothing else, and nothing changed", look.text === '{"leads":1,"deals":1,"pages":[]}' && json((await state()).pipeline!.mem_vera) === both, look.text);
     // The member deleted the lead before the sender asked: the deal is still found.
     await L.dropLead(V, (await L.leadsView(V)).leads.find((x) => x.name === "Tallis Quoin")!.id);
     const kept = json([(await state()).proof, (await state()).inbox]);
     const { mailHashOf } = await import("../lib/table");
     check("a deleted lead leaves no name and no address behind, the bell's line too", !/tallis|"went"/i.test(kept) && !json(await state()).includes(mailHashOf("tallis@coppervale.example")), kept.match(/.{60}tallis.{60}/i)?.[0]);
     const again = await admin("admin", { op: "sender", email: "tallis@coppervale.example" });
-    check("...so the address alone finds nothing", again.text === '{"leads":0,"deals":0}', again.text);
+    check("...so the address alone finds nothing", again.text === NONE, again.text);
     const T1 = { op: "sender", email: "tallis@coppervale.example", name: " tallis quoin " };
-    check("...and the name finds the deal, a part of it doesn't", (await admin("admin", T1)).text === '{"leads":0,"deals":1}' && (await admin("admin", { ...T1, name: "Tallis" })).text === '{"leads":0,"deals":0}');
-    check("a name another address still writes under is that person's", (await admin("admin", { ...T1, name: "Dana Whitfield" })).text === '{"leads":0,"deals":0}');
+    const found = JSON.parse((await admin("admin", T1)).text) as Awaited<ReturnType<typeof L.forgetSender>>;
+    check("...and the name finds the page it is on and how many deals, a part of it doesn't", found.leads === 0 && found.deals === 0 && found.pages.length === 1 && found.pages[0].page === "/proof/vera-tran" && found.pages[0].deals === 1 && Object.keys(found.pages[0]).join() === "key,page,deals" && !/mem_|pe_|tallis/i.test(json(found)) && (await admin("admin", { ...T1, name: "Tallis" })).text === NONE, found);
+    const same0 = json((await state()).pipeline);
+    await admin("admin", { ...T1, go: true });
+    check("a name alone deletes nothing until its page is ticked", json((await state()).pipeline) === same0);
+    {
+      // A namesake on another member's page: only the ticked page changes, and only while it is what the admin saw.
+      const was2 = structuredClone((await state()).pipeline);
+      await I.mutate((s) => void ((s.pipeline!.mem_free ??= structuredClone(s.pipeline!.mem_vera)).entries = [{ ...structuredClone(s.pipeline!.mem_vera.entries[0]), id: "pe_other" }]));
+      const two = JSON.parse((await admin("admin", T1)).text) as typeof found;
+      check("a namesake's page is listed by itself", two.pages.length === 2 && new Set(two.pages.map((x) => x.page)).size === 2, two);
+      const mineKey = two.pages.find((x) => x.page === "/proof/vera-tran")!.key;
+      await admin("admin", { ...T1, go: true, sure: [mineKey] });
+      const after = (await state()).pipeline!;
+      check("...and stays when only the other is ticked", !/tallis/i.test(json(after.mem_vera)) && json(after.mem_free).includes("Tallis Quoin"));
+      await I.mutate((s) => void (s.pipeline = structuredClone(was2)));
+      await I.mutate((s) => void s.pipeline!.mem_vera.entries.push({ ...structuredClone(s.pipeline!.mem_vera.entries[0]), id: "pe_new" }));
+      const late = await admin("admin", { ...T1, go: true, sure: [mineKey] });
+      check("another deal since they looked: refused in words, nothing deleted", late.status === 409 && late.text.includes("Find leads again.") && json((await state()).pipeline!.mem_vera).split("Tallis Quoin").length > 2, late);
+      await I.mutate((s) => void (s.pipeline = was2));
+    }
+    check("a name another address still writes under is that person's", (await admin("admin", { ...T1, name: "Dana Whitfield" })).text === NONE);
     {
       // A deal no page's message touched is the member's own words.
       const own = structuredClone(await state());
       await I.mutate((s) => void delete s.pipeline!.mem_vera.entries[0].page);
-      check("a deal no page made is never touched", (await admin("admin", { ...T1, go: true })).text === '{"leads":0,"deals":0}' && json((await state()).pipeline!.mem_vera).includes("Tallis Quoin"));
+      check("a deal no page made is never touched", (await admin("admin", T1)).text === NONE && json((await state()).pipeline!.mem_vera).includes("Tallis Quoin"));
       await I.mutate((s) => void (s.pipeline = own.pipeline));
     }
-    await admin("admin", { ...T1, go: true });
+    await admin("admin", { ...T1, go: true, sure: found.pages.map((x) => x.key) });
     const s1 = await state();
     const e1 = s1.pipeline!.mem_vera.entries[0];
     check("gone: no name, address or word of theirs anywhere on file", !/tallis|quoin|secret words/i.test(json(s1)), json(s1).match(/.{80}(tallis|quoin).{80}/i)?.[0]);
     check("...the deal, its stage and the other person's line stay", e1.stage === "replied" && e1.log.some((x) => x.text === "Someone wrote to you from your page") && e1.log.some((x) => x.text === "Dana Whitfield wrote to you from your page") && (await L.leadsView(V)).leads.length === 1);
-    check("...and there is nothing left to delete", (await admin("admin", T1)).text === '{"leads":0,"deals":0}');
+    check("...and there is nothing left to delete", (await admin("admin", T1)).text === NONE);
     await admin("admin", { op: "sender", email: "dana.w@coppervale.example", go: true });
     check("a lead that is still there goes the same way", !(await L.leadsView(V)).leads.length && !json((await state()).pipeline!.mem_vera).includes("Dana Whitfield"));
     await I.mutate((s) => void ((s.pipeline = before.p), (s.proof!.by.mem_vera.leads = before.l)));

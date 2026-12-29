@@ -5,13 +5,13 @@
 import { errorText } from "../../../../../ui/shared";
 import type { ProofView } from "@/lib/proof/store";
 import type { HostView } from "@/lib/proof/domains";
-import type { LeadView } from "@/lib/proof/leads";
+import type { LeadList, LeadView } from "@/lib/proof/leads";
 import type { ProofNumbers } from "@/lib/proof/numbers";
 import type { MenuLink } from "@/lib/proof/menu";
 import type { Company, Hides, Mark } from "@/lib/proof/types";
 import type { SiteView } from "@/lib/site/store";
 
-export type { Company, Hides, HostView, LeadView, Mark, ProofNumbers, ProofView, SiteView };
+export type { Company, Hides, HostView, LeadList, LeadView, Mark, ProofNumbers, ProofView, SiteView };
 export type Fail = { error: string; upgrade?: string; status?: number };
 export const failed = (x: unknown): x is Fail => !!x && typeof x === "object" && typeof (x as Fail).error === "string";
 
@@ -51,9 +51,10 @@ export const siteDo = (op: "pick" | "put" | "draft" | "accept" | "out" | "publis
 export const siteLook = () => site<{ open: string }>("look", {});
 export const siteSpot = (s: string) => site<{ site: string; b: string | null; menu: string[] }>("spot", { site: s });
 
-type Leads = { leads: LeadView[] };
+type Leads = LeadList;
 export const leads = () => call<Leads>("?leads=1");
 export const leadDone = (id: string) => post<Leads>({ op: "leadDone", id });
+export const leadRoom = (spam: boolean) => post<Leads>({ op: "leadRoom", spam });
 export const leadUndo = (id: string) => post<Leads>({ op: "leadUndo", id });
 export const leadDrop = (id: string) => post<Leads>({ op: "leadDrop", id });
 export const leadCompany = (id: string, name: string) => post<Leads>({ op: "leadCompany", id, name });

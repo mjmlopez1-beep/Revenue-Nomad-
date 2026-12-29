@@ -138,6 +138,8 @@ export interface ProofBook {
   no?: Offer[];
   /** Newest first. Never behind a plan. */
   leads?: StoredLead[];
+  /** Messages refused because the list was full: how many, and when last. Never whose. Gone when the member makes room. */
+  full?: { n: number; at: string };
   /** When leads were told by themselves in the last day, and when the rest were last told together. */
   told?: { own: string[]; all?: string };
   host?: OwnHost;
@@ -173,4 +175,11 @@ export interface ProofState {
   off?: { name: string; id?: string }[];
 }
 
-export const PROOF_LIMITS = { name: 60, head: 90, logo: 90_000, reports: 500, rn: 2, leads: 3000, leadsDay: 200, shutDay: 25 } as const;
+export const PROOF_LIMITS = { name: 60, head: 90, logo: 90_000, reports: 500, rn: 2, leadsDay: 200, shutDay: 25,
+  /** The newest leads kept whole. An older one that is answered gives up its deal's Undo and nothing else. */
+  leadsWhole: 1000,
+  /** From here a new doubtful lead, or one past the day's limit, is refused. The places left are for the rest, at most `leadsDay` a day. */
+  leadsDoubt: 4000,
+  /** From here every new one is. Only an attack gets this far, and what is kept is never dropped for it. */
+  leads: 5000,
+} as const;

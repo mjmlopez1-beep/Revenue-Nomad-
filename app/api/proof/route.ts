@@ -81,6 +81,7 @@ export const POST = guarded(async (req: NextRequest) => {
   if (typeof b.op === "string" && b.op.startsWith("lead")) {
     const D = await import("@/lib/proof/leads");
     const id = b.id;
+    if (b.op === "leadRoom") return answer(() => D.roomForLeads(a.token, b.spam === true));
     if (b.op === "leadDone") return answer(() => D.doneLead(a.token, id));
     if (b.op === "leadUndo") return answer(() => D.undoLead(a.token, id));
     if (b.op === "leadDrop") return answer(() => D.dropLead(a.token, id));

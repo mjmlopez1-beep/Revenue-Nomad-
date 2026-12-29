@@ -1,6 +1,7 @@
 "use client";
 /** Public pages somebody reported (lib/proof, RN_CASE_PAGES), a page in Controls: which page, why and when, never by whom. One tap takes a page down for everyone. */
 import { useEffect, useState } from "react";
+import type { SenderFound } from "@/lib/proof/leads";
 import type { ReportRow } from "@/lib/proof/store";
 import { shortDay } from "@/lib/pipeline";
 import type { Wanted } from "@/lib/site/built";
@@ -19,30 +20,42 @@ export function SenderGone() {
   const [any, setAny] = useState(false);
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
-  const [n, setN] = useState<{ leads: number; deals: number } | null>(null);
+  const [n, setN] = useState<SenderFound | null>(null);
+  const [sure, setSure] = useState<string[]>([]);
+  const [full, setFull] = useState({ lists: 0, turned: 0 });
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
-  useEffect(() => void fetch("/api/admin/proof?sender=1", { cache: "no-store" }).then((r) => r.json()).then((j: { any?: boolean }) => setAny(!!j.any)).catch(() => undefined), []);
+  useEffect(() => void fetch("/api/admin/proof?sender=1", { cache: "no-store" }).then((r) => r.json()).then((j: { any?: boolean; full?: { lists: number; turned: number } }) => (setAny(!!j.any), j.full && setFull(j.full))).catch(() => undefined), []);
   if (!any) return null;
   const go = async (yes: boolean) => {
     setBusy(true);
     setErr("");
-    const r = (await ask({ op: "sender", email, name, go: yes })) as { leads?: number; deals?: number; error?: string };
+    const r = (await ask({ op: "sender", email, name, go: yes, sure })) as Partial<SenderFound> & { error?: string };
     setBusy(false);
-    if (r.leads === undefined || r.deals === undefined) return setErr(r.error ?? "That didn't go through. Try again.");
-    if (!yes) return setN({ leads: r.leads, deals: r.deals });
+    if (r.leads === undefined || r.deals === undefined || !r.pages) return setErr(r.error ?? "That didn't go through. Try again.");
+    if (!yes) return setSure([]), setN({ leads: r.leads, deals: r.deals, pages: r.pages });
     setN(null);
     setEmail("");
     setName("");
     toast("What this person sent is deleted");
   };
   const count = (x: number, one: string) => `${x.toLocaleString("en-US")} ${one}${x === 1 ? "" : "s"}`;
-  const none = n && !n.leads && !n.deals;
+  const pages = n?.pages ?? [];
+  const none = n && !n.leads && !n.deals && !pages.length;
+  const byMail = !!n && !!(n.leads || n.deals);
   return (
+    <>
+    {full.lists ? (
+      <article className="a3-card" data-a3-leads-full>
+        <Tab tone="moss">Leads</Tab>
+        <h2>{`${count(full.lists, "member")} ${full.lists === 1 ? "has" : "have"} a full lead list.`}</h2>
+        <p>{`${count(full.turned, "message")} ${full.turned === 1 ? "was" : "were"} turned away.`}</p>
+      </article>
+    ) : null}
     <article className="a3-card" data-a3-sender>
       <Tab tone="moss">Privacy</Tab>
-      <h2>{!n ? "Delete a sender." : none ? "Merlin holds nothing from this person." : `${[n.leads ? count(n.leads, "lead") : "", n.deals ? count(n.deals, "deal") : ""].filter(Boolean).join(" and ")} will change.`}</h2>
-      {n && !none ? <p>Sent emails and Slack posts can’t be called back.</p> : null}
+      <h2>{!n ? "Delete a sender." : none ? "Merlin holds nothing from this person." : !byMail ? "Merlin found only the name." : `${[n.leads ? count(n.leads, "lead") : "", n.deals ? count(n.deals, "deal") : ""].filter(Boolean).join(" and ")} will change.`}</h2>
+      {n && !none && !pages.length ? <p>Sent emails and Slack posts can’t be called back.</p> : null}
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -57,11 +70,25 @@ export function SenderGone() {
           Their full name, for deals whose lead is deleted
           <input value={name} maxLength={80} autoComplete="off" onChange={(e) => (setName(e.target.value), setN(null), setErr(""))} />
         </label>
+        {pages.length ? (
+          <fieldset className="a3-pick" data-a3-namesakes>
+            <legend>Tick only the page they say they wrote on.</legend>
+            {pages.map((x) => (
+              <label key={x.key}>
+                <input type="checkbox" checked={sure.includes(x.key)} onChange={(e) => setSure(e.target.checked ? [...sure, x.key] : sure.filter((k) => k !== x.key))} />
+                <span>
+                  {x.page}
+                  <small>{`${count(x.deals, "deal")} with this name`}</small>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+        ) : null}
         {err ? <p role="alert">{err}</p> : null}
         <div className="a3-acts">
           {n && !none ? (
             <>
-              <button type="button" className="m-btn m-btn-primary" disabled={busy} onClick={() => void go(true)} data-a3-sender-go>
+              <button type="button" className="m-btn m-btn-primary" disabled={busy || (!byMail && !sure.length)} onClick={() => void go(true)} data-a3-sender-go>
                 Delete it
               </button>
               <button type="button" className="m-btn m-btn-secondary" disabled={busy} onClick={() => setN(null)}>
@@ -76,6 +103,7 @@ export function SenderGone() {
         </div>
       </form>
     </article>
+    </>
   );
 }
 export function PagesReported() {

@@ -378,7 +378,7 @@ const REGISTERED: [string, string, string][] = [
   ["CARD_LINES_MAX", "lib/leaders/extract.ts", "Lines of one page read for people (RN_SITE_FACTS): a longer page gives nobody."],
   ["EVIDENCE_LIMITS", "lib/evidence/types.ts", "Cases and their parts kept."],
   ["CASE_LIMITS", "lib/cases/types.ts", "The parts of a two-page case study; each screen names its own limit (RN_CASES)."],
-  ["PROOF_LIMITS", "lib/proof/types.ts", "What a member's public pages keep: names, the logo, reports and messages; the form names its own day limit (RN_CASE_PAGES)."],
+  ["PROOF_LIMITS", "lib/proof/types.ts", "What a member's public pages keep: names, the logo, reports and messages; a full list says so to the sender, the member and the admin (RN_CASE_PAGES)."],
   ["MENU_LIMITS", "lib/proof/menu.ts", "The member's own menu on their public pages: links, and characters of a title and an address. The menu's page says when it is full."],
   ["SCRIPT_MAX", "lib/site/menuScript.ts", "Characters Webflow takes for a script written into the page: Merlin's own is shorter (checked in test-site)."],
   ["SEEN_MAX", "lib/proof/seen.ts", "Characters of a word from the public page's own script (longer is refused)."],

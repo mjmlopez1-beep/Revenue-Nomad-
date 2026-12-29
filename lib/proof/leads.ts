@@ -5,17 +5,19 @@
  *
  * What stops spam asks nothing of a person: a field nobody sees, a signed mark of when the page was made, and limits by address (the
  * route) and by day. Whatever is only doubtful, or past a limit, is a lead all the same: kept and shown, and told with the others
- * waiting (lib/visitors/tell.ts), so a flood never costs the member a real one.
+ * waiting (lib/visitors/tell.ts), so a flood never costs the member a real one. The list has an end (PROOF_LIMITS): past it a new message
+ * is refused to its sender's face, doubtful ones long before the rest, and the member and the admin see how many. None that is kept is dropped.
  *
  * A lead opens no company on Free (in the trial it is one of the day's opens). There the company's record stays locked: the lead shows what its sender gave and what their own website
  * says of itself, and nothing Merlin has on file.
  */
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { namedToday, tallyNamed } from "../cases/named";
 import { nameFromHost } from "../companyDirectory";
 import { caseParts } from "../evidence/store";
 import { EvidenceProblem } from "../evidence/types";
 import * as P from "../pipeline";
+import { pushInbox } from "../inbox";
 import { siteName } from "../proposals/addCompany";
 import { domainOf } from "../proposals/p3/brand";
 import { isFreeMail } from "../starter/types";
@@ -47,9 +49,9 @@ export interface Sent {
   /** The visit it was sent in (./seen.ts). */
   v?: unknown;
 }
-/** "sent": thanked. "gone": no such page. Else the form again, with what is wrong. */
+/** "sent": thanked. "gone": no such page. Else the form again, with what is wrong; "full": the member's list is. */
 /** `many`: asked once, for a message that will be kept: this address sent a lot already. */
-export type Took = { is: "sent"; lead?: string; member?: string } | { is: "gone" } | { is: "again"; had: Had };
+export type Took = { is: "sent"; lead?: string; member?: string } | { is: "gone" } | { is: "again"; had: Had } | { is: "full"; had: Had };
 
 export async function takeLead(member: unknown, c: unknown, x: Sent, nowMs = Date.now(), many: () => boolean = () => false): Promise<Took> {
   const [seed0, s0] = await Promise.all([loadSeed(), loadState()]);
@@ -79,15 +81,28 @@ export async function takeLead(member: unknown, c: unknown, x: Sent, nowMs = Dat
       const over = !past && today.filter((l) => !l.doubt).length >= L.leadsDay;
       const host = domainOf(email.split("@")[1]);
       const site = host && !isFreeMail(host) ? host : null;
+      // Refused in words, so the sender knows. Nobody is thanked for a message that is not kept.
+      if (all.length >= (past || over ? L.leadsDoubt : L.leads)) {
+        b.full = { n: (b.full?.n ?? 0) + 1, at: iso(nowMs) };
+        pushInbox(s, f.m.id, [{ id: `leads-full:${iso(nowMs).slice(0, 10)}`, at: iso(nowMs), kind: "looking", line: "Your lead list is full", href: "/?p=evidence", alert: "looking" }]);
+        return "full" as const;
+      }
       all.unshift({ id, at: iso(nowMs), name: had.name!, email, title: null, company: site ? { id: null, name: nameFromHost(site), website: site } : null, note: had.note || null, reads, caseId, ...(past ? { doubt: true as const } : {}), ...(over ? { over: true as const } : {}) });
-      // Only doubtful ones make room, the oldest first. A person's message is never dropped.
-      for (let k = all.length - 1; k > 0 && all.length > L.leads; k--) if (all[k].doubt) letGo(s, f.m.id, b, all[k]);
+      for (const l of all.slice(L.leadsWhole)) slim(l);
       return "new" as const;
     },
     { durable: true },
   );
   if (got === "gone") return { is: "gone" };
+  if (got === "full") return { is: "full", had: { ...had, bad: `${f.m.name.split(/\s+/)[0]}’s inbox is full. Try again later.` } };
   return got === "new" ? { is: "sent", lead: id, member: f.m.id } : { is: "sent" };
+}
+
+/** An old lead the member answered: who wrote, what they said and read, their company and its deal stay. The deal as it was before goes. */
+function slim(l: StoredLead): void {
+  if (!l.done || !l.settled) return;
+  delete l.undo;
+  delete l.told;
 }
 
 /** The company on file at this website, else added with the name its own site gives. Null: neither. */
@@ -229,17 +244,39 @@ function viewOf(s: State, memberId: string, l: StoredLead, shut: (companyId: str
 const viewsOf = (seed: Seed, s: State, memberId: string): LeadView[] => ((shut) => (bookIn(s, memberId)?.leads ?? []).map((l) => viewOf(s, memberId, l, shut)))(shutTo(seed, s, memberId));
 /** One of them, as Home shows it (lib/visitors/home.ts): the same row as in their list. */
 export const leadSeen = (seed: Seed, s: State, memberId: string, id: string): LeadView | null => ((l) => (l ? viewOf(s, memberId, l, shutTo(seed, s, memberId)) : null))(bookIn(s, memberId)?.leads?.find((x) => x.id === id));
-export async function leadsView(token: string | null): Promise<{ leads: LeadView[] }> {
-  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
-  return { leads: viewsOf(seed, s, caseParts.meOf(seed, s, token).id) };
+/** `full`: messages turned away since the member last made room, and how many of those kept are likely spam. */
+export interface LeadList {
+  leads: LeadView[];
+  full?: { turned: number; spam: number };
 }
-function change(token: string | null, id: unknown, fn: (s: State, seed: Seed, memberId: string, l: StoredLead) => void, graph = false): Promise<{ leads: LeadView[] }> {
+/** Doubtful, or past a day's limit, and not answered. */
+const spammy = (l: StoredLead): boolean => !l.done && !!(l.doubt || l.over);
+const listOf = (seed: Seed, s: State, memberId: string): LeadList => {
+  const b = bookIn(s, memberId);
+  return { leads: viewsOf(seed, s, memberId), ...(b?.full ? { full: { turned: b.full.n, spam: (b.leads ?? []).filter(spammy).length } } : {}) };
+};
+export async function leadsView(token: string | null): Promise<LeadList> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  return listOf(seed, s, caseParts.meOf(seed, s, token).id);
+}
+/** The member read that their list was full. `spam`: every message that is likely spam goes too, for good. Their deals stay. */
+export const roomForLeads = (token: string | null, spam: boolean): Promise<LeadList> =>
+  T.mutate((s, seed) => {
+    const me = caseParts.meOf(seed, s, token);
+    const b = bookIn(s, me.id);
+    if (b?.full) {
+      if (spam) letGo(s, me.id, b, (b.leads ?? []).filter(spammy));
+      delete b.full;
+    }
+    return listOf(seed, s, me.id);
+  });
+function change(token: string | null, id: unknown, fn: (s: State, seed: Seed, memberId: string, l: StoredLead) => void, graph = false): Promise<LeadList> {
   return T.mutate((s, seed) => {
     const me = caseParts.meOf(seed, s, token);
     const l = bookIn(s, me.id)?.leads?.find((x) => x.id === id);
     if (!l) throw new EvidenceProblem(GONE, 404);
     fn(s, seed, me.id, l);
-    return { leads: viewsOf(seed, s, me.id) };
+    return listOf(seed, s, me.id);
   }, graph ? { graph: true } : {});
 }
 /** Answered, or its deal opened: it is no news any more. */
@@ -266,7 +303,7 @@ export const undoLead = (token: string | null, id: unknown, nowMs = Date.now()) 
     l.undone = true;
   });
 /** Whose company a private address is at, in the member's own words: a name, a website or both. */
-export async function nameLead(token: string | null, id: unknown, p: { name?: unknown; site?: unknown }, nowMs = Date.now()): Promise<{ leads: LeadView[] }> {
+export async function nameLead(token: string | null, id: unknown, p: { name?: unknown; site?: unknown }, nowMs = Date.now()): Promise<LeadList> {
   const name = line(p.name, L.name);
   const site = domainOf(p.site) ?? domainOf(name);
   if (!name && !site) throw new EvidenceProblem("Type their company’s name or website.");
@@ -292,16 +329,17 @@ export async function nameLead(token: string | null, id: unknown, p: { name?: un
 export const dropLead = (token: string | null, id: unknown) =>
   change(token, id, (s, _seed, me, l) => {
     // The words and the address go. The deal it moved is the member's own work and stays.
-    letGo(s, me, bookIn(s, me)!, l);
+    letGo(s, me, bookIn(s, me)!, [l]);
   });
 
 /* ---------- a sender who asks for what they sent to go ---------- */
 
 const same = (a: string | null | undefined, b: string) => !!a && a.trim().toLowerCase() === b.trim().toLowerCase();
-/** A lead goes: the list, the bell's line about it, and its words. Its deal keeps the sender's name, and nothing else is kept of them. */
-function letGo(s: State, memberId: string, b: ProofBook, l: StoredLead): void {
-  b.leads = b.leads!.filter((x) => x !== l && x.id !== l.id);
-  if (s.inbox?.[memberId]) s.inbox[memberId] = s.inbox[memberId].filter((x) => x.id !== `lead:${l.id}`);
+/** Leads go: the list, the bell's lines about them, and their words. Their deals keep the sender's name, and nothing else is kept of them. */
+function letGo(s: State, memberId: string, b: ProofBook, gone: StoredLead[]): void {
+  const ids = new Set(gone.map((l) => l.id));
+  b.leads = b.leads!.filter((x) => !ids.has(x.id));
+  if (s.inbox?.[memberId]) s.inbox[memberId] = s.inbox[memberId].filter((x) => !x.id.startsWith("lead:") || !ids.has(x.id.slice(5)));
 }
 const WROTE = " wrote to you from your page";
 /** Takes the name off one deal, where the lead put it: the person it is with, the line that says who wrote, and what an Undo would bring back. False: it is not there. `go`: false only looks. */
@@ -326,29 +364,62 @@ function nameOff(e: P.PipelineEntry, sender: string, leads: StoredLead[], go: bo
   for (const l of leads) if (l.entry === e.id && holds(l.undo)) delete l.undo;
   return true;
 }
-/** `name`: also the deals a page's message made whose lead is gone already. A deal another address wrote on under the same name is that person's. */
-function senderIn(s: State, email: string, name: string, go: boolean): { leads: number; deals: number } {
-  let [leads, deals] = [0, 0];
+/** The same name on deals one member's page made, whose lead is gone: maybe theirs, maybe a namesake's. `key` is those deals and no others. */
+export interface Namesake {
+  key: string;
+  /** Their Proof page's address. */
+  page: string;
+  deals: number;
+}
+export interface SenderFound {
+  leads: number;
+  deals: number;
+  pages: Namesake[];
+}
+/**
+ * By the address: its leads, and the deals those are on. That is sure. By the name alone: only found, page by page, and only the pages in
+ * `sure` (their keys) change. A deal another address wrote on under the same name is that person's.
+ */
+function senderIn(s: State, email: string, name: string, go: { sure: ReadonlySet<string> } | null): SenderFound {
+  const out: SenderFound = { leads: 0, deals: 0, pages: [] };
+  const work: (() => void)[] = [];
+  const left = new Set(go?.sure);
   for (const [id, b] of Object.entries(s.proof?.by ?? {})) {
-    const theirs = (b.leads ?? []).filter((l) => l.email === email);
-    const others = (b.leads ?? []).filter((l) => l.email !== email);
-    leads += theirs.length;
-    if (go) for (const l of theirs) letGo(s, id, b, l);
+    const all = b.leads ?? [];
+    const theirs = all.filter((l) => l.email === email);
+    out.leads += theirs.length;
+    const named: P.PipelineEntry[] = [];
     for (const e of s.pipeline?.[id]?.entries ?? []) {
       if (!e.page) continue;
-      const names = new Set(theirs.filter((l) => l.entry === e.id).map((l) => l.name));
-      if (name && !others.some((l) => l.entry === e.id && same(l.name, name))) names.add(name);
-      if ([...names].filter((n) => nameOff(e, n, b.leads ?? [], go)).length) deals++;
+      const names = [...new Set(theirs.filter((l) => l.entry === e.id).map((l) => l.name))].filter((n) => nameOff(e, n, all, false));
+      if (names.length) {
+        out.deals++;
+        work.push(() => names.forEach((n) => nameOff(e, n, all, true)));
+      }
+      if (name && !names.some((n) => same(n, name)) && !all.some((l) => l.email !== email && l.entry === e.id && same(l.name, name)) && nameOff(e, name, all, false)) named.push(e);
     }
+    if (theirs.length) work.push(() => letGo(s, id, b, theirs));
+    if (!named.length) continue;
+    const key = createHash("sha256").update(JSON.stringify([id, name.toLowerCase(), named.map((e) => e.id).sort()])).digest("base64url").slice(0, 22);
+    out.pages.push({ key, page: b.slug ? `/proof/${b.slug}` : "A page with no address now", deals: named.length });
+    if (left.delete(key)) work.push(() => named.forEach((e) => nameOff(e, name, all, true)));
   }
-  return { leads, deals };
+  if (!go) return out;
+  // What the admin ticked is not what is there now: nothing changes until they looked again.
+  if (left.size) throw new EvidenceProblem("Something changed since you looked. Find leads again.", 409);
+  for (const w of work) w();
+  return out;
 }
-/** An admin, for a person who asks: how many leads and deals hold what they sent (`go` false), or all of it gone. Counts only, on every account, a closed one that can still come back too. */
-export async function forgetSender(raw: unknown, fullName: unknown, go: boolean): Promise<{ leads: number; deals: number }> {
+/** An admin, for a person who asks: what holds what they sent (`go` false), or all the address finds gone, and of the pages only the name finds, those in `sure`. Counts and pages only, on every account, a closed one that can still come back too. */
+export async function forgetSender(raw: unknown, fullName: unknown, go: boolean, sure?: unknown): Promise<SenderFound> {
   const email = line(raw, 160).toLowerCase();
   if (!MAIL.test(email)) throw new EvidenceProblem("Type an email like name@company.com.");
   const name = line(fullName, 80);
-  return go ? T.mutate((s) => senderIn(s, email, name, true), { durable: true }) : senderIn(await loadState(), email, name, false);
+  if (!go) return senderIn(await loadState(), email, name, null);
+  const keys = new Set((Array.isArray(sure) ? sure : []).filter((x): x is string => typeof x === "string"));
+  return T.mutate((s) => senderIn(s, email, name, { sure: keys }), { durable: true });
 }
+/** For the admin: how many members' lists are full, and how many messages were turned away. Counts only. */
+export const fullLists = async (): Promise<{ lists: number; turned: number }> => ((all) => ({ lists: all.length, turned: all.reduce((n, b) => n + b.full!.n, 0) }))(Object.values((await loadState()).proof?.by ?? {}).filter((b) => b.full));
 /** Somebody wrote from a public page, so there is something a sender could ask about. */
 export const anySender = async (): Promise<boolean> => ((s) => Object.entries(s.proof?.by ?? {}).some(([id, b]) => !!b.leads?.length || !!s.pipeline?.[id]?.entries.some((e) => e.page)))(await loadState());

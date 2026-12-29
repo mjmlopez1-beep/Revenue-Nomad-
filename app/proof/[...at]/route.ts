@@ -128,7 +128,7 @@ async function talk(req: NextRequest, w: Asked) {
   // The fourth message in an hour from one address is kept, and told with the others that wait.
   const r = await takeLead(w.member, w.c, x, Date.now(), () => limited(`proof-lead:${clientAddress(req)}`, 3, 60 * 60_000));
   if (r.is === "gone") return GONE();
-  if (r.is === "again") return again(r.had, 400);
+  if (r.is === "again" || r.is === "full") return again(r.had, r.is === "full" ? 429 : 400);
   // The lead is on the disk. Its company and its deal are worked out after the reader is thanked.
   if (r.lead && r.member) void settleLead(r.member, r.lead).catch((e) => console.error("A lead waits for its company:", e instanceof Error ? e.name : "unknown"));
   // The same visit goes on.

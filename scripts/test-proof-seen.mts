@@ -105,7 +105,12 @@ async function run() {
   // The served part works on a copy, before the case study goes.
   const RPT = await import("../lib/proof/store");
   check("a report is kept", await RPT.report("vera-tran", null, "permission", now));
-  await T.tableInternals.mutate(() => undefined, { durable: true });
+  // Another member's page: a full list, two messages that are likely spam, and a deal whose lead is gone.
+  await T.tableInternals.mutate((s) => {
+    const x = (id: string, more: object) => ({ id, at: iso, title: null, company: null, note: null, reads: [], caseId: null, settled: true as const, told: true as const, name: "Marcus Bell", email: `${id}@kestrel.example`, ...more });
+    s.proof!.by.mem_dana = { slug: "dana-made", pages: [], spent: [], leads: [x("pl_d1", { doubt: true }), x("pl_d2", { over: true }), x("pl_d3", {})], full: { n: 37, at: iso } } as never;
+    ((s.pipeline ??= {}).mem_dana ??= { entries: [], intros: [] } as never).entries.push({ id: "pe_seen_2", companyId: "c_lark", stage: "replied", channel: "email", to: { name: "Renee Oduya" }, source: "self", dates: { replied: iso }, via: { replied: "tap" }, due: null, follow: 0, lastOut: null, seen: {}, notes: [], log: [], page: { named: true }, createdAt: iso, updatedAt: iso } as unknown as PipelineEntry);
+  }, { durable: true });
   const kept = newDir("proof-seen-web");
   cpSync(dir, kept, { recursive: true });
   if (process.env.PROOF_SERVED !== "0") await served(kept);
@@ -194,6 +199,20 @@ async function served(sdir: string) {
       await g.locator('[data-lead-on="Dana Whitfield"]').waitFor({ timeout: 40_000 });
       check("one Reply on the company's page too", (await g.getByText("Reply to Dana", { exact: true }).filter({ visible: true }).count()) === 1);
       await shot("23-company");
+      // A full list: how many were turned away, and room again in two presses.
+      const c2 = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, deviceScaleFactor: shots ? 2 : 1 });
+      await c2.addCookies([{ name: "rn_table", value: tok("dana"), url: app.base }]);
+      const d = await c2.newPage();
+      await d.goto(`${app.base}/?p=evidence&lead=1`);
+      const full = d.locator("[data-leads-full]");
+      await full.waitFor({ timeout: 40_000 });
+      check("a full list says how many were turned away", (await full.locator("h2").innerText()) === "Merlin turned away 37 messages because your list is full.", await full.innerText());
+      check("  and their pipeline loads", !(await d.getByText("Your pipeline didn't load").count()));
+      if (shots) await d.screenshot({ path: path.join(shots, `30-full-${width}.png`) });
+      await full.locator("[data-leads-room]").click();
+      check("  it asks before it deletes", (await full.locator("h2").innerText()) === "Delete 2 messages for good?" && (await d.locator("[data-lead]").count()) === 3);
+      if (shots) await d.screenshot({ path: path.join(shots, `31-full-sure-${width}.png`) });
+      await full.getByRole("button", { name: "Keep them" }).click();
       check("no error in the page", !errs.length, errs);
       if (width === 1440) {
         await fromHome();
@@ -213,6 +232,31 @@ async function served(sdir: string) {
         await gone.getByRole("button", { name: "Find leads" }).click();
         await gone.getByText("Merlin holds nothing from this person.").waitFor();
         const mail = await g.evaluate(() => fetch("/api/proof?leads=1").then((x) => x.json()).then((x) => x.leads[0].email as string));
+        await gone.locator("input").first().fill(mail);
+        await gone.getByRole("button", { name: "Find leads" }).click();
+        await gone.getByText("1 lead will change.").waitFor();
+        // By the name alone: found, shown by its page, and gone only once it is ticked.
+        await gone.locator("input").first().fill("renee@larkfield.example");
+        await gone.locator("input").nth(1).fill("Renee Oduya");
+        await gone.getByRole("button", { name: "Find leads" }).click();
+        await gone.getByText("Merlin found only the name.").waitFor();
+        const pick = gone.locator("[data-a3-namesakes]");
+        check("the admin sees the page and how many deals, and can't delete before a tick", /\/proof\/dana-made\s*1 deal with this name/.test(await pick.innerText()) && (await gone.locator("[data-a3-sender-go]").isDisabled()), await pick.innerText());
+        if (shots) await gone.screenshot({ path: path.join(shots, "28-admin-name.png") });
+        await pick.locator("input").check();
+        await gone.locator("[data-a3-sender-go]").click();
+        await p.getByText("What this person sent is deleted").first().waitFor();
+        await gone.locator("input").first().fill("renee@larkfield.example");
+        await gone.locator("input").nth(1).fill("Renee Oduya");
+        await gone.getByRole("button", { name: "Find leads" }).click();
+        await gone.getByText("Merlin holds nothing from this person.").waitFor();
+        check("the admin sees that a list is full", (await p.locator("[data-a3-leads-full]").innerText()).includes("1 member has a full lead list."));
+        if (shots) await p.locator("[data-a3-leads-full]").screenshot({ path: path.join(shots, "29-admin-full.png") });
+        await full.locator("[data-leads-room]").click();
+        await full.locator("[data-leads-room]").click();
+        await full.waitFor({ state: "detached" });
+        check("  the likely spam goes, the rest stays", (await d.locator("[data-lead]").count()) === 1);
+        await gone.locator("input").nth(1).fill("");
         await gone.locator("input").first().fill(mail);
         await gone.getByRole("button", { name: "Find leads" }).click();
         await gone.getByText("1 lead will change.").waitFor();
