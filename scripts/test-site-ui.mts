@@ -396,6 +396,7 @@ async function run() {
   check("on a case study too, where Case studies leads back to the Proof page", /class="nl me" href="[^"#]*\/proof\/vera-tran"/.test(case6), /<nav class="mn1"[\s\S]*?<\/nav>/.exec(case6)?.[0]);
   check("what they turned off stays off when it is read again", (await P.readMenu(V)).links.find((x) => x.t === "About")?.on === false);
   check("a link is a web address", G.linkOf({ t: "x", u: "javascript:alert(1)" }) === null && G.linkOf({ t: "x", u: "data:text/html,x" }) === null && G.linkOf({ t: "", u: "a.example" }) === null && G.linkOf({ t: "About", u: "quillfern.example/about" })?.u === "https://quillfern.example/about");
+  check("an address with a port is one too", G.linkOf({ t: "About", u: "quillfern.example:8080/about" })?.u === "https://quillfern.example:8080/about" && G.linkOf({ t: "x", u: "mailto:vera@quillfern.example" }) === null);
   check("its words are words, never code", !(await P.preview(V, { menu: [{ t: "<img src=x>", u: "https://quillfern.example/a", on: true }] })).body.includes("<img src=x>"));
   check("another website has another menu", !(await P.saveCompany(V, { name: "Quillfern Advisory", site: "fernhollow.example" })).menu?.links);
   await P.saveCompany(V, { name: "Quillfern Advisory", site: "quillfern.example" });

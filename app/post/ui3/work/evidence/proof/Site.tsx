@@ -346,7 +346,7 @@ function Connected({ s, at, site, busy, run, bad, pic, reload, onDone }: Part & 
       <p>{credits(n)}</p>
       <div className="cst-acts">
         <button type="button" className="m-btn m-btn-primary" disabled={!!busy} onClick={() => void run("out").then((r) => r && setSure(false))} data-out>
-          {busy === "out" ? `Asking ${n}` : `Ask ${n} to`}
+          {busy === "out" ? `Asking ${n}` : `Ask ${n}`}
         </button>
         <button type="button" className="m-btn m-btn-secondary" disabled={!!busy} onClick={() => void run("off")} data-off-yes>
           {busy === "off" ? "Disconnecting" : "Leave the link"}

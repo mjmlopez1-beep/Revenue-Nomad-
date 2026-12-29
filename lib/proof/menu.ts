@@ -20,7 +20,7 @@ export function linkOf(x: unknown): MenuLink | null {
   const t = line(r.t, MENU_LIMITS.words);
   const raw = line(r.u, MENU_LIMITS.url);
   try {
-    const u = new URL(/^[a-z][a-z0-9+.-]*:/i.test(raw) ? raw : `https://${raw}`);
+    const u = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(raw) ? raw : `https://${raw}`);
     return t && /^https?:$/.test(u.protocol) && /\.[a-z]{2,}$/i.test(u.hostname) && !u.username && !u.password ? { t, u: u.href, on: r.on !== false } : null;
   } catch {
     return null;
