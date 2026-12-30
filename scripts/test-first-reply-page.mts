@@ -81,7 +81,7 @@ async function open(k: Who, w: number, before?: (p: any) => Promise<unknown>) {
   const p = await ctx.newPage();
   p.setDefaultTimeout(30_000);
   p.on("pageerror", (e: Error) => errors.push(`${k} ${w}: ${e.message}`));
-  p.on("response", (r: any) => r.status() >= 500 && errors.push(`${k} ${w}: ${r.status()} ${r.url()}`));
+  p.on("response", (r: any) => r.status() >= 500 && !r.headers()["x-made-up"] && errors.push(`${k} ${w}: ${r.status()} ${r.url()}`));
   // Nothing leaves this computer: another app a tap opens is answered with an empty page.
   await ctx.route((u: URL) => u.host !== `localhost:${PORT}` && /^https?:$/.test(u.protocol), (r: any) => (r.request().isNavigationRequest() ? r.fulfill({ contentType: "text/html", body: "<title>away</title>" }) : r.abort()));
   if (before) await before(p);
@@ -530,7 +530,7 @@ const taps: Record<string, () => Promise<void>> = {
   async other() {
     const x = await open("SEEN", PHONE);
     const day = /api\/table\?home=1/;
-    await x.p.route(day, (r: any) => r.fulfill({ status: 500, contentType: "application/json", body: "{}" }));
+    await x.p.route(day, (r: any) => r.fulfill({ status: 500, headers: { "x-made-up": "1" }, contentType: "application/json", body: "{}" }));
     await x.p.click("[data-plan-fix]");
     await x.p.waitForFunction(() => /Reload the page/.test([...document.querySelectorAll<HTMLElement>(".toast")].map((q) => q.innerText).join(" ")), null, { timeout: 15_000 }).catch(() => {});
     const lost = await said(x.p);

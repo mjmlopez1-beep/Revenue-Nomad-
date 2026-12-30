@@ -75,7 +75,7 @@ async function walk(br: any, BASE: string, w: number) {
     const p = await ctx.newPage();
     p.setDefaultTimeout(20_000);
     p.on("pageerror", (e: Error) => errors.push(`${who}: ${e.message}`));
-    p.on("response", (r: any) => r.status() >= 500 && errors.push(`${who}: ${r.status()} ${r.url()}`));
+    p.on("response", (r: any) => r.status() >= 500 && !r.headers()["x-made-up"] && errors.push(`${who}: ${r.status()} ${r.url()}`));
     return p;
   };
   const go = async (p: any, u: string) => {
@@ -462,7 +462,7 @@ async function walk(br: any, BASE: string, w: number) {
       ] as const) {
         const q = await open("AWAY");
         const co = (await pipe("AWAY")).entries[0].company;
-        await q.route((x: URL) => block.test(x.pathname + x.search), (r: any) => r.fulfill({ status: 500, contentType: "application/json", body: "{}" }));
+        await q.route((x: URL) => block.test(x.pathname + x.search), (r: any) => r.fulfill({ status: 500, headers: { "x-made-up": "1" }, contentType: "application/json", body: "{}" }));
         await go(q, u.replace("CO", co));
         const said = await sees(q, "body", says, 40_000);
         const t = await text(q, "body");
