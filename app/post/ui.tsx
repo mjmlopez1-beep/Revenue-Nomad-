@@ -28,7 +28,8 @@ import { MonthYear } from "./MonthYear";
 import { ProOffer, sendSignal, type ProWhere } from "./ProOffer";
 import { CreditsWall, GetCredits, UpgradeNote, openPlans } from "./Billing";
 import { useFreeEmail } from "./ui3/homeDayStore";
-import { CAPPED_PRO, CAPPED_SHORT, FREE_SAY, PRICE_SAY, CONTACT_PRICE, earnsOf, isContactDetail, priceOf } from "@/lib/priceWords";
+import { useOwnEmail } from "./network/usePaths";
+import { CAPPED_PRO, CAPPED_SHORT, FREE_SAY, PRICE_SAY, CONTACT_PRICE, earnsOf, isContactDetail, priceOf, YOURS_FREE } from "@/lib/priceWords";
 import { InvitePanel } from "./Invite";
 import { SEAT_YIELD, tappedWhat, wallBack } from "./earnBack";
 import { companyLater, freeCompanyNow, marksConfirmed, proOpensUsed, unlockFreeWords } from "./display";
@@ -549,6 +550,16 @@ function Lock({
 export const contactSource = (t: { entity: string; field: string }, cell: Cell | undefined): string | null =>
   cell?.s === "locked" && t.entity === "contact" && isContactDetail(t.field) ? (!cell.from ? "Added by a fractional" : cell.from === "pattern" ? lockSource(cell) : "Added by Merlin") : null;
 
+/** An address from the member's own contacts, wherever an email shows: theirs, and free (never a price, never an unlock). */
+export function YourEmail({ v }: { v: string }) {
+  return (
+    <span className="cu-yours" data-yours-email>
+      <span className="ppl-own" title={v}>{v}</span>
+      <span className="cu-src">{YOURS_FREE}</span>
+    </span>
+  );
+}
+
 /**
  * The one button for a locked email or phone, everywhere one is (owner, Dec 23, 2026): the list card, People, the company page, the
  * person bubble, the note and the tables. The same component as People's "Add a person" (CreditButton): a "3 credits" pill, then
@@ -591,6 +602,8 @@ export function ContactUnlock({
   useEffect(() => {
     if (credits >= CONTACT_PRICE) setZero(false);
   }, [credits]);
+  // In the member's own contacts already: it shows as theirs, with nothing to unlock.
+  const yours = useOwnEmail(field === "email" ? id : null);
   // Your first reply: this one email opens free (the server decides, and says so in the day).
   const free = useFreeEmail(field === "email" ? id : null);
   const broke = !free && credits < CONTACT_PRICE;
@@ -602,6 +615,7 @@ export function ContactUnlock({
   const say = later ? "You've used today's opens. Opens again tomorrow" : `Unlock ${what} for ${price}`;
   const word = `Unlock ${field}${free ? " · free" : ""}`;
   // Free: no pill, because no credits are spent.
+  if (yours) return <YourEmail v={yours} />;
   const freeLook: { cost?: null; "data-free"?: string } = free ? { cost: null, "data-free": "" } : {};
   return (
     <span className="tp-cell cu" data-cell={k} ref={ref}>

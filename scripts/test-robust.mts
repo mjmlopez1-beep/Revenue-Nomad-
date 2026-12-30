@@ -26,6 +26,7 @@ import { createHmac } from "node:crypto";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { stopServer as endServer } from "./testServer.mjs";
 
 /** A seat in an Add names the member as its holder: members add only seats they held (the server writes their own name). */
 const asHolder = (extra: Record<string, unknown>) =>
@@ -1128,12 +1129,7 @@ async function startServer(dataDir: string, seedFile: string) {
 async function stopServer() {
   const s = server;
   server = null;
-  if (!s || s.exitCode !== null) return;
-  await new Promise<void>((done) => {
-    s.once("exit", () => done());
-    s.kill("SIGTERM");
-    setTimeout(() => s.kill("SIGKILL"), 3000);
-  });
+  await endServer(s, 3000);
 }
 process.on("exit", () => server?.kill("SIGKILL"));
 
