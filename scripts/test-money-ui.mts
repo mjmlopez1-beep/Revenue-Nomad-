@@ -1406,7 +1406,7 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         t.check('"They signed" is its first button', (await card.locator(".mo-acts button").first().innerText()) === "They signed");
         await card.locator('[data-act="month"]').click();
         await t.sheet("When does work with Larkfield Energy start?");
-        await t.tidy("Change start date");
+        await t.tidy("Change date");
         await t.tap("May", ".mo-sheet");
         await t.tap("Move to May", ".mo-sheet");
         t.twin.s = { ...t.twin.s, deals: t.twin.s.deals.map((d) => ({ ...d, start: "2027-05" })) };
@@ -1432,7 +1432,7 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         const x = t.twin.page;
         await t.open();
         await t.home("a deal whose month passed twice");
-        t.check("out of Best case, and the card says so", x.leftOut?.deals.length === 1 && (await t.words('[data-move="real"] .mo-acts button')).join(", ") === "Still real, They signed, Change start date, Deal is lost", await t.words("[data-move]"));
+        t.check("out of Best case, and the card says so", x.leftOut?.deals.length === 1 && (await t.words('[data-move="real"] .mo-acts button')).join(", ") === "Still real, They signed, Change date, Deal is lost", await t.words("[data-move]"));
         t.check("...Best case says how many are left out", (await t.words(".mo-pairs .mo-link")).includes(x.leftOut?.words ?? "?"), await t.words(".mo-pairs"));
         await t.tap("Still real");
         t.twin.tap({ op: "stillReal", deal: t.twin.s.deals[0].id });

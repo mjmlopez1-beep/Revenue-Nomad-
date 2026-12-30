@@ -753,7 +753,7 @@ async function walk(br: any, BASE: string, w: number, off = false) {
       await pick(p, "ends", ".pn-bottom");
       // Any whole number of months, tapped or typed.
       check(T("6 months has no box of its own under the choices"), (await p.locator(".ln-step").count()) === 0);
-      await pick(p, "other", ".pn-bottom");
+      await pick(p, "other", ".pn-bottom [data-length]");
       await p.getByRole("button", { name: "One month less" }).click();
       await p.getByRole("button", { name: "One month less" }).click();
       check(T("4 months: only Other is on, and the question follows"), same(await words(p, ".pn-bottom h2"), ["Start date", "How long is the contract?", "What happens after that?"]) && (await p.locator('.pn-bottom [data-length] .pn-choices [aria-pressed="true"]').allInnerTexts()).join() === "Other", await words(p, ".pn-bottom h2"));
@@ -828,7 +828,7 @@ async function walk(br: any, BASE: string, w: number, off = false) {
       await p.locator(".pn-money input").fill("15,000");
       await p.locator('.pn-seg button[data-k="once"]').click();
       check(T("paid once: how long it runs, and how many payments"), same(await words(p, ".pn-bottom h2"), ["Start date", "How long is the contract?", "How many payments?"]), await words(p, ".pn-bottom h2"));
-      await pick(p, "other", ".pn-bottom");
+      await pick(p, "other", ".pn-bottom > *:has(> h2:text-is(\"Start date\"))");
       check(T("Other has every month ahead"), (await p.locator(".pn-bottom select option").count()) > 20);
       await p.locator(".pn-bottom select").selectOption(monthAt(T0, 7));
       await tap(p, "Save proposal");
@@ -841,7 +841,7 @@ async function walk(br: any, BASE: string, w: number, off = false) {
       await tap(p, "More terms");
       check(T("...paid once, it asks for exact days and a note"), same(await words(p, ".pn-morebox h2"), ["Exact dates", "Commission or equity"]), await words(p, ".pn-morebox h2"));
       await p.locator('.pn-seg button[data-k="month"]').click();
-      check(T("...each month, it has all five"), same(await words(p, ".pn-morebox h2"), ["Paid by", "Exact dates", "Notice to opt out", "Price changes later", "Commission or equity"]), await words(p, ".pn-morebox h2"));
+      check(T("...each month, it has all five"), same(await words(p, ".pn-morebox h2"), ["Paid", "Exact dates", "Notice to opt out", "Price changes later", "Commission or equity"]), await words(p, ".pn-morebox h2"));
       await pick(p, "hour", ".pn-morebox");
       check(T("by the hour: how many is asked, and nothing is counted"), (await words(p, ".pn-morebox h2"))[1] === "Hours a month" && (await p.locator(".pn-adds").count()) === 0, await words(p, ".pn-morebox h2"));
       check(T("...and the price of the whole project is not taken for an hour's"), (await p.locator(".pn-two .pn-money input").inputValue()) === "", await p.locator(".pn-two .pn-money input").inputValue());
@@ -941,13 +941,13 @@ async function walk(br: any, BASE: string, w: number, off = false) {
       await go(p);
       await p.waitForSelector('[data-card^="moved:"]');
       const c = (await cards(p)).find((k) => k.key.startsWith("moved:"))!;
-      check(T("one proposal whose month passed: what happened, what it is now, and They signed first"), same([c.lab, c.t, c.line, c.taps], [`Not signed in ${mon(-1)}`, `Larkfield Energy moved to ${mon(0)}.`, `$12,000 a month now runs from ${mon(0)} to ${mon(5)}.`, ["They signed", "Follow up", "Change start date", "Deal is lost"]]), c);
+      check(T("one proposal whose month passed: what happened, what it is now, and They signed first"), same([c.lab, c.t, c.line, c.taps], [`Not signed in ${mon(-1)}`, `Larkfield Energy moved to ${mon(0)}.`, `$12,000 a month now runs from ${mon(0)} to ${mon(5)}.`, ["They signed", "Follow up", "Change date", "Deal is lost"]]), c);
       check(T("...with no Already did it beside four clear answers"), c.did === "", c.did);
       await tidy(p, "The month passed");
       await shot(p, "p-date-passed");
-      await tap(p, "Change start date");
+      await tap(p, "Change date");
       check(T("Change month asks for the new one"), await sheetIs(p, "What's the new start date for Larkfield Energy?"));
-      await tidy(p, "Change start date");
+      await tidy(p, "Change date");
       await pick(p, monthAt(T0, NEAR[2]), ".pn-bottom");
       await tap(p, "Save start date");
       check(T("...and the card is gone"), (await gone(p, '[data-card^="moved:"]')) && (await dealOf("PASSED", "pp_p1")).start === monthAt(T0, NEAR[2]));
@@ -996,7 +996,7 @@ async function walk(br: any, BASE: string, w: number, off = false) {
       await go(two);
       await two.waitForSelector('[data-card^="moved:"]');
       const s = (await cards(two)).find((k) => k.key.startsWith("moved:"))!;
-      check(T("its month passed twice: is it still real, and Still real first"), same([s.lab, s.t, s.line, s.taps, s.did], ["Moved 2 times", "Is the Larkfield Energy deal still real?", `$12,000 a month now runs from ${mon(0)} to ${mon(5)}.`, ["Still real", "They signed", "Change start date", "Deal is lost"], ""]), s);
+      check(T("its month passed twice: is it still real, and Still real first"), same([s.lab, s.t, s.line, s.taps, s.did], ["Moved 2 times", "Is the Larkfield Energy deal still real?", `$12,000 a month now runs from ${mon(0)} to ${mon(5)}.`, ["Still real", "They signed", "Change date", "Deal is lost"], ""]), s);
       await tidy(two, "The month passed twice");
       await shot(two, "p-moved-twice");
       await openDeal(two, "proposal", "pw_p1");

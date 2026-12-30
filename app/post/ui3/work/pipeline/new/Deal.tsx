@@ -39,7 +39,7 @@ export function DealPage({ r, back, onBack }: { r: PipelineRec; back: string | n
       onBack={onBack}
       head={
         <div className="pn-dh">
-          <button type="button" className="pn-mark" tabIndex={-1} aria-hidden="true" onClick={() => h.tap("open", r)}>
+          <button type="button" className="pn-mark" tabIndex={-1} aria-hidden="true" aria-label={r.name ? `Open ${r.name}` : "Open this company"} onClick={() => h.tap("open", r)}>
             <Mark r={r} />
           </button>
           <div>

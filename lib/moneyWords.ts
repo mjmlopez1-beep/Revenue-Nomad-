@@ -386,7 +386,7 @@ export const BUTTON = {
   pickDay: "Pick a day",
   signed: "They signed",
   followUp: "Follow up",
-  month: "Change start date",
+  month: "Change date",
   lost: "Deal is lost",
   stillReal: "Still real",
   oneByOne: "Go one by one",

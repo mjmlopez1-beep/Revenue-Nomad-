@@ -616,7 +616,7 @@ try {
     is("the goal fits", await fits(p), []);
     await p.getByRole("button", { name: "See my plan" }).click();
     await p.waitForSelector(".bi-k");
-    check("the plan says how much is missing", /^You (need|are covered)/.test(await words(p, "h1")), await words(p, "h1"));
+    check("the plan says how much is missing", /^You're \$[\d,]+ a month short of your goal/.test(await words(p, "h1")), await words(p, "h1"));
     check("Set up is gone once it is done", !(await p.getByRole("button", { name: "Set up", exact: true }).count()));
   });
   await walk("setup deals", "biEmpty:deals", 1440, async (p) => {

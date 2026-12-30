@@ -220,7 +220,7 @@ function outWords(recs: readonly PipelineRec[], x: Ctx): string | null {
 const SIGNED_TAPS: Tap[] = [
   { t: "They signed", go: "signed" },
   { t: "Follow up", go: "write" },
-  { t: "Change start date", go: "month" },
+  { t: "Change date", go: "month" },
   { t: "Deal is lost", go: "lose" },
 ];
 /** The month passed a second time: is there still a deal? */
@@ -320,7 +320,7 @@ function trackOf(r: PipelineRec, x: Ctx): TodayCard | null {
   const left = daysFrom(x.today, `${r.start}-01`);
   if (left < 1 || left > 7) return null;
   const month = monthLong(r.start, x.today);
-  return card(r, x, { rank: 4, order: -left, step: "track", label: `Starts in ${month}`, tone: "due", title: `Check that ${r.name ?? "this company"} still starts in ${month}.`, taps: [writes(r, "Write a check-in"), { t: "Change start date", go: "month" }], did: { t: ALREADY, go: "track" } });
+  return card(r, x, { rank: 4, order: -left, step: "track", label: `Starts in ${month}`, tone: "due", title: `Check that ${r.name ?? "this company"} still starts in ${month}.`, taps: [writes(r, "Write a check-in"), { t: "Change date", go: "month" }], did: { t: ALREADY, go: "track" } });
 }
 
 /** The member's own words for today: a card of its own, beside whatever the deal needs. */
