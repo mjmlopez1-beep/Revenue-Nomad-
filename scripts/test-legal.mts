@@ -11,6 +11,7 @@
  *   BASE=http://localhost:4600 SUPPORT_EMAIL=support-qa@example.com npx tsx scripts/test-legal.mts
  */
 import { POD_SEES } from "../lib/pods/core";
+import * as G16 from "../lib/policy/google116";
 import { readFileSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { EXTEND_DAYS, PRICES, TIER_NAME, TOPUP_CREDITS, TRIAL_LABEL } from "../lib/billing/rules";
@@ -164,12 +165,12 @@ async function main() {
     const THREE = ["Merlin opens the website you add to see what it is built with and to check that Merlin's code is there.", "Merlin shows you each visit to your website as it happens, with the kind of page, even when it can't name a company.", "Merlin counts visits to your website by day and kind of page for 60 days. It forgets the time of each visit when the day ends."];
     const data = textOf((await get("/data")).html);
     check("...and three on a website a member adds, with when they start, in no older version", U.VISITS_116.join("|") === THREE.join("|") && pt.includes(`This starts once Merlin shows you each visit to your website.${THREE.join("")}`) && THREE.every((x) => pt.split(x).length === 3 && [t15, t14, t13, t12, t11, t10, mt, ot].every((y) => !y.includes(x))), pt.indexOf(THREE[0]));
-    const FOUR = ["What Merlin gets: the visitor's internet address, their browser's name and time zone, which profile or what kind of page it was (home, pricing, about or other), and the day and time.", "Visits from a browser that asks not to be tracked are not shown or counted.", "What Merlin keeps of a visit: the day, the company when it can tell, the place it looked at and the kind of page, for 60 days.", "If you visited a fractional's website: turn on Do Not Track or Global Privacy Control in your browser, and Merlin looks nothing up. Merlin saves that a visit happened, which company it came from when it can tell, and nothing that says who you are."];
+    const FOUR = ["What Merlin gets: the visitor's internet address, their browser's name and time zone, which profile or what kind of page it was (home, pricing, about or other), and the day and time.", "Visits to a fractional's pages from a browser that asks not to be tracked are not shown or counted.", "What Merlin keeps of a visit: the day, the company when it can tell, the place it looked at and the kind of page, for 60 days.", "If you visited a fractional's website: turn on Do Not Track or Global Privacy Control in your browser, and Merlin looks nothing up. Merlin saves that a visit happened, which company it came from when it can tell, and nothing that says who you are."];
     const had = [", and the day.What happens", "Merlin asks nobody about them.", "What Merlin keeps of a visit: the day, the company, the place"];
     const [now16, then15] = [visitorsPart(false, true, true, true).lines, visitorsPart(false, true, true).lines];
     check("...and the four older sentences that went with them are the owner's too, with every other one as it was; 1.15 and before keep theirs", FITTED_116.join("|") === FOUR.join("|") && FOUR.every((x) => now16.filter((l) => l.includes(x)).length === 1 && !then15.some((l) => l.includes(x))) && now16.length === then15.length && now16.filter((l, i) => l !== then15[i]).length === 4 && now16.some((l) => l.includes(`Merlin asks nobody about them. ${FOUR[1]}`)) && pt.includes(FOUR[0]) && !pt.includes(had[0]) && !pt.includes(had[2]) && had.every((x) => t15.includes(x)) && [t15, t14, t13, t12, t11, t10, mt, ot].every((x) => FOUR.every((y) => !x.includes(y))));
     check("what 1.16 says holds for a member who joined with it, and for one from before only from its own day; a version not out yet holds for nobody", inForceFor("1.16", "1.16", POLICY.released) && !inForceFor("1.16", "1.15", POLICY.released) && !inForceFor("1.16", undefined, POLICY.released) && inForceFor("1.16", undefined, POLICY.starts) && inForceFor("1.15", undefined, POLICY_115.starts) && !inForceFor("9.9", "1.16", "2099-01-01"));
-    check("1.16 adds the owner's two sentences, right after the lookup, and no older version has them", U.PASTED_116.join("|") === TWO.join("|") && pt.includes(`${U.RN_LOOKUP}${TWO.join(" ")}`) && pt.includes(`What version 1.16 says that 1.15 didn't:${TWO.join("")}${THREE.join("")}${FITTED_116.join("")}What version 1.15 said that 1.14 didn't:`) && TWO.every((x) => pt.split(x).length === 3) && [t15, t14, t13, t12, t11, t10, mt, ot].every((x) => TWO.every((y) => !x.includes(y))), pt.indexOf(TWO[0]));
+    check("1.16 adds the owner's two sentences, right after the lookup, and no older version has them", U.PASTED_116.join("|") === TWO.join("|") && pt.includes(`${U.RN_LOOKUP}${TWO.join(" ")}`) && pt.includes(`What version 1.16 says that 1.15 didn't:${TWO.join("")}${THREE.join("")}${FITTED_116.join("")}${G16.GOOGLE_CHANGES_116.join("")}What version 1.15 said that 1.14 didn't:`) && TWO.every((x) => pt.split(x).length === 3) && [t15, t14, t13, t12, t11, t10, mt, ot].every((x) => TWO.every((y) => !x.includes(y))), pt.indexOf(TWO[0]));
     check("...and the data page says them once", TWO.every((x) => data.split(x).length === 2));
     check("nothing asks about another email there: no version says it", ![pt, data].some((x) => /another email on Revenue Nomad/.test(x)));
     // 1.15 stays as it was published but for what came after it.
@@ -388,7 +389,7 @@ async function main() {
   );
   check("what it never sells is what members keep private, never a bare claim that credits belie; nothing of theirs trains a model", NEVER_SELL.every((x) => pt.includes(x)) && !/never sells? personal data/i.test(pt) && pt.includes("The short version: Merlin never sells what is private to you or a list of people, never lets") && pt.includes("We never use your data to train anyone's models.") && !/calls no AI model/.test(pt));
   check("1.12 says AI only in what Google asks a policy to say, and in a company's own name", pt.includes(LIMITED_USE) && !/\bAI\b/.test(pt.split(LIMITED_USE).join("").split("Use it to train AI models, ours or anyone else's.").join("").split("AI Ark").join("")), pt.match(/.{30}\bAI\b.{30}/g));
-  check("deletion: Disconnect, the LinkedIn import, Remove my name, closing an account", ["Disconnect and delete everything", "Delete removes the file", "Remove my name", "Closing your account"].every((t) => pt.includes(t)));
+  check("deletion: Disconnect, the LinkedIn import, Remove my name, closing an account", ["Turning Google off, in Settings under Connections, deletes all of it at once", "Delete removes the file", "Remove my name", "Closing your account"].every((t) => pt.includes(t)));
   // Own sites (lib/ownsites): one plain sentence, in the policy, the data page and the doc (since version 1.2).
   const ownLine = "Merlin also reads the email addresses that fractionals publish on their own business websites";
   check(
@@ -411,9 +412,9 @@ async function main() {
   check("the verification kit and the data page say the 30-day rule", /30 days/.test(src("docs/google-verification.md")) && /30 days later unless you reconnect/.test(src("app/data/DataFlows.tsx")) && /30 days/.test(src("docs/data-flows.md")));
   // Privacy 1.8 (owner, Dec 22, 2026): a member who connected Google and said yes may be emailed about their own contacts by name.
   check(
-    "names from the member's own Google contacts, in emails to that member alone: one of six exceptions, Resend's line, how Merlin uses it, and the data page",
+    "names from the member's own Google contacts, in emails to that member alone: one of seven exceptions, Resend's line, how Merlin uses it, and the data page",
     atLeast(PRIVACY_VERSION, "1.8") &&
-      nt.includes("Merlin transfers Google data to no one, with six exceptions you control.") &&
+      nt.includes("Merlin transfers Google data to no one, with seven exceptions you control.") &&
       nt.includes("And with your yes, Merlin's emails to you can name people in your own contacts, such as fractionals you could invite or someone who changed jobs, and say where you know someone. Those emails go only to you, through Resend, Merlin's email provider. They never include a contact's email address. You can take your yes back in Settings, and disconnecting Google ends it.") &&
       nt.includes("With your yes, Merlin's emails to you can name people in your own contacts, such as fractionals you could invite or someone who changed jobs, and say where you know someone. Merlin asks first, and until you say yes its scheduled emails use nothing from your Google account and its alert emails name nobody only that account knows.") &&
       nt.includes("We will never use Google data in a new way without asking you first.") &&
@@ -429,6 +430,12 @@ async function main() {
       ["We never show another member who you know, your pipeline or your writing voice. The one exception is your pods: their members see names of people you know, unless you turn that off.", "Show other members who you know, except in your pods: names, titles and companies. Never an email address or phone number, and never anyone outside those pods.", "apart from what your pods see", "And the people in your pods see the names, titles and companies of people in your Google data, and how well you know them, never an email address or phone number.", "Merlin says so when you join and beside Connect Google. A Google account you connected without that line stays out until you turn it on in What you share.", "except that your pods see names of people you know, unless you turn that off.", "You agree to version 1.16 when you join, and the line beside the button says what it turns on.", "the date you agreed to this policy and its version"].every((x) => nt.includes(x)) &&
       !["We never show your Google data, your connections file", "Show it to other members", "never shows your Google data, your network", "They never see who", "separate yes"].some((x) => nt.includes(x)),
     nt.split(POD_SEES).length,
+  );
+  check(
+    "Google in 1.16: Clay is a transfer, a sale moves Google data only after a yes, it is turned off in Settings, Gmail is for invited members, all again under Changes, and 1.15 has none of it",
+    [G16.CLAY_TRANSFER_116, `we will tell members first. ${G16.MERGER_116}`, "In Settings, under Connections, turning Google off revokes Merlin's access at Google", G16.DRIVE_OFF_116, G16.GMAIL_116, G16.GOOGLE_CHANGES_116.join("")].every((x) => nt.includes(x)) &&
+      !/Your network, Disconnect and delete|Disconnect and delete everything, on Your network/.test(nt) &&
+      [G16.CLAY_TRANSFER_116, G16.MERGER_116, G16.GMAIL_116].every((x) => !t15.includes(x)),
   );
   check("a member's own assistant and their own alerts: what leaves is said in full", ["Merlin answers with the companies you know people at, how many people and how many of them decide, how warm each is, how often you met, when you were last in touch and when you next meet, and past clients your calendar suggests.", "And a number alone, such as how many ways in you have at a company, can be in the alerts and workflows you send to your own email or Slack.", "Merlin also tells you when someone you know has a new job."].every((x) => nt.includes(x)));
   // The Revenue Nomad link (owner's coordinator, Dec 22, 2026): the lookup runs before any tap, and the policy says so, what is kept and for how long.
@@ -520,10 +527,10 @@ async function main() {
     const times = (x: string, y: string) => x.split(y).length - 1;
     check("1.13: the seven sentences on Google Drive are the owner's, whatever is switched on", JSON.stringify(Object.values(U.DRIVE)) === JSON.stringify([SEVEN[0], SEVEN[1], SEVEN[2], SEVEN[3], SEVEN[4], SEVEN[5], SEVEN[6]]) && [off, on].every((v) => SEVEN.every((y) => times(v.now, y) === (y === SEVEN[3] ? 3 : 1) && times(v.data, y) === 1)), SEVEN.map((y) => [y, times(off.now, y), times(off.data, y)]));
     check("...in no version before 1.13", SEVEN.concat(U.DRIVE_WHEN).every((y) => ![off.v9, off.v10, t11, t12, ot].some((x) => x.includes(y))));
-    check("who gets Google data: the text of a picked file is under Transfers, beside Anthropic's name and in the part on Drive", (() => { const i = off.now.search(/Transfers\s*Merlin transfers/); const a = off.now.indexOf("Anthropic, which writes and reads for Merlin"); return i > 0 && a > 0 && off.now.slice(i, off.now.indexOf("Disconnecting", i)).includes(SEVEN[3]) && off.now.slice(a, a + 6000).includes(`${SEVEN[3]} ${U.DRIVE_WHEN}`) && off.now.includes("with six exceptions you control"); })());
+    check("who gets Google data: the text of a picked file is under Transfers, beside Anthropic's name and in the part on Drive", (() => { const i = off.now.search(/Transfers\s*Merlin transfers/); const a = off.now.indexOf("Anthropic, which writes and reads for Merlin"); return i > 0 && a > 0 && off.now.slice(i, off.now.indexOf("Disconnecting", i)).includes(SEVEN[3]) && off.now.slice(a, a + 6000).includes(`${SEVEN[3]} ${U.DRIVE_WHEN}`) && off.now.includes("with seven exceptions you control"); })());
     check("the line on Google's tokens no longer says that none reaches a browser, there alone", off.now.includes(`opened only on the server when Merlin talks to Google, and never logged. ${SEVEN[6]}`) && !off.now.includes("sent to a browser") && [t11, t12, ot].every((x) => x.includes("never logged or sent to a browser.")));
     check("1.13: notes in Money are said once on the policy and the data page, and in no version before 1.13", [off.now, on.now, off.data, on.data].every((x) => times(x, U.MONEY_NOTES) === 1) && [off.v9, off.v10, t11, t12, ot].every((x) => !x.includes(U.MONEY_NOTES)));
-    check("what the code does beside the seven is said, on the policy and the data page, with when it starts", [off.now, off.data].every((x) => Object.values(U.DRIVE_ALSO).every((y) => x.includes(y)) && x.includes(U.DRIVE_WHEN)) && U.DRIVE_WHEN === "This starts once Google Drive is on Merlin.");
+    check("what the code does beside the seven is said, on the policy and the data page, with when it starts", [off.now, off.data].every((x) => Object.entries(U.DRIVE_ALSO).every(([k, y]) => x.includes(k === "all" ? G16.DRIVE_OFF_116 : y)) && x.includes(U.DRIVE_WHEN)) && U.DRIVE_WHEN === "This starts once Google Drive is on Merlin.");
     // Privacy 1.14: a member's public pages, in the owner's sentences (Dec 29, 2026), word for word. Four of the first fifteen are put right.
     const PAGES14 = {
       public: [
@@ -678,7 +685,7 @@ async function main() {
       "From Gmail: for each company, when you last emailed someone there and when they last wrote to you, with counts, and up to 8 people there",
       "Gmail: Drop Gmail deletes what Merlin found in your Gmail, on Your pipeline too.",
     ].every((x) => pt.includes(x)) &&
-      !/test members|invite to test/.test(pt) &&
+      pt.includes(G16.GMAIL_116) && !/test members|invite to test/.test(pt.split(G16.GMAIL_116).join("")) &&
       /export const KEEP_SENT_DAYS = 90;/.test(src("lib/send/types.ts")) &&
       /export const PEOPLE_MAX = 8;/.test(src("lib/google/types.ts")) &&
       /export const WINDOW_MONTHS = 24;/.test(src("lib/google/index.ts")),
