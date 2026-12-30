@@ -10,7 +10,7 @@
  *    month, their own visitors' first, and past them the same as Free. One the member has open anyway keeps its name everywhere and never counts.
  *  - Being told of a company at others takes one of its SHOWN_MAX places (claimShown), locked or not. One at their own place always shows.
  */
-import { isAdmin, loadSeed, loadState, tableInternals, type Member, type State } from "../table";
+import { home3For, isAdmin, loadSeed, loadState, tableInternals, type Member, type State } from "../table";
 import { closeReady } from "../billing/stripe";
 import { warmOpensOf } from "../paths/opens";
 import { closeHiddenOn } from "../soon";
@@ -302,6 +302,7 @@ export interface LookingHome {
   next?: HomeNew;
 }
 export async function lookingHome(me: Member, origin: string, nowMs = Date.now()): Promise<LookingHome | null> {
+  const home3 = home3For(await loadSeed(), await loadState(), me);
   if (!look2On()) return null;
   // Their own places alone: what looked at others is not on the card, and being told of one there takes a place and a name of the month.
   const f = await visitorFacts(me, nowMs, false, false, true);
@@ -309,6 +310,6 @@ export async function lookingHome(me: Member, origin: string, nowMs = Date.now()
   const v = await viewOf(f, me, origin, nowMs);
   const not = notFit(await loadState(), me.id);
   const rows = v.mine.filter((r) => isNews(r) && !(r.id && not.has(r.id)));
-  const next = lookHomeOn() ? { next: await homeOf(me, f, v, origin, not, v.places.some((p) => p.linked && v.look2!.rn) || v.look2!.people.length > 0, nowMs) } : {};
+  const next = lookHomeOn() || home3 ? { next: await homeOf(me, f, v, origin, not, v.places.some((p) => p.linked && v.look2!.rn) || v.look2!.people.length > 0, nowMs) } : {};
   return { ...next, today: v.today, rn: v.look2!.rn, ready: v.places.some((p) => p.linked && (p.kind === "website" || v.look2!.rn)) || v.look2!.people.length > 0, n: rows.length, rows: rows.slice(0, 2), plan: v.plan };
 }

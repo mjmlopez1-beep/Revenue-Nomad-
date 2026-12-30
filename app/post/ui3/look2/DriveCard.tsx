@@ -66,7 +66,7 @@ function Income() {
   );
 }
 
-export function DriveCard({ notNow }: { notNow: (id: Offer) => void }) {
+export function DriveCard({ notNow, quiet = false }: { notNow: (id: Offer) => void; /** The page's lime button is another (the new Home). */ quiet?: boolean }) {
   const { view } = useDrive(true);
   return (
     <section className="hc sc" aria-labelledby="hc-h" data-home-card="drive">
@@ -75,7 +75,7 @@ export function DriveCard({ notNow }: { notNow: (id: Offer) => void }) {
         <h2 id="hc-h">{OFFER.title}</h2>
         <p>See your income for the next 12 months.</p>
         <div className="hc-go">
-          <DriveButton view={view} from="home" back="/?p=pipeline" cls="m-btn m-btn-primary sc-drive" />
+          <DriveButton view={view} from="home" back="/?p=pipeline" cls={`m-btn ${quiet ? "m-btn-secondary" : "m-btn-primary"} sc-drive`} />
           <button type="button" className="m-btn m-btn-secondary" onClick={() => notNow("drive")} data-home-notnow>
             Not now
           </button>

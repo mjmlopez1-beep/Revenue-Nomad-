@@ -696,7 +696,9 @@ export interface Me {
   look2?: { later: boolean; /** The new card on Home (RN_LOOK_HOME). */ home?: true };
   /** The shorter set-up (RN_SETUP3, lib/setup3.ts): "new" theirs to do, "done" finished by it. Left out while it is off, and for who finished the one before. */
   setup3?: "new" | "done";
-  /** Home asks for one thing at a time, each with its picture (RN_LOOK_HOME): what they put away. Left out while it is off. */
+  /** The new Home (RN_HOME3, lib/home3.ts). Left out while it is off for them. */
+  home3?: true;
+  /** Home asks for one thing at a time, each with its picture (RN_LOOK_HOME, RN_HOME3): what they put away. Left out while it is off. */
   asks?: import("./visitors/asks").Asks;
   /** Somebody wrote from one of their public pages (RN_PROOF_LEADS, lib/proof/leads.ts). Left out when nobody did. */
   pageLeads?: true;

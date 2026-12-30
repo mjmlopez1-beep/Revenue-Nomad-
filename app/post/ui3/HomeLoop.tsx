@@ -307,14 +307,13 @@ function Picks({ day, n }: { day: HomeDay; n: number }) {
   );
 }
 
-function PickRow({ p }: { p: DayPick }) {
-  const c = useApp();
+/** What a pick's buttons do, on this page and on the new Home (home3/Home3.tsx). */
+export function usePick(p: DayPick) {
   const ui = useUi();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const id = p.co.id;
   const name = p.co.name ?? "This company";
-  const low = !!c.me.look2?.home;
   const open = p.can === "open-add" || p.can === "open-free" ? async () => (await ui.unlock({ entity: "company", id, field: "identity" }, { from: "crystal", quiet: true })) === true : null;
   const run = async (f: () => Promise<void>) => {
     if (busy) return;
@@ -351,7 +350,14 @@ function PickRow({ p }: { p: DayPick }) {
         return r.ok;
       });
     });
-  const waiting = !!p.entry?.startsWith("new:");
+  const openFree = () => run(async () => void ((await open!()) && (await loadDay())));
+  return { name, busy, waiting: !!p.entry?.startsWith("new:"), add, undo, notNow, openFree };
+}
+function PickRow({ p }: { p: DayPick }) {
+  const c = useApp();
+  const id = p.co.id;
+  const { name, busy, waiting, add, undo, notNow, openFree } = usePick(p);
+  const low = !!c.me.look2?.home;
   return (
     <li className={`dl-pick${p.state === "open" ? "" : " in"}`} data-pick={id} data-pick-state={p.state}>
       <CoLink id={id} className="dl-logo" label={p.co.name ? `Open ${p.co.name}` : "See this company"}>
@@ -394,7 +400,7 @@ function PickRow({ p }: { p: DayPick }) {
                 Add to targets
               </button>
             ) : p.can === "open-free" ? (
-              <button type="button" className="m-btn m-btn-primary" data-pick-open disabled={busy} onClick={() => void run(async () => void ((await open!()) && (await loadDay())))}>
+              <button type="button" className="m-btn m-btn-primary" data-pick-open disabled={busy} onClick={() => void openFree()}>
                 <Ic n="lock" />
                 Open it free
               </button>
@@ -562,7 +568,8 @@ function Follow({ day, pipe, n }: { day: HomeDay; pipe: PipelineView | null; n: 
   );
 }
 
-function FollowRow({ f, pipe }: { f: DayFollow; pipe: PipelineView | null }) {
+/** What a follow-up's buttons do, and the note it opens, on this page and on the new Home (home3/Home3.tsx). */
+export function useFollow(f: DayFollow, pipe: PipelineView | null) {
   const c = useApp();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
@@ -616,21 +623,9 @@ function FollowRow({ f, pipe }: { f: DayFollow; pipe: PipelineView | null }) {
       }
     }
   };
-  return (
-    <li className="dl-f" data-follow={f.kind} data-follow-key={f.key}>
-      <button type="button" className="dl-f-t" onClick={toDeal}>
-        {f.title}
-      </button>
-      <div className="dl-f-b">
-        <span className={`dl-why ${f.tone}`}>{f.why}</span>
-        <button type="button" className="dl-link" data-follow-hide disabled={busy} title={f.hide === "later" ? "Not now" : "Hide"} aria-label={`${f.hide === "later" ? "Not now" : "Hide"}: ${f.title}`} onClick={() => void (f.hide === "later" ? later() : hide())}>
-          {c.me.look2?.home ? <Ic n="x" /> : f.hide === "later" ? "Not now" : "Hide"}
-        </button>
-        <button type="button" className="m-btn m-btn-secondary dl-f-go" data-follow-go disabled={busy} onClick={() => void go()}>
-          {f.button}
-        </button>
-      </div>
-      {note && rec ? (
+  const away = () => void (f.hide === "later" ? later() : hide());
+  const sheet =
+    note && rec ? (
         <FollowUpSheet
           onLater={f.hide === "later" ? () => void later() : undefined}
           f={pipe?.due.find((x) => x.id === rec.id) ?? null}
@@ -640,7 +635,27 @@ function FollowRow({ f, pipe }: { f: DayFollow; pipe: PipelineView | null }) {
           onClose={() => setNote(false)}
           onReplied={rec.ask ? () => (setNote(false), void tapDay({ t: "followed", key: f.key, to: "replied" }, async () => said(await pipelineAct({ type: "pipeline.move", id: rec.id, stage: "replied", from: rec.stage })))) : undefined}
         />
-      ) : null}
+    ) : null;
+  return { busy, toDeal, go: () => void go(), away, sheet };
+}
+function FollowRow({ f, pipe }: { f: DayFollow; pipe: PipelineView | null }) {
+  const c = useApp();
+  const { busy, toDeal, go, away, sheet } = useFollow(f, pipe);
+  return (
+    <li className="dl-f" data-follow={f.kind} data-follow-key={f.key}>
+      <button type="button" className="dl-f-t" onClick={toDeal}>
+        {f.title}
+      </button>
+      <div className="dl-f-b">
+        <span className={`dl-why ${f.tone}`}>{f.why}</span>
+        <button type="button" className="dl-link" data-follow-hide disabled={busy} title={f.hide === "later" ? "Not now" : "Hide"} aria-label={`${f.hide === "later" ? "Not now" : "Hide"}: ${f.title}`} onClick={away}>
+          {c.me.look2?.home ? <Ic n="x" /> : f.hide === "later" ? "Not now" : "Hide"}
+        </button>
+        <button type="button" className="m-btn m-btn-secondary dl-f-go" data-follow-go disabled={busy} onClick={go}>
+          {f.button}
+        </button>
+      </div>
+      {sheet}
     </li>
   );
 }
@@ -952,7 +967,7 @@ function AddValue({ id, name, onClose }: { id: string; name: string; onClose: ()
 /* ---------- on its way ---------- */
 
 /** The page's own shape while the day loads: no number, no "nothing". */
-function DayBones() {
+export function DayBones() {
   return (
     <div className="dl" role="status" aria-busy="true" aria-label="Loading your day" data-day-loading>
       <Bone w={300} h={40} />

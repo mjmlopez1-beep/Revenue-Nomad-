@@ -117,7 +117,7 @@ export interface Journey {
 }
 
 export type JourneyMe = Pick<Me, "started" | "added" | "invited"> &
-  Partial<Pick<Me, "unlocked" | "holdersUnlocked" | "companiesUnlocked" | "contactsUnlocked" | "openAll" | "crystal" | "plan" | "linkedinRequestedAt" | "setupLater" | "setup3" | "draft" | "asks">>;
+  Partial<Pick<Me, "unlocked" | "holdersUnlocked" | "companiesUnlocked" | "contactsUnlocked" | "openAll" | "crystal" | "plan" | "linkedinRequestedAt" | "setupLater" | "setup3" | "draft" | "asks" | "home3">>;
 
 /** What the page knows beyond Me, read live so a step ticks the moment the member does it. */
 export interface JourneyLive {
@@ -192,6 +192,8 @@ export function journeySteps(me: JourneyMe, local: ReadonlySet<JourneyKey> = new
   // Set-up is done once "Looks right" saved it; Not now (Me.setupLater) leaves it open. A draft on the server means the
   // member picked a way in and answered something before Not now (step 1 done, mockup A3: "1 of 3 done").
   const setupDone = !me.setupLater;
+  /** Set-up is behind them: the new Home (RN_HOME3) asks for the same things in the same order, whichever set-up they had. */
+  const after3 = me.setup3 === "done" || (!!me.home3 && setupDone);
   const all: (Omit<JourneyStep, "n"> & { on: boolean })[] = [
     { key: "start", on: true, gets: "A way in that fits how you work", label: "Pick how to start", why: FINISH_SETUP.why, go: FINISH_SETUP.go, done: setupDone || !!me.draft, result: "You picked how to start." },
     { key: "work", on: true, gets: "The companies that fit you", label: "Tell Merlin about your work", why: FINISH_SETUP.why, go: FINISH_SETUP.go, done: setupDone || (!!me.asks && (live.setupAt === "check" || live.setupAt === "review")), result: "Merlin knows your work." },
@@ -303,7 +305,7 @@ export function journeySteps(me: JourneyMe, local: ReadonlySet<JourneyKey> = new
   // RN_LOOK_HOME: the words of Home's cards, on See all steps too.
   if (me.asks)
     for (const s of all) {
-      if (s.key === "enrich" && me.setup3 !== "done") continue;
+      if (s.key === "enrich" && !after3) continue;
       const a = STEP_ASK[s.key];
       s.label = a.head;
       if (!s.wait) s.why = s.key === "unlock" ? emailLine(me.plan?.freeEmails) : a.line;
@@ -311,7 +313,7 @@ export function journeySteps(me: JourneyMe, local: ReadonlySet<JourneyKey> = new
     }
   // They picked email: the finished step says email, never Slack.
   if (st.slack === "email") for (const s of all) if (s.key === "slack") s.label = "Get company alerts by email";
-  if (me.setup3 === "done") {
+  if (after3) {
     const steps = JOURNEY_AFTER3.flatMap((k) => all.filter((s) => s.key === k && s.on && !(k === "pipeline" && targetsOn))).map(({ on: _on, ...s }, k) => ({ ...s, n: k + 1, result: s.done ? s.result : null }));
     const open = steps.filter((s) => !s.done);
     return { steps, done: steps.length - open.length, of: steps.length, next: open.find((s) => s.wait !== "waiting") ?? open[0] ?? null, extras: [] };

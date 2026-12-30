@@ -21,7 +21,7 @@ import { movesFor, ledBy, warmFor, type MovesAnswer } from "./movesView";
 import { SNOOZE_DAYS, buildMove, moveFacts, type Move } from "./moves";
 import { radarView } from "./radar";
 import { companiesIn, sigAgeDays, type RadarDayCount } from "./radar/types";
-import { committedVersion, loadSeed, loadState, memberByToken, memberOwnCompanyIds, tableInternals as T, zoneOf, type Member, type Seed, type State } from "./table";
+import { home3For, committedVersion, loadSeed, loadState, memberByToken, memberOwnCompanyIds, tableInternals as T, zoneOf, type Member, type Seed, type State } from "./table";
 import type { CompanyRec, Me } from "./tableTypes";
 import { openedFor, pipelineViewFor } from "./pipelineActions";
 import { warmLayersKept } from "./paths/layers";
@@ -39,6 +39,7 @@ import { localDay, realZone } from "./localDay";
 import { movesIn as caseReads } from "./caseShare/store";
 import { moveHead, moveLine } from "./caseShare/types";
 import { soonFor } from "./soon";
+import { waitOff } from "./home3";
 import { isLate, nextOf } from "../app/post/pipeline/model";
 import { FREE_EMAILS, LAST_DAYS, PLAN_POOL, firstReply, noteTo, reachedSteps, type PlanStep, firstReplyOn, planPicks, type ReplyPlan } from "./firstReply";
 import { freeAgain, freeEmails, planTrial } from "./firstReplyServer";
@@ -112,9 +113,10 @@ async function build(token: string, tz: string, nowMs: number, since: string | n
   const listed = week ? ledBy(week, mv) : null;
   const waiting = targetsOf(pipe, tz, today);
   // The one answer a company (lib/company/record.ts): the person, why, and the button. Worked out for the ones shown and a few behind.
-  const recs = await companyRecords(token, waiting.slice(0, WAYS_MAX).map((t) => t.co.id), { tz, nowMs, pipe, rows: new Map(mv.picks.map((x) => [x.wire.id, x.wire.row] as const)) });
+  const recs = await companyRecords(token, [...new Set([...waiting.slice(0, WAYS_MAX).map((t) => t.co.id), ...(home3For(seed, s, m) ? mv.picks.map((x) => x.wire.id) : [])])], { tz, nowMs, pipe, rows: new Map(mv.picks.map((x) => [x.wire.id, x.wire.row] as const)) });
   lap("ways in");
-  const targets = waiting.map((t) => ({ ...t, way: recs.get(t.co.id)?.wayIn ?? null, why: recs.get(t.co.id)?.reason?.line ?? null }));
+  const home3 = home3For(seed, s, m);
+  const targets = waiting.map((t) => ({ ...t, way: recs.get(t.co.id)?.wayIn ?? null, why: recs.get(t.co.id)?.reason?.line ?? null, ...(home3 && waitOff(log?.off, t.entry, nowMs) ? { later: true as const } : {}) }));
   const answers = askAnswers(seed, s, m.id, pipe.intros);
   // Fractionals: a target or a pick the member has no warm path into, by name.
   const open = [...waiting.slice(0, TIES_MAX).map((t) => ({ id: t.co.id, target: true })), ...mv.picks.map((x) => ({ id: x.wire.id, target: false }))];
@@ -141,7 +143,7 @@ async function build(token: string, tz: string, nowMs: number, since: string | n
   const day: HomeDay = {
     day: today,
     ready: mv.radar.ready,
-    picks: picksOf(mv, pipe, today, { held: (layers?.counts.held ?? 0) > 0, conn }),
+    picks: picksOf(mv, pipe, today, { held: (layers?.counts.held ?? 0) > 0, conn, ...(home3 ? { way: (id) => recs.get(id)?.wayIn } : {}) }),
     more: mv.wire.more ?? 0,
     targets,
     follow: followOf(pipe, raw, today, nowMs, { off: new Set(Object.keys(log?.off ?? {})), cases: soonFor("evidence", m.email) ? [] : caseReads(s, m.id, nowMs), tz, answers }),
@@ -254,21 +256,22 @@ async function replyOf(token: string, mv: MovesAnswer, x: { plan: NonNullable<Re
 
 /* ---------- 1. the picks ---------- */
 
-function picksOf(mv: MovesAnswer, pipe: PipelineView, today: string, own: { held: boolean; conn: (id: string) => boolean }): DayPick[] {
+function picksOf(mv: MovesAnswer, pipe: PipelineView, today: string, own: { held: boolean; conn: (id: string) => boolean; /** The new Home: each one's way in, and Free's next one described. */ way?: (id: string) => DayWay | undefined }): DayPick[] {
   const me: Me = mv.me;
   const recs = new Map(mv.recs.map((c) => [c.id, c] as const));
   const free = me.crystal === "one" || me.crystal === "used";
   const capped = !!me.proOpens && me.proOpens.left <= 0;
-  return mv.picks.flatMap(({ wire: w, added }): DayPick[] => {
+  const after = own.way && mv.after && !mv.picks.some((x) => x.wire.id === mv.after!.id) && recs.get(mv.after.id)?.hidden ? mv.after : null;
+  return [...mv.picks, ...(after ? [{ wire: after, added: false }] : [])].flatMap(({ wire: w, added }): DayPick[] => {
     const rec = recs.get(w.id) ?? null;
     const deal = added ? pipe.entries.find((e) => e.company === w.id && e.source === "crystal") ?? null : null;
     if (added && !deal) return [];
     const hidden = rec ? !!rec.hidden : false;
     const name = rec ? (rec.hidden ? w.row.name ?? rec.shownName ?? null : rec.name) : (deal?.name ?? null);
     // Free's day is its one free move. Once that is opened, another company still locked is Crystal Ball's to describe.
-    if (free && !added && hidden && me.freeMove !== w.id) return [];
+    if (free && !added && hidden && me.freeMove !== w.id && w !== after) return [];
     const move = rec ? buildMove(rec, w.row, w.know, me) : null;
-    const can: DayPick["can"] = !hidden ? "add" : free ? "open-free" : me.crystal === "all" ? (capped ? "capped" : "open-add") : "open-page";
+    const can: DayPick["can"] = w === after ? "pro" : !hidden ? "add" : free ? "open-free" : me.crystal === "all" ? (capped ? "capped" : "open-add") : "open-page";
     return [
       {
         co: { id: w.id, name, locked: hidden },
@@ -282,6 +285,7 @@ function picksOf(mv: MovesAnswer, pipe: PipelineView, today: string, own: { held
         ...(deal && (deal.stage === "reach" || deal.stage === "sent") && deal.intro?.status === "asked" ? { asked: true as const } : {}),
         can,
         ...(deal ? { entry: deal.id } : {}),
+        ...((v) => (v && !hidden && v.kind !== "locked" ? { way: v } : {}))(own.way?.(w.id)),
       },
     ];
   });

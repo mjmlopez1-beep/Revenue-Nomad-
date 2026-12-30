@@ -833,9 +833,10 @@ export async function w2Search(token: string | null, raw: unknown, nowMs = Date.
 
 /**
  * GET /api/paths?w2=map: the closest few people and the companies they open, never everyone. `added`: people the member just
- * added and the companies that opened (w2Keep). They come first, whatever else would fill the map.
+ * added and the companies that opened (w2Keep). They come first, whatever else would fill the map. `focus`: one company the
+ * member can see, first and lit, with its own ways in and the fractionals to meet who lead there.
  */
-export async function w2Map(token: string | null, nowMs = Date.now(), added: { people: string[]; cos: string[] } | null = null): Promise<W2Map | { on: false } | null> {
+export async function w2Map(token: string | null, nowMs = Date.now(), added: { people: string[]; cos: string[] } | null = null, focus: string | null = null): Promise<W2Map | { on: false } | null> {
   if (!warm2On()) return { on: false };
   const cx = await cxOf(token, nowMs);
   if (!cx) return null;
@@ -845,13 +846,14 @@ export async function w2Map(token: string | null, nowMs = Date.now(), added: { p
   const people = new Map<string, W2Map["people"][number]>();
   const allPeople = new Set<string>();
   const cos: W2Map["companies"] = [];
-  const named = places.filter((p) => p.x.visible && p.zone);
+  const at = focus ? (places.find((p) => p.x.visible && T.pubId(p.x.id) === focus) ?? null) : null;
+  const named = places.filter((p) => p.x.visible && (p.zone || p === at));
   const line = [...named.filter((p) => p.zone === "go"), ...named.filter((p) => p.zone === "keep")];
   // Whoever works or worked there first; then who only knows someone there, on a line of its own (Map2.tsx).
   const onMap = (pl: Place) => [...pl.own.filter((x) => x.tie), ...pl.own.filter((x) => !x.tie)].slice(0, 3);
   for (const pl of line) for (const { p } of onMap(pl)) allPeople.add(p.id);
   // Room is kept for the companies nobody reaches yet: they are why the member looks for people to meet.
-  const cold = named.filter((p) => p.zone === "find").slice(0, 3);
+  const cold = named.filter((p) => p.zone === "find" && p !== at).slice(0, 3);
   const put = (via: string[], far: string[], { p, tie }: Place["own"][number], most = W2_MAP_PEOPLE) => {
     if (via.includes(p.id)) return;
     if (!people.has(p.id)) {
@@ -875,6 +877,12 @@ export async function w2Map(token: string | null, nowMs = Date.now(), added: { p
       if (via.length || !pl.x.visible) cos.push({ ...coView(cx, pl.x.id, pl.x, pl.zone), via, far });
     }
   }
+  if (at && !cos.some((c) => c.id === focus)) {
+    const via: string[] = [];
+    const far: string[] = [];
+    for (const x of onMap(at)) put(via, far, x);
+    cos.unshift({ ...coView(cx, at.x.id, at.x, at.zone), via, far });
+  }
   const first = new Map(cos.map((c) => [c.id, c]));
   // Someone just added who is only ever a second way in needs a place of their own in the drawing (mapLayout.ts).
   for (const id of people.keys()) allPeople.add(id);
@@ -892,19 +900,22 @@ export async function w2Map(token: string | null, nowMs = Date.now(), added: { p
   // People to meet, beside the companies of theirs the map already shows.
   const shown = new Map(cos.map((c) => [c.id, c]));
   const own = people.size;
-  for (const m of meetsOf(cx, places).slice(0, 40)) {
+  const meets = meetsOf(cx, places);
+  const there = new Set(at?.fellows.map((f) => f.p.id));
+  for (const m of (at ? [...meets.filter((x) => there.has(x.who.id)), ...meets.filter((x) => !there.has(x.who.id))] : meets).slice(0, 40)) {
     if ([...people.values()].filter((p) => p.isNew).length >= Math.min(3, W2_MAP_JUST - own)) break;
-    const at = named.filter((pl) => shown.has(T.pubId(pl.x.id)) && pl.fellows.some((f) => f.p.id === m.who.id));
-    if (!at.length) continue;
+    const by = named.filter((pl) => shown.has(T.pubId(pl.x.id)) && pl.fellows.some((f) => f.p.id === m.who.id));
+    if (!by.length) continue;
     people.set(m.who.id, { id: m.who.id, member: m.who.member, name: m.who.name, first: m.who.first, isNew: true, met: false });
-    for (const pl of at) shown.get(T.pubId(pl.x.id))!.via.push(m.who.id);
+    for (const pl of by) shown.get(T.pubId(pl.x.id))!.via.push(m.who.id);
   }
+  const onIt = at ? shown.get(focus!) : null;
   return {
     on: true,
     people: [...people.values()],
     companies: cos.map(({ id, name, site, facts, zone, via, far }) => ({ id, name, site, facts, zone, via, far })),
     counts,
-    ...(lit ? { lit } : {}),
+    ...(lit ? { lit } : onIt ? { lit: { people: [...onIt.via], companies: [onIt.id] } } : {}),
     more: { people: Math.max(0, allPeople.size - [...people.values()].filter((p) => !p.isNew).length), companies: Math.max(0, places.filter((p) => p.zone).length - cos.length) },
   };
 }

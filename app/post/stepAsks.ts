@@ -37,12 +37,12 @@ export const emailLine = (free: number | undefined): string =>
 /** The ask a step belongs to: set-up's three screens share one Finish set-up, and one Not now. */
 export const askOf = (k: JourneyKey): Offer => (k === "start" || k === "work" || k === "check" ? "setup" : k);
 /** The step Home asks for: the path's own next one, else the first open one the member can do now. Null: nothing to ask, or not today. */
-export function nextAsk(j: Pick<Journey, "steps" | "next">, asks: Asks): JourneyStep | null {
+export function nextAsk(j: Pick<Journey, "steps" | "next">, asks: Asks, /** The new Home has a card for "Share one fact" too. */ fact = false): JourneyStep | null {
   // A step that is not on this member's path holds nothing back (Add your first target, once set-up added it).
   const isDone = (k: PathKey) => j.steps.find((s) => s.key === k)?.done ?? true;
   const can = (s: JourneyStep) => {
     const k = s.key as PathKey;
-    if (s.done || s.wait === "waiting" || s.key === "enrich" || asks.off.includes(askOf(k))) return false;
+    if (s.done || s.wait === "waiting" || (s.key === "enrich" && !fact) || asks.off.includes(askOf(k))) return false;
     // The email, the note and the send are about a company in their pipeline, each after the one before: nobody writes to someone without an email.
     return k === "unlock" ? isDone("pipeline") : k === "draft" ? isDone("pipeline") && isDone("unlock") : k === "sent" ? isDone("pipeline") && isDone("unlock") && isDone("draft") : true;
   };

@@ -288,6 +288,7 @@ import { homeNo } from "./gdrive/types";
 import { driveFor } from "./gdrive/who";
 import { asksOf, awayOf, isOffer } from "./visitors/asks";
 import { setup3Env, setup3Of, setup3On } from "./setup3";
+import { home3Env, home3On } from "./home3";
 import { doneLead } from "./visitors/lead";
 import { LOOK_LATER_DAYS, lookHomeOn, look2On, lookingOpen, visitorsOn, visitorsSeen } from "./visitors/env";
 import { signInOnly } from "./rnlink/signin";
@@ -6834,13 +6835,16 @@ export const isOwner = (m: Member | null): boolean => isAdmin(m) && !!m?.email &
 /** The new Messages (RN_MSG2) is on for this member: everyone, or the owner alone. */
 export const msg2For = (m: Member | null): boolean => !!m && (process.env.RN_MSG2 === "owner" && isOwner(m) ? asOwner(m.id, msg2On) : msg2On());
 
-/** The shorter set-up (RN_SETUP3) is on for this member: everyone, or the owner and the test members the owner made. */
-export function setup3For(seed: Seed, s: State, m: Member | null): boolean {
-  if (!m || !setup3Env()) return false;
+/** The owner themselves, or a test member the owner made: who a switch that says "owner" is for (RN_SETUP3, RN_HOME3). */
+function ownersOwn(seed: Seed, s: State, m: Member): { owner: boolean; ownersTest: boolean } {
   const by = s.members.find((x) => x.id === m.id)?.test?.by;
   const maker = by ? seed.members.find((x) => x.id === by) ?? s.members.find((x) => x.id === by) ?? null : null;
-  return setup3On({ owner: isOwner(m), ownersTest: isOwner(maker) });
+  return { owner: isOwner(m), ownersTest: isOwner(maker) };
 }
+/** The shorter set-up (RN_SETUP3) is on for this member: everyone, or the owner and the test members the owner made. */
+export const setup3For = (seed: Seed, s: State, m: Member | null): boolean => !!m && !!setup3Env() && setup3On(ownersOwn(seed, s, m));
+/** The new Home (RN_HOME3) is on for this member, the same way. It is the new design's own. */
+export const home3For = (seed: Seed, s: State, m: Member | null): boolean => !!m && !!home3Env() && home3On(ownersOwn(seed, s, m));
 
 /* ---------- joining ---------- */
 
@@ -11019,7 +11023,8 @@ async function fullView(
       // The test of the second reader (RN_SELLS2_TEST): its card on the Data page.
       ...(sells2TestOn() && isAdmin(me) ? { sellsTest: true as const } : {}),
       ...(visitorsOn() && isAdmin(me) ? { visitorsAdmin: true as const } : {}),
-      ...(lookHomeOn() ? { asks: asksOf({ ...awayOf(prof, nowMs), ...namesAway(s, me.id) }, nowMs, zoneOf(s, me.id)) } : {}),
+      ...(home3For(seed, s, me) ? { home3: true as const } : {}),
+      ...(lookHomeOn() || home3For(seed, s, me) ? { asks: asksOf({ ...awayOf(prof, nowMs), ...namesAway(s, me.id) }, nowMs, zoneOf(s, me.id)) } : {}),
       ...(visitorsSeen(s) && (isAdmin(me) || lookingOpen(s.rnlink?.[me.id], rnLinkOn())) ? { visitors: true as const, ...(look2On() ? { look2: { later: !!prof.lookLater && nowMs - Date.parse(prof.lookLater) < LOOK_LATER_DAYS * 86_400_000, ...(lookHomeOn() ? { home: true as const } : {}) } } : {}) } : {}),
       // "Coming soon" (RN_SOON, lib/soon.ts): left out when nothing is soon for them (always for an admin).
       ...((keys) => (keys.length ? { soon: { keys, kept: { proposals: (s.proposals ?? []).filter((p) => p.memberId === me.id).length, contracts: (s.documents ?? []).filter((d) => d.memberId === me.id).length, evidence: (s.evidence?.[me.id] ?? []).length }, beta: betaListOf(s, me.id) } } : {}))(soonOf(me.email)),
@@ -15490,7 +15495,7 @@ export async function perform(
             else delete p.lookLater;
             return { message: a.lookLater ? `Merlin will offer it again in ${LOOK_LATER_DAYS} days.` : "It's back." };
           }
-          if (lookHomeOn() && a.lookOffer && isOffer(a.lookOffer.id)) {
+          if ((lookHomeOn() || home3For(seed, s, me)) && a.lookOffer && isOffer(a.lookOffer.id)) {
             const p = (s.profiles[me.id] ??= {});
             const { id, on } = a.lookOffer;
             const { [id]: was, ...rest } = p.lookOffers ?? {};
@@ -15498,7 +15503,7 @@ export async function perform(
             if (id === "drive" && driveFor(s, me.id, isOwner(me), Date.parse(now))) homeNo(s, me.id, on === true, now, was);
             return { message: on === true ? "That card is off Home." : "It's back." };
           }
-          if (lookHomeOn() && typeof a.leadDone === "string") {
+          if ((lookHomeOn() || home3For(seed, s, me)) && typeof a.leadDone === "string") {
             doneLead(s, me.id, a.leadDone, now);
             return { message: "Done." };
           }
