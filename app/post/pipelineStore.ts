@@ -138,6 +138,8 @@ export async function addTargets(ids: string[]): Promise<{ ok: boolean; message:
   }
 }
 
+/** Who the deal goes to, in words. Null with nobody named: a line says the company then, never "them". */
+export const labelOf = (r: Pick<PipelineRec, "to">): string | null => (["them", "nobody yet", ""].includes(r.to.label) ? null : r.to.label);
 /** Run a pipeline action. The answer's view takes the place of the one here. `leaving`: see post(). `made`: the deals an add made, and nothing that was there before: what its Undo takes out. */
 export async function pipelineAct(action: Action, leaving = false): Promise<{ ok: boolean; message: string; made?: string[]; tap?: TapDone }> {
   const r = await post<{ message?: string; pipeline?: PipelineView; made?: string[]; tap?: TapDone }>({ action }, leaving);
