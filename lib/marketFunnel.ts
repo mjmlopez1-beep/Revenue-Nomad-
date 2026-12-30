@@ -12,7 +12,8 @@
  *   Moves today                       today's moves, the one list Home, Needs you today and Crystal Ball read
  *                                     (app/post/ui3/marketData.ts todayMoveIds), never filtered again here
  *
- * Set-up's count (targetFits) is a different test with its own words ("fit your ideal client"): it stays for set-up.
+ * "Fit your ideal client", in set-up and everywhere else, is one count: every part asked for is on file and matches
+ * (app/post/model.ts icpFitCount).
  *
  * Pure: no I/O, relative imports only.
  */
@@ -20,7 +21,7 @@ import { icpIsBlank, type FitFacts } from "./idealClient";
 import { minFitOk } from "./fitFloor";
 import type { Icp } from "./tableTypes";
 
-/** Set-up's fit (the first three's minimum fit, lib/fitFloor.ts): never with no ideal client (nothing to fit). */
+/** The minimum fit (lib/fitFloor.ts): never with no ideal client (nothing to fit). */
 export const targetFits = (icp: Icp | null | undefined, facts: FitFacts): boolean => !icpIsBlank(icp) && minFitOk(icp, facts);
 
 export interface FunnelCo {
@@ -28,7 +29,7 @@ export interface FunnelCo {
   facts: FitFacts;
   /**
    * Matches most of the ideal client as Companies counts it (targetsModel.ts isGoodFit, not the member's own). When left
-   * out, set-up's targetFits decides (a caller without Companies' rows).
+   * out, targetFits decides (a caller without Companies' rows).
    */
   fit?: boolean;
   /** The member's own client or seat: never counted. */

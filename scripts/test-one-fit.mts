@@ -42,6 +42,10 @@ check("no ideal client: nothing to fit", fitsIcp(null, null, []));
 check("who to pass a lead to reads the same rule", /const fits = crystalFits\(icp, facts\);/.test(src("lib/peers.ts")));
 check("partner seats read the same rule", /PARTNER_KEYS\.some\(\(k\) => criterion\(/.test(src("lib/table.ts")) && !/const conflicts = \(want/.test(src("lib/table.ts")));
 
+/* One number for one set of words */
+check("set-up's \"fit your ideal client\" is Companies' own count", /return icpFitCount\(infos, icp\);/.test(src("app/onboard/AutoSetup.tsx")) && !/targetFits/.test(src("app/onboard/AutoSetup.tsx")));
+check("the full table's tabs count the rows its own rule lists", /const n = \(t: RecordType\) => \(scoped \? .*filter\(\(r\) => !icpOnly \|\| fitsIcp\(me\.icp, r\.i\.c\)\)\.length/.test(src("app/post/workbench/CompaniesWorkbench.tsx")));
+
 const p = ask("US SaaS companies with 51 to 200 employees hiring a sales leader", { companies: [] } as never);
 check("a search for SaaS says SaaS back", p.explain.some((x) => x === "Industry: SaaS and other software"), p.explain);
 

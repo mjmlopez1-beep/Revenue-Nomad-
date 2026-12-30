@@ -56,8 +56,7 @@ import { PATH_OF } from "@/app/post/journey";
 import { KEPT_KEY } from "./kept";
 import { AskPaste, CheckFoot, ChooseBuild, EMPTY_IDEAL, IdealForm, type IdealValue } from "./AskApp";
 import { pastedProfile, type PasteField } from "@/lib/icpPaste";
-import { targetFits } from "@/lib/marketFunnel";
-import { coFitFacts } from "@/app/post/model";
+import { icpFitCount } from "@/app/post/model";
 import { SlackStep } from "./SlackStep";
 import { AccountMenu } from "./setupParts";
 import { ClaimedSeats } from "./ClaimedSeats";
@@ -309,11 +308,11 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
     () => ({ fn, roles, named, link, country: country ?? here, drafted, title, ...(byHand ? { stated: true, draftWhy: "You chose" } : {}) }),
     [fn, roles, named, link, country, here, drafted, title, byHand],
   );
-  /** "926 companies fit your ideal client" on A1b and C3: the funnel's own first number (lib/marketFunnel.ts). */
+  /** "926 companies fit your ideal client" on A1b and C3: the count Companies and Home give under the same words (icpFitCount). */
   const idealFit = useMemo(() => {
     if (!ready || (phase !== "manual" && phase !== "check")) return null;
     const icp = pastedProfile(ideal).icp;
-    return infos.filter((i) => targetFits(icp, coFitFacts(i.c))).length;
+    return icpFitCount(infos, icp);
   }, [ready, phase, ideal, infos]);
   const pr = useMemo(() => auditProposal(infos, me, input, picks), [infos, me, input, picks]);
   const pv = useMemo(() => (ready && phase === "review" ? auditPreview(infos, me, pr, picks) : null), [ready, phase, infos, me, pr, picks]);
