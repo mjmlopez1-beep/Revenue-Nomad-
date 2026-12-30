@@ -43,7 +43,7 @@ console.log("The search box's rules");
 {
   const a = FM.fxSearch("fractional CFOs in SaaS who serve my clients", ["SaaS", "Fintech"], ["Finance"]);
   check("a sentence: the view, the function (CFOs, plural) and the industry, nothing left to match", a.view === "same" && a.f.fn === "Finance" && a.f.industry === "SaaS" && a.words.length === 0, a);
-  check("each understood part says what it is, with the words it came from", a.parts.map((p) => p.label).join("|") === "Serve the same clients as you|Finance|SaaS", a.parts);
+  check("each understood part says what it is, with the words it came from", a.parts.map((p) => p.label).join("|") === "Work with your kind of company|Finance|SaaS", a.parts);
   check("a part's chip takes its words back out of the box", FM.fxDropPart("fractional CFOs in SaaS", a.parts[1]) === "fractional in saas");
   const b = FM.fxSearch("who do I know in marketing", [], []);
   check("who do I know in marketing: In your contacts and Marketing", b.view === "know" && b.f.fn === "Marketing" && b.words.length === 0, b);

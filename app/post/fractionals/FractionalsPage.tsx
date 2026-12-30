@@ -7,7 +7,7 @@
  *
  *   Referrals       a strip on top: referrals for you (Take it, Not for me; team-up asks) and the
  *                   referrals you sent, with what came of them
- *   Views           All, Serve the same clients as you, In your contacts (the member's own sources, and the
+ *   Views           All, Work with your kind of company, In your contacts (the member's own sources, and the
  *                   sources themselves: "Your network" lives here), Referred you a company
  *   The list        a table (Name, Function, Seats held, Companies in common, Industries, Evidence
  *                   shown, Open to leads, and How you know them as an eighth column) or cards, with
@@ -20,7 +20,7 @@
  *   Bottom tabs     Directory, Your teams, Your circle, and Muted for a member who has someone muted from before
  *
  * First visit (the member hasn't chosen to show their card, and has no lead or team yet): the panel
- * opens on Your card, outlined, the view is Serve the same clients as you, and three fractionals who
+ * opens on Your card, outlined, the view is Work with your kind of company, and three fractionals who
  * serve the same kind of client sit on top of the list. Every record arrives locked as the member may
  * see it (lib/fractionals.ts); a fractional who keeps out of the directory, or hides their name, is
  * never listed. Free on every plan; nothing here spends a credit but a locked company's own unlock, which
@@ -124,7 +124,7 @@ export function FractionalsPage() {
     const list = data?.records ?? [];
     if (!peers || !data) return markSelf(list, { name: me.name, fn: me.function });
     const extra: PeerLike[] = [
-      ...peers.serve.map((p) => ({ ...p, memberId: p.memberId ?? "", fits: !!p.why && /clients like yours|Crystal Ball/.test(p.why), conversationId: p.thread?.id })),
+      ...peers.serve.map((p) => ({ ...p, memberId: p.memberId ?? "", fits: !!p.why && /your kind of company|Crystal Ball/.test(p.why), conversationId: p.thread?.id })),
       ...peers.know.map((p) => ({ ...p, memberId: p.memberId ?? "", conversationId: p.thread?.id })),
       ...[...peers.inbox, ...peers.sent].map((l) => ({ memberId: l.who.id, name: l.who.name, first: l.who.first, fn: null, conversationId: l.conversationId })),
       ...peers.teams.map((t) => ({ memberId: t.with.id, name: t.with.name, first: t.with.first, title: t.with.title, fn: t.with.fn })),
@@ -418,7 +418,7 @@ export function FractionalsPage() {
           ))}
         </>
       ) : (
-        <span>Say who your clients are and this view fills with the fractionals who serve the same kind.</span>
+        <span>Say who your ideal client is and this view fills with the fractionals who work with that kind.</span>
       )}
       <button type="button" className="fy-link" onClick={c.openProfile}>
         {hasIcp ? "Change your ideal client" : "Say who you serve"}
@@ -745,7 +745,7 @@ function headlineOf(view: FxView, records: FractionalRec[], rows: FractionalRec[
   if (view === "all") return "All fractionals, best fit first. Message the ones on Merlin from their card.";
   if (view === "same") {
     const same = others.filter((r) => r.fits);
-    return `${same.length.toLocaleString("en-US")} ${same.length === 1 ? "fractional serves" : "fractionals serve"} companies like yours. ${on(same).toLocaleString("en-US")} are on Merlin.`;
+    return `${same.length.toLocaleString("en-US")} ${same.length === 1 ? "fractional works" : "fractionals work"} with your kind of company. ${on(same).toLocaleString("en-US")} are on Merlin.`;
   }
   if (view === "know") return contactsViewLine(counts.know);
   return `${plural(counts.passed, "fractional has", "fractionals have")} referred you a company.`;
@@ -755,7 +755,7 @@ function emptyWords(view: FxView, filtered: boolean, anySource: boolean): string
   if (filtered) return "Nobody matches these filters.";
   if (view === "know") return anySource ? "Nobody in your contacts is on this list yet. Invite them from All." : "Connect your network above, and the fractionals you have already met show here.";
   if (view === "passed") return "Nobody has referred you a company yet. While you are open to leads, a fractional can refer you one.";
-  if (view === "same") return "Say who your clients are, and Merlin finds the fractionals who serve the same kind.";
+  if (view === "same") return "Say who your ideal client is and Merlin finds the fractionals who work with that kind.";
   return "Nobody on file yet.";
 }
 
@@ -1067,7 +1067,7 @@ export function CardPanel({
   if (ball && !cw) conn.push({ k: "Your Crystal Ball", v: `${ball}.` });
   conn.push({
     k: "Why Merlin shows them",
-    v: `${r.fits ? "Serves the same kind of client as you. " : ""}${r.fn && myFn && r.fn === myFn ? "Same function as you: a good home for a lead you cannot take." : r.fn ? `${r.fn} leaders work beside ${myFn ?? "you"} at the same clients.` : "A fellow fractional on Merlin's files."}`,
+    v: `${r.fits ? "Works with your kind of company. " : ""}${r.fn && myFn && r.fn === myFn ? "Same function as you: a good home for a lead you cannot take." : r.fn ? `${r.fn} leaders work beside ${myFn ?? "you"} at the same clients.` : "A fellow fractional on Merlin's files."}`,
   });
   const tabs: [Tab, string][] = [
     ["seats", `Seats · ${total}`],

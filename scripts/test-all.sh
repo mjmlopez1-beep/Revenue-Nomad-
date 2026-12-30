@@ -214,6 +214,8 @@ run opened npx tsx scripts/test-opened.mts
 run own-email npx tsx scripts/test-own-email.mts
 # A file of guesses learns nothing from a price of 0 (scripts/test-own-guess.mts): ten forms of one address cost the usual price through re-uploads, removals and other names, for 30 days; honest files (work and private, two employers, one name twice, a big staff file) stay free; Google always is. In process.
 run own-guess npx tsx scripts/test-own-guess.mts
+# One rule says whether a company fits an ideal client (scripts/test-one-fit.mts): fractionals, leads and partner seats read lib/idealClient.ts as Companies does, a search for SaaS says SaaS back, and no line says a member has clients when only their ideal client is known. In process.
+run one-fit npx tsx scripts/test-one-fit.mts
 # A company with nothing on file costs nothing, on every plan (lib/emptyRow.ts; owner order, Dec 25, 2026): the lists' mark and the price are one rule, no limit of the day is used, and no list leads with one.
 run empty-rows npx tsx scripts/test-empty-rows.mts
 # Landing preview described, share links, public rate pages with the floor, lock source and age, Not for me reasons (scripts/test-grow.mts). Over HTTP too, signed out.

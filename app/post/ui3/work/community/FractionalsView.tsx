@@ -760,7 +760,7 @@ function Row({ r, same, known: knownNow, knownFirst, still, muted, onOpen, reloa
   const c = useApp();
   const said = seatSaid(r, c.byId);
   const known = knownNow && !(still && !same && (r.onMerlin || !r.invite));
-  const pill = muted ? { t: "Muted" } : knownFirst && known ? { t: "In your contacts" } : same && r.onMerlin ? { t: "Same clients", on: true } : known ? { t: "In your contacts" } : !r.onMerlin && r.invite ? { t: "Not on Merlin yet" } : same ? { t: "Same clients", on: true } : null;
+  const pill = muted ? { t: "Muted" } : knownFirst && known ? { t: "In your contacts" } : same && r.onMerlin ? { t: "Your kind of client", on: true } : known ? { t: "In your contacts" } : !r.onMerlin && r.invite ? { t: "Not on Merlin yet" } : same ? { t: "Same clients", on: true } : null;
   return (
     <li data-fx-card={r.id}>
       <Av name={r.locked ? "?" : nameOf(r)} s={44} id={r.memberId ?? r.id} pic={r.pic} hid={r.locked} />

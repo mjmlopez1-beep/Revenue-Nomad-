@@ -211,7 +211,7 @@ export function Messages2({ head }: { head?: MessagesHead } = {}) {
         if (fresh() >= 3) break;
         if (!r.onMerlin || !r.memberId || r.you || r.locked || seen.has(r.memberId) || !r.name) continue;
         seen.add(r.memberId);
-        out.push({ memberId: r.memberId, name: r.name, pic: r.pic, first: r.first ?? firstOf(r.name), title: r.title ?? "", fn: r.fn, why: r.fits ? `Serves ${r.clients?.line ? midSentence(r.clients.line).replace(/\.$/, "") : "clients like yours"}.` : r.clients?.line ?? "A fractional on Merlin.", seat: seatOf(r.memberId) });
+        out.push({ memberId: r.memberId, name: r.name, pic: r.pic, first: r.first ?? firstOf(r.name), title: r.title ?? "", fn: r.fn, why: r.fits ? `Serves ${r.clients?.line ? midSentence(r.clients.line).replace(/\.$/, "") : "your kind of company"}.` : r.clients?.line ?? "A fractional on Merlin.", seat: seatOf(r.memberId) });
       }
     // Someone new first: a fractional the member already talks to opens that conversation instead.
     return out.sort((a, b) => Number(talked.has(a.memberId)) - Number(talked.has(b.memberId))).slice(0, 5);

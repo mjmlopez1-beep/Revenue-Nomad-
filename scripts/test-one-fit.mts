@@ -1,0 +1,55 @@
+/**
+ * One rule says whether a company fits an ideal client (lib/idealClient.ts), on every page, and every line about it says only
+ * what is known: an ideal client is what a member looks for, never proof that they have clients.
+ *
+ *   npx tsx scripts/test-one-fit.mts      exits 1 on any failure
+ */
+import { readFileSync } from "node:fs";
+import { ask } from "../lib/ask";
+import { crystalFits, type FitFacts } from "../lib/idealClient";
+import { fitsIcp, type ClientCo, type Clients } from "../lib/fractionalsCore";
+import { headline } from "../app/post/fractionalsModel";
+import { fractionalsHead } from "../app/post/ui3/work/community/heads";
+
+let failed = 0;
+let passed = 0;
+const check = (name: string, ok: boolean, detail?: unknown) => {
+  if (ok) passed++;
+  else failed++;
+  console.log(`${ok ? "PASS" : "FAIL"} ${name}${ok || detail === undefined ? "" : `: ${JSON.stringify(detail)}`}`);
+};
+const src = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
+const icp = { industries: ["SaaS"], employees: ["51–200"], revenue: [], countries: ["United States"] };
+const cos: (ClientCo & { n: string })[] = [
+  { n: "the same industry", industry: "SaaS", employees: "51–200", revenue: null, country: "USA" },
+  { n: "a related industry", industry: "Enterprise Software", employees: "51–200", revenue: null, country: "United States" },
+  { n: "another industry", industry: "Law Firms & Legal Departments", employees: "51–200", revenue: null, country: "United States" },
+  { n: "another size", industry: "SaaS", employees: "1,001+", revenue: null, country: "United States" },
+  { n: "size not on file", industry: "SaaS", employees: null, revenue: null, country: null },
+  { n: "nothing on file", industry: null, employees: null, revenue: null, country: null },
+];
+const one = (v: string | null) => (v ? [v] : []);
+for (const c of cos) {
+  const facts: FitFacts = { industries: one(c.industry), employees: one(c.employees), revenue: one(c.revenue), countries: one(c.country) };
+  const seats: Clients = { from: "seats", industries: [], employees: [], revenue: [], countries: [] };
+  check(`a fractional's company with ${c.n} fits as it does in Companies`, fitsIcp(icp, seats, [c]) === crystalFits(icp, facts), { here: fitsIcp(icp, seats, [c]), there: crystalFits(icp, facts) });
+}
+const stated = (industries: string[], employees: string[] = []): Clients => ({ from: "stated", industries, employees, revenue: [], countries: [] });
+check("a fractional who says Enterprise Software meets an ideal client of SaaS", fitsIcp(icp, stated(["Enterprise Software"]), []));
+check("another size said by both still rules it out", !fitsIcp(icp, stated(["SaaS"], ["1,001+"]), []));
+check("no part in common is no fit", !fitsIcp(icp, stated([]), []));
+check("no ideal client: nothing to fit", fitsIcp(null, null, []));
+check("who to pass a lead to reads the same rule", /const fits = crystalFits\(icp, facts\);/.test(src("lib/peers.ts")));
+check("partner seats read the same rule", /PARTNER_KEYS\.some\(\(k\) => criterion\(/.test(src("lib/table.ts")) && !/const conflicts = \(want/.test(src("lib/table.ts")));
+
+const p = ask("US SaaS companies with 51 to 200 employees hiring a sales leader", { companies: [] } as never);
+check("a search for SaaS says SaaS back", p.explain.some((x) => x === "Industry: SaaS and other software"), p.explain);
+
+const recs = Array.from({ length: 3 }, (_, k) => ({ id: `f${k}`, fits: true, onMerlin: k === 0 }));
+check("the Fractionals line claims no clients for the member", headline(recs as never, true) === "3 fractionals work with your kind of company. 1 is on Merlin.", headline(recs as never, true));
+const h = fractionalsHead({ view: "same", scoped: true, rows: 417 } as never);
+check("nor does its page's headline", h === "417 fractionals work with your kind of company.", h);
+for (const f of ["app/post/ui3/work/community/new/Referrals3.tsx", "app/post/ui3/work/community/new/Partners3.tsx", "app/post/fractionals/FractionalsPage.tsx", "app/post/fractionalsModel.ts", "lib/peers.ts"])
+  check(`${f}: no line says "your clients" from an ideal client`, !/like your clients|same clients as you|clients like yours|same kind of client as you/i.test(src(f)));
+console.log(`\n${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);

@@ -276,7 +276,7 @@ function Row({ r, d, x, on, full, flip }: { r: FractionalRec; d?: Door; x: FxLoo
         : x.known(r) && (r.fits || !x.asDrawn(r))
           ? { t: "In your contacts", c: "" }
           : r.fits
-            ? { t: "Same clients", c: "" }
+            ? { t: "Your kind of client", c: "" }
             : null;
   const name = r.name ?? "A fractional";
   return (
