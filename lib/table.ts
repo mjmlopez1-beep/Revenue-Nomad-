@@ -10077,6 +10077,25 @@ export async function pinFreeMove(token: string | null, pub: string, nowMs = Dat
   });
 }
 
+/** Their first day in Merlin: 24 hours from joining, or from the trial that starts as set-up ends. Home asks for nothing about their website yet. */
+export function firstDayIn(s: State, memberId: string, nowMs: number): boolean {
+  return [s.members.find((m) => m.id === memberId)?.at, planRec(s, memberId)?.trialStartedAt].some((at) => !!at && nowMs - Date.parse(at) < DAY && Date.parse(at) <= nowMs);
+}
+/** Keep the companies that filled the member's Home today (MoveLog.fill), with the latest FILL_SEEN shown before. Never from a copy set aside for an email. */
+const FILL_SEEN = 1000;
+export async function keepFill(token: string | null, fill: NonNullable<MoveLog["fill"]>): Promise<void> {
+  if (asideNow.getStore()?.on) return;
+  await mutate((s, seed) => {
+    const me = memberByToken(seed, token, s);
+    if (me) ((s.moves ??= {})[me.id] ??= emptyMoveLog()).fill = { ...fill, seen: fill.seen.slice(-FILL_SEEN) };
+  });
+}
+/** A company their Home shows today to fill it up: it opens and is put away from there as one of Crystal Ball's does. The server's own list, never what the client says. */
+const filledToday = (s: State, memberId: string, companyId: string, nowMs: number): boolean => {
+  const f = s.moves?.[memberId]?.fill;
+  return !!f && f.ids.includes(companyId) && Math.abs(nowMs - Date.parse(`${f.day}T12:00:00Z`)) < 36 * 3_600_000;
+};
+
 /**
  * save_my_voice (the connector): the style conclusions the member's own Claude summarised from
  * their sent mail, checked like the app's own save (lib/voice.ts cleanVoice: one value from each
@@ -11025,7 +11044,7 @@ async function fullView(
       ...(visitorsOn() && isAdmin(me) ? { visitorsAdmin: true as const } : {}),
       ...(home3For(seed, s, me) ? { home3: true as const } : {}),
       ...(lookHomeOn() || home3For(seed, s, me) ? { asks: asksOf({ ...awayOf(prof, nowMs), ...namesAway(s, me.id) }, nowMs, zoneOf(s, me.id)) } : {}),
-      ...(visitorsSeen(s) && (isAdmin(me) || lookingOpen(s.rnlink?.[me.id], rnLinkOn())) ? { visitors: true as const, ...(look2On() ? { look2: { later: !!prof.lookLater && nowMs - Date.parse(prof.lookLater) < LOOK_LATER_DAYS * 86_400_000, ...(lookHomeOn() ? { home: true as const } : {}) } } : {}) } : {}),
+      ...(visitorsSeen(s) && (isAdmin(me) || lookingOpen(s.rnlink?.[me.id], rnLinkOn())) ? { visitors: true as const, ...(look2On() ? { look2: { later: firstDayIn(s, me.id, nowMs) || !!prof.lookLater && nowMs - Date.parse(prof.lookLater) < LOOK_LATER_DAYS * 86_400_000, ...(lookHomeOn() ? { home: true as const } : {}) } } : {}) } : {}),
       // "Coming soon" (RN_SOON, lib/soon.ts): left out when nothing is soon for them (always for an admin).
       ...((keys) => (keys.length ? { soon: { keys, kept: { proposals: (s.proposals ?? []).filter((p) => p.memberId === me.id).length, contracts: (s.documents ?? []).filter((d) => d.memberId === me.id).length, evidence: (s.evidence?.[me.id] ?? []).length }, beta: betaListOf(s, me.id) } } : {}))(soonOf(me.email)),
       // Close hidden (RN_CLOSE_HIDDEN): Pro is the one paid plan for them. Left out for an admin.
@@ -13246,7 +13265,7 @@ export async function perform(
             if (a.type === "unlock") {
               if (a.entity !== "company" || a.field !== "identity") throw new ActionError(`Only a company opens from your ${FEATURE_NAME}.`);
               const co = nodeOf("company", a.id);
-              if (!ball.has(co.id)) throw new ActionError(CRYSTAL_NOT_IN);
+              if (!ball.has(co.id) && !filledToday(s, me.id, co.id, nowMs)) throw new ActionError(CRYSTAL_NOT_IN);
               // One with nothing on file opens free below, and the day's free move stays.
               if (crystalMode !== "all" && !bareCompanies(g, s, tracks, [co.id], nowMs).size) return crystalFull(co as CompanyNode, crystalMode, freeMoveOf(s, me.id, nowMs) === pubId(co.id));
               if (crystalMode === "all") crystalFree.add(co.id);
@@ -15581,7 +15600,7 @@ export async function perform(
           const had = all[me.id];
           // Only a company in their own Crystal Ball has a move (never what the client says), or one already in their log (to take it back).
           const known = !!had && (!!had.done[co.id] || !!had.snoozed[co.id]);
-          if (!known && !movesMod!.crystalIdsInWrite(seed, s, me, nowMs, warmedBall).has(co.id)) throw new ActionError(MOVE_NOT_IN);
+          if (!known && !filledToday(s, me.id, co.id, nowMs) && !movesMod!.crystalIdsInWrite(seed, s, me, nowMs, warmedBall).has(co.id)) throw new ActionError(MOVE_NOT_IN);
           const log = (all[me.id] ??= emptyMoveLog());
           logMove(log, co.id, op === "sent" ? "done" : op, nowMs);
           const n = movesThisMonth(log, nowMs);
