@@ -141,7 +141,7 @@ check("Home's other counts live in Your market's drill-down", /Your ways in/.tes
 console.log("\nConnect Slack, step 4");
 check("one lime Connect Slack that starts Slack's own OAuth from set-up", /export const SLACK_START = "\/api\/integrations\/slack\/start\?from=setup"/.test(slack) && /href=\{SLACK_START\}/.test(slack));
 check("the real Slack logo", /<BrandLogo brand="slack"/.test(slack));
-check("the line is what Merlin does on every plan, with no number and no promise of a day", /SLACK_LINE = "Merlin posts when something new happens at one\."/.test(slack) && !/every morning|daily picks/i.test(slack));
+check("the line is what Merlin does on every plan, with no number and no promise of a day", /SLACK_LINE = "Merlin posts when something new happens there\."/.test(slack) && !/every morning|daily picks/i.test(slack));
 check("Not on Slack? Get them by email, which counts as done", /Not on Slack\? Get them by email/.test(slack) && /journeyMark", what: "slackEmail"/.test(slack));
 check("no Not now on the Slack step", /phase === "slack" \? null : \(\s*<button[^>]*as-later/.test(auto));
 const start = src("app/api/integrations/slack/start/route.ts");

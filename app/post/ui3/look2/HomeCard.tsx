@@ -132,24 +132,27 @@ export function HomeLead({ v, onGone }: { v: HomeNews; onGone: (id: string) => v
 
 /* ---------- the numbers ---------- */
 
+/** Each number names its own days: visits are counted from the day Merlin began to, companies over the whole 30. No visit counted yet is no "0 visits". */
 function Counts({ x, low = false }: { x: HomeCounts; low?: boolean }) {
   const top = Math.max(1, ...x.days.map((d) => d.n));
-  const tall = x.days.length > 1;
+  const tall = x.visits > 0 && x.days.length > 1;
+  const visits = x.visits ? `${x.visits === 1 ? "visit" : "visits"} ${x.since ? `since ${shortDay(x.since)}` : "in 30 days"}` : null;
+  const companies = x.companies ? `${x.companies === 1 ? "company" : "companies"}${visits && !x.since ? "" : " in 30 days"}` : null;
   return (
-    <figure className={`hc-n${low ? " low" : ""}`} data-home-counts aria-label={`${x.visits} ${x.visits === 1 ? "visit" : "visits"} ${x.since ? `since ${shortDay(x.since)}` : "in 30 days"}, ${x.companies} ${x.companies === 1 ? "company" : "companies"}`}>
+    <figure className={`hc-n${low ? " low" : ""}`} data-home-counts aria-label={[visits && `${x.visits} ${visits}`, companies && `${x.companies} ${companies}`].filter(Boolean).join(", ")}>
       <div className="hc-big">
-        <span>
-          <b>{x.visits.toLocaleString("en-US")}</b>
-          <small>
-            {x.visits === 1 ? "visit" : "visits"} {x.since ? `since ${shortDay(x.since)}` : "in 30 days"}
-          </small>
-        </span>
-        {x.companies ? (
+        {visits ? (
+          <span>
+            <b>{x.visits.toLocaleString("en-US")}</b>
+            <small>{visits}</small>
+          </span>
+        ) : null}
+        {companies ? (
           <span>
             <b>{x.companies}</b>
             <small>
               <i aria-hidden />
-              {x.companies === 1 ? "company" : "companies"}
+              {companies}
             </small>
           </span>
         ) : null}

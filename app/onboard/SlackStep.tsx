@@ -24,7 +24,7 @@ import type { Me } from "@/lib/tableTypes";
 /** Where Connect Slack goes: Add to Slack, from set-up. */
 export const SLACK_START = "/api/integrations/slack/start?from=setup";
 /** S1's line, on every plan: Merlin posts when something new happened, never by a count or a clock (lib/radar/index.ts). */
-export const SLACK_LINE = "Merlin posts when something new happens at one.";
+export const SLACK_LINE = "Merlin posts when something new happens there.";
 
 interface IntegrationsBits {
   slackApp: boolean;
@@ -92,7 +92,7 @@ export function SlackStep({ me, act, back, headRef, onDone }: { me: Me; act: Act
           </span>
           <span className="as-slack-t">
             <b>{mailed ? "Your Crystal Ball email is on" : <>Posting to {iv?.slack?.channel ?? "your Slack"}</>}</b>
-            <span>{mailed ? "Merlin emails" : "Merlin posts"} when something new happens at one.</span>
+            <span>{mailed ? "Merlin emails" : "Merlin posts"} when something new happens there.</span>
           </span>
         </section>
         <button type="button" className="m-btn m-btn-primary as-wide" onClick={main.go}>

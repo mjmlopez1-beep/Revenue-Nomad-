@@ -64,6 +64,8 @@ async function run() {
   await VS.noteProofRead("mem_vera", at("juniperfield.example"), [{ what: "proof", secs: 20 }, { what: lark, secs: 175 }, { what: `pdf:${lark}`, secs: 0 }], false, now);
   await VS.noteProofRead("mem_vera", at("birchwell.example"), [{ what: lark, secs: 40 }], false, now - DAY);
   await VS.noteProofRead("mem_vera", at("birchwell.example"), [{ what: dun, secs: 61 }], false, now - 40 * DAY);
+  // Each open is a visit, wherever it is from: a case study and the Proof page count as the website does.
+  for (const [ip, back] of [["203.0.113.21", 0], ["203.0.113.22", 0], ["203.0.113.23", DAY]] as const) await VS.noteProofOpen("mem_vera", ip, "America/New_York", now - back);
   await VS.flushVisitors();
   const me = (await T.memberForToken(V))!;
   const v = (await R.lookingView(me, "https://post.example.com", now))!;
@@ -77,6 +79,10 @@ async function run() {
   const hid = (secs: number, pdf?: true) => M.visitWords({ day: v.today, kind: "case", title: "A software company", secs, ...(pdf ? { pdf } : {}) });
   check("a hidden client is never a name", hid(60) === "Read your case study about a software company for 1 minute" && hid(0, true) === "Downloaded the PDF of your case study about a software company" && M.studyWords("A software company") === "Case study about a software company", [hid(60), hid(0, true)]);
   check("a read before the days picked is in neither", rows.find((x) => x.r?.website === "birchwell.example")?.seen.length === 1);
+  const homeOf = async () => (await R.lookingHome(me, "https://post.example.com", now))!.next!;
+  const h = await homeOf();
+  check("Home counts visits to case study pages and the Proof page", h.counts.visits === 3 && h.counts.companies === 2, h.counts);
+  check("  and says the company that read last", h.card?.is === "company" && h.card.row.website === "juniperfield.example", h.card);
   const free = (await R.lookingView((await T.memberForToken(tok("dana")))!, "https://post.example.com", now))!;
   check("another member is told of none of it", !json(free).includes("Larkfield Energy") && !free.mine.length);
 
@@ -220,6 +226,11 @@ async function served(sdir: string) {
         await fromHome();
         await g.goto(`${app.base}/`);
         await g.getByText("Dana Whitfield at Juniper Field replied").waitFor({ timeout: 40_000 });
+        const looked = g.locator('[data-home-card="company"]');
+        await looked.waitFor({ timeout: 40_000 });
+        const line = (await looked.innerText()).replace(/\s+/g, " ");
+        check("  Who's looking says its next line, and Reply to Dana is there once", /birchwell/i.test(line) && !/Juniper Field|Dana/.test(line) && line.includes("See all 2") && (await g.getByText("Reply to Dana", { exact: true }).filter({ visible: true }).count()) === 1, line);
+        check("  its visits are the ones to the Proof page and the case studies", /\b[1-9]\d* visits since /.test(line) && line.includes("2 companies in 30 days"), line);
         check("  its card gone, the Follow up row is back", (await g.locator("[data-home-lead]").count()) === 0 && (await g.locator("main").first().innerText()).includes("1 thing needs you."));
         await shot("28-home-after");
         await g.goto(`${app.base}/?p=pipeline`);
