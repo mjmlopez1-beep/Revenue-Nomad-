@@ -9,6 +9,7 @@
 import { useEffect, useState } from "react";
 import type { NetCompanyView, NetworkAnswer, NetworkView } from "@/lib/google/types";
 import { errorText } from "../../ui/shared";
+import { networkChanged } from "./usePaths";
 
 type Snap = { answer: NetworkAnswer | null; failed: boolean };
 let snap: Snap = { answer: null, failed: false };
@@ -18,9 +19,14 @@ let polls = 0;
 const subs = new Set<(s: Snap) => void>();
 const emit = () => subs.forEach((f) => f(snap));
 
-function set(answer: NetworkAnswer | null, failed = false) {
+/** What decides who the member knows, in one line: Google's last read and their own app's last save. */
+const stateOf = (a: NetworkAnswer | null) => (a?.on ? JSON.stringify([a.companies.length, a.warm.length, a.claude?.at ?? null]) : null);
+function set(answer: NetworkAnswer | null, failed = false, told = false) {
+  const before = snap.answer;
   snap = { answer, failed };
   emit();
+  // Google finished reading, or their own app saved who they know, while the page is open: every page follows at once.
+  if (!told && before?.on && answer?.on && !answer.syncing && (before.syncing || stateOf(before) !== stateOf(answer))) networkChanged();
   // While it reads the calendar, look again every few seconds (at most 2 minutes).
   if (pollTimer) clearTimeout(pollTimer);
   pollTimer = null;
@@ -48,7 +54,10 @@ export async function netAct(op: NetOp, more: Record<string, string> = {}): Prom
   try {
     const r = await fetch("/api/integrations/google", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...more, op }) });
     const j = (await r.json().catch(() => ({}))) as { view?: NetworkAnswer; message?: string; error?: string };
-    if (j.view) set(j.view);
+    // Disconnected, or a person or company set right: who they know changed with it.
+    const told = r.ok && op !== "sync" && op !== "seen-found";
+    if (j.view) set(j.view, false, told);
+    if (told) networkChanged();
     return r.ok ? { message: j.message } : { error: errorText(r.status, j.error, "That didn't go through. Try again.") };
   } catch {
     return { error: "Merlin couldn't be reached. Check your connection and try again." };

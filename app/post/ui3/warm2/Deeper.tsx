@@ -8,9 +8,9 @@ import { BrandLogo } from "../../../ui/BrandLogo";
 import { useToast } from "../../../ui/shared";
 import { copyText } from "../../hooks";
 import { HowThis } from "../../HowThis";
-import { loadKnown, loadPaths } from "../../network/usePaths";
+import { networkChanged } from "../../network/usePaths";
 import { Av, Wait } from "../parts";
-import { staleW2, useW2, w2Post } from "./data";
+import { useW2, w2Post } from "./data";
 import { Sheet } from "./Notes";
 
 type App = "claude" | "chatgpt";
@@ -150,9 +150,7 @@ export function KeepSheet({ onClose }: { onClose: () => void }) {
     setBusy(false);
     toast(a.ok ? a.j.message : a.error, !a.ok);
     if (!a.ok) return;
-    void loadPaths(true);
-    void loadKnown(true);
-    staleW2();
+    networkChanged();
     onClose();
   };
   return (
