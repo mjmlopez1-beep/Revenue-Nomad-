@@ -73,7 +73,7 @@ export function ChooseBuild({ onAsk, onConnect, onManual, onBack, busy }: { onAs
           </span>
           <span className="as-way-t">
             <strong>Answer the questions myself</strong>
-            <span>Pick from every choice, one question at a time.</span>
+            <span>Every choice, on one page.</span>
           </span>
         </button>
       </section>

@@ -303,6 +303,8 @@ export function journeySteps(me: JourneyMe, local: ReadonlySet<JourneyKey> = new
       if (!s.wait) s.why = s.key === "unlock" ? emailLine(me.plan?.freeEmails) : a.line;
       if (s.key !== "network") s.go = a.go;
     }
+  // They picked email: the finished step says email, never Slack.
+  if (st.slack === "email") for (const s of all) if (s.key === "slack") s.label = me.asks ? "Get company alerts by email" : "Get your daily picks by email";
   const onPath = all.filter((s) => s.on && !JOURNEY_EXTRAS.includes(s.key));
   const steps = onPath.map(({ on: _on, ...s }, k) => ({ ...s, n: k + 1, result: s.done ? s.result : null }));
   const extras = all.filter((s) => s.on && JOURNEY_EXTRAS.includes(s.key)).map(({ on: _on, ...s }) => ({ ...s, n: 0, result: s.done ? s.result : null }));
