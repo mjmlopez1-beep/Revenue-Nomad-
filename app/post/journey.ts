@@ -194,13 +194,13 @@ export function journeySteps(me: JourneyMe, local: ReadonlySet<JourneyKey> = new
     {
       key: "slack",
       on: true,
-      gets: "Companies that fit you, when something new happens",
-      label: "Get companies that fit you in Slack",
+      gets: "News on companies that fit you",
+      label: "Get company news in Slack",
       why: "You can get them by email instead. Only you see them.",
       go: "Connect Slack",
       // Slack connected (a direct message, or a channel they confirmed), or "Get them by email" (journeyMark slackEmail).
       done: !!st.slack,
-      result: st.slack === "email" ? "Companies that fit you come by email." : "Companies that fit you post to your Slack.",
+      result: st.slack === "email" ? "Company news comes by email." : "Company news posts to your Slack.",
     },
     {
       key: "network",

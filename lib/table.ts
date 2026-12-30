@@ -15518,7 +15518,7 @@ export async function perform(
             j.slackEmail ??= now;
             delete prof.radarOff;
             if (prof.radarEmail === "off") delete prof.radarEmail;
-            return { message: "Companies that fit you come by email when something new happens." };
+            return { message: "Company news comes by email." };
           }
           // Day 3's pod card: Not now. It doesn't come back.
           if (a.what === "podNo") {

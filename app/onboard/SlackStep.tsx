@@ -4,7 +4,7 @@
  * Step 4 of 11, Connect Slack (owner, Dec 21, 2026: "add connect Slack as a part of the onboarding steps to ensure they
  * start getting daily company recommendation alerts ... Think RB2B. Should be an early step"; mockups S1 and S2).
  *
- *   S1  "Get companies that fit you in Slack": when Merlin posts, the real Slack logo, one lime Connect Slack (the
+ *   S1  "Get company news in Slack": when Merlin posts, the real Slack logo, one lime Connect Slack (the
  *       existing Add to Slack, lib/notify/slackApp.ts, started with ?from=setup so Slack sends them back here), and the
  *       quiet "Not on Slack? Get them by email", which turns on the daily email (journeyMark slackEmail) and counts as done.
  *   S2  "Slack is connected": the welcome with today's top pick is already in their Slack (lib/notify/welcome.ts), and
@@ -24,7 +24,7 @@ import type { Me } from "@/lib/tableTypes";
 /** Where Connect Slack goes: Add to Slack, from set-up. */
 export const SLACK_START = "/api/integrations/slack/start?from=setup";
 /** S1's line, on every plan: Merlin posts when something new happened, never by a count or a clock (lib/radar/index.ts). */
-export const SLACK_LINE = "Merlin posts when something new happens there.";
+export const SLACK_LINE = "Merlin posts when a company that fits you has news.";
 
 interface IntegrationsBits {
   slackApp: boolean;
@@ -83,16 +83,16 @@ export function SlackStep({ me, act, back, headRef, onDone }: { me: Me; act: Act
         <PathBar done={done4} next={5} />
         <span className="m-eyebrow forest">Crystal Ball</span>
         <h1 className="m-display as-h1 sm" tabIndex={-1} ref={headRef}>
-          {mailed ? "Companies that fit you come by email" : "Slack is connected"}
+          {mailed ? "Company news comes by email" : "Slack is connected"}
         </h1>
-        {mailed ? null : <p className="m-lede">{back === "connected" ? "Merlin's first post is in your Slack now." : "Companies that fit you post to your Slack."}</p>}
+        {back === "connected" && !mailed ? <p className="m-lede">Merlin's first post is there now.</p> : null}
         <section className="as-card as-slack-card">
           <span className="as-slack-ic ok" aria-hidden>
             <Ic n="check" />
           </span>
           <span className="as-slack-t">
-            <b>{mailed ? "Your Crystal Ball email is on" : <>Posting to {iv?.slack?.channel ?? "your Slack"}</>}</b>
-            <span>{mailed ? "Merlin emails" : "Merlin posts"} when something new happens there.</span>
+            <b>{mailed ? "Your email is on" : <>Posting to {iv?.slack?.channel ?? "your Slack"}</>}</b>
+            <span>{mailed ? "Merlin emails you when a company that fits you has news." : SLACK_LINE}</span>
           </span>
         </section>
         <button type="button" className="m-btn m-btn-primary as-wide" onClick={main.go}>
@@ -112,7 +112,7 @@ export function SlackStep({ me, act, back, headRef, onDone }: { me: Me; act: Act
       <PathBar done={before4} next={4} step={4} />
       <span className="m-eyebrow forest">Crystal Ball</span>
       <h1 className="m-display as-h1 sm" tabIndex={-1} ref={headRef}>
-        Get companies that fit you in Slack
+        Get company news in Slack
       </h1>
       <p className="m-lede">{SLACK_LINE}</p>
       <section className="as-card as-slack-card">

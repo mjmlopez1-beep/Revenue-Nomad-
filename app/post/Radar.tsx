@@ -419,9 +419,9 @@ export function RadarPage({
           </h2>
           <p className="rd-note">
             {view.anyCompany
-              ? `Set your profile to get ${yourFeature} by email when something moves. Until then it is here.`
+              ? `Set your profile to get ${yourFeature} by email. Until then it is here.`
               : !view.email && !view.slack
-                ? `Connect Slack under Integrations to get ${yourFeature} when something moves. Until then it is here.`
+                ? `Connect Slack under Integrations to get ${yourFeature} there. Until then it is here.`
                 : !view.on
                   ? `${YOUR_FEATURE} is off by email and in Slack. This page still lists what moved.`
                   : `${view.email ? radarDelivery(me, view.slack) : me.radarSlack !== false ? `${YOUR_FEATURE} comes in Slack, on mornings when something moved.` : `${YOUR_FEATURE} is off in Slack.`} This page lists what moved either way.`}
@@ -434,7 +434,7 @@ export function RadarPage({
           <ProRow
             from="radar"
             title="In Slack as it happens"
-            free="Pro posts each signal to Slack the moment it shows. On Free they come at most once a day."
+            free="Pro posts each signal to Slack the moment it shows. On Free they come once a day at most."
             desc={`Each signal posts to Slack the moment it shows${untilTrialEnds(me.plan) ? `, ${untilTrialEnds(me.plan)}` : ""}.${view.slack ? "" : " Connect Slack under Integrations to get them."}`}
           />
         </section>
