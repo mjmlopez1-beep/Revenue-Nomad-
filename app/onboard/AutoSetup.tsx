@@ -265,6 +265,20 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
   const [rnOpen, setRnOpen] = useState(false);
   const [rnSaid, setRnSaid] = useState<string | null>(null);
   const rnHere = rnFound(rnw);
+  /** The shorter set-up: their seats are in, so the list of clients is next, once the sheet has taken its own entry off history (app/ui/layer.tsx). */
+  const [rnNext, setRnNext] = useState(false);
+  useEffect(() => {
+    if (!rnNext || rnOpen) return;
+    let n = 0;
+    const t = setInterval(() => {
+      if (window.history.state?.tpSheet && ++n < 40) return;
+      clearInterval(t);
+      setRnNext(false);
+      setPhase("review");
+    }, 50);
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rnNext, rnOpen]);
   /** The link field was left (or Set it up was asked) with a link that isn't a web address: said under it. */
   const [linkChecked, setLinkChecked] = useState(false);
   const linkProblem = linkSay(way, link);
@@ -853,8 +867,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
       setRnw(next);
       setRnOpen(false);
       setRnSaid(message || null);
-        // The shorter set-up: their seats are in, so the list of clients is next.
-        if (short) setPhase("review");
+      if (short) setRnNext(true);
     }}
   />
 ) : null;

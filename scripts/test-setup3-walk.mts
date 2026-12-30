@@ -47,6 +47,8 @@ for (const w of WIDTHS) {
     delete s.profiles[ID[k]];
     delete s.pipeline[ID[k]];
   }
+  // The trial has not begun: it starts as set-up saves, before the companies are asked for.
+  delete s.billing.members[ID.TRIAL];
   // Vera joined since the asking began: a seat on file is under Vera's name, and Vera is proven to be that person.
   const at = new Date(Date.now() - 86_400_000).toISOString();
   s.members = [...(s.members ?? []), { id: "mem_s3found", name: "Vera Trannmade", email: "vera.s3@example.com", token: FOUND, at, proven: true, asks: true, referredBy: ID.LONG }];
@@ -132,6 +134,7 @@ for (const w of WIDTHS) {
     await t.page.waitForTimeout(1200);
     await t.shot("a2-client");
     check(`${w} no "ideal client" on the screen`, !/ideal client/i.test(await t.text()));
+    check(`${w} trial: says it starts here`, /Starts your \d+-day trial\. No card\./.test(await t.text()));
     await t.tap("Use these");
     check(`${w} trial: the companies next`, await t.at("three"));
     await t.page.locator(".s3-three[data-n]").waitFor();
