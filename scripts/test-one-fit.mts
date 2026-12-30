@@ -9,6 +9,9 @@ import { ask } from "../lib/ask";
 import { crystalFits, type FitFacts } from "../lib/idealClient";
 import { fitsIcp, type ClientCo, type Clients } from "../lib/fractionalsCore";
 import { headline } from "../app/post/fractionalsModel";
+import { agoWords as uiAgo } from "../app/post/ui3/model";
+import { agoWords, daysSince } from "../lib/roleDates";
+import { sigAgeDays } from "../lib/radar/types";
 import { fractionalsHead } from "../app/post/ui3/work/community/heads";
 
 let failed = 0;
@@ -56,5 +59,11 @@ check("nor does its page's headline", h === "417 fractionals work with your kind
 for (const f of ["app/post/ui3/work/community/new/Referrals3.tsx", "app/post/ui3/work/community/new/Partners3.tsx", "app/post/fractionals/FractionalsPage.tsx", "app/post/fractionalsModel.ts", "lib/peers.ts"])
   check(`${f}: no line says "your clients" from an ideal client`, !/like your clients|same clients as you|clients like yours|same kind of client as you/i.test(src(f)));
 check("a contact Merlin can't grade is \"In your contacts\", never Cold", /\(w \? WARM_WORD\[w\] : "In your contacts"\)/.test(src("app/post/network/ConnectPanel.tsx")));
+/* One age for one signal, morning and evening */
+const D = (h: number) => new Date(2026, 11, 14, h, 5).getTime();
+const ages = [1, 9, 13, 23].map((h) => [daysSince("2026-12-04", D(h)), agoWords("2026-12-04", D(h)), sigAgeDays("2026-12-04", "2026-12-14")]);
+check("a signal is 10 days old at every hour of the day, on every page", ages.every(([a, b, c]) => a === 10 && b === "10 days ago" && c === 10), ages);
+check("yesterday's is yesterday's all day", [1, 13, 23].every((h) => uiAgo("2026-12-13", D(h)) === "Yesterday" && agoWords("2026-12-13", D(h)) === "yesterday"));
+check("a move's own words count the same way", /const d = Math\.max\(0, daysSince\(/.test(src("lib/opportunity.ts")));
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

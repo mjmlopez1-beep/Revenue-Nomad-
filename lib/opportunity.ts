@@ -19,6 +19,7 @@
  *
  * Pure: no I/O, relative imports only. Reads only what the member can already see (a locked cell is locked here too).
  */
+import { daysSince } from "./roleDates";
 import { companyHiringNow } from "./openNow";
 import { linkless } from "./noLink";
 import { ICP_KEYS, ICP_WORDS, fitCountWords, practiceFit, type FitFacts } from "./idealClient";
@@ -146,7 +147,7 @@ function dayWords(v: string, now: number): string {
   return checkedWords(`${v.slice(0, 10)}T12:00:00Z`, new Date(now));
 }
 function agoWords(ms: number, now: number): string {
-  const d = Math.max(0, Math.round((now - ms) / DAY));
+  const d = Math.max(0, daysSince(new Date(ms).toISOString().slice(0, 10), now));
   if (d === 0) return "today";
   if (d === 1) return "1 day ago";
   if (d < 14) return `${d} days ago`;
