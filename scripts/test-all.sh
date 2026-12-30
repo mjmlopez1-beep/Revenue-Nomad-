@@ -295,6 +295,10 @@ run first-day npx tsx scripts/test-first-day.mts
 run first-day-quiet npx tsx scripts/test-first-day-quiet.mts
 # The same in a real browser at 1440 and 390 (scripts/test-first-day-walk.mts, a build): the trial, Free by keyboard, a lost answer, a closed tab, no client, too few credits, a quiet day, and off.
 run first-day-walk env PORT="$PORT" npx tsx scripts/test-first-day-walk.mts
+# The guided first session (RN_SESSION, lib/session.ts): who gets it, what ticks a stop, "Later", and that Free sees no locked name.
+run session npx tsx scripts/test-session.mts
+# The same in a real browser at 1440 and 390 (a build): Google and Slack turned down and connected, the LinkedIn file, the way back, the days after, and off.
+run session-walk env PORT="$PORT" npx tsx scripts/test-session-walk.mts
 # After the trial (scripts/test-aftertrial.mts, lib/afterTrial.ts): each member whose trial ended into Free in one lane (aha, halfway, gave, quiet, in that tie order) and Home's card for it, Admin Health's counts by lane, the locked pair (Open for 3 credits beside Open every company with Pro) on Free at a locked company that fits, at zero credits too, and Confirm what you know (never their own facts, a locked company described not named, 1 credit a Yes, the day's cap said). In process, billing live with made-up Stripe settings.
 run aftertrial npx tsx scripts/test-aftertrial.mts
 # Crystal Ball on a member's first day (scripts/test-crystal-day1.mts): filled the moment onboarding ends, open roles counted first, a new function or ideal client changes it, a seat just filled is no opening, the trial names companies. In process, on a made-up seed.

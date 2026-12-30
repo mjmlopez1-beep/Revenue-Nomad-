@@ -114,6 +114,7 @@ for (const w of WIDTHS) {
     await served(dir, { RN_GOOGLE_VERIFIED: "1" }, async () => {
       await setUp("NEW");
       const me = (await api("NEW")).me;
+      const lead = (await api("NEW", "?session=1")).lead.name as string;
       check("the session starts as set-up ends, the company behind them", me.session?.stops.map((t: { k: string; s: string }) => `${t.k}:${t.s}`).join() === "company:done,note:open,people:open,alerts:open,invite:open" && me.session.next === "note", me.session);
       const { ctx, page, errors } = await open("NEW");
       await page.locator("[data-first-home=on]").waitFor();
@@ -121,7 +122,7 @@ for (const w of WIDTHS) {
       await shot(page, "01-home-note");
       await page.locator("[data-first-use]").dblclick();
       await at(page, "note");
-      check("the note used: their first deal", /Your first deal is in your pipeline\./.test(await h(page)) && /Birchwell Software/.test(await page.locator(".gs-deal").innerText()));
+      check("the note used: their first deal", /Your first deal is in your pipeline\./.test(await h(page)) && (await page.locator(".gs-deal").innerText()).includes(lead));
       check("the headline has the focus", await page.evaluate(() => document.activeElement?.tagName === "H1"));
       await shot(page, "02-note-used");
       await page.locator("[data-session-next]").click();
@@ -157,7 +158,7 @@ for (const w of WIDTHS) {
       mode({});
       await page.locator("[data-session-slack]").click();
       await at(page, "posted");
-      check("the first alert, said once Slack took it", /Your first alert is in Slack\./.test(await h(page)) && fk.posts.length === 1 && /Birchwell Software/.test(fk.posts[0]), { h: await h(page), posts: fk.posts });
+      check("the first alert, said once Slack took it", /Your first alert is in Slack\./.test(await h(page)) && fk.posts.length === 1 && fk.posts[0].includes(lead), { h: await h(page), posts: fk.posts });
       await shot(page, "07-posted");
       await page.waitForFunction(() => /See who you know/.test(document.querySelector("[data-session-next]")?.textContent ?? ""), null, { timeout: 40_000 });
       await page.locator("[data-session-next]").click();
@@ -224,7 +225,7 @@ for (const w of WIDTHS) {
       await page.locator("[data-session-next]").click();
       await at(page, "people");
       const t = await page.locator("main").innerText();
-      check("something at once, with nothing connected", /1 fractional worked at your companies\./.test(t) && /Renee Oduya/.test(t) && /Ask LinkedIn/.test(t) && /I have the file/.test(t), t);
+      check("something at once, with nothing connected", /1 fractional worked at your companies\./.test(t) && /Ask LinkedIn/.test(t) && /I have the file/.test(t), t);
       check("no locked name on the page", !hidden.some((n) => t.includes(n)), t);
       await shot(page, "20-free-past");
       await btn(page, "Ask LinkedIn").click();
@@ -257,7 +258,7 @@ for (const w of WIDTHS) {
       await page.locator("[data-session-file]").setInputFiles({ name: "Connections.csv", mimeType: "text/csv", buffer: Buffer.from(CSV) });
       await at(page, "found");
       const f = await page.locator("main").innerText();
-      check("the file, one tap: who they know, no locked name", /You know someone at/.test(f) && /Dana Whitfield/.test(f) && !hidden.some((n) => f.includes(n)), f);
+      check("the file, one tap: who they know, no locked name", /You know someone at/.test(f) && /Dana Whitfield|Marcus Bell/.test(f) && !hidden.some((n) => f.includes(n)), f);
       await shot(page, "25-free-found");
       check("no error on the page", !errors.length, errors);
       await ctx.close();

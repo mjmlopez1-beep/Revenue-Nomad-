@@ -30,7 +30,7 @@ export function writeSession(dir: string, { past = true, contact = true }: { pas
 }
 export const CLIENT = "Harborline Data";
 
-/** What the member's Google shows: Dana at Birchwell met three times, two more at Dunmere and Kestrel. `none`: nobody there. */
+/** What the member's Google shows: Dana at Coppervale met three times, two more at Dunmere and Kestrel. `none`: nobody there. */
 export type Mode = { google: "ok" | "denied" | "none"; slack: "ok" | "denied" | "shared"; hook: boolean };
 export async function fakes(): Promise<{ base: string; mode: Mode; posts: string[]; mails: string[]; close: () => void; env: Record<string, string> }> {
   const mode: Mode = { google: "ok", slack: "ok", hook: true };
@@ -39,8 +39,8 @@ export async function fakes(): Promise<{ base: string; mode: Mode; posts: string
   const at = (d: number) => ({ dateTime: new Date(Date.now() - d * DAY).toISOString() });
   const met = (name: string, co: string, days: number[]) => days.map((d) => ({ status: "confirmed", start: at(d), attendees: [{ email: "vera@verafractional.example", self: true, responseStatus: "accepted" }, { email: `${name.split(" ")[0].toLowerCase()}@${site(co)}`, displayName: name }] }));
   const person = (name: string, co: string, title: string) => ({ names: [{ displayName: name }], emailAddresses: [{ value: `${name.split(" ")[0].toLowerCase()}@${site(co)}` }], organizations: [{ name: co, title }] });
-  const events = () => (mode.google === "none" ? [] : [...met("Dana Whitfield", FIVE[0], [20, 60, 100]), ...met("Renee Oduya", FIVE[3], [30, 45]), ...met("Marcus Bell", FIVE[2], [200, 230])]);
-  const people = () => (mode.google === "none" ? [] : [person("Dana Whitfield", FIVE[0], "CEO"), person("Renee Oduya", FIVE[3], "VP Marketing"), person("Marcus Bell", FIVE[2], "COO")]);
+  const events = () => (mode.google === "none" ? [] : [...met("Dana Whitfield", FIVE[1], [20, 60, 100]), ...met("Renee Oduya", FIVE[3], [30, 45]), ...met("Marcus Bell", FIVE[2], [200, 230])]);
+  const people = () => (mode.google === "none" ? [] : [person("Dana Whitfield", FIVE[1], "CEO"), person("Renee Oduya", FIVE[3], "VP Marketing"), person("Marcus Bell", FIVE[2], "COO")]);
   const GRANT = "openid email https://www.googleapis.com/auth/calendar.events.readonly https://www.googleapis.com/auth/calendar.calendarlist.readonly https://www.googleapis.com/auth/contacts.readonly https://www.googleapis.com/auth/contacts.other.readonly";
   const send = (res: ServerResponse, status: number, body: unknown) => (res.writeHead(status, { "content-type": "application/json" }), void res.end(JSON.stringify(body)));
   const sv = createServer(async (req: IncomingMessage, res: ServerResponse) => {
@@ -75,7 +75,7 @@ export async function fakes(): Promise<{ base: string; mode: Mode; posts: string
   };
 }
 /** LinkedIn's Connections.csv for people at the first companies, as LinkedIn writes it. */
-export const CSV = `Notes:\n"When exporting your connection data, you may notice that some of the email addresses are missing."\n\nFirst Name,Last Name,URL,Email Address,Company,Position,Connected On\nDana,Whitfield,https://www.linkedin.com/in/dana-made-up,,${FIVE[0]},CEO,12 Mar 2023\nRenee,Oduya,https://www.linkedin.com/in/renee-made-up,,${FIVE[3]},VP Marketing,04 May 2022\n`;
+export const CSV = `Notes:\n"When exporting your connection data, you may notice that some of the email addresses are missing."\n\nFirst Name,Last Name,URL,Email Address,Company,Position,Connected On\nDana,Whitfield,https://www.linkedin.com/in/dana-made-up,,${FIVE[1]},CEO,12 Mar 2023\nMarcus,Bell,https://www.linkedin.com/in/marcus-made-up,,${FIVE[0]},COO,12 Mar 2021\nRenee,Oduya,https://www.linkedin.com/in/renee-made-up,,${FIVE[3]},VP Marketing,04 May 2022\n`;
 /** Change what is on disk between two servers. */
 export function editState(dir: string, k: Who, f: (profile: Record<string, any>, s: any) => void): void {
   const file = path.join(dir, "intel.json");
