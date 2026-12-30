@@ -114,13 +114,26 @@ let clearing: Promise<{ ok: boolean; line: string }> | null = null;
  * Before this browser leaves the account: every tap in every tab is saved first. `ok`: go, nothing more is taken here.
  * Else `line` says what didn't save, and asking again goes without it. `again`: how to, in the button's words.
  * One that then doesn't leave after all calls `stayHere`.
+ * `gone`: the page is shut or left while this still waits. The tap that asked must not be lost with it: what waits goes out first
+ * (`flush`), then `gone` sends the sign-out or the close, with keepalive. Nothing is asked of it after that.
  */
-export function clearTheWay(o: { slow: () => void; again: string }): Promise<{ ok: boolean; line: string }> {
+export function clearTheWay(o: { slow: () => void; again: string; gone: () => void }): Promise<{ ok: boolean; line: string }> {
   return (clearing ??= clear(o).finally(() => (clearing = null)));
 }
 export const stayHere = (): void => void (shut = false);
-async function clear({ slow, again }: { slow: () => void; again: string }): Promise<{ ok: boolean; line: string }> {
+async function clear({ slow, again, gone }: { slow: () => void; again: string; gone: () => void }): Promise<{ ok: boolean; line: string }> {
   open();
+  // After open(): its own listener sends what waits before this one.
+  let wentOff = false;
+  const left = () => {
+    shut = true;
+    wentOff = true;
+    gone();
+    // Brought back as it was by the browser: it is no longer signed in.
+    page?.addEventListener("pageshow", () => window.location.reload(), { once: true });
+  };
+  const page = typeof window === "undefined" ? null : window;
+  page?.addEventListener("pagehide", left, { once: true });
   const say = setTimeout(slow, SAY_MS);
   const lost: Part[] = [];
   /** Tabs that have something on its way, and what. */
@@ -149,6 +162,9 @@ async function clear({ slow, again }: { slow: () => void; again: string }): Prom
   })();
   const inTime = await Promise.race([all, new Promise<false>((r) => setTimeout(() => r(false), LEAVE_WAIT_MS))]);
   clearTimeout(say);
+  page?.removeEventListener("pagehide", left);
+  // It was sent already: whoever asked goes no further.
+  if (wentOff) return new Promise(() => {});
   listen = null;
   const late = inTime ? [] : [...parts(), ...[...away.values()].flat()].filter((x) => !told.has(x.id));
   if (!lost.length && !late.length) {
