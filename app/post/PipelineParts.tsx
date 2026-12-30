@@ -71,14 +71,10 @@ export function FixMenu({ rec, label }: { rec: PipelineRec; label?: string }) {
 /** "Move to...": the member moves the deal to any stage by hand (recorded as "You marked it"). Every plan, desktop and phone. */
 export function MoveMenu({ rec }: { rec: PipelineRec }) {
   const toast = useToast();
-  const [busy, setBusy] = useState(false);
   const run = async (stage: MoveStage, el: HTMLElement) => {
-    if (busy) return;
-    setBusy(true);
-    const r = await pipelineAct({ type: "pipeline.move", id: rec.id, stage, from: rec.stage });
-    setBusy(false);
     el.closest("details")?.removeAttribute("open");
-    toast(r.message, !r.ok);
+    const r = await pipelineAct({ type: "pipeline.move", id: rec.id, stage, from: rec.stage });
+    if (!r.overtaken) toast(r.message, !r.ok);
   };
   return (
     <details className="pl-fix pl-move">
@@ -87,7 +83,7 @@ export function MoveMenu({ rec }: { rec: PipelineRec }) {
       </summary>
       <div className="pl-fix-m pl-move-m" role="group" aria-label={`Move ${rec.name ?? "this deal"} to`}>
         {MOVE_STAGES.filter((s) => s !== rec.stage).map((s) => (
-          <button key={s} type="button" className="btn btn-sm btn-ghost" data-move={s} disabled={busy} onClick={(e) => void run(s, e.currentTarget)}>
+          <button key={s} type="button" className="btn btn-sm btn-ghost" data-move={s} onClick={(e) => void run(s, e.currentTarget)}>
             {STAGE_WORDS[s]}
           </button>
         ))}
@@ -99,23 +95,19 @@ export function MoveMenu({ rec }: { rec: PipelineRec }) {
 /** "No reply seen. Did they reply by email?": a deal Merlin can't see a reply on (no Gmail), at its follow-up. One tap moves it. */
 export function AskReply({ rec }: { rec: PipelineRec }) {
   const toast = useToast();
-  const [busy, setBusy] = useState(false);
   if (!rec.ask) return null;
   const run = async (stage: "replied" | "meeting") => {
-    if (busy) return;
-    setBusy(true);
     const r = await pipelineAct({ type: "pipeline.move", id: rec.id, stage, from: rec.stage });
-    setBusy(false);
-    toast(r.message, !r.ok);
+    if (!r.overtaken) toast(r.message, !r.ok);
   };
   return (
     <div className="pl-ask" role="group" aria-label={rec.next ?? "Did they reply?"}>
       <span className="pl-ask-q">{rec.next}</span>
       <span className="pl-ask-acts">
-        <button type="button" className="btn btn-sm" data-ask="replied" disabled={busy} onClick={() => void run("replied")}>
+        <button type="button" className="btn btn-sm" data-ask="replied" onClick={() => void run("replied")}>
           Replied
         </button>
-        <button type="button" className="btn btn-sm" data-ask="meeting" disabled={busy} onClick={() => void run("meeting")}>
+        <button type="button" className="btn btn-sm" data-ask="meeting" onClick={() => void run("meeting")}>
           Meeting
         </button>
       </span>

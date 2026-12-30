@@ -28,6 +28,8 @@ import {
 import { whenWords } from "./model";
 import { DESK_N, deskN, isDesk } from "@/lib/workflows/desk";
 import { SortHeader, useSort, type SortCol, type Sorter } from "../../ui/sortable";
+import { Lane, useOver } from "../../ui/instant";
+import { save } from "../instantStores";
 import { YesAgain } from "../YesAgain";
 import { SendLaunch, draftKey } from "../send/Send";
 import { useSend } from "../send/sendStore";
@@ -46,14 +48,28 @@ async function call<T>(url: string, body?: unknown): Promise<T | { error: string
 }
 const isErr = (x: unknown): x is { error: string } => !!x && typeof x === "object" && "error" in x;
 
+const flowLane = new Lane<WorkflowsAnswer>("flows");
 /** The Workflows tab's data and its one action call. */
 export function useWorkflows() {
   const toast = useToast();
-  const [v, setV] = useState<WorkflowsAnswer | null>(null);
-  const load = useCallback(() => void call<WorkflowsAnswer>("/api/table?workflows=1").then((r) => !isErr(r) && setV(r)), []);
+  const [held, setV] = useState<WorkflowsAnswer | null>(null);
+  const v = useOver(flowLane, held);
+  const load = useCallback(() => void flowLane.read(() => call<WorkflowsAnswer>("/api/table?workflows=1")).then((r) => !isErr(r) && setV(r)), []);
   useEffect(() => load(), [load]);
   const act = useCallback(
     async (action: Record<string, unknown>) => {
+      // On or off shows at once and saves behind it (app/ui/instant.ts). Everything else waits for its answer.
+      if (action.type === "workflow.on") {
+        const id = String(action.id);
+        const on = !!action.on;
+        const t = await flowLane.tap({
+          key: id,
+          show: (x) => (x.on ? { ...x, flows: x.flows.map((f) => (f.id === id ? { ...f, on } : f)) } : x),
+          save: (leaving) => save<{ workflows?: WorkflowsAnswer }>("/api/table", { action }, leaving, (j) => (j.workflows ? setV(j.workflows) : load())),
+        });
+        if (t.message && !t.overtaken) toast(t.message, !t.ok);
+        return t.ok;
+      }
       const r = await call<{ message?: string; workflows?: WorkflowsAnswer }>("/api/table", { action });
       if (isErr(r)) {
         toast(r.error, true);
@@ -291,7 +307,7 @@ function FlowRowView({ f, v, busy, open, toggle, onEdit, act, openCompany, nowMs
           <span className="al-sub">{f.spentMonth ? `${creditWords(f.spentMonth)} this month` : "Nothing spent this month"}</span>
         </span>
         <span role="cell" className="wf-c-on">
-          <button type="button" role="switch" aria-checked={f.on} aria-label={`${f.on ? "Turn off" : "Turn on"} the workflow: ${f.say}`} className={`al-switch${f.on ? " on" : ""}`} disabled={busy} onClick={() => void act({ type: "workflow.on", id: f.id, on: !f.on })}>
+          <button type="button" role="switch" aria-checked={f.on} aria-label={`${f.on ? "Turn off" : "Turn on"} the workflow: ${f.say}`} className={`al-switch${f.on ? " on" : ""}`} onClick={() => void act({ type: "workflow.on", id: f.id, on: !f.on })}>
             <span className="al-switch-track" aria-hidden>
               <span className="al-switch-knob" />
             </span>
