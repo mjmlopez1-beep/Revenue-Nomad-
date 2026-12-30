@@ -45,7 +45,7 @@ import { crystalView, lookView, onCrystalView, onLookView } from "./ui3/crystalV
 import type { Me } from "@/lib/tableTypes";
 import { CompanyLogo, IconChevron, IconFilter, IconPlus, IconSearch, IconX, SERVER_PROBLEM, copyMyLink, calmRefusal, leavePageToasts, useToast, type Act, type View } from "../ui/shared";
 import { Problem } from "../ui/Problem";
-import { cameFrom, goBack, openFresh, seenHere, ownPop, ownPopDone, placeOwner, usePlaceShell } from "../ui/place";
+import { cameFrom, goBack, openFresh, seenHere, ownPop, ownPopDone, placeOwner, putUnder, usePlaceShell } from "../ui/place";
 import { PageHead } from "../ui/system";
 import { looksLikeFullName, useAddHold, useExactFind } from "../ui/find";
 import { GlobalSearch } from "./search/GlobalSearch";
@@ -1775,6 +1775,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     if (linked) {
       try {
         window.history.replaceState({ ...window.history.state, tpd: 0 }, "", placeUrl(me, { t: recordType, v: tabPicked, s: sortPicked, f: filters, q: query, c: null, p: "table", all: allFns }));
+        putUnder();
       } catch {}
     }
     // A link to a company opens its record (the landing page showed for anyone signed out). Find its row for "3 of 72".
@@ -2163,6 +2164,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   const goHome = () => {
     if (!okToLeave()) return;
     openFresh();
+    tableY.current = 0;
     setPage("today");
     setDrawer(null);
     setQuery("");
@@ -3482,6 +3484,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     const k = it.key;
     if (k !== "today" && !okToLeave()) return;
     openFresh();
+    tableY.current = 0;
     setEditor(null);
     setPop(null);
     setMoreOpen(false);
@@ -3924,7 +3927,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   const pageWaits = !soonKey && !resultsShown && !ui3Page && !RecordPage && onScreen !== "today" && onScreen !== "table" && waiting && !drawsNow;
   const ui3Nav = ui3 ? ui3Current(onScreen, recordType, tab, !!RecordPage, navOn2?.key ?? null, RecordPage && drawer && !drawer.searched ? (drawer.over ?? drawer.returnTo ?? null) : null) : null;
   // The breadcrumb follows the highlighted menu item (navGroups.ts menuCrumbs): its group, then the item, then a view inside it.
-  const ui3Menu2 = { current: ui3Nav, label: (k: string) => UI3_LABEL[k] ?? nav2.find((n) => n.key === k)?.label ?? null, cases: !!me.cases };
+  const ui3Menu2 = { current: onResults && !drawer ? null : ui3Nav, label: (k: string) => UI3_LABEL[k] ?? nav2.find((n) => n.key === k)?.label ?? null, cases: !!me.cases };
   ui3Live.current = { search: searchField, actions: headerActions, menu: ui3Menu2 };
   const ui3Menu = ui3 ? (navSide ? menuRef : moreRef) : null;
 

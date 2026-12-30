@@ -14,6 +14,7 @@ import { useApp } from "../../../../shell/pages";
 import { keyOf, leadTitle } from "../../../../fractionalsModel";
 import { WIc } from "../../icons";
 import { Failed, Sheet } from "../../parts";
+import { usePlace } from "../../../../../ui/place";
 import { FIRST_ROWS, type FxLook } from "../FractionalsView";
 import { eachOnce, type Door } from "../doors";
 import { useStill } from "../../../still";
@@ -66,7 +67,7 @@ function useOnce(x: FxLook, seen: number, late: boolean): [FractionalRec[], (e: 
 export function FractionalsTable({ x }: { x: FxLook }) {
   const [picks, setPicks] = useState<Map<string, FractionalRec>>(new Map());
   const [asking, setAsking] = useState(false);
-  const [more, setMore] = useState(false);
+  const [more, setMore] = usePlace<boolean>("fr.all", false);
   const full = picks.size >= INVITE_LIST_MAX;
   const flip = (r: FractionalRec) =>
     setPicks((m) => {

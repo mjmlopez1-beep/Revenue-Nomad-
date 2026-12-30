@@ -322,6 +322,8 @@ async function walk(br: any, BASE: string, w: number) {
         // Rule 12: Back closes what was opened last, and keeps the page.
         const cases12 = [["a deal", PAGE.pipeline, "[data-deal]"], ["a role", "/?v=hiring", "[data-hire-row] button"], ["a company's note", `/?c=${lena}`, ".cop-top [data-co-go]"], ["the More bar", "/?p=pipeline", '.m-tabbar [data-nav="more"]']] as const;
         for (const [k, u, sel] of cases12) {
+          // A page of its own each time: the same address again is a reload, and the deal that was open would be open again.
+          await p.goto("about:blank");
           await go(p, u);
           const b = p.locator(sel).filter({ visible: true }).first();
           await b.waitFor({ timeout: 20_000 });

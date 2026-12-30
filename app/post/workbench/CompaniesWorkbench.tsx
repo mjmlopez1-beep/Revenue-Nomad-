@@ -21,7 +21,7 @@ import { evidencePlan } from "@/lib/billing/rules";
 import { keepPlace } from "../ui3/model";
 import { markOpened, useFlashRow } from "../keepOpened";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useMore, usePlaceScroll } from "../../ui/place";
+import { useMore } from "../../ui/place";
 import { COMPANY_PRICE, RN_EMPLOYEES, RN_REVENUE } from "@/lib/tableFields";
 import { CAPPED_SHORT, cappedCount } from "@/lib/priceWords";
 import { proOpensUsed } from "../display";
@@ -190,9 +190,6 @@ export function CompaniesWorkbench({ view, infos, me, openCompany, openPage, ask
   const sortPicked = bind ? bind.sort : sortOwn;
   const setSort = bind ? bind.setSort : setSortOwn;
   const [pageSize, setPageSize] = useState(PAGE);
-  // How far down they were (ui/place.ts): a reload and Back find it. How many rows were shown is `limit`, below.
-  const main = useRef<HTMLElement>(null);
-  usePlaceScroll("wb.scroll", main);
   const [picked, setPicked] = useState<string[]>(() => readCols(me.id, "companies", bind?.listCols));
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [toolsOpen, setToolsOpen] = useState<boolean | null>(null);
@@ -666,7 +663,7 @@ export function CompaniesWorkbench({ view, infos, me, openCompany, openPage, ask
       )}
 
       <div className="wb-body">
-        <section ref={main} aria-label={TYPE_TITLE[type]} className="wb-main">
+        <section aria-label={TYPE_TITLE[type]} className="wb-main">
           {sorted.length ? (
             <Workbench
               type={type}

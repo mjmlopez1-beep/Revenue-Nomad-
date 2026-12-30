@@ -138,7 +138,7 @@ export const dayWords = (iso: string | null) => (iso ? new Date(iso).toLocaleDat
 
 /** Pod activity: who joined, left, was removed or invited, and the links. The leader's only (the server sends it to nobody else). */
 function PodLog({ pod }: { pod: PodPageView }) {
-  const [all, setAll] = useState(false);
+  const [all, setAll] = usePlace<boolean>(`pod.log.${pod.id}`, false);
   const rows = all ? pod.log : pod.log.slice(0, 5);
   return (
     <section className="pd-card">

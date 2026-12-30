@@ -71,11 +71,11 @@ try {
   const page = await join("Vera Tran");
   await byHand(page, /^Not sure/);
   await btn(page, /Looks right/).click();
-  check("the next step offers daily picks", await says(page, /Get your daily picks in Slack/));
+  check("the next step offers company alerts", await says(page, /Know when a company may need you/));
   const a = await meOf(page);
   check("03: Not sure stays Not sure after Change and Sales on the review", Array.isArray(a.before) && a.before.length === 0, a.before);
   check("a way past the Slack or email step shows", await btn(page, /^Not now$/).isVisible().catch(() => false));
-  await btn(page, /Get them by email/).click();
+  await btn(page, /Get alerts by email/).click();
   await says(page, /Good (morning|afternoon|evening)|Hello/);
   await page.waitForTimeout(4000);
   const none = /No warm path yet/;
@@ -123,7 +123,7 @@ try {
   const two = await join("Marcus Bell");
   await byHand(two, /^Product$/);
   await btn(two, /Looks right/).click();
-  await says(two, /Get your daily picks in Slack/);
+  await says(two, /Know when a company may need you/);
   const b = await meOf(two);
   check("03: a picked function stays the one saved", JSON.stringify(b.before) === '["Product"]', b.before);
   if (await btn(two, /^Not now$/).isVisible().catch(() => false)) {
