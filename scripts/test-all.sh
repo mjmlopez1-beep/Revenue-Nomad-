@@ -289,6 +289,16 @@ run setup3 npx tsx scripts/test-setup3.mts
 run setup3-unlock npx tsx scripts/test-setup3-unlock.mts
 # The same in a real browser at 1440, 1280 and 390 (scripts/test-setup3-walk.mts, a build): Free, trial and Pro each to their first companies , what "Unlock company" and "Unlock email" take, too few credits, a failure, a closed tab, who is not held, a found seat hidden first, the old set-up half done.
 run setup3-walk env PORT="$PORT" npx tsx scripts/test-setup3-walk.mts
+# The first day (RN_FIRSTDAY, lib/firstday.ts): one unlock after set-up, three facts that earn at once and once only, the trial after it, the first Home, a locked name never sent. In process.
+run first-day npx tsx scripts/test-first-day.mts
+# The same for a hundred kinds of member with no news and no open role: five companies, someone who decides at the first, a note.
+run first-day-quiet npx tsx scripts/test-first-day-quiet.mts
+# The same in a real browser at 1440 and 390 (scripts/test-first-day-walk.mts, a build): the trial, Free by keyboard, a lost answer, a closed tab, no client, too few credits, a quiet day, and off.
+run first-day-walk env PORT="$PORT" npx tsx scripts/test-first-day-walk.mts
+# The guided first session (RN_SESSION, lib/session.ts): who gets it, what ticks a stop, "Later", and that Free sees no locked name.
+run session npx tsx scripts/test-session.mts
+# The same in a real browser at 1440 and 390 (a build): Google and Slack turned down and connected, the LinkedIn file, the way back, the days after, and off.
+run session-walk env PORT="$PORT" npx tsx scripts/test-session-walk.mts
 # After the trial (scripts/test-aftertrial.mts, lib/afterTrial.ts): each member whose trial ended into Free in one lane (aha, halfway, gave, quiet, in that tie order) and Home's card for it, Admin Health's counts by lane, the locked pair (Open for 3 credits beside Open every company with Pro) on Free at a locked company that fits, at zero credits too, and Confirm what you know (never their own facts, a locked company described not named, 1 credit a Yes, the day's cap said). In process, billing live with made-up Stripe settings.
 run aftertrial npx tsx scripts/test-aftertrial.mts
 # Crystal Ball on a member's first day (scripts/test-crystal-day1.mts): filled the moment onboarding ends, open roles counted first, a new function or ideal client changes it, a seat just filled is no opening, the trial names companies. In process, on a made-up seed.
@@ -740,6 +750,12 @@ run cases env CASES_PORT="$PORT" npx tsx scripts/test-cases.mts
 run proof env PROOF_PORT="$PORT" npx tsx scripts/test-proof.mts
 # Who read those pages (RN_PROOF_TRACK, off): a real Postgres; Who's looking, the page's numbers, the deal and the company with the message, an admin's reports; served at 390 and 1440.
 run proof-seen env PROOF_PORT="$PORT" npx tsx scripts/test-proof-seen.mts
+# Case studies in the menu of a member's own website (RN_SITE_CONNECT, off; owner 2026-12-29): the script that adds the link, on made-up menus; Webflow from the yes to the way out, on a made-up Webflow; no other Webflow address asked.
+run site npx tsx scripts/test-site.mts
+# Who may connect a website, where each key ends, one website at a time, nothing left on the page (lib/site).
+run site-safe npx tsx scripts/test-site-safe.mts
+# The same screens, served at 390 and 1440, with the builders Merlin can't connect: the steps by hand, a look for both parts, one alert, counts with no names. A real Postgres.
+run site-ui env SITE_PORT="$PORT" npx tsx scripts/test-site-ui.mts
 # Evidence Bank, the owner's seven decisions (2026-12-17): save_evidence_case saves straight in as a private draft marked Check this, Merlin's seat record wins with a line naming each difference; the Check this card (one-tap blanks, Looks right); the closest ready case as the read's angle, the outreach proof and the connector's closest_proof; Why you and Crystal Ball's order lifted by fitting proof; Matches N companies (only ones the member can see) and Used in N drafts this week; the quote ask; Closest proof on the company page on Pro, the trial and Ultra, never Free. In process, on a made-up seed.
 run evidence-plus npx tsx scripts/test-evidence-plus.mts
 run yours-bar npx tsx scripts/test-yours-bar.mts

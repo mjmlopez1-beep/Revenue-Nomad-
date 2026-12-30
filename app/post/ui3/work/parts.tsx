@@ -15,6 +15,7 @@
  *
  * Nothing here holds data: each page reads and acts through the app's own APIs.
  */
+import { coKey } from "./tileColor";
 import { TerraceHead, Wait, avFs, type TerraceOpt } from "../parts";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { CompanyLogo } from "../../../ui/shared";
@@ -252,12 +253,7 @@ export function useCoFinder() {
     return nm ? c.infos.find((i) => !i.c.hidden && coKey(i.c.name) === nm) ?? null : null;
   };
 }
-/** A company name as one key: lowercase letters and digits, without a trailing Inc, LLC, Ltd, Co or Corp. */
-export const coKey = (name: string | null | undefined): string =>
-  String(name ?? "")
-    .toLowerCase()
-    .replace(/[,.]?\s+(inc|llc|ltd|limited|co|corp|corporation|company|gmbh|plc)\.?$/, "")
-    .replace(/[^a-z0-9]+/g, "");
+export { coKey } from "./tileColor";
 
 /** An empty state: the app's one (states.tsx Empty), a heading, a line and one action. `art` is kept for the callers. */
 export function Empty({ art: _art, title, children, act }: { art?: WorkArt; title: string; children?: ReactNode; act?: ReactNode }) {

@@ -185,7 +185,7 @@ const EX: { name: MadeUp; kind: string; line: string; when: string; fits: boolea
   { name: "Birchwell Software", kind: "Software company", line: "Read your pricing", when: "Today", fits: false },
   { name: "Dunmere Freight", kind: "Freight company", line: FITS_WORDS, when: "About page", fits: true },
 ];
-function Example({ free }: { free: boolean }) {
+export function Example({ free }: { free: boolean }) {
   return (
     <div className="hc-ex">
       <ul className="hc-float">

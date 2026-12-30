@@ -21,6 +21,7 @@
  * Pure: no I/O.
  */
 import { companyHiring, countsAsDemand, kindLabel, type OppKind } from "./oppKind";
+import { FUNDING_NEW_DAYS } from "./funding/types";
 import { evergreenTitle, postingOld } from "./openings";
 import type { EngagementRec } from "./tableTypes";
 
@@ -57,3 +58,13 @@ export const companyHiringNow = (e: Rec, nowMs = Date.now()): boolean => company
 
 /** What a posting on file says for its state: open by the one rule, a listed posting that is no fractional opening by its kind, else closed. */
 export const roleStateWords = (e: Rec, nowMs = Date.now()): string => (openRoleNow(e, nowMs) ? "Open" : postingUp(e, nowMs) && e.kind ? kindLabel(e.kind, e.through) : "Posting closed");
+
+/**
+ * Still news on the day the note is written: the app's own limit for a new raise (FUNDING_NEW_DAYS), for a leader gone,
+ * growth and sales hiring too. A month with no day counts from its first. An open role has its own rule (openRoleNow).
+ */
+export function isNews(day: string | null | undefined, nowMs: number): boolean {
+  const m = /^(\d{4}-\d{2})(-\d{2})?/.exec(String(day ?? "").trim());
+  const age = m ? Math.floor(nowMs / 86_400_000) - Date.parse(`${m[1]}${m[2] ?? "-01"}T00:00:00Z`) / 86_400_000 : NaN;
+  return age >= -1 && age <= FUNDING_NEW_DAYS;
+}

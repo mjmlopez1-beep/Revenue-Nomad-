@@ -40,6 +40,8 @@ import { etagOfSliced } from "@/lib/viewEtag";
 import { todayView } from "@/lib/today";
 import { homeDay } from "@/lib/dayList";
 import { firstPicks } from "@/lib/firstPicks";
+import { firstdayHome, firstdayStep } from "@/lib/firstdayPage";
+import { sessionPeople, sessionView } from "@/lib/sessionPage";
 import { movesFor } from "@/lib/movesView";
 import { firstPage } from "@/lib/firstPage";
 import { isHome } from "@/app/post/place";
@@ -816,6 +818,19 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
   if (req.nextUrl.searchParams.get("firstPicks") !== null) {
     const f = await firstPicks(token, req.nextUrl.searchParams.get("tz"));
     return f ? sendJson(req, f, { "cache-control": "no-store" }) : err("You're signed out. Sign in again to see your companies.", 401);
+  }
+  // The first day (RN_FIRSTDAY, lib/firstdayPage.ts): set-up's "Unlock company", and the first Home.
+  const firstday = req.nextUrl.searchParams.get("firstday");
+  if (firstday !== null) {
+    const tz = req.nextUrl.searchParams.get("tz");
+    const f = firstday === "home" ? await firstdayHome(token, tz) : await firstdayStep(token, tz);
+    return f ? sendJson(req, f, { "cache-control": "no-store" }) : err("Merlin couldn't open this. Go to Home.", 404);
+  }
+  // The guided first session (RN_SESSION, lib/sessionPage.ts), whole or its people alone.
+  const session = req.nextUrl.searchParams.get("session");
+  if (session !== null) {
+    const f = session === "people" ? await sessionPeople(token) : await sessionView(token, req.nextUrl.searchParams.get("tz"));
+    return f ? sendJson(req, f, { "cache-control": "no-store" }) : err("Merlin couldn't open this. Go to Home.", 404);
   }
   // Home, the daily loop (lib/dayList.ts): the member's one list for today, every number on the page counted from it.
   if (req.nextUrl.searchParams.get("home") !== null) {

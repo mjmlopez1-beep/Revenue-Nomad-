@@ -14,8 +14,9 @@ import { Field } from "../cases/Fields";
 import { nameOf, theirs } from "../cases/model";
 import * as api from "./api";
 import { Look } from "./Look";
-import { OwnAddress } from "./Own";
+import { OwnRow } from "./Own";
 import { Address, HELD, plainUrl } from "./Public";
+import { SiteOffer } from "./Site";
 
 export const short = (secs: number) => howLong(secs).replace(/minutes?/, "min").replace(/seconds?/, "sec");
 export const Mark = ({ src, name }: { src: string | null | undefined; name: string }) =>
@@ -24,7 +25,7 @@ export const Mark = ({ src, name }: { src: string | null | undefined; name: stri
 const logoOf = (r: CaseRow | undefined) => (r?.c.clientNamed ? r.c.page.brand?.logo : null);
 const peopleWords = (n: number) => `${n} ${n === 1 ? "person wants" : "people want"} to talk to you.`;
 
-export function Numbers({ v, cases, onView, onEdit, onLeads }: { v: api.ProofView; onView: (v: api.ProofView) => void; cases: CaseRow[]; onEdit: () => void; onLeads: () => void }) {
+export function Numbers({ v, cases, onView, onEdit, onLeads, onSite }: { v: api.ProofView; onView: (v: api.ProofView) => void; cases: CaseRow[]; onEdit: () => void; onLeads: () => void; onSite: () => void }) {
   const [n, setN] = useState<api.ProofNumbers | null>(null);
   const [err, setErr] = useState("");
   const load = async () => {
@@ -121,6 +122,8 @@ export function Numbers({ v, cases, onView, onEdit, onLeads }: { v: api.ProofVie
             </section>
           ) : v.talk === "pro" && n.readers && !v.no.includes("talk") ? (
             <TalkOffer readers={n.readers} onNo={() => void api.no("talk").then((r) => !api.failed(r) && onView(r))} />
+          ) : v.site === "off" && !v.no.includes("site") ? (
+            <SiteOffer onGo={onSite} onNo={() => void api.no("site").then((r) => !api.failed(r) && onView(r))} />
           ) : null}
         </>
       )}
@@ -156,7 +159,7 @@ function TalkOffer({ readers, onNo }: { readers: number; onNo: () => void }) {
   );
 }
 
-export function Edit({ v: held, view, onView, onCase, onCompany, onDown }: { v: api.ProofView; view: CasesView; onView: (v: api.ProofView) => void; onCase: (id: string) => void; onCompany: () => void; onDown: () => void }) {
+export function Edit({ v: held, view, onView, onCase, onCompany, onDown, onSite, onMenu, onOwn }: { onMenu: () => void; onOwn: () => void; onSite: () => void; v: api.ProofView; view: CasesView; onView: (v: api.ProofView) => void; onCase: (id: string) => void; onCompany: () => void; onDown: () => void }) {
   const toast = useToast();
   const v = useOver(api.proofLane, held);
   const h = v.home!;
@@ -249,7 +252,33 @@ export function Edit({ v: held, view, onView, onCase, onCompany, onDown }: { v: 
             ) : null}
           </div>
         </form>
-        {v.own ? <OwnAddress site={v.company?.site || v.guess} onLive={() => void api.view().then((r) => (api.failed(r) ? undefined : onView(r)))} /> : null}
+        {v.site && h.on ? (
+          <div className="prf-list">
+            <div className="prf-r" data-site-row={v.site}>
+              <span>
+                Case studies in your website’s menu
+                <small>{v.site === "on" ? "On your website" : "Not there yet"}</small>
+              </span>
+              <button type="button" className="m-btn m-btn-secondary" onClick={onSite} data-connect-site>
+                {v.site === "on" ? "Open" : "Connect my website"}
+              </button>
+            </div>
+          </div>
+        ) : null}
+        {v.menu && h.on ? (
+          <div className="prf-list">
+            <div className="prf-r">
+              <span>
+                Your website’s menu on this page
+                <small>{v.menu.links ? "Buyers see it" : "Not there yet"}</small>
+              </span>
+              <button type="button" className="m-btn m-btn-secondary" onClick={onMenu} data-menu-open>
+                {v.menu.links ? "Change" : "Add my menu"}
+              </button>
+            </div>
+          </div>
+        ) : null}
+        {v.own ? <OwnRow own={v.own} onOpen={onOwn} /> : null}
         <div className="cst-acts">
           <button type="button" className="m-btn m-btn-secondary cst-b1" onClick={onCompany}>
             {v.company ? "Change my company" : "Add your company"}
@@ -274,7 +303,7 @@ export function Edit({ v: held, view, onView, onCase, onCompany, onDown }: { v: 
       </section>
       <aside>
         <p>What buyers see</p>
-        <Look ask={{ head: typed }} key={`${v.order.join()} ${h.rn} ${v.company?.at ?? ""}`} label="Your Proof page" />
+        <Look ask={{ head: typed }} key={`${v.menu?.links?.length ?? 0} ${v.order.join()} ${h.rn} ${v.company?.at ?? ""}`} label="Your Proof page" />
       </aside>
     </div>
   );

@@ -3,6 +3,8 @@
  * never in admin, another member's view, the export, an email or a log. Closing the account deletes all of it.
  */
 import type { EvidenceCase } from "../evidence/types";
+import type { SiteBuilt, SiteConn } from "../site/types";
+import type { MenuLink } from "./menu";
 import type { Lead } from "../visitors/lead";
 
 export const LETTERS = [
@@ -119,13 +121,15 @@ export interface HomePub {
   held?: true;
 }
 
-/** What Merlin offers beside the pages: the Proof page, and the Talk button. */
-export const OFFERS = ["home", "talk"] as const;
+/** What Merlin offers beside the pages: the Proof page, the Talk button, and Case studies in their website's menu. */
+export const OFFERS = ["home", "talk", "site"] as const;
 export type Offer = (typeof OFFERS)[number];
 export interface ProofBook {
   /** /proof/<slug>: fixed at the first publish. */
   slug?: string;
   company?: Company;
+  /** Their website's menu, as they saved it (./menu.ts). */
+  menu?: { links: MenuLink[]; at: string };
   home?: HomePub;
   pages: CasePub[];
   /** Case studies the member put first, the first one first. The rest follow by date. */
@@ -134,9 +138,17 @@ export interface ProofBook {
   no?: Offer[];
   /** Newest first. Never behind a plan. */
   leads?: StoredLead[];
+  /** Messages refused because the list was full: how many, and when last. Never whose. Gone when the member makes room. */
+  full?: { n: number; at: string };
+  /** What each "Delete likely spam" took, until it is gone for good (`binMs`). Shown to nobody, counted nowhere. */
+  bin?: { at: string; leads: StoredLead[] }[];
   /** When leads were told by themselves in the last day, and when the rest were last told together. */
   told?: { own: string[]; all?: string };
   host?: OwnHost;
+  /** Their website, connected (lib/site). */
+  site?: SiteConn;
+  /** What their website is built on, as they said, and whether they want to hear when Merlin can connect it (lib/site/built.ts). */
+  built?: SiteBuilt;
   /** Case study addresses given up (./address.ts spent). */
   spent: string[];
 }
@@ -165,4 +177,17 @@ export interface ProofState {
   off?: { name: string; id?: string }[];
 }
 
-export const PROOF_LIMITS = { name: 60, head: 90, logo: 90_000, reports: 500, rn: 2, leads: 3000, leadsDay: 200, shutDay: 25 } as const;
+export const PROOF_LIMITS = { name: 60, head: 90, logo: 90_000, reports: 500, rn: 2, leadsDay: 200, shutDay: 25,
+  /** The newest leads kept whole. An older one that is answered gives up its deal's Undo and nothing else. */
+  leadsWhole: 1000,
+  /**
+   * From here a new doubtful lead is refused. The places left are for people who have not written: one email address, one company's
+   * website and one network each get only a few of them, so nobody can take the place of the next person.
+   */
+  leadsDoubt: 4000,
+  lastEmail: 2, lastSite: 5, lastNet: 5,
+  /** How long what "Delete likely spam" took can come back. The jobs that look for it run many times an hour, so it is gone within the 24 hours the member is told. */
+  binMs: 23 * 3_600_000,
+  /** From here every new one is. Only an attack gets this far, and what is kept is never dropped for it. */
+  leads: 5000,
+} as const;

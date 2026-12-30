@@ -909,7 +909,7 @@ async function personaPro(r, device) {
   await r.tap(p.getByRole("button", { name: /^Notifications/ }), "the bell");
   await p.waitForTimeout(800);
   await r.shot("the bell");
-  const bellLine = p.locator("[role=dialog]:visible, [role=menu]:visible, .nt-panel:visible, aside:visible").getByText(/new open roles?/).first();
+  const bellLine = p.locator("[role=dialog]:visible, [role=menu]:visible, .nt-panel:visible, aside:visible").getByText(/new (\w+ )?roles?/).first();
   if (await bellLine.count()) {
     await r.tap(bellLine, "the saved view's alert");
     await settle(p);

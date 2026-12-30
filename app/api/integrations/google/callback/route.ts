@@ -12,7 +12,8 @@ import { connectStep, noteStepFor } from "@/lib/steps/store";
 import { publicOrigin } from "@/lib/mcp/http";
 import { finishConnect } from "@/lib/google";
 import { ownerPage } from "@/lib/ownerFirst";
-import { STATE_COOKIE, STATE_COOKIE_PATH } from "@/lib/google/config";
+import { FROM_COOKIE, STATE_COOKIE, STATE_COOKIE_PATH } from "@/lib/google/config";
+import { sessionBack } from "@/lib/session";
 import { DRIVE_STATE_COOKIE, finishDrive, isDriveState } from "@/lib/gdrive";
 import { SEND_BACK_COOKIE, SEND_STATE_COOKIE, finishGrant, isSendState } from "@/lib/send";
 
@@ -49,7 +50,10 @@ export const GET = guarded(async (req: NextRequest) => {
     origin,
   );
   noteStepFor(req.cookies.get(COOKIE)?.value, connectStep("google", outcome));
-  const res = NextResponse.redirect(`${origin}/?p=network&google=${outcome}`, { status: 303, headers: { ...noStore, "referrer-policy": "no-referrer" } });
+  // Started from the guided first session (lib/session.ts): back to its people stop, whatever Google answered.
+  const session = req.cookies.get(FROM_COOKIE)?.value === "session";
+  const res = NextResponse.redirect(session ? `${origin}${sessionBack("people", "google", outcome)}` : `${origin}/?p=network&google=${outcome}`, { status: 303, headers: { ...noStore, "referrer-policy": "no-referrer" } });
   res.cookies.set(STATE_COOKIE, "", { httpOnly: true, sameSite: "lax", secure: origin.startsWith("https://"), path: STATE_COOKIE_PATH, maxAge: 0 });
+  if (session) res.cookies.set(FROM_COOKIE, "", { httpOnly: true, sameSite: "lax", secure: origin.startsWith("https://"), path: STATE_COOKIE_PATH, maxAge: 0 });
   return res;
 });

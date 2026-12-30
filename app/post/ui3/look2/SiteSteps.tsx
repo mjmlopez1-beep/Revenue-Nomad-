@@ -64,7 +64,7 @@ export function SiteSteps({ site }: { site: SiteLine }) {
   return (
     <>
       <div className="l2-ways">
-        <button type="button" className="m-btn m-btn-primary" onClick={() => void copy({ what: "line", words: site.line, said: "The line is copied." })}>
+        <button type="button" className="m-btn m-btn-primary" onClick={() => void copy({ what: "line", words: site.line, said: "Line copied." })}>
           Copy the line
         </button>
         <a className="m-btn m-btn-secondary" href={mailWords(site)}>
@@ -108,7 +108,7 @@ export function SiteSteps({ site }: { site: SiteLine }) {
               <p className="l2-cant" data-look-steps={on.key}>{on.cant}</p>
             )}
             {on.group === "chat" ? (
-              <button type="button" className="m-btn m-btn-secondary l2-req" onClick={() => void copy({ what: "request", words: chatRequest(site.line), said: "The request is copied." })}>
+              <button type="button" className="m-btn m-btn-secondary l2-req" onClick={() => void copy({ what: "request", words: chatRequest(site.line), said: "Request copied." })}>
                 Copy the request
               </button>
             ) : null}
