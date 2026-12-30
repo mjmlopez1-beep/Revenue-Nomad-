@@ -5,7 +5,9 @@
  * case study go anywhere.
  */
 import { useEffect, useState, type ReactNode } from "react";
+import { useFormEnd, useKept } from "../../../../../ui/keepForm";
 import { BrandLogo } from "../../../../../ui/BrandLogo";
+import { useOver } from "../../../../../ui/instant";
 import { useToast } from "../../../../../ui/shared";
 import { Paper, type PaperPart } from "../../../../../c/Paper";
 import { sourceWords } from "@/lib/cases/compose";
@@ -26,18 +28,20 @@ function Editor({ row, d, part, view, onRow, onClose }: { row: api.CaseRow; d: P
   const c = row.c;
   const pick = choicesFor(c.fn);
   const j = /^num(\d)$/.exec(part)?.[1];
+  const form = `case ${row.id} ${part}`;
+  useFormEnd(form);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const [t, setT] = useState(() => ({ client: c.clientLabel, does: c.page.does ?? "", role: c.role, head: d.head, sit: d.sit, built: d.built, now: c.page.now ?? "", still: (c.page.still ?? []).join("\n") })[part as "head"] ?? "");
-  const [start, setStart] = useState(c.start);
-  const [end, setEnd] = useState(c.end);
+  const [t, setT] = useKept(form, "t", () => ({ client: c.clientLabel, does: c.page.does ?? "", role: c.role, head: d.head, sit: d.sit, built: d.built, now: c.page.now ?? "", still: (c.page.still ?? []).join("\n") })[part as "head"] ?? "");
+  const [start, setStart] = useKept(form, "start", c.start);
+  const [end, setEnd] = useKept(form, "end", c.end);
   // An old case's numbers are its outcomes; its first change gives it a page of its own.
-  const [nums, setNums] = useState(() => (c.page.nums ?? d.nums.map((n) => ({ ...n }))).map(draftOf));
+  const [nums, setNums] = useKept(form, "nums", () => (c.page.nums ?? d.nums.map((n) => ({ ...n }))).map(draftOf));
   const q0 = part === "quote2" ? c.page.quote2 : c.quote;
-  const [quote, setQuote] = useState({ text: q0?.text ?? "", by: q0?.by ?? "", title: q0?.title ?? "" });
-  const [owned, setOwned] = useState(c.page.owned ?? []);
-  const [steps, setSteps] = useState(c.page.steps ?? []);
-  const [chart, setChart] = useState<ChartDraft>(() => ((x) => (x ? { kind: x.kind, label: x.label, points: x.points.map((p) => ({ l: p.l, t: p.t })), keys: x.keys ?? (["", ""] as [string, string]), src: x.src } : { kind: "year" as const, label: "", points: [], keys: ["", ""] as [string, string] }))(c.page.chart));
+  const [quote, setQuote] = useKept(form, "quote", { text: q0?.text ?? "", by: q0?.by ?? "", title: q0?.title ?? "" });
+  const [owned, setOwned] = useKept(form, "owned", c.page.owned ?? []);
+  const [steps, setSteps] = useKept(form, "steps", c.page.steps ?? []);
+  const [chart, setChart] = useKept<ChartDraft>(form, "chart", () => ((x) => (x ? { kind: x.kind, label: x.label, points: x.points.map((p) => ({ l: p.l, t: p.t })), keys: x.keys ?? (["", ""] as [string, string]), src: x.src } : { kind: "year" as const, label: "", points: [], keys: ["", ""] as [string, string] }))(c.page.chart));
   const n = j ? nums[Number(j)] : undefined;
   const from: CaseSource | undefined = n ? n.src : part === "quote" ? c.page.qsrc : part === "quote2" ? c.page.quote2?.src : part === "chart" ? c.page.chart?.src : undefined;
 
@@ -151,17 +155,15 @@ function Editor({ row, d, part, view, onRow, onClose }: { row: api.CaseRow; d: P
 }
 
 /** The client shows by name everywhere this case study is used, until the member hides it here. */
-export function HideSwitch({ row, onRow }: { row: api.CaseRow; onRow: (r: api.CaseRow) => void }) {
+export function HideSwitch({ row: held, onRow }: { row: api.CaseRow; onRow: (r: api.CaseRow) => void }) {
   const toast = useToast();
-  const [busy, setBusy] = useState(false);
+  const row = useOver(api.rowLane, held);
   const who = row.c.clientName;
   if (!who) return null;
   const set = async (hide: boolean) => {
-    setBusy(true);
-    const r = await api.name(row.id, !hide);
-    setBusy(false);
-    if (api.failed(r)) return toast(r.error, true);
-    onRow(r);
+    const r = await api.tapRow(row.id, "name", (x) => ({ ...x, clientNamed: !hide }), () => api.name(row.id, !hide), onRow);
+    if (r.overtaken) return;
+    if (!r.ok) return toast(r.message, true);
     toast(hide ? `${who} is hidden everywhere` : `The page names ${who}`);
   };
   return (
@@ -170,7 +172,7 @@ export function HideSwitch({ row, onRow }: { row: api.CaseRow; onRow: (r: api.Ca
         <b>Hide the client’s name</b>
         {row.c.clientNamed ? null : <small>Their name, logo and color are off every page and proposal</small>}
       </div>
-      <Switch on={!row.c.clientNamed} set={(v) => void set(v)} disabled={busy} label={`Hide ${theirs(who)} name`} />
+      <Switch on={!row.c.clientNamed} set={(v) => void set(v)} label={`Hide ${theirs(who)} name`} />
     </div>
   );
 }

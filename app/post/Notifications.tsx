@@ -20,12 +20,15 @@ import { untilTrialEnds } from "@/lib/trialEnd";
 import { Loading } from "./states";
 import { useEffect, useState, type ReactNode } from "react";
 import { IconChevron, useToast, errorText } from "../ui/shared";
+import { SlackConnect } from "../ui/SlackConnect";
 import { useUi } from "./ui";
 import { ProLock, ProTag } from "./Billing";
 import type { View } from "@/lib/tableTypes";
 import type { AlertKind, IntegrationsView } from "@/lib/notify/types";
 import { CAP_WORDS } from "@/lib/cadence/core";
 import { FEATURE_NAME, RADAR_EVERY_WHEN, RADAR_EVERY_WORDS, type RadarEmail } from "@/lib/radar/types";
+import { useOver } from "../ui/instant";
+import { integLane, tapSlackKind } from "./instantStores";
 import "./pages.css";
 import "./integrations.css";
 import "./notifications.css";
@@ -73,9 +76,9 @@ export const SLACK_ALERTS: { key: Exclude<AlertKind, "radar">; title: (fn: strin
 
 const CHOICES: RadarEmail[] = ["daily", "twice", "weekly", "off"];
 
-async function integrations(body?: Record<string, unknown>): Promise<{ view?: IntegrationsView; error?: string }> {
+async function integrations(): Promise<{ view?: IntegrationsView; error?: string }> {
   try {
-    const r = await fetch("/api/integrations", body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : { cache: "no-store" });
+    const r = await fetch("/api/integrations", { cache: "no-store" });
     const j = (await r.json().catch(() => ({}))) as { view?: IntegrationsView; error?: string };
     return r.ok ? j : { error: errorText(r.status, j.error, "That didn't go through. Try again.") };
   } catch {
@@ -106,27 +109,22 @@ export function Notifications({ view, onIntegrations }: { view: View; onIntegrat
   const toast = useToast();
   const me = ui.me;
   const plan = me.plan;
-  // What the member just picked, shown until the server's answer arrives (put back if it fails).
-  const [picked, setPicked] = useState<Partial<{ radarEmail: RadarEmail; radarSlack: boolean; digest: boolean; messageEmail: boolean; peerEmail: boolean; inviteMonthly: boolean; podPicks: boolean }>>({});
-  const radarEmail = picked.radarEmail ?? me.radarEmail ?? "daily";
-  const radarSlack = picked.radarSlack ?? me.radarSlack !== false;
-  const digest = picked.digest ?? me.digest;
-  const messageEmail = picked.messageEmail ?? me.messageEmail !== false;
-  const peerEmail = picked.peerEmail ?? me.peerEmail !== false;
-  const podPicks = picked.podPicks ?? me.podPicks !== false;
-  const inviteMonthly = picked.inviteMonthly ?? me.inviteMonthly !== false;
-  useEffect(() => setPicked({}), [me.radarEmail, me.radarSlack, me.digest, me.messageEmail, me.peerEmail, me.inviteMonthly, me.podPicks]);
-  const save = async (k: keyof typeof picked, v: RadarEmail | boolean) => {
-    setPicked((p) => ({ ...p, [k]: v }));
-    const r = await ui.act({ type: "settings", [k]: v });
-    if (!r.ok) setPicked((p) => ({ ...p, [k]: undefined }));
-  };
+  // What the member picks shows in `me` at once, saved or not (app/ui/instantMe.ts).
+  const radarEmail = me.radarEmail ?? "daily";
+  const radarSlack = me.radarSlack !== false;
+  const digest = me.digest;
+  const messageEmail = me.messageEmail !== false;
+  const peerEmail = me.peerEmail !== false;
+  const podPicks = me.podPicks !== false;
+  const inviteMonthly = me.inviteMonthly !== false;
+  const save = (k: "radarEmail" | "radarSlack" | "digest" | "messageEmail" | "peerEmail" | "inviteMonthly" | "podPicks", v: RadarEmail | boolean) => void ui.act({ type: "settings", [k]: v });
 
-  const [slackView, setSlackView] = useState<IntegrationsView | null>(null);
+  const [slackHeld, setSlackView] = useState<IntegrationsView | null>(null);
+  const slackView = useOver(integLane, slackHeld);
   const [slackFailed, setSlackFailed] = useState(false);
   useEffect(() => {
     let live = true;
-    void integrations().then((r) => {
+    void integLane.read(integrations).then((r) => {
       if (!live) return;
       if (r.view) setSlackView(r.view);
       else setSlackFailed(true);
@@ -135,14 +133,8 @@ export function Notifications({ view, onIntegrations }: { view: View; onIntegrat
       live = false;
     };
   }, []);
-  const setAlert = (k: AlertKind, on: boolean) => {
-    if (!slackView) return;
-    setSlackView({ ...slackView, alerts: { ...slackView.alerts, [k]: on } });
-    void integrations({ op: "alerts", [k]: on }).then((r) => {
-      if (r.view) setSlackView(r.view);
-      if (r.error) toast(r.error, true);
-    });
-  };
+  const setAlert = (k: AlertKind, on: boolean) =>
+    k !== "radar" && void tapSlackKind(k, on, setSlackView).then((r) => !r.ok && !r.overtaken && toast(r.message, true));
   const connected = !!(slackView?.slack || slackView?.webhook);
   const fn = me.function ?? null;
   const proNow = plan?.name === "pro" || plan?.name === "trial";
@@ -221,8 +213,8 @@ export function Notifications({ view, onIntegrations }: { view: View; onIntegrat
         ) : !connected ? (
           <section className="tp-card nt-card nt-connect">
             <p className="cr-note">Connect Slack to get {FEATURE_NAME}, new roles and messages in a channel or a DM you pick.</p>
-            <button type="button" className="btn btn-pine" onClick={onIntegrations}>
-              Connect Slack
+            <button type="button" className="btn btn-pine" onClick={onIntegrations} aria-label="Connect Slack">
+              <SlackConnect />
             </button>
           </section>
         ) : (

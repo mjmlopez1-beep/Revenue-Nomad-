@@ -86,6 +86,7 @@ import {
 } from "../fractionalsModel";
 import { SortHeader, useSort, type SortCol } from "../../ui/sortable";
 import "../workbench/workbench.css";
+import { showInDirectory } from "../PartnersSwitch";
 import "./fractionals2.css";
 import { ClayFill } from "../clay/Clay";
 import { CardShelf } from "../keepsakes/Shelf";
@@ -1251,22 +1252,14 @@ export function YourCard({ me, mine, first, peers, onClose, onKnow, phone }: { m
   /** The directory shows a member by name. With the name hidden, the switch asks first. */
   const [askName, setAskName] = useState(false);
   const askRef = useRef<HTMLButtonElement>(null);
-  const showName = async () => {
-    setBusy("dir");
-    const more = me.fractionals !== true;
-    if ((await ui.act({ type: "settings", nameHidden: false, tapped: true }, { quiet: more })).ok) {
-      setAskName(false);
-      if (more) await ui.act({ type: "settings", fractionals: true });
-    }
-    setBusy(null);
-  };
+  const showName = async () => void ((await showInDirectory(ui.act, me)).ok && setAskName(false));
   const dirty = line !== (me.headline ?? "") || city !== (me.city ?? "");
   const cases = mine?.cases?.length ?? 0;
   const icp = me.icp;
   const chips = [...(icp?.industries.slice(0, 4) ?? []), ...(icp?.employees.slice(0, 2).map((x) => `${withCommas(x)} people`) ?? [])];
   const sw = (key: string, name: string, on: boolean, note: string, flip: () => void, link?: { t: string; go: () => void; href: string }, disabled?: boolean) => (
     <div className="fy-sw">
-      <button type="button" role="switch" aria-checked={on} className="fy-sw-b" disabled={disabled || busy === key} aria-busy={busy === key} onClick={flip}>
+      <button type="button" role="switch" aria-checked={on} className="fy-sw-b" disabled={disabled} onClick={flip}>
         <span className={`fy-track${on ? " on" : ""}`} aria-hidden>
           <span />
         </span>
@@ -1329,7 +1322,7 @@ export function YourCard({ me, mine, first, peers, onClose, onKnow, phone }: { m
           <span className="fy-sub">{shownName.state} Never shown: your email, rates or pipeline.</span>
         </div>
         {first && me.fractionals === null && !me.nameHidden && (
-          <button type="button" className="btn btn-pine fy-big" disabled={busy === "dir"} aria-busy={busy === "dir"} onClick={() => void run("dir", { type: "settings", fractionals: true })}>
+          <button type="button" className="btn btn-pine fy-big" onClick={() => void ui.act({ type: "settings", fractionals: true })}>
             Show my card to members
           </button>
         )}
@@ -1361,21 +1354,21 @@ export function YourCard({ me, mine, first, peers, onClose, onKnow, phone }: { m
             "Show me in the Fractionals directory",
             listed,
             me.nameHidden ? "This also shows your name on your seats." : me.fractionals === true ? "On. Members see this card, free." : me.fractionals === false ? "Off. You are out of the directory." : "Not chosen yet.",
-            () => (me.nameHidden ? (setAskName(true), requestAnimationFrame(() => askRef.current?.focus())) : void run("dir", { type: "settings", fractionals: !listed })),
+            () => (me.nameHidden ? (setAskName(true), requestAnimationFrame(() => askRef.current?.focus())) : void ui.act({ type: "settings", fractionals: !listed })),
           )}
           {askName && me.nameHidden ? (
             <div className="fy-ask" role="group" aria-label="Show your name?">
               <strong>Show your name?</strong>
-              <button type="button" ref={askRef} className="btn btn-sm btn-pine" disabled={busy === "dir"} aria-busy={busy === "dir"} onClick={() => void showName()}>
+              <button type="button" ref={askRef} className="btn btn-sm btn-pine" onClick={() => void showName()}>
                 Show my name
               </button>
-              <button type="button" className="btn btn-sm" disabled={busy === "dir"} onClick={() => setAskName(false)}>
+              <button type="button" className="btn btn-sm" onClick={() => setAskName(false)}>
                 Keep it hidden
               </button>
             </div>
           ) : null}
-          {sw("hide", "Hide my name on my seats", !!me.nameHidden, me.nameHidden ? 'On. Seats read "A fractional (name hidden)".' : "Off. Your name shows on your seats.", () => void run("hide", { type: "settings", nameHidden: !me.nameHidden, tapped: true }))}
-          {sw("leads", "Open to leads", me.leads !== false, me.leads !== false ? "On. A fractional can refer you a company." : "Off. Nobody can refer you a company.", () => void run("leads", { type: "settings", leads: me.leads === false }))}
+          {sw("hide", "Hide my name on my seats", !!me.nameHidden, me.nameHidden ? 'On. Seats read "A fractional (name hidden)".' : "Off. Your name shows on your seats.", () => void ui.act({ type: "settings", nameHidden: !me.nameHidden, tapped: true }))}
+          {sw("leads", "Open to leads", me.leads !== false, me.leads !== false ? "On. A fractional can refer you a company." : "Off. Nobody can refer you a company.", () => void ui.act({ type: "settings", leads: me.leads === false }))}
           {close && !evidenceSoonNow() ? (
             sw(
               "ev",

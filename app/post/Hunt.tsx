@@ -564,15 +564,9 @@ export function IcpSheet({
  */
 function LookingSwitch() {
   const ui = useContext(UiCtx);
-  const [busy, setBusy] = useState(false);
   if (!ui) return null;
   const now = ui.me.looking ?? null;
-  const set = async (v: boolean) => {
-    if (v === now) return;
-    setBusy(true);
-    await ui.act({ type: "profile", looking: v }, { quiet: true });
-    setBusy(false);
-  };
+  const set = (v: boolean) => void (v !== now && ui.act({ type: "profile", looking: v }, { quiet: true }));
   return (
     <div className="hunt-sub">
       <div className="hunt-h" id="hunt-looking">
@@ -583,7 +577,7 @@ function LookingSwitch() {
           [true, "Yes"],
           [false, "Not now"],
         ] as const).map(([v, label]) => (
-          <button key={label} type="button" role="radio" aria-checked={now === v} disabled={busy} className={`chip hunt-chip${now === v ? " chip-on" : ""}`} onClick={() => void set(v)}>
+          <button key={label} type="button" role="radio" aria-checked={now === v} className={`chip hunt-chip${now === v ? " chip-on" : ""}`} onClick={() => set(v)}>
             {now === v && <IconCheck size={11} />}
             {label}
           </button>

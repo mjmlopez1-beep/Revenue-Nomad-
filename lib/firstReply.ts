@@ -487,10 +487,10 @@ export const spokenFor = (p: Pick<ReplyPlan, "sent" | "won" | "talks" | "ask" | 
   new Set([...p.sent.slice(0, PLAN_ROWS), ...p.talks.slice(0, TALK_ROWS)].map((v) => v.entry).concat([p.won?.entry, p.ask?.entry, p.also?.entry].flatMap((v) => v ?? [])));
 const SAID = new Set<DayFollow["kind"]>(["late", "due", "intro", "replied", "meet"]);
 /** The day under the plan: the same lists, without the picks and what the plan already says above them. */
-export function underPlan<D extends { picks: unknown[]; follow: DayFollow[]; reply?: ReplyPlan }>(d: D): D {
+export function underPlan<D extends { picks: { fill?: true }[]; follow: DayFollow[]; reply?: ReplyPlan }>(d: D): D {
   if (!d.reply) return d;
   const mine = spokenFor(d.reply);
-  return { ...d, picks: [], follow: d.follow.filter((f) => !(f.entry && mine.has(f.entry) && SAID.has(f.kind))) };
+  return { ...d, picks: d.picks.filter((p) => p.fill), follow: d.follow.filter((f) => !(f.entry && mine.has(f.entry) && SAID.has(f.kind))) };
 }
 
 /**

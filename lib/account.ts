@@ -150,6 +150,9 @@ export async function closeAccount(
     rotate(s, seed, id);
     // Connection requests they sent or have waiting go now; who they are connected with waits with the account.
     dropAsks(s, id, T.pubId);
+    // The answers to their last taps, and an email of theirs still on its way (lib/once.ts, lib/mailOut.ts).
+    if (s.onceDone) delete s.onceDone[id];
+    if (s.mailOut) s.mailOut = s.mailOut.filter((x) => x.by !== id);
     // A Granola connection (lib/granola: a key, or a sign-in's tokens, revoked at Granola too) is deleted at once, not after the 30 days: restored, the member connects it again.
     forgetGranolaIn(s, id);
     // A Clay connection and what the member's Clay found (lib/clay) too: tokens revoked at Clay.

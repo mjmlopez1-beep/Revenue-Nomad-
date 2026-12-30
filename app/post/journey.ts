@@ -205,7 +205,7 @@ export function journeySteps(me: JourneyMe, local: ReadonlySet<JourneyKey> = new
       gets: "Know when a company may need you",
       label: "Get company alerts in Slack",
       why: "You can get them by email instead. Only you see them.",
-      go: "Connect Slack",
+      go: "Connect",
       // Slack connected (a direct message, or a channel they confirmed), or "Get alerts by email" (journeyMark slackEmail).
       done: !!st.slack,
       result: st.slack === "email" ? "Company alerts come by email." : "Company alerts post to your Slack.",

@@ -26,6 +26,7 @@ import { goingNow } from "../seatNow";
 import { createHash, randomBytes } from "crypto";
 import { MENTION, pushInbox } from "../inbox";
 import { moreFor, namedIn, repliesIn, rootOf } from "../talk2";
+import { onceReplay } from "../once";
 import { ActionError, loadSeed, loadState, memberByToken, msg2For, stateVersion, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { giveWay } from "../stateCopy";
 import { comm3On } from "../ui3";
@@ -45,7 +46,7 @@ import { SHARED_SAY, shareable, sharedCo, sharedSay } from "../shareCo";
 import { STAGE_WORDS, entryAt } from "../pipeline";
 import { agreementOf, coverGoogle, googleCovered, namesLive, namesOut, setNames } from "../policy/agree";
 import { NAMES_SWITCH } from "../policy/words";
-import { removalKeys } from "../personName";
+import { keptBack } from "./asked";
 import type { StoredConversation } from "../messageState";
 import {
   ARCHIVE_KEEP, CARDS_FULL, CARDS_MAX, countTalk, keepTalk, LEVEL_RANK, LOCKED_COMPANY, NEED_FUNCTIONS, NEEDS_PICK, NOTE_MAX, PITCH_PICK, POD_FULL, POD_MAX, PODS_FULL, PODS_PER_MEMBER, REACH_MAX,
@@ -258,13 +259,6 @@ function myPod(x: Ctx, id: unknown): StoredPod {
   return p;
 }
 
-/** Members out of view, as name keys: out of the directory or closed (T.privateMemberKeys), and those who hide their name on their seats. */
-function keptBack(seed: Seed, s: State): Set<string> {
-  const out = T.privateMemberKeys(seed, s);
-  const hide = new Set(s.namesHidden ?? []);
-  if (hide.size) for (const m of [...seed.members, ...s.members]) if (hide.has(m.id)) for (const k of removalKeys(m.name)) out.add(k);
-  return out;
-}
 /** A person's name may show: their company's place allows it, they never opted out, and they aren't a member keeping out of view. */
 function personShows(x: Ctx, c: RawContact, priv: Set<string>): "name" | "hidden" | "never" {
   const node = x.g.companies.get(c.companyId);
@@ -1333,6 +1327,9 @@ export interface PodActResult {
 }
 export async function podAct(token: string | null, a: PodOp): Promise<PodActResult> {
   if (!podsOn()) throw new ActionError("Pods aren't on yet.");
+  // This very tap ran already (lib/once.ts): its first answer. A note answers by its own id (cid).
+  const was = a.op === "talk" ? null : onceReplay();
+  if (was) return { message: was.m, ...(typeof was.x?.pod === "string" ? { pod: was.x.pod } : {}) };
   const pitchAfter: { company?: string; title?: string } = {};
   // An intro ask reads the pod-mate's contacts and Hide the member's own, which read their Crystal Ball: warmed here, before
   // the write, never worked out inside it.

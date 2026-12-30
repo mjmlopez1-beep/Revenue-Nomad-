@@ -42,7 +42,7 @@ import { parseConnections, parseContacts, CSV_PROBLEM_WORDS, CONTACTS_PROBLEM_WO
 import { peerSeat, findAllSteps, isInviteOnly, leadersOfContact, neverInTouch, monthIdx, type Contact, type ContactTarget, type Known, type Me, type World } from "./find";
 import { firstWord, personKey } from "./match";
 import { contactEvidence, tieView } from "./tieLabel";
-import { linkMatch, ownDomains, pathsOn, placeConnection, placeContact, shownName } from "./place";
+import { linkedInRowKey, contactRowKey, linkMatch, ownDomains, pathsOn, placeConnection, placeContact, shownName } from "./place";
 import { askViews, asksOf, asksSteps, namesReady, forgetSame, saySame, sameSaidOf, unsaySame } from "./same";
 import { directoryOf, directoryOfSteps, worldOf, worldSteps } from "./world";
 import { tieWarmth, tieWords, vouchKey } from "../linkedin/warmth";
@@ -267,13 +267,25 @@ function withoutClaude(n: MemberNetwork): MemberNetwork {
   return rest;
 }
 
+/**
+ * The name the member's own Google has for someone (saved, or on a meeting or a message), or null when it has none. A name that
+ * is only their address again ("sams.addr") is none. All a pod may read a Google person by.
+ */
+export function savedName(n: MemberNetwork, key: string): string | null {
+  const p = poolOf(n).get(key);
+  const name = p?.name?.trim() ?? "";
+  if (!name || name.includes("@")) return null;
+  return /[._\d-]/.test(name) && !/\s/.test(name) && name.toLowerCase() === (p!.email ?? "").split("@")[0].toLowerCase() ? null : name;
+}
+
 /** What contactsOf reads: everything the member brought in, or less of it. */
 export interface ContactSources {
   /** False: nothing from their Google account (whatever another member may see of them). */
   google?: boolean;
   /**
    * True: only what a pod may read, as Privacy says it: their own files and Google. Left out: whom their own Claude saved
-   * ("Only you see what it saved"), their messages on Merlin, their "Yes, that's them", and a name only a seat on Merlin gave.
+   * ("Only you see what it saved"), their messages on Merlin, their "Yes, that's them", and whoever has no name of
+   * their own there (savedName): a name a seat on Merlin gave, or one read out of their address.
    */
   pod?: boolean;
   /** False: nobody they only messaged on Merlin. */
@@ -341,6 +353,23 @@ export async function podContactsReady(seed: Seed, s: State, m: Member, nowMs = 
   const google = withKeysOf(await read({ pod: true }), own);
   const files = networkOn() && (s as WithPaths).network?.[m.id] ? withKeysOf(await read({ google: false, pod: true }), own) : google;
   return { own, google, files };
+}
+
+/** What someone is called now in what the member brought in, by the key a pod asked for them with. Null once they aren't there. */
+export function nameByKeyIn(s: State, memberId: string, key: string): string | null {
+  const p = pathsOf(s, memberId);
+  const n = (s as WithPaths).network?.[memberId];
+  if (key.startsWith("g:")) return networkOn() && n ? savedName(withoutClaude(n), key.slice(2)) : null;
+  if (key.startsWith("l:")) {
+    const r = p?.linkedin?.rows.find((x) => linkedInRowKey(x) === key);
+    return r ? shownName(`${r.f} ${r.l}`) : null;
+  }
+  if (key.startsWith("c:")) {
+    const r = p?.csv?.rows.find((x) => contactRowKey(x) === key);
+    return r ? shownName(r.n) : null;
+  }
+  const i = key.startsWith("i:") ? p?.lix?.invites?.find((x) => x.u === key.slice(2)) : null;
+  return i ? shownName(i.n) : null;
 }
 
 /** Whether the member has anything contactsOf reads: a conversation, a Google network, a LinkedIn file or export, a contacts file. */
@@ -476,7 +505,8 @@ export function* contactsSteps(seed: Seed, s: State, m: Member, nowMs = Date.now
         // Merlin set the company aside (someone selling, a recruiter): only a fractional in a seat there is still theirs.
         if (co.set && !p.seat) continue;
         // Someone who came as an address alone, matched to a seat holder: at every company they have that seat's name (lib/google companiesOf).
-        const pname = (p.seat || from.pod ? null : nameByKey.get(p.key)) ?? p.name ?? null;
+        // For a pod, only a name their Google has for that person: never one read out of an address or given by a seat.
+        const pname = from.pod ? savedName(n, p.key) : ((p.seat ? null : nameByKey.get(p.key)) ?? p.name ?? null);
         if (p.hidden || !pname || self(p)) continue;
         const email = p.email?.toLowerCase() ?? null;
         // Someone placed here only as the seat holder they are ("You know this person"): the seat, not a job here.

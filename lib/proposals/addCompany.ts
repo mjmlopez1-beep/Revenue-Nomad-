@@ -18,6 +18,7 @@ import { fetchHomepage } from "../about/fetch";
 import { ProposalProblem, linkProposal, lookUpCompany } from "./store";
 import { normaliseSite, properCase } from "./startCall";
 import type { ProposalRec } from "./types";
+import { notOnce } from "../once";
 
 /** How long reading the site's name may take. */
 export const SITE_NAME_MS = 3500;
@@ -84,7 +85,8 @@ export async function addCompanyFor(token: string | null, a: { proposalId?: unkn
   let added = false;
   if (!pub) {
     try {
-      const r = await perform(token, { type: "add", company: name, website }, origin, { asMember: true });
+      // A step of a bigger tap: what the tap makes answers for its id (lib/once.ts), not this. Adding the company again finds it.
+      const r = await notOnce(() => perform(token, { type: "add", company: name, website }, origin, { asMember: true }));
       pub = (r as { id?: string }).id ?? null;
       added = true;
     } catch (e) {

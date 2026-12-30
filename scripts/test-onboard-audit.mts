@@ -398,7 +398,8 @@ async function main() {
   // One onboarding (owner, Dec 21, 2026): Onboarding draws AutoSetup only; the old manual screens (Setup, Classic) are gone.
   check("first run opens on Set it up for me, the one set-up, with the manual path inside it", /<AutoSetup \{\.\.\.p\} \/>/.test(ob) && !/<Setup |<Classic /.test(ob) && !existsSync("app/onboard/Setup.tsx") && !existsSync("app/onboard/Classic.tsx"));
   const auto = src("AutoSetup.tsx");
-  check("four ways to start (best clients, LinkedIn profile, Revenue Nomad profile, by hand), and Looks right sends the plan", /Add your best fractional clients/.test(auto) && /Use your LinkedIn profile/.test(auto) && /Use your Revenue Nomad profile/.test(auto) && /Build your ideal client</.test(auto) && !/as-file|resume/i.test(auto.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "")) && /Looks right/.test(auto) && /confirmPlan\(infos, me, (pr|p0), (picks|pk)\)/.test(auto) && (auto.match(/m-btn-primary/g) ?? []).length === 6);
+  // The seventh lime is "Is this you?", which stands in the place of the link's own form.
+  check("four ways to start (best clients, LinkedIn profile, Revenue Nomad profile, by hand), and Looks right sends the plan", /Add your best fractional clients/.test(auto) && /Use your LinkedIn profile/.test(auto) && /Use your Revenue Nomad profile/.test(auto) && /Build your ideal client</.test(auto) && !/as-file|resume/i.test(auto.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "")) && /Looks right/.test(auto) && /confirmPlan\(infos, me, (pr|p0), (picks|pk)\)/.test(auto) && (auto.match(/m-btn-primary/g) ?? []).length === 7);
   check("the hide-my-name choice stays in front of the member (their name on their seats)", /Hide my name on my seats/.test(auto) && /nameHidden: hide/.test(auto) && !/useState\(init\?\.hide \?\?/.test(auto));
   const words = [auto, src("auto.css"), src("readFile.ts")].join("\n");
   const shown = auto.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*|import [^\n]*\n/g, "");
@@ -409,7 +410,7 @@ async function main() {
   // Owner, Dec 21, 2026 (mockup C1): Ask Claude or ChatGPT first, Connect Claude or ChatGPT second, Answer the questions myself third.
   check("Build your ideal client opens its choice: Ask Claude or ChatGPT, then Connect, then Answer the questions myself", /setPhase\("ai"\)/.test(auto) && /<ChooseBuild [^>]*onAsk=\{\(\) => setPhase\("ask"\)\} onConnect=\{\(\) => setPhase\("connect"\)\} onManual=\{\(\) => setPhase\("manual"\)\}/.test(auto) && /Add Merlin to/.test(auto) && /DRAFT_PROMPT/.test(auto) && /setupDraft=1/.test(auto) && /setupConnected=1/.test(auto));
   check("no em dashes, and none of the words we do not use", !/—/.test(shown) && !/\b(leverage|unlock|seamless|empower|insights?)\b/i.test(shown), shown.match(/—|\b(leverage|unlock|seamless|empower|insights?)\b/i)?.[0]);
-  check("one request carries a profile link: the Revenue Nomad one, to Merlin's own server, and only while Merlin opens it (RN_PROFILE_LINK); a LinkedIn link never leaves the page", (words.match(/fetch\([^)]*link/g) ?? []).length === 1 && /if \(way === "rn" && me\.rnPaste\) \{\s*setBusy\([^)]*\);\s*const page = await fetch\("\/api\/rnlink", \{[^)]*op: "page", link \}\)/.test(words) && !/href=\{link/.test(words));
+  check("one request carries a profile link: the Revenue Nomad one, to Merlin's own server, and only while Merlin opens it (RN_PROFILE_LINK); a LinkedIn link never leaves the page", (words.match(/fetch\([^)]*link/g) ?? []).length === 1 && /if \(way === "rn" && me\.rnPaste\) \{\s*setBusy\([^)]*\);\s*const page: PastedPage =\s*you === false\s*\? \{ read: "other" \}\s*: await fetch\("\/api\/rnlink", \{[^)]*op: "page", link, \.\.\.\(you \? \{ yes: true \} : \{\}\) \}\)/.test(words) && !/href=\{link/.test(words));
 }
 
 main()

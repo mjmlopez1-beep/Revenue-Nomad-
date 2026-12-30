@@ -29,7 +29,7 @@ import { HowThis } from "@/app/post/HowThis";
 import "@/app/post/ui3/fonts";
 import "./auto.css";
 import { CHATGPT, CLAUDE } from "@/lib/externalSteps";
-import { fmtMonth, post, type Act, type View } from "../ui/shared";
+import { SERVER_PROBLEM, fmtMonth, post, type Act, type View } from "../ui/shared";
 import { FUNCTIONS } from "@/lib/tableFields";
 import type { CompanyRec } from "@/lib/tableTypes";
 import { ICP_KEYS, ICP_WORDS } from "@/lib/idealClient";
@@ -113,7 +113,7 @@ interface Kept {
 }
 const omitOwn = ({ own: _own, ...r }: RoleRow): RoleRow => r;
 /** POST /api/rnlink { op: "page" } (lib/rnlink/pasted.ts PastedRead). */
-type PastedPage = { read: "clients"; clients: Parameters<typeof pageRoles>[0]; hidden: number } | { read: "none"; hidden: number } | { read: "other" | "closed" | "limit" | "off" };
+type PastedPage = { read: "clients"; clients: Parameters<typeof pageRoles>[0]; hidden: number } | { read: "none"; hidden: number } | { read: "ask"; name: string; does: string | null } | { read: "other" | "closed" | "limit" | "off" };
 interface FromFile {
   id: string;
   row: RoleRow;
@@ -167,7 +167,7 @@ const fns = FUNCTIONS;
 const FIND_MAX = 8;
 
 export { LINK_SHAPE, LINK_NOT_LINKEDIN, LINK_NOT_RN, linkShaped, linkSay } from "./profileLink";
-import { LINK_LIKE, LINK_SAID, linkRead, linkSay, type LinkRead } from "./profileLink";
+import { LINK_ASK, LINK_LIKE, LINK_SAID, linkRead, linkSay, type LinkRead } from "./profileLink";
 import { leaveRecording, setRecording, step, stepPlace } from "@/app/post/recorder";
 
 export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true, signOut, onHold, wayOut = false }: OnboardingProps) {
@@ -270,6 +270,8 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
   const rnHere = rnFound(rnw);
   /** What the link they pasted gave, on the screen it leads to (profileLink.ts LINK_SAID). */
   const [linkSaid, setLinkSaid] = useState<string | null>(null);
+  /** The name on the page only fits theirs: asked in place of the link's box, before anything is listed. */
+  const [isYou, setIsYou] = useState<{ name: string; does: string | null } | null>(null);
   /** The shorter set-up: their seats are in, so the list of clients is next, once the sheet has taken its own entry off history (app/ui/layer.tsx). */
   const [rnNext, setRnNext] = useState(false);
   useEffect(() => {
@@ -418,7 +420,12 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
     onSkip?.();
     // What they gave so far goes to the server too, so Finish set-up shows it in any browser (this one keeps the whole screen).
     const draft = startDraft({ fn, country, companies: [...quick.map((q, k) => q?.name ?? quickText[k] ?? ""), ...roles.filter((r) => !r.own && !r.page).map((r) => r.company)] });
-    if (draft) await post({ action: { type: "onboardDraft", draft } });
+    const kept = draft ? await post({ action: { type: "onboardDraft", draft } }) : null;
+    if (kept?.error) {
+      setBusy(null);
+      setErr(kept.error);
+      return;
+    }
     const done = await act({ type: "profile", setupLater: true }, { quiet: true });
     if (!done.ok) {
       setBusy(null);
@@ -429,7 +436,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
     await onDone();
   };
   /** A profile link: look at what is on file under the name in it. */
-  const run = async () => {
+  const run = async (you?: boolean) => {
     if (linkSay(way, link)) {
       setLinkChecked(true);
       document.querySelector<HTMLInputElement>(".as-way-form input[type=url]")?.focus();
@@ -441,9 +448,18 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
     let found: RoleRow[] = [];
     if (way === "rn" && me.rnPaste) {
       setBusy("Opening your Revenue Nomad profile");
-      const page = await fetch("/api/rnlink", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "page", link }) })
-        .then(async (r) => (r.ok ? ((await r.json()) as { page?: PastedPage }).page ?? { read: "closed" as const } : { read: "closed" as const }))
-        .catch(() => ({ read: "closed" as const }));
+      const page: PastedPage =
+        you === false
+          ? { read: "other" }
+          : await fetch("/api/rnlink", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "page", link, ...(you ? { yes: true } : {}) }) })
+              .then(async (r) => (r.ok ? ((await r.json()) as { page?: PastedPage }).page ?? { read: "closed" as const } : { read: "closed" as const }))
+              .catch(() => ({ read: "closed" as const }));
+      if (page.read === "ask") {
+        setBusy(null);
+        setIsYou({ name: page.name, does: page.does });
+        return;
+      }
+      setIsYou(null);
       const got = page.read === "clients" ? pageRoles(page.clients) : [];
       // Clients they typed here before stay. A page read before gives way to this one.
       found = cleanRoles([...roles.filter((x) => !x.page && !got.some((y) => coKey(y.company) === coKey(x.company))), ...got]);
@@ -728,13 +744,18 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
   /** What the clients still on the list have signed. */
   const offNow = drafts.filter((d) => pr.clients.some((c) => fileOf(c)?.id === d.id && !clientOn(c, picks))).map((d) => d.id);
   const signed: SignedPay | null = signedWithout(files?.signed ?? null, files?.found ?? [], offNow);
-  const settleDrafts = async () => {
+  /** Null once every file has its answer, else why not. Each tap has its own key, so asked again it is the same answer. */
+  const settleDrafts = async (): Promise<string | null> => {
     for (const d of drafts) {
       const at = pr.clients.filter((c) => fileOf(c)?.id === d.id);
       const op = at.length && !at.some((c) => clientOn(c, picks)) ? "dropDraft" : d.whole ? "keepDraft" : null;
       // One with a question left waits in Money, where it is asked. So does one whose answer got lost.
-      if (op) await fetch("/api/money", { method: "POST", headers: { "Content-Type": "application/json", "x-rn-answer": "soft" }, body: JSON.stringify({ op, id: d.id, key: `setup-${d.id}` }) }).catch(() => null);
+      if (!op) continue;
+      const r = await fetch("/api/money", { method: "POST", headers: { "Content-Type": "application/json", "x-rn-answer": "soft" }, body: JSON.stringify({ op, id: d.id, key: `setup-${d.id}` }) }).catch(() => null);
+      if (!r) return "Merlin couldn't be reached. Check your connection and try again.";
+      if (r.status >= 500) return SERVER_PROBLEM;
     }
+    return null;
   };
 
   /**
@@ -791,8 +812,12 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
       if (!r.ok && r.message) said.push(r.message);
       else if (a.type === "claimSeat" && /check|wait|confirm/i.test(r.message ?? "")) said.push(r.message!);
     }
-    if (plan.like && !saved) await act(plan.like as Parameters<Act>[0], { quiet: true, silentError: true });
+    if (plan.like && !saved) {
+      const r = await act(plan.like as Parameters<Act>[0], { quiet: true, silentError: true });
+      if (!r.ok && r.message) said.push(r.message);
+    }
     const fv = plan.firstView && !saved ? await act(plan.firstView as Parameters<Act>[0], { quiet: true, silentError: true }) : null;
+    if (fv && !fv.ok && fv.message) said.push(fv.message);
     onSkip?.();
     // Step 4 is still set-up's screen: the member reads as onboarded once the profile is in, and set-up stays up (Root).
     onHold?.();
@@ -809,7 +834,13 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
       requestAnimationFrame(() => document.querySelector(".as-warn")?.scrollIntoView({ block: "center" }));
       return;
     }
-    if (drafts.length) await settleDrafts();
+    const lost = drafts.length ? await settleDrafts() : null;
+    if (lost) {
+      setBusy(null);
+      setErr(lost);
+      requestAnimationFrame(() => document.querySelector(".as-warn")?.scrollIntoView({ block: "center" }));
+      return;
+    }
     await act({ type: "settings", stripOff: "whatsnew" }, { quiet: true, silentError: true });
     if (!pr.chips.length)
       try {
@@ -846,7 +877,25 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
       {linkSaid}
     </p>
   ) : null;
-  const linkForm = (w: "linkedin" | "rn") => (
+  const linkForm = (w: "linkedin" | "rn") => (w === "rn" && isYou ? (
+    <div className="as-way-form as-you" data-link-ask>
+      <h3 ref={(h) => h?.focus()} tabIndex={-1}>
+        {LINK_ASK.title}
+      </h3>
+      <p>
+        <strong>{isYou.name}</strong>
+        {isYou.does ? <span>{isYou.does}</span> : null}
+      </p>
+      <div>
+        <button type="button" className="m-btn m-btn-primary" disabled={!!busy || waiting} onClick={() => void run(true)}>
+          {busy ?? LINK_ASK.yes}
+        </button>
+        <button type="button" className="m-btn m-btn-secondary" disabled={!!busy || waiting} onClick={() => void run(false)}>
+          {LINK_ASK.no}
+        </button>
+      </div>
+    </div>
+  ) : (
     <form
       className="as-way-form"
       // Merlin says what's wrong with the link under the box (linkChecked), not the browser's own bubble.
@@ -882,7 +931,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
         {busy ?? (waiting ? "Reading what Merlin has on file" : "Find my clients")}
       </button>
     </form>
-  );
+  ));
   const rnSheet = rnOpen && rnHere ? (
   <RnSheet
     hide={hideBox}
@@ -995,7 +1044,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                 busy={!!busy}
                 rnFound={rnHere}
                 drive={gd}
-                onWay={(w) => (w === "rn" && rnHere ? (setWay(null), setRnSaid(null), setRnOpen(true)) : (setWay(way === w ? null : w), setLinkSaid(null), setLink(w === "rn" ? (me.rnTold ?? "") : ""), setLinkChecked(false)))}
+                onWay={(w) => (w === "rn" && rnHere ? (setWay(null), setRnSaid(null), setRnOpen(true)) : (setWay(way === w ? null : w), setLinkSaid(null), setIsYou(null), setLink(w === "rn" ? (me.rnTold ?? "") : ""), setLinkChecked(false)))}
                 onAi={() => (setWay(null), setPhase("ai"))}
                 onDrive={() => (setWay(null), setPhase("quick"))}
               />
@@ -1116,7 +1165,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                   data-rn-found={w === "rn" && rnHere ? "" : undefined}
                   aria-controls={way === w ? "as-way-panel" : undefined}
                   // The Revenue Nomad link found them: the tile opens the review sheet, no link to paste (rnFound).
-                  onClick={() => (w === "rn" && rnHere ? (setWay(null), setRnSaid(null), setRnOpen(true)) : (setWay(way === w ? null : w), setLinkSaid(null), setLink(w === "rn" ? (me.rnTold ?? "") : ""), setLinkChecked(false)))}
+                  onClick={() => (w === "rn" && rnHere ? (setWay(null), setRnSaid(null), setRnOpen(true)) : (setWay(way === w ? null : w), setLinkSaid(null), setIsYou(null), setLink(w === "rn" ? (me.rnTold ?? "") : ""), setLinkChecked(false)))}
                   disabled={!!busy}
                 >
                   <span className="as-way-ic" aria-hidden>
@@ -1124,7 +1173,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                   </span>
                   <span className="as-way-t">
                     <strong>{w === "linkedin" ? "Use your LinkedIn profile" : "Use your Revenue Nomad profile"}</strong>
-                    <span>{w === "linkedin" ? "Paste your LinkedIn profile link. Merlin finds your seats on file." : rnHere ? RN_FOUND_LINE : me.rnPaste ? "Paste your Revenue Nomad profile link. Merlin finds your past clients." : "Paste your Revenue Nomad profile link. Merlin matches your seats."}</span>
+                    <span>{w === "linkedin" ? "Paste your LinkedIn profile link. Merlin finds your past roles." : rnHere ? RN_FOUND_LINE : me.rnPaste ? "Paste your Revenue Nomad profile link. Merlin finds your past clients." : "Paste your Revenue Nomad profile link. Merlin matches your seats."}</span>
                   </span>
                 </button>
                 {way === w ? (

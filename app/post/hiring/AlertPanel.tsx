@@ -16,6 +16,7 @@ import { slackLink, type IntegrationsView } from "@/lib/notify/types";
 import { fetchIntegrations } from "../integrationsView";
 import type { SavedViewRec } from "@/lib/tableTypes";
 import { IconX } from "../../ui/shared";
+import { SlackConnect } from "../../ui/SlackConnect";
 
 export function AlertPanel({
   title,
@@ -154,8 +155,8 @@ export function AlertPanel({
           {slack && asked && sl.state === "off" && (
             <p className="hn-note">
               <strong>Slack is not connected yet.</strong> This alert comes by email until it is. Merlin only posts to the one channel you pick.{" "}
-              <button type="button" className="tp-flink" onClick={onSlack}>
-                Connect Slack
+              <button type="button" className="tp-flink" onClick={onSlack} aria-label="Connect Slack">
+                <SlackConnect size={16} />
               </button>
             </p>
           )}

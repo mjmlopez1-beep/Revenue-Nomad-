@@ -81,7 +81,7 @@ export const PRO_STORY_BARE = "Find the company before it posts and get in throu
 export const proStory = () =>
   planShow().soon.includes("proposals") && planShow().soon.includes("contracts") ? PRO_STORY_BARE : planShow().closeHidden ? PRO_STORY_PRO : planShow().soon.includes("proposals") ? PRO_STORY_SOON : PRO_STORY;
 /** The trial summary (what was used, what locks) shows in the trial's last this-many days: Home's banner and the billing page. */
-export const SUMMARY_DAYS = 4;
+export const SUMMARY_DAYS = 5;
 export const TOPUP_CREDITS = 50;
 export const PRO_CREDITS = 100;
 /** The trial's length (owner decision 2026-11-30: 14 days, was 21). Only new trials: trialEndsAt is stored, so a running one keeps its end date. */

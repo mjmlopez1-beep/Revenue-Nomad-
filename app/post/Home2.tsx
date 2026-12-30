@@ -24,6 +24,7 @@
  * actions and sheets), not interleaved row by row by due time: that needs the sources' data lifted
  * out of their components.
  */
+import { SlackConnect } from "../ui/SlackConnect";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Me, SavedViewRec } from "@/lib/tableTypes";
 import { FEATURE_NAME, YOUR_FEATURE } from "@/lib/radar/types";
@@ -316,7 +317,7 @@ function SixSteps({ six, me, run, big, onHide }: { six: SixStepsT; me: Me; run: 
               <span className="h2-gs-time">{s.done ? "Done" : s.time}</span>
               <span className="h2-gs-go">
                 <button type="button" className={k === next ? "h2-volt" : s.done ? "h2-quiet" : "h2-outline"} onClick={() => run(s.key)}>
-                  {s.go}
+                  {s.key === "slack" ? <SlackConnect size={16} /> : s.go}
                 </button>
               </span>
             </li>
@@ -505,10 +506,11 @@ function Lists(p: Home2Props) {
   };
   /** The alert switch: on a saved list, its alert; on a starter, saving it with its alert on (Getting started step 5). */
   const flipAlert = async (r: ListRow) => {
+    // On a saved list the switch shows the tap at once. A starter is saved as a list first.
+    if (r.saved) return void ui.act(listAct({ op: "alert", id: r.saved.id, list: { alert: { on: !r.saved.alert.on } } }));
     if (busy) return;
     setBusy(r.id);
-    if (r.saved) await ui.act(listAct({ op: "alert", id: r.saved.id, list: { alert: { on: !r.saved.alert.on } } }));
-    else if (r.starterOf) {
+    if (r.starterOf) {
       const s = r.starterOf;
       await ui.act(listAct({ op: "save", name: s.name, place: s.place, criteria: s.criteria, email: true, list: { kind: s.kind, starter: true, alert: { on: true, email: true, slack: true } } }));
     }
@@ -599,7 +601,7 @@ function Lists(p: Home2Props) {
                 </span>
                 <span role="cell">
                   {alert ? (
-                    <button type="button" role="switch" aria-checked={alert.on} aria-label={`Alert for ${r.name}`} className={`h2-switch${alert.on ? " on" : ""}`} disabled={busy === r.id} onClick={() => void flipAlert(r)}>
+                    <button type="button" role="switch" aria-checked={alert.on} aria-label={`Alert for ${r.name}`} className={`h2-switch${alert.on ? " on" : ""}`} onClick={() => void flipAlert(r)}>
                       <span className="h2-track" aria-hidden>
                         <span />
                       </span>

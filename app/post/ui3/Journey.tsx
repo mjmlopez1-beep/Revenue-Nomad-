@@ -23,6 +23,7 @@ import { networkPayoff } from "@/lib/marketFunnel";
 import { useMarket } from "./marketData";
 import { hasTarget, pathLeads } from "./homePlan";
 import { useApp } from "../shell/pages";
+import { SlackConnect } from "../../ui/SlackConnect";
 import { LINKEDIN } from "@/lib/externalSteps";
 import { Ic } from "./icons";
 import "./journey.css";
@@ -188,7 +189,7 @@ function StepRow({ s, now, just }: { s: JourneyStep; now: boolean; just: boolean
         ) : (
           <>
             <button type="button" className={`m-btn ${now ? "m-btn-primary" : "m-btn-secondary"} m-btn-sm jr-go`} onClick={() => c.start.runJourney(s.key)} aria-label={`${s.go}: ${s.label}`}>
-              {s.go}
+              {s.key === "slack" ? <SlackConnect size={16} /> : s.go}
               <Ic n="arrow" />
             </button>
             {linkedinAsk && (
@@ -234,7 +235,7 @@ export function PathRow({ empty = false, carded = false }: { /** The next step h
       name="path"
       more="See all steps"
       onOpen={() => setOpened(true)}
-      act={next && k !== "pipeline" ? { label: j.next.go, go: () => c.start.runJourney(k) } : null}
+      act={next && k !== "pipeline" ? { label: k === "slack" ? <SlackConnect size={16} /> : j.next.go, go: () => c.start.runJourney(k) } : null}
       title={
         <>
           <b data-journey-count={`${j.done}/${j.of}`}>{journeyCount(j)}</b>
@@ -273,7 +274,7 @@ export function JourneyStrip() {
         <strong>{j.next.label}</strong>
       </span>
       <button type="button" className="m-btn m-btn-secondary m-btn-sm jr-strip-go" onClick={() => c.start.runJourney(j.next!.key)}>
-        {j.next.go}
+        {j.next.key === "slack" ? <SlackConnect size={16} /> : j.next.go}
         <Ic n="arrow" />
       </button>
       <button type="button" className="m-btn m-btn-ghost m-btn-sm jr-strip-x" aria-label="Close this step for now" onClick={close} data-journey-close>

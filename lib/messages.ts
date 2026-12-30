@@ -19,6 +19,7 @@
 import { FORMER_NAME, keptWithoutName } from "./formerName";
 import { publicBase } from "./links";
 import { createHash, randomBytes } from "crypto";
+import { onceId, onceReplay } from "./once";
 import { ActionError, AdminOnlyError, isAdmin, loadSeed, loadState, memberByToken, msg2For, tableInternals as T, type Member, type Seed, type State } from "./table";
 import { SHARED_SAY, shareable, sharedCo, sharedSay } from "./shareCo";
 import { ownTitle } from "./memberName";
@@ -31,6 +32,7 @@ import { NOTIFICATIONS_PATH, emailLinker } from "./emailIn";
 import type { Action, ActionResult, ConversationRec, FoundMessage, MessageRec } from "./tableTypes";
 import { FIND_FROM, around, isReaction, moreFor, reactTo, repliesIn, rootOf, type TalkMore } from "./talk2";
 import { emptyPipeline, openEntry } from "./pipeline";
+import { askedShows } from "./pods/asked";
 import { podAskTitle, podsOn } from "./pods/core";
 import { namesOut, stillShares } from "./policy/agree";
 import { dropAsks } from "./growCore";
@@ -134,7 +136,7 @@ function recFor(seed: Seed, s: State, me: Member, c: StoredConversation): Conver
     ...(c.kind ? { kind: c.kind } : {}),
     ...(c.teamId ? { teamId: c.teamId } : {}),
     // An intro ask from a pod-mate (lib/pods): the person's title and the company as the viewer sees it, never a name.
-    ...(c.podAsk ? { podAsk: { line: `Intro ask from your pod: ${hidden && c.a === me.id ? "Someone" : podAskTitle(s.pods, c, me.id, namesOut(s), stillShares(s))} at ${hidden ? "This company" : g.companies.get(c.about.companyId)?.name ?? "This company"}`, status: c.podAsk.status, mine: c.a === me.id } } : {}),
+    ...(c.podAsk ? { podAsk: { line: `Intro ask from your pod: ${hidden && c.a === me.id ? "Someone" : podAskTitle(s.pods, c, me.id, namesOut(s), stillShares(s), askedShows(seed, s, g))} at ${hidden ? "This company" : g.companies.get(c.about.companyId)?.name ?? "This company"}`, status: c.podAsk.status, mine: c.a === me.id } } : {}),
     // Their picture: a headshot or logo only where their name shows to `me` (lib/pictureCore.ts photoShows).
     with: { ...(other ? { id: T.pubId(otherId), pic: picFor(s.profiles[otherId]?.picture, otherId, photoShows(s, otherId, me.id), T.pubId) } : {}), name, first: T.firstName(name), title: other ? ownTitle(s.profiles[otherId]) : "" },
     about: {
@@ -437,6 +439,10 @@ type Outcome = { message: string; convId?: string; /** The same note again (a re
 export async function performMessage(token: string | null, a: MessageAction, origin?: string): Promise<ActionResult> {
   if (a.type === "message.find") return { message: "", said: await findSaid(token, a.q) };
   if (a.type === "message.react") return react(token, a);
+  // A note from a screen that gives it no id of its own takes its tap's (lib/once.ts): sent again, it is the same note.
+  onceReplay();
+  const tapId = noteId((a as { cid?: unknown }).cid) ? null : onceId();
+  if (tapId && (a.type === "message.start" || a.type === "message.send" || a.type === "message.connect")) a = { ...a, cid: tapId } as MessageAction;
   // A pod's group thread (lib/pods): written and read there.
   const podConv = "conversationId" in a && typeof a.conversationId === "string" && a.conversationId.startsWith("pod_") ? a.conversationId.slice(4) : null;
   if (podConv && podsOn() && (a.type === "message.send" || a.type === "message.read")) {
