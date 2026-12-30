@@ -247,6 +247,8 @@ async function withAccess<T>(memberId: string, kind: Kind, link: GoogleLink, fn:
 
 const syncing = new Set<string>();
 export const isSyncing = (memberId: string) => syncing.has(memberId);
+/** Which part a read is on, or null when none runs (the guided first session, lib/sessionPage.ts). */
+export const syncStage = (memberId: string): SyncStage | null => (syncing.has(memberId) ? stages.get(memberId) ?? "calendar" : null);
 /** What a running read is on (memory only): the connect moment's progress says it as it is. */
 const stages = new Map<string, SyncStage>();
 /**

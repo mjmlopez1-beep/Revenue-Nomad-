@@ -86,7 +86,7 @@ export function Ui3Frame(p: Ui3FrameProps) {
  * the scroller it stayed pinned and covered the top of the content). Each page draws its own <main>, so
  * the strip goes in as that <main>'s first child once it is there, and again if the page swaps it.
  */
-function StripInPage() {
+function StripThere() {
   const anchor = useRef<HTMLSpanElement>(null);
   const [host, setHost] = useState<HTMLElement | null>(null);
   useLayoutEffect(() => {
@@ -120,6 +120,12 @@ function StripInPage() {
   );
 }
 
+const TrailBar = onDemand((loading) => nextDynamic(() => import("../session/Line").then((m) => m.TrailBar), { ssr: false, loading }), { wait: null });
+/** Not for a member of the guided first session (RN_SESSION): its five stops are their path. */
+function StripInPage() {
+  return useApp().me.session ? null : <StripThere />;
+}
+
 function NavParts(p: Ui3FrameProps) {
   const c = useApp();
   const hrefOf = useCallback((k: string) => c.hrefOf(k as never), [c]);
@@ -146,6 +152,7 @@ function NavParts(p: Ui3FrameProps) {
     );
   return (
     <>
+      {c.me.session && p.current !== "today" ? <TrailBar me={c.me.session} /> : null}
       <Ui3TabBar groups={groups} onNav={p.onNav!} onMore={() => p.setMoreOpen?.((x) => !x)} moreOpen={!!p.moreOpen} moreRef={p.moreRef!} />
       {p.moreOpen && <Ui3More groups={groups} onNav={p.onNav!} onClose={() => p.setMoreOpen?.(() => false)} />}
     </>

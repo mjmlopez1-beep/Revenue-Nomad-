@@ -10,7 +10,7 @@
  */
 import { greetingAt, localHour } from "@/lib/localDay";
 import { lateDeals, lateShown, memberToday } from "../pipeline/model";
-import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { DealMoves, Firsts, FreeToday, LateMoves, useDealMoves } from "./HomeMoves";
 import { useHomeNews, useLead } from "./look2/homeNew";
 import { useAsks, useSlot } from "./look2/useSlot";
@@ -25,6 +25,8 @@ import { planKind } from "../display";
 import type { RadarRow } from "@/lib/radar/types";
 import { HomeDrive } from "../gdrive/HomeDrive";
 import { useApp } from "../shell/pages";
+import { sessionHome } from "../session/when";
+import { openSession } from "../session/place";
 import { post } from "../../ui/shared";
 import { loadPipeline, usePipeline } from "../pipelineStore";
 import { resultsLine, resultsOf, resultsRec } from "@/lib/results";
@@ -74,7 +76,9 @@ const firstName = (n: string) => n.trim().split(/\s+/)[0] || "there";
 /** A Crystal Ball row's headline: the kind of opening its strongest signal points at, never a claim beyond it. */
 const HomeLook = onDemand((loading) => dynamic(() => import("./look2/HomeLook").then((m) => m.HomeLook), { ssr: false, loading }), { wait: null });
 const HomeSlot = onDemand((loading) => dynamic(() => import("./look2/HomeSlot").then((m) => m.HomeSlot), { ssr: false, loading }), { wait: null });
+const SessionHome = onDemand((loading) => dynamic(() => import("../session/SessionHome").then((m) => m.SessionHome), { ssr: false, loading }), { wait: Waiting });
 const Home3 = onDemand((loading) => dynamic(() => import("./home3/Home3").then((m) => m.Home3), { ssr: false, loading }), { wait: Waiting });
+const FirstHome = onDemand((loading) => dynamic(() => import("./firstday/FirstHome").then((m) => m.FirstHome), { ssr: false, loading }), { wait: Waiting });
 const HomeLead = onDemand((loading) => dynamic(() => import("./look2/HomeCard").then((m) => m.HomeLead), { ssr: false, loading }), { wait: null });
 
 export function oppTitle(row: Pick<RadarRow, "kinds">, fn: string | null, lead?: LeaderStatus | null): string {
@@ -110,6 +114,8 @@ export function oppTitle(row: Pick<RadarRow, "kinds">, fn: string | null, lead?:
   }
 }
 
+/** The first note is in the pipeline: the guided session shows it there, then its next stop. */
+const noteUsed = () => openSession("note");
 export function Ui3Home() {
   const c = useApp();
   const me = c.me;
@@ -133,8 +139,15 @@ export function Ui3Home() {
   const off = !!useAsks()?.off.includes("setup");
   // Your first reply (RN_FIRST_REPLY) is a Home of its own while it runs.
   const plan = !!useDay(false).day?.reply;
-  if (me.home3 && !plan) return <Home3 />;
-  return pathLeads({ next: c.start.journey.next?.key ?? null, afterTrial: !!me.plan?.afterTrial, target, off }) ? <EarlyHome /> : <LoopHome />;
+  const [noFirst, setNoFirst] = useState(false);
+  const onNone = useCallback(() => setNoFirst(true), []);
+  // The guided first session (RN_SESSION, post/session): its next stop leads Home until it is done.
+  const guided = sessionHome(me);
+  // The first day's own Home (RN_FIRSTDAY): nothing to lead with there, and this one shows. In the guided session it is the note's stop.
+  if (me.firstday === "home" && !noFirst && !guided) return <FirstHome onNone={onNone} />;
+  if (me.firstday === "home" && !noFirst && guided && "ask" in guided && guided.ask === "note") return <FirstHome onNone={onNone} slack={false} onNoteUsed={noteUsed} />;
+  const home = me.home3 && !plan ? <Home3 /> : pathLeads({ next: c.start.journey.next?.key ?? null, afterTrial: !!me.plan?.afterTrial, target, off }) ? <EarlyHome /> : <LoopHome />;
+  return guided ? <SessionHome fallback={home} /> : home;
 }
 
 /** Home while the path leads (homePlan.ts pathLeads). */

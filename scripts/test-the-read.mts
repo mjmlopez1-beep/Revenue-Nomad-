@@ -18,7 +18,7 @@ import { readOf, readDraft, readWire, rolesOf, needTipOf, angleOf, readRoutesOf,
 import { gapWords, leaderOfRec } from "../lib/read/leaderStatus";
 import { kindLabel, sigShown } from "../app/post/crystal/crystalModel";
 import { readFileSync } from "node:fs";
-import { storyNote, plainNote, companyStory, type StoryIn } from "../lib/outreachStory";
+import { storyNote, storyText, plainNote, companyStory, type StoryIn } from "../lib/outreachStory";
 import { opportunity } from "../lib/opportunity";
 import { practiceFit, fitCountWords } from "../lib/idealClient";
 import { EM_DASH, AI_WORD } from "./copyRules.mts";
@@ -106,7 +106,7 @@ check("draft: addressed to the leader", note0.startsWith("Hi Ivo,"), note0);
 check("draft: names the posting and its day", /Enterprise Account Executive role on Dec 15/.test(note0), note0);
 check("draft: one identity (fractional VP Sales once, no second title)", (note0.match(/fractional VP Sales/g) ?? []).length === 1 && !/I'm a fractional (?!VP Sales)/.test(note0), note0);
 check("draft: one offer matched to the need", /playbook, onboarding plan and CRM ready before a new rep starts/.test(note0), note0);
-check("draft: the matching proof in one line", (note0.match(/I held/g) ?? []).length === 1 && /Enablement seat/.test(note0), note0);
+check("draft: the matching proof in one line", (note0.match(/I've worked with a SaaS company your size\./g) ?? []).length === 1 && !/\bseat\b/.test(note0), note0);
 check("draft: a small ask", /20-minute call on the new rep's first 90 days/.test(note0), note0);
 check("draft: under 110 words and no em dash", note0.split(/\s+/).length < 110 && !EM_DASH.test(note0), note0.split(/\s+/).length);
 check("draft: every cite is a fact on file", s0.ok && s0.stories[0].lines.every((l) => l.cites.every((c) => c === "ask" || s0.facts.some((f) => f.id === c))), s0.ok && s0.stories[0].lines);
@@ -232,6 +232,9 @@ const sbRead = read(co({ people: [person("Ivo Marsh", "Head of Sales")] }), { ro
 check("read: Crystal Ball's first sales roles with a leader -> leader-first-reps", sbRead.strategy.key === "leader-first-reps" && /Posted their first full-time sales roles Dec 15/.test(L(sbRead, 0)), [sbRead.strategy.key, L(sbRead, 0)]);
 const sbDraft = storyNote(baseStory(co({ people: [person("Ivo Marsh", "Head of Sales")] }), sbRead, { name: "Ivo Marsh", title: "Head of Sales" }));
 check("draft: with no titles it opens with the first sales roles", sbDraft.ok && /^I saw you're hiring your first full-time sales roles\./.test(sbDraft.stories[0].lines[0].text), sbDraft.ok && sbDraft.stories[0].lines[0]);
+const sbOld = read(co({ people: [person("Ivo Marsh", "Head of Sales")] }), { row: { kinds: ["sales-build"], lines: ["Posted its first full-time sales roles"], sigs: [{ kind: "sales-build", line: "Posted its first full-time sales roles", at: "2026-06-15" }] } });
+const sbOldNote = storyNote(baseStory(co({ people: [person("Ivo Marsh", "Head of Sales")] }), sbOld, { name: "Ivo Marsh", title: "Head of Sales" }));
+check("draft: first sales roles from half a year ago are no reason to write now", sbOldNote.ok && !/hiring your first/.test(storyText(sbOldNote.stories[0])), sbOldNote.ok && storyText(sbOldNote.stories[0]));
 
 /* ---------- fit and evidence agree ---------- */
 const icp = { industries: ["SaaS"], employees: ["11–50"], revenue: ["$1M–$5M"], countries: ["United States"] };

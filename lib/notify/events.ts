@@ -200,7 +200,7 @@ async function scanAlerts(at: string): Promise<void> {
       for (const a of alerts) {
         if (!bells.has(a.id)) continue;
         const one = alertFor([{ ...item, function: null, total: a.hits.length, mine: 0, roles: a.hits.slice(0, 3).map(row), alerts: [{ name: a.name, n: a.hits.length }], hires: undefined }], "");
-        if (one) lines.push({ id: `roles:${a.id}:${at}`, at, kind: "roles", line: one.headline, sub: `On your list ${a.name}`, href: a.hits.length === 1 ? `/?c=${encodeURIComponent(T.pubId(a.hits[0].e.companyId))}` : "/?v=hiring", alert: `list:${a.id}` });
+        if (one) lines.push({ id: `roles:${a.id}:${at}`, at, kind: "roles", /* The bell keeps its line for weeks, beside its own date. */ line: one.headline.replace(/ today$/, ""), sub: `On your list ${a.name}`, href: a.hits.length === 1 ? `/?c=${encodeURIComponent(T.pubId(a.hits[0].e.companyId))}` : "/?v=hiring", alert: `list:${a.id}` });
       }
       for (const h of hires) {
         if (!h.viewId || !bells.has(h.viewId)) continue;

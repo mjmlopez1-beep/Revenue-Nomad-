@@ -293,6 +293,8 @@ import { homeNo } from "./gdrive/types";
 import { driveFor } from "./gdrive/who";
 import { tapsKept, typedFor } from "./policy/keeps";
 import { asksOf, awayOf, isOffer } from "./visitors/asks";
+import { isStop, sessionEnv, sessionOf, sessionOn, type Session, type SessionMe } from "./session";
+import { askFor, FIRST_FACTS, FIRSTDAY_AGAIN, firstdayEnv, firstdayOf, firstdayOn, holdsTrial, stepOpen, type Firstday } from "./firstday";
 import { SETUP_AGAIN, setup3Env, setup3Of, setup3On, setupEmailed, setupOpened } from "./setup3";
 import { home3Env, home3On } from "./home3";
 import { doneLead } from "./visitors/lead";
@@ -632,6 +634,10 @@ interface Profile {
   setupLater?: string;
   /** When they finished the shorter set-up (lib/setup3.ts), its companies' facts already in. Absent: they finished the one before. */
   setup3?: string;
+  /** The first day (lib/firstday.ts, RN_FIRSTDAY): set when they finish set-up. Absent: it was off, or they finished before it. */
+  firstday?: Firstday;
+  /** The guided first session (lib/session.ts, RN_SESSION): set when they finish set-up with it on. Absent for everyone else. */
+  session?: Session;
   /**
    * Members who invited them to claim a seat (the activate action) when they joined by no invite code: each is paid the
    * invite bonus, once, when this member finishes set-up (payInviteOnSetup). Gone once paid.
@@ -6914,6 +6920,18 @@ function ownersOwn(seed: Seed, s: State, m: Member): { owner: boolean; ownersTes
 }
 /** The shorter set-up (RN_SETUP3) is on for this member: everyone, or the owner and the test members the owner made. */
 export const setup3For = (seed: Seed, s: State, m: Member | null): boolean => !!m && !!setup3Env() && setup3On(ownersOwn(seed, s, m));
+/** The first day (RN_FIRSTDAY, lib/firstday.ts) is on for this member, the same way. */
+export const firstdayFor = (seed: Seed, s: State, m: Member | null): boolean => !!m && !!firstdayEnv() && firstdayOn(ownersOwn(seed, s, m));
+/** The guided first session (RN_SESSION, lib/session.ts), on top of the first day: new members, never the owner. */
+export const sessionFor = (seed: Seed, s: State, m: Member | null): boolean => !!m && !!sessionEnv() && firstdayFor(seed, s, m) && sessionOn(ownersOwn(seed, s, m));
+/** On Me: where they are in it. Not before their companies are there (the first day's step), nor once it has nothing left to say. */
+function sessionMeOf(seed: Seed, s: State, m: Member, did: NonNullable<Me["started"]>, nowMs: number): SessionMe | undefined {
+  const p = s.profiles[m.id];
+  const x = p?.session;
+  if (!x || !p.onboarded || p.setupLater || !p.firstday?.done || !sessionFor(seed, s, m)) return undefined;
+  const day = (ms: number) => localDay(ms, zoneOf(s, m.id));
+  return { at: x.at, ...sessionOf(x, did, { asked: p.linkedinRequestedAt, nowMs }), ...(x.done ? { done: x.done, ...(!x.noSite && day(Date.parse(x.done)) !== day(nowMs) ? { site: true as const } : {}) } : {}) };
+}
 /** A test member the owner made (Admin, Test members). */
 export const isOwnersTest = (seed: Seed, s: State, m: Member): boolean => ownersOwn(seed, s, m).ownersTest;
 /** The new Home (RN_HOME3) is on for this member, the same way. It is the new design's own. */
@@ -11150,6 +11168,10 @@ async function fullView(
       setupLater: !!prof.setupLater,
       // The shorter set-up (RN_SETUP3, lib/setup3.ts): theirs to do, or finished by it. Left out while it is off.
       ...((x) => (x ? { setup3: x } : {}))(setup3Of(setup3For(seed, s, me), prof)),
+      // The first day (RN_FIRSTDAY, lib/firstday.ts). Left out while it is off, and from their second day on.
+      ...((x) => (x ? { firstday: x } : {}))(firstdayOf(firstdayFor(seed, s, me), prof, nowMs, (ms) => localDay(ms, zoneOf(s, me.id)))),
+      // The guided first session (RN_SESSION, lib/session.ts). Left out while it is off, and for everyone who never had it.
+      ...((x) => (x ? { session: x } : {}))(prof.session ? sessionMeOf(seed, s, me, startedOf(s, me.id, me.email), nowMs) : undefined),
       // Their own writing voice (lib/voice.ts), when they saved one.
       ...(s.voice?.[me.id] ? { voice: { ...s.voice[me.id], phrases: [...(s.voice[me.id].phrases ?? [])] } } : {}),
       // Their proof for a drafted note (lib/outreachStory.ts): their seats' industries and sizes, their Evidence Bank results.
@@ -12179,6 +12201,12 @@ export async function benchmarksNow(): Promise<Benchmarks> {
   return benchmarks(seed, graph(seed, s), s);
 }
 
+/** The figures as this member sees them: their own rates left out. Rates are on Pro, so the caller asks for the plan first. */
+export async function benchmarksFor(memberId: string): Promise<Benchmarks> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  return benchmarks(seed, graph(seed, s), s, memberId);
+}
+
 /* ---------- actions ---------- */
 
 export class ActionError extends Error {}
@@ -12806,6 +12834,15 @@ export async function perform(
         s.held = s.held.filter((h) => !(h.ref === k && (h.reason === "confirm" || (h.reason === "fill" && h.memberId === cur.by))));
         // A bonus for its confirmation that waits on a seat is never paid (payContactAdder).
         dropWaiting(s, (l) => l.ref === k);
+        // The client itself is refused, or taken back: what its facts earned at once on the first day goes with it (lib/firstday.ts).
+        if (k.endsWith(".operator")) {
+          const co = refCompany(s, g, k);
+          for (const ref of s.profiles[cur.by]?.firstday?.earned ?? []) {
+            if (refCompany(s, g, ref) !== co) continue;
+            const left = peek(s.ledger).filter((l) => l.memberId === cur.by && l.ref === ref && (l.reason === "fill" || l.reason === "reversal")).reduce((n, l) => n + l.delta, 0);
+            if (left > 0) s.ledger.push({ memberId: cur.by, delta: -left, reason: "reversal", ref, at: now, ...(why ? { why } : {}) }), (taken += left);
+          }
+        }
       }
       refundUnlockers(k);
       // Proven wrong (a review or an admin removed it; never the adder taking it back): every member paid in the last
@@ -12907,6 +12944,8 @@ export async function perform(
     };
     /** Credits of the facts this action saved that wait for a seat to be confirmed. */
     let pendingNow = 0;
+    /** The fact (its ref) that earns at once as one of the first day's three (lib/firstday.ts). */
+    let firstFill: string | null = null;
     /** An email or phone that earned part of its credits, as the day's cap had less left: what it earned, of what. */
     let partPaid: { got: number; of: number } | null = null;
     /** An email or phone saved for no credit, as Merlin already holds it (heldContact). */
@@ -12930,8 +12969,12 @@ export async function perform(
         if (today.length >= FILL_DAILY_MAX && !ownSeat(refRecord(ref)) && today.filter((l) => !ownSeat(refRecord(l.ref))).length >= FILL_DAILY_MAX)
           throw new ActionError(`You've added ${FILL_DAILY_MAX} facts today, and that's the daily limit. Add more tomorrow. You can still fill in the seats you hold.`);
       }
+      // The first day's three facts about their own client earn at once (owner, Dec 30, 2026), though its seat waits: up to FIRST_FACTS a
+      // member, ever, under the day's cap like any other. A new client typed in set-up gives nothing more than these until it is confirmed.
+      const first = firstFill && earns && ref === firstFill ? s.profiles[me.id]!.firstday! : null;
+      if (first) first.earned = [...(first.earned ?? []), ref];
       // At a company where the member's own new seat waits to be confirmed: no credit yet, paid when it is (confirmSeat).
-      if (!ref.startsWith("bench.") && waitsAt(ref)) {
+      if (!first && !ref.startsWith("bench.") && waitsAt(ref)) {
         s.ledger.push({ memberId: me.id, delta: 0, reason: "fill", ref, at: now, why: already ? "held" : "pending" });
         if (!already) pendingNow += earnsOfRef(ref);
         return 0;
@@ -13251,6 +13294,11 @@ export async function perform(
           const hadFunction = a.entity === "engagement" && !!valueOf(node, s, "function");
           // Already filled means an edit of your own fact or a correction on your own seat (anything else is refused).
           const wasMine = !!valueOf(node, s, f.key);
+          const day1 = a.first === true ? s.profiles[me.id]?.firstday : undefined;
+          if (day1 && stepOpen(day1, nowMs) && firstdayFor(seed, s, me) && askFor(a.entity, f.key) && (day1.earned?.length ?? 0) < FIRST_FACTS && !day1.earned?.includes(fkey(node.id, f.key))) {
+            const co = companyOf(a.entity, node.id);
+            if ([...g.engagements.values()].some((e) => e.companyId === co && holdsSeat(e))) firstFill = fkey(node.id, f.key);
+          }
           const earned = setValue(node, a.entity, f.key, a.value, f.key === "operator" ? pickedMember(a.memberId) : null);
           // (A private rate moved onto the record is a first fact on a record too, though it was paid before.)
           const cells = [changed(a.entity, node, f.key)];
@@ -13328,7 +13376,16 @@ export async function perform(
         case "unlock":
         case "unlockMany": {
           // Only plain objects: a list with null, a number or a string in it (a broken or hostile client) is read without them, never a server error.
-          if (a.type === "unlock" && a.setup !== undefined) {
+          if (a.type === "unlock" && a.setup === "firstday") {
+            // The first day's "Unlock company": the ordinary unlock below, one of the companies on that screen, once a member.
+            const f = s.profiles[me.id]?.firstday;
+            if (a.from || a.entity !== "company" || a.field !== "identity" || !stepOpen(f, nowMs) || !firstdayFor(seed, s, me)) throw new ActionError(FIRSTDAY_AGAIN);
+            const co = nodeOf("company", a.id);
+            // A second tap, a retry or another tab: the one they opened is open, and nothing more is charged.
+            if ((f!.company && !lockedFor(f!.company)) || !lockedFor(co.id)) return { message: "This company is open." };
+            if (!f!.picks?.includes(co.id) || freeMoveOf(s, me.id, nowMs) === pubId(co.id)) throw new ActionError(FIRSTDAY_AGAIN);
+            f!.company = co.id;
+          } else if (a.type === "unlock" && a.setup !== undefined) {
             // The shorter set-up's "Unlock company" and "Unlock email": the ordinary unlock below, once a set-up, and never for what is free.
             const since = s.profiles[me.id]?.setup3;
             if (a.from || !since || !setup3For(seed, s, me)) throw new ActionError(SETUP_AGAIN);
@@ -13899,7 +13956,8 @@ export async function perform(
           if (selfSeatSent && coWaits) pendingCo = company.id;
           // A seat the member names in set-up (before onboarding ends) is a typed claim nobody has checked: what it adds
           // waits for the seat to be confirmed, at a company on file too, so set-up never pays for names alone (features audit F12).
-          const inSetup = selfSeatSent && !s.profiles[me.id]?.onboarded;
+          // The first day's step is still set-up: "Add a past client" there is the same typed claim (lib/firstday.ts).
+          const inSetup = selfSeatSent && (!s.profiles[me.id]?.onboarded || (firstdayFor(seed, s, me) && stepOpen(s.profiles[me.id].firstday, nowMs)));
           if (inSetup) (pendingCo = company.id), (setupWait = !coWaits);
           // Another member holds an active seat there in the same function: the member's own seat goes in, but it waits for
           // that member (or an admin) to confirm it, and nothing they add there earns until then (pendingSeats, confirmSeat).
@@ -14384,6 +14442,9 @@ export async function perform(
             delete p.draft;
             if (s.setupDrafts) delete s.setupDrafts[me.id];
             if (a.setup3 === true && setup3For(seed, s, me)) p.setup3 ??= now;
+            // The first day begins, once a member. Where companies already open free (Pro, a trial that runs) there is nothing to unlock: Home at once.
+            if (a.firstday === true && !p.firstday && sessionFor(seed, s, me)) p.session = { at: now };
+            if (a.firstday === true && !p.firstday && firstdayFor(seed, s, me)) p.firstday = { at: now, ...(!billingLive() || crystalOf(s, me.id, nowMs) !== "one" ? { done: now } : {}) };
           }
           s.profiles[me.id] = p;
           // The reverse trial starts when onboarding is done (lib/billing), once.
@@ -14394,6 +14455,25 @@ export async function perform(
             if (r.paid || r.inviter) return { message: `You got ${REFERRAL_BONUS} credits for finishing set-up${r.inviter ? `, and so did ${r.inviter}` : ""}.` };
           }
           return { message: "Saved." };
+        }
+        case "firstday": {
+          // The step is over (or there was nothing to do in it): the trial starts, and Home opens. Said twice, it changes nothing.
+          const f = s.profiles[me.id]?.firstday;
+          if (!f) return { message: "" };
+          f.done ??= now;
+          startTrialIn(s, me.id, nowMs);
+          return { message: "" };
+        }
+        case "session": {
+          // The guided first session's own marks (lib/session.ts): what was put off, the last page reached, the website put away.
+          const x = s.profiles[me.id]?.session;
+          if (!x || !sessionFor(seed, s, me)) return { message: "" };
+          if (a.op === "later" && isStop(a.stop)) x.later = [...new Set([...(x.later ?? []), a.stop])];
+          else if (a.op === "back" && isStop(a.stop)) x.later = (x.later ?? []).filter((k) => k !== a.stop);
+          else if (a.op === "noNote") x.noNote = true;
+          else if (a.op === "done") x.done ??= now;
+          else if (a.op === "noSite") x.noSite = true;
+          return { message: "" };
         }
         case "onboardDraft": {
           // Onboarding's answers so far, so another tab or device picks up at the same step. Done is done.
@@ -16623,6 +16703,18 @@ function trialLead(s: State, memberId: string, companyId: string, nowMs: number)
   ((s.planOpens ??= {})[memberId] ??= {})[companyId] = at;
 }
 
+/** The first Home's companies (lib/firstdayPage.ts), in the trial: which of them the member's own tap would still open today. None on Free. */
+function firstdayToOpen(s: State, memberId: string, ids: readonly string[], nowMs: number): string[] {
+  if (accessFor(s, memberId, nowMs) !== "trial") return [];
+  return ids.filter((id) => !trialOpened(s, memberId, id) && !(s.unlocks[fkey(id, "identity")] ?? []).includes(memberId)).slice(0, trialOpensLeft(s, memberId, nowMs));
+}
+/** Opens one, as their tap would: one of the day's free opens, its line in the credit history, no credits. */
+function firstdayOpen(s: State, memberId: string, companyId: string, nowMs: number): void {
+  const at = new Date(nowMs).toISOString();
+  s.ledger.push({ memberId, delta: 0, reason: "unlock", ref: fkey(companyId, "identity"), at, why: "plan" });
+  ((s.planOpens ??= {})[memberId] ??= {})[companyId] = at;
+}
+
 /* ---------- the ideal client that learns (lib/idealClient.ts) ---------- */
 
 /** A company's facts as the ideal client's criteria read them: what is on file today. */
@@ -16810,12 +16902,15 @@ export function storyProofOf(seed: Seed, s: State, memberId: string, nowMs = Dat
   const seats: import("./outreachStory").SeatProof[] = [];
   if (Array.isArray(s.companies) && Array.isArray(s.engagements)) {
     const g = viewGraph(seed, s);
+    const had = new Set<string>();
     for (const id of memberSeatIds(g, s, memberId)) {
       const e = g.engagements.get(id);
       const c = e ? g.companies.get(e.companyId) : undefined;
       if (!e || !c) continue;
+      const again = had.has(c.id);
+      had.add(c.id);
       const of = (f: string) => (cut?.companies.has(c.id) && valueOf(c, s, f)?.by === "scan" ? null : live(c, s, f));
-      seats.push({ fn: fnOf(e, s), industry: of("industry"), size: live(e, s, "employees") ?? of("employees"), revenue: live(e, s, "revenue") ?? of("revenue") });
+      seats.push({ fn: fnOf(e, s), industry: of("industry"), size: live(e, s, "employees") ?? of("employees"), revenue: live(e, s, "revenue") ?? of("revenue"), ...(again ? { again: true as const } : {}) });
     }
   }
   const cases = closeNow(s, memberId, nowMs)
@@ -17100,6 +17195,11 @@ export const tableInternals = {
   valueMoment, alertViewsOf, freeNow, closeNow, freeCompaniesLeft, closeUseOf, keepOf, billingRef, balance, grantPlanCredits,
   // The founding offer (lib/billing/founding.ts): a member stamped from /founding gets the founding trial when one is due.
   startTrialIn,
+  // The first day (lib/firstdayPage.ts): its companies open in the trial, whether a trial starts when the step closes, a company still locked to a member.
+  firstdayToOpen, firstdayOpen,
+  trialWaits: (s: State, memberId: string, nowMs: number): boolean =>
+    billingLive() && s.members.find((m) => m.id === memberId)?.test?.plan !== "free" && holdsTrial(s.profiles[memberId]?.firstday, nowMs) && !!startTrial(planRec(s, memberId), nowMs),
+  lockedTo: (seed: Seed, s: State, me: Member, companyId: string): boolean => identityHidden(viewGraph(seed, s), s, memberIndex(seed, s), tracksOf(seed, s), me, companyId),
   // The next-client radar (lib/radar) reads hires and open roles the way the table does, and records its product signals.
   belowLead, offBarRole, isUnseen, liveRole, addSignal,
   // How a Crystal Ball company opens for the member today (its email's buttons say the same).
@@ -18031,6 +18131,8 @@ function startTrialIn(s: State, memberId: string, nowMs: number): boolean {
   if (!billingLive() || !s.profiles[memberId]?.onboarded) return false;
   // A test member made on Free stays on Free (lib/testMembers.ts).
   if (s.members.find((m) => m.id === memberId)?.test?.plan === "free") return false;
+  // The first day's step comes before the trial, so everyone pays the same there (lib/firstday.ts).
+  if (holdsTrial(s.profiles[memberId].firstday, nowMs)) return false;
   const t = startTrial(planRec(s, memberId), nowMs);
   if (!t) return false;
   s.billing ??= emptyBilling();
@@ -18279,7 +18381,7 @@ export async function billingVisit(token: string | null | undefined, origin?: st
   if (me) {
     const nowMs = Date.now();
     const rec = planRec(s, me.id);
-    const trial = !!s.profiles[me.id]?.onboarded && !!startTrial(rec, nowMs);
+    const trial = !!s.profiles[me.id]?.onboarded && !holdsTrial(s.profiles[me.id].firstday, nowMs) && !!startTrial(rec, nowMs);
     const ref = dueGrantRef(rec, nowMs);
     let grant = false;
     if (ref && !grantedRefs.has(ref)) {

@@ -404,7 +404,7 @@ async function main() {
   const hanaPosts = to(SLACK);
   check("one post per member per scan", moPosts.length === 1 && hanaPosts.length === 1, { mo: moPosts.map(textOf), hana: hanaPosts.map(textOf) });
   const moText = moPosts[0] ? textOf(moPosts[0]) : "";
-  check("it counts the member's function and their saved view", /3 new open roles for you in the latest scan/.test(moText), moText);
+  check("it counts the member's function and their saved view", /3 new roles for you today/.test(moText), moText);
   check("it says which saved view matched", /1 matches your list “Sales at SaaS”/.test(moText), moText);
   check("a hidden company stays hidden", !/Beta Labs|Gamma Goods/.test(moText) && /at a SaaS company/.test(moText), moText);
   check("a role reads its standard industry and its country and region", /at a SaaS company, \$5M–\$20M revenue, Texas, US/.test(moText), moText);
@@ -412,11 +412,11 @@ async function main() {
   check("the role title stays locked (described by free facts)", !/Fractional CMO|VP Marketing/.test(moText), moText);
   check("a role outside the member's function and views is left out", !/RevOps/.test(moText), moText);
   const hanaText = hanaPosts[0] ? textOf(hanaPosts[0]) : "";
-  check("a member with only a function gets their function's roles", /2 new open Marketing roles in the latest scan/.test(hanaText), hanaText);
+  check("a member with only a function gets their function's roles", /2 new Marketing roles today/.test(hanaText), hanaText);
   check("several roles link to Hiring now", hanaText.includes("https://post.example.com/?v=hiring"), hanaText);
   const moPost = moPosts[0]?.body as unknown as import("./blockkit.mts").SlackPost | undefined;
   check("the roles post is valid Block Kit", !!moPost && bk.blockKitProblems(moPost).length === 0, moPost && bk.blockKitProblems(moPost));
-  check("its header is the count", moPost?.blocks[0]?.type === "header" && moPost.blocks[0].text?.text === "3 new open roles for you in the latest scan", moPost?.blocks[0]);
+  check("its header is the count", moPost?.blocks[0]?.type === "header" && moPost.blocks[0].text?.text === "3 new roles for you today", moPost?.blocks[0]);
   const moSecs = moPost ? bk.sectionsOf(moPost) : [];
   const texas = moSecs.find((b) => (b.fields ?? []).some((f) => f.text === "*Where*\nTexas, US"));
   check(
@@ -431,7 +431,7 @@ async function main() {
   const res2 = await t.applyScan({ roles: [...found.roles, role("Echo Energy", "Fractional Head of Marketing", "Marketing")], sources: [{ source: "board", fetched: 5, matched: 5 }] });
   await settle();
   const one = to(SLACK).map(textOf);
-  check("a later scan alerts only on what it opened", res2.opened === 1 && one.length === 1 && /1 new open Marketing role in the latest scan/.test(one[0]), { res2, one });
+  check("a later scan alerts only on what it opened", res2.opened === 1 && one.length === 1 && /1 new Marketing role today/.test(one[0]), { res2, one });
   check("one role links to that role's company", one[0]?.includes("?c="), one);
   clear();
   skew += 16 * MIN;

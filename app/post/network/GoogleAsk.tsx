@@ -114,17 +114,18 @@ function GoogleAskSheet({ ask, onFile }: { ask: GoogleStart; onFile: () => void 
   );
 }
 
-/** Drawn once, by the shell (TradingPost.tsx). */
-export function GoogleAskHost() {
+/** Drawn once, by the shell (TradingPost.tsx), or by the guided first session in its place: back there after Google, and to its own LinkedIn step for the file. */
+export function GoogleAskHost({ from, onFile }: { from?: GoogleStart["from"]; onFile?: () => void }) {
   const [ask, setAsk] = useState<GoogleStart | null>(null);
   const [file, setFile] = useState(false);
   useEffect(() => {
-    if (cameBack()) startGoogle({ back: true });
+    if (cameBack()) startGoogle({ back: true, from });
     return onGoogleAsk(setAsk);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return (
     <>
-      {ask ? <GoogleAskSheet ask={ask} onFile={() => (closeGoogle(), setFile(true))} /> : null}
+      {ask ? <GoogleAskSheet ask={ask} onFile={() => (closeGoogle(), onFile ? onFile() : setFile(true))} /> : null}
       {file ? <ImportPicker start="linkedin" onClose={() => setFile(false)} backLabel="Done" /> : null}
     </>
   );

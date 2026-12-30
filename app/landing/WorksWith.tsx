@@ -5,7 +5,7 @@
  * Until it loads, or when there is none, a plain glyph drawn here shows instead (a calendar, a chat
  * bubble, a spark, a note).
  *
- *  - Google (Calendar, Contacts, Gmail): only when the server's signed-out answer says Google is
+ *  - Google (Calendar, Contacts): only when the server's signed-out answer says Google is
  *    on (View.live.google).
  *  - Slack: alerts in a member's Slack.
  *  - Claude: an AI assistant a member can connect (Agent access). Agent access also connects other
@@ -56,7 +56,7 @@ function Note() {
 /** The tools as the line shows them, in order: only those the server has on. */
 export function worksWithTools(live: Live): { name: string; detail?: string; glyph: "calendar" | "chat" | "spark" | "note"; service: "google" | "slack" | "claude" | "granola" }[] {
   return [
-    ...(live.google ? [{ name: "Google", detail: "Calendar, Contacts, Gmail", glyph: "calendar" as const, service: "google" as const }] : []),
+    ...(live.google ? [{ name: "Google", detail: "Calendar, Contacts", glyph: "calendar" as const, service: "google" as const }] : []),
     { name: "Slack", glyph: "chat" as const, service: "slack" as const },
     { name: "Claude", detail: "and other assistants", glyph: "spark" as const, service: "claude" as const },
     ...(live.granola ? [{ name: "Granola", glyph: "note" as const, service: "granola" as const }] : []),

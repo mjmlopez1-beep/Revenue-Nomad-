@@ -180,6 +180,9 @@ async function saveTested(
 /** Today's top pick for the welcome: the first of the member's moves (lib/movesView.ts), as their plan shows it. Null when none. */
 async function topPick(token: string | null): Promise<WelcomePick | null> {
   try {
+    // The guided first session (lib/session.ts): the company on their screen, so what Slack shows is the one they were just told about.
+    const own = await import("../sessionPage").then((x) => x.sessionLead(token));
+    if (own) return own;
     const a = await import("../movesView").then((m) => m.movesFor(token));
     const mv = a?.moves[0];
     return mv ? { id: mv.id, name: mv.hidden ? null : mv.name, hidden: mv.hidden, facts: mv.facts, signal: mv.signal ?? null, why: mv.why } : null;
@@ -239,13 +242,20 @@ export async function finishSlackApp(
     return kept ? "confirm" : "failed";
   }
   const s = await loadState();
-  const first = welcome ? welcomeAlert(baseOf(s), await topPick(token)) : helloTo(baseOf(s), hook.channel);
+  const pick = welcome ? await topPick(token) : null;
+  const first = welcome ? welcomeAlert(baseOf(s), pick) : helloTo(baseOf(s), hook.channel);
   try {
     await saveTested(token, "slack", dest, first, { channel: hook.channel ?? undefined, team: hook.team ?? undefined, viaApp: true, ...(hook.user ? { user: hook.user } : {}) });
   } catch (e) {
     if (e instanceof ActionError) return "failed";
     throw e;
   }
+  // Slack took it: only now may the guided first session say so.
+  if (pick && s.profiles[who.memberId]?.session)
+    await T.mutate((d) => {
+      const x = d.profiles[who.memberId]?.session;
+      if (x) x.alert = new Date().toISOString();
+    });
   return "connected";
 }
 
