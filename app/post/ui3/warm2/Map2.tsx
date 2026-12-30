@@ -54,8 +54,12 @@ export function MapView({ onPerson, onCo, onAll, added = null }: { onPerson: (id
     const f = requestAnimationFrame(() => {
       added.bring.current = false;
       el.focus({ preventScroll: true });
-      // The headline stays with it where both fit; a phone's map starts at the top of the screen.
-      el.scrollIntoView({ block: el.offsetHeight > window.innerHeight * 0.75 ? "start" : "nearest" });
+      const [head, drawing] = [el.closest("[data-w2-view]")?.querySelector("h1"), el.querySelector(".w2-map-d")];
+      // From the headline down to the last company where both fit under the bar; a phone's map starts at the top of the screen.
+      if (head && drawing && drawing.getBoundingClientRect().bottom - head.getBoundingClientRect().top < window.innerHeight - 90) {
+        head.scrollIntoView({ block: "center" });
+        drawing.scrollIntoView({ block: "nearest" });
+      } else el.scrollIntoView({ block: "start" });
     });
     return () => cancelAnimationFrame(f);
   }, [drawn, added]);

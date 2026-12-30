@@ -959,10 +959,13 @@ export async function w2Keep(token: string | null, ids: unknown, shown: unknown,
       .map((p) => ({ x: p.x, isNew: !before.has(p.x.id), own: p.own.filter((a) => mine.has(personKey(a.p.name))) }))
       .filter((p) => p.own.length);
     const opened = at.filter((p) => p.isNew);
-    // Whoever opened the most comes first: the map holds a few people.
+    // The map holds a few people: one for every company they opened, so each of those is on it, then whoever opened the most.
     const n = new Map<string, number>();
     for (const p of at) if (p.x.visible) for (const a of p.own) n.set(a.p.id, (n.get(a.p.id) ?? 0) + (p.isNew ? 100 : 1));
-    const people = [...n].sort((a, b) => b[1] - a[1]).map(([id]) => id).slice(0, W2_MAP_JUST);
+    const ranked = [...n].sort((a, b) => b[1] - a[1]).map(([id]) => id);
+    const each = new Set<string>();
+    for (const p of opened) if (p.x.visible && !p.own.some((a) => each.has(a.p.id))) each.add(ranked.find((id) => p.own.some((a) => a.p.id === id))!);
+    const people = [...each, ...ranked.filter((id) => !each.has(id))].slice(0, W2_MAP_JUST);
     const cos = [...opened.filter((p) => p.x.visible && p.own.some((a) => people.includes(a.p.id))), ...opened.filter((p) => !p.x.visible)].slice(0, W2_MAP_COS).map((p) => T.pubId(p.x.id));
     // No company of theirs to draw: the list that has them (knownView: a member, or someone at a company the member can see).
     const listed = () => [...cx.people.byId.values()].some((c) => mine.has(personKey(c.name)) && (!!c.member || (!!c.companyId && cx.f.me.visible(c.companyId))));

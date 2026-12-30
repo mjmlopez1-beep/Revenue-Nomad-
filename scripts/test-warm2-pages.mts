@@ -661,7 +661,8 @@ try {
         const say = (e: HTMLElement) => e.innerText.trim().split("\n").pop()!;
         const of = (kind: string, dim: boolean) => all.filter((e) => e.classList.contains(kind) && e.classList.contains("dim") === dim).map(say);
         const box = el.querySelector(".w2-map-d")!.getBoundingClientRect();
-        return { lit: el.dataset.w2Lit ?? null, people: of("person", false), cos: of("co", false), backPeople: of("person", true), backCos: of("co", true), pressed: el.querySelectorAll("[aria-pressed=true]").length, inView: box.top >= 0 && (box.bottom <= innerHeight || box.top < innerHeight * 0.25), top: Math.round(box.top), line: document.querySelector("[data-w2-view] .lt-line")?.textContent ?? null, text: el.innerText };
+        const h = document.querySelector("[data-w2-view] h1")!.getBoundingClientRect();
+        return { lit: el.dataset.w2Lit ?? null, people: of("person", false), cos: of("co", false), backPeople: of("person", true), backCos: of("co", true), pressed: el.querySelectorAll("[aria-pressed=true]").length, inView: box.top >= 0 && (box.bottom <= innerHeight || box.top < innerHeight * 0.25), top: Math.round(box.top), headSeen: h.top >= 60 && h.bottom < innerHeight, line: document.querySelector("[data-w2-view] .lt-line")?.textContent ?? null, text: el.innerText };
       });
     };
     /** The main button is whole on the screen, whatever the list is scrolled to. */
@@ -707,7 +708,7 @@ try {
     check("while it saves: the button says it is working, and two taps are one", (await btn(p)) === "Opening your network" && (await p.locator(".w2-stick .m-btn").isDisabled()) && sent === 1, { sent, says: await btn(p) });
     letGo();
     const m1 = await mapOf(p);
-    check("Explore network: the sheet is gone, the page is their map, in view, with the focus on it", m1.inView && (await p.locator("[data-w2-added], [data-w2-found]").count()) === 0 && (await p.getByRole("button", { name: "Map", exact: true }).getAttribute("aria-pressed")) === "true", m1);
+    check("Explore network: the sheet is gone, the page is their map, in view, with the focus on it", m1.inView && (w < 500 || m1.headSeen) && (await p.locator("[data-w2-added], [data-w2-found]").count()) === 0 && (await p.getByRole("button", { name: "Map", exact: true }).getAttribute("aria-pressed")) === "true", m1);
     check("...the headline is the true number, before and after, and nothing under it", (await h1(p)) === "You can reach 4 more companies." && m1.line === null, [await h1(p), m1.line]);
     check("...all ten and the four companies are on it, though others would fill it", m1.people.length === 10 && TEN.every(([n]) => m1.people.includes(n.split(" ")[0])) && m1.cos.length === 4 && ["Brightline", "Mapleton", "Fenwick", "Oakhurst"].every((x) => m1.cos.some((c) => c.startsWith(x))) && m1.lit === "4", m1);
     check("...and the rest stand back, no filter pressed", ["Halcyon", "Juniper"].every((x) => m1.backCos.some((c) => c.startsWith(x))) && !m1.backPeople.length && m1.pressed === 0, m1);
@@ -760,7 +761,7 @@ try {
     });
     await f.p.locator(".w2-stick .m-btn").click();
     const m4 = await mapOf(f.p);
-    check("...forty added: as many as the map holds, the rest counted, and what waits for tomorrow said under the headline", m4.people.length === 11 && m4.line === "The other 3 can be added tomorrow." && /You can reach \d+ more companies\./.test(await h1(f.p)) && /more people/.test(m4.text), [await h1(f.p), m4]);
+    check("...forty added: as many as the map holds, the rest counted, and what waits for tomorrow said under the headline", m4.people.length === 11 && `You can reach ${m4.cos.length} more companies.` === (await h1(f.p)) && m4.line === "The other 3 can be added tomorrow." && /You can reach \d+ more companies\./.test(await h1(f.p)) && /more people/.test(m4.text), [await h1(f.p), m4]);
     await look(f.p, "found-forty-map", w);
     await f.p.context().close();
 
@@ -841,6 +842,8 @@ try {
     const shut = ((await (await drawn).json()).w2.companies as { id: string; name: string | null }[]).filter((c) => !c.name);
     const asPro = await fetch(`${srv.url}/api/paths?w2=co&id=${shut[0]?.id}`, { headers: { cookie: `rn_table=${X.TOK("jo")}` } }).then((x) => x.json());
     const secret: string = asPro.w2?.co?.name ?? "";
+    const lock = await l.p.locator(".w2-map button.co", { hasText: "Locked" }).evaluate((e) => ((o, i) => Math.max(Math.abs(o.left + o.right - i.left - i.right), Math.abs(o.top + o.bottom - i.top - i.bottom)) / 2)(e.querySelector("i")!.getBoundingClientRect(), e.querySelector("i svg")!.getBoundingClientRect()));
+    check("...its lock is in the middle of its box", lock <= 1.5, lock);
     check("...one company there is locked for them, and has a name", shut.length === 1 && secret.length > 3, [shut, secret]);
     // Someone they know at a company opens it (lib/paths/opens.ts), so those two are named here as on the page behind; the third stays locked.
     check("...and after: one still locked is on the map, counted and never named, with no line to it", (await h1(l.p)) === "You can reach 3 more companies." && m7.cos.filter((x) => x === "Locked").length === 1 && m7.cos.length === 3 && !(await l.p.locator("body").innerText()).includes(secret), [await h1(l.p), m7]);
