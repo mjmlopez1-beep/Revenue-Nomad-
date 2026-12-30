@@ -154,7 +154,7 @@ export function InvestorsCard({ investors, act }: { investors: readonly Investor
         </p>
       ) : null}
       <HowThis>
-        <p>Merlin reads each firm&apos;s portfolio page every day. A company the firm adds shows up as a High move that same day, with the firm named as your way in.</p>
+        <p>When one of these firms backs a new company, you see it the same day.</p>
         <p>Only you see this list. Firms Merlin has not seen yet are added for you.</p>
       </HowThis>
     </section>

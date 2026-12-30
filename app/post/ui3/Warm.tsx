@@ -1,5 +1,6 @@
 "use client";
 
+import { introsAt } from "@/lib/paths/tieWords";
 import { everyWayWords } from "@/lib/countRules";
 import { PageShell } from "./frames";
 
@@ -70,8 +71,8 @@ import { SendRetry } from "../send/SendRetry";
 import { CoLink } from "../CoLink";
 
 const Warm2 = onDemand((loading) => dynamic(() => import("./warm2/Warm2").then((m) => m.Warm2), { ssr: false, loading }), { wait: () => <Wait big line="Finding your warm paths" shape="list" head="Warm Paths" /> });
-const LegacyWarm = onDemand((loading) => dynamic(() => import("../network/WarmPaths").then((m) => m.WarmPaths), { ssr: false, loading }), { wait: () => <Wait line="Loading every way in" shape="table" /> });
-const LegacyWay = onDemand((loading) => dynamic(() => import("../network/Ways").then((m) => m.WayInPage), { ssr: false, loading }), { wait: () => <Wait line="Loading your way in" shape="list" /> });
+const LegacyWarm = onDemand((loading) => dynamic(() => import("../network/WarmPaths").then((m) => m.WarmPaths), { ssr: false, loading }), { wait: () => <Wait line="Loading your companies" shape="table" /> });
+const LegacyWay = onDemand((loading) => dynamic(() => import("../network/Ways").then((m) => m.WayInPage), { ssr: false, loading }), { wait: () => <Wait line="Finding who you know" shape="list" /> });
 
 let lastCo: string | null = null;
 
@@ -272,9 +273,9 @@ function Ui3Warm1() {
         lede={ownNone ? `${NO_OWN_TITLE} ${NO_OWN_LEDE}` : undefined}
         locked={(lime) =>
           lockedN > 0 && lockedIds.length > 0 ? (
-            <section className="m-panel wp-locked" aria-label="Ways in at locked companies">
+            <section className="m-panel wp-locked" aria-label="Locked companies you can reach">
               <div className="m-panel-b">
-                <b>{`${lockedN === 1 ? "A way in waits" : `${numWord(lockedN)} ways in wait`} at ${lockedN === 1 ? "a locked company" : "locked companies"}.`}</b>
+                <b>{`${introsAt({ n: lockedN, touch: warm.data?.warmCount?.lockedTouch }, "", "locked ")}.`}</b>
                 <LockedWays ids={lockedIds} n={lockedN} lime={lime} />
               </div>
             </section>
@@ -489,7 +490,7 @@ function Ui3Warm1() {
                           </button>
                         );
                       })}
-                      {!rows.length && <p className="m-small" style={{ padding: 10 }}>No other company has a way in through someone yet.</p>}
+                      {!rows.length && <p className="m-small" style={{ padding: 10 }}>You don&apos;t know anyone at another company yet.</p>}
                     </div>
                   </>
                 )}
@@ -576,7 +577,7 @@ function Ui3Warm1() {
               <section className="m-panel">
                 <div className="empty">
                   <b>No warm path to {name} yet.</b>
-                  <span className="m-sub">Pick another company, or see every company&apos;s way in.</span>
+                  <span className="m-sub">Pick another company, or see them all.</span>
                 </div>
               </section>
             )}
@@ -621,7 +622,7 @@ function Ui3Warm1() {
 
 /** How long the drawing may take before the page says so (the route in words stays up). */
 export const MAP_SLOW_MS = 4000;
-export const MAP_SLOW_TEXT = "The map is still loading. Your way in is below.";
+export const MAP_SLOW_TEXT = "The map is still loading. See who you know below.";
 export const MAP_SLOW_NO_TEXT = "The map is taking a while.";
 
 /**
@@ -671,7 +672,7 @@ export function MapWait({ state, hasText, onRetry }: { state: "loading" | "slow"
           <span className="m-sub">The drawing shows here when it is ready.</span>
         </div>
       ) : (
-        <Wait line="Drawing your way in" shape="lines" rows={4} />
+        <Wait line="Finding who you know" shape="lines" rows={4} />
       )}
     </section>
   );

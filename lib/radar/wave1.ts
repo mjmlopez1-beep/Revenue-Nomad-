@@ -592,7 +592,7 @@ export function* waveFindingsSteps(c: WaveCtx, history = leadershipByCompany(c.s
       const day = dayWords(m.at);
       add({
         key: `cmove:${pub(companyId)}:${m.k}`, kind: "connection-moved", companyId, fn: null, title: m.p, atMs, happened: m.at.slice(0, 10), until: atMs + MOVED_DAYS * DAY, onlyFor: memberId,
-        w: { what: "hired someone you know as {t}", alt: "a leader", short: `Someone you know started there as a leader (${day})`, src: `From your own connections file, ${day}`, on: atMs, per: { "*": W(0.45, [0, 3], "a warm way in: you know them", true, true) } },
+        w: { what: "hired someone you know as {t}", alt: "a leader", short: `Someone you know started there as a leader (${day})`, src: `From your own connections file, ${day}`, on: atMs, per: { "*": W(0.45, [0, 3], "you know them", true, true) } },
       });
     }
   }

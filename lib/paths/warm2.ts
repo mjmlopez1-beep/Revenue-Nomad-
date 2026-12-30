@@ -599,7 +599,7 @@ export async function w2Home(token: string | null, nowMs = Date.now()): Promise<
   if (w0) rows.push({ k: "wait", n: waiting.length, title: "Waiting for an answer", line: "" });
   if (moved[0]) rows.push({ k: "moved", n: moved.length, title: `${moved[0].first} just joined ${moved[0].name}`, line: "A company that fits you", who: moved[0].id });
   if (keep.length && lead !== "keep") rows.push({ k: "keep", n: keep.length, title: "Companies to keep warm", line: "You have connections, but they're not hiring yet." });
-  if (find.length && lead !== "find") rows.push({ k: "find", n: find.length, title: "No way in yet", line: find.every((p) => !!p.x.openRole) ? "Hiring, but you know nobody" : "You know nobody there" });
+  if (find.length && lead !== "find") rows.push({ k: "find", n: find.length, title: "You don't know anyone there yet", line: find.every((p) => !!p.x.openRole) ? "They're hiring" : "" });
   if (meet.length && lead !== "meet") rows.push({ k: "meet", n: meet.length, title: "Fractionals to meet", line: "They know companies that fit you" });
   // The number a lead that is not "now" says is its own row's.
   if (lead === "keep") rows.unshift({ k: "keep", n: keep.length, title: "", line: "" });
@@ -629,6 +629,7 @@ export async function w2Home(token: string | null, nowMs = Date.now()): Promise<
     rows,
     meet: meet.slice(0, 3),
     locked: cx.f.lockedWays.size,
+    lockedTouch: cx.f.lockedTouch.size,
     lockedIds: [...cx.f.lockedWays].slice(0, 20).map((x) => T.pubId(x)),
     found: found.length,
     foundBy: found.length ? foundBy(cx.s, cx.m.id) : null,

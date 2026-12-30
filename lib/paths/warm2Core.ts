@@ -173,6 +173,8 @@ export interface W2Home {
   meet: W2Meet[];
   /** Locked companies with a way in from the member's own files: a count, and the first of them (public ids). */
   locked: number;
+  /** Of them, where it is through someone the member has been in touch with. */
+  lockedTouch?: number;
   lockedIds: string[];
   /** People a member's Claude or ChatGPT found that wait on their Keep, which app when it was one, and the first names for their faces. */
   found: number;
@@ -374,10 +376,10 @@ export const lookedLine = (n: number, loose: boolean) => (n ? `Merlin looked thr
 export function knownLine(h: Pick<W2Home, "has" | "known" | "loose" | "linkedinRows">): string | null {
   if (!h.known) return null;
   const only = [h.has.google, h.has.linkedin, h.has.csv].filter(Boolean).length === 1;
-  if (only && h.has.linkedin) return `Picked from your ${plural(h.linkedinRows ?? h.known, "LinkedIn connection")}.`;
-  if (only && h.has.google) return `Picked from your ${plural(h.known, "Google contact")}.`;
-  if (only && h.has.csv) return `Picked from ${h.known === 1 ? "1 person" : `${h.known.toLocaleString("en-US")} people`} in your contacts file.`;
-  return `Picked from ${poolSay(h.known, h.loose)}.`;
+  if (only && h.has.linkedin) return `From your ${plural(h.linkedinRows ?? h.known, "LinkedIn connection")}.`;
+  if (only && h.has.google) return `From your ${plural(h.known, "Google contact")}.`;
+  if (only && h.has.csv) return `From ${h.known === 1 ? "1 person" : `${h.known.toLocaleString("en-US")} people`} in your contacts file.`;
+  return `From ${poolSay(h.known, h.loose)}.`;
 }
 
 export function homeHead(h: Pick<W2Home, "lead" | "now" | "rows" | "fits" | "has">): string {
@@ -388,11 +390,11 @@ export function homeHead(h: Pick<W2Home, "lead" | "now" | "rows" | "fits" | "has
     case "keep":
       return `Keep ${plural(n("keep"), "company", "companies")} warm.`;
     case "find":
-      return `${plural(n("find"), "company needs", "companies need")} a way in.`;
+      return `You don't know anyone at ${plural(n("find"), "company", "companies")} yet.`;
     case "meet":
       return `${plural(n("meet"), "fractional", "fractionals")} could open more doors.`;
     default:
-      return h.fits ? `${plural(h.fits, "company fits", "companies fit")} you. See who can get you in.` : "See who can get you in.";
+      return h.fits ? `${plural(h.fits, "company fits", "companies fit")} you. See who can introduce you.` : "See who can introduce you.";
   }
 }
 /** Only the app that found them all is named: never a guess. */
@@ -405,8 +407,8 @@ export const addedHead = (a: Pick<W2Added, "kept" | "left" | "n">) =>
 /** Closeness is known only from Google or messages on Merlin: without Google the list is never called warmest. */
 export const WAYS_HEAD = "Start with these people";
 
-/** "Noor works at Fernhill Data." What is known and no more: sharing an employer is not an introduction. */
-const atCo = (w: Pick<W2Way, "who" | "there">, co: W2Co) => `${w.who.first} ${/\bthere$/.test(w.there) ? `${w.there.replace(/ there$/, "")} at ${coSay(co)}` : `is your way into ${coSay(co)}`}.`;
+/** "Noor works at Fernhill Data." What is known and no more: with nothing that says how they are tied to it, "Ask Noor about Fernhill Data." */
+const atCo = (w: Pick<W2Way, "who" | "there">, co: W2Co) => (/\bthere$/.test(w.there) ? `${w.who.first} ${w.there.replace(/ there$/, "")} at ${coSay(co)}.` : `Ask ${w.who.first} about ${coSay(co)}.`);
 export const personHead = (p: Pick<W2Person, "who" | "n" | "peers" | "cos" | "moved">, nowMs = Date.now()): string => {
   const f = p.who.first;
   if (p.moved) return `Say congrats to ${f} first.`;
@@ -418,7 +420,7 @@ export const personHead = (p: Pick<W2Person, "who" | "n" | "peers" | "cos" | "mo
     case "new":
       return `Meet ${f} before you ask.`;
     case "closed":
-      return p.cos[0] ? `Try another way into ${coSay(p.cos[0].co)}.` : `Nothing is open with ${f} right now.`;
+      return p.cos[0] ? `Ask someone else about ${coSay(p.cos[0].co)}.` : `Nothing is open with ${f} right now.`;
     case "quiet":
       return `Catch up with ${f} first.`;
     case "known":
@@ -454,8 +456,8 @@ export function companyHead(v: Pick<W2Company, "co" | "ways" | "meet" | "closene
   if (w?.decides) return `${w.who.first} decides at ${co}${w.who.met ? ", and you know them" : ""}.`;
   // A seat with no dates on file reads as past; its holder is still a peer (lib/seatNow.ts, ties.ts peerNode).
   if (w?.peer) return `${w.who.first} ${w.there === "works there" ? `works with ${co} now` : `held a seat at ${co}`}. ${w.who.met ? "Catch up" : "Say hello"} first.`;
-  if (w) return v.closeness && w.who.met && v.ways.length > 1 ? `${w.who.first} is your warmest way into ${co}.` : atCo(w, v.co);
-  if (v.meet[0]) return `Meet ${v.meet[0].who.first}, your best way into ${co}.`;
+  if (w) return v.closeness && w.who.met && v.ways.length > 1 ? `Ask ${w.who.first} first about ${co}.` : atCo(w, v.co);
+  if (v.meet[0]) return /\bthere$/.test(v.meet[0].there) ? `${v.meet[0].who.first} knows ${co}. Say hello.` : `Say hello to ${v.meet[0].who.first} about ${co}.`;
   return `Nobody you know works at ${co} yet.`;
 }
 export const nobodyHead = (company: string) => `Nobody you know works at ${company} yet.`;
@@ -465,7 +467,7 @@ export const meetLine = (m: Pick<W2Meet, "who" | "why" | "n" | "co">): string =>
   m.why === "now"
     ? `${m.who.first} works at ${coSay(m.co)} right now.`
     : m.why === "stronger"
-      ? `${m.who.first} is a stronger way into ${coSay(m.co)}.`
+      ? `${m.who.first} could help with ${coSay(m.co)}.`
       : `${m.who.first} knows ${plural(m.n, "company", "companies")} you can't reach.`;
 
 /** "today", "yesterday", "on Monday", "on Dec 3", on the member's own calendar in a browser. */

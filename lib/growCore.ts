@@ -26,6 +26,7 @@
  *  member is connected with (buildMap). Real counts only.
  */
 
+import { introsAt } from "./paths/tieWords";
 import { firstOrFormer } from "./formerName";
 import type { Agreement } from "./policy/agree";
 import type { StepsStore } from "./policy/steps";
@@ -828,15 +829,15 @@ export const contactsViewLine = (n: number) => `${num(n)} ${n === 1 ? "fractiona
 export const notOnMerlinWords = (n: number) => (n === 1 ? "1 fractional in your contacts isn't on Merlin yet." : `${num(n)} fractionals in your contacts aren't on Merlin yet.`);
 
 /** Home's tile. */
-export const tileWords = (c: Pick<MapCounts, "fractionals" | "paths" | "newWeek"> & Partial<Pick<MapCounts, "known" | "linked" | "sight" | "held">>) => ({
+export const tileWords = (c: Pick<MapCounts, "fractionals" | "paths" | "newWeek"> & Partial<Pick<MapCounts, "known" | "linked" | "sight" | "held" | "touch">>) => ({
   head: "Your map",
   why: `${COLD_STOP} Go in warm through fractionals you know.`,
   // The fractionals the member is connected with here (connectedWords). The ones they know who are not on Merlin yet are the invite list's (QA audit DATA-6).
   fr: connectedWords(c.fractionals),
-  paths: `${c.paths === 1 ? "way in" : "ways in"}`,
+  paths: c.paths === 1 ? "company through your connections" : "companies through your connections",
   week: c.newWeek ? `+${num(c.newWeek)} this week` : null,
   layers: layerLine(c),
-  line: `Your map: ${num(c.fractionals)} ${connectedWords(c.fractionals)}, ${num(c.paths)} ${c.paths === 1 ? "way in" : "ways in"}${c.newWeek ? `, +${num(c.newWeek)} this week` : ""}`,
+  line: `You're connected with ${num(c.fractionals)} ${c.fractionals === 1 ? "fractional" : "fractionals"}. ${introsAt({ n: c.paths, touch: c.touch })}.${c.newWeek ? ` ${num(c.newWeek)} ${c.newWeek === 1 ? "is" : "are"} new this week.` : ""}`,
 });
 
 /**
@@ -932,33 +933,32 @@ export const FIND_WORDS: Record<FindSource, { name: string; add: string; ask?: s
  * new this week first. Null when nothing is new this week: the email then says nothing about the map. Counts are whole
  * numbers; anything else reads as nothing new. The layers are said only when they add up to the warm paths.
  */
-export function mapWeekWords(c: (Pick<MapCounts, "fractionals" | "paths" | "newWeek" | "newFr"> & Partial<Pick<MapCounts, "known" | "linked" | "sight" | "held">>) | null | undefined): { line: string; cta: string } | null {
+export function mapWeekWords(c: (Pick<MapCounts, "fractionals" | "paths" | "newWeek" | "newFr"> & Partial<Pick<MapCounts, "known" | "linked" | "sight" | "held" | "touch">>) | null | undefined): { line: string; cta: string } | null {
   const whole = (n: unknown) => (typeof n === "number" && Number.isFinite(n) && n > 0 ? Math.floor(n) : 0);
   const fr = whole(c?.fractionals);
   const paths = whole(c?.paths);
   const newFr = Math.min(whole(c?.newFr), fr);
   const newPaths = Math.min(whole(c?.newWeek), paths);
   if (!newFr && !newPaths) return null;
-  const fresh = [newFr ? `+${num(newFr)} ${newFr === 1 ? "fractional" : "fractionals"}` : "", newPaths ? `+${num(newPaths)} ${newPaths === 1 ? "way in" : "ways in"}` : ""].filter(Boolean).join(", ");
+  const fresh = [newFr ? `+${num(newFr)} ${newFr === 1 ? "fractional" : "fractionals"}` : "", newPaths ? `+${num(newPaths)} ${newPaths === 1 ? "company" : "companies"}` : ""].filter(Boolean).join(", ");
   const sum = whole(c?.known) + whole(c?.held) + whole(c?.linked) + whole(c?.sight);
   const layers = sum === paths ? layerLine(c) : null;
   return {
-    line: `Your map this week: ${num(fr)} ${connectedWords(fr)}, ${num(paths)} ${paths === 1 ? "way in" : "ways in"}${layers ? ` (${layers})` : ""}. New this week: ${fresh}.`,
+    line: `You're connected with ${num(fr)} ${fr === 1 ? "fractional" : "fractionals"}. ${introsAt({ n: paths, touch: c?.touch })}${layers ? `: ${layers}` : ""}. New this week: ${fresh}.`,
     cta: "See your map",
   };
 }
 
 /**
  * The bell when a fractional the member knows joins (or adds a seat) and their warm paths go through them now: the
- * new ones, and the ones that were there through someone the member knows and are stronger now.
+ * new ones. Companies the member already reached (`stronger`) are never said as new, and not said at all.
  */
 export function mapBellLine(name: string, n: number, onList: number, joined: boolean, stronger = 0): string {
   const lead = joined ? `${flat(name)} joined Merlin.` : `${flat(name)} added a seat.`;
   const fresh = n - Math.min(n, stronger);
-  const paths = fresh ? ` ${num(fresh)} new ${fresh === 1 ? "way in" : "ways in"} opened for you.` : "";
-  const up = stronger ? ` ${num(stronger)} of your ways in ${stronger === 1 ? "is" : "are"} stronger now.` : "";
+  const paths = fresh ? ` You can reach ${num(fresh)} more ${fresh === 1 ? "company" : "companies"} through ${firstOf(name)}.` : "";
   const list = onList ? ` ${num(onList)} ${onList === 1 ? "is" : "are"} on your target list.` : "";
-  return `${lead}${paths}${up}${list}`;
+  return `${lead}${paths}${list}`;
 }
 
 /* ---------- Health ---------- */

@@ -255,7 +255,7 @@ function ActRow({ r, today }: { r: ActNowRow; today: string }) {
                   {r.way.first > 0 ? someoneThere(!!r.way.know) : peopleThere({ n: r.way.n, touch: r.way.ask })}
                 </Chip>
               ) : (
-                <small>No way in yet</small>
+                <small>No intro yet</small>
               )}
             </li>
           </ul>

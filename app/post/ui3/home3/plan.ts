@@ -5,6 +5,7 @@
  *   leads   what needs following up, else the day's first company, else a target still waiting for its first note, else why
  *           there is nothing. A company added to the targets keeps the lead until its note is out or they say Not now.
  */
+import { introsAt } from "@/lib/paths/tieWords";
 import { inPlay, type DayFollow, type DayPick, type DayTarget, type DayWay, type HomeDay } from "@/lib/dayTypes";
 import type { Offer } from "@/lib/visitors/asks";
 import { CONTACT_PRICE } from "@/lib/priceWords";
@@ -81,7 +82,7 @@ export function pipeWords(day: Pick<HomeDay, "follow" | "targets" | "pipeline">,
 /** The network's tile: the fractionals the map shows to meet, else the companies the member has a way into. `meet`: how the map opens. */
 export function netWords(meet: number, go: number): { say: string; meet: boolean } | null {
   if (meet) return { say: `${n0Words(meet, "fractional serves", "fractionals serve")} your buyers.`, meet: true };
-  return go ? { say: `You have a way into ${n0Words(go, "company", "companies")}.`, meet: false } : null;
+  return go ? { say: `${introsAt({ n: go })}.`, meet: false } : null;
 }
 /** With no company of the day left to show: Home says what Crystal Ball's own badge says. */
 export const newWords = (fresh: number): string => (fresh ? `${n0Words(fresh, "company is", "companies are")} new this week.` : "No new companies today.");

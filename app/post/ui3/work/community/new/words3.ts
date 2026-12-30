@@ -34,7 +34,7 @@ export function podLine(pod: PodLineView, tab: string, now = new Date()): string
     return pod.isLeader ? "You lead this pod." : `${l?.first ?? "A pod-mate"} leads this pod.`;
   }
   if (pod.size < 2) return "You are the only person in this pod.";
-  if (tab === "companies") return pod.withPath ? `Your pod has a way into ${co(pod.withPath)}.` : "Your pod has no way into a company yet.";
+  if (tab === "companies") return pod.withPath ? `Your pod's connections lead to ${co(pod.withPath)}.` : "Your pod doesn't know anyone at a company yet.";
   if (tab === "board") {
     const x = pod.changed.find((c) => c.kind === "move") ?? null;
     return x ? `${x.text}.` : pod.board.live ? `${co(pod.board.live)} ${pod.board.live === 1 ? "is" : "are"} on the board.` : "The board is empty so far.";

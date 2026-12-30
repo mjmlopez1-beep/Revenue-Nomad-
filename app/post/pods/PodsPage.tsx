@@ -843,7 +843,7 @@ function Targets({ pod, go, onNeeds, run, more }: { pod: PodPageView; go: Go; on
       ) : null}
       <section className="pd-card pd-paths">
         <Tag>What your pod&apos;s paths show</Tag>
-        <h2 className="pd-h2">{`${pod.withPath} ${pod.withPath === 1 ? "target has" : "targets have"} a way in through your pod`}</h2>
+        <h2 className="pd-h2">{`Your pod's connections lead to ${pod.withPath} of your targets`}</h2>
         <div className="pd-stats">
           <Stat n={p.inside} label="Inside now" />
           <Stat n={p.worked + p.knows} label="1 step" />
@@ -946,7 +946,7 @@ function MapScreen({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) {
         <section className="pd-card">
           {shown.length ? <NetworkMap pod={pod} shown={shown} /> : <p className="pd-empty">No paths yet. Pod-mates who share who they know fill this map.</p>}
           <ul className="pd-legend">
-            <li><span className="pd-dot pd-dot-glow" aria-hidden="true" />3 or more of you get in</li>
+            <li><span className="pd-dot pd-dot-glow" aria-hidden="true" />3 or more of you are connected</li>
             <li><span className="pd-dot pd-dot-ring" aria-hidden="true" />2 of you</li>
             <li><span className="pd-dot pd-dot-small" aria-hidden="true" />1 of you</li>
           </ul>
@@ -956,18 +956,16 @@ function MapScreen({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) {
           <section className="pd-card">
             <Tag>How reach adds up</Tag>
             <div className="pd-add">
-              <span className="pd-add-k">Alone</span>
+              <span className="pd-add-k">On your own</span>
               <span><b>{pod.map.alone.companies}</b> {plural(pod.map.alone.companies, "company", "companies")}</span>
-              <span><b>{pod.map.alone.ways}</b> {plural(pod.map.alone.ways, "way in", "ways in")}</span>
             </div>
             <div className="pd-add big">
-              <span className="pd-add-k">{`With your pod of ${n}`}</span>
+              <span className="pd-add-k">{"With your pod"}</span>
               <span><b>{pod.map.together.companies}</b> {plural(pod.map.together.companies, "company", "companies")}</span>
-              <span><b>{pod.map.together.ways}</b> {plural(pod.map.together.ways, "way in", "ways in")}</span>
             </div>
             <div className="pd-three">
               <b>{pod.map.three}</b>
-              <span>{`${plural(pod.map.three, "company", "companies")} where 3 or more of you can get in`}</span>
+              <span>{`${plural(pod.map.three, "company", "companies")} where 3 or more of you are connected`}</span>
             </div>
             <PodAdds pod={pod} go={go} />
           </section>

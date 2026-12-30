@@ -839,13 +839,13 @@ export function NetStrip({
         // Nothing yet: the three zeros on one line, never three lines of nothing (short cards).
         <p className="ws-l1">
           <span>
-            <b data-n="paths">0</b> ways in, <b data-n="people">0</b> contacts and connections, <b data-n="fractionals">0</b> {connectedWords(0)}
+            <b data-n="paths">0</b> companies through your connections, <b data-n="people">0</b> contacts and connections, <b data-n="fractionals">0</b> {connectedWords(0)}
           </span>
         </p>
       ) : (
       <p className="ws-l1">
         <span>
-          <b data-n="paths" title={full(paths)}>{num(paths)}</b> {paths === 1 ? "way in" : "ways in"}
+          <b data-n="paths" title={full(paths)}>{num(paths)}</b> {paths === 1 ? "company" : "companies"} through your connections
         </span>
         {onPeople ? (
           <button type="button" className="ws-link" onClick={onPeople} data-strip-people>

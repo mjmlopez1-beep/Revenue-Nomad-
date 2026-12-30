@@ -202,7 +202,7 @@ export const FILTERS: { key: FilterKey; label: string }[] = [
   { key: "due", label: "Next move due" },
   { key: "late", label: "Late" },
   { key: "paper", label: "Has a proposal or contract" },
-  { key: "noway", label: "No way in chosen" },
+  { key: "noway", label: "Nobody picked" },
   { key: "peer", label: "With a peer" },
 ];
 export function passes(k: FilterKey, r: PipelineRec, today: string, route?: RouteHint | null): boolean {

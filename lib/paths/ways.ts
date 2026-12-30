@@ -38,7 +38,7 @@ import * as P from "../pipeline";
 import { followUpStory, storyNote, storyText } from "../outreachStory";
 import { storyCompanyFor, storyProofOf } from "../table";
 import { peerPicks } from "../peers";
-import { asksFirst, catchUpRoute, headlineRoute, helloRoute, metFirst, peerAct, peerNode, thereNow, youKnowFirst } from "./ties";
+import { canIntroduce, asksFirst, catchUpRoute, headlineRoute, helloRoute, metFirst, peerAct, peerNode, thereNow, youKnowFirst } from "./ties";
 import { seatTitle } from "../seatTitle";
 import { peerWords } from "./words";
 import { personKey } from "./match";
@@ -951,7 +951,7 @@ function stepsOfDraft(cx: Cx, d: Draft, companyName: string | null, sig: Signals
 /** A note with nobody in between: three things the member does, never filler about what they may do. */
 export const DIRECT_PLAN = ["Send the note today", "Follow up in 3 business days", "No reply? Ask their past fractional"] as const;
 /** The same, at a company with no past fractional on file: the third step points at the other ways in. */
-export const DIRECT_PLAN_NO_PAST = ["Send the note today", "Follow up in 3 business days", "No reply? Try another way in"] as const;
+export const DIRECT_PLAN_NO_PAST = ["Send the note today", "Follow up in 3 business days", "No reply? Ask someone else"] as const;
 
 /** "Ask Casey for an intro to Robin", or, with nothing that says they know who decides, "Ask Casey who to talk to there". */
 const askTitle = (d: Draft): string => (hello(d) ? peerAct(d.firsts[0], false) : introduces(d, 0) ? `Ask ${d.firsts[0]} for an intro${d.nodes.length > 3 ? ` to ${d.firsts[1]}` : ""}` : `Ask ${d.firsts[0]} who to talk to there`);
@@ -1582,6 +1582,7 @@ export function getInOf(seed: Seed, s: State, m: Member, nowMs = Date.now()): Ge
     views: [...viewN].map(([name, n]) => ({ name, n })).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name)),
     profile,
     lockedWays: cx.f.lockedWays.size,
+    lockedTouch: cx.f.lockedTouch.size,
   };
   if (!passesFresh(s)) return view;
   per.set(k, view);
@@ -1623,7 +1624,7 @@ function icpWords(cx: Cx, L: Lists): string | null {
 const fitLineWords = (sp: Split): WarmLine => ({ at: sp.at, words: sp.at !== null ? `${sp.at} or more of your ideal client's criteria match` : sp.fineAt === Infinity ? "Every company here fits about the same" : "The better fitting half" });
 const wayLineWords = (sp: Split): WarmLine => ({
   at: sp.at,
-  words: sp.at !== null ? (sp.at >= WAY_BANDS.length - 1 ? WAY_BANDS[WAY_BANDS.length - 1] : sp.at <= 0 ? "Any way in" : `${WAY_BANDS[sp.at]} or warmer`) : sp.fineAt === Infinity ? "No way in yet" : "Your warmer half of these ways in",
+  words: sp.at !== null ? (sp.at >= WAY_BANDS.length - 1 ? WAY_BANDS[WAY_BANDS.length - 1] : sp.at <= 0 ? "Anyone you know" : `${WAY_BANDS[sp.at]} or warmer`) : sp.fineAt === Infinity ? "You don't know anyone there yet" : "The people you know best",
 });
 
 const warmMemo = new WeakMap<State, Room<WarmView>>();
@@ -1700,10 +1701,15 @@ export const carriedCounts = () => ({ warm: warmCarried, way: wayCarried });
  * and act on now and the ones still locked. Counted from its own rows it was a second number: an open way in only at a
  * company that fit, a locked one at any company, and a fellow fractional the member is not connected with as a warm path.
  */
-export function warmCountOf(layers: Pick<WarmLayers, "cos" | "counts">, visible: (id: string) => boolean, fitting: number): WarmCount {
+export function warmCountOf(layers: Pick<WarmLayers, "cos" | "counts"> & { heldTouch?: number }, visible: (id: string) => boolean, fitting: number): WarmCount {
   let locked = layers.counts.held;
-  for (const id of layers.cos.keys()) if (!visible(id)) locked++;
-  return { companies: layers.counts.paths, open: layers.counts.paths - locked, locked, fitting };
+  let lockedTouch = layers.heldTouch ?? 0;
+  for (const [id, x] of layers.cos) {
+    if (visible(id)) continue;
+    locked++;
+    if (x.ask) lockedTouch++;
+  }
+  return { companies: layers.counts.paths, open: layers.counts.paths - locked, locked, touch: layers.counts.touch ?? 0, lockedTouch, fitting };
 }
 /** The locked companies of that count (internal ids): the ones held from the member's own files first, then the rest. */
 export function warmLockedIds(layers: Pick<WarmLayers, "cos">, heldWays: ReadonlySet<string>, visible: (id: string) => boolean, own: ReadonlySet<string>): string[] {
@@ -1854,7 +1860,7 @@ function* warmBuild(seed: Seed, s: State, m: Member, nowMs: number): Steps<{ vie
           ? "Through a fellow fractional"
           : top.src === "direct"
             ? "A cold note to who decides"
-            : "A way in. Open it to see who"
+            : top.view.links[0]?.none ? "You have a connection to this company. Unlock to see who." : canIntroduce(top.view) ? "Someone you know can introduce you. Unlock to see who." : "You know someone to ask. Unlock to see who."
         : top.view.between === 0
           ? top.src === "direct"
             ? `A cold note to ${p1!.locked ? lc(p1!.label) : p1!.label}`
@@ -1952,6 +1958,7 @@ function* warmBuild(seed: Seed, s: State, m: Member, nowMs: number): Steps<{ vie
     conversations: cx.convWith.size,
     directory: cx.directory.size,
     lockedWays: cx.f.lockedWays.size,
+    lockedTouch: cx.f.lockedTouch.size,
     warmCount,
     lockedAt: lockedIds.slice(0, LOCKED_AT_MAX).map((id) => T.pubId(id)),
     warmAt: [...layers.cos.keys()].filter((id) => cx.f.me.visible(id)).map((id) => T.pubId(id)),
@@ -2073,7 +2080,7 @@ const internalOf = (seed: Seed, s: State, pub: unknown): string | null => {
  * Sent); a message or an invite on Merlin moves it when it goes out. Nothing is sent from here.
  */
 export async function wayAct(token: string | null, pub: unknown, op: WayOp, nowMs = Date.now()): Promise<{ view: WayInView; message: string }> {
-  if (!pathsOn()) throw new ActionError("Ways in aren't on for Merlin yet.");
+  if (!pathsOn()) throw new ActionError("Warm Paths isn't available yet.");
   const w = await who(token);
   if (!w) throw new ActionError("You're signed out. Sign in again.");
   const id = internalOf(w.seed, w.s, pub);

@@ -427,7 +427,7 @@ export function waysToEarn(
       title: "Add a seat you have held",
       reward: "+1 an answer",
       earns: true,
-      what: "Each answer on a seat you held earns 1 credit: the role, the dates, the hours, the rate. The seat also becomes a way in.",
+      what: "Each answer about a past role earns 1 credit: the role, the dates, the hours, the rate.",
       status: o.seats
         ? `${o.seats} ${o.seats === 1 ? "seat" : "seats"} of yours on file`
         : "No seat of yours on file yet",

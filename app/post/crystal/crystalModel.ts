@@ -374,12 +374,12 @@ function moveFor(row: Pick<RadarRow, "kinds" | "band">, w: WayFacts): MoveSay {
       hasWay: true,
     };
   if (kind === "role" && w.noLink)
-    return { move: "Ask about the role", way: "No warm path yet", go: w.open ? "record" : "open", goText: w.open ? "See the company" : "Open it", long: `${w.ask ?? ASK_COMPANY} this week.`, wayLong: "Nobody you know is on file here yet.", hasWay: false };
+    return { move: "Ask about the role", way: "No intro yet", go: w.open ? "record" : "open", goText: w.open ? "See the company" : "Open it", long: `${w.ask ?? ASK_COMPANY} this week.`, wayLong: "You don't know anyone there yet.", hasWay: false };
   if (kind === "role")
-    return { move: "Reply to the posting", way: "No warm path yet", go: w.open ? "posting" : "open", goText: w.open ? "See the posting" : "Open it to see the posting", long: "Reply to the posting this week.", wayLong: "Nobody you know is on file here yet.", hasWay: false };
+    return { move: "Reply to the posting", way: "No intro yet", go: w.open ? "posting" : "open", goText: w.open ? "See the posting" : "Open it to see the posting", long: "Reply to the posting this week.", wayLong: "You don't know anyone there yet.", hasWay: false };
   if (row.band === "Low")
-    return { move: "Follow it for now", way: "No warm path yet", go: "follow", goText: "Follow it", long: "Follow it and Merlin tells you when something changes.", wayLong: "Nobody you know is on file here yet.", hasWay: false };
-  return { move: "Find a warm path", way: "No warm path yet", go: "warm", goText: "Find a warm path", long: "Find someone who knows them before writing cold.", wayLong: "Nobody you know is on file here yet.", hasWay: false };
+    return { move: "Follow it for now", way: "No intro yet", go: "follow", goText: "Follow it", long: "Follow it and Merlin tells you when something changes.", wayLong: "You don't know anyone there yet.", hasWay: false };
+  return { move: "Find someone to ask", way: "No intro yet", go: "warm", goText: "Find someone", long: "Find someone who knows them before writing cold.", wayLong: "You don't know anyone there yet.", hasWay: false };
 }
 
 /*

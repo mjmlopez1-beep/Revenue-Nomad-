@@ -538,7 +538,7 @@ function DealCard({
           </span>
         </span>
         <span className="pl2-money">{shownMonthly(r) ? <><strong className="num">{money(r.monthly)}</strong> a month</> : <span className="pl2-muted">{r.stage === "won" ? "No terms yet" : "No value yet"}</span>}</span>
-        <span className="pl2-way">{way ?? toWords(r) ?? "No way in chosen yet"}</span>
+        <span className="pl2-way">{way ?? toWords(r) ?? "Nobody picked yet"}</span>
         <span className="pl2-next">
           <span aria-hidden className={`pl2-dot${n.hot ? (ember ? " hot" : " due") : ""}`} />
           <span className="pl2-next-t">

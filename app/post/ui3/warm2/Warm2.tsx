@@ -10,6 +10,7 @@
  *   list     one row of More ways to look, whole
  *   plan     the step-by-step plan (network/Ways.tsx), as before
  */
+import { introsAt } from "@/lib/paths/tieWords";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import onDemand from "../../onDemand";
@@ -46,7 +47,7 @@ import "../auditPages.css";
 import "./warm2.css";
 
 const ImportPicker = onDemand((loading) => dynamic(() => import("../ImportPicker").then((m) => m.ImportPicker), { ssr: false, loading }));
-const LegacyWay = onDemand((loading) => dynamic(() => import("../../network/Ways").then((m) => m.WayInPage), { ssr: false, loading }), { wait: () => <Wait line="Loading your way in" shape="list" /> });
+const LegacyWay = onDemand((loading) => dynamic(() => import("../../network/Ways").then((m) => m.WayInPage), { ssr: false, loading }), { wait: () => <Wait line="Finding who you know" shape="list" /> });
 const LegacyAll = onDemand((loading) => dynamic(() => import("../../network/WarmPaths").then((m) => m.WarmPaths), { ssr: false, loading }), { wait: () => <Wait line="Loading every company" shape="table" /> });
 
 type ListK = W2Row["k"] | "now";
@@ -378,8 +379,7 @@ function Home({ nav, map, setMap, added, onAdded, see }: { nav: Nav; map: boolea
       ) : null}
       {h.lockedIds.length ? (
         <section className="m-panel m-panel-b w2-src wp-locked" aria-label="Warm paths at locked companies" data-w2-locked={h.locked}>
-          <p className="w2-tab gold">Locked for now</p>
-          <h2 className="m-h3">{`${plural(h.locked, "more company has", "more companies have")} a way in.`}</h2>
+          <h2 className="m-h3">{`${introsAt({ n: h.locked, touch: h.lockedTouch }, "", "locked ")}.`}</h2>
           <LockedWays ids={h.lockedIds} n={h.locked} lime={!cards.length && !srcFirst} brief />
           {!me.proOpens && !me.openAll ? <HowThis>{LOCKED_WAYS_WHY}</HowThis> : null}
         </section>
@@ -669,7 +669,7 @@ function WatchCard({ co, name, nav, meet }: { co: { id: string } | null; name: s
   };
   return (
     <section className="m-panel m-panel-b w2-src" data-w2-watch={on ? "on" : "off"}>
-      <h2 className="m-h3">{on ? "You'll hear when a way in opens." : "Hear about the first way in."}</h2>
+      <h2 className="m-h3">{on ? "Merlin tells you when you know someone there." : "Want to hear when you know someone there?"}</h2>
       <div className="w2-btns">
         {on ? null : (
           <button type="button" className="m-btn m-btn-primary" disabled={busy} onClick={() => void watch()}>
@@ -732,7 +732,7 @@ function Company({ id, nav }: { id: string; nav: Nav }) {
   const [cold, setCold] = useState(false);
   const google = !!home.data?.has.google;
   if (r.gone) return <PageHead title="Merlin can't show this company now." line="Go back and pick another one." />;
-  if (!v) return r.failed ? <Failed what="This company" line={r.failed} retry={r.reload} /> : <Wait big line="Looking for every way in" shape="list" head="Warm Paths" />;
+  if (!v) return r.failed ? <Failed what="This company" line={r.failed} retry={r.reload} /> : <Wait big line="Looking for people you know" shape="list" head="Warm Paths" />;
   const co = v.co;
   // Who decides is said only when Merlin may name them, and never twice when the member knows them.
   const decides = v.decider?.named && !v.ways.some((w) => w.decides) ? `Decides: ${[v.decider.label, v.decider.sub].filter(Boolean).join(", ")}` : co.facts || null;
@@ -741,7 +741,7 @@ function Company({ id, nav }: { id: string; nav: Nav }) {
     return (
       <>
         <Who pic={<Logo co={co} />} name="Locked company" line={co.facts || null} />
-        <PageHead title={companyHead(v)} line="Who can get you in shows once the company is open." />
+        <PageHead title={companyHead(v)} line="Unlock the company to see who can introduce you." />
         <button type="button" className="m-btn m-btn-primary" onClick={open}>
           See the company
         </button>
@@ -764,7 +764,7 @@ function Company({ id, nav }: { id: string; nav: Nav }) {
         {mid.length ? <Fan mid={mid} end={[{ key: co.id, label: coSay(co), pic: <Logo co={co} s={44} />, tone: co.zone ?? "keep" }]} /> : null}
         <div className="w2-side">
           {!none || v.direct ? (
-            <section className="m-panel m-panel-b w2-ppl" aria-label="Ways in">
+            <section className="m-panel m-panel-b w2-ppl" aria-label="Who to talk to">
               {!none ? <h2 className="m-h3">{v.ways.length ? waysTitle(v) : "Who to talk to"}</h2> : null}
               {!none ? (
                 <ul>
@@ -801,7 +801,7 @@ function Company({ id, nav }: { id: string; nav: Nav }) {
               </div>
             </section>
           ) : null}
-          {none && !v.watching ? <WatchCard co={co} name={co.name!} nav={nav} meet={!!home.data?.rows.some((x) => x.k === "meet")} /> : none ? <p className="m-panel m-panel-b w2-pad">You&apos;ll hear when a way in opens.</p> : null}
+          {none && !v.watching ? <WatchCard co={co} name={co.name!} nav={nav} meet={!!home.data?.rows.some((x) => x.k === "meet")} /> : none ? <p className="m-panel m-panel-b w2-pad">Merlin tells you when you know someone there.</p> : null}
         </div>
       </div>
       {cold && v.direct ? <Cold id={co.id} name={co.name!} route={v.direct.route} onClose={() => setCold(false)} onSent={(route) => void markRoute(toast, co.id, route, true).then(staleW2)} /> : null}

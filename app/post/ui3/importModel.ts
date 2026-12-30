@@ -1,3 +1,4 @@
+import { introsAt } from "@/lib/paths/tieWords";
 import { fileLine } from "@/lib/countRules";
 import type { WarmLayerCounts } from "@/lib/paths/types";
 import { GOOGLE_FROM, googleAddedWords, type KnownCounts } from "../network/googleAdded";
@@ -53,22 +54,19 @@ export function warmSourceLine(src: { google: boolean; linkedin: number | null; 
   const from = [...on.map((k) => SOURCE_WORDS[k]), ...(n.fellows ? ["fellow fractionals on Merlin"] : [])];
   const num = (x: number) => x.toLocaleString("en-US");
   const locked = n.locked ?? 0;
-  const head = n.fit
-    ? `${num(n.fit)} ${n.fit === 1 ? "company that fits you has" : "companies that fit you have"} a way in${locked ? `, and ${num(locked)} more ${locked === 1 ? "waits" : "wait"} until you open ${locked === 1 ? "it" : "them"}` : ""}`
-    : locked
-      ? `Your contacts and connections open a way into ${num(locked)} ${locked === 1 ? "company" : "companies"} you haven't opened yet`
-      : "No ways in yet";
-  const where = from.length ? `, from ${andList(from)}.` : ".";
-  const more = !missing.length ? " Every source is connected: new paths show as your network grows." : on.length ? ` ${((x) => x.charAt(0).toUpperCase() + x.slice(1))(andList(missing.map((k) => ADD_WORDS[k])))} for more.` : " Connect Google, your LinkedIn file or a contacts file to find them.";
+  const lockedMore = (k: number) => (k ? `, and ${num(k)} more ${k === 1 ? "is" : "are"} locked` : "");
+  const head = n.fit ? introsAt({ n: n.fit }, ` that ${n.fit === 1 ? "fits" : "fit"} you${lockedMore(locked)}`) : locked ? introsAt({ n: locked }, "", "locked ") : "No matches yet";
+  const where = from.length && (n.fit || locked || n.total?.paths) ? `, from ${andList(from)}.` : ".";
+  const more = !missing.length ? " Every source is connected." : on.length ? ` ${((x) => x.charAt(0).toUpperCase() + x.slice(1))(andList(missing.map((k) => ADD_WORDS[k])))} for more.` : " Connect Google, your LinkedIn file or a contacts file to find them.";
   if (n.google && on.length === 1 && on[0] === "google") {
-    const fellows = n.fellows ? " Fellow fractionals on Merlin open more ways in." : "";
+    const fellows = n.fellows ? " Connect with fractionals to reach more companies." : "";
     return { line: `${googleAddedWords(n.google)}${fellows}${more}`, missing };
   }
   // rel22: the one layered number (GET /api/paths' warm, the sidebar's and the map's), told first; the part still locked after it.
   if (n.total) {
     const t = n.total.paths, h = n.total.held;
-    const lead = t ? `${num(t)} ${t === 1 ? "company has" : "companies have"} a way in${where}` : `No ways in yet${where}`;
-    const wait = t && h ? ` ${h === t ? (t === 1 ? "It waits" : "They all wait") : `${num(h)} of them ${h === 1 ? "waits" : "wait"}`} until you open ${h === 1 ? "it" : "them"}.` : "";
+    const lead = t ? `${introsAt({ n: t, touch: n.total.touch })}${where}` : `No matches yet${where}`;
+    const wait = t && h ? ` ${h === t ? (t === 1 ? "It's locked" : "All of them are locked") : `${num(h)} of them ${h === 1 ? "is" : "are"} locked`}.` : "";
     const allT = n.knownCos && n.knownCos > t ? ` You have contacts or connections at ${num(n.knownCos)} companies in all.` : "";
     return { line: `${lead}${wait}${more}${allT}`, missing };
   }

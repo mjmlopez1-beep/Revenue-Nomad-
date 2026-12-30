@@ -225,7 +225,7 @@ function* memberMoveFindingsSteps(seed: Seed, s: State, memberId: string, nowMs:
           short: `Someone you worked with at ${from} joined (${day})`,
           src: mv.how === "connections" ? `From your own connections file, ${day}` : mv.how === "contacts" ? `From your own contacts, ${day}` : `From their team page, read ${day}`,
           on: atMs,
-          per: { "*": { p: 0.45, gap: [0, 3], why: "a warm way in: you worked with them", high: true, keep: true } },
+          per: { "*": { p: 0.45, gap: [0, 3], why: "you worked with them", high: true, keep: true } },
         },
       });
     }

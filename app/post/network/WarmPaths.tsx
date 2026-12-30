@@ -23,6 +23,7 @@
  *              desktop's aside: the route, who is in between, Draft a note), scrolled into view; tapping it
  *              again folds it. Nothing is picked until the member taps.
  */
+import { introsAt } from "@/lib/paths/tieWords";
 import { warmLine } from "@/lib/countRules";
 import { dayAt } from "@/lib/localDay";
 import { canIntroduce, catchUpRoute, followAct, helloRoute, metFirst, peerAct } from "@/lib/paths/ties";
@@ -79,7 +80,7 @@ export const QUADRANTS: Record<Zone, { title: string; hint: string }> = {
   go: { title: "Warm path now", hint: "Fits you better, and someone you know can introduce you." },
   find: { title: "No path yet", hint: "Fits you better, but nobody you know can introduce you yet. Connect your network, or ask a fellow fractional." },
   warm: { title: "Stay in touch", hint: "A looser fit, but you know someone close to it." },
-  watch: { title: "Watching", hint: "A looser fit, and no strong way in yet." },
+  watch: { title: "Watching", hint: "Not a close fit, and you don't know anyone there well." },
 };
 const SRC_TAG: Record<WaySource, string> = {
   google: "Google",
@@ -310,9 +311,9 @@ export function WarmBody({ v, reload, phone, isHidden }: { v: WarmView; reload: 
           {v.warmCount ? ` In all, ${warmLine(v.warmCount.companies)}: that is the number in the menu.` : ""}
         </p>
       )}
-      {!ex && lockedWaysWords(v.lockedWays) && (
+      {!ex && lockedWaysWords(v.lockedWays, v.lockedTouch) && (
         <p className="wp-note" role="note">
-          {lockedWaysWords(v.lockedWays)} Each one names its company and the person once it is open.
+          {lockedWaysWords(v.lockedWays, v.lockedTouch)} Each one names its company and the person once it is open.
         </p>
       )}
 
@@ -344,7 +345,7 @@ export function WarmBody({ v, reload, phone, isHidden }: { v: WarmView; reload: 
                             <strong className={cx("wp-est", r.best !== null && r.zone !== "watch" && r.zone !== "find" && "on")}>{estText(r)}</strong>
                           </span>
                           <span className="wp-row-sub">
-                            <span className="wp-ell">{r.plan ? "Your plan is on" : r.via ?? "No way in yet"}</span>
+                            <span className="wp-ell">{r.plan ? "Your plan is on" : r.via ?? "You don't know anyone there yet"}</span>
                             <span className="wp-row-zone">{QUADRANTS[r.zone].title}</span>
                           </span>
                         </span>
@@ -363,7 +364,7 @@ export function WarmBody({ v, reload, phone, isHidden }: { v: WarmView; reload: 
                   </>
                 ) : (
                   <>
-                    <span className="wp-list-lead">People who can get you in, by how many of these companies each one opens. Pick one to light up their companies.</span>
+                    <span className="wp-list-lead">People who can introduce you. Pick one to see their companies.</span>
                     {people.map((p, k) => (
                       <button key={p.key} type="button" className="wp-row" aria-pressed={who === p.key} onClick={() => (who === p.key ? setWho(null) : (setWho(p.key), setZone("all"), setSel(p.best)))}>
                         <span className="wp-av" style={{ background: TINTS[(k + 2) % 6] }} aria-hidden>
@@ -422,7 +423,7 @@ export function WarmBody({ v, reload, phone, isHidden }: { v: WarmView; reload: 
 
       <div className="wp-foot" role="status">
         <span>
-          {ex ? "Example: made-up companies and people, never counted." : `${n(v.total)} companies that fit you · ${through === 1 ? "1 has a way in through someone" : `${n(through)} have a way in through someone`}`}
+          {ex ? "Example: made-up companies and people, never counted." : `${n(v.total)} ${v.total === 1 ? "company fits" : "companies fit"} you.${through ? ` ${introsAt({ n: through })}.` : ""}`}
         </span>
         <button type="button" className="wp-link" onClick={() => c.start.run("network")}>
           Everyone you know
@@ -532,7 +533,7 @@ function MapCard({
     wide,
   );
   // The picked company's own way in, on the line along the bottom.
-  const pill = cur && cur.onMap ? { at: Math.max(10, Math.min(90, cur.x)), words: cur.way === null ? "No way in yet" : estText(cur) } : null;
+  const pill = cur && cur.onMap ? { at: Math.max(10, Math.min(90, cur.x)), words: cur.way === null ? "No intro yet" : estText(cur) } : null;
   const lines = ex ? { fit: { words: "3 or more of your ideal client's criteria match" }, way: { words: "Warm intro" } } : v.lines;
   const warmest: RouteType | null = ex ? "Warm intro" : v.warmestType ?? v.warmestWay ?? null;
   return (
@@ -577,7 +578,7 @@ function MapCard({
           <span className="wp-y-bot">Loose fit</span>
         </div>
         <div className="wp-plot-main">
-          <div ref={field} className={cx("wp-field", ex && "wp-field-ex")} role="group" aria-label="Companies by how well they fit you and how strong your way in is">
+          <div ref={field} className={cx("wp-field", ex && "wp-field-ex")} role="group" aria-label="Companies by how well they fit and how well you know them">
             {(["find", "go", "watch", "warm"] as Zone[]).map((z) => (
               <div key={z} className={`wp-q wp-q-${QPOS[z]} wp-q-${z}`} aria-hidden />
             ))}
@@ -610,7 +611,7 @@ function MapCard({
                   className={cx("wp-mark", on && "on", r.plan && "plan", dim && "dim", ex && "ex")}
                   style={{ left: `${r.x}%`, bottom: `${r.y}%`, zIndex: on ? 4 : named.has(r.id) ? 2 : 1 } as CSSProperties}
                   aria-pressed={on}
-                  aria-label={`${r.locked ? `Locked company, ${r.facts}` : `${label(r)}, ${r.facts}`}. ${QUADRANTS[r.zone].title}. ${r.way === null ? "No way in yet" : estText(r)}. Fit ${fitOfWords(r)}${r.hiringNow ? ". Hiring now" : ""}${ex ? ". Example" : ""}`}
+                  aria-label={`${r.locked ? `Locked company, ${r.facts}` : `${label(r)}, ${r.facts}`}. ${QUADRANTS[r.zone].title}. ${r.way === null ? "You don't know anyone there yet" : estText(r)}. Fit ${fitOfWords(r)}${r.hiringNow ? ". Hiring now" : ""}${ex ? ". Example" : ""}`}
                   onClick={() => onPick(r.id)}
                   data-mark={r.id}
                 >
@@ -644,14 +645,7 @@ function MapCard({
         </div>
       </div>
       <p className="wp-lines">
-        The lines sit in the middle of {ex ? "these" : `your ${n(v.total)}`} companies, so each quadrant holds some. Above the line across: {lines.fit.words}. Right of the line down: {lines.way.words}. They move as your companies and ways in change.{" "}
-        {warmest === null
-          ? "No way in yet at any of them."
-          : warmest === "Direct connection"
-            ? "Your warmest way in today is a direct connection: someone you know yourself, with nobody in between."
-            : warmest !== "Warm intro"
-              ? `Your warmest way in today is ${warmest === "Direct outreach" ? "direct outreach" : `a ${warmest.toLowerCase()}`}, so even Warm path now is a cold start. Connect your network to warm them up.`
-              : "Your warmest way in today is a warm intro."}
+        Top right: they fit you, and you know someone there.
         {!ex && rows.length < v.rows.length ? ` The map shows the best ${rows.length} across the four quadrants. The list has ${v.rows.length < v.total ? `your best ${n(v.rows.length)} of ${n(v.total)}` : `all ${n(v.total)}`}.` : ""}
       </p>
     </section>
@@ -718,7 +712,7 @@ function WarmTable({ rows, ex, cur, onPick }: { rows: WarmRow[]; ex: boolean; cu
       case "wpWay":
         return (
           <span className="wp-td2">
-            <span className="wp-ell">{w.best === null ? "No way in yet" : w.locked ? (w.src === "fellow" ? "A fellow fractional" : "Someone, once open") : w.person?.name ?? (w.via ?? "")}</span>
+            <span className="wp-ell">{w.best === null ? "No intro yet" : w.locked ? (w.src === "fellow" ? "A fellow fractional" : "Someone, once open") : w.person?.name ?? (w.via ?? "")}</span>
             <span className="wp-ell wp-sub">{w.best === null ? "Find one" : w.person?.sub ?? w.via ?? ""}</span>
           </span>
         );
@@ -783,7 +777,7 @@ function WarmTable({ rows, ex, cur, onPick }: { rows: WarmRow[]; ex: boolean; cu
             className="wp-bulk-1"
             onClick={async () => {
               for (const id of picked) await ui.act({ type: "follow", companyId: id, on: true } as never, { quiet: true });
-              toast(`Following ${picked.size}. Merlin tells you when a new way in appears.`);
+              toast(`Following ${picked.size}. Merlin tells you when you know someone there.`);
             }}
           >
             Follow for new routes
@@ -957,7 +951,7 @@ function Aside({ r, noteOpen, setNote, onSources }: { r: WarmRow; noteOpen: bool
       {r.locked ? (
         <div className="wp-as-box wp-as-open">
           <span>
-            Open it to see its name{r.best !== null ? " and who can get you in" : " and who held each seat"}.{r.best !== null && r.src === "fellow" ? " A fellow fractional held a seat there." : ""}{" "}
+            Unlock to see its name{r.best !== null ? " and who can introduce you" : " and who worked there"}.{r.best !== null && r.src === "fellow" ? " A fellow fractional held a seat there." : ""}{" "}
             {ui.me.proOpens ? "Opening it is free in your trial." : ui.me.openAll ? "" : "Nothing is spent until you tap to open it."}
           </span>
           {/* The member's plan, beside the button (owner beta 2026-12-04): "Trial: 38 opens left today". */}
@@ -968,8 +962,8 @@ function Aside({ r, noteOpen, setNote, onSources }: { r: WarmRow; noteOpen: bool
         </div>
       ) : r.best === null ? (
         <div className="wp-as-box">
-          <strong>No way in yet</strong>
-          <span>Nobody you know leads here yet. Three ways to find one:</span>
+          <strong>You don&apos;t know anyone there yet</strong>
+          <span>Three things you can do:</span>
           <button type="button" className="wp-way" onClick={onSources}>
             <strong>Bring in more people you know</strong>
             <span>Google, your LinkedIn connections file or a CSV. Each person at a company that fits becomes a path.</span>
@@ -980,7 +974,7 @@ function Aside({ r, noteOpen, setNote, onSources }: { r: WarmRow; noteOpen: bool
           </button>
           <button type="button" className="wp-way" onClick={() => void ui.act({ type: "follow", companyId: r.id, on: true } as never).then((x) => x.ok && toast(`Following ${label(r)} for new routes.`))}>
             <strong>Follow for new routes</strong>
-            <span>Merlin tells you when a way in appears.</span>
+            <span>Merlin tells you when you know someone there.</span>
           </button>
         </div>
       ) : !v ? (
@@ -1155,7 +1149,7 @@ function ExampleAside({ r }: { r: WarmRow }) {
           </div>
         </>
       ) : (
-        <div className="wp-as-box">No way in yet</div>
+        <div className="wp-as-box">You don&apos;t know anyone there yet</div>
       )}
       <span className="wp-sub">An example only: made-up people, nothing to send.</span>
     </aside>
@@ -1296,10 +1290,7 @@ function Sources({ v, first, open, onOpen, onRead }: { v: WarmView; first: boole
         <span className="wp-sub">
           {first
             ? `Each person you know at a company that fits you becomes a warm path on the map. ${onlyYou()} Each source works on its own.`
-            : `Where your ${(() => {
-                const k = Object.entries(v.bySource).reduce((a, [src, x]) => a + (src === "direct" ? 0 : (x ?? 0)), 0);
-                return k === 1 ? "1 way in through someone comes" : `${n(k)} ways in through someone come`;
-              })()} from. ${onlyYou("what you bring in")}`}
+            : `How Merlin knows who you know. ${onlyYou("what you bring in")}`}
         </span>
         {!first && (
           <span className="wp-src-links">

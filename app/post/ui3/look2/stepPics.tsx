@@ -177,7 +177,7 @@ function Network() {
       <span className="stp-goal" style={{ left: "79%", top: 146 }}>
         <Mark n="Birchwell Software" s={76} />
         <b>Birchwell Software</b>
-        <small>3 warm ways in</small>
+        <small>3 people you know</small>
       </span>
     </div>
   );

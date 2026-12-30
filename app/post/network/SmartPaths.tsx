@@ -12,6 +12,7 @@
  * Each path is one sentence, one next action and a note in the member's own voice that they send
  * themselves. Everything here is the signed-in member's own: the server never sends anyone else's.
  */
+import { introsAt, peopleThere } from "@/lib/paths/tieWords";
 import { useMemo, useRef, useState } from "react";
 import { dayAt } from "@/lib/localDay";
 import { onlyYou } from "@/lib/policy/words";
@@ -225,7 +226,7 @@ function TargetRow({ t, info, onOpen }: { t: TargetView; info: CoInfo | undefine
           </button>
           <span className="np-fit">{[t.facts, tags].filter(Boolean).join(" · ")}</span>
         </div>
-        <span className="chip chip-outline sp-count num">{t.count === 1 ? "1 way in" : `${t.count} ways in`}</span>
+        <span className="chip chip-outline sp-count num">{peopleThere({ n: t.count, touch: t.ask })}</span>
       </div>
       <PathRow p={t.best} company={t.id} />
       <div className="np-acts">
@@ -246,7 +247,7 @@ export function HiddenPaths({ infos, openCompany, google }: { infos: CoInfo[]; o
   if (!view.linkedin && !view.csv && !google) return null;
   const all = view.targets;
   // Ways in from the member's own files at locked companies: a count only, never which (lib/paths/types.ts fromFile).
-  const held = lockedWaysWords(view.lockedWays ?? 0);
+  const held = lockedWaysWords(view.lockedWays ?? 0, view.lockedTouch);
   const shown = more ? all : all.slice(0, 8);
   const total = Object.keys(view.counts).length;
   return (
@@ -274,8 +275,8 @@ export function HiddenPaths({ infos, openCompany, google }: { infos: CoInfo[]; o
         <div className="np-empty" role="status">
           <p className="nw-body">
             {total
-                ? `You have ways in at ${n(total)} ${total === 1 ? "company" : "companies"}, none of them in your Crystal Ball or saved views yet. A company's record shows its smart ways in whenever you have one.`
-                : "No ways in yet at companies on Merlin. As Merlin learns more seats and people, new ones show here."}
+                ? `${introsAt({ n: total })}. None are in your Crystal Ball yet.`
+                : "You don't know anyone at these companies yet. New matches show up here."}
           </p>
         </div>
       )}

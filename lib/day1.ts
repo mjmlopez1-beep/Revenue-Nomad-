@@ -19,6 +19,7 @@
  * (lib/grow.ts growTick). Typed-in addresses (grow.invite, src "one") never count. Distinct addresses only (the one-way
  * hash), so the same person twice is one. Once per member, ever (the ledger's ref).
  */
+import { introsAt } from "./paths/tieWords";
 import { firstOrFormer } from "./formerName";
 
 /** Credits for inviting INVITE_BONUS_MIN or more fractionals from the member's own network list. */
@@ -81,7 +82,7 @@ export interface Day1Facts {
  */
 export function day1WarmHead(shown: number, total: number): string {
   const k = shown || total;
-  return k ? `You have ways into ${k} ${k === 1 ? "company" : "companies"} that fit` : "Merlin is finding your ways in";
+  return k ? introsAt({ n: k }, shown ? " that fit you" : "") : "Finding who you know";
 }
 
 /**
@@ -169,7 +170,7 @@ export function day1Note(n: NoteIn): { subject: string; body: string; tie: strin
 
 /** "Tomorrow: ..." (owner call b): a reply is promised only when Merlin can see one (Gmail connected and read, headers only). */
 export function replyLine(watch: boolean, to: string | null): string {
-  return watch && to ? `Merlin tells you when ${firstOf(to)} replies.` : "Your next 3 ways in.";
+  return watch && to ? `Merlin tells you when ${firstOf(to)} replies.` : "3 more people to write to.";
 }
 
 export interface Day1Snap {
@@ -192,7 +193,7 @@ export function day1Rows(start: Day1Snap | null | undefined, now: Required<Omit<
   const s = start ?? {};
   const row = (label: string, from: number | null | undefined, to: number | null): Day1Row | null => (to == null ? null : { label, from: from ?? null, to });
   return [
-    row("Ways in", s.warm, now.warm),
+    row("Companies through your connections", s.warm, now.warm),
     row("Fractionals invited", s.invited, now.invited),
     row("Credits", s.credits, now.credits),
     row("Companies in your pipeline", s.pipeline, now.pipeline),

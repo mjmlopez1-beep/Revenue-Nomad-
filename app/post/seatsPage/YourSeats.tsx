@@ -187,14 +187,14 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
   /* ----- rows ----- */
   const verN = list.filter((s) => verificationOf(s.e).ok).length;
   const earnedAll = list.reduce((n, s) => n + earnedAt(c.view.ledger, s.i.c.name).paid, 0);
-  const waysAll = list.reduce((n, s) => n + s.e.people.length, 0);
+  const waysAll = new Set(list.flatMap((s) => s.e.people.map((p) => p.id))).size;
   const gSum = guesses.length;
   const heads: { name: string; fill: string }[] = [
     { name: "Company", fill: `${plural(list.length, "seat")}${gSum ? `, ${plural(gSum, "guess", "guesses")}` : ""}` },
     { name: "Seat", fill: "Title and dates" },
     { name: "Verification", fill: list.length ? `${verN} of ${list.length} verified` : `${gSum} to confirm` },
     { name: "Earned", fill: `${plural(earnedAll, "credit")} so far` },
-    { name: "Ways in it created", fill: plural(waysAll, "way in", "ways in") },
+    { name: "People there", fill: plural(waysAll, "person", "people") },
     ...(evCol ? [{ name: "Evidence case", fill: seatCasesFill(cases, seatIds, close, evPlan) }] : []),
     { name: "Your rate", fill: "You choose who sees it" },
   ];
@@ -360,9 +360,9 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
         <td>
           {e.people.length ? (
             c.network ? (
-              <Two t={<a href={c.hrefOf("warm")} onClick={(ev) => (ev.preventDefault(), c.openPage("warm"))}>{plural(e.people.length, "way")} in</a>} sub="The people on file there" />
+              <Two t={<a href={c.hrefOf("warm")} onClick={(ev) => (ev.preventDefault(), c.openPage("warm"))}>{plural(e.people.length, "person", "people")}</a>} sub="On file there" />
             ) : (
-              <Two t={<button type="button" className="tp-flink" onClick={() => c.openCompany(i.c.id, e.id)}>{plural(e.people.length, "way")} in</button>} sub="The people on file there" />
+              <Two t={<button type="button" className="tp-flink" onClick={() => c.openCompany(i.c.id, e.id)}>{plural(e.people.length, "person", "people")}</button>} sub="On file there" />
             )
           ) : (
             <Two t="None yet" sub={v.ok ? "Add who hired you" : "Opens when confirmed"} tone="muted" />
@@ -449,7 +449,7 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
               <strong className="sp-note-big">Add the seats you have held</strong>
               {step ? `${step}. ` : ""}
               {guesses.length
-                ? `Merlin found ${plural(guesses.length, "seat")} that may be yours: companies your calendar shows you met with for months. Confirm the ones that were, in one tap. Each earns credits and opens ways in.`
+                ? `Merlin found ${plural(guesses.length, "past role")} that may be yours, from your calendar. Confirm them to earn credits.`
                 : me.foundSeats?.length || me.seatAsk
                   ? null
                   : "Merlin has no guesses for you yet."}

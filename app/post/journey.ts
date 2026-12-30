@@ -30,6 +30,7 @@
  * "a fractional you trust"), a seat you held (never "Add one thing you know"), and a note to "a
  * company you want as a client".
  */
+import { introsAt } from "@/lib/paths/tieWords";
 import { CONTACT_SAY } from "@/lib/priceWords";
 import type { Me } from "@/lib/tableTypes";
 import { REFERRAL_BONUS } from "@/lib/tableFields";
@@ -169,10 +170,9 @@ function netResult(st: NonNullable<Me["started"]>, live: JourneyLive): string {
   const fileLine = files.length ? `${andList(files)[0].toUpperCase()}${andList(files).slice(1)}.` : "";
   if (n.google) return [googleAddedWords(n.google), fileLine].filter(Boolean).join(" ");
   // Google is in but its counts aren't read yet: no other count stands in for them.
-  const warm = !st.google && (n.warm ?? 0) > 0 ? many(n.warm!, "way in", "ways in") : null;
-  if (!files.length) return warm ? `${warm[0].toUpperCase()}${warm.slice(1)} into companies that fit you.` : "Merlin now shows who you know at companies that fit you, and who can introduce you.";
-  const line = andList(warm ? [...files, warm] : files);
-  return `${line[0].toUpperCase()}${line.slice(1)}.`;
+  const warm = !st.google && (n.warm ?? 0) > 0 ? introsAt({ n: n.warm! }) : null;
+  if (!files.length) return warm ? `${warm}.` : "Merlin now shows who you know at companies that fit you, and who can introduce you.";
+  return [fileLine, warm ? `${warm}.` : ""].filter(Boolean).join(" ");
 }
 
 /** Steps done on this device (the invite message sent from the invite sheet). `nowMs`: for the wait on LinkedIn's file. */

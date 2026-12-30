@@ -412,7 +412,7 @@ export function ruleMiss(c: RuleCompany, prefs: SignalPrefs, today: string): str
   if (prefs.exclude.pipeline && c.stage && c.stage !== "reach") return "in your pipeline";
   if (prefs.exclude.hidden && c.hiddenByMember) return "hidden";
   if (!c.client && !BAND_OK[prefs.fit](c.band)) return "fit";
-  if (prefs.wayIn && c.ways <= 0) return "no way in";
+  if (prefs.wayIn && c.ways <= 0) return "you don't know anyone there";
   return null;
 }
 /** The day "Not now" lasts until: the last day any of the company's fresh signals stays fresh. */

@@ -333,7 +333,7 @@ export function RolesTable({ i, onTab }: { i: CoInfo; onTab: (t: TabKey) => void
   );
 }
 
-/** "Not your function": the open roles here are in another function than the member's, so the way in is a person. */
+/** "Not your function": the open roles here are in another function than the member's. */
 export function RolesNote({ i }: { i: CoInfo }) {
   const ui = useUi();
   const mine = ui.me.function;
@@ -343,7 +343,7 @@ export function RolesNote({ i }: { i: CoInfo }) {
   if (!fns.length || fns.includes(mine)) return null;
   return (
     <p className="co-note">
-      <strong>Not your function.</strong> The open {open.length === 1 ? "role is" : "roles are"} {fns.join(" and ")} and you are {mine}. No {mine} role is posted here, so your way in is a person, not a posting.
+      They&apos;re hiring in {fns.join(" and ")}, not {mine}. Talk to someone there first.
       {!i.c.hidden && " Know a fractional who fits? Refer it to a fractional, free for them."}
     </p>
   );

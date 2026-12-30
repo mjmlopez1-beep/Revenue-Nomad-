@@ -44,6 +44,6 @@ export function referOfferFor(o: OfferIn): ReferOffer | null {
     const need = hiring[0];
     return { kind: "outside", head: `${o.label} needs ${a(need)} ${need} leader, not ${a(o.myFn)} ${o.myFn} one`, line: `${a(need).replace(/^a/, "A")} ${need} fractional you know could take it.`, need };
   }
-  if (mine && !o.locked && !o.wayIn && !o.wayWait && o.holder) return { kind: "ask", head: `${o.label} has no way in yet`, line: `${o.holder} held a seat there.`, holder: o.holder };
+  if (mine && !o.locked && !o.wayIn && !o.wayWait && o.holder) return { kind: "ask", head: `You don't know anyone at ${o.label} yet`, line: `${o.holder} worked there.`, holder: o.holder };
   return null;
 }

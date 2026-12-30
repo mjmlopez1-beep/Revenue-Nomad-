@@ -181,7 +181,7 @@ function WaySheet({ id, name, route: rid, way, past, deal, due, onClose, onLost,
   useEffect(() => {
     if (!lost) return;
     if (onLost) return onLost();
-    toast(plan ? NOTE_LOST : "Your way in didn't load. Try again.", true);
+    toast(plan ? NOTE_LOST : "That didn't load. Try again.", true);
     onClose();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lost]);

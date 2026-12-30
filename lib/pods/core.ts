@@ -490,15 +490,15 @@ export function podCountSay(o: { size: number; room: number; max?: number }): st
 /** The same where there is room for the members alone (the rail): "1 member". */
 export const memberSay = (n: number) => count(n, "member", "members");
 /**
- * Who has a way into a company, to the member reading: "You have a way in", "1 pod-mate has a way in", "You and 2
- * pod-mates have a way in". The reader is never one of their own pod-mates.
+ * Who is connected to a company, to the member reading: "You're connected", "1 pod-mate is connected", "You and 2
+ * pod-mates are connected". The reader is never one of their own pod-mates.
  */
 export function wayInSay(ties: readonly { mate: string; level?: PodLevel }[], me: string): string {
   const ids = new Set(ties.filter((t) => t.level !== "none").map((t) => t.mate));
   const you = ids.delete(me);
   const n = ids.size;
-  if (you) return n ? `You and ${n} ${plural(n, "pod-mate", "pod-mates")} have a way in` : "You have a way in";
-  return `${n} ${plural(n, "pod-mate has", "pod-mates have")} a way in`;
+  if (you) return n ? `You and ${n} ${plural(n, "pod-mate", "pod-mates")} are connected` : "You're connected";
+  return `${n} ${plural(n, "pod-mate is", "pod-mates are")} connected`;
 }
 export const shareOf = (st: PodStore | undefined, id: string): ShareSettings => ({ ...SHARE_DEFAULT, ...(st?.share?.[id] ?? {}) });
 

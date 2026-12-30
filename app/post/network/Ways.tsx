@@ -21,6 +21,7 @@
  * note opened in Gmail, Follow, the usual unlock). A locked company is said by its facts and opens
  * with the usual unlock. Animation is CSS only (ways.css), still with reduced motion.
  */
+import { WITH_CONNECTIONS } from "@/lib/paths/tieWords";
 import { askSent } from "../pipelineStore";
 import { STRENGTH_WORD } from "@/lib/radar/types";
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
@@ -496,7 +497,7 @@ export function WayInBody({
 }) {
   const ui = useUi();
   const name = v.name ?? "this company";
-  const back = onBack ? { label: "Where you can get in", onClick: onBack } : undefined;
+  const back = onBack ? { label: WITH_CONNECTIONS, onClick: onBack } : undefined;
   const chips = (
     <div className="wy-chips">
       {v.decider ? <Chip>{v.decider}</Chip> : null}
@@ -519,7 +520,7 @@ export function WayInBody({
               </span>
               <span className="wy-step-t">Open this company to see your routes</span>
               <div className="wy-step-more">
-                <span className="wy-step-detail">Opening it shows its name, who decides and the people who can get you in. Nothing is spent until you press Unlock.</span>
+                <span className="wy-step-detail">See the company&apos;s name, the decision maker and who can introduce you.</span>
                 <div className="wy-step-acts">
                   <UnlockCompany id={v.id} rate={false} roles={!!v.openRole} />
                 </div>
@@ -539,10 +540,9 @@ export function WayInBody({
         {chips}
         <EmptyState
           spot="noResults"
-          title="No way in yet"
+          title="You don't know anyone there yet"
           action={{ label: v.following ? "Following" : `Follow ${name} for new routes`, onClick: () => void ui.act({ type: "follow", companyId: v.id, on: true } as never) }}
         >
-          Nobody you know leads there yet.{" "}
           <button type="button" className="btn btn-sm btn-ghost" onClick={() => ui.openPage("network")}>
             Connect your network
           </button>{" "}
@@ -762,7 +762,7 @@ function GetInMap({ rows, focus, onFocus, onOpen }: { rows: GetInRow[]; focus: s
         <span>How likely they hire soon</span>
       </span>
       <div className="gi-plot-main">
-        <svg className="gi-svg" viewBox={`0 0 ${W} ${H}`} role="group" aria-label="Companies by your best way in and how likely they hire soon">
+        <svg className="gi-svg" viewBox={`0 0 ${W} ${H}`} role="group" aria-label="Companies by who you know and how likely they are to hire soon">
           <rect x={0} y={0} width={W / 2} height={H / 2} className="gi-q gi-q-find" />
           <rect x={W / 2} y={0} width={W / 2} height={H / 2} className="gi-q gi-q-go" />
           <rect x={0} y={H / 2} width={W / 2} height={H / 2} className="gi-q gi-q-watch" />
@@ -949,8 +949,8 @@ export function GetInBody({ view, infos, phone, openCompany }: { view: GetInView
   return (
     <div className="wy" data-getin>
       <PageHead
-        title="Where you can get in"
-        lead={`The companies that fit your profile, placed by how good your best way in is and how likely they are to hire a fractional ${view.fn ?? "leader"} soon.`}
+        title={WITH_CONNECTIONS}
+        lead={`Companies that fit you, by who you know and how likely they are to hire a fractional ${view.fn ?? "leader"} soon.`}
         art={phone ? undefined : <Prop name="trailWinding" height={72} on="bg" />}
       />
       <div className="gi-filters" role="group" aria-label="Which companies">
@@ -960,13 +960,13 @@ export function GetInBody({ view, infos, phone, openCompany }: { view: GetInView
       </div>
       {view.layers && view.layers.paths > 0 && (
         <p className="gi-warm" data-warm-paths={view.layers.paths}>
-          <b className="num">{view.layers.paths.toLocaleString("en-US")}</b> {view.layers.paths === 1 ? "way in" : "ways in"}
+          <b className="num">{view.layers.paths.toLocaleString("en-US")}</b> {view.layers.paths === 1 ? "company through your connections" : "companies through your connections"}
           {layerLine(view.layers) ? <span className="nw-muted"> · {layerLine(view.layers)}</span> : null}
         </p>
       )}
-      {lockedWaysWords(view.lockedWays ?? 0) && (
+      {lockedWaysWords(view.lockedWays ?? 0, view.lockedTouch) && (
         <p className="nw-muted gi-locked" role="note">
-          {lockedWaysWords(view.lockedWays ?? 0)} Each one names its company and the person once it is open.
+          {lockedWaysWords(view.lockedWays ?? 0, view.lockedTouch)} Each one names its company and the person once it is open.
         </p>
       )}
       {!view.rows.length ? (
@@ -1038,7 +1038,7 @@ export function GetInPage({ infos, phone, openCompany }: { infos: CoInfo[]; phon
           Check your connection and try again.
         </EmptyState>
       ) : g.off ? (
-        <EmptyState spot="noResults" title="Where you can get in isn't on yet">
+        <EmptyState spot="noResults" title="This page isn't available yet">
           It comes with Your network.
         </EmptyState>
       ) : (

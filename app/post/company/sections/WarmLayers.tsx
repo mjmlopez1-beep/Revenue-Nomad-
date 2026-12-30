@@ -66,8 +66,8 @@ export function WarmLayers({ i }: { i: CoInfo }) {
           <li className="wl-row" data-layer-row="1">
             <span className="wl-dot l1" aria-hidden />
             <span className="wl-t">
-              <b>{v.know === 1 ? "You know 1 person here" : `You know ${v.know.toLocaleString("en-US")} people here`}</b>
-              <span>{LAYER_SAY[1].head}. Each is listed in the ways in below.</span>
+              <b>{v.know === 1 ? "You have 1 connection here" : `You have ${v.know.toLocaleString("en-US")} connections here`}</b>
+              <span>{LAYER_SAY[1].head}. See each one below.</span>
             </span>
           </li>
         )}

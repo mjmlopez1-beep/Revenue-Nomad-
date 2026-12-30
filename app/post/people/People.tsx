@@ -1,5 +1,6 @@
 "use client";
 
+import { peopleThere } from "@/lib/paths/tieWords";
 import { CreditButton } from "../CreditButton";
 import { dealOf, pastTarget } from "../ui3/dealState";
 import { NextStepSheet } from "../ui3/NextStep";
@@ -347,8 +348,8 @@ export function PeoplePage() {
     if (w && !r.i.c.hidden)
       return (
         <button type="button" className="ppl-link" onClick={(e) => (e.stopPropagation(), openWay(r.i.c.id))}>
-          <span>{w === 1 ? "1 way in" : `${n(w)} ways in`}</span>
-          <span className="tp-stack-sub">Through contacts and connections</span>
+          <span>{peopleThere({ n: w, touch: paths?.counts[r.i.c.id]?.ask })}</span>
+          <span className="tp-stack-sub">See who</span>
         </button>
       );
     return (

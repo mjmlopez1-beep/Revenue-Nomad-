@@ -175,7 +175,7 @@ export function MovesSection({
         <h2 className="hm-h2" id="mv-h">
           {loading && !n ? "Your moves today" : movesTitle(n)}
         </h2>
-        {n > 0 && <span className="mv-head-s">{fn ? `Companies likely to hire a fractional ${fn} leader, and your best way in to each` : "Companies likely to hire you next, and your best way in to each"}</span>}
+        {n > 0 && <span className="mv-head-s">{fn ? `Companies likely to hire a fractional ${fn} leader, and who to ask` : "Companies likely to hire you next, and who to ask"}</span>}
         <span className="mv-sp" />
         {dayN > 0 && <span className="mv-all mv-all-top">{all}</span>}
       </div>
@@ -645,7 +645,7 @@ function WayIn({ m, companyId }: { m: Move; companyId: string }) {
   return (
     <>
       <span className="mv-label">Your warm path</span>
-      <p className="mv-who-x mv-none-t">No warm path yet</p>
+      <p className="mv-who-x mv-none-t">No intro yet</p>
       {m.hidden ? (
         <p className="mv-who-line mv-quiet">Open the company to see the decision maker.</p>
       ) : (

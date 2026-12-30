@@ -102,7 +102,7 @@ function Tags({ kind, outside, ways }: { kind?: HistoryCard["kind"] | "worked-wi
   const label = kind === "people-move" || kind === "worked-with" ? HISTORY_TAB["people-move"] : kind ? HISTORY_TAB.investor : null;
   return (
     <div className="hs-tags">
-      {ways && ways > 1 ? <span className="hs-tag hs-tag-ways">{ways} ways in</span> : null}
+      {ways && ways > 1 ? <span className="hs-tag hs-tag-ways">Connected {ways} ways</span> : null}
       {label && <span className={`hs-tag ${label === HISTORY_TAB.investor ? "hs-tag-inv" : "hs-tag-person"}`}>{label}</span>}
       {outside && <span className="hs-tag hs-tag-out">{OUTSIDE}</span>}
     </div>

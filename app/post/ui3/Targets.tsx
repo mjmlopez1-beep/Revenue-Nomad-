@@ -75,7 +75,7 @@ const Workbench = onDemand((loading) => dynamic(() => import("../shell/workbench
 import { countedFn, hiringLine } from "@/lib/countRules";
 import { QF_WORDS, hasWayIn, idealTileWords, targetsScoped, targetsWords, type QF, type TabK, type Tile } from "./targetsModel";
 import { SendRetry } from "../send/SendRetry";
-import { YOUR_CONNECTIONS } from "@/lib/paths/tieWords";
+import { YOUR_CONNECTIONS, peopleThere } from "@/lib/paths/tieWords";
 // The labels and icons; the server counts and applies the same tests (targetsModel.ts QF_TESTS, checked to agree).
 const QFS: { k: QF; l: string; ic: IconName; f: (r: TRow) => boolean }[] = [
   // The same fit as the page's headline count ("54 companies match most of your ideal client"): one definition
@@ -642,7 +642,7 @@ export function TRowView({ r, cols, radar, fn, onPipe, onHide, busy, opened, fla
           </PersonBtn>
           <button type="button" className="m-intro-t" onClick={() => (setWarmFocus(i.c.id), c.openPage("warm"))}>
             <b>{warm.direct ? <>Write to <em>{person.name.split(" ")[0]}</em> yourself</> : <>1 intro via <em>{person.name.split(" ")[0]}</em></>}</b>
-            <small>{person.sub ?? warm.wayType ?? warm.way ?? "A way in"}</small>
+            <small>{person.sub ?? warm.wayType ?? warm.way ?? "Someone to ask"}</small>
           </button>
         </span>
       ) : warm ? (
@@ -650,7 +650,7 @@ export function TRowView({ r, cols, radar, fn, onPipe, onHide, busy, opened, fla
           <Av name="" s={36} hid />
           <span>
             <b>{warm.via}</b>
-            <small>{warm.wayType ?? warm.way ?? "A way in"}</small>
+            <small>{warm.wayType ?? warm.way ?? "Someone to ask"}</small>
           </span>
         </button>
       ) : r.lockedWay ? (
@@ -659,8 +659,8 @@ export function TRowView({ r, cols, radar, fn, onPipe, onHide, busy, opened, fla
             <Ic n="route" />
           </span>
           <span>
-            <b>A way in waits here</b>
-            <small>A contact or connection. Open the company to see who</small>
+            <b>You have a connection here</b>
+            <small>Unlock the company to see who</small>
           </span>
         </button>
       ) : r.ways?.n ? (
@@ -669,8 +669,8 @@ export function TRowView({ r, cols, radar, fn, onPipe, onHide, busy, opened, fla
             <Ic n="route" />
           </span>
           <span>
-            <b>{plural(r.ways.n, "way")} in</b>
-            <small>{r.ways.first ? "Through your contacts and connections" : "Through people they know"}</small>
+            <b>{peopleThere({ n: r.ways.n, touch: r.ways.ask })}</b>
+            <small>{r.ways.first ? "They work or worked there" : "They know someone there"}</small>
           </span>
         </button>
       ) : decider && deciderRef ? (
@@ -760,7 +760,7 @@ export function TRowView({ r, cols, radar, fn, onPipe, onHide, busy, opened, fla
             { icon: "team" as const, label: "Refer it to a fractional", sub: "Not your fit?", onClick: () => setSheet("refer") },
             { icon: "building", label: "Open company", sub: i.c.hidden ? "Locked company" : "Fit, need, who you know", onClick: open },
             { icon: "eye", label: i.c.following ? "Watching" : "Watch", sub: i.c.following ? "Stop watching it" : "Tell me when it moves", onClick: () => void acts.follow(i.c.id, !i.c.following) },
-            { icon: "route", label: "Find my warmest introduction", sub: warm || r.ways?.n ? "See the path in" : "No warm path yet", disabled: !warm && !r.ways?.n, onClick: () => (setWarmFocus(i.c.id), c.openPage("warm")) },
+            { icon: "route", label: "Find my warmest introduction", sub: warm || r.ways?.n ? "See who to ask" : "No intro yet", disabled: !warm && !r.ways?.n, onClick: () => (setWarmFocus(i.c.id), c.openPage("warm")) },
             { icon: "hide", label: "Hide", sub: "Leave it out of these lists", onClick: onHide },
           ]}
         />

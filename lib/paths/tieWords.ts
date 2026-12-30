@@ -31,9 +31,9 @@ export const tiesAtTargets = (c: TieCount): string => tiesAt(c).replace(/ (?:com
  * Where introductions count too: "People you know can introduce you at 3 companies". With a connection never in touch among
  * them it is "Your connections lead to 3 companies": the connection may work somewhere else, so never "at".
  */
-export const introsAt = (c: TieCount, tail = ""): string => {
+export const introsAt = (c: TieCount, tail = "", kind = ""): string => {
   const k = whole(c.n);
-  return allInTouch(c) ? `${k === 1 ? "Someone" : "People"} you know can introduce you at ${cos(k)}${tail}` : `Your connections lead to ${cos(k)}${tail}`;
+  return allInTouch(c) ? `${k === 1 ? "Someone" : "People"} you know can introduce you at ${cos(k, kind)}${tail}` : `Your connections lead to ${cos(k, kind)}${tail}`;
 };
 /** One company, each person counted once: "3 people to ask" or "3 connections"; with its name, "3 people to ask at Acme" or "3 connections to Acme". */
 export const peopleThere = (c: TieCount, at?: string): string => {

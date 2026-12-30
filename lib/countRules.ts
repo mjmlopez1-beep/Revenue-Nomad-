@@ -58,6 +58,9 @@ export interface WarmCount {
   open: number;
   /** Of those, the ones at companies still locked for the member. */
   locked: number;
+  /** Of `companies` and of `locked`, those reached through someone the member has been in touch with (lib/paths/tieWords.ts). */
+  touch?: number;
+  lockedTouch?: number;
   /** Every company Every way in lists: the ones that fit the member, warm or cold, and the ones with a warm path. */
   fitting: number;
 }
@@ -226,7 +229,7 @@ export function fileLine(kind: "linkedin" | "csv", rows: number, atMerlin: numbe
  * said "689 fit" beside Targets' "302 match all").
  */
 export const everyWayWords = (fitting: number) => fitting === 1 ? "See the company on your map" : `See all ${n(fitting)} companies on your map`;
-export const warmLine = (k: number) => `${n(k)} ${k === 1 ? "company" : "companies"} with a way in`;
+export const warmLine = (k: number) => `${n(k)} ${k === 1 ? "company" : "companies"} through your connections`;
 /**
  * The words for each fit concept, one set each, so two different numbers never carry the same words (data audit
  * 2026-12-12: "companies fit you" read 302, 2,341, 689 and 6,134):

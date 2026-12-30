@@ -23,6 +23,7 @@
  */
 import type { FitBand } from "../idealClient";
 import type { PeopleCount, WarmCount } from "../countRules";
+import { introsAt } from "./tieWords";
 import { LINKEDIN } from "../externalSteps";
 import type { NetSource, Warmth } from "../google/types";
 import type { IntroPlanView } from "./intro";
@@ -204,7 +205,7 @@ export function warmCounts(rows: readonly (Pick<WarmRow, "zone" | "ball" | "list
 
 /** How many locked companies with a held way in Warm Paths names (WarmView.lockedAt). */
 export const LOCKED_AT_MAX = 25;
-export const lockedWaysWords = (n: number) => (n > 0 ? `You have a way in at ${n} locked ${n === 1 ? "company" : "companies"} through your contacts and connections. Open ${n === 1 ? "it" : "them"} to see who.` : null);
+export const lockedWaysWords = (n: number, touch?: number) => (n > 0 ? `${introsAt({ n, touch }, "", "locked ")}. Unlock ${n === 1 ? "it" : "one"} to see who.` : null);
 
 /**
  * The kinds of way in, strongest first.
@@ -311,6 +312,8 @@ export interface PathsView {
   people: IntroPlanView[];
   /** Locked companies where ways in from the member's own files are held back until they open them (fromFile): a count only, never which. */
   lockedWays: number;
+  /** Of them, where it is through someone the member has been in touch with (tieWords.ts). */
+  lockedTouch?: number;
   /** Companies where someone the member knows works today, open and locked together: "You know people at 3 companies." A count only. */
   knowAt?: number;
   /** Of knowAt, where it is someone they have been in touch with (tieWords.ts tiesAt). */
@@ -473,10 +476,10 @@ export interface CompanyLayerView {
 
 /** "You have 2 LinkedIn connections there." The ones the member has not been in touch with. Null with none. */
 export const untouchedWords = (n: number): string | null => (n > 0 ? `You have ${n} LinkedIn ${n === 1 ? "connection" : "connections"} there.` : null);
-/** "2 ways in": a count with LinkedIn connections never in touch in it never says "people you know" (Crystal Ball's chip, Smart ways in). */
-export const waysInWords = (n: number) => `${n} ${n === 1 ? "way" : "ways"} in`;
-/** "2 ways in through people you know": only of ways through someone the member has been in touch with (lib/paths/ways.ts waysTally `known`). */
-export const waysWords = (n: number) => `${n} ${n === 1 ? "way" : "ways"} in through people you know`;
+/** "2 connections": a count with LinkedIn connections never in touch in it never says "people you know" (Crystal Ball's chip, Smart ways in). */
+export const waysInWords = (n: number) => `${n} ${n === 1 ? "connection" : "connections"}`;
+/** "2 people to ask": only of ways through someone the member has been in touch with (lib/paths/ways.ts waysTally `known`). */
+export const waysWords = (n: number) => `${n} ${n === 1 ? "person" : "people"} to ask`;
 
 /**
  * What Merlin says after a names-only Connections.csv goes in (signed-in pages only; the public
@@ -745,6 +748,8 @@ export interface GetInView {
   profile: number;
   /** Locked companies whose ways in from the member's own files wait until they open them (fromFile): a count only. */
   lockedWays?: number;
+  /** Of them, where it is through someone the member has been in touch with (tieWords.ts). */
+  lockedTouch?: number;
   /** The zones over every company that fits (counts above are the dots on the map). */
   countsAll?: Record<Zone, number>;
   /** Warm paths, the one number with its layers (lib/paths/layers.ts): five counts, nothing else. */
@@ -895,6 +900,8 @@ export interface WarmView {
   directory: number;
   /** Locked companies whose ways in from the member's own files wait until opened: a count only. */
   lockedWays: number;
+  /** Of them, where it is through someone the member has been in touch with (tieWords.ts). */
+  lockedTouch?: number;
   /**
    * The public ids of the locked companies the warm-path count holds (WarmCount.locked: those held from the member's own
    * files first; at most LOCKED_AT_MAX), so the page can say which, the way a locked company is described

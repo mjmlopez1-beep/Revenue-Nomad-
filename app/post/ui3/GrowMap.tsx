@@ -51,7 +51,7 @@ import { CompanyLogo } from "../../ui/shared";
 import { initialsOf } from "./model";
 import { useDialog } from "./work/parts";
 import { Failed, Loading } from "../states";
-import { WITH_CONNECTIONS } from "@/lib/paths/tieWords";
+import { WITH_CONNECTIONS, introsAt, peopleThere } from "@/lib/paths/tieWords";
 import "./grow.css";
 
 const LAYERS: WarmLayer[] = [2, 1, 3];
@@ -363,7 +363,7 @@ export function GrowMap({ read, who, onDraft, onConnect, onEvery, every }: { rea
             </>
           ) : (
             <p className="gw-note" data-held>
-              {k.paths === 1 ? "Your way in is at a company you haven't opened yet." : `Your ${n(k.paths)} ways in are at companies you haven't opened yet.`}
+              {`${introsAt({ n: k.paths, touch: k.touch }, "", "locked ")}.`}
             </p>
           )}
           {m.partial && (
@@ -693,7 +693,7 @@ function CoRow({ co, line, onOpen }: { co: MapCo; line?: string; onOpen: () => v
         <span>
           {co.locked ? "Locked. " : ""}
           {line ?? LAYER_WORDS[co.layer]}
-          {co.ways > 1 ? ` · ${co.ways} ways in` : ""}
+          {co.ways > 1 ? ` · ${peopleThere({ n: co.ways, touch: co.ask })}` : ""}
           {co.target ? " · On your target list" : ""}
         </span>
       </span>

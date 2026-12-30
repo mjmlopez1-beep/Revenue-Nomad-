@@ -60,7 +60,7 @@ import { ownOf } from "../ownKeys";
 import { forgetKnown } from "../notify/knownForget";
 
 export { pathsOn, shownName, linkMatch };
-const OFF = "Ways in aren't on for Merlin yet.";
+const OFF = "Warm Paths isn't available yet.";
 
 const DAY = 86_400_000;
 const SIGNED_OUT = "You're signed out. Sign in again.";
@@ -1181,6 +1181,7 @@ export async function pathsView(token: string | null, nowMs = Date.now()): Promi
     counts,
     people: introPlansOf(seed, s, m, f, nowMs),
     lockedWays: f.lockedWays.size,
+    lockedTouch: f.lockedTouch.size,
     knowAt: hereAt(f, false).size,
     knowTouch: hereAt(f, true).size,
     // The one warm-paths number, in layers: the same the map, Home's tile, the weekly email and the bell show.
@@ -1253,9 +1254,9 @@ export async function accountPathsLine(member: Member, nowMs = Date.now()): Prom
   const { warmOf, warmReady } = await import("./ways");
   const wc = (connFast() ? await warmReady(seed, s, member, nowMs) : warmOf(seed, s, member, nowMs)).warmCount;
   if (!wc || !wc.companies) return {};
-  const head = `${warmLine(wc.companies)} through your contacts, connections or a fellow fractional, the count Warm Paths shows.`;
+  const head = `${warmLine(wc.companies)} and fellow fractionals, the count Warm Paths shows.`;
   const open = wc.open ? `${wc.open.toLocaleString("en-US")} of them ${wc.open === 1 ? "is a company" : "are companies"} you can see: Warm Paths in Merlin lists them with who to ask.` : "";
-  return { smart_ways_in: [head, open, lockedWaysWords(wc.locked)].filter(Boolean).join(" ") };
+  return { smart_ways_in: [head, open, lockedWaysWords(wc.locked, wc.lockedTouch)].filter(Boolean).join(" ") };
 }
 
 /* ---------- People I know (the People page, the person bubble) ---------- */

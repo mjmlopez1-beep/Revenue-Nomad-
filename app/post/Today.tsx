@@ -230,7 +230,7 @@ export function LeadCard({ i, row, me, onOpen, title = "Your best lead today" }:
           <p className="td-warm">
             {seat ? (
               <>
-                <IconLock size={12} /> The fractional who held their {seatFn ?? "last"} seat is on file: your warm way in.
+                <IconLock size={12} /> Merlin knows the fractional who had this role. Ask them who decides.
               </>
             ) : (
               "No seat holder on file yet. Open it to see what Merlin has."
