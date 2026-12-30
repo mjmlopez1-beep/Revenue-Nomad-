@@ -24,7 +24,7 @@
 import type { CompanyRec, EngagementRec } from "./tableTypes";
 import type { RadarRow } from "./radar/types";
 import { readDraft, readOf, type ReadDraft } from "./read/theRead";
-import { openOnFile, openRoleNow } from "./openNow";
+import { isNews, openOnFile, openRoleNow } from "./openNow";
 import { forWhom, isRecruiterTitle, type ForWhom } from "./oppKind";
 import { seatCount } from "./evidence/seatCount";
 import { closestCases } from "./evidence/closest";
@@ -411,9 +411,9 @@ export function companyStory(c: CompanyRec, row: RadarRow | null | undefined, fn
   // Crystal Ball's row: a leader gone from their own site, growth, sales roles posted. Dated ones only, recent only.
   const sigs = row?.sigs ?? (row?.kinds ?? []).map((k, i) => ({ kind: k, line: row?.lines[i] ?? "", at: undefined as string | undefined }));
   for (const g of sigs) {
+    // With no day on file nobody knows that it is news, so no note opens with it.
     const at = g.at ?? null;
-    const ago = at ? nowIdx - (monthIdx(at) ?? nowIdx) : null;
-    if (ago !== null && ago > 12) continue;
+    if (!isNews(at, nowMs)) continue;
     if (g.kind === "departure") {
       const m = /lists an? (.+?) leader/i.exec(g.line);
       const f = fnOk(m?.[1] ?? null);
@@ -427,8 +427,7 @@ export function companyStory(c: CompanyRec, row: RadarRow | null | undefined, fn
     }
   }
   const raise = c.funding?.last ?? null;
-  const rIdx = monthIdx(raise);
-  if (raise && rIdx !== null && nowIdx - rIdx <= 12 && nowIdx >= rIdx) out.push({ id: "t:funding", kind: "funding", fn: null, day: raise.slice(0, 7), from_label: "A raise on file", field: "company.funding" });
+  if (raise && isNews(raise, nowMs)) out.push({ id: "t:funding", kind: "funding", fn: null, day: raise.slice(0, 7), from_label: "A raise on file", field: "company.funding" });
   // How they bought before: a seat in the member's function with hours, else the newest seat with hours.
   const withHours = engs.filter((e) => !isOpen(e) && hoursWords(cellV(e.cells.hours)));
   const sh = withHours.find((e) => fn && cellV(e.cells.function) === fn) ?? withHours.sort((x, y) => (cellV(y.cells.start) ?? "").localeCompare(cellV(x.cells.start) ?? ""))[0] ?? null;

@@ -84,6 +84,9 @@ rate, a holder, a past hire's year or function, a member-reported role, or a con
    from a page is asked about ("Is someone leading sales for you right now?"), never stated.
    Never "came up for me", "I came across", "I noticed", or anything that sounds like watching them.
    Never Merlin or a data source.
+   It must still be true on the day the note is written: a role that is open by the one rule (lib/openNow.ts openRoleNow),
+   and a raise, a leader gone, growth or sales hiring no older than FUNDING_NEW_DAYS (`isNews`), with its day on file.
+   Otherwise the note gives no reason.
 2. **Why me.** Who the member is and their closest true proof in one sentence: "I'm a fractional sales leader, and I've
    worked with SaaS companies your size." Or a result from the Evidence Bank, with the client's name only where the
    member shows it. "Companies" takes two of them. Work in another function is named. Never the word "seat".

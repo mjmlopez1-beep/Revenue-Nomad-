@@ -40,6 +40,7 @@ import {
 } from "../lib/outreachStory";
 import { historyLines, type WarmTie } from "../lib/warmNote";
 import { FUNCTIONS } from "../lib/tableFields";
+import { FUNDING_NEW_DAYS } from "../lib/funding/types";
 import { draftNote, introTie, noteFacts, type NoteFacts } from "../lib/moveNote";
 import { personNoteMove, type PersonNoteIn } from "../lib/moves";
 import { draftFollowUp } from "../lib/pipelineNote";
@@ -277,6 +278,37 @@ for (const { label, i } of ins) {
   check("companyStory: nothing older than three years", !kinds.includes("pastHire:Finance"), kinds);
   check("companyStory: a raise older than a year is not 'now'", !kinds.includes("funding:"), kinds);
   check("companyStory: the posting's own day only", sc.triggers.find((t) => t.kind === "role")?.day === "2026-11-20", sc.triggers);
+}
+
+/* ---------- the opening line is still true on the day the note is written (Dec 30, 2026) ---------- */
+
+{
+  const v = (x: string) => ({ s: "value", v: x });
+  const ago = (n: number) => new Date(NOW - n * 86_400_000).toISOString().slice(0, 10);
+  const role = (over: object = {}) => ({ id: "e1", source: "Demand scan", opened: ago(20), posted: ago(20), cells: { function: v("Sales"), role: v("Fractional CRO"), status: v("Open role") }, ...over });
+  const rec = (over: object) => ({ name: "Alderbrook Labs", hidden: false, region: "US", funding: null, cells: { industry: v("SaaS"), employees: v("51-200"), revenue: v("$5M-$20M"), hq: v("US") }, engagements: [], ...over }) as unknown as CompanyRec;
+  const sig = (kind: string, line: string, at?: string) => ({ id: "c", kinds: [kind], lines: [line], sigs: [{ kind, line, ...(at ? { at } : {}) }] }) as never;
+  const first = (c: CompanyRec, row: never | null = null, nowMs = NOW) => {
+    const r = storyNote({ company: companyStory(c, row, "Sales", nowMs), me: me(seatsOnly), to: { name: "Marcus Bell", title: "CEO" }, nowMs });
+    return r.ok ? r.stories.map((x) => allText(x.lines)).join(" | ") : "";
+  };
+  const NONE = "I'm a fractional VP Sales, and I've worked with a SaaS company your size. Would part-time help with pipeline or forecasting be useful right now?";
+  const LEFT = "Their team page no longer lists a Sales leader";
+  const GREW = "The team grew from 80 to 140 people";
+  const NEWS: [string, string][] = [["a raise", "Congrats on your raise"], ["a leader gone", "Is someone leading sales"], ["growth", "I saw your team went from 80 to 140"], ["sales hiring", "I saw you're hiring 3 full-time salespeople"]];
+  const at = (what: string, day: string | undefined): string =>
+    what === "a raise" ? first(rec({ funding: { last: day } })) : first(rec({}), what === "a leader gone" ? sig("departure", LEFT, day) : what === "growth" ? sig("headcount", GREW, day) : sig("sales-build", "They posted 3 full-time sales roles", day));
+  check("an open role opens the note", first(rec({ engagements: [role()] })).startsWith("I saw you're looking for a fractional CRO."), first(rec({ engagements: [role()] })));
+  for (const [what, over] of [["closed since", { closed: ago(1) }], ["gone from its board at the last scan", { unseen: true }], ["listed over 180 days ago", { opened: ago(200), posted: ago(200) }]] as [string, object][])
+    check(`a role ${what}: the note with no reason`, first(rec({ engagements: [role(over)] })).startsWith(NONE), first(rec({ engagements: [role(over)] })));
+  for (const [what, opens] of NEWS) {
+    check(`${what} ${FUNDING_NEW_DAYS} days ago is still news`, at(what, ago(FUNDING_NEW_DAYS)).startsWith(opens), at(what, ago(FUNDING_NEW_DAYS)));
+    check(`${what} ${FUNDING_NEW_DAYS + 1} days ago: the note with no reason`, at(what, ago(FUNDING_NEW_DAYS + 1)).startsWith(NONE), at(what, ago(FUNDING_NEW_DAYS + 1)));
+    check(`${what} with no day on file: the note with no reason`, at(what, undefined).startsWith(NONE), at(what, undefined));
+  }
+  // The same record, opened again later: written from what is true then.
+  const kept = rec({ funding: { last: ago(80) } });
+  check("the same page two weeks later says it no more", first(kept).startsWith("Congrats") && first(kept, null, NOW + 14 * 86_400_000).startsWith(NONE), first(kept, null, NOW + 14 * 86_400_000));
 }
 
 /* ---------- follow-ups ---------- */
