@@ -73,6 +73,8 @@ export interface Payer {
   id: string;
   name: string;
   site?: string;
+  /** As a client's. It never leaves the server. */
+  made?: string;
 }
 /**
  * What a client paid in a month, as the member's own Claude or ChatGPT sent it (lib/moneyHeard.ts). In no number until the member
@@ -96,6 +98,8 @@ export interface BookClient {
   name: string;
   /** Internal ids: they never leave the server. */
   companyId?: string;
+  /** The company the member's own tap here put on Merlin: theirs to open on any plan, and to name again when the name was wrong. */
+  made?: string;
   seatId?: string;
   /** The deal it was won with (PipelineEntry.id). */
   dealId?: string;
@@ -236,7 +240,7 @@ export interface TermInput {
 /* ---------- what a page is worked out from ---------- */
 
 /** A client as the browser has it: nothing internal, and its company by public id. */
-export interface SourceClient extends Omit<BookClient, "companyId" | "seatId"> {
+export interface SourceClient extends Omit<BookClient, "companyId" | "seatId" | "made"> {
   /** The company's public id on Merlin, for its page and logo. */
   company?: string;
 }
@@ -315,7 +319,8 @@ export type MoneyOp =
   /** Another agreement: in place of what they pay by the month, from the month it starts, or on top of it with `extra`. */
   | { op: "addTerm"; client: string; set: TermInput; extra?: boolean }
   | { op: "dropTerm"; client: string; term: string }
-  | { op: "rename"; client: string; name?: string; site?: string }
+  /** "Change company", or its website alone. `company`: the public id of one that was picked. */
+  | { op: "rename"; client: string; name?: string; site?: string; company?: string }
   /** Off the list, money and all. The answer has `undo`. */
   | { op: "removeClient"; client: string }
   /**
