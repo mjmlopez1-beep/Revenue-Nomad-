@@ -29,7 +29,7 @@ async function run(ms: number) {
 }
 type Say = () => Response | Error;
 function page(answer: Say) {
-  const x = { hidden: false, tapped: false, asks: [] as number[], posts: 0, show: () => {}, answer, f: null as unknown as ReturnType<typeof G.guardFetch> };
+  const x = { back: () => {}, hidden: false, tapped: false, asks: [] as number[], posts: 0, show: () => {}, answer, f: null as unknown as ReturnType<typeof G.guardFetch> };
   const base = (async (_u: string, i?: RequestInit) => {
     if ((i?.method ?? "GET") === "GET") x.asks.push(t);
     else x.posts++;
@@ -37,7 +37,7 @@ function page(answer: Say) {
     if (r instanceof Error) throw r;
     return r;
   }) as never;
-  x.f = G.guardFetch(base, { now: () => t, hidden: () => x.hidden, userAsked: () => x.tapped, whenVisible: () => new Promise<void>((r) => (x.show = () => ((x.hidden = false), r()))), origin: "https://merlin.example" });
+  x.f = G.guardFetch(base, { now: () => t, hidden: () => x.hidden, userAsked: () => x.tapped, whenBack: (go) => void (x.back = go), whenVisible: () => new Promise<void>((r) => (x.show = () => ((x.hidden = false), r()))), origin: "https://merlin.example" });
   return x;
 }
 const code = (s: number) => new Response("{}", { status: s });
@@ -76,6 +76,26 @@ for (const [name, away] of [["502", () => code(502)], ["504", () => code(504)], 
   }
   const most = Math.max(...[0, 1, 2, 3, 4, 5, 6].map((s) => first.filter((x) => Math.floor((x - 25_000) / 1000) === s).length));
   check("300 members don't come back in the same second", most < 180 && new Set(first.map(Math.round)).size > 200, { most });
+}
+
+{
+  let most = 0;
+  const told: number[] = [];
+  for (let k = 0; k < 200; k++) {
+    t = 0;
+    timers = [];
+    let on = false;
+    const p = page(() => (on ? code(200) : LOST));
+    let ok = false;
+    void p.f(URL_).then((r) => void (ok = r.ok));
+    await run(20_000);
+    on = true;
+    p.back();
+    await run(1000);
+    told.push(p.asks.at(-1)! - 20_000);
+    if (!ok) most++;
+  }
+  check("the device's connection comes back: the page asks within a second, each at its own moment", !most && new Set(told.map(Math.round)).size > 100, { most });
 }
 
 say("\n2. Hidden, and a tap");

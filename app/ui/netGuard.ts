@@ -118,6 +118,8 @@ export interface GuardEnv {
   userAsked: () => boolean;
   /** Settles when the tab is shown again. */
   whenVisible: () => Promise<void>;
+  /** Runs `go` each time the device's connection comes back. */
+  whenBack?: (go: () => void) => void;
   origin: string;
   /** The browser knows it has no connection (left out: it has one). */
   offline?: () => boolean;
@@ -212,10 +214,22 @@ export function guardFetch(base: typeof fetch, env: GuardEnv) {
       } else await wait(spreadMs(n), nap);
     }
   };
+  /** Every wait there is now. The device's own connection coming back ends them, each at a moment of its own within a second. */
+  const naps = new Set<() => void>();
+  env.whenBack?.(() => naps.forEach((done) => setTimeout(done, Math.random() * AWAY_MIN_MS)));
   const wait = (ms: number, nap: (wake: (() => void) | undefined) => void) =>
     new Promise<void>((ok) => {
-      const done = () => (clearTimeout(timer), nap(undefined), ok());
+      let over = false;
+      const done = () => {
+        if (over) return;
+        over = true;
+        clearTimeout(timer);
+        naps.delete(done);
+        nap(undefined);
+        ok();
+      };
       const timer = setTimeout(done, ms);
+      naps.add(done);
       nap(done);
     });
 
@@ -423,6 +437,7 @@ export function installNetGuard(): void {
       }),
     origin: window.location.origin,
     offline: () => nav.onLine === false,
+    whenBack: (go) => window.addEventListener("online", go),
     ...(process.env.NODE_ENV !== "production" ? { warn: (text: string) => console.warn(text) } : {}),
   }) as typeof fetch;
 }
