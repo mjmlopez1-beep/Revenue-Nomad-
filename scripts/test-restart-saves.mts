@@ -77,15 +77,15 @@ const proxy = http
       const text = body.toString();
       if (q.method === "POST" && q.headers["x-rn-once"]) posts.push({ id: String(q.headers["x-rn-once"]), ask: q.headers["x-rn-ask"] === "1", body: text });
       const c = cut && q.method === "POST" && !q.headers["x-rn-ask"] && cut.match.test(text) ? cut : null;
-      // A browser sends it again by itself over a new connection: that one is cut too, until Merlin is down.
+      // A browser sends it again by itself over a new connection: that one is cut too, until Merlin is down. The answer is cut the same way.
       if (c?.how === "before" && !gone(server)) {
         c.then?.();
         c.then = undefined;
         return void q.socket.destroy();
       }
-      if (c) cut = null;
+      if (c && (c.how === "before" || gone(server))) cut = null;
       const up = http.request({ host: "127.0.0.1", port: APP, method: q.method, path: q.url, headers: q.headers }, (r) => {
-        if (c?.how === "after") return r.resume(), void r.on("end", () => (c.then?.(), q.socket.destroy()));
+        if (c?.how === "after") return r.resume(), void r.on("end", () => (c.then?.(), (c.then = undefined), q.socket.destroy()));
         a.writeHead(r.statusCode ?? 502, r.headers);
         r.pipe(a);
       });
@@ -196,7 +196,7 @@ try {
     await worth().fill("6500");
     await sleep(300);
     const back = update(9000);
-    await sleep(1500);
+    while (!gone(server)) await sleep(50);
     await p.reload({ waitUntil: "domcontentloaded" }).catch(() => null);
     check("a reload while Merlin is away shows no app at all (the host's own page)", /failed to respond/.test(await p.locator("body").innerText()));
     await back;
@@ -225,7 +225,7 @@ try {
     await own.fill("Nobody trusted the forecast at all");
     await sleep(300);
     const there = update(6000);
-    await sleep(1000);
+    while (!gone(server)) await sleep(50);
     await p.reload({ waitUntil: "domcontentloaded" }).catch(() => null);
     await there;
     await p.goto(`${BASE}/?p=evidence`, { waitUntil: "domcontentloaded" });

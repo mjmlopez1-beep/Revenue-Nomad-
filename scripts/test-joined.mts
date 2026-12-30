@@ -151,7 +151,7 @@ async function walk(br: any, BASE: string, w: number) {
       await p.getByRole("button", { name: /Show me my matches/ }).click();
       check(T("set-up names the client the member typed"), await sees(p, "body", /Here is what Merlin found.*Halcyon Freight/));
       await p.getByRole("button", { name: /Looks right/ }).first().click();
-      await p.getByRole("button", { name: /Get them by email/ }).waitFor();
+      await p.getByRole("button", { name: /Get alerts by email/ }).waitFor();
       await shot(p, "1-setup-done", false);
       // Whatever is left of the path, a first target turns Home to that company.
       await go(p, PAGE.crystal);

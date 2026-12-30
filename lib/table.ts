@@ -95,7 +95,7 @@ import { paidBack, removeScreenedOut } from "./scan/remove";
 import { TEACHING_WORK, isAssociateLead, isBelowLead, isEntryLevel, juniorPay, keepsNonGtm } from "./seniority";
 import { POLICY } from "./policy/core";
 import { cadenceOn } from "./cadence/core";
-import { answerNames, namesFor } from "./policy/names";
+import { answerNames, namesAway, namesFor } from "./policy/names";
 import { recordsNow, setSteps, stepsFor } from "./policy/steps";
 import { keptRunsLine } from "./workflows/keptLine";
 import { YES_WORDS, askWords, isYesId, saidYes, sayForWorkflows, takeYesBack, workflowsAsk, yesesAgain, yesesOf } from "./policy/yeses";
@@ -2306,6 +2306,7 @@ async function loadServed(): Promise<State> {
     serve(s);
     if (seedNow) sayFactsKnown();
     if (seedNow) sayInvitesUnpaid(s, seedNow);
+    if (seedNow) sayNamesShown(s, seedNow);
     // Members' own contacts that cost credits before (lib/ownContacts.ts): counted once a start, after the first pages.
     if (seedNow && !ownContactsSaid && !inWorker() && process.env.NEXT_PHASE !== "phase-production-build") {
       ownContactsSaid = true;
@@ -5910,6 +5911,29 @@ function sayInvitesUnpaid(s: State, seed: Seed): void {
   const n = invitesUnpaid(s);
   // A made-up list (the checks') with none says nothing.
   if (n.all || !(seed.demo || madeUpMembers(seed.members))) console.log(invitesUnpaidLine(n));
+}
+
+/** Set-up has sent the box "Hide my name on my seats" since this day. */
+const HIDE_ASKED_SINCE = "2026-11-28";
+/**
+ * Members whose seats show their name, for the owner to read as numbers. `most`: joined since the box, finished set-up, hold a seat and
+ * hide nothing; nearly all of them left the box empty. `likely`: set-up's last save, the "What's new" mark, is missing too. Nobody's name
+ * is changed.
+ */
+function namesShown(s: State): { likely: number; most: number } {
+  const holds = new Set(Object.entries(s.values).flatMap(([k, v]) => (k.endsWith(".operator") && v.memberId && v.status !== "removed" ? [v.memberId] : [])));
+  const all = s.members.filter((m) => !m.test && m.at >= HIDE_ASKED_SINCE && holds.has(m.id) && setUp(s, m.id) && !s.profiles[m.id]?.nameHidden);
+  return { likely: all.filter((m) => !s.profiles[m.id]?.stripsOff?.includes("whatsnew")).length, most: all.length };
+}
+const namesShownLine = (n: { likely: number; most: number }) => `Seats with a name shown: likely lost choice ${n.likely} members, at most ${n.most} members.`;
+let namesSaid = false;
+/** Said once, as the server starts: numbers only. */
+function sayNamesShown(s: State, seed: Seed): void {
+  if (namesSaid || inWorker() || process.env.NEXT_PHASE === "phase-production-build") return;
+  namesSaid = true;
+  const n = namesShown(s);
+  // A made-up list (the checks') with none says nothing.
+  if (n.most || !(seed.demo || madeUpMembers(seed.members))) console.log(namesShownLine(n));
 }
 
 /** Gmail delivers a.b+tag@gmail.com and ab@googlemail.com to one inbox, so they compare as one address. Other addresses compare as typed. */
@@ -10938,7 +10962,7 @@ async function fullView(
       // The test of the second reader (RN_SELLS2_TEST): its card on the Data page.
       ...(sells2TestOn() && isAdmin(me) ? { sellsTest: true as const } : {}),
       ...(visitorsOn() && isAdmin(me) ? { visitorsAdmin: true as const } : {}),
-      ...(lookHomeOn() ? { asks: asksOf(awayOf(prof, nowMs), nowMs, zoneOf(s, me.id)) } : {}),
+      ...(lookHomeOn() ? { asks: asksOf({ ...awayOf(prof, nowMs), ...namesAway(s, me.id) }, nowMs, zoneOf(s, me.id)) } : {}),
       ...(visitorsSeen(s) && (isAdmin(me) || lookingOpen(s.rnlink?.[me.id], rnLinkOn())) ? { visitors: true as const, ...(look2On() ? { look2: { later: !!prof.lookLater && nowMs - Date.parse(prof.lookLater) < LOOK_LATER_DAYS * 86_400_000, ...(lookHomeOn() ? { home: true as const } : {}) } } : {}) } : {}),
       // "Coming soon" (RN_SOON, lib/soon.ts): left out when nothing is soon for them (always for an admin).
       ...((keys) => (keys.length ? { soon: { keys, kept: { proposals: (s.proposals ?? []).filter((p) => p.memberId === me.id).length, contracts: (s.documents ?? []).filter((d) => d.memberId === me.id).length, evidence: (s.evidence?.[me.id] ?? []).length }, beta: betaListOf(s, me.id) } } : {}))(soonOf(me.email)),
@@ -13112,7 +13136,7 @@ export async function perform(
             // The company's unlock opens the rest with it (planSees): nothing is recorded fact by fact.
             give(idK);
             return {
-              message: `Opened ${co.name} free: your first move today. Everything on it is open but rates, emails and phones, ${CONTACT_SAY} each. Pro opens all 3 moves every morning.`,
+              message: `Opened ${co.name} free: your first move today. Everything on it is open but rates, emails and phones, ${CONTACT_SAY} each. Pro opens all 3 moves.`,
               cells: [
                 ...open.map((x) => changed(x.entity, x.node, x.field)),
                 ...(coLocked ? [...IDENTITY_FIELDS, "hq"].map((field) => changed("company", co, field)) : []),
@@ -15589,7 +15613,7 @@ export async function perform(
             j.slackEmail ??= now;
             delete prof.radarOff;
             if (prof.radarEmail === "off") delete prof.radarEmail;
-            return { message: "Your daily picks come by email each morning." };
+            return { message: "Company alerts come by email." };
           }
           // Day 3's pod card: Not now. It doesn't come back.
           if (a.what === "podNo") {
@@ -16770,7 +16794,7 @@ export const tableInternals = {
   },
   googleOpened,
   // The committed state's graph is built once and shared, as the views share it (viewGraph); a draft's is its own. Read it, never change it.
-  invitesUnpaid, invitesUnpaidLine,
+  invitesUnpaid, invitesUnpaidLine, namesShown,
   mutate, graph: viewGraph, memberIndex, seatHolder,
   // This member holds the seat as its owner (seatOwner), as every page and action reads it: its locked facts show to them on every plan.
   ownsSeat: (seed: Seed, s: State, me: Member, seat: EngNode): boolean =>
