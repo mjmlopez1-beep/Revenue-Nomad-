@@ -252,7 +252,7 @@ say("\n8. RN_ONCE off");
   const a = await tap("table", rate("Sales", "$310"), id, "dana");
   const asked = await tap("table", rate("Sales", "$310"), id, "dana", true);
   check("a tap runs, and no id or answer is written down", a.status === 200 && !(await st()).onceDone, [a.j, (await st()).onceDone]);
-  check("asked about it later, Merlin says it couldn't check, never that it didn't save", asked.status === 409 && asked.j.error === O.NOT_KNOWN, asked);
+  check("asked about it later, Merlin says it isn't sure, never that it didn't save", asked.status === 409 && asked.j.error === O.NOT_KNOWN, asked);
   const n0 = await credits("free");
   const two = newId();
   const unlock = act({ type: "unlock", entity: "company", id: pub("c_lark"), field: "identity" });

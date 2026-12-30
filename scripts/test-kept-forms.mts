@@ -10,7 +10,7 @@ import path from "node:path";
 import type { Page } from "playwright";
 import { ROOT, check, count, findPlaywright, newDir, say, shotsDir, startApp, tok, writeData } from "./pulseRig.mts";
 import { putBack, typedOf } from "../app/ui/keepForm";
-import { POLICY, atLeast, startOf } from "../lib/policy/core";
+import { POLICY, POLICY_115, atLeast, startOf } from "../lib/policy/core";
 import { FORM_115 } from "../lib/policy/uses";
 import { TYPED_DAY, TYPED_SINCE, typedFor } from "../lib/policy/keeps";
 
@@ -28,12 +28,12 @@ say("\n1. For whom, and from when");
   const page = readFileSync(path.join(ROOT, "app/privacy/Privacy.tsx"), "utf8");
   check("the policy's page says it, and for longer than a form keeps it", /up to 30 days\.$/.test(FORM_115) && page.includes("{FORM_115}"), FORM_115);
   check(`today's version is ${TYPED_SINCE} or later, and its start day is the day here`, atLeast(POLICY.version, TYPED_SINCE) && TYPED_DAY !== null, [POLICY.version, TYPED_DAY]);
-  // The next version writes 1.15's day in keeps.ts, since a later one never moves it. Until then it is the policy's own.
-  if (POLICY.version === TYPED_SINCE) {
-    const from = Date.parse(`${startOf(POLICY.released)}T12:00:00Z`);
-    check(`${startOf(POLICY.released)}, 3 days after the release: nobody from before has it the moment before, everybody from noon UTC`, TYPED_DAY === startOf(POLICY.released) && !typedFor({}, "mem_x", from - 1) && typedFor({}, "mem_x", from), TYPED_DAY);
-    check("a member who joined with 1.14 waits for that day, one who joined with 1.15 doesn't", !typedFor(s("1.14", "join"), "mem_x", from - 1) && typedFor(s("1.14", "join"), "mem_x", from) && typedFor(s("1.15", "join"), "mem_x", from - 1));
-  }
+  const from = Date.parse(`${POLICY_115.starts}T12:00:00Z`);
+  const day = (ms: number) => [undefined, "1.14", "1.15", "1.16"].map((v) => typedFor(v ? s(v, "join") : {}, "mem_x", ms));
+  check("a later version doesn't move it: 1.15's own day, 3 days after its release", TYPED_DAY === "2027-01-02" && TYPED_DAY === POLICY_115.starts && TYPED_DAY === startOf(POLICY_115.released), [TYPED_DAY, POLICY.version, POLICY.starts]);
+  check("before that day: only who joined with 1.15 or 1.16", JSON.stringify(day(from - 1)) === "[false,false,true,true]", day(from - 1));
+  check("from noon UTC that day: everyone, whatever they joined with", day(from).every(Boolean) && day(from + 86_400_000 * 400).every(Boolean), day(from));
+  check("a member from before 1.15 who has read a later one, and never joined with it, waits for the day", !typedFor(s("1.16", "card"), "mem_x", from - 1) && typedFor(s("1.16", "card"), "mem_x", from));
 }
 
 say("\n2. What of a form is kept");

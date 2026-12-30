@@ -81,7 +81,7 @@ for (const [n, once] of ["", "1"].entries()) {
   };
   const table = async (k: Who) => (await fetch(`${base}/api/table`, { headers: { cookie: `rn_table=${TOK[k]}`, "user-agent": WEB } }).then((r) => r.json())) as { me: Record<string, unknown>; companies: { id: string; name: string; hidden?: boolean }[] };
   const gone = (l: Locator) => l.waitFor({ state: "detached" }).then(() => true, () => false);
-  const quiet = async (p: Page) => !/didn't save|couldn't check|Try again/i.test(await text(p));
+  const quiet = async (p: Page) => !/didn't save|isn't sure|Try again/i.test(await text(p));
 
   try {
     await rig.start();

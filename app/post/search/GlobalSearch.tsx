@@ -21,7 +21,8 @@ import type { Me } from "@/lib/tableTypes";
 import { FIND_HINT } from "@/lib/tableFields";
 import { CompanyLogo, IconPlus, IconSearch, IconX } from "../../ui/shared";
 import { matchTier, type CoInfo, type Row } from "../model";
-import { addTarget, companyLabel, companySub, exactCompany, nameMatches, personLine, searchAll, seatLine } from "./searchModel";
+import { ownMatches, ownSub, type OwnName } from "./own";
+import { addTarget, companyLabel, companySub, exactCompany, exactOwn, nameMatches, personLine, searchAll, seatLine } from "./searchModel";
 import { notACompany, pageMatches, type PageLink } from "./pages";
 import "./search.css";
 
@@ -32,6 +33,7 @@ const MIN_CHARS = 2;
 /** The longest text the box takes. */
 export const SEARCH_MAX = 200;
 const PER_GROUP = { companies: 5, people: 4, seats: 4 } as const;
+const NO_OWN: OwnName[] = [];
 const PLACEHOLDER = "Search companies, seats and people";
 
 /** The companies to search failed to load (audit b4): said instead of "not found", with Try again. */
@@ -45,6 +47,7 @@ export type Lookup = { none?: boolean; error?: string; retry?: boolean };
 type Item =
   | { kind: "page"; p: PageLink }
   | { kind: "company"; i: CoInfo; found?: boolean }
+  | { kind: "own"; o: OwnName }
   | { kind: "person"; r: Row }
   | { kind: "seat"; r: Row }
   | { kind: "all" }
@@ -62,6 +65,8 @@ export function GlobalSearch({
   holdAdd = false,
   lookup,
   onLookup,
+  own = NO_OWN,
+  onOwn,
   pages = [],
   onPage,
   onNeedFind,
@@ -93,6 +98,10 @@ export function GlobalSearch({
   lookup?: Lookup | null;
   /** Look the text up now (Look up, or Try again after a failure). */
   onLookup?: () => void;
+  /** The companies the member typed themselves, in Money or on a case study (own.ts). */
+  own?: readonly OwnName[];
+  /** Open one that has no page on Merlin: where it was typed. */
+  onOwn?: (o: OwnName) => void;
   /** The pages and actions this member has, for "settings", "invite" and the like. */
   pages?: PageLink[];
   /** Open a page or run an action (PageLink.key). */
@@ -139,16 +148,21 @@ export function GlobalSearch({
   const groups = useMemo(() => (ready ? searchAll(infos, text, me) : null), [ready, infos, text, me]);
   const pageHits = useMemo(() => (ready ? pageMatches(text, pages) : []), [ready, text, pages]);
   // A company's name (or a near miss of it) matches: nothing to look up. Matching only its industry or a title still looks up.
-  const nameHit = !!groups && groups.companies.some((r) => nameMatches(r.i, text) || matchTier(r, text) !== 4);
+  const nameHit = !!groups && groups.companies.some((r) => nameMatches(r.i, text) || ![3, 5].includes(matchTier(r, text)));
   // A page or action word, a state or a number is never looked up as a company by itself.
   const noCompany = notACompany(text);
   // Before the paint, so the list never shows Add for a moment before the look-up is known to be needed.
   useLayoutEffect(() => onNeedFind?.(ready && !nameHit && !noCompany), [ready, nameHit, noCompany, onNeedFind]);
-  const extra = found.filter((i) => !groups?.companies.some((r) => r.i.c.id === i.c.id));
+  const mine = useMemo(() => (ready ? ownMatches(own, text) : NO_OWN), [ready, own, text]);
+  const seen = new Set(groups?.companies.map((r) => r.i.c.id));
+  /** Theirs with a page: the page, under the name Merlin has. Theirs without one: where they typed it. */
+  const mineOn = mine.flatMap((o) => infos.filter((i) => i.c.id === o.company && !i.c.hidden && !seen.has(i.c.id)));
+  const mineOff = useMemo(() => mine.filter((o) => !infos.some((i) => i.c.id === o.company && !i.c.hidden)), [mine, infos]);
+  const extra = [...found, ...mineOn.filter((i) => !found.some((f) => f.c.id === i.c.id))].filter((i) => !seen.has(i.c.id));
   // No company the member can see has exactly this name or website: "Add it to Merlin" is offered (owner,
   // Dec 12, 2026), first when nothing else matches. Merlin is made by its members, so a company new here is one tap.
   // It waits for the look-up by exact name (owner, Dec 22, 2026): a company already on Merlin is never offered as new.
-  const exact = useMemo(() => (ready ? !!exactCompany([...found, ...infos], text) : false), [ready, found, infos, text]);
+  const exact = useMemo(() => (ready ? !!exactCompany([...found, ...infos], text) || exactOwn(own, text) : false), [ready, found, infos, own, text]);
   // Never "Add" while the companies to search failed to load or are still loading: an error is not "not on Merlin" (audit b4).
   const target = ready && !noCompany && !exact && !down && !waiting && !holdAdd ? addTarget(text) : null;
   /** The groups in the order of their best match (matchTier): a person's full name lists the person first. Ties keep Companies, People, Seats. */
@@ -156,19 +170,20 @@ export function GlobalSearch({
     if (!groups) return ["companies", "people", "seats"] as const;
     const best = (rows: Row[], extraFirst = false) => (extraFirst ? 0 : rows.length ? matchTier(rows[0], text) : 9);
     const g = [
-      { k: "companies" as const, t: best(groups.companies, extra.length > 0), n: 0 },
+      { k: "companies" as const, t: best(groups.companies, extra.length + mineOff.length > 0), n: 0 },
       { k: "people" as const, t: best(groups.people), n: 1 },
       { k: "seats" as const, t: best(groups.seats), n: 2 },
     ];
     return g.sort((a, b) => a.t - b.t || a.n - b.n).map((x) => x.k);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [groups, text, extra.length]);
+  }, [groups, text, extra.length, mineOff.length]);
   const items: Item[] = useMemo(() => {
     if (!groups) return [];
     const by = {
       companies: [
-        ...extra.map((i) => ({ kind: "company" as const, i, found: true })),
-        ...groups.companies.slice(0, Math.max(0, PER_GROUP.companies - extra.length)).map((r) => ({ kind: "company" as const, i: r.i })),
+        ...extra.map((i) => ({ kind: "company" as const, i, found: found.includes(i) })),
+        ...mineOff.slice(0, PER_GROUP.companies).map((o) => ({ kind: "own" as const, o })),
+        ...groups.companies.slice(0, Math.max(0, PER_GROUP.companies - extra.length - mineOff.length)).map((r) => ({ kind: "company" as const, i: r.i })),
       ],
       people: groups.people.slice(0, PER_GROUP.people).map((r) => ({ kind: "person" as const, r })),
       seats: groups.seats.slice(0, PER_GROUP.seats).map((r) => ({ kind: "seat" as const, r })),
@@ -182,8 +197,8 @@ export function GlobalSearch({
     if (down) out.push({ kind: "reload" });
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [groups, order, pageHits, target?.company, finding, lookup?.retry, !!down, extra.map((i) => i.c.id).join(",")]);
-  const total = groups ? groups.companies.length + extra.length + groups.people.length + groups.seats.length : 0;
+  }, [groups, order, pageHits, target?.company, finding, lookup?.retry, !!down, extra.map((i) => i.c.id).join(","), mineOff]);
+  const total = groups ? groups.companies.length + extra.length + mineOff.length + groups.people.length + groups.seats.length : 0;
   const typed = value.trim().length;
   // How many a settled search found, as a band, never its words (app/post/recorder.ts).
   const band = total === 0 ? "none" : total < 10 ? "1to9" : "10plus";
@@ -228,6 +243,7 @@ export function GlobalSearch({
     setClosed(true);
     if (it.kind === "page") onPage?.(it.p.key);
     else if (it.kind === "company") onOpen(it.i.c.id);
+    else if (it.kind === "own") onOwn?.(it.o);
     else if (it.kind === "person" || it.kind === "seat") onOpen(it.r.i.c.id, it.r.key);
     else if (it.kind === "add") onAdd(value.trim());
     else onEnter(value.trim());
@@ -312,6 +328,17 @@ export function GlobalSearch({
                     </span>
                   </>,
                 )
+              : it.kind === "own"
+              ? option(
+                  it,
+                  <>
+                    <CompanyLogo name={it.o.name} domain={it.o.site ?? null} seed={it.o.company} />
+                    <span className="gs-t">
+                      <span className="gs-n">{it.o.name}</span>
+                      <span className="gs-s">{ownSub(it.o)}</span>
+                    </span>
+                  </>,
+                )
               : it.kind === "person" || it.kind === "seat"
                 ? (() => {
                     const l = it.kind === "person" ? personLine(it.r) : seatLine(it.r);
@@ -328,7 +355,7 @@ export function GlobalSearch({
         </ul>
       </li>
     ) : null;
-  const listOf = { companies: items.filter((i) => i.kind === "company"), people: items.filter((i) => i.kind === "person"), seats: items.filter((i) => i.kind === "seat") };
+  const listOf = { companies: items.filter((i) => i.kind === "company" || i.kind === "own"), people: items.filter((i) => i.kind === "person"), seats: items.filter((i) => i.kind === "seat") };
   const titleOf = { companies: "Companies", people: "People", seats: "Seats" } as const;
   const pgs = items.filter((i) => i.kind === "page");
   const lead = items[0]?.kind === "add" ? items[0] : null;

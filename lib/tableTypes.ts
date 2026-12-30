@@ -628,6 +628,10 @@ export interface Me {
   keepsakes?: import("./keepsakes/catalog").OwnShelf;
   /** The Revenue Nomad link is on (lib/rnlink): set-up and Settings ask GET /api/rnlink for the member's own profile. Absent while off. */
   rnLink?: true;
+  /** Set-up opens the Revenue Nomad profile link the member pastes (RN_PROFILE_LINK, lib/rnlink/pasted.ts). Absent while off, and once set-up is done. */
+  rnPaste?: true;
+  /** The one they pasted before, while rnPaste (Profile.rnTold): the box has it already. */
+  rnTold?: string;
   /** Client agreements from Google Drive (RN_GDRIVE): the offer may show where the page asks GET /api/integrations/google/drive. */
   gdrive?: true;
   /** A reload keeps what they typed in a form (lib/policy/keeps.ts, app/ui/keepForm.ts). */

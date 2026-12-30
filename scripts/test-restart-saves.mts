@@ -92,7 +92,7 @@ try {
     await back;
     const mine = posts.slice(n0);
     check("cut AFTER Merlin took it, then an update: the page opens the company by itself", named, (await body()).slice(0, 400));
-    check("...the page never says it didn't save", !/didn't save|couldn't check/i.test(await body()), (await body()).slice(0, 400));
+    check("...the page never says it didn't save", !/didn't save|isn't sure/i.test(await body()), (await body()).slice(0, 400));
     // A browser sends a save again by itself when a connection it kept open breaks: the id is what makes that one run too.
     check("...asked about by its id, the one id on all of it", mine.some((x) => !x.ask) && mine.some((x) => x.ask) && new Set(mine.map((x) => x.id)).size === 1, mine.map((x) => [x.id, x.ask]));
     check("...and paid once: 3 credits", spent() === 3, spent());

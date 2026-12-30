@@ -6,7 +6,7 @@
  */
 type Said = { ok?: boolean; error?: string; message?: string } | void | null | undefined;
 type Toaster = (text: string, err?: boolean, opts?: { action?: { label: string; onClick: () => void } }) => void;
-export const UNKNOWN_SAID = "Merlin couldn't check that.";
+export const UNKNOWN_SAID = "Merlin isn't sure that went through.";
 export const UNSAVED_SAID = "That didn't save.";
 
 export async function trySave(toast: Toaster, run: () => Promise<Said>, /** What was lost, when the page has moved on from it. */ what?: string): Promise<boolean> {

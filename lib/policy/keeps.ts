@@ -8,15 +8,13 @@
  *           version of the policy says them yet, so it stays off until one does and has started for everyone.
  */
 import type { GrowState } from "../growCore";
-import { POLICY, atLeast } from "./core";
+import { POLICY_115, atLeast } from "./core";
 
 /**
- * The version whose words say it, and the day it starts for members who joined before: the policy's own day while it is today's version. Null
- * before that: it is nobody's by a date. The next version has to write 1.15's day here, since a later one never moves it
- * (scripts/test-kept-forms.mts fails until it does).
+ * The version whose words say it, and the day it starts for members who joined before: 1.15's own day. A later version never moves it.
  */
 export const TYPED_SINCE = "1.15";
-export const TYPED_DAY: string | null = POLICY.version === TYPED_SINCE ? POLICY.starts : null;
+export const TYPED_DAY: string | null = POLICY_115.starts;
 
 /** The middle of that day in UTC, as for Drive (lib/gdrive/who.ts): it is that day already in every state of the US. */
 export const typedFor = (s: { grow?: GrowState }, id: string, nowMs: number, day: string | null = TYPED_DAY): boolean => {

@@ -26,7 +26,7 @@ export const KEEP_MAX = 200;
 /** How long a second ask waits for the first run of its id to end. */
 const WAIT_MS = 20_000;
 export const NOT_SAVED = "That didn't save. Try again.";
-export const NOT_KNOWN = "Merlin couldn't check that. Try again.";
+export const NOT_KNOWN = "Merlin isn't sure that went through. Try again.";
 
 /** Merlin's answer to the first run: its words, and the few ids the page needs with them. */
 export interface OnceMark {

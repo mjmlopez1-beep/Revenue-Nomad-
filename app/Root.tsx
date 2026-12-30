@@ -405,9 +405,9 @@ const FULL_REFRESH = new Set(["adminRemoveMember"]);
 /** What an unlock opened shows on this table: the sentence that says so, or null while it is locked or not there. */
 function openedNow(v: View | null, a: { entity: string; id: string; field: string }): string | null {
   for (const c of v?.companies ?? []) {
-    if (a.entity === "company" && c.id === a.id) return a.field === "identity" ? (c.hidden ? null : `${c.name} is open.`) : c.cells[a.field]?.s === "value" ? "That fact is open." : null;
+    if (a.entity === "company" && c.id === a.id) return a.field === "identity" ? (c.hidden ? null : `You opened ${c.name}.`) : c.cells[a.field]?.s === "value" ? "You can see it now." : null;
     const r = a.entity === "contact" ? c.people.find((x) => x.id === a.id) : a.entity === "engagement" ? c.engagements.find((x) => x.id === a.id) : undefined;
-    if (r) return r.cells[a.field]?.s === "value" ? (a.field === "email" ? "Their email is open." : a.field === "phone" ? "Their phone number is open." : "That fact is open.") : null;
+    if (r) return r.cells[a.field]?.s === "value" ? (a.field === "email" ? "You can see their email now." : a.field === "phone" ? "You can see their phone number now." : "You can see it now.") : null;
   }
   return null;
 }

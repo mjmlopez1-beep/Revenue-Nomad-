@@ -380,7 +380,7 @@ for (const w of WIDTHS) {
     await t.page.locator(".s3-link input").fill("linkedin.com/in/made-up-person");
     await t.shot("a1-link");
     await t.tap("Find my clients");
-    check(`${w} link: goes on to the clients and says nothing was found`, (await t.at("client")) && /Merlin found no seats for that link\./.test(await t.text()), (await t.text()).slice(0, 300));
+    check(`${w} link: goes on to the clients and says nothing was found`, (await t.at("client")) && /Merlin found no clients for that link\./.test(await t.text()), (await t.text()).slice(0, 300));
     await t.page.goBack();
     check(`${w} link: Back is the first screen`, await t.at("do"));
     await t.page.context().close();

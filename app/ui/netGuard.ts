@@ -35,7 +35,7 @@
  * A save is never sent again by the guard. One that costs or sends something carries a one-time id (onceId.ts). When its answer is lost on
  * the way (an update of Merlin, a dropped connection), the guard waits as a read does, then asks once by that id whether it went through
  * (x-rn-ask: nothing runs), and the page gets the true answer: the first result, "That didn't save. Try again.", or, when Merlin isn't back
- * within AWAY_MS, "Merlin couldn't check that. Try again." A second tap carries the same id, so it is safe either way.
+ * within AWAY_MS, "Merlin isn't sure that went through. Try again." A second tap carries the same id, so it is safe either way.
  *
  * 2026-12-07: one tab held about 30 reads of /api/paths open for minutes and the server ran out of memory.
  * The rules are a pure function of the clock and the page's state (guardFetch), so the checks run them in Node
@@ -92,7 +92,7 @@ export const tooManyFor = (r: Pick<Response, "status" | "headers">): number | nu
 };
 
 /** A save that may have gone through: nobody could say. */
-export const NOT_KNOWN = "Merlin couldn't check that. Try again.";
+export const NOT_KNOWN = "Merlin isn't sure that went through. Try again.";
 
 /** After the first screen, a whole table that failed is asked for again after these waits, then the page says so (app/Root.tsx fullFailed). */
 export const FULL_RETRY_MS = [2000, 5000, 15000];

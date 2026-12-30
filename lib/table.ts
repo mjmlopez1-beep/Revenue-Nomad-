@@ -286,6 +286,8 @@ import { deriveRec } from "./viewWire";
 import { keepsakesOn, ownShelf, seeKeepsakes, type KeepsakesState, type RepRec } from "./keepsakes/compute";
 import { parseOperatorId, repSyncOn } from "./keepsakes/reputation";
 import { rnLinkOn } from "./rnlink/client";
+import { rnPasteFor, rnPasteOn } from "./rnlink/pasteGate";
+import { monthAfter } from "./rnlink/stints";
 import { homeNo } from "./gdrive/types";
 import { driveFor } from "./gdrive/who";
 import { tapsKept, typedFor } from "./policy/keeps";
@@ -685,6 +687,8 @@ interface Profile {
   leaving?: LeavingRec;
   /** "Your Revenue Nomad profile link": the operator id only (lib/keepsakes/reputation.ts parseOperatorId), read by the reputation sync. */
   rnOperator?: string;
+  /** The Revenue Nomad profile the member told Merlin is theirs, by the link they pasted in set-up (lib/rnlink/pasted.ts): not asked for again. It proves nothing: a visitor's name, a badge and a score still need the sign-in email's own lookup (rnlink). Theirs alone. */
+  rnTold?: { url: string; at: string };
 }
 /** One open role the weekly scan follows: when it was first and last listed, and when it closed. */
 interface RoleTrack {
@@ -928,6 +932,7 @@ export interface State extends MessagingState {
   /** testCleanup: the one-time removal of the audit's test records ran (lib/testCleanup.ts): when, and the counts. testCleanupPart: a run that has not finished. */
   /** namesAside: rows that name no company are set aside (lib/notCompanies.ts, RN_NAMES_ASIDE=1). aside: the marks of an import's rows, which carry none themselves. keptRows: rows an admin said stay as they are (when), for good. */
   flags: {
+    /** Companies members named that never got a record have it now (lib/moneyStore.ts nameLost): once, for good. */ lostNamed?: true;
     starterFloor?: number; closeTier?: boolean; reachStage?: boolean; /** refileRecruiting ran. */ recruitRefiled?: true; rnSignIn?: boolean; planOpens?: boolean; /** Revenue Nomad's site reported a page view (lib/visitors/env.ts visitorsSeen). */ siteHeard?: boolean; testCleanup?: CleanupMark; testCleanupPart?: CleanupPart;
     namesAside?: true; aside?: Record<string, { at: string; kind: AsideKind }>; keptRows?: Record<string, string>;
     /** Credits were given back for members' own contacts (lib/ownContacts.ts giveOwnBack): once, for good. */ ownContactBack?: { at: string; credits: number; members: number };
@@ -6736,6 +6741,15 @@ function testAccountsEntry(seedMembers: readonly Member[], s: State): { out: Map
 export const testAccountsOf = (seedMembers: readonly Member[], s: State): Map<string, TestReason[]> => testAccountsEntry(seedMembers, s).out;
 /** The ids testAccountsOf finds, as a set: the same set for one committed state (read it, never change it). */
 export const testAccountIds = (seedMembers: readonly Member[], s: State): Set<string> => testAccountsEntry(seedMembers, s).ids;
+/**
+ * Whether a company this member names goes on Merlin (nameCompanies). A made-up account's never does. The owner's and the team's
+ * own do: testAccountsOf leaves them out of the admin's numbers, and nothing else (Dec 30, 2026: every client the owner added in
+ * Money was lost by that rule).
+ */
+export const namesForReal = (seedMembers: readonly Member[], s: State, memberId: string): boolean => {
+  const why = testAccountsOf(seedMembers, s).get(memberId);
+  return !why || (why.includes("team") && !why.includes("created"));
+};
 
 /**
  * The state as the admin metrics read it: test members (State.members[].test) left out of the
@@ -6850,6 +6864,8 @@ function ownersOwn(seed: Seed, s: State, m: Member): { owner: boolean; ownersTes
 }
 /** The shorter set-up (RN_SETUP3) is on for this member: everyone, or the owner and the test members the owner made. */
 export const setup3For = (seed: Seed, s: State, m: Member | null): boolean => !!m && !!setup3Env() && setup3On(ownersOwn(seed, s, m));
+/** A test member the owner made (Admin, Test members). */
+export const isOwnersTest = (seed: Seed, s: State, m: Member): boolean => ownersOwn(seed, s, m).ownersTest;
 /** The new Home (RN_HOME3) is on for this member, the same way. It is the new design's own. */
 export const home3For = (seed: Seed, s: State, m: Member | null): boolean => !!m && !!home3Env() && home3On(ownersOwn(seed, s, m));
 
@@ -7177,21 +7193,25 @@ interface SiteNames {
   host: Map<string, string>;
   /** Every LinkedIn page on file, in lower case. */
   linkedin: Set<string>;
+  /** The names and the websites more than one company has: none of them says which one is meant. */
+  twins: Set<string>;
 }
 const siteNamesKept = new WeakMap<State, SiteNames & { g: Graph }>();
 function* siteNamesSteps(g: Graph, s: State): Generator<void, SiteNames> {
-  const out: SiteNames = { site: new Map(), name: new Map(), tidied: new Map(), host: new Map(), linkedin: new Set() };
+  const out: SiteNames = { site: new Map(), name: new Map(), tidied: new Map(), host: new Map(), linkedin: new Set(), twins: new Set() };
   const due = graphDue();
   for (const c of g.companies.values()) {
     const website = live(c, s, "website");
     const site = siteKey(website);
     if (site && !out.site.has(site)) out.site.set(site, c.id);
+    else if (site) out.twins.add(site);
     const host = hostOf(website);
     if (host && !out.host.has(host)) out.host.set(host, c.id);
     const linkedin = live(c, s, "linkedin");
     if (linkedin) out.linkedin.add(linkedin.toLowerCase());
     const key = keyOfCompany(c.name);
     if (key && !out.name.has(key)) out.name.set(key, c.id);
+    else if (key) out.twins.add(key);
     if (due()) yield;
   }
   for (const c of s.companies) {
@@ -7220,18 +7240,20 @@ function sitesAndNames(seed: Seed, s: State): SiteNames {
  * (never a placeholder, a fractional firm or a line that names no company). Whose clients they are stays in their own Money, so
  * a record here has no author, the day and no time, and nothing is earned or logged. One on file under that name with no website
  * takes the one that was typed; whatever else is on file stands. At most as many as this member may still add today, `more` of
- * those counted in their Money. How many were added.
+ * those counted in their Money. `n`: how many changed. `made`: beside each of the list, the id of the company this call added for
+ * it, else null: a name left out stays the member's alone, and their own search finds it (lib/ownNames.ts).
  */
-function nameCompanies(seed: Seed, s: State, memberId: string, list: readonly { name: string; site?: string }[], nowMs: number, more: number): number {
+function nameCompanies(seed: Seed, s: State, memberId: string, list: readonly { name: string; site?: string }[], nowMs: number, more: number): { n: number; made: (string | null)[] } {
   let left = FILL_DAILY_MAX - fillsToday(s, memberId, nowMs).length - more;
-  if (!list.length || left <= 0) return 0;
+  const made: (string | null)[] = list.map(() => null);
+  if (!list.length || left <= 0) return { n: 0, made };
   // Read once, before anything changes. Those set aside (lib/notCompanies.ts) are in the state and not in the graph: they stay aside.
   const [on, g] = [sitesAndNames(seed, s), readGraph(seed, s)];
   const names = new Set(s.companies.map((c) => keyOfCompany(c.name)));
   const hosts = new Set<string>();
   const at = `${new Date(nowMs).toISOString().slice(0, 10)}T00:00:00.000Z`;
   let n = 0;
-  for (const raw of list) {
+  for (const [i, raw] of list.entries()) {
     if (left <= 0) break;
     const name = withoutLinkNote(tidy(raw.name, COMPANY_NAME_MAX));
     const key = keyOfCompany(name);
@@ -7248,12 +7270,29 @@ function nameCompanies(seed: Seed, s: State, memberId: string, list: readonly { 
       id = `c_${slug(name).slice(0, 20)}${randomBytes(7).toString("hex")}`;
       s.companies.push({ id, name, by: UNNAMED_MEMBER, at });
       names.add(key);
+      made[i] = id;
     }
     if (host) (s.values[fkey(id, "website")] = { value: site!, by: UNNAMED_MEMBER, at, status: "live" }), hosts.add(host);
     n++;
     left--;
   }
-  return n;
+  return { n, made };
+}
+
+/**
+ * A company's name and website as they may go on file in place of `id`'s own, by the same rules. Null: the name is no company's, or
+ * another company on file has that name or that website.
+ */
+function nameToAdd(seed: Seed, s: State, raw: string, rawSite: string | undefined, id: string): { name: string; site: string | null } | null {
+  const name = withoutLinkNote(tidy(raw, COMPANY_NAME_MAX));
+  const key = keyOfCompany(name);
+  const site = rawSite ? (cleanValue(fieldDef("company", "website")!, rawSite).value ?? null) : null;
+  const host = siteKey(site);
+  if (!key || name.length < 2 || placeholderName(name) || companyFirm(name) || scrapKind(name, site) || standInPhrase(name)) return null;
+  const on = sitesAndNames(seed, s);
+  const other = (x: string | null | undefined) => !!x && x !== id;
+  if ((host && other(on.site.get(host))) || other(on.name.get(key)) || peek(s.companies).some((c) => c.id !== id && keyOfCompany(c.name) === key)) return null;
+  return { name, site };
 }
 
 /** The graph and the companies' websites and names, worked out in steps before a change, so it only looks them up. */
@@ -7957,12 +7996,41 @@ const openedBy = (g: Graph, s: State, me: Member, companyId: string): boolean =>
  * they are the page's word, so a company there is known once the member adds their seat at it.
  */
 /**
+ * The company a client typed on their own finished case study put on Merlin (lib/cases/named.ts), so it opens for them too. Worked
+ * out each time and written nowhere: the case never holds which company it is. Only while the record is no more than what they
+ * typed: nobody's by name, the same name, no other website, and no seat or person on it.
+ */
+export function caseCompanies(s: Pick<State, "evidence" | "companies" | "values" | "engagements" | "contacts">, memberId: string): Map<string, string> {
+  const out = new Map<string, string>();
+  const told = casesOn() ? (s.evidence?.[memberId] ?? []).filter((c) => c.status === "ready" && !c.review && c.clientNamed && !c.companyId && !c.seatId && !c.drive && c.clientName?.trim()) : [];
+  if (!told.length) return out;
+  const nobodys = s.companies.filter((c) => c.by === UNNAMED_MEMBER);
+  for (const c of told) {
+    const key = keyOfCompany(withoutLinkNote(tidy(c.clientName!, COMPANY_NAME_MAX)));
+    const hit = nobodys.filter((x) => keyOfCompany(x.name) === key);
+    if (!key || hit.length !== 1) continue;
+    const id = hit[0].id;
+    const site = siteKey(s.values[fkey(id, "website")]?.value);
+    if ((site && site !== siteKey(c.clientSite)) || s.engagements.some((e) => e.companyId === id) || s.contacts.some((p) => p.companyId === id)) continue;
+    out.set(c.id, id);
+  }
+  return out;
+}
+/** The companies a member's own taps in Money put on Merlin. What a saved answer asks of Money beside the parts it never reads (lib/paths/ways.ts). */
+export const madeInMoney = (s: Pick<State, "money">, memberId: string): string[] => {
+  const b = s.money?.[memberId];
+  return [...(b?.clients ?? []), ...(b?.payers ?? [])].flatMap((x) => (x.made ? [x.made] : []));
+};
+/**
  * The companies a member won: a deal at Won in their pipeline, a proposal of theirs the client
  * signed, or a contract of theirs that was signed by everyone. A client stays theirs on every plan:
  * after a paid plan ends it does not lock again with the companies the plan opened.
  */
-export function wonCompanyIds(s: Pick<State, "pipeline" | "proposals" | "documents" | "billing">, memberId: string): Set<string> {
+export function wonCompanyIds(s: Pick<State, "pipeline" | "proposals" | "documents" | "billing" | "money" | "evidence">, memberId: string): Set<string> {
   const out = new Set<string>();
+  // A company their own tap put on Merlin, by naming a client in Money or changing a deal: theirs to open, on any plan.
+  for (const id of madeInMoney(s, memberId)) out.add(id);
+  for (const e of s.pipeline?.[memberId]?.entries ?? []) if (e.made) out.add(e.made);
   // A deal moved to Won counts only when it was won on a plan that had the company open (the trial or
   // a paid plan): on Free, Won on a locked company would open it for nothing.
   const rec = s.billing?.members[memberId];
@@ -8047,7 +8115,7 @@ function knownCompanies(g: Graph, s: State, idx: MemberIndex, me: Member): Set<s
     for (const e of g.engagements.values()) if (!out.has(e.companyId) && !blind.has(e.companyId) && seatHolder(s, idx, e.id, valueOf(e, s, "operator"))?.id === me.id) out.add(e.companyId);
   }
   // A client they won (pipeline Won, a signed proposal or contract) stays open after a paid plan ends.
-  for (const id of wonCompanyIds(s, me.id)) if (g.companies.has(id)) out.add(id);
+  for (const id of [...wonCompanyIds(s, me.id), ...caseCompanies(s, me.id).values()]) if (g.companies.has(id)) out.add(id);
   // A warm path opens the company (lib/paths/opens.ts says what counts), with no credit, for as long as the path is there:
   //  - [google network] someone they really know there (Calendar, Contacts, Gmail, or saved from their own Claude). RN_GOOGLE=1 only.
   //  - someone in their own file who is a person on Merlin's record there, or a fractional they are connected with who held a seat there.
@@ -8101,7 +8169,7 @@ function knowsCompany(g: Graph, s: State, idx: MemberIndex, me: Member, companyI
   if (s.companies.some((c) => c.id === companyId && c.by === me.id)) return true;
   if (s.engagements.some((e) => e.companyId === companyId && e.by === me.id)) return true;
   if (networkKnown(s, me.id).has(companyId)) return true; // [google network]
-  if (wonCompanyIds(s, me.id).has(companyId)) return true;
+  if (wonCompanyIds(s, me.id).has(companyId) || [...caseCompanies(s, me.id).values()].includes(companyId)) return true;
   // A warm path (lib/paths/opens.ts): read from the served state, which is what the member was shown.
   const seedOf = graphSeeds.get(g);
   if (seedOf && ((o) => o.files.has(companyId) || o.links.has(companyId))(warmOpensOf(seedOf, s, me))) return true;
@@ -10973,6 +11041,8 @@ async function fullView(
       ...(keepsakesOn() ? { keepsakes: { ...ownShelf(s.keepsakes?.m[me.id], repSyncOn() ? s.reputation?.[me.id] : undefined, { since: s.keepsakes?.since, rnOperator: repSyncOn() ? (prof.rnOperator ?? null) : null, link: repSyncOn() }), ...(prizesWait(s, me.id, nowMs) ? { fresh: [] } : {}) } } : {}),
       // The Revenue Nomad link is on (lib/rnlink, RN_PLATFORM and the key): the set-up and Settings cards ask for it.
       ...(rnLinkOn() ? { rnLink: true as const } : {}),
+      // A pasted Revenue Nomad profile link is opened in set-up (RN_PROFILE_LINK).
+      ...(!prof.onboarded && rnPasteFor({ agreed: s.grow?.agreed?.[me.id]?.v, ownersTest: isOwnersTest(seed, s, me) }) ? { rnPaste: true as const, ...(prof.rnTold ? { rnTold: prof.rnTold.url } : {}) } : {}),
       ...(driveFor(s, me.id, isOwner(me), nowMs) ? { gdrive: true as const } : {}),
       // What this browser may keep through a reload (lib/policy/keeps.ts).
       ...(typedFor(s, me.id, nowMs) ? { keepsTyped: true as const } : {}),
@@ -13810,6 +13880,13 @@ export async function perform(
             // they made, takes it in.
             const selfSeat = !!seatPick && seatPick.id === me.id;
             const mayMerge = (e: EngNode) => !selfSeat || linkedSeat(e.id) || (isBlank(e) && madeByMe(e));
+            // The member's own seat with the same title at another time, months apart, is a second seat (RN_PROFILE_LINK: a profile page says both).
+            const twoTimes = (e: EngNode) => {
+              if (!selfSeat || !a.newEngagement || !rnPasteOn()) return false;
+              const say = (k: string) => engFields.find(([x]) => x === k)?.[1];
+              const [s1, e1, s2, e2] = [live(e, s, "start"), live(e, s, "end"), say("start"), say("end")];
+              return (!!e1 && !!s2 && /^\d{4}-\d/.test(e1) && s2 > monthAfter(e1)) || (!!e2 && !!s1 && /^\d{4}-\d/.test(e2) && s1 > monthAfter(e2));
+            };
             // An open role is never matched by its title: a past seat with the same title is its own record.
             // Titles compare by textKey (any script, accents aside). An empty key matches nothing.
             const roleKey = role ? textKey(role) : "";
@@ -13820,7 +13897,7 @@ export async function perform(
             const ownMatch = wantEng
               ? (pinned ?? named)
               : (a.newEngagement ? atCompany.find((e) => isBlank(e) && mayMerge(e)) : atCompany.find((e) => madeByMe(e) && mayMerge(e))) ??
-                (roleKey ? atCompany.find((e) => !isOpenRole(e, s, tracks()) && textKey(live(e, s, "role") ?? "") === roleKey && mayMerge(e)) : undefined);
+                (roleKey ? atCompany.find((e) => !isOpenRole(e, s, tracks()) && textKey(live(e, s, "role") ?? "") === roleKey && mayMerge(e) && !twoTimes(e)) : undefined);
             // "Add a seat you held" where Revenue Nomad already found that seat (a seat-scan seat nobody
             // has claimed): it is claimed instead of added again, so one seat is never two hires. Same
             // title, or the same function, and starts at most SAME_SEAT_MONTHS apart (or one of them
@@ -16926,7 +17003,7 @@ export const tableInternals = {
   // The investor graph (lib/investors/graph.ts): the firms behind a member's own seat companies, and the companies they share a backer with.
   historyFirmsOf, sisterCompaniesOf,
   // In a save: the graph and the companies' websites and names, made in steps before it (warmSiteNames), read before it changes anything.
-  warmSiteNames, readGraph, sitesAndNames, nameCompanies, testAccountIds,
+  warmSiteNames, readGraph, sitesAndNames, nameCompanies, nameToAdd, namesForReal, testAccountIds,
   // The same graph, built with the thread given back between its steps (a committed state's; a draft's is built whole), and that pause.
   graphSliced: (seed: Seed, s: State): Graph | Promise<Graph> => {
     const pause = pauseFor(s);

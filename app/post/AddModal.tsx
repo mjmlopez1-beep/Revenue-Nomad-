@@ -585,7 +585,7 @@ function EngagementForm({
     }
     // Who introduced them: the member's own note, saved apart from the seat (never shown to anyone else).
     const intro = v.introducedBy?.trim();
-    if (mine && r.id && intro) await trySave(toast, () => ui.act({ type: "fill", entity: "engagement", id: r.id!, field: INTRO_FIELD.key, value: intro }, { quiet: true, silentError: true }), "Who introduced you didn't save.");
+    if (mine && r.id && intro) await trySave(toast, () => ui.act({ type: "fill", entity: "engagement", id: r.id!, field: INTRO_FIELD.key, value: intro }, { quiet: true, silentError: true }), "Merlin didn't save who introduced you.");
     let shared: Sent["bench"];
     if (bench && r.id) {
       const b = await ui.act({ type: "benchRate", engagementId: r.id, pricing: bench.kind === "hourly" ? "Hourly" : "Monthly retainer", rate: v.rate.trim() }, { quiet: true, silentError: true });
@@ -1432,7 +1432,7 @@ export function AddModal({ infos: tableInfos, opts, onClose }: { infos: CoInfo[]
     if (!opts.won || wonTold.current || done?.what !== "seat" || !done.seatId) return;
     wonTold.current = true;
     const a = { type: "pipeline.seat" as const, id: opts.won, engagementId: done.seatId };
-    void trySave(toast, () => pipelineAct(a), "Your deal isn't linked to this seat yet.");
+    void trySave(toast, () => pipelineAct(a), "This role isn't linked to your deal yet.");
   }, [done, opts.won, toast]);
   const seatDirty = Object.entries(seat.v).some(([k, x]) => x?.trim() && !(k === "function" && x === myFn));
   const personDirty = Object.values(person.v).some((x) => x?.trim());
