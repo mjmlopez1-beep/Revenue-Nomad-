@@ -289,6 +289,8 @@ else {
         const { p, ctx, errors } = await page(w);
         await p.goto(`${BASE}/?p=companies`, { waitUntil: "networkidle" });
         const like = p.getByRole("button", { name: /Find clients like my past clients/ }).first();
+        // It is drawn once the list is worked out, seconds after the last request on a slow machine.
+        await like.waitFor({ timeout: 60_000 }).catch(() => {});
         if (await like.count()) {
           await like.click();
           await p.locator(".fc-top").first().waitFor({ timeout: 15_000 }).catch(() => {});

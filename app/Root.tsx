@@ -24,7 +24,7 @@
 import "./StyleLoad";
 import { startTransition, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
-import { FULL_RETRY_MS, fullRetryMs } from "./ui/netGuard";
+import { FULL_RETRY_MS, NOT_KNOWN, fullRetryMs } from "./ui/netGuard";
 import { keptLast } from "./onboard/kept";
 import { ALREADY_OPEN, SIGNED_IN_LINK_USED, ToastProvider, alreadyOpen, calmRefusal, fetchFirst, fetchView, patchView, post, useToast, type Act, type ActPatch, type ActResult, type FirstResult, type View, type ViewResult } from "./ui/shared";
 import type { TradingPostProps } from "./post/TradingPost";
@@ -402,6 +402,16 @@ const PLACE_KEYS = ["c", "p", "v", "t", "s", "f", "q", "af", "sig", "tab", "sec"
 
 /** An admin removing everything a member added changes records all over the table: wait for the full view. */
 const FULL_REFRESH = new Set(["adminRemoveMember"]);
+/** What an unlock opened shows on this table: the sentence that says so, or null while it is locked or not there. */
+function openedNow(v: View | null, a: { entity: string; id: string; field: string }): string | null {
+  for (const c of v?.companies ?? []) {
+    if (a.entity === "company" && c.id === a.id) return a.field === "identity" ? (c.hidden ? null : `${c.name} is open.`) : c.cells[a.field]?.s === "value" ? "That fact is open." : null;
+    const r = a.entity === "contact" ? c.people.find((x) => x.id === a.id) : a.entity === "engagement" ? c.engagements.find((x) => x.id === a.id) : undefined;
+    if (r) return r.cells[a.field]?.s === "value" ? (a.field === "email" ? "Their email is open." : a.field === "phone" ? "Their phone number is open." : "That fact is open.") : null;
+  }
+  return null;
+}
+
 /** Other members' changes show within this long of an action (or of coming back to the tab). */
 const REFRESH_EVERY = 60_000;
 /**
@@ -919,6 +929,15 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
       if (flip) setView((v) => (v ? { ...v, companies: v.companies.map((c) => (c.id === flip.companyId ? { ...c, following: flip.on } : c)) } : v));
       const r = await post<{ message: string; id?: string; capped?: boolean; moves?: ActResult["moves"]; undo?: string; undoId?: string; seatCode?: ActResult["seatCode"] } & ActPatch>({ action: a });
       if (r.error) {
+        // Merlin restarted as it opened this, and can't say whether it did (netGuard.ts): the table can. Open now is what they paid for.
+        if (a.type === "unlock" && r.error === NOT_KNOWN) {
+          await refresh();
+          for (let k = 0; k < 20; k++) {
+            const open = openedNow(viewRef.current, a);
+            if (open) return { ok: true, message: open };
+            await new Promise((ok) => setTimeout(ok, 100));
+          }
+        }
         // Already unlocked for this member, from another device or tab: no mistake. A calm word, and the table as it is now.
         if (alreadyOpen(r.error)) {
           if (!opts?.silentError) toast(ALREADY_OPEN);

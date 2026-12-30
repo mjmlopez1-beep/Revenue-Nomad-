@@ -6,18 +6,16 @@
  *
  * Every person and company is made up. Nothing leaves the machine: the mail service is one of its own.
  */
-import { spawn, type ChildProcess } from "node:child_process";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import path from "node:path";
-import { DAY, ENV, ROOT, WEB, check, count, findPlaywright, newDir, ownEnv, say, shotsDir, tok, writeData } from "./pulseRig.mts";
+import { DAY, ENV, WEB, check, count, findPlaywright, newDir, ownEnv, say, shotsDir, tok, writeData } from "./pulseRig.mts";
 import { TYPED_SINCE } from "../lib/policy/keeps";
-import { gone, stopServer, untilUp } from "./testServer.mjs";
+import { restartRig, sleep } from "./restartRig.mts";
 
 const PORT = Number(process.env.RESTART_PORT ?? 7480);
-const [APP, MAIL] = [PORT + 1, PORT + 2];
+const MAIL = PORT + 2;
 const BASE = `http://127.0.0.1:${PORT}`;
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const dir = newDir("restart-saves");
 writeData(dir, {
   ledger: [{ id: "l_start", memberId: "mem_free", delta: 40, reason: "gift", ref: "start", at: new Date(Date.now() - 2 * DAY).toISOString() }],
@@ -44,59 +42,9 @@ const mail = http
   })
   .listen(MAIL, "127.0.0.1");
 
-/* ---------- the server ---------- */
-let server: ChildProcess | null = null;
-let log = "";
-async function start(more: Record<string, string> = {}) {
-  const env = { ...process.env, ...ENV, RN_DATA_DIR: dir, RN_INTEL_SEED: path.join(dir, "intel-seed.json"), RN_PUBLIC_URL: "", RN_SCHEDULER: "0", RN_UI2: "on", RN_UI3: "on", RN_CASES: "1", RN_ONCE: "1", RN_PROPOSALS: "on", RN_PROPOSALS2: "1", RESEND_API_KEY: "test-key", RN_EMAIL_FROM: "Merlin <post@example.com>", RN_EMAIL_API_URL: `http://127.0.0.1:${MAIL}/emails`, ...more };
-  const p = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(APP)], { cwd: ROOT, env, stdio: ["ignore", "pipe", "pipe"] });
-  server = p;
-  p.stdout!.on("data", (x) => (log += x));
-  p.stderr!.on("data", (x) => (log += x));
-  await untilUp(p, `http://127.0.0.1:${APP}/api/health`, () => log);
-}
-/** An update: asked to stop, away for a while, and back. */
-async function update(awayMs: number) {
-  const t0 = Date.now();
-  await stopServer(server, 20_000);
-  await sleep(Math.max(0, awayMs - (Date.now() - t0)));
-  await start();
-}
-async function kill() {
-  server!.kill("SIGKILL");
-  while (!gone(server)) await sleep(20);
-}
-
-/* ---------- the proxy in front of it ---------- */
-type Cut = "before" | "after";
-let cut: { how: Cut; match: RegExp; then?: () => void } | null = null;
-const posts: { id: string; ask: boolean; body: string }[] = [];
-const proxy = http
-  .createServer((q, a) => {
-    const parts: Buffer[] = [];
-    q.on("data", (x: Buffer) => parts.push(x));
-    q.on("end", () => {
-      const body = Buffer.concat(parts);
-      const text = body.toString();
-      if (q.method === "POST" && q.headers["x-rn-once"]) posts.push({ id: String(q.headers["x-rn-once"]), ask: q.headers["x-rn-ask"] === "1", body: text });
-      const c = cut && q.method === "POST" && !q.headers["x-rn-ask"] && cut.match.test(text) ? cut : null;
-      // A browser sends it again by itself over a new connection: that one is cut too, until Merlin is down. The answer is cut the same way.
-      if (c?.how === "before" && !gone(server)) {
-        c.then?.();
-        c.then = undefined;
-        return void q.socket.destroy();
-      }
-      if (c && (c.how === "before" || gone(server))) cut = null;
-      const up = http.request({ host: "127.0.0.1", port: APP, method: q.method, path: q.url, headers: q.headers }, (r) => {
-        if (c?.how === "after") return r.resume(), void r.on("end", () => (c.then?.(), (c.then = undefined), q.socket.destroy()));
-        a.writeHead(r.statusCode ?? 502, r.headers);
-        r.pipe(a);
-      });
-      up.on("error", () => (a.headersSent ? a.destroy() : a.writeHead(502, { "content-type": "text/html" }).end("<h1>Application failed to respond</h1>")));
-      up.end(body);
-    });
-  })
-  .listen(PORT, "127.0.0.1");
+/* ---------- the server, and the proxy in front of it (scripts/restartRig.mts) ---------- */
+const rig = restartRig(PORT, () => ({ ...process.env, ...ENV, RN_DATA_DIR: dir, RN_INTEL_SEED: path.join(dir, "intel-seed.json"), RN_PUBLIC_URL: "", RN_SCHEDULER: "0", RN_UI2: "on", RN_UI3: "on", RN_CASES: "1", RN_ONCE: "1", RN_PROPOSALS: "on", RN_PROPOSALS2: "1", RESEND_API_KEY: "test-key", RN_EMAIL_FROM: "Merlin <post@example.com>", RN_EMAIL_API_URL: `http://127.0.0.1:${MAIL}/emails` }));
+const { posts, start, update, kill } = rig;
 
 type Disk = { ledger: { memberId: string; delta: number; reason: string; ref: string }[]; benchRates?: { by: string; amount: number }[]; onceDone?: Record<string, { id: string; m: string }[]>; mailOut?: { at: string }[]; grow?: { invites: { email?: string; sent?: string; by: string }[] } };
 const disk = () => JSON.parse(readFileSync(path.join(dir, "intel.json"), "utf8")) as Disk;
@@ -137,7 +85,7 @@ try {
     await page.goto(`${BASE}/?c=${pub("c_copper")}`, { waitUntil: "domcontentloaded" });
     await btn().waitFor();
     let back: Promise<void> | null = null;
-    cut = { how: "after", match: /"unlock"/, then: () => (back = update(12_000)) };
+    rig.cut = { how: "after", match: /"unlock"/, then: () => (back = update(12_000)) };
     const n0 = posts.length;
     await btn().click();
     const named = await see("Coppervale Health", 60_000);
@@ -154,12 +102,12 @@ try {
     await page.goto(`${BASE}/?c=${pub("c_dun")}`, { waitUntil: "domcontentloaded" });
     await btn().waitFor();
     let back: Promise<void> | null = null;
-    cut = { how: "before", match: /"unlock"/, then: () => (back = update(12_000)) };
+    rig.cut = { how: "before", match: /"unlock"/, then: () => (back = update(12_000)) };
     const n0 = posts.length;
     await btn().click();
     const said = await see("That didn't save. Try again.", 60_000);
     await back;
-    cut = null;
+    rig.cut = null;
     check("cut BEFORE Merlin got it, then an update: \"That didn't save. Try again.\"", said, (await body()).slice(0, 400));
     check("...and nothing was paid", spent() === 3, spent());
     await pic(page, "before");
@@ -173,7 +121,7 @@ try {
   {
     await page.goto(`${BASE}/`, { waitUntil: "domcontentloaded" });
     await see(/Good (morning|afternoon|evening)|Home/, 30_000);
-    await stopServer(server, 20_000);
+    await rig.stop();
     // A read of its own while Merlin is away: a page the member goes to.
     await page.evaluate((h) => window.history.pushState(null, "", h), "/");
     const got = page.evaluate(() => fetch("/api/table?unread=1", { cache: "no-store" }).then((r) => r.status, () => 0));
@@ -199,7 +147,7 @@ try {
     await worth().fill("6500");
     await sleep(300);
     const back = update(9000);
-    while (!gone(server)) await sleep(50);
+    while (!rig.away()) await sleep(50);
     await p.reload({ waitUntil: "domcontentloaded" }).catch(() => null);
     check("a reload while Merlin is away shows no app at all (the host's own page)", /failed to respond/.test(await p.locator("body").innerText()));
     await back;
@@ -228,7 +176,7 @@ try {
     await own.fill("Nobody trusted the forecast at all");
     await sleep(300);
     const there = update(6000);
-    while (!gone(server)) await sleep(50);
+    while (!rig.away()) await sleep(50);
     await p.reload({ waitUntil: "domcontentloaded" }).catch(() => null);
     await there;
     await p.goto(`${BASE}/?p=evidence`, { waitUntil: "domcontentloaded" });
@@ -303,11 +251,10 @@ try {
   }
 } catch (e) {
   for (const p of browser?.contexts().flatMap((x) => x.pages()) ?? []) say(`     on the screen: ${(await p.locator("body").innerText().catch(() => "")).slice(0, 500)}`), await p.screenshot({ path: `${process.env.SHOTS_DIR ?? dir}/stuck.png` }).catch(() => undefined);
-  check(`it ran to its end: ${(e as Error).message}`, false, log.slice(-1500));
+  check(`it ran to its end: ${(e as Error).message}`, false, rig.log.slice(-1500));
 } finally {
   await browser?.close().catch(() => undefined);
-  await stopServer(server);
-  proxy.close();
+  await rig.end();
   mail.close();
   rmSync(dir, { recursive: true, force: true });
 }

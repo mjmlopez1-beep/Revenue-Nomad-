@@ -237,6 +237,10 @@ say("\n7. An answer goes after its day by itself");
   const had = (await st()).onceDone!.mem_vera.length;
   await O.sweepOnce();
   check("a member who never taps again has none left, and today's stay", !(await st()).onceDone!.mem_admin && (await st()).onceDone!.mem_vera.length === had, (await st()).onceDone!.mem_admin);
+  await T.tableInternals.mutate((x) => void (x.mailOut = [{ key: "invite-export", kind: "invite", ref: "r", by: "mem_vera", at: new Date().toISOString(), to: "someone@made-up.example", subject: "s", text: "t", html: "h" }]));
+  const out = JSON.stringify(await T.exportState());
+  check("the admin's export has neither the answers nor an email on its way", !/"onceDone"|"mailOut"|invite-export/.test(out) && !!(await st()).onceDone!.mem_vera.length);
+  await T.tableInternals.mutate((x) => void delete x.mailOut);
 }
 
 say("\n8. RN_ONCE off");
