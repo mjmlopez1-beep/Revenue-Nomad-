@@ -23,7 +23,7 @@
  * A locked company's card says what it is and opens only after the price is said (ui.unlock).
  */
 import { GMAIL_PRO_LINE } from "@/lib/pipeline";
-import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import dynamic from "next/dynamic";
 import onDemand from "../../../onDemand";
 import { Loading } from "../../../states";
@@ -112,7 +112,11 @@ function PipelineBoard() {
     if (view) donePipelineFilter();
   }, [view]);
   const [sort, setSort] = useState<SortKey>("due");
-  const [panel, setPanel] = useState<Panel>(null);
+  const [dealId, setDealId] = usePlace<string | null>("pipeline.deal", null, { sheet: true, ok: (id) => !view || !id || view.entries.some((r) => r.id === id) });
+  const [other, setOther] = useState<Exclude<Panel, { kind: "deal" }>>(null);
+  const panel: Panel = useMemo(() => other ?? (dealId ? { kind: "deal", id: dealId } : null), [other, dealId]);
+  /** The open deal is part of the place: Back from Rate benchmarks or the route finds it open (app/ui/place.ts). */
+  const setPanel = useCallback((p: Panel) => (setOther(p?.kind === "deal" ? null : p), setDealId(p?.kind === "deal" ? p.id : null)), [setDealId]);
   const [wonOpen, setWonOpen] = useState(false);
   const [lostOpen, setLostOpen] = useState(false);
   const [phStage, setPhStage] = useState<ColKey>("reach");

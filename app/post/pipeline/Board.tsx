@@ -19,7 +19,7 @@ import { Failed, Loading, reloadPage } from "../states";
  * spends a credit but a locked company's own Open, which asks first (ui.unlock).
  */
 import { setCompanyIntent } from "../ui3/companyIntent";
-import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import onDemand from "../onDemand";
 import { LINE, MOVE_STAGES, STAGE_WORDS, isMoveStage, type MoveStage, type PipelineRec, type PipelineView } from "@/lib/pipeline";
@@ -97,7 +97,11 @@ export function PipelineBoard() {
   const [sort, setSort] = useState<SortKey>("due");
   // The table's header sort (DealTable), kept here so the Sort button says it and clears it.
   const tableSort = useSortState("pipeline");
-  const [panel, setPanel] = useState<Panel>(null);
+  const [dealId, setDealId] = usePlace<string | null>("pipeline.deal", null, { sheet: true, ok: (id) => !view || !id || view.entries.some((r) => r.id === id) });
+  const [other, setOther] = useState<Exclude<Panel, { kind: "deal" }>>(null);
+  const panel: Panel = useMemo(() => other ?? (dealId ? { kind: "deal", id: dealId } : null), [other, dealId]);
+  /** The open deal is part of the place: Back from Rate benchmarks or the route finds it open (app/ui/place.ts). */
+  const setPanel = useCallback((p: Panel) => (setOther(p?.kind === "deal" ? null : p), setDealId(p?.kind === "deal" ? p.id : null)), [setDealId]);
   const [showLost, setShowLost] = useState(false);
   const [moving, setMoving] = useState<string | null>(null);
   const [last, setLast] = useState<{ id: string; from: MoveStage; to: MoveStage; name: string; tap: TapDone } | null>(null);

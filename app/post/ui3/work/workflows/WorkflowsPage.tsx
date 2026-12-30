@@ -26,6 +26,7 @@
 import { CONTACT_SAY } from "@/lib/priceWords";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useToast } from "../../../../ui/shared";
+import { usePlace } from "../../../../ui/place";
 import { YesAgain } from "../../../YesAgain";
 import { pageDef, useApp } from "../../../shell/pages";
 import { DESK_PRESETS, type DeskPreset } from "@/lib/workflows/desk";
@@ -186,8 +187,8 @@ export function Ui3Workflows() {
   // Workflows v2 off for this member (Me.wf2 left out): today's Alerts and workflows, and /api/workflows2 never asked (it answers 404).
   const [off, setOff] = useState(!c.me.wf2);
   const [err, setErr] = useState<string | null>(null);
-  const [tab, setTab] = useState<Tab>("mine");
-  const [id, setId] = useState<string | null>(null);
+  const [tab, setTab] = usePlace<Tab>("workflows.tab", "mine");
+  const [id, setId] = usePlace<string | null>("workflows.open", null, { ok: (x) => !list || !x || list.workflows.some((w) => w.id === x) });
   const v2 = !!c.me.wf2;
   const load = useCallback(async () => {
     if (!v2) return setOff(true);
@@ -842,7 +843,8 @@ function Editor({ id, list, item, reload, onGone }: { id: string; list: ListView
   const [err, setErr] = useState<string | null>(null);
   const [cfg, setCfg] = useState<SimpleCfg | null>(null);
   const clayLink = useClay().status;
-  const [mode, setMode] = useState<"simple" | "advanced">("simple");
+  // Each workflow keeps the mode the member chose: Runs and back is still Advanced.
+  const [mode, setMode] = usePlace<"simple" | "advanced">(`workflows.mode.${id}`, "simple");
   const [busy, setBusy] = useState(false);
   const [sheet, setSheet] = useState<null | "live" | "spend" | "settings" | "test">(null);
   const [tested, setTested] = useState<{ run: GraphRun; label: string; version: GraphVersion | null } | null>(null);

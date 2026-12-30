@@ -22,6 +22,7 @@ import { warmNow } from "../../growStore";
 import { LOCKED_WAYS_WHY } from "@/lib/paths/types";
 import { BrandLogo } from "../../../ui/BrandLogo";
 import { useToast } from "../../../ui/shared";
+import { goBack } from "../../../ui/place";
 import { startGoogle } from "../../network/Network";
 import { WAY_EVENT, useWayIn } from "../../network/useWays";
 import { TeamSheet } from "../../PeerSheets";
@@ -58,7 +59,11 @@ export function Warm2() {
   const [stack, setStack] = useState<View[]>(() => (named ? [{ v: "home" }, { v: "co", id: named }] : [{ v: "home" }]));
   const view = stack[stack.length - 1];
   const go = (v: View) => setStack((s) => [...s, v]);
-  const back = () => setStack((s) => (s.length > 1 ? s.slice(0, -1) : s));
+  // Opened on a company from another page ("See the route" on a deal): Back is that page, until they look at the list here.
+  const came = useRef(!!named);
+  if (stack.length < 2) came.current = false;
+  const step = () => setStack((s) => (s.length > 1 ? s.slice(0, -1) : s));
+  const back = () => (came.current && stack.length === 2 ? goBack(step) : step());
   // A company named by the address (?w=), and the menu's Warm Paths, which drops it.
   const had = useRef(c.shell.wayCo);
   useEffect(() => {
