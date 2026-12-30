@@ -140,6 +140,15 @@ if (!existsSync(path.join(ROOT, ".next", "BUILD_ID"))) {
   const r1 = await f(key);
   tapped = false;
   check("guard: a tap (Retry) asks again at once, and an answer ends the rest", r1.status === 200 && (await f(key)).status === 200);
+  // "Too many requests" says when to come back (429 with Retry-After), like a busy server: waited out, never counted as a failure.
+  calls.length = 0;
+  answer = async () => new Response('{"error":"slow"}', { status: 429, headers: { "retry-after": "5" } });
+  const home = "/api/table?home=1";
+  for (let i = 0; i < 240; i++) (await f(home), (now += 250));
+  const asked429 = calls.length;
+  answer = async () => new Response("{}", { status: 200 });
+  now += 5000;
+  check("guard: a 429 that says when to come back is asked again then, and the answer after the minute gets through", asked429 >= 10 && asked429 <= 17 && (await f(home)).status === 200, { asked429 });
   // A hidden tab's poll waits for the tab to be shown, then asks once.
   calls.length = 0;
   await f("/api/table?unread=1");
