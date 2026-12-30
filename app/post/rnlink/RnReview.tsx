@@ -24,7 +24,7 @@ export default function RnReview({
   onDone,
 }: {
   wire: Wire;
-  /** Set-up's "Hide my name on my seats", above the button. */
+  /** "Hide my name on my seats", above the button: set-up's and Settings'. */
   hide?: ReactNode;
   /** Saved before a seat is added. False: it did not save, and nothing is added. */
   beforeClaim?: () => Promise<boolean>;

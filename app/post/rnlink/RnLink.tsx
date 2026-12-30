@@ -20,6 +20,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import { HowThis } from "../HowThis";
 import onDemand from "../onDemand";
+import { useUiMaybe } from "../ui";
+import { NAME_HIDDEN } from "@/lib/tableFields";
 import {
   RN_FOUND_LINE,
   RN_WORDS,
@@ -98,6 +100,27 @@ export function useRnLink(on: boolean) {
   return [w, setW] as const;
 }
 
+/**
+ * Settings' own "Hide my name on my seats" beside the review, as set-up's (AutoSetup.tsx): it shows how it stands on their profile until
+ * they tap it, and it is saved before a seat is added. Null outside the app.
+ */
+function useHideBox(): { hide: ReactNode; beforeClaim: () => Promise<boolean> } | null {
+  const ui = useUiMaybe();
+  const [pick, setPick] = useState<boolean | null>(null);
+  if (!ui) return null;
+  const now = !!ui.me.nameHidden;
+  const on = pick ?? now;
+  return {
+    hide: (
+      <label className="rnl-hide">
+        <input type="checkbox" checked={on} onChange={(e) => setPick(e.target.checked)} />
+        <span>Hide my name on my seats. {on ? `Other members see "${NAME_HIDDEN}".` : "Otherwise members who can see a company see your name on your seat there."}</span>
+      </label>
+    ),
+    beforeClaim: async () => on === now || (await ui.act({ type: "settings", nameHidden: on, ...(on ? {} : { tapped: true }) }, { quiet: true, silentError: true })).ok,
+  };
+}
+
 export function RnLinkCard({
   on,
   where,
@@ -114,6 +137,7 @@ export function RnLinkCard({
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [said, setSaid] = useState<string | null>(null);
+  const name = useHideBox();
   // Asked for by the member's own tap, in Settings: Merlin hasn't looked, or just did and found none.
   const ask = where === "settings" && (w?.status === "ask" || (w?.status === "none" && !!said));
   const shown = !!w?.on && (w.status === "found" || ask);
@@ -230,6 +254,8 @@ export function RnLinkCard({
       {open && review ? (
         <RnReview
           wire={w}
+          hide={name?.hide}
+          beforeClaim={name?.beforeClaim}
           onClose={() => setOpen(false)}
           onDone={async (next, message) => {
             setW(next);
