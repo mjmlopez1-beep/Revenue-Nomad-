@@ -348,7 +348,9 @@ for (const width of [390, 1280]) {
   await page.getByRole("button", { name: "Close my account" }).click();
   await page.locator(".tp-btn-red", { hasText: "Close my account" }).click();
   check("closing the account: it says it is saving first", await heard(page, /Saving your changes/, 2500), await lineOf(page));
-  await isOut(ctx, 20_000);
+  check("closing the account: this browser is signed out", await isOut(ctx, 20_000));
+  // The cookie goes with the answer, a moment before the browser tells this test about that answer.
+  await until(async () => order.length > 1, 5000);
   check("closing the account: the switch is saved, then the account closes", order.join() === "switch 200,close 200", order);
   await ctx.close();
 }
