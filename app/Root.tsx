@@ -22,7 +22,7 @@
  */
 // First: the pages' stylesheets never hold the screen back (StyleLoad.tsx).
 import "./StyleLoad";
-import { startTransition, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { startTransition, useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
 import { FULL_RETRY_MS, NOT_KNOWN, fullRetryMs } from "./ui/netGuard";
 import { keptLast } from "./onboard/kept";
@@ -39,7 +39,8 @@ import { keepBeta } from "./landing/beta";
 import { sentFromUrl } from "@/lib/sentWith";
 import { keepSent } from "./landing/sent";
 import { Problem } from "./ui/Problem";
-import { claimTab, leaveSignedOut } from "./ui/whoseTab";
+import { SAVING, LEAVE_WAIT_MS, clearTheWay, stayHere } from "./ui/instant";
+import { claimTab, leaveSignedOut, takeLost } from "./ui/whoseTab";
 import { keepsTyped } from "./ui/keepForm";
 import { keepsTaps } from "./ui/onceId";
 import { Loading } from "./post/states";
@@ -51,6 +52,7 @@ import { hasPick, takePick } from "./pickLink";
 import { useSessionScreen } from "./post/session/place";
 import type { SessionScreen } from "@/lib/session";
 import { forgetLooks, withLooks } from "./post/opened";
+import { meLane, shownNow } from "./ui/instantMe";
 
 /* ---------- loading: the shape of what is coming, not a line of gray text ---------- */
 
@@ -513,7 +515,12 @@ function reuse(prev: View | null, next: View): View {
 }
 
 function App({ start: drawn = null, beta = false, founding = false, landing = null, look = null, where = "" }: { start?: RootStart; beta?: boolean; founding?: boolean; landing?: React.ReactNode; look?: RootLook; where?: string }) {
-  const [view, setView] = useState<View | null>(null);
+  /** The page's copy of the server's view. What is drawn is `view`: it, with every switch and choice tapped but not saved yet on it (app/ui/instant.ts). */
+  const [held, setView] = useState<View | null>(null);
+  const [tapped, drawTap] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => meLane.subscribe(drawTap), []);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const view = useMemo(() => held && meLane.over(held), [held, tapped]);
   /** Why the first load failed (nothing on screen yet). */
   const [failed, setFailed] = useState<{ text: string; status: number; again?: boolean } | null>(null);
   // The first load met a 429 before: a second one says "Still busy" (BUSY_AGAIN).
@@ -576,7 +583,7 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
   const [partial, setPartial] = useState<Pick<FirstResult, "first" | "today"> | null>(null);
   /** The view and whether it is the first screen only, as last drawn: what a download in the background compares with. */
   const viewRef = useRef<View | null>(null);
-  viewRef.current = view;
+  viewRef.current = held;
   const partialRef = useRef(false);
   partialRef.current = !!partial;
   /** The app's component as first drawn (tradingPostNow or the dynamic wrapper), kept so it never mounts twice. */
@@ -728,7 +735,7 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
     // A refresh an action overtook is dropped (it may predate the action), so the table is still owed:
     // at once while onboarding waits for its first table, else within the minute.
     if (g !== gen.current) return waitingView.current ? syncRef.current() : markStaleRef.current();
-    version.current = v.version ?? null;
+    version.current = newest.current = v.version ?? null;
     stale.current = false;
     // The first screen is up from GET ?first=1 and this is the table it was waiting for.
     const behindFirst = waitingView.current && firstTable && partialRef.current;
@@ -923,15 +930,16 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
     };
   }, [sync, markStale]);
 
-  const act: Act = useCallback(
-    async (a, opts) => {
+  /** The newest answer's version: an older one that comes in after it never puts the member's old numbers and switches back. */
+  const newest = useRef<string | null>(null);
+  /** Sends an action. What came back goes on the page by `land`, so a tap shown already comes off in the same draw. */
+  const send = useCallback(
+    async (a: Parameters<Act>[0], opts: Parameters<Act>[1], leaving = false): Promise<ActResult & { land?: () => void }> => {
       gen.current++; // a refresh still in flight predates this action
       // The page's table is changed here by hand (a flip, a patch, a count kept): the next download is a whole one, never a 304.
       etagRef.current = null;
-      // Follow flips at once; the answer brings the company as the server now has it.
-      const flip = a.type === "follow" ? a : null;
-      if (flip) setView((v) => (v ? { ...v, companies: v.companies.map((c) => (c.id === flip.companyId ? { ...c, following: flip.on } : c)) } : v));
-      const r = await post<{ message: string; id?: string; capped?: boolean; moves?: ActResult["moves"]; undo?: string; undoId?: string; seatCode?: ActResult["seatCode"] } & ActPatch>({ action: a });
+      const r = await post<{ message: string; id?: string; capped?: boolean; moves?: ActResult["moves"]; undo?: string; undoId?: string; seatCode?: ActResult["seatCode"] } & ActPatch>({ action: a }, leaving);
+      gen.current++; // and one that began while it was on its way may predate it too
       if (r.error) {
         // Merlin restarted as it opened this, and can't say whether it did (netGuard.ts): the table can. Open now is what they paid for.
         if (a.type === "unlock" && r.error === NOT_KNOWN) {
@@ -948,36 +956,75 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
           await refresh();
           return { ok: false, message: ALREADY_OPEN };
         }
-        if (!opts?.silentError) toast(r.error, !calmRefusal(r.error));
         // The day's unlock limit: every unlock button says "Unlocks again tomorrow" at once, before the table comes back.
         const fewer = /^You can unlock (\d+) more today/.exec(r.error);
         const left = fewer ? Number(fewer[1]) : /^You've unlocked \d+ facts today|^You've reached today's unlock limit/.test(r.error) ? 0 : null;
         if (left !== null) setView((v) => (v?.me ? { ...v, me: { ...v.me, unlocksLeft: Math.min(left, v.me.unlocksLeft ?? left) } } : v));
-        sync(); // replaces any background sync this action superseded, and undoes a flip that failed
+        sync(); // replaces any background sync this action superseded
         return { ok: false, message: r.error };
       }
-      if (!opts?.quiet && r.message) toast(r.message);
+      const late = parseVersion(r.version);
+      const last = parseVersion(newest.current);
+      if (late && last && late.boot === last.boot && late.n < last.n) (delete r.me, delete r.scan);
+      else if (late) newest.current = r.version!;
+      let land: (() => void) | undefined;
       if (FULL_REFRESH.has(a.type)) await refresh();
       else {
         // An unlock taken back: the credit history's lines of its time go first, and the answer brings back any that stay (another unlock's).
         const undone = a.type === "undoUnlock" ? a.at : null;
         // The answer carries what changed: show it, and download the table again only when others changed it too (settle).
-        setView((v) => (v ? withLooks(patchView(undone ? { ...v, ledger: v.ledger.filter((l) => l.at !== undone) } : v, r)) : v));
-        settle(r);
+        land = () => (setView((v) => (v ? withLooks(patchView(undone ? { ...v, ledger: v.ledger.filter((l) => l.at !== undone) } : v, r)) : v)), settle(r));
       }
-      return { ok: true, message: r.message, id: r.id, capped: r.capped, ...(r.moves ? { moves: r.moves } : {}), ...(r.undo ? { undo: r.undo, undoId: r.undoId } : {}), ...(r.seatCode ? { seatCode: r.seatCode } : {}) };
+      return { ...(land ? { land } : {}), ok: true, message: r.message, id: r.id, capped: r.capped, ...(r.moves ? { moves: r.moves } : {}), ...(r.undo ? { undo: r.undo, undoId: r.undoId } : {}), ...(r.seatCode ? { seatCode: r.seatCode } : {}) };
     },
     [refresh, settle, sync, toast],
   );
+  const act: Act = useCallback(
+    async (a, opts) => {
+      // A switch, a check mark or a choice of theirs: on the page now, saved behind it.
+      const now = shownNow(a);
+      const { land, ...r } = now ? await meLane.tap({ ...now, save: (leaving) => send(a, opts, leaving) }) : await send(a, opts);
+      if (!now) land?.();
+      if (r.overtaken) return r;
+      if (!r.ok) {
+        if (!opts?.silentError && r.message !== ALREADY_OPEN) toast(r.message, !calmRefusal(r.message));
+      } else if (!opts?.quiet && r.message) toast(r.message);
+      return r;
+    },
+    [send, toast],
+  );
+  // Another tab of this browser saved a choice: this one reads it, so the two never disagree.
+  useEffect(() => meLane.elsewhere(() => loaded.current && sync()), [sync]);
+
+  // This tab had to leave with a switch still on its way: said once somebody looks at it.
+  const onView = !!view;
+  const nowId = view?.me?.id ?? null;
+  useEffect(() => {
+    if (!onView) return;
+    const say = () => {
+      if (document.visibilityState !== "visible") return;
+      document.removeEventListener("visibilitychange", say);
+      const line = takeLost(nowId);
+      if (line) toast(line, true, { ms: 20_000, only: true });
+    };
+    document.addEventListener("visibilitychange", say);
+    say();
+    return () => document.removeEventListener("visibilitychange", say);
+  }, [onView, nowId, toast]);
 
   const signOut = useCallback(async () => {
-    forgetLooks();
+    // Save first, then clear, then leave: what they tapped in any tab is saved before this browser forgets who they are.
+    const way = await clearTheWay({ slow: () => toast(SAVING, false, { ms: LEAVE_WAIT_MS, only: true }), again: "Sign out again to leave without it." });
+    if (!way.ok) return toast(way.line, true, { ms: 12_000, only: true });
     const r = await post({ signOut: true });
     // Not signed out (a dropped connection): say so, never a front page that looks signed out.
-    if (r.error) return toast(r.error, true);
+    if (r.error) return stayHere(), toast(r.error, true);
+    forgetLooks();
     // The page loads again at the front page: what it held in memory is the member's, and so is its address.
     writeHint(false);
     leaveSignedOut();
+    // The page is going. The menu that asked must not close now: on a phone closing it steps back in the history, which calls off the way out.
+    return new Promise<void>(() => {});
   }, [toast]);
 
   /** Skipped onboarding ("Skip to the table"): the app opens on the table, even with seats on file. */

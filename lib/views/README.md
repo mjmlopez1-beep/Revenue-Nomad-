@@ -85,7 +85,8 @@ worker, answers age out in 25 minutes and the live path takes over. Nothing here
 - **The full table is compressed once** (`lib/viewGzip.ts`, `?compact=2`). Records that are the same bytes for every member
   are compressed in blocks once and joined into one ordinary gzip answer for each. A block is shared only between tables
   that hold the very same records, compared one by one.
-- **Small writes change little** (`QUIET` in `lib/table.ts`). A follow, a visit or a job's own note keeps the graph, the
+- **Small writes change little** (`QUIET` in `lib/table.ts`). A follow, a visit, a job's own note or a check mark in
+  Settings (`OWN_CHOICES`) keeps the graph, the
   indexes and the shared table. A new top-level part of the state is loud until it is listed, and
   `scripts/test-read-models.mts` fails if a small write builds the shared table whole with any setting.
 - **A start is warm soon, and never waited for** (`lib/warm.ts`). A deploy stops the old server before the new one starts

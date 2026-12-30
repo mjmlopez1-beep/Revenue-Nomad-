@@ -148,6 +148,7 @@ export const ADD_WORDS = {
 export const CONNECT_WORDS = {
   ask: "See who visits your profile?",
   yes: "Connect",
+  busy: "Connecting",
   no: "Cancel",
   on: "Connected",
   off: "Turn off",

@@ -519,6 +519,8 @@ run hiring npx tsx scripts/test-hiring.mts
 run hiring-paged npx tsx scripts/test-hiring-paged.mts
 # Hiring now in a real browser at 390 and 1280 for Free, trial and Pro (the built app): placeholders only while loading, the counts, the function sheet, quick filters and Save as alert, the drawer and its buttons, Draft outreach, no results, Back restoring the page and its scroll, the error card, never "Loading" or "couldn't".
 run hiring-browser env HIRE_PORT="$PORT" npx tsx scripts/test-hiring-browser.mts
+# A switch, a check mark or a choice shows the tap at once and saves behind it (app/ui/instant.ts): the order of saves, the last tap wins, a refusal goes back, then a real browser at 390 and 1280 with every save held for 3 seconds: Settings and a deal's stage change in under 100 ms, quick taps, no connection, a second tab.
+run fast-switch env FAST_PORT="$PORT" npx tsx scripts/test-fast-switch.mts
 # About texts from company websites (lib/about): extraction, the fetch safety rules and storage, against a mock server on $PORT. Nothing leaves the machine.
 run about env ABOUT_PORT="$PORT" npx tsx scripts/test-about.mts
 # How a company sells, from its own website (lib/about/sells.ts, in the daily About read): each rule on made-up pages (who it sells to, customer size, business model, motion), the synonyms, the cap of three, the pages read and robots.txt, system facts a member's own answer replaces, nobody earns, nothing written with the switch off, Pilot metrics. A mock server on $PORT.

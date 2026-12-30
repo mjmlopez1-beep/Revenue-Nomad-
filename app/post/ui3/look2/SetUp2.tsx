@@ -12,10 +12,10 @@ import { useToast } from "../../../ui/shared";
 import type { LookingView } from "@/lib/visitors/read";
 import { ADD_WORDS, CONNECT_WORDS, OWN_FIRM, companySiteWords, noProfileWords } from "@/lib/visitors/words";
 import { openEvidence } from "../../evidence/open";
-import { openSettings } from "../../settings/at";
+import { lookLane, tapPlace } from "../../instantStores";
 import { useApp } from "../../shell/pages";
 import { Ic } from "../icons";
-import { ALERT_ROW, AskFunction, OwnFirm, SiteForm, ask, useAddProfile, type Refused } from "../Looking";
+import { AlertsRow, AskFunction, OwnFirm, SiteForm, ask, useAddProfile, type Refused } from "../Looking";
 import { ConnectProfile } from "./ConnectProfile";
 import { Tick } from "./ExampleList";
 import { Scene } from "./Scene";
@@ -105,8 +105,9 @@ export function SetUp2({ view, set, none }: { view: LookingView; set: (v: Lookin
   const settled = view.places.some((p) => p.status === "working" && p.settled);
   /** The new way onto their own website, one thing on each screen (RN_LOOK_SITE): the page is that, and their other places are under it. */
   const flow = !!view.look2?.site && view.sites && !!waits && !waits.connected && !waits.company && !finding && !editing;
+  const flip = (id: string, to: boolean) => void tapPlace(id, to, set).then((r) => !r.ok && !r.overtaken && toast(r.message, true));
   const title = flow || !none ? "Where Merlin looks" : settled ? "No company Merlin could name yet." : on ? "Merlin will tell you when a company looks." : waits ? "Merlin starts once the line is on your website." : heard || !view.sites ? "See which companies look at you." : "See which companies visit your website.";
-  const sw = (p: LookingView["places"][number], label: string) => <button type="button" role="switch" aria-checked={p.on} aria-label={label} className="lk-sw" disabled={busy} onClick={() => void send({ op: "place", id: p.id, on: !p.on })} />;
+  const sw = (p: LookingView["places"][number], label: string) => <button type="button" role="switch" aria-checked={p.on} aria-label={label} className="lk-sw" onClick={() => flip(p.id, !p.on)} />;
   /** Connected while Revenue Nomad sends no visits yet, or a test member's: the row says so, with no switch to wonder about. */
   const joined = !!view.look2?.connect && !!rn && (!!rn.shown || (rn.linked && rn.on && !heard));
   const siteRows = (
@@ -141,7 +142,7 @@ export function SetUp2({ view, set, none }: { view: LookingView; set: (v: Lookin
             <b>Revenue Nomad profile</b>
             <small role="status">{from === "row" && profile.busy ? ADD_WORDS.busy : from === "row" && profile.said && profile.said.step !== "none" ? profile.said.text : profile.said?.step === "linked" ? profile.said.text : joined ? (heard ? "Waiting for its first visit" : CONNECT_WORDS.soon) : view.look2?.connect && rn.linked && !heard ? "Off" : known ? "See who visits it" : !heard ? "Visits to it come to Merlin soon" : !rn.linked ? "Free, buyers find you there" : rn.status === "working" ? "Working" : rn.status === "off" ? "Off" : "Waiting for its first visit"}</small>
             {joined && rn.linked ? (
-              <button type="button" className="lk-drop" disabled={busy} onClick={() => void send({ op: "place", id: rn.id, on: false })}>
+              <button type="button" className="lk-drop" onClick={() => flip(rn.id, false)}>
                 {CONNECT_WORDS.off}
               </button>
             ) : null}
@@ -156,7 +157,7 @@ export function SetUp2({ view, set, none }: { view: LookingView; set: (v: Lookin
               <Tick /> {CONNECT_WORDS.on}
             </span>
           ) : rn.linked && view.look2?.connect && !heard ? (
-            <button type="button" className="m-btn m-btn-secondary m-btn-sm" disabled={busy} onClick={() => void send({ op: "place", id: rn.id, on: true })}>
+            <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => flip(rn.id, true)}>
               {CONNECT_WORDS.back}
             </button>
           ) : rn.linked ? (
@@ -264,14 +265,10 @@ export function SetUp2({ view, set, none }: { view: LookingView; set: (v: Lookin
       {view.fn ? null : <AskFunction />}
       {on ? (
         <article className="lk-detail lk-row">
-          <Ic n="bell" />
-          <b>Hear when a company looks.</b>
-          <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => openSettings(c.openPage, "notif", null, ALERT_ROW)}>
-            Choose alerts
-          </button>
+          <AlertsRow />
         </article>
       ) : null}
-      {asking ? <ConnectProfile onClose={() => setAsking(false)} onDone={() => (setAsking(false), void ask().then((r) => r.view && set(r.view)), bring("row"))} /> : null}
+      {asking ? <ConnectProfile onClose={() => setAsking(false)} onDone={() => (setAsking(false), void lookLane.read(() => ask()).then((r) => r.view && set(r.view)), bring("row"))} /> : null}
     </div>
   );
 }

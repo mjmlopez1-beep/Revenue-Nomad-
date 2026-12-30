@@ -11,6 +11,7 @@ import { BOARD_CLOSES, BOARD_COLUMNS, BOARD_FILTERS, CARDS_FULL, LINK_DAYS, link
 import { findMembers, getMate, getReach, getShare, type CardView, type FoundMember, type MateNetwork, type PodPageView, type ReachResult, type ShareViewData, type TargetView } from "./api";
 import { Back, Failed, Logo, Pill, Stat, Tag, type Go, type Run } from "./parts";
 import { NAMES_SWITCH } from "@/lib/policy/words";
+import { Lane, useOver } from "../../ui/instant";
 import { useApp } from "../shell/pages";
 import { openConversation } from "../messages/data";
 import { FAILED_LOAD, FAILED_SEARCH, latestOnly, type Loaded } from "./live";
@@ -849,15 +850,47 @@ export function MateNet({ pod, mate, go, run }: { pod: PodPageView; mate: string
 
 /* ---------- What you share ---------- */
 
+const shareLane = new Lane<ShareViewData>("pod-share", "What you share with your pod");
+/** What the page shows for a tap on it. */
+function shareShown(v: ShareViewData, b: Record<string, unknown>): ShareViewData {
+  const on = b.on === true;
+  switch (b.op) {
+    case "share":
+      return { ...v, pods: v.pods.map((p) => (p.id === b.pod ? { ...p, share: on, ...(on ? {} : { names: false }) } : p)) };
+    case "names":
+      return { ...v, names: on };
+    case "source":
+      return b.source === "google" ? { ...v, google: on } : { ...v, file: on };
+    case "hide": {
+      const p = [...v.people, ...v.hidden].find((x) => x.key === b.key);
+      const [people, hidden] = [v.people.filter((x) => x.key !== b.key), v.hidden.filter((x) => x.key !== b.key)];
+      if (!p) return v;
+      return on ? { ...v, people, hidden: [...hidden, p], preview: v.preview.filter((x) => x.key !== b.key) } : { ...v, people: [...people, p], hidden };
+    }
+    default:
+      return v;
+  }
+}
 export function Share({ go, run }: { go: Go; run: Run }) {
   const c = useApp();
-  const [d, setD] = useState<ShareViewData | null>(null);
+  const [held, setD] = useState<ShareViewData | null>(null);
+  // Each switch shows the tap at once. Its tap comes off once the page has read it back (app/ui/instant.ts).
+  const d = useOver(shareLane, held);
   const [err, setErr] = useState<string | null>(null);
   const [q, setQ] = useState("");
   // A read that failed says so (and keeps what was on screen): never an endless "Loading".
   const load = useCallback(() => (setErr(null), getShare().then(setD, (e: Error) => setErr(e.message || FAILED_LOAD))), []);
   useEffect(() => void load(), [load]);
-  const again = (body: Record<string, unknown>) => void run(body, () => void load());
+  const again = (body: Record<string, unknown>) =>
+    void shareLane.tap({
+      key: `${body.op}:${body.pod ?? body.source ?? body.key ?? ""}`,
+      show: (v) => shareShown(v, body),
+      save: async () => {
+        const r = await run(body);
+        if (r) await load();
+        return { ok: !!r, message: "" };
+      },
+    }).then((r) => r.ok && body.op === "names" && void c.refresh());
   const found = q.trim().length >= 2 ? (d?.people ?? []).filter((p) => `${p.name} ${p.company}`.toLowerCase().includes(q.trim().toLowerCase())).slice(0, 8) : [];
   return (
     <div className="pd-page pd-narrow">
@@ -876,7 +909,7 @@ export function Share({ go, run }: { go: Go; run: Run }) {
           {d.on ? (
             <section className="pd-card pd-switchrow">
               <span className="pd-grow"><b>{NAMES_SWITCH.label}</b><span className="pd-muted">{d.names ? NAMES_SWITCH.on : NAMES_SWITCH.turnOn}</span></span>
-              <Switch on={d.names} label={NAMES_SWITCH.label} onChange={(on) => void run({ op: "names", on }, () => (void load(), void c.refresh()))} />
+              <Switch on={d.names} label={NAMES_SWITCH.label} onChange={(on) => again({ op: "names", on })} />
             </section>
           ) : null}
           <section className="pd-card">

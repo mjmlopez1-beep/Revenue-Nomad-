@@ -16,6 +16,7 @@ import { forgetPlaces } from "./place";
  *                  A tab's own storage says whose it is as well (keptText.ts tabIsFor): one that was put away while members changed
  *                  elsewhere opens on the new member's name with the old one's words still in it.
  */
+import { mayLose } from "./instant";
 import { DAYS, NOW, OURS, countOut, forgetTyped, tabIsFor } from "./keptText";
 
 export const TAB_HEADER = "x-rn-tab";
@@ -25,6 +26,9 @@ export const SWITCHED_HEADER = "x-rn-switched";
 const OUT = "-";
 /** The last member whose things are in this browser's storage. */
 const LAST = "tp_who";
+
+/** In a tab's own storage: the setting that may not have saved before it left, and whose. */
+const LOST = "tp_lost";
 
 let owner: string | null = null;
 let leaving = false;
@@ -66,6 +70,8 @@ function clearLast(): void {
 function leave(home: boolean): void {
   if (leaving) return;
   leaving = true;
+  // A switch still on its way here, and nobody could ask this tab to finish first (clearTheWay): it says so when it is looked at again.
+  const lost = home ? mayLose() : null;
   document.documentElement.style.visibility = "hidden";
   if (home) forgetPlaces();
   // Before the page goes: a screen that keeps its unsaved words on the way out keeps none after Sign out.
@@ -75,8 +81,23 @@ function leave(home: boolean): void {
     try {
       window.sessionStorage.clear();
     } catch {}
+  if (lost)
+    try {
+      window.sessionStorage.setItem(LOST, JSON.stringify({ who: owner, line: lost }));
+    } catch {}
   if (home) window.location.replace("/");
   else window.location.reload();
+}
+
+/** The line about that, once: for the member it happened to, or the front page nobody is signed in on. Never for somebody else. */
+export function takeLost(id: string | null): string | null {
+  try {
+    const x = JSON.parse(window.sessionStorage.getItem(LOST) ?? "null") as { who: string; line: string } | null;
+    window.sessionStorage.removeItem(LOST);
+    return x && (!id || id === x.who) ? x.line : null;
+  } catch {
+    return null;
+  }
 }
 
 export function claimTab(id: string | null): boolean {

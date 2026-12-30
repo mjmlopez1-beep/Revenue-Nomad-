@@ -4,7 +4,6 @@
  * and a Notifications switch runs the same change Alerts and workflows runs.
  */
 import type { IntegrationsView } from "@/lib/notify/types";
-import type { CloseInboxView } from "@/lib/close/types";
 import { errorText } from "../../ui/shared";
 import { netAct } from "../network/useNetwork";
 import { pathsAct } from "../network/usePaths";
@@ -55,6 +54,3 @@ export async function runRemove(call: RemoveCall, apps: { id: string }[] = []): 
     }
   }
 }
-
-/** Close's switch for one alert on one channel (the same call as Alerts and workflows' closePref). */
-export const closePref = (kind: string, channel: "email" | "slack" | "app", on: boolean) => send<CloseInboxView["prefs"]>("/api/activity", { op: "pref", kind, channel, on });

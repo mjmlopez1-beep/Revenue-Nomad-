@@ -21,6 +21,8 @@ export type { Action, Cell, View } from "@/lib/tableTypes";
 export type ActResult = {
   ok: boolean;
   message: string;
+  /** A newer tap on the same switch or choice came after this one: say nothing about it (app/ui/instant.ts). */
+  overtaken?: boolean;
   id?: string;
   capped?: boolean;
   /** The "move" action: today's moves as they now stand. */

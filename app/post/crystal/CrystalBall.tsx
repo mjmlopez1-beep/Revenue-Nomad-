@@ -60,6 +60,7 @@ import { decidesFor, sizeOnFile } from "@/lib/decidesTitle";
 import { seatGoing, seatUndated, seatRanksNow } from "@/lib/seatNow";
 import { addTargets, useAddingTargets, usePipeline } from "../pipelineStore";
 import { ProRow, openPlans } from "../Billing";
+import { Lane, useOver } from "../../ui/instant";
 import { radarDelivery } from "../PartnersSwitch";
 import { useNetwork } from "../network/useNetwork"; // [google network]
 import { usePaths } from "../network/usePaths"; // [smart ways in]
@@ -102,6 +103,7 @@ const CB_COLUMNS = (): ColumnDef[] => [
   { id: "cb-move", type: "companies", label: "Your move and way in", cost: "free", word: "with a way in", fill: () => "empty", width: "minmax(150px, 1fr)", tip: "What to do next, and who can get you in." },
 ];
 
+const tuneLane = new Lane<RadarTune>("tune", "Your Crystal Ball settings");
 export function CrystalBallPage() {
   const c = useApp();
   const ui = useUi();
@@ -215,7 +217,8 @@ export function CrystalBallPage() {
   const openRow = useCallback((r: Row) => void crystalClick(r.i.c.id, !!r.i.c.hidden, () => open(r.i.c.id)), [crystalClick, open]);
 
   /* ----- tuning ----- */
-  const [tune, setTune] = useState<RadarTune>(view?.tune ?? {});
+  const [tuneHeld, setTune] = useState<RadarTune>(view?.tune ?? {});
+  const tune = useOver(tuneLane, tuneHeld);
   const tuneSeen = useRef(false);
   useEffect(() => {
     if (view && !tuneSeen.current) (tuneSeen.current = true), setTune(view.tune ?? {});
@@ -230,10 +233,11 @@ export function CrystalBallPage() {
     orderBefore.current = null;
   }, [view]);
   const saveTune = async (next: RadarTune) => {
-    setTune(next);
     setMiss(false);
     orderBefore.current = (view?.rows ?? []).map((r) => r.id);
-    const r = await ui.act({ type: "radarTune", tune: next as Record<string, number> }, { quiet: true });
+    // Each step shows at once, and the last one is what is kept (app/ui/instant.ts).
+    const r = await tuneLane.tap({ key: "tune", show: () => next, save: () => ui.act({ type: "radarTune", tune: next as Record<string, number> }, { quiet: true, silentError: true }).then((x) => ({ ok: x.ok, message: x.message, land: () => x.ok && setTune(next) })) });
+    if (r.overtaken) return;
     if (r.ok) s.radar.reload();
     else (orderBefore.current = null), toast(r.message || "That didn't go through. Try again.", true);
   };

@@ -271,7 +271,7 @@ async function main() {
   check("the shared off switch asks first and runs runRemove for each of the source's own calls", /await runRemove\(call\)/.test(sw) && /<OffAsk /.test(sw));
   check(
     "Warm paths' sources: Google's OAuth, the pickers at once, and REMOVE's own calls to turn off",
-    /startGoogle\(\{ onClose/.test(wp) && /removes: \[REMOVE\.google\]/.test(wp) && /removes: \[REMOVE\.linkedin\]/.test(wp) && /removes: \[REMOVE\.lix\]/.test(wp) && /removes: \[REMOVE\.csv\]/.test(wp) && /autoPick=\{pend === open\}/.test(wp) && /autoPick=\{pend === "export"\}/.test(wp),
+    /startGoogle\(\{ onClose: \(\) => setPend\(null\) \}\)/.test(wp) && /removes: \[REMOVE\.google\]/.test(wp) && /removes: \[REMOVE\.linkedin\]/.test(wp) && /removes: \[REMOVE\.lix\]/.test(wp) && /removes: \[REMOVE\.csv\]/.test(wp) && /autoPick=\{pend === open\}/.test(wp) && /autoPick=\{pend === "export"\}/.test(wp),
   );
   const ag = code("app/post/agent/AgentAccess.tsx");
   check("Agent access: each agent on a switch; off asks, then revokes it as before; on shows the connect steps", /<ConnToggle/.test(ag) && /setAsking\(app\.id\)/.test(ag) && /send\("\/api\/oauth\/apps", \{ revoke: id \}\)/.test(ag) && /setPick\(def\.id\), setStepsOpen\(true\)/.test(ag));

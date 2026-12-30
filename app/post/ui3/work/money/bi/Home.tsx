@@ -20,6 +20,7 @@ import { ADD_PRICE, ADD_START, ROW } from "@/lib/moneyWords";
 import { useAppMaybe } from "../../../../shell/pages";
 import { Back, Dollars, Logo, LogoGo, asDollars } from "../parts";
 import { BiChart, Legend } from "./Chart";
+import { Lane, useOver } from "../../../../../ui/instant";
 import { saveAim, useAim } from "./aimStore";
 
 /** Names in the table before "See 28 more". */
@@ -634,12 +635,13 @@ function MonthSide({ month, close, client, deal }: { month: string; close?: () =
 let wrong = false;
 export const goalWrong = (): boolean => wrong;
 const ROUND = [1_500_000, 2_000_000, 2_500_000];
+const goalLane = new Lane<{ cents: number | null }>("goal", "Your goal");
 /** "What do you need to make a month?" and "How long does it take you to win a client?": saved as they are tapped. */
 export function AimAsk() {
   const { page, act, go } = useMo();
   const { aim } = useAim();
   const toast = useToast();
-  const cents = page.goal.cents;
+  const { cents } = useOver(goalLane, page.goal as { cents: number | null });
   // Round amounts over what is signed now; the drawing's own three before anyone pays.
   const ideas = page.goal.ideas.length && page.goal.committed ? page.goal.ideas.map((x) => x.cents) : ROUND;
   const [other, setOther] = useState(cents !== null && !ideas.includes(cents));
@@ -654,8 +656,12 @@ export function AimAsk() {
   const month = page.today.slice(0, 7);
   const runs = Math.max(0, page.goal.steps.filter((s) => s.from <= month).length - 1);
   const later = page.goal.steps.slice(runs + 1);
-  const save = async (amount: string) => {
-    const a = await act({ op: "setGoal", amount, from: page.goal.steps[runs]?.from ?? month, steps: later.map((s) => ({ from: s.from, amount: asDollars(s.cents / 100) })) }, { quiet: true });
+  const save = async (amount: string, c?: number) => {
+    const send = () => act({ op: "setGoal", amount, from: page.goal.steps[runs]?.from ?? month, steps: later.map((s) => ({ from: s.from, amount: asDollars(s.cents / 100) })) }, { quiet: true });
+    // A round amount shows as picked at once (app/ui/instant.ts).
+    const t = await goalLane.tap({ key: "goal", show: (x) => (c === undefined ? x : { ...x, cents: c }), save: () => send().then((r) => ({ ok: r.ok, message: r.say })) });
+    if (t.overtaken) return;
+    const a = { ok: t.ok, say: t.message };
     if (!here.current) return a.ok ? undefined : toast(a.say, true);
     wrong = !a.ok;
     setSay(a.ok ? null : a.say);
@@ -670,7 +676,7 @@ export function AimAsk() {
         <h2>What do you need to make a month?</h2>
         <div className="bi-opt">
           {ideas.map((c) => (
-            <button key={c} type="button" aria-pressed={!other && cents === c} onClick={() => (setOther(false), setTyped(usd(c)), void save(usd(c)))}>
+            <button key={c} type="button" aria-pressed={!other && cents === c} onClick={() => (setOther(false), setTyped(usd(c)), void save(usd(c), c))}>
               {usd(c)}
             </button>
           ))}

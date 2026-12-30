@@ -10,6 +10,7 @@ import { forgetPlaces } from "../../ui/place";
 import { useCallback, useEffect, useState } from "react";
 import { useKept } from "../../ui/kept";
 import { Brand } from "../../ui/shared";
+import { clearTheWay } from "../../ui/instant";
 import { saySignedOut } from "../../ui/whoseTab";
 import { keepConnect } from "./connectReturn";
 import "./consent.css";
@@ -150,6 +151,9 @@ export default function Consent() {
   };
 
   const signOut = async () => {
+    // Merlin may be open in another tab with a switch on its way: saved first.
+    const way = await clearTheWay({ slow: () => {}, again: "Sign out again to leave without it." });
+    if (!way.ok) return setErr(way.line);
     if ((await postJson("/api/table", { signOut: true })).ok) saySignedOut(), forgetPlaces();
     if (req) await load(req);
   };

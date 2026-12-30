@@ -17,6 +17,8 @@ import { extract, transcriptOk, type Extraction, type Suggestion } from "@/lib/p
 import type { adviceFromView } from "@/lib/proposals/rates";
 import { closeHidden, PRICES } from "@/lib/billing/rules";
 import { IconCheck, IconPlus, IconX, useToast, errorText } from "../ui/shared";
+import { useOver } from "../ui/instant";
+import { closeLane, tapClosePref } from "./instantStores";
 import { Chip, STATUS_TONE, StatusChip, type Status } from "../ui/system";
 import { Sheet } from "./ui";
 import { openPlans } from "./Billing";
@@ -510,24 +512,17 @@ export function SendPanel({
 /** "Tell me when": each proposal alert by email and in Slack (lib/close prefs, the same switches as Alerts). */
 export function AlertGrid({ alertsHref, onAlerts }: { alertsHref?: string; onAlerts?: () => void }) {
   const toast = useToast();
-  const [v, setV] = useState<CloseInboxView | null>(null);
+  const [held, setV] = useState<CloseInboxView | null>(null);
+  const v = useOver(closeLane, held);
   useEffect(() => {
-    void fetch("/api/activity", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
+    void closeLane.read(() => fetch("/api/activity", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)))
       .then((j: CloseInboxView | null) => j && setV(j))
       .catch(() => {});
   }, []);
   if (!v || !v.open) return null;
   const set = async (kind: CloseAlertKind, channel: Channel, on: boolean) => {
-    setV({ ...v, prefs: { ...v.prefs, [kind]: { ...v.prefs[kind], [channel]: on } } });
-    try {
-      const r = await fetch("/api/activity", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "pref", kind, channel, on }) });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) return toast(errorText(r.status, j.error, "That didn't save. Try again."), true);
-      setV((x) => (x ? { ...x, prefs: j } : x));
-    } catch {
-      toast(NETWORK, true);
-    }
+    const r = await tapClosePref(kind, channel, on, setV);
+    if (!r.ok && !r.overtaken) toast(r.message, true);
   };
   const rows = ALERT_ROWS.filter((r) => r.kind !== "renewal");
   return (

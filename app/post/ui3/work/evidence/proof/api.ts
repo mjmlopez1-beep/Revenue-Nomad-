@@ -3,6 +3,8 @@
  * thrown. Nothing here is public until the member presses Publish. Called only when the server says the pages are on (CasesView.pages).
  */
 import { errorText } from "../../../../../ui/shared";
+import { Lane, NOT_SAVED } from "../../../../../ui/instant";
+import { rowLane } from "../cases/api";
 import type { ProofView } from "@/lib/proof/store";
 import type { HostView } from "@/lib/proof/domains";
 import type { LeadView } from "@/lib/proof/leads";
@@ -25,11 +27,14 @@ async function call<T>(q = "", init?: RequestInit): Promise<T | Fail> {
 }
 const post = <T,>(body: Record<string, unknown>) => call<T>("", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
+/** The switches on the Proof page show the tap at once. */
+export const proofLane = new Lane<ProofView>("proof", "Your Proof page");
 export const view = () => call<ProofView>();
 export const read = (site: string) => post<{ site: string; logo: Mark | null; c: string; a: string; found: boolean }>({ op: "read", site });
 export const company = (c: Omit<Company, "at">) => post<ProofView>({ op: "company", ...c });
 export const preview = (p: { caseId?: string; hide?: Hides; head?: string }) => post<{ css: string; body: string; title: string }>({ op: "preview", ...p });
-export const publish = (caseId: string, hide: Hides) => post<ProofView>({ op: "publish", caseId, hide });
+/** After what was tapped on the case study is saved: a name just hidden is never on the page that goes up. */
+export const publish = async (caseId: string, hide: Hides) => (!(await rowLane.settled()) ? { error: NOT_SAVED } : post<ProofView>({ op: "publish", caseId, hide }));
 export const unpublish = (caseId: string) => post<ProofView>({ op: "unpublish", caseId });
 export const home = (p: { head?: string; rn?: boolean } = {}) => post<ProofView>({ op: "home", ...p });
 export const homeOff = () => post<ProofView>({ op: "homeOff" });

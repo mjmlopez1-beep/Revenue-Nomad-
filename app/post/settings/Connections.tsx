@@ -29,7 +29,7 @@ import { useToast } from "../../ui/shared";
 import { startGoogle } from "../network/googleStart";
 import { GoogleG, GooglePolicyLink } from "../network/Network";
 import { NameAsk, NameSwitch } from "../network/NameAsk";
-import { GOOGLE_ERROR_LINE, googlePending, netAct, NOTICE_WORDS, useReadAgain, type GoogleNotice } from "../network/useNetwork";
+import { GOOGLE_ERROR_LINE, netAct, NOTICE_WORDS, useReadAgain, type GoogleNotice } from "../network/useNetwork";
 import { loadKnown, useKnown } from "../network/usePaths";
 import { knownLine } from "@/lib/countRules";
 import { googleAdded, googleAddedWords } from "../network/googleAdded";
@@ -313,7 +313,6 @@ function Detail({ k, row, data, onNotif, flash, pick, onStop, onDone }: { k: Con
                 <li key={s}>{s}</li>
               ))}
             </ol>
-            {v.configured && googlePending(v) ? <span className="st-faint">{googlePending(v)}</span> : null}
             {v.configured ? (
               <span className="st-acts">
                 <button type="button" className="btn btn-pine st-g" onClick={() => startGoogle()}>

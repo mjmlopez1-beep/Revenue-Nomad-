@@ -25,6 +25,7 @@
  */
 import { CONTACT_SAY } from "@/lib/priceWords";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Lane, useLane, useOver } from "../../../../ui/instant";
 import { useToast } from "../../../../ui/shared";
 import { usePlace } from "../../../../ui/place";
 import { YesAgain } from "../../../YesAgain";
@@ -469,11 +470,34 @@ function SawItWork({ st, run, onOpen, onClose }: { st: Starter; run: GraphRun | 
 }
 
 /** Turning a workflow on or off, with Free's live limit said at that moment (Your workflows, the editor, its settings). */
+/** On or off, for one workflow, on every list and page that shows it. */
+const onLane = new Lane<{ id: string; on: boolean }>("flow-on", "A workflow's switch");
 function useTurnOn(reload: () => unknown) {
   const toast = useToast();
+  useLane(onLane);
   const [limit, setLimit] = useState<(LiveLimit & { id: string }) | null>(null);
   const [busy, setBusy] = useState(false);
   const turn = async (id: string, on: boolean, o: { swap?: string; quiet?: boolean } = {}): Promise<boolean> => {
+    // The switch shows the tap at once. Its tap comes off once the page has read the list with it on.
+    if (!o.swap) {
+      type Turned = { message: string; code?: string; other?: { id: string; name: string } | null; error?: string };
+      let got: Turned | null = null;
+      const t = await onLane.tap({
+        key: id,
+        show: (x) => (x.id === id ? { ...x, on } : x),
+        save: async () => {
+          const r = (got = (await wf<Turned>("POST", "", { op: "on", id, on })) as Turned);
+          if (!r.error) await reload();
+          return { ok: !r.error, message: r.error ?? r.message };
+        },
+      });
+      if (t.overtaken) return t.ok;
+      const lim = on && got ? liveLimitOf(got) : null;
+      if (lim) return setLimit({ ...lim, id }), false;
+      if (!t.ok) return toast(t.message, true), false;
+      if (!o.quiet) toast(t.message);
+      return true;
+    }
     setBusy(true);
     if (o.swap) {
       const off = await wf<{ message: string }>("POST", "", { op: "on", id: o.swap, on: false });
@@ -698,6 +722,7 @@ function deskStage(type: string, i: number): { cls: string; kicker: string } {
 function Mine({ list, reload, open, onTemplates }: { list: ListView; reload: () => Promise<unknown>; open: (id: string, t: Tab) => void; onTemplates: () => void }) {
   const toast = useToast();
   const onOff = useTurnOn(reload);
+  const nowOn = (x: ListItem) => onLane.over(x).on;
   const flip = (x: ListItem, on: boolean) => onOff.turn(x.id, on);
   const [renaming, setRenaming] = useState<ListItem | null>(null);
   const [deleting, setDeleting] = useState<ListItem | null>(null);
@@ -771,7 +796,7 @@ function Mine({ list, reload, open, onTemplates }: { list: ListView; reload: () 
               {!x.ceiling && !x.spentMonth ? "Nothing spent" : x.cap !== null ? `${x.spentMonth} of ${x.cap} credits` : `${creditWords(x.spentMonth)}, no limit`}
             </span>
             <span role="cell" onClick={(e) => e.stopPropagation()}>
-              <Switch sm on={x.on} disabled={!x.live} label={`${x.name} on`} set={(v) => void flip(x, v)} />
+              <Switch sm on={nowOn(x)} disabled={!x.live} label={`${x.name} on`} set={(v) => void flip(x, v)} />
             </span>
             <div className="m-rowact w-racts m-ph-z" role="cell" onClick={(e) => e.stopPropagation()}>
               <button type="button" className="m-btn m-btn-sm m-btn-secondary" onClick={() => open(x.id, "editor")}>
@@ -836,12 +861,15 @@ function Mine({ list, reload, open, onTemplates }: { list: ListView; reload: () 
 
 /* ---------------- the editor ---------------- */
 
+const cfgLane = new Lane<SimpleCfg>("flow-steps", "A workflow's steps");
 function Editor({ id, list, item, reload, onGone }: { id: string; list: ListView; item: ListItem | null; reload: () => Promise<unknown>; onGone: () => void }) {
   const c = useApp();
   const toast = useToast();
   const [one, setOne] = useState<OneView | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [cfg, setCfg] = useState<SimpleCfg | null>(null);
+  const [cfgHeld, setCfg] = useState<SimpleCfg | null>(null);
+  // A step switched on or off shows at once, and each save sends them all (app/ui/instant.ts).
+  const cfg = useOver(cfgLane, cfgHeld);
   const clayLink = useClay().status;
   // Each workflow keeps the mode the member chose: Runs and back is still Advanced.
   const [mode, setMode] = usePlace<"simple" | "advanced">(`workflows.mode.${id}`, "simple");
@@ -866,7 +894,7 @@ function Editor({ id, list, item, reload, onGone }: { id: string; list: ListView
   }, [get]);
   if (err) return <p className="w3-err">{err}</p>;
   if (!one) return <Skel rows={5} />;
-  const w = one.workflow;
+  const w = onLane.over(one.workflow);
   const ver = (w.draft ?? w.live) as GraphVersion | null;
   const check = w.draft ? one.draftCheck : one.liveCheck;
   const running = list.running !== false;
@@ -877,16 +905,18 @@ function Editor({ id, list, item, reload, onGone }: { id: string; list: ListView
 
   /** Save the four stages as the draft (Unpublished changes), with the cap it keeps. */
   const saveCfg = async (next: SimpleCfg, more: Record<string, unknown> = {}) => {
-    setCfg(next);
-    setBusy(true);
     // Where the member put each step on the canvas stays, as long as the steps are the same ones.
     const fresh = compileSimple(next);
     const was = new Map((ver?.nodes ?? []).map((n) => [n.id, n.pos]));
     const sameSteps = fresh.nodes.length === was.size && fresh.nodes.every((n) => was.has(n.id));
     const version = sameSteps ? { ...fresh, nodes: fresh.nodes.map((n) => ({ ...n, pos: was.get(n.id) ?? n.pos })) } : fresh;
-    const r = await wf<{ message: string }>("POST", "", { op: "save", id, mode: "simple", cap: w.cap ?? DEFAULT_CAP, version, ...more });
-    setBusy(false);
-    if (r.error) return toast(r.error, true), void get();
+    const t = await cfgLane.tap({
+      key: `cfg:${Object.keys(more).sort().join()}`,
+      show: () => next,
+      save: () => wf<{ message: string }>("POST", "", { op: "save", id, mode: "simple", cap: w.cap ?? DEFAULT_CAP, version, ...more }).then((r) => ({ ok: !r.error, message: r.error ?? "", land: () => !r.error && setCfg(next) })),
+    });
+    if (t.overtaken) return;
+    if (!t.ok) toast(t.message, true);
     await get();
     void reload();
   };
@@ -902,6 +932,8 @@ function Editor({ id, list, item, reload, onGone }: { id: string; list: ListView
   };
   const publish = async () => {
     setBusy(true);
+    // The steps as they show are the ones that go live.
+    if (!(await cfgLane.settled())) return setBusy(false);
     const r = await wf<{ message: string }>("POST", "", { op: "live", id });
     setBusy(false);
     setSheet(null);
@@ -914,6 +946,7 @@ function Editor({ id, list, item, reload, onGone }: { id: string; list: ListView
   };
   const runTest = async () => {
     setBusy(true);
+    if (!(await cfgLane.settled())) return setBusy(false);
     // A sample opportunity: a company in your Crystal Ball, else one you can see.
     const sample = c.shell.radar.rows?.[0]?.i.c.id ?? c.infos.find((i) => !i.c.hidden)?.c.id ?? null;
     // A call workflow's sample is a call with a company in the pipeline (the stage it checks), never a real call.
@@ -1113,7 +1146,7 @@ function Simple({ cfg, prices, paid, busy, save, open, setOpen, lists, holds, to
   const row = (k: string, on: boolean, label: string, set: ((v: boolean) => void) | null, more: { cost?: number; sub?: string; hold?: string; pill?: ReactNode; detail?: ReactNode }) => (
     <li key={k} className={on ? "" : "off"}>
       <div className="wfs-row">
-        {set ? <Switch sm on={on} label={label} disabled={busy} set={set} /> : <span className="wf3-lockon" title="Always on: your approval needs a note">On</span>}
+        {set ? <Switch sm on={on} label={label} set={set} /> : <span className="wf3-lockon" title="Always on: your approval needs a note">On</span>}
         <button type="button" className="wfs-txt" aria-expanded={open === k} onClick={() => setOpen(open === k ? null : k)}>
           <span>{label}</span>
           {more.sub && <small>{more.sub}</small>}

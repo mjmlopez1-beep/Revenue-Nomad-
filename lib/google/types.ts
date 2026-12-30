@@ -792,11 +792,14 @@ export function seatConfirmFields(g: SeatGuessView, holder: string, role: string
   };
 }
 
+/** The accounts Google lets connect to an app it hasn't checked, over the app's whole life. */
+export const GOOGLE_PLACES = 100;
+
 export interface NetworkView {
   on: true;
   /** GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are set. */
   configured: boolean;
-  /** Google finished checking Merlin's app (RN_GOOGLE_VERIFIED). Off: the LinkedIn file comes first, and Google may turn some accounts away. */
+  /** Google finished checking Merlin's app (RN_GOOGLE_VERIFIED). Off: Google shows its warning page first, and Connect Google's pop-up says what to tap there. */
   verified: boolean;
   google: LinkView | null;
   gmail: LinkView | null;
@@ -804,10 +807,8 @@ export interface NetworkView {
   gmailOffered: boolean;
   /** Dropping Gmail also revokes it at Google (it has its own client). */
   gmailOwnClient: boolean;
-  /** Published and not checked yet (RN_GOOGLE_PUBLISHED on, RN_GOOGLE_VERIFIED off): Google shows a warning page, and the pop-up says what to click there. */
-  warns?: true;
-  /** Merlin is with Google to be checked (RN_GOOGLE_CHECKING on, RN_GOOGLE_VERIFIED off). */
-  checking?: true;
+  /** Every place Google gives an app it hasn't checked is used, as far as Merlin can count (GOOGLE_PLACES): the pop-up offers the LinkedIn file first. */
+  full?: true;
   /** Their pods see names, so Connect Google's pop-up says what it connects shows there too (lib/policy/words.ts GOOGLE_POD_LINE). */
   podLine?: true;
   claude: { at: string; companies: number } | null;

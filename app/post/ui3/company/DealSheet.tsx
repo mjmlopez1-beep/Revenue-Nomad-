@@ -30,12 +30,18 @@ export function DealSheet({ deal, name, onClose }: { deal: PipelineRec; name: st
     toast(r.message, !r.ok);
     if (r.ok && close) onClose();
   };
+  // The stage picked shows at once and saves behind it (pipelineStore.ts).
+  const move = async (stage: MoveStage) => {
+    if (deal.stage === stage) return;
+    const r = await pipelineAct({ type: "pipeline.move", id: deal.id, stage, from: deal.stage });
+    if (!r.overtaken) toast(r.message, !r.ok);
+  };
   return (
     <Sheet title={`Your deal with ${name ?? "this company"}`} onClose={onClose} dialog className="cop-sheet">
       <div className="cop-deal u3p" data-co-deal>
         <div className="cop-deal-s" role="radiogroup" aria-label="Stage">
           {MOVE_STAGES.filter((s) => !(p2 && deal.stage === "won" && (s === "lost" || s === "notnow"))).map((s) => (
-            <button key={s} type="button" role="radio" aria-checked={deal.stage === s} disabled={busy} data-move={s} onClick={() => deal.stage !== s && void run({ type: "pipeline.move", id: deal.id, stage: s as MoveStage, from: deal.stage })}>
+            <button key={s} type="button" role="radio" aria-checked={deal.stage === s} data-move={s} onClick={() => void move(s as MoveStage)}>
               {STAGE_WORDS[s]}
             </button>
           ))}
