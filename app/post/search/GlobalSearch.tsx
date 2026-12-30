@@ -132,10 +132,8 @@ export function GlobalSearch({
     const h = setTimeout(() => setDq(value), SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(h);
   }, [value]);
-  useEffect(() => {
-    setActive(-1);
-    setClosed(false);
-  }, [dq]);
+  // Only typing opens the list (onChange). Enter pressed before the words settled must not have it open again over the results.
+  useEffect(() => setActive(-1), [dq]);
   const text = dq.trim();
   const ready = text.length >= MIN_CHARS;
   const groups = useMemo(() => (ready ? searchAll(infos, text, me) : null), [ready, infos, text, me]);

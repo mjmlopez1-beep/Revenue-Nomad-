@@ -91,8 +91,20 @@ async function shut(p: P) {
   for (let i = 0; i < 3 && (await p.locator('[role="dialog"]:visible').count()); i++) (await p.keyboard.press("Escape")), (await nap(600));
 }
 
+/**
+ * A tap as a person does it: the row is brought into view, the page comes to rest, then the tap. Playwright scrolls and taps
+ * in the same instant, which no hand can do, and where they were is where they tapped.
+ */
+let tappedAt: number | null = null;
+async function tap(p: P, loc: P) {
+  await loc.scrollIntoViewIfNeeded();
+  await nap(350);
+  tappedAt = Math.round(await p.evaluate(`${BOX}?.scrollTop ?? scrollY`));
+  await loc.click();
+}
+
 /** One place: set up, left, and come back to. */
-async function place(name: string, at: string, o: { do?: (p: P, w: number) => Promise<unknown>; y?: number; leave?: string | ((p: P) => Promise<unknown>); who?: keyof typeof W.TOK; reload?: boolean; own?: boolean; on?: Rig; tok?: string }) {
+async function place(name: string, at: string, o: { do?: (p: P, w: number) => Promise<unknown>; y?: number; leave?: string | ((p: P) => Promise<unknown>); who?: keyof typeof W.TOK; reload?: boolean; own?: boolean; /** A list that draws more as its end comes into view: at least as many as before. */ grows?: boolean; on?: Rig; tok?: string }) {
   if (!on(name)) return;
   for (const w of SIZES) {
     const p = await (o.on ?? r).open(o.tok ?? W.TOK[o.who ?? "LONG"], at, { w, h: 900 });
@@ -104,18 +116,20 @@ async function place(name: string, at: string, o: { do?: (p: P, w: number) => Pr
       if (o.y) await scroll(p, o.y);
       const was = await still(p);
       const back = async (how: string) => {
-        let now = await still(p);
-        for (const end = Date.now() + 5000; same(was, now).length && Date.now() < end; ) now = await still(p, 1500);
+        const look = async (ms?: number) => { const x = await still(p, ms); if (o.grows && x.buttons > was.buttons) x.buttons = was.buttons; return x; };
+        let now = await look();
+        for (const end = Date.now() + 5000; same(was, now).length && Date.now() < end; ) now = await look(1500);
         const off = same(was, now);
         check(`${line}: ${how}`, !off.length, Object.fromEntries(off.map((k) => [k, [was[k], now[k]]])));
         if (off.length && SHOTS) await p.screenshot({ path: path.join(SHOTS, `${line.replace(/\W+/g, "-")}-${how.replace(/\W+/g, "-")}.png`) });
       };
-      // The tap itself may have scrolled to what it taps: where they were is where they tapped.
-      await p.evaluate(`(() => { const at = ${BOX}; addEventListener("click", () => { window.leftAt ??= Math.round(at ? at.scrollTop : scrollY); }, { capture: true, once: true }); })()`);
+      tappedAt = null;
+      await p.evaluate("window.sameLoad = true");
       if (typeof o.leave === "function") await o.leave(p);
       else await nav(p, o.leave ?? "today");
       const away = await still(p);
-      was.y = (await p.evaluate("window.leftAt")) ?? was.y;
+      was.y = tappedAt ?? was.y;
+      if (!(await p.evaluate("window.sameLoad"))) check(`${line}: it opened without loading the whole app again`, false, away.at);
       if (!same(was, away).length) check(`${line}: it was left`, false, away);
       if (o.own) {
         await ownBack(p);
@@ -148,9 +162,9 @@ try {
   /* ---------- lists: tab, filter, words, scroll ---------- */
   await place("Companies: tab, filter and scroll", "/?p=table", { do: async (p) => { await p.getByRole("tab", { name: /^All Companies/ }).first().click(); }, y: 900 });
   await place("Companies: Hiring now", "/?p=table", { do: (p) => btn(p, /^Hiring now/).click(), y: 400 });
-  await place("People: a list and a search", "/?t=people", { do: async (p, w) => { if (w < 500) return void (await p.getByLabel("View").first().selectOption("all")); await p.getByRole("tab", { name: /^Everyone/ }).first().click(); await p.getByPlaceholder("Search a name, company or title").first().fill("made"); } });
+  await place("People: a list and a search", "/?t=people", { do: async (p, w) => { if (w < 500) return void (await p.getByRole("combobox", { name: /^View/ }).first().selectOption("all")); await p.getByRole("tab", { name: /^Everyone/ }).first().click(); await p.getByPlaceholder("Search a name, company or title").first().fill("made"); } });
   await place("Fractionals: a filter and a search", "/?p=fractionals", { do: async (p) => { await btn(p, /^Same clients as you/).click(); await p.getByPlaceholder(/Name, function, industry/).first().fill("Finance"); } });
-  await place("Fractionals: more of them, and scroll", "/?p=fractionals", { do: (p) => btn(p, "See more").click(), y: 1400 });
+  await place("Fractionals: more of them, and scroll", "/?p=fractionals", { do: (p) => btn(p, "See more").click(), y: 1400, grows: true });
   await place("Crystal Ball: tab and days", "/?p=radar", { do: async (p) => { await btn(p, "7 days").click(); await p.getByRole("tab", { name: /^Role posted/ }).first().click(); }, y: 500 });
   await place("Crystal Ball: the table", "/?p=radar", { do: (p) => btn(p, "Table and tuning").click(), y: 300 });
   await place("Crystal Ball: Lookalikes", "/?p=radar", { do: (p) => btn(p, "Lookalikes").click() });
@@ -159,9 +173,9 @@ try {
   await place("Home: scroll", "/", { y: 700, leave: "companies" });
 
   /* ---------- a list, its company, and back ---------- */
-  await place("Companies to a company", "/?p=table", { do: (p) => btn(p, /^Hiring now/).click(), y: 300, own: true, leave: (p) => p.getByRole("link", { name: /Fernhill Data/ }).locator("visible=true").first().click() });
-  await place("Fractionals to a company", "/?p=fractionals", { do: (p) => btn(p, /^Same clients as you/).click(), y: 100, own: true, leave: (p) => p.getByRole("link", { name: /^Open / }).locator("visible=true").first().click() });
-  await place("Crystal Ball to a company", "/?p=radar", { do: (p) => btn(p, "7 days").click(), y: 200, own: true, leave: (p) => btn(p, /^Open$/).click() });
+  await place("Companies to a company", "/?p=table", { do: (p) => btn(p, /^Hiring now/).click(), y: 300, own: true, leave: (p) => tap(p, p.getByRole("link", { name: /Fernhill Data/ }).locator("visible=true").first()) });
+  await place("Fractionals to a company", "/?p=fractionals", { do: (p) => btn(p, /^Same clients as you/).click(), y: 100, own: true, leave: (p) => tap(p, p.getByRole("link", { name: /^Open / }).locator("visible=true").first()) });
+  await place("Crystal Ball to a company", "/?p=radar", { do: (p) => btn(p, "7 days").click(), y: 200, own: true, leave: (p) => tap(p, btn(p, /^Open$/)) });
 
   /* ---------- the search on every page: a result and back, then the X goes to the page it was asked from ---------- */
   if (on("search")) for (const w of SIZES) {
@@ -191,13 +205,13 @@ try {
 
   /* ---------- pods ---------- */
   for (const tab of ["Companies", "Board", "Members"]) await place(`Pods: ${tab}`, "/?p=pods&pod=pod_four", { do: (p) => btn(p, new RegExp(`^${tab}`)).click(), y: 150 });
-  await place("Pods: Companies to the map", "/?p=pods&pod=pod_four", { do: (p) => btn(p, /^Companies/).click(), own: true, leave: (p) => btn(p, /network map|who opens what/i).click() });
-  await place("Pods: Board to a plan", "/?p=pods&pod=pod_four", { do: (p) => btn(p, /^Board/).click(), own: true, leave: async (p) => { await p.getByText("Halcyon Freight", { exact: true }).locator("visible=true").first().click(); await btn(p, "Plan account").click(); } });
-  await place("Pods: Overview to the map", "/?p=pods&pod=pod_four", { own: true, leave: (p) => btn(p, "See who opens what").click() });
-  await place("Pods: one pod, from all pods", "/?p=pods&pv=all", { own: false, leave: (p) => btn(p, "Open the pod").click() });
+  await place("Pods: Companies to the map", "/?p=pods&pod=pod_four", { do: (p) => btn(p, /^Companies/).click(), own: true, leave: (p) => tap(p, btn(p, /network map|who opens what/i)) });
+  await place("Pods: Board to a plan", "/?p=pods&pod=pod_four", { do: async (p) => { await btn(p, /^Board/).click(); await p.getByText("Halcyon Freight", { exact: true }).locator("visible=true").first().click(); }, own: true, leave: (p) => tap(p, btn(p, "Plan account")) });
+  await place("Pods: Overview to the map", "/?p=pods&pod=pod_four", { own: true, leave: (p) => tap(p, btn(p, "See who opens what")) });
+  await place("Pods: one pod, from all pods", "/?p=pods&pv=all", { own: false, leave: (p) => tap(p, btn(p, "Open the pod")) });
 
   /* ---------- the hiring list: Role, its company, and back (roles stay as asked for) ---------- */
-  await place("Role posted to a company", "/?p=radar", { do: async (p) => { await p.getByRole("tab", { name: /^Role posted/ }).first().click(); await still(p); await btn(p, /^New this week/).click(); }, own: true, leave: (p) => p.getByText("Northwind Labs").locator("visible=true").first().click() });
+  await place("Role posted to a company", "/?p=radar", { do: async (p) => { await p.getByRole("tab", { name: /^Role posted/ }).first().click(); await still(p); await btn(p, /^New this week/).click(); }, own: true, leave: (p) => tap(p, p.getByText("Head of Sales", { exact: true }).locator("visible=true").first()) });
 
   /* ---------- what a restored place must never do ---------- */
   if (on("rules")) for (const w of SIZES) {
