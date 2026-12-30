@@ -13,6 +13,8 @@
  *   said not now, or never answered   never told as a no: the next way in shows instead
  */
 
+import { dayAt, localDay } from "../localDay";
+
 /** How the member and a person stand. */
 export type Rel = "connected" | "known" | "requested" | "new" | "contact" | "quiet" | "closed";
 
@@ -172,8 +174,10 @@ export interface W2Home {
   /** Locked companies with a way in from the member's own files: a count, and the first of them (public ids). */
   locked: number;
   lockedIds: string[];
-  /** People a member's Claude or ChatGPT found that wait on their Keep. */
+  /** People a member's Claude or ChatGPT found that wait on their Keep, which app when it was one, and the first names for their faces. */
   found: number;
+  foundBy: W2FoundBy;
+  foundNames: string[];
   /** The member can ask Claude or ChatGPT from here: their plan opens it. */
   deeper: { claude: boolean; chatgpt: boolean } | null;
 }
@@ -252,6 +256,8 @@ export interface W2Map {
   counts: Record<W2Zone, number>;
   /** People and companies the map leaves out. */
   more: { people: number; companies: number };
+  /** Right after people were added: they and what they opened, the rest stands back until a filter is tapped. */
+  lit?: { people: string[]; companies: string[] };
 }
 
 /** Someone Claude or ChatGPT found, waiting for the member's Keep. */
@@ -260,7 +266,23 @@ export interface W2Found {
   name: string;
   title: string | null;
   company: string | null;
-  line: string;
+  /** How they know each other, in two or three words: "Past client". Null when the app didn't say. */
+  rel: string | null;
+}
+export type W2FoundBy = "claude" | "chatgpt" | null;
+/** What adding them did (POST { op: "w2keep" }). */
+export interface W2Added {
+  kept: number;
+  /** Past the day's limit of new companies: they wait for tomorrow. */
+  left: number;
+  message: string;
+  /** Companies on Warm paths with a way in now and none before, through the people just added. */
+  n: number;
+  /** Where "Explore network" goes: the map with them on it, People at "People I know", or nowhere when neither shows them. */
+  show: "map" | "people" | null;
+  /** For the map (GET ?w2=map&new=&open=): the people just added who lead somewhere, and the companies that opened. */
+  people: string[];
+  cos: string[];
 }
 
 /* ---------- limits ---------- */
@@ -269,9 +291,13 @@ export interface W2Found {
 export const W2_PAGE = 12;
 /** Companies on a person's page, people on a company's page. */
 export const W2_SIDE = 8;
+/** Faces on "New people". */
+export const W2_FACES = 5;
 /** The map: people, and companies. Past them it says how many more. */
 export const W2_MAP_PEOPLE = 8;
 export const W2_MAP_COS = 14;
+/** ...and people on it right after they were added: the room of the people to meet goes to them. */
+export const W2_MAP_JUST = 11;
 /** Days without an answer before the page leads with another way in. */
 export const QUIET_DAYS = 7;
 
@@ -369,6 +395,13 @@ export function homeHead(h: Pick<W2Home, "lead" | "now" | "rows" | "fits" | "has
       return h.fits ? `${plural(h.fits, "company fits", "companies fit")} you. See who can get you in.` : "See who can get you in.";
   }
 }
+/** Only the app that found them all is named: never a guess. */
+const APP_NAME = { claude: "Claude", chatgpt: "ChatGPT" } as const;
+export const foundHead = (n: number, by: W2FoundBy) => (by ? `${APP_NAME[by]} found ${plural(n, "person", "people")} you know.` : `${plural(n, "person", "people")} you know.`);
+export const foundTab = (n: number, by: W2FoundBy) => (by ? `${plural(n, "person", "people")} ${APP_NAME[by]} found` : `${plural(n, "person", "people")} you know`);
+export const addedHead = (a: Pick<W2Added, "kept" | "left" | "n">) =>
+  a.n ? `You can reach ${plural(a.n, "more company", "more companies")}.` : a.kept ? `${plural(a.kept, "person", "people")} added.` : `${plural(a.left, "person", "people")} can be added tomorrow.`;
+
 /** Closeness is known only from Google or messages on Merlin: without Google the list is never called warmest. */
 export const waysHead = (google: boolean) => (google ? "Your warmest ways in" : "Your ways in");
 
@@ -435,15 +468,15 @@ export const meetLine = (m: Pick<W2Meet, "who" | "why" | "n" | "co">): string =>
       ? `${m.who.first} is a stronger way into ${coSay(m.co)}.`
       : `${m.who.first} knows ${plural(m.n, "company", "companies")} you can't reach.`;
 
-/** "today", "yesterday", "on Monday", "on Dec 3". */
+/** "today", "yesterday", "on Monday", "on Dec 3", on the member's own calendar in a browser. */
 export function dayWords(at: string, nowMs: number): string {
   const t = Date.parse(at);
   if (!Number.isFinite(t)) return "earlier";
-  const day = (ms: number) => Math.floor(ms / 86_400_000);
-  const d = day(nowMs) - day(t);
+  const on = Date.parse(`${dayAt(at)}T12:00:00Z`);
+  const d = Math.round((Date.parse(`${localDay(nowMs)}T12:00:00Z`) - on) / 86_400_000);
   if (d <= 0) return "today";
   if (d === 1) return "yesterday";
-  const x = new Date(t);
+  const x = new Date(on);
   return d < 7 ? `on ${x.toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" })}` : `on ${x.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })}`;
 }
 export const waitingLine = (w: Pick<W2Waiting, "kind" | "who" | "at" | "peer">, nowMs: number) => (w.who && w.peer ? `You wrote to ${w.who.first} ${dayWords(w.at, nowMs)}` : !w.who ? `You wrote to who decides ${dayWords(w.at, nowMs)}` : w.kind === "ask" ? `You asked ${w.who.first} ${dayWords(w.at, nowMs)}` : `You asked to connect with ${w.who.first} ${dayWords(w.at, nowMs)}`);

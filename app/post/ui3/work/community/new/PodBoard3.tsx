@@ -5,6 +5,7 @@
  * opens a panel with everything on it. Add a company (new, owner, Dec 28, 2026) takes any company, on Merlin or not.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
+import { usePlace } from "../../../../../ui/place";
 import { CompanyField, type CompanyValue } from "../../../../../ui/CompanyField";
 import { findCompany } from "../../../../../ui/find";
 import { BOARD_CLOSES, BOARD_COLUMNS, BOARD_FILTERS, CARDS_FULL, count, type BoardColumn } from "@/lib/pods/core";
@@ -27,10 +28,10 @@ type Mate = PodPageView["members"][number];
 export function Board3({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) {
   const [filter, setFilter] = useState(pod.board.filter);
   useEffect(() => setFilter(pod.board.filter), [pod.board.filter]);
-  const [showHidden, setShowHidden] = useState(false);
+  const [showHidden, setShowHidden] = usePlace<boolean>(`pod.hidden.${pod.id}`, false);
   const [archived, setArchived] = useState(false);
   const [how, setHow] = useState(false);
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = usePlace<string | null>(`pod.card.${pod.id}`, null, { sheet: true, ok: (id) => !id || pod.board.cards.some((c) => c.id === id) });
   const [menu, setMenu] = useState<{ id: string; at: HTMLElement } | null>(null);
   const [wide, setWide] = useState<BoardColumn[]>([]);
   const hidden = useMemo(() => new Set(pod.board.hidden), [pod.board.hidden]);
@@ -39,7 +40,7 @@ export function Board3({ pod, go, run }: { pod: PodPageView; go: Go; run: Run })
   const cards = seen.filter((c) => is(c, filter));
   const nHidden = pod.board.cards.filter((c) => hidden.has(c.id)).length;
   // A phone shows one stage at a time. It opens on the first stage with a card.
-  const [stage, setStage] = useState<BoardColumn>(() => BOARD_COLUMNS.find((c) => pod.board.cards.some((x) => x.column === c.key))?.key ?? BOARD_COLUMNS[0].key);
+  const [stage, setStage] = usePlace<BoardColumn>(`pod.stage.${pod.id}`, () => BOARD_COLUMNS.find((c) => pod.board.cards.some((x) => x.column === c.key))?.key ?? BOARD_COLUMNS[0].key);
   const full = pod.board.live >= pod.board.max;
   // Every change to a card says the stage it was in on this screen, so a card a pod-mate just moved is never changed blind.
   const move = (c: CardView, to: string) => void run({ op: "move", pod: pod.id, card: c.id, column: to, from: c.column }, () => (BOARD_COLUMNS.some((x) => x.key === to) ? setStage(to as BoardColumn) : setOpen(null)));

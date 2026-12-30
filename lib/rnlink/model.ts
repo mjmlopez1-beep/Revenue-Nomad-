@@ -57,7 +57,7 @@ const month = (v: unknown): string | null => {
     : null;
 };
 /** A company Revenue Nomad withholds (an anonymous engagement): no name, or a placeholder for one. */
-const WITHHELD =
+export const WITHHELD =
   /^(?:anonymous|confidential|undisclosed|withheld|private|hidden|stealth|n\/?a|none|unknown|-+)(?:\s+(?:company|client|startup))?$|^(?:a |an )?(?:confidential|anonymous|undisclosed|stealth)\b/i;
 /** Only a Revenue Nomad page is ever linked from the badge. */
 export const rnProfileUrl = (v: unknown): string | null => {
@@ -73,6 +73,15 @@ export const rnProfileUrl = (v: unknown): string | null => {
     return null;
   }
 };
+
+/**
+ * The profile a pasted link opens (set-up's "Use your Revenue Nomad profile"): revenuenomad.com/operators/<id or name>, with or
+ * without https:// and www. `end` is that last part. Null for any other address, Merlin's own among them.
+ */
+export function rnOperatorLink(v: unknown): { url: string; end: string } | null {
+  const m = /^(?:https?:\/\/)?((?:www\.)?revenuenomad\.com)\/operators?\/([a-z0-9][a-z0-9_-]{1,79})\/?(?:[?#]\S*)?$/i.exec(String(v ?? "").trim());
+  return m ? { url: `https://${m[1].toLowerCase()}/operators/${m[2]}`, end: m[2].toLowerCase() } : null;
+}
 
 /** The lookup's 200 answer as Merlin keeps it, or null when it isn't a found operator. */
 export function readLookup(raw: unknown): RnData | null {
@@ -315,6 +324,9 @@ export interface SeatRow {
   /** Already one of the member's seats (same company, overlapping months): shown, never added. */
   dupe: boolean;
 }
+/** A row as the member read it: Add to Merlin sends these, and a row that reads otherwise now is not added. */
+export const seatSeen = (s: Pick<SeatRow, "key" | "company" | "role" | "fn" | "start" | "end">) =>
+  [s.key, s.company, s.role ?? s.fn, s.start, s.end].join("|");
 export interface FactRow {
   key: RowKey;
   label: string;
@@ -512,6 +524,7 @@ export const RN_WORDS = {
   linked: "Linked to Revenue Nomad",
   add: "Review and add",
   later: "Not now",
+  changed: "Your Revenue Nomad profile changed. Check the list again.",
   check: "Check again",
   find: "Find my profile",
   findLine: "Merlin looks it up with the email you sign in with.",

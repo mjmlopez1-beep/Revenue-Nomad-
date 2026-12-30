@@ -202,6 +202,10 @@ export function standardIndustries(list: readonly unknown[] | undefined): string
   }
   return [...new Set(out)];
 }
+/** The Software group as a chip on what a member searched or filtered by. "SaaS" reads all of it, so their own word stays in it. */
+export const SOFTWARE_CHIP = "SaaS and other software";
+/** industryWords for a chip. */
+export const industryChipWords = (list: string[]): string[] => industryWords(list).map((x) => (x === INDUSTRY_GROUPS[0].label ? SOFTWARE_CHIP : x));
 /** Picked industries for a label: the whole Software group reads "Software (all)". */
 export function industryWords(list: string[]): string[] {
   let out = [...list];

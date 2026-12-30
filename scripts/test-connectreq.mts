@@ -57,7 +57,7 @@ const ask = (by: string, to: string) => act("grow.connect", by, to);
 const nope = (by: string, to: string) => act("grow.connectNo", by, to);
 const link = async (a: string, b: string) => linksOf(await t.loadSeed(), await state(), { id: a }).get(b);
 const bell = async (id: string, start: string) => ((await state()).inbox?.[id] ?? []).filter((e: any) => e.id.startsWith(start));
-const set = (id: string, on: boolean) => t.perform(tok(id), { type: "settings", nameHidden: on } as any);
+const set = (id: string, on: boolean) => t.perform(tok(id), { type: "settings", nameHidden: on, tapped: true } as any);
 
 try {
   // Two conversations from before, so there is something to block from. What they sent is not counted below.

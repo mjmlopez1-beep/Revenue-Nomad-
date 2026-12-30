@@ -26,6 +26,7 @@ import { goingNow } from "../seatNow";
 import { createHash, randomBytes } from "crypto";
 import { MENTION, pushInbox } from "../inbox";
 import { moreFor, namedIn, repliesIn, rootOf } from "../talk2";
+import { onceReplay } from "../once";
 import { ActionError, loadSeed, loadState, memberByToken, msg2For, stateVersion, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { giveWay } from "../stateCopy";
 import { comm3On } from "../ui3";
@@ -922,7 +923,7 @@ function changedOf(x: Ctx, p: StoredPod): PodPageView["changed"] {
   // Talk: the newest message of each pod-mate, never its words (they are in Talk).
   const lastBy = new Map<string, PodTalkMessage>();
   for (const m of talkFor(x.s, p, x.me.id)) if (m.by !== x.me.id && !m.pitch) lastBy.set(m.by, m);
-  for (const m of lastBy.values()) out.push({ at: m.at, mate: by(m.by), kind: "talk", text: `${firstOf(x, m.by)} wrote in Talk` });
+  for (const m of lastBy.values()) out.push({ at: m.at, mate: by(m.by), kind: "talk", text: `${firstOf(x, m.by)} wrote in Messages` });
   return out.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 8);
 }
 
@@ -1304,6 +1305,9 @@ export interface PodActResult {
 }
 export async function podAct(token: string | null, a: PodOp): Promise<PodActResult> {
   if (!podsOn()) throw new ActionError("Pods aren't on yet.");
+  // This very tap ran already (lib/once.ts): its first answer. A note answers by its own id (cid).
+  const was = a.op === "talk" ? null : onceReplay();
+  if (was) return { message: was.m, ...(typeof was.x?.pod === "string" ? { pod: was.x.pod } : {}) };
   const pitchAfter: { company?: string; title?: string } = {};
   // An intro ask reads the pod-mate's contacts and Hide the member's own, which read their Crystal Ball: warmed here, before
   // the write, never worked out inside it.

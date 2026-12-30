@@ -5,10 +5,10 @@
  *
  * The end comes from the signed proposal's own fields: term.endDate when it has one, else the
  * start (term.startDate or start.date, else the day it was signed) plus term.initialMonths. With
- * neither, the member is asked once on the signed proposal (lib/close/server.ts setRenewalEnd).
+ * neither, or when the year of a day with none can't be told (termOf), the member is asked once on the signed proposal (lib/close/server.ts setRenewalEnd).
  */
 
-import { dayFrom, dayUpTo, startDay } from "../nearDay";
+import { dayFrom, dayUpTo } from "../nearDay";
 
 const DAY = 86_400_000;
 export const RENEW_DAYS = 30;
@@ -43,23 +43,49 @@ const monthsOf = (f: Record<string, string>): number | null => {
 /** An end as it was typed: the first such day after `day` (YYYY-MM-DD) when it has no year. */
 export const endAfter = (raw: string | null | undefined, day: string): string | null => dayOfText(raw, Date.parse(`${addDays(day, 1)}T00:00:00Z`), dayFrom);
 
-/** The term's start from a signed proposal's fields, else the day it was signed. */
-export function termStartOf(f: Record<string, string>, signedAt: string): string {
-  const signed = Date.parse(signedAt);
-  return dayOfText(f["term.startDate"], signed, startDay) ?? dayOfText(f["start.date"], signed, startDay) ?? signedAt.slice(0, 10);
-}
+/** The last start counts for a term still running when it was signed, up to this long after it began. */
+const RUNNING_BACK = 180;
+/** Else the next start, when it comes this soon: a term about to begin again, or one that is over. */
+const NEXT_AHEAD = 120;
+const NEXT_AFTER_OVER = 180;
 
-/** The term's end (YYYY-MM-DD) from a signed proposal's fields, or null when they don't say. */
-export function termEndOf(f: Record<string, string>, signedAt: string): string | null {
-  const start = termStartOf(f, signedAt);
+/**
+ * A signed proposal's term (YYYY-MM-DD). A start and an end with no year are read together, against the day it was signed:
+ *
+ *   still running then, begun in the last RUNNING_BACK days    that one: "November 1" to "April 30", signed January 5
+ *   the next one begins within NEXT_AHEAD days                 the next one: "January 5" to "January 4", signed December 30
+ *   the last one is over, the next within NEXT_AFTER_OVER      the next one
+ *
+ * In between nobody can say which year is meant (a full year from January 1, signed in August): both are null, and the member is
+ * asked for the end once, as when the terms have none.
+ */
+export function termOf(f: Record<string, string>, signedAt: string): { start: string | null; end: string | null } {
   const signed = signedAt.slice(0, 10);
-  // An end with no year is the first such day after the start (and after signing): January 5 to "January 4" is a full year.
-  const end = endAfter(f["term.endDate"], start > signed ? start : signed);
-  if (end) return end;
+  const at = Date.parse(`${signed}T00:00:00Z`);
   const months = monthsOf(f);
-  if (!months) return null;
-  return addMonths(start, months);
+  const written = f["term.endDate"];
+  const endOf = (start: string): string | null => endAfter(written, start) ?? (months ? addMonths(start, months) : null);
+  const raw = [f["term.startDate"], f["start.date"]].find((x) => dayOfText(x, at, dayFrom));
+  // No start said: the day it was signed, so an end with no year is the first such day after it.
+  if (!raw) return { start: signed, end: endOf(signed) };
+  const last = dayOfText(raw, at, dayUpTo);
+  const next = dayOfText(raw, at, dayFrom);
+  // Its year is written, or it is the day it was signed.
+  if (last === next) return { start: last, end: endOf(last!) };
+  const fixed = dayOfText(written, at, dayUpTo);
+  if (fixed && fixed === dayOfText(written, at + 400 * DAY, dayFrom)) {
+    // The end's year is written (it reads the same from any day): the start is the last such day before it.
+    return { start: dayOfText(raw, Date.parse(`${fixed}T00:00:00Z`) - DAY, dayUpTo), end: fixed };
+  }
+  const apart = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / DAY);
+  const was = last ? endOf(last) : null;
+  const ahead = next ? apart(signed, next) : Infinity;
+  const running = !!was && was > signed;
+  if (last && running && apart(last, signed) <= RUNNING_BACK) return { start: last, end: was };
+  if (next && ahead <= (was && was >= signed ? NEXT_AHEAD : NEXT_AFTER_OVER)) return { start: next, end: endOf(next) };
+  return { start: null, end: null };
 }
+export const termEndOf = (f: Record<string, string>, signedAt: string): string | null => termOf(f, signedAt).end;
 
 /** Days from now to the end (negative once it passed). */
 export const daysTo = (end: string, nowMs: number) => Math.ceil((Date.parse(`${end}T00:00:00Z`) - nowMs) / DAY);

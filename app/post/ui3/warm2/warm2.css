@@ -103,6 +103,8 @@
 .ui3 .w2-fan.r2 { height: 240px; }
 .ui3 .w2-fan.r3 { height: 330px; }
 .ui3 .w2-fan svg, .ui3 .w2-map-d svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* Not the lock in a locked company's box: that one sits in the middle. */
+.ui3 .w2-node .logo-locked-in svg { position: static; }
 .ui3 .w2-fan line, .ui3 .w2-map line { stroke: #c9cfca; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .ui3 .w2-fan .warm line, .ui3 .w2-map line.go { stroke: #f2b63a; stroke-width: 2.5; }
 .ui3 .w2-map line.keep { stroke: #9cc3ae; }
@@ -139,7 +141,11 @@
 .ui3 .w2-map button.w2-node { cursor: pointer; border-radius: 10px; }
 .ui3 .w2-map .w2-node.person i { width: 32px; height: 32px; margin-top: -16px; }
 .ui3 .w2-map .w2-node.co i { width: 34px; height: 34px; margin-top: -17px; border-radius: 9px; }
-.ui3 .w2-map .w2-node.dim { opacity: .28; }
+/* A line that passes a name goes behind it: a wide edge around the letters, over the lines and under every face and logo. */
+.ui3 .w2-map .w2-node em { -webkit-text-stroke: 8px var(--m-panel); paint-order: stroke fill; text-shadow: none; }
+/* Standing back: the picture fades and the words go gray, so the edge around them still hides a line. */
+.ui3 .w2-map .w2-node.dim i { opacity: .28; }
+.ui3 .w2-map .w2-node.dim em { color: #bcc1be; }
 .ui3 .w2-far { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0; }
 .ui3 .w2-far i { flex: none; width: 28px; border-top: 3px dotted #56625d; }
 .ui3 .w2-map-k { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -148,7 +154,7 @@
 .ui3 .w2-map-k .go i { background: #f2b63a; }
 .ui3 .w2-map-k .find i { border: 1.5px dashed #56625d; background: none; }
 .ui3 .w2-map-k [aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--m-forest-ink); }
-.ui3 .w2-more { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0; }
+.ui3 .w2-more { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 2px; margin: 0; text-align: center; }
 
 /* sheets */
 .ui3 .w2-sheet { display: grid; gap: 14px; }
@@ -161,9 +167,24 @@
 .ui3 .w2-err { color: #a3261b; font: 500 var(--m-fs-14)/20px var(--m-f-text); }
 .ui3 .w2-link { overflow-wrap: anywhere; }
 .ui3 .w2-prompt { margin: 0; padding: 16px; border: 1px solid var(--m-line); border-radius: 14px; background: var(--m-panel-2); font: 400 var(--m-fs-16)/1.55 var(--m-f-text); }
-.ui3 .w2-keep label { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 8px 0; cursor: pointer; }
-.ui3 .w2-keep label > span:nth-child(2) { flex: 1; min-width: 0; }
-.ui3 .w2-keep input { flex: none; width: 24px; height: 24px; accent-color: #1f5c46; }
+/* the people Claude or ChatGPT found, and the companies they open */
+.ui3 .w2-faces { display: flex; }
+.ui3 .w2-faces > * { flex: none; margin-right: -10px; border-radius: 50%; box-shadow: 0 0 0 3px var(--m-panel); }
+.ui3 .w2-keep li { display: flex; align-items: center; gap: 14px; min-height: 68px; padding: 8px 0; }
+.ui3 .w2-keep li > :first-child { flex: none; }
+.ui3 .w2-keep li > span:nth-child(2) { flex: 1; min-width: 0; }
+.ui3 .w2-keep li > .m-btn { flex: none; max-width: 50%; height: auto; padding: 8px 14px; line-height: 20px; white-space: normal; }
+.ui3 .w2-rel { flex: none; padding: 4px 10px; border-radius: 8px; background: #e7f1ec; color: #0e6b4f; font: 600 var(--m-fs-14)/18px var(--m-f-text); }
+.ui3 .w2-rel-in, .ui3 .w2-keep small.only { display: none; }
+.ui3 .w2 .w2-rm, .ui3 .w2-sheet .w2-rm { flex: none; min-width: 72px; min-height: 44px; padding: 0 0 0 8px; border: 0; background: none; color: var(--m-muted); font: 600 var(--m-fs-14)/20px var(--m-f-text); text-align: right; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.ui3 .w2-sheet .w2-rm:hover { color: var(--m-ink); }
+.ui3 .w2-keep li.out > :first-child, .ui3 .w2-keep li.out .w2-rel { opacity: .4; }
+.ui3 .w2-keep li.out b, .ui3 .w2-keep li.out small { color: #8c9792; }
+.ui3 .w2-keep li.out .w2-rm { color: var(--m-ink); }
+/* The button stays in view while the people scroll under it. */
+.ui3 .w2-stick { position: sticky; bottom: -24px; z-index: 1; margin: 0 -24px -24px; padding: 12px 24px 24px; border-top: 1px solid var(--m-line); background: var(--m-panel); }
+
+@media (max-width: 760px) { .ui3 .w2-stick { bottom: calc(-26px - env(safe-area-inset-bottom, 0px)); margin-bottom: calc(-26px - env(safe-area-inset-bottom, 0px)); padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); } }
 
 @media (min-width: 1000px) {
   /* The whole map and its buttons on one screen: what the page above it and the buttons under it leave. Under 400px a full map's names would touch. */
@@ -175,6 +196,11 @@
 @media (max-width: 1100px) { .ui3 .w2-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ui3 .w2-split { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 700px) {
   .ui3 .w2-map-k .w2-wide { flex-basis: 100%; }
+  /* The map of people just added shares the first screen with the headline. */
+  .ui3 .w2 [data-w2-fresh] { gap: 10px; }
+  .ui3 .w2 [data-w2-fresh] .lt-head { padding-block: 12px 2px; }
+  .ui3 .w2 [data-w2-fresh] .w2-search input { height: 44px; }
+  .ui3 .w2 [data-w2-fresh] .w2-search > svg { top: 12px; }
   .ui3 .w2-ppl li { gap: 10px; }
   .ui3 .w2-ppl li > .m-btn { padding-inline: 14px; }
   .ui3 .w2-cards, .ui3 .w2-cards.two, .ui3 .w2-cards.one { grid-template-columns: minmax(0, 1fr); }
@@ -182,5 +208,8 @@
   .ui3 .w2-map-k .m-btn { gap: 6px; }
   .ui3 .u3-backbar.w2-back { padding: 8px 4px 0; }
   .ui3 .w2-btns { display: grid; width: 100%; }
+  .ui3 .w2-rel { display: none; }
+  .ui3 .w2-rel-in { display: inline; }
+  .ui3 .w2-keep small.only { display: block; }
   .ui3 .w2-all { width: 100%; }
 }

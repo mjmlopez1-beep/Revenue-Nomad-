@@ -423,7 +423,7 @@ function FilterPanel({
           </>
         ) : (
           <p className="fr-fnote">
-            Say who your clients are and this narrows to fractionals who serve the same kind.{" "}
+            Say who your ideal client is and this narrows to fractionals who work with that kind.{" "}
             <button type="button" className="fr-link" onClick={onProfile}>
               Set your ideal client
             </button>

@@ -44,6 +44,12 @@ export function namesFor(s: Has, id: string, proven: boolean): { on: boolean; as
   return { on: !!a?.ok, ...(a ? {} : { ask: true as const }) };
 }
 
+/** A No here is a Not now on Home (lib/visitors/asks.ts): nothing else is asked for that day. */
+export const namesAway = (s: Has, id: string): Record<string, string> => {
+  const a = nameAnswer(s, id);
+  return a && !a.ok ? { names: a.at } : {};
+};
+
 /** Keep their answer, in a draft state (inside T.mutate). False: nothing to answer now. */
 export function answerNames(d: Has, id: string, ok: boolean, proven: boolean, nowMs: number): boolean {
   if (!namesFor(d, id, proven)) return false;

@@ -283,7 +283,7 @@ export async function readCompany(token: string | null, raw: unknown, nowMs = Da
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   caseParts.meOf(seed, s, token);
   const site = domainOf(raw);
-  if (!site) throw new EvidenceProblem("Type a website like yourcompany.com.");
+  if (!site) throw new EvidenceProblem("Enter a website like yourcompany.com.");
   const r = await readBrand(site, nowMs);
   const logo = await markOf(r.logo);
   const own = r.source === "site";
@@ -294,7 +294,7 @@ export async function saveCompany(token: string | null, p: Record<string, unknow
   const name = line(p.name, L.name);
   if (!solo && !name) throw new EvidenceProblem("Type your company’s name.");
   const site = p.site ? domainOf(p.site) : "";
-  if (site === null) throw new EvidenceProblem("Type a website like yourcompany.com.");
+  if (site === null) throw new EvidenceProblem("Enter a website like yourcompany.com.");
   const src = (x: unknown) => (x && typeof x === "object" ? (x as Mark).src : x);
   const [logo, dark] = await Promise.all([markOf(src(p.logo)), markOf(src(p.dark))]);
   if ((src(p.logo) && !logo) || (src(p.dark) && !dark)) throw new EvidenceProblem("That picture can’t be read. Try a PNG or a JPG.");
@@ -324,7 +324,7 @@ const linksOf = (raw: unknown): MenuLink[] => {
   if (raw.length > MENU_LIMITS.links) throw new EvidenceProblem(`Your menu holds up to ${MENU_LIMITS.links} links.`);
   return raw.map((x) => {
     const l = linkOf(x);
-    if (!l) throw new EvidenceProblem("Type an address like yourcompany.com/about.");
+    if (!l) throw new EvidenceProblem("Enter an address like yourcompany.com/about.");
     return l;
   }).filter((l) => !isOurs(l.t));
 };

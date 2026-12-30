@@ -8,7 +8,7 @@
 import { useEffect, useState } from "react";
 import type { ExportAnswer, ExportPayload, ExportView } from "@/lib/linkedin/types";
 import { errorText } from "../../ui/shared";
-import { loadPaths, loadKnown, tableOwed } from "./usePaths";
+import { networkChanged } from "./usePaths";
 
 type Snap = { answer: ExportAnswer | null; failed: boolean };
 let snap: Snap = { answer: null, failed: false };
@@ -39,11 +39,7 @@ export async function exportAct(body: Op): Promise<{ message?: string; error?: s
     const r = await fetch("/api/paths/export", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     const j = (await r.json().catch(() => ({}))) as { view?: ExportAnswer; message?: string; error?: string };
     if (j.view) set(j.view);
-    if (r.ok && (body.op === "import" || body.op === "remove")) {
-      void loadPaths(true);
-      void loadKnown(true);
-      tableOwed();
-    }
+    if (r.ok && (body.op === "import" || body.op === "remove")) networkChanged();
     return r.ok ? { message: j.message } : { error: errorText(r.status, j.error, "That didn't go through. Try again.") };
   } catch {
     return { error: "Merlin couldn't be reached. Check your connection and try again." };

@@ -59,6 +59,11 @@ export const JOURNEY_ORDER: readonly JourneyKey[] = [...JOURNEY_SETUP, ...JOURNE
 /** Set-up's screens on the counter: "Step 2 of 11" (set-up draws it before Me knows the rest of the path). */
 export const PATH_OF = JOURNEY_ORDER.length;
 export const isSetupKey = (k: JourneyKey) => JOURNEY_SETUP.includes(k);
+/**
+ * After the shorter set-up (Me.setup3 "done"; owner, Dec 30, 2026): the companies are picked, so the path is what is left, in
+ * CLAUDE.md's order, with Slack last. A member who ended set-up with no company picks one first.
+ */
+export const JOURNEY_AFTER3: readonly JourneyKey[] = ["pipeline", "network", "invite", "enrich", "unlock", "draft", "sent", "slack"];
 /** Steps kept beside the path, not on it: Getting started lists them under the seven. */
 export const JOURNEY_EXTRAS: readonly JourneyKey[] = ["enrich"];
 
@@ -112,7 +117,7 @@ export interface Journey {
 }
 
 export type JourneyMe = Pick<Me, "started" | "added" | "invited"> &
-  Partial<Pick<Me, "unlocked" | "holdersUnlocked" | "companiesUnlocked" | "contactsUnlocked" | "openAll" | "crystal" | "plan" | "linkedinRequestedAt" | "setupLater" | "draft" | "asks">>;
+  Partial<Pick<Me, "unlocked" | "holdersUnlocked" | "companiesUnlocked" | "contactsUnlocked" | "openAll" | "crystal" | "plan" | "linkedinRequestedAt" | "setupLater" | "setup3" | "draft" | "asks" | "home3">>;
 
 /** What the page knows beyond Me, read live so a step ticks the moment the member does it. */
 export interface JourneyLive {
@@ -187,6 +192,8 @@ export function journeySteps(me: JourneyMe, local: ReadonlySet<JourneyKey> = new
   // Set-up is done once "Looks right" saved it; Not now (Me.setupLater) leaves it open. A draft on the server means the
   // member picked a way in and answered something before Not now (step 1 done, mockup A3: "1 of 3 done").
   const setupDone = !me.setupLater;
+  /** Set-up is behind them: the new Home (RN_HOME3) asks for the same things in the same order, whichever set-up they had. */
+  const after3 = me.setup3 === "done" || (!!me.home3 && setupDone);
   const all: (Omit<JourneyStep, "n"> & { on: boolean })[] = [
     { key: "start", on: true, gets: "A way in that fits how you work", label: "Pick how to start", why: FINISH_SETUP.why, go: FINISH_SETUP.go, done: setupDone || !!me.draft, result: "You picked how to start." },
     { key: "work", on: true, gets: "The companies that fit you", label: "Tell Merlin about your work", why: FINISH_SETUP.why, go: FINISH_SETUP.go, done: setupDone || (!!me.asks && (live.setupAt === "check" || live.setupAt === "review")), result: "Merlin knows your work." },
@@ -194,13 +201,13 @@ export function journeySteps(me: JourneyMe, local: ReadonlySet<JourneyKey> = new
     {
       key: "slack",
       on: true,
-      gets: "Companies that fit you, every morning",
-      label: "Get your daily picks in Slack",
+      gets: "Know when a company may need you",
+      label: "Get company alerts in Slack",
       why: "You can get them by email instead. Only you see them.",
       go: "Connect Slack",
-      // Slack connected (a direct message, or a channel they confirmed), or "Get them by email" (journeyMark slackEmail).
+      // Slack connected (a direct message, or a channel they confirmed), or "Get alerts by email" (journeyMark slackEmail).
       done: !!st.slack,
-      result: st.slack === "email" ? "Your daily picks come by email." : "Your daily picks post to your Slack.",
+      result: st.slack === "email" ? "Company alerts come by email." : "Company alerts post to your Slack.",
     },
     {
       key: "network",
@@ -290,19 +297,27 @@ export function journeySteps(me: JourneyMe, local: ReadonlySet<JourneyKey> = new
       why: "Share what you know about a past client.",
       go: "Add a seat you held",
       // A fact they added (a seat they share is its facts). A seat merely linked to their name, with nothing added, is not done.
-      done: (me.added ?? 0) > 0,
+      // After the shorter set-up, a fact added since: the seats it saved are not one.
+      done: me.setup3 === "done" ? !!st.shared : (me.added ?? 0) > 0,
       result: (me.added ?? 0) > 0 ? `You added ${many(me.added, "fact", "facts")}, your set-up included. Each new fact earns you a credit.` : null,
     },
   ];
   // RN_LOOK_HOME: the words of Home's cards, on See all steps too.
   if (me.asks)
     for (const s of all) {
-      if (s.key === "enrich") continue;
+      if (s.key === "enrich" && !after3) continue;
       const a = STEP_ASK[s.key];
       s.label = a.head;
       if (!s.wait) s.why = s.key === "unlock" ? emailLine(me.plan?.freeEmails) : a.line;
       if (s.key !== "network") s.go = a.go;
     }
+  // They picked email: the finished step says email, never Slack.
+  if (st.slack === "email") for (const s of all) if (s.key === "slack") s.label = "Get company alerts by email";
+  if (after3) {
+    const steps = JOURNEY_AFTER3.flatMap((k) => all.filter((s) => s.key === k && s.on && !(k === "pipeline" && targetsOn))).map(({ on: _on, ...s }, k) => ({ ...s, n: k + 1, result: s.done ? s.result : null }));
+    const open = steps.filter((s) => !s.done);
+    return { steps, done: steps.length - open.length, of: steps.length, next: open.find((s) => s.wait !== "waiting") ?? open[0] ?? null, extras: [] };
+  }
   const onPath = all.filter((s) => s.on && !JOURNEY_EXTRAS.includes(s.key));
   const steps = onPath.map(({ on: _on, ...s }, k) => ({ ...s, n: k + 1, result: s.done ? s.result : null }));
   const extras = all.filter((s) => s.on && JOURNEY_EXTRAS.includes(s.key)).map(({ on: _on, ...s }) => ({ ...s, n: 0, result: s.done ? s.result : null }));
@@ -319,6 +334,9 @@ export function journeySteps(me: JourneyMe, local: ReadonlySet<JourneyKey> = new
  * (owner, production audit 2026-12-07: 6 of 7 done is no longer a list to read).
  */
 export const journeyFolded = (j: Pick<Journey, "done" | "of" | "next">) => !!j.next && j.of > 1 && j.done >= j.of - 1;
+
+/** Opening a note marks the draft step: when it is next, and after the shorter set-up whatever is next (its path asks for the network first). */
+export const draftOpen = (j: Pick<Journey, "steps" | "next">): boolean => (j.steps.some((s) => isSetupKey(s.key)) ? j.next?.key === "draft" : j.steps.some((s) => s.key === "draft" && !s.done));
 
 /** A step's place on the path, or null when it is left out for this member. */
 export function stepOf(j: Pick<Journey, "steps" | "of">, k: JourneyKey): { n: number; of: number } | null {

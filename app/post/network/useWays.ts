@@ -59,6 +59,7 @@ export function loadPlans(force = false): Promise<void> {
     });
   return plansLoading;
 }
+onPathsChanged(() => plansSnap && void loadPlans(true));
 /** The member's plans, best first (null while loading; empty with Your network off). */
 export function usePlans(): PlanLine[] | null {
   const [p, setP] = useState(plansSnap);
@@ -121,6 +122,7 @@ export function useGetIn(): Got<GetInView> & { reload: () => Promise<void> } {
   }, []);
   useEffect(() => {
     void reload();
+    return onPathsChanged(() => void reload());
   }, [reload]);
   return { ...s, reload };
 }
@@ -140,6 +142,7 @@ export function useWarm(): Got<import("@/lib/paths/types").WarmView> & { reload:
   }, []);
   useEffect(() => {
     void reload();
+    return onPathsChanged(() => void reload());
   }, [reload]);
   return { ...s, reload };
 }

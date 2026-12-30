@@ -72,6 +72,8 @@ function goHref(href: string, ui: { openCompany: (id: string) => void; openPage:
   const q = new URLSearchParams(href.startsWith("/?") ? href.slice(2) : "");
   const c = q.get("c");
   if (c && ui) return ui.openCompany(c);
+  // Free's described company: a full load, so the server says which one it is (app/api/radar/one).
+  if (q.get("one")) return window.location.assign(href);
   if (q.get("v") === "hiring") return go.hiring();
   const p = q.get("p");
   // A company looked at them: Crystal Ball, on Who's looking.

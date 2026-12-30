@@ -144,7 +144,7 @@ for (const { label, i } of ins) {
   check("posting: two angles when a case supports it", r.ok && r.stories.length === 2 && r.stories[1].label === "Lead with your result", r.ok && r.stories.map((s) => s.label));
   const g = storyNote(ins[2].i);
   const gt = g.ok ? allText(g.stories[0].lines) : "";
-  check("gap: says the leader moved on, with the month", /Since your Sales leader moved on in October/.test(gt), gt);
+  check("gap: asks about the seat, and never says the leader left", /If your Sales leader seat is open/.test(gt) && !/moved on|\bleft\b/.test(gt), gt);
   check("gap: seat proof, one angle only (no case)", g.ok && g.stories.length === 1 && /fractional Sales seats? at/.test(gt), gt);
   const h = storyNote(ins[3].i);
   const ht = h.ok ? allText(h.stories[0].lines) : "";

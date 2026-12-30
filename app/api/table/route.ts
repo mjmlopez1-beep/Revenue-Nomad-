@@ -1,4 +1,5 @@
 import { closeHiddenOn, soonList } from "@/lib/soon";
+import { freeSlackOn } from "@/lib/radar/freeSlack";
 import { warmHome, warmsHome } from "@/lib/warmHome";
 import { publicBenchmark } from "@/lib/table";
 /** The landing page's live benchmark (aggregates only), when a function reaches the floor; nothing when it fails. */
@@ -38,6 +39,7 @@ import { giveWay, stringifySliced } from "@/lib/stateCopy";
 import { etagOfSliced } from "@/lib/viewEtag";
 import { todayView } from "@/lib/today";
 import { homeDay } from "@/lib/dayList";
+import { firstPicks } from "@/lib/firstPicks";
 import { movesFor } from "@/lib/movesView";
 import { firstPage } from "@/lib/firstPage";
 import { isHome } from "@/app/post/place";
@@ -773,7 +775,7 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
     // Companies' pages are a member's alone (lib/targetsPage.ts).
     if (req.nextUrl.searchParams.get("targets") !== null) return err("You're signed out. Sign in again to see your companies.", 401);
     // Signed out: no count of every company, seat or open role either (sealStats).
-    const view: View = { ...sealStats(await buildView(null)), live: { workflows: workflowsOn(), google: networkOn() && googleConfigured(), ...joinAgree(), granola: granolaOn(), ...(sendOn() ? { send: true } : {}), ...(soonList().length ? { soon: soonList() } : {}), ...(closeHiddenOn() ? { closeHidden: true as const } : {}), ...(await publicBenchLive()) } };
+    const view: View = { ...sealStats(await buildView(null)), live: { workflows: workflowsOn(), google: networkOn() && googleConfigured(), ...joinAgree(), granola: granolaOn(), ...(sendOn() ? { send: true } : {}), ...(soonList().length ? { soon: soonList() } : {}), ...(closeHiddenOn() ? { closeHidden: true as const } : {}), ...(freeSlackOn() ? { freeSlack: true as const } : {}), ...(await publicBenchLive()) } };
     return sendJson(req, view, { "x-view-version": view.version ?? "" });
   }
   // Plans (only while billing is live): a trial due to start, or a month's Pro credits, lands before the view is built. Nothing to do costs nothing.
@@ -809,6 +811,11 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
   if (req.nextUrl.searchParams.get("today") !== null) {
     const t = await todayView(token, req.nextUrl.searchParams.get("since"));
     return t ? sendJson(req, t) : err("You're signed out. Sign in again to see Today.", 401);
+  }
+  // Set-up's "Your first 3 companies" (RN_SETUP3, lib/firstPicks.ts).
+  if (req.nextUrl.searchParams.get("firstPicks") !== null) {
+    const f = await firstPicks(token, req.nextUrl.searchParams.get("tz"));
+    return f ? sendJson(req, f, { "cache-control": "no-store" }) : err("You're signed out. Sign in again to see your companies.", 401);
   }
   // Home, the daily loop (lib/dayList.ts): the member's one list for today, every number on the page counted from it.
   if (req.nextUrl.searchParams.get("home") !== null) {

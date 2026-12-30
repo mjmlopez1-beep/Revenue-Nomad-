@@ -131,6 +131,8 @@ export interface WfReminder {
   due: string;
   line: string;
   href: string;
+  /** The event it came from (WfEvent.key): a mark the member takes back takes its reminder with it. */
+  key?: string;
 }
 /** A note a workflow drafted: shown in Messages as a draft, never sent. */
 export interface WfDraft {
@@ -245,6 +247,8 @@ export const TRIGGERS: Record<WfTrigger, TriggerInfo> = {
 export interface StepInfo {
   name: string;
   sub: string;
+  /** `sub` where the plan can't run the step: the same words without the price. */
+  subHeld?: string;
   /** Costs credits where the same action does in the app (Pro and Close). */
   paid: boolean;
   /** Close only (Evidence Bank). */
@@ -259,10 +263,10 @@ export interface StepInfo {
 }
 const COMPANY_T: WfTrigger[] = ["role", "hire", "seat", "leader", "fact", "funding", "known", "actnow"];
 export const STEPS: Record<WfStepKey, StepInfo> = {
-  open: { name: "Open the company", sub: "Its name, website and open roles, at the price in the app", paid: true, fits: COMPANY_T, words: "open the company" },
+  open: { name: "Open the company", sub: "Its name, website and open roles, at the price in the app", subHeld: "Its name, website and open roles", paid: true, fits: COMPANY_T, words: "open the company" },
   dm: { name: "Open who decides", sub: "The name and title of who decides there. The company opens first if it is locked", paid: true, fits: COMPANY_T, words: "open who decides" },
   draft: { name: "Draft a note", sub: "A draft in Messages, in your voice. Never sent", paid: true, fits: COMPANY_T, words: "draft a note" },
-  email: { name: "Find their email", sub: `The email of who decides, where a fellow fractional or Merlin's starter set added it. ${CONTACT_SAY} on every plan. Who decides opens first`, paid: true, fits: COMPANY_T, words: "find their email" },
+  email: { name: "Find their email", sub: `The email of who decides, where a fellow fractional or Merlin's starter set added it. ${CONTACT_SAY} on every plan. Who decides opens first`, subHeld: "The email of who decides, where a fellow fractional or Merlin's starter set added it. Who decides opens first", paid: true, fits: COMPANY_T, words: "find their email" },
   pipe: { name: "Add it to my targets", sub: "Goes into your targets. A company still locked waits until it is open", paid: false, fits: COMPANY_T, words: "add it to my targets" },
   way: { name: "Find my way in", sub: "Your ways in there, strongest first", paid: false, fits: COMPANY_T, words: "find my way in" },
   evidence: { name: "Start an Evidence Bank draft", sub: "A draft case from the signed work. Client name hidden", paid: false, close: true, fits: ["signed"], words: "start an Evidence Bank draft" },

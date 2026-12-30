@@ -10,6 +10,7 @@
  * pastes. Either way the URL is sent a test message before it's saved, and the page only ever
  * gets it back masked. Reads and writes /api/integrations.
  */
+import { planShow } from "@/lib/soon";
 import { untilTrialEnds } from "@/lib/trialEnd";
 import { Loading } from "./states";
 import { SLACK } from "@/lib/externalSteps";
@@ -479,7 +480,7 @@ export function Integrations({
           Alerts in Slack
         </h2>
         <UpgradeNote from="slack" trial={untilTrialEnds(plan) ? `Every alert in Slack is Pro, yours ${untilTrialEnds(plan)}. On Free, Slack gets the weekly post of new roles.` : undefined}>
-          On Free, Slack gets the weekly post of new roles. Pro sends every alert: messages, your seats, and roles as they open.
+          {planShow().freeSlack ? "On Free, Slack gets one company a day, name hidden. Pro sends every company, with names." : "On Free, Slack gets the weekly post of new roles. Pro sends every alert: messages, your seats, and roles as they open."}
         </UpgradeNote>
         {notice && (
           <div className={`in-notice${notice === "connected" || notice === "confirm" ? " ok" : ""}`} role="status">

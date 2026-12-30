@@ -457,8 +457,10 @@ export interface Me {
     explored?: boolean;
     /** Day 1's step 7: a note out to a company in their pipeline (a deal at Sent: Send from Gmail, or I sent it). */
     sent?: boolean;
-    /** Step 4 (Connect Slack): their daily picks post to Slack, or come by email in its place. */
+    /** Step 4 (Connect Slack): companies that fit them post to Slack, or come by email in its place. */
     slack?: "slack" | "email";
+    /** They added a fact since they finished the shorter set-up (Me.setup3). */
+    shared?: boolean;
   };
   /**
    * Day 1 (lib/day1.ts), the member's own: the company they explored first (public id), their snapshot from when Day 1
@@ -626,8 +628,16 @@ export interface Me {
   keepsakes?: import("./keepsakes/catalog").OwnShelf;
   /** The Revenue Nomad link is on (lib/rnlink): set-up and Settings ask GET /api/rnlink for the member's own profile. Absent while off. */
   rnLink?: true;
+  /** Set-up opens the Revenue Nomad profile link the member pastes (RN_PROFILE_LINK, lib/rnlink/pasted.ts). Absent while off, and once set-up is done. */
+  rnPaste?: true;
+  /** The one they pasted before, while rnPaste (Profile.rnTold): the box has it already. */
+  rnTold?: string;
   /** Client agreements from Google Drive (RN_GDRIVE): the offer may show where the page asks GET /api/integrations/google/drive. */
   gdrive?: true;
+  /** A reload keeps what they typed in a form (lib/policy/keeps.ts, app/ui/keepForm.ts). */
+  keepsTyped?: true;
+  /** RN_ONCE: a tap's one-time id may stay in this tab (app/ui/onceId.ts). */
+  keepsTaps?: true;
   /** Their card in Fractionals: one line about them and where they are based (Profile.headline, city). */
   headline?: string;
   city?: string;
@@ -692,7 +702,11 @@ export interface Me {
   visitors?: true;
   /** The new Who's looking page and its card on Home (RN_LOOK2). `later`: they said Not now to the card in the last 30 days. Left out while it is off. */
   look2?: { later: boolean; /** The new card on Home (RN_LOOK_HOME). */ home?: true };
-  /** Home asks for one thing at a time, each with its picture (RN_LOOK_HOME): what they put away. Left out while it is off. */
+  /** The shorter set-up (RN_SETUP3, lib/setup3.ts): "new" theirs to do, "done" finished by it. Left out while it is off, and for who finished the one before. */
+  setup3?: "new" | "done";
+  /** The new Home (RN_HOME3, lib/home3.ts). Left out while it is off for them. */
+  home3?: true;
+  /** Home asks for one thing at a time, each with its picture (RN_LOOK_HOME, RN_HOME3): what they put away. Left out while it is off. */
   asks?: import("./visitors/asks").Asks;
   /** Somebody wrote from one of their public pages (RN_PROOF_LEADS, lib/proof/leads.ts). Left out when nobody did. */
   pageLeads?: true;
@@ -740,6 +754,8 @@ export interface Me {
   soon?: { keys: import("./soon").SoonKey[]; kept: { proposals: number; contracts: number; evidence: number }; beta?: import("./soon").SoonKey[] };
   /** Close is hidden for this member (RN_CLOSE_HIDDEN, lib/soon.ts; never for an admin): Pro is the one paid plan. Left out otherwise. */
   closeHidden?: true;
+  /** Free gets one company a day in Slack, its name hidden (RN_FREE_SLACK). Left out while it is off. */
+  freeSlack?: true;
   /**
    * Their writing voice (lib/voice.ts): style conclusions their own Claude saved from their sent
    * mail, or that they typed in Your profile. The notes Merlin drafts are written in it. Only ever
@@ -987,6 +1003,8 @@ export interface IdealView {
   stated: Icp | null;
   learned: IcpLearned;
   dropped: IcpDropped;
+  /** The values Merlin suggested at set-up that are still in it. Left out when that was never kept (set up before Dec 30, 2026). */
+  guessed?: IcpDropped;
 }
 /**
  * A company that is the member's own client (a seat held now or before, a won deal, or an Evidence
@@ -1289,7 +1307,7 @@ export interface View {
    * names only those. Workflows (RN_WORKFLOWS, Beta), Google (RN_GOOGLE with a Google client) and
    * Granola (RN_GRANOLA=1). Older servers leave `granola` out.
    */
-  live?: { workflows: boolean; google: boolean; /** Signing up agrees to this version of the Privacy Policy, and the form says so (lib/policy/words.ts JOIN_AGREE). */ agree?: string; granola?: boolean; /** Approve and send (lib/send, RN_SEND). */ send?: boolean; /** "Coming soon" features (lib/soon.ts, RN_SOON): the landing page names them with the tag and does not sell them. */ soon?: import("./soon").SoonKey[]; /** Close hidden (RN_CLOSE_HIDDEN): Free and Pro only. */ closeHidden?: true; /** With it, the live rate benchmark (aggregates only), when a function reaches the floor. */ bench?: PublicBench };
+  live?: { workflows: boolean; google: boolean; /** Signing up agrees to this version of the Privacy Policy, and the form says so (lib/policy/words.ts JOIN_AGREE). */ agree?: string; granola?: boolean; /** Approve and send (lib/send, RN_SEND). */ send?: boolean; /** "Coming soon" features (lib/soon.ts, RN_SOON): the landing page names them with the tag and does not sell them. */ soon?: import("./soon").SoonKey[]; /** Close hidden (RN_CLOSE_HIDDEN): Free and Pro only. */ closeHidden?: true; /** Free gets one company a day in Slack, its name hidden (RN_FREE_SLACK). */ freeSlack?: true; /** With it, the live rate benchmark (aggregates only), when a function reaches the floor. */ bench?: PublicBench };
   /** The view is drawn in the new look (Me.ui2, lib/ui2.ts). Left out with the flag off. */
   ui2?: boolean;
   me: Me | null;
@@ -1588,7 +1606,7 @@ export type Action =
    * credits; Free opens one a UTC day in full (Me.crystal). Refused for a company not in it.
    * `contactPrice`: what the page says an email or phone costs. One is never charged more than the page showed (lib/contactPriceSeen.ts).
    */
-  | { type: "unlock"; entity: Entity; id: string; field: string; from?: "crystal"; contactPrice?: number; /** The page showed this free (an email in Your first reply, or a company with nothing on file): it opens for 0 credits or is refused, never charged. */ free?: true }
+  | { type: "unlock"; entity: Entity; id: string; field: string; from?: "crystal"; contactPrice?: number; /** The page showed this free (an email in Your first reply, or a company with nothing on file): it opens for 0 credits or is refused, never charged. */ free?: true; /** The shorter set-up's "Unlock company" and "Unlock email" (lib/firstPicks.ts): the UTC day they were picked. Each is charged once a set-up, and the company that opens free today is refused. */ setup?: string }
   /**
    * The email finder, a member's private tool: show this member the email Merlin found for a person (Cell.find), free.
    * Only they ever see it (State.finds): never another member, the exchange or the connector for anyone else.
@@ -1601,7 +1619,7 @@ export type Action =
   /** A locked company's record was opened, or its card expanded: counted for Pilot metrics (once a member, company and day). */
   | { type: "lockedView"; companyId: string }
   /** A company record was opened (any company): the usage funnel's first open, written once a member (State.firstOpen). */
-  | { type: "companyOpened"; companyId: string }
+  | { type: "companyOpened"; companyId: string; /** Others looked at since (Pro): one save for them all. */ more?: string[] }
   /**
    * Unlock several facts in one go (e.g. a whole engagement). Costs what each costs (lib/priceWords.ts priceOf). A hidden
    * company is one purchase with the role, posting and rate of each open role there: asking for
@@ -1685,7 +1703,8 @@ export type Action =
   /**
    * Onboarding answers, and Your profile. `before`: up to BEFORE_MAX functions, `[]` for "Not
    * sure" (left out: unchanged). `firstView`: the id of the saved view onboarding made (null takes
-   * it off). It marks the member onboarded and drops their onboarding draft.
+   * it off). `guessed`: the values of `icp` Merlin suggested, so Settings never says the member chose them.
+   * It marks the member onboarded and drops their onboarding draft.
    */
   | { type: "idealDrop"; key: IcpKey; value: string; on?: boolean }
   | { type: "idealSuggest"; companyId: string; answer: "yes" | "no" }
@@ -1693,7 +1712,7 @@ export type Action =
    * `setupLater`: true is onboarding's Not now (the app opens, nothing else is answered or assumed, and the answers
    * so far stay as the draft for Finish set-up); false is set-up finished.
    */
-  | { type: "profile"; function?: string; goal?: string; title?: string; icp?: Icp | null; before?: string[]; firstView?: string | null; clientCount?: string | null; looking?: boolean | null; setupLater?: boolean }
+  | { type: "profile"; function?: string; goal?: string; title?: string; icp?: Icp | null; before?: string[]; firstView?: string | null; clientCount?: string | null; looking?: boolean | null; guessed?: IcpDropped; setupLater?: boolean; /** Finished by the shorter set-up (lib/setup3.ts). */ setup3?: true }
   /** Onboarding's answers so far, after each step (null drops them). Nothing changes once the member is onboarded. */
   | { type: "onboardDraft"; draft: OnboardDraft | null }
   /**
@@ -1705,7 +1724,7 @@ export type Action =
    * "Are these yours?" (Me.foundSeats): `mine` claims them (`skip`: the public ids of the ones that
    * aren't, said "This isn't me" on), `notMine` says "This isn't me" on every one.
    */
-  | { type: "foundSeats"; answer: "mine" | "notMine"; skip?: string[] }
+  | { type: "foundSeats"; answer: "mine" | "notMine"; skip?: string[]; /** The seats that were on the screen. */ seen?: string[] }
   /** Me.seatAsk: `send` a code to the address on file (app/api/table/route.ts), check the `code`, ask an `admin`, or `no`, not them. */
   | { type: "seatAsk"; op: "send" | "admin" | "no" }
   | { type: "seatAsk"; op: "code"; code: string }
@@ -1796,13 +1815,13 @@ export type Action =
    * `fractionals`: "Show me in the Fractionals directory" (Your profile, and Home's one-time question).
    * `partners`: the same switch under its old name (Referral partners).
    */
-  /** `nameHidden`: "Hide my name on my seats". */
+  /** `nameHidden`: "Hide my name on my seats". Off is kept only with `tapped`: the member turned it off where it read On. */
   /**
    * The new look's fields (lib/ui2.ts): `ui2` "Try the new Merlin" (true) or "Back to the old look"
    * (false), only while RN_UI2 is optin; `stripOff` dismisses a page's "what this page is for"
    * strip and `stripOn` brings it back (Profile.stripsOff).
    */
-  | { type: "settings"; /** Who's looking on Home (lib/visitors/home.ts): a card's Not now (`on`) or its Undo, and a lead that was answered. */ lookOffer?: { id: string; on: boolean }; leadDone?: string; digest?: boolean; messageEmail?: boolean; peerEmail?: boolean; inviteMonthly?: boolean; podPicks?: boolean; names?: boolean; podNames?: boolean; steps?: boolean; yesBack?: string; /** The name of the words on the card (lib/policy/yeses.ts ASKED). */ yesAgain?: string; /** From a page left open since Home had a card: nothing is done with them. */ changesShown?: string[]; changesClosed?: string[]; partners?: boolean; fractionals?: boolean; nameHidden?: boolean; sightShare?: boolean; headline?: string; city?: string; leads?: boolean; sentWith?: boolean; radar?: boolean; radarEmail?: "daily" | "twice" | "weekly" | "off"; radarSlack?: boolean; ui2?: boolean; stripOff?: string; stripOn?: string; ui3?: boolean; ui3Save?: { id: string; on: boolean }; ui3Hide?: { id: string; on: boolean }; lookLater?: boolean; keepsakeSeen?: string[]; rnProfile?: string }
+  | { type: "settings"; /** Who's looking on Home (lib/visitors/home.ts): a card's Not now (`on`) or its Undo, and a lead that was answered. */ lookOffer?: { id: string; on: boolean }; leadDone?: string; digest?: boolean; messageEmail?: boolean; peerEmail?: boolean; inviteMonthly?: boolean; podPicks?: boolean; names?: boolean; podNames?: boolean; steps?: boolean; yesBack?: string; /** The name of the words on the card (lib/policy/yeses.ts ASKED). */ yesAgain?: string; /** From a page left open since Home had a card: nothing is done with them. */ changesShown?: string[]; changesClosed?: string[]; partners?: boolean; fractionals?: boolean; nameHidden?: boolean; tapped?: boolean; sightShare?: boolean; headline?: string; city?: string; leads?: boolean; sentWith?: boolean; radar?: boolean; radarEmail?: "daily" | "twice" | "weekly" | "off"; radarSlack?: boolean; ui2?: boolean; stripOff?: string; stripOn?: string; ui3?: boolean; ui3Save?: { id: string; on: boolean }; ui3Hide?: { id: string; on: boolean }; lookLater?: boolean; keepsakeSeen?: string[]; rnProfile?: string }
   /**
    * Fractionals: "Unlock · 1 credit" on a fractional not on Merlin yet (FractionalRec.id). The same
    * purchase as who held one of their seats: every seat of theirs then shows who held it, with the role.

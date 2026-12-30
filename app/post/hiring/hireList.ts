@@ -7,7 +7,7 @@
  *   Which roles  today's open-role rules, unchanged (model.ts applyFilters on the "hiring" tab: an open role at a
  *                direct client or through a named intermediary, never closed, a full-time job or a fractional firm;
  *                lib/table.ts leaves out closed and off-bar roles before it), one row per opening (oneRolePerOpening).
- *   Sorts        the six of before: Newest first, Best fit first, Function A to Z, Most people first, Highest revenue
+ *   Sorts        the six of before: Fractional first then newest (it was Newest first until Dec 30, 2026), Best fit first, Function A to Z, Most people first, Highest revenue
  *                first, HQ A to Z.
  *   Quick        New this week (newThisWeek), Rate posted (a rate on file, open or not), Warm path (a warm path there
  *                by the count the row shows, lib/hiringNow.ts warmCount).
@@ -15,11 +15,14 @@
  * A locked company is described by its free facts ("A fintech company"), never named, with no logo, and its role by its
  * function ("Fractional RevOps role"). Rates on Free read "Rates are on Pro".
  */
+import { daysSince } from "@/lib/localDay";
+import { roleLevel } from "@/lib/seniority";
 import { fitCount, fitFor, fitSentence } from "../ui3/model";
 import type { EngagementRec, Me, SavedViewRec } from "@/lib/tableTypes";
 import { readRate } from "@/lib/rates";
-import { FUNCTIONS, roleByFunction } from "@/lib/tableFields";
+import { FUNCTIONS } from "@/lib/tableFields";
 import { hoursOf } from "@/lib/facts/words";
+import { workOfRec, untitledRole, workRank, type RoleWork } from "@/lib/roleWork";
 import { EMPTY_FILTERS, absolutePlace, criteriaOf, namedFn, newThisWeek, openSince, shown, sortRows, withIcpSpelled, type Filters, type Row } from "../model";
 
 export type HireSort = "newest" | "best" | "fn" | "employees" | "revenue" | "hq";
@@ -29,7 +32,7 @@ export type HireChip = "fresh" | "rate" | "warm";
 export const HIRE_PAGE = 50;
 
 export const HIRE_SORTS: { key: HireSort; label: string }[] = [
-  { key: "newest", label: "Newest first" },
+  { key: "newest", label: "Fractional first, then newest" },
   { key: "best", label: "Best fit first" },
   { key: "fn", label: "Function, A to Z" },
   { key: "employees", label: "Most people first" },
@@ -83,6 +86,9 @@ export const filtersOf = (a: Pick<HireAsk, "fns">): Filters => ({ ...EMPTY_FILTE
 
 /* ---------- a row's words ---------- */
 
+/** Fractional, interim, contract or full-time: said on every row (lib/roleWork.ts). */
+export const workOf = (e: EngagementRec): RoleWork | null => workOfRec(e);
+const under = (e: EngagementRec) => Number(roleLevel(shown(e.cells.role), shown(e.cells.type)) === "support");
 export const fnOf = (e: EngagementRec) => shown(e.cells.function);
 
 /**
@@ -120,12 +126,11 @@ export function hoursWords(e: EngagementRec): string | null {
 }
 
 /** When the role was posted (or first seen), as the row says it: "Today", "Yesterday", "Dec 18". */
-export function postedWords(e: EngagementRec, now = Date.now()): string | null {
+export function postedWords(e: EngagementRec, now = Date.now(), tz?: string): string | null {
   const since = openSince(e);
   if (!since) return null;
   const day = Date.UTC(Number(since.slice(0, 4)), Number(since.slice(5, 7)) - 1, Number(since.slice(8, 10)));
-  const today = Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth(), new Date(now).getUTCDate());
-  const days = Math.round((today - day) / 86_400_000);
+  const days = daysSince(since.slice(0, 10), now, tz) ?? 0;
   if (days <= 0) return "Today";
   if (days === 1) return "Yesterday";
   const d = new Date(day);
@@ -142,7 +147,7 @@ export function lockedName(industry: string | null | undefined): string {
   return `${/^[aeiou]/i.test(w) ? "An" : "A"} ${w} company`;
 }
 /** A role at a locked company, by its function: "Fractional RevOps role". */
-export const lockedTitle = (fn: string | null | undefined) => roleByFunction(fn);
+export const lockedTitle = (fn: string | null | undefined, work?: RoleWork | null) => untitledRole(fn, work);
 
 /** "3 warm paths", "1 warm path", "No warm path yet". */
 export const warmWords = (n: number) => (n > 0 ? `${n.toLocaleString("en-US")} ${n === 1 ? "way" : "ways"} in` : "No way in yet");
@@ -190,7 +195,9 @@ export function fitOf(r: Row, me: FitMe): Fit {
 export function sortRoles(rows: readonly Row[], sort: HireSort, me: FitMe): Row[] {
   const when = (r: Row) => (r.e?.closed ? (r.e.closedAt ?? r.e.closed) : (openSince(r.e!) ?? ""));
   const byKey = (a: Row, b: Row) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
-  if (sort === "newest") return [...rows].sort((a, b) => when(b).localeCompare(when(a)) || byKey(a, b));
+  // A leader's roles before an account executive's or a specialist's (lib/seniority.ts roleLevel), then fractional, interim and
+  // full-time (lib/roleWork.ts), newest first in each.
+  if (sort === "newest") return [...rows].sort((a, b) => under(a.e!) - under(b.e!) || workRank(workOf(a.e!)) - workRank(workOf(b.e!)) || when(b).localeCompare(when(a)) || byKey(a, b));
   const ctx = { me: me as Me };
   if (sort === "best") {
     const order = new Map(rows.map((r) => [r.key, fitOf(r, me).order]));
@@ -228,6 +235,8 @@ export interface HireRow {
   };
   title: string;
   fn: string | null;
+  /** Fractional, interim, contract or full-time (lib/roleWork.ts). Null when nobody knows. */
+  work: RoleWork | null;
   hours: string | null;
   rate: { k: "value"; text: string } | { k: "none" | "with" | "pro" };
   posted: string | null;

@@ -52,7 +52,7 @@ function OtherSeat({ e }: { e: EngagementRec }) {
 }
 
 /** One unclaimed seat: "Claim it", then "Is this you?" with what the seat says, then the claim. */
-function ClaimRow({ e, company, act }: { e: EngagementRec; company: string; act: Act }) {
+function ClaimRow({ e, company, hidden, act }: { e: EngagementRec; company: string; hidden: boolean; act: Act }) {
   const [ask, setAsk] = useState<NonNullable<ActionResult["claim"]> | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -91,7 +91,7 @@ function ClaimRow({ e, company, act }: { e: EngagementRec; company: string; act:
       <li className="ob-seat ob-seat-ask" role="group" aria-label="Claim this seat" ref={askRef}>
         <p>
           <b>Is this you?</b> {what} at {company}
-          {when ? `, ${when}` : ""}. Other members who can see the company will see your name on it.
+          {when ? `, ${when}` : ""}. {hidden ? "Your name stays hidden." : "Other members who can see the company will see your name on it."}
         </p>
         <span className="ob-seat-acts">
           <button type="button" className="btn btn-pine" disabled={busy} aria-busy={busy} onClick={claim}>
@@ -185,6 +185,7 @@ export function FindSeats({
   fn,
   title,
   name,
+  hidden,
   credits,
   clients,
   setClients,
@@ -200,6 +201,8 @@ export function FindSeats({
   title: string;
   /** The member's name: the seat holder on a seat they add. */
   name: string;
+  /** Settings: Hide my name on my seats. */
+  hidden: boolean;
   /** The balance now, so a seat added here can say what it earned. */
   credits: number;
   /** Clients typed so far: a company id, or "name:" and a name we don't have. */
@@ -426,7 +429,7 @@ export function FindSeats({
                 {list.length > 0 && (
                   <ul className="ob-seats">
                     {list.map((e) => (
-                      <ClaimRow key={e.id} e={e} company={label} act={act} />
+                      <ClaimRow key={e.id} e={e} company={label} hidden={hidden} act={act} />
                     ))}
                   </ul>
                 )}

@@ -4,7 +4,7 @@ import { cookies } from "next/headers";
 import Root from "../Root";
 import ServerLanding from "../landing/skin/ServerLanding";
 import { rootLook, rootStart, type SearchParams } from "@/lib/rootStart";
-import { closeHiddenOn, soonList } from "@/lib/soon";
+import { planShowNow } from "@/lib/soon";
 import { FOUNDING_TITLE, foundingOn } from "@/lib/billing/founding";
 
 export const dynamic = "force-dynamic";
@@ -35,7 +35,7 @@ export default async function Founding({ searchParams }: { searchParams: Promise
         founding={founding}
         look={start === "member" ? rootLook() : null}
         where={where}
-        landing={start === "landing" ? <ServerLanding plans={{ closeHidden: closeHiddenOn(), soon: soonList() }} /> : undefined}
+        landing={start === "landing" ? <ServerLanding plans={planShowNow()} /> : undefined}
       />
       {start === "landing" ? <SelfLine page="founding" /> : null}
     </>

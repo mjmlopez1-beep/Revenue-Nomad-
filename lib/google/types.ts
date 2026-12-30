@@ -32,6 +32,8 @@
  * shared counts or the radar's model, and never used to train anything.
  */
 
+import { dayAt } from "../localDay";
+
 export type NetSource = "calendar" | "contacts" | "gmail" | "claude";
 export const SOURCE_WORDS: Record<NetSource, string> = { calendar: "Calendar", contacts: "Contacts", gmail: "Gmail", claude: "Gmail via Claude" };
 
@@ -195,7 +197,10 @@ export interface ClaudeWaiting {
   fractionals?: ClaudeFractional[];
   /** Each save's time: counted in the day's CLAUDE_SAVES_DAILY with the others. */
   saves: string[];
+  /** The one app that found them all. Absent when both did, when it isn't known, or when they waited from before this was kept. */
+  by?: FoundBy;
 }
+export type FoundBy = "claude" | "chatgpt";
 /** How long after "Ask Claude" a save waits for the member's Keep. */
 export const ASKED_MS = 24 * 60 * 60_000;
 /** People waiting for a member's Keep, at most; and how long they wait before they are dropped unread. */
@@ -248,7 +253,7 @@ export const GONE_KEEP_DAYS = 30;
 export const deleteDayOf = (goneAt: string) => new Date(Date.parse(goneAt) + GONE_KEEP_DAYS * 86_400_000).toISOString().slice(0, 10);
 /** Past the keep: what that connection read is due for deletion. */
 export const goneExpired = (goneAt: string | undefined, nowMs: number) => !!goneAt && Number.isFinite(Date.parse(goneAt)) && nowMs - Date.parse(goneAt) >= GONE_KEEP_DAYS * 86_400_000;
-const longDay = (d: string) => new Date(`${d.slice(0, 10)}T12:00:00Z`).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
+const longDay = (d: string) => new Date(`${dayAt(d)}T12:00:00Z`).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
 /** Your network's line while access is removed: "Google access was removed on November 21, 2026. Reconnect within 30 days or Merlin deletes what it read from Google on December 21, 2026." */
 export function goneWords(what: "Google" | "Gmail", goneAt: string, deleteOn = deleteDayOf(goneAt)): string {
   return `${what} access was removed on ${longDay(goneAt)}. Reconnect within ${GONE_KEEP_DAYS} days or Merlin deletes what it read from ${what} on ${longDay(deleteOn)}.`;

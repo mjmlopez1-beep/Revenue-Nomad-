@@ -35,6 +35,7 @@
  */
 import { tableInternals as T, type State } from "../table";
 import { isFullTimeRole } from "../matchRules";
+import { notALeadersSeat } from "../seniority";
 import { leaderTitle } from "../read/careers";
 import type { CareerRec, CareerRole } from "../read/careers";
 import { raisesInState } from "../funding/raises";
@@ -265,7 +266,7 @@ export function* waveFindingsSteps(c: WaveCtx, history = leadershipByCompany(c.s
     // 1. A leader seat posted.
     for (const r of roles) {
       const fn = named(r.f);
-      if (!r.l || !fn || ageOf(r) > POSTING_DAYS) continue;
+      if (!r.l || !fn || ageOf(r) > POSTING_DAYS || notALeadersSeat(r.t)) continue;
       const know = knowsLead(lead, fn);
       const high = know === "none" || !!r.c?.founder;
       const day = dayWords(dayOf(r));
@@ -1178,7 +1179,7 @@ export function salesSeatNeed(c: WaveCtx, companyId: string, raisesOf = raisesBy
     else if (search) suppressed.push("B:vp-search");
     else if (sell !== "no") {
       const trigger = deps.find((x) => ago(x.at) <= 365 && (x.level === "Director" || x.level === "Head"));
-      parts.push({ path: "B", strong: !!trigger, needsSellers: true, say: `is ${age} years old with no sales leader listed${sellersSay ? ` and ${sellersSay}` : ""}${trigger ? `, and its sales director left (${dayWords(trigger.at)})` : ""}`, short: `${age} years old, no sales leader listed${trigger ? ", sales director gone" : ""}`, ms: trigger ? Date.parse(trigger.at) : nowMs });
+      parts.push({ path: "B", strong: !!trigger, needsSellers: true, say: `is ${age} years old with no sales leader listed${sellersSay ? ` and ${sellersSay}` : ""}${trigger ? `, and its team page no longer lists its sales director (${dayWords(trigger.at)})` : ""}`, short: `${age} years old, no sales leader listed${trigger ? ", sales director gone" : ""}`, ms: trigger ? Date.parse(trigger.at) : nowMs });
     }
   }
   // C. A new operator in the seat beside the founder.
@@ -1209,7 +1210,7 @@ export function salesSeatNeed(c: WaveCtx, companyId: string, raisesOf = raisesBy
     if (dealCro) suppressed.push("D:deal-cro");
     else {
       const gone = lastDep && !successor && ago(lastDep.at) <= 274;
-      if (e9 && (gone || noLeader)) parts.push({ path: "D", strong: true, needsSellers: false, say: `${e9.say} and ${gone ? `its sales leader left (${dayWords(lastDep!.at)})` : "lists no sales leader"}`, short: `${e9.say.charAt(0).toUpperCase()}${e9.say.slice(1)}, ${gone ? "sales leader gone" : "no sales leader listed"}`, ms: Math.max(e9.ms, gone ? Date.parse(lastDep!.at) : 0) });
+      if (e9 && (gone || noLeader)) parts.push({ path: "D", strong: true, needsSellers: false, say: `${e9.say} and ${gone ? `its team page no longer lists its sales leader (${dayWords(lastDep!.at)})` : "lists no sales leader"}`, short: `${e9.say.charAt(0).toUpperCase()}${e9.say.slice(1)}, ${gone ? "sales leader gone" : "no sales leader listed"}`, ms: Math.max(e9.ms, gone ? Date.parse(lastDep!.at) : 0) });
       else {
         const founderEra = salesLeader && (sinceYears(salesFn) ?? 0) >= 7;
         const repsNoLead = sellerPosts.length > 0 && !salesLeader;
@@ -1240,7 +1241,7 @@ export function salesSeatNeed(c: WaveCtx, companyId: string, raisesOf = raisesBy
     else {
       const gone = lastDep && ago(lastDep.at) <= 365 && !successor;
       const outbound = roles.find((r) => OUTBOUND.test(r.t) && fresh(r, 90));
-      if (gone || outbound) parts.push({ path: "F", strong: true, needsSellers: false, say: `changed how it sells on its website (${dayWords(mv.at)}) and ${gone ? "its sales leader left" : "posted enterprise or outbound sales roles"}`, short: `Sales motion changed ${dayWords(mv.at)}, ${gone ? "sales leader gone" : "outbound roles posted"}`, ms: Math.max(Date.parse(mv.at), outbound ? dayBy(outbound.s) : 0) });
+      if (gone || outbound) parts.push({ path: "F", strong: true, needsSellers: false, say: `changed how it sells on its website (${dayWords(mv.at)}) and ${gone ? "its team page no longer lists its sales leader" : "posted enterprise or outbound sales roles"}`, short: `Sales motion changed ${dayWords(mv.at)}, ${gone ? "sales leader gone" : "outbound roles posted"}`, ms: Math.max(Date.parse(mv.at), outbound ? dayBy(outbound.s) : 0) });
       else if (sellersIn(0, 5) !== "no") parts.push({ path: "F", strong: false, needsSellers: true, say: `changed how it sells on its website (${dayWords(mv.at)})${sellersSay ? ` with ${sellersSay}` : ""}`, short: `Sales motion changed ${dayWords(mv.at)}`, ms: Date.parse(mv.at) });
     }
   }
@@ -1265,7 +1266,7 @@ export function salesSeatNeed(c: WaveCtx, companyId: string, raisesOf = raisesBy
   for (const p of parts)
     if (p.strong && p.needsSellers && !sellers) (p.strong = false), held.includes("sellers-unknown") || held.push("sellers-unknown");
   for (const p of parts)
-    if (p.strong && ["B", "C", "D", "G"].includes(p.path) && !confirmed && (p.path !== "D" || !/left/.test(p.say))) (p.strong = false), held.includes("low-confidence") || held.push("low-confidence");
+    if (p.strong && ["B", "C", "D", "G"].includes(p.path) && !confirmed && (p.path !== "D" || !/no longer lists/.test(p.say))) (p.strong = false), held.includes("low-confidence") || held.push("low-confidence");
   const strong = parts.filter((x) => x.strong);
   const has = (p: SalesPath) => parts.some((x) => x.path === p);
   const stack = STACKS.find(([a, b]) => has(a) && has(b) && (strong.some((x) => x.path === a) || strong.some((x) => x.path === b)));
@@ -1414,7 +1415,7 @@ export function marketingSeatNeed(c: WaveCtx, companyId: string, sellerOf: (s: S
         const who = landed.fn === "Sales" ? (landed.level === "C-level" ? "CRO" : "VP Sales") : landed.level === "C-level" ? "COO" : "VP Operations";
         const sized = overlaps(emp, 20, 200);
         if (((teamAt && !mktLeader) || leftMkt) && sized)
-          parts.push({ path: "M-B", strong: true, teamRead: !leftMkt || undefined, seq: true, say: `has a new ${who} (${dayWords(landed.at)}) and ${leftMkt ? `its marketing leader left (${dayWords(leftMkt.at)})` : "lists no marketing leader"}`, short: `New ${who} on ${dayWords(landed.at)}, ${leftMkt ? "marketing leader gone" : "no marketing leader listed"}`, ms: Date.parse(landed.at) + M_SEQ_FROM * DAY });
+          parts.push({ path: "M-B", strong: true, teamRead: !leftMkt || undefined, seq: true, say: `has a new ${who} (${dayWords(landed.at)}) and ${leftMkt ? `its team page no longer lists its marketing leader (${dayWords(leftMkt.at)})` : "lists no marketing leader"}`, short: `New ${who} on ${dayWords(landed.at)}, ${leftMkt ? "marketing leader gone" : "no marketing leader listed"}`, ms: Date.parse(landed.at) + M_SEQ_FROM * DAY });
         else if (landed.fn === "Sales" && !mktLeader && (!dh || (dh.dept.marketing ?? 0) <= 1))
           parts.push({ path: "M-B", strong: false, seq: true, say: `has a new ${who} (${dayWords(landed.at)}) and ${dh ? `about ${dh.dept.marketing ?? 0} people in marketing` : "no marketing leader on file"}`, short: `New ${who} on ${dayWords(landed.at)}, marketing thin`, ms: Date.parse(landed.at) + M_SEQ_FROM * DAY });
       }
@@ -1471,7 +1472,7 @@ export function marketingSeatNeed(c: WaveCtx, companyId: string, sellerOf: (s: S
     else {
       const stackHit = tools?.find((t) => t === "hubspot" || t === "marketo" || t === "segment");
       const gone = deps.find((x) => x.fn === "Marketing" && ago(x.at) <= 183);
-      if (stackHit && gone) parts.push({ path: "M-F", strong: false, say: `runs ${TOOL_SAY[stackHit]} and its marketing leader left (${dayWords(gone.at)})`, short: `${TOOL_SAY[stackHit]} on its site, marketing leader gone`, ms: Date.parse(gone.at) });
+      if (stackHit && gone) parts.push({ path: "M-F", strong: false, say: `runs ${TOOL_SAY[stackHit]} and its team page no longer lists its marketing leader (${dayWords(gone.at)})`, short: `${TOOL_SAY[stackHit]} on its site, marketing leader gone`, ms: Date.parse(gone.at) });
     }
   }
 

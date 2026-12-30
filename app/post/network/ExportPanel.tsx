@@ -18,7 +18,9 @@
  *   ExportProof   The recommendations kept as proof (Close), in Evidence Bank, each removable.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
+import { dayAt } from "@/lib/localDay";
 import { IconCheck, post, useToast, type Act } from "../../ui/shared";
+import { trySave } from "../../ui/tryAgain";
 import type { ActionResult } from "@/lib/tableTypes";
 import { NEVER_WORDS, READS, type ExportFile } from "@/lib/linkedin/files";
 import { readExport, type ExportRead } from "@/lib/linkedin/read";
@@ -28,7 +30,7 @@ import { useAutoPick } from "./useAutoPick";
 import "./linkedinExport.css";
 
 const n = (x: number) => x.toLocaleString("en-US");
-const fmtDay = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+const fmtDay = (iso: string) => new Date(`${dayAt(iso)}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const monthWords = (m: string | null) => (m ? (m.length === 7 ? `${MONTHS[Number(m.slice(5)) - 1]} ${m.slice(0, 4)}` : m) : null);
 
@@ -377,6 +379,7 @@ export function offerFields(o: SeatOfferView, holder: string): Record<string, st
 }
 
 export function ExportSeats({ act, holder }: { act: Act; holder: string }) {
+  const toast = useToast();
   const { view } = useExport();
   const [busy, setBusy] = useState<string | null>(null);
   const [done, setDone] = useState<{ key: string; line: string; message: string }[]>([]);
@@ -388,14 +391,14 @@ export function ExportSeats({ act, holder }: { act: Act; holder: string }) {
     // The existing Add, with the member as the seat holder: its rules, credits and limits. The seat it claims goes with it.
     const r = await act({ type: "add", company: o.company, newEngagement: true, ...(o.claim ? { engagementId: o.claim } : {}), engagementFields: offerFields(o, holder), operatorMemberId: "me" }, { quiet: true });
     if (r.ok) {
-      await exportAct({ op: "seat", key: o.key, do: "added" });
+      await trySave(toast, () => exportAct({ op: "seat", key: o.key, do: "added" }));
       setDone((d) => [...d, { key: o.key, line: `${o.title} at ${o.company}`, message: r.message }]);
     }
     setBusy(null);
   };
   const no = async (o: SeatOfferView) => {
     setBusy(o.key);
-    await exportAct({ op: "seat", key: o.key, do: "no" });
+    await trySave(toast, () => exportAct({ op: "seat", key: o.key, do: "no" }));
     setBusy(null);
   };
   // A full-time job is rarely a seat (UX-7): those wait under one line, and Confirm is only the bright button on a

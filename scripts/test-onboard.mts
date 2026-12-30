@@ -307,7 +307,7 @@ check("lookalikes: a locked company is described by its industry and size, never
 check("lookalikes: one the member can see keeps its name", likeRowView(ls.ranked.find((r) => r.row.i.c.id === openLike.id)!).title === "Halcyon Freight");
 check("a locked company's label and facts never carry a name", !companyLabel(lockedRow.row.i).includes("Secretname") && !factsLine(lockedRow.row.i).includes("Secretname"));
 const la = likeListAction(ls.tokens, true);
-check("lookalikes save as the member's first list, named Like your past clients, with its alert on", la.type === "savedView" && la.op === "save" && la.name === LIKE_LIST_NAME && LIKE_LIST_NAME === "Like your past clients" && la.list.kind === "companies" && la.list.alert.on === true && la.email === true);
+check("lookalikes save as the member's first list, named Like your past clients, with its alert on", la.type === "savedView" && la.op === "save" && la.name === LIKE_LIST_NAME && LIKE_LIST_NAME === "Like your past clients" && la.list.kind === "companies" && la.list.alert.on === true && la.email === false && la.list.alert.email === false);
 check("the list opens on the lookalike filter and follows the profile's industries and sizes", /f=[^&]*like/.test(la.place) && JSON.stringify(la.criteria.industry) === '["Software"]' && JSON.stringify(la.criteria.employees) === '["51–200"]', la);
 check("its alert passes Free's gate: weekly, never as it happens", LIKE_ALERT.every === "weekly" && alertPlanProblem(alertOf({ alert: la.list.alert as never }), null, true) === null && alertPlanProblem({ every: "instant", triggers: ["role"] }, null, true) !== null);
 check("turned off, it saves with no alert email", likeListAction(ls.tokens, false).list.alert.on === false && likeListAction(ls.tokens, false).email === false);
@@ -497,8 +497,8 @@ if (BASE) {
   // Owner, 2026-12-03: no resume or file. Four ways in: best clients, LinkedIn profile, Revenue Nomad profile, by hand.
   check("the start offers four ways in and no file", /Add your best fractional clients/.test(AS) && /Your LinkedIn profile link/.test(AS) && /Your Revenue Nomad profile link/.test(AS) && /Build your ideal client</.test(AS) && !/type="file"|Choose your resume/.test(AS));
   // Phase 3b: Not now on every screen, nothing answered, set-up kept waiting (Me.setupLater) for Finish setting up.
-  check("Not now on set-up's screens: done with nothing answered, the app opens", />\s*Not now\s*</.test(AS) && /const done = await act\(\{ type: "profile", setupLater: true \}, \{ quiet: true \}\);/.test(AS));
-  check("an account menu with Sign out in the set-up header", /export function AccountMenu/.test(SP) && />\s*Sign out\s*</.test(SP) && /<AccountMenu name=\{me\.name\} email=\{me\.email\} signOut=\{signOut\}[^>]*\/>/.test(AS) && /signOut=\{signOut\} \/>;/.test(RT));
+  check("Not now on set-up's screens: done with nothing answered, the app opens", />\s*\{home \? "Go to Home" : "Not now"\}\s*</.test(AS) && /const home = [^;]*phase === "three"/.test(AS) && /const done = await act\(\{ type: "profile", setupLater: true \}, \{ quiet: true \}\);/.test(AS));
+  check("an account menu with Sign out in the set-up header", /export function AccountMenu/.test(SP) && />\s*Sign out\s*</.test(SP) && /<AccountMenu name=\{me\.name\} email=\{me\.email\} signOut=\{signOut\}[^>]*\/>/.test(AS) && /<Ob [^;]*signOut=\{signOut\}[^;]*\/>;/.test(RT));
   check("a deep link that arrived during set-up opens once it is done (unless set-up chose a place)", /deepLink\.current = `\?\$\{keep\}`/.test(RT) && /if \(!PLACE_KEYS\.some\(\(k\) => u\.searchParams\.has\(k\)\)\)/.test(RT) && /const PLACE_KEYS = \["c", "p"/.test(RT));
   const M2 = readFileSync("app/post/messages/Composer.tsx", "utf8");
   const M1 = readFileSync("app/post/Messages.tsx", "utf8");

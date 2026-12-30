@@ -572,7 +572,7 @@ export function WorkflowBuilder({ b, set, v, busy, onClose, onSave, onRemove }: 
                 </span>
                 <span className="wf-b-step-t">
                   <span>{STEPS[k].name}</span>
-                  <span className="al-sub wrap">{STEPS[k].sub}</span>
+                  <span className="al-sub wrap">{(held && STEPS[k].subHeld) || STEPS[k].sub}</span>
                   <span className="wf-b-price">{held ? <span className="al-gate">{held}</span> : <span className={COST(STEPS[k].paid && !!per)}>{price}</span>}</span>
                 </span>
               </button>

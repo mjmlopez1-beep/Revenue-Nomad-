@@ -187,7 +187,7 @@ function sinceWhen(row: RadarRow, open: Move["open"], today: string): string | n
   return n !== null && n >= 0 && n < 60 ? agoWords(n) : null;
 }
 /** The news in Merlin's own short words for it (lib/radar/format.ts KIND). */
-const NEWS: Partial<Record<RadarRow["kinds"][number], string>> = { funding: "raised money", departure: "leader left" };
+const NEWS: Partial<Record<RadarRow["kinds"][number], string>> = { funding: "raised money", departure: "leader off the team page" };
 /** Which company and why now, on one line of the note's sheet: "Northwind Labs · posted 4 days ago", "Fernhill Data · raised money 2 days ago". */
 export function whyNow(co: string | null, row: RadarRow, open: Move["open"], today: string): string {
   const when = sinceWhen(row, open, today);

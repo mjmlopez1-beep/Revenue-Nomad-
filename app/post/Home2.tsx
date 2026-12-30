@@ -541,7 +541,7 @@ function Lists(p: Home2Props) {
       </div>
       {first && chips.length > 0 && starters.length > 0 && (
         <div className="h2-made">
-          <span>Merlin made these from the ideal client you gave when you signed up:</span>
+          <span>Merlin made these from your ideal client:</span>
           {chips.map((c) => (
             <span key={c} className="h2-made-c">
               {c}

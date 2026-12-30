@@ -129,6 +129,18 @@ await put({ clients: [] }, [deal("d_lark", CO.lark[0], "proposal", MARCUS, { val
   check("Undo of 'They signed' never wipes a newer change to that deal", !r.ok && e.stage === "won" && e.won?.rate === 10_000, [r.ok, r.say, e.stage, e.won?.rate]);
 }
 
+/* ---------- They signed, then the paper itself comes back signed, then Undo ---------- */
+await put({ clients: [] }, [deal("d_lark", CO.lark[0], "proposal", MARCUS, { value: { amount: 12000, per: "month" }, start: "2027-02", months: 6 })]);
+{
+  const { proposalToPipeline } = await import("../lib/proposals/pipelineHook.ts");
+  const signed = await ok({ op: "wonTerms", deal: "d_lark", signed: true, term: { then: "monthly", notice: 30 } });
+  clock += 60_000;
+  await I.mutate((s: Any) => void proposalToPipeline(s, ID.VERA, CO.lark[0], "signed", new Date(clock).toISOString(), { document: { to: null } } as Any));
+  clock += 60_000;
+  const r = await tap({ op: "undo", id: signed.undo });
+  check("Undo of 'They signed' never takes back a signature that arrived since", !r.ok && (await entry("d_lark")).stage === "won", [r.ok, r.say, (await entry("d_lark")).stage]);
+}
+
 /* ---------- They signed opens no company on Free ---------- */
 await put({ clients: [] }, [deal("d_lark", CO.lark[0], "proposal", MARCUS, { value: { amount: 12000, per: "month" }, start: "2027-02", months: 6 })]);
 {

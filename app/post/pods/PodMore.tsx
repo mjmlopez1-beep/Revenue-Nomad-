@@ -4,9 +4,10 @@
  * a pod-mate's network, "<Company> needs..." and What you share. Nothing is sent without the member's tap.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { usePlace } from "../../ui/place";
 import { Avatar } from "../../ui/Avatar";
 import { HowThis } from "../HowThis";
-import { BOARD_CLOSES, BOARD_COLUMNS, BOARD_FILTERS, CARDS_FULL, LINK_DAYS, linkEndsSoon, podCountSay, NEEDS_PICK, PITCH_PICK, POD_MAX_SAY, ONLY_YOU_RATE, PREVIEW_OFF, RATE_UNITS, STEP_SAY, count, plural, shareCopy, type BoardColumn, type RateUnit, type StepStatus } from "@/lib/pods/core";
+import { BOARD_CLOSES, BOARD_COLUMNS, BOARD_FILTERS, CARDS_FULL, LINK_DAYS, linkEndsSoon, podCountSay, NEEDS_PICK, PITCH_PICK, ONLY_YOU_RATE, PREVIEW_OFF, RATE_UNITS, STEP_SAY, count, plural, shareCopy, type BoardColumn, type RateUnit, type StepStatus } from "@/lib/pods/core";
 import { findMembers, getMate, getReach, getShare, type CardView, type FoundMember, type MateNetwork, type PodPageView, type ReachResult, type ShareViewData, type TargetView } from "./api";
 import { Back, Failed, Logo, Pill, Stat, Tag, type Go, type Run } from "./parts";
 import { NAMES_SWITCH } from "@/lib/policy/words";
@@ -47,12 +48,12 @@ export function Invite({ pod, go, run }: { pod: PodPageView; go: Go; run: Run })
         <div className="pd-stack">
           <section className="pd-card">
             <Tag>Invite by name</Tag>
-            <h2 className="pd-h2">{POD_MAX_SAY}</h2>
+            <h2 className="pd-h2">{pod.room > 0 ? `${pod.room} ${plural(pod.room, "spot", "spots")} left` : "This pod is full"}</h2>
             <label className="pd-field">
               <span>A member&apos;s name</span>
               <input className="pd-input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Type 2 letters or more" />
             </label>
-            {pod.room <= 0 ? <p className="pd-warn">A pod holds up to 8 people. This pod is full.</p> : null}
+            {pod.room <= 0 ? <p className="pd-warn">A pod holds up to 8 people, invites included.</p> : null}
             {res.status === "failed" ? <Failed text={res.error} onRetry={() => void search.run(res.asked)} /> : null}
             {res.status === "ok" && !res.data.length ? <p className="pd-muted">No member on Merlin by that name.</p> : null}
             <ul className="pd-list">
@@ -137,7 +138,7 @@ export const dayWords = (iso: string | null) => (iso ? new Date(iso).toLocaleDat
 
 /** Pod activity: who joined, left, was removed or invited, and the links. The leader's only (the server sends it to nobody else). */
 function PodLog({ pod }: { pod: PodPageView }) {
-  const [all, setAll] = useState(false);
+  const [all, setAll] = usePlace<boolean>(`pod.log.${pod.id}`, false);
   const rows = all ? pod.log : pod.log.slice(0, 5);
   return (
     <section className="pd-card">
@@ -208,8 +209,8 @@ const LINE_SAY = `${STAGE_LIST.slice(1, -1).join(", ")} and ${STAGE_LIST[STAGE_L
 const CLOSE_SAY = BOARD_CLOSES.map((c) => c.label).join(" and ");
 
 export function Board({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) {
-  const [showHidden, setShowHidden] = useState(false);
-  const [showArchived, setShowArchived] = useState(false);
+  const [showHidden, setShowHidden] = usePlace<boolean>(`pod.hidden.${pod.id}`, false);
+  const [showArchived, setShowArchived] = usePlace<boolean>(`pod.archived.${pod.id}`, false);
   const f = pod.board.filter;
   const hidden = new Set(pod.board.hidden);
   const cards = pod.board.cards.filter((c) => (f === "mine" ? c.mine : f === "helping" ? c.helpingMe : true));
@@ -217,7 +218,7 @@ export function Board({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) 
   const hiddenLive = pod.board.cards.filter((c) => hidden.has(c.id)).length;
   const byCol = (k: BoardColumn) => shown.filter((c) => c.column === k);
   // Phones show one stage at a time, picked from a row of stages with counts. It opens on the first stage with a card.
-  const [stage, setStage] = useState<BoardColumn>(() => BOARD_COLUMNS.find((c) => pod.board.cards.some((x) => x.column === c.key))?.key ?? BOARD_COLUMNS[0].key);
+  const [stage, setStage] = usePlace<BoardColumn>(`pod.stage.${pod.id}`, () => BOARD_COLUMNS.find((c) => pod.board.cards.some((x) => x.column === c.key))?.key ?? BOARD_COLUMNS[0].key);
   const full = pod.board.live >= pod.board.max;
   // Every change to a card says the stage it was in on this screen, so a card a pod-mate just moved is never changed blind.
   const move = (c: CardView, to: string) => void run({ op: "move", pod: pod.id, card: c.id, column: to, from: c.column }, () => (BOARD_COLUMNS.some((x) => x.key === to) ? setStage(to as BoardColumn) : undefined));
@@ -349,7 +350,7 @@ export function Reach({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) 
       {!names ? (
         <div className="pd-cut">
           <span>{shareCopy(false).reachNote}</span>
-          <button type="button" className="pd-btn ghost sm" onClick={() => go({ k: "pod", id: pod.id, tab: "talk" })}>Ask in Talk</button>
+          <button type="button" className="pd-btn ghost sm" onClick={() => go({ k: "pod", id: pod.id, tab: "talk" })}>Ask in Messages</button>
         </div>
       ) : null}
       {res.status === "loading" ? <p className="pd-muted" aria-busy="true">Searching your pod</p> : null}
@@ -398,7 +399,7 @@ export function Reach({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) 
                     {chosen && key ? (
                       <button type="button" className="pd-btn primary sm" onClick={() => void run({ op: "ask", pod: pod.id, mate: chosen.mate, key, company: c.id })}>{`Ask ${chosen.first} for an intro`}</button>
                     ) : chosen ? (
-                      <span className="pd-muted">{`Ask ${chosen.first} in Talk`}</span>
+                      <span className="pd-muted">{`Ask ${chosen.first} in Messages`}</span>
                     ) : null}
                   </li>
                 );
@@ -668,13 +669,31 @@ export function Plan({ pod, co, go, run }: { pod: PodPageView; co: string; go: G
 /* ---------- Pitch as a pod ---------- */
 
 export function Pitch({ pod, co, go, run }: { pod: PodPageView; co: string | null; go: Go; run: Run }) {
-  const choices = pod.targets.filter((t) => t.together > 0).slice(0, 10);
+  // The company the plan is about always leads, however the pod's paths to it stand.
+  const lead = co ? pod.targets.find((t) => t.id === co) : null;
+  const choices = [...(lead ? [lead] : []), ...pod.targets.filter((t) => t.together > 0 && t !== lead)].slice(0, 10);
   const [client, setClient] = useState<string | null>(co ?? choices[0]?.id ?? null);
   const mates = pod.members.filter((m) => !m.me);
   const [team, setTeam] = useState<Record<string, { seat: string; hours: number }>>({});
   const picked = Object.keys(team);
   const full = picked.length >= PITCH_PICK;
   const hours = picked.reduce((n, id) => n + (team[id].hours || 0), 0);
+  // A pod of one: nobody to pick, so the way on is the invite, not a form that can't be sent.
+  if (!mates.length)
+    return (
+      <div className="pd-page pd-narrow">
+        <Back onClick={() => (co ? go({ k: "plan", id: pod.id, co }) : go({ k: "pod", id: pod.id, tab: "overview" }))}>Back</Back>
+        <h1 className="pd-h1">Pitch as a pod</h1>
+        <section className="pd-card" data-pitch-alone>
+          <Tag>Your pod</Tag>
+          <h2 className="pd-h2">You are the only one in this pod so far</h2>
+          <p className="pd-line">A joint pitch needs at least one pod-mate.</p>
+          <div className="pd-acts">
+            <button type="button" className="pd-btn primary" onClick={() => go({ k: "invite", id: pod.id })}>Invite a fractional</button>
+          </div>
+        </section>
+      </div>
+    );
   return (
     <div className="pd-page pd-narrow">
       <Back onClick={() => (co ? go({ k: "plan", id: pod.id, co }) : go({ k: "pod", id: pod.id, tab: "overview" }))}>Back</Back>
@@ -722,11 +741,11 @@ export function Pitch({ pod, co, go, run }: { pod: PodPageView; co: string | nul
         </ul>
         <p className="pd-line"><b>{`${picked.length} ${picked.length === 1 ? "seat" : "seats"}, ${hours} hours a week`}</b></p>
         <div className="pd-acts">
-          <button type="button" className="pd-btn primary" disabled={!client || !picked.length} onClick={() => void run({ op: "pitch", pod: pod.id, company: client, team: picked.map((id) => ({ id, ...team[id] })) }, () => go({ k: "pod", id: pod.id, tab: "talk" }))}>
+          <button type="button" className="pd-btn primary" disabled={!client || !picked.length} onClick={() => void run({ op: "pitch", pod: pod.id, company: client, team: picked.map((id) => ({ id, ...team[id] })) }, () => go({ k: "pod", id: pod.id, tab: "talk" }, "replace"))}>
             Send for pod review
           </button>
         </div>
-        <HowThis>The pod sees the pitch in Talk. A draft starts in your Proposals when your plan includes them. Nothing goes to the client until you send it.</HowThis>
+        <HowThis>The pod sees the pitch in Messages. A draft starts in your Proposals when your plan includes them. Nothing goes to the client until you send it.</HowThis>
       </section>
     </div>
   );
@@ -772,9 +791,9 @@ export function GiveTake({ pod, go }: { pod: PodPageView; go: Go }) {
 export function MateNet({ pod, mate, go, run }: { pod: PodPageView; mate: string; go: Go; run: Run }) {
   const [data, setData] = useState<MateNetwork | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [fits, setFits] = useState(true);
-  const [fn, setFn] = useState("");
-  const [ind, setInd] = useState("");
+  const [fits, setFits] = usePlace<boolean>(`mate.fits.${mate}`, true);
+  const [fn, setFn] = usePlace<string>(`mate.fn.${mate}`, "");
+  const [ind, setInd] = usePlace<string>(`mate.industry.${mate}`, "");
   const load = useCallback(() => (setErr(null), getMate(pod.id, mate).then(setData, (e: Error) => setErr(e.message || FAILED_LOAD))), [pod.id, mate]);
   useEffect(() => void load(), [load]);
   const rows = useMemo(() => (data?.rows ?? []).filter((r) => (!fits || r.fits) && (!fn || r.fns.includes(fn)) && (!ind || r.industry === ind)), [data, fits, fn, ind]);

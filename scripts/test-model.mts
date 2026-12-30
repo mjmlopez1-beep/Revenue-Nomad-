@@ -803,7 +803,7 @@ check("today reads at a time, tomorrow says tomorrow", /^at \d/.test(atTime(late
   check("Software (all) reads as one in the pill", icpLabel({ ...icp, industries: [...sw, "Fintech"] }) === "Software (all), Fintech · 11–200 · $5M–$20M", icpLabel({ ...icp, industries: [...sw, "Fintech"] }));
   check("part of the group stays as picked", industryWords(["SaaS", "Developer Tools"]).join() === "SaaS,Developer Tools");
   const swChips = activeChips({ ...EMPTY_FILTERS, industry: [...sw, "Fintech"] }).map((c) => c.label);
-  check("Software (all) is one filter chip that clears all four", swChips.join() === "Industry Software (all),Industry Fintech" && activeChips({ ...EMPTY_FILTERS, industry: sw })[0].clear({ ...EMPTY_FILTERS, industry: [...sw, "Fintech"] }).industry.join() === "Fintech", swChips);
+  check("Software (all) is one filter chip that clears all four", swChips.join() === "Industry SaaS and other software,Industry Fintech" && activeChips({ ...EMPTY_FILTERS, industry: sw })[0].clear({ ...EMPTY_FILTERS, industry: [...sw, "Fintech"] }).industry.join() === "Fintech", swChips);
   check("a view of Software (all) is named Software", viewName({ ...EMPTY_FILTERS, industry: sw }, "all", "companies") === "Software companies");
 
   // Hiring now: the member's function first, then the newest open role.
@@ -1017,7 +1017,7 @@ check("today reads at a time, tomorrow says tomorrow", /^at \d/.test(atTime(late
   const panel = readFileSync(new URL("../app/post/Filters.tsx", import.meta.url), "utf8");
   check("the Filter panel draws Sells to with every option", /<Industry k="sellsTo" title="Sells to" every /.test(panel));
   const chips = filterChips({ ...EMPTY_FILTERS, industry: sw, sellsTo: ["Health Care", "Aerospace & Defense"] }).map((c) => c.label);
-  check("two chips: Industry and Sells to", chips.join(" | ") === "Industry: Software (all) | Sells to: Health Care, Aerospace & Defense", chips);
+  check("two chips: Industry and Sells to", chips.join(" | ") === "Industry: SaaS and other software | Sells to: Health Care, Aerospace & Defense", chips);
   const off = filterChips({ ...EMPTY_FILTERS, industry: sw, sellsTo: ["Health Care"] }).find((c) => c.id === "sellsTo")!.clear({ ...EMPTY_FILTERS, industry: sw, sellsTo: ["Health Care"] });
   check("the Sells to chip clears Sells to only", off.sellsTo.length === 0 && off.industry.length === 4);
   check("each Sells to value is its own small chip", activeChips({ ...EMPTY_FILTERS, sellsTo: ["Health Care"] }).map((c) => c.label).join() === "Sells to Health Care");

@@ -30,7 +30,7 @@ import { copyText } from "./hooks";
 import { Sheet } from "./ui";
 import { askedOf } from "./ui3/dealState";
 import { DontMention } from "./ui3/LookNote";
-import { loadPipeline, markFollowed } from "./pipelineStore";
+import { labelOf, loadPipeline, markFollowed } from "./pipelineStore";
 import { OtherWays, SendAsk, SendIcon, SendPromise, ToInput, WhenPick, draftKey, useApprove, whenAt, type When } from "./send/Send";
 import { useSend, whenSent } from "./send/sendStore";
 import { canWait } from "@/lib/send/types";
@@ -84,7 +84,7 @@ function FollowUpNote({ f, rec, me, onClose, paper, onReplied, nudge = true, onM
       me.voice ?? null,
     );
   }, [rec, f, me, company, fn, paper, info, nudge, to0, ask, step, facts.how, fresh]);
-  const title = ask ? `A nudge to ${toFirst}` : rec.intro?.yes ? `Your first note to ${toFirst ?? company}` : `A ${fresh ? "first note" : "follow-up"} to ${toFirst ?? (rec.other || (rec.to.fresh && facts.waits) ? company : rec.to.label)}`;
+  const title = ask ? `A nudge to ${toFirst}` : rec.intro?.yes ? `Your first note to ${toFirst ?? company}` : `A ${fresh ? "first note" : "follow-up"} to ${toFirst ?? (rec.other || (rec.to.fresh && facts.waits) || !labelOf(rec) ? company : labelOf(rec))}`;
   // Free: outreach drafts are for open companies; follow-ups are drafted on Pro and the trial. The member writes their own here.
   const freePlan = planKind(me) === "free";
   const [subject, setSubject] = useState(draft.subject);

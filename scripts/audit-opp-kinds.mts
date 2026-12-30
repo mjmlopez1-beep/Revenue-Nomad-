@@ -64,7 +64,7 @@ const KIND_WORDS: Record<string, string> = {
   staffing: "Staffing agency",
   marketplace: "Marketplace",
   fulltime: "Full-time opening",
-  project: "Contract project",
+  project: "Not a leader's role",
 };
 const KINDS = Object.keys(KIND_WORDS);
 

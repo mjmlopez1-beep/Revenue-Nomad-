@@ -19,8 +19,9 @@
  * behind "Open this company to see your routes". What is kept is the plan (hop ids, never a name).
  */
 import { noOf, Room } from "../room";
+import { dayAt } from "../localDay";
 import { createHash, randomBytes } from "node:crypto";
-import { ActionError, carriedAcross, committedVersion, tableInternals as T, type Member, type Seed, type State } from "../table";
+import { ActionError, carriedAcross, committedVersion, madeInMoney, tableInternals as T, zoneOf, type Member, type Seed, type State } from "../table";
 import { crystalIdsExcept, crystalRowsAhead, crystalRowsOf, useRadarBlind, warmCrystal } from "../radar";
 import { passesFresh, passToken } from "../radar/signals";
 import { runSliced, stepAt } from "../radar/steps";
@@ -1358,7 +1359,7 @@ export function wayInOf(seed: Seed, s: State, m: Member, id: string, nowMs = Dat
   if (hit) return hit;
   const was = wayCarry.get(k);
   let view: WayInView;
-  if (was && was.built === noOf(seed) && carriedAcross(was.ver, s, WARM_BLIND, { came: true })) {
+  if (was && was.built === noOf(seed) && was.made === madeKey(s, m.id) && carriedAcross(was.ver, s, WARM_BLIND, { came: true })) {
     wayCarried++;
     // Carried across follows too: whether the member follows the company is read from the state asked for.
     const following = (s.follows?.[m.id] ?? []).includes(id);
@@ -1369,7 +1370,7 @@ export function wayInOf(seed: Seed, s: State, m: Member, id: string, nowMs = Dat
   // Read from a Crystal Ball pass from before (lib/radar/signals.ts passesFresh): answered, never kept for the state.
   if (!passesFresh(s)) return view;
   per.set(k, view);
-  wayCarry.set(k, { built: noOf(seed), ver, view });
+  wayCarry.set(k, { built: noOf(seed), made: madeKey(s, m.id), ver, view });
   return view;
 }
 
@@ -1662,7 +1663,7 @@ export const warm2On = () => process.env.RN_WARM2 === "1" && pathsOn();
  * keeps everyone's answers too (carriedAcross `came`); someone here for the first time does not.
  */
 export const WAY_BLIND: ReadonlySet<string> = new Set([
-  "ledger", "held", "signals", "ips", "lockedViews", "firstOpen", "visitDays", "zones", "inbox", "alertLog", "alertPrefs", "alertWatch", "workflows", "digest",
+  "ledger", "held", "signals", "ips", "onceDone", "mailOut", "lockedViews", "firstOpen", "visitDays", "zones", "inbox", "alertLog", "alertPrefs", "alertWatch", "workflows", "digest",
   "schedule", "reportLog", "referralPaid", "fixLog", "signins", "signinWaits", "seatAsk", "emailGrants", "aiUsage", "aiDrafts", "workflowAi", "messageAi", "evidenceAi",
   "auditAi", "outbox", "companyNotes", "personDrafts", "money", "websites", "moves", "found", "findMisses", "integrations", "inviteJoins", "setupDrafts",
   "granola", "granolaApp", "clay", "clayApp", "clayFound", "clayCounts", "fathom", "messageReports", "leadersRun", "leadersDaily", "ownSitesJob",
@@ -1681,11 +1682,13 @@ useFactsBlind(WARM_BLIND);
 // Crystal Ball days read none of these either (scripts/test-crystal-carry.mts).
 useRadarBlind(WARM_BLIND);
 useGoogleBlind(WARM_BLIND);
+/** Of a member's Money, Warm paths and a way in depend on one thing: the companies their taps there put on Merlin, which are open to them. Asked beside WARM_BLIND. */
+const madeKey = (s: State, memberId: string): string => madeInMoney(s, memberId).sort().join();
 /** Each member's last Warm paths on a served state, with its commit: kept across commits it never reads. */
-const warmCarry = new Room<{ ver: number; built: number; view: WarmView }>("Warm paths", 500, 24);
+const warmCarry = new Room<{ ver: number; built: number; made: string; view: WarmView }>("Warm paths", 500, 24);
 let warmCarried = 0;
 /** Each member's last way into each company on a served state. */
-const wayCarry = new Room<{ ver: number; built: number; view: WayInView }>("a company's way in", 3000, 12);
+const wayCarry = new Room<{ ver: number; built: number; made: string; view: WayInView }>("a company's way in", 3000, 12);
 const wayMemo = new WeakMap<State, Room<WayInView>>();
 let wayCarried = 0;
 /** For the checks: Warm paths and ways in kept across a commit. */
@@ -1735,7 +1738,7 @@ function warmNow(seed: Seed, s: State, m: Member, nowMs: number): WarmView | und
   if (hit) return hit;
   // Worked out on an earlier state that differs only in parts Warm paths never reads (a follow, a credit): the same.
   const was = warmCarry.get(k);
-  if (was && was.built === noOf(seed) && carriedAcross(was.ver, s, WARM_BLIND, { came: true })) {
+  if (was && was.built === noOf(seed) && was.made === madeKey(s, m.id) && carriedAcross(was.ver, s, WARM_BLIND, { came: true })) {
     warmCarried++;
     per.set(k, was.view);
     return was.view;
@@ -1748,7 +1751,7 @@ function keepWarm(seed: Seed, s: State, m: Member, nowMs: number, { view, partia
   const k = warmKey(m, nowMs);
   warmRoom(s).set(k, view);
   const ver = committedVersion(s);
-  if (ver !== null) warmCarry.set(k, { built: noOf(seed), ver, view });
+  if (ver !== null) warmCarry.set(k, { built: noOf(seed), made: madeKey(s, m.id), ver, view });
 }
 /** Members' Warm paths being worked out in steps, by the state: everyone who asks for the same waits for the one run. */
 const warmGoing = new WeakMap<State, Map<string, Promise<WarmView>>>();
@@ -1983,6 +1986,7 @@ export function planLinesOf(seed: Seed, s: State, m: Member, nowMs = Date.now())
   const cx = cxOf(seed, s, m, nowMs);
   const L = listsOf(cx);
   const out: PlanLine[] = [];
+  const tz = zoneOf(s, m.id);
   for (const [id, p] of Object.entries(mine)) {
     if (!cx.g.companies.has(id)) continue;
     const name = companyLabel(cx, id);
@@ -1996,7 +2000,7 @@ export function planLinesOf(seed: Seed, s: State, m: Member, nowMs = Date.now())
     const actor = Plan.actorOf(r, p.step);
     const whoNow = "person" in actor ? cap(people[actor.person] ?? "them") : null;
     const waiting = st?.kind === "wait";
-    const since = p.log.length ? P.shortDay(p.log[p.log.length - 1].at.slice(0, 10)) : P.shortDay(p.at.slice(0, 10));
+    const since = p.log.length ? P.shortDay(dayAt(p.log[p.log.length - 1].at, tz)) : P.shortDay(dayAt(p.at, tz));
     const marks = r.nodes.slice(1).map((_, k) => (p.step > k + 1 || v.done ? "done" : p.step === k + 1 ? "now" : "next")) as PlanLine["marks"];
     const nudgeOn = p.nudge ? P.shortDay(p.nudge) : null;
     out.push({

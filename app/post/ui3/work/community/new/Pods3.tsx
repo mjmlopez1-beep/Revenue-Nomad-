@@ -196,7 +196,7 @@ function Overview3({ pod, go, run, onAdd }: { pod: PodPageView; go: Go; run: Run
           return (
             <li key={`${x.at}:${i}`}>
               {m ? mateAv(m, 28) : <Av name="?" s={28} hid />}
-              <span className="cx3-ft">{x.kind === "talk" ? x.text.replace(/ in Talk$/, " in Messages") : x.text}</span>
+              <span className="cx3-ft">{x.text}</span>
               <small>{whenWord(x.at)}</small>
             </li>
           );

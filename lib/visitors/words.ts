@@ -115,25 +115,26 @@ export const othersOne = (name: string, fn: string | null): string => `${name} l
 export const newFunctionWords = (from: string): string => `Your new function counts here from ${shortDay(from)}.`;
 /** A website that is a company's on file, when they add it, and at its place when the company came on file later: the member's client or target is refused, any other is asked about. */
 export const companySiteWords = (company: string, tie: string | null): string => (tie ? `${company} is ${tie}. Add your own website.` : `Is ${company} your own firm?`);
-/** Why a website can't be a member's own, by what they typed (store.ts notTheirs). `profile`: theirs is on Merlin already. */
+/** Why a website can't be a member's own, by what they typed (store.ts notTheirs). */
 export type NotTheirs = { why: "typed" } | { why: "rn" | "merlin" | "builder" | "shared" | "mail"; host: string };
-export const notTheirsWords = (x: NotTheirs, profile = false): string =>
+export const notTheirsWords = (x: NotTheirs): string =>
   x.why === "typed" ? "Your website needs its whole address, like yourname.com."
-  : x.why === "rn" ? `${x.host} is Revenue Nomad's website. ${profile ? "Your profile there is on Merlin already." : "Add your profile there instead."}`
+  : x.why === "rn" ? `${x.host} is Revenue Nomad's website. Type your own website's address.`
   : x.why === "merlin" ? `${x.host} is Merlin's website. Type a website of your own.`
   : x.why === "builder" ? `${x.host} belongs to a website builder. Type your own website's address.`
   : x.why === "mail" ? `${x.host} is an email provider. Type your own website's address.`
   : `${x.host} is shared by many people. Type a website of your own.`;
-/** By that sentence, for a member whose profile is not on Merlin yet. */
-export const RN_INSTEAD = "Add my profile";
 export const OWN_FIRM = { yes: "Yes, it's mine", no: "Use another website" } as const;
 /** By the button that adds one, as the Terms say it (app/terms/Terms.tsx). */
 export const YOURS_ONLY = "Add only a website that is yours.";
 /** The statement for the privacy page of a member's own website, which the Terms and /privacy ask for. It names what the line does and nothing more (lib/policy/visitors.ts has it in full). */
 export const NOTICE = "This website uses Merlin to see which companies visit, using your internet address to find the company, not the person. Turn on Do Not Track or Global Privacy Control in your browser and Merlin looks nothing up.";
+/** The owner's sentence for once Merlin counts a website's visits (Privacy 1.16, lib/policy/uses.ts VISITS_116). `counts`: that is on. */
+export const NOTICE_COUNTS = "It also counts visits by day and kind of page.";
+export const noticeWords = (counts = false): string => (counts ? NOTICE.replace("not the person. ", `not the person. ${NOTICE_COUNTS} `) : NOTICE);
 /** The email to whoever looks after the website, opened in the member's own mail. */
-export const mailWords = (p: { website: string; line: string; plain: string }): string =>
-  `mailto:?subject=${encodeURIComponent(`One line for ${p.website}`)}&body=${encodeURIComponent(`Hi,\n\nPlease add this line just before </head> on every page of ${p.website}:\n\n${p.line}\n\nUse this one if the website blocks scripts written in its pages:\n\n${p.plain}\n\nAdd this statement to the website's privacy page:\n\n${NOTICE}\n\nThank you.`)}`;
+export const mailWords = (p: { website: string; line: string; plain: string }, counts = false): string =>
+  `mailto:?subject=${encodeURIComponent(`One line for ${p.website}`)}&body=${encodeURIComponent(`Hi,\n\nPlease add this line just before </head> on every page of ${p.website}:\n\n${p.line}\n\nUse this one if the website blocks scripts written in its pages:\n\n${p.plain}\n\nAdd this statement to the website's privacy page:\n\n${noticeWords(counts)}\n\nThank you.`)}`;
 /** What a member is told after "Add it", when Settings has nothing to show them (app/post/ui3/Looking.tsx addStep). */
 export const ADD_WORDS = {
   busy: "Looking for it",

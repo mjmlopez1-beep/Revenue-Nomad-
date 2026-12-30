@@ -43,7 +43,7 @@ console.log("The search box's rules");
 {
   const a = FM.fxSearch("fractional CFOs in SaaS who serve my clients", ["SaaS", "Fintech"], ["Finance"]);
   check("a sentence: the view, the function (CFOs, plural) and the industry, nothing left to match", a.view === "same" && a.f.fn === "Finance" && a.f.industry === "SaaS" && a.words.length === 0, a);
-  check("each understood part says what it is, with the words it came from", a.parts.map((p) => p.label).join("|") === "Serve the same clients as you|Finance|SaaS", a.parts);
+  check("each understood part says what it is, with the words it came from", a.parts.map((p) => p.label).join("|") === "Work with your kind of company|Finance|SaaS", a.parts);
   check("a part's chip takes its words back out of the box", FM.fxDropPart("fractional CFOs in SaaS", a.parts[1]) === "fractional in saas");
   const b = FM.fxSearch("who do I know in marketing", [], []);
   check("who do I know in marketing: In your contacts and Marketing", b.view === "know" && b.f.fn === "Marketing" && b.words.length === 0, b);
@@ -339,7 +339,7 @@ async function browser() {
       await settle();
 
       // Views.
-      for (const v of ["In your contacts", "Referred you a company", "Same clients as you", "All"]) {
+      for (const v of ["In your contacts", "Referred you a company", "Your kind of client", "All"]) {
         await pg.locator("[data-fx-view]", { hasText: v }).first().click();
         await settle();
         const m = (await pg.locator("[data-fx-view]", { hasText: v }).first().innerText()).match(/\((\d+)\)$/);
@@ -418,6 +418,30 @@ async function browser() {
       await pg.getByRole("button", { name: /^Your card$/ }).locator("visible=true").first().click();
       await settle();
       check(`${tag}: Your card opens`, (await pg.locator('[role="dialog"][aria-label="Your card"]').count()) === 1);
+      // The name hidden: the directory switch says it shows the name, and asks once before it does.
+      {
+        const card = pg.locator('[role="dialog"][aria-label="Your card"]');
+        const now = () => pg.evaluate(async () => ((j) => [!!(j.view ?? j).me?.nameHidden, (j.view ?? j).me?.fractionals])(await (await fetch("/api/table", { cache: "no-store" })).json()));
+        const sw = (n: string) => card.getByRole("switch", { name: n, exact: true });
+        const was = await now();
+        if (!was[0]) await sw("Hide my name on my seats").click();
+        await card.getByText("This also shows your name on your seats.").waitFor({ timeout: 10_000 }).catch(() => null);
+        check(`${tag}: with the name hidden, the directory switch says what else it does`, (await card.getByText("This also shows your name on your seats.").count()) === 1);
+        await sw("Show me in the Fractionals directory").click();
+        const ask = card.getByRole("group", { name: "Show your name?" });
+        await ask.waitFor({ timeout: 5000 }).catch(() => null);
+        await pg.waitForTimeout(400);
+        check(`${tag}: it asks before the name shows`, (await ask.count()) === 1 && (await now())[0] === true, await now());
+        if (await ask.count()) {
+          await ask.getByRole("button", { name: "Keep it hidden" }).click();
+          check(`${tag}: Keep it hidden keeps it`, (await ask.count()) === 0 && (await now())[0] === true);
+          await sw("Show me in the Fractionals directory").click();
+          await ask.getByRole("button", { name: "Show my name" }).click();
+          await ask.waitFor({ state: "detached", timeout: 10_000 }).catch(() => null);
+          await pg.waitForTimeout(600);
+          check(`${tag}: Show my name shows it, and the member is in the directory`, JSON.stringify(await now()) === "[false,true]", await now());
+        }
+      }
       await pg.keyboard.press("Escape");
       await settle();
       await pg.getByRole("button", { name: /^How credits work$/ }).first().click();

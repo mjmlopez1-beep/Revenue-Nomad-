@@ -10,6 +10,7 @@
  * page says what Merlin can see for this member, and what connecting Gmail would add.
  */
 import { firstOrFormer, formerLine } from "@/lib/formerName";
+import { dayAt } from "@/lib/localDay";
 import { GMAIL_PRO_LINE } from "@/lib/pipeline";
 import { Loading } from "./states";
 import { useMemo, useState } from "react";
@@ -21,7 +22,7 @@ import { CompanyLogo, IconPencil, LockedName, useToast } from "../ui/shared";
 import { EmptyState, PageHead, Stat } from "../ui/system";
 import type { CoInfo } from "./model";
 import { useUi } from "./ui";
-import { pipelineAct, usePipeline } from "./pipelineStore";
+import { labelOf, pipelineAct, usePipeline } from "./pipelineStore";
 import { AskReply, FixMenu, MoveMenu, StageChip } from "./PipelineParts";
 import { WonMoment } from "../ui/WonMoment";
 import { PassButton } from "./PeerSheets";
@@ -180,7 +181,7 @@ function Card({ e, i, due, onOpen, onDraft, onWon }: { e: PipelineRec; i: CoInfo
         <CompanyLogo name={e.name ?? ""} domain={e.name ? i?.c.iconDomain ?? i?.domain ?? null : null} hidden={!e.name} seed={e.company} />
         <span className="pl-card-n">{e.name ?? <LockedName seed={e.company} />}</span>
       </button>
-      <span className="pl-card-to">{e.stage === "reach" ? (e.lead ? "A peer referred this to you. Nothing sent yet." : "Nothing sent yet.") : `To ${e.to.label} · ${CHANNEL_WORDS[e.channel]}`}</span>
+      <span className="pl-card-to">{e.stage === "reach" ? (e.lead ? "A peer referred this to you. Nothing sent yet." : "Nothing sent yet.") : `${labelOf(e) ? `To ${labelOf(e)} · ` : ""}${CHANNEL_WORDS[e.channel]}`}</span>
       {(CLOSED as string[]).includes(e.stage) ? <StageChip stage={e.stage} /> : null}
       {e.how && e.stage !== "reach" && <span className="pl-how">{e.how}</span>}
       {/* Your way in (network/Ways.tsx): the route the member went with here, and its step. */}
@@ -262,7 +263,7 @@ export function Intros({ list, onOpen }: { list: IntroRec[]; onOpen: (id: string
               )}
             </span>
             <span className="pl-how">
-              {i.status === "made" ? `Made ${shortDay((i.madeAt ?? i.askedAt).slice(0, 10))}` : i.status === "declined" ? "Declined" : `Asked ${shortDay(i.askedAt.slice(0, 10))}`}
+              {i.status === "made" ? `Made ${shortDay(dayAt(i.madeAt ?? i.askedAt))}` : i.status === "declined" ? "Declined" : `Asked ${shortDay(dayAt(i.askedAt))}`}
               {i.won ? " · Led to a win" : ""}
             </span>
             {i.status === "asked" && (

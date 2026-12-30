@@ -19,6 +19,7 @@
  */
 import { Count, ListFailed, ListLoading } from "../loadState";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useMore } from "../../ui/place";
 import { IconPlus } from "../../ui/shared";
 import { CardList } from "../Cards";
 import { activeCount, endedTest, rowsFor } from "../model";
@@ -186,8 +187,8 @@ export function SeatsPage({ at }: { at: "data" | "mine" }) {
 function PhoneList({ ended }: { ended: boolean }) {
   const c = useApp();
   const t = c.table;
-  const [limit, setLimit] = useState(50);
-  const rows = useMemo(() => (ended && !t.sortPicked ? sortEnded(t.rows) : t.rows), [ended, t.sortPicked, t.rows]);
+    const rows = useMemo(() => (ended && !t.sortPicked ? sortEnded(t.rows) : t.rows), [ended, t.sortPicked, t.rows]);
+  const [limit, setLimit] = useMore("seats.rows", `${ended}|${t.tab}|${t.query ?? ""}|${JSON.stringify(t.filters)}`, 50);
   return (
     <div className="wb-phone">
       {ended && <p className="wb-icp-line">Seats that ended in the last 90 days. How long ago is free; the exact month opens with the company.</p>}

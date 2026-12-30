@@ -2,7 +2,7 @@
  * Set-up's step 4 (Connect Slack, mockups S1 to S3): the one welcome message, posted the moment Slack connects from set-up,
  * to the member's own Slack only (a direct message: a shared channel waits for their yes and gets no welcome). It shows
  * today's top pick, the first of Merlin's first three (lib/firstThree.ts, through lib/movesView.ts movesFor), with its
- * reason and one link back to Merlin. Daily picks then follow Crystal Ball's own schedule (lib/radar).
+ * reason and one link back to Merlin. What comes next follows Crystal Ball's own schedule (lib/radar).
  *
  * Free rules: a company still locked for the member is described by its free facts, never named, and opens in Merlin.
  * Pure: the caller hands the pick in (lib/notify/index.ts finishSlackApp).
@@ -24,8 +24,8 @@ export interface WelcomePick {
   why: string;
 }
 
-export const WELCOME_HEADLINE = "Your first daily pick";
-export const WELCOME_FOOTER = "Your picks arrive here each morning. Change them in Merlin's Settings.";
+export const WELCOME_HEADLINE = "Your first company alert";
+export const WELCOME_FOOTER = "Merlin posts company alerts here. Change that in Merlin's Settings.";
 
 const capFirst = (v: string) => v.charAt(0).toUpperCase() + v.slice(1);
 const sentence = (v: string) => {
@@ -33,11 +33,11 @@ const sentence = (v: string) => {
   return !t ? "" : /[.!?]$/.test(t) ? t : `${t}.`;
 };
 
-/** The welcome post. No pick today: the same short hello, saying when the picks come. */
+/** The welcome post. No pick today: the same short hello, saying when Merlin posts. */
 export function welcomeAlert(base: string, pick: WelcomePick | null): Alert {
   const home = links.home(base);
   if (!pick)
-    return { kind: "test", count: 1, headline: "Merlin is connected", lines: [WELCOME_FOOTER], url: home, footer: WELCOME_FOOTER };
+    return { kind: "test", count: 1, headline: "Merlin is connected", lines: ["Merlin posts when a company may need you."], url: home, footer: WELCOME_FOOTER };
   const named = !pick.hidden && !!pick.name;
   const title = named ? pick.name! : "A company that fits you";
   // S3: "Northwind Labs", then "Lost its VP Sales in November." The name is said once, as the link.
@@ -58,7 +58,6 @@ export function welcomeAlert(base: string, pick: WelcomePick | null): Alert {
         ...(named && url ? { link: url } : {}),
         text,
         ...(note ? { note } : {}),
-        button: { text: "Open in Merlin", url },
       },
     ],
   };

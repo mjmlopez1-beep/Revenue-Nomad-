@@ -21,6 +21,8 @@
  * Writing proposals is Close (and the trial): elsewhere the start is a plan gate, the list stays.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useFormEnd, useKept } from "../../../../ui/keepForm";
+import { usePlace } from "../../../../ui/place";
 import type { ProposalRec } from "@/lib/proposals/types";
 import type { HomeCall, HomeCompany, HomeView } from "@/lib/proposals/recent";
 import type { QuickResult } from "@/lib/proposals/quick";
@@ -28,6 +30,7 @@ import { blanksOf, docFields, moneyOf } from "@/lib/proposals/library";
 import { draftState, statusWords } from "@/lib/proposals/sendCheck";
 import { proposalRate } from "@/lib/proposals/rates";
 import { errorText, useToast } from "../../../../ui/shared";
+import { paperDay } from "../../../proposalsPage/model";
 import { useApp } from "../../../shell/pages";
 import { api } from "../../../ProposalParts";
 import { LearnTemplate } from "../../../proposalsPage/LearnTemplate";
@@ -77,10 +80,10 @@ function nextOf(p: ProposalRec): { t: string; note: string; mine: boolean; tab?:
     const d = draftState(p);
     return { t: "Continue", note: d.ready ? `Ready to send · edited ${dayOf(p.updatedAt)}` : d.blanks ? `${d.blanks} ${d.blanks === 1 ? "thing" : "things"} to fill` : d.left, mine: true };
   }
-  if (p.status === "client_signed") return { t: "Countersign", note: `Signed ${dayOf(p.send?.signedAt)}`, mine: true, tab: "send" };
+  if (p.status === "client_signed") return { t: "Countersign", note: `Signed ${paperDay(p.send?.signedAt)}`, mine: true, tab: "send" };
   if (p.status === "viewed") return { t: "Follow up", note: `Sent ${dayOf(p.send?.sentAt)}, opened`, mine: false };
   if (p.status === "sent") return { t: "Open", note: `Sent ${dayOf(p.send?.sentAt)}, not opened yet`, mine: false };
-  if (p.status === "signed") return { t: "Open", note: `Signed ${dayOf(p.send?.memberSignedAt ?? p.send?.signedAt)}`, mine: false };
+  if (p.status === "signed") return { t: "Open", note: `Signed ${paperDay(p.send?.memberSignedAt ?? p.send?.signedAt)}`, mine: false };
   if (p.status === "expired") return { t: "Open", note: p.send?.expiresAt ? `The link ended ${dayOf(p.send.expiresAt)}` : "The link ended", mine: false };
   return { t: "Open", note: dayOf(p.updatedAt), mine: false };
 }
@@ -99,7 +102,7 @@ export function Ui3ProposalsHome({ data, view, infos, onOpen, onOpenTab, onGone,
   const find = useCoFinder();
   const [home, setHome] = useState<HomeView | null>(null);
   const [homeErr, setHomeErr] = useState<string | null>(null);
-  const [q, setQ] = useState("");
+  const [q, setQ] = usePlace<string>("prop.q", "");
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [filter, setFilter] = useUrlFilter<Filter>("pf", FILTERS.map((f) => f.k), "all");
@@ -498,7 +501,8 @@ function FeatFacts({ p }: { p: ProposalRec }) {
 function PasteSheet({ busy, onClose, onStart }: { busy: boolean; onClose: () => void; onStart: (b: Record<string, unknown>) => void }) {
   const c = useApp();
   const [text, setText] = useState("");
-  const [co, setCo] = useState("");
+  const [co, setCo] = useKept("notes", "co", "");
+  useFormEnd("notes");
   const pick = c.infos.find((i) => !i.c.hidden && i.c.name.toLowerCase() === co.trim().toLowerCase()) ?? null;
   const hits = co.trim().length >= 2 && !pick ? c.infos.filter((i) => !i.c.hidden && i.c.name.toLowerCase().includes(co.trim().toLowerCase())).slice(0, 4) : [];
   return (

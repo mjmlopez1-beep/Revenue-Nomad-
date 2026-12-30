@@ -1,6 +1,7 @@
 "use client";
 /** Pods' small shared parts: the screens' names, the back link, a company's letter, the path pills, tags and the flash line. */
 import { useEffect, useState, type ReactNode } from "react";
+import { cameFromMerlin, goBack } from "../../ui/place";
 import { CompanyLogo } from "../../ui/shared";
 import { count } from "@/lib/pods/core";
 import type { PodPageView } from "./api";
@@ -29,7 +30,7 @@ export const SECTIONS: { key: Section; label: string }[] = [
   { key: "overview", label: "Overview" },
   { key: "companies", label: "Companies" },
   { key: "board", label: "Board" },
-  { key: "talk", label: "Talk" },
+  { key: "talk", label: "Messages" },
 ];
 export const NUM_WORD = ["No one", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight"];
 
@@ -49,13 +50,15 @@ export function useFlash() {
   return { node, say: (text: string, bad = false) => text && setMsg({ text, bad }) };
 }
 
+/** To where the member came from: the map opened from Companies returns to Companies. `onClick` and its name are for a screen opened by a link. */
 export function Back({ onClick, children }: { onClick: () => void; children: ReactNode }) {
+  const [came] = useState(cameFromMerlin);
   return (
-    <button type="button" className="pd-back" onClick={onClick}>
+    <button type="button" className="pd-back" onClick={() => goBack(onClick)}>
       <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
         <path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
-      {children}
+      {came ? "Back" : children}
     </button>
   );
 }
@@ -73,7 +76,8 @@ export function Tag({ children, tone = "green" }: { children: ReactNode; tone?: 
   return <span className={`pd-tag pd-tag-${tone}`}>{children}</span>;
 }
 
-export type Go = (s: Screen) => void;
+/** `replace`: the screen left is done with (a pod started, a pitch sent), so Back never returns to its form. */
+export type Go = (s: Screen, how?: "push" | "replace") => void;
 export type Run = (body: Record<string, unknown>, after?: (r: { message: string; pod?: string }) => void) => Promise<{ message: string; pod?: string } | null>;
 
 /** A read that failed: it says so, and asks again on a tap. Never shown as "nothing found". */

@@ -48,7 +48,7 @@ export function fitsPod(records: readonly FractionalRec[], x: DoorCtx, max = 4):
 }
 /** "Works at Larkfield Energy, your target". Null when the company can't be named to the member. */
 export const fitWords = (f: Fit, name: (co: string) => string | null): string | null => {
-  if (f.why.is === "fits") return "Same kind of clients as you";
+  if (f.why.is === "fits") return "Works with your kind of company";
   const n = name(f.why.co);
   return n ? `${f.why.now ? "Works" : "Worked"} at ${n}, ${f.why.tag === "target" ? "your target" : "hiring now"}` : null;
 };

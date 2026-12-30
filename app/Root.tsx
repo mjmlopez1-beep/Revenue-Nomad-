@@ -24,12 +24,13 @@
 import "./StyleLoad";
 import { startTransition, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
-import { FULL_RETRY_MS, fullRetryMs } from "./ui/netGuard";
+import { FULL_RETRY_MS, NOT_KNOWN, fullRetryMs } from "./ui/netGuard";
+import { keptLast } from "./onboard/kept";
 import { ALREADY_OPEN, SIGNED_IN_LINK_USED, ToastProvider, alreadyOpen, calmRefusal, fetchFirst, fetchView, patchView, post, useToast, type Act, type ActPatch, type ActResult, type FirstResult, type View, type ViewResult } from "./ui/shared";
 import type { TradingPostProps } from "./post/TradingPost";
 import type { OnboardingProps } from "./onboard/types";
 import type { Me } from "@/lib/tableTypes";
-import { sigDayOf, yourFeature } from "@/lib/radar/types";
+import { onePath, sigDayOf, yourFeature } from "@/lib/radar/types";
 import { Logo } from "./ui/Logo";
 import { NavMark } from "./ui/BrandMark";
 import { showPlans } from "@/lib/billing/rules";
@@ -39,16 +40,22 @@ import { sentFromUrl } from "@/lib/sentWith";
 import { keepSent } from "./landing/sent";
 import { Problem } from "./ui/Problem";
 import { claimTab, leaveSignedOut } from "./ui/whoseTab";
+import { keepsTyped } from "./ui/keepForm";
+import { keepsTaps } from "./ui/onceId";
 import { Loading } from "./post/states";
 import { addressWait } from "./post/boneOf";
 import type { RootLook, RootStart } from "@/lib/rootStart";
 import { LandingCtx } from "./landing/skin/landingCtx";
 import { consentPath, takeConnect } from "./oauth/consent/connectReturn";
 import { hasPick, takePick } from "./pickLink";
+import { forgetLooks, withLooks } from "./post/opened";
 
 /* ---------- loading: the shape of what is coming, not a line of gray text ---------- */
 
 /** Set once a view arrives: "1" for a member, "0" for a visitor. It picks the loading shape on the next visit. */
+/** What this browser may keep of theirs through a reload (lib/policy/keeps.ts). */
+const mayKeep = (me: Me | null | undefined) => (keepsTyped(!!me?.keepsTyped), keepsTaps(!!me?.keepsTaps));
+
 const HINT = "tp_member";
 const readHint = () => {
   try {
@@ -395,6 +402,16 @@ const PLACE_KEYS = ["c", "p", "v", "t", "s", "f", "q", "af", "sig", "tab", "sec"
 
 /** An admin removing everything a member added changes records all over the table: wait for the full view. */
 const FULL_REFRESH = new Set(["adminRemoveMember"]);
+/** What an unlock opened shows on this table: the sentence that says so, or null while it is locked or not there. */
+function openedNow(v: View | null, a: { entity: string; id: string; field: string }): string | null {
+  for (const c of v?.companies ?? []) {
+    if (a.entity === "company" && c.id === a.id) return a.field === "identity" ? (c.hidden ? null : `You opened ${c.name}.`) : c.cells[a.field]?.s === "value" ? "You can see it now." : null;
+    const r = a.entity === "contact" ? c.people.find((x) => x.id === a.id) : a.entity === "engagement" ? c.engagements.find((x) => x.id === a.id) : undefined;
+    if (r) return r.cells[a.field]?.s === "value" ? (a.field === "email" ? "You can see their email now." : a.field === "phone" ? "You can see their phone number now." : "You can see it now.") : null;
+  }
+  return null;
+}
+
 /** Other members' changes show within this long of an action (or of coming back to the tab). */
 const REFRESH_EVERY = 60_000;
 /**
@@ -597,6 +614,7 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
       const [f] = await Promise.all([firstScreen.catch(() => null), tradingPostNow ?? loadTradingPost()]);
       // Another member than the one this page is, or whose things are in this browser: it loads again, and nothing is drawn.
       if (f?.view.me && !claimTab(f.view.me.id)) return new Promise<void>(() => {});
+      if (f?.view.me) mayKeep(f.view.me);
       if (f?.view.me && g === gen.current && !loaded.current) {
         loaded.current = true;
         writeHint(true);
@@ -672,6 +690,7 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
       return;
     }
     if (!claimTab(r.view.me?.id ?? null)) return new Promise<void>(() => {});
+    mayKeep(r.view.me);
     toldBusy.current = false;
     loaded.current = true;
     lastLoad.current = Date.now();
@@ -714,7 +733,7 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
     const land = () => {
       setViewReady(true);
       setPartial(null);
-      setView((prev) => reuse(prev, v));
+      setView((prev) => reuse(prev, withLooks(v)));
     };
     // The whole table landing behind the first screen (nobody asked for it with a tap): drawn as a transition, so React
     // gives the page back between components and the first screen stays live while the rest is worked out.
@@ -753,6 +772,7 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
   const joined = useCallback(
     async (me?: Me) => {
       if (me && !claimTab(me.id)) return;
+      if (me) mayKeep(me);
       if (!me || me.onboarded) return refresh();
       await pickSettled();
       if (!onboardingNow) onboardingNow = (await import("./onboard/Onboarding").catch(() => null))?.default ?? null;
@@ -872,9 +892,13 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
     window.addEventListener("merlin:paths-changed", owed);
     // The Revenue Nomad link added seats and details (app/post/rnlink): the table is read again, in set-up too.
     window.addEventListener("merlin:table-owed", owed);
+    // A company looked at on Pro is one they opened: marked on the table in hand (app/post/opened.ts), nothing downloaded.
+    const looked = () => setView((v) => (v ? withLooks(v) : v));
+    window.addEventListener("merlin:looked-at", looked);
     return () => {
       window.removeEventListener("merlin:paths-changed", owed);
       window.removeEventListener("merlin:table-owed", owed);
+      window.removeEventListener("merlin:looked-at", looked);
     };
   }, [sync]);
 
@@ -905,6 +929,15 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
       if (flip) setView((v) => (v ? { ...v, companies: v.companies.map((c) => (c.id === flip.companyId ? { ...c, following: flip.on } : c)) } : v));
       const r = await post<{ message: string; id?: string; capped?: boolean; moves?: ActResult["moves"]; undo?: string; undoId?: string; seatCode?: ActResult["seatCode"] } & ActPatch>({ action: a });
       if (r.error) {
+        // Merlin restarted as it opened this, and can't say whether it did (netGuard.ts): the table can. Open now is what they paid for.
+        if (a.type === "unlock" && r.error === NOT_KNOWN) {
+          await refresh();
+          for (let k = 0; k < 20; k++) {
+            const open = openedNow(viewRef.current, a);
+            if (open) return { ok: true, message: open };
+            await new Promise((ok) => setTimeout(ok, 100));
+          }
+        }
         // Already unlocked for this member, from another device or tab: no mistake. A calm word, and the table as it is now.
         if (alreadyOpen(r.error)) {
           if (!opts?.silentError) toast(ALREADY_OPEN);
@@ -925,7 +958,7 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
         // An unlock taken back: the credit history's lines of its time go first, and the answer brings back any that stay (another unlock's).
         const undone = a.type === "undoUnlock" ? a.at : null;
         // The answer carries what changed: show it, and download the table again only when others changed it too (settle).
-        setView((v) => (v ? patchView(undone ? { ...v, ledger: v.ledger.filter((l) => l.at !== undone) } : v, r) : v));
+        setView((v) => (v ? withLooks(patchView(undone ? { ...v, ledger: v.ledger.filter((l) => l.at !== undone) } : v, r)) : v));
         settle(r);
       }
       return { ok: true, message: r.message, id: r.id, capped: r.capped, ...(r.moves ? { moves: r.moves } : {}), ...(r.undo ? { undo: r.undo, undoId: r.undoId } : {}), ...(r.seatCode ? { seatCode: r.seatCode } : {}) };
@@ -934,6 +967,7 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
   );
 
   const signOut = useCallback(async () => {
+    forgetLooks();
     const r = await post({ signOut: true });
     // Not signed out (a dropped connection): say so, never a front page that looks signed out.
     if (r.error) return toast(r.error, true);
@@ -985,6 +1019,8 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
     if (obResumed.current || !view?.me) return;
     obResumed.current = true;
     if (view.me.onboarded && (view.me.ui2 ?? view.ui2) && Number(window.history.state?.ob) === 6) setObHold(true);
+    // The shorter set-up's last screen, closed with its tab: back to it from Home's own address, never over a link they followed.
+    else if (!PLACE_KEYS.some((k) => new URLSearchParams(window.location.search).has(k)) && keptLast(view.me)) setObHold(true);
   }, [view]);
   const holdOnboarding = useCallback(() => setObHold(true), []);
   /**
@@ -1051,8 +1087,14 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
     if (keep.toString()) deepLink.current = `?${keep}`;
   }
 
+  // Free's Slack post (app/api/radar/one) sent someone signed out here first: signed in now, back to the company it was about.
+  const oneAsked = !!view?.me && !onboarding && typeof window !== "undefined" ? /[?&]one=([\w-]{22})(?:&|$)/.exec(window.location.search)?.[1] ?? null : null;
+  useEffect(() => {
+    if (oneAsked) window.location.replace(onePath(oneAsked));
+  }, [oneAsked]);
+
   // What the plan words follow (lib/soon.ts planShow): Close hidden and what is "Coming soon", from Me, or signed out from View.live.
-  if (view) showPlans(view.me ? { closeHidden: !!view.me.closeHidden, soon: view.me.soon?.keys ?? [] } : { closeHidden: !!view.live?.closeHidden, soon: view.live?.soon ?? [] });
+  if (view) showPlans(view.me ? { closeHidden: !!view.me.closeHidden, soon: view.me.soon?.keys ?? [], freeSlack: !!view.me.freeSlack } : { closeHidden: !!view.live?.closeHidden, soon: view.live?.soon ?? [], freeSlack: !!view.live?.freeSlack });
   if (typeof window !== "undefined") setPodsSee(!!view?.me?.pods?.names);
   const Land = SkinLanding;
   // The server saw a sign-in cookie: the app's frame from the first paint, never the landing page's bar.
@@ -1073,7 +1115,7 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
   if (!view.me) return <Land view={view} onSignedIn={joined} signInError={signInError} signInNote={linkNote} beta={beta} founding={founding} hydrate={hydrate} />;
   if (onboarding) {
     const Ob = onboardingNow ?? Onboarding;
-    return <Ob view={view} act={act} onDone={onboarded} onSkip={onSkip} viewReady={viewReady} onHold={holdOnboarding} signOut={signOut} />;
+    return <Ob view={view} act={act} onDone={onboarded} onSkip={onSkip} viewReady={viewReady} onHold={holdOnboarding} signOut={signOut} wayOut={!!deepLink.current} />;
   }
   // Done with onboarding before its first table landed: the app's frame until it does. The first screen draws without it.
   if (!viewReady && !partial) return <Skeleton member />;

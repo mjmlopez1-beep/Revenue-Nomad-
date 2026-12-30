@@ -203,7 +203,7 @@ async function inProcess() {
   check("out of the Fractionals directory", !JSON.stringify(dir1).includes("Casey Morgan"), dir1?.records.map((r) => r.name));
   const msg = await act(SAL, { type: "message.start", engagementId: seatId, text: "Hello" });
   check("no conversation starts through the seat", !msg.ok && /keeps their name private/.test(msg.message), msg);
-  const off = await act(CAS, { type: "settings", nameHidden: false });
+  const off = await act(CAS, { type: "settings", nameHidden: false, tapped: true });
   check("the switch off brings the name back", off.ok && (await holder(SAL))?.v === "Casey Morgan" && (await view(CAS)).me!.nameHidden === false);
 
   /* ---------- the words ---------- */

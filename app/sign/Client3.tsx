@@ -35,6 +35,7 @@ import { signerNameOk, signerNameProblem, tidySignerName } from "@/lib/signerNam
 import "./client3.css";
 import "./page3.css";
 import { SentWithLine } from "./SentWith";
+import { dayOf } from "./doc";
 
 const NETWORK = "Merlin couldn't be reached. Check your connection and try again.";
 /** The signer's name: any real name, one word or more (lib/signerName.ts). A refused one is explained next to the field. */
@@ -379,7 +380,7 @@ function ClientPage({ token, first }: { token: string; first: SignerView }) {
       for (const a of pick.on) if (!p.on.includes(a)) track.addon(a, false);
     }
     setPick(p);
-    if (open) void call({ token, op: "choose", choice: { optionId: p.optionId ?? m.options?.[0]?.id ?? "base", addOnIds: p.on } });
+    if (open) void call({ token, op: "choose", choice: { optionId: p.optionId ?? m.options?.[0]?.id ?? "base", addOnIds: p.on } }).then((r) => r.error && setErr(r.error));
   };
   const go = (id: string | undefined) => id && document.getElementById(`b-${id}`)?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
   const start = () => {
@@ -409,7 +410,7 @@ function ClientPage({ token, first }: { token: string; first: SignerView }) {
   const status =
     v.status === "signed" ? (
       <div className="c3-done">
-        <h3>Accepted{v.signedAt ? ` on ${day(v.signedAt)}` : ""}.</h3>
+        <h3>Accepted{v.signedAt ? ` on ${dayOf(v.signedAt)}` : ""}.</h3>
         <p>{v.awaitingMember ? `${c.author.name} countersigns next. You'll both get the signed copy by email.` : "It is signed by both sides. The signed copy is in your email."}</p>
         {v.sealed ? <a href={v.sealed.pdf} data-tracked-download onClick={() => track.downloaded()}>Download the signed PDF</a> : v.copyUrl ? <a href={v.copyUrl}>See the signed copy</a> : null}
       </div>

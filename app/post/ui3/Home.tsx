@@ -10,12 +10,12 @@
  */
 import { greetingAt, localHour } from "@/lib/localDay";
 import { lateDeals, lateShown, memberToday } from "../pipeline/model";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { DealMoves, Firsts, FreeToday, LateMoves, useDealMoves } from "./HomeMoves";
 import { useHomeNews, useLead } from "./look2/homeNew";
 import { useAsks, useSlot } from "./look2/useSlot";
 import { nextAsk } from "../stepAsks";
-import { HomeLoop, Requests } from "./HomeLoop";
+import { DayBones, HomeLoop, Requests } from "./HomeLoop";
 import { useDay } from "./homeDayStore";
 import { awayWords, emptyDay, firstTarget } from "@/lib/dayTypes";
 import { withoutLead } from "@/lib/firstReply";
@@ -34,7 +34,7 @@ import { ProWelcome, TrialSummaryCard, endLine, openPlans } from "../Billing";
 import { kindLabel } from "../crystal/crystalModel";
 import { Ic } from "./icons";
 import { useUi3Head } from "./head";
-import { useWarmShared, warmTotal } from "./data";
+import { openWarmMap, useWarmShared, warmTotal } from "./data";
 import { JourneyPanel, PathRow } from "./Journey";
 import { Fold } from "./Fold";
 import { PodCard } from "./Day1";
@@ -55,14 +55,27 @@ import { gapWords, leaderOfRec, type LeaderStatus } from "@/lib/read/leaderStatu
 import type { MemberProof } from "@/lib/outreachStory";
 import { CaseOpens } from "./work/evidence/share/CaseOpens";
 import { PageShell } from "./frames";
+import { CodeMissed, Failed } from "../states";
 import dynamic from "next/dynamic";
 import onDemand from "../onDemand";
 
+/** The new Home's code is on its way. */
+function Waiting() {
+  const again = useContext(CodeMissed);
+  return (
+    <PageShell template="summary">
+      <div className="u3-wrap" data-home-wait>
+        {again ? <Failed what="Home" retry={again} /> : <DayBones />}
+      </div>
+    </PageShell>
+  );
+}
 const firstName = (n: string) => n.trim().split(/\s+/)[0] || "there";
 
 /** A Crystal Ball row's headline: the kind of opening its strongest signal points at, never a claim beyond it. */
 const HomeLook = onDemand((loading) => dynamic(() => import("./look2/HomeLook").then((m) => m.HomeLook), { ssr: false, loading }), { wait: null });
 const HomeSlot = onDemand((loading) => dynamic(() => import("./look2/HomeSlot").then((m) => m.HomeSlot), { ssr: false, loading }), { wait: null });
+const Home3 = onDemand((loading) => dynamic(() => import("./home3/Home3").then((m) => m.Home3), { ssr: false, loading }), { wait: Waiting });
 const HomeLead = onDemand((loading) => dynamic(() => import("./look2/HomeCard").then((m) => m.HomeLead), { ssr: false, loading }), { wait: null });
 
 export function oppTitle(row: Pick<RadarRow, "kinds">, fn: string | null, lead?: LeaderStatus | null): string {
@@ -119,6 +132,9 @@ export function Ui3Home() {
   // A target saved on this page counts at once (the pipeline as the page has it), before the server's own tick comes back.
   const target = hasTarget(c.start.journey) || !!pipe?.entries.length;
   const off = !!useAsks()?.off.includes("setup");
+  // Your first reply (RN_FIRST_REPLY) is a Home of its own while it runs.
+  const plan = !!useDay(false).day?.reply;
+  if (me.home3 && !plan) return <Home3 />;
   return pathLeads({ next: c.start.journey.next?.key ?? null, afterTrial: !!me.plan?.afterTrial, target, off }) ? <EarlyHome /> : <LoopHome />;
 }
 
@@ -170,8 +186,8 @@ function EarlyHome() {
         <TrialSummaryCard plan={me.plan} />
         {hp.trialEnded ? <TrialEnded onSeePro={hp.onSeePro} onSeen={hp.onTrialSeen} /> : null}
         {/* RN_LOOK_HOME: Finish set-up alone, with its picture. Every step is under See all steps. */}
-        {asks ? <HomeSlot slot={step ? { is: "step", step } : null} news={null} /> : <JourneyPanel />}
-        <NameAsk at="home" c={c} />
+        {asks ? <HomeSlot slot={step ? { is: "step", step } : me.names?.ask && !asks.quiet ? { is: "names" } : null} news={null} /> : <JourneyPanel />}
+        {asks ? null : <NameAsk at="home" c={c} />}
       </div>
     </PageShell>
   );
@@ -206,7 +222,7 @@ function LoopHome() {
   // Your first reply's last days say the trial's end themselves: its card and its first-day card step back.
   const said = day?.reply?.state === "ending";
   const network = day?.network ?? null;
-  const slot = useSlot(news, { only: !!day?.reply });
+  const slot = useSlot(news, { plan: !!day?.reply });
   const [mapHead, setMapHead] = useState<string | null>(null);
   // From the end of set-up on, Home is the daily loop (HomeLoop.tsx): one list from the server, drawn as it came. What
   // else Home holds waits under it, quietly: the path until it is walked, plan cards, firsts, the map.
@@ -221,8 +237,8 @@ function LoopHome() {
         <div className="dl-under">
           {/* Fractionals the member invited from a Team up or Refer it sheet who joined: the team-up or referral waiting for them. */}
           <InviteJoins />
-          {/* Google is connected: may the emails name people they know? Asked once (NameAsk.tsx). */}
-          <NameAsk at="home" c={c} />
+          {/* Google is connected: may the emails name people they know? Asked once (NameAsk.tsx). RN_LOOK_HOME: in Home's one place for a card. */}
+          {me.asks ? null : <NameAsk at="home" c={c} />}
           {/* The trial's end is a limit at the moment it applies. */}
           {hp.trialEnded ? <TrialEnded onSeePro={hp.onSeePro} onSeen={hp.onTrialSeen} /> : null}
           {/* Every other card waits as one quiet row and opens in place (Fold.tsx, owner Dec 22, 2026): the loop has the page. */}
@@ -236,7 +252,7 @@ function LoopHome() {
           {me.plan?.afterTrial ? (
             // One row for both: the trial ended, and what is open on Free now.
             <Fold name="free" title="You're on Free now that your trial ended." act={{ label: "See Pro", go: () => openPlans("trial") }}>
-              <AfterTrialCard after={me.plan.afterTrial} />
+              <AfterTrialCard after={me.plan.afterTrial} step={slot?.is === "step" ? slot.step.key : null} />
               <FreeToday me={me} />
             </Fold>
           ) : first || day?.reply ? null : (
@@ -258,7 +274,7 @@ function LoopHome() {
           </Fold>
           {/* Your map (lib/grow.ts growTile): the fractionals the member knows, with Build your network, See your map and Find more. */}
           {/* With no one in Your Fractional Network above, this row is where the member invites their first fractional. */}
-          <Fold name="map" title={mapHead ?? "Your map"} act={day && !day.network ? { label: "Invite a fractional", go: () => c.start.runJourney("invite") } : { label: "See your map", go: () => c.openPage("warm") }}>
+          <Fold name="map" title={mapHead ?? "Your map"} act={day && !day.network ? { label: "Invite a fractional", go: () => c.start.runJourney("invite") } : { label: "See your map", go: () => openWarmMap(c) }}>
             <GrowTile onHead={setMapHead} onlyNew={!day || !!day.network} />
           </Fold>
           {hp.trialStarted && me.plan?.name === "trial" && !said ? (

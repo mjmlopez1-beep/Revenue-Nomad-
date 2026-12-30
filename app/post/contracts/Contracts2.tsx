@@ -28,7 +28,8 @@ import { takeOpenedWith, useApp } from "../shell/pages";
 import { ShellHeader } from "../shell/Header";
 import { dapi } from "../DocBuilder";
 import { SendFlow, type FlowInit } from "./SendFlow";
-import { DocDetail, c2api, dayShort } from "./DocDetail";
+import { rowDay } from "./days";
+import { DocDetail, c2api } from "./DocDetail";
 import type { SendResult } from "./SendSheet";
 import { onOpenContract, takeContract } from "./open";
 import "./contracts2.css";
@@ -263,7 +264,7 @@ export function Contracts2Page() {
                   <strong>{r.title}</strong>
                   <span className="c2-sub">{sub(r)}</span>
                   <span className="c2-cardmeta">
-                    {pill(r)} <span className="c2-sub">{dayShort(r.at)}</span>
+                    {pill(r)} <span className="c2-sub">{rowDay(r)}</span>
                   </span>
                 </span>
                 {actBtn(r)}
@@ -301,7 +302,7 @@ export function Contracts2Page() {
                     </span>
                   </td>
                   <td>{pill(r)}</td>
-                  <td className="c2-date">{dayShort(r.at)}</td>
+                  <td className="c2-date">{rowDay(r)}</td>
                   <td className="c2-act">{actBtn(r)}</td>
                 </tr>
               ))}

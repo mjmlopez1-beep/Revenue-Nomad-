@@ -20,11 +20,11 @@ export const CO = {
 } as const;
 const companies = [
   co(CO.halcyon, "Halcyon Freight"), co(CO.juniper, "Juniper Grid"), co(CO.fernhill, "Fernhill Data"), co(CO.northwind, "Northwind Clinics"), co(CO.tidewell, "Tidewell"), co(CO.brightline, "Brightline"),
-  co(CO.mapleton, "Mapleton Regional Logistics Partners"), co(CO.cedarrow, "Cedarrow"), co(CO.locked, "Secretqa Vault"), co(CO.lumen, "Lumen Works"),
+  co(CO.mapleton, "Mapleton Regional Logistics Partners"), co(CO.cedarrow, "Cedarrow"), co(CO.locked, "Selwick Vault"), co(CO.lumen, "Lumen Works"),
   co(CO.wren, "Wrenfield Robotics"), co(CO.pine, "Pinecrest Foods"), co(CO.salt, "Saltmarsh Labs"),
   // Does not fit anyone here.
   { id: CO.off, fields: { name: "Offbeat Farm", website: "of.example", industry: "Agriculture", employees: "5,001–10,000", hq: "Oslo, Norway" } },
-  co(CO.shut, "Shutterqa"),
+  co(CO.shut, "Shorelark"),
   // In California, where a holder's name from public profiles is not shown; it fits nobody here.
   { id: CO.calif, fields: { name: "Coastqa Biolabs", website: "ca.example", industry: "Biotech", employees: "5,001–10,000", hq: "San Diego, CA" } },
 ];
@@ -42,19 +42,19 @@ const engagements = [
   role("e_ma_r", CO.mapleton, "Sales"), seat("e_ma_t", CO.mapleton, "Finance", "Theo Marsmade", ym(20), ym(6)), seat("e_ma_v", CO.mapleton, "RevOps", "Ravi Penmade", ym(26), ym(12)),
   role("e_lo_r", CO.locked, "Sales"),
   // A seat with no start, no end and no status: past in every word, and Vera is still a peer.
-  role("e_sa_r", CO.salt, "Sales"), { id: "e_sa_v", companyId: CO.salt, fields: { source: "Published engagement", function: "Finance", role: "Fractional CFO", operator: "Vera Undatemade", type: "Fractional" } },
+  role("e_sa_r", CO.salt, "Sales"), { id: "e_sa_v", companyId: CO.salt, fields: { source: "Published engagement", function: "Finance", role: "Fractional CFO", operator: "Vera Winslade", type: "Fractional" } },
   // Two of Pia's seats are known only from public profiles, in California: no page may say who held them, nor what Pia works on because of them.
   { ...seat("e_of_p", CO.off, "Finance", "Pia Publicmade", ym(30), ym(20)), holderKey: "pia-made" },
   ...["Finance", "Operations"].map((fn, i) => ({ ...seat(`e_ca_p${i}`, CO.calif, fn, "Pia Publicmade", ym(9), null), holderFrom: "public profile", holderKey: "pia-made" })),
   // A large employer: working there too says nothing about knowing Theo.
   seat("e_of_t", CO.off, "Finance", "Theo Marsmade", ym(9), null),
   // Someone the viewer blocked, someone who blocked the viewer, and someone who keeps out of the directory.
-  role("e_sh_r", CO.shut, "Sales"), seat("e_sh_1", CO.shut, "Finance", "Rex Blockmade", ym(9), null), seat("e_sh_2", CO.shut, "Marketing", "Bea Shunmade", ym(9), null), seat("e_sh_3", CO.shut, "Operations", "Hana Hidemade", ym(9), null),
+  role("e_sh_r", CO.shut, "Sales"), seat("e_sh_1", CO.shut, "Finance", "Rex Kettridge", ym(9), null), seat("e_sh_2", CO.shut, "Marketing", "Bea Loxwell", ym(9), null), seat("e_sh_3", CO.shut, "Operations", "Hana Hidemade", ym(9), null),
   // The viewer's own past seat, so shared ground is real.
   ...["jo", "li", "go", "csv", "none", "out", "free"].map((k, i) => seat(`e_own_${k}`, CO.lumen, "Sales", `${VIEW_NAME(k)}`, ym(40 + i), ym(30 + i))),
 ];
 function VIEW_NAME(k: string) {
-  return { jo: "Jordan Averymade", li: "Lin Viewmade", go: "Gale Viewmade", csv: "Cass Viewmade", none: "Nia Viewmade", out: "Ola Viewmade", free: "Fay Viewmade" }[k]!;
+  return { jo: "Jordan Averly", li: "Lin Ellerton", go: "Gale Ellerton", csv: "Cass Ellerton", none: "Nia Ellerton", out: "Ola Ellerton", free: "Fay Ellerton" }[k]!;
 }
 export const VIEWERS = ["jo", "li", "go", "csv", "none", "out", "free"] as const;
 export type Viewer = (typeof VIEWERS)[number];
@@ -63,13 +63,13 @@ export const AUDIT = "au";
 export const TOK = (k: string) => `tok-${k}-w2-0001`;
 const others = [
   ["dana", "Dana Whitmade", "Fractional CFO"], ["priya", "Priya Ramade", "Fractional CS Lead"], ["theo", "Theo Marsmade", "Fractional CFO"], ["ravi", "Ravi Penmade", "Fractional RevOps"],
-  ["rex", "Rex Blockmade", "Fractional CFO"], ["bea", "Bea Shunmade", "Fractional CMO"], ["hana", "Hana Hidemade", "Fractional COO"], ["cleo", "Cleo Notmade", "Fractional CMO"], ["hal", "Hal Keepoutmade", "Fractional COO"], ["pia", "Pia Publicmade", "Fractional CFO"], ["vera", "Vera Undatemade", "Fractional CFO"],
+  ["rex", "Rex Kettridge", "Fractional CFO"], ["bea", "Bea Loxwell", "Fractional CMO"], ["hana", "Hana Hidemade", "Fractional COO"], ["cleo", "Cleo Notmade", "Fractional CMO"], ["hal", "Hal Keepoutmade", "Fractional COO"], ["pia", "Pia Publicmade", "Fractional CFO"], ["vera", "Vera Winslade", "Fractional CFO"],
 ] as const;
 export const seed = {
   builtAt: ago(30),
   members: [
-    ...VIEWERS.map((k) => ({ id: `mem_${k}`, name: VIEW_NAME(k), email: `${k}@viewmade.example`, title: "Fractional VP Sales", token: TOK(k) })),
-    { id: "mem_au", name: "Avery Auditmade", email: "au@viewmade.example", title: "Fractional VP Sales", token: TOK(AUDIT) },
+    ...VIEWERS.map((k) => ({ id: `mem_${k}`, name: VIEW_NAME(k), email: `${k}@ellerton.example`, title: "Fractional VP Sales", token: TOK(k) })),
+    { id: "mem_au", name: "Avery Auditmade", email: "au@ellerton.example", title: "Fractional VP Sales", token: TOK(AUDIT) },
     ...others.map(([k, name, title]) => ({ id: `mem_${k}`, name, email: `${k}@othermade.example`, title, token: TOK(k) })),
   ],
   companies,
@@ -92,7 +92,7 @@ const cal = (k: Viewer) => ({
     ...(k === "jo" ? { [CO.cedarrow]: { domain: "ce.example", meetings: 2, last: day(1100), people: [person("olga@ce.example", "Olga Quietmade", "Head of Ops", 1100, 2)] } } : {}),
   },
 });
-const link = (ok: boolean) => ({ token: "sealed-made-up", email: "x@viewmade.example", scopes: ["https://www.googleapis.com/auth/calendar.readonly", "https://www.googleapis.com/auth/contacts.readonly"], connectedAt: ago(40), syncedAt: ago(0), ...(ok ? { status: "ok" } : { status: "reconnect", goneAt: ago(1) }) });
+const link = (ok: boolean) => ({ token: "sealed-made-up", email: "x@ellerton.example", scopes: ["https://www.googleapis.com/auth/calendar.readonly", "https://www.googleapis.com/auth/contacts.readonly"], connectedAt: ago(40), syncedAt: ago(0), ...(ok ? { status: "ok" } : { status: "reconnect", goneAt: ago(1) }) });
 
 export const LINKEDIN = [
   "First Name,Last Name,URL,Email Address,Company,Position,Connected On",
@@ -100,9 +100,9 @@ export const LINKEDIN = [
   "Dana,Whitmade,https://www.linkedin.com/in/dana-whitmade-made,,Halcyon Freight,Fractional CFO,02 Jan 2022",
   "Marcus,Hillmade,https://www.linkedin.com/in/marcus-hillmade-made,,Offbeat Farm,Operations Lead,05 May 2019",
   "Gus,Tollmade,https://www.linkedin.com/in/gus-tollmade-made,gus@tollmade.example,Fernhill Data,Fractional CFO,05 May 2023",
-  "Lock,Friendmade,https://www.linkedin.com/in/lock-friendmade-made,,Secretqa Vault,COO,02 Jan 2023",
-  "Rex,Blockmade,https://www.linkedin.com/in/rex-blockmade-made,,Shutterqa,Fractional CFO,02 Jan 2023",
-  "Bea,Shunmade,https://www.linkedin.com/in/bea-shunmade-made,,Shutterqa,Fractional CMO,02 Jan 2023",
+  "Lock,Friendmade,https://www.linkedin.com/in/lock-friendmade-made,,Selwick Vault,COO,02 Jan 2023",
+  "Rex,Kettridge,https://www.linkedin.com/in/rex-kettridge-made,,Shorelark,Fractional CFO,02 Jan 2023",
+  "Bea,Loxwell,https://www.linkedin.com/in/bea-loxwell-made,,Shorelark,Fractional CMO,02 Jan 2023",
   "Bartholomew,Tinmade,https://www.linkedin.com/in/bart-tin-made,,Offbeat Farm,Operations Advisor,02 Jan 2020",
   // Keeps out of the directory, and in the member's own file.
   "Hal,Keepoutmade,https://www.linkedin.com/in/hal-keepoutmade-made,hal@othermade.example,Lumen Works,Fractional COO,02 Jan 2020",

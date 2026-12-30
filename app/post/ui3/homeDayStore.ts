@@ -11,6 +11,7 @@ import { after, type DayTap, type HomeDay } from "@/lib/dayTypes";
 import { localDay, memberTimeZone } from "@/lib/localDay";
 import type { ReplyPlan } from "@/lib/firstReply";
 import { calmFetch } from "../../ui/shared";
+import { onPathsChanged } from "../network/usePaths";
 
 interface Pending {
   id: number;
@@ -22,6 +23,10 @@ let base: HomeDay | null = null;
 let pending: Pending[] = [];
 let shown: HomeDay | null = null;
 let failed = false;
+/** The newest read failed: asked again on the page's own clock while Home is on screen, whether or not an older day is up. */
+let missed = false;
+/** Reads on their way. */
+let going = 0;
 let readAt = 0;
 let seq = 0;
 let landed = 0;
@@ -35,7 +40,7 @@ const tell = () => {
 };
 /** A day this old is read again when Home shows. */
 const STALE_MS = 60_000;
-/** How often the page looks at its own clock while Home is on screen. It asks the server nothing. */
+/** How often the page looks at its own clock while Home is on screen. It asks the server only for a new day, or after a read that failed. */
 const CLOCK_MS = 20_000;
 /** Reads asked for one new day: a server a little behind the member's clock still answers with the old one. */
 const TURNS_MAX = 6;
@@ -55,15 +60,16 @@ export function dayTurned(shownDay: string | null, today: string, nowMs: number)
 /** Read the day again, waiting out a busy server (calmFetch). Reads can overlap: only the newest one that started lands. False: the page has the day from before. */
 export async function loadDay(): Promise<boolean> {
   const me = ++seq;
+  going++;
   try {
-    const r = await calmFetch(`/api/table?home=1&tz=${encodeURIComponent(memberTimeZone())}${sinceAt ? `&since=${encodeURIComponent(sinceAt)}` : ""}`, { cache: "no-store" });
+    const r = await calmFetch(`/api/table?home=1&tz=${encodeURIComponent(memberTimeZone())}${sinceAt ? `&since=${encodeURIComponent(sinceAt)}` : ""}`, { cache: "no-store" }, undefined, true);
     if (!r.ok) throw new Error(String(r.status));
     const d = (await r.json()) as HomeDay;
     if (!Array.isArray(d.picks)) throw new Error("not a day");
     if (me < landed) return true;
     landed = me;
     base = d;
-    failed = false;
+    failed = missed = false;
     readAt = Date.now();
     // A tap whose save was in before this read began is in the answer now.
     pending = pending.filter((p) => p.saved === null || p.saved > me);
@@ -73,9 +79,12 @@ export async function loadDay(): Promise<boolean> {
     if (me < landed) return true;
     // A day already on the page stays: what the member sees is still theirs. Only a first read that fails says so.
     failed = !base;
+    missed = true;
     pending = pending.filter((p) => p.saved === null);
     tell();
     return false;
+  } finally {
+    going--;
   }
 }
 
@@ -100,6 +109,12 @@ export function sawDay(tap: DayTap): void {
   tell();
 }
 
+// Who the member knows changed (a file added, Google read): a way in on Home shows at once, never "No warm path yet" from before.
+onPathsChanged(() => {
+  readAt = 0;
+  if (base && subs.size) void loadDay();
+});
+
 const sub = (f: () => void) => {
   subs.add(f);
   return () => void subs.delete(f);
@@ -118,7 +133,7 @@ export function useDay(on: boolean, since: string | null = null): { day: HomeDay
     const turned = () => dayTurned(base?.day ?? null, localDay(), Date.now());
     const back = () => document.visibilityState === "visible" && (Date.now() - readAt > STALE_MS || turned()) && void loadDay();
     // Left open overnight and never hidden: a clock, not one timer set for midnight, since a sleeping computer stops timers.
-    const clock = setInterval(() => document.visibilityState === "visible" && turned() && void loadDay(), CLOCK_MS);
+    const clock = setInterval(() => document.visibilityState === "visible" && (turned() || (missed && !going)) && void loadDay(), CLOCK_MS);
     document.addEventListener("visibilitychange", back);
     return () => {
       clearInterval(clock);

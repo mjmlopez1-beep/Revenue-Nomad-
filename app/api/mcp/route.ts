@@ -15,7 +15,7 @@ import { clientIp, limited } from "@/lib/rateLimit";
 import { loadState, memberById } from "@/lib/table";
 import { sendFor } from "@/lib/send";
 import { CORS, SCOPE, mcpUrl, preflight, publicOrigin, readText, resourceMetadataUrl } from "@/lib/mcp/http";
-import { checkAccess, isOpenAIClient } from "@/lib/mcp/oauth";
+import { checkAccess, isOpenAIClient, viaOf } from "@/lib/mcp/oauth";
 import { connFast } from "@/lib/mcp/fast";
 import { makeServer } from "@/lib/mcp/server";
 import { forgetReads } from "@/lib/readShare";
@@ -79,7 +79,7 @@ async function handle(req: NextRequest): Promise<Response> {
     // (lib/fresh.ts). lib/mcp/server.ts does that around the tools that can (beside); here it is around every request, as before.
     if (!connFast()) forgetReads(who.member.id);
     const openai = await isOpenAIClient(who.grant.clientId);
-    const server = makeServer({ member: who.member, origin: publicOrigin(req), app: who.grant.clientName, send: sendFor(await loadState(), who.member.id), openai });
+    const server = makeServer({ member: who.member, origin: publicOrigin(req), app: who.grant.clientName, send: sendFor(await loadState(), who.member.id), openai, via: await viaOf(who.grant) });
     const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     await server.connect(transport);
     try {

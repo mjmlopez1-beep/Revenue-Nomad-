@@ -29,6 +29,9 @@ export function appFont(): string {
   return fontFace;
 }
 
+/** The font asked for before the style names it, and with no word of this page: its address is the reader's own link, and some versions of Chrome repeat it for a font named in a page's own style. */
+const fontFirst = () => ((src) => (src ? `<link rel="preload" href="${src}" as="font" type="font/woff2" crossorigin referrerpolicy="no-referrer">` : ""))(/url\(([^)]+)\)/.exec(appFont())?.[1]);
+
 export const LINK_PAGE_CSS = `
 :root{color-scheme:light}
 *{box-sizing:border-box}
@@ -71,7 +74,7 @@ export const LINK_PAGE_FOOT = "Merlin is a data exchange for fractional operator
 
 /** The frame: Merlin's bar, one card (`card` is HTML), a line under it (`foot` is HTML). */
 export const linkPageHtml = (title: string, card: string, foot: string = LINK_PAGE_FOOT) =>
-  `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>${title} · Merlin</title><style>${appFont()}${LINK_PAGE_CSS}</style></head>
+  `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>${title} · Merlin</title>${fontFirst()}<style>${appFont()}${LINK_PAGE_CSS}</style></head>
 <body>
 <header class="top"><a class="brand" href="/" aria-label="Merlin by Revenue Nomad, home"><img src="/brand/merlin-lockup-on-dark.png" alt="Merlin by Revenue Nomad" width="122" height="36"></a></header>
 <main>

@@ -310,7 +310,7 @@ async function main() {
   free = await view(FREE);
   const fb1 = company(free, B1);
   check("the first full open of the day costs 0", free.me!.credits === f1, { before: f1, after: free.me!.credits });
-  check("its message says what it was, and what Pro does", /Opened Orbweaver Analytics free: your first move today\./.test(full.message) && /Everything on it is open but rates, emails and phones, 3 credits each/.test(full.message) && /Pro opens all 3 moves every morning\./.test(full.message), full.message);
+  check("its message says what it was, and what Pro does", /Opened Orbweaver Analytics free: your first move today\./.test(full.message) && /Everything on it is open but rates, emails and phones, 3 credits each/.test(full.message) && /Pro opens all 3 moves\./.test(full.message), full.message);
   check("the company is hers: name, website, LinkedIn page", !fb1.hidden && fb1.name === "Orbweaver Analytics" && fb1.cells.website?.s === "value" && fb1.cells.linkedin?.s === "value", fb1.cells);
   const cellsOf = (c: Company) => [...c.engagements.map((e) => e.cells), ...peopleOf(c).map((p) => p.cells)];
   // No rates on Free, and emails and phones are 3 credits each (owner decisions, Dec 16, 2026).

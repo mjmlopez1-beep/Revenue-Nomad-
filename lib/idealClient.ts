@@ -402,10 +402,35 @@ export function idealIcp(stated: Icp | null | undefined, learned: IcpLearned | n
 /** The learned profile alone (Lookalikes: "clients like my past clients"). */
 export const learnedIcp = (learned: IcpLearned | null | undefined): Icp | null => idealIcp(null, learned);
 
-/** Where a value of the ideal client comes from: "You chose", "From Clarus, Trialbee", or both. */
-export function sourceWords(stated: boolean, from: readonly string[] | undefined): string {
+/** Who put a value in the ideal client: the member, or Merlin at set-up. Null: it was saved before Merlin kept that (Profile.icpGuess). */
+export type ValueBy = "chosen" | "guessed" | null;
+
+/** The suggested values still in the ideal client, as it spells them: one taken off, or never in it, is not kept. */
+export function guessedIn(icp: Icp | null | undefined, guessed: unknown): IcpDropped {
+  const out: IcpDropped = {};
+  if (!guessed || typeof guessed !== "object") return out;
+  for (const k of ICP_KEYS) {
+    const raw = (guessed as Record<string, unknown>)[k];
+    if (!Array.isArray(raw)) continue;
+    const set = new Set(raw.filter((v): v is string => typeof v === "string").map((v) => keyOf(k)(v)));
+    const list = icpList(icp, k).filter((v) => set.has(keyOf(k)(v)));
+    if (list.length) out[k] = list;
+  }
+  return out;
+}
+
+/** Who put this value there. `guessed` undefined: never kept. */
+export function valueBy(guessed: IcpDropped | null | undefined, k: IcpKey, v: string): ValueBy {
+  if (!guessed) return null;
+  return (guessed[k] ?? []).some((x) => keyOf(k)(x) === keyOf(k)(v)) ? "guessed" : "chosen";
+}
+
+/** Where a value of the ideal client comes from: "You chose", "Merlin suggests", "From Clarus, Trialbee", or two of them. */
+export function sourceWords(stated: boolean, from: readonly string[] | undefined, by: ValueBy = null): string {
   const names = from?.length ? `From ${from.slice(0, 3).join(", ")}${from.length > 3 ? ` and ${from.length - 3} more` : ""}` : "";
-  return stated ? (names ? `You chose · ${names}` : "You chose") : names || "From your clients";
+  if (!stated) return names || "From your clients";
+  const who = by === "chosen" ? "You chose" : by === "guessed" ? "Merlin suggests" : "";
+  return [who, names].filter(Boolean).join(" · ") || "On your profile";
 }
 
 /** A dropped value added to the list, or taken back out of it. */

@@ -24,6 +24,7 @@
  *              again folds it. Nothing is picked until the member taps.
  */
 import { warmLine } from "@/lib/countRules";
+import { dayAt } from "@/lib/localDay";
 import { canIntroduce, catchUpRoute, followAct, helloRoute, metFirst, peerAct } from "@/lib/paths/ties";
 import { beyond, onlyYou } from "@/lib/policy/words";
 import { fitCountWords, fitMissingWords } from "@/lib/idealClient";
@@ -1171,7 +1172,7 @@ const ICONS: Record<string, string> = {
   messages: "M5 5h14v11H10l-5 4z",
   fellow: "M7 4h10v8H7zM5 12h14v4H5zM7 16v4M17 16v4",
 };
-const fmtDay = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+const fmtDay = (iso: string) => new Date(`${dayAt(iso)}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
 function Sources({ v, first, open, onOpen, onRead }: { v: WarmView; first: boolean; open: SourceKey | null; onOpen: (k: SourceKey | null) => void; onRead: () => void }) {
   const c = useApp();

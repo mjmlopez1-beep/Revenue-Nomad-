@@ -26,6 +26,7 @@
 import { Loading } from "../states";
 import { SIZE_NOT_ON_FILE } from "@/lib/tableTypes";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { usePlace } from "../../ui/place";
 import type { BenchmarkRow, Benchmarks, RateStat } from "@/lib/tableTypes";
 import { FUNCTIONS, RN_REVENUE, RATES_PRO } from "@/lib/tableFields";
 import { IconChevron, IconLock, Num } from "../../ui/shared";
@@ -284,21 +285,21 @@ function RatesPageFull() {
         : [],
     [b],
   );
-  const [fn, setFn] = useState<string>(() =>
+  const [fn, setFn] = usePlace<string>("rates.fn", () =>
     myFn && fns.includes(myFn) ? myFn : (fns[0] ?? "Sales"),
   );
-  const [band, setBand] = useState<Band>("All");
+  const [band, setBand] = usePlace<Band>("rates.band", "All");
   // The new design keeps the page's own heading on screen once the figures load (owner audit 2026-12-03).
   const ui3 = !!useUi3Header();
   const pageH = ui3 ? <h1 className="m-display m-h1 rt-h1">Rate benchmarks</h1> : null;
-  const [kind, setKind] = useState<RateKind>("monthly");
+  const [kind, setKind] = usePlace<RateKind>("rates.kind", "monthly");
   const [pick, setPick] = useState<"fn" | "band" | null>(null);
-  const [tab, setTab] = useState<RateTab>(() =>
+  const [tab, setTab] = usePlace<RateTab>("rates.tab", () =>
     typeof window === "undefined"
       ? "fn"
       : rateTabOf(takeLanding("rates") || window.location.search),
   );
-  const [q, setQ] = useState("");
+  const [q, setQ] = usePlace<string>("rates.words", "");
   const [asked, setAsked] = useState<{
     id: string;
     title: string;
@@ -308,8 +309,8 @@ function RatesPageFull() {
   const [yoursCol, setYoursCol] = useState(false);
   const [askingRm, setAskingRm] = useState<string | null>(null);
   const [gone, setGone] = useState<Set<string>>(new Set());
-  const [onlyFn, setOnlyFn] = useState(true);
-  const [limit, setLimit] = useState(50);
+  const [onlyFn, setOnlyFn] = usePlace<boolean>("rates.only", true);
+  const [limit, setLimit] = usePlace<number>("rates.rows", 50);
   const benchRef = useRef<HTMLElement>(null);
 
   // The member's own seats as the model reads them (their own rates, their companies' revenue).

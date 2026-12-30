@@ -2,16 +2,20 @@
 
 /**
  * A card that waits under Home's daily loop (owner, Dec 22, 2026): one quiet row, what it is and at most one button, and
- * the card itself opens in place. The card inside decides whether there is anything to show; with nothing, no row.
+ * the card itself opens in place, and is open again on the way back. The card inside decides whether there is anything to show; with nothing, no row.
  */
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { usePlace } from "../../ui/place";
 import { Ic } from "./icons";
 
-export function Fold({ title, act = null, more = "See more", name, onOpen, children }: { title: ReactNode; act?: { label: string; go: () => void } | null; /** The button that opens it: "See all steps". */ more?: string; /** For the checks: what is folded. */ name: string; /** Told as it opens: what costs work is worked out then. */ onOpen?: () => void; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
+export function Fold({ title, act = null, more = "See more", name, onOpen, children }: { title: ReactNode; act?: { label: string; go: () => void } | null; /** The button that opens it: "See all steps". */ more?: string; /** For the checks: what is folded. */ name: string; /** Told as it opens, on the way back too: what costs work is worked out then. Reads only. */ onOpen?: () => void; children: ReactNode }) {
+  const [open, setOpen] = usePlace<boolean>(`home.fold.${name}`, false);
   const [has, setHas] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const id = useId();
+  const told = useRef(onOpen);
+  told.current = onOpen;
+  useEffect(() => void (open && told.current?.()), [open]);
   useEffect(() => {
     const el = box.current;
     if (!el) return;
@@ -30,7 +34,7 @@ export function Fold({ title, act = null, more = "See more", name, onOpen, child
             {act.label}
           </button>
         ) : null}
-        <button type="button" className="dl-link" aria-expanded={open} aria-controls={id} data-fold-more onClick={() => (open || onOpen?.(), setOpen(!open))}>
+        <button type="button" className="dl-link" aria-expanded={open} aria-controls={id} data-fold-more onClick={() => setOpen(!open)}>
           {open ? "Hide" : more}
           <Ic n="down" />
         </button>

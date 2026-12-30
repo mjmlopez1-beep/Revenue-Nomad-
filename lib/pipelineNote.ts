@@ -8,7 +8,7 @@
  *
  * Pure: no I/O and relative imports only.
  */
-import { NEUTRAL_VOICE, expandContractions, styleOf, type VoiceFormality, type VoiceProfile, type VoiceStyle } from "./voice";
+import { NEUTRAL_VOICE, PART, VOICE_SENTENCES, expandContractions, fitParts, namesIn, styleOf, type VoiceFormality, type VoiceProfile, type VoiceStyle } from "./voice";
 import type { Channel, Stage } from "./pipeline";
 import type { NextFacts, NextKey } from "./dealNext";
 import { followUpStory, type Gate, type MemberProof, type StoryCompany, type StoryFact } from "./outreachStory";
@@ -199,9 +199,10 @@ export function draftFollowUp(given: FollowFacts, voice?: VoiceProfile | VoiceSt
   const out: string[] = [];
   const first = f.to ? f.to.trim().split(/\s+/)[0] : null;
   if (v.greeting !== "none") out.push(first ? v.greeting.replace("{first}", first) : v.greeting === "Hey {first}," ? "Hey there," : v.greeting === "Hi {first}," ? "Hi there," : "Hello,");
-  let last = said.slice(1).join(" ");
-  if (v.emoji) last = `${last} 🙂`;
-  out.push(said[0], last);
+  // The length they chose: the first line and the ask stay, and what only adds to them goes first.
+  const paras = fitParts(said.map((text, k) => ({ text, para: k ? 1 : 0, worth: k === said.length - 1 ? PART.ask : PART.core })), voice ? VOICE_SENTENCES[v.length] : null, namesIn(f)).map((p) => p.text);
+  if (v.emoji) paras[paras.length - 1] += " 🙂";
+  out.push(...paras);
   let signoff: string = v.signoff === "none" ? "" : v.signoff;
   if (v.exclamations === "sometimes" && signoff === "Thanks,") signoff = "Thanks!";
   const name = v.name === "none" ? "" : v.name === "full" ? f.me.name : f.me.first;

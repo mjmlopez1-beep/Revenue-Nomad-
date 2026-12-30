@@ -3,6 +3,7 @@
 /** The small parts Warm paths' views share: a company's logo, a person's picture, one card, the search box and the drawing of a way in. */
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { coSay, factOf, plural, shortCo, wayStep, type W2Card, type W2Co, type W2Hit, type W2Way, type W2Who, type W2Zone } from "@/lib/paths/warm2Core";
+import { usePlace } from "../../../ui/place";
 import { CompanyLogo, companyInitials, coTint } from "../../../ui/shared";
 import { useAppMaybe } from "../../shell/pages";
 import { Ic } from "../icons";
@@ -72,7 +73,7 @@ export function CoCard({ card, lead, google, onAct, onCo }: { card: W2Card; lead
 
 /** One search box for people and companies. A company takes a name or a website, in any form. */
 export function Search({ onPerson, onCo, onNobody }: { onPerson: (id: string) => void; onCo: (id: string) => void; onNobody: (typed: string) => void }) {
-  const [q, setQ] = useState("");
+  const [q, setQ] = usePlace<string>("warm.search", "");
   const [hit, setHit] = useState<W2Hit | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [open, setOpen] = useState(false);

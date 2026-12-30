@@ -164,7 +164,7 @@ export function linesOf(diff: string, want: { way: "in"; url: string; line: stri
     else if (head) {
       file = head[2] === "/dev/null" ? from : head[2];
       // A file made, removed or renamed is more than a line.
-      if (head[2] !== from) strange(file, from === "/dev/null" ? "A new file" : head[2] === "/dev/null" ? "The whole file is gone" : `Renamed from ${from}`);
+      if (head[2] !== from) strange(file, from === "/dev/null" ? "A new file" : head[2] === "/dev/null" ? "This deletes the whole file" : `Renamed from ${from}`);
     } else if (/^(new file|deleted file|rename |copy |old mode|new mode|Binary|GIT binary)/.test(raw)) strange(file, raw);
   }
   if (less || plus) strange(file, "");

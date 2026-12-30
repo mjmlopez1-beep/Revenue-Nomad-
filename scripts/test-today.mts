@@ -203,8 +203,9 @@ async function firstSession(t: typeof import("../lib/table"), radar: typeof impo
   // The Crystal Ball button: Free after today's free one is the ordinary unlock, with Pro beside it, never only an upgrade.
   check("Trial and Pro: Open", JSON.stringify(m.crystalButton(me({ crystal: "all" }))) === JSON.stringify({ kind: "crystal", label: "Open", pro: false }));
   // Changed (owner, 2026-12-16): on Free only Today's first move opens free; any other company is its ordinary unlock.
-  check("Free with today's left: Open free · your first move", m.crystalButton(me({ crystal: "one" }))?.label === "Open free · your first move" && m.crystalButton(me({ crystal: "one" }))?.kind === "crystal");
+  check("Free with today's left: Open it free, Home's words", m.crystalButton(me({ crystal: "one" }))?.label === "Open it free" && m.crystalButton(me({ crystal: "one" }))?.kind === "crystal");
   check("Free: the first move opens free, another company is its ordinary unlock", m.crystalButton(me({ crystal: "one", freeMove: "c_a" }), undefined, "c_a")?.kind === "crystal" && m.crystalButton(me({ crystal: "one", freeMove: "c_a", credits: 25 }), undefined, "c_b")?.kind === "unlock");
+  check("Free, before the page knows today's free move: only move 1 says it opens free", m.firstMoveHere(me({ crystal: "one" }), 1) && !m.firstMoveHere(me({ crystal: "one" }), 2) && !m.firstMoveHere(me({ crystal: "one" })) && m.firstMoveHere(me({ crystal: "one", freeMove: "c_a" })) && m.firstMoveHere(me({ crystal: "all" })));
   const used = m.crystalButton(me({ crystal: "used", credits: 25 }));
   check("Free, today's used, credits in hand: Unlock · 3 credits, the ordinary unlock, with the Pro link", used?.kind === "unlock" && used.label === "Unlock · 3 credits" && used.pro && m.CRYSTAL_PRO_LINK === "Pro opens all of these free", used);
   const broke = m.crystalButton(me({ crystal: "used", credits: 1 }));
@@ -237,6 +238,7 @@ async function firstSession(t: typeof import("../lib/table"), radar: typeof impo
   check("the directory question waits on a first visit with nothing opened", !m.showMeDue(fresh, null));
   check("it comes after the first unlock", m.showMeDue({ ...fresh, companiesUnlocked: 1 }, null) && m.showMeDue({ ...fresh, unlocked: 1 }, null));
   check("or on the second visit", m.showMeDue(fresh, ago(DAY)));
+  check("never while the name is hidden: a yes would not show them", !m.showMeDue({ ...fresh, nameHidden: true, unlocked: 3 }, ago(DAY)));
   check("and never once answered", !m.showMeDue({ ...fresh, fractionals: false, unlocked: 3 }, ago(DAY)) && !m.showMeDue({ ...fresh, fractionals: true }, ago(DAY)));
 
   // Crystal Ball's ranges stay out of the way when all three count the same.

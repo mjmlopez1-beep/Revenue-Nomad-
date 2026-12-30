@@ -11,7 +11,7 @@ import { fitParts, icpIsBlank, nearIcp, type FitFacts } from "@/lib/idealClient"
 import {
   BUSINESS_MODELS, ENGAGEMENT_TYPES, FRACTIONAL_TYPES, FUNCTIONS, HIRE_REASONS, PRICING_MODELS, RELATIONSHIPS, RN_DEAL_SIZES, RN_EMPLOYEES, RN_INDUSTRIES,
   RN_MOTIONS, RN_REVENUE, RN_SALES_CYCLES, OWNERSHIP_TYPES, SOURCE_LABEL, type Entity,
-  REFERRAL_BONUS, INDUSTRY_GROUPS, industryWords, fieldDef, picksOf, PERSON_BUNDLE, PERSON_DETAILS, SEAT_BUNDLE, standardIndustries, standardList, COMPANY_PRICE, COMPANY_PRICE_SAY,
+  REFERRAL_BONUS, INDUSTRY_GROUPS, industryChipWords, industryWords, fieldDef, picksOf, PERSON_BUNDLE, PERSON_DETAILS, SEAT_BUNDLE, standardIndustries, standardList, COMPANY_PRICE, COMPANY_PRICE_SAY,
   isSharedHost, linkedinKey,
 } from "@/lib/tableFields";
 import { NOTHING_HERE } from "@/lib/priceWords";
@@ -41,7 +41,7 @@ export const TABS: { key: Tab; label: string; hint?: string }[] = [
   { key: "repeat", label: "Repeat hirers", hint: "Companies with 2 or more fractional hires on file, or hires in 2 or more functions. Open roles don't count as hires." },
   { key: "hiring", label: "Hiring now" },
   { key: "following", label: "Following" },
-  { key: "unlocked", label: "Unlocked" },
+  { key: "unlocked", label: "You opened" },
 ];
 export const SORTS: { key: SortKey; label: string }[] = [
   { key: "best", label: "Best fit for you" },
@@ -730,7 +730,7 @@ function postingWhy(e: EngagementRec, many: boolean): string {
   if (throughAnother(e.kind)) return `The ${it} on file here is for a role at another company.`;
   if (e.kind === "evergreen" || evergreenTitle(shown(e.cells.role))) return `The ${it} on file here is an open application, not a job.`;
   if (e.kind === "fulltime") return `The ${it} on file here is a full-time job.`;
-  if (e.kind === "project") return `The ${it} on file here is contract work, not a leadership seat.`;
+  if (e.kind === "project") return `The ${it} on file here is not a leader's role.`;
   if (postingOld(e.posted ?? e.opened, Date.now(), e.lastSeen)) return `The ${it} on file here is over ${OPEN_DAYS} days old.`;
   return `The ${it} on file here has not been confirmed as open.`;
 }
@@ -1449,33 +1449,43 @@ export function searchTest(q: string): Test | null {
 }
 
 /**
- * How well a row matches what was typed, best first: 0 its exact name (or website), 1 every word a
- * whole word of its name, 2 every word starts a word of its name, 3 its name contains them, 4 they
- * are elsewhere on the row (an industry, a title), 5 a near miss (a typo). Across companies, people
- * and seats alike, so the search box can put the best group first.
+ * How well a row matches what was typed, best first (owner, Dec 30, 2026): 0 its exact name (or website), 1 a company whose name
+ * starts with it, 2 every word starts a word of its name, 3 they start words elsewhere on the row (an industry, a title, someone
+ * there), 4 a near miss (a typo), 5 the middle of a word. Across companies, people and seats alike, so the search box can put the
+ * best group first: people start at 2, so a company named so comes before them.
  */
 export function matchTier(r: Row, q: string): number {
   return tierOf(r, searchToks(q));
 }
 function tierOf(r: Row, toks: Tok[]): number {
-  if (!toks.length) return 5;
-  if (toks.length === 1 && toks[0].t.startsWith("linkedin.com/")) return r.i.li === toks[0].t ? 0 : 5;
+  if (!toks.length) return 4;
+  if (toks.length === 1 && toks[0].t.startsWith("linkedin.com/")) return r.i.li === toks[0].t ? 0 : 4;
   const whole = toks.map((k) => k.t).join(" ");
   if (exactNames(r).some((n) => n === whole)) return 0;
   const label = labelOf(r);
-  if (toks.every((k) => wordIn(label, k.t) || (!!k.code && wordIn(label, k.code)))) return 1;
-  if (toks.every((k) => wordStartIn(label, k.t))) return 2;
-  if (toks.every((k) => tokIn(label, k))) return 3;
+  if (!r.p && !r.e && label.startsWith(whole)) return 1;
+  const starts = (h: string) => toks.every((k) => wordStartIn(h, k.t) || (!!k.code && wordIn(h, k.code)));
+  if (starts(label)) return 2;
   const h = hayOf(r);
-  if (toks.every((k) => tokIn(h, k))) return 4;
-  return 5;
+  if (starts(h)) return 3;
+  return toks.every((k) => tokIn(h, k)) ? 5 : 4;
+}
+/** The tier, and in it a whole word of the name before the start of one ("qast5" is Qast5 before Qast54). */
+const rankOf = (r: Row, toks: Tok[]): number => tierOf(r, toks) * 2 + (toks.every((k) => wordIn(labelOf(r), k.t) || (!!k.code && wordIn(labelOf(r), k.code))) ? 0 : 1);
+
+/** Three letters or fewer say nothing inside a word: the search box leaves out a row that has them nowhere else. */
+const SHORT = 3;
+export function insideOnly(r: Row, q: string): boolean {
+  const toks = searchToks(q).filter((k) => k.t.replace(/[^\p{L}\p{N}]/gu, "").length <= SHORT);
+  const h = hayOf(r);
+  return toks.some((k) => !wordStartIn(h, k.t) && !(k.code && wordIn(h, k.code)));
 }
 
 /** While searching, the best matches come first (matchTier); within a tier the order is kept. */
 export function rankByQuery(rows: Row[], q: string): Row[] {
   const toks = searchToks(q);
   if (!toks.length) return rows;
-  return rows.map((r, n) => ({ r, n, k: tierOf(r, toks) })).sort((a, b) => a.k - b.k || a.n - b.n).map((x) => x.r);
+  return rows.map((r, n) => ({ r, n, k: rankOf(r, toks) })).sort((a, b) => a.k - b.k || a.n - b.n).map((x) => x.r);
 }
 
 /* ---------- HQ by place ---------- */
@@ -1932,14 +1942,14 @@ export function activeChips(f: Filters): { id: string; label: string; clear: (f:
   const out: { id: string; label: string; clear: (f: Filters) => Filters }[] = [];
   if (hiredOn(f)) out.push({ id: "hired", label: hiredLabel(f), clear: (x) => ({ ...x, hiredFn: [], hiredWithin: 0 }) });
   for (const k of TOGGLES) if (f[k]) out.push({ id: k, label: TOGGLE_LABEL[k], clear: (x) => ({ ...x, [k]: false }) });
-  // A whole industry group picked reads as one chip ("Industry Software (all)") that clears all of it.
+  // A whole industry group picked reads as one chip ("Industry SaaS and other software") that clears all of it.
   // Sells to too: it is said in the same industries.
   const grouped = { industry: new Set<string>(), sellsTo: new Set<string>() };
   for (const k of ["industry", "sellsTo"] as const)
     for (const g of INDUSTRY_GROUPS)
       if (g.values.every((v) => f[k].includes(v))) {
         g.values.forEach((v) => grouped[k].add(v));
-        out.push({ id: `${k}:${g.label}`, label: `${LIST_LABEL[k]} ${g.label}`, clear: (x) => ({ ...x, [k]: x[k].filter((y) => !g.values.includes(y)) }) });
+        out.push({ id: `${k}:${g.label}`, label: `${LIST_LABEL[k]} ${industryChipWords(g.values)[0]}`, clear: (x) => ({ ...x, [k]: x[k].filter((y) => !g.values.includes(y)) }) });
       }
   for (const k of LISTS)
     for (const v of f[k])
@@ -1968,9 +1978,9 @@ export function filterChips(f: Filters): { id: string; label: string; title?: st
   const out: { id: string; label: string; title?: string; clear: (f: Filters) => Filters }[] = [];
   const dash = (v: string) => v.replace(/\u2013/g, " to ");
   const join = (vs: string[]) => vs.map(dash).join(" or ");
-  if (f.industry.length) out.push({ id: "industry", label: `Industry: ${industryWords(f.industry).join(", ")}`, clear: (x) => ({ ...x, industry: [] }) });
+  if (f.industry.length) out.push({ id: "industry", label: `Industry: ${industryChipWords(f.industry).join(", ")}`, clear: (x) => ({ ...x, industry: [] }) });
   // Its own chip: what a company is and who it sells to are two facts ("SaaS" and "Sells to: Health Care").
-  if (f.sellsTo.length) out.push({ id: "sellsTo", label: `Sells to: ${industryWords(f.sellsTo).join(", ")}`, clear: (x) => ({ ...x, sellsTo: [] }) });
+  if (f.sellsTo.length) out.push({ id: "sellsTo", label: `Sells to: ${industryChipWords(f.sellsTo).join(", ")}`, clear: (x) => ({ ...x, sellsTo: [] }) });
   if (f.revenue.length) {
     const asked = revenueAsked(f);
     const of = (fit: "match" | "possible") => RN_REVENUE.filter((v) => f.revenue.includes(v) && revenueFit(v, f.revenueMin, f.revenueMax) === fit).map(dash).join(", ") || "none";
@@ -2033,7 +2043,7 @@ export function* sortRowsFirst(rows: Row[], k: number, sort: SortKey, needsFirst
   if (!toks.length) return yield* firstOf(rows, k, by);
   // As rankByQuery: how well the name matches first, the sort inside that.
   const tier = new Map<Row, number>();
-  yield* each(rows, (r) => void tier.set(r, tierOf(r, toks)));
+  yield* each(rows, (r) => void tier.set(r, rankOf(r, toks)));
   return yield* firstOf(rows, k, (a, b) => tier.get(a)! - tier.get(b)! || by(a, b));
 }
 /** What sortRows compares two rows by (before the search's own order). */
@@ -2183,14 +2193,14 @@ const industryKey = (v: string) => v.trim().toLowerCase();
 export const icpEmpty = (icp: Icp | null | undefined) => icpIsBlank(icp);
 
 /**
- * Where the member's ideal client came from, as the words beside a list filtered by it say it: "from what you said when
- * you signed up" only when it was onboarding, "from your win at Northwind" when they said Yes to a client Merlin
+ * Where the member's ideal client came from, as the words beside a list filtered by it say it: "from your
+ * set-up" only when it was onboarding, "from your win at Northwind" when they said Yes to a client Merlin
  * noticed, "from what you set in Settings" when they changed it there. A profile from before this was kept: "from your profile".
  */
 export function icpSourceWords(me: Pick<Me, "icpSource">): string {
   const x = me.icpSource;
   if (!x) return "from your profile";
-  if (x.how === "signup") return "from what you said when you signed up";
+  if (x.how === "signup") return "from your set-up";
   if (x.how === "settings") return "from what you set in Settings";
   const at = x.name ? ` at ${x.name}` : "";
   return x.kind === "win" ? `from your win${at}` : x.kind === "case" ? `from your case${at}` : `from your work${at}`;

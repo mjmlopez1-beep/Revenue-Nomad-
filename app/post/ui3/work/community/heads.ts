@@ -13,7 +13,7 @@ export function fractionalsHead(x: { view: FxView | "connected"; doors: number; 
   if (!x.scoped || !x.rows) return "Meet other fractionals.";
   const one = x.rows === 1;
   const n = plural(x.rows, "fractional");
-  if (x.view === "same") return `${n} ${one ? "serves" : "serve"} the same clients as you.`;
+  if (x.view === "same") return `${n} ${one ? "works" : "work"} with your kind of company.`;
   if (x.view === "know") return `${n} ${one ? "is" : "are"} in your contacts.`;
   if (x.view === "passed") return `${n} referred you a company.`;
   return `${n} ${one ? "matches" : "match"} your search.`;

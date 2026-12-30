@@ -171,7 +171,7 @@ export interface ExamplePerson {
   title: string;
   seat: string;
   rel: string;
-  warm: "Strong" | "Good" | "Fading" | "Cold";
+  warm: "Strong" | "Good" | "Fading" | "In your contacts";
   why: string;
   last: string;
   lastKind: string;
@@ -181,7 +181,7 @@ export const EXAMPLE_PEOPLE: readonly Example<ExamplePerson>[] = [
   example({ name: "Riley Chen", title: "CEO", seat: "Had a Fractional VP Sales", rel: "Decision maker", warm: "Strong", why: "6 meetings since March", last: "2 weeks ago", lastKind: "Meeting" }),
   example({ name: "Morgan Diaz", title: "COO", seat: "Open role: Fractional CRO", rel: "Hiring for the seat", warm: "Good", why: "Emails both ways", last: "Last month", lastKind: "Email" }),
   example({ name: "Casey Holt", title: "Founder", seat: "Had a Fractional CMO", rel: "Decision maker", warm: "Fading", why: "1 meeting last year", last: "Oct 2025", lastKind: "Meeting" }),
-  example({ name: "Jamie Okoro", title: "VP Sales", seat: "No seat on file yet", rel: "", warm: "Cold", why: "A saved contact only", last: "None yet", lastKind: "" }),
+  example({ name: "Jamie Okoro", title: "VP Sales", seat: "No seat on file yet", rel: "", warm: "In your contacts", why: "A saved contact", last: "None yet", lastKind: "" }),
 ];
 
 /**

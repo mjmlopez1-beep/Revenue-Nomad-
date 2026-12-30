@@ -13,22 +13,25 @@
  *   ideal client   learned from those clients' facts on file (lib/idealClient.ts learnIcp), each
  *              value saying which client it came from, with defaults for the function where the
  *              clients say nothing;
- *   before     who is usually hired before them: from their own clients where the seats on file
- *              say so, else the data's order for their function (firstView.ts beforeOrder);
+ *   before     who is usually hired before them: the member's own answer, and nothing else. What
+ *              their clients or the data's order say (firstView.ts beforeOrder) is a suggestion:
+ *              shown, never picked for them and never saved as theirs;
  *   preview    how many companies match, and their first saved view.
  *
  * Nothing here saves anything. confirmPlan lists the actions "Looks right" sends, in order, each
  * one an action the app already has (foundSeats, claimSeat, add, notMine, savedView, profile), so
  * the claim rules stay the server's: a seat with someone else's unverified name waits for a check.
  *
- * A profile link is read on the device only, for the name in it: it is never opened, sent or kept.
+ * A profile link is read on the device only, for the name in it. Set-up also opens a Revenue Nomad one, once, while RN_PROFILE_LINK
+ * is on (lib/rnlink/pasted.ts), and what its page shows comes in here as roles.
  */
 import { hiringLine, leaderWords } from "@/lib/countRules";
 import type { SetupDraft } from "@/lib/setupDraft";
-import type { CompanyRec, EngagementRec, Icp, IcpKey, Me, OnboardDraft, SavedViewCriteria } from "@/lib/tableTypes";
+import type { CompanyRec, EngagementRec, Icp, IcpDropped, IcpKey, Me, OnboardDraft, SavedViewCriteria } from "@/lib/tableTypes";
+import { monthsOverlap } from "@/lib/rnlink/model";
 import { FUNCTIONS, functionOf } from "@/lib/tableFields";
-import { ICP_KEYS, ICP_WORDS, learnIcp, type ClientFacts } from "@/lib/idealClient";
-import { coFitFacts, icpEmpty, isLeaderHire, mySeats, namedFn, shown, type CoInfo } from "@/app/post/model";
+import { ICP_KEYS, ICP_WORDS, learnIcp, sourceWords, valueBy, type ClientFacts } from "@/lib/idealClient";
+import { coFitFacts, icpEmpty, isLeaderHire, mySeats, namedFn, shown, statedIcp, type CoInfo } from "@/app/post/model";
 import { BEFORE_MAX, beforeOrder, firstView, goalFor } from "./firstView";
 import { companyLabel, factsLine, idealCounts, likeListAction, likeStep, suggestIcp } from "./setupModel";
 import { realTitle, seatsAt } from "./suggest";
@@ -48,6 +51,14 @@ export interface RoleRow {
   end?: string;
   /** From a file in the member's Google Drive: it goes to their Money, and to no seat and no company other members see. */
   own?: true;
+  /** From the Revenue Nomad profile page they pasted (lib/rnlink/pasted.ts). It has the dates, and never says which work was fractional. */
+  page?: true;
+  /** From that page: the work is over, whether or not the page says when. */
+  past?: true;
+  /** From that page: the function, when the title names none. */
+  fn?: string;
+  /** From that page, for a test member the owner made: a company not on file, shown and never saved. */
+  only?: true;
 }
 
 const FRACTIONAL = /\bfractional\b|\bpart[\s-]time\b|\bf(cmo|cro|cfo|coo|cto|cpo)\b|\binterim\b|\badvis[eo]r\b|\badvisory\b|\bconsult(ant|ing)\b|\bfreelance\b|\bcontract(or)?\b/i;
@@ -64,6 +75,10 @@ export const coKey = (name: string) =>
     .replace(/&/g, " and ")
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
+
+/** What the page behind a pasted link answered, as roles for the review. */
+export const pageRoles = (clients: readonly { company: string; title: string; fn: string | null; start: string | null; end: string | null; current: boolean; companyId?: string; only?: true }[]): RoleRow[] =>
+  cleanRoles(clients.map((c) => ({ company: c.company, title: c.title, page: true, ...(c.companyId ? { companyId: c.companyId } : {}), ...(c.fn ? { fn: c.fn } : {}), ...(c.start ? { start: c.start } : {}), ...(c.end ? { end: c.end } : {}), ...(c.current ? {} : { past: true }), ...(c.only ? { only: true } : {}) })));
 
 /** A name as two spellings of it compare: lower case, letters only, in words. */
 const nameWords = (v: string) =>
@@ -87,6 +102,8 @@ export function linkName(link: string | null | undefined): string[] | null {
   try {
     slug = decodeURIComponent(slug);
   } catch {}
+  // An id names nobody.
+  if (/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(slug)) return null;
   const words = nameWords(slug.replace(/[._]/g, "-").replace(/-[a-z]*\d[a-z0-9]*$/i, ""));
   return words.length ? words : null;
 }
@@ -210,7 +227,7 @@ export function cleanRoles(raw: unknown): RoleRow[] {
     const key = `${companyId ? `id:${companyId}` : coKey(company)}|${title.toLowerCase()}|${start ?? ""}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    out.push({ company, title, ...(companyId ? { companyId } : {}), ...(website ? { website } : {}), ...(start ? { start } : {}), ...(end ? { end } : {}), ...(o.own === true ? { own: true as const } : {}) });
+    out.push({ company, title, ...(companyId ? { companyId } : {}), ...(website ? { website } : {}), ...(start ? { start } : {}), ...(end ? { end } : {}), ...(o.own === true ? { own: true as const } : {}), ...(o.page === true ? { page: true as const, ...(o.past === true || end ? { past: true as const } : {}), ...(typeof o.fn === "string" && FUNCTIONS.includes(o.fn) ? { fn: o.fn } : {}), ...(o.only === true && !companyId ? { only: true as const } : {}) } : {}) });
     if (out.length >= 40) break;
   }
   return out;
@@ -244,6 +261,10 @@ export interface ClientPick {
   mayWait: boolean;
   /** RoleRow.own: kept in Money only. */
   own?: true;
+  /** RoleRow.page: it says nothing of the kind of work. */
+  page?: true;
+  /** RoleRow.only: shown, never saved. */
+  only?: true;
   /** Ticked to start. */
   pre: boolean;
   /**
@@ -275,7 +296,7 @@ export interface AuditInput {
   /** The member's own country (their browser's), or the quick path's answer. "" is Anywhere. */
   country?: string | null;
   /** A draft from the member's own AI app (lib/setupDraft.ts): its ideal client leads, said as "From your chats". */
-  drafted?: Pick<SetupDraft, "icp" | "clientCount" | "looking"> | null;
+  drafted?: (Pick<SetupDraft, "icp" | "clientCount" | "looking"> & { before?: string[] }) | null;
   /** The title the member gave (Answer the questions myself, Ask Claude or ChatGPT): the one saved. */
   title?: string | null;
   /**
@@ -285,12 +306,17 @@ export interface AuditInput {
   stated?: boolean;
   /** Beside a drafted value on the review: "From your chats" (Connect Claude or ChatGPT), "You chose" (by hand). */
   draftWhy?: string;
+  /** What a pasted answer answered (lib/icpPaste.ts PasteField). A value of any other question is the member's own, saved before or picked now. */
+  answered?: readonly string[];
 }
 /** What the member changed on the review: clients ticked or not, values taken off, the function, who comes before. */
 export interface AuditPicks {
   sel?: Record<string, boolean>;
   chipsOff?: string[];
+  /** Who comes before, as the member picked it ([] is Not sure). Null or left out: they haven't said here. */
   before?: string[] | null;
+  /** The drafted preferences they took off: "clientCount", "looking". */
+  prefsOff?: string[];
 }
 
 export interface Proposal {
@@ -300,7 +326,11 @@ export interface Proposal {
   title: string;
   clients: ClientPick[];
   chips: IcpChip[];
-  before: { picks: string[]; why: string };
+  /**
+   * `picks`: the member's own answer. `answered`: they gave one (no picks: Not sure), so it is saved. `suggested`: what Merlin
+   * would guess, for the page to offer and the first view to start from. `why`: where the picks, or the guess, come from.
+   */
+  before: { picks: string[]; answered: boolean; suggested: string[]; why: string };
   /** The link's name is the member's own (null: no link). False: the seats found by name start unticked. */
   linkOk: boolean | null;
   /** Nothing is on file for them and their file named no role: the three questions. */
@@ -321,10 +351,20 @@ export function whenWords(c: Pick<ClientPick, "start" | "end" | "current">, mont
   return b ? `Ended ${b}` : "";
 }
 
+/** Under a client's name: the role as it was given, then when. A client typed by name alone is only that: their function is said once, under You. */
+export const clientLine = (c: Pick<ClientPick, "role" | "start" | "end" | "current" | "kind" | "own" | "facts">, month?: (iso: string) => string): string =>
+  [c.role || ((c.kind === "add" || c.kind === "claim") && !c.own ? (c.current ? "Current client" : "Past client") : ""), whenWords(c, month)].filter(Boolean).join(" · ") || c.facts;
+
+/** YYYY-MM, or null: a year alone or "Ongoing" is no month to compare. */
+const ym = (v: string | null | undefined) => (v && /^\d{4}-\d{2}$/.test(v) ? v : null);
+const nowYm = () => new Date().toISOString().slice(0, 7);
 function infoOfSeat(infos: CoInfo[], seatId: string): { i: CoInfo; e: EngagementRec } | null {
   for (const i of infos) for (const e of i.engs) if (e.id === seatId) return { i, e };
   return null;
 }
+
+/** The parts of an ideal client every form of the questions asks for (AskApp.tsx IdealForm). */
+const ASKED: readonly IcpKey[] = ["industries", "employees", "countries"];
 
 /** The clients Merlin proposes, before the member changes anything. */
 function clientsOf(infos: CoInfo[], me: Me, a: AuditInput, fn: string | null, linkOk: boolean | null): ClientPick[] {
@@ -373,18 +413,31 @@ function clientsOf(infos: CoInfo[], me: Me, a: AuditInput, fn: string | null, li
   for (const i of infos) if (!i.c.hidden && i.c.name && i.domain) byHost.set(i.domain.toLowerCase().replace(/^www\./, ""), i.c);
   const seen = new Set<string>();
   for (const r of a.roles ?? []) {
-    const k = r.companyId ? `id:${r.companyId}` : coKey(r.company);
+    const co = r.companyId ? `id:${r.companyId}` : coKey(r.company);
+    // A page can say two times apart at one client: each is its own row.
+    const k = co && r.page && seen.has(co) ? `${co}:${r.start ?? r.end ?? ""}` : co;
     if (!k || seen.has(k)) continue;
     seen.add(k);
     const c = (r.companyId ? infoById.get(r.companyId)?.c : undefined) ?? byName.get(coKey(r.company)) ?? (r.website ? byHost.get(r.website) : undefined) ?? null;
-    if (c ? atCo.has(c.id) : (!!r.companyId && atCo.has(r.companyId)) || waitingNames.has(coKey(r.company))) continue;
-    const rfn = functionOf(r.title) ?? fn;
-    const at = c ? seatsAt(c, namedFn(rfn)).claim.find((e) => !e.yours) ?? null : null;
+    const coId = c?.id ?? r.companyId;
+    if (waitingNames.has(coKey(r.company)) && (r.page || !c)) continue;
+    if (coId && atCo.has(coId)) {
+      if (!r.page) continue;
+      // Already theirs, or found under their name: the same client in the same months, as RnSheet has it. Another time there is another seat.
+      const there = out.filter((x) => (x.kind === "yours" || x.kind === "found") && x.companyId === coId);
+      if (there.some((x) => x.checking || monthsOverlap({ start: ym(x.start), end: ym(x.end) }, { start: ym(r.start), end: ym(r.end) ?? (r.past ? ym(r.start) : null) }, nowYm()))) continue;
+    }
+    const rfn = functionOf(r.title) ?? r.fn ?? fn;
+    const at = c
+      ? (seatsAt(c, namedFn(rfn)).claim.find(
+          (e) => !e.yours && !out.some((x) => x.seatId === e.id) && (!r.page || monthsOverlap({ start: ym(shown(e.cells.start)), end: ym(shown(e.cells.end)) }, { start: ym(r.start), end: ym(r.end) ?? (r.past ? ym(r.start) : null) }, nowYm())),
+        ) ?? null)
+      : null;
     const info = c ? infoById.get(c.id) ?? null : null;
     // A past client from the quick path (a name, no title) is a seat that ended: the member fills in when on Your seats.
     // A role from their file with no end is still going.
-    const current = !r.end && !!r.title;
-    const base = { company: c && !c.hidden ? c.name : r.company || (info ? companyLabel(info) : "A company on Merlin"), companyId: c?.id ?? r.companyId ?? null, website: c ? null : r.website ?? null, role: r.title, fn: rfn, start: r.start ?? null, end: r.end ?? null, current, facts: info ? factsLine(info) : "", pre: !r.title || readsAsClientWork(r.title) || !(a.roles ?? []).some((x) => readsAsClientWork(x.title)) };
+    const current = !r.end && (r.page ? !r.past : !!r.title);
+    const base = { company: c && !c.hidden ? c.name : r.company || (info ? companyLabel(info) : "A company on Merlin"), companyId: c?.id ?? r.companyId ?? null, website: c ? null : r.website ?? null, role: r.title, fn: rfn, start: r.start ?? null, end: r.end ?? null, current, facts: info ? factsLine(info) : "", ...(r.page ? { page: true as const } : {}), ...(r.only && !c ? { only: true as const } : {}), pre: !r.title || !!r.page || readsAsClientWork(r.title) || !(a.roles ?? []).some((x) => readsAsClientWork(x.title)) };
     if (r.own) {
       out.push({ ...base, key: `a:${k}`, kind: "add", seatId: null, mayWait: false, own: true, note: "" });
     } else if (at) {
@@ -394,10 +447,9 @@ function clientsOf(infos: CoInfo[], me: Me, a: AuditInput, fn: string | null, li
       // Another member holds an active seat there in the same function: the member's seat waits for them to confirm it (the server's add says so too).
       const nfn = namedFn(rfn);
       const held = !!c && !!nfn && c.engagements.some((e) => !e.yours && !e.claimable && shown(e.cells.function) === nfn && shown(e.cells.status) === "Active" && !!shown(e.cells.operator));
-      const ended = current ? "" : " Add the month it ended on Your seats.";
       out.push({
         ...base, key: `a:${k}`, kind: "add", seatId: null, mayWait: held,
-        note: held ? HELD_BY_OTHER_WORDS : c ? `This adds your past seat.${ended}` : `This adds the company and your past seat.${ended}`,
+        note: base.only ? TEST_ONLY_WORDS : held ? HELD_BY_OTHER_WORDS : [c || r.companyId ? "" : "New to Merlin.", current || r.end ? "" : `Add ${r.start ? "the end date" : "its dates"} later, on Your seats.`].filter(Boolean).join(" "),
       });
     }
   }
@@ -451,7 +503,7 @@ export function auditProposal(infos: CoInfo[], me: Me, a: AuditInput = {}, p: Au
   const linkOk = linkAgrees(a.link, me.name);
   const mine = mySeats(infos, me);
   const waits = (me.claimed ?? []).filter((x) => x.checking);
-  const titles = [...mine.map((s) => shown(s.e.cells.role) ?? ""), ...waits.map((x) => x.role ?? ""), ...(me.foundSeats ?? []).map((f) => f.role ?? ""), ...(a.roles ?? []).filter((r) => readsAsClientWork(r.title)).map((r) => r.title), realTitle(me.title)].filter(Boolean);
+  const titles = [...mine.map((s) => shown(s.e.cells.role) ?? ""), ...waits.map((x) => x.role ?? ""), ...(me.foundSeats ?? []).map((f) => f.role ?? ""), ...(a.roles ?? []).filter((r) => r.page || readsAsClientWork(r.title)).map((r) => r.title), realTitle(me.title)].filter(Boolean);
   const fnsOnFile = [...mine.map((s) => shown(s.e.cells.function)), ...waits.map((x) => x.fn), ...(me.foundSeats ?? []).map((f) => f.fn)].filter((f): f is string => !!f && FUNCTIONS.includes(f) && f !== "Other");
   const picked = a.fn && FUNCTIONS.includes(a.fn) ? a.fn : null;
   const had = me.function && FUNCTIONS.includes(me.function) ? me.function : null;
@@ -473,13 +525,20 @@ export function auditProposal(infos: CoInfo[], me: Me, a: AuditInput = {}, p: Au
     const rec = c.companyId ? byId.get(c.companyId)?.c ?? named.get(c.companyId) ?? null : null;
     if (rec) facts.push({ companyId: rec.id, name: c.company, current: c.current, start: c.start, end: c.end, facts: coFitFacts(rec) });
   }
-  const learned = learnIcp(facts);
+  // What they already chose (Settings, after a Not now) stays theirs: shown as chosen, and nothing is guessed on top of it.
+  const chose = statedIcp(me);
+  const own = !icpEmpty(chose) ? chose : null;
+  const learned = own ? {} : learnIcp(facts);
   const chips: IcpChip[] = [];
-  // What the member's own AI app drafted comes first: they check it here like any other value.
-  for (const k of ICP_KEYS) for (const v of a.drafted?.icp?.[k] ?? []) if (!chips.some((c) => c.k === k && c.v.toLowerCase() === v.toLowerCase())) chips.push({ k, v, from: [], why: a.draftWhy ?? DRAFT_WHY });
+  // Answering the questions again replaces those answers. A part the questions don't ask about stays.
+  for (const k of ICP_KEYS) if (!a.stated || (!ASKED.includes(k) && !a.drafted?.icp?.[k]?.length)) for (const v of own?.[k] ?? []) chips.push({ k, v, from: [], why: sourceWords(true, undefined, valueBy(me.ideal?.guessed, k, v)) });
+  const saved = (k: IcpKey, v: string) => own?.[k]?.some((x) => x.toLowerCase() === v.toLowerCase());
+  const whyOf = (k: IcpKey, v: string) => (!a.answered || a.answered.includes(k) ? a.draftWhy ?? DRAFT_WHY : saved(k, v) ? sourceWords(true, undefined, valueBy(me.ideal?.guessed, k, v)) : sourceWords(true, undefined, "chosen"));
+  // What the member's own AI app drafted comes next: they check it here like any other value.
+  for (const k of ICP_KEYS) if (a.stated || !own?.[k]?.length) for (const v of a.drafted?.icp?.[k] ?? []) if (!chips.some((c) => c.k === k && c.v.toLowerCase() === v.toLowerCase())) chips.push({ k, v, from: [], why: whyOf(k, v) });
   for (const k of ICP_KEYS) for (const v of (learned[k] ?? []).slice(0, k === "industries" || k === "sellsTo" || k === "countries" ? 4 : 3)) if (!chips.some((c) => c.k === k && c.v.toLowerCase() === v.v.toLowerCase())) chips.push({ k, v: v.v, from: v.from, why: fromWords(v.from) });
   // Defaults where the clients say nothing: the country, and the industries and sizes that most often hire the function.
-  const has = (k: IcpKey) => a.stated || chips.some((c) => c.k === k);
+  const has = (k: IcpKey) => a.stated || !!own || chips.some((c) => c.k === k);
   if (!has("countries") && a.country) chips.push({ k: "countries", v: a.country, from: [], why: "Your country" });
   if (!has("industries") && fn) {
     const s = suggestIcp(infos, me, fn, { industries: [], employees: [], revenue: [], countries: [] });
@@ -495,15 +554,29 @@ export function auditProposal(infos: CoInfo[], me: Me, a: AuditInput = {}, p: Au
   const ord = beforeOrder(infos, fn);
   const mineBefore = beforeAtClients(infos, on, fn);
   const auto = [...new Set([...mineBefore.fns, ...ord.suggested])].filter((f) => f !== fn).slice(0, BEFORE_MAX);
+  // The member's own answer, less the function they sell now (their only pick was that one: not answered). Never Merlin's guess.
+  const said = p.before ?? me.before ?? (a.drafted?.before?.length ? a.drafted.before : null);
+  const picks = (said ?? []).filter((f) => f !== fn);
+  const answered = !!said && (picks.length > 0 || !said.length);
   const before = {
-    picks: p.before ?? (fn ? auto : []),
-    why: p.before ? "You chose" : mineBefore.fns.length ? `${fromWords(mineBefore.from)}: hired there before you` : ord.fromData.length ? "From the hires on file" : fn ? `The usual order for fractional ${namedFn(fn) ?? "leaders"}` : "",
+    picks,
+    answered,
+    suggested: fn ? auto : [],
+    why: answered ? (p.before || me.before ? "You chose" : DRAFT_WHY) : mineBefore.fns.length ? `${fromWords(mineBefore.from)}: hired there before you` : ord.fromData.length ? "From the hires on file" : fn ? `The usual order for fractional ${namedFn(fn) ?? "leaders"}` : "",
   };
   const prefs: Proposal["prefs"] = {};
-  if (a.drafted?.clientCount) prefs.clientCount = a.drafted.clientCount;
-  if (typeof a.drafted?.looking === "boolean") prefs.looking = a.drafted.looking;
+  // What the member already answered themselves is never replaced by a draft.
+  const prefOff = new Set(p.prefsOff ?? []);
+  if (a.drafted?.clientCount && !me.clientCount && !prefOff.has("clientCount")) prefs.clientCount = a.drafted.clientCount;
+  if (typeof a.drafted?.looking === "boolean" && typeof me.looking !== "boolean" && !prefOff.has("looking")) prefs.looking = a.drafted.looking;
   return { fn, fnFrom, title, clients, chips: kept, before, linkOk, empty: !clients.length, prefs };
 }
+
+/** A drafted preference as the review shows it: "3 clients now", "Looking for a new client". */
+export const prefWords = (p: Proposal["prefs"]): { k: "clientCount" | "looking"; t: string }[] => [
+  ...(p.clientCount ? [{ k: "clientCount" as const, t: p.clientCount === "0" ? "No clients now" : `${p.clientCount} ${p.clientCount === "1" ? "client" : "clients"} now` }] : []),
+  ...(typeof p.looking === "boolean" ? [{ k: "looking" as const, t: p.looking ? "Looking for a new client" : "Not looking for a new client" }] : []),
+];
 
 /** The ideal client the chips spell: what fit and the first view read. Null when there are none. */
 export function icpOfChips(chips: IcpChip[]): Icp | null {
@@ -561,7 +634,7 @@ export const icpParts = (icp: Icp | null) => (icp ? [icp.industries, icp.employe
 /** What the member gets when they confirm: the counts on the review. All from the table on the page. */
 export function auditPreview(infos: CoInfo[], me: Me, pr: Proposal, p: AuditPicks = {}): AuditPreview {
   const icp = icpOfChips(pr.chips);
-  const suggested = beforeOrder(infos, pr.fn).suggested;
+  const { suggested } = pr.before;
   const c = idealCounts(infos, me, { fn: pr.fn, icp, before: pr.before.picks, suggested });
   const fv = infos.length ? firstView(infos, me, { fn: pr.fn, icp, before: pr.before.picks, suggested }) : null;
   const seeds = [...new Set(pr.clients.filter((x) => clientOn(x, p) && x.companyId).map((x) => x.companyId!))];
@@ -572,7 +645,7 @@ export function auditPreview(infos: CoInfo[], me: Me, pr: Proposal, p: AuditPick
 /* ---------- "Looks right": what is sent, in order ---------- */
 
 export type PlanAction =
-  | { type: "foundSeats"; answer: "mine" | "notMine"; skip?: string[] }
+  | { type: "foundSeats"; answer: "mine" | "notMine"; skip?: string[]; seen: string[] }
   | { type: "notMine"; engagementId: string }
   | { type: "claimSeat"; engagementId: string }
   | { type: "add"; company: string; companyId?: string; website?: string; newEngagement: true; engagementFields: Record<string, string>; operatorMemberId: "me" }
@@ -587,7 +660,7 @@ export interface ConfirmPlan {
   /** The first saved view, saved before the profile so the table opens on it. */
   firstView: PlanAction | null;
   /** The profile, which ends onboarding and starts the trial: sent last, with the first view's id. */
-  profile: (firstViewId: string | null) => { type: "profile"; function?: string; goal?: string; title?: string; icp: Icp | null; before?: string[]; firstView?: string; clientCount?: string; looking?: boolean };
+  profile: (firstViewId: string | null) => { type: "profile"; function?: string; goal?: string; title?: string; icp: Icp | null; guessed?: IcpDropped; before?: string[]; firstView?: string; clientCount?: string; looking?: boolean };
 }
 
 /**
@@ -601,14 +674,15 @@ export function confirmPlan(infos: CoInfo[], me: Me, pr: Proposal, p: AuditPicks
   const found = pr.clients.filter((c) => c.kind === "found");
   if (found.length) {
     const yes = found.filter((c) => clientOn(c, p));
-    seats.push(yes.length ? { type: "foundSeats", answer: "mine", skip: found.filter((c) => !clientOn(c, p)).map((c) => c.seatId!) } : { type: "foundSeats", answer: "notMine" });
+    const seen = found.map((c) => c.seatId!);
+    seats.push(yes.length ? { type: "foundSeats", answer: "mine", skip: found.filter((c) => !clientOn(c, p)).map((c) => c.seatId!), seen } : { type: "foundSeats", answer: "notMine", seen });
   }
   for (const c of pr.clients) {
     const on = clientOn(c, p);
     if (c.kind === "yours" && !on && !c.checking) seats.push({ type: "notMine", engagementId: c.seatId! });
     if (c.kind === "claim" && on) seats.push({ type: "claimSeat", engagementId: c.seatId! });
     // A client from their Google Drive is theirs alone: Money keeps it, and nothing of it goes where another member could see it.
-    if (c.kind === "add" && on && !c.own) {
+    if (c.kind === "add" && on && !c.own && !c.only) {
       const fields: Record<string, string> = { status: c.current ? "Active" : "Ended", ...(c.fn && FUNCTIONS.includes(c.fn) ? { function: c.fn } : {}), ...(c.role ? { role: c.role } : {}), operator: me.name.trim() };
       if (c.start && /^\d{4}-\d{2}$/.test(c.start)) fields.start = c.start;
       if (!c.current && c.end && /^\d{4}-\d{2}$/.test(c.end)) fields.end = c.end;
@@ -616,31 +690,45 @@ export function confirmPlan(infos: CoInfo[], me: Me, pr: Proposal, p: AuditPicks
     }
   }
   const icp = icpOfChips(pr.chips);
-  const suggested = beforeOrder(infos, pr.fn).suggested;
+  const { suggested } = pr.before;
   const seeds = [...new Set(pr.clients.filter((x) => clientOn(x, p) && x.companyId).map((x) => x.companyId!))];
   const like = likeStep(infos, me, seeds, [], icp);
   const fv = infos.length && pr.fn ? firstView(infos, me, { fn: pr.fn, icp, before: pr.before.picks, suggested }) : null;
   return {
     seats,
     like: like.empty || !like.ranked.length ? null : likeListAction(like.tokens, true),
-    firstView: fv ? { type: "savedView", op: "save", name: fv.name, place: fv.place, criteria: fv.criteria, email: true } : null,
+    firstView: fv ? { type: "savedView", op: "save", name: fv.name, place: fv.place, criteria: fv.criteria, email: false } : null,
     profile: (firstViewId) => ({
       type: "profile",
       ...(pr.fn ? { function: pr.fn, goal: goalFor(pr.fn) } : {}),
       // The title set-up showed them ("Fractional Sales" when none was on file) is the one saved, so Your profile opens with it.
       ...(shownTitle(pr) && !realTitle(me.title) ? { title: shownTitle(pr) } : pr.title && pr.title !== realTitle(me.title) ? { title: pr.title } : {}),
       icp,
-      ...(pr.fn ? { before: pr.before.picks.slice(0, BEFORE_MAX) } : {}),
+      ...(pr.chips.some((c) => c.why === UNKNOWN_WHY) ? {} : { guessed: guessedOf(pr.chips) }),
+      // Their own answer only. Not answered: nothing is sent, so Merlin never holds a guess as theirs.
+      ...(pr.fn && pr.before.answered ? { before: pr.before.picks.slice(0, BEFORE_MAX) } : {}),
       ...(firstViewId ? { firstView: firstViewId } : {}),
       ...pr.prefs,
     }),
   };
 }
 
+/** Beside a value saved before Merlin kept who chose it. */
+const UNKNOWN_WHY = sourceWords(true, undefined, null);
+/** The values on the review that Merlin suggested: neither chosen by the member nor from their chats. Settings says so later. */
+export function guessedOf(chips: readonly IcpChip[]): IcpDropped {
+  const out: IcpDropped = {};
+  for (const c of chips) if (c.why !== "You chose" && c.why !== DRAFT_WHY && c.why !== ANSWER_WHY) (out[c.k] ??= []).push(c.v);
+  return out;
+}
+
 /** The title set-up shows the member: theirs on file, else "Fractional <their function>". */
 export const shownTitle = (pr: { title: string; fn: string | null }): string => pr.title || (pr.fn ? `Fractional ${namedFn(pr.fn) ?? pr.fn}` : "");
 
 /* ---------- the three questions, when nothing is on file ---------- */
+
+/** Under a company a test account is shown from the page it pasted, and Merlin does not have. */
+export const TEST_ONLY_WORDS = "A test account doesn't add new companies.";
 
 /** A client where another member holds an active seat in the same function (lib/table.ts HELD_BY_OTHER says the same). */
 export const HELD_BY_OTHER_WORDS = "Someone else holds this seat. Merlin will ask them to confirm.";
@@ -649,6 +737,8 @@ export const HELD_BY_OTHER_WORDS = "Someone else holds this seat. Merlin will as
 export const QUICK_CLIENTS = 3;
 /** Beside a value the member's own AI app drafted. */
 export const DRAFT_WHY = "From your chats";
+/** Beside a value from the answer they pasted. */
+export const ANSWER_WHY = "From your answer";
 /** A typed client that reads as a website ("larkspur.example", "https://…"): found by its site, never added under it. */
 export const looksLikeSite = (v: string) => /^(https?:\/\/)?([a-z0-9-]+\.)+[a-z]{2,}(\/.*)?$/i.test(v.trim());
 /** The quick path's answers as the audit reads them: up to three clients by name (a website is swapped for the company's name once it is found). */

@@ -64,9 +64,18 @@ export function dayUpTo(raw: string | null | undefined, to: number): number | nu
   return all.length === 1 ? all[0] : (all.filter((at) => at <= startOf(to)).pop() ?? null);
 }
 
-/** Work can start a little before the paper is signed. An engagement's start with no year is the first such day after this long before. */
+/** A start with no year is this year's or next year's only while one of them is near: up to this long behind, or this long ahead. */
 export const START_BACK = 60 * DAY;
-/** An engagement's start, signed or written at `at`. */
-export const startDay = (raw: string | null | undefined, at: number): number | null => dayFrom(raw, at - START_BACK);
+export const START_AHEAD = 180 * DAY;
+/**
+ * The start of an engagement written about on `at`, with nothing else to tell its year by: just past (work can begin before the
+ * paper), or coming up. Null in between: nobody can say which year is meant, so Merlin doesn't.
+ */
+export function startDay(raw: string | null | undefined, at: number): number | null {
+  const [last, next] = [dayUpTo(raw, at), dayFrom(raw, at)];
+  if (last === next) return last;
+  if (last !== null && startOf(at) - last <= START_BACK) return last;
+  return next !== null && next - startOf(at) <= START_AHEAD ? next : null;
+}
 /** A day that has been, as told at `now`. In the east it is tomorrow already while it is still today in UTC. */
 export const pastDay = (raw: string | null | undefined, now: number): number | null => dayUpTo(raw, now + DAY / 2);

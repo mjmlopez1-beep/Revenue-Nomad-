@@ -53,6 +53,8 @@ import type { Uncleared } from "../scan/clearedOnFile";
 import { leftOutNow, memberView } from "./view";
 import { calledDecider, sizeOnFile } from "../decidesTitle";
 import { tidyLine } from "../matchRules";
+import { roleLevel } from "../seniority";
+import { byWork, roleLabel, workOfRec } from "../roleWork";
 import { waysIn } from "./ways";
 import { draftCaseIds, noteDraftedFor } from "../evidence/store";
 import { COMPANY_IN_THE_APP, IN_THE_APP, lockSay } from "./apps";
@@ -81,7 +83,7 @@ export function prepQuestions(i: CoInfo, fn: string | null): string[] {
     const what = shown(ended.cells.role) ?? (shown(ended.cells.function) ? `fractional ${shown(ended.cells.function)} seat` : "fractional seat");
     out.push(`Your ${what} ended${shown(ended.cells.end) && shown(ended.cells.end) !== "Ongoing" ? ` in ${shown(ended.cells.end)}` : ""}. What worked, and what would you want done differently this time?`);
   }
-  const open = i.engs.find(isHiringRole) ?? i.engs.find(isDemandRole);
+  const open = byWork(i.engs.filter(isHiringRole))[0] ?? byWork(i.engs.filter(isDemandRole))[0];
   if (open) {
     const title = shown(open.cells.role) ? `${shown(open.cells.role)} role` : shown(open.cells.function) ? `${shown(open.cells.function)} role` : "role";
     const whom = forWhom(open.kind);
@@ -143,7 +145,7 @@ export async function prepMeeting(ctx: T.Ctx, a: { company?: string }): Promise<
     ...T.readOut(i, mv),
     ...(co.funding ? { funding: co.funding, last_raise: co.last_raise } : {}),
     seat_history: ((co.seats as T.ToolOut[]) ?? []).filter((s) => !s.open_role),
-    open_roles: i.engs.filter(isDemandRole).map((e) => T.roleOut(i, e, mv)),
+    open_roles: byWork(i.engs.filter(isDemandRole)).map((e) => T.roleOut(i, e, mv)),
     people: co.people ?? [],
     ways_in: ways ?? { warm_paths: co.warm_paths },
     your_pipeline: deals.length ? deals : "Not in the member's pipeline yet.",
@@ -194,7 +196,7 @@ export async function findClients(ctx: T.Ctx, a: FindArgs): Promise<T.ToolOut> {
   const own = await memberOwnPubIds(ctx.member.id).catch(() => new Set<string>());
   for (const c of me.clients ?? []) own.add(c.id);
   for (const i of mv.infos) if (i.engs.some((e) => e.yours)) own.add(i.c.id);
-  // 1. Hiring now in the member's function (open roles, the last 60 days, newest first). One per company: openRoles
+  // 1. Hiring now in the member's function (open leaders' roles, the last 60 days, fractional first, then newest). One per company: openRoles
   // already lists one per company and role, and leaves full-time jobs out.
   // A sentence in query ("agencies doing $4M to $10M") narrows by what it names, as the app's search bar reads it.
   const read = T.queryFilters(a.query, fn);
@@ -204,9 +206,11 @@ export async function findClients(ctx: T.Ctx, a: FindArgs): Promise<T.ToolOut> {
     for (const { i, e } of roles) {
       // A listing through an intermediary is filed under the poster, never the client: no company hiring (lib/oppKind.ts companyHiring).
       if (!companyHiring(e.kind)) continue;
+      // A role under a leader is no reason to call on a company (lib/seniority.ts).
+      if (roleLevel(shown(e.cells.role), shown(e.cells.type)) === "support") continue;
       if (own.has(i.c.id) || picked.has(i.c.id) || (a.query && !read && !`${i.c.name} ${factsLine(i)}`.toLowerCase().includes(String(a.query).toLowerCase()))) continue;
       const title = shown(e.cells.role) ?? `${fn} role`;
-      picked.set(i.c.id, { i, bucket: "Hiring now in your function", role: T.roleOut(i, e, mv), reason: `Open ${title}${e.openedAt || e.opened ? ` listed ${day(e.openedAt ?? e.opened)}` : ""}. ${T.fitWhy(i)}` });
+      picked.set(i.c.id, { i, bucket: "Hiring now in your function", role: T.roleOut(i, e, mv), reason: `${roleLabel(title, workOfRec(e))}: ${title}${e.openedAt || e.opened ? ` listed ${day(e.openedAt ?? e.opened)}` : ""}. ${T.fitWhy(i)}` });
     }
   }
   // 2. Hired fractionals in other functions, none in the member's yet (the usual next hire), best fit first: at companies the
@@ -311,7 +315,7 @@ export async function draftOutreach(ctx: T.Ctx, a: { person_id?: string; company
   const nameCell = p?.cells.name;
   const full = nameCell?.s === "value" ? nameCell.v : bySeat ? (shown(bySeat.e.cells.operator) ?? null) : null;
   const myFull = me.name;
-  const open = i.engs.find(isHiringRole) ?? i.engs.find(isDemandRole);
+  const open = byWork(i.engs.filter(isHiringRole))[0] ?? byWork(i.engs.filter(isDemandRole))[0];
   const fn = me.function;
   // Someone in the member's own network (their LinkedIn connections or contacts file, matched to this record): the one warm
   // note the app drafts to them (lib/moveNote.ts, lib/warmNote.ts), from facts on file only. Never someone from their Google
@@ -471,7 +475,7 @@ export async function weeklyChanges(ctx: T.Ctx): Promise<T.ToolOut> {
         company_id: i.c.id,
         company: nameOf(i),
         ...(i.c.hidden ? { about: i.teaser || factsLine(i) } : {}),
-        what: `${opened ? "New open role" : "Role closed"}${forWhom(e.kind) ? ` for ${forWhom(e.kind)}` : ""}: ${shown(e.cells.role) ?? shown(e.cells.function) ?? "a fractional role"}`,
+        what: `${opened ? roleLabel(shown(e.cells.role), workOfRec(e), true) : "Role closed"}${forWhom(e.kind) ? ` for ${forWhom(e.kind)}` : ""}: ${shown(e.cells.role) ?? shown(e.cells.function) ?? "a fractional role"}`,
         from: followed ? "A company you follow" : `Your saved search ${lists.slice(0, 2).join(", ")}`,
       });
     }

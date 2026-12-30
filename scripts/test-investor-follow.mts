@@ -353,7 +353,9 @@ eq("the run's line: counts, never a name", run.readerLine({ firms: 3, read: 2, f
 /* ---------- the diff and the signal ---------- */
 
 console.log("\nThe diff: a new company is news, an unchanged page is none");
-const NOW = Date.now();
+// A set day: the pages below state deals of December 2026, and a deal is news for 30 days.
+const NOW = Date.parse("2026-12-30T15:00:00Z");
+Date.now = () => NOW;
 const iso = (ms: number) => new Date(ms).toISOString();
 const first = await t.saveInvestorRead(nfId, { ok: true, url: "https://northfieldcap.com/portfolio", items }, iso(NOW - 3 * 86_400_000));
 eq("the first read is the baseline: every company kept, none news", first.added, 3);
@@ -407,7 +409,7 @@ check("no function set: nothing", noFn === null);
 /* ---------- RevOps and the private equity path ---------- */
 
 console.log("\nRevOps: the private equity path reads whole");
-check("a new platform with its Sales leader gone: the VP RevOps line", /as a platform on Dec 12, after its last Sales leader left · a new platform usually hires its VP RevOps next$/.test(ritaS?.whyNow ?? ""), ritaS?.whyNow);
+check("a new platform with its Sales leader gone: the VP RevOps line", /as a platform on Dec 12, with its last Sales leader off the team page · a new platform usually hires its VP RevOps next$/.test(ritaS?.whyNow ?? ""), ritaS?.whyNow);
 const openWay = match.investorWhyNow({ kind: "investor-new-company", inv: { firmId: nfId, firm: "Northfield Capital", day: "2026-12-12", deal: "platform", sales: "open" } }, "RevOps", true);
 eq("  and with a Sales search open", openWay, "Joined Northfield Capital's portfolio as a platform on Dec 12, with a Sales leader search open · a new platform usually hires its VP RevOps next");
 const plain = match.investorWhyNow({ kind: "investor-new-company", inv: { firmId: nfId, firm: "Northfield Capital", day: "2026-12-12" } }, "RevOps", true);

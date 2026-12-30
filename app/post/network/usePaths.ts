@@ -77,16 +77,24 @@ export const tableOwed = () => {
   if (typeof window !== "undefined") window.dispatchEvent(new Event("merlin:paths-changed"));
 };
 
+/**
+ * Who the member knows changed, from any source: a file added or removed, Google read or disconnected, their own app's
+ * save, a person set aside. The one call for it: every page on screen that says who they know or their way in reads
+ * again at once (Home's day, Warm Paths, the records, the plans, the table). `has`: what the save's own answer brought.
+ */
+export function networkChanged(has: { known?: boolean; paths?: boolean } = {}) {
+  if (!has.known) void loadKnown(true);
+  if (!has.paths && (snap.answer || loading)) void loadPaths(true);
+  changed.forEach((f) => f());
+  tableOwed();
+}
+
 export async function pathsAct(op: "import" | "delete" | "importCsv" | "deleteCsv", csv?: string): Promise<{ message?: string; error?: string; view?: PathsAnswer }> {
   try {
     const r = await fetch("/api/paths", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(op === "import" || op === "importCsv" ? { op, csv } : { op }) });
     const j = (await r.json().catch(() => ({}))) as { view?: PathsAnswer; message?: string; error?: string };
     if (j.view) set(j.view);
-    if (r.ok) {
-      void loadKnown(true);
-      changed.forEach((f) => f());
-      tableOwed();
-    }
+    if (r.ok) networkChanged({ paths: !!j.view });
     return r.ok ? { message: j.message, view: j.view } : { error: errorText(r.status, j.error, "That didn't go through. Try again.") };
   } catch {
     return { error: "Merlin couldn't be reached. Check your connection and try again." };
@@ -238,10 +246,7 @@ export async function awayAct(key: string, on: boolean): Promise<{ message?: str
     const r = await fetch("/api/paths", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "away", key, on }) });
     const j = (await r.json().catch(() => ({}))) as { known?: KnownView | { on: false }; message?: string; error?: string };
     if (j.known && "people" in j.known) kset({ known: j.known });
-    if (r.ok) {
-      void loadPaths(true);
-      tableOwed();
-    }
+    if (r.ok) networkChanged({ known: true });
     return r.ok ? { message: j.message } : { error: errorText(r.status, j.error, "That didn't go through. Try again.") };
   } catch {
     return { error: "Merlin couldn't be reached. Check your connection and try again." };
@@ -257,11 +262,7 @@ export async function sameAct(seat: string, pick: string | null, undo = false): 
     const r = await fetch("/api/paths", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "same", seat, pick, ...(undo ? { on: false } : {}) }) });
     const j = (await r.json().catch(() => ({}))) as { known?: KnownView | { on: false }; message?: string; error?: string };
     if (j.known && "people" in j.known) kset({ known: j.known });
-    if (r.ok) {
-      void loadPaths(true);
-      changed.forEach((f) => f());
-      tableOwed();
-    }
+    if (r.ok) networkChanged({ known: true });
     return r.ok ? { message: j.message } : { error: errorText(r.status, j.error, "That didn't go through. Try again.") };
   } catch {
     return { error: "Merlin couldn't be reached. Check your connection and try again." };

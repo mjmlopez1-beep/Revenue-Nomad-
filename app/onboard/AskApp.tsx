@@ -23,20 +23,20 @@ import { BEFORE_MAX } from "@/lib/tableTypes";
 import { BEFORE_FULL_SAY, tapBefore as tapBeforeOf } from "./firstView";
 import { MODEL_CHOICES, MOTION_CHOICES } from "@/lib/idealClient";
 import { ICP_PROMPT, MAX_PASTE, parseIcpAnswer, type PasteField, type PastedIcp } from "@/lib/icpPaste";
+import { withoutOwn, type IdealValue } from "./ideal";
 import { NEW_CHAT } from "./connectApps";
 
 /** "Open Claude" and "Open ChatGPT": a new chat in each, plain links. */
 export const CLAUDE_URL = NEW_CHAT.claude;
 export const CHATGPT_URL = NEW_CHAT.chatgpt;
 
-/** The ideal client as these screens hold it: every field, nothing saved. */
-export type IdealValue = Omit<PastedIcp, "found">;
-export const EMPTY_IDEAL: IdealValue = { fn: null, title: null, industries: [], employees: [], countries: [], businessModel: [], motion: [], customerSize: [], dealSize: [], salesCycle: [], before: [] };
+export { EMPTY_IDEAL, idealFrom, type IdealValue } from "./ideal";
 
 /** The industries shown before More industries (mockup A1b): the most asked, then whatever is picked. */
 const TOP_INDUSTRIES = ["SaaS", "Fintech", "Health Care", "Cybersecurity"].filter((v) => RN_INDUSTRIES.includes(v));
 /** "11–50" reads "11 to 50", "1,001+" reads "Over 1,000" (mockup A1b), the value saved stays Merlin's own. */
-export const sizeWords = (v: string) => (/^1,001\+$/.test(v) ? "Over 1,000" : v.replace(/–/g, " to "));
+export { sizeWords } from "./chipWords";
+import { sizeWords } from "./chipWords";
 const moneyWords = (v: string) => v.replace(/–/g, " to ").replace(/^\$150K\+$/, "Over $150K");
 const cycleWords = (v: string) => v.replace(/–/g, " to ");
 
@@ -74,7 +74,7 @@ export function ChooseBuild({ onAsk, onConnect, onManual, onBack, busy }: { onAs
           </span>
           <span className="as-way-t">
             <strong>Answer the questions myself</strong>
-            <span>Pick from every choice, one question at a time.</span>
+            <span>Every choice, on one page.</span>
           </span>
         </button>
       </section>
@@ -89,7 +89,7 @@ export function ChooseBuild({ onAsk, onConnect, onManual, onBack, busy }: { onAs
 
 /* ---------- C2: copy the prompt, paste the answer ---------- */
 
-export function AskPaste({ text, onText, onFill, onBack }: { text: string; onText: (t: string) => void; onFill: (p: PastedIcp) => void; onBack: () => void }) {
+export function AskPaste({ text, onText, onFill, onBack, plain }: { /** The shorter set-up's words. */ plain?: boolean; text: string; onText: (t: string) => void; onFill: (p: PastedIcp) => void; onBack: () => void }) {
   const [copied, setCopied] = useState(false);
   const [nothing, setNothing] = useState(false);
   const copy = async () => {
@@ -167,7 +167,7 @@ export function AskPaste({ text, onText, onFill, onBack }: { text: string; onTex
           ) : null}
           {/* Copied, the next tap is the paste: the fill button is the lime only once there is something to read. */}
           <button type="button" className={`m-btn ${copied || text.trim() ? "m-btn-primary" : "m-btn-secondary"} as-wide`} onClick={fill} disabled={!text.trim()} data-fill>
-            Fill my ideal client
+            {plain ? "Read my answer" : "Fill my ideal client"}
           </button>
         </div>
       </section>
@@ -231,12 +231,14 @@ export interface IdealFormProps {
   full?: boolean;
   /** The member's own country, from their browser, offered first under Where. */
   here: string | null;
-  /** "926 companies fit your ideal client", from Merlin's companies (lib/marketFunnel.ts targetFits). Null while counting. */
+  /** The shorter set-up's words: "926 companies fit". */
+  plain?: boolean;
+  /** "926 companies fit your ideal client", from Merlin's companies (app/post/model.ts icpFitCount). Null while counting. */
   fit: number | null;
 }
 
 /** Every field of the ideal client, each one editable. The parent draws the buttons. */
-export function IdealForm({ value: v, onChange, found, full, here, fit }: IdealFormProps) {
+export function IdealForm({ value: v, onChange, found, full, here, fit, plain }: IdealFormProps) {
   const [moreInd, setMoreInd] = useState(() => v.industries.some((x) => !TOP_INDUSTRIES.includes(x)));
   const [beforeFull, setBeforeFull] = useState(false);
   const set = (patch: Partial<IdealValue>) => onChange({ ...v, ...patch });
@@ -254,10 +256,10 @@ export function IdealForm({ value: v, onChange, found, full, here, fit }: IdealF
     <div className="as-form">
       <p className="as-fit" aria-live="polite">
         <span className="m-bignum">{fit === null ? "…" : fit.toLocaleString("en-US")}</span>
-        <b>{fit === 1 ? "company fits your ideal client" : "companies fit your ideal client"}</b>
+        <b>{plain ? (fit === 1 ? "company fits" : "companies fit") : fit === 1 ? "company fits your ideal client" : "companies fit your ideal client"}</b>
       </p>
       <Field h="The function you sell" k="fn" found={found}>
-        <Chips label="The function you sell" one all={FUNCTIONS} on={v.fn ? [v.fn] : []} onTap={(f) => set({ fn: f, before: v.before.filter((x) => x !== f) })} />
+        <Chips label="The function you sell" one all={FUNCTIONS} on={v.fn ? [v.fn] : []} onTap={(f) => set({ fn: f, before: withoutOwn(v.before, f) })} />
       </Field>
       <Field h="Your title" k="title" found={found}>
         <label className="as-field">
@@ -324,12 +326,12 @@ export function IdealForm({ value: v, onChange, found, full, here, fit }: IdealF
       >
         <div className="m-chips" role="group" aria-label="Usually hired before you">
           {beforeAll.map((f) => (
-            <button key={f} type="button" aria-pressed={v.before.includes(f)} className={`as-pick${v.before.includes(f) ? " on" : ""}`} onClick={() => tapBefore(f)}>
-              {v.before.includes(f) ? <Ic n="check" /> : null}
+            <button key={f} type="button" aria-pressed={!!v.before?.includes(f)} className={`as-pick${v.before?.includes(f) ? " on" : ""}`} onClick={() => tapBefore(f)}>
+              {v.before?.includes(f) ? <Ic n="check" /> : null}
               {f}
             </button>
           ))}
-          <button type="button" aria-pressed={!v.before.length} className={`as-pick${!v.before.length ? " on" : ""}`} onClick={() => (setBeforeFull(false), set({ before: [] }))}>
+          <button type="button" aria-pressed={v.before?.length === 0} className={`as-pick${v.before?.length === 0 ? " on" : ""}`} onClick={() => (setBeforeFull(false), set({ before: [] }))}>
             Not sure
           </button>
         </div>
@@ -338,15 +340,15 @@ export function IdealForm({ value: v, onChange, found, full, here, fit }: IdealF
   );
 }
 
-/** The buttons under C3: Looks right saves (the parent's onLooksRight), Paste again goes back to the paste field. */
-export function CheckFoot({ onLooksRight, onPasteAgain, busy, can }: { onLooksRight: () => void; onPasteAgain: () => void; busy: string | null; can: boolean }) {
+/** The buttons under C3: the review next, where Looks right saves, or Paste again, back to the paste field. */
+export function CheckFoot({ onNext, onPasteAgain, busy, can }: { onNext: () => void; onPasteAgain: () => void; busy: string | null; can: boolean }) {
   return (
     <div className="as-foot as-stick">
       <button type="button" className="as-manual" onClick={onPasteAgain} disabled={!!busy}>
         Paste again
       </button>
-      <button type="button" className="m-btn m-btn-primary" onClick={onLooksRight} disabled={!!busy || !can} aria-busy={!!busy}>
-        {busy ?? "Looks right"}
+      <button type="button" className="m-btn m-btn-primary" onClick={onNext} disabled={!!busy || !can} aria-busy={!!busy}>
+        {busy ?? "Next: check and save"}
       </button>
     </div>
   );

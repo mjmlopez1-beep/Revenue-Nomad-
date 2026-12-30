@@ -458,7 +458,7 @@ export function parseIcpAnswer(raw: string): PastedIcp {
 }
 
 /** The answer as Merlin's profile action takes it (function, title, icp, before), for "Looks right". */
-export function pastedProfile(p: Omit<PastedIcp, "found">) {
+export function pastedProfile(p: Omit<PastedIcp, "found" | "before"> & { before: string[] | null }) {
   return {
     function: p.fn ?? "",
     title: p.title ?? "",

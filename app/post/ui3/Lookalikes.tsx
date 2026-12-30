@@ -15,6 +15,7 @@ import { PageShell } from "./frames";
  * (LikeSearch.tsx) so any company the member has in mind can be the one to match; past clients stay the default.
  */
 import { useMemo, useState, type ReactNode } from "react";
+import { usePlace, usePlaceSet } from "../../ui/place";
 import type { Crumb } from "../shell/Header";
 import { LikeSearch } from "./LikeSearch";
 import type { RadarRow } from "@/lib/radar/types";
@@ -68,17 +69,17 @@ export function Ui3Lookalikes({ onBack, head, crumbs }: { onBack: () => void; /*
   const pipe = usePipeline(false).view;
   const t = useTargets();
   const seeds = useMemo(() => defaultSeeds(c.infos, me).map((id) => c.byId.get(id)).filter((i): i is CoInfo => !!i && !i.c.hidden), [c.infos, c.byId, me]);
-  const [seedId, setSeedId] = useState<string | null>(takeLikeSeed);
+  const [seedId, setSeedId] = usePlace<string | null>("like.seed", takeLikeSeed, { home: null });
   // A past client by default; any company the member picks in the box (LikeSearch) once they pick one.
   const seed = seeds.find((s) => s.c.id === seedId) ?? (seedId ? c.byId.get(seedId) ?? null : null) ?? seeds[0] ?? null;
   const past = !!seed && seeds.includes(seed);
   const pick = (id: string) => (setSeedId(id), setFeat(null), setOff(new Set()));
-  const [off, setOff] = useState<Set<LikeTrait>>(new Set());
-  const [profOpen, setProfOpen] = useState(true);
-  const [feat, setFeat] = useState<string | null>(null);
+  const [off, setOff] = usePlaceSet<LikeTrait>("like.off");
+  const [profOpen, setProfOpen] = usePlace<boolean>("like.profile", true);
+  const [feat, setFeat] = usePlace<string | null>("like.top", null);
   const [referOf, setReferOf] = useState<string | null>(null);
-  const [cmp, setCmp] = useState<"compare" | "opp">("compare");
-  const [lq, setLq] = useState<"hire" | "warm" | "most" | "raised12" | "raised36" | null>(null);
+  const [cmp, setCmp] = usePlace<"compare" | "opp">("like.tab", "compare");
+  const [lq, setLq] = usePlace<"hire" | "warm" | "most" | "raised12" | "raised36" | null>("like.filter", null);
 
   // The learned profile's own rules: a client's revenue and size as of when the member worked there, and never a value they dropped.
   const dropped = me.ideal?.dropped;

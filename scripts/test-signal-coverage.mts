@@ -25,6 +25,8 @@ import path from "node:path";
 const dir = mkdtempSync(path.join(tmpdir(), "rn-sigcov-"));
 const DAY = 86_400_000;
 const t0 = Date.parse("2026-12-18T15:00:00Z");
+// The clock stands at that day for the whole run: what reads "now" by itself reads the same day as what is told it.
+Date.now = () => t0;
 const iso = (ms: number) => new Date(ms).toISOString();
 const day = (ms: number) => iso(ms).slice(0, 10);
 const monthAgo = (n: number) => {

@@ -99,7 +99,8 @@ export function countTalk(st: PodStore, id: string, now: string): string | null 
   return null;
 }
 
-export const POD_MAX_SAY = `Up to ${POD_MAX} people`;
+/** Who a member starting a pod can invite: they hold a place themselves. */
+export const POD_INVITE_SAY = `Up to ${POD_MAX - 1} more people`;
 export const POD_FULL = `A pod holds up to ${POD_MAX} people. This pod is full.`;
 export const PODS_FULL = `You can be in up to ${PODS_PER_MEMBER} pods. Leave one to join another.`;
 export const ONLY_POD = "Only your pod sees this";

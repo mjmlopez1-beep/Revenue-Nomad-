@@ -10,7 +10,7 @@ import * as X from "./warm2-world.mts";
 /** Fifty more companies, so a long list and Add all have something to work on. */
 export const MANY = Array.from({ length: 50 }, (_, i) => ({ id: `c_z${i}`, name: `Zebrano ${String.fromCharCode(65 + (i % 26))}${i} Works`, site: `zebrano${i}.example` }));
 /** Whose name must never reach anyone on Free: no word of theirs is a word of anything else here. */
-export const SECRET = { id: X.CO.locked, name: "Secretqa Vault", site: "lo.example" };
+export const SECRET = { id: X.CO.locked, name: "Selwick Vault", site: "lo.example" };
 const DAY = 86_400_000;
 const ago = X.ago;
 const iso = (d: number) => new Date(Date.now() + d * DAY).toISOString();

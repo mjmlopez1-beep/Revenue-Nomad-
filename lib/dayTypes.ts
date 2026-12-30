@@ -34,7 +34,9 @@ export type PickCan =
   /** Locked with nothing free: its page says what opening it costs. */
   | "open-page"
   /** The trial's opens for today are used. */
-  | "capped";
+  | "capped"
+  /** Free, past today's free one: Pro opens it (the new Home alone, RN_HOME3). */
+  | "pro";
 
 export interface DayPick {
   co: DayCo;
@@ -47,6 +49,10 @@ export interface DayPick {
   /** "Signal this week", or its real age. */
   signal: string;
   warm: boolean;
+  /** Locked, while the member's own files reach people at locked companies: said the same on every locked one, never which. */
+  held?: true;
+  /** Not warm, and someone from their own files or Google is there: on file, never in touch that Merlin can see. */
+  conn?: true;
   /** "open": theirs to add. "added": in their targets, nothing sent yet. "moved": in the pipeline, already past Target. */
   state: "open" | "added" | "moved";
   /** "moved" by an intro asked for. */
@@ -54,6 +60,8 @@ export interface DayPick {
   can: PickCan;
   /** The deal it became (added, moved). */
   entry?: string;
+  /** The best way in, for the new Home (RN_HOME3). Left out while the company is locked. */
+  way?: DayWay;
 }
 
 /** One person on the way in, as the member may see them. */
@@ -104,6 +112,8 @@ export interface DayTarget {
   way: DayWay | null;
   /** Why now, the fact its page gives: "Northwind Labs is hiring a Head of Sales." Null with nothing current on file. */
   why?: string | null;
+  /** Not now, on the new Home (RN_HOME3): it leads again in a few days, and is on Pipeline all along. */
+  later?: true;
 }
 
 export type FollowAct =
@@ -364,6 +374,10 @@ export const targetMoves = (name: string | null, w: DayWay | null): string | nul
   return !w ? null : /^Ask /.test(w.button) ? `${co} moves to Sent once you ask.` : w.catchUp || /^Write to /.test(w.button) ? `${co} moves to Sent once you send it.` : null;
 };
 export const NO_WARM = "No warm path yet";
+/** Their own connection works there. Warm Paths counts it, so Home never says there is no path. */
+export const CONN_WARM = "You have a connection there";
+/** At a locked company once the member's own files are in: their match is never said for one company, so neither is "no". */
+export const HELD_WARM = "Open it to check who you know there.";
 /** "Added today", "Added Dec 14". */
 export const addedWords = (day: string, today: string) => (day === today ? "Added today" : `Added ${shortDay(day)}`);
 
@@ -380,6 +394,8 @@ export type DayTap =
   | { t: "sent"; entry: string }
   /** A target's intro was asked for: at Sent, "Asked Dana", out of the ones waiting for a first note. */
   | { t: "asked"; entry: string }
+  /** Not now to a target waiting for its first note (the new Home). */
+  | { t: "later"; entry: string }
   /** A follow-up done or hidden. `to`: the stage the deal moved to, when it did. */
   | { t: "followed"; key: string; to?: Stage }
   /** What a deal is worth. */
@@ -432,6 +448,8 @@ export function after(d: HomeDay, a: DayTap): HomeDay {
       };
     case "asked":
       return { ...d, picks: d.picks.map((x) => (x.entry === a.entry ? { ...x, state: "moved", asked: true } : x)), targets: d.targets.filter((x) => x.entry !== a.entry), pipeline: moved(d.pipeline, a.entry, "sent") };
+    case "later":
+      return { ...d, targets: d.targets.map((x) => (x.entry === a.entry ? { ...x, later: true } : x)) };
     case "followed": {
       const f = d.follow.find((x) => x.key === a.key);
       if (!f) return d;

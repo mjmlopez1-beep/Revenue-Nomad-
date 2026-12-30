@@ -7,6 +7,7 @@
  * phone's first screen. It holds the page's one lime button; what is under it is quiet (homeLoop.css).
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { draftOpen } from "../journey";
 import dynamic from "next/dynamic";
 import onDemand from "../onDemand";
 import type { DayCo } from "@/lib/dayTypes";
@@ -17,6 +18,7 @@ import { FOUNDING_PRICE } from "@/lib/billing/founding";
 import { useApp } from "../shell/pages";
 import { CoLink } from "../CoLink";
 import { ToastVia, useToast } from "../../ui/shared";
+import { trySave } from "../../ui/tryAgain";
 import { useUi } from "../ui";
 import { BrandLogo } from "../../ui/BrandLogo";
 import { asAsk, loadPipeline, markAsSent, markFollowed, pipelineAct, planTap } from "../pipelineStore";
@@ -226,7 +228,7 @@ export function FirstReply({ plan: p, pipe }: { plan: ReplyPlan; pipe: PipelineV
       const name = cRef.current.byId.get(x.co.id)?.c.hidden === false ? cRef.current.byId.get(x.co.id)!.c.name : null;
       const y = now.picks.find((v) => v.co.id === x.co.id && !v.co.locked) ?? (name ? { ...x, co: { ...x.co, name, locked: false }, why: x.why.replace(/^This company(?= · )/, name) } : x);
       tell("note");
-      if (c.start.journey.next?.key === "draft") void c.act({ type: "journeyMark", what: "draft" }, { quiet: true, silentError: true });
+      if (draftOpen(c.start.journey)) void c.act({ type: "journeyMark", what: "draft" }, { quiet: true, silentError: true });
       setNote({ co: y.co, tab: noteTab(now), why: y.why, way: y.way, swap: true });
     });
   const skip = (co: DayCo) =>
@@ -446,12 +448,12 @@ export function FirstReply({ plan: p, pipe }: { plan: ReplyPlan; pipe: PipelineV
 
       <ToastVia value={toast}>
         {note ? (
-          <PlanNoteCtx.Provider value={{ tab: note.tab, why: note.why, skip: note.swap ? () => void skip(note.co) : null, used: (n) => void opened(note.co.id, n), notYet: () => void opened(note.co.id, { no: true }), drawn: () => setOpening(null) }}>
+          <PlanNoteCtx.Provider value={{ tab: note.tab, why: note.why, skip: note.swap ? () => void skip(note.co) : null, used: (n) => void trySave(toast, () => opened(note.co.id, n)), notYet: () => void trySave(toast, () => opened(note.co.id, { no: true })), drawn: () => setOpening(null) }}>
             <NextStepSheet key={note.co.id} id={note.co.id} rec={null} to={note.to} way={note.way} onClose={() => (setNote(null), closed(note.from ?? note.co.id))} />
           </PlanNoteCtx.Provider>
         ) : null}
         {fRec ? (
-          <PlanNoteCtx.Provider value={{ title: follow!.title, tab: "", why: follow!.why, paste: follow!.paste, skip: null, used: (n) => void opened(fRec.company, n), notYet: () => void opened(fRec.company, { no: true }) }}>
+          <PlanNoteCtx.Provider value={{ title: follow!.title, tab: "", why: follow!.why, paste: follow!.paste, skip: null, used: (n) => void trySave(toast, () => opened(fRec.company, n)), notYet: () => void trySave(toast, () => opened(fRec.company, { no: true })) }}>
             <FollowUpSheet
               f={pipe?.due.find((x) => x.id === fRec.id) ?? null}
               rec={fRec}

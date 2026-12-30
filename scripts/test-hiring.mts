@@ -89,7 +89,7 @@ async function main() {
 
   /* ----- the ask ----- */
   check("every function on Merlin, in its order (the function sheet's buttons)", JSON.stringify(L.HIRE_FUNCTIONS) === JSON.stringify(FUNCTIONS) && L.HIRE_FUNCTIONS.length === 17 && L.HIRE_FUNCTIONS[0] === "Sales" && L.HIRE_FUNCTIONS[16] === "Other");
-  check("today's six sorts", JSON.stringify(L.HIRE_SORTS.map((s) => s.label)) === JSON.stringify(["Newest first", "Best fit first", "Function, A to Z", "Most people first", "Highest revenue first", "HQ, A to Z"]));
+  check("today's six sorts", JSON.stringify(L.HIRE_SORTS.map((s) => s.label)) === JSON.stringify(["Fractional first, then newest", "Best fit first", "Function, A to Z", "Most people first", "Highest revenue first", "HQ, A to Z"]));
   check("today's quick filters", JSON.stringify(L.HIRE_CHIPS.map((s) => s.label)) === JSON.stringify(["New this week", "Rate posted", "Warm path"]));
   const a = L.cleanAsk({ q: "  health   care ", fns: ["RevOps", "Sales", "Nope"], sort: "hq", chips: ["warm", "fresh", "x"] });
   check("an ask cleaned: the search trimmed, functions and filters in their own order, unknowns dropped", JSON.stringify(a) === JSON.stringify({ q: "health care", fns: ["Sales", "RevOps"], sort: "hq", chips: ["fresh", "warm"] }), a);

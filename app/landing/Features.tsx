@@ -43,7 +43,7 @@ function Tile({ letters }: { letters: string; hue?: number }) {
 const BALL = [
   { co: "Paper Kite Labs", site: "paperkite.example", letters: "PK", hue: 205, what: "Hired a fractional CRO", band: "High", why: "2 months ago · RevOps usually follows" },
   { co: "Moonbeam Freight", site: "moonbeam.example", letters: "MF", hue: 265, what: "Raised a new round", band: "High", why: "Last month · a People leader often comes next" },
-  { co: "Tin Robot Health", site: "tinrobot.example", letters: "TR", hue: 20, what: "Marketing leader left", band: "Medium", why: "3 weeks ago · an interim CMO can bridge the gap" },
+  { co: "Tin Robot Health", site: "tinrobot.example", letters: "TR", hue: 20, what: "Marketing leader off the team page", band: "Medium", why: "3 weeks ago · an interim CMO can bridge the gap" },
 ];
 
 function BallVisual() {

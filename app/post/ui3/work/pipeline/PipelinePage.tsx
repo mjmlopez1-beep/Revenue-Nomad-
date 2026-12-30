@@ -23,7 +23,7 @@
  * A locked company's card says what it is and opens only after the price is said (ui.unlock).
  */
 import { GMAIL_PRO_LINE } from "@/lib/pipeline";
-import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import dynamic from "next/dynamic";
 import onDemand from "../../../onDemand";
 import { Loading } from "../../../states";
@@ -34,7 +34,8 @@ import { useToast } from "../../../../ui/shared";
 import { useLayer, useUi } from "../../../ui";
 import { useApp } from "../../../shell/pages";
 import { unlockFreeWords } from "../../../display";
-import { loadPipeline, pipelineAct, usePipeline } from "../../../pipelineStore";
+import { loadPipeline, pipelineAct, takeBack, undoAll, usePipeline, type TapDone } from "../../../pipelineStore";
+import { usePlace } from "../../../../ui/place";
 import { usePlans } from "../../../network/useWays";
 import { stepTitle } from "../../dealState";
 import { RECORDS_MAX, useRecords } from "../../recordStore";
@@ -102,21 +103,26 @@ function PipelineBoard() {
   const { view, failed } = usePipeline();
   const plans = usePlans();
   const routes = useMemo(() => new Map<string, RouteHint>((plans ?? []).filter((p) => !p.done).map((p) => [p.company, { via: p.via }])), [plans]);
-  const [mode, setMode] = useState<View>(() => (peekPipelineFilter() === "intros" ? "intros" : (keep.get() ?? "board")));
+  // The view, the filter, the order, what is unfolded and the phone's stage are the place too (app/ui/place.ts). The view also stays the member's own for the next visit.
+  const [mode, setMode] = usePlace<View>("pipeline.view", () => (peekPipelineFilter() === "intros" ? "intros" : (keep.get() ?? "board")), { home: keep.get() ?? "board" });
   useEffect(() => keep.set(mode), [mode]);
   // Home's Late card "Review all" opens the board filtered to its late deals (isLate, the count Home showed).
-  const [filter, setFilter] = useState<FilterKey>(() => ((k) => (k && k !== "intros" ? k : "all"))(peekPipelineFilter()));
+  const [filter, setFilter] = usePlace<FilterKey>("pipeline.filter", () => ((k) => (k && k !== "intros" ? k : "all"))(peekPipelineFilter()), { home: "all", ok: (k) => FILTERS.some((f) => f.key === k) });
   // Used up once the board is in (the shell can mount the page twice while it settles, as with peekDealFocus).
   useEffect(() => {
     if (view) donePipelineFilter();
   }, [view]);
-  const [sort, setSort] = useState<SortKey>("due");
-  const [panel, setPanel] = useState<Panel>(null);
-  const [wonOpen, setWonOpen] = useState(false);
-  const [lostOpen, setLostOpen] = useState(false);
-  const [phStage, setPhStage] = useState<ColKey>("reach");
+  const [sort, setSort] = usePlace<SortKey>("pipeline.sort", "due", { ok: (k) => SORTS.some((s) => s.key === k) });
+  const [dealId, setDealId] = usePlace<string | null>("pipeline.deal", null, { sheet: true, ok: (id) => !view || !id || view.entries.some((r) => r.id === id) });
+  const [other, setOther] = useState<Exclude<Panel, { kind: "deal" }>>(null);
+  const panel: Panel = useMemo(() => other ?? (dealId ? { kind: "deal", id: dealId } : null), [other, dealId]);
+  /** The open deal is part of the place: Back from Rate benchmarks or the route finds it open (app/ui/place.ts). */
+  const setPanel = useCallback((p: Panel) => (setOther(p?.kind === "deal" ? null : p), setDealId(p?.kind === "deal" ? p.id : null)), [setDealId]);
+  const [wonOpen, setWonOpen] = usePlace<boolean>("pipeline.won", false);
+  const [lostOpen, setLostOpen] = usePlace<boolean>("pipeline.lost", false);
+  const [stagePicked, setPhStage] = usePlace<ColKey | null>("pipeline.stage", null);
   const [busy, setBusy] = useState(false);
-  const [last, setLast] = useState<{ id: string; from: MoveStage; to: MoveStage; name: string } | null>(null);
+  const [last, setLast] = useState<{ id: string; from: MoveStage; to: MoveStage; name: string; tap: TapDone } | null>(null);
   const [winning, setWinning] = useState<string | null>(null);
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [over, setOver] = useState<ColKey | null>(null);
@@ -151,13 +157,15 @@ function PipelineBoard() {
     if (view.entries.some((x) => x.id === wantDeal)) setPanel({ kind: "deal", id: wantDeal });
     setWantDeal(null);
   }, [wantDeal, view]);
-  // The phone's stage chips start on the first stage that has a deal.
+  // The phone's stage chips start on the first stage that had a deal when the page opened, until the member picks one.
+  const [firstStage, setFirstStage] = useState<ColKey>("reach");
   useEffect(() => {
     if (!view) return;
     const firstCol = OPEN.find((k) => view.entries.some((r) => colOf(r.stage) === k));
-    if (firstCol) setPhStage(firstCol);
+    if (firstCol) setFirstStage(firstCol);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [!!view]);
+  const phStage = stagePicked ?? firstStage;
 
   const nameOf = (r: PipelineRec) => r.name ?? "the locked company";
   const move = async (r: PipelineRec, to: MoveStage) => {
@@ -167,17 +175,17 @@ function PipelineBoard() {
     const res = await pipelineAct({ type: "pipeline.move", id: r.id, stage: to, from });
     setBusy(false);
     if (!res.ok) return toast(res.message, true);
-    setLast(isMoveStage(from) ? { id: r.id, from, to, name: nameOf(r) } : null);
+    setLast(isMoveStage(from) && res.tap ? { id: r.id, from, to, name: nameOf(r), tap: res.tap } : null);
     toast(`${r.name ?? "It"} moved to ${STAGE_WORDS[to]}.`);
     if (to === "won") setWinning(r.id);
   };
   const undo = async () => {
     if (!last || busy) return;
     setBusy(true);
-    const res = await pipelineAct({ type: "pipeline.move", id: last.id, stage: last.from, from: last.to });
+    const res = await pipelineAct(takeBack(last.tap));
     setBusy(false);
     setLast(null);
-    toast(res.ok ? `Back to ${STAGE_WORDS[last.from]}.` : res.message, !res.ok);
+    toast(res.message, !res.ok);
   };
   const openLocked = async (r: PipelineRec) => {
     const ok = await ui.unlock({ entity: "company", id: r.company, field: "identity" });
@@ -187,17 +195,21 @@ function PipelineBoard() {
     const list = deals.filter((r) => sel.has(r.id) && r.stage !== to);
     setBusy(true);
     let done = 0;
+    let wrong = "";
+    const taps: TapDone[] = [];
     for (const r of list) {
       const res = await pipelineAct({ type: "pipeline.move", id: r.id, stage: to, from: r.stage });
       if (!res.ok) {
-        toast(res.message, true);
+        wrong = res.message;
         break;
       }
       done++;
+      if (res.tap) taps.push(res.tap);
     }
     setBusy(false);
     setSel(new Set());
-    if (done) toast(`Moved ${done} to ${STAGE_WORDS[to]}.`);
+    if (wrong) toast(wrong, true, undoAll(toast, taps));
+    else if (done) toast(`Moved ${done} to ${STAGE_WORDS[to]}.`, false, undoAll(toast, taps));
   };
   const moveItems = (r: PipelineRec): MenuItem[] => [
     { t: "Open the deal", icon: "eye", go: () => setPanel({ kind: "deal", id: r.id }) },

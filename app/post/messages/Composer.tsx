@@ -188,17 +188,24 @@ export function Composer({
   const [naming, setNaming] = useState<{ from: number; q: string; at: number } | null>(null);
   const found = naming ? namesFor(names ?? [], naming.q) : [];
   const nameAt = Math.min(naming?.at ?? 0, Math.max(0, found.length - 1));
-  /** Escape put the names away for this @. */
-  const putAway = useRef<number | null>(null);
+  /** The names stay away for this @: Escape, until the caret leaves it; or a name was picked, for as long as it stands there. */
+  const putAway = useRef<{ at: number; words?: string } | null>(null);
+  /** Where the caret goes once the box has its new words. */
+  const caret = useRef<number | null>(null);
   /** What is being typed at the caret names someone, or no longer does. */
   const lookAt = (el: HTMLTextAreaElement) => {
-    if (!names?.length) return;
+    // New words are on their way into the box: what stands there now is the old text.
+    if (!names?.length || caret.current !== null) return;
     const typedNow = /(?:^|[\s(])@([^\s@]*(?: [^\s@]+)?)$/u.exec(el.selectionStart === el.selectionEnd ? el.value.slice(0, el.selectionStart) : "");
     const q = typedNow?.[1] ?? null;
-    if (q === null) putAway.current = null;
-    setNaming((n) => (q === null || putAway.current === el.selectionStart - q.length - 1 || !namesFor(names, q).length ? null : { from: el.selectionStart - q.length - 1, q, at: n?.q === q ? n.at : 0 }));
+    const away = putAway.current;
+    if (away && (away.words ? !el.value.startsWith(away.words, away.at) : q === null)) putAway.current = null;
+    const from = el.selectionStart - (q?.length ?? 0) - 1;
+    const few = q === null || putAway.current?.at === from ? [] : namesFor(names, q);
+    // A name that stands there whole has nothing left to offer: Enter sends.
+    const offer = few.length > 1 || (few.length === 1 && atWords(few[0]!, names).toLowerCase() !== `@${q!.toLowerCase()}`);
+    setNaming((n) => (offer ? { from, q: q!, at: n?.q === q ? n!.at : 0 } : null));
   };
-  const caret = useRef<number | null>(null);
   const put2 = (from: number, to: number, words: string) => {
     const el = area.current!;
     const next = text.slice(0, from) + words + text.slice(to);
@@ -218,7 +225,10 @@ export function Composer({
   const nameThem = (p: NamedFace) => {
     if (!naming) return;
     const end = naming.from + 1 + naming.q.length;
-    put2(naming.from, end, `${atWords(p, names!)}${text[end] === " " ? "" : " "}`);
+    const words = atWords(p, names!);
+    // In the middle of a sentence the caret goes past the space that is there; before a comma no space is added.
+    const next = text[end] ?? "";
+    if (put2(naming.from, end + (next === " " ? 1 : 0), /[,.;:!?)]/.test(next) ? words : `${words} `)) putAway.current = { at: naming.from, words };
     setNaming(null);
   };
   const askName = () => {
@@ -322,7 +332,7 @@ export function Composer({
               if (e.key === "Escape") {
                 e.preventDefault();
                 e.stopPropagation();
-                putAway.current = naming.from;
+                putAway.current = { at: naming.from };
                 return setNaming(null);
               }
             }

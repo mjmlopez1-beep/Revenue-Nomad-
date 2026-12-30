@@ -13,6 +13,7 @@
  * themselves. Everything here is the signed-in member's own: the server never sends anyone else's.
  */
 import { useMemo, useRef, useState } from "react";
+import { dayAt } from "@/lib/localDay";
 import { onlyYou } from "@/lib/policy/words";
 import type { CoInfo } from "../model";
 import { useCopy } from "../Credits";
@@ -25,7 +26,7 @@ import { IntroLine } from "./IntroWhy";
 import { SendLaunch, SendPromise, draftKey, useSendOn } from "../send/Send";
 import "./paths.css";
 
-const fmtDay = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+const fmtDay = (iso: string) => new Date(`${dayAt(iso)}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 const n = (x: number) => x.toLocaleString("en-US");
 
 /* ---------- one way in ---------- */

@@ -587,7 +587,7 @@ export function ConnectButton({
         <Compose
           to={{ memberId: member.id }}
           first={member.first}
-          about="From Peers: a fractional who serves the same kind of clients."
+          about="From Peers: a fractional who works with your kind of company."
           opener={opener ?? partnerOpener({ first: member.first, myTitle: ui.me.title, myFn: ui.me.function, icp: ui.me.icp, shared, tie })}
           over={over}
           onClose={() => setOpen(false)}

@@ -12,11 +12,12 @@
  *  - Someone who opened a link the member made for them is named, by the name the member typed (postLinks): that link is theirs.
  */
 import { randomUUID } from "node:crypto";
+import { dayAt } from "../localDay";
 import { titleOf } from "../proof/store";
 import { shortDay } from "../pipeline";
 import { fixedPref } from "../inbox";
 import type { Alert } from "../notify/format";
-import { loadSeed, loadState, tableInternals, type Member, type State } from "../table";
+import { loadSeed, loadState, tableInternals, zoneOf, type Member, type State } from "../table";
 import { dayOf } from "./core";
 import { lookHomeOn } from "./env";
 import { bookOf, firstWord, type Lead } from "./lead";
@@ -264,7 +265,7 @@ export async function postLinks(nowMs = Date.now()): Promise<number> {
       if (!took) break;
       const title = studyTitle(x.s, member, l.caseId);
       const own = l.opens.length === 1 && l.readers.length === 1 && l.secs >= 1;
-      const lines = [`${title}${own ? ` · ${howLong(l.secs)}` : ""}`, `From the link you sent on ${shortDay(l.createdAt.slice(0, 10))}`];
+      const lines = [`${title}${own ? ` · ${howLong(l.secs)}` : ""}`, `From the link you sent on ${shortDay(dayAt(l.createdAt, zoneOf(x.s, member)))}`];
       const see = { text: "See the visit", url: `${x.base}${HREF}1` };
       const a: Alert = { kind: "watch", count: 1, headline: `${l.to.name} opened your ${study(title)}.`, lines, card: { lines }, ...(took.first ? { footer: OFF_WORDS } : {}), url: see.url, button: l.to.email ? `Write to ${firstWord(l.to.name)}` : see.text, ...(l.to.email ? { second: see } : {}) };
       if ((await x.n.postToKind(member, "slack", a, [{ alert: "looking", count: 1 }])) === true) sent++;

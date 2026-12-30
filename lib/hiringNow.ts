@@ -21,7 +21,7 @@
 import { firstOrFormer } from "./formerName";
 import { functionOf } from "./tableFields";
 import { decidesFor, sizeOnFile } from "./decidesTitle";
-import { memberRecs, stateVersion, tableInternals as T, type MemberRecs } from "./table";
+import { memberRecs, stateVersion, tableInternals as T, zoneOf, type MemberRecs } from "./table";
 import type { CompanyRec, EngagementRec } from "./tableTypes";
 import { askLine } from "./noLink";
 import { lastWrite } from "./readShare";
@@ -35,7 +35,7 @@ import {
 } from "@/app/post/model";
 import type { Me } from "./tableTypes";
 import {
-  HIRE_FUNCTIONS, HIRE_PAGE, askKey, chipTest, filtersOf, fnOf, hoursWords, lockedName, lockedTitle, postedWords, rateOf, rateWords, sortRoles,
+  HIRE_FUNCTIONS, HIRE_PAGE, askKey, chipTest, filtersOf, fnOf, hoursWords, lockedName, lockedTitle, postedWords, rateOf, rateWords, sortRoles, workOf,
   type HireAnswer, type HireAsk, type HireRow,
 } from "@/app/post/hiring/hireList";
 
@@ -317,7 +317,7 @@ const factsOf = (c: CompanyRec) => [shown(c.cells.industry), peopleWords(shown(c
 export const lockedCo = (c: CompanyRec) => !!c.hidden && !c.shownName;
 
 /** One row as it leaves. `free`: on Free a rate on file reads by its plan ("Rates are on Pro"), never as on file. */
-export function wireRow(r: Row, warm: (pub: string) => number, nowMs = Date.now(), free = false): HireRow {
+export function wireRow(r: Row, warm: (pub: string) => number, nowMs = Date.now(), free = false, tz?: string): HireRow {
   const c = r.i.c;
   const e = r.e!;
   const locked = lockedCo(c);
@@ -329,11 +329,12 @@ export function wireRow(r: Row, warm: (pub: string) => number, nowMs = Date.now(
   return {
     key: e.id,
     co: { id: c.id, name: locked ? null : named, said: locked ? lockedName(shown(c.cells.industry)) : named!, domain: c.hidden ? null : r.i.domain, locked, facts: factsOf(c) },
-    title: !locked && role ? role : lockedTitle(fn),
+    title: !locked && role ? role : lockedTitle(fn, workOf(e)),
     fn,
+    work: workOf(e),
     hours: hoursWords(e),
     rate,
-    posted: postedWords(e, nowMs),
+    posted: postedWords(e, nowMs, tz),
     dated: roleDateWords(e.posted, e.opened, (d) => roleDay(d, nowMs)),
     fresh: newThisWeek(e, nowMs),
     warm: warm(c.id),
@@ -361,7 +362,7 @@ export async function hiringPage(token: string | null, ask: HireAsk, from = 0, n
     byFn: s.byFn,
     all: s.all,
     every: ask.q || ask.fns.length || ask.chips.length ? sortedFor(k, { ...ask, q: "", fns: [], chips: [] }, nowMs).all : s.all,
-    rows: page.map((r) => wireRow(r, warm, nowMs, k.R.free)),
+    rows: page.map((r) => wireRow(r, warm, nowMs, k.R.free, zoneOf(k.R.s, k.R.member.id))),
     free: k.R.free,
     paths: pathsOn(),
     version: k.R.version,
@@ -490,7 +491,7 @@ export async function hiringCompany(token: string | null, pub: string, opts: { a
     domain: c.hidden ? null : i.domain,
     locked,
     facts: factsOf(c),
-    roles: rowsFor("engagements", [i]).filter(candidate).map((r) => wireRow(r, warm, nowMs, R.free)),
+    roles: rowsFor("engagements", [i]).filter(candidate).map((r) => wireRow(r, warm, nowMs, R.free, zoneOf(R.s, R.member.id))),
     ways: { n: warmN, rows: ways },
     history: { n: past.length, since, rows: hires },
     decides,

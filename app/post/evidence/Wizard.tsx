@@ -9,6 +9,7 @@
  * browser, the case study on Merlin). Works one-handed on a phone: one question a screen.
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { dropForm, useFormEnd, useKept } from "../../ui/keepForm";
 import { CompanyLogo } from "../../ui/shared";
 import * as api from "./api";
 import { Blanked } from "./CaseTile";
@@ -42,20 +43,23 @@ export function Wizard({
   const startCase = start ? cases.find((c) => c.id === start.caseId) ?? null : null;
   const [step, setStep] = useState<WizStep>(startCase ? start!.step : 0);
   const [cur, setCur] = useState<Study | null>(startCase);
+  /** Each case study, and a new one, keeps its own words. */
+  const form = `case ${cur?.id ?? "new"}`;
+  useFormEnd(form);
   const [pick, setPick] = useState<string | null>(startCase?.seatId ?? null);
-  const [typed, setTyped] = useState("");
-  const [role, setRole] = useState("");
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
-  const [going, setGoing] = useState(false);
-  const [problem, setProblem] = useState(startCase?.answers.problem ?? "");
-  const [did, setDid] = useState(startCase?.answers.did ?? "");
-  const [numbers, setNumbers] = useState(startCase?.answers.numbers ?? "");
-  const [took, setTook] = useState(startCase?.took ?? "");
-  const [quote, setQuote] = useState(startCase?.quote?.text ?? "");
-  const [by, setBy] = useState(startCase?.quote?.by ?? "");
-  const [byTitle, setByTitle] = useState(startCase?.quote?.title ?? "");
-  const [where, setWhere] = useState(startCase?.quote?.where ?? "");
+  const [typed, setTyped] = useKept(form, "typed", "");
+  const [role, setRole] = useKept(form, "role", "");
+  const [from, setFrom] = useKept(form, "from", "");
+  const [to, setTo] = useKept(form, "to", "");
+  const [going, setGoing] = useKept(form, "going", false);
+  const [problem, setProblem] = useKept(form, "problem", startCase?.answers.problem ?? "");
+  const [did, setDid] = useKept(form, "did", startCase?.answers.did ?? "");
+  const [numbers, setNumbers] = useKept(form, "numbers", startCase?.answers.numbers ?? "");
+  const [took, setTook] = useKept(form, "took", startCase?.took ?? "");
+  const [quote, setQuote] = useKept(form, "quote", startCase?.quote?.text ?? "");
+  const [by, setBy] = useKept(form, "by", startCase?.quote?.by ?? "");
+  const [byTitle, setByTitle] = useKept(form, "byTitle", startCase?.quote?.title ?? "");
+  const [where, setWhere] = useKept(form, "where", startCase?.quote?.where ?? "");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const top = useRef<HTMLDivElement>(null);
@@ -89,6 +93,8 @@ export function Wizard({
     if (api.failed(r)) return setErr(r.error);
     onCase(r);
     fill(r);
+    // Saved: from here the case study itself has these words.
+    dropForm(form);
     go(next, r);
   };
 

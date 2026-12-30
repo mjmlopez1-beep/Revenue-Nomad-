@@ -11,9 +11,10 @@
  *
  * On Your seats and in set-up (`onAdd` there goes to the company boxes under the card). Where the page lists proven seats
  * itself (set-up's review), it passes seatAsk alone, and `listed` is what it says once the code is right. `quiet`: the page has
- * its own lime button, so the card has none.
+ * its own lime button, so the card has none. `hide`: set-up's "Hide my name on my seats", saved by `beforeClaim` before a seat is
+ * theirs (Your seats has the same switch on the page).
  */
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import type { FoundSeat, Me } from "@/lib/tableTypes";
 import { CompanyLogo, fmtMonth, type Act } from "../ui/shared";
 import "./foundSeats.css";
@@ -30,7 +31,7 @@ const SECOND = "btn m-btn m-btn-secondary";
 const LINK = "fs-link";
 const seats = (n: number) => `${withCommas(n)} ${n === 1 ? "seat" : "seats"}`;
 
-type P = { me: Pick<Me, "foundSeats" | "seatAsk">; act: Act; className?: string; onAdd?: () => void; listed?: string; quiet?: boolean };
+type P = { me: Pick<Me, "foundSeats" | "seatAsk">; act: Act; className?: string; onAdd?: () => void; listed?: string; quiet?: boolean; hide?: ReactNode; beforeClaim?: () => Promise<boolean> };
 
 export function FoundSeats(p: P) {
   const [said, setSaid] = useState<string | null>(null);
@@ -44,7 +45,7 @@ export function FoundSeats(p: P) {
   ) : null;
 }
 
-function Claim({ list, act, cls, onAdd, onSaid }: P & { list: FoundSeat[]; cls: string; onSaid: (m: string | null) => void }) {
+function Claim({ list, act, cls, onAdd, onSaid, hide, beforeClaim }: P & { list: FoundSeat[]; cls: string; onSaid: (m: string | null) => void }) {
   const id = useId();
   const [off, setOff] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState<"mine" | "notMine" | null>(null);
@@ -54,7 +55,12 @@ function Claim({ list, act, cls, onAdd, onSaid }: P & { list: FoundSeat[]; cls: 
     if (busy || (k === "mine" && !on)) return;
     setErr(null);
     setBusy(k);
-    const r = await act(k === "mine" ? { type: "foundSeats", answer: "mine", skip: list.filter((f) => off.has(f.id)).map((f) => f.id) } : { type: "foundSeats", answer: "notMine" }, { quiet: true, silentError: true });
+    if (k === "mine" && beforeClaim && !(await beforeClaim())) {
+      setBusy(null);
+      return setErr("That didn't save. Try again.");
+    }
+    const seen = list.map((f) => f.id);
+    const r = await act(k === "mine" ? { type: "foundSeats", answer: "mine", skip: list.filter((f) => off.has(f.id)).map((f) => f.id), seen } : { type: "foundSeats", answer: "notMine", seen }, { quiet: true, silentError: true });
     setBusy(null);
     if (!r.ok) return setErr(r.message || "That didn't go through. Try again.");
     onSaid(r.message);
@@ -97,6 +103,7 @@ function Claim({ list, act, cls, onAdd, onSaid }: P & { list: FoundSeat[]; cls: 
           );
         })}
       </ul>
+      {hide}
       {err ? (
         <p className="fs-err" role="alert">
           {err}

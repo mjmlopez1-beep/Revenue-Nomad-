@@ -8,6 +8,7 @@
  * draft for as long as the page is open.
  */
 import { useCallback, useSyncExternalStore } from "react";
+import { keepDated, oldEntry, withDay } from "../../ui/keptText";
 
 export interface Draft {
   text: string;
@@ -20,10 +21,11 @@ export interface Draft {
   /** Who and which seat that id was for: the same words to someone else are another note. */
   cidFor?: string;
   at: number;
+  /** Its first word: it goes 30 days from here (ui/keptText.ts), however long the member goes on. */
+  from?: number;
 }
 type Drafts = Record<string, Draft>;
 
-const KEEP_DAYS = 30;
 const MAX = 60;
 const keyOf = (memberId: string) => `rn-msg-drafts:${memberId}`;
 let mem: { member: string; all: Drafts } | null = null;
@@ -37,8 +39,10 @@ function read(member: string): Drafts {
     const j = raw ? JSON.parse(raw) : {};
     if (j && typeof j === "object") all = j as Drafts;
   } catch {}
-  const cut = Date.now() - KEEP_DAYS * 86_400_000;
-  for (const [k, d] of Object.entries(all)) if (!d || typeof d.text !== "string" || !(d.at > cut)) delete all[k];
+  for (const [k, d] of Object.entries(all)) {
+    if (!d || typeof d.text !== "string" || oldEntry(d)) delete all[k];
+    else all[k] = withDay(d);
+  }
   mem = { member, all };
   return all;
 }
@@ -49,16 +53,15 @@ function write(member: string, all: Drafts) {
     .slice(0, MAX);
   const next = Object.fromEntries(keep);
   mem = { member, all: next };
-  try {
-    window.localStorage.setItem(keyOf(member), JSON.stringify(next));
-  } catch {}
+  keepDated(keyOf(member), next);
   subs.forEach((f) => f());
 }
 
-export function setDraft(member: string, key: string, d: Omit<Draft, "at"> | null) {
+export function setDraft(member: string, key: string, d: Omit<Draft, "at" | "from"> | null) {
   const all = { ...read(member) };
+  const had = all[key] && withDay(all[key]);
   if (!d || !d.text.trim()) delete all[key];
-  else all[key] = { ...d, at: Date.now() };
+  else all[key] = { ...d, at: Date.now(), from: had && !oldEntry(had) ? had.from ?? had.at : Date.now() };
   write(member, all);
 }
 

@@ -56,7 +56,7 @@
  * (the server and the app both load it). Ids are made by the caller.
  */
 import { firstOrFormer, isFormerName } from "./formerName";
-import { localDay } from "./localDay";
+import { dayAt, localDay } from "./localDay";
 import { callDay, daysFrom, dealNext, monthLong, moreFacts, nextAt, onDay, sendsNow, waitsOnMember, type NextFacts } from "./dealNext";
 import { monthOfDeal, moreOf, priceWords, shiftMore, startsApart, tidy, type DealMore, type DealSays } from "./dealMore";
 import { dollarsFor } from "./priceTyped";
@@ -312,6 +312,10 @@ export interface PipelineEntry {
   page?: { named?: true };
   /** The member's seat it became (internal id): the seat is confirmed by this win. */
   seatId?: string;
+  /** "Change company" put the right company on Merlin (internal id): the member's to open, and to name again (lib/dealCompany.ts). */
+  made?: string;
+  /** The company the deal's own proposal or contract was written for, when the deal has moved to another one since: the paper stays as it is. */
+  papersAt?: string;
   /** The intro (IntroRecord.id) this deal came through. */
   introId?: string;
   /** A lead a peer passed (lib/peers.ts LeadPass): its id and the member who passed it. A win here is counted for them too. */
@@ -335,6 +339,12 @@ export interface PipelineEntry {
     prev: string | null;
     /** `prev` holds only what the tap changed, and this the same after it, so Undo leaves alone what happened since (undoTap). */
     post?: string;
+    /** The tap moved the deal by hand, with the new Pipeline off: only the page that moved it offers its Undo. */
+    move?: true;
+    /** The tap was "Mark as sent": only its Undo stops what the member's workflows began because the note went. */
+    mark?: true;
+    /** "Change company": the wrong company, and a won deal's client in Money, as they were (lib/dealCompany.ts). */
+    company?: import("./dealCompany").Moved;
     /** The intro ask the tap recorded: it goes with the undo. */
     introId?: string;
     /** An answer given on Home's "Your first reply" (planTap): the intro ask as it was (JSON), and the question it put away. */
@@ -932,7 +942,7 @@ export function snoozeFollowUp(e: PipelineEntry, days: number, nowMs: number, ow
   const today = own ?? dayOf(nowMs);
   const from = e.due && e.due > today ? e.due : today;
   e.due = addDays(from, Math.max(1, Math.min(60, Math.floor(days))));
-  if (own) e.seen.put = own;
+  if (own && pipe2On()) e.seen.put = own;
   logLine(e, `Follow-up moved to ${shortDay(e.due)}`, nowMs);
 }
 
@@ -1148,7 +1158,7 @@ const copyOf = (e: PipelineEntry): Bag => {
 /** The deal just before a tap, for keepUndo. */
 export const beforeTap = (e: PipelineEntry): string => JSON.stringify(copyOf(e));
 /** Keep, for a few minutes, only what a tap changed: `prev` as it was, `post` as the tap left it (of a list, only the rows it touched). */
-export function keepUndo(e: PipelineEntry, was: string, nowMs: number, beside: Pick<NonNullable<PipelineEntry["markUndo"]>, "introId" | "intro" | "introTo" | "off" | "opened"> = {}): void {
+export function keepUndo(e: PipelineEntry, was: string, nowMs: number, beside: Pick<NonNullable<PipelineEntry["markUndo"]>, "mark" | "company" | "introId" | "intro" | "introTo" | "off" | "opened"> = {}): void {
   const before = JSON.parse(was) as Bag;
   const after = copyOf(e);
   const prev: Bag = {};
@@ -1164,7 +1174,9 @@ export function keepUndo(e: PipelineEntry, was: string, nowMs: number, beside: P
     if (k in before) prev[k] = before[k];
     if (k in after) post[k] = after[k];
   }
-  if (Object.keys(prev).length || Object.keys(post).length || Object.keys(beside).length) e.markUndo = { ...tapAt(nowMs), prev: JSON.stringify(prev), post: JSON.stringify(post), ...beside };
+  // The same note marked sent twice changes nothing the second time: the first tap's Undo stays.
+  const { mark: _mark, ...also } = beside;
+  if (Object.keys(prev).length || Object.keys(post).length || Object.keys(also).length) e.markUndo = { ...tapAt(nowMs), prev: JSON.stringify(prev), post: JSON.stringify(post), ...beside };
 }
 /**
  * Take the last tap back: each thing it changed goes back as it was, unless something changed it again since (another tab, a
@@ -2025,6 +2037,8 @@ export type PipelineDealAction =
   | { type: "pipeline.clear"; ids: string[] }
   | { type: "pipeline.wrote"; ids: string[]; today?: string }
   | { type: "pipeline.keep"; ids: string[]; today?: string }
+  /** "Change company": the name, and the website or the company picked with it (its public id). Everything else about the deal stays. */
+  | { type: "pipeline.company"; id: string; name: string; site?: string; company?: string }
   /** "Already did it" on a card of Today. `sig`: the deal as that card had it. */
   | { type: "pipeline.did"; id: string; what: DidWhat; sig: string; event?: string; today?: string };
 /** One more note than a deal holds (PIPELINE_LIMITS.notes): said, never the oldest one dropped without a word. */
@@ -2032,7 +2046,7 @@ export const NOTES_FULL = `${PIPELINE_LIMITS.notes} notes is the most one deal h
 /** A tap on something that changed since the page showed it: said once, and nothing is saved. The page draws the deal as it is now, and what was typed stays. */
 export const CHANGED = "Nothing was saved because this deal changed on another device.";
 /** The ones only the new Pipeline has: refused while it is off. */
-export const PIPE2_ACTIONS: readonly string[] = ["pipeline.terms", "pipeline.signed", "pipeline.call", "pipeline.remind", "pipeline.meet", "pipeline.person", "pipeline.noteSet", "pipeline.callSet", "pipeline.lose", "pipeline.clear", "pipeline.wrote", "pipeline.keep", "pipeline.did"];
+export const PIPE2_ACTIONS: readonly string[] = ["pipeline.terms", "pipeline.signed", "pipeline.call", "pipeline.remind", "pipeline.meet", "pipeline.person", "pipeline.noteSet", "pipeline.callSet", "pipeline.lose", "pipeline.clear", "pipeline.wrote", "pipeline.keep", "pipeline.did", "pipeline.company"];
 
 /** "$71,500 a month in play" for Home's funnel and the board's line, or null with no value typed on an open deal. */
 export function openValueWords(v: Pick<PipelineView, "openMonthly">): string | null {
@@ -2310,12 +2324,23 @@ export function pipelineEvent(
   const when = Number.isFinite(atMs) ? Math.min(atMs, nowMs) : nowMs;
   let e = entryAt(log, companyId);
   // A deal already Won keeps a new proposal there (a renewal): it is attached to that deal, which stays Won. Never a second deal.
-  if (e && e.stage === "won") return e;
+  if (e && e.stage === "won") return kind === "signed" ? paperSays(e, "won", nowMs) : e;
   if (!e || (!isOpen(e.stage) && e.stage !== "quiet" && kind === "proposal_sent")) {
     e = openEntry(log, { id: newId(), companyId, channel: "email", source: "proposal", via: "proposal", nowMs, atMs: when }).entry;
   }
   const stage: Stage = kind === "proposal_sent" ? "proposal" : kind === "signed" ? "won" : "lost";
   if (e.stage !== stage) moveTo(e, stage, "proposal", when, nowMs);
+  return paperSays(e, stage, nowMs);
+}
+/**
+ * The paper itself says where a deal stands (sent, signed, declined), so no tap from before it is taken back: a deal moved to
+ * Won by hand and then signed stays Won. A move made minutes ago is known from the paper now, so Money's own Undo leaves it too.
+ */
+function paperSays(e: PipelineEntry, stage: Stage, nowMs: number): PipelineEntry {
+  const u = e.markUndo;
+  if (!u) return e;
+  if (u.post && nowMs - Date.parse(undoAtOf(u)) <= MARK_UNDO_MS && (JSON.parse(u.post) as { stage?: Stage }).stage === stage) e.via[stage] = "proposal";
+  delete e.markUndo;
   return e;
 }
 
@@ -2781,9 +2806,9 @@ export function shortDay(day: string): string {
   return m ? `${SHORT[Number(m[2]) - 1]} ${Number(m[3])}` : day;
 }
 /** "Detected from your Gmail on Nov 21", "From your calendar on Nov 21", "You marked it on Nov 21". */
-export function viaLine(via: Via | undefined, at: string | undefined): string | null {
+export function viaLine(via: Via | undefined, at: string | undefined, /** The member's own time zone (lib/table.ts zoneOf). */ tz = "UTC"): string | null {
   if (!via || !at) return null;
-  return `${VIA_WORDS[via]} ${via === "auto" ? "" : "on "}${shortDay(at)}`.replace(/\s+/g, " ").trim();
+  return `${VIA_WORDS[via]} ${via === "auto" ? "" : "on "}${shortDay(dayAt(at, tz))}`.replace(/\s+/g, " ").trim();
 }
 
 /* ---------- the admin's numbers ---------- */

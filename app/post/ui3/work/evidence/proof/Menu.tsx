@@ -42,7 +42,7 @@ export function MenuEdit({ v, onView, onDone }: { v: api.ProofView; onView: (v: 
   };
   const keep = () => {
     const x = linkOf({ ...form, on: links[at!]?.on ?? true });
-    if (!x) return setErr(form.t.trim() ? "Type an address like yourcompany.com/about." : "Type the link’s title.");
+    if (!x) return setErr(form.t.trim() ? "Enter an address like yourcompany.com/about." : "Add a title for the link.");
     setErr("");
     setLinks(at! < links.length ? links.map((y, k) => (k === at ? x : y)) : [...links, x]);
     setAt(null);

@@ -14,13 +14,14 @@
  * that alone: Free, and Pro or Ultra once the month's names are used. Its one button leads to the plan that names it.
  */
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { toTop, usePlace } from "../../ui/place";
 import { CompanyLogo, coTint, companyInitials, useToast } from "../../ui/shared";
 import { openBackEntry } from "../../ui/layer";
 import type { CompanyRecord } from "@/lib/company/record";
 import type { PipelineRec } from "@/lib/pipeline";
 import { NAMES_MONTH_MAX, type OwnRow } from "@/lib/visitors/core";
 import type { LookingRow, LookingView } from "@/lib/visitors/read";
-import { ADD_WORDS, OWN_FIRM, RN_INSTEAD, YOURS_ONLY, companySiteWords, countWords, dayWord, isNews, kindTitle, kindWords, lookedWords, monthWords, moreWords, namesUsed, newFunctionWords, newNames, othersOne, othersWords, peersWord, readPricing, seeNames, sizePlace, tieWords, trailOf, unnamedWords, wayTag, whereWords, whyShort } from "@/lib/visitors/words";
+import { ADD_WORDS, OWN_FIRM, YOURS_ONLY, companySiteWords, countWords, dayWord, isNews, kindTitle, kindWords, lookedWords, monthWords, moreWords, namesUsed, newFunctionWords, newNames, othersOne, othersWords, peersWord, readPricing, seeNames, sizePlace, tieWords, trailOf, unnamedWords, wayTag, whereWords, whyShort } from "@/lib/visitors/words";
 import type { RnLinkWire } from "@/lib/rnlink/model";
 import { openPlans } from "../Billing";
 import { HowThis } from "../HowThis";
@@ -51,11 +52,11 @@ export const isAt = (r: LookingRow, sel: string | null) => !!sel && (r.key === s
 /** A website in a headline never breaks at its hyphen (a word joiner after it, which takes no room). */
 export const whole = (name: string) => name.replace(/-/g, "-\u2060");
 
-export async function ask(body?: object): Promise<{ view: LookingView | null; error: string | null; /** The company on file whose website it is: they are asked if the firm is their own. */ firm?: string; /** They typed Revenue Nomad's website, and their profile there is what to add. */ profile?: boolean }> {
+export async function ask(body?: object): Promise<{ view: LookingView | null; error: string | null; /** The company on file whose website it is: they are asked if the firm is their own. */ firm?: string; }> {
   try {
     const r = await fetch(API, { cache: "no-store", ...(body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {}) });
-    const j = (await r.json().catch(() => null)) as (LookingView & { error?: string; firm?: string; profile?: boolean }) | null;
-    return r.ok && j ? { view: j, error: null } : { view: null, error: j?.error ?? "That didn't go through. Try again.", ...(j?.firm ? { firm: j.firm } : {}), ...(j?.profile ? { profile: true } : {}) };
+    const j = (await r.json().catch(() => null)) as (LookingView & { error?: string; firm?: string }) | null;
+    return r.ok && j ? { view: j, error: null } : { view: null, error: j?.error ?? "That didn't go through. Try again.", ...(j?.firm ? { firm: j.firm } : {}) };
   } catch {
     return { view: null, error: "That didn't go through. Try again." };
   }
@@ -82,8 +83,8 @@ export function Looking({ head, open }: { head: ReactNode; /** From a Slack post
   const c = useApp();
   const [view, setView] = useState<LookingView | null>(null);
   const [failed, setFailed] = useState(false);
-  const [tab, setTab] = useState<"you" | "others">("you");
-  const [sel, setSel] = useState<string | null>(open?.id ?? null);
+  const [tab, setTab] = usePlace<"you" | "others">("look.tab", "you");
+  const [sel, setSel] = usePlace<string | null>("look.sel", open?.id ?? null, { home: null });
   const [setup, setSetup] = useState(false);
   const load = useCallback(() => {
     setFailed(false);
@@ -193,7 +194,7 @@ export function Looking({ head, open }: { head: ReactNode; /** From a Slack post
                     const k = rows.find((x) => x.r === r)!.k;
                     return (
                       <li key={k}>
-                        <Card r={r} i={r.id ? c.byId.get(r.id) ?? null : null} rec={r.id ? step.records.get(r.id) ?? null : null} today={view.today} on={k === row.k} onClick={() => ((listAt.current = one ? window.scrollY : 0), setSel(k), window.scrollTo({ top: 0 }))} />
+                        <Card r={r} i={r.id ? c.byId.get(r.id) ?? null : null} rec={r.id ? step.records.get(r.id) ?? null : null} today={view.today} on={k === row.k} onClick={() => ((listAt.current = one ? window.scrollY : 0), setSel(k), toTop())} />
                       </li>
                     );
                   })}
@@ -201,7 +202,7 @@ export function Looking({ head, open }: { head: ReactNode; /** From a Slack post
               </Fragment>
             ))}
             <Hidden rows={view.hidden} set={setView} />
-            <button type="button" className="lk-text" onClick={() => (setSetup(true), window.scrollTo({ top: 0 }))}>
+            <button type="button" className="lk-text" onClick={() => (setSetup(true), toTop())}>
               Where Merlin looks
             </button>
           </div>
@@ -610,13 +611,12 @@ export function OwnFirm({ firm, busy, yes, no }: { firm: string; busy: boolean; 
     </div>
   );
 }
-/** Why the website they typed was not added. `profile`: their Revenue Nomad profile is what to add. */
+/** Why the website they typed was not added. */
 export interface Refused {
   text: string;
-  profile: boolean;
 }
 /** The one field for their website. What is wrong stands under it, above the button, and what they typed stays. */
-export function SiteForm({ site, type, editing, busy, no, add, submit, label }: { site: string; type: (v: string) => void; editing: boolean; busy: boolean; no: Refused | null; /** Adds their Revenue Nomad profile. Null: there is none to add here. */ add: (() => void) | null; submit: () => void; /** Shown over the field where no headline asks for it. */ label?: boolean }) {
+export function SiteForm({ site, type, editing, busy, no, submit, label }: { site: string; type: (v: string) => void; editing: boolean; busy: boolean; no: Refused | null; submit: () => void; /** Shown over the field where no headline asks for it. */ label?: boolean }) {
   const field = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (no) field.current?.focus();
@@ -632,13 +632,8 @@ export function SiteForm({ site, type, editing, busy, no, add, submit, label }: 
       <p id="lk-site-no" className="lk-no" role="alert">
         {no?.text}
       </p>
-      {no?.profile && add ? (
-        <button type="button" className="m-btn m-btn-primary" disabled={busy} onClick={add}>
-          {RN_INSTEAD}
-        </button>
-      ) : null}
-      <button type="submit" className={`m-btn ${no?.profile && add ? "m-btn-secondary" : "m-btn-primary"}`} disabled={busy || !site.trim()}>
-        {editing ? "Save my website" : "Add my website"}
+      <button type="submit" className="m-btn m-btn-primary" disabled={busy || !site.trim()}>
+        {editing ? "Save website" : "Add website"}
       </button>
       <p className="l2-p">{YOURS_ONLY}</p>
     </form>
@@ -672,14 +667,14 @@ export function SetUp({ view, set, title }: { view: LookingView; set: (v: Lookin
     const r = await ask({ op: "site", website: site, ...(mine ? { mine } : {}), ...(editing ? { id: edit } : {}) });
     setBusy(false);
     setFirm(r.firm ?? null);
-    setNo(r.view || r.firm ? null : { text: r.error!, profile: !!r.profile });
+    setNo(r.view || r.firm ? null : { text: r.error! });
     if (r.view) (set(r.view), setEdit(null));
   };
   const own = view.places.filter((p) => p.kind === "website" && !p.company);
   const waits = own.find((p) => p.status === "waiting") ?? null;
   const editing = !!waits && !waits.connected && edit === waits.id;
   const mail = waits?.line ? `mailto:?subject=${encodeURIComponent(`One line for ${waits.website}`)}&body=${encodeURIComponent(`Hi,\n\nPlease add this line just before </head> on every page of ${waits.website}:\n\n${waits.line}\n\nUse this one if the website blocks scripts written in its pages:\n\n${waits.plain}\n\nThank you.`)}` : null;
-  const copy = (line: string) => void copyText(line).then((ok) => toast(ok ? "The line is copied." : line, !ok));
+  const copy = (line: string) => void copyText(line).then((ok) => toast(ok ? "Line copied." : line, !ok));
   return (
     <div className="lk-set">
       <article className="lk-detail">
@@ -737,7 +732,7 @@ export function SetUp({ view, set, title }: { view: LookingView; set: (v: Lookin
         ) : view.sites && firm ? (
           <OwnFirm firm={firm} busy={busy} yes={() => void addSite(true)} no={() => (setFirm(null), setSite(""))} />
         ) : view.sites && (editing || !own.length) ? (
-          <SiteForm label site={site} type={(v) => (setSite(v), setNo(null))} editing={editing} busy={busy || profile.busy} no={no} add={view.places.some((p) => p.kind === "profile" && !p.linked && !p.missing) ? () => void profile.add() : null} submit={() => void addSite(false)} />
+          <SiteForm label site={site} type={(v) => (setSite(v), setNo(null))} editing={editing} busy={busy || profile.busy} no={no} submit={() => void addSite(false)} />
         ) : null}
       </article>
       {view.fn ? null : <AskFunction />}

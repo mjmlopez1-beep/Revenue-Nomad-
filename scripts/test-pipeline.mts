@@ -953,7 +953,9 @@ async function main() {
     check("a copy still in its ten minutes stays, and Undo works", (await PA.performPipeline(ANA, { type: "pipeline.unsent", id: (await at(ANA, "c_tall"))!.id } as never)).message === "Moved back to Sent.");
     await tallTap();
     const N = Date.now();
-    check("once a day: nothing more that day, and the next day's look takes the rest", (await look(N + 23 * HOUR)) === null && !!(await copy("mem_ana", "c_tall")) && (await look(N + 25 * HOUR))?.undo === 1 && !(await copy("mem_ana", "c_tall")) && said.length === 2, said);
+    // Every copy there is by then: the moves this file made by hand are kept for their Undo too.
+    const kept = Object.values((await T.loadState()).pipeline ?? {}).flatMap((l) => l.entries.filter((e) => e.markUndo)).length;
+    check("once a day: nothing more that day, and the next day's look takes the rest", (await look(N + 23 * HOUR)) === null && !!(await copy("mem_ana", "c_tall")) && (await look(N + 25 * HOUR))?.undo === kept && kept >= 1 && !(await copy("mem_ana", "c_tall")) && said.length === 2, [kept, said]);
     // 800 members with 5 each: many small changes, and the thread is never held for 100 ms of work.
     const one = structuredClone((await T.loadState()).pipeline!.mem_ana.entries.find((e) => e.companyId === "c_tall")!);
     await T.tableInternals.mutate((s) => {

@@ -137,7 +137,7 @@ try {
   for (const id of ["mem_mut", "mem_got", "mem_tme"]) {
     await set(id, { nameHidden: true });
     check(`${PEOPLE[id].split(" ")[0]} hides their name: short, in Messages too`, (await reads(HUB, id)) === "short" && (await said(id)) === short(id), await said(id));
-    await set(id, { nameHidden: false });
+    await set(id, { nameHidden: false, tapped: true });
     await set(id, { fractionals: false });
     check(`${PEOPLE[id].split(" ")[0]} leaves the directory: short`, (await reads(HUB, id)) === "short");
     await T.mutate((s: any) => void (delete s.profiles[id].fractionals, (s.profiles[id].partnersOff = true)));
@@ -179,7 +179,7 @@ try {
   check("the bell says the full name, and keeps only the short one", (await bell()) === `You and ${hubName} are connected now` && (await kept()) === `You and ${short(HUB)} are connected now`, [await bell(), await kept()]);
   await set(HUB, { nameHidden: true });
   check("the same bell line after they hide: short", (await bell()) === `You and ${short(HUB)} are connected now`, await bell());
-  await set(HUB, { nameHidden: false });
+  await set(HUB, { nameHidden: false, tapped: true });
 
   console.log("\n4. One name on every page");
   for (const id of ["mem_mut", "mem_got", "mem_tme", "mem_byi", "mem_tea", "mem_non", "mem_dec", "mem_all"]) {

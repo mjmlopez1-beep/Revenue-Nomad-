@@ -51,6 +51,16 @@
   text-underline-offset: 3px;
   cursor: pointer;
 }
+.pt-ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0 10px;
+}
+.pt-ask strong {
+  flex-basis: 100%;
+}
 .hunt-lead {
   margin: 0 0 16px;
   font-size: var(--m-fs-16);

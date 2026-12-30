@@ -29,6 +29,8 @@ async function main() {
   const { dailyCoverage } = await import("../lib/radar/coverage");
   const { rankGaps, matrixByFunction } = await import("../lib/radar/matrix");
   const nowMs = Date.parse(arg("--now") ?? "") || Date.now();
+  // Whatever reads the clock by itself reads the same day as --now.
+  if (arg("--now")) Date.now = () => nowMs;
   const [seed, s] = await Promise.all([t.loadSeed(), t.loadState()]);
   const cov = dailyCoverage(seed, s, nowMs, { funding: !has("--no-funding") });
   const ranks = rankGaps(cov.functions.map((f) => ({ fn: f.fn, members: f.members, short: f.short, shortfall: f.shortfall })));

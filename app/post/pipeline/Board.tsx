@@ -19,7 +19,7 @@ import { Failed, Loading, reloadPage } from "../states";
  * spends a credit but a locked company's own Open, which asks first (ui.unlock).
  */
 import { setCompanyIntent } from "../ui3/companyIntent";
-import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import onDemand from "../onDemand";
 import { LINE, MOVE_STAGES, STAGE_WORDS, isMoveStage, type MoveStage, type PipelineRec, type PipelineView } from "@/lib/pipeline";
@@ -30,7 +30,8 @@ import { rowsFor, type CoInfo, type Row } from "../model";
 import { store } from "../hooks";
 import { useApp } from "../shell/pages";
 import { PageStrip } from "../shell/PageStrip";
-import { loadPipeline, pipelineAct, usePipeline } from "../pipelineStore";
+import { loadPipeline, pipelineAct, takeBack, undoAll, usePipeline, type TapDone } from "../pipelineStore";
+import { usePlace } from "../../ui/place";
 import { usePlans } from "../network/useWays";
 import { Workbench } from "../workbench/Workbench";
 import { COMPANY_COLUMNS, type ColumnDef } from "../workbench/columns";
@@ -90,16 +91,20 @@ export function PipelineBoard() {
   const plans = usePlans();
   const routes = useMemo(() => new Map<string, RouteHint>((plans ?? []).filter((p) => !p.done).map((p) => [p.company, { via: p.via }])), [plans]);
   const [mode, setMode] = useState<"board" | "table">(() => (store.get(MODE_KEY) === "table" ? "table" : "board"));
-  const [tab, setTab] = useState<"deals" | "intros">("deals");
-  const [filter, setFilter] = useState<FilterKey>("all");
+  const [tab, setTab] = usePlace<"deals" | "intros">("pipeline.tab", "deals");
+  const [filter, setFilter] = usePlace<FilterKey>("pipeline.filter", "all", { ok: (k) => FILTERS.some((f) => f.key === k) });
   const [fOpen, setFOpen] = useState(false);
-  const [sort, setSort] = useState<SortKey>("due");
+  const [sort, setSort] = usePlace<SortKey>("pipeline.sort", "due", { ok: (k) => SORTS.some((s) => s.key === k) });
   // The table's header sort (DealTable), kept here so the Sort button says it and clears it.
   const tableSort = useSortState("pipeline");
-  const [panel, setPanel] = useState<Panel>(null);
-  const [showLost, setShowLost] = useState(false);
+  const [dealId, setDealId] = usePlace<string | null>("pipeline.deal", null, { sheet: true, ok: (id) => !view || !id || view.entries.some((r) => r.id === id) });
+  const [other, setOther] = useState<Exclude<Panel, { kind: "deal" }>>(null);
+  const panel: Panel = useMemo(() => other ?? (dealId ? { kind: "deal", id: dealId } : null), [other, dealId]);
+  /** The open deal is part of the place: Back from Rate benchmarks or the route finds it open (app/ui/place.ts). */
+  const setPanel = useCallback((p: Panel) => (setOther(p?.kind === "deal" ? null : p), setDealId(p?.kind === "deal" ? p.id : null)), [setDealId]);
+  const [showLost, setShowLost] = usePlace<boolean>("pipeline.lost", false);
   const [moving, setMoving] = useState<string | null>(null);
-  const [last, setLast] = useState<{ id: string; from: MoveStage; to: MoveStage; name: string } | null>(null);
+  const [last, setLast] = useState<{ id: string; from: MoveStage; to: MoveStage; name: string; tap: TapDone } | null>(null);
   const [winning, setWinning] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [exGone, setExGone] = useState(false);
@@ -148,7 +153,7 @@ export function PipelineBoard() {
     const res = await pipelineAct({ type: "pipeline.move", id: r.id, stage: to, from });
     setBusy(false);
     if (!res.ok) return toast(res.message, true);
-    setLast(isMoveStage(from) ? { id: r.id, from, to, name: nameOf(r) } : null);
+    setLast(isMoveStage(from) && res.tap ? { id: r.id, from, to, name: nameOf(r), tap: res.tap } : null);
     if (to === "won") setWinning(r.id);
     else refocus(r.id);
   };
@@ -162,10 +167,10 @@ export function PipelineBoard() {
   const undo = async () => {
     if (!last || busy) return;
     setBusy(true);
-    const res = await pipelineAct({ type: "pipeline.move", id: last.id, stage: last.from, from: last.to });
+    const res = await pipelineAct(takeBack(last.tap));
     setBusy(false);
     setLast(null);
-    toast(res.ok ? `Back to ${STAGE_WORDS[last.from]}.` : res.message, !res.ok);
+    toast(res.message, !res.ok);
     if (res.ok) refocus(last.id);
   };
   const openLocked = async (r: PipelineRec) => {
@@ -731,15 +736,17 @@ function DealTable({
                 setBulkBusy(true);
                 let n = 0;
                 let err: string | null = null;
+                const taps: TapDone[] = [];
                 for (const d of sel) {
                   if (d.stage === s) continue;
                   const r = await pipelineAct({ type: "pipeline.move", id: d.id, stage: s, from: d.stage });
                   if (r.ok) n++;
                   else err = r.message;
+                  if (r.tap) taps.push(r.tap);
                 }
                 setBulkBusy(false);
                 setPicked(new Set());
-                toast(err ?? `Moved ${n === 1 ? "1 deal" : `${n} deals`} to ${STAGE_WORDS[s]}.`, !!err);
+                toast(err ?? `Moved ${n === 1 ? "1 deal" : `${n} deals`} to ${STAGE_WORDS[s]}.`, !!err, undoAll(toast, taps));
               }}
             >
               {STAGE_WORDS[s]}

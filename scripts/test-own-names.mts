@@ -33,7 +33,8 @@ const check = (name: string, ok: boolean, detail?: unknown) => {
 };
 const DAY = 86_400_000;
 const MIN = 60_000;
-const t0 = Date.now();
+// A set day, so what is written here for January 12 always comes after it.
+const t0 = Date.parse("2026-12-30T15:00:00Z");
 let now = t0;
 Date.now = () => now;
 const iso = (ms: number) => new Date(ms).toISOString();

@@ -1312,7 +1312,14 @@
 }
 
 /* ----- Notifications ----- */
+/* The table takes the section's whole width; "Where it goes" sits under it. */
+.st-notif > .st-col,
+.st-notif > .st-side {
+  flex: 1 1 100%;
+  max-width: none;
+}
 .st-grid-wrap {
+  container-type: inline-size;
   border: 1px solid var(--line);
   border-radius: 12px;
   overflow: hidden;
@@ -1357,8 +1364,27 @@
   font-size: var(--m-fs-14);
   color: var(--body-ink);
 }
+.st-grid-head > .st-grid-often {
+  align-items: flex-start;
+  justify-content: center !important;
+}
 .st-grid-often-sm {
   display: none;
+}
+/* Too narrow for its own column: how often goes under the event, so nothing is cut off. */
+@container (max-width: 600px) {
+  .st-grid-row {
+    grid-template-columns: minmax(0, 1fr) 72px 72px 72px;
+  }
+  .st-grid-row > .st-grid-often {
+    display: none;
+  }
+  .st-grid-row > span:nth-last-child(2) {
+    border-right: 0;
+  }
+  .st-grid-often-sm {
+    display: block;
+  }
 }
 .st-box {
   width: 36px;

@@ -21,6 +21,7 @@ import { evidencePlan } from "@/lib/billing/rules";
 import { keepPlace } from "../ui3/model";
 import { markOpened, useFlashRow } from "../keepOpened";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useMore } from "../../ui/place";
 import { COMPANY_PRICE, RN_EMPLOYEES, RN_REVENUE } from "@/lib/tableFields";
 import { CAPPED_SHORT, cappedCount } from "@/lib/priceWords";
 import { proOpensUsed } from "../display";
@@ -189,7 +190,6 @@ export function CompaniesWorkbench({ view, infos, me, openCompany, openPage, ask
   const sortPicked = bind ? bind.sort : sortOwn;
   const setSort = bind ? bind.setSort : setSortOwn;
   const [pageSize, setPageSize] = useState(PAGE);
-  const [limit, setLimit] = useState(PAGE);
   const [picked, setPicked] = useState<string[]>(() => readCols(me.id, "companies", bind?.listCols));
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [toolsOpen, setToolsOpen] = useState<boolean | null>(null);
@@ -295,18 +295,24 @@ export function CompaniesWorkbench({ view, infos, me, openCompany, openPage, ask
   };
   const keptRows = useMemo(() => keepPlace(colSort.rows, (r) => r.key, pinned), [colSort.rows, pinned]);
   const { flashId, flash } = useFlashRow(`wb.${type}`, keptRows.length > 0);
+  const [limit, setLimit] = useMore("wb.rows", `${type}|${viewKey}|${pageSize}|${JSON.stringify(filters)}`, pageSize);
   const inView = keptRows.slice(0, limit);
+  // Another list starts with nothing ticked. The same list drawn again (the whole table arriving) keeps its ticks.
+  const rowsKey = JSON.stringify([type, viewKey, filters, pageSize]);
+  const rowsOf = useRef(rowsKey);
   useEffect(() => {
-    setLimit(pageSize);
+    if (rowsOf.current === rowsKey) return;
+    rowsOf.current = rowsKey;
     setSelected(new Set());
-  }, [type, viewKey, filters, pageSize]);
+  }, [rowsKey]);
   // Scoped: a view other than All (the ideal client, a preset, a saved list) or a filter on. An unscoped list never says
   // its size, nor do the tabs and the View menu's All (owner decision 2026-12-13, lib/countRules.ts scopedCount).
   const scoped = viewKey !== "all" || activeCount(filters) > 0 || !!bind?.listName;
   const counts = useMemo(() => {
-    const n = (t: RecordType) => (scoped ? applyFilters(rowsFor(t, infos), eff, tab, "", me, true).rows.length : null);
+    // The same rows as the list above them: the ideal client keeps only the companies that fit it (icpOnly), here too.
+    const n = (t: RecordType) => (scoped ? applyFilters(rowsFor(t, infos), eff, tab, "", me, true).rows.filter((r) => !icpOnly || fitsIcp(me.icp, r.i.c)).length : null);
     return { companies: n("companies"), people: n("people"), engagements: n("engagements") };
-  }, [infos, eff, tab, me, scoped]);
+  }, [infos, eff, tab, me, scoped, icpOnly]);
   const views: ViewOption[] = useMemo(() => {
     const n = (t: Tab, icp: boolean) => applyFilters(all, { ...filters, icp }, t, "", me, true).rows.filter((r) => !icp || fitsIcp(me.icp, r.i.c)).length;
     const out: ViewOption[] = [];

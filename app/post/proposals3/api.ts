@@ -1,5 +1,6 @@
 /** Proposals, rebuilt: the member's app talking to /api/proposals3 and the streamed jobs on /api/proposals/live. */
 import type { View3 } from "@/lib/proposals/p3/server";
+import { keepTyped } from "../../ui/keptText";
 
 export type Res<T> = T & { error?: string; status?: number };
 export async function api<T = View3>(body: Record<string, unknown>): Promise<Res<T>> {
@@ -55,9 +56,7 @@ export const dotOf = (state: string) => (state === "draft" ? "d-draft" : state =
  * to the bank until the member saves the form.
  */
 export function toEvidence(from: string, start: Record<string, string> = {}): void {
-  try {
-    window.sessionStorage.setItem("rn_ev_handoff", JSON.stringify({ from, ...start }));
-  } catch {}
+  keepTyped("session", "rn_ev_handoff", JSON.stringify({ from, ...start }));
   window.location.href = `/?p=evidence&add=1&back=proposals&from=${encodeURIComponent(from)}`;
 }
 

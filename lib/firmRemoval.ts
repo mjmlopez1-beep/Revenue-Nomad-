@@ -318,8 +318,10 @@ export function purgeFirms(seed: Seed, s: State, now: string, opts: { only?: Rea
   for (const l of [...s.ledger]) {
     if (l.reason !== "unlock" || l.delta >= 0 || !ids.has(owner(l.ref))) continue;
     if ((refunded.get(refundKey(l)) ?? "") >= l.at) continue;
-    s.ledger.push({ memberId: l.memberId, delta: -l.delta, reason: "refund", ref: l.ref, at: now, why: "removed" });
-    if (now > (refunded.get(refundKey(l)) ?? "")) refunded.set(refundKey(l), now);
+    // Never dated before its unlock, or the next start would not see it and pay it back again.
+    const at = l.at > now ? l.at : now;
+    s.ledger.push({ memberId: l.memberId, delta: -l.delta, reason: "refund", ref: l.ref, at, why: "removed" });
+    if (at > (refunded.get(refundKey(l)) ?? "")) refunded.set(refundKey(l), at);
     stats.refunds++;
   }
   const stateCos = new Set(s.companies.map((c) => c.id));

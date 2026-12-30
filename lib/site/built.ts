@@ -41,7 +41,7 @@ async function keep(token: string | null, origin: string, work: (x: SiteBuilt | 
 export async function spotSite(token: string | null, raw: unknown): Promise<{ site: string; b: string | null; menu: string[] }> {
   await book(token);
   const site = domainOf(raw);
-  if (!site) throw new EvidenceProblem("Type a website like yourcompany.com.");
+  if (!site) throw new EvidenceProblem("Enter a website like yourcompany.com.");
   const p = await fetchHomepage(site);
   return p.ok ? { site, b: madeWith(p.html), menu: menuWords(p.html, p.url) } : { site, b: null, menu: [] };
 }
@@ -51,7 +51,7 @@ export async function saveBuilt(token: string | null, p: { b?: unknown; site?: u
   const typed = typeof p.b === "string" ? p.b.replace(/[\p{C}<>]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 40).trim() : "";
   const b = typed ? (typedAs(typed)?.key ?? typed) : null;
   const site = p.site ? domainOf(p.site) : "";
-  if (site === null) throw new EvidenceProblem("Type a website like yourcompany.com.");
+  if (site === null) throw new EvidenceProblem("Enter a website like yourcompany.com.");
   const line = site ? await lineFor(me.id, site, origin) : null;
   return keep(token, origin, (x, put) => {
     const same = x && x.b === b;
@@ -61,7 +61,7 @@ export async function saveBuilt(token: string | null, p: { b?: unknown; site?: u
 /** "Alert me", "Not now" and "Turn it off". */
 export const alertBuilt = (token: string | null, on: unknown, origin: string): Promise<SiteView> =>
   keep(token, origin, (x) => {
-    if (!x?.b) throw new EvidenceProblem("Pick what your website is built on first.", 409);
+    if (!x?.b) throw new EvidenceProblem("Pick your website builder first.", 409);
     x.alert = on === true ? "yes" : "no";
   });
 /** "Check my website": a look at the public page for the link in its menu and for Merlin's line. */
@@ -69,7 +69,7 @@ export async function checkBuilt(token: string | null, origin: string, nowMs = D
   const { b } = await book(token);
   const v = await siteView(token, origin);
   const site = b?.site?.site?.url ? new URL(b.site.site.url).hostname : b?.built?.site;
-  if (!site || !v.link) throw new EvidenceProblem("Type your website’s address first.", 409);
+  if (!site || !v.link) throw new EvidenceProblem("Add your website first.", 409);
   const p = await fetchHomepage(site);
   if (!p.ok) throw new EvidenceProblem(OPEN, 409);
   let link = linkIn(p.html, p.url, v.link, p.truncated);

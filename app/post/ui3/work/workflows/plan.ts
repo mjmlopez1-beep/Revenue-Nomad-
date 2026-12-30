@@ -203,6 +203,7 @@ export function runSummary(run: RunLike, names: Record<string, string> = {}): Ru
     return { state: "Stopped", tone: "", why: st?.note || "It stopped before the end.", ask: null, credits };
   }
   if (run.status === "done") {
+    if (run.test) return { state: "Done", tone: "forest", why: "The test is done.", ask: null, credits };
     // Where it ended: the last approval that didn't send says why nothing went out.
     const send = [...run.nodes].reverse().find((x) => x.type === "act.send");
     if (send && send.status !== "waiting" && send.out !== "sent") return { state: "Done", tone: "forest", why: `Finished without sending. ${nameOf(send.node)}: ${send.note}`, ask: null, credits };

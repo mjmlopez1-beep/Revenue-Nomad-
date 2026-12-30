@@ -895,6 +895,7 @@ export function FindSeatsHere({ infos, autoFocus, empty }: { infos: CoInfo[]; au
         fn={me.function}
         title={me.title === "Member" ? "" : me.title}
         name={me.name}
+        hidden={!!me.nameHidden}
         credits={me.credits}
         clients={clients}
         setClients={setClients}

@@ -100,6 +100,17 @@ process.on("exit", stop);
 /* ---------- Part 1: the rules ---------- */
 async function rules() {
   const T = await import("../lib/table");
+  // Free, on a day Merlin has no move for them: no Crystal Ball company opens free, so none may say so (the pages, below, have the move).
+  {
+    const V = await import("../lib/movesView");
+    const page = await V.crystalPage(JO.free, null, "30d");
+    const at = page?.rows[0]?.id;
+    const me = (await T.buildView(JO.free)).me!;
+    const no = await T.perform(JO.free, { type: "unlock", entity: "company", id: at, field: "identity", from: "crystal" } as never, BASE).then(() => null, (e: Error) => e.message);
+    const { firstMoveHere } = await import("../app/post/todayModel");
+    check("Free with no move today: no company opens free, and no row says it does", !!at && me.crystal === "one" && !me.freeMove && !page?.todayMoves && /Only your first move opens free/.test(no ?? "") && !firstMoveHere(me, 0), { at, no });
+    if (at) await T.pinFreeMove(JO.free, at);
+  }
   const view = await T.buildView(JO.token);
   const me = view.me!;
 
@@ -474,8 +485,7 @@ async function pages() {
     } else console.log("NOTE the made-up member has no new notification: the bell's count is checked by rule only");
     await p.close();
   }
-  // Crystal Ball as a member on Free sees it: the first move's button has the longest words of all, "Open free · your first
-  // move" (lib/radar/types.ts CRYSTAL_OPEN_ONE).
+  // Crystal Ball as a member on Free sees it: the first move's button says it opens free: "Open it free" (lib/radar/types.ts CRYSTAL_OPEN_ONE).
   console.log("\nThe pages: Crystal Ball on Free, no button's words cut");
   {
     const cf = await browser.newContext({ viewport: { width: 390, height: 844 } });
@@ -484,7 +494,7 @@ async function pages() {
     for (const w of [320, 360, 390, 768, 1280]) {
       await p.setViewportSize({ width: w, height: 844 });
       await p.goto(`${BASE}/?p=radar`, { waitUntil: "domcontentloaded", timeout: 60_000 }).catch(() => {});
-      await p.locator(".op-acts [data-co-act='open']", { hasText: "Open free" }).first().waitFor({ timeout: 20_000 }).catch(() => {});
+      await p.locator(".op-acts [data-co-act='open']", { hasText: "Open it free" }).first().waitFor({ timeout: 20_000 }).catch(() => {});
       await p.waitForTimeout(500);
       const got = await p.evaluate(() =>
         [...document.querySelectorAll<HTMLElement>(".op-main button:not(.op-hit), .op-main a:not(.op-hit)")]
@@ -497,7 +507,7 @@ async function pages() {
           }),
       );
       const cut = got.filter((x) => !x.fits);
-      check(`${w} wide: the free first move's button is there, and every button on a card holds its words`, got.some((x) => /^Open free/.test(x.t)) && !cut.length, { buttons: got.length, cut: cut.slice(0, 6) });
+      check(`${w} wide: the free first move's button is there, and every button on a card holds its words`, got.some((x) => /^Open it free$/.test(x.t)) && !cut.length, { buttons: got.length, cut: cut.slice(0, 6) });
     }
     // Two more on Free: the top bar's button on a tablet, and Close my account on the narrowest phone.
     await p.setViewportSize({ width: 768, height: 844 });

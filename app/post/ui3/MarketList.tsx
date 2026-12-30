@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState, type CSSProperties } from "react";
+import { useMore } from "../../ui/place";
 import { PageShell } from "./frames";
 import { Count } from "../loadState";
 import { useApp } from "../shell/pages";
@@ -32,7 +33,7 @@ export function MarketList({ c, pick, onClear }: { c: ReturnType<typeof useApp>;
   const ids = useMemo(() => (funnel ? marketList(funnel, pick) : null), [funnel, pick]);
   const byId = useMemo(() => new Map(all.rows.map((r) => [r.i.c.id, r] as const)), [all.rows]);
   const rows = useMemo(() => (ids ? ids.map((id) => byId.get(id)).filter((r): r is TRow => !!r) : []), [ids, byId]);
-  const [limit, setLimit] = useState(PAGE);
+  const [limit, setLimit] = useMore("co.market", `${pick.at}|${pick.why ?? ""}`, PAGE);
   const radar = useMemo(() => {
     const m = new Map<string, import("@/lib/radar/types").RadarRow>();
     for (const r of c.legacy.homeProps.data?.rows ?? []) m.set(r.id, r);

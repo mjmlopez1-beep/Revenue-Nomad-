@@ -142,7 +142,7 @@ export function OwnAddress({ site, onLive, onDone }: { site: string; onLive: () 
               <a className="m-btn m-btn-primary cst-b1" href={`https://${h!.name}`} target="_blank" rel="noopener">
                 Open the page
               </a>
-              <button type="button" className="cst-lk gr" disabled={busy} onClick={() => void drop("The address is removed")}>
+              <button type="button" className="cst-lk gr" disabled={busy} onClick={() => void drop("Address removed")}>
                 Remove the address
               </button>
             </>

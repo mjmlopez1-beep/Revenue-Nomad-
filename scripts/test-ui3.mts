@@ -305,7 +305,7 @@ async function main() {
     // Changed (owner, 2026-12-11): the lanes are gone; the top rows and the cards still describe a locked company by its facts.
     check("F8: Crystal Ball's top rows and cards say a locked company's facts", /const name = row\.name \?\? coTitle\(i\)/.test(cb) && /coFacts\(i\)/.test(cb));
     // F9, F23, F5 on Crystal Ball.
-    check("F9: Explore on Free's first move says it opens free (Open free · your first move)", /crystalButton\(c\.me, undefined, row\.id\)/.test(cb) && /c\.me\.crystal === "one" \? cb\.label : CO_ACT_WORDS\.open/.test(cb));
+    check("F9: Explore on Free's first move says it opens free (Open it free)", /crystalButton\(c\.me, undefined, row\.id\)/.test(cb) && /c\.me\.crystal === "one" \? cb\.label : CO_ACT_WORDS\.open/.test(cb));
     check("F23: no 'by how likely' anywhere in the new design", !/how likely/i.test(["Crystal.tsx", "Home.tsx", "Network.tsx", "Warm.tsx", "Targets.tsx", "Company.tsx"].map((f) => read(`app/post/ui3/${f}`)).join("\n")));
     check("F5: New this week is when a signal happened (its own day), never the day Merlin listed it", /fresh: \(row\.sigs \?\? \[\]\)\.some\(\(g\) => sigIsNew\(g, today\)\)/.test(cb) && !/fresh: !!row\.day/.test(cb) && !/whenLong/.test(cb));
     const co = read("app/post/ui3/Company.tsx");

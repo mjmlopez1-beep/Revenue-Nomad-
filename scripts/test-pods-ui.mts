@@ -316,7 +316,7 @@ async function browser(seed: Seed, made: Awaited<ReturnType<typeof setup>>) {
     await settle(pg);
     check("switcher: moves to the pod", q(pg).get("pod") === made.A, pg.url());
     const railText = await rail(pg).innerText();
-    for (const w of ["Overview", "Companies", "Board", "Talk", "Members", "Invite a fractional", "Pod settings", "Back to Merlin"]) check(`rail: ${w}`, railText.toLowerCase().includes(w.toLowerCase()));
+    for (const w of ["Overview", "Companies", "Board", "Messages", "Members", "Invite a fractional", "Pod settings", "Back to Merlin"]) check(`rail: ${w}`, railText.toLowerCase().includes(w.toLowerCase()));
     check("rail: Talk shows its unread", (await pg.locator('.pr-sec[data-sec="talk"] .pr-dotn').count()) === 1);
     check("rail: Companies shows what is new", (await pg.locator('.pr-sec[data-sec="companies"] .pr-new').count()) === 1);
     check("Overview: the headline", /Harbor Five opened \d+ compan/.test(await pg.locator("h1").first().innerText()), await pg.locator("h1").first().innerText());
@@ -338,7 +338,7 @@ async function browser(seed: Seed, made: Awaited<ReturnType<typeof setup>>) {
     await bar(pg, "desktop board", false);
     await pg.click('.pr-sec[data-sec="talk"]');
     await settle(pg);
-    check("Talk: its heading", (await pg.locator("h1").first().innerText()) === "Talk");
+    check("Messages: its heading, as the menu says", (await pg.locator("h1").first().innerText()) === "Messages");
     check("Talk: no opportunity cards above it", !(await pg.locator(".pd-opps, .pd-top, [data-opps]").count()));
     check("Talk: the button just says Send", (await pg.locator(".pd-compose button[type=submit]").innerText()) === "Send");
     await pg.fill(".pd-compose textarea", "Rapid test");
@@ -413,12 +413,12 @@ async function browser(seed: Seed, made: Awaited<ReturnType<typeof setup>>) {
     await pg.waitForSelector(".pr-sheet");
     await settle(pg, 400);
     const sheet = await pg.locator(".pr-sheet").innerText();
-    for (const w of ["Overview", "Companies", "Board", "Talk", "Invite", "Pod settings"]) check(`sheet: ${w}`, sheet.includes(w), sheet);
+    for (const w of ["Overview", "Companies", "Board", "Messages", "Invite", "Pod settings"]) check(`sheet: ${w}`, sheet.includes(w), sheet);
     await shot(pg, "phone-sheet");
     await bar(pg, "phone sheet", true);
     await pg.click('.pr-sheet .pr-sec[data-sec="talk"]');
     await settle(pg);
-    check("sheet: goes to Talk", q(pg).get("pv") === "talk" && (await pg.locator(".pr-mbar .pr-lime").innerText()) === "Talk", pg.url());
+    check("sheet: goes to Talk", q(pg).get("pv") === "talk" && (await pg.locator(".pr-mbar .pr-lime").innerText()) === "Messages", pg.url());
     check("sheet: closes", !(await pg.locator(".pr-sheet").count()));
     await bar(pg, "phone talk", true);
     // More holds Paths, and Pods.

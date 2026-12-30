@@ -12,7 +12,7 @@ import { CONFIRM_FIRST, CONFIRM_MONTHS, CONFIRM_WRONG_RULE } from "@/lib/confirm
 import { CLOSE_PROPOSALS, EXTEND_DAYS, FREE_SAVED_VIEWS, PACK_PROPOSALS, PAUSE_MONTHS, PRICES, TIER_NAME, TOPUP_CREDITS, TRIAL_LABEL, TRIAL_PROPOSALS } from "@/lib/billing/rules";
 import { CLOSE_ADDS, PLAN_ROWS, PRO_LEAVES_OUT, plansShown, proLeavesOut, rowsShown, rowsSoon } from "@/lib/billing/compare";
 import { planShow } from "@/lib/soon";
-import { dayWords } from "@/lib/policy/core";
+import { TERMS, dayWords, policyStarted } from "@/lib/policy/core";
 import { SITES_UPDATED, sitesSaid } from "@/lib/policy/visitors";
 import { EARN_CAP, OPEN_LINE, REFERRAL_BONUS, TRIAL_OPENS_DAILY } from "@/lib/tableFields";
 import { FREE_EMAILS_SAY, firstReplyOn } from "@/lib/firstReplyWords";
@@ -31,6 +31,9 @@ export const DISPUTE_COURTS = "the state and federal courts located in Connectic
 const sayList = (xs: readonly string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 /** What Pro leaves out that Close has, in the Terms' words (lib/billing/compare.ts PRO_LEAVES_OUT). */
 export const PRO_LEAVES_OUT_SAY = sayList(PRO_LEAVES_OUT.map((x, i) => (i ? x.charAt(0).toLowerCase() + x.slice(1) : x)));
+
+/** What Free gets in Slack (RN_FREE_SLACK), new in 1.7: said until 1.7 starts, as its notice, and from then only while the switch is on. */
+export const FREE_SLACK_TERMS = "In Slack, one company a day with its name hidden, and the new open roles each week.";
 
 /** A paid plan in the Terms: its price and line from PLANS, and its column of PLAN_ROWS. */
 function PaidPlan({ k }: { k: "pro" | "close" }) {
@@ -113,7 +116,7 @@ export function TermsView({ support, starter }: { support: string | null; starte
               <h3 className="df-h3">Free</h3>
               <p>
                 {starter} credits to start. You earn {CONTACT_EARN_SAY} for each missing email or phone number you add (and {CONTACT_CONFIRMED_SAY}, once, when another member confirms it), {OTHER_EARN_SAY} for any other missing fact, and 1 for confirming a fact another member added (the first {CONFIRM_FIRST} members for a new fact, then 1 member every {CONFIRM_MONTHS} months once it is verified), up to {EARN_CAP} {EARN_WINDOW}. {CONFIRM_WRONG_RULE} {FREE_SAVED_VIEWS} saved view with the weekly email, the
-                median rates in the benchmarks. Agent access, connecting your own assistant to Merlin, is not included: it is on {planShow().closeHidden ? TIER_NAME.pro : `${TIER_NAME.pro} and ${TIER_NAME.close}`}.
+                median rates in the benchmarks.{planShow().freeSlack || !policyStarted(undefined, TERMS) ? ` ${FREE_SLACK_TERMS}` : ""} Agent access, connecting your own assistant to Merlin, is not included: it is on {planShow().closeHidden ? TIER_NAME.pro : `${TIER_NAME.pro} and ${TIER_NAME.close}`}.
               </p>
             </li>
             <li>
@@ -402,7 +405,7 @@ export function TermsView({ support, starter }: { support: string | null; starte
       title="Terms of Service"
       version={TERMS_VERSION}
       effective={{ day: TERMS_EFFECTIVE, words: TERMS_EFFECTIVE_WORDS, soon: new Date().toISOString().slice(0, 10) < TERMS_EFFECTIVE }}
-      updated={sitesSaid() ? { day: SITES_UPDATED, words: dayWords(SITES_UPDATED, true) } : undefined}
+      updated={sitesSaid() && SITES_UPDATED > TERMS.released ? { day: SITES_UPDATED, words: dayWords(SITES_UPDATED, true) } : undefined}
       intro={
         <p className="cl-p">
           The short version: add only what you are allowed to share, use the data fairly and lawfully, check what matters before you rely on it, and cancel a paid plan whenever you

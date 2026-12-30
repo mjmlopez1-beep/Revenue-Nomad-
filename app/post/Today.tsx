@@ -9,7 +9,7 @@
  *   (industry, size, region), what happened there, and a line on the warm path. One action
  *   (LeadAction, the one place it is decided, used by the card and by each move at a locked company):
  *     - a Crystal Ball company, while billing is live (CrystalOpen.tsx, Me.crystal): "Open" on Trial
- *       and Pro (free, theirs from then on), "Open free · your first move" on Free (Today's first move, with
+ *       and Pro (free, theirs from then on), "Open it free" on Free (Today's first move, with
  *       all but rates, emails and phones), then "Unlock · 3 credits" with "Pro opens all of these free" beside it,
  *     - else "Unlock free · your company of the day" while the free one is left,
  *     - "Unlock · 3 credits" after it,
@@ -68,7 +68,7 @@ export function useTodayData(
     let gone = false;
     const fromAnswer = (j: TodayAnswer) => todayFrom(j, sinceIso, localRef.current);
     const viaRadar = async (): Promise<TodayData | null> => {
-      const r = await calmFetch("/api/table?radar=1", { cache: "no-store" });
+      const r = await calmFetch("/api/table?radar=1", { cache: "no-store" }, undefined, true);
       const v = (await r.json().catch(() => null)) as RadarView | null;
       if (!r.ok || !v || !Array.isArray(v.rows)) return null;
       const radar = radarSince(v, sinceIso);
@@ -87,7 +87,7 @@ export function useTodayData(
     const viaToday = async (): Promise<TodayData | null> => {
       const ctl = new AbortController();
       // With the previous visit, the server counts "Since Tuesday" on the whole table.
-      const r = await calmFetch(`/api/table?today=1${sinceIso ? `&since=${encodeURIComponent(sinceIso)}` : ""}`, { cache: "no-store", signal: ctl.signal });
+      const r = await calmFetch(`/api/table?today=1${sinceIso ? `&since=${encodeURIComponent(sinceIso)}` : ""}`, { cache: "no-store", signal: ctl.signal }, undefined, true);
       const size = Number(r.headers.get("content-length") ?? 0);
       if (!r.ok || size > TODAY_MAX_BYTES) {
         ctl.abort();
@@ -151,7 +151,7 @@ function warmSeat(i: CoInfo, me: Pick<Me, "before" | "function">) {
 
 /**
  * The one action on a Crystal Ball company, in one place (Home's card and its rows both use it):
- * a Crystal Ball row by plan (CrystalOpen: Open, Open free · your first move, then Unlock · 3 credits),
+ * a Crystal Ball row by plan (CrystalOpen: Open, Open it free, then Unlock · 3 credits),
  * else a locked company's unlock ("Unlock free · your company of the day" while the free one is left,
  * "Unlock · 3 credits" after it, "Unlocks again tomorrow" when the day's limit binds), or "Open"
  * for a company the member can see. With too few credits the zero-credits popover says what to add.
@@ -299,7 +299,7 @@ export function TrialEnded({ onSeePro, onSeen, art }: { onSeePro: () => void; on
         Your {TRIAL_NAME} ended.
       </p>
       <p>
-        <strong>You kept:</strong> your credits, fellow fractionals free, 1 saved view with the weekly email, {FEATURE_NAME} each morning with your first move fully open, and every company you paid credits for, added to or held a seat at. The others your trial opened are locked again.
+        <strong>You kept:</strong> your credits, fellow fractionals free, 1 saved view with the weekly email, {FEATURE_NAME} with your first move each day fully open, and every company you paid credits for, added to or held a seat at. The others your trial opened are locked again.
       </p>
       <p>
         <strong>Pro wins clients:</strong> {proStory()} {OPEN_SHORT} Open roles reach you the moment they post.

@@ -342,9 +342,10 @@ function leadFor(plan: PlanView, a: Ask): string {
       : "Free keeps one saved view. Pro keeps one for every market you work, with alerts as roles open.";
   if (a.from === "bench") return "Rates are on Pro: the median and the range, by function and by client size.";
   if (a.from === "credits") return `Buy ${plan.prices.topupCredits} credits once, or get Pro. ${OPEN_SHORT}`;
+  if (a.from === "slack" && planShow().freeSlack) return "Free posts one company a day to Slack, name hidden, and the weekly roles. Pro posts every company, with names.";
   if (a.from === "slack") return "Free posts the weekly roles to Slack. Pro posts every alert: messages, your seats, and new roles as they open.";
   if (a.from === "claude") return `Agent access is on ${agentPlans()}. Move to Pro to connect your assistant, such as Claude, with no daily cap.`;
-  if (a.from === "radar") return `Free opens today's first move each morning, with all but rates, emails and phones. ${OPEN_SHORT} Pro opens all 3 moves, names your whole ${FEATURE_NAME}, and posts signals to Slack as they happen.`;
+  if (a.from === "radar") return `Free opens your first move each day, with all but rates, emails and phones. ${OPEN_SHORT} Pro opens all 3 moves, names your whole ${FEATURE_NAME}, and posts signals to Slack as they happen.`;
   if (a.from === "crystal") return `Free opens your first move each day, with all but rates, emails and phones. ${OPEN_SHORT} Pro opens all 3 moves and names your whole ${FEATURE_NAME}.`;
   if (a.from === "followup") return `Pro drafts every follow-up and outreach to any company. ${OPEN_SHORT}`;
   if (a.from === "looking") return plan.name === "pro" ? `Ultra names ${NAMES_MONTH_MAX.ultra} companies a month that looked at you.` : `Pro names ${NAMES_MONTH_MAX.pro} companies a month that looked at you.`;

@@ -80,9 +80,9 @@ Without the private seed the app runs on labeled demo data (`/?k=demo`). The wee
 
 ## Checks on GitHub
 
-Every push runs all the suites of `scripts/test-all.sh` there (`.github/workflows/ci.yml`), in 7 jobs at once:
+Every push runs all the suites of `scripts/test-all.sh` there (`.github/workflows/ci.yml`), in 8 jobs at once:
 
-- 5 jobs share the suites. Each runs three side by side (`LANES=3 bash scripts/test-ci.sh`), dealt out by the seconds each suite took last time (`scripts/suite-seconds.json`). A suite that measures speed waits until nothing runs beside it (`ALONE` in `scripts/ci-shards.mjs`). The last of the 5 is the result `test`: after its own share it waits for the others and the types (`scripts/ci-join.mjs`), and puts all their reports together.
+- 6 jobs share the suites. Each runs three side by side (`LANES=3 bash scripts/test-ci.sh`), dealt out by the seconds each suite took last time (`scripts/suite-seconds.json`). A suite that measures speed waits until nothing runs beside it (`ALONE` in `scripts/ci-shards.mjs`). The last of the 6 is the result `test`: after its own share it waits for the others and the types (`scripts/ci-join.mjs`), and puts all their reports together.
 - 1 job, the result `test (production defaults)`, runs the suites that depend on the feature flags once more, with production's flags.
 - 1 job checks the types and makes the whole production build.
 
@@ -103,7 +103,7 @@ bash scripts/try-suites.sh "copy short-cards"    # "db-*" is every suite whose n
 
 It pushes what you have committed, plus one empty commit that names the suites, to `agent-try-<your branch without "agent-">`, and your own branch stays as it is. `.github/workflows/try.yml` builds that and runs just those suites, in one or two jobs. The answer comes about 2 minutes after the push plus the time the suites take: `ok` or `FAILED` for each, what failed, the last 40 lines of its log and the file that holds all of it. It exits 0 only when every one passed. A newer try from the same branch stops the older one.
 
-- Six jobs of tries run at once, whoever asked. The next ones wait their turn ("pending"), so a full run always finds its machines. One of the six is kept for tries whose suites take under two minutes, so name only the suites you need.
+- Four jobs of tries run at once, whoever asked. The next ones wait their turn ("pending"), so a full run always finds its machines. One of the four is kept for tries whose suites take under two minutes, so name only the suites you need.
 - If the wait is cut off, `bash scripts/try-suites.sh --run <run id>` picks it up again.
 - The build there leaves the type check out. Ask for the suite `types` to have it.
 - `PROD_DEFAULTS=1 bash scripts/try-suites.sh "plg today"` runs them with production's flags, as the job "test (production defaults)" does.

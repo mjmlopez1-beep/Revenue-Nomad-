@@ -26,6 +26,7 @@
 import { CONTACT_SAY } from "@/lib/priceWords";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useToast } from "../../../../ui/shared";
+import { usePlace } from "../../../../ui/place";
 import { YesAgain } from "../../../YesAgain";
 import { pageDef, useApp } from "../../../shell/pages";
 import { DESK_PRESETS, type DeskPreset } from "@/lib/workflows/desk";
@@ -186,8 +187,8 @@ export function Ui3Workflows() {
   // Workflows v2 off for this member (Me.wf2 left out): today's Alerts and workflows, and /api/workflows2 never asked (it answers 404).
   const [off, setOff] = useState(!c.me.wf2);
   const [err, setErr] = useState<string | null>(null);
-  const [tab, setTab] = useState<Tab>("mine");
-  const [id, setId] = useState<string | null>(null);
+  const [tab, setTab] = usePlace<Tab>("workflows.tab", "mine");
+  const [id, setId] = usePlace<string | null>("workflows.open", null, { ok: (x) => !list || !x || list.workflows.some((w) => w.id === x) });
   const v2 = !!c.me.wf2;
   const load = useCallback(async () => {
     if (!v2) return setOff(true);
@@ -494,7 +495,7 @@ function useTurnOn(reload: () => unknown) {
 
 function Templates({ list, onMade, reload }: { list: ListView; onMade: (id: string) => void; reload: () => Promise<unknown> }) {
   const toast = useToast();
-  const [goal, setGoal] = useState<(typeof GOALS)[number]>("All");
+  const [goal, setGoal] = usePlace<(typeof GOALS)[number]>("workflows.goal", "All", { ok: (g) => GOALS.includes(g) });
   const [busy, setBusy] = useState<string | null>(null);
   const [prev, setPrev] = useState<(typeof TEMPLATES)[number] | null>(null);
   const [limit, setLimit] = useState<(LiveLimit & { st: Starter }) | null>(null);
@@ -842,7 +843,8 @@ function Editor({ id, list, item, reload, onGone }: { id: string; list: ListView
   const [err, setErr] = useState<string | null>(null);
   const [cfg, setCfg] = useState<SimpleCfg | null>(null);
   const clayLink = useClay().status;
-  const [mode, setMode] = useState<"simple" | "advanced">("simple");
+  // Each workflow keeps the mode the member chose: Runs and back is still Advanced.
+  const [mode, setMode] = usePlace<"simple" | "advanced">(`workflows.mode.${id}`, "simple");
   const [busy, setBusy] = useState(false);
   const [sheet, setSheet] = useState<null | "live" | "spend" | "settings" | "test">(null);
   const [tested, setTested] = useState<{ run: GraphRun; label: string; version: GraphVersion | null } | null>(null);
@@ -1051,7 +1053,7 @@ function Editor({ id, list, item, reload, onGone }: { id: string; list: ListView
           </aside>
         </div>
       ) : ver ? (
-        <Canvas ver={ver} catalog={list.catalog} holds={check?.holds ?? {}} busy={busy} save={(v) => void saveGraph(v)} phone={c.phone} side={<>{spending}{checks}</>} onScreen={setScreen} />
+        <Canvas ver={ver} catalog={list.catalog} prices={list.prices} holds={check?.holds ?? {}} busy={busy} save={(v) => void saveGraph(v)} phone={c.phone} side={<>{spending}{checks}</>} onScreen={setScreen} />
       ) : (
         <p className="w-help">This workflow has no steps yet.</p>
       )}
@@ -1285,13 +1287,15 @@ function Simple({ cfg, prices, paid, busy, save, open, setOpen, lists, holds, to
         "",
         "Merlin does this",
         <ul className="wfs-rows">
-          {row("research", cfg.research, "Research the company", (v) => save({ ...cfg, research: v }), { cost: price("research"), hold: holds.s_open, detail: <p className="w-help">Opens the company at the app&apos;s price: its name, website and open roles. A company already open costs nothing.</p> })}
+          {row("research", cfg.research, "Research the company", (v) => save({ ...cfg, research: v }), { cost: price("research"), hold: holds.s_open, detail: <p className="w-help">{holds.s_open ? "Opens the company: its name, website and open roles." : "Opens the company at the app's price: its name, website and open roles. A company already open costs nothing."}</p> })}
           {row("dm", cfg.dm, "Find the decision maker", (v) => save({ ...cfg, dm: v }), { cost: price("dm"), hold: holds.s_dm, detail: <p className="w-help">Opens who decides there: their name and title. Their email or phone stays a separate choice.</p> })}
           {row("email", cfg.email, "Find their email", (v) => save({ ...cfg, email: v }), {
             cost: price("email"),
             hold: paid ? undefined : "On Pro",
             ...(clayOn ? { sub: cfg.emailFrom === "clay" ? "With my Clay" : "With Merlin credits", pill: cfg.emailFrom === "clay" ? <span className="cy-chip"><ClayIcon size={14} /> Your Clay credits</span> : undefined } : {}),
-            detail: clayOn ? (
+            detail: !paid ? (
+              <p className="w-help">Opens the email of who decides, where a fellow fractional or Merlin&apos;s starter set added it.</p>
+            ) : clayOn ? (
               <>
                 <span className="w-label">Where to look</span>
                 <div className="cy-srcs" role="radiogroup" aria-label="Where to look">
@@ -1521,7 +1525,8 @@ function Runs({ id, reload, catalog }: { id: string; reload: () => Promise<unkno
   const c = useApp();
   const [rows, setRows] = useState<RunRow[] | null>(null);
   const [loadErr, setLoadErr] = useState<string | null>(null);
-  const [filter, setFilter] = useState<"all" | "waiting" | "failed" | "done">("all");
+  const [filter, setFilter] = usePlace<"all" | "waiting" | "failed" | "done">(`workflows.runs.${id}`, "all");
+  const [runId, setRunId] = usePlace<string | null>(`workflows.run.${id}`, null, { sheet: true });
   const [open, setOpen] = useState<RunView | null>(null);
   const load = useCallback(async () => {
     const r = await wf<{ runs: RunRow[] }>("GET", `?id=${encodeURIComponent(id)}&runs=1`);
@@ -1543,10 +1548,17 @@ function Runs({ id, reload, catalog }: { id: string; reload: () => Promise<unkno
     async (runId: string) => {
       const x = await wf<RunView>("GET", `?id=${encodeURIComponent(id)}&run=${encodeURIComponent(runId)}`);
       if (x.error) return toast(x.error, true);
+      setRunId(runId);
       setOpen({ run: x.run, names: x.names ?? {}, notes: x.notes ?? [], gmail: x.gmail ?? { on: false, granted: false, from: null } });
     },
-    [id, toast],
+    [id, toast, setRunId],
   );
+  // The run that was open is open again: only read, nothing in it is answered.
+  useEffect(() => {
+    if (!runId) setOpen(null);
+    else if (open?.run.id !== runId && rows?.some((r) => r.id === runId)) void show(runId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [runId, !!rows]);
   const list = useMemo(() => (rows ?? []).filter((r) => filter === "all" || (filter === "waiting" ? r.status === "waiting" : filter === "failed" ? r.status === "failed" : r.status === "done")), [rows, filter]);
   if (!rows && loadErr) return <Failed what="The runs" error={loadErr} retry={() => void load()} />;
   if (!rows) return <Skel rows={3} />;
@@ -1606,7 +1618,7 @@ function Runs({ id, reload, catalog }: { id: string; reload: () => Promise<unkno
           wfId={id}
           view={open}
           catalog={catalog}
-          onClose={() => setOpen(null)}
+          onClose={() => setRunId(null)}
           refresh={async () => {
             await show(open.run.id);
             await load();

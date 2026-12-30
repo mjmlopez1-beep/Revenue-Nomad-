@@ -111,9 +111,17 @@ const WANTED: Kind[] = [
     is: () => false,
     live: true,
   },
+  {
+    n: "3",
+    name: 'Undo takes back a move by hand, whole: "Moved back to Target.", where it said "That can\'t be undone anymore. Move the deal by hand."',
+    why: "the page moved the deal a second time instead, and the day it was snoozed to was lost (outside audit, Dec 30, 2026)",
+    looks: /^$/,
+    is: () => false,
+    live: true,
+  },
 ];
 /** Not words on a page: each has its own check below. */
-const APART = ["2"];
+const APART = ["2", "3"];
 /** What earlier releases changed on purpose, and is held to here by what it does. */
 const KEPT: Record<string, string> = {
   won: 'A page opened before a deal was won can\'t move it: "That deal is won now. Reload the page to move it."',
@@ -124,6 +132,7 @@ const KEPT: Record<string, string> = {
 /** The one part a deal has that the release did not send: someone else wrote, so no page names anyone. */
 const NEW_PART = "other";
 /** Marked sent: the taps kind 2 speaks of. */
+const MOVED = /^move to /;
 const MARKED = /^(a note marked sent|an intro asked for|a note marked sent somewhere new), on /;
 
 /* ---------- one clock, one world ---------- */
@@ -764,6 +773,7 @@ const found = new Map<string, { n: number; eg: string }>();
 console.log("\nWhat a tap says and leaves");
 {
   let undos = 0;
+  let moves = 0;
   const wrong = taps.flatMap(([k, v], i) => {
     const [a, b] = [old.taps[i]?.split(" ") ?? [], v.split(" ")];
     const now = (n: string) => words[parseInt(n, 36)];
@@ -773,11 +783,14 @@ console.log("\nWhat a tap says and leaves");
     if (wordOf(a[2]) !== now(b[2])) return [`${at}, a second time. ${both(wordOf(a[2]), now(b[2]))}`];
     // Kind 2: the Undo differs, and the deal is what it was before the first tap.
     if (MARKED.test(k) && undone.has(k) && (a[3] === undefined ? false : wordOf(a[3]) !== now(b[3]) || a[4] !== b[4])) return undos++, [];
+    // Kind 3: the same for a move by hand.
+    if (MOVED.test(k) && undone.has(k) && (a[3] === undefined ? false : wordOf(a[3]) !== now(b[3]) || a[4] !== b[4])) return moves++, [];
     if (wordOf(a[3]) !== now(b[3])) return [`${at}, then Undo. ${both(wordOf(a[3]), now(b[3]))}`];
     return a[4] !== b[4] ? [`${at}, then Undo, leaves something else on the deal than release ${old.release} did.`] : [];
   });
   check(`${taps.length} taps, the same tap again, and Undo: the same words, and the deal left as it was left`, !wrong.length && old.taps.length === taps.length, old.taps.length === taps.length ? wrong : [`This file asks ${taps.length} taps, and ${old.taps.length} are recorded: record the release again.`]);
   check(`2. ${WANTED.find((k) => k.n === "2")!.name} (${undos} taps)`, undos > 0, ["No tap shows it: take kind 2 off the list, or find out what put the old Undo back."]);
+  check(`3. ${WANTED.find((k) => k.n === "3")!.name} (${moves} taps)`, moves > 0, ["No tap shows it: take kind 3 off the list, or find out what put the old Undo back."]);
 }
 
 console.log("\nThe rules that move a deal by themselves");

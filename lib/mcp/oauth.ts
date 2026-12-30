@@ -550,6 +550,9 @@ export async function connectionOf(memberId: string): Promise<{ connected: boole
   return { connected: true, app: appOf(g, st.clients.find((c) => c.id === g.clientId)) };
 }
 
+/** Which app this grant is for, its registration looked up. */
+export const viaOf = async (g: Pick<Grant, "clientId" | "clientName">): Promise<ConnectedVia> => appOf(g, await findClient(g.clientId).catch(() => null));
+
 /** Which of the two apps the member has a live grant for, whatever was used last (GET /api/money/sow). */
 export async function appsConnected(memberId: string): Promise<Record<"claude" | "chatgpt", boolean>> {
   const st = await connectorState();

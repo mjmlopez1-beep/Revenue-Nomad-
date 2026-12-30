@@ -410,9 +410,9 @@ check("a second tap has nothing left to claim", !!leeAgain && /No seats are wait
   const dv3 = (await t.buildView(JORDAN)).me!;
   check("Yes saves it as the ideal client, and says where it came from", /Your lists now follow this ideal client/.test(yesAns.message) && (dv3.icp?.industries ?? []).includes("SaaS") && dv3.icpSource?.how === "client" && dv3.icpSource.kind === "win", [yesAns.message, dv3.icp, dv3.icpSource]);
   const M2 = await import("../app/post/model");
-  check("the words beside a filtered list say the true source", M2.icpSourceWords(dv3) === "from your win at Northwind Clinics" && M2.icpSourceWords({ icpSource: { how: "signup" } }) === "from what you said when you signed up" && M2.icpSourceWords({ icpSource: { how: "settings" } }) === "from what you set in Settings");
-  const signedUp = ["app/post/workbench/CompaniesWorkbench.tsx", "app/post/people/People.tsx", "app/post/seatsPage/SeatsData.tsx", "app/post/fractionals/FractionalsPage.tsx", "app/post/crystal/CrystalBall.tsx"].filter((f) => /from what you said when you signed up/.test(src(f)));
-  check("no list says 'from what you said when you signed up' unless it was", signedUp.length === 0, signedUp);
+  check("the words beside a filtered list say the true source", M2.icpSourceWords(dv3) === "from your win at Northwind Clinics" && M2.icpSourceWords({ icpSource: { how: "signup" } }) === "from your set-up" && M2.icpSourceWords({ icpSource: { how: "settings" } }) === "from what you set in Settings");
+  const signedUp = ["app/post/workbench/CompaniesWorkbench.tsx", "app/post/people/People.tsx", "app/post/seatsPage/SeatsData.tsx", "app/post/fractionals/FractionalsPage.tsx", "app/post/crystal/CrystalBall.tsx"].filter((f) => /from your set-up/.test(src(f)));
+  check("no list says 'from your set-up' unless it was", signedUp.length === 0, signedUp);
 
   console.log(`\n${passes} passed, ${failures} failed`);
   rmSync(dir, { recursive: true, force: true });

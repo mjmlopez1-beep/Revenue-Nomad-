@@ -19,6 +19,7 @@ import { useRecord } from "../ui3/recordStore";
 import { chipCount } from "@/lib/countRules";
 import { Loading } from "../states";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useMore, usePlace } from "../../ui/place";
 import type { AskVocab } from "@/lib/ask";
 import { bestBuyer } from "@/lib/moves";
 import { HIRED_DEFAULT_WINDOW } from "@/lib/hired";
@@ -81,8 +82,8 @@ export function SeatsData({ tab, bottom }: { tab: Exclude<SeatTab, "mine">; bott
   const ended = tab === "ended";
   const [picked, setPicked] = useState<string[]>(() => storedCols(me.id) ?? defaultCols("engagements"));
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [limit, setLimit] = useState(PAGE);
-  const [pageSize, setPageSize] = useState(PAGE);
+    const [pageSize, setPageSize] = usePlace<number>("seats.page", PAGE);
+  const [limit, setLimit] = useMore("seats.rows", `${tab}|${pageSize}|${JSON.stringify(t.filters)}`, pageSize);
   const [toolsOpen, setToolsOpen] = useState(false);
   const [toolsTab, setToolsTab] = useState<ToolTab>("enrich");
   const [run, setRun] = useState<string | null>(null);
@@ -102,7 +103,6 @@ export function SeatsData({ tab, bottom }: { tab: Exclude<SeatTab, "mine">; bott
   const colSort = useWorkbenchSort(sorted, cols, "seats");
   const inView = colSort.rows.slice(0, limit);
   useEffect(() => {
-    setLimit(pageSize);
     setSelected(new Set());
     setVerify(null);
   }, [tab, t.filters, pageSize]);

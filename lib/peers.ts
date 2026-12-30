@@ -30,8 +30,11 @@ import { podsOn } from "./pods/core";
 import { randomBytes } from "crypto";
 import { initials } from "./initials";
 import { ownTitle } from "./memberName";
+import { crystalFits } from "./idealClient";
 import { publicBase } from "./links";
-import { referRefusal, sendToAddress, takeAddress, type JoinFace } from "./grow";
+import { SENDING, giveAddress, referRefusal, takeAddress, type JoinFace } from "./grow";
+import { mailUndo, putMail, sendPut, type MailPut } from "./mailOut";
+import { onceReplay } from "./once";
 import { leadLandingOn } from "./landing";
 import { askOf, asksBy, asksTo, withJoinEmail } from "./growCore";
 import { ActionError, inviteCode, fractionalInternals as F, isAdmin, carriedAcross, committedVersion, isCommittedState, loadSeed, loadState, memberByToken, normName, tableInternals as T, type Member, type Seed, type State } from "./table";
@@ -446,11 +449,11 @@ function offerFor(x: Ctx): CircleOffer {
       // A member out of the directory is counted, never named, to someone not in the circle yet.
       members: live.filter((m) => !x.hidden(m.id)).map((m) => ({ first: firstOf(x.idx.byId.get(m.id)!.name), fn: x.fnOfMember(m.id) })),
       size: live.length,
-      why: `${live.length} ${live.length === 1 ? "fractional" : "fractionals"} in ${fns.length ? [...new Set(fns)].slice(0, 3).join(", ") : "other functions"}, serving clients like yours.`,
+      why: `${live.length} ${live.length === 1 ? "fractional" : "fractionals"} in ${fns.length ? [...new Set(fns)].slice(0, 3).join(", ") : "other functions"}, who work with your kind of company.`,
     };
   }
   const shape = mine.shape ?? { industries: [], employees: [] };
-  return { id: null, name: circleName(shape), members: [], size: 0, why: "No circle fits yet. Start one, and Merlin suggests it to fractionals in other functions who serve the same clients." };
+  return { id: null, name: circleName(shape), members: [], size: 0, why: "No circle fits yet. Start one, and Merlin suggests it to fractionals in other functions who work with the same kind of company." };
 }
 
 /** The member a contact of the viewer's is, matched as Fractionals you already know matches them (viewOf). */
@@ -575,10 +578,12 @@ function* viewSteps(seed: Seed, s: State, me: Member, nowMs: number, cut?: Uncle
     card.why = ball
       ? `Serves ${ball} ${ball === 1 ? "company" : "companies"} in your Crystal Ball`
       : serves?.fits || overlap
-        ? `Works with clients like yours${serves?.line ? `: ${serves.line}` : ""}`
-        : fn
-          ? `A ${fn} fractional`
-          : "A fractional on Merlin";
+        ? `Works with your kind of company${serves?.line ? `: ${serves.line}` : ""}`
+        : fn && myFn
+          ? `Covers ${fn}. You cover ${myFn}.`
+          : fn
+            ? `A ${fn} fractional`
+            : "A fractional on Merlin";
     serveScored.push({ r: card, score });
   }
   serveScored.sort((a, b) => b.score - a.score || a.r.name.localeCompare(b.r.name));
@@ -681,8 +686,7 @@ function picksOf(seed: Seed, s: State, me: Member, companyPub: string, rolePub: 
   const firstRole = roles.map((e) => roleOf(x, e.id)).find((r) => r?.fn);
   const needs = role?.fn ?? firstRole?.fn ?? myFn;
   const c = x.g.companies.get(companyId)!;
-  const industry = T.live(c, s, "industry");
-  const employees = T.live(c, s, "employees");
+  const facts = T.fitFactsOf(c, s);
   const recs = recsOf(seed, s, me, nowMs);
   const byMember = new Map(recs.filter((r) => r.memberId).map((r) => [r.memberId!, r] as const));
   const picks: (PeerPick & { score: number })[] = [];
@@ -694,7 +698,7 @@ function picksOf(seed: Seed, s: State, me: Member, companyPub: string, rolePub: 
     if (!forTeam && x.leadsOff(m.id)) continue;
     const fn = x.fnOfMember(m.id);
     const icp = x.prof(m.id).icp;
-    const fits = (!!industry && !!icp?.industries.includes(industry)) || (!!employees && !!icp?.employees.includes(employees));
+    const fits = crystalFits(icp, facts);
     const best = forTeam ? complements(myFn, fn) : !!needs && fn === needs;
     const rec = byMember.get(T.pubId(m.id));
     const pod = mates.has(m.id);
@@ -1412,22 +1416,20 @@ function referredOf(x: Ctx): ReferredRec[] {
 }
 
 
-interface LinkOut {
-  id: string;
-  to: string;
-  at: string;
-  stop: string;
-  mail: { subject: string; text: string; html: string; fromName?: string };
-}
+/** An email that didn't go out: the lead is taken back. */
+mailUndo.link = (s, x) => {
+  giveAddress(s, x.to, x.sub ?? "");
+  if (s.peers?.links) s.peers.links = s.peers.links.filter((l) => l.id !== x.ref);
+};
 /** The one email of a referred lead, as it goes out (sent after the write, through the capped sender). */
-function linkOut(x: Ctx, l: LeadLink, base: string): LinkOut {
+function linkOut(x: Ctx, l: LeadLink, base: string, now: string): MailPut {
   const first = firstOf(x.me.name);
   const label = x.companyName(l.companyId) ?? describedOf(x, l.companyId).replace(/^A /, "a ");
   const f = leadFactsOf(x, l.companyId, l.roleId);
   const facts = [f.facts.length ? `${label.charAt(0).toUpperCase()}${label.slice(1)}: ${f.facts.join(", ")}.` : "", f.seat ? `${f.seat}.` : ""].filter(Boolean).join(" ");
   const stop = `${base}/api/grow/stop?${new URLSearchParams({ i: l.id })}`;
   const mail = referEmail({ from: x.me.name, head: `${first} thinks ${label} fits you`, facts, line: f.seat ? `${label.charAt(0).toUpperCase()}${label.slice(1)} is ${f.seat.charAt(0).toLowerCase()}${f.seat.slice(1)}.` : "", why: l.why, link: `${base}/l/${l.key}`, stopUrl: stop });
-  return { id: l.id, to: l.email, at: l.sent!, stop, mail };
+  return putMail(x.s, { kind: "link", ref: l.id, by: x.me.id, at: now, to: l.email, subject: mail.subject, text: mail.text, html: mail.html, ...(mail.fromName ? { from: mail.fromName } : {}), stop, sub: l.sent! });
 }
 
 /** The email a person not on Merlin gets (page 3 mock, "A lead passed to you"). One email, no reminder. Never an address. */
@@ -1699,7 +1701,9 @@ function startTeam(x: Ctx, them: Member, coId: string, note: string, now: string
 export async function performPeer(token: string | null, raw: Action, origin?: string): Promise<ActionResult> {
   const a = raw as PeerAction;
   const base = (publicBase() || origin || "").replace(/\/$/, "");
-  const out = await T.mutate((s, seed): { message: string; mail?: Mail; convId?: string; me: string; out?: LinkOut } => {
+  // This very tap ran already (lib/once.ts): its first answer, with their page as it stands.
+  const was = onceReplay();
+  const out = was ? { message: was.m, mail: undefined, convId: undefined, out: undefined } : await T.mutate((s, seed): { message: string; mail?: Mail; convId?: string; me: string; out?: MailPut } => {
     const me = memberByToken(seed, token, s);
     if (!me) throw new ActionError(SIGNED_OUT);
     const nowMs = Date.now();
@@ -1763,7 +1767,7 @@ export async function performPeer(token: string | null, raw: Action, origin?: st
         if (!at) throw new ActionError("Merlin has emailed them enough this week.");
         const l: LeadLink = { id: newId("ll"), key: randomBytes(18).toString("base64url"), by: me.id, companyId: coId, ...(roleId ? { roleId } : {}), name, email, why, ...(way ? { way } : {}), gift: !x.hiddenCo(coId), at: now, exp: new Date(nowMs + LINK_DAYS * DAY).toISOString(), sent: at };
         list.push(l);
-        return { message: `Merlin emailed ${firstOf(name)} the lead.`, me: me.id, out: linkOut(x, l, base) };
+        return { message: `Merlin emailed ${firstOf(name)} the lead.`, me: me.id, out: linkOut(x, l, base, now) };
       }
       case "peer.linkOff": {
         const l = (p.links ?? []).find((y) => y.id === String(a.id ?? "") && y.by === me.id);
@@ -1789,7 +1793,7 @@ export async function performPeer(token: string | null, raw: Action, origin?: st
         (p.links ??= []).push(fresh);
         // The old one is replaced by the new: it leaves the list.
         p.links = p.links.filter((y) => y.id !== l.id);
-        return { message: `Merlin emailed ${firstOf(l.name)} a new link.`, me: me.id, out: linkOut(x, fresh, base) };
+        return { message: `Merlin emailed ${firstOf(l.name)} a new link.`, me: me.id, out: linkOut(x, fresh, base, now) };
       }
       case "peer.offerNo": {
         const coId = company(a.companyId);
@@ -1927,7 +1931,7 @@ export async function performPeer(token: string | null, raw: Action, origin?: st
         const shape = x.shapeOf(me.id) ?? { industries: [], employees: [] };
         const c: Circle = { id: newId("ci"), name: circleName(shape), at: now, members: [{ id: me.id, at: now }], industries: shape.industries.slice(0, 4), employees: shape.employees.slice(0, 3), posts: [], readAt: { [me.id]: now } };
         p.circles.push(c);
-        return { message: `You started ${c.name}. Merlin suggests it to fractionals in other functions who serve the same clients, up to ${CIRCLE_MAX}.`, me: me.id };
+        return { message: `You started ${c.name}. Merlin suggests it to fractionals in other functions who work with the same kind of company, up to ${CIRCLE_MAX}.`, me: me.id };
       }
       case "peer.circleLeave": {
         const c = circleOfMember(p, me.id);
@@ -1998,13 +2002,9 @@ export async function performPeer(token: string | null, raw: Action, origin?: st
   }
   // A lead referred by email (PMF F4): sent now, on the member's tap. When it doesn't go out, the lead is taken back and the member is told.
   if (out.out) {
-    const o = out.out;
-    if (!(await sendToAddress(o.to, o.at, o.mail, o.stop))) {
-      await T.mutate((s) => {
-        if (s.peers?.links) s.peers.links = s.peers.links.filter((l) => l.id !== o.id);
-      });
-      throw new ActionError("That didn't go out. Try again in a few minutes.");
-    }
+    const how = await sendPut(out.out);
+    if (how === "refused") throw new ActionError("That didn't go out. Try again in a few minutes.");
+    if (how === "later") out.message = SENDING;
   }
   // Slack or a webhook for the peer, as a message alert (lib/notify).
   if (out.convId) {
@@ -2038,7 +2038,7 @@ interface Ties {
  * Parts of the state these ties do not turn on: the member's own deals and moves, which change on every tap on Home. A commit
  * that touched only these keeps the answer. scripts/test-home-loop.mts checks a kept answer against one worked out again.
  */
-export const TIES_BLIND: ReadonlySet<string> = new Set(["pipeline", "routes", "routeStats", "moves", "personDrafts", "inbox", "money"]);
+export const TIES_BLIND: ReadonlySet<string> = new Set(["pipeline", "routes", "routeStats", "moves", "personDrafts", "inbox", "money", "onceDone", "mailOut"]);
 export const forgetTies = () => tiesKept.clear();
 const tiesKept = new Room<{ ver: number; day: string; built: number; v: Ties }>("Home: fractional ties", 200, 8);
 function* homeTies(x: Ctx, seed: Seed, s: State, nowMs: number): Steps<Ties> {

@@ -101,12 +101,12 @@ export const POST = guarded(async (req: NextRequest) => {
   const o = { origin: publicOrigin(req) };
   switch (b.op) {
     case "read":
-      if (limited(`proof-read:${a.me.id}`, 20, 60 * 60_000)) return err("Merlin read a lot of websites for you this hour. Try again in an hour.", 429);
+      if (limited(`proof-read:${a.me.id}`, 20, 60 * 60_000)) return err("That’s a lot of websites for one hour. Try again later.", 429);
       return answer(() => S.readCompany(a.token, b.site));
     case "company":
       return answer(() => S.saveCompany(a.token, b, o));
     case "menuRead":
-      if (limited(`proof-read:${a.me.id}`, 20, 60 * 60_000)) return err("Merlin read a lot of websites for you this hour. Try again in an hour.", 429);
+      if (limited(`proof-read:${a.me.id}`, 20, 60 * 60_000)) return err("That’s a lot of websites for one hour. Try again later.", 429);
       return answer(() => S.readMenu(a.token));
     case "menu":
       return answer(() => S.saveMenu(a.token, b.links, o));

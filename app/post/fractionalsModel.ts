@@ -6,7 +6,7 @@
  *  - Tabs: All, On Merlin, Unlocked (the member paid for who they are).
  *  - Filters: Serves your Ideal Fractional Profile (on by default, when the member has one),
  *    Function (Any, Different from yours, Same as yours, or one function), Level, On Merlin, Region.
- *  - The line at the top: "N fractionals serve companies like yours. M are on Merlin."
+ *  - The line at the top: "N fractionals work with your kind of company. M are on Merlin."
  */
 import { NOT_CHOSEN_SEE, nameForOthers } from "@/lib/memberName";
 import { NAME_HIDDEN } from "@/lib/tableFields";
@@ -197,7 +197,7 @@ export function choiceCounts(records: FractionalRec[], f: FrFilters, myFn: strin
 }
 
 /**
- * The line at the top: "142 fractionals serve companies like yours. 23 are on Merlin." Without an
+ * The line at the top: "142 fractionals work with your kind of company. 23 are on Merlin." Without an
  * Ideal Fractional Profile it counts everyone on file and asks for one.
  */
 export function headline(records: FractionalRec[], hasIcp: boolean): string {
@@ -205,7 +205,7 @@ export function headline(records: FractionalRec[], hasIcp: boolean): string {
   const pool = hasIcp ? others.filter((r) => r.fits) : others;
   const on = pool.filter((r) => r.onMerlin).length;
   const n = pool.length;
-  const lead = hasIcp ? `${n.toLocaleString("en-US")} ${n === 1 ? "fractional serves" : "fractionals serve"} companies like yours.` : `${n.toLocaleString("en-US")} ${n === 1 ? "fractional is" : "fractionals are"} on file.`;
+  const lead = hasIcp ? `${n.toLocaleString("en-US")} ${n === 1 ? "fractional works" : "fractionals work"} with your kind of company.` : `${n.toLocaleString("en-US")} ${n === 1 ? "fractional is" : "fractionals are"} on file.`;
   return `${lead} ${on.toLocaleString("en-US")} ${on === 1 ? "is" : "are"} on Merlin.`;
 }
 
@@ -257,7 +257,7 @@ export const CARD_CITY_MAX = 60;
 export type FxView = "all" | "same" | "know" | "passed";
 export const FX_VIEWS: { key: FxView; label: string }[] = [
   { key: "all", label: "All" },
-  { key: "same", label: "Serve the same clients as you" },
+  { key: "same", label: "Work with your kind of company" },
   // Anyone on the list found in the member's own contacts or messages, on Merlin or not (lib/growCore.ts CONTACTS_VIEW).
   // Never "You know": Warm Paths counts the fractionals connected with them, a different group.
   { key: "know", label: CONTACTS_VIEW },
@@ -512,7 +512,7 @@ export function askFx(text: string, industries: string[], fns: string[]): FxAsk 
     said.push(label);
     if (last) parts.push({ label, kind, key, re: last.source });
   };
-  if (take(/\b(serves? my clients|my clients|same clients|clients like mine|like mine|my kind of client|my ideal client)\b/)) (view = "same"), say("Serve the same clients as you", "view", "same");
+  if (take(/\b(serves? my clients|my clients|same clients|clients like mine|like mine|my kind of client|my kind of company|my ideal client)\b/)) (view = "same"), say("Work with your kind of company", "view", "same");
   if (take(/\b(do i know|i know|you know|people i know|already know|know)\b/)) (view = "know"), say(CONTACTS_VIEW, "view", "know");
   if (take(/\b(referred me|referred you|referred a company|referrals? (for|to) (me|you)|passed me|passed you|passed a lead|sent me a lead)\b/)) (view = "passed"), say("Referred you a company", "view", "passed");
   if (take(/\b(takes? leads|open to leads|taking leads|wants? leads|leads)\b/)) f.chips.push("open"), say("Open to leads", "chip", "open");
@@ -811,7 +811,7 @@ function withPeersOf(list: FractionalRec[], peers: PeersLike | null): Fractional
   if (!peers) return list;
   const picBy = new Map((peers.connected ?? []).map((p) => [p.id, p.pic ?? undefined]));
   const extra: PeerLike[] = [
-    ...peers.serve.map((p) => ({ ...p, memberId: p.memberId ?? "", fits: !!p.why && /clients like yours|Crystal Ball/.test(p.why), conversationId: p.thread?.id })),
+    ...peers.serve.map((p) => ({ ...p, memberId: p.memberId ?? "", fits: !!p.why && /your kind of company|Crystal Ball/.test(p.why), conversationId: p.thread?.id })),
     ...peers.know.map((p) => ({ ...p, memberId: p.memberId ?? "", conversationId: p.thread?.id })),
     ...[...peers.inbox, ...peers.sent].map((l) => ({ memberId: l.who.id, name: l.who.name, first: l.who.first, fn: null, conversationId: l.conversationId, pic: picBy.get(l.who.id) })),
     ...peers.teams.map((t) => ({ memberId: t.with.id, name: t.with.name, first: t.with.first, title: t.with.title, fn: t.with.fn, pic: picBy.get(t.with.id) })),

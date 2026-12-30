@@ -561,7 +561,7 @@ async function main() {
   const unl = fm.frRows(d.records, "unlocked", fm.frDefaults(false), d.fn, hasIcp);
   check("Different from yours leaves out the viewer's function", diff.length > 0 && diff.every((r) => !r.fns.includes("Marketing")) && all.some((r) => r.fns.includes("Marketing")));
   check("On Merlin and Unlocked tabs", onM.length > 0 && onM.every((r) => r.onMerlin) && unl.length > 0 && unl.every((r) => r.unlocked) && unl.every((r) => !!r.name), { on: onM.length, unl: unl.map((r) => r.name) });
-  check("the line at the top", /^\d+ fractionals? serves? companies like yours\. \d+ (is|are) on Merlin\.$/.test(fm.headline(d.records, true)), fm.headline(d.records, true));
+  check("the line at the top", /^\d+ fractionals? works? with your kind of company\. \d+ (is|are) on Merlin\.$/.test(fm.headline(d.records, true)), fm.headline(d.records, true));
 
   /* ---------- 8b. Serves your Crystal Ball companies ---------- */
   console.log("\nServes your Crystal Ball companies");
@@ -683,7 +683,7 @@ async function main() {
     check("a lead passed to her is refused", !!passHid && /isn't in Peers right now/.test(passHid), passHid);
     check("her own record still shows to her, marked hidden, her name on it", (await dirOf("mem_dana")).records.find((r) => r.you)?.hidden === true && (await dirOf("mem_dana")).records.find((r) => r.you)?.name === "Dana Whitfield");
     check("Home's line never counts her", ((await fr.fractionalsHome(ROBIN))?.initials ?? []).every((x) => x !== "DW"));
-    await t.perform(DANA, { type: "settings", nameHidden: false }, BASE);
+    await t.perform(DANA, { type: "settings", nameHidden: false, tapped: true }, BASE);
     check("off again: back by name", (await danaOf("mem_robin"))?.name === "Dana Whitfield");
   }
   console.log("\nCompanies in common");

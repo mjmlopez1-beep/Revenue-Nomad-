@@ -75,7 +75,7 @@ async function walk(br: any, BASE: string, w: number) {
     const p = await ctx.newPage();
     p.setDefaultTimeout(20_000);
     p.on("pageerror", (e: Error) => errors.push(`${who}: ${e.message}`));
-    p.on("response", (r: any) => r.status() >= 500 && errors.push(`${who}: ${r.status()} ${r.url()}`));
+    p.on("response", (r: any) => r.status() >= 500 && !r.headers()["x-made-up"] && errors.push(`${who}: ${r.status()} ${r.url()}`));
     return p;
   };
   const go = async (p: any, u: string) => {
@@ -151,7 +151,7 @@ async function walk(br: any, BASE: string, w: number) {
       await p.getByRole("button", { name: /Show me my matches/ }).click();
       check(T("set-up names the client the member typed"), await sees(p, "body", /Here is what Merlin found.*Halcyon Freight/));
       await p.getByRole("button", { name: /Looks right/ }).first().click();
-      await p.getByRole("button", { name: /Get them by email/ }).waitFor();
+      await p.getByRole("button", { name: /Get alerts by email/ }).waitFor();
       await shot(p, "1-setup-done", false);
       // Whatever is left of the path, a first target turns Home to that company.
       await go(p, PAGE.crystal);
@@ -251,7 +251,7 @@ async function walk(br: any, BASE: string, w: number) {
       const p = await open("LONG");
       // Not a target yet; a target through someone; a target the member knows.
       const cases = [
-        { co: "Northwind Labs", id: "", who: "Priya", step: "Ask Priya", why: "Northwind Labs is hiring a Head of Sales.", on: ["crystal", "companies", "warm"] },
+        { co: "Northwind Labs", id: "", who: "Priya", step: "Ask Priya", why: "Northwind Labs is hiring a fractional Head of Sales.", on: ["crystal", "companies", "warm"] },
         { co: "Halcyon Freight", id: "", who: "Dana", step: "Catch up with Dana", why: "", on: ["home", "companies", "warm", "pipeline"] },
         { co: "Juniper Grid", id: "", who: "Lena", step: "Write to Lena", why: "", on: ["home", "companies", "warm", "pipeline"] },
       ];
@@ -322,6 +322,8 @@ async function walk(br: any, BASE: string, w: number) {
         // Rule 12: Back closes what was opened last, and keeps the page.
         const cases12 = [["a deal", PAGE.pipeline, "[data-deal]"], ["a role", "/?v=hiring", "[data-hire-row] button"], ["a company's note", `/?c=${lena}`, ".cop-top [data-co-go]"], ["the More bar", "/?p=pipeline", '.m-tabbar [data-nav="more"]']] as const;
         for (const [k, u, sel] of cases12) {
+          // A page of its own each time: the same address again is a reload, and the deal that was open would be open again.
+          await p.goto("about:blank");
           await go(p, u);
           const b = p.locator(sel).filter({ visible: true }).first();
           await b.waitFor({ timeout: 20_000 });
@@ -450,6 +452,7 @@ async function walk(br: any, BASE: string, w: number) {
       check(T("rule 11: the oldest late row still opens a usable draft"), draft.length > 40, draft);
       await shot(p, "7-late-follow-up", false);
       await p.context().close();
+      // A fault of Merlin's own: a lost connection is asked again for 45 seconds first (scripts/test-away.mts).
       // Rule 13: what does not load is said, page by page, with a way to try again, and never a false zero.
       for (const [k, u, block, says] of [
         ["Home's day", "/", /\/api\/table\?.*home=1/, /Your day didn't load/],
@@ -461,7 +464,7 @@ async function walk(br: any, BASE: string, w: number) {
       ] as const) {
         const q = await open("AWAY");
         const co = (await pipe("AWAY")).entries[0].company;
-        await q.route((x: URL) => block.test(x.pathname + x.search), (r: any) => r.abort());
+        await q.route((x: URL) => block.test(x.pathname + x.search), (r: any) => r.fulfill({ status: 500, headers: { "x-made-up": "1" }, contentType: "application/json", body: "{}" }));
         await go(q, u.replace("CO", co));
         const said = await sees(q, "body", says, 40_000);
         const t = await text(q, "body");

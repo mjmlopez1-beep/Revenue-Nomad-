@@ -291,7 +291,7 @@ function serverFor(ctx: T.Ctx): McpServer {
     {
       title: "List open roles",
       description:
-        `Open fractional GTM roles from the weekly scan of job boards, newest first, with when each was first listed. Each shows its title, function and whether a rate was posted. Most sit at a locked company: the company's industry, size and region show (or say they are not on file yet), and the job posting, with the posted hours when it gave them, opens with the company. since_days 7 answers "what's new this week". Filter by function and by the company's industry, size, revenue, HQ, or past fractional hires.`,
+        `Open fractional GTM roles from the weekly scan of job boards, fractional first, then interim and contract, each newest first, with when each was first listed. Each shows its title, function and whether a rate was posted. Most sit at a locked company: the company's industry, size and region show (or say they are not on file yet), and the job posting, with the posted hours when it gave them, opens with the company. since_days 7 answers "what's new this week". Filter by function and by the company's industry, size, revenue, HQ, or past fractional hires.`,
       inputSchema: {
         function: fn.optional(),
         since_days: z.number().int().optional().describe("Only roles first listed in the last N days (7 for this week)."),
@@ -560,7 +560,7 @@ function serverFor(ctx: T.Ctx): McpServer {
             greeting: z.string().describe(`How they open a note, one of: ${VOICE_GREETINGS.join(" | ")}. \"{first}\" stands for the reader's first name; send it literally.`),
             signoff: z.string().describe(`How they close before their name, one of: ${VOICE_SIGNOFFS.join(" | ")}`),
             name: z.string().describe(`The name under the sign-off, one of: ${VOICE_NAMES.join(" | ")} (their first name, their full name, or none).`),
-            length: z.string().describe(`One of: ${VOICE_LENGTHS.join(" | ")}. short is about three sentences, medium about five.`),
+            length: z.string().describe(`One of: ${VOICE_LENGTHS.join(" | ")}. short is up to three sentences, medium up to five.`),
             formality: z.string().describe(`One of: ${VOICE_FORMALITY.join(" | ")}`),
             contractions: z.boolean().describe("true when they write I'd and it's, false when they write I would and it is."),
             exclamations: z.string().describe(`One of: ${VOICE_EXCLAMATIONS.join(" | ")}`),

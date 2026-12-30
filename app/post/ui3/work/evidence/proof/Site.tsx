@@ -194,7 +194,7 @@ export function Site({ v, came, onChange, onBack, onNo }: { v: api.ProofView; ca
       return null;
     }
     if (op === "draft" && s?.at?.draft && r.at && !r.at.draft && r.at.step !== "hand" && !r.at.more) setNo(`${r.at.builder.name} didn’t make the change.`);
-    if (r.left) setNo(`Take the link off yourself. ${r.left} ended the connection.`);
+    if (r.left) setNo(`Remove the link yourself. ${r.left} ended the connection.`);
     setS(r);
     setMore(r.at?.more ?? []);
     onChange();
@@ -339,7 +339,7 @@ interface Part {
 const WHY: Record<NonNullable<At["why"]>, (name: string) => string> = {
   plan: (n) => `Your ${n} plan doesn’t allow this.`,
   none: () => "Merlin couldn’t find your menu.",
-  full: () => "Your menu has no room for the link.",
+  full: () => "Your menu is full.",
   same: () => "Your menu has a Case studies link already.",
   error: () => "Merlin’s link didn’t work on your website.",
   role: (n) => `Your ${n} account can’t change the menu.`,
@@ -355,7 +355,7 @@ const MoreCard = ({ name, more }: { name: string; more: NonNullable<At["more"]> 
     {more.map((l, i) => (
       <div key={i} className="prf-copy">
         <span>
-          <b>{l.add === null ? l.line : l.add ? "Added" : "Taken out"}</b>
+          <b>{l.add === null ? l.line : l.add ? "Added" : "Removed"}</b>
           {l.file ? <small>{l.file}</small> : null}
           {l.add === null ? null : <code>{l.line}</code>}
         </span>
@@ -373,7 +373,7 @@ function Connected({ s, at, site, busy, run, bad, pic: menu, reload, onDone, sta
   const inCode = at.asks && at.step !== "add" && at.step !== "pick" && at.step !== "hand" && !at.out;
   const off = sure && inCode ? (
     <div className="prf-list pad" role="alertdialog" aria-label={`Disconnect ${n}`}>
-      <h2>Take the link out of your website too?</h2>
+      <h2>Remove the link from your website too?</h2>
       <p>{credits(n)}</p>
       <div className="cst-acts">
         <button type="button" className="m-btn m-btn-primary" disabled={!!busy} onClick={() => void run("out").then((r) => r && setSure(false))} data-out>
@@ -495,7 +495,7 @@ function Connected({ s, at, site, busy, run, bad, pic: menu, reload, onDone, sta
     return (
       <Duo pic={pic}>
         {tag}
-        <h1>Publish your website to take the link off.</h1>
+        <h1>Publish your website to remove the link.</h1>
         <p className="prf-say">{`${n} also publishes your other changes.`}</p>
         <div className="cst-acts">
           <button type="button" className="m-btn m-btn-primary cst-b1" disabled={!!busy} onClick={() => void run("publish")} data-publish-site>
@@ -509,7 +509,7 @@ function Connected({ s, at, site, busy, run, bad, pic: menu, reload, onDone, sta
   if (((at.live && !at.opens) || at.asks) && at.step === "look")
     return (
       <Duo pic={pic}>
-        <Tag>{at.asks ? "Published" : "The link is added"}</Tag>
+        <Tag>{at.asks ? "Published" : "Link added"}</Tag>
         <h1>Merlin can’t see the link yet.</h1>
         <p className="prf-say">Your website can take a few minutes to show it.</p>
         <div className="cst-acts">
@@ -585,7 +585,7 @@ function Connected({ s, at, site, busy, run, bad, pic: menu, reload, onDone, sta
   if (at.step === "look" || at.step === "publish")
     return (
       <Duo pic={pic}>
-        <Tag>{at.live ? "The link is added" : "Published"}</Tag>
+        <Tag>{at.live ? "Link added" : "Published"}</Tag>
         <LookFor site={site} reload={reload} />
         {off}
       </Duo>
@@ -625,8 +625,8 @@ function Connected({ s, at, site, busy, run, bad, pic: menu, reload, onDone, sta
         <div className="prf-list pad prf-part">
           <h2>{same ? "Point it at your Proof page" : "Add the menu link"}</h2>
           <Steps list={same ? ["Open your website’s menu where you edit it.", `Open the ${LINK_WORDS} link.`, "Paste the address.", "Publish your website."] : byHand(at.builder.key).menu.steps} />
-          {same ? null : <Copy label="Link title" words={LINK_WORDS} said="The title is copied" />}
-          <Copy label="Link" words={s.link} said="The address is copied" />
+          {same ? null : <Copy label="Link title" words={LINK_WORDS} said="Title copied" />}
+          <Copy label="Link" words={s.link} said="Address copied" />
         </div>
       }>
         <h1>{WHY[at.why ?? "none"](n)}</h1>
@@ -719,7 +719,7 @@ function Draft({ at, busy, run, bad, pic }: Pick<Part, "busy" | "run" | "bad" | 
         </HowThis>
       </div>
     }>
-      <h1>{d.way === "out" ? "Take the link out?" : `Add ${LINK_WORDS} to your menu?`}</h1>
+      <h1>{d.way === "out" ? "Remove the link?" : `Add ${LINK_WORDS} to your menu?`}</h1>
       <p className="prf-say">{`${n} changes only ${d.lines!.length === 1 ? "one line" : `${d.lines!.length} lines`}.`}</p>
       <div className="cst-acts">
         <button type="button" className="m-btn m-btn-primary cst-b1" disabled={!!busy} onClick={() => void run("accept", { yes: true })} data-draft-yes>
@@ -753,7 +753,7 @@ function LookFor({ site, reload }: { site: string; reload: () => Promise<api.Sit
   }, [went, reload, code]);
   return (
     <>
-      <h1>{quiet ? "Merlin didn’t see the link yet." : went ? "Looking for the link" : `See ${LINK_WORDS} on your website`}</h1>
+      <h1>{quiet ? "Merlin doesn’t see the link yet." : went ? "Looking for the link" : `See ${LINK_WORDS} on your website`}</h1>
       <p className="prf-say">{quiet ? "A new page can take a few minutes to show." : `Merlin checks the menu when ${site} opens.`}</p>
       <div className="cst-acts">
         <a className="m-btn m-btn-primary cst-b1" href={open || undefined} aria-disabled={!open} target="_blank" rel="noopener" onClick={() => open && setWent((x) => x + 1)} data-see-site>
@@ -785,7 +785,7 @@ function Where({ onSite }: { onSite: (site: string) => Promise<string> }) {
       }}
       data-site-where
     >
-      <h1>What is your website?</h1>
+      <h1>What’s your website?</h1>
       <Field label="Its address">
         <input className="cst-in" value={t} inputMode="url" autoComplete="url" placeholder="yourcompany.com" onChange={(e) => setT(e.target.value)} />
       </Field>
@@ -810,7 +810,7 @@ function Question({ site, made, had, busy, bad, can, onPick, onNo }: { site: str
   const name = handOf(pick)?.name ?? pick;
   return (
     <div data-site-question>
-      <h1>What is your website built on?</h1>
+      <h1>What did you build your website with?</h1>
       {made ? <p className="prf-say">{`${site} looks like ${handOf(made)!.name}.`}</p> : null}
       {HAND_GROUPS.map((g) => (
         <div key={g.key} role="group" aria-label={g.name}>
@@ -826,7 +826,7 @@ function Question({ site, made, had, busy, bad, can, onPick, onNo }: { site: str
       ))}
       <div className="prf-narrow">
         <Field label="Something else">
-          <input className="cst-in" value={typed} maxLength={40} placeholder="Type its name" onChange={(e) => (setTyped(e.target.value), setOn(null))} />
+          <input className="cst-in" value={typed} maxLength={40} placeholder="What’s it called?" onChange={(e) => (setTyped(e.target.value), setOn(null))} />
         </Field>
       </div>
       {bad}
@@ -888,7 +888,7 @@ function LineCard({ b, n, title, line }: { b: { key: string | null }; n?: number
         <>
           {h.plan ? <p>{h.plan}</p> : null}
           <Steps list={h.steps} />
-          <Copy label="Merlin’s line" words={line} said="The line is copied" />
+          <Copy label="Merlin’s line" words={line} said="Line copied" />
         </>
       )}
     </section>
@@ -903,8 +903,8 @@ function MenuCard({ b, n, title, link }: { b: Built; n?: number; title: string; 
         {title}
       </h2>
       <Steps list={m.steps} />
-      <Copy label="Link title" words={LINK_WORDS} said="The title is copied" />
-      <Copy label="Link" words={link} said="The address is copied" />
+      <Copy label="Link title" words={LINK_WORDS} said="Title copied" />
+      <Copy label="Link" words={link} said="Address copied" />
       {m.help ? (
         <a className="cst-lk" href={m.help} target="_blank" rel="noopener noreferrer">
           {`${b.name}’s own help`}
@@ -974,7 +974,7 @@ function ByHand({ s, b, site, busy, run, bad, onCheck }: Part & { b: Built; onCh
 function CopyAsk({ words, second }: { words: string; second?: boolean }) {
   const toast = useToast();
   return (
-    <button type="button" className={`m-btn ${second ? "m-btn-secondary" : "m-btn-primary"} cst-b1`} onClick={async () => ((ok) => toast(ok ? "The request is copied" : "Select the request to copy it", !ok))(await copyWords(words))} data-copy-ask>
+    <button type="button" className={`m-btn ${second ? "m-btn-secondary" : "m-btn-primary"} cst-b1`} onClick={async () => ((ok) => toast(ok ? "Request copied" : "Select the request to copy it", !ok))(await copyWords(words))} data-copy-ask>
       Copy the request
     </button>
   );

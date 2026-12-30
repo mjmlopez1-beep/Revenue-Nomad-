@@ -27,6 +27,7 @@ import { CoLink } from "../CoLink";
  * member's network: only the member's own sources.
  */
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { usePlace } from "../../ui/place";
 import { useLayer } from "../ui";
 import dynamic from "next/dynamic";
 import onDemand from "../onDemand";
@@ -37,6 +38,7 @@ import type { RadarRow } from "@/lib/radar/types";
 import type { Move } from "@/lib/moves";
 import { useApp } from "../shell/pages";
 import { useToast } from "../../ui/shared";
+import { trySave } from "../../ui/tryAgain";
 import { awayAct, loadKnown, useKnown, usePaths } from "../network/usePaths";
 import { openInviteKnown } from "../growStore";
 import { startGoogle } from "../network/Network";
@@ -199,16 +201,16 @@ export function WarmHome({ onEvery, every, locked, past, lede, empty }: WarmHome
   const pathsNow = usePaths();
   // Your map's read starts with the page's own and the page waits for both (see the loading below).
   const map = useGrowMap();
-  const [grp, setGrp] = useState<Grp | null>(null);
-  const [tabSet, setTab] = useState<Tab | null>(null);
-  const [qf, setQf] = useState<QF | null>(null);
-  const [src, setSrc] = useState<Src | null>(null);
+  const [grp, setGrp] = usePlace<Grp | null>("net.group", null);
+  const [tabSet, setTab] = usePlace<Tab | null>("net.tab", null);
+  const [qf, setQf] = usePlace<QF | null>("net.quick", null);
+  const [src, setSrc] = usePlace<Src | null>("net.source", null);
   // Connect your network, at one source when the strip named it (Google goes straight to its consent screen where it can).
   const [importing, setImporting] = useState<SourceKey | true | false>(false);
-  const [sort, setSort] = useState<"due" | "recent" | "name">("due");
-  const [sel, setSel] = useState<string | null>(null);
+  const [sort, setSort] = usePlace<"due" | "recent" | "name">("net.sort", "due");
+  const [sel, setSel] = usePlace<string | null>("net.sel", null);
   // The people list and the nurture list start closed under Your strongest warm paths (owner, 2026-12-11).
-  const [folded, setFolded] = useState(true);
+  const [folded, setFolded] = usePlace<boolean>("net.folded", true);
   const [draft, setDraft] = useState<{ m: Move; row: RadarRow; intro: boolean; first: string; strength: string | null } | null>(null);
   const [pop, setPop] = useState<{ key: string; x: number; y: number } | null>(null);
 
@@ -584,7 +586,7 @@ export function WarmHome({ onEvery, every, locked, past, lede, empty }: WarmHome
                                     sub: "Leave them out of your ways in",
                                     onClick: async () => {
                                       const r = await awayAct(x.p.key, true);
-                                      toast(r.error ?? r.message ?? `${x.p.name} is set aside.`, !!r.error, r.error ? undefined : { action: { label: "Undo", onClick: () => void awayAct(x.p.key, false) } });
+                                      toast(r.error ?? r.message ?? `${x.p.name} is set aside.`, !!r.error, r.error ? undefined : { action: { label: "Undo", onClick: () => void trySave(toast, () => awayAct(x.p.key, false)) } });
                                     },
                                   },
                                 ]}

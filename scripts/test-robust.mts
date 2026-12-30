@@ -942,7 +942,9 @@ console.log("\nThe API's routes");
     // stop: "Stop these emails" in a client's weekly email, for a person with no account: their own link's random key; a GET changes nothing.
     "api/pulse", "api/pulse/stop",
     // The radar: Send now (an admin's cookie), and the email's open pixel and tracked links (the radar's signature; a click only ever goes to a path in the app).
-    "api/radar", "api/radar/go", "api/radar/open",
+    "api/radar", "api/radar/go",
+    // Free's Slack post (lib/radar/one.ts, RN_FREE_SLACK): its button. The member's cookie; nobody else learns the company.
+    "api/radar/one", "api/radar/open",
     // The Revenue Nomad link (lib/rnlink, RN_PLATFORM): the member's cookie, their own verified addresses only (never an email in the request); { on: false } and no lookup while off.
     "api/rnlink",
     // Approve, then send (lib/send, RN_SEND): the member's cookie and a tap in the app only (never a bearer token or an agent);
@@ -961,7 +963,7 @@ console.log("\nThe API's routes");
     // api/table/jobs: Automatic jobs (lib/jobs.ts), the card and cadence changes (an admin's cookie), and the scheduler's own look (a key only this process holds).
     // The steps members take (lib/steps, RN_EVENTS): the member's own cookie, names of steps only.
     "api/steps",
-    "api/table", "api/table/jobs", "api/table/live", "api/table/lookup", "api/table/names", "api/table/scan", "api/table/unsubscribe",
+    "api/table", "api/table/jobs", "api/table/live", "api/table/lookup", "api/table/names", "api/table/own", "api/table/scan", "api/table/unsubscribe",
     // The card on Revenue Nomad's Overview page (lib/card, RN_CARD): their server's own key and one address, never a cookie; the picks alone, nobody's name; 404 while off.
     "api/v1/integrations/members/card",
     // Who's looking (lib/visitors, RN_VISITORS): api/visitors takes one page view from a registered site's own page (its key and its origin; the

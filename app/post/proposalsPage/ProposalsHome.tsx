@@ -34,6 +34,7 @@ import { ProposalStatus, STATUS, api } from "../ProposalParts";
 import { TEMPLATE_ACCEPT, uploadTemplate } from "../ProposalStart";
 import { BLANK_SECTIONS, EXAMPLE_ROWS, LIBRARY, TRIAL_INCLUDES, VIEWS, fromWords, inView, needsFirst, rowOf, type Row, type ViewKey } from "./model";
 import { useUrlFilter } from "../urlFilter";
+import { PAPER_ZONE } from "@/lib/localDay";
 import { TemplateMaker, type MakerStart } from "./TemplateMaker";
 import { ClientPreview } from "./ClientPreview";
 import "./proposalsPage.css";
@@ -852,7 +853,7 @@ function OneActivity({ p, row, act, onAct, onOpen, onPreview }: { p: ProposalRec
         <ProposalStatus status={p.status} />
       </div>
       <span className="pz-s2">
-        {p.send ? `Sent ${new Date(p.send.sentAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })} to ${row.who}. ${row.l1 === "No end date" ? "The link has no end date." : row.out ? `Link open until ${row.l2.replace(/^Ends /, "")}.` : ""}` : "Not sent yet."}
+        {p.send ? `Sent ${new Date(p.send.sentAt).toLocaleDateString("en-US", { month: "short", day: "numeric", ...(p.status === "signed" ? { timeZone: PAPER_ZONE } : {}) })} to ${row.who}. ${row.l1 === "No end date" ? "The link has no end date." : row.out ? `Link open until ${row.l2.replace(/^Ends /, "")}.` : ""}` : "Not sent yet."}
       </span>
       {s && (
         <div className="pz-sug">

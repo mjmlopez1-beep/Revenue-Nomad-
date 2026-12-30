@@ -18,6 +18,7 @@
  * Every switch members have today is here; nothing new is stored for a row that had a home already.
  */
 import type { Me } from "@/lib/tableTypes";
+import { localDay } from "@/lib/localDay";
 import type { IntegrationsView } from "@/lib/notify/types";
 import type { CloseAlertKind, CloseInboxView } from "@/lib/close/types";
 import { ALERT_ROWS } from "@/lib/close/types";
@@ -96,6 +97,8 @@ export interface Inputs {
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+/** "Nov 16", the day it was for the member. */
+const onDay = (ms: number) => ((d) => `${MONTHS[d.getMonth()]} ${d.getDate()}`)(new Date(ms));
 /** "2 hours ago", "Yesterday", "Nov 16". */
 export function whenWords(iso: string | null | undefined, nowMs: number): string {
   const ms = Date.parse(iso ?? "");
@@ -104,26 +107,21 @@ export function whenWords(iso: string | null | undefined, nowMs: number): string
   if (s < 60) return "Just now";
   if (s < 3600) return `${Math.floor(s / 60)} min ago`;
   if (s < 86400) return Math.floor(s / 3600) === 1 ? "1 hour ago" : `${Math.floor(s / 3600)} hours ago`;
-  const d = new Date(ms);
-  const today = new Date(nowMs);
-  const yest = new Date(nowMs - 86_400_000);
-  if (d.toISOString().slice(0, 10) === yest.toISOString().slice(0, 10) && d.toISOString().slice(0, 10) !== today.toISOString().slice(0, 10)) return "Yesterday";
-  return `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`;
+  if (localDay(ms) === localDay(nowMs - 86_400_000) && localDay(ms) !== localDay(nowMs)) return "Yesterday";
+  return onDay(ms);
 }
 /** "Since Thursday", "Since Nov 2" (a visit over a week ago), "Since your last visit". */
 export function sinceWords(iso: string | null | undefined, nowMs: number): string {
   const ms = Date.parse(iso ?? "");
   if (!Number.isFinite(ms)) return "Since your last visit";
-  const d = new Date(ms);
-  if (nowMs - ms < 6 * 86_400_000) return `Since ${DAYS[d.getUTCDay()]}`;
-  return `Since ${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`;
+  if (nowMs - ms < 6 * 86_400_000) return `Since ${DAYS[new Date(ms).getDay()]}`;
+  return `Since ${onDay(ms)}`;
 }
 /** "Counting since Dec 2". */
 export const countingWords = (iso: string | null | undefined) => {
   const ms = Date.parse(iso ?? "");
   if (!Number.isFinite(ms)) return "Counting starts with your first alert";
-  const d = new Date(ms);
-  return `Counting since ${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`;
+  return `Counting since ${onDay(ms)}`;
 };
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
@@ -208,7 +206,8 @@ export function alertGroups(x: Inputs): Group[] {
     id: "radar",
     group: "lists",
     kind: "radar",
-    name: FEATURE_NAME,
+    // Set-up's own words for it ("Get company alerts in Slack"), so a member finds the same thing here.
+    name: "Company alerts",
     watch: "Your ideal client · the companies likely to hire you next",
     tag: null,
     trig: "A company moves",

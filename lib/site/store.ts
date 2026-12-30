@@ -370,7 +370,7 @@ export async function lineFor(memberId: string, host: string, origin: string): P
 export const putSite = (token: string | null, origin: string): Promise<SiteView> =>
   withSite(token, origin, async (c, x, key, link, memberId) => {
     if (!link) throw new EvidenceProblem("Publish your Proof page first.", 409);
-    if (c.draft) throw new EvidenceProblem("A change is waiting already.", 409);
+    if (c.draft) throw new EvidenceProblem("There’s already a change waiting.", 409);
     const l = await lineFor(memberId, new URL(c.site.url).hostname, origin);
     if (x.draft) {
       const d = await x.draft.start(key, c.site, { way: "in", url: link, line: l?.line ?? null });
@@ -455,7 +455,7 @@ export const acceptSite = (token: string | null, yes: unknown, origin: string): 
 /** "Ask Lovable to take it out": a draft again, for their credits, so only ever their own press. */
 export const outSite = (token: string | null, origin: string): Promise<SiteView> =>
   withSite(token, origin, async (c, x, key) => {
-    if (!x.draft || !c.put || !c.lines?.length || c.draft) throw new EvidenceProblem("There is nothing to take out.", 409);
+    if (!x.draft || !c.put || !c.lines?.length || c.draft) throw new EvidenceProblem("There’s nothing to remove.", 409);
     const d = await x.draft.start(key, c.site, { way: "out", lines: c.lines });
     return (y) => void (y.draft = { way: "out", ...d, at: iso(Date.now()), url: y.put?.url ?? "" });
   });

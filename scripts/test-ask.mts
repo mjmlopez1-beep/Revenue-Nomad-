@@ -31,9 +31,9 @@ const show = (p: AskPlan) => ({ page: p.page, kind: p.kind, f: p.filters, unknow
 /* ---------- Sells to: what a company is, and who it sells to, are two chips ---------- */
 {
   const p = ask("SaaS company selling into healthcare", V);
-  check("SaaS selling into healthcare: Industry Software (all) and Sells to Health Care, two chips", same(p.explain, ["Industry: Software (all)", "Sells to: Health Care"]) && same(p.filters.industry, SOFTWARE) && same(p.filters.sellsTo, ["Health Care"]) && !p.unknown.length, show(p));
+  check("SaaS selling into healthcare: Industry Software (all) and Sells to Health Care, two chips", same(p.explain, ["Industry: SaaS and other software", "Sells to: Health Care"]) && same(p.filters.industry, SOFTWARE) && same(p.filters.sellsTo, ["Health Care"]) && !p.unknown.length, show(p));
   const two = ask("SaaS companies who sell to healthcare, who sell to aerospace", V);
-  check("who sell to healthcare, who sell to aerospace: both are Sells to", same(two.explain, ["Industry: Software (all)", "Sells to: Health Care, Aerospace & Defense"]) && !two.unknown.length, show(two));
+  check("who sell to healthcare, who sell to aerospace: both are Sells to", same(two.explain, ["Industry: SaaS and other software", "Sells to: Health Care, Aerospace & Defense"]) && !two.unknown.length, show(two));
   const own = ask("healthcare companies", V);
   check("healthcare companies alone stays Industry", same(own.explain, ["Industry: Health Care"]) && !own.filters.sellsTo, show(own));
   const look = ask("looking for healthcare companies", V);
@@ -45,7 +45,7 @@ const show = (p: AskPlan) => ({ page: p.page, kind: p.kind, f: p.filters, unknow
   const biz = ask("SaaS that sells to businesses", V);
   check("sells to businesses is still the business model, not an industry", same(biz.filters.businessModel, ["B2B"]) && !biz.filters.sellsTo, show(biz));
   const off = withoutChip(p, "sellsTo", V);
-  check("the Sells to chip comes off on its own", same(off.explain, ["Industry: Software (all)"]), off.explain);
+  check("the Sells to chip comes off on its own", same(off.explain, ["Industry: SaaS and other software"]), off.explain);
   const clean = cleanAskPlan({ filters: { sellsTo: ["health care", "Not an industry"] } }, V);
   check("the cleaner keeps Sells to values from the industry list only", same(clean.filters.sellsTo, ["Health Care"]), clean.filters);
 }
@@ -61,7 +61,7 @@ const show = (p: AskPlan) => ({ page: p.page, kind: p.kind, f: p.filters, unknow
 {
   const p = ask("SaaS companies of 11 to 500 people with no fractional sales leader yet", V);
   check("software, 11 to 500 people, no fractional Sales yet", same(p.filters.industry, SOFTWARE) && same(p.filters.employees, ["11–50", "51–200", "201–500"]) && p.filters.notMine === true && !p.unknown.length, show(p));
-  check("Software reads as one chip, the size as a range", p.explain.includes("Industry: Software (all)") && p.explain.includes("Size: 11 to 500 people"), p.explain);
+  check("Software reads as one chip, the size as a range", p.explain.includes("Industry: SaaS and other software") && p.explain.includes("Size: 11 to 500 people"), p.explain);
 }
 {
   const p = ask("SaaS companies under 500 people that hired a fractional sales leader and are hiring again", V);

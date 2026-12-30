@@ -35,15 +35,19 @@ export function useNotNow(): (id: Offer) => void {
   };
 }
 
-/** `news`: undefined while it is on its way, so a card never swaps for another as Home opens. `only`: another guide holds Home, news alone may show. */
-export function useSlot(news: HomeNews | null | undefined, { only = false }: { only?: boolean } = {}): Slot {
+/** What Your first reply asks for itself: its card is on the page, so none of these has another. */
+const PLANS: readonly Offer[] = ["pipeline", "unlock", "draft", "sent"];
+/** Yesterday, by the days visits are dated in (LookingHome.today), never by this device's clock or UTC: an evening in the US is the next day there. */
+const dayBefore = (today: string | undefined) => (today ? new Date(Date.parse(today) - 86_400_000).toISOString().slice(0, 10) : "");
+/** `news`: undefined while it is on its way, so a card never swaps for another as Home opens. `plan`: Your first reply holds Home: the steps it does itself, and the offers, wait. */
+export function useSlot(news: HomeNews | null | undefined, { plan = false }: { plan?: boolean } = {}): Slot {
   const c = useApp();
   const asks = useAsks();
-  const { view } = useDrive(!!c.me.gdrive && !!asks && !only);
+  const { view } = useDrive(!!c.me.gdrive && !!asks && !plan);
   if (!asks || news === undefined) return null;
-  const step = only || c.me.plan?.afterTrial ? null : nextAsk(c.start.journey, asks);
+  const step = nextAsk(c.start.journey, plan ? { ...asks, off: [...asks.off, ...PLANS] } : asks);
   // Whether they have the email already is still being read: no card yet, so none swaps for another.
   if (step?.finding) return null;
   // One asked for and put away on this page: the server's next offer waits for tomorrow too.
-  return slotOf({ news: put.has("silent") && news?.next.card?.is === "silent" ? null : news?.next.card ?? null, offer: only || asks.quiet ? null : news?.next.offer ?? null, step, drive: !!view?.ask && view.ready && !asks.quiet && !asks.off.includes("drive"), since: new Date(Date.now() - 86_400_000).toISOString().slice(0, 10) });
+  return slotOf({ news: put.has("silent") && news?.next.card?.is === "silent" ? null : news?.next.card ?? null, offer: plan || asks.quiet ? null : news?.next.offer ?? null, names: !!c.me.names?.ask && !asks.quiet, step, drive: !!view?.ask && view.ready && !asks.quiet && !asks.off.includes("drive"), since: dayBefore(news?.today) });
 }

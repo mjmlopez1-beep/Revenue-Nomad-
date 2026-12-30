@@ -184,7 +184,7 @@ export function BuildWith({ app, view, reload, onBack, onApp, onQuestions, onChe
           <a className="m-btn m-btn-primary cst-b1" href={openWith(app)} target="_blank" rel="noopener" onClick={() => (setOpened(true), start())} data-open-app>
             <BrandLogo brand={app} size={24} named /> {`Open ${name}`}
           </a>
-          <button type="button" className="m-btn m-btn-secondary cst-b1" onClick={() => (void copy(REQUEST, "The request is copied"), start())}>
+          <button type="button" className="m-btn m-btn-secondary cst-b1" onClick={() => (void copy(REQUEST, "Request copied"), start())}>
             Copy the request
           </button>
         </div>

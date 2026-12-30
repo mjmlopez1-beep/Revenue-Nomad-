@@ -80,6 +80,7 @@ import { HEARD_WAIT, leftWords, problemsInWords, sendProblems } from "@/lib/prop
 import { AI_TIMEOUT_MS, aiStartNow, rateMayFill } from "./proposalsPage/progress";
 import "./proposals.css";
 import { ASKED } from "@/lib/policy/yeses";
+import { dropTyped, keepTyped, readTyped } from "../ui/keptText";
 
 const NETWORK = "Merlin couldn't be reached. Check your connection and try again.";
 /** The upgrade prompt where building is refused (lib/proposals/mine.ts CLOSE_BUILD says the same). */
@@ -631,7 +632,7 @@ function TemplatesSheet({ data, onClose, onChange, onUse }: { data: ProposalsVie
 
 type Save = "saved" | "saving" | "retrying" | "error";
 
-/** An edit that didn't reach the server yet, kept on this device until it does (the editor saves it when the proposal opens again). */
+/** An edit that didn't reach the server yet, kept on this device until it does (the editor saves it when the proposal opens again), for 30 days at most (ui/keptText.ts). */
 const stashKey = (id: string) => `rn-proposal-unsaved:${id}`;
 /**
  * Proof the server filled from Evidence Bank as the proposal was linked to its company (store.ts
@@ -644,17 +645,15 @@ const proofFromServer = (cur: ProposalRec, r: ProposalRec): Partial<ProposalRec>
     : {};
 const readStash = (id: string): { rev: number; body: Record<string, unknown> } | null => {
   try {
-    const j = JSON.parse(window.localStorage.getItem(stashKey(id)) ?? "null");
+    const j = JSON.parse(readTyped("local", stashKey(id)) ?? "null");
     return j && typeof j.rev === "number" && j.body && typeof j.body === "object" ? j : null;
   } catch {
     return null;
   }
 };
 const writeStash = (id: string, v: { rev: number; body: Record<string, unknown> } | null) => {
-  try {
-    if (v && Object.keys(v.body).length) window.localStorage.setItem(stashKey(id), JSON.stringify(v));
-    else window.localStorage.removeItem(stashKey(id));
-  } catch {}
+  if (v && Object.keys(v.body).length) keepTyped("local", stashKey(id), JSON.stringify(v));
+  else dropTyped("local", stashKey(id));
 };
 /** The proposal as the server has it now, or null. */
 async function latestOf(id: string): Promise<ProposalRec | null> {

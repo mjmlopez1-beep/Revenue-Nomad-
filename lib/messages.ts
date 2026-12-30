@@ -19,6 +19,7 @@
 import { FORMER_NAME, keptWithoutName } from "./formerName";
 import { publicBase } from "./links";
 import { createHash, randomBytes } from "crypto";
+import { onceId, onceReplay } from "./once";
 import { ActionError, AdminOnlyError, isAdmin, loadSeed, loadState, memberByToken, msg2For, tableInternals as T, type Member, type Seed, type State } from "./table";
 import { SHARED_SAY, shareable, sharedCo, sharedSay } from "./shareCo";
 import { ownTitle } from "./memberName";
@@ -437,6 +438,10 @@ type Outcome = { message: string; convId?: string; /** The same note again (a re
 export async function performMessage(token: string | null, a: MessageAction, origin?: string): Promise<ActionResult> {
   if (a.type === "message.find") return { message: "", said: await findSaid(token, a.q) };
   if (a.type === "message.react") return react(token, a);
+  // A note from a screen that gives it no id of its own takes its tap's (lib/once.ts): sent again, it is the same note.
+  onceReplay();
+  const tapId = noteId((a as { cid?: unknown }).cid) ? null : onceId();
+  if (tapId && (a.type === "message.start" || a.type === "message.send" || a.type === "message.connect")) a = { ...a, cid: tapId } as MessageAction;
   // A pod's group thread (lib/pods): written and read there.
   const podConv = "conversationId" in a && typeof a.conversationId === "string" && a.conversationId.startsWith("pod_") ? a.conversationId.slice(4) : null;
   if (podConv && podsOn() && (a.type === "message.send" || a.type === "message.read")) {

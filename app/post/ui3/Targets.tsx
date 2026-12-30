@@ -1,6 +1,7 @@
 "use client";
 
 import { decidesFor, sizeOnFile } from "@/lib/decidesTitle";
+import { roleLabel, workBeside } from "@/lib/roleWork";
 import { PageShell } from "./frames";
 
 /**
@@ -20,8 +21,9 @@ import { PageShell } from "./frames";
 import { Count, ListFailed } from "../loadState";
 import { BUSY_WORDS } from "../states";
 import { failedBusy } from "../../ui/netGuard";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
-import { onTargetsMode, setTargetsMode, targetsMode } from "./targetsMode";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { useMore, usePlace } from "../../ui/place";
+import { askedMode, onTargetsMode, setTargetsMode, type TargetsMode } from "./targetsMode";
 import dynamic from "next/dynamic";
 import onDemand from "../onDemand";
 import { openLookalikes, useApp } from "../shell/pages";
@@ -89,16 +91,21 @@ const QFS: { k: QF; l: string; ic: IconName; f: (r: TRow) => boolean }[] = [
 /** Rows a page of the list carries (the server sends them 50 at a time: lib/targetsPage.ts). */
 export const PAGE = 50;
 const cellV = (c: import("@/lib/tableTypes").Cell | undefined) => (c?.s === "value" ? c.v : "");
-let lastTab: TabK = "opps";
 
 /** The rows opened from the list on screen, kept for this visit (Companies keeps them in place). */
 let pinStore: { key: string; m: Map<string, number> } = { key: "", m: new Map() };
 
 export function Ui3Targets() {
   const c = useApp();
-  // The shell opens a saved list in the table (targetsMode.ts): the list itself, not the overview.
-  const view = useSyncExternalStore(onTargetsMode, targetsMode, () => "list" as const);
-  const setView = setTargetsMode;
+  // A reload and Back find the face they left. The shell opens a saved list in the table (targetsMode.ts): the list itself, not the overview.
+  const [face, setView] = usePlace<TargetsMode>("companies.face", "list");
+  const asked = useSyncExternalStore(onTargetsMode, askedMode, () => null);
+  const view = asked ?? face;
+  useLayoutEffect(() => {
+    if (!asked) return;
+    setView(asked);
+    setTargetsMode(null);
+  }, [asked, setView]);
   // Your market's "Show all N" (marketPick.ts): Companies on exactly that set, kept in the address.
   const [pick, setPick] = useState<MarketPick | null>(peekMarketPick);
   useEffect(() => {
@@ -150,20 +157,19 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
     requestAnimationFrame(go);
   };
   // Watching is the table's "following" view: ?v=following (the bell, an email, the old Following link) opens it here.
-  const [tab, setTabRaw] = useState<TabK>(() => (c.table.tab === "following" ? "watching" : lastTab));
+  const [tab, setTabRaw] = usePlace<TabK>("co.tab", () => (c.table.tab === "following" ? "watching" : "opps"), { home: "opps" });
   const setTab = (k: TabK) => {
-    lastTab = k;
     setTabRaw(k);
     // The address says which list is on screen, so a reload or a shared link opens the same one.
     if (k === "watching" && c.table.tab !== "following") c.table.setTab("following");
     else if (k !== "watching" && c.table.tab === "following") c.table.setTab("all");
   };
   useEffect(() => {
-    if (c.table.tab === "following" && tab !== "watching") (lastTab = "watching"), setTabRaw("watching");
+    if (c.table.tab === "following" && tab !== "watching") setTabRaw("watching");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [c.table.tab]);
-  const [tile, setTile] = useState<Tile>("all");
-  const [qf, setQf] = useState<QF | null>(null);
+  const [tile, setTile] = usePlace<Tile>("co.tile", "all");
+  const [qf, setQf] = usePlace<QF | null>("co.quick", null);
   const q = c.table.query.trim().toLowerCase();
   const fn = c.me.function && c.me.function !== "Other" ? c.me.function : null;
   const hasIcp = !icpEmpty(c.me.icp);
@@ -179,7 +185,9 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
   // Every list and count is worked out on the server, on every company (targetsModel.ts targetsList and targetsCounts):
   // the tile's "hiring" keeps TRow.hire, "ideal" a good fit that isn't the member's own, the search reads what they see.
   const ask = useMemo(() => ({ tab, tile, q, qf }), [tab, tile, q, qf]);
-  const pg = useTargetsPages(ask, { me: c.me, byId: c.byId, changed: c.view?.version, pipe, inPipe });
+  const listKey = JSON.stringify([tab, tile, q, qf]);
+  const [drew, setDrew] = useMore("co.rows", listKey, PAGE);
+  const pg = useTargetsPages(ask, { first: drew, me: c.me, byId: c.byId, changed: c.view?.version, pipe, inPipe });
   // Loading: nothing to draw yet, or another list was asked for and its answer is not here (pg.pending). Either way no
   // count, heading or empty state is shown for a list whose answer is not known (FUNC-9).
   const t = { loading: pg.loading || pg.pending };
@@ -189,7 +197,6 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
   // The member's own companies (seats, clients, wins) are never an ideal-client pick.
   const ideal = { length: counts?.ideal ?? 0 };
   // A company opened from this list keeps its row (and is marked) until the list itself changes, back from its page too.
-  const listKey = JSON.stringify([tab, tile, q, qf]);
   const [pinned, setPinnedRaw] = useState<Map<string, number>>(() => (pinStore.key === listKey ? pinStore.m : new Map()));
   const setPinned = (f: (m: Map<string, number>) => Map<string, number>) =>
     setPinnedRaw((m) => {
@@ -210,6 +217,7 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
   const scoped = targetsScoped(ask);
   // The end of the list scrolled into view asks for the next 50, as Show more does.
   const endRef = useRef<HTMLDivElement>(null);
+  useEffect(() => void (!t.loading && pg.rows.length > drew && setDrew(pg.rows.length)), [t.loading, pg.rows.length, drew, setDrew]);
   const moreRef = useRef(pg.more);
   moreRef.current = pg.more;
   const hasMore = pg.next != null;
@@ -538,11 +546,11 @@ export function TRowView({ r, cols, radar, fn, onPipe, onHide, busy, opened, fla
   // Hiring for the member's function (gold), else Crystal Ball's predicted signal, else an open role in another function, else past hires.
   const pred = radar ? predicted([radar])[0] ?? null : null;
   const sig: { ic: IconName; cls: string; b: string; s: string | null } = r.role && r.hire
-    ? { ic: "brief", cls: "gold", b: r.role.title, s: [r.role.dated, r.role.rate].filter(Boolean).join(" · ") || null }
+    ? { ic: "brief", cls: "gold", b: r.role.title, s: [workBeside(r.role.title, r.role.work), r.role.dated, r.role.rate].filter(Boolean).join(" · ") || null }
     : pred
       ? ((lead) => ({ ic: "trend", cls: "", b: oppTitle(pred, fn, lead), s: pred.lines[0] ? sigShown({ kind: pred.kinds[0], line: pred.lines[0] }, fn, lead).split(" · ")[0] : null }))(leaderOfRec(i.c, fn))
       : r.role
-        ? { ic: "brief", cls: "", b: `Open role: ${r.role.title}`, s: [fn ? `Outside ${fn}` : null, r.role.dated].filter(Boolean).join(" · ") || null }
+        ? { ic: "brief", cls: "", b: `${roleLabel(r.role.title, r.role.work)}: ${r.role.title}`, s: [fn ? `Outside ${fn}` : null, r.role.dated].filter(Boolean).join(" · ") || null }
         : i.c.friendly.fractional
         ? { ic: "loop", cls: "forest", b: `Hired ${plural(i.c.friendly.fractional, "fractional")} before`, s: i.c.friendly.functions.slice(0, 2).join(", ") || null }
         : { ic: "eye", cls: "", b: "No signal yet", s: "Merlin is watching" };

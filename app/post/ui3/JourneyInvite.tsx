@@ -23,6 +23,7 @@ import { REFERRAL_BONUS } from "@/lib/tableFields";
 import { FIND_MIN, inviteText, standingOf, standingWords, type JoinInvite, type PeerFind, type PeerFindResult } from "@/lib/peersCore";
 import { gmailLink } from "@/lib/moveNote";
 import { useToast } from "../../ui/shared";
+import { trySave } from "../../ui/tryAgain";
 import { useApp } from "../shell/pages";
 import { WARM_OPENS } from "@/lib/paths/types";
 import { copyText } from "../hooks";
@@ -159,7 +160,7 @@ export function JourneyInvite() {
                 rel="noopener noreferrer"
                 data-invite-gmail
                 onClick={() => {
-                  void sendInvite({ email: mail.trim(), how: "gmail" });
+                  void trySave(toast, () => sendInvite({ email: mail.trim(), how: "gmail" }));
                   mark();
                 }}
               >
@@ -273,6 +274,7 @@ export function JourneyInvite() {
 
 /** One fractional picked from the search: the note to them with the member's link, and the ways to send it. */
 function PickedInvite({ who, marked, onCopy, onUsed, onBack }: { who: PeerFind; marked: boolean; onCopy: (text: string) => void; onUsed: () => void; onBack: () => void }) {
+  const toast = useToast();
   const [to, setTo] = useState<JoinInvite | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [note, setNote] = useState("");
@@ -370,7 +372,7 @@ function PickedInvite({ who, marked, onCopy, onUsed, onBack }: { who: PeerFind; 
               className={`m-btn ${favor?.canSend || asks ? "m-btn-secondary" : "m-btn-primary"}`}
               data-copy-invite
               onClick={() => {
-                void sendInvite({ who: who.id, how: "copy" });
+                void trySave(toast, () => sendInvite({ who: who.id, how: "copy" }));
                 onCopy(text);
               }}
             >
@@ -386,7 +388,7 @@ function PickedInvite({ who, marked, onCopy, onUsed, onBack }: { who: PeerFind; 
                 rel="noopener noreferrer"
                 data-open-gmail
                 onClick={() => {
-                  void sendInvite({ who: who.id, how: "gmail" });
+                  void trySave(toast, () => sendInvite({ who: who.id, how: "gmail" }));
                   onUsed();
                 }}
               >

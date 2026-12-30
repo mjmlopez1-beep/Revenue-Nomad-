@@ -9,6 +9,7 @@
  * win. All of it is optional and the member's alone; the admin sees sums and counts only.
  */
 import { formerLine } from "@/lib/formerName";
+import { localDay } from "@/lib/localDay";
 import { useState } from "react";
 import type { PipelineRec } from "@/lib/pipeline";
 import { CHANGED, dollarsIn, monthWords, monthlyValue, rateText, wonSeatFields } from "@/lib/pipeline";
@@ -32,7 +33,7 @@ export function WonSheet({ rec, onClose, shuts }: { rec: PipelineRec; onClose: (
   // What the deal has (its monthly value, and on the new Pipeline when work starts and for how long) is there to start from: never a placeholder.
   const [rate, setRate] = useState(w ? rateText(w.rate) : rec.once || rec.value ? String(rec.once ?? rec.value) : "");
   const [hours, setHours] = useState(w?.hours ? String(w.hours) : "");
-  const [start, setStart] = useState(w?.start ?? rec.start ?? new Date().toISOString().slice(0, 7));
+  const [start, setStart] = useState(w?.start ?? rec.start ?? localDay().slice(0, 7));
   const [months, setMonths] = useState(String((w ? w.months : rec.months) ?? ""));
   const [merlin, setMerlin] = useState(w ? w.merlin : rec.merlinDefault);
   const [err, setErr] = useState<string | null>(null);

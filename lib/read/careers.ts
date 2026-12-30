@@ -16,7 +16,7 @@
  */
 
 import { evergreenTitle, postingOld } from "../openings";
-import { TEACHING_WORK } from "../seniority";
+import { TEACHING_WORK, notALeadersSeat } from "../seniority";
 import { pastRecruiting } from "../tableFields";
 
 /** One role as the state keeps it (State.careerRoles[companyId].roles). */
@@ -83,7 +83,7 @@ const flat = (s: string | null | undefined) => String(s ?? "").replace(/\s+/g, "
 
 /** A leader's seat by its title: Chief, CRO, SVP, VP, Head, Director, General Manager. Never a Manager or Lead below them. */
 export const LEADER_TITLE = /\b(?:chief\b|c[mrstxi]o\b|cco\b|cfo\b|cpo\b|coo\b|cgo\b|cbo\b|clo\b|ciso\b|chro\b|svp\b|evp\b|vp\b|vice president|head of|head,|director\b|general manager)/i;
-export const leaderTitle = (t: string | null | undefined) => LEADER_TITLE.test(flat(t)) && !/\b(?:assistant to|associate director|executive assistant)\b/i.test(flat(t));
+export const leaderTitle = (t: string | null | undefined) => LEADER_TITLE.test(flat(t)) && !/\b(?:assistant to|associate director|executive assistant)\b/i.test(flat(t)) && !notALeadersSeat(t);
 
 /**
  * The function a role's title reads as, most specific first. Partnerships before Sales ("Head of Channel Partnerships" is
@@ -234,6 +234,6 @@ export function careersView(rec: CareerRec | undefined, hidden: boolean, company
   const strip = (t: string) => (hidden && name.length >= 3 ? flat(t.replace(new RegExp(`\\b${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "gi"), "")).replace(/^[-|,:\s]+|[-|,:\s]+$/g, "") || "Open role" : t);
   return {
     at: rec.at,
-    roles: listed.map((r) => ({ title: strip(r.t), fn: r.f, lead: !!r.l && !TEACHING_WORK.test(r.t), day: r.p ?? r.s, dayKind: r.p ? "posted" : "seen", url: hidden ? "locked" : r.u, ...(postingOld(r.p ?? r.s, nowMs, rec.at) ? { old: true as const } : {}), ...(r.c ? { cues: r.c } : {}) })),
+    roles: listed.map((r) => ({ title: strip(r.t), fn: r.f, lead: !!r.l && !TEACHING_WORK.test(r.t) && !notALeadersSeat(r.t), day: r.p ?? r.s, dayKind: r.p ? "posted" : "seen", url: hidden ? "locked" : r.u, ...(postingOld(r.p ?? r.s, nowMs, rec.at) ? { old: true as const } : {}), ...(r.c ? { cues: r.c } : {}) })),
   };
 }

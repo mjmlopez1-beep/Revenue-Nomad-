@@ -179,6 +179,18 @@ async function main() {
   check("plan gates: a Close step on Free says Part of Close", !gated.ok && gated.problems.join(" ").includes(`part of ${TOP.toLowerCase()}`) && gated.holds.w === `Part of ${TOP}`, gated);
   const paidFree = chk(ver([N("t", "trig.seat", { scope: { kind: "radar" } }), N("o", "find.open")], [E("t", "o")]), free);
   check("…and a paid step on Free says Part of Pro", !paidFree.ok && /part of pro/.test(paidFree.problems.join(" ")));
+  {
+    // Every step Free can't run: "Part of Pro" and never a price, on the card, in the list of steps and in its words.
+    const { catalogFor } = await import("../lib/workflows/v2");
+    const paid = G.NODE_TYPES.filter((t) => G.info(t).paid);
+    const asks = (p: typeof free) => (t: import("../lib/workflows/graph").NodeType) => !!G.holdOf(t, p);
+    const lone = (p: typeof free) => paid.filter((t) => G.stepCredits({ id: "x", type: t, settings: {} }, null, { ...prices, ballFree: false }, null, asks(p)) > 0);
+    const chain = ver([N("t", "trig.seat", { scope: { kind: "any" } }), N("dm", "find.dm"), N("em", "find.email")], [E("t", "dm"), E("dm", "em")]);
+    const inFlow = (p: typeof free) => chain.nodes.filter((n) => G.stepCredits(n, chain, { ...prices, ballFree: false }, null, asks(p)) > 0).map((n) => n.id);
+    const words = (p: typeof free) => catalogFor(p).filter((x) => x.hold && /credit|price/i.test(x.sub)).map((x) => [x.name, x.sub]);
+    check("...a step Free can't run says no price: alone, in a workflow, in its words", !lone(free).length && !inFlow(free).length && !words(free).length, [lone(free), inFlow(free), words(free)]);
+    check("...on a plan that runs it the price is there", lone(close).length === paid.length && inFlow(close).length === 2 && /credits/.test(catalogFor(close).find((x) => x.type === "find.email")!.sub), [lone(close), inFlow(close)]);
+  }
   const branchy = ver(
     [N("t", "trig.seat", { scope: { kind: "list", list: "al_casey001" } }), N("if", "logic.if"), N("dm", "find.dm"), N("o", "find.open"), N("b", "notify.bell")],
     [E("t", "if"), E("if", "dm", "yes"), E("if", "o", "no"), E("dm", "b"), E("o", "b")],
@@ -505,9 +517,9 @@ async function main() {
   check("…it spends nothing and sends nothing, and writes nothing but the run", JSON.stringify(before) === JSON.stringify(after), { before, after });
   check("…paid steps say what they would spend", /^Test: would spend [1-9]/.test(trun.nodes.find((x) => x.node === "o")?.note ?? ""), trun.nodes.find((x) => x.node === "o"));
   check("…the locked company stays locked: never named in the test", !/Larkspur Learning/.test(JSON.stringify(trun)));
-  check("…and the send waits for a tap that sends nothing", trun.status === "waiting" && trun.wait?.kind === "send" && !trun.wait.outbox);
+  check("…and it ends at the approval, done: nothing waits for a tap", trun.status === "done" && !trun.wait && trun.nodes.find((x) => x.node === "s")?.note === GR.TEST_SEND && !trun.nodes.some((x) => x.node === "wh"), [trun.status, trun.wait]);
   const ta = await route("POST", { op: "answer", run: trun.id, yes: true });
-  check("approving a test sends nothing", ta.status === 200 && /Nothing was sent/.test(String(ta.j.message)) && ob().length === before.ob && outbox.length === before.mail, ta.j);
+  check("a tap on a test sends nothing", ta.status === 400 && ob().length === before.ob && outbox.length === before.mail, ta.j);
 
   /* ---------- steps run in drawn order (acceptance F3) ---------- */
   console.log("\nDrawn order");

@@ -564,7 +564,6 @@
   .ui3 .w3 .wf.listmode .wf-canvas, .ui3 .w3 .wf.listmode .wf-ctl, .ui3 .w3 .wf.listmode .wf-testbtn, .ui3 .w3 .wf.listmode .wf-addbtn { display: none; }
   .ui3 .w3 .wf.listmode .wf-list { display: flex; flex-direction: column; flex: 1; overflow-y: auto; padding: 16px 16px 88px; gap: 0; }
   .ui3 .w3 .wf-runs, .ui3 .w3 .wf-gallery { padding: 16px; }
-  .ui3 .w3 .wf-runs-t .m-tr > :first-child { display: none; }
   .ui3 .w3 .wf-banner { left: 8px; right: 8px; transform: none; font-size: var(--m-fs-14); }
 }
 

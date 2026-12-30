@@ -405,7 +405,7 @@ export function kindLabel(kind: OppKind | null | undefined, through?: string | n
     case "fulltime":
       return "Full-time opening";
     case "project":
-      return "Contract project";
+      return "Not a leader's role";
     default:
       return "Direct client";
   }

@@ -531,7 +531,7 @@ async function run() {
       await g.goto(`${app.base}/?p=evidence&site=open`);
       await h1("Add Case studies to your website");
       await press("Your website");
-      await h1("What is your website built on?");
+      await h1("What did you build your website with?");
       await g.getByRole("button", { name: "Replit" }).click();
       await shot("s12-question");
       await g.locator("[data-built-yes]").click();
@@ -609,10 +609,10 @@ async function run() {
       await g.locator("[data-off]").click();
       await shot("s21-lov-off");
       await g.locator("[data-out]").click();
-      await h1("Take the link out?");
+      await h1("Remove the link?");
       await shot("s22-lov-out");
       await g.locator("[data-draft-yes]").click();
-      await h1("Publish your website to take the link off.");
+      await h1("Publish your website to remove the link.");
       await g.locator("[data-publish-site]").click();
       await g.locator('[data-connect="lovable"]').waitFor();
       check("Lovable: out again, and as it was", JSON.stringify(lv.live) === JSON.stringify(lv.FILES));

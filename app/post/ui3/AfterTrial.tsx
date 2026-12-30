@@ -94,7 +94,7 @@ function ProBlock({ after, primary }: { after: After; primary: boolean }) {
   );
 }
 
-export function AfterTrialCard({ after }: { after: After }) {
+export function AfterTrialCard({ after, step = null }: { after: After; /** The step Home's own card asks for (RN_LOOK_HOME): it is not asked for again here. */ step?: string | null }) {
   const c = useApp();
   const pipe = usePipeline(false).view;
   const pipeIds = useMemo(() => (pipe?.entries ?? []).filter((e) => !["lost", "notnow"].includes(e.stage)).map((e) => e.company), [pipe]);
@@ -107,6 +107,7 @@ export function AfterTrialCard({ after }: { after: After }) {
       {after.lane === "aha" ? <ProBlock after={after} primary /> : null}
       {after.lane === "halfway" ? (
         <>
+          {step === "network" ? null : (
           <div className="at-step" data-at="network">
             <h2>Connect your network</h2>
             <p className="at-lead">See who can introduce you at each target.</p>
@@ -117,6 +118,7 @@ export function AfterTrialCard({ after }: { after: After }) {
               </button>
             </div>
           </div>
+          )}
           <ProBlock after={after} primary={false} />
         </>
       ) : null}

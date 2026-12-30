@@ -86,7 +86,7 @@ writeFileSync(
     unlocks: {},
     seen: Object.fromEntries(members.map((m) => [m.id, ago(HOUR)])),
     profiles: {
-      mem_ava: { onboarded: true, function: "Sales", title: "Fractional VP Sales", icp: OLD_ICP },
+      mem_ava: { onboarded: true, function: "Sales", title: "Fractional VP Sales", icp: OLD_ICP, icpGuess: {} },
       mem_ben: { onboarded: true, function: "Marketing", title: "Fractional CMO", icp: { industries: [], employees: [], revenue: [], countries: [], businessModel: ["B2C"] } },
       mem_cy: { onboarded: true, function: "Finance", title: "Fractional CFO" },
     },
@@ -176,7 +176,7 @@ async function main() {
     check("a dropped value is left out of what is learned", eq(again.sellsTo?.map((x) => x.v), ["Healthcare Providers & Health Systems"]), again.sellsTo);
     check("and stays out when another client has it too", !ic.learnIcp([...clients, { companyId: "c", name: "Third", current: true, start: null, end: null, facts: { sellsTo: ["Pharma & Biotech"] } }], dropped).sellsTo?.some((x) => x.v === "Pharma & Biotech"));
     check("putting it back clears the memory", eq(ic.dropValue(dropped, "sellsTo", "pharma & biotech", false), {}));
-    check("sources read You chose and From the clients", ic.sourceWords(true, undefined) === "You chose" && ic.sourceWords(false, ["Calder Vane", "Tribeck"]) === "From Calder Vane, Tribeck" && ic.sourceWords(true, ["Tribeck"]) === "You chose · From Tribeck");
+    check("sources read You chose and From the clients", ic.sourceWords(true, undefined, "chosen") === "You chose" && ic.sourceWords(false, ["Calder Vane", "Tribeck"]) === "From Calder Vane, Tribeck" && ic.sourceWords(true, ["Tribeck"], "chosen") === "You chose · From Tribeck" && ic.sourceWords(true, undefined, "guessed") === "Merlin suggests" && ic.sourceWords(true, undefined, null) === "On your profile");
     check("a client's words: since a month, or a past year", ic.clientWords({ current: true, start: "2025-02", end: null }) === "Your client since Feb 2025" && ic.clientWords({ current: false, start: "2021-03", end: "2022-06" }) === "Past client, 2022" && ic.clientWords({ current: true, start: null, end: null }) === "Your client" && ic.clientWords({ current: false, start: null, end: null }) === "Past client");
   }
 
