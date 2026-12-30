@@ -452,7 +452,7 @@ function ClaimFirst({ i, seats: all, onClaimed }: { i: CoInfo; seats: Engagement
                   <p role="alert">{err}</p>
                 ) : info ? (
                   <p>
-                    <b>Is this you?</b> {claimLine(info, i.c.name, shown(e.cells.function) ?? "fractional")}. Claim it? Other members who can see the company will see your name on it. Fellow fractionals are free to see.
+                    <b>Is this you?</b> {claimLine(info, i.c.name, shown(e.cells.function) ?? "fractional")}. Claim it? {ui.me.nameHidden ? "Your name stays hidden." : "Other members who can see the company will see your name on it. Fellow fractionals are free to see."}
                   </p>
                 ) : (
                   <p aria-busy="true">Checking the seat</p>
