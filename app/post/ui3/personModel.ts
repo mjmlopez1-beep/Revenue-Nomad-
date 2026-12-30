@@ -452,7 +452,7 @@ export function contactSub(s: ContactState, first: string | null): string {
     return s.src === "clay"
       ? "You found this with your Clay. Only you see it until you add it."
       : s.src === "yours"
-        ? `Only you see it. ${s.add === false || s.add === undefined ? "It stays yours." : "It isn't on Merlin until you add it."}`
+        ? "Yours, free. Only you see it."
         : "On Merlin and open to you.";
   if (s.k === "unlock" && s.via === "self" && s.prove) return "";
   if (s.k === "unlock")

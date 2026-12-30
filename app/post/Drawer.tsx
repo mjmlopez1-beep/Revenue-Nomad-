@@ -108,7 +108,7 @@ export function Drawer({
   useEffect(() => {
     if (c.hidden && !c.found) void post({ action: { type: "lockedView", companyId: c.id } });
     // Any other company record: the usage funnel's first open (once a page load).
-    else noteOpened(c.id);
+    else noteOpened(c.id, !!ui.me.openAll && !c.opened);
   }, [c.id, c.hidden, c.found]);
 
   // Where focus goes back to when the record closes: its row, else whatever opened it.

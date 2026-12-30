@@ -41,11 +41,11 @@ import { PassSheet } from "../PeerSheets";
 import { useLayout } from "../hooks";
 import { CompanyName, NameAndTitle, None } from "../Tables";
 import { absolutePlace, applyFilters, criteriaOf, EMPTY_FILTERS, icpEmpty, icpSourceWords, rowsFor, withIcpSpelled, type CoInfo, type Filters, type Row } from "../model";
-import { SidePanel, useUi } from "../ui";
+import { SidePanel, YourEmail, useUi } from "../ui";
 import { useAddThem } from "../ui3/AddConfirm";
 import { planKind } from "../display";
 import { planPrice } from "../price";
-import { CAPPED_SHORT, COMPANY_SAY, cappedCount, CONTACT_SAY } from "@/lib/priceWords";
+import { CAPPED_SHORT, COMPANY_SAY, cappedCount } from "@/lib/priceWords";
 import { asAsk, markAsSent, pipelineAct, usePipeline } from "../pipelineStore";
 import { firstOf, ownOf } from "../firstVisit";
 import { PersonBubble, dayWords, shownPerson, srcLine, useKnownByRecord } from "../PersonBubble";
@@ -64,7 +64,7 @@ import { profileLink } from "../workbench/cells";
 import { fillRate, visibleColumns, type ColumnDef } from "../workbench/columns";
 import type { ToolDo, ToolTab } from "../workbench/tools";
 import {
-  CHIPS, EXAMPLE_PEOPLE, PEOPLE_SORTS, PEOPLE_VIEWS, SCOPE_WORDS, emailOnFile, hayOf, peopleStripWords, inView, knows, nameOf, ownFill, ownRows, passesChips, scopeWords, sortPeople, titleOf, withKnown,
+  CHIPS, EXAMPLE_PEOPLE, PEOPLE_SORTS, PEOPLE_VIEWS, SCOPE_WORDS, emailChip, emailOnFile, yourEmail, hayOf, peopleStripWords, inView, knows, nameOf, ownFill, ownRows, passesChips, scopeWords, sortPeople, titleOf, withKnown,
   type Chip, type PeopleRow, type PeopleScope, type PeopleView,
 } from "./peopleModel";
 import { Count, ListFailed, ListLoading, countText } from "../loadState";
@@ -187,8 +187,8 @@ export function PeoplePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [scoped, view, aside, chips, pipeIds, words, sort, paths],
   );
-  /** Rows in this view with an email Merlin already holds (shown or locked): a real count, never a guess at what a find could turn up. */
-  const emailsHere = useMemo(() => listed.filter((r) => emailOnFile(r)).length, [listed]);
+  /** The emails in this view: how many cost credits to open, or how many are the member's own (free). A real count, never a guess at what a find could turn up. */
+  const emails = useMemo(() => emailChip(listed), [listed]);
   /* ----- the columns ----- */
   const order = view === "known" ? COLS_KNOWN : COLS_ALL;
   const reg = visibleColumns("people", order);
@@ -199,6 +199,8 @@ export function PeoplePage() {
     .map((col) =>
       col.id === "know" || col.id === "last" || col.id === "pipe"
         ? { ...col, fill: (r: Row) => (ownFill(col.id as "know", [r as PeopleRow], pipeIds).filled ? "value" : "empty") }
+        : col.id === "email" || col.id === "linkedin"
+          ? { ...col, fill: (r: Row) => ((col.id === "email" ? yourEmail(r as PeopleRow) : (r as PeopleRow).own && (r as PeopleRow).k?.profile) ? "value" : col.fill(r)) }
         : col.id === "name"
           ? { ...col, fill: (r: Row) => ((r as PeopleRow).own ? "value" : col.fill(r)) }
           : col.id === "company"
@@ -409,10 +411,12 @@ export function PeoplePage() {
         </button>
       );
     }
+    // An address they brought themselves shows on Merlin's record of the person too.
+    const mail = id === "email" ? yourEmail(r) : null;
+    if (mail) return <YourEmail v={mail} />;
     if (!r.own) return undefined;
     // The member's own people: their own words, nothing to unlock.
     if (id === "company") return <CompanyName i={r.i} following={r.i.c.following} />;
-    if (id === "email") return r.k?.email ? <span className="ppl-own" title="From what you brought in">{r.k.email}</span> : <None title="Not on file" />;
     if (id === "linkedin") return r.k?.profile ? profileLink(r.k.profile) : <None title="Not on file" />;
     return <None title="Merlin holds no record of them yet" />;
   };
@@ -778,11 +782,12 @@ export function PeoplePage() {
             className="wb-askchip"
             onClick={() => {
               if (listLoading) return;
-              if (emailsHere > 0) return void (setSide("tools"), setRun("email"));
+              if (emails.open > 0) return void (setSide("tools"), setRun("email"));
+              if (listed.some((r) => emailOnFile(r))) return void say("Every email in this view already shows. Nothing here costs a credit.");
               say("Merlin has no email on file for anyone in this view, so nothing here costs a credit. On a person, Find email looks for one: it is free, only you see it, and it may come back empty.");
             }}
           >
-            {listLoading ? <>Emails on file · <Count n={null} /></> : emailsHere > 0 ? `Emails on file · ${n(emailsHere)} · ${CONTACT_SAY} each` : "No emails on file in this view"}
+            {listLoading ? <>Emails on file · <Count n={null} /></> : emails.words}
           </button>
         </div>
 

@@ -249,7 +249,7 @@ function serverFor(ctx: T.Ctx): McpServer {
         deal_size: z.string().optional().describe(list(RN_DEAL_SIZES)),
         sales_cycle: z.string().optional().describe(list(RN_SALES_CYCLES)),
         following: z.boolean().optional().describe("Only companies the member follows."),
-        unlocked: z.boolean().optional().describe("Only companies where the member unlocked something."),
+        unlocked: z.boolean().optional().describe("Only companies the member opened, whatever way they opened."),
         sort: z
           .enum(["fit", "newest", "name", "employees", "revenue", "recent_hire"])
           .optional()
