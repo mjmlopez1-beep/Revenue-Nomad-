@@ -27,7 +27,7 @@ import { call, catchLog, check, count, logged, findPlaywright, newDir, noticesTw
 /* The companies that write in: their websites are this machine. */
 const site = createServer((req, res) => {
   if (req.url === "/robots.txt") return void res.writeHead(404).end();
-  const name = /birchwell/.test(req.headers.host ?? "") ? "Birchwell Software" : /larkfield/.test(req.headers.host ?? "") ? "Larkfield Energy" : /quillfern/.test(req.headers.host ?? "") ? "Quillfern Advisory" : "";
+  const name = /birchwell/.test(req.headers.host ?? "") ? "Birchwell Software" : /millbrook/.test(req.headers.host ?? "") ? "Millbrook AI" : /larkfield/.test(req.headers.host ?? "") ? "Larkfield Energy" : /quillfern/.test(req.headers.host ?? "") ? "Quillfern Advisory" : "";
   if (!name) return void res.writeHead(500).end();
   res.writeHead(200, { "content-type": "text/html" }).end(`<!doctype html><html><head><title>${name}</title><meta property="og:site_name" content="${name}"><meta name="theme-color" content="#1f5f4a"></head><body><h1>${name}</h1></body></html>`);
 });
@@ -301,6 +301,20 @@ async function run() {
   check("the member names a private address's company, and its deal starts at Replied", ((x) => x?.company?.name === "Birchwell Software" && x.deal?.stage === "Replied")((await L.leadsView(V)).leads.find((x) => x.id === marcus.id)));
   l = await send("Vera Tran", "vera@quillfern.example", 22);
   check("the member trying their own form makes no deal", !l.deal && (await deals()).length === 2);
+  // A made-up account (a test member, or one marked by hand): neither the form nor its own tap adds to the list every member sees.
+  {
+    const before = (await state()).companies.length;
+    await T.tableInternals.mutate((s) => void ((s.testMarks ??= {}).mem_vera = { by: "mem_admin", at: new Date().toISOString() } as never));
+    l = await send("Dana Whitfield", "dana@millbrook.example", 23);
+    check("a test member's page: the lead is kept, and its company goes on no list others see", !!l.company && !l.deal && (await state()).companies.length === before, l);
+    const lead = l.id;
+    const a = await refused(L.nameLead(V, lead, { name: "Millbrook AI" }));
+    const b = await refused(L.nameLead(V, lead, { name: "Millbrook AI", site: "millbrook.example" }));
+    check("...naming it says why, and adds nothing", [a, b].every((x) => /already on Merlin/.test(String(x?.message))) && (await state()).companies.length === before, [a?.message, b?.message]);
+    await L.nameLead(V, lead, { name: "Coppervale Health" });
+    check("...a company on Merlin still takes the message", (await L.leadsView(V)).leads.find((x) => x.id === lead)?.company?.name === "Coppervale Health");
+    await T.tableInternals.mutate((s) => { delete s.testMarks!.mem_vera; const b = s.proof!.by.mem_vera; b.leads = b.leads!.filter((x) => x.id !== lead); });
+  }
   // Pro ends: the button goes, what came in stays.
   await T.tableInternals.mutate((s) => void (s.billing!.members.mem_vera.trialEndsAt = new Date(Date.now() - 86_400_000).toISOString()));
   check("Pro ends: the button leaves the page, and every lead stays readable", !(await open(pageAt)).text.includes("Talk to Vera") && (await get(API.GET, "vera", "?leads=1")).status === 200 && (await L.leadsView(V)).leads.length === 6 && json(await L.leadsView(V)).includes("dana@birchwell.example"));
