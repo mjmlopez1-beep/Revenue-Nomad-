@@ -62,7 +62,8 @@ button.s3-c { cursor: pointer; }
 .s3-main > .s3-line, .s3-main > .s3-acts { margin: 0; }
 @media (max-width: 480px) {
   .s3-on .as-two { grid-template-columns: minmax(0, 1fr); }
-  .s3-c { padding: 8px 12px; font-size: 14px; }
+  .s3-chips { gap: 6px; }
+  .s3-c { gap: 2px; padding: 8px 12px; font-size: 14px; }
   .s3-rows li { flex-wrap: wrap; }
   .s3-rows .s3-row-t { flex: 1 1 calc(100% - 70px); }
   .s3-rows .s3-q { margin: -8px 0 0 62px; }
