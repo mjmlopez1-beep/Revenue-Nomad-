@@ -15,6 +15,7 @@
  * only "What we heard" and "What I recommend".
  */
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useFormEnd, useKept } from "../../ui/keepForm";
 import type { View } from "@/lib/tableTypes";
 import type { MyTemplate, ProposalRec, ProposalsView } from "@/lib/proposals/types";
 import type { HomeCall, HomeCompany, HomeView } from "@/lib/proposals/recent";
@@ -354,8 +355,9 @@ export type Home2Props = Parameters<typeof Home2>[0];
 
 /** Paste notes or a transcript: read by Merlin's rules on the server, never kept. */
 function PasteSheet({ infos, busy, onClose, onStart }: { infos: CoInfo[]; busy: boolean; onClose: () => void; onStart: (b: Record<string, unknown>) => void }) {
-  const [text, setText] = useState("");
-  const [co, setCo] = useState("");
+  const [text, setText] = useKept("notes", "text", "");
+  const [co, setCo] = useKept("notes", "co", "");
+  useFormEnd("notes");
   const pick = infos.find((i) => !i.c.hidden && i.c.name.toLowerCase() === co.trim().toLowerCase()) ?? null;
   const hits = co.trim().length >= 2 && !pick ? infos.filter((i) => !i.c.hidden && i.c.name.toLowerCase().includes(co.trim().toLowerCase())).slice(0, 4) : [];
   return (

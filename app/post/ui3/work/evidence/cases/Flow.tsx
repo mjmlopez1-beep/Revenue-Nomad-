@@ -5,6 +5,7 @@
  * plain rules (lib/cases/words.ts): "up 45%" asks from what to what. On a computer the page fills in beside the questions.
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { dropForm, useFormEnd, useKept } from "../../../../../ui/keepForm";
 import { CompanyField, type CompanyValue } from "../../../../../ui/CompanyField";
 import { CompanyLogo, useToast } from "../../../../../ui/shared";
 import { quoteAsk } from "@/lib/evidence/quoteAsk";
@@ -63,6 +64,9 @@ export function Flow({ view, row: row0, steps, seed, app, onRow, onClose, onDone
   const [row, setRow] = useState(row0);
   const c: C = row?.c ?? EMPTY;
   const asking = steps === ASK;
+  /** Each case study, and a new one, keeps its own answers through a reload. */
+  const form = `case ${row?.id ?? "new"}`;
+  useFormEnd(form);
   const [i, setI] = useState(() => (asking && row0?.c.page.at ? Math.min(row0.c.page.at, steps.length) - 1 : 0));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -71,30 +75,30 @@ export function Flow({ view, row: row0, steps, seed, app, onRow, onClose, onDone
 
   /* ---------- the answers, as they are typed ---------- */
   const seat0 = seed?.seatId ?? view.clients.find((x) => x.caseId && x.caseId === row0?.id)?.seatId ?? (seed?.name ? view.clients.find((x) => x.name.toLowerCase() === seed.name!.toLowerCase())?.seatId : undefined) ?? "";
-  const [seat, setSeat] = useState(seat0);
-  const [typed, setTyped] = useState<CompanyValue | null>(!seat0 && (c.clientName || seed?.name) ? { name: c.clientName || seed!.name!, website: c.clientSite || null } : null);
-  const [words, setWords] = useState("");
-  const [start, setStart] = useState(c.start);
-  const [end, setEnd] = useState(c.end);
+  const [seat, setSeat] = useKept(form, "seat", seat0);
+  const [typed, setTyped] = useKept<CompanyValue | null>(form, "typed", !seat0 && (c.clientName || seed?.name) ? { name: c.clientName || seed!.name!, website: c.clientSite || null } : null, (x) => x === null || typeof (x as CompanyValue).name === "string");
+  const [words, setWords] = useKept(form, "words", "");
+  const [start, setStart] = useKept(form, "start", c.start);
+  const [end, setEnd] = useKept(form, "end", c.end);
   const pick = choicesFor(c.fn || view.clients.find((x) => x.seatId === seat)?.fn);
   const split = (xs: string[] | undefined, list: string[]) => {
     const odd = (xs ?? []).filter((x) => !list.some((y) => y.toLowerCase() === x.toLowerCase()));
     return { on: (xs ?? []).filter((x) => x !== odd[0]), own: odd[0] ?? "" };
   };
-  const [wrong, setWrong] = useState(() => ((s) => (s.on.length || s.own ? s : { on: [], own: seed?.problem?.slice(0, L.clause) ?? "" }))(split(c.page.wrong, pick.wrong)));
-  const [did, setDid] = useState(() => ((s) => (s.on.length || s.own ? s : { on: [], own: seed?.scope?.slice(0, L.clause) ?? "" }))(split(c.page.did, pick.did)));
-  const [nums, setNums] = useState<NumDraft[]>(() => (c.page.nums ?? []).map(draftOf).map((n) => ({ ...n, own: !pick.nums.some((x) => x.k === n.k) })));
+  const [wrong, setWrong] = useKept(form, "wrong", () => ((s) => (s.on.length || s.own ? s : { on: [], own: seed?.problem?.slice(0, L.clause) ?? "" }))(split(c.page.wrong, pick.wrong)));
+  const [did, setDid] = useKept(form, "did", () => ((s) => (s.on.length || s.own ? s : { on: [], own: seed?.scope?.slice(0, L.clause) ?? "" }))(split(c.page.did, pick.did)));
+  const [nums, setNums] = useKept<NumDraft[]>(form, "nums", () => (c.page.nums ?? []).map(draftOf).map((n) => ({ ...n, own: !pick.nums.some((x) => x.k === n.k) })));
   const [src, setSrc] = useState<CaseSource | undefined>(c.page.nums?.find((n) => n.src)?.src);
-  const [now, setNow] = useState(() => split(c.page.now ? [c.page.now] : [], pick.now));
+  const [now, setNow] = useKept(form, "now", () => split(c.page.now ? [c.page.now] : [], pick.now));
   /** Question 5's own screens: the numbers, what is different without one, or the follow-up on one number. */
   const [sub, setSub] = useState<"nums" | "now" | number>(c.page.now && !c.page.nums?.length ? "now" : "nums");
-  const [quote, setQuote] = useState<QuoteDraft>(c.quote ? { text: c.quote.text, by: c.quote.by, title: c.quote.title } : NONE);
+  const [quote, setQuote] = useKept<QuoteDraft>(form, "quote", c.quote ? { text: c.quote.text, by: c.quote.by, title: c.quote.title } : NONE);
   const begin = (k: ChartDraft["kind"]) => chartStart(k, c, view.now);
-  const [chart, setChart] = useState<ChartDraft>(() => ((x) => (x ? { kind: x.kind, label: x.label, points: x.points.map((p) => ({ l: p.l, t: p.t })), keys: x.keys ?? ["", ""], src: x.src } : { kind: "year", label: "", points: begin("year"), keys: ["", ""], src }))(c.page.chart));
-  const [owned, setOwned] = useState(c.page.owned ?? []);
-  const [dates, setDates] = useState<Steps>(c.page.steps ?? stepsStart(c, view.me.name.trim().split(/\s+/)[0] || "I"));
-  const [quote2, setQuote2] = useState<QuoteDraft>(c.page.quote2 ? { text: c.page.quote2.text, by: c.page.quote2.by, title: c.page.quote2.title } : NONE);
-  const [still, setStill] = useState(() => split(c.page.still, pick.still));
+  const [chart, setChart] = useKept<ChartDraft>(form, "chart", () => ((x) => (x ? { kind: x.kind, label: x.label, points: x.points.map((p) => ({ l: p.l, t: p.t })), keys: x.keys ?? ["", ""], src: x.src } : { kind: "year", label: "", points: begin("year"), keys: ["", ""], src }))(c.page.chart));
+  const [owned, setOwned] = useKept(form, "owned", c.page.owned ?? []);
+  const [dates, setDates] = useKept<Steps>(form, "dates", c.page.steps ?? stepsStart(c, view.me.name.trim().split(/\s+/)[0] || "I"));
+  const [quote2, setQuote2] = useKept<QuoteDraft>(form, "quote2", c.page.quote2 ? { text: c.page.quote2.text, by: c.page.quote2.by, title: c.page.quote2.title } : NONE);
+  const [still, setStill] = useKept(form, "still", () => split(c.page.still, pick.still));
 
   const who = nameOf(apply(c, seat ? { client: { seatId: seat } } : typed ? { client: { name: typed.name } } : {}, view.clients));
   const listOf = (x: { on: string[]; own: string }, max: number): string[] | string => {
@@ -181,6 +185,8 @@ export function Flow({ view, row: row0, steps, seed, app, onRow, onClose, onDone
     if (api.failed(r)) return setErr(r.error), null;
     setRow(r);
     onRow(r);
+    // Saved: from here the case study itself has them.
+    dropForm(form);
     return r;
   };
   const go = async (skip = false) => {

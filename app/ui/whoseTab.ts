@@ -98,6 +98,11 @@ const strangers = (id: string): boolean => {
 
 /** Signed out: this page and every other open tab go to the front page, with nothing kept in memory. */
 export function leaveSignedOut(): void {
+  // What was typed in this tab, and its taps' ids, are theirs too.
+  for (const k of ["tp_forms", "tp_once"])
+    try {
+      window.sessionStorage.removeItem(k);
+    } catch {}
   write(NOW, "");
   leave(true);
 }

@@ -12,6 +12,7 @@
  * "Build the page" turns the outline into the page. The call's text stays in this tab and is never stored.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useFormEnd, useKept } from "../../../ui/keepForm";
 import type { ProposalsView } from "@/lib/proposals/types";
 import type { Deal3, View3, Patch3 } from "@/lib/proposals/p3/server";
 import { defaultPick, type MoneyPick } from "@/lib/proposals/p3/money";
@@ -102,12 +103,13 @@ export function Generating({ label, title, cover = "var(--m-forest)", on = "#f7f
 }
 
 export function BuilderStart({ list, onOpen, onClose }: { list: ProposalsView; onOpen: (v: View3, text: string, said: string) => void; onClose: () => void }) {
-  const [text, setText] = useState("");
+  const [text, setText] = useKept("call", "text", "");
+  useFormEnd("call");
   const [kind, setKind] = useState<Kind>("call");
   const [label, setLabel] = useState("");
-  const [company, setCompany] = useState("");
+  const [company, setCompany] = useKept("call", "company", "");
   const [deal, setDeal] = useState<string | null>(null);
-  const [site, setSite] = useState("");
+  const [site, setSite] = useKept("call", "site", "");
   const [agree, setAgree] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);

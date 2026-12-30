@@ -19,6 +19,7 @@
  * never guessed), and where each part came from.
  */
 import { namesOtherCompany } from "@/lib/titleCompany";
+import { useFormEnd, useKept } from "../ui/keepForm";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { dropWantCases, peekWantCases } from "./WriteProposal";
 import type { ProposalRec, ProposalsView, TemplateChoice } from "@/lib/proposals/types";
@@ -205,11 +206,13 @@ export function StartSheet({
   // Evidence Bank's Use in a new proposal: these cases start its Proof (WriteProposal.tsx).
   const [cases] = useState(() => peekWantCases());
   const casesWords = cases?.length ? ` Proof starts with the ${cases.length === 1 ? "case" : "two cases"} you picked in Evidence Bank.` : "";
-  const [q, setQ] = useState(preset && !preset.c.hidden ? preset.c.name : "");
-  const [pick, setPick] = useState<string | null>(companyId);
-  const [src, setSrc] = useState<Source>(granolaSlot && granolaFirst ? "granola" : "paste");
-  const [srcPicked, setSrcPicked] = useState(false);
-  const [text, setText] = useState("");
+  /** One for each company it was opened from: another one's call never lands here. */
+  const form = `proposal ${companyId ?? ""}`;
+  const [q, setQ] = useKept(form, "q", preset && !preset.c.hidden ? preset.c.name : "");
+  const [pick, setPick] = useKept<string | null>(form, "pick", companyId, (x) => x === null || typeof x === "string");
+  const [src, setSrc] = useKept<Source>(form, "src", granolaSlot && granolaFirst ? "granola" : "paste");
+  const [srcPicked, setSrcPicked] = useKept(form, "srcPicked", false);
+  const [text, setText] = useKept(form, "text", "");
   // The Granola call the transcript came from, shown as chosen in the picker, and the signer's email when that call gave it.
   const [noteId, setNoteId] = useState<string | null>(null);
   const [fromCall, setFromCall] = useState<string | null>(null);
@@ -219,11 +222,12 @@ export function StartSheet({
     if (!granolaSlot && src === "granola") setSrc("paste");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [!!granolaSlot, granolaFirst]);
-  const [agreed, setAgreed] = useState("");
+  const [agreed, setAgreed] = useKept(form, "agreed", "");
   const [fileName, setFileName] = useState<string | null>(null);
   const [drop, setDrop] = useState(false);
-  const [date, setDate] = useState("");
-  const [withWho, setWith] = useState("");
+  const [date, setDate] = useKept(form, "date", "");
+  const [withWho, setWith] = useKept(form, "with", "");
+  useFormEnd(form);
   const [allTpl, setAllTpl] = useState(false);
   // Unticked until the member ticks it (once they agreed before, it starts ticked): nothing leaves Merlin without it.
   const [useAi, setUseAi] = useState(data.ai === "on" && !!data.aiAgreed);
@@ -233,7 +237,7 @@ export function StartSheet({
   const [err, setErr] = useState<string | null>(null);
   const [usedUp, setUsedUp] = useState<{ words: string; pack: string; button: string } | null>(data.aiUsedUp ?? null);
   const [editSigner, setEditSigner] = useState(false);
-  const [typed, setTyped] = useState<{ name: string; title: string; email: string } | null>(null);
+  const [typed, setTyped] = useKept<{ name: string; title: string; email: string } | null>(form, "signer", null, (x) => typeof (x as { name?: unknown } | null)?.name === "string");
   const [ready, setReady] = useState<Ready | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const tplRef = useRef<HTMLInputElement>(null);

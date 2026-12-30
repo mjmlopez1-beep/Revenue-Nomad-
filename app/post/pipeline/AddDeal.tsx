@@ -13,7 +13,8 @@
  *                    in the pipeline yet. A company they can see adds free; a locked one opens
  *                    first, asked and priced before anything is spent (ui.unlock).
  */
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useFormEnd, useKept } from "../../ui/keepForm";
 import { LINE, STAGE_WORDS, pitchesFor, type MoveStage } from "@/lib/pipeline";
 import type { Benchmarks, CompanyRec } from "@/lib/tableTypes";
 import { COMPANY_PRICE } from "@/lib/tableFields";
@@ -60,17 +61,18 @@ export function AddDeal({ top, onClose, onAdded, stageAt, start = "reach" }: { /
   const ui = useUi();
   const toast = useToast();
   /** The company as the field holds it (CompanyField): a chip once the member picks or types one. */
-  const [co, setCo] = useState<CompanyValue | null>(null);
+  const [co, setCo] = useKept<CompanyValue | null>("deal", "co", null, (x) => typeof (x as CompanyValue | null)?.name === "string");
   /** The company on Merlin the deal goes to. `fresh`: not on Merlin yet, added with the deal, as the member named it. */
   const [picked, setPicked] = useState<{ id: string; name: string; i?: CoInfo } | { fresh: CompanyValue; name: string } | null>(null);
   /** On Merlin by that exact name or website, still locked for the member: it opens first (asked and priced). */
   const [lockedRec, setLockedRec] = useState<CompanyRec | null>(null);
   const [looking, setLooking] = useState(false);
   const pitches = pitchesFor(c.me.function);
-  const [pitch, setPitch] = useState<string>(pitches[0]);
-  const [other, setOther] = useState("");
-  const [val, setVal] = useState("");
-  const [stage, setStage] = useState<MoveStage>(start);
+  const [pitch, setPitch] = useKept<string>("deal", "pitch", pitches[0]);
+  const [other, setOther] = useKept("deal", "other", "");
+  const [val, setVal] = useKept("deal", "val", "");
+  const [stage, setStage] = useKept<MoveStage>("deal", "stage", start);
+  useFormEnd("deal");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   /** The value box's own error, said under it (the server's answer about the value lands here too). */
@@ -106,6 +108,11 @@ export function AddDeal({ top, onClose, onAdded, stageAt, start = "reach" }: { /
     if (r) return setLockedRec(r);
     setPicked({ fresh: v, name: v.name });
   };
+  // After a reload the company they had picked is looked up again, as if they had just picked it.
+  useEffect(() => {
+    if (co) void choose(co);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const openFound = async (r: CompanyRec) => {
     const ok = await ui.unlock({ entity: "company", id: r.id, field: "identity" }, { empty: !!r.empty });
     if (ok) pickRec(r);

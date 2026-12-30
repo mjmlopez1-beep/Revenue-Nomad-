@@ -720,7 +720,7 @@ async function walk(br: any, w: number) {
     await p.unroute(isNote, late);
     await p.keyboard.press("Escape");
     await ls.waitFor({ state: "detached" });
-    // The note doesn't load: it says so, with a button that asks again.
+    // The note doesn't load, asked for again for 45 seconds (it may be an update of Merlin): it says so, with a button that asks again.
     await find("Kit Fairmade");
     const drop = (r: any) => r.abort();
     await p.route(isNote, drop);
@@ -728,7 +728,7 @@ async function walk(br: any, w: number) {
     await find("Juno");
     await sheet.locator("[data-invite-linkedin]").click();
     const again = ls.locator("[data-linkedin-again]");
-    const offered = await again.waitFor({ timeout: 15_000 }).then(() => true, () => false);
+    const offered = await again.waitFor({ timeout: 70_000 }).then(() => true, () => false);
     await p.unroute(isNote, drop);
     if (offered) await again.click();
     await note.waitFor({ timeout: 30_000 });

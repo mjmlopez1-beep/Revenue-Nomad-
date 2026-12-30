@@ -9,6 +9,7 @@
  * the page (store.ts whatIf), before anything is saved. Editing sends only the parts that were changed.
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useFormEnd, useKept } from "../../../../ui/keepForm";
 import { heldMonths, monthHours, plusDays, plusMonths, sameDay } from "@/lib/money";
 import type { AfterTerm, Face, MoneyOp, PayKind, TermInput, WantNext } from "@/lib/moneyTypes";
 import { SAYS_WHEN, hoursIn, monthsIn } from "@/lib/moneyTyped";
@@ -263,7 +264,9 @@ export function TermForm({
   /** The links under the button. `keep` hands over what is typed so far, as the button does; null while no amount is typed. */
   foot?: ReactNode | ((keep: (then: (op: MoneyOp | null) => void) => void) => ReactNode);
 }) {
-  const [d, setD] = useState<Draft>(() => draftOf(start, started && !edit ? `${plusMonths(today.slice(0, 7), 1)}-01` : null));
+  /** One client, one question: another client's answers never land here. */
+  const form = `money ${edit ? "edit" : "new"} ${face.name} ${save}`;
+  const [d, setD] = useKept<Draft>(form, "d", () => draftOf(start, started && !edit ? `${plusMonths(today.slice(0, 7), 1)}-01` : null));
   const [was] = useState<TermInput>(() => inputOf(draftOf(start)));
   /** The first day of work: for a new agreement, and where one is on file or stands in the SOW, so that it can be put right. */
   const first = !!started || (!!edit && !!start?.start);
@@ -288,6 +291,7 @@ export function TermForm({
   const [more, setMore] = useState(() => moreIn(d));
   /** A length being typed that is no number of months yet. */
   const [longText, setLongText] = useState<string | null>(null);
+  useFormEnd(form);
   const head = useTop(face.name);
   const { wide, page } = useMo();
   /** The questions about what longer contracts have: with RN_MONEY_SOW, and wherever an agreement has one of those already. */
