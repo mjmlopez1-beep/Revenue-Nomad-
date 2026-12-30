@@ -177,6 +177,14 @@ try {
       await p.locator("[data-h3-lead] [data-lead-notnow]").click();
       await p.waitForFunction((x: string) => document.querySelector("[data-h3-lead]")?.getAttribute("data-h3-lead") !== x, first);
       check("Not now: the next company leads", (await p.locator("[data-h3-lead]").getAttribute("data-h3-lead")) !== first);
+      const stays = await p.locator("[data-h3-ask]").getAttribute("data-h3-ask");
+      await p.reload({ waitUntil: "domcontentloaded" });
+      await p.locator("[data-h3-ask]").waitFor();
+      check("an ask done inside Merlin is there again, and never blocks Home", P.staysOn(stays as never) && (await p.locator("[data-h3-ask]").getAttribute("data-h3-ask")) === stays, stays);
+      await p.getByRole("button", { name: "Open pipeline" }).click();
+      await p.locator("[data-home3]").waitFor({ state: "detached" });
+      await p.context().close();
+      p = await open("DAY1", 1280);
       const ask = await p.locator("[data-h3-ask]").getAttribute("data-h3-ask");
       await p.locator("[data-h3-ask] [data-home-notnow]").click();
       await p.locator("[data-h3-ask]").waitFor({ state: "detached" });
