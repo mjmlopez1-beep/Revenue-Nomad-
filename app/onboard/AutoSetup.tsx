@@ -54,6 +54,7 @@ import { localCountry, type OnboardingProps } from "./types";
 import { SetupBar } from "@/app/post/ui3/PathBar";
 import { PATH_OF } from "@/app/post/journey";
 import { KEPT_KEY, keepPaid } from "./kept";
+import { dropTyped, keepTyped, readTyped } from "../ui/keptText";
 import { AskPaste, CheckFoot, ChooseBuild, IdealForm, idealFrom, type IdealValue } from "./AskApp";
 import { keepAnswers, pastedOver, readAnswers } from "./ideal";
 import { pastedProfile, type PasteField } from "@/lib/icpPaste";
@@ -143,20 +144,18 @@ function slackReturn(): string | null {
 }
 
 const asDepth = () => Math.max(0, Number(window.history.state?.[AS_DEPTH]) || 0);
-// Kept on this device (not just this tab), so Not now keeps where the member was for Finish set-up.
+// Kept on this device (not just this tab), so Not now keeps where the member was for Finish set-up. For 30 days at most (ui/keptText.ts).
 function readKept(id: string): Kept | null {
   try {
-    const s = JSON.parse(localStorage.getItem(KEY) || sessionStorage.getItem(KEY) || "null");
+    const s = JSON.parse(readTyped("local", KEY) || readTyped("session", KEY) || "null");
     return s && s.id === id ? readAnswers(s as Kept) : null;
   } catch {
     return null;
   }
 }
 function writeKept(k: Kept | null) {
-  try {
-    if (k) localStorage.setItem(KEY, JSON.stringify(keepAnswers(k)));
-    else (localStorage.removeItem(KEY), sessionStorage.removeItem(KEY));
-  } catch {}
+  if (k) keepTyped("local", KEY, JSON.stringify(keepAnswers(k)));
+  else (dropTyped("local", KEY), dropTyped("session", KEY));
 }
 
 const plural = (n: number, one: string, many: string) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;

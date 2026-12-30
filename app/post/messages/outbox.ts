@@ -7,11 +7,12 @@
  *
  * Every note carries its own id (`cid`). The server keeps one message per id, so sending one again (Try again, a
  * dropped answer, a reload in the middle) never sends it twice. Notes not yet with Merlin are kept in this browser under
- * the member's id: a reload or a closed tab loses none.
+ * the member's id: a reload or a closed tab loses none. One that never went is kept for 30 days (ui/keptText.ts).
  */
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 import type { ConversationRec, SharedCo } from "@/lib/tableTypes";
 import { errorText } from "../../ui/shared";
+import { keepDated, oldEntry } from "../../ui/keptText";
 
 export interface Note {
   cid: string;
@@ -55,7 +56,7 @@ export const onLanded = (f: (r: Landed) => void) => (landed.add(f), () => void l
 function stored(member: string): Note[] | null {
   try {
     const j = JSON.parse(window.localStorage.getItem(keyOf(member)) ?? "[]");
-    return Array.isArray(j) ? j.filter((n) => n && typeof n.cid === "string" && typeof n.conv === "string" && typeof n.text === "string") : [];
+    return Array.isArray(j) ? j.filter((n) => n && typeof n.cid === "string" && typeof n.conv === "string" && typeof n.text === "string" && !oldEntry(n)) : [];
   } catch {
     return null;
   }
@@ -68,10 +69,7 @@ function read(member: string): Note[] {
 function change(member: string, f: (n: Note[]) => Note[]) {
   const notes = f(stored(member) ?? read(member));
   mem = { member, notes };
-  try {
-    if (notes.length) window.localStorage.setItem(keyOf(member), JSON.stringify(notes));
-    else window.localStorage.removeItem(keyOf(member));
-  } catch {}
+  keepDated(keyOf(member), notes);
   subs.forEach((s) => s());
 }
 const patch = (member: string, cid: string, p: Partial<Note>) => change(member, (l) => l.map((n) => (n.cid === cid ? { ...n, ...p } : n)));

@@ -221,10 +221,17 @@ async function main() {
     await pg.click(".ob-acct-btn");
     check("onboarding: the account menu has Sign out", await pg.locator(".ob-acct-menu [role=menuitem]", { hasText: "Sign out" }).isVisible());
     await pg.keyboard.press("Escape");
+    // What they typed before Not now stays in this browser (app/ui/keptText.ts), with the day it began.
+    const LINK = "linkedin.com/in/kept-after-not-now";
+    await pg.locator(".as-way", { hasText: "Use your LinkedIn profile" }).click();
+    await pg.locator(".as-way-form input[type=url]").fill(LINK);
+    const onDevice = () => pg.evaluate(() => [JSON.parse(localStorage.getItem("tp_auto") ?? "null")?.link, typeof JSON.parse(localStorage.getItem("tp_typed") ?? "{}").tp_auto]);
     await pg.click(".as-later");
     await pg.waitForFunction(() => !document.querySelector(".as-top"), null, { timeout: 15000 }).catch(() => null);
     await pg.waitForTimeout(2000);
     const after = await pg.evaluate(() => ({ url: location.search, h1: document.querySelector("h1")?.textContent }));
+    const keptLink = await onDevice();
+    check("Not now keeps what they typed in this browser, dated", keptLink.join() === `${LINK},number`, keptLink);
     check("Not now opens the app on the link that brought them (?p=pipeline)", /p=pipeline/.test(after.url) && /pipeline/i.test(after.h1 ?? ""), after);
     // Phase 3b: set-up waits. One onboarding (Dec 21, 2026): the path's one step is Finish set-up (mockup A3), which opens
     // set-up again; Not now there puts it off again.
@@ -236,6 +243,10 @@ async function main() {
       await fin.click();
       const back = await pg.waitForSelector(".as-top, .su-top", { timeout: 15000 }).then(() => true, () => false);
       check("Finish set-up opens set-up again, and the address goes back", back && !/setup=1/.test(await pg.evaluate(() => location.search)), await pg.evaluate(() => location.search));
+      // Set-up writes what it holds as it opens: still there only if it read what was kept.
+      await pg.waitForTimeout(500);
+      const again = await onDevice();
+      check("and set-up has what they typed before", again.join() === `${LINK},number`, again);
       await pg.locator(".as-later, .su-later").first().click();
       const out = await pg.waitForFunction(() => !document.querySelector(".as-top, .su-top"), null, { timeout: 15000 }).then(() => true, () => false);
       check("Not now from there opens the app again, set-up still waiting", out);

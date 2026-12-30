@@ -25,6 +25,7 @@
  *   Reading a kept drawer only draws it. Opening one for credits, or marking it seen, belongs to the tap, never to a value.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { dropTyped, keepTyped, readTyped } from "./keptText";
 
 type Json = string | number | boolean | null | string[];
 interface Rec {
@@ -78,11 +79,8 @@ let saving: ReturnType<typeof setTimeout> | null = null;
 function saveNow(): void {
   if (saving) clearTimeout(saving);
   saving = null;
-  try {
-    window.sessionStorage.setItem(STORE, JSON.stringify([...recs]));
-  } catch {
-    // No room, or none allowed: this page load still remembers.
-  }
+  // Search words are among them, so they have the limit on typed text (30 days). No room, or none allowed: this page load still remembers.
+  keepTyped("session", STORE, JSON.stringify([...recs]));
 }
 const save = () => void (saving ??= setTimeout(saveNow, 120));
 
@@ -117,9 +115,7 @@ export function forgetPlaces(): void {
   recs.clear();
   if (saving) clearTimeout(saving);
   saving = null;
-  try {
-    window.sessionStorage.removeItem(STORE);
-  } catch {}
+  dropTyped("session", STORE);
 }
 
 /** A sidebar tap, or the logo: the page it opens starts from its own beginning. Also when it is the page on screen: Back then returns to where they were on it. */
@@ -206,7 +202,7 @@ function step(): void {
 
 if (isWeb) {
   try {
-    for (const [k, r] of JSON.parse(window.sessionStorage.getItem(STORE) ?? "[]") as [string, Rec][]) if (r && typeof r.v === "object") recs.set(k, r);
+    for (const [k, r] of JSON.parse(readTyped("session", STORE) ?? "[]") as [string, Rec][]) if (r && typeof r.v === "object") recs.set(k, r);
   } catch {}
   const h = window.history;
   const push = h.pushState.bind(h);
