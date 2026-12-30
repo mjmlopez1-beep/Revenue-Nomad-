@@ -298,7 +298,7 @@ export function dayHead(d: Pick<HomeDay, "picks" | "targets" | "follow" | "pipel
   if (d.picks.length) return d.targets.length ? "Today's companies are in your targets. Write to them next." : "Today's companies are done.";
   if (d.targets.length) return "No new companies today.";
   if (d.follow.length) return "Your follow-ups come first today.";
-  if (d.lead) return "Your new lead comes first today.";
+  if (d.lead) return "You have a new lead.";
   if (!d.ready) return "Tell Merlin your function to see who to target.";
   if (inPlay(d.pipeline)) return "Your pipeline is up to date today.";
   return NOTHING_TODAY;

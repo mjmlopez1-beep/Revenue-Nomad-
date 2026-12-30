@@ -159,7 +159,7 @@ async function served(sdir: string) {
         check("Home has the lead, where it moved the deal and its Undo", (await card.innerText()).includes("Moved to Replied in Pipeline") && (await card.locator("[data-lead-undo]").count()) === 1, await card.innerText());
         await shot("26-home");
         const home = await g.locator("[data-home-loop]").innerText();
-        check("  the lead shows once: no Follow up row and no first reply beside its card", home.split("Dana Whitfield").length === 2 && (await g.getByText("Reply to Dana", { exact: true }).filter({ visible: true }).count()) === 1 && !/Your first reply|up to date/.test(home) && home.includes("Your new lead comes first today."), home.slice(0, 700));
+        check("  the lead shows once: no Follow up row and no first reply beside its card", home.split("Dana Whitfield").length === 2 && (await g.getByText("Reply to Dana", { exact: true }).filter({ visible: true }).count()) === 1 && !/Your first reply|up to date/.test(home) && home.includes("You have a new lead."), home.slice(0, 700));
         await card.locator("[data-lead-deal]").click();
         await g.getByRole("dialog", { name: "Deal with Juniper Field" }).or(g.locator(".pn-page, .pn-top").filter({ visible: true })).first().waitFor({ timeout: 40_000 });
         await g.locator("[data-lead-moved]").first().waitFor({ timeout: 40_000 });
