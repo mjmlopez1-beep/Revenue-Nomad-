@@ -2300,6 +2300,7 @@ async function loadServed(): Promise<State> {
     serve(s);
     if (seedNow) sayFactsKnown();
     if (seedNow) sayInvitesUnpaid(s, seedNow);
+    if (seedNow) sayNamesShown(s, seedNow);
     // Members' own contacts that cost credits before (lib/ownContacts.ts): counted once a start, after the first pages.
     if (seedNow && !ownContactsSaid && !inWorker() && process.env.NEXT_PHASE !== "phase-production-build") {
       ownContactsSaid = true;
@@ -5904,6 +5905,29 @@ function sayInvitesUnpaid(s: State, seed: Seed): void {
   const n = invitesUnpaid(s);
   // A made-up list (the checks') with none says nothing.
   if (n.all || !(seed.demo || madeUpMembers(seed.members))) console.log(invitesUnpaidLine(n));
+}
+
+/** Set-up has sent the box "Hide my name on my seats" since this day. */
+const HIDE_ASKED_SINCE = "2026-11-28";
+/**
+ * Members whose seats show their name, for the owner to read as numbers. `most`: joined since the box, finished set-up, hold a seat and
+ * hide nothing; nearly all of them left the box empty. `likely`: set-up's last save, the "What's new" mark, is missing too. Nobody's name
+ * is changed.
+ */
+function namesShown(s: State): { likely: number; most: number } {
+  const holds = new Set(Object.entries(s.values).flatMap(([k, v]) => (k.endsWith(".operator") && v.memberId && v.status !== "removed" ? [v.memberId] : [])));
+  const all = s.members.filter((m) => !m.test && m.at >= HIDE_ASKED_SINCE && holds.has(m.id) && setUp(s, m.id) && !s.profiles[m.id]?.nameHidden);
+  return { likely: all.filter((m) => !s.profiles[m.id]?.stripsOff?.includes("whatsnew")).length, most: all.length };
+}
+const namesShownLine = (n: { likely: number; most: number }) => `Seats with a name shown: likely lost choice ${n.likely} members, at most ${n.most} members.`;
+let namesSaid = false;
+/** Said once, as the server starts: numbers only. */
+function sayNamesShown(s: State, seed: Seed): void {
+  if (namesSaid || inWorker() || process.env.NEXT_PHASE === "phase-production-build") return;
+  namesSaid = true;
+  const n = namesShown(s);
+  // A made-up list (the checks') with none says nothing.
+  if (n.most || !(seed.demo || madeUpMembers(seed.members))) console.log(namesShownLine(n));
 }
 
 /** Gmail delivers a.b+tag@gmail.com and ab@googlemail.com to one inbox, so they compare as one address. Other addresses compare as typed. */
@@ -16755,7 +16779,7 @@ export const tableInternals = {
   },
   googleOpened,
   // The committed state's graph is built once and shared, as the views share it (viewGraph); a draft's is its own. Read it, never change it.
-  invitesUnpaid, invitesUnpaidLine,
+  invitesUnpaid, invitesUnpaidLine, namesShown,
   mutate, graph: viewGraph, memberIndex, seatHolder,
   // This member holds the seat as its owner (seatOwner), as every page and action reads it: its locked facts show to them on every plan.
   ownsSeat: (seed: Seed, s: State, me: Member, seat: EngNode): boolean =>
