@@ -7,6 +7,8 @@
  */
 import { inPlay, type DayFollow, type DayPick, type DayTarget, type DayWay, type HomeDay } from "@/lib/dayTypes";
 import type { Offer } from "@/lib/visitors/asks";
+import { CONTACT_PRICE } from "@/lib/priceWords";
+import type { JourneyKey } from "../../journey";
 
 /** "1 target is", "12 targets are". */
 const n0Words = (n: number, one: string, many: string): string => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
@@ -39,6 +41,19 @@ export function skipOf(l: Lead): Offer[] {
   if (l.is === "follow") return [];
   return hasWay(wayOf(l)) ? ["pipeline", "draft", "sent"] : ["pipeline"];
 }
+
+/**
+ * An ask that is done inside Merlin has no Not now (owner, Dec 30, 2026): it stays until it is done, then the next one comes. Not now is for
+ * the ones that need an outside account or another person: Google, LinkedIn, Slack, a website, an invite, a note that goes out.
+ */
+const INSIDE: ReadonlySet<JourneyKey> = new Set<JourneyKey>(["start", "work", "check", "explore", "pipeline", "enrich", "unlock", "draft"]);
+export const staysOn = (k: JourneyKey): boolean => INSIDE.has(k);
+/** Asks the member can't do at this moment. One that stays would hold every one after it, so an email they can't pay for waits its turn. */
+export const cantNow = (me: { credits: number; unlocksLeft?: number | null; plan?: { freeEmails?: number } | null }): Offer[] =>
+  me.plan?.freeEmails || (me.credits >= CONTACT_PRICE && me.unlocksLeft !== 0) ? [] : ["unlock"];
+
+/** A role inside a sentence reads one way: "is hiring a fractional CRO", as "a fractional Head of Sales" does. */
+export const sayRole = (line: string): string => line.replace(/\b(an?|their|its|new|open|hiring:) Fractional(?= )/g, "$1 fractional");
 
 /** How new the news is, from the day's own words (lib/company/record.ts signalWords). Null: nothing to say of it. */
 export function ageLine(signal: string): string | null {

@@ -106,6 +106,13 @@ try {
   check("Home says Crystal Ball's own number", P.newWords(0) === "No new companies today." && P.newWords(1) === "1 company is new this week." && P.newWords(4) === "4 companies are new this week.");
   check("the ask is never what the lead's own button does", P.skipOf(lead).join() === "pipeline,draft,sent" && P.skipOf({ is: "none" }).join() === "pipeline");
 
+  console.log("\nAsks that stay");
+  const J = await import("../app/post/journey");
+  const every = [...new Set([...J.JOURNEY_ORDER, ...J.JOURNEY_AFTER3])];
+  check("Not now is only on what needs an outside account or another person", every.filter((k) => !P.staysOn(k)).sort().join() === "invite,network,sent,slack", every.filter((k) => !P.staysOn(k)));
+  check("an email they can't pay for never holds the asks after it", P.cantNow({ credits: 2 }).join() === "unlock" && P.cantNow({ credits: 25, unlocksLeft: 0 }).join() === "unlock" && !P.cantNow({ credits: 3 }).length && !P.cantNow({ credits: 0, plan: { freeEmails: 1 } }).length);
+  check("a role reads one way inside a sentence, and a company's own name is left alone", P.sayRole("Birchwell Software is hiring a Fractional CRO.") === "Birchwell Software is hiring a fractional CRO." && P.sayRole("Fractional Works is hiring a Fractional VP Sales.") === "Fractional Works is hiring a fractional VP Sales." && P.sayRole("A fractional CFO seat just ended at Kestrel Bio.") === "A fractional CFO seat just ended at Kestrel Bio.");
+
   if (!PORT) console.log("\nHOME3_PORT is not set: the page is not opened here");
   else {
     console.log("\n4. The page");
@@ -137,9 +144,12 @@ try {
           const got = await p.evaluate(() => {
             const all = (q: string) => [...document.querySelectorAll<HTMLElement>(`[data-home3] ${q}`)].filter((x) => x.offsetParent);
             const lines = all(":is(h1, h2, h3, p, small, .h3-row-t b)").map((x) => x.innerText.trim());
-            return { lime: all(".m-btn-primary").length, h1: all("h1").length, asks: all(":is([data-h3-ask], [data-home-card], [data-name-ask])").length, over: document.documentElement.scrollWidth - innerWidth, small: all("button, a").filter((x) => x.getBoundingClientRect().height < 40).map((x) => x.innerText), long: lines.filter((x) => x.split(/\s+/).length > 12), bare: lines.filter((x) => /^(It|This)\b(?! company)/.test(x)), text: (document.querySelector("[data-home3]") as HTMLElement).innerText };
+            const ask = document.querySelector<HTMLElement>("[data-home3] [data-h3-ask]");
+            return { ask: ask?.dataset.h3Ask ?? null, notNow: !!ask?.querySelector("[data-home-notnow]"), lime: all(".m-btn-primary").length, h1: all("h1").length, asks: all(":is([data-h3-ask], [data-home-card], [data-name-ask])").length, over: document.documentElement.scrollWidth - innerWidth, small: all("button, a").filter((x) => x.getBoundingClientRect().height < 40).map((x) => x.innerText), long: lines.filter((x) => x.split(/\s+/).length > 12), bare: lines.filter((x) => /^(It|This)\b(?! company)/.test(x)), text: (document.querySelector("[data-home3]") as HTMLElement).innerText };
           });
           check(`${k} ${width}: one lime button, one headline, one ask at most, nothing past the edge, taps big enough, short lines`, got.lime === 1 && got.h1 === 1 && got.asks <= 1 && got.over <= 0 && !got.small.length && !got.long.length && !got.bare.length, { ...got, text: undefined });
+          check(`${k} ${width}: Not now only where the ask (${got.ask ?? "none"}) needs someone or something outside Merlin`, !got.ask || got.notNow === !P.staysOn(got.ask as never), got.ask);
+          check(`${k} ${width}: every role reads "a fractional ..."`, !/\ban? Fractional /.test(got.text), got.text.match(/.{0,40}\ban? Fractional .{0,30}/)?.[0]);
           if (k === "FREE") check(`${k} ${width}: no locked company is named`, !PICKABLE.some(([, n]) => got.text.includes(n)));
           await p.context().close();
         }

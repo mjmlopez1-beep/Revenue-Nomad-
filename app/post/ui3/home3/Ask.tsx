@@ -2,7 +2,8 @@
 
 /**
  * The one thing the new Home asks for (RN_HOME3), each with its picture: CLAUDE.md's order (journey.ts JOURNEY_AFTER3), then Google
- * Drive, the Proof page and the website. "Not now" takes that one off Home for good, and the next comes the day after (look2/useSlot.ts).
+ * Drive, the Proof page and the website. One done inside Merlin stays until it is done (plan.ts staysOn). "Not now" takes any other off Home for
+ * good, and the next comes the day after (look2/useSlot.ts).
  */
 import type { ReactNode } from "react";
 import type { Offer } from "@/lib/visitors/asks";
@@ -22,6 +23,7 @@ import { openMarket } from "../Market";
 import { Ic } from "../icons";
 import { Av } from "../parts";
 import { Chain, Soft, YOU } from "./bits";
+import { cantNow, staysOn } from "./plan";
 import "../look2/homeCard.css";
 import "../look2/stepCard.css";
 
@@ -98,9 +100,11 @@ export function StepAskCard({ step, lead = false }: { step: JourneyStep; /** It 
               {a.go}
             </button>
           )}
-          <button type="button" className="h3-q" onClick={() => notNow(askOf(k))} data-home-notnow>
-            Not now
-          </button>
+          {staysOn(k) ? null : (
+            <button type="button" className="h3-q" onClick={() => notNow(askOf(k))} data-home-notnow>
+              Not now
+            </button>
+          )}
         </div>
       </div>
       {Pic ? <Pic /> : <OldPic k={k as PathKey} />}
@@ -116,7 +120,7 @@ export function TheAsk({ news, skip }: { news: HomeNews | null | undefined; skip
   const { view } = useDrive(!!c.me.gdrive && !!asks);
   if (!asks || asks.quiet || news === undefined) return null;
   if (c.me.names?.ask) return <NameAsk at="home" c={c} />;
-  const step = nextAsk(c.start.journey, { ...asks, off: [...asks.off, ...skip] }, true);
+  const step = nextAsk(c.start.journey, { ...asks, off: [...asks.off, ...skip, ...cantNow(c.me)] }, true);
   if (step?.finding) return null;
   if (step) return <StepAskCard key={step.key} step={step} />;
   if (view?.ask && view.ready && !asks.off.includes("drive")) return <DriveCard notNow={notNow} quiet />;

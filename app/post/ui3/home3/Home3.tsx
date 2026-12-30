@@ -40,7 +40,7 @@ import { NextStepSheet } from "../NextStep";
 import { useW2 } from "../warm2/data";
 import { StepAskCard, TheAsk } from "./Ask";
 import { Chain, SOMEONE, Row, Soft, YOU, coDot, wayDots } from "./bits";
-import { addedLine, ageLine, hasWay, isCold, leadOf, netWords, newWords, nextOf, pipeWords, skipOf, wayLine, wayOf, type Lead } from "./plan";
+import { addedLine, ageLine, hasWay, isCold, leadOf, netWords, newWords, nextOf, pipeWords, sayRole, skipOf, wayLine, wayOf, type Lead } from "./plan";
 import "../homeLoop.css";
 import "./home3.css";
 
@@ -155,7 +155,7 @@ function PickLead({ p, t, lime }: { p: DayPick; t: DayTarget | null; lime: strin
         tab={added ? "In your targets" : "Start here"}
         tone={added ? "moss" : ""}
         logo={p.co.name ? <DayLogo co={p.co} s={48} /> : <Lock />}
-        head={p.head}
+        head={sayRole(p.head)}
         line={p.co.name ? ageLine(p.signal) : p.facts}
         acts={
           <>
@@ -224,9 +224,9 @@ const TRACK = [["reach", "Target"], ["sent", "Sent"], ["replied", "Replied"], ["
 function FollowLead({ f, pipe, lime }: { f: Extract<Lead, { is: "follow" }>["f"]; pipe: PipelineView | null; lime: string }) {
   const { busy, go, away, sheet } = useFollow(f, pipe);
   const at = TRACK.findIndex(([k]) => k === pipe?.entries.find((e) => e.id === f.entry)?.stage);
-  const who = f.title.replace(/^This company$/, "this company");
+  const who = sayRole(f.title).replace(/^This company$/, "this company");
   const plain = f.kind === "late" || (f.kind === "due" && !/ has not answered /.test(f.title));
-  const head = plain ? `Follow up with ${who}.` : /[.?]$/.test(f.title) ? f.title : `${f.title}.`;
+  const head = plain ? `Follow up with ${who}.` : /[.?]$/.test(f.title) ? sayRole(f.title) : `${sayRole(f.title)}.`;
   return (
     <>
       <Card
@@ -236,7 +236,7 @@ function FollowLead({ f, pipe, lime }: { f: Extract<Lead, { is: "follow" }>["f"]
         tone={f.tone === "good" ? "moss" : "gold"}
         logo={f.co ? <DayLogo co={f.co} s={48} /> : undefined}
         head={head}
-        line={`${f.why.replace(/\.$/, "")}.`}
+        line={`${sayRole(f.why).replace(/\.$/, "")}.`}
         acts={
           <>
             <button type="button" className={`m-btn ${lime}`} disabled={busy} onClick={go} data-follow-go>
@@ -341,11 +341,11 @@ function NextUp({ day, lead, news }: { day: HomeDay; lead: Lead; news: HomeNews 
   for (const p of picks)
     rows.push(
       p.co.name ? (
-        <Row key={p.co.id} pic={<DayLogo co={p.co} s={48} />} title={p.head} sub={wayLine(p.way) ?? p.facts} data-h3-row="pick" data-pick={p.co.id}>
+        <Row key={p.co.id} pic={<DayLogo co={p.co} s={48} />} title={sayRole(p.head)} sub={wayLine(p.way) ?? p.facts} data-h3-row="pick" data-pick={p.co.id}>
           {btn("Open", () => c.openCompany(p.co.id), `Open ${p.co.name}`)}
         </Row>
       ) : (
-        <Row key={p.co.id} pic={<Lock />} title={p.head} sub={p.can === "pro" ? "Pro opens every company." : p.facts} data-h3-row="locked">
+        <Row key={p.co.id} pic={<Lock />} title={sayRole(p.head)} sub={p.can === "pro" ? "Pro opens every company." : p.facts} data-h3-row="locked">
           {p.can === "pro" ? btn("See Pro", () => openPlans("crystal")) : btn("Open", () => c.openCompany(p.co.id), "Open this company")}
         </Row>
       ),
