@@ -26,7 +26,7 @@ export function ChangeCompany({ was, known, save, twin }: { was: string; known?:
   const [open, setOpen] = useState<{ name: string; go: () => void } | null>(null);
   const send = async (own = site) => {
     if (busy) return;
-    if (!co) return setSay("Type the right company first.");
+    if (!co) return setSay("Pick the right company first.");
     if (own.trim() && !co.website && !hostOf(own)) return setSay(SITE_SHAPE);
     const w = co.website ?? hostOf(own) ?? undefined;
     const to: NewCompany = { name: co.name, ...(w ? { site: w } : {}), ...(co.id ? { company: co.id } : {}) };
@@ -40,7 +40,6 @@ export function ChangeCompany({ was, known, save, twin }: { was: string; known?:
   };
   return (
     <div className="chg-co">
-      <p>{was} is there now.</p>
       <CompanyField value={co} known={known} label="The right company" autoFocus onChange={(v) => (setCo(v), setSay(null), setOpen(null), setSite(""))} />
       {co && !co.website && !co.id && <SiteAsk key={co.name} name={co.name} onDraft={setSite} onSave={(w) => (setSite(w), send(w))} />}
       {say && (
@@ -50,7 +49,7 @@ export function ChangeCompany({ was, known, save, twin }: { was: string; known?:
       )}
       <div className="row">
         <button type="button" className="go" disabled={busy} aria-busy={busy} onClick={() => void send()}>
-          Save company
+          Save
         </button>
         {open && (
           <button type="button" onClick={open.go}>

@@ -85,7 +85,7 @@ async function main() {
   check("no stage given: Target, nothing due, no value", b.entry.stage === "reach" && b.entry.due === null && !b.entry.value && !b.entry.pitch);
   check("setDeal changes and logs the value", P.setDeal(b.entry, { value: { amount: 7500, per: "month" } }, t0) && b.entry.value?.amount === 7500 && b.entry.log.at(-1)!.text === "Value: $7,500 a month");
   check("the same value again changes nothing", !P.setDeal(b.entry, { value: { amount: 7500, per: "month" } }, t0));
-  check("null takes it off; undefined leaves it", P.setDeal(b.entry, { value: null, pitch: undefined }, t0) && !b.entry.value && b.entry.log.at(-1)!.text === "Value taken off");
+  check("null takes it off; undefined leaves it", P.setDeal(b.entry, { value: null, pitch: undefined }, t0) && !b.entry.value && b.entry.log.at(-1)!.text === "Price removed");
   check("dealMonthly: an open deal counts its value", P.dealMonthly(a.entry) === 9000 && P.dealMonthly(b.entry) === 0);
   const w = { ...a.entry, stage: "won" as const, won: { pricing: "hourly" as const, rate: 175, hours: 15, start: null, months: null, merlin: true, at: iso(0) } };
   check("dealMonthly: a Won deal with terms counts its terms, not the value typed", P.dealMonthly(w) === Math.round((175 * 15 * 52) / 12));

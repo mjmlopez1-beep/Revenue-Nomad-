@@ -14,6 +14,7 @@ import { copyText } from "../../../hooks";
 import { useToast } from "../../../../ui/shared";
 import { Beside } from "./Beside";
 import { usd } from "./chart";
+import { LENGTH_SAY, Length, lengthOf, monthsOf } from "../Length";
 import { Who } from "./Client";
 import { Acts, MoveCard } from "./Home";
 import { Squares } from "./Months";
@@ -39,6 +40,7 @@ export function Renewal({ id, months, retainer }: { id: string; months?: number;
   const [amount, setAmount] = useState("");
   /** After a project: how long the retainer runs. Null: with no end. */
   const [long, setLong] = useState<number | null>(months ?? 6);
+  const [lasts, setLasts] = useState(lengthOf(months ?? 6, true));
   /** The button was tapped before it had a price. */
   const [need, setNeed] = useState(false);
   const [note, setNote] = useState<RenewalPlan["note"]>(null);
@@ -111,7 +113,7 @@ export function Renewal({ id, months, retainer }: { id: string; months?: number;
   /** The sentence for a box: once something is typed in it that is no price, or when the button is tapped without one. */
   const say = (field: string, typed: string, empty: string) => (typed.trim() ? (no && no.field === field ? no.say : null) : need ? empty : null);
   const facts = no ? plan.facts.filter((f) => !f.good) : plan.facts;
-  const ready = !no && picked.cents !== null;
+  const ready = !no && picked.cents !== null && (!plan.ask || project || monthsOf(lasts) !== null);
   const draft = async () => {
     if (!ready) return setNeed(true);
     setBusy(true);
@@ -126,7 +128,7 @@ export function Renewal({ id, months, retainer }: { id: string; months?: number;
         {o.title}
         <small>{o.line}</small>
       </span>
-      {o.amount ? <span>{o.amount}</span> : <span className="set">Set hours</span>}
+      {o.amount ? <span>{o.amount}</span> : <span className="set">Add hours</span>}
     </>
   );
   // What it does to the year, on a computer, tried and not saved. Nobody has said yes: it is a proposal, blue, for the months it
@@ -168,9 +170,19 @@ export function Renewal({ id, months, retainer }: { id: string; months?: number;
           ))}
         </div>
       )}
-      {asksHours && on === "hours" && <Num q={ASK.hoursNow} value={hours} onChange={setHours} placeholder="20" after="hours" autoFocus error={say("hours", hours, "Type the hours first.")} />}
-      {plan.ask && <Dollars q={plan.ask} value={amount} onChange={setAmount} placeholder={project ? "$15,000" : undefined} autoFocus error={say("amount", amount, "Type the price first.")} />}
-      {plan.ask && !project && <Choices q={ASK.long} cols={4} items={PICK.long.map((l) => ({ k: String(l.v), label: l.t }))} on={String(long)} set={(k) => setLong(Number(k) || null)} />}
+      {asksHours && on === "hours" && <Num q={ASK.hoursNow} value={hours} onChange={setHours} placeholder="20" after="hours" autoFocus error={say("hours", hours, "Add the hours first.")} />}
+      {plan.ask && <Dollars q={plan.ask} value={amount} onChange={setAmount} placeholder={project ? "$15,000" : undefined} autoFocus error={say("amount", amount, "Add a price first.")} />}
+      {plan.ask && !project && (
+        <>
+          <p className="mo-q">{ASK.long}</p>
+          <Length look="form" label={ASK.long} ongoing="Ongoing" value={lasts} set={(v) => (setLasts(v), monthsOf(v) !== null && setLong(monthsOf(v) || null))} />
+          {need && monthsOf(lasts) === null && (
+            <p className="mo-err" role="alert">
+              {LENGTH_SAY}
+            </p>
+          )}
+        </>
+      )}
       {facts.length > 0 && (
         <Card className="tight">
           {facts.map((f) => (
@@ -226,13 +238,13 @@ export function Goal() {
       {own && <MonthBox label="Starting month" from={now} near={page.today} value={from} onChange={setFrom} />}
       <Card>
         <Pair label={GOAL.today} value={usd(g.committed)} />
-        {togo !== null && <Pair label={togo > 0 ? GOAL.toGo : "Past your goal by"} value={usd(Math.abs(togo))} good={togo <= 0} />}
+        {togo !== null && <Pair label={togo > 0 ? GOAL.toGo : "Over your goal by"} value={usd(Math.abs(togo))} good={togo <= 0} />}
       </Card>
       {steps.map((s, i) => (
         <div key={i} className="mo-step">
           <MonthBox bare label="From which month" from={now} near={page.today} value={s.from} onChange={(m) => setSteps(steps.map((v, k) => (k === i ? { ...v, from: m } : v)))} />
           <Dollars label={`Goal from ${s.from ? monthWords(s.from, page.today) : "then"}`} placeholder="$25,000" value={s.amount} onChange={(t) => setSteps(steps.map((v, k) => (k === i ? { ...v, amount: t } : v)))} />
-          <button type="button" className="mo-del" aria-label="Take this step off" onClick={() => setSteps(steps.filter((_, k) => k !== i))}>
+          <button type="button" className="mo-del" aria-label="Remove this step" onClick={() => setSteps(steps.filter((_, k) => k !== i))}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
               <path d="M6 6l12 12M18 6L6 18" />
             </svg>
@@ -315,8 +327,8 @@ function Facts({ t, but = [], change }: { t: TermInput; but?: readonly string[];
   return (
     <Card>
       {line("amount", "what you earn", pay.label, cents ? pay.value : "No price yet")}
-      {line("start", "the start", FORM.start, t.start ? day(t.start) : "No start day yet")}
-      {line("until", project ? "the end" : "how long", project ? FORM_MORE.projectEnds : FORM.until, until ? day(until) : project ? "No end day yet" : PICK.monthToMonth)}
+      {line("start", "the start", FORM.start, t.start ? day(t.start) : "No start date yet")}
+      {line("until", project ? "the end" : "how long", project ? FORM_MORE.projectEnds : FORM.until, until ? day(until) : project ? "No end date yet" : PICK.monthToMonth)}
       {/* What the forecast counts after the last day, said where it can be put right. */}
       {!project && until && line("then", `what happens after ${day(until)}`, FORM.then, AFTER_WORDS[t.then ?? "monthly"])}
       {!project && line("notice", "the notice", FORM.notice, notice ? (t.notice ? `${t.notice} days` : CLIENT.none) : PICK.notKnown, notice ? "Change" : "Add")}
@@ -473,7 +485,7 @@ function AgreedForm({ id }: { id: string }) {
       }
     >
         <Card>
-          <Lab hot>Not on the deal yet</Lab>
+          <Lab hot>Not added yet</Lab>
           {asks.map((k, i) => (
             <Fragment key={k}>
               {k === "amount" && <Dollars q={ASK.amount(t.kind ?? "retainer")} value={String(typed.amount ?? "")} onChange={(amount) => set({ amount })} placeholder={t.kind === "project" ? "$15,000" : "$8,500"} error={err(k)} />}
@@ -516,7 +528,7 @@ function AgreedForm({ id }: { id: string }) {
 }
 
 /** "Save" was tapped before the question over it was answered. */
-const NEEDS: Record<string, string> = { amount: "Type the price first.", start: "Pick a month first.", until: "Pick a day first." };
+const NEEDS: Record<string, string> = { amount: "Add a price first.", start: "Pick a month first.", until: "Pick a day first." };
 
 /* ---------- "Larkfield Energy moved to March." ---------- */
 
@@ -577,7 +589,7 @@ export function Each({ ids }: { ids: string[] }) {
     <>
       <Back to={backTo} onClick={back} />
       <h1 className="mo-h1" tabIndex={-1}>
-        {list.length ? `${list.length === 1 ? "1 deal needs" : `${list.length} deals need`} an answer.` : "Every deal has an answer."}
+        {list.length ? `${list.length === 1 ? "1 deal needs" : `${list.length} deals need`} an answer.` : "Every deal is up to date."}
       </h1>
       <div className="mo-many">
         {list.map((m) => (

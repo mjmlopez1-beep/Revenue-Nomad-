@@ -203,13 +203,13 @@ function DriveDraft({ d }: { d: SowDraft }) {
       {one ? (
         <>
           <td data-l="Earned monthly">
-            <Price label={`Earned monthly from ${name}`} value={now.amount ?? ""} empty="Add pay" save={async (t) => ((dollars(t) ?? 0) > 0 ? (set({ amount: t }), null) : "Type a price, like $8,500.")} />
+            <Price label={`Earned monthly from ${name}`} value={now.amount ?? ""} empty="Add price" save={async (t) => ((dollars(t) ?? 0) > 0 ? (set({ amount: t }), null) : "Type a price, like $8,500.")} />
           </td>
-          <td data-l="Signed until">
+          <td data-l="Contract ends">
             <Pick label={`${name} is signed until`} value={now.until} empty="Pick a day" items={untils(page.today, now.until === MONTHLY ? undefined : now.until)} set={(k) => set({ until: k })} />
           </td>
           <td data-l="Notice to opt out">
-            <Pick label={`Notice ${name} gives to opt out`} value={now.notice} empty="Pick notice" items={now.notice && !NOTICE.some((n) => n.k === now.notice) ? [{ k: now.notice, t: `${now.notice} days` }, ...NOTICE] : NOTICE} set={(k) => set({ notice: k })} />
+            <Pick label={`Notice ${name} gives to opt out`} value={now.notice} empty="Add notice" items={now.notice && !NOTICE.some((n) => n.k === now.notice) ? [{ k: now.notice, t: `${now.notice} days` }, ...NOTICE] : NOTICE} set={(k) => set({ notice: k })} />
           </td>
           <td data-l="Start date">
             <Pick label={`Start date for ${name}`} value={now.since} empty="Pick a month" items={sinces(page.today, now.since)} set={(k) => set({ since: k })} />

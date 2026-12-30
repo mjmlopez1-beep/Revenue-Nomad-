@@ -48,7 +48,7 @@ export function Deals({ q, setQ, intros, extra, toMoney }: { q: string; setQ: (q
   const n = { open: deals.filter((r) => isOpen(r.stage)).length, won: won.length, lost: lost.length, quiet: quiet.length };
   const none = deals.length === 0;
   const head = none
-    ? "Merlin tells you the next step each day."
+    ? "See your next step every day."
     : q.trim() || tab === "open"
       ? needHead(need)
       : tab === "won"
@@ -365,7 +365,7 @@ function Won({ rows, toMoney }: { rows: PipelineRec[]; toMoney: (client: string)
   const [shown, more] = useSome(rows);
   if (!rows.length) return <None><h2>A deal comes here when they sign.</h2></None>; // prettier-ignore
   return (
-    <Table label="Won deals" cols={["Client", "Earned monthly", "Signed", ...(h.money ? ["Where it stands"] : [])]} foot={more}>
+    <Table label="Won deals" cols={["Client", "Earned monthly", "Signed", ...(h.money ? ["Status"] : [])]} foot={more}>
       {shown.map((r) => (
         <tr key={r.id} {...row(r)}>
           <td>

@@ -39,19 +39,21 @@ export function DealPage({ r, back, onBack }: { r: PipelineRec; back: string | n
       onBack={onBack}
       head={
         <div className="pn-dh">
-          <button type="button" className="pn-mark" aria-label={r.name ? `Open ${r.name}` : "Open this company"} onClick={() => h.tap("open", r)}>
+          <button type="button" className="pn-mark" tabIndex={-1} aria-hidden="true" onClick={() => h.tap("open", r)}>
             <Mark r={r} />
           </button>
           <div>
             <h1 data-page-h tabIndex={-1}>
-              {titleIn(x, r)}
+              <button type="button" className="pn-co" data-co={r.company} aria-label={r.name ? `Open ${r.name}` : "Open this company"} onClick={() => h.tap("open", r)}>
+                {titleIn(x, r)}
+              </button>
             </h1>
             {facts ? (
               <small>{facts}</small>
             ) : (
               (open || r.pitch) && (
                 <button type="button" className={`pn-seat${seat ? "" : " is-add"}`} onClick={() => h.sheet({ k: "seat", id: r.id })}>
-                  {seat ?? "+ Add your seat"}
+                  {seat ?? "+ Add your role"}
                 </button>
               )
             )}
@@ -136,7 +138,7 @@ function Terms({ r }: { r: PipelineRec }) {
               <small key={t}>{t}</small>
             ))}
           </span>
-          <span className="pn-link">{!amount ? "Add a price" : !from ? "Add start month" : "Change"}</span>
+          <span className="pn-link">{!amount ? "Add a price" : !from ? "Add start date" : "Change"}</span>
         </button>
       )}
       {paper &&

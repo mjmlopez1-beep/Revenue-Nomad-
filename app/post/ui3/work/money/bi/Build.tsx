@@ -93,7 +93,7 @@ export function Build({ setup, fill }: { setup?: true; fill?: { app: "claude" | 
   const connect = (k: "claude" | "chatgpt") => app && openSettings(app.openPage, "conn", k);
   const copy = async () => {
     const ok = await copyText(say);
-    toast(ok ? `Copied. Paste it in ${on.length === 1 ? on[0] : fill ? NAMES[fill.app] : "Claude or ChatGPT"}.` : "Copy didn't work. Type the words in yourself.", !ok);
+    toast(ok ? `Copied. Paste it in ${on.length === 1 ? on[0] : fill ? NAMES[fill.app] : "Claude or ChatGPT"}.` : "Copy didn't work. Select the text and copy it.", !ok);
   };
   return (
     <div className="bi-page bi-build">
@@ -144,7 +144,7 @@ export function Build({ setup, fill }: { setup?: true; fill?: { app: "claude" | 
       {!fill && (
         <section className="bi-ask plain">
           <h2>No Claude or ChatGPT?</h2>
-          <Btn onClick={() => (setup || backTo === "Your clients" ? back() : swap({ k: "add" }))}>Type them in</Btn>
+          <Btn onClick={() => (setup || backTo === "Your clients" ? back() : swap({ k: "add" }))}>Add them yourself</Btn>
         </section>
       )}
     </div>
@@ -292,13 +292,13 @@ export function DraftRow({ d }: { d: SowDraft }) {
         {d.replaces && <small>{d.replaces.words}</small>}
       </td>
       <td data-l="Earned monthly">
-        <Price label={`Earned monthly from ${name}`} value={now.amount ?? ""} empty="Add pay" save={price} />
+        <Price label={`Earned monthly from ${name}`} value={now.amount ?? ""} empty="Add price" save={price} />
       </td>
-      <td data-l="Signed until">
+      <td data-l="Contract ends">
         <Pick label={`${name} is signed until`} value={now.until} empty="Pick a day" items={untils(page.today, now.until === MONTHLY ? undefined : now.until)} set={(k) => set({ until: k })} />
       </td>
       <td data-l="Notice to opt out">
-        <Pick label={`Notice ${name} gives to opt out`} value={now.notice} empty="Pick notice" items={now.notice && !NOTICE.some((n) => n.k === now.notice) ? [{ k: now.notice, t: `${now.notice} days` }, ...NOTICE] : NOTICE} set={(k) => set({ notice: k })} />
+        <Pick label={`Notice ${name} gives to opt out`} value={now.notice} empty="Add notice" items={now.notice && !NOTICE.some((n) => n.k === now.notice) ? [{ k: now.notice, t: `${now.notice} days` }, ...NOTICE] : NOTICE} set={(k) => set({ notice: k })} />
       </td>
       <td data-l="Start date">
         <Pick label={`Start date for ${name}`} value={now.since} empty="Pick a month" items={sinces(page.today, now.since)} set={(k) => set({ since: k })} />

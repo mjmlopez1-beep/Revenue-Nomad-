@@ -1,4 +1,4 @@
-/* How long work runs (Length.tsx): the usual lengths, and "- 4 months +" under them. On a proposal (.pn) and on Money's form (.mo). */
+/* How long work runs (Length.tsx): the usual lengths, and "- 4 months +" under "Other". On a proposal (.pn) and on Money's form (.mo). */
 .ui3.ui3 .ln-step.ln-step { display: flex; align-items: center; margin-top: 8px; border: 1.5px solid var(--m-line); border-radius: 12px; background: var(--m-panel); overflow: hidden; }
 .ui3.ui3 .ln-step.ln-step > button { flex: none; width: 64px; min-height: 46px; padding: 0; border: 0; background: none; font: 700 var(--m-fs-20)/1 var(--m-f-text); color: var(--m-garden); text-align: center; cursor: pointer; }
 .ui3.ui3 .ln-step.ln-step > button:disabled { color: var(--m-muted); cursor: default; }

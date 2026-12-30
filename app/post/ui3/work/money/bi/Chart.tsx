@@ -344,7 +344,7 @@ export function BiChart({ page, add: ask, goal = true, sel, onMonth, onAdd, name
                 {gaps.map(pill)}
                 {!gaps.length && !small && (
                   <text x={X(0) + 14} y={barY(gapY) + 18} fontSize="13" fontWeight="600" fill="#0e6b4f">
-                    Every month reaches your goal
+                    You hit your goal every month
                   </text>
                 )}
               </g>
@@ -474,9 +474,9 @@ export function Legend({ page, goal = true, drafts }: { page: MoneyPage; drafts?
     { k: "signed", t: "Signed", c: FILL.signed, is: sum.committed > 0 },
     { k: "stay", t: "If they renew", c: FILL.stay, is: sum.renewals > 0 },
     { k: "sign", t: "If they sign", c: FILL.sign, is: sum.pipeline > 0 },
-    { k: "after", t: "After their term", c: FILL.after, is: page.rows.some((r) => r.cells.some((c) => c.after)) },
+    { k: "after", t: "After the contract ends", c: FILL.after, is: page.rows.some((r) => r.cells.some((c) => c.after)) },
     { k: "once", t: "One-time project", c: FILL.once, is: sum.once + sum.onceMaybe > 0 },
-    { k: "short", t: "Short of goal", c: "repeating-linear-gradient(45deg,#e9b4a8 0 2px,#fdf3f0 2px 5px)", is: goal && page.months.some((m) => shortOf(m) > 0) },
+    { k: "short", t: "Below goal", c: "repeating-linear-gradient(45deg,#e9b4a8 0 2px,#fdf3f0 2px 5px)", is: goal && page.months.some((m) => shortOf(m) > 0) },
     { k: "draft", t: "Draft", c: DRAFT.fill, line: DRAFT.line, is: !!drafts?.rows.length },
   ].filter((x) => x.is);
   return (

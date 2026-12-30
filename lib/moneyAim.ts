@@ -173,13 +173,13 @@ const ifSign = (who: string[] | undefined): string => (!who ? "" : who.length ==
 export function aimHead(s: StartBy, today: string): string {
   switch (s.k) {
     case "by":
-      return s.hole ? `You need ${dollarsOf(s.by)} more a month from ${monthLong(s.since ?? s.at, today)}.` : `You are covered until ${monthLong(s.at, today)}${ifSign(s.who)}.`;
+      return s.hole ? `You're ${dollarsOf(s.by)} a month short of your goal from ${monthLong(s.since ?? s.at, today)}.` : `You're covered until ${monthLong(s.at, today)}${ifSign(s.who)}.`;
     case "now":
-      return `You need ${dollarsOf(s.by)} more a month${!s.more && s.through ? ` through ${monthLong(s.through, today)}` : ""}.`;
+      return `You're ${dollarsOf(s.by)} a month short of your goal${!s.more && s.through ? ` through ${monthLong(s.through, today)}` : ""}.`;
     case "ahead":
-      return `Your goal is met from ${monthLong(s.from, today)}${ifSign(s.who)}.`;
+      return `You hit your goal from ${monthLong(s.from, today)}${ifSign(s.who)}.`;
     case "met":
-      return `Your goal is met through ${monthLong(s.through, today)}${ifSign(s.who)}.`;
+      return `You hit your goal through ${monthLong(s.through, today)}${ifSign(s.who)}.`;
     case "goal":
       return "Set a goal to see your gap.";
     default:
@@ -237,7 +237,7 @@ export function addsWords(was: Pick<MoneyPage, "months">, now: Pick<MoneyPage, "
   if (!d) return null;
   const when = `${steady ? "from" : "in"} ${d.month === now.today.slice(0, 7) && steady ? "this month" : monthLong(d.month, now.today)}`;
   const sum = `${dollarsOf(Math.round(Math.abs(d.by) / 100) * 100)}${steady ? " a month" : ""}`;
-  return d.by > 0 ? `Adds ${sum} ${when}.` : `Takes ${sum} off ${when}.`;
+  return d.by > 0 ? `Adds ${sum} ${when}.` : `Takes ${sum} away ${when}.`;
 }
 
 /* ---------- what could change the plan ---------- */
@@ -274,7 +274,7 @@ export function changesOf(page: MoneyPage): Change[] {
   const out: Change[] = [];
   // The proposal that would bring most.
   const best = page.rows.filter((r) => r.kind === "deal" && r.sum > 0).sort((a, b) => b.sum - a.sum)[0];
-  if (best) out.push({ key: `deal:${best.id}`, k: "deal", face: best.face, client: null, deal: best.id, line: `${dollarsOf(best.sum)} if they sign`, button: { label: "Draft check-in", act: "followUp" }, move: moves.find((m) => m.deal === best.id) ?? null });
+  if (best) out.push({ key: `deal:${best.id}`, k: "deal", face: best.face, client: null, deal: best.id, line: `Worth ${dollarsOf(best.sum)}`, button: { label: "Write a check-in", act: "followUp" }, move: moves.find((m) => m.deal === best.id) ?? null });
   // The client who can leave soonest.
   const leave = page.clients.filter((c) => c.optOut && !c.leaving && c.pay).sort((a, b) => a.optOut!.day.localeCompare(b.optOut!.day) || b.cents - a.cents);
   const outNow = leave[0];
@@ -282,7 +282,7 @@ export function changesOf(page: MoneyPage): Change[] {
   if (outNow) out.push({ key: `out:${outNow.id}`, k: "out", face: outNow.face, client: outNow.id, deal: null, line: `Can opt out until ${outNow.optOut!.words}`, button: outNow.next, move: moves.find((m) => m.client === outNow.id) ?? null });
   if (share && share.pct >= MOST * 100 && sharesOf(page).length > 1 && share.id !== outNow?.id) {
     const c = page.clients.find((x) => x.id === share.id)!;
-    out.push({ key: `share:${c.id}`, k: "share", face: c.face, client: c.id, deal: null, line: `${share.pct}% of what you earn monthly`, button: c.next, move: moves.find((m) => m.client === c.id) ?? null });
+    out.push({ key: `share:${c.id}`, k: "share", face: c.face, client: c.id, deal: null, line: `${share.pct}% of your income`, button: c.next, move: moves.find((m) => m.client === c.id) ?? null });
   }
   // Then whatever else waits for the member, one line for one company.
   for (const m of moves) {
@@ -292,7 +292,7 @@ export function changesOf(page: MoneyPage): Change[] {
   }
   return out.slice(0, CHANGES_SHOW);
 }
-export const changesTitle = (n: number): string => (n === 0 ? "Nothing on file could change your plan." : n === 1 ? "1 thing could change your plan." : `${n} things could change your plan.`);
+export const changesTitle = (n: number): string => (n === 0 ? "Nothing to watch right now." : n === 1 ? "1 thing to watch." : `${n} things to watch.`);
 export const dollarsOf = (cents: number): string => `$${(cents / 100).toLocaleString("en-US", { maximumFractionDigits: 2, minimumFractionDigits: cents % 100 ? 2 : 0 })}`;
 
 /** "Client since 2025": the year of the first agreement on file. Null when none says when it began. */
@@ -311,14 +311,14 @@ const soon = (day: string, today: string): boolean => Date.parse(day) - Date.par
 /** Where a client stands, in one line of the table. `hot`: a day to act by is near. */
 export function standOf(c: ClientView, today: string): { text: string; hot: boolean } {
   if (c.pay && !c.over && !c.leaving && !c.paused && c.optOut && soon(c.optOut.day, today)) return { text: `Can opt out until ${shortDay(c.optOut.day)}`, hot: true };
-  return { text: c.line.replace(/^Committed to/, "Signed to"), hot: false };
+  return { text: c.line, hot: false };
 }
 /** A client's own headline in the panel, and the tab over it. */
 export function clientHead(c: ClientView, today: string): { tag: string | null; title: string } {
   if (c.leaving) return { tag: null, title: `${c.face.short}'s last day is ${c.leaving.words}.` };
   if (c.over || !c.pay) return { tag: null, title: c.title };
   if (c.optOut && (soon(c.optOut.day, today) || !c.committedTo)) return { tag: soon(c.optOut.day, today) ? leftWords(c.optOut.day, today) : null, title: `${c.face.short} can opt out until ${c.optOut.words}.` };
-  if (c.committedTo && c.type !== "Project") return { tag: null, title: `${c.face.short} is signed to ${c.committedTo.words}.` };
+  if (c.committedTo && c.type !== "Project") return { tag: null, title: /^Contract ends/.test(c.line) ? `${c.face.short}'s contract ends ${c.committedTo.words}.` : `${c.face.short} is committed through ${c.committedTo.words}.` };
   return { tag: null, title: c.title };
 }
 

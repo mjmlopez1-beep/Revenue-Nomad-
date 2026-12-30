@@ -229,10 +229,10 @@ for (const w of [1440, 390])
     } else await p.keyboard.press("Enter");
     await p.waitForTimeout(900);
     if (w === 390) check("a name nobody has is asked for Their website", /Their website/.test(await words(p, box)), await words(p, box));
-    await p.getByRole("button", { name: "Add the deal" }).click();
+    await p.getByRole("button", { name: "Add deal" }).click();
     check(`${w}: with no price it says so`, /Type the price first/.test(await words(p, `${box} #pl2-aco-err`)), await words(p, `${box} #pl2-aco-err`));
     await p.locator(`${box} .pn-money input`).fill("5000");
-    await p.locator(`${box} [aria-label="The month work starts"] button`).nth(1).click();
+    await p.locator(`${box} [aria-label="Start date"] button`).nth(1).click();
     await p.locator(`${box} [data-length] button[data-k="6"]`).click();
     await p.locator(`${box} [aria-label="After 6 months"] button`, { hasText: "Ends" }).click();
     check(`${w}: the sheet fits`, (await wide(p)) <= 0);
@@ -240,7 +240,7 @@ for (const w of [1440, 390])
     await shot(p, `deal-sheet-${w}`);
     await p.locator(`${box} [data-length]`).evaluate((e: Element) => e.scrollIntoView({ block: "start" }));
     await shot(p, `deal-sheet-low-${w}`);
-    await p.getByRole("button", { name: "Add the deal" }).click();
+    await p.getByRole("button", { name: "Add deal" }).click();
     await p.locator(box).waitFor({ state: "detached" });
     await row(p, name).waitFor();
     check(`${w}: still in Money, with the deal in the list`, /\$5,000/.test(await row(p, name).innerText()) && (await p.locator(".bi-act").count()) === 1, await row(p, name).innerText());
@@ -257,8 +257,8 @@ await walk("early deal", async () => {
   await p.keyboard.press("Enter");
   await p.waitForTimeout(900);
   await p.locator(".pl2-drawer [role=radio]", { hasText: /^Meeting$/ }).click();
-  check("an earlier stage asks no start month", (await p.locator('.pl2-drawer [aria-label="The month work starts"]').count()) === 0);
-  await p.getByRole("button", { name: "Add the deal" }).click();
+  check("an earlier stage asks no start month", (await p.locator('.pl2-drawer [aria-label="Start date"]').count()) === 0);
+  await p.getByRole("button", { name: "Add deal" }).click();
   const b = p.getByRole("button", { name: "Open the deal", exact: true });
   await b.waitFor();
   check("it says where the deal is", /The deal with Thornbury Labs is at Meeting\./.test(await p.locator("body").innerText()));

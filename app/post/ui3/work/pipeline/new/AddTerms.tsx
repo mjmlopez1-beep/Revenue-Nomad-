@@ -6,7 +6,7 @@
  */
 import { cleanTerms, type AddedTerms } from "@/lib/pipeline";
 import type { AfterTerm } from "@/lib/money";
-import { LENGTH_SAY, Length, ONGOING, monthsOf, monthsText } from "../../Length";
+import { LENGTH_SAY, Length, ONGOING, monthsOf } from "../../Length";
 import { Choices } from "./kit";
 import { AFTERS, Money, Months } from "./Terms";
 
@@ -23,15 +23,15 @@ export const noTerms: TermsDraft = { amount: "", once: false, start: null, long:
 export function termsOf(d: TermsDraft, today: string): { terms: AddedTerms } | { say: string } {
   const months = monthsOf(d.long);
   const say = !d.amount.trim()
-    ? "Type the price first."
+    ? "Add a price first."
     : !d.start
-      ? "Pick the month work starts."
+      ? "Pick a start date."
       : !d.long
-        ? "Pick how long it runs."
+        ? "Pick a contract length."
         : months === null
           ? LENGTH_SAY
           : !d.once && d.long !== ONGOING && !d.then
-            ? `Pick what happens after ${monthsText(months || 1)}.`
+            ? "Pick what happens after that."
             : null;
   if (say) return { say };
   const terms: AddedTerms = { amount: d.amount, per: d.once ? "once" : "month", start: d.start!, ...(d.once ? { more: { pays: "1", span: d.long } } : { months: months || null, then: months ? d.then : null }) };
@@ -43,16 +43,16 @@ export function AddTerms({ v, put, today }: { v: TermsDraft; put: (p: Partial<Te
   const months = monthsOf(v.long);
   return (
     <div className="pn pn-add">
-      <h3 className="pn-q">What is your price?</h3>
+      <h3 className="pn-q">What will you charge?</h3>
       <Money label="Your price" amount={v.amount} set={(amount) => put({ amount })} once={v.once} setOnce={(once) => put({ once, ...(once && (!v.long || v.long === ONGOING) ? { long: "1" } : {}) })} />
-      <h3 className="pn-q">When does work start?</h3>
+      <h3 className="pn-q">Start date</h3>
       <Months on={v.start} set={(start) => put({ start })} today={today} />
-      <h3 className="pn-q">For how long?</h3>
-      <Length look="sheet" label="How long it runs." value={v.long} set={(long) => put({ long })} {...(v.once ? { quick: [1, 3, 6, 12] } : { ongoing: "Ongoing" })} />
+      <h3 className="pn-q">How long is the contract?</h3>
+      <Length look="sheet" label="How long is the contract?" value={v.long} set={(long) => put({ long })} {...(v.once ? { quick: [1, 3, 6, 12] } : { ongoing: "Ongoing" })} />
       {!v.once && !!months && (
         <>
-          <h3 className="pn-q">What happens after {monthsText(months)}?</h3>
-          <Choices label={`After ${monthsText(months)}`} cols={3} items={AFTERS} on={v.then} set={(then) => put({ then })} />
+          <h3 className="pn-q">What happens after that?</h3>
+          <Choices label="What happens after that?" cols={3} items={AFTERS} on={v.then} set={(then) => put({ then })} />
         </>
       )}
     </div>

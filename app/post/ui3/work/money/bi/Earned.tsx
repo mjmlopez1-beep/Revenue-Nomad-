@@ -127,7 +127,7 @@ export function Earned() {
       {stranger && (
         <section className="bi-ask told" data-who>
           <h2>{BUILD.who(nameOf(stranger))}</h2>
-          <Pick label={`${nameOf(stranger)} is`} value={undefined} empty="Match to a row" items={rows.filter((r) => !r.unknown).map((r) => ({ k: r.id, t: nameOf(r) }))} set={(row) => (setWho(null), void act({ op: "matchHeard", ids: idsOf(stranger), row }))} />
+          <Pick label={`${nameOf(stranger)} is`} value={undefined} empty="Match to a client" items={rows.filter((r) => !r.unknown).map((r) => ({ k: r.id, t: nameOf(r) }))} set={(row) => (setWho(null), void act({ op: "matchHeard", ids: idsOf(stranger), row }))} />
           <Btn onClick={() => (setWho(null), void act({ op: "addPayer", name: nameOf(stranger), ...(stranger.face!.site ? { site: stranger.face!.site } : {}) }))}>Add as new</Btn>
         </section>
       )}
@@ -184,7 +184,7 @@ export function Earned() {
                           at={`${y}-${m}`}
                           label={`${nameOf(r)}, ${name}`}
                           value={plain(shows(r, m))}
-                          title={r.typed[m] !== null && r.said[m] !== null ? `Agreement ${usd(r.said[m]!)}` : undefined}
+                          title={r.typed[m] !== null && r.said[m] !== null ? `Contract ${usd(r.said[m]!)}` : undefined}
                           save={(t) => save([{ row: r.id, month: key(m), amount: t || null }]).then((a) => a.ok)}
                           go={(dy, dx) => move(y + dy, m + dx)}
                           paste={(t) => paste(y, m, t)}
@@ -199,8 +199,8 @@ export function Earned() {
               {e.other > 0 && (
                 <tr className="bi-flat">
                   <th scope="row" colSpan={13}>
-                    <span>Income without a month</span>
-                    <button type="button" className="bi-x" aria-label="Remove income without a month" title="Remove" onClick={() => void act({ op: "setBefore", amount: null, year: e.year })}>
+                    <span>Income with no month</span>
+                    <button type="button" className="bi-x" aria-label="Remove income with no month" title="Remove" onClick={() => void act({ op: "setBefore", amount: null, year: e.year })}>
                       ×
                     </button>
                   </th>
@@ -242,10 +242,10 @@ export function Earned() {
           {on && said !== null && said !== undefined ? (
             // Pressed while the cell keeps its place, so the cell is not left and saved first.
             <button type="button" className="bi-lk" data-putback onPointerDown={(x) => x.preventDefault()} onMouseDown={(x) => x.preventDefault()} onClick={() => void save([{ row: on.row, month: key(on.m), amount: null }])}>
-              Use agreement {usd(said)}
+              Use {usd(said)} from the contract
             </button>
           ) : (
-            typed && <span className="bi-key">Typed by you</span>
+            typed && <span className="bi-key">Added by you</span>
           )}
           {e.heard && <span className="bi-key told">{BUILD.suggested}</span>}
         </footer>

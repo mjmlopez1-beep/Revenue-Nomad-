@@ -319,7 +319,7 @@ export function TermForm({
       const sure = row.committedTo.day;
       pairs.push(<Pair key="c" tone="c" label="Committed" value={`${dayShort(from >= today && from <= sure ? from : today)} to ${dayShort(sure)}`} />);
       pairs.push(<Pair key="r" tone="r" label="Forecast" value={`${dayShort(plusDays(sure, 1))} on`} />);
-    } else if (d.lock === "day" && d.canLeave && said(d.early) && row.committedTo) pairs.push(<Pair key="e" tone="c" label="Committed to" value={row.committedTo.words} />);
+    } else if (d.lock === "day" && d.canLeave && said(d.early) && row.committedTo) pairs.push(<Pair key="e" tone="c" label="Committed through" value={row.committedTo.words} />);
     if (input.steps?.length) pairs.push(<Pair key="s" label={ASK.next12} value={usd(row.best)} />);
   }
   const renew = said(d.renew) ? monthsIn(d.renew) : null;
@@ -335,7 +335,7 @@ export function TermForm({
     if (no) return setBad(no);
     leave(op(sent));
   };
-  const go = () => (typed(d) ? keep(onSave) : setBad(d.only ? { field: "share", say: NO.onlyShare } : { field: "amount", say: "Type what you earn." }));
+  const go = () => (typed(d) ? keep(onSave) : setBad(d.only ? { field: "share", say: NO.onlyShare } : { field: "amount", say: "How much do you earn?" }));
 
   /* ---- the notice: buttons under a contract, one box beside "Next month starts" for month to month ---- */
   const notice = noticeNow(d);
@@ -471,7 +471,7 @@ export function TermForm({
               <div className="mo-step">
                 <MonthBox bare label="From which month" from={today.slice(0, 7)} near={today} value={s.from} onChange={(from) => set({ steps: d.steps.map((x, k) => (k === i ? { ...x, from } : x)) })} />
                 <Dollars label={`What they pay from ${s.from ? monthWords(s.from, today) : "then"}`} placeholder="$9,350" value={s.amount} onChange={(amount) => set({ steps: d.steps.map((x, k) => (k === i ? { ...x, amount } : x)) })} />
-                <button type="button" className="mo-del" aria-label="Take this change off" onClick={() => set({ steps: d.steps.filter((_, k) => k !== i) })}>
+                <button type="button" className="mo-del" aria-label="Remove this change" onClick={() => set({ steps: d.steps.filter((_, k) => k !== i) })}>
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
                     <path d="M6 6l12 12M18 6L6 18" />
                   </svg>
@@ -528,7 +528,7 @@ export function TermForm({
                   <div className="mo-step" key={i}>
                     <DayBox bare q={`${ASK.payDay} Payment ${i + 1}`} near={today} value={p.on} onChange={(on) => set({ dates: d.dates.map((x, k) => (k === i ? { ...x, on } : x)) })} />
                     <Dollars label={`How much is payment ${i + 1}?`} placeholder="$5,000" value={p.amount} onChange={(amount) => set({ dates: d.dates.map((x, k) => (k === i ? { ...x, amount } : x)) })} />
-                    <button type="button" className="mo-del" aria-label={`Take payment ${i + 1} off`} onClick={() => set({ dates: d.dates.filter((_, k) => k !== i) })}>
+                    <button type="button" className="mo-del" aria-label={`Remove payment ${i + 1}`} onClick={() => set({ dates: d.dates.filter((_, k) => k !== i) })}>
                       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
                         <path d="M6 6l12 12M18 6L6 18" />
                       </svg>
@@ -595,7 +595,7 @@ export function TermForm({
                 </>
               )}
               <div data-part="then">
-                <Choices q={ASK.after(d.until, today)} items={PICK.after.map((x) => ({ k: x.v as AfterTerm, label: x.t }))} on={d.then} set={(k) => set({ then: k })} />
+                <Choices q={ASK.after} items={PICK.after.map((x) => ({ k: x.v as AfterTerm, label: x.t }))} on={d.then} set={(k) => set({ then: k })} />
               </div>
               {d.then === "renews" && (
                 <>

@@ -124,7 +124,7 @@ export function Add({ first }: { first?: boolean }) {
                     <b>{s.face.name}</b>
                     {s.line && <small>{s.line}</small>}
                   </span>
-                  <span className="v need">Add pay</span>
+                  <span className="v need">Add price</span>
                 </button>
               </li>
             ))}
@@ -216,7 +216,7 @@ export function Pay({ ids, n }: { ids: string[]; n: number }) {
               next();
             }}
           >
-            Take off the list
+            Remove
           </button>
         </div>
       )}
@@ -243,7 +243,7 @@ export function Terms({ id, term }: { id: string; term: string | null }) {
   return (
     <TermForm
       face={x.face}
-      title={was ? `What do you earn from ${x.face.name}?` : "What is the new agreement?"}
+      title={was ? `What do you earn from ${x.face.name}?` : "What's the new contract?"}
       start={was ? was.value : null}
       edit={!!was}
       started={!was}
@@ -251,7 +251,7 @@ export function Terms({ id, term }: { id: string; term: string | null }) {
       back={back}
       backTo={backTo}
       op={(t) => (was ? { op: "setTerm", client: id, term: was.id, set: t } : { op: "addTerm", client: id, set: t, ...(instead && extra && t.kind !== "project" ? { extra: true } : {}) })}
-      save={was ? "Save changes" : "Save agreement"}
+      save={was ? "Save changes" : "Save contract"}
       onSave={(op) => {
         back();
         const other = was && who && (who.name !== x.face.name || (who.website && who.website !== x.face.site));
@@ -270,7 +270,7 @@ export function Terms({ id, term }: { id: string; term: string | null }) {
             )}
             {x.terms.length > 1 && (
               <button type="button" className="mo-link" onClick={() => (back(), void act({ op: "dropTerm", client: id, term: was.id }))}>
-                Remove this agreement
+                Remove this contract
               </button>
             )}
           </div>
@@ -298,7 +298,7 @@ export function Ask() {
     const open = say?.open;
     if (open) window.open(open, "_blank", "noopener");
     const ok = await copyText(words);
-    toast(ok ? `Copied. Paste it in ${name}.` : "Copy didn't work. Type the words in yourself.", !ok);
+    toast(ok ? `Copied. Paste it in ${name}.` : "Copy didn't work. Select the text and copy it.", !ok);
   };
   const found = state?.found;
   return (

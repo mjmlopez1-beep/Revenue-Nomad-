@@ -284,7 +284,7 @@ function PipelineBoard() {
           </b>
         </div>
         <div className="pl-role">
-          {lock ? i?.teaser || "Opens with the company" : r.pitch ?? "Seat not set yet"}
+          {lock ? i?.teaser || "Opens with the company" : r.pitch ?? "Role not set yet"}
           {paper && (
             <>
               {" · "}

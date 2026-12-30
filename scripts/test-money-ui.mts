@@ -10,7 +10,7 @@
  *   ask       Claude or ChatGPT: the words to say, copied
  *   goal      a goal set, raised later, cleared, and Undo
  *   changed   a new price, a pause, back on, a renewal, each with its Undo or its way back
- *   day       a last day: the two days that are ready, one long past, changed again, "They are staying"
+ *   day       a last day: the two days that are ready, one long past, changed again, "They're staying"
  *   renewal   the choices and the note; a retainer after a project
  *   won       a deal won on the board counts at once; "Looks right", "Change it", "It's extra work", what is missing; five on one card
  *   signed    said yes and not signed yet: one tap; new terms in place of what a client pays, or on top
@@ -91,11 +91,11 @@ function homeOf(x: MoneyPage, ph: boolean): Home {
   const asked = new Set(cardsNow(x).filter((m) => m.kind === "still").map((m) => m.client));
   const over = x.past.filter((c) => !asked.has(c.id));
   const ends = (c: ClientView) => (c.type === "Project" && c.committedTo ? `Ends ${c.committedTo.words}` : (c.committedTo?.words ?? "None"));
-  // One who needs pay and stands on the list in sight has "Add pay" on its own row; a won deal has its card.
+  // One who needs pay and stands on the list in sight has "Add price" on its own row; a won deal has its card.
   const carded = new Set(cardsNow(x).filter((m) => m.kind === "won").map((m) => m.deal));
   const need = x.needPay.filter((c) => !carded.has(c.id));
   const asks = !!x.needPayWords && x.clients.length > 0 && !(need.length === 1 && cut(x.clients, ph ? 8 : 10).some((c) => c.id === need[0].id));
-  const row = (c: ClientView) => [c.face.name, c.line, c.pay ? `${c.amount} ${c.per}`.trim() : "Add pay"];
+  const row = (c: ClientView) => [c.face.name, c.line, c.pay ? `${c.amount} ${c.per}`.trim() : "Add price"];
   return {
     title: x.head.title,
     line: x.head.line ?? "",
@@ -105,7 +105,7 @@ function homeOf(x: MoneyPage, ph: boolean): Home {
     quiet: [...rest.map((m) => m.title), ...(x.more ? [x.more.words] : []), ...(asks ? [`${x.needPayWords}.`] : []), ...(x.uncounted ? [x.uncounted.words] : [])],
     clients: ph ? cut(x.clients, 8).map(row) : [],
     past: ph ? cut(over, 3).map(row) : [],
-    table: ph ? [] : cut(x.clients, 10).map((c) => [c.face.name, c.pay ? c.type : "", monthlyPay(c.pays), c.pay ? ends(c) : "", c.pay ? (c.optOut?.words ?? "None") : "", !c.pay ? "Add pay" : (c.next?.label ?? "")]),
+    table: ph ? [] : cut(x.clients, 10).map((c) => [c.face.name, c.pay ? c.type : "", monthlyPay(c.pays), c.pay ? ends(c) : "", c.pay ? (c.optOut?.words ?? "None") : "", !c.pay ? "Add price" : (c.next?.label ?? "")]),
     gone: ph ? [] : cut(over, 5).map((c) => [c.face.name, c.pay ? c.type : "", monthlyPay(c.pays), c.lastDays[0]?.words ?? "", "Something changed"]),
   };
 }
@@ -395,7 +395,7 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
       async (t) => {
         await t.open();
         t.check("three ways in, each with its one line", same(await t.words(".mo-way"), ["Upload your SOWs PDF or Word", "Ask Claude or ChatGPT If your SOWs are there", "Add your existing clients"]), await t.words(".mo-way"));
-        t.check("the page says why, and that pay stays with the member", (await t.title("See which month your income drops.")) && (await t.one(".mo-foot")) === "Pay you add here stays with you.");
+        t.check("the page says why, and that pay stays with the member", (await t.title("See which month your income drops.")) && (await t.one(".mo-foot")) === "Prices you add here stay with you.");
         await t.tidy("the ways in");
         await t.p.locator('[data-way="add"]').click();
         await t.title("Add your existing clients.");
@@ -411,7 +411,7 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.tap(/^\s*Start with /);
         t.check("one client after another", (await t.one(".mo-over")) === "Client 1 of 2" && (await t.title("How does Norwood Dental pay you?")), await t.one(".mo-over"));
         await t.tap("Save and next");
-        t.check("no amount: said by its box, and nothing is saved", await t.has(".mo-err", "Type what you earn."), await t.words(".mo-err"));
+        t.check("no amount: said by its box, and nothing is saved", await t.has(".mo-err", "How much do you earn?"), await t.words(".mo-err"));
         await t.type("How much each month?", "4k");
         t.check("$4,000 is written out, and what was wrong is gone", (await t.p.getByLabel("How much each month?").inputValue()) === "$4,000" && !(await t.words(".mo-err")).length);
         await t.tap("Month to month");
@@ -423,9 +423,9 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.tap("Save and next");
         await t.title("How does Quillmere & Sons pay you?");
         await t.p.locator('.mo [role=group] button[data-k="hourly"]').click();
-        await t.type("What does an hour cost?", "250");
+        await t.type("What do you charge an hour?", "250");
         await t.type("Hours in a usual month", "25");
-        await t.type("Fewest hours they pay for", "10");
+        await t.type("Minimum hours they pay for", "10");
         t.check("by the hour: what is sure and what is usual", same(await t.words(".mo-narrow .mo-pair"), ["Committed $2,500 a month", "Forecast $3,750 a month"]), await t.words(".mo-narrow .mo-pair"));
         await t.tap("Show my money");
         t.twin.tap({ op: "setTerm", client: t.twin.who("Norwood Dental").id, set: { kind: "retainer", amount: "$4,000", until: null, next: "2027-01-14", notice: 30 } });
@@ -499,7 +499,7 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.title("What is different for Coppervale Health?");
         await t.type("How much each month?", "9k");
         // A first day that was read wrong is put right here too.
-        await t.day("When did work start?", "2026-10-05");
+        await t.day("Start date", "2026-10-05");
         await t.tap("Save and next");
         t.check("the next one takes its place", await t.title("What notice must Norwood Dental give to opt out?"), await t.one(".mo h1"));
         await t.tap("30 days");
@@ -539,7 +539,7 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.tap("Next question");
         t.check("the next question starts at the top, and is read out", (await t.title("When does work for birchwellsoftware.com start?")) && (await t.until(() => scrollY === 0 && !document.querySelector(".mo")?.closest("main")?.scrollTop && document.activeElement?.tagName === "H1")), await t.place());
         if (!t.ph) await t.p.setViewportSize({ width: 1280, height: 800 });
-        await t.tidy("When does work start?");
+        await t.tidy("Start date");
         await t.p.locator('.mo [role=group] button[data-k="1"]:visible').first().click();
         await t.tap("Save and next");
         t.check("what Claude sent is next", await t.title("Is this right for Kestrel Bio?"), await t.one(".mo h1"));
@@ -673,7 +673,7 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await page("before");
         await t.tidy("one client");
         await t.changed(name);
-        t.check("four big answers, and the rest under them", same(await t.words("[data-changed]"), ["They are leaving", "They renewed", "New price", "On pause"]), await t.words(".mo-sheet button"));
+        t.check("four big answers, and the rest under them", same(await t.words("[data-changed]"), ["They're leaving", "They renewed", "New price", "Paused"]), await t.words(".mo-sheet button"));
         await t.tidy("Something changed");
         await t.tap("New price", ".mo-sheet");
         await t.sheet(`What does ${name} pay now?`);
@@ -687,7 +687,7 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         t.twin = new Twin(t.app.source(t.key));
         await page("Undo");
         await t.hush();
-        await t.changed(name, "On pause");
+        await t.changed(name, "Paused");
         await t.sheet(`When is ${name} on pause?`);
         await t.p.locator('.mo-sheet button[data-k="yes"]').click();
         t.check("the first month off, and the first month back", (await t.p.getByLabel("First month off").inputValue()) === "2027-02" && (await t.p.getByLabel("First month back").inputValue()) === "2027-03", await t.words(".mo-sheet .mo-q"));
@@ -697,7 +697,7 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await page("February off");
         await t.saved("February off");
         await t.hush();
-        await t.changed(name, "Work is back on");
+        await t.changed(name, "Work started again");
         t.twin.tap({ op: "pause", client: t.twin.who(name).id, from: null });
         await page("back on");
         t.check("...with the very year it had", t.twin.page.sum.best === plain.sum.best);
@@ -749,7 +749,7 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.open();
         await t.home("January 20");
         await t.client(name);
-        await t.changed(name, "They are leaving");
+        await t.changed(name, "They're leaving");
         t.check("asks for the day", await t.sheet(`When is ${name}'s last day?`));
         t.check("the two days that are ready, each with its small line, then any day", same(await t.words(".mo-sheet .mo-opt"), ["February 13 They told you by January 15", "March 13 They tell you today", "Pick a day"]), await t.words(".mo-sheet .mo-opt"));
         t.check("one is chosen", (await t.p.locator('.mo-sheet .mo-opt[aria-pressed="true"]').count()) === 1);
@@ -766,8 +766,8 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         t.check("Undo puts the year back", await t.title(t.twin.who(name).title), await t.one(".mo h1:not(.w-sr)"));
         await t.saved("Undo");
         await t.hush();
-        await t.changed(name, "They are leaving");
-        await t.day("Another last day", "2027-01-08");
+        await t.changed(name, "They're leaving");
+        await t.day("Another day", "2027-01-08");
         leaves("2027-01-08");
         await t.tap("Save last day");
         t.check("a day that is long past is taken too", await t.title(t.twin.who(name).title), await t.one(".mo h1:not(.w-sr)"));
@@ -778,14 +778,14 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.p.locator(t.ph ? `[data-past] [data-client="${id}"]` : `.mo-table[data-past] tr[data-client="${id}"] .who`).click();
         await t.p.waitForSelector(".mo-who");
         await t.changed(name);
-        t.check("what was said can be changed again", same((await t.words("[data-changed]")).slice(0, 2), ["Change the last day", "They are staying"]), await t.words("[data-changed]"));
+        t.check("what was said can be changed again", same((await t.words("[data-changed]")).slice(0, 2), ["Change the last day", "They're staying"]), await t.words("[data-changed]"));
         await t.tidy("Something changed, for a past client");
-        await t.tap("They are staying", ".mo-sheet");
+        await t.tap("They're staying", ".mo-sheet");
         leaves(null);
-        t.check('"They are staying" puts back exactly what was there', same(t.twin.page.sum, plain.sum) && (await t.title(t.twin.who(name).title)), await t.one(".mo h1:not(.w-sr)"));
+        t.check('"They're staying" puts back exactly what was there', same(t.twin.page.sum, plain.sum) && (await t.title(t.twin.who(name).title)), await t.one(".mo h1:not(.w-sr)"));
         await t.back();
         await t.home("Money as it was", plain);
-        await t.saved("They are staying", plain);
+        await t.saved("They're staying", plain);
       },
     ],
     [
@@ -798,10 +798,10 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.client(name);
         t.check("the page says when", (await t.words(".mo-pair")).includes("Last day February 13"), await t.words(".mo-pair"));
         await t.changed(name);
-        t.check('"Change the last day" and "They are staying" come first', same((await t.words("[data-changed]")).slice(0, 2), ["Change the last day", "They are staying"]), await t.words("[data-changed]"));
+        t.check('"Change the last day" and "They're staying" come first', same((await t.words("[data-changed]")).slice(0, 2), ["Change the last day", "They're staying"]), await t.words("[data-changed]"));
         await t.tap("Change the last day", ".mo-sheet");
         t.check("the day on file is the one that is chosen", (await t.one('.mo-sheet .mo-opt[aria-pressed="true"], .mo-sheet .mo-opt.on')).startsWith("February 13"), await t.words(".mo-sheet .mo-opt"));
-        await t.day("Another last day", "2027-02-20");
+        await t.day("Another day", "2027-02-20");
         await t.tap("Save last day");
         t.twin.tap({ op: "leaving", client: t.twin.who(name).id, day: "2027-02-20" });
         t.check("another day takes its place", await t.has(".mo-pair", "Last day February 20"), await t.words(".mo-pair"));
@@ -822,13 +822,13 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
       "golden",
       async (t) => {
         await t.open();
-        await t.tap("Plan renewal");
+        await t.tap("Plan the renewal");
         const id = t.twin.who("Coppervale Health").id;
         /** The helper as the engine has it: the choices with their prices, and the facts under them. */
         const helper = async (what: string, op: { choice?: PlanChoice; hours?: string }) => {
           const r = renewalPlan(t.twin.s, { op: "renewalPlan", client: id, ...op });
           if (!r.ok) return t.check(`${what}: ${r.say}`, false);
-          const want = { choices: r.plan.choices.map((c) => [c.title, c.line, c.amount ?? "Set hours"].filter(Boolean).join(" ")), facts: r.plan.facts.map((f) => `${f.label} ${f.value}`) };
+          const want = { choices: r.plan.choices.map((c) => [c.title, c.line, c.amount ?? "Add hours"].filter(Boolean).join(" ")), facts: r.plan.facts.map((f) => `${f.label} ${f.value}`) };
           const read = async () => ({ choices: await t.words("[data-choice]"), facts: await t.words(".mo-narrow .mo-pair") });
           let got = await read();
           for (let k = 0; k < 30 && !same(got, want); k++) (await t.p.waitForTimeout(100), (got = await read()));
@@ -969,7 +969,7 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.open();
         await t.home("won deals that miss something");
         await t.tidy("won deals that miss something");
-        await t.tap("Add a start month");
+        await t.tap("Add a start date");
         t.check("only the month is asked, and what is on file stands under it", (await t.title("When does work start at Kestrel Bio?")) && same(await t.words(".mo-fact"), ["Earned monthly $9,000 Change", "Locked in until Month to month Change", "Notice to opt out Not known yet Add"]), await t.words(".mo-fact"));
         await t.tap("Save");
         t.check("Save with nothing picked says what it needs", await t.has(".mo-err", "Pick a month first."), await t.words(".mo-err, .mo-b.go"));
@@ -978,7 +978,7 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.tap("Save");
         t.twin.tap({ op: "wonTerms", deal: id("Kestrel Bio"), signed: true, term: { start: "2027-03" } });
         await t.home("counted from March");
-        await t.tap("Add pay");
+        await t.tap("Add price");
         await t.title("What do you earn from Larkfield Energy?");
         await t.type("How much each month?", "12k");
         await t.tap("Save");
@@ -1138,7 +1138,7 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.saved("work is not back on yet");
         await t.client(name);
         await t.changed(name);
-        t.check("a pause can be changed, or be over", same((await t.words("[data-changed]")).slice(0, 2), ["Change the pause", "Work is back on"]), await t.words("[data-changed]"));
+        t.check("a pause can be changed, or be over", same((await t.words("[data-changed]")).slice(0, 2), ["Change the pause", "Work started again"]), await t.words("[data-changed]"));
         await t.tidy("Something changed, on pause");
         await t.tap("Change the pause", ".mo-sheet");
         t.check("the months on file are filled in", (await t.p.getByLabel("First month off").inputValue()) === "2027-01" && (await t.p.getByLabel("First month back").inputValue()) === "2027-03");
@@ -1152,8 +1152,8 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.client(over);
         await t.changed(over);
         const tiles = await t.words("[data-changed]");
-        t.check("the same two for one that is over", ["Change the pause", "Work is back on"].every((b) => tiles.includes(b)), tiles);
-        await t.tap("Work is back on", ".mo-sheet");
+        t.check("the same two for one that is over", ["Change the pause", "Work started again"].every((b) => tiles.includes(b)), tiles);
+        await t.tap("Work started again", ".mo-sheet");
         t.twin.tap({ op: "pause", client: t.twin.who(over).id, from: null });
         await t.back();
         await t.home("work is back on");
@@ -1314,8 +1314,8 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.hush();
         await t.changed(name, `Remove ${name}`);
         t.check("taken off only after a yes", await t.sheet(`Take ${name} off your list?`));
-        await t.tidy("Take them off?");
-        await t.tap("Take them off");
+        await t.tidy("Remove them?");
+        await t.tap("Remove them");
         const kept = t.twin;
         t.twin = new Twin(kept.s).tap({ op: "removeClient", client: x.id });
         await t.home("Money without them");
@@ -1327,7 +1327,7 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.hush();
         await t.client(name);
         await t.changed(name, `Remove ${name}`);
-        await t.tap("Take them off");
+        await t.tap("Remove them");
         const gone = new Twin(t.twin.s).tap({ op: "removeClient", client: x.id }).said;
         t.check("the answer to a client taken off", (await t.says(/off your list/)) === gone, await t.words(".toast .toast-t"));
         await t.app.api(t.key, { op: "addClient", name, term: { kind: "retainer", amount: "7000", until: null, next: "2027-02-01", notice: 30 } });
@@ -1341,7 +1341,7 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.hush();
         await t.client(name);
         await t.app.api(t.key, { op: "removeClient", client: t.twin.who(name).id });
-        await t.changed(name, "They are leaving");
+        await t.changed(name, "They're leaving");
         await t.tap("Save last day", ".mo-sheet");
         await t.home("a client taken off in another window", (await t.app.api(t.key)) as MoneyPage);
       },
@@ -1378,7 +1378,7 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
           return line === "dead" ? r.abort() : r.continue();
         });
         await t.client("Norwood Dental");
-        await t.changed("Norwood Dental", "They are leaving");
+        await t.changed("Norwood Dental", "They're leaving");
         const day = await t.p.evaluate(() => document.querySelector<HTMLElement>('.mo-sheet .mo-opt[aria-pressed="true"]')?.dataset.last);
         t.twin.tap({ op: "leaving", client: id, day: day! });
         const want = t.twin.who("Norwood Dental").title;
@@ -1389,7 +1389,7 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.saved("the slow save");
         await t.hush();
         line = "dead";
-        await t.changed("Norwood Dental", "They are staying");
+        await t.changed("Norwood Dental", "They're staying");
         t.check("a tap that never arrived says so in a plain sentence", /couldn't be reached\. Check your connection/.test(await t.says(/reached/)), await t.words(".toast .toast-t"));
         t.check("...and the numbers go back", (await t.title(want)) && !same(plain.sum, t.twin.page.sum));
       },
@@ -1406,7 +1406,7 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         t.check('"They signed" is its first button', (await card.locator(".mo-acts button").first().innerText()) === "They signed");
         await card.locator('[data-act="month"]').click();
         await t.sheet("When does work with Larkfield Energy start?");
-        await t.tidy("Change month");
+        await t.tidy("Change start date");
         await t.tap("May", ".mo-sheet");
         await t.tap("Move to May", ".mo-sheet");
         t.twin.s = { ...t.twin.s, deals: t.twin.s.deals.map((d) => ({ ...d, start: "2027-05" })) };

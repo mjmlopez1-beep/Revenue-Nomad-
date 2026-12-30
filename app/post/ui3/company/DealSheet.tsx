@@ -52,7 +52,7 @@ export function DealSheet({ deal, name, onClose }: { deal: PipelineRec; name: st
             <input className="input" inputMode="numeric" autoComplete="off" value={value} placeholder="9000" onChange={(e) => setValue(e.target.value)} />
           </label>
           <label>
-            <span>Seat you are pitching</span>
+            <span>Role</span>
             <input className="input" autoComplete="off" maxLength={60} value={pitch} placeholder="Fractional VP Sales" onChange={(e) => setPitch(e.target.value)} />
           </label>
           <span className="cop-acts">

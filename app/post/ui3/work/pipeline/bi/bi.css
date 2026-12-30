@@ -130,7 +130,7 @@
 .ui3 .bi-tab .site-ask { margin: 8px 0 4px; }
 .ui3 .bi-tab tbody tr:has(.bi-open), .ui3 .bi-parts li:has(.bi-open) { cursor: pointer; }
 @media (hover: hover) {
-  .ui3 .bi :is(button.bi-who:not(:disabled):hover > span:last-child, .bi-name:hover, .bi-rowname:hover, button.n:hover, .bi-split li button:hover) { text-decoration: underline; text-underline-offset: 3px; }
+  .ui3 .bi :is(button.bi-who:not(:disabled):hover > span:last-child, .bi-name:hover, .bi-rowname:hover, button.n:hover, .bi-split li button:hover, .bi-logo:hover + div .bi-name, .mo-logo:hover + div :is(.bi-name, .n)) { text-decoration: underline; text-underline-offset: 3px; }
 }
 .ui3 .bi .bi-who small { display: block; }
 .ui3.ui3 .bi .bi-more { display: block; width: 100%; min-height: 46px; padding: 0 16px; border: 0; border-top: 1px solid var(--bi-row); background: none; color: var(--bi-go); font: 700 var(--m-fs-14)/1.3 var(--m-f-text); text-align: center; cursor: pointer; }

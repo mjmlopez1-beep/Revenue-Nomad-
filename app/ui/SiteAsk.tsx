@@ -11,7 +11,7 @@ import { namedOnFile, type OnFile } from "./companyMatch";
 import { CompanyLogo } from "./shared";
 import "./siteAsk.css";
 
-export const SITE_ASK = "Their website";
+export const SITE_ASK = "Website";
 export const SITE_SHAPE = "Type a website, like company.com.";
 const SHOWS = 3;
 interface Offer {

@@ -746,7 +746,7 @@ function shown(was: unknown, now: unknown, next?: unknown): void {
 }
 /** The opened form's own id, sent with what it makes. */
 const tapId = (raw: unknown): string | null => (typeof raw === "string" && /^[\w-]{8,64}$/.test(raw) ? raw : null);
-const SAW: Partial<Record<P.Via, string>> = { calendar: " Your calendar has a meeting there.", gmail: " They wrote back already.", message: " They wrote back already.", seat: " Your seat there is on Merlin." };
+const SAW: Partial<Record<P.Via, string>> = { calendar: " Your calendar has a meeting there.", gmail: " They wrote back already.", message: " They wrote back already.", seat: " Your role there is on Merlin." };
 /** What a tap did (`said`, having put the deal at `put`), as the deal stands now: further on when a meeting there is on their calendar, or they answered already. */
 const stands = (d: P.PipelineEntry, put: P.Stage, said: string): string => (d.stage === put ? said : `Moved to ${P.STAGE_WORDS[d.stage]}.${SAW[d.via[d.stage]!] ?? ""}`);
 /** The deal's next day is a call's: one the member put in, or the next meeting there on their calendar (`booked`). */
@@ -875,7 +875,7 @@ function performNew(
     case "pipeline.signed": {
       const e = live(entry(a.id));
       const w = P.cleanWon({ pricing: "monthly", rate: 1, start: a.start }, nowMs);
-      if (!w.terms?.start) throw new ActionError(w.error ?? "Pick the month work starts.");
+      if (!w.terms?.start) throw new ActionError(w.error ?? "Pick a start date.");
       P.undoable(e, nowMs, () => P.signDeal(e, w.terms!.start!, nowMs));
       return `You won ${x.nameOf(e.companyId) ?? "this company"}.`;
     }
@@ -909,7 +909,7 @@ function performNew(
     }
     case "pipeline.remind": {
       const e = entry(a.id);
-      if (a.day === null) return P.undoable(e, nowMs, () => P.setRemind(e, { day: null }, nowMs)) ? "Reminder taken off." : "That reminder is off already.";
+      if (a.day === null) return P.undoable(e, nowMs, () => P.setRemind(e, { day: null }, nowMs)) ? "Reminder removed." : "That reminder is off already.";
       if (!P.isOpen(e.stage) && e.stage !== "won") throw new ActionError(CLOSED);
       const day = ok(P.cleanAhead(a.day, today));
       const next = callOf({ ...e, ...x.days(e.companyId) }, today);
@@ -918,7 +918,7 @@ function performNew(
     }
     case "pipeline.meet": {
       const e = live(entry(a.id));
-      if (a.day === null) return P.undoable(e, nowMs, () => P.setMeet(e, null, nowMs)) ? "Call taken off." : "That call is off already.";
+      if (a.day === null) return P.undoable(e, nowMs, () => P.setMeet(e, null, nowMs)) ? "Call removed." : "That call is off already.";
       const day = ok(P.cleanAhead(a.day, today));
       const time = ok(P.cleanTime(a.time));
       P.undoable(e, nowMs, () => P.setMeet(e, { day, time }, nowMs));
@@ -933,7 +933,7 @@ function performNew(
       if (a.remove || a.main) {
         const did = P.undoable(e, nowMs, () => (a.remove ? P.dropPerson(e, who, nowMs) : P.mainPerson(e, who, nowMs)));
         if (!did) throw new ActionError("That person isn't on this deal anymore.");
-        return a.remove ? "Taken off this deal." : `${T.firstName(e.to.name ?? "They")} is the main person now.`;
+        return a.remove ? "Removed from this deal." : `${T.firstName(e.to.name ?? "They")} is the main person now.`;
       }
       const id = who || (tapId(a.tap) ?? newId());
       // The same form sent again changes the one it made, never a second.
@@ -1232,7 +1232,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         let changed = false;
         keep(e, () => (changed = P.setDeal(e, { value: v.value, pitch: a.pitch === undefined ? undefined : P.cleanPitch(a.pitch) }, nowMs)));
         if (!changed) return "Nothing to change.";
-        return v.value ? `Saved: ${P.monthWords(v.value.amount)}.` : v.value === null ? "Value taken off." : "Saved.";
+        return v.value ? `Saved: ${P.monthWords(v.value.amount)}.` : v.value === null ? "Price removed." : "Saved.";
       }
       case "pipeline.unsent": {
         // Undo "Mark as sent": the deal as it was before the tap, or out of the pipeline when the tap created it.
@@ -1377,7 +1377,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         // Won by hand, from a menu or the member's own assistant: the price it had is what it pays.
         P.undoable(e, nowMs, () => (p2 && stage === "won" ? P.signDeal(e, null, nowMs) : P.moveEntry(e, stage, nowMs), closes(e)));
         if (!p2 && e.markUndo && P.undoAtOf(e.markUndo) === tap) e.markUndo.move = true;
-        if (stage === "won") return p2 && e.won ? `Moved to Won, at ${P.payWords(e.won)}.` : "Moved to Won. Add the terms and your seat when you're ready.";
+        if (stage === "won") return p2 && e.won ? `Moved to Won, at ${P.payWords(e.won)}.` : "Moved to Won. Add the terms and your role when you're ready.";
         const words = shut(`Moved to ${P.STAGE_WORDS[stage]}.`, e);
         return tell(e, (d) => stands(d, stage, words));
       }
@@ -1419,7 +1419,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
       }
       case "pipeline.won": {
         const e = entry(a.id);
-        if (e.stage !== "won") throw new ActionError("Move it to Won first. Merlin also marks a deal won when the proposal is signed, or when you add your seat there.");
+        if (e.stage !== "won") throw new ActionError("Move it to Won first. Merlin also marks a deal won when the proposal is signed, or when you add your role there.");
         const w = P.cleanWon(a, nowMs);
         if (!w.terms) throw new ActionError(w.error!);
         // The terms the form showed: others were saved meanwhile (another device, a proposal they signed), and these would take their place.

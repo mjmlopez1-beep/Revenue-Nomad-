@@ -172,7 +172,7 @@ const cycleWord = (every: number | undefined) => (!every || every === 1 ? "month
 const noticeOf = (days: number) => `${days === 1 ? "1 day's" : `${group(days)} days'`} notice`;
 
 export const KIND_WORDS: Record<PayKind, string> = { retainer: "Retainer", project: "Project", hourly: "Hourly" };
-export const AFTER_WORDS: Record<AfterTerm, string> = { monthly: "Month to month", renews: "Renews", ends: "Ends" };
+export const AFTER_WORDS: Record<AfterTerm, string> = { monthly: "Month to month", renews: "It renews", ends: "It ends" };
 export const WANT_WORDS: Record<WantNext, string> = { retainer: "Retainer", project: "New project", nothing: "Nothing" };
 
 /* ---------- the headline and the line under it ---------- */
@@ -193,7 +193,7 @@ export interface GapFacts {
 }
 /** "From August you are $7,500 short.", "In August you are $7,500 short.", "From July you are up to $19,700 short." */
 export function gapWords(g: GapFacts, today: string): string {
-  const by = `you are ${g.upTo ? "up to " : ""}${missing(g.by)} short.`;
+  const by = `you're ${g.upTo ? "up to " : ""}${missing(g.by)} short.`;
   if (g.n === 1) return `In ${monthWord(g.month, today)} ${by}`;
   if (g.whole && g.end) return `From ${monthWord(g.month, today)} ${by}`;
   if (g.whole) return `From ${monthWord(g.month, today)} to ${monthWord(g.last, today)} ${by}`;
@@ -234,10 +234,10 @@ export function headWords(h: MoneyHead, x: HeadFacts): { title: string; line: st
     case "empty":
       if (!x.listed) return { title: START.title, line: null };
       if (!x.paid) return { title: "Add what you earn from your clients.", line: null };
-      return { title: x.running ? "No pay is due in the next 12 months." : "Every contract on your list has ended.", line: null };
+      return { title: x.running ? "No income in the next 12 months yet." : "Every contract on your list has ended.", line: null };
     case "at-goal":
-      if (h.end) return { title: later ? `You are past your goal from ${m(later)} on.` : "You are past your goal all 12 months.", line: null };
-      return { title: later ? `You are past your goal from ${m(later)} to ${m(h.to)}.` : `You are past your goal to the end of ${m(h.to)}.`, line: gap };
+      if (h.end) return { title: later ? `You're past your goal from ${m(later)} on.` : "You're past your goal all 12 months.", line: null };
+      return { title: later ? `You're past your goal from ${m(later)} to ${m(h.to)}.` : `You're past your goal to the end of ${m(h.to)}.`, line: gap };
     case "goal-if": {
       const sign = x.deals.length > 2 ? `${countWord(x.deals.length)} deals sign` : x.deals.length ? `${list(x.deals)} ${x.deals.length === 1 ? "signs" : "sign"}` : "";
       // Month to month there is nothing to renew: they keep paying.
@@ -247,7 +247,7 @@ export function headWords(h: MoneyHead, x: HeadFacts): { title: string; line: st
     }
     case "short": {
       const by = `${h.gap.upTo ? "up to " : ""}${missing(h.gap.by)}`;
-      return { title: h.gap.month > now ? `You are ${by} short of your goal from ${m(h.gap.month)}.` : `You are ${by} short of your goal.`, line: null };
+      return { title: h.gap.month > now ? `You're ${by} short of your goal from ${m(h.gap.month)}.` : `You're ${by} short of your goal.`, line: null };
     }
     case "none-after":
       return { title: `Nothing is committed after ${m(h.month)}.`, line: !h.rolling ? null : x.only ? `${open(x.only)} is month to month.` : "Your clients are all month to month." };
@@ -263,7 +263,7 @@ export function headWords(h: MoneyHead, x: HeadFacts): { title: string; line: st
 
 export const START = {
   title: "See which month your income drops.",
-  private: "Pay you add here stays with you.",
+  private: "Prices you add here stay with you.",
   /** The three ways in, each with its one line. */
   upload: { title: "Upload your SOWs", line: "PDF or Word" },
   app: { title: "Ask Claude or ChatGPT", line: "If your SOWs are there" },
@@ -275,7 +275,7 @@ export const START = {
   shared: "Shared on Merlin",
   won: (month: string, today: string): string => `You won this in ${monthWord(month, today)}`,
 };
-export const needPayWords = (n: number): string => (n === 1 ? "1 client needs pay" : `${group(n)} clients need pay`);
+export const needPayWords = (n: number): string => (n === 1 ? "1 client needs a price" : `${group(n)} clients need a price`);
 
 /* ---------- the numbers on top ---------- */
 
@@ -293,7 +293,7 @@ export const TILE = {
   a: (monthly: number, once: number): string => (once && monthly ? `a month plus ${dollars(once)} once` : once ? "once" : "a month"),
 };
 export const ADD_PRICE = "Add a price";
-export const ADD_START = "Add a start month";
+export const ADD_START = "Add a start date";
 export const ADD_END = "Add the last day";
 /** One button: "Add a price to 1 proposal", "Add a start month to 2 proposals". */
 /** `button` null: each lacks something else. */
@@ -313,7 +313,8 @@ export const MOVE = {
   renew: (name: string, by: string, today: string): string => (by === today ? `Talk to ${said(name)} today.` : `Talk to ${said(name)} before ${dayLong(by, today)}.`),
   /** Its terms end by themselves: there is nothing to opt out of, only a day to renew by. */
   ends: (name: string, until: string, today: string): string => (until === today ? `Ask ${said(name)} to renew today.` : `Ask ${said(name)} to renew before ${dayLong(until, today)}.`),
-  committedTo: (day: string, today: string): string => `Committed to ${dayLong(day, today)}`,
+  /** `ends`: that day is the last of the contract. Else it is only how far the pay is certain, as with notice from month to month. */
+  committedTo: (day: string, today: string, ends: boolean): string => `${ends ? "Contract ends" : "Committed through"} ${dayLong(day, today)}`,
   endedOn: (day: string, today: string): string => `Ended ${dayShort(day, today)}`,
   project: (name: string): string => (name === LOCKED ? "Turn this project into a retainer." : `Turn the ${said(name)} project into a retainer.`),
   nextProject: (name: string): string => `Offer ${said(name)} a new project.`,
@@ -323,7 +324,7 @@ export const MOVE = {
   movedMany: (n: number, month: string, today: string): string => `${many(n, "deal")} moved to ${monthWord(month, today)}.`,
   together: (monthly: number, once: number): string | null => {
     const sum = [monthly ? `${dollars(monthly)} a month` : "", once ? `${dollars(once)} once` : ""].filter(Boolean).join(" and ");
-    return sum ? `Together they are ${sum}.` : null;
+    return sum ? `Together they're worth ${sum}.` : null;
   },
   notSigned: (month: string, today: string): string => `Not signed in ${monthWord(month, today)}`,
   notSignedYet: "Not signed yet",
@@ -348,8 +349,8 @@ export const MOVE = {
     if (name === LOCKED) return pay ? `Is the ${pay} deal${which} still real?` : "Is this deal still real?";
     return `Is the ${pay ? `${pay} ` : ""}${said(name)} deal${which} still real?`;
   },
-  outOf: (cents: number): string => `${dollars(cents)} is not counted until you answer.`,
-  back: (name: string, month: string | null, today: string): string => `Is work back on at ${said(name)}${month ? ` in ${monthWord(month, today)}` : ""}?`,
+  outOf: (cents: number): string => `${dollars(cents)} doesn't count until you answer.`,
+  back: (name: string, month: string | null, today: string): string => `Did work start again at ${said(name)}${month ? ` in ${monthWord(month, today)}` : ""}?`,
   /** One agreement of theirs ended, and they are still paying another. */
   stillPays: { title: (name: string, pays: string): string => `Does ${said(name)} still pay ${pays}?`, yes: "Yes, they do", no: "No, that ended" },
   /** Won on the Pipeline page: counted already, and said so. A client they had before signed new terms. */
@@ -374,25 +375,25 @@ export const MOVE = {
   },
   /** They said yes, and nothing is signed. */
   didSign: (name: string, pay?: string, month?: string): string => `Did ${said(name)} sign${pay ? ` for ${pay}` : ""}${month ? ` from ${month}` : ""}?`,
-  onPause: (to: string | null, today: string): string => (to ? `On pause to ${monthWord(to, today)}` : "On pause"),
+  onPause: (to: string | null, today: string): string => (to ? `Paused through ${monthWord(to, today)}` : "Paused"),
 };
 /** The buttons under them, 2 to 4 words. */
 export const BUTTON = {
   ask: (months: number): string => `Ask for ${monthsWord(months)}`,
-  plan: "Plan renewal",
+  plan: "Plan the renewal",
   retainer: "Draft retainer",
   nextProject: "Offer a project",
   pickDay: "Pick a day",
   signed: "They signed",
   followUp: "Follow up",
-  month: "Change month",
+  month: "Change start date",
   lost: "Deal is lost",
   stillReal: "Still real",
   oneByOne: "Go one by one",
   keep: (month: string, today: string): string => `Keep in ${monthWord(month, today)}`,
-  backOn: "Yes, back on",
+  backOn: "Yes, it did",
   notYet: "Not yet",
-  addPay: "Add pay",
+  addPay: "Add price",
   goal: "Set a goal",
   changeGoal: "Change goal",
   find: "Find a client",
@@ -409,26 +410,26 @@ export const BUTTON = {
   addEnd: ADD_END,
 };
 /** What three cards leave out. `month`: when the last of them could be gone, if leaving is what they are all about. */
-export const moreWords = (n: number, month: string | null, today: string): string => (month ? `${group(n)} more can opt out by ${monthWord(month, today)}.` : `${group(n)} more ${n === 1 ? "needs" : "need"} a look.`);
+export const moreWords = (n: number, month: string | null, today: string): string => (month ? `${group(n)} more can opt out by ${monthWord(month, today)}.` : `${group(n)} more to check.`);
 
 /* ---------- one client ---------- */
 
 export const CLIENT = {
   /** Under the name on Money. */
-  committedTo: (day: string, today: string): string => `Committed to ${dayShort(day, today)}`,
+  committedTo: (day: string, today: string, ends: boolean): string => `${ends ? "Contract ends" : "Committed through"} ${dayShort(day, today)}`,
   monthly: "Month to month",
   starts: (day: string, today: string): string => `Starts ${dayShort(day, today)}`,
   lastDay: (day: string, today: string): string => `Last day ${dayGoneShort(day, today)}`,
   ended: (day: string, today: string): string => `Ended ${dayGoneShort(day, today)}`,
   project: (day: string, today: string): string => (day < today ? `Project ended ${dayGoneShort(day, today)}` : `Project ends ${dayShort(day, today)}`),
-  noPay: "No pay added yet",
+  noPay: "No price yet",
   unsigned: "Said yes",
   /** What a new agreement by the month would take the place of. */
   replaces: (pays: string): string => `Replaces ${pays}`,
   /** On "They renewed", when they pay for more than one thing: the renewal is about the main one. */
-  goesOn: (pays: string): string => `Their ${pays} for the other work goes on.`,
+  goesOn: (pays: string): string => `They still pay ${pays} for the other work.`,
   /** The line of someone who pays by the month or the hour inside a locked time. */
-  lockedTo: (day: string, today: string): string => `Locked in to ${dayShort(day, today)}`,
+  lockedTo: (day: string, today: string): string => `Contract ends ${dayShort(day, today)}`,
   /** Under the name on the client's own page. */
   sub: {
     monthly: (pays: string): string => pays,
@@ -448,7 +449,7 @@ export const CLIENT = {
     how === "left" ? `${open(name)} has left.` : how === "project" ? (name === LOCKED ? "This project is done." : `The ${said(name)} project is done.`) : name === LOCKED ? "This contract has ended." : `${apostrophe(open(name))} contract has ended.`,
   addPay: (name: string): string => `Add what you earn from ${said(name)}.`,
   /** How they pay, in the computer's table. */
-  type: { share: "Commission", retainer: "Retainer", monthly: "Monthly", project: "Project", hourly: "Hourly", none: "No pay yet" },
+  type: { share: "Commission", retainer: "Retainer", monthly: "Monthly", project: "Project", hourly: "Hourly", none: "No price yet" },
   per: { once: "one time", hour: "an hour", day: "a day" },
   once: (cents: number): string => `${dollars(cents)} once`,
   /** "$250 an hour for about 25 hours a month", "$250 an hour for up to 40 hours in all". Hours nobody knows yet are left out. */
@@ -457,21 +458,21 @@ export const CLIENT = {
     return `${rate(cents)} ${t.hoursPer === "day" ? "a day" : "an hour"}${n === undefined ? "" : ` for ${t.hoursAre ? "" : "about "}${hoursOf(t, n)}`}`;
   },
   facts: {
-    committedTo: "Committed to",
+    committedTo: "Committed through",
     optOut: "Last day to opt out",
     thenMonthly: "Then month to month",
     renews: (months: number): string => `Renews for ${monthsWord(months)}`,
-    ends: "Ends",
+    ends: "Contract ends",
     projectEnds: "Project ends",
     lastDay: "Last day",
     starts: "Starts",
-    paused: "On pause",
+    paused: "Paused",
     early: "Can leave early",
     newPrice: (month: string, today: string): string => `New price in ${monthWord(month, today)}`,
     hours: "Usual hours",
     days: "Usual days",
-    minHours: "Fewest hours",
-    most: "Most hours",
+    minHours: "Minimum hours",
+    most: "Maximum hours",
     nextPay: "Next payment",
     first: "First payment",
     cut: "Can cut the hours",
@@ -484,14 +485,14 @@ export const CLIENT = {
   toldBy: (day: string, today: string): string => `They told you by ${dayLong(day, today)}`,
   toldToday: "They tell you today",
   onFile: "On file now",
-  paused: (from: string, to: string | null, today: string): string => (to ? `On pause ${span(from, to, today)}` : `On pause from ${monthWord(from, today)}`),
+  paused: (from: string, to: string | null, today: string): string => (to ? `Paused ${span(from, to, today)}` : `Paused from ${monthWord(from, today)}`),
   pausedValue: (from: string, to: string | null, today: string): string => (to ? (from === to ? monthWord(from, today) : `${monthWord(from, today)} to ${monthWord(to, today)}`) : `From ${monthWord(from, today)}`),
 };
 
 /* ---------- a row of the twelve months ---------- */
 
 export const ROW = {
-  committedTo: (day: string, today: string): string => `Committed to ${dayShort(day, today)}`,
+  committedTo: (day: string, today: string, ends: boolean): string => `${ends ? "Contract ends" : "Committed through"} ${dayShort(day, today)}`,
   committed: "Committed",
   optOut: (day: string, today: string): string => `Can opt out until ${dayShort(day, today)}`,
   cut: (day: string, today: string): string => `Can cut hours until ${dayShort(day, today)}`,
@@ -533,7 +534,7 @@ export const GOAL = {
 };
 /** The card about the goal: "You are $7,500 short of your goal from August." */
 export function goalCard(g: GapFacts, today: string): string {
-  const by = `You are ${g.upTo ? "up to " : ""}${missing(g.by)} short of your goal`;
+  const by = `You're ${g.upTo ? "up to " : ""}${missing(g.by)} short of your goal`;
   if (g.n === 1) return `${by} in ${monthWord(g.month, today)}.`;
   if (g.whole && g.end) return `${by} from ${monthWord(g.month, today)}.`;
   return g.whole ? `${by} from ${monthWord(g.month, today)} to ${monthWord(g.last, today)}.` : `${by} in ${group(g.n)} of 12 months.`;
@@ -595,11 +596,11 @@ export const FORM: Record<TermField, string> = {
   kind: "How they pay",
   amount: "Earned monthly",
   hours: "Hours in a usual month",
-  minHours: "Fewest hours they pay for",
+  minHours: "Minimum hours they pay for",
   every: "Billed",
   start: "Start date",
-  until: "Locked in until",
-  months: "How long",
+  until: "Contract ends",
+  months: "Contract length",
   then: "After that",
   renewMonths: "Renews for",
   notice: "Notice to opt out",
@@ -644,19 +645,19 @@ export const ASK = {
   who: "Who is the client?",
   pays: (name: string): string => `How does ${said(name)} pay you?`,
   amount: (kind: PayKind, every?: number): string =>
-    kind === "project" ? "What is the whole project worth?" : kind === "hourly" ? "What does an hour cost?" : !every || every === 1 ? "How much each month?" : every === 3 ? "How much each quarter?" : every === 12 ? "How much each year?" : `How much every ${every} months?`,
+    kind === "project" ? "What is the whole project worth?" : kind === "hourly" ? "What do you charge an hour?" : !every || every === 1 ? "How much each month?" : every === 3 ? "How much each quarter?" : every === 12 ? "How much each year?" : `How much every ${every} months?`,
   every: "How often do they pay?",
-  day: "What does a day cost?",
+  day: "What do you charge a day?",
   days: "How many days a month?",
-  start: "When does work start?",
-  began: "When did work start?",
-  until: "Locked in until when?",
-  long: "How long?",
-  runs: "For how long?",
+  start: "Start date",
+  began: "Start date",
+  until: "When does the contract end?",
+  long: "How long is the contract?",
+  runs: "How long is the contract?",
   early: (short: string, until: string, today: string): string => `Can ${short} leave before ${dayLong(until, today)}?`,
   earlyNotice: "How much notice?",
   notice: "How much notice to opt out?",
-  after: (until: string, today: string): string => `What happens after ${dayLong(until, today)}?`,
+  after: "What happens after that?",
   renews: "Renews for how long?",
   next: "When does the next month start?",
   steps: "+ Price changes later",
@@ -670,7 +671,7 @@ export const ASK = {
   onlyShare: "What do they pay you?",
   about: "About how much a month?",
   more: "+ Anything else agreed",
-  how: "A month of pay counts in the month its billing cycle starts.",
+  how: "Each payment counts in the month its billing cycle starts.",
   weekHours: "Hours in a usual week",
   jobHours: "Hours for the whole job",
   optOut: "Which day is the last to opt out?",
@@ -684,17 +685,17 @@ export const ASK = {
   note: "Anything else to remember?",
   want: "What do you want next?",
   hours: "Hours in a usual month",
-  minHours: "Fewest hours they pay for",
+  minHours: "Minimum hours they pay for",
   replaces: "Does this replace the first one?",
-  second: "+ Add another agreement",
+  second: "+ Add another contract",
   /** "Something changed". */
   changed: (name: string): string => `What changed with ${said(name)}?`,
   lastDay: (name: string): string => `When is ${own(name)} last day?`,
   renewed: (name: string): string => `How long did ${said(name)} renew for?`,
   newPrice: (name: string): string => `What is ${own(name)} new price?`,
   newPriceFrom: "From which month?",
-  pause: (name: string): string => `When is ${said(name)} on pause?`,
-  back: "When is work back on?",
+  pause: (name: string): string => `When is ${said(name)} paused?`,
+  back: "When does work start again?",
   bestNow: "Best case now",
   bestAfter: "After they leave",
   saveLastDay: "Save last day",
@@ -730,16 +731,10 @@ export const PICK = {
     { v: 6, t: "Every 6 months" },
     { v: 12, t: "Every year" },
   ],
-  long: [
-    { v: 3, t: "3 months" },
-    { v: 6, t: "6 months" },
-    { v: 12, t: "12 months" },
-    { v: null, t: "Ongoing" },
-  ],
   after: [
     { v: "monthly", t: "Month to month" },
-    { v: "renews", t: "Renews" },
-    { v: "ends", t: "Ends" },
+    { v: "renews", t: "It renews" },
+    { v: "ends", t: "It ends" },
   ],
   renews: [
     { v: 3, t: "3 months" },
@@ -796,10 +791,10 @@ export const PICK = {
     { v: "nothing", t: "Nothing" },
   ],
   changed: [
-    { v: "leaving", t: "They are leaving" },
+    { v: "leaving", t: "They're leaving" },
     { v: "renewed", t: "They renewed" },
     { v: "price", t: "New price" },
-    { v: "pause", t: "On pause" },
+    { v: "pause", t: "Paused" },
   ],
   signed: [
     { v: true, t: "Yes" },
@@ -819,7 +814,7 @@ export const PICK = {
 export const PLAN: Record<PlanChoice, string> = { same: "Same terms", raise: "Raise your rate", hours: "Add hours" };
 /** "6 more months", "10% more", "10 more a month". */
 export const planLine = (choice: PlanChoice, n: number): string => (choice === "same" ? `${group(n)} more ${n === 1 ? "month" : "months"}` : choice === "raise" ? `${num(n)}% more` : `${num(n)} more a month`);
-export const PLAN_FACTS = { started: "You started at", now: "Now", /** Of several agreements, the one this is about. */ one: "This agreement now", yes: "If they say yes" };
+export const PLAN_FACTS = { started: "You started at", now: "Now", /** Of several agreements, the one this is about. */ one: "This contract now", yes: "If they say yes" };
 /** After a project: one offer, at a price the member types. */
 export const OFFER = {
   title: "What will you offer?",
@@ -882,20 +877,20 @@ export const SAY = {
   dealWon: (say: string): string => `${say} The deal is marked won.`,
   addedMany: (n: number): string => `${many(n, "client")} added.`,
   had: (name: string): string => `${open(name)} is on your list already.`,
-  hadAll: "They are all on your list already.",
+  hadAll: "They're all on your list already.",
   hadProject: "That project is on the list already.",
   past: (name: string): string => `${open(name)} is in your past clients.`,
-  removed: (name: string): string => `${open(name)} is off your list.`,
-  dropped: "Agreement removed.",
+  removed: (name: string): string => `${open(name)} removed.`,
+  dropped: "Contract removed.",
   leaving: (name: string, day: string, today: string): string => `${apostrophe(open(name))} last day ${day < today ? "was" : "is"} ${dayLong(day, today)}.`,
   staying: (name: string): string => `${open(name)} is staying.`,
   ended: (name: string, day: string, today: string): string => `${open(name)} ended ${dayLong(day, today)}.`,
   /** One agreement beside work that goes on: "Dunmere Freight's $9,000 a month ended June 30." */
   endedPay: (name: string, pays: string, day: string, today: string): string => `${apostrophe(open(name))} ${pays} ended ${dayLong(day, today)}.`,
-  renewed: (name: string, to: string | null, today: string, pays?: string | null): string => `${open(name)} is ${to ? `locked in to ${dayLong(to, today)}` : "month to month"}${pays ? ` at ${pays}` : ""}.`,
+  renewed: (name: string, to: string | null, today: string, pays?: string | null): string => `${open(name)} ${to ? `renewed through ${dayLong(to, today)}` : "is month to month"}${pays ? ` at ${pays}` : ""}.`,
   newPrice: (name: string, pays: string, month: string, today: string): string => `${open(name)} pays ${pays} from ${monthWord(month, today)}.`,
-  paused: (name: string, from: string, to: string | null, today: string): string => `${open(name)} is on pause ${to && from === to ? "in" : "from"} ${monthWord(from, today)}${to && from !== to ? ` to ${monthWord(to, today)}` : ""}.`,
-  backOn: (name: string): string => `Work is back on at ${said(name)}.`,
+  paused: (name: string, from: string, to: string | null, today: string): string => `${open(name)} is paused ${to && from === to ? "in" : "from"} ${monthWord(from, today)}${to && from !== to ? ` to ${monthWord(to, today)}` : ""}.`,
+  backOn: (name: string): string => `Work started again at ${said(name)}.`,
   goal: (cents: number): string => `Your goal is ${dollars(cents)} a month.`,
   goalOff: "Your goal is cleared.",
   payer: (name: string): string => `${open(name)} is added.`,
@@ -911,8 +906,8 @@ export const SAY = {
   real: (name: string): string => `${open(name)} counts again.`,
   extra: (name: string): string => `${open(name)} pays both.`,
   instead: (name: string): string => `${apostrophe(open(name))} new terms replace the old.`,
-  hidden: (name: string): string => `${open(name)} is out of Money's numbers.`,
-  shown: (name: string): string => `${open(name)} is back in Money's numbers.`,
+  hidden: (name: string): string => `${open(name)} no longer counts in Money.`,
+  shown: (name: string): string => `${open(name)} counts in Money again.`,
   undone: "Undone.",
   plan: "Nothing is sent until you send it.",
 };
@@ -926,7 +921,7 @@ export const NO = {
   /** An hour's or a day's price typed where they pay by the month, the quarter or the year. */
   each: (name: string | null, every: number): string => `Type ${name ? `what ${said(name)} pays` : "the amount"} ${everyWord(every)}, like ${dollars(850_000 * every)}.`,
   project: "Type what the whole project pays, like $15,000.",
-  hour: "Type what an hour costs, like $250.",
+  hour: "Add your hourly rate, like $250.",
   oneAmount: "Type one amount, like $8,500.",
   /** "9,5": $9.50 or $9,500. */
   comma: "Type the amount in full, like $9,500.",
@@ -965,15 +960,15 @@ export const NO = {
   want: "Pick what you want next.",
   steps: "Pick a month for each new price.",
   shareLong: `Type it in ${MONEY_LIMITS.share} letters or fewer.`,
-  stepsMany: `Merlin keeps up to ${MONEY_LIMITS.steps} price changes for one agreement.`,
+  stepsMany: `Merlin keeps up to ${MONEY_LIMITS.steps} price changes for one contract.`,
   stepsKind: "A project has one price.",
-  starts: "Pick the month work starts.",
+  starts: "Pick a start date.",
   pauses: `Merlin keeps up to ${MONEY_LIMITS.pauses} pauses for one client.`,
-  terms: `Merlin keeps up to ${MONEY_LIMITS.terms} agreements for one client.`,
-  agreements: `Merlin keeps up to ${group(MONEY_LIMITS.agreements)} agreements. Remove one to add another.`,
+  terms: `Merlin keeps up to ${MONEY_LIMITS.terms} contracts for one client.`,
+  agreements: `Merlin keeps up to ${group(MONEY_LIMITS.agreements)} contracts. Remove one to add another.`,
   clients: `Merlin keeps up to ${MONEY_LIMITS.clients} clients. Remove one to add another.`,
   client: "That client isn't on your list anymore.",
-  term: "That agreement isn't on file anymore.",
+  term: "That contract isn't there anymore.",
   suggestion: "That suggestion is gone. Type the client's name.",
   deal: "That deal isn't open anymore.",
   signedAlready: (name: string): string => `${open(name)} signed already. Move the deal in Pipeline to change that.`,
@@ -986,13 +981,13 @@ export const NO = {
   practice: "A test member can only name a company already on Merlin.",
   company: "Merlin couldn't add that company. Check its name, then try again.",
   priceFrom: "Pick the month the new price starts.",
-  priceProject: "A project has one price. Change it on the agreement.",
+  priceProject: "A project has one price. Change it on the contract.",
   pause: "Pick the month the pause starts.",
   pauseTo: (from: string, today: string): string => `Pick ${monthWord(from, today)} or a later month.`,
   goal: "Type your goal for a month, like $20,000.",
   before: "Type an amount, like $40,000.",
   earned: "Type an amount, like $6,000.",
-  earnedAhead: "That month has not started yet.",
+  earnedAhead: "That month hasn't started yet.",
   payer: "That row is not there anymore.",
   heard: "That suggestion is not there anymore.",
   goalStep: "Pick a later month for the raise.",

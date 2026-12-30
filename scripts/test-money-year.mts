@@ -195,7 +195,7 @@ at("FORGET", START, "sets up: Juniper $6,500 month to month, 30 days; Millbrook 
 });
 at("FORGET", "2027-08-02", "says it at last: Juniper's last day was April 30", async () => ok({ op: "leaving", client: await cid("Juniper", "FORGET"), day: "2027-04-30" }, "FORGET"));
 at("FORGET", "2027-08-09", "no, it was May 15", async () => ok({ op: "leaving", client: await cid("Juniper", "FORGET"), day: "2027-05-15" }, "FORGET"));
-at("FORGET", "2027-10-04", "Juniper is back after all: 'They are staying'", async () => tap({ op: "leaving", client: await cid("Juniper", "FORGET"), day: null }, "FORGET"));
+at("FORGET", "2027-10-04", "Juniper is back after all: 'They're staying'", async () => tap({ op: "leaving", client: await cid("Juniper", "FORGET"), day: null }, "FORGET"));
 
 /* 7. proposals that keep slipping */
 at("SLIP", START, "Harborline pays $8,500 (to Mar 31, then month to month, 30 days). Three proposals: Larkfield $12,000 Feb 6 months; Alderbrook $9,000 Mar 12 months; Birchwell $20,000 once in March; and Harborline: $3,000 more a month from April", async () => {

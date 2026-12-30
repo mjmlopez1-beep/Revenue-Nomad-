@@ -143,7 +143,7 @@ export function HoldPage({ r, back, onBack }: Ask & { r: PipelineRec }) {
     if (await run({ type: "pipeline.lose", id: r.id, from: r.stage, ...(live ? { stage: "notnow" } : {}), backOn: at })) live ? h.shut() : h.step();
   };
   return (
-    <Page back={back} onBack={onBack} title={`When do you check back with ${nameOf(r)}?`}>
+    <Page back={back} onBack={onBack} title={`When should you check back with ${nameOf(r)}?`}>
       <Days label="When to check back" choices={days} {...v} put={put} from={plusDays(today, 1)} today={today} />
       <Say>{err}</Say>
       <Big busy={busy} onClick={() => void save()}>
@@ -177,7 +177,7 @@ export function RemindPage({ r, back, onBack }: Ask & { r: PipelineRec }) {
         }}
       >
         <Days label="When to be reminded" choices={days} on={v.on} day={v.day} put={put} from={today} today={today} />
-        <input className="pn-in" aria-label="What to do that day" value={text} maxLength={REMIND_CHARS} placeholder={`What to do, like call ${who ?? nameOf(r)}`} onChange={(e) => put({ text: e.target.value })} />
+        <input className="pn-in" aria-label="What do you need to do?" value={text} maxLength={REMIND_CHARS} placeholder={`What to do, like call ${who ?? nameOf(r)}`} onChange={(e) => put({ text: e.target.value })} />
         <AtMost value={text} max={REMIND_CHARS} />
         <Dock>
           <Say>{err}</Say>
@@ -188,7 +188,7 @@ export function RemindPage({ r, back, onBack }: Ask & { r: PipelineRec }) {
       </form>
       {r.remind && (
         <Big soft busy={busy} onClick={() => void run({ type: "pipeline.remind", id: r.id, day: null }).then((ok) => ok && h.step())}>
-          Take off the reminder
+          Remove the reminder
         </Big>
       )}
     </Page>
@@ -255,7 +255,7 @@ export function MeetPage({ r, next, back, onBack }: Ask & { r: PipelineRec; next
       ) : (
         r.meet && (
           <Big soft busy={busy} onClick={() => void run({ type: "pipeline.meet", id: r.id, day: null }).then((ok) => ok && h.step())}>
-            Take off the call
+            Remove the call
           </Big>
         )
       )}
@@ -292,7 +292,7 @@ export function PersonPage({ r, who, back, onBack }: Ask & { r: PipelineRec; who
           <input className="pn-in" autoComplete="off" value={role} maxLength={80} placeholder="COO" onChange={(e) => put({ role: e.target.value })} />
         </label>
         <ul className="pn-ticks">
-          <TickRow name={`${first || "This person"} decides`} line="They say yes or no to you." on={decides} onTap={() => put({ decides: !decides })} />
+          <TickRow name={`${first || "This person"} decides`} line="They'll tell you yes or no." on={decides} onTap={() => put({ decides: !decides })} />
         </ul>
         <Dock>
           <Say>{err}</Say>
@@ -307,7 +307,7 @@ export function PersonPage({ r, who, back, onBack }: Ask & { r: PipelineRec; who
         )}
         {p && (
           <Big danger busy={busy} onClick={() => void run({ type: "pipeline.person", id: r.id, ...seen!, remove: true }).then((ok) => ok && h.step())}>
-            Take off this deal
+            Remove from this deal
           </Big>
         )}
       </form>
@@ -333,12 +333,12 @@ export function PickPage({ ids, back, onBack }: Ask & { ids?: string[] }) {
   const picked = on.filter((id) => list.some((r) => r.id === id));
   const tap = (id: string) => {
     const has = picked.includes(id);
-    if (!has && picked.length >= START_WITH) return setErr(`Pick up to ${START_WITH}. Tap one off first.`);
+    if (!has && picked.length >= START_WITH) return setErr(`Pick up to ${START_WITH}. Unselect one first.`);
     setErr(null);
     setOn(has ? picked.filter((x) => x !== id) : [...picked, id]);
   };
   return (
-    <Page back={back} onBack={onBack} title={n > 1 ? `Which ${n} will you write to first?` : "Which one will you write to first?"}>
+    <Page back={back} onBack={onBack} title={n > 1 ? `Pick ${n} to write to first` : "Who do you want to write to first?"}>
       <ul className="pn-ticks">
         {shown.map((r) => {
           const [way, line] = [h.head(r.company), boardLine(r, h.x)];
@@ -351,7 +351,7 @@ export function PickPage({ ids, back, onBack }: Ask & { ids?: string[] }) {
         </button>
       )}
       <Say>{err}</Say>
-      <Big onClick={() => (picked.length ? h.swap({ k: "pick", ids: picked }) : setErr("Tick the ones to start with."))}>{picked.length > 1 ? `Start with these ${picked.length}` : "Start with this one"}</Big>
+      <Big onClick={() => (picked.length ? h.swap({ k: "pick", ids: picked }) : setErr("Pick who to start with."))}>{picked.length > 1 ? `Start with these ${picked.length}` : "Start with this one"}</Big>
     </Page>
   );
 }
@@ -363,7 +363,7 @@ function WriteRows({ ids, back, onBack }: Ask & { ids: string[] }) {
   const left = rows.filter((r) => !out(r)).length;
   const next = rows.find((r) => !out(r));
   return (
-    <Page back={back} onBack={onBack} title={!left ? "Your first notes are out." : left === 1 ? "Write your first note." : `Write these ${left} first notes.`}>
+    <Page back={back} onBack={onBack} title={!left ? "Your first notes are sent." : left === 1 ? "Write your first note." : `Write ${left} first notes.`}>
       <section className="pn-card">
         <ul className="pn-rows is-stack">
           {rows.map((r) => {
@@ -375,7 +375,7 @@ function WriteRows({ ids, back, onBack }: Ask & { ids: string[] }) {
                     <Mark r={r} />
                     <span className="pn-row-t">
                       <b>{title(r)}</b>
-                      {out(r) && <small>{r.stage === "reach" ? "Your ask is out" : "Your note is out"}</small>}
+                      {out(r) && <small>{r.stage === "reach" ? "Request sent" : "Note sent"}</small>}
                     </span>
                   </button>
                   {!out(r) && (
@@ -410,7 +410,7 @@ export function IntrosPage({ back, onBack }: Ask) {
   const rows = [...h.view.intros].sort((a, b) => Number(open(b)) - Number(open(a)) || (open(a) ? a.askedAt.localeCompare(b.askedAt) : b.askedAt.localeCompare(a.askedAt)));
   const { shown, left, more } = useMore(rows, 10);
   return (
-    <Page back={back} onBack={onBack} title={n ? `${n.toLocaleString("en-US")} intro ${n === 1 ? "ask has" : "asks have"} no answer yet.` : "Your intros."}>
+    <Page back={back} onBack={onBack} title={n ? `${n.toLocaleString("en-US")} intro ${n === 1 ? "request has" : "requests have"} no answer yet.` : "Your intros."}>
       {shown.map((x) => (
         <IntroCard key={x.id} x={x} />
       ))}
@@ -448,7 +448,7 @@ function IntroCard({ x }: { x: IntroRec }) {
     waits && mine ? (at ? `Did ${x.who} introduce you${at}?` : `Did ${x.who} introduce you to anyone?`)
     : waits ? `${x.who} asked you for an intro${at ?? ""}.`
     : x.status === "made" ? (mine ? `${x.who} introduced you${at ?? ""}.` : `You introduced ${x.who}${at ?? ""}.`)
-    : mine ? `${x.who} said no to an intro${at ?? ""}.` : `You said no to an intro for ${x.who}.`;
+    : mine ? `${x.who} said no to an intro${at ?? ""}.` : `You passed on an intro for ${x.who}.`;
   return (
     <CardBox
       id={`intro:${x.id}`}
