@@ -283,6 +283,8 @@ const fits = (p: any): Promise<string[]> =>
     if (/\u2014/.test((root as HTMLElement).innerText)) out.push("a long dash");
     return [...new Set(out)].slice(0, 8);
   });
+/** What opens a client or a deal on its row, in Money and in Deals. The name beside it opens the company. */
+const opener = (p: any, name: string) => p.locator("tr", { hasText: name }).locator(".bi-open").first();
 /** Deals or Money. Where the first visit's example is up, or comes up late on a slow machine, it is put away first, as a member would. */
 const half = async (p: any, k: "deals" | "money") => {
   const no = p.getByRole("button", { name: "Not now" });
@@ -386,7 +388,7 @@ try {
 
   await walk("phone", "bi", 390, async (p) => {
     await half(p, "money");
-    await p.locator("button.bi-who", { hasText: "Norwood" }).click();
+    await opener(p, "Norwood").click();
     is("a phone opens a client as a page of its own", await words(p, ".bi-side h2"), "Norwood can opt out until January 15.");
     is("the client's page fits", await fits(p), []);
     await p.getByRole("button", { name: /Money$/ }).first().click();
@@ -396,7 +398,7 @@ try {
   });
   await walk("terms and back", "bi", 1440, async (p) => {
     await half(p, "money");
-    await p.locator("button.bi-who", { hasText: "Norwood" }).click();
+    await opener(p, "Norwood").click();
     await p.locator(".bi-side .bi-kv .bi-lk").first().click();
     await p.waitForTimeout(400);
     await p.goBack();
@@ -416,7 +418,7 @@ try {
     await p.getByRole("button", { name: "Close" }).click();
     await p.locator('[data-month="2027-08"]').click();
     check("a short month says by how much", /Gap to goal \$7,500/.test(await words(p, ".bi-side")));
-    await p.locator("button.bi-who", { hasText: "Norwood" }).click();
+    await opener(p, "Norwood").click();
     is("a client opens beside the chart", await words(p, ".bi-side h2"), "Norwood can opt out until January 15.");
     check("every term has its Change", (await p.locator(".bi-side .bi-kv .bi-lk").count()) >= 5);
     await p.locator(".bi-side").getByRole("button", { name: "They renewed" }).click();
@@ -556,26 +558,21 @@ try {
     await p.locator(".bi-tabs nav button", { hasText: "Open 12" }).waitFor();
     check("Reopen puts it back with the open ones", true);
     await p.locator('.bi-tabs [data-half="open"]').click();
-    /** Every logo and name opens its record (owner, Dec 29, 2026); a tap elsewhere on the row selects it. */
+    /** Where a deal stands opens the deal, and its name its company (owner, Dec 30, 2026; scripts/test-money-names.mts). A tap elsewhere on the row selects it. */
     const opens = async (what: string, name: string) => {
-      await p.locator("button.bi-who", { hasText: name }).first().click();
+      await opener(p, name).click();
       await p.waitForSelector(".pn-dh");
-      check(`${what}: a name opens that deal`, (await words(p, ".pn-dh")).includes(name), await words(p, ".pn-dh"));
+      check(`${what}: where it stands opens that deal`, (await words(p, ".pn-dh")).includes(name), await words(p, ".pn-dh"));
       await p.keyboard.press("Escape");
       await p.locator(".pn-dh").waitFor({ state: "hidden" });
       await p.waitForTimeout(300);
     };
     await opens("Open", "Harborline");
     check("...and is the row that is on when it closes", (await words(p, ".bi-side")).includes("Harborline"), await words(p, ".bi-side"));
-    await p.locator('.bi-side button.bi-name').click();
-    await p.waitForSelector(".pn-dh");
-    check("the name beside the table opens it too", (await words(p, ".pn-dh")).includes("Harborline"));
-    await p.keyboard.press("Escape");
-    await p.locator(".pn-dh").waitFor({ state: "hidden" });
-    await p.waitForTimeout(300);
+    check("the name beside the table is its company's", (await p.locator(".bi-side button.bi-name[data-co]").count()) === 1);
     for (const k of ["won", "lost", "quiet"]) {
       await p.locator(`.bi-tabs [data-half="${k}"]`).click();
-      const name = (await p.locator("button.bi-who").first().innerText()).trim().split("\n").pop()!;
+      const name = (await p.locator("tr:has(.bi-open) .bi-who").first().innerText()).trim().split("\n").pop()!;
       await opens(k, name);
     }
     await p.locator('.bi-tabs [data-half="open"]').click();
@@ -643,7 +640,7 @@ try {
     await p.waitForTimeout(700);
     is("...and so does a length after it", await long.inputValue(), "6");
     await p.getByRole("button", { name: "Skip" }).click();
-    await p.locator("button.bi-who", { hasText: "Kestrel" }).click();
+    await opener(p, "Kestrel").click();
     check("a price typed there is the deal's own", (await words(p, ".bi-side")).includes("$10,000"));
   });
   /* ---- the chart, and what stands on it ---- */
@@ -655,15 +652,15 @@ try {
     is("the mark", [await words(p, ".bi-mark button"), await words(p, ".bi-mark small")], ["Add $15,000/mo to proposal pipeline", "Assumes half your proposals sign."]);
     const t = (await p.locator(".bi-chart").textContent()) ?? "";
     check("a line for each client and the proposal, and the two sums under them", ["Coppervale", "Norwood", "Pinecrest", "$2,500 if they renew", "$1,500 month to month", "$11,000 a month", "$6,000 a month", "$3,000 if they sign"].every((x) => t.includes(x)), t);
-    await p.locator('.bi-rowname[data-of]', { hasText: "Larkfield" }).click();
+    await opener(p, "Larkfield").click();
     await p.waitForSelector(".pn-dh");
-    check("the proposal's name in the chart opens its deal", (await words(p, ".pn-dh")).includes("Larkfield"), await words(p, ".pn-dh"));
+    check("a proposal's row opens its deal", (await words(p, ".pn-dh")).includes("Larkfield"), await words(p, ".pn-dh"));
     await p.keyboard.press("Escape");
     await p.locator(".pn-dh").waitFor({ state: "hidden" });
     await half(p, "money");
-    await p.locator('.bi-rowname[data-of]', { hasText: "Coppervale" }).click();
+    await opener(p, "Coppervale").click();
     await p.locator(".bi-kv dt:text-is('Start date')").waitFor();
-    check("...and a client's name their own page", (await words(p, "h1, h2")).length > 0);
+    check("...and a client's row their own page", (await words(p, "h1, h2")).length > 0);
     await p.goto(`${app.base}/?p=pipeline`, { waitUntil: "domcontentloaded" });
     await p.waitForSelector(".pn [data-tab-h], .bi-page h1", { state: "attached" });
     await half(p, "money");
