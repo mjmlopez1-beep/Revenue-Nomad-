@@ -11,6 +11,8 @@
 import { tableInternals as T, type Seed, type State } from "../table";
 import type { EvidenceCase } from "../evidence/types";
 import { casesOn } from "./flag";
+import { siteKey } from "../tableFields";
+import { companyKey } from "../scan/clean";
 
 const DAY = 86_400_000;
 
@@ -36,9 +38,20 @@ export function sweepNamed(s: State, members: readonly string[], nowMs: number):
   }
 }
 
-type Case = Pick<EvidenceCase, "status" | "review" | "clientNamed" | "clientName" | "clientSite" | "companyId" | "seatId" | "drive" | "made">;
+type Case = Pick<EvidenceCase, "id" | "status" | "review" | "clientNamed" | "clientName" | "clientSite" | "companyId" | "seatId" | "drive">;
 /** The client as it may be told: typed, on a finished case that names it. */
 const toldOf = (c: Case | null | undefined): string | null => (c && c.status === "ready" && !c.review && c.clientNamed && !c.companyId && !c.seatId && !c.drive && c.clientName?.trim() ? `${c.clientName}|${c.clientSite ?? ""}` : null);
+
+/**
+ * Whether a client is one this member's case studies keep hidden, by its name or its website: Merlin never adds it, wherever else
+ * they type it (the Privacy Policy). `but`: the case being saved now, which says for itself.
+ */
+export function hiddenInCases(s: Pick<State, "evidence">, memberId: string, but?: string): (name: string, site?: string | null) => boolean {
+  const kept = (s.evidence?.[memberId] ?? []).filter((c) => c.id !== but && !c.clientNamed);
+  const names = new Set(kept.flatMap((c) => ((k) => (k ? [k] : []))(companyKey(c.clientName ?? ""))));
+  const sites = new Set(kept.flatMap((c) => ((k) => (k ? [k] : []))(siteKey(c.clientSite))));
+  return (name, site) => names.has(companyKey(name)) || ((k) => !!k && sites.has(k))(siteKey(site));
+}
 
 /** Before a save that may name one: the companies' websites and names, worked out in steps. */
 export const readyToName = async (): Promise<void> => (casesOn() ? T.warmSiteNames() : undefined);
@@ -46,12 +59,7 @@ export const readyToName = async (): Promise<void> => (casesOn() ? T.warmSiteNam
 /** `was`: the case before this save. Absent: a new one. */
 export function nameTyped(seed: Seed, s: State, memberId: string, was: Case | null | undefined, c: Case, nowMs: number): void {
   const now = casesOn() ? toldOf(c) : null;
-  if (!now || now === toldOf(was) || !T.namesForReal(seed.members, s, memberId)) return;
-  const put = T.nameCompanies(seed, s, memberId, [{ name: c.clientName!, ...(c.clientSite ? { site: c.clientSite } : {}) }], nowMs, namedToday(s, memberId, nowMs));
-  tallyNamed(s, memberId, put.n, nowMs);
-  // Theirs to open from here on. Another client on the same case is another company.
-  if (put.made[0]) c.made = put.made[0];
-  else delete c.made;
+  if (!now || now === toldOf(was) || !T.namesForReal(seed.members, s, memberId) || hiddenInCases(s, memberId, c.id)(c.clientName!, c.clientSite)) return;
+  // Which company it is stays off the case (lib/table.ts caseCompanies works it out for its member).
+  tallyNamed(s, memberId, T.nameCompanies(seed, s, memberId, [{ name: c.clientName!, ...(c.clientSite ? { site: c.clientSite } : {}) }], nowMs, namedToday(s, memberId, nowMs)).n, nowMs);
 }
-/** Cases told before now whose client never got its company (lib/moneyStore.ts nameLost). Those a member hid, or that are not finished, are not. */
-export const untold = (cases: readonly EvidenceCase[]): EvidenceCase[] => (casesOn() ? cases.filter((c) => !c.made && !!toldOf(c)) : []);

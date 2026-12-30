@@ -7983,16 +7983,36 @@ const openedBy = (g: Graph, s: State, me: Member, companyId: string): boolean =>
  * they are the page's word, so a company there is known once the member adds their seat at it.
  */
 /**
+ * The company a client typed on their own finished case study put on Merlin (lib/cases/named.ts), so it opens for them too. Worked
+ * out each time and written nowhere: the case never holds which company it is. Only while the record is no more than what they
+ * typed: nobody's by name, the same name, no other website, and no seat or person on it.
+ */
+export function caseCompanies(s: Pick<State, "evidence" | "companies" | "values" | "engagements" | "contacts">, memberId: string): Map<string, string> {
+  const out = new Map<string, string>();
+  const told = casesOn() ? (s.evidence?.[memberId] ?? []).filter((c) => c.status === "ready" && !c.review && c.clientNamed && !c.companyId && !c.seatId && !c.drive && c.clientName?.trim()) : [];
+  if (!told.length) return out;
+  const nobodys = s.companies.filter((c) => c.by === UNNAMED_MEMBER);
+  for (const c of told) {
+    const key = keyOfCompany(withoutLinkNote(tidy(c.clientName!, COMPANY_NAME_MAX)));
+    const hit = nobodys.filter((x) => keyOfCompany(x.name) === key);
+    if (!key || hit.length !== 1) continue;
+    const id = hit[0].id;
+    const site = siteKey(s.values[fkey(id, "website")]?.value);
+    if ((site && site !== siteKey(c.clientSite)) || s.engagements.some((e) => e.companyId === id) || s.contacts.some((p) => p.companyId === id)) continue;
+    out.set(c.id, id);
+  }
+  return out;
+}
+/**
  * The companies a member won: a deal at Won in their pipeline, a proposal of theirs the client
  * signed, or a contract of theirs that was signed by everyone. A client stays theirs on every plan:
  * after a paid plan ends it does not lock again with the companies the plan opened.
  */
 export function wonCompanyIds(s: Pick<State, "pipeline" | "proposals" | "documents" | "billing" | "money" | "evidence">, memberId: string): Set<string> {
   const out = new Set<string>();
-  // A company their own tap put on Merlin, by naming a client in Money or on a case study: theirs to open, on any plan.
+  // A company their own tap put on Merlin, by naming a client in Money or changing a deal: theirs to open, on any plan.
   for (const c of s.money?.[memberId]?.clients ?? []) if (c.made) out.add(c.made);
   for (const p of s.money?.[memberId]?.payers ?? []) if (p.made) out.add(p.made);
-  for (const c of s.evidence?.[memberId] ?? []) if (c.made) out.add(c.made);
   for (const e of s.pipeline?.[memberId]?.entries ?? []) if (e.made) out.add(e.made);
   // A deal moved to Won counts only when it was won on a plan that had the company open (the trial or
   // a paid plan): on Free, Won on a locked company would open it for nothing.
@@ -8078,7 +8098,7 @@ function knownCompanies(g: Graph, s: State, idx: MemberIndex, me: Member): Set<s
     for (const e of g.engagements.values()) if (!out.has(e.companyId) && !blind.has(e.companyId) && seatHolder(s, idx, e.id, valueOf(e, s, "operator"))?.id === me.id) out.add(e.companyId);
   }
   // A client they won (pipeline Won, a signed proposal or contract) stays open after a paid plan ends.
-  for (const id of wonCompanyIds(s, me.id)) if (g.companies.has(id)) out.add(id);
+  for (const id of [...wonCompanyIds(s, me.id), ...caseCompanies(s, me.id).values()]) if (g.companies.has(id)) out.add(id);
   // A warm path opens the company (lib/paths/opens.ts says what counts), with no credit, for as long as the path is there:
   //  - [google network] someone they really know there (Calendar, Contacts, Gmail, or saved from their own Claude). RN_GOOGLE=1 only.
   //  - someone in their own file who is a person on Merlin's record there, or a fractional they are connected with who held a seat there.
@@ -8132,7 +8152,7 @@ function knowsCompany(g: Graph, s: State, idx: MemberIndex, me: Member, companyI
   if (s.companies.some((c) => c.id === companyId && c.by === me.id)) return true;
   if (s.engagements.some((e) => e.companyId === companyId && e.by === me.id)) return true;
   if (networkKnown(s, me.id).has(companyId)) return true; // [google network]
-  if (wonCompanyIds(s, me.id).has(companyId)) return true;
+  if (wonCompanyIds(s, me.id).has(companyId) || [...caseCompanies(s, me.id).values()].includes(companyId)) return true;
   // A warm path (lib/paths/opens.ts): read from the served state, which is what the member was shown.
   const seedOf = graphSeeds.get(g);
   if (seedOf && ((o) => o.files.has(companyId) || o.links.has(companyId))(warmOpensOf(seedOf, s, me))) return true;

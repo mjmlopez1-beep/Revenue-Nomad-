@@ -5,7 +5,7 @@
  */
 import { clientNames } from "./moneyStore";
 import { moneyOn } from "./pipeline";
-import { loadSeed, loadState, memberByToken, tableInternals as T } from "./table";
+import { caseCompanies, loadSeed, loadState, memberByToken, tableInternals as T } from "./table";
 
 export interface OwnName {
   name: string;
@@ -25,7 +25,8 @@ export async function ownNamesFor(token: string | null, nowMs = Date.now()): Pro
   const out: OwnName[] = moneyOn() ? clientNames(seed, s, me, nowMs).map(({ id, ...c }) => ({ ...c, client: id })) : [];
   const g = T.graph(seed, s);
   const open = (id: string | undefined) => (id && g.companies.has(id) && !T.identityHidden(g, s, T.memberIndex(seed, s), T.tracksOf(seed, s), me, id) ? { company: T.pubId(id) } : {});
+  const theirs = caseCompanies(s, me.id);
   for (const c of s.evidence?.[me.id] ?? [])
-    if (c.clientName?.trim()) out.push({ name: c.clientName.trim(), ...(c.clientSite ? { site: c.clientSite } : {}), ...open(c.companyId ?? c.made), case: c.id });
+    if (c.clientName?.trim()) out.push({ name: c.clientName.trim(), ...(c.clientSite ? { site: c.clientSite } : {}), ...open(c.companyId ?? theirs.get(c.id)), case: c.id });
   return out;
 }
