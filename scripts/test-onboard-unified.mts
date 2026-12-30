@@ -108,7 +108,7 @@ check(
 );
 check("the path and the cards under the loop never hold its lime", /\.lt-summary \.dl-under :is\(\.m-btn-primary, \.btn-pine, \.btn-volt\)/.test(src("app/post/ui3/homeLoop.css")));
 // The page's own ranking went with its cards: the day comes from the server's one list (lib/dayList.ts), Today's moves in their order.
-check("the picks come from Today's moves in the server's order, never one to skip, never padded", !/oppRank|\.sort\(/.test(home) && /mv\.picks\.flatMap/.test(src("lib/dayList.ts")) && /scored\.filter\(\(x\) => !x\.opp\.skip\)/.test(src("app/post/ui3/marketData.ts")) && !/oppRank/.test(src("app/post/ui3/marketData.ts")));
+check("the picks come from Today's moves in the server's order, never one to skip, never padded", !/oppRank|\.sort\(/.test(home) && /return \[\.\.\.mv\.picks, \.\.\.\(after \? \[[^\]]*\] : \[\]\)\]\.flatMap/.test(src("lib/dayList.ts")) && /scored\.filter\(\(x\) => !x\.opp\.skip\)/.test(src("app/post/ui3/marketData.ts")) && !/oppRank/.test(src("app/post/ui3/marketData.ts")));
 
 /* ---------- the four numbers ---------- */
 console.log("\nThe four numbers nest");

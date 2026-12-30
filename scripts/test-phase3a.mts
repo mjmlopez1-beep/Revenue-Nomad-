@@ -277,8 +277,9 @@ try {
       delete process.env.RN_LOOK_HOME;
       const me = (await v("tok-snt-p3a")).me as { look2?: { home?: boolean } };
       if (was !== undefined) process.env.RN_LOOK_HOME = was;
+      // The new Home (RN_HOME3, off here) reads the same news.
       const hook = rd("app/post/ui3/look2/homeNew.ts");
-      check("5. with Who's looking off Home, the moment waits for nothing", !me.look2?.home && /const on = !!c\.me\.look2\?\.home;/.test(hook) && /return on \? v : null;/.test(hook) && !firstWaits(null, null, first, deals));
+      check("5. with Who's looking off Home, the moment waits for nothing", !me.look2?.home && /const on = !!c\.me\.look2\?\.home \|\| \(!!c\.me\.look2 && !!c\.me\.home3\);/.test(hook) && /return on \? v : null;/.test(hook) && !firstWaits(null, null, first, deals));
       check("5. with it on, it waits for the news, and for that reply's own card alone", firstWaits(undefined, null, first, deals) && firstWaits({}, "e1", first, deals) && !firstWaits({}, null, first, deals) && !firstWaits({}, "e1", { ...first, kind: "won" }, deals) && !firstWaits({}, "e1", { ...first, company: "c2" }, deals));
     }
     check("5. its motion is one short rise and one twinkle, and none with reduced motion", /\.u3p \.h-firsts \{[^}]*animation: u3-rise \.5s ease-out both/.test(rd("app/post/ui3/pages.css")) && /u3-twinkle 1\.1s ease-out \.2s 1 both/.test(rd("app/post/ui3/pages.css")) && /\.u3p \.h-firsts, \.u3p \.h-firsts \.hfs-ic svg \{ animation: none; \}/.test(rd("app/post/ui3/pages.css")));
