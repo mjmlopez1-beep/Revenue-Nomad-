@@ -159,6 +159,7 @@ import { trialSummary, valueCounts, valueLines } from "./billing/emails";
 import { afterTrialLane, trialNumbers } from "./afterTrial";
 import { CRYSTAL_USED_LINE, FEATURE_NAME, YOUR_FEATURE, radarPrefs, radarStats, type RadarEmail, type RadarState, type RadarStats } from "./radar/types";
 import { countTransitions, isStage, type SeatPoint } from "./radar/predict";
+import { slackMarksLine } from "./radar/markedLine";
 import { applyOut, outMessage, type OutOp, type OutReason } from "./radar/out";
 import { cleanTune, tunedCount, type RadarTune } from "./radar/tune";
 import { ABOUT_BY, ABOUT_SOURCE, REFRESH_DAYS as ABOUT_REFRESH_DAYS, RETRY_DAYS as ABOUT_RETRY_DAYS, ABOUT_DAILY_LIMIT, SITE_SELL_FIELDS, aboutEnabled, aboutProgress, sellsEnabled, type AboutOutcome, type AboutRunSummary, type AboutState, type AboutStatus, type AboutTarget, type SellFacts } from "./about/types";
@@ -2279,6 +2280,11 @@ async function loadServed(): Promise<State> {
         console.log(keptRunsLine(s));
       } catch {
         console.log("workflow runs kept: not counted");
+      }
+      try {
+        console.log(slackMarksLine(s));
+      } catch {
+        console.log("Crystal Ball in Slack on Free: not counted");
       }
     }
     // The test records the owner's audit found (DATA-5), removed once (lib/testCleanup.ts). Nothing of them here: marked, and never looked for again.
