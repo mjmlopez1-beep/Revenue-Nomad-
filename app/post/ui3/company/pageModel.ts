@@ -11,6 +11,7 @@
  *   sectionFor     where an old tab, anchor or focus lands on the one scroll
  */
 import type { CompanyRecord } from "@/lib/company/record";
+import { dayAt } from "@/lib/localDay";
 import { agoWords, firstName } from "@/lib/company/record";
 import type { DayNode, DayWay } from "@/lib/dayTypes";
 import { metFirst, wayLine, youKnowFirst } from "@/lib/paths/ties";
@@ -88,7 +89,7 @@ export function topOf(x: { name: string | null; locked: boolean; /** Nothing is 
   if (status.key === "none") return { tab: "Not a target yet", head: `Add ${who} to your targets.`, act: "add", button: "Add to targets", notNow: null };
   if (status.key === "won") return { tab: "Your client", head: `${who} is your client.`, act: "terms", button: deal?.seat ? "See the terms" : deal?.won ? "Add your seat" : "Add the terms", notNow: null };
   if (status.key === "lost" || status.key === "notnow" || status.key === "quiet") {
-    const on = status.at ? ` on ${shortDay(status.at.slice(0, 10))}` : "";
+    const on = status.at ? ` on ${shortDay(dayAt(status.at))}` : "";
     const head = status.key === "lost" ? `You lost ${who}${on}.` : status.key === "notnow" ? `You said not now to ${who}${on}.` : `${who} went quiet${on}.`;
     // The day the member set to check back is here: said before what happened last.
     if (deal?.backOn && !deal.never && x.today && deal.backOn <= x.today) return { tab: STAGE_WORDS[status.key], head: `Check back with ${who}.`, act: "reopen", button: "Reopen it", notNow: null };

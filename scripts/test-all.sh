@@ -762,6 +762,14 @@ run ui3work npx tsx scripts/test-ui3-work.mts
 run wf3 npx tsx scripts/test-wf3.mts
 # Workflows launch fixes (scripts/test-wffix.mts): an If, Filter or Switch with nothing to check refused at save, publish and run in plain words; conditions in full (every function, All or Any, a Switch with paths and Other); Test runs the version on the screen and says which; Free's workflows that start free (on in a tap, a sample, the live limit said at the second turn-on with a swap); Reconnect to the person only, no automatic follow-up; Coming soon and the call templates hidden; the new outcome templates. In process, on a made-up seed, with RN_ULTRA and RN_PROPOSALS both ways.
 run wffix npx tsx scripts/test-wffix.mts
+# Undo in Pipeline (scripts/test-pipe-undo.mts, outside audit Dec 30, 2026): every move at every stage, on both Pipelines, taken back with everything it changed (stage, next step, snoozed day, person, Money), what was typed since kept, a newer tap never undone, and what a member's workflow began because of a mark taken back too. In process.
+run pipe-undo npx tsx scripts/test-pipe-undo.mts
+# Every date a member sees is in their own time zone (scripts/test-own-day.mts): an evening in Los Angeles is never told as the day after, and no line cuts a moment to its UTC day where it says it. In process.
+run own-day npx tsx scripts/test-own-day.mts
+# A workflow's note that waits for the tap (scripts/test-wf-tap.mts): a real run approved, edited, undone and skipped from Runs and from Messages; a test ends done and never waits. On its own port, a browser.
+run wf-tap npx tsx scripts/test-wf-tap.mts
+# A deal and a workflow as the member left them (scripts/test-comeback.mts): Undo and the snoozed day after a reload, Rate benchmarks and the route back to the open deal on both Pipelines, days in the member's zone, a follow-up with nobody named, Advanced after Runs, no Credits on a free step. On its own ports, a browser.
+run comeback npx tsx scripts/test-comeback.mts
 # The invite loop: the inviter told once when a friend joins (app, email, Slack), never the friend's email, and the invitee's onboarding line, on a made-up seed with fetch replaced.
 run invites npx tsx scripts/test-invites.mts
 # Growing through members (scripts/test-peergrow.mts): the 3-a-week cap and its exemptions, the invite as a favor (7 days, one reminder, closed on day 8), invite the fractionals you know (fractionals only, 50 a day), you already know each other (mutual only, no reason no message), the map's counts; rel18: a locked company's email and phone read Opens with the company alone, the weekly email's one map line (the tile's counts, only when something is new), every growth email's compact pine header, the stop cold pitching story, and Sent with Merlin (its tagged link on proposals, contracts and signed copies, the Close switch, Admin Health's visits and sign-ups). Made-up seed, fetch replaced. In process.

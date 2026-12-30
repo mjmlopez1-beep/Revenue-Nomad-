@@ -21,6 +21,7 @@
  * how many people they know at companies on Merlin, the warmest three, and the next step.
  */
 import { fileLine } from "@/lib/countRules";
+import { dayAt } from "@/lib/localDay";
 import { contactsShown, notShown, onlyYou } from "@/lib/policy/words";
 import { LINKEDIN } from "@/lib/externalSteps";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -43,7 +44,7 @@ import { ExportPanel } from "./ExportPanel";
 export type SourceKey = "google" | "linkedin" | "csv";
 
 const n = (x: number) => x.toLocaleString("en-US");
-const fmtDay = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+const fmtDay = (iso: string) => new Date(`${dayAt(iso)}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
 /** What each source reads and what it never does: the words the member decides on. */
 export const SOURCE_TEXT: Record<SourceKey, { name: string; sub: string; reads: string[]; never: string[]; foot: string }> = {

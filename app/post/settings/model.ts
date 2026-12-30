@@ -9,6 +9,7 @@
  * Nothing here is stored. Each switch and each Remove goes to the home it has today.
  */
 import { fileLine } from "@/lib/countRules";
+import { dayAt, localDay } from "@/lib/localDay";
 import type { Action } from "@/lib/tableTypes";
 import type { LinkView } from "@/lib/google/types";
 import type { LinkedInInfo } from "@/lib/paths/types";
@@ -164,15 +165,14 @@ export interface ConnRow {
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-/** "Today", "Yesterday", "Nov 18". */
+/** "Today", "Yesterday", "Nov 18", on the member's own calendar. */
 export function dayWords(iso: string | null | undefined, nowMs: number): string {
   const t = Date.parse(iso ?? "");
   if (!Number.isFinite(t)) return "";
-  const d = new Date(t);
-  const key = (x: Date) => x.toISOString().slice(0, 10);
-  if (key(d) === key(new Date(nowMs))) return "Today";
-  if (key(d) === key(new Date(nowMs - 86_400_000))) return "Yesterday";
-  return `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`;
+  const d = dayAt(iso!);
+  if (d === localDay(nowMs)) return "Today";
+  if (d === localDay(nowMs - 86_400_000)) return "Yesterday";
+  return `${MONTHS[Number(d.slice(5, 7)) - 1]} ${Number(d.slice(8, 10))}`;
 }
 const n = (x: number) => x.toLocaleString("en-US");
 const ALERT_FEEDS: Feed[] = [

@@ -20,6 +20,7 @@
  * copy page, as both sides were emailed it.
  */
 import { Loading } from "../states";
+import { dayAt } from "@/lib/localDay";
 import { trialEnd } from "@/lib/trialEnd";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ProposalsView } from "@/lib/proposals/types";
@@ -46,7 +47,7 @@ const NETWORK = "Merlin couldn't be reached. Check your connection and try again
 const STRIP = "Contracts you wrote anywhere, signed here. Drop a PDF and Merlin places the signature, name and date fields. You check who signs and send. You get an alert when it is opened, and a sealed copy when it is signed.";
 const DAY = 86_400_000;
 const firstOf = (s: string) => s.trim().split(/\s+/)[0] || s;
-const short = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }) : "");
+const short = (iso: string | null | undefined) => (iso ? new Date(`${dayAt(iso)}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }) : "");
 const initials = (s: string) =>
   s
     .split(/\s+/)

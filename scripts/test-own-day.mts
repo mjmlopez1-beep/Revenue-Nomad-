@@ -1,0 +1,56 @@
+/**
+ * Every date a member sees is in their own time zone (outside audit, Dec 30, 2026): an evening in Los Angeles is never told as the day after.
+ * In process, no server. Everything is made up.
+ *
+ *   npx tsx scripts/test-own-day.mts
+ */
+process.env.TZ = "America/Los_Angeles";
+import { readFileSync, readdirSync } from "node:fs";
+import path from "node:path";
+
+const D = await import("../lib/localDay.ts");
+const P = await import("../lib/pipeline.ts");
+const S = await import("../app/post/settings/model.ts");
+const A = await import("../app/post/alerts/model.ts");
+const C = await import("../app/post/crystal/crystalModel.ts");
+const W = await import("../lib/paths/warm2Core.ts");
+let passed = 0;
+let failed = 0;
+const check = (what: string, ok: boolean, got?: unknown) => {
+  if (ok) passed++;
+  else failed++;
+  console.log(`${ok ? "PASS" : "FAIL"}  ${what}${ok ? "" : `: ${JSON.stringify(got)?.slice(0, 900)}`}`);
+};
+/** 8 in the evening on Dec 29 in Los Angeles. Dec 30 in UTC. */
+const AT = "2026-12-30T04:00:00.000Z";
+const NOW = Date.parse("2027-01-08T20:00:00.000Z");
+const of = (f: any, ...a: unknown[]) => { try { return f?.(...a); } catch (e) { return String(e); } }; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+check("a moment is on the member's day, and a day stays that day", of((D as any).dayAt, AT) === "2026-12-29" && of((D as any).dayAt, "2026-12-30") === "2026-12-30" && of((D as any).dayAt, AT, "UTC") === "2026-12-30"); // eslint-disable-line @typescript-eslint/no-explicit-any
+check("how Merlin knows a deal's stage", /Dec 29/.test((P.viaLine as any)("you", AT, "America/Los_Angeles")), (P.viaLine as any)("you", AT, "America/Los_Angeles")); // eslint-disable-line @typescript-eslint/no-explicit-any
+const set = S as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+check("Settings", of(set.dayWords, AT, NOW) === "Dec 29" && of(set.dayWords, AT, Date.parse("2026-12-30T07:00:00Z")) === "Today", [of(set.dayWords, AT, NOW)]);
+const al = A as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+check("Alerts", /Dec 29/.test(of(al.whenWords, AT, NOW)) && /Dec 29/.test(of(al.countingWords, AT)) && of(al.whenWords, AT, Date.parse("2026-12-31T07:00:00Z")) === "Yesterday", [of(al.whenWords, AT, NOW), of(al.countingWords, AT)]);
+check("Crystal Ball, since the last visit", C.sinceWords(AT, "2027-01-08") === "Dec 29" && C.sinceWords(AT, "2026-12-31") === "Tuesday", [C.sinceWords(AT, "2027-01-08"), C.sinceWords(AT, "2026-12-31")]);
+const pc = W as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+const path2 = pc.dayWords ?? pc.whenDay;
+if (path2) check("Warm paths", /yesterday|Dec 29|Tuesday/.test(of(path2, AT, NOW)), of(path2, AT, NOW));
+
+/** A moment cut to its UTC day right where it is said. A new one belongs through dayAt (lib/localDay.ts). */
+const CUT = /\b(?:shortDay|longDay|dateWords|niceDay|prettyDay)\((?:[^()]|\([^()]*\))*\b\w*(?:[aA]t|since|when)\)?\.slice\(0, ?10\)/;
+const found: string[] = [];
+const walk = (dir: string) => {
+  for (const f of readdirSync(dir, { withFileTypes: true })) {
+    const at = path.join(dir, f.name);
+    if (f.isDirectory()) walk(at);
+    else if (/\.tsx?$/.test(f.name) && !/admin/i.test(at)) readFileSync(at, "utf8").split("\n").forEach((l, i) => CUT.test(l) && found.push(`${path.relative(ROOT, at)}:${i + 1} ${l.trim().slice(0, 100)}`));
+  }
+};
+const ROOT = process.env.READY_SRC ?? path.resolve(import.meta.dirname, "..");
+walk(path.join(ROOT, "app"));
+walk(path.join(ROOT, "lib"));
+check("no line cuts a moment to its UTC day where it says it", !found.length, found);
+
+console.log(`\n${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);

@@ -11,6 +11,7 @@
  * None has a lime button: the top card's is the page's only one.
  */
 import { useMemo, useRef, useState } from "react";
+import { dayAt } from "@/lib/localDay";
 import { withName, type CompanyRecord } from "@/lib/company/record";
 import { closestCase, resultWords } from "@/lib/evidence/closest";
 import type { PipelineRec } from "@/lib/pipeline";
@@ -322,7 +323,7 @@ export function historyOf(i: CoInfo, name: string | null, deal: PipelineRec | nu
   const add = (at: string | null | undefined, text: string) => {
     if (at) out.push({ at: MONTHLY(at), sort: at, text });
   };
-  for (const l of deal?.log ?? []) out.push({ at: l.at.slice(0, 10), sort: l.at, text: logWords(l.text, name) });
+  for (const l of deal?.log ?? []) out.push({ at: dayAt(l.at), sort: l.at, text: logWords(l.text, name) });
   const posted = new Set<string>();
   for (const r of rolesOf(i.c, fn)) {
     add(r.day, `${r.title} ${r.dayKind === "posted" ? "posted" : "first seen open"}`);
@@ -353,8 +354,8 @@ export function NotesCard({ i, name, deal, items, today }: { i: CoInfo; name: st
   const [all, setAll] = useState(false);
   const ta = useRef<HTMLTextAreaElement>(null);
   const rows = useMemo(() => {
-    const mine = (notes ?? []).map((n) => ({ sort: n.at, at: n.at.slice(0, 10), note: n as NoteRec | null, text: n.text }));
-    const onDeal = (deal?.notes ?? []).map((n) => ({ sort: n.at, at: n.at.slice(0, 10), note: null, text: `Your note: ${n.text}` }));
+    const mine = (notes ?? []).map((n) => ({ sort: n.at, at: dayAt(n.at), note: n as NoteRec | null, text: n.text }));
+    const onDeal = (deal?.notes ?? []).map((n) => ({ sort: n.at, at: dayAt(n.at), note: null, text: `Your note: ${n.text}` }));
     return [...mine, ...onDeal, ...items.map((x) => ({ ...x, note: null }))].sort((a, b) => b.sort.localeCompare(a.sort));
   }, [notes, deal, items]);
   const save = async () => {

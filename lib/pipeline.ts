@@ -56,7 +56,7 @@
  * (the server and the app both load it). Ids are made by the caller.
  */
 import { firstOrFormer, isFormerName } from "./formerName";
-import { localDay } from "./localDay";
+import { dayAt, localDay } from "./localDay";
 import { callDay, daysFrom, dealNext, monthLong, moreFacts, nextAt, onDay, sendsNow, waitsOnMember, type NextFacts } from "./dealNext";
 import { monthOfDeal, moreOf, priceWords, shiftMore, startsApart, tidy, type DealMore, type DealSays } from "./dealMore";
 import { dollarsFor } from "./priceTyped";
@@ -2783,9 +2783,9 @@ export function shortDay(day: string): string {
   return m ? `${SHORT[Number(m[2]) - 1]} ${Number(m[3])}` : day;
 }
 /** "Detected from your Gmail on Nov 21", "From your calendar on Nov 21", "You marked it on Nov 21". */
-export function viaLine(via: Via | undefined, at: string | undefined): string | null {
+export function viaLine(via: Via | undefined, at: string | undefined, /** The member's own time zone (lib/table.ts zoneOf). */ tz = "UTC"): string | null {
   if (!via || !at) return null;
-  return `${VIA_WORDS[via]} ${via === "auto" ? "" : "on "}${shortDay(at)}`.replace(/\s+/g, " ").trim();
+  return `${VIA_WORDS[via]} ${via === "auto" ? "" : "on "}${shortDay(dayAt(at, tz))}`.replace(/\s+/g, " ").trim();
 }
 
 /* ---------- the admin's numbers ---------- */

@@ -29,7 +29,7 @@
  * the client; a company the member hasn't opened is described, never named (lockedWords), and no
  * person is named in a run line, a bell line or the email; Google data never feeds it.
  */
-import { loadSeed, loadState, tableInternals as T, type Member, type Seed, type State } from "../table";
+import { loadSeed, loadState, tableInternals as T, zoneOf, type Member, type Seed, type State } from "../table";
 import { emailEnabled, sendEmail } from "../email";
 import { styleOf, voiceSummary } from "../voice";
 import { workflowsOn } from "../workflows/run";
@@ -298,7 +298,7 @@ export async function callTick(nowMs = Date.now(), origin?: string, o: { fast?: 
 type Put = (key: WfStepKey, st: RunStep["status"], note: string, credits?: number) => void;
 type Bell = { id: string; at: string; kind: "workflow"; line: string; sub?: string; href: string; alert?: string };
 
-const dayWords = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
+const dayWords = (iso: string, tz: string) => new Date(iso).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: tz });
 const SOW_TITLE = /\b(sow|statement of work|scope of work)\b/i;
 /** The deliverable each call step builds. Claude's: the first thing agreed, else a proposal. */
 const deliverableOf = (k: WfStepKey, agreed: Deliverable[]): Deliverable => (k === "proposal" ? "proposal" : k === "sow" ? "sow" : k === "followup" ? "followup" : k === "deck" ? "deck" : agreed.find((d) => d !== "followup") ?? agreed[0] ?? "proposal");
@@ -317,7 +317,7 @@ async function draftProposal(m: Member, cx: { call: CallCtx; templateId: string 
   const { call } = cx;
   const text = call.transcript ?? "";
   const s = await loadState();
-  const callDate = dayWords(call.endedAt);
+  const callDate = dayWords(call.endedAt, zoneOf(s, m.id));
   const callWith = call.names[0] ?? "";
   let id: string | null = null;
   let via: "merlin" | "rules" = "rules";

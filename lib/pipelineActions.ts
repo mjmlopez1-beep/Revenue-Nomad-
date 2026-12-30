@@ -521,7 +521,7 @@ export function pipelineViewOf(seed: Seed, s: State, me: Member, nowMs = Date.no
       merlinDefault: P.merlinByDefault(e),
       dates: e.dates,
       via: e.via,
-      how: P.viaLine(e.via[e.stage], e.stage === "quiet" ? e.lastOut : e.dates[e.stage]),
+      how: P.viaLine(e.via[e.stage], e.stage === "quiet" ? e.lastOut : e.dates[e.stage], zoneOf(s, me.id)),
       due: P.isOpen(e.stage) ? e.due : null,
       follow: e.follow,
       ...(e.stage === "replied" ? { waits: waitsOnMember(e, e.lastOut) } : {}),

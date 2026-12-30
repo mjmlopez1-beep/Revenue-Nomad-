@@ -340,7 +340,7 @@ function Detail({ k, row, data, onNotif, flash, pick, onStop, onDone }: { k: Con
           <span>Merlin reads your contacts and calendar once a day, read only. It keeps counts and dates, never what a meeting or an email was about. {onlyYou("it")}{seenBy() === "Only you" ? " None of it feeds another member's counts." : ""}</span>
           {g.status === "reconnect" && (
             <span className="st-warn" role="status">
-              Google access was removed{g.goneAt ? ` on ${dayWords(g.goneAt, nowMs)}` : ""}. Reconnect{g.deleteOn ? ` before ${dayWords(`${g.deleteOn}T12:00:00Z`, nowMs)}` : " within 30 days"} or Merlin deletes what it read from Google.
+              Google access was removed{g.goneAt ? ` on ${dayWords(g.goneAt, nowMs)}` : ""}. Reconnect{g.deleteOn ? ` before ${dayWords(g.deleteOn, nowMs)}` : " within 30 days"} or Merlin deletes what it read from Google.
             </span>
           )}
           {g.status !== "reconnect" && g.error && !v.syncing ? (

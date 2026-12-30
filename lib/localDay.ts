@@ -44,6 +44,15 @@ export function localDay(nowMs: number = Date.now(), tz: string = memberTimeZone
   return `${get("year")}-${get("month")}-${get("day")}`;
 }
 
+/**
+ * The member's calendar day of something that happened: a moment ("2026-12-30T02:14:00.000Z") on the day it was for them, Dec 29 in New York.
+ * A day already told as one ("2026-12-30") stays that day. Never cut a moment with slice(0, 10): that is the UTC day (outside audit, Dec 30, 2026).
+ */
+export function dayAt(at: string, tz: string = memberTimeZone()): string {
+  const ms = at.length > 10 ? Date.parse(at) : NaN;
+  return Number.isFinite(ms) ? localDay(ms, tz) : at.slice(0, 10);
+}
+
 /** The hour (0 to 23) at `nowMs` in `tz` (default: the member's own). An unknown zone reads as UTC. */
 export function localHour(nowMs: number = Date.now(), tz: string = memberTimeZone()): number {
   try {

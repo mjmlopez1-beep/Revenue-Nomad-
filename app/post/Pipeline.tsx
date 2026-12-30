@@ -10,6 +10,7 @@
  * page says what Merlin can see for this member, and what connecting Gmail would add.
  */
 import { firstOrFormer, formerLine } from "@/lib/formerName";
+import { dayAt } from "@/lib/localDay";
 import { GMAIL_PRO_LINE } from "@/lib/pipeline";
 import { Loading } from "./states";
 import { useMemo, useState } from "react";
@@ -262,7 +263,7 @@ export function Intros({ list, onOpen }: { list: IntroRec[]; onOpen: (id: string
               )}
             </span>
             <span className="pl-how">
-              {i.status === "made" ? `Made ${shortDay((i.madeAt ?? i.askedAt).slice(0, 10))}` : i.status === "declined" ? "Declined" : `Asked ${shortDay(i.askedAt.slice(0, 10))}`}
+              {i.status === "made" ? `Made ${shortDay(dayAt(i.madeAt ?? i.askedAt))}` : i.status === "declined" ? "Declined" : `Asked ${shortDay(dayAt(i.askedAt))}`}
               {i.won ? " · Led to a win" : ""}
             </span>
             {i.status === "asked" && (

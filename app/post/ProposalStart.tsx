@@ -19,6 +19,7 @@
  * never guessed), and where each part came from.
  */
 import { namesOtherCompany } from "@/lib/titleCompany";
+import { dayAt } from "@/lib/localDay";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { dropWantCases, peekWantCases } from "./WriteProposal";
 import type { ProposalRec, ProposalsView, TemplateChoice } from "@/lib/proposals/types";
@@ -272,7 +273,7 @@ export function StartSheet({
     setFileName(null);
     setNoteId(c.noteId ?? null);
     setSrc("granola");
-    if (c.when) setDate(c.when.slice(0, 10));
+    if (c.when) setDate(dayAt(c.when));
     const them = c.attendees?.find((a) => a.name && a.name.trim().toLowerCase() !== data.me.name.trim().toLowerCase() && a.email?.toLowerCase() !== data.me.email.toLowerCase());
     if (them?.name && !withWho) setWith(them.name);
     if (them?.email && !typed && !found.email && them.name) setTyped({ name: them.name, title: "", email: them.email }), setFromCall(them.email);

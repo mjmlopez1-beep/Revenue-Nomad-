@@ -37,7 +37,7 @@ import { companyHiringNow } from "../openNow";
 import { decidesFor, sizeOnFile } from "../decidesTitle";
 import { RATES_PRO, RATES_PRO_SAY } from "../tableFields";
 import { ownerRules } from "../ownerFirst";
-import { loadSeed, loadState, tableInternals as T, type Member, type Seed, type State } from "../table";
+import { loadSeed, loadState, tableInternals as T, zoneOf, type Member, type Seed, type State } from "../table";
 import { emailEnabled, sendEmail } from "../email";
 import { pushInbox, settleAsk } from "../inbox";
 import { CALL_STEPS, WF_LIMITS, creditWords, doneWords, monthOf, oneLineWf, type MemberWorkflows, type RunStep, type WfRun, type WfStepKey, type WfTrigger, type Workflow } from "./types";
@@ -1133,7 +1133,7 @@ async function boundary(cx: Cx, n: G.GNode): Promise<string[] | "pause"> {
       const ms = Number(s0.days ?? 0) * DAY + Number(s0.hours ?? 0) * HOUR;
       const words = waitWords(Number(s0.days ?? 0), Number(s0.hours ?? 0));
       if (cx.test || ms <= 0) return put(cx, n, "done", cx.test ? `Test: would wait ${words}.` : "Carried on.", 0, { out: "main" }), ["main"];
-      put(cx, n, "waiting", `Waits ${words}, until ${dayWords(iso(cx.nowMs + ms))}.`);
+      put(cx, n, "waiting", `Waits ${words}, until ${dayWords(iso(cx.nowMs + ms), zoneOf(await loadState(), cx.m.id))}.`);
       return pause(cx, { kind: "wait", node: n.id, due: iso(cx.nowMs + ms), expires: iso(cx.nowMs + ms) });
     }
     case "logic.waitreply": {
@@ -1183,7 +1183,8 @@ async function boundary(cx: Cx, n: G.GNode): Promise<string[] | "pause"> {
   return [];
 }
 const waitWords = (d: number, h: number) => [d ? `${d} ${d === 1 ? "day" : "days"}` : "", h ? `${h} ${h === 1 ? "hour" : "hours"}` : ""].filter(Boolean).join(" and ") || "a moment";
-const dayWords = (v: string) => new Date(v).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" });
+/** "December 29", the day it is for the member (zoneOf). */
+const dayWords = (v: string, tz: string) => new Date(v).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: tz });
 
 async function decide(cx: Cx, n: G.GNode): Promise<string[]> {
   const labels = G.labelsOf(n.settings);
@@ -1223,7 +1224,6 @@ export const NOT_SENT_YET = "Not sent yet: finish connecting Gmail. You approved
 export const NO_TO_YET = "Waits for your tap. Their email isn't open to you, so add who it is to in your outbox, then Approve and send. Nothing goes without it.";
 
 /** Approve, then send: the note goes to the member's outbox as a draft and the run waits for their tap. Nothing goes without it. */
-async function sendNode(cx: Cx, n: G.GNode): Promise<string[] | "pause"> {
 /** What a test says at Approve, then send. */
 export const TEST_SEND = "Test: a live run waits here for your tap.";
 /** A run as the member reads it. A test saved before tests ended by themselves still says waiting: nothing waits on anyone, so it reads done. */
@@ -1233,6 +1233,7 @@ export function runSeen(r: G.GraphRun): G.GraphRun {
   return { ...x, status: "done", nodes: r.nodes.map((n) => (n.status === "waiting" ? { ...n, status: "done" as const, note: n.type === "act.send" ? TEST_SEND : "Test: a live run waits here for your answer." } : n)) };
 }
 
+async function sendNode(cx: Cx, n: G.GNode): Promise<string[] | "pause"> {
   const { run, m } = cx;
   const s0 = n.settings;
   // Someone I know changed jobs: the note goes to that person alone. Who decides there is never filled in for them:
@@ -1640,15 +1641,6 @@ export async function afterOutboxUndo(memberId: string, key: string, nowMs = Dat
   }
 }
 
-/** Paid steps waiting for a yes: as today's approveRun, then the run carries on. */
-async function capAnswer(cx: Cx, yes: boolean): Promise<string> {
-  const { run, m, g } = cx;
-  const at = iso(cx.nowMs);
-  const deferred = run.deferred.map((id) => cx.byId.get(id)!).filter(Boolean);
-  if (!yes) {
-    for (const n of deferred) put(cx, n, "skipped", "You said no, so you weren't charged.", 0);
-    run.ask = { ...(run.ask ?? { credits: 0 }), answer: "no", at };
-    run.deferred = [];
 /**
  * Undo of "Mark as sent" on a deal: the note never went, so what the member's workflows began because of that mark goes too. A
  * reminder that has not rung is taken off, and a run that waits (a day, a reply, a note to approve, a yes) stops. What a run
@@ -1687,6 +1679,15 @@ export async function afterMarkUndo(memberId: string, marks: { company: string; 
   }
 }
 
+/** Paid steps waiting for a yes: as today's approveRun, then the run carries on. */
+async function capAnswer(cx: Cx, yes: boolean): Promise<string> {
+  const { run, m, g } = cx;
+  const at = iso(cx.nowMs);
+  const deferred = run.deferred.map((id) => cx.byId.get(id)!).filter(Boolean);
+  if (!yes) {
+    for (const n of deferred) put(cx, n, "skipped", "You said no, so you weren't charged.", 0);
+    run.ask = { ...(run.ask ?? { credits: 0 }), answer: "no", at };
+    run.deferred = [];
     await drive(cx);
     await persist(cx);
     await T.mutate((d) => settleAsk(d, m.id, run.id, "no"));
@@ -1865,7 +1866,7 @@ async function schedules(s: State, origin: string | undefined, nowMs: number, is
       if (t?.type !== "trig.schedule" || !t.on) continue;
       const slot = slotOf(t.settings, nowMs);
       if (!slot) continue;
-      evs.push({ memberId, key: `sched:${slot}`, trigger: "schedule", wf: g.id, at: iso(nowMs), companyId: null, line: `${g.name.replace(/[.\s]+$/, "")}: its run on ${dayWords(slot)}`, href: "/?p=alerts" });
+      evs.push({ memberId, key: `sched:${slot}`, trigger: "schedule", wf: g.id, at: iso(nowMs), companyId: null, line: `${g.name.replace(/[.\s]+$/, "")}: its run on ${dayWords(slot, zoneOf(s, memberId))}`, href: "/?p=alerts" });
     }
   }
   return evs.length ? (await import("./run")).runEvents(evs as unknown as WfEvent[], origin, nowMs) : 0;

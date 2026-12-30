@@ -24,6 +24,7 @@
  * now and Clear. "+" adds any Companies column.
  */
 import { NextStepSheet } from "../ui3/NextStep";
+import { dayAt, localDay } from "@/lib/localDay";
 import { useRecord } from "../ui3/recordStore";
 import { untilTrialEnds } from "@/lib/trialEnd";
 import { STRENGTH_WORD } from "@/lib/radar/types";
@@ -833,7 +834,7 @@ function WhyPanel({
     : lead && lead.kind === "full-time"
       ? `${lead.how === "members" ? "Members say" : "Their team page shows"} a full-time ${lead.role ?? `${fn} leader`}${lead.since ? ` since ${lead.since}` : ""}. ${row.band === "High" || row.band === "Medium" ? "An open role or a raise still counts, so that does not hold it down." : "So the seat looks filled, and Merlin holds it at Medium."}`
       : teamAt
-        ? `No full-time ${fn} leader on their team page, read ${dateWords(teamAt.slice(0, 10), view.today)}.`
+        ? `No full-time ${fn} leader on their team page, read ${dateWords(dayAt(teamAt), view.today)}.`
         : `Team page not read yet, so a gap alone cannot make this High.`;
   const go = () => {
     if (m.go === "warm") return onWarm();
@@ -1158,7 +1159,7 @@ function OutTable({
                 </span>
                 <span role="cell">
                   <strong>{you ? "You" : "Merlin"}</strong>
-                  <span className="cb-muted">{dateWords(o.at.slice(0, 10), new Date().toISOString().slice(0, 10))}</span>
+                  <span className="cb-muted">{dateWords(dayAt(o.at), localDay())}</span>
                 </span>
                 <span role="cell">{why}</span>
                 <span role="cell">{w.did}</span>

@@ -13,6 +13,7 @@
  * Nothing here is guessed: a value Merlin doesn't have reads "Not set yet", never a made-up number.
  */
 import type { FrozenDoc, ProposalBlock, ProposalRec } from "@/lib/proposals/types";
+import { dayAt } from "@/lib/localDay";
 import type { ActivityView } from "@/lib/close/types";
 import { blanksOf, docFields, fieldLabel, fill, templateBlocks, templateDef, TEMPLATES } from "@/lib/proposals/library";
 import { priced } from "@/lib/proposals/pricing";
@@ -20,7 +21,7 @@ import { minWords } from "@/lib/close/activity";
 import { example, type Example } from "../examples";
 
 const DAY = 86_400_000;
-const short = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }) : "");
+const short = (iso: string | null | undefined) => (iso ? new Date(`${dayAt(iso)}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }) : "");
 const plural = (n: number, w: string) => `${n.toLocaleString("en-US")} ${w}${n === 1 ? "" : "s"}`;
 export const firstName = (s: string | null | undefined) => String(s ?? "").trim().split(/\s+/)[0] ?? "";
 
