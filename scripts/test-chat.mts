@@ -292,7 +292,7 @@ await wait(30);
 check("closing an account ends its lines at once, and it can open no other", ld.status === 200 && ld.ended && Live.linesOpen("mem_dov") === 0 && (await wire("tok-dov-0001")).status === 401);
 Live.closeAllLines();
 await wait(30);
-check("a deploy ends every line, so the process can finish", lb.ended && lc.ended && Live.linesOpen() === 0 && /process\.once\("SIGTERM"/.test(route));
+check("a deploy ends every line, so the process can finish", lb.ended && lc.ended && Live.linesOpen() === 0 && /onStopping\(closeAllLines\)/.test(route));
 await act(BEN, { type: "message.send", conversationId: "cv_ab", text: "Nobody is listening", cid: "live-note-0002" });
 const Lp = await import("../app/post/messages/live");
 const back = Array.from({ length: 500 }, () => Lp.waitFor(0));

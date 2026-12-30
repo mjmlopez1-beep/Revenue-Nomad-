@@ -7,6 +7,8 @@
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
   if (process.env.NEXT_PHASE !== "phase-production-build") (await import("./lib/logPipe")).keepAnswering();
+  // An update never waits for a connection nobody uses: how the web process and the worker stop (lib/stopping.ts).
+  if (process.env.NEXT_PHASE !== "phase-production-build") (await import("./lib/stopping")).watchStops();
   // The worker (RN_WORKER=1, scripts/start.mjs, lib/worker/role.ts): only its own jobs' timer. No alerts, billing
   // checks or file restores: those are the web process's.
   if (process.env.RN_ROLE === "worker") {

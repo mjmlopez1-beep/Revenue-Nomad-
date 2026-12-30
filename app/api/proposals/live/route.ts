@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { guarded } from "@/lib/apiGuard";
 import { SOON_STATUS, soonFor, soonRefusal } from "@/lib/soon";
 import { limited } from "@/lib/rateLimit";
+import { onStopping } from "@/lib/stopping";
 import { memberForToken } from "@/lib/table";
 import { draftWithClaude } from "@/lib/proposals/draft";
 import { proposeChange } from "@/lib/proposals/change";
@@ -85,6 +86,8 @@ export const POST = guarded(async (req: NextRequest) => {
   const enc = new TextEncoder();
   let stop: (() => void) | null = null;
   let ping: ReturnType<typeof setInterval> | null = null;
+  /** Merlin stops for an update: the line closes at once, never the update's wait. The page asks the next one, and says so if the draft went. */
+  let stay: (() => void) | null = null;
   const stream = new ReadableStream<Uint8Array>({
     start(c) {
       const send = (e: LiveEvent | { t: "job"; id: string }) => {
@@ -96,6 +99,7 @@ export const POST = guarded(async (req: NextRequest) => {
       };
       const end = () => {
         stop?.();
+        stay?.();
         if (ping) clearInterval(ping);
         try {
           c.close();
@@ -103,6 +107,7 @@ export const POST = guarded(async (req: NextRequest) => {
           /* closed */
         }
       };
+      stay = onStopping(end);
       send({ t: "job", id: job.id });
       stop = follow(job, 0, (e) => {
         send(e);
@@ -116,10 +121,11 @@ export const POST = guarded(async (req: NextRequest) => {
         }
       }, 15_000);
       // The member's connection went: the job runs on, and the app picks it up again with GET.
-      req.signal.addEventListener("abort", () => (stop?.(), ping && clearInterval(ping)));
+      req.signal.addEventListener("abort", () => (stop?.(), stay?.(), ping && clearInterval(ping)));
     },
     cancel() {
       stop?.();
+      stay?.();
       if (ping) clearInterval(ping);
     },
   });
