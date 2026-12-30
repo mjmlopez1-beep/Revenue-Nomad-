@@ -13,6 +13,7 @@ import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import pg from "pg";
 import type { Page } from "playwright";
 import { TOK, WORLD_UNSET, worldEnv, type Who } from "./homeLoopWorld.mts";
 import { CLIENT, CSV, FIVE, editState, fakes, writeSession } from "./sessionWorld.mts";
@@ -38,6 +39,20 @@ if (!pw) {
 const browser = await pw.chromium.launch();
 const base = `http://localhost:${PORT}`;
 const fk = await fakes();
+
+/** A database of its own, where there is a Postgres. */
+async function fresh(): Promise<{ url: string; drop: () => Promise<void> } | null> {
+  const at = process.env.RN_TEST_DATABASE_URL;
+  if (!at) return null;
+  const name = `rn_sess_${process.pid}`;
+  const c = new pg.Client({ connectionString: at });
+  await c.connect();
+  await c.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
+  await c.query(`CREATE DATABASE ${name}`);
+  const url = new URL(at);
+  url.pathname = `/${name}`;
+  return { url: url.toString(), drop: async () => (await c.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`), await c.end()) };
+}
 
 async function served(dir: string, flags: Record<string, string>, run: () => Promise<void>) {
   const env: NodeJS.ProcessEnv = { ...process.env, ...worldEnv(dir, base), RN_FIRSTDAY: "1", RN_SESSION: "1" };
@@ -143,12 +158,14 @@ for (const w of WIDTHS) {
       check("a reload, Back and Forward keep the place", true);
       mode({ google: "denied" });
       await page.locator("[data-session-google]").click();
+      await page.locator("[data-google-go]").click();
       await page.waitForURL(/session=people/);
       await page.locator(".gsn-oops").waitFor();
       check("Google said no: back at the same stop, and it is said", /Google isn't connected yet\./.test(await page.locator(".gsn-oops").innerText()) && !/google=/.test(page.url()), page.url());
       await shot(page, "04-people-denied");
       mode({});
       await page.locator("[data-session-google]").click();
+      await page.locator("[data-google-go]").click();
       await page.locator(".gsn-steps.look").waitFor();
       await shot(page, "05-people-reading");
       await btn(page, "Get alerts next").click();
@@ -297,7 +314,9 @@ for (const w of WIDTHS) {
     });
     const ago = (hrs: number) => new Date(Date.now() - hrs * 3_600_000).toISOString();
     editState(dir, "NEW", (p) => ((p.session.at = ago(50)), (p.session.done = ago(49.8)), (p.firstday.done = ago(50)), (p.linkedinRequestedAt = ago(30))));
-    await served(dir, { RN_VISITORS: "1", RN_VISITORS_SITES: "1", RN_LOOK2: "1" }, async () => {
+    // Who's looking needs a database. Without one here, the website's own checks are left to GitHub.
+    const sql = await fresh();
+    await served(dir, sql ? { DATABASE_URL: sql.url, RN_VISITORS_POLICY: "draft", RN_VISITORS: "1", RN_VISITORS_SITES: "1", RN_LOOK2: "1", RN_LOOK_HOME: "1" } : {}, async () => {
       const { ctx, page } = await open("NEW");
       await page.locator("[data-session-ask=people]").waitFor();
       check("the file can be ready: it is asked for, though they said Later", /Your LinkedIn file should be ready\./.test(await h(page)));
@@ -307,6 +326,7 @@ for (const w of WIDTHS) {
       await page.locator("[data-session-file]").first().setInputFiles({ name: "Connections.csv", mimeType: "text/csv", buffer: Buffer.from(CSV) }).catch(() => {});
       await page.waitForTimeout(2500);
       await page.goto(base, { waitUntil: "domcontentloaded" });
+      if (!sql) return void (await ctx.close());
       const site = page.locator("[data-session-site]");
       await site.waitFor().catch(() => {});
       check("the day after: the website, the one thing asked", (await site.count()) === 1 && (await page.locator("[data-session-ask]").count()) === 0);
@@ -318,6 +338,7 @@ for (const w of WIDTHS) {
       }
       await ctx.close();
     });
+    await sql?.drop();
     rmSync(dir, { recursive: true, force: true });
   }
 
