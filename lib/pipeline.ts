@@ -312,6 +312,10 @@ export interface PipelineEntry {
   page?: { named?: true };
   /** The member's seat it became (internal id): the seat is confirmed by this win. */
   seatId?: string;
+  /** "Change company" put the right company on Merlin (internal id): the member's to open, and to name again (lib/dealCompany.ts). */
+  made?: string;
+  /** The company the deal's own proposal or contract was written for, when the deal has moved to another one since: the paper stays as it is. */
+  papersAt?: string;
   /** The intro (IntroRecord.id) this deal came through. */
   introId?: string;
   /** A lead a peer passed (lib/peers.ts LeadPass): its id and the member who passed it. A win here is counted for them too. */
@@ -339,6 +343,8 @@ export interface PipelineEntry {
     move?: true;
     /** The tap was "Mark as sent": only its Undo stops what the member's workflows began because the note went. */
     mark?: true;
+    /** "Change company": the wrong company, and a won deal's client in Money, as they were (lib/dealCompany.ts). */
+    company?: import("./dealCompany").Moved;
     /** The intro ask the tap recorded: it goes with the undo. */
     introId?: string;
     /** An answer given on Home's "Your first reply" (planTap): the intro ask as it was (JSON), and the question it put away. */
@@ -1152,7 +1158,7 @@ const copyOf = (e: PipelineEntry): Bag => {
 /** The deal just before a tap, for keepUndo. */
 export const beforeTap = (e: PipelineEntry): string => JSON.stringify(copyOf(e));
 /** Keep, for a few minutes, only what a tap changed: `prev` as it was, `post` as the tap left it (of a list, only the rows it touched). */
-export function keepUndo(e: PipelineEntry, was: string, nowMs: number, beside: Pick<NonNullable<PipelineEntry["markUndo"]>, "mark" | "introId" | "intro" | "introTo" | "off" | "opened"> = {}): void {
+export function keepUndo(e: PipelineEntry, was: string, nowMs: number, beside: Pick<NonNullable<PipelineEntry["markUndo"]>, "mark" | "company" | "introId" | "intro" | "introTo" | "off" | "opened"> = {}): void {
   const before = JSON.parse(was) as Bag;
   const after = copyOf(e);
   const prev: Bag = {};
@@ -2031,6 +2037,8 @@ export type PipelineDealAction =
   | { type: "pipeline.clear"; ids: string[] }
   | { type: "pipeline.wrote"; ids: string[]; today?: string }
   | { type: "pipeline.keep"; ids: string[]; today?: string }
+  /** "Change company": the name, and the website or the company picked with it (its public id). Everything else about the deal stays. */
+  | { type: "pipeline.company"; id: string; name: string; site?: string; company?: string }
   /** "Already did it" on a card of Today. `sig`: the deal as that card had it. */
   | { type: "pipeline.did"; id: string; what: DidWhat; sig: string; event?: string; today?: string };
 /** One more note than a deal holds (PIPELINE_LIMITS.notes): said, never the oldest one dropped without a word. */
@@ -2038,7 +2046,7 @@ export const NOTES_FULL = `${PIPELINE_LIMITS.notes} notes is the most one deal h
 /** A tap on something that changed since the page showed it: said once, and nothing is saved. The page draws the deal as it is now, and what was typed stays. */
 export const CHANGED = "Nothing was saved because this deal changed on another device.";
 /** The ones only the new Pipeline has: refused while it is off. */
-export const PIPE2_ACTIONS: readonly string[] = ["pipeline.terms", "pipeline.signed", "pipeline.call", "pipeline.remind", "pipeline.meet", "pipeline.person", "pipeline.noteSet", "pipeline.callSet", "pipeline.lose", "pipeline.clear", "pipeline.wrote", "pipeline.keep", "pipeline.did"];
+export const PIPE2_ACTIONS: readonly string[] = ["pipeline.terms", "pipeline.signed", "pipeline.call", "pipeline.remind", "pipeline.meet", "pipeline.person", "pipeline.noteSet", "pipeline.callSet", "pipeline.lose", "pipeline.clear", "pipeline.wrote", "pipeline.keep", "pipeline.did", "pipeline.company"];
 
 /** "$71,500 a month in play" for Home's funnel and the board's line, or null with no value typed on an open deal. */
 export function openValueWords(v: Pick<PipelineView, "openMonthly">): string | null {

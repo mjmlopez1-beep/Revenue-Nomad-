@@ -876,6 +876,7 @@ export function planNote(f: PlanNoteFacts): { subject: string; sentences: [strin
 export const SAY = {
   /** `pays`: what was kept, when it was typed for another stretch of time ("$120,000 a year" is $10,000 a month). */
   saved: (pays?: string | null): string => (pays ? `Saved at ${pays}.` : "Saved."),
+  company: (was: string, now: string): string => (was === LOCKED ? `This client is now ${now}.` : `${was} is now ${now}.`),
   added: (name: string, pays?: string | null): string => `${open(name)} is on your list${pays ? ` at ${pays}` : ""}.`,
   /** After any of these, when the agreement was the one a deal waited for: "Larkfield Energy is on your list. The deal is marked won." */
   dealWon: (say: string): string => `${say} The deal is marked won.`,
@@ -979,6 +980,10 @@ export const NO = {
   draft: "That draft is gone. Upload the file again.",
   noPay: (name: string): string => `Add what you earn from ${said(name)} first.`,
   other: (name: string): string => `${open(name)} is on your list already. Open it to change what they pay.`,
+  otherDeal: (name: string): string => `${open(name)} has an open deal already. Pick another company, or open that deal.`,
+  offMerlin: "That company isn't on Merlin anymore. Type its name.",
+  hidden: (name: string): string => `You hid ${said(name)} in a case study. Show the name there first.`,
+  company: "Merlin couldn't add that company. Check its name, then try again.",
   priceFrom: "Pick the month the new price starts.",
   priceProject: "A project has one price. Change it on the agreement.",
   pause: "Pick the month the pause starts.",

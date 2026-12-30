@@ -1449,33 +1449,43 @@ export function searchTest(q: string): Test | null {
 }
 
 /**
- * How well a row matches what was typed, best first: 0 its exact name (or website), 1 every word a
- * whole word of its name, 2 every word starts a word of its name, 3 its name contains them, 4 they
- * are elsewhere on the row (an industry, a title), 5 a near miss (a typo). Across companies, people
- * and seats alike, so the search box can put the best group first.
+ * How well a row matches what was typed, best first (owner, Dec 30, 2026): 0 its exact name (or website), 1 a company whose name
+ * starts with it, 2 every word starts a word of its name, 3 they start words elsewhere on the row (an industry, a title, someone
+ * there), 4 a near miss (a typo), 5 the middle of a word. Across companies, people and seats alike, so the search box can put the
+ * best group first: people start at 2, so a company named so comes before them.
  */
 export function matchTier(r: Row, q: string): number {
   return tierOf(r, searchToks(q));
 }
 function tierOf(r: Row, toks: Tok[]): number {
-  if (!toks.length) return 5;
-  if (toks.length === 1 && toks[0].t.startsWith("linkedin.com/")) return r.i.li === toks[0].t ? 0 : 5;
+  if (!toks.length) return 4;
+  if (toks.length === 1 && toks[0].t.startsWith("linkedin.com/")) return r.i.li === toks[0].t ? 0 : 4;
   const whole = toks.map((k) => k.t).join(" ");
   if (exactNames(r).some((n) => n === whole)) return 0;
   const label = labelOf(r);
-  if (toks.every((k) => wordIn(label, k.t) || (!!k.code && wordIn(label, k.code)))) return 1;
-  if (toks.every((k) => wordStartIn(label, k.t))) return 2;
-  if (toks.every((k) => tokIn(label, k))) return 3;
+  if (!r.p && !r.e && label.startsWith(whole)) return 1;
+  const starts = (h: string) => toks.every((k) => wordStartIn(h, k.t) || (!!k.code && wordIn(h, k.code)));
+  if (starts(label)) return 2;
   const h = hayOf(r);
-  if (toks.every((k) => tokIn(h, k))) return 4;
-  return 5;
+  if (starts(h)) return 3;
+  return toks.every((k) => tokIn(h, k)) ? 5 : 4;
+}
+/** The tier, and in it a whole word of the name before the start of one ("qast5" is Qast5 before Qast54). */
+const rankOf = (r: Row, toks: Tok[]): number => tierOf(r, toks) * 2 + (toks.every((k) => wordIn(labelOf(r), k.t) || (!!k.code && wordIn(labelOf(r), k.code))) ? 0 : 1);
+
+/** Three letters or fewer say nothing inside a word: the search box leaves out a row that has them nowhere else. */
+const SHORT = 3;
+export function insideOnly(r: Row, q: string): boolean {
+  const toks = searchToks(q).filter((k) => k.t.replace(/[^\p{L}\p{N}]/gu, "").length <= SHORT);
+  const h = hayOf(r);
+  return toks.some((k) => !wordStartIn(h, k.t) && !(k.code && wordIn(h, k.code)));
 }
 
 /** While searching, the best matches come first (matchTier); within a tier the order is kept. */
 export function rankByQuery(rows: Row[], q: string): Row[] {
   const toks = searchToks(q);
   if (!toks.length) return rows;
-  return rows.map((r, n) => ({ r, n, k: tierOf(r, toks) })).sort((a, b) => a.k - b.k || a.n - b.n).map((x) => x.r);
+  return rows.map((r, n) => ({ r, n, k: rankOf(r, toks) })).sort((a, b) => a.k - b.k || a.n - b.n).map((x) => x.r);
 }
 
 /* ---------- HQ by place ---------- */
@@ -2033,7 +2043,7 @@ export function* sortRowsFirst(rows: Row[], k: number, sort: SortKey, needsFirst
   if (!toks.length) return yield* firstOf(rows, k, by);
   // As rankByQuery: how well the name matches first, the sort inside that.
   const tier = new Map<Row, number>();
-  yield* each(rows, (r) => void tier.set(r, tierOf(r, toks)));
+  yield* each(rows, (r) => void tier.set(r, rankOf(r, toks)));
   return yield* firstOf(rows, k, (a, b) => tier.get(a)! - tier.get(b)! || by(a, b));
 }
 /** What sortRows compares two rows by (before the search's own order). */
