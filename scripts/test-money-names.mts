@@ -87,10 +87,15 @@ const logoIn = (p: any, sel: string) => p.locator(`${sel} img[src*="/api/logo/"]
 async function money(w: number): Promise<any> {
   const p = await app.open(KEY, w, { money: false });
   p.setDefaultTimeout(8000);
-  const tab = p.locator('.pn-tabs button[data-tab="money"], [data-tab-h="money"], .bi-half button').filter({ hasText: /Money/ }).first();
-  if (await tab.count()) await tab.click();
-  else await p.getByRole("button", { name: "Money", exact: true }).first().click();
-  await p.waitForSelector(".bi-act", { timeout: 20_000 });
+  const there = p.locator(".bi-act", { hasText: "Change goal" });
+  const no = p.getByRole("button", { name: "Not now" });
+  const to = p.locator('.u3-half[data-half="money"]:visible, .bi-halves button:text-is("Money"):visible, .pn-tabs button[data-tab="money"]:visible').first();
+  for (const end = Date.now() + 30_000; Date.now() < end; await p.waitForTimeout(150)) {
+    if (await no.isVisible()) await no.click().catch(() => {});
+    if (await there.isVisible()) break;
+    if (await to.isVisible()) await to.click({ timeout: 2000 }).catch(() => {}), await p.waitForTimeout(400);
+  }
+  await there.waitFor({ timeout: 10_000 });
   return p;
 }
 async function walk(name: string, f: () => Promise<void>) {
