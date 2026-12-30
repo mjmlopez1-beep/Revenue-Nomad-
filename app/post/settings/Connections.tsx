@@ -23,7 +23,7 @@ import { GOOGLE, GRANOLA } from "@/lib/externalSteps";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { IntegrationsView } from "@/lib/notify/types";
 import type { NetworkView } from "@/lib/google/types";
-import { linkedInInWords, type PathsView } from "@/lib/paths/types";
+import type { PathsView } from "@/lib/paths/types";
 import type { GranolaStatus } from "@/lib/granola/types";
 import { useToast } from "../../ui/shared";
 import { GoogleG, GooglePodLine, GooglePolicyLink, startGoogle, useGoogleSaid } from "../network/Network";
@@ -436,7 +436,7 @@ function Detail({ k, row, data, onNotif, flash, pick, onStop, onDone }: { k: Con
               : "A spreadsheet with names and companies. You match the columns and see a preview before anything is saved. Only the columns you pick reach Merlin."}
           </span>
           {k === "linkedin" ? (
-            <LinkedInAct paths={data.paths} autoPick={pick} onStop={pick ? onStop : undefined} onAdded={(li) => (onDone?.(), toast(li ? linkedInInWords(li) : "Your LinkedIn file is added."), void loadKnown(true))} />
+            <LinkedInAct paths={data.paths} autoPick={pick} onStop={pick ? onStop : undefined} onAdded={() => (onDone?.(), toast("Your LinkedIn file is added."), void loadKnown(true))} />
           ) : (
             <CsvAct paths={data.paths} wide={!c.phone} autoPick={pick} onStop={pick ? onStop : undefined} onAdded={() => (onDone?.(), toast(`Your contacts are in. ${onlyYou()}`), void loadKnown(true))} />
           )}

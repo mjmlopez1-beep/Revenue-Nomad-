@@ -294,7 +294,7 @@ async function inProcess() {
   console.log("\nYour Fractional Network");
   const nt = l0.network!;
   check("the headline counts the cards, five at most", D.networkHead(nt.connect.length) === "4 fractionals to connect with this week." && nt.connect.length === 4, nt.connect.map((p) => p.head));
-  check("each has one true reason, the closest to a target first", same(nt.connect.map((p) => p.head), ["Owen works with Ashgrove Works now.", "Maya worked at Brightline Health.", "Theo and Dana both worked at Cedarrow Stack.", "Nadia serves the same buyers as you."]) && same(nt.connect.map((p) => p.sub), ["Ashgrove Works is one of your targets.", "You have no warm path there yet.", "You know Dana.", "Nadia covers RevOps. You cover Sales."]), nt.connect);
+  check("each has one true reason, the closest to a target first", same(nt.connect.map((p) => p.head), ["Owen works with Ashgrove Works now.", "Maya worked at Brightline Health.", "Theo and Dana both worked at Cedarrow Stack.", "Nadia works with the same kind of companies you do."]) && same(nt.connect.map((p) => p.sub), ["Ashgrove Works is one of your targets.", "You have no intro there yet.", "You know Dana.", "Nadia does RevOps. You do Sales."]), nt.connect);
   check("never he or she", !/\b(he|she|him|her|his|hers)\b/i.test(nt.connect.map((p) => `${p.head} ${p.sub}`).join(" ")));
   check("someone they talk with already is not a stranger to connect with", !nt.connect.some((p) => /Dana Whitmade|Marcus|Elise|Leah/.test(p.name)));
   check("who accepted the invite, newest first, then who wrote", same(nt.joins.map((j) => [j.first, j.kind]), [["Marcus", "accepted"], ["Elise", "accepted"], ["Leah", "asks"]]) && D.joinsHead(nt.joins) === "2 people accepted your invite." && D.joinsHead(nt.joins.slice(2)) === "1 fractional wrote to you." && D.joinsHead([...nt.joins, { kind: "request" }]) === "1 fractional wants to connect." && !!nt.joins[2].chat, nt.joins);
@@ -386,7 +386,7 @@ async function inProcess() {
   console.log("\nFree, the trial and an empty day");
   const f0 = await day("FREE");
   const wire = JSON.stringify(f0);
-  check("Free sees fractionals to connect with, and no company of theirs that is locked", !!f0.network?.connect.length && f0.network.connect.every((p) => /serves the same buyers|open to referrals/.test(p.head)), f0.network?.connect.map((p) => p.head));
+  check("Free sees fractionals to connect with, and no company of theirs that is locked", !!f0.network?.connect.length && f0.network.connect.every((p) => /works with the same kind|open to referrals/.test(p.head)), f0.network?.connect.map((p) => p.head));
   const leaked = [...PICKABLE, ...DEALS].filter(([, n]) => wire.includes(n as string) || wire.toLowerCase().includes(String(n).toLowerCase().replace(/[^a-z]+/g, ""))).map((x) => x[1]);
   check("Free gets one pick, described, that opens free", f0.picks.length === 1 && f0.picks[0].can === "open-free" && f0.picks[0].co.name === null && /^This company /.test(f0.picks[0].head) && !!f0.picks[0].facts && f0.more > 0, f0.picks);
   check("Free's answer holds no name, website, link or person of a locked company", !leaked.length && !/https?:|\.example|Marshmade|Brandmade|Priya|jobs\./i.test(wire), leaked);

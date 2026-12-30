@@ -189,7 +189,7 @@ const req = M.requestRows([plan({}), plan({ company: "c_z", name: null })]);
 check("Requests: one row a plan with a company the member may see, Via who and since when", req.length === 1 && req[0].via === "Via Jordan → Dana" && req[0].name === "Northbeam Qalabs");
 check("Requests' empty state: No requests yet, and Explore a target", /No requests yet/.test(rm) && /Explore a target/.test(rm));
 check("why now: an open role on file, else nothing", M.whyNowOf({ openRole: null }, null) === null && M.roleSignal({ title: "Fractional VP Sales", dated: "Posted 6 days ago" }) === "Open role: Fractional VP Sales, posted 6 days ago." && M.roleSignal(null) === null);
-check("a count only when scoped to one company", M.pathsHead(3, "Northbeam Qalabs") === "3 ways in at Northbeam Qalabs" && M.pathsHead(1, "Northbeam Qalabs") === "1 way in at Northbeam Qalabs");
+check("a count only when scoped to one company", M.pathsHead([viaJordan], "Northbeam Qalabs") === "1 person to ask at Northbeam Qalabs" && M.pathsHead([viaJordan, { ...viaJordan, id: "again" }], "Northbeam Qalabs") === "1 person to ask at Northbeam Qalabs");
 
 /* ---------- 6. the pages ---------- */
 console.log("\nthe pages");

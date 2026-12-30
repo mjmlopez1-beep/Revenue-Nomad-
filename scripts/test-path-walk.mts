@@ -255,7 +255,7 @@ async function walk({ who, plan, w }: (typeof WALKS)[number]) {
     await home();
     const picks = await text(p, "main");
     // A company shown without its name (Free) never says whether they know someone there: only opening it does.
-    check(`${at}, the file is in: Home says who they know where, and never sends them to look at a company it names`, picks.split("Not now").every((r) => !/Open it to check who you know/.test(r) || /This company/.test(r)) && (plan !== "trial" ? /You have a connection there/ : /You know someone here/).test(picks), picks.slice(0, 500));
+    check(`${at}, the file is in: Home says who they know where, and never sends them to look at a company it names`, picks.split("Not now").every((r) => !/See if you know anyone there/.test(r) || /This company/.test(r)) && (plan !== "trial" ? /You're connected with someone there/ : /You know someone there/).test(picks), picks.slice(0, 500));
     if (w === 1440) {
       const tops: number[] = await p.evaluate(() => [...document.querySelectorAll(".dl-people .dl-who > :first-child")].map((e) => Math.round(e.getBoundingClientRect().top)));
       check(`${at}: the faces in Your Fractional Network sit on one line`, tops.length > 1 && new Set(tops).size === 1, tops);
@@ -267,7 +267,7 @@ async function walk({ who, plan, w }: (typeof WALKS)[number]) {
     await p.locator("[data-invite-many]").click();
     await p.locator("[data-invites-sent]").waitFor();
 
-    await step("explore", /Next: explore a company you have a warm way into/, () => p.goto(`${BASE}/?p=warm`));
+    await step("explore", /Next: see who can introduce you/, () => p.goto(`${BASE}/?p=warm`));
     const card = p.locator(".w2-card", { hasText: "Northwind Labs" }).first();
     await card.waitFor();
     const fact = (await card.locator("h2").innerText()).replace(/\s+/g, " ");

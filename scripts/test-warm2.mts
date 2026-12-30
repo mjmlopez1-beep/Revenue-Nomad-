@@ -257,7 +257,7 @@ async function main() {
   check("Juniper: Uma, who decides, before Dana, who used to work there", jun.ways[0].who.first === "Uma" && jun.ways.some((x) => x.who.first === "Dana") && jun.direct === null, jun.ways.map((x) => x.who.first));
   const bri = await company("jo", X.CO.brightline);
   check("a decision maker whose name isn't open yet is not named", bri.decider?.named === false && !names(bri).includes("Cobbmade"), bri.decider);
-  check("no way in: meet the member who could open it", !bri.ways.length && bri.meet[0]?.who.first === "Theo" && K.companyHead(bri) === "Meet Theo, your best way into Brightline.");
+  check("no way in: meet the member who could open it", !bri.ways.length && bri.meet[0]?.who.first === "Theo" && K.companyHead(bri) === "Theo knows Brightline. Say hello.");
 
   /* ---------- search ---------- */
   console.log("\nSearch");

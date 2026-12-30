@@ -28,7 +28,7 @@ import type { Me } from "@/lib/tableTypes";
 import type { RadarRow } from "@/lib/radar/types";
 import { buyerWhat, knowLine, type Move } from "@/lib/moves";
 import { draftNote, gmailLink, mailtoLink, noteAsks, noteFacts, type NoteFacts } from "@/lib/moveNote";
-import { FIX_WORDS, hiringManager, type FixKey, type Gate } from "@/lib/outreachStory";
+import { hiringManager, type FixKey, type Gate } from "@/lib/outreachStory";
 import { firstOf } from "@/lib/partners";
 import { webLink } from "@/lib/links";
 import { IconExternal, useToast } from "../ui/shared";

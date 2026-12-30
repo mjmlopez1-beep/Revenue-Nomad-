@@ -66,7 +66,7 @@ const role = (posted: string) => seat({ fn: "Sales", status: "Open role", role: 
 const five = opportunity(base({ engs: [role("2026-12-01")], way: SAM, row: { kinds: ["role"], sigs: [{ kind: "role", line: "An open Sales role", at: "2026-12-01" }], band: "High" } }));
 check("five Strong: every part is Strong", five.parts.every((p) => p.level === "Strong"), lv(five));
 check('five Strong: "Strong on 5 of 5" and no weaker line', five.summary === "Strong on 5 of 5" && five.weaker === null, [five.summary, five.weaker]);
-check("the parts come in the one order with their labels", five.parts.map((p) => p.label).join("|") === "Fit|Need|Timing|Way in|Why you");
+check("the parts come in the one order with their labels", five.parts.map((p) => p.label).join("|") === "Fit|Need|Timing|Your connections|Why you");
 check("Fit, Strong: the reason names the facts", why(five, "fit") === "3 of 3 parts match. Healthcare, 51–200 people. Inside every limit you set.", why(five, "fit"));
 check("Need, Strong: the open role by its title", why(five, "need") === "An open Fractional VP Sales role is posted.", why(five, "need"));
 check("Timing, Strong: 30 days or newer, said in weeks", why(five, "timing") === "The role was posted 2 weeks ago.", why(five, "timing"));
@@ -89,7 +89,7 @@ const mixed = opportunity(
   }),
 );
 check("mixed: Some on every part", JSON.stringify(lv(mixed)) === JSON.stringify({ fit: "Some", need: "Some", timing: "Some", way: "Some", why: "Some" }), lv(mixed));
-check("mixed: the weaker parts are named, in order", mixed.summary === "Strong on 0 of 5" && mixed.weaker === "Weaker on fit, need, timing, way in and why you", mixed.weaker);
+check("mixed: the weaker parts are named, in order", mixed.summary === "Strong on 0 of 5" && mixed.weaker === "Weaker on fit, need, timing, your connections and why you", mixed.weaker);
 check("Fit, Some: what is not on file is named", why(mixed, "fit") === "2 of 3 parts match. Not on file: revenue.", why(mixed, "fit"));
 check("Need, Some: the softer signal in its own words", why(mixed, "need") === "Fractional CMO hired 2 months ago.", why(mixed, "need"));
 check("Timing, Some: older than 30 days, within 90", why(mixed, "timing") === "The newest signal is from 2 months ago.", why(mixed, "timing"));

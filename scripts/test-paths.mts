@@ -392,7 +392,7 @@ async function main() {
   const exp = JSON.stringify(await t.exportState());
   check("the admin export leaves every member's LinkedIn out", !exp.includes("Lee Park") && !exp.includes("lee-park-fake") && !exp.includes('"paths"'));
   const gc = await tools.getCompany({ member: await member("mem_ana"), origin: ORIGIN }, { company: pub("c_acme") });
-  check("the connector says how many, never who", typeof gc.ways_in_through_people_you_know === "string" && /^You have 1 way in through people you know\. You have 2 LinkedIn connections there\. Open the company in Merlin/.test(gc.ways_in_through_people_you_know as string) && !NAMES.some((x) => JSON.stringify(gc).includes(x)), gc.ways_in_through_people_you_know);
+  check("the connector says how many, never who", typeof gc.ways_in_through_people_you_know === "string" && /^You have 1 person to ask\. You have 2 LinkedIn connections there\. Open the company in Merlin/.test(gc.ways_in_through_people_you_know as string) && !NAMES.some((x) => JSON.stringify(gc).includes(x)), gc.ways_in_through_people_you_know);
   const acc = await tools.myAccount({ member: await member("mem_ana"), origin: ORIGIN });
   check("my_account: a count only", typeof acc.smart_ways_in === "string" && !NAMES.some((x) => JSON.stringify(acc).includes(x)), acc.smart_ways_in);
   const gcBo = await tools.getCompany({ member: await member("mem_bo"), origin: ORIGIN }, { company: pub("c_acme") });
@@ -434,7 +434,7 @@ async function main() {
   const fileNow = (await Promise.all(lockedWithFile.map(fileAt))).flat();
   check("by default: none of their ways in from the file shows, by count, path, target or ask", fileNow.length === 0 && lockedWithFile.every((id) => !(held.counts[id]?.n && held.counts[id].n === shown.counts[id].n)) && !held.targets.some((x) => !x.name && types.fromFile(x.best.via.src)) && held.people.every((x) => x.targets.every((tt) => tt.name !== null || !x.keys.some((k) => k.startsWith("l:")))), { fileNow: fileNow.length });
   check("they are counted instead, and an open company keeps its own (Lee at Acme)", held.lockedWays === lockedWithFile.length && (await at("c_acme")).some((p) => p.via.name === "Lee Park"), held.lockedWays);
-  check("the connector's my_account says how many locked companies, never which", /way in at \d+ locked compan/.test((await tools.myAccount({ member: await member("mem_ana"), origin: ORIGIN })).smart_ways_in as string));
+  check("the connector's my_account says how many locked companies, never which", /(introduce you at|lead to) \d+ locked compan/.test((await tools.myAccount({ member: await member("mem_ana"), origin: ORIGIN })).smart_ways_in as string));
   process.env.RN_LOCKED_MATCHES = "show";
 
   /* ---------- 8. delete, and off ---------- */

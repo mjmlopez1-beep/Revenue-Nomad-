@@ -115,7 +115,7 @@ const cold = R({ id: "cold", src: "direct", level: "cold", nodes: [you, alharith
 const intro = R({ id: "intro", src: "google", level: "warm", type: "Warm intro", nodes: [you, { role: "person", label: "Priya Lanternqa", sub: "VP Operations there", initials: "PL" }, alharith], links: [{ band: "Strong", rel: "Strong", level: "warm", strength: 0.9, words: "4 meetings, last Nov 29", from: "Your Google contacts and calendar" }, { knows: true, band: "Good", rel: null, level: "warm", strength: 0.6, words: "Work together", from: "Merlin's company records" }] });
 check("a direct note to someone never met is cold; an introduction is not", M.isColdRoute(cold) && !M.isColdRoute(intro));
 check("no count for a cold note alone (never \"1 way in\")", M.wayCount([cold], "Alterionqa") === null, M.wayCount([cold], "Alterionqa"));
-check("only warm routes count", M.wayCount([intro, cold], "Alterionqa") === "1 way in at Alterionqa · to Alharith", M.wayCount([intro, cold], "Alterionqa"));
+check("only warm routes count", M.wayCount([intro, cold], "Alterionqa") === "1 person to ask at Alterionqa", M.wayCount([intro, cold], "Alterionqa"));
 const coldHead = M.wayHead({ routes: [cold], holders: [] });
 check('cold only: the headline names the person, "Write to Alharith directly"', coldHead === "Write to Alharith directly", coldHead);
 check("never a bare them, It or This, never \"way in\" for a cold note", !/\bthem\b|^(It|This)\b|way in/i.test(coldHead));
@@ -137,7 +137,7 @@ const left = [{ first: "Joshua" }];
 check("lead: a warm route, then a fractional there now by name, then a cold note, then one who left or is not named", M.wayLeadOf({ routes: [cold], holders: left }) === "cold" && M.wayLeadOf({ routes: [], holders: left }) === "holder" && M.wayLeadOf({ routes: [intro, cold], holders: joshua }) === "route" && M.wayLeadOf({ routes: [cold], holders: joshua }) === "holder" && M.wayLeadOf({ routes: [cold], holders: [{ first: null }] }) === "cold" && M.wayLeadOf({ routes: [], holders: [{ first: null }] }) === "holder" && M.wayLeadOf({ routes: [], holders: [] }) === "none" && M.wayLeadOf({ routes: [], holders: [], hidden: true }) === "locked");
 const warmHead = M.wayHead({ routes: [cold], holders: joshua });
 check('the warm case\'s headline names who: "Joshua is your warm way in"', warmHead === "Joshua works there now", warmHead);
-check("two named: counted, never a bare them", M.wayHead({ routes: [cold], holders: [{ first: "Joshua", now: true }, { first: "Mara", now: true }], numWord: (n) => String(n) }) === "2 fractionals worked there. Ask who decides.");
+check("two named: counted, never a bare them", M.wayHead({ routes: [cold], holders: [{ first: "Joshua", now: true }, { first: "Mara", now: true }], numWord: (n) => String(n) }) === "2 fractionals work there now. Ask who decides.");
 check("a warm route keeps its headline", M.wayHead({ routes: [intro, cold], holders: joshua }) === "You're one intro away");
 const unproven = { ...intro, links: intro.links.map((l) => ({ ...l, knows: undefined })) } as RouteView;
 check("with nothing on file that they know each other, the person is the way in, and no introduction is promised", M.wayHead({ routes: [unproven, cold], holders: [] }) === "You know Priya", M.wayHead({ routes: [unproven, cold], holders: [] }));

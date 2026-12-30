@@ -515,7 +515,7 @@ async function main() {
   const lineHtml = render(React.createElement(V.RouteLineBox, { p: dl }));
   check("the deal card's route line: the route, the step's bars, since when, the next", /Route:/.test(text(lineHtml)) && /via Rae/.test(text(lineHtml)) && (lineHtml.match(/<span class="(done|now|)"/g) ?? []).length === dl.steps && /Next: nudge Rae/.test(text(lineHtml)));
   const rec = render(React.createElement(V.RecordWaysBody, { v: s2.view }));
-  check("the record's Your ways in: the plan first, the other routes folded", /Who you know there/.test(text(rec)) && /Your plan · Casey's route/.test(text(rec)) && /\d other routes?/.test(text(rec)) && /Open the plan/.test(text(rec)) && /Switch route/.test(text(rec)));
+  check("the record's Your ways in: the plan first, the other routes folded", /Who to ask first/.test(text(rec)) && /Your plan · Casey's route/.test(text(rec)) && /\d other routes?/.test(text(rec)) && /Open the plan/.test(text(rec)) && /Switch route/.test(text(rec)));
   const recNo = render(React.createElement(V.RecordWaysBody, { v: h }));
   check("...and without a plan, the route Merlin recommends", /Merlin recommends/.test(text(recNo)) && /See who to ask/.test(text(recNo)));
 

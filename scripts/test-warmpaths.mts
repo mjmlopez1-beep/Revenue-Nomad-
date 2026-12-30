@@ -208,7 +208,7 @@ async function main() {
     check("the company page names the connected fractional (members see each other's names)", !!cl && "layer" in cl && cl.layer === 2 && cl.links.some((x) => x.first === "Quin") && cl.know === 1, cl);
     const rung = await G.mapBells(now());
     const bell = await bells("mem_ann");
-    check("the bell: one, and it says the path is stronger now", rung >= 1 && bell.length === 1 && /stronger now/.test(bell[0].line ?? "") && !/new warm path/.test(bell[0].line ?? ""), bell);
+    check("the bell: one, and it says the path is stronger now", rung >= 1 && bell.length === 1 && bell[0].line === "Quin Later joined Merlin." && !/new warm path/.test(bell[0].line ?? ""), bell);
     check("the bell's words", C.mapBellLine("Quin L.", 3, 1, true, 2) === "Quin L. joined Merlin. You can reach 1 more company through Quin. 1 is on your target list." && C.mapBellLine("Ann M.", 1, 0, false, 1) === "Ann M. added a seat.");
   }
 

@@ -1624,7 +1624,7 @@ function icpWords(cx: Cx, L: Lists): string | null {
 const fitLineWords = (sp: Split): WarmLine => ({ at: sp.at, words: sp.at !== null ? `${sp.at} or more of your ideal client's criteria match` : sp.fineAt === Infinity ? "Every company here fits about the same" : "The better fitting half" });
 const wayLineWords = (sp: Split): WarmLine => ({
   at: sp.at,
-  words: sp.at !== null ? (sp.at >= WAY_BANDS.length - 1 ? WAY_BANDS[WAY_BANDS.length - 1] : sp.at <= 0 ? "Anyone you know" : `${WAY_BANDS[sp.at]} or warmer`) : sp.fineAt === Infinity ? "You don't know anyone there yet" : "The people you know best",
+  words: sp.at !== null ? (sp.at >= WAY_BANDS.length - 1 ? WAY_BANDS[WAY_BANDS.length - 1] : sp.at <= 0 ? "Your connections" : `${WAY_BANDS[sp.at]} or warmer`) : sp.fineAt === Infinity ? "You don't know anyone there yet" : "Your stronger connections",
 });
 
 const warmMemo = new WeakMap<State, Room<WarmView>>();

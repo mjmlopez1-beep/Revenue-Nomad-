@@ -312,7 +312,7 @@ async function main() {
   const lkW = await P.who(LK);
   const lines = await Promise.all(lockedIds.map((id) => P.pathsLine(lkW!.m, id)));
   const acct = await P.accountPathsLine(lkW!.m);
-  check("the connector: get_company's line says nothing at a locked company; my_account counts them", lines.every((l) => Object.keys(l).length === 0) && /way in at 2 locked companies/.test(acct.smart_ways_in ?? "") && leaks(acct).length === 0, { lines, acct });
+  check("the connector: get_company's line says nothing at a locked company; my_account counts them", lines.every((l) => Object.keys(l).length === 0) && /introduce you at 2 locked companies|lead to 2 locked companies/.test(acct.smart_ways_in ?? "") && leaks(acct).length === 0, { lines, acct });
   const lkRoutes = W.routesOf(lkW!.seed, lkW!.s, lkW!.m, "c_lark");
   check("Your way in (and the connector's ways_in) at the locked company: no route through the file's person", lkRoutes.every((b) => !b.srcs.flat().includes("csv")), lkRoutes.map((b) => b.srcs));
   const lkGet = await W.getInView(LK);

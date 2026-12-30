@@ -82,7 +82,7 @@ const iso = (ms: number) => new Date(ms).toISOString();
   // The sheet: no Coming soon page as a fix; Add a past seat opens the add-a-seat form.
   const MS = src("app/post/MoveNote.tsx");
   check("0.1 the note's sheet never sends a fix to the Evidence Bank (Coming soon in production)", !/openPage\("evidence"\)/.test(MS) && !/k === "case"/.test(MS));
-  check("0.1 Add a past seat opens Add a seat you held, inline under the note", /k === "seat"\) ui\.openAdd\(\{ mine: true \}\)/.test(MS) && /data-note-improve/.test(MS) && /FIX_WORDS\.seat/.test(MS));
+  check("0.1 Add a past seat opens Add a seat you held, inline under the note", /k === "seat"\) ui\.openAdd\(\{ mine: true \}\)/.test(MS) && /data-note-improve/.test(MS) && /Add a past client to make this more personal/.test(MS));
   check("0.1 nothing sends without the member's tap: the sheet still only drafts", /Nothing is sent until you send it\./.test(MS));
 }
 

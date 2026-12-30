@@ -8,7 +8,7 @@
  * Dates and counts only: never what an email or a LinkedIn message said. A line whose fact is missing is dropped, never
  * guessed. A locked person is said by what they are ("Their CFO"), never by a name.
  */
-import { peopleThere, someoneThere } from "@/lib/paths/tieWords";
+import { peopleThere, routePeople, someoneThere } from "@/lib/paths/tieWords";
 import { roleLabel, type RoleWork } from "@/lib/roleWork";
 import type { KnownPersonView, PlanLine, RouteLink, RouteNode, RouteView, WarmRow } from "@/lib/paths/types";
 import { monthWords } from "@/lib/warmNote";
@@ -316,14 +316,7 @@ export function requestRows(plans: readonly PlanLine[] | null | undefined): Requ
  * "3 people to ask at Northbeam" (lib/paths/tieWords.ts): people, each once, never routes. Two routes through one person
  * are one person. Someone whose name is locked counts by what they are to the company.
  */
-export const pathsHead = (routes: readonly Pick<RouteView, "nodes" | "links">[], company: string): string => {
-  const who = new Map<string, boolean>();
-  for (const r of routes) {
-    const k = r.nodes[1]?.label ?? "";
-    who.set(k, !!who.get(k) || !r.links[0]?.none);
-  }
-  return peopleThere({ n: who.size, touch: [...who.values()].filter(Boolean).length }, company);
-};
+export const pathsHead = (routes: readonly Pick<RouteView, "id" | "nodes" | "links">[], company: string): string => peopleThere(routePeople(routes), company);
 
 /* ---------- How you get in: warm first, a cold note said as one ---------- */
 

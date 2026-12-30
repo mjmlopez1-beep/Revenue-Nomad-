@@ -467,7 +467,7 @@ async function main() {
     check("Dee's seats open companies; the one Ivy never opened herself is open through Dee, and named", v!.counts.paths >= 2 && !!lock && !lock.locked && lock.about.startsWith("SaaS") && !v!.cos.some((c) => c.locked), v!.cos);
     check("2 ways in where Ann and Dee both held seats", v!.cos.some((c) => c.ways >= 2 && c.name === "Twoways Health"), v!.cos.map((c) => [c.name, c.ways]));
     const tile = await G.growTile("tok-mem_ivy");
-    check("Home's tile: the same counts", tile!.counts.fractionals === v!.counts.fractionals && tile!.counts.paths === v!.counts.paths && tile!.words.line.startsWith("Your map: "));
+    check("Home's tile: the same counts", tile!.counts.fractionals === v!.counts.fractionals && tile!.counts.paths === v!.counts.paths && tile!.words.line.startsWith("You're connected with "));
     // The first look stays quiet; the next one rings when new paths opened.
     await G.mapBells(now());
     const quiet = (((await load()) as { inbox?: Record<string, { id: string }[]> }).inbox?.mem_ivy ?? []).filter((x) => x.id.startsWith("map:")).length;
@@ -564,10 +564,10 @@ async function main() {
       check("Warm Paths' strip names the connected count, and the invite dialog the not-on-Merlin count", /connectedWords\(fractionals\)/.test(read("app/post/ui3/Network.tsx")) && !/you know on Merlin/.test(read("app/post/ui3/Network.tsx")) && /networkHead\(data\.total\)/.test(read("app/post/ui3/InviteKnown.tsx")) && /contactsViewLine\(counts\.know\)/.test(read("app/post/fractionals/FractionalsPage.tsx")));
     }
     check("nothing new this week: no map line", C.mapWeekWords({ fractionals: 9, paths: 40, newWeek: 0, newFr: 0 }) === null && C.mapWeekWords(null) === null);
-    check("never an invented number: new can't exceed the total, and anything that isn't a count is nothing", C.mapWeekWords({ fractionals: 2, paths: 3, newWeek: 99, newFr: 99 })?.line.includes("+2 fractionals, +3 ways in") === true && C.mapWeekWords({ fractionals: NaN, paths: -4, newWeek: "7" as never, newFr: Infinity }) === null);
+    check("never an invented number: new can't exceed the total, and anything that isn't a count is nothing", C.mapWeekWords({ fractionals: 2, paths: 3, newWeek: 99, newFr: 99 })?.line.includes("+2 fractionals, +3 companies") === true && C.mapWeekWords({ fractionals: NaN, paths: -4, newWeek: "7" as never, newFr: Infinity }) === null);
     const base = { name: "Ivy Inviter", email: "ivy@example.com", function: "Sales", newRoles: 3, newRolesMine: 2, newRolesMineHidden: 0, byFunction: [{ function: "Sales", n: 2 }, { function: "Marketing", n: 1 }], closedRoles: 0, seatFactsMissing: 0, credits: 12, appUrl: "https://post.example.com/", unsubscribeUrl: "https://post.example.com/api/table/unsubscribe?m=x&s=y", rolesUrl: "https://post.example.com/?v=hiring" };
     const withMap = D.renderDigest({ ...base, map: { fractionals: 9, paths: 40, newWeek: 6, newFr: 2, url: "https://post.example.com/?p=network&k=x" } } as never);
-    check("the weekly email carries the one map line and See your map, in the text and the HTML", withMap.text.includes("You're connected with 9 fractionals. Your connections lead to 40 companies. New this week: +2 fractionals, +6 companies.") && withMap.text.includes("See your map: https://post.example.com/?p=network&k=x") && withMap.html.includes("Your map this week: 9 fractionals") && /data-map-line[^>]*>See your map</.test(withMap.html));
+    check("the weekly email carries the one map line and See your map, in the text and the HTML", withMap.text.includes("You're connected with 9 fractionals. Your connections lead to 40 companies. New this week: +2 fractionals, +6 companies.") && withMap.text.includes("See your map: https://post.example.com/?p=network&k=x") && withMap.html.includes("connected with 9 fractionals") && /data-map-line[^>]*>See your map</.test(withMap.html));
     const flat = D.renderDigest({ ...base, map: { fractionals: 9, paths: 40, newWeek: 0, newFr: 0, url: "https://post.example.com/?p=network" } } as never);
     const none = D.renderDigest(base as never);
     check("nothing new on the map, or no map: no map line at all", !/Your map/.test(flat.text + flat.html) && !/Your map/.test(none.text + none.html));
