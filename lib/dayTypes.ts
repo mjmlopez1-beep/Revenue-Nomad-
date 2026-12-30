@@ -330,6 +330,8 @@ export function emptyWords(fit: number | null): { head: string; line: string | n
 }
 /** A phone shows this many targets and fractionals before "See all N", which opens the rest in place. */
 export const PHONE_SHOWN = 2;
+/** Today's companies on a phone: the first three, and the rest open in place. */
+export const PHONE_PICKS = 3;
 export const PHONE_FOLLOW = 3;
 export const PHONE_LOGOS = 4;
 /** The picks' own label and title: signals only when every one of them is one. */

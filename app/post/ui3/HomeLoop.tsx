@@ -15,7 +15,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { usePlace } from "../../ui/place";
 import dynamic from "next/dynamic";
 import onDemand from "../onDemand";
-import { FOLLOW_SHOWN, JOINS_SHOWN, LOGOS_SHOWN, NOTHING_TODAY, NO_WARM, CONN_WARM, HELD_WARM, PHONE_FOLLOW, PHONE_LOGOS, PHONE_SHOWN, TARGETS_SHOWN, awayWords, dayHead, emptyDay, emptyWords, firstTarget, moreLine, morePicks, nextWords, picksHead, openPicks, followHead, hasPipeline, joinsHead, landsNext, landsWords, networkHead, pipelineHead, podTitle, signalsButton, stageMoney, targetMoves, targetsHead, unvalued, unvaluedLine, wonWords, type DayCo, type DayFollow, type DayNetwork, type DayPick, type DayTarget, type DayWay, type HomeDay } from "@/lib/dayTypes";
+import { FOLLOW_SHOWN, JOINS_SHOWN, LOGOS_SHOWN, NOTHING_TODAY, NO_WARM, CONN_WARM, HELD_WARM, PHONE_FOLLOW, PHONE_LOGOS, PHONE_PICKS, PHONE_SHOWN, TARGETS_SHOWN, awayWords, dayHead, emptyDay, emptyWords, firstTarget, moreLine, morePicks, nextWords, picksHead, openPicks, followHead, hasPipeline, joinsHead, landsNext, landsWords, networkHead, pipelineHead, podTitle, signalsButton, stageMoney, targetMoves, targetsHead, unvalued, unvaluedLine, wonWords, type DayCo, type DayFollow, type DayNetwork, type DayPick, type DayTarget, type DayWay, type HomeDay } from "@/lib/dayTypes";
 import { underPlan, withoutLead, type ReplyPlan } from "@/lib/firstReply";
 import { STAGE_WORDS, type PipelineView } from "@/lib/pipeline";
 import { picTitle } from "@/lib/paths/ties";
@@ -280,6 +280,9 @@ function Picks({ day, n }: { day: HomeDay; n: number }) {
   };
   const more = useOncePerSession("moves", day.more > 0);
   const words = picksHead(day.picks);
+  const small = useMedia(PHONE);
+  const [all, setAll] = usePlace<boolean>("home.picks", false);
+  const rest = small && !all ? day.picks.length - PHONE_PICKS : 0;
   return (
     <section className="dl-cb" aria-labelledby="dl-picks" data-day-picks={day.picks.length}>
       <div className="dl-line">
@@ -293,10 +296,16 @@ function Picks({ day, n }: { day: HomeDay; n: number }) {
         ) : null}
       </div>
       <ul className="dl-rows">
-        {day.picks.map((p) => (
+        {(rest > 0 ? day.picks.slice(0, PHONE_PICKS) : day.picks).map((p) => (
           <PickRow key={p.co.id} p={p} />
         ))}
       </ul>
+      {rest > 0 ? (
+        <button type="button" className="m-btn m-btn-ghost dl-all" data-picks-all onClick={() => setAll(true)}>
+          See {rest} more
+          <Ic n="down" />
+        </button>
+      ) : null}
       {more ? (
         <div className="dl-more" data-more-moves>
           <span>{moreLine(day)}</span>

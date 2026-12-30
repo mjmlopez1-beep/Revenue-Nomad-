@@ -106,7 +106,7 @@ for (const { w, d } of all)
     } else if ((m = /^has no (.+) leader on file\.$/.exec(say))) (kind = "none"), (ok = !held.some((e) => e.function === m![1]));
     else if (/^is on Merlin with nothing on hiring yet\.$/.test(say)) (kind = "bare"), (ok = !held.length);
     if ((m = /^No (.+) leader on file\.$/.exec(p.why ?? ""))) ok = ok && m[1] === lead(w.fn) && !held.some((e) => e.function === m![1]);
-    if ((m = /^Hired a fractional (.+) leader before\.$/.exec(p.why ?? ""))) ok = ok && held.some((e) => e.function === m![1]);
+    if ((m = /^Hired (?:a fractional|one for) (.+?)(?: leader before| too)\.$/.exec(p.why ?? ""))) ok = ok && held.some((e) => e.function === m![1]);
     if (/stands out/.test(p.head)) ok = false;
     kinds[kind] = (kinds[kind] ?? 0) + 1;
     read++;

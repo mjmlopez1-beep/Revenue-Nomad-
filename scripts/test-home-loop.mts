@@ -423,7 +423,7 @@ async function inProcess() {
   check("a day that failed is one line with Try again", /DAY_FAILED = "Your day didn't load\."/.test(loop) && /Try again/.test(loop));
   check("the old Home is gone: no best move, no Needs you today, no funnel, no practice, no Warm Paths card, no skip card", !/FirstMove|Needs you today|MarketCard|h-glance|cbprev|nextmove|SkipCard|h-today/.test(home));
   check("an empty day says why from the member's own data, with one real action", D.emptyWords(0).button === "Widen ideal client" && D.emptyWords(null).go === "ideal" && D.emptyWords(12).line === "12 companies match most of your ideal client." && D.emptyWords(12).button === "See all 12" && [0, null, 1, 12].every((n) => ((w) => w >= 2 && w <= 4)(D.emptyWords(n).button.split(" ").length)));
-  check("under the loop every card is one quiet row that opens in place", /<PathRow empty=/.test(home) && ["trial", "pod", "confirm", "map", "trial-started", "pro", "free"].every((n) => home.includes(`<Fold name="${n}"`)) && /See all steps/.test(src("app/post/ui3/Journey.tsx")));
+  check("under the loop every card is one quiet row that opens in place", /<PathRow empty=/.test(home) && ["trial", "pod", "confirm", "map", "pro", "free"].every((n) => home.includes(`<Fold name="${n}"`)) && !home.includes("trial-started") && /See all steps/.test(src("app/post/ui3/Journey.tsx")));
   void P;
 }
 
@@ -682,8 +682,9 @@ async function inBrowser() {
       await p.waitForLoadState("networkidle").catch(() => {});
       const a = await read(p);
       await p.click(`[data-pick="${a.picks[0][0]}"] [data-pick-notnow]`);
-      const next = await p.waitForFunction(([x, n]: [string, number]) => !document.querySelector(`[data-pick="${x}"]`) && document.querySelectorAll("[data-pick]").length === n, [a.picks[0][0], a.picks.length], { timeout: 15_000 }).then(() => true, () => false);
-      check("Not now: the next company takes its place", next, (await read(p)).picks);
+      const next = await p.waitForFunction(([x, n]: [string, number]) => !document.querySelector(`[data-pick="${x}"]`) && document.querySelectorAll("[data-pick]").length === n, [a.picks[0][0], 4], { timeout: 15_000 }).then(() => true, () => false);
+      // Their 15 deals and the five shown are every company here: nobody is left to take its place.
+      check("Not now: it goes, and the rest stay", next && a.picks.length === 5, (await read(p)).picks);
       const key = await p.getAttribute("[data-follow]", "data-follow-key");
       await p.click("[data-follow] [data-follow-hide]");
       const hid = await p.waitForFunction(([k, n]: [string, number]) => document.querySelector("[data-follow]")?.getAttribute("data-follow-key") !== k && Number(document.querySelector("[data-day-follow]")?.getAttribute("data-day-follow")) === n && document.querySelectorAll("[data-follow]").length === 4, [key, a.follow - 1], { timeout: 4_000 }).then(() => true, () => false);
@@ -720,7 +721,7 @@ async function inBrowser() {
       await ready(p);
       await p.waitForLoadState("networkidle").catch(() => {});
       const x = await read(p);
-      check(`the trial before a target ${tag}: the day's three with Add to targets, no Save and no Follow`, x.picks.length === 3 && (await p.locator("[data-pick-add]").count()) === 3 && !(await p.locator("main").getByRole("button", { name: /^(Save|Follow)$/ }).count()), x);
+      check(`the trial before a target ${tag}: the day's five with Add to targets (three first on a phone), no Save and no Follow`, x.picks.length === (w > 640 ? 5 : 3) && (await p.locator("[data-pick-add]").count()) === x.picks.length && !(await p.locator("main").getByRole("button", { name: /^(Save|Follow)$/ }).count()), x);
       await shot(p, `4-trial-${tag}`);
       await ctx.close();
     }
@@ -729,7 +730,7 @@ async function inBrowser() {
     const dayOne = async (p: any, tag: string) => {
       const x = await read(p);
       const row = p.locator('[data-fold="path"]');
-      check(`right after set-up ${tag}: "3 companies to target today.", nothing held back, the path one closed row`, x.head === "3 companies to target today." && x.picks.length === 3 && !(await p.locator("[data-home-early]").count()) && /^3 of 11 done/.test((await row.innerText()).trim()) && !/opens as you go|After step/.test(x.text), [x.head, x.picks, await row.innerText().catch(() => "")]);
+      check(`right after set-up ${tag}: "5 companies to target today.", nothing held back, the path one closed row`, x.head === "5 companies to target today." && x.picks.length === (tag === "phone" ? 3 : 5) && !(await p.locator("[data-home-early]").count()) && /^3 of 11 done/.test((await row.innerText()).trim()) && !/opens as you go|After step/.test(x.text), [x.head, x.picks, await row.innerText().catch(() => "")]);
       const net = await p.evaluate(() => {
         const box = document.querySelector("[data-day-network]");
         const go = box?.querySelector(".dl-net-go");
@@ -765,7 +766,7 @@ async function inBrowser() {
       check(`Day 1 ${tag}: the headline is the company they picked, its next step is the page, and nothing waits for step 8`, /^Your first target is .+\.$/.test(x.head ?? "") && x.cards.length === 1 && !x.picks.length && /Next, (ask|write to) /.test(x.text) && !/After step|Your first move|Added today/.test(x.text), [x.head, x.cards]);
       await shot(p, `7-day-one-first-target-${tag}`);
       await p.locator("[data-more-picks] button").click();
-      check(`Day 1 ${tag}: See them opens the day's others in place`, (await p.locator("[data-pick]").count()) === 2 && !(await p.locator("[data-pick-state=added]").count()) && !(await p.locator("[data-more-picks]").count()));
+      check(`Day 1 ${tag}: See them opens the day's others in place`, (await p.locator("[data-pick]").count()) === (w > 640 ? 4 : 3) && !(await p.locator("[data-pick-state=added]").count()) && !(await p.locator("[data-more-picks]").count()));
       await ctx.close();
     }
     // Back after a month.
@@ -787,7 +788,7 @@ async function inBrowser() {
       await p.waitForLoadState("networkidle").catch(() => {});
       const a = await read(p);
       const named = [...PICKABLE, ...DEALS].map((x) => x[1]).filter((x) => a.text.includes(x) || sent.includes(x as string));
-      check(`Free ${tag}: one described company and no locked name anywhere on the page`, a.picks.length === 1 && a.head === "1 company to target today." && !named.length && !a.cards.length, [a.picks, named]);
+      check(`Free ${tag}: one that opens free, the rest described, and no locked name anywhere on the page`, a.picks.length === (w > 640 ? 5 : 3) && a.head === "5 companies to target today." && (await p.locator("[data-pick-open]").count()) === 1 && !(await p.locator("[data-pick-add]").count()) && !named.length && !a.cards.length, [a.picks, named]);
       await shot(p, `4-free-${tag}`);
       await ctx.close();
       const e = await open("CALM", w);

@@ -254,7 +254,7 @@ export function standing(i: CoInfo, x: Look): Stand {
     const open = i.hiringFns.find((f) => f === x.fn) ?? (seat.taken ? undefined : x.before.find((f) => i.hiringFns.includes(f)));
     if (open) return { rung: "hiring", fits, head: `${who} is hiring for ${open}.`, line: open === mine ? null : seat.line };
     const past = i.engs.filter((e) => isLeaderHire(e) && !e.yours && shown(e.cells.function) !== x.fn && !!shown(e.cells.function));
-    if (past.length && !seat.taken) return { rung: "hired", fits, head: past.length === 1 ? `${who} hired ${fnLeader([namedFn(shown(past[0].cells.function))])} before.` : `${who} hired ${numWord(past.length).toLowerCase()} fractional leaders before.`, line: seat.line };
+    if (past.length && !seat.taken) return { rung: "hired", fits, head: past.length === 1 ? `${who} hired ${fnLeader([namedFn(shown(past[0].cells.function))])} before.` : `${who} hired ${numWord(past.length).toLowerCase()} fractional leaders before.`, line: mine && seat.line === `Hired a fractional ${mine} leader before.` ? `Hired one for ${mine} too.` : seat.line };
   }
   if (x.like && row && !seat.taken && x.like.test(i)) {
     const r = rankLike([row], x.like.tokens, x.like.seeds, !!x.me.like2)[0];
