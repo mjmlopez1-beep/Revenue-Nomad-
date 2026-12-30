@@ -252,7 +252,7 @@ async function main() {
       const fr = await import("../lib/fractionals");
       const dirA = (await fr.fractionalsView(tok("mem_ana")))!;
       check("and out of the directory entirely: no row, never named", !JSON.stringify(dirA).includes("Cara Diaz") && !dirA.records.some((r) => r.memberId === pub("mem_cara") || r.id.startsWith("h_")));
-      await act("mem_cara", { type: "settings", nameHidden: false });
+      await act("mem_cara", { type: "settings", nameHidden: false, tapped: true });
       check("off again: Cara is back", (await view("mem_ana")).serve.some((r) => r.name.startsWith("Cara")));
     }
     check("no email address anywhere in the view", !JSON.stringify(v).includes("@example.com"));
@@ -412,7 +412,7 @@ async function main() {
       const dirH = (await (await import("../lib/fractionals")).fractionalsView(tok("mem_ana")))!;
       const merged = fmod.withPeers(dirH.records, va.teams.map((t) => ({ memberId: t.with.id, name: t.with.name, first: t.with.first, fn: t.with.fn })), va.unlisted ?? []);
       check("Hide my name: the team stays, she is unlisted, and the Fractionals list has no row for her", !!va.teams.find((x) => x.id === t1.id) && !!va.unlisted?.includes(pub("mem_cara")) && !merged.some((r) => r.memberId === pub("mem_cara")) && !dirH.records.some((r) => r.memberId === pub("mem_cara")), va.unlisted);
-      await act("mem_cara", { type: "settings", nameHidden: false });
+      await act("mem_cara", { type: "settings", nameHidden: false, tapped: true });
     }
     check("the same team twice is refused", /already/.test((await refused("mem_ana", { type: "peer.team", companyId: ACME, memberId: pub("mem_cara") })) ?? ""));
     await act("mem_cara", { type: "peer.teamLeave", id: t1.id });

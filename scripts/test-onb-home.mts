@@ -180,6 +180,83 @@ try {
     }
   }
 
+  // ---- "Hide my name on my seats": the connection drops as it is saved. Nothing else of set-up is sent until it is ----
+  {
+    const { ctx, page } = await open(390, await join());
+    await toReview(page);
+    await page.locator(".as-check input").check();
+    const sent: string[] = [];
+    let cut = true;
+    await page.route("**/api/table", (route) => {
+      const body = route.request().postData() ?? "";
+      if (route.request().method() !== "POST" || !/"action"/.test(body)) return route.continue();
+      sent.push(/"nameHidden":true/.test(body) ? "hide" : /"type":"([^"]+)"/.exec(body)?.[1] ?? "?");
+      return cut && sent.at(-1) === "hide" ? route.abort("connectionreset") : route.continue();
+    });
+    await btn(page, /^Looks right$/i).click();
+    const err = page.locator("[data-finish-error]").first();
+    const shown = await err.waitFor({ state: "visible", timeout: 10_000 }).then(() => true, () => false);
+    ok("a hidden name that didn't save says so by the button", shown && (await err.innerText()).trim() === "That didn't save. Try again.", shown ? await err.innerText() : "nothing said");
+    ok("and nothing else was saved: no seat, no profile", sent.join() === "hide", sent.join());
+    ok("and the box is still ticked", await page.locator(".as-check input").isChecked());
+    cut = false;
+    ok("the next try goes on to step 4", await looksRightToHome(page));
+    ok("the hidden name went before everything else", sent[1] === "hide" && sent.includes("profile") && sent.filter((x) => x === "hide").length === 2, sent.join());
+    const hidden = await page.evaluate(async () => ((j) => (j.view ?? j).me?.nameHidden ?? null)(await (await fetch("/api/table", { cache: "no-store" })).json())).catch(() => null);
+    ok("and it is kept", hidden === true, String(hidden));
+    await ctx.close();
+  }
+
+  // ---- The name hidden elsewhere after set-up began: finishing set-up never shows it again. Off in set-up is the member's own untick ----
+  const hiddenNow = (page: Page) => page.evaluate(async () => ((j) => !!(j.view ?? j).me?.nameHidden)(await (await fetch("/api/table", { cache: "no-store" })).json())).catch(() => null);
+  const hideElsewhere = (page: Page) => page.evaluate(async () => (await fetch("/api/table", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: { type: "settings", nameHidden: true } }) })).ok);
+  /** Every action the page sends, by what it is. */
+  const actions = (page: Page) => {
+    const sent: string[] = [];
+    page.on("request", (r) => {
+      const b = r.method() === "POST" && r.url().endsWith("/api/table") ? (r.postData() ?? "") : "";
+      if (/"action"/.test(b)) sent.push(/"nameHidden":(true|false)/.exec(b)?.[0] ?? /"type":"([^"]+)"/.exec(b)?.[1] ?? "?");
+    });
+    return sent;
+  };
+  for (const untick of [false, true]) {
+    const { ctx, page } = await open(1440, await join());
+    await toReview(page);
+    ok("the box starts empty", !(await page.locator(".as-check input").isChecked()));
+    ok("the name is hidden on another page", await hideElsewhere(page));
+    await page.reload({ waitUntil: "networkidle" });
+    await btn(page, /^Looks right$/i).waitFor({ timeout: 20_000 });
+    ok("the kept draft opens with the box ticked", await page.locator(".as-check input").isChecked());
+    if (untick) await page.locator(".as-check input").uncheck();
+    const sent = actions(page);
+    ok("set-up finishes", await looksRightToHome(page));
+    const now = await hiddenNow(page);
+    if (untick) ok("unticked in set-up while it was on: the name shows", now === false && sent[0] === '"nameHidden":false', `${now} ${sent.join()}`);
+    else ok("the name is still hidden, and set-up never said otherwise", now === true && !sent.some((x) => x.includes("nameHidden")), `${now} ${sent.join()}`);
+    await ctx.close();
+  }
+
+  // ---- A pasted answer: checked, then the review with the seats and the box, before anything is saved ----
+  for (const w of [1440, 390]) {
+    const { ctx, page } = await open(w, await join());
+    await page.goto(srv.base + "/", { waitUntil: "networkidle" });
+    await btn(page, /Build your ideal client/i).click({ timeout: 20_000 });
+    await page.locator("[data-build='ask']").click({ timeout: 10_000 });
+    await page.locator("textarea").fill("Function: Sales\nTitle: Fractional CRO\nIndustries: SaaS\nWhere: United States");
+    await page.locator("[data-fill]").click({ timeout: 10_000 });
+    const sent = actions(page);
+    await page.locator(".as-ideal .as-stick .m-btn-primary").click({ timeout: 10_000 });
+    const there = await page.locator(".as-review").waitFor({ timeout: 10_000 }).then(() => true, () => false);
+    ok(`${w}: a pasted answer goes to the review first`, there);
+    ok(`${w}: with nothing saved on the way`, sent.length === 0, sent.join());
+    if (there) {
+      ok(`${w}: the review has the box and what the answer said`, (await page.locator(".as-check input").count()) === 1 && /From your answer/.test(await page.locator(".as-review").innerText()), (await page.locator(".as-review").innerText()).slice(0, 600));
+      ok(`${w}: then set-up finishes`, await looksRightToHome(page));
+      ok(`${w}: with the answer saved`, sent.includes("profile"), sent.join());
+    }
+    await ctx.close();
+  }
+
   // ---- Set-up's start, designed (owner, 2026-12-18: "the tiles are not even the same size") ----
   // At 1440 and 390: the four tiles are one height, each title one line, every tile a big target and on screen above the
   // fold; "Fastest" doesn't change its tile's height; opening a profile way keeps the tiles' size and puts its link box

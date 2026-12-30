@@ -683,7 +683,7 @@ async function main() {
     check("a lead passed to her is refused", !!passHid && /isn't in Peers right now/.test(passHid), passHid);
     check("her own record still shows to her, marked hidden, her name on it", (await dirOf("mem_dana")).records.find((r) => r.you)?.hidden === true && (await dirOf("mem_dana")).records.find((r) => r.you)?.name === "Dana Whitfield");
     check("Home's line never counts her", ((await fr.fractionalsHome(ROBIN))?.initials ?? []).every((x) => x !== "DW"));
-    await t.perform(DANA, { type: "settings", nameHidden: false }, BASE);
+    await t.perform(DANA, { type: "settings", nameHidden: false, tapped: true }, BASE);
     check("off again: back by name", (await danaOf("mem_robin"))?.name === "Dana Whitfield");
   }
   console.log("\nCompanies in common");

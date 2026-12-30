@@ -1288,7 +1288,7 @@ function PrivSec({ say }: { say: (t: string, err?: boolean) => void }) {
           note={me.nameHidden ? "You are out of the directory while this is on." : undefined}
           on={!!me.nameHidden}
           busy={busy === "hide"}
-          onFlip={() => void flip("hide", { type: "settings", nameHidden: !me.nameHidden })}
+          onFlip={() => void flip("hide", { type: "settings", nameHidden: !me.nameHidden, tapped: true })}
         />
         <SwitchRow
           t="Open to leads"

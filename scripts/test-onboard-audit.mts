@@ -213,6 +213,7 @@ async function main() {
   const planOff = A.confirmPlan(infos, pv.me!, noBrin, { sel: { [brin.key]: false } });
   check("the plan then answers Not mine for that seat only", planOff.seats[0].type === "foundSeats" && (planOff.seats[0] as { answer: string }).answer === "mine" && JSON.stringify((planOff.seats[0] as { skip?: string[] }).skip) === JSON.stringify([brin.seatId]), planOff.seats[0]);
   const allOff = A.confirmPlan(infos, pv.me!, pr, { sel: { [brin.key]: false, [lark.key]: false } });
+  check("both answers name the seats that were on the screen", [planOff, allOff].every((x) => (x.seats[0] as { seen?: string[] }).seen?.slice().sort().join() === [brin.seatId, lark.seatId].sort().join()), [planOff.seats[0], allOff.seats[0]]);
   check("every found seat taken off answers None of these are me", allOff.seats.length === 1 && (allOff.seats[0] as { answer: string }).answer === "notMine");
   check("who comes before them can be changed, up to three", A.auditProposal(infos, pv.me!, {}, { before: ["Finance"] }).before.picks.join() === "Finance" && A.auditProposal(infos, pv.me!, {}, { before: ["Finance"] }).before.why === "You chose");
 
@@ -380,7 +381,7 @@ async function main() {
   check("first run opens on Set it up for me, the one set-up, with the manual path inside it", /<AutoSetup \{\.\.\.p\} \/>/.test(ob) && !/<Setup |<Classic /.test(ob) && !existsSync("app/onboard/Setup.tsx") && !existsSync("app/onboard/Classic.tsx"));
   const auto = src("AutoSetup.tsx");
   check("four ways to start (best clients, LinkedIn profile, Revenue Nomad profile, by hand), and Looks right sends the plan", /Add your best fractional clients/.test(auto) && /Use your LinkedIn profile/.test(auto) && /Use your Revenue Nomad profile/.test(auto) && /Build your ideal client</.test(auto) && !/as-file|resume/i.test(auto.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "")) && /Looks right/.test(auto) && /confirmPlan\(infos, me, (pr|p0), (picks|pk)\)/.test(auto) && (auto.match(/m-btn-primary/g) ?? []).length === 6);
-  check("the hide-my-name choice stays in front of the member (their name on their seats)", /Hide my name on my seats/.test(auto) && /nameHidden: hide/.test(auto));
+  check("the hide-my-name choice stays in front of the member (their name on their seats)", /Hide my name on my seats/.test(auto) && /nameHidden: hide/.test(auto) && !/useState\(init\?\.hide \?\?/.test(auto));
   const words = [auto, src("auto.css"), src("readFile.ts")].join("\n");
   const shown = auto.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*|import [^\n]*\n/g, "");
   // Owner decision 2026-12-03: the start names the member's own LinkedIn profile as one way in (CLAUDE.md: name the exact thing).
