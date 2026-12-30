@@ -109,6 +109,17 @@ const COOP = [{ key: "Cross-Origin-Opener-Policy", value: "same-origin" }];
 const STATIC_CACHE = [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }];
 const STATIC_DIRS = ["brand", "brands", "integrations", "fonts", "vendor", "email"];
 
+/**
+ * What a page or an answer says about the page before it (Referrer-Policy). A route's own header loses to the line for every
+ * address, so the addresses that need more are said here and nowhere else (scripts/test-headers.mts, on the served header).
+ * `strict-origin`: Merlin's name and never the rest of the address, for a page opened by a personal link. Not `no-referrer` there:
+ * a browser then sends no Origin with a form. `no-referrer`: the addresses that only answer or send on.
+ */
+const ORIGIN_ONLY = [{ key: "Referrer-Policy", value: "strict-origin" }];
+const NO_REFERRER = [{ key: "Referrer-Policy", value: "no-referrer" }];
+const LINK_PAGES = ["/c/:x", "/claim/:x", "/i/:x", "/l/:x", "/s/:x", "/sign/:x", "/signed/:x", "/oauth/:path*", "/api/pulse/stop", "/api/grow/stop", "/api/claim-mail/stop", "/api/table/unsubscribe"];
+const SENDS_ON = ["/api/go", "/api/radar/go", "/api/account/restore", "/api/oauth/:path*", "/api/integrations/:path*"];
+
 const nextConfig: NextConfig = {
   // DOCKER_BUILD=1 produces the self-contained .next/standalone server used
   // by the Dockerfile; plain `next build` + `next start` works everywhere else.
@@ -137,7 +148,13 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: "/:path*", headers: SECURITY_HEADERS },
-      // After the line above, so it takes the place of that policy here.
+      // After the line above, so each takes the place of that line here.
+      ...LINK_PAGES.map((source) => ({ source, headers: ORIGIN_ONLY })),
+      { source: "/:path*", has: [{ type: "query", key: "k" }], headers: ORIGIN_ONLY },
+      { source: "/:path*", has: [{ type: "query", key: "link" }], headers: ORIGIN_ONLY },
+      ...SENDS_ON.map((source) => ({ source, headers: NO_REFERRER })),
+      // Google's picker is told which site opened it, and its key works for that site alone.
+      { source: PICKER_PAGE, headers: ORIGIN_ONLY },
       { source: PICKER_PAGE, headers: [{ key: "Content-Security-Policy", value: PICKER_CSP }] },
       { source: "/((?!oauth/|api/oauth/).*)", headers: COOP },
       ...STATIC_DIRS.map((d) => ({ source: `/${d}/:path*`, headers: STATIC_CACHE })),

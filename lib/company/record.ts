@@ -165,7 +165,7 @@ const lc = (v: string) => (/^(Their|The|A|An|Whoever)\b/.test(v) ? v.charAt(0).t
 /** The way in from the routes alone (lib/paths/ways.ts), in the order above. `find`: they name no one. */
 export function routeWay(name: string | null, v: Pick<WayInView, "routes" | "locked"> | null, fn: string | null): DayWay {
   const you = { label: "You", sub: null, role: "you" as const };
-  if (!name || v?.locked) return { kind: "locked", nodes: [], head: "The ways in open with the company.", button: "Open the company", route: null };
+  if (!name || v?.locked) return { kind: "locked", nodes: [], head: "Open this company to check who you know there.", button: "Open the company", route: null };
   const routes = v?.routes ?? [];
   const last = (r: RouteView) => r.nodes[r.nodes.length - 1];
   // Someone who left, with nothing on file that ties them to who decides now: the picture ends with them.

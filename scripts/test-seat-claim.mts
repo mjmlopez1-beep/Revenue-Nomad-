@@ -156,6 +156,33 @@ async function main() {
   check("a second undo changes nothing", /nothing to undo/.test((await no(() => t.perform("tok-admin", undo))) ?? ""));
 
   await reset();
+  await t.perform("tok-j_noa", { type: "foundSeats", answer: "mine", skip: [], seen: NOA.slice(0, 2) });
+  me = await meOf("tok-j_noa");
+  check("Claim takes only the seats that were on the screen: one found since then still asks", (await t.loadState()).seatClaims?.length === 2 && me.foundSeats?.length === 2 && me.foundSeats.every((f) => NOA.slice(2).includes(f.id)), me.foundSeats);
+  await t.perform("tok-j_noa", { type: "foundSeats", answer: "notMine", seen: [NOA[2]] });
+  me = await meOf("tok-j_noa");
+  check("and None are mine answers for those alone", me.foundSeats?.length === 1 && me.foundSeats[0].id === NOA[3], me.foundSeats);
+
+  console.log("\nHide my name on my seats");
+  {
+    const hide = (nameHidden: boolean, more = {}) => t.perform("tok-j_noa", { type: "settings", nameHidden, ...more });
+    const hidden = async () => { const s = await t.loadState(); return !!s.profiles.j_noa?.nameHidden && !!s.namesHidden?.includes("j_noa") && (await meOf("tok-j_noa")).nameHidden === true; };
+    await hide(true);
+    check("on is kept", await hidden());
+    const old = await hide(false);
+    check("an older page or draft that says off changes nothing, and says so", (await hidden()) && /still hidden/.test(old.message), old);
+    await hide(false, { tapped: "yes" });
+    check("nor does anything but the member's own tap", await hidden());
+    await hide(false, { tapped: true });
+    check("the member's own tap turns it off", !(await hidden()) && !(await t.loadState()).profiles.j_noa?.nameHidden);
+    const src = (f: string) => readFileSync(path.join(process.cwd(), f), "utf8");
+    const off = ["app/post/fractionals/FractionalsPage.tsx", "app/post/settings/SettingsPage.tsx", "app/post/PartnersSwitch.tsx", "app/post/seatsPage/YourSeats.tsx"].map((f) => [f, [...src(f).matchAll(/nameHidden: (?:false|!)[^}]*\}/g)].map((x) => x[0])] as const);
+    check("every switch that shows it On sends the tap", off.every(([, l]) => l.length > 0 && l.every((x) => /, tapped: true \}/.test(x))), off);
+    const auto = src("app/onboard/AutoSetup.tsx");
+    check("set-up's lists of seats to claim have the box, saved first", [...auto.matchAll(/<FoundSeats me=\{me\}[^>]*/g)].length === 2 && [...auto.matchAll(/<FoundSeats me=\{me\}[^>]*/g)].every((x) => /hide=\{hideBox\} beforeClaim=\{saveHide\}/.test(x[0])));
+  }
+
+  await reset();
   await t.perform("tok-j_noa", { type: "foundSeats", answer: "notMine" });
   check("None are mine: nothing is theirs, nothing is asked again", nobody(await theirsAnywhere("tok-j_noa", "j_noa")) && !(await meOf("tok-j_noa")).foundSeats?.length);
 

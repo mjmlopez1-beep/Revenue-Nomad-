@@ -987,6 +987,8 @@ export interface IdealView {
   stated: Icp | null;
   learned: IcpLearned;
   dropped: IcpDropped;
+  /** The values Merlin suggested at set-up that are still in it. Left out when that was never kept (set up before Dec 30, 2026). */
+  guessed?: IcpDropped;
 }
 /**
  * A company that is the member's own client (a seat held now or before, a won deal, or an Evidence
@@ -1685,7 +1687,8 @@ export type Action =
   /**
    * Onboarding answers, and Your profile. `before`: up to BEFORE_MAX functions, `[]` for "Not
    * sure" (left out: unchanged). `firstView`: the id of the saved view onboarding made (null takes
-   * it off). It marks the member onboarded and drops their onboarding draft.
+   * it off). `guessed`: the values of `icp` Merlin suggested, so Settings never says the member chose them.
+   * It marks the member onboarded and drops their onboarding draft.
    */
   | { type: "idealDrop"; key: IcpKey; value: string; on?: boolean }
   | { type: "idealSuggest"; companyId: string; answer: "yes" | "no" }
@@ -1693,7 +1696,7 @@ export type Action =
    * `setupLater`: true is onboarding's Not now (the app opens, nothing else is answered or assumed, and the answers
    * so far stay as the draft for Finish set-up); false is set-up finished.
    */
-  | { type: "profile"; function?: string; goal?: string; title?: string; icp?: Icp | null; before?: string[]; firstView?: string | null; clientCount?: string | null; looking?: boolean | null; setupLater?: boolean }
+  | { type: "profile"; function?: string; goal?: string; title?: string; icp?: Icp | null; before?: string[]; firstView?: string | null; clientCount?: string | null; looking?: boolean | null; guessed?: IcpDropped; setupLater?: boolean }
   /** Onboarding's answers so far, after each step (null drops them). Nothing changes once the member is onboarded. */
   | { type: "onboardDraft"; draft: OnboardDraft | null }
   /**
@@ -1705,7 +1708,7 @@ export type Action =
    * "Are these yours?" (Me.foundSeats): `mine` claims them (`skip`: the public ids of the ones that
    * aren't, said "This isn't me" on), `notMine` says "This isn't me" on every one.
    */
-  | { type: "foundSeats"; answer: "mine" | "notMine"; skip?: string[] }
+  | { type: "foundSeats"; answer: "mine" | "notMine"; skip?: string[]; /** The seats that were on the screen. */ seen?: string[] }
   /** Me.seatAsk: `send` a code to the address on file (app/api/table/route.ts), check the `code`, ask an `admin`, or `no`, not them. */
   | { type: "seatAsk"; op: "send" | "admin" | "no" }
   | { type: "seatAsk"; op: "code"; code: string }
@@ -1796,13 +1799,13 @@ export type Action =
    * `fractionals`: "Show me in the Fractionals directory" (Your profile, and Home's one-time question).
    * `partners`: the same switch under its old name (Referral partners).
    */
-  /** `nameHidden`: "Hide my name on my seats". */
+  /** `nameHidden`: "Hide my name on my seats". Off is kept only with `tapped`: the member turned it off where it read On. */
   /**
    * The new look's fields (lib/ui2.ts): `ui2` "Try the new Merlin" (true) or "Back to the old look"
    * (false), only while RN_UI2 is optin; `stripOff` dismisses a page's "what this page is for"
    * strip and `stripOn` brings it back (Profile.stripsOff).
    */
-  | { type: "settings"; /** Who's looking on Home (lib/visitors/home.ts): a card's Not now (`on`) or its Undo, and a lead that was answered. */ lookOffer?: { id: string; on: boolean }; leadDone?: string; digest?: boolean; messageEmail?: boolean; peerEmail?: boolean; inviteMonthly?: boolean; podPicks?: boolean; names?: boolean; podNames?: boolean; steps?: boolean; yesBack?: string; /** The name of the words on the card (lib/policy/yeses.ts ASKED). */ yesAgain?: string; /** From a page left open since Home had a card: nothing is done with them. */ changesShown?: string[]; changesClosed?: string[]; partners?: boolean; fractionals?: boolean; nameHidden?: boolean; sightShare?: boolean; headline?: string; city?: string; leads?: boolean; sentWith?: boolean; radar?: boolean; radarEmail?: "daily" | "twice" | "weekly" | "off"; radarSlack?: boolean; ui2?: boolean; stripOff?: string; stripOn?: string; ui3?: boolean; ui3Save?: { id: string; on: boolean }; ui3Hide?: { id: string; on: boolean }; lookLater?: boolean; keepsakeSeen?: string[]; rnProfile?: string }
+  | { type: "settings"; /** Who's looking on Home (lib/visitors/home.ts): a card's Not now (`on`) or its Undo, and a lead that was answered. */ lookOffer?: { id: string; on: boolean }; leadDone?: string; digest?: boolean; messageEmail?: boolean; peerEmail?: boolean; inviteMonthly?: boolean; podPicks?: boolean; names?: boolean; podNames?: boolean; steps?: boolean; yesBack?: string; /** The name of the words on the card (lib/policy/yeses.ts ASKED). */ yesAgain?: string; /** From a page left open since Home had a card: nothing is done with them. */ changesShown?: string[]; changesClosed?: string[]; partners?: boolean; fractionals?: boolean; nameHidden?: boolean; tapped?: boolean; sightShare?: boolean; headline?: string; city?: string; leads?: boolean; sentWith?: boolean; radar?: boolean; radarEmail?: "daily" | "twice" | "weekly" | "off"; radarSlack?: boolean; ui2?: boolean; stripOff?: string; stripOn?: string; ui3?: boolean; ui3Save?: { id: string; on: boolean }; ui3Hide?: { id: string; on: boolean }; lookLater?: boolean; keepsakeSeen?: string[]; rnProfile?: string }
   /**
    * Fractionals: "Unlock · 1 credit" on a fractional not on Merlin yet (FractionalRec.id). The same
    * purchase as who held one of their seats: every seat of theirs then shows who held it, with the role.

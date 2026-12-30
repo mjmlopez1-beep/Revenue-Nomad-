@@ -49,12 +49,13 @@ import { ICP_SKIPPED } from "@/app/post/getStarted";
 import { NAME_HIDDEN, TRIAL_RULE, REFERRAL_BONUS, trialWords } from "@/lib/tableFields";
 import { FOUNDING_TRIAL_DAYS, TRIAL_DAYS } from "@/lib/billing/rules";
 import { invitedParts } from "@/lib/notify/inviteWords";
-import { BEFORE_FULL_SAY, BEFORE_MAX, beforeOrder, tapBefore } from "./firstView";
+import { BEFORE_FULL_SAY, BEFORE_MAX, andList, beforeOrder, tapBefore } from "./firstView";
 import { localCountry, type OnboardingProps } from "./types";
 import { SetupBar } from "@/app/post/ui3/PathBar";
 import { PATH_OF } from "@/app/post/journey";
 import { KEPT_KEY } from "./kept";
-import { AskPaste, CheckFoot, ChooseBuild, EMPTY_IDEAL, IdealForm, type IdealValue } from "./AskApp";
+import { AskPaste, CheckFoot, ChooseBuild, IdealForm, idealFrom, type IdealValue } from "./AskApp";
+import { keepAnswers, pastedOver, readAnswers } from "./ideal";
 import { pastedProfile, type PasteField } from "@/lib/icpPaste";
 import { targetFits } from "@/lib/marketFunnel";
 import { coFitFacts } from "@/app/post/model";
@@ -69,7 +70,7 @@ import { DRIVE_UI } from "@/lib/gdrive/words";
 import { CoTile } from "../post/ui3/work/CoTile";
 import { RN_FOUND_LINE, RnSheet, rnFound, useRnLink } from "@/app/post/rnlink/RnLink";
 import {
-  NAME_RULE, QUICK_CLIENTS, signsWords, startDraft, startFromDraft, auditPreview, previewLines, icpParts, icpOfChips, auditProposal, chipKey, cleanRoles, clientOn, coKey, confirmPlan, linkName, looksLikeSite, shownTitle, whenWords, claimedFn,
+  NAME_RULE, QUICK_CLIENTS, signsWords, startDraft, startFromDraft, auditPreview, previewLines, icpParts, icpOfChips, auditProposal, chipKey, cleanRoles, clientOn, coKey, confirmPlan, linkName, looksLikeSite, shownTitle, whenWords, claimedFn, prefWords, ANSWER_WHY, DRAFT_WHY,
   type AuditPicks, type ClientPick, type RoleRow,
   type AuditInput,
 } from "./audit";
@@ -103,6 +104,8 @@ interface Kept {
   title?: string | null;
   /** The ideal client came from Answer the questions myself: the review adds nothing to it. */
   byHand?: boolean;
+  /** Whether "Usually hired before you" was answered (ideal.ts keepAnswers). */
+  beforeSaid?: { ideal: boolean; picks: boolean };
   /** Google Drive (RN_GDRIVE): the clients read from their agreements, each with the draft it is in Money. */
   drafts?: FromFile[];
 }
@@ -141,14 +144,14 @@ const asDepth = () => Math.max(0, Number(window.history.state?.[AS_DEPTH]) || 0)
 function readKept(id: string): Kept | null {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || sessionStorage.getItem(KEY) || "null");
-    return s && s.id === id ? s : null;
+    return s && s.id === id ? readAnswers(s as Kept) : null;
   } catch {
     return null;
   }
 }
 function writeKept(k: Kept | null) {
   try {
-    if (k) localStorage.setItem(KEY, JSON.stringify(k));
+    if (k) localStorage.setItem(KEY, JSON.stringify(keepAnswers(k)));
     else (localStorage.removeItem(KEY), sessionStorage.removeItem(KEY));
   } catch {}
 }
@@ -260,7 +263,32 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
   const [fn, setFn] = useState<string | null>(init?.fn ?? null);
   const [country, setCountry] = useState<string | null>(init ? init.country : null);
   const [picks, setPicks] = useState<AuditPicks>(init?.picks ?? {});
-  const [hide, setHide] = useState(init?.hide ?? !!me.nameHidden);
+  /*
+   * "Hide my name on my seats": on when it is on anywhere, on their profile or ticked here. Set-up turns it off only when the member
+   * unticks it here while it is on. The untick is not kept with the draft: after a reload the box shows how it stands.
+   */
+  const [hideOn, setHideOn] = useState(!!init?.hide);
+  const [hideOff, setHideOff] = useState(false);
+  useEffect(() => {
+    if (!me.nameHidden) setHideOff(false);
+  }, [me.nameHidden]);
+  const hide = hideOn || (!!me.nameHidden && !hideOff);
+  const setHide = (on: boolean) => {
+    setHideOn(on);
+    setHideOff(!on && !!me.nameHidden);
+  };
+  /** Beside every list of seats set-up can make theirs, before they are. */
+  const hideBox = (
+    <label className="as-check">
+      <input type="checkbox" checked={hide} onChange={(e) => setHide(e.target.checked)} />
+      <span>
+        {me.gdrive ? "Hide my name on these seats" : <>Hide my name on my seats. {hide ? `Other members see "${NAME_HIDDEN}".` : "Otherwise members who can see a company see your name on your seat there."}</>}
+      </span>
+    </label>
+  );
+  /** Saved before any seat is theirs. False when it did not save. */
+  const saveHide = async (): Promise<boolean> =>
+    hide === !!me.nameHidden || (await act({ type: "settings", nameHidden: hide, ...(hide ? {} : { tapped: true }) }, { quiet: true, silentError: true })).ok;
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [waiting, setWaiting] = useState(false);
@@ -273,7 +301,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
   /** What the member's own AI app drafted (set_up_my_merlin): its ideal client and preferences, shown on the review. */
   const [drafted, setDrafted] = useState<AuditInput["drafted"]>(init?.drafted ?? null);
   /** Answer the questions myself (A1b) and the pasted answer's check (C3): every field, nothing saved until Looks right. */
-  const [ideal, setIdeal] = useState<IdealValue>(init?.ideal ?? (seatFn ? { ...EMPTY_IDEAL, fn: seatFn } : EMPTY_IDEAL));
+  const [ideal, setIdeal] = useState<IdealValue>(init?.ideal ?? idealFrom(me, seatFn));
   const [found, setFound] = useState<PasteField[] | null>(init?.found ?? null);
   const [paste, setPaste] = useState(init?.paste ?? "");
   const [title, setTitle] = useState<string | null>(init?.title ?? null);
@@ -306,8 +334,8 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
   const ready = viewReady && view.companies.length > 0;
   const here = useMemo(() => localCountry(), []);
   const input = useMemo<AuditInput>(
-    () => ({ fn, roles, named, link, country: country ?? here, drafted, title, ...(byHand ? { stated: true, draftWhy: "You chose" } : {}) }),
-    [fn, roles, named, link, country, here, drafted, title, byHand],
+    () => ({ fn, roles, named, link, country: country ?? here, drafted, title, ...(byHand ? { stated: true, draftWhy: found ? ANSWER_WHY : "You chose", ...(found ? { answered: found } : {}) } : {}) }),
+    [fn, roles, named, link, country, here, drafted, title, byHand, found],
   );
   /** "926 companies fit your ideal client" on A1b and C3: the funnel's own first number (lib/marketFunnel.ts). */
   const idealFit = useMemo(() => {
@@ -501,9 +529,9 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
   const applyDraft = async (d: SetupDraft) => {
     setErr(null);
     setBusy("Opening your draft");
-    if (d.fn) setFn(d.fn);
-    setDrafted({ icp: d.icp, clientCount: d.clientCount, looking: d.looking });
-    if (d.before.length) setPicks((p) => ({ ...p, before: d.before }));
+    // A function they picked here, or already have on their profile, stays theirs. The draft fills what they left open.
+    if (d.fn && !me.function) setFn((f) => f ?? d.fn);
+    setDrafted({ icp: d.icp, clientCount: d.clientCount, looking: d.looking, before: d.before });
     const cs: CompanyRec[] = [];
     const rs: RoleRow[] = [];
     for (const v of d.clients) {
@@ -638,7 +666,10 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
     }
   };
 
-  /** Answer the questions myself, then "Next: check and save": the review (step 3) with every answer, nothing added to it. */
+  /**
+   * Answer the questions myself, or a pasted answer checked, then "Next: check and save": the review (step 3) with every answer,
+   * nothing added to it. The seats found under their name and "Hide my name on my seats" are there, before anything is saved.
+   */
   const toReview = () => {
     const p = pastedProfile(ideal);
     setFn(p.function || null);
@@ -646,26 +677,26 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
     setDrafted({ icp: p.icp, clientCount: null, looking: null });
     setPicks((x) => ({ ...x, before: p.before, chipsOff: [] }));
     setByHand(true);
+    if (phase === "manual") setFound(null);
     setPhase("review");
   };
-  /** The pasted answer checked (C3): the same answers as the review would send, saved on "Looks right". */
-  const pastedInput = (): { input: AuditInput; picks: AuditPicks } => {
-    const p = pastedProfile(ideal);
-    return { input: { ...input, fn: p.function || null, title: p.title || null, drafted: { icp: p.icp, clientCount: null, looking: null }, stated: true, draftWhy: "From your answer" }, picks: { before: p.before } };
-  };
-
   /**
    * "Looks right": the seats by the rules they already have, the lists, then the profile, which ends set-up. Then step 4,
-   * Connect Slack, on the same counter (Root holds set-up on screen through onHold). `over`: the pasted answer's check (C3).
+   * Connect Slack, on the same counter (Root holds set-up on screen through onHold).
    */
-  const confirm = async (over?: { input: AuditInput; picks: AuditPicks }) => {
-    const p0 = over ? auditProposal(infos, me, over.input, over.picks) : pr;
-    const pk = over?.picks ?? picks;
-    if (busy || !p0.fn) return;
+  const confirm = async () => {
+    if (busy || !pr.fn) return;
     setErr(null);
     setBusy("Setting you up");
-    const plan = confirmPlan(infos, me, p0, pk);
+    const plan = confirmPlan(infos, me, pr, picks);
     const said: string[] = [];
+    // "Hide my name on my seats" goes first, before any seat is theirs, and set-up stops here until it is saved: no seat ever shows a name they hid.
+    if (!(await saveHide())) {
+      setBusy(null);
+      setErr("That didn't save. Try again.");
+      requestAnimationFrame(() => document.querySelector(".as-warn")?.scrollIntoView({ block: "center" }));
+      return;
+    }
     for (const a of plan.seats) {
       const r = await act(a as Parameters<Act>[0], { quiet: true, silentError: true });
       if (!r.ok && r.message) said.push(r.message);
@@ -690,9 +721,8 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
       return;
     }
     if (drafts.length) await settleDrafts();
-    if (hide !== !!me.nameHidden) await act({ type: "settings", nameHidden: hide }, { quiet: true, silentError: true });
     await act({ type: "settings", stripOff: "whatsnew" }, { quiet: true, silentError: true });
-    if (!p0.chips.length)
+    if (!pr.chips.length)
       try {
         sessionStorage.setItem(ICP_SKIPPED, "1");
       } catch {}
@@ -890,9 +920,8 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
             onText={setPaste}
             onBack={() => setPhase("ai")}
             onFill={(p) => {
-              const { found: f, ...v } = p;
-              setIdeal({ ...v, countries: v.countries.length || f.includes("countries") ? v.countries : here ? [here] : [] });
-              setFound(f);
+              setIdeal(pastedOver(idealFrom(me, seatFn), p));
+              setFound(p.found);
               setPhase("check");
             }}
           />
@@ -913,7 +942,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
             </p>
           ) : null}
           {phase === "check" ? (
-            <CheckFoot can={!!ideal.fn && ready} busy={busy} onPasteAgain={() => setPhase("ask")} onLooksRight={() => void confirm(pastedInput())} />
+            <CheckFoot can={!!ideal.fn && ready} busy={busy} onPasteAgain={() => setPhase("ask")} onNext={toReview} />
           ) : (
             <div className="as-foot as-stick">
               <button type="button" className="as-manual" onClick={() => setPhase("ai")} disabled={!!busy}>
@@ -1035,7 +1064,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
           has={!!claimed}
           extra={
             <>
-              <FoundSeats me={me} act={act} onAdd={() => document.querySelector<HTMLInputElement>(".gd-type input")?.focus()} />
+              <FoundSeats me={me} act={act} hide={hideBox} beforeClaim={saveHide} onAdd={() => document.querySelector<HTMLInputElement>(".gd-type input")?.focus()} />
               {claimed ? <ClaimedSeats seats={claimed} /> : null}
             </>
           }
@@ -1071,7 +1100,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
           <fieldset className="as-q">
             <legend>{claimed ? "2. Your other fractional clients" : "2. Your best fractional clients"}</legend>
             {/* Seats on file under their name: claimed here, or added below. */}
-            <FoundSeats me={me} act={act} onAdd={() => document.querySelector<HTMLInputElement>(".as-cos input")?.focus()} />
+            <FoundSeats me={me} act={act} hide={hideBox} beforeClaim={saveHide} onAdd={() => document.querySelector<HTMLInputElement>(".as-cos input")?.focus()} />
             {claimed ? <ClaimedSeats seats={claimed} /> : null}
             <p className="m-small as-q-help">{claimed ? <>Add up to {QUICK_CLIENTS} more, or leave these empty.</> : <>Add up to {QUICK_CLIENTS}. Start typing a name, or paste a website.</>}</p>
             <div className="as-cos">
@@ -1164,7 +1193,6 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                         onClick={() => {
                           setFn(f);
                           setFnOpen(false);
-                          setPicks((p) => ({ ...p, before: null }));
                         }}
                       >
                         {f}
@@ -1173,6 +1201,22 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                   </div>
                   </>
                 )}
+                {/* What their Claude or ChatGPT said about their clients is saved with the rest, so it is checked here too. */}
+                {prefWords(pr.prefs).length ? (
+                  <span className="m-chips" data-drafted-prefs>
+                    {prefWords(pr.prefs).map((x) => (
+                      <span key={x.k} className="as-chip">
+                        <span className="as-chip-t">
+                          <strong>{x.t}</strong>
+                          <span>{DRAFT_WHY}</span>
+                        </span>
+                        <button type="button" aria-label={`Take off: ${x.t}`} onClick={() => setPicks((p) => ({ ...p, prefsOff: [...(p.prefsOff ?? []), x.k] }))}>
+                          <Ic n="x" />
+                        </button>
+                      </span>
+                    ))}
+                  </span>
+                ) : null}
                 {!pr.fn ? <p className="as-warn">Pick the function you sell. Merlin could not read it from what is on file.</p> : null}
               </section>
 
@@ -1244,12 +1288,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                   <span className="m-small">Missing one? Add it here.</span>
                   <CompanyField value={addCo} known={known} label="Add a company you worked with" placeholder="Start typing a company or its website" onChange={(v) => (v ? void addClient(v) : setAddCo(null))} />
                 </div>
-                {pr.clients.length && pr.clients.every((c) => c.own) ? null : <label className="as-check">
-                  <input type="checkbox" checked={hide} onChange={(e) => setHide(e.target.checked)} />
-                  <span>
-                    {gd ? "Hide my name on these seats" : <>Hide my name on my seats. {hide ? `Other members see "${NAME_HIDDEN}".` : "Otherwise members who can see a company see your name on your seat there."}</>}
-                  </span>
-                </label>}
+                {pr.clients.length && pr.clients.every((c) => c.own) ? null : hideBox}
               </section>
 
               <section className="as-sec" aria-label="Your ideal client">
@@ -1298,16 +1337,16 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                 ) : null}
               </section>
 
-              {pr.fn && (!gd || icpOpen) ? (
+              {pr.fn && (!gd || icpOpen || pr.before.answered) ? (
                 <section className="as-sec" aria-label="Who is usually hired before you">
                   <div className="as-sec-h">
                     <h2 className="as-h2">Usually hired before you</h2>
                     <span className="m-small">
-                      {pr.before.why}. Pick up to {BEFORE_MAX}.
+                      {pr.before.answered || !pr.before.suggested.length ? pr.before.why || "Not answered" : `Merlin suggests ${andList(pr.before.suggested)}`}. Pick up to {BEFORE_MAX}.
                     </span>
                   </div>
                   <div className="m-chips">
-                    {[...new Set([...pr.before.picks, ...order.order])].map((f) => {
+                    {[...new Set([...pr.before.picks, ...pr.before.suggested, ...order.order])].map((f) => {
                       const on = pr.before.picks.includes(f);
                       return (
                         <button
@@ -1325,6 +1364,9 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                         </button>
                       );
                     })}
+                    <button type="button" aria-pressed={pr.before.answered && !pr.before.picks.length} className={`as-pick${pr.before.answered && !pr.before.picks.length ? " on" : ""}`} onClick={() => (setBeforeFull(false), setPicks((p) => ({ ...p, before: [] })))}>
+                      Not sure
+                    </button>
                   </div>
                   {beforeFull ? (
                     <p className="m-small as-full" role="status">

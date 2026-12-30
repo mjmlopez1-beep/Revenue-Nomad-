@@ -13,7 +13,7 @@ import { firstOrFormer } from "@/lib/formerName";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import onDemand from "../onDemand";
-import { FOLLOW_SHOWN, JOINS_SHOWN, LOGOS_SHOWN, NOTHING_TODAY, NO_WARM, PHONE_FOLLOW, PHONE_LOGOS, PHONE_SHOWN, TARGETS_SHOWN, awayWords, dayHead, emptyDay, emptyWords, firstTarget, morePicks, nextWords, openPicks, followHead, hasPipeline, joinsHead, landsNext, landsWords, networkHead, pipelineHead, podTitle, signalsButton, stageMoney, targetMoves, targetsHead, unvalued, unvaluedLine, wonWords, type DayCo, type DayFollow, type DayNetwork, type DayPick, type DayTarget, type DayWay, type HomeDay } from "@/lib/dayTypes";
+import { FOLLOW_SHOWN, JOINS_SHOWN, LOGOS_SHOWN, NOTHING_TODAY, NO_WARM, CONN_WARM, HELD_WARM, PHONE_FOLLOW, PHONE_LOGOS, PHONE_SHOWN, TARGETS_SHOWN, awayWords, dayHead, emptyDay, emptyWords, firstTarget, morePicks, nextWords, openPicks, followHead, hasPipeline, joinsHead, landsNext, landsWords, networkHead, pipelineHead, podTitle, signalsButton, stageMoney, targetMoves, targetsHead, unvalued, unvaluedLine, wonWords, type DayCo, type DayFollow, type DayNetwork, type DayPick, type DayTarget, type DayWay, type HomeDay } from "@/lib/dayTypes";
 import { underPlan, withoutLead, type ReplyPlan } from "@/lib/firstReply";
 import { STAGE_WORDS, type PipelineView } from "@/lib/pipeline";
 import { MORE_MOVES_LINE } from "@/lib/moves";
@@ -365,7 +365,7 @@ function PickRow({ p }: { p: DayPick }) {
           <ul className="dl-chips" aria-label="Why this company">
             {p.fits ? <Check>Fits you</Check> : null}
             <Check>{p.signal}</Check>
-            {p.warm ? <Check>Warm path</Check> : <li className="dl-chip off">{NO_WARM}</li>}
+            {p.warm ? <Check>Warm path</Check> : p.conn ? <Check>{CONN_WARM}</Check> : <li className="dl-chip off">{p.held ? HELD_WARM : NO_WARM}</li>}
           </ul>
         )}
       </div>

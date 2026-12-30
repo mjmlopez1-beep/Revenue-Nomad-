@@ -104,7 +104,7 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
   // Hide my name on my seats: the same setting as Settings and today's page (PartnersSwitch.tsx).
   const flipHide = async () => {
     setHideBusy(true);
-    await ui.act({ type: "settings", nameHidden: !me.nameHidden });
+    await ui.act({ type: "settings", nameHidden: !me.nameHidden, tapped: true });
     setHideBusy(false);
   };
 

@@ -23,15 +23,14 @@ import { BEFORE_MAX } from "@/lib/tableTypes";
 import { BEFORE_FULL_SAY, tapBefore as tapBeforeOf } from "./firstView";
 import { MODEL_CHOICES, MOTION_CHOICES } from "@/lib/idealClient";
 import { ICP_PROMPT, MAX_PASTE, parseIcpAnswer, type PasteField, type PastedIcp } from "@/lib/icpPaste";
+import { withoutOwn, type IdealValue } from "./ideal";
 import { NEW_CHAT } from "./connectApps";
 
 /** "Open Claude" and "Open ChatGPT": a new chat in each, plain links. */
 export const CLAUDE_URL = NEW_CHAT.claude;
 export const CHATGPT_URL = NEW_CHAT.chatgpt;
 
-/** The ideal client as these screens hold it: every field, nothing saved. */
-export type IdealValue = Omit<PastedIcp, "found">;
-export const EMPTY_IDEAL: IdealValue = { fn: null, title: null, industries: [], employees: [], countries: [], businessModel: [], motion: [], customerSize: [], dealSize: [], salesCycle: [], before: [] };
+export { EMPTY_IDEAL, idealFrom, type IdealValue } from "./ideal";
 
 /** The industries shown before More industries (mockup A1b): the most asked, then whatever is picked. */
 const TOP_INDUSTRIES = ["SaaS", "Fintech", "Health Care", "Cybersecurity"].filter((v) => RN_INDUSTRIES.includes(v));
@@ -74,7 +73,7 @@ export function ChooseBuild({ onAsk, onConnect, onManual, onBack, busy }: { onAs
           </span>
           <span className="as-way-t">
             <strong>Answer the questions myself</strong>
-            <span>Pick from every choice, one question at a time.</span>
+            <span>Every choice, on one page.</span>
           </span>
         </button>
       </section>
@@ -257,7 +256,7 @@ export function IdealForm({ value: v, onChange, found, full, here, fit }: IdealF
         <b>{fit === 1 ? "company fits your ideal client" : "companies fit your ideal client"}</b>
       </p>
       <Field h="The function you sell" k="fn" found={found}>
-        <Chips label="The function you sell" one all={FUNCTIONS} on={v.fn ? [v.fn] : []} onTap={(f) => set({ fn: f, before: v.before.filter((x) => x !== f) })} />
+        <Chips label="The function you sell" one all={FUNCTIONS} on={v.fn ? [v.fn] : []} onTap={(f) => set({ fn: f, before: withoutOwn(v.before, f) })} />
       </Field>
       <Field h="Your title" k="title" found={found}>
         <label className="as-field">
@@ -324,12 +323,12 @@ export function IdealForm({ value: v, onChange, found, full, here, fit }: IdealF
       >
         <div className="m-chips" role="group" aria-label="Usually hired before you">
           {beforeAll.map((f) => (
-            <button key={f} type="button" aria-pressed={v.before.includes(f)} className={`as-pick${v.before.includes(f) ? " on" : ""}`} onClick={() => tapBefore(f)}>
-              {v.before.includes(f) ? <Ic n="check" /> : null}
+            <button key={f} type="button" aria-pressed={!!v.before?.includes(f)} className={`as-pick${v.before?.includes(f) ? " on" : ""}`} onClick={() => tapBefore(f)}>
+              {v.before?.includes(f) ? <Ic n="check" /> : null}
               {f}
             </button>
           ))}
-          <button type="button" aria-pressed={!v.before.length} className={`as-pick${!v.before.length ? " on" : ""}`} onClick={() => (setBeforeFull(false), set({ before: [] }))}>
+          <button type="button" aria-pressed={v.before?.length === 0} className={`as-pick${v.before?.length === 0 ? " on" : ""}`} onClick={() => (setBeforeFull(false), set({ before: [] }))}>
             Not sure
           </button>
         </div>
@@ -338,15 +337,15 @@ export function IdealForm({ value: v, onChange, found, full, here, fit }: IdealF
   );
 }
 
-/** The buttons under C3: Looks right saves (the parent's onLooksRight), Paste again goes back to the paste field. */
-export function CheckFoot({ onLooksRight, onPasteAgain, busy, can }: { onLooksRight: () => void; onPasteAgain: () => void; busy: string | null; can: boolean }) {
+/** The buttons under C3: the review next, where Looks right saves, or Paste again, back to the paste field. */
+export function CheckFoot({ onNext, onPasteAgain, busy, can }: { onNext: () => void; onPasteAgain: () => void; busy: string | null; can: boolean }) {
   return (
     <div className="as-foot as-stick">
       <button type="button" className="as-manual" onClick={onPasteAgain} disabled={!!busy}>
         Paste again
       </button>
-      <button type="button" className="m-btn m-btn-primary" onClick={onLooksRight} disabled={!!busy || !can} aria-busy={!!busy}>
-        {busy ?? "Looks right"}
+      <button type="button" className="m-btn m-btn-primary" onClick={onNext} disabled={!!busy || !can} aria-busy={!!busy}>
+        {busy ?? "Next: check and save"}
       </button>
     </div>
   );

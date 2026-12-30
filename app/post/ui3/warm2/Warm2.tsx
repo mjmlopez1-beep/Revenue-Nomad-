@@ -27,11 +27,11 @@ import { startGoogle } from "../../network/Network";
 import { WAY_EVENT, useWayIn } from "../../network/useWays";
 import { TeamSheet } from "../../PeerSheets";
 import { HowThis } from "../../HowThis";
-import { useApp } from "../../shell/pages";
+import { takeOpenedGrow, useApp } from "../../shell/pages";
 import { Failed } from "../../states";
 import { AskSheet, LockedWays } from "../Warm";
 import { markRoute } from "../askRoute";
-import { takeWarmFocus, takeWarmMap, useCoActs } from "../data";
+import { WARM_MAP, takeWarmFocus, warmMapDone, warmMapOwed, useCoActs } from "../data";
 import { PageHead, PageShell } from "../frames";
 import { useUi3Head } from "../head";
 import { Ic } from "../icons";
@@ -119,8 +119,20 @@ export function Warm2() {
   }, [at]);
   useUi3Head([{ label: "Explore" }], "Warm Paths");
 
-  // Home's "See your map" opens the map itself.
-  const [map, setMap] = usePlace<boolean>("warm.map", () => takeWarmMap(), { home: false });
+  // Kept here, so Back from a company opened on the map is the map again.
+  // "See your map" (Home, the weekly email, the bell) opens the map itself.
+  const [map, setMap] = usePlace<boolean>("warm.map", () => warmMapOwed(takeOpenedGrow("map") === "1"), { home: false });
+  useEffect(() => {
+    // It holds through a remount while the app settles, then it is over: the next visit opens the list.
+    const t = setTimeout(warmMapDone, 1500);
+    const on = () => (warmMapDone(), go({ v: "home" }), setMap(true));
+    window.addEventListener(WARM_MAP, on);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener(WARM_MAP, on);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [job, setJob] = useState<Job | null>(null);
   const [team, setTeam] = useState<{ id: string; first: string; company: string | null } | null>(null);
   const nav: Nav = {
@@ -291,7 +303,7 @@ function Home({ nav, map, setMap }: { nav: Nav; map: boolean; setMap: (on: boole
             </div>
           </div>
           {map ? (
-            <MapView onPerson={nav.person} onCo={nav.co} onAll={() => setMap(false)} />
+            <MapView onPerson={nav.person} onCo={nav.co} onAll={() => (n > cards.length ? nav.list(h.lead as ListK) : nav.all())} />
           ) : (
             <>
               <Cards cards={cards} google={h.has.google} nav={nav} lime={!srcFirst} />

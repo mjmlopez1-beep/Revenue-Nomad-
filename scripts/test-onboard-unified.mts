@@ -197,6 +197,16 @@ async function byEmail() {
   }
 }
 
+/* ---------- the finished step says what they picked, and it can wait (production audit, Dec 30, 2026) ---------- */
+const slackStep = (me: object) => at(me as Partial<JourneyMe>).steps.find((s) => s.key === "slack")!;
+for (const asks of [undefined, { on: true }] as never[]) {
+  const mail = slackStep({ asks, started: { note: false, network: false, slack: "email" } });
+  check(`email picked${asks ? ", with alerts" : ""}: the step is done and its words say email, never Slack`, mail.done && /by email$/.test(mail.label) && !/slack/i.test(mail.label), mail.label);
+  check(`Slack picked${asks ? ", with alerts" : ""}: its words say Slack`, /slack/i.test(slackStep({ asks, started: { note: false, network: false, slack: "slack" } }).label));
+}
+check("the Slack or email step has a way past it", /data-slack-later/.test(slack) && />\s*Not now\s*</.test(slack));
+check("a page with every choice on it never says one question at a time", !/one question at a time/i.test(src("app/onboard/AskApp.tsx") + auto));
+
 byEmail()
   .catch((e) => check("Get them by email ran", false, (e as Error).stack))
   .finally(() => {

@@ -185,7 +185,7 @@ try {
   check("back in the directory: a member again on the next ask", (await reads()).every((b) => b.member === true));
   await set({ nameHidden: true });
   check("hides their name on their seats: not a member, though in the directory", (await reads()).every((b) => same(b, none.body)), await reads());
-  await set({ nameHidden: false });
+  await set({ nameHidden: false, tapped: true });
   check("the name shown again: a member again", (await reads()).every((b) => b.member === true));
   {
     const shared = structuredClone(await st());

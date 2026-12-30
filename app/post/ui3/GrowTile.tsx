@@ -17,6 +17,7 @@ import { openWarmMap } from "./data";
 import { Failed, Loading } from "../states";
 import { HowThis } from "../HowThis";
 import { CoLogo, Av } from "./parts";
+import { onPathsChanged } from "../network/usePaths";
 import { CompanyLogo } from "../../ui/shared";
 import { FindMore } from "./FindMore";
 import "./grow.css";
@@ -41,6 +42,8 @@ export function GrowTile({ preload, onHead, onlyNew = false }: { preload?: Tile;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [preload, ask]);
+  // Who they know changed: the map's numbers and faces are read again, in place.
+  useEffect(() => onPathsChanged(() => setAsk((n) => n + 1)), []);
   const retry = () => (setFailed(false), setT(null), setAsk((n) => n + 1));
   // Its place on Home is held from the first draw (owner, 2026-12-11): the tile in bones while it loads, the same size,
   // so Home never draws without it and then pushes everything under it down. A failed read says so, with Try again.

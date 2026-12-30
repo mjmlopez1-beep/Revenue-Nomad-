@@ -560,7 +560,7 @@ function serverFor(ctx: T.Ctx): McpServer {
             greeting: z.string().describe(`How they open a note, one of: ${VOICE_GREETINGS.join(" | ")}. \"{first}\" stands for the reader's first name; send it literally.`),
             signoff: z.string().describe(`How they close before their name, one of: ${VOICE_SIGNOFFS.join(" | ")}`),
             name: z.string().describe(`The name under the sign-off, one of: ${VOICE_NAMES.join(" | ")} (their first name, their full name, or none).`),
-            length: z.string().describe(`One of: ${VOICE_LENGTHS.join(" | ")}. short is about three sentences, medium about five.`),
+            length: z.string().describe(`One of: ${VOICE_LENGTHS.join(" | ")}. short is up to three sentences, medium up to five.`),
             formality: z.string().describe(`One of: ${VOICE_FORMALITY.join(" | ")}`),
             contractions: z.boolean().describe("true when they write I'd and it's, false when they write I would and it is."),
             exclamations: z.string().describe(`One of: ${VOICE_EXCLAMATIONS.join(" | ")}`),

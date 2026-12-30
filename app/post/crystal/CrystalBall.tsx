@@ -158,7 +158,7 @@ export function CrystalBallPage() {
       // Who decides, on the record the member sees (the same people the company page and Home's note read).
       const dm = i.c.hidden ? null : i.people.find((x) => x.p.cells.name?.s === "value" && /decision maker|hiring|reported to/i.test(x.p.cells.relationship?.s === "value" ? String(x.p.cells.relationship.v) : "") && decidesFor(x.p, me.function, i.c.name, sizeOnFile(i.c))) ?? null;
       const buyer = dm && dm.p.cells.name?.s === "value" ? String(dm.p.cells.name.v).trim().split(/\s+/)[0] : null;
-      return { paths: paths?.counts[i.c.id]?.n ?? 0, knows: !!net?.companies.some((x) => x.id === i.c.id && !x.set), holder, held: !!holderEng, holderNow: !!holderEng && seatGoing(holderEng), holderUndated: !!holderEng && seatUndated(holderEng), open: !i.c.hidden, buyer, ...(noPostingHere(i) ? { noLink: true as const, ask: askHere(i) } : {}) };
+      return { paths: paths?.counts[i.c.id]?.n ?? 0, knows: !!net?.companies.some((x) => x.id === i.c.id && !x.set), holder, held: !!holderEng, holderNow: !!holderEng && seatGoing(holderEng), holderUndated: !!holderEng && seatUndated(holderEng), open: !i.c.hidden, heldWays: (paths?.lockedWays ?? 0) > 0, buyer, ...(noPostingHere(i) ? { noLink: true as const, ask: askHere(i) } : {}) };
     },
     [paths, net],
   );

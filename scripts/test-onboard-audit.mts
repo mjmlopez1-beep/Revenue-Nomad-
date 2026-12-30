@@ -26,6 +26,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { STARTER_BY, starterPersonId } from "../lib/starter/types";
+import { FUNCTIONS } from "../lib/tableFields";
 
 const dir = mkdtempSync(path.join(tmpdir(), "rn-onb-audit-"));
 const DAY = 24 * 60 * 60 * 1000;
@@ -158,9 +159,9 @@ async function main() {
   check("how those clients sell is learned too", !!chip("businessModel", "B2B") && !!chip("motion", "Enterprise sales") && !!chip("sellsTo", "Health Care") && !!chip("revenue", "$5M–$20M"), pr.chips.map((c) => `${c.k}:${c.v}`));
   check("the country comes from the clients, not from a default", chip("countries", "United States")?.from.length! > 0, chip("countries", "United States"));
   check("every learned value is a real fact on a client's record: none invented", pr.chips.every((c) => c.from.length > 0 && c.from.every((n) => names.includes(n))), pr.chips);
-  check("who is hired before them comes from their own client where the seats on file say so", pr.before.picks[0] === "Marketing" && /^From .*hired there before you$/.test(pr.before.why) && pr.before.picks.length <= 3 && !pr.before.picks.includes("Sales"), pr.before);
+  check("who is hired before them is suggested from their own client where the seats on file say so, and never picked for them", pr.before.suggested[0] === "Marketing" && /^From .*hired there before you$/.test(pr.before.why) && pr.before.suggested.length <= 3 && !pr.before.suggested.includes("Sales") && !pr.before.answered && !pr.before.picks.length, pr.before);
   const prev = A.auditPreview(infos, pv.me!, pr);
-  const counts = SM.idealCounts(infos, pv.me!, { fn: "Sales", icp: A.icpOfChips(pr.chips), before: pr.before.picks, suggested: FV.beforeOrder(infos, "Sales").suggested });
+  const counts = SM.idealCounts(infos, pv.me!, { fn: "Sales", icp: A.icpOfChips(pr.chips), before: pr.before.picks, suggested: pr.before.suggested });
   check("the count on the review is the table's own count for that ideal client", prev.match === counts.match && prev.total === counts.total && prev.match > 0 && prev.match <= prev.total, prev);
   check("the first saved view is named and counted from the same table", prev.view?.name === "Likely to need Sales next" && prev.view.n > 0, prev.view);
   check("proven to be that person, each seat is named so they can say if it is theirs", ["Larkmere Analytics", "Brindle Ledger"].every((n) => pr.clients.some((c) => c.company === n && !c.locked)), pr.clients);
@@ -212,6 +213,7 @@ async function main() {
   const planOff = A.confirmPlan(infos, pv.me!, noBrin, { sel: { [brin.key]: false } });
   check("the plan then answers Not mine for that seat only", planOff.seats[0].type === "foundSeats" && (planOff.seats[0] as { answer: string }).answer === "mine" && JSON.stringify((planOff.seats[0] as { skip?: string[] }).skip) === JSON.stringify([brin.seatId]), planOff.seats[0]);
   const allOff = A.confirmPlan(infos, pv.me!, pr, { sel: { [brin.key]: false, [lark.key]: false } });
+  check("both answers name the seats that were on the screen", [planOff, allOff].every((x) => (x.seats[0] as { seen?: string[] }).seen?.slice().sort().join() === [brin.seatId, lark.seatId].sort().join()), [planOff.seats[0], allOff.seats[0]]);
   check("every found seat taken off answers None of these are me", allOff.seats.length === 1 && (allOff.seats[0] as { answer: string }).answer === "notMine");
   check("who comes before them can be changed, up to three", A.auditProposal(infos, pv.me!, {}, { before: ["Finance"] }).before.picks.join() === "Finance" && A.auditProposal(infos, pv.me!, {}, { before: ["Finance"] }).before.why === "You chose");
 
@@ -225,6 +227,11 @@ async function main() {
     plan.seats.map((a) => a.type),
   );
   check("still nothing saved: the plan is a list, not a save", kept(await snap()) === before);
+  const mails = (x: unknown): boolean => !!x && typeof x === "object" && Object.entries(x).some(([k, v]) => (k === "email" && v === true) || mails(v));
+  check("no list set-up saves starts an email the member never asked for", !!plan.firstView && !mails(plan.firstView) && !mails(plan.like), [plan.firstView, plan.like]);
+  const guessed = (plan.profile(null) as { guessed?: Record<string, string[]> }).guessed;
+  const notTheirs = withFile.chips.filter((c) => c.why !== "You chose" && c.why !== A.DRAFT_WHY);
+  check("what Merlin suggested is saved as suggested, each value of it", !!guessed && notTheirs.length > 0 && notTheirs.every((c) => guessed[c.k]?.includes(c.v)) && Object.values(guessed).flat().length === notTheirs.length, [guessed, withFile.chips]);
   const said: string[] = [];
   for (const a of plan.seats) {
     try {
@@ -238,6 +245,13 @@ async function main() {
   const fv = await t.perform(PAT, plan.firstView as Act, BASE);
   const done = await t.perform(PAT, plan.profile(fv.id ?? null) as Act, BASE);
   pv = await t.buildView(PAT);
+  const { sourceWords } = await import("../lib/idealClient");
+  const g0 = pv.me!.ideal?.guessed;
+  const { beforeLine } = await import("../lib/beforeLine");
+  const bl = beforeLine({ profiles: { a: { function: "Sales", before: FV.BEFORE_DEFAULTS.Sales }, b: { function: "Sales", before: ["Finance"] }, c: { function: "Sales", before: [] }, d: { function: "Sales" } } } as never);
+  check("the log line at start counts, in numbers only", bl === "hired before you: 1 of 3 saved answers equal the usual order (1 said not sure)", bl);
+  check("Settings reads the suggested ones back", !!g0 && notTheirs.every((c) => g0[c.k]?.includes(c.v)), g0);
+  check("its words: Merlin suggests, You chose, or neither when it was never kept", sourceWords(true, undefined, "guessed") === "Merlin suggests" && sourceWords(true, undefined, "chosen") === "You chose" && sourceWords(true, undefined, null) === "On your profile");
   infos = model.deriveAll(pv.companies);
   const mine = model.mySeats(infos, pv.me!);
   check("the seats found under their own name are theirs at once (the name on file is theirs)", mine.filter((s) => /Larkmere|Brindle/.test(s.i.c.name)).length === 2 && (pv.me!.foundSeats ?? []).length === 0, mine.map((s) => s.i.c.name));
@@ -249,7 +263,7 @@ async function main() {
   const wexSaid = said[2] ?? "";
   check("the seat with nobody on it follows the claim rules too: theirs, or held by the daily claim limit with the server's words", wx?.yours === true || /3 seats in 24 hours/.test(wexSaid), wexSaid);
   check("the unticked full-time job was never added", !pv.companies.some((c) => /Zennor/.test(c.name)));
-  check("the profile ends set-up: onboarded, the function, who comes before, the first view", !!done && pv.me!.onboarded === true && pv.me!.function === "Sales" && pv.me!.before?.[0] === "Marketing" && pv.me!.firstView === fv.id && pv.me!.draft === null, { o: pv.me!.onboarded, f: pv.me!.function, b: pv.me!.before, fv: pv.me!.firstView });
+  check("the profile ends set-up: onboarded, the function, the first view, and no answer they never gave on who comes before", !!done && pv.me!.onboarded === true && pv.me!.function === "Sales" && pv.me!.before === undefined && pv.me!.firstView === fv.id && pv.me!.draft === null, { o: pv.me!.onboarded, f: pv.me!.function, b: pv.me!.before, fv: pv.me!.firstView });
   check("the ideal client is saved, and now says which client each value came from", (pv.me!.icp?.industries ?? []).includes("SaaS") && !!pv.me!.ideal?.learned.industries?.some((x) => x.v === "SaaS" && x.from.some((n) => /Larkmere/.test(n))), pv.me!.ideal);
   check("their lists are saved: the first view, and the lookalikes when there is something to match", !!pv.me!.savedViews?.some((x) => x.id === fv.id) && (!plan.like || !!pv.me!.savedViews?.some((x) => x.id === like?.id && x.name === "Like your past clients")), pv.me!.savedViews?.map((x) => x.name));
 
@@ -278,7 +292,7 @@ async function main() {
   check("the rest is derived: what the client's record says, their country, and where the function is hired", quick.chips.some((c) => c.k === "industries" && c.v === "E-Commerce" && /^From Yarrow Kitchens/.test(c.why)) && quick.chips.some((c) => c.k === "countries" && c.v === "United States"), quick.chips);
   const bare = A.auditProposal(ninfos, nv.me!, { fn: "Sales", roles: A.quickRoles(["Nonesuch Works"]), country: "United States" });
   check("with no fact on file at their clients, the defaults say where they came from", bare.chips.some((c) => c.k === "countries" && c.why === "Your country" && !c.from.length) && bare.chips.filter((c) => c.k === "industries").every((c) => /^Common where fractional Sales is hired$/.test(c.why)) && bare.chips.some((c) => c.k === "industries"), bare.chips);
-  check("who comes before them is the usual order for the function, said so", bare.before.picks.length === 3 && /usual order|hires on file/.test(bare.before.why), bare.before);
+  check("who comes before them is suggested in the usual order for the function, said so", bare.before.suggested.length === 3 && !bare.before.answered && /usual order|hires on file/.test(bare.before.why), bare.before);
   check("answering the questions saved nothing", kept(await snap()) === nBefore);
   // Build your ideal client (owner, 2026-12-03): the member's own AI app drafts it (lib/setupDraft.ts), and the review shows it first.
   {
@@ -294,8 +308,51 @@ async function main() {
     check("an AI draft with any other field is refused, nothing saved", /Only these fields/.test(refused), refused);
     const dpr = A.auditProposal(ninfos, nv.me!, { fn: "Sales", roles: A.quickRoles(["Nonesuch Works"]), country: "United States", drafted: { icp: draft.icp, clientCount: draft.clientCount, looking: draft.looking } });
     check("the review shows the drafted ideal client first, said as From your chats", dpr.chips[0]?.why === A.DRAFT_WHY && dpr.chips.some((c) => c.k === "industries" && c.v === "SaaS" && c.why === A.DRAFT_WHY) && dpr.chips.filter((c) => c.k === "countries").length === 1, dpr.chips);
+    check("the review shows the drafted client count and looking, each one theirs to take off", A.prefWords(dpr.prefs).map((x) => x.t).join() === "4+ clients now,Looking for a new client" && !Object.keys(A.auditProposal(ninfos, nv.me!, { fn: "Sales", drafted: draft }, { prefsOff: ["clientCount", "looking"] }).prefs).length, dpr.prefs);
+    const kept1 = A.auditProposal(ninfos, { ...nv.me!, clientCount: "1", looking: false, before: ["Finance"] }, { fn: "Sales", drafted: draft });
+    check("a draft never replaces what the member already answered", !Object.keys(kept1.prefs).length && kept1.before.picks.join() === "Finance" && kept1.before.why === "You chose", kept1);
+    const said1 = A.auditProposal(ninfos, nv.me!, { fn: "Sales", drafted: draft }).before;
+    check("who the draft says comes before is shown as theirs to check", said1.answered && said1.picks.join() === "Marketing" && said1.why === A.DRAFT_WHY, said1);
     const dplan = A.confirmPlan(ninfos, nv.me!, dpr).profile(null);
     check("Looks right saves the drafted client count and looking with the profile", dplan.clientCount === "4+" && dplan.looking === true, dplan);
+  }
+  // Merlin never replaces what a member picked (production audit 03): the function changed, a question left alone, a Not now.
+  {
+    const sent = (me: typeof nv.me, a: Parameters<typeof A.auditProposal>[2], p: Parameters<typeof A.auditProposal>[3]) => A.confirmPlan(ninfos, me!, A.auditProposal(ninfos, me!, a, p), p).profile(null);
+    check("Not sure stays Not sure, whatever function they change to", ["Sales", "Finance", "Product"].every((fn) => sent(nv.me, { fn }, { before: [] }).before?.length === 0));
+    check("their picks stay when the function changes, less the function itself", sent(nv.me, { fn: "Finance" }, { before: ["Marketing", "Finance"] }).before?.join() === "Marketing");
+    check("their only pick is now their own function: not answered, never Not sure for them", !("before" in sent(nv.me, { fn: "Finance" }, { before: ["Finance"] })));
+    check("a question nobody answered is never saved", FUNCTIONS.every((fn) => !("before" in sent(nv.me, { fn }, {}))));
+    const AK = await import("../app/onboard/ideal");
+    check("the questions open with nothing pressed on who comes before", AK.EMPTY_IDEAL.before === null && AK.idealFrom(nv.me!, null).before === null);
+    check("picking the function they had picked before them never turns into Not sure", AK.withoutOwn(["Sales"], "Sales") === null && AK.withoutOwn(["Sales", "Finance"], "Sales")?.join() === "Finance" && AK.withoutOwn([], "Sales")?.length === 0);
+    const mine = { industries: ["Fintech"], employees: ["201–500"], revenue: ["$5M–$20M"], countries: ["Canada"], motion: ["PLG"] };
+    const later = { ...nv.me!, ideal: { stated: mine, learned: {}, dropped: {}, guessed: {} }, icp: mine, before: ["Finance"] } as typeof nv.me;
+    const fin = A.auditProposal(ninfos, later!, { fn: "Sales", roles: A.quickRoles([nNamed[0].name]), named: nNamed, country: "United States" });
+    const icp = A.confirmPlan(ninfos, later!, fin).profile(null).icp;
+    check("Finish set-up keeps the ideal client they set in Settings, and adds no guess to it", JSON.stringify(icp) === JSON.stringify(mine) && fin.chips.every((c) => c.why === "You chose") && fin.before.picks.join() === "Finance", { icp, before: fin.before });
+    // A pasted answer that leaves questions out: what is saved for those stays, with its own word beside it.
+    const P = await import("../lib/icpPaste");
+    const paste = P.parseIcpAnswer("Function: Sales\nHow they sell: Sales-led");
+    const over = AK.pastedOver(AK.idealFrom(later!, null), paste);
+    const op = P.pastedProfile(over);
+    const kept = A.auditProposal(ninfos, { ...later!, ideal: { ...later!.ideal!, guessed: { countries: ["Canada"] } } }, { fn: "Sales", stated: true, draftWhy: A.ANSWER_WHY, answered: paste.found, drafted: { icp: op.icp, clientCount: null, looking: null } }, { before: op.before });
+    const saved = A.confirmPlan(ninfos, later!, kept).profile(null);
+    check("a pasted answer with no industries or countries keeps the ones already saved", saved.icp?.industries.join() === "Fintech" && saved.icp?.countries.join() === "Canada" && saved.icp?.employees.join() === "201–500" && saved.icp?.motion?.join() === "Sales-led" && kept.before.picks.join() === "Finance", saved.icp);
+    const why = (k: string) => kept.chips.find((c) => c.k === k)?.why;
+    check("each value says whose it is", why("motion") === "From your answer" && why("industries") === "You chose" && why("countries") === "Merlin suggests", kept.chips);
+    check("only Merlin's own guesses are kept as guesses", JSON.stringify(A.guessedOf(kept.chips)) === JSON.stringify({ countries: ["Canada"] }), A.guessedOf(kept.chips));
+    check("an answer of Anywhere does clear the countries", AK.pastedOver(AK.idealFrom(later!, null), P.parseIcpAnswer("Function: Sales\nWhere: Anywhere")).countries.length === 0);
+    // Kept on a device: [] was written by the live release for a question nobody answered, and reads that way in any release.
+    const live = JSON.parse(JSON.stringify({ ideal: { ...AK.EMPTY_IDEAL, before: [] }, picks: { before: [] } }));
+    check("a set-up kept by an earlier release opens with that question not answered", AK.readAnswers(live).ideal.before === null && AK.readAnswers(live).picks.before === undefined);
+    const trip = (before: string[] | null) => JSON.parse(JSON.stringify(AK.keepAnswers({ ideal: { ...AK.EMPTY_IDEAL, before }, picks: { before } })));
+    check("kept now, it is a list whatever they answered, so an earlier release opens it", [null, [], ["Finance"]].every((b) => Array.isArray(trip(b).ideal.before) && trip(b).picks.before !== null), [trip(null), trip([])]);
+    check("and not answered, Not sure and a pick each come back as they were", AK.readAnswers(trip(null)).ideal.before === null && AK.readAnswers(trip([])).ideal.before?.length === 0 && AK.readAnswers(trip([])).picks.before?.length === 0 && AK.readAnswers(trip(["Finance"])).ideal.before?.join() === "Finance");
+    const old = A.auditProposal(ninfos, { ...later!, ideal: undefined }, { fn: "Sales", country: "United States" });
+    check("a value saved before Merlin kept who chose it never reads You chose", old.chips.length > 0 && old.chips.every((c) => c.why === "On your profile") && !("guessed" in A.confirmPlan(ninfos, later!, old).profile(null)), old.chips);
+    const by = A.auditProposal(ninfos, later!, { fn: "Sales", stated: true, drafted: { icp: { industries: ["SaaS"], employees: [], countries: [] }, clientCount: null, looking: null } });
+    check("answering by hand changes what it asks, and leaves the parts it never asks about", A.icpOfChips(by.chips)?.industries.join() === "SaaS" && !A.icpOfChips(by.chips)?.countries.length && A.icpOfChips(by.chips)?.revenue.join() === "$5M–$20M" && A.icpOfChips(by.chips)?.motion?.join() === "PLG", by.chips);
   }
   const qp = A.confirmPlan(ninfos, nv.me!, quick);
   check("the plan claims the one and adds the other, with their name as the seat holder", qp.seats.map((a) => a.type).join() === "claimSeat,add" && (qp.seats[1] as { engagementFields: Record<string, string> }).engagementFields.operator === "Nia Nothingqa" && (qp.seats[1] as { engagementFields: Record<string, string> }).engagementFields.function === "Sales", qp.seats);
@@ -342,7 +399,7 @@ async function main() {
   check("first run opens on Set it up for me, the one set-up, with the manual path inside it", /<AutoSetup \{\.\.\.p\} \/>/.test(ob) && !/<Setup |<Classic /.test(ob) && !existsSync("app/onboard/Setup.tsx") && !existsSync("app/onboard/Classic.tsx"));
   const auto = src("AutoSetup.tsx");
   check("four ways to start (best clients, LinkedIn profile, Revenue Nomad profile, by hand), and Looks right sends the plan", /Add your best fractional clients/.test(auto) && /Use your LinkedIn profile/.test(auto) && /Use your Revenue Nomad profile/.test(auto) && /Build your ideal client</.test(auto) && !/as-file|resume/i.test(auto.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "")) && /Looks right/.test(auto) && /confirmPlan\(infos, me, (pr|p0), (picks|pk)\)/.test(auto) && (auto.match(/m-btn-primary/g) ?? []).length === 6);
-  check("the hide-my-name choice stays in front of the member (their name on their seats)", /Hide my name on my seats/.test(auto) && /nameHidden: hide/.test(auto));
+  check("the hide-my-name choice stays in front of the member (their name on their seats)", /Hide my name on my seats/.test(auto) && /nameHidden: hide/.test(auto) && !/useState\(init\?\.hide \?\?/.test(auto));
   const words = [auto, src("auto.css"), src("readFile.ts")].join("\n");
   const shown = auto.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*|import [^\n]*\n/g, "");
   // Owner decision 2026-12-03: the start names the member's own LinkedIn profile as one way in (CLAUDE.md: name the exact thing).

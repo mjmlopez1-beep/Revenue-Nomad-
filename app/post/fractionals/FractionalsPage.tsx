@@ -1247,6 +1247,18 @@ export function YourCard({ me, mine, first, peers, onClose, onKnow, phone }: { m
     await ui.act(a);
     setBusy(null);
   };
+  /** The directory shows a member by name. With the name hidden, the switch asks first. */
+  const [askName, setAskName] = useState(false);
+  const askRef = useRef<HTMLButtonElement>(null);
+  const showName = async () => {
+    setBusy("dir");
+    const more = me.fractionals !== true;
+    if ((await ui.act({ type: "settings", nameHidden: false, tapped: true }, { quiet: more })).ok) {
+      setAskName(false);
+      if (more) await ui.act({ type: "settings", fractionals: true });
+    }
+    setBusy(null);
+  };
   const dirty = line !== (me.headline ?? "") || city !== (me.city ?? "");
   const cases = mine?.cases?.length ?? 0;
   const icp = me.icp;
@@ -1347,10 +1359,21 @@ export function YourCard({ me, mine, first, peers, onClose, onKnow, phone }: { m
             "dir",
             "Show me in the Fractionals directory",
             listed,
-            me.nameHidden ? "Off while your name is hidden." : me.fractionals === true ? "On. Members see this card, free." : me.fractionals === false ? "Off. You are out of the directory." : "Not chosen yet.",
-            () => void run("dir", me.nameHidden ? { type: "settings", nameHidden: false } : { type: "settings", fractionals: !listed }),
+            me.nameHidden ? "This also shows your name on your seats." : me.fractionals === true ? "On. Members see this card, free." : me.fractionals === false ? "Off. You are out of the directory." : "Not chosen yet.",
+            () => (me.nameHidden ? (setAskName(true), requestAnimationFrame(() => askRef.current?.focus())) : void run("dir", { type: "settings", fractionals: !listed })),
           )}
-          {sw("hide", "Hide my name on my seats", !!me.nameHidden, me.nameHidden ? 'On. Seats read "A fractional (name hidden)".' : "Off. Your name shows on your seats.", () => void run("hide", { type: "settings", nameHidden: !me.nameHidden }))}
+          {askName && me.nameHidden ? (
+            <div className="fy-ask" role="group" aria-label="Show your name?">
+              <strong>Show your name?</strong>
+              <button type="button" ref={askRef} className="btn btn-sm btn-pine" disabled={busy === "dir"} aria-busy={busy === "dir"} onClick={() => void showName()}>
+                Show my name
+              </button>
+              <button type="button" className="btn btn-sm" disabled={busy === "dir"} onClick={() => setAskName(false)}>
+                Keep it hidden
+              </button>
+            </div>
+          ) : null}
+          {sw("hide", "Hide my name on my seats", !!me.nameHidden, me.nameHidden ? 'On. Seats read "A fractional (name hidden)".' : "Off. Your name shows on your seats.", () => void run("hide", { type: "settings", nameHidden: !me.nameHidden, tapped: true }))}
           {sw("leads", "Open to leads", me.leads !== false, me.leads !== false ? "On. A fractional can refer you a company." : "Off. Nobody can refer you a company.", () => void run("leads", { type: "settings", leads: me.leads === false }))}
           {close && !evidenceSoonNow() ? (
             sw(

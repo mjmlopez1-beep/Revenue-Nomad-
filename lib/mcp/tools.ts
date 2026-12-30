@@ -37,7 +37,7 @@ import { planPeople } from "../firstReplyServer";
 import { FREE_EMAILS, FREE_EMAIL_GONE } from "../firstReplyWords";
 import { TRIAL_NAME, planName } from "../billing/rules";
 import type { Action, Cell, EngagementRec, IcpKey, Me, PersonRec, RateStat } from "../tableTypes";
-import { ICP_KEYS, ICP_NEW_KEYS, icpList, sourceWords } from "../idealClient";
+import { ICP_KEYS, ICP_NEW_KEYS, icpList, sourceWords, valueBy } from "../idealClient";
 import { clientAt, fitCount, fitFor } from "@/app/post/ui3/model";
 
 /** The ideal client's criteria as my_account names them. */
@@ -1115,12 +1115,12 @@ export async function myAccount(ctx: Ctx): Promise<ToolOut> {
                     IDEAL_OUT[k],
                     (me.icp![k] ?? []).map((v) => ({
                       value: v,
-                      source: sourceWords(icpList(me.ideal!.stated, k).some((x) => x.toLowerCase() === v.toLowerCase()), (me.ideal!.learned[k] ?? []).find((x) => x.v.toLowerCase() === v.toLowerCase())?.from),
+                      source: sourceWords(icpList(me.ideal!.stated, k).some((x) => x.toLowerCase() === v.toLowerCase()), (me.ideal!.learned[k] ?? []).find((x) => x.v.toLowerCase() === v.toLowerCase())?.from, valueBy(me.ideal!.guessed, k, v)),
                     })),
                   ]),
                 ),
                 ...(Object.keys(me.ideal.dropped).length ? { removed_by_the_member: me.ideal.dropped } : {}),
-                note: "The ideal client is what the member chose plus what their own clients have in common. The member edits it, and removes a learned value, in Settings on Merlin.",
+                note: "The ideal client is what the member saved. A source of Merlin suggests is a guess from set-up they have not changed. The member edits it, and removes a learned value, in Settings on Merlin.",
               }
             : {}),
         },

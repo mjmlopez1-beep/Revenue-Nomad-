@@ -33,11 +33,12 @@
  */
 import { untilTrialEnds } from "@/lib/trialEnd";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import type { Me } from "@/lib/tableTypes";
+import type { Icp, Me } from "@/lib/tableTypes";
+import { EMPTY_ICP } from "@/lib/idealClient";
 import { FUNCTIONS, RN_INDUSTRIES } from "@/lib/tableFields";
 import { YOUR_FEATURE, FEATURE_NAME, freshCount, rangeLabel, yourFeature, type RadarRange, type RadarView } from "@/lib/radar/types";
 import { IconChevron, IconX, calmFetch, post, errorText } from "../ui/shared";
-import { isOpenRole, type CoInfo, type Row } from "./model";
+import { isOpenRole, statedIcp, type CoInfo, type Row } from "./model";
 import { useUi, SecondaryCtx } from "./ui";
 import { DataTable, type SignalRows } from "./Tables";
 import { CardList } from "./Cards";
@@ -52,6 +53,7 @@ import { radarDelivery } from "./PartnersSwitch";
 import { KnowChip } from "./network/Network"; // [google network]
 import { useNetwork } from "./network/useNetwork"; // [google network]
 import { PathsChip, usePathIds } from "./network/SmartPaths"; // [smart ways in]
+import { onPathsChanged } from "./network/usePaths";
 import { PassButton } from "./PeerSheets";
 import "./radar.css";
 import { Prop, Spot } from "../ui/fractions/lazy";
@@ -117,6 +119,8 @@ export function useRadarDay(active: boolean, day: string | null, range: RadarRan
     if (active) void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, load, ...again]);
+  // Who the member knows changed (a file, Google): the ways in beside each company are read again with it.
+  useEffect(() => (active ? onPathsChanged(() => void load()) : undefined), [active, load]);
   // The answer for what was asked: that day, that range, or (neither) whichever range opened by default.
   const fits = !!data && (day ? (data.day === day && !data.range) || !!data.expired : range ? data.range === range : !!data.range);
   // Another range or day was asked for and its answer is not here: `stale` is the last one's. The page keeps it on screen
@@ -443,6 +447,9 @@ export function RadarPage({
   );
 }
 
+/** Industries picked here join the ideal client the member already has. Nothing they set is lost. */
+export const withIndustries = (had: Icp | null, picked: readonly string[]): Icp => ({ ...(had ?? EMPTY_ICP), industries: [...new Set([...(had?.industries ?? []), ...picked])] });
+
 /** [ux ws3] The functions to pick from (not Other), and the industries most members pick first. */
 const START_FNS = FUNCTIONS.filter((f) => f !== "Other");
 const START_INDUSTRIES = RN_INDUSTRIES.slice(0, 9);
@@ -459,7 +466,7 @@ function StartRadar({ reload }: { reload: () => void }) {
   const go = async () => {
     if (!fn) return;
     setBusy(true);
-    const r = await ui.act({ type: "profile", function: fn, ...(ind.length ? { icp: { industries: ind, employees: [], revenue: [], countries: [] } } : {}) }, { quiet: true });
+    const r = await ui.act({ type: "profile", function: fn, ...(ind.length ? { icp: withIndustries(statedIcp(ui.me), ind) } : {}) }, { quiet: true });
     setBusy(false);
     if (r.ok) reload();
   };

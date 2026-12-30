@@ -127,6 +127,8 @@ async function main() {
   check("each row says what it reads, what it never does, its last activity and what it feeds", on.every((r) => r.reads.length > 10 && r.never.length > 10 && r.last && r.feeds.length > 0));
   check("connected rows can be removed, each asking first", on.filter((r) => r.key !== "chatgpt").every((r) => r.on && !!r.remove && r.remove.ask.endsWith(".") && !!r.remove.yes));
   check("last activity from what each source says: Google read today, Slack posted yesterday", on[0].last === "Read today" && on[3].last === "Posted yesterday", [on[0].last, on[3].last]);
+  const gran = (soon: boolean, weekly: boolean) => model.connRows({ google: null, paths: null, integ: null, granola: { on: true, connected: true, canDraft: true, weekly }, proposalsSoon: soon, apps: [], nowMs: NOW } as never).find((r) => r.key === "granola")!.reads;
+  check("while Proposals is coming soon, no source says it reads for a proposal (production audit)", !/proposal/i.test(gran(true, false) + gran(true, true)) && gran(false, false) === "Your recent calls and their transcripts, for a proposal or a call workflow you turn on." && /a proposal, a call workflow you turn on, or the weekly update/.test(gran(false, true)), [gran(true, true), gran(false, true)]);
   const off = model.connRows({ google: null, paths: null, integ: { allowed: true, slackApp: false, slack: null, webhook: null }, granola: { on: false, connected: false, canDraft: false }, apps: [], nowMs: NOW });
   check("Google off on this Merlin (RN_GOOGLE): no Google row; files off: no file rows; Granola off (RN_GRANOLA): no Granola row", off.map((r) => r.key).join(",") === "slack,hook,claude,chatgpt", off.map((r) => r.key));
   check("nothing connected: nothing to remove, and each row's button connects", off.every((r) => !r.on && r.remove === null && r.go === "Connect"));
@@ -237,7 +239,7 @@ async function main() {
   const n1 = model.sampleNote(base, { name: "Jordan Avery", fn: "Sales" });
   check("to a made-up person at a made-up company, signed with the first name", n1.startsWith("Hi Dana,") && /VP Sales role open since Nov 20/.test(n1) && !/\b(saw|noticed|Saw)\b/.test(n1) && n1.endsWith("Best,\nJordan"), n1);
   const n2 = model.sampleNote({ ...base, contractions: false, greeting: "none", signoff: "none", name: "full", length: "medium", formality: "formal", opener: "smalltalk", phrases: ["No rush at all"] }, { name: "Jordan Avery", fn: "RevOps" });
-  check("the picks show: no contractions, no greeting, formal, longer, small talk, a phrase, the full name", !/I've|I'd|It's/.test(n2) && n2.includes("I have led RevOps") && !n2.startsWith("Hi") && n2.includes("Would you be open") && n2.includes("Northwind Clinics") && n2.includes("I hope the quarter") && n2.includes("No rush at all.") && n2.endsWith("Jordan Avery"), n2);
+  check("the picks show: no contractions, no greeting, formal, small talk, a phrase, the full name, and five sentences at most", !/I've|I'd|It's/.test(n2) && n2.includes("I have led RevOps") && !n2.startsWith("Hi") && n2.includes("Would you be open") && !n2.includes("Northwind Clinics") && model.sampleNote({ ...base, length: "medium" }, { name: "Jordan Avery", fn: "RevOps" }).includes("Northwind Clinics") && n2.includes("I hope the quarter") && n2.includes("No rush at all.") && n2.endsWith("Jordan Avery"), n2);
   check("the sample says it is an example", /Example · To Dana, CEO at Cedar and Pine/.test(page));
 
   /* ---------- 8. the words ---------- */
@@ -305,8 +307,8 @@ async function main() {
   // An ideal client from sign-up says so (Me.icpSource): the true source, never assumed (owner audit, 2026-12-02).
   const signUp = draw({ ...app, me: { ...member, headline: undefined, icpSource: { how: "signup" } } });
   // No "What Settings is for" banner on any visit (short cards, owner, Dec 6, 2026).
-  check("just signed up (an ideal client from sign-up, nothing else yet): no banner, Ideal client first, From what you said when you signed up", !/What Settings is for\./.test(text(signUp)) && /<h1 id="st-h">Ideal client<\/h1>/.test(signUp) && /From what you said when you signed up/.test(text(signUp)));
-  check("an ideal client set in Settings never says it came from sign-up", !/signed up/.test(text(draw({ ...app, me: { ...member, headline: undefined, icpSource: { how: "settings" } } }))));
+  check("just signed up (an ideal client from sign-up, nothing else yet): no banner, Ideal client first, From your set-up", !/What Settings is for\./.test(text(signUp)) && /<h1 id="st-h">Ideal client<\/h1>/.test(signUp) && /From your set-up/.test(text(signUp)));
+  check("an ideal client set in Settings never says it came from sign-up", !/set-up/i.test(text(draw({ ...app, me: { ...member, headline: undefined, icpSource: { how: "settings" } } }))));
   const inUse = draw(app);
   check("in use (a one line on file): no strip, Connections first", !/What Settings is for\./.test(text(inUse)) && /<h1 id="st-h">Connections<\/h1>/.test(inUse));
   check("a first visit opens on Ideal client, with no banner saying what Settings is for", !/What Settings is for\./.test(firstRun) && /Ideal client/.test(firstRun) && !/Getting started/.test(firstRun), firstRun.slice(0, 300));

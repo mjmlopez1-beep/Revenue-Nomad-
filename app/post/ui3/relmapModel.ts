@@ -356,7 +356,7 @@ export const coldWho = (r: Pick<RouteView, "nodes">): string => firstOf(targetOf
  *   route    "Who decides is in your network", "One introduction gets you in"
  *   holder   "Joshua is your warm way in"; several named: "2 fractionals who worked there know the way in"
  *   cold     "Write to Alharith directly"
- *   locked   "Ways in open with the company";  none  "No warm path yet"
+ *   locked   "Open this company to check who you know there";  none  "No warm path yet"
  */
 export function wayHead(o: { routes: readonly RouteView[]; holders: readonly HolderLead[]; hidden?: boolean; numWord?: (n: number) => string }): string {
   const lead = wayLeadOf(o);
@@ -376,7 +376,7 @@ export function wayHead(o: { routes: readonly RouteView[]; holders: readonly Hol
     return o.holders.length === 1 ? "A fractional who worked there is your way in" : "Fractionals who worked there are your way in";
   }
   if (lead === "cold") return `Write to ${coldWho(o.routes[0])} directly`;
-  return lead === "locked" ? "Ways in open with the company" : "No warm path yet";
+  return lead === "locked" ? "Open this company to check who you know there" : "No warm path yet";
 }
 
 /** The one supporting line under a cold note's headline: 12 words or fewer, never the headline again. */

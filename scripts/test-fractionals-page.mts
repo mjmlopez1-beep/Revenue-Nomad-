@@ -418,6 +418,30 @@ async function browser() {
       await pg.getByRole("button", { name: /^Your card$/ }).locator("visible=true").first().click();
       await settle();
       check(`${tag}: Your card opens`, (await pg.locator('[role="dialog"][aria-label="Your card"]').count()) === 1);
+      // The name hidden: the directory switch says it shows the name, and asks once before it does.
+      {
+        const card = pg.locator('[role="dialog"][aria-label="Your card"]');
+        const now = () => pg.evaluate(async () => ((j) => [!!(j.view ?? j).me?.nameHidden, (j.view ?? j).me?.fractionals])(await (await fetch("/api/table", { cache: "no-store" })).json()));
+        const sw = (n: string) => card.getByRole("switch", { name: n, exact: true });
+        const was = await now();
+        if (!was[0]) await sw("Hide my name on my seats").click();
+        await card.getByText("This also shows your name on your seats.").waitFor({ timeout: 10_000 }).catch(() => null);
+        check(`${tag}: with the name hidden, the directory switch says what else it does`, (await card.getByText("This also shows your name on your seats.").count()) === 1);
+        await sw("Show me in the Fractionals directory").click();
+        const ask = card.getByRole("group", { name: "Show your name?" });
+        await ask.waitFor({ timeout: 5000 }).catch(() => null);
+        await pg.waitForTimeout(400);
+        check(`${tag}: it asks before the name shows`, (await ask.count()) === 1 && (await now())[0] === true, await now());
+        if (await ask.count()) {
+          await ask.getByRole("button", { name: "Keep it hidden" }).click();
+          check(`${tag}: Keep it hidden keeps it`, (await ask.count()) === 0 && (await now())[0] === true);
+          await sw("Show me in the Fractionals directory").click();
+          await ask.getByRole("button", { name: "Show my name" }).click();
+          await ask.waitFor({ state: "detached", timeout: 10_000 }).catch(() => null);
+          await pg.waitForTimeout(600);
+          check(`${tag}: Show my name shows it, and the member is in the directory`, JSON.stringify(await now()) === "[false,true]", await now());
+        }
+      }
       await pg.keyboard.press("Escape");
       await settle();
       await pg.getByRole("button", { name: /^How credits work$/ }).first().click();
