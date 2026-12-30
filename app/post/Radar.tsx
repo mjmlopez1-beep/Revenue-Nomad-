@@ -434,7 +434,7 @@ export function RadarPage({
           <ProRow
             from="radar"
             title="In Slack as it happens"
-            free="Pro posts each signal to Slack the moment it shows. Free sends one post a day at most."
+            free="Pro posts each signal to Slack the moment it shows. On Free they come by email."
             desc={`Each signal posts to Slack the moment it shows${untilTrialEnds(me.plan) ? `, ${untilTrialEnds(me.plan)}` : ""}.${view.slack ? "" : " Connect Slack under Integrations to get them."}`}
           />
         </section>
