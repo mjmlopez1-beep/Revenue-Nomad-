@@ -377,7 +377,8 @@ async function main() {
   check("a sales build at a company nobody checked: never High, honest words", !!bsUnknown && bsUnknown.band !== "High" && /^A sales team being built\. No fractional Sales leader on Merlin/.test(bsUnknown.why), bsUnknown && [bsUnknown.band, bsUnknown.why]);
   check("no line says 'they have no fractional … yet' any more", ![unk, chk, old, mem, bsUnknown!].some((x) => /have no fractional/.test(x.why)));
   // v 4: a reader whose team reads always showed people (TEAM_EVIDENCE_VERSION).
-  const rec = (o: Record<string, unknown> = {}) => ({ status: "none", checkedAt: "2026-11-02T10:00:00.000Z", ok: true, v: 4, functions: {}, team: true, teamAt: "2026-11-02T10:00:00.000Z", ...o }) as import("../lib/leaders/types").LeadersRecord;
+  const read = new Date(nowMs - 57 * DAY).toISOString();
+  const rec = (o: Record<string, unknown> = {}) => ({ status: "none", checkedAt: read, ok: true, v: 4, functions: {}, team: true, teamAt: read, ...o }) as import("../lib/leaders/types").LeadersRecord;
   check("fnKnow: a team page read in 90 days, nobody in Sales: none", L.fnKnow(rec(), undefined, "Sales", nowMs).s === "none");
   check("fnKnow: no record: unknown; a read 4 months ago: unknown", L.fnKnow(null, undefined, "Sales", nowMs).s === "unknown" && L.fnKnow(rec({ teamAt: new Date(nowMs - 120 * DAY).toISOString() }), undefined, "Sales", nowMs).s === "unknown");
   check("fnKnow: a read that reached no team page is unknown", L.fnKnow(rec({ team: false, teamAt: undefined }), undefined, "Sales", nowMs).s === "unknown");
@@ -550,7 +551,9 @@ async function main() {
   check("standing: the active seat 12 months in, keyed still:, not offered once its own event went", !!stTen && stTen.standing === true && stTen.sameAs?.includes(`tenure:${pub("e_ten_sales")}:12`) === true, stTen && { key: stTen.key, sameAs: stTen.sameAs });
   const stTenS = stTen ? M.scoreFor(stTen, salesM, { nowMs: nowF }) : null;
   check("its why-now starts 'Still a good time:'", !!stTenS && stTenS.whyNow.startsWith("Still a good time: Fractional Sales seat started"), stTenS?.whyNow);
-  check("standing: the seat that ended last year (rehire window), not the one that ended this year", stand.some((x) => x.key === `still:rehire:${pub("e_end_year")}`) && !stand.some((x) => x.key === `still:rehire:${pub("e_end_now")}`));
+  // Asked just after that seat's own rehire day: from January to March the window of last year's December is not open yet.
+  const standRe = S.standingSignals(seedF, sF, rehAt + DAY);
+  check("standing: the seat that ended last year (rehire window), not the one that ended this year", standRe.some((x) => x.key === `still:rehire:${pub("e_end_year")}`) && ![...stand, ...standRe].some((x) => x.key === `still:rehire:${pub("e_end_now")}`));
 
   console.log("\nA new leader on the website");
   const out2 = (functions: Record<string, unknown>, team = true) => ({ companyId: "c_one", status: "found", functions, pages: 2, team, press: false, robots: 0 }) as import("../lib/leaders/types").LeadersOutcome;

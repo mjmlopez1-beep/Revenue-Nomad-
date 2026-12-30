@@ -25,7 +25,9 @@ process.env.RN_PROPOSALS ??= "on";
 const dir = mkdtempSync(path.join(tmpdir(), "rn-calls-"));
 const MIN = 60_000;
 const DAY = 86_400_000;
-const t0 = Date.now();
+// The calls run up to 50 minutes past t0. Started in a month's last hour, t0 is an hour back, so they all count in one month's use.
+const started = Date.now();
+const t0 = new Date(started).getUTCMonth() === new Date(started + 3_600_000).getUTCMonth() ? started : started - 3_600_000;
 const iso = (ms: number) => new Date(ms).toISOString();
 const future = iso(t0 + 20 * DAY);
 const seen = iso(t0 - 2 * DAY);

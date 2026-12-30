@@ -20,6 +20,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { stopServer } from "./testServer.mjs";
 
 const THIS = fileURLToPath(import.meta.url);
 const ROOT = path.dirname(path.dirname(THIS));
@@ -312,12 +313,7 @@ async function http() {
   const stop = async () => {
     const p = proc;
     proc = null;
-    if (!p || p.exitCode !== null) return;
-    await new Promise<void>((done) => {
-      p.once("exit", () => done());
-      p.kill("SIGTERM");
-      setTimeout(() => p.kill("SIGKILL"), 30_000);
-    });
+    await stopServer(p, 30_000);
   };
   process.on("exit", () => proc?.kill("SIGKILL"));
 
