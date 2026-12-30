@@ -828,6 +828,8 @@ run keepsakes npx tsx scripts/test-keepsakes.mts
 # member's tap, by the same Add as every seat, never a seat twice; the badge only to its owner; the portal's counts; the logs; the key never
 # in the browser's code. In process.
 run rnlink npx tsx scripts/test-rnlink.mts
+# The Revenue Nomad profile link pasted in set-up (scripts/test-rnpaste.mts, lib/rnlink/pasted.ts, RN_PROFILE_LINK): the page opened once, whose it is, one row a client, the daily limit, the one-word log, and the review in a real browser at 1440 and 390 (a build), in both set-ups.
+run rnpaste env WALK=1 PORT="$PORT" npx tsx scripts/test-rnpaste.mts
 # The card Revenue Nomad shows a member on its Overview page (scripts/test-rn-card.mts, lib/card, POST /api/v1/integrations/members/card, RN_CARD): off is
 # 404, the keys, 60 a minute and 10,000 a day with Retry-After, the test key's made-up samples, who is a member, Home's picks as each plan names
 # them, nothing changed by asking, nobody's name, email, phone or pay in an answer, a company set aside gone at once, lengths, logos. In process.

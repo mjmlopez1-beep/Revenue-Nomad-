@@ -199,7 +199,7 @@ async function main() {
   const zen = withFile.clients.find((c) => c.company === "Zennor Holdings");
   check("a seat Merlin found there under another, unverified name is a claim that waits for a check", otter?.kind === "claim" && otter.mayWait === true && otter.pre && /An admin checks this seat first/.test(otter.note), otter);
   check("a seat Merlin found there with nobody on it becomes theirs", wex?.kind === "claim" && wex.mayWait === false && wex.pre, wex);
-  check("a company Merlin does not have is added with their seat, and a full-time job starts unticked", zen?.kind === "add" && zen.companyId === null && zen.pre === false && /adds the company and your past seat/.test(zen.note), zen);
+  check("a company Merlin does not have is added with their seat, and a full-time job starts unticked", zen?.kind === "add" && zen.companyId === null && zen.pre === false && zen.note === "New to Merlin.", zen);
   check("a client already proposed from the seats on file is not proposed twice", withFile.clients.length === 5);
 
   /* ---------- 4. removal ---------- */
@@ -365,7 +365,7 @@ async function main() {
   check("after Looks right both seats are theirs and set-up is done", nMine.join() === "Nonesuch Works,Yarrow Kitchens" && nv.me!.onboarded === true && nv.me!.function === "Sales", nMine);
   // Owner audit (2026-12-02): a past client is a seat that ended, never an Active one, with its end for the member to fill.
   const nonesuch = quick.clients.find((c) => c.company === "Nonesuch Works")!;
-  check("a past client from the quick path is a past seat, not a current one", nonesuch.current === false && /past seat/.test(nonesuch.note) && /Add the month it ended/.test(nonesuch.note), nonesuch);
+  check("a past client from the quick path is a past seat, not a current one", nonesuch.current === false && A.clientLine(nonesuch) === "Past client" && nonesuch.note === "New to Merlin. Add its dates later, on Your seats.", nonesuch);
   check("the plan adds it as Ended, with no end month made up", (qp.seats[1] as { engagementFields: Record<string, string> }).engagementFields.status === "Ended" && !(qp.seats[1] as { engagementFields: Record<string, string> }).engagementFields.end, qp.seats[1]);
   const nonesuchSeat = nv.companies.find((c) => c.name === "Nonesuch Works")?.engagements.find((e) => e.yours);
   check("after Looks right that seat reads Ended", nonesuchSeat?.cells.status?.v === "Ended", nonesuchSeat?.cells.status);
@@ -409,7 +409,7 @@ async function main() {
   // Owner, Dec 21, 2026 (mockup C1): Ask Claude or ChatGPT first, Connect Claude or ChatGPT second, Answer the questions myself third.
   check("Build your ideal client opens its choice: Ask Claude or ChatGPT, then Connect, then Answer the questions myself", /setPhase\("ai"\)/.test(auto) && /<ChooseBuild [^>]*onAsk=\{\(\) => setPhase\("ask"\)\} onConnect=\{\(\) => setPhase\("connect"\)\} onManual=\{\(\) => setPhase\("manual"\)\}/.test(auto) && /Add Merlin to/.test(auto) && /DRAFT_PROMPT/.test(auto) && /setupDraft=1/.test(auto) && /setupConnected=1/.test(auto));
   check("no em dashes, and none of the words we do not use", !/—/.test(shown) && !/\b(leverage|unlock|seamless|empower|insights?)\b/i.test(shown), shown.match(/—|\b(leverage|unlock|seamless|empower|insights?)\b/i)?.[0]);
-  check("nothing in it opens a profile link: no request carries one", !/fetch\([^)]*link/.test(words) && !/href=\{link/.test(words));
+  check("one request carries a profile link: the Revenue Nomad one, to Merlin's own server, and only while Merlin opens it (RN_PROFILE_LINK); a LinkedIn link never leaves the page", (words.match(/fetch\([^)]*link/g) ?? []).length === 1 && /if \(way === "rn" && me\.rnPaste\) \{\s*setBusy\([^)]*\);\s*const page = await fetch\("\/api\/rnlink", \{[^)]*op: "page", link \}\)/.test(words) && !/href=\{link/.test(words));
 }
 
 main()
