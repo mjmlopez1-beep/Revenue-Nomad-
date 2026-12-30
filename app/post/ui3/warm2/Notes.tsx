@@ -21,6 +21,7 @@ import { draftKey, useApprove } from "../../send/Send";
 import { useSend } from "../../send/sendStore";
 import { SENT_NOT_YET, SENT_YES, SubjectBox, sentHead, useSentAsk } from "../../SentAsk";
 import { useKnown } from "../../network/usePaths";
+import { wayPost } from "../../network/useWays";
 import { useApp } from "../../shell/pages";
 import { SameCard } from "../CompanyPeople";
 import { nameKey } from "../coIntel";
@@ -124,7 +125,7 @@ export function JobSheet({ job, onClose, onOther }: { job: Job; onClose: () => v
     if (draftOpen(c.start.journey)) void c.act({ type: "journeyMark", what: "draft" }, { quiet: true, silentError: true });
   }, [writes, c]);
   if (asked && !anyway) return <AskedSheet first={job.who.first} asked={asked} onClose={onClose} onOther={onOther} onAnyway={() => setAnyway(true)} />;
-  if (shared) return <NextStepSheet id={co?.id ?? job.who.wrote!.co} rec={null} route={follow ? undefined : way!.route} onLost={follow ? undefined : () => setLost(true)} onClose={() => (onClose(), staleW2())} />;
+  if (shared) return <NextStepSheet id={co?.id ?? job.who.wrote!.co} rec={null} route={follow ? undefined : way!.route} onLost={follow ? undefined : () => setLost(true)} went={follow || !co ? undefined : { yes: () => void keepWay(co.id, way!.route, true).then(staleW2), no: () => void wayPost(co.id, { do: "drop" }).then(staleW2) }} onClose={() => (onClose(), staleW2())} />;
   return <NoteSheet job={job} onClose={onClose} />;
 }
 

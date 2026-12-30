@@ -240,6 +240,13 @@ async function walk({ who, plan, w }: (typeof WALKS)[number]) {
     await p.waitForTimeout(2500);
     check(`${at}, the result closed: no window opens by itself`, !(await windows(p)).length, await windows(p));
 
+    await home();
+    const picks = await text(p, "main");
+    check(`${at}, the file is in: Home says where they have a way in, and never sends them to look`, !/Open it to check who you know/.test(picks) && (plan === "Free" || /You have a way in there/.test(picks)), picks.slice(0, 500));
+    if (w === 1440) {
+      const tops: number[] = await p.evaluate(() => [...document.querySelectorAll(".dl-people .dl-who > :first-child")].map((e) => Math.round(e.getBoundingClientRect().top)));
+      check(`${at}: the faces in Your Fractional Network sit on one line`, tops.length > 1 && new Set(tops).size === 1, tops);
+    }
     await step("invite", /Next: invite fractionals/);
     await p.locator("[data-invite-many]").waitFor();
     const ask = await text(p, "[data-invite-known] h2");
@@ -307,8 +314,11 @@ async function walk({ who, plan, w }: (typeof WALKS)[number]) {
     // What is left: the email, and the note marked as sent. Opening the note did the draft step.
     const h9 = await step("send", /Next: send the note to the decision maker/, () => p.locator("[data-target-go]").first().click());
     check(`${at}: opening the note did the draft step`, h9.done === first.done + 1, [first.count, h9.count]);
-    const sheet = p.locator("[role=dialog]").last();
+    const sheet = p.locator("[role=dialog]").first();
     await sheet.getByRole("button", { name: /Unlock .*email/ }).click();
+    // The price is asked once more, and that Yes opens it.
+    const yes = p.locator("[role=dialog]", { hasText: /for 3 credits\?/ }).last();
+    await yes.getByRole("button", { name: "Unlock email" }).click();
     const unlocked = await p.waitForFunction(() => /made-up\.example/.test([...document.querySelectorAll<HTMLElement>("[role=dialog]")].map((e) => e.innerText + [...e.querySelectorAll("input")].map((i) => i.value).join(" ")).join(" ")), null, { timeout: 20_000 }).then(() => true, () => false);
     const typed = await sheet.locator("textarea").evaluateAll((x: HTMLTextAreaElement[]) => x.map((e) => e.value).sort((a, b) => b.length - a.length)[0] ?? "").catch(() => "");
     check(`${at}: Unlock email puts the address in the note, and the note stays`, unlocked && typed === fromHome.body, [unlocked, typed.slice(0, 80), (await windows(p)).map((x) => x.slice(0, 300))]);

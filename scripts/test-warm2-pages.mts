@@ -585,15 +585,10 @@ try {
     await p.locator(".w2-hits button").first().click();
     await ready(p, "person");
     await p.locator("[data-w2-view=person] .w2-wide").first().click();
-    await p.locator("[data-w2-send=gmail]").waitFor();
-    check("RN_SEND on: Send email, from their Gmail", true);
+    await sheet(p).locator(".sd-approve").waitFor();
+    check("RN_SEND on: the note goes from their Gmail in one tap", (await sheet(p).locator(".sd-approve").innerText()).trim() === "Approve and send", await sheet(p).innerText());
+    check("the first time: one permission, in plain words, in the note itself, with the ways to send it themselves", /Merlin sends this from your Gmail when you approve it\. Google asks you once\./.test(await sheet(p).innerText()) && /Copy note/.test((await sheet(p).textContent()) ?? ""), await sheet(p).innerText());
     await look(p, "note-gmail", w);
-    await p.locator("[data-w2-send=gmail]").click();
-    await sleep(200);
-    check("the first time: one permission, in plain words", /Let Merlin send from your Gmail\?/.test(await sheet(p).innerText()) && /Merlin sends only the emails you tap Send on\. Google asks you once\./.test(await sheet(p).innerText()));
-    await look(p, "note-gmail-permission", w);
-    await p.getByRole("button", { name: "I'll send it myself" }).click();
-    check("refused: their own mail or a copy, never a button that can't work", (await p.locator("[data-w2-send=gmail]").count()) === 0 && (await p.locator("[data-w2-send=copy]").count()) === 1);
     await p.context().close();
   }
   held.stop();
@@ -946,9 +941,8 @@ try {
   await ready(yes);
   await yes.locator(".w2-card", { hasText: "Fernhill Data" }).locator("> .m-btn").click();
   const before = gmail.length;
-  await yes.locator("[data-w2-send=gmail]").click();
-  await sleep(300);
-  check("permission on file but no yes yet: the one sheet, before anything goes", /Let Merlin send from your Gmail\?/.test(await sheet(yes).innerText()) && gmail.length === before, await sheet(yes).innerText());
+  await sheet(yes).locator(".sd-approve").waitFor();
+  check("permission on file but no yes yet: the note says it, before anything goes", /Merlin sends this from your Gmail when you approve it\. Google asks you once\./.test(await sheet(yes).innerText()) && gmail.length === before, await sheet(yes).innerText());
   await yes.context().close();
   for (const w of sizes) {
     const p = await open(granted, "go", w);
@@ -956,11 +950,10 @@ try {
     const act = (co: string) => p.locator(".w2-card", { hasText: co }).locator("> .m-btn");
     if (w === 390) {
       await act("Fernhill Data").click();
-      await p.locator("[data-w2-send=gmail]").click();
-      await p.getByText("Your email to Noor is on its way.").waitFor();
-      check("with permission: one tap, and it's on its way", true);
+      await sheet(p).locator(".sd-approve").click();
+      await p.getByRole("button", { name: "Undo" }).first().waitFor();
+      check("with permission: one tap, and it's on its way, with Undo", true);
       await look(p, "note-gmail-sent", w);
-      await p.getByRole("button", { name: "Back to Warm Paths" }).click();
       await sleep(1500);
       await act("Juniper Grid").click();
       await p.locator("[data-w2-send=merlin]").click();
@@ -970,6 +963,8 @@ try {
       await p.getByRole("button", { name: "Back to Warm Paths" }).click();
       await sleep(1500);
     }
+    // An email can be taken back for 30 seconds: its card says Asked once it went.
+    if (w === 390) await p.waitForFunction(() => [...document.querySelectorAll<HTMLElement>(".w2-card .w2-still")].filter((e) => /Asked/.test(e.innerText)).length === 2, null, { timeout: 60_000 }).catch(() => {});
     check("both cards read Asked", (await p.locator(".w2-card .w2-still", { hasText: "Asked" }).count()) === 2, await p.locator("[data-w2-view]").innerText());
     await look(p, "home-asked", w);
     const { find } = finder(p);
