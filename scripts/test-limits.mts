@@ -94,6 +94,7 @@ const TESTED: Tested[] = [
  * whose member-facing words matter belongs in TESTED instead.
  */
 const REGISTERED: [string, string, string][] = [
+  ["KEEP_MAX", "lib/once.ts", "Short answers kept for one member's taps, so a tap sent twice runs once (RN_ONCE). Storage bound: the oldest goes, never a stop a member meets."],
   ["NOTES_MAX", "lib/pulse/read.ts", "Characters of one call's notes read for the weekly pulse (RN_PULSE). Service bound, for what a read may cost: real notes are shorter."],
   ["BARE_MAX", "lib/pulse/read.ts", "Characters read of a call that has no notes, for the weekly pulse. Service bound, for what a read may cost."],
   ["WEEK_MAX", "lib/pulse/read.ts", "Characters of one client's whole week read at once. Service bound, for what a read may cost."],
