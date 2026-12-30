@@ -341,7 +341,7 @@ function QuickStarts(p: Home2Props) {
     { t: YOUR_FEATURE, d: `Companies likely to hire a fractional ${fn ? `${fn} leader` : "leader"} next.${me.proOpens ? " These open free on your plan." : ""}`, f: dayN ? `${plural(dayN, "company", "companies")} today` : "Open it", to: p.radar },
     first
       ? { t: "Hiring now", d: "Open fractional roles, newest first, with the posted rate when there is one.", f: "Free to look", to: p.roles }
-      : { t: "Connect your network", d: "Google, your LinkedIn connections file or a CSV. It turns into ways in.", f: "Warm paths", to: { go: () => p.openPage("getin") } },
+      : { t: "Connect your network", d: "Google, your LinkedIn file or a contacts file. See who can introduce you.", f: "Warm paths", to: { go: () => p.openPage("getin") } },
     first
       ? { t: "Rate benchmarks", d: `What fractional ${fn ? `${fn} leaders` : "leaders"} charge, by company size and industry.`, f: "Free to look", to: { go: () => p.openPage("rates") } }
       : me.soon?.keys.includes("proposals") && me.soon?.keys.includes("contracts")
@@ -400,7 +400,7 @@ function Funnel({ me, infos, waiting, first, openPage, table, openFind }: { me: 
   const boxes = [
     { k: "In your market", n: c ? n(c.market) : "…", s: !c ? "" : c.hasIcp ? (first ? "Companies that fit the ideal client you gave." : "fit your ideal client") : "Every company, because you haven't set your ideal client.", tone: 0, go: openFind },
     { k: "Opened", n: c ? n(c.opened) : "…", s: !c ? "" : first || !c.opened ? `Open a company.${me.proOpens ? ` Free on your plan, up to ${me.proOpens.of} a day.` : ""}` : `${n(c.locked)} still locked`, tone: 1, go: table.go },
-    { k: "With a way in", n: getIn.off ? "0" : n(way), s: getIn.off || !way ? "Add a seat you held, or bring in who you know." : "from who you know and who held seats", tone: 2, go: () => openPage("getin") },
+    { k: "Where you have connections", n: getIn.off ? "0" : n(way), s: getIn.off || !way ? "Add a seat you held, or bring in who you know." : "from who you know and who held seats", tone: 2, go: () => openPage("getin") },
     // Counts only on Home (owner, Dec 15, 2026): members won't keep revenue records, so no dollar figure and no ask for one.
     { k: "In your pipeline", n: n(inPipe), s: inPipe ? "open deals" : "Add a company to your pipeline from its row.", tone: 3, go: () => openPage("pipeline") },
     { k: "Won", n: n(won), s: won ? "deals won" : "Merlin marks a deal won when the client signs.", tone: 4, go: () => openPage("pipeline") },

@@ -495,7 +495,7 @@ export function CompanyRecord(props: CompanyRecordProps) {
             <RecordWays i={i} fallback={<SmartWaysIn i={i} />} />
             <YourWayIn i={i} seats={wayInSeatsOf(i, mine)} />
             <p className="co-legend">
-              Each way in reads from you, through a person, to the company. From seats on Merlin{app?.network ? ", and what you brought in" : ""}. Only you see who you know.{" "}
+              Each line reads from you, through a person, to the company. From seats on Merlin{app?.network ? ", and what you brought in" : ""}. Only you see who you know.{" "}
               <a
                 className="tp-link"
                 href={app?.hrefOf("warm") ?? "/?p=warm"}

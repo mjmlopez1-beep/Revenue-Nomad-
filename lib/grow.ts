@@ -1475,6 +1475,7 @@ function* mapSteps(seed: Seed, s: State, me: Member, nowMs: number): Steps<MapVi
       ...(!hidden && x.undated?.length ? { undated: x.undated.map((m) => T.pubId(m)) } : {}),
       sight: x.sight.map((m) => T.pubId(m)),
       know: x.keys.length,
+      ...(x.people === undefined ? {} : { people: x.people, ask: x.ask ?? 0 }),
       since: x.since,
       tie: tieOf(x, hidden),
       ...(icp ? ((p) => ({ fit: fitOrder(p), sizeMiss: p.parts.employees === false }))(practiceFit(icp, hidden ? { industries: one(T.live(c, s, "industry")), employees: one(T.live(c, s, "employees")) } : T.fitFactsOf(c, s))) : {}),
@@ -1482,7 +1483,7 @@ function* mapSteps(seed: Seed, s: State, me: Member, nowMs: number): Steps<MapVi
   }
   const nudges: MapNudge[] = [...nudgeTargets(seed, s, me, nowMs)].map(([cid, t]) => ({ id: cid, first: t.name.split(" ")[0], co: T.pubId(t.co) }));
   const own = new Set([...T.memberOwnCompanyIds(seed, s, me.id)].map((x) => T.pubId(x)));
-  const map = buildMap(frs, cos, own, L.counts.held, nowMs, nudges);
+  const map = buildMap(frs, cos, own, L.counts.held, nowMs, nudges, L.heldTouch);
   // The number the network strip shows opens Fractionals' Connected list (lib/peers.ts connectedOf): the same people, so nobody hidden or blocked is counted.
   map.counts.fractionals = [...L.links.keys()].filter((id) => pairOk(seed, s, me.id, id)).length;
   const inviteRoom = Math.max(0, ONE_DAILY - madeToday((s.grow?.invites ?? []).filter((x) => !x.self), me.id, "one", nowMs));

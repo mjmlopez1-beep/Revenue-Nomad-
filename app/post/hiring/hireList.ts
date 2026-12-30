@@ -24,6 +24,7 @@ import { FUNCTIONS } from "@/lib/tableFields";
 import { hoursOf } from "@/lib/facts/words";
 import { workOfRec, untitledRole, workRank, type RoleWork } from "@/lib/roleWork";
 import { EMPTY_FILTERS, absolutePlace, criteriaOf, namedFn, newThisWeek, openSince, shown, sortRows, withIcpSpelled, type Filters, type Row } from "../model";
+import { peopleThere } from "@/lib/paths/tieWords";
 
 export type HireSort = "newest" | "best" | "fn" | "employees" | "revenue" | "hq";
 export type HireChip = "fresh" | "rate" | "warm";
@@ -149,8 +150,8 @@ export function lockedName(industry: string | null | undefined): string {
 /** A role at a locked company, by its function: "Fractional RevOps role". */
 export const lockedTitle = (fn: string | null | undefined, work?: RoleWork | null) => untitledRole(fn, work);
 
-/** "3 warm paths", "1 warm path", "No warm path yet". */
-export const warmWords = (n: number) => (n > 0 ? `${n.toLocaleString("en-US")} ${n === 1 ? "way" : "ways"} in` : "No way in yet");
+/** "3 people to ask", "3 connections there" (some never in touch), "No intro yet" (lib/paths/tieWords.ts). `ask`: of n, who may be asked. */
+export const warmWords = (n: number, ask?: number) => (n > 0 ? peopleThere({ n, touch: ask }) : "No intro yet");
 /** "412 open roles", "1 open role". */
 export const rolesWords = (n: number) => `${n.toLocaleString("en-US")} open ${n === 1 ? "role" : "roles"}`;
 /** "Showing 50 of 412". */
@@ -244,6 +245,8 @@ export interface HireRow {
   dated: string | null;
   fresh: boolean;
   warm: number;
+  /** Of `warm`, everyone but a connection never in touch. */
+  warmAsk?: number;
   /** The posting's link, when the member sees it. */
   posting: string | null;
   /** No link to show (lib/noLink.ts): the drawer says who to ask, in `ask`. */

@@ -270,7 +270,7 @@ export function Thread({
       <span>{note.text}</span>
       {note.alt && (
         <button type="button" className="m-btn m-btn-sm m-btn-secondary" onClick={() => openWay(co!)}>
-          See other ways in{companyWords(c) === "A locked company" ? "" : ` at ${companyWords(c)}`}
+          See who else you know {companyWords(c) === "A locked company" ? "there" : `at ${companyWords(c)}`}
         </button>
       )}
     </div>

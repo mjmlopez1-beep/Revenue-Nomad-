@@ -330,7 +330,7 @@ export function PersonBubble({ anchor, i, p, e = null, known, onClose, stage, on
           )}
           {(onWays || app) && !coLocked && (
             <button type="button" className="btn btn-sm btn-ghost" onClick={() => (onClose(), onWays ? onWays() : app?.openPage("warm"))}>
-              Your way in
+              See who to ask
             </button>
           )}
           {onCard && p && (

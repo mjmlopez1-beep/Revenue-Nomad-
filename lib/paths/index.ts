@@ -635,7 +635,7 @@ const isAway = (c: Contact, away: Set<string>) => away.has(c.key) || (c.aliases 
 /** Members whose ways in are kept for a state, at most. */
 const FOUND_KEPT = 60;
 export interface Found {
-  byCompany: Map<string, { paths: PathView[]; n: number; first: number }>;
+  byCompany: Map<string, { paths: PathView[]; n: number; first: number; ask: number; know: number }>;
   /** Contact key -> the companies they are a way into, best first (the specific ask, introPlansOf). */
   byContact: Map<string, ContactTarget[]>;
   /** The people and leader records on Merlin the member knows themself: a route never goes through one of them to another. */
@@ -654,6 +654,9 @@ export interface Found {
   lockedWays: Set<string>;
   /** Of those, the ones where someone from the member's own files works today (hereNow); at the rest, someone they know knows someone, or was there before. */
   lockedKnow: Set<string>;
+  /** The same two sets where the member has been in touch with someone counted (neverInTouch): what the words over a total rest on (tieWords.ts). */
+  lockedTouch: Set<string>;
+  lockedKnowTouch: Set<string>;
 }
 /** The contact works at that company today, by the member's own word or the record: "You know someone here". */
 const hereNow = (t: ContactTarget) => t.degree === 1 && (t.parts.kind === "works" || t.parts.kind === "leads") && !t.parts.elsewhere;
@@ -814,9 +817,22 @@ export function* foundSteps(seed: Seed, s: State, m: Member, nowMs: number, goog
     if (hide) yield* each(contacts, (c) => void (fromFile(c.src) && files.add(c.key)));
     const lockedWays = new Set<string>();
     const lockedKnow = new Set<string>();
+    const lockedTouch = new Set<string>();
+    const lockedKnowTouch = new Set<string>();
+    const cold = new Set<string>();
+    yield* each(contacts, (c) => void (files.has(c.key) && neverInTouch(c) && cold.add(c.key)));
     for (const [k, l] of all.byContact) {
       if ((++at & STEP_EVERY) === 0) yield;
-      if (files.has(k)) for (const t of l) if (!me.visible(t.target)) (lockedWays.add(t.target), hereNow(t) && lockedKnow.add(t.target));
+      if (!files.has(k)) continue;
+      const touch = !cold.has(k);
+      for (const t of l) {
+        if (me.visible(t.target)) continue;
+        lockedWays.add(t.target);
+        if (touch) lockedTouch.add(t.target);
+        if (!hereNow(t)) continue;
+        lockedKnow.add(t.target);
+        if (touch) lockedKnowTouch.add(t.target);
+      }
     }
     for (const [id, x] of all.byCompany) {
       if ((++at & STEP_EVERY) === 0) yield;
@@ -841,7 +857,7 @@ export function* foundSteps(seed: Seed, s: State, m: Member, nowMs: number, goog
     const invites = yield* pick(near, isInviteOnly);
     const byKey = new Map<string, Contact>();
     yield* each(contacts, (c) => void byKey.set(c.key, c));
-    hit = { byCompany, byContact, known: all.known, invites, heard: heardNames((s as WithPaths).network?.[m.id]), contacts: byKey, matched: got.matched, csvMatched: got.csvMatched, byLink: got.byLink, me, lockedWays, lockedKnow };
+    hit = { byCompany, byContact, known: all.known, invites, heard: heardNames((s as WithPaths).network?.[m.id]), contacts: byKey, matched: got.matched, csvMatched: got.csvMatched, byLink: got.byLink, me, lockedWays, lockedKnow, lockedTouch, lockedKnowTouch };
     const ver = committedVersion(s);
     // A draft's is kept too, for the change that reads it more than once: it goes with the next two states.
     found.set(s, k, hit);
@@ -1112,6 +1128,16 @@ export function introPlansOf(seed: Seed, s: State, m: Member, f: Found, nowMs = 
 /** People the page carries a plan for (the strongest first). */
 export const INTRO_PLANS_MAX = 300;
 
+/** Companies where someone from the member's contacts works today, open and locked: each once. `touch`: only someone they have been in touch with. */
+function hereAt(f: Found, touch: boolean): Set<string> {
+  const out = new Set(touch ? f.lockedKnowTouch : f.lockedKnow);
+  for (const [k, l] of f.byContact) {
+    const c = touch ? f.contacts.get(k) : undefined;
+    if (touch && (!c || neverInTouch(c))) continue;
+    for (const t of l) if (hereNow(t)) out.add(t.target);
+  }
+  return out;
+}
 /** GET /api/paths: the imports, the counts by company, and "Your hidden paths". { on: false } with RN_PATHS off. */
 export async function pathsView(token: string | null, nowMs = Date.now()): Promise<PathsAnswer | null> {
   if (!pathsOn()) return { on: false };
@@ -1131,15 +1157,15 @@ export async function pathsView(token: string | null, nowMs = Date.now()): Promi
       /* no Crystal Ball yet */
     }
   const views = (s.connector?.alerts?.[m.id] ?? []) as SavedSearch[];
-  const counts: Record<string, { n: number; first: number }> = {};
+  const counts: Record<string, { n: number; first: number; ask: number; know: number }> = {};
   const targets: (TargetView & { r: number })[] = [];
   for (const [id, x] of f.byCompany) {
     const pub = T.pubId(id);
-    counts[pub] = { n: x.n, first: x.first };
+    counts[pub] = { n: x.n, first: x.first, ask: x.ask, know: x.know };
     const inBall = ball.has(id);
     const view = inBall ? null : viewsMatching(seed, s, views, id);
     if (!inBall && !view) continue;
-    targets.push({ id: pub, name: f.me.visible(id) ? (T.graph(seed, s).companies.get(id)?.name ?? null) : null, facts: factsOf(seed, s, id), ball: inBall, view, best: x.paths[0], count: x.n, first: x.first, r: x.paths[0].score });
+    targets.push({ id: pub, name: f.me.visible(id) ? (T.graph(seed, s).companies.get(id)?.name ?? null) : null, facts: factsOf(seed, s, id), ball: inBall, view, best: x.paths[0], count: x.n, first: x.first, ask: x.ask, r: x.paths[0].score });
   }
   targets.sort((a, b) => b.r - a.r || Number(b.ball) - Number(a.ball) || b.count - a.count || a.id.localeCompare(b.id));
   return {
@@ -1155,7 +1181,8 @@ export async function pathsView(token: string | null, nowMs = Date.now()): Promi
     counts,
     people: introPlansOf(seed, s, m, f, nowMs),
     lockedWays: f.lockedWays.size,
-    knowAt: new Set([...f.lockedKnow, ...[...f.byContact.values()].flatMap((l) => l.filter(hereNow).map((t) => t.target))]).size,
+    knowAt: hereAt(f, false).size,
+    knowTouch: hereAt(f, true).size,
     // The one warm-paths number, in layers: the same the map, Home's tile, the weekly email and the bell show.
     warm: warmLayersOf(seed, s, m, nowMs).counts,
   };

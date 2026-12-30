@@ -459,7 +459,7 @@ function Meets({ list, nav, bare }: { list: W2Meet[]; nav: Nav; bare?: boolean }
 
 /* ---------- one list, whole ---------- */
 
-const LIST_LINE: Partial<Record<ListK, string>> = { keep: "They fit you and you have a way in.", find: "They have a need now." };
+const LIST_LINE: Partial<Record<ListK, string>> = { keep: "They fit you, and you have a connection there.", find: "They have a need now." };
 function List({ k, nav }: { k: ListK; nav: Nav }) {
   const [from, setFrom] = usePlace<number>(`warm.from.${k}`, 0);
   const r = useW2<W2List>(`list&k=${k}&from=${from}`);
@@ -765,7 +765,7 @@ function Company({ id, nav }: { id: string; nav: Nav }) {
         <div className="w2-side">
           {!none || v.direct ? (
             <section className="m-panel m-panel-b w2-ppl" aria-label="Ways in">
-              {!none ? <h2 className="m-h3">{v.ways.length ? waysTitle(v) : "Who you know there"}</h2> : null}
+              {!none ? <h2 className="m-h3">{v.ways.length ? waysTitle(v) : "Who to talk to"}</h2> : null}
               {!none ? (
                 <ul>
                   {v.ways.map((w, k) => (

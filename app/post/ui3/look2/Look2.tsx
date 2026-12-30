@@ -576,7 +576,7 @@ function Panel({ x, plan, rec, today, go, hold, notFit, set, add, adding }: { x:
       {shut ? (
         <>
           <ul className="lk-blur" aria-hidden>
-            {["Company", r!.opens?.person ? "Who to write to" : null, r!.opens?.way ? "Who you know there" : null].filter((t): t is string => !!t).map((t, n) => (
+            {["Company", r!.opens?.person ? "Who to write to" : null, r!.opens?.way ? "Who to ask" : null].filter((t): t is string => !!t).map((t, n) => (
               <li key={t}>
                 {t}
                 <i style={{ width: [148, 112, 128][n] }} />

@@ -47,6 +47,7 @@ import {
   rolesWords, showingWords, warmWords, type HireAnswer, type HireAsk, type HireChip, type HireRow, type HireSort,
 } from "./hireList";
 import { fetchCompany, fetchHiring, keep, keepCompany, keptCompany, keptFor, lastAskOf, setLastAsk, type HireCompany } from "./hireClient";
+import { peopleThere } from "@/lib/paths/tieWords";
 import "./hiring.css";
 
 const TYPE_WAIT_MS = 250;
@@ -90,10 +91,10 @@ function RateText({ r, free }: { r: HireRow; free: boolean }) {
   if (r.rate.k === "with") return <span className="hn2-quiet">Rate on file</span>;
   return <span className="hn2-quiet">No rate posted</span>;
 }
-function Warm({ n }: { n: number }) {
+function Warm({ n, ask }: { n: number; ask?: number }) {
   return (
     <span className={`hn2-warm${n ? "" : " none"}`} data-warm={n}>
-      <Ic n="route" /> {warmWords(n)}
+      <Ic n="route" /> {warmWords(n, ask)}
     </span>
   );
 }
@@ -166,7 +167,7 @@ function Card({ r, more, free, target, onOpen }: RowProps) {
           <RateText r={r} free={free} />
         </span>
         <span className="hn2-card-foot">
-          <Warm n={r.warm} />
+          <Warm n={r.warm} ask={r.warmAsk} />
         </span>
       </button>
       {target && (
@@ -205,7 +206,7 @@ function TableRow({ r, more, free, target, onOpen }: RowProps) {
         <RateText r={r} free={free} />
       </td>
       <td>
-        <Warm n={r.warm} />
+        <Warm n={r.warm} ask={r.warmAsk} />
       </td>
       {target && (
         <td className="hn2-t-act">
@@ -408,7 +409,7 @@ function Drawer({
             </section>
           ) : (
             <>
-              <Section tab="Your ways in" head={d ? (d.ways.n ? `${d.ways.n.toLocaleString("en-US")} ${d.ways.n === 1 ? "way" : "ways"} into ${into}` : `No way into ${into} yet`) : undefined} id="hn2-ways">
+              <Section tab="Your connections there" head={d ? (d.ways.n ? peopleThere({ n: d.ways.n, touch: d.ways.ask }, into) : `You don't know anyone at ${into} yet`) : undefined} id="hn2-ways">
                 {!d ? (
                   <BoneRows />
                 ) : d.ways.rows.length ? (

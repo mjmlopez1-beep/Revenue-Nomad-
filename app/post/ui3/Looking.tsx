@@ -257,7 +257,7 @@ export function Names({ plan, today, full, unnamed }: { plan: NonNullable<Lookin
 export function OneUnnamed({ r, plan, today, fn }: { r: LookingRow; plan: NonNullable<LookingView["plan"]>; today: string; fn: string | null }) {
   const own = isOwn(r);
   const chips = [r.about.size, r.about.place, r.about.know ? KNOW : null].filter((x): x is string => !!x);
-  const lines = ["Company", r.opens?.person ? "Who to write to" : null, r.opens?.way ? "Who you know there" : null].filter((x): x is string => !!x);
+  const lines = ["Company", r.opens?.person ? "Who to write to" : null, r.opens?.way ? "Who to ask" : null].filter((x): x is string => !!x);
   return (
     <div className="lk-both">
       <article className="lk-detail" data-looking-one>

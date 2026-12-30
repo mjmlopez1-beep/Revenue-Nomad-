@@ -860,7 +860,7 @@ function ListRow({ r, info, open }: { r: GetInRow; info: CoInfo | undefined; ope
       </span>
       <span className="gi-row-meta">
         <span>
-          Way in: <strong>{r.wayType ?? "None yet"}</strong>
+          Your intro: <strong>{r.wayType ?? "None yet"}</strong>
           <Segs n={r.way === null ? 0 : wayBandIdx(r.way) + 1} of={3} />
         </span>
         <span>
@@ -971,7 +971,7 @@ export function GetInBody({ view, infos, phone, openCompany }: { view: GetInView
       )}
       {!view.rows.length ? (
         <EmptyState spot="noResults" title="No companies fit yet">
-          They show here, by your best way in, once Merlin knows what fits you.{" "}
+          They show here, by who you know, once Merlin knows what fits you.{" "}
           <button type="button" className="btn btn-sm btn-ghost" onClick={() => ui.openPage("radar" as never)}>
             Open your Crystal Ball
           </button>{" "}
@@ -1183,7 +1183,7 @@ export function RecordWaysBody({ v }: { v: WayInView }) {
   return (
     <section className="tp-dsec" aria-labelledby="wx-h" data-record-ways>
       <h3 className="tp-dsec-h" id="wx-h">
-        Who you know there
+        Who to ask first
       </h3>
       {plan ? (
         <div className="wx-plan">

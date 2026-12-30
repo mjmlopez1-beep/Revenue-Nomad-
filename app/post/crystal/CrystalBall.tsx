@@ -99,7 +99,7 @@ const CB_COLUMNS = (): ColumnDef[] => [
   { id: "cb-band", type: "companies", label: "Likely", cost: "free", word: "rated", fill: () => "value", width: "minmax(84px, 84px)", tip: "High, Medium or Low: how likely they hire a fractional like you next." },
   { id: "cb-why", type: "companies", label: "Why now", cost: "free", word: "with a signal", fill: () => "value", width: "minmax(200px, 2fr)", tip: "The signals behind it, strongest first." },
   { id: "cb-when", type: "companies", label: "When", cost: "free", word: "dated", fill: () => "value", width: "minmax(112px, 112px)", tip: "Open now for an open role, else the day of the newest signal. Merlin doesn't guess when they hire." },
-  { id: "cb-move", type: "companies", label: "Your move and way in", cost: "free", word: "with a way in", fill: () => "empty", width: "minmax(150px, 1fr)", tip: "What to do next, and who can get you in." },
+  { id: "cb-move", type: "companies", label: "Next step and who to ask", cost: "free", word: "where you have connections", fill: () => "empty", width: "minmax(150px, 1fr)", tip: "What to do next, and who can introduce you." },
 ];
 
 export function CrystalBallPage() {
@@ -158,7 +158,7 @@ export function CrystalBallPage() {
       // Who decides, on the record the member sees (the same people the company page and Home's note read).
       const dm = i.c.hidden ? null : i.people.find((x) => x.p.cells.name?.s === "value" && /decision maker|hiring|reported to/i.test(x.p.cells.relationship?.s === "value" ? String(x.p.cells.relationship.v) : "") && decidesFor(x.p, me.function, i.c.name, sizeOnFile(i.c))) ?? null;
       const buyer = dm && dm.p.cells.name?.s === "value" ? String(dm.p.cells.name.v).trim().split(/\s+/)[0] : null;
-      return { paths: paths?.counts[i.c.id]?.n ?? 0, knows: !!net?.companies.some((x) => x.id === i.c.id && !x.set), holder, held: !!holderEng, holderNow: !!holderEng && seatGoing(holderEng), holderUndated: !!holderEng && seatUndated(holderEng), open: !i.c.hidden, heldWays: (paths?.lockedWays ?? 0) > 0, buyer, ...(noPostingHere(i) ? { noLink: true as const, ask: askHere(i) } : {}) };
+      return { paths: paths?.counts[i.c.id]?.n ?? 0, canAsk: paths?.counts[i.c.id]?.ask, knows: !!net?.companies.some((x) => x.id === i.c.id && !x.set), holder, held: !!holderEng, holderNow: !!holderEng && seatGoing(holderEng), holderUndated: !!holderEng && seatUndated(holderEng), open: !i.c.hidden, heldWays: (paths?.lockedWays ?? 0) > 0, buyer, ...(noPostingHere(i) ? { noLink: true as const, ask: askHere(i) } : {}) };
     },
     [paths, net],
   );
@@ -346,7 +346,7 @@ export function CrystalBallPage() {
       <section className="wb-strip wb-strip-done" aria-label="About this page">
         <span className="wb-strip-t">
           <strong>{stepDoneWord(c.start.journey, "unlock")}{c.byId.get(openedHere)?.c.name ?? "Your first company"} is open.</strong> Its website, its people and who held each seat now show, and it stays yours.
-          Next, connect your network, so Merlin can find a way in to the companies that say No path yet.
+          Next, connect your network, so Merlin can see who you know at the companies that say No intro yet.
         </span>
         <button type="button" className="btn btn-pine" onClick={() => c.start.runJourney("network")}>
           Connect your network
@@ -394,7 +394,7 @@ export function CrystalBallPage() {
       {view.ready && (
         <div className="cb-bar" role="toolbar" aria-label="Crystal Ball">
           <button type="button" className="cb-btn" onClick={() => (colSort.key ? colSort.clear() : setWarmFirst((x) => !x))}>
-            Sort: {colSort.words ?? (warmFirst ? "With a way in first" : "Most likely first")}
+            Sort: {colSort.words ?? (warmFirst ? "Your connections first" : "Most likely first")}
           </button>
           {dayLink && (
             <span className="chip chip-on cb-pill">

@@ -31,6 +31,7 @@ import { carriedAcross, committedVersion } from "../table";
 import { goingNow, undatedSeat } from "../seatNow";
 import { tableInternals as T, type Member, type Seed, type State } from "../table";
 import { foundSteps, hasSources, wonKey } from "./index";
+import { neverInTouch } from "./find";
 import { linksOf, type Links } from "./links";
 import { NO_LAYERS, lockedMatchesHidden, type WarmLayer, type WarmLayerCounts } from "./types";
 
@@ -57,6 +58,10 @@ export interface CoLayer {
   sight: string[];
   /** When its strongest way opened (ISO), for "new this week": a link's date or the seat's, whichever is later. Null for layer 1. */
   since: string | null;
+  /** Everyone in keys, links and sight, each person once: a contact who is also a connected fractional is one person. */
+  people?: number;
+  /** Of `people`, everyone but a connection never in touch (tieWords.ts). */
+  ask?: number;
 }
 
 export interface WarmLayers {
@@ -64,6 +69,8 @@ export interface WarmLayers {
   cos: Map<string, CoLayer>;
   /** Locked companies the member's own files reach someone at, in no layer yet: counts.held, one by one (internal ids). */
   heldAt: ReadonlySet<string>;
+  /** How many of heldAt rest on someone the member has been in touch with. */
+  heldTouch: number;
   /** Of heldAt, where someone the member knows works today (Found.lockedKnow). */
   heldKnow: ReadonlySet<string>;
   counts: WarmLayerCounts;
@@ -213,7 +220,7 @@ function* layersNow(seed: Seed, s: State, m: Member, nowMs: number, late: () => 
   const mk = `${m.id}:${new Date(nowMs).toISOString().slice(0, 10)}`;
   // Nobody of their own and no connection: no warm path, known without their ways in.
   if (noWarmPath(seed, s, m)) {
-    const none: WarmLayers = { cos: new Map(), heldAt: new Set(), heldKnow: new Set(), counts: { ...NO_LAYERS }, links: new Map(), sightFrom: [], partial: false };
+    const none: WarmLayers = { cos: new Map(), heldAt: new Set(), heldTouch: 0, heldKnow: new Set(), counts: { ...NO_LAYERS }, links: new Map(), sightFrom: [], partial: false };
     per.set(mk, none);
     return none;
   }
@@ -298,8 +305,26 @@ function* layersNow(seed: Seed, s: State, m: Member, nowMs: number, late: () => 
   for (const id of f.lockedWays) if (!cos.has(id) && !own.has(id)) heldAt.add(id);
   const counts: WarmLayerCounts = { ...NO_LAYERS, held: heldAt.size };
   for (const x of cos.values()) counts[x.layer === 1 ? "known" : x.layer === 2 ? "linked" : "sight"]++;
+  const seen = { touch: 0 };
+  for (const x of cos.values()) {
+    const on = new Set([...x.links, ...x.sight]);
+    let more = 0;
+    let cold = 0;
+    for (const key of x.keys) {
+      const c = f.contacts.get(key);
+      if (c?.member && on.has(c.member)) continue;
+      more++;
+      if (!c || neverInTouch(c)) cold++;
+    }
+    x.people = on.size + more;
+    x.ask = x.people - cold;
+    if (x.ask) seen.touch++;
+  }
+  let heldTouch = 0;
+  for (const id of heldAt) if (f.lockedTouch.has(id)) heldTouch++;
+  counts.touch = seen.touch + heldTouch;
   counts.paths = counts.known + counts.linked + counts.sight + counts.held;
-  const out: WarmLayers = { cos, heldAt, heldKnow: f.lockedKnow, counts, links, sightFrom, partial };
+  const out: WarmLayers = { cos, heldAt, heldTouch, heldKnow: f.lockedKnow, counts, links, sightFrom, partial };
   yield;
   if (!partial) {
     // Sized once for both places it is kept in: walking a big file's layers takes tens of milliseconds.

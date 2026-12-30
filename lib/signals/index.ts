@@ -130,7 +130,7 @@ async function waysOf(c: Ctx): Promise<Map<string, ActNowRow["way"]>> {
     const P = await import("../paths");
     if (!P.pathsOn()) return out;
     const f = P.foundFor(c.seed, c.s, c.m, c.nowMs);
-    for (const [id, x] of f.byCompany) if (x.n > 0) out.set(id, { n: x.n, first: x.first, strength: x.paths[0]?.strength ?? "Worth a try" });
+    for (const [id, x] of f.byCompany) if (x.n > 0) out.set(id, { n: x.n, first: x.first, strength: x.paths[0]?.strength ?? "Worth a try", ask: x.ask, know: x.know });
   } catch {
     /* no ways in on file */
   }

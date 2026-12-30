@@ -476,7 +476,7 @@ function Ui3Warm1() {
                 {pick && (
                   <>
                     <div className="m-menu-scrim" onClick={() => setPick(false)} />
-                    <div className="m-menu wp-menu" role="listbox" aria-label={`Companies with a way in: ${rows.length}`}>
+                    <div className="m-menu wp-menu" role="listbox" aria-label={`${rows.length} ${rows.length === 1 ? "company" : "companies"} where you have connections`}>
                       {rows.map((r) => {
                         const ri = c.byId.get(r.id);
                         return (
@@ -946,7 +946,7 @@ export function LockedWays({ ids, n, lime = true, brief }: { ids: string[]; n: n
             </li>
           );
         })}
-        {n > cos.length ? <li className="m-small">and {n - cos.length} more in Companies, under Ways in</li> : null}
+        {n > cos.length ? <li className="m-small">and {n - cos.length} more in Companies, under Your connections</li> : null}
       </ul>
       {/* Every one of them, in place (owner beta 2026-12-04: never a list cut at five with nowhere to see the rest). */}
       {cos.length > 5 ? (

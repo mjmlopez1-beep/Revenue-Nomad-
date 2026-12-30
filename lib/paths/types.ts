@@ -274,6 +274,8 @@ export interface TargetView {
   count: number;
   /** How many of them go through someone the member knows directly. */
   first: number;
+  /** Of `count`, everyone but a connection never in touch (tieWords.ts). */
+  ask?: number;
 }
 
 export interface LinkedInInfo {
@@ -300,7 +302,8 @@ export interface PathsView {
   /** The best targets first (Crystal Ball and saved views), at most TARGETS_MAX. */
   targets: TargetView[];
   /** Public company id -> ways in there, every company with one, and how many are 1st degree. */
-  counts: Record<string, { n: number; first: number }>;
+  /** `ask`: of n, everyone but a connection never in touch. `know`: of the 1st degree ones, those the member has been in touch with (tieWords.ts). */
+  counts: Record<string, { n: number; first: number; ask?: number; know?: number }>;
   /**
    * The people the member knows who can introduce them to companies in their own list (Crystal
    * Ball, saved views, their profile), strongest first, with the specific ask (lib/paths/intro.ts).
@@ -310,6 +313,8 @@ export interface PathsView {
   lockedWays: number;
   /** Companies where someone the member knows works today, open and locked together: "You know people at 3 companies." A count only. */
   knowAt?: number;
+  /** Of knowAt, where it is someone they have been in touch with (tieWords.ts tiesAt). */
+  knowTouch?: number;
   /** People you know, the one count (lib/countRules.ts PeopleCount): the same as KnownView.count. */
   known?: PeopleCount;
   /** Warm paths, the one number with its layers (lib/paths/layers.ts): the same as the map, Home's tile and the weekly email. */
@@ -435,6 +440,8 @@ export interface WarmLayerCounts {
   linked: number;
   sight: number;
   held: number;
+  /** Of `paths`, companies reached through someone the member has been in touch with, or a fractional connected with them (tieWords.ts). */
+  touch?: number;
 }
 export const NO_LAYERS: WarmLayerCounts = { paths: 0, known: 0, linked: 0, sight: 0, held: 0 };
 

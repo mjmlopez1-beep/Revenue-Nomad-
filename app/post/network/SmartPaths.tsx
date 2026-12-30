@@ -153,8 +153,7 @@ export function LinkedInImport() {
       ) : (
         <>
           <p className="nw-body">
-            Upload the connections file LinkedIn gives you. Merlin matches your connections with your Google contacts and the members you know, and finds the ways in that are too many
-            steps away to see. {onlyYou("your connections")}
+            Upload the connections file LinkedIn gives you. See who can introduce you at each company. {onlyYou("your connections")}
           </p>
           <ol className="sp-steps">
             {EXPORT_STEPS.map((s, k) => (
@@ -256,7 +255,7 @@ export function HiddenPaths({ infos, openCompany, google }: { infos: CoInfo[]; o
         <h2 className="nw-h2" id="nw-paths-h">
           Your hidden paths <span className="num np-n">{all.length}</span>
         </h2>
-        <p className="nw-muted">Companies in your Crystal Ball and saved views where someone you know is a way in, even a few steps away. Best first, with what to do.</p>
+        <p className="nw-muted">Companies in your Crystal Ball and saved views where someone can introduce you, best first.</p>
       </div>
       {all.length ? (
         <>
@@ -301,7 +300,7 @@ export function SmartWaysIn({ i }: { i: CoInfo }) {
   return (
     <section className="tp-dsec sp-way" aria-labelledby="sp-way-h">
       <h3 className="tp-dsec-h" id="sp-way-h">
-        Smart ways in <span className="nw-muted sp-way-n">{waysInWords(count?.n ?? c.paths.length)}</span>
+        People who can introduce you <span className="nw-muted sp-way-n">{waysInWords(count?.n ?? c.paths.length)}</span>
       </h3>
       <div className="sp-way-list">
         {list.map((p) => (
@@ -325,7 +324,7 @@ export function PathsChip({ companyId }: { companyId: string }) {
   const c = usePathCount(companyId);
   if (!c?.n) return null;
   return (
-    <span className="sp-chip" data-paths={c.n} title="Open the company to see who and how">
+    <span className="sp-chip" data-paths={c.n} title="Open the company to see who">
       {waysInWords(c.n)}
     </span>
   );

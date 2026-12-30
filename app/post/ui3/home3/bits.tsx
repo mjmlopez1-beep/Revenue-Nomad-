@@ -16,7 +16,7 @@ export interface Dot {
   open?: boolean;
 }
 export const YOU: Dot = { key: "you", pic: <span className="h3-o">You</span>, name: "You" };
-export const SOMEONE: Dot = { key: "who", pic: <span className="h3-o none">?</span>, name: "Who you know there", open: true };
+export const SOMEONE: Dot = { key: "who", pic: <span className="h3-o none">?</span>, name: "Your connection", open: true };
 export function Chain({ dots, label }: { dots: Dot[]; label?: string }) {
   return (
     <ol className="h3-chain" aria-label={label} data-n={dots.length}>

@@ -606,7 +606,7 @@ export function FirstThree({ headRef, act, onDone, onWho, onPaid, notes }: { hea
             ) : null}
             {o.way ? (
               <div>
-                <dt>Who you know there</dt>
+                <dt>Your connections</dt>
                 <dd>{o.way}</dd>
               </div>
             ) : null}

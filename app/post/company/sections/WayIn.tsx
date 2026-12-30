@@ -227,7 +227,7 @@ export function YourWayIn({ i, seats }: { i: CoInfo; seats: EngagementRec[] }) {
   return (
     <section className="tp-dsec tp-wayin" aria-labelledby="tp-wayin-h">
       <h3 className="tp-dsec-h" id="tp-wayin-h">
-        Your way in{net && <span className="nw-muted nw-way-from">{wayInFrom(net)}</span>}
+        Who can help here{net && <span className="nw-muted nw-way-from">{wayInFrom(net)}</span>}
       </h3>
       {net && <WayInPeople c={net} company={i.c.name} />}
       {buyers.map((b) => (

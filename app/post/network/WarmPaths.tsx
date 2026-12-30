@@ -1304,7 +1304,7 @@ function Sources({ v, first, open, onOpen, onRead }: { v: WarmView; first: boole
         {!first && (
           <span className="wp-src-links">
             <button type="button" className="wp-link" onClick={() => c.openPage("agent")}>
-              Let your agent read your ways in
+              Let your agent read who you know
             </button>
             <button type="button" className="wp-link" onClick={() => openSettings(c.openPage, "conn")}>
               Manage or delete in Settings

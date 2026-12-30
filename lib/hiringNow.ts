@@ -192,6 +192,8 @@ interface Kept {
   mineLists: Map<string, Lists>;
   asks: Map<string, Sorted>;
   warm: ((pub: string) => number) | null;
+  /** Of them, who may be asked (lib/paths/tieWords.ts). */
+  warmAsk?: ReadonlyMap<string, number>;
 }
 const kept = new Map<string, Kept>();
 const flights = new Map<string, Promise<Kept | null>>();
@@ -264,9 +266,11 @@ function warmOf(k: Kept, nowMs: number): (pub: string) => number {
   const L = warmLayersOf(seed, s, member, nowMs);
   const f = foundFor(seed, s, member, nowMs);
   const n = new Map<string, number>();
-  for (const [id, x] of L.cos) n.set(k.R.pub(id), x.keys.length + x.links.length + x.sight.length);
+  const ask = new Map<string, number>();
+  for (const [id, x] of L.cos) (n.set(k.R.pub(id), x.people ?? 0), ask.set(k.R.pub(id), x.ask ?? 0));
   // A locked company the member's own file reaches: one warm path, held until it opens (Warm Paths counts it so).
-  for (const id of f.lockedWays) if (!n.has(k.R.pub(id))) n.set(k.R.pub(id), 1);
+  for (const id of f.lockedWays) if (!n.has(k.R.pub(id))) (n.set(k.R.pub(id), 1), ask.set(k.R.pub(id), f.lockedTouch.has(id) ? 1 : 0));
+  k.warmAsk = ask;
   return (k.warm = (pub) => n.get(pub) ?? 0);
 }
 
@@ -317,7 +321,7 @@ const factsOf = (c: CompanyRec) => [shown(c.cells.industry), peopleWords(shown(c
 export const lockedCo = (c: CompanyRec) => !!c.hidden && !c.shownName;
 
 /** One row as it leaves. `free`: on Free a rate on file reads by its plan ("Rates are on Pro"), never as on file. */
-export function wireRow(r: Row, warm: (pub: string) => number, nowMs = Date.now(), free = false, tz?: string): HireRow {
+export function wireRow(r: Row, warm: (pub: string) => number, nowMs = Date.now(), free = false, tz?: string, ask?: (pub: string) => number | undefined): HireRow {
   const c = r.i.c;
   const e = r.e!;
   const locked = lockedCo(c);
@@ -338,6 +342,7 @@ export function wireRow(r: Row, warm: (pub: string) => number, nowMs = Date.now(
     dated: roleDateWords(e.posted, e.opened, (d) => roleDay(d, nowMs)),
     fresh: newThisWeek(e, nowMs),
     warm: warm(c.id),
+    ...(ask?.(c.id) ? { warmAsk: ask(c.id) } : {}),
     posting: !locked && e.cells.posting?.s === "value" ? String(e.cells.posting.v) : null,
     ...(e.noLink ? { noLink: true as const, ask: askLine(e, c) } : {}),
   };
@@ -362,7 +367,7 @@ export async function hiringPage(token: string | null, ask: HireAsk, from = 0, n
     byFn: s.byFn,
     all: s.all,
     every: ask.q || ask.fns.length || ask.chips.length ? sortedFor(k, { ...ask, q: "", fns: [], chips: [] }, nowMs).all : s.all,
-    rows: page.map((r) => wireRow(r, warm, nowMs, k.R.free, zoneOf(k.R.s, k.R.member.id))),
+    rows: page.map((r) => wireRow(r, warm, nowMs, k.R.free, zoneOf(k.R.s, k.R.member.id), (pub) => k.warmAsk?.get(pub))),
     free: k.R.free,
     paths: pathsOn(),
     version: k.R.version,
@@ -406,7 +411,8 @@ export interface HireCompany {
   facts: string[];
   /** Its open roles, as the list draws them. */
   roles: HireRow[];
-  ways: { n: number; rows: HireWay[] };
+  /** `n`: people, each once. `ask`: of them, everyone but a connection never in touch. */
+  ways: { n: number; ask: number; rows: HireWay[] };
   history: { n: number; since: string | null; rows: HireHire[] };
   decides: { n: number; rows: HireDecider[] };
   /** The company's record as the member's table carries it (packed), for Draft outreach. Null while it is locked. */
@@ -441,25 +447,28 @@ export async function hiringCompany(token: string | null, pub: string, opts: { a
 
   // Ways in: the people Warm Paths counts there (the same count as the row), named only at a company the member can see.
   let warmN = 0;
+  let warmAsk = 0;
   const ways: HireWay[] = [];
   if (pathsOn()) {
     const L = warmLayersOf(R.seed, R.s, R.member, nowMs);
     const f = foundFor(R.seed, R.s, R.member, nowMs);
     const x = L.cos.get(id);
     if (x) {
-      warmN = x.keys.length + x.links.length + x.sight.length;
+      warmN = x.people ?? 0;
+      warmAsk = x.ask ?? 0;
       if (!locked) {
         for (const key of x.keys) {
           const p = f.contacts.get(key);
-          if (!p) continue;
+          // Also a fractional connected with the member: listed once, as that.
+          if (!p || (p.member && (x.links.includes(p.member) || x.sight.includes(p.member)))) continue;
           const google = (p.emails ?? 0) > 0 || (p.meetings ?? 0) > 0;
           const how = (p.emails ?? 0) > 0 ? `You emailed ${p.emails} ${p.emails === 1 ? "time" : "times"}` : (p.meetings ?? 0) > 0 ? `You met ${p.meetings} ${p.meetings === 1 ? "time" : "times"}` : "In your network";
           ways.push({ key: `k${ways.length}`, name: p.name, sub: [how, p.title].filter(Boolean).join(" \u00b7 "), google });
         }
         for (const mid of x.links) ways.push({ key: `l${ways.length}`, name: T.memberNameById(R.seed, R.s, mid, R.member.id), sub: x.now?.includes(mid) ? "Fractional \u00b7 works here now" : x.seated?.includes(mid) ? "Fractional \u00b7 held a seat here" : "Fractional on Merlin", google: false });
-        for (const mid of x.sight) ways.push({ key: `s${ways.length}`, name: firstOrFormer(T.memberNameById(R.seed, R.s, mid, R.member.id), "A fractional"), sub: "Fractional \u00b7 knows someone here", google: false });
+        for (const mid of x.sight) if (!x.links.includes(mid)) ways.push({ key: `s${ways.length}`, name: firstOrFormer(T.memberNameById(R.seed, R.s, mid, R.member.id), "A fractional"), sub: "Fractional \u00b7 knows someone here", google: false });
       }
-    } else if (f.lockedWays.has(id)) warmN = 1;
+    } else if (f.lockedWays.has(id)) (warmN = 1), (warmAsk = f.lockedTouch.has(id) ? 1 : 0);
   }
 
   // Hiring history: the fractional seats on file there, newest first (the open roles are the role card).
@@ -491,8 +500,8 @@ export async function hiringCompany(token: string | null, pub: string, opts: { a
     domain: c.hidden ? null : i.domain,
     locked,
     facts: factsOf(c),
-    roles: rowsFor("engagements", [i]).filter(candidate).map((r) => wireRow(r, warm, nowMs, R.free, zoneOf(R.s, R.member.id))),
-    ways: { n: warmN, rows: ways },
+    roles: rowsFor("engagements", [i]).filter(candidate).map((r) => wireRow(r, warm, nowMs, R.free, zoneOf(R.s, R.member.id), () => warmAsk)),
+    ways: { n: warmN, ask: warmAsk, rows: ways },
     history: { n: past.length, since, rows: hires },
     decides,
     rec: locked ? null : packCompany(rec),

@@ -28,6 +28,7 @@ import { NameAsk } from "./NameAsk";
 import { PageHead } from "../../ui/system";
 import { SendLaunch, SendPromise, draftKey, useSendOn } from "../send/Send";
 import { withCommas } from "@/lib/withCommas";
+import { WITH_CONNECTIONS } from "@/lib/paths/tieWords";
 
 const START = "/api/integrations/google/start";
 const sources = (src: NetSource[]) => src.map((s) => SOURCE_WORDS[s]).join(", ");
@@ -341,7 +342,7 @@ export function NetworkPage({
           </span>
           <PageHead
             className="nw-head"
-            title={companies.length ? "Where you have a way in" : view.syncing ? "Your network" : "No one you know is at a company on Merlin yet"}
+            title={companies.length ? WITH_CONNECTIONS : view.syncing ? "Your network" : "No one you know is at a company on Merlin yet"}
             lead={
               companies.length > 0 ? (
                 <>
@@ -454,7 +455,7 @@ function ConnectHero({ view, onClaude }: { view: NetworkView; onClaude: () => vo
       <span className="nw-new">New · Your network</span>
       <PageHead
         className="nw-head"
-        title="See where you already have a way in"
+        title="See who you already know"
         lead="Connect your Google account and Merlin shows your warm paths into companies likely to hire you, the clients your calendar shows, and the people who can introduce you."
       />
       <ReadsList />
@@ -826,7 +827,7 @@ export function OnboardGoogle({ onConnect }: { onConnect: () => void }) {
       </span>
       <span className="nw-onboard-t">
         <strong>Connect Google to see who you already know</strong>
-        <span className="nw-muted">Your calendar and contacts, read-only. Merlin shows you which companies you have a way into. {onlyYou("it")} Optional: skip it for now.</span>
+        <span className="nw-muted">Merlin looks at your calendar and contacts, and shows who you know at each company. Merlin can&apos;t change anything there. {onlyYou("it")} Optional: skip it for now.</span>
         <GooglePolicyLink />
       </span>
       <ConnectButton label="Connect Google" onClick={onConnect} />

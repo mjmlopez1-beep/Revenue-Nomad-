@@ -46,7 +46,7 @@ const KEEP_MEMBERS = 6;
 export interface TargetsRowWire {
   id: string;
   own: boolean;
-  ways: { n: number; first: number } | null;
+  ways: { n: number; first: number; ask?: number; know?: number } | null;
   warm: WarmRow | null;
   lockedWay: boolean;
   inPipe: boolean;

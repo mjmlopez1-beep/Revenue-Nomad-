@@ -195,19 +195,19 @@ function MarketSheet({ f, at, more, onClose }: { f: Funnel; at: FunnelKey; more?
         ) : null}
         {more && (more.known !== 0 || more.warm !== 0 || more.talk > 0) ? (
           <>
-            <h3 className="mkt-sec">Who you know there</h3>
+            <h3 className="mkt-sec">Your connections</h3>
             <ul className="mkt-ladder mkt-more">
               {more.known === 0 ? null : <li>
                 <span className="d" />
                 <button type="button" className="mkt-link" onClick={() => (onClose(), c.openPage("warm"))}>
-                  Contacts and connections
+                  People
                 </button>
                 <b>{more.known == null ? "·" : n(more.known)}</b>
               </li>}
               {more.warm === 0 ? null : <li>
                 <span className="d" />
                 <button type="button" className="mkt-link" onClick={() => (onClose(), c.openPage("warm"))}>
-                  Ways in
+                  Companies where you have connections
                 </button>
                 <b>{more.warm == null ? "·" : n(more.warm)}</b>
               </li>}

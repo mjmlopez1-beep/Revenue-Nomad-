@@ -75,6 +75,7 @@ const Workbench = onDemand((loading) => dynamic(() => import("../shell/workbench
 import { countedFn, hiringLine } from "@/lib/countRules";
 import { QF_WORDS, hasWayIn, idealTileWords, targetsScoped, targetsWords, type QF, type TabK, type Tile } from "./targetsModel";
 import { SendRetry } from "../send/SendRetry";
+import { YOUR_CONNECTIONS } from "@/lib/paths/tieWords";
 // The labels and icons; the server counts and applies the same tests (targetsModel.ts QF_TESTS, checked to agree).
 const QFS: { k: QF; l: string; ic: IconName; f: (r: TRow) => boolean }[] = [
   // The same fit as the page's headline count ("54 companies match most of your ideal client"): one definition
@@ -82,7 +83,7 @@ const QFS: { k: QF; l: string; ic: IconName; f: (r: TRow) => boolean }[] = [
   { k: "fit", l: "Matches most of your ideal client", ic: "diamond", f: (r) => isGoodFit(r.fit) },
   { k: "hiring", l: "Hiring now", ic: "brief", f: (r) => r.hire },
   // A way in waiting at a locked company counts too (TRow.lockedWay): who it is shows once the company is open.
-  { k: "warm", l: "Ways in", ic: "route", f: (r) => hasWayIn(r) },
+  { k: "warm", l: YOUR_CONNECTIONS, ic: "route", f: (r) => hasWayIn(r) },
   { k: "new", l: "New this week", ic: "calnew", f: (r) => r.hire && !!r.role?.fresh },
   // Raises from SEC filings (CompanyRec.funding): a public-source fact, free.
   { k: "raised12", l: "Raised in 12 months", ic: "coin", f: (r) => raisedWithin(r.i.c.funding, 12, Date.now()) },
@@ -422,7 +423,7 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
         </p>
         <h2 className="m-h2 tg-h" data-list-head>{head}</h2>
         {tab === "opps" && !counts?.tabs.opps && !t.loading && (
-          <p className="m-sub tg-why">Opportunities are companies hiring in your function, or a good fit for your practice with a way in. {c.me.icp ? "Widen your ideal client, or" : "Set your ideal client, or"} bring in who you know on Warm Paths.</p>
+          <p className="m-sub tg-why">These companies are hiring for what you do, or fit you and you have connections there. To see more, {c.me.icp ? "widen" : "set"} your ideal client or connect your network.</p>
         )}
 
         {pg.failed ? (

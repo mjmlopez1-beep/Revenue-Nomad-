@@ -22,6 +22,7 @@ import type { AskFilters, AskKind } from "@/lib/ask";
 import { HIRED_WINDOWS } from "@/lib/hired";
 import { likeCriteria, rankLike } from "./lookalikes";
 import { TRIAL_OPENS_SAY, CONTACT_SAY } from "@/lib/priceWords";
+import { YOUR_CONNECTIONS } from "@/lib/paths/tieWords";
 
 export type FindKind = AskKind | "lookalikes";
 export const KIND_LABEL: Record<FindKind, string> = { companies: "Companies", people: "People", seats: "Seats", roles: "Open roles", fractionals: "Fractionals", lookalikes: "Lookalikes" };
@@ -199,7 +200,7 @@ export function filterGroups(f: Filters, fc: Facets, me: Me, sets: Sets): Filter
       name: "You",
       filters: [
         ...(icpEmpty(me.icp) ? [] : [{ name: "Fits your ideal client", hint: "Change it in Your profile.", values: [{ key: "icp", label: "Fits your ideal client", n: null, on: f.icp, flip: (x: Filters) => ({ ...x, icp: !x.icp }) }] }]),
-        { name: "You have a way in", hint: "Someone you know, or a fractional who held a seat there, can get you in.", values: [signalValue("wayIn", f, fc, wayOff)] },
+        { name: YOUR_CONNECTIONS, hint: "Or a fractional who worked there.", values: [signalValue("wayIn", f, fc, wayOff)] },
         { name: "You follow it", values: [signalValue("followed", f, fc)] },
         { name: "You opened it", values: [signalValue("opened", f, fc)] },
         { name: "In your pipeline", values: [signalValue("inPipeline", f, fc, pipeOff)] },
@@ -281,7 +282,7 @@ export function quickGroups(groups: FilterGroup[], f: Filters, me: Me, first: bo
     { name: "Company", items: [sized, { ...us, label: "United States" }, revenue, software] },
     { name: "Fractional history", items: [hiredMine, val("Fractional history", "Repeat hirer"), ended ? { ...ended, label: endedLabel(3) } : null, val("Fractional history", "No fractional in your function yet")] },
     { name: "Signals", items: [val("Signals", "Open roles", "hiringNow"), val("Signals", "New executive"), val("Signals", "Raised money", "raised:12")] },
-    { name: "You", items: first ? [] : [val("You", "You have a way in"), val("You", "In your pipeline")] },
+    { name: "You", items: first ? [] : [val("You", YOUR_CONNECTIONS), val("You", "In your pipeline")] },
   ];
   return out.map((g) => ({ name: g.name, items: g.items.filter((x): x is FilterValue => !!x) })).filter((g) => g.items.length);
 }
@@ -365,7 +366,7 @@ export function insideStats(rows: Row[], f: Filters, first: boolean, wayIn: bool
     sig("hiringNow", "hiring a fractional now", "Hiring a fractional now"),
     { key: "ended", n: count(ended), label: "had a seat end in the last 90 days", short: "Seat ended in 90 days", on: f.endedWithin === 3, flip: (x: Filters) => ({ ...x, endedWithin: x.endedWithin === 3 ? 0 : 3 }) },
     sig("repeatHirer", "are repeat hirers", "Repeat hirers"),
-    ...(first ? [{ key: "opened", n: count(signalTest("opened")), label: "you opened", short: "You opened", on: f.opened, flip: (x: Filters) => ({ ...x, opened: !x.opened }) }] : wayIn === "off" ? [] : [wayIn ? sig("wayIn", "you have a way into", "You have a way in") : { ...sig("wayIn", "you have a way into", "You have a way in"), n: null }]),
+    ...(first ? [{ key: "opened", n: count(signalTest("opened")), label: "you opened", short: "You opened", on: f.opened, flip: (x: Filters) => ({ ...x, opened: !x.opened }) }] : wayIn === "off" ? [] : [wayIn ? sig("wayIn", "you have connections at", YOUR_CONNECTIONS) : { ...sig("wayIn", "you have connections at", YOUR_CONNECTIONS), n: null }]),
   ];
 }
 

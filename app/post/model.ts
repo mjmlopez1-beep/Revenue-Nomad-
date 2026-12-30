@@ -27,6 +27,7 @@ import { companyHiringNow, openOnFile, openRoleNow, postingUp } from "@/lib/open
 import { OPEN_DAYS, evergreenTitle, postingOld } from "@/lib/openings";
 import { rememberLogo } from "@/app/ui/logoIds";
 import { inSlices } from "@/lib/viewWire";
+import { YOUR_CONNECTIONS } from "@/lib/paths/tieWords";
 import { count, each, firstOf, pick, runSync, type Steps } from "@/lib/stepping";
 import { seatGoing } from "@/lib/seatNow";
 import { ASK_COMPANY, allLinkless, askLine } from "@/lib/noLink";
@@ -1066,7 +1067,7 @@ export const SIGNAL_LABEL: Record<SignalKey, string> = {
   followed: "You follow it",
   opened: "You opened it",
   inPipeline: "In your pipeline",
-  wayIn: "You have a way in",
+  wayIn: YOUR_CONNECTIONS,
 };
 /** The windows Find offers for "A seat ended in the last": 3, 6 and 12 months. */
 export const ENDED_WINDOWS = [3, 6, 12];

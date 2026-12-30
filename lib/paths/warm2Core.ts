@@ -459,7 +459,7 @@ export function companyHead(v: Pick<W2Company, "co" | "ways" | "meet" | "closene
   return `Nobody you know works at ${co} yet.`;
 }
 export const nobodyHead = (company: string) => `Nobody you know works at ${company} yet.`;
-export const waysTitle = (v: Pick<W2Company, "ways" | "closeness">) => (v.ways.length === 1 ? "Who you know there" : v.closeness && v.ways[0]?.who.met ? "Warmest first" : "Who can help");
+export const waysTitle = (v: Pick<W2Company, "ways" | "closeness">) => (v.ways.length === 1 ? "Who to talk to" : v.closeness && v.ways[0]?.who.met ? "Warmest first" : "Who can help");
 
 export const meetLine = (m: Pick<W2Meet, "who" | "why" | "n" | "co">): string =>
   m.why === "now"

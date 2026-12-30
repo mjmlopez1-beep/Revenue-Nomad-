@@ -495,7 +495,7 @@ export function ReachSheet({ rows, onPick, onClose, onEvery }: { rows: readonly 
         </ul>
         {!picks.length && (
           <div className="rm-none">
-            <p>{q.trim() ? "Nobody by that name has a warm way in yet." : "No warm way in yet. Connect your network to see who can introduce you."}</p>
+            <p>{q.trim() ? "Nobody by that name can introduce you yet." : "Connect your network to see who can introduce you."}</p>
             <button type="button" className="m-btn m-btn-secondary" onClick={onEvery}>
               See every company that fits
               <Ic size={20} n="arrow" />

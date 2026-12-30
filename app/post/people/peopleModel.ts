@@ -63,7 +63,7 @@ export const CHIPS: { key: Chip; label: string }[] = [
   { key: "aside", label: "Set aside" },
 ];
 
-export const PEOPLE_SORTS = ["best way in first", "last touch", "name, A to Z"] as const;
+export const PEOPLE_SORTS = ["people you know best first", "last touch", "name, A to Z"] as const;
 
 /** A row of the People page: the table's own row, and the member's own entry for them when there is one. */
 export interface PeopleRow extends Row {

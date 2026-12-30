@@ -318,7 +318,7 @@ export function* knownSteps(w: World, me: Pick<Me, "nameKey" | "memberId">, cont
  * Every way in the member has, by company (internal id), best first, at most COMPANY_PATHS_MAX a
  * company; and how many there are in all at each.
  */
-export function findPaths(w: World, me: Me, contacts: Contact[]): Map<string, { paths: PathView[]; n: number; first: number }> {
+export function findPaths(w: World, me: Me, contacts: Contact[]): Map<string, { paths: PathView[]; n: number; first: number; ask: number; know: number }> {
   return findAll(w, me, contacts).byCompany;
 }
 
@@ -339,7 +339,7 @@ export interface ContactTarget {
  * for an introduction, lib/paths/intro.ts). Contact keys only: a Fractionals directory member reached
  * through a shared client is in byCompany alone.
  */
-type FoundAll = { byCompany: Map<string, { paths: PathView[]; n: number; first: number }>; byContact: Map<string, ContactTarget[]>; known: Known };
+type FoundAll = { byCompany: Map<string, { paths: PathView[]; n: number; first: number; ask: number; know: number }>; byContact: Map<string, ContactTarget[]>; known: Known };
 /** Every way in through these contacts, at once. */
 export const findAll = (w: World, me: Me, contacts: Contact[]): FoundAll => runSync(findAllSteps(w, me, contacts));
 /** findAll in steps (lib/radar/steps.ts), so a large file's ways in can be worked out with the thread given back between them. */
@@ -495,14 +495,16 @@ export function* findAllSteps(w: World, me: Me, contacts: Contact[]): Generator<
     const was = m.get(k);
     if (!was || r.degree < was.degree || (r.degree === was.degree && (touched(r) > touched(was) || (touched(r) === touched(was) && r.q > was.q)))) m.set(k, r);
   }
-  const out = new Map<string, { paths: PathView[]; n: number; first: number }>();
+  const out = new Map<string, { paths: PathView[]; n: number; first: number; ask: number; know: number }>();
   const byContact = new Map<string, ContactTarget[]>();
   for (const [target, m] of byTarget) {
     if ((++step & STEP_EVERY) === 0) yield;
     const list = [...m.values()].sort((a, b) => a.degree - b.degree || b.q - a.q || viaKey(a).localeCompare(viaKey(b)));
     const name = me.visible(target) ? (w.companies.get(target)?.name ?? null) : null;
     const paths = list.slice(0, COMPANY_PATHS_MAX).map((r, i) => viewOf(r, name, me, `${i}`));
-    out.set(target, { paths, n: list.length, first: list.filter((r) => r.degree === 1).length });
+    // Of them, who may be asked (everyone but a connection never in touch), and who the member knows there themself (lib/paths/tieWords.ts).
+    const cold = (r: Raw) => "key" in r.via && neverInTouch(r.via);
+    out.set(target, { paths, n: list.length, first: list.filter((r) => r.degree === 1).length, ask: list.filter((r) => !cold(r)).length, know: list.filter((r) => r.degree === 1 && !!touched(r)).length });
     for (const r of list) {
       if (!("key" in r.via)) continue;
       const score = scoreOf(r.degree, r.q);

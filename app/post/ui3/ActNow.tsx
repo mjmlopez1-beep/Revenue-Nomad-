@@ -34,6 +34,7 @@ import { gmailComposeUrl } from "./work/workflows/plan";
 import { NoEmail } from "../NoEmail";
 import { TRIAL_OPENS_DAILY } from "@/lib/tableFields";
 import { cappedCount } from "@/lib/priceWords";
+import { introThere, peopleThere, someoneThere } from "@/lib/paths/tieWords";
 import { PassButton } from "../PeerSheets";
 import { CO_ACT_WORDS } from "./coActs";
 import { dealWord, pastTarget, useDeal } from "./dealState";
@@ -117,7 +118,7 @@ export function ActNowPanel({ onSettings, inBall }: { onSettings: () => void; in
           <b>{plural(rows.length, "company", "companies")}</b> from All to approach now, with {plural(sigN, "fresh signal", "fresh signals")} between them.{" "}
           {pre ? `Signals: ${pre}.` : `${plural(on, "signal", "signals")} on.`} Fit: {(v.cut ? ACT_NOW_CUT_WORDS[v.cut] : FIT_RULE_WORDS[v.prefs.fit]).toLowerCase()}{v.cut ? ", best fit first" : ""}.
           {v.prefs.min > 1 ? ` At least ${v.prefs.min} signals at once.` : ""}
-          {v.prefs.wayIn ? " Only where you have a way in." : ""}
+          {v.prefs.wayIn ? " Only where you have connections." : ""}
         </p>
         <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={onSettings}>
           <Ic n="sliders" />
@@ -250,8 +251,8 @@ function ActRow({ r, today }: { r: ActNowRow; today: string }) {
             {r.chips.length > 4 && <li className="m-small">and {plural(r.chips.length - 4, "more", "more")}</li>}
             <li className="an-way">
               {r.way ? (
-                <Chip kind="forest" sm icon="route" title={`${plural(r.way.n, "way in", "ways in")} through your contacts and connections, the best one ${r.way.strength.toLowerCase()}. Open the company to see who and how.`}>
-                  {r.way.first > 0 ? "A contact or connection there" : plural(r.way.n, "way in", "ways in")}
+                <Chip kind="forest" sm icon="route" title={`${introThere({ n: r.way.n, touch: r.way.ask })}. Open the company to see who.`}>
+                  {r.way.first > 0 ? someoneThere(!!r.way.know) : peopleThere({ n: r.way.n, touch: r.way.ask })}
                 </Chip>
               ) : (
                 <small>No way in yet</small>
@@ -466,8 +467,8 @@ export function MySignalsSheet({ onClose }: { onClose: () => void }) {
               </div>
               <ul className="an-toggles">
                 <li>
-                  <Switch sm on={p.wayIn} label="Only where I have a way in" set={(on) => setP({ ...p, wayIn: on })} />
-                  <span>Only where I have a way in</span>
+                  <Switch sm on={p.wayIn} label="Only where I have connections" set={(on) => setP({ ...p, wayIn: on })} />
+                  <span>Only where I have connections</span>
                 </li>
                 <li>
                   <Switch sm on={p.exclude.pipeline} label="Leave out companies in my pipeline" set={(on) => setP({ ...p, exclude: { ...p.exclude, pipeline: on } })} />

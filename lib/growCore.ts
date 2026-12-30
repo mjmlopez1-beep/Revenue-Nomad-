@@ -620,6 +620,9 @@ export interface MapCoIn {
   sight: string[];
   /** People the member knows there from their own sources: a count, never who here. */
   know: number;
+  /** Everyone counted once (CoLayer.people): a contact who is also a connected fractional is one person. `ask`: all but a connection never in touch. */
+  people?: number;
+  ask?: number;
   /** When its strongest way opened (ISO), or null. */
   since: string | null;
   /**
@@ -663,8 +666,10 @@ export interface MapCo {
   about: string;
   locked: boolean;
   layer: WarmLayer;
-  /** Ways in: fractionals who open it, connected fractionals who can reach someone there, and people the member knows there. */
+  /** People to ask, each once: fractionals who open it, connected fractionals who can reach someone there, and people the member knows there. */
   ways: number;
+  /** Of them, everyone but a connection never in touch (lib/paths/tieWords.ts). */
+  ask?: number;
   isNew: boolean;
   target: boolean;
   /** The fractionals who open it (their ids). */
@@ -699,6 +704,8 @@ export interface MapCounts {
   linked: number;
   sight: number;
   held: number;
+  /** Of `paths`, companies reached through someone the member has been in touch with (WarmLayerCounts.touch). */
+  touch?: number;
 }
 export interface GrowMap {
   frs: MapFr[];
@@ -718,11 +725,11 @@ const LAYER_RANK: Record<WarmLayer, number> = { 2: 3, 1: 2, 3: 1 };
  * Merlin in that time. Counts are over every company, `held` (locked, from the member's own files) included; the
  * list holds the strongest MAP_COS_MAX. A fractional who leaves Merlin is not passed in, and their companies go too.
  */
-export function buildMap(frsIn: MapFrIn[], cosIn: MapCoIn[], own: Set<string>, held: number, nowMs: number, nudges: MapNudge[] = []): GrowMap {
+export function buildMap(frsIn: MapFrIn[], cosIn: MapCoIn[], own: Set<string>, held: number, nowMs: number, nudges: MapNudge[] = [], heldTouch = 0): GrowMap {
   const fresh = (iso: string | null | undefined) => !!iso && nowMs - Date.parse(iso) < NEW_DAYS * DAY && Date.parse(iso) <= nowMs + DAY;
   const all: MapCo[] = cosIn
     .filter((c) => !own.has(c.id))
-    .map((c) => ({ id: c.id, name: c.name, about: c.about, locked: !c.name, layer: c.layer, ways: (c.viaN ?? c.via.length) + c.sight.length + c.know, isNew: c.layer !== 1 && fresh(c.since), target: c.target, via: c.via, seated: c.seated ?? [], ...(c.now?.length ? { now: c.now } : {}), ...(c.undated?.length ? { undated: c.undated } : {}), sight: c.sight, know: c.know, tie: c.tie ?? null }));
+    .map((c) => ({ id: c.id, name: c.name, about: c.about, locked: !c.name, layer: c.layer, ways: c.people ?? (c.viaN ?? new Set(c.via).size) + c.sight.filter((m) => !c.via.includes(m)).length + c.know, ...(c.ask === undefined ? {} : { ask: c.ask }), isNew: c.layer !== 1 && fresh(c.since), target: c.target, via: c.via, seated: c.seated ?? [], ...(c.now?.length ? { now: c.now } : {}), ...(c.undated?.length ? { undated: c.undated } : {}), sight: c.sight, know: c.know, tie: c.tie ?? null }));
   // Owner decision 2026-12-14: a tie with contact this year (Strong or Warm, lib/paths/tieLabel.ts) first, so a tie
   // last touched six years ago never sits above one from this year at a company of similar fit. Then, as decided
   // 2026-12-11 (My Network's strongest warm paths): by the strength of the path, Connected on Merlin, then You know
@@ -752,7 +759,7 @@ export function buildMap(frsIn: MapFrIn[], cosIn: MapCoIn[], own: Set<string>, h
   return {
     frs,
     cos,
-    counts: { fractionals: frs.length, paths: all.length + heldN, twoWays: all.filter((c) => c.ways >= 2).length, newWeek: all.filter((c) => c.isNew).length, newFr: frs.filter((f) => f.isNew).length, known: n(1), linked: n(2), sight: n(3), held: heldN },
+    counts: { fractionals: frs.length, paths: all.length + heldN, twoWays: all.filter((c) => c.ways >= 2).length, newWeek: all.filter((c) => c.isNew).length, newFr: frs.filter((f) => f.isNew).length, known: n(1), linked: n(2), sight: n(3), held: heldN, touch: all.filter((c) => (c.ask ?? 0) > 0).length + Math.min(heldN, Math.max(0, heldTouch)) },
     nudges: nudges.filter((x) => listed.has(x.co)).slice(0, NUDGE_MAX),
     more: all.length - cos.length,
   };
@@ -780,7 +787,7 @@ export function layerLine(c: Partial<Pick<MapCounts, "known" | "linked" | "sight
 
 /** The words for each layer on a company, on the map and the company's Ways in. */
 export const LAYER_SAY: Record<WarmLayer, { head: string; short: string }> = {
-  1: { head: LAYER_WORDS[1], short: "A contact or connection there" },
+  1: { head: LAYER_WORDS[1], short: "You have a connection there" },
   2: { head: LAYER_WORDS[2], short: "Through a fractional you're connected with" },
   3: { head: LAYER_WORDS[3], short: "A fractional you're connected with can reach someone there" },
 };

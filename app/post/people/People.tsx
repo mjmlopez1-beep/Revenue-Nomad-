@@ -624,7 +624,7 @@ export function PeoplePage() {
                     {stepDoneWord(c.start.journey, "network")}
                     {knownN ? `Merlin found ${peopleWords(knownN)}.` : "Your contacts are in."}
                   </strong>{" "}
-                  Each one is now a way in.{c.start.journey.next ? ` Next, ${c.start.journey.next.label.replace(/^./, (x) => x.toLowerCase())}.` : ""}
+                  Merlin shows each one at their company.{c.start.journey.next ? ` Next, ${c.start.journey.next.label.replace(/^./, (x) => x.toLowerCase())}.` : ""}
                 </span>
                 {c.start.journey.next ? (
                   <button type="button" className="btn btn-pine" onClick={() => c.start.runJourney(c.start.journey.next!.key)}>

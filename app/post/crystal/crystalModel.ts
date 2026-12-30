@@ -13,6 +13,7 @@ import { STRENGTH_WORD, sigAge, sigIsNew, type RadarKind, type RadarRow, type Ra
 import { TUNE_GROUPS, tuneGroupOf, type RadarTune, type TuneGroup } from "@/lib/radar/tune";
 import { HELD_WARM } from "@/lib/dayTypes";
 import { ASK_COMPANY } from "@/lib/noLink";
+import { introThere, peopleThere, someoneThere } from "@/lib/paths/tieWords";
 import { withCommas } from "@/lib/withCommas";
 import { gapWords, type LeaderStatus } from "@/lib/read/leaderStatus";
 import { sentenceParts } from "@/lib/matchRules";
@@ -284,6 +285,8 @@ export function rangesNote(ranges: { range: string; companies: number }[] | unde
 export interface WayFacts {
   /** Ways in through people the member knows (their own files, Google, messages): a count, never names here. */
   paths: number;
+  /** Of them, everyone but a connection never in touch (lib/paths/tieWords.ts). */
+  canAsk?: number;
   /** [google network] They know someone there. */
   knows: boolean;
   /** A fractional who held a seat there: their name once the company is open, else null with `held` true. */
@@ -321,11 +324,11 @@ function moveFor(row: Pick<RadarRow, "kinds" | "band">, w: WayFacts): MoveSay {
   if (kind === "know")
     return {
       move: "Ask for an introduction",
-      way: w.paths > 1 ? `${withCommas(w.paths)} contacts and connections` : "A contact or connection",
+      way: w.paths > 0 ? peopleThere({ n: w.paths, touch: w.canAsk }) : someoneThere(true),
       go: w.open ? "record" : "open",
       goText: w.open ? "See who and draft a note" : "Open it to see who",
       long: "Ask the person you know there who owns this now, and for an introduction.",
-      wayLong: w.paths > 1 ? `${w.paths} ways in through your contacts and connections. Open the company to see who and how.` : "Through a contact or connection. Open the company to see who and how.",
+      wayLong: `${w.paths > 0 ? introThere({ n: w.paths, touch: w.canAsk }) : someoneThere(true)}. Open the company to see who.`,
       hasWay: true,
     };
   if (kind === "buyer") {

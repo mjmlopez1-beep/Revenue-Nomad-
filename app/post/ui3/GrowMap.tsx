@@ -51,6 +51,7 @@ import { CompanyLogo } from "../../ui/shared";
 import { initialsOf } from "./model";
 import { useDialog } from "./work/parts";
 import { Failed, Loading } from "../states";
+import { WITH_CONNECTIONS } from "@/lib/paths/tieWords";
 import "./grow.css";
 
 const LAYERS: WarmLayer[] = [2, 1, 3];
@@ -321,7 +322,7 @@ export function GrowMap({ read, who, onDraft, onConnect, onEvery, every }: { rea
       <div className={`gp-grid${paths.length ? "" : " one"}`}>
         <div className="m-panel gp-panel gp-list" ref={listRef}>
           <h2 className="m-h2" id="gp-h">
-            {all ? `All ${n(k.paths)} companies` : "Companies where you know someone"}
+            {all ? `All ${n(k.paths)} companies` : WITH_CONNECTIONS}
           </h2>
           {paths.length ? (
             <>

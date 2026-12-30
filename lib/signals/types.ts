@@ -15,6 +15,7 @@
  */
 import type { RadarKind } from "../radar/types";
 import type { FitBand } from "../idealClient";
+import { introThere, someoneThere } from "../paths/tieWords";
 
 /** The signal kinds in the order the settings list them: the ones members ask for most first. */
 export const SIGNAL_KINDS: RadarKind[] = ["seat", "funding", "arrival", "departure", "role", "sales-build", "adjacent", "team-build", "rehire", "tenure", "headcount", "gap", "investor-new-company", "investor-add-on"];
@@ -245,7 +246,7 @@ export interface ActNowRow {
   /** The fresh signals, newest first. */
   chips: ActNowChip[];
   /** Ways in through people the member knows: counts and the best one's strength. Never a name. */
-  way: { n: number; first: number; strength: string } | null;
+  way: { n: number; first: number; strength: string; /** PathsView.counts: who may be asked, and who the member knows there. */ ask?: number; know?: number } | null;
   /** Why it is here, in one line: "Good opportunity, seat ended 3 weeks ago, you know someone there". */
   why: string;
   /** The newest signal's day. */
@@ -337,7 +338,7 @@ const lowerFirst = (v: string) => (/^[A-Z](?![A-Z])/.test(v) ? v.charAt(0).toLow
 /** Why a company is on the list, in one line: its fit, its newest signal, and a way in when there is one. */
 export function whyLine(band: FitBand, client: boolean, first: string, way: ActNowRow["way"]): string {
   const fit = client ? "Your client" : band;
-  const w = way && way.n > 0 ? (way.first > 0 ? "a contact or connection is there" : "you have a way in") : null;
+  const w = way && way.n > 0 ? (lowerFirst(way.first > 0 ? someoneThere(!!way.know) : introThere({ n: 1, touch: way.ask ? 1 : 0 }))) : null;
   return [fit, lowerFirst(first), w].filter(Boolean).join(", ");
 }
 

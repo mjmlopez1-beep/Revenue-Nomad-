@@ -226,16 +226,6 @@ export function fileLine(kind: "linkedin" | "csv", rows: number, atMerlin: numbe
  * said "689 fit" beside Targets' "302 match all").
  */
 export const everyWayWords = (fitting: number) => fitting === 1 ? "See the company on your map" : `See all ${n(fitting)} companies on your map`;
-/**
- * What a warm-path number says (owner, Dec 30, 2026). Three numbers, three sentences, never mixed:
- *   peopleToAsk      people at one company, each counted once however many routes go through them
- *   knowPeopleAt     companies where someone the member knows works today (PathsView.knowAt, W2Home.know...)
- *   introducedAt     companies where people they know can introduce them: every layer together (WarmLayerCounts.paths)
- */
-export const peopleToAsk = (k: number) => `${n(k)} ${k === 1 ? "person" : "people"} to ask`;
-const cosWords = (k: number) => `${n(k)} ${k === 1 ? "company" : "companies"}`;
-export const knowPeopleAt = (k: number, tail = "") => `You know people at ${cosWords(k)}${tail}`;
-export const introducedAt = (k: number, tail = "") => `People you know can introduce you at ${cosWords(k)}${tail}`;
 export const warmLine = (k: number) => `${n(k)} ${k === 1 ? "company" : "companies"} with a way in`;
 /**
  * The words for each fit concept, one set each, so two different numbers never carry the same words (data audit

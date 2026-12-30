@@ -37,9 +37,9 @@ export const isBand = (x: unknown): x is PathBand => typeof x === "string" && (B
 
 export const ZONES: readonly Zone[] = ["go", "find", "warm", "watch"];
 export const ZONE_WORDS: Record<Zone, { title: string; hint: string }> = {
-  go: { title: "Go now", hint: "Likely to hire, and one of your warmer ways in. Ask for the intro." },
+  go: { title: "Go now", hint: "They're likely to hire, and you have a good connection there. Ask for an intro." },
   find: { title: "Find an intro", hint: "They're likely to hire, but you don't know anyone well there yet." },
-  warm: { title: "Keep warm", hint: "One of your warmer ways in, not hiring yet. Follow them and stay in touch." },
+  warm: { title: "Keep warm", hint: "You have a good connection there, but they're not hiring yet. Stay in touch." },
   watch: { title: "Watch", hint: "Merlin tells you when a way in appears." },
 };
 

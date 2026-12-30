@@ -28,7 +28,7 @@ export interface TRow {
    */
   own: boolean;
   /** Ways in there through people the member knows (GET /api/paths counts), or null. */
-  ways: { n: number; first: number } | null;
+  ways: { n: number; first: number; ask?: number; know?: number } | null;
   /** Warm paths' row: who the best way in goes through. */
   warm: WarmRow | null;
   /**
@@ -192,7 +192,7 @@ export function askOfKey(key: string): TargetsAsk | null {
 export const QF_WORDS: Record<QF, { l: string; is: string; are: string }> = {
   fit: { l: "Matches most of your ideal client", is: "matches most of your ideal client", are: "match most of your ideal client" },
   hiring: { l: "Hiring now", is: "is hiring now", are: "are hiring now" },
-  warm: { l: "Ways in", is: "has a way in", are: "have a way in" },
+  warm: { l: "Your connections", is: "has a connection of yours", are: "have a connection of yours" },
   new: { l: "New this week", is: "has a new role this week", are: "have a new role this week" },
   raised12: { l: "Raised in 12 months", is: "raised money in the last 12 months", are: "raised money in the last 12 months" },
   raised36: { l: "Raised in 3 years", is: "raised money in the last 3 years", are: "raised money in the last 3 years" },
@@ -229,14 +229,15 @@ export function targetsWords(a: TargetsAsk, x: { n: number | null; own: number |
   const filters = [a.tile === "hiring" ? "are hiring for your expertise" : a.tile === "ideal" ? "match most of your ideal client" : "", chip ? chip.are : "", a.q ? `match \u201c${a.q}\u201d` : ""].filter(Boolean);
   const filtered = filters.length > 0;
   const join = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}` : xs[0] ?? "");
-  const tail = chip ? `, ${chip.l.toLowerCase()}` : "";
+  const tail = !chip ? "" : a.qf === "warm" ? " where you have connections" : `, ${chip.l.toLowerCase()}`;
   let head: string;
   if (a.tile === "ideal" && !x.hasIcp) head = "Say who your ideal client is first.";
   else if (!n && filtered && has) head = `None of ${tabOwnWords(a.tab, own)} ${join(filters)}.`;
   else if (a.tab === "saved") head = n ? `${numWord(n)} ${n === 1 ? "company" : "companies"} in your pipeline${tail}.` : "Nothing in your pipeline yet.";
   else if (a.tab === "watching") head = n ? `Watching ${numWord(n).toLowerCase()} ${n === 1 ? "company" : "companies"}${tail}. Merlin tells you when ${n === 1 ? "it moves" : "one moves"}.` : "You're not watching any companies yet.";
   else if (a.tab === "all") head = x.n == null || !filtered ? `Every company on Merlin you could talk to${tail}.` : n ? `${num(n)} ${n === 1 ? "company" : "companies"} you could talk to${tail}.` : "No companies match this yet.";
-  else head = n ? `${n === 1 ? "One company is" : `${numWord(n)} companies are`} hiring for your expertise or ${n === 1 ? "fits" : "fit"} well with a way in${tail}.` : "No opportunities yet.";
+  else if (a.qf === "warm" && n) head = `${n === 1 ? "One company" : `${numWord(n)} companies`}${tail}.`;
+  else head = n ? `${n === 1 ? "One company needs" : `${numWord(n)} companies need`} what you do, or you have connections there${tail}.` : "No opportunities yet.";
   if (n) return { head, empty: null, filters };
   const empty: { kind: "icp" | "filter" | "tab"; b: string; s: string; l: string } =
     a.tile === "ideal" && !x.hasIcp
@@ -248,7 +249,7 @@ export function targetsWords(a: TargetsAsk, x: { n: number | null; own: number |
           : a.tab === "watching"
             ? { kind: "tab", b: "Not watching any companies yet.", s: "Watch a company with the \u2026 menu on its row, and Merlin tells you when it hires or changes.", l: "See all companies" }
             : a.tab === "opps"
-              ? { kind: "tab", b: "No opportunities yet.", s: "See every company, or bring in who you know so more of them have a way in.", l: "See all companies" }
+              ? { kind: "tab", b: "No opportunities yet.", s: "See every company, or connect your network to see who you know.", l: "See all companies" }
               : { kind: "tab", b: "No companies yet.", s: "Add a company you know, and Merlin keeps it here.", l: "Add a company" };
   return { head, empty, filters };
 }

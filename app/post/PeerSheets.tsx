@@ -430,7 +430,7 @@ export function PassSheet({ company: company0, role: role0, from, to, infos, onC
             <label className={`pe-share${way ? " pe-share-on" : ""}`}>
               <input type="checkbox" checked={way} onChange={(e) => setWay(e.target.checked)} data-refer-way />
               <span>
-                <b>Who you know there</b>
+                <b>Your connection there</b>
                 <small>{data.way}</small>
               </span>
             </label>
