@@ -10,6 +10,8 @@
  *  2. Honest files stay free: a work and a private address, an old and a new employer, two people with one name, short
  *     first names, a big file of one company's staff, one address in an odd form.
  *  3. Google's contacts are free whatever the files hold.
+ *  4. A free opening covers the address it opened: a new one on file is locked at the usual price, an undo locks it again, and
+ *     one that was paid for still covers a correction. The same for one proved by typing it.
  */
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -117,6 +119,34 @@ async function main() {
   for (const [k, w] of what.entries()) check(`honest: ${w}: free`, (await price("honest", k)) === free, await price("honest", k));
   await file("honest", [["Vera Tran", COS[0], P[0][1]], ["Dana Whitfield", COS[3], "dana.whitfield@dunmere.example"]]);
   check("honest: the file uploaded again, shorter: still free", (await price("honest", 0)) + (await price("honest", 3)) === free);
+
+  // The address on file changes after a free opening.
+  const cell = async (m: string, k: number) => (await t.buildView(tok(m), { fresh: true })).companies.flatMap((c) => c.people).find((p) => p.id === pub(`p_${k}`))?.cells.email as { s: string; v?: string } | undefined;
+  const now = (k: number, value: string) => t.tableInternals.mutate((s) => void (s.values[`p_${k}.email`] = { ...s.values[`p_${k}.email`], value, at: ago(0) }));
+  const act = (m: string, a: unknown) => t.perform(tok(m), a as never, undefined, {} as never) as Promise<{ message: string; undoId?: string }>;
+  await act("honest", { type: "unlock", ...item(0) });
+  await act("honest", { type: "unlock", ...item(4) });
+  await act("google", { type: "unlock", ...item(5) });
+  await act("many", { type: "proveContact", id: pub("p_2"), field: "email", value: P[2][1] });
+  check("before: the free one, the paid one and the proved one show", (await cell("honest", 0))?.v === P[0][1] && (await cell("google", 5))?.v === P[5][1] && (await cell("many", 2))?.v === P[2][1], [await cell("honest", 0), await cell("google", 5), await cell("many", 2)]);
+  await now(0, "V.Tran-new@alderbrook.example");
+  await now(5, "omar.new@juniper.example");
+  await now(2, "renee.new@coppervale.example");
+  const after = await cell("honest", 0);
+  check("a new address on file: locked for who opened the old one free", after?.s !== "value" && !JSON.stringify(after).includes("new@"), after);
+  check("the same for who proved the old one", (await cell("many", 2))?.s !== "value", await cell("many", 2));
+  check("who paid sees the correction", (await cell("google", 5))?.v === "omar.new@juniper.example", await cell("google", 5));
+  check("the new one is at the usual price", (await price("honest", 0)) === usual, await price("honest", 0));
+  const buy = await act("honest", { type: "unlock", ...item(0) });
+  check("bought: it shows, for 3 credits", (await cell("honest", 0))?.v === "V.Tran-new@alderbrook.example" && buy.message === "Unlocked a person's email for 3 credits.", buy.message);
+  check("  and there is an undo", !!buy.undoId);
+  await act("honest", { type: "undoUnlock", at: (buy as { undo?: string }).undo, undoId: buy.undoId });
+  check("undone: locked again", (await cell("honest", 0))?.s !== "value", await cell("honest", 0));
+  await act("honest", { type: "unlock", ...item(0) });
+  await now(0, "third@alderbrook.example");
+  check("bought again: a later correction shows too", (await cell("honest", 0))?.v === "third@alderbrook.example");
+  await now(4, "E.Madeup@Harborline.example");
+  check("the same address in other capitals stays open", (await cell("honest", 4))?.s === "value", await cell("honest", 4));
 }
 main()
   .catch((e) => (failed++, console.error(e)))

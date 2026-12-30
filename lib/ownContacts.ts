@@ -7,7 +7,6 @@
  * (ownContactsLine). Giving the credits back is off until RN_OWN_CONTACT_BACK says so, and happens once ever
  * (State.flags.ownContactBack): "1" gives back the sure ones, "all" the unsure ones too.
  */
-import { createHmac } from "crypto";
 import { PROVE_TRIES, proveNorm, type ProveField } from "./confirmWords";
 import { clayOwn } from "./clay";
 import { networkOn, type MemberNetwork } from "./google/types";
@@ -117,7 +116,6 @@ function triesAt(rows: readonly Written[], person: string): Set<string> {
  * priced or opened, and stays counted this long, whatever is uploaded, changed or removed in between.
  */
 const TRIES_KEPT_MS = 30 * 24 * 60 * 60 * 1000;
-const tryMark = (ref: string, key: string) => createHmac("sha256", T.ID_KEY).update(`own-try:${ref}:${key}`).digest("base64url").slice(0, 16);
 type Asked = { ref: string; field: ProveField };
 
 /**
@@ -144,17 +142,17 @@ export async function ownAsked(memberId: string, asked: readonly Asked[]): Promi
     const at = triesAt(rows, name);
     // An address nobody would guess from the name is no try, whoever it is under.
     if (!at.has(key) && !formsOf(name).has(letters(key.slice(0, key.lastIndexOf("@")))) && rows.some((r) => r.key === key)) out.add(ref);
-    else if (at.size) tries.set(ref, { marks: [...at].map((x) => tryMark(ref, x)), hit: at.has(key) });
+    else if (at.size) tries.set(ref, { marks: [...at].map((x) => T.detailMark(ref, "email", x)), hit: at.has(key) });
   }
   if (!tries.size) return out;
   const since = Date.now() - TRIES_KEPT_MS;
-  const kept = (d: State, ref: string) => (d.proves ?? []).filter((r) => r.own && r.memberId === memberId && r.ref === ref && Date.parse(r.at) >= since).map((r) => r.own!);
+  const kept = (d: State, ref: string) => (d.proves ?? []).filter((r) => r.own && !r.hit && r.memberId === memberId && r.ref === ref && Date.parse(r.at) >= since).map((r) => r.own!);
   const fresh = (d: State) => [...tries].flatMap(([ref, x]) => { const has = new Set(kept(d, ref)); return x.marks.filter((m) => !has.has(m)).map((own) => ({ memberId, ref, at: new Date().toISOString(), hit: false, own })); });
   let now = s;
   if (fresh(s).length) {
     await T.mutate((d) => {
       const add = fresh(d);
-      if (add.length) d.proves = [...(d.proves ?? []).filter((r) => !r.own || Date.parse(r.at) >= since), ...add];
+      if (add.length) d.proves = [...(d.proves ?? []).filter((r) => !r.own || r.hit || Date.parse(r.at) >= since), ...add];
     });
     now = await loadState();
   }
