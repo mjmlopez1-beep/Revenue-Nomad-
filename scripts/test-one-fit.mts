@@ -65,5 +65,6 @@ const ages = [1, 9, 13, 23].map((h) => [daysSince("2026-12-04", D(h)), agoWords(
 check("a signal is 10 days old at every hour of the day, on every page", ages.every(([a, b, c]) => a === 10 && b === "10 days ago" && c === 10), ages);
 check("yesterday's is yesterday's all day", [1, 13, 23].every((h) => uiAgo("2026-12-13", D(h)) === "Yesterday" && agoWords("2026-12-13", D(h)) === "yesterday"));
 check("a move's own words count the same way", /const d = Math\.max\(0, daysSince\(/.test(src("lib/opportunity.ts")));
+check("Companies, People and Seats each open on their own start: no filter, sort or view of the last one", /const freshList = [\s\S]{0,160}setFilters\(defaultsFor\(me\)\.f\);\s+setSort\(null\);\s+setTabPicked\("all"\);/.test(src("app/post/TradingPost.tsx")) && !/setTabPicked\(listTab\)/.test(src("app/post/TradingPost.tsx")));
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

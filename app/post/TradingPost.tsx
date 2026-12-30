@@ -3362,12 +3362,12 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     contracts: onContracts,
     hrefs: {
       today: pageHref("today"),
-      companies: tableHref("companies", listTab),
-      engagements: tableHref("engagements", listTab),
-      people: tableHref("people", listTab),
+      companies: tableHref("companies", "all", defaultsFor(me).f, null),
+      engagements: tableHref("engagements", "all", defaultsFor(me).f, null),
+      people: tableHref("people", "all", defaultsFor(me).f, null),
       hiring: tableHref("engagements", "hiring", hiringFilters, null, false),
       // Find was retired (owner, 2026-12-15): an old link to it is Companies' address.
-      find: tableHref("companies", listTab),
+      find: tableHref("companies", "all", defaultsFor(me).f, null),
       contracts: pageOnlyHref("contracts"),
       // A page's own address, the same from every page (the table's list, view and filters stay out of it): People, Seats and Hiring now link to Crystal Ball as Home does.
       page: (x) => (x === "proposals" ? proposalsHref(false) : pageOnlyHref(x as Page)),
@@ -3406,6 +3406,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     setRecordType(k);
     setFilters(defaultsFor(me).f);
     setSort(null);
+    setTabPicked("all");
     if (k === "companies") setTargetsMode("list");
   };
   const navTo2 = useStable((it: NavItem2) => {
@@ -3425,7 +3426,6 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
       setDrawer(null);
       setSearchTab(null);
       freshList("companies");
-      setTabPicked(listTab);
       return setPage("table");
     }
     setDrawer(null);
@@ -3433,7 +3433,6 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
       setQuery("");
       setSearchTab(null);
       freshList(k);
-      setTabPicked(listTab);
       setPage("table");
       return;
     }
