@@ -10,7 +10,7 @@
  *    month, their own visitors' first, and past them the same as Free. One the member has open anyway keeps its name everywhere and never counts.
  *  - Being told of a company at others takes one of its SHOWN_MAX places (claimShown), locked or not. One at their own place always shows.
  */
-import { home3For, isAdmin, loadSeed, loadState, tableInternals, type Member, type State } from "../table";
+import { home3For, isAdmin, isOwnersTest, loadSeed, loadState, tableInternals, type Member, type State } from "../table";
 import { closeReady } from "../billing/stripe";
 import { warmOpensOf } from "../paths/opens";
 import { closeHiddenOn } from "../soon";
@@ -18,6 +18,7 @@ import { NOTHING, describer, type About, type Unnamed } from "./about";
 import { visitorPlan } from "./plan";
 import { rnLinkOn } from "../rnlink/client";
 import type { SiteParts } from "./liveView";
+import { connectOn, knownProfile } from "../rnlink/known";
 import { look2On, lookHomeOn, lookSiteEnv, visitorSitesOn, visitorsOn } from "./env";
 import { targetFits } from "../marketFunnel";
 import { homeOf, type HomeNew } from "./home";
@@ -58,6 +59,10 @@ export interface VisitorPlace {
   /** RN_LOOK_SITE: what the website is built with (a key of siteSteps.ts, "else", or null), and whether they had the statement that names the counts. */
   built?: string | null;
   told?: boolean;
+  /** Merlin knows which profile is theirs, and it isn't linked yet (lib/rnlink/known.ts, RN_LOOK_CONNECT). */
+  known?: true;
+  /** A test member the owner made tapped Connect: the row says so, and nothing is looked at. */
+  shown?: true;
   on: boolean;
   status: PlaceStatus;
   /** It has been on for a week, or a company looked there: before that, no company is no news. */
@@ -196,7 +201,7 @@ export async function visitorFacts(me: Member, nowMs = Date.now(), pool = true, 
     peers: around.fn,
     from: go ? countsFrom(go) : null,
     places: [
-      { id: "profile", kind: "profile", website: null, linked, missing: !linked && noProfile(s, me.id), connected: !!page?.heard, on: page ? page.live : linked, status: page ? placeStatus(page.live, page.heard, nowMs) : "waiting", settled: settled(page?.since) },
+      { id: "profile", kind: "profile", website: null, linked, missing: !linked && noProfile(s, me.id), ...(connectOn() && !linked && knownProfile(s, me.id) ? { known: true as const, ...(s.profiles[me.id]?.rnTold?.on && isOwnersTest(seed, s, me) ? { shown: true as const } : {}) } : {}), connected: !!page?.heard, on: page ? page.live : linked, status: page ? placeStatus(page.live, page.heard, nowMs) : "waiting", settled: settled(page?.since) },
       ...sites.map((x) => ({ id: x.key, kind: "website" as const, website: x.host, linked: true, missing: false, connected: !!x.heard, on: x.live && !blocked.has(x.key), status: blocked.has(x.key) ? ("company" as const) : placeStatus(x.live, x.heard, nowMs), settled: settled(x.since), ...(x.heard && lookHomeOn() ? { heard: x.heard.slice(0, 10) } : {}), ...(blocked.has(x.key) ? blocked.get(x.key)! : {}) })),
     ],
     // A client of theirs that is still locked for them (a seat they have yet to confirm) isn't there: "Your client" would say which company it is.
@@ -256,7 +261,7 @@ export interface LookingView {
   /** Their plan here, the names they used this month, and whether Ultra can be bought. Null while plans aren't live. */
   plan: { name: VisitorPlan; used: number; ultra: boolean } | null;
   /** The new page (look2On), left out while it is off. `since`: the first day anything could be seen. `links`: private links this member made. */
-  look2?: { since: string | null; people: LinkPerson[]; links: number; /** Revenue Nomad's site has reported in (State.flags.siteHeard): until then nothing says who looked at a profile there. */ rn: boolean; /** The new way onto their own website, and its live page (RN_LOOK_SITE). `slack`: "on" posts there when a company looks, "off" is connected and quiet for this. */ site?: { slack: SiteParts["slack"]; email: boolean } };
+  look2?: { since: string | null; people: LinkPerson[]; links: number; /** Revenue Nomad's site has reported in (State.flags.siteHeard): until then nothing says who looked at a profile there. */ rn: boolean; /** The new way onto their own website, and its live page (RN_LOOK_SITE). `slack`: "on" posts there when a company looks, "off" is connected and quiet for this. */ site?: { slack: SiteParts["slack"]; email: boolean }; /** Connect, and the picture of what they get (RN_LOOK_CONNECT). */ connect?: true };
 }
 /** What the screen draws (app/post/ui3/Looking.tsx). */
 export async function lookingView(me: Member, origin: string, nowMs = Date.now()): Promise<LookingView | null> {
@@ -281,7 +286,7 @@ async function viewOf(f: VisitorFacts, me: Member, origin: string, nowMs: number
     // A profile that can't be added while the Revenue Nomad link is off is no place to offer.
     places: f.places.filter((p) => (p.kind === "profile" ? p.linked || rnLinkOn() : visitorSitesOn())).map((p) => (p.kind === "website" ? { ...p, line: siteLine(origin, p.id), plain: plainLine(origin, p.id), ...(parts ? { built: parts.built.get(p.id)?.built ?? null, told: !!parts.built.get(p.id)?.told } : {}) } : p)),
     sites: visitorSitesOn(),
-    ...(next ? { look2: { since: f.since, people: f.people, links: (await loadState()).caseShare?.[me.id]?.length ?? 0, rn: (await loadState()).flags.siteHeard === true, ...(parts ? { site: { slack: parts.slack, email: parts.email } } : {}) } } : {}),
+    ...(next ? { look2: { since: f.since, people: f.people, links: (await loadState()).caseShare?.[me.id]?.length ?? 0, rn: (await loadState()).flags.siteHeard === true, ...(connectOn() ? { connect: true as const } : {}), ...(parts ? { site: { slack: parts.slack, email: parts.email } } : {}) } } : {}),
   };
 }
 /** The number on the tab, on Home's card and in Monday's email, as the page's headline counts it (words.ts isNews). With the new page, one the member marked Not a fit is off the list and out of the number. */

@@ -116,6 +116,12 @@
 .ui3 [data-look-ask] textarea { margin: 0 0 12px; }
 .ui3 .l2-apps { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 
+.ui3 .m-sheet:has(.l2-connect) .w-sh-h { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.ui3 .m-sheet:has(.l2-connect) .w-sh-h h2 { margin: 0; text-wrap: balance; }
+.ui3 .l2-connect img { border-radius: 14px; }
+.ui3 .l2-connect p { margin: 0; }
+.ui3 .l2-connect .lk-in-site { width: 100%; min-height: 50px; padding: 0 13px; border: 1px solid var(--m-line-2); border-radius: 11px; font-size: var(--m-fs-16); background: var(--m-panel); }
+
 /* A computer: the places, and beside them the card a tap there opens, tops level. The left column is as wide with no card. */
 @media (min-width: 1100px) {
   .u3p .l2-set { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; max-width: 1136px; align-items: start; }
