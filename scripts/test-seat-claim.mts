@@ -175,11 +175,29 @@ async function main() {
     check("nor does anything but the member's own tap", await hidden());
     await hide(false, { tapped: true });
     check("the member's own tap turns it off", !(await hidden()) && !(await t.loadState()).profiles.j_noa?.nameHidden);
+    // The directory switch, with the name hidden: its answer never says members see the name.
+    const dir = (fractionals: boolean) => t.perform("tok-j_noa", { type: "settings", fractionals }).then((r) => r.message);
+    check("the directory switch on, with the name showing: in, and members see the name", /You're in the Fractionals directory\. Members see your name/.test(await dir(true)));
+    await hide(true);
+    const still = await dir(true);
+    check("on, with the name hidden: it says they stay out, never that members see the name", still === "You stay out of the Fractionals directory while your name is hidden." && (await hidden()), still);
+    check("off, with the name hidden: out", /^You're out of the Fractionals directory\./.test(await dir(false)));
+    await dir(true);
+    const back = (await hide(false, { tapped: true })).message;
+    check("the name shown again, the directory on: both are said", back === "Your name shows on your seats and in the Fractionals directory.", back);
+    await dir(false);
+    await hide(true);
+    const seatsOnly = (await hide(false, { tapped: true })).message;
+    check("the name shown again, the directory off: the seats alone", seatsOnly === "Your name shows on your seats again.", seatsOnly);
+    await T.mutate((s) => { delete s.profiles.j_noa.fractionals; delete s.profiles.j_noa.partnersOff; });
     const src = (f: string) => readFileSync(path.join(process.cwd(), f), "utf8");
+    for (const f of ["app/post/settings/SettingsPage.tsx", "app/post/PartnersSwitch.tsx"]) check(`${f.split("/").pop()}: the directory switch asks before a hidden name shows`, /fractionals === true && !(?:ui\.)?me\.nameHidden/.test(src(f)) && /<AskShowName/.test(src(f)));
     const off = ["app/post/fractionals/FractionalsPage.tsx", "app/post/settings/SettingsPage.tsx", "app/post/PartnersSwitch.tsx", "app/post/seatsPage/YourSeats.tsx"].map((f) => [f, [...src(f).matchAll(/nameHidden: (?:false|!)[^}]*\}/g)].map((x) => x[0])] as const);
     check("every switch that shows it On sends the tap", off.every(([, l]) => l.length > 0 && l.every((x) => /, tapped: true \}/.test(x))), off);
     const auto = src("app/onboard/AutoSetup.tsx");
     check("set-up's lists of seats to claim have the box, saved first", [...auto.matchAll(/<FoundSeats me=\{me\}[^>]*/g)].length === 2 && [...auto.matchAll(/<FoundSeats me=\{me\}[^>]*/g)].every((x) => /hide=\{hideBox\} beforeClaim=\{saveHide\}/.test(x[0])));
+    const sheet = src("app/post/rnlink/RnReview.tsx");
+    check("so does the Revenue Nomad review in set-up", /<RnSheet\s+hide=\{hideBox\}\s+beforeClaim=\{saveHide\}/.test(auto) && sheet.indexOf("await beforeClaim()") > 0 && sheet.indexOf("await beforeClaim()") < sheet.indexOf('op: "add"') && /\? hide : null/.test(sheet));
   }
 
   await reset();

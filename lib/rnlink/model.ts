@@ -315,6 +315,9 @@ export interface SeatRow {
   /** Already one of the member's seats (same company, overlapping months): shown, never added. */
   dupe: boolean;
 }
+/** A row as the member read it: Add to Merlin sends these, and a row that reads otherwise now is not added. */
+export const seatSeen = (s: Pick<SeatRow, "key" | "company" | "role" | "fn" | "start" | "end">) =>
+  [s.key, s.company, s.role ?? s.fn, s.start, s.end].join("|");
 export interface FactRow {
   key: RowKey;
   label: string;
@@ -512,6 +515,7 @@ export const RN_WORDS = {
   linked: "Linked to Revenue Nomad",
   add: "Review and add",
   later: "Not now",
+  changed: "Your Revenue Nomad profile changed. Check the list again.",
   check: "Check again",
   find: "Find my profile",
   findLine: "Merlin looks it up with the email you sign in with.",

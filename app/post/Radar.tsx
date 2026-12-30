@@ -12,7 +12,7 @@
  *
  * Each row (desktop) and card (phones) says what happened there and has one button. For a locked
  * company it goes by plan (Me.crystal, CrystalOpen.tsx): Trial and Pro "Open" (free, and the company
- * is theirs), Free "Open free · your first move" (Today's first move, with all but rates, emails and phones), then the
+ * is theirs), Free "Open it free" (Today's first move, with all but rates, emails and phones), then the
  * ordinary "Unlock · 3 credits" with the line under the heading and its Pro link; with billing off,
  * Unlock company · 3 credits (the record's own UnlockCompany, so the zero-credit wall and the daily
  * limit work as everywhere). Open for one the member knows. The server checks each free open is in

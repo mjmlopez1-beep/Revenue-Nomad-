@@ -55,7 +55,7 @@ export const yourFeature = `your ${FEATURE_NAME}`;
  * crystalOf). Trial and Pro: every company in it opens free, "Open". Free (trial over): Today's first move opens with
  * everything on it (Me.freeMove), and every other company unlocks as any company does.
  */
-export const CRYSTAL_OPEN_ONE = "Open free · your first move";
+export const CRYSTAL_OPEN_ONE = "Open it free";
 export const CRYSTAL_UPGRADE = "Upgrade to open more";
 /** Get started's hint and the balance's line on Free while today's free move is left (Today's first move). */
 export const CRYSTAL_FREE_TODAY = "Today's first move opens free";

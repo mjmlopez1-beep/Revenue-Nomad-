@@ -16,7 +16,7 @@
  *
  * The page never sends an email: the server looks up the member's own verified addresses with its own key.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import { HowThis } from "../HowThis";
 import onDemand from "../onDemand";
@@ -38,6 +38,8 @@ export async function call(init?: {
   op: string;
   seats?: string[];
   facts?: RowKey[];
+  /** The seats on the screen, as they read there (seatSeen). */
+  seen?: string[];
 }): Promise<{ rnlink?: Wire; message?: string; error?: string } | null> {
   try {
     const r = await fetch(
@@ -61,11 +63,16 @@ export async function call(init?: {
 
 export { RN_FOUND_LINE, rnFound };
 
-/** The review sheet on its own (set-up's tile): what the card opens, with the same Add to Merlin. */
-export function RnSheet({ wire, onClose, onDone }: { wire: Wire; onClose: () => void; onDone: (next: Wire, message: string) => void | Promise<void> }) {
+/**
+ * The review sheet on its own (set-up's tile): what the card opens, with the same Add to Merlin. `hide`: set-up's "Hide my name
+ * on my seats", saved by `beforeClaim` before a seat is added.
+ */
+export function RnSheet({ wire, hide, beforeClaim, onClose, onDone }: { wire: Wire; hide?: ReactNode; beforeClaim?: () => Promise<boolean>; onClose: () => void; onDone: (next: Wire, message: string) => void | Promise<void> }) {
   return (
     <RnReview
       wire={wire}
+      hide={hide}
+      beforeClaim={beforeClaim}
       onClose={onClose}
       onDone={async (next, message) => {
         try {

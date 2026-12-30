@@ -31,7 +31,7 @@ import { takeOpenedActNow, openedLook, useApp } from "../shell/pages";
 import { useCrystalClick } from "../CrystalOpen";
 import { kindLabel, sigLine, sigParts, sigShown, sigWhen, sourcesLine, strengthOf, todayOnly } from "../crystal/crystalModel";
 import { gapWords, leaderOfRec, whoLeadsAsk } from "@/lib/read/leaderStatus";
-import { crystalButton, pipeAddable } from "../todayModel";
+import { crystalButton, firstMoveHere, pipeAddable } from "../todayModel";
 import { useUi } from "../ui";
 import { noPostingHere, shown, type CoInfo } from "../model";
 import { wayInKind } from "@/lib/wayIn";
@@ -165,7 +165,7 @@ export function Ui3Crystal() {
   const outside = useMemo(() => (c.waiting ? 0 : fn ? c.infos.filter((i) => !inBall.has(i.c.id) && openRole(i, fn)?.mine).length : 0), [c.infos, inBall, fn, c.waiting]);
 
   const crystalClick = useCrystalClick();
-  const explore = useCallback((r: CRow) => void crystalClick(r.row.id, !!r.i.c.hidden, () => c.openCompany(r.row.id)), [crystalClick, c]);
+  const explore = useCallback((r: CRow) => void crystalClick(r.row.id, !!r.i.c.hidden && firstMoveHere(c.me, r.move), () => c.openCompany(r.row.id)), [crystalClick, c]);
   const acts = useCoActs();
 
   // Lookalikes: Crystal Ball's second view, with the switch at its top.
@@ -438,7 +438,7 @@ function Tab({ on, n, onClick, children, tip }: { on: boolean; n: number | null;
  * that opens free for the member (the trial below its cap, Free's first move today) opens, then goes in, in one tap (Getting
  * started's Pick your first target step, journey.ts: "Explore a company you have a warm way into and move it to your pipeline").
  */
-function usePipeAdd(i: CoInfo) {
+function usePipeAdd(i: CoInfo, mayOpen: boolean) {
   const c = useApp();
   const inPipe = useTargetIds().has(i.c.id);
   const deal = useDeal(i.c.id);
@@ -446,7 +446,7 @@ function usePipeAdd(i: CoInfo) {
   const toast = useToast();
   const ui = useUi();
   const addPipe = async () => pipeAddedToast(toast, await acts.addPipe(i.c.id), { id: i.c.id, openCompany: c.openCompany });
-  const lockedAdd = i.c.hidden && pipeAddable(c.me, i.c.id);
+  const lockedAdd = i.c.hidden && mayOpen && pipeAddable(c.me, i.c.id);
   const [opening, setOpening] = useState(false);
   const openAndAdd = async () => {
     if (opening) return;
@@ -478,12 +478,13 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
   const gapAsk = row.kinds[0] === "gap" && !i.c.hidden && gapWords(lead, fn).ask;
   const ui = useUi();
   // Free: Explore on today's first move opens it free, so its button says so (CrystalOpen's words).
-  const cb = i.c.hidden && !row.name ? crystalButton(c.me, undefined, row.id) : null;
+  const mayOpen = firstMoveHere(c.me, r.move);
+  const cb = mayOpen && i.c.hidden && !row.name ? crystalButton(c.me, undefined, row.id) : null;
   const go = cb?.kind === "crystal" && c.me.crystal === "one" ? cb.label : CO_ACT_WORDS.open;
   // Who the member can reach there: people they know first, else who decides, by name only where the member sees it.
   const known = useKnown().known;
   const mine = (known?.people ?? []).filter((p) => p.company === i.c.id && !p.away).slice(0, 2);
-  const { deal, inPipe, lockedAdd, opening, openAndAdd, addPipe, acts } = usePipeAdd(i);
+  const { deal, inPipe, lockedAdd, opening, openAndAdd, addPipe, acts } = usePipeAdd(i, mayOpen);
   const dec = i.c.hidden || mine.length ? null : i.people.find((x) => x.p.cells.name?.s === "value" && /decision maker|hiring/i.test(x.p.cells.relationship?.s === "value" ? x.p.cells.relationship.v : "") && decidesFor(x.p, c.me.function, i.c.name, sizeOnFile(i.c))) ?? null;
   // The way in, by the one decision Home, the table view and the company page share (lib/wayIn.ts): someone they know, then a
   // fractional who works there now, who decides, then one who held a seat there (named only where the record shows the name).
