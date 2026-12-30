@@ -11,6 +11,11 @@
  *    Meanwhile the page's own asks (a poll, a retry loop, a card that mounts) get "this didn't load" at once,
  *    without reaching the server. A tap or a key press (the browser's user activation: Retry, Try again) always
  *    asks again at once.
+ *  - Merlin is away (a 502 or a 504, or no connection at all): an update of Merlin itself, 15 to 30 seconds. Neither a failure
+ *    nor an answer. The read stays on its way and is asked again every 1 to 4 seconds, a wait of its own each time so the members don't all
+ *    come back in the same second, for AWAY_MS; whoever asks for it meanwhile joins it, and a tap asks at once. A hidden tab waits
+ *    until it is shown (POLL_REST_MS at most), then asks. After AWAY_MS the caller gets what the last ask got, and the next ask starts over: such a read
+ *    never rests for HOLD_MS. (Four 502s used to hold a page's reads for five minutes after an update, 2026-12-30.)
  *  - "busy, come back in 2 seconds" (a 503 with Retry-After) is neither a failure nor an answer: the page's own asks wait
  *    until the server said to come back, and then reach it, however long it stays busy. Counted as failures, four of them
  *    held the page's reads for five minutes, long after the server was free (speed update 2, 2026-12-24).
@@ -40,6 +45,12 @@ export const RETRIES = 3;
 export const BACKOFF_MS = 1000;
 /** After RETRIES failed retries, the page's own asks rest this long (a tap asks again at once). */
 export const HOLD_MS = 5 * 60_000;
+/** A read that finds Merlin away is asked again for this long, each time after AWAY_MIN_MS to AWAY_MAX_MS. */
+export const AWAY_MS = 45_000;
+export const AWAY_MIN_MS = 1000;
+export const AWAY_MAX_MS = 4000;
+/** Merlin's server gave no answer of its own: what stands in front of it did. */
+const isAway = (status: number): boolean => status === 502 || status === 504;
 /** A hidden tab asking again within this long of an answer waits until it is shown. */
 export const POLL_REST_MS = 60_000;
 /** Not in production: the same address on the network twice within this long is warned about in the console. */
@@ -108,6 +119,13 @@ const abortError = (why: string) => {
   }
 };
 
+/** The connection was lost, or never made. `cause`: the browser's own error. */
+class Lost extends Error {
+  constructor(public cause: unknown) {
+    super("lost");
+  }
+}
+
 /** A fetch that keeps the rules above, over `base`. */
 export function guardFetch(base: typeof fetch, env: GuardEnv) {
   const flights = new Map<string, Flight>();
@@ -115,7 +133,7 @@ export function guardFetch(base: typeof fetch, env: GuardEnv) {
   /** When each address last had an answer (never the answer itself: a table is megabytes). */
   const lastOk = new Map<string, number>();
   let gen = 0;
-  const stats = { network: 0, joined: 0, held: 0, timedOut: 0, repeated: 0 };
+  const stats = { network: 0, joined: 0, held: 0, timedOut: 0, repeated: 0, away: 0 };
   /** When each address last went to the network, for the repeat warning (only kept when env.warn is given). */
   const lastSent = new Map<string, number>();
 
@@ -129,13 +147,49 @@ export function guardFetch(base: typeof fetch, env: GuardEnv) {
     health.set(key, h);
   };
 
-  /** One read on the network, given up after READ_TIMEOUT_MS. */
-  const go = (url: string, key: string, init: RequestInit | undefined): Promise<Response> => {
+  /** One read, asked again while Merlin is away. `nap`: hands out what ends a wait now (a tap). */
+  const go = async (url: string, key: string, init: RequestInit | undefined, nap: (wake: (() => void) | undefined) => void): Promise<Response> => {
+    let since = env.now();
+    for (let n = 0; ; n++) {
+      const got = await once(url, key, init, n > 0).catch((e: unknown) => {
+        if (!(e instanceof Lost)) throw e;
+        return e;
+      });
+      if (!(got instanceof Lost) && !isAway(got.status)) return got;
+      if (env.now() - since >= AWAY_MS) {
+        lastFailedBusy = false;
+        // Nobody asks in the meantime but by a tap: a page that asks every second is one ask, not forty.
+        const h = health.get(key);
+        health.set(key, { fails: h?.fails ?? 0, until: env.now() + spread() });
+        if (got instanceof Lost) throw got.cause;
+        return got;
+      }
+      stats.away++;
+      if (env.hidden()) {
+        // Bounded like every rest of a hidden tab: a window can say it is hidden while someone looks at it.
+        let end = () => {};
+        await Promise.race([env.whenVisible(), wait(POLL_REST_MS, (w) => ((end = w ?? end), nap(w)))]);
+        end();
+        since = env.now();
+        await wait(Math.random() * AWAY_MIN_MS, nap);
+      } else await wait(spread(), nap);
+    }
+  };
+  const spread = () => AWAY_MIN_MS + Math.random() * (AWAY_MAX_MS - AWAY_MIN_MS);
+  const wait = (ms: number, nap: (wake: (() => void) | undefined) => void) =>
+    new Promise<void>((ok) => {
+      const done = () => (clearTimeout(timer), nap(undefined), ok());
+      const timer = setTimeout(done, ms);
+      nap(done);
+    });
+
+  /** One ask on the network, given up after READ_TIMEOUT_MS. */
+  const once = (url: string, key: string, init: RequestInit | undefined, again: boolean): Promise<Response> => {
     stats.network++;
     if (env.warn) {
       const was = lastSent.get(url);
       const t = env.now();
-      if (was !== undefined && t - was < DUP_WARN_MS) {
+      if (was !== undefined && t - was < DUP_WARN_MS && !again) {
         stats.repeated++;
         env.warn(`Merlin asked for ${url.slice(0, 120)} twice within ${t - was} ms. Parts that mount together should share one read.`);
       }
@@ -144,7 +198,9 @@ export function guardFetch(base: typeof fetch, env: GuardEnv) {
       if (lastSent.size > 300) lastSent.delete(lastSent.keys().next().value!);
     }
     const ac = new AbortController();
+    let late = false;
     const timer = setTimeout(() => {
+      late = true;
       stats.timedOut++;
       ac.abort(abortError("This didn't load in time."));
     }, READ_TIMEOUT_MS);
@@ -152,6 +208,7 @@ export function guardFetch(base: typeof fetch, env: GuardEnv) {
     return base(url, { ...rest, method: "GET", signal: ac.signal }).then(
       (r) => {
         clearTimeout(timer);
+        if (isAway(r.status)) return r;
         if (r.status >= 500 || r.status === 429) failed(key, busyFor(r));
         else {
           health.delete(key);
@@ -165,6 +222,7 @@ export function guardFetch(base: typeof fetch, env: GuardEnv) {
       },
       (e) => {
         clearTimeout(timer);
+        if (!late) throw new Lost(e);
         failed(key);
         throw e;
       },
@@ -242,7 +300,8 @@ export function guardFetch(base: typeof fetch, env: GuardEnv) {
         void env.whenVisible().then(done);
       }).then(() => b);
     }
-    const f: Flight = { gen, p: before.then(() => go(url, key, init)), wake: () => wake?.() };
+    let nap: (() => void) | undefined;
+    const f: Flight = { gen, p: before.then(() => go(url, key, init, (w) => void (nap = w))), wake: () => (wake?.(), nap?.()) };
     f.p.finally(() => {
       if (flights.get(url) === f) flights.delete(url);
     }).catch(() => {});

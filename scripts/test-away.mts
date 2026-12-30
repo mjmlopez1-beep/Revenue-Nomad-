@@ -1,0 +1,152 @@
+/**
+ * While Merlin is away (an update: 502, 504 or no connection, 15 to 30 seconds), app/ui/netGuard.ts. Pure: a clock of its own.
+ *
+ *   npx tsx scripts/test-away.mts        exits 1 on any failure
+ */
+import { check, count, say } from "./pulseRig.mts";
+const G = await import("../app/ui/netGuard");
+
+/** A clock that only moves when told to, and the timers on it. */
+let t = 0;
+let timers: { at: number; fn: () => void; id: number }[] = [];
+let id = 1;
+const realSet = globalThis.setTimeout;
+globalThis.setTimeout = ((fn: () => void, ms = 0) => (timers.push({ at: t + ms, fn, id }), id++)) as never;
+globalThis.clearTimeout = ((x: number) => void (timers = timers.filter((y) => y.id !== x))) as never;
+const settle = () => new Promise<void>((r) => realSet(r, 0));
+async function run(ms: number) {
+  const end = t + ms;
+  for (;;) {
+    await settle();
+    const next = timers.filter((x) => x.at <= end).sort((a, b) => a.at - b.at)[0];
+    if (!next) break;
+    timers = timers.filter((x) => x !== next);
+    t = Math.max(t, next.at);
+    next.fn();
+  }
+  t = end;
+  await settle();
+}
+type Say = () => Response | Error;
+function page(answer: Say) {
+  const x = { hidden: false, tapped: false, asks: [] as number[], posts: 0, show: () => {}, answer, f: null as unknown as ReturnType<typeof G.guardFetch> };
+  const base = (async (_u: string, i?: RequestInit) => {
+    if ((i?.method ?? "GET") === "GET") x.asks.push(t);
+    else x.posts++;
+    const r = x.answer();
+    if (r instanceof Error) throw r;
+    return r;
+  }) as never;
+  x.f = G.guardFetch(base, { now: () => t, hidden: () => x.hidden, userAsked: () => x.tapped, whenVisible: () => new Promise<void>((r) => (x.show = () => ((x.hidden = false), r()))), origin: "https://merlin.example" });
+  return x;
+}
+const code = (s: number) => new Response("{}", { status: s });
+const LOST = new TypeError("Failed to fetch");
+const URL_ = "/api/table?unread=1";
+
+say("\n1. An update");
+for (const [name, away] of [["502", () => code(502)], ["504", () => code(504)], ["no connection", () => LOST]] as [string, Say][])
+  for (const every of [2, 5, 30]) {
+    t = 0;
+    timers = [];
+    const p = page(() => (t < 25_000 ? away() : code(200)));
+    let back = -1;
+    let said = 0;
+    for (; t < 400_000 && back < 0; await run(every * 1000)) void p.f(URL_).then((r) => void (r.ok ? (back = back < 0 ? t : back) : said++), () => void said++);
+    check(`${name}, a page that asks every ${every} s: a good answer within 5 s of Merlin being back, and nothing said before it`, back >= 25_000 && back <= 30_000 && !said, { back, said, asks: p.asks.length });
+  }
+{
+  t = 0;
+  timers = [];
+  const p = page(() => (t < 25_000 ? code(502) : code(200)));
+  void Promise.all(Array.from({ length: 20 }, () => p.f(URL_)));
+  await run(60_000);
+  const gaps = p.asks.slice(1).map((x, i) => x - p.asks[i]);
+  check("twenty parts of a page that ask are one ask at a time, 1 to 4 s apart", p.asks.length >= 7 && p.asks.length <= 27 && gaps.every((g) => g >= 1000 && g <= 4000), gaps);
+}
+{
+  const first: number[] = [];
+  for (let i = 0; i < 300; i++) {
+    t = 0;
+    timers = [];
+    const p = page(() => (t < 25_000 ? code(502) : code(200)));
+    void p.f(URL_);
+    await run(31_000);
+    first.push(p.asks[p.asks.length - 1]);
+  }
+  const most = Math.max(...[0, 1, 2, 3].map((s) => first.filter((x) => Math.floor((x - 25_000) / 1000) === s).length));
+  check("300 members don't come back in the same second", most < 180 && new Set(first.map(Math.round)).size > 200, { most });
+}
+
+say("\n2. Hidden, and a tap");
+{
+  t = 0;
+  timers = [];
+  const p = page(() => (t < 25_000 ? code(502) : code(200)));
+  p.hidden = true;
+  let ok = false;
+  void p.f(URL_).then((r) => (ok = r.ok));
+  await run(50_000);
+  check("a hidden tab asks once and then waits", p.asks.length === 1 && !ok, p.asks);
+  p.show();
+  await run(1000);
+  check("...and asks once when it is shown", p.asks.length === 2 && ok, p.asks);
+}
+{
+  t = 0;
+  timers = [];
+  let up = false;
+  const p = page(() => (up ? code(200) : code(502)));
+  void p.f(URL_);
+  await run(10);
+  up = true;
+  p.tapped = true;
+  let ok = false;
+  void p.f(URL_).then((r) => (ok = r.ok));
+  await run(1);
+  check("a tap asks at once", ok && p.asks.length === 2, p.asks);
+}
+
+say("\n3. Longer than an update");
+{
+  t = 0;
+  timers = [];
+  const p = page(() => (t < 300_000 ? code(502) : code(200)));
+  const at: [number, number][] = [];
+  let going = true;
+  void (async () => {
+    while (going) await p.f(URL_).then((r) => void at.push([t, r.status])), await new Promise<void>((r) => setTimeout(r, 1000));
+  })();
+  await run(48_000);
+  check("after 45 seconds the page is told", at[0]?.[1] === 502 && at[0][0] >= 45_000 && at[0][0] <= 49_000, at[0]);
+  await run(300_000);
+  const back = at.find((x) => x[1] === 200);
+  check("...and never rests for five minutes: back within 5 s of an answer, however long it took", !!back && back[0] <= 306_000, back);
+  check("...at one ask every 2 to 3 seconds at most", p.asks.filter((x) => x < 300_000).length <= 200, p.asks.length);
+  going = false;
+}
+
+say("\n4. What stays as it was");
+{
+  t = 0;
+  timers = [];
+  const p = page(() => code(500));
+  for (let i = 0; i < 200; i++) void p.f(URL_), await run(250);
+  check("a real fault (500): four asks, then five minutes of rest", p.asks.length === 4 && G.HOLD_MS === 300_000, p.asks);
+}
+{
+  t = 0;
+  timers = [];
+  for (const a of [() => code(502), () => LOST] as Say[]) {
+    const p = page(a);
+    const got = await p.f("/api/table", { method: "POST", body: "{}" }).then((r) => r.status, () => "lost");
+    await run(60_000);
+    check(`a save is never sent twice by itself (${got})`, p.posts === 1);
+  }
+  const p = page(() => code(502));
+  const got = await Promise.race([p.f("/api/integrations/slack/callback?code=x").then((r) => r.status), run(60_000).then(() => "waited")]);
+  check("nor is a sign-in at another app", got === 502 && p.asks.length === 1);
+}
+globalThis.setTimeout = realSet;
+console.log(`\n${count.passes} passed, ${count.failures} failed`);
+process.exit(count.failures ? 1 : 0);
