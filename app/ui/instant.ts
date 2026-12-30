@@ -70,9 +70,10 @@ export class Lane<S> {
     lanes.set(name, this as unknown as Lane<never>);
   }
 
-  over(s: S): S {
-    for (const t of this.taps) s = t.show(s);
-    return s;
+  over<T extends S>(s: T): T {
+    let x: S = s;
+    for (const t of this.taps) x = t.show(x);
+    return x as T;
   }
   /** Something tapped is not saved yet. */
   get waiting(): boolean {
@@ -135,6 +136,11 @@ export class Lane<S> {
     if (r.ok && !this.taps.length) channel?.postMessage(this.name);
     this.next();
   }
+  /** Every tap so far is answered. False when one was refused: what comes next may not be what the member sees. */
+  async settled(): Promise<boolean> {
+    const mine = this.taps.map((t) => new Promise<boolean>((ok) => { const was = t.done; t.done = (r) => (was(r), ok(r.ok || !!r.overtaken)); }));
+    return (await Promise.all(mine)).every(Boolean);
+  }
   /** The page is going away: what still waits goes out now. */
   flush() {
     for (const t of this.taps) if (!t.begun) void this.run(t, true);
@@ -152,12 +158,16 @@ export class Lane<S> {
 }
 
 /** What the page draws from its copy of a lane's data: the copy with every tap not yet saved on it. */
-export function useOver<S>(lane: Lane<S>, copy: S): S;
-export function useOver<S>(lane: Lane<S>, copy: S | null): S | null;
-export function useOver<S>(lane: Lane<S>, copy: S | null): S | null {
+export function useOver<S, T extends S>(lane: Lane<S>, copy: T): T;
+export function useOver<S, T extends S>(lane: Lane<S>, copy: T | null): T | null;
+export function useOver<S, T extends S>(lane: Lane<S>, copy: T | null): T | null {
+  useLane(lane);
+  return copy === null ? null : lane.over(copy);
+}
+/** Draws again with every tap in this lane, for a page that lays them on several things itself (`lane.over(each)`). */
+export function useLane(lane: { subscribe(f: () => void): () => void }) {
   const [, draw] = useReducer((n: number) => n + 1, 0);
   useEffect(() => lane.subscribe(draw), [lane]);
-  return copy === null ? null : lane.over(copy);
 }
 /** Reads this lane's data again when another tab saved something in it. */
 export function useElsewhere(lane: Lane<never> | { elsewhere(f: () => void): () => void }, read: () => void) {

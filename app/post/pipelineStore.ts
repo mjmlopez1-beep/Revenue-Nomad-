@@ -159,7 +159,7 @@ export async function addTargets(ids: string[]): Promise<{ ok: boolean; message:
 export const labelOf = (r: Pick<PipelineRec, "to">): string | null => (["them", "nobody yet", ""].includes(r.to.label) ? null : r.to.label);
 /** Run a pipeline action. The answer's view takes the place of the one here. `leaving`: see post(). `made`: the deals an add made, and nothing that was there before: what its Undo takes out. */
 export function pipelineAct(action: Action, leaving = false): Promise<PipeAnswer> {
-  return action.type === "pipeline.move" ? moveNow(action, (a) => sendPipe(a, leaving)) : sendPipe(action, leaving).then(({ land, ...r }) => (land?.(), r));
+  return action.type === "pipeline.move" ? moveNow(action, (a) => sendPipe(a, leaving)) : pipeLane.settled().then(() => sendPipe(action, leaving)).then(({ land, ...r }) => (land?.(), r));
 }
 type PipeAnswer = { ok: boolean; message: string; /** A newer pick for the same deal came after it: say nothing. */ overtaken?: boolean; made?: string[]; tap?: TapDone };
 async function sendPipe(action: Action, leaving: boolean): Promise<PipeAnswer & { land?: () => void }> {
@@ -235,6 +235,7 @@ export async function tapDeal(toast: Toast, action: Action | PipelineDealAction,
     if (m.overtaken) return { ok: false, message: "" };
     return m.ok ? said({ message: m.message, tap: m.tap }) : said({ error: m.message });
   }
+  await pipeLane.settled();
   return said(await send(action), true);
 
   function said(r: Answer, put = false): { ok: boolean; message: string } {

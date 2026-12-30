@@ -15,11 +15,13 @@ import { useApp, takeOpenedPods, podsOpenedDone, podWasAsked } from "../shell/pa
 import { HowThis } from "../HowThis";
 import { NAMES_SWITCH } from "@/lib/policy/words";
 import { ONLY_POD, POD_INVITE_SAY, count, plural, podCountSay, reachHead, shareCopy, wayInSay, type PodLevel } from "@/lib/pods/core";
-import { act, getJoin, getList, getPod, type PodPageView, type PodsListView, type TargetView } from "./api";
+import { act, getJoin, getList, getPod, type CardView, type PodPageView, type PodsListView, type TargetView } from "./api";
 import { Closest, Legend, NetworkMap, Ring } from "./PodViz";
 import { dayWords, Board, GiveTake, Invite, MateNet, Needs, Pitch, Plan, Reach, Share, Talk } from "./PodMore";
 import { Back, Failed, Logo, PodAdds, Pill, Stat, Tag, useFlash, type Go, type Run, type Screen } from "./parts";
 import { FAILED_LOAD, MEMORY_KEY, keepFresh, landing, podOf, readMemory, remember, screenFromQuery, searchFor, toTop } from "./live";
+import { BOARD_COLUMNS, type BoardColumn } from "@/lib/pods/core";
+import { Lane, useOver } from "../../ui/instant";
 import { podNav } from "./podNav";
 import { PodBar } from "./PodNav";
 import { onCommunityHome } from "../ui3/communityHome";
@@ -74,6 +76,28 @@ const placeOf = (s: Screen) => (s.k === "pod" ? `pod:${s.id}:${s.tab}` : `${s.k}
 export interface PodsLook {
   Ground: ComponentType<{ children: ReactNode }>;
   Pod: ComponentType<{ pod: PodPageView; list: PodsListView | null; screen: Screen; go: Go; run: Run; /** Something on this screen is the member's alone. */ onlyYou: boolean; /** Companies or Settings, as they are. */ children: ReactNode }>;
+}
+
+const podLane = new Lane<PodPageView>("pod");
+/** What a tap on the board looks like at once. Null: it waits for the server (it asks somebody, adds, or can't be undone). */
+function podShown(b: Record<string, unknown>): { key: string; show: (v: PodPageView) => PodPageView } | null {
+  const card = (f: (c: CardView) => CardView | null) => (v: PodPageView): PodPageView => (v.id === b.pod ? { ...v, board: { ...v.board, cards: v.board.cards.flatMap((c) => (c.id === b.card ? (f(c) ?? []) : c)) } } : v);
+  const key = `${b.pod}:${b.card ?? ""}:`;
+  switch (b.op) {
+    case "move":
+      // Lost and Not now take it off the board.
+      return { key: `${key}at`, show: card((c) => (BOARD_COLUMNS.some((x) => x.key === b.column) ? { ...c, column: b.column as BoardColumn } : null)) };
+    case "archive":
+      return b.on === true ? { key: `${key}at`, show: card(() => null) } : null;
+    case "help":
+      return { key: `${key}help`, show: card((c) => ({ ...c, helpingMe: b.on === true })) };
+    case "hideCard":
+      return { key: `${key}hide`, show: (v) => (v.id === b.pod ? { ...v, board: { ...v.board, hidden: b.on ? [...new Set([...v.board.hidden, String(b.card)])] : v.board.hidden.filter((x) => x !== b.card) } } : v) };
+    case "filter":
+      return { key: `${key}filter`, show: (v) => (v.id === b.pod ? { ...v, board: { ...v.board, filter: b.filter as PodPageView["board"]["filter"] } } : v) };
+    default:
+      return null;
+  }
 }
 
 export function PodsPage({ look }: { look?: PodsLook } = {}) {
@@ -136,7 +160,11 @@ export function PodsPage({ look }: { look?: PodsLook } = {}) {
   const only = screen.k === "pod" && screen.tab === "companies" && screen.only ? screen.only : null;
   const co = screen.k === "closest" ? screen.co : null;
   const [show, setShow] = useState(0);
-  const [pod, setPod] = useState<PodPageView | null>(null);
+  const [podHeld, setPod] = useState<PodPageView | null>(null);
+  // A card moved, hidden or helped with shows at once and saves behind it (app/ui/instant.ts).
+  const pod = useOver(podLane, podHeld);
+  const podNow = useRef(podHeld);
+  podNow.current = podHeld;
   const [podErr, setPodErr] = useState<string | null>(null);
   const asked = useRef({ n: 0, stamp: null as string | null });
   // Only the newest read's answer is kept. A gentle poll sends the stamp on screen and changes nothing while it still holds.
@@ -192,6 +220,29 @@ export function PodsPage({ look }: { look?: PodsLook } = {}) {
   const inflight = useRef(new Set<string>());
   const [busy, setBusy] = useState(0);
   const run = useCallback(
+    async (body: Record<string, unknown>, after?: (r: { message: string; pod?: string }) => void) => {
+      const now = podShown(body);
+      if (now) {
+        let got: { message: string; pod?: string } | null = null;
+        // What follows (the stage on a phone, the panel closing) follows the tap, not the answer.
+        after?.({ message: "" });
+        const t = await podLane.tap({
+          ...now,
+          save: async () => {
+            // Sent as moved from the stage the server last said, so picks in a row are never refused for each other.
+            const at = podNow.current?.board.cards.find((x) => x.id === body.card)?.column;
+            got = await send({ ...body, ...(body.from !== undefined && at ? { from: at } : {}) });
+            return { ok: !!got, message: "" };
+          },
+        });
+        return t.ok && !t.overtaken ? got : null;
+      }
+      return send(body, after);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [reload, flash, podId, only, show],
+  );
+  const send = useCallback(
     async (body: Record<string, unknown>, after?: (r: { message: string; pod?: string }) => void) => {
       const key = JSON.stringify(body);
       if (inflight.current.has(key)) return null;

@@ -10,6 +10,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import type { ConversationRec, FoundMessage, MessageRec } from "@/lib/tableTypes";
 import { REACTIONS } from "@/lib/talk2";
 import type { Me } from "@/lib/tableTypes";
+import { Lane } from "../../ui/instant";
 import { errorText, post } from "../../ui/shared";
 import { COMPANY_PRICE, COMPANY_PRICE_SAY } from "@/lib/tableFields";
 import { freeCompanyNow, proOpensUsed } from "../display";
@@ -149,6 +150,9 @@ export const loadReplies = async (id: string, root: string): Promise<"ok" | "gon
 const reacting = new Map<string, number>();
 /** A reaction of this tab's is on its way: its own answer says how it went. */
 export const reactingIn = (id: string) => !!reacting.get(id);
+const rxLane = new Lane<null>("reactions");
+/** Each message tapped, as the server last had it. */
+const rxKept = new Map<string, { id: string; rx: MessageRec["rx"] }>();
 /** A reaction on or off: on the screen at once, and as it was if Merlin didn't take it. The words to show when it didn't. */
 export async function react(id: string, m: MessageRec, e: string, on: boolean): Promise<string | null> {
   const now = new Map((m.rx ?? []).map((r) => [r.e, r]));
@@ -160,11 +164,22 @@ export async function react(id: string, m: MessageRec, e: string, on: boolean): 
   else now.delete(e);
   const next = (REACTIONS as readonly string[]).flatMap((x) => now.get(x) ?? []);
   keepNote(id, m.id, { rx: next.length ? next : undefined });
+  const k = `${m.id}:${e}`;
+  if (!rxKept.has(m.id)) rxKept.set(m.id, { id, rx: m.rx });
   reacting.set(id, (reacting.get(id) ?? 0) + 1);
-  const a = await send({ type: "message.react", conversationId: id, messageId: m.id, e, on });
+  // Taps in a row are sent one after the other, so the last one is what stays (app/ui/instant.ts).
+  const t = await rxLane.tap({ key: k, show: (x) => x, save: async () => {
+    const a = await send({ type: "message.react", conversationId: id, messageId: m.id, e, on });
+    if (!a.error) rxKept.set(m.id, { id, rx: a.rx?.length ? a.rx : undefined });
+    return { ok: !a.error, message: a.error ?? "" };
+  } });
   reacting.set(id, (reacting.get(id) ?? 1) - 1);
-  keepNote(id, m.id, { rx: a.error ? m.rx : a.rx?.length ? a.rx : undefined });
-  return a.error ?? null;
+  // All answered: every message tapped is as the server has it.
+  if (!rxLane.waiting) {
+    for (const [msg, x] of rxKept) keepNote(x.id, msg, { rx: x.rx });
+    rxKept.clear();
+  }
+  return t.ok || t.overtaken ? null : t.message;
 }
 /** What was said with these words in it. Null when it couldn't be read. */
 export const findSaid = async (q: string): Promise<FoundMessage[] | null> => {

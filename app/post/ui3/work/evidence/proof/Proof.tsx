@@ -2,10 +2,12 @@
 /** The member's Proof page in Merlin: who read it over 30 days, and what is on it. */
 import { useEffect, useState } from "react";
 import { BrandLogo } from "../../../../../ui/BrandLogo";
+import { useOver } from "../../../../../ui/instant";
 import { useToast } from "../../../../../ui/shared";
 import { PROOF_LIMITS } from "@/lib/proof/types";
 import { howLong } from "@/lib/visitors/words";
 import { openPlans } from "../../../../Billing";
+import { tapVia } from "../../../../instantStores";
 import { Failed, Skel, Switch } from "../../parts";
 import type { CaseRow, CasesView } from "../cases/api";
 import { Field } from "../cases/Fields";
@@ -154,12 +156,18 @@ function TalkOffer({ readers, onNo }: { readers: number; onNo: () => void }) {
   );
 }
 
-export function Edit({ v, view, onView, onCase, onCompany, onDown }: { v: api.ProofView; view: CasesView; onView: (v: api.ProofView) => void; onCase: (id: string) => void; onCompany: () => void; onDown: () => void }) {
+export function Edit({ v: held, view, onView, onCase, onCompany, onDown }: { v: api.ProofView; view: CasesView; onView: (v: api.ProofView) => void; onCase: (id: string) => void; onCompany: () => void; onDown: () => void }) {
   const toast = useToast();
+  const v = useOver(api.proofLane, held);
   const h = v.home!;
   const [head, setHead] = useState(h.head);
   const [busy, setBusy] = useState("");
   const [sure, setSure] = useState(false);
+  // A switch shows the tap at once and saves behind it (app/ui/instant.ts).
+  const tap = async (k: string, show: (x: api.ProofView) => api.ProofView, work: () => Promise<api.ProofView | api.Fail>, say: string) => {
+    const r = await tapVia(api.proofLane, k, show, work, onView);
+    if (!r.overtaken) toast(r.ok ? say : r.message, !r.ok, { only: true });
+  };
   const run = async (k: string, work: () => Promise<api.ProofView | api.Fail>, say: string, done?: () => void) => {
     if (busy) return;
     setBusy(k);
@@ -198,7 +206,7 @@ export function Edit({ v, view, onView, onCase, onCompany, onDown }: { v: api.Pr
                   </button>
                 ) : null}
                 {v.pages[r.id] ? (
-                  <Switch on={on} disabled={!!busy || v.pages[r.id].held} set={(x) => void run(r.id, () => (x ? api.publish(r.id, v.pages[r.id].hide) : api.unpublish(r.id)), x ? `${who} is public` : `${theirs(who)} page is down`)} label={`Show ${who}`} />
+                  <Switch on={on} disabled={v.pages[r.id].held} set={(x) => void tap(r.id, (y) => ({ ...y, order: x ? [...y.order.filter((z) => z !== r.id), r.id] : y.order.filter((z) => z !== r.id) }), () => (x ? api.publish(r.id, v.pages[r.id].hide) : api.unpublish(r.id)), x ? `${who} is public` : `${theirs(who)} page is down`)} label={`Show ${who}`} />
                 ) : (
                   <button type="button" className="m-btn m-btn-secondary" onClick={() => onCase(r.id)}>
                     Check and publish
@@ -216,7 +224,7 @@ export function Edit({ v, view, onView, onCase, onCompany, onDown }: { v: api.Pr
                 Show my Revenue Nomad reviews
                 <small>{`${v.reviews} ${v.reviews === 1 ? "review" : "reviews"} on your profile`}</small>
               </span>
-              <Switch on={h.rn} disabled={!!busy} set={(x) => void run("rn", () => api.home({ rn: x }), x ? "Your reviews are on the page" : "Your reviews are off the page")} label="Show my Revenue Nomad reviews" />
+              <Switch on={h.rn} set={(x) => void tap("rn", (y) => (y.home ? { ...y, home: { ...y.home, rn: x } } : y), () => api.home({ rn: x }), x ? "Your reviews are on the page" : "Your reviews are off the page")} label="Show my Revenue Nomad reviews" />
             </div>
           </div>
         ) : null}

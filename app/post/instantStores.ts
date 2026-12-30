@@ -33,6 +33,18 @@ export async function save<T extends object>(url: string, body: unknown, leaving
   }
 }
 
+/** A tap saved by a page's own client, whose answers come back as the data or as { error }. `land`: puts that data in the page's copy. */
+export const tapVia = <S, A extends object>(lane: Lane<S>, key: string, show: (s: S) => S, send: () => Promise<A | { error?: string }>, land: (a: A) => void) =>
+  lane.tap({
+    key,
+    show,
+    save: async (): Promise<Saved> => {
+      const r = await send();
+      const why = (r as { error?: string }).error;
+      return why ? { ok: false, message: why } : { ok: true, message: "", land: () => land(r as A) };
+    },
+  });
+
 /** Slack's kinds of post: new roles, messages, seats. */
 export const tapSlackKind = (kind: Exclude<AlertKind, "radar">, on: boolean, put: Put<IntegrationsView>) =>
   integLane.tap({

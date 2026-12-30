@@ -26,7 +26,9 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { usePlace } from "../../../../ui/place";
+import { Lane, useLane } from "../../../../ui/instant";
 import { useToast } from "../../../../ui/shared";
+import { tapVia } from "../../../instantStores";
 import { useApp } from "../../../shell/pages";
 import { usePipeline } from "../../../pipelineStore";
 import { proposalWithCases } from "../../../WriteProposal";
@@ -113,17 +115,22 @@ export function Ui3Evidence() {
   );
 }
 
+const studyLane = new Lane<Study>("studies");
 function Bank() {
   const c = useApp();
   const toast = useToast();
   const find = useCoFinder();
   const seats = useMemo(() => c.shell.seats.map(seatLiteOf), [c.shell.seats]);
   const memberKey = wizKey(c.me.id);
-  const [cases, setCases] = useState<Study[] | null>(null);
+  const [casesHeld, setCases] = useState<Study[] | null>(null);
+  // The two switches of a case study show the tap at once (app/ui/instant.ts).
+  useLane(studyLane);
+  const cases = studyLane.waiting ? (casesHeld?.map((x) => studyLane.over(x)) ?? null) : casesHeld;
   const [catalogue, setCatalogue] = useState<TagCatalogue>({ categories: [], tags: [] });
   const [kit, setKit] = useState<api.Bank["kit"]>(undefined);
   const [loadErr, setLoadErr] = useState<string | null>(null);
-  const [editing, setEditing] = useState<Study | null>(null);
+  const [editingHeld, setEditing] = useState<Study | null>(null);
+  const editing = editingHeld && studyLane.over(editingHeld);
   const [sharing, setSharing] = useState<Study | null>(null);
   const [ask, setAsk] = useState<Study | null>(null);
   /** Just built from wins: the page a buyer would see. */
@@ -235,16 +242,18 @@ function Bank() {
       el?.querySelector<HTMLElement>("a, button")?.focus({ preventScroll: true });
     }, 80);
   };
+  const fix = (id: string, f: (x: Study) => Study) => (setCases((cs) => cs?.map((y) => (y.id === id ? f(y) : y)) ?? null), setEditing((e) => (e?.id === id ? f(e) : e)));
   const setCard = async (x: Study, on: boolean) => {
-    const r = await api.card(x.id, on);
-    if (api.failed(r)) return toast(r.error, true);
-    put({ ...x, showOnCard: on });
+    const r = await tapVia<Study, object>(studyLane, `${x.id}:card`, (y) => (y.id === x.id ? { ...y, showOnCard: on } : y), () => api.card(x.id, on) as Promise<object>, () => fix(x.id, (y) => ({ ...y, showOnCard: on })));
+    if (r.overtaken) return;
+    if (!r.ok) return toast(r.message, true);
     toast(on ? "It shows on your Fractionals card." : "Taken off your Fractionals card.");
   };
   const setNamed = async (x: Study, on: boolean) => {
-    const r = await api.save({ id: x.id, clientNamed: on });
-    if (api.failed(r)) return toast(r.error, true);
-    put(r);
+    const named = (y: Study): Study => ({ ...y, client: { ...y.client, named: on } });
+    const r = await tapVia<Study, Study>(studyLane, `${x.id}:named`, (y) => (y.id === x.id ? named(y) : y), () => api.save({ id: x.id, clientNamed: on }), (y) => (put(y), setEditing((e) => (e?.id === x.id ? named(e) : e))));
+    if (r.overtaken) return;
+    if (!r.ok) return toast(r.message, true);
     toast(on ? "Proposals name the client." : "Proposals describe the client by its industry and size.");
   };
   const remove = async (x: Study) => {
@@ -479,11 +488,11 @@ function Bank() {
         >
           <div className="w-row ev3-switches">
             <span style={{ flex: 1 }}>Name the client in proposals</span>
-            <Switch sm on={editing.client.named} label="Name the client in proposals" set={(v) => void setNamed(editing, v).then(() => setEditing((e) => (e ? { ...e, client: { ...e.client, named: v } } : e)))} />
+            <Switch sm on={editing.client.named} label="Name the client in proposals" set={(v) => void setNamed(editing, v)} />
           </div>
           <div className="w-row ev3-switches">
             <span style={{ flex: 1 }}>Show on my Fractionals card</span>
-            <Switch sm on={editing.showOnCard} label="Show on my Fractionals card" disabled={statusOf(editing).tone !== "ready"} set={(v) => void setCard(editing, v).then(() => setEditing((e) => (e ? { ...e, showOnCard: v } : e)))} />
+            <Switch sm on={editing.showOnCard} label="Show on my Fractionals card" disabled={statusOf(editing).tone !== "ready"} set={(v) => void setCard(editing, v)} />
           </div>
           <ul className="ev-tiles w3-host ev3-form">
             {!editing.id && handoff?.back ? <p className="m-small" data-handoff>From your proposal. Fill in what happened; the results are yours to add. Saving takes you back to the proposal.</p> : null}

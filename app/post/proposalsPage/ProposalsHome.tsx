@@ -29,6 +29,8 @@ import { TileLogo, errorText, useToast } from "../../ui/shared";
 import { useAppMaybe } from "../shell/pages";
 import { PageStrip } from "../shell/PageStrip";
 import { PageHead } from "../ui3/frames";
+import { useOver } from "../../ui/instant";
+import { remindLane, tapReminder } from "../instantStores";
 import { openPlans } from "../Billing";
 import { ProposalStatus, STATUS, api } from "../ProposalParts";
 import { TEMPLATE_ACCEPT, uploadTemplate } from "../ProposalStart";
