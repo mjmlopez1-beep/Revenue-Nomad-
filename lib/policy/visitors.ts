@@ -19,7 +19,7 @@ export const visitorsInForce = (p: { version: string; released: string } = POLIC
 export const leftOutLine = (pacific = pacificAsked(), visits = false): string =>
   `Who is left out: a browser that sends Do Not Track or Global Privacy Control, a browser whose time zone is outside the United States${pacific ? "" : " or is Pacific Time, California's"}, and robots. Merlin asks nobody about them.${visits ? ` ${NOT_COUNTED}` : ""}`;
 /** The owner's sentences since 1.16 (Dec 30, 2026), so the older ones fit the three on a member's own website (uses.ts VISITS_116). 1.15 and before keep theirs. */
-const NOT_COUNTED = "Visits from a browser that asks not to be tracked are not shown or counted.";
+const NOT_COUNTED = "Visits to a fractional's pages from a browser that asks not to be tracked are not shown or counted.";
 const GETS = "What Merlin gets: the visitor's internet address, their browser's name and time zone, which profile or what kind of page it was (home, pricing, about or other), and the day and time.";
 const KEEPS = `What Merlin keeps of a visit: the day, the company when it can tell, the place it looked at and the kind of page, for ${VISITORS_KEEP_DAYS} days.`;
 const VISITED = "If you visited a fractional's website: turn on Do Not Track or Global Privacy Control in your browser, and Merlin looks nothing up. Merlin saves that a visit happened, which company it came from when it can tell, and nothing that says who you are.";
