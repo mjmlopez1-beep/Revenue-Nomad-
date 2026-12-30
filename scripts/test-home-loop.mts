@@ -99,13 +99,13 @@ async function inProcess() {
   check("three picks, and the headline says so", d0.picks.length === 3 && D.dayHead(d0) === "3 companies to target today.", [names(d0.picks), D.dayHead(d0)]);
   check("a warm path leads: fit, a signal and a warm path come before fit and a signal", d0.picks[0].warm && d0.picks[1].warm && !d0.picks[2].warm, d0.picks.map((p) => [p.co.name, p.warm]));
   check("each pick's headline is one fact with the company in it", d0.picks.every((p) => p.head.startsWith(p.co.name!) && /\.$/.test(p.head) && !/—/.test(p.head)), d0.picks.map((p) => p.head));
-  check("the chips are true: fits, this week's signal, a warm path only from someone they know", d0.picks.every((p) => p.fits && p.signal === "Signal this week"), d0.picks.map((p) => p.signal));
+  check("the chips are true: fits, this week's signal, a warm path only from someone they know", d0.picks.every((p) => p.fits && p.signal === "New this week"), d0.picks.map((p) => p.signal));
   check("a target from last week is waiting, through the fractional who is there now", d0.targets.length === 1 && d0.targets[0].way?.kind === "intro" && d0.targets[0].way.button === "Say hello to Dana" && D.targetMoves("Acme", d0.targets[0].way) === "Acme moves to Sent once you send it." && d0.targets[0].way.nodes.map((n) => n.label).join(" > ") === "You > Dana Whitmade > Ana Reyesmade", d0.targets[0]);
   check("nothing due: Follow up is empty, so the page leaves it out", d0.follow.length === 0);
   const nudge = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
   const row = (at: string | null, kind = "funding") => ({ kinds: [kind], lines: [], sigs: [{ kind, line: "Raised a Series B · Money in usually means hiring", ...(at ? { at } : {}) }] }) as never;
   const today = nudge(0);
-  check("an older signal says its real age, never this week", signalWords(row(nudge(6)), null, today) === "Signal this week" && signalWords(row(nudge(7)), null, today) === "Signal 7 days ago" && signalWords(row(nudge(20)), null, today) === "Signal 20 days ago" && signalWords(row(null), null, today) === "Signal, day not known", [6, 7, 20].map((n) => signalWords(row(nudge(n)), null, today)));
+  check("an older signal says its real age, never this week", signalWords(row(nudge(6)), null, today) === "New this week" && signalWords(row(nudge(7)), null, today) === "Signal 7 days ago" && signalWords(row(nudge(20)), null, today) === "Signal 20 days ago" && signalWords(row(null), null, today) === "Signal, day not known", [6, 7, 20].map((n) => signalWords(row(nudge(n)), null, today)));
   check("the fact reads as a sentence, and a company they can't name is This company", factOf("Cobalt Robotics", null, row(null), null, "Sales") === "Cobalt Robotics raised a Series B." && factOf(null, null, row(null), null, "Sales") === "This company raised a Series B.");
   const seatEnd = { kinds: ["seat"], lines: ["A fractional Sales seat just ended · A seat like yours"], sigs: [] } as never;
   check("a seat that ended names where", factOf("Quarry", null, seatEnd, null, "Sales") === "A fractional Sales seat just ended at Quarry.");
@@ -121,7 +121,7 @@ async function inProcess() {
     return F3.f3Order({ ...x, warm: true }, null, "signal")[0] > F3.f3Order(x, null, "lead")[0];
   })());
   const wk = (await crystalPage(TOK.NEW, null, "7d"))!;
-  check("this week's count is exactly the list See all opens", d0.market.week === wk.rows.length && d0.market.listed === wk.rows.length && D.signalsButton(d0.market) === `See all ${wk.rows.length} signals`, [d0.market, wk.rows.length]);
+  check("this week's count is exactly the list See all opens", d0.market.week === wk.rows.length && d0.market.listed === wk.rows.length && D.signalsButton(d0.market) === (wk.rows.length === 1 ? "See 1 company with news" : `See ${wk.rows.length} companies with news`), [d0.market, wk.rows.length]);
   const in7 = new Set((await radarView(TOK.NEW, null, undefined, "7d"))!.rows.map((r) => r.id));
   check("the last 7 days list holds only what the range holds, today's moves included", wk.rows.every((r) => in7.has(r.id)));
 

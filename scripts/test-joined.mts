@@ -267,7 +267,7 @@ async function walk(br: any, BASE: string, w: number) {
         check(T(`rule 2, ${c.co}: every page names ${c.who}`), c.on.every((k) => r[k]?.includes(c.who)), r);
         const steps = c.on.filter((k) => ["home", "warm", "pipeline"].includes(k));
         check(T(`rule 3, ${c.co}: every page's step is "${c.step}"`), steps.every((k) => r[k]?.includes(c.step)), r);
-        if (c.why) check(T(`rule 4, ${c.co}: one reason and one signal age on Home, Crystal Ball and Companies`), ["home", "crystal", "companies"].every((k) => r[k]?.includes(c.why) && r[k].includes("Signal this week")), r);
+        if (c.why) check(T(`rule 4, ${c.co}: one reason and one signal age on Home, Crystal Ball and Companies`), ["home", "crystal", "companies"].every((k) => r[k]?.includes(c.why) && r[k].includes("New this week")), r);
         c.id = (table.companies as any[]).find((x) => x.name === c.co)!.id;
         await go(p, `/?c=${c.id}`);
         await p.locator(".cop-top [data-co-go]").waitFor();
@@ -277,7 +277,7 @@ async function walk(br: any, BASE: string, w: number) {
         check(T(`rules 2 and 3, ${c.co}: the company page says the same, with one lime button`), top.includes(c.who) && (c.why ? /Add to targets/.test(l[0] ?? "") : l[0] === c.step) && l.length === 1, { top, l });
         if (c.why) {
           const why = await text(p, "[data-co-why]");
-          check(T(`rule 4, ${c.co}: the company page's Why now is that reason, with that age`), why.includes(c.why) && /Signal this week/.test(why), why);
+          check(T(`rule 4, ${c.co}: the company page's Why now is that reason, with that age`), why.includes(c.why) && /New this week|Posted|Seen/.test(why), why);
           await shot(p, "3-company-none");
         }
       }

@@ -115,7 +115,7 @@ async function main() {
   check("a saved voice that is the default word for word: still the default", chosenVoice({ ...NEUTRAL_VOICE, at, by: "you" }) === null);
   check("a voice the member chose: theirs", chosenVoice({ ...NEUTRAL_VOICE, formality: "formal", at, by: "you" })?.formality === "formal");
   const voiceSrc = src("app/post/Voice.tsx");
-  check("the line under a note: Default voice · Edit until one is set", /Default voice<\/span>/.test(voiceSrc) && /chosenVoice\(me\.voice/.test(voiceSrc) && !/Want these in your voice/.test(voiceSrc));
+  check("the line under a note: Default voice · Edit until one is set", /Writing style<\/span>/.test(voiceSrc) && /chosenVoice\(me\.voice/.test(voiceSrc) && !/Want these in your voice/.test(voiceSrc));
   check("Settings says Default voice too", /chosenVoice\(me\.voice\) \?/.test(src("app/post/settings/SettingsPage.tsx")) && !/Not set · neutral voice/.test(src("app/post/settings/SettingsPage.tsx")));
 
   /* ---------- earning reads as earning ---------- */

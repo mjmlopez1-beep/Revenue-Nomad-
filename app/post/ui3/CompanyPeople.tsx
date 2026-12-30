@@ -68,7 +68,7 @@ export function ConnectContacts({ className = "m-btn m-btn-secondary m-btn-sm" }
         <Ic n="plus" />
         Connect your network
       </button>
-      {open && <ImportPicker assistant title="Connect your network" lede="See who can introduce you." backLabel="Back to the company" onClose={() => setOpen(false)} />}
+      {open && <ImportPicker assistant title="Connect your network" lede="Merlin shows how to use your network to get connected to companies." backLabel="Back to the company" onClose={() => setOpen(false)} />}
     </>
   );
 }

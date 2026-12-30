@@ -17,6 +17,7 @@
  * in, which claims a seat Merlin already has instead of adding a second), the search of the seats
  * Merlin found at a client (onboard/FindSeats.tsx), and How verification works.
  */
+import { peopleOnce } from "@/lib/paths/tieWords";
 import { SlackConnect } from "../../ui/SlackConnect";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { NAME_HIDDEN, seatNameWho } from "@/lib/tableFields";
@@ -187,7 +188,7 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
   /* ----- rows ----- */
   const verN = list.filter((s) => verificationOf(s.e).ok).length;
   const earnedAll = list.reduce((n, s) => n + earnedAt(c.view.ledger, s.i.c.name).paid, 0);
-  const waysAll = new Set(list.flatMap((s) => s.e.people.map((p) => p.id))).size;
+  const waysAll = peopleOnce(list.map((s) => s.e.people));
   const gSum = guesses.length;
   const heads: { name: string; fill: string }[] = [
     { name: "Company", fill: `${plural(list.length, "seat")}${gSum ? `, ${plural(gSum, "guess", "guesses")}` : ""}` },

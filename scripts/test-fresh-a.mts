@@ -111,7 +111,7 @@ const fnFrom = (file: string, name: string, uses: Record<string, unknown> = {}) 
   eq("no first name", lockedEmailWords(null), "Unlock their email for 3 credits.");
   const ne = read("app/post/NoEmail.tsx");
   check("the note's no-email line says it when the email is locked", /\{locked \? heldEmailWords\(first\) : noEmailWords\(first\)\}/.test(ne) && /<ContactUnlock id=\{personId\} field="email"/.test(ne));
-  check("the note's To says it", /\$\{lockedEmailWords\(first\)\} Or copy the note\./.test(read("app/post/MoveNote.tsx")) && !/is on Merlin: unlock it for 1 credit/.test(read("app/post/MoveNote.tsx")));
+  check("the note's To says it", /const lockedTo = to\?\.name \?\? lockedEmailWords\(first\)/.test(read("app/post/MoveNote.tsx")) && !/is on Merlin: unlock it for 1 credit/.test(read("app/post/MoveNote.tsx")));
   const wi = read("app/post/company/sections/WayIn.tsx");
   check("the company's way in says it", /Their email is on Merlin\. The note is ready either way\./.test(wi) && !/Their email is on file/.test(wi));
 }

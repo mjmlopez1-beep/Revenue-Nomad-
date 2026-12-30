@@ -373,9 +373,9 @@ async function main() {
   const spotOn = renderToStaticMarkup(React.createElement(SA.SkinArtCtx.Provider, { value: true }, React.createElement(FR.Spot, { name: "noRoles" })));
   check("the Fractions kit's spots stay as they were", !spotOn.includes("u3-gart") && spotOn.includes("fx-spot"));
   const P3 = await import("../app/post/ui3/parts");
-  const wait = renderToStaticMarkup(React.createElement(P3.Wait, { line: "Drawing your way in" }));
+  const wait = renderToStaticMarkup(React.createElement(P3.Wait, { line: "Finding who you know" }));
   // Owner, 2026-12-11: a page waits in its own shape, in bones with a light sweep (app/post/bones.tsx). It was the garden drawing and a caption.
-  check("the loader: the page's shape in bones (aria-hidden), named for a screen reader as role=status, no drawing", /role="status"/.test(wait) && /aria-busy="true"/.test(wait) && /class="bn-shape[^"]*" aria-hidden="true"/.test(wait) && /class="bn-b/.test(wait) && /<span class="sr-only">Drawing your way in<\/span>/.test(wait) && !/u3-loader|<svg/.test(wait));
+  check("the loader: the page's shape in bones (aria-hidden), named for a screen reader as role=status, no drawing", /role="status"/.test(wait) && /aria-busy="true"/.test(wait) && /class="bn-shape[^"]*" aria-hidden="true"/.test(wait) && /class="bn-b/.test(wait) && /<span class="sr-only">Finding who you know<\/span>/.test(wait) && !/u3-loader|<svg/.test(wait));
   const lcss = read("app/post/bones.css");
   check("the sweep animates in CSS only, and stands still for reduced motion", /@keyframes bn-sweep/.test(lcss) && /prefers-reduced-motion: reduce\) \{\s*\.bn-b \{ animation: none; background-image: none; \}/.test(lcss) && !/setInterval|setTimeout/.test(read("app/post/ui3/parts.tsx")));
   const BL = await import("../app/post/ball");

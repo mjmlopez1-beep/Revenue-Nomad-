@@ -390,11 +390,11 @@ async function main() {
   const lark = anaInfos.find((i) => i.c.name === "Larkfield Robotics")!;
   const larkSeats = D.wayInSeatsOf(lark, fa.table.me!.function);
   const way = render(fa.table.me, React.createElement(D.YourWayIn, { i: lark, seats: larkSeats }));
-  check("with Google connected and seats on file, the heading is printed once, in one section", larkSeats.length === 2 && count(text(way), "Your way in") === 1 && count(way, "<h3") === 1 && count(way, "<section") === 1, text(way).slice(0, 300));
+  check("with Google connected and seats on file, the heading is printed once, in one section", larkSeats.length === 2 && count(text(way), "Who you know there") === 1 && count(way, "<h3") === 1 && count(way, "<section") === 1, text(way).slice(0, 300));
   check("the people the member knows come first, then the seats someone held", way.indexOf("Dana Whitfield") > 0 && way.indexOf("Dana Whitfield") < way.indexOf("tp-wayin-row") && count(way, 'class="tp-wayin-row"') === 2 && /from your calendar, contacts/.test(text(way)));
   const tall0 = anaInfos.find((i) => i.c.name === "Tallgrass Analytics")!;
   const wayNoSeats = render(fa.table.me, React.createElement(D.YourWayIn, { i: tall0, seats: D.wayInSeatsOf(tall0, "RevOps") }));
-  check("people known and no seat on file: still one heading", count(text(wayNoSeats), "Your way in") === 1 && /Marcus Bell/.test(wayNoSeats));
+  check("people known and no seat on file: still one heading", count(text(wayNoSeats), "Who you know there") === 1 && /Marcus Bell/.test(wayNoSeats));
   // The buyer on the record: a seat's hirer is a decision maker (counted at the company too), its unlock priced before the click.
   const hirer = (cells: Record<string, unknown>) => ({ id: "p_made_hirer", engagementId: lark.c.engagements[0].id, source: "Member added", cells: { relationship: { s: "value", v: "Hiring for the seat", ver: 0 }, ...cells } });
   const withSeatHirer = (cells: Record<string, unknown>) => {

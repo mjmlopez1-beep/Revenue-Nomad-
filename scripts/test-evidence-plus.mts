@@ -276,7 +276,7 @@ async function main() {
   check("Free: no closest case", !page({ canClose: false }).includes("data-co-proof"));
   check("no ready case fits: nothing is said", !page({ canClose: true }, { cases: [], seats: [] }).includes("data-co-proof"));
   const locked = page({ canClose: true }, { cases: [], seats: [] }, null);
-  check("a locked company is never named on the card", locked.includes("This company matches 2 of your 4 parts.") && !locked.includes("Halcyon"), locked.slice(0, 300));
+  check("a locked company is never named on the card", locked.includes("This company matches 2 of the 4 things you look for.") && !locked.includes("Halcyon"), locked.slice(0, 300));
   process.env.RN_SOON = "evidence";
   check("hidden while Evidence Bank is coming soon", soon.evidenceSoonNow() === true ? !page({ canClose: true }).includes("data-co-proof") : true);
   delete process.env.RN_SOON;

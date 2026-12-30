@@ -114,7 +114,7 @@ async function main() {
   {
     const d1 = read("app/post/ui3/Day1.tsx");
     check("Day 1's step and count come from the journey (stepOf), never typed in", !/DAY1_STEPS|STEP_N/.test(d1) && /const at = stepOf\(c\.start\.journey, "explore"\)/.test(d1) && /Day 1 · Step \{n\} of \{of\}/.test(d1));
-    check("step 3 never says Merlin is finding warm ways in while the page counts some", D.day1WarmHead(0, 4) === "You have ways into 4 companies that fit" && D.day1WarmHead(2, 4) === "You have ways into 2 companies that fit" && D.day1WarmHead(0, 0) === "Merlin is finding your ways in" && /day1WarmHead\(n, warmTotal\(warm\)\)/.test(d1));
+    check("step 3 never says Merlin is finding warm ways in while the page counts some", D.day1WarmHead(0, 4) === "Your connections lead to 4 companies" && D.day1WarmHead(2, 4) === "Your connections lead to 2 companies that fit you" && D.day1WarmHead(0, 0) === "Finding who you know" && /day1WarmHead\(n, warmTotal\(warm\)\)/.test(d1));
   }
 
   /* ---------- 1. the seven steps ---------- */
@@ -328,11 +328,11 @@ async function main() {
     const day1 = read("app/post/ui3/Day1.tsx");
     const ik = read("app/post/ui3/InviteKnown.tsx");
     check("the invite screen: N fractionals in your network, the green credit tag, Select all, N of M ticked, Invite N fractionals, Skip for now", /networkHead\(data\.total\)/.test(ik) && /INVITE_BONUS_TAG/.test(ik) && /Select all/.test(ik) && /tickedWords\(/.test(ik) && /inviteManyButton\(picked\.size\)/.test(ik) && /Skip for now/.test(ik) && /preTicked\(r\.people\)/.test(ik));
-    check("the words: 23 fractionals you know aren't on Merlin yet, Invite 20 fractionals, 20 of 23 ticked, the tag", D.networkHead(23) === "23 fractionals you know aren't on Merlin yet." && D.networkHead(1) === "1 fractional you know isn't on Merlin yet." && D.membersHead(2) === "2 fractionals you know are on Merlin." && D.membersHead(1) === "1 fractional you know is on Merlin." && D.inviteManyButton(20) === "Invite 20 fractionals" && D.tickedWords(20, 23) === "20 of 23 ticked" && D.INVITE_BONUS_TAG === "Invite 5 or more, earn 10 credits");
+    check("the words: 23 fractionals you know aren't on Merlin yet, Invite 20 fractionals, 20 of 23 ticked, the tag", D.networkHead(23) === "23 fractionals you know aren't on Merlin yet." && D.networkHead(1) === "1 fractional you know isn't on Merlin yet." && D.membersHead(2) === "2 fractionals you know are on Merlin." && D.membersHead(1) === "1 fractional you know is on Merlin." && D.inviteManyButton(20) === "Invite 20 fractionals" && D.tickedWords(20, 23) === "20 of 23 selected" && D.INVITE_BONUS_TAG === "Invite 5 or more, earn 10 credits");
     check("after the send: +10 credits and the balance now", /\+\{done\.bonus\} credits/.test(ik) && /creditsNowWords\(done\.credits\)/.test(ik) && D.creditsNowWords(35) === "You have 35 credits now.");
     check("no open How this works and no data-source lines on Day 1's screens", !/<HowThis/.test(day1) && !/<HowThis/.test(ik) && !/WARM_OPENS|data-warm-opens|Only you see|private to you/i.test(day1 + ik));
     check("no step card on the company page: the top card is the step", !/d1-step-l/.test(day1) && !/data-day1-card/.test(day1));
-    const btns = ["Move to pipeline", "Open email · 1 credit", "Draft a note", "Open your note", "Add who decides", "Send from Gmail", "I sent it", "Copy note", "Go to Home", "Build your pod", "Not now", "Explore", "See warm ways in"];
+    const btns = ["Move to pipeline", "Open email · 1 credit", "Draft a note", "Open your note", "Add who decides", "Send from Gmail", "I sent it", "Copy note", "Go to Home", "Build your pod", "Not now", "Explore", "See who you know"];
     check("every button 2 to 4 words (Explore is the mock's one word)", btns.every((b) => b === "Explore" || (b.replace(" · ", " ").split(/\s+/).length >= 2 && b.replace(" · ", " ").split(/\s+/).length <= 4)), btns);
     const words = [day1, ik, read("lib/day1.ts"), read("app/post/journey.ts")].join("\n");
     check("no em dashes", !/—/.test(words));

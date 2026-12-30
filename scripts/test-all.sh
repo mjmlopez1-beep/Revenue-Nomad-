@@ -657,6 +657,7 @@ run lix npx tsx scripts/test-linkedin-export.mts
 run paths3 npx tsx scripts/test-paths3.mts
 # Who really knows whom: evidence behind every way in, one path a person, "Is this your contact?", the catch-up with a fractional in their seat, and the answer's privacy.
 run ties npx tsx scripts/test-ties.mts
+run tiewords npx tsx scripts/test-tiewords.mts
 run tieaudit npx tsx scripts/test-tieaudit.mts
 run heldtie npx tsx scripts/test-heldtie.mts
 run audit-ties npx tsx scripts/audit-ties.mts --small

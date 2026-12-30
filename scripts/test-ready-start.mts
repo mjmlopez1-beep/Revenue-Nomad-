@@ -78,7 +78,7 @@ try {
   await btn(page, /Get alerts by email/).click();
   await says(page, /Good (morning|afternoon|evening)|Hello/);
   await page.waitForTimeout(4000);
-  const none = /No warm path yet/;
+  const none = /No intro yet/;
   const t = await textOf(page);
   if (process.env.SHOW) (console.log("HOME BEFORE\n" + t.slice(0, 2500)), await page.screenshot({ path: process.env.SHOW + "-one-a.png" }));
   check("Home before the file: a company with no warm path yet", none.test(t));
@@ -101,7 +101,7 @@ try {
   if (process.env.SHOW) (console.log("HOME AFTER\n" + after.slice(0, 3000)), await page.screenshot({ path: process.env.SHOW + "-one-c.png", fullPage: true }));
   check("09: back on Home, with no reload, no company says No warm path yet", !none.test(after));
 
-  check("09: a locked company says to open it to check, never that there is a way in or which one the file reaches", /Open it to check who you know there\./.test(after) && !/[Ww]ays in open with/.test(after));
+  check("09: a locked company says to open it to check, never that there is a way in or which one the file reaches", /See if you know anyone there/.test(after) && !/[Ww]ays in open with/.test(after));
 
   // Opened, the same company says what the file knows.
   const day = async () => (await fetch(`${srv.base}/api/table?home=1&tz=UTC`, { headers: { cookie: `rn_table=${await cookieOf(page)}` } }).then((r) => r.json())) as { picks: { co: { id: string; locked: boolean }; warm: boolean; conn?: true }[] };

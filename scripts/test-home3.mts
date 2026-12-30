@@ -101,8 +101,8 @@ try {
   const w = (x: object) => x as Any;
   check("a locked company never says who is known there", P.wayLine(undefined) === null && P.wayLine(w({ kind: "locked" })) === null && P.wayLine(w({ kind: "find", head: "x" })) === "You know nobody there yet.");
   check("no way in is said as that", P.isCold(w({ kind: "write", record: true, nodes: [{ role: "you" }, { role: "decides" }] })) && !P.isCold(w({ kind: "write", linked: true, record: true, nodes: [{ role: "you" }, { role: "decides" }] })));
-  check("how new the news is", P.ageLine("Signal this week") === "New this week." && P.ageLine("Signal 20 days ago") === "The news is from 20 days ago." && P.ageLine("anything else") === null);
-  check("the network's tile: one and many", P.netWords(1, 0)!.say === "1 fractional serves your buyers." && P.netWords(3, 0)!.say === "3 fractionals serve your buyers." && P.netWords(0, 1)!.say === "You have a way into 1 company." && P.netWords(0, 0) === null);
+  check("how new the news is", P.ageLine("New this week") === "New this week." && P.ageLine("Signal 20 days ago") === "The news is from 20 days ago." && P.ageLine("anything else") === null);
+  check("the network's tile: one and many", P.netWords(1, 0)!.say === "1 fractional serves your buyers." && P.netWords(3, 0)!.say === "3 fractionals serve your buyers." && P.netWords(0, 1)!.say === "Your connections lead to 1 company." && P.netWords(0, 0) === null);
   check("Home says Crystal Ball's own number", P.newWords(0) === "No new companies today." && P.newWords(1) === "1 company is new this week." && P.newWords(4) === "4 companies are new this week.");
   check("the ask is never what the lead's own button does", P.skipOf(lead).join() === "pipeline,draft,sent" && P.skipOf({ is: "none" }).join() === "pipeline");
 

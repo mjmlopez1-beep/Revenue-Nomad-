@@ -98,7 +98,7 @@ async function main() {
   const card = (h: Home, id: string) => h.cards.find((c) => c.co.id === pub(id));
   check("companies to go after now: a fit, a need and a way in, and the count is all of them", jo.lead === "now" && jo.now === jo.cards.length && jo.cards.every((c) => c.co.zone === "go" && c.co.need && c.way), jo.cards.map((c) => c.co.name));
   check("a company that does not fit is nowhere", ![...jo.cards, ...(await list("jo", "keep")).cards, ...(await list("jo", "find")).cards].some((c) => c.co.name === "Offbeat Farm"));
-  check("the headline and the merged count", K.homeHead(jo) === `${jo.now} companies to go after now.` && jo.loose && K.knownLine(jo) === `Picked from your ${jo.known} contacts and connections.`, [K.homeHead(jo), K.knownLine(jo)]);
+  check("the headline and the merged count", K.homeHead(jo) === `${jo.now} companies to go after now.` && jo.loose && K.knownLine(jo) === `From your ${jo.known} contacts and connections.`, [K.homeHead(jo), K.knownLine(jo)]);
   check("the need reads as what is new there", K.factOf(card(jo, X.CO.halcyon)!.co) === "Halcyon Freight is hiring a fractional VP Sales.");
   check("Dana, connected and there now, leads Halcyon", card(jo, X.CO.halcyon)?.way?.who.first === "Dana" && card(jo, X.CO.halcyon)?.way?.who.rel === "connected");
   check("the member knows who decides at Juniper: writing to them comes first", card(jo, X.CO.juniper)?.way?.decides === true && card(jo, X.CO.juniper)?.way?.who.first === "Uma");
@@ -205,7 +205,7 @@ async function main() {
   // One number: the sidebar's is the page's headline.
   for (const k of ["jo", "li", "go", "free"]) check(`${k}: the sidebar says the page's number`, (await W.w2Now(X.TOK(k))) === (await home(k)).now);
   const findRow = jo.rows.find((r) => r.k === "find");
-  if (findRow) check("no way in yet: 'hiring' only when every one of them is", (findRow.line === "Hiring, but you know nobody") === (await list("jo", "find")).cards.every((c) => /hiring/.test(c.co.need ?? "")), [findRow, (await list("jo", "find")).cards.map((c) => c.co)]);
+  if (findRow) check("no way in yet: 'hiring' only when every one of them is", (findRow.line === "They're hiring") === (await list("jo", "find")).cards.every((c) => /hiring/.test(c.co.need ?? "")), [findRow, (await list("jo", "find")).cards.map((c) => c.co)]);
   // Each person once, however many of the member's sources hold them; one avatar key each, on every screen.
   const seen = new Map<string, Set<string>>();
   const see = (w: { name: string; member: string | null } | undefined) => w && seen.set(w.name, (seen.get(w.name) ?? new Set()).add(w.member ?? "name"));
@@ -224,7 +224,7 @@ async function main() {
   const out = await home("out");
   check("Google signed out: said, and what it had still shows", out.has.signedOut && !out.has.google && out.now > 0);
   const none = await home("none");
-  check("nothing connected: how many fit, who already knows some, and no made-up number", none.lead === "none" && none.known === 0 && none.now === 0 && none.fits > 0 && none.meet.length > 0 && K.homeHead(none) === `${none.fits} companies fit you. See who can get you in.` && K.knownLine(none) === null, none);
+  check("nothing connected: how many fit, who already knows some, and no made-up number", none.lead === "none" && none.known === 0 && none.now === 0 && none.fits > 0 && none.meet.length > 0 && K.homeHead(none) === `${none.fits} companies fit you. See who can introduce you.` && K.knownLine(none) === null, none);
 
   /* ---------- people ---------- */
   console.log("\nPeople");

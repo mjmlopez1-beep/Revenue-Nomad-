@@ -11,7 +11,7 @@
  *   evidence          Evidence Bank's own save (Close)
  * Nothing here names a locked company, a person, or anyone from the member's Google account.
  */
-import { peopleThere } from "../paths/tieWords";
+import { peopleThere, routePeople } from "../paths/tieWords";
 import { decidesFor, sizeOnFile } from "../decidesTitle";
 import { randomBytes } from "node:crypto";
 import { ownerRules } from "../ownerFirst";
@@ -177,10 +177,8 @@ export async function stepWay(seed: Seed, s: State, m: Member, companyId: string
   if (!routes.length) return { ok: true, people: 0, note: direct ? "You don't know anyone there yet. You can write to the person who decides." : "You don't know anyone there yet." };
   const best = routes[0].view;
   // People, each once: two routes through one person are one person.
-  const who = new Map<string, boolean>();
-  for (const { view: v } of routes) who.set(v.nodes[1].label, !!who.get(v.nodes[1].label) || !v.links[0]?.none);
-  const people = who.size;
-  return { ok: true, people, note: `${peopleThere({ n: people, touch: [...who.values()].filter(Boolean).length })}. Best one: ${best.kind.charAt(0).toLowerCase()}${best.kind.slice(1)}, ${best.way.toLowerCase()}.` };
+  const who = routePeople(routes.map((r) => r.view));
+  return { ok: true, people: who.n, note: `${peopleThere(who)}. Best one: ${best.kind.charAt(0).toLowerCase()}${best.kind.slice(1)}, ${best.way.toLowerCase()}.` };
 }
 
 /** The route Warm Paths offers when nobody stands between: a cold note from the member. */

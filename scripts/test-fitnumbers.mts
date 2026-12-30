@@ -110,7 +110,7 @@ async function main() {
   // Changed (the daily loop, owner Dec 21, 2026): Home's number tiles are gone; the surfaces that count companies hiring keep the one wording, and Home has no count of its own.
   check("Companies and onboarding use the one wording (hiringLine), Home adds none", !/hiring now in|hiringOf\(/.test(src("app/post/ui3/HomeLoop.tsx") + src("lib/dayTypes.ts")) && /hiringLine\(/.test(src("app/post/ui3/Targets.tsx")) && /hiringLine\(/.test(src("app/onboard/audit.ts")));
   check("onboarding reads Home's function (hiringOf), never a second rule", /hiringOf\(/.test(src("app/onboard/setupModel.ts")));
-  check("Home's warm path chip says what it is", /Warm path/.test(src("app/post/ui3/HomeLoop.tsx")) && /No warm path yet/.test(src("lib/dayTypes.ts")));
+  check("Home's warm path chip says what it is", /Warm path/.test(src("app/post/ui3/HomeLoop.tsx")) && /No intro yet/.test(src("lib/dayTypes.ts")));
 
   console.log("\n3. Crystal Ball: the badge and the trial card count only what is new this week");
   const today = "2026-12-12";

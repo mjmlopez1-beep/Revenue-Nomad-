@@ -164,7 +164,7 @@ async function main() {
   check("the pages (Home, the nav, My Network) read knownCount: the same number", UM.knownCount(kv) === people!.known);
   check("the list and the count agree: people listed plus those at locked companies", kv.people.filter((p) => !p.away).length + (kv.lockedPeople ?? 0) === people!.known, { listed: kv.people.length, locked: kv.lockedPeople, count: people });
   check("the connector says the same number", (acc.counts?.people_you_know as string) === R.knownLine(people!.known), acc.counts);
-  check("the file's rows are a different figure, labelled apart: N LinkedIn connections, M at companies on Merlin", pv.linkedin?.rows === 7 && pv.linkedin.matched === people!.bySource.linkedin && R.fileLine("linkedin", 7, pv.linkedin.matched) === `7 LinkedIn connections, ${n(pv.linkedin.matched)} at companies on Merlin`, pv.linkedin);
+  check("the file's rows are a different figure, labelled apart: N LinkedIn connections, M at companies on Merlin", pv.linkedin?.rows === 7 && pv.linkedin.matched === people!.bySource.linkedin && R.fileLine("linkedin", 7, pv.linkedin.matched) === `7 connections. ${n(pv.linkedin.matched)} ${pv.linkedin.matched === 1 ? "works" : "work"} at companies on Merlin`, pv.linkedin);
   check("the connector labels the file the same way", JSON.stringify(acc.counts?.from_your_files ?? []).includes(R.fileLine("linkedin", 7, people!.bySource.linkedin)), acc.counts);
   check("never two words for one count: rows at no company on Merlin are not people you know", people!.known < 7 + 2 && people!.bySource.linkedin <= 5, people);
   const pp = readFileSync(path.join(import.meta.dirname, "../app/post/people/People.tsx"), "utf8");

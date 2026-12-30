@@ -169,7 +169,7 @@ try {
     for (const k of X.VIEWERS) {
       const p = await open(main, k, w);
       await ready(p);
-      check(`${names[k]}: its headline`, (k === "none" ? /companies fit you\. See who can get you in\.$/ : /compan(y|ies) to go after now\.$/).test(await h1(p)), await h1(p));
+      check(`${names[k]}: its headline`, (k === "none" ? /companies fit you\. See who can introduce you\.$/ : /compan(y|ies) to go after now\.$/).test(await h1(p)), await h1(p));
       const asks = await p.locator("[data-w2-src]").evaluateAll((els) => els.map((e) => e.getAttribute("data-w2-src")));
       check(`${names[k]}: at most one ask for a source, the right one`, asks.length === (src[k] ? 1 : 0) && (asks[0] ?? null) === src[k], asks);
       if (k === "out") check("signed out: the ask is above the answers", await p.evaluate(() => !!(document.querySelector("[data-w2-src]")!.compareDocumentPosition(document.querySelector(".w2-cards")!) & 4)));

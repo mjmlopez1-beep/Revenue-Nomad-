@@ -130,7 +130,7 @@ check("a signal with no event day ages from the day Merlin first saw it", why(ba
 const locked = opportunity(base({ name: null, engs: [role("2026-12-01")], leads: undefined }));
 const lockedText = JSON.stringify(locked);
 check("a locked company is never named", !lockedText.includes("Northwind"));
-check('a locked company reads "This company" where a sentence opens with it', locked.next.head === "No warm path into this company yet." && locked.likely.every((f) => f.text.startsWith("This company")), [locked.next, locked.likely]);
+check('a locked company reads "This company" where a sentence opens with it', locked.next.head === "No intro to this company yet." && locked.likely.every((f) => f.text.startsWith("This company")), [locked.next, locked.likely]);
 
 /* ---------- skip advice ---------- */
 const LEADS = (o: Record<string, unknown> = {}) => ({ checkedAt: "2026-12-01T00:00:00Z", readAt: "2026-12-01T00:00:00Z", teamAt: "2026-12-01T00:00:00Z", fns: [{ fn: "Sales", level: "VP", kind: "full-time", how: "team page", since: "2026-11", ...o }] });

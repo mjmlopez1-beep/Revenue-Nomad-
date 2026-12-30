@@ -53,3 +53,16 @@ export const personAt = (first: string, at: string | null, touch: boolean): stri
 export const YOUR_CONNECTIONS = "Your connections";
 /** The same over a list: "Companies where you have connections". */
 export const WITH_CONNECTIONS = "Companies where you have connections";
+/** The people on several lists, each once: one person on file at two of a member's past clients is one person. */
+export const peopleOnce = (lists: readonly (readonly { id: string }[])[]): number => new Set(lists.flatMap((xs) => xs.map((x) => x.id))).size;
+/** Everyone a set of routes starts with, each person once: two routes through Noor are one person. Someone not named is counted by their route. */
+export function routePeople(routes: readonly { id: string; nodes: readonly { label: string; locked?: boolean }[]; links: readonly { none?: boolean }[] }[]): TieCount {
+  const who = new Map<string, boolean>();
+  for (const r of routes) {
+    const a = r.nodes[1];
+    if (!a) continue;
+    const k = a.locked ? r.id : a.label;
+    who.set(k, !!who.get(k) || !r.links[0]?.none);
+  }
+  return { n: who.size, touch: [...who.values()].filter(Boolean).length };
+}

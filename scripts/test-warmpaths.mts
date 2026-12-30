@@ -170,7 +170,7 @@ async function main() {
     check("and the same layers in each", [tile!.counts, counts, warm, layers].every((c) => c?.known === map!.counts.known && c?.linked === map!.counts.linked && c?.sight === map!.counts.sight && c?.held === map!.counts.held));
     check("the layers add up to the number", map!.counts.known + map!.counts.linked + map!.counts.sight + map!.counts.held === n, map!.counts);
     const line = C.mapWeekWords({ ...counts, newWeek: Math.max(1, counts.newWeek) });
-    check("the weekly email's line says that number, and the layers", !!line && line.line.includes(`${n} ${n === 1 ? "way" : "ways"} in`) && line.line.includes(C.layerLine(counts)!), line);
+    check("the weekly email's line says that number, and the layers", !!line && line.line.includes(`lead to ${n} ${n === 1 ? "company" : "companies"}`) && line.line.includes(C.layerLine(counts)!), line);
     check("Home's tile says the layers", tile!.words.layers === C.layerLine(map!.counts) && !!tile!.words.layers);
     check("the sidebar's Warm Paths count is the map's number (rel21)", LT.warmPathsTotal(view && "warm" in view ? view : null) === n && LT.warmPathsTotal(null) === null && LT.warmPathsTotal({}) === null, { map: n, nav: LT.warmPathsTotal(view && "warm" in view ? view : null) });
     const tb = read("lib/table.ts");
@@ -209,7 +209,7 @@ async function main() {
     const rung = await G.mapBells(now());
     const bell = await bells("mem_ann");
     check("the bell: one, and it says the path is stronger now", rung >= 1 && bell.length === 1 && /stronger now/.test(bell[0].line ?? "") && !/new warm path/.test(bell[0].line ?? ""), bell);
-    check("the bell's words", C.mapBellLine("Quin L.", 3, 1, true, 2) === "Quin L. joined Merlin. 1 new way in opened for you. 2 of your ways in are stronger now. 1 is on your target list." && C.mapBellLine("Ann M.", 1, 0, false, 1) === "Ann M. added a seat. 1 of your ways in is stronger now.");
+    check("the bell's words", C.mapBellLine("Quin L.", 3, 1, true, 2) === "Quin L. joined Merlin. You can reach 1 more company through Quin. 1 is on your target list." && C.mapBellLine("Ann M.", 1, 0, false, 1) === "Ann M. added a seat.");
   }
 
   /* ---------- 4. layer 3 ---------- */
@@ -415,10 +415,10 @@ async function main() {
     const src = { google: false, linkedin: 5, csv: null };
     const t = { paths: 42, known: 20, linked: 10, sight: 7, held: 5 };
     const line = M.warmSourceLine(src, { fit: 12, locked: 3, total: t }).line;
-    check("the page's line leads with the layered total, not the fit-filtered count", line.startsWith("42 companies have a way in") && !/\b12\b/.test(line), line);
-    check("the part still locked is said as part of that total", /5 of them wait until you open them\./.test(line), line);
-    check("one company, one locked: singular words", /^1 company has a way in.* It waits until you open it\./.test(M.warmSourceLine(src, { fit: 0, total: { paths: 1, known: 0, linked: 0, sight: 0, held: 1 } }).line));
-    check("no total yet: the old line stands", M.warmSourceLine(src, { fit: 12 }).line.startsWith("12 companies that fit you have a way in"));
+    check("the page's line leads with the layered total, not the fit-filtered count", line.startsWith("Your connections lead to 42 companies") && !/\b12\b/.test(line), line);
+    check("the part still locked is said as part of that total", /5 of them are locked\./.test(line), line);
+    check("one company, one locked: singular words", /^Your connections lead to 1 company.* It's locked\./.test(M.warmSourceLine(src, { fit: 0, total: { paths: 1, known: 0, linked: 0, sight: 0, held: 1 } }).line));
+    check("no total yet: the old line stands", M.warmSourceLine(src, { fit: 12 }).line.startsWith("Your connections lead to 12 companies that fit you"));
     const page = read("app/post/ui3/Warm.tsx");
     // My Network is part of Warm Paths (owner, 2026-12-11): the network strip at the top says the number (Network.tsx NetStrip).
     const home = read("app/post/ui3/Network.tsx");

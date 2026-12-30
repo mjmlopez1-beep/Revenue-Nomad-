@@ -368,7 +368,7 @@ async function main() {
     const im = await import("../app/post/ui3/importModel");
     check("P2.3 the picker's three: Google, LinkedIn file, Contacts file", im.IMPORT_SOURCES.map((x) => x.name).join(",") === "Google,LinkedIn file,Contacts file");
     const st = { googleOn: true, googleReady: true, googleConnected: false, li: { rows: 3, matched: 2 }, csv: null };
-    check("P2.3 each row says what it holds now", im.importStatus("linkedin", st) === "3 LinkedIn connections, 2 at companies on Merlin" && im.importStatus("csv", st) === "Any list with a name and a company, like a Google Contacts CSV" && im.importStatus("google", st) === "Contacts and calendar, read-only" && im.importStatus("google", { ...st, googleConnected: true }) === "Connected" && im.importStatus("google", { ...st, googleOn: false }) === "Not on for Merlin yet");
+    check("P2.3 each row says what it holds now", im.importStatus("linkedin", st) === "3 connections. 2 work at companies on Merlin" && im.importStatus("csv", st) === "A spreadsheet with names and companies" && im.importStatus("google", st) === "Contacts and calendar, read-only" && im.importStatus("google", { ...st, googleConnected: true }) === "Connected" && im.importStatus("google", { ...st, googleOn: false }) === "Not on for Merlin yet");
     const nw = read("app/post/ui3/Network.tsx");
     const ip = read("app/post/ui3/ImportPicker.tsx");
     // Owner audit 2026-12-03: the empty list with no filter on has its own Import contacts too (three in all), each the picker.

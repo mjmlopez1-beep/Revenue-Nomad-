@@ -64,7 +64,7 @@ export function ImportPicker({ onClose, title = "Connect your network", lede, as
         </div>
         {!pick ? (
           <>
-            <p className="m-sub">{lede ?? "See who can introduce you."}</p>
+            <p className="m-sub">{lede ?? "Merlin shows how to use your network to get connected to companies."}</p>
             {!c.me.openAll && !c.me.proOpens && (
               <p className="m-sub" data-warm-opens>
                 {WARM_OPENS.line}

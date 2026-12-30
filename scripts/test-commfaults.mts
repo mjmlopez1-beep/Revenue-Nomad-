@@ -59,7 +59,7 @@ function words() {
   check("By kind: a kind with none is not listed", ks.length > 0 && ks.every((k) => (none as Record<string, number>)[k] > 0), ks);
   check("By kind: the kind picked now stays, even at none", kindsShown(none, "q" as never).some((f) => f.key === "q"));
 
-  check("way in: the reader is you, never a pod-mate", wayInSay([{ mate: "me" }], "me") === "You have a way in" && wayInSay([{ mate: "a" }], "me") === "1 pod-mate has a way in" && wayInSay([{ mate: "me" }, { mate: "a" }, { mate: "b" }], "me") === "You and 2 pod-mates have a way in");
+  check("way in: the reader is you, never a pod-mate", wayInSay([{ mate: "me" }], "me") === "You're connected" && wayInSay([{ mate: "a" }], "me") === "1 pod-mate is connected" && wayInSay([{ mate: "me" }, { mate: "a" }, { mate: "b" }], "me") === "You and 2 pod-mates are connected");
   check("a pod's size, said one way", podCountSay({ size: 1, room: 5, max: 8 }) === "1 member, 2 invited, 5 spots left" && podCountSay({ size: 8, room: 0, max: 8 }) === "8 members, full");
   const now = Date.now();
   check("a link is about to end three days before it does", linkEndsSoon(new Date(now + 2 * DAY).toISOString(), now) && !linkEndsSoon(new Date(now + 6 * DAY).toISOString(), now) && !linkEndsSoon(null, now));
@@ -149,7 +149,7 @@ async function pages() {
     await w.go(`?p=pods&pod=${POD.solo}&pv=companies`, "main li");
     {
       const t = await w.p.locator("main").innerText();
-      check("companies: the reader's own way in says you", /You have a way in/.test(t) && !/1 pod-mate has a way in/.test(t), t.slice(0, 600));
+      check("companies: the reader's own way in says you", /You're connected/.test(t) && !/1 pod-mate is connected/.test(t), t.slice(0, 600));
     }
     await w.p.goto(`${BASE}/?p=pods&pod=${POD.four}&pv=board`, { waitUntil: "load" });
     await w.p.locator(".pd-col").first().waitFor();

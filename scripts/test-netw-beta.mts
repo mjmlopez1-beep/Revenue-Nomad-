@@ -9,7 +9,7 @@
  *      (.m-scrim): only the phone's More menu rises from the bottom.
  *   2. Warm Paths says where its paths come from and what to connect for more (importModel.ts warmSourceLine), offers
  *      "See all N warm paths", lists every company in its picker, and reads its list again when the member comes back.
- *   3. Every way in: the trial's open button reads "Open free", the plan shows beside it ("Trial: 38 opens left today"),
+ *   3. Every way in: the trial's open button reads "Open free", the plan shows beside it ("You can unlock 38 more companies today."),
  *      and the side panel's buttons wrap inside it.
  *   4. Who to write to follows the member's function (lib/decidesTitle.ts pickDecider): a Marketing fractional at a
  *      large company gets the CMO, never the CTO; the CEO comes first only at a small company.
@@ -55,18 +55,18 @@ const eq = (name: string, got: unknown, want: unknown) => check(name, JSON.strin
   eq(
     "Google and a LinkedIn file, with fellows: says so and asks for the contacts file",
     M.warmSourceLine({ google: true, linkedin: 120, csv: null }, { fit: 12, fellows: true }).line,
-    "12 companies that fit you have a way in, from your Google contacts and calendar, your LinkedIn file and fellow fractionals on Merlin. Add a contacts file for more.",
+    "Your connections lead to 12 companies that fit you, from your Google contacts and calendar, your LinkedIn file and fellow fractionals on Merlin. Add a contacts file for more.",
   );
-  eq("nothing connected: what to connect", M.warmSourceLine({ google: false, linkedin: null, csv: null }, { fit: 0 }).line, "No ways in yet. Connect Google, your LinkedIn file or a contacts file to find them.");
+  eq("nothing connected: what to connect", M.warmSourceLine({ google: false, linkedin: null, csv: null }, { fit: 0 }).line, "No matches yet. Connect Google, your LinkedIn file or a contacts file to find them.");
   eq(
     "a contacts file at companies not opened yet: says so, and where the rest are",
     M.warmSourceLine({ google: false, linkedin: null, csv: 48 }, { fit: 0, locked: 24 }).line,
-    "Your contacts and connections open a way into 24 companies you haven't opened yet, from your contacts file. Connect Google and add your LinkedIn file for more.",
+    "Your connections lead to 24 locked companies, from your contacts file. Connect Google and add your LinkedIn file for more.",
   );
   eq(
     "fit and locked together, and My Network for the rest",
     M.warmSourceLine({ google: false, linkedin: 5, csv: null }, { fit: 2, locked: 1, knownCos: 24 }).line,
-    "2 companies that fit you have a way in, and 1 more waits until you open it, from your LinkedIn file. Connect Google and add a contacts file for more. You have contacts or connections at 24 companies in all.",
+    "Your connections lead to 2 companies that fit you, and 1 more is locked, from your LinkedIn file. Connect Google and add a contacts file for more. You have contacts or connections at 24 companies in all.",
   );
   eq("every source on: nothing more to ask", M.warmSourceLine({ google: true, linkedin: 3, csv: 4 }, { fit: 1 }).missing, []);
   for (const x of [M.warmSourceLine({ google: true, linkedin: 1, csv: null }, { fit: 2, fellows: true }).line, M.warmSourceLine({ google: false, linkedin: null, csv: null }, { fit: 0 }).line])
@@ -89,12 +89,12 @@ const eq = (name: string, got: unknown, want: unknown) => check(name, JSON.strin
 {
   const D = await import("../app/post/display");
   const base = { credits: 7, freeCompany: false, unlocksLeft: 25 } as const;
-  eq("trial with opens left", D.planStateWords({ ...base, proOpens: { left: 38, of: 40 } }), "Trial: 38 opens left today");
-  eq("trial with one open left", D.planStateWords({ ...base, proOpens: { left: 1, of: 40 } }), "Trial: 1 open left today");
-  eq("trial used up today", D.planStateWords({ ...base, proOpens: { left: 0, of: 40 } }), "Trial: today's 40 opens are used. More open tomorrow.");
+  eq("trial with opens left", D.planStateWords({ ...base, proOpens: { left: 38, of: 40 } }), "You can unlock 38 more companies today.");
+  eq("trial with one open left", D.planStateWords({ ...base, proOpens: { left: 1, of: 40 } }), "You can unlock 1 more company today.");
+  eq("trial used up today", D.planStateWords({ ...base, proOpens: { left: 0, of: 40 } }), "You've unlocked 40 companies today. You get 40 more tomorrow.");
   eq("Pro", D.planStateWords({ ...base, openAll: true }), "Pro: every company is open");
-  eq("Free with credits", D.planStateWords(base), "Free plan: a company opens for 3 credits. You have 7 credits.");
-  eq("Free with the free company of the day", D.planStateWords({ ...base, freeCompany: true }), "Free plan: 1 company opens free today. You have 7 credits.");
+  eq("Free with credits", D.planStateWords(base), "");
+  eq("Free with the free company of the day", D.planStateWords({ ...base, freeCompany: true }), "");
   eq("the short open button", D.OPEN_FREE_SHORT, "Open free");
   const un = read("app/post/company/sections/Unlock.tsx");
   check("the short button says Open free in the trial", /short && ui\.me\.proOpens \? OPEN_FREE_SHORT : unlockFreeWords\(ui\.me\)/.test(un));

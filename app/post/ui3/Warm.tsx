@@ -808,7 +808,7 @@ export function AskSheet({ route, company, companyId, onClose, onSent }: { route
                   Mark as sent
                 </button>
                 <PlanNoteSkip />
-                <p className="m-small">Nothing goes out until you press Send in your own mail.</p>
+                <p className="m-small">Nothing is sent until you send it.</p>
               </OtherWays>
             </div>
           </>
@@ -832,7 +832,7 @@ export function AskSheet({ route, company, companyId, onClose, onSent }: { route
               </button>
             </div>
             <p className="m-small" style={{ marginTop: 12 }}>
-              Nothing goes out until you press Send in your own mail.
+              Nothing is sent until you send it.
             </p>
           </>
         ) : (

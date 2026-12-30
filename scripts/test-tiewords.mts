@@ -2,6 +2,7 @@
  * The words for how many companies and people a member can reach (lib/paths/tieWords.ts), and that every total counts a
  * person once: run with npx tsx scripts/test-tiewords.mts
  */
+import { readFileSync } from "node:fs";
 import * as W from "../lib/paths/tieWords.ts";
 import { buildMap, type MapCoIn } from "../lib/growCore.ts";
 import { warmWords } from "../app/post/hiring/hireList.ts";
@@ -37,6 +38,15 @@ const one = (c: MapCoIn) => buildMap([], [c], new Set(), 0, Date.parse("2026-12-
 eq("a fractional who opens it and can reach someone there is one person", one(co({ know: 0 })).ways, 2);
 eq("a contact who is also that fractional is one person (people, from the server)", one(co({ people: 2 })).ways, 2);
 eq("locked: the count alone", one(co({ name: null, via: [], viaN: 1, sight: [], know: 0, people: 1 })).ways, 1);
+
+eq("one person on file at two past clients is one person", W.peopleOnce([[{ id: "p1" }, { id: "p2" }], [{ id: "p2" }], []]), 2);
+const route = (id: string, label: string, none = false, locked = false) => ({ id, nodes: [{ label: "You" }, { label, locked }, { label: "Dana" }], links: [{ none }] });
+eq("two routes through Noor are one person, in touch when either says so", W.routePeople([route("a", "Noor", true), route("b", "Noor"), route("c", "Tom", true)]), { n: 2, touch: 1 });
+eq("people not named are never merged into one", W.routePeople([route("a", "Their fractional CMO", false, true), route("b", "Their fractional CMO", false, true)]).n, 2);
+
+console.log("3. No page keeps a pod's or a map's number that counts one person twice");
+const pods = readFileSync(new URL("../app/post/pods/PodsPage.tsx", import.meta.url), "utf8");
+check("a pod's page says companies, never a sum of people two pod-mates share", !/map\.(alone|together)\.ways/.test(pods));
 
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

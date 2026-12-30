@@ -460,7 +460,7 @@ async function main() {
   check("ways in off (RN_PATHS=off): nothing", JSON.stringify(await P.pathsView(ANA)) === JSON.stringify({ on: false }) && JSON.stringify(await P.pathsLine(await member("mem_ana"), pub("c_acme"))) === "{}");
   check("and no import", (await P.importConnections(ANA, CSV).then(() => "ok", (e: Error) => e.message)) !== "ok");
   delete process.env.RN_PATHS;
-  check("the words of the chip", types.waysWords(2) === "2 ways in through people you know" && types.waysWords(1) === "1 way in through people you know");
+  check("the words of the chip", types.waysWords(2) === "2 people to ask" && types.waysWords(1) === "1 person to ask");
 }
 
 try {
