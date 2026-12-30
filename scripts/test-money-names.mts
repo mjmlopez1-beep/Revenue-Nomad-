@@ -345,8 +345,9 @@ for (const w of [1440, 390])
     await b.scrollIntoViewIfNeeded();
     await b.click();
     await p.waitForSelector("[role=dialog] textarea", { timeout: 15_000 });
-    const text = await p.locator("[role=dialog] textarea").first().inputValue();
-    check(`${w}: Write a check-in opens the draft`, text.length > 30, text);
+    // The subject is one too: the note is the longest.
+    const text = (await p.locator("[role=dialog] textarea").evaluateAll((l: HTMLTextAreaElement[]) => l.map((e) => e.value).sort((a, b) => b.length - a.length)))[0] ?? "";
+    check(`${w}: Write a check-in opens the draft`, /\n/.test(text) && text.length > 60, text);
     check(`${w}: ...and it fits`, (await wide(p)) <= 0);
     await shot(p, `check-in-${w}`);
     await p.context().close();
