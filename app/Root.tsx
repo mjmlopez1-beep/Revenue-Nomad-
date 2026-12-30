@@ -991,7 +991,9 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
   useEffect(() => {
     if (obResumed.current || !view?.me) return;
     obResumed.current = true;
-    if (view.me.onboarded && (view.me.ui2 ?? view.ui2) && (Number(window.history.state?.ob) === 6 || (!PLACE_KEYS.some((k) => new URLSearchParams(window.location.search).has(k)) && keptLast(view.me)))) setObHold(true);
+    if (view.me.onboarded && (view.me.ui2 ?? view.ui2) && Number(window.history.state?.ob) === 6) setObHold(true);
+    // The shorter set-up's last screen, closed with its tab: back to it from Home's own address, never over a link they followed.
+    else if (!PLACE_KEYS.some((k) => new URLSearchParams(window.location.search).has(k)) && keptLast(view.me)) setObHold(true);
   }, [view]);
   const holdOnboarding = useCallback(() => setObHold(true), []);
   /**
