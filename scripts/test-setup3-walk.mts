@@ -253,9 +253,10 @@ for (const w of WIDTHS) {
     await t.shot("b6-none");
     check(`${w} nothing fits: a new choice, or Home`, (await t.page.getByRole("button", { name: "Change who you sell to" }).isVisible()) && (await t.page.getByRole("button", { name: "Go to Home" }).isVisible()));
     await t.page.unroute(at3);
-    await t.page.route(at3, (r) => r.abort());
+    // No connection: the page goes on asking for 45 seconds first (app/ui/netGuard.ts AWAY_MS). On the phone for real, elsewhere Merlin's own error.
+    await t.page.route(at3, (r) => (w === 390 ? r.abort() : r.fulfill({ status: 500, json: { error: "That didn't load." } })));
     await t.page.reload({ waitUntil: "domcontentloaded" });
-    await t.page.getByRole("button", { name: "Try again" }).waitFor();
+    await t.page.getByRole("button", { name: "Try again" }).waitFor({ timeout: 75_000 });
     check(`${w} not reached: Try again, or Home`, await t.page.getByRole("button", { name: "Go to Home" }).isVisible());
     await t.page.unroute(at3);
     await t.tap("Try again");
@@ -269,10 +270,10 @@ for (const w of WIDTHS) {
     const t = await open("DROP");
     await toThree(t);
     const was = (await me("DROP")).credits;
-    const stop = (r: any) => (r.request().method() === "POST" ? r.abort() : r.continue());
+    const stop = (r: any) => (r.request().method() === "POST" ? (w === 390 ? r.abort() : r.fulfill({ status: 500, json: { error: "That didn't save. Try again." } })) : r.continue());
     await t.page.route(/\/api\/table/, stop);
     await t.page.getByRole("button", { name: /^Unlock company/ }).click();
-    await t.page.locator(".s3 .as-warn").waitFor();
+    await t.page.locator(".s3 .as-warn").waitFor({ timeout: 75_000 });
     await t.shot("b5-failed");
     check(`${w} failed: the button is still there, and so is a way on`, (await t.page.getByRole("button", { name: /^Unlock company/ }).isEnabled()) && (await t.page.getByRole("button", { name: "Go to Home" }).isVisible()));
     check(`${w} failed: nothing was charged`, (await me("DROP")).credits === was);

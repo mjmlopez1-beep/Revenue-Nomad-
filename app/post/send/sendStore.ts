@@ -81,8 +81,9 @@ export async function answerSend(id: string, went: boolean): Promise<{ ok: true;
   const r = await post<{ message: string }>({ op: "answer", id, went });
   return r.ok ? { ok: true, message: r.j.message } : r;
 }
-export async function dismissSend(id: string) {
-  await post({ op: "dismiss", id });
+export async function dismissSend(id: string): Promise<{ error?: string }> {
+  const r = await post({ op: "dismiss", id });
+  return r.ok ? {} : { error: r.error };
 }
 /** Stop Merlin sending from this Gmail. Calendar and Contacts stay connected (lib/send stopSending). */
 export async function stopSending(): Promise<{ ok: true; message: string } | { ok: false; error: string }> {

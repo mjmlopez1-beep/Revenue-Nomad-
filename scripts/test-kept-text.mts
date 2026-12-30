@@ -9,6 +9,7 @@
  *   npx tsx scripts/kept-writes.mts list            every place, ready to paste
  */
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { join } from "node:path";
 import { allWrites, writesIn } from "./kept-writes.mts";
 import { FORM_115 } from "../lib/policy/uses";
@@ -154,6 +155,39 @@ check("Sign out: set-up answers and proposal edits go, and the page on its way o
 check("a message draft waits for its own member, under their name", !!local.getItem("rn-msg-drafts:m1"));
 check("every other open tab lets go of them too, before it leaves", /if \(read\(NOW\) === OUT\) forgetTyped\(\);/.test(readFileSync(join(import.meta.dirname, "../app/ui/whoseTab.ts"), "utf8")) && local.getItem("tp_tab") === "-");
 
+/* A tab the browser put away hears nothing: its own storage says whose it is. Each `loaded` is the page loaded anew in that tab. */
+const req = createRequire(import.meta.url);
+const loaded = (): typeof K => {
+  const file = req.resolve("../app/ui/keptText.ts");
+  delete req.cache[file];
+  return req(file) as typeof K;
+};
+{
+  local.clear();
+  session.clear();
+  const words = () => JSON.stringify([{ ...session }]);
+  const a = loaded();
+  check("a new tab is its member's, and nothing leaves the page", a.tabIsFor("m1") === null);
+  for (const t of K.TYPED.filter((x) => !x.dated)) a.keepTyped("session", t.key.endsWith(":") ? `${t.key}zz` : t.key, `typed in ${t.key}`);
+  session.setItem("a_key_made_later", "typed too");
+  const full = words();
+  check("a reload of the same member's tab has everything", loaded().tabIsFor("m1") === null && words() === full);
+  const b = loaded();
+  check("opened again for another member: whose it was, and nothing of it is left, on the list or not", b.tabIsFor("m2") === "m1" && !/typed/.test(words()), words());
+  check("...a mark of the first member's, or none, is not theirs", b.mine(b.markOf()) && !b.mine(a.markOf()) && !b.mine(undefined) && !b.mine(""));
+  b.keepTyped("session", "rn_ev_handoff", "typed by m2");
+  local.setItem("tp_tab", "m2");
+  a.keepTyped("local", "tp_auto", "typed by m1");
+  check("a page left open from the first member keeps nothing more", local.getItem("tp_auto") === null && a.keepsNoMore() && !b.keepsNoMore());
+  b.countOut();
+  const c = loaded();
+  check("the same member after a Sign out: the tab is as new", c.tabIsFor("m2") === "" && !/typed/.test(words()), words());
+  session.clear();
+  session.setItem("tp_forms", JSON.stringify({ deal: { at: clock, v: { amount: "typed" } } }));
+  session.setItem("tp_place", JSON.stringify([["e1", { w: "m2", s: "companies", v: {} }]]));
+  check("words with no name on the tab go, and where they were stays under its own", loaded().tabIsFor("m2") === null && !session.getItem("tp_forms") && !!session.getItem("tp_place"), words());
+}
+
 /* ---------- 2. every place that keeps something ---------- */
 /**
  * file, what it writes, what that is. `days` and `says`: words a member typed, let go by a limit of the file's own, the longest it can be and
@@ -194,6 +228,10 @@ const PLACES: Place[] = [
   ["app/ui/keptText.ts", "DAYS, JSON.stringify(d)", "the day each kept text began"],
   ["app/ui/keptText.ts", "key, value", "typed words, under the limit in that file"],
   ["app/ui/keptText.ts", "key, JSON.stringify(keep)", "typed words, under the limit in that file"],
+  ["app/ui/keepForm.ts", "FORMS_KEY, JSON.stringify(j)", "words typed in a form, never pasted ones, gone 5 minutes before 12 hours", { days: 0.5, says: "const KEEP_MS = 12 * 3_600_000;" }],
+  ["app/ui/onceId.ts", "KEY, JSON.stringify({ w: markOf(), open: open ?? {} })", "whose they are, ids of taps and a number for each, never the words"],
+  ["app/ui/keptText.ts", "TAB, me.mark", "whose tab it is: the member's id and how many times someone signed out"],
+  ["app/ui/keptText.ts", "OUTS, String((Number(said(OUTS)) || 0) + 1)", "how many times someone signed out"],
   ["app/ui/sortCore.ts", "store { key, dir: live && live.key === key ? (live.dir === \"asc\" ? \"desc\" : \"asc\") : firstDir(c.kind) }", "the column a table is sorted by"],
   ["app/ui/sortCore.ts", "store null", "the column a table is sorted by"],
   ["app/ui/sortable.tsx", "STORE + storageKey, JSON.stringify(s)", "the column a table is sorted by"],
@@ -205,7 +243,6 @@ const PLACES: Place[] = [
   ["app/post/evidence/Evidence.tsx", "store memberKey, at ? JSON.stringify(at) : null", "a case study's id and the step it is on"],
   ["app/post/evidence/Evidence.tsx", "store `${memberKey}:skip`, \"1\"", "the first look is over"],
   ["app/post/evidence/Evidence.tsx", "store memberKey, null", "lets the step go"],
-  ["app/post/evidence/open.ts", "\"rn_p3_newcase\", JSON.stringify({ pr: new URLSearchParams(back.split(\"?\")[1]).get(\"pr\"), id: saved.id, title: saved.title })", "a case study that was just saved: its id and title"],
   ["app/post/find/lists.ts", "FAV_KEY, JSON.stringify(ids.slice(0, 50))", "ids of lists"],
   ["app/post/network/googleStart.ts", "WENT, String(Date.now())", "when they went to Google's page, until they are back"],
   ["app/post/pipeline/Board.tsx", "store MODE_KEY, mode", "list or board"],

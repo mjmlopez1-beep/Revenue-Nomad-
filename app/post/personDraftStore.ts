@@ -52,7 +52,10 @@ export function usePersonDraft(key: string | null): { draft: PersonDraft | null;
 
 /* ---------- keeping a change ---------- */
 
-const pending = new Map<string, { subject: string; body: string; t: ReturnType<typeof setTimeout> | null }>();
+/** `n`: how many times it didn't go through. The last text wins, so a save that runs twice leaves the same note: this one is sent again by itself. */
+const pending = new Map<string, { subject: string; body: string; t: ReturnType<typeof setTimeout> | null; n?: number }>();
+/** The waits before it goes again: about two minutes in all, then with the next change (or when the page is left). */
+const AGAIN_MS = [2000, 5000, 10_000, 20_000, 40_000, 60_000];
 const pendingNow = (): Record<string, PersonDraft> => Object.fromEntries([...pending].map(([k, v]) => [k, { subject: v.subject, body: v.body, at: new Date().toISOString() }]));
 
 async function send(key: string) {
@@ -61,7 +64,15 @@ async function send(key: string) {
   pending.delete(key);
   if (p.t) clearTimeout(p.t);
   const r = await post<{ personDraft?: PersonDraft | null }>({ action: { type: "personDraft", op: "save", key, subject: p.subject, body: p.body } });
-  if (r.error) return;
+  if (r.error) {
+    // A newer text is waiting already: that one goes. Merlin's own refusal would come again, so only a lost answer or a busy server is tried again.
+    const n = p.n ?? 0;
+    if (pending.has(key) || !/try again|a moment/i.test(r.error)) return;
+    pending.set(key, { ...p, n: n + 1, t: n < AGAIN_MS.length ? setTimeout(() => void send(key), AGAIN_MS[n] * (0.75 + Math.random() / 2)) : null });
+    return;
+  }
+  // Changed again while this one was on its way: the newer text is what the page shows.
+  if (pending.has(key)) return;
   const d = r.personDraft ?? null;
   const next = { ...snap.drafts };
   if (d) next[key] = d;
