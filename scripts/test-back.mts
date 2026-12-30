@@ -213,7 +213,7 @@ try {
   await place("Pods: one pod, from all pods", "/?p=pods&pv=all", { own: false, leave: (p) => tap(p, btn(p, "Open the pod")) });
 
   /* ---------- the hiring list: Role, its company, and back (roles stay as asked for) ---------- */
-  await place("Role posted to a company", "/?p=radar", { do: async (p) => { await p.getByRole("tab", { name: /^Role posted/ }).first().click(); await still(p); await btn(p, /^New this week/).click(); }, own: true, leave: (p) => tap(p, p.getByText("Head of Sales", { exact: true }).locator("visible=true").first()) });
+  await place("Role posted to a company", "/?p=radar", { do: async (p) => { await p.getByRole("tab", { name: /^Role posted/ }).first().click(); await still(p); await btn(p, /^New this week/).click(); await still(p); await p.getByText("Head of Sales", { exact: true }).locator("visible=true").first().click(); }, own: true, leave: (p) => btn(p, /^Open (the )?company/).click() });
 
   /* ---------- what a restored place must never do ---------- */
   if (on("rules")) for (const w of SIZES) {
