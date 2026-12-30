@@ -35,6 +35,7 @@
  */
 import { tableInternals as T, type State } from "../table";
 import { isFullTimeRole } from "../matchRules";
+import { notALeadersSeat } from "../seniority";
 import { leaderTitle } from "../read/careers";
 import type { CareerRec, CareerRole } from "../read/careers";
 import { raisesInState } from "../funding/raises";
@@ -265,7 +266,7 @@ export function* waveFindingsSteps(c: WaveCtx, history = leadershipByCompany(c.s
     // 1. A leader seat posted.
     for (const r of roles) {
       const fn = named(r.f);
-      if (!r.l || !fn || ageOf(r) > POSTING_DAYS) continue;
+      if (!r.l || !fn || ageOf(r) > POSTING_DAYS || notALeadersSeat(r.t)) continue;
       const know = knowsLead(lead, fn);
       const high = know === "none" || !!r.c?.founder;
       const day = dayWords(dayOf(r));

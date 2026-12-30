@@ -20,6 +20,7 @@
  * Pure: no I/O, relative imports only. Reads only what the member can already see (a locked cell is locked here too).
  */
 import { companyHiringNow } from "./openNow";
+import { byWork, openRoleSay, type RoleWork } from "./roleWork";
 import { linkless } from "./noLink";
 import { ICP_KEYS, ICP_WORDS, fitCountWords, practiceFit, type FitFacts } from "./idealClient";
 import { GTM_FUNCTIONS as GTM_FNS, RN_EMPLOYEES, RN_REVENUE } from "./tableFields";
@@ -89,7 +90,7 @@ export type OppWay =
    */
   | { kind: "holder"; name: string | null; connected: boolean; fn?: string | null; unrelated?: true; now?: boolean; undated?: true; /** With `now` or `undated`: the member has been in touch with them (lib/paths/ties.ts peerAct). */ touched?: boolean }
   | { kind: "buyer"; name: string | null; title?: string | null }
-  | { kind: "role"; title?: string | null; /** The role has no link to show (lib/noLink.ts). */ noLink?: true }
+  | { kind: "role"; title?: string | null; /** Fractional, interim, contract or full-time (lib/roleWork.ts). */ work?: RoleWork | null; /** The role has no link to show (lib/noLink.ts). */ noLink?: true }
   | { kind: "none" };
 
 export interface OppIn {
@@ -196,7 +197,7 @@ export function seatState(x: Pick<OppIn, "c" | "me" | "now">): SeatState {
   const engs = x.c.engagements ?? [];
   const inFn = (e: EngagementRec) => !fn || cellV(e.cells.function) === fn;
   // Need from an open role at a company hiring now: never a talent network's call (lib/oppKind.ts).
-  const roles = engs.filter((e) => companyHiringNow(e, x.now) && !e.yours && !isRecruiterTitle(cellV(e.cells.role)));
+  const roles = byWork(engs.filter((e) => companyHiringNow(e, x.now) && !e.yours && !isRecruiterTitle(cellV(e.cells.role))));
   const countries = x.me.icp?.countries ?? null;
   // A leader's opening only (owner, Dec 21, 2026): an Account Executive posting is a supporting signal, never the need.
   const open = (fn ? roles.find((e) => inFn(e) && isLeadOpening(e, x.now, countries)) : roles[0]) ?? null;
@@ -519,8 +520,8 @@ export function nextOf(x: Pick<OppIn, "way" | "name" | "c">): OppNext {
     case "buyer":
       return { kind: "buyer", head: w.name ? `${w.name} decides at ${who}.` : `Who decides at ${who} is on file.`, line: "A first note, from confirmed facts only.", label: w.name ? `Write to ${first(w.name)}` : "Write to who decides" };
     case "role":
-      if (w.noLink) return { kind: "role", head: `${x.name ?? "This company"} has ${w.title ? `an open ${w.title} role` : "an open role"}.`, line: null, label: "Ask about the role" };
-      return { kind: "role", head: `${x.name ?? "This company"} posted ${w.title ? `an open ${w.title} role` : "an open role"}.`, line: null, label: "Reply to the posting" };
+      if (w.noLink) return { kind: "role", head: `${x.name ?? "This company"} has ${openRoleSay(w.title, w.work)}.`, line: null, label: "Ask about the role" };
+      return { kind: "role", head: `${x.name ?? "This company"} posted ${openRoleSay(w.title, w.work)}.`, line: null, label: "Reply to the posting" };
     default:
       return { kind: "founder", head: `No warm path into ${who} yet.`, line: "A first note, from confirmed facts only.", label: "Write to the founder" };
   }
@@ -573,7 +574,7 @@ export function wayOfMove(m: Pick<Move, "way">, me?: { function: string | null }
     return { kind: "holder", name: w.name, connected: !!w.member, fn: w.fn, ...(w.now ? { now: true } : w.undated ? { undated: true as const } : {}), ...(w.now || w.undated ? { touched: !!w.tie && w.tie !== "never" } : {}), ...(unrelated ? { unrelated: true as const } : {}) };
   }
   if (w.kind === "buyer") return { kind: "buyer", name: w.name, title: w.title };
-  if (w.kind === "role") return { kind: "role", title: w.title, ...(w.noLink ? { noLink: true as const } : {}) };
+  if (w.kind === "role") return { kind: "role", title: w.title, ...(w.work ? { work: w.work } : {}), ...(w.noLink ? { noLink: true as const } : {}) };
   return { kind: "none" };
 }
 

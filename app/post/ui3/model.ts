@@ -20,6 +20,7 @@ import { initials } from "@/lib/initials";
 import { routeLabel } from "@/lib/paths/rank";
 import { isRecruiterTitle } from "@/lib/oppKind";
 import { roleClass } from "@/lib/roleLevel";
+import { byWork, untitledRole, workOfRec, type RoleWork } from "@/lib/roleWork";
 import type { ClientMark, IcpKey, Me } from "@/lib/tableTypes";
 import { NOTHING_HERE } from "@/lib/priceWords";
 import { EMPTY_ORDER, ICP_FACT, ICP_KEYS, ICP_WORDS, fitBand, fitCountFull, fitCountWords, fitOrder, matchedSellsFacts, practiceFit, type FitBand } from "@/lib/idealClient";
@@ -271,6 +272,8 @@ export interface OpenRole {
   e: EngagementRec;
   /** The role's title when the member can see it, else its function ("Fractional RevOps role"). */
   title: string;
+  /** Fractional, interim, contract or full-time (lib/roleWork.ts). */
+  work: RoleWork | null;
   /** "3 days ago". */
   ago: string | null;
   /** "Posted 3 days ago", or "Seen by Merlin 3 days ago" when the board gave no posting day (lib/roleDates.ts). */
@@ -306,13 +309,13 @@ function openRoleNow(i: CoInfo, myFn: string | null): OpenRole | null {
   if (!open.length) return null;
   const now = Date.now();
   const lead = (e: EngagementRec) => !!fn && shown(e.cells.function) === fn && roleClass(e, now) === "lead";
-  const mineFirst = [...open].sort((a, b) => Number(lead(b)) - Number(lead(a)) || Number(shown(b.cells.function) === fn) - Number(shown(a.cells.function) === fn) || String(openSince(b) ?? "").localeCompare(String(openSince(a) ?? "")));
+  const mineFirst = byWork(open).sort((a, b) => Number(lead(b)) - Number(lead(a)) || Number(shown(b.cells.function) === fn) - Number(shown(a.cells.function) === fn) || String(openSince(b) ?? "").localeCompare(String(openSince(a) ?? "")));
   const e = mineFirst[0];
   const f = shown(e.cells.function);
   const role = shown(e.cells.role);
   const since = openSince(e);
   const rate = e.cells.rate && e.cells.rate.s === "value" ? e.cells.rate.v : null;
-  return { e, title: role ?? (f ? `Fractional ${f} role` : "An open fractional role"), ago: agoWords(since), dated: roleAgoWords(e.posted, e.opened), fresh: freshIso(since), rate, mine: lead(e), ...(e.noLink ? { noLink: true as const } : {}) };
+  return { e, title: role ?? (f ? untitledRole(f, workOfRec(e)) : "An open fractional role"), work: workOfRec(e), ago: agoWords(since), dated: roleAgoWords(e.posted, e.opened), fresh: freshIso(since), rate, mine: lead(e), ...(e.noLink ? { noLink: true as const } : {}) };
 }
 
 /** A relationship band, only where the app derives one (Warmth from mail, calendar or messages). */

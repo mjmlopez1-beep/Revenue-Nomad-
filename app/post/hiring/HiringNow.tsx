@@ -160,6 +160,7 @@ function Card({ r, more, free, target, onOpen }: RowProps) {
         </span>
         <span className="hn2-facts">
           {r.fn && <span className="hn2-fn">{r.fn}</span>}
+          {r.work && <span data-hire-work>{r.work}</span>}
           <span>{r.hours ?? "Hours not listed"}</span>
           <RateText r={r} free={free} />
         </span>
@@ -190,6 +191,7 @@ function TableRow({ r, more, free, target, onOpen }: RowProps) {
             </button>
             <span className="hn2-co">
               {r.co.said}
+              {r.work ? <span data-hire-work>{` \u00b7 ${r.work}`}</span> : null}
               {r.posted ? ` \u00b7 ${r.posted}` : ""}
             </span>
             {target && <MoreRoles xs={more} onOpen={onOpen} />}
@@ -374,6 +376,7 @@ function Drawer({
           <Section tab="Open role" head={role.title} id="hn2-role">
             <div className="hn2-d-chips">
               {role.fn && <span className="hn2-fn">{role.fn}</span>}
+              {role.work && <span className="hn2-chip" data-hire-work>{role.work}</span>}
               <span className="hn2-chip">{role.hours ?? "Hours not listed"}</span>
               <span className="hn2-chip line">
                 <RateText r={role} free={free} />

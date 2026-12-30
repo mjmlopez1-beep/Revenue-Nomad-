@@ -18,6 +18,7 @@
  * that the normal Free rules apply. A rate is never in the reveal.
  */
 import { loadSeed, loadState, memberForToken, firstWinMark, isAdmin, tableInternals as T, type Member } from "./table";
+import { workOfRec } from "./roleWork";
 import { memberView, forgetView, type MemberView } from "./mcp/view";
 import { foundFor, pathsOn } from "./paths";
 import { warmLayersOf } from "./paths/layers";
@@ -197,7 +198,7 @@ export async function firstWinInput(member: Member, nowMs = Date.now(), mv?: Mem
     else if (peers.has(id)) ways.set(id, { kind: "holder", name: null, connected: true });
     else {
       const st2 = seatState({ c: i.c, me: { function: fn }, now: nowMs });
-      ways.set(id, st2.open ? { kind: "role", title: shown(st2.open.cells.role), ...(st2.open.noLink ? { noLink: true as const } : {}) } : { kind: "none" });
+      ways.set(id, st2.open ? { kind: "role", title: shown(st2.open.cells.role), work: workOfRec(st2.open), ...(st2.open.noLink ? { noLink: true as const } : {}) } : { kind: "none" });
     }
   }
   const seats = (me.proof?.seats ?? []).map((p) => ({

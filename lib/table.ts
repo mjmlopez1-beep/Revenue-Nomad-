@@ -90,7 +90,7 @@ import { emailEnabled, sendEmail, setMailBlock } from "./email";
 import { renderDigest } from "./digest";
 import { MAX_ROLES, collectOpenRoles, scanSources, type ScanSource } from "./scan/collect";
 import { paidBack, removeScreenedOut } from "./scan/remove";
-import { TEACHING_WORK, isAssociateLead, isBelowLead, isEntryLevel, juniorPay, keepsNonGtm } from "./seniority";
+import { TEACHING_WORK, isAssociateLead, isBelowLead, isEntryLevel, juniorPay, keepsNonGtm, notALeadersSeat } from "./seniority";
 import { POLICY } from "./policy/core";
 import { cadenceOn } from "./cadence/core";
 import { answerNames, namesFor } from "./policy/names";
@@ -7520,10 +7520,11 @@ function oppOf(g: Pick<Graph, "companies">, e: EngNode, s: State, tracks: Tracks
   const title = live(e, s, "role") ?? "";
   const type = live(e, s, "type") ?? null;
   // Below the scan's own bar (lib/seniority.ts, offBarRole): an entry-level job, teaching, junior pay, or a scanned opening outside
-  // go-to-market below Director. On file or not, it is a job and no leader's seat.
+  // go-to-market below Director. On file or not, it is a job and no leader's seat. Nor is a student's, an intern's,
+  // an assistant's or a coordinator's, in any function ("Working Student, Office of the CRO": lib/seniority.ts notALeadersSeat).
   const low =
     !!title &&
-    (isEntryLevel(title) || TEACHING_WORK.test(title) || juniorPay(title, live(e, s, "rate")) || (e.source === "Demand scan" && !live(e, s, "operator") && !keepsNonGtm(title, live(e, s, "function"), type)));
+    (isEntryLevel(title) || TEACHING_WORK.test(title) || notALeadersSeat(title) || juniorPay(title, live(e, s, "rate")) || (e.source === "Demand scan" && !live(e, s, "operator") && !keepsNonGtm(title, live(e, s, "function"), type)));
   const k = `${low ? 1 : 0}\u0001${t?.kind ?? ""}\u0001${t?.poster ?? ""}\u0001${t?.kindWhy ?? ""}\u0001${name}\u0001${site ?? ""}\u0001${title}\u0001${type ?? ""}\u0001${about ?? ""}`;
   const hit = oppCache.get(k);
   if (hit) return hit;

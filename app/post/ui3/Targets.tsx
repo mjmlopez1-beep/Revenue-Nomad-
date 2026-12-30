@@ -1,6 +1,7 @@
 "use client";
 
 import { decidesFor, sizeOnFile } from "@/lib/decidesTitle";
+import { roleLabel, workBeside } from "@/lib/roleWork";
 import { PageShell } from "./frames";
 
 /**
@@ -538,11 +539,11 @@ export function TRowView({ r, cols, radar, fn, onPipe, onHide, busy, opened, fla
   // Hiring for the member's function (gold), else Crystal Ball's predicted signal, else an open role in another function, else past hires.
   const pred = radar ? predicted([radar])[0] ?? null : null;
   const sig: { ic: IconName; cls: string; b: string; s: string | null } = r.role && r.hire
-    ? { ic: "brief", cls: "gold", b: r.role.title, s: [r.role.dated, r.role.rate].filter(Boolean).join(" · ") || null }
+    ? { ic: "brief", cls: "gold", b: r.role.title, s: [workBeside(r.role.title, r.role.work), r.role.dated, r.role.rate].filter(Boolean).join(" · ") || null }
     : pred
       ? ((lead) => ({ ic: "trend", cls: "", b: oppTitle(pred, fn, lead), s: pred.lines[0] ? sigShown({ kind: pred.kinds[0], line: pred.lines[0] }, fn, lead).split(" · ")[0] : null }))(leaderOfRec(i.c, fn))
       : r.role
-        ? { ic: "brief", cls: "", b: `Open role: ${r.role.title}`, s: [fn ? `Outside ${fn}` : null, r.role.dated].filter(Boolean).join(" · ") || null }
+        ? { ic: "brief", cls: "", b: `${roleLabel(r.role.title, r.role.work)}: ${r.role.title}`, s: [fn ? `Outside ${fn}` : null, r.role.dated].filter(Boolean).join(" · ") || null }
         : i.c.friendly.fractional
         ? { ic: "loop", cls: "forest", b: `Hired ${plural(i.c.friendly.fractional, "fractional")} before`, s: i.c.friendly.functions.slice(0, 2).join(", ") || null }
         : { ic: "eye", cls: "", b: "No signal yet", s: "Merlin is watching" };

@@ -47,6 +47,9 @@
 import { undatedSeat } from "../seatNow";
 import { carriedAcross, committedVersion, isCommittedState, loadState, sameRecords, sameRecordsSteps, stateUnder, tableInternals as T, touchedBetween, type Seed, type State } from "../table";
 import { isFullTimeRole } from "../matchRules";
+import { roleLevel } from "../seniority";
+import { LEADER_NEED_MIN } from "../opportunity";
+import { roleWork, untitledRole, type RoleWork } from "../roleWork";
 import { smallCompany } from "../decidesTitle";
 import { FRACTIONAL_TYPES } from "../tableFields";
 import { hireMonth, monthsAgo } from "../hired";
@@ -115,6 +118,8 @@ export interface RawSignal {
   fn: string | null;
   /** An open role's title without the company's name or site in it. */
   title: string | null;
+  /** role: fractional, interim, contract or full-time (lib/roleWork.ts). */
+  work?: RoleWork | null;
   /** Funding only. `fundNote`: the source and month a filing gives ("SEC filing, Oct 2026"). */
   round?: string | null;
   amount?: string | null;
@@ -1313,16 +1318,17 @@ function* detectEntriesSteps(seed: Seed, s: State, sinceMs: number, nowMs: numbe
     const e = g.engagements.get(t.engagementId);
     // A company hiring now (lib/oppKind.ts companyHiring): a talent network's call is none, and a listing through an
     // intermediary is filed under the poster, never the client it does not name.
-    if (!e || !T.hiringRole(g, e, s, tracks) || T.offBarRole(e, s, tracks, true)) continue;
+    if (!e || !T.hiringRole(g, e, s, tracks) || T.offBarRole(e, s, tracks, true) || underLeader(s, e)) continue;
     const fn = named(T.fnOf(e, s));
     if (!fn) continue;
     const c = g.companies.get(e.companyId);
-    const fallback = `Fractional ${fn} role`;
+    const work = roleWork(T.live(e, s, "role"), T.live(e, s, "type"));
+    const fallback = untitledRole(fn, work);
     const raw = T.live(e, s, "role");
     let title = raw ? titleWithout(raw, c?.name ?? "", T.live(c, s, "website") ?? null, fallback).trim() : fallback;
     if (!title || title.length > 90 || /https?:|www\.|@/i.test(title)) title = fallback;
     // Dated by the posting's own day; a board that gives none: the day the scan first saw it, the earliest Merlin knows.
-    push({ key: `role:${T.pubId(e.id)}`, kind: "role", at: t.firstSeen, happened: (Number.isFinite(posted) && posted <= nowMs ? new Date(posted).toISOString() : t.firstSeen).slice(0, 10), companyId: e.companyId, engagementId: e.id, fn, title });
+    push({ key: `role:${T.pubId(e.id)}`, kind: "role", at: t.firstSeen, happened: (Number.isFinite(posted) && posted <= nowMs ? new Date(posted).toISOString() : t.firstSeen).slice(0, 10), companyId: e.companyId, engagementId: e.id, fn, title, work });
   }
 
   stepAt("ended");
@@ -1522,10 +1528,12 @@ function* detectEntriesSteps(seed: Seed, s: State, sinceMs: number, nowMs: numbe
   return entries;
 }
 
+/** A reason to call is a leader's role (owner, Dec 30, 2026): an account executive's or a specialist's is on file and none, by the rule moves and the need read (lib/seniority.ts roleLevel). */
+const underLeader = (s: State, e: EngNode) => roleLevel(T.live(e, s, "role"), T.live(e, s, "type")) === "support";
 /** An open role's title without the company's name or site in it (the posting's, else "Fractional <function> role"). */
 function roleTitle(g: G, s: State, e: EngNode, fn: string): string {
   const c = g.companies.get(e.companyId);
-  const fallback = `Fractional ${fn} role`;
+  const fallback = untitledRole(fn, roleWork(T.live(e, s, "role"), T.live(e, s, "type")));
   const raw = T.live(e, s, "role");
   const title = raw ? titleWithout(raw, c?.name ?? "", T.live(c, s, "website") ?? null, fallback).trim() : fallback;
   return !title || title.length > 90 || /https?:|www\.|@/i.test(title) ? fallback : title;
@@ -1536,6 +1544,8 @@ function* openRolesSteps(r: TableRead, s: State, nowMs: number): Generator<void,
   let step = 0;
   const { g, tracks, addedOf } = r;
   const out: { e: EngNode; fn: string; title: string; day: string }[] = [];
+  /** Roles under a leader's level, by company and function. */
+  const team = new Map<string, { e: EngNode; fn: string; day: string }[]>();
   for (const e of g.engagements.values()) {
     if ((++step & STEP_EVERY) === 0) yield;
     // Active demand only (lib/oppKind.ts): a talent network's, firm's or staffing firm's listing with no client named is no opening there.
@@ -1552,8 +1562,17 @@ function* openRolesSteps(r: TableRead, s: State, nowMs: number): Generator<void,
     const first = Date.parse(t?.firstSeen ?? "");
     const on = Number.isFinite(posted) && posted <= nowMs ? posted : Number.isFinite(first) && first <= nowMs ? first : addedOf(e);
     const day = new Date(on !== undefined && Number.isFinite(on) && on <= nowMs ? on : nowMs).toISOString().slice(0, 10);
+    if (underLeader(s, e)) {
+      const k = `${e.companyId}\u0000${fn}`;
+      const l = team.get(k);
+      if (l) l.push({ e, fn, day });
+      else team.set(k, [{ e, fn, day }]);
+      continue;
+    }
     out.push({ e, fn, title: roleTitle(g, s, e, fn), day });
   }
+  // One such role is no reason to call. Several in one function are a team without a leader (lib/opportunity.ts leaderNeedOf): said once, by their number.
+  for (const l of team.values()) if (l.length >= LEADER_NEED_MIN) out.push({ ...l.reduce((a, b) => (b.day > a.day ? b : a)), title: `${l.length} ${l[0].fn} roles` });
   return out;
 }
 
@@ -1644,7 +1663,7 @@ function* standingSteps(seed: Seed, s: State, nowMs: number): Generator<void, Ra
   // had it. A role the scan stopped seeing, or one under the bar, is no signal.
   stepAt("standing-roles");
   for (const x of yield* openRolesSteps(r, s, nowMs))
-    push({ key: `still:role:${T.pubId(x.e.id)}`, of: `role:${T.pubId(x.e.id)}`, sameAs: [`role:${T.pubId(x.e.id)}`], standing: true, kind: "role", at, atMs: nowMs, happened: x.day, companyId: x.e.companyId, engagementId: x.e.id, fn: x.fn, title: x.title });
+    push({ key: `still:role:${T.pubId(x.e.id)}`, of: `role:${T.pubId(x.e.id)}`, sameAs: [`role:${T.pubId(x.e.id)}`], standing: true, kind: "role", at, atMs: nowMs, happened: x.day, companyId: x.e.companyId, engagementId: x.e.id, fn: x.fn, title: x.title, work: underLeader(s, x.e) ? null : roleWork(T.live(x.e, s, "role"), T.live(x.e, s, "type")) });
   stepAt("standing-gaps");
   for (const companyId of Object.keys(s.leaders ?? {})) {
     if ((++step & STEP_EVERY) === 0) yield;

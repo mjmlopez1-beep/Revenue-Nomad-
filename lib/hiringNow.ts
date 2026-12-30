@@ -35,7 +35,7 @@ import {
 } from "@/app/post/model";
 import type { Me } from "./tableTypes";
 import {
-  HIRE_FUNCTIONS, HIRE_PAGE, askKey, chipTest, filtersOf, fnOf, hoursWords, lockedName, lockedTitle, postedWords, rateOf, rateWords, sortRoles,
+  HIRE_FUNCTIONS, HIRE_PAGE, askKey, chipTest, filtersOf, fnOf, hoursWords, lockedName, lockedTitle, postedWords, rateOf, rateWords, sortRoles, workOf,
   type HireAnswer, type HireAsk, type HireRow,
 } from "@/app/post/hiring/hireList";
 
@@ -329,8 +329,9 @@ export function wireRow(r: Row, warm: (pub: string) => number, nowMs = Date.now(
   return {
     key: e.id,
     co: { id: c.id, name: locked ? null : named, said: locked ? lockedName(shown(c.cells.industry)) : named!, domain: c.hidden ? null : r.i.domain, locked, facts: factsOf(c) },
-    title: !locked && role ? role : lockedTitle(fn),
+    title: !locked && role ? role : lockedTitle(fn, workOf(e)),
     fn,
+    work: workOf(e),
     hours: hoursWords(e),
     rate,
     posted: postedWords(e, nowMs),

@@ -16,6 +16,7 @@
  *
  * lib/company/records.ts builds the input on the server, with the member's own locks. scripts/test-company-record.mts.
  */
+import { hireSay } from "../roleWork";
 import { firstOrFormer, formerLine } from "../formerName";
 import type { CompanyRec } from "../tableTypes";
 import { linkedInPeopleSearch, wayIn, type KnowPerson, type Move, type MoveMe } from "../moves";
@@ -118,7 +119,7 @@ export function factOf(name: string | null, rec: CompanyRec | null, row: Pick<Ra
   const f = fn && fn !== "Other" && fn !== "Executive" ? fn : null;
   if (open) {
     const t = open.title.replace(/\s+/g, " ").trim();
-    return t && t.length <= 60 ? `${who} is hiring ${an(t)} ${t}.` : `${who} is hiring${f ? ` a ${f} leader` : ""} now.`;
+    return t && t.length <= 60 ? `${who} is hiring ${hireSay(t, open.work, an)}.` : `${who} is hiring${f ? ` a ${f} leader` : ""} now.`;
   }
   const g = leadSignal(row, false);
   const line = (g?.line ?? row.lines[0] ?? "").split(" · ").filter((x) => x && x !== "Still a good time")[0]?.replace(/\.$/, "") ?? "";

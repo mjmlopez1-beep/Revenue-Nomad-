@@ -308,6 +308,8 @@ run opp-kinds npx tsx scripts/test-opp-kinds.mts
 # One rule for "hiring now" (scripts/test-hiring-truth.mts, lib/openNow.ts): every function and every kind of role in a made-up
 # world, the same companies on every surface, and a source check that no file decides "open" by a rule of its own.
 run hiring-truth npx tsx scripts/test-hiring-truth.mts
+# A role as a reason to call (scripts/test-role-work.mts, lib/roleWork.ts, lib/seniority.ts): never a student's, an assistant's or a coordinator's; each says fractional, interim, contract or full-time, fractional first, on Role posted, Crystal Ball and through the connector.
+run role-work npx tsx scripts/test-role-work.mts
 # ChatGPT gets open roles from cleared sources only (scripts/test-cleared-roles.mts, lib/scan/cleared.ts): a made-up world read through every read tool, with and without the uncleared roles on file, answers ChatGPT the same word for word, and Claude is told of them all.
 run cleared-roles npx tsx scripts/test-cleared-roles.mts
 # Funding from SEC Form D filings (lib/funding): the EDGAR listings and Form D parsed from fixtures, fair access (User-Agent, spacing, backoff, stop on 403), each matching rule with what it refuses, SEC's quarterly data sets (a zip read without its people tables, one raise per offering with its amendments), the daily run and the resumable 3-year backfill on a made-up seed (never a person, never twice, never a new company, counts by reason and rule), the record's Funding facts (band and month at a locked company), get_company, Raised in the last 12 months / 3 years and the Latest raise sort, Crystal Ball dated by the raise with the 90-day and history caps, and the card. No network.
