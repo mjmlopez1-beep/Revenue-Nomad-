@@ -34,7 +34,7 @@ import { ClayFill } from "./clay/Clay";
 import { NameAndTitle, RowFact } from "./Tables";
 import { Anchored, YourEmail, contactSource, useUi } from "./ui";
 import { awayAct, useKnown } from "./network/usePaths";
-import { warmWord } from "./network/ConnectPanel";
+import { warmTone, warmWord } from "./network/ConnectPanel";
 import { leadTitle, levelLine } from "./fractionalsModel";
 import { useAppMaybe } from "./shell/pages";
 import "./personBubble.css";
@@ -238,7 +238,7 @@ export function PersonBubble({ anchor, i, p, e = null, known, onClose, stage, on
                 <span className="pb-muted">Set aside: not a relationship</span>
               ) : (
                 <>
-                  <span className={`pb-warm pb-warm-${warmWord(known.warmth).toLowerCase()}`}>{warmWord(known.warmth)}</span>
+                  <span className={`pb-warm pb-warm-${warmTone(known.warmth)}`}>{warmWord(known.warmth)}</span>
                   {!own && shown?.name !== known.name && <span className="pb-as">In your own contacts as {known.name}</span>}
                 </>
               )

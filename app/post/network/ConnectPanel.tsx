@@ -90,8 +90,10 @@ const Cross = () => (
 );
 
 const WARM_WORD: Record<Warmth, string> = { Hot: "Strong", Warm: "Good", Fading: "Fading", Cold: "Cold" };
-/** The People page's word for how warm: Strong, Good, Fading, Cold (Google's Hot, Warm, Fading, Cold). A file alone is Cold: a saved name, never met. */
-export const warmWord = (w: Warmth | null) => (w ? WARM_WORD[w] : "Cold");
+/** The People page's word for how warm: Strong, Good, Fading, Cold (Google's Hot, Warm, Fading, Cold). */
+/** No grade (a file, a LinkedIn connection: lib/paths/rank.ts relBandOf) says how they are known, never "Cold". */
+export const warmWord = (w: Warmth | null) => (w ? WARM_WORD[w] : "In your contacts");
+export const warmTone = (w: Warmth | null) => (w ? WARM_WORD[w].toLowerCase() : "cold");
 
 /** What each source holds for this member, in a few words for the radio's second line. */
 function statusOf(k: SourceKey, paths: PathsView | null, google: { on: boolean; configured: boolean; connected: boolean; read: string | null }): string | null {

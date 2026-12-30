@@ -55,5 +55,6 @@ const h = fractionalsHead({ view: "same", scoped: true, rows: 417 } as never);
 check("nor does its page's headline", h === "417 fractionals work with your kind of company.", h);
 for (const f of ["app/post/ui3/work/community/new/Referrals3.tsx", "app/post/ui3/work/community/new/Partners3.tsx", "app/post/fractionals/FractionalsPage.tsx", "app/post/fractionalsModel.ts", "lib/peers.ts"])
   check(`${f}: no line says "your clients" from an ideal client`, !/like your clients|same clients as you|clients like yours|same kind of client as you/i.test(src(f)));
+check("a contact Merlin can't grade is \"In your contacts\", never Cold", /\(w \? WARM_WORD\[w\] : "In your contacts"\)/.test(src("app/post/network/ConnectPanel.tsx")));
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
