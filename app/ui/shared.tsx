@@ -218,16 +218,16 @@ export async function fetchView(etag?: string | null): Promise<ViewResult> {
 /**
  * A read of a page's first data. A server that is busy or has just started answers 503 with Retry-After: the page keeps
  * its loading screen and asks again, for a little over a minute (a member's reads are counted by the minute), instead of drawing an empty page.
- * A 429 (too many in a minute) the same way, once its time is over. Any other answer comes back. `sayMany`: a 429 comes
- * back too, for a page that says so itself.
+ * Any other answer comes back. `limited`: "too many requests" (a 429) is waited out too, once its time is over. For one part of a page only:
+ * when the app itself can't open, Merlin says it is busy at once (app/Root.tsx).
  */
-export async function calmFetch(url: string, init: RequestInit = {}, forMs = 75_000, sayMany = false): Promise<Response> {
+export async function calmFetch(url: string, init: RequestInit = {}, forMs = 75_000, limited = false): Promise<Response> {
   const until = Date.now() + forMs;
   for (;;) {
     const r = await fetch(url, init);
     const many = tooManyFor(r);
     const wait = many ?? busyFor(r);
-    if (wait === null || (sayMany && many !== null) || wait > 30 || Date.now() + wait * 1000 > until || init.signal?.aborted) return r;
+    if (wait === null || (many !== null && !limited) || wait > 30 || Date.now() + wait * 1000 > until || init.signal?.aborted) return r;
     // Spread out, so everyone told to come back does not come back at once. After a 429 never early: an early ask is refused too.
     await new Promise((go) => setTimeout(go, many !== null ? wait * 1000 + spreadMs() : wait * 1000 * (0.75 + Math.random() / 2)));
   }
@@ -240,7 +240,7 @@ export async function calmFetch(url: string, init: RequestInit = {}, forMs = 75_
  */
 export async function fetchToday(since?: string | null): Promise<TodayView | null> {
   try {
-    const r = await calmFetch(`/api/table?today=1${since ? `&since=${encodeURIComponent(since)}` : ""}`, { cache: "no-store" });
+    const r = await calmFetch(`/api/table?today=1${since ? `&since=${encodeURIComponent(since)}` : ""}`, { cache: "no-store" }, undefined, true);
     const j = (await r.json().catch(() => null)) as TodayView | null;
     if (!r.ok || !j?.me || !j.radar) return null;
     j.companies = (j.companies ?? []).map(unpackCompany);
@@ -275,7 +275,7 @@ export async function fetchFirst(search: string): Promise<FirstResult | null> {
       if (since) q.set("since", since);
     } catch {}
     // After a 429 the page says Merlin is busy, with Try now (app/Root.tsx): never a minute of loading with no word.
-    const r = await calmFetch(`/api/table?${q}`, { cache: "no-store" }, undefined, true);
+    const r = await calmFetch(`/api/table?${q}`, { cache: "no-store" });
     const j = (await r.json().catch(() => null)) as { today?: TodayView; view?: View; first?: FirstList; stats?: View["stats"]; me?: null } | null;
     if (!r.ok || !j) return null;
     if (j.stats && j.me === null) {

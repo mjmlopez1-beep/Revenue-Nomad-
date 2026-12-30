@@ -78,10 +78,10 @@ export const DUP_WARN_MS = 2000;
 export const HELD_WORDS = "This didn't load. Retry.";
 /** Waits are spread by a quarter either way (app/ui/shared.tsx calmFetch): the earliest of them is never held back. */
 const BUSY_REST = 750;
-/** The seconds after which a busy server asks to be asked again (a 503 with Retry-After in seconds), else null. */
+/** The seconds after which a busy server asks to be asked again (a 503 or 429 with Retry-After in seconds), else null. */
 export const busyFor = (r: Pick<Response, "status" | "headers">): number | null => {
   const s = Number(r.headers.get("retry-after"));
-  return r.status === 503 && s > 0 && Number.isFinite(s) ? s : null;
+  return (r.status === 503 || r.status === 429) && s > 0 && Number.isFinite(s) ? s : null;
 };
 
 /** The seconds a "too many in a minute" (429) asks for, else null. */
@@ -128,7 +128,7 @@ export interface GuardEnv {
 }
 
 type Flight = { p: Promise<Response>; gen: number; /** Ends this read's rest in a hidden tab now (a tap). */ wake?: () => void };
-type Health = { fails: number; until: number };
+type Health = { fails: number; until: number; /** It rests because the server said when to come back. */ told?: true };
 
 /** Reads that stream, download or sign in are left as they are. Logos have their own retry rule (app/ui/shared.tsx logoFailed). */
 const LEFT_ALONE = /^\/api\/(logo\/|oauth\/|mcp\b|integrations\/[^/]+\/(start|callback)\b)|\/export\b|\/pdf\b|[?&]export=/;
@@ -174,8 +174,9 @@ export function guardFetch(base: typeof fetch, env: GuardEnv) {
   const failed = (key: string, busyS: number | null = null) => {
     const h = health.get(key) ?? { fails: 0, until: 0 };
     lastFailedBusy = busyS !== null;
-    if (busyS !== null) return void health.set(key, { fails: h.fails, until: env.now() + Math.min(busyS * BUSY_REST, HOLD_MS) });
+    if (busyS !== null) return void health.set(key, { fails: h.fails, until: env.now() + Math.min(busyS * BUSY_REST, HOLD_MS), told: true });
     h.fails++;
+    delete h.told;
     h.until = env.now() + (h.fails > RETRIES ? HOLD_MS : BACKOFF_MS * 2 ** (h.fails - 1));
     health.set(key, h);
   };
@@ -183,7 +184,7 @@ export function guardFetch(base: typeof fetch, env: GuardEnv) {
   /** Too many in a minute: its reads rest for the time the server gave and a spread of their own, and nothing is counted. */
   const slowed = (key: string, s: number) => {
     lastFailedBusy = true;
-    health.set(key, { fails: health.get(key)?.fails ?? 0, until: env.now() + Math.min(s * 1000 + spreadMs(), HOLD_MS) });
+    health.set(key, { fails: health.get(key)?.fails ?? 0, until: env.now() + Math.min(s * 1000 + spreadMs(), HOLD_MS), told: true });
   };
 
   /** One read, asked again while Merlin is away. `nap`: hands out what ends a wait now (a tap). */
@@ -232,6 +233,12 @@ export function guardFetch(base: typeof fetch, env: GuardEnv) {
       naps.add(done);
       nap(done);
     });
+
+  /** A read that stood behind another waits out the time the server gave that one ("busy", "too many"), or both go in the same second. A tap ends it. */
+  const rested = async (key: string, nap: (wake: (() => void) | undefined) => void): Promise<void> => {
+    const h = health.get(key);
+    if (h?.told && h.until > env.now()) await wait(h.until - env.now(), nap);
+  };
 
   /** One ask on the network, given up after READ_TIMEOUT_MS. */
   const once = (url: string, key: string, init: RequestInit | undefined, again: boolean): Promise<Response> => {
@@ -399,7 +406,7 @@ export function guardFetch(base: typeof fetch, env: GuardEnv) {
       }).then(() => b);
     }
     let nap: (() => void) | undefined;
-    const f: Flight = { gen, p: before.then(() => go(url, key, init, (w) => void (nap = w))), wake: () => (wake?.(), nap?.()) };
+    const f: Flight = { gen, p: before.then(() => rested(key, (w) => void (nap = w))).then(() => go(url, key, init, (w) => void (nap = w))), wake: () => (wake?.(), nap?.()) };
     f.p.finally(() => {
       if (flights.get(url) === f) flights.delete(url);
     }).catch(() => {});

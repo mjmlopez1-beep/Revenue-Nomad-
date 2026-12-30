@@ -179,7 +179,7 @@ const many = (s?: number) => new Response("{}", { status: 429, headers: s ? { "r
   const real = globalThis.fetch;
   globalThis.fetch = p.f as never;
   const got: number[] = [];
-  for (let i = 0; i < 4; i++) void calmFetch(`/api/table?${["home", "today", "first", "unread"][i]}=1`).then((r) => void got.push(r.status));
+  for (let i = 0; i < 4; i++) void calmFetch(`/api/table?${["home", "today", "first", "unread"][i]}=1`, {}, undefined, true).then((r) => void got.push(r.status));
   await run(90_000);
   globalThis.fetch = real;
   Date.now = now0;
@@ -268,7 +268,76 @@ say("\n6. A small save that didn't go through");
   check("saved: nothing is said", d.ok && !d.said.length);
 }
 
-say("\n5. What stays as it was");
+say("\n7. A restart, then a busy server");
+{
+  // Away for 20 s, "too many" to 35 s, busy to 45 s, then well: Home's own read, its clock (every 20 s after one that failed, homeDayStore.ts),
+  // the tab coming back to it, and Pipeline's read, as a save waits to hear whether it went through.
+  const { calmFetch } = await import("../app/ui/shared");
+  const { loadDay } = await import("../app/post/ui3/homeDayStore");
+  const busy = () => new Response("{}", { status: 503, headers: { "retry-after": "2" } });
+  const now0 = Date.now;
+  const real = globalThis.fetch;
+  Date.now = () => t;
+  /** The least time from each answer to the next ask of the same address. */
+  const least = (at: number) => (at < 20_000 ? 1000 : at < 35_000 ? 5000 : 1500);
+  const early: unknown[] = [];
+  const late: number[] = [];
+  const posts: unknown[] = [];
+  let [alone, all] = [0, 0];
+  try {
+    for (let k = 0; k < 60; k++) {
+      for (const full of [false, true]) {
+        t = 0;
+        timers = [];
+        const asks: { url: string; at: number }[] = [];
+        const sent: { ask: boolean; at: number }[] = [];
+        const f = G.guardFetch((async (u: string, i?: RequestInit) => {
+          if ((i?.method ?? "GET") === "GET") asks.push({ url: String(u), at: t });
+          else sent.push({ ask: new Headers(i?.headers).get("x-rn-ask") === "1", at: t });
+          if (t < 20_000) return code(502);
+          if (t < 35_000) return many(5);
+          if (t < 45_000) return busy();
+          return new Response(JSON.stringify((i?.method ?? "GET") === "GET" ? { picks: [], day: "2026-12-30" } : { message: "Opened for 3 credits." }), { status: 200 });
+        }) as never, { now: () => t, hidden: () => false, userAsked: () => false, whenVisible: () => new Promise<void>(() => {}), origin: "https://merlin.example" });
+        globalThis.fetch = f as never;
+        let going = 0;
+        let missed = false;
+        const read = () => (going++, void loadDay().then((ok) => (going--, (missed = !ok))));
+        read();
+        let answer = 0;
+        if (full) {
+          void calmFetch("/api/table?pipeline=1", {}, undefined, true);
+          void f("/api/table", { method: "POST", body: JSON.stringify({ action: { type: "unlock", id: `c_${k}` } }) }).then((r) => (answer = r.status));
+        }
+        for (let n = 1; n <= 12; n++) {
+          await run(10_000);
+          if (n % 2 === 0 && missed && !going) read();
+          if (full && n <= 5) read();
+        }
+        for (const url of new Set(asks.map((a) => a.url))) {
+          const mine = asks.filter((a) => a.url === url && a.at <= 60_000);
+          mine.slice(1).forEach((a, i) => mine[i].at < 45_000 && a.at - mine[i].at < least(mine[i].at) && early.push([url.slice(11, 17), mine[i].at, a.at]));
+          if (url.includes("home")) {
+            const before = mine.filter((a) => a.at < 45_000).length;
+            if (full) all += before;
+            else alone += before;
+            late.push(mine.find((a) => a.at >= 45_000)?.at ?? 999_999);
+          }
+        }
+        if (full && (sent.filter((x) => !x.ask).length !== 1 || answer !== 200)) posts.push([sent, answer]);
+      }
+    }
+  } finally {
+    globalThis.fetch = real;
+    Date.now = now0;
+  }
+  check("no address is asked again before its wait is over, whoever asks", !early.length, early.slice(0, 6));
+  check(`a page with everything asking reads Home no more often than one read alone: ${(all / 60).toFixed(1)} and ${(alone / 60).toFixed(1)} asks`, all / alone < 1.25, [all, alone]);
+  check("Home comes by itself within 20 s of the server being well", late.every((x) => x <= 65_000), Math.max(...late));
+  check("the save is sent once, asked about until Merlin can say, and gets the true answer", !posts.length, posts[0]);
+}
+
+say("\n8. What stays as it was");
 {
   t = 0;
   timers = [];
