@@ -15,12 +15,12 @@ import { errorText, type Act } from "../ui/shared";
 
 type Put<T> = Dispatch<SetStateAction<T | null>>;
 
-export const integLane = new Lane<IntegrationsView>("integrations");
-export const closeLane = new Lane<CloseInboxView>("close");
-export const alertsLane = new Lane<AlertsView>("alerts");
-export const lookLane = new Lane<LookingView>("looking");
+export const integLane = new Lane<IntegrationsView>("integrations", "Your Slack alerts");
+export const closeLane = new Lane<CloseInboxView>("close", "Your proposal alerts");
+export const alertsLane = new Lane<AlertsView>("alerts", "Your alerts");
+export const lookLane = new Lane<LookingView>("looking", "Where Merlin looks");
 /** What a client did with a proposal, by the proposal: its reminders are switches. */
-export const remindLane = new Lane<ActivityView>("reminders");
+export const remindLane = new Lane<ActivityView>("reminders", "A proposal's reminders");
 
 /** One POST, with the app's plain words when it is refused or never got there. `leaving`: it goes through even as the page is put away. */
 export async function save<T extends object>(url: string, body: unknown, leaving: boolean, land: (j: T) => void): Promise<Saved> {
@@ -76,6 +76,7 @@ export function useAlerts(held: AlertsView | null): AlertsView | null {
   return held || alertsLane.waiting ? v : null;
 }
 
+const ALERT = { follows: `"Companies you follow"`, known: `"Someone you know changed jobs"`, looking: `"A company looked at you"` };
 type FixedPatch = Partial<Record<"on" | "email" | "slack" | "bell", boolean>>;
 /** Companies you follow, Someone you know changed jobs, A company looked at you: one part of one of them. */
 export function tapFixed(act: Act, key: "follows" | "known" | "looking", patch: FixedPatch, put: Put<AlertsView>) {
@@ -86,6 +87,7 @@ export function tapFixed(act: Act, key: "follows" | "known" | "looking", patch: 
     return { ...v, prefs: { ...v.prefs, [key]: next } };
   };
   return alertsLane.tap({
+    what: ALERT[key],
     key: `${key}:${Object.keys(patch).find((k) => k !== "on") ?? "on"}`,
     show,
     save: async () => {

@@ -30,7 +30,7 @@ const call = async (method: string, body?: BodyInit, headers?: Record<string, st
 };
 
 type Shown = { pic: Pic | null; kind: View["kind"] };
-const avatarLane = new Lane<Shown>("avatar");
+const avatarLane = new Lane<Shown>("avatar", "Your picture");
 export function PicturePicker({ say }: { say: (t: string, err?: boolean) => void }) {
   const c = useApp();
   const me = c.me;
