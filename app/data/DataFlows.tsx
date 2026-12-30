@@ -589,7 +589,10 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
               <li>Your notes on a company: remove any note from the company&apos;s Notes and activity tab.</li>
               <li>Your Evidence Bank: remove any case, hide its client, or take it off your card, on the Evidence Bank page. A public one also has Unpublish, once you can publish.</li>
               <li>Your website builder, once you can connect it: Disconnect.</li>
-              <li>Your leads, once your pages have a Talk form: delete any of them in Evidence Bank.</li>
+              <li>
+                Your leads, once your pages have a Talk form: delete any of them in Evidence Bank. You can undo Delete likely spam until Merlin deletes those messages for good, within 24
+                hours.
+              </li>
               {sow && <li>Your SOWs: nothing is read until you add a file, and none goes to Anthropic&apos;s API until you say yes. Throw out a draft, or remove a client, in Money.</li>}
               <li>Crystal Ball: Reset in Tune puts every weight back, and Bring it back in Not in your ball returns a company you took out.</li>
               <li>Email: the weekly email and message emails each have a switch in Your credits. Crystal Ball emails have an unsubscribe link. Peers emails have a switch in Notifications.</li>

@@ -419,6 +419,19 @@ async function run() {
       await I.mutate((s) => void (s.proof!.by.mem_vera.full = { n: 1, at: new Date().toISOString() }));
       const went = await L.roomForLeads(V, { keep: [spam[0].id], to: spam[0].at });
       check("Delete likely spam: 4,889 go, the one they kept, the answered and the rest stay", went.leads.length === 111 && !went.full && went.bin === 4889 && went.leads.some((x) => x.id === spam[0].id), [went.leads.length, went.bin]);
+      {
+        const V2 = await import("../lib/visitors/lead");
+        const { proofNumbers } = await import("../lib/proof/numbers");
+        const { tellLeadNow } = await import("../lib/visitors/tell");
+        const s = await state();
+        const id = spam[9].id;
+        const left = s.proof!.by.mem_vera.leads!;
+        const seen = json([V2.openLead(s, "mem_vera"), await L.leadsView(V), await S.proofView(V), (s.inbox?.mem_vera ?? []).filter((x) => x.id.startsWith("lead:"))]);
+        check("...until they are gone for good no Home card, list or bell line has them", !V2.leadOf(s, "mem_vera", id) && !seen.includes(`"${id}"`) && !seen.includes(spam[9].email));
+        check("...nor any count", V2.openLeads(s, "mem_vera") === left.filter((l) => !l.done).length && !json(await proofNumbers(V)).includes("4889"), V2.openLeads(s, "mem_vera"));
+        const told = await tellLeadNow("mem_vera", id);
+        check("...and no email or Slack message goes out for one", !told.email && !told.slack);
+      }
       check("...and there is room again", (await send("renee.room@gmail.com", 74)).status === 303 && (await mine()).length === 112);
       await I.mutate((s) => void (s.proof!.by.mem_vera.leads = s.proof!.by.mem_vera.leads!.filter((x) => x.email !== "renee.room@gmail.com")));
       check("Undo: every one is back, whole", !(await L.binLeads(V, true)).bin && json([...(await mine())].sort((a, b) => a.id.localeCompare(b.id))) === json([...(JSON.parse(whole) as { id: string }[])].sort((a, b) => a.id.localeCompare(b.id))));

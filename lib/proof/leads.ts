@@ -370,7 +370,7 @@ const same = (a: string | null | undefined, b: string) => !!a && a.trim().toLowe
 /** Leads go: the list, the bell's lines about them, and their words. Their deals keep the sender's name, and nothing else is kept of them. */
 function letGo(s: State, memberId: string, b: ProofBook, gone: StoredLead[]): void {
   const ids = new Set(gone.map((l) => l.id));
-  b.leads = b.leads!.filter((x) => !ids.has(x.id));
+  if (b.leads) b.leads = b.leads.filter((x) => !ids.has(x.id));
   if (s.inbox?.[memberId]) s.inbox[memberId] = s.inbox[memberId].filter((x) => !x.id.startsWith("lead:") || !ids.has(x.id.slice(5)));
 }
 const WROTE = " wrote to you from your page";
@@ -417,10 +417,10 @@ function senderIn(s: State, email: string, name: string, go: { sure: ReadonlySet
   const work: (() => void)[] = [];
   const left = new Set(go?.sure);
   for (const [id, b] of Object.entries(s.proof?.by ?? {})) {
-    const all = b.leads ?? [];
+    // What waits to go for good is held too: a person who asks has that deleted with the rest.
+    const all = [...(b.leads ?? []), ...(b.bin ?? []).flatMap((x) => x.leads)];
     const theirs = all.filter((l) => l.email === email);
-    const binned = (b.bin ?? []).flatMap((x) => x.leads).filter((l) => l.email === email);
-    out.leads += theirs.length + binned.length;
+    out.leads += theirs.length;
     const named: P.PipelineEntry[] = [];
     for (const e of s.pipeline?.[id]?.entries ?? []) {
       if (!e.page) continue;
@@ -431,8 +431,11 @@ function senderIn(s: State, email: string, name: string, go: { sure: ReadonlySet
       }
       if (name && !names.some((n) => same(n, name)) && !all.some((l) => l.email !== email && l.entry === e.id && same(l.name, name)) && nameOff(e, name, all, false)) named.push(e);
     }
-    if (theirs.length) work.push(() => letGo(s, id, b, theirs));
-    if (binned.length) work.push(() => setBin(b, b.bin!.map((x) => ({ ...x, leads: x.leads.filter((l) => l.email !== email) })).filter((x) => x.leads.length)));
+    if (theirs.length)
+      work.push(() => {
+        letGo(s, id, b, theirs);
+        if (b.bin) setBin(b, b.bin.map((x) => ({ ...x, leads: x.leads.filter((l) => l.email !== email) })).filter((x) => x.leads.length));
+      });
     if (!named.length) continue;
     const key = createHash("sha256").update(JSON.stringify([id, name.toLowerCase(), named.map((e) => e.id).sort()])).digest("base64url").slice(0, 22);
     out.pages.push({ key, page: b.slug ? `/proof/${b.slug}` : "A page with no address", deals: named.length });
