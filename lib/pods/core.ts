@@ -539,14 +539,15 @@ export function contactsFlow(p: StoredPod, viewer: string, owner: string, out: N
 /**
  * The title an intro ask carries, for this reader: the one asked always reads it (they know the person). The one who asked
  * reads it only while names still pass between the two, the person isn't hidden since, and where they came from is still there
- * and on (`still`: lib/policy/agree.ts stillShares). Else "Someone".
+ * and on (`still`: lib/policy/agree.ts stillShares), and they may still be read about at all (`shows`: lib/pods askedShows, which
+ * knows who asked to be taken off). Else "Someone".
  */
-export function podAskTitle(st: PodStore | undefined, c: { b: string; podAsk?: { pod: string; ask: string; title: string } }, reader: string, out: NamesOut, still: (owner: string, src: readonly ShareSource[]) => boolean): string {
+export function podAskTitle(st: PodStore | undefined, c: { b: string; podAsk?: { pod: string; ask: string; title: string } }, reader: string, out: NamesOut, still: (owner: string, src: readonly ShareSource[]) => boolean, shows: (owner: string, key: string, companyId: string) => boolean): string {
   if (!c.podAsk || reader === c.b) return c.podAsk?.title || "Someone";
   const p = st?.list.find((x) => x.id === c.podAsk!.pod);
   const ask = p?.asks.find((a) => a.id === c.podAsk!.ask);
   const key = ask?.key;
-  const open = !!p && !!key && namesFlow(p, reader, c.b, out) && !shareOf(st, c.b).hidden.includes(key) && still(c.b, ask?.src ?? []);
+  const open = !!p && !!key && namesFlow(p, reader, c.b, out) && !shareOf(st, c.b).hidden.includes(key) && still(c.b, ask?.src ?? []) && shows(c.b, key, ask!.companyId);
   return open ? c.podAsk.title || "Someone" : "Someone";
 }
 

@@ -393,6 +393,27 @@ async function main() {
     await P.podAct(JO, { op: "hide", key: danaKey, on: true });
     check("Dana hidden since: the ask says Someone to Pat, and Jordan still reads who", /: Someone at/.test(await line(PRO)) && /CEO/.test(await line(JO)));
     await P.podAct(JO, { op: "hide", key: danaKey, on: false });
+    {
+      // Dana asks to be taken off after the ask went out (Remove my name): Pat's ask says Someone, Jordan knows Dana anyway.
+      const had = structuredClone((await t.loadState()).leadersRemoved ?? {});
+      await T.mutate((s) => void ((s.leadersRemoved ??= {})[NORTH] = [leaderKey(NORTH, "Dana Whitfield")]));
+      const gone = [await line(PRO), await line(JO)];
+      await T.mutate((s) => void (s.leadersRemoved = { ...had, [NORTH]: [leaderKey(NORTH, "Otto Optoutqa")] }));
+      const other = await line(PRO);
+      await T.mutate((s) => void (s.leadersRemoved = had));
+      check("Dana asked to be taken off since: an ask already sent says Someone to Pat, the title to Jordan; somebody else's asking changes nothing", /: Someone at Northwind Clinics/.test(gone[0]) && /CEO/.test(gone[1]) && /CEO/.test(other), { gone, other });
+      // Dana joins and keeps their name off their seats.
+      await T.mutate((s) => {
+        (s as Any).members.push({ id: "mem_dana", name: "Dana Whitfield", email: "dana.member@example.com", title: "Fractional CEO", token: "tok-dana-0001" });
+        (s as Any).namesHidden = [...((s as Any).namesHidden ?? []), "mem_dana"];
+      });
+      const hid = await line(PRO);
+      await T.mutate((s) => {
+        (s as Any).members = (s as Any).members.filter((m: Any) => m.id !== "mem_dana");
+        (s as Any).namesHidden = (s as Any).namesHidden.filter((x: string) => x !== "mem_dana");
+      });
+      check("the same once Dana is a member who hides their name", /: Someone at/.test(hid) && /CEO/.test(await line(PRO)), hid);
+    }
     const off = await P.podAct(JO, { op: "names", on: false });
     check("names switched off: a count at once, in the ask too", off.message === "Your pods see no names." && /: Someone at/.test(await line(PRO)) && (await level()).got === "count");
     await P.podAct(JO, { op: "names", on: true });

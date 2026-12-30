@@ -45,7 +45,7 @@ import { SHARED_SAY, shareable, sharedCo, sharedSay } from "../shareCo";
 import { STAGE_WORDS, entryAt } from "../pipeline";
 import { agreementOf, coverGoogle, googleCovered, namesLive, namesOut, setNames } from "../policy/agree";
 import { NAMES_SWITCH } from "../policy/words";
-import { removalKeys } from "../personName";
+import { keptBack } from "./asked";
 import type { StoredConversation } from "../messageState";
 import {
   ARCHIVE_KEEP, CARDS_FULL, CARDS_MAX, countTalk, keepTalk, LEVEL_RANK, LOCKED_COMPANY, NEED_FUNCTIONS, NEEDS_PICK, NOTE_MAX, PITCH_PICK, POD_FULL, POD_MAX, PODS_FULL, PODS_PER_MEMBER, REACH_MAX,
@@ -258,13 +258,6 @@ function myPod(x: Ctx, id: unknown): StoredPod {
   return p;
 }
 
-/** Members out of view, as name keys: out of the directory or closed (T.privateMemberKeys), and those who hide their name on their seats. */
-function keptBack(seed: Seed, s: State): Set<string> {
-  const out = T.privateMemberKeys(seed, s);
-  const hide = new Set(s.namesHidden ?? []);
-  if (hide.size) for (const m of [...seed.members, ...s.members]) if (hide.has(m.id)) for (const k of removalKeys(m.name)) out.add(k);
-  return out;
-}
 /** A person's name may show: their company's place allows it, they never opted out, and they aren't a member keeping out of view. */
 function personShows(x: Ctx, c: RawContact, priv: Set<string>): "name" | "hidden" | "never" {
   const node = x.g.companies.get(c.companyId);
