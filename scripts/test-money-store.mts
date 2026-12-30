@@ -1646,6 +1646,20 @@ part("5b. A company made here, and Change company");
   const says = await PA.performPipeline(TOK.VERA, { type: "pipeline.company", id: "mo_lark", name: "KVF Hidden" } as never).then(() => "", (e: Error) => e.message);
   check("...and on a deal it says why, and nothing changes", says === "You hid KVF Hidden in a case study. Show the name there first." && !(await onList("KVF Hidden")).length, says);
   await I.mutate((d) => { delete d.evidence; delete d.money![ID.ADMIN]; });
+
+  // A made-up account (a test member, or one marked by hand): a deal's Change company puts no name on the list every member sees, as in Money.
+  await reset();
+  await put(null, [deal("mo_test", CO.lark[0], "proposal", { value: { amount: 4000, per: "month" }, start: "2027-03", months: 4 })]);
+  const onDeal = (a: Record<string, unknown>) => PA.performPipeline(TOK.VERA, { type: "pipeline.company", id: "mo_test", ...a } as never).then(() => "", (e: Error) => e.message);
+  await I.mutate((d) => void ((d.testMarks ??= {})[ID.VERA] = { by: ID.ADMIN, at: iso(clock) } as never));
+  const no1 = await onDeal({ name: "KVH Test" });
+  check("a test member's Change company on a deal adds nothing to the list every member sees, and says why", !(await onList("KVH Test")).length && /already on Merlin/.test(no1) && (await entry("mo_test"))!.companyId === CO.lark[0], no1);
+  const no2 = await onDeal({ name: "Kestrel Bio", company: pub(CO.kestrel[0]) });
+  check("...and the deal still moves to a company on Merlin", no2 === "" && (await entry("mo_test"))!.companyId === CO.kestrel[0], no2);
+  await I.mutate((d) => void delete d.testMarks![ID.VERA]);
+  await onDeal({ name: "KVH Test" });
+  check("...any other member's goes on it, as before", (await onList("KVH Test")).length === 1);
+  await drop("KVH Test");
   await drop("KVD Since", "KVG Wrong");
   if (casesFlag === undefined) delete process.env.RN_CASES;
   else process.env.RN_CASES = casesFlag;
