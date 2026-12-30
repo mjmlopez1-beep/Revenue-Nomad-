@@ -187,7 +187,7 @@ async function main() {
     return a ? (a as HTMLElement).innerText.replace(/\s+/g, " ").trim() : null;
   });
   check(`the menu says the server's count (${W})`, m1(navWarm ?? "", /Warm Paths ([\d,]+)/) === W, navWarm);
-  check("Warm Paths says it", num(await warmP.locator('[data-net-strip] [data-n="paths"]').first().innerText({ timeout: 3000 }).catch(() => null)) === W && m1(warmT, /([\d,]+) ways? in\b/) === W, warmT.match(/.*(?:ways? in|warm path).*/g)?.slice(0, 4));
+  check("Warm Paths says it", num(await warmP.locator('[data-net-strip] [data-n="paths"]').first().innerText({ timeout: 3000 }).catch(() => null)) === W && m1(warmT, /([\d,]+)\s+compan(?:y|ies) through your connections\b/) === W, warmT.match(/.*(?:compan(?:y|ies)|connections).*/g)?.slice(0, 4));
   // The same rule: a total with a connection never in touch in it says "ways in" and "contacts and connections" on every page.
   const oldWords = Object.entries({ Home: homeT, "My Network": netT, "Warm Paths": warmT, People: await text(people), Settings: connT }).flatMap(([p, t]) => (t.match(/.*\b[\d,]+ (?:warm paths?|warm ways? in|(?:people|person) you know)\b.*/g) ?? []).map((l) => `${p}: ${l}`));
   check("no page calls that total warm, or people you know", oldWords.length === 0, oldWords);
@@ -197,7 +197,7 @@ async function main() {
   // strength of the path (Connected on Merlin, then Through your contacts, then Their line of sight), then See all with the count.
   const strong = await net.evaluate(() => ({ layers: [...document.querySelectorAll<HTMLElement>("[data-path-row]")].map((r) => Number(r.dataset.layer)), all: document.querySelector<HTMLElement>("[data-see-all]")?.innerText ?? "", long: document.querySelectorAll("[data-layer-list], .gm-lists").length }));
   const tier = (l: number) => ({ 2: 0, 1: 1, 3: 2 })[l as 1 | 2 | 3] ?? 9;
-  check("Warm Paths: at most 5 strongest ways in, the strongest layer first, then See all with the same count", strong.layers.length >= 1 && strong.layers.length <= 5 && strong.layers.every((l, i, a) => !i || tier(a[i - 1]) <= tier(l)) && m1(strong.all, /See all ([\d,]+) ways in/) === W, strong);
+  check("Warm Paths: at most 5 strongest ways in, the strongest layer first, then See all with the same count", strong.layers.length >= 1 && strong.layers.length <= 5 && strong.layers.every((l, i, a) => !i || tier(a[i - 1]) <= tier(l)) && m1(strong.all, /See all ([\d,]+) companies/) === W, strong);
   check("Warm Paths: no long list of every company until See all", strong.long === 0, strong.long);
   // The map and the list are one (owner, 2026-12-11: "Why isn't relationship map interactive? Also no logos."): a row
   // hovered or focused lights its path on the map and fades the rest; a map node hovered lights its row; a company node
