@@ -584,6 +584,8 @@ export const BUILD = {
   keep: "Keep",
   keepAll: (n: number): string => (n === 1 ? "Keep it" : n === 2 ? "Keep both" : `Keep all ${group(n)}`),
   kept: (n: number): string => `${many(n, "client")} added.`,
+  /** The ones of "Keep both" or "Remove all" that stay. */
+  left: (names: readonly string[]): string => (names.length === 1 ? `${names[0]} is still a draft.` : `${group(names.length)} are still drafts.`),
   remove: "Remove",
   removeAll: "Remove all",
   removed: (n: number): string => (n === 1 ? "Draft removed." : `${group(n)} drafts removed.`),

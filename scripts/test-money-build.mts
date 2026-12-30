@@ -508,6 +508,18 @@ if (PORT) {
     await p.getByRole("button", { name: "Undo" }).click();
     await p.locator('[data-drafts="2"]').waitFor();
     check("Undo: both are drafts again, in no number", !/Norwood/.test(await chart()));
+    // One that can't be added: the other keeps its Undo, and the one that waits is named.
+    await p.route("**/api/money", async (r: any) => ((r.request().postData() ?? "").includes('"keepDraft"') && r.request().postData().includes('"sd_c"') ? r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: false, say: "Add a price first." }) }) : r.continue()));
+    await p.getByRole("button", { name: "Keep both" }).click();
+    await p.locator('[data-drafts="1"]').waitFor();
+    const half = p.getByText("1 client added. ").first();
+    await half.waitFor({ timeout: 8000 }).catch(() => {});
+    check("Keep both, and one can't be added: it says which one waits", /^1 client added\. (Norwood Dental|Kestrel Bio) is still a draft\.$/.test((await half.innerText({ timeout: 2000 }).catch(() => "")).trim()), await p.locator("[role=status], [role=alert]").allInnerTexts());
+    await shot(p, "build-half-1440");
+    await p.unroute("**/api/money");
+    await p.getByRole("button", { name: "Undo" }).click();
+    await p.locator('[data-drafts="2"]').waitFor();
+    check("...and Undo takes back the one that was", true);
     await p.getByRole("button", { name: "Remove all" }).click();
     await p.locator("[data-build]").waitFor();
     check("Remove all: the way in is there again", (await p.getByRole("button", { name: "Build it for me" }).count()) === 1);

@@ -199,9 +199,10 @@ export function DraftBar({ told }: { told: NonNullable<MoneyPage["told"]> }) {
     const did: string[] = [];
     let k = 0;
     let no: MoneyAnswer | null = null;
+    const left: string[] = [];
     for (const d of told.drafts) {
       const a = await money(op(d));
-      if (!a.ok) no ??= a;
+      if (!a.ok) (no ??= a), left.push(d.name ?? "One");
       else {
         k++;
         after?.(d);
@@ -215,8 +216,9 @@ export function DraftBar({ told }: { told: NonNullable<MoneyPage["told"]> }) {
         if (!u.ok) return toast(u.say, true);
       }
     };
-    if (no && !no.ok) toast(no.say, true);
-    else if (k) toast(done(k), false, did.length ? { action: { label: "Undo", onClick: () => void undo() }, ms: 9000 } : undefined);
+    // Some went and one didn't: what was done keeps its Undo, and the one that waits is named.
+    if (no && !no.ok && !k) toast(no.say, true);
+    else if (k) toast(left.length ? `${done(k)} ${BUILD.left(left)}` : done(k), false, did.length ? { action: { label: "Undo", onClick: () => void undo() }, ms: 9000 } : undefined);
   };
   return (
     <section className="bi-ask draft" data-drafts={n}>
