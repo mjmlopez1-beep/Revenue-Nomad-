@@ -268,6 +268,8 @@ try {
     await sleep(300);
     const o = await p.evaluate(() => ({ over: document.documentElement.scrollWidth - innerWidth, cut: [...document.querySelectorAll<HTMLElement>("[data-looking] h1, [data-looking] h2, [data-looking] .m-btn, [data-looking] .sl-c b, [data-looking] .sl-c small")].filter((e) => e.offsetParent && e.scrollWidth > e.clientWidth + 1).map((e) => e.innerText), small: [...document.querySelectorAll<HTMLElement>(":is([data-site-step], [data-site-page], [data-look2]) :is(button, a.m-btn, a.sl-q)")].filter((e) => e.offsetParent && e.offsetHeight < 40).map((e) => e.innerText), lime: document.querySelectorAll("[data-site-step] .m-btn-primary").length }));
     check(`${name} at ${w}: nothing runs off the side, no cut words, no small buttons`, o.over <= 0 && !o.cut.length && !o.small.length, o);
+    // The live page in one picture: the companies are under the chart.
+    if (SHOTS && w > 500 && /^(1[2-6]|2\d)-/.test(name)) await p.setViewportSize({ width: w, height: 1420 }), await sleep(300);
     if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `${name}-${w}.png`), fullPage: true });
   };
   const step = async (p: Page, s: string) => {

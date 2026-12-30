@@ -48,3 +48,5 @@
   .u3p .sl-cos .lk-one { position: static; }
   .u3p .sl-cos .lk-one, .u3p .sl-cos .lk-one > .sl-co { height: 100%; }
 }
+/* The tab counts 7 days and the headline all of them: on the page itself only the headline counts. */
+.u3p .sl-list .cb-three .cb-n { display: none; }
