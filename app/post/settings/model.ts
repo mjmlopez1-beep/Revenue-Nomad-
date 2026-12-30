@@ -21,7 +21,7 @@ import { beyond, contactsShown } from "@/lib/policy/words";
 import type { SettingsSection } from "../place";
 import type { ConnKey } from "./at";
 import { APP_NAME, kindOf, type AppKind } from "../agent/kinds";
-import type { ChanKey, Group, Row } from "../alerts/model";
+import { onWith, type ChanKey, type Group, type Row } from "../alerts/model";
 
 export type SecKey = SettingsSection;
 
@@ -126,7 +126,7 @@ export function setupMeter(x: SetupInput): { items: SetupItem[]; done: number; o
 
 export interface ConnInput {
   /** Google (RN_GOOGLE): null while it is off for Merlin, so no row. */
-  google: { configured: boolean; /** Google finished checking Merlin (RN_GOOGLE_VERIFIED); false puts the LinkedIn file and a CSV first. */ verified?: boolean; link: LinkView | null; gmail: LinkView | null; claude: { at: string; companies: number } | null; syncing: boolean; companies: number } | null;
+  google: { configured: boolean; link: LinkView | null; gmail: LinkView | null; claude: { at: string; companies: number } | null; syncing: boolean; companies: number } | null;
   /** The member's own files (RN_PATHS): null while off, so no rows. */
   paths: { linkedin: LinkedInInfo | null; csv: LinkedInInfo | null; /** The LinkedIn data export (lib/linkedin): its row shows once its answer is in (undefined: no row). */ lix?: ExportInfo | null } | null;
   /** GET /api/integrations, or null while it loads. */
@@ -377,12 +377,6 @@ export function connRows(x: ConnInput): ConnRow[] {
       remove: apps.length ? { ask: `Turn off ${nm}? Its access stops at once.`, yes: "Turn off" } : null,
     });
   }
-  // Until Google finishes checking Merlin (RN_GOOGLE_VERIFIED), it may turn accounts away: the member's own files come first, Google after them.
-  if (x.google && x.google.verified === false && !x.google.link) {
-    const at = rows.findIndex((r) => r.key === "google");
-    const after = rows.findIndex((r) => r.key === "csv");
-    if (at >= 0 && after > at) rows.splice(after, 0, ...rows.splice(at, 1));
-  }
   return rows;
 }
 
@@ -430,7 +424,7 @@ export const REMOVE: Record<ConnKey, RemoveCall> = {
 /**
  * What a row's switch does when it goes from off to on: that source's own connect flow, the very one
  * its Connect button started before the switch (Connections.tsx turnOn).
- *   google    Google's OAuth: startGoogle(), Your network's Connect Google (network/Network.tsx)
+ *   google    Google's OAuth: startGoogle(), its one pop-up first (network/GoogleAsk.tsx)
  *   slack     Add to Slack (Slack's OAuth, /api/integrations/slack/start) when Merlin has the Slack
  *             app; else the row opens on its webhook URL form
  *   hook      the row opens on its webhook URL form
@@ -488,7 +482,7 @@ export type NotifCall =
   | { via: "act"; action: Action }
   | { via: "integrations"; body: { op: "alerts"; roles?: boolean; message?: boolean; seat?: boolean } }
   | { via: "close"; kind: string; channel: "email" | "slack" | "app"; on: boolean }
-  | { via: "act-fixed"; action: Action };
+  | { via: "act-fixed"; action: Extract<Action, { type: "alerts.fixed" }> };
 /** The same call Alerts and workflows makes when the same chip is flipped there (alerts/Alerts.tsx flipChip). Null where the switch can't move. */
 export function chipCall(r: Row, key: ChanKey, on: boolean): NotifCall | null {
   const chip = r.chips.find((c) => c.key === key);
@@ -501,7 +495,7 @@ export function chipCall(r: Row, key: ChanKey, on: boolean): NotifCall | null {
     case "follows":
     case "known":
     case "looking":
-      return { via: "act-fixed", action: { type: "alerts.fixed", key: r.kind, [key]: on, ...(on ? { on: true } : {}) } as Action };
+      return { via: "act-fixed", action: { type: "alerts.fixed", key: r.kind, [key]: on, ...onWith(r, key, on) } as Extract<Action, { type: "alerts.fixed" }> };
     case "message":
       return key === "email" ? { via: "act", action: { type: "settings", messageEmail: on } } : key === "slack" ? { via: "integrations", body: { op: "alerts", message: on } } : null;
     case "peer":

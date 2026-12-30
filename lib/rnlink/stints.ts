@@ -83,6 +83,13 @@ export function nameFits(page: string, member: string): boolean {
   return al === bl ? first || short : first && initial;
 }
 
+/** The same first and last name in full, whatever stands between. Any other fit (a short first name, a last name's first letter) is asked about first. */
+export function nameClear(page: string, member: string): boolean {
+  if (sameName(page, member)) return true;
+  const [a, b] = [fold(page), fold(member)];
+  return a.length > 1 && b.length > 1 && a[0] === b[0] && a[a.length - 1] === b[b.length - 1] && a[a.length - 1].length > 1;
+}
+
 /** The part of the page this link opens: named, and holding what the link ends in. The fullest one, when the page says it twice. */
 export const blockOf = (blocks: PageBlock[], end: string): PageBlock | null =>
   blocks.filter((b) => !!b.owner && b.owner.ends.includes(end.toLowerCase())).sort((x, y) => y.jobs.length - x.jobs.length)[0] ?? null;

@@ -255,32 +255,24 @@ function Note({ r, note, call, text: had }: { r: PipelineRec; note: string | nul
 
 function StageBody({ r }: { r: PipelineRec }) {
   const h = useHost();
-  /** The stage just tapped, while it is being saved: it is the one that is on, and the others wait. */
-  const [to, setTo] = useState<Stage | null>(null);
-  const [err, setErr] = useState<string | null>(null);
   const [from] = useState(r.stage);
-  const move = async (k: Stage) => {
-    if (to) return;
-    if (k === r.stage) return h.sheet(null);
+  // The deal shows its new stage at once and saves behind it (pipelineStore.ts). Refused, it goes back and one line says so.
+  const move = (k: Stage) => {
     if (k === "won") return h.sheet({ k: "signed", id: r.id });
-    setTo(k);
-    setErr(null);
-    const done = k === "proposal" ? await h.propose(r, true) : await h.act({ type: "pipeline.move", id: r.id, stage: k as "sent", from }, { key: r.id, quiet: true });
-    setTo(null);
-    if (!done.ok) setErr(done.message);
-    else if (k !== "proposal") h.sheet(null);
+    if (k === "proposal" && k !== r.stage) return void h.propose(r);
+    h.sheet(null);
+    if (k !== r.stage) void h.act({ type: "pipeline.move", id: r.id, stage: k as "sent", from }, { key: r.id });
   };
   return (
     <>
-      <Choices label="The deal's stage" items={[...OPEN_STAGES, "won" as Stage].map((k) => ({ k, t: k === "won" ? "They signed" : STAGE_WORDS[k] }))} on={to ?? r.stage} busy={!!to} set={(k) => void move(k)} />
-      <Say>{err}</Say>
+      <Choices label="The deal's stage" items={[...OPEN_STAGES, "won" as Stage].map((k) => ({ k, t: k === "won" ? "They signed" : STAGE_WORDS[k] }))} on={r.stage} set={move} />
       {/* A won deal is a client: it ends with its work, never as a lost deal. */}
       {r.stage !== "won" && (
         <div className="pn-pair">
-          <Big soft busy={!!to} onClick={() => (h.sheet(null), h.go({ k: "hold", id: r.id }))}>
+          <Big soft onClick={() => (h.sheet(null), h.go({ k: "hold", id: r.id }))}>
             Put on hold
           </Big>
-          <Big soft busy={!!to} onClick={() => (h.sheet(null), h.go({ k: "lose", id: r.id }))}>
+          <Big soft onClick={() => (h.sheet(null), h.go({ k: "lose", id: r.id }))}>
             Deal is lost
           </Big>
         </div>

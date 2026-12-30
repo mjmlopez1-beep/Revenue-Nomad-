@@ -107,7 +107,9 @@ for (const [n, once] of ["", "1"].entries()) {
         await shut(p).click();
         await confirm(p);
         if (how === "reload") {
-          while (!rig.away()) await sleep(50);
+          // Merlin is asked to stop once it has the save. Never waited for without an end: what the page and Merlin are at is said then.
+          for (const t0 = Date.now(); !rig.away(); await sleep(50))
+            if (Date.now() - t0 > 60_000) throw new Error(`Merlin never went away: ${JSON.stringify({ credits: (await me("FREE")).credits, was, lines: lines() - n0, posts: rig.posts.slice(-3) })}`);
           await p.reload({ waitUntil: "domcontentloaded" }).catch(() => null);
           check("a company's page, reloaded while Merlin is away: the host's own page", /failed to respond/.test(await text(p)), (await text(p)).slice(0, 200));
           await back();

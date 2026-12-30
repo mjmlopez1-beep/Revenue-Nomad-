@@ -24,6 +24,7 @@
  *
  * PersonBtn: the avatar or name chip that opens it.
  */
+import { onlyYou } from "@/lib/policy/words";
 import type { Pic } from "@/lib/avatar";
 import { useDraftedPing } from "../evidence/useDrafted";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -585,7 +586,7 @@ export function PersonCard({ at, r, onClose }: { at: HTMLElement; r: PersonRef; 
         )}
       </div>
       )}
-      <p className="m-small pc-note">{card.co?.locked ? "This company is locked: its people open with it. Nothing is spent until you say yes." : "Only you see how you know someone. Merlin never sends anything for you."}</p>
+      <p className="m-small pc-note">{card.co?.locked ? "This company is locked: its people open with it. Nothing is spent until you say yes." : `${onlyYou("how you know someone")} Merlin never sends anything for you.`}</p>
     </PopCard>
   );
 }

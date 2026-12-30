@@ -147,11 +147,10 @@ export function PipelineBoard() {
   const nameOf = (r: PipelineRec) => r.name ?? "the locked company";
   const move = async (r: PipelineRec, to: MoveStage) => {
     setMoving(null);
-    if (busy || r.stage === to) return;
-    setBusy(true);
+    if (r.stage === to) return;
     const from = r.stage;
     const res = await pipelineAct({ type: "pipeline.move", id: r.id, stage: to, from });
-    setBusy(false);
+    if (res.overtaken) return;
     if (!res.ok) return toast(res.message, true);
     setLast(isMoveStage(from) && res.tap ? { id: r.id, from, to, name: nameOf(r), tap: res.tap } : null);
     if (to === "won") setWinning(r.id);

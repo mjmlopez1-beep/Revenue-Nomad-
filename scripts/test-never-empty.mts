@@ -212,6 +212,22 @@ console.log("\n6. Free");
   check("nothing was charged for it", (await T.buildView(w.token)).ledger.every((l: Any) => l.delta >= 0));
 }
 
+console.log("\n6b. Unlock company, then Undo");
+{
+  const w = WHO.find((x) => x.fn === "Sales" && x.icp === "usual" && x.plan === "free")!;
+  const at = Date.now();
+  const d = await home(w, at);
+  const row = d.picks.find((p: Any) => p.fill && p.can === "open-page");
+  const paid: Any = await act(w, { type: "unlock", entity: "company", id: row.co.id, field: "identity" });
+  const open = (await home(w, at)).picks.find((p: Any) => p.co.id === row.co.id);
+  check("unlocked for credits, the row keeps its place, named, to add", paid.ok && !!paid.undo && open?.can === "add" && open.co.name === co.get(row.co.id)!.fields.name, [paid, open]);
+  const back = await act(w, { type: "undoUnlock", at: paid.undo, undoId: paid.undoId });
+  const d2 = await home(w, at);
+  check("Undo: the day is as it was, the row locked and without its name", back.ok && JSON.stringify(d2.picks) === JSON.stringify(d.picks), [back.message, d2.picks.find((p: Any) => p.co.id === row.co.id)]);
+  const src = (f: string) => readFileSync(path.join(import.meta.dirname, "..", f), "utf8");
+  check("and Home reads the day again once an unlock is taken back", /type: "undoUnlock"[^\n]*\.then\(\(x\) => \(x\.ok && dayChanged\(\), x\)\)/.test(src("app/post/TradingPost.tsx")));
+}
+
 console.log("\n7. What the emails, Slack and the connector read is untouched");
 {
   const off: unknown[] = [];

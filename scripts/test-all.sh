@@ -511,6 +511,10 @@ run hiring npx tsx scripts/test-hiring.mts
 run hiring-paged npx tsx scripts/test-hiring-paged.mts
 # Hiring now in a real browser at 390 and 1280 for Free, trial and Pro (the built app): placeholders only while loading, the counts, the function sheet, quick filters and Save as alert, the drawer and its buttons, Draft outreach, no results, Back restoring the page and its scroll, the error card, never "Loading" or "couldn't".
 run hiring-browser env HIRE_PORT="$PORT" npx tsx scripts/test-hiring-browser.mts
+# A switch, a check mark or a choice shows the tap at once and saves behind it (app/ui/instant.ts): the order of saves, the last tap wins, a refusal goes back, then a real browser at 390 and 1280 with every save held for 3 seconds: Settings and a deal's stage change in under 100 ms, quick taps, no connection, a second tab.
+run fast-switch env FAST_PORT="$PORT" npx tsx scripts/test-fast-switch.mts
+# Fewer names for the pod, then Sign out at once, with a server that takes 3 seconds (the built app, a real browser at 390 and 1280): "Just show how many" while names show, and "Turn names off". Read as the pod-mate reads it, the names are off on the server afterwards.
+run pod-signout env PODOUT_PORT="$PORT" npx tsx scripts/test-pod-signout.mts
 # About texts from company websites (lib/about): extraction, the fetch safety rules and storage, against a mock server on $PORT. Nothing leaves the machine.
 run about env ABOUT_PORT="$PORT" npx tsx scripts/test-about.mts
 # How a company sells, from its own website (lib/about/sells.ts, in the daily About read): each rule on made-up pages (who it sells to, customer size, business model, motion), the synonyms, the cap of three, the pages read and robots.txt, system facts a member's own answer replaces, nobody earns, nothing written with the switch off, Pilot metrics. A mock server on $PORT.
@@ -1229,6 +1233,11 @@ run visitors npx tsx scripts/test-visitors.mts
 # with counts that are the rows'; no name to Free in anything the server sends; a private link's reader to its maker alone; day and month
 # ends; then a built server and Chromium at 390 and 1280. Skips without RN_TEST_DATABASE_URL, except in CI, where it fails.
 run look2 env LOOK2_PORT="$PORT" npx tsx scripts/test-look2.mts
+# Connect on Who's looking (scripts/test-look-connect.mts, lib/rnlink/known.ts, connect.ts, otherEmail.ts, RN_LOOK_CONNECT and RN_LOOK_EMAIL,
+# both off): a profile Merlin knows is asked for once; only an email Revenue Nomad has links it, never a pasted link; a test member is linked to
+# nothing; a code goes out only for the same profile, with the same words either way; then a built server and Chromium at 1440 and 390.
+# Skips without RN_TEST_DATABASE_URL, except in CI, where it fails.
+run look-connect env LOOKC_PORT="$PORT" npx tsx scripts/test-look-connect.mts
 # Who's looking on Home (scripts/test-look-home.mts, RN_LOOK_HOME, off): which card shows, the member's own visits left out, one Slack post
 # when a visitor to their public pages left, a lead told once by email and Slack, off as before; then a built server and Chromium at 1440
 # and 390 for every state. Skips without RN_TEST_DATABASE_URL, except in CI, where it fails.

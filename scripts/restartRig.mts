@@ -8,6 +8,7 @@ import { ROOT } from "./pulseRig.mts";
 import { gone, stopServer, untilUp } from "./testServer.mjs";
 
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const AWAY_LEAST = 3000;
 export type Cut = { how: "before" | "after"; match: RegExp; then?: () => void };
 
 /** The page asks `port`; the server is on `port + 1`. */
@@ -21,6 +22,8 @@ export function restartRig(port: number, env: () => NodeJS.ProcessEnv) {
     /** Every save with an id: sent (`ask` false) or asked about. */
     posts: [] as { id: string; ask: boolean; body: string }[],
     away: () => gone(rig.server),
+    /** How long it took to stop, each time (ms). */
+    stops: [] as number[],
     async start(more: Record<string, string> = {}) {
       const p = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(app)], { cwd: ROOT, env: { ...env(), ...more } as NodeJS.ProcessEnv, stdio: ["ignore", "pipe", "pipe"] });
       rig.server = p;
@@ -33,7 +36,9 @@ export function restartRig(port: number, env: () => NodeJS.ProcessEnv) {
     async update(awayMs: number) {
       const t0 = Date.now();
       await rig.stop();
-      await sleep(Math.max(0, awayMs - (Date.now() - t0)));
+      rig.stops.push(Date.now() - t0);
+      // Away for a moment that a page and a check can see, however long it took to stop on a busy machine.
+      await sleep(Math.max(AWAY_LEAST, awayMs - (Date.now() - t0)));
       await rig.start();
     },
     async kill() {

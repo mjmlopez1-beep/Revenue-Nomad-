@@ -392,6 +392,15 @@ check("import only from the member's tap: rnImport is called by the route's Add 
   for (const d of ["app", "lib"]) walk(d);
   return callers.sort().join() === ["app/api/rnlink/route.ts", "lib/rnlink/index.ts"].join() && /op === "add"/.test(src("app/api/rnlink/route.ts"));
 })());
+check("Connect on Who's looking has a door of its own: it writes that the profile is linked and nothing else, from the route's Connect alone, for the sign-in email's profile, never a test member's", (() => {
+  const s = src("lib/rnlink/connect.ts");
+  const at = s.indexOf("async function linkOnly(");
+  const door = s.slice(at, s.indexOf("\n}", at));
+  const writes = door.slice(door.indexOf("mutate((d) => {"), door.indexOf("return true;")).match(/[\w.?\[\]]+ (?:\?\?|\|\|)?= [^=]/g) ?? [];
+  return !/rnImport\(|perform\(/.test(s) && !/export async function linkOnly/.test(s) && (s.match(/linkOnly\(token/g) ?? []).length === 2 && writes.map((x) => x.slice(0, -2)).join() === ["r =", "r.imported ??="].join() &&
+    /isOwnersTest\(seed, s, me\)\) return false/.test(door) && /r\.mine\) return false/.test(door) && /!signInEmail\(me\)/.test(door) &&
+    /if \(op === "connect"\) \{[^}]*await connectProfile\(token\)/.test(src("app/api/rnlink/route.ts"));
+})());
 check("import only from a tap: the page sends Add only from the review's Add to Merlin button", /op: "add"/.test(src("app/post/rnlink/RnReview.tsx")) && !/op: "add"/.test(src("app/post/rnlink/RnLink.tsx")));
 
 /* ---------- 4b. a client they already claimed ---------- */

@@ -6,6 +6,7 @@
  * the Google card on Integrations and onboarding's prompt. With RN_GOOGLE off the answer is
  * { on: false } and none of them render anything.
  */
+import { cameBack } from "./googleStart";
 import { useEffect, useState } from "react";
 import type { NetCompanyView, NetworkAnswer, NetworkView } from "@/lib/google/types";
 import { errorText } from "../../ui/shared";
@@ -93,6 +94,8 @@ export const noticeRefused = (n: GoogleNotice | null) => n === "blocked" || n ==
 let notice: GoogleNotice | null = (() => {
   if (typeof window === "undefined") return null;
   const v = new URLSearchParams(window.location.search).get("google");
+  // Google's answer is here: nobody was left on a page of Google's (googleStart.ts).
+  if (v) cameBack();
   return v === "connected" || v === "gmail" || v === "denied" || v === "blocked" || v === "scopes" || v === "failed" ? v : null;
 })();
 export function takeNotice(): GoogleNotice | null {
@@ -106,12 +109,8 @@ export function takeNotice(): GoogleNotice | null {
     } catch {}
   return n;
 }
-/** Google turned the account away (Outcome "blocked"): why, and what works meanwhile. */
-export const GOOGLE_BLOCKED =
-  "Google didn't let Merlin connect. Google is still reviewing Merlin, and until it's done Google turns some accounts away. Meanwhile, bring in who you know with your LinkedIn connections file or a contacts CSV.";
-/** Said beside Connect Google while Google's check isn't finished (NetworkView.verified false). */
-export const GOOGLE_PENDING =
-  "Google is still checking Merlin, so it may turn your account away for now. Your LinkedIn connections file or a contacts CSV works without it.";
+/** Nothing came from Google while it hasn't checked Merlin (Outcome "blocked"): the member's Cancel, or no place left for them. Both have the same way on. */
+export const GOOGLE_BLOCKED = "Google didn't connect. Try again, or add your LinkedIn connections file.";
 
 export const NOTICE_WORDS: Record<GoogleNotice, string> = {
   connected: "Merlin is finding who you know. It takes a minute or two.",

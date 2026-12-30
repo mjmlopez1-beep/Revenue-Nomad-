@@ -5,6 +5,7 @@
  * Other members see it on your card, in messages and on your seats; a headshot or a logo only
  * where your name shows.
  */
+import { Lane, NOT_SAVED, useOver } from "../../ui/instant";
 import { useEffect, useRef, useState } from "react";
 import { AV_COUNT, type Pic } from "@/lib/avatar";
 import { Avatar } from "../../ui/Avatar";
@@ -21,13 +22,15 @@ interface View {
 export const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
 export const PHOTO_MAX = 2 * 1024 * 1024;
 
-const call = async (method: string, body?: BodyInit, headers?: Record<string, string>): Promise<View> => {
-  const r = await fetch("/api/picture", { method, body, headers: { accept: "application/json", ...headers }, cache: "no-store" });
+const call = async (method: string, body?: BodyInit, headers?: Record<string, string>, leaving = false): Promise<View> => {
+  const r = await fetch("/api/picture", { method, body, headers: { accept: "application/json", ...headers }, cache: "no-store", ...(leaving ? { keepalive: true } : {}) });
   const j = (await r.json().catch(() => null)) as (View & { error?: string }) | null;
   if (!r.ok || !j || j.error) throw new Error(j?.error || "That didn't go through. Try again.");
   return j;
 };
 
+type Shown = { pic: Pic | null; kind: View["kind"] };
+const avatarLane = new Lane<Shown>("avatar", "Your picture");
 export function PicturePicker({ say }: { say: (t: string, err?: boolean) => void }) {
   const c = useApp();
   const me = c.me;
@@ -47,8 +50,8 @@ export function PicturePicker({ say }: { say: (t: string, err?: boolean) => void
     };
   }, []);
 
-  const pic = view?.pic ?? me.picture ?? null;
-  const kind = view?.kind ?? "default";
+  // An avatar tapped shows as picked at once (app/ui/instant.ts).
+  const { pic, kind } = useOver(avatarLane, { pic: view?.pic ?? me.picture ?? null, kind: view?.kind ?? "default" } as Shown);
   const run = async (f: () => Promise<View>, done: string) => {
     setBusy(true);
     setErr(null);
@@ -65,7 +68,14 @@ export function PicturePicker({ say }: { say: (t: string, err?: boolean) => void
       setBusy(false);
     }
   };
-  const pick = (n: number) => run(() => call("PUT", JSON.stringify({ avatar: n }), { "content-type": "application/json" }), "Your avatar is up to date.");
+  const pick = async (n: number) => {
+    setErr(null);
+    const put = (leaving: boolean) => call("PUT", JSON.stringify({ avatar: n }), { "content-type": "application/json" }, leaving).then((v) => ({ ok: true, message: "", land: () => (setView(v), void c.refresh()) }), (e: unknown) => ({ ok: false, message: e instanceof Error ? e.message : NOT_SAVED }));
+    const r = await avatarLane.tap({ key: "avatar", show: () => ({ kind: "set", pic: { n } }) as Shown, save: put });
+    if (r.overtaken) return;
+    if (!r.ok) setErr(r.message);
+    say(r.ok ? "Your avatar is up to date." : r.message, !r.ok);
+  };
   const logo = (id: string) => run(() => call("PUT", JSON.stringify({ logo: id }), { "content-type": "application/json" }), "Your picture is now your company's logo.");
   const remove = () => run(() => call("DELETE"), "You're back to your avatar.");
   const upload = (f: File | undefined) => {
@@ -105,7 +115,7 @@ export function PicturePicker({ say }: { say: (t: string, err?: boolean) => void
             {Array.from({ length: AV_COUNT }, (_, n) => {
               const on = (kind === "set" || kind === "default") && pic?.n === n;
               return (
-                <button key={n} type="button" role="radio" aria-checked={on} aria-label={`Avatar ${n + 1}`} className={`st-pic-opt${on ? " on" : ""}`} disabled={busy} onClick={() => void pick(n)}>
+                <button key={n} type="button" role="radio" aria-checked={on} aria-label={`Avatar ${n + 1}`} className={`st-pic-opt${on ? " on" : ""}`} onClick={() => void pick(n)}>
                   <Avatar name="" pic={{ n }} s={48} label="" />
                 </button>
               );

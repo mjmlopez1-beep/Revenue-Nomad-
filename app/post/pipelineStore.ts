@@ -10,6 +10,7 @@ import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { calmFetch, post, type Action } from "../ui/shared";
 import { CHANGED, isOpen, type PipelineDealAction, type PipelineRec, type PipelineView } from "@/lib/pipeline";
 import { localDay } from "@/lib/localDay";
+import { Lane } from "../ui/instant";
 
 let view: PipelineView | null = null;
 let failed = false;
@@ -19,7 +20,23 @@ let loadedAt = 0;
 /** Counts what took the view's place: a read asked before a change that landed since is older than what is shown. */
 let turn = 0;
 const subs = new Set<() => void>();
-const tell = () => subs.forEach((f) => f());
+/** A stage picked shows at once and saves behind it (app/ui/instant.ts): `view` is the server's, `shown` is it with those picks on it. */
+const pipeLane = new Lane<PipelineView>("pipeline", "A deal's stage");
+let shown: PipelineView | null = null;
+const tell = () => {
+  shown = view && pipeLane.over(view);
+  subs.forEach((f) => f());
+};
+pipeLane.subscribe(tell);
+pipeLane.elsewhere(() => view && void loadPipeline(true));
+type Move = Extract<Action, { type: "pipeline.move" }>;
+/** The stage a deal is moved to, on the page at once. Sent as moved from the stage the server last said, so picks in a row are never refused for each other. */
+const moveNow = <R extends { ok: boolean; message: string; land?: () => void }>(a: Move, send: (a: Move) => Promise<R>) =>
+  pipeLane.tap<R>({
+    key: a.id,
+    show: (v) => ({ ...v, entries: v.entries.map((e) => (e.id === a.id ? { ...e, stage: a.stage } : e)) }),
+    save: () => send({ ...a, ...(a.from ? { from: view?.entries.find((e) => e.id === a.id)?.stage ?? a.from } : {}) }),
+  });
 /** Read again after this long, when a part that shows it is drawn. */
 const STALE_MS = 60_000;
 
@@ -56,7 +73,7 @@ export function loadPipeline(force = false): Promise<void> {
   return loading;
 }
 
-const snap = () => view;
+const snap = () => shown;
 /** The pipeline as it is this moment, right after a tap was saved. */
 export const pipelineNow = snap;
 const failSnap = () => failed;
@@ -143,19 +160,25 @@ export async function addTargets(ids: string[]): Promise<{ ok: boolean; message:
 /** Who the deal goes to, in words. Null with nobody named: a line says the company then, never "them". */
 export const labelOf = (r: Pick<PipelineRec, "to">): string | null => (["them", "nobody yet", ""].includes(r.to.label) ? null : r.to.label);
 /** Run a pipeline action. The answer's view takes the place of the one here. `leaving`: see post(). `made`: the deals an add made, and nothing that was there before: what its Undo takes out. */
-export async function pipelineAct(action: Action, leaving = false): Promise<{ ok: boolean; message: string; made?: string[]; tap?: TapDone }> {
+export function pipelineAct(action: Action, leaving = false): Promise<PipeAnswer> {
+  if (action.type === "pipeline.move") return moveNow(action, (a) => sendPipe(a, leaving));
+  // Behind a stage still being saved, else at once: a page being left has no later.
+  const sent = pipeLane.waiting && !leaving ? pipeLane.settled().then(() => sendPipe(action, leaving)) : sendPipe(action, leaving);
+  return sent.then(({ land, ...r }) => (land?.(), r));
+}
+type PipeAnswer = { ok: boolean; message: string; /** A newer pick for the same deal came after it: say nothing. */ overtaken?: boolean; made?: string[]; tap?: TapDone };
+async function sendPipe(action: Action, leaving: boolean): Promise<PipeAnswer & { land?: () => void }> {
   const r = await post<{ message?: string; pipeline?: PipelineView; made?: string[]; tap?: TapDone }>({ action }, leaving);
   if (r.error) {
     // Changed on another device: read again, so the next tap is about the deal as it is now.
     if (r.error === CHANGED) void loadPipeline(true);
     return { ok: false, message: r.error };
   }
-  setPipeline(r.pipeline);
-  return { ok: true, message: r.message ?? "", ...(r.made ? { made: r.made } : {}), ...(r.tap ? { tap: r.tap } : {}) };
+  return { ok: true, message: r.message ?? "", land: () => setPipeline(r.pipeline), ...(r.made ? { made: r.made } : {}), ...(r.tap ? { tap: r.tap } : {}) };
 }
 
 /** This deal as it was last read. */
-export const dealNow = (id: string): PipelineRec | undefined => view?.entries.find((e) => e.id === id);
+export const dealNow = (id: string): PipelineRec | undefined => shown?.entries.find((e) => e.id === id);
 
 /** What a value form changed, with what it showed for that: an old page never puts an old price back over a newer one. */
 export const valueChange = (r: Pick<PipelineRec, "id" | "value" | "pitch">, value: string, pitch: string) => {
@@ -210,16 +233,27 @@ export const UNDO_MS = 9000;
  */
 export async function tapDeal(toast: Toast, action: Action | PipelineDealAction, quiet = false, undone?: () => void): Promise<{ ok: boolean; message: string }> {
   type Answer = { message?: string; pipeline?: PipelineView; tap?: TapDone; error?: string };
-  const r: Answer = await orLate(post<Answer>({ action: { ...action, today: localDay() } as never }));
+  const send = (a: Action | PipelineDealAction) => orLate(post<Answer>({ action: { ...a, today: localDay() } as never })) as Promise<Answer>;
+  if (action.type === "pipeline.move") {
+    const m = await moveNow(action as Move, async (a) => ((x: Answer) => ({ ok: !x.error, message: x.error ?? x.message ?? "", tap: x.tap, land: () => setPipeline(x.pipeline) }))(await send(a)));
+    // The same deal was moved again since: the newer pick speaks for both.
+    if (m.overtaken) return { ok: false, message: "" };
+    return m.ok ? said({ message: m.message, tap: m.tap }) : said({ error: m.message });
+  }
+  await pipeLane.settled();
+  return said(await send(action), true);
+
+  function said(r: Answer, put = false): { ok: boolean; message: string } {
   if (r.error) {
     if (!quiet) toast(r.error, true);
     // A page that says it itself reads the deal again too (new/Ask.tsx).
     if (!quiet && r.error === CHANGED) void loadPipeline(true);
     return { ok: false, message: r.error };
   }
-  setPipeline(r.pipeline);
+  if (put) setPipeline(r.pipeline);
   toast(r.message || "Saved.", false, { ms: UNDO_MS, ...undoOf(toast, r.tap, undone) });
   return { ok: true, message: r.message ?? "" };
+  }
 }
 
 /** A note that asks someone for an intro (lib/moveNote.ts noteAsks), as its sent action carries it: the deal waits on them. */

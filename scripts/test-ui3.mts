@@ -377,7 +377,7 @@ async function main() {
     const cpSrc = read("app/post/network/ConnectPanel.tsx");
     check("P2.3 the picked dialog titles itself by the source shown, so a CSV never reads LinkedIn file", /IMPORT_SOURCES\.find\(\(x\) => x\.k === \(shown \?\? pick\)\)/.test(ip) && /onSource=\{setShown\}/.test(ip) && /const setSrc = \(k: SourceKey\) => \(setSrcNow\(k\), onSource\?\.\(k\)\)/.test(cpSrc));
     check("P2.3 Google's panel offers Or upload a Google Contacts CSV, which switches to the contacts file", /GOOGLE_CSV_WORDS = "Or upload a Google Contacts CSV"/.test(cpSrc) && /<GoogleAct google=\{google\} onCsv=\{\(\) => setSrc\("csv"\)\} \/>/.test(cpSrc));
-    check("P2.3 a pick starts in place: Google's consent screen, a file's picker in the panel, or that exact Settings row", /return startGoogle\(\)/.test(ip) && /<ConnectPanel key=\{pick\} start=\{pick\} variant="inline" autoPick=\{pick !== "google"\}/.test(ip) && /openSettings\(c\.openPage, "conn", k\)/.test(ip));
+    check("P2.3 a pick starts in place: Google's one pop-up, a file's picker in the panel, or that exact Settings row", /return startGoogle\(\)/.test(ip) && /<ConnectPanel key=\{pick\} start=\{pick\} variant="inline" autoPick=\{pick !== "google"\}/.test(ip) && /openSettings\(c\.openPage, "conn", k\)/.test(ip));
     // 8. Warm Paths before any import: seat-holder routes first; its Import contacts is the same picker.
     const wp = read("app/post/ui3/Warm.tsx");
     check("P2.8 Warm Paths' Import contacts is the picker too (its first view, Network.tsx WarmHome, draws it)", !/openPage\("settings"\)/.test(wp) && /<WarmHome\b/.test(wp) && /<ImportPicker onClose=/.test(nw));

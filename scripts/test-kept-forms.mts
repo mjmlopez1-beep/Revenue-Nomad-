@@ -10,7 +10,7 @@ import path from "node:path";
 import type { Page } from "playwright";
 import { ROOT, check, count, findPlaywright, newDir, say, shotsDir, startApp, tok, writeData } from "./pulseRig.mts";
 import { putBack, typedOf } from "../app/ui/keepForm";
-import { POLICY, POLICY_115, atLeast, startOf } from "../lib/policy/core";
+import { POLICY, POLICY_115, atLeast, startOf, startsAt } from "../lib/policy/core";
 import { FORM_115 } from "../lib/policy/uses";
 import { TYPED_DAY, TYPED_SINCE, typedFor } from "../lib/policy/keeps";
 
@@ -28,7 +28,7 @@ say("\n1. For whom, and from when");
   const page = readFileSync(path.join(ROOT, "app/privacy/Privacy.tsx"), "utf8");
   check("the policy's page says it, and for longer than a form keeps it", /up to 30 days\.$/.test(FORM_115) && page.includes("{FORM_115}"), FORM_115);
   check(`today's version is ${TYPED_SINCE} or later, and its start day is the day here`, atLeast(POLICY.version, TYPED_SINCE) && TYPED_DAY !== null, [POLICY.version, TYPED_DAY]);
-  const from = Date.parse(`${POLICY_115.starts}T12:00:00Z`);
+  const from = startsAt(POLICY_115.starts);
   const day = (ms: number) => [undefined, "1.14", "1.15", "1.16"].map((v) => typedFor(v ? s(v, "join") : {}, "mem_x", ms));
   check("a later version doesn't move it: 1.15's own day, 3 days after its release", TYPED_DAY === "2027-01-02" && TYPED_DAY === POLICY_115.starts && TYPED_DAY === startOf(POLICY_115.released), [TYPED_DAY, POLICY.version, POLICY.starts]);
   check("before that day: only who joined with 1.15 or 1.16", JSON.stringify(day(from - 1)) === "[false,false,true,true]", day(from - 1));

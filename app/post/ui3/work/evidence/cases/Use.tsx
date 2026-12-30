@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { BrandLogo } from "../../../../../ui/BrandLogo";
 import { hasResult } from "@/lib/evidence/closest";
+import { useOver } from "../../../../../ui/instant";
 import { useToast } from "../../../../../ui/shared";
 import { SECTIONS, dayWords, secsWords, type LinkView } from "@/lib/caseShare/types";
 import { gmailLink, mailtoLink } from "@/lib/moveNote";
@@ -27,8 +28,9 @@ const first = (n: string) => n.trim().split(/\s+/)[0] || "them";
 const times = (n: number) => (n === 1 ? "" : n === 2 ? " twice" : ` ${n} times`);
 type P3Row = { id: string; title: string; client: string; stage: string; archived?: boolean; state?: string };
 
-export function UseIt({ row, view, web, onRow, onLink }: { row: api.CaseRow; view: api.CasesView; /** Its public page (RN_CASE_PAGES). */ web?: { on: boolean; go: () => void }; onRow: (r: api.CaseRow) => void; onLink: () => void }) {
+export function UseIt({ row: held, view, web, onRow, onLink }: { row: api.CaseRow; view: api.CasesView; /** Its public page (RN_CASE_PAGES). */ web?: { on: boolean; go: () => void }; onRow: (r: api.CaseRow) => void; onLink: () => void }) {
   const c = useApp();
+  const row = useOver(api.rowLane, held);
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [picks, setPicks] = useState<P3Row[] | null>(null);
@@ -50,9 +52,9 @@ export function UseIt({ row, view, web, onRow, onLink }: { row: api.CaseRow; vie
     setPicks(open);
   };
   const notes = async (on: boolean) => {
-    const r = await api.save({ id: row.id, notes: on });
-    if (api.failed(r)) return toast(r.error, true);
-    onRow(r);
+    const r = await api.tapRow(row.id, "notes", (x) => ({ ...x, page: { ...x.page, notes: on ? undefined : false } }), () => api.save({ id: row.id, notes: on }), onRow);
+    if (r.overtaken) return;
+    if (!r.ok) return toast(r.message, true);
     toast(on ? "Your drafts can use this case study" : "Your drafts leave this case study out");
   };
   const u = row.used;

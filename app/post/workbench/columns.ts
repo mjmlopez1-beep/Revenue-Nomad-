@@ -273,7 +273,7 @@ export const PEOPLE_COLUMNS: ColumnDef[] = [
   { ...COMPANY_COLUMNS[0], type: "people", width: "minmax(190px, 1.4fr)" },
   person("name", "Name and title", "minmax(190px, 1.5fr)", { def: true, cost: 1, needs: "Opens after the company", sort: "title", tip: `1 credit shows a name and title together. Email and phone open after that, ${CONTACT_SAY} each.` }),
   person("relationship", "Relationship", "minmax(124px, 0.8fr)", { def: true, tip: "Their part in hiring the fractional. Free to see." }),
-  own("know", "How you know them", "minmax(140px, 1.1fr)", "matched", "From your own contacts, calendar, connections file and CSV. Only you see this."),
+  own("know", "How you know them", "minmax(140px, 1.1fr)", "matched", "From your own contacts, calendar, connections file and CSV."),
   person("email", "Email", "minmax(160px, 1fr)", { def: true, cost: CONTACT_PRICE, needs: "Opens after the name", tip: `${CONTACT_SAY}, once you can see the name.` }),
   person("phone", "Phone", "minmax(160px, 0.9fr)", { def: true, cost: CONTACT_PRICE, needs: "Opens after the name", tip: `${CONTACT_SAY}, once you can see the name.` }),
   person("linkedin", "Public profile", "minmax(124px, 0.7fr)", { def: true, cost: 1, needs: "Opens after the name", tip: "A link to their public profile. Opens with the company." }),

@@ -18,10 +18,11 @@ import { coverGoogle, googleLine } from "../policy/agree";
 import { forgetNames } from "../policy/names";
 import { ActionError, carriedAcross, committedVersion, peopleCarry, fractionalInternals as F, isAdmin, isCommittedState, loadSeed, loadState, memberByToken, stateUnder, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { Handoffs } from "../db/claims";
+import { growOf } from "../growCore";
 import { functionOf, siteKey } from "../tableFields";
 import { goingNow, undatedSeat } from "../seatNow";
 import {
-  ASKED_MS, CLAUDE_ENTRIES_MAX, CLAUDE_FRACTIONALS_MAX, PEOPLE_MAX, WAITING_DAYS, WAITING_MAX, CLAUDE_NEW_DAILY, CLAUDE_SAVES_DAILY, NOT_REL, NOT_REL_MAX, NOT_REL_WORDS, NOT_SEATS_MAX, SEAT_SURE_MEETINGS, SEAT_SURE_MONTHS, companyScore, companyTouch, companyWarmth,
+  GOOGLE_PLACES, ASKED_MS, CLAUDE_ENTRIES_MAX, CLAUDE_FRACTIONALS_MAX, PEOPLE_MAX, WAITING_DAYS, WAITING_MAX, CLAUDE_NEW_DAILY, CLAUDE_SAVES_DAILY, NOT_REL, NOT_REL_MAX, NOT_REL_WORDS, NOT_SEATS_MAX, SEAT_SURE_MEETINGS, SEAT_SURE_MONTHS, companyScore, companyTouch, companyWarmth,
   isFreeMail, mergeCompany, networkIds, networkOn, touchWords, warmthFor, warmthScore, WARMTH_RANK, domainOf, deleteDayOf, goneExpired, seatConfirmFields,
   type ClaudeFractional, type ClaudeWaiting, type ClientView, type FoundBy, type GoogleLink, type IntroView, type LinkView, type LoosePerson, type LooseView, type MemberNetwork, type NetCompany, type NetCompanyView, type NetPerson, type NetPersonView, type NetworkAnswer,
   type NetworkView, type NotRelWhy, type SeatGuessView, type SetKind, type SetView, type SourceData, type SyncStage,
@@ -141,7 +142,7 @@ const same = (a: string, b: string) => {
   return x.length === y.length && timingSafeEqual(x, y);
 };
 
-/** "blocked": Google said no while Merlin's app is still in Google's check (RN_GOOGLE_VERIFIED off), most likely an account not on its test list. */
+/** "blocked": Google said no while it hasn't checked Merlin (RN_GOOGLE_VERIFIED off): the member's own Cancel, or no place left (GOOGLE_PLACES). */
 export type Outcome = "connected" | "gmail" | "denied" | "blocked" | "scopes" | "failed";
 
 /**
@@ -160,7 +161,7 @@ export async function finishConnect(
   if (!got || !cookie || !same(cookie, raw) || !networkOn() || !googleConfigured()) return { outcome: "failed", from: "" };
   const w = await who(token);
   if (!w || w.m.id !== got.memberId) return { outcome: "failed", from: got.from };
-  // Before Google finishes checking Merlin's app, its "access_denied" is most often Google turning an account away, not the member's Cancel.
+  // Until Google has checked Merlin, its "access_denied" may be Google turning the account away as well as the member's Cancel: the words cover both.
   if (q.error) return { outcome: q.error === "access_denied" ? (googleVerified() ? "denied" : "blocked") : "failed", from: got.from };
   const code = String(q.code ?? "");
   if (!code || code.length > 1000) return { outcome: "failed", from: got.from };
@@ -184,6 +185,7 @@ export async function finishConnect(
     const link: GoogleLink = { token: seal(t.refresh), email: t.email ?? "", scopes: t.scopes.filter((x) => x.startsWith("https://")), connectedAt: now, status: "ok" };
     await T.mutate((s) => {
       const nets = netsOf(s);
+      takePlace(s, w.m.id, link.email);
       nets[w.m.id] = { ...nets[w.m.id], google: link };
       forgetNames(s, w.m.id);
       if (got.said) coverGoogle(s, w.m.id, Date.now());
@@ -1280,6 +1282,7 @@ export async function networkView(token: string | null, nowMs = Date.now()): Pro
     on: true,
     configured: googleConfigured(),
     verified: googleVerified(),
+    ...(!googleVerified() && placesUsed(w.s) >= GOOGLE_PLACES ? { full: true as const } : {}),
     google: linkView(n?.google),
     gmail: linkView(n?.gmail),
     gmailOffered: !!n?.google && gmailTester(w.m.email, n.google.email),
@@ -1452,7 +1455,18 @@ export async function forgetClaude(token: string | null): Promise<NetworkAnswer>
 
 /* ---------- Pilot metrics: counts only ---------- */
 
-export async function networkCounts(token: string | null): Promise<{ connected: number; gmail: number; claude: number; reconnect: number; companies: number; matched: number } | null> {
+/** Members with Google connected now. */
+const connectedNow = (s: State): number => Object.values((s as State & { network?: Record<string, MemberNetwork> }).network ?? {}).filter((n) => n.google).length;
+/** Google accounts connected since Merlin began to count, those since gone included: Google never gives a place back. A number alone, never whose. */
+const placesUsed = (s: State): number => Math.max(s.grow?.googleUsed ?? 0, connectedNow(s));
+/** One more place, unless this member reconnects the same account. Call it before the new connection is kept. */
+function takePlace(s: State, memberId: string, email: string): void {
+  const was = netOf(s, memberId)?.google;
+  if (was && was.email === email) return;
+  growOf(s).googleUsed = placesUsed(s) + 1;
+}
+
+export async function networkCounts(token: string | null): Promise<{ connected: number; places: number; verified: boolean; gmail: number; claude: number; reconnect: number; companies: number; matched: number } | null> {
   if (!networkOn()) return null;
   const w = await who(token);
   if (!w || !isAdmin(w.m)) return null;
@@ -1472,7 +1486,7 @@ export async function networkCounts(token: string | null): Promise<{ connected: 
     matched += ids.size;
     for (const id of ids) all.add(id);
   }
-  return { connected, gmail, claude, reconnect, companies: all.size, matched };
+  return { connected, places: placesUsed(w.s), verified: googleVerified(), gmail, claude, reconnect, companies: all.size, matched };
 }
 
 /* ---------- through the member's own Claude (save_my_network, my_network) ---------- */

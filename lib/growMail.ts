@@ -134,7 +134,7 @@ export function monthlyInviteEmail(o: { n: number; rows: MonthlyRow[]; more: num
   const more = o.more > 0 ? `and ${o.more.toLocaleString("en-US")} more` : "";
   const cta = "Pick who to invite";
   const link = oneLine(o.url);
-  const f = foot(["You get this once a month. Only you see your contacts."], o.stopUrl, undefined, "Stop this email");
+  const f = foot(["You get this once a month. Only you get it."], o.stopUrl, undefined, "Stop this email");
   const text = [subject, "", ...o.rows.map((r) => `- ${oneLine(r.name)}${r.line ? `, ${oneLine(r.line)}` : ""}`), ...(more ? [`  ${more}`] : []), "", `${cta}: ${link}`, "", ...f.text].join("\n");
   const face = (r: MonthlyRow) =>
     r.mark === undefined

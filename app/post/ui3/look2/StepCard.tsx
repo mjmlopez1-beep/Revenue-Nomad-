@@ -9,7 +9,7 @@ import { useState, type ReactNode } from "react";
 import { ServiceIcon, type Service } from "../../../ui/ServiceIcon";
 import type { Offer } from "@/lib/visitors/asks";
 import type { JourneyStep } from "../../journey";
-import { startGoogle, useGoogleSaid } from "../../network/Network";
+import { startGoogle } from "../../network/googleStart";
 import { useNetwork } from "../../network/useNetwork";
 import onDemand from "../../onDemand";
 import { useApp } from "../../shell/pages";
@@ -28,16 +28,15 @@ const Go = ({ children, icon, second = false, onClick }: { children: ReactNode; 
   </button>
 );
 
-/** Connect Google goes straight to Google when it can (as the picker does), else the picker opens at that source. */
+/** Connect Google opens its one pop-up when it can (as the picker does), else the picker opens at that source. */
 export function NetworkGo({ due, quiet = false, file = "Add LinkedIn file" }: { due: boolean; /** The page's lime button is another (the new Home). */ quiet?: boolean; file?: string }) {
   const { me } = useApp();
   const net = useNetwork();
-  const said = useGoogleSaid();
   const [pick, setPick] = useState<"google" | "linkedin" | null>(null);
   const files = !!me.started?.filesOn;
   const google = !me.started?.networkOff;
   const first = due || !google ? "linkedin" : "google";
-  const goGoogle = () => (net.view?.configured && !said && (!net.view.google || net.view.google.status === "reconnect") ? startGoogle() : setPick("google"));
+  const goGoogle = () => (net.view?.configured && (!net.view.google || net.view.google.status === "reconnect") ? startGoogle() : setPick("google"));
   const li = files ? <Go key="li" icon="linkedin" second={quiet || first !== "linkedin"} onClick={() => setPick("linkedin")}>{file}</Go> : null;
   const goo = google ? <Go key="g" icon="google" second={quiet || first !== "google"} onClick={goGoogle}>Connect Google</Go> : null;
   return (

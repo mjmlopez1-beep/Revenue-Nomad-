@@ -77,6 +77,7 @@
 .u3p .lk-row { display: flex; align-items: center; gap: 12px; margin: 0; padding: 14px 16px; }
 .u3p .lk-row > svg { flex: none; width: 22px; height: 22px; color: #255c45; }
 .u3p .lk-row > b { flex: 1; min-width: 0; text-wrap: balance; }
+.u3p .lk-detail.lk-row > .lk-text { flex: none; width: auto; margin: 0; }
 .u3p .lk-list .lk-row { margin-bottom: 12px; }
 
 /* Above a note that starts here: its sheet is outside the page. */

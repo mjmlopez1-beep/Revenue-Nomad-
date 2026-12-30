@@ -688,8 +688,8 @@ export function HiringNow({ embedded = false, onAnswer }: { embedded?: boolean; 
     return true;
   };
   const otherAlert = async (v: SavedViewRec, on: boolean) => {
-    const r = await ui.act({ type: "savedView", op: "alert", id: v.id, list: { alert: { on } } }, { quiet: true });
-    toast(r.message || (on ? "Alert on." : "Alert off."), !r.ok);
+    const r = await ui.act({ type: "savedView", op: "alert", id: v.id, list: { alert: { on } } }, { quiet: true, silentError: true });
+    if (!r.overtaken) toast(r.message || (on ? "Alert on." : "Alert off."), !r.ok);
     if (r.ok) void c.refresh();
   };
 

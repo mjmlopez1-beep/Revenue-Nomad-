@@ -72,7 +72,7 @@ import { PipelineDown } from "./PipelineDown";
 import { keptPhase } from "../onboard/kept";
 import { isJourneyKey, journeyCard, journeyLocal, journeySteps, tickJourney, type JourneyKey } from "./journey";
 import { setCompanyIntent } from "./ui3/companyIntent";
-import { freeEmailNow, loadDay } from "./ui3/homeDayStore";
+import { dayChanged, freeEmailNow, loadDay } from "./ui3/homeDayStore";
 import { openInviteKnown } from "./growStore";
 import { atTime, useLayout, useMedia, useStable, useStoredFlag, store, plural } from "./hooks";
 import { UiCtx, CellUiCtx, FactEditor, Anchored, Pro, Sheet, askSpend, holdSpend, tellCapped, cellFlags, markSpent, needsSpendConfirm, showUndo, spendWhat, useAllFlags, useLayer, type AddOpts, type AppPage, type Ui } from "./ui";
@@ -152,6 +152,7 @@ const preloadLater = (admin: boolean) => {
 };
 import "./nav.css";
 import { Spot, type SpotKind } from "../ui/fractions/lazy";
+import { GoogleAskHost } from "./network/GoogleAsk";
 import { openedSeat, AppCtxProvider, opensTable, pageDef, preloadPages, preloadUi2, tableSlotOf, type AppCtx, type ShellPage } from "./shell/pages";
 import { atOf as settingsAtOf, openSettings } from "./settings/at";
 import { setPeopleStart } from "./people/start";
@@ -1290,7 +1291,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   /** After a spend: its toast says what it opened, with Undo for 10 seconds (the server's undoUnlock). */
   const spent = (message: string, r: { undo?: string; undoId?: string }) => {
     markSpent();
-    showUndo(message, () => act({ type: "undoUnlock", at: r.undo ?? "", undoId: r.undoId }));
+    // Taken back, a company Home named is locked again: its row there says so at once.
+    showUndo(message, () => act({ type: "undoUnlock", at: r.undo ?? "", undoId: r.undoId }).then((x) => (x.ok && dayChanged(), x)));
   };
   /** The unlock opens a company: at the trial's daily cap the server refuses it, so nothing is asked or quoted (price.ts). */
   const opensCompany = (t: FactRef) => t.field === "identity" || buysCompany(ownerOf.get(t.id), t);
@@ -4370,6 +4372,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
           />
         )}
         <SendHost />
+        <GoogleAskHost />
         {ui3 && <InviteKnownHost />}
       </div>
       </SkinArtCtx.Provider>
