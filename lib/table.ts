@@ -11052,7 +11052,7 @@ async function fullView(
       // The Revenue Nomad link is on (lib/rnlink, RN_PLATFORM and the key): the set-up and Settings cards ask for it.
       ...(rnLinkOn() ? { rnLink: true as const } : {}),
       // A pasted Revenue Nomad profile link is opened in set-up (RN_PROFILE_LINK).
-      ...(!prof.onboarded && rnPasteFor({ agreed: s.grow?.agreed?.[me.id]?.v, ownersTest: isOwnersTest(seed, s, me) }) ? { rnPaste: true as const, ...(prof.rnTold ? { rnTold: prof.rnTold.url } : {}) } : {}),
+      ...(!prof.onboarded && rnPasteFor({ agreed: s.grow?.agreed?.[me.id], ownersTest: isOwnersTest(seed, s, me) }) ? { rnPaste: true as const, ...(prof.rnTold ? { rnTold: prof.rnTold.url } : {}) } : {}),
       ...(driveFor(s, me.id, isOwner(me), nowMs) ? { gdrive: true as const } : {}),
       leads: !prof.leadsOff,
       // "Sent with Merlin" on what they send clients: on unless a Close member turned it off (sentWithShown).
