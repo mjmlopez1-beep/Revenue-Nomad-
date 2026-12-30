@@ -22,7 +22,7 @@ Google can refuse, or send questions, on these. The first four are done in the a
 
 1. **The words before Google's page.** Google's Workspace policy: "Your disclosure must accompany and immediately precede a request for user consent" and it "Cannot be placed only in a privacy policy or terms of service". Every Connect Google opens one pop-up that says what is read, and only its button goes to Google (`app/post/network/GoogleAsk.tsx`).
 2. **What is read.** The pop-up names email addresses and people emailed but never saved, as the policy does.
-3. **Names in pods.** The pop-up says: "Your pods see names of people you know, Google contacts included. Turn it off any time." A switch is beside it. Off, nothing from Google shows by name in a pod. The line is there only while names are on (`RN_POD_REACH`).
+3. **Names in pods.** The pop-up says: "Your pods can see these people's names." A switch is beside it. Off, nothing from Google shows by name in a pod. The line is there only while names are on (`RN_POD_REACH`).
 4. **Gmail on the homepage.** Works with Google lists Calendar and Contacts.
 
 **In Privacy 1.16, which must be live first**
@@ -178,7 +178,7 @@ This is the question to expect. Paste:
 
 > Yes, in one feature the member chooses. A pod is a group of up to 8 fractional executives who join each other by invitation to find clients together. It answers "who among us knows someone at this company?" so a member can ask for an introduction.
 > What a pod sees of a person: name, job title, company, and one word for how well the member knows them. Never an email address, a phone number, a meeting, a date or a message.
-> Consent: right before Google's page, Merlin's pop-up says "Your pods see names of people you know, Google contacts included. Turn it off any time." with a switch. With the switch off, Google connects and nothing from it shows by name to anyone.
+> Consent: right before Google's page, Merlin's pop-up says "Your pods can see these people's names." with a switch. With the switch off, Google connects and nothing from it shows by name to anyone.
 > Control: the member can turn names off for every pod or for one, take Google out of pods, or hide one person. Each takes effect at once. Turning Google off deletes the data.
 > People named can ask to be taken off at merlin.revenuenomad.com/remove. People at companies in California or outside the United States show as "Name hidden".
 > Google data is never sold, used for ads or used to train AI.
