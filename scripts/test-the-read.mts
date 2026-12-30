@@ -18,7 +18,7 @@ import { readOf, readDraft, readWire, rolesOf, needTipOf, angleOf, readRoutesOf,
 import { gapWords, leaderOfRec } from "../lib/read/leaderStatus";
 import { kindLabel, sigShown } from "../app/post/crystal/crystalModel";
 import { readFileSync } from "node:fs";
-import { storyNote, plainNote, companyStory, type StoryIn } from "../lib/outreachStory";
+import { storyNote, storyText, plainNote, companyStory, type StoryIn } from "../lib/outreachStory";
 import { opportunity } from "../lib/opportunity";
 import { practiceFit, fitCountWords } from "../lib/idealClient";
 import { EM_DASH, AI_WORD } from "./copyRules.mts";
@@ -232,6 +232,9 @@ const sbRead = read(co({ people: [person("Ivo Marsh", "Head of Sales")] }), { ro
 check("read: Crystal Ball's first sales roles with a leader -> leader-first-reps", sbRead.strategy.key === "leader-first-reps" && /Posted their first full-time sales roles Dec 15/.test(L(sbRead, 0)), [sbRead.strategy.key, L(sbRead, 0)]);
 const sbDraft = storyNote(baseStory(co({ people: [person("Ivo Marsh", "Head of Sales")] }), sbRead, { name: "Ivo Marsh", title: "Head of Sales" }));
 check("draft: with no titles it opens with the first sales roles", sbDraft.ok && /^I saw you're hiring your first full-time sales roles\./.test(sbDraft.stories[0].lines[0].text), sbDraft.ok && sbDraft.stories[0].lines[0]);
+const sbOld = read(co({ people: [person("Ivo Marsh", "Head of Sales")] }), { row: { kinds: ["sales-build"], lines: ["Posted its first full-time sales roles"], sigs: [{ kind: "sales-build", line: "Posted its first full-time sales roles", at: "2026-06-15" }] } });
+const sbOldNote = storyNote(baseStory(co({ people: [person("Ivo Marsh", "Head of Sales")] }), sbOld, { name: "Ivo Marsh", title: "Head of Sales" }));
+check("draft: first sales roles from half a year ago are no reason to write now", sbOldNote.ok && !/hiring your first/.test(storyText(sbOldNote.stories[0])), sbOldNote.ok && storyText(sbOldNote.stories[0]));
 
 /* ---------- fit and evidence agree ---------- */
 const icp = { industries: ["SaaS"], employees: ["11–50"], revenue: ["$1M–$5M"], countries: ["United States"] };

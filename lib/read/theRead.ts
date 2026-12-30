@@ -32,7 +32,7 @@ import { dayWords, fnWord, leadFnOf, leaderIn, leaderStatus, tenureWords, type C
 import { stageOf, strategy, type Hiring, type MatrixOut, type Stage } from "./matrix";
 import { sinceWords } from "../leaders/types";
 import { evergreenTitle, postingOld } from "../openings";
-import { openOnFile } from "../openNow";
+import { isNews, openOnFile } from "../openNow";
 import { roleWork, untitledRole, workOfRec, workRank, type RoleWork } from "../roleWork";
 import { askLine } from "../noLink";
 import { forWhom, throughAnother, type ForWhom } from "../oppKind";
@@ -100,6 +100,8 @@ export interface Read {
   signal: RoleLine | null;
   /** Crystal Ball saw the first full-time roles in the function posted (no titles on file). */
   firstPosted: string | null;
+  /** The day of it: a note opens with it only while it is news (lib/openNow.ts isNews). */
+  firstPostedDay: string | null;
 }
 
 export interface ReadIn {
@@ -555,6 +557,7 @@ export function readOf(x: ReadIn): Read | null {
     proof,
     signal,
     firstPosted: !signal && sb?.first ? sb.line : null,
+    firstPostedDay: !signal && sb?.first ? sb.day : null,
   };
 }
 
@@ -598,7 +601,7 @@ export function readDraft(r: Read, now: number): ReadDraft {
     const d = s.day ? dayWords(s.day, now) : "";
     opener = `I saw you posted ${a(role)} ${role} role${d ? ` on ${d}` : ""}.`;
     says = `Posted ${s.title}${d ? `, ${d}` : ""}`;
-  } else if (r.firstPosted) {
+  } else if (r.firstPosted && isNews(r.firstPostedDay, now)) {
     opener = `I saw you're hiring your first full-time ${word} roles.`;
     says = r.firstPosted;
   } else if (r.leader.state === "hiring" && r.leader.posting) {

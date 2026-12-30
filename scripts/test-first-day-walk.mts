@@ -206,7 +206,7 @@ for (const w of WIDTHS) {
           await btn(page, "Not sure").focus();
           await page.keyboard.press("Enter");
         } else {
-          check(`question ${n}: the first answer has the focus`, await page.evaluate(() => !!document.activeElement?.closest(".un-opts")));
+          check(`question ${n}: the first answer has the focus`, await page.waitForFunction(() => !!document.activeElement?.closest(".un-opts"), null, { timeout: 3000 }).then(() => true, () => false));
           await page.keyboard.press("Enter");
         }
       }
