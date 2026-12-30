@@ -53,7 +53,7 @@ for (const [name, away] of [["502", () => code(502)], ["504", () => code(504)], 
     let back = -1;
     let said = 0;
     for (; t < 400_000 && back < 0; await run(every * 1000)) void p.f(URL_).then((r) => void (r.ok ? (back = back < 0 ? t : back) : said++), () => void said++);
-    check(`${name}, a page that asks every ${every} s: a good answer within 5 s of Merlin being back, and nothing said before it`, back >= 25_000 && back <= 30_000 && !said, { back, said, asks: p.asks.length });
+    check(`${name}, a page that asks every ${every} s: a good answer within 7 s of Merlin being back, and nothing said before it`, back >= 25_000 && back <= 32_000 && !said, { back, said, asks: p.asks.length });
   }
 {
   t = 0;
@@ -62,7 +62,7 @@ for (const [name, away] of [["502", () => code(502)], ["504", () => code(504)], 
   void Promise.all(Array.from({ length: 20 }, () => p.f(URL_)));
   await run(60_000);
   const gaps = p.asks.slice(1).map((x, i) => x - p.asks[i]);
-  check("twenty parts of a page that ask are one ask at a time, 1 to 4 s apart", p.asks.length >= 7 && p.asks.length <= 27 && gaps.every((g) => g >= 1000 && g <= 4000), gaps);
+  check("twenty parts of a page that ask are one ask at a time, 1 to 4 s apart and then 3 to 7", p.asks.length >= 5 && p.asks.length <= 11 && gaps.every((g, i) => (i < 2 ? g >= 1000 && g <= 4000 : g >= 3000 && g <= 7000)), gaps);
 }
 {
   const first: number[] = [];
@@ -71,10 +71,10 @@ for (const [name, away] of [["502", () => code(502)], ["504", () => code(504)], 
     timers = [];
     const p = page(() => (t < 25_000 ? code(502) : code(200)));
     void p.f(URL_);
-    await run(31_000);
+    await run(33_000);
     first.push(p.asks[p.asks.length - 1]);
   }
-  const most = Math.max(...[0, 1, 2, 3].map((s) => first.filter((x) => Math.floor((x - 25_000) / 1000) === s).length));
+  const most = Math.max(...[0, 1, 2, 3, 4, 5, 6].map((s) => first.filter((x) => Math.floor((x - 25_000) / 1000) === s).length));
   check("300 members don't come back in the same second", most < 180 && new Set(first.map(Math.round)).size > 200, { most });
 }
 
@@ -117,16 +117,68 @@ say("\n3. Longer than an update");
   void (async () => {
     while (going) await p.f(URL_).then((r) => void at.push([t, r.status])), await new Promise<void>((r) => setTimeout(r, 1000));
   })();
-  await run(48_000);
-  check("after 45 seconds the page is told", at[0]?.[1] === 502 && at[0][0] >= 45_000 && at[0][0] <= 49_000, at[0]);
+  await run(53_000);
+  check("after 45 seconds the page is told", at[0]?.[1] === 502 && at[0][0] >= 45_000 && at[0][0] <= 52_000, at[0]);
   await run(300_000);
   const back = at.find((x) => x[1] === 200);
-  check("...and never rests for five minutes: back within 5 s of an answer, however long it took", !!back && back[0] <= 306_000, back);
+  check("...and never rests for five minutes: back within 9 s of an answer, however long it took", !!back && back[0] <= 309_000, back);
   check("...at one ask every 2 to 3 seconds at most", p.asks.filter((x) => x < 300_000).length <= 200, p.asks.length);
   going = false;
 }
 
-say("\n4. What stays as it was");
+say("\n4. Too many reads in a minute (429)");
+const many = (s?: number) => new Response("{}", { status: 429, headers: s ? { "retry-after": String(s) } : {} });
+{
+  t = 0;
+  timers = [];
+  const p = page(() => many(5));
+  for (let i = 0; i < 1200; i++) void p.f(URL_), await run(250);
+  const gaps = p.asks.slice(1).map((x, i) => x - p.asks[i]);
+  check("five minutes of 429: never the five-minute rest, and never asked before its time is over", gaps.length > 30 && gaps.every((g) => g >= 6000 && g <= 9500), gaps.slice(0, 8));
+}
+{
+  t = 0;
+  timers = [];
+  let say_: Say = () => many();
+  const p = page(() => say_());
+  for (let i = 0; i < 6; i++) void p.f(URL_), await run(10_000);
+  say_ = () => code(500);
+  const from = p.asks.length;
+  for (let i = 0; i < 200; i++) void p.f(URL_), await run(250);
+  check("six 429s, then a real fault: it still gets its four asks", from === 6 && p.asks.length - from === 4, [from, p.asks.length]);
+}
+{
+  // Merlin's own count: 300 a minute, the window as lib/rateLimit.ts keeps it.
+  const { calmFetch } = await import("../app/ui/shared");
+  t = 0;
+  timers = [];
+  const now0 = Date.now;
+  Date.now = () => t;
+  let n = 299;
+  const p = page(() => (t >= 60_000 ? code(200) : ++n > 300 ? many(5) : code(200)));
+  const real = globalThis.fetch;
+  globalThis.fetch = p.f as never;
+  const got: number[] = [];
+  for (let i = 0; i < 4; i++) void calmFetch(`/api/table?${["home", "today", "first", "unread"][i]}=1`).then((r) => void got.push(r.status));
+  await run(90_000);
+  globalThis.fetch = real;
+  Date.now = now0;
+  check("Home past the 300 waits and loads by itself when the minute is over", got.length === 4 && got.every((x) => x === 200) && p.asks.at(-1)! < 75_000, { got, asks: p.asks.length });
+}
+{
+  let most = 0;
+  for (let k = 0; k < 50; k++) {
+    t = 0;
+    timers = [];
+    const p = page(() => code(502));
+    for (let i = 0; i < 10; i++) void p.f(`/api/table?r${i}=1`);
+    await run(60_000);
+    most = Math.max(most, p.asks.length);
+  }
+  check(`ten reads that each wait 45 seconds: ${most} asks at most, well under 300`, most <= 150, most);
+}
+
+say("\n5. What stays as it was");
 {
   t = 0;
   timers = [];

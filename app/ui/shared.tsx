@@ -12,7 +12,7 @@ import { unpackCompany, unpackView, unpackViewInSlices, type TodayView } from "@
 import type { FirstList } from "@/app/post/place";
 import type { MovesWire } from "@/lib/moves";
 import { logoIdFor } from "./logoIds";
-import { installNetGuard } from "./netGuard";
+import { busyFor, installNetGuard, spreadMs, tooManyFor } from "./netGuard";
 
 // Every read from Merlin's API in this tab: one at a time per address, given up after 10 seconds, no retry storms (app/ui/netGuard.ts).
 installNetGuard();
@@ -217,16 +217,18 @@ export async function fetchView(etag?: string | null): Promise<ViewResult> {
 
 /**
  * A read of a page's first data. A server that is busy or has just started answers 503 with Retry-After: the page keeps
- * its loading screen and asks again, for up to a minute, instead of drawing an empty page. Any other answer comes back.
+ * its loading screen and asks again, for a little over a minute (a member's reads are counted by the minute), instead of drawing an empty page.
+ * A 429 (too many in a minute) the same way, once its time is over. Any other answer comes back.
  */
-export async function calmFetch(url: string, init: RequestInit = {}, forMs = 60_000): Promise<Response> {
+export async function calmFetch(url: string, init: RequestInit = {}, forMs = 75_000): Promise<Response> {
   const until = Date.now() + forMs;
   for (;;) {
     const r = await fetch(url, init);
-    const wait = Number(r.headers.get("retry-after"));
-    if (r.status !== 503 || !Number.isFinite(wait) || wait <= 0 || wait > 30 || Date.now() + wait * 1000 > until || init.signal?.aborted) return r;
-    // Spread out, so everyone told to come back does not come back at once.
-    await new Promise((go) => setTimeout(go, wait * 1000 * (0.75 + Math.random() / 2)));
+    const many = tooManyFor(r);
+    const wait = many ?? busyFor(r);
+    if (wait === null || wait > 30 || Date.now() + wait * 1000 > until || init.signal?.aborted) return r;
+    // Spread out, so everyone told to come back does not come back at once. After a 429 never early: an early ask is refused too.
+    await new Promise((go) => setTimeout(go, many !== null ? wait * 1000 + spreadMs() : wait * 1000 * (0.75 + Math.random() / 2)));
   }
 }
 

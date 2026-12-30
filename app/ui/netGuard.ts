@@ -6,19 +6,22 @@
  *    way may be from before the change: the next one waits for it, then asks again, so there is still only one.
  *  - never for good: a read with no answer after READ_TIMEOUT_MS is given up (the caller sees it fail and shows its
  *    error with a Retry button, app/post/loadState.tsx ListFailed).
- *  - no storms: a read that failed (no answer, a 5xx or a 429) is not asked again by the page on its own until a
+ *  - no storms: a read that failed (no answer or a 5xx) is not asked again by the page on its own until a
  *    short wait has passed, doubling each time (1, 2, 4 seconds); after RETRIES such retries it rests for HOLD_MS.
  *    Meanwhile the page's own asks (a poll, a retry loop, a card that mounts) get "this didn't load" at once,
  *    without reaching the server. A tap or a key press (the browser's user activation: Retry, Try again) always
  *    asks again at once.
  *  - Merlin is away (a 502 or a 504, or no connection at all): an update of Merlin itself, 15 to 30 seconds. Neither a failure
- *    nor an answer. The read stays on its way and is asked again every 1 to 4 seconds, a wait of its own each time so the members don't all
- *    come back in the same second, for AWAY_MS; whoever asks for it meanwhile joins it, and a tap asks at once. A hidden tab waits
+ *    nor an answer. The read stays on its way and is asked again after 1 to 4 seconds, twice, then after 3 to 7, a wait of its own each time so
+ *    the members don't all come back in the same second, for AWAY_MS (about ten asks: ten such reads on a page stay far under the 300 a minute
+ *    a member may make, lib/usageGuard.ts, should any of them reach Merlin); whoever asks for it meanwhile joins it, and a tap asks at once. A hidden tab waits
  *    until it is shown (POLL_REST_MS at most), then asks. After AWAY_MS the caller gets what the last ask got, and the next ask starts over: such a read
  *    never rests for HOLD_MS. (Four 502s used to hold a page's reads for five minutes after an update, 2026-12-30.)
  *  - "busy, come back in 2 seconds" (a 503 with Retry-After) is neither a failure nor an answer: the page's own asks wait
  *    until the server said to come back, and then reach it, however long it stays busy. Counted as failures, four of them
  *    held the page's reads for five minutes, long after the server was free (speed update 2, 2026-12-24).
+ *  - "too many in a minute" (a 429) is not a failure either: the page's own asks rest for the time it gives (TOO_MANY_S when it gives none)
+ *    and the same spread, and nothing is counted. calmFetch (app/ui/shared.tsx) asks again by itself after that.
  *  - a hidden tab's background polls rest: a read the page asks for again within POLL_REST_MS of the same one's answer
  *    while the tab is hidden waits until the tab is shown again (and is asked once then, however many times the page asked).
  *    The rest is bounded (qa-perf REL-2): it ends by itself once POLL_REST_MS has passed since that answer, and a tap
@@ -49,6 +52,15 @@ export const HOLD_MS = 5 * 60_000;
 export const AWAY_MS = 45_000;
 export const AWAY_MIN_MS = 1000;
 export const AWAY_MAX_MS = 4000;
+/** From the third ask on, the waits are this much longer at each end. */
+const AWAY_LATER_MS = [2000, 3000];
+/** The wait of its own a page adds before it asks again: the n-th ask in a row. */
+export const spreadMs = (n = 0): number => {
+  const [lo, hi] = n < 2 ? [AWAY_MIN_MS, AWAY_MAX_MS] : [AWAY_MIN_MS + AWAY_LATER_MS[0], AWAY_MAX_MS + AWAY_LATER_MS[1]];
+  return lo + Math.random() * (hi - lo);
+};
+/** Seconds a page rests after a 429 that doesn't say how long. */
+export const TOO_MANY_S = 5;
 /** Merlin's server gave no answer of its own: what stands in front of it did. */
 const isAway = (status: number): boolean => status === 502 || status === 504;
 /** A hidden tab asking again within this long of an answer waits until it is shown. */
@@ -63,6 +75,13 @@ const BUSY_REST = 750;
 export const busyFor = (r: Pick<Response, "status" | "headers">): number | null => {
   const s = Number(r.headers.get("retry-after"));
   return r.status === 503 && s > 0 && Number.isFinite(s) ? s : null;
+};
+
+/** The seconds a "too many in a minute" (429) asks for, else null. */
+export const tooManyFor = (r: Pick<Response, "status" | "headers">): number | null => {
+  if (r.status !== 429) return null;
+  const s = Number(r.headers.get("retry-after"));
+  return s > 0 && Number.isFinite(s) ? s : TOO_MANY_S;
 };
 
 /** After the first screen, a whole table that failed is asked for again after these waits, then the page says so (app/Root.tsx fullFailed). */
@@ -147,6 +166,12 @@ export function guardFetch(base: typeof fetch, env: GuardEnv) {
     health.set(key, h);
   };
 
+  /** Too many in a minute: its reads rest for the time the server gave and a spread of their own, and nothing is counted. */
+  const slowed = (key: string, s: number) => {
+    lastFailedBusy = true;
+    health.set(key, { fails: health.get(key)?.fails ?? 0, until: env.now() + Math.min(s * 1000 + spreadMs(), HOLD_MS) });
+  };
+
   /** One read, asked again while Merlin is away. `nap`: hands out what ends a wait now (a tap). */
   const go = async (url: string, key: string, init: RequestInit | undefined, nap: (wake: (() => void) | undefined) => void): Promise<Response> => {
     let since = env.now();
@@ -160,7 +185,7 @@ export function guardFetch(base: typeof fetch, env: GuardEnv) {
         lastFailedBusy = false;
         // Nobody asks in the meantime but by a tap: a page that asks every second is one ask, not forty.
         const h = health.get(key);
-        health.set(key, { fails: h?.fails ?? 0, until: env.now() + spread() });
+        health.set(key, { fails: h?.fails ?? 0, until: env.now() + spreadMs() });
         if (got instanceof Lost) throw got.cause;
         return got;
       }
@@ -172,10 +197,9 @@ export function guardFetch(base: typeof fetch, env: GuardEnv) {
         end();
         since = env.now();
         await wait(Math.random() * AWAY_MIN_MS, nap);
-      } else await wait(spread(), nap);
+      } else await wait(spreadMs(n), nap);
     }
   };
-  const spread = () => AWAY_MIN_MS + Math.random() * (AWAY_MAX_MS - AWAY_MIN_MS);
   const wait = (ms: number, nap: (wake: (() => void) | undefined) => void) =>
     new Promise<void>((ok) => {
       const done = () => (clearTimeout(timer), nap(undefined), ok());
@@ -209,7 +233,9 @@ export function guardFetch(base: typeof fetch, env: GuardEnv) {
       (r) => {
         clearTimeout(timer);
         if (isAway(r.status)) return r;
-        if (r.status >= 500 || r.status === 429) failed(key, busyFor(r));
+        const many = tooManyFor(r);
+        if (many !== null) slowed(key, many);
+        else if (r.status >= 500) failed(key, busyFor(r));
         else {
           health.delete(key);
           if (r.ok) {
