@@ -7,8 +7,8 @@
  * POST { op: "check" }         Check again (at most once a day).
  * POST { op: "find" }          Find my profile on the new Who's looking (RN_LOOK2): a "none" is asked again after a minute.
  * POST { op: "later" }         Not now on the set-up card.
- * POST { op: "page", link }    Set-up: the profile page behind the link they pasted, opened once (lib/rnlink/pasted.ts). Its own switch,
- *                              and only the link is saved, once the page is theirs.
+ * POST { op: "page", link, yes? } Set-up: the profile page behind the link they pasted, opened once (lib/rnlink/pasted.ts). Its own switch,
+ *                              and only the link is saved, once the page is theirs. `yes`: they said a name that only fits is them.
  * POST { op: "add", seats, facts }   Add to Merlin: only the rows the member left on.
  *
  * Errors from Revenue Nomad are never shown: the member sees nothing, or the card as it was.
@@ -59,12 +59,13 @@ export const POST = guarded(async (req: NextRequest) => {
     seats?: unknown;
     facts?: unknown;
     seen?: unknown;
+    yes?: unknown;
   } | null;
   const op = body?.op;
   if (op === "page" && rnPasteOn()) {
     if (limited(`rnlink:page:${token.slice(-16)}`, 30, 60 * 60_000))
       return fail("That's a lot at once. Give it a few minutes.", 429);
-    const page = await readPasted(token, body?.link);
+    const page = await readPasted(token, body?.link, body?.yes === true);
     return page ? NextResponse.json({ page }, { headers: noStore }) : fail(SIGNED_OUT, 401);
   }
   if (!rnLinkOn())

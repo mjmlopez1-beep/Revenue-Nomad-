@@ -36,6 +36,8 @@ export const LINK_SAID = {
   /** A link of either kind that matched no seat on file. */
   nothing: "Merlin found no clients for that link. Add your clients.",
 } as const;
+/** Asked before anything is listed, when the name on the page only fits the member's (lib/rnlink/pasted.ts `ask`). */
+export const LINK_ASK = { title: "Is this you?", yes: "Yes, that's me", no: "Not me" } as const;
 export type LinkRead = { read: string; clients?: { company: string }[]; hidden?: number } | null;
 /** The line for what lib/rnlink/pasted.ts answered: two times at one client are one client. Null when it was not asked, or the switch went off. */
 export function linkRead(p: LinkRead): string | null {

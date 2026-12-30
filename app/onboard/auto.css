@@ -839,6 +839,11 @@
   display: grid;
   gap: var(--m-sp-2);
 }
+.as-way-form.as-you { grid-template-columns: minmax(0, 1fr); }
+.as-you h3 { margin: 0; font-size: var(--m-fs-20, 20px); outline: none; }
+.as-you p { display: grid; gap: 2px; margin: 0; }
+.as-you p strong { font-size: var(--m-fs-17, 17px); }
+.as-you > div { display: flex; flex-wrap: wrap; gap: 10px; }
 .as-way-form input {
   width: 100%;
   height: 48px;
