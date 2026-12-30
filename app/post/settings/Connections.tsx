@@ -26,9 +26,10 @@ import type { NetworkView } from "@/lib/google/types";
 import { linkedInInWords, type PathsView } from "@/lib/paths/types";
 import type { GranolaStatus } from "@/lib/granola/types";
 import { useToast } from "../../ui/shared";
-import { GoogleG, GooglePodLine, GooglePolicyLink, startGoogle, useGoogleSaid } from "../network/Network";
+import { startGoogle } from "../network/googleStart";
+import { GoogleG, GooglePolicyLink } from "../network/Network";
 import { NameAsk, NameSwitch } from "../network/NameAsk";
-import { GOOGLE_ERROR_LINE, GOOGLE_PENDING, netAct, NOTICE_WORDS, useReadAgain, type GoogleNotice } from "../network/useNetwork";
+import { GOOGLE_ERROR_LINE, netAct, NOTICE_WORDS, useReadAgain, type GoogleNotice } from "../network/useNetwork";
 import { loadKnown, useKnown } from "../network/usePaths";
 import { knownLine } from "@/lib/countRules";
 import { googleAdded, googleAddedWords } from "../network/googleAdded";
@@ -136,10 +137,8 @@ export function Connections({ rows, open, setOpen, data, onNotif, flash, newGoog
       case "none":
         return flash(staysOff(r.name, step.why), true);
       case "google":
-        // Their pods see names: its own button, with the line that says so beside it.
-        if (data.net.view?.podLine) return setOpen(r.key);
         setPending(r.key);
-        return startGoogle();
+        return startGoogle({ onClose: stop(r.key) });
       case "slack-oauth":
         setPending(r.key);
         return window.location.assign(step.url);
@@ -290,7 +289,6 @@ function Detail({ k, row, data, onNotif, flash, pick, onStop, onDone }: { k: Con
   const c = useApp();
   const toast = useToast();
   const [busy, setBusy] = useState<string | null>(null);
-  const said = useGoogleSaid();
   // Read again now: "Reading…", then the read's real result, never "Done." before it ran (audit b6).
   const readAgain = useReadAgain(data.net.view, flash);
   const nowMs = Date.now();
@@ -315,10 +313,9 @@ function Detail({ k, row, data, onNotif, flash, pick, onStop, onDone }: { k: Con
                 <li key={s}>{s}</li>
               ))}
             </ol>
-            {v.configured && !v.verified ? <span className="st-faint">{GOOGLE_PENDING}</span> : null}
             {v.configured ? (
               <span className="st-acts">
-                <button type="button" className="btn btn-pine st-g" onClick={() => startGoogle("", said)}>
+                <button type="button" className="btn btn-pine st-g" onClick={() => startGoogle()}>
                   <GoogleG size={16} /> Connect Google
                 </button>
                 <GooglePolicyLink />
@@ -350,12 +347,9 @@ function Detail({ k, row, data, onNotif, flash, pick, onStop, onDone }: { k: Con
           ) : null}
           <span className="st-acts">
             {g.status === "reconnect" ? (
-              <>
-                <button type="button" className="btn btn-pine btn-sm st-g" onClick={() => startGoogle("", said)}>
-                  <GoogleG size={16} /> Reconnect Google
-                </button>
-                <GooglePodLine />
-              </>
+              <button type="button" className="btn btn-pine btn-sm st-g" onClick={() => startGoogle()}>
+                <GoogleG size={16} /> Reconnect Google
+              </button>
             ) : (
               <button type="button" className="btn btn-sm" disabled={!!busy || v.syncing || readAgain.reading} aria-busy={v.syncing || readAgain.reading} onClick={() => void readAgain.start()}>
                 {v.syncing || readAgain.reading ? "Reading…" : "Read again now"}

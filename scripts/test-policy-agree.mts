@@ -264,6 +264,11 @@ async function main() {
   check("their own switch covers what is connected now: its words say Google included", (await googleIn(ID.LONG)) && (await me(TOK.LONG)).pods.names === true && !(await isCovered(ID.LONG)));
   await t.perform(TOK.LONG, { type: "settings", podNames: false } as never);
   check("off: Google is out with the rest", !(await kept(ID.LONG)) && !(await googleIn(ID.LONG)));
+  delete process.env.RN_POD_REACH;
+  check("names don't pass (RN_POD_REACH off): Connect Google says nothing about names", !(await podLine(TOK.NEW)));
+  await connect(TOK.NEW, true);
+  check("and a Google connected then is not covered, even from a link that says so", !(await googleIn(ID.NEW)));
+  process.env.RN_POD_REACH = "1";
   check("joined with 1.8: Connect Google says the line", await podLine(TOK.NEW));
   await connect(TOK.NEW, true);
   check("connected from that button: covered", await googleIn(ID.NEW));

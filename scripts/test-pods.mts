@@ -445,11 +445,11 @@ async function main() {
         d.members = d.members.filter((m: { id: string }) => m.id !== "mem_cora");
         d.namesHidden = d.namesHidden.filter((x: string) => x !== "mem_cora");
       });
-      // "Keep the number": the pod stops asking, and nobody is named.
+      // "Just show how many": the pod stops asking, and nobody is named.
       await say("mem_jo", "agreed, said yes to a count");
       const asks = (await P.podView(JO, POD)).askNames;
       const kc = await P.podAct(JO, { op: "keepCount", pod: POD });
-      check("Keep the number: said so, not asked again, still a count", asks && kc.message === C.NAMES_HERE.kept && !(await P.podView(JO, POD)).askNames && (await level()).got === "count");
+      check("Just show how many: said so, not asked again, still a count", asks && kc.message === C.NAMES_HERE.kept && !(await P.podView(JO, POD)).askNames && (await level()).got === "count");
     }
     // RN_POD_REACH off: an agreement shows a count, and names can't be turned on.
     for (const id of ["mem_jo", "mem_pro"]) await say(id, "agreed, count then names");
