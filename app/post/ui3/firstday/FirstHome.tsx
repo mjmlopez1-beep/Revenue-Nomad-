@@ -10,6 +10,7 @@
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { memberTimeZone } from "@/lib/localDay";
+import { STAGE_WORDS } from "@/lib/pipeline";
 import { firstHeading, whyWords, type FirstdayHome, type FirstdayLead, type FirstdayPick } from "@/lib/firstdayTypes";
 import { SlackConnect } from "../../../ui/SlackConnect";
 import { calmFetch } from "../../../ui/shared";
@@ -81,7 +82,7 @@ export function FirstHome({ onNoteUsed, slack = true, children, onNone }: { onNo
       </PageShell>
     );
   const cos = 1 + d.more.length;
-  const tiles = ([["fit", "g", ["companies", "that fit you"], ["company", "that fits you"]], ["roles", "y", ["open", `${d.fn ?? "leadership"} roles`], ["open", `${d.fn ?? "leadership"} role`]], ["people", "b", ["fractionals have", "worked there"], ["fractional has", "worked there"]]] as const).filter(([k]) => d.counts[k]);
+  const tiles = ([["fit", "g", ["companies", "that fit you"], ["company", "that fits you"]], ["roles", "y", ["open", `${d.fn ?? "leadership"} roles`], ["open", `${d.fn ?? "leadership"} role`]], ["people", "b", ["fractionals have", "worked with them"], ["fractional has", "worked with them"]]] as const).filter(([k]) => d.counts[k]);
   return (
     <PageShell template="summary">
       <div className="fh" data-first-home="on">
@@ -435,7 +436,7 @@ const Changed = ({ v }: { v: NonNullable<FirstdayLead["changed"]> }) => (
 /** Where the company is now: the pipeline's first stage. */
 const Stages = () => (
   <ol className="fh-stages" aria-label="Your pipeline. The company is at Target.">
-    {["Target", "Reached out", "Replied", "Meeting", "Won"].map((x, k) => (
+    {(["reach", "sent", "replied", "meeting", "proposal", "won"] as const).map((s, k) => [STAGE_WORDS[s], k] as const).map(([x, k]) => (
       <li key={x} className={k ? undefined : "on"} aria-current={k ? undefined : "step"}>
         <i aria-hidden="true">{k ? null : <Tick />}</i>
         {x}
@@ -500,7 +501,7 @@ function Slack({ fn }: { fn: string | null }) {
             <em>APP</em>
             <time>9:02 AM</time>
           </div>
-          <p>1 new open {fn ? `${fn} ` : ""}role in the latest scan</p>
+          <p>1 new {fn ? `${fn} ` : ""}role today</p>
           <div className="fh-sl-c">
             <svg width="44" height="44" viewBox="0 0 48 48">
               <rect width="48" height="48" rx="12" fill="#7a3b8f" />

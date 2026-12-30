@@ -164,7 +164,7 @@
 .fh-tx span:nth-child(2) { text-align: center; }
 .fh-warn { font: 600 14px/1.35 var(--m-f-text); background: #fff; color: #8a2414; border-radius: 12px; padding: 10px 12px; }
 .fh-acts { display: flex; align-items: center; gap: 20px; }
-.fh-stages { display: grid; grid-template-columns: repeat(5, 1fr); background: #1b4434; border-radius: 18px; padding: 16px 10px 14px; }
+.fh-stages { display: grid; grid-template-columns: repeat(6, 1fr); background: #1b4434; border-radius: 18px; padding: 16px 10px 14px; }
 .fh .fh-stages { padding: 16px 10px 14px; }
 .fh-stages li { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; font: 600 14px/1.2 var(--m-f-text); color: #d5e4da; }
 .fh-stages i { width: 28px; height: 28px; border-radius: 50%; background: #1b4434; box-shadow: inset 0 0 0 3px #6f9583; display: grid; place-items: center; z-index: 1; }

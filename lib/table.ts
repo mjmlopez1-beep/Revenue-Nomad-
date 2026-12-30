@@ -16804,12 +16804,15 @@ export function storyProofOf(seed: Seed, s: State, memberId: string, nowMs = Dat
   const seats: import("./outreachStory").SeatProof[] = [];
   if (Array.isArray(s.companies) && Array.isArray(s.engagements)) {
     const g = viewGraph(seed, s);
+    const had = new Set<string>();
     for (const id of memberSeatIds(g, s, memberId)) {
       const e = g.engagements.get(id);
       const c = e ? g.companies.get(e.companyId) : undefined;
       if (!e || !c) continue;
+      const again = had.has(c.id);
+      had.add(c.id);
       const of = (f: string) => (cut?.companies.has(c.id) && valueOf(c, s, f)?.by === "scan" ? null : live(c, s, f));
-      seats.push({ fn: fnOf(e, s), industry: of("industry"), size: live(e, s, "employees") ?? of("employees"), revenue: live(e, s, "revenue") ?? of("revenue") });
+      seats.push({ fn: fnOf(e, s), industry: of("industry"), size: live(e, s, "employees") ?? of("employees"), revenue: live(e, s, "revenue") ?? of("revenue"), ...(again ? { again: true as const } : {}) });
     }
   }
   const cases = closeNow(s, memberId, nowMs)

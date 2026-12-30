@@ -98,7 +98,7 @@ export const RULES: readonly Rule[] = [
 type Kits = Record<KitKey, Kit>;
 
 const SALES: Kits = {
-  fractional: { need: "The posted fractional seat, filled by someone who has done it", offer: "teams like yours cover this seat part-time", ask: "Could I send a one-page plan for the first 30 days?", fns: ["Sales"], tags: ["pipeline", "forecast", "leader"] },
+  fractional: { need: "The posted fractional seat, filled by someone who has done it", offer: "teams like yours cover this role part-time", ask: "Could I send a one-page plan for the first 30 days?", fns: ["Sales"], tags: ["pipeline", "forecast", "leader"] },
   neutral: { need: "Check who leads sales first", offer: "teams hiring their first reps get the motion, the playbook and onboarding right", ask: "Would a short call on getting the first reps productive be useful?", fns: ["Sales", "Enablement"], tags: ["playbook", "onboarding", "ramp", "first"] },
   watch: { need: "Nothing open now. A fractional holds the seat", offer: "teams plan what comes after a fractional seat", ask: "Would it help to compare notes when the seat comes up for renewal?", fns: ["Sales"], tags: ["handover"] },
   build: { need: "A playbook, an onboarding plan, enablement and a CRM ready for the first rep", offer: "sales leaders get the playbook, onboarding plan and CRM ready before a new rep starts", ask: "Would a 20-minute call on the new rep's first 90 days be useful?", fns: ["Enablement", "Sales", "RevOps"], tags: ["playbook", "onboarding", "enablement", "ramp", "crm", "hubspot", "salesforce", "quota"] },
@@ -115,7 +115,7 @@ const SALES: Kits = {
 function plainKits(fn: string): Kits {
   const w = /^[A-Z][a-z]/.test(fn) && !/^(?:RevOps|AI GTM)$/.test(fn) ? fn.toLowerCase() : fn;
   return {
-    fractional: { need: "The posted fractional seat, filled by someone who has done it", offer: "teams like yours cover this seat part-time", ask: "Could I send a one-page plan for the first 30 days?", fns: [fn], tags: ["leader"] },
+    fractional: { need: "The posted fractional seat, filled by someone who has done it", offer: "teams like yours cover this role part-time", ask: "Could I send a one-page plan for the first 30 days?", fns: [fn], tags: ["leader"] },
     neutral: { need: `Check who leads ${w} first`, offer: `teams hiring in ${w} get the first hires productive`, ask: `Would a short call on your ${w} plans be useful?`, fns: [fn], tags: ["first", "onboarding"] },
     watch: { need: "Nothing open now. A fractional holds the seat", offer: "teams plan what comes after a fractional seat", ask: "Would it help to compare notes when the seat comes up for renewal?", fns: [fn], tags: ["handover"] },
     build: { need: `A plan, onboarding and tools ready for the first ${w} hires`, offer: `${w} leaders get the plan, onboarding and tools ready before new hires start`, ask: "Would a 20-minute call on the new hires' first 90 days be useful?", fns: [fn], tags: ["onboarding", "playbook", "process"] },
