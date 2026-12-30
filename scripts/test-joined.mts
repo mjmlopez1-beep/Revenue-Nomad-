@@ -251,7 +251,7 @@ async function walk(br: any, BASE: string, w: number) {
       const p = await open("LONG");
       // Not a target yet; a target through someone; a target the member knows.
       const cases = [
-        { co: "Northwind Labs", id: "", who: "Priya", step: "Ask Priya", why: "Northwind Labs is hiring a Head of Sales.", on: ["crystal", "companies", "warm"] },
+        { co: "Northwind Labs", id: "", who: "Priya", step: "Ask Priya", why: "Northwind Labs is hiring a fractional Head of Sales.", on: ["crystal", "companies", "warm"] },
         { co: "Halcyon Freight", id: "", who: "Dana", step: "Catch up with Dana", why: "", on: ["home", "companies", "warm", "pipeline"] },
         { co: "Juniper Grid", id: "", who: "Lena", step: "Write to Lena", why: "", on: ["home", "companies", "warm", "pipeline"] },
       ];
