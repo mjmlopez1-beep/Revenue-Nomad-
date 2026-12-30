@@ -156,6 +156,29 @@ for (const w of WIDTHS) {
       await page.goForward();
       await at(page, "people");
       check("a reload, Back and Forward keep the place", true);
+      // Left on a page of Google's that never comes back, and here again by themselves.
+      const stuck = async () => {
+        await page.evaluate(() => sessionStorage.setItem("rn-google-went", String(Date.now())));
+        await page.reload({ waitUntil: "domcontentloaded" });
+        await page.locator("[data-google-ask=stuck]").waitFor();
+      };
+      await stuck();
+      await page.locator("[data-google-file]").click();
+      await at(page, "linkedin");
+      check("back from Google with nothing: the LinkedIn file is the session's own step", (await page.locator("[data-google-ask]").count()) === 0 && /[?&]session=linkedin/.test(page.url()), page.url());
+      await page.goto(`${base}/?session=people`, { waitUntil: "domcontentloaded" });
+      await at(page, "people");
+      await stuck();
+      let to = "";
+      await page.route(/integrations\/google\/start/, (r) => ((to = r.request().url()), r.abort()));
+      await page.locator("[data-google-go]").click();
+      for (let i = 0; i < 50 && !to; i++) await page.waitForTimeout(100);
+      await page.unroute(/integrations\/google\/start/);
+      check("...and Try Google again comes back to the session", /[?&]from=session/.test(to), to);
+      await page.goto(`${base}/api/health`);
+      await page.evaluate(() => sessionStorage.removeItem("rn-google-went"));
+      await page.goto(`${base}/?session=people`, { waitUntil: "domcontentloaded" });
+      await at(page, "people");
       mode({ google: "denied" });
       await page.locator("[data-session-google]").click();
       await page.locator("[data-google-go]").click();
