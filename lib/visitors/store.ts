@@ -859,7 +859,8 @@ export async function noteVisit(site: Site, hit: Hit, raw: string, nowMs = Date.
   try {
     if (!visitorsOn() || !site.live || (site.kind === "profiles") !== !!hit.slug) return;
     await markHeard(site, nowMs);
-    if (!sourcesNow()) return;
+    const asks = !!sourcesNow();
+    if (!asks && !lookSiteEnv()) return;
     // The website of a company that came on file since: nothing is asked, and what was found stays (read.ts tells the member).
     if (site.kind === "website") await tableInternals.warmSiteNames();
     const [seed, s] = await Promise.all([loadSeed(), loadState()]);
@@ -874,7 +875,7 @@ export async function noteVisit(site: Site, hit: Hit, raw: string, nowMs = Date.
     // The live page of the member's own website (siteFor.ts): each visit as it happens, and their own too, which never counts.
     const live = site.kind === "website" && !!address && siteFor(seed, s, site.member);
     if (live && noteLive(site, hash, hit.page, isOwn(hash, person), nowMs)) soon();
-    if (linked && isOwn(hash, person)) return;
+    if (!asks || (linked && isOwn(hash, person))) return;
     const count = visitOf(hash, person, nowMs, linked, "", site.kind === "website" && site.host === RN_HOST);
     if (!count || !linked) return;
     if (address) viewed(nowMs, hash, person, site.kind === "profiles" ? "profile" : "site");

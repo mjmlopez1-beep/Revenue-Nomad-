@@ -1,0 +1,421 @@
+/**
+ * A member's own website on Who's looking (RN_LOOK_SITE, off: lib/visitors/{live,made,siteFor,liveView}.ts, app/post/ui3/look2/site), on the
+ * made-up world in scripts/look2-world.mts and a real Postgres. The websites are pages on this machine.
+ *
+ *   1. who it is on for, what a homepage was made with, the steps for every builder;
+ *   2. the times of visits: in memory only, gone when the day ends; what is counted, by whom, and when it is deleted;
+ *   3. a built server and a browser at 1440 and 390: from the builder to Verified to the live page, and off.
+ *
+ *   RN_TEST_DATABASE_URL=postgres://… npm run build && npx tsx scripts/test-look-site.mts     SHOTS=<folder> keeps the pictures
+ */
+import { execSync, spawn, type ChildProcess } from "node:child_process";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { createRequire } from "node:module";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import pg from "pg";
+import * as X from "./warm2-world.mts";
+import { LOOK_ENV, writeLook } from "./look2-world.mts";
+
+const BASE = process.env.RN_TEST_DATABASE_URL ?? "";
+if (!BASE) {
+  console.log("RN_TEST_DATABASE_URL is not set, so a member's own website is not tested here.");
+  process.exit(process.env.CI ? 1 : 0);
+}
+const ROOT = path.join(import.meta.dirname, "..");
+// On GitHub, a try (scripts/try-suites.sh) keeps the pictures beside its logs. Everything on them is made up.
+const SHOTS = process.env.SHOTS ?? (process.env.CI_OUT && /^agent-try-/.test(process.env.GITHUB_REF_NAME ?? "") ? path.join(process.env.CI_OUT, "pictures") : undefined);
+if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+let passed = 0;
+let failed = 0;
+const check = (name: string, ok: unknown, got?: unknown) => {
+  if (ok) passed++;
+  else failed++;
+  console.log(`${ok ? "PASS" : "FAIL"} ${name}${ok || got === undefined ? "" : `\n     got ${JSON.stringify(got)?.slice(0, 1200)}`}`);
+};
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
+const DAY = 86_400_000;
+
+/* ---------- the members' websites ---------- */
+const dir = mkdtempSync(path.join(tmpdir(), "rn-looks-"));
+writeLook(dir);
+const HOST = "veratran-made-up.example";
+const PLAIN = "plain-made-up.example";
+const pages: Record<string, string> = {
+  [HOST]: '<html><head><link rel="stylesheet" href="https://static1.squarespace.com/x.css"></head><body><h1>Vera Tran</h1></body></html>',
+  [PLAIN]: "<html><head><title>Plain</title></head><body><h1>We moved from wp-content, webflow and Wix.com</h1></body></html>",
+};
+const web = createServer((q, res) => {
+  const h = pages[(q.headers.host ?? "").split(":")[0]];
+  res.writeHead(h ? 200 : 404, { "content-type": "text/html" });
+  res.end(h ?? "none");
+});
+await new Promise<void>((r) => web.listen(0, "127.0.0.1", () => r()));
+const WEB = String((web.address() as AddressInfo).port);
+const dns = path.join(dir, "dns.cjs");
+writeFileSync(dns, `const d = require("node:dns/promises"); const was = d.lookup; d.lookup = (h, o) => (/made-up\\.example$/.test(h) ? Promise.resolve(o && o.all ? [{ address: "127.0.0.1", family: 4 }] : { address: "127.0.0.1", family: 4 }) : was(h, o)); require("node:module").syncBuiltinESMExports();`);
+createRequire(import.meta.url)(dns);
+
+const DB = `rn_looks_${process.pid}`;
+const adminDb = new pg.Client({ connectionString: BASE });
+await adminDb.connect();
+await adminDb.query(`DROP DATABASE IF EXISTS ${DB} WITH (FORCE)`);
+await adminDb.query(`CREATE DATABASE ${DB}`);
+const url = (() => { const u = new URL(BASE); u.pathname = `/${DB}`; return u.toString(); })();
+const db = new pg.Pool({ connectionString: url, max: 3 });
+const children: ChildProcess[] = [];
+const outer: Record<string, string> = {};
+for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !/^(RN_|DATABASE_URL|GOOGLE_|RESEND_|STRIPE_|FIRECRAWL)/.test(k)) outer[k] = v;
+for (const k of Object.keys(process.env)) if (!(k in outer)) delete process.env[k];
+const ON: Record<string, string> = { ...LOOK_ENV, RN_LOOK_HOME: "1", RN_LOOK_CONNECT: "1", RN_LOOK_SITE: "1", RN_SCAN_TEST: "1", RN_ABOUT_TEST_PORT: WEB, DATABASE_URL: url, SLACK_CLIENT_ID: "made-up", SLACK_CLIENT_SECRET: "made-up" };
+const live = path.join(dir, "live");
+mkdirSync(live);
+for (const f of ["intel-seed.json", "intel.json"]) cpSync(path.join(dir, f), path.join(live, f));
+Object.assign(process.env, ON, { RN_DATA_DIR: dir, RN_INTEL_SEED: path.join(dir, "intel-seed.json"), RN_PUBLIC_URL: "https://merlin.example.com" });
+
+try {
+  const t = await import("../lib/table");
+  const S = await import("../lib/visitors/store");
+  const L = await import("../lib/visitors/live");
+  const V = await import("../lib/visitors/liveView");
+  const R = await import("../lib/visitors/read");
+  const F = await import("../lib/visitors/siteFor");
+  const M = await import("../lib/visitors/made");
+  const W = await import("../lib/visitors/siteSteps");
+  const J = await import("../lib/visitors/script");
+  const N = await import("../lib/visitors/words");
+  const E = await import("../lib/visitors/env");
+  const P = await import("../app/post/ui3/look2/site/model");
+  const { dayOf } = await import("../lib/visitors/core");
+  const { useSources } = await import("../lib/visitors/sources");
+
+  /* ---------- 1. who, what, and how ---------- */
+  const REAL = { ...ON, RN_VISITORS_POLICY: "" };
+  const who = (o: object = {}) => ({ owner: false, ownersTest: false, agreed: "1.15", ...o });
+  check("off by default, and it needs Who's looking on Home and members' own websites", !E.lookSiteEnv({ ...ON, RN_LOOK_SITE: "" }) && !E.lookSiteEnv({ ...ON, RN_LOOK_SITE: "yes" }) && !E.lookSiteEnv({ ...ON, RN_LOOK_HOME: "" }) && !E.lookSiteEnv({ ...ON, RN_VISITORS_SITES: "" }) && E.lookSiteEnv(ON) === "1");
+  check("a member who joined before 1.16 waits for it; one who joined with it does not", !F.siteOpen(who(), REAL, "2026-01-01") && F.siteOpen(who({ agreed: "1.16" }), REAL, "2026-01-01"));
+  check("a test member the owner made does not wait", F.siteOpen(who({ ownersTest: true }), REAL, "2026-01-01"));
+  check("on for the owner alone: nobody else", !F.siteOpen(who({ agreed: "1.16" }), { ...REAL, RN_LOOK_SITE: "owner" }) && F.siteOpen(who({ owner: true, agreed: "1.16" }), { ...REAL, RN_LOOK_SITE: "owner" }) && F.siteOpen(who({ ownersTest: true }), { ...REAL, RN_LOOK_SITE: "owner" }));
+  const SIGNS: [string, string][] = [
+    ["wordpress", '<link href="/wp-content/themes/a.css">'], ["webflow", '<html data-wf-site="1">'], ["wix", '<img src="https://static.wixstatic.com/a.png">'], ["squarespace", pages[HOST]],
+    ["framer", '<script src="https://framerusercontent.com/a.js">'], ["hubspot", '<meta content="HubSpot" name="generator">'], ["godaddy", '<img src="//img1.wsimg.com/a.png">'], ["code", '<script src="/_next/static/a.js">'],
+  ];
+  check("what a page was made with comes from its own code", SIGNS.every(([k, h]) => M.madeWith(h) === k), SIGNS.map(([k, h]) => [k, M.madeWith(h)]));
+  check("and never from its words", M.madeWith(pages[PLAIN]) === null);
+  const bad = W.BUILDERS.flatMap((b) => { const g = W.guideOf(b.key); return !g ? (b.cant ? [] : [b.key]) : g.at(-1)!.is === "test" && g.some((s) => s.is === "copy") && g.some((s) => s.is === "paste") && g.every((s) => s.h.endsWith(".") && s.go) ? [] : [b.key]; });
+  check("every builder has steps from copy to test, or says it can't be done", !bad.length, bad);
+  check("no step says AI, and none is longer than a headline", W.BUILDERS.every((b) => (W.guideOf(b.key) ?? []).every((s) => !/\bAI\b/.test(`${s.h} ${s.p ?? ""}`) && s.h.length <= 60 && (s.p ?? "").split(" ").length <= 12)), W.BUILDERS.flatMap((b) => (W.guideOf(b.key) ?? []).filter((s) => s.h.length > 60 || (s.p ?? "").split(" ").length > 12)));
+  const off = J.visitorsScript("https://m.example");
+  check("off, a website is served the script as it was", !off.includes("merlin=") && off.includes("function send(){") && J.visitorsScript("https://m.example", true).includes("#merlin="));
+  for (const s of [off, J.visitorsScript("https://m.example", true)]) new Function(s);
+
+  /* ---------- 2. the server ---------- */
+  const NOW = Date.now();
+  const meOf = async (id: string) => { const [seed, s] = await Promise.all([t.loadSeed(), t.loadState()]); return t.tableInternals.memberIndex(seed, s).byId.get(id)!; };
+  const jo = await meOf("mem_jo");
+  const bea = await meOf("mem_bea");
+  const add = async (m: Any, h: string) => { const r = (await S.addWebsite(m.id, h)) as Any; if (r.ok) await V.siteAdded(m, r.key); return r.key as string; };
+  const key = await add(jo, HOST);
+  const other = await add(bea, PLAIN);
+  const place = async (m: Any, k: string) => (await R.lookingView(m, "https://merlin.example.com", Date.now()))!.places.find((p) => p.id === k)! as Any;
+  check("adding a website: Merlin opens it and sees what it is built with", (await place(jo, key)).built === "squarespace");
+  check("a page that says nothing about it: nothing is guessed", (await place(bea, other)).built === null);
+  check("the statement they get names the counts, so they are not told again", (await place(jo, key)).told === true && N.noticeWords(true).includes(N.NOTICE_COUNTS));
+  check("the member's own word", (await V.saidBuilt(jo, key, "webflow")) && (await place(jo, key)).built === "webflow" && (await V.saidBuilt(jo, key, null)) && (await place(jo, key)).built === null && !(await V.saidBuilt(jo, key, "<b>")));
+  check("nobody else's website answers", (await V.liveView(bea, key)) === null && !(await V.saidBuilt(bea, key, "wix")) && !(await V.startTest(bea, key, "m".repeat(24))));
+
+  const mark = "a".repeat(24);
+  check("a test needs a mark nobody could guess", !(await V.startTest(jo, key, "short")) && (await V.startTest(jo, key, mark)));
+  const site = async (k = key) => (await S.siteByKey(k))!;
+  await S.noteTest(await site(), "b".repeat(24));
+  check("another mark proves nothing", !(await V.liveView(jo, key))!.heard);
+  for (let i = 0; i < 40 && !(await V.liveView(jo, key))!.look; i++) await sleep(50);
+  check("the server's own look says the code isn't there yet", (await V.liveView(jo, key))!.look === "off");
+  await S.noteTest(await site(), mark);
+  const first = (await V.liveView(jo, key))!;
+  check("the mark proves it, and a test is never a visit", first.heard && !first.rows.length && P.totalOf(first) === 0);
+  const m2 = "c".repeat(24);
+  L.markFor(other, m2);
+  check("a mark works once, for its own website, for 10 minutes", !L.takeMark(m2, key) && L.takeMark(m2, other) && !L.takeMark(m2, other) && (L.markFor(other, m2), !L.takeMark(m2, other, Date.now() + L.MARK_MS + 1)));
+
+  const nets: Record<string, string> = { "192.0.2.2": "AS64501 Harborqa Mills LLC" };
+  const joSites = JSON.parse(readFileSync(path.join(dir, "intel-seed.json"), "utf8")).companies as Any[];
+  const known = joSites.find((c) => c.id === X.CO.warm ?? "") ?? joSites.find((c) => c.fields.website === "ha.example");
+  nets["192.0.2.2"] = `AS64501 ${known.fields.name} LLC`;
+  useSources({
+    network: async (a: string) => ({ org: nets[a] ?? "AS64502 Comcast Cable", hostname: null, country: "US", region: "Ohio" }),
+    kind: async () => ({ kind: "business", site: null, credits: 1 }),
+    pointsBack: async () => false,
+    company: async (a: string) => ({ sites: nets[a] ? [known.fields.website] : [], credits: 1 }),
+  } as Any);
+  const visit = async (ip: string, page: string, at = NOW, k = key) => S.noteVisit(await site(k), { key: k, slug: "", page, zone: "America/New_York" } as Any, ip, at);
+  const now = async (at = Date.now()) => (await V.liveView(jo, key, at))!;
+  const counts = async () => (await db.query<{ page: string; n: number }>("SELECT page, n FROM visitor_kinds WHERE key = $1 ORDER BY page", [key])).rows.map((r) => `${r.page} ${r.n}`).join();
+
+  await visit("192.0.2.7", "pricing");
+  let v = await now();
+  check("a visit shows at once, with the kind of page, though no company could be named", v.rows.length === 1 && v.rows[0].who === "someone" && v.rows[0].page === "pricing" && P.totalOf(v) === 1 && !JSON.stringify(v).includes("192.0.2"), v);
+  await visit("192.0.2.7", "pricing", NOW + 60_000);
+  await visit("192.0.2.7", "about", NOW + 61_000);
+  v = await now(NOW + 62_000);
+  check("the same one on the same page again is one visit; another page is another", P.totalOf(v) === 2 && v.rows.length === 2, v.rows);
+  await visit("192.0.2.2", "home");
+  v = await now(NOW + 62_000);
+  const co = v.rows.find((r) => r.page === "home")!;
+  check("a company Merlin could name is a company in the list, by name only where the member may see it", co.who === "company" && (co.name === undefined || co.name === known.fields.name), co);
+  await visit("192.0.2.9", "home");
+  S.noteOwn("mem_jo", "192.0.2.9");
+  v = await now(NOW + 62_000);
+  check("the member's own visit, found out later: shown as theirs and taken back out of the numbers", v.rows.some((r) => r.who === "you") && P.totalOf(v) === 3, [v.rows, v.days]);
+  await visit("192.0.2.9", "pricing");
+  check("and from then on never counted", P.totalOf(await now(NOW + 62_000)) === 3);
+  await S.flushVisitors();
+  check("only numbers are written: the day, the kind of page and how many", (await counts()) === "about 1,home 1,pricing 1", await counts());
+  await S.flushVisitors();
+  check("and once", (await counts()) === "about 1,home 1,pricing 1" && P.totalOf(await now(NOW + 62_000)) === 3);
+  const kept = JSON.stringify((await db.query("SELECT * FROM visitor_kinds")).rows) + JSON.stringify((await db.query("SELECT * FROM visitor_built")).rows) + JSON.stringify(await t.loadState());
+  check("no time of a visit is written anywhere", !/T\d\d:\d\d.*"n"/.test(JSON.stringify((await db.query("SELECT day::text, key, page, n FROM visitor_kinds")).rows)) && !kept.includes("192.0.2"));
+  const tomorrow = NOW + DAY;
+  const next1 = await now(tomorrow);
+  check("when the day ends every time is gone, and the numbers stay", !next1.rows.length && P.totalOf(next1) === 3 && L.liveHeld().sites === 0 && next1.days.length === 2, next1);
+  await visit("192.0.2.7", "home", tomorrow);
+  check("the next day counts anew", P.totalOf(await now(tomorrow)) === 4);
+  await S.flushVisitors();
+  await db.query("INSERT INTO visitor_kinds (day, key, page, n) VALUES ($1::date, $2, 'home', 5), ($3::date, $2, 'home', 6)", [dayOf(NOW, 60), key, dayOf(NOW, 59)]);
+  await S.sweepVisitors(NOW, 0);
+  check("a day is deleted after 60 days", (await db.query("SELECT 1 FROM visitor_kinds WHERE n = 5")).rowCount === 0 && (await db.query("SELECT 1 FROM visitor_kinds WHERE n = 6")).rowCount === 1);
+  await visit("192.0.2.7", "home", NOW, other);
+  await S.flushVisitors();
+  await S.removeWebsite("mem_jo", key);
+  check("a website removed takes its counts and what Merlin knew of it along, and nobody else's", (await counts()) === "" && (await db.query("SELECT 1 FROM visitor_built WHERE key = $1", [key])).rowCount === 0 && (await db.query("SELECT 1 FROM visitor_kinds WHERE key = $1", [other])).rowCount === 1);
+  await S.wipeVisitors("mem_bea");
+  check("so does an account closed", (await db.query("SELECT 1 FROM visitor_kinds")).rowCount === 0 && (await db.query("SELECT 1 FROM visitor_built")).rowCount === 0);
+  {
+    // A website from before the switch.
+    process.env.RN_LOOK_SITE = "";
+    const k = ((await S.addWebsite("mem_jo", HOST)) as Any).key;
+    await V.siteAdded(jo, k);
+    await visit("192.0.2.7", "home", tomorrow, k);
+    await S.flushVisitors();
+    const was = await place(jo, k);
+    check("off: nothing is opened, counted, kept or sent", !("built" in was) && !("told" in was) && (await V.liveView(jo, k)) === null && !(await V.startTest(jo, k, mark)) && (await db.query("SELECT 1 FROM visitor_kinds")).rowCount === 0 && !(await R.lookingView(jo, "https://m.example"))!.look2?.site && !L.liveHeld().sites);
+    process.env.RN_LOOK_SITE = "1";
+    check("a website from before is told the statement's new sentence, until they have it", (await place(jo, k)).told === false && (await V.saidTold(jo, k)) && (await place(jo, k)).told === true);
+    await S.removeWebsite("mem_jo", k);
+  }
+
+  /* the page's own words */
+  const lv = (days: number, n: number, rows: Any[] = []): Any => ({ today: "2026-12-30", heard: true, look: null, rows, days: Array.from({ length: days }, (_, i) => ({ day: new Date(Date.parse("2026-12-30") - (days - 1 - i) * DAY).toISOString().slice(0, 10), n: [i === days - 1 ? n : 0, 0, 0, 0] })) });
+  check("the first day already draws 14 days, the days to come empty", P.colsOf(lv(1, 0)).length === 14 && P.colsOf(lv(1, 0)).filter((c) => c.n).length === 1 && P.colsOf(lv(1, 0))[0].label === "Today" && P.colsOf(lv(14, 2)).length === 14);
+  check("the headline says what happened, and never a visit that didn't", [P.heroWords(lv(1, 0), false).h, P.heroWords(lv(1, 1), false).h, P.heroWords(lv(2, 0), false).h, P.heroWords(lv(2, 7), false).h].join("|") === "Your website is live in Merlin.|Your first visitor is here.|Your first visitor is still to come.|7 visits to your website so far.");
+  check("where they were is read back, and nonsense starts at the beginning", P.atFrom('{"on":"guide","n":2}').on === "guide" && P.atFrom("{x").on === "found" && P.atFrom('{"on":"guide","n":-1}').on === "found");
+
+  /* ---------- 3. in a browser ---------- */
+  const PORT = Number(outer.LOOKS_PORT ?? 7583);
+  const U = `http://localhost:${PORT}`;
+  const start = async (env: Record<string, string>) => {
+    const p = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(PORT)], { cwd: ROOT, stdio: ["ignore", "pipe", "pipe"], env: { ...outer, ...ON, RN_DATA_DIR: live, RN_INTEL_SEED: path.join(live, "intel-seed.json"), RN_PUBLIC_URL: U, NODE_OPTIONS: `${outer.NODE_OPTIONS ?? ""} --require ${dns}`.trim(), NODE_ENV: "production", ...env } as Any });
+    children.push(p);
+    let log = "";
+    for (const o of [p.stdout!, p.stderr!]) o.on("data", (d) => (log = (log + d).slice(-3000)));
+    let up = false;
+    for (let i = 0; i < 480 && !up && p.exitCode === null; i++) (up = await fetch(`${U}/api/health`).then((r) => r.ok, () => false)) || (await sleep(250));
+    if (!up) throw new Error(`the server did not start: ${log}`);
+    return async () => { p.kill(); for (let i = 0; i < 60 && p.exitCode === null && p.signalCode === null; i++) await sleep(100); };
+  };
+  const require = createRequire(import.meta.url);
+  const pw = (() => { try { return require("playwright"); } catch { return require(path.join(execSync("npm root -g", { encoding: "utf8" }).trim(), "playwright")); } })() as typeof import("playwright");
+  const browser = await pw.chromium.launch();
+  type Page = import("playwright").Page;
+  const errors: string[] = [];
+  const open = async (k: string, w: number) => {
+    const ctx = await browser.newContext({ viewport: { width: w, height: w < 500 ? 844 : 900 }, reducedMotion: "reduce", deviceScaleFactor: SHOTS ? 2 : 1, permissions: ["clipboard-read", "clipboard-write"] });
+    await ctx.addInitScript("window.__name = (f) => f;");
+    await ctx.addCookies([{ name: "rn_table", value: X.TOK(k), url: U }]);
+    // Their website and the two apps, as pages of this machine. Nothing else is reached.
+    await ctx.route(/^https?:\/\/(?!localhost|127\.0\.0\.1)/, (r) => { const h = new URL(r.request().url()).host; const body = pages[h] ?? (/^(claude\.ai|chatgpt\.com)$/.test(h) ? "<html><body>app</body></html>" : null); return body ? r.fulfill({ contentType: "text/html", body }) : r.abort(); });
+    const p = await ctx.newPage();
+    p.setDefaultTimeout(20_000);
+    p.on("pageerror", (e) => errors.push(`${k} ${w}: ${e.message}`));
+    await p.goto(`${U}/?p=radar&look=1`, { waitUntil: "domcontentloaded" });
+    return p;
+  };
+  const shot = async (p: Page, name: string, w: number) => {
+    await p.evaluate(() => scrollTo(0, 0));
+    await sleep(300);
+    const o = await p.evaluate(() => ({ over: document.documentElement.scrollWidth - innerWidth, cut: [...document.querySelectorAll<HTMLElement>("[data-looking] h1, [data-looking] h2, [data-looking] .m-btn, [data-looking] .sl-c b, [data-looking] .sl-c small")].filter((e) => e.offsetParent && e.scrollWidth > e.clientWidth + 1).map((e) => e.innerText), small: [...document.querySelectorAll<HTMLElement>("[data-looking] button, [data-looking] a.m-btn, [data-looking] a.sl-q")].filter((e) => e.offsetParent && e.offsetHeight < 40).map((e) => e.innerText), lime: document.querySelectorAll("[data-site-step] .m-btn-primary").length }));
+    check(`${name} at ${w}: nothing runs off the side, no cut words, no small buttons`, o.over <= 0 && !o.cut.length && !o.small.length, o);
+    if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `${name}-${w}.png`), fullPage: true });
+  };
+  const step = (p: Page, s: string) => p.locator(`[data-site-step="${s}"]`).waitFor();
+  const tap = (p: Page, n: string) => p.getByRole("button", { name: n, exact: true }).click();
+  const tabOf = async (p: Page, n: string) => { const [x] = await Promise.all([p.context().waitForEvent("page"), p.getByRole("link", { name: n, exact: true }).click()]); await x.waitForLoadState().catch(() => {}); return x; };
+  const h1 = (p: Page) => p.locator("[data-looking] h1").first().innerText();
+  await db.query("DELETE FROM visitor_sites");
+  let stop = await start({});
+  const SQ = pages[HOST];
+  const lineIn = (k: string) => SQ.replace("</head>", `${J.siteLine(U, k)}</head>`);
+  for (const w of [1440, 390]) {
+    pages[HOST] = SQ;
+    await db.query("DELETE FROM visitor_sites WHERE member = 'mem_go'");
+    const p = await open("go", w);
+    await p.locator("#lk-site").fill(HOST);
+    await tap(p, "Add your website");
+    await step(p, "found");
+    check(`at ${w}: the website is added, and Merlin says what it is built with`, (await h1(p)) === "Your website is built with Squarespace.");
+    await shot(p, "01-found", w);
+    await tap(p, "Not Squarespace?");
+    await step(p, "pick");
+    await shot(p, "02-pick", w);
+    await tap(p, "I don't know");
+    await step(p, "help");
+    await shot(p, "03-help", w);
+    await tap(p, "Back");
+    await tap(p, "GoDaddy");
+    await step(p, "cant");
+    await shot(p, "04-cant", w);
+    await tap(p, "Not GoDaddy?");
+    await tap(p, "Squarespace");
+    await step(p, "found");
+    await tap(p, "Show me how");
+    await step(p, "guide-1");
+    await shot(p, "05-guide-1", w);
+    await tap(p, "Copy code");
+    await step(p, "guide-2");
+    check(`at ${w}: one tap copies the code and goes on`, (await p.evaluate(() => navigator.clipboard.readText())).includes("/api/visitors/script"));
+    check(`at ${w}: the new screen starts at its headline`, await p.evaluate(() => document.activeElement?.tagName === "H1"));
+    await shot(p, "06-guide-2", w);
+    await p.reload();
+    await step(p, "guide-2");
+    check(`at ${w}: a reload keeps the step`, true);
+    await tap(p, "I found it");
+    await step(p, "guide-3");
+    await shot(p, "07-guide-3", w);
+    await tap(p, "I pasted it");
+    await step(p, "guide-4");
+    await shot(p, "08-test", w);
+    const tab = await tabOf(p, "Test connection");
+    await step(p, "testing");
+    await shot(p, "09-testing", w);
+    check(`at ${w}: the test opens their own website in a new tab`, new URL(tab.url()).host === HOST);
+    await step(p, "not-found");
+    await shot(p, "10-not-found", w);
+    await tab.close();
+    const k = (await db.query("SELECT key FROM visitor_sites WHERE member = 'mem_go'")).rows[0].key as string;
+    // The code is on their website now.
+    pages[HOST] = lineIn(k);
+    const tab2 = await tabOf(p, "Test again");
+    await step(p, "verified");
+    await shot(p, "11-verified", w);
+    await tab2.close();
+    await p.locator("[data-site-page]").waitFor();
+    check(`at ${w}: Verified, and the page moves on to the live page by itself`, (await h1(p)) === "Your website is live in Merlin.");
+    await p.locator("[data-site-chart] li.now").waitFor();
+    await shot(p, "12-live", w);
+    const post = (ip: string, page: string) => fetch(`${U}/api/visitors`, { method: "POST", headers: { origin: `https://${HOST}`, "x-forwarded-for": ip, "content-type": "text/plain", "user-agent": "Mozilla/5.0 (Macintosh) Chrome/140" }, body: JSON.stringify({ k, p: page, z: "America/New_York" }) });
+    await fetch(`${U}/api/visitors/mine`, { headers: { cookie: `rn_table=${X.TOK("go")}`, "x-forwarded-for": "192.0.2.50" } });
+    await post("192.0.2.50", "home");
+    await p.locator('[data-site-feed] [data-who="you"]').waitFor();
+    check(`at ${w}: their own visit arrives by itself, and is not counted`, (await p.locator("[data-site-chart] li.now b").innerText()) === "0" && (await p.locator("[data-site-page]").innerText()).includes("Your own visits show here and never count."));
+    await shot(p, "13-your-visit", w);
+    await post("192.0.2.51", "pricing");
+    await p.getByText("Your first visitor is here.").waitFor();
+    check(`at ${w}: the first visitor`, (await p.locator("[data-site-chart] li.now b").innerText()) === "1");
+    await shot(p, "14-first-visitor", w);
+    check(`at ${w}: Slack connects from here, and comes back here`, (await p.getByRole("link", { name: "Connect Slack" }).getAttribute("href")) === "/api/integrations/slack/start?from=look");
+    await tap(p, "Where Merlin looks");
+    await p.locator("[data-looking=setup]").waitFor();
+    check(`at ${w}: the places are one tap away, and so is the way back`, (await p.getByText(HOST).count()) > 0);
+    await p.goBack();
+    await p.locator("[data-site-page]").waitFor();
+    // Four days on, with no more visits than that and some.
+    await db.query("INSERT INTO visitor_kinds (day, key, page, n) SELECT current_date - d, $1, x, 1 + (d * 7 + length(x)) % 4 FROM generate_series(1, 12) d, unnest(ARRAY['home','pricing','about','other']) x ON CONFLICT DO NOTHING", [k]);
+    await p.locator("[data-site-chart]").getByText(/visits in 13 days/).waitFor();
+    await shot(p, "15-two-weeks", w);
+    await db.query("UPDATE visitor_built SET told = NULL WHERE key = $1", [k]);
+    await p.reload();
+    await p.locator("[data-site-told]").waitFor();
+    await shot(p, "16-told", w);
+    await tap(p, "Copy sentence");
+    await p.locator("[data-site-told]").waitFor({ state: "detached" });
+    check(`at ${w}: the new sentence is copied, and said once`, (await p.evaluate(() => navigator.clipboard.readText())) === N.NOTICE_COUNTS);
+    await p.context().close();
+
+    // Their own Claude does it.
+    await db.query("DELETE FROM visitor_sites WHERE member = 'mem_none'");
+    pages[HOST] = SQ;
+    const c = await open("none", w);
+    await c.locator("#lk-site").fill(PLAIN);
+    await tap(c, "Add your website");
+    await step(c, "pick");
+    check(`at ${w}: a page that doesn't say what it is built with: the member is asked`, (await h1(c)) === "What is your website built with?");
+    await tap(c, "Lovable");
+    await step(c, "found");
+    await shot(c, "17-found-lovable", w);
+    const cl = await tabOf(c, "Ask Claude");
+    const asked = new URL(cl.url());
+    check(`at ${w}: Claude opens with the request in it, and the request is copied too`, asked.host === "claude.ai" && asked.searchParams.get("q")!.includes(PLAIN) && (await c.evaluate(() => navigator.clipboard.readText()).catch(() => asked.searchParams.get("q"))) === asked.searchParams.get("q"));
+    await cl.close();
+    await step(c, "asked");
+    await shot(c, "18-asked", w);
+    const nk = (await db.query("SELECT key FROM visitor_sites WHERE member = 'mem_none'")).rows[0].key as string;
+    const was = pages[PLAIN];
+    pages[PLAIN] = was.replace("</head>", `${J.siteLine(U, nk)}</head>`);
+    const t3 = await tabOf(c, "Claude is done");
+    await step(c, "after");
+    await t3.close();
+    check(`at ${w}: once it worked, Merlin in their Claude is offered`, (await h1(c)) === "Ask Claude who looked at you.");
+    await shot(c, "19-after", w);
+    await tap(c, "Not now");
+    await c.locator("[data-site-page]").waitFor();
+    pages[PLAIN] = was;
+    await c.context().close();
+  }
+  {
+    // Companies came: the same chart and feed over the list. Jo is on Pro.
+    await db.query("DELETE FROM visitor_sites WHERE member = 'mem_jo'");
+    await db.query("INSERT INTO visitor_sites (key, kind, member, host, since, heard) VALUES ('v_jo_made_up_key', 'website', 'mem_jo', 'jordanaverly.example', current_date - 20, now())");
+    await db.query("INSERT INTO visitor_kinds (day, key, page, n) SELECT current_date - d, 'v_jo_made_up_key', x, 1 + (d + length(x)) % 5 FROM generate_series(0, 13) d, unnest(ARRAY['home','pricing','about']) x");
+    await db.query("INSERT INTO visitor_built (key, told) VALUES ('v_jo_made_up_key', current_date)");
+    for (const [c, d, pg_] of [["ha.example", 0, "pricing"], ["ha.example", 3, "pricing"], ["ju.example", 1, "about"], ["ti.example", 5, "home"]] as const) await db.query("INSERT INTO visitor_days (day, company, key, slug, fn, page) VALUES (current_date - $2::int, $1, 'v_jo_made_up_key', '', 'Sales', $3) ON CONFLICT DO NOTHING", [c, d, pg_]);
+    for (const w of [1440, 390]) {
+      const p = await open("jo", w);
+      await p.locator("[data-look2] [data-site-chart]").waitFor();
+      await p.locator("[data-look2] .l2-rows li").first().waitFor();
+      check(`with companies at ${w}: their visits by day, what happens now, and the list under it`, (await p.locator("[data-site-feed]").count()) === 1);
+      await shot(p, "20-companies", w);
+      await p.context().close();
+    }
+  }
+  await stop();
+  stop = await start({ RN_LOOK_SITE: "" });
+  {
+    await db.query("DELETE FROM visitor_sites WHERE member = 'mem_go'");
+    const p = await open("go", 1440);
+    await p.locator("#lk-site").fill(HOST);
+    await tap(p, "Add your website");
+    await p.locator("[data-look-line]").waitFor();
+    const s = await fetch(`${U}/api/visitors/script`).then((r) => r.text());
+    const k = (await db.query("SELECT key FROM visitor_sites WHERE member = 'mem_go'")).rows[0].key;
+    const l = await p.request.get(`${U}/api/visitors/mine?live=${k}`);
+    check("off: the steps as they were, the script as it was, and no live answer", (await p.locator("[data-site-step]").count()) === 0 && s === J.visitorsScript(U) && l.status() === 404, [l.status()]);
+    await p.context().close();
+  }
+  await stop();
+  await browser.close();
+  check("no page threw", !errors.length, errors);
+} catch (e) {
+  check("the suite ran to its end", false, e instanceof Error ? e.stack : e);
+}
+children.forEach((c) => c.kill("SIGKILL"));
+web.close();
+await db.end().catch(() => {});
+await sleep(300);
+await adminDb.query(`DROP DATABASE IF EXISTS ${DB} WITH (FORCE)`).catch(() => {});
+await adminDb.end().catch(() => {});
+rmSync(dir, { recursive: true, force: true });
+console.log(`${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);
