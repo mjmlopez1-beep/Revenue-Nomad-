@@ -13,14 +13,15 @@ import { forgetPlaces } from "./place";
  *   every /api call says whose page it comes from (x-rn-tab). The server refuses one that is not the signed-in
  *                  member's (lib/apiGuard.ts, 409), so a tab left open never shows, or changes, someone else's Merlin.
  *   storage        what the last member left in this browser that does not name its member goes before the next one's first screen.
+ *                  A tab's own storage says whose it is as well (keptText.ts tabIsFor): one that was put away while members changed
+ *                  elsewhere opens on the new member's name with the old one's words still in it.
  */
-import { DAYS, forgetTyped } from "./keptText";
+import { DAYS, NOW, OURS, countOut, forgetTyped, tabIsFor } from "./keptText";
 
 export const TAB_HEADER = "x-rn-tab";
 /** The server's answer to a page that is another member's: load again. */
 export const SWITCHED_HEADER = "x-rn-switched";
-/** Who is signed in here now ("" when nobody is, OUT after a tap on Sign out): every open tab hears it change. */
-const NOW = "tp_tab";
+/** NOW: who is signed in here ("" when nobody is, OUT after a tap on Sign out). Every open tab hears it change. */
 const OUT = "-";
 /** The last member whose things are in this browser's storage. */
 const LAST = "tp_who";
@@ -45,7 +46,7 @@ const write = (k: string, v: string): boolean => {
 };
 
 /** Kept when the member changes: about the browser or how the visitor came, never about a member. */
-const DEVICE = new Set([NOW, LAST, "tp_look", "tp_member", "tp_ref", "tp_sent", "tp_beta", "rn_art3", "rn_connect", DAYS]);
+const DEVICE = new Set([...OURS, LAST, "tp_look", "tp_member", "tp_ref", "tp_sent", "tp_beta", "rn_art3", "rn_connect", DAYS]);
 /** Kept too: the key names its member (or a paper only its owner can open), so nobody else's page ever reads it. */
 const OWNED = ["rn-msg-drafts:", "rn-msg-outbox:", "rn-proposal-unsaved:", "tp_counts_", "tp_journey_", "tp_confirm_skip_", "tp_day1_done_", "tp_check_done_"];
 export const keptOnSwitch = (key: string): boolean => DEVICE.has(key) || OWNED.some((p) => key.startsWith(p));
@@ -69,6 +70,11 @@ function leave(home: boolean): void {
   if (home) forgetPlaces();
   // Before the page goes: a screen that keeps its unsaved words on the way out keeps none after Sign out.
   if (read(NOW) === OUT) forgetTyped();
+  // Somebody else is signed in now, or this one signed out: nothing of the tab's own waits for the next. A sign-in that ran out keeps its words.
+  if (home && read(NOW) && read(NOW) !== owner)
+    try {
+      window.sessionStorage.clear();
+    } catch {}
   if (home) window.location.replace("/");
   else window.location.reload();
 }
@@ -88,15 +94,26 @@ export function claimTab(id: string | null): boolean {
   const stranger = last ? last !== id : strangers(id);
   if (stranger) clearLast();
   const kept = write(LAST, id);
+  const held = tabIsFor(id);
+  if (held !== null) forgetPlaces();
   write(NOW, id);
   // Something may have been read from the storage already (the last visit's day, a kept tab): start clean, once.
-  if (stranger && kept) {
-    leave(false);
+  if ((stranger && kept) || held !== null) {
+    // Another member's tab, opened again by the browser: the address was their place too.
+    leave(!!held && opened() !== "navigate");
     return false;
   }
   owner = id;
   return true;
 }
+/** How this page load began: "navigate" by a link or an address, else by a reload, Back, or the browser bringing a tab back. */
+const opened = (): string => {
+  try {
+    return (performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined)?.type ?? "navigate";
+  } catch {
+    return "navigate";
+  }
+};
 const strangers = (id: string): boolean => {
   try {
     return Object.keys(window.localStorage).some((k) => k.startsWith("tp_counts_") && k !== `tp_counts_${id}`);
@@ -107,6 +124,7 @@ const strangers = (id: string): boolean => {
 
 /** A tap on Sign out: what they typed and had not saved goes from this browser (keptText.ts), in every open tab. */
 export function saySignedOut(): void {
+  countOut();
   write(NOW, OUT);
   forgetTyped();
 }

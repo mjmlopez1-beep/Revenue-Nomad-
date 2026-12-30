@@ -26,6 +26,7 @@ import { goingNow } from "../seatNow";
 import { createHash, randomBytes } from "crypto";
 import { MENTION, pushInbox } from "../inbox";
 import { moreFor, namedIn, repliesIn, rootOf } from "../talk2";
+import { onceReplay } from "../once";
 import { ActionError, loadSeed, loadState, memberByToken, msg2For, stateVersion, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { giveWay } from "../stateCopy";
 import { comm3On } from "../ui3";
@@ -1304,6 +1305,9 @@ export interface PodActResult {
 }
 export async function podAct(token: string | null, a: PodOp): Promise<PodActResult> {
   if (!podsOn()) throw new ActionError("Pods aren't on yet.");
+  // This very tap ran already (lib/once.ts): its first answer. A note answers by its own id (cid).
+  const was = a.op === "talk" ? null : onceReplay();
+  if (was) return { message: was.m, ...(typeof was.x?.pod === "string" ? { pod: was.x.pod } : {}) };
   const pitchAfter: { company?: string; title?: string } = {};
   // An intro ask reads the pod-mate's contacts and Hide the member's own, which read their Crystal Ball: warmed here, before
   // the write, never worked out inside it.

@@ -18,6 +18,7 @@
 import { useId, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { UNDO_MS, WORDS, canWait, cleanAddress, firstOf, whenWords, workMorning, type ApproveInput, type SendEffect, type SendItemView, type SendKind } from "@/lib/send/types";
 import { useToast } from "../../ui/shared";
+import { trySave } from "../../ui/tryAgain";
 import { copyText } from "../hooks";
 import { Sheet } from "../ui";
 import { answerSend, approveDraft, cancelSend, dismissSend, loadSend, sendSnap, setToaster, stopSending, useSend, watchSent, whenSent } from "./sendStore";
@@ -553,7 +554,7 @@ export function Outbox() {
         </span>
       </button>
       {(x.status === "sent" || x.status === "replied" || x.status === "failed") && (
-        <button type="button" className="tp-flink sd-row-x" onClick={() => void dismissSend(x.id)}>
+        <button type="button" className="tp-flink sd-row-x" onClick={() => void trySave(toast, () => dismissSend(x.id))}>
           Clear
         </button>
       )}
