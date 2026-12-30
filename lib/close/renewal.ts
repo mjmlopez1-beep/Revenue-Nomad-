@@ -8,16 +8,19 @@
  * neither, the member is asked once on the signed proposal (lib/close/server.ts setRenewalEnd).
  */
 
+import { nearDay } from "../nearDay";
+
 const DAY = 86_400_000;
+const HALF_YEAR = 182 * DAY;
 export const RENEW_DAYS = 30;
 
-/** A date as the member typed it ("June 1, 2027", "2027-06-01"): its day, as YYYY-MM-DD, or null. */
-export function dayOfText(raw: string | null | undefined): string | null {
+/** A date as the member typed it ("June 1, 2027", "2027-06-01"): its day, as YYYY-MM-DD, or null. With no year, the nearest one to `near`. */
+export function dayOfText(raw: string | null | undefined, near: number): string | null {
   const t = String(raw ?? "").trim();
   if (!t) return null;
   const iso = t.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  const ms = iso ? Date.UTC(+iso[1], +iso[2] - 1, +iso[3]) : Date.parse(`${t} UTC`);
-  if (!Number.isFinite(ms)) return null;
+  const ms = iso ? Date.UTC(+iso[1], +iso[2] - 1, +iso[3]) : nearDay(t, near);
+  if (ms === null || !Number.isFinite(ms)) return null;
   const d = new Date(ms);
   if (d.getUTCFullYear() < 2000 || d.getUTCFullYear() > 2100) return null;
   return d.toISOString().slice(0, 10);
@@ -40,11 +43,13 @@ const monthsOf = (f: Record<string, string>): number | null => {
 
 /** The term's end (YYYY-MM-DD) from a signed proposal's fields, or null when they don't say. */
 export function termEndOf(f: Record<string, string>, signedAt: string): string | null {
-  const end = dayOfText(f["term.endDate"]);
+  const signed = Date.parse(signedAt);
+  // An end with no year is the first one after signing: the nearest to half a year on.
+  const end = dayOfText(f["term.endDate"], signed + HALF_YEAR);
   if (end) return end;
   const months = monthsOf(f);
   if (!months) return null;
-  const start = dayOfText(f["term.startDate"]) ?? dayOfText(f["start.date"]) ?? signedAt.slice(0, 10);
+  const start = dayOfText(f["term.startDate"], signed) ?? dayOfText(f["start.date"], signed) ?? signedAt.slice(0, 10);
   return addMonths(start, months);
 }
 
@@ -70,7 +75,8 @@ export function renewalFields(f: Record<string, string>, end: string, nowMs: num
   if (f["term.startDate"]) out["term.startDate"] = fmt(start);
   if (f["start.date"]) out["start.date"] = fmt(start);
   if (f["term.endDate"]) {
-    const oldStart = dayOfText(f["term.startDate"]) ?? dayOfText(f["start.date"]);
+    const before = Date.parse(end) - HALF_YEAR;
+    const oldStart = dayOfText(f["term.startDate"], before) ?? dayOfText(f["start.date"], before);
     const span = months ?? (oldStart ? Math.max(1, Math.round((Date.parse(end) - Date.parse(oldStart)) / (30.44 * DAY))) : 12);
     out["term.endDate"] = fmt(addMonths(start, span));
   }

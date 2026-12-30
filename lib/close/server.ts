@@ -982,7 +982,7 @@ export async function setRenewal(token: string | null, id: string, a: { end?: un
   const { s: s0, me, p: p0 } = await mineOf(token, id);
   if (!p0 || !p0.sends.some((x) => x.signed)) throw new ProposalProblem("Only a signed proposal has a renewal.");
   if (!T.closeNow(s0, me.id, nowMs)) throw new ProposalProblem(CLOSE_BUILD, 403, upgradeUrl(PI.base(origin), "proposals"));
-  const end = a.end === undefined || a.end === null || a.end === "" ? null : dayOfText(String(a.end));
+  const end = a.end === undefined || a.end === null || a.end === "" ? null : dayOfText(String(a.end), nowMs);
   if (a.end !== undefined && a.end !== null && a.end !== "" && !end) throw new ProposalProblem("Type the date it ends, like June 30, 2027.");
   await T.mutate((s) => {
     const it = itemOf(s, id, "proposal", me.id);
