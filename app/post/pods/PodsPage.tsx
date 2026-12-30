@@ -78,7 +78,7 @@ export interface PodsLook {
   Pod: ComponentType<{ pod: PodPageView; list: PodsListView | null; screen: Screen; go: Go; run: Run; /** Something on this screen is the member's alone. */ onlyYou: boolean; /** Companies or Settings, as they are. */ children: ReactNode }>;
 }
 
-const podLane = new Lane<PodPageView>("pod");
+const podLane = new Lane<PodPageView>("pod", "Your pod's board");
 /** What a tap on the board looks like at once. Null: it waits for the server (it asks somebody, adds, or can't be undone). */
 function podShown(b: Record<string, unknown>): { key: string; show: (v: PodPageView) => PodPageView } | null {
   const card = (f: (c: CardView) => CardView | null) => (v: PodPageView): PodPageView => (v.id === b.pod ? { ...v, board: { ...v.board, cards: v.board.cards.flatMap((c) => (c.id === b.card ? (f(c) ?? []) : c)) } } : v);

@@ -80,6 +80,8 @@ export function AccountMenu({ name, email, signOut, id, pic }: { name: string; e
               onClick={async () => {
                 setBusy(true);
                 await signOut();
+                // Still here: something didn't save, and the page says what.
+                setBusy(false);
               }}
             >
               Sign out

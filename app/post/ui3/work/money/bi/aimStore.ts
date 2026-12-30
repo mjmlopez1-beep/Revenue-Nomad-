@@ -16,7 +16,7 @@ let held: Held = { aim: null, empty: false, failed: false };
 let loading: Promise<void> | null = null;
 const subs = new Set<() => void>();
 /** A tap shows at once and saves behind it (app/ui/instant.ts): `held` is the server's, `shown` is it with those taps on it. */
-const aimLane = new Lane<Aim>("aim");
+const aimLane = new Lane<Aim>("aim", "Your aim");
 let shown = held;
 const tell = () => ((shown = held.aim ? { ...held, aim: aimLane.over(held.aim) } : held), subs.forEach((f) => f()));
 const put = (h: Partial<Held>) => ((held = { ...held, ...h }), tell());

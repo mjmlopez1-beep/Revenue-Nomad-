@@ -115,7 +115,7 @@ export function Ui3Evidence() {
   );
 }
 
-const studyLane = new Lane<Study>("studies");
+const studyLane = new Lane<Study>("studies", "A case study");
 function Bank() {
   const c = useApp();
   const toast = useToast();

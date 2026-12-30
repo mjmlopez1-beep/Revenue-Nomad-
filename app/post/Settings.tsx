@@ -3,6 +3,7 @@
 /** Member settings shown on Your credits: the way to Notifications (every email and Slack post), the sign-in link actions, and closing the account. */
 import { useState } from "react";
 import { copyMyLink, post, useToast, errorText } from "../ui/shared";
+import { LEAVE_WAIT_MS, SAVING, clearTheWay, stayHere } from "../ui/instant";
 import "./pages.css";
 import "./leaving.css";
 import { LeavingAsk } from "./LeavingAsk";
@@ -118,7 +119,11 @@ export function SignInActions({ emailOn, refresh, email = true }: { emailOn: boo
   const [busy, setBusy] = useState(false);
   const rotate = async () => {
     setBusy(true);
+    // The old link stops working in every tab here too, until it has the new one: what is on its way is saved first.
+    const way = await clearTheWay({ slow: () => toast(SAVING, false, { ms: LEAVE_WAIT_MS, only: true }), again: "Tap it again to go ahead without it." });
+    if (!way.ok) return setBusy(false), toast(way.line, true, { ms: 12_000, only: true });
     const r = await post<{ message?: string }>({ rotateLink: true });
+    stayHere();
     setBusy(false);
     setAsking(false);
     if (r.error) return toast(r.error, true);
@@ -180,15 +185,19 @@ export function CloseAccount({ startAsking = false }: { startAsking?: boolean })
   const [why, setWhy] = useState<LeavingReason | null>(null);
   const close = async () => {
     setBusy(true);
+    const way = await clearTheWay({ slow: () => toast(SAVING, false, { ms: LEAVE_WAIT_MS, only: true }), again: "Close your account again to go ahead without it." });
+    if (!way.ok) return setBusy(false), toast(way.line, true, { ms: 12_000, only: true });
     try {
       const r = await fetch("/api/account", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "close", confirm: true, ...(why ? { reason: why } : {}) }) });
       const j = (await r.json().catch(() => ({}))) as { error?: string; message?: string };
       if (!r.ok) {
+        stayHere();
         setBusy(false);
         return toast(errorText(r.status, j.error, "That didn't go through. Try again."), true);
       }
       window.location.assign("/?closed=1");
     } catch {
+      stayHere();
       setBusy(false);
       toast("Merlin couldn't be reached. Check your connection and try again.", true);
     }

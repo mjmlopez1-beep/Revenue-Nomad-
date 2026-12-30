@@ -235,6 +235,7 @@ const PLACES: Place[] = [
   ["app/ui/sortCore.ts", "store { key, dir: live && live.key === key ? (live.dir === \"asc\" ? \"desc\" : \"asc\") : firstDir(c.kind) }", "the column a table is sorted by"],
   ["app/ui/sortCore.ts", "store null", "the column a table is sorted by"],
   ["app/ui/sortable.tsx", "STORE + storageKey, JSON.stringify(s)", "the column a table is sorted by"],
+  ["app/ui/whoseTab.ts", "LOST, JSON.stringify({ who: owner, line: lost })", "the name of a switch that may not have saved, in Merlin's words, until the tab is looked at"],
   ["app/ui/whoseTab.ts", "k, v", "the member's id, and who is signed in"],
   ["app/landing/skin/LandingPreview.tsx", "TRY_FN_KEY, f", "the function picked on the front page"],
   ["app/oauth/consent/connectReturn.ts", "KEY, JSON.stringify({ r, at: Date.now() })", "an app's sign-in request, for 30 minutes"],

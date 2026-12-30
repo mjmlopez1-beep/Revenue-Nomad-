@@ -28,7 +28,7 @@ async function call<T>(q = "", init?: RequestInit): Promise<T | Fail> {
 const post = <T,>(body: Record<string, unknown>) => call<T>("", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
 /** The switches on the Proof page show the tap at once. */
-export const proofLane = new Lane<ProofView>("proof");
+export const proofLane = new Lane<ProofView>("proof", "Your Proof page");
 export const view = () => call<ProofView>();
 export const read = (site: string) => post<{ site: string; logo: Mark | null; c: string; a: string; found: boolean }>({ op: "read", site });
 export const company = (c: Omit<Company, "at">) => post<ProofView>({ op: "company", ...c });

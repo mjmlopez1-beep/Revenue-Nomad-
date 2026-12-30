@@ -103,7 +103,7 @@ const CB_COLUMNS = (): ColumnDef[] => [
   { id: "cb-move", type: "companies", label: "Your move and way in", cost: "free", word: "with a way in", fill: () => "empty", width: "minmax(150px, 1fr)", tip: "What to do next, and who can get you in." },
 ];
 
-const tuneLane = new Lane<RadarTune>("tune");
+const tuneLane = new Lane<RadarTune>("tune", "Your Crystal Ball settings");
 export function CrystalBallPage() {
   const c = useApp();
   const ui = useUi();

@@ -635,7 +635,7 @@ function MonthSide({ month, close, client, deal }: { month: string; close?: () =
 let wrong = false;
 export const goalWrong = (): boolean => wrong;
 const ROUND = [1_500_000, 2_000_000, 2_500_000];
-const goalLane = new Lane<{ cents: number | null }>("goal");
+const goalLane = new Lane<{ cents: number | null }>("goal", "Your goal");
 /** "What do you need to make a month?" and "How long does it take you to win a client?": saved as they are tapped. */
 export function AimAsk() {
   const { page, act, go } = useMo();
