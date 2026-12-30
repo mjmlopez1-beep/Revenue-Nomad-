@@ -119,10 +119,33 @@ const strip = (src: string) => src.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");
   check("a state by name finds its companies (Texas finds TX)", names("Texas").length === recs.length, names("Texas"));
   check("the trial's named company is found and labelled by the name it shows", names("trialname")[0] === "Trialname Widgets Qast", names("trialname"));
   check("a locked company with no name shown is described, never named", names("saas").includes("A locked SaaS company") && !names("saas").includes("Locked company"), names("saas"));
-  check("exact beats whole word beats prefix beats contains beats a typo", (() => {
+  check("its exact name, then the start of its name, then a word of it, then a typo, and the middle of a word last", (() => {
     const r = SM.searchAll(infos, "Salesfield Qast", me).companies[0];
-    return !!r && M.matchTier(r, "Salesfield Qast") === 0 && M.matchTier(r, "qast") === 1 && M.matchTier(r, "sales") === 2 && M.matchTier(r, "alesfi") === 3 && M.matchTier(r, "salesfeild") === 5;
+    return !!r && M.matchTier(r, "Salesfield Qast") === 0 && M.matchTier(r, "sales") === 1 && M.matchTier(r, "qast") === 2 && M.matchTier(r, "salesfeild") === 4 && M.matchTier(r, "alesfi") === 5;
   })());
+
+  // Owner, Dec 30, 2026: three letters put people with them inside a surname first, then the companies those people are at.
+  {
+    const person = (id: string, name: string) => ({ id: `p_${id}`, cells: { name: v(name), title: v("CRO") } });
+    const seat = (id: string, who: string) => ({ id: `e_${id}`, people: [], cells: { role: v("Fractional CRO"), function: v("Sales"), operator: v(who), status: v("Active") } });
+    const list = [
+      co("t-one", "Tidewell Mobile", "tidewell.example", { people: [person("1", "Ada McKvqinnis")], engagements: [seat("1", "Ada McKvqinnis")] }),
+      co("s-one", "Seagrove Lines", "seagrove.example", { people: [person("2", "Lee Kvqern")] }),
+      co("later", "Northern KVQ Works", "northern.example"),
+      co("starts", "Kvquist Freight", "kvquist.example"),
+      co("exact", "KVQ", "kvq.example", { engagements: [seat("9", "Vera Tran")] }),
+      co("middle", "Backvqend Labs", "middle.example"),
+    ];
+    const world = M.deriveAll(list as never);
+    const g = SM.searchAll(world, "kvq", me);
+    const order = g.companies.map((r) => r.i.c.name);
+    check("three letters: the exact name first, then names that start with them, then words that do", JSON.stringify(order.slice(0, 3)) === '["KVQ","Kvquist Freight","Northern KVQ Works"]', order);
+    check("...a match in the middle of a word is not shown at all, for a company, a person or a seat", !order.includes("Backvqend Labs") && !order.includes("Tidewell Mobile") && g.people.length === 1 && !g.seats.some((r) => r.i.c.name === "Tidewell Mobile"), [order, g.people.length, g.seats.length]);
+    check("...a company found only through its people comes after those named so", order.at(-1) === "Seagrove Lines", order);
+    const four = SM.searchAll(world, "kvqe", me).companies.map((r) => r.i.c.name);
+    check("four letters: the middle of a word still finds it, last", four.at(-1) === "Backvqend Labs" && four.includes("Seagrove Lines"), four);
+    check("companies come before people and seats when one matches by its own name", M.matchTier(g.companies[0], "kvq") < M.matchTier(g.people[0], "kvq") && M.matchTier(g.companies[2], "kvq") <= M.matchTier(g.people[0], "kvq"), [g.companies, g.people].map((x) => x.map((r) => M.matchTier(r, "kvq"))));
+  }
 
   const P = await import("../app/post/search/pages.ts");
   const gs = read("app/post/search/GlobalSearch.tsx");

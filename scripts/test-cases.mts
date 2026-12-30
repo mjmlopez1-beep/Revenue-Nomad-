@@ -247,6 +247,10 @@ async function inProcess() {
   const raw = (await T.loadState()) as unknown as Record<string, unknown>;
   const elsewhere = json({ ...raw, evidence: null, companies: (raw.companies as { id: string }[]).filter((c) => c.id !== co[0].id), values: Object.fromEntries(Object.entries(raw.values as object).filter(([k]) => !k.includes(co[0].id))) });
   check("  no other fact, credit, seat or follow has its name or id, and the case itself does not hold the id", !elsewhere.includes("Quillfern Press") && !elsewhere.includes(co[0].id) && !json(raw.evidence).includes(co[0].id) && Object.keys(raw.values as object).filter((k) => k.includes(co[0].id)).length === 1, Object.entries({ ...raw, companies: null }).filter(([, x]) => json(x ?? null).includes("Quillfern Press") || json(x ?? null).includes(co[0].id)).map(([k, x]) => [k, json(x).slice(Math.max(0, json(x).search(/Quillfern Press/) - 80)).slice(0, 200)]));
+  const Own = await import("../lib/ownNames");
+  const mineHas = async (t: string) => (await Own.ownNamesFor(t, NOW))?.find((x) => x.name === "Quillfern Press");
+  check("  its member finds it in their own search and it opens, though the case doesn't say which it is", !!(await mineHas(V))?.company && !!(await mineHas(V))?.case, await mineHas(V));
+  check("  and nobody else's own names have it", !(await mineHas(tok("dana"))));
   for (const who of ["dana", "admin"]) {
     const seen = (await T.buildView(tok(who), { fresh: true })) as unknown as { companies: { name: string }[] };
     const theirs = seen.companies.filter((c) => c.name === "Quillfern Press");
@@ -718,10 +722,14 @@ async function served() {
       await on("quote");
       await fp.locator("[data-next]").click();
       await fp.locator("[data-ready]").waitFor({ timeout: 30_000 });
-      check("Free makes one, the client named", /Pinecrest/.test(await fp.locator("[data-ready] .pp-doc").first().innerText()));
+      // The page itself, never the first small picture of a look: that one is kept out of sight, with no words to read, until its box is measured (Shot.tsx).
+      const paper = async () => (await fp.locator("[data-ready] .cst-page .pp-doc").innerText()) as string;
+      const first = await paper();
+      check("Free makes one, the client named", /Pinecrest/.test(first), first.slice(0, 300));
+      check("  in every picture of it too", (await fp.locator("[data-ready] .pp-doc").allTextContents()).every((t: string) => /Pinecrest/.test(t)));
       await fp.locator("[data-hide] [role=switch]").click();
       await fp.locator("[data-hide] small").waitFor();
-      check("  and hidden with one tap", !/Pinecrest/.test(await fp.locator("[data-ready] .pp-doc").first().innerText()) && /29%/.test(await fp.locator("[data-ready]").innerText()));
+      check("  and hidden with one tap", !/Pinecrest/.test(await paper()) && (await fp.locator("[data-ready] .pp-doc").allTextContents()).every((t: string) => !/Pinecrest/.test(t)) && /29%/.test(await fp.locator("[data-ready]").innerText()));
       if (shots) await fp.screenshot({ path: path.join(shots, `22-free-made-${width}.png`), fullPage: true });
       await fp.locator("[data-use]").click();
       await fp.locator("[data-useit]").waitFor();
