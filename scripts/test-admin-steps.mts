@@ -280,7 +280,8 @@ try {
   const after = await R.timeFor(pub("m_gus"), NOW + 2);
   check("the time outlives the clean-up into weekly totals, a visit cut in two included", before?.all === 7 * MIN && left === 2 && kept === 180 && after?.all === 7 * MIN, { before, after, left, kept });
   const all1 = (await product()).time;
-  check("everyone's time is the sum of theirs, and only of those whose steps may show", all1.month !== null && all1.who.every((x) => x.ms > 0) && !hidden.some((h) => JSON.stringify(all1).includes(h)) && (all1.week ?? 0) === all1.who.reduce((n, x) => n + x.ms, 0), all1);
+  // This month's time is empty while every step here is still last month's, in its first days.
+  check("everyone's time is the sum of theirs, and only of those whose steps may show", (all1.month !== null || new Date(NOW).getUTCDate() <= 8) && all1.who.every((x) => x.ms > 0) && !hidden.some((h) => JSON.stringify(all1).includes(h)) && (all1.week ?? 0) === all1.who.reduce((n, x) => n + x.ms, 0), all1);
   await t.tableInternals.mutate((s) => void ((((s.grow!.steps ??= {}).off ??= {})).m_gus = new Date().toISOString()));
   check("the switch off: no time and no visits", (await R.timeFor(pub("m_gus"))) === null && (await get(`?visits=${pub("m_gus")}`)).j.time === null);
   const V3 = (rows: [string, string, string, object][]): Visit[] => [...new Set(rows.map((r) => r[0]))].map((v) => ({ id: v, from: ago(1), to: ago(1), app: "computer", via: null, rows: rows.filter((r) => r[0] === v).map((r) => ({ at: ago(1), name: r[1], place: r[2], data: r[3] })) }) as Visit);

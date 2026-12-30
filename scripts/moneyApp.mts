@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import type { MoneySource } from "../lib/moneyTypes";
 import { browserClock, moneyEnv, moneyToken, writeMoneyWorld } from "./moneyWorld.mts";
+import { stopServer } from "./testServer.mjs";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const ROOT = path.resolve(import.meta.dirname, "..");
@@ -49,10 +50,7 @@ export async function moneyApp(br: any, port: number, day: string, keys: readonl
   server.stdout?.on("data", (d) => (log += d));
   server.stderr?.on("data", (d) => (log += d));
   const stop = async () => {
-    const over = new Promise((r) => server.once("exit", r));
-    server.kill("SIGTERM");
-    await Promise.race([over, new Promise((r) => setTimeout(r, 4000))]);
-    server.kill("SIGKILL");
+    await stopServer(server, 4000);
     rmSync(dir, { recursive: true, force: true });
   };
   let up = false;
