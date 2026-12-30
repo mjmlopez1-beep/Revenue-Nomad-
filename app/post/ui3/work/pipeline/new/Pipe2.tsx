@@ -41,7 +41,7 @@ import { SheetHost } from "./Sheets";
 import { Deals } from "../bi/Deals";
 import { useFirstVisit } from "../bi/first";
 import { setupUnseen } from "../../money/bi/aimStore";
-import { nowAt, onHalf, takeHalf, askHalf } from "./tabAt";
+import { nowAt, onHalf, takeClient, takeHalf, askHalf } from "./tabAt";
 import { cameBack } from "../../../../gdrive/store";
 import "./pipe2.css";
 import "../bi/bi.css";
@@ -197,10 +197,11 @@ export function Pipe2({ view }: { view: PipelineView }) {
   }, [money]);
   const waits = useFirstVisit(bi && money, () => !stack.length && !sheet && !side && !over && !moneyAt && !files.current && !peekDealFocus() && setup());
   useEffect(() => {
-    if (!bi) return;
     const look = () => {
       const k = takeHalf();
       if (k) shut(), setQ(""), setTab(k === "money" && money ? "money" : "today");
+      const client = takeClient();
+      if (client && money) setMoneyAt({ client });
     };
     look();
     return onHalf(look);

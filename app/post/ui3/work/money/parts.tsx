@@ -27,7 +27,7 @@ export function Logo({ f, s = 42 }: { f: Face; s?: number }) {
 
 /** A logo that opens what it stands for. `label`: said, where no name beside it opens the same. */
 export const LogoGo = ({ f, s, go, label }: { f: Face; s?: number; go: () => void; label?: string }) => (
-  <button type="button" className="mo-logo" {...(label ? { "aria-label": label } : { tabIndex: -1, "aria-hidden": true })} onClick={go}>
+  <button type="button" className="mo-logo" aria-label={label ?? `Open ${f.name}`} {...(label ? {} : { tabIndex: -1, "aria-hidden": true })} onClick={go}>
     <Logo f={f} s={s} />
   </button>
 );

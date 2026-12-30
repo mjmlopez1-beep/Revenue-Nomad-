@@ -9,6 +9,7 @@
  * never overtaken by the first. The member's own, from their own session only.
  */
 import { loadPipeline } from "../../../pipelineStore";
+import { ownChanged } from "../../../search/own";
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { addsWords } from "@/lib/moneyAim";
 import { applyMoney } from "@/lib/moneyBook";
@@ -39,6 +40,9 @@ const tell = () => subs.forEach((f) => f());
 
 /** What only the server can do: it has the note's words, or the earlier book. */
 const SERVER_ONLY = new Set<MoneyOp["op"]>(["renewalPlan", "undo"]);
+
+/** The taps that name a client, or take a name back. */
+const NAMES = new Set<MoneyOp["op"]>(["addClient", "addClients", "rename", "keepDraft", "addPayer", "removeClient", "undo"]);
 
 function redraw() {
   let page = base;
@@ -131,6 +135,8 @@ export function money(op: MoneyOp): Promise<MoneyAnswer> {
     redraw();
     // The tap changed a deal too: the board is on the same screen.
     if (a.ok && a.deals) void loadPipeline(true);
+    // It named a client: their own search has it at once.
+    if (a.ok && NAMES.has(op.op)) ownChanged();
     return a;
   });
 }
