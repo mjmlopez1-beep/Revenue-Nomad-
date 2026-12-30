@@ -796,6 +796,10 @@ async function inBrowser() {
       const a = await read(p);
       const named = [...PICKABLE, ...DEALS].map((x) => x[1]).filter((x) => a.text.includes(x) || sent.includes(x as string));
       check(`Free ${tag}: one that opens free, the rest described, and no locked name anywhere on the page`, a.picks.length === (w > 640 ? 5 : 3) && a.head === "5 companies to target today." && (await p.locator("[data-pick-open]").count()) === 1 && !(await p.locator("[data-pick-add]").count()) && (await p.locator("[data-pick] [data-co-unlock]").allInnerTexts()).every((x: string) => /^Unlock company\s*3 credits$/.test(x.trim())) && (await p.locator("[data-pick] [data-co-unlock].m-btn-secondary").count()) === (w > 640 ? 4 : 2) && (await p.locator("[data-pick] .m-btn-primary").count()) === 1 && !named.length && !a.cards.length, [a.picks, named]);
+      check(`Free ${tag}: "3 credits" stays inside its chip, and the chip inside its button`, await p.evaluate(() => {
+        const chips = [...document.querySelectorAll<HTMLElement>("[data-pick] .co-cost")].filter((e) => e.getClientRects().length);
+        return chips.length > 0 && chips.every((e) => { const c = e.getBoundingClientRect(), b = e.closest("button")!.getBoundingClientRect(); return e.scrollWidth <= e.clientWidth && c.height < 28 && c.left >= b.left + 6 && c.right <= b.right - 6; }) && document.documentElement.scrollWidth <= window.innerWidth;
+      }));
       await shot(p, `4-free-${tag}`);
       await ctx.close();
       const e = await open("CALM", w);
