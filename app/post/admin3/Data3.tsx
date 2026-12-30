@@ -237,6 +237,7 @@ export function LookingCard({ d }: { d: Score }) {
           <Line key={x.k} icon="x" title={RULED_WORDS[x.k]} n={num(x.n)} />
         ))}
         <Line icon="coin" title="Firecrawl credits" sub={`Stops at ${num(d.limits.day)} a day, ${num(d.limits.month)} a month`} n={num(sum((x) => x.credits))} />
+        <Line icon="coin" title="Spent on visits this month" sub={`Not counted in the $${num(d.spend.budgetUsd)} monthly budget`} n={`${num(d.spend.credits)} credits, $${d.spend.usd.toFixed(2)}`} />
         <Line icon="coin" title="Credits a named company" sub={d.price.companies ? `This month: ${num(d.price.credits)} for ${num(d.price.companies)} at members' own pages` : "No company named this month"} n={d.price.companies ? (d.price.credits / d.price.companies).toFixed(1) : "None"} />
       </ul>
       {d.line ? (

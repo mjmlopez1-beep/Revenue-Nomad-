@@ -441,7 +441,7 @@ try {
           await p.locator("[data-site-send] li").first().waitFor();
           const page = await p.locator("[data-looking]").innerText();
           check(`Free at ${w}: before any company, the same page as on Pro: no name, nothing made up and no plan asked for by the visits`, !SECRETS.test(await p.locator("[data-site-live]").innerText()) && !/Example|Larkfield/.test(page) && !/with Pro|credit/i.test(page), page);
-          check(`Free at ${w}: the companies to write to open free or for 3 credits, there on their cards`, (await p.locator("[data-site-send] .sl-tb").allInnerTexts()).map((x) => x.replace(/\s+/g, " ").trim()).join() === "Open free,Unlock 3,Unlock 3", await p.locator("[data-site-send]").innerText());
+          check(`Free at ${w}: the companies to write to unlock free or for 3 credits, there on their cards`, (await p.locator("[data-site-send] .sl-tb").allInnerTexts()).map((x) => x.replace(/\s+/g, " ").trim()).join() === "Unlock free,Unlock 3,Unlock 3", await p.locator("[data-site-send]").innerText());
           await shot(p, "21-free-live", w);
           await p.context().close();
         }
