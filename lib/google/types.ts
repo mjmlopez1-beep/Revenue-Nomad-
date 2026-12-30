@@ -804,7 +804,11 @@ export interface NetworkView {
   gmailOffered: boolean;
   /** Dropping Gmail also revokes it at Google (it has its own client). */
   gmailOwnClient: boolean;
-  /** Their pods see names, so each Connect Google says what it connects shows there too (lib/policy/words.ts GOOGLE_POD_LINE). */
+  /** Published and not checked yet (RN_GOOGLE_PUBLISHED on, RN_GOOGLE_VERIFIED off): Google shows a warning page, and the pop-up says what to click there. */
+  warns?: true;
+  /** Merlin is with Google to be checked (RN_GOOGLE_CHECKING on, RN_GOOGLE_VERIFIED off). */
+  checking?: true;
+  /** Their pods see names, so Connect Google's pop-up says what it connects shows there too (lib/policy/words.ts GOOGLE_POD_LINE). */
   podLine?: true;
   claude: { at: string; companies: number } | null;
   claudeLeft: number;

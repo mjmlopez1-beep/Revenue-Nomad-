@@ -24,7 +24,7 @@ import { Avatar } from "../../../ui/Avatar";
 import { BrandLogo } from "../../../ui/BrandLogo";
 import { goBack, openHere, toTop, usePlace } from "../../../ui/place";
 import { useToast } from "../../../ui/shared";
-import { startGoogle } from "../../network/Network";
+import { startGoogle } from "../../network/googleStart";
 import { WAY_EVENT, useWayIn } from "../../network/useWays";
 import { TeamSheet } from "../../PeerSheets";
 import { setPeopleStart } from "../../people/start";
