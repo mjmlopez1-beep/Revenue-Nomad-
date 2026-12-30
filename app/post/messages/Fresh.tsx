@@ -44,7 +44,7 @@ function factOf(p: Pick, s: SeatFacts | null): string {
   if (s?.named) return `${p.first} ${s.now ? "is at" : "worked at"} ${s.info!.c.name}${s.now ? " now" : ""}.`;
   const w = p.why.replace(/\.?$/, ".");
   // "Works with clients like yours" gets its subject; "You both know Acme." has one.
-  return /^(Works|Serves|Knows|Helps|Sells|Runs|Was|Is)\b/.test(w) ? `${p.first} ${w[0]!.toLowerCase()}${w.slice(1)}` : w === "A fractional on Merlin." ? `${p.first} is a fractional on Merlin.` : w;
+  return /^(Works|Serves|Covers|Knows|Helps|Sells|Runs|Was|Is)\b/.test(w) ? `${p.first} ${w[0]!.toLowerCase()}${w.slice(1)}` : w === "A fractional on Merlin." ? `${p.first} is a fractional on Merlin.` : w;
 }
 
 export function NewThread({ to, seat, reason, onReason, onBack, composer, m2 }: { to: Pick; seat: SeatFacts | null; reason: DraftReason; onReason: (r: Reason) => void; onBack?: () => void; composer: ReactNode; /** The new Messages (RN_MSG2). */ m2?: boolean }) {
