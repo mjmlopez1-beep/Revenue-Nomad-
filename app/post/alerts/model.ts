@@ -208,7 +208,8 @@ export function alertGroups(x: Inputs): Group[] {
     id: "radar",
     group: "lists",
     kind: "radar",
-    name: FEATURE_NAME,
+    // Set-up's own words for it ("Get company alerts in Slack"), so a member finds the same thing here.
+    name: "Company alerts",
     watch: "Your ideal client · the companies likely to hire you next",
     tag: null,
     trig: "A company moves",
