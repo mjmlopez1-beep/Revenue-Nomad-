@@ -1,6 +1,7 @@
 /**
- * Reads one page: the signed-in member's own public Revenue Nomad profile, at the address Revenue Nomad itself gave for their
- * sign-in email (State.rnlink data.profileUrl). Never an address from a request, never a search, never another person's.
+ * Reads one page: the signed-in member's own public Revenue Nomad profile. Its address is the one Revenue Nomad itself gave for
+ * their sign-in email (State.rnlink data.profileUrl), or the one they pasted in set-up (./pasted.ts, which adds nothing from a
+ * page that names someone else). Never a search.
  *
  * One request behind robots.txt, by lib/about/fetch.ts's own rules (public addresses only, every hop checked, 8 seconds, html
  * only), at most PAGE_BYTES, and it has to end on revenuenomad.com. The page's text is held while it is read, and goes
@@ -11,14 +12,15 @@
 import { fetchPageAt, fetchRobotsTxt, robotsAllowsPath, testAllowance, type FetchOpts } from "../about/fetch";
 import { rnBase } from "./client";
 import { rnProfileUrl } from "./model";
-import { readRnPage, type PageBlock } from "./page";
+import { readRnPage, shownOnly, type PageBlock } from "./page";
 
 const PAGE_BYTES = 2 * 1024 * 1024;
 
 export type PageRead = { outcome: "read"; blocks: PageBlock[] } | { outcome: "nothing" } | { outcome: "later" };
 const say = (o: PageRead): PageRead => (console.log(`rnpage outcome=${o.outcome}`), o);
 
-export async function readProfilePage(profileUrl: string | null | undefined): Promise<PageRead> {
+/** `shown`: only what the page shows anyone (./page.ts shownOnly), for a page nothing but its link vouches for. */
+export async function readProfilePage(profileUrl: string | null | undefined, how: { shown?: boolean } = {}): Promise<PageRead> {
   const own = rnProfileUrl(profileUrl);
   if (!own) return say({ outcome: "nothing" });
   const url = new URL(own);
@@ -42,6 +44,7 @@ export async function readProfilePage(profileUrl: string | null | undefined): Pr
   let blocks: PageBlock[] = [];
   try {
     blocks = readRnPage(p.html);
+    blocks = how.shown ? shownOnly(blocks, p.html) : blocks.filter((b) => b.jobs.length);
   } catch {
     /* a page that can't be read is nothing found */
   }
