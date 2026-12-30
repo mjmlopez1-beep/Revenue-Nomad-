@@ -254,6 +254,8 @@ export interface W2Map {
   counts: Record<W2Zone, number>;
   /** People and companies the map leaves out. */
   more: { people: number; companies: number };
+  /** Right after people were added: they and what they opened, the rest stands back until a filter is tapped. */
+  lit?: { people: string[]; companies: string[] };
 }
 
 /** Someone Claude or ChatGPT found, waiting for the member's Keep. */
@@ -272,11 +274,13 @@ export interface W2Added {
   /** Past the day's limit of new companies: they wait for tomorrow. */
   left: number;
   message: string;
-  /** Companies on Warm paths with a way in now and none before, through the people just added; `cos` is the first of them. */
+  /** Companies on Warm paths with a way in now and none before, through the people just added. */
   n: number;
-  cos: W2Card[];
-  /** The list "See all intros" opens: where those companies are. Null when every one is locked. */
-  list: "now" | "keep" | null;
+  /** Where "Explore network" goes: the map with them on it, People at "People I know", or nowhere when neither shows them. */
+  show: "map" | "people" | null;
+  /** For the map (GET ?w2=map&new=&open=): the people just added who lead somewhere, and the companies that opened. */
+  people: string[];
+  cos: string[];
 }
 
 /* ---------- limits ---------- */
@@ -285,12 +289,13 @@ export interface W2Added {
 export const W2_PAGE = 12;
 /** Companies on a person's page, people on a company's page. */
 export const W2_SIDE = 8;
-/** Faces on "New people", and companies shown once they are added. */
+/** Faces on "New people". */
 export const W2_FACES = 5;
-export const W2_ADDED = 4;
 /** The map: people, and companies. Past them it says how many more. */
 export const W2_MAP_PEOPLE = 8;
 export const W2_MAP_COS = 14;
+/** ...and people on it right after they were added: the room of the people to meet goes to them. */
+export const W2_MAP_JUST = 11;
 /** Days without an answer before the page leads with another way in. */
 export const QUIET_DAYS = 7;
 

@@ -85,7 +85,11 @@ function readOf(token: string | null, sp: URLSearchParams): { what: string; work
     if (w2 === "list") return { what: `w2=list:${k}:${from}`, work: async () => answer(await w2List(token, k, from), wrap) };
     if (w2 === "person") return { what: `w2=person:${id}`, work: async () => answer(await w2Person(token, id), wrap) };
     if (w2 === "co") return { what: `w2=co:${id}`, work: async () => answer(await w2Company(token, id), wrap) };
-    if (w2 === "map") return { what: "w2=map", work: async () => answer(await w2Map(token), wrap) };
+    if (w2 === "map") {
+      const ids = (n: string) => (sp.get(n) ?? "").slice(0, 600).split(",").filter((x) => /^[\w-]{1,60}$/.test(x)).slice(0, 20);
+      const [people, cos] = [ids("new"), ids("open")];
+      return { what: `w2=map:${people.join()}:${cos.join()}`, work: async () => answer(await w2Map(token, undefined, people.length || cos.length ? { people, cos } : null), wrap) };
+    }
     if (w2 === "found") return { what: "w2=found", work: async () => answer(await w2Found(token), wrap) };
     return { what: "w2=home", work: async () => answer(await w2Home(token), wrap) };
   }

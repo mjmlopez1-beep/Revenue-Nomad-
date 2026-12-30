@@ -128,7 +128,7 @@ async function look(p: Page, name: string, w: number) {
   await p.screenshot({ path: path.join(SHOTS, `${name}-${w}.png`), fullPage: !(await p.locator(".w2-sheet").count()) });
   await bars.evaluate((e) => (e as Element).remove());
 }
-const sizes = [390, 1280];
+const sizes = (process.env.WIDTHS ?? "390,1280").split(",").map(Number);
 const finder = (p: Page) => ({
   find: async (q: string) => {
     await p.fill(".w2-search input", q);
@@ -595,7 +595,20 @@ try {
 
   /* the people their Claude or ChatGPT found: added on a server of its own at each width, since adding them ends it */
   console.log("\nThe people Claude or ChatGPT found");
-  const TEN = [["Renee Oduya", "br", "client"], ["Marcus Bell", "br", "client"], ["Dana Whitfield", "wr", "client"], ["Theo Grantham", "ma", "former client"], ["Colin Hartmere", "ti", "prospect"], ["Priya Vossel", "pi", "referral partner"], ["Ines Farrowby", "sa", "introduced you before"], ["Hugo Palmerly", "ha", "peer"], ["Nadia Florens", "ha", "client"], ["Tomas Reedham", "ju", "former client"]];
+  // Ten people: four companies they get the member into, and two where someone they know is already.
+  const TEN = [["Renee Oduya", "br", "client"], ["Marcus Bell", "br", "client"], ["Dana Whitfield", "wr", "client"], ["Theo Grantham", "ma", "former client"], ["Colin Hartmere", "ma", "prospect"], ["Priya Vossel", "pi", "referral partner"], ["Ines Farrowby", "pi", "introduced you before"], ["Hugo Palmerly", "ha", "peer"], ["Nadia Florens", "ha", "client"], ["Tomas Reedham", "ju", "former client"]];
+  // More than fills the usual map: fourteen companies hiring now, seven people the member met there.
+  const CROWD = ["Alderbrook Labs", "Birchwell Software", "Coppervale Health", "Dunmere Freight", "Harborline Data", "Juniper Field", "Kestrel Bio", "Larkfield Energy", "Millbrook AI", "Norwood Dental", "Pinecrest Labs", "Ashgrove Systems", "Fenwick Robotics", "Oakhurst Payments"];
+  const CROWDERS = ["Leah Novakel", "Maya Chenowell", "Silas Wexcombe", "June Ashmere", "Wren Tolliver", "Owen Blakemoor", "Greta Lindmoor"];
+  const crowd = (net: Record<string, unknown>, seed: Record<string, unknown>) => {
+    const cos = (net.cal as { companies: Record<string, unknown> }).companies;
+    CROWD.forEach((name, k) => {
+      const [id, who, last] = [`c_x${k}`, CROWDERS[k % 7], X.ago(5 + k).slice(0, 10)];
+      (seed.companies as unknown[]).push({ id, fields: { name, website: `x${k}.example`, industry: "SaaS", employees: "51–200", hq: "Austin, TX" } });
+      (seed.engagements as unknown[]).push({ id: `e_x${k}`, companyId: id, fields: { source: "Demand scan", function: "Sales", role: "Fractional VP Sales", status: "Open role", type: "Fractional" } });
+      cos[id] = { domain: `x${k}.example`, meetings: 5, last, people: [{ key: `w${k}@x${k}.example`, email: `w${k}@x${k}.example`, name: who, title: "COO", meetings: 5, both: true, first: X.ago(300).slice(0, 10), last, src: ["calendar"] }] };
+    });
+  };
   const FORTY = Array.from({ length: 40 }, (_, k) => `${["Ada", "Ben", "Cora", "Dev", "Elsa", "Finn", "Gita", "Hal"][k % 8]} ${["Ashmere", "Brindle", "Corwick", "Dunley", "Elmsey"][Math.floor(k / 8)]}made`);
   const waits = (list: [string, string, string][], by?: string) => {
     const companies: Record<string, { people: unknown[] }> = {};
@@ -605,8 +618,10 @@ try {
   /** A line of the old screens, or a word the owner ruled out of these ones. */
   const OLD = /\bkeep|\bkept|\bcheck\b|warm paths?/i;
   for (const [i, w] of sizes.entries()) {
-    const srv = await serve(20 + i, { RN_WARM2: "1" }, (s) => {
+    const srv = await serve(20 + i, { RN_WARM2: "1" }, (s, seed) => {
       const net = s.network as Record<string, Record<string, unknown>>;
+      crowd(net.mem_jo, seed);
+      Object.assign(s.unlocks as object, Object.fromEntries(CROWD.map((_, k) => [`c_x${k}.identity`, ["mem_jo"]])));
       for (const k of ["jo", "go"]) net[`mem_${k}`].asked = X.ago(0);
       (s.connector as { grants: unknown[] }).grants = [grant("jo", "Claude"), grant("go", "ChatGPT"), grant("none", "Claude")];
       net.mem_li = { waiting: waits(FORTY.map((n, k) => [n, ["br", "wr", "ma", "ti", "pi"][k % 5], "peer"]), "chatgpt") };
@@ -635,6 +650,20 @@ try {
     };
     const say = async (p: Page) => (await sheet(p).innerText()).replace(/\n+/g, "\n");
     const btn = (p: Page) => p.locator(".w2-stick .m-btn").innerText();
+    /** The map after "Explore network": what stands out, what stands back, and whether the member is looking at it. */
+    const mapOf = async (p: Page) => {
+      await p.locator(".w2-map").waitFor();
+      await sheet(p).waitFor({ state: "detached" });
+      await p.waitForFunction(() => document.activeElement?.classList.contains("w2-map"));
+      return p.evaluate(() => {
+        const el = document.querySelector<HTMLElement>(".w2-map")!;
+        const all = [...el.querySelectorAll<HTMLElement>("button.w2-node")];
+        const say = (e: HTMLElement) => e.innerText.trim().split("\n").pop()!;
+        const of = (kind: string, dim: boolean) => all.filter((e) => e.classList.contains(kind) && e.classList.contains("dim") === dim).map(say);
+        const box = el.querySelector(".w2-map-d")!.getBoundingClientRect();
+        return { lit: el.dataset.w2Lit ?? null, people: of("person", false), cos: of("co", false), backPeople: of("person", true), backCos: of("co", true), pressed: el.querySelectorAll("[aria-pressed=true]").length, inView: box.top >= 0 && (box.bottom <= innerHeight || box.top < innerHeight * 0.25), top: Math.round(box.top), line: document.querySelector("[data-w2-view] .lt-line")?.textContent ?? null, text: el.innerText };
+      });
+    };
     /** The main button is whole on the screen, whatever the list is scrolled to. */
     const seen = (p: Page) => p.locator(".w2-stick .m-btn").evaluate((e) => ((r) => r.top >= 0 && r.bottom <= innerHeight && !!document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest(".w2-stick"))(e.getBoundingClientRect()));
 
@@ -677,24 +706,33 @@ try {
     await p.locator(".w2-stick .m-btn[aria-busy=true]").waitFor();
     check("while it saves: the button says it is working, and two taps are one", (await btn(p)) === "Opening your network" && (await p.locator(".w2-stick .m-btn").isDisabled()) && sent === 1, { sent, says: await btn(p) });
     letGo();
-    await p.locator("[data-w2-added]").waitFor();
-    const s1 = await say(p);
-    const n = Number(await p.locator("[data-w2-added]").getAttribute("data-w2-added"));
-    check("after: how many more companies, up to four of them, each with who to ask", n >= 4 && s1.startsWith(`10 people added\nClose\nYou can reach ${n} more companies.\n`) && (await p.locator("[data-w2-added] li").count()) === 4 && (s1.match(/^Ask \w+$/gm) ?? []).length === 4 && s1.endsWith("See all intros") && !OLD.test(s1), s1);
-    check("...the heading has the focus", (await p.evaluate(() => document.activeElement?.tagName)) === "H2");
-    await sleep(1200);
-    check("...and it stays while the page behind it moves on: the card is gone", (await p.locator("[data-w2-added]").count()) === 1 && (await p.locator("[data-w2-found]").count()) === 0);
-    await look(p, "found-added", w);
-    const whom = (await p.locator("[data-w2-added] .m-btn").first().innerText()).replace("Ask ", "");
-    await p.locator("[data-w2-added] .m-btn").first().click();
-    await p.locator(".w2-sheet").nth(1).waitFor();
-    check("Ask opens the first step with them, over the list", (await p.locator(".w2-sheet").nth(1).innerText()).includes(whom), whom);
-    await p.keyboard.press("Escape");
-    await p.locator(".w2-sheet").nth(1).waitFor({ state: "detached" });
-    check("...and Escape comes back to the companies", (await p.locator("[data-w2-added]").count()) === 1);
-    await p.getByRole("button", { name: "See all intros" }).click();
-    await ready(p, "list");
-    check("See all intros: the list they are on", /to go after now\.$/.test(await h1(p)) && (await sheet(p).count()) === 0, await h1(p));
+    const m1 = await mapOf(p);
+    check("Explore network: the sheet is gone, the page is their map, in view, with the focus on it", m1.inView && (await p.locator("[data-w2-added], [data-w2-found]").count()) === 0 && (await p.getByRole("button", { name: "Map", exact: true }).getAttribute("aria-pressed")) === "true", m1);
+    check("...the headline is the true number, before and after, and nothing under it", (await h1(p)) === "You can reach 4 more companies." && m1.line === null, [await h1(p), m1.line]);
+    check("...all ten and the four companies are on it, though others would fill it", m1.people.length === 10 && TEN.every(([n]) => m1.people.includes(n.split(" ")[0])) && m1.cos.length === 4 && ["Brightline", "Wrenfield", "Pinecrest"].every((x) => m1.cos.some((c) => c.startsWith(x))) && m1.lit === "4", m1);
+    check("...and the rest stand back, no filter pressed", m1.backCos.length >= 4 && m1.pressed === 0, m1);
+    check("...nothing on it in our words", !OLD.test(m1.text) && !/added/.test(m1.text), m1.text);
+    await look(p, "found-map", w);
+    await p.locator(".w2-map button.co:not(.dim)", { hasText: "Brightline" }).click();
+    await ready(p, "co");
+    check("a company on it opens its page, with who to ask", /Brightline/.test(await p.locator("[data-w2-view=co]").innerText()) && /Renee|Marcus/.test(await p.locator("[data-w2-view=co]").innerText()) && (await p.locator("[data-w2-view=co] .m-btn-primary").count()) >= 1);
+    await p.locator(".w2-back button").click();
+    const m2 = await mapOf(p);
+    check("...Back is this map again, still showing the new ones", m2.inView && m2.lit === "4" && m2.people.length === 10 && (await h1(p)) === "You can reach 4 more companies.", m2);
+    await p.locator(".w2-map button.person:not(.dim)", { hasText: "Renee" }).click();
+    await ready(p, "person");
+    check("...a person opens theirs", /Renee/.test(await h1(p)), await h1(p));
+    await p.locator(".w2-back button").click();
+    await mapOf(p);
+    const go1 = p.locator(".w2-map-k button.go");
+    await go1.click();
+    const m3 = await p.evaluate(() => [...document.querySelectorAll(".w2-map button.co.go")].filter((e) => e.classList.contains("dim")).length);
+    check("one tap on a filter: the filter works as usual, on everyone", m3 === 0 && (await go1.getAttribute("aria-pressed")) === "true" && (await p.locator("[data-w2-lit]").count()) === 0, m3);
+    await go1.click();
+    check("...and off again nothing stands back", (await p.locator(".w2-map .dim").count()) === 0);
+    check("...the headline stays", (await h1(p)) === "You can reach 4 more companies.");
+    await p.getByRole("button", { name: "List", exact: true }).click();
+    await p.locator(".w2-map").waitFor({ state: "detached" });
     await p.context().close();
 
     /* forty, by ChatGPT */
@@ -714,6 +752,16 @@ try {
     const last = await f.p.evaluate(() => [...document.querySelectorAll("[data-w2-person]")].pop()!.getBoundingClientRect().bottom <= document.querySelector(".w2-stick")!.getBoundingClientRect().top + 1);
     check("...and the last person is not under it", last);
     await look(f.p, "found-forty", w);
+    // The day's limit of new companies: 3 of them wait for tomorrow.
+    await f.p.route("**/api/**", async (r) => {
+      if (!(r.request().postData() ?? "").includes('"w2keep"')) return r.fallback();
+      const got = await r.fetch();
+      return r.fulfill({ response: got, json: { ...(await got.json()), left: 3 } });
+    });
+    await f.p.locator(".w2-stick .m-btn").click();
+    const m4 = await mapOf(f.p);
+    check("...forty added: as many as the map holds, the rest counted, and what waits for tomorrow said under the headline", m4.people.length === 11 && m4.line === "The other 3 can be added tomorrow." && /You can reach \d+ more companies\./.test(await h1(f.p)) && /more people/.test(m4.text), [await h1(f.p), m4]);
+    await look(f.p, "found-forty-map", w);
     await f.p.context().close();
 
     /* one */
@@ -723,9 +771,9 @@ try {
     check("...on the sheet too", /^1 person Claude found\n/.test(await say(o.p)) && (await btn(o.p)) === "Explore network");
     await look(o.p, "found-one", w);
     await o.p.locator(".w2-stick .m-btn").click();
-    await o.p.locator("[data-w2-added]").waitFor();
-    check("...and after", /^1 person added\nClose\nYou can reach 2 more companies\.\n(?:(?:[A-Z]{1,2}\n)?[^\n]+\nAsk Renee\n){2}See all intros$/.test(await say(o.p)), await say(o.p));
-    await look(o.p, "found-one-added", w);
+    const m5 = await mapOf(o.p);
+    check("...and after: a page with no list yet still opens on the map", (await h1(o.p)) === "You can reach 2 more companies." && m5.people.join() === "Renee" && m5.cos.length === 2 && m5.inView, [await h1(o.p), m5]);
+    await look(o.p, "found-one-map", w);
     await o.p.context().close();
 
     /* all removed */
@@ -756,27 +804,44 @@ try {
     await review(e.p);
     check("...nor on the sheet", /^2 people you know\n/.test(await say(e.p)), await say(e.p));
     await e.p.locator(".w2-stick .m-btn").click();
-    await e.p.getByRole("button", { name: "Done" }).waitFor();
-    check("nothing new opened: said plainly, with no number of companies", (await say(e.p)) === "New people\nClose\n2 people added.\nDone", await say(e.p));
-    await look(e.p, "found-none-new", w);
-    await e.p.getByRole("button", { name: "Done" }).click();
-    await sheet(e.p).waitFor({ state: "detached" });
+    const m6 = await mapOf(e.p);
+    check("nothing new opened: said plainly, with no number of companies, and both are on the map where they work", (await h1(e.p)) === "2 people added." && m6.line === null && m6.people.sort().join() === "Colin,Greta" && m6.cos.join() === "Halcyon", [await h1(e.p), m6]);
+    await look(e.p, "found-none-map", w);
     await e.p.context().close();
 
     /* both apps */
     await save("go", [["Renee Oduya", "br", "client"]]);
-    check("ChatGPT's own save is under its name", /ChatGPT found 1 person you know\./.test(await (async () => { const g = await card("go"); await g.p.context().close(); return g.words; })()));
+    const g = await card("go");
+    check("ChatGPT's own save is under its name", /ChatGPT found 1 person you know\./.test(g.words), g.words);
+    await review(g.p);
+    await g.p.locator(".w2-stick .m-btn").click();
+    await mapOf(g.p);
+    await g.p.context().close();
+
+    /* someone at the member's own past client: no company for the map */
+    await post(srv, "go", { op: "w2ask" });
+    await save("go", [["Silas Wexcombe", "lu", "peer"]]);
+    const y = await card("go");
+    await review(y.p);
+    await y.p.locator(".w2-stick .m-btn").click();
+    await y.p.locator(".w2-map, [data-w2-view]").first().waitFor({ state: "detached" });
+    await y.p.getByText("Silas Wexcombe").first().waitFor();
+    check("nobody to draw: the list that has them opens, People at People I know, and says they are added", (await y.p.getByText("Added 1 person.").count()) > 0 && (await y.p.getByText("People I know").count()) > 0, y.p.url());
+    if (SHOTS) await y.p.screenshot({ path: path.join(SHOTS, `found-people-list-${w}.png`) });
+    await y.p.context().close();
 
     /* Free, at locked companies */
     const l = await card("free");
     await review(l.p);
     check("Free: a locked company is not named on the sheet", !/Secretqa|Wrenfield/.test(await say(l.p)), await say(l.p));
     await l.p.locator(".w2-stick .m-btn").click();
-    await l.p.locator("[data-w2-added]").waitFor();
-    const s2 = await say(l.p);
+    const m7 = await mapOf(l.p);
     // Someone they know at a company opens it (lib/paths/opens.ts), so those two are named here as on the page behind; the third stays locked.
-    check("...and after: one still locked is counted and described, never named, with nobody to ask", /You can reach 3 more companies\./.test(s2) && /\nLocked company\nSaaS · 51–200\nSee company\n/.test(s2) && (s2.match(/Locked company/g) ?? []).length === 1 && (s2.match(/^Ask \w+$/gm) ?? []).length === 2, s2);
-    await look(l.p, "found-free-locked", w);
+    check("...and after: one still locked is on the map, counted and never named, with no line to it", (await h1(l.p)) === "You can reach 3 more companies." && m7.cos.filter((x) => x === "Locked").length === 1 && m7.cos.length === 3 && !/Secretqa/.test(await l.p.locator("body").innerText()), [await h1(l.p), m7]);
+    await look(l.p, "found-free-map", w);
+    await l.p.locator(".w2-map button.co", { hasText: "Locked" }).click();
+    await ready(l.p, "co");
+    check("...its page says it is locked and names nothing", !/Secretqa/.test(await l.p.locator("[data-w2-view=co]").innerText()), await h1(l.p));
     await l.p.context().close();
     srv.stop();
   }

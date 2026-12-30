@@ -216,3 +216,4 @@ Format: one row per guard. Column 4 is the test file and column 5 is the exact c
 | Dec 28 | A forwarded reader's day is not the company's | Who's looking, own websites, outside review | `scripts/test-look2.mts` | `a day someone else opened the link is no day of the company's: not in its number, its dots or the chart, and still in what it says` |
 | Dec 30 | The button is Explore network, never Add 10 people | People Claude found | `scripts/test-warm2-pages.mts` | `the sheet: what it is, what to do, and who` |
 | Dec 30 | A button that opens their network never drops anybody | People Claude found | `scripts/test-warm2-pages.mts` | `all removed: the button says so and never offers the network, and both can still come back` |
+| Dec 30 | Explore network takes you to a relevant screen | People Claude found | `scripts/test-warm2-pages.mts` | `Explore network: the sheet is gone, the page is their map, in view, with the focus on it` |

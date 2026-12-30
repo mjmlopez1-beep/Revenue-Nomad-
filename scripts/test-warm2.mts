@@ -165,6 +165,23 @@ async function main() {
       }
   check("a phone's map of every size: no name or face sits on another, or on You", maps > 250 && sat === 0, { maps, sat });
   check("...and everyone sent is on it", unsaid === 0, unsaid);
+  // Right after people were added the map holds more of them: on both drawings, each way they can share companies.
+  let crowd = 0;
+  let gone11 = 0;
+  for (const wide of [true, false])
+    for (let n = K.W2_MAP_PEOPLE + 1; n <= K.W2_MAP_JUST; n++)
+      for (let c = 2; c <= K.W2_MAP_COS; c++)
+        for (let homes = Math.min(c, n); homes >= 1; homes -= 2) {
+          if (c + n - homes > K.W2_MAP_COS) continue;
+          const ps = Array.from({ length: n }, (_, i) => ({ id: `p${i}`, isNew: false, first: NAMES[(i * 5 + c) % NAMES.length] }));
+          const cs = Array.from({ length: c }, (_, i) => ({ id: `c${i}`, name: COMPANIES[(i * 2 + n) % COMPANIES.length], via: [`p${i % homes}`, ...ps.slice(homes).filter((_x, k) => (homes + k) % c === i).map((p) => p.id)] }));
+          const sh = wide ? ML.WIDE : ML.phoneShape({ people: ps, companies: cs } as never);
+          const l = ML.layout({ people: ps, companies: cs } as never, sh);
+          gone11 += l.left + Number(l.people.length !== n);
+          const box = [...ps.filter((p) => l.at.has(p.id)).map((p) => ML.boxOf(l.at.get(p.id)!, p.first, true, sh)), ...cs.map((x) => ML.boxOf(l.at.get(x.id)!, x.name ? K.shortCo(x.name) : "Locked", false, sh))];
+          box.forEach((a, i) => box.slice(i + 1).forEach((b) => (crowd += Number(ML.hit(a, b)))));
+        }
+  check("eleven people just added: everyone has a place, and no name or face sits on another", crowd === 0 && gone11 === 0, { crowd, gone11 });
   check("its long drawing has the shape its styles give it", CSS.includes(`.w2-map-d { position: relative; width: 100%; aspect-ratio: ${ML.TALL.W} / ${ML.TALL.H};`) && CSS.includes(`.w2-map-d.full { aspect-ratio: ${ML.FULL.W} / ${ML.FULL.H}; }`));
   const hub = ML.layout({ people: [{ id: "a", isNew: false, first: "Marcus" }], companies: Array.from({ length: 12 }, (_, i) => ({ id: `c${i}`, name: "Kestrel Bio", via: ["a"] })) } as never, ML.FULL);
   check("someone with companies on both sides sits above or below You: none of their lines runs behind You", Math.abs(hub.at.get("a")!.y - (ML.FULL.H / 2 - 8)) >= 90, hub.at.get("a"));
@@ -434,9 +451,13 @@ async function main() {
   const added = await W.w2Keep(X.TOK("li"), four.map((x) => x.id), four.map((x) => x.id));
   const a0 = await waysOf();
   const opened = all.filter((id) => !b0.get(id) && a0.get(id));
-  check("the number is a true before and after: Halcyon had a way in already and is not counted", b0.get(X.CO.halcyon)! > 0 && added.kept === 4 && added.n === opened.length && added.n >= 1 && !added.cos.some((c) => c.co.id === pub(X.CO.halcyon)), { n: added.n, opened, cos: added.cos.map((c) => c.co.name) });
-  check("...each company with the person just added who gets the member in", added.cos.length === Math.min(added.n, K.W2_ADDED) && added.cos.every((c) => !!c.co.name && !!c.way && four.some((x) => x.name === c.way!.who.name)), added.cos.map((c) => [c.co.name, c.way?.who.name]));
-  check("...and the page they open has them", added.list === "now" && (await home("li")).now === z0 + added.cos.filter((c) => c.co.zone === "go").length, [added.list, z0]);
+  check("the number is a true before and after: Halcyon had a way in already and is not counted", b0.get(X.CO.halcyon)! > 0 && added.kept === 4 && added.n === opened.length && added.n >= 1 && added.cos.slice().sort().join() === opened.map(pub).sort().join(), { n: added.n, opened, cos: added.cos });
+  const newMap = (await W.w2Map(X.TOK("li"), undefined, { people: added.people, cos: added.cos })) as MapV;
+  check("Explore network goes to the map: all four and every company they opened are on it, and stand out", added.show === "map" && four.every((x) => newMap.people.some((p) => p.name === x.name && newMap.lit!.people.includes(p.id))) && newMap.lit!.companies.slice().sort().join() === added.cos.slice().sort().join() && added.cos.every((id) => !!newMap.companies.find((c) => c.id === id)?.name), [added, newMap.lit]);
+  check("...the usual map marks nobody", ((await W.w2Map(X.TOK("li"))) as MapV).lit === undefined);
+  const others = (await W.w2Map(X.TOK("jo"), undefined, { people: added.people, cos: [pub(X.CO.locked), "x"] })) as MapV;
+  check("...and another member's ids put nobody on a map, and name nothing", !four.some((x) => names(others).includes(x.name)) && !names(await W.w2Map(X.TOK("free"), undefined, { people: added.people, cos: Object.values(X.CO).map(pub) })).includes("Secretqa"), others.lit);
+  check("...and the list has them too", (await home("li")).now === z0 + newMap.companies.filter((c) => c.zone === "go" && added.cos.includes(c.id)).length, z0);
   check("...in the owner's words", K.addedHead(added) === `You can reach ${added.n} more ${added.n === 1 ? "company" : "companies"}.` && !/keep|kept|check|warm path/i.test(K.addedHead(added) + added.message + K.foundTab(4, "claude") + K.foundHead(4, "claude")));
   const redo = await W.w2Keep(X.TOK("li"), four.map((x) => x.id), []);
   check("a second tap adds nobody twice and claims nothing", redo.kept === 0 && redo.n === 0 && redo.message === "Nobody was added.", redo);
@@ -467,10 +488,12 @@ async function main() {
   await G.saveFromClaude(free, [nora("Sly Foundmade", "lo.example"), nora("Maya Chenowell", "br.example")] as never, Date.now(), "claude");
   const sly = ((await W.w2Found(X.TOK("free"))) as { list: { id: string; company: string | null }[] }).list;
   const shut = await W.w2Keep(X.TOK("free"), sly.map((x) => x.id), sly.map((x) => x.id));
-  const named = shut.cos.filter((c) => c.co.name).map((c) => c.co.name);
-  const dark = shut.cos.filter((c) => !c.co.name);
-  const dim = all.filter((id) => dark.some((c) => c.co.id === pub(id))).map((id) => X.seed.companies.find((c) => c.id === id)!.fields.name);
-  check("Free: a company that had a way in held back is not counted again, one still locked is counted and never named, with nobody to ask", sly.every((x) => x.company === null) && shut.n === 2 && dark.length === 1 && dark[0].way === null && !new RegExp(["Secretqa", "Sly", ...dim].join("|")).test(names(shut)) && dim.length === 1, [shut.n, named, dim, sly]);
+  const shutMap = (await W.w2Map(X.TOK("free"), undefined, { people: shut.people, cos: shut.cos })) as MapV;
+  const on = shutMap.companies.filter((c) => shut.cos.includes(c.id));
+  const named = on.filter((c) => c.name).map((c) => c.name);
+  const dark = on.filter((c) => !c.name);
+  const dim = all.filter((id) => dark.some((c) => c.id === pub(id))).map((id) => X.seed.companies.find((c) => c.id === id)!.fields.name);
+  check("Free: a company that had a way in held back is not counted again, one still locked is counted and never named, with nobody drawn to it", sly.every((x) => x.company === null) && shut.show === "map" && shut.n === 2 && dark.length === 1 && dark[0].via.length === 0 && !new RegExp(["Secretqa", "Sly", ...dim].join("|")).test(names(shut)) && !names(shutMap).includes(dim[0] ?? "") && dim.length === 1, [shut, shutMap.companies, shutMap.people, dim]);
   }
 
   /* ---------- nothing of it reaches a pod or a message ---------- */

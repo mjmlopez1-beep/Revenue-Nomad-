@@ -3,14 +3,13 @@
 /** Ask the member's own Claude or ChatGPT who they know, and add the ones the member knows of what it found (lib/google keepWaiting). */
 import { useEffect, useRef, useState } from "react";
 import { askLinks } from "@/lib/agentAsk";
-import { DEEPER_HOW, DEEPER_PROMPT, addedHead, foundHead, foundTab, plural, wayStep, type W2Added, type W2Found, type W2FoundBy, type W2Home } from "@/lib/paths/warm2Core";
+import { DEEPER_HOW, DEEPER_PROMPT, foundHead, foundTab, type W2Added, type W2Found, type W2FoundBy, type W2Home } from "@/lib/paths/warm2Core";
 import { BrandLogo } from "../../../ui/BrandLogo";
 import { useToast } from "../../../ui/shared";
 import { copyText } from "../../hooks";
 import { HowThis } from "../../HowThis";
 import { loadKnown, loadPaths } from "../../network/usePaths";
 import { Av, Wait } from "../parts";
-import { Logo, type Act } from "./bits";
 import { staleW2, useW2, w2Post } from "./data";
 import { Sheet } from "./Notes";
 
@@ -138,7 +137,7 @@ export function FoundCard({ n, by, names, lime, onOpen }: { n: number; by: W2Fou
 const SHOW = 6;
 /** The sheet's main button. With everyone removed it says so: a button that promises their network never drops anybody. */
 const keepSay = (stay: number, of: number, busy: boolean) => (stay ? (busy ? "Opening your network" : "Explore network") : busy ? "Removing" : of === 1 ? "Remove 1 person" : `Remove all ${of}`);
-export function KeepSheet({ onClose, onAct, onCo, onList }: { onClose: () => void; onAct: Act; onCo: (id: string) => void; onList: (k: "now" | "keep") => void }) {
+export function KeepSheet({ onClose, onAdded }: { onClose: () => void; /** They are in: the page shows them. */ onAdded: (a: W2Added) => void }) {
   const toast = useToast();
   const r = useW2<{ on: true; by: W2FoundBy; list: W2Found[] }>("found");
   const list = r.data?.list ?? null;
@@ -146,16 +145,14 @@ export function KeepSheet({ onClose, onAct, onCo, onList }: { onClose: () => voi
   const [all, setAll] = useState(false);
   const [busy, setBusy] = useState(false);
   const going = useRef(false);
-  const [done, setDone] = useState<W2Added | null>(null);
   const rows = useRef<HTMLUListElement>(null);
   useEffect(() => {
-    if (list && !list.length && !done && !busy) onClose();
-  }, [list, done, busy]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (list && !list.length && !busy) onClose();
+  }, [list, busy]); // eslint-disable-line react-hooks/exhaustive-deps
   // "See 4 more" goes as they show: the first of them takes the keyboard's place.
   useEffect(() => {
     if (all) rows.current?.querySelectorAll<HTMLElement>("li button")[SHOW]?.focus();
   }, [all]);
-  if (done) return <Added a={done} onClose={onClose} onAct={onAct} onCo={onCo} onList={onList} />;
   const stay = (list ?? []).filter((x) => !off.has(x.id));
   const go = async () => {
     // Two taps before the button is drawn as working are one.
@@ -168,11 +165,9 @@ export function KeepSheet({ onClose, onAct, onCo, onList }: { onClose: () => voi
     if (!a.ok) return toast(a.error, true);
     void loadPaths(true);
     void loadKnown(true);
-    if (a.j.kept || a.j.left) setDone(a.j);
-    else {
-      toast(a.j.message);
-      onClose();
-    }
+    onClose();
+    if (a.j.kept || a.j.left) onAdded(a.j);
+    else toast(a.j.message);
     staleW2();
   };
   return (
@@ -230,43 +225,6 @@ export function KeepSheet({ onClose, onAct, onCo, onList }: { onClose: () => voi
           </div>
         </>
       )}
-    </Sheet>
-  );
-}
-
-/** What adding them opened: the companies, each with its first step. A locked company has no name and nobody named on it. */
-function Added({ a, onClose, onAct, onCo, onList }: { a: W2Added; onClose: () => void; onAct: Act; onCo: (id: string) => void; onList: (k: "now" | "keep") => void }) {
-  // A page still open after a rollback gets an answer with no companies in it.
-  const cos = a.cos ?? [];
-  return (
-    <Sheet tab={a.n ? `${plural(a.kept, "person", "people")} added` : "New people"} title={addedHead(a)} onClose={onClose}>
-      {a.kept && a.left ? <p className="m-sub">{`The other ${a.left} can be added tomorrow.`}</p> : null}
-      {cos.length ? (
-        <ul className="w2-keep" data-w2-added={a.n}>
-          {cos.map(({ co, way }) => {
-            const step = way && wayStep(way);
-            // Someone in a seat there, or not in touch for long, is greeted and never asked: the button says what it opens.
-            const label = step && !step.still ? (step.kind === "catchup" || step.kind === "follow" ? step.label : `Ask ${way.who.first}`) : null;
-            return (
-              <li key={co.id}>
-                <Logo co={co} s={40} />
-                <span>
-                  <b>{co.name ?? "Locked company"}</b>
-                  {!co.name && co.facts ? <small>{co.facts}</small> : null}
-                </span>
-                <button type="button" className="m-btn m-btn-secondary" aria-label={`${label ?? "See company"}: ${co.name ?? "Locked company"}`} onClick={() => (label ? onAct(way!, co) : onCo(co.id))}>
-                  {label ?? "See company"}
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      ) : null}
-      <div className="w2-sheet-b">
-        <button type="button" className="m-btn m-btn-primary" onClick={() => (a.list ? onList(a.list) : onClose())}>
-          {a.list ? "See all intros" : "Done"}
-        </button>
-      </div>
     </Sheet>
   );
 }

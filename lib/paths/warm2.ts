@@ -38,7 +38,7 @@ import type { PipelineLog } from "../pipeline";
 import { routeTextOf } from "./types";
 import { catchUpRoute } from "./ties";
 import {
-  QUIET_DAYS, W2_ADDED, W2_FACES, W2_MAP_COS, W2_MAP_PEOPLE, W2_PAGE, W2_SIDE, aOf, askNote, catchupNote, helloNote, knowsThere, orderWays, peerNote, plural,
+  QUIET_DAYS, W2_FACES, W2_MAP_COS, W2_MAP_JUST, W2_MAP_PEOPLE, W2_PAGE, W2_SIDE, aOf, askNote, catchupNote, helloNote, knowsThere, orderWays, peerNote, plural,
   type OpenAsk, type Rel, type W2Added, type W2Card, type W2Co, type W2Company, type W2Found, type W2FoundBy, type W2Has, type W2Help, type W2Hit, type W2Home, type W2List, type W2Map, type W2Meet, type W2Person, type W2Row, type W2Waiting, type W2Way, type W2Who, type W2Zone,
 } from "./warm2Core";
 
@@ -831,8 +831,11 @@ export async function w2Search(token: string | null, raw: unknown, nowMs = Date.
   return { people, companies, unknown: !people.length && !companies.length ? typed : null };
 }
 
-/** GET /api/paths?w2=map: the closest few people and the companies they open, never everyone. */
-export async function w2Map(token: string | null, nowMs = Date.now()): Promise<W2Map | { on: false } | null> {
+/**
+ * GET /api/paths?w2=map: the closest few people and the companies they open, never everyone. `added`: people the member just
+ * added and the companies that opened (w2Keep). They come first, whatever else would fill the map.
+ */
+export async function w2Map(token: string | null, nowMs = Date.now(), added: { people: string[]; cos: string[] } | null = null): Promise<W2Map | { on: false } | null> {
   if (!warm2On()) return { on: false };
   const cx = await cxOf(token, nowMs);
   if (!cx) return null;
@@ -849,25 +852,48 @@ export async function w2Map(token: string | null, nowMs = Date.now()): Promise<W
   for (const pl of line) for (const { p } of onMap(pl)) allPeople.add(p.id);
   // Room is kept for the companies nobody reaches yet: they are why the member looks for people to meet.
   const cold = named.filter((p) => p.zone === "find").slice(0, 3);
-  for (const pl of line) {
-    if (cos.length >= W2_MAP_COS - cold.length) break;
-    const via: string[] = [];
-    const far: string[] = [];
-    for (const { p, tie } of onMap(pl)) {
-      if (!people.has(p.id)) {
-        if (people.size >= W2_MAP_PEOPLE) continue;
-        people.set(p.id, { id: p.id, member: p.member, name: p.name, first: p.first, isNew: false, met: p.met });
-      }
-      via.push(p.id);
-      if (!tie) far.push(p.id);
+  const put = (via: string[], far: string[], { p, tie }: Place["own"][number], most = W2_MAP_PEOPLE) => {
+    if (via.includes(p.id)) return;
+    if (!people.has(p.id)) {
+      if (people.size >= most) return;
+      people.set(p.id, { id: p.id, member: p.member, name: p.name, first: p.first, isNew: false, met: p.met });
     }
-    if (via.length) cos.push({ ...coView(cx, pl.x.id, pl.x, pl.zone), via, far });
+    via.push(p.id);
+    if (!tie) far.push(p.id);
+  };
+  const theirs = new Set(added?.people ?? []);
+  const opened = new Set(added?.cos ?? []);
+  const isOpened = (pl: Place) => opened.has(T.pubId(pl.x.id));
+  if (added) {
+    // What they opened first, then where else they lead. One still locked stands on its own: whose company it is, is not said.
+    const at = places.filter((pl) => pl.own.length && (pl.x.visible ? pl.own.some((x) => theirs.has(x.p.id)) : isOpened(pl)));
+    for (const pl of [...at.filter(isOpened), ...at.filter((x) => !isOpened(x))]) {
+      if (cos.length >= W2_MAP_COS) break;
+      const via: string[] = [];
+      const far: string[] = [];
+      if (pl.x.visible) for (const x of pl.own) if (theirs.has(x.p.id)) put(via, far, x, W2_MAP_JUST);
+      if (via.length || !pl.x.visible) cos.push({ ...coView(cx, pl.x.id, pl.x, pl.zone), via, far });
+    }
   }
-  for (const pl of cold) cos.push({ ...coView(cx, pl.x.id, pl.x, "find"), via: [], far: [] });
+  const first = new Map(cos.map((c) => [c.id, c]));
+  // Someone just added who is only ever a second way in needs a place of their own in the drawing (mapLayout.ts).
+  for (const id of people.keys()) allPeople.add(id);
+  const seconds = [...people.keys()].filter((id) => !cos.some((c) => c.via[0] === id)).length;
+  const room = W2_MAP_COS - cold.length - seconds;
+  for (const pl of line) {
+    const has = first.get(T.pubId(pl.x.id));
+    if (!has && cos.length >= room) continue;
+    const { via, far } = has ?? { via: [], far: [] };
+    for (const x of onMap(pl)) if (via.length < 3) put(via, far, x);
+    if (!has && via.length) cos.push({ ...coView(cx, pl.x.id, pl.x, pl.zone), via, far });
+  }
+  const lit = added && { people: [...people.keys()].filter((id) => theirs.has(id)), companies: [...first.values()].filter((c) => !opened.size || opened.has(c.id)).map((c) => c.id) };
+  for (const pl of cold.slice(0, Math.max(0, W2_MAP_COS - seconds - cos.length))) cos.push({ ...coView(cx, pl.x.id, pl.x, "find"), via: [], far: [] });
   // People to meet, beside the companies of theirs the map already shows.
   const shown = new Map(cos.map((c) => [c.id, c]));
+  const own = people.size;
   for (const m of meetsOf(cx, places).slice(0, 40)) {
-    if ([...people.values()].filter((p) => p.isNew).length >= 3) break;
+    if ([...people.values()].filter((p) => p.isNew).length >= Math.min(3, W2_MAP_JUST - own)) break;
     const at = named.filter((pl) => shown.has(T.pubId(pl.x.id)) && pl.fellows.some((f) => f.p.id === m.who.id));
     if (!at.length) continue;
     people.set(m.who.id, { id: m.who.id, member: m.who.member, name: m.who.name, first: m.who.first, isNew: true, met: false });
@@ -878,6 +904,7 @@ export async function w2Map(token: string | null, nowMs = Date.now()): Promise<W
     people: [...people.values()],
     companies: cos.map(({ id, name, site, facts, zone, via, far }) => ({ id, name, site, facts, zone, via, far })),
     counts,
+    ...(lit ? { lit } : {}),
     more: { people: Math.max(0, allPeople.size - [...people.values()].filter((p) => !p.isNew).length), companies: Math.max(0, places.filter((p) => p.zone).length - cos.length) },
   };
 }
@@ -922,20 +949,24 @@ export async function w2Keep(token: string | null, ids: unknown, shown: unknown,
   if (!warm2On()) throw new ActionError("That isn't on for Merlin yet.");
   const before = Array.isArray(ids) && ids.length ? await reachedNow(token, nowMs).catch(() => null) : null;
   const { names, ...r } = await keepWaiting(token, ids, shown, nowMs);
-  const none: W2Added = { ...r, n: 0, cos: [], list: null, message: r.left ? `Added ${plural(r.kept, "person", "people")}. The other ${r.left} can be added tomorrow.` : r.kept ? `Added ${plural(r.kept, "person", "people")}.` : "Nobody was added." };
+  const none: W2Added = { ...r, n: 0, show: null, people: [], cos: [], message: r.left ? `Added ${plural(r.kept, "person", "people")}. The other ${r.left} can be added tomorrow.` : r.kept ? `Added ${plural(r.kept, "person", "people")}.` : "Nobody was added." };
   if (!before || !r.kept) return none;
   try {
     const cx = await cxOf(token, nowMs);
     if (!cx) return none;
     const mine = new Set(names.map((x) => personKey(x)).filter(Boolean));
-    const opened = (await placesOf(cx))
-      .filter((p) => p.own.length && !before.has(p.x.id))
-      .map((p) => ({ ...p, own: p.own.filter((a) => mine.has(personKey(a.p.name))) }))
+    const at = (await placesOf(cx))
+      .map((p) => ({ x: p.x, isNew: !before.has(p.x.id), own: p.own.filter((a) => mine.has(personKey(a.p.name))) }))
       .filter((p) => p.own.length);
-    // The named ones first: a locked company has nobody to ask yet.
-    const show = [...opened.filter((p) => p.x.visible), ...opened.filter((p) => !p.x.visible)].slice(0, W2_ADDED);
-    const open = opened.filter((p) => p.x.visible);
-    return { ...none, n: opened.length, cos: show.map((p) => cardOf(cx, p)), list: open.some((p) => p.zone === "go") ? "now" : open.length ? "keep" : null };
+    const opened = at.filter((p) => p.isNew);
+    // Whoever opened the most comes first: the map holds a few people.
+    const n = new Map<string, number>();
+    for (const p of at) if (p.x.visible) for (const a of p.own) n.set(a.p.id, (n.get(a.p.id) ?? 0) + (p.isNew ? 100 : 1));
+    const people = [...n].sort((a, b) => b[1] - a[1]).map(([id]) => id).slice(0, W2_MAP_JUST);
+    const cos = [...opened.filter((p) => p.x.visible && p.own.some((a) => people.includes(a.p.id))), ...opened.filter((p) => !p.x.visible)].slice(0, W2_MAP_COS).map((p) => T.pubId(p.x.id));
+    // No company of theirs to draw: the list that has them (knownView: a member, or someone at a company the member can see).
+    const listed = () => [...cx.people.byId.values()].some((c) => mine.has(personKey(c.name)) && (!!c.member || (!!c.companyId && cx.f.me.visible(c.companyId))));
+    return { ...none, n: opened.length, people, cos, show: people.length || cos.length ? "map" : listed() ? "people" : null };
   } catch {
     return none;
   }

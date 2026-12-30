@@ -14,8 +14,8 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import onDemand from "../../onDemand";
 import {
-  REL_WORDS, W2_PAGE, companyHead, coSay, factOf, homeHead, knownLine, knowsThere, meetLine, nobodyHead, personHead, personLead, plural, statusOf, stepOf, waitingLine, wayStep, waysHead, waysTitle,
-  type Rel, type W2Card, type W2Co, type W2Company, type W2Help, type W2Home, type W2List, type W2Meet, type W2Person, type W2Row, type W2Way, type W2Who,
+  REL_WORDS, W2_PAGE, addedHead, companyHead, coSay, factOf, homeHead, knownLine, knowsThere, meetLine, nobodyHead, personHead, personLead, plural, statusOf, stepOf, waitingLine, wayStep, waysHead, waysTitle,
+  type Rel, type W2Added, type W2Card, type W2Co, type W2Company, type W2Help, type W2Home, type W2List, type W2Meet, type W2Person, type W2Row, type W2Way, type W2Who,
   lookedLine,
 } from "@/lib/paths/warm2Core";
 import { warmNow } from "../../growStore";
@@ -25,6 +25,7 @@ import { useToast } from "../../../ui/shared";
 import { startGoogle } from "../../network/Network";
 import { WAY_EVENT, useWayIn } from "../../network/useWays";
 import { TeamSheet } from "../../PeerSheets";
+import { setPeopleStart } from "../../people/start";
 import { HowThis } from "../../HowThis";
 import { useApp } from "../../shell/pages";
 import { Failed } from "../../states";
@@ -39,7 +40,7 @@ import { Av, Wait } from "../parts";
 import { CoCard, Face, Fan, Logo, Search, type Act, type FanNode } from "./bits";
 import { staleW2, useW2 } from "./data";
 import { DeeperCard, FoundCard, KeepSheet } from "./Deeper";
-import { MapView } from "./Map2";
+import { MapView, type Fresh } from "./Map2";
 import { NoteSheet, useSame, type Job } from "./Notes";
 import "../auditPages.css";
 import "./warm2.css";
@@ -57,8 +58,13 @@ export function Warm2() {
   const named = focus?.id ?? c.shell.wayCo;
   const [stack, setStack] = useState<View[]>(() => (named ? [{ v: "home" }, { v: "co", id: named }] : [{ v: "home" }]));
   const view = stack[stack.length - 1];
+  /** Scroll to the map of people just added, once it is drawn: after "Explore network", and after Back to it. */
+  const bring = useRef(false);
   const go = (v: View) => setStack((s) => [...s, v]);
-  const back = () => setStack((s) => (s.length > 1 ? s.slice(0, -1) : s));
+  const back = () => {
+    bring.current = true;
+    setStack((s) => (s.length > 1 ? s.slice(0, -1) : s));
+  };
   // A company named by the address (?w=), and the menu's Warm Paths, which drops it.
   const had = useRef(c.shell.wayCo);
   useEffect(() => {
@@ -107,6 +113,22 @@ export function Warm2() {
 
   // Kept here, so Back from a company opened on the map is the map again.
   const [map, setMap] = useState(false);
+  // People just added: the headline and the map say what they opened, for this visit.
+  const [added, setAdded] = useState<{ a: W2Added; lit: boolean } | null>(null);
+  const toast = useToast();
+  const onAdded = (a: W2Added) => {
+    // None of them leads to a company the map can draw: the list that has them.
+    if (a.show === "people") {
+      toast(a.message);
+      setPeopleStart({ view: "known" });
+      c.table.setRecordType("people");
+      return c.openPage("table");
+    }
+    bring.current = true;
+    setAdded({ a, lit: true });
+    if (a.show === "map") setMap(true);
+    else requestAnimationFrame(() => box.current?.querySelector<HTMLElement>("h1")?.scrollIntoView({ block: "nearest" }));
+  };
   const [job, setJob] = useState<Job | null>(null);
   const [team, setTeam] = useState<{ id: string; first: string; company: string | null } | null>(null);
   const nav: Nav = {
@@ -133,7 +155,7 @@ export function Warm2() {
       )}
       <PageShell template="list" legacy={legacy} className={legacy ? (view.v === "all" ? "wp-main" : undefined) : "w2"}>
         <div ref={box} className={legacy ? undefined : "u3-wrap"} data-w2-view={view.v}>
-          {view.v === "home" ? <Home nav={nav} map={map} setMap={setMap} /> : null}
+          {view.v === "home" ? <Home nav={nav} map={map} setMap={setMap} added={added && { ...added, bring, usual: () => setAdded((x) => x && { ...x, lit: false }) }} onAdded={onAdded} /> : null}
           {view.v === "person" ? <Person key={view.id} id={view.id} nav={nav} /> : null}
           {view.v === "co" ? <Company key={view.id} id={view.id} nav={nav} /> : null}
           {view.v === "nobody" ? <Nobody name={view.name} nav={nav} /> : null}
@@ -235,7 +257,8 @@ const sourceMissing = (h: W2Home) => h.has.reading || h.has.signedOut || (!h.has
 
 /* ---------- home ---------- */
 
-function Home({ nav, map, setMap }: { nav: Nav; map: boolean; setMap: (on: boolean) => void }) {
+type Just = { a: W2Added; lit: boolean } & Pick<Fresh, "bring" | "usual">;
+function Home({ nav, map, setMap, added, onAdded }: { nav: Nav; map: boolean; setMap: (on: boolean) => void; added: Just | null; onAdded: (a: W2Added) => void }) {
   const { me } = useApp();
   const r = useW2<W2Home>("home");
   const [li, setLi] = useState(false);
@@ -259,9 +282,15 @@ function Home({ nav, map, setMap }: { nav: Nav; map: boolean; setMap: (on: boole
   const rows = h.rows.filter((x) => x.title && !(x.k === "meet" && meetHere && x.n <= h.meet.length));
   // One lime button on the screen: a source that must come first, else the first card.
   const srcFirst = bare || h.has.signedOut;
+  const fresh = added?.a.show === "map" ? { people: added.a.people, cos: added.a.cos, say: addedHead(added.a), lit: added.lit, usual: added.usual, bring: added.bring } : null;
+  const theMap = <MapView key={fresh ? "added" : "all"} onPerson={nav.person} onCo={nav.co} onAll={cards.length ? () => setMap(false) : nav.all} added={fresh} />;
   return (
     <>
-      <PageHead title={homeHead(h)} line={bare ? undefined : knownLine(h)} />
+      {added ? (
+        <PageHead title={addedHead(added.a)} line={added.a.kept && added.a.left ? `The other ${added.a.left} can be added tomorrow.` : undefined} />
+      ) : (
+        <PageHead title={homeHead(h)} line={bare ? undefined : knownLine(h)} />
+      )}
       {srcFirst ? <Source h={h} onLinkedin={() => setLi(true)} /> : null}
       <Search onPerson={nav.person} onCo={nav.co} onNobody={nav.nobody} />
       {cards.length ? (
@@ -278,7 +307,7 @@ function Home({ nav, map, setMap }: { nav: Nav; map: boolean; setMap: (on: boole
             </div>
           </div>
           {map ? (
-            <MapView onPerson={nav.person} onCo={nav.co} onAll={() => setMap(false)} />
+            theMap
           ) : (
             <>
               <Cards cards={cards} google={h.has.google} nav={nav} lime={!srcFirst} />
@@ -290,6 +319,8 @@ function Home({ nav, map, setMap }: { nav: Nav; map: boolean; setMap: (on: boole
             </>
           )}
         </>
+      ) : added?.a.show === "map" ? (
+        theMap
       ) : null}
       {meetHere ? (
         <section className="w2-meets" aria-labelledby="w2-meet-h">
@@ -337,7 +368,7 @@ function Home({ nav, map, setMap }: { nav: Nav; map: boolean; setMap: (on: boole
           <Ic n="arrow" />
         </button>
       ) : null}
-      {found ? <KeepSheet onClose={() => setFound(false)} onAct={nav.act} onCo={nav.co} onList={nav.list} /> : null}
+      {found ? <KeepSheet onClose={() => setFound(false)} onAdded={onAdded} /> : null}
       {li ? <ImportPicker start="linkedin" onClose={() => (setLi(false), staleW2())} backLabel="Back to Warm Paths" /> : null}
     </>
   );
