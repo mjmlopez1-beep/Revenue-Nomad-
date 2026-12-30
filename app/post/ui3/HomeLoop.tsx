@@ -15,10 +15,9 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { usePlace } from "../../ui/place";
 import dynamic from "next/dynamic";
 import onDemand from "../onDemand";
-import { FOLLOW_SHOWN, JOINS_SHOWN, LOGOS_SHOWN, NOTHING_TODAY, NO_WARM, CONN_WARM, HELD_WARM, PHONE_FOLLOW, PHONE_LOGOS, PHONE_SHOWN, TARGETS_SHOWN, awayWords, dayHead, emptyDay, emptyWords, firstTarget, morePicks, nextWords, openPicks, followHead, hasPipeline, joinsHead, landsNext, landsWords, networkHead, pipelineHead, podTitle, signalsButton, stageMoney, targetMoves, targetsHead, unvalued, unvaluedLine, wonWords, type DayCo, type DayFollow, type DayNetwork, type DayPick, type DayTarget, type DayWay, type HomeDay } from "@/lib/dayTypes";
+import { FOLLOW_SHOWN, JOINS_SHOWN, LOGOS_SHOWN, NOTHING_TODAY, NO_WARM, CONN_WARM, HELD_WARM, PHONE_FOLLOW, PHONE_LOGOS, PHONE_SHOWN, TARGETS_SHOWN, awayWords, dayHead, emptyDay, emptyWords, firstTarget, moreLine, morePicks, nextWords, picksHead, openPicks, followHead, hasPipeline, joinsHead, landsNext, landsWords, networkHead, pipelineHead, podTitle, signalsButton, stageMoney, targetMoves, targetsHead, unvalued, unvaluedLine, wonWords, type DayCo, type DayFollow, type DayNetwork, type DayPick, type DayTarget, type DayWay, type HomeDay } from "@/lib/dayTypes";
 import { underPlan, withoutLead, type ReplyPlan } from "@/lib/firstReply";
 import { STAGE_WORDS, type PipelineView } from "@/lib/pipeline";
-import { MORE_MOVES_LINE } from "@/lib/moves";
 import { picTitle } from "@/lib/paths/ties";
 import { CAPPED_SHORT, cappedCount } from "@/lib/priceWords";
 import { followUpHref } from "@/lib/caseShare/types";
@@ -26,6 +25,7 @@ import type { CoInfo } from "../model";
 import { useApp } from "../shell/pages";
 import { CoLink } from "../CoLink";
 import { useToast } from "../../ui/shared";
+import { SlackConnect } from "../../ui/SlackConnect";
 import { useUi } from "../ui";
 import { loadPipeline, pipelineAct, undoAll, usePipeline } from "../pipelineStore";
 import { openPlans } from "../Billing";
@@ -164,6 +164,7 @@ function PlanHome({ day, plan, pipe, look }: { day: HomeDay; plan: ReplyPlan; pi
           </div>
         ) : null}
         {look}
+        {day.picks.length ? <Picks day={day} n={0} /> : null}
         {day.targets.length ? <Targets day={day} n={0} /> : null}
         {day.network ? <Network net={day.network} n={0} /> : null}
         {hasPipeline(day.pipeline) ? <Pipeline day={day} n={0} /> : null}
@@ -202,8 +203,8 @@ function FirstTarget({ day, t }: { day: HomeDay; t: DayTarget }) {
       {slack && !slack.done ? (
         <div className="dl-row1 quiet" data-first-slack>
           <span>Get company alerts in Slack</span>
-          <button type="button" className="m-btn m-btn-secondary" onClick={() => c.start.runJourney("slack")}>
-            Connect Slack
+          <button type="button" className="m-btn m-btn-secondary" onClick={() => c.start.runJourney("slack")} aria-label="Connect Slack">
+            <SlackConnect />
           </button>
         </div>
       ) : null}
@@ -278,11 +279,12 @@ function Picks({ day, n }: { day: HomeDay; n: number }) {
     c.shell.setRadarRange("7d");
   };
   const more = useOncePerSession("moves", day.more > 0);
+  const words = picksHead(day.picks);
   return (
     <section className="dl-cb" aria-labelledby="dl-picks" data-day-picks={day.picks.length}>
       <div className="dl-line">
-        <Head n={n} tab="Crystal Ball" cls="gold" id="dl-picks">
-          Your top signals
+        <Head n={n} tab={words.tab} cls="gold" id="dl-picks">
+          {words.head}
         </Head>
         {signalsButton(day.market) ? (
           <button type="button" className="dl-link" data-market-all onClick={signals}>
@@ -297,7 +299,7 @@ function Picks({ day, n }: { day: HomeDay; n: number }) {
       </ul>
       {more ? (
         <div className="dl-more" data-more-moves>
-          <span>{MORE_MOVES_LINE}</span>
+          <span>{moreLine(day)}</span>
           <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => openPlans("crystal")}>
             See Pro
           </button>
@@ -358,6 +360,9 @@ function PickRow({ p }: { p: DayPick }) {
   const id = p.co.id;
   const { name, busy, waiting, add, undo, notNow, openFree } = usePick(p);
   const low = !!c.me.look2?.home;
+  // The headline has said it already.
+  const says = p.head.includes("your ideal client");
+  const line = p.warm ? "You have a warm path there" : p.why ?? (p.fits && !says ? FITS_WORDS : p.signal);
   return (
     <li className={`dl-pick${p.state === "open" ? "" : " in"}`} data-pick={id} data-pick-state={p.state}>
       <CoLink id={id} className="dl-logo" label={p.co.name ? `Open ${p.co.name}` : "See this company"}>
@@ -368,7 +373,18 @@ function PickRow({ p }: { p: DayPick }) {
         {p.facts ? <span className="dl-mut">{p.facts}</span> : null}
         {low ? (
           // One small line: the way in, else that the company fits, else how old the news is. A company with no name has its facts there already.
-          p.facts ? null : <span className="dl-mut">{p.warm ? "You have a warm path there" : p.fits ? FITS_WORDS : p.signal}</span>
+          p.facts || !line ? null : <span className="dl-mut">{line}</span>
+        ) : p.fill ? (
+          // Nothing new there this week: what is on file, and only what speaks for it.
+          <>
+            {p.why && !p.facts ? <span className="dl-mut">{p.why}</span> : null}
+            {(p.fits && !says) || p.warm || p.conn ? (
+              <ul className="dl-chips" aria-label="Why this company">
+                {p.fits && !says ? <Check>Fits you</Check> : null}
+                {p.warm ? <Check>Warm path</Check> : p.conn ? <Check>{CONN_WARM}</Check> : null}
+              </ul>
+            ) : null}
+          </>
         ) : (
           <ul className="dl-chips" aria-label="Why this company">
             {p.fits ? <Check>Fits you</Check> : null}
