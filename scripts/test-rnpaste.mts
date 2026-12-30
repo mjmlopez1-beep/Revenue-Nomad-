@@ -12,6 +12,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { ID, TOK, WORLD_UNSET, worldEnv, writeWorld } from "./homeLoopWorld.mts";
+import { findPlaywright } from "./perf-pages.mts";
 
 let ok = 0;
 let bad = 0;
@@ -226,7 +227,6 @@ const seats = async () => JSON.stringify(((s) => [s.engagements, s.companies, s.
 
 /* ---------- 4. in a browser ---------- */
 if (process.env.WALK) {
-  const { findPlaywright } = await import("./perf-pages.mts");
   const pw = findPlaywright();
   if (!pw) out("SKIP the walk: no browser here");
   else {
