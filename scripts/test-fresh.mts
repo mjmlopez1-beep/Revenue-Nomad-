@@ -104,6 +104,15 @@ await expect("an opt-out or a hidden name (profiles)", "all", (s) => {
   const p = obj(s, "profiles") as Record<string, Record<string, unknown>>;
   s.profiles = { ...p, [A]: { ...(p[A] ?? {}), nameHidden: true } };
 });
+for (const [what, x] of [["an email check mark", { radarEmail: "weekly" }], ["a card saved for later", { ui3Saved: ["c_pf1"] }]] as const)
+  await expect(`${what} (the member's own choice)`, [A], (s) => {
+    const p = obj(s, "profiles") as Record<string, Record<string, unknown>>;
+    s.profiles = { ...p, [A]: { ...(p[A] ?? {}), ...x } };
+  });
+await expect("whether they take leads (others see it)", "all", (s) => {
+  const p = obj(s, "profiles") as Record<string, Record<string, unknown>>;
+  s.profiles = { ...p, [A]: { ...(p[A] ?? {}), leadsOff: true } };
+});
 await expect("names hidden", "all", (s) => void (s.namesHidden = [...((s.namesHidden as string[]) ?? []), A]));
 for (const k of ["names", "closures", "forgets", "grow", "flags", "ownEmails", "firmReview", "leaders", "peers"])
   // A copy of the part as it was: what changed in it is not looked at, so any change reaches everyone.
