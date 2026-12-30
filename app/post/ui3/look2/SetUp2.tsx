@@ -17,7 +17,8 @@ import { useApp } from "../../shell/pages";
 import { Ic } from "../icons";
 import { ALERT_ROW, AskFunction, OwnFirm, SiteForm, ask, useAddProfile, type Refused } from "../Looking";
 import { ConnectProfile } from "./ConnectProfile";
-import { ExampleList } from "./ExampleList";
+import { Tick } from "./ExampleList";
+import { Scene } from "./Scene";
 import { SiteSteps } from "./SiteSteps";
 
 export function SetUp2({ view, set, none }: { view: LookingView; set: (v: LookingView) => void; /** Nobody has looked yet: this is the page. */ none: boolean }) {
@@ -92,9 +93,9 @@ export function SetUp2({ view, set, none }: { view: LookingView; set: (v: Lookin
   /** One card of steps at a time: the profile's while they are at it, else the website's. */
   const finding = !!rn && !rn.linked && mine;
   const editing = !!waits && !waits.connected && edit === waits.id;
-  /** A card is open beside the places. */
-  const card = finding || (view.sites && ((waits && !editing) || editing || (adding && !has)));
-  const cases = !c.me.soon?.keys.includes("evidence") && (!c.me.plan || !!c.me.plan.canClose);
+  /** No website yet: the page is one big scene, with its field in it (RN_LOOK_CONNECT). */
+  const first = !!view.look2?.connect && view.sites && none && !has;
+  const cases = (!view.look2?.connect || !!c.me.cases) && !c.me.soon?.keys.includes("evidence") && (!c.me.plan || !!c.me.plan.canClose);
   const links = view.look2?.links ?? 0;
   /** Until Revenue Nomad's site reports in, a profile there has no visitors to show: the page leads with the website, and says so. */
   const heard = !!view.look2?.rn;
@@ -103,82 +104,120 @@ export function SetUp2({ view, set, none }: { view: LookingView; set: (v: Lookin
   const settled = view.places.some((p) => p.status === "working" && p.settled);
   const title = !none ? "Where Merlin looks" : settled ? "No company Merlin could name yet." : on ? "Merlin will tell you when a company looks." : waits ? "Merlin starts once the line is on your website." : heard || !view.sites ? "See which companies look at you." : "See which companies look at your website.";
   const sw = (p: LookingView["places"][number], label: string) => <button type="button" role="switch" aria-checked={p.on} aria-label={label} className="lk-sw" disabled={busy} onClick={() => void send({ op: "place", id: p.id, on: !p.on })} />;
+  /** Connected while Revenue Nomad sends no visits yet, or a test member's: the row says so, with no switch to wonder about. */
+  const joined = !!view.look2?.connect && !!rn && (!!rn.shown || (rn.linked && rn.on && !heard));
+  const siteRows = (
+    <>
+      {sites.map((p) => (
+        <li key={p.id}>
+          <span className="l2-ic"><Ic n="globe" /></span>
+          <div>
+            <b>{p.website}</b>
+            <small>{p.company ? companySiteWords(p.company, p.tie ?? null) : p.status === "working" ? "Working" : p.status === "off" ? "Off" : "Waiting for the line"}</small>
+            <button type="button" className="lk-drop" aria-label={`Remove ${p.website}`} disabled={busy} onClick={() => (p.connected && drop !== p.id ? setDrop(p.id) : void send({ op: "unsite", id: p.id }))}>
+              {drop === p.id ? "Remove it with its visits" : "Remove"}
+            </button>
+          </div>
+          {!p.company ? (
+            sw(p, p.website!)
+          ) : p.tie ? null : (
+            <button type="button" className="m-btn m-btn-secondary m-btn-sm" disabled={busy} onClick={() => void send({ op: "site", website: p.website, mine: true }).then((ok) => ok && bring("card"))}>
+              {OWN_FIRM.yes}
+            </button>
+          )}
+        </li>
+      ))}
+    </>
+  );
+  const others = (
+    <>
+      {rn ? (
+        <li data-look-profile>
+          <BrandLogo brand="revenue-nomad" size={42} named />
+          <div>
+            <b>Revenue Nomad profile</b>
+            <small role="status">{from === "row" && profile.busy ? ADD_WORDS.busy : from === "row" && profile.said && profile.said.step !== "none" ? profile.said.text : profile.said?.step === "linked" ? profile.said.text : joined ? (heard ? "Waiting for its first visit" : CONNECT_WORDS.soon) : view.look2?.connect && rn.linked && !heard ? "Off" : known ? "Merlin has your profile" : !heard ? "Visits to it come to Merlin soon" : !rn.linked ? "Free, buyers find you there" : rn.status === "working" ? "Working" : rn.status === "off" ? "Off" : "Waiting for its first visit"}</small>
+            {joined && rn.linked ? (
+              <button type="button" className="lk-drop" disabled={busy} onClick={() => void send({ op: "place", id: rn.id, on: false })}>
+                {CONNECT_WORDS.off}
+              </button>
+            ) : null}
+            {rn.linked || known ? null : (
+              <button type="button" className="lk-drop" disabled={profile.busy} onClick={() => void look("row")}>
+                I already have one
+              </button>
+            )}
+          </div>
+          {joined ? (
+            <span className="l2-on">
+              <Tick /> {CONNECT_WORDS.on}
+            </span>
+          ) : rn.linked && view.look2?.connect && !heard ? (
+            <button type="button" className="m-btn m-btn-secondary m-btn-sm" disabled={busy} onClick={() => void send({ op: "place", id: rn.id, on: true })}>
+              {CONNECT_WORDS.back}
+            </button>
+          ) : rn.linked ? (
+            sw(rn, "Revenue Nomad profile")
+          ) : known ? (
+            <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => setAsking(true)}>
+              {CONNECT_WORDS.yes}
+            </button>
+          ) : (
+            <a className={`m-btn ${view.sites ? "m-btn-secondary" : "m-btn-primary"} m-btn-sm`} href={RN_SIGNUP} target="_blank" rel="noopener noreferrer" onClick={() => (setMine(true), setAdding(false), bring("card"))}>
+              Create it
+            </a>
+          )}
+        </li>
+      ) : null}
+      {cases ? (
+        <li>
+          <span className="l2-ic"><Ic n="doc" /></span>
+          <div>
+            <b>Your case studies</b>
+            <small>{links ? `${links} private ${links === 1 ? "link" : "links"} sent` : "See who opens the ones you send"}</small>
+          </div>
+          <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => openEvidence(c)}>
+            {links ? "Send another" : "Make one"}
+          </button>
+        </li>
+      ) : null}
+    </>
+  );
+  const form = <SiteForm site={site} type={(v) => (setSite(v), setNo(null))} editing={editing} busy={busy} no={no} submit={() => void addSite(false)} first={first ? "Add your website" : undefined} />;
+  const own = firm ? <OwnFirm firm={firm} busy={busy} yes={() => void addSite(true)} no={() => (setFirm(null), setSite(""), bring("card"))} /> : null;
   return (
     <div className="lk-set l2-set" ref={box}>
-      <article className="lk-detail">
-        {none && on ? <span className="lk-tab">{heard && rn?.linked && rn.on ? "Your profile is on" : "Your website is on"}</span> : null}
-        <h1 className="lk-h1">{title}</h1>
-        <ul className="lk-places l2-places">
-          {sites.map((p) => (
-            <li key={p.id}>
-              <span className="l2-ic"><Ic n="globe" /></span>
-              <div>
-                <b>{p.website}</b>
-                <small>{p.company ? companySiteWords(p.company, p.tie ?? null) : p.status === "working" ? "Working" : p.status === "off" ? "Off" : "Waiting for the line"}</small>
-                <button type="button" className="lk-drop" aria-label={`Remove ${p.website}`} disabled={busy} onClick={() => (p.connected && drop !== p.id ? setDrop(p.id) : void send({ op: "unsite", id: p.id }))}>
-                  {drop === p.id ? "Remove it with its visits" : "Remove"}
+      {first ? (
+        <Scene>
+          <h1>{title}</h1>
+          {own ?? form}
+          <ul className="lk-places l2-places">
+            {siteRows}
+            {others}
+          </ul>
+        </Scene>
+      ) : (
+        <article className="lk-detail">
+          {none && on ? <span className="lk-tab">{heard && rn?.linked && rn.on ? "Your profile is on" : "Your website is on"}</span> : null}
+          <h1 className="lk-h1">{title}</h1>
+          <ul className="lk-places l2-places">
+            {siteRows}
+            {view.sites && !has ? (
+              <li className={heard ? undefined : "l2-long"}>
+                <span className="l2-ic"><Ic n="globe" /></span>
+                <div>
+                  <b>Your website</b>
+                  <small>Takes about 2 minutes</small>
+                </div>
+                <button type="button" className="m-btn m-btn-primary m-btn-sm" aria-expanded={adding} onClick={() => (setAdding(true), setMine(false), bring("card"))}>
+                  {heard ? "Add it" : "Add your website"}
                 </button>
-              </div>
-              {!p.company ? (
-                sw(p, p.website!)
-              ) : p.tie ? null : (
-                <button type="button" className="m-btn m-btn-secondary m-btn-sm" disabled={busy} onClick={() => void send({ op: "site", website: p.website, mine: true }).then((ok) => ok && bring("card"))}>
-                  {OWN_FIRM.yes}
-                </button>
-              )}
-            </li>
-          ))}
-          {view.sites && !has ? (
-            <li className={heard ? undefined : "l2-long"}>
-              <span className="l2-ic"><Ic n="globe" /></span>
-              <div>
-                <b>Your website</b>
-                <small>Takes about 2 minutes</small>
-              </div>
-              <button type="button" className="m-btn m-btn-primary m-btn-sm" aria-expanded={adding} onClick={() => (setAdding(true), setMine(false), bring("card"))}>
-                {heard ? "Add it" : "Add your website"}
-              </button>
-            </li>
-          ) : null}
-          {rn ? (
-            <li data-look-profile>
-              <BrandLogo brand="revenue-nomad" size={42} named />
-              <div>
-                <b>Revenue Nomad profile</b>
-                <small role="status">{from === "row" && profile.busy ? ADD_WORDS.busy : from === "row" && profile.said && profile.said.step !== "none" ? profile.said.text : profile.said?.step === "linked" ? profile.said.text : rn.shown || (view.look2?.connect && rn.linked && rn.on && !heard) ? (heard ? CONNECT_WORDS.on : CONNECT_WORDS.soon) : known ? "Merlin has your profile" : !heard ? "Visits to it come to Merlin soon" : !rn.linked ? "Free, buyers find you there" : rn.status === "working" ? "Working" : rn.status === "off" ? "Off" : "Waiting for its first visit"}</small>
-                {rn.linked || known ? null : (
-                  <button type="button" className="lk-drop" disabled={profile.busy} onClick={() => void look("row")}>
-                    I already have one
-                  </button>
-                )}
-              </div>
-              {rn.linked ? (
-                sw(rn, "Revenue Nomad profile")
-              ) : rn.shown ? null : known ? (
-                <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => setAsking(true)}>
-                  {CONNECT_WORDS.yes}
-                </button>
-              ) : (
-                <a className={`m-btn ${view.sites ? "m-btn-secondary" : "m-btn-primary"} m-btn-sm`} href={RN_SIGNUP} target="_blank" rel="noopener noreferrer" onClick={() => (setMine(true), setAdding(false), bring("card"))}>
-                  Create it
-                </a>
-              )}
-            </li>
-          ) : null}
-          {cases ? (
-            <li>
-              <span className="l2-ic"><Ic n="doc" /></span>
-              <div>
-                <b>Your case studies</b>
-                <small>{links ? `${links} private ${links === 1 ? "link" : "links"} sent` : "See who opens the ones you send"}</small>
-              </div>
-              <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => openEvidence(c)}>
-                {links ? "Send another" : "Make one"}
-              </button>
-            </li>
-          ) : null}
-        </ul>
-      </article>
+              </li>
+            ) : null}
+            {others}
+          </ul>
+        </article>
+      )}
       {finding ? (
         <article className="lk-detail" data-look-find data-look-card>
           <span className="lk-tab">Almost there</span>
@@ -207,18 +246,17 @@ export function SetUp2({ view, set, none }: { view: LookingView; set: (v: Lookin
             </button>
           )}
         </article>
-      ) : view.sites && firm && (editing || (adding && !has)) ? (
+      ) : first ? null : view.sites && firm && (editing || (adding && !has)) ? (
         <article className="lk-detail" data-look-card>
           <span className="lk-tab">Your website</span>
-          <OwnFirm firm={firm} busy={busy} yes={() => void addSite(true)} no={() => (setFirm(null), setSite(""), bring("card"))} />
+          {own}
         </article>
       ) : view.sites && (editing || (adding && !has)) ? (
         <article className="lk-detail" data-look-site data-look-card>
           <h2>What is your website?</h2>
-          <SiteForm site={site} type={(v) => (setSite(v), setNo(null))} editing={editing} busy={busy} no={no} submit={() => void addSite(false)} />
+          {form}
         </article>
       ) : null}
-      {view.look2?.connect && none && !card ? <ExampleList /> : null}
       {view.fn ? null : <AskFunction />}
       {on ? (
         <article className="lk-detail lk-row">

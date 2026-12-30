@@ -616,7 +616,7 @@ export interface Refused {
   text: string;
 }
 /** The one field for their website. What is wrong stands under it, above the button, and what they typed stays. */
-export function SiteForm({ site, type, editing, busy, no, submit, label }: { site: string; type: (v: string) => void; editing: boolean; busy: boolean; no: Refused | null; submit: () => void; /** Shown over the field where no headline asks for it. */ label?: boolean }) {
+export function SiteForm({ site, type, editing, busy, no, submit, label, first }: { site: string; type: (v: string) => void; editing: boolean; busy: boolean; no: Refused | null; submit: () => void; /** Shown over the field where no headline asks for it. */ label?: boolean; /** The button's words, where nothing was tapped to get here: the field waits, and takes no focus. */ first?: string }) {
   const field = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (no) field.current?.focus();
@@ -628,12 +628,12 @@ export function SiteForm({ site, type, editing, busy, no, submit, label }: { sit
           Your website
         </label>
       ) : null}
-      <input ref={field} id="lk-site" className="lk-in-site" autoFocus={!label} aria-label={label ? undefined : "Your website"} aria-invalid={!!no || undefined} aria-describedby={no ? "lk-site-no" : undefined} inputMode="url" autoComplete="url" autoCapitalize="none" spellCheck={false} placeholder="yourname.com" value={site} onChange={(e) => type(e.target.value)} />
+      <input ref={field} id="lk-site" className="lk-in-site" autoFocus={!label && !first} aria-label={label ? undefined : "Your website"} aria-invalid={!!no || undefined} aria-describedby={no ? "lk-site-no" : undefined} inputMode="url" autoComplete="url" autoCapitalize="none" spellCheck={false} placeholder="yourname.com" value={site} onChange={(e) => type(e.target.value)} />
       <p id="lk-site-no" className="lk-no" role="alert">
         {no?.text}
       </p>
       <button type="submit" className="m-btn m-btn-primary" disabled={busy || !site.trim()}>
-        {editing ? "Save website" : "Add website"}
+        {first ?? (editing ? "Save website" : "Add website")}
       </button>
       <p className="l2-p">{YOURS_ONLY}</p>
     </form>

@@ -79,7 +79,7 @@ const children: ChildProcess[] = [];
 const outer: Record<string, string> = {};
 for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !/^(RN_|DATABASE_URL|GOOGLE_|RESEND_|STRIPE_|FIRECRAWL)/.test(k)) outer[k] = v;
 for (const k of Object.keys(process.env)) if (!(k in outer)) delete process.env[k];
-const ON = { ...LOOK_ENV, RN_LOOK_CONNECT: "1", RN_KEEPSAKES: "1", RN_REPUTATION_SYNC: "1", RN_ADMIN_EMAILS: mail("jo"), RN_PLATFORM: "1", REVENUE_NOMAD_API_KEY: "made-up-key-for-this-suite", RN_PLATFORM_BASE: `http://127.0.0.1:${(rn.address() as AddressInfo).port}`, DATABASE_URL: url };
+const ON = { ...LOOK_ENV, RN_LOOK_CONNECT: "1", RN_CASES: "1", RN_KEEPSAKES: "1", RN_REPUTATION_SYNC: "1", RN_ADMIN_EMAILS: mail("jo"), RN_PLATFORM: "1", REVENUE_NOMAD_API_KEY: "made-up-key-for-this-suite", RN_PLATFORM_BASE: `http://127.0.0.1:${(rn.address() as AddressInfo).port}`, DATABASE_URL: url };
 const live = path.join(dir, "live");
 mkdirSync(live);
 for (const f of ["intel-seed.json", "intel.json"]) cpSync(path.join(dir, f), path.join(live, f));
@@ -186,6 +186,7 @@ try {
     check(`${name} at ${w}: nothing runs off the side, no cut words`, o.over <= 0 && !o.cut.length, o);
     if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `${name}-${w}.png`), fullPage: full });
   };
+  const pagesIn = async () => (await db.query("SELECT member FROM visitor_pages")).rows.map((r) => r.member);
   const row = (p: Page) => p.locator("[data-look-profile]");
 
   let stop = await next({});
@@ -196,7 +197,9 @@ try {
     check(`the row at ${w}: one button, Connect, and neither Create it nor I already have one`, (await row(p).getByRole("button").count()) === 1 && (await row(p).getByRole("button", { name: "Connect", exact: true }).count()) === 1 && !/Create it|already have one/.test(at), at);
     const ex = p.locator("[data-look-example]");
     const [a, b] = [await row(p).boundingBox(), await ex.boundingBox()];
-    check(`the picture of what they get at ${w}: ${w > 1000 ? "beside the places" : "under them"}`, a && b && (w > 1000 ? b.x >= a.x + a.width : b.y >= a.y + a.height) && (await ex.locator("svg").count()) === 5, [a, b]);
+    check(`the picture of what they get at ${w}: ${w > 1000 ? "beside the places" : "under them"}`, a && b && (w > 1000 ? b.x >= a.x + a.width : b.y >= a.y + a.height) && (await ex.locator("li").count()) === 5, [a, b]);
+    const left = p.locator("[data-look-scene]");
+    check(`the address is asked for right there at ${w}, with one lime button, and the case studies are a row`, (await left.locator("#lk-site").count()) === 1 && (await left.locator(".m-btn-primary").allInnerTexts()).join() === "Add your website" && (await left.getByText("Your case studies").count()) === 1 && (await p.evaluate(() => document.activeElement?.id)) !== "lk-site");
     await shot(p, "connect-row", w);
     await row(p).getByRole("button", { name: "Connect", exact: true }).click();
     const d = p.getByRole("dialog");
@@ -221,7 +224,7 @@ try {
       await q.getByRole("dialog").getByRole("button", { name: "Connect", exact: true }).click();
     }
     await row(q).getByText(W.soon).waitFor();
-    check(`connected at ${w}: the row says so and what is still to come, with no button left`, (await row(q).getByRole("button").count()) === 0 && (await q.locator("[data-look-example]").count()) === 1);
+    check(`connected at ${w}: a green Connected, what is still to come under it, and no button left`, (await row(q).locator(".l2-on").innerText()).trim() === W.on && (await row(q).getByRole("button").count()) === 0 && (await q.locator("[data-look-example]").count()) === 1);
     await shot(q, "connect-done", w);
     await q.context().close();
   }
@@ -230,6 +233,13 @@ try {
     await row(p).waitFor();
     check("a member whose profile Merlin doesn't know has the two ways in as before", (await row(p).getByRole("button", { name: "I already have one" }).count()) === 1 && (await row(p).getByRole("button", { name: "Connect", exact: true }).count()) === 0);
     await p.context().close();
+    // The address typed in the scene is added with that one tap.
+    const g = await open("go", 1440);
+    await g.locator("[data-look-scene] #lk-site").fill("theirsite-made-up.example");
+    await g.getByRole("button", { name: "Add your website" }).click();
+    await g.locator("[data-look-line]").waitFor();
+    check("the address typed there is added with that one tap, and the page goes on to its line", (await g.locator("[data-look-scene]").count()) === 0 && (await g.locator("[data-look-line]").innerText()).includes("theirsite-made-up.example"));
+    await g.context().close();
     // Settings has the link already.
     const s = await open("none", 1440, "/settings");
     const link = s.locator(`input[value="${LINK}"]`);
@@ -241,14 +251,20 @@ try {
     await row(f).waitFor();
     await f.request.post(`${U}/api/rnlink`, { data: { op: "connect" }, headers: { origin: U } });
     await f.reload();
-    await row(f).getByRole("switch").waitFor();
-    check("Revenue Nomad has the profile for their email: linked, and its row has the switch", (await row(f).innerText()).includes(W.soon), await row(f).innerText());
+    await row(f).locator(".l2-on").waitFor();
+    check("Revenue Nomad has the profile for their email: linked, and its row says Connected", (await row(f).innerText()).includes(W.soon) && (await pagesIn()).includes("mem_bea"), await row(f).innerText());
+    await row(f).getByRole("button", { name: W.off }).click();
+    await row(f).getByRole("button", { name: W.back }).click();
+    await row(f).locator(".l2-on").waitFor();
+    check("they can turn it off, and on again", true);
     await f.context().close();
   }
   await stop();
-  stop = await next({ RN_LOOK_EMAIL: "1" });
+  stop = await next({ RN_LOOK_EMAIL: "1", RN_CASES: "" });
   {
     const p = await open("none", 1440);
+    await row(p).waitFor();
+    check("no case studies row while they are off for the member", (await p.getByText("Your case studies").count()) === 0);
     await row(p).getByRole("button", { name: "Connect", exact: true }).click();
     const d = p.getByRole("dialog");
     await d.getByRole("button", { name: "Connect", exact: true }).click();

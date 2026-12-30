@@ -150,8 +150,10 @@ export const CONNECT_WORDS = {
   yes: "Connect",
   no: "Cancel",
   on: "Connected",
-  /** While Revenue Nomad's site sends no visits yet. */
-  soon: "Connected. Visits start when Revenue Nomad turns this on.",
+  off: "Turn off",
+  back: "Turn on",
+  /** Under it, while Revenue Nomad's site sends no visits yet. */
+  soon: "Visits start when Revenue Nomad turns this on.",
   /** Its email there is not the sign-in email. */
   other: "Your Revenue Nomad profile uses another email.",
   same: (email: string) => `Use ${email} on Revenue Nomad, then connect.`,
