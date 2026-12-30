@@ -219,7 +219,7 @@ async function main() {
   check("Home: a late deal is never dropped for another card (no company filter on late)", !/dealCos\.has\(r\.company\)/.test(H) && /useDealMoves\(pipe\)\.filter\(\(d\) => !lateIds\.has\(d\.id\)\)/.test(H));
   check('Home: no "today\'s moves done" anywhere', !/today(?:&apos;|')s moves done|prospecting moves are done/.test(HM + H + src("app/post/ui3/HomeLoop.tsx") + src("lib/dayTypes.ts")));
   const PP = src("app/post/ui3/work/pipeline/PipelinePage.tsx");
-  check("Pipeline: opens on the Late filter Home asked for", /useState<FilterKey>\(\(\) => \(\(k\) => \(k && k !== "intros" \? k : "all"\)\)\(peekPipelineFilter\(\)\)\)/.test(PP) && M.FILTERS.some((f) => f.key === "late"));
+  check("Pipeline: opens on the Late filter Home asked for", /usePlace<FilterKey>\("pipeline\.filter", \(\) => \(\(k\) => \(k && k !== "intros" \? k : "all"\)\)\(peekPipelineFilter\(\)\), \{ home: "all"/.test(PP) && M.FILTERS.some((f) => f.key === "late"));
 
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
