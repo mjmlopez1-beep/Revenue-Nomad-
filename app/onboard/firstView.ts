@@ -13,9 +13,9 @@
  * with the profile pill and "No fractional <function> yet", on the All view of companies, sorted by
  * the most recent hire: the same filter and sort the table opens on, so it lists the same rows.
  */
-import { FUNCTIONS } from "@/lib/tableFields";
-import { BEFORE_MAX, type EngagementRec, type Icp, type Me, type SavedViewCriteria } from "@/lib/tableTypes";
-import { fnLeader, hireMonth, windowPhrase } from "@/lib/hired";
+import { FUNCTIONS } from "../../lib/tableFields";
+import { BEFORE_MAX, type EngagementRec, type Icp, type Me, type SavedViewCriteria } from "../../lib/tableTypes";
+import { fnLeader, hireMonth, windowPhrase } from "../../lib/hired";
 import {
   EMPTY_FILTERS, absolutePlace, applyFilters, criteriaOf, hireOfRow, icpEmpty, isFirm, isLeaderHire, namedFn, rowsFor, shown, sortRows, viewName, withIcpSpelled,
   type CoInfo, type Filters, type Row,
