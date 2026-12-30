@@ -801,6 +801,17 @@ async function inBrowser() {
         return chips.length > 0 && chips.every((e) => { const c = e.getBoundingClientRect(), b = e.closest("button")!.getBoundingClientRect(); return e.scrollWidth <= e.clientWidth && c.height < 28 && c.left >= b.left + 6 && c.right <= b.right - 6; }) && document.documentElement.scrollWidth <= window.innerWidth;
       }));
       await shot(p, `4-free-${tag}`);
+      if (w <= 640) {
+        const btn = p.locator("[data-pick] [data-co-unlock]").first();
+        const row = p.locator(`[data-pick="${await btn.evaluate((e: Element) => e.closest("[data-pick]")!.getAttribute("data-pick"))}"]`);
+        const was = await row.innerText();
+        await btn.click();
+        await row.locator("[data-pick-add]").waitFor();
+        const named = await row.innerText();
+        await p.locator(".toasts").getByRole("button", { name: "Undo" }).click();
+        const again = await row.locator("[data-co-unlock]").waitFor({ timeout: 8_000 }).then(() => true, () => false);
+        check("Free: Unlock company names the row, and Undo locks it again within seconds, with no name", !/This company/.test(named) && again && (await row.innerText()) === was, [was, named, await row.innerText()]);
+      }
       await ctx.close();
       const e = await open("CALM", w);
       await ready(e.p);
