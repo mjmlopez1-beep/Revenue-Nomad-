@@ -834,14 +834,20 @@ try {
     const l = await card("free");
     await review(l.p);
     check("Free: a locked company is not named on the sheet", !/Secretqa|Wrenfield/.test(await say(l.p)), await say(l.p));
+    const drawn = l.p.waitForResponse((x) => /[?&]w2=map&new=/.test(x.url()));
     await l.p.locator(".w2-stick .m-btn").click();
     const m7 = await mapOf(l.p);
+    // The one still locked, by the name a member on Pro sees: the words this screen must not have.
+    const shut = ((await (await drawn).json()).w2.companies as { id: string; name: string | null }[]).filter((c) => !c.name);
+    const asPro = await fetch(`${srv.url}/api/paths?w2=co&id=${shut[0]?.id}`, { headers: { cookie: `rn_table=${X.TOK("jo")}` } }).then((x) => x.json());
+    const secret: string = asPro.w2?.co?.name ?? "";
+    check("...one company there is locked for them, and has a name", shut.length === 1 && secret.length > 3, [shut, secret]);
     // Someone they know at a company opens it (lib/paths/opens.ts), so those two are named here as on the page behind; the third stays locked.
-    check("...and after: one still locked is on the map, counted and never named, with no line to it", (await h1(l.p)) === "You can reach 3 more companies." && m7.cos.filter((x) => x === "Locked").length === 1 && m7.cos.length === 3 && !/Secretqa/.test(await l.p.locator("body").innerText()), [await h1(l.p), m7]);
+    check("...and after: one still locked is on the map, counted and never named, with no line to it", (await h1(l.p)) === "You can reach 3 more companies." && m7.cos.filter((x) => x === "Locked").length === 1 && m7.cos.length === 3 && !(await l.p.locator("body").innerText()).includes(secret), [await h1(l.p), m7]);
     await look(l.p, "found-free-map", w);
     await l.p.locator(".w2-map button.co", { hasText: "Locked" }).click();
     await ready(l.p, "co");
-    check("...its page says it is locked and names nothing", !/Secretqa/.test(await l.p.locator("[data-w2-view=co]").innerText()), await h1(l.p));
+    check("...its page says it is locked and names nothing", !(await l.p.locator("body").innerText()).includes(secret), await h1(l.p));
     await l.p.context().close();
     srv.stop();
   }
