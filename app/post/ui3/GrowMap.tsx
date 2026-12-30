@@ -232,7 +232,7 @@ export function GrowMap({ read, who, onDraft, onConnect, onEvery, every }: { rea
     return (
       <section className="m-panel gp-panel gp-empty" aria-labelledby="gp-h" data-grow-map="empty">
         <h2 className="m-h2" id="gp-h">
-          No warm paths yet
+          No intros yet
         </h2>
         {/* One line: what to bring in, and on Free the payoff before the work (a company you know someone at opens free). */}
         <p className="gw-note" data-warm-opens={!c.me.openAll && !c.me.proOpens ? "" : undefined}>

@@ -163,7 +163,7 @@ function PickLead({ p, t, lime }: { p: DayPick; t: DayTarget | null; lime: strin
               acts
             ) : p.can === "open-free" ? (
               <button type="button" className={`m-btn ${lime}`} disabled={busy} onClick={() => void openFree()} data-pick-open>
-                Open it free
+                Unlock free
               </button>
             ) : (
               <button type="button" className={`m-btn ${lime}`} disabled={busy} onClick={() => void add()} data-pick-add>

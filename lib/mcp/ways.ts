@@ -78,10 +78,10 @@ export async function waysIn(ctx: Ctx, a: { company_id?: string }): Promise<Tool
     ...(n.untouched ? { linkedin_connections_never_in_touch: n.untouched } : {}),
     ...(n.all > out.length ? { more_on_merlin: n.all - out.length } : {}),
     routes: out,
-    ...(waiting ? { waiting_for_the_member: `${waiting === 1 ? "Someone" : `${waiting} people`} who ${waiting === 1 ? "holds or held a seat" : "hold or held seats"} here may be in the member's own calendar, mail or contacts. The member says yes or no on ${v.name}'s page on Merlin, and a yes opens a way in of their own.` } : {}),
+    ...(waiting ? { waiting_for_the_member: `${waiting === 1 ? "Someone" : `${waiting} people`} who ${waiting === 1 ? "holds or held a seat" : "hold or held seats"} here may be in the member's own calendar, mail or contacts. The member says yes or no on ${v.name}'s page on Merlin, and a yes adds that person to who they know.` } : {}),
     ...(v.plan?.current ? { your_plan: { route_id: v.plan.route, step: `${Math.min(v.plan.step, v.plan.steps)} of ${v.plan.steps}`, done: v.plan.done } } : {}),
     how_merlin_estimates: HOW_ESTIMATED,
-    how_to_use: `way_in is the route's type in words (Direct connection or Direct outreach when nobody is in between; else ${[...WAY_BANDS].reverse().join(", ")}: a Warm intro has someone the member knows in between), Merlin's read, not a prediction: never turn it into a percentage or a time to a meeting. The member goes with a route on Merlin, in Your way into ${v.name}, where the people they know are named and the notes are drafted. Nothing is sent without them.`,
+    how_to_use: `way_in is the route's type in words (Direct connection or Direct outreach when nobody is in between; else ${[...WAY_BANDS].reverse().join(", ")}: a Warm intro has someone the member knows in between), Merlin's read, not a prediction: never turn it into a percentage or a time to a meeting. The member goes with a route on Merlin, on the page Who to talk to at ${v.name}, where the people they know are named and the notes are drafted. Nothing is sent without them.`,
   };
 }
 
@@ -89,11 +89,11 @@ export function registerWayTools(server: McpServer, ctx: Ctx, run: Run): void {
   server.registerTool(
     "ways_in",
     {
-      title: "My ways into a company",
+      title: "Who I know at a company",
       description:
         "The member's routes into one company, best first: each with way_in, the route's type in words (Direct connection or Direct outreach with nobody in between; with someone in between Warm intro, Good path or Long shot, from how well each person knows the next, how many hand-offs it takes and whether the last person decides; a guide, never a percentage or a promise), the people in between, each link (a relationship band only where Merlin derives one from mail, calendar or messages on Merlin, else how the two are connected) and its steps. Merlin gives no time to a meeting. People the member knows from their own Google or LinkedIn are never named here. A locked company stays locked. A company the member has a warm path into is open to them already, at no credit, and reads here like any open company. Read only; costs nothing.",
       inputSchema: { company_id: z.string().describe("The company's id, from search_companies or get_company.") },
-      annotations: { title: "My ways into a company", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+      annotations: { title: "Who I know at a company", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     (a) => run(ctx, () => waysIn(ctx, a)),
   );

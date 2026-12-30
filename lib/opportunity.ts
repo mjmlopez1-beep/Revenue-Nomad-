@@ -526,7 +526,7 @@ export function nextOf(x: Pick<OppIn, "way" | "name" | "c">): OppNext {
       if (w.noLink) return { kind: "role", head: `${x.name ?? "This company"} has ${openRoleSay(w.title, w.work)}.`, line: null, label: "Ask about the role" };
       return { kind: "role", head: `${x.name ?? "This company"} posted ${openRoleSay(w.title, w.work)}.`, line: null, label: "Reply to the posting" };
     default:
-      return { kind: "founder", head: `No warm path into ${who} yet.`, line: "A first note, from confirmed facts only.", label: "Write to the founder" };
+      return { kind: "founder", head: `No intro to ${who} yet.`, line: "A first note, from confirmed facts only.", label: "Write to the founder" };
   }
 }
 

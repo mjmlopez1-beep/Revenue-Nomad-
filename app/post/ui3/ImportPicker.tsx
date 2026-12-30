@@ -64,7 +64,7 @@ export function ImportPicker({ onClose, title = "Connect your network", lede, as
         </div>
         {!pick ? (
           <>
-            <p className="m-sub">{lede ?? "Merlin shows how to use your network to get connected to companies."}</p>
+            <p className="m-sub">{lede ?? "See who can introduce you."}</p>
             {!c.me.openAll && !c.me.proOpens && (
               <p className="m-sub" data-warm-opens>
                 {WARM_OPENS.line}
@@ -97,7 +97,7 @@ export function ImportPicker({ onClose, title = "Connect your network", lede, as
               )}
             </ul>
             <p className="m-small u3-imp-foot">
-              Everything you connected, and how to remove it, is in{" "}
+              You can remove any of these in{" "}
               <a
                 href={c.hrefOf("settings")}
                 onClick={(e) => {
@@ -107,7 +107,7 @@ export function ImportPicker({ onClose, title = "Connect your network", lede, as
                   openSettings(c.openPage, "conn");
                 }}
               >
-                Settings, Connections
+                Settings
               </a>
               .
             </p>
@@ -116,7 +116,7 @@ export function ImportPicker({ onClose, title = "Connect your network", lede, as
           <>
             <ConnectPanel key={pick} start={pick} variant="inline" autoPick={pick !== "google"} onSeeKnown={onSeeKnown ?? onClose} onNext={onClose} nextLabel={backLabel} onSource={setShown} />
             <button type="button" className="tp-flink u3-imp-row-link" onClick={() => toRow(shown ?? pick)}>
-              {SOURCE_TEXT[shown ?? pick].name} in Settings
+              {(shown ?? pick) === "google" ? "Manage Google in Settings" : "Manage this file in Settings"}
             </button>
           </>
         )}

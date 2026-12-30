@@ -177,7 +177,7 @@ function FollowUpNote({ f, rec, me, onClose, paper, onReplied, nudge = true, onM
       <SendPromise
         off={
           <span>
-            {plan ? "Nothing goes out until you press Send in your own mail." : <b>Merlin never sends for you.</b>}
+            <b>Nothing is sent until you send it.</b>
           </span>
         }
       />

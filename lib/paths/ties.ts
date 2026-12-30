@@ -69,7 +69,7 @@ export function wayLine(r: R): string {
   // A seat holder never been in touch with is not "known": a bare LinkedIn connection, a row in a file.
   const known = youKnowFirst(r) && (!peerNode(a) || !!a.met);
   const start = known ? `You know ${A}` : helloRoute(r) ? `You're connected with ${A}` : A.charAt(0).toUpperCase() + A.slice(1);
-  if (r.between === 0) return youKnowFirst(r) ? `${start}.` : `${start} decides there.`;
+  if (r.between === 0) return youKnowFirst(r) ? `${start}.` : `${start} is the decision maker.`;
   const b = r.nodes[2];
   const where = whereOf(a);
   // A seat of their own there is said by the seat: who they know there is a guess unless it is on file.

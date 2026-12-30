@@ -173,7 +173,7 @@ export function registerPeerTools(server: McpServer, ctx: Ctx, run: Run): void {
         peer_id: z.string().optional().describe("The peer's id, from list_peers or this tool's best_peers."),
         to_name: z.string().optional().describe("Someone not on Merlin: their name."),
         to_email: z.string().optional().describe("Someone not on Merlin: their email. Never shown to anyone."),
-        share_way_in: z.boolean().optional().describe("Share the member's own way in there (only when they say so)."),
+        share_way_in: z.boolean().optional().describe("Share who the member knows there (only when they say so)."),
         role_id: z.string().optional().describe("An open role's id there, when the referral is about one."),
         note: z.string().optional().describe("Why them, in one line in the member's own words."),
         confirm: z.boolean().optional().describe("true only after the member said yes."),

@@ -20,6 +20,7 @@
  * After a file goes in it says what Merlin found, from the member's own counts (never a guess):
  * how many people they know at companies on Merlin, the warmest three, and the next step.
  */
+import { CoLogo } from "../ui3/parts";
 import { fileLine } from "@/lib/countRules";
 import { dayAt } from "@/lib/localDay";
 import { contactsShown, notShown, onlyYou } from "@/lib/policy/words";
@@ -70,7 +71,7 @@ export const SOURCE_TEXT: Record<SourceKey, { name: string; sub: string; reads: 
   },
   csv: {
     name: "A CSV file",
-    sub: "Any list with a name and a company",
+    sub: "A spreadsheet with names and companies",
     reads: ["Only the columns you pick", "Name, company, title, email"],
     get never() {
       return ["Read any other column", "Email anyone on the list", notShown()];
@@ -227,7 +228,7 @@ export function ConnectPanel({
       {src === "google" ? (
         <GoogleAct google={google} onCsv={() => setSrc("csv")} />
       ) : src === "linkedin" ? (
-        <LinkedInAct paths={paths} autoPick={autoPick && src === start} onStop={src === start ? onStop : undefined} onAdded={(li) => (setAdded("linkedin"), toast(li ? linkedInInWords(li) : `Your LinkedIn file is in. ${onlyYou("it")}`))} />
+        <LinkedInAct paths={paths} autoPick={autoPick && src === start} onStop={src === start ? onStop : undefined} onAdded={() => setAdded("linkedin")} />
       ) : (
         <CsvAct paths={paths} wide={variant === "inline"} autoPick={autoPick && src === start} onStop={src === start ? onStop : undefined} onAdded={() => setAdded("csv")} />
       )}
@@ -684,6 +685,7 @@ function Found({
   /** Companies with a warm way in: the one count Home, the nav, My Network and Warm Paths show (ui3/model.ts warmPathCount). */
   const rest = k - top.length;
   const locked = warmPathCount(useWarmShared().data, paths?.lockedWays ?? 0);
+  const cos = useAppMaybe()?.byId;
   /** Companies where one of them works today: the headline, never the count of every warm path. */
   const at = paths?.knowAt ?? 0;
   return (
@@ -719,22 +721,28 @@ function Found({
       {what === "linkedin" && info?.namesOnly ? <NamesOnlyNote li={info} google={google} /> : null}
       {top.length > 0 && (
         <ul className="cp-top" aria-label="The warmest people you know">
-          {top.map((p) => (
+          {top.map((p) => {
+            // Everyone listed is at a company open to the member: its logo and name, never a locked one's.
+            const co = p.company ? cos?.get(p.company) : undefined;
+            const at = co && !co.c.hidden ? co.c.name : null;
+            return (
             <li key={p.key}>
+              {co && at ? <CoLogo i={co} s={32} name={at} /> : null}
               <span className="cp-top-t">
                 <strong>{p.name}</strong>
-                <span>{p.title ?? p.why}</span>
+                <span>{p.title ? `${p.title}${at ? ` at ${at}` : ""}` : at ?? p.why}</span>
               </span>
               {/* A tier only where Merlin grades one (messages, meetings, a vouch): a fresh match is never called Cold. */}
               {p.warmth ? <span className={`cp-warm cp-warm-${warmWord(p.warmth).toLowerCase()}`}>{warmWord(p.warmth)}</span> : null}
             </li>
-          ))}
+            );
+          })}
         </ul>
       )}
       {/* The title counts everyone: whoever is not listed is said, so the two agree. */}
       {top.length > 0 && rest > 0 ? (
         <span className="cp-lead" data-found-rest={rest}>
-          {`Plus ${n(rest)} more${rest === lockedPeople ? (rest === 1 ? " at a locked company" : " at locked companies") : ""}.`}
+          {rest === lockedPeople ? `You also know ${n(rest)} ${rest === 1 ? "person at a locked company" : "people at locked companies"}.` : `${n(rest)} more ${rest === 1 ? "person" : "people"} you know.`}
         </span>
       ) : null}
       <div className="cp-row">

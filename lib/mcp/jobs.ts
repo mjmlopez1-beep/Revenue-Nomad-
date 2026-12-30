@@ -11,7 +11,7 @@
  *   find_clients(filters)      hiring now in the member's function, then companies that hired
  *                              fractionals in other functions but not theirs yet, the member's ideal
  *                              client first across both (clientOrder), each with a reason
- *                              built from facts and the best way in when Merlin has one.
+ *                              built from facts and who can introduce them, when Merlin knows.
  *   draft_outreach(person|co)  a short note in the member's saved voice, and Gmail's compose link only
  *                              when the person's address is visible to the member and may be written
  *                              to (the app's Open in Gmail rule: lib/moveNote.ts gmailLink, the
@@ -257,7 +257,7 @@ export async function findClients(ctx: T.Ctx, a: FindArgs): Promise<T.ToolOut> {
       reason: x.reason,
       ...(x.role ? { open_role: { title: x.role.role ?? x.role.function, listed_since: x.role.listed_since, posted_rate: x.role.posted_rate, ...(x.role.kind_label ? { kind_label: x.role.kind_label } : {}) } } : {}),
       ...T.readOut(x.i, mv, null, fn),
-      ...(way ? { best_way_in: way } : x.i.c.hidden ? { best_way_in: "Opens with the company: its ways in stay closed until the member opens it." } : {}),
+      ...(way ? { best_way_in: way } : x.i.c.hidden ? { best_way_in: "Opens with the company: who the member knows there shows once they open it." } : {}),
     });
   }
   return {
@@ -504,7 +504,7 @@ export function registerJobTools(server: McpServer, ctx: T.Ctx, run: Run): void 
     {
       title: "Prep me for a call",
       description:
-        "One call for a call brief with a company: its facts, each fractional seat with who held it, the role and the rate as far as the member can see them, the people the member can see, their ways in, open roles, the member's own proposals and pipeline stage there, a rate benchmark for the seat, and 3 to 5 questions built from those facts. A locked company stays locked: it is described by its free facts and id, never named, and the answer says what opens it. Read only; spends nothing.",
+        "One call for a call brief with a company: its facts, each fractional seat with who held it, the role and the rate as far as the member can see them, the people the member can see, who the member knows there and who can introduce them, open roles, the member's own proposals and pipeline stage there, a rate benchmark for the seat, and 3 to 5 questions built from those facts. A locked company stays locked: it is described by its free facts and id, never named, and the answer says what opens it. Read only; spends nothing.",
       inputSchema: { company: z.string().describe("The company's id (from search_companies, find_clients or list_open_roles), or the exact name or domain of a company the member can see. For a company the member names in full that isn't found, use find_company first.") },
       annotations: { title: "Prep me for a call", ...READ },
     },
@@ -515,7 +515,7 @@ export function registerJobTools(server: McpServer, ctx: T.Ctx, run: Run): void 
     {
       title: "Find my next clients",
       description:
-        "Ranks companies for the member to go after, the ones that fit their ideal client first: those with an open fractional role in the member's function (last 60 days), then those that hired fractionals in other functions but none in theirs yet, each with a one-line reason built from facts on file and the best way in when Merlin has one. Filters narrow it. Read only; spends nothing. A locked company is described, never named.",
+        "Ranks companies for the member to go after, the ones that fit their ideal client first: those with an open fractional role in the member's function (last 60 days), then those that hired fractionals in other functions but none in theirs yet, each with a one-line reason built from facts on file and who can introduce them, when Merlin knows. Filters narrow it. Read only; spends nothing. A locked company is described, never named.",
       inputSchema: {
         query: z.string().optional().describe('The member\'s own sentence ("agencies doing $4M to $10M"): the industry, size and revenue it names narrow the list. Other words match what the member can see.'),
         function: z.string().optional().describe(`The function to find work in (default: the member's own): ${list(FUNCTIONS)}`),

@@ -83,7 +83,7 @@ export function Ui3Company() {
           {crumbs[crumbs.length - 1]?.label ?? "Back"}
         </button>
         {rec.pos && (
-          <span className="m-small u3-pos">
+          <span className="m-small u3-pos" title={`Company ${rec.pos.n} of ${rec.pos.of} on your list`}>
             {rec.pos.n} of {rec.pos.of}
             <button type="button" className="m-iconbtn sm plain" aria-label="Previous company" onClick={() => rec.onStep(-1)}>
               <Ic n="back" />

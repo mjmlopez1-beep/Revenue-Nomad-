@@ -22,7 +22,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { KnownInvite } from "@/lib/grow";
 import { roomWords, sentWords, type FindSource } from "@/lib/growCore";
-import { INVITE_BONUS_TAG, INVITE_SHOWN, creditsNowWords, inviteManyButton, membersHead, networkHead, personLine, preTicked, tickedWords } from "@/lib/day1";
+import { INVITE_BONUS_MIN, INVITE_BONUS_TAG, INVITE_SHOWN, creditsNowWords, inviteManyButton, membersHead, networkHead, personLine, preTicked, tickedWords } from "@/lib/day1";
 import { matchesQuery } from "@/lib/growCandidates";
 import { standingOf, standingWords } from "@/lib/peersCore";
 import type { MemberSeen } from "@/lib/growMine";
@@ -229,7 +229,7 @@ export function InviteKnown({ onClose, preload, ticked, mail }: { onClose: () =>
           </div>
         ) : (
           <>
-            {!c.me.day1?.bonus && mailable.length > 0 && (
+            {!c.me.day1?.bonus && mailable.length >= INVITE_BONUS_MIN && (
               <span className="gw-tag" data-invite-bonus-tag>
                 <Chip kind="forest" sm>
                   {INVITE_BONUS_TAG}

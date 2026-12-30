@@ -54,7 +54,7 @@ export interface DayPick {
   empty?: true;
   /** What else is on file, under the headline: "Same industry, revenue and size." With none, its facts. */
   why?: string;
-  /** "Signal this week", or its real age. Empty on one that fills the day. */
+  /** "New this week", or its real age. Empty on one that fills the day. */
   signal: string;
   warm: boolean;
   /** Locked and shown without its name, while the member's own files reach people at locked companies: said the same on every such one, never which. */
@@ -338,9 +338,9 @@ export const PHONE_SHOWN = 2;
 export const PHONE_PICKS = 3;
 export const PHONE_FOLLOW = 3;
 export const PHONE_LOGOS = 4;
-/** The picks' own label and title: signals only when every one of them is one. */
+/** The picks' own label and title, when every one of them is a signal. Empty when some fill the day: the page's headline says it ("5 companies to target today."). */
 export const picksHead = (xs: readonly Pick<DayPick, "fill">[]): { tab: string; head: string } =>
-  xs.some((p) => p.fill) ? { tab: "Today's picks", head: "Companies to go after" } : { tab: "Crystal Ball", head: "Your top signals" };
+  xs.some((p) => p.fill) ? { tab: "", head: "" } : { tab: "Crystal Ball", head: "Your top signals" };
 /** Free's one upsell line, for as many as the page describes. */
 export const moreLine = (d: Pick<HomeDay, "picks" | "more">): string => (d.picks.some((p) => p.fill) ? `See all ${n0(d.picks.length)} companies with Pro.` : MORE_MOVES_LINE);
 export const targetsHead = (n: number) => `${n0(n)} ${n === 1 ? "target is" : "targets are"} waiting for your first note.`;
@@ -368,7 +368,7 @@ export function stageMoney(s: DayStage): string | null {
 export const unvaluedLine = (n: number) => `${n0(n)} ${n === 1 ? "deal has" : "deals have"} no value yet.`;
 export const landsWords = (name: string) => `${name} lands here next`;
 /** Crystal Ball's own list for the last 7 days: the button opens exactly that many. */
-export const signalsButton = (m: HomeDay["market"]): string | null => (!m.week ? null : m.listed < m.week ? `See your top ${n0(m.listed)}` : m.week === 1 ? "See 1 signal" : `See all ${n0(m.week)} signals`);
+export const signalsButton = (m: HomeDay["market"]): string | null => (!m.week ? null : m.listed < m.week ? `See your top ${n0(m.listed)}` : m.week === 1 ? "See 1 company with news" : `See ${n0(m.week)} companies with news`);
 export const networkHead = (n: number) => `${n0(n)} ${n === 1 ? "fractional" : "fractionals"} to connect with this week.`;
 export function joinsHead(xs: readonly Pick<DayJoin, "kind">[]): string {
   const yes = xs.filter((x) => x.kind === "accepted").length;
@@ -390,13 +390,13 @@ export const targetMoves = (name: string | null, w: DayWay | null): string | nul
   const co = name ?? "This company";
   return !w ? null : /^Ask /.test(w.button) ? `${co} moves to Sent once you ask.` : w.catchUp || /^Write to /.test(w.button) ? `${co} moves to Sent once you send it.` : null;
 };
-export const NO_WARM = "No warm path yet";
+export const NO_WARM = "No intro yet";
 /** Their own connection works there. Warm Paths counts it, so Home never says there is no path. */
-export const CONN_WARM = "You have a connection there";
+export const CONN_WARM = "You're connected with someone there";
 /** At a locked company the page names, once the member's own files are in and reach someone there. */
-export const IN_WARM = { know: "You know someone here", through: "Someone you know can introduce you" };
+export const IN_WARM = { know: "You know someone there", through: "Someone you know can introduce you" };
 /** At a locked company shown without its name once the member's own files are in: their match is never said for that one, so neither is "no". */
-export const HELD_WARM = "Open it to check who you know there.";
+export const HELD_WARM = "See if you know anyone there";
 /** "Added today", "Added Dec 14". */
 export const addedWords = (day: string, today: string) => (day === today ? "Added today" : `Added ${shortDay(day)}`);
 

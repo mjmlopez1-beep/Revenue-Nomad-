@@ -139,7 +139,7 @@ export function factOf(name: string | null, rec: CompanyRec | null, row: Pick<Ra
 /** A sentence of factOf's written before the reader's own name for the company was known (found by its exact name): with the name. */
 export const withName = (line: string, name: string | null): string => (name ? line.replace(/^This company(?='s | )/, () => name).replace(/ at this company\.$/, () => ` at ${name}.`) : line);
 
-/** The signal's chip: "Signal this week" only when it is one, else its real age. */
+/** The signal's chip: "New this week" only when it is one, else its real age. */
 export function signalWords(row: Pick<RadarRow, "sigs" | "kinds">, open: Move["open"], today: string): string {
   const g = leadSignal(row, !!open);
   // An open role: the day it was posted, else the day Merlin first saw it.
@@ -147,12 +147,12 @@ export function signalWords(row: Pick<RadarRow, "sigs" | "kinds">, open: Move["o
   const age = sigAgeDays(day, today);
   // Signals are kept by UTC day and `today` is the member's own: in their evening one from today can carry tomorrow's date.
   if (day && age !== null && age >= -1) {
-    if (age < 7) return "Signal this week";
+    if (age < 7) return "New this week";
     // Known by its month alone (kept as the 1st).
     if (!open && day.slice(8, 10) === "01" && sigRuleAge(day, today) !== age) return `Signal in ${shortDay(day).split(" ")[0]}`;
     return age < 60 ? `Signal ${age} days ago` : `Signal ${Math.round(age / 30)} months ago`;
   }
-  if (g?.checked) return (sigAgeDays(g.checked, today) ?? 99) < 7 ? "Signal this week" : `Still true ${shortDay(g.checked)}`;
+  if (g?.checked) return (sigAgeDays(g.checked, today) ?? 99) < 7 ? "New this week" : `Still true ${shortDay(g.checked)}`;
   return g?.ongoing ? "Signal still true" : "Signal, day not known";
 }
 
@@ -207,7 +207,7 @@ export function routeWay(name: string | null, v: Pick<WayInView, "routes" | "loc
   if (intro) return introBy(intro);
   const cold = routes.filter((r) => r.between === 0 && !last(r).company);
   const named = cold.find((r) => isNamed(last(r)));
-  if (named) return { kind: "write", nodes: nodes(named), head: `${last(named).label} decides there.`, button: `Write to ${firstName(last(named).label)}`, route: named.id, ...(named.src === "linkedin" ? { linked: true as const } : {}) };
+  if (named) return { kind: "write", nodes: nodes(named), head: `${last(named).label} is the decision maker.`, button: `Write to ${firstName(last(named).label)}`, route: named.id, ...(named.src === "linkedin" ? { linked: true as const } : {}) };
   if (cold[0]) return { kind: "write", nodes: nodes(cold[0]), head: `Merlin has ${lc(last(cold[0]).label)} on file.`, button: "See who decides", route: null };
   // Someone who held a seat there and left: only when nobody who decides and nobody nearer is on file.
   const held = near(routes.filter((r) => through(r) && r.src === "fellow"));
@@ -247,7 +247,7 @@ function recordWay(x: RecordInput): DayWay | null {
   if (w.kind === "buyer") {
     const t = shortTitle(w.title);
     if (!w.name) return { kind: "write", nodes: [you, { label: "Who decides", sub: t, role: "decides" }], head: "Merlin has who decides on file.", button: "See who decides", route: null };
-    return { kind: "write", nodes: [you, { label: w.name, sub: t, role: "decides" }], head: `${w.name} decides there.`, button: `Write to ${firstName(w.name)}`, route: null, record: true };
+    return { kind: "write", nodes: [you, { label: w.name, sub: t, role: "decides" }], head: `${w.name} is the decision maker.`, button: `Write to ${firstName(w.name)}`, route: null, record: true };
   }
   if (w.kind === "holder" && w.name)
     return {

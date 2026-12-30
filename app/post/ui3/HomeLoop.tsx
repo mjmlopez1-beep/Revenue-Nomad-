@@ -302,11 +302,13 @@ function Picks({ day, n }: { day: HomeDay; n: number }) {
   const [all, setAll] = usePlace<boolean>("home.picks", false);
   const rest = small && !all ? day.picks.length - PHONE_PICKS : 0;
   return (
-    <section className="dl-cb" aria-labelledby="dl-picks" data-day-picks={day.picks.length}>
+    <section className="dl-cb" {...(words.head ? { "aria-labelledby": "dl-picks" } : { "aria-label": "Companies to target today" })} data-day-picks={day.picks.length}>
       <div className="dl-line">
-        <Head n={n} tab={words.tab} cls="gold" id="dl-picks">
-          {words.head}
-        </Head>
+        {words.head ? (
+          <Head n={n} tab={words.tab} cls="gold" id="dl-picks">
+            {words.head}
+          </Head>
+        ) : null}
         {signalsButton(day.market) ? (
           <button type="button" className="dl-link" data-market-all onClick={signals}>
             {signalsButton(day.market)}
@@ -445,7 +447,7 @@ function PickRow({ p }: { p: DayPick }) {
             ) : p.can === "open-free" ? (
               <button type="button" className="m-btn m-btn-primary" data-pick-open disabled={busy} onClick={() => void openFree()}>
                 <Ic n="lock" />
-                Open it free
+                Unlock free
               </button>
             ) : p.can === "capped" ? (
               <button type="button" className="m-btn m-btn-secondary" disabled title={cappedCount(c.me.proOpens?.of)} aria-label={cappedCount(c.me.proOpens?.of)} data-capped>

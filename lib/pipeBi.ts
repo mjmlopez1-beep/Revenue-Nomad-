@@ -81,7 +81,7 @@ export function openRows(deals: readonly PipelineRec[], x: Ctx): { need: number;
   );
   return { need: rows.filter((r) => r.hot).length, rows: rows.map(({ late: _, ...r }) => r) };
 }
-export const needHead = (n: number): string => (n === 0 ? "No deal needs you today." : n === 1 ? "1 deal needs you today." : `${n.toLocaleString("en-US")} deals need you today.`);
+export const needHead = (n: number): string => (n === 0 ? "Nothing due today." : n === 1 ? "1 deal needs you today." : `${n.toLocaleString("en-US")} deals need you today.`);
 
 export interface LostRow {
   rec: PipelineRec;

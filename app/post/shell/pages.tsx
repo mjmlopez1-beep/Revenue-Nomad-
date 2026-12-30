@@ -1,5 +1,6 @@
 "use client";
 
+import { WITH_CONNECTIONS } from "@/lib/paths/tieWords";
 import "../admin3/place";
 import "../gdrive/opened"; // keeps the address the app opened with, before the shell tidies it
 import { HiringWait } from "../hiring/HireBones";
@@ -784,7 +785,7 @@ export const PAGES: Partial<Record<ShellPage | "home2" | "companies2" | "company
   // The new look draws the board full width (pipeline/Board.tsx) with its own first-visit strip.
   pipeline: { title: "Your pipeline", component: PipelineP, ownStrip: true, mainClass: (c) => (c.ui2 ? "wb-host pl2-host" : "") },
   proposals: { title: "Proposals", component: ProposalsP },
-  getin: { title: "Where you can get in", component: GetInP, needsTable: true, ownStrip: true, mainClass: (c) => (c.ui2 && !c.shell.wayCo ? "wp-main" : "") },
+  getin: { title: WITH_CONNECTIONS, component: GetInP, needsTable: true, ownStrip: true, mainClass: (c) => (c.ui2 && !c.shell.wayCo ? "wp-main" : "") },
   network: { title: "Your network", component: NetworkP },
   // The new look's pages (RN_UI2): each opens its home of today until its own exists.
   warm: { title: "Warm paths", component: GetInP, needsTable: true, ownStrip: true, mainClass: (c) => (c.shell.wayCo ? "" : "wp-main") },

@@ -909,7 +909,8 @@ export function mapCardWords(c: MapCardIn): { tab: string; head: string; line: s
   const onLine = onM ? `${num(onM)} ${onM === 1 ? "is" : "are"} on Merlin.` : "None are on Merlin yet.";
   if (!c.sources) return { tab: "Your map", head: "Merlin hasn't seen your network yet.", line: "Add LinkedIn or Google to find the fractionals you know.", invite: null };
   if (!known) return { tab: "Your map", head: "No fractionals in your sources yet.", line: "Add another source below to find more.", invite: null };
-  const knowHead = `You know ${num(known)} ${known === 1 ? "fractional" : "fractionals"}.`;
+  const notYet = known - onM;
+  const knowHead = !t && !onM ? `${num(notYet)} ${notYet === 1 ? "fractional you know isn't" : "fractionals you know aren't"} on Merlin yet.` : `You know ${num(known)} ${known === 1 ? "fractional" : "fractionals"}.`;
   if (t) {
     // The on-Merlin count stays in the other headline; here the line names the faces as the people to invite.
     const line = fc ? `${num(known)} ${known === 1 ? "fractional" : "fractionals"} you know. ${inviteThese}` : `${knowHead} ${onLine}`;

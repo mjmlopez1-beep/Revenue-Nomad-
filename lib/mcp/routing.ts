@@ -23,11 +23,11 @@ export interface Routing {
 export const ROUTING: Record<string, Routing> = {
   // Bundled jobs (lib/mcp/jobs.ts): one call each, for the questions members ask most.
   prep_meeting: {
-    returns: "Returns everything Merlin holds for a call with one company: its facts, who held each fractional seat and what it paid where the member can see it, the people there, the ways in, open roles, the member's own proposals and pipeline stage with it, a rate benchmark for the seat, and 3 to 5 questions to ask built from those facts.",
+    returns: "Returns everything Merlin holds for a call with one company: its facts, who held each fractional seat and what it paid where the member can see it, the people there, who the member knows there and who can introduce them, open roles, the member's own proposals and pipeline stage with it, a rate benchmark for the seat, and 3 to 5 questions to ask built from those facts.",
     when: "mentions an upcoming call, meeting or intro with a prospect company, or asks to prep, brief them or get ready for a conversation with a company",
   },
   find_clients: {
-    returns: "Returns companies ranked as the member's next clients, each with a one-line reason from facts on file, its open fractional role when there is one, and the best way in when Merlin has one.",
+    returns: "Returns companies ranked as the member's next clients, each with a one-line reason from facts on file, its open fractional role when there is one, and who can introduce them, when Merlin knows.",
     when: "asks to find clients, prospects or their next engagement, asks who is hiring fractionals in their function, or asks where to look for work",
   },
   draft_outreach: {
@@ -62,10 +62,10 @@ export const ROUTING: Record<string, Routing> = {
   },
   ways_in: {
     returns: "Returns the member's routes into one company, best first, each with its type in words, the people in between and the steps.",
-    when: "asks who they know at a company, how to get an intro, or the best way into a company",
+    when: "asks who they know at a company, how to get an intro, or who can introduce them at a company",
   },
   todays_moves: {
-    returns: "Returns the member's moves for today as Merlin's Home shows them: up to three companies, each with why now, the best way in, the one move and the facts a note may use.",
+    returns: "Returns the member's moves for today as Merlin's Home shows them: up to three companies, each with why now, who can introduce them, the one move and the facts a note may use.",
     when: "asks what to do today, where to start, for their morning brief, or which company to work on next",
   },
   my_pipeline: {
@@ -239,7 +239,7 @@ export const NEXT_MOVES: Record<string, string[]> = {
   draft_outreach: ["Prep me for a call with them", "Add this company to my pipeline"],
   weekly_changes: ["Prep me on the company with the biggest change", "Find me more companies like these"],
   search_companies: ["Prep me for the best fit on this list", "Who do I know at these companies?"],
-  find_company: ["Prep me for a call with this company", "What are my ways in here?"],
+  find_company: ["Prep me for a call with this company", "Who do I know here?"],
   get_company: ["Prep me for a call with this company", "Draft outreach to the decision maker here"],
   list_open_roles: ["Prep me for the role that fits me best", "What should I charge for these roles?"],
   rate_benchmarks: ["Find companies that could pay this rate", "Draft my pricing for a proposal"],

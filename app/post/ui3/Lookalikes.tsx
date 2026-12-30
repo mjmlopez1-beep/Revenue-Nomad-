@@ -331,7 +331,7 @@ export function Ui3Lookalikes({ onBack, head, crumbs }: { onBack: () => void; /*
                               items={[
                                 { icon: "team" as const, label: "Refer it to a fractional", sub: "Not your fit?", onClick: () => setReferOf(i.c.id) },
                                 { icon: "layers", label: "View match details", sub: "Compare it trait by trait", onClick: () => setFeat(i.c.id) },
-                                { icon: "building", label: "Explore company", sub: "Fit, need, who you know, how you get in", onClick: () => c.openCompany(i.c.id) },
+                                { icon: "building", label: "Explore company", sub: "Fit, need and who you know", onClick: () => c.openCompany(i.c.id) },
                                 { icon: "eye", label: i.c.following ? "Watching" : "Watch", sub: "Tell me when it moves", onClick: () => void acts.follow(i.c.id, !i.c.following) },
                               ]}
                             />

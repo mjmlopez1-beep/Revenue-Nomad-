@@ -52,9 +52,10 @@ import { HISTORY_SHOWN, ROLES_SHOWN, factOrder, firstOf, historyDay, historyHead
 /* ---------- why now ---------- */
 
 /** "Posted Dec 18, Sales, Director, $9,000 a month": what is known of an open role past its title, the rate only where the plan shows it. */
-const roleSub = (i: CoInfo, r: RoleLine, alone: boolean): string | null => {
+const roleSub = (i: CoInfo, r: RoleLine, alone: boolean, head = ""): string | null => {
   const { rate, type } = openRolesOf(i).find((o) => o.title === r.title) ?? {};
-  return [workBeside(r.title, r.work), roleDay(r), alone ? null : r.fn, alone ? null : seniorityOf(r.title, type), rate ? rateWords(rate) : null].filter(Boolean).join(", ") || null;
+  const work = workBeside(r.title, r.work);
+  return [work && head.toLowerCase().includes(work.toLowerCase()) ? null : work, roleDay(r), alone ? null : r.fn, alone ? null : seniorityOf(r.title, type), rate ? rateWords(rate) : null].filter(Boolean).join(", ") || null;
 };
 const roleDay = (r: RoleLine): string | null => (r.day ? `${r.dayKind === "posted" ? "Posted" : "Seen"} ${/^\d{4}-\d{2}-\d{2}/.test(r.day) ? shortDay(r.day.slice(0, 10)) : r.day}` : null);
 
@@ -88,6 +89,8 @@ export function WhyNow({ i, record, radar: seen, roles: open, fn, onLocked }: { 
   const head = reason ? withName(reason.line, named) : top.whom ? listsLine(name, top.title, top.whom) : won ? `${name} posted a new role: ${top.title}.` : `${name} is hiring ${/^[aeiou]/i.test(top.title) ? "an" : "a"} ${titleInLine(top.title)}.`;
   // One role the headline already names: its day and its link, never its title again.
   const single = roles.length === 1 && head.toLowerCase().includes(roles[0].title.toLowerCase());
+  // The role's own day says how new it is, and the headline already says what kind of role: neither is said twice.
+  const sub = roles[0] && (single || !reason) ? roleSub(i, roles[0], true, head) : null;
   const see = (r: RoleLine) =>
     r.url === "locked" ? (
       <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={onLocked}>
@@ -109,7 +112,7 @@ export function WhyNow({ i, record, radar: seen, roles: open, fn, onLocked }: { 
         {head}
       </h2>
       <p className="cop-sub" data-co-signal>
-        {[reason?.signal, single || !reason ? roleSub(i, roles[0], true) : null].filter(Boolean).join(". ")}
+        {[sub && roleDay(roles[0]) ? null : reason?.signal, sub].filter(Boolean).join(". ")}
       </p>
       {single ? (
         see(roles[0])
@@ -158,7 +161,7 @@ export function IdealClient({ i, fit, name, like }: { i: CoInfo; fit: Fit; name:
         : null,
     [c.me.plan, c.me.proof, i],
   );
-  const head = fit.client ? `${who}: ${fit.client.words.replace(/^Y/, "y")}.` : !fit.asked ? "Say who your ideal client is." : !fit.of ? `Nothing on file to match ${who === "This company" ? "this company" : who} yet.` : `${who} matches ${fit.n} of your ${fit.asked} ${fit.asked === 1 ? "part" : "parts"}.`;
+  const head = fit.client ? `${who}: ${fit.client.words.replace(/^Y/, "y")}.` : !fit.asked ? "Say who your ideal client is." : !fit.of ? `Nothing on file to match ${who === "This company" ? "this company" : who} yet.` : fit.n === fit.asked ? `${who} is a full match.` : `${who} matches ${fit.n} of the ${fit.asked} ${fit.asked === 1 ? "thing" : "things"} you look for.`;
   const names = (xs: typeof on) => listOf(xs.map((t) => t.label.toLowerCase()));
   const signals = fit.signals.filter((g) => g.on && g.key !== "hiringNow");
   return (

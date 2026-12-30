@@ -7,7 +7,7 @@
  * Claude, which reads their sent mail on its side and saves conclusions only (the connector's
  * save_my_voice), or from their own hand here. Merlin never reads email. Only the member sees it.
  *
- *   VoiceLine     the one quiet line under a drafted note: "Default voice · Edit" until the member
+ *   VoiceLine     the one quiet line under a drafted note: "Writing style · Edit" until the member
  *                 sets one, then "In your voice" with Edit and Remove.
  *   VoiceSection  Your profile's "Your writing voice": the saved fields, Edit and Remove.
  *   VoiceSheet    the fields, editable by hand (the "voice" action checks every value on the server).
@@ -42,7 +42,7 @@ function useVoiceActs() {
   return { ui, busy, remove };
 }
 
-/** Under a drafted note: one quiet line. "Default voice · Edit" until the member sets one, then "In your voice" with Edit and Remove. */
+/** Under a drafted note: one quiet line. "Writing style · Edit" until the member sets one, then "In your voice" with Edit and Remove. */
 export function VoiceLine({ me }: { me: Me; /** Kept for the pages that pass it: how a voice is learned now lives in Settings. */ onClaude?: () => void }) {
   const { busy, remove } = useVoiceActs();
   const [edit, setEdit] = useState(false);
@@ -64,7 +64,7 @@ export function VoiceLine({ me }: { me: Me; /** Kept for the pages that pass it:
         </p>
       ) : (
         <p className="vo-line vo-muted" data-voice="default">
-          <span>Default voice</span>
+          <span>Writing style</span>
           <span aria-hidden="true">·</span>
           <button type="button" className="mv-link" onClick={() => setEdit(true)} aria-label="Edit your writing voice">
             Edit

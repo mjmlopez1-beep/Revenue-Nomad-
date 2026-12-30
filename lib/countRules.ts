@@ -216,11 +216,11 @@ export function knownPartWords(listed: number, c: Pick<PeopleCount, "known" | "a
 export const knownLine = (k: number) => `${peopleWords(k)} at companies on Merlin`;
 /**
  * A file's own line, its rows and the people from it at companies on Merlin, named apart so the two never read as one
- * count: "11,998 LinkedIn connections, 1,150 at companies on Merlin".
+ * count: "11,998 connections. 1,150 work at companies on Merlin".
  */
 export function fileLine(kind: "linkedin" | "csv", rows: number, atMerlin: number): string {
-  const what = kind === "linkedin" ? (rows === 1 ? "LinkedIn connection" : "LinkedIn connections") : rows === 1 ? "contact in your file" : "contacts in your file";
-  return `${n(rows)} ${what}, ${n(atMerlin)} at companies on Merlin`;
+  const what = kind === "linkedin" ? (rows === 1 ? "connection" : "connections") : rows === 1 ? "contact" : "contacts";
+  return `${n(rows)} ${what}. ${n(atMerlin)} ${atMerlin === 1 ? "works" : "work"} at companies on Merlin`;
 }
 /**
  * "See all" on Warm Paths: every company on the member's warm paths map, warm or not (WarmCount.fitting: their Crystal

@@ -140,14 +140,14 @@ export const trialLeftWords = (left: number) => `${left} left today`;
 /** A short open button where space is tight (Every way in's side panel): "Open free" in the trial, its allowance said apart (planStateWords). */
 export const OPEN_FREE_SHORT = "Open free";
 /**
- * The member's plan, in one line beside the companies they can open (owner beta 2026-12-04): "Trial: 38 opens left today",
- * "Trial: today's 40 opens are used. More open tomorrow.", "Pro: every company is open", or the free plan's price and balance.
+ * What the member's plan opens, in one line beside the companies they can unlock: "You can unlock 38 more companies today."
+ * Empty on Free: the button has the price, and the top bar has the balance.
  */
-export function planStateWords(me: Pick<Me, "credits" | "freeCompany" | "unlocksLeft"> & Partial<Pick<Me, "proOpens" | "openAll">>): string {
+export function planStateWords(me: Partial<Pick<Me, "proOpens" | "openAll">>): string {
   if (me.openAll) return "Pro: every company is open";
-  if (me.proOpens) return me.proOpens.left > 0 ? `Trial: ${me.proOpens.left} ${me.proOpens.left === 1 ? "open" : "opens"} left today` : `Trial: today's ${me.proOpens.of} opens are used. More open tomorrow.`;
-  const bal = `You have ${creditN(Math.max(0, me.credits))}.`;
-  return freeCompanyNow(me) ? `Free plan: 1 company opens free today. ${bal}` : `Free plan: a company opens for ${creditN(COMPANY_PRICE)}. ${bal}`;
+  if (!me.proOpens) return "";
+  const { left, of } = me.proOpens;
+  return left > 0 ? `You can unlock ${left} more ${left === 1 ? "company" : "companies"} today.` : `You've unlocked ${of} companies today. You get ${of} more tomorrow.`;
 }
 
 /* ---------- the price at the action (trust audit, 2026-12-04) ---------- */

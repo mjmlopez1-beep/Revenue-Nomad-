@@ -360,18 +360,14 @@ export function NoteSheet({
         more
         off={
           <span>
-            {plan ? null : <b>Merlin never sends for you.</b>}
-            <span className="mn-promise-more">
-              {" "}
-              {onMerlin
-                ? "Message on Merlin goes to their Merlin inbox when you press it. The mail buttons open a draft in your own mail."
-                : plan ? "Nothing goes out until you press Send in your own mail." : "This opens as a draft in your own mail, and nothing goes out until you press Send there. Merlin never reads your email."}
-            </span>
+            <b>Nothing is sent until you send it.</b>
           </span>
         }
       />
     </p>
   );
+  /** Who the locked email belongs to: the price is said once, on the button that unlocks it. */
+  const lockedTo = to?.name ?? lockedEmailWords(first);
   // Who it goes to and its subject: over the note, or under it from Home's plan, where the note comes first.
   const address = (
     <>
@@ -383,7 +379,7 @@ export function NoteSheet({
           name={to?.name ?? null}
           from={
             to?.email && toAddr.trim().toLowerCase() === to.email.toLowerCase()
-              ? to.from === "your own contacts" ? "from your own contacts" : "a contact you unlocked"
+              ? to.from === "your own contacts" ? "from your own contacts" : "Unlocked"
               : !to?.email && own && toAddr.trim().toLowerCase() === own.email.toLowerCase()
                 ? RECIPIENT_WORDS[own.from]
                 : !to?.email && !plan && buyer?.email === "locked"
@@ -399,16 +395,16 @@ export function NoteSheet({
               <span className="mn-v">
                 {to?.name} <span className="mn-addr">{to?.email ?? ownEmail}</span>
               </span>
-              <span className="mn-from">{to?.email ? (to.from === "your own contacts" ? "from your own contacts" : "a contact you unlocked") : own ? RECIPIENT_WORDS[own.from] : ""}</span>
+              <span className="mn-from">{to?.email ? (to.from === "your own contacts" ? "from your own contacts" : "Unlocked") : own ? RECIPIENT_WORDS[own.from] : ""}</span>
             </>
           ) : (
             <span className="mn-v mn-v-none">
               {buyer?.email === "locked"
                 ? freeEmail
                   ? freeEmailWords(first)
-                  : plan ? lockedEmailWords(first) : `${lockedEmailWords(first)} Or copy the note.`
+                  : lockedTo
                 : ways.locked
-                  ? freeEmail ? freeEmailWords(first) : lockedEmailWords(first)
+                  ? freeEmail ? freeEmailWords(first) : lockedTo
                   : to
                   ? `No email yet for ${first}.`
                   : facts.kind === "roleCold" || m.open
@@ -558,9 +554,8 @@ export function NoteSheet({
         )}
         {(draft.improve ?? []).some((f) => f.key === "seat") && !ownWords && !plan && (
           <p className="mn-improve" data-note-improve>
-            <span>Make this note more personal.</span>{" "}
-            <button type="button" className="mn-kept-reset" data-fix="seat" onClick={() => ui.openAdd({ mine: true })}>
-              {FIX_WORDS.seat}
+                        <button type="button" className="mn-kept-reset" data-fix="seat" onClick={() => ui.openAdd({ mine: true })}>
+              Add a past client to make this more personal
             </button>
           </p>
         )}

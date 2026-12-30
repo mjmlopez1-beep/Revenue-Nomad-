@@ -197,6 +197,10 @@ function NewBadge({ it }: { it: U3Item }) {
   return it.badge ? <span className="m-badge" aria-label={`${fullCount(it.badge)} new`} title={fullCount(it.badge)}>{compactCount(it.badge)}</span> : null;
 }
 
+/** What a number in the menu counts, on hover: the same list its page opens on. */
+const countSays = (key: string, k: number): string =>
+  key === "companies" ? `${fullCount(k)} ${k === 1 ? "company" : "companies"} to go after` : key === "warm" ? `${fullCount(k)} ${k === 1 ? "company" : "companies"} through your connections` : fullCount(k);
+
 function NavLink({ it, onNav, cls }: { it: U3Item; onNav: (n: NavItem2) => void; cls: string }) {
   return (
     <a
@@ -213,7 +217,7 @@ function NavLink({ it, onNav, cls }: { it: U3Item; onNav: (n: NavItem2) => void;
     >
       <Ic n={it.icon} />
       <span className="u3-nl">{it.label}</span>
-      {it.badge ? <NewBadge it={it} /> : it.pill ? <span className="u3-pill">{it.pill}</span> : it.count != null && it.count > 0 ? <span className="m-count" title={fullCount(it.count)}>{compactCount(it.count)}</span> : null}
+      {it.badge ? <NewBadge it={it} /> : it.pill ? <span className="u3-pill">{it.pill}</span> : it.count != null && it.count > 0 ? <span className="m-count" title={countSays(it.key, it.count)}>{compactCount(it.count)}</span> : null}
     </a>
   );
 }

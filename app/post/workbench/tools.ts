@@ -116,7 +116,7 @@ function peopleItems(ctx: ToolCtx): ToolItem[] {
       do: { kind: "connect", source: "google" },
     },
     { id: "src-linkedin", tab: "sources", label: "Your LinkedIn connections file", sub: src.linkedin !== null ? `${fmt(src.linkedin)} connections` : "Not added", cost: src.linkedin !== null ? "On" : "Add", tone: src.linkedin !== null ? "free" : "gate", do: { kind: "connect", source: "linkedin" } },
-    { id: "src-csv", tab: "sources", label: "Import a CSV", sub: src.csv !== null ? `${fmt(src.csv)} contacts` : "Any list with a name and a company", cost: src.csv !== null ? "On" : "Add", tone: src.csv !== null ? "free" : "gate", do: { kind: "connect", source: "csv" } },
+    { id: "src-csv", tab: "sources", label: "Import a CSV", sub: src.csv !== null ? `${fmt(src.csv)} contacts` : "A spreadsheet with names and companies", cost: src.csv !== null ? "On" : "Add", tone: src.csv !== null ? "free" : "gate", do: { kind: "connect", source: "csv" } },
     { id: "src-agent", tab: "sources", label: "Gmail, through your own agent", sub: "Reads your inbox on your side. Saves only who and when", cost: "Agent", tone: "gate", do: { kind: "agent" } },
     ...(ctx.icp ? [{ id: "src-icp", tab: "sources" as const, label: "People at your ideal client", sub: "The companies you said you sell to", cost: "Free", tone: "free" as const, do: { kind: "scope" as const, scope: "ideal" as const } }] : []),
     { id: "src-co", tab: "sources", label: "These companies", sub: "One row a company", cost: "Free", tone: "free", do: { kind: "type", type: "companies" } },

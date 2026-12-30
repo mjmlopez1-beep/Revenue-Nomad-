@@ -200,7 +200,7 @@ function Open({ rows, intros }: { rows: DealRow[]; intros: ReactNode }) {
       <div>
         <Table
           label="Open deals"
-          cols={["Company", "Stage", "Next step", "A month"]}
+          cols={["Company", "Stage", "Next step", "Per month"]}
           foot={
             shown.length < list.length ? (
               <button type="button" className="bi-more" onClick={() => setN(n + 50)}>
@@ -324,7 +324,7 @@ function DealSide({ v, price }: { v: DealRow; price: () => void }) {
         ))}
       </dl>
       <button type="button" className="bi-lk bi-else" onClick={see}>
-        See the whole deal
+        Open deal
       </button>
       {open && (
         <div className="bi-ended">

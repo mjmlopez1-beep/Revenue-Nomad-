@@ -433,10 +433,10 @@ function Detail({ k, row, data, onNotif, flash, pick, onStop, onDone }: { k: Con
           <span>
             {k === "linkedin"
               ? `Your own copy of your connections, a file LinkedIn gives you. It has each person's name and profile link, and Merlin matches them to the people on Merlin by both. It never asks for your LinkedIn sign-in. ${onlyYou()}`
-              : "Any list with a name and a company. You match the columns and see a preview before anything is saved. Only the columns you pick reach Merlin."}
+              : "A spreadsheet with names and companies. You match the columns and see a preview before anything is saved. Only the columns you pick reach Merlin."}
           </span>
           {k === "linkedin" ? (
-            <LinkedInAct paths={data.paths} autoPick={pick} onStop={pick ? onStop : undefined} onAdded={(li) => (onDone?.(), toast(li ? linkedInInWords(li) : `Your LinkedIn file is in. ${onlyYou("it")}`), void loadKnown(true))} />
+            <LinkedInAct paths={data.paths} autoPick={pick} onStop={pick ? onStop : undefined} onAdded={(li) => (onDone?.(), toast(li ? linkedInInWords(li) : "Your LinkedIn file is added."), void loadKnown(true))} />
           ) : (
             <CsvAct paths={data.paths} wide={!c.phone} autoPick={pick} onStop={pick ? onStop : undefined} onAdded={() => (onDone?.(), toast(`Your contacts are in. ${onlyYou()}`), void loadKnown(true))} />
           )}

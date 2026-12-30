@@ -421,7 +421,7 @@ function Ui3Warm1() {
     ) : pastRoutes.length && !rows.length && !id ? (
       "Connect your network to see who can introduce you."
     ) : (
-      "Connect your network, and Merlin shows who can get you in the room."
+      "Connect your network, and see who can introduce you."
     )
   ) : direct ? (
     cold ? (
@@ -576,7 +576,7 @@ function Ui3Warm1() {
             ) : (
               <section className="m-panel">
                 <div className="empty">
-                  <b>No warm path to {name} yet.</b>
+                  <b>No intro to {name} yet.</b>
                   <span className="m-sub">Pick another company, or see them all.</span>
                 </div>
               </section>
@@ -888,7 +888,7 @@ export function LockedWays({ ids, n, lime = true, brief }: { ids: string[]; n: n
   const picked = short ? priced.filter((i) => (pick ?? first()).includes(i.c.id)).slice(0, limit) : priced;
   const take = short ? cos.filter((i) => i.c.empty || picked.includes(i)) : cos;
   const cost = free ? 0 : Math.max(0, (picked.length - freeOne) * COMPANY_PRICE);
-  const label = take.length === 1 ? (cost === 0 ? "Open it free" : `Open it · ${cost} credits`) : cost === 0 ? `Open ${short ? "" : "all "}${take.length} free` : short ? `Open ${take.length} · ${cost} credits` : `Open all ${take.length} · ${cost} credits`;
+  const label = take.length === 1 ? (cost === 0 ? "Unlock free" : `Unlock · ${cost} credits`) : cost === 0 ? `Unlock ${short ? "" : "all "}${take.length} free` : short ? `Unlock ${take.length} · ${cost} credits` : `Unlock all ${take.length} · ${cost} credits`;
   const toggle = (id: string, on: boolean) =>
     setPick((x) => {
       const cur = x ?? first();
@@ -956,10 +956,12 @@ export function LockedWays({ ids, n, lime = true, brief }: { ids: string[]; n: n
           <Ic n="down" />
         </button>
       ) : null}
-      {/* The member's plan, beside what opening them takes: "Trial: 38 opens left today". */}
-      <span className="wp-plan3" data-plan-state>
-        {planStateWords(me)}
-      </span>
+      {/* The member's plan, beside what opening them takes: "You can unlock 38 more companies today.". */}
+      {planStateWords(me) ? (
+        <span className="wp-plan3" data-plan-state>
+          {planStateWords(me)}
+        </span>
+      ) : null}
       {take.length ? (
         <button type="button" className={`m-btn ${lime ? "m-btn-primary" : "m-btn-secondary"} m-btn-sm`} disabled={busy} aria-busy={busy || undefined} onClick={() => void go()}>
           <Ic n="building" />

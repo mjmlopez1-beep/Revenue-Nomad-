@@ -422,7 +422,7 @@ export function todayCards(entries: readonly PipelineRec[], x: Ctx): TodayCard[]
 /** How many cards Today shows before "See all". */
 export const TODAY_SHOWS = 3;
 export const todayHead = (n: number): string => (n ? `${count(n, "thing")} to do today.` : "Nothing to do today.");
-/** What comes next when nothing is due: "Next: Kestrel Bio, Monday." Null when nothing is planned. */
+/** What comes next when nothing is due: "Next: Kestrel Bio on Monday." Null when nothing is planned. */
 export function nextUp(entries: readonly PipelineRec[], x: Ctx): string | null {
   const days = entries.flatMap((r) => {
     const call = isOpen(r.stage) ? callOf(r, x.today, x.min) : null;
@@ -431,7 +431,7 @@ export function nextUp(entries: readonly PipelineRec[], x: Ctx): string | null {
   });
   if (!days.length) return null;
   const { day, r } = days.reduce((a, b) => (b.day < a.day ? b : a));
-  return `Next: ${r.name ?? "a locked company"}, ${dayNear(day, x.today)}.`;
+  return `Next: ${r.name ?? "a locked company"} ${/^(today|tomorrow)$/i.test(dayNear(day, x.today)) ? "" : "on "}${dayNear(day, x.today)}.`;
 }
 
 /* ---------- the board ---------- */

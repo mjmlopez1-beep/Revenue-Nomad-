@@ -616,7 +616,7 @@ async function freeNodes(cx: Cx, S: G.GNode[], waiting: boolean, again?: Set<str
         }
         const r = k === "pipe" ? await stepPipe(m, run.event.company!) : await stepWay(now.seed, now.s, m, ev.companyId, cx.nowMs);
         // The saved name inside members' workflows (conditions.ts): it never changes with the words on the page.
-        if (k === "way") run.item["Ways in"] = "people" in r ? r.people : 0;
+        if (k === "way") run.item["Ways in"] = "people" in r ? Number(r.people) : 0;
         put(cx, n, r.ok ? "done" : "skipped", r.note, 0, k === "way" ? { output: { "Ways in": run.item["Ways in"] } } : {});
         continue;
       }

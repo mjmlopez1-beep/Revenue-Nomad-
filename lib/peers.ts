@@ -2110,13 +2110,13 @@ export async function homeNetwork(token: string | null, o: { cos: { id: string; 
       const mine = p.seats;
       const card = (rank: number, head: string, sub: string | null) => [{ rank, fit: (p.fits ? 2 : 0) + (complements(myFn, fn) ? 1 : 0), card: { id: p.pub, name, first, title: x.titleOf(p.id) || p.title || (fn ? `Fractional ${fn}` : "Fractional"), head, sub, ...(askOf(s.grow, me.id, p.id) ? { asked: true as const } : {}) } }];
       const at = mine.filter((st) => want.has(st.co)).sort((a, b) => Number(b.now) - Number(a.now) || Number(want.get(b.co)) - Number(want.get(a.co)))[0];
-      if (at) return card(at.now ? 0 : 1, at.now ? `${first} works with ${at.name} now.` : `${first} worked at ${at.name}.`, want.get(at.co) ? `${at.name} is one of your targets.` : "You have no warm path there yet.");
+      if (at) return card(at.now ? 0 : 1, at.now ? `${first} works with ${at.name} now.` : `${first} worked at ${at.name}.`, want.get(at.co) ? `${at.name} is one of your targets.` : "You have no intro there yet.");
       const both = mine.find((st) => knownAt.has(st.co));
       if (both) {
         const mate = firstOf(x.nameOf(knownAt.get(both.co)!));
         return card(2, `${first} and ${mate} both worked at ${both.name}.`, `You know ${mate}.`);
       }
-      if (p.fits && myFn && fn && complements(myFn, fn)) return card(3, `${first} serves the same buyers as you.`, `${first} covers ${fn}. You cover ${myFn}.`);
+      if (p.fits && myFn && fn && complements(myFn, fn)) return card(3, `${first} works with the same kind of companies you do.`, `${first} does ${fn}. You do ${myFn}.`);
       if (p.leads && complements(myFn, fn)) return card(4, `${first} is open to referrals.`, p.line ? `Works with ${p.line}.` : null);
       return [];
     })

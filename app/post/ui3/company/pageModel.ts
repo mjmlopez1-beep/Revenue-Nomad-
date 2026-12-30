@@ -205,7 +205,7 @@ export function peopleRows(x: PeopleIn): PageRow[] {
         ? "Opens with the company"
         : "Name and title: 1 credit opens both"
       : p === x.decides
-        ? `${title ? `${title}, ` : ""}decides on this hire`
+        ? `${title ? `${title}, ` : ""}decision maker`
         : p.k
           ? [title, p.k.why || "you know them"].filter(Boolean).join(", ")
           : (title ?? "On file");
@@ -269,11 +269,11 @@ export function peopleRows(x: PeopleIn): PageRow[] {
   for (const p of x.all) if (!out.some((r) => r.x === p) && !(p.name && by.has(nameKey(p.name)))) put(personOf(p));
   return out;
 }
-/** "4 people to know at Northwind Labs." */
+/** "4 people at Northwind Labs." */
 export const peopleHead = (n: number, name: string | null, hidden: boolean): string => {
   const at = name ?? "this company";
   if (!n) return `Nobody is on file at ${at} yet.`;
-  return hidden ? `${n} ${n === 1 ? "person opens" : "people open"} with the company.` : `${n} ${n === 1 ? "person" : "people"} to know at ${at}.`;
+  return hidden ? `${n} ${n === 1 ? "person opens" : "people open"} with the company.` : `${n} ${n === 1 ? "person" : "people"} at ${at}.`;
 };
 
 /* ---------- facts ---------- */

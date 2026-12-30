@@ -278,7 +278,7 @@ export function stepPayoff(x: FwIn, key: FwStepKey, rows?: readonly FwRow[]): st
     }
     case "invite": {
       const cold = fit.filter((c) => !(x.know.get(c.id) ?? 0) && !x.peers.has(c.id)).length;
-      return say(cold, `matching ${cold === 1 ? "company has" : "companies have"} no warm path yet.`);
+      return say(cold, `matching ${cold === 1 ? "company has" : "companies have"} no intro yet.`);
     }
   }
 }

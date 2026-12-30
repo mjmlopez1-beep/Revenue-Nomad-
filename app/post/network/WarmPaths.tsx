@@ -266,7 +266,7 @@ export function WarmBody({ v, reload, phone, isHidden }: { v: WarmView; reload: 
         </span>
         <span className="wp-grow" />
         {/* The member's plan, where they open companies (owner beta 2026-12-04): "Trial: 38 opens left today". */}
-        {rows.some((r) => r.locked) && (
+        {rows.some((r) => r.locked) && !!planStateWords(c.me) && (
           <span className="wp-plan wp-plan-bar" data-plan-state>
             {planStateWords(c.me)}
           </span>
@@ -955,9 +955,11 @@ function Aside({ r, noteOpen, setNote, onSources }: { r: WarmRow; noteOpen: bool
             {ui.me.proOpens ? "Opening it is free in your trial." : ui.me.openAll ? "" : "Nothing is spent until you tap to open it."}
           </span>
           {/* The member's plan, beside the button (owner beta 2026-12-04): "Trial: 38 opens left today". */}
-          <span className="wp-plan" data-plan-state>
-            {planStateWords(ui.me)}
-          </span>
+          {planStateWords(ui.me) ? (
+            <span className="wp-plan" data-plan-state>
+              {planStateWords(ui.me)}
+            </span>
+          ) : null}
           <UnlockCompany id={r.id} rate={false} roles={r.hiringNow} short />
         </div>
       ) : r.best === null ? (
@@ -1083,7 +1085,7 @@ function Aside({ r, noteOpen, setNote, onSources }: { r: WarmRow; noteOpen: bool
                       Mark as sent
                     </button>
                   </span>
-                  <SendPromise small off={<span className="wp-sub">Merlin never sends for you. Mark it sent when it goes, and Merlin reminds you to follow up.</span>} />
+                  <SendPromise small off={<span className="wp-sub">Nothing is sent until you send it.</span>} />
                 </div>
               )}
             </>

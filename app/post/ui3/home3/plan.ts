@@ -58,7 +58,7 @@ export const sayRole = (line: string): string => line.replace(/\b(an?|their|its|
 
 /** How new the news is, from the day's own words (lib/company/record.ts signalWords). Null: nothing to say of it. */
 export function ageLine(signal: string): string | null {
-  if (signal === "Signal this week") return "New this week.";
+  if (signal === "New this week") return "New this week.";
   const ago = /^Signal (\d+ (?:days|months) ago)$/.exec(signal)?.[1];
   if (ago) return `The news is from ${ago}.`;
   const month = /^Signal in (\w+)$/.exec(signal)?.[1];

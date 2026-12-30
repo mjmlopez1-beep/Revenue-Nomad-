@@ -303,7 +303,7 @@ const PAGE_TITLE: Record<Page, string> = {
   network: "Your network",
   pipeline: "Your pipeline",
   proposals: "Proposals",
-  getin: "Where you can get in",
+  getin: "Your connections",
   evidence: "Evidence Bank",
   find: "Find",
   warm: "Warm paths",
@@ -1315,6 +1315,9 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
       else toast(r.message, !calmRefusal(r.message));
       return false;
     }
+    // "You unlocked Tom's email for 3 credits.", once their name shows. One line: nothing is added to it.
+    const whose = t.entity === "contact" && isContactDetail(t.field) ? firstNameOf(t.id) : null;
+    if (whose) r.message = r.message.replace(/^Unlocked a person's/, `You unlocked ${whose}'s`);
     // A plain unlock speaks through the cell. One that bought more (the company, the role, the posting and the rate) or cost nothing says so.
     const plain = /^Unlocked [^,]+ for \d+ credits?\.$/.test(r.message) && !/ and /.test(r.message);
     // A member's first unlock is a moment: its toast carries the open lock (Fractions, quiet on a dark surface).
@@ -1322,7 +1325,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     // Credits spent: the toast always comes, with Undo. Day 1's card (quiet) says it in place: "1 credit used · 35 → 34".
     if (opts?.quiet || freeEmail) {
       /* the caller shows it: a free email takes its place on the note's To line, which a message would cover */
-    } else if (r.undo) spent(firstUnlock ? `${r.message} It stays unlocked for you.` : r.message, r);
+    } else if (r.undo) spent(firstUnlock && !whose ? `${r.message} It stays unlocked for you.` : r.message, r);
     else if (t.field === "identity" || (/^Unlocked/.test(r.message) && !plain)) toast(r.message, false, first);
     else if (firstUnlock) toast("Unlocked, and it stays unlocked for you. Add a fact you know and you earn the credit back.", false, first);
     cellFlags.set((f) => (f.pulse === k ? { pulse: null } : {}));

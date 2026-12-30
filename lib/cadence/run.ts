@@ -168,7 +168,7 @@ export async function makeCrystal(seed: Seed, s: State, m: Member, base: string,
     if (!w || w.kind === "locked" || w.kind === "find") return null;
     const who = w.nodes.map((n) => normName(n.label));
     const saved = who.some((n) => names.saved.has(n));
-    if (who.some((n) => names.rest.has(n)) || (saved && !may)) return w.kind === "know" ? "You know someone who decides there." : "Someone you know can introduce you.";
+    if (who.some((n) => names.rest.has(n)) || (saved && !may)) return w.kind === "know" ? "You know the decision maker." : "Someone you know can introduce you.";
     return w.head;
   };
   // Made without their Google, and Home showed them another free move today already: that one stays theirs, this one is locked.
@@ -183,7 +183,7 @@ export async function makeCrystal(seed: Seed, s: State, m: Member, base: string,
     return {
       head: p.co.name || !name ? p.head : f.head,
       line: wayLine(ways.get(p.co.id)?.wayIn) ?? (p.facts || (p.co.locked ? f.facts : "") || p.signal),
-      button: canOpen(p) ? "Open it free" : name ? "See the company" : "Unlock this company",
+      button: canOpen(p) ? "Unlock free" : name ? "See the company" : "Unlock this company",
       url: link(`/?c=${encodeURIComponent(p.co.id)}`),
       named: !!name,
     };

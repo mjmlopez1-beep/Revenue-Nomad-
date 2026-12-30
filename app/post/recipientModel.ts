@@ -28,7 +28,7 @@ export const RECIPIENT_WORDS: Record<RecipientFrom, string> = {
   given: "on file for you",
   yours: "from your own contacts",
   added: "an email you added",
-  unlocked: "a contact you unlocked",
+  unlocked: "Unlocked",
   clay: "found with your Clay, private to you until you add it",
 };
 

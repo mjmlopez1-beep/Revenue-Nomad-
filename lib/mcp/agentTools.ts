@@ -63,7 +63,7 @@ const T = (group: AgentGroup, key: string, name: string, d: string, did: string,
 /** Every tool the connector has, in the order the page lists them. */
 export const AGENT_TOOLS: AgentTool[] = [
   T("read", "find_clients", "Find your next clients", "Who is hiring in your function, and who hired fractionals but not yours yet, with why each fits", "Found clients for you", { land: "companies" }),
-  T("read", "prep_meeting", "Prep a call", "One brief: facts, seats, people, ways in, your proposals and pipeline, a rate band and questions", "Prepped a call", { land: "companies" }),
+  T("read", "prep_meeting", "Prep a call", "One brief: facts, past roles, people, who you know there, your proposals and pipeline, a rate band and questions", "Prepped a call", { land: "companies" }),
   T("read", "draft_outreach", "Draft outreach", "A note in your voice, with a Gmail link only when you can see their email. It never sends", "Drafted outreach for you to send", { land: "companies" }),
   T("read", "weekly_changes", "This week's changes", "What changed in 7 days at companies you follow and in your saved searches", "Read this week's changes", { land: "today" }),
   T("read", "search_companies", "Search companies", "Companies that hire fractionals, by function, industry, size and fit", "Searched companies", { land: "companies" }),
@@ -71,7 +71,7 @@ export const AGENT_TOOLS: AgentTool[] = [
   T("read", "get_company", "Read a company", "Its seats, open roles and people, as far as you can see them", "Read a company", { land: "companies" }),
   T("read", "list_open_roles", "List open roles", "Fractional roles open now, and what is new this week", "Listed open roles", { land: "hiring" }),
   T("read", "rate_benchmarks", "Rate benchmarks", "What a seat pays, by function and company size", "Read rate benchmarks", { land: "rates" }),
-  T("read", "ways_in", "Your ways in", "The best path into one company, and why", "Read your ways into a company", { land: "warm", needs: "paths" }),
+  T("read", "ways_in", "Who you know", "Who can introduce you at one company, and why", "Read who you know at a company", { land: "warm", needs: "paths" }),
   T("read", "todays_moves", "Your moves today", "Each move, why now, and the facts a note may use", "Read your moves today", { land: "today" }),
   T("read", "my_pipeline", "Your pipeline", "Your deals, their stage and the follow-ups due", "Read your pipeline", { land: "pipeline" }),
   T("read", "my_saved_searches", "Your saved searches", "What each one looks for, and how many roles match now", "Read your saved searches", { land: "alerts" }),
@@ -89,7 +89,7 @@ export const AGENT_TOOLS: AgentTool[] = [
   T("read", "match_evidence", "Match your evidence", "Your closest cases for one company, in words", "Matched your evidence to a company", { cost: "close", land: "evidence" }),
   T("read", "case_study_steps", "Steps for a case study", "What a case study needs from your past client work", "Read the steps for a case study", { cost: "close", land: "evidence", needs: "cases" }),
 
-  T("add", "add_my_seat", "Add your seat", "A seat you held. It becomes a way in and a draft case study", "Added your seat", { cost: "earn", land: "seats" }),
+  T("add", "add_my_seat", "Add your seat", "A past role. It shows who you know there and starts a case study", "Added your seat", { cost: "earn", land: "seats" }),
   T("add", "add_company_fact", "Add a company fact", "A fact Merlin does not have yet", "Added a company fact", { cost: "earn", land: "companies" }),
   T("add", "add_person", "Add a person", "Someone at a company, with their title", "Added a person", { cost: "earnPerson", land: "companies" }),
   T("add", "save_my_network", "Save your network", "Company, name, title, how many emails and when. Never email text", "Saved your network", { land: "warm", needs: "network" }),

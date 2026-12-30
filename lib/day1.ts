@@ -250,10 +250,10 @@ export const networkHead = (n: number) => `${n.toLocaleString("en-US")} ${n === 
 export const membersHead = (n: number) => `${n.toLocaleString("en-US")} ${n === 1 ? "fractional you know is" : "fractionals you know are"} on Merlin.`;
 /** Its green tag: the credit rule, once, until it is paid. */
 export const INVITE_BONUS_TAG = `Invite ${INVITE_BONUS_MIN} or more, earn ${INVITE_BONUS} credits`;
-/** "20 of 23 ticked". */
-export const tickedWords = (picked: number, of: number) => `${picked.toLocaleString("en-US")} of ${of.toLocaleString("en-US")} ticked`;
+/** "20 of 23 selected". */
+export const tickedWords = (picked: number, of: number) => `${picked.toLocaleString("en-US")} of ${of.toLocaleString("en-US")} selected`;
 /** Its button: "Invite 20 fractionals". */
-export const inviteManyButton = (n: number) => (n > 0 ? `Invite ${n.toLocaleString("en-US")} ${n === 1 ? "fractional" : "fractionals"}` : "Tick who to invite");
+export const inviteManyButton = (n: number) => (n > 0 ? `Invite ${n.toLocaleString("en-US")} ${n === 1 ? "fractional" : "fractionals"}` : "Select who to invite");
 /** After the send, with the bonus: "You have 35 credits now." */
 export const creditsNowWords = (n: number) => `You have ${n.toLocaleString("en-US")} ${n === 1 ? "credit" : "credits"} now.`;
 /** How many rows the invite screen shows before "Show all". */
