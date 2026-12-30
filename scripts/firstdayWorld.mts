@@ -27,6 +27,7 @@ export function writeFirstday(dir: string, edit?: (s: any, seed: any) => void): 
 /** The names of the pictures, all made up. Each stands for one of the world's own, so the rules under them are the same. */
 const NAMES: [string, string][] = [
   ["Northwind Labs", "Birchwell Software"], ["northwindlabs.example", "birchwellsoftware.example"], ["Brightline Health", "Coppervale Health"], ["Cobalt Robotics", "Kestrel Bio"], ["Fernhill Data", "Dunmere Freight"], ["Mapleton Cloud", "Larkfield Energy"],
+  ["Halcyon Freight", "Alderbrook Labs"], ["Ashgrove Works", "Norwood Dental"], ["Tidewater Apps", "Millbrook AI"], ["Ana Reyesmade", "Renee Oduya"], ["Sana Khoury", "Dana Oduya"],
   ["Tom Marshmade", "Dana Whitfield"], ["Ivo Brandmade", "Marcus Bell"], ["Avery Loopmade", "Vera Tran"], ["Robin Loopmade", "Vera Tran"], ["Jordan Loopmade", "Vera Tran"],
 ];
 /**

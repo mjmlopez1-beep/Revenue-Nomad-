@@ -84,10 +84,14 @@ for (const w of WIDTHS) {
     page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
     await page.goto(base, { waitUntil: "domcontentloaded" });
     const shot = async (n: string, full = true) => {
+      // The app scrolls inside its own frame: a taller window shows all of it.
+      const tall = full && (await page.locator("[data-first-home]").count()) > 0;
+      if (tall) await page.setViewportSize({ width: w, height: w < 800 ? 3300 : 1240 });
       await page.waitForTimeout(350);
       const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       check(`${w} ${n}: nothing runs off the side`, wide <= 0, wide);
       if (SHOT) await page.screenshot({ path: path.join(SHOT, `${n}-${w}.png`), fullPage: full });
+      if (tall) await page.setViewportSize({ width: w, height: w < 800 ? 844 : 900 });
     };
     return { ctx, page, errors, shot };
   };
@@ -162,7 +166,7 @@ for (const w of WIDTHS) {
       const subject = await page.locator("[data-first-note] b").first().innerText();
       await page.locator("[data-first-use]").dblclick();
       await page.locator("[data-first-used]").waitFor();
-      const pipe = await fetch(`${base}/api/pipeline`, { headers: { cookie: `rn_table=${TOK.NEW}` } }).then((r) => r.json());
+      const pipe = await api("NEW", "?pipeline=1");
       check("the note used: in the pipeline once, and the page says so", (pipe.pipeline ?? pipe).entries?.length === 1 && /^\S+ \S+ is in your pipeline\.$/.test(await page.locator("#fh-lead").innerText()), pipe);
       await shot("7-used-note");
       await page.locator("[data-first-write]").click();
@@ -183,7 +187,7 @@ for (const w of WIDTHS) {
     }
     console.log(`\n${w}: Free, by keyboard`);
     {
-      await setUp("FREE", "Harborline Data");
+      await setUp("FREE", "Juniper Field");
       const { ctx, page, errors, shot } = await open("FREE");
       await step(page, "pick");
       await page.locator("[data-first-unlock]").focus();
