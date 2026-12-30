@@ -90,40 +90,41 @@ function touchedElsewhere(s: State, memberId: string, ids: Set<string>): boolean
 
 /** The internal ids of the companies only this member added, by the rules above. Read only. */
 export function orphanCompanies(s: State, seed: Seed, memberId: string): string[] {
-  const seedCos = new Set(seed.companies.map((c) => c.id));
-  const seedEngs = new Set(seed.engagements.map((e) => e.id));
-  const seedPeople = new Set((seed.contacts ?? []).map((c) => c.id));
-  const seedAt = new Set<string>([...seed.engagements.map((e) => e.companyId), ...(seed.contacts ?? []).map((c) => c.companyId ?? "")]);
-  const out: string[] = [];
-  for (const c of s.companies) {
-    if (c.by !== memberId || seedCos.has(c.id) || seedAt.has(c.id)) continue;
-    const { engagements, contacts } = entitiesOf(s, c.id);
-    const eSet = new Set(engagements);
-    const cSet = new Set(contacts);
-    if (s.engagements.some((e) => eSet.has(e.id) && (e.by !== memberId || seedEngs.has(e.id)))) continue;
-    if (s.contacts.some((p) => cSet.has(p.id) && (p.by !== memberId || seedPeople.has(p.id)))) continue;
-    // A person on one of these seats whose record names another company still counts against.
-    if (s.contacts.some((p) => p.engagementId && eSet.has(p.engagementId) && p.companyId && p.companyId !== c.id)) continue;
-    const ids = new Set([c.id, ...engagements, ...contacts]);
-    const others = (list: unknown) => Array.isArray(list) && list.some((x) => x !== memberId);
-    let ok = true;
-    for (const [k, v] of Object.entries(s.values)) {
-      if (!ids.has(entityOf(k))) continue;
-      if ((v.by !== memberId && !SITE_BY.has(v.by)) || (v.reportedBy && v.reportedBy !== memberId) || others(v.reporters) || others(v.kept) || (v.prev && v.prev.by !== memberId)) {
-        ok = false;
-        break;
-      }
-    }
-    if (!ok) continue;
-    for (const part of [s.unlocks, s.verifications] as Record<string, string[]>[]) {
-      for (const [k, list] of Object.entries(part ?? {})) if (ids.has(entityOf(k)) && others(list)) ok = false;
-    }
-    for (const [k, rec] of Object.entries(s.confirms ?? {})) if (ids.has(entityOf(k)) && others(rec.win)) ok = false;
-    if (!ok || touchedElsewhere(s, memberId, ids)) continue;
-    out.push(c.id);
-  }
-  return out;
+  const marks = seedIds(seed);
+  return s.companies.filter((c) => c.by === memberId && onlyTheirs(s, seed, memberId, c.id, new Set([memberId]), marks)).map((c) => c.id);
 }
+
+/** The seed's own ids, read once for a list of companies. */
+const seedIds = (seed: Seed) => ({
+  cos: new Set(seed.companies.map((c) => c.id)),
+  engs: new Set(seed.engagements.map((e) => e.id)),
+  people: new Set((seed.contacts ?? []).map((c) => c.id)),
+  at: new Set<string>([...seed.engagements.map((e) => e.companyId), ...(seed.contacts ?? []).map((c) => c.companyId ?? "")]),
+});
+/** Whether nothing about this company came from, or belongs to, anyone but the member. `by`: whose rows and facts count as theirs. */
+export function onlyTheirs(s: State, seed: Seed, memberId: string, id: string, by: ReadonlySet<string>, marks = seedIds(seed)): boolean {
+  if (marks.cos.has(id) || marks.at.has(id)) return false;
+  const { engagements, contacts } = entitiesOf(s, id);
+  const eSet = new Set(engagements);
+  const cSet = new Set(contacts);
+  if (s.engagements.some((e) => eSet.has(e.id) && (!by.has(e.by) || marks.engs.has(e.id)))) return false;
+  if (s.contacts.some((p) => cSet.has(p.id) && (!by.has(p.by) || marks.people.has(p.id)))) return false;
+  // A person on one of these seats whose record names another company still counts against.
+  if (s.contacts.some((p) => p.engagementId && eSet.has(p.engagementId) && p.companyId && p.companyId !== id)) return false;
+  const ids = new Set([id, ...engagements, ...contacts]);
+  const others = (list: unknown) => Array.isArray(list) && list.some((x) => x !== memberId);
+  for (const [k, v] of Object.entries(s.values)) {
+    if (!ids.has(entityOf(k))) continue;
+    if ((!by.has(v.by) && !SITE_BY.has(v.by)) || (v.reportedBy && v.reportedBy !== memberId) || others(v.reporters) || others(v.kept) || (v.prev && !by.has(v.prev.by))) return false;
+  }
+  for (const part of [s.unlocks, s.verifications] as Record<string, string[]>[]) {
+    for (const [k, list] of Object.entries(part ?? {})) if (ids.has(entityOf(k)) && others(list)) return false;
+  }
+  for (const [k, rec] of Object.entries(s.confirms ?? {})) if (ids.has(entityOf(k)) && others(rec.win)) return false;
+  return !touchedElsewhere(s, memberId, ids);
+}
+/** Whether any of these parts names one of the ids. */
+export const mentionsAny = (parts: readonly unknown[], ids: Set<string>): boolean => parts.some((x) => mentions(x, ids));
 
 /**
  * Take these companies off Merlin (ids from orphanCompanies on the same state): the records, their facts and what

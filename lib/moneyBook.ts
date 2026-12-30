@@ -770,7 +770,10 @@ function applied(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): MoneyDone {
       const site = op.site === undefined ? (v.site ?? c.site) : v.site;
       // Another name or website is another company: its page on Merlin is no longer this client's.
       const still = c.name === LOCKED || (sameName(v.name) === sameName(c.name) && !(site && c.site && site !== c.site));
-      return yes(put({ ...rest, name: v.name, ...(site ? { site } : {}), ...(company && still ? { company } : {}) }), SAY.saved(), c.id);
+      const page = op.company ?? (still ? company : undefined);
+      const there = page && page !== c.company ? source.clients.find((x) => x !== c && x.company === page) : undefined;
+      if (there) return no(NO.other(there.name), "name");
+      return yes(put({ ...rest, name: v.name, ...(site ? { site } : {}), ...(page ? { company: page } : {}) }), op.name !== undefined && sameName(v.name) !== sameName(c.name) ? SAY.company(c.name, v.name) : SAY.saved(), c.id);
     }
 
     case "removeClient": {

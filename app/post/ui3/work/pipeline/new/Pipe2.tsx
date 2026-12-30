@@ -41,7 +41,7 @@ import { SheetHost } from "./Sheets";
 import { Deals } from "../bi/Deals";
 import { useFirstVisit } from "../bi/first";
 import { setupUnseen } from "../../money/bi/aimStore";
-import { nowAt, onHalf, takeHalf, askHalf } from "./tabAt";
+import { nowAt, onHalf, takeClient, takeHalf, askHalf } from "./tabAt";
 import { cameBack } from "../../../../gdrive/store";
 import "./pipe2.css";
 import "../bi/bi.css";
@@ -198,10 +198,11 @@ export function Pipe2({ view }: { view: PipelineView }) {
   // A deal already in play is what the member came for: Pipeline opens on it, and "Set up" waits on Deals.
   const waits = useFirstVisit(bi && money, () => !deals.some((r) => isOpen(r.stage)) && !stack.length && !sheet && !side && !over && !moneyAt && !files.current && !peekDealFocus() && setup());
   useEffect(() => {
-    if (!bi) return;
     const look = () => {
       const k = takeHalf();
       if (k) shut(), setQ(""), setTab(k === "money" && money ? "money" : "today");
+      const client = takeClient();
+      if (client && money) setMoneyAt({ client });
     };
     look();
     return onHalf(look);
