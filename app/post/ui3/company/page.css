@@ -32,7 +32,7 @@
 .u3p .cop-all[aria-expanded="true"] svg { transform: rotate(180deg); }
 .u3p .cop-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 /* Here from Free's Slack post: credits and Pro side by side, each on one line. */
-@media (min-width: 760px) { .u3p .cop-acts .lkp { min-width: 520px; } }
+@media (min-width: 760px) { .u3p .cop-acts .lkp { min-width: 560px; } .u3p .cop-acts .lkp .lkp-btn { padding-inline: 12px; } }
 /* What is left of today's opens, on its own line under the button. */
 .u3p .cop-acts .cop-left { flex: 0 0 100%; color: var(--m-muted); font-size: var(--m-fs-14); }
 .u3p .cop-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding-top: 4px; }
