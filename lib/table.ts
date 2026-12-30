@@ -17569,27 +17569,17 @@ export async function partnersView(token: string | null): Promise<PartnersView |
  * that conflicts), and not already open to the viewer (they paid, or it is their seat). Keyed by
  * the seat's public id.
  */
+const PARTNER_KEYS = ["industries", "employees", "revenue", "countries", ...SELLS_KEYS] as const;
 function partnerTitles(g: Graph, s: State, tracks: Tracks, idx: MemberIndex, me: Member, fn: string | null, icp: Icp | null): Record<string, string> {
   const out: Record<string, string> = {};
   if (!icp || !(icp.industries.length || icp.employees.length || icp.revenue.length || icp.countries.length || SELLS_KEYS.some((k) => icp[k]?.length))) return out;
-  // The table's own test (icpTest in app/post/model.ts) on what is on file, kept loose: only a known part that conflicts rules a company out.
-  const lower = (v: string) => v.trim().toLowerCase();
-  const country = (v: string) => {
-    const k = lower(v).replace(/\./g, "");
-    return k === "us" || k === "usa" || k === "united states of america" ? "united states" : k === "uk" ? "united kingdom" : k;
-  };
-  const conflicts = (want: string[], have: string | null, key: (v: string) => string) => !!want.length && !!have && !want.some((w) => key(w) === key(have));
+  // The one rule (lib/idealClient.ts criterion) on what is on file, kept loose: only a known part that conflicts rules a company out.
   const fitsAt = new Map<string, boolean>();
   const fits = (c: Node) => {
     let ok = fitsAt.get(c.id);
     if (ok === undefined) {
-      ok =
-        !conflicts(icp.industries, live(c, s, "industry"), lower) &&
-        !conflicts(icp.employees, live(c, s, "employees"), (v) => v) &&
-        !conflicts(icp.revenue, live(c, s, "revenue"), (v) => v) &&
-        !conflicts(icp.countries, geoOf(c, s).country, country) &&
-        // A known business model or sales motion the ideal client doesn't want rules it out too; one not on file never does.
-        !SELLS_KEYS.some((k) => criterion(k, icp[k] ?? [], fitFactsOf(c, s)[k]) === false);
+      const facts = fitFactsOf(c, s);
+      ok = !PARTNER_KEYS.some((k) => criterion(k, icp[k] ?? [], facts[k]) === false);
       fitsAt.set(c.id, ok);
     }
     return ok;

@@ -11,7 +11,7 @@ import { fitParts, icpIsBlank, nearIcp, type FitFacts } from "@/lib/idealClient"
 import {
   BUSINESS_MODELS, ENGAGEMENT_TYPES, FRACTIONAL_TYPES, FUNCTIONS, HIRE_REASONS, PRICING_MODELS, RELATIONSHIPS, RN_DEAL_SIZES, RN_EMPLOYEES, RN_INDUSTRIES,
   RN_MOTIONS, RN_REVENUE, RN_SALES_CYCLES, OWNERSHIP_TYPES, SOURCE_LABEL, type Entity,
-  REFERRAL_BONUS, INDUSTRY_GROUPS, industryWords, fieldDef, picksOf, PERSON_BUNDLE, PERSON_DETAILS, SEAT_BUNDLE, standardIndustries, standardList, COMPANY_PRICE, COMPANY_PRICE_SAY,
+  REFERRAL_BONUS, INDUSTRY_GROUPS, industryChipWords, industryWords, fieldDef, picksOf, PERSON_BUNDLE, PERSON_DETAILS, SEAT_BUNDLE, standardIndustries, standardList, COMPANY_PRICE, COMPANY_PRICE_SAY,
   isSharedHost, linkedinKey,
 } from "@/lib/tableFields";
 import { NOTHING_HERE } from "@/lib/priceWords";
@@ -1932,14 +1932,14 @@ export function activeChips(f: Filters): { id: string; label: string; clear: (f:
   const out: { id: string; label: string; clear: (f: Filters) => Filters }[] = [];
   if (hiredOn(f)) out.push({ id: "hired", label: hiredLabel(f), clear: (x) => ({ ...x, hiredFn: [], hiredWithin: 0 }) });
   for (const k of TOGGLES) if (f[k]) out.push({ id: k, label: TOGGLE_LABEL[k], clear: (x) => ({ ...x, [k]: false }) });
-  // A whole industry group picked reads as one chip ("Industry Software (all)") that clears all of it.
+  // A whole industry group picked reads as one chip ("Industry SaaS and other software") that clears all of it.
   // Sells to too: it is said in the same industries.
   const grouped = { industry: new Set<string>(), sellsTo: new Set<string>() };
   for (const k of ["industry", "sellsTo"] as const)
     for (const g of INDUSTRY_GROUPS)
       if (g.values.every((v) => f[k].includes(v))) {
         g.values.forEach((v) => grouped[k].add(v));
-        out.push({ id: `${k}:${g.label}`, label: `${LIST_LABEL[k]} ${g.label}`, clear: (x) => ({ ...x, [k]: x[k].filter((y) => !g.values.includes(y)) }) });
+        out.push({ id: `${k}:${g.label}`, label: `${LIST_LABEL[k]} ${industryChipWords(g.values)[0]}`, clear: (x) => ({ ...x, [k]: x[k].filter((y) => !g.values.includes(y)) }) });
       }
   for (const k of LISTS)
     for (const v of f[k])
@@ -1968,9 +1968,9 @@ export function filterChips(f: Filters): { id: string; label: string; title?: st
   const out: { id: string; label: string; title?: string; clear: (f: Filters) => Filters }[] = [];
   const dash = (v: string) => v.replace(/\u2013/g, " to ");
   const join = (vs: string[]) => vs.map(dash).join(" or ");
-  if (f.industry.length) out.push({ id: "industry", label: `Industry: ${industryWords(f.industry).join(", ")}`, clear: (x) => ({ ...x, industry: [] }) });
+  if (f.industry.length) out.push({ id: "industry", label: `Industry: ${industryChipWords(f.industry).join(", ")}`, clear: (x) => ({ ...x, industry: [] }) });
   // Its own chip: what a company is and who it sells to are two facts ("SaaS" and "Sells to: Health Care").
-  if (f.sellsTo.length) out.push({ id: "sellsTo", label: `Sells to: ${industryWords(f.sellsTo).join(", ")}`, clear: (x) => ({ ...x, sellsTo: [] }) });
+  if (f.sellsTo.length) out.push({ id: "sellsTo", label: `Sells to: ${industryChipWords(f.sellsTo).join(", ")}`, clear: (x) => ({ ...x, sellsTo: [] }) });
   if (f.revenue.length) {
     const asked = revenueAsked(f);
     const of = (fit: "match" | "possible") => RN_REVENUE.filter((v) => f.revenue.includes(v) && revenueFit(v, f.revenueMin, f.revenueMax) === fit).map(dash).join(", ") || "none";
