@@ -82,6 +82,25 @@ clock -= 10 * DAY;
 K.sweepTyped();
 check("a clock put back: counted from now, never longer", JSON.parse(local.getItem(K.DAYS)!)["tp_auto"] === clock);
 K.keepTyped("local", "tp_somewhere_new", "typed");
+/* The device's clock ran ten days fast while they typed, and was put right. */
+const ahead = clock + 10 * DAY;
+local.setItem("rn-msg-drafts:m3", JSON.stringify({ a: { text: "ahead", merlin: null, at: ahead, from: ahead }, b: { text: "gone", merlin: null, at: clock - 31 * DAY } }));
+local.setItem("rn-msg-outbox:m3", JSON.stringify([{ cid: "c3", conv: "x", text: "ahead", at: new Date(ahead).toISOString(), state: "failed" }]));
+local.setItem("rn-msg-drafts:m4", JSON.stringify({ a: { text: "ahead", merlin: null, at: ahead } }));
+const kept3 = (k: string) => JSON.parse(local.getItem(k) ?? "null");
+D.setDraft("m4", "b", { text: "another", merlin: null });
+check("a draft from a clock that ran ahead stays when they write another, and counts from now", kept3("rn-msg-drafts:m4")?.a?.from === clock && kept3("rn-msg-drafts:m4")?.b?.from === clock, kept3("rn-msg-drafts:m4"));
+K.sweepTyped();
+check("a draft and an unsent message from a clock that ran ahead stay, and count from now", kept3("rn-msg-drafts:m3")?.a?.from === clock && !kept3("rn-msg-drafts:m3")?.b && kept3("rn-msg-outbox:m3")?.[0]?.from === clock && kept3("rn-msg-outbox:m3")[0].text === "ahead", [kept3("rn-msg-drafts:m3"), kept3("rn-msg-outbox:m3")]);
+clock += DAY;
+D.setDraft("m4", "a", { text: "ahead, and more", merlin: null });
+check("...and typing on does not start the days again", kept3("rn-msg-drafts:m4")?.a?.from === clock - DAY);
+clock += 28 * DAY;
+K.sweepTyped();
+check("...there on day 29", ["rn-msg-drafts:m3", "rn-msg-outbox:m3", "rn-msg-drafts:m4"].every((k) => kept3(k)));
+clock += DAY;
+K.sweepTyped();
+check("...gone on day 30", ["rn-msg-drafts:m3", "rn-msg-outbox:m3", "rn-msg-drafts:m4"].every((k) => local.getItem(k) === null));
 K.keepDated("tp_somewhere_new", [{ at: clock, text: "typed" }]);
 check("a key that is not on the list is not kept at all", local.getItem("tp_somewhere_new") === null);
 for (const t of K.TYPED) {

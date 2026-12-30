@@ -54,8 +54,9 @@ const daysOf = (s: Storage): Record<string, number> => {
   }
 };
 const putDays = (s: Storage, d: Record<string, number>) => (Object.keys(d).length ? s.setItem(DAYS, JSON.stringify(d)) : s.removeItem(DAYS));
-/** Past its time. A day that is no day, or still to come, is not one to count from. */
-const past = (at: unknown, now: number) => typeof at !== "number" || !Number.isFinite(at) || at > now + HOUR || now - at >= GONE_MS;
+/** A day to count from. One that is no day, or still to come (this device's clock ran ahead and was put right), is not: those words stay, and count from now. */
+const isDay = (at: unknown, now: number): at is number => typeof at === "number" && Number.isFinite(at) && at <= now + HOUR;
+const past = (at: unknown, now: number) => isDay(at, now) && now - at >= GONE_MS;
 
 /** Signed out in this page: a screen on its way out keeps nothing more. */
 let closed = false;
@@ -66,7 +67,7 @@ export function keepTyped(w: Where, key: string, value: string, now = Date.now()
   if (!s || closed || !kind || kind.dated) return;
   try {
     const d = daysOf(s);
-    if (s.getItem(key) === null || typeof d[key] !== "number" || past(d[key], now)) d[key] = now;
+    if (s.getItem(key) === null || !isDay(d[key], now) || past(d[key], now)) d[key] = now;
     // The day first: words are never there without one.
     putDays(s, d);
     s.setItem(key, value);
@@ -85,22 +86,26 @@ export function readTyped(w: Where, key: string, now = Date.now()): string | nul
   const s = storage(w);
   if (!s) return null;
   try {
-    const at = daysOf(s)[key];
-    if (typeof at === "number" && at <= now + HOUR && past(at, now)) return dropTyped(w, key), null;
+    if (past(daysOf(s)[key], now)) return dropTyped(w, key), null;
     return s.getItem(key);
   } catch {
     return null;
   }
 }
 
-type Entry = { from?: number; at?: number | string } | null;
 /** An entry's first day: `from`, else the day it carries. */
-export const oldEntry = (e: unknown, now = Date.now()): boolean => {
-  const x = e as Entry;
-  const at = x && typeof x === "object" ? x.from ?? x.at : undefined;
-  return past(typeof at === "string" ? Date.parse(at) : at, now);
+const dayOf = (e: unknown): unknown => {
+  const x = (e && typeof e === "object" ? e : {}) as { from?: number; at?: number | string };
+  const at = x.from ?? x.at;
+  return typeof at === "string" ? Date.parse(at) : at;
 };
-const young = (j: unknown, now: number): unknown[] | Record<string, unknown> => (Array.isArray(j) ? j.filter((e) => !oldEntry(e, now)) : Object.fromEntries(Object.entries(j && typeof j === "object" ? j : {}).filter(([, e]) => !oldEntry(e, now))));
+export const oldEntry = (e: unknown, now = Date.now()): boolean => past(dayOf(e), now);
+/** The entry with a day to count from: its own, or now when it has none that counts. */
+export const withDay = <T>(e: T, now = Date.now()): T => (e && typeof e === "object" && !isDay(dayOf(e), now) ? { ...e, from: now } : e);
+const young = (j: unknown, now: number): unknown[] | Record<string, unknown> =>
+  Array.isArray(j)
+    ? j.filter((e) => !oldEntry(e, now)).map((e) => withDay(e, now))
+    : Object.fromEntries(Object.entries(j && typeof j === "object" ? j : {}).flatMap(([k, e]) => (oldEntry(e, now) ? [] : [[k, withDay(e, now)]])));
 const none = (j: object) => !Object.keys(j).length;
 
 export function keepDated(key: string, entries: unknown[] | Record<string, unknown>, now = Date.now()): void {
@@ -130,10 +135,9 @@ export function sweepTyped(now = Date.now()): void {
           } catch {}
           const keep = young(j, now);
           if (none(keep)) s.removeItem(key);
-          else if (Object.keys(keep).length !== Object.keys(j as object).length) s.setItem(key, JSON.stringify(keep));
-        } else if (typeof d[key] === "number" && past(d[key], now) && d[key] <= now + HOUR) s.removeItem(key);
-        // No day yet, or one still to come (a clock put right since): from now.
-        else next[key] = typeof d[key] === "number" && !past(d[key], now) ? d[key] : now;
+          else if (JSON.stringify(keep) !== JSON.stringify(j)) s.setItem(key, JSON.stringify(keep));
+        } else if (past(d[key], now)) s.removeItem(key);
+        else next[key] = isDay(d[key], now) ? d[key] : now;
       }
       if (JSON.stringify(next) !== JSON.stringify(d)) putDays(s, next);
     } catch {}

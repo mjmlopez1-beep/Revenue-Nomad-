@@ -8,7 +8,7 @@
  * draft for as long as the page is open.
  */
 import { useCallback, useSyncExternalStore } from "react";
-import { keepDated, oldEntry } from "../../ui/keptText";
+import { keepDated, oldEntry, withDay } from "../../ui/keptText";
 
 export interface Draft {
   text: string;
@@ -39,7 +39,10 @@ function read(member: string): Drafts {
     const j = raw ? JSON.parse(raw) : {};
     if (j && typeof j === "object") all = j as Drafts;
   } catch {}
-  for (const [k, d] of Object.entries(all)) if (!d || typeof d.text !== "string" || oldEntry(d)) delete all[k];
+  for (const [k, d] of Object.entries(all)) {
+    if (!d || typeof d.text !== "string" || oldEntry(d)) delete all[k];
+    else all[k] = withDay(d);
+  }
   mem = { member, all };
   return all;
 }
@@ -56,7 +59,7 @@ function write(member: string, all: Drafts) {
 
 export function setDraft(member: string, key: string, d: Omit<Draft, "at" | "from"> | null) {
   const all = { ...read(member) };
-  const had = all[key];
+  const had = all[key] && withDay(all[key]);
   if (!d || !d.text.trim()) delete all[key];
   else all[key] = { ...d, at: Date.now(), from: had && !oldEntry(had) ? had.from ?? had.at : Date.now() };
   write(member, all);
