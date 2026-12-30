@@ -178,6 +178,8 @@ export interface RadarItem {
   kind: "radar";
   at: string;
   day: RadarDay;
+  /** What it tells of, by internal ids: marked sent when a destination accepts it. Never posted. */
+  took?: RadarTook;
 }
 
 /** A UTC day as ?sig= carries it. */
@@ -615,6 +617,26 @@ export interface RadarState {
   seen?: Record<string, string>;
   /** Counts only. */
   stats: { runs: number; sent: number; emails: number; slack: number; instant: number };
+}
+
+/** What a Slack or webhook post carries (AlertItem `took`): the signals and companies it tells of, marked sent only once the post is accepted. */
+export interface RadarTook {
+  /** Signal keys (RadarMember.sent). */
+  keys: string[];
+  /** Internal company ids (RadarMember.shown). */
+  cos: string[];
+  /** Posted as it happened (radarInstant), not by the morning run. */
+  live?: true;
+}
+
+/** A post was accepted: what it told of is sent, as of now (lib/notify/index.ts sendNow). */
+export function markTook(d: { radar?: RadarState }, memberId: string, took: RadarTook, nowIso: string): void {
+  const r = (d.radar ??= emptyRadar());
+  const mine = (r.members[memberId] ??= { sent: {} });
+  for (const k of took.keys) (mine.sent ??= {})[k] = nowIso;
+  for (const c of took.cos) (mine.shown ??= {})[c] = nowIso;
+  Object.assign(mine, { lastAt: nowIso, lastCount: took.keys.length, lastVia: took.live ? "instant" : "slack" });
+  if (took.live) r.stats.instant++;
 }
 
 export const emptyRadar = (): RadarState => ({ lastRunAt: null, lastRunDay: null, members: {}, stats: { runs: 0, sent: 0, emails: 0, slack: 0, instant: 0 } });

@@ -99,7 +99,15 @@ Object.assign(process.env, {
   GOOGLE_CLIENT_SECRET: "secret-test",
 });
 for (const k of ["RN_FREE_COMPANY", "RN_SCAN", "RN_REQUIRE_SEED", "RN_BACKUP_S3_ENDPOINT", "RN_RADAR", "RESEND_API_KEY"]) delete process.env[k];
-globalThis.fetch = (async () => new Response("{}", { status: 200 })) as typeof fetch;
+const HOOK = "https://hooks.slack.com/services/T0/B0/";
+const posts: string[] = [];
+let slackSays = 200;
+globalThis.fetch = (async (i: RequestInfo | URL) => {
+  const u = String(i instanceof Request ? i.url : i);
+  if (!u.startsWith(HOOK)) return new Response("{}", { status: 200 });
+  posts.push(u.slice(HOOK.length));
+  return new Response(slackSays === 200 ? "ok" : "server_error", { status: slackSays });
+}) as typeof fetch;
 
 let passes = 0;
 let failures = 0;
@@ -246,6 +254,33 @@ async function main() {
   // Moving a deal by hand stays free on Free.
   const add = await PA.performPipeline(FRE, { type: "pipeline.add", companyIds: [m1.id] } as never);
   check("Free: a company goes into the pipeline by hand", /^Added 1 company/.test(add.message ?? ""), add.message);
+
+  /* ================= sent means Slack accepted it (Dec 30, 2026) ================= */
+  console.log("\nsent is what Slack accepted");
+  const { runRadar } = await import("../lib/radar");
+  const N = await import("../lib/notify");
+  const X = T.tableInternals;
+  const ALL = ["mem_fre", "mem_pro", "mem_tri"];
+  await X.mutate((d) => {
+    d.integrations = { ...(d.integrations ?? {}), members: Object.fromEntries(ALL.map((m) => [m, { slack: { url: HOOK + m, channel: "me", at: iso(-DAY) }, alerts: {}, pending: {}, lastSent: {} }])) } as never;
+    for (const m of ALL) d.radar!.members[m] = { sent: {} };
+  });
+  const recorded = async () => {
+    await N.settled();
+    const st = await T.loadState();
+    return Object.fromEntries(ALL.map((m) => [m, { sent: Object.keys(st.radar!.members[m]?.sent ?? {}).length, shown: Object.keys(st.radar!.members[m]?.shown ?? {}).length, via: st.radar!.members[m]?.lastVia ?? null, log: (st.alertLog?.[m] ?? []).filter((x) => x.alert === "radar" && x.channel === "slack").length }]));
+  };
+  slackSays = 500;
+  const refusedRun = await runRadar({ force: true });
+  const a1 = await recorded();
+  check("Slack refused: nothing is written as sent, to anyone", refusedRun.slack === 0 && ALL.every((m) => !a1[m].sent && !a1[m].shown && !a1[m].log), { refusedRun, a1 });
+  posts.length = 0;
+  slackSays = 200;
+  await X.mutate((d) => void ALL.forEach((m) => (d.integrations!.members[m].lastSent = {})));
+  const takenRun = await runRadar({ force: true });
+  const a2 = await recorded();
+  check("the next run posts it, to Pro and the trial, and writes each down once", takenRun.slack === 2 && ["mem_pro", "mem_tri"].every((m) => posts.filter((x) => x === m).length === 1 && a2[m].sent > 0 && a2[m].via === "slack" && a2[m].log === 1), { takenRun, posts, a2 });
+  check("Free: its plan posts no Crystal Ball to Slack, and nothing says one went", !posts.includes("mem_fre") && !a2.mem_fre.sent && !a2.mem_fre.shown && !a2.mem_fre.log, a2.mem_fre);
 
   /* ================= the words ================= */
   console.log("\nthe words");
