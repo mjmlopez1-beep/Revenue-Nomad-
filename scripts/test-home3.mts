@@ -181,8 +181,10 @@ try {
       let shut = true;
       let kept = 0;
       await ctx.route(/\/_next\/static\/.*\.js/, async (r: Any) => {
-        const res = await r.fetch();
-        const body = await res.text();
+        // A file still on its way when the page closes has no answer to read.
+        const res = await r.fetch().catch(() => null);
+        const body = await res?.text().catch(() => null);
+        if (!res || body == null) return;
         return shut && body.includes("data-h3-tile") ? (kept++, r.abort()) : r.fulfill({ response: res, body });
       });
       p = await ctx.newPage();

@@ -80,7 +80,8 @@ export function madeUp(dataDir: string, seedFile: string, n = 7400) {
     profiles: Object.fromEntries(members.map((m, i) => [m.id, { onboarded: true, function: FNS[i % FNS.length], icp: { industries: [IND[i % IND.length]], employees: ["51–200"], revenue: [], countries: ["United States"] } }])),
   };
   writeFileSync(path.join(dataDir, "intel.json"), JSON.stringify(state));
-  writeFileSync(seedFile, JSON.stringify({ builtAt: new Date(Date.now() - 30 * DAY).toISOString(), members, companies, engagements, contacts }));
+  // Its open roles are as old as the file. At 30 days they were still hiring until noon UTC and no longer after it (lib/firstThree.ts), so Home emptied each afternoon.
+  writeFileSync(seedFile, JSON.stringify({ builtAt: new Date(Date.now() - 20 * DAY).toISOString(), members, companies, engagements, contacts }));
   return { members, admin: members[0], bytes: statSync(path.join(dataDir, "intel.json")).size };
 }
 
