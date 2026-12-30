@@ -95,7 +95,7 @@ async function pure() {
   {
     const SMod = await import("../app/onboard/setupModel");
     const rootSrc = (await import("node:fs")).readFileSync("app/Root.tsx", "utf8");
-    check("a reload on Your first company keeps set-up on screen (history says screen 6)", SMod.PROFILE_SCREEN === 6 && /Number\(window\.history\.state\?\.ob\) === 6\) setObHold\(true\)/.test(rootSrc));
+    check("a reload on Your first company keeps set-up on screen (history says screen 6)", SMod.PROFILE_SCREEN === 6 && /view\.me\.onboarded && \(view\.me\.ui2 \?\? view\.ui2\) && \(Number\(window\.history\.state\?\.ob\) === 6 \|\| \([^\n]*keptLast\(view\.me\)\)\)\) setObHold\(true\)/.test(rootSrc));
   }
   // First visits and their strips.
   const me = { added: 0, unlocked: 0, companiesUnlocked: 0, holdersUnlocked: 0, savedViews: [], started: { note: false, network: false }, benchRates: [], icp: null } as never;
