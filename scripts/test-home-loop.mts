@@ -402,7 +402,7 @@ async function inProcess() {
   const t0 = await day("TRIAL");
   check("the trial names its picks and opens each as it is added", t0.picks.length === 3 && t0.picks.every((p: DayPick) => p.can === "open-add" && !!p.co.name && p.co.locked));
   const e0 = await day("CALM");
-  check("nothing to do: every section is empty and the headline is still true", !e0.picks.length && !e0.targets.length && !e0.follow.length && !D.hasPipeline(e0.pipeline) && e0.market.week === 0 && e0.network === null && D.dayHead(e0) === "No company stands out today." && D.emptyDay(e0) && !D.emptyDay(l0), [D.dayHead(e0), e0.market]);
+  check("nothing to do: every section is empty and the headline is still true", !e0.picks.length && !e0.targets.length && !e0.follow.length && !D.hasPipeline(e0.pipeline) && e0.market.week === 0 && e0.network === null && D.dayHead(e0) === "You're all caught up today." && D.emptyDay(e0) && !D.emptyDay(l0), [D.dayHead(e0), e0.market]);
   const s0 = await day("DAY1");
   DAY1_CO = idOf("Brightline Health");
   await act("DAY1", { type: "pipeline.add", companyIds: [idOf("Brightline Health")], from: "crystal" });
@@ -806,7 +806,7 @@ async function inBrowser() {
       await ready(e.p);
       await e.p.waitForLoadState("networkidle").catch(() => {});
       const x = await read(e.p);
-      check(`an empty day ${tag}: the headline alone, no empty sections and no zeros`, x.head === "No company stands out today." && ((n) => n > 0 && x.text.includes(`${n} companies match most of your ideal client.`) && x.text.includes(`See all ${n}`))(Number(await e.p.locator("[data-empty-go='fit']").getAttribute("data-empty-n"))) && !/move it to|Move to pipeline/i.test(x.text) && !x.picks.length && x.targetsHead === null && x.followHead === null && x.pipeHead === null && !x.market && !/\b0 (companies|targets|things)|\$0/.test(x.text), [x.head, x.text.slice(0, 200)]);
+      check(`an empty day ${tag}: the headline alone, no empty sections and no zeros`, x.head === "You're all caught up today." && ((n) => n > 0 && x.text.includes(`${n} companies match most of your ideal client.`) && x.text.includes(`See all ${n}`))(Number(await e.p.locator("[data-empty-go='fit']").getAttribute("data-empty-n"))) && !/move it to|Move to pipeline/i.test(x.text) && !x.picks.length && x.targetsHead === null && x.followHead === null && x.pipeHead === null && !x.market && !/\b0 (companies|targets|things)|\$0/.test(x.text), [x.head, x.text.slice(0, 200)]);
       await shot(e.p, `5-empty-${tag}`);
       const fits = Number(await e.p.locator("[data-empty-go='fit']").getAttribute("data-empty-n"));
       await e.p.click("[data-empty-go='fit']");

@@ -322,12 +322,12 @@ export function dayHead(d: Pick<HomeDay, "picks" | "targets" | "follow" | "pipel
   return NOTHING_TODAY;
 }
 /** Nothing picked, due or in play: the page then says why, and the one thing to do about it (HomeLoop.tsx EmptyDay). */
-export const NOTHING_TODAY = "No company stands out today.";
+export const NOTHING_TODAY = "You're all caught up today.";
 export const emptyDay = (d: Pick<HomeDay, "picks" | "targets" | "follow" | "pipeline" | "ready">): boolean => d.ready && !d.picks.length && !d.targets.length && !d.follow.length && !inPlay(d.pipeline);
 /** `fit`: the companies that match most of the ideal client (Companies' own count), the ones the button opens. Null: no ideal client set. */
 export function emptyWords(fit: number | null): { head: string; line: string | null; button: string; go: "ideal" | "fit" } {
-  if (fit === null) return { head: "Merlin needs your ideal client.", line: "Then it picks who to target.", button: "Set ideal client", go: "ideal" };
-  if (!fit) return { head: "No company fits your ideal client yet.", line: "A wider one brings more companies.", button: "Widen ideal client", go: "ideal" };
+  if (fit === null) return { head: "Merlin needs your ideal client.", line: "Then you get new companies every day.", button: "Set ideal client", go: "ideal" };
+  if (!fit) return { head: "No companies fit your ideal client yet.", line: "Widen it to see more companies.", button: "Widen ideal client", go: "ideal" };
   return { head: NOTHING_TODAY, line: `${cos(fit)} ${fit === 1 ? "matches" : "match"} most of your ideal client.`, button: fit === 1 ? "See the company" : `See all ${n0(fit)}`, go: "fit" };
 }
 /** A phone shows this many targets and fractionals before "See all N", which opens the rest in place. */
@@ -338,9 +338,9 @@ export const PHONE_FOLLOW = 3;
 export const PHONE_LOGOS = 4;
 /** The picks' own label and title: signals only when every one of them is one. */
 export const picksHead = (xs: readonly Pick<DayPick, "fill">[]): { tab: string; head: string } =>
-  xs.some((p) => p.fill) ? { tab: "Today's picks", head: "Companies picked for you" } : { tab: "Crystal Ball", head: "Your top signals" };
+  xs.some((p) => p.fill) ? { tab: "Today's picks", head: "Companies to go after" } : { tab: "Crystal Ball", head: "Your top signals" };
 /** Free's one upsell line, for as many as the page describes. */
-export const moreLine = (d: Pick<HomeDay, "picks" | "more">): string => (d.picks.some((p) => p.fill) ? `Pro opens all ${n0(d.picks.length)} companies.` : MORE_MOVES_LINE);
+export const moreLine = (d: Pick<HomeDay, "picks" | "more">): string => (d.picks.some((p) => p.fill) ? `See all ${n0(d.picks.length)} companies with Pro.` : MORE_MOVES_LINE);
 export const targetsHead = (n: number) => `${n0(n)} ${n === 1 ? "target is" : "targets are"} waiting for your first note.`;
 export function followHead(xs: readonly Pick<DayFollow, "late" | "kind">[]): string {
   const n = xs.length;

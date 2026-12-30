@@ -64,7 +64,7 @@ const all = WHO.map((w) => ({ w, d: days.get(w.id)! }));
 const bad = (f: (x: { w: Who; d: Any }) => boolean) => some(all.filter((x) => !f(x)).map((x) => [x.w.id, x.d.picks.map((p: Any) => [p.head, p.why, p.can])]));
 const each = (name: string, f: (x: { w: Who; d: Any }) => boolean) => check(`${name} (${WHO.length} members)`, all.every(f), bad(f));
 each("3 to 5 companies today", ({ d }) => d.picks.length >= 3 && d.picks.length <= 5);
-each("never \"No company stands out today.\"", ({ d }) => W.dayHead(d) !== W.NOTHING_TODAY && !W.emptyDay(d));
+each("never \"all caught up\" while a company is left", ({ d }) => W.dayHead(d) !== W.NOTHING_TODAY && !W.emptyDay(d));
 each("each company once, and never the member's own client", ({ w, d }) => new Set(ids(d)).size === d.picks.length && !ids(d).includes(pub(w.own)));
 each("every one has its own headline that names it or says This company", ({ d }) => d.picks.every((p: Any) => p.head.startsWith(p.co.name ?? "This company") && /\.$/.test(p.head)));
 each("under it at most one line of 12 words, never the headline again", ({ d }) => d.picks.every((p: Any) => !p.why || (p.why.split(" ").length <= 12 && !p.head.includes(p.why.replace(/\.$/, "")))));
@@ -91,20 +91,20 @@ for (const { w, d } of all)
       kind = "signs";
       const at = held.filter((e) => e.function === m![1]).map((e) => new Date(`${e.start}-15`));
       ok = at.some((x) => x.toLocaleString("en-US", { month: "long", timeZone: "UTC" }) === m![2]);
-    } else if ((m = /^hired a fractional(?: (.+))? leader before\.$/.exec(say))) (kind = "hired"), (ok = held.some((e) => !m![1] || e.function === m![1]));
-    else if ((m = /^hired (\w+) fractional leaders before\.$/.exec(say))) (kind = "hired"), (ok = held.length >= ["", "", "two", "three", "four", "five"].indexOf(m[1]) && m[1] !== "");
-    else if (/^is like .+, one of your clients\.$/.test(say)) (kind = "like"), (ok = say.includes(co.get(pub(w.own))!.fields.name));
+    } else if ((m = /^has hired a fractional(?: (.+))? leader\.$/.exec(say))) (kind = "hired"), (ok = held.some((e) => !m![1] || e.function === m![1]));
+    else if ((m = /^has hired (\w+) fractional leaders\.$/.exec(say))) (kind = "hired"), (ok = held.length >= ["", "", "two", "three", "four", "five"].indexOf(m[1]) && m[1] !== "");
+    else if (/^is similar to your client .+\.$/.test(say)) (kind = "like"), (ok = say.includes(co.get(pub(w.own))!.fields.name));
     else if (/^fits your ideal client\.$/.test(say)) {
       kind = "fits";
       const i = ICPS[w.icp];
       ok = p.fits && i.employees.includes(c.fields.employees) && (!c.fields.revenue || i.revenue.includes(c.fields.revenue)) && !/Toronto/.test(c.fields.hq);
-    } else if ((m = /^matches your ideal client's (.+)\.$/.exec(say))) {
+    } else if ((m = /^matches your ideal client on (.+)\.$/.exec(say))) {
       kind = "near";
       const i = ICPS[w.icp];
       ok = !p.fits && (!m[1].includes("industry") || i.industries.some((x) => x === c.fields.industry || x === "SaaS")) && (!m[1].includes("size") || i.employees.includes(c.fields.employees)) && (!m[1].includes("revenue") || i.revenue.includes(c.fields.revenue));
-    } else if (/^is not in your targets yet\.$/.test(say)) (kind = "bare"), (ok = !held.length);
+    } else if (/^You haven't added .+ yet\.$/.test(p.head)) (kind = "bare"), (ok = !held.length);
     if (/on file/.test(`${p.head} ${p.why ?? ""}`)) ok = false;
-    if ((m = /^Hired (?:a fractional|one for) (.+?)(?: leader before| too)\.$/.exec(p.why ?? ""))) ok = ok && held.some((e) => e.function === m![1]);
+    if ((m = /^They've had a fractional (.+?) leader (?:before|too)\.$/.exec(p.why ?? ""))) ok = ok && held.some((e) => e.function === m![1]);
     if (/stands out/.test(p.head)) ok = false;
     kinds[kind] = (kinds[kind] ?? 0) + 1;
     read++;
@@ -114,7 +114,7 @@ check(`${read} reasons read against the made-up records, none invented`, !wrong.
 console.log(`     ${JSON.stringify(kinds)}`);
 check("more than one kind of reason is used", Object.keys(kinds).length >= 4, kinds);
 {
-  const says = (p: Any) => (!p.fill ? "news" : / hired /.test(p.head) ? "hired" : / is like /.test(p.head) ? "like" : / matches /.test(p.head) ? "near" : "other");
+  const says = (p: Any) => (!p.fill ? "news" : / hired /.test(p.head) ? "hired" : / is similar to /.test(p.head) ? "like" : / matches /.test(p.head) ? "near" : "other");
   const one = all.filter(({ d }) => new Set(d.picks.map(says)).size < 2);
   console.log(`     ${one.length} of ${all.length} days have one kind of reason: ${JSON.stringify(some(one.map((x) => x.w.id)))}`);
   // The odd ideal client matches nobody here, so who was hired is all there is to say.
