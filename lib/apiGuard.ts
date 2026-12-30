@@ -10,6 +10,7 @@ import { NextResponse } from "next/server";
 import { looking } from "./look";
 import { sayWhereItMoved } from "./oldAddress";
 import { slowRequest } from "./slow";
+import { ASK_HEADER, ONCE_HEADER, cleanOnceId, withOnce } from "./once";
 
 export const DOWN_MESSAGE = "Merlin is paused while a problem is fixed. Try again in a few minutes.";
 export const BUSY_MESSAGE = "Merlin is busy right now. Try again in a moment.";
@@ -104,6 +105,16 @@ async function lookingAdmin(req: unknown): Promise<string | null> {
   return m && isAdmin(m) ? m.id : null;
 }
 
+/** The one-time id of a tap that costs or sends something (lib/once.ts), with whose it is. Null for every other request. */
+async function onceOf(req: unknown, token: string): Promise<{ id: string; by: string; ask: boolean } | null> {
+  const h = (req as { headers: { get: (k: string) => string | null } }).headers;
+  const id = cleanOnceId(h.get(ONCE_HEADER));
+  if (!id) return null;
+  const { memberForToken } = await import("./table");
+  const m = await memberForToken(token);
+  return m ? { id, by: m.id, ask: h.get(ASK_HEADER) === "1" } : null;
+}
+
 /**
  * A route handler that answers 503 instead of throwing when Merlin cannot serve. A request that may change something
  * forgets what was kept for its member, before it runs (a read joining a stale answer meanwhile) and after.
@@ -126,7 +137,9 @@ export function guarded<A extends unknown[]>(handler: (...args: A) => Promise<Re
         return other;
       }
       const admin = await lookingAdmin(args[0]);
-      const r = await sayWhereItMoved(args[0], await (admin ? looking(admin, () => handler(...args)) : handler(...args)));
+      const run = () => (admin ? looking(admin, () => handler(...args)) : handler(...args));
+      const once = writer ? await onceOf(args[0], writer) : null;
+      const r = await sayWhereItMoved(args[0], await (once ? withOnce(once, run) : run()));
       status = r.status;
       return r;
     } catch (e) {

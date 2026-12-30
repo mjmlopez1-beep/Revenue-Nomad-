@@ -14,7 +14,8 @@ import { useRef, useState } from "react";
 import type { ActionResult, EngagementRec, PersonRec } from "@/lib/tableTypes";
 import { seatGoing, seatUndated } from "@/lib/seatNow";
 import { SEAT_BUNDLE, NAME_HIDDEN, sourceWithDate } from "@/lib/tableFields";
-import { IconCheck, IconPlus, fmtMonth, post } from "../../../ui/shared";
+import { IconCheck, IconPlus, fmtMonth, post, useToast } from "../../../ui/shared";
+import { trySave } from "../../../ui/tryAgain";
 import { askLine } from "@/lib/noLink";
 import { AFTER_COMPANY, ENG_FIELDS, OPEN_ROLE_BUNDLE, seatBundled, seatMissingCount, shown } from "../../model";
 import { YourSeat, useUi } from "../../ui";
@@ -161,6 +162,7 @@ export function claimLine(c: NonNullable<ActionResult["claim"]>, company: string
 
 export function ClaimSeat({ id, seat, company }: { id: string; seat: string; company: string }) {
   const ui = useUi();
+  const toast = useToast();
   const [ask, setAsk] = useState(false);
   const [busy, setBusy] = useState(false);
   const [info, setInfo] = useState<NonNullable<ActionResult["claim"]> | null>(null);
@@ -189,7 +191,7 @@ export function ClaimSeat({ id, seat, company }: { id: string; seat: string; com
   // "Not me" is kept on the server (notMine), so adding a seat later never claims this one for them.
   const notMe = () => {
     cancel();
-    void ui.act({ type: "notMine", engagementId: id }, { quiet: true, silentError: true });
+    void trySave(toast, () => ui.act({ type: "notMine", engagementId: id }, { quiet: true, silentError: true }));
   };
   if (ask)
     return (

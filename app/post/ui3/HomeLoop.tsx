@@ -25,6 +25,7 @@ import type { CoInfo } from "../model";
 import { useApp } from "../shell/pages";
 import { CoLink } from "../CoLink";
 import { useToast } from "../../ui/shared";
+import { trySave } from "../../ui/tryAgain";
 import { SlackConnect } from "../../ui/SlackConnect";
 import { useUi } from "../ui";
 import { loadPipeline, pipelineAct, undoAll, usePipeline } from "../pipelineStore";
@@ -358,7 +359,7 @@ export function usePick(p: DayPick) {
     run(async () => {
       await tapDay({ t: "notNow", id }, async () => {
         const r = await ui.act({ type: "move", id, op: "snooze" }, { quiet: true, silentError: true });
-        toast(r.ok ? "Merlin can show it again in 7 days." : r.message || "That didn't save. Try again.", !r.ok, r.ok ? { action: { label: "Undo", onClick: () => void ui.act({ type: "move", id, op: "undo" }, { quiet: true, silentError: true }).then(() => loadDay()) } } : undefined);
+        toast(r.ok ? "Merlin can show it again in 7 days." : r.message || "That didn't save. Try again.", !r.ok, r.ok ? { action: { label: "Undo", onClick: () => void trySave(toast, () => ui.act({ type: "move", id, op: "undo" }, { quiet: true, silentError: true })).then(() => loadDay()) } } : undefined);
         return r.ok;
       });
     });
@@ -619,7 +620,7 @@ export function useFollow(f: DayFollow, pipe: PipelineView | null) {
     const act = (undo?: true) => (f.hide === "deal" && f.entry ? pipelineAct({ type: "pipeline.hideLate", ids: [f.entry], ...(undo ? { undo } : {}) }) : pipelineAct({ type: "pipeline.hideRow", key: f.key, ...(undo ? { undo } : {}) } as never));
     await tapDay({ t: "followed", key: f.key }, async () => {
       const r = await act();
-      toast(r.message, !r.ok, r.ok ? { action: { label: "Undo", onClick: () => void act(true).then(() => loadDay()) } } : undefined);
+      toast(r.message, !r.ok, r.ok ? { action: { label: "Undo", onClick: () => void trySave(toast, () => act(true)).then(() => loadDay()) } } : undefined);
       return r.ok;
     });
     setBusy(false);
