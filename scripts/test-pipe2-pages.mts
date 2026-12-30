@@ -828,7 +828,7 @@ async function walk(br: any, BASE: string, w: number, off = false) {
       await p.locator(".pn-money input").fill("15,000");
       await p.locator('.pn-seg button[data-k="once"]').click();
       check(T("paid once: how long it runs, and how many payments"), same(await words(p, ".pn-bottom h2"), ["Start date", "How long is the contract?", "How many payments?"]), await words(p, ".pn-bottom h2"));
-      await pick(p, "other", ".pn-bottom > *:has(> h2:text-is(\"Start date\"))");
+      await pick(p, "other", ".pn-bottom");
       check(T("Other has every month ahead"), (await p.locator(".pn-bottom select option").count()) > 20);
       await p.locator(".pn-bottom select").selectOption(monthAt(T0, 7));
       await tap(p, "Save proposal");
