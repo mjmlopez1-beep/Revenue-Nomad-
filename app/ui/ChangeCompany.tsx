@@ -12,13 +12,15 @@ import { SITE_SHAPE, SiteAsk } from "./SiteAsk";
 import "./siteAsk.css";
 
 export const CHANGE_COMPANY = "Change company";
+/** The sheet's title: "Change company for Coppervale Health". */
+export const changeTitle = (was: string): string => `${CHANGE_COMPANY} for ${was}`;
 export interface NewCompany {
   name: string;
   site?: string;
   /** Picked from the ones on Merlin: its public id. */
   company?: string;
 }
-export function ChangeCompany({ was, known, save, twin }: { was: string; known?: KnownCompany[]; save: (to: NewCompany) => Promise<string | null>; twin: (to: NewCompany) => (() => void) | null }) {
+export function ChangeCompany({ known, save, twin }: { known?: KnownCompany[]; save: (to: NewCompany) => Promise<string | null>; twin: (to: NewCompany) => (() => void) | null }) {
   const [co, setCo] = useState<CompanyValue | null>(null);
   const [site, setSite] = useState("");
   const [say, setSay] = useState<string | null>(null);

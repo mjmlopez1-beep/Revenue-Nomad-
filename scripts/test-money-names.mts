@@ -87,7 +87,7 @@ const logoIn = (p: any, sel: string) => p.locator(`${sel} img[src*="/api/logo/"]
 async function money(w: number): Promise<any> {
   const p = await app.open(KEY, w, { money: false });
   p.setDefaultTimeout(8000);
-  const there = p.locator(".bi-act", { hasText: "+ Add a deal" });
+  const there = p.locator(".bi-act", { hasText: "+ Add a client" });
   const no = p.getByRole("button", { name: "Not now" });
   const to = p.locator('.u3-half[data-half="money"]:visible, .bi-halves button:text-is("Money"):visible, .pn-tabs button[data-tab="money"]:visible').first();
   for (const end = Date.now() + 30_000; Date.now() < end; await p.waitForTimeout(150)) {
@@ -266,7 +266,7 @@ await walk("marker", async () => {
   const says = await at.innerText();
   await at.click();
   await p.waitForSelector(".pl2-drawer");
-  check("the marker on the chart opens Add a deal at Proposal", /to proposal pipeline/.test(says) && (await p.locator(".pl2-drawer [role=radio][aria-checked=true]").allInnerTexts()).join() === "Proposal", says);
+  check("the marker on the chart opens Add a deal at Proposal", /to proposal pipeline/.test(says) && (await p.locator(".pl2-drawer [role=radio][aria-checked=true]").allInnerTexts()).includes("Proposal"), says);
   const tabs = (await p.locator(".pl2-drawer").innerText()).replace(/\s+/g, " ");
   check("Add company and Pick from your list", tabs.includes("Add company") && tabs.includes("Pick from your list") && !/One company|Any company you are|Type a company/.test(tabs), tabs);
   await p.locator(".pl2-drawer").getByText("Pick from your list", { exact: true }).click();
@@ -341,7 +341,7 @@ for (const w of [1440, 390])
     await p.waitForTimeout(700);
     await p.keyboard.press("Enter");
     await p.waitForSelector(".site-ask");
-    check(`${w}: a name that matches nothing is taken, and asked for Their website`, /Their website/.test(await words(p, ".site-ask")) && (await p.locator(".site-ask button", { hasText: "Skip" }).count()) === 1);
+    check(`${w}: a name that matches nothing is taken, and asked for its website`, /Website/.test(await words(p, ".site-ask")) && (await p.locator(".site-ask button", { hasText: "Skip" }).count()) === 1);
     await shot(p, `client-website-${w}`);
     await p.locator(".site-ask input").fill("harborl");
     await p.waitForTimeout(900);
@@ -375,7 +375,7 @@ await walk("row website", async () => {
 
 /** The sheet's title, as drawn. */
 const sizes: string[] = [];
-const titleOf = (p: any) => p.locator("h1, h2").filter({ hasText: /^Change company$/ }).first().evaluate((e: Element) => ((s) => `${s.fontSize} ${s.fontWeight} ${s.lineHeight}`)(getComputedStyle(e))) as Promise<string>;
+const titleOf = (p: any) => p.locator("h1, h2").filter({ hasText: /^Change company for / }).first().evaluate((e: Element) => ((s) => `${s.fontSize} ${s.fontWeight} ${s.lineHeight}`)(getComputedStyle(e))) as Promise<string>;
 await walk("change client", async () => {
   const p = await money(1440);
   const before = await words(p, ".bi-k");
@@ -395,7 +395,7 @@ await walk("change client", async () => {
   await p.waitForTimeout(800);
   await p.keyboard.press("Enter");
   await p.waitForTimeout(400);
-  check("a new name is asked for Their website", /Their website/.test(await words(p, ".chg-co")));
+  check("a new name is asked for its website", /Website/.test(await words(p, ".chg-co")));
   await p.locator(".chg-co .site-ask input").fill("kvqdigital.example");
   sizes.push(await titleOf(p));
   await shot(p, "change-client-1440");

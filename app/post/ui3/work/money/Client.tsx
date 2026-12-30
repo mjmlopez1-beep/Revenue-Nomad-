@@ -12,7 +12,7 @@ import { monthsIn } from "@/lib/moneyTyped";
 import { paysThen, renewalOf } from "@/lib/moneyLook";
 import type { ClientView, Face, MoneyOp, MoneyPage } from "@/lib/moneyTypes";
 import { ASK, BUTTON, CLIENT, PICK, dayLong, own as whose, said } from "@/lib/moneyWords";
-import { CHANGE_COMPANY, ChangeCompany, type NewCompany } from "../../../../ui/ChangeCompany";
+import { CHANGE_COMPANY, ChangeCompany, changeTitle, type NewCompany } from "../../../../ui/ChangeCompany";
 import { useAppMaybe } from "../../../shell/pages";
 import { usd } from "./chart";
 import { ONCE, Strip, beside } from "./Months";
@@ -26,9 +26,8 @@ export function ChangeSheet({ x, onClose }: { x: Pick<ClientView, "id" | "face">
   const app = useAppMaybe();
   const same = (f: Face, to: NewCompany) => (!!to.company && f.company === to.company) || f.name.toLowerCase() === to.name.toLowerCase();
   return (
-    <Low title={CHANGE_COMPANY} onClose={onClose}>
+    <Low title={changeTitle(x.face.name)} onClose={onClose}>
       <ChangeCompany
-        was={x.face.name}
         known={app?.infos.filter((i) => !i.c.hidden && i.c.name).map((i) => ({ name: i.c.name, domain: i.domain }))}
         save={async (to) => {
           const a = await act({ op: "rename", client: x.id, ...to }, { own: true });

@@ -360,11 +360,6 @@ export function AddFromList({ first, title = "Pick from your list", top, inPipel
         ) : (
           <p className="pl2-none">No companies yet. Open or follow one to see it here.</p>
         )}
-        <div className="pl2-costnote">
-          {freeOpen
-            ? `You can open ${ui.me.proOpens!.left} more locked companies free today.`
-            : `Opening a locked company costs ${COMPANY_PRICE} credits. Merlin asks first.`}
-        </div>
         {saved.length > 0 && (
           <section className="pl2-sec" aria-label="Your saved lists">
             <h3>Your saved lists</h3>

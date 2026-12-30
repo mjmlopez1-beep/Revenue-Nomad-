@@ -429,13 +429,13 @@ export function Pipe2({ view }: { view: PipelineView }) {
       See your intros
     </button>
   );
-  const listTitle = none ? listWords({ c }) : "Pick from your list";
+  const listTitle = none ? listWords({ c }) : "Add a deal";
   /** Two ways to add one, in the same panel. */
   const ways = (
     <div className="pl2-radios" role="group" aria-label="How to add">
       {(["add", "list"] as const).map((k) => (
         <button key={k} type="button" className={side === k ? "on" : ""} aria-pressed={side === k} onClick={() => setSide(k)}>
-          {k === "add" ? "Add company" : listTitle}
+          {k === "add" ? "Add company" : none ? listTitle : "Pick from your list"}
         </button>
       ))}
     </div>

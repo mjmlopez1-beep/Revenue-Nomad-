@@ -10,7 +10,7 @@ import { boardLine, dealCard, didWords, dollars, oldTargets, signedWords, toStar
 import { monthLong } from "@/lib/dealNext";
 import { OPEN_STAGES, PIPELINE_LIMITS, STAGE_WORDS, cleanValue, isOpen, noteKey, pitchesFor, startNow, typedPrice, type PipelineRec, type Stage } from "@/lib/pipeline";
 import { useToast } from "../../../../../ui/shared";
-import { CHANGE_COMPANY, ChangeCompany } from "../../../../../ui/ChangeCompany";
+import { CHANGE_COMPANY, ChangeCompany, changeTitle } from "../../../../../ui/ChangeCompany";
 import { tapDeal } from "../../../../pipelineStore";
 import { benchHint } from "../../../../pipeline/AddDeal";
 import { paperSoon, proposalsSoon } from "../../../../pipeline/model";
@@ -83,7 +83,7 @@ function sheetOf(s: Sh, h: Host): Shown | null {
     case "more":
       return { title: `What do you want to do with ${at}?`, body: <MoreBody r={r} /> };
     case "company":
-      return { title: CHANGE_COMPANY, body: <Company r={r} /> };
+      return { title: changeTitle(nameOf(r)), body: <Company r={r} /> };
     case "remove":
       return { title: `Remove the deal with ${at}?`, body: <Remove r={r} /> };
   }
@@ -436,7 +436,6 @@ function Company({ r }: { r: PipelineRec }) {
   const toast = useToast();
   return (
     <ChangeCompany
-      was={nameOf(r)}
       known={h.c.infos.filter((i) => !i.c.hidden && i.c.name).map((i) => ({ name: i.c.name, domain: i.domain }))}
       save={async ({ name, site, company }) => {
         const a = await tapDeal(toast, { type: "pipeline.company", id: r.id, name, ...(site ? { site } : {}), ...(company ? { company } : {}) }, true, () => void h.c.refresh());
