@@ -1864,7 +1864,7 @@ function ApproveNote({ runId, note, gmail, onDone }: { runId: string; note: RunN
             Open in Gmail <WIc n="ext" />
           </a>
         ) : (
-          <NoEmail first={note.toName ? note.toName.split(" ")[0] : null} look="ui3" />
+          <NoEmail first={note.toName ? note.toName.split(" ")[0] : null} name={note.toName} look="ui3" />
         )}
         <button type="button" className="m-btn m-btn-sm m-btn-ghost" disabled={busy} title="You sent it from your own Gmail: Merlin sends nothing and carries on" onClick={() => void tap(true, true)}>
           I sent it myself

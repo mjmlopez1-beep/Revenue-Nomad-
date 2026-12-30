@@ -23,6 +23,7 @@ import { copyText } from "./hooks";
 import { CLAY_NEVER_WORDS, earnAmt, earnMark, earnOf, type ClayNever } from "./ui3/personModel";
 import { ClayAdd, ClayButton, ClayValue, useClayFind } from "./clay/Clay";
 import { useClay } from "./clayClient";
+import { useHeldEmail } from "./recipient";
 import type { ClayKind } from "@/lib/clay/types";
 import "./noemail.css";
 
@@ -31,15 +32,15 @@ export const CLAY_FIND_EMAIL = "Find email with Clay";
 /** "No email yet for Dana." With nobody named: "No email yet." */
 export const noEmailWords = (first: string | null | undefined) => (first?.trim() ? `No email yet for ${first.trim()}.` : "No email yet.");
 /**
- * "Dana's email: 3 credits to see it." (CONTACT_SAY). The one line for an email on Merlin that is locked for the member, wherever it is
+ * "Unlock Dana's email for 3 credits." (CONTACT_SAY). The one line for an email on Merlin that is locked for the member, wherever it is
  * said (the company's ways in, the note's To, this line): never "on file" on one screen and "no email" on the next
  * (fresh-eyes new-cmo-warm-intro-3).
  */
-export const lockedEmailWords = (first: string | null | undefined) => `${first?.trim() ? `${first.trim()}'s` : "Their"} email: ${CONTACT_SAY} to see it.`;
+export const lockedEmailWords = (first: string | null | undefined) => `Unlock ${first?.trim() ? `${first.trim()}'s` : "their"} email for ${CONTACT_SAY}.`;
 /** The same for an email Your first reply opens free: "Dana's email: free to see." */
 export const freeEmailWords = (first: string | null | undefined) => `${first?.trim() ? `${first.trim()}'s` : "Their"} email: ${FREE_SAY} to see.`;
-/** The same beside the button that opens it, which says the price: "Dana's email is on Merlin." */
-export const heldEmailWords = (first: string | null | undefined) => `${first?.trim() ? `${first.trim()}'s` : "Their"} email is on Merlin.`;
+/** The same beside the button that opens it, which says the price: "Merlin has Dana's email." */
+export const heldEmailWords = (first: string | null | undefined) => `Merlin has ${first?.trim() ? `${first.trim()}'s` : "their"} email.`;
 
 export interface NoEmailProps {
   first: string | null | undefined;
@@ -65,6 +66,9 @@ export interface NoEmailProps {
   find?: { name: string; company: string | null; note: string; /** Their LinkedIn profile, where the member can see it: opened instead of a search. */ profile?: string | null } | null;
   /** The note was used (copied for LinkedIn): the page's own "used" (the company goes into the pipeline at Sent). */
   onUsed?: () => void;
+  /** Their full name and the company's public id: the line then looks for a locked email on Merlin itself, so it never says "No email yet" over one the member can unlock. */
+  name?: string | null;
+  companyId?: string | null;
   /** Their record's email is empty and the member may add it: the company's public id, for what adding it earns. */
   addAt?: string | null;
   /**
@@ -90,7 +94,10 @@ export function NoEmail(props: NoEmailProps) {
   return <NoEmailLine {...props} />;
 }
 
-function NoEmailLine({ first, personId, locked, clay, clayAt, also, look = "classic", find, onUsed, addAt }: NoEmailProps) {
+function NoEmailLine({ first, personId: given, locked: said, clay, clayAt, also, look = "classic", find, onUsed, addAt, name, companyId }: NoEmailProps) {
+  const held = useHeldEmail({ name, companyId, personId: given });
+  const locked = said || !!held;
+  const personId = held ?? given;
   const ui = useUiMaybe();
   const btn = look === "ui3" ? "m-btn m-btn-secondary m-btn-sm" : "btn";
   const canAdd = !locked && !!personId && !!addAt && !!ui;

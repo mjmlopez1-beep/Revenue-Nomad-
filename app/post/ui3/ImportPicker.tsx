@@ -8,8 +8,7 @@
  * what it never does). Settings › Connections, at that source's own row, is one link away for
  * everything else (Disconnect, Read again, Delete).
  */
-import { useEffect, useState } from "react";
-import { growCheck } from "../growStore";
+import { useState } from "react";
 import { ServiceIcon } from "../../ui/ServiceIcon";
 import { ConnectPanel, SOURCE_TEXT, type SourceKey } from "../network/ConnectPanel";
 import { startGoogle } from "../network/googleStart";
@@ -22,7 +21,7 @@ import { useDialog } from "./work/parts";
 import { IMPORT_SOURCES, importStatus } from "./importModel";
 import { WARM_OPENS } from "@/lib/paths/types";
 
-export function ImportPicker({ onClose, title = "Connect your network", lede, assistant, backLabel = "Back to Warm Paths", start }: { onClose: () => void; title?: string; lede?: string; /** Also offer the member's own Claude or ChatGPT (the Agent access page), so their assistant helps find who they know. */ assistant?: boolean; backLabel?: string; /** Open at this source (Warm Paths' network strip named it). */ start?: SourceKey }) {
+export function ImportPicker({ onClose, title = "Connect your network", lede, assistant, backLabel = "Back to Warm Paths", start, onSeeKnown }: { onClose: () => void; title?: string; lede?: string; /** Also offer the member's own Claude or ChatGPT (the Agent access page), so their assistant helps find who they know. */ assistant?: boolean; backLabel?: string; /** Open at this source (Warm Paths' network strip named it). */ start?: SourceKey; /** See who they are: the page that lists them, where closing alone would not show it. */ onSeeKnown?: () => void }) {
   const c = useApp();
   const ref = useDialog(onClose);
   const net = useNetwork();
@@ -31,8 +30,6 @@ export function ImportPicker({ onClose, title = "Connect your network", lede, as
   // The source on screen: the member can switch inside the panel, and the title follows it (tester report 2026-12-12: a CSV read "LinkedIn file").
   const [shown, setShown] = useState<SourceKey | null>(start ?? null);
   const setPick = (k: SourceKey | null) => (setPickNow(k), setShown(k));
-  // Closed after Google or a file came in: Invite the fractionals you know opens by itself once, when there is someone to offer (InviteKnown.tsx).
-  useEffect(() => () => growCheck(), []);
   const g = net.view?.google ?? null;
   const st = {
     googleOn: !net.off && !!net.view,
@@ -115,7 +112,7 @@ export function ImportPicker({ onClose, title = "Connect your network", lede, as
           </>
         ) : (
           <>
-            <ConnectPanel key={pick} start={pick} variant="inline" autoPick={pick !== "google"} onSeeKnown={onClose} onNext={onClose} nextLabel={backLabel} onSource={setShown} />
+            <ConnectPanel key={pick} start={pick} variant="inline" autoPick={pick !== "google"} onSeeKnown={onSeeKnown ?? onClose} onNext={onClose} nextLabel={backLabel} onSource={setShown} />
             <button type="button" className="tp-flink u3-imp-row-link" onClick={() => toRow(shown ?? pick)}>
               {SOURCE_TEXT[shown ?? pick].name} in Settings
             </button>

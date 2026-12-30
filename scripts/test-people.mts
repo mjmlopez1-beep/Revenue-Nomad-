@@ -10,7 +10,7 @@
  *
  * Covered:
  *   1. Contact states (personModel.ts contactState, contactHead, contactSub): "You have their email" (the
- *      record, the member's own contacts, found with their Clay), "On Merlin: unlock it" (1 credit; after
+ *      record, the member's own contacts, found with their Clay), "Merlin has their email" (1 credit; after
  *      the name; with the company), "No email yet" with Enrich with Clay as the rules allow (ready,
  *      Connect Clay in Settings, California, outside the US, no HQ on file, no website, Clay off), and
  *      "No phone yet" with no Clay (email only).
@@ -81,18 +81,18 @@ console.log("\nContact states");
 
   const c2 = PM.cardOf({ me, co: TX, p: omar, clay: { on: true } });
   const s2 = PM.contactState(c2, "email", { clay: clayOn, site: true });
-  check("2. on Merlin, locked: \"On Merlin: unlock it\", 3 credits, Merlin asks first", s2.k === "unlock" && s2.via === "self" && s2.price === 3 && PM.contactHead(s2) === "On Merlin: unlock it" && /3 credits to open it\. Merlin asks before it spends/.test(PM.contactSub(s2, "Omar")), s2);
+  check("2. on Merlin, locked: \"Merlin has their email\", 3 credits, Merlin asks first", s2.k === "unlock" && s2.via === "self" && s2.price === 3 && PM.contactHead(s2) === "Merlin has their email" && /3 credits to open it\. Merlin asks before it spends/.test(PM.contactSub(s2, "Omar")), s2);
   const s2p = PM.contactState(c2, "phone", { clay: clayOn, site: true });
-  check("2. a locked phone: the same state", s2p.k === "unlock" && PM.contactHead(s2p) === "On Merlin: unlock it");
+  check("2. a locked phone: the same state", s2p.k === "unlock" && PM.contactHead(s2p) === "Merlin has their phone number");
   const c2b = PM.cardOf({ me, co: TX, p: hidden, clay: { on: true } });
   const s2b = PM.contactState(c2b, "email", { clay: clayOn, site: true });
   check("2. their name still locked: it opens after the name (1 credit opens name and title)", s2b.k === "unlock" && s2b.via === "name" && /1 credit opens their name and title first/.test(PM.contactSub(s2b, null)), s2b);
   const c2c = PM.cardOf({ me, co: { ...TX, locked: true, words: "A logistics company" }, p: hidden, clay: { on: true } });
   const s2c = PM.contactState(c2c, "email", { clay: clayOn });
   check("2. at a locked company: it opens with the company (described, never named)", s2c.k === "unlock" && s2c.via === "company" && c2c.label.includes("a locked company") && !c2c.label.includes("Lattice"), { s2c, label: c2c.label });
-  // Owner 2026-12-08 (rel18): the email and phone at a locked company read "Opens with the company" alone, never beside "On Merlin: unlock it".
+  // Owner 2026-12-08 (rel18): the email and phone at a locked company read "Opens with the company" alone, never beside "Merlin has their email".
   const s2cp = PM.contactState(c2c, "phone", { clay: clayOn });
-  check("2. at a locked company, email and phone: the head is \"Opens with the company\" and nothing else (no \"On Merlin: unlock it\", no line under it)", [s2c, s2cp].every((x) => x.k === "unlock" && x.via === "company" && PM.contactHead(x) === "Opens with the company" && PM.contactSub(x, "Tess") === "" && !/unlock it/i.test(PM.contactHead(x))), { s2c, s2cp });
+  check("2. at a locked company, email and phone: the head is \"Opens with the company\" and nothing else (no \"Merlin has their email\", no line under it)", [s2c, s2cp].every((x) => x.k === "unlock" && x.via === "company" && PM.contactHead(x) === "Opens with the company" && PM.contactSub(x, "Tess") === "" && !/unlock it/i.test(PM.contactHead(x))), { s2c, s2cp });
 
   const c3 = PM.cardOf({ me, co: TX, p: tess, clay: { on: true } });
   const ready = PM.contactState(c3, "email", { clay: clayOn, site: true });
@@ -118,7 +118,7 @@ console.log("\nContact states");
   // Owner 2026-12-08: a locked company's person cards repeated "See what opens the company" on every email and phone.
   check("a locked company's email and phone say it opens with the company in words, with the lock, in the head alone: no action, no line under it, never a button of their own", /s\.k === "unlock" && s\.via === "company" \? \(\s*<b className="pc-st-note" data-opens-with>\s*<Ic n="lock" \/>/.test(card) && /contactSub\(s, first\) && <small>/.test(card) && !/s\.via === "company"\)\s*act = /.test(card));
   const cp = src("app/post/ui3/CompanyPeople.tsx");
-  check("a seat holder's email at a locked company: \"Opens with the company\" with the lock, never \"On Merlin: unlock it\" beside it", /w\.act === "company" \? \(\s*<b className="pc-st-note" data-opens-with>\s*<Ic n="lock" \/>\s*Opens with the company/.test(cp) && !/w\.act === "see" \|\| w\.act === "company" \? "On Merlin: unlock it"/.test(cp) && !/Who held this seat opens with the company\./.test(cp));
+  check("a seat holder's email at a locked company: \"Opens with the company\" with the lock, never \"Merlin has their email\" beside it", /w\.act === "company" \? \(\s*<b className="pc-st-note" data-opens-with>\s*<Ic n="lock" \/>\s*Opens with the company/.test(cp) && !/w\.act === "see" \|\| w\.act === "company" \? "Merlin has their email"/.test(cp) && !/Who held this seat opens with the company\./.test(cp));
   check("an unlock is the record's own unlock (it quotes, asks first, offers Undo): ui.unlock, never a spend of its own", /<ContactUnlock id=\{fact\.id\}/.test(card) && /void ui\.unlock\(\{ entity: "contact", id, field \}/.test(readFileSync("app/post/ui.tsx", "utf8")) && !/fetch\(/.test(card));
 }
 
