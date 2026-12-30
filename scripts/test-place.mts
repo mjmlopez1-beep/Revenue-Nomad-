@@ -193,6 +193,79 @@ const all = (x: boolean[]) => x.every(Boolean);
   check("and the first member's search words are gone from the browser", await p.evaluate(() => new Promise((ok) => setTimeout(() => ok(!(sessionStorage.getItem("tp_place") || "").includes("renee")), 300))));
   await p.close();
 }
+{
+  // Their own scroll wins while the page is still going back to its place.
+  const p = await open();
+  for (const [how, move] of [
+    ["the scrollbar", () => p.evaluate(() => window.scrollTo(0, 700))],
+    ["a trackpad", async () => (await p.mouse.move(500, 400), await p.mouse.wheel(0, -300))],
+  ] as const) {
+    await setUp(p);
+    await p.evaluate(() => (document.querySelector("#link") as HTMLElement).click());
+    await where(p, "list");
+    await p.goBack();
+    await until(p, "window.scrollY === 1200");
+    await move();
+    await until(p, "window.scrollY !== 1200");
+    const seen = await p.evaluate(async () => {
+      const l: number[] = [];
+      for (let i = 0; i < 40; i++) (await new Promise(requestAnimationFrame), l.push(window.scrollY));
+      return l;
+    });
+    check(`their own scroll wins at once (${how})`, !seen.includes(1200), [...new Set(seen)]);
+    await p.click("#nav-home");
+    await where(p, "home");
+  }
+  await p.close();
+}
+for (const refused of [false, true]) {
+  const c = refused ? await browser.newContext({ viewport: { width: 1000, height: 600 } }) : ctx;
+  if (refused) {
+    await c.addInitScript("globalThis.__name = (f) => f; Storage.prototype.setItem = () => { throw new Error('refused') }; Storage.prototype.getItem = () => { throw new Error('refused') };");
+    await c.route("http://place.test/**", (r: any) => (r.request().url().endsWith("/w.js") ? r.fulfill({ contentType: "text/javascript", body: js }) : r.fulfill({ contentType: "text/html", body: "<!doctype html><div id=root></div><script src=/w.js></script>" })));
+  }
+  const p = await c.newPage();
+  await p.goto(U);
+  // Forty pages, every second one Pipeline with its own search words.
+  for (let i = 0; i < 20; i++) {
+    await p.click("#nav-pipeline");
+    await where(p, "board|||0");
+    await p.fill("#q", `n${i}`);
+    await p.click("#nav-warm");
+    await where(p, "list");
+  }
+  await p.evaluate(() => { for (let i = 0; i < 39; i++) history.back(); });
+  await until(p, `document.querySelector("#q")?.value === "n0"`);
+  const first = await at(p);
+  await p.evaluate(() => { for (let i = 0; i < 38; i++) history.forward(); });
+  await until(p, `document.querySelector("#q")?.value === "n19"`);
+  const last = await at(p);
+  await p.evaluate(() => history.go(-18));
+  await until(p, `document.querySelector("#q")?.value === "n10"`);
+  check(`forty entries, back and forth at once: each with its own words${refused ? ", with storage refused by the browser" : ""}`, first === "board|n0||0" && last === "board|n19||0" && (await at(p)) === "board|n10||0", [first, last, await at(p)]);
+  await p.close();
+  if (refused) await c.close();
+}
+{
+  // A duplicated tab: the same entry id, and a copy of the storage.
+  const p = await open();
+  await setUp(p);
+  const id = await p.evaluate(() => history.state.rnk);
+  const [two] = await Promise.all([ctx.waitForEvent("page"), p.evaluate(() => void window.open("/?p=pipeline"))]);
+  await where(two, "board|||0");
+  await two.evaluate((x: string) => history.replaceState({ ...history.state, tpd: 1, rnk: x }, ""), id);
+  // The id is written past place.ts, as the browser does when it copies a tab.
+  await two.evaluate((x: string) => History.prototype.replaceState.call(history, { ...history.state, rnk: x }, ""), id);
+  await two.reload();
+  check("a duplicated tab opens where the first one was", await where(two, LEFT), await at(two));
+  await two.fill("#q", "two");
+  await p.fill("#q", "one");
+  await two.waitForTimeout(300);
+  await Promise.all([p.reload(), two.reload()]);
+  check("and the two never write over each other", (await where(p, "table|one|late+late|0")) && (await where(two, "table|two|late+late|0")), [await at(p), await at(two)]);
+  await two.close();
+  await p.close();
+}
 await browser.close();
 console.log(`\n${passes} passed, ${failures} failed`);
 process.exit(failures ? 1 : 0);

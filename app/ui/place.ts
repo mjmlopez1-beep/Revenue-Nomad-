@@ -35,7 +35,7 @@ interface Rec {
   from?: string;
 }
 const STORE = "tp_place";
-const ENTRIES = 40;
+const ENTRIES = 60;
 const isWeb = typeof window !== "undefined";
 const useBefore = isWeb ? useLayoutEffect : useEffect;
 
@@ -122,20 +122,23 @@ export const ownPopDone = () => void (own = false);
 
 /* ---------- the page's scroll ---------- */
 
-let returning: { y: number; id: string; until: number; calm: number } | null = null;
+let returning: { y: number; id: string; until: number; calm: number; last: number; room: number } | null = null;
 const stopReturn = () => void (returning = null);
 /** Down to where they were, once the page is long enough. Their own scroll, tap or key ends it. */
 function returnTo(y: number): void {
   const first = !returning;
-  returning = { y, id: cur, until: Date.now() + 5000, calm: 0 };
+  returning = { y, id: cur, until: Date.now() + 5000, calm: 0, last: window.scrollY, room: 0 };
   if (first) requestAnimationFrame(step);
 }
 function step(): void {
   const t = returning;
   if (!t) return;
   if (t.id !== cur || Date.now() > t.until) return stopReturn();
+  const room = document.documentElement.scrollHeight - window.innerHeight;
+  const y = window.scrollY;
+  // Moved by neither this nor the shell (it only ever goes to the top), nor by a page that got shorter: theirs, the scrollbar too.
+  if (Math.abs(y - t.last) > 1 && y > 1 && room >= t.room) return stopReturn();
   if (recs.get(cur)?.s === screen) {
-    const room = document.documentElement.scrollHeight - window.innerHeight;
     if (Math.abs(window.scrollY - t.y) <= 1) {
       // The page may still be drawing (its data, the shell's own "open at the top"): hold for a moment.
       if (++t.calm > 20) return stopReturn();
@@ -144,6 +147,8 @@ function step(): void {
       window.scrollTo({ top: t.y, behavior: "instant" });
     }
   }
+  t.last = window.scrollY;
+  t.room = room;
   requestAnimationFrame(step);
 }
 
