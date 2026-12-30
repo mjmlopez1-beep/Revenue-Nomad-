@@ -8,6 +8,7 @@
  */
 import { Fragment } from "react";
 import { POD_SEES } from "@/lib/pods/core";
+import { CLAY_TRANSFER_116, DRIVE_OFF_116, GMAIL_116, GOOGLE_CHANGES_116, MERGER_116 } from "@/lib/policy/google116";
 import { FITTED_116, SITES_UPDATED, sitesSaid, visitorsChange, visitorsInPolicy, visitorsPart, visitorsServices, visitorsWhen } from "@/lib/policy/visitors";
 import { OPENED_KEEP_DAYS } from "@/lib/pipeline";
 import { BACKUPS_GONE_DAYS, POLICY, policyStarted, POLICY_110, POLICY_111, POLICY_112, POLICY_113, POLICY_114, POLICY_115, POLICY_19, dayWords } from "@/lib/policy/core";
@@ -675,7 +676,7 @@ export function PrivacyView({ support, send = false, next = true, v19 = false, v
             <li>Your other contacts (read-only): the names and email addresses of people Google keeps as other contacts, such as people you emailed who aren&apos;t saved.</li>
             <li>
               Gmail, only if you add it (read-only): the From, To, Cc and Date lines of your messages, and the lines and Gmail labels that mark bulk mail, for the past 24
-              months. Never a subject, a snippet, the text of an email or an attachment.
+              months. Never a subject, a snippet, the text of an email or an attachment.{pasted ? ` ${GMAIL_116}` : ""}
             </li>
           </ul>
           {send && (
@@ -785,27 +786,27 @@ export function PrivacyView({ support, send = false, next = true, v19 = false, v
           </ul>
           <h3 className="df-h3">Transfers</h3>
           <p className="cl-p">
-            Merlin transfers Google data to no one, with {drive ? "six" : next ? "five" : "two"} exceptions you control. The people you pick on Invite the fractionals you know get your invite by email
+            Merlin transfers Google data to no one, with {pasted ? "seven" : drive ? "six" : next ? "five" : "two"} exceptions you control. The people you pick on Invite the fractionals you know get your invite by email
             (see above). And if you add Merlin&apos;s connector to {full ? "Claude, ChatGPT or another app" : "your own AI assistant"} and ask it about your
             network, {next ? "Merlin answers with the companies you know people at, how many people and how many of them decide, how warm each is, how often you met, when you were last in touch and when you next meet, and past clients your calendar suggests." : "Merlin answers with the companies you know people at, how warm each is and when you were last in touch."} It never sends your contacts&apos; names or email
             addresses that way. See <a href="#assistant">{full ? ASSISTANT.title : "Your own AI assistant"}</a>.
             {next
               ? " And with your yes, Merlin's emails to you can name people in your own contacts, such as fractionals you could invite or someone who changed jobs, and say where you know someone. Those emails go only to you, through Resend, Merlin's email provider. They never include a contact's email address. You can take your yes back in Settings, and disconnecting Google ends it. And the people in your pods see the names, titles and companies of people in your Google data, and how well you know them, never an email address or phone number. Merlin says so when you join and beside Connect Google. A Google account you connected without that line stays out until you turn it on in What you share. You can turn names off at any time in Settings. And a number alone, such as how many ways in you have at a company, can be in the alerts and workflows you send to your own email or Slack."
               : ""}
+            {pasted ? ` ${CLAY_TRANSFER_116}` : ""}
             {drive ? ` One more starts once Google Drive is on Merlin. ${DRIVE.sends}` : ""}
           </p>
           <h3 className="df-h3">Disconnecting</h3>
           <p className="cl-p">
-            On Your network, Disconnect and delete everything revokes Merlin&apos;s access at Google and deletes everything Merlin kept from your Google account. That
+            {pasted ? "In Settings, under Connections, turning Google off revokes" : "On Your network, Disconnect and delete everything revokes"} Merlin&apos;s access at Google and deletes everything Merlin kept from your Google account. That
             includes what came from Google on Your pipeline. An entry Merlin opened from your Gmail alone is deleted. An entry you acted on in Merlin, such as a note you
             sent, a message, a proposal or your seat, stays with its stages and dates, but without the contact&apos;s name, title or email from Google and without the
             Gmail and calendar details that moved it.
           </p>
-          {drive ? <p className="cl-p">Google Drive has its own Disconnect. {DRIVE_ALSO.all}</p> : null}
+          {drive ? <p className="cl-p">Google Drive has its own Disconnect. {pasted ? DRIVE_OFF_116 : DRIVE_ALSO.all}</p> : null}
           <p className="cl-p">
-            You can also remove Merlin in your Google Account&apos;s security settings. That stops Merlin&apos;s access. Merlin finds out at its next read, and Your network
-            shows the date. If you don&apos;t reconnect within 30 days of that date, Merlin deletes what it read from Google, in the same way as Disconnect and delete
-            everything. What {full ? "Claude or ChatGPT" : "your own AI assistant"} saved stays until you delete it.
+            You can also remove Merlin in your Google Account&apos;s security settings. That stops Merlin&apos;s access. Merlin finds out at its next read, and {pasted ? "Settings" : "Your network"}{" "}
+            shows the date. If you don&apos;t reconnect within 30 days of that date, Merlin deletes what it read from Google, in the same way as {pasted ? "turning Google off" : "Disconnect and delete everything"}. What {full ? "Claude or ChatGPT" : "your own AI assistant"} saved stays until you delete it.
           </p>
         </>
       ),
@@ -872,7 +873,7 @@ export function PrivacyView({ support, send = false, next = true, v19 = false, v
           </p>
           <p className="cl-p">
             We may also share information when the law requires it, or to protect members, the public or Revenue Nomad from harm or fraud. If Revenue Nomad is part of a
-            merger or sale, member data may move with Merlin, still under this policy, and we will tell members first.
+            merger or sale, member data may move with Merlin, still under this policy, and we will tell members first.{pasted ? ` ${MERGER_116}` : ""}
           </p>
         </>
       ),
@@ -906,7 +907,7 @@ export function PrivacyView({ support, send = false, next = true, v19 = false, v
           <li>Your account and what you add: while your account is open.</li>
           {next ? <li>The steps you take in Merlin: 180 days step by step, then weekly totals for up to 25 months. Turning it off deletes both at once.</li> : null}
           <li>
-            Google: until you disconnect. Disconnect and delete everything, on Your network, deletes all of it at once, what came from Google on Your pipeline included,
+            Google: until you disconnect. {pasted ? "Turning Google off, in Settings under Connections," : "Disconnect and delete everything, on Your network,"} deletes all of it at once, what came from Google on Your pipeline included,
             and revokes Merlin&apos;s access at Google. If you remove Merlin&apos;s access in your Google Account, Merlin deletes it 30 days after it finds the access
             removed, unless you reconnect.
           </li>
@@ -1009,7 +1010,7 @@ export function PrivacyView({ support, send = false, next = true, v19 = false, v
                   {pasted ? (
                     <>
                       <ul className="df-bullets">
-                        {[...PASTED_116, ...VISITS_116, ...FITTED_116].map((x) => (
+                        {[...PASTED_116, ...VISITS_116, ...FITTED_116, ...GOOGLE_CHANGES_116].map((x) => (
                           <li key={x}>{x}</li>
                         ))}
                       </ul>
