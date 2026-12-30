@@ -3,7 +3,7 @@
  * a sure answer carries the same id, a reload of the page included, so it never runs twice. A sure answer ends the id: the next tap is a new one.
  * The guard in front of the page's fetch (netGuard.ts) adds it, so no screen has to think of it.
  */
-import { keepsNoMore } from "./keptText";
+import { keepsNoMore, markOf, mine } from "./keptText";
 
 const TYPES = new Set([
   "unlock", "unlockMany", "undoUnlock", "unlockFractional", "add", "addPerson", "suggestAdd", "benchRate", "invite",
@@ -56,7 +56,8 @@ const read = (): Open => {
   if (open) return open;
   if (!kept) return (open = {});
   try {
-    open = JSON.parse(window.sessionStorage.getItem(KEY) ?? "{}") as Open;
+    const j = JSON.parse(window.sessionStorage.getItem(KEY) ?? "null") as { w?: string; open?: Open } | null;
+    open = mine(j?.w) ? j!.open! : {};
   } catch {
     open = {};
   }
@@ -65,7 +66,7 @@ const read = (): Open => {
 const write = () => {
   if (!kept || keepsNoMore()) return;
   try {
-    window.sessionStorage.setItem(KEY, JSON.stringify(open ?? {}));
+    window.sessionStorage.setItem(KEY, JSON.stringify({ w: markOf(), open: open ?? {} }));
   } catch {}
 };
 /** What was tapped, as a number: the words themselves are never kept. */

@@ -8,7 +8,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { usePlace } from "../../ui/place";
 import { Ic } from "./icons";
 
-export function Fold({ title, act = null, more = "See more", name, onOpen, children }: { title: ReactNode; act?: { label: string; go: () => void } | null; /** The button that opens it: "See all steps". */ more?: string; /** For the checks: what is folded. */ name: string; /** Told as it opens, on the way back too: what costs work is worked out then. Reads only. */ onOpen?: () => void; children: ReactNode }) {
+export function Fold({ title, act = null, more = "See more", name, onOpen, children }: { title: ReactNode; act?: { label: ReactNode; go: () => void } | null; /** The button that opens it: "See all steps". */ more?: string; /** For the checks: what is folded. */ name: string; /** Told as it opens, on the way back too: what costs work is worked out then. Reads only. */ onOpen?: () => void; children: ReactNode }) {
   const [open, setOpen] = usePlace<boolean>(`home.fold.${name}`, false);
   const [has, setHas] = useState(false);
   const box = useRef<HTMLDivElement>(null);

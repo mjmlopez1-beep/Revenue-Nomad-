@@ -147,6 +147,12 @@ export interface MoveLog {
    * free open to the next first move (lib/movesView.ts). lib/table.ts opens nothing else free from Crystal Ball on Free.
    */
   free?: { day: string; id: string };
+  /**
+   * The companies that filled their Home up after the news (lib/todayLadder.ts), on their own day `day`: `ids` in order, the
+   * ones put away since among them. `seen`: shown on earlier days, the latest last. They come back once the rest were shown.
+   * `like`: one was picked for being like the member's clients.
+   */
+  fill?: { day: string; ids: string[]; seen: string[]; like?: true };
 }
 
 /* ---------- the member, as much of them as a move needs ---------- */

@@ -12,16 +12,17 @@
  * Only for a member the policy that says so is for (keepsTyped, lib/policy/keeps.ts). For anyone else it is plain useState.
  *
  * In this tab only (sessionStorage), at most KEEP_MS from the first word, however long the member goes on typing, never sent anywhere. Gone at Sign out and when another member signs in (whoseTab.ts, keptText.ts).
+ * Each form carries its member's mark: one that is somebody else's, or nobody's, is let go and never read.
  */
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
-import { keepsNoMore } from "./keptText";
+import { keepsNoMore, markOf, mine } from "./keptText";
 
 export const FORMS_KEY = "tp_forms";
 const KEEP_MS = 12 * 3_600_000;
 /** Gone a little before, since a page looks once a minute. */
 const GONE_MS = KEEP_MS - 5 * 60_000;
 const MOST = 40_000;
-type Forms = Record<string, { at: number; v: Record<string, unknown> }>;
+type Forms = Record<string, { w: string; at: number; v: Record<string, unknown> }>;
 
 /** This member's typed words may be kept (Me.keepsTyped). Until the view says so, nothing is kept or read. */
 let on = false;
@@ -37,7 +38,7 @@ const all = (): Forms => {
   if (!on) return {};
   try {
     const j = JSON.parse(window.sessionStorage.getItem(FORMS_KEY) ?? "{}") as Forms;
-    for (const [k, f] of Object.entries(j)) if (!f?.v || !(Date.now() - f.at < GONE_MS)) delete j[k];
+    for (const [k, f] of Object.entries(j)) if (!f?.v || !mine(f.w) || !(Date.now() - f.at < GONE_MS)) delete j[k];
     return j;
   } catch {
     return {};
@@ -58,7 +59,7 @@ export function keepIn(form: string, field: string, value: unknown): void {
   const v = { ...(j[form]?.v ?? {}) };
   if (value === undefined || JSON.stringify(value).length > MOST) delete v[field];
   else v[field] = value;
-  if (Object.keys(v).length) j[form] = { at: j[form]?.at ?? Date.now(), v };
+  if (Object.keys(v).length) j[form] = { w: markOf(), at: j[form]?.at ?? Date.now(), v };
   else delete j[form];
   write(j);
 }
