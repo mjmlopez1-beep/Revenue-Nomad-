@@ -61,6 +61,8 @@ async function served(dir: string, flags: Record<string, string>, run: () => Pro
   }
   const gone = new Promise((r) => sv.once("exit", r));
   kill();
+  // A page still open after a failure keeps the server up.
+  setTimeout(() => sv.kill("SIGKILL"), 5000).unref();
   await gone;
 }
 const world = (o?: Parameters<typeof writeSession>[1]) => {
