@@ -146,7 +146,7 @@ export default function Session({ me, act, screen, onDrawn }: { me: Me; act: Act
   useEffect(() => {
     if (at === "found") fresh.put(false);
     // The note was used on Home a moment ago: its tick comes with the light answer.
-    if (at === "note" && s.stops.some((x) => x.k === "note" && x.s !== "did")) void act({ type: "session", op: "back", stop: "note" }, { quiet: true, silentError: true });
+    if (at === "note" && s.stops.some((x) => x.k === "note" && x.s !== "done")) void act({ type: "session", op: "back", stop: "note" }, { quiet: true, silentError: true });
     if (at === "all" && !s.done) void act({ type: "session", op: "done" }, { quiet: true, silentError: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [at]);
