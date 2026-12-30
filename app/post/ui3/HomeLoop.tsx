@@ -48,6 +48,7 @@ import { useMarket } from "./marketData";
 import { setCrystalView } from "./crystalView";
 import { setDealFocus, setPipelineFilter } from "./dealFocus";
 import { useOncePerSession } from "./HomeMoves";
+import { UnlockCoButton } from "./UnlockCoButton";
 import { loadDay, sawDay, tapDay, useDay, useHeldPlan } from "./homeDayStore";
 import { FirstReply } from "./FirstReply";
 import { PlanSaid } from "./planSaid";
@@ -379,10 +380,10 @@ function PickRow({ p }: { p: DayPick }) {
       </CoLink>
       <div className="dl-pick-t">
         <h3 className="dl-h3">{p.head}</h3>
-        {p.facts ? <span className="dl-mut">{p.facts}</span> : null}
+        {p.facts && !(low && p.co.name && p.warm) ? <span className="dl-mut">{p.facts}</span> : null}
         {low ? (
           // One small line: the way in, else that the company fits, else how old the news is. A company with no name has its facts there already.
-          p.facts || !line ? null : <span className="dl-mut">{line}</span>
+          (p.facts && !(p.co.name && p.warm)) || !line ? null : <span className="dl-mut">{line}</span>
         ) : p.fill ? (
           // Nothing new there this week: what is on file, and only what speaks for it.
           <>
@@ -435,9 +436,7 @@ function PickRow({ p }: { p: DayPick }) {
                 {CAPPED_SHORT}
               </button>
             ) : (
-              <button type="button" className="m-btn m-btn-primary" onClick={() => c.openCompany(id)}>
-                See the company
-              </button>
+              <UnlockCoButton i={{ c: { id, empty: p.empty } }} className="m-btn m-btn-secondary" named />
             )}
             <button type="button" className="dl-link" data-pick-notnow disabled={busy} aria-label={`Not now: ${name}`} onClick={() => void notNow()}>
               Not now

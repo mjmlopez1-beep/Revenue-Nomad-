@@ -43,6 +43,12 @@ import { profileOf as likeProfile, rankLike } from "@/app/post/find/lookalikes";
 export const DAY_PICKS = 5;
 /** The records looked at together: enough that the ones to reach first are found in one read. */
 const LOOK = 40;
+/** Picks with the same kind of reason in one day, while there are others. */
+const SAME = 3;
+/** Records are read this many times at most for each kind while looking for another reason: a long list never holds Home up. */
+const MIX_READS = 2;
+/** The rungs that say the same thing to the member: a fractional was hired there. */
+const kindOf = (r: Rung) => (r === "signs" ? "hired" : r);
 /** A reading of every company serves this long after someone saved something: the member's own record is read fresh each time. */
 const BOOK_MS = 300_000;
 
@@ -233,11 +239,11 @@ const MATCH_WORDS: [IcpKey, string][] = [["industries", "industry"], ["employees
 function seatOf(i: CoInfo, fn: string | null): { line: string | null; taken: boolean } {
   if (!fn) return { line: null, taken: false };
   const full = fullTimeLead(i, fn);
-  if (full) return { line: `A full-time ${fn} leader is on file.`, taken: true };
+  if (full) return { line: `Has a full-time ${fn} leader.`, taken: true };
   if (i.fnState.hired.includes(fn)) return { line: `Hired a fractional ${fn} leader before.`, taken: false };
   if (i.leads.some((l) => l.fn === fn && isFractionalLead(l))) return { line: `A fractional ${fn} leader is on the team.`, taken: false };
   if (i.hiringFns.includes(fn)) return { line: `Hiring for ${fn} now.`, taken: false };
-  return { line: i.fnState.story.includes(fn) ? null : `No ${fn} leader on file.`, taken: false };
+  return { line: null, taken: false };
 }
 
 export function standing(i: CoInfo, x: Look): Stand {
@@ -267,7 +273,9 @@ export function standing(i: CoInfo, x: Look): Stand {
   if (met.length) return { rung: near, fits, head: `${who} matches your ideal client's ${join(met)}.`, line: seat.line };
   const hires = i.fnState.hired.filter((f) => !!namedFn(f));
   if (hires.length) return { rung: near, fits, head: `${who} hired ${fnLeader([hires[0]])} before.`, line: seat.line === `Hired ${fnLeader([hires[0]])} before.` ? null : seat.line };
-  return { rung: near, fits, head: mine ? (seat.taken ? `${who} has a full-time ${mine} leader.` : i.hiringFns.includes(mine) ? `${who} is hiring for ${mine}.` : `${who} has no ${mine} leader on file.`) : `${who} is on Merlin with nothing on hiring yet.`, line: null };
+  // Nothing to say of it but that it is new to them.
+  const bare = `${who} is not in your targets yet.`;
+  return { rung: near, fits, head: mine ? (seat.taken ? `${who} has a full-time ${mine} leader.` : i.hiringFns.includes(mine) ? `${who} is hiring for ${mine}.` : bare) : bare, line: null };
 }
 
 /* ---------- the day's companies ---------- */
@@ -341,10 +349,13 @@ export async function fillsFor(token: string, x: FillAsk): Promise<{ fills: Fill
     const wait = new Map<Rung, Set<string>>();
     const looked = new Set<string>([...had, ...kept]);
     const infos = new Map<string, CoInfo>();
+    let mix = true;
+    let looks = 0;
+    const full = (rung: Rung) => out.filter((f) => kindOf(f.stand.rung) === kindOf(rung)).length >= SAME;
     const from = async (rung: Rung, all: readonly { id: string; first: number }[]) => {
       const mine = [...(wait.get(rung) ?? [])].filter((id) => !had.has(id));
       const line = [...all].sort((a, b) => b.first - a.first || (a.id < b.id ? -1 : 1));
-      for (let at = 0; out.length < need && (at < line.length || mine.length); ) {
+      for (let at = 0, reads = 0; out.length < need && !(mix && (full(rung) || reads >= MIX_READS)) && (at < line.length || mine.length); reads++) {
         const ids: string[] = [];
         for (; at < line.length && ids.length < LOOK; at++) {
           const id = pub(line[at].id);
@@ -361,11 +372,18 @@ export async function fillsFor(token: string, x: FillAsk): Promise<{ fills: Fill
         const warm = await warmFor(token, cands.map((c) => c.id), x.nowMs);
         const reach = (c: (typeof cands)[number]) => (warm.has(c.id) ? 2 : bestBuyer(c.i.c, x.me.function) ? 1 : 0);
         const order = cands.map((c, k) => ({ c, k, reach: reach(c), sure: seatOf(c.i, namedFn(x.me.function)).taken ? 0 : 1, met: metOf(look.icp, coFitFacts(c.i.c)) })).sort((a, b) => b.sure - a.sure || b.reach - a.reach || b.met - a.met || a.k - b.k);
-        for (const { c } of order) if (out.length < need) take(c.i, c.stand, warm.has(c.id));
+        for (const { c } of order) {
+          if (out.length >= need) break;
+          if (mix && full(c.stand.rung)) wait.set(c.stand.rung, (wait.get(c.stand.rung) ?? new Set()).add(c.id));
+          else take(c.i, c.stand, warm.has(c.id));
+        }
       }
     };
-    for (const rung of RUNGS) {
+    // The best first, and never one reason all the way down: up to SAME of a kind while a fit has another to give. Then the rest in order.
+    const strong = RUNGS.slice(0, RUNGS.indexOf("near1"));
+    for (const rung of [...strong, ...RUNGS]) {
       if (out.length >= need) break;
+      mix = looks++ < strong.length;
       if (rung === "like") {
         await likes();
         if (look.like) await from(rung, alike(await bookOf(seed, s, x.nowMs), look.like, near));

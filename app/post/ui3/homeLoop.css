@@ -408,3 +408,5 @@
   .ui3 .dl-low .dl-acts { grid-column: 2; margin-top: 4px; }
   .ui3 .dl-low .dl-acts .m-btn { flex: none; }
 }
+/* What a tap spends, in its button (UnlockCoButton). */
+.ui3 .co-cost { padding: 3px 8px; border-radius: 999px; background: #10201b; color: #fff; font: 600 12px/1.2 var(--m-f-text); }

@@ -788,7 +788,7 @@ async function inBrowser() {
       await p.waitForLoadState("networkidle").catch(() => {});
       const a = await read(p);
       const named = [...PICKABLE, ...DEALS].map((x) => x[1]).filter((x) => a.text.includes(x) || sent.includes(x as string));
-      check(`Free ${tag}: one that opens free, the rest described, and no locked name anywhere on the page`, a.picks.length === (w > 640 ? 5 : 3) && a.head === "5 companies to target today." && (await p.locator("[data-pick-open]").count()) === 1 && !(await p.locator("[data-pick-add]").count()) && !named.length && !a.cards.length, [a.picks, named]);
+      check(`Free ${tag}: one that opens free, the rest described, and no locked name anywhere on the page`, a.picks.length === (w > 640 ? 5 : 3) && a.head === "5 companies to target today." && (await p.locator("[data-pick-open]").count()) === 1 && !(await p.locator("[data-pick-add]").count()) && (await p.locator("[data-pick] [data-co-unlock]").allInnerTexts()).every((x: string) => /^Unlock company\s*3 credits$/.test(x.trim())) && (await p.locator("[data-pick] [data-co-unlock].m-btn-secondary").count()) === (w > 640 ? 4 : 2) && (await p.locator("[data-pick] .m-btn-primary").count()) === 1 && !named.length && !a.cards.length, [a.picks, named]);
       await shot(p, `4-free-${tag}`);
       await ctx.close();
       const e = await open("CALM", w);

@@ -42,7 +42,7 @@ export type PickCan =
 
 export interface DayPick {
   co: DayCo;
-  /** A locked company's free facts ("SaaS · 51–200 · Austin, TX"). Null when it is named. */
+  /** A locked company's free facts ("SaaS · 51–200 people · Texas"), and a named one's when it fills the day. */
   facts: string | null;
   /** The fact, as a sentence: "Northwind Labs is hiring a Head of Sales." */
   head: string;
@@ -50,7 +50,9 @@ export interface DayPick {
   fits: boolean;
   /** From the companies that fill the day (lib/todayLadder.ts), not from this week's news: it has no signal. */
   fill?: true;
-  /** What else is on file, under the headline: "No RevOps leader on file." */
+  /** Locked, with nothing on file there: it opens free. */
+  empty?: true;
+  /** What else is on file, under the headline: "Same industry, revenue and size." With none, its facts. */
   why?: string;
   /** "Signal this week", or its real age. Empty on one that fills the day. */
   signal: string;
