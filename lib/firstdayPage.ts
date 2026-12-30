@@ -6,6 +6,7 @@
  * The companies are the ones today's Home would lead with (lib/movesView.ts). Someone on file who decides comes first, since
  * the first one is worked out in full. They are kept on the member's profile, so the step and the first Home show the same ones.
  */
+import { slackAppConfigured } from "./notify/slackApp";
 import { movesFor } from "./movesView";
 import { pipelineViewFor } from "./pipelineActions";
 import { factOf } from "./company/record";
@@ -20,8 +21,10 @@ import { STEP_EVERY, type Steps } from "./stepping";
 import { benchmarksFor, firstdayFor, loadSeed, loadState, memberByToken, tableInternals as T, viewPatch, voiceOf, zoneOf, type Seed, type State } from "./table";
 import { FACT_ASKS, FIRST_FACTS, FIRST_PICKS, STEP_PICKS, stepOpen, type Firstday } from "./firstday";
 import { COMPANY_PRICE, fieldDef } from "./tableFields";
-import { realZone } from "./localDay";
+import { fillsFor, standsOf, type Stand } from "./todayLadder";
+import { localDay, realZone } from "./localDay";
 import { shortDay } from "./pipeline";
+import { isLeaderHire } from "@/app/post/model";
 import { sizeWords } from "@/app/onboard/chipWords";
 import type { Cell, CompanyRec, Icp, Me, PersonRec } from "./tableTypes";
 import type { RadarRow } from "./radar/types";
@@ -59,9 +62,13 @@ async function picksOf(x: Ctx, f: Firstday): Promise<{ ids: string[]; rows: Map<
   const fn = fnOf(mv.me);
   const free = mv.me.crystal === "one" ? mv.me.freeMove ?? null : null;
   const recs = new Map(mv.recs.map((c) => [c.id, c] as const));
-  const line = (mv.pool ?? []).map((p) => p.wire.id);
-  // Today's free company is theirs to open free later on, so it is never the one they pay for.
-  const all = [...line.filter((id) => id !== free), ...line.filter((id) => id === free)].flatMap((id) => ((n) => (n ? [n] : []))(T.companyOf(g, id)));
+  const news = (mv.pool ?? []).map((p) => p.wire.id).filter((id) => id !== free);
+  // Then the companies that fill today's Home (lib/todayLadder.ts): enough to find one where someone decides.
+  const { fills } = await fillsFor(x.token, { me: mv.me, tz: x.tz, today: localDay(x.nowMs, x.tz), nowMs: x.nowMs, shown: news, added: new Set(), most: LOOK });
+  for (const f of fills) recs.set(f.id, f.rec);
+  // Today's free company is theirs to open free, so it is never the one they pay for: last, when there is no other.
+  const line = [...news, ...fills.map((f) => f.id).filter((id) => id !== free)];
+  const all = [...line, ...(free && line.length < FIRST_PICKS ? [free] : [])].flatMap((id) => ((n) => (n ? [n] : []))(T.companyOf(g, id)));
   const names = new Map(all.map((id) => [id, recs.get(T.pubId(id))] as const));
   const decided = new Set<string>();
   for (const p of g.contacts.values()) {
@@ -92,10 +99,13 @@ const factsLine = (c: CompanyRec) => {
   return [v(c.cells.industry), emp && `${sizeWords(emp)} people`, c.region ?? c.country ?? null].filter(Boolean).join(" · ") || moveFacts(c);
 };
 const rowOf = (rows: Map<string, RadarRow>, id: string): RadarRow => rows.get(id) ?? { id, kinds: [], lines: [] };
-function coOf(c: CompanyRec, row: RadarRow, me: Me): FirstdayCo {
+function coOf(c: CompanyRec, row: RadarRow, me: Me, stands: Map<string, Stand>): FirstdayCo {
   // A name the member's plan does not open stays here, in the lines too.
   const name = c.hidden ? null : c.name;
-  return { id: c.id, name, head: factOf(name, c, row, buildMove(c, row, undefined, me).open, me.function ?? null), facts: factsLine(c) };
+  const open = buildMove(c, row, undefined, me).open;
+  const stand = stands.get(c.id);
+  // The news first. A quiet company says why it was picked.
+  return { id: c.id, name, head: open || row.kinds.length || !stand ? factOf(name, c, row, open, me.function ?? null) : stand.head, facts: factsLine(c), ...(open?.posted && open.since ? { when: `Posted ${shortDay(open.since.slice(0, 10))}` } : {}) };
 }
 function whoOf(c: CompanyRec, fn: string | null): FirstdayWho | undefined {
   if (c.hidden) return undefined;
@@ -129,16 +139,17 @@ export async function firstdayStep(token: string | null, zone: string | null = n
   const free = T.freeMoveOf(x.s, x.id, nowMs);
   const picks = mine.map((id) => recs.get(T.pubId(id))).filter((c): c is CompanyRec => !!c?.hidden && c.id !== free && !c.empty);
   if (!opened && (!picks.length || me.credits < COMPANY_PRICE || T.accessFor(x.s, x.id, nowMs) !== "credits" || T.freeCompaniesLeft(x.s, x.id, nowMs) > 0)) return skip(me.credits);
+  const stands = await standsOf(x.token, me, patch.companies ?? [], nowMs);
   const fn = fnOf(me);
   const refs = new Set(f.earned ?? []);
   const { asks, clients } = opened ? asksFor(x, f) : { asks: [], clients: 0 };
   const role = opened && buildMove(opened, rowOf(rows, opened.id), undefined, me).open?.title;
   const who = opened && whoOf(opened, fn);
   return {
-    picks: picks.slice(0, STEP_PICKS).map((c) => coOf(c, rowOf(rows, c.id), me)),
+    picks: picks.slice(0, STEP_PICKS).map((c) => coOf(c, rowOf(rows, c.id), me, stands)),
     price: COMPANY_PRICE,
     credits: me.credits,
-    ...(opened ? { opened: { ...coOf(opened, rowOf(rows, opened.id), me), ...(who ? { who } : {}), ...(role ? { role: roleWords(role) ?? role } : {}), spent: -paid!.delta } } : {}),
+    ...(opened ? { opened: { ...coOf(opened, rowOf(rows, opened.id), me, stands), ...(who ? { who } : {}), ...(role ? { role: roleWords(role) ?? role } : {}), spent: -paid!.delta } } : {}),
     asks,
     earned: theirs.filter((l) => refs.has(l.ref) && (l.reason === "fill" || l.reason === "reversal")).reduce((n, l) => n + l.delta, 0),
     ...(opened && !clients && refs.size < FIRST_FACTS ? { addClient: true as const } : {}),
@@ -186,8 +197,11 @@ export async function firstdayHome(token: string | null, zone: string | null = n
   const ids = f.company && T.graph(x.seed, x.s).companies.has(f.company) ? [f.company, ...five.filter((id) => id !== f.company)].slice(0, FIRST_PICKS) : five;
   await keep(x, five, true);
   const [patch, pipe, voice] = await Promise.all([viewPatch(x.token, ids.map(T.pubId), { max: ids.length }), pipelineViewFor(x.token, nowMs), voiceOf(x.id)]);
-  if (!patch) return null;
+  // No company at all: today's Home, which says how to find some.
+  if (!patch?.companies?.length) return null;
   const me = patch.me;
+  const stands = await standsOf(x.token, me, patch.companies, nowMs);
+  const gift = me.crystal === "one" ? me.freeMove ?? null : null;
   const fn = fnOf(me);
   const recs = new Map((patch.companies ?? []).map((c) => [c.id, c] as const));
   const cos = ids.map((id) => recs.get(T.pubId(id))).filter((c): c is CompanyRec => !!c);
@@ -197,7 +211,7 @@ export async function firstdayHome(token: string | null, zone: string | null = n
   const card = (c: CompanyRec): FirstdayPick => {
     const who = whoOf(c, fn);
     const deal = deals.get(c.id);
-    return { ...coOf(c, rowOf(rows, c.id), me), ...(who ? { who } : {}), ...(c.hidden || who ? {} : { find: linkedInPeopleSearch(c.name, fn) }), ...(deal ? { deal } : {}) };
+    return { ...coOf(c, rowOf(rows, c.id), me, stands), ...(who ? { who } : {}), ...(c.hidden || who ? {} : { find: linkedInPeopleSearch(c.name, fn) }), ...(c.hidden && c.id === gift ? { free: true as const } : {}), ...(deal ? { deal } : {}) };
   };
   const [counts, out] = await Promise.all([countsFor(x, me.icp ?? null, fn), lead ? leadOf(x, lead, rowOf(rows, lead.id), card(lead), me, fn, voice) : null]);
   const slack = x.s.integrations?.members?.[x.id]?.slack;
@@ -208,7 +222,7 @@ export async function firstdayHome(token: string | null, zone: string | null = n
     fn,
     price: COMPANY_PRICE,
     credits: me.credits,
-    slack: slack ? "on" : "ask",
+    slack: slack ? "on" : slackAppConfigured() ? "ask" : "off",
   };
 }
 
@@ -238,7 +252,6 @@ async function leadOf(x: Ctx, c: CompanyRec, row: RadarRow, base: FirstdayPick, 
   const why = await whyOf(x, c, !!role && !!fn, me, fn);
   return {
     ...base,
-    ...(role?.since && role.posted ? { facts: `Posted ${shortDay(role.since.slice(0, 10))} · ${base.facts}` } : {}),
     ...(free && fn ? { payPro: true as const } : m?.median ? { pay: { median: m.median, ...(m.p25 && m.p75 && m.p75 > m.p25 ? { p25: m.p25, p75: m.p75 } : {}) } } : {}),
     ...(sig && when && !role ? { changed: { what: sig.line.split(" · ")[0].replace(/\.$/, ""), when } } : {}),
     ...(why ? { why } : {}),
@@ -258,7 +271,9 @@ async function whyOf(x: Ctx, c: CompanyRec, needs: boolean, me: Me, fn: string |
   if (best?.t.length) return { client: best.o.name, clientId: best.o.id, ticks: [...best.t, ...also] };
   const icp: Icp | null = me.icp ?? null;
   const ticks = [ind && icp?.industries?.includes(ind) ? ind : null, emp && icp?.employees?.includes(emp) ? `${sizeWords(emp)} people` : null, c.country && icp?.countries?.includes(c.country) ? c.country : null].filter((t): t is string => !!t);
-  return ticks.length || also.length ? { client: null, ticks: [...ticks, ...also] } : null;
+  if (ticks.length || also.length) return { client: null, ...(ticks.length ? { fits: true as const } : {}), ticks: [...ticks, ...also] };
+  const hired = [...new Set(c.engagements.filter((e) => isLeaderHire(e) && !e.yours).flatMap((e) => ((f) => (f && f !== "Other" ? [f] : []))(v(e.cells.function))))].slice(0, 3);
+  return hired.length ? { client: null, ticks: hired } : null;
 }
 
 /* ---------- the three counts ---------- */

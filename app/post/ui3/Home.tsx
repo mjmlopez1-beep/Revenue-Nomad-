@@ -10,7 +10,7 @@
  */
 import { greetingAt, localHour } from "@/lib/localDay";
 import { lateDeals, lateShown, memberToday } from "../pipeline/model";
-import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { DealMoves, Firsts, FreeToday, LateMoves, useDealMoves } from "./HomeMoves";
 import { useHomeNews, useLead } from "./look2/homeNew";
 import { useAsks, useSlot } from "./look2/useSlot";
@@ -75,6 +75,7 @@ const firstName = (n: string) => n.trim().split(/\s+/)[0] || "there";
 const HomeLook = onDemand((loading) => dynamic(() => import("./look2/HomeLook").then((m) => m.HomeLook), { ssr: false, loading }), { wait: null });
 const HomeSlot = onDemand((loading) => dynamic(() => import("./look2/HomeSlot").then((m) => m.HomeSlot), { ssr: false, loading }), { wait: null });
 const Home3 = onDemand((loading) => dynamic(() => import("./home3/Home3").then((m) => m.Home3), { ssr: false, loading }), { wait: Waiting });
+const FirstHome = onDemand((loading) => dynamic(() => import("./firstday/FirstHome").then((m) => m.FirstHome), { ssr: false, loading }), { wait: Waiting });
 const HomeLead = onDemand((loading) => dynamic(() => import("./look2/HomeCard").then((m) => m.HomeLead), { ssr: false, loading }), { wait: null });
 
 export function oppTitle(row: Pick<RadarRow, "kinds">, fn: string | null, lead?: LeaderStatus | null): string {
@@ -133,6 +134,10 @@ export function Ui3Home() {
   const off = !!useAsks()?.off.includes("setup");
   // Your first reply (RN_FIRST_REPLY) is a Home of its own while it runs.
   const plan = !!useDay(false).day?.reply;
+  const [noFirst, setNoFirst] = useState(false);
+  const onNone = useCallback(() => setNoFirst(true), []);
+  // The first day's own Home (RN_FIRSTDAY): nothing to lead with there, and this one shows.
+  if (me.firstday === "home" && !noFirst) return <FirstHome onNone={onNone} />;
   if (me.home3 && !plan) return <Home3 />;
   return pathLeads({ next: c.start.journey.next?.key ?? null, afterTrial: !!me.plan?.afterTrial, target, off }) ? <EarlyHome /> : <LoopHome />;
 }

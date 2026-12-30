@@ -8,6 +8,8 @@ export interface FirstdayCo {
   head: string;
   /** "SaaS · 51 to 200 people · Colorado" */
   facts: string;
+  /** "Posted Dec 28", for an open role with its day. */
+  when?: string;
 }
 /** Someone on file who decides, by name. */
 export interface FirstdayWho {
@@ -52,6 +54,8 @@ export interface FirstdayPick extends FirstdayCo {
   who?: FirstdayWho;
   /** A LinkedIn search for who decides there: a link out. Left out for a locked one, whose name it would hold. */
   find?: string;
+  /** Today's free company, still closed: it opens for no credits. */
+  free?: true;
   /** It is in their pipeline: the deal. */
   deal?: string;
 }
@@ -61,7 +65,8 @@ export interface FirstdayLead extends FirstdayPick {
   pay?: FirstdayPay;
   /** The latest thing that happened there, when there is one with a day. */
   changed?: { what: string; when: string };
-  why?: { client: string | null; clientId?: string; ticks: string[] };
+  /** Like a client of theirs, else what of their ideal client it meets (`fits`), else the functions it hired fractionals for. */
+  why?: { client: string | null; clientId?: string; fits?: true; ticks: string[] };
   note?: { subject: string; body: string };
 }
 export interface FirstdayHome {
@@ -78,4 +83,5 @@ export interface FirstdayHome {
 
 export const firstHeading = (n: number, first: string): string => (n === 1 ? `Your first company, ${first}.` : n ? `Your first ${n} companies, ${first}.` : `Welcome, ${first}.`);
 export const earnedWords = (n: number): string => `You earned ${n} ${n === 1 ? "credit" : "credits"} back.`;
+export const whyWords = (w: NonNullable<FirstdayLead["why"]>): string => (w.client ? `Close to ${w.client}` : w.fits ? "Fits what you look for" : w.ticks.some((t) => /^Needs /.test(t)) ? "Needs what you do" : "Hired fractionals before");
 export const fitWords = (n: number): string => (n === 1 ? "1 company fits you." : `${n} companies fit you.`);

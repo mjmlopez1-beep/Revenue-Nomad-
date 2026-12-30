@@ -289,6 +289,12 @@ run setup3 npx tsx scripts/test-setup3.mts
 run setup3-unlock npx tsx scripts/test-setup3-unlock.mts
 # The same in a real browser at 1440, 1280 and 390 (scripts/test-setup3-walk.mts, a build): Free, trial and Pro each to their first companies , what "Unlock company" and "Unlock email" take, too few credits, a failure, a closed tab, who is not held, a found seat hidden first, the old set-up half done.
 run setup3-walk env PORT="$PORT" npx tsx scripts/test-setup3-walk.mts
+# The first day (RN_FIRSTDAY, lib/firstday.ts): one unlock after set-up, three facts that earn at once and once only, the trial after it, the first Home, a locked name never sent. In process.
+run first-day npx tsx scripts/test-first-day.mts
+# The same for a hundred kinds of member with no news and no open role: five companies, someone who decides at the first, a note.
+run first-day-quiet npx tsx scripts/test-first-day-quiet.mts
+# The same in a real browser at 1440 and 390 (scripts/test-first-day-walk.mts, a build): the trial, Free by keyboard, a lost answer, a closed tab, no client, too few credits, a quiet day, and off.
+run first-day-walk env PORT="$PORT" npx tsx scripts/test-first-day-walk.mts
 # After the trial (scripts/test-aftertrial.mts, lib/afterTrial.ts): each member whose trial ended into Free in one lane (aha, halfway, gave, quiet, in that tie order) and Home's card for it, Admin Health's counts by lane, the locked pair (Open for 3 credits beside Open every company with Pro) on Free at a locked company that fits, at zero credits too, and Confirm what you know (never their own facts, a locked company described not named, 1 credit a Yes, the day's cap said). In process, billing live with made-up Stripe settings.
 run aftertrial npx tsx scripts/test-aftertrial.mts
 # Crystal Ball on a member's first day (scripts/test-crystal-day1.mts): filled the moment onboarding ends, open roles counted first, a new function or ideal client changes it, a seat just filled is no opening, the trial names companies. In process, on a made-up seed.

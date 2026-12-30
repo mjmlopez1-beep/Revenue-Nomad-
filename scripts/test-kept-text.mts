@@ -191,6 +191,7 @@ const PLACES: Place[] = [
   ["app/post/journey.ts", "KEY(memberId), JSON.stringify([...s])", "names of steps seen"],
   ["app/post/lastCounts.ts", "KEY(member), JSON.stringify(k)", "counts"],
   ["app/post/ui.tsx", "SPENT_KEY, \"1\"", "a note was shown"],
+  ["app/post/ui3/firstday/FirstHome.tsx", "slackOff(c.me.id), \"1\"", "Not now, on the first Home's Slack card"],
   ["app/ui/keptText.ts", "DAYS, JSON.stringify(d)", "the day each kept text began"],
   ["app/ui/keptText.ts", "key, value", "typed words, under the limit in that file"],
   ["app/ui/keptText.ts", "key, JSON.stringify(keep)", "typed words, under the limit in that file"],

@@ -36,14 +36,16 @@ export const GET = guarded(async (req: NextRequest) => {
   const q = req.nextUrl.searchParams;
   // Started from set-up's step 4 (Connect Slack): back to that step, and the first post is the welcome with today's top pick.
   const fromSetup = req.cookies.get(FROM_COOKIE)?.value === "setup";
+  // From the first Home: back to Home. A shared channel still asks for its yes, on Integrations.
+  const fromHome = req.cookies.get(FROM_COOKIE)?.value === "home";
   const outcome = await finishSlackApp(
     req.cookies.get(COOKIE)?.value ?? null,
     { state: q.get("state"), code: q.get("code"), error: q.get("error") },
     req.cookies.get(STATE_COOKIE)?.value ?? null,
     origin,
-    fromSetup,
+    fromSetup || fromHome,
   );
-  const back = fromSetup ? `${origin}/?setupSlack=${outcome}` : `${origin}/?p=integrations&slack=${outcome}`;
+  const back = fromSetup ? `${origin}/?setupSlack=${outcome}` : fromHome && outcome !== "confirm" ? `${origin}/?homeSlack=${outcome}` : `${origin}/?p=integrations&slack=${outcome}`;
   noteStepFor(req.cookies.get(COOKIE)?.value, connectStep("slack", outcome));
   const res = NextResponse.redirect(back, { status: 303, headers: { ...noStore, "referrer-policy": "no-referrer" } });
   res.cookies.set(STATE_COOKIE, "", { httpOnly: true, sameSite: "lax", secure: origin.startsWith("https://"), path: STATE_COOKIE_PATH, maxAge: 0 });
