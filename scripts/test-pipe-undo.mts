@@ -210,6 +210,23 @@ for (const p2 of [false, true]) {
   check("marked sent, moved in the same minute, only the move undone: the deal is at Sent", !r2.error && !mv.error && !u2.error && (await entry(e.id)).stage === "sent" && String(r2.tap?.at).slice(0, 16) === String(mv.tap?.at).slice(0, 16), [r2.error, mv.error, u2, r2.tap, mv.tap]);
   check("...the note's reminder stays and its workflow still waits", began.reminders.length === 2 && after.reminders.length === 2 && after.graphRuns.at(-1)?.status === "waiting" && !!after.graphRuns.at(-1)?.wait, [began.reminders.length, after.reminders, after.graphRuns.at(-1)?.status]);
 }
+
+for (const p2 of [false, true]) {
+  console.log(`\nMoved by hand, then the paper itself came in, ${p2 ? "the new Pipeline" : "the Pipeline members have today"}`);
+  if (p2) process.env.RN_PIPE2 = "1";
+  else delete process.env.RN_PIPE2;
+  const { proposalToPipeline } = await import("../lib/proposals/pipelineHook.ts");
+  for (const [stage, kind] of [["won", "signed"], ["lost", "declined"]] as const)
+    for (const from of [{ document: { to: null } }, undefined]) {
+      await T_.mutate((d: any) => void (d.pipeline[ID].entries = structuredClone(DEALS)));
+      const id = "pe_undo_proposal";
+      const e = await entry(id);
+      const r = await tap({ type: "pipeline.move", id, stage, from: "proposal" });
+      await T_.mutate((d: any) => void proposalToPipeline(d, ID, e.companyId, kind, new Date().toISOString(), from as any));
+      const u = await tap({ type: "pipeline.unsent", id, ids: r.tap?.ids, at: r.tap?.at });
+      check(`moved to ${stage} by hand, then ${kind} (${from ? "a contract" : "a proposal"}): Undo is gone and the deal stays`, !!r.tap && !!u.error && (await entry(id)).stage === stage, [r.error, u, (await entry(id)).stage]);
+    }
+}
 rmSync(dir, { recursive: true, force: true });
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

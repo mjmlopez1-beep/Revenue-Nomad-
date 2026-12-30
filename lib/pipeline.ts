@@ -2314,12 +2314,23 @@ export function pipelineEvent(
   const when = Number.isFinite(atMs) ? Math.min(atMs, nowMs) : nowMs;
   let e = entryAt(log, companyId);
   // A deal already Won keeps a new proposal there (a renewal): it is attached to that deal, which stays Won. Never a second deal.
-  if (e && e.stage === "won") return e;
+  if (e && e.stage === "won") return kind === "signed" ? paperSays(e, "won", nowMs) : e;
   if (!e || (!isOpen(e.stage) && e.stage !== "quiet" && kind === "proposal_sent")) {
     e = openEntry(log, { id: newId(), companyId, channel: "email", source: "proposal", via: "proposal", nowMs, atMs: when }).entry;
   }
   const stage: Stage = kind === "proposal_sent" ? "proposal" : kind === "signed" ? "won" : "lost";
   if (e.stage !== stage) moveTo(e, stage, "proposal", when, nowMs);
+  return paperSays(e, stage, nowMs);
+}
+/**
+ * The paper itself says where a deal stands (sent, signed, declined), so no tap from before it is taken back: a deal moved to
+ * Won by hand and then signed stays Won. A move made minutes ago is known from the paper now, so Money's own Undo leaves it too.
+ */
+function paperSays(e: PipelineEntry, stage: Stage, nowMs: number): PipelineEntry {
+  const u = e.markUndo;
+  if (!u) return e;
+  if (u.post && nowMs - Date.parse(undoAtOf(u)) <= MARK_UNDO_MS && (JSON.parse(u.post) as { stage?: Stage }).stage === stage) e.via[stage] = "proposal";
+  delete e.markUndo;
   return e;
 }
 
