@@ -1,0 +1,131 @@
+/**
+ * What the new Home (RN_HOME4) leads with, and the words of its four parts. Pure: scripts/test-home4.mts walks every state.
+ *
+ * The first card is the best thing that is true now, in this order: someone answered or a follow-up is due; a note that is written;
+ * a target Merlin has a way into; what happened on a deal; a note that went out today; today's best company; all caught up.
+ */
+import type { DayFollow, DayNote, DayPick, DayTarget, HomeDay } from "@/lib/dayTypes";
+import type { PipelineRec } from "@/lib/pipeline";
+import type { WarmRow } from "@/lib/paths/types";
+import { firstOrFormer } from "@/lib/formerName";
+import { allInTouch, introsAt, tiesAt } from "@/lib/paths/tieWords";
+
+export type Sent = Pick<PipelineRec, "id" | "company" | "name" | "stage" | "dates" | "due" | "to" | "intro">;
+export type Lead =
+  | { k: "follow"; f: DayFollow }
+  | { k: "note"; t: DayTarget; note: DayNote }
+  /** Just added: who they know there is on its way. */
+  | { k: "adding"; t: DayTarget }
+  | { k: "way"; t: DayTarget }
+  | { k: "best"; p: DayPick }
+  | { k: "sent"; e: Sent }
+  | { k: "done"; next: Sent | null }
+  /** No function yet, so nothing can be picked. */
+  | { k: "fn" }
+  | { k: "empty" };
+
+const NOW: ReadonlySet<DayFollow["kind"]> = new Set(["sign", "replied", "intro", "late", "due", "meet"]);
+const can = (p: DayPick) => p.can !== "capped";
+
+/** `sentDay`: the member's own day a deal's note went out. */
+export function leadOf(d: HomeDay, entries: readonly Sent[], sentDay: (e: Sent) => string | null): Lead {
+  const now = d.follow.find((f) => NOW.has(f.kind));
+  if (now) return { k: "follow", f: now };
+  const waiting = d.targets.filter((t) => !t.later);
+  const noted = d.note && waiting.find((t) => t.entry === d.note!.entry);
+  // A target added this minute comes first: its note is being written.
+  if (waiting[0] && !waiting[0].way && waiting[0].entry.startsWith("new:")) return { k: "adding", t: waiting[0] };
+  if (noted) return { k: "note", t: noted, note: d.note! };
+  const way = waiting.find((t) => t.way);
+  if (way) return { k: "way", t: way };
+  if (d.follow[0]) return { k: "follow", f: d.follow[0] };
+  const out = entries.filter((e) => e.stage === "sent");
+  const today = out.filter((e) => sentDay(e) === d.day).sort((a, b) => (b.dates.sent ?? "").localeCompare(a.dates.sent ?? ""))[0];
+  if (today) return { k: "sent", e: today };
+  const open = d.picks.filter((p) => p.state === "open");
+  const best = open.find((p) => can(p) && p.can !== "pro" && p.can !== "open-page") ?? open.find(can);
+  if (best) return { k: "best", p: best };
+  if (!d.ready) return { k: "fn" };
+  const next = out.filter((e) => e.due && e.due > d.day).sort((a, b) => a.due!.localeCompare(b.due!))[0] ?? null;
+  return next || d.picks.length || entries.length ? { k: "done", next } : { k: "empty" };
+}
+/** The company the first card is about: it has no second card. */
+export const leadCo = (l: Lead): string | null => (l.k === "follow" ? l.f.co?.id ?? null : l.k === "best" ? l.p.co.id : l.k === "sent" ? l.e.company : l.k === "note" || l.k === "way" || l.k === "adding" ? l.t.co.id : null);
+
+/** What waits for them today past the first card, for "See 4 more for today". */
+export const restOf = (d: HomeDay, l: Lead) => ({
+  follow: d.follow.filter((f) => !(l.k === "follow" && l.f.key === f.key)),
+  targets: d.targets.filter((t) => !((l.k === "note" || l.k === "way" || l.k === "adding") && l.t.entry === t.entry)),
+});
+export const moreToday = (n: number) => `See ${n} more for today`;
+
+/* ---------- words ---------- */
+
+export const firstOf = (n: string) => firstOrFormer(n, n);
+const dot = (s: string) => (/[.?!]$/.test(s) ? s : `${s}.`);
+export function followWords(f: DayFollow): { h: string; p: string } {
+  const plain = f.kind === "late" || f.kind === "due";
+  return { h: dot(plain && f.act === "note" ? `Follow up with ${f.title}` : f.title), p: dot(f.why) };
+}
+/** "Mon, Jan 4" in the member's words: "Monday" within a week, else "January 12". */
+export function dayName(day: string, today: string): string {
+  const at = Date.parse(`${day}T12:00:00Z`);
+  const n = Math.round((at - Date.parse(`${today}T12:00:00Z`)) / 86_400_000);
+  if (n === 0) return "today";
+  if (n === 1) return "tomorrow";
+  const say = (o: Intl.DateTimeFormatOptions) => new Date(at).toLocaleDateString("en-US", { ...o, timeZone: "UTC" });
+  return `on ${n > 1 && n < 7 ? say({ weekday: "long" }) : say({ month: "long", day: "numeric" })}`;
+}
+export const whoOf = (e: Pick<Sent, "to" | "name">): string => e.to.name ?? e.name ?? "this company";
+
+/** "SaaS company", from what a locked one may say of itself. Never its name. */
+export function kindOf(p: Pick<DayPick, "facts">): string {
+  const first = p.facts?.split(" · ")[0] ?? "";
+  return first && !/\d|people/.test(first) ? `${first} company` : "Locked company";
+}
+const FITS = /your ideal client/;
+/** Under its name: "Hiring a fractional CRO". The name is above it already. */
+export function reasonOf(p: DayPick): string {
+  const it = p.co.name ?? "This company";
+  // Fitting is the title of the row they are in: the card says what is on file.
+  if (FITS.test(p.head)) return (p.why ?? (p.co.name ? p.facts : p.facts?.split(" · ").slice(1).join(" · ")) ?? "").replace(/\.$/, "");
+  const cut = p.head.startsWith(`${it} `) ? p.head.slice(it.length + 1).replace(/^is (?=\w+ing\b)/, "") : p.head;
+  return cut.charAt(0).toUpperCase() + cut.slice(1).replace(/\.$/, "");
+}
+export function cardsHead(ps: readonly Pick<DayPick, "fits">[], more: boolean): string {
+  const n = ps.length;
+  return `${n} ${more ? "more " : ""}${n === 1 ? "company" : "companies"} ${ps.every((p) => p.fits) ? (n === 1 ? "that fits you" : "that fit you") : "to go after"}`;
+}
+export function stepsHead(done: number, of: number): string {
+  const left = of - done;
+  return left <= 3 ? `Only ${left} ${left === 1 ? "step" : "steps"} left.` : done ? `You've done ${done} of ${of} steps.` : "Your path to your first client.";
+}
+
+/* ---------- the map ---------- */
+
+export interface MapSay {
+  kind: "known" | "locked" | "example" | "none";
+  h: string;
+  button: string;
+  /** What the button does: the map, or the step that connects their network. */
+  go: "map" | "network";
+}
+/**
+ * The owner's rule of Dec 23 (lib/paths/ties.ts): a LinkedIn connection never in touch is never someone they know. "You know people"
+ * only when everyone counted has been in touch: a locked one can't be checked here, so with one of those it is a connection.
+ */
+export function mapWords(x: { rows: readonly Pick<WarmRow, "direct" | "level" | "via">[]; locked: number; total: number; own: { google: boolean; linkedin: boolean; csv: boolean } }): MapSay {
+  const n = x.total;
+  if (!n) {
+    if (!x.own.google) return { kind: "example", h: "See who can introduce you.", button: "Connect Google", go: "network" };
+    if (!x.own.linkedin) return { kind: "example", h: "See who can introduce you.", button: "Add LinkedIn", go: "network" };
+    return { kind: "none", h: "See your companies on your map.", button: "See your map", go: "map" };
+  }
+  const warm = x.rows.filter((r) => r.level === "warm").length;
+  // How many of the locked ones rest on someone they have been in touch with isn't known here: left out, so the words stay true of both.
+  const count = { n, touch: x.locked ? null : warm };
+  const all = allInTouch(count);
+  // One who works somewhere else is never "at" the company.
+  const h = x.rows.some((r) => !r.direct) || (x.locked && !x.rows.length) ? introsAt(count) : tiesAt(count);
+  return { kind: x.rows.length ? "known" : "locked", h: `${h}.`, button: all ? "See who you know" : "See your connections", go: "map" };
+}

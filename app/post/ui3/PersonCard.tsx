@@ -60,6 +60,7 @@ import { Ic } from "./icons";
 import { Av } from "./parts";
 import { coTitle, openRole, relOfWarmth, type RelBand } from "./model";
 import { personDraftKey } from "@/lib/personDrafts";
+import { cardCo, noteOf, resolvePerson } from "./personNote";
 import { cardOf, creditsWord, earnAmt, earnMark, spendMark, contactHead, contactState, contactSub, earnOf, tenureLine, whyTheyMatter, type Card, type CardCo, type ClayNever, type Contact, type ContactState, type Earn, type Give, type WhyIn } from "./personModel";
 import { contactDecides, isLeaderTitle, nameKey, seatOfName } from "./coIntel";
 import { useAddThem, type AddThemIn } from "./AddConfirm";
@@ -99,34 +100,14 @@ export interface PersonRef {
 export const addInOf = (card: Card, r: PersonRef, k: KnownPersonView | null): AddThemIn | null =>
   card.co ? { companyId: card.co.id, company: card.co.words, own: !!card.co.own, name: card.named ? card.label : null, title: card.title, rel: card.rel, tags: r.tags ?? (r.why?.top ? ["top"] : []), known: k, knownKey: k?.key ?? null } : null;
 
-/** The company as the card may show it. */
-export function cardCo(i: CoInfo): CardCo {
-  const g = normalizeHq(shown(i.c.cells.hq));
-  return { id: i.c.id, words: coTitle(i), locked: !!i.c.hidden, own: !!i.c.added || i.engs.some((e) => e.yours), country: g.country, region: g.region };
-}
+export { cardCo } from "./personNote";
 
 /** The record and the member's own contact a ref points at. */
 export function useResolved(r: PersonRef): { i: CoInfo | null; p: PersonRec | null; k: KnownPersonView | null; e: CoInfo["people"][number]["e"]; /** Not someone they know: "You invited them on LinkedIn". */ fact: string | null } {
   const c = useApp();
   const known = useKnown().known;
   return useMemo(() => {
-    const people = known?.people ?? [];
-    let k = r.knownKey ? people.find((x) => x.key === r.knownKey) ?? null : null;
-    // Someone on a path by name: the member's own contact of that name (at that company first), wherever they work.
-    // Names compared loosely (case, accents, spacing); a contact Merlin couldn't place at a company still matches by name there.
-    const nk = r.named && r.label ? nameKey(r.label) : "";
-    const same = (x: KnownPersonView) => !x.away && nameKey(x.name) === nk;
-    if (!k && nk) k = people.find((x) => same(x) && (!r.companyId || x.company === r.companyId)) ?? people.find((x) => same(x) && (!r.companyId || !x.company)) ?? null;
-    const coId = r.companyId ?? k?.company ?? null;
-    const i = coId ? c.byId.get(coId) ?? null : null;
-    const recId = r.recordId ?? k?.record ?? null;
-    let hit = i && recId ? i.people.find((x) => x.p.id === recId) ?? null : null;
-    if (!hit && i && nk) hit = i.people.find((x) => x.p.cells.name?.s === "value" && nameKey(x.p.cells.name.v) === nk) ?? null;
-    if (!k && hit) {
-      const hk = nameKey(hit.p.cells.name?.s === "value" ? hit.p.cells.name.v : "");
-      k = people.find((x) => x.record === hit!.p.id) ?? (hk ? people.find((x) => !x.away && nameKey(x.name) === hk && (!x.company || x.company === i!.c.id)) ?? null : null);
-    }
-    return { i, p: hit?.p ?? null, k, e: hit?.e ?? null, fact: !k && hit ? known?.invited?.find((x) => x.record === hit!.p.id)?.fact ?? null : null };
+    return resolvePerson(r, known, c.byId);
   }, [c.byId, known, r.companyId, r.recordId, r.knownKey, r.named, r.label]);
 }
 
@@ -156,62 +137,8 @@ export function PersonBtn({ r, children, className = "", title, quiet }: { r: Pe
   );
 }
 
-/**
- * The one drafted note for a person (lib/moves personNoteMove), on every page: the company page, Companies,
- * Warm Paths and My Network write the same note to the same person. Someone the member knows ("know", or a first
- * touch when they haven't met), else the person on the record ("buyer"). To is any address the member can see: their
- * own contacts first, else an email they unlocked. The open role in the member's function is the "why now". Null at a
- * locked company.
- */
-export function personNote(
-  me: Pick<Me, "function" | "proof">,
-  i: CoInfo | null,
-  p: PersonRec | null,
-  k: KnownPersonView | null,
-  rec: { name: string; title: string | null; rel: string | null } | null,
-  opts: {
-    intro?: boolean;
-    why?: string | null;
-    /** An address the member's own Clay found for them (private to the member). */
-    email?: string | null;
-    /** The card's signal as a clause after the company's name, and the member's recent work: the warm note's (lib/warmNote.ts). */
-    signal?: string | null;
-    recent?: string | null;
-  } = {},
-): { m: Move; row: RadarRow } | null {
-  if (!i || i.c.hidden) return null;
-  const em = p?.cells.email;
-  const email = k?.email || (em?.s === "value" && em.v ? em.v : opts.email || (em?.s === "locked" ? "locked" : null));
-  const r = openRole(i, me.function ?? null);
-  const role = r && r.mine ? { seatId: r.e.id, title: r.title } : null;
-  // A seat of theirs at this company: a peer's note (lib/outreachStory.ts peerNote), on their card as on every page.
-  const held = k ? seatOfName(i, k.name) : null;
-  return personNoteMove({
-    company: { id: i.c.id, name: i.c.name },
-    // Someone in the member's own network: the dated tie on file and where they came from, for the warm note and its no-email line.
-    known: k
-      ? { name: k.name, title: k.title, email: k.email, warmth: k.warmth, last: k.last, why: k.why, google: fromGoogle(k.src), dm: contactDecides(k.title, i, me.function), warm: tieOf(k), src: [...k.src], ...(k.gsrc?.length ? { gsrc: [...k.gsrc] } : {}), profile: k.profile, record: k.record }
-      : null,
-    record: !k && p && rec ? { id: p.id, engagementId: p.engagementId, name: rec.name, title: rec.title, rel: rec.rel } : null,
-    email,
-    role,
-    ctx: buyerCtx(i.c, me, null),
-    intro: opts.intro,
-    why: opts.why,
-    seat: held ? { id: held.id, fn: held.fn, now: held.active, ...(held.undated ? { undated: true as const } : {}) } : null,
-    tie: k ? peerTieOf(k) : undefined,
-    signal: opts.signal ?? null,
-    recent: opts.recent ?? null,
-    // What the note is written from (lib/outreachStory.ts): the company's triggers and facts on the member's own record.
-    story: companyStory(i.c, null, me.function ?? null, Date.now(), { proof: me.proof ?? null }),
-  });
-}
-
-/** A note to them from their card: the same note as every other page's (personNote). `email`: an address the member's own Clay found. */
-function noteOf(me: Pick<Me, "function" | "proof">, card: Card, i: CoInfo | null, p: PersonRec | null, k: KnownPersonView | null, email: string | null = null): { m: Move; row: RadarRow } | null {
-  if (!card.named) return null;
-  return personNote(me, i, p, k, { name: card.label, title: card.title, rel: card.rel }, { email });
-}
+/** The note itself, with no page around it, so the server writes the very same one for Home (personNote.ts). */
+export { personNote } from "./personNote";
 
 /**
  * The popover (wider screens) or sheet (phones) every person view sits in: placed beside the name that opened it,

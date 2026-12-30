@@ -1,0 +1,678 @@
+"use client";
+
+/**
+ * The new Home (RN_HOME4; the owner's drawing of Dec 30, 2026), one page for every plan:
+ *
+ *   1. what is ready for the member, large: a real note on paper, an answer, a company (plan.ts leadOf);
+ *   2. the day's companies in color, one button each;
+ *   3. their steps up the mountain, and once they are done, their pipeline on it;
+ *   4. the companies they have a way into.
+ *
+ * It reads what Home read before it and nothing more. Everything else Home held opens from one of the four: "See 4 more for today",
+ * the steps, the fractionals under the map. A part with nothing true to say isn't drawn.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { calmFetch, useToast } from "../../../ui/shared";
+import { trySave } from "../../../ui/tryAgain";
+import { localDay, memberTimeZone } from "@/lib/localDay";
+import { awayWords, joinsHead, landsWords, networkHead, pipelineHead, podTitle, signalsButton, type DayCo, type DayPick, type DayTarget, type HomeDay } from "@/lib/dayTypes";
+import type { FirstdayHome, FirstdayLead } from "@/lib/firstdayTypes";
+import { waitKey } from "@/lib/home3";
+import { firstWaits } from "@/lib/visitors/lead";
+import { withoutLead } from "@/lib/firstReply";
+import { CAPPED_SHORT, cappedCount } from "@/lib/priceWords";
+import { COMPANY_PRICE } from "@/lib/tableFields";
+import { icpIsBlank } from "@/lib/idealClient";
+import { STAGE_WORDS, type PipelineView } from "@/lib/pipeline";
+import { STOP_GETS } from "@/lib/session";
+import { ProWelcome, TrialSummaryCard, openPlans } from "../../Billing";
+import { CoLink } from "../../CoLink";
+import { HomeDrive } from "../../gdrive/HomeDrive";
+import { InviteJoins } from "../../HomePeers";
+import { draftOpen } from "../../journey";
+import { NameAsk } from "../../network/NameAsk";
+import { addTargets, pipelineAct, usePipeline } from "../../pipelineStore";
+import { Arrow, Coin, Logo, MyFace } from "../../session/art";
+import { NextAsk, SiteAsk } from "../../session/SessionHome";
+import { openSession, openStop, useSessionView } from "../../session/store";
+import { sessionHome } from "../../session/when";
+import { useApp } from "../../shell/pages";
+import { TrialEnded } from "../../Today";
+import { Sheet, useUi } from "../../ui";
+import { Bone } from "../../bones";
+import { AfterTrialCard } from "../AfterTrial";
+import { ConfirmQueueCard } from "../ConfirmQueue";
+import { setCrystalView } from "../crystalView";
+import { openWarmMap, useWarmShared } from "../data";
+import { PodCard } from "../Day1";
+import { askedOf } from "../dealState";
+import { PageShell } from "../frames";
+import { loadDay, sawDay, tapDay, useDay } from "../homeDayStore";
+import { DAY_FAILED, DayLogo, FollowRow, Network, TargetCard, useFollow, usePick } from "../HomeLoop";
+import { Firsts, FreeToday } from "../HomeMoves";
+import { Ic } from "../icons";
+import { JourneyPanel } from "../Journey";
+import { HomeCard, HomeLead } from "../look2/HomeCard";
+import { useHomeNews, useLead, type HomeNews } from "../look2/homeNew";
+import { useNotNow, useSlot } from "../look2/useSlot";
+import { openMarket } from "../Market";
+import { lockedWarm, warmList, warmTotal } from "../model";
+import { NextStepSheet } from "../NextStep";
+import { PlanSaid } from "../planSaid";
+import { UnlockCoButton } from "../UnlockCoButton";
+import { CaseOpens } from "../work/evidence/share/CaseOpens";
+import { Mountain, Next, Paper, Poster, Reach, Sky, type Stone } from "./art";
+import { cardsHead, dayName, firstOf, followWords, kindOf, leadCo, leadOf, mapWords, moreToday, reasonOf, restOf, stepsHead, whoOf, type Lead, type Sent } from "./plan";
+import { Home4Bones } from "./Bones";
+import "../homeLoop.css";
+import "../../session/session.css";
+import "./home4.css";
+
+/** How long the first card waits for who looked at them, once the day is in: then it is chosen without it, and never swapped after. */
+const NEWS_WAIT_MS = 900;
+
+export function Home4() {
+  const c = useApp();
+  const me = c.me;
+  const hp = c.legacy.homeProps;
+  const pipe = usePipeline(true).view;
+  const { day: whole, failed } = useDay(true, hp.sinceAt);
+  const news = useHomeNews();
+  const lead = useLead(news);
+  const day = useMemo(() => whole && withoutLead(whole, lead.deal), [whole, lead.deal]);
+  const slot = useSlot(news);
+  const guided = sessionHome(me);
+  const firstOn = me.firstday === "home" && (!guided || ("ask" in guided && guided.ask === "note"));
+  const { d: first, wait: firstWait, read: readFirst } = useFirst(firstOn);
+
+  // A note marked sent in its sheet, or a move on Pipeline: the day follows at once (HomeLoop.tsx does the same).
+  const was = useRef<PipelineView | null>(null);
+  const dayRef = useRef(day);
+  dayRef.current = day;
+  useEffect(() => {
+    if (!pipe) return;
+    const before = was.current;
+    was.current = pipe;
+    if (!before || before === pipe) return;
+    for (const t of dayRef.current?.targets ?? []) {
+      const e = pipe.entries.find((x) => x.id === t.entry);
+      if (askedOf(e)) sawDay({ t: "asked", entry: t.entry });
+      else if (e?.stage === "sent") sawDay({ t: "sent", entry: t.entry });
+    }
+    void loadDay();
+  }, [pipe]);
+
+  const [late, setLate] = useState(false);
+  const has = !!day;
+  useEffect(() => {
+    if (!has) return;
+    const t = setTimeout(() => setLate(true), NEWS_WAIT_MS);
+    return () => clearTimeout(t);
+  }, [has]);
+  // Chosen once: what looked at them never takes the place of a card that is up.
+  const looked = useRef<{ news: HomeNews | null } | null>(null);
+  if (day && !looked.current && (news !== undefined || late)) looked.current = { news: news ?? null };
+
+  if (!day && failed)
+    return (
+      <PageShell template="summary">
+        <div className="h4" role="alert" data-day-failed>
+          <Card kind="failed" h={DAY_FAILED} acts={<Go onClick={() => void loadDay()}>Try again</Go>} art={null} />
+        </div>
+      </PageShell>
+    );
+  if (!day || !pipe || !looked.current || firstWait) return <PageShell template="summary"><Home4Bones /></PageShell>;
+
+  const zone = memberTimeZone();
+  const sentDay = (e: Sent) => (e.dates.sent ? localDay(Date.parse(e.dates.sent), zone) : null);
+  const said = leadOf(day, pipe.entries, sentDay);
+  const best = said.k === "best" || said.k === "done" || said.k === "empty" || said.k === "sent" || said.k === "way";
+  const fl = first?.lead && !first.lead.deal ? first.lead : null;
+  const card = slot?.is === "news" || slot?.is === "offer" ? slot.card : null;
+  const showLook = !!looked.current.news && !!card && (card.is === "company" ? said.k !== "follow" && said.k !== "note" : best);
+  let hero: ReactNode;
+  let over: string | null = null;
+  if (lead.lead) hero = <HomeLead v={lead.lead} onGone={lead.gone} />;
+  else if (fl) (over = fl.id), (hero = <FirstCard l={fl} d={first!} read={readFirst} guided={!!guided} />);
+  else if (guided && "ask" in guided) hero = <Stop />;
+  else if (guided && best) hero = <div className="gsn-home h4-stop"><SiteAsk /></div>;
+  else if (showLook) hero = <div className="h4-look"><LookCard news={looked.current.news!} card={card!} /></div>;
+  else (over = leadCo(said)), (hero = <Hero l={said} day={day} pipe={pipe} />);
+
+  const ps = day.picks.filter((p) => p.co.id !== over);
+  const ended = !!me.plan?.afterTrial;
+  const plan = ended ? (
+    <div className="h4-plan" data-home4-plan="ended"><AfterTrialCard after={me.plan!.afterTrial!} step={mapAsks(me) ? "network" : null} /></div>
+  ) : hp.trialEnded ? (
+    <div className="h4-plan"><TrialEnded onSeePro={hp.onSeePro} onSeen={hp.onTrialSeen} /></div>
+  ) : hp.proWelcome && me.plan ? (
+    <ProWelcome plan={me.plan} onSeen={hp.onProSeen} />
+  ) : me.plan?.name === "trial" && me.plan.summary && !me.plan.notLooking ? (
+    <div className="h4-plan"><TrialSummaryCard plan={me.plan} /></div>
+  ) : null;
+  // One ask for Pro on the page: the card that says the trial ended has it already.
+  const asksPro = hp.trialEnded || (ended && ["aha", "halfway"].includes(me.plan!.afterTrial!.lane));
+  const away = awayWords(day.away);
+  return (
+    <PageShell template="summary">
+      <div className="h4" data-home4={lead.lead ? "talk" : fl ? "first" : guided ? "guided" : showLook ? "looked" : said.k} data-day={day.day}>
+        <PlanSaid />
+        {away ? <p className="h4-away" data-day-away>{away}</p> : null}
+        {hero}
+        <Today day={day} pipe={pipe} lead={said} names={!!me.names?.ask} led={!lead.lead && !fl && !guided && !showLook} />
+        <Firsts me={me} pipe={pipe} wait={firstWaits(news, lead.deal, me.milestone, pipe.entries)} />
+        <Cards ps={ps} day={day} more={!!over} pro={!asksPro} />
+        {plan}
+        <div className="h4-two">
+          <Trail day={day} />
+          <Map day={day} />
+        </div>
+      </div>
+    </PageShell>
+  );
+}
+
+/** The first day's own company and its note (RN_FIRSTDAY), from the read its Home makes. */
+function useFirst(on: boolean): { d: FirstdayHome | null; wait: boolean; read: () => Promise<void> } {
+  const [d, setD] = useState<FirstdayHome | null | undefined>(undefined);
+  const read = useCallback(async () => {
+    const r = await calmFetch(`/api/table?firstday=home&tz=${encodeURIComponent(memberTimeZone())}`, { cache: "no-store" }).catch(() => null);
+    const j = r?.ok ? ((await r.json().catch(() => null)) as FirstdayHome | null) : null;
+    setD((had) => j ?? had ?? null);
+  }, []);
+  useEffect(() => void (on && read()), [on, read]);
+  return { d: on ? d ?? null : null, wait: on && d === undefined, read };
+}
+const mapAsks = (me: ReturnType<typeof useApp>["me"]) => !me.started?.network;
+
+/* ---------- 1. what is ready ---------- */
+
+function Go({ onClick, href, disabled, children, ...data }: { onClick?: () => void; href?: string; disabled?: boolean; children: ReactNode; [k: `data-${string}`]: string | boolean | undefined }) {
+  return href ? (
+    <a className="m-btn m-btn-primary h4-go" href={href} target="_blank" rel="noopener noreferrer" {...data}>
+      {children}
+    </a>
+  ) : (
+    <button type="button" className="m-btn m-btn-primary h4-go" onClick={onClick} disabled={disabled} {...data}>
+      {children}
+    </button>
+  );
+}
+const Quiet = ({ onClick, children, ...x }: { onClick: () => void; children: ReactNode; disabled?: boolean; "aria-label"?: string }) => (
+  <button type="button" className="h4-link" onClick={onClick} {...x}>
+    {children}
+  </button>
+);
+function Card({ kind, co, h, p, acts, art }: { kind: string; co?: DayCo | null; h: ReactNode; p?: string | null; acts: ReactNode; art: ReactNode }) {
+  return (
+    <section className="h4-hero" aria-labelledby="h4-h" data-home4-hero={kind}>
+      <div className="h4-say">
+        {co?.name ? (
+          <CoLink id={co.id} className="h4-co" label={`Open ${co.name}`}>
+            <DayLogo co={co} s={44} />
+            <b>{co.name}</b>
+          </CoLink>
+        ) : null}
+        <h1 id="h4-h">{h}</h1>
+        {p ? <p>{p}</p> : null}
+        <div className="h4-acts">{acts}</div>
+      </div>
+      <div className="h4-art">
+        <Sky party={kind === "done"} />
+        {art}
+      </div>
+    </section>
+  );
+}
+
+function Hero({ l, day, pipe }: { l: Lead; day: HomeDay; pipe: PipelineView }) {
+  const c = useApp();
+  switch (l.k) {
+    case "follow":
+      return <Follow key={l.f.key} l={l} pipe={pipe} />;
+    case "note":
+    case "way":
+    case "adding":
+      return <Target key={l.t.entry} l={l} />;
+    case "best":
+      return <Best key={l.p.co.id} p={l.p} />;
+    case "sent": {
+      const e = l.e;
+      const asked = e.intro?.status === "asked";
+      const who = firstOf(whoOf(e));
+      const when = e.due ? dayName(e.due, day.day) : null;
+      return (
+        <Card
+          kind="sent"
+          co={{ id: e.company, name: e.name, locked: !e.name }}
+          h={asked ? `You asked ${who} for an intro.` : `Your note to ${who} is sent.`}
+          p={when ? `Merlin brings ${who} back here ${when}.` : null}
+          acts={<Go onClick={() => c.openPage("pipeline")}>See your pipeline</Go>}
+          art={<Next steps={[{ h: asked ? "Intro asked" : "Note sent", p: "Today", s: "did" }, ...(when ? [{ h: "Follow up", p: when.replace(/^on /, "").replace(/^./, (x) => x.toUpperCase()), s: "now" as const }] : []), { h: `${who} answers`, p: null, s: "todo" }]} />}
+        />
+      );
+    }
+    case "done": {
+      const n = l.next;
+      return (
+        <Card
+          kind="done"
+          h="You're all caught up today."
+          p={n?.due ? `Your next follow up is ${dayName(n.due, day.day)}, with ${whoOf(n)}.` : "New companies come in tomorrow."}
+          acts={<Go onClick={() => openMarket(c, { at: "target", why: null })}>Find more companies</Go>}
+          art={<span className="h4-top"><MyFace me={c.me} s={132} /></span>}
+        />
+      );
+    }
+    case "fn":
+      return <Card kind="fn" h="What do you do for your clients?" p="Merlin finds companies from your function." acts={<Go onClick={c.openProfile}>Set your function</Go>} art={<Reach me={c.me} who={null} co={null} />} />;
+    case "empty": {
+      const blank = icpIsBlank(c.me.icp ?? null);
+      return (
+        <Card
+          kind="empty"
+          h={blank ? "Tell Merlin who your best clients are." : "Let's find your next client."}
+          p={blank ? "Then you get new companies every day." : "Companies close to your ideal client are waiting."}
+          acts={blank ? <Go onClick={c.openProfile}>Set ideal client</Go> : <Go onClick={() => openMarket(c, { at: "target", why: null })}>Find companies</Go>}
+          art={<Reach me={c.me} who={null} co={null} />}
+        />
+      );
+    }
+  }
+}
+
+function Follow({ l: { f }, pipe }: { l: Extract<Lead, { k: "follow" }>; pipe: PipelineView }) {
+  const c = useApp();
+  const { busy, go, away, sheet } = useFollow(f, pipe);
+  const w = followWords(f);
+  const rec = f.entry ? pipe.entries.find((e) => e.id === f.entry) : null;
+  const who = rec?.intro?.status === "asked" ? rec.intro.by : rec && !rec.other ? rec.to.name : null;
+  return (
+    <>
+      <Card
+        kind={`follow-${f.kind}`}
+        co={f.co}
+        h={w.h}
+        p={w.p}
+        acts={<><Go onClick={go} disabled={busy} data-follow-go>{f.button}</Go><Quiet onClick={away} disabled={busy} aria-label={`${f.hide === "later" ? "Not now" : "Hide"}: ${f.title}`}>{f.hide === "later" ? "Not now" : "Hide"}</Quiet></>}
+        art={<Reach me={c.me} who={who ?? f.co?.name ?? null} co={f.co ?? null} badge={f.kind === "replied" ? "Replied" : f.kind === "sign" ? "Signed" : null} />}
+      />
+      {sheet}
+    </>
+  );
+}
+
+function Target({ l }: { l: Extract<Lead, { k: "note" | "way" | "adding" }> }) {
+  const c = useApp();
+  const ui = useUi();
+  const toast = useToast();
+  const [open, setOpen] = useState(false);
+  const t: DayTarget = l.t;
+  const name = t.co.name ?? "This company";
+  const w = t.way;
+  const read = () => {
+    // The path's draft step is done the moment the note is open, wherever it opens.
+    if (draftOpen(c.start.journey)) void c.act({ type: "journeyMark", what: "draft" }, { quiet: true, silentError: true });
+    setOpen(true);
+  };
+  const later = () => {
+    const say = (undo?: true) => pipelineAct({ type: "pipeline.hideRow", key: waitKey(t.entry), ...(undo ? { undo } : {}) } as never);
+    void tapDay({ t: "later", entry: t.entry }, async () => {
+      const r = await say();
+      toast(r.ok ? `${name} stays in your pipeline.` : r.message, !r.ok, r.ok ? { action: { label: "Undo", onClick: () => void trySave(toast, () => say(true)).then(() => loadDay()) } } : undefined);
+      return r.ok;
+    });
+  };
+  const not = <Quiet onClick={later} aria-label={`Not now: ${name}`}>Not now</Quiet>;
+  const sheet = open ? <NextStepSheet id={t.co.id} rec={null} onClose={() => setOpen(false)} /> : null;
+  if (l.k === "adding") return <Card kind="adding" co={t.co} h={`${name} is in your targets.`} p="Finding who you know there." acts={<Go onClick={() => c.openCompany(t.co.id)}>Open the company</Go>} art={<Reach me={c.me} who={null} co={t.co} />} />;
+  if (l.k === "note") {
+    const n = l.note;
+    return (
+      <>
+        <Card kind="note" co={t.co} h={`Your note to ${firstOf(n.to)} is ready.`} p={t.why ?? w!.head} acts={<><Go onClick={read} data-home4-read>Read the note</Go>{not}</>} art={<Paper note={n} role={n.role} />} />
+        {sheet}
+      </>
+    );
+  }
+  const via = w!.nodes.find((x) => x.role === "via") ?? w!.nodes.find((x) => x.role === "decides");
+  const who = via && !/^(Who decides|Whoever|Their )/.test(via.label) ? via.label : null;
+  const find = !!w!.href;
+  return (
+    <>
+      <Card
+        kind={find ? "find" : "way"}
+        co={t.co}
+        h={t.why ?? (find ? `Who decides at ${name}?` : w!.head)}
+        p={t.why ? w!.head : null}
+        acts={
+          <>
+            {find ? <Go href={w!.href}>{w!.button}</Go> : <Go onClick={w!.route || w!.record ? read : () => c.openCompany(t.co.id)}>{w!.button}</Go>}
+            {find ? <Quiet onClick={() => ui.openAdd({ companyId: t.co.id, mode: "person" })}>Add who you find</Quiet> : null}
+            {not}
+          </>
+        }
+        art={<Reach me={c.me} who={who} co={t.co} />}
+      />
+      {sheet}
+    </>
+  );
+}
+
+const Unlock = ({ p, cls }: { p: { id: string; empty?: true }; cls: string }) => <UnlockCoButton i={{ c: { id: p.id, empty: p.empty } }} className={cls} coin />;
+
+function Best({ p }: { p: DayPick }) {
+  const c = useApp();
+  const { name, busy, add, notNow, openFree } = usePick(p);
+  const warm = p.warm ? "You have a warm path there" : p.conn ? "You have a connection there" : null;
+  return (
+    <Card
+      kind="best"
+      co={p.co}
+      h={p.head}
+      p={p.why ?? p.facts}
+      acts={
+        <>
+          {p.can === "add" || p.can === "open-add" ? (
+            <Go onClick={() => void add()} disabled={busy} data-pick-add>Add to targets</Go>
+          ) : p.can === "open-free" ? (
+            <Go onClick={() => void openFree()} disabled={busy} data-pick-open>Open it free</Go>
+          ) : (
+            <Unlock p={{ id: p.co.id, empty: p.empty }} cls="m-btn m-btn-primary h4-go" />
+          )}
+          <Quiet onClick={() => void notNow()} disabled={busy} aria-label={`Not now: ${name}`}>Not now</Quiet>
+        </>
+      }
+      art={p.co.name ? <Poster co={p.co} facts={p.why ? p.facts : null} lines={[...(p.fits ? ["Fits your ideal client"] : []), ...(warm ? [warm] : []), ...(p.signal && !p.fill ? [p.signal] : [])]} /> : <Poster co={p.co} facts={null} lines={["Its name", "Who decides there", "Your first note"]} />}
+
+    />
+  );
+}
+
+/** The first company of a new member, its note with it, before anything is in their pipeline. */
+function FirstCard({ l, d, read, guided }: { l: FirstdayLead; d: FirstdayHome; read: () => Promise<void>; guided: boolean }) {
+  const c = useApp();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState(false);
+  const co: DayCo = { id: l.id, name: l.name, locked: !l.name };
+  const use = async () => {
+    if (busy) return;
+    setBusy(true);
+    const r = await addTargets([l.id]);
+    setBusy(false);
+    if (!r.ok) return toast(r.message || "That didn't save. Try again.", true);
+    if (guided) return openSession("note");
+    setOpen(true);
+    void loadDay();
+  };
+  if (!l.name) {
+    const free = async () => {
+      setBusy(true);
+      await c.act({ type: "unlock", entity: "company", id: l.id, field: "identity", from: "crystal", free: true }, { quiet: true, silentError: true });
+      await read();
+      setBusy(false);
+    };
+    return <Card kind="first" h={l.head} p={l.facts} acts={l.free ? <Go onClick={() => void free()} disabled={busy}>Unlock for free</Go> : <Unlock p={{ id: l.id }} cls="m-btn m-btn-primary h4-go" />} art={<Poster co={co} facts={null} lines={["Its name", "Who decides there", "Your first note"]} />} />;
+  }
+  const to = l.who?.name ?? null;
+  return (
+    <>
+      <Card
+        kind="first"
+        co={co}
+        h={l.note ? `Your note to ${to ? firstOf(to) : l.name} is ready.` : l.head}
+        p={l.note ? l.head : l.facts}
+        acts={<Go onClick={() => void use()} disabled={busy} data-first-use>{l.note ? "Read the note" : "Add to targets"}</Go>}
+        art={l.note ? <Paper note={{ to: to ?? l.name, body: l.note.body }} role={l.who?.title ?? null} /> : <Poster co={co} facts={l.facts} lines={[]} />}
+      />
+      {open ? <NextStepSheet id={l.id} rec={null} onClose={() => (setOpen(false), void read())} /> : null}
+    </>
+  );
+}
+
+/** The guided first session's next stop, asked for as large as on its own screen. Its place on the way is the mountain below. */
+function Stop() {
+  const c = useApp();
+  const s = c.me.session!;
+  const { v, failed } = useSessionView(s.next ?? "");
+  const none = !!v && s.next === "note" && !(v.lead?.name && v.lead.note);
+  useEffect(() => {
+    if (none) void c.act({ type: "session", op: "noNote" }, { quiet: true, silentError: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [none]);
+  if (failed) return null;
+  return <div className="gsn-home h4-stop">{v ? <NextAsk s={s} v={v} /> : <div className="h4-hero" aria-busy="true"><div className="h4-say" /><div className="h4-art"><Sky /></div></div>}</div>;
+}
+function LookCard({ news, card }: { news: HomeNews; card: NonNullable<HomeNews["next"]["card"]> }) {
+  const notNow = useNotNow();
+  return <HomeCard v={news} card={card} notNow={notNow} />;
+}
+
+/** Everything else for today, one tap away: the rows Home listed one under the other. */
+function Today({ day, pipe, lead, names, led }: { day: HomeDay; pipe: PipelineView; lead: Lead; names: boolean; /** The first card is the day's own. */ led: boolean }) {
+  const c = useApp();
+  const [open, setOpen] = useState(false);
+  const r = led ? restOf(day, lead) : { follow: day.follow, targets: day.targets };
+  const n = r.follow.length + r.targets.length + (names ? 1 : 0);
+  if (!n && !open) return null;
+  return (
+    <>
+      {n ? (
+        <button type="button" className="h4-more" onClick={() => setOpen(true)} data-home4-more={n}>
+          {moreToday(n)}
+          <Arrow />
+        </button>
+      ) : null}
+      {open ? (
+        <Sheet title="More for today" onClose={() => setOpen(false)} className="h4-sheet">
+          <div className="u3 dl">
+            {names ? <NameAsk at="home" c={c} /> : null}
+            {r.follow.length ? <ul className="dl-rows">{r.follow.map((f) => <FollowRow key={f.key} f={f} pipe={pipe} />)}</ul> : null}
+            {r.targets.length ? <ul className="dl-cards" data-n={1}>{r.targets.map((t) => <TargetCard key={t.co.id} t={t} />)}</ul> : null}
+            <CaseOpens />
+            <ConfirmQueueCard />
+          </div>
+        </Sheet>
+      ) : null}
+    </>
+  );
+}
+
+/* ---------- 2. the companies ---------- */
+
+function Cards({ ps, day, more, pro }: { ps: DayPick[]; day: HomeDay; more: boolean; pro: boolean }) {
+  const c = useApp();
+  if (!ps.length) return null;
+  const closed = ps.some((p) => p.state === "open" && (p.can === "open-page" || p.can === "pro") && !p.co.name);
+  const news = signalsButton(day.market);
+  return (
+    <section aria-labelledby="h4-cos" data-home4-cards={ps.length}>
+      <div className="h4-head">
+        <h2 id="h4-cos">{cardsHead(ps, more)}</h2>
+        {closed && pro ? (
+          <button type="button" className="h4-pro" onClick={() => openPlans("locked")} data-home4-pro>
+            See all their names with Pro
+          </button>
+        ) : news && !closed ? (
+          <Quiet onClick={() => (setCrystalView("signals"), c.openPage("radar"), c.shell.setRadarRange("7d"))}>{day.market.listed < day.market.week ? news : `See ${day.market.week} ${day.market.week === 1 ? "company" : "companies"} with news`}</Quiet>
+        ) : null}
+      </div>
+      <ul className="h4-cos" style={{ "--n": ps.length } as CSSProperties}>
+        {ps.map((p) => (
+          <Company key={p.co.id} p={p} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+function Company({ p }: { p: DayPick }) {
+  const c = useApp();
+  const { name, busy, waiting, add, undo, notNow, openFree } = usePick(p);
+  const why = reasonOf(p);
+  return (
+    <li className="h4-c" data-pick={p.co.id} data-pick-state={p.state}>
+      <CoLink id={p.co.id} className="h4-c-t" label={p.co.name ? `Open ${p.co.name}` : "See this company"}>
+        {p.co.name ? <DayLogo co={p.co} s={52} /> : <Shut />}
+        <b>{p.co.name ?? kindOf(p)}</b>
+        {why ? <span>{why}</span> : null}
+      </CoLink>
+      {p.state === "open" ? (
+        <>
+          <button type="button" className="h4-x" disabled={busy} onClick={() => void notNow()} aria-label={`Not now: ${name}`} title="Not now" data-pick-notnow>
+            <Ic n="x" />
+          </button>
+          {p.can === "add" || p.can === "open-add" ? (
+            <button type="button" className="h4-b" disabled={busy} onClick={() => void add()} aria-label={`Add ${name} to targets`} data-pick-add>
+              Add to targets
+            </button>
+          ) : p.can === "open-free" ? (
+            <button type="button" className="h4-b w" disabled={busy} onClick={() => void openFree()} data-pick-open>
+              Open it free
+            </button>
+          ) : p.can === "capped" ? (
+            <button type="button" className="h4-b w" disabled title={cappedCount(c.me.proOpens?.of)} aria-label={cappedCount(c.me.proOpens?.of)} data-capped>
+              {CAPPED_SHORT}
+            </button>
+          ) : (
+            <Unlock p={{ id: p.co.id, empty: p.empty }} cls="h4-b w" />
+          )}
+        </>
+      ) : (
+        <span className="h4-in" role="status">
+          <Ic n="check" />
+          {p.state === "added" ? "In your targets" : p.asked ? "Intro asked" : "Note sent"}
+          {p.state === "added" ? (
+            <button type="button" disabled={busy || waiting} onClick={() => void undo()} data-pick-undo>
+              Undo
+            </button>
+          ) : null}
+        </span>
+      )}
+    </li>
+  );
+}
+const Shut = () => (
+  <span className="h4-shut" aria-hidden="true">
+    <Ic n="lock" size={22} />
+  </span>
+);
+
+/* ---------- 3. the way up ---------- */
+
+function Trail({ day }: { day: HomeDay }) {
+  const c = useApp();
+  const [open, setOpen] = useState(false);
+  const s = c.me.session;
+  const j = c.start.journey;
+  if (s && !s.done && s.next) {
+    const left = s.stops.filter((x) => x.s !== "done").length;
+    return (
+      <Way h={stepsHead(s.stops.length - left, s.stops.length)} go={STOP_GETS[s.next]} onGo={() => openStop(s.next)} stones={s.stops.map((x, i) => ({ n: i + 1, s: x.s === "done" ? "done" : x.k === s.next ? "now" : "todo" }))} data="session" />
+    );
+  }
+  if (j.next) {
+    const next = j.next.key;
+    return (
+      <>
+        <Way h={stepsHead(j.done, j.of)} go="See the steps" onGo={() => setOpen(true)} stones={j.steps.map((x) => ({ n: x.n, s: x.done ? "done" : x.key === next ? "now" : "todo" }))} data={`${j.done}/${j.of}`} />
+        {open ? (
+          <Sheet title="Your steps" onClose={() => setOpen(false)} className="h4-sheet">
+            <div className="u3">
+              <JourneyPanel all />
+              {c.me.gdrive ? <HomeDrive on /> : null}
+            </div>
+          </Sheet>
+        ) : null}
+      </>
+    );
+  }
+  // Every step done: the way up is the member's own pipeline.
+  const deals = day.pipeline.some((x) => x.deals.length);
+  const top = [...day.pipeline].reverse().find((x) => x.deals.length)?.key;
+  const stones: Stone[] = day.pipeline.map((x) => ({ n: x.deals.length, s: x.key === top ? "now" : "todo" }));
+  return (
+    <Way h={deals ? pipelineHead(day.pipeline) : "You've done every step."} go="See your pipeline" onGo={() => c.openPage("pipeline")} stones={deals ? stones : j.steps.map((x) => ({ n: x.n, s: "done" }))} labels={deals ? day.pipeline.map((x) => STAGE_WORDS[x.key]) : undefined} flag={!deals} data="pipeline" />
+  );
+}
+function Way({ h, go, onGo, stones, labels, flag = true, data }: { h: string; go: string; onGo: () => void; stones: Stone[]; labels?: string[]; flag?: boolean; data: string }) {
+  return (
+    <section className={`h4-t trail${labels ? " pipe" : ""}`} data-home4-trail={data}>
+      <Mountain stones={stones} flag={flag} labels={labels} />
+      <h2>{h}</h2>
+      <button type="button" className="h4-all" onClick={onGo}>
+        {go}
+      </button>
+    </section>
+  );
+}
+
+/* ---------- 4. who they know ---------- */
+
+const EX: { name: string; at: string }[] = [
+  { name: "Birchwell Software", at: "Renee Oduya" },
+  { name: "Harborline Data", at: "Marcus Bell" },
+  { name: "Juniper Field", at: "Dana Whitfield" },
+];
+function Map({ day }: { day: HomeDay }) {
+  const c = useApp();
+  const v = useWarmShared().data;
+  const [net, setNet] = useState(false);
+  const rows = useMemo(() => warmList(v), [v]);
+  if (!v) return <section className="h4-t map" aria-busy="true" data-home4-map="wait" />;
+  const locked = lockedWarm(v);
+  const w = mapWords({ rows, locked, total: warmTotal(v), own: v.own });
+  // A locked company here is a lock and nothing else: no kind, no size, nothing a card above could be matched by.
+  const nodes: { id: string; name: string | null }[] = w.kind === "example" ? EX.map((x) => ({ id: x.name, name: x.name })) : [...rows.slice(0, 3).map((r) => ({ id: r.id, name: r.name })), ...(rows.length < 3 && locked ? Array.from({ length: Math.min(3 - rows.length, locked) }, (_, i) => ({ id: `lock${i}`, name: null })) : [])];
+  const n = day.network;
+  const link = !n ? null : n.joins.length ? joinsHead(n.joins) : n.connect.length ? networkHead(n.connect.length) : n.pod ? podTitle(n.pod) : null;
+  return (
+    <section className="h4-t map" data-home4-map={w.kind}>
+      <svg className="h4-mt" viewBox="0 0 480 270" preserveAspectRatio="none" aria-hidden="true">
+        <rect width="480" height="270" fill="#1d6a7a" />
+        <circle cx="312" cy="152" r="210" fill="#2a7a8a" />
+        <circle cx="312" cy="152" r="130" fill="#3a8a99" />
+        {[[392, 58], [408, 200], [186, 206]].slice(0, nodes.length).map(([x, y]) => <path key={x} d={`M312 152 ${x} ${y}`} stroke="#c9f24d" strokeWidth="5" strokeLinecap="round" strokeDasharray={w.kind === "example" ? "2 11" : undefined} />)}
+      </svg>
+      <h2>{w.h}</h2>
+      <button type="button" className="h4-w" onClick={() => (w.go === "network" ? c.start.runJourney("network") : openWarmMap(c))} data-home4-map-go>
+        {w.button}
+      </button>
+      {w.kind === "example" ? <small className="h4-eg">Example</small> : null}
+      {nodes.map((x, i) => {
+        const inner = (
+          <>
+            {x.name ? w.kind === "example" ? <Logo co={{ id: x.id, name: x.name }} s={50} /> : <DayLogo co={{ id: x.id, name: x.name, locked: false }} s={50} /> : <Shut />}
+            {x.name ? <b>{x.name}</b> : null}
+          </>
+        );
+        return x.name && w.kind !== "example" ? (
+          <CoLink key={x.id} id={x.id} className={`h4-n n${i}`} label={`Open ${x.name}`}>
+            {inner}
+          </CoLink>
+        ) : (
+          <span key={x.id} className={`h4-n n${i}`} aria-hidden="true">
+            {inner}
+          </span>
+        );
+      })}
+      <span className="h4-me">
+        <MyFace me={c.me} s={66} />
+      </span>
+      {link ? (
+        <button type="button" className="h4-net" onClick={() => setNet(true)} data-home4-net>
+          {link}
+        </button>
+      ) : null}
+      {net ? (
+        <Sheet title="Your Fractional Network" onClose={() => setNet(false)} className="h4-sheet">
+          <div className="u3 dl">
+            <InviteJoins />
+            {n ? <Network net={n} n={0} /> : null}
+            <PodCard unless={!!n?.pod} />
+          </div>
+        </Sheet>
+      ) : null}
+    </section>
+  );
+}

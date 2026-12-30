@@ -126,6 +126,16 @@ export interface DayTarget {
   later?: true;
 }
 
+/** The note the first card shows (lib/homeNote.ts, RN_HOME4): the one its button opens, never one that isn't written. */
+export interface DayNote {
+  /** The target it is for. */
+  entry: string;
+  to: string;
+  role: string | null;
+  subject: string;
+  body: string;
+}
+
 export type FollowAct =
   /** The drafted follow-up on the deal. */
   | "note"
@@ -241,6 +251,8 @@ export interface HomeDay {
   closed?: true;
   /** Your first reply (lib/firstReply.ts), in the trial and until it is in: it takes the place of the picks. Left out for everyone else. */
   reply?: ReplyPlan;
+  /** RN_HOME4: the first target whose note is written, and the note. */
+  note?: DayNote;
   /** A new lead has a card of its own over the day (lib/firstReply.ts withoutLead), so nothing here says it again. */
   lead?: true;
 }

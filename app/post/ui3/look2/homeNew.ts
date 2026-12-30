@@ -9,7 +9,7 @@ import { useApp } from "../../shell/pages";
 export type HomeNews = LookingHome & { next: NonNullable<LookingHome["next"]> };
 export function useHomeNews(): HomeNews | null | undefined {
   const c = useApp();
-  const on = !!c.me.look2?.home || (!!c.me.look2 && !!c.me.home3);
+  const on = !!c.me.look2?.home || (!!c.me.look2 && (!!c.me.home3 || !!c.me.home4));
   const [v, setV] = useState<HomeNews | null | undefined>(undefined);
   useEffect(() => {
     if (!on) return;

@@ -33,11 +33,11 @@ export const Coin = ({ s = 46 }: { s?: number }) => (
   </svg>
 );
 
-const spark = (x: number, y: number, r: number, c = "#f2b63a") => (
+export const spark = (x: number, y: number, r: number, c = "#f2b63a") => (
   <path key={`${x}.${y}`} d={`M${x} ${y - r}q${r * 0.14} ${r * 0.86} ${r} ${r}q${-r * 0.86} ${r * 0.14} ${-r} ${r}q${-r * 0.14} ${-r * 0.86} ${-r} ${-r}q${r * 0.86} ${-r * 0.14} ${r} ${-r}Z`} fill={c} />
 );
-const pine = (x: number, y: number, k: number) => (
-  <g transform={`translate(${x} ${y}) scale(${k})`} fill="#0f2c21">
+export const pine = (x: number, y: number, k: number, c = "#0f2c21") => (
+  <g transform={`translate(${x} ${y}) scale(${k})`} fill={c}>
     <path d="M0-46 13-20H-13ZM0-32 17-4H-17Z" />
     <rect x="-2" y="-5" width="4" height="7" />
   </g>

@@ -296,6 +296,7 @@ import { isStop, sessionEnv, sessionOf, sessionOn, type Session, type SessionMe 
 import { askFor, FIRST_FACTS, FIRSTDAY_AGAIN, firstdayEnv, firstdayOf, firstdayOn, holdsTrial, stepOpen, type Firstday } from "./firstday";
 import { SETUP_AGAIN, setup3Env, setup3Of, setup3On, setupEmailed, setupOpened } from "./setup3";
 import { home3Env, home3On } from "./home3";
+import { home4Env, home4On } from "./home4";
 import { doneLead } from "./visitors/lead";
 import { LOOK_LATER_DAYS, lookHomeOn, look2On, lookingOpen, visitorsOn, visitorsSeen } from "./visitors/env";
 import { signInOnly } from "./rnlink/signin";
@@ -6886,6 +6887,10 @@ function sessionMeOf(seed: Seed, s: State, m: Member, did: NonNullable<Me["start
 export const isOwnersTest = (seed: Seed, s: State, m: Member): boolean => ownersOwn(seed, s, m).ownersTest;
 /** The new Home (RN_HOME3) is on for this member, the same way. It is the new design's own. */
 export const home3For = (seed: Seed, s: State, m: Member | null): boolean => !!m && !!home3Env() && home3On(ownersOwn(seed, s, m));
+/** The Home the owner approved after it (RN_HOME4, lib/home4.ts), the same way. */
+export const home4For = (seed: Seed, s: State, m: Member | null): boolean => !!m && !!home4Env() && home4On(ownersOwn(seed, s, m));
+/** Either of them: both ask for the path's steps one at a time and keep what the member put away. */
+const newHomeFor = (seed: Seed, s: State, m: Member | null): boolean => home3For(seed, s, m) || home4For(seed, s, m);
 
 /* ---------- joining ---------- */
 
@@ -11147,7 +11152,8 @@ async function fullView(
       ...(sells2TestOn() && isAdmin(me) ? { sellsTest: true as const } : {}),
       ...(visitorsOn() && isAdmin(me) ? { visitorsAdmin: true as const } : {}),
       ...(home3For(seed, s, me) ? { home3: true as const } : {}),
-      ...(lookHomeOn() || home3For(seed, s, me) ? { asks: asksOf({ ...awayOf(prof, nowMs), ...namesAway(s, me.id) }, nowMs, zoneOf(s, me.id)) } : {}),
+      ...(home4For(seed, s, me) ? { home4: true as const } : {}),
+      ...(lookHomeOn() || newHomeFor(seed, s, me) ? { asks: asksOf({ ...awayOf(prof, nowMs), ...namesAway(s, me.id) }, nowMs, zoneOf(s, me.id)) } : {}),
       ...(visitorsSeen(s) && (isAdmin(me) || lookingOpen(s.rnlink?.[me.id], rnLinkOn())) ? { visitors: true as const, ...(look2On() ? { look2: { later: firstDayIn(s, me.id, nowMs) || !!prof.lookLater && nowMs - Date.parse(prof.lookLater) < LOOK_LATER_DAYS * 86_400_000, ...(lookHomeOn() ? { home: true as const } : {}) } } : {}) } : {}),
       // "Coming soon" (RN_SOON, lib/soon.ts): left out when nothing is soon for them (always for an admin).
       ...((keys) => (keys.length ? { soon: { keys, kept: { proposals: (s.proposals ?? []).filter((p) => p.memberId === me.id).length, contracts: (s.documents ?? []).filter((d) => d.memberId === me.id).length, evidence: (s.evidence?.[me.id] ?? []).length }, beta: betaListOf(s, me.id) } } : {}))(soonOf(me.email)),
@@ -15705,7 +15711,7 @@ export async function perform(
             else delete p.lookLater;
             return { message: a.lookLater ? `Merlin will offer it again in ${LOOK_LATER_DAYS} days.` : "It's back." };
           }
-          if ((lookHomeOn() || home3For(seed, s, me)) && a.lookOffer && isOffer(a.lookOffer.id)) {
+          if ((lookHomeOn() || newHomeFor(seed, s, me)) && a.lookOffer && isOffer(a.lookOffer.id)) {
             const p = (s.profiles[me.id] ??= {});
             const { id, on } = a.lookOffer;
             const { [id]: was, ...rest } = p.lookOffers ?? {};
@@ -15713,7 +15719,7 @@ export async function perform(
             if (id === "drive" && driveFor(s, me.id, isOwner(me), Date.parse(now))) homeNo(s, me.id, on === true, now, was);
             return { message: on === true ? "That card is off Home." : "It's back." };
           }
-          if ((lookHomeOn() || home3For(seed, s, me)) && typeof a.leadDone === "string") {
+          if ((lookHomeOn() || newHomeFor(seed, s, me)) && typeof a.leadDone === "string") {
             doneLead(s, me.id, a.leadDone, now);
             return { message: "Done." };
           }

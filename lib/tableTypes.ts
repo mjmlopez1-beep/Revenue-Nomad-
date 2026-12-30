@@ -710,6 +710,8 @@ export interface Me {
   session?: import("./session").SessionMe;
   /** The new Home (RN_HOME3, lib/home3.ts). Left out while it is off for them. */
   home3?: true;
+  /** The Home approved after it (RN_HOME4, lib/home4.ts). Left out while it is off for them. */
+  home4?: true;
   /** Home asks for one thing at a time, each with its picture (RN_LOOK_HOME, RN_HOME3): what they put away. Left out while it is off. */
   asks?: import("./visitors/asks").Asks;
   /** Somebody wrote from one of their public pages (RN_PROOF_LEADS, lib/proof/leads.ts). Left out when nobody did. */

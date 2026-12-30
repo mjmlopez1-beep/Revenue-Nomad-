@@ -504,7 +504,7 @@ function Targets({ day, n }: { day: HomeDay; n: number }) {
 }
 
 /** `first`: the first target, the card that is the page: why now is its title, and the next step says "Next". `again`: the page's headline asks for that step already. */
-function TargetCard({ t, first = false, again = false }: { t: DayTarget; first?: boolean; again?: boolean }) {
+export function TargetCard({ t, first = false, again = false }: { t: DayTarget; first?: boolean; again?: boolean }) {
   const c = useApp();
   const toast = useToast();
   const ui = useUi();
@@ -679,7 +679,7 @@ export function useFollow(f: DayFollow, pipe: PipelineView | null) {
     ) : null;
   return { busy, toDeal, go: () => void go(), away, sheet };
 }
-function FollowRow({ f, pipe }: { f: DayFollow; pipe: PipelineView | null }) {
+export function FollowRow({ f, pipe }: { f: DayFollow; pipe: PipelineView | null }) {
   const c = useApp();
   const { busy, toDeal, go, away, sheet } = useFollow(f, pipe);
   return (
@@ -703,7 +703,7 @@ function FollowRow({ f, pipe }: { f: DayFollow; pipe: PipelineView | null }) {
 
 /* ---------- 4. Your Fractional Network ---------- */
 
-function Network({ net, n }: { net: DayNetwork; n: number }) {
+export function Network({ net, n }: { net: DayNetwork; n: number }) {
   const c = useApp();
   const [all, setAll] = usePlace<boolean>("home.joins", false);
   const { connect, joins, pod } = net;

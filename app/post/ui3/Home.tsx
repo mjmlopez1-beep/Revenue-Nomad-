@@ -57,6 +57,7 @@ import type { MemberProof } from "@/lib/outreachStory";
 import { CaseOpens } from "./work/evidence/share/CaseOpens";
 import { PageShell } from "./frames";
 import { CodeMissed, Failed } from "../states";
+import { Home4Bones } from "./home4/Bones";
 import dynamic from "next/dynamic";
 import onDemand from "../onDemand";
 
@@ -71,6 +72,10 @@ function Waiting() {
     </PageShell>
   );
 }
+function Waiting4() {
+  const again = useContext(CodeMissed);
+  return <PageShell template="summary">{again ? <Failed what="Home" retry={again} /> : <Home4Bones />}</PageShell>;
+}
 const firstName = (n: string) => n.trim().split(/\s+/)[0] || "there";
 
 /** A Crystal Ball row's headline: the kind of opening its strongest signal points at, never a claim beyond it. */
@@ -78,6 +83,7 @@ const HomeLook = onDemand((loading) => dynamic(() => import("./look2/HomeLook").
 const HomeSlot = onDemand((loading) => dynamic(() => import("./look2/HomeSlot").then((m) => m.HomeSlot), { ssr: false, loading }), { wait: null });
 const SessionHome = onDemand((loading) => dynamic(() => import("../session/SessionHome").then((m) => m.SessionHome), { ssr: false, loading }), { wait: Waiting });
 const Home3 = onDemand((loading) => dynamic(() => import("./home3/Home3").then((m) => m.Home3), { ssr: false, loading }), { wait: Waiting });
+const Home4 = onDemand((loading) => dynamic(() => import("./home4/Home4").then((m) => m.Home4), { ssr: false, loading }), { wait: Waiting4 });
 const FirstHome = onDemand((loading) => dynamic(() => import("./firstday/FirstHome").then((m) => m.FirstHome), { ssr: false, loading }), { wait: Waiting });
 const HomeLead = onDemand((loading) => dynamic(() => import("./look2/HomeCard").then((m) => m.HomeLead), { ssr: false, loading }), { wait: null });
 
@@ -143,6 +149,8 @@ export function Ui3Home() {
   const onNone = useCallback(() => setNoFirst(true), []);
   // The guided first session (RN_SESSION, post/session): its next stop leads Home until it is done.
   const guided = sessionHome(me);
+  // The Home the owner approved (RN_HOME4): one for every plan, before, during and after the guided session. Your first reply keeps its own.
+  if (me.home4 && !plan) return <Home4 />;
   // The first day's own Home (RN_FIRSTDAY): nothing to lead with there, and this one shows. In the guided session it is the note's stop.
   if (me.firstday === "home" && !noFirst && !guided) return <FirstHome onNone={onNone} />;
   if (me.firstday === "home" && !noFirst && guided && "ask" in guided && guided.ask === "note") return <FirstHome onNone={onNone} slack={false} onNoteUsed={noteUsed} />;

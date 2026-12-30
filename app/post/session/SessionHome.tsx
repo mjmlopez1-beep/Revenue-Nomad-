@@ -96,6 +96,36 @@ function Five({ v }: { v: SessionView }) {
   );
 }
 
+/** The website, offered once from the second day on. */
+export function SiteAsk() {
+  const c = useApp();
+  return (
+    <Split
+      c="mint"
+      l={
+        <>
+          <h2 className="gsn-h">See which companies visit your website.</h2>
+          <button type="button" className="m-btn m-btn-primary gsn-b" onClick={() => (askLookSetup(), setCrystalView("looking"), c.openPage("radar"))} data-session-site>
+            Add my website
+            <Arrow />
+          </button>
+          <div className="gsn-q">
+            <button type="button" className="gsn-link" onClick={() => void c.act({ type: "session", op: "noSite" }, { quiet: true, silentError: true })}>
+              Not now
+            </button>
+          </div>
+        </>
+      }
+      r={
+        <>
+          <small className="gsn-eg">Example</small>
+          <Example free={c.me.plan?.name === "free"} />
+        </>
+      }
+    />
+  );
+}
+
 export function SessionHome({ fallback }: { fallback: ReactNode }) {
   const c = useApp();
   const at = sessionHome(c.me);
@@ -123,29 +153,7 @@ export function SessionHome({ fallback }: { fallback: ReactNode }) {
     <PageShell template="summary" className="gsn-home">
       <h1 className="gsn-hh">Good to see you, {first(c.me.name)}.</h1>
       {site ? (
-        <Split
-          c="mint"
-          l={
-            <>
-              <h2 className="gsn-h">See which companies visit your website.</h2>
-              <button type="button" className="m-btn m-btn-primary gsn-b" onClick={() => (askLookSetup(), setCrystalView("looking"), c.openPage("radar"))} data-session-site>
-                Add my website
-                <Arrow />
-              </button>
-              <div className="gsn-q">
-                <button type="button" className="gsn-link" onClick={() => void c.act({ type: "session", op: "noSite" }, { quiet: true, silentError: true })}>
-                  Not now
-                </button>
-              </div>
-            </>
-          }
-          r={
-            <>
-              <small className="gsn-eg">Example</small>
-              <Example free={c.me.plan?.name === "free"} />
-            </>
-          }
-        />
+        <SiteAsk />
       ) : (
         <NextAsk s={s} v={v} />
       )}
