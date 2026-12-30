@@ -246,7 +246,7 @@ async function walk({ who, plan, w }: (typeof WALKS)[number]) {
 
     await home();
     const picks = await text(p, "main");
-    check(`${at}, the file is in: Home says who they know where, and never sends them to look`, !/Open it to check who you know/.test(picks) && (plan === "Free" || /You know someone here/.test(picks)), picks.slice(0, 500));
+    check(`${at}, the file is in: Home says who they know where, and never sends them to look`, !/Open it to check who you know/.test(picks) && (plan === "Free" || (plan === "Pro" ? /You have a connection there/ : /You know someone here/).test(picks)), picks.slice(0, 500));
     if (w === 1440) {
       const tops: number[] = await p.evaluate(() => [...document.querySelectorAll(".dl-people .dl-who > :first-child")].map((e) => Math.round(e.getBoundingClientRect().top)));
       check(`${at}: the faces in Your Fractional Network sit on one line`, tops.length > 1 && new Set(tops).size === 1, tops);
