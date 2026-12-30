@@ -351,7 +351,7 @@ function PipelineBoard() {
               {!cards.length && <p className="pl-empty">{filter === "all" ? COL_NONE[k] : "None with this filter."}</p>}
               {k === "reach" && (
                 <button type="button" className="m-btn m-btn-ghost m-btn-sm pl3-pick" onClick={() => setPanel({ kind: "pick" })}>
-                  <WIc n="plus" /> Add from a list
+                  <WIc n="plus" /> Pick from your list
                 </button>
               )}
             </section>
@@ -642,7 +642,7 @@ function PipelineBoard() {
         )}
         <span className="w-sp" />
         <button type="button" className="m-btn m-btn-sm m-btn-secondary w-hide-ph" onClick={() => setPanel({ kind: "pick" })}>
-          <WIc n="list" /> Add from a list
+          <WIc n="list" /> Pick from your list
         </button>
         {!noMoney && (
           <button type="button" className="m-btn m-btn-sm m-btn-primary" onClick={() => setPanel({ kind: "add" })}>

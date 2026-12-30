@@ -233,7 +233,7 @@ export function PipelineBoard() {
         )}
       </span>
       <button type="button" className={`pl2-big pl2-line${panel?.kind === "pick" ? " on" : ""}`} aria-pressed={panel?.kind === "pick"} onClick={() => (setTab("deals"), setPanel(panel?.kind === "pick" ? null : { kind: "pick" }))}>
-        Add from a list
+        Pick from your list
       </button>
       <button type="button" className={`pl2-big ${first ? "pl2-line" : "pl2-pine"}${panel?.kind === "add" ? " on" : ""}`} aria-pressed={panel?.kind === "add"} onClick={() => (setTab("deals"), setPanel(panel?.kind === "add" ? null : { kind: "add" }))}>
         <IconPlus size={14} /> Add a deal

@@ -437,7 +437,7 @@ async function walk(br: any, BASE: string, w: number, off = false) {
       const where = ph ? '[data-stage="reach"]' : '[data-col="reach"]';
       check(T("late first, then the next ones, each with its one line"), same(await words(p, `${where} .pn-deal`), ["Dunmere Freight 14 days without a note", "Birchwell Software 5 days without a note", "Alderbrook Labs Added yesterday"]), await words(p, `${where} .pn-deal`));
       check(T("...and only the late one is gold"), (await p.locator(`${where} .pn-deal.is-hot`).count()) === 1);
-      check(T("the board ends with its deals: no Google line, no Add from a list"), !/Google|Add from a list/.test(await p.evaluate(() => document.querySelector<HTMLElement>(".pn")!.innerText)));
+      check(T("the board ends with its deals: no Google line, no Add from a list"), !/Google|Add from a list|Pick from your list/.test(await p.evaluate(() => document.querySelector<HTMLElement>(".pn")!.innerText)));
       const dress = await p.evaluate((s: string) => [...document.querySelectorAll<HTMLElement>(`${s} .m-logo:not(.locked)`)].map((e) => {
         // The letter is the tile's own words, or drawn over a logo that never came.
         const own = e.querySelector<HTMLElement>("span.logo");
