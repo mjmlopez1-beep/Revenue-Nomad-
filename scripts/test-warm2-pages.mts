@@ -710,7 +710,7 @@ try {
     check("Explore network: the sheet is gone, the page is their map, in view, with the focus on it", m1.inView && (await p.locator("[data-w2-added], [data-w2-found]").count()) === 0 && (await p.getByRole("button", { name: "Map", exact: true }).getAttribute("aria-pressed")) === "true", m1);
     check("...the headline is the true number, before and after, and nothing under it", (await h1(p)) === "You can reach 4 more companies." && m1.line === null, [await h1(p), m1.line]);
     check("...all ten and the four companies are on it, though others would fill it", m1.people.length === 10 && TEN.every(([n]) => m1.people.includes(n.split(" ")[0])) && m1.cos.length === 4 && ["Brightline", "Mapleton", "Fenwick", "Oakhurst"].every((x) => m1.cos.some((c) => c.startsWith(x))) && m1.lit === "4", m1);
-    check("...and the rest stand back, no filter pressed", m1.backCos.length >= 4 && m1.pressed === 0, m1);
+    check("...and the rest stand back, no filter pressed", ["Halcyon", "Juniper"].every((x) => m1.backCos.some((c) => c.startsWith(x))) && !m1.backPeople.length && m1.pressed === 0, m1);
     check("...nothing on it in our words", !OLD.test(m1.text.replace("Keep warm", "")) && !/added/.test(m1.text), m1.text);
     await look(p, "found-map", w);
     await p.locator(".w2-map button.co:not(.dim)", { hasText: "Brightline" }).click();
@@ -805,7 +805,7 @@ try {
     check("...nor on the sheet", /^2 people you know\n/.test(await say(e.p)), await say(e.p));
     await e.p.locator(".w2-stick .m-btn").click();
     const m6 = await mapOf(e.p);
-    check("nothing new opened: said plainly, with no number of companies, and both are on the map where they work", (await h1(e.p)) === "2 people added." && m6.line === null && m6.people.sort().join() === "Colin,Greta" && m6.cos.join() === "Halcyon", [await h1(e.p), m6]);
+    check("nothing new opened: said plainly, with no number of companies, and both are on the map where they work", (await h1(e.p)) === "2 people added." && m6.line === null && m6.people.sort().join() === "Colin,Greta" && m6.cos.join() === "Halcyon Freight", [await h1(e.p), m6]);
     await look(e.p, "found-none-map", w);
     await e.p.context().close();
 
