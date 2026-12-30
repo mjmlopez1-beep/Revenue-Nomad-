@@ -75,7 +75,7 @@ export function SetUp2({ view, set, none }: { view: LookingView; set: (v: Lookin
     const r = await ask({ op: "site", website: site, ...(yes ? { mine: true } : {}), ...(editing ? { id: edit } : {}) });
     setBusy(false);
     setFirm(r.firm ?? null);
-    setNo(r.view || r.firm ? null : { text: r.error!, profile: !!r.profile });
+    setNo(r.view || r.firm ? null : { text: r.error! });
     if (r.view) (set(r.view), setEdit(null), setAdding(false));
     bring("card");
   };
@@ -205,7 +205,7 @@ export function SetUp2({ view, set, none }: { view: LookingView; set: (v: Lookin
       ) : view.sites && (editing || (adding && !has)) ? (
         <article className="lk-detail" data-look-site data-look-card>
           <h2>What is your website?</h2>
-          <SiteForm site={site} type={(v) => (setSite(v), setNo(null))} editing={editing} busy={busy} no={no} add={rn && !rn.linked ? () => (setNo(null), void look("row")) : null} submit={() => void addSite(false)} />
+          <SiteForm site={site} type={(v) => (setSite(v), setNo(null))} editing={editing} busy={busy} no={no} submit={() => void addSite(false)} />
         </article>
       ) : null}
       {view.fn ? null : <AskFunction />}
