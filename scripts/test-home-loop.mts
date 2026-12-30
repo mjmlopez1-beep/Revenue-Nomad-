@@ -820,6 +820,20 @@ async function inBrowser() {
       await shot(f.p, "5-failed-desktop");
       errors.splice(0, errors.length, ...errors.filter((e) => !/home=1/.test(e)));
       await f.ctx.close();
+      // "Too many requests" for longer than the page's four quick tries, then a day that can't be read at all: Home comes by itself.
+      const until = Date.now() + 25_000;
+      let no = 0;
+      const b = await open("LONG", 1280, { route: (c) => c.route(/\/api\/table\?(home|pipeline)=1/, (r: any) => (Date.now() < until ? (no++, r.fulfill({ status: 429, headers: { "retry-after": "5" }, json: { error: "slow" } })) : r.continue())) });
+      const came = await b.p.waitForSelector("[data-day-head]", { timeout: 60_000 }).then(() => true, () => false);
+      check("too many requests: Home comes by itself, asked for a few times and never in a storm", came && no > 1 && no <= 16, { came, no });
+      await b.ctx.close();
+      let down = true;
+      const d = await open("LONG", 1280, { route: (c) => c.route("**/api/table?home=1*", (r: any) => (down ? r.fulfill({ status: 500, body: "{}" }) : r.continue())) });
+      await d.p.waitForSelector("[data-day-failed]", { timeout: 40_000 });
+      down = false;
+      check("a day that failed comes by itself, with no tap", await d.p.waitForSelector("[data-day-head]", { timeout: 45_000 }).then(() => true, () => false));
+      errors.splice(0, errors.length, ...errors.filter((e) => !/home=1/.test(e)));
+      await d.ctx.close();
     }
     // A card's Connect, tapped on a phone and on a desktop: a request, in place, with no sheet, no message and no email.
     {
