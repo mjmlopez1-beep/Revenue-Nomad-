@@ -132,6 +132,9 @@ export const onFree = (me: Pick<Me, "plan">) => me.plan?.name === "free";
 /** Triggers a Free member can't pick: the leader trigger reads company websites, Pro's (BUILD_PLAN part 6). */
 const PRO_TRIGGERS: AlertTrigger[] = ["leader"];
 
+/** Turning one place on turns the alert on. Taking its last place away turns it off: the server would put the bell back (lib/inbox.ts), and that box could never be cleared. */
+export const onWith = (r: Row, key: ChanKey, on: boolean): { on?: boolean } => (on ? { on: true } : r.chips.some((c) => c.key !== key && c.on) ? {} : { on: false });
+
 /** Every row, grouped as the mockup groups them. */
 export function alertGroups(x: Inputs): Group[] {
   const { me, integ, close, alerts } = x;

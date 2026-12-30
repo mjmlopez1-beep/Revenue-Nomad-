@@ -66,7 +66,7 @@ import { RADAR_FREQ, SET_LIST, secLead, chipCall, connRows, listsLine, notifRows
 import { Connections, googleNoticeWords, type ConnData } from "./Connections";
 import { useClay } from "../clayClient";
 import { send } from "./calls";
-import { alertsLane, closeLane, integLane, tapClosePref, tapFixed, tapSlackKind } from "../instantStores";
+import { alertsLane, closeLane, integLane, tapClosePref, tapFixed, tapSlackKind, useAlerts } from "../instantStores";
 import { useElsewhere, useOver, type Told, type Saved } from "../../ui/instant";
 import "../hunt.css";
 import "./settings.css";
@@ -1023,7 +1023,7 @@ function NotifSec({ integ, setInteg, say, onSlack }: { integ: IntegrationsView |
   const [closeHeld, setClose] = useState<CloseInboxView | null>(null);
   const [avHeld, setAv] = useState<AlertsView | null>(null);
   const close = useOver(closeLane, closeHeld);
-  const av = useOver(alertsLane, avHeld);
+  const av = useAlerts(avHeld);
   const since = c.table.since;
   const loadAv = () => void alertsLane.read(() => send<AlertsView>(`/api/table?alerts=1${since ? `&since=${encodeURIComponent(since)}` : ""}`)).then((r) => r.ok && r.data && setAv(r.data));
   const loadClose = () => void closeLane.read(() => send<CloseInboxView>("/api/activity")).then((r) => r.ok && r.data && setClose(r.data));
@@ -1100,7 +1100,10 @@ function NotifSec({ integ, setInteg, say, onSlack }: { integ: IntegrationsView |
                 </span>
                 {r.chips.map((ch) => (
                   <span key={ch.key} role="cell" className="st-grid-c">
-                    {ch.state === "ok" && r.canSwitch ? (
+                    {ch.state === "ok" && r.canSwitch && !av && (r.kind === "follows" || r.kind === "known" || r.kind === "looking") ? (
+                      // Not read yet: an empty box, never a guess that changes by itself a moment later.
+                      <button type="button" className="st-box" aria-busy="true" aria-label={`${r.name}, ${ch.label}`} disabled />
+                    ) : ch.state === "ok" && r.canSwitch ? (
                       <button type="button" role="checkbox" aria-checked={ch.on} aria-label={`${r.name}, ${ch.label}`} className={`st-box${ch.on ? " on" : ""}`} onClick={() => flip(r, ch.key, !ch.on)}>
                         {ch.on && <IconCheck size={13} />}
                       </button>

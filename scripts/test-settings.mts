@@ -228,7 +228,9 @@ async function main() {
   for (const [name, got, w] of calls) check(`${name}: ${JSON.stringify(w)}`, JSON.stringify(got) === JSON.stringify(w), got);
   check("a switch that can't move makes no call (always in the bell, Pro's, Slack not connected)", model.chipCall(R("radar"), "bell", false) === null && model.chipCall(R("peer"), "slack", true) === null && model.chipCall(R("seat"), "slack", false) === null);
   const alertsSrc = src("app/post/alerts/Alerts.tsx");
-  check("Alerts and workflows still makes those same calls (one home for each switch)", /radarEmail: on \? "daily" : "off"/.test(alertsSrc) && /radarSlack: on/.test(alertsSrc) && /integOp\(\{ op: "alerts", roles: on \}\)/.test(alertsSrc) && /integOp\(\{ op: "alerts", message: on \}\)/.test(alertsSrc) && /integOp\(\{ op: "alerts", seat: on \}\)/.test(alertsSrc) && /type: "alerts\.fixed", key/.test(alertsSrc) && /ch\.key === "bell" \? "app" : ch\.key/.test(alertsSrc));
+  // Both pages make them through one place (Dec 30, 2026): app/post/instantStores.ts, which shows the tap at once.
+  const tapsSrc = src("app/post/instantStores.ts");
+  check("Alerts and workflows still makes those same calls (one home for each switch)", /radarEmail: on \? "daily" : "off"/.test(alertsSrc) && /radarSlack: on/.test(alertsSrc) && ["roles", "message", "seat"].every((k) => new RegExp(`slackKind\\("${k}", on\\)`).test(alertsSrc)) && /tapSlackKind\(k, on, setInteg\)/.test(alertsSrc) && /op: "alerts", \[kind\]: on/.test(tapsSrc) && /tapFixed\(c\.act, key/.test(alertsSrc) && /type: "alerts\.fixed", key/.test(tapsSrc) && /ch\.key === "bell" \? "app" : ch\.key/.test(alertsSrc));
   check("the grid reads Alerts and workflows' own rows (alertGroups), nothing stored of its own", /alertGroups\(\{ me, email: !!c\.view\.email/.test(page) && !/localStorage|sessionStorage/.test(all));
   check("Crystal Ball's how often is the same setting", model.RADAR_FREQ.map((f) => f.key).join(",") === "daily,twice,weekly,off" && /action: \{ type: "settings", radarEmail: v \}/.test(page));
 

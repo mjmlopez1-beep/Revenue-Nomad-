@@ -28,12 +28,12 @@ import type { AlertsView } from "@/lib/inbox";
 import { EVERY_WORDS, TRIGGER_DETAIL, TRIGGER_WORDS, type AlertEvery, type AlertTrigger, type ListAlert } from "@/lib/mcp/alerts";
 import { ServiceIcon, type Service } from "../../ui/ServiceIcon";
 import type { RadarEmail } from "@/lib/radar/types";
-import { alertGroups, countingWords, headLines, onFree, recipeLead, recipes, sinceWords, statusLine, type Chip, type Group, type Row, type StarterRef } from "./model";
+import { alertGroups, countingWords, headLines, onFree, onWith, recipeLead, recipes, sinceWords, statusLine, type Chip, type Group, type Row, type StarterRef } from "./model";
 import { WorkflowBuilder, WorkflowPills, WorkflowsTab, blankBuild, useWorkflows, type WfBuild } from "./Workflows";
 import { SortHeader, sorterOf, useSortState, type SortCol, type Sorter } from "../../ui/sortable";
 import { planShow } from "@/lib/soon";
 import { useElsewhere, useOver, type Saved, type Told } from "../../ui/instant";
-import { alertsLane, closeLane, integLane, tapClosePref, tapFixed, tapSlackKind } from "../instantStores";
+import { alertsLane, closeLane, integLane, tapClosePref, tapFixed, tapSlackKind, useAlerts } from "../instantStores";
 import "./alerts.css";
 
 /* ---------- the server ---------- */
@@ -84,7 +84,7 @@ export function AlertsPage() {
   // Every switch here shows the tap at once and saves behind it (app/ui/instant.ts).
   const integ = useOver(integLane, integHeld);
   const close = useOver(closeLane, closeHeld);
-  const av = useOver(alertsLane, avHeld);
+  const av = useAlerts(avHeld);
   // Click a header to sort the alerts by it inside each group, both ways.
   const alSort = useSortState("alerts");
   const [tab, setTab] = useState<"alerts" | "flows">("alerts");
@@ -238,7 +238,7 @@ export function AlertsPage() {
       case "follows":
       case "known":
       case "looking":
-        return void fixed(r.kind, { [ch.key]: on, ...(on ? { on: true } : {}) });
+        return void fixed(r.kind, { [ch.key]: on, ...onWith(r, ch.key, on) });
       case "message":
         return void (ch.key === "email" ? act({ type: "settings", messageEmail: on }) : slackKind("message", on));
       case "peer":
@@ -321,7 +321,7 @@ export function AlertsPage() {
   };
 
   const status = statusLine(me, heads.nOn, heads.nAll);
-  const sinceLine = av ? `${sinceWords(since, nowMs)} · ${av.sent === 1 ? "1 alert sent" : `${av.sent} alerts sent`}` : null;
+  const sinceLine = avHeld && av ? `${sinceWords(since, nowMs)} · ${av.sent === 1 ? "1 alert sent" : `${av.sent} alerts sent`}` : null;
 
   return (
     <div className={`al-page${builder || wb ? " al-with-b" : ""}`}>

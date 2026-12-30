@@ -505,7 +505,7 @@ async function walk(br: any, BASE: string, w: number, off = false) {
         await p.locator('.pn-deal[data-deal="pv_s1"]').dragTo(p.locator('section.pn-col[data-col="proposal"]'));
         check(T("dragged to Proposal: there at once, and what was proposed is asked"), await sheetIs(p, "What did you propose to Harborline Data?"));
         await esc(p);
-        check(T("...and closed, it is at Proposal without a price"), (await gone(p, ".pn-bottom")) && ((d) => d.stage === "proposal" && !d.start)(await dealOf("VERA", "pv_s1")));
+        check(T("...and closed, it is at Proposal without a price"), (await gone(p, ".pn-bottom")) && (await savedAs("VERA", "pv_s1", (d) => d.stage === "proposal" && !d.start)));
         await hush(p);
         await api("VERA", { type: "pipeline.move", id: "pv_s1", stage: "sent", from: "proposal" });
         await p.reload({ waitUntil: "domcontentloaded" });
@@ -655,7 +655,7 @@ async function walk(br: any, BASE: string, w: number, off = false) {
       await p.locator(".pn-stage").click();
       await sheetIs(p, "Where does Kestrel Bio stand?");
       await pick(p, "meeting", ".pn-bottom");
-      check(T("a deal moved back a stage by hand"), (await has(p, ".pn-stage-t b", "Meeting")) && (await dealOf("VERA", "pv_m1")).stage === "meeting", await words(p, ".pn-stage-t"));
+      check(T("a deal moved back a stage by hand"), (await has(p, ".pn-stage-t b", "Meeting")) && (await savedAs("VERA", "pv_m1", (d) => d.stage === "meeting")), await words(p, ".pn-stage-t"));
 
       // More, and a reminder taken off.
       await quick(p, "Remind");
@@ -688,7 +688,7 @@ async function walk(br: any, BASE: string, w: number, off = false) {
       const lost = await dealOf("VERA", "pv_m1");
       check(T("...kept: why, and the day three months on"), lost.stage === "lost" && lost.lostWhy === "timing" && monthsOn(lost.backOn, 3), [lost.stage, lost.lostWhy, lost.backOn]);
       await undo(p);
-      check(T("...Undo opens it where it stood"), (await until(p, () => /Closed 15/.test(document.querySelector<HTMLElement>(".pn-shut")?.innerText ?? "") || !document.querySelector(".pn-shut"))) && (await dealOf("VERA", "pv_m1")).stage === "meeting", (await dealOf("VERA", "pv_m1")).stage);
+      check(T("...Undo opens it where it stood"), (await until(p, () => /Closed 15/.test(document.querySelector<HTMLElement>(".pn-shut")?.innerText ?? "") || !document.querySelector(".pn-shut"))) && (await savedAs("VERA", "pv_m1", (d) => d.stage === "meeting")), (await dealOf("VERA", "pv_m1")).stage);
 
       // One that ended is opened again, and ends again for another reason: nothing about it is final.
       await hush(p);
@@ -737,7 +737,7 @@ async function walk(br: any, BASE: string, w: number, off = false) {
       check(T("...the price it has, the next months, the lengths"), (await p.locator(".pn-money input").inputValue()) === "8,000" && same(await words(p, ".pn-bottom .pn-choices button"), [...NEAR.map(mon), "Other", "3 months", "6 months", "12 months", "Ongoing"]), await words(p, ".pn-bottom .pn-choices button"));
       await tap(p, "Save proposal");
       check(T("...a month is missing: said"), await has(p, ".pn-say", "Pick the month work starts."));
-      check(T("...and the deal is at Proposal already"), (await dealOf("VERA", id)).stage === "proposal", (await dealOf("VERA", id)).stage);
+      check(T("...and the deal is at Proposal already"), await savedAs("VERA", id, (d) => d.stage === "proposal"), (await dealOf("VERA", id)).stage);
       await tidy(p, "What was proposed, a month missing");
       await p.locator(".pn-money input").fill("");
       await p.locator(".pn-money input").pressSequentially("9000");
@@ -782,7 +782,7 @@ async function walk(br: any, BASE: string, w: number, off = false) {
       await pick(p, "proposal", ".pn-bottom");
       await sheetIs(p, "What did you propose to Juniper Field?");
       await tap(p, "Skip for now");
-      check(T("Skip for now keeps it at Proposal"), (await has(p, ".pn-stage-t b", "Proposal")) && (await dealOf("VERA", id)).stage === "proposal");
+      check(T("Skip for now keeps it at Proposal"), (await has(p, ".pn-stage-t b", "Proposal")) && (await savedAs("VERA", id, (d) => d.stage === "proposal")));
       if (ph) await tap(p, "‹ Pipeline");
       else await esc(p);
       await gone(p, "[data-page-h]");
@@ -1144,7 +1144,7 @@ async function walk(br: any, BASE: string, w: number, off = false) {
       await tidy(p, "A busy morning");
       await shot(p, "p-busy-morning", true);
       await p.locator('[data-card^="ask:"] .pn-taps button', { hasText: "They replied" }).click();
-      check(T("They replied moves it to Replied"), (await until(p, () => !document.querySelector('[data-card^="ask:"]'))) && (await dealOf("DAY", "pd_s1")).stage === "replied");
+      check(T("They replied moves it to Replied"), (await until(p, () => !document.querySelector('[data-card^="ask:"]'))) && (await savedAs("DAY", "pd_s1", (d) => d.stage === "replied")));
       await p.context().close();
 
       const m = await open("MANY");

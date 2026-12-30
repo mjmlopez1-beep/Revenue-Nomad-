@@ -10,7 +10,7 @@ import type { ActivityView, CloseAlertKind, CloseInboxView } from "@/lib/close/t
 import type { AlertsView } from "@/lib/inbox";
 import type { AlertKind, IntegrationsView } from "@/lib/notify/types";
 import type { LookingView } from "@/lib/visitors/read";
-import { Lane, UNREACHED, type Saved } from "../ui/instant";
+import { Lane, UNREACHED, useOver, type Saved } from "../ui/instant";
 import { errorText, type Act } from "../ui/shared";
 
 type Put<T> = Dispatch<SetStateAction<T | null>>;
@@ -69,11 +69,18 @@ export const tapReminder = (id: string, key: string, on: boolean, put: (v: Activ
     save: (leaving) => save<ActivityView>("/api/activity", { op: "reminders", id, [key]: on }, leaving, put),
   });
 
+/** Before the alerts are read: nothing on file, so each switch is as lib/inbox.ts starts it, and a tap already shows. */
+const NO_ALERTS = { prefs: {}, sent: 0, since: null, countingSince: null, last: {}, sources: false } as unknown as AlertsView;
+export function useAlerts(held: AlertsView | null): AlertsView | null {
+  const v = useOver(alertsLane, held ?? NO_ALERTS);
+  return held || alertsLane.waiting ? v : null;
+}
+
 type FixedPatch = Partial<Record<"on" | "email" | "slack" | "bell", boolean>>;
 /** Companies you follow, Someone you know changed jobs, A company looked at you: one part of one of them. */
 export function tapFixed(act: Act, key: "follows" | "known" | "looking", patch: FixedPatch, put: Put<AlertsView>) {
   const show = (v: AlertsView): AlertsView => {
-    const next = { ...(v.prefs[key] ?? { on: true, email: true, slack: true, bell: true }), ...patch };
+    const next = { ...(v.prefs[key] ?? { on: true, email: true, slack: key === "looking", bell: true }), ...patch };
     // As the server has it (lib/inbox.ts): on with nowhere to go means the bell.
     if (next.on && !next.email && !next.slack && !next.bell) next.bell = true;
     return { ...v, prefs: { ...v.prefs, [key]: next } };
@@ -83,7 +90,7 @@ export function tapFixed(act: Act, key: "follows" | "known" | "looking", patch: 
     show,
     save: async () => {
       const r = await act({ type: "alerts.fixed", key, ...patch }, { quiet: true, silentError: true });
-      return { ok: r.ok, message: r.message, land: () => r.ok && put((v) => (v ? show(v) : v)) };
+      return { ok: r.ok, message: r.message, land: () => r.ok && put((v) => show(v ?? NO_ALERTS)) };
     },
   });
 }

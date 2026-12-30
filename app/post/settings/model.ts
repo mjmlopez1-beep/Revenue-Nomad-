@@ -21,7 +21,7 @@ import { beyond, contactsShown } from "@/lib/policy/words";
 import type { SettingsSection } from "../place";
 import type { ConnKey } from "./at";
 import { APP_NAME, kindOf, type AppKind } from "../agent/kinds";
-import type { ChanKey, Group, Row } from "../alerts/model";
+import { onWith, type ChanKey, type Group, type Row } from "../alerts/model";
 
 export type SecKey = SettingsSection;
 
@@ -501,7 +501,7 @@ export function chipCall(r: Row, key: ChanKey, on: boolean): NotifCall | null {
     case "follows":
     case "known":
     case "looking":
-      return { via: "act-fixed", action: { type: "alerts.fixed", key: r.kind, [key]: on, ...(on ? { on: true } : {}) } as Extract<Action, { type: "alerts.fixed" }> };
+      return { via: "act-fixed", action: { type: "alerts.fixed", key: r.kind, [key]: on, ...onWith(r, key, on) } as Extract<Action, { type: "alerts.fixed" }> };
     case "message":
       return key === "email" ? { via: "act", action: { type: "settings", messageEmail: on } } : key === "slack" ? { via: "integrations", body: { op: "alerts", message: on } } : null;
     case "peer":

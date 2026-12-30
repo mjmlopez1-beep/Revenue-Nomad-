@@ -118,7 +118,7 @@ async function playwright(): Promise<any> {
 const W = makeHiringWorld({ companies: 600 });
 const env: Record<string, string> = {};
 for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !/^(RN_|STRIPE_|GOOGLE_|CLAY_|RESEND_|ANTHROPIC_)/.test(k)) env[k] = v;
-Object.assign(env, W.env(BASE), { NODE_ENV: "production", PORT: String(PORT), RN_PIPE2: "1" });
+Object.assign(env, W.env(BASE), { NODE_ENV: "production", PORT: String(PORT), RN_PIPE2: "1", RESEND_API_KEY: "re_made_up", RN_EMAIL_FROM: "Merlin <post@example.com>", RN_EMAIL_API_URL: "http://127.0.0.1:9" });
 let log = "";
 const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(PORT), "-H", "127.0.0.1"], { cwd: ROOT, env, stdio: ["ignore", "pipe", "pipe"] });
 server.stdout?.on("data", (d) => (log += d));
@@ -141,7 +141,7 @@ const deals = async (): Promise<any[]> => {
   const v = (await (await fetch(`${BASE}/api/table?pipeline=1`, { headers: { cookie } })).json().catch(() => null)) as any;
   return (v?.pipeline ?? v)?.entries ?? [];
 };
-const DEALS = W.companies.slice(300, 302).map((c: { id: string }) => c.id);
+const DEALS = (await table()).companies.filter((c: any) => c.name && !c.hidden).slice(0, 2).map((c: any) => c.id);
 const added = await pipe({ type: "pipeline.add", companyIds: DEALS });
 const entries = added.pipeline?.entries ?? [];
 check("the made-up member has two deals", entries.length >= 2, added.error);
@@ -151,6 +151,7 @@ type How = { ms: number; down?: boolean; refuse?: boolean };
 async function pageFor(width: number, share?: any) {
   const how: How = { ms: 0 };
   const ctx = share ?? (await browser.newContext({ viewport: { width, height: width < 600 ? 844 : 800 }, deviceScaleFactor: SHOTS ? 2 : 1, isMobile: width < 600, hasTouch: width < 600 }));
+  await ctx.addInitScript("window.__name = (f) => f;");
   if (!share) await ctx.addCookies([{ name: "rn_table", value: TRIAL.token, url: BASE }]);
   const page = await ctx.newPage();
   page.setDefaultTimeout(30_000);
@@ -190,8 +191,13 @@ for (const width of [390, 1280]) {
   /* The email check marks: where the owner met the delay. */
   await page.goto(`${BASE}/?p=settings&sec=notif`, { waitUntil: "domcontentloaded" });
   const boxes = page.locator(".st-box[role=checkbox]:visible");
-  await boxes.first().waitFor();
-  await sleep(800);
+  /** Drawn, and every box read from the server. */
+  const ready = async () => {
+    await boxes.first().waitFor();
+    await sleep(1200);
+    await page.waitForFunction(() => !document.querySelector(".st-box[aria-busy=true]"));
+  };
+  await ready();
   const n = Math.min(await boxes.count(), 6);
   check(`${at} Notifications has check marks`, n >= 2, n);
   how.ms = HELD;
@@ -211,7 +217,7 @@ for (const width of [390, 1280]) {
   await sleep(HELD * n + 1500);
   how.ms = 0;
   await page.reload({ waitUntil: "domcontentloaded" });
-  await boxes.first().waitFor();
+  await ready();
   check(`${at} after a reload every check mark is as it was tapped`, await until(async () => JSON.stringify(await boxes.evaluateAll((xs: Element[]) => xs.map((x) => x.getAttribute("aria-checked")))) === JSON.stringify(want), 5000), want);
 
   /* Five quick taps on one, the first answer slower than the last. */
@@ -235,8 +241,23 @@ for (const width of [390, 1280]) {
     check(`${at} and the box never goes back while they save`, steady);
     how.ms = 0;
     await page.reload({ waitUntil: "domcontentloaded" });
-    await boxes.first().waitFor();
+    await ready();
     check(`${at} the server ends on the last tap`, await until(async () => (await b.getAttribute("aria-checked")) === o, 5000));
+  }
+
+  /* Its last place taken away: the box clears and stays clear. */
+  {
+    const row = page.locator("#notif-follows .st-box[role=checkbox]:visible");
+    for (let i = 0; i < (await row.count()); i++) if ((await row.nth(i).getAttribute("aria-checked")) === "true") {
+      const ms = await shows(row.nth(i), "aria-checked", "false");
+      check(`${at} Companies you follow, box ${i + 1} clears in under ${AT_ONCE} ms`, ms < AT_ONCE, Math.round(ms));
+    }
+    await sleep(1500);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await ready();
+    check(`${at} with every place taken away, all of its boxes stay clear`, (await row.evaluateAll((xs: Element[]) => xs.every((x) => x.getAttribute("aria-checked") === "false"))) && (await row.count()) === 2, await row.count());
+    await row.first().click();
+    await sleep(600);
   }
 
   /* Refused, and no connection: it goes back, with one line. */
@@ -279,7 +300,7 @@ for (const width of [390, 1280]) {
     await two.page.close();
     await page.bringToFront();
     await page.reload({ waitUntil: "domcontentloaded" });
-    await boxes.first().waitFor();
+    await ready();
     await sleep(500);
     check(`${at} tapped in both tabs, the two and the server agree`, new Set([...saw, await b.getAttribute("aria-checked")]).size === 1, [saw, await b.getAttribute("aria-checked")]);
   }
@@ -306,20 +327,38 @@ for (const width of [390, 1280]) {
   const me = (await table()).me;
   check(`${at} the server has both as they were`, me.leads !== false && !me.nameHidden, [me.leads, me.nameHidden]);
 
-  /* A deal's stage. */
+  /* A deal's stage, in Pipeline: the sheet closes on the tap and the deal reads the new stage. */
   const deal = entries[width === 390 ? 0 : 1];
-  await page.goto(`${BASE}/?c=${encodeURIComponent(deal.company)}`, { waitUntil: "domcontentloaded" });
-  const stage = (k: string) => page.locator(".co-stages [role=radio]", { hasText: k }).first();
-  if (await stage("Sent").waitFor({ timeout: 15_000 }).then(() => true, () => false)) {
-    await sleep(800);
-    how.ms = HELD;
-    const ms = await shows(stage("Sent"), "aria-checked", "true");
-    check(`${at} a deal's stage changes in under ${AT_ONCE} ms`, ms < AT_ONCE, Math.round(ms));
-    const again = await shows(stage("Meeting"), "aria-checked", "true");
-    check(`${at} and once more while the first still saves`, again < AT_ONCE, Math.round(again));
-    how.ms = 0;
-    check(`${at} the deal ends on the last stage picked`, await until(async () => (await deals()).find((e: any) => e.id === deal.id)?.stage === "meeting"));
-  } else check(`${at} the company page has the deal's stages`, false, await page.evaluate(() => document.body.innerText.slice(0, 400)));
+  await page.goto(`${BASE}/?p=pipeline`, { waitUntil: "domcontentloaded" });
+  await page.locator(".pn").first().waitFor();
+  await sleep(1000);
+  if (width === 390) await page.locator('.pn-tabs button[data-tab="board"]').click();
+  await page.locator(`[data-deal="${deal.id}"]:visible`).first().click();
+  const here = page.locator(".pn-stage:visible").first();
+  await here.waitFor();
+  how.ms = HELD;
+  for (const [k, word] of [["sent", "Sent"], ["meeting", "Meeting"]] as const) {
+    await here.click();
+    const to = page.locator(`.pn-choices button[data-k="${k}"]:visible`);
+    await to.waitFor();
+    await sleep(400);
+    const ms: number = await to.evaluate(
+      (el: HTMLElement, w: string) =>
+        new Promise<number>((done) => {
+          const t0 = performance.now();
+          el.click();
+          const read = () => [...document.querySelectorAll<HTMLElement>(".pn-stage b")].some((b) => b.innerText.trim() === w);
+          const look = () => (read() ? done(performance.now() - t0) : performance.now() - t0 > 8000 ? done(Infinity) : requestAnimationFrame(look));
+          requestAnimationFrame(look);
+        }),
+      word,
+    );
+    check(`${at} the deal reads ${word} in under ${AT_ONCE} ms${k === "meeting" ? ", while the pick before it still saves" : ""}`, ms < AT_ONCE, Math.round(ms));
+    await sleep(300);
+  }
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `deal-${width}.png`) });
+  check(`${at} the deal ends on the last stage picked`, await until(async () => (await deals()).find((e: any) => e.id === deal.id)?.stage === "meeting", 15_000));
+  how.ms = 0;
   await ctx.close();
 }
 
