@@ -270,7 +270,7 @@ async function main() {
   console.log("\nPrivacy");
   const all = async (k: string) => [await home(k), ...(await Promise.all(["now", "keep", "find", "meet", "wait"].map((l) => list(k, l)))), await W.w2Map(X.TOK(k)), await company(k, X.CO.shut), await search(k, "Rex"), await search(k, "Hana"), await search(k, "Bea")];
   const joAll = names(await all("jo"));
-  check("someone the member blocked is nowhere, though they are in the member's own file", !joAll.includes("Blockmade"));
+  check("someone the member blocked is nowhere, though they are in the member's own file", !joAll.includes("Kettridge"));
   const bea = (await search("jo", "Bea")).people[0];
   const beaP = await person("jo", bea?.id ?? "");
   check("someone who blocked the member is only the member's own contact: no Merlin status, no way to message, no hint", beaP.who?.rel === "contact" && beaP.who.member === null && !/Merlin/.test(K.statusOf(beaP.who)) && !/Merlin|block/i.test(bea.status), beaP.who);
@@ -283,10 +283,10 @@ async function main() {
   const fr = await home("free");
   const lock = await company("free", X.CO.locked);
   const frAll = names(await all("free")) + names(lock) + names(await search("free", "Lock")) + names(await search("free", "lo.example"));
-  check("a locked company is described, never named, and nobody on the way into it is", !frAll.includes("Secretqa") && !frAll.includes('"lo.example"') && lock.locked && !lock.ways.length && !lock.decider, lock);
+  check("a locked company is described, never named, and nobody on the way into it is", !frAll.includes("Selwick") && !frAll.includes('"lo.example"') && lock.locked && !lock.ways.length && !lock.decider, lock);
   check("...its page is counted, not hidden", fr.locked > 0 && fr.lockedIds.length > 0);
   const lockP = (await search("free", "Friendmade")).people[0];
-  check("...and the member's own contact there says no company", !!lockP && !names(await person("free", lockP.id)).includes("Secretqa"));
+  check("...and the member's own contact there says no company", !!lockP && !names(await person("free", lockP.id)).includes("Selwick"));
   check("no internal id leaves the server", !/"(c_[a-z]{2}|mem_[a-z]+|e_[a-z_]+)"/.test(joAll + frAll), /"(c_[a-z]{2}|mem_[a-z]+|e_[a-z_]+)"/.exec(joAll + frAll)?.[0]);
   check("nothing anywhere counts who gives and who gets", !/gave|given|owed|received|tally/i.test(joAll));
 
@@ -326,18 +326,18 @@ async function main() {
   const direct = await G.saveFromClaude(mem, [entry("Direct Savemade", "lu.example")] as never);
   check("saved outside this flow: in at once, as before", !("waiting" in (direct as object)) && names((await loadS()).network?.mem_jo?.claude).includes("Direct Savemade"), direct);
   await W.w2Ask(X.TOK("jo"));
-  const held = (await G.saveFromClaude(mem, [entry("Kit Foundmade", "no.example"), entry("Lee Foundmade", "ce.example"), entry("Sly Foundmade", "lo.example")] as never)) as { waiting?: number };
+  const held = (await G.saveFromClaude(mem, [entry("Kit Marchbell", "no.example"), entry("Lee Marchbell", "ce.example"), entry("Sly Marchbell", "lo.example")] as never)) as { waiting?: number };
   check("asked from Warm paths: the people wait", held.waiting === 3, held);
   const h2 = await home("jo");
-  check("...and count nowhere until kept", h2.found === 3 && !names((await loadS()).network?.mem_jo?.claude).includes("Foundmade") && !(await search("jo", "Foundmade")).people.length && names(await P.pathsView(X.TOK("jo"))).length >= names(before).length - 1 && !names(await P.pathsView(X.TOK("jo"))).includes("Foundmade"));
+  check("...and count nowhere until kept", h2.found === 3 && !names((await loadS()).network?.mem_jo?.claude).includes("Marchbell") && !(await search("jo", "Marchbell")).people.length && names(await P.pathsView(X.TOK("jo"))).length >= names(before).length - 1 && !names(await P.pathsView(X.TOK("jo"))).includes("Marchbell"));
   const found = (await W.w2Found(X.TOK("jo"))) as { by: string | null; list: import("../lib/paths/warm2Core.ts").W2Found[] };
-  check("...the list says who and how, and never names a locked company", found.list.length === 3 && found.list.some((x) => x.rel === "Introduced you before") && found.by === null && !names(found).includes("Secretqa"), found);
-  check("a message's words are refused, waiting or not", await G.saveFromClaude(mem, [{ ...entry("Bo Foundmade", "no.example"), snippet: "Hi, thanks for the call" }] as never).then(() => false, () => true));
+  check("...the list says who and how, and never names a locked company", found.list.length === 3 && found.list.some((x) => x.rel === "Introduced you before") && found.by === null && !names(found).includes("Selwick"), found);
+  check("a message's words are refused, waiting or not", await G.saveFromClaude(mem, [{ ...entry("Bo Marchbell", "no.example"), snippet: "Hi, thanks for the call" }] as never).then(() => false, () => true));
   check("nobody else can keep or see them", ((await W.w2Found(X.TOK("li"))) as { list: unknown[] }).list.length === 0 && (await W.w2Keep(X.TOK("li"), found.list.map((x) => x.id), found.list.map((x) => x.id))).kept === 0);
   const kept = await W.w2Keep(X.TOK("jo"), found.list.filter((x) => x.name.startsWith("Kit")).map((x) => x.id), found.list.map((x) => x.id));
   const after = await loadS();
-  check("kept: Kit counts, the rest are gone and nothing of them stays", kept.kept === 1 && names(after.network?.mem_jo?.claude).includes("Kit Foundmade") && !names(after).includes("Lee Foundmade") && !names(after).includes("Sly Foundmade") && !after.network?.mem_jo?.waiting, kept);
-  check("...and Kit is found by name", (await search("jo", "Kit Found")).people.length === 1);
+  check("kept: Kit counts, the rest are gone and nothing of them stays", kept.kept === 1 && names(after.network?.mem_jo?.claude).includes("Kit Marchbell") && !names(after).includes("Lee Marchbell") && !names(after).includes("Sly Marchbell") && !after.network?.mem_jo?.waiting, kept);
+  check("...and Kit is found by name", (await search("jo", "Kit March")).people.length === 1);
   const later = await G.saveFromClaude(mem, [entry("Max Aftermade", "no.example")] as never);
   check("after the Keep, a save is in at once again", !("waiting" in (later as object)), later);
 
@@ -456,7 +456,7 @@ async function main() {
   check("Explore network goes to the map: all four and every company they opened are on it, and stand out", added.show === "map" && four.every((x) => newMap.people.some((p) => p.name === x.name && newMap.lit!.people.includes(p.id))) && newMap.lit!.companies.slice().sort().join() === added.cos.slice().sort().join() && added.cos.every((id) => !!newMap.companies.find((c) => c.id === id)?.name), [added, newMap.lit]);
   check("...the usual map marks nobody", ((await W.w2Map(X.TOK("li"))) as MapV).lit === undefined);
   const others = (await W.w2Map(X.TOK("jo"), undefined, { people: added.people, cos: [pub(X.CO.locked), "x"] })) as MapV;
-  check("...and another member's ids put nobody on a map, and name nothing", !four.some((x) => names(others).includes(x.name)) && !names(await W.w2Map(X.TOK("free"), undefined, { people: added.people, cos: Object.values(X.CO).map(pub) })).includes("Secretqa"), others.lit);
+  check("...and another member's ids put nobody on a map, and name nothing", !four.some((x) => names(others).includes(x.name)) && !names(await W.w2Map(X.TOK("free"), undefined, { people: added.people, cos: Object.values(X.CO).map(pub) })).includes("Selwick"), others.lit);
   check("...and the list has them too", (await home("li")).now === z0 + newMap.companies.filter((c) => c.zone === "go" && added.cos.includes(c.id)).length, z0);
   check("...in the owner's words", K.addedHead(added) === `You can reach ${added.n} more ${added.n === 1 ? "company" : "companies"}.` && !/keep|kept|check|warm path/i.test(K.addedHead(added) + added.message + K.foundTab(4, "claude") + K.foundHead(4, "claude")));
   const redo = await W.w2Keep(X.TOK("li"), four.map((x) => x.id), []);
@@ -485,7 +485,7 @@ async function main() {
   check("past the day's limit: one waits for tomorrow, and still under Claude's name", over.kept === 1 && over.left === 1 && over.message === "Added 1 person. The other 1 can be added tomorrow." && (await home("li")).found === 1 && (await home("li")).foundBy === "claude", over);
   const free = (await t.memberForToken(X.TOK("free")))!;
   await W.w2Ask(X.TOK("free"));
-  await G.saveFromClaude(free, [nora("Sly Foundmade", "lo.example"), nora("Maya Chenowell", "br.example")] as never, Date.now(), "claude");
+  await G.saveFromClaude(free, [nora("Sly Marchbell", "lo.example"), nora("Maya Chenowell", "br.example")] as never, Date.now(), "claude");
   const sly = ((await W.w2Found(X.TOK("free"))) as { list: { id: string; company: string | null }[] }).list;
   const shut = await W.w2Keep(X.TOK("free"), sly.map((x) => x.id), sly.map((x) => x.id));
   const shutMap = (await W.w2Map(X.TOK("free"), undefined, { people: shut.people, cos: shut.cos })) as MapV;
@@ -493,7 +493,7 @@ async function main() {
   const named = on.filter((c) => c.name).map((c) => c.name);
   const dark = on.filter((c) => !c.name);
   const dim = all.filter((id) => dark.some((c) => c.id === pub(id))).map((id) => X.seed.companies.find((c) => c.id === id)!.fields.name);
-  check("Free: a company that had a way in held back is not counted again, one still locked is counted and never named, with nobody drawn to it", sly.every((x) => x.company === null) && shut.show === "map" && shut.n === 2 && dark.length === 1 && dark[0].via.length === 0 && !new RegExp(["Secretqa", "Sly", ...dim].join("|")).test(names(shut)) && !names(shutMap).includes(dim[0] ?? "") && dim.length === 1, [shut, shutMap.companies, shutMap.people, dim]);
+  check("Free: a company that had a way in held back is not counted again, one still locked is counted and never named, with nobody drawn to it", sly.every((x) => x.company === null) && shut.show === "map" && shut.n === 2 && dark.length === 1 && dark[0].via.length === 0 && !new RegExp(["Selwick", "Sly", ...dim].join("|")).test(names(shut)) && !names(shutMap).includes(dim[0] ?? "") && dim.length === 1, [shut, shutMap.companies, shutMap.people, dim]);
   }
 
   /* ---------- nothing of it reaches a pod or a message ---------- */

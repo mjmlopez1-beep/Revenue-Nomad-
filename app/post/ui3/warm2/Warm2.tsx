@@ -58,7 +58,7 @@ export function Warm2() {
   const named = focus?.id ?? c.shell.wayCo;
   const [stack, setStack] = useState<View[]>(() => (named ? [{ v: "home" }, { v: "co", id: named }] : [{ v: "home" }]));
   const view = stack[stack.length - 1];
-  /** Scroll to the map of people just added, once it is drawn: after "Explore network", and after Back to it. */
+  /** The map of people just added takes the focus, once it is drawn: after "Explore network", and after Back to it. */
   const bring = useRef(false);
   const go = (v: View) => setStack((s) => [...s, v]);
   const back = () => {
@@ -154,7 +154,7 @@ export function Warm2() {
         </div>
       )}
       <PageShell template="list" legacy={legacy} className={legacy ? (view.v === "all" ? "wp-main" : undefined) : "w2"}>
-        <div ref={box} className={legacy ? undefined : "u3-wrap"} data-w2-view={view.v}>
+        <div ref={box} className={legacy ? undefined : "u3-wrap"} data-w2-view={view.v} data-w2-fresh={(view.v === "home" && added?.a.show === "map") || undefined}>
           {view.v === "home" ? <Home nav={nav} map={map} setMap={setMap} added={added && { ...added, bring, usual: () => setAdded((x) => x && { ...x, lit: false }) }} onAdded={onAdded} /> : null}
           {view.v === "person" ? <Person key={view.id} id={view.id} nav={nav} /> : null}
           {view.v === "co" ? <Company key={view.id} id={view.id} nav={nav} /> : null}
@@ -283,6 +283,8 @@ function Home({ nav, map, setMap, added, onAdded }: { nav: Nav; map: boolean; se
   // One lime button on the screen: a source that must come first, else the first card.
   const srcFirst = bare || h.has.signedOut;
   const fresh = added?.a.show === "map" ? { people: added.a.people, cos: added.a.cos, say: addedHead(added.a), lit: added.lit, usual: added.usual, bring: added.bring } : null;
+  // Just after "Explore network" the map comes first, and the ask for a source waits under it.
+  const source = <Source h={h} onLinkedin={() => setLi(true)} />;
   const theMap = <MapView key={fresh ? "added" : "all"} onPerson={nav.person} onCo={nav.co} onAll={cards.length ? () => setMap(false) : nav.all} added={fresh} />;
   return (
     <>
@@ -291,7 +293,7 @@ function Home({ nav, map, setMap, added, onAdded }: { nav: Nav; map: boolean; se
       ) : (
         <PageHead title={homeHead(h)} line={bare ? undefined : knownLine(h)} />
       )}
-      {srcFirst ? <Source h={h} onLinkedin={() => setLi(true)} /> : null}
+      {srcFirst && !fresh ? source : null}
       <Search onPerson={nav.person} onCo={nav.co} onNobody={nav.nobody} />
       {cards.length ? (
         <>
@@ -322,6 +324,7 @@ function Home({ nav, map, setMap, added, onAdded }: { nav: Nav; map: boolean; se
       ) : added?.a.show === "map" ? (
         theMap
       ) : null}
+      {srcFirst && fresh ? source : null}
       {meetHere ? (
         <section className="w2-meets" aria-labelledby="w2-meet-h">
           <h2 className="m-h3" id="w2-meet-h">

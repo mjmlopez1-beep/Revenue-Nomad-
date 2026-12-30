@@ -30,7 +30,7 @@ export interface Fresh {
   lit: boolean;
   /** A filter was tapped: everything shows as usual. */
   usual: () => void;
-  /** True when this visit should scroll to the map: taken once. */
+  /** True when this visit should put the focus on the map and the page at its top: taken once. */
   bring: { current: boolean };
 }
 
@@ -54,12 +54,8 @@ export function MapView({ onPerson, onCo, onAll, added = null }: { onPerson: (id
     const f = requestAnimationFrame(() => {
       added.bring.current = false;
       el.focus({ preventScroll: true });
-      const [head, drawing] = [el.closest("[data-w2-view]")?.querySelector("h1"), el.querySelector(".w2-map-d")];
-      // From the headline down to the last company where both fit under the bar; a phone's map starts at the top of the screen.
-      if (head && drawing && drawing.getBoundingClientRect().bottom - head.getBoundingClientRect().top < window.innerHeight - 90) {
-        head.scrollIntoView({ block: "center" });
-        drawing.scrollIntoView({ block: "nearest" });
-      } else el.scrollIntoView({ block: "start" });
+      // The page from its top: the headline first, the map under it. On a computer the page's own column scrolls, on a phone the window.
+      for (let e: HTMLElement | null = el; e; e = e.parentElement) e.scrollTop = 0;
     });
     return () => cancelAnimationFrame(f);
   }, [drawn, added]);

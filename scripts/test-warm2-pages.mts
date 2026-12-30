@@ -108,6 +108,10 @@ const ready = async (p: Page, v = "home") => {
   await sleep(400);
 };
 const h1 = (p: Page) => p.locator("[data-w2-view] h1").first().innerText();
+/** The first screen only, as the member has it in front of them. */
+async function firstScreen(p: Page, name: string, w: number) {
+  if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `${name}-first-${w}.png`) });
+}
 async function look(p: Page, name: string, w: number) {
   const o = await p.evaluate(() => {
     const sheet = document.querySelector(".w2-sheet");
@@ -170,7 +174,7 @@ try {
       if (k === "out") check("signed out: the ask is above the answers", await p.evaluate(() => !!(document.querySelector("[data-w2-src]")!.compareDocumentPosition(document.querySelector(".w2-cards")!) & 4)));
       if (k === "li") check("LinkedIn only: never warmest", !/warmest/i.test(await p.locator("[data-w2-view]").innerText()));
       if (w === 1280 && src[k]) check(`${names[k]}: the connect button is a normal width`, (await p.locator("[data-w2-src] .m-btn").first().boundingBox())!.width < 340);
-      if (k === "free") check("Free: the locked company is described, never named", !(await p.locator("body").innerText()).includes("Secretqa") && (await p.locator("[data-w2-locked]").count()) === 1);
+      if (k === "free") check("Free: the locked company is described, never named", !(await p.locator("body").innerText()).includes("Selwick") && (await p.locator("[data-w2-locked]").count()) === 1);
       if (w === 1280 && k !== "none") {
         // The menu's number is the headline's, never another count.
         const said = Number(/^\d+/.exec(await h1(p))?.[0]);
@@ -628,7 +632,7 @@ try {
       net.mem_csv = { waiting: waits([["Renee Oduya", "br", "client"]], "claude") };
       net.mem_none = { waiting: waits([["Renee Oduya", "br", "client"], ["Marcus Bell", "wr", "client"]], "claude"), asked: X.ago(0) };
       net.mem_out.waiting = waits([["Colin Hartmere", "ha", "client"], ["Greta Lindmoor", "ha", "other"]]);
-      net.mem_free = { waiting: waits([["Sly Foundmade", "lo", "client"], ["Wren Tolliver", "wr", "client"]], "claude") };
+      net.mem_free = { waiting: waits([["Sly Marchbell", "lo", "client"], ["Wren Tolliver", "wr", "client"]], "claude") };
     });
     for (const k of ["jo", "go", "li"]) await post(srv, k, { op: "import", csv: X.LINKEDIN });
     const save = (k: string, entries: string[][]) =>
@@ -662,8 +666,45 @@ try {
         const of = (kind: string, dim: boolean) => all.filter((e) => e.classList.contains(kind) && e.classList.contains("dim") === dim).map(say);
         const box = el.querySelector(".w2-map-d")!.getBoundingClientRect();
         const h = document.querySelector("[data-w2-view] h1")!.getBoundingClientRect();
-        return { lit: el.dataset.w2Lit ?? null, people: of("person", false), cos: of("co", false), backPeople: of("person", true), backCos: of("co", true), pressed: el.querySelectorAll("[aria-pressed=true]").length, inView: box.top >= 0 && (box.bottom <= innerHeight || box.top < innerHeight * 0.25), top: Math.round(box.top), headSeen: h.top >= 60 && h.bottom < innerHeight, line: document.querySelector("[data-w2-view] .lt-line")?.textContent ?? null, text: el.innerText };
+        return { lit: el.dataset.w2Lit ?? null, people: of("person", false), cos: of("co", false), backPeople: of("person", true), backCos: of("co", true), pressed: el.querySelectorAll("[aria-pressed=true]").length, inView: h.top >= 56 && h.bottom < box.top && (innerWidth >= 1000 ? box.bottom <= innerHeight : innerHeight - 76 - box.top >= 300), top: Math.round(box.top), bottom: Math.round(box.bottom), more: ((a, b) => (a && b ? Math.round(a.left + a.right - b.left - b.right) / 2 : 0))(((m) => m && ((r) => (r.selectNodeContents(m), r.getBoundingClientRect()))(document.createRange()))(el.querySelector(".w2-more")), el.querySelector(".w2-map-k")!.getBoundingClientRect()), line: document.querySelector("[data-w2-view] .lt-line")?.textContent ?? null, text: el.innerText };
       });
+    };
+    /** Every case opens the same way: the headline and the map share the first screen, no line shows through a name, and the last line is centered under the buttons. */
+    const opensWell = async (p: Page, m: Awaited<ReturnType<typeof mapOf>>, what: string) => {
+      check(`${what}: the headline and the map are on the first screen`, m.inView, [m.top, m.bottom]);
+      check(`${what}: what is left is centered under the buttons`, Math.abs(m.more) <= 8, m.more);
+      // The lines turned pure red and the words left as they are: no red may be left between the letters.
+      const tag = await p.addStyleTag({ content: ".w2-map-d line{stroke:#f00!important;opacity:1!important}.w2-map .w2-node i{opacity:0!important}" });
+      const png = (await p.locator(".w2-map-d").screenshot()).toString("base64");
+      await tag.evaluate((e) => (e as Element).remove());
+      const through = await p.evaluate(async (src) => {
+        const map = document.querySelector(".w2-map-d")!;
+        const o = map.getBoundingClientRect();
+        const img = new Image();
+        img.src = `data:image/png;base64,${src}`;
+        await img.decode();
+        const cv = Object.assign(document.createElement("canvas"), { width: img.width, height: img.height });
+        const g = cv.getContext("2d")!;
+        g.drawImage(img, 0, 0);
+        const k = img.width / o.width;
+        const bad: string[] = [];
+        for (const e of map.querySelectorAll<HTMLElement>("button.w2-node em")) {
+          const r = document.createRange();
+          r.selectNodeContents(e);
+          const rows = [...r.getClientRects()].filter((b) => b.width >= 4);
+          for (const [n, b] of rows.entries()) {
+            // Down to the next line of the same name, so nothing shows between two lines either.
+            const [top, bottom] = [b.top + (n ? 0 : 4), b.bottom - (n < rows.length - 1 ? 0 : 4)];
+            const px = g.getImageData((b.left + 2 - o.left) * k, (top - o.top) * k, (b.width - 4) * k, Math.max(1, (bottom - top) * k)).data;
+            let red = 0;
+            for (let i = 0; i < px.length; i += 4) if (px[i] > 180 && px[i + 1] < 120 && px[i + 2] < 120) red++;
+            // A few at a rounded corner are no line: one across a name leaves dozens.
+            if (red > 10) bad.push(`${e.innerText.replace(/\n/g, " ")} ${red}`);
+          }
+        }
+        return bad;
+      }, png);
+      check(`${what}: no line runs through a name`, !through.length, through);
     };
     /** The main button is whole on the screen, whatever the list is scrolled to. */
     const seen = (p: Page) => p.locator(".w2-stick .m-btn").evaluate((e) => ((r) => r.top >= 0 && r.bottom <= innerHeight && !!document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest(".w2-stick"))(e.getBoundingClientRect()));
@@ -708,11 +749,13 @@ try {
     check("while it saves: the button says it is working, and two taps are one", (await btn(p)) === "Opening your network" && (await p.locator(".w2-stick .m-btn").isDisabled()) && sent === 1, { sent, says: await btn(p) });
     letGo();
     const m1 = await mapOf(p);
-    check("Explore network: the sheet is gone, the page is their map, in view, with the focus on it", m1.inView && (w < 500 || m1.headSeen) && (await p.locator("[data-w2-added], [data-w2-found]").count()) === 0 && (await p.getByRole("button", { name: "Map", exact: true }).getAttribute("aria-pressed")) === "true", m1);
+    check("Explore network: the sheet is gone, the page is their map, in view, with the focus on it", m1.inView && (await p.locator("[data-w2-added], [data-w2-found]").count()) === 0 && (await p.getByRole("button", { name: "Map", exact: true }).getAttribute("aria-pressed")) === "true", m1);
     check("...the headline is the true number, before and after, and nothing under it", (await h1(p)) === "You can reach 4 more companies." && m1.line === null, [await h1(p), m1.line]);
     check("...all ten and the four companies are on it, though others would fill it", m1.people.length === 10 && TEN.every(([n]) => m1.people.includes(n.split(" ")[0])) && m1.cos.length === 4 && ["Brightline", "Mapleton", "Fenwick", "Oakhurst"].every((x) => m1.cos.some((c) => c.startsWith(x))) && m1.lit === "4", m1);
     check("...and the rest stand back, no filter pressed", ["Halcyon", "Juniper"].every((x) => m1.backCos.some((c) => c.startsWith(x))) && !m1.backPeople.length && m1.pressed === 0, m1);
     check("...nothing on it in our words", !OLD.test(m1.text.replace("Keep warm", "")) && !/added/.test(m1.text), m1.text);
+    await firstScreen(p, "found-map", w);
+    await opensWell(p, m1, "4 new companies");
     await look(p, "found-map", w);
     await p.locator(".w2-map button.co:not(.dim)", { hasText: "Brightline" }).click();
     await ready(p, "co");
@@ -762,6 +805,8 @@ try {
     await f.p.locator(".w2-stick .m-btn").click();
     const m4 = await mapOf(f.p);
     check("...forty added: as many as the map holds, the rest counted, and what waits for tomorrow said under the headline", m4.people.length === 11 && `You can reach ${m4.cos.length} more companies.` === (await h1(f.p)) && m4.line === "The other 3 can be added tomorrow." && /You can reach \d+ more companies\./.test(await h1(f.p)) && /more people/.test(m4.text), [await h1(f.p), m4]);
+    await firstScreen(f.p, "found-forty-map", w);
+    await opensWell(f.p, m4, "the day's limit");
     await look(f.p, "found-forty-map", w);
     await f.p.context().close();
 
@@ -774,6 +819,8 @@ try {
     await o.p.locator(".w2-stick .m-btn").click();
     const m5 = await mapOf(o.p);
     check("...and after: a page with no list yet still opens on the map", (await h1(o.p)) === "You can reach 2 more companies." && m5.people.join() === "Renee" && m5.cos.length === 2 && m5.inView, [await h1(o.p), m5]);
+    await firstScreen(o.p, "found-one-map", w);
+    await opensWell(o.p, m5, "one person");
     await look(o.p, "found-one-map", w);
     await o.p.context().close();
 
@@ -807,6 +854,8 @@ try {
     await e.p.locator(".w2-stick .m-btn").click();
     const m6 = await mapOf(e.p);
     check("nothing new opened: said plainly, with no number of companies, and both are on the map where they work", (await h1(e.p)) === "2 people added." && m6.line === null && m6.people.sort().join() === "Colin,Greta" && m6.cos.join() === "Halcyon Freight", [await h1(e.p), m6]);
+    await firstScreen(e.p, "found-none-map", w);
+    await opensWell(e.p, m6, "no new company");
     await look(e.p, "found-none-map", w);
     await e.p.context().close();
 
@@ -834,7 +883,7 @@ try {
     /* Free, at locked companies */
     const l = await card("free");
     await review(l.p);
-    check("Free: a locked company is not named on the sheet", !/Secretqa|Wrenfield/.test(await say(l.p)), await say(l.p));
+    check("Free: a locked company is not named on the sheet", !/Selwick|Wrenfield/.test(await say(l.p)), await say(l.p));
     const drawn = l.p.waitForResponse((x) => /[?&]w2=map&new=/.test(x.url()));
     await l.p.locator(".w2-stick .m-btn").click();
     const m7 = await mapOf(l.p);
@@ -847,6 +896,8 @@ try {
     check("...one company there is locked for them, and has a name", shut.length === 1 && secret.length > 3, [shut, secret]);
     // Someone they know at a company opens it (lib/paths/opens.ts), so those two are named here as on the page behind; the third stays locked.
     check("...and after: one still locked is on the map, counted and never named, with no line to it", (await h1(l.p)) === "You can reach 3 more companies." && m7.cos.filter((x) => x === "Locked").length === 1 && m7.cos.length === 3 && !(await l.p.locator("body").innerText()).includes(secret), [await h1(l.p), m7]);
+    await firstScreen(l.p, "found-free-map", w);
+    await opensWell(l.p, m7, "Free, one locked");
     await look(l.p, "found-free-map", w);
     await l.p.locator(".w2-map button.co", { hasText: "Locked" }).click();
     await ready(l.p, "co");
@@ -859,7 +910,7 @@ try {
   Object.assign(process.env, X.ENV);
   const { seal } = await import("../lib/google/crypto.ts");
   const granted = await serve(2, { RN_WARM2: "1", RN_SEND: "1" }, (s) => {
-    s.outbox = { mem_go: { grant: { token: seal("made-up"), email: "go@viewmade.example", scopes: ["https://www.googleapis.com/auth/gmail.send"], connectedAt: X.ago(1), status: "ok" }, yes: { at: X.ago(1) }, items: [], sent: [] } };
+    s.outbox = { mem_go: { grant: { token: seal("made-up"), email: "go@ellerton.example", scopes: ["https://www.googleapis.com/auth/gmail.send"], connectedAt: X.ago(1), status: "ok" }, yes: { at: X.ago(1) }, items: [], sent: [] } };
   });
   /* permission on file from before the yes was asked for (lib/send SendView.ask): this sheet, once */
   const yes = await open(granted, "go", 390, (x) =>
@@ -923,7 +974,7 @@ try {
         (s.profiles as Record<string, unknown>)[`mem_${k}`] = { title, onboarded: true, linkedin: `https://www.linkedin.com/in/${name.toLowerCase().replace(" ", "-")}-made` };
         (s.conversations as unknown[]).push({ id: `cv_jo_${k}`, a: "mem_jo", b: `mem_${k}`, about: { companyId: "", engagementId: "" }, kind: "partners", status: "open", createdAt: X.ago(20), readAt: {}, messages: [["mem_jo", 12, "Hello"], [`mem_${k}`, 11, "Hello back"]].map(([by, d, text], i) => ({ id: `cv_jo_${k}_${i}`, by, at: X.ago(d as number), text })) });
       }
-      s.outbox = { mem_jo: { grant: { token: seal("made-up"), email: "jo@viewmade.example", scopes: ["https://www.googleapis.com/auth/gmail.send"], connectedAt: X.ago(1), status: "ok" }, items: [], sent: [] } };
+      s.outbox = { mem_jo: { grant: { token: seal("made-up"), email: "jo@ellerton.example", scopes: ["https://www.googleapis.com/auth/gmail.send"], connectedAt: X.ago(1), status: "ok" }, items: [], sent: [] } };
     });
     // Their addresses are in Jordan's own LinkedIn file, so Merlin knows which members they are.
     await post(srv, "jo", { op: "import", csv: X.LINKEDIN.replace("uma-deckmade-made,,", "uma-deckmade-made,uma@othermade.example,").replace("marcus-hillmade-made,,", "marcus-hillmade-made,marcus@othermade.example,") });
