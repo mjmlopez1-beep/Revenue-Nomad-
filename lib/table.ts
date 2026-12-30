@@ -816,7 +816,7 @@ export interface State extends MessagingState {
    * values. `hit`: it matched (the value shows to them since: unlocks, with no credit spent). A miss keeps what they typed
    * (`value`) for an admin to check, like any fact added (`status` "open" until then). PROVE_TRIES misses a person a day.
    */
-  proves?: { memberId: string; ref: string; at: string; hit: boolean; value?: string; status?: "open" | "kept" | "dropped" }[];
+  proves?: { memberId: string; ref: string; at: string; hit: boolean; value?: string; status?: "open" | "kept" | "dropped"; /** An address in the member's own files, counted as a try (lib/ownContacts.ts): a one-way mark, never the address. Not one of the day's typed tries. */ own?: string }[];
   /** People who joined from the landing page (seed members sign in with their link). */
   /** proven: joined while sign-in links went by email, so the link proved the address (see trustOf). */
   /**
@@ -12346,7 +12346,13 @@ export async function perform(
       ? await (async () => {
           const [seed0, s0] = await Promise.all([loadSeed(), loadState()]);
           const m0 = memberByToken(seed0, token, s0);
-          return m0 ? (await import("./ownContacts")).ownContact(s0, m0.id) : null;
+          if (!m0) return null;
+          const g0 = viewGraph(seed0, s0);
+          const asked = (a.type === "unlock" ? [a] : a.items.slice(0, 60)).filter(detailIn).flatMap((it) => {
+            const id = pubIndexOf(g0).get(String(it.id ?? "")) ?? String(it.id ?? "");
+            return g0.contacts.has(id) ? [{ ref: fkey(id, String(it.field)), field: it.field as ProveField }] : [];
+          });
+          return asked.length ? (await import("./ownContacts")).ownAsked(m0.id, asked) : null;
         })()
       : null;
   // This unlock's undo id: one a request, so a change that runs again in its batch (flush's replay) is remembered once.
@@ -13245,7 +13251,7 @@ export async function perform(
               return;
             }
             // Their own email or phone: it shows from now on, and no credit is ever taken.
-            if (it.entity === "contact" && isContactDetail(f.key) && ownOne?.(f.key as ProveField, cur.value)) {
+            if (it.entity === "contact" && isContactDetail(f.key) && ownOne?.has(k)) {
               if (!yours.some((x) => x.k === k)) yours.push({ k, node, field: f.key });
               return;
             }
@@ -14273,7 +14279,7 @@ export async function perform(
           const typed = String(a.value ?? "").slice(0, 200);
           if (!proveOk(field, typed)) throw new ActionError(field === "email" ? "That doesn't look like an email. Check it and try again." : "That doesn't look like a phone number. Check it and try again.");
           const rows = (s.proves ??= []);
-          const misses = peek(rows).filter((r) => r.memberId === me.id && r.ref === k && !r.hit && nowMs - Date.parse(r.at) < DAY).length;
+          const misses = peek(rows).filter((r) => r.memberId === me.id && r.ref === k && !r.hit && !r.own && nowMs - Date.parse(r.at) < DAY).length;
           if (misses >= PROVE_TRIES) throw new ActionError(PROVE_LIMIT_SAY);
           if (proveNorm(field, typed) !== proveNorm(field, cur.value)) {
             rows.push({ memberId: me.id, ref: k, at: now, hit: false, value: typed.trim(), status: "open" });
