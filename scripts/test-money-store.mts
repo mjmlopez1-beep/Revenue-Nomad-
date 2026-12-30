@@ -1588,6 +1588,8 @@ part("5b. A company made here, and Change company");
 
   // The ones already lost: at the next start, once.
   await reset();
+  await I.mutate((d) => { delete d.money![ID.ADMIN]; delete d.flags.lostNamed; });
+  check("a start with no admin's list to put right writes nothing", (await S.nameLost(clock)) === 0 && !(await T.loadState()).flags.lostNamed);
   const lost = { id: "mc_lost1", name: "KVY", terms: [], at: iso(clock) } as unknown as MoneyBook["clients"][number];
   await I.mutate((d) => {
     ((d.money ??= {})[ID.ADMIN] ??= { clients: [] } as unknown as MoneyBook).clients = [JSON.parse(JSON.stringify(lost)), { ...JSON.parse(JSON.stringify(lost)), id: "mc_lost2", name: "TBD" }];
