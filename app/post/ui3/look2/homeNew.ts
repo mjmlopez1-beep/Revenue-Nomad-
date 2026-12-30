@@ -2,6 +2,7 @@
 
 /** What Who's looking has for Home (RN_LOOK_HOME), read once after Home is drawn: Home never waits for it. Undefined: not here yet. Null: nothing to show. */
 import { useEffect, useState } from "react";
+import { cardDeal } from "@/lib/visitors/lead";
 import type { LookingHome } from "@/lib/visitors/read";
 import { useApp } from "../../shell/pages";
 
@@ -23,10 +24,10 @@ export function useHomeNews(): HomeNews | null | undefined {
   return on ? v : null;
 }
 
-/** The lead whose card Home shows, its deal, and how the card goes. What else Home says of that deal waits until it is gone. */
+/** The lead whose card Home shows, the deal it moved, and how the card goes. What else Home says of that deal waits until it is gone. */
 export function useLead(v: HomeNews | null | undefined): { lead: HomeNews | null; deal: string | null; gone: (id: string) => void } {
   const [gone, setGone] = useState<string | null>(null);
   const l = v?.next.lead;
   const on = !!l && l.id !== gone;
-  return { lead: on ? v! : null, deal: (on && l.deal?.id) || null, gone: setGone };
+  return { lead: on ? v! : null, deal: on ? cardDeal(l) : null, gone: setGone };
 }

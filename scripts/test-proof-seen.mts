@@ -110,6 +110,25 @@ async function run() {
   cpSync(dir, kept, { recursive: true });
   if (process.env.PROOF_SERVED !== "0") await served(kept);
 
+  say("\n4b. Two people at one company");
+  {
+    const D = await import("../lib/dayList");
+    const F = await import("../lib/firstReply");
+    const { cardDeal } = await import("../lib/visitors/lead");
+    await T.tableInternals.mutate((s) => {
+      const leads = s.proof!.by.mem_vera.leads!;
+      leads.unshift({ ...leads[0], id: "pl_seen_2", at: new Date(now + 60_000).toISOString(), name: "Marcus Bell", email: "marcus@juniperfield.example", reads: [], settled: undefined, entry: undefined, undo: undefined, told: undefined, done: undefined } as unknown as (typeof leads)[number]);
+    });
+    await L.settleLead("mem_vera", "pl_seen_2");
+    const both = (await L.leadsView(V)).leads;
+    const [marcus, dana] = ["pl_seen_2", "pl_seen_1"].map((id) => both.find((l) => l.id === id)!);
+    check("Marcus writes after Dana: the deal is Dana's to have moved", marcus.deal?.moved !== true && dana.deal?.moved === true && cardDeal(marcus) === null && cardDeal(dana) === "pe_seen_1", [marcus.deal, dana.deal]);
+    const rows = (deal: string | null, d: NonNullable<Awaited<ReturnType<typeof D.homeDay>>>) => F.withoutLead(d, deal).follow.filter((f) => f.entry === "pe_seen_1").map((f) => f.title);
+    const day = (await D.homeDay(V))!;
+    check("  Marcus has the card, and Dana's reply stays in Follow up", rows(cardDeal(marcus), day).join() === "Dana Whitfield at Juniper Field replied", day.follow);
+    check("  while Dana's own card is up, that row waits", rows(cardDeal(dana), day).length === 0, day.follow);
+  }
+
   say("\n5. A case study that is gone");
   await C.removeStudy(V, lark);
   await new Promise((r) => setTimeout(r, 400));

@@ -41,6 +41,15 @@ export function doneLead(s: State, member: string, id: string, at: string): void
   if (l) l.done ??= at;
 }
 
+/**
+ * The deal a lead's card on Home speaks for: the one this lead moved. Where it moved none, someone else there wrote before, and theirs is the reply
+ * that waits: it stays in Follow up beside the card.
+ */
+export const cardDeal = (l: { deal: { id: string; moved: boolean } | null } | null | undefined): string | null => (l?.deal?.moved ? l.deal.id : null);
+/** "Your first reply" waits while that reply has the lead's card. `news`: undefined while it is on its way, null with RN_LOOK_HOME off, when nothing waits. */
+export const firstWaits = (news: unknown, deal: string | null, first: { kind: string; company: string } | null | undefined, entries: readonly { id: string; company: string }[] | undefined): boolean =>
+  news === undefined || (!!deal && first?.kind === "replied" && first.company === entries?.find((e) => e.id === deal)?.company);
+
 export const firstWord = (name: string): string => name.trim().split(/\s+/)[0] || name;
 /** "COO, Birchwell Software". */
 export const roleAt = (l: Pick<Lead, "title"> & { company: { name: string } | null }): string => [l.title, l.company?.name].filter(Boolean).join(", ");

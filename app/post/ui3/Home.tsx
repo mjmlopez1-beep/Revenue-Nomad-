@@ -19,6 +19,7 @@ import { HomeLoop, Requests } from "./HomeLoop";
 import { useDay } from "./homeDayStore";
 import { awayWords, emptyDay, firstTarget } from "@/lib/dayTypes";
 import { withoutLead } from "@/lib/firstReply";
+import { firstWaits } from "@/lib/visitors/lead";
 import { FEATURE_NAME } from "@/lib/radar/types";
 import { planKind } from "../display";
 import type { RadarRow } from "@/lib/radar/types";
@@ -250,7 +251,7 @@ function LoopHome() {
           </Fold>
           {/* A first: the member's first note sent, first reply or first win, marked once (lib/milestones.ts). */}
           {/* Your first reply says these itself while it is on the page. */}
-          {day?.reply ? null : <Firsts me={me} pipe={pipe} wait={news === undefined || (!!lead.deal && me.milestone?.kind === "replied" && me.milestone.company === pipe?.entries.find((e) => e.id === lead.deal)?.company)} />}
+          {day?.reply ? null : <Firsts me={me} pipe={pipe} wait={firstWaits(news, lead.deal, me.milestone, pipe?.entries)} />}
           {/* Free: facts fellow fractionals added on companies the member knows, Yes or No (ConfirmQueue.tsx). Hidden when there is nothing. */}
           <Fold name="confirm" title="Confirm facts for credits">
             <ConfirmQueueCard />
