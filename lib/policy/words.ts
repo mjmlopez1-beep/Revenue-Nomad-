@@ -26,8 +26,8 @@ export const STEPS_SWITCH = {
  * policy and the Terms are how members hear of a new version (owner, Dec 29, 2026): lib/policy/core.ts versionLine, and Read it opens what changed.
  */
 export const YES_SETTING = { label: "What you let Merlin send to Anthropic", none: "Nothing. Merlin asks you before it sends anything.", some: "Anthropic writes or reads these for Merlin.", back: "Take it back", again: "Merlin asks once more before the next use, and names Anthropic.", over: "Merlin no longer asks for your resume.", policy: "Privacy policy", terms: "Terms of Service", read: "Read it" } as const;
-/** Beside each Connect Google, for a member whose pods see names. */
-export const GOOGLE_POD_LINE = "Your pods see names of people you know, Google contacts included. Turn it off any time.";
+/** Beside each Connect Google, for a member whose pods see names: under the three lines that say who "these people" are. */
+export const GOOGLE_POD_LINE = "Your pods can see these people's names.";
 /** The one switch, in Settings and on the pod. */
 export const NAMES_SWITCH = { label: "Names in my pods", on: "Your pods see names of people you know.", off: "Your pods see no names.", turnOn: "Your pods will see names of people you know, Google contacts included. Turn it off any time." } as const;
 

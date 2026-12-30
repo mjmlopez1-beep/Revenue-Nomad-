@@ -471,6 +471,11 @@ async function main() {
       const asks = (await P.podView(JO, POD)).askNames;
       const kc = await P.podAct(JO, { op: "keepCount", pod: POD });
       check("Just show how many: said so, not asked again, still a count", asks && kc.message === C.NAMES_HERE.kept && !(await P.podView(JO, POD)).askNames && (await level()).got === "count");
+      // The same question still open in another tab, after a yes to names in this one: the tap for fewer holds.
+      await P.podAct(JO, { op: "share", pod: POD, on: true, names: true, google: true });
+      const yes = (await level()).got;
+      await P.podAct(JO, { op: "keepCount", pod: POD });
+      check("Just show how many, from names: names stop, the count stays", yes === "names" && (await level()).got === "count", [yes, (await level()).got]);
     }
     // RN_POD_REACH off: an agreement shows a count, and names can't be turned on.
     for (const id of ["mem_jo", "mem_pro"]) await say(id, "agreed, count then names");
