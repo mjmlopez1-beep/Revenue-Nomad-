@@ -147,7 +147,7 @@ export function CrystalBallPage() {
   const dayRows = s.radar.rows;
   const knownN = useMemo(() => dayRows.filter((r) => knownIds.has(r.i.c.id)).length, [dayRows, knownIds]);
   const since = c.table.since;
-  const today = view?.today ?? new Date().toISOString().slice(0, 10);
+  const today = view?.today ?? localDay();
   const newN = useMemo(() => newSince(view?.rows ?? [], since), [view, since]);
 
   const wayOf = useCallback(

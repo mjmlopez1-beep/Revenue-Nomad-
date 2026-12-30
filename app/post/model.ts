@@ -730,7 +730,7 @@ function postingWhy(e: EngagementRec, many: boolean): string {
   if (throughAnother(e.kind)) return `The ${it} on file here is for a role at another company.`;
   if (e.kind === "evergreen" || evergreenTitle(shown(e.cells.role))) return `The ${it} on file here is an open application, not a job.`;
   if (e.kind === "fulltime") return `The ${it} on file here is a full-time job.`;
-  if (e.kind === "project") return `The ${it} on file here is contract work, not a leadership seat.`;
+  if (e.kind === "project") return `The ${it} on file here is not a leader's role.`;
   if (postingOld(e.posted ?? e.opened, Date.now(), e.lastSeen)) return `The ${it} on file here is over ${OPEN_DAYS} days old.`;
   return `The ${it} on file here has not been confirmed as open.`;
 }

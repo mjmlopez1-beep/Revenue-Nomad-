@@ -64,5 +64,11 @@ walk(path.join(ROOT, "app"));
 walk(path.join(ROOT, "lib"));
 check("no line cuts a moment to its UTC day where it says it", !found.length, found);
 
+// One count of days, joined from two branches: a moment on its own day there, a day and a month alone never through a zone.
+const at = Date.parse("2026-12-31T20:00:00Z");
+const since = (iso: string, tz: string) => D.daysSince(iso, at, tz);
+check("days since: one count for a moment, a day and a month", since(AT, "America/New_York") === 2 && since(AT, "UTC") === 1 && since("2026-12-30", "America/New_York") === 1 && since("2026-12-30", "Asia/Tokyo") === 2 && since("2026-12", "America/New_York") === 30 && since("2027-02-01", "UTC") === 0 && since("not a day", "UTC") === null, ["America/New_York", "UTC"].map((z) => since(AT, z)));
+check("...and nobody counts beside it", !/export (function|const) daysSince/.test(readFileSync(path.join(ROOT, "lib/roleDates.ts"), "utf8")));
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

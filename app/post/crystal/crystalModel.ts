@@ -28,7 +28,7 @@ export function kindLabel(kind: RadarKind, fn: string | null, lead?: LeaderStatu
     case "tenure":
       return "Seat a year in";
     case "departure":
-      return "Leader left";
+      return "Leader no longer listed";
     case "arrival":
       return "New leader";
     case "adjacent":

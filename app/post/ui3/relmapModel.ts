@@ -8,6 +8,7 @@
  * Dates and counts only: never what an email or a LinkedIn message said. A line whose fact is missing is dropped, never
  * guessed. A locked person is said by what they are ("Their CFO"), never by a name.
  */
+import { roleLabel, type RoleWork } from "@/lib/roleWork";
 import type { KnownPersonView, PlanLine, RouteLink, RouteNode, RouteView, WarmRow } from "@/lib/paths/types";
 import { monthWords } from "@/lib/warmNote";
 import { canIntroduce, catchUpRoute, followAct, helloRoute, metFirst, peerAct } from "@/lib/paths/ties";
@@ -208,11 +209,11 @@ export function whyNowOf(w: { openRole?: string | null } | null | undefined, sig
 }
 
 /** An open role on file as the Why now line: "Open role: Fractional VP Sales, posted 6 days ago." Null with none. */
-export function roleSignal(role: { title: string; dated?: string | null } | null | undefined): string | null {
+export function roleSignal(role: { title: string; work?: RoleWork | null; dated?: string | null } | null | undefined): string | null {
   const t = (role?.title ?? "").trim();
   if (!t) return null;
   const d = (role?.dated ?? "").trim();
-  return `Open role: ${t}${d ? `, ${d.charAt(0).toLowerCase()}${d.slice(1)}` : ""}.`;
+  return `${roleLabel(t, role?.work)}: ${t}${d ? `, ${d.charAt(0).toLowerCase()}${d.slice(1)}` : ""}.`;
 }
 
 /* ---------- other people to reach ---------- */

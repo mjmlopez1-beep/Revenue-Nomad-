@@ -30,6 +30,7 @@ import type { KnownPersonView } from "@/lib/paths/types";
 import { FN_HEADS, calledDecider, cooDecides, decidesByTitle, deciderRank, isTopTitle, largeCompany, mayDecide, sizeOnFile, smallCompany } from "@/lib/decidesTitle";
 import { namesOtherCompany } from "@/lib/titleCompany";
 import { companyHiringNow, openOnFile, openRoleNow } from "@/lib/openNow";
+import { byWork, untitledRole, workOfRec } from "@/lib/roleWork";
 import { withCommas } from "@/lib/withCommas";
 
 /** What these read of a company (CoInfo's own fields). */
@@ -504,14 +505,14 @@ export interface OpenRoleLine {
 
 /** Every open role there now: title, function, when, the posting link, newest first. A role the member can't see yet keeps its link closed. */
 export function openRolesOf(i: Pick<CoLike, "engs">): OpenRoleLine[] {
-  return i.engs
-    .filter((e) => openRoleNow(e))
+  // Fractional first (lib/roleWork.ts), each kind newest first.
+  const day = (e: CoLike["engs"][number]) => String(e.posted ?? e.opened ?? "").slice(0, 10);
+  return byWork(i.engs.filter((e) => openRoleNow(e)).sort((a, b) => day(b).localeCompare(day(a))))
     .map((e) => {
       const fn = val(e.cells.function);
       const posted = (e.posted ?? e.opened ?? null)?.slice(0, 10) ?? null;
-      return { id: e.id, title: val(e.cells.role) ?? (fn && fn !== "Other" ? `Fractional ${fn} role` : "An open fractional role"), fn, posted, boardDay: !!e.posted, href: webLink(val(e.cells.posting)), rate: val(e.cells.rate), type: val(e.cells.type), own: companyHiringNow(e) };
-    })
-    .sort((a, b) => String(b.posted ?? "").localeCompare(String(a.posted ?? "")));
+      return { id: e.id, title: val(e.cells.role) ?? (fn && fn !== "Other" ? untitledRole(fn, workOfRec(e)) : "An open fractional role"), fn, posted, boardDay: !!e.posted, href: webLink(val(e.cells.posting)), rate: val(e.cells.rate), type: val(e.cells.type), own: companyHiringNow(e) };
+    });
 }
 
 /**

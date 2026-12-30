@@ -204,7 +204,7 @@ async function main() {
   check("full: when they last emailed, from the date on file", body.includes("It's been a while since we last spoke.") && !/back in|\b\d+ emails?\b/.test(body), body);
   // 2026-12-14: different companies then is not shared history; only a company both were at is said.
   check("full: no recall of where each was when it isn't shared", !/I think I was|you were at|Saltmarsh/.test(body), body);
-  check("full: one true reason now, never surveillance ('team page', 'I noticed')", /Since your Sales leader moved on/.test(body) && !/team page|I noticed|website/i.test(body), body);
+  check("full: one true reason now, never surveillance ('team page', 'I noticed')", /If your Sales leader seat is open/i.test(body) && !/team page|I noticed|website/i.test(body), body);
   check("full: the member's own result", body.includes("I took the win rate from 22% to 31%."), body);
   check("full: a specific, low-friction ask", /could I send a one-page plan for the first 30 days\?/.test(body), body);
   check("full: never the cold first touch", !/haven't met|20 minutes|came up for me/.test(body));
@@ -236,7 +236,7 @@ async function main() {
   const intro = note({ ...base, last: day(-120), warm: full }, { intro: true });
   check("asking for an introduction: the warm opening and the intro ask", intro.d.body.includes("It's been a while since we last spoke") && /introducing me to whoever leads Sales at Copperleaf Analytics\?/.test(intro.d.body) && intro.d.subject === "An introduction at Copperleaf Analytics?", intro.d.body);
   const short = draftNote(a.f, { ...NEUTRAL_VOICE, length: "short" });
-  check("a short voice keeps the opening, the reason and the ask", short.body.includes("It's been a while since") && /Since your Sales leader moved on/.test(short.body) && /one-page plan/.test(short.body), short.body);
+  check("a short voice keeps the opening, the reason and the ask", short.body.includes("It's been a while since") && /If your Sales leader seat is open/i.test(short.body) && /one-page plan/.test(short.body), short.body);
   const gated = note({ ...base, last: day(-120), warm: full }, { bare: true });
   check("nothing to lead with: still a short warm note, never refused", !!gated.d.body && !gated.d.gate && gated.d.body.includes("It's been a while since we last spoke") && (gated.d.improve ?? []).some((f) => f.key === "seat"), gated.d);
   // The tie from the server's entry, as the page builds it (tieOf).

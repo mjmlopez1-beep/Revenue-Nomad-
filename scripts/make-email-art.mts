@@ -103,7 +103,7 @@ if (sheetDir) {
   mkdirSync(sheetDir, { recursive: true });
   const LABEL: Record<IconKind, string> = {
     hired: "Hired a fractional", role: "Open role", ended: "Fractional seat ended", rehire: "Hired fractionals before", tenure: "Seat at 12 months", arrival: "New leader",
-    departure: "Leader left", gap: "No leader on their team page", funding: "Raised money", team: "Team hiring", growing: "Growing", new: "New since yesterday", still: "Still a good time",
+    departure: "Leader no longer listed", gap: "No leader on their team page", funding: "Raised money", team: "Team hiring", growing: "Growing", new: "New since yesterday", still: "Still a good time",
   };
   const src = (k: IconKind, s: 2 | 3) => `data:image/png;base64,${readFileSync(join(OUT, `icon-${k}@${s}x.png`)).toString("base64")}`;
   const cell = (k: IconKind, bg: string, ink: string) =>

@@ -45,6 +45,7 @@ import { cardCo } from "../PersonCard";
 import { plural, type Fit } from "../model";
 import { openRolesOf, type SeatLine } from "../coIntel";
 import { seniorityOf } from "@/lib/seniority";
+import { workBeside } from "@/lib/roleWork";
 import { leaderMarkers } from "../needTimeline";
 import { HISTORY_SHOWN, ROLES_SHOWN, factOrder, firstOf, historyDay, historyHead, logWords, mergeHistory, newOpenings, rateWords, sectionId, type HistoryItem } from "./pageModel";
 
@@ -53,7 +54,7 @@ import { HISTORY_SHOWN, ROLES_SHOWN, factOrder, firstOf, historyDay, historyHead
 /** "Posted Dec 18, Sales, Director, $9,000 a month": what is known of an open role past its title, the rate only where the plan shows it. */
 const roleSub = (i: CoInfo, r: RoleLine, alone: boolean): string | null => {
   const { rate, type } = openRolesOf(i).find((o) => o.title === r.title) ?? {};
-  return [roleDay(r), alone ? null : r.fn, alone ? null : seniorityOf(r.title, type), rate ? rateWords(rate) : null].filter(Boolean).join(", ") || null;
+  return [workBeside(r.title, r.work), roleDay(r), alone ? null : r.fn, alone ? null : seniorityOf(r.title, type), rate ? rateWords(rate) : null].filter(Boolean).join(", ") || null;
 };
 const roleDay = (r: RoleLine): string | null => (r.day ? `${r.dayKind === "posted" ? "Posted" : "Seen"} ${/^\d{4}-\d{2}-\d{2}/.test(r.day) ? shortDay(r.day.slice(0, 10)) : r.day}` : null);
 

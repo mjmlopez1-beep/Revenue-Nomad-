@@ -8,6 +8,8 @@
  * Client and server safe: no state, no environment.
  */
 
+import { daysSince } from "./localDay";
+
 /** A role is "New" while its posting is younger than this. */
 export const NEW_ROLE_DAYS = 14;
 const DAY = 86_400_000;
@@ -17,18 +19,6 @@ const dayMs = (iso: string | null | undefined) => {
   const at = Date.parse(`${d}T12:00:00Z`);
   return /^\d{4}-\d{2}-\d{2}$/.test(d) && Number.isFinite(at) ? at : null;
 };
-
-/**
- * Whole days from a day on file ("2026-12-03", or a full time) to the reader's own today: one count everywhere, so a signal is
- * never "10 days old" on one page and "11" on the next (lib/radar/types.ts sigAgeDays counts the same way). Never by the hour.
- */
-export function daysSince(iso: string, nowMs = Date.now()): number {
-  const n = new Date(nowMs);
-  const today = Date.UTC(n.getFullYear(), n.getMonth(), n.getDate());
-  const t = new Date(iso);
-  const day = iso.length > 10 ? Date.UTC(t.getFullYear(), t.getMonth(), t.getDate()) : Date.parse(`${iso}T00:00:00Z`);
-  return Math.round((today - day) / DAY);
-}
 
 /** "Oct 22" (UTC day), the year added when it isn't this year. */
 export const roleDay = (iso: string, nowMs = Date.now()) => {
@@ -47,10 +37,9 @@ export function roleDateWords(posted: string | null | undefined, seen: string | 
 }
 
 /** "3 days ago", "today", "yesterday", "2 months ago". */
-export function agoWords(iso: string | null | undefined, nowMs = Date.now()): string | null {
-  const at = dayMs(iso);
-  if (at === null) return null;
-  const days = Math.max(0, daysSince(iso!.slice(0, 10), nowMs));
+export function agoWords(iso: string | null | undefined, nowMs = Date.now(), tz?: string): string | null {
+  const days = dayMs(iso) === null ? null : daysSince(iso!.slice(0, 10), nowMs, tz);
+  if (days === null) return null;
   if (days === 0) return "today";
   if (days === 1) return "yesterday";
   if (days < 45) return `${days} days ago`;
@@ -59,10 +48,10 @@ export function agoWords(iso: string | null | undefined, nowMs = Date.now()): st
 }
 
 /** The relative line: "Posted 3 days ago" from the posting day, else "Seen by Merlin 3 days ago". */
-export function roleAgoWords(posted: string | null | undefined, seen: string | null | undefined, nowMs = Date.now()): string | null {
-  const p = agoWords(posted, nowMs);
+export function roleAgoWords(posted: string | null | undefined, seen: string | null | undefined, nowMs = Date.now(), tz?: string): string | null {
+  const p = agoWords(posted, nowMs, tz);
   if (p) return `Posted ${p}`;
-  const s = agoWords(seen, nowMs);
+  const s = agoWords(seen, nowMs, tz);
   return s ? `Seen by Merlin ${s}` : null;
 }
 

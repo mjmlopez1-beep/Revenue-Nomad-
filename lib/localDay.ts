@@ -7,6 +7,7 @@
  *   localDay(nowMs, tz)  "YYYY-MM-DD" in that time zone (the browser's own when tz is left out)
  *   localMinutes(nowMs, tz)  the minutes since midnight on that day's clock (a call that started an hour ago)
  *   memberTimeZone()     the browser's time zone, or UTC when it can't say
+ *   daysSince(iso, nowMs, tz)  whole calendar days from a day or a time on file to today, there (every "3 days ago")
  *   realZone(raw)        a time zone someone sent, as its IANA name, or null when it is none
  *
  * What has no browser to ask (the morning email, Slack, the connector) reads the last zone the member's browser sent,
@@ -55,6 +56,21 @@ export function dayAt(at: string, tz: string = memberTimeZone()): string {
 
 /** The zone a signed paper prints its days and times in. A page that says a signed or sealed day says it as the paper does (owner's side, Dec 30, 2026): dayAt(at, PAPER_ZONE). */
 export const PAPER_ZONE = "UTC";
+
+/**
+ * Whole calendar days from `iso` to today in `tz` (default: the member's own): 0 today, never below. A day on file
+ * ("2026-12-19") is that day; a time is the day it was there. Null when it is neither. Every "10 days ago" counts here:
+ * one signal read 10 days on Home and 11 in Crystal Ball.
+ */
+export function daysSince(iso: string | null | undefined, nowMs: number = Date.now(), tz: string = memberTimeZone()): number | null {
+  if (!iso) return null;
+  const noon = (day: string) => Date.parse(`${day}T12:00:00Z`);
+  const at = iso.length === 10 ? noon(iso) : Date.parse(iso);
+  if (!Number.isFinite(at)) return null;
+  // A month alone ("2026-12") is its first day. Like a day on file, it never goes through a zone.
+  const day = iso.length < 10 ? new Date(at).toISOString().slice(0, 10) : dayAt(iso, tz);
+  return Math.max(0, Math.round((noon(localDay(nowMs, tz)) - noon(day)) / 86_400_000));
+}
 
 /** The hour (0 to 23) at `nowMs` in `tz` (default: the member's own). An unknown zone reads as UTC. */
 export function localHour(nowMs: number = Date.now(), tz: string = memberTimeZone()): number {
