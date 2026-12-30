@@ -8,7 +8,7 @@
 .ga h2 { margin: 0; max-width: 15em; color: inherit; font-family: var(--m-f-display, inherit); font-size: var(--m-fs-28); line-height: 1.15; font-weight: 600; text-wrap: balance; }
 .ga ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 12px; }
 .ga li { display: grid; grid-template-columns: 18px 1fr; gap: 10px; font-size: var(--m-fs-16); line-height: 1.4; }
-.ga li svg { margin-top: 2px; color: #0b6b45; }
+.ga li svg { margin-top: 2px; color: var(--m-ok, #1f6b45); }
 .ga p { margin: 0; font-size: var(--m-fs-14); line-height: 1.45; text-wrap: pretty; color: var(--m-muted, #5b6a64); }
 .ga-pods { width: 100%; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 16px; padding: 14px 16px; border-radius: 14px; background: var(--m-bg-2, #f5f7f6); }
 .ga .ga-pods p { color: inherit; }
