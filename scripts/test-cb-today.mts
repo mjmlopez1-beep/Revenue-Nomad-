@@ -403,8 +403,17 @@ async function main() {
   const { renderToStaticMarkup } = await import("react-dom/server");
   const TV = await import("../app/terms/Terms");
   const terms = (freeSlack: boolean) => (SO.setPlanShow({ closeHidden: true, soon: [], freeSlack }), renderToStaticMarkup(React.createElement(TV.TermsView, { support: null, starter: 25 })));
-  const [termsOn, termsOff] = [terms(true), terms(false)];
-  check("the Terms say it while the switch is on, and nothing else in them changes", termsOn.includes(TV.FREE_SLACK_TERMS) && !termsOff.includes(TV.FREE_SLACK_TERMS) && termsOn.replace(` ${TV.FREE_SLACK_TERMS}`, "") === termsOff);
+  const PO = await import("../lib/policy/core");
+  const RealDate = Date;
+  const on = (day: string) => {
+    const at = RealDate.parse(`${day}T12:00:00Z`);
+    globalThis.Date = class extends RealDate { constructor(...a: unknown[]) { super(...((a.length ? a : [at]) as [number])); } static now() { return at; } } as DateConstructor;
+    try { return [terms(true), terms(false)]; } finally { globalThis.Date = RealDate; }
+  };
+  const [startOn, startOff] = on(PO.TERMS.starts);
+  const [noticeOn, noticeOff] = on(PO.TERMS.released);
+  check("the Terms say it before 1.7 starts, as its notice, whatever the switch says", noticeOn === noticeOff && noticeOn.includes(TV.FREE_SLACK_TERMS) && noticeOn.includes("Starts"), PO.TERMS);
+  check("from 1.7's day the Terms say it while the switch is on, and nothing else in them changes", startOn.includes(TV.FREE_SLACK_TERMS) && !startOff.includes(TV.FREE_SLACK_TERMS) && startOn.replace(` ${TV.FREE_SLACK_TERMS}`, "") === startOff && startOn.includes("Effective"));
   SO.setPlanShow(SO.planShowNow());
   process.env.RN_FREE_SLACK = "";
   await X.mutate((d) => void (d.radar!.members.mem_fre.one = {}));

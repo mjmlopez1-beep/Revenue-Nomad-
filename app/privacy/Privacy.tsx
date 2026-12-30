@@ -10,10 +10,10 @@ import { Fragment } from "react";
 import { POD_SEES } from "@/lib/pods/core";
 import { SITES_UPDATED, sitesSaid, visitorsChange, visitorsInPolicy, visitorsPart, visitorsServices, visitorsWhen } from "@/lib/policy/visitors";
 import { OPENED_KEEP_DAYS } from "@/lib/pipeline";
-import { BACKUPS_GONE_DAYS, POLICY, policyStarted, POLICY_110, POLICY_111, POLICY_112, POLICY_113, POLICY_19, dayWords } from "@/lib/policy/core";
+import { BACKUPS_GONE_DAYS, POLICY, policyStarted, POLICY_110, POLICY_111, POLICY_112, POLICY_113, POLICY_114, POLICY_19, dayWords } from "@/lib/policy/core";
 import {
   ASSISTANT, CALENDAR_READ, CASES_WHEN, CASE_PAGE_WHEN, CLAY_GETS, CLIENTS_ADDED, CLOSING, EVIDENCE, FIND_KEEPS, FIRECRAWL_PEOPLE, KEEP, MONEY_NOTES, MONEY_SETUP, NEVER_READ, NEVER_SELL, OWN_EMAIL, PAGES_114, PAGES_GET, PEOPLE, PULSE_MAIL, RN_CARD_SAYS, RN_LOOKUP, SIGNED_BEFORE, SIGNED_HIDDEN, STEPS_ALL,
-  anthropicGets, brandLine, callGiven, caseLink, changes112, changes113, changes114, chatgptLess, comingRows, DRIVE, DRIVE_ALSO, DRIVE_TITLE, DRIVE_WHEN, evidenceMore, factsRead, fathomGets, granolaGets, DEAL_WHEN, lookMore, MONEY_WHEN, POD_DOES, said, type Said,
+  anthropicGets, brandLine, callGiven, caseLink, changes112, changes113, changes114, chatgptLess, comingRows, DRIVE, DRIVE_ALSO, DRIVE_TITLE, DRIVE_WHEN, evidenceMore, factsRead, fathomGets, FORM_115, granolaGets, DEAL_WHEN, lookMore, MONEY_WHEN, POD_DOES, said, type Said,
 } from "@/lib/policy/uses";
 import { CASE_LINK_111, CLOSING_111, EVIDENCE_111, KEEP_EVIDENCE_111, RN_LOOKUP_111, brandLine111, changes111, reads111, said111 } from "@/lib/policy/uses111";
 import { CLOSING_113, EVIDENCE_113 } from "@/lib/policy/uses113";
@@ -99,6 +99,9 @@ export const OPENED_LINE = `Notes you open from Your first reply: the company, w
 /** The day today's version starts for members who joined before it, and the day it was released, from which people joining agree to it. */
 const STARTS = dayWords(POLICY.starts, true);
 const RELEASED = dayWords(POLICY.released, true);
+/** Version 1.14's two days. */
+const STARTS_114 = dayWords(POLICY_114.starts, true);
+const RELEASED_114 = dayWords(POLICY_114.released, true);
 /** Version 1.13's two days. */
 const STARTS_113 = dayWords(POLICY_113.starts, true);
 const RELEASED_113 = dayWords(POLICY_113.released, true);
@@ -129,38 +132,45 @@ const CHANGES = [
 const SOW_CHANGE = "Your SOWs. When you add one in Money and say yes, its text goes to Anthropic's API for that one reading. Merlin keeps the terms, not the file. Claude or ChatGPT can leave your clients in Money as drafts too, if you ask it to.";
 
 /**
- * `next`: today's version, which people joining now agree to, or with `v113`, `v112`, `v111`, `v110` or `v19` 1.13, 1.12, 1.11, 1.10 or 1.9 as it was published, which covers those
+ * `next`: today's version, which people joining now agree to, or with `v114`, `v113`, `v112`, `v111`, `v110` or `v19` 1.14, 1.13, 1.12, 1.11, 1.10 or 1.9 as it was published, which covers those
  * who joined with it (lib/policy/agree.ts covered). What came after is said above it, never in it: no switch turned on since changes an
  * older version (RN_PIPE2, RN_MONEY, RN_MONEY_SOW and RN_FIRST_REPLY were all off on Dec 28, 2026, when 1.10 was the newest). Otherwise 1.7, which
  * covers everyone who joined before: its words stay as they were published (scripts/fixtures/privacy-1.7.txt), with what a
  * member may since turn on said above them, apart, and the steps part, which is for everyone (lib/policy/steps.ts).
  */
-export function PrivacyView({ support, send = false, next = true, v19 = false, v110 = false, v111 = false, v112 = false, v113 = false, rn = false, visitors = visitorsInPolicy() && next && !v19, sow = false, firstReply = false }: { /** Version 1.13. */ v113?: boolean; /** Version 1.12. */ v112?: boolean; /** Version 1.11. */ v111?: boolean; /** Version 1.10. */ v110?: boolean; /** Version 1.9. */ v19?: boolean; support: string | null; /** Approve and send is on (lib/send sendOn): the extra Google permission is listed. In 1.7 only among what a member may turn on. */ send?: boolean; next?: boolean; /** The Revenue Nomad link is on (lib/rnlink). */ rn?: boolean; /** Version 1.10's part is out (lib/policy/visitors.ts). */ visitors?: boolean; /** Merlin reads SOWs (lib/moneySow, RN_MONEY_SOW). In 1.7 only among what a member may turn on. */ sow?: boolean; /** "Your first reply" is on (lib/firstReplyWords.ts firstReplyOn). */ firstReply?: boolean }) {
+export function PrivacyView({ support, send = false, next = true, v19 = false, v110 = false, v111 = false, v112 = false, v113 = false, v114 = false, rn = false, visitors = visitorsInPolicy() && next && !v19, sow = false, firstReply = false }: { /** Version 1.14. */ v114?: boolean; /** Version 1.13. */ v113?: boolean; /** Version 1.12. */ v112?: boolean; /** Version 1.11. */ v111?: boolean; /** Version 1.10. */ v110?: boolean; /** Version 1.9. */ v19?: boolean; support: string | null; /** Approve and send is on (lib/send sendOn): the extra Google permission is listed. In 1.7 only among what a member may turn on. */ send?: boolean; next?: boolean; /** The Revenue Nomad link is on (lib/rnlink). */ rn?: boolean; /** Version 1.10's part is out (lib/policy/visitors.ts). */ visitors?: boolean; /** Merlin reads SOWs (lib/moneySow, RN_MONEY_SOW). In 1.7 only among what a member may turn on. */ sow?: boolean; /** "Your first reply" is on (lib/firstReplyWords.ts firstReplyOn). */ firstReply?: boolean }) {
   // 1.9 and 1.10 are what people agreed to on their day: no switch turned on since adds a word to either. 1.10 is as it last stood, with
   // the words on a member's own website it got on its first day (SITES_UPDATED), and says so beside its date.
-  if (v19 || v110 || v111 || v112 || v113) send = sow = firstReply = false;
+  if (v19 || v110 || v111 || v112 || v113 || v114) send = sow = firstReply = false;
   const sendOn = send;
   send = send && next;
-  const own = !next ? PRIVACY_BEFORE : v19 ? POLICY_19.version : v110 ? POLICY_110.version : v111 ? POLICY_111.version : v112 ? POLICY_112.version : v113 ? POLICY_113.version : PRIVACY_VERSION;
+  const own = !next ? PRIVACY_BEFORE : v19 ? POLICY_19.version : v110 ? POLICY_110.version : v111 ? POLICY_111.version : v112 ? POLICY_112.version : v113 ? POLICY_113.version : v114 ? POLICY_114.version : PRIVACY_VERSION;
   /** 1.11 and since: every use in full. The older ones keep the words, and the switches, of their own day. */
   const full = next && !v19 && !v110;
   /** 1.12 and since. */
   const now = full && !v111;
   /** 1.13 and since: 1.12, with the files picked from Google Drive. */
   const drive = now && !v112;
-  /** Today's version: 1.13, with a member's public pages. */
+  /** 1.14 and since: 1.13, with a member's public pages. */
   const pages = drive && !v113;
+  /** Today's version: 1.14, with the sentence on what you type in a form. */
+  const form = pages && !v114;
   const EV = pages ? EVIDENCE : EVIDENCE_113;
-  const S = v111 || v112 || v113 ? said111() : said();
-  /** Today's version has started for members who joined before it, and so has 1.12. In 1.12's and 1.13's own words the day is still to come, as published. */
+  const S = v111 || v112 || v113 || v114 ? said111() : said();
+  /** Today's version has started for members who joined before it, and so has 1.12. In 1.12's to 1.14's own words the day is still to come, as published. */
   const started = policyStarted();
   const started112 = policyStarted(undefined, POLICY_112);
-  const stepsOn = started112 && !v112 && !v113;
+  const stepsOn = started112 && !v112 && !v113 && !v114;
   const startsForYou = started ? `started for you on ${STARTS}` : `starts for you on ${STARTS}`;
-  /** What came after 1.12, and when. */
+  /** What came after 1.14, after 1.13 and after 1.12, and when. */
+  const SINCE_114 = (
+    <>
+      <a href="/privacy">Version {PRIVACY_VERSION}</a> adds one sentence, on what you type in a form, and {startsForYou}. You have nothing to agree to.
+    </>
+  );
   const SINCE = (
     <>
-      <a href="/privacy">Version {PRIVACY_VERSION}</a> adds the case studies you publish, who reads them and who writes to you from them, and {startsForYou}. You have nothing to agree to.
+      <a href={`/privacy?v=${POLICY_114.version}`}>Version {POLICY_114.version}</a> adds the case studies you publish, who reads them and who writes to you from them, and {policyStarted(undefined, POLICY_114) ? "started" : "starts"} for you on {STARTS_114}. {SINCE_114}
     </>
   );
   const SINCE_112 = (
@@ -471,7 +481,7 @@ export function PrivacyView({ support, send = false, next = true, v19 = false, v
           <h3 className="df-h3">When you use the site</h3>
           <p className="cl-p">
             Merlin sets a sign-in cookie for members, short-lived cookies while you connect Google or Slack, and on a signing page the reader cookie above. It saves a few preferences in your browser&apos;s own
-            storage. {next ? IP_WORDS : IP_WORDS_17} Merlin loads no outside scripts, fonts, analytics, trackers or ad tags.{drive ? ` ${DRIVE_ALSO.page} ${DRIVE_WHEN}` : ""}{next ? " Merlin keeps its own record of how members use it, on its own server." : ""}
+            storage. {form ? `${FORM_115} ` : ""}{next ? IP_WORDS : IP_WORDS_17} Merlin loads no outside scripts, fonts, analytics, trackers or ad tags.{drive ? ` ${DRIVE_ALSO.page} ${DRIVE_WHEN}` : ""}{next ? " Merlin keeps its own record of how members use it, on its own server." : ""}
           </p>
           {next ? null : (
             <p className="cl-p" data-corrected>
@@ -959,9 +969,9 @@ export function PrivacyView({ support, send = false, next = true, v19 = false, v
                   </>
                 ) : full ? (
                   <>
-                    For members who joined before {v111 ? STARTS_111 : v112 ? RELEASED_112 : v113 ? RELEASED_113 : RELEASED}, it {started && pages ? "started" : "starts"} on {pages ? STARTS : drive ? STARTS_113 : STARTS_112}, and they have nothing to agree to. Names in pods, and names of people you know in Merlin&apos;s emails, are for people who joined with version{" "}
+                    For members who joined before {v111 ? STARTS_111 : v112 ? RELEASED_112 : v113 ? RELEASED_113 : v114 ? RELEASED_114 : RELEASED}, it {started && form ? "started" : "starts"} on {form ? STARTS : pages ? STARTS_114 : drive ? STARTS_113 : STARTS_112}, and they have nothing to agree to. Names in pods, and names of people you know in Merlin&apos;s emails, are for people who joined with version{" "}
                     {POLICY_19.version} or later, and for anyone else only once they turn them on. <a href="#visitors">{LOOKED}</a> is for everyone, {visitorsWhen()}. You can still read versions{" "}
-                    {pages ? <><a href={`/privacy?v=${POLICY_113.version}`}>{POLICY_113.version}</a>, </> : null}{drive ? <><a href={`/privacy?v=${POLICY_112.version}`}>{POLICY_112.version}</a>, </> : null}{now ? <><a href={`/privacy?v=${POLICY_111.version}`}>{POLICY_111.version}</a>, </> : null}<a href={`/privacy?v=${POLICY_110.version}`}>{POLICY_110.version}</a>, <a href={`/privacy?v=${POLICY_19.version}`}>{POLICY_19.version}</a> and{" "}
+                    {form ? <><a href={`/privacy?v=${POLICY_114.version}`}>{POLICY_114.version}</a>, </> : null}{pages ? <><a href={`/privacy?v=${POLICY_113.version}`}>{POLICY_113.version}</a>, </> : null}{drive ? <><a href={`/privacy?v=${POLICY_112.version}`}>{POLICY_112.version}</a>, </> : null}{now ? <><a href={`/privacy?v=${POLICY_111.version}`}>{POLICY_111.version}</a>, </> : null}<a href={`/privacy?v=${POLICY_110.version}`}>{POLICY_110.version}</a>, <a href={`/privacy?v=${POLICY_19.version}`}>{POLICY_19.version}</a> and{" "}
                     <a href={`/privacy?v=${PRIVACY_BEFORE}`}>{PRIVACY_BEFORE}</a>.
                   </>
                 ) : (
@@ -971,10 +981,18 @@ export function PrivacyView({ support, send = false, next = true, v19 = false, v
                     how Merlin handles the rest of their data.
                   </>
                 )}{" "}
-                {full ? <>What version {own} says that {pages ? POLICY_113.version : drive ? POLICY_112.version : now ? POLICY_111.version : POLICY_110.version} didn&apos;t:</> : <>What version {own} says that {PRIVACY_BEFORE} didn&apos;t:</>}
+                {full ? <>What version {own} says that {form ? POLICY_114.version : pages ? POLICY_113.version : drive ? POLICY_112.version : now ? POLICY_111.version : POLICY_110.version} didn&apos;t:</> : <>What version {own} says that {PRIVACY_BEFORE} didn&apos;t:</>}
               </p>
               {full ? (
                 <>
+                  {form ? (
+                    <>
+                      <ul className="df-bullets">
+                        <li>{FORM_115}</li>
+                      </ul>
+                      <p className="cl-p">What version {POLICY_114.version} said that {POLICY_113.version} didn&apos;t:</p>
+                    </>
+                  ) : null}
                   {pages ? (
                     <>
                       <ul className="df-bullets">
@@ -1038,8 +1056,8 @@ export function PrivacyView({ support, send = false, next = true, v19 = false, v
     <LegalShell
       title="Privacy Policy"
       version={own}
-      effective={next ? (v19 ? { day: POLICY_19.starts, words: STARTS_19 } : v110 ? { day: POLICY_110.starts, words: STARTS_110 } : v111 ? { day: POLICY_111.starts, words: STARTS_111 } : v112 ? { day: POLICY_112.starts, words: STARTS_112, soon: !started112 } : v113 ? { day: POLICY_113.starts, words: STARTS_113, soon: !policyStarted(undefined, POLICY_113) } : { day: POLICY.starts, words: STARTS, soon: !started }) : { day: POLICY.before.effective, words: dayWords(POLICY.before.effective, true) }}
-      updated={next ? (v110 || (now && visitors && sitesSaid() && SITES_UPDATED > (v112 ? POLICY_112 : v113 ? POLICY_113 : POLICY).released) ? { day: SITES_UPDATED, words: dayWords(SITES_UPDATED, true) } : undefined) : { day: PRIVACY_UPDATED, words: PRIVACY_UPDATED_WORDS }}
+      effective={next ? (v19 ? { day: POLICY_19.starts, words: STARTS_19 } : v110 ? { day: POLICY_110.starts, words: STARTS_110 } : v111 ? { day: POLICY_111.starts, words: STARTS_111 } : v112 ? { day: POLICY_112.starts, words: STARTS_112, soon: !started112 } : v113 ? { day: POLICY_113.starts, words: STARTS_113, soon: !policyStarted(undefined, POLICY_113) } : v114 ? { day: POLICY_114.starts, words: STARTS_114, soon: !policyStarted(undefined, POLICY_114) } : { day: POLICY.starts, words: STARTS, soon: !started }) : { day: POLICY.before.effective, words: dayWords(POLICY.before.effective, true) }}
+      updated={next ? (v110 || (now && visitors && sitesSaid() && SITES_UPDATED > (v112 ? POLICY_112 : v113 ? POLICY_113 : v114 ? POLICY_114 : POLICY).released) ? { day: SITES_UPDATED, words: dayWords(SITES_UPDATED, true) } : undefined) : { day: PRIVACY_UPDATED, words: PRIVACY_UPDATED_WORDS }}
       note={
         next && v19 ? (
           <>
@@ -1061,13 +1079,18 @@ export function PrivacyView({ support, send = false, next = true, v19 = false, v
           </>
         ) : next && v113 ? (
           <>
-            This version covers people who agreed to it when they joined Merlin, from {RELEASED_113}, before version {PRIVACY_VERSION} was released on {RELEASED}. If you joined before that, it{" "}
+            This version covers people who agreed to it when they joined Merlin, from {RELEASED_113}, before version {POLICY_114.version} was released on {RELEASED_114}. If you joined before that, it{" "}
             {policyStarted(undefined, POLICY_113) ? "started" : "starts"} for you on {STARTS_113}. {SINCE}
+          </>
+        ) : next && v114 ? (
+          <>
+            This version covers people who agreed to it when they joined Merlin, from {RELEASED_114}, before version {PRIVACY_VERSION} was released on {RELEASED}. If you joined before that, it{" "}
+            {policyStarted(undefined, POLICY_114) ? "started" : "starts"} for you on {STARTS_114}. {SINCE_114}
           </>
         ) : next ? (
           <>
             People who join Merlin from {RELEASED} agree to this version as they join. If you joined before that, it {startsForYou}, and you have nothing to agree to. {started ? "Before then" : "Until then"} the version
-            you joined with {started ? "covered" : "covers"} you: <a href={`/privacy?v=${POLICY_113.version}`}>version {POLICY_113.version}</a> for people who joined from {RELEASED_113}, <a href={`/privacy?v=${POLICY_112.version}`}>version {POLICY_112.version}</a> for people who joined that day before version {POLICY_113.version} was out, <a href={`/privacy?v=${POLICY_111.version}`}>version {POLICY_111.version}</a> for people who joined that day before version {POLICY_112.version} was out, <a href={`/privacy?v=${POLICY_110.version}`}>version {POLICY_110.version}</a> for people who joined from {STARTS_110}, <a href={`/privacy?v=${POLICY_19.version}`}>version {POLICY_19.version}</a> for people who joined from {STARTS_19}, and{" "}
+            you joined with {started ? "covered" : "covers"} you: <a href={`/privacy?v=${POLICY_114.version}`}>version {POLICY_114.version}</a> for people who joined {RELEASED === RELEASED_114 ? `on ${RELEASED_114} before version ${PRIVACY_VERSION} was out` : `from ${RELEASED_114}`}, <a href={`/privacy?v=${POLICY_113.version}`}>version {POLICY_113.version}</a> for people who joined from {RELEASED_113}, <a href={`/privacy?v=${POLICY_112.version}`}>version {POLICY_112.version}</a> for people who joined that day before version {POLICY_113.version} was out, <a href={`/privacy?v=${POLICY_111.version}`}>version {POLICY_111.version}</a> for people who joined that day before version {POLICY_112.version} was out, <a href={`/privacy?v=${POLICY_110.version}`}>version {POLICY_110.version}</a> for people who joined from {STARTS_110}, <a href={`/privacy?v=${POLICY_19.version}`}>version {POLICY_19.version}</a> for people who joined from {STARTS_19}, and{" "}
             <a href={`/privacy?v=${PRIVACY_BEFORE}`}>version {PRIVACY_BEFORE}</a> for people who joined before that. Version {POLICY_112.version} {started112 ? "started" : "starts"} on {STARTS_112} for everyone who joined before it. <a className="cl-line" href="#steps">The steps you take in Merlin</a>: {STEPS_ALL(STARTS_112)} For people who joined before version {POLICY_19.version}, names in pods and in Merlin&apos;s emails stay off until they turn them on.
           </>
         ) : (

@@ -431,6 +431,9 @@ export const DRIVE_ALSO = {
   page: "One page is different: the page where you pick files from Drive opens Google's own file picker, so your browser loads that from Google.",
 } as const;
 
+/** The one sentence 1.15 adds, the owner's words (Dec 30, 2026), beside what Merlin keeps in a browser. "Changes to this policy" says it again as it is. */
+export const FORM_115 = "What you type in a form can stay in your browser for up to 12 hours so a reload keeps it.";
+
 /** What 1.14 changed, in short, under "Changes to this policy". */
 export const changes114 = [
   `Case studies you publish and your Proof page: who can read them, what they show and how they come down. ${PUBLIC_WHEN}`,
