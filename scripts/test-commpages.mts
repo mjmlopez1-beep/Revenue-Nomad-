@@ -174,7 +174,7 @@ try {
       await same(`${when}, asked again`);
       check(`${when}, asked again: the same order`, (await order()) === "Nico,Wynn", await order());
     };
-    const set = (id: string, on: boolean) => t.perform(tok(id), { type: "settings", nameHidden: on } as any);
+    const set = (id: string, on: boolean) => t.perform(tok(id), { type: "settings", nameHidden: on, tapped: true } as any);
     await round("the two asked hide", (id) => set(id, true), (id) => set(id, false), ["mem_way", "mem_nay"]);
     await round("the one who asked hides", (id) => set(id, true), (id) => set(id, false), [HUB]);
     const block = (on: boolean) => async (id: string) => {
