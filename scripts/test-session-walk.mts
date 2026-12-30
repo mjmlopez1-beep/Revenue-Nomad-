@@ -193,7 +193,10 @@ for (const w of WIDTHS) {
       check("Write opens the note at that company", (await page.locator("textarea").count()) > 0, page.url());
       await shot(page, "09-write", false);
       await page.goBack();
-      if (!(await page.locator("[data-session=found]").isVisible())) await page.goBack();
+      const back = page.locator("[data-session=found]");
+      await back.waitFor({ timeout: 6000 }).catch(() => {});
+      check("one Back from the note: the people again", await back.isVisible(), page.url());
+      if (!(await back.isVisible())) await page.goBack();
       await at(page, "found");
       await page.locator("[data-session-next]").click();
       await at(page, "invite");
