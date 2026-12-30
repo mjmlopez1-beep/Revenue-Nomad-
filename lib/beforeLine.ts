@@ -1,9 +1,9 @@
 /**
  * One line in the log as the server starts (lib/table.ts, the web process): of the members with a saved "who gets hired before you",
- * how many hold exactly the usual order for their function (app/onboard/firstView.ts BEFORE_DEFAULTS), which set-up once filled in
+ * how many hold exactly the usual order for their function (lib/usualBefore.ts), which set-up once filled in
  * for them. Numbers only: no id, no name, no function. It changes nothing.
  */
-import { usualBefore } from "@/app/onboard/firstView";
+import { usualBefore } from "./usualBefore";
 import type { State } from "./table";
 
 export function beforeLine(s: Pick<State, "profiles">): string {
