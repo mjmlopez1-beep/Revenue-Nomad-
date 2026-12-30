@@ -170,8 +170,8 @@ function EarlyHome() {
         <TrialSummaryCard plan={me.plan} />
         {hp.trialEnded ? <TrialEnded onSeePro={hp.onSeePro} onSeen={hp.onTrialSeen} /> : null}
         {/* RN_LOOK_HOME: Finish set-up alone, with its picture. Every step is under See all steps. */}
-        {asks ? <HomeSlot slot={step ? { is: "step", step } : null} news={null} /> : <JourneyPanel />}
-        <NameAsk at="home" c={c} />
+        {asks ? <HomeSlot slot={step ? { is: "step", step } : me.names?.ask && !asks.quiet ? { is: "names" } : null} news={null} /> : <JourneyPanel />}
+        {asks ? null : <NameAsk at="home" c={c} />}
       </div>
     </PageShell>
   );
@@ -206,7 +206,7 @@ function LoopHome() {
   // Your first reply's last days say the trial's end themselves: its card and its first-day card step back.
   const said = day?.reply?.state === "ending";
   const network = day?.network ?? null;
-  const slot = useSlot(news, { only: !!day?.reply });
+  const slot = useSlot(news, { plan: !!day?.reply });
   const [mapHead, setMapHead] = useState<string | null>(null);
   // From the end of set-up on, Home is the daily loop (HomeLoop.tsx): one list from the server, drawn as it came. What
   // else Home holds waits under it, quietly: the path until it is walked, plan cards, firsts, the map.
@@ -221,8 +221,8 @@ function LoopHome() {
         <div className="dl-under">
           {/* Fractionals the member invited from a Team up or Refer it sheet who joined: the team-up or referral waiting for them. */}
           <InviteJoins />
-          {/* Google is connected: may the emails name people they know? Asked once (NameAsk.tsx). */}
-          <NameAsk at="home" c={c} />
+          {/* Google is connected: may the emails name people they know? Asked once (NameAsk.tsx). RN_LOOK_HOME: in Home's one place for a card. */}
+          {me.asks ? null : <NameAsk at="home" c={c} />}
           {/* The trial's end is a limit at the moment it applies. */}
           {hp.trialEnded ? <TrialEnded onSeePro={hp.onSeePro} onSeen={hp.onTrialSeen} /> : null}
           {/* Every other card waits as one quiet row and opens in place (Fold.tsx, owner Dec 22, 2026): the loop has the page. */}
@@ -236,7 +236,7 @@ function LoopHome() {
           {me.plan?.afterTrial ? (
             // One row for both: the trial ended, and what is open on Free now.
             <Fold name="free" title="You're on Free now that your trial ended." act={{ label: "See Pro", go: () => openPlans("trial") }}>
-              <AfterTrialCard after={me.plan.afterTrial} />
+              <AfterTrialCard after={me.plan.afterTrial} step={slot?.is === "step" ? slot.step.key : null} />
               <FreeToday me={me} />
             </Fold>
           ) : first || day?.reply ? null : (

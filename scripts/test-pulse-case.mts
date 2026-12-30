@@ -24,6 +24,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { AI_NAMES, AI_WORD, EM_DASH } from "./copyRules.mts";
+import { stopServer, untilUp } from "./testServer.mjs";
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const DAY = 86_400_000;
@@ -544,13 +545,9 @@ async function served() {
     let log = "";
     server.stdout.on("data", (x) => (log += x));
     server.stderr.on("data", (x) => (log += x));
-    let up = false;
-    for (let k = 0; k < 120 && !up; k++) {
-      up = await realFetch(`${BASE}/api/health`).then((r) => r.ok, () => false);
-      if (!up) await new Promise((r) => setTimeout(r, 500));
-    }
-    check(`the server is up, the switch ${on ? "on" : "off"}`, up, log.slice(-400));
-    return { log: () => log, stop: () => new Promise<void>((r) => (server.once("exit", () => r()), server.kill())) };
+    await untilUp(server, `${BASE}/api/health`, () => log, { get: realFetch });
+    check(`the server is up, the switch ${on ? "on" : "off"}`, true);
+    return { log: () => log, stop: () => stopServer(server) };
   };
   const V = tok("vera");
   const post = (p: string, body: unknown) => realFetch(`${BASE}${p}`, { method: "POST", headers: { "content-type": "application/json", cookie: `rn_table=${V}` }, body: JSON.stringify(body) }).then(async (r) => ({ status: r.status, j: (await r.json()) as Record<string, never> }));

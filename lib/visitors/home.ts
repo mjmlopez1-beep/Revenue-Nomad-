@@ -4,9 +4,14 @@
  * beside the path's next step, is app/post/ui3/look2/slot.ts.
  *
  * Every number is days, visits (one address a member a day, store.ts) or companies. The member's own visits are in none of them.
+ * Visits are counted from the day RN_LOOK_HOME came on, companies from before it: `visits` is 0 beside companies in those first days, and
+ * the card then says the companies alone (look2/HomeCard.tsx Counts).
  */
 import { usable } from "../evidence/store";
 import { casesOn } from "../cases/flag";
+import { waitsOnMember } from "../dealNext";
+import { lateHidden } from "../pipeline";
+import { namesAway } from "../policy/names";
 import type { LeadView } from "../proof/leads";
 import { loadSeed, loadState, tableInternals, type Member, type State, zoneOf } from "../table";
 import { awayOf, mayOffer, type Offer } from "./asks";
@@ -28,6 +33,7 @@ export interface HomeCounts {
   visits: number;
   /** The day the counting began, while that is fewer than HOME_DAYS ago. */
   since: string | null;
+  /** In HOME_DAYS, whenever the counting began. */
   companies: number;
 }
 export type HomeCardData =
@@ -55,9 +61,9 @@ export const byInsight = (a: LookingRow, b: LookingRow): number => {
   return Number(!!b.fits) - Number(!!a.fits) || Number(priced(b)) - Number(priced(a)) || (b.dayCount ?? 0) - (a.dayCount ?? 0) || b.latest!.localeCompare(a.latest!) || (a.key < b.key ? -1 : 1);
 };
 export interface HomeIn {
-  /** News of the last HOME_DAYS, without the lead's own company. */
+  /** News of the last HOME_DAYS, without a company that Home speaks for already: the lead's own, and one whose reply waits in Follow up. */
   rows: LookingRow[];
-  /** There was one, and it was the lead's own. */
+  /** There was one, and Home speaks for it already. */
   only: boolean;
   studies: string[];
   proofOn: boolean;
@@ -104,7 +110,9 @@ export async function homeOf(me: Member, f: VisitorFacts, v: LookingView, origin
   const from = dayOf(nowMs, HOME_DAYS - 1);
   const news = v.mine.filter((r) => !r.client && r.latest! >= from && !(r.id && not.has(r.id)));
   const lead = openLead(s, me.id);
-  const its = new Set(f.mine.flatMap((r) => (lead?.company && (r.company.companyId === lead.company.id && r.company.companyId || r.company.website === lead.company.website) ? [r.ref] : [])));
+  // "Dana replied" is a row in Follow up with the same button (lib/dayList.ts followOf): the card says its next line, never that company again.
+  const wrote = new Set((s.pipeline?.[me.id]?.entries ?? []).filter((e) => waitsOnMember(e, e.lastOut) && !lateHidden(e)).map((e) => e.companyId));
+  const its = new Set(f.mine.flatMap((r) => ((r.company.companyId && wrote.has(r.company.companyId)) || (lead?.company && (r.company.companyId === lead.company.id && r.company.companyId || r.company.website === lead.company.website)) ? [r.ref] : [])));
   const rows = news.filter((r) => !its.has(r.key)).map((r) => ({ ...r, days: r.days!.filter((d) => d.day >= from) }));
   const counted = (
     await (await visitorsPool()).query<{ day: string; place: "site" | "profile" | "proof"; n: number; named: number; first: string }>(
@@ -127,7 +135,7 @@ export async function homeOf(me: Member, f: VisitorFacts, v: LookingView, origin
       ready,
       visits: { site: sum("site"), profile: sum("profile"), proof: sum("proof") },
       link: proofOn && book?.slug ? `${origin}/proof/${book.slug}` : null,
-      name: me.name, zone: zoneOf(s, me.id), away: awayOf(s.profiles[me.id], nowMs),
+      name: me.name, zone: zoneOf(s, me.id), away: { ...awayOf(s.profiles[me.id], nowMs), ...namesAway(s, me.id) },
   };
   const card = newsOf(x, nowMs);
   if (card?.is === "company" && card.row.id && !card.row.locked && !card.row.shut) {

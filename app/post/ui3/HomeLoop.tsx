@@ -199,7 +199,7 @@ function FirstTarget({ day, t }: { day: HomeDay; t: DayTarget }) {
       <Requests />
       {slack && !slack.done ? (
         <div className="dl-row1 quiet" data-first-slack>
-          <span>Get daily picks in Slack</span>
+          <span>Get company alerts in Slack</span>
           <button type="button" className="m-btn m-btn-secondary" onClick={() => c.start.runJourney("slack")}>
             Connect Slack
           </button>

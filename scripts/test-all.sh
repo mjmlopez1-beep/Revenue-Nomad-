@@ -185,6 +185,8 @@ RN_MCP_TEST=1 RN_MCP_OPENAI_UNLOCK=1 RN_OPENAI_APPS_CHALLENGE=qa-openai-challeng
 run prices npx tsx scripts/test-prices.mts
 # An email or phone costs 3 and earns 3 (Dec 23, 2026): the charge, the refusals, undo, the cap, and that no file types the number again.
 run contact-price npx tsx scripts/test-contact-price.mts
+# A day written with no year (lib/nearDay.ts) is the one nearest to today, and a written year wins: drafted agreements, a pasted call's date, the 48 hours after a call and the end of a signed engagement. In process.
+run near-day npx tsx scripts/test-near-day.mts
 # Undo takes back the one unlock it was tapped on (scripts/test-undo-unlock.mts, the credits review of Dec 25, 2026): 40 members a kind with two unlocks in one millisecond (two paid emails, a paid and a free one, Open all and a single email, a company and an email there or elsewhere, the trial's opens), each undone by its own id: its own credits back, what it paid for locked, companies the trial opened in the same tap still open and counted, the other one open and paid; a page from before undo ids (it sends the time), Undo beside a refused request, too late, another member's id. In process on a clock that stands still, then over HTTP on a server of its own, with a restart in between and the ledger read from the disk.
 run undo-unlock env UNDO_PORT="$PORT" npx tsx scripts/test-undo-unlock.mts
 # The messaging audit (2026-12-06): the trial cap never quotes a refused charge, one plan-aware price, one journey,
@@ -694,6 +696,9 @@ run pulse-case env PULSE_CASE_PORT="$PORT" npx tsx scripts/test-pulse-case.mts
 run pulse-wins env PULSE_WINS_PORT="$PORT" npx tsx scripts/test-pulse-wins.mts
 # The new Evidence Bank, part 3 (RN_PULSE): one client's week from the calls with them, after a clear yes, and the email to the client by the member's tap alone; Granola, the reader and the mail are local servers with made-up calls; served at 390 and 1280.
 run pulse-week env PULSE_WEEK_PORT="$PORT" npx tsx scripts/test-pulse-week.mts
+# Starting and stopping a test's own server (scripts/test-test-server.mts, scripts/testServer.mjs): one that never starts fails at once
+# with its last lines, one that died is stopped at once, and one that won't go is ended. No build needed.
+run test-server env TEST_SERVER_PORT="$PORT" npx tsx scripts/test-test-server.mts
 # The two-page case studies (RN_CASES, off; owner 2026-12-28): the 7 questions, what is missing asked and nothing made up, the client hidden until the member's yes and hidden again in links and proposals, Free makes one, what Claude or ChatGPT saves checked, the PDF, the buyer's page; served at 390 and 1440.
 run cases env CASES_PORT="$PORT" npx tsx scripts/test-cases.mts
 # The public pages (RN_CASE_PAGES, RN_PROOF_LEADS, RN_PROOF_DOMAINS, all off; owner 2026-12-29): nothing public before Publish and nothing after Take it down, a hidden client nowhere, the Proof page, reports and take-downs, the Talk form and its deal, their own address; served at 390 and 1440.
@@ -1081,6 +1086,8 @@ run find-out npx tsx scripts/test-find-out.mts
 # The shared fixes of the screen-by-screen audit (scripts/test-shared-bar.mts): every member email in the Merlin brand; a signing link that doesn't work says what to do, with a button; a wrong sign-in or signing step is an expected answer, never a failed request; a missing logo answers an image with a 1 by 1 picture; toasts off open panels' controls; Coming soon's breadcrumb and sidebar; Account, Workflows, Hiring now, Find, Crystal Ball and Companies fixes. In process.
 run shared-bar npx tsx scripts/test-shared-bar.mts
 # The security findings of the owner's QA audit of 2026-12-10 (scripts/test-sec.mts): what /api/table and 34 other reads carry for nobody, Free, the trial and Pro (no admin block, no sign-in token, nothing that names a locked company or a person there); every admin read, request and action refused for a member (403) and for nobody; the Content-Security-Policy, Permissions-Policy and opener headers on every answer and no policy violation on any page in Chromium; the sign-in cookie and the two flags a script may read; emailed links once and for 15 minutes; Sign out in both menus; the permanent link only after a confirm. A server of its own with a made-up seed, fake Stripe and a mail catcher.
+# The Referrer-Policy of every address, as a built server sends it, and what a real browser then sends (next.config.ts).
+run headers env HEADERS_PORT="$PORT" npx tsx scripts/test-headers.mts
 run sec env SEC_PORT="$PORT" npx tsx scripts/test-sec.mts
 # The copy and messaging fixes of the 2026-12-06 audit (scripts/test-copyfix.mts): one action set in one order on every company surface, Write your note in place on the pipeline, nothing sold that can't be bought (Close, proposal alerts, Contracts under More), one plan label per card, own Gmail only when connected, the price sentences. In process.
 run copyfix npx tsx scripts/test-copyfix.mts

@@ -1059,10 +1059,10 @@ function NotifSec({ integ, setInteg, say, onSlack }: { integ: IntegrationsView |
   const radarEmail = me.radarEmail ?? "daily";
   const counts = (["email", "slack", "bell"] as ChanKey[]).map((k) => rows.filter((r) => r.chips.some((x) => x.key === k && x.on)).length);
   return (
-    <div className="st-body">
+    <div className="st-body st-notif">
       <div className="st-col">
         <Chips
-          label="Crystal Ball email"
+          label="Company alerts by email"
           hint={me.cadence ? CAP_WORDS.replace(/\.$/, "") : "Never on a day with nothing new"}
           options={RADAR_FREQ.map((f) => [f.key, f.label] as const)}
           on={(v) => radarEmail === v}

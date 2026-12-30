@@ -4,9 +4,9 @@
  * Step 4 of 11, Connect Slack (owner, Dec 21, 2026: "add connect Slack as a part of the onboarding steps to ensure they
  * start getting daily company recommendation alerts ... Think RB2B. Should be an early step"; mockups S1 and S2).
  *
- *   S1  "Get your daily picks in Slack": what they get on their plan, the real Slack logo, one lime Connect Slack (the
+ *   S1  "Know when a company may need you": where Merlin posts, the real Slack logo, one lime Connect Slack (the
  *       existing Add to Slack, lib/notify/slackApp.ts, started with ?from=setup so Slack sends them back here), and the
- *       quiet "Not on Slack? Get them by email", which turns on the daily email (journeyMark slackEmail) and counts as done.
+ *       quiet "Not on Slack? Get alerts by email", which turns on the daily email (journeyMark slackEmail) and counts as done.
  *   S2  "Slack is connected": the welcome with today's top pick is already in their Slack (lib/notify/welcome.ts), and
  *       See your picks opens Home.
  *
@@ -23,15 +23,8 @@ import type { Me } from "@/lib/tableTypes";
 
 /** Where Connect Slack goes: Add to Slack, from set-up. */
 export const SLACK_START = "/api/integrations/slack/start?from=setup";
-/** S1's line, by plan (owner: Free's daily picks are one move, not three). */
-export const SLACK_LINE_PAID = "Three companies that fit you, every morning.";
-export const SLACK_LINE_FREE = "Your top company that fits you, every morning.";
-
-/** Free after set-up: one daily pick. A trial that starts on Looks right, Pro and Ultra: three. No billing: three. */
-export function slackLine(plan: Me["plan"] | undefined): string {
-  const free = !!plan && plan.tier === "free" && !(plan.name === "free" && !plan.hadTrial);
-  return free ? SLACK_LINE_FREE : SLACK_LINE_PAID;
-}
+/** S1's line, on every plan: where Merlin posts, never by a count or a clock (lib/radar/index.ts). */
+export const SLACK_LINE = "Merlin posts it in your Slack.";
 
 interface IntegrationsBits {
   slackApp: boolean;
@@ -45,7 +38,7 @@ const before4 = new Set([1, 2, 3]);
 export function SlackStep({ me, act, back, headRef, onDone }: { me: Me; act: Act; back: string | null; headRef: RefObject<HTMLHeadingElement | null>; /** `to`: Me.arrive.more's place, instead of Home. */ onDone: (to?: string) => void }) {
   const [iv, setIv] = useState<IntegrationsBits | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [err, setErr] = useState<string | null>(back === "denied" || back === "failed" ? "Slack didn't connect. Try again, or get them by email." : null);
+  const [err, setErr] = useState<string | null>(back === "denied" || back === "failed" ? "Slack didn't connect. Try again, or get alerts by email." : null);
   useEffect(() => {
     let live = true;
     void fetch("/api/integrations", { cache: "no-store" })
@@ -80,7 +73,7 @@ export function SlackStep({ me, act, back, headRef, onDone }: { me: Me; act: Act
       .then((r) => r.json())
       .catch(() => null);
     setBusy(null);
-    if (!j?.view) return setErr(j?.error || "Slack didn't connect. Try again, or get them by email.");
+    if (!j?.view) return setErr(j?.error || "Slack didn't connect. Try again, or get alerts by email.");
     setIv({ slackApp: !!j.view.slackApp, slack: j.view.slack ?? null, slackWaiting: j.view.slackWaiting ?? null });
   };
 
@@ -88,18 +81,18 @@ export function SlackStep({ me, act, back, headRef, onDone }: { me: Me; act: Act
     return (
       <main className="as-ai as-step as-slack" data-slack={mailed ? "mailed" : "connected"}>
         <PathBar done={done4} next={5} />
-        <span className="m-eyebrow forest">Daily picks</span>
+        <span className="m-eyebrow forest">{mailed ? "Email" : "Slack"}</span>
         <h1 className="m-display as-h1 sm" tabIndex={-1} ref={headRef}>
-          {mailed ? "Your picks come by email" : "Slack is connected"}
+          {mailed ? "Company alerts come by email" : "Slack is connected"}
         </h1>
-        {mailed ? null : <p className="m-lede">{back === "connected" ? "Today's top pick is in your Slack now." : "Your daily picks post to your Slack."}</p>}
+        {back === "connected" && !mailed ? <p className="m-lede">Merlin just posted in your Slack.</p> : null}
         <section className="as-card as-slack-card">
           <span className="as-slack-ic ok" aria-hidden>
             <Ic n="check" />
           </span>
           <span className="as-slack-t">
-            <b>{mailed ? "Your daily email is on" : <>Posting to {iv?.slack?.channel ?? "your Slack"}</>}</b>
-            <span>Every morning, with today&apos;s picks.</span>
+            <b>{mailed ? "Your email is on" : <>Posting to {iv?.slack?.channel ?? "your Slack"}</>}</b>
+            <span>{mailed ? "Merlin emails you when a company may need you." : "Merlin posts when a company may need you."}</span>
           </span>
         </section>
         <button type="button" className="m-btn m-btn-primary as-wide" onClick={main.go}>
@@ -117,18 +110,18 @@ export function SlackStep({ me, act, back, headRef, onDone }: { me: Me; act: Act
   return (
     <main className="as-ai as-step as-slack" data-slack={waiting ? "confirm" : "connect"}>
       <PathBar done={before4} next={4} step={4} />
-      <span className="m-eyebrow forest">Daily picks</span>
+      <span className="m-eyebrow forest">Slack</span>
       <h1 className="m-display as-h1 sm" tabIndex={-1} ref={headRef}>
-        Get your daily picks in Slack
+        Know when a company may need you
       </h1>
-      <p className="m-lede">{slackLine(me.plan)}</p>
+      <p className="m-lede">{SLACK_LINE}</p>
       <section className="as-card as-slack-card">
         <span className="as-slack-ic" aria-hidden>
           <BrandLogo brand="slack" size={30} named />
         </span>
         <span className="as-slack-t">
           <b>{waiting ? `Post to ${iv?.slackWaiting?.channel ?? "that channel"}?` : "Merlin in your Slack"}</b>
-          <span>{waiting ? "Everyone in that channel sees your picks." : "Only you see it."}</span>
+          <span>{waiting ? "Everyone in that channel sees your alerts." : "Only you see it."}</span>
         </span>
         {waiting ? (
           <button type="button" className="m-btn m-btn-primary as-wide" onClick={() => void yesChannel()} disabled={!!busy} aria-busy={!!busy}>
@@ -148,11 +141,11 @@ export function SlackStep({ me, act, back, headRef, onDone }: { me: Me; act: Act
       {/* Slack isn't set up for Merlin on this server: the email is the way, and the one lime. */}
       {iv && !iv.slackApp && !waiting ? (
         <button type="button" className="m-btn m-btn-primary as-wide" onClick={() => void byEmail()} disabled={!!busy} aria-busy={!!busy} data-slack-email>
-          {busy ?? "Get them by email"}
+          {busy ?? "Get alerts by email"}
         </button>
       ) : (
         <button type="button" className="as-link as-slack-email" onClick={() => void byEmail()} disabled={!!busy} data-slack-email>
-          {waiting ? "Not that channel? Get them by email" : "Not on Slack? Get them by email"}
+          {waiting ? "Not that channel? Get alerts by email" : "Not on Slack? Get alerts by email"}
         </button>
       )}
     </main>
