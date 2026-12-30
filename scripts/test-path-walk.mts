@@ -89,22 +89,25 @@ const BASE = `http://localhost:${PORT}`;
     // Set-up just done, and nothing else: no Slack, no network, no invite, no company opened, no deal.
     s.profiles[id] = { function: "Sales", title: "Fractional VP Sales", onboarded: true, icp: ICP };
     for (const k of ["pipeline", "paths", "network", "seen"]) delete s[k][id];
+    // Free: Pro ran out. A trial that ends into Free has its own card in the path's place (scripts/test-aftertrial.mts).
     s.billing.members[id] =
-      plan === "Pro" ? { ...pro } : plan === "trial" ? { trialStartedAt: iso(now - 36e5), trialEndsAt: iso(now + 14 * DAY), notices: { trialStartedSeen: iso(now) } } : { trialStartedAt: iso(now - 40 * DAY), trialEndsAt: iso(now - 26 * DAY), notices: { trialEndedSeen: iso(now) } };
+      plan === "Pro" ? { ...pro } : plan === "trial" ? { trialStartedAt: iso(now - 36e5), trialEndsAt: iso(now + 14 * DAY), notices: { trialStartedSeen: iso(now) } } : { trialStartedAt: iso(now - 90 * DAY), trialEndsAt: iso(now - 76 * DAY), paidSince: iso(now - 76 * DAY), proUntil: iso(now - 10 * DAY), notices: { trialEndedSeen: iso(now) } };
   }
   // Who decides at these three has an email on Merlin, one a contact credit opens.
   for (const c of seed.contacts) if (["p_tom", "p_ivo", "p_ana"].includes(c.id)) c.fields.email = `${c.fields.name.split(" ")[0].toLowerCase()}@made-up.example`;
   writeFileSync(SF, JSON.stringify(seed));
   writeFileSync(F, JSON.stringify(s));
 }
-const CSV = [
+// Each walk knows fractionals of its own: someone another member invited is not offered again. example.com: an address under .example is taken for a test account and left out of the invites.
+const csvOf = (k: string) =>
+  [
   "First Name,Last Name,URL,Email Address,Company,Position,Connected On",
   "Tom,Marshmade,https://www.linkedin.com/in/tom-mm,,Northwind Labs,CEO,04 Mar 2023",
   "Priya,Raman,https://www.linkedin.com/in/priya-mm,,Northwind Labs,Account Manager,04 Mar 2023",
   "Noor,Salem,https://www.linkedin.com/in/noor-mm,,Fernhill Data,Product Manager,02 Feb 2021",
   "Lena,Ortiz,https://www.linkedin.com/in/lena-mm,,Juniper Grid,Chief Revenue Officer,11 Jun 2022",
-  "Ada,Pikemade,https://www.linkedin.com/in/ada-mm,ada@made-up.example,Pike Advisory,Fractional CMO,11 Jun 2022",
-  "Ben,Rowemade,https://www.linkedin.com/in/ben-mm,ben@made-up.example,Rowe Partners,Fractional CFO,11 Jun 2022",
+  `Ada,Pikemade,https://www.linkedin.com/in/ada-${k},ada.${k}@example.com,Pike Advisory,Fractional CMO,11 Jun 2022`,
+  `Ben,Rowemade,https://www.linkedin.com/in/ben-${k},ben.${k}@example.com,Rowe Partners,Fractional CFO,11 Jun 2022`,
 ].join("\n");
 
 // The invites go to a mail box on this machine, never out of it.
@@ -158,7 +161,6 @@ const windows = (p: any): Promise<string[]> => p.evaluate(() => [...document.que
 
 async function walk({ who, plan, w }: (typeof WALKS)[number]) {
   const at = `${plan} ${w}`;
-  console.log(`\n${at}`);
   const ctx = await browser.newContext({ viewport: { width: w, height: w < 800 ? 844 : 900 }, timezoneId: "UTC", deviceScaleFactor: 2, reducedMotion: "reduce", ...(w < 500 ? { hasTouch: true, isMobile: true } : {}) });
   await ctx.addCookies([{ name: "rn_table", value: TOK[who], url: BASE }]);
   // tsx names the functions it hands the page with a helper the page doesn't have.
@@ -179,6 +181,7 @@ async function walk({ who, plan, w }: (typeof WALKS)[number]) {
   const row = p.locator("[data-fold=path]");
   /** Home, opened fresh: "4/11" and the next step's button. */
   const home = async () => {
+    await p.waitForTimeout(400);
     await p.goto(`${BASE}/`, { waitUntil: "domcontentloaded", timeout: 60_000 });
     await p.locator("[data-day-head]").first().waitFor({ timeout: 40_000 });
     await p.waitForTimeout(900);
@@ -222,7 +225,7 @@ async function walk({ who, plan, w }: (typeof WALKS)[number]) {
 
     await step("network", /Next: connect your network/);
     await p.locator("[role=dialog]").getByRole("button", { name: /LinkedIn/ }).first().click();
-    await p.locator("[role=dialog] input[type=file]").first().setInputFiles({ name: "Connections.csv", mimeType: "text/csv", buffer: Buffer.from(CSV) });
+    await p.locator("[role=dialog] input[type=file]").first().setInputFiles({ name: "Connections.csv", mimeType: "text/csv", buffer: Buffer.from(csvOf(`${plan.toLowerCase()}${w}`)) });
     await p.locator(".cp-found").waitFor({ timeout: 60_000 });
     await p.waitForTimeout(1500);
     const found = await text(p, ".cp-found");
@@ -277,13 +280,15 @@ async function walk({ who, plan, w }: (typeof WALKS)[number]) {
       const d = p.locator("[role=dialog]").last();
       await d.locator("textarea").first().waitFor();
       await p.waitForTimeout(1200);
-      return { cls: ((await d.getAttribute("class")) ?? "").split(" ").filter((c: string) => /sheet/.test(c)).join(" "), body: await d.locator("textarea").first().inputValue(), said: (await d.innerText()).replace(/\s+/g, " "), unlock: await d.getByRole("button", { name: /Unlock .*email/ }).count() };
+      return { cls: ((await d.getAttribute("class")) ?? "").split(" ").filter((c: string) => /sheet/.test(c)).join(" "), body: await d.locator("textarea").evaluateAll((x: HTMLTextAreaElement[]) => x.map((e) => e.value).sort((a, b) => b.length - a.length)[0]), said: (await d.innerText()).replace(/\s+/g, " "), unlock: await d.getByRole("button", { name: /Unlock .*email/ }).count() };
     };
     await home();
     await p.locator("[data-target-go]").first().click();
     const fromHome = await noteAt();
     await shot("note-home");
+    // Closing a window steps the address back: that finishes before the next page is asked for.
     await p.keyboard.press("Escape");
+    await p.waitForTimeout(1000);
     await p.goto(`${BASE}/?p=warm`, { waitUntil: "domcontentloaded" });
     const go = p.locator(".w2-card", { hasText: "Northwind Labs" }).first().locator("> .m-btn");
     await go.waitFor();
@@ -293,15 +298,27 @@ async function walk({ who, plan, w }: (typeof WALKS)[number]) {
     check(`${at}: Home and Warm Paths open one note window with the same note`, fromHome.cls === fromWarm.cls && fromHome.body === fromWarm.body && fromHome.body.length > 40, [fromHome, fromWarm]);
     check(`${at}: Merlin has the email, so the note offers it and never says there is none`, [fromHome, fromWarm].every((x) => x.unlock === 1 && !/No email yet/.test(x.said)), [fromHome.said.slice(0, 400), fromWarm.said.slice(0, 400)]);
     await p.keyboard.press("Escape");
+    await p.waitForTimeout(1000);
 
-    // What is left: the email, and the note marked as sent.
-    await step("last-steps", /Next: /);
-    const left = await p.evaluate(async () => {
-      const r = await fetch("/api/table").then((x) => x.json());
-      return r.me?.started ?? null;
-    });
-    check(`${at}: opening the note did the draft step`, !!left?.drafted || !!left?.note, left);
+    // What is left: the email, and the note marked as sent. Opening the note did the draft step.
+    const h9 = await step("send", /Next: send the note to the decision maker/);
+    check(`${at}: opening the note did the draft step`, h9.done === first.done + 1, [first.count, h9.count]);
+    const sheet = p.locator("[role=dialog]").last();
+    await sheet.getByRole("button", { name: /Unlock .*email/ }).click();
+    const unlocked = await p.waitForFunction(() => /made-up\.example/.test([...document.querySelectorAll<HTMLElement>("[role=dialog]")].map((e) => e.innerText + [...e.querySelectorAll("input")].map((i) => i.value).join(" ")).join(" ")), null, { timeout: 20_000 }).then(() => true, () => false);
+    const typed = await sheet.locator("textarea").evaluateAll((x: HTMLTextAreaElement[]) => x.map((e) => e.value).sort((a, b) => b.length - a.length)[0] ?? "").catch(() => "");
+    check(`${at}: Unlock email puts the address in the note, and the note stays`, unlocked && typed === fromHome.body, [unlocked, typed.slice(0, 80), (await windows(p)).map((x) => x.slice(0, 300))]);
+    await shot("unlocked");
+    const h10 = await step("sent", /Next: send the note to the decision maker/);
+    check(`${at}: one step is left, and the path is still on Home`, h10.done === 10, h10.count);
+    await p.locator("[role=dialog]").last().getByRole("button", { name: "Mark as sent" }).click();
+    await p.waitForTimeout(2500);
+    const end = await home();
+    check(`${at}: the last step is done, and only then the path leaves Home`, end.count === "", [end.count, end.says]);
+    await shot("home-done");
 
+    await p.keyboard.press("Escape");
+    await p.waitForTimeout(1000);
     await p.goto(`${BASE}/?p=pipeline`, { waitUntil: "domcontentloaded" });
     await p.locator("main h1").first().waitFor();
     await p.waitForTimeout(3000);
@@ -316,7 +333,11 @@ async function walk({ who, plan, w }: (typeof WALKS)[number]) {
 }
 
 try {
-  for (const x of WALKS) if (!only || only.includes(`${x.plan}-${x.w}`)) await walk(x);
+  // Each plan's two widths one after the other, the three plans side by side: every walk has a member of its own.
+  const lanes = ["trial", "Pro", "Free"].map((plan) => WALKS.filter((x) => x.plan === plan && (!only || only.includes(`${x.plan}-${x.w}`))));
+  await Promise.all(lanes.map(async (lane) => {
+    for (const x of lane) await walk(x);
+  }));
   check("no page broke and no answer failed on the way", !errors.length, errors.slice(0, 6));
 } finally {
   await browser.close();

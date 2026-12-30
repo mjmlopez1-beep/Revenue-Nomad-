@@ -114,7 +114,7 @@ async function firstScreen(p: Page, name: string, w: number) {
 }
 async function look(p: Page, name: string, w: number) {
   const o = await p.evaluate(() => {
-    const sheet = document.querySelector(".w2-sheet");
+    const sheet = [...document.querySelectorAll("[role=dialog]")].pop();
     const root = sheet ?? document.querySelector("[data-w2-view]")!;
     const all = (q: string) => [...root.querySelectorAll<HTMLElement>(q)].filter((e) => e.offsetParent);
     return {
@@ -129,7 +129,7 @@ async function look(p: Page, name: string, w: number) {
   if (!SHOTS || (ONLY.length && !ONLY.includes(name))) return;
   // The phone's tab bar and the toasts stay out of a picture longer than the screen.
   const bars = await p.addStyleTag({ content: "nav.m-tabbar, .m-tabbar, .m-toast { display: none !important; } .ui3 header { position: static !important; }" });
-  await p.screenshot({ path: path.join(SHOTS, `${name}-${w}.png`), fullPage: !(await p.locator(".w2-sheet").count()) });
+  await p.screenshot({ path: path.join(SHOTS, `${name}-${w}.png`), fullPage: !(await p.locator("[role=dialog]").count()) });
   await bars.evaluate((e) => (e as Element).remove());
 }
 const sizes = (process.env.WIDTHS ?? "390,1280").split(",").map(Number);
@@ -151,7 +151,8 @@ const finder = (p: Page) => ({
     await ready(p);
   },
 });
-const sheet = (p: Page) => p.locator(".w2-sheet");
+/** The window over the page: this page's own sheet (a message on Merlin, a hello, an invite), or the one note window every page opens. */
+const sheet = (p: Page) => p.locator("[role=dialog]").last();
 
 try {
   const main = await serve(0, { RN_WARM2: "1" }, (s) => {
@@ -284,10 +285,9 @@ try {
         await p.locator("[data-w2-view=person] .w2-wide").first().click();
         await sheet(p).waitFor();
         const t = await sheet(p).innerText();
-        check("RN_SEND off: open Gmail or copy, and no button to send from Merlin", /Open in Gmail/.test(t) && /Copy message/.test(t) && (await p.locator("[data-w2-send=gmail]").count()) === 0, t);
+        check("RN_SEND off: open Gmail or copy, and no button to send from Merlin", /Open in Gmail/.test(t) && /Copy note/.test(t) && !/Send email|Approve/.test(t), t);
         await look(p, "note-own-mail", w);
-        await p.locator("[data-w2-send=mailto]").evaluate((e) => e.removeAttribute("href"));
-        await p.locator("[data-w2-send=mailto]").click();
+        await sheet(p).getByRole("button", { name: "Copy note" }).click();
         await p.locator("[data-sent-yes]").waitFor();
         await look(p, "note-did-it-go", w);
         await p.locator("[data-sent-notyet]").click();
@@ -324,8 +324,9 @@ try {
         const go = p.locator(".w2-ppl li > .m-btn", { hasText: "Uma" });
         const said = await go.innerText();
         await go.click();
-        const head = await sheet(p).locator("h2").first().innerText();
-        check("someone not on Merlin who decides: a note from the member's own email, never Message or Connect", /^(Write to|Email) Uma$/.test(said) && head === "Write to Uma." && !(await sheet(p).locator("[data-w2-send=merlin]").count()), [said, head]);
+        await sheet(p).locator("textarea").first().waitFor();
+        const head = await sheet(p).innerText();
+        check("someone not on Merlin who decides: a note from the member's own email, never Message or Connect", /^(Write to|Email) Uma$/.test(said) && head.startsWith("A note to Uma") && !(await sheet(p).locator("[data-w2-send=merlin]").count()), [said, head.slice(0, 300)]);
         await p.keyboard.press("Escape");
       }
       await home();

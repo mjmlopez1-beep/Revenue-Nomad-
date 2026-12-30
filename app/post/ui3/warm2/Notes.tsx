@@ -112,7 +112,8 @@ export function JobSheet({ job, onClose, onOther }: { job: Job; onClose: () => v
   const follow = job.kind === "follow";
   // The company's ways in no longer list that route: the note opens here, to the person the tap named, never to another.
   const [lost, setLost] = useState(false);
-  const shared = follow || (!lost && aboutCo(job) && !!way!.route && !onMerlinJob(job));
+  // Never in touch and not who decides: greeted first, asked for nothing (this page's own hello). The shared window asks for an introduction.
+  const shared = follow || (!lost && aboutCo(job) && !!way!.route && !way!.hello && !onMerlinJob(job));
   const asked = follow ? null : openAsk(job);
   const writes = shared && !follow && (!asked || anyway);
   // Day 1's draft step is done the moment the note is open, wherever it opens.
