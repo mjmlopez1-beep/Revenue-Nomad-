@@ -3,7 +3,8 @@
 /** What the guided first session is drawn with: its night sky, the credit, the member's map, Slack's message, the pipeline. No words of its own beyond labels. */
 import type { CSSProperties, ReactNode } from "react";
 import { Avatar } from "@/app/ui/Avatar";
-import { CompanyLogo, companyInitials, coTint } from "../../ui/shared";
+import { CompanyLogo } from "../../ui/shared";
+import { tileColor } from "../ui3/work/tileColor";
 import type { SessionCo } from "@/lib/sessionTypes";
 import type { Me } from "@/lib/tableTypes";
 
@@ -70,14 +71,17 @@ export function Night({ party = false, low = false }: { party?: boolean; /** The
 /** A company's own logo, or a lock where the member can't see which one it is. */
 export function Logo({ co, s = 48 }: { co: Pick<SessionCo, "id" | "name">; s?: number }) {
   const n = co.name;
+  // The company's own color, as on Home and in the pipeline (CoTile).
+  const tint = n ? { background: tileColor(n, s), color: "#fff" } : undefined;
+  const letter = (n?.match(/[\p{L}\p{N}]/u)?.[0] ?? "?").toUpperCase();
   return (
     <span
-      className={`m-logo gsn-logo${n ? "" : " locked"}`}
-      data-initials={n ? companyInitials(n).slice(0, 2) : undefined}
-      style={{ "--s": `${s}px`, "--fs": s > 44 ? "var(--m-fs-16)" : "var(--m-fs-14)", ...(n ? { "--mt-bg": coTint(n).background, "--mt-fg": coTint(n).color } : {}) } as CSSProperties}
+      className={`gsn-logo${n ? "" : " locked"}`}
+      data-initials={n ? letter : undefined}
+      style={{ "--s": `${s}px`, "--fs": s > 44 ? "var(--m-fs-16)" : "var(--m-fs-14)", ...(tint ? { "--mt-bg": tint.background, "--mt-fg": tint.color } : {}) } as CSSProperties}
       aria-hidden="true"
     >
-      <CompanyLogo name={n ?? "Locked company"} domain={null} hidden={!n} seed={co.id} />
+      <CompanyLogo name={n ?? "Locked company"} domain={null} hidden={!n} seed={co.id} letters={1} tint={tint} />
     </span>
   );
 }
@@ -98,8 +102,12 @@ export function CoMap({ me, nodes, how }: { me: Pick<Me, "name" | "id" | "pictur
   return (
     <div className={`gsn-map ${how}`} aria-hidden="true">
       <svg viewBox="0 0 500 520">
-        <circle cx="250" cy="250" r="190" fill="#fff" opacity=".22" />
-        <circle cx="250" cy="250" r="118" fill="#fff" opacity=".28" />
+        {won ? null : (
+          <>
+            <circle cx="250" cy="250" r="190" fill="#fff" opacity=".22" />
+            <circle cx="250" cy="250" r="118" fill="#fff" opacity=".28" />
+          </>
+        )}
         {at.map((n) => (
           <path key={n.co.id} d={`M250 250 ${n.x} ${n.y}`} stroke={n.who ? (how === "knows" ? "#c9f24d" : "#f2b63a") : "#fff"} strokeWidth={n.who ? 9 : 4} strokeDasharray={n.who && how === "knows" ? undefined : "3 14"} strokeLinecap="round" />
         ))}

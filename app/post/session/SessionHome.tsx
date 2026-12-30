@@ -11,13 +11,14 @@ import type { SessionMe, Stop } from "@/lib/session";
 import type { SessionView } from "@/lib/sessionTypes";
 import { PageShell } from "../ui3/frames";
 import { useApp } from "../shell/pages";
+import { setCompanyIntent } from "../ui3/companyIntent";
 import { askLookSetup, setCrystalView } from "../ui3/crystalView";
 import { Example } from "../ui3/look2/HomeCard";
 import { useHomeNews } from "../ui3/look2/homeNew";
 import { Arrow, Logo, Split, coWords } from "./art";
 import { Later, askOf } from "./Asks";
 import { StopLine } from "./Line";
-import { openSession, useSessionView, writeTo } from "./store";
+import { openSession, useSessionView } from "./store";
 import { sessionHome } from "./when";
 
 const TINT = ["#d9ecc0", "#f7c9a4", "#bfe0e4", "#f8d27c", "#e6d3e8"];
@@ -42,6 +43,7 @@ export function NextAsk({ s, v }: { s: SessionMe; v: SessionView }) {
   );
 }
 function NoteAsk({ v, later }: { v: SessionView; later: () => void }) {
+  const c = useApp();
   const l = v.lead;
   if (!l?.name || !l.note) return null;
   return (
@@ -51,7 +53,7 @@ function NoteAsk({ v, later }: { v: SessionView; later: () => void }) {
         <>
           <h2 className="gsn-h">Next, use your first note.</h2>
           <p className="gsn-p">{l.head}</p>
-          <button type="button" className="m-btn m-btn-primary gsn-b" onClick={() => writeTo(l.id)}>
+          <button type="button" className="m-btn m-btn-primary gsn-b" onClick={() => (setCompanyIntent(l.id, "draft"), c.openCompany(l.id))}>
             Read my note
             <Arrow />
           </button>

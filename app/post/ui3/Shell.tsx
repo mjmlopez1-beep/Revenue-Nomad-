@@ -367,7 +367,7 @@ export function Ui3Nav({
           );
         })}
       </nav>
-      {me.session && !rail && !groups.main.some((it) => it.key === "home" && it.current) ? <TrailCard me={me.session} /> : null}
+      {me.session && !rail && !groups.main.some((it) => it.key === "today" && it.current) ? <TrailCard me={me.session} /> : null}
       <div className="m-nav-foot m-account">
         <button type="button" className="m-user" ref={accountRef} onClick={onAccount} aria-haspopup="menu" aria-label={`Your account: ${me.name || "you"}${sub ? ` ${sub}` : ""}`}>
           <Avatar className="m-av" name={me.name || "You"} id={me.id} pic={me.picture} px={38} label="" />

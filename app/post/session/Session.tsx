@@ -265,7 +265,7 @@ function Looking({ v, me, foot }: { v: SessionView; me: Me; foot: ReactNode }) {
               </li>
             ))}
           </ul>
-          <p className="gsn-p">This takes a minute or two.</p>
+          <p className="gsn-p">Google takes a minute or two.</p>
           {foot}
         </>
       }

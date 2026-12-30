@@ -13,7 +13,7 @@
 .gsn-line { display: flex; justify-content: center; width: 100%; margin: 0; padding: 0; list-style: none; }
 .gsn-line li { position: relative; flex: 0 1 132px; display: grid; justify-items: center; gap: 8px; color: #4b5a54; }
 .gsn-line li:not(:first-child)::before { content: ""; position: absolute; top: 16px; right: calc(50% + 21px); width: calc(100% - 42px); height: 4px; border-radius: 4px; background: #dfe3da; }
-.gsn-line li:is(.did, .now, .busy)::before { background: #7fae2a; }
+.gsn-line li:is(.did, .now, .busy) + li:is(.did, .now, .busy, .wait)::before { background: #7fae2a; }
 .gsn-line i { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: #fff; box-shadow: inset 0 0 0 2px #cfd6cd; font: 700 var(--m-fs-14)/1 var(--m-f-text); }
 .gsn-line b { font: 600 var(--m-fs-14)/1.1 var(--m-f-text); text-align: center; }
 .gsn-line .did i { background: #c9f24d; box-shadow: none; color: #0b1d18; }
@@ -67,7 +67,9 @@
 .gsn-nd.lit .gsn-logo { box-shadow: 0 0 0 5px #c9f24d, 0 0 34px 6px rgb(201 242 77 / 60%); }
 .past .gsn-nd.lit .gsn-logo { box-shadow: 0 0 0 5px #f2b63a, 0 0 34px 6px rgb(242 182 58 / 50%); }
 .gsn-nd b { max-width: 150px; overflow: hidden; padding: 6px 10px; border-radius: 99px; background: #fff; color: #0b1d18; font: 700 var(--m-fs-14)/1.15 var(--m-f-text); text-overflow: ellipsis; white-space: nowrap; }
-.gsn-nd.dim .gsn-logo { opacity: .7; }
+.gsn-nd.dim .gsn-logo { box-shadow: none; filter: saturate(.35) brightness(.86); }
+.gsn-logo .logo-locked { display: grid; place-items: center; width: 100%; height: 100%; border-radius: inherit; background: #eceeec; color: #3d4c46; }
+.gsn-logo .logo-locked svg { width: 20px; height: 20px; }
 .gsn-mid, .gsn-you { z-index: 1; }
 .gsn-face { box-shadow: 0 0 0 3px #fff; }
 .gsn-ask { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: #fff; color: #1d6a7a; font: 800 var(--m-fs-16)/1 var(--m-f-text); }
@@ -115,6 +117,7 @@
 .gsn-rows { display: grid; gap: 10px; width: 100%; }
 .gsn-rows li { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; align-items: center; gap: 15px; padding: 14px 16px; border-radius: 18px; background: #fffdf7; color: #0b1d18; }
 .gsn-rows small, .gsn-rows li > div > span { display: block; font: 500 var(--m-fs-14)/1.3 var(--m-f-text); color: #3d4c46; }
+.gsn-rows li > div > span { text-wrap: balance; }
 .gsn-rows b { display: block; font: 700 var(--m-fs-20)/1.25 var(--m-f-text); overflow-wrap: anywhere; }
 .gsn-write { min-width: 76px; min-height: 48px; padding: 0 18px; border: 0; border-radius: 13px; background: #0b1d18; color: #fff; font: 700 var(--m-fs-16)/1 var(--m-f-text); cursor: pointer; }
 .gsn-pipe { display: grid; grid-template-columns: 1.9fr repeat(5, minmax(0, 1fr)); gap: 12px; }
@@ -148,7 +151,7 @@
 .gsn-wait .gsn-spin { width: 40px; height: 40px; }
 
 /* Home */
-.ui3 .gsn-home { display: grid; align-content: start; gap: 24px; }
+.ui3 .gsn-home { display: grid; align-content: start; gap: 24px; padding-top: 12px; }
 .ui3 .gsn-home .gsn-hh { margin: 0; color: var(--m-ink); font: 800 var(--m-fs-28)/1.15 var(--m-f-display); letter-spacing: -.02em; }
 .gsn-next { display: grid; gap: 22px; }
 .gsn-hold { min-height: 440px; border-radius: 32px; background: #f3efe2; }
@@ -197,7 +200,9 @@
   .gsn-foot :is(.gsn-b, .gsn-pill) { width: 100%; justify-content: center; }
   .gsn-foot > .gsn-link { align-self: center; }
   .gsn-nd .gsn-logo { transform: scale(.8); margin: -6px; }
-  .gsn-nd b { max-width: 116px; padding: 5px 8px; font-size: var(--m-fs-12); }
+  .gsn-nd b { max-width: 92px; padding: 4px 8px; border-radius: 12px; font-size: var(--m-fs-12); text-align: center; white-space: normal; }
+  .gsn-mail + .gsn-map { display: none; }
+  .gsn-home .gsn-hh { padding-top: 14px; }
   .gsn-you .gsn-face { transform: scale(.8); }
   .gsn-mid .gsn-face, .gsn-ask { transform: scale(.82); }
   .gsn-slk { grid-template-columns: 34px minmax(0, 1fr); }
@@ -223,7 +228,7 @@
   .gsn-trailbar i.done { background: #7fae2a; }
   .gsn-trailbar i.now { background: #0b1d18; }
   .gsn-trailbar b { grid-row: 2; font: 700 var(--m-fs-16)/1.2 var(--m-f-text); }
-  .gsn-trailbar .m-btn { grid-column: 2; grid-row: 1 / 3; min-height: 44px; }
+  .gsn-trailbar .m-btn { grid-column: 2; grid-row: 1 / 3; min-height: 44px; border: 0; }
 }
 @media (max-width: 480px) {
   .gsn-rows li { gap: 12px; padding: 12px; }

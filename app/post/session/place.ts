@@ -17,14 +17,15 @@ const sub = (f: () => void) => {
 };
 /** The screen the address names, or null: the app. */
 export const useSessionScreen = (): SessionScreen | null => useSyncExternalStore(sub, read, () => null);
-const go = (url: string, replace: boolean) => {
-  window.history[replace ? "replaceState" : "pushState"]({ tpd: 0 }, "", url);
+/** `depth`: how the app counts its entries (TradingPost entryDepth): 1 for a page or a company, so one Back is back here. */
+const go = (url: string, replace: boolean, depth = 0) => {
+  window.history[replace ? "replaceState" : "pushState"]({ tpd: depth }, "", url);
   window.dispatchEvent(new Event(EVENT));
   window.scrollTo(0, 0);
 };
 export const openSession = (s: SessionScreen, replace = false) => go(`/?${SESSION_PARAM}=${s}`, replace);
 /** Out of it, to a place in the app ("/" is Home). */
-export const leaveSession = (to = "/") => go(to, false);
+export const leaveSession = (to = "/") => go(to, false, to === "/" ? 0 : 1);
 /** What a stop opens. The note is used on Home, where it is. */
 export const openStop = (k: Stop | null) => (k === "note" || k === "company" ? leaveSession() : openSession(k ?? "all"));
 /** Google's or Slack's answer in the address, once. */

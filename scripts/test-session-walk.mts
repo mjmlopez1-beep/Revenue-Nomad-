@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import pg from "pg";
 import type { Page } from "playwright";
-import { TOK, WORLD_UNSET, worldEnv, type Who } from "./homeLoopWorld.mts";
+import { ID, TOK, WORLD_UNSET, worldEnv, type Who } from "./homeLoopWorld.mts";
 import { CLIENT, CSV, FIVE, editState, fakes, writeSession } from "./sessionWorld.mts";
 import { findPlaywright } from "./perf-pages.mts";
 
@@ -137,7 +137,7 @@ for (const w of WIDTHS) {
       check("the session starts as set-up ends, the company behind them", me.session?.stops.map((t: { k: string; s: string }) => `${t.k}:${t.s}`).join() === "company:done,note:open,people:open,alerts:open,invite:open" && me.session.next === "note", me.session);
       const { ctx, page, errors } = await open("NEW");
       await page.locator("[data-first-home=on]").waitFor();
-      check("one ask at a time: no Slack card, no strip of steps", (await page.locator("[data-first-slack]").count()) === 0 && (await page.locator("[data-journey-strip],.jn-strip").count()) === 0);
+      check("one ask at a time: no Slack card, no strip of steps, no way back to where they are", (await page.locator("[data-first-slack],[data-session-trail]").count()) === 0 && (await page.locator("[data-journey-strip],.jn-strip").count()) === 0);
       await shot(page, "01-home-note");
       await page.locator("[data-first-use]").dblclick();
       await at(page, "note");
@@ -196,7 +196,7 @@ for (const w of WIDTHS) {
       const back = page.locator("[data-session=found]");
       await back.waitFor({ timeout: 6000 }).catch(() => {});
       check("one Back from the note: the people again", await back.isVisible(), page.url());
-      if (!(await back.isVisible())) await page.goBack();
+
       await at(page, "found");
       await page.locator("[data-session-next]").click();
       await at(page, "invite");
@@ -317,6 +317,13 @@ for (const w of WIDTHS) {
     });
     const ago = (hrs: number) => new Date(Date.now() - hrs * 3_600_000).toISOString();
     editState(dir, "NEW", (p) => ((p.session.at = ago(50)), (p.session.done = ago(49.8)), (p.firstday.done = ago(50)), (p.linkedinRequestedAt = ago(30))));
+    // They joined and their trial began two days ago too: the website waits out the first day (lib/visitors/home.ts).
+    editState(dir, "NEW", (_, s) => {
+      const m = s.members.find((x: { id: string }) => x.id === ID.NEW);
+      if (m) m.at = ago(51);
+      const b = s.billing?.members?.[ID.NEW];
+      if (b?.trialStartedAt) b.trialStartedAt = ago(50);
+    });
     // Who's looking needs a database. Without one here, the website's own checks are left to GitHub.
     const sql = await fresh();
     await served(dir, sql ? { DATABASE_URL: sql.url, RN_VISITORS_POLICY: "draft", RN_VISITORS: "1", RN_VISITORS_SITES: "1", RN_LOOK2: "1", RN_LOOK_HOME: "1" } : {}, async () => {

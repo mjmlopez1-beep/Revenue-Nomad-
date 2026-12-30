@@ -152,7 +152,7 @@ function NavParts(p: Ui3FrameProps) {
     );
   return (
     <>
-      {c.me.session && p.current !== "home" ? <TrailBar me={c.me.session} /> : null}
+      {c.me.session && p.current !== "today" ? <TrailBar me={c.me.session} /> : null}
       <Ui3TabBar groups={groups} onNav={p.onNav!} onMore={() => p.setMoreOpen?.((x) => !x)} moreOpen={!!p.moreOpen} moreRef={p.moreRef!} />
       {p.moreOpen && <Ui3More groups={groups} onNav={p.onNav!} onClose={() => p.setMoreOpen?.(() => false)} />}
     </>
