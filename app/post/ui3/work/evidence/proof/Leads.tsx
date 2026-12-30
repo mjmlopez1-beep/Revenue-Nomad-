@@ -126,7 +126,7 @@ function Full({ full, all, run }: { full: NonNullable<api.LeadList["full"]>; all
       <div className="cst-acts">
         {full.spam ? (
           <button type="button" className="m-btn m-btn-secondary cst-b1" disabled={busy} onClick={() => (spam ? void go(n ? { keep: [...keep], to: spam[0].at } : null) : setSpam(all.filter((x) => x.spam)))} data-leads-room>
-            {spam ? (n ? "Delete them" : "Keep them all") : "Delete likely spam"}
+            {spam ? (n ? n === 1 ? "Delete it" : "Delete them" : "Keep them all") : "Delete likely spam"}
           </button>
         ) : null}
         {spam && !n ? null : (
