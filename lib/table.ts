@@ -284,6 +284,8 @@ import { deriveRec } from "./viewWire";
 import { keepsakesOn, ownShelf, seeKeepsakes, type KeepsakesState, type RepRec } from "./keepsakes/compute";
 import { parseOperatorId, repSyncOn } from "./keepsakes/reputation";
 import { rnLinkOn } from "./rnlink/client";
+import { rnPasteFor, rnPasteOn } from "./rnlink/pasteGate";
+import { monthAfter } from "./rnlink/stints";
 import { homeNo } from "./gdrive/types";
 import { driveFor } from "./gdrive/who";
 import { asksOf, awayOf, isOffer } from "./visitors/asks";
@@ -682,6 +684,8 @@ interface Profile {
   leaving?: LeavingRec;
   /** "Your Revenue Nomad profile link": the operator id only (lib/keepsakes/reputation.ts parseOperatorId), read by the reputation sync. */
   rnOperator?: string;
+  /** The Revenue Nomad profile the member told Merlin is theirs, by the link they pasted in set-up (lib/rnlink/pasted.ts): not asked for again. It proves nothing: a visitor's name, a badge and a score still need the sign-in email's own lookup (rnlink). Theirs alone. */
+  rnTold?: { url: string; at: string };
 }
 /** One open role the weekly scan follows: when it was first and last listed, and when it closed. */
 interface RoleTrack {
@@ -6853,6 +6857,8 @@ function ownersOwn(seed: Seed, s: State, m: Member): { owner: boolean; ownersTes
 }
 /** The shorter set-up (RN_SETUP3) is on for this member: everyone, or the owner and the test members the owner made. */
 export const setup3For = (seed: Seed, s: State, m: Member | null): boolean => !!m && !!setup3Env() && setup3On(ownersOwn(seed, s, m));
+/** A test member the owner made (Admin, Test members). */
+export const isOwnersTest = (seed: Seed, s: State, m: Member): boolean => ownersOwn(seed, s, m).ownersTest;
 /** The new Home (RN_HOME3) is on for this member, the same way. It is the new design's own. */
 export const home3For = (seed: Seed, s: State, m: Member | null): boolean => !!m && !!home3Env() && home3On(ownersOwn(seed, s, m));
 
@@ -11045,6 +11051,8 @@ async function fullView(
       ...(keepsakesOn() ? { keepsakes: { ...ownShelf(s.keepsakes?.m[me.id], repSyncOn() ? s.reputation?.[me.id] : undefined, { since: s.keepsakes?.since, rnOperator: repSyncOn() ? (prof.rnOperator ?? null) : null, link: repSyncOn() }), ...(prizesWait(s, me.id, nowMs) ? { fresh: [] } : {}) } } : {}),
       // The Revenue Nomad link is on (lib/rnlink, RN_PLATFORM and the key): the set-up and Settings cards ask for it.
       ...(rnLinkOn() ? { rnLink: true as const } : {}),
+      // A pasted Revenue Nomad profile link is opened in set-up (RN_PROFILE_LINK).
+      ...(!prof.onboarded && rnPasteFor({ agreed: s.grow?.agreed?.[me.id]?.v, ownersTest: isOwnersTest(seed, s, me) }) ? { rnPaste: true as const, ...(prof.rnTold ? { rnTold: prof.rnTold.url } : {}) } : {}),
       ...(driveFor(s, me.id, isOwner(me), nowMs) ? { gdrive: true as const } : {}),
       leads: !prof.leadsOff,
       // "Sent with Merlin" on what they send clients: on unless a Close member turned it off (sentWithShown).
@@ -13874,6 +13882,13 @@ export async function perform(
             // they made, takes it in.
             const selfSeat = !!seatPick && seatPick.id === me.id;
             const mayMerge = (e: EngNode) => !selfSeat || linkedSeat(e.id) || (isBlank(e) && madeByMe(e));
+            // The member's own seat with the same title at another time, months apart, is a second seat (RN_PROFILE_LINK: a profile page says both).
+            const twoTimes = (e: EngNode) => {
+              if (!selfSeat || !a.newEngagement || !rnPasteOn()) return false;
+              const say = (k: string) => engFields.find(([x]) => x === k)?.[1];
+              const [s1, e1, s2, e2] = [live(e, s, "start"), live(e, s, "end"), say("start"), say("end")];
+              return (!!e1 && !!s2 && /^\d{4}-\d/.test(e1) && s2 > monthAfter(e1)) || (!!e2 && !!s1 && /^\d{4}-\d/.test(e2) && s1 > monthAfter(e2));
+            };
             // An open role is never matched by its title: a past seat with the same title is its own record.
             // Titles compare by textKey (any script, accents aside). An empty key matches nothing.
             const roleKey = role ? textKey(role) : "";
@@ -13884,7 +13899,7 @@ export async function perform(
             const ownMatch = wantEng
               ? (pinned ?? named)
               : (a.newEngagement ? atCompany.find((e) => isBlank(e) && mayMerge(e)) : atCompany.find((e) => madeByMe(e) && mayMerge(e))) ??
-                (roleKey ? atCompany.find((e) => !isOpenRole(e, s, tracks()) && textKey(live(e, s, "role") ?? "") === roleKey && mayMerge(e)) : undefined);
+                (roleKey ? atCompany.find((e) => !isOpenRole(e, s, tracks()) && textKey(live(e, s, "role") ?? "") === roleKey && mayMerge(e) && !twoTimes(e)) : undefined);
             // "Add a seat you held" where Revenue Nomad already found that seat (a seat-scan seat nobody
             // has claimed): it is claimed instead of added again, so one seat is never two hires. Same
             // title, or the same function, and starts at most SAME_SEAT_MONTHS apart (or one of them

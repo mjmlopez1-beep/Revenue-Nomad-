@@ -16,8 +16,15 @@ export const visitorsInPolicy = (version: string = POLICY.version): boolean => a
 export const visitorsInForce = (p: { version: string; released: string } = POLICY, today = new Date().toISOString().slice(0, 10)): boolean => visitorsInPolicy(p.version) && (p.version !== VISITORS_SINCE || p.released <= today);
 
 /** Who is never looked up, as RN_VISITORS_PACIFIC has it (lib/visitors/core.ts pacificAsked): the sentence changes with the setting. */
-export const leftOutLine = (pacific = pacificAsked()): string =>
-  `Who is left out: a browser that sends Do Not Track or Global Privacy Control, a browser whose time zone is outside the United States${pacific ? "" : " or is Pacific Time, California's"}, and robots. Merlin asks nobody about them.`;
+export const leftOutLine = (pacific = pacificAsked(), visits = false): string =>
+  `Who is left out: a browser that sends Do Not Track or Global Privacy Control, a browser whose time zone is outside the United States${pacific ? "" : " or is Pacific Time, California's"}, and robots. Merlin asks nobody about them.${visits ? ` ${NOT_COUNTED}` : ""}`;
+/** The owner's sentences since 1.16 (Dec 30, 2026), so the older ones fit the three on a member's own website (uses.ts VISITS_116). 1.15 and before keep theirs. */
+const NOT_COUNTED = "Visits to a fractional's pages from a browser that asks not to be tracked are not shown or counted.";
+const GETS = "What Merlin gets: the visitor's internet address, their browser's name and time zone, which profile or what kind of page it was (home, pricing, about or other), and the day and time.";
+const KEEPS = `What Merlin keeps of a visit: the day, the company when it can tell, the place it looked at and the kind of page, for ${VISITORS_KEEP_DAYS} days.`;
+const VISITED = "If you visited a fractional's website: turn on Do Not Track or Global Privacy Control in your browser, and Merlin looks nothing up. Merlin saves that a visit happened, which company it came from when it can tell, and nothing that says who you are.";
+/** As "Changes to this policy" says them again. */
+export const FITTED_116 = [GETS, NOT_COUNTED, KEEPS, VISITED] as const;
 
 /**
  * Members may add their own website (lib/visitors/env.ts visitorSitesOn, read here from the setting alone): the words below that are only true
@@ -37,17 +44,17 @@ const SITE_LINES = [
   "If you visited a fractional's website: turn on Do Not Track or Global Privacy Control in your browser, and Merlin looks nothing up. Merlin saves which company visited, when it can tell, and nothing that says who you are.",
 ];
 
-/** Read as the page is served. `pages`: since 1.14, which tells of a member's public pages too, so two things said here before are not. */
-export const visitorsPart = (pacific = pacificAsked(), sites = sitesSaid(), pages = false) => ({
+/** Read as the page is served. `pages`: since 1.14, which tells of a member's public pages too, so two things said here before are not. `visits`: since 1.16. */
+export const visitorsPart = (pacific = pacificAsked(), sites = sitesSaid(), pages = false, visits = false) => ({
   title: "Companies that look at fractionals",
   intro: `Merlin tells a fractional which companies looked at their Revenue Nomad profile, or at their own website once they add Merlin's line to it. It names a company${pages ? "" : ", and never tries to name the person who visited"}.`,
   lines: [
-    "What Merlin gets: the visitor's internet address, their browser's name and time zone, which profile or what kind of page it was (home, pricing, about or other), and the day.",
+    visits ? GETS : "What Merlin gets: the visitor's internet address, their browser's name and time zone, which profile or what kind of page it was (home, pricing, about or other), and the day.",
     "What happens to the internet address: Merlin uses it to find whose network it is, and does not keep it. For that it goes to Firecrawl and the lookup sources Firecrawl uses, with nothing else about the visit. They are also asked what kind of network it belongs to, by that network's public number. If the address has a name of its own, Merlin checks that name in the internet's public directory of names. So that it doesn't ask twice, Merlin's memory holds a scrambled form of the address for up to 30 days. That form is never saved." + (sites ? ` ${HOST_LOGS}` : ""),
-    leftOutLine(pacific) + (sites && !pacific ? ` ${CALIFORNIA}` : ""),
-    ...(sites ? SITE_LINES : []),
+    leftOutLine(pacific, visits) + (sites && !pacific ? ` ${CALIFORNIA}` : ""),
+    ...(sites ? (visits ? [SITE_LINES[0], VISITED] : SITE_LINES) : []),
     "Which companies are named: only one that its own network, its own address or two sources point to. Merlin leaves out what it finds to be a home or phone network, a school, government, a hotel, guest wifi, a shared office, a VPN or a web filter. When it isn't sure, it names nobody.",
-    `What Merlin keeps of a visit: the day, the company, the place it looked at and the kind of page, for ${VISITORS_KEEP_DAYS} days. For each of your places, the day it was last heard from${pages ? "" : ", never the time"}. The names of the companies go ${VISITORS_KEEP_DAYS} days after their last visit. If Merlin's owner marked a name right or wrong, that word stays with a scrambled form of the name, so the same name is treated the same way if it comes back.`,
+    `${visits ? KEEPS : `What Merlin keeps of a visit: the day, the company, the place it looked at and the kind of page, for ${VISITORS_KEEP_DAYS} days.`} For each of your places, the day it was last heard from${pages ? "" : ", never the time"}. The names of the companies go ${VISITORS_KEEP_DAYS} days after their last visit. If Merlin's owner marked a name right or wrong, that word stays with a scrambled form of the name, so the same name is treated the same way if it comes back.`,
     `What Merlin keeps about you: which companies you were shown, until ${VISITORS_KEEP_DAYS} days after each was last shown to you, and those shown by name on a paid plan with the month each counts in. How many paid lookups the visits to your places used in a month, for ${VISITORS_KEEP_DAYS} days after that month begins. The day you first acted on one, by adding it to your pipeline or writing to it, never which one, for ${COUNTS_KEEP_DAYS} days. The function you go by here: a new one counts after ${FN_SETTLE_DAYS} days. A company you say is wrong, until you take that back or close your account, so it stays hidden.`,
     `Who sees it: the fractional whose place it was. The company's name shows on a paid plan, or when they already have that company open on Merlin. Without it Merlin says only what kind of company it is, in words that fit ${FACTS_FLOOR} companies on Merlin or more. Others are told only that a company looked at ${POOL_PEOPLE} or more other fractionals in ${POOL_DAYS} days, never at whom: those in the same function, once ${POOL_FLOOR} or more others in it have a place here. With fewer, it is said of fractionals in every function together, once ${POOL_FLOOR} or more others have one. At most ${SHOWN_MAX} members are told that of one company. Merlin's owner sees which companies were named, to check the names, and never whose page they read.`,
     `The list others are told from: once a day Merlin saves the company, the function or "all of them", the functions a member works there in, and the day it goes, ${POOL_DAYS} days after the visit at the latest. No member is in it, so it stays until that day whoever turns a place off or closes their account.`,

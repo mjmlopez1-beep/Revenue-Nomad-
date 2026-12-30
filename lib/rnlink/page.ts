@@ -41,6 +41,17 @@ export interface PageJob {
 export interface PageBlock {
   jobs: PageJob[];
   reviews: PageReview[];
+  /** Whose jobs these are, as the page's data says beside them. Null when it names nobody. */
+  owner: PageOwner | null;
+  /** Jobs whose company the profile hides: counted, never read. */
+  hidden: number;
+}
+export interface PageOwner {
+  name: string;
+  /** Its ids, its short name in an address, and the last part of its own address: what a link to it ends in. */
+  ends: string[];
+  /** Revenue Nomad's word for what they do ("revenue_operations"). */
+  category: string;
 }
 
 type Obj = Record<string, unknown>;
@@ -162,7 +173,7 @@ export function readRnPage(html: string): PageBlock[] {
 
   const jobOf = (e: Obj): PageJob | null => {
     // A client the profile hides, or one the page no longer says either way, is never read.
-    if (get(e, "is_company_anonymous") !== false) return null;
+    if (get(e, "is_company_anonymous") !== false || at(e.deleted_at)) return null;
     const company = label(e.company_name);
     const jid = id(e.id);
     if (!jid || !company) return null;
@@ -206,6 +217,13 @@ export function readRnPage(html: string): PageBlock[] {
     };
   };
 
+  const ownerOf = (o: Obj): PageOwner | null => {
+    const name = [label(o.first_name, 60), label(o.last_name, 60)].filter(Boolean).join(" ");
+    const last = str(o.canonical_path, 300).split(/[?#]/)[0].split("/").filter(Boolean).pop() ?? "";
+    const ends = [id(o.id), id(o.operator_id), id(o.slug), id(last)].filter(Boolean).map((x) => x.toLowerCase());
+    return name ? { name, ends: [...new Set(ends)], category: id(o.role_category) } : null;
+  };
+
   const out: PageBlock[] = [];
   const seen = new Set<object>();
   const next: unknown[] = [];
@@ -224,8 +242,10 @@ export function readRnPage(html: string): PageBlock[] {
     const reviews = get(o, "reviews");
     if (Array.isArray(jobs) && Array.isArray(reviews)) {
       const js: PageJob[] = [];
+      const off = new Set<string>();
       for (const x of jobs.slice(0, JOBS)) {
         const e = at(x);
+        if (isObj(e) && get(e, "is_company_anonymous") === true && !at(e.deleted_at)) off.add(id(e.id));
         const j = isObj(e) ? jobOf(e) : null;
         if (j && !js.some((y) => y.id === j.id)) js.push(j);
       }
@@ -235,9 +255,52 @@ export function readRnPage(html: string): PageBlock[] {
         const r = isObj(e) ? reviewOf(e) : null;
         if (r && !rs.some((y) => y.request === r.request)) rs.push(r);
       }
-      if (js.length) out.push({ jobs: js, reviews: rs });
+      const owner = ownerOf(o);
+      // One with an owner and no job is a page that shows none. That is an answer too.
+      if (js.length || owner) out.push({ jobs: js, reviews: rs, owner, hidden: off.size });
     }
     for (const x of Object.values(o)) next.push(x);
   }
   return out;
+}
+
+const ENTITY: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
+/** The words a reader sees on the page: no scripts, no styles, no tags. */
+export function shownText(html: string): string {
+  let out = "";
+  let at = 0;
+  // By hand, block by block: a pattern over a whole page can run out of stack.
+  const low = html.toLowerCase();
+  while (at < html.length) {
+    const open = html.indexOf("<", at);
+    if (open < 0) break;
+    out += html.slice(at, open);
+    if (low.startsWith("<!--", open)) {
+      const end = html.indexOf("-->", open + 4);
+      at = end < 0 ? html.length : end + 3;
+      continue;
+    }
+    const m = /^<(script|style|template|noscript|title)\b/.exec(low.slice(open, open + 12));
+    const from = m ? low.indexOf(`</${m[1]}`, open) : open;
+    const end = from < 0 ? -1 : html.indexOf(">", from);
+    if (end < 0) {
+      at = html.length;
+      break;
+    }
+    out += " ";
+    at = end + 1;
+  }
+  out += html.slice(at);
+  return out.replace(/&(?:#(\d{1,7})|#x([0-9a-f]{1,6})|([a-z]{2,5}));/gi, (all, d: string, x: string, n: string) => {
+    if (n) return ENTITY[n.toLowerCase()] ?? all;
+    const c = d ? Number(d) : Number.parseInt(x, 16);
+    return c > 0 && c <= 0x10ffff ? String.fromCodePoint(c) : " ";
+  });
+}
+const plain = (t: string) => ` ${t.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `;
+/** Only what the page shows anyone: a job whose company is in its text, with the months whose year is. */
+export function shownOnly(blocks: PageBlock[], html: string): PageBlock[] {
+  const text = plain(shownText(html));
+  const year = (m: string | null) => (m && text.includes(` ${m.slice(0, 4)} `) ? m : null);
+  return blocks.map((b) => ({ ...b, jobs: b.jobs.filter((j) => plain(j.company).trim() && text.includes(plain(j.company))).map((j) => ({ ...j, start: year(j.start), end: year(j.end) })) }));
 }

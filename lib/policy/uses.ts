@@ -434,6 +434,20 @@ export const DRIVE_ALSO = {
 /** The one sentence 1.15 adds, the owner's words (Dec 30, 2026), beside what Merlin keeps in a browser. "Changes to this policy" says it again as it is. */
 export const FORM_115 = "What you type and have not saved can stay in your browser for up to 30 days.";
 
+/** The two sentences 1.16 adds, the owner's words (Dec 30, 2026), after the Revenue Nomad lookup. "Changes to this policy" and /data say them again as they are. */
+export const PASTED_116 = [
+  "When you paste your Revenue Nomad profile link in set-up, Merlin opens that page once and reads your past clients, roles and dates.",
+  "Merlin keeps the link to that profile, so it does not ask you for it again.",
+] as const;
+/** The three more 1.16 adds, the owner's words the same day, on a website a member adds: in the part on companies that look, and said again the same way. */
+export const VISITS_116 = [
+  "Merlin opens the website you add to see what it is built with and to check that Merlin's code is there.",
+  "Merlin shows you each visit to your website as it happens, with the kind of page, even when it can't name a company.",
+  "Merlin counts visits to your website by day and kind of page for 60 days. It forgets the time of each visit when the day ends.",
+] as const;
+/** Not the owner's words, in the style of READING_WHEN: the three are said before any of it is on. */
+export const VISITS_WHEN = "This starts once Merlin shows you each visit to your website.";
+
 /** What 1.14 changed, in short, under "Changes to this policy". */
 export const changes114 = [
   `Case studies you publish and your Proof page: who can read them, what they show and how they come down. ${PUBLIC_WHEN}`,

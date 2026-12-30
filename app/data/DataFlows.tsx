@@ -6,9 +6,10 @@
  */
 import { Fragment } from "react";
 import { POD_BEFORE, POD_SEES } from "@/lib/pods/core";
+import { DRIVE_OFF_116 } from "@/lib/policy/google116";
 import { GRANOLA } from "@/lib/externalSteps";
 import { visitorsInPolicy, visitorsServices } from "@/lib/policy/visitors";
-import { ASSISTANT, FIRECRAWL_PEOPLE, PAGES_114, PAGES_GET, PEOPLE, PULSE_MAIL, brandLine, caseLink, evidenceMore, fathomGets, granolaGets, lookMore, said, comingRows, factsRead, POD_DOES, chatgptLess, MONEY_NOTES, MONEY_WHEN, CASES_WHEN, CASE_PAGE_WHEN, CLIENTS_ADDED, DRIVE, DRIVE_ALSO, DRIVE_WHEN, EVIDENCE, FIND_KEEPS, MONEY_SETUP } from "@/lib/policy/uses";
+import { ASSISTANT, FIRECRAWL_PEOPLE, PAGES_114, PAGES_GET, PASTED_116, PEOPLE, PULSE_MAIL, VISITS_116, VISITS_WHEN, brandLine, caseLink, evidenceMore, fathomGets, granolaGets, lookMore, said, comingRows, factsRead, POD_DOES, chatgptLess, MONEY_NOTES, MONEY_WHEN, CASES_WHEN, CASE_PAGE_WHEN, CLIENTS_ADDED, DRIVE, DRIVE_ALSO, DRIVE_WHEN, EVIDENCE, FIND_KEEPS, MONEY_SETUP } from "@/lib/policy/uses";
 import { SELLS2_SAYS } from "@/lib/sells2/start";
 import { Brand } from "../ui/shared";
 import { DISCLOSURE_LONG, disclosureText, signedDisclosureText } from "@/lib/close/types";
@@ -109,7 +110,14 @@ const RN_SERVICE: Service = {
   why: "To find the member's own Revenue Nomad profile, so they can add it to Merlin.",
   when: "During set-up and on later visits, before the member taps anything, at most about once a week unless they ask sooner. For a member who joined before version 1.9 of the Privacy Policy: only when they tap Find my profile.",
 };
-const servicesFor = (send: boolean, rn: boolean) => [...googleSend(send), ...(rn ? [RN_SERVICE] : [])];
+/** Since Privacy 1.16 (lib/policy/uses.ts PASTED_116), said before RN_PROFILE_LINK is on. */
+const RN_PAGE: Service = {
+  who: "revenuenomad.com, your profile page",
+  gets: PASTED_116.join(" "),
+  why: "To list your past clients in set-up, for you to check.",
+  when: "Only when you paste the link in set-up.",
+};
+const servicesFor = (send: boolean, rn: boolean) => [...googleSend(send), ...(rn ? [RN_SERVICE] : []), RN_PAGE];
 /** Fathom only while members can connect it (RN_FATHOM). */
 const listed = () => {
   const S = said();
@@ -248,6 +256,12 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
               </p>
               <ul className="df-bullets">
                 {lookMore(S).map((x) => (
+                  <li key={x}>{x}</li>
+                ))}
+              </ul>
+              <p className="cl-p">{VISITS_WHEN}</p>
+              <ul className="df-bullets">
+                {VISITS_116.map((x) => (
                   <li key={x}>{x}</li>
                 ))}
               </ul>
@@ -578,8 +592,8 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
             <ul className="df-bullets">
               <li>Your connections file and your contacts file: People, Connect your network, or Your network. Each has its own Delete, and every way in found from it goes with it.</li>
               <li>Your connections export: Settings, Connections, Remove. Everything it brought in is deleted, with the ways in found from it.</li>
-              <li>Google: Your network, Disconnect and delete everything. Merlin revokes its access at Google and deletes what it kept about your network, and what came from Google on Your pipeline. If you remove Merlin in your Google Account instead, Merlin deletes the same 30 days later unless you reconnect.</li>
-              <li>Google Drive, once it is on Merlin: it has its own Disconnect. {DRIVE_ALSO.all}</li>
+              <li>Google: turn it off in Settings, under Connections. Merlin revokes its access at Google and deletes what it kept about your network, and what came from Google on Your pipeline. If you remove Merlin in your Google Account instead, Merlin deletes the same 30 days later unless you reconnect.</li>
+              <li>Google Drive, once it is on Merlin: it has its own Disconnect. {DRIVE_OFF_116}</li>
               <li>What you let Merlin send to Anthropic: Settings, Privacy, Take it back. Merlin asks again before its next request.</li>
               <li>Claude, ChatGPT and other apps: Your credits, Connected apps, or Integrations. Disconnect any app you added. On Agent access: Revoke one, switch off its tools, or set a daily spend limit for all of them.</li>
               {S.fathom && <li>Fathom: Settings, Connections, Remove. Merlin deletes your key at once, and closing your account does the same. You can revoke the key in Fathom too.</li>}
