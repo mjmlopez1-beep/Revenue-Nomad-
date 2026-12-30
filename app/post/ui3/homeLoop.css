@@ -197,7 +197,7 @@
   /* The link beside its tab, never a line of its own. */
   .ui3 .dl-cb .dl-line { position: relative; }
   .ui3 .dl-cb .dl-line .dl-link { position: absolute; top: -7px; right: -10px; }
-  .ui3 .dl-pick { gap: 10px; padding: 14px 0; }
+  .ui3 .dl-pick { gap: 8px 10px; padding: 12px 0; }
   .ui3 .dl-pick-t { display: contents; }
   .ui3 .dl-pick .dl-logo { grid-row: 1; grid-column: 1; }
   .ui3 .dl-pick .dl-h3 { grid-row: 1; grid-column: 2; }

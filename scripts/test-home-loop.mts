@@ -611,7 +611,7 @@ async function inBrowser() {
         const one = await p.evaluate(() => ({ card: document.querySelector("[data-target]")!.getBoundingClientRect().width, list: document.querySelector(".dl-cards")!.getBoundingClientRect().width, chain: document.querySelector("[data-target] .dl-chain")!.getBoundingClientRect(), head: document.querySelector("[data-target] .dl-h3")!.getBoundingClientRect() }));
         check("one target takes the whole row, its way in beside what to do", Math.abs(one.card - one.list) < 2 && one.head.left > one.chain.right && Math.abs(one.head.top - one.chain.top) < 20, one);
       }
-      check(`${tag}: the page says what it shows`, a.head === `${a.picks.length} companies to target today.` && a.targetsHead.startsWith(`${a.targets} `) && a.cards.length === Math.min(w < 500 ? 2 : 3, a.targets) && a.targets === a.stages.reach, a);
+      check(`${tag}: the page says what it shows`, a.head === "5 companies to target today." && a.picks.length === (w > 640 ? 5 : 3) && a.targetsHead.startsWith(`${a.targets} `) && a.cards.length === Math.min(w < 500 ? 2 : 3, a.targets) && a.targets === a.stages.reach, a);
       const id = a.picks[0][0];
       await p.click(`[data-pick="${id}"] [data-pick-add]`);
       const at1 = await p.waitForFunction((x: string) => document.querySelector(`[data-pick="${x}"]`)?.getAttribute("data-pick-state") === "added" && document.querySelector("[data-target]")?.getAttribute("data-target") === x, id, { timeout: 2_000 }).then(() => true, () => false);
