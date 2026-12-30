@@ -451,10 +451,12 @@ export async function nameLost(nowMs: number): Promise<number> {
     const hidden = hiddenInCases(d, id);
     return (peek(d.money?.[id]?.clients) ?? []).filter((c) => !c.companyId && !c.drive && c.name !== LOCKED && Date.parse(c.at) >= SHARED_FROM && !hidden(c.name, c.site));
   };
-  let n = 0;
+  let [n, theirs] = [0, false];
   // One member a change: each is a short one, and everyone's pages are answered in between.
   for (const id of Object.keys(s.money ?? {})) {
-    if (!passed.has(id) || !T.namesForReal(members, s, id) || !lost(s, id).length) continue;
+    if (!passed.has(id) || !T.namesForReal(members, s, id)) continue;
+    theirs = true;
+    if (!lost(s, id).length) continue;
     await T.warmSiteNames();
     n += await T.mutate((d, seed) => {
       if (!T.namesForReal(seed.members, d, id)) return 0;
@@ -465,7 +467,8 @@ export async function nameLost(nowMs: number): Promise<number> {
       return put.made.filter(Boolean).length;
     });
   }
-  await T.mutate((d) => void (d.flags.lostNamed = true));
+  // No admin has a list yet: there is nothing to put right and nothing to write down.
+  if (theirs) await T.mutate((d) => void (d.flags.lostNamed = true));
   if (n) console.log(`companies members named that had no record: ${n} added`);
   return n;
 }
