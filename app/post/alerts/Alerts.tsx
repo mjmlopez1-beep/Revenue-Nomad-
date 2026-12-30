@@ -419,7 +419,7 @@ export function AlertsPage() {
         ) : tab === "flows" ? (
           <section className="al-soon" aria-label="Workflows">
             <h2>Workflows are coming soon</h2>
-            <p>A workflow is an alert that also does the next step for you: add the company to your pipeline, find your way in, draft a note in your voice. Each step shows what it costs before you turn it on, and you set a monthly limit. Messages are always drafts: a workflow never sends anything to a client.</p>
+            <p>A workflow does the next step for you: adds the company, finds who you know, or writes a note. You see the cost first and set a monthly limit. It never sends anything.</p>
             <p className="al-soon-sub">Until then, every alert on the Alerts tab tells you by email, in Slack and in the bell.</p>
             <button type="button" className="btn btn-sm btn-outline" onClick={() => setTab("alerts")}>
               Back to your alerts

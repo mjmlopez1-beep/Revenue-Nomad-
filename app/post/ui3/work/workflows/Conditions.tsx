@@ -24,7 +24,7 @@ function FieldPick({ value, label, onPick }: { value: string; label: string; onP
           {!value && <option value="">Pick what it checks</option>}
           {COND_FIELDS.map((f) => (
             <option key={f.name} value={f.name}>
-              {f.name}
+              {f.label ?? f.name}
             </option>
           ))}
           <option value={OTHER_FIELD}>{OTHER_FIELD}</option>

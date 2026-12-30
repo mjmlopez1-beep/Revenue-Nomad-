@@ -165,7 +165,7 @@ const TEMPLATES: { k: string; t: string; say: string; goal: string; cfg: SimpleC
   { k: "quiet-proposal", t: "Follow up on a quiet proposal", say: "When a client opens my proposal and doesn't answer in 3 days, draft a follow-up for my approval.", goal: "Proposals and calls", cfg: SIMPLE_OPENED },
   { k: "call-recap", t: "Recap every pipeline call", say: "When a call with a company in my pipeline ends, draft the recap and the next step for my approval.", goal: "Proposals and calls", cfg: SIMPLE_CALL },
   // My signal engine (RN_SIGNALS): shown only to a member it is on for.
-  { k: "act-now", t: "Act on my signals", say: "When a company enters my Act now list, find my way in, draft a note for my approval, then add it to my targets.", goal: "Crystal Ball", cfg: { ...SIMPLE_DEFAULT, trigger: "actnow", scope: { kind: "radar" }, research: false, dm: false, follow: { pipe: true, reply: false, replyDays: 4, followup: false } } },
+  { k: "act-now", t: "Act on my signals", say: "When a company enters my Act now list, find who I know there, draft a note for my approval, then add it to my targets.", goal: "Crystal Ball", cfg: { ...SIMPLE_DEFAULT, trigger: "actnow", scope: { kind: "radar" }, research: false, dm: false, follow: { pipe: true, reply: false, replyDays: 4, followup: false } } },
 ];
 const GOALS = ["All", "New clients", "Crystal Ball", "Relationships", "Proposals and calls", "Deal desk"] as const;
 
@@ -264,7 +264,7 @@ export function Ui3Workflows() {
 function stageRows(cfg: SimpleCfg): { n: string; cls: string; kicker: string; head?: string; lines: string[] }[] {
   const say = TRIGGER_SAY[cfg.trigger];
   const kind = kindOf(cfg.trigger);
-  const does = kind === "opened" ? ["Check the proposal is still unanswered", "Draft a follow-up in my voice"] : kind === "call" ? ["Read what was agreed on the call", "Draft the recap and next step in my voice"] : ([cfg.research && "Research the company", cfg.dm && "Find the decision maker", cfg.email && "Find their email", cfg.way && "Find my best warm path", "Draft an introduction in my voice"].filter(Boolean) as string[]);
+  const does = kind === "opened" ? ["Check the proposal is still unanswered", "Draft a follow-up in my voice"] : kind === "call" ? ["Read what was agreed on the call", "Draft the recap and next step in my voice"] : ([cfg.research && "Research the company", cfg.dm && "Find the decision maker", cfg.email && "Find their email", cfg.way && "Find who I know there", "Draft an introduction in my voice"].filter(Boolean) as string[]);
   const after = kind === "company" ? ([cfg.follow.pipe && "Update my pipeline", cfg.follow.reply && "Watch for a reply", cfg.follow.followup && "Prepare a follow-up for approval"].filter(Boolean) as string[]) : cfg.next?.remind ? [kind === "call" ? "Remind me of the next step" : "Remind me if there is still no answer"] : [];
   return [
     { n: "01", cls: "g1", kicker: "When this happens", head: say.head, lines: [triggerLine(cfg)] },
@@ -289,7 +289,7 @@ const TRIGGER_SHORT: Record<SimpleTrigger, string> = {
 function shortOf(n: string, cfg: SimpleCfg): string {
   if (n === "01") return TRIGGER_SHORT[cfg.trigger];
   if (kindOf(cfg.trigger) !== "company") return n === "02" ? (cfg.trigger === "call" ? "Drafts the recap and next step" : "Checks it, drafts my follow-up") : n === "03" ? "Nothing goes out without me" : cfg.next?.remind ? "Reminds me of the next step" : "Nothing more";
-  if (n === "02") return cfg.research ? "Researches, then drafts my note" : cfg.dm ? "Finds who decides, drafts my note" : cfg.way ? "Finds a way in, drafts my note" : "Drafts my note";
+  if (n === "02") return cfg.research ? "Researches, then drafts my note" : cfg.dm ? "Finds who decides, drafts my note" : cfg.way ? "Finds who I know, drafts my note" : "Drafts my note";
   if (n === "03") return "Nothing goes out without me";
   return cfg.follow.reply ? "Watches for a reply" : cfg.follow.pipe ? "Updates my pipeline" : cfg.follow.followup ? "Prepares a follow-up" : "Nothing more";
 }
@@ -1322,7 +1322,7 @@ function Simple({ cfg, prices, paid, busy, save, open, setOpen, lists, holds, to
               <p className="w-help">Opens the email of who decides, where a fellow fractional or Merlin's starter set added it: {CONTACT_SAY} on every plan. Off until you turn it on. Your monthly limit stops it, and asks you first.</p>
             ),
           })}
-          {row("way", cfg.way, "Find my best warm path", (v) => save({ ...cfg, way: v }), { cost: 0, detail: <p className="w-help">Your ways in there, strongest first, from people you know. Free.</p> })}
+          {row("way", cfg.way, "Find who I know there", (v) => save({ ...cfg, way: v }), { cost: 0, detail: <p className="w-help">Who you know there, best first. Free.</p> })}
           {row("draft", true, "Draft an introduction in my voice", null, { sub: "Using my voice", hold: holds.s_draft, detail: <p className="w-help">A draft from your voice. It goes nowhere until you approve it below.</p> })}
         </ul>,
       )}

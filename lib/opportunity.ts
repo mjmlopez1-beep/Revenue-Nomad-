@@ -51,7 +51,7 @@ export const OPP_ASKS: Record<OppPartKey, string> = {
   why: "A past seat like this one",
 };
 export const OPP_HOW =
-  "Merlin checks five things: fit, need, timing, your way in and why you. Each is Strong, Some or None, from facts on file. Confirmed facts come from the company's own site, a job posting or a seat on file. Likely is Merlin's reading of them. Not known yet lists what would change the call.";
+  "Merlin checks five things: fit, need, timing, who you know and why you. Each is Strong, Some or None, from facts on file. Confirmed facts come from the company's own site, a job posting or a seat on file. Likely is Merlin's reading of them. Not known yet lists what would change the call.";
 
 export interface OppPart {
   key: OppPartKey;

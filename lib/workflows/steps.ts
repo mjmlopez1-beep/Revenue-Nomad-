@@ -11,6 +11,7 @@
  *   evidence          Evidence Bank's own save (Close)
  * Nothing here names a locked company, a person, or anyone from the member's Google account.
  */
+import { peopleThere } from "../paths/tieWords";
 import { decidesFor, sizeOnFile } from "../decidesTitle";
 import { randomBytes } from "node:crypto";
 import { ownerRules } from "../ownerFirst";
@@ -166,16 +167,20 @@ export async function stepPipe(m: Member, companyPub: string): Promise<{ ok: boo
   }
 }
 
-/** Find my way in: how many routes Merlin sees, and the strongest one's kind. Never a name. */
-export async function stepWay(seed: Seed, s: State, m: Member, companyId: string, nowMs: number): Promise<{ ok: boolean; note: string }> {
+/** Find who I know there: how many people Merlin sees, and the strongest one's kind. Never a name. */
+export async function stepWay(seed: Seed, s: State, m: Member, companyId: string, nowMs: number): Promise<{ ok: boolean; note: string; people: number }> {
   const { routesOf } = await import("../paths/ways");
   // Through people only: writing to who decides yourself is a cold note, never called a way in or a good path.
   const all = routesOf(seed, s, m, companyId, nowMs);
   const routes = all.filter((r) => r.view.kind !== DIRECT);
   const direct = routes.length !== all.length;
-  if (!routes.length) return { ok: true, note: direct ? "No warm way in on file yet. You can write to who decides yourself." : "No way in on file yet. Warm paths fills in as your sources grow." };
+  if (!routes.length) return { ok: true, people: 0, note: direct ? "You don't know anyone there yet. You can write to the person who decides." : "You don't know anyone there yet." };
   const best = routes[0].view;
-  return { ok: true, note: `${routes.length === 1 ? "1 way in" : `${routes.length} ways in`} through your contacts and connections. The strongest: ${best.kind.charAt(0).toLowerCase()}${best.kind.slice(1)}, ${best.way.toLowerCase()}.` };
+  // People, each once: two routes through one person are one person.
+  const who = new Map<string, boolean>();
+  for (const { view: v } of routes) who.set(v.nodes[1].label, !!who.get(v.nodes[1].label) || !v.links[0]?.none);
+  const people = who.size;
+  return { ok: true, people, note: `${peopleThere({ n: people, touch: [...who.values()].filter(Boolean).length })}. Best one: ${best.kind.charAt(0).toLowerCase()}${best.kind.slice(1)}, ${best.way.toLowerCase()}.` };
 }
 
 /** The route Warm Paths offers when nobody stands between: a cold note from the member. */

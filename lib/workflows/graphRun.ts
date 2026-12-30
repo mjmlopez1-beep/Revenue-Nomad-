@@ -603,7 +603,7 @@ async function freeNodes(cx: Cx, S: G.GNode[], waiting: boolean, again?: Set<str
         }
         const now = await companyOpen(m, ev.companyId);
         if (cx.test && !now.open) {
-          put(cx, n, "done", `Test: would ${k === "pipe" ? "add it to your pipeline" : "find your ways in"} once the company opens. Nothing was changed.`);
+          put(cx, n, "done", `Test: Merlin would ${k === "pipe" ? "add it to your pipeline" : "look for who you know"} once you unlock the company. Nothing was changed.`);
           continue;
         }
         if (!now.open) {
@@ -615,9 +615,8 @@ async function freeNodes(cx: Cx, S: G.GNode[], waiting: boolean, again?: Set<str
           continue;
         }
         const r = k === "pipe" ? await stepPipe(m, run.event.company!) : await stepWay(now.seed, now.s, m, ev.companyId, cx.nowMs);
-        const ways = k === "way" ? /^(\d+) ways? in/.exec(r.note) : null;
-        if (ways) run.item["Ways in"] = Number(ways[1]);
-        else if (k === "way") run.item["Ways in"] = 0;
+        // The saved name inside members' workflows (conditions.ts): it never changes with the words on the page.
+        if (k === "way") run.item["Ways in"] = "people" in r ? r.people : 0;
         put(cx, n, r.ok ? "done" : "skipped", r.note, 0, k === "way" ? { output: { "Ways in": run.item["Ways in"] } } : {});
         continue;
       }

@@ -87,17 +87,17 @@ export const STARTERS: Starter[] = [
   {
     k: "warm-target",
     t: "When a warm path opens at a target company",
-    say: "When someone I know starts at a company in my Crystal Ball, on my list or one I follow, find my way in and tell me.",
+    say: "When someone I know starts at a company in my Crystal Ball, on my list or one I follow, find who I know there and tell me.",
     goal: "Relationships",
     plan: "free",
-    shows: ["Someone I know starts at a company I want", "Merlin finds my way in", "Merlin tells me in the bell and by email"],
+    shows: ["Someone I know starts at a company I want", "Merlin finds who I know", "Merlin tells me in the bell and by email"],
     sample: "Alex Rivera, someone you know, is a new Sales leader at Example Co",
     fields: { Person: "Alex Rivera", Company: "Example Co", Function: "Sales", "In my Crystal Ball": true },
     version: () =>
       chain(
         node("f_trigger", "trig.known", "Someone I know changes jobs", { scope: { kind: "contacts" } }, 0),
         node("f_target", "logic.filter", "Only at a company I want", { conditions: [{ field: "In my Crystal Ball", op: "is", value: "yes" }, { field: "On my list", op: "is", value: "yes" }, { field: "I follow", op: "is", value: "yes" }], match: "any" }, ROW),
-        node("f_way", "find.way", "Find my way in", {}, 2 * ROW),
+        node("f_way", "find.way", "Find who I know there", {}, 2 * ROW),
         node("f_tell", "notify.tell", "Tell me", {}, 3 * ROW),
       ),
   },

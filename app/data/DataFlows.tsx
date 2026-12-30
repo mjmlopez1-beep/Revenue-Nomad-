@@ -297,7 +297,7 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
             </h2>
             <p className="cl-p">
               You can bring in who you know from three places, each on its own: your Google contacts and calendar, your connections file, and any contacts
-              CSV. The two files need no Google. Merlin matches the people in them to the companies it holds, so you see who you know there and your ways in. A
+              CSV. The two files need no Google. Merlin matches the people in them to the companies it holds, so you see who you know there and who can introduce you. A
               connections file with names and profile links only is matched by the profile link alone, to a person on file with that same profile, never by a name.
             </p>
             <p className="cl-p">{FIND_KEEPS}</p>
@@ -309,7 +309,7 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
             <p className="cl-p">
               {pods ? "The people you bring in" : "Only you see the people you bring in. They"} are never shown to another member or an admin, never in Revenue Nomad&apos;s copy for admins, and never named
               to an assistant you connect.{inPod} When you mark someone Not a relationship, Merlin keeps only that you did. You can delete your connections file or your
-              contacts file at any time, and every way in found from it goes with it.
+              contacts file at any time. Deleting a file also deletes everything Merlin found in it.
             </p>
             <p className="cl-p">
               Suggested additions (when Revenue Nomad turns it on): after you bring in your connections file or a contacts CSV, Merlin can list the people in
@@ -336,7 +336,7 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
 
           <section className="df-sec" aria-labelledby="df-ways">
             <h2 className="df-h" id="df-ways">
-              Inside Merlin: Your way in
+              Inside Merlin: Your plan for a company
             </h2>
             <p className="cl-p">
               When you go with a route into a company, Merlin keeps your plan: which route, when you chose it, the step you are on, your plan B, and what happened at
@@ -489,7 +489,7 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
               Inside Merlin: your workflows (Beta)
             </h2>
             <p className="cl-p">
-              A workflow is an alert that also does the next step: add the company to your pipeline, find your way in, remind you, open the company or who
+              A workflow is an alert that also does the next step: add the company to your pipeline, find who you know there, remind you, open the company or who
               decides there, or draft a note. It runs on what your alerts already watch, as you, through the same actions and at the same prices as the app.
               Each run is quoted before it spends and spends exactly that. You can set a monthly limit: past it the run waits in the bell until you say yes.
               Every credit a workflow spends shows in your credit history with the workflow&apos;s name.
@@ -590,8 +590,8 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
             </h2>
             <h3 className="df-h3">You</h3>
             <ul className="df-bullets">
-              <li>Your connections file and your contacts file: People, Connect your network, or Your network. Each has its own Delete, and every way in found from it goes with it.</li>
-              <li>Your connections export: Settings, Connections, Remove. Everything it brought in is deleted, with the ways in found from it.</li>
+              <li>Your connections file and your contacts file: People, Connect your network, or Your network. Each has its own Delete. Deleting a file also deletes everything Merlin found in it.</li>
+              <li>Your connections export: Settings, Connections, Remove. Everything it added is deleted.</li>
               <li>Google: turn it off in Settings, under Connections. Merlin revokes its access at Google and deletes what it kept about your network, and what came from Google on Your pipeline. If you remove Merlin in your Google Account instead, Merlin deletes the same 30 days later unless you reconnect.</li>
               <li>Google Drive, once it is on Merlin: it has its own Disconnect. {DRIVE_OFF_116}</li>
               <li>What you let Merlin send to Anthropic: Settings, Privacy, Take it back. Merlin asks again before its next request.</li>
@@ -599,7 +599,7 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
               {S.fathom && <li>Fathom: Settings, Connections, Remove. Merlin deletes your key at once, and closing your account does the same. You can revoke the key in Fathom too.</li>}
               <li>Granola: Integrations, Disconnect (or Settings, Connections). Merlin asks Granola to end its access and deletes it at once, and closing your account does the same. If you connected a key, revoke it in Granola as well, under {GRANOLA.where}.</li>
               <li>Clay: Integrations, Disconnect. Merlin asks Clay to end its access and deletes it at once. What your Clay found stays private to you, unless you add it to Merlin, until you close your account, which deletes it with the access.</li>
-              <li>Your way in: drop a plan from its page. Your deal stays in your pipeline.</li>
+              <li>Your plan for a company: remove it on that page. The deal stays in your pipeline.</li>
               <li>Your Money: remove any client, agreement or goal in Money, on Your pipeline. Closing your account deletes all of it.</li>
               <li>Your notes on a company: remove any note from the company&apos;s Notes and activity tab.</li>
               <li>Your Evidence Bank: remove any case, hide its client, or take it off your card, on the Evidence Bank page. A public one also has Unpublish, once you can publish.</li>
@@ -613,7 +613,7 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
               <li>Proposal alerts: each one on or off for Slack, email and Merlin in Notifications. Reminders to the person who signs: off for each proposal on its activity page.</li>
               <li>Your name on a seat, and an email read from your own website: take them off at Remove my name, no account needed.</li>
               <li>A fact you just added: Undo takes it back, with its credit, until someone unlocks or confirms it.</li>
-              <li>Your account: Close my account, on Your credits. It closes at once (signed out, out of Peers and the directory, no more email) and can be brought back for 30 days. After 30 days Merlin deletes your personal data: your profile, your Google connection, the connections file, connections export and contacts file you brought in, your network, your pipeline and plans for a way in, your notes on companies, your Evidence Bank, your alerts and the bell, the messages you wrote, proposals and documents, drafting log and saved views. Facts you added to companies stay, with your name taken off.</li>
+              <li>Your account: Close my account, on Your credits. It closes at once (signed out, out of Peers and the directory, no more email) and can be brought back for 30 days. After 30 days Merlin deletes your personal data: your profile, your Google connection, the connections file, connections export and contacts file you brought in, your network, your pipeline and your plans for each company, your notes on companies, your Evidence Bank, your alerts and the bell, the messages you wrote, proposals and documents, drafting log and saved views. Facts you added to companies stay, with your name taken off.</li>
             </ul>
             <h3 className="df-h3">Revenue Nomad</h3>
             <p className="cl-p">Each part that talks to an outside service has its own server switch, and stays off until it is turned on, except where noted:</p>

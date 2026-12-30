@@ -487,10 +487,10 @@ export const waysWords = (n: number) => `${n} ${n === 1 ? "person" : "people"} t
  * count. `google`: Google can be connected on this Merlin.
  */
 export const namesOnlyWords = (n: number, google: boolean) =>
-  `This file has names and profile links only. ${NEWER_LI} Merlin matched ${n ? n.toLocaleString("en-US") : "none"} by profile link. For more ways in, add a contacts file (from Google Contacts, Outlook, your phone or a CRM)${google ? " or connect Google" : ""}.`;
+  `This file has names and profile links only. ${NEWER_LI} Merlin matched ${n ? n.toLocaleString("en-US") : "none"} by profile link. To find more people you know, add a contacts file (from Google Contacts, Outlook, your phone or a CRM)${google ? " or connect Google" : ""}.`;
 /** The short version, where members bring the file in. */
 export const namesOnlyShort = (google: boolean) =>
-  `${NEWER_LI} Merlin matches them by profile link. A contacts file${google ? " or Google" : ""} finds more ways in.`;
+  `${NEWER_LI} Merlin matches them by profile link. A contacts file${google ? " or Google" : ""} finds more people you know.`;
 /** What newer LinkedIn files hold, said once and the same everywhere (no month named: it dates fast). */
 export const NEWER_LI = "Newer LinkedIn files have names and profile links only.";
 /** After a good upload of the LinkedIn file: what is in, in one line. */

@@ -583,7 +583,7 @@ export function WarmHome({ onEvery, every, locked, past, lede, empty }: WarmHome
                                   {
                                     icon: "hide",
                                     label: "Not a relationship",
-                                    sub: "Leave them out of your ways in",
+                                    sub: "Don't suggest them for intros",
                                     onClick: async () => {
                                       const r = await awayAct(x.p.key, true);
                                       toast(r.error ?? r.message ?? `${x.p.name} is set aside.`, !!r.error, r.error ? undefined : { action: { label: "Undo", onClick: () => void trySave(toast, () => awayAct(x.p.key, false)) } });
@@ -872,7 +872,7 @@ export function NetStrip({
         )}
       </p>
       )}
-      <ul className="ws-src" aria-label="Where your ways in come from">
+      <ul className="ws-src" aria-label="Where Merlin finds who you know">
         {src.map((x) => (
           <li key={x.k} data-src={x.k} data-on={x.on ? "1" : "0"}>
             {x.on ? (

@@ -14,7 +14,10 @@ import { OPS, V2_LIMITS, type Condition, type Op } from "./graph";
 
 export type FieldKind = "text" | "number" | "yesno" | "choice";
 export interface CondField {
+  /** The name saved inside members' workflows: it never changes. */
   name: string;
+  /** What the page calls it, when that is not the saved name. */
+  label?: string;
   kind: FieldKind;
   /** Every value it can take (choice), as stored and as said. */
   choices?: { value: string; label: string }[];
@@ -32,7 +35,7 @@ export const COND_FIELDS: CondField[] = [
   { name: "I follow", kind: "yesno", hint: "I follow the company" },
   { name: "Company", kind: "text", hint: "The company's name, once it is open to me" },
   { name: "Title", kind: "text", hint: "The title, when there is one" },
-  { name: "Ways in", kind: "number", hint: "How many ways in I have there (after Find my way in)" },
+  { name: "Ways in", kind: "number", label: "People I know there", hint: "How many people I know there (after Find who I know there)" },
   { name: "Google contacts there", kind: "number", hint: "How many people I know there (after Check my Google contacts)" },
   { name: "Pipeline stage", kind: "choice", choices: STAGES.map((s) => ({ value: s, label: STAGE_WORDS[s] })), hint: "Where the company is in my pipeline" },
   { name: "Proposal status", kind: "choice", choices: plain(["Unanswered", "Signed", "Declined", "Withdrawn"]), hint: "After Check the proposal" },
@@ -71,15 +74,15 @@ export function withField(c: Condition, name: string): Condition {
   return { field: f.name, op, value };
 }
 
-/** "Function is Sales", "In my Crystal Ball is yes", "Ways in is more than 2". */
+/** "Function is Sales", "In my Crystal Ball is yes", "People I know there is more than 2". */
 export function condWords(c: Condition): string {
   const f = fieldOf(c.field);
   const op = (OPS as readonly string[]).includes(c.op) ? c.op : "is";
-  if (!needsValue(op)) return `${c.field} ${OP_WORDS[op]}`;
+  if (!needsValue(op)) return `${f.label ?? c.field} ${OP_WORDS[op]}`;
   const v = f.choices?.find((x) => x.value === c.value)?.label ?? c.value;
-  return `${c.field} ${OP_WORDS[op]} ${v || "…"}`.trim();
+  return `${f.label ?? c.field} ${OP_WORDS[op]} ${v || "…"}`.trim();
 }
-/** The conditions in one line: "Function is Sales and Ways in is more than 2". */
+/** The conditions in one line: "Function is Sales and People I know there is more than 2". */
 export const condsWords = (cs: Condition[], match: "all" | "any") => cs.map(condWords).join(match === "any" ? " or " : " and ");
 
 /** The most a step keeps, said at the moment the member reaches it. */

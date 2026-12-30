@@ -402,7 +402,7 @@ export function LinkedInAct({ paths, onAdded, autoPick, onStop }: { paths: Paths
       <input ref={file} type="file" multiple accept=".csv,text/csv,.zip,application/zip" className="cp-file" tabIndex={-1} aria-hidden onChange={(e) => void pickMany([...(e.target.files ?? [])])} />
       {ask ? (
         <Confirm
-          what="Merlin deletes your connections and every way in found from them. This can't be undone."
+          what="This deletes your LinkedIn connections and everything from them. You can't undo it."
           yes="Delete them"
           busy={busy === "delete"}
           onYes={async () => {
@@ -607,7 +607,7 @@ export function CsvAct({ paths, wide, onAdded, autoPick, onStop }: { paths: Path
       {input0}
       {ask ? (
         <Confirm
-          what="Merlin deletes your contacts file and every way in found from it. This can't be undone."
+          what="This deletes your contacts file and everything from it. You can't undo it."
           yes="Delete it"
           busy={busy === "delete"}
           onYes={async () => {

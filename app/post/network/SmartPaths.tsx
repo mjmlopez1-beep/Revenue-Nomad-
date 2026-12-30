@@ -171,7 +171,7 @@ export function LinkedInImport() {
       {input}
       {ask ? (
         <div className="nw-confirm" role="group" aria-label="Delete your LinkedIn connections?">
-          <p>Merlin deletes your connections and every way in found from them. This can&apos;t be undone.</p>
+          <p>This deletes your LinkedIn connections and everything from them. You can&apos;t undo it.</p>
           <div className="nw-row">
             <button
               type="button"

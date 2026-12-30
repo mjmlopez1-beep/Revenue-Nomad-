@@ -99,7 +99,7 @@ export const NODES = {
   "find.open": { group: "find", name: "Open the company", sub: "Its name, website and open roles, at the price in the app", subHeld: "Its name, website and open roles", step: "open", paid: true, plan: "pro", company: true },
   "find.dm": { group: "find", name: "Open who decides", sub: "Their name and title. The company opens first if it is locked", step: "dm", paid: true, plan: "pro", company: true },
   "find.email": { group: "find", name: "Find their email", sub: `The email of who decides, where a fellow fractional or Merlin's starter set added it. ${CONTACT_SAY} on every plan`, subHeld: "The email of who decides, where a fellow fractional or Merlin's starter set added it", step: "email", paid: true, plan: "pro", company: true },
-  "find.way": { group: "find", name: "Find my way in", sub: "Your ways in there, strongest first", step: "way", company: true },
+  "find.way": { group: "find", name: "Find who I know there", sub: "The ones you know best first", step: "way", company: true },
   "find.profile": { group: "find", name: "Company profile", sub: "Industry, size, revenue, region and its About text, from Merlin's own records", company: true },
   "find.rates": { group: "find", name: "Check my rates", sub: "Rate benchmarks: what fractionals charge in your function", plan: "pro" },
   "find.match": { group: "find", name: "Match to a company on Merlin", sub: "By its website. Free: opening it is a separate step" },

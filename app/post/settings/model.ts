@@ -184,11 +184,11 @@ const ALERT_FEEDS: Feed[] = [
 /** The question before a switch turns a source of who you know off (here, Warm paths' sources and the set-up's Who you know). */
 export const OFF_ASK = {
   google: "Turn off Google? Merlin revokes its access at Google and deletes what it read from it, what your agent saved included, at once. Your pipeline keeps your deals without the names that came from Google.",
-  linkedin: "Turn off your LinkedIn connections file? Merlin deletes the connections and the ways in found only from them. This can't be undone.",
-  lix: "Turn off your LinkedIn data export? Merlin deletes what it brought in: its connections, invitations, warmth, who vouched, roles and proof, with the ways in found only from them. Seats you confirmed, companies you followed and your voice stay.",
-  csv: "Turn off your contacts file? Merlin deletes it and the ways in found only from it. This can't be undone.",
+  linkedin: "Turn off your LinkedIn connections file? This deletes your connections and everything that came only from them. You can't undo it.",
+  lix: "Turn off your LinkedIn data export? This deletes everything it added: connections, invitations, how well you know people, recommendations, and roles. Roles you confirmed, companies you follow and your writing style stay.",
+  csv: "Turn off your contacts file? This deletes your contacts file and everything that came only from it. You can't undo it.",
   /** The set-up's one LinkedIn card: the connections file and the export together. */
-  linkedinAll: "Turn off LinkedIn? Merlin deletes your connections and what your export brought in, with the ways in found only from them. Seats you confirmed and your voice stay. This can't be undone.",
+  linkedinAll: "Turn off LinkedIn? This deletes your connections and everything your export added. Roles you confirmed and your writing style stay. You can't undo it.",
 } as const;
 
 export function connRows(x: ConnInput): ConnRow[] {
