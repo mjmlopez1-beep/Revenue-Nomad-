@@ -10,7 +10,7 @@
  *  4. Off, and members it is not for: Home as it was.
  */
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { Page } from "playwright";
@@ -19,7 +19,9 @@ import { CLIENT, CSV, FIVE, editState, fakes, writeSession } from "./sessionWorl
 import { findPlaywright } from "./perf-pages.mts";
 
 const PORT = Number(process.env.PORT ?? 4310);
-const SHOT = process.env.SHOT;
+// On GitHub, a try (scripts/try-suites.sh) keeps the pictures beside its logs. Everything on them is made up.
+const SHOT = process.env.SHOT ?? (process.env.CI_OUT && /^agent-try-/.test(process.env.GITHUB_REF_NAME ?? "") ? path.join(process.env.CI_OUT, "pictures") : undefined);
+if (SHOT) mkdirSync(SHOT, { recursive: true });
 const WIDTHS = (process.env.W ?? "1440,390").split(",").map(Number);
 const ONLY = process.env.ONLY?.split(",");
 let ok = 0;
