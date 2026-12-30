@@ -192,7 +192,7 @@ function TableRow({ r, more, free, target, onOpen }: RowProps) {
             <span className="hn2-co">
               {r.co.said}
               {r.work ? <span data-hire-work>{` \u00b7 ${r.work}`}</span> : null}
-              {r.posted ? ` \u00b7 ${r.posted}` : ""}
+              {r.posted ? <> {"\u00b7 "}<span className="hn2-day">{r.posted}</span></> : null}
             </span>
             {target && <MoreRoles xs={more} onOpen={onOpen} />}
           </span>
