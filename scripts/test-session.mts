@@ -71,7 +71,7 @@ console.log("\n2. A new member in the trial");
   check("it starts as set-up ends", (await stops("NEW")) === "company:done,note:open,people:open,alerts:open,invite:open", await stops("NEW"));
   const v = (await sessionView(TOK.NEW))!;
   check("five companies by name, the first with its note", v.five.length === 5 && v.five.every((c) => c.name) && !!v.lead?.note, v.five.map((c) => c.name));
-  check("nobody is said to be known, a fractional who worked there is", v.people.known.n === 0 && v.people.past?.at === "five" && v.people.past.rows.some((r) => r.who === "Marcus Bell" && r.co.name === "Larkfield Energy"), v.people.past);
+  check("nobody is said to be known, a fractional who worked there is", v.people.known.n === 0 && v.people.past?.at === "five" && v.people.past.rows.some((r) => r.who === "Theo Lindmade" && r.co.name === "Larkfield Energy"), v.people.past);
   check("no Google and no Slack here: neither is offered", v.people.google === "off" && !v.slack.can && v.slack.state === "ask");
   const top = await sessionLead(TOK.NEW);
   check("Slack's first alert is about the company on their screen", top?.name === v.lead?.name && !top?.why?.startsWith(top.name!), top);
