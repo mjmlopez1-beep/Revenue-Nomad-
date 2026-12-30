@@ -142,19 +142,19 @@ export const shareCopy = (names: boolean): ShareCopy =>
       }
     : {
         ask: "Let your pod count who you know?",
-        line: "Pod-mates see a count at each company, Google contacts included. They don't see who.",
+        line: "Pod-mates see a number at each company, Google contacts included. They don't see who.",
         sampleLead: "3 people",
         sampleRest: "you know at one company",
         yes: "Yes, count them",
-        how: "Change it any time in What you share. A count shows only when you and the pod-mate both said yes. Who you know stays private.",
+        how: "Change it any time in What you share. A number shows only when you and the pod-mate both said yes. Who you know stays private.",
         switchLabel: "Count who I know for my pod",
         saidYes: "Your pod sees how many people you know at each company, but not who.",
         saidNo: "Your pod sees nobody you know.",
-        reachNote: "Your pod shares counts here. Who each pod-mate knows stays private.",
+        reachNote: "Your pod shares numbers here. Who each pod-mate knows stays private.",
         previewNone: "Nothing yet. Connect Google or upload your connections in Warm Paths.",
       };
 /** To a member who said yes to a count here, and whose names show in their other pods: asked once, on the pod. */
-export const NAMES_HERE = { ask: "Show this pod names of people you know?", line: "This pod sees a count today. Google contacts are included.", yes: "Show names", no: "Keep the count", kept: "Your pod still sees a count, never who." } as const;
+export const NAMES_HERE = { ask: "Let this pod see who you know?", line: "They would see names, titles and companies, Google contacts included.", yes: "Show names", no: "Keep the number", kept: "Your pod still sees a number, never who." } as const;
 /** The preview when the member shares with no pod: nothing leaves, and the screen says so. */
 export const PREVIEW_OFF = "Nothing. Your pod sharing is off.";
 

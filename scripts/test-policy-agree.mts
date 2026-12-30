@@ -58,6 +58,7 @@ async function main() {
   const C = await import("../lib/policy/core.ts");
   const P = await import("../lib/pods/index.ts");
   const PC = await import("../lib/pods/core.ts");
+  const L = await import("../lib/paths/index.ts");
   const { claimToken } = await import("../lib/claimToken.ts");
   const { NextRequest } = await import("next/server");
   const R = await import("../app/api/table/route.ts");
@@ -197,6 +198,42 @@ async function main() {
       await t.perform(mine, { type: "settings", podNames: false } as never);
       await t.perform(mine, { type: "settings", podNames: true } as never);
       check(`${id === OLD ? "From before" : "Joined with 1.8"}: someone hidden stays hidden through off and on`, !(await reads(other)).includes(id === OLD ? "Olga" : "Nils"));
+    }
+    {
+      // What a pod may read is the member's files and Google. What their own Claude saved, their messages on Merlin and a
+      // name only a seat gave are for them alone, at a company nobody else on file opens and beside someone Google has too.
+      const at = new Date(now).toISOString();
+      const co = "c_lpalderssys";
+      const holder = (await t.memberById(OLD))!.email!;
+      const claude = (people: Any[]) => ({ at, companies: { [co]: { people } }, unmatched: 0, real: 0, saves: [], named: [] });
+      const said = [
+        { key: "n:clara savedmade", name: "Clara Savedmade", title: "Titleclaudegave", src: ["claude"], emails: 40, both: true, last: at.slice(0, 10) },
+        { key: "n:gwen contactmade", name: "Gwen Contactmade", title: "Titleclaudegave", src: ["claude"], emails: 90, both: true, last: at.slice(0, 10) },
+        { key: "n:nils aftermade", name: "Nils Aftermade", title: "Titleclaudegave", src: ["claude"], emails: 90, both: true, last: at.slice(0, 10) },
+      ];
+      const world = (withClaude: boolean, more: (s: Any) => void = () => {}) =>
+        set((s) => {
+          const con = { at, companies: { [co]: { people: [{ key: "gwen@alder.example", email: "gwen@alder.example", name: "Gwen Contactmade", src: ["contacts"], saved: true }, { key: holder, email: holder, src: ["contacts"], saved: true }] } }, loose: [], unmatched: 0, real: 0 };
+          s.network = { ...s.network, [NEWM]: { google: { token: "x", email: "x@merlin-people.co", scopes: [], connectedAt: at }, con, ...(withClaude ? { claude: claude(said) } : {}) } };
+          s.grow.agreed[NEWM].google = [{ link: at, at }];
+          s.conversations = [];
+          more(s);
+        });
+      await world(false);
+      const without = await reads(TOK.LONG);
+      await world(true, (s) => void (s.conversations = [{ id: "cv_agree", a: NEWM, b: OLD, messages: [{ by: NEWM, at, text: "Hello" }] }]));
+      const withIt = await reads(TOK.LONG);
+      const own = await L.podContactsReady(seed, (await t.loadState()) as never, (await t.memberById(NEWM))!, now);
+      const names = (xs: Any[]) => xs.map((x) => x.name).sort();
+      check("Google contacts and the file reach the pod by name", withIt.includes("Gwen Contactmade") && withIt.includes("Nils Aftermade"));
+      check("whom their own Claude saved never does: no name, no title, no count, no better label; the pod reads what it read without it", !/Clara|Savedmade|Titleclaudegave/.test(withIt) && withIt === without, [...withIt].findIndex((c, i) => c !== without[i]) < 0 ? null : ((i) => [without.slice(i - 80, i + 200), withIt.slice(i - 80, i + 200)])([...withIt].findIndex((c, i) => c !== without[i])));
+      check("the member has them all themself, a message and a seat's name included", names(own.own).includes("Clara Savedmade") && own.own.some((x) => x.src.includes("messages")) && own.own.find((x) => x.name === "Gwen Contactmade")?.title === "Titleclaudegave", names(own.own));
+      check("...and the lists a pod reads have only the file and Google, never a name that came from a seat", names(own.google).join() === "Gwen Contactmade,Loop Long,Nils Aftermade" && names(own.files).join() === "Nils Aftermade" && own.google.every((x) => !x.src.includes("messages")), [names(own.google), names(own.files)]);
+      const listed = JSON.stringify(await P.shareView(TOK.AWAY));
+      check("What you share lists exactly those", listed.includes("Gwen Contactmade") && !/Clara|Titleclaudegave/.test(listed));
+      await P.podAct(TOK.AWAY, { op: "hide", key: own.own.find((x) => x.name === "Gwen Contactmade")!.key, on: true } as never);
+      check("hiding someone from their own list holds, whichever source led them there", !(await reads(TOK.LONG)).includes("Gwen"));
+      await mutate((s) => void ([s.network, s.conversations] = [{}, []]));
     }
     delete process.env.RN_POD_REACH;
     await set();

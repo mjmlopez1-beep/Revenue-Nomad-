@@ -29,7 +29,7 @@ import { moreFor, namedIn, repliesIn, rootOf } from "../talk2";
 import { ActionError, loadSeed, loadState, memberByToken, msg2For, stateVersion, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { giveWay } from "../stateCopy";
 import { comm3On } from "../ui3";
-import { contactsReady, filesContactsReady, type contactsOf } from "../paths";
+import { podContactsReady } from "../paths";
 import { contactEvidence, tieLabelOf, tieRank, type TieLabel } from "../paths/tieLabel";
 import { neverWhy } from "../clay/rules";
 import { crystalFits } from "../idealClient";
@@ -95,7 +95,9 @@ interface RawMate {
   id: string;
   /** Companies where the member holds (inside) or held (worked) a seat. */
   seats: Map<string, "inside" | "worked">;
-  /** Everyone they know. */
+  /** Everyone they know, for them alone. */
+  own: Known;
+  /** Who is in their files and Google: all a pod-mate may ever read (podContactsReady). */
   all: Known;
   /** With their Google switch off, or Google not in what they agreed to, all a pod-mate may read: nothing from Google, not even a title or how warm it is. */
   files: Known;
@@ -168,14 +170,8 @@ function talkFor(s: State, p: StoredPod, viewer: string): PodTalkMessage[] {
   return p.talk.messages.filter((m) => !!m.pitch || !blockedBy(s, viewer, m.by));
 }
 
-async function knownFrom(s: State, g: Graph, idx: ReturnType<typeof T.memberIndex>, m: Member, nowMs: number, read: () => Promise<ReturnType<typeof contactsOf>["contacts"]>): Promise<Known> {
+async function knownFrom(s: State, g: Graph, idx: ReturnType<typeof T.memberIndex>, m: Member, nowMs: number, contacts: Awaited<ReturnType<typeof podContactsReady>>["own"]): Promise<Known> {
   const out: Known = { byCo: new Map(), twoBy: new Map() };
-  let contacts: ReturnType<typeof contactsOf>["contacts"] = [];
-  try {
-    contacts = await read();
-  } catch (e) {
-    if (process.env.PODS_DEBUG) console.error("pods: contacts failed", e);
-  }
   const away = new Set<string>(((s as State & { paths?: Record<string, { away?: string[] }> }).paths?.[m.id]?.away ?? []) as string[]);
   let n = 0;
   for (const c of contacts) {
@@ -201,9 +197,14 @@ async function buildRaw(seed: Seed, s: State, p: StoredPod, key: string, nowMs: 
     await giveWay(20);
     const m = idx.byId.get(pm.id);
     if (!m) continue;
-    const all = await knownFrom(s, g, idx, m, nowMs, async () => (await contactsReady(seed, s, m, nowMs)).contacts);
-    const files = shareOf(s.pods, m.id).google && (!agreementOf(s, m.id) || googleCovered(s, m.id)) ? all : await knownFrom(s, g, idx, m, nowMs, () => filesContactsReady(seed, s, m, nowMs));
-    mates.set(m.id, { id: m.id, seats: seatsOf(g, s, m.id), all, files });
+    const c = await podContactsReady(seed, s, m, nowMs).catch((e) => {
+      if (process.env.PODS_DEBUG) console.error("pods: contacts failed", e);
+      return { own: [], google: [], files: [] };
+    });
+    const own = await knownFrom(s, g, idx, m, nowMs, c.own);
+    const all = await knownFrom(s, g, idx, m, nowMs, c.google);
+    const files = c.files === c.google ? all : await knownFrom(s, g, idx, m, nowMs, c.files);
+    mates.set(m.id, { id: m.id, seats: seatsOf(g, s, m.id), own, all, files });
   }
   return { key, mates };
 }
@@ -293,7 +294,7 @@ function visibleContacts(x: Ctx, p: StoredPod, owner: string, list: readonly Raw
 /** A person's key as a pod-mate holds it, to ask for an intro with: their own keys can hold an address. */
 const askKey = (owner: string, key: string) => T.pubId(`pk_${owner}|${key}`);
 /** What the viewer reads of a pod-mate's contacts: their own in full, anyone else's as that member's Google switch says. */
-const knownOf = (x: Ctx, p: StoredPod, r: RawMate): Known => (r.id === x.me.id || sharesIn(x.s, p, r.id, x.out).google ? r.all : r.files);
+const knownOf = (x: Ctx, p: StoredPod, r: RawMate): Known => (r.id === x.me.id ? r.own : sharesIn(x.s, p, r.id, x.out).google ? r.all : r.files);
 
 interface CoFacts {
   internal: string;
@@ -1198,11 +1199,13 @@ export async function shareView(token: string | null) {
   const mine = shareOf(x.s.pods, x.me.id);
   // Google they connected without its line shows as off until they turn it on here: nothing from it leaves by name.
   const sh = x.out(x.me.id) && !googleCovered(x.s, x.me.id) ? { ...mine, google: false } : mine;
-  let contacts: ReturnType<typeof contactsOf>["contacts"] = [];
-  let files: typeof contacts | null = null;
+  type People = Awaited<ReturnType<typeof podContactsReady>>["own"];
+  let contacts: People = [];
+  let files: People | null = null;
   try {
-    contacts = (await contactsReady(x.seed, x.s, x.me, x.nowMs)).contacts;
-    if (!sh.google) files = await filesContactsReady(x.seed, x.s, x.me, x.nowMs);
+    const c = await podContactsReady(x.seed, x.s, x.me, x.nowMs);
+    contacts = c.google;
+    if (!sh.google) files = c.files;
   } catch {
     contacts = [];
   }
@@ -1333,15 +1336,14 @@ export async function podAct(token: string | null, a: PodOp): Promise<PodActResu
   const pitchAfter: { company?: string; title?: string } = {};
   // An intro ask reads the pod-mate's contacts and Hide the member's own, which read their Crystal Ball: warmed here, before
   // the write, never worked out inside it.
-  type People = ReturnType<typeof contactsOf>["contacts"];
-  let warmed: { to: string; all: People; files: People } | null = null;
+  let warmed: ({ to: string } & Awaited<ReturnType<typeof podContactsReady>>) | null = null;
   if (a.op === "hide" || a.op === "ask") {
     const [seed0, s0] = await Promise.all([loadSeed(), loadState()]);
     const me0 = memberByToken(seed0, token, s0);
     const p0 = me0 && a.op === "ask" ? podById(s0, a.pod) : undefined;
     const to0 = a.op === "hide" ? me0?.id : p0 && me0 && isMember(p0, me0.id) ? memberOfPub(p0, a.mate) : null;
     const m0 = to0 ? T.memberIndex(seed0, s0).byId.get(to0) : undefined;
-    if (m0) warmed = { to: m0.id, all: (await contactsReady(seed0, s0, m0)).contacts, files: a.op === "ask" ? await filesContactsReady(seed0, s0, m0) : [] };
+    if (m0) warmed = { to: m0.id, ...(await podContactsReady(seed0, s0, m0)) };
   }
   const out = await T.mutate((s, seed): { message: string; pod?: string; stale?: boolean } => {
     const me = memberByToken(seed, token, s);
@@ -1538,7 +1540,7 @@ export async function podAct(token: string | null, a: PodOp): Promise<PodActResu
         const sh = shareOf(st, me.id);
         const hidden = new Set(sh.hidden);
         // Every key this person has, so hiding them holds whichever source leads them later, and Show again undoes all of it.
-        const same = warmed?.to === me.id ? warmed.all.find((c) => keysOf(c).includes(key)) : undefined;
+        const same = warmed?.to === me.id ? warmed.own.find((c) => keysOf(c).includes(key)) : undefined;
         for (const k of new Set([key, ...(same ? keysOf(same) : [])])) {
           if (a.on === false) hidden.delete(k);
           else hidden.add(k);
@@ -1553,7 +1555,7 @@ export async function podAct(token: string | null, a: PodOp): Promise<PodActResu
         const to = memberOfPub(p, a.mate);
         if (!to || to === me.id) throw new ActionError("That pod-mate isn't in this pod.");
         if (!contactsFlow(p, me.id, to, out)) throw new ActionError(`${first(to)} isn't sharing who they know with you.`);
-        if (!namesFlow(p, me.id, to, out)) throw new ActionError(`${first(to)} shares a count with you, never who.`);
+        if (!namesFlow(p, me.id, to, out)) throw new ActionError(`${first(to)} shares a number with you, never who.`);
         // Someone the pod-mate blocked opens no conversation with them: the words of any conversation that isn't taken.
         if (blockedBy(s, to, me.id)) throw new ActionError(NOT_TAKING);
         const co = companyOf(g, a.company);
@@ -1564,7 +1566,7 @@ export async function podAct(token: string | null, a: PodOp): Promise<PodActResu
         if (warmed?.to !== to) throw new ActionError("That didn't go through. Try again in a moment.");
         // Google gone since: the file's people only.
         const google = sh.google && !!(s as State & { network?: Record<string, unknown> }).network?.[to];
-        const c = (google ? warmed.all : warmed.files).find((x) => (askKey(to, x.key) === key || x.key === key) && x.companyId === co);
+        const c = (google ? warmed.google : warmed.files).find((x) => (askKey(to, x.key) === key || x.key === key) && x.companyId === co);
         if (!c || keysOf(c).some((k) => sh.hidden.includes(k)) || !srcOf(c.src).some((k) => sh[k])) throw new ActionError(`${first(to)} doesn't show that person anymore.`);
         if (p.asks.filter((x) => x.by === me.id && x.status === "open").length >= 20) throw new ActionError("You have 20 intro asks waiting. Wait for answers first.");
         if (p.asks.some((x) => x.by === me.id && x.to === to && x.key === c.key && x.status === "open")) return { message: `You asked ${first(to)} already.`, pod: p.id };
