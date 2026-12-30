@@ -45,7 +45,7 @@ for (const w of [1440, 390]) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     await pg.route(/\/api\/table\?find=/, async (r: any) => {
       asked++;
-      if (mode === "fail") return r.abort();
+      if (mode === "fail") return r.fulfill({ status: 500, contentType: "application/json", body: "{}" });
       if (mode === "hang") return;
       if (mode === "slow") await new Promise((ok) => setTimeout(ok, 2500));
       return r.continue().catch(() => {});

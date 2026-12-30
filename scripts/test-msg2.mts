@@ -512,7 +512,7 @@ async function pages() {
     await f.ctx.route("**/api/**", (r: { request: () => { method: () => string }; abort: () => void; continue: () => void }) => (r.request().method() === "POST" ? r.abort() : r.continue()));
     await f.p.locator(".ms2-layer .m2-bx textarea").fill("This one will not go");
     await f.p.locator(".ms2-layer .m2-bx .m2-btn").click();
-    await f.p.locator(".m2-notsent").waitFor({ timeout: 40_000 });
+    await f.p.locator(".m2-notsent").waitFor({ timeout: 70_000 });
     check("a message that did not go says so, with Try again and Delete", /Not sent\./.test(await f.p.locator(".m2-notsent").innerText()) && (await f.p.locator(".m2-notsent button").count()) === 2);
     if (process.env.MSG2_SHOT) await f.p.screenshot({ path: process.env.MSG2_SHOT });
     await f.ctx.unroute("**/api/**");

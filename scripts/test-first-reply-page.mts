@@ -530,7 +530,7 @@ const taps: Record<string, () => Promise<void>> = {
   async other() {
     const x = await open("SEEN", PHONE);
     const day = /api\/table\?home=1/;
-    await x.p.route(day, (r: any) => r.abort());
+    await x.p.route(day, (r: any) => r.fulfill({ status: 500, contentType: "application/json", body: "{}" }));
     await x.p.click("[data-plan-fix]");
     await x.p.waitForFunction(() => /Reload the page/.test([...document.querySelectorAll<HTMLElement>(".toast")].map((q) => q.innerText).join(" ")), null, { timeout: 15_000 }).catch(() => {});
     const lost = await said(x.p);

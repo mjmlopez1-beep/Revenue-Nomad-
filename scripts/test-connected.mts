@@ -569,7 +569,7 @@ async function inBrowser() {
       await api({ type: "pipeline.remove", id: h1.id });
 
       // Rule 13: the pipeline read fails, and Home says so.
-      await pg.route("**/api/table?pipeline=1*", (r) => r.abort());
+      await pg.route("**/api/table?pipeline=1*", (r) => r.fulfill({ status: 500, contentType: "application/json", body: "{}" }));
       await go("/");
       check("Home says the pipeline didn't load, with Try again", await sees("[data-pipeline-down]", "Your pipeline didn't load."), await said("[data-pipeline-down]"));
       await pg.unroute("**/api/table?pipeline=1*");
