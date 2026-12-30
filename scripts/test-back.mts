@@ -358,6 +358,9 @@ try {
       await p.getByRole("tab", { name: /^Runs/ }).or(btn(p, /^Runs/)).first().click();
       await still(p);
       await btn(p, /^Done/).click();
+      // The phone hid the first cell, which was a dot once and is the run's name now.
+      const row = await p.locator(".wf-runs-t .m-tr:visible").first().innerText();
+      wf.check(`Workflows: a run says its name and its day (${w})`, /Test: Start/.test(row) && /spent 0 credits/.test(row), row);
       await p.locator(".wf-runs-t .m-tr:visible").first().click();
       await p.locator('[role="dialog"]:visible').first().waitFor();
       const was = await still(p);
