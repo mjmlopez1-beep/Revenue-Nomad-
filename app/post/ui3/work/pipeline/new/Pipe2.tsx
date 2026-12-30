@@ -262,6 +262,12 @@ export function Pipe2({ view }: { view: PipelineView }) {
   // One after the other, in the order they were tapped; the same button twice is once.
   const act: Host["act"] = async (a, o = {}) => {
     const key = o.key ?? a.type;
+    // A stage shows at once and saves behind it, the last one picked wins (pipelineStore.ts): nothing waits for it.
+    if (a.type === "pipeline.move") {
+      const mine = tapDeal(toast, a, o.quiet, o.undone);
+      line.current = Promise.allSettled([line.current, mine]);
+      return mine;
+    }
     if (going.current.has(key)) return { ok: false, message: "" };
     going.current.add(key);
     setSaving([...going.current]);
@@ -279,8 +285,12 @@ export function Pipe2({ view }: { view: PipelineView }) {
   };
   const propose: Host["propose"] = async (r, quiet) => {
     const { id } = r;
-    const done = await act({ type: "pipeline.move", id, stage: "proposal", from: r.stage }, { key: id, quiet, undone: () => setSheet((s) => (s?.k === "terms" && s.id === id ? null : s)) });
-    if (done.ok) setSheet({ k: "terms", id });
+    const shut = () => setSheet((s) => (s?.k === "terms" && s.id === id ? null : s));
+    const mine = act({ type: "pipeline.move", id, stage: "proposal", from: r.stage }, { key: id, quiet, undone: shut });
+    // Its terms are asked at once: saving them waits its turn behind the move (`line`).
+    setSheet({ k: "terms", id });
+    const done = await mine;
+    if (!done.ok) shut();
     return done;
   };
   const openCo = async (r: PipelineRec) => {

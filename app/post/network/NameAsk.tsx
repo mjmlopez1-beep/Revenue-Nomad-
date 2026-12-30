@@ -16,13 +16,8 @@ type Mine = Pick<Ui, "me" | "act">;
 export const NAME_ASK = { tab: "Your emails", head: "Can Merlin's emails name people you know?", line: "Only you get those emails.", yes: "Yes, name them", no: "Not now", set: "Emails name people you know" } as const;
 
 export function NameAsk({ at, c }: { at: "home" | "connect"; c: Mine }) {
-  const [busy, setBusy] = useState(false);
   if (!c.me.names?.ask) return null;
-  const say = async (names: boolean) => {
-    setBusy(true);
-    await c.act({ type: "settings", names }, names ? undefined : { quiet: true });
-    setBusy(false);
-  };
+  const say = (names: boolean) => void c.act({ type: "settings", names }, names ? undefined : { quiet: true });
   return (
     <section className="na" aria-labelledby="na-h" data-name-ask={at}>
       <div className="na-t">
@@ -33,10 +28,10 @@ export function NameAsk({ at, c }: { at: "home" | "connect"; c: Mine }) {
         <p className="na-l">{NAME_ASK.line}</p>
       </div>
       <div className="na-acts">
-        <button type="button" className="na-b na-yes" disabled={busy} onClick={() => void say(true)}>
+        <button type="button" className="na-b na-yes" onClick={() => say(true)}>
           {NAME_ASK.yes}
         </button>
-        <button type="button" className="na-b na-no" disabled={busy} onClick={() => void say(false)}>
+        <button type="button" className="na-b na-no" onClick={() => say(false)}>
           {NAME_ASK.no}
         </button>
       </div>
@@ -46,14 +41,11 @@ export function NameAsk({ at, c }: { at: "home" | "connect"; c: Mine }) {
 
 /** Settings › Connections, under Google: off until they say yes, and off works at once. */
 export function NameSwitch({ c, say }: { c: Mine; say: (t: string, err?: boolean) => void }) {
-  const [busy, setBusy] = useState(false);
   const n = c.me.names;
   if (!n) return null;
   const flip = async () => {
-    setBusy(true);
     const r = await c.act({ type: "settings", names: !n.on }, { quiet: true, silentError: true });
-    setBusy(false);
-    say(r.message || "Merlin couldn't save that. Try again.", !r.ok);
+    if (!r.overtaken) say(r.message || "Merlin couldn't save that. Try again.", !r.ok);
   };
   return (
     <div className="na-set" data-name-switch>
@@ -61,7 +53,7 @@ export function NameSwitch({ c, say }: { c: Mine; say: (t: string, err?: boolean
         <strong>{NAME_ASK.set}</strong>
         <span>{NAME_ASK.line}</span>
       </span>
-      <ConnToggle name={NAME_ASK.set} on={n.on} disabled={busy} onFlip={() => void flip()} />
+      <ConnToggle name={NAME_ASK.set} on={n.on} onFlip={() => void flip()} />
     </div>
   );
 }

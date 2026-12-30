@@ -317,6 +317,28 @@ async function main() {
     await mutate((s) => void ((s.pods = { list: [], share: {} }), (s.grow.agreed = {})));
   }
 
+  {
+    // The switches show the tap at once (app/ui/instant.ts). A privacy save that is refused goes back, and its words show.
+    const { podShown } = await import("../app/post/pods/PodsPage.tsx");
+    const { shareShown } = await import("../app/post/pods/PodMore.tsx");
+    const { Lane } = await import("../app/ui/instant.ts");
+    const pod = { id: "p1", myShare: true, myNames: false, namesOn: false, askNames: true, board: { cards: [], hidden: [] } } as never;
+    const after = (b: Any) => (({ myShare, myNames, namesOn, askNames }) => [myShare, myNames, namesOn, askNames].map(Number).join(""))(podShown(b)!.show(pod) as never as Any);
+    check("a pod's own switches: names, sharing, a count kept and Stop sharing each show what the server will say", after({ op: "names", on: true }) === "1111" && after({ op: "names", on: false }) === "1001" && after({ op: "share", pod: "p1", on: true, names: true }) === "1110" && after({ op: "share", pod: "p1", on: true }) === "1000" && after({ op: "share", pod: "p1", on: false }) === "0000" && after({ op: "keepCount", pod: "p1" }) === "1000" && after({ op: "share", pod: "other", on: false }) === "1001");
+    const page = { on: true, names: false, google: true, file: true, pods: [{ id: "p1", name: "P", share: null, names: false }], people: [], hidden: [], preview: [] } as never;
+    const row = (b: Any) => JSON.stringify((shareShown(page, b) as Any).pods[0]);
+    check("What you share: a yes to a count never shows as names, a yes to names does", row({ op: "share", pod: "p1", on: true, names: false }).includes('"share":true,"names":false') && row({ op: "share", pod: "p1", on: true, names: true }).includes('"share":true,"names":true') && row({ op: "share", pod: "p1", on: false, names: true }).includes('"share":false,"names":false'));
+    for (const [what, lane, show, from] of [["the pod", new Lane("t-pod"), podShown({ op: "names", on: true })!.show, pod], ["What you share", new Lane("t-share"), (v: Any) => shareShown(v as never, { op: "names", on: true }), page]] as [string, Any, (v: Any) => Any, Any][]) {
+      const drawn = () => JSON.stringify(lane.over(from));
+      const [was, waits] = [drawn(), lane.tap({ key: "names", show, save: async () => ({ ok: false, message: "Names can't show in pods yet." }) })];
+      const at = drawn();
+      const r = await waits;
+      check(`refused in ${what}: it shows the tap, goes back, and has the reason to say`, at !== was && drawn() === was && !r.ok && r.message === "Names can't show in pods yet.");
+    }
+    const [one, two, three] = ["PodsPage.tsx", "PodMore.tsx"].map((f) => read(`app/post/pods/${f}`)).concat(read("app/post/settings/SettingsPage.tsx"));
+    check("and every one of them goes that way, with the server's words said when it refuses", /got = await send\(/.test(one) && /flash\.say\(\(e as Error\)\.message, true\)/.test(one) && /shareLane\.tap\(/.test(two) && /const r = await run\(body\)/.test(two) && /say\(r\.message \|\| \(r\.ok/.test(three));
+  }
+
   console.log("\n4. Google");
   const connect = async (tok: string, said: boolean) => {
     now += 60_000;

@@ -634,6 +634,17 @@ try {
   /* as it goes live: the new page on, and members' own websites not yet (RN_VISITORS_SITES off) */
   {
     await db.query("DELETE FROM visitor_sites WHERE member = 'mem_none'");
+    // Avery has Slack, and hears there when a company looks (its first setting). The free member has none.
+    const liveFile = path.join(live, "intel.json");
+    const withSlack = (on: boolean) => {
+      const s = JSON.parse(readFileSync(liveFile, "utf8")) as Any;
+      s.integrations ??= { members: {} };
+      s.integrations.members ??= {};
+      if (on) s.integrations.members.mem_jo = { slack: { kind: "slack", url: "https://hooks.slack.com/services/T00/B00/made-up", addedAt: new Date().toISOString(), channel: "#made-up" } };
+      else delete s.integrations.members.mem_jo;
+      writeFileSync(liveFile, JSON.stringify(s));
+    };
+    withSlack(true);
     const srv = await next({ RN_VISITORS_SITES: "" });
     const shown = (p: Page, at: string) => p.locator(at).evaluateAll((xs) => xs.map((x) => `${(x as HTMLElement).innerText} ${[...x.querySelectorAll("[aria-label], [placeholder]")].map((e) => `${e.getAttribute("aria-label")} ${e.getAttribute("placeholder")}`).join(" ")}`).join("\n"));
     const refused = await fetch(`${U}/api/visitors/mine`, { method: "POST", headers: { "content-type": "application/json", origin: U, cookie: `rn_table=${X.TOK("none")}` }, body: JSON.stringify({ op: "site", website: "niaellerton.example" }) });
@@ -663,11 +674,17 @@ try {
         await sleep(400);
         const places = await shown(p, "[data-looking=setup]");
         check(`live at ${w}: Where Merlin looks, for ${k}, has their profile and no website`, /Revenue Nomad profile/.test(places) && !/website|Add it/i.test(places), places);
+        const row = p.locator("article", { has: p.locator(`[data-look-alerts=${k === "jo" ? "slack" : "none"}]`) });
+        await row.waitFor({ timeout: 8000 }).catch(() => {});
+        const rowSays = (await row.allInnerTexts()).join(" ").replace(/\s+/g, " ").trim();
+        check(`live at ${w}: ${k === "jo" ? "with Slack connected the row says Slack is on, with Change" : "with no Slack the row offers to choose alerts"}`, k === "jo" ? rowSays === "Slack is on. Change" : /Choose alerts$/.test(rowSays), rowSays);
+        if (k === "jo") await shot(p, "live-slack-on", w);
         await p.context().close();
       }
     }
     check("live: no error on any page", problems.length === 0, problems.slice(0, 5));
     await srv.stop();
+    withSlack(false);
   }
 
   /* revenuenomad.com has not reported in yet: the page leads with the member's own website and promises nothing from a profile */
