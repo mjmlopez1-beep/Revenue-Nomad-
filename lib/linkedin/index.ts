@@ -44,6 +44,8 @@ import {
 import { withCommas } from "../withCommas";
 import { closeTierName } from "../billing/rules";
 import { ownOf } from "../ownKeys";
+import { namesOut } from "../policy/agree";
+import { onlyYouAnd } from "../policy/words";
 
 const DAY = 86_400_000;
 const SIGNED_OUT = "You're signed out. Sign in again.";
@@ -302,7 +304,7 @@ export async function importExport(token: string | null, raw: unknown, nowMs = D
     c.positions ? `${withCommas(c.positions)} roles to confirm as seats` : "",
     c.follows ? `${withCommas(c.follows)} companies to follow` : "",
   ].filter(Boolean);
-  return { answer, message: [`Brought in ${parts.length ? parts.join(", ") : "your export"}. Only you see this.`, ...said].join(" ") };
+  return { answer, message: [`Brought in ${parts.length ? parts.join(", ") : "your export"}. ${onlyYouAnd(namesOut(w.s)(w.m.id), "this")}`, ...said].join(" ") };
 }
 
 /**

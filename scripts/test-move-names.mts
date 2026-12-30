@@ -294,6 +294,8 @@ async function main() {
     google(s);
     const link = s.network[RITA.id].google.connectedAt;
     s.grow.agreed = { [RITA.id]: { v: "1.8", at: ago(1), how: "join", google: [{ link, at: ago(1) }] } };
+    // On this pod she tapped Show names: a yes to a count alone stays a count (lib/pods/core.ts givesNames).
+    for (const p of s.pods.list) for (const m of p.members) if (m.id === RITA.id) m.named = true;
     s.grow.nameOk = { [RITA.id]: { ok: true, at: ago(1), v: "1.8", link } };
     more(s);
   };

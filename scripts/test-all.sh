@@ -521,6 +521,8 @@ run hiring-paged npx tsx scripts/test-hiring-paged.mts
 run hiring-browser env HIRE_PORT="$PORT" npx tsx scripts/test-hiring-browser.mts
 # A switch, a check mark or a choice shows the tap at once and saves behind it (app/ui/instant.ts): the order of saves, the last tap wins, a refusal goes back, then a real browser at 390 and 1280 with every save held for 3 seconds: Settings and a deal's stage change in under 100 ms, quick taps, no connection, a second tab.
 run fast-switch env FAST_PORT="$PORT" npx tsx scripts/test-fast-switch.mts
+# Fewer names for the pod, then Sign out at once, with a server that takes 3 seconds (the built app, a real browser at 390 and 1280): "Just show how many" while names show, and "Turn names off". Read as the pod-mate reads it, the names are off on the server afterwards.
+run pod-signout env PODOUT_PORT="$PORT" npx tsx scripts/test-pod-signout.mts
 # About texts from company websites (lib/about): extraction, the fetch safety rules and storage, against a mock server on $PORT. Nothing leaves the machine.
 run about env ABOUT_PORT="$PORT" npx tsx scripts/test-about.mts
 # How a company sells, from its own website (lib/about/sells.ts, in the daily About read): each rule on made-up pages (who it sells to, customer size, business model, motion), the synonyms, the cap of three, the pages read and robots.txt, system facts a member's own answer replaces, nobody earns, nothing written with the switch off, Pilot metrics. A mock server on $PORT.

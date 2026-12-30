@@ -261,6 +261,7 @@ async function main() {
   check("an older file's message counts only the new connections", im2.message === "Added 1 new connection. The other 1 was already here. Only you see them.", im2.message);
   const TP = await import("../lib/paths/types.ts");
   check("the words: a first file says its whole count", TP.addedWords(10, 10, ["contact", "contacts"]) === "Added 10 contacts. Only you see them.");
+  check("the words: a member whose names show to their pods reads that", TP.addedWords(10, 10, ["contact", "contacts"], true) === "Added 10 contacts. Only you and your pods see them.");
   check("the words: none new", TP.addedWords(10, 0, ["contact", "contacts"]) === "No new contacts. All 10 contacts in this file were already here. Only you see them.");
   check("the words: some new", TP.addedWords(10, 3, ["contact", "contacts"]) === "Added 3 new contacts. The other 7 were already here. Only you see them.");
   check("a CSV contact is the same person by email, in any case", TP.newCount([{ n: "Ada Made", e: "ADA@example.com" }, { n: "Bo Fake", c: "Acme" }], [{ n: "Ada M.", e: "ada@example.com" }], TP.contactKey) === 1);

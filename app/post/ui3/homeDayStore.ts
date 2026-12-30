@@ -110,10 +110,12 @@ export function sawDay(tap: DayTap): void {
 }
 
 // Who the member knows changed (a file added, Google read): a way in on Home shows at once, never "No warm path yet" from before.
-onPathsChanged(() => {
+onPathsChanged(() => dayChanged());
+/** What the day says of a company changed elsewhere (an unlock taken back): read at once while Home is on screen, else when it shows next. */
+export function dayChanged(): void {
   readAt = 0;
   if (base && subs.size) void loadDay();
-});
+}
 
 const sub = (f: () => void) => {
   subs.add(f);

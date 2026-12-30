@@ -42,7 +42,7 @@ import { parseConnections, parseContacts, CSV_PROBLEM_WORDS, CONTACTS_PROBLEM_WO
 import { peerSeat, findAllSteps, isInviteOnly, leadersOfContact, neverInTouch, monthIdx, type Contact, type ContactTarget, type Known, type Me, type World } from "./find";
 import { firstWord, personKey } from "./match";
 import { contactEvidence, tieView } from "./tieLabel";
-import { linkMatch, ownDomains, pathsOn, placeConnection, placeContact, shownName } from "./place";
+import { linkedInRowKey, contactRowKey, linkMatch, ownDomains, pathsOn, placeConnection, placeContact, shownName } from "./place";
 import { askViews, asksOf, asksSteps, namesReady, forgetSame, saySame, sameSaidOf, unsaySame } from "./same";
 import { directoryOf, directoryOfSteps, worldOf, worldSteps } from "./world";
 import { tieWarmth, tieWords, vouchKey } from "../linkedin/warmth";
@@ -58,6 +58,7 @@ import {
 import { EMPTY_SOURCES, warmLine, type PeopleCount } from "../countRules";
 import { ownOf } from "../ownKeys";
 import { forgetKnown } from "../notify/knownForget";
+import { namesOut } from "../policy/agree";
 
 export { pathsOn, shownName, linkMatch };
 const OFF = "Ways in aren't on for Merlin yet.";
@@ -128,7 +129,7 @@ export async function importConnections(token: string | null, text: unknown, now
   });
   const answer = (await pathsView(token, nowMs))!;
   const n = r.rows.length;
-  const added = addedWords(n, fresh, ["connection", "connections"]);
+  const added = addedWords(n, fresh, ["connection", "connections"], namesOut(w.s)(w.m.id));
   // A names-only file (LinkedIn's from December 2026): said plainly, with how many its profile links placed.
   const li = answer.on ? answer.linkedin : null;
   return { answer, message: r.namesOnly ? `${added} ${namesOnlyWords(li?.byLink ?? 0, networkOn() && googleConfigured())}` : added };
@@ -160,7 +161,7 @@ export async function importContacts(token: string | null, text: unknown, nowMs 
   });
   const answer = (await pathsView(token, nowMs))!;
   const n = r.rows.length;
-  return { answer, message: addedWords(n, fresh, ["contact", "contacts"]) };
+  return { answer, message: addedWords(n, fresh, ["contact", "contacts"], namesOut(w.s)(w.m.id)) };
 }
 
 /** Delete the contacts CSV and everything worked out from it (its ways in, plans through it). */
@@ -254,17 +255,46 @@ function messageWarmth(lastIso: string, nowMs: number): Warmth {
   return days <= 60 ? "Hot" : days <= 270 ? "Warm" : "Fading";
 }
 
+/** A network without what their Claude saved. One copy for each network, so the company list kept for it is found again. */
+const claudeless = new WeakMap<MemberNetwork, MemberNetwork>();
+function withoutClaude(n: MemberNetwork): MemberNetwork {
+  if (!n.claude) return n;
+  const had = claudeless.get(n);
+  if (had) return had;
+  const rest = { ...n };
+  delete rest.claude;
+  claudeless.set(n, rest);
+  return rest;
+}
+
+/**
+ * The name the member's own Google has for someone (saved, or on a meeting or a message), or null when it has none. A name that
+ * is only their address again ("sams.addr") is none. All a pod may read a Google person by.
+ */
+export function savedName(n: MemberNetwork, key: string): string | null {
+  const p = poolOf(n).get(key);
+  const name = p?.name?.trim() ?? "";
+  if (!name || name.includes("@")) return null;
+  return /[._\d-]/.test(name) && !/\s/.test(name) && name.toLowerCase() === (p!.email ?? "").split("@")[0].toLowerCase() ? null : name;
+}
+
 /** What contactsOf reads: everything the member brought in, or less of it. */
 export interface ContactSources {
   /** False: nothing from their Google account (whatever another member may see of them). */
   google?: boolean;
+  /**
+   * True: only what a pod may read, as Privacy says it: their own files and Google. Left out: whom their own Claude saved
+   * ("Only you see what it saved"), their messages on Merlin, their "Yes, that's them", and whoever has no name of
+   * their own there (savedName): a name a seat on Merlin gave, or one read out of their address.
+   */
+  pod?: boolean;
   /** False: nobody they only messaged on Merlin. */
   messages?: boolean;
 }
 
 /**
  * The member's people without their Google account: the only list anything another member sees may be made from, but
- * for a pod the member said yes to with its Google switch on (lib/pods; scripts/test-own-names.mts). Someone the member
+ * for a pod the member said yes to with its Google switch on (podContactsReady, lib/pods; scripts/test-own-names.mts). Someone the member
  * set aside or hid keeps every key they had in the full list.
  */
 export const filesContactsOf = (seed: Seed, s: State, m: Member, nowMs = Date.now()): Contact[] => runSync(filesContactsSteps(seed, s, m, nowMs));
@@ -297,10 +327,49 @@ export async function contactsReady(seed: Seed, s: State, m: Member, nowMs = Dat
   return runSliced(contactsSteps(seed, s, m, nowMs, from), "contacts");
 }
 
-/** filesContactsOf the same way: warmed first, in steps. */
-export async function filesContactsReady(seed: Seed, s: State, m: Member, nowMs = Date.now()): Promise<Contact[]> {
-  if (networkOn() && (s as WithPaths).network?.[m.id]) await warmCrystal(seed, s, m, nowMs).catch(() => undefined);
-  return runSliced(filesContactsSteps(seed, s, m, nowMs), "contacts");
+/** The contacts of `less` with every key each person has in `whole`, so hiding someone holds in every list they are in. */
+function withKeysOf(less: Contact[], whole: readonly Contact[]): Contact[] {
+  const by = new Map<string, string[]>();
+  for (const c of whole) {
+    const keys = [c.key, ...(c.aliases ?? [])];
+    for (const k of keys) by.set(k, keys);
+  }
+  for (const c of less) {
+    const mine = [c.key, ...(c.aliases ?? [])];
+    const more = [...mine, ...mine.flatMap((k) => by.get(k) ?? [])].filter((k) => k !== c.key);
+    if (more.length) c.aliases = [...new Set(more)];
+  }
+  return less;
+}
+
+/**
+ * The member's people for a pod: `own` is everyone, for the member alone. `google` is what pod-mates may read of their
+ * files and Google, `files` of their files alone. In steps, their Crystal Ball warmed first.
+ */
+export async function podContactsReady(seed: Seed, s: State, m: Member, nowMs = Date.now()): Promise<{ own: Contact[]; google: Contact[]; files: Contact[] }> {
+  await warmCrystal(seed, s, m, nowMs).catch(() => undefined);
+  const read = (from: ContactSources) => runSliced(contactsSteps(seed, s, m, nowMs, from), "contacts").then((x) => x.contacts);
+  const own = await read({});
+  const google = withKeysOf(await read({ pod: true }), own);
+  const files = networkOn() && (s as WithPaths).network?.[m.id] ? withKeysOf(await read({ google: false, pod: true }), own) : google;
+  return { own, google, files };
+}
+
+/** What someone is called now in what the member brought in, by the key a pod asked for them with. Null once they aren't there. */
+export function nameByKeyIn(s: State, memberId: string, key: string): string | null {
+  const p = pathsOf(s, memberId);
+  const n = (s as WithPaths).network?.[memberId];
+  if (key.startsWith("g:")) return networkOn() && n ? savedName(withoutClaude(n), key.slice(2)) : null;
+  if (key.startsWith("l:")) {
+    const r = p?.linkedin?.rows.find((x) => linkedInRowKey(x) === key);
+    return r ? shownName(`${r.f} ${r.l}`) : null;
+  }
+  if (key.startsWith("c:")) {
+    const r = p?.csv?.rows.find((x) => contactRowKey(x) === key);
+    return r ? shownName(r.n) : null;
+  }
+  const i = key.startsWith("i:") ? p?.lix?.invites?.find((x) => x.u === key.slice(2)) : null;
+  return i ? shownName(i.n) : null;
 }
 
 /** Whether the member has anything contactsOf reads: a conversation, a Google network, a LinkedIn file or export, a contacts file. */
@@ -332,7 +401,7 @@ export function* contactsSteps(seed: Seed, s: State, m: Member, nowMs = Date.now
   // "Yes, that's them" (lib/paths/same.ts), by the member's own contact. Theirs alone: nothing another member may see reads it.
   const saidOf = new Map<string, string>();
   const saidSeats = new Map<string, string[]>();
-  if (from.google !== false) {
+  if (from.google !== false && !from.pod) {
     const names = yield* holderNameSteps(seed, s);
     for (const x of sameSaidOf(s, m.id)) if (x.yes && names.get(x.n)?.includes(x.seat)) for (const k of x.keys) {
       saidOf.set(k, x.seat);
@@ -388,7 +457,7 @@ export function* contactsSteps(seed: Seed, s: State, m: Member, nowMs = Date.now
   };
 
   // Members the member has written to on Merlin, or who wrote to them (both ways, not blocked).
-  for (const cv of from.messages === false ? [] : (s.conversations ?? [])) {
+  for (const cv of from.messages === false || from.pod ? [] : (s.conversations ?? [])) {
     if (cv.a !== m.id && cv.b !== m.id) continue;
     if (cv.blockedBy || !cv.messages.some((x) => !x.removed)) continue;
     const other = cv.a === m.id ? cv.b : cv.a;
@@ -411,7 +480,8 @@ export function* contactsSteps(seed: Seed, s: State, m: Member, nowMs = Date.now
   }
 
   // The member's own Google network: people at companies on Merlin, not set aside, not hidden, never the member themself.
-  const n = (s as WithPaths).network?.[m.id];
+  const whole = (s as WithPaths).network?.[m.id];
+  const n = whole && from.pod ? withoutClaude(whole) : whole;
   const self = selfTest(m, n);
   const g0 = T.graph(seed, s);
   // The seats at each company, listed once: asked for everyone they know who holds one, it read every seat on file each time.
@@ -435,7 +505,8 @@ export function* contactsSteps(seed: Seed, s: State, m: Member, nowMs = Date.now
         // Merlin set the company aside (someone selling, a recruiter): only a fractional in a seat there is still theirs.
         if (co.set && !p.seat) continue;
         // Someone who came as an address alone, matched to a seat holder: at every company they have that seat's name (lib/google companiesOf).
-        const pname = (p.seat ? null : nameByKey.get(p.key)) ?? p.name ?? null;
+        // For a pod, only a name their Google has for that person: never one read out of an address or given by a seat.
+        const pname = from.pod ? savedName(n, p.key) : ((p.seat ? null : nameByKey.get(p.key)) ?? p.name ?? null);
         if (p.hidden || !pname || self(p)) continue;
         const email = p.email?.toLowerCase() ?? null;
         // Someone placed here only as the seat holder they are ("You know this person"): the seat, not a job here.
