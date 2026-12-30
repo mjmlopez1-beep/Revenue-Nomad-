@@ -1,0 +1,342 @@
+/**
+ * The guided first session in a real browser, on the built app (RN_SESSION=1, RN_FIRSTDAY=1; owner, Dec 30, 2026), at 1440 and 390, in the
+ * trial and on Free. Made-up data, and stand-ins for Google, Slack and the mail service.
+ *
+ *   npx next build && npx tsx scripts/test-session-walk.mts       (PORT, 4310; SHOT=<folder> keeps a picture of each screen; W=<widths>)
+ *
+ *  1. The trial, Google first: the note, Google turned down and then connected, Slack in the wait, who they know, the invite, what they have.
+ *  2. Free, LinkedIn first: who worked at their companies, the request, the way back from another page, the file, email alerts.
+ *  3. "Later" on every stop. The day the file is ready. The website, the day after.
+ *  4. Off, and members it is not for: Home as it was.
+ */
+import { spawn } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import type { Page } from "playwright";
+import { TOK, WORLD_UNSET, worldEnv, type Who } from "./homeLoopWorld.mts";
+import { CLIENT, CSV, FIVE, editState, fakes, writeSession } from "./sessionWorld.mts";
+import { findPlaywright } from "./perf-pages.mts";
+
+const PORT = Number(process.env.PORT ?? 4310);
+const SHOT = process.env.SHOT;
+const WIDTHS = (process.env.W ?? "1440,390").split(",").map(Number);
+const ONLY = process.env.ONLY?.split(",");
+let ok = 0;
+let bad = 0;
+const check = (name: string, pass: boolean, got?: unknown) => {
+  if (pass) (ok++, console.log(`PASS ${name}`));
+  else (bad++, console.log(`FAIL ${name}`, got === undefined ? "" : JSON.stringify(got)?.slice(0, 900)));
+};
+const pw = findPlaywright();
+if (!pw) {
+  console.log("SKIP test-session-walk: no browser here");
+  process.exit(0);
+}
+const browser = await pw.chromium.launch();
+const base = `http://localhost:${PORT}`;
+const fk = await fakes();
+
+async function served(dir: string, flags: Record<string, string>, run: () => Promise<void>) {
+  const env: NodeJS.ProcessEnv = { ...process.env, ...worldEnv(dir, base), RN_FIRSTDAY: "1", RN_SESSION: "1" };
+  for (const k of [...WORLD_UNSET, "RN_SETUP3", "RN_HOME3", "RN_FIRST_REPLY", "RN_LANDING", "RN_GOOGLE_VERIFIED"]) delete env[k];
+  Object.assign(env, fk.env, flags);
+  const sv = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(PORT)], { env, stdio: ["ignore", "pipe", "pipe"] });
+  let log = "";
+  sv.stdout.on("data", (d) => (log += d));
+  sv.stderr.on("data", (d) => (log += d));
+  const kill = () => sv.kill("SIGTERM");
+  process.on("exit", kill);
+  let up = false;
+  for (let i = 0; i < 160 && !up && sv.exitCode === null; i++) {
+    await new Promise((r) => setTimeout(r, 400));
+    up = await fetch(`${base}/api/health`).then((r) => r.ok, () => false);
+  }
+  if (!up) throw new Error(log.slice(-1500));
+  try {
+    await run();
+  } catch (e) {
+    check("the walk ends", false, String(e).slice(0, 700));
+    if (process.env.LOG) console.log(log.slice(-3000));
+  }
+  const gone = new Promise((r) => sv.once("exit", r));
+  kill();
+  await gone;
+}
+const world = (o?: Parameters<typeof writeSession>[1]) => {
+  const dir = mkdtempSync(path.join(tmpdir(), "rn-sess-"));
+  writeSession(dir, o);
+  return dir;
+};
+const api = async (k: Who, q = "") => (await fetch(`${base}/api/table${q}`, { headers: { cookie: `rn_table=${TOK[k]}` } }).then((r) => r.json())) as Record<string, any>;
+const act = (k: Who, action: unknown) => fetch(`${base}/api/table`, { method: "POST", headers: { cookie: `rn_table=${TOK[k]}`, "content-type": "application/json", origin: base }, body: JSON.stringify({ action }) }).then((r) => r.json());
+/** Set-up and "Unlock company", as their own suites walk them, to the first Home. */
+const setUp = async (k: Who) => {
+  const name = (await api(k)).me.name;
+  await act(k, { type: "add", company: CLIENT, newEngagement: true, engagementFields: { operator: name, function: "Sales", role: "Fractional VP Sales", status: "Active", start: "2026-02" }, operatorMemberId: "me" });
+  await act(k, { type: "profile", function: "Sales", icp: { industries: ["SaaS"], employees: ["11–50", "51–200"], countries: ["United States"], businessModel: ["B2B"] }, setupLater: false, firstday: true });
+  const f = (await api(k, "?firstday=step")) as { picks?: { id: string }[] };
+  if (f.picks?.[0]) await act(k, { type: "unlock", entity: "company", id: f.picks[0].id, field: "identity", setup: "firstday" });
+  await act(k, { type: "firstday", op: "done" });
+};
+
+for (const w of WIDTHS) {
+  const phone = w < 800;
+  const open = async (k: Who, at = "/") => {
+    const ctx = await browser.newContext({ viewport: { width: w, height: phone ? 844 : 900 }, timezoneId: "America/New_York", reducedMotion: "reduce", deviceScaleFactor: SHOT ? 2 : 1, ...(phone ? { hasTouch: true, isMobile: true } : {}) });
+    await ctx.addCookies([{ name: "rn_table", value: TOK[k], url: base }]);
+    await ctx.addInitScript("window.__name = (f) => f;");
+    await ctx.route((x) => !x.href.startsWith(base) && !x.href.startsWith(fk.base) && !/^(data|blob):/.test(x.href), (r) => r.abort());
+    const page = await ctx.newPage();
+    page.setDefaultTimeout(25_000);
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
+    await page.goto(base + at, { waitUntil: "domcontentloaded" });
+    return { ctx, page, errors };
+  };
+  const shot = async (page: Page, n: string, full = true) => {
+    await page.waitForTimeout(500);
+    const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    check(`${w} ${n}: nothing runs off the side`, wide <= 0, wide);
+    if (SHOT) await page.screenshot({ path: path.join(SHOT, `${n}-${w}.png`), fullPage: full });
+  };
+  const at = (p: Page, s: string) => p.locator(`[data-session=${s}]`).waitFor();
+  const h = (p: Page) => p.locator(".gs-h").first().innerText();
+  const btn = (p: Page, name: string | RegExp) => p.getByRole("button", { name }).first();
+  const line = (p: Page) => p.locator(".gs-line li").evaluateAll((xs) => xs.map((x) => x.className).join(","));
+  const mode = (m: Partial<typeof fk.mode>) => Object.assign(fk.mode, { google: "ok", slack: "ok", hook: true }, m);
+
+  if (!ONLY || ONLY.includes("1")) {
+    console.log(`\n${w}: 1. the trial, Google first`);
+    mode({});
+    fk.posts.length = fk.mails.length = 0;
+    const dir = world();
+    await served(dir, { RN_GOOGLE_VERIFIED: "1" }, async () => {
+      await setUp("NEW");
+      const me = (await api("NEW")).me;
+      check("the session starts as set-up ends, the company behind them", me.session?.stops.map((t: { k: string; s: string }) => `${t.k}:${t.s}`).join() === "company:done,note:open,people:open,alerts:open,invite:open" && me.session.next === "note", me.session);
+      const { ctx, page, errors } = await open("NEW");
+      await page.locator("[data-first-home=on]").waitFor();
+      check("one ask at a time: no Slack card, no strip of steps", (await page.locator("[data-first-slack]").count()) === 0 && (await page.locator("[data-journey-strip],.jn-strip").count()) === 0);
+      await shot(page, "01-home-note");
+      await page.locator("[data-first-use]").dblclick();
+      await at(page, "note");
+      check("the note used: their first deal", /Your first deal is in your pipeline\./.test(await h(page)) && /Birchwell Software/.test(await page.locator(".gs-deal").innerText()));
+      check("the headline has the focus", await page.evaluate(() => document.activeElement?.tagName === "H1"));
+      await shot(page, "02-note-used");
+      await page.locator("[data-session-next]").click();
+      await at(page, "people");
+      check("the address names the stop", /[?&]session=people/.test(page.url()));
+      check("the way in beside the ask", /See who you know at your 5 companies\./.test(await h(page)));
+      await shot(page, "03-people-google");
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await at(page, "people");
+      await page.goBack();
+      await at(page, "note");
+      await page.goForward();
+      await at(page, "people");
+      check("a reload, Back and Forward keep the place", true);
+      mode({ google: "denied" });
+      await page.locator("[data-session-google]").click();
+      await page.waitForURL(/session=people/);
+      await page.locator(".gs-oops").waitFor();
+      check("Google said no: back at the same stop, and it is said", /Google isn't connected yet\./.test(await page.locator(".gs-oops").innerText()) && !/google=/.test(page.url()), page.url());
+      await shot(page, "04-people-denied");
+      mode({});
+      await page.locator("[data-session-google]").click();
+      await page.locator(".gs-steps.look").waitFor();
+      await shot(page, "05-people-reading");
+      await btn(page, "Get alerts next").click();
+      await at(page, "alerts");
+      check("People is being looked at on the line", /busy/.test(await line(page)), await line(page));
+      await shot(page, "06-alerts");
+      mode({ slack: "denied" });
+      await page.locator("[data-session-slack]").click();
+      await page.locator(".gs-oops").waitFor();
+      check("Slack said no: back at the alerts", /Slack isn't connected yet\./.test(await page.locator(".gs-oops").innerText()));
+      mode({});
+      await page.locator("[data-session-slack]").click();
+      await at(page, "posted");
+      check("the first alert, said once Slack took it", /Your first alert is in Slack\./.test(await h(page)) && fk.posts.length === 1 && /Birchwell Software/.test(fk.posts[0]), { h: await h(page), posts: fk.posts });
+      await shot(page, "07-posted");
+      await page.waitForFunction(() => /See who you know/.test(document.querySelector("[data-session-next]")?.textContent ?? ""), null, { timeout: 40_000 });
+      await page.locator("[data-session-next]").click();
+      await at(page, "found");
+      const rows = await page.locator(".gs-rows li").allInnerTexts();
+      check("who they know, a row each with a way to write", /You know someone at 3 of your 5\./.test(await h(page)) && rows.length === 3 && /Dana Whitfield/.test(rows.join()), { h: await h(page), rows });
+      await shot(page, "08-found");
+      await page.locator(".gs-write").first().click();
+      await page.waitForURL(/[?&]c=/);
+      await page.waitForTimeout(2500);
+      check("Write opens the note at that company", (await page.locator("textarea").count()) > 0, page.url());
+      await shot(page, "09-write", false);
+      await page.goBack();
+      if (!(await page.locator("[data-session=found]").isVisible())) await page.goBack();
+      await at(page, "found");
+      await page.locator("[data-session-next]").click();
+      await at(page, "invite");
+      await shot(page, "10-invite");
+      if ((await page.locator(".gs-in").count()) === 0) await btn(page, "Pick someone else").click();
+      await page.locator(".gs-in").fill("pat.sample@made-up.example");
+      await btn(page, "Read the invite").click();
+      await page.locator("[data-session-send]").waitFor();
+      check("nothing is sent before they read it", fk.mails.length === 0);
+      await shot(page, "11-invite-read");
+      await page.locator("[data-session-send]").click();
+      await at(page, "sent");
+      check("one invite went out", fk.mails.length === 1, fk.mails.length);
+      await shot(page, "12-invite-sent");
+      await page.locator("[data-session-next]").click();
+      await at(page, "all");
+      await page.waitForTimeout(800);
+      const t = await page.locator("[data-session=all]").innerText();
+      check("what they have, all of it true", /Look what you have, Vera\./.test(t) && /companies that fit you/.test(t) && /companies where you know someone/.test(t) && /alerts on/.test(t) && !/minutes in/.test(t), t);
+      check("every stop ticked", (await line(page)).split(",").every((x) => x === "did"), await line(page));
+      await shot(page, "13-all");
+      check("done is kept", !!(await api("NEW")).me.session.done);
+      await btn(page, "Go to Home").click();
+      await page.waitForTimeout(2500);
+      check("then today's Home", (await page.locator("[data-session-ask],[data-session]").count()) === 0 && page.url() === `${base}/`, page.url());
+      const two = await ctx.newPage();
+      await two.goto(`${base}/?session=people`, { waitUntil: "domcontentloaded" });
+      await at(two, "found");
+      check("a stop done shows its result, in a second tab too", true);
+      check("no error on the page", !errors.length, errors);
+      await ctx.close();
+    });
+    rmSync(dir, { recursive: true, force: true });
+  }
+
+  if (!ONLY || ONLY.includes("2")) {
+    console.log(`\n${w}: 2. Free, LinkedIn first`);
+    mode({});
+    const dir = world();
+    await served(dir, {}, async () => {
+      await setUp("FREE");
+      const { ctx, page, errors } = await open("FREE");
+      const v = await api("FREE", "?session=1");
+      const seen = JSON.stringify(v);
+      const hidden = FIVE.filter((n) => !v.five.some((c: { name: string | null }) => c.name === n));
+      check("Free: no locked company is named in the answer", hidden.length === 4 && !hidden.some((n) => seen.includes(n)), { hidden, five: v.five.map((c: { name: string | null }) => c.name) });
+      await page.locator("[data-first-home=on]").waitFor();
+      await page.locator("[data-first-use]").click();
+      await at(page, "note");
+      await page.locator("[data-session-next]").click();
+      await at(page, "people");
+      const t = await page.locator("main").innerText();
+      check("something at once, with nothing connected", /1 fractional worked at your companies\./.test(t) && /Renee Oduya/.test(t) && /Ask LinkedIn/.test(t) && /I have the file/.test(t), t);
+      check("no locked name on the page", !hidden.some((n) => t.includes(n)), t);
+      await shot(page, "20-free-past");
+      await btn(page, "Ask LinkedIn").click();
+      await at(page, "linkedin");
+      await shot(page, "21-linkedin");
+      const [tab] = await Promise.all([ctx.waitForEvent("page"), page.locator("[data-session-linkedin]").click()]);
+      await tab.close();
+      await page.locator("[data-session-asked]").click();
+      await at(page, "alerts");
+      check("asked: on to the alerts, People waits", (await api("FREE")).me.session.stops.find((x: { k: string }) => x.k === "people").s === "wait");
+      await page.goto(`${base}/?p=pipeline`, { waitUntil: "domcontentloaded" });
+      await page.locator("[data-session-trail]").waitFor();
+      await shot(page, "22-way-back", false);
+      await btn(page, "Carry on").click();
+      await at(page, "alerts");
+      await page.goto(base, { waitUntil: "domcontentloaded" });
+      await page.locator("[data-session-ask=alerts]").waitFor();
+      const home = await page.locator("main").innerText();
+      check("Home asks for the next stop, over their 5 companies, none of the locked named", /Next, get your first company alert\./.test(home) && (await page.locator(".gs-five li").count()) === 5 && !hidden.some((n) => home.includes(n)), home);
+      await shot(page, "23-home-next");
+      await btn(page, "Use email instead").click();
+      await at(page, "posted");
+      check("email: said as email", /Company alerts come to your email\./.test(await h(page)));
+      await shot(page, "24-email");
+      await page.goto(`${base}/?session=people`, { waitUntil: "domcontentloaded" });
+      await at(page, "people");
+      await page.locator("[data-session-file]").setInputFiles({ name: "Notes.csv", mimeType: "text/csv", buffer: Buffer.from("a,b\n1,2\n") });
+      await page.locator(".gs-oops").waitFor();
+      check("the wrong file: said, and nothing is kept", /aren't your LinkedIn connections/.test(await page.locator(".gs-oops").innerText()));
+      await page.locator("[data-session-file]").setInputFiles({ name: "Connections.csv", mimeType: "text/csv", buffer: Buffer.from(CSV) });
+      await at(page, "found");
+      const f = await page.locator("main").innerText();
+      check("the file, one tap: who they know, no locked name", /You know someone at/.test(f) && /Dana Whitfield/.test(f) && !hidden.some((n) => f.includes(n)), f);
+      await shot(page, "25-free-found");
+      check("no error on the page", !errors.length, errors);
+      await ctx.close();
+    });
+    rmSync(dir, { recursive: true, force: true });
+  }
+
+  if (!ONLY || ONLY.includes("3")) {
+    console.log(`\n${w}: 3. Later, and the days after`);
+    mode({});
+    const dir = world({ past: false });
+    await served(dir, {}, async () => {
+      await setUp("NEW");
+      const { ctx, page, errors } = await open("NEW", "/?session=people");
+      await at(page, "people");
+      await shot(page, "30-people-linkedin");
+      for (const s of ["people", "alerts", "invite"]) {
+        await at(page, s);
+        await page.locator(".gs-link", { hasText: "Later" }).focus();
+        await page.keyboard.press("Enter");
+      }
+      await page.waitForTimeout(1500);
+      check("Later on the way, by keyboard: only the note is left, and Home has it", (await api("NEW")).me.session.next === "note" && (await page.locator("[data-first-home=on]").count()) === 1, (await api("NEW")).me.session);
+      await act("NEW", { type: "session", op: "later", stop: "note" });
+      await page.goto(`${base}/?session=all`, { waitUntil: "domcontentloaded" });
+      await at(page, "all");
+      const t = await page.locator("main").innerText();
+      check("all of it put off: still a page of what they have", /5\s+companies that fit you/.test(t) && /note ready to send/.test(t) && !/alerts on/.test(t) && !/know someone/.test(t), t);
+      await shot(page, "31-all-later");
+      check("no error on the page", !errors.length, errors);
+      await ctx.close();
+    });
+    const ago = (hrs: number) => new Date(Date.now() - hrs * 3_600_000).toISOString();
+    editState(dir, "NEW", (p) => ((p.session.at = ago(50)), (p.session.done = ago(49.8)), (p.firstday.done = ago(50)), (p.linkedinRequestedAt = ago(30))));
+    await served(dir, { RN_VISITORS: "1", RN_VISITORS_SITES: "1", RN_LOOK2: "1" }, async () => {
+      const { ctx, page } = await open("NEW");
+      await page.locator("[data-session-ask=people]").waitFor();
+      check("the file can be ready: it is asked for, though they said Later", /Your LinkedIn file should be ready\./.test(await h(page)));
+      await shot(page, "32-home-file");
+      await page.locator("[data-session-ask] .gs-link", { hasText: "Later" }).click();
+      await page.waitForTimeout(500);
+      await page.locator("[data-session-file]").first().setInputFiles({ name: "Connections.csv", mimeType: "text/csv", buffer: Buffer.from(CSV) }).catch(() => {});
+      await page.waitForTimeout(2500);
+      await page.goto(base, { waitUntil: "domcontentloaded" });
+      const site = page.locator("[data-session-site]");
+      await site.waitFor().catch(() => {});
+      check("the day after: the website, the one thing asked", (await site.count()) === 1 && (await page.locator("[data-session-ask]").count()) === 0);
+      await shot(page, "33-home-website");
+      if (await site.count()) {
+        await btn(page, "Not now").click();
+        await page.waitForTimeout(2000);
+        check("Not now: today's Home, and it stays away", (await page.locator("[data-session-site]").count()) === 0 && !(await api("NEW")).me.session.site);
+      }
+      await ctx.close();
+    });
+    rmSync(dir, { recursive: true, force: true });
+  }
+
+  if (!ONLY || ONLY.includes("4")) {
+    console.log(`\n${w}: 4. not for them`);
+    const dir = world();
+    await served(dir, {}, async () => {
+      const { ctx, page } = await open("LONG", "/?session=people");
+      await page.waitForTimeout(3500);
+      check("a member from before: the app, never the session", (await page.locator("[data-session],[data-session-ask],[data-session-trail]").count()) === 0 && (await api("LONG")).me.session === undefined);
+      check("and no answer for them", (await fetch(`${base}/api/table?session=1`, { headers: { cookie: `rn_table=${TOK.LONG}` } })).status === 404);
+      await ctx.close();
+      await setUp("NEW");
+    });
+    await served(dir, { RN_SESSION: "" }, async () => {
+      const { ctx, page } = await open("NEW", "/?session=people");
+      await page.locator("[data-first-home=on]").waitFor();
+      check("switched off: the first Home as it is without it", (await page.locator("[data-session]").count()) === 0 && (await page.locator("[data-first-slack]").count()) === 1 && (await api("NEW")).me.session === undefined);
+      await ctx.close();
+    });
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+await browser.close();
+fk.close();
+console.log(`\n${ok} passed, ${bad} failed`);
+process.exit(bad ? 1 : 0);
