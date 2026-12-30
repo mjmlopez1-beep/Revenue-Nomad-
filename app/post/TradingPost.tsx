@@ -83,7 +83,7 @@ import { useChatLive } from "./messages/live";
 import { Loading } from "./states";
 import { addressWait } from "./boneOf";
 import { RadarPage, radarRows, useRadarDay, useRadarListed } from "./Radar";
-import { SIG_DAY_RE, YOUR_FEATURE, type RadarRange } from "@/lib/radar/types";
+import { SIG_DAY_RE, YOUR_FEATURE, sigDayOf, type RadarRange } from "@/lib/radar/types";
 import { emailMeLink } from "./Settings";
 import { FilterPanel } from "./Filters";
 import { DataTable, tableSortCols } from "./Tables";
@@ -516,6 +516,12 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
    * opened over that day's companies as if from the page, so its Open is Crystal Ball's (free on Trial and
    * Pro, today's one on Free) and closing it shows the day. A company not on file opens the day alone.
    */
+  /** Free's Slack post brought them to this company (app/api/radar/one): credits and Pro side by side there, and its age when it is old. */
+  const [fromOne] = useState(() => {
+    const q = new URLSearchParams(typeof window === "undefined" ? "" : window.location.search);
+    const how = q.get("one");
+    return place0.c && (how === "new" || how === "old") ? { id: place0.c, since: how === "old" ? sigDayOf(q.get("sig")) : null } : null;
+  });
   const [deepRadar] = useState(() => place0.p === "radar" && !!place0.c && start !== "seats" && view.companies.some((c) => c.id === place0.c));
   const [page, setPageRaw] = useState<Page>(() =>
     pageFor(start === "seats" ? "seats" : deepRadar ? "table" : place0.p === "metrics" && !me.admin ? "table" : place0.p ?? (place0.home ? "today" : "table"), !!me.ui2),
@@ -1402,7 +1408,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   /** A company still locked to the member (or named once by a search) that fits their ideal client: Free's locked pair shows there (LockedPair.tsx). */
   const fitsLocked = useStable((id: string) => {
     const c = ownerOf.get(id)?.c ?? foundById.get(id)?.c;
-    return !!c && !c.empty && (!!c.hidden || (!!c.found && !c.unlocked)) && fitsIcp(me.icp, c);
+    return !!c && !c.empty && (!!c.hidden || (!!c.found && !c.unlocked)) && (fromOne?.id === id || fitsIcp(me.icp, c));
   });
   /** The member holds this seat: only the seat holder adds facts about a seat. */
   const holdsSeat = useStable((id: string) => !!ownerOf.get(id)?.engs.some((e) => e.id === id && e.yours));
@@ -2044,6 +2050,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
       emptyAt,
       isHidden,
       fitsLocked,
+      fromOne,
       nothingAt,
       noPostingAt,
       holdsSeat,

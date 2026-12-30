@@ -159,6 +159,8 @@ import { trialSummary, valueCounts, valueLines } from "./billing/emails";
 import { afterTrialLane, trialNumbers } from "./afterTrial";
 import { CRYSTAL_USED_LINE, FEATURE_NAME, YOUR_FEATURE, radarPrefs, radarStats, type RadarEmail, type RadarState, type RadarStats } from "./radar/types";
 import { countTransitions, isStage, type SeatPoint } from "./radar/predict";
+import { slackMarksLine } from "./radar/markedLine";
+import { freeSlackOn } from "./radar/freeSlack";
 import { applyOut, outMessage, type OutOp, type OutReason } from "./radar/out";
 import { cleanTune, tunedCount, type RadarTune } from "./radar/tune";
 import { ABOUT_BY, ABOUT_SOURCE, REFRESH_DAYS as ABOUT_REFRESH_DAYS, RETRY_DAYS as ABOUT_RETRY_DAYS, ABOUT_DAILY_LIMIT, SITE_SELL_FIELDS, aboutEnabled, aboutProgress, sellsEnabled, type AboutOutcome, type AboutRunSummary, type AboutState, type AboutStatus, type AboutTarget, type SellFacts } from "./about/types";
@@ -2279,6 +2281,11 @@ async function loadServed(): Promise<State> {
         console.log(keptRunsLine(s));
       } catch {
         console.log("workflow runs kept: not counted");
+      }
+      try {
+        console.log(slackMarksLine(s));
+      } catch {
+        console.log("Crystal Ball in Slack on Free: not counted");
       }
     }
     // The test records the owner's audit found (DATA-5), removed once (lib/testCleanup.ts). Nothing of them here: marked, and never looked for again.
@@ -10960,6 +10967,8 @@ async function fullView(
       ...((keys) => (keys.length ? { soon: { keys, kept: { proposals: (s.proposals ?? []).filter((p) => p.memberId === me.id).length, contracts: (s.documents ?? []).filter((d) => d.memberId === me.id).length, evidence: (s.evidence?.[me.id] ?? []).length }, beta: betaListOf(s, me.id) } } : {}))(soonOf(me.email)),
       // Close hidden (RN_CLOSE_HIDDEN): Pro is the one paid plan for them. Left out for an admin.
       ...(closeHiddenFor(me.email) ? { closeHidden: true as const } : {}),
+      // One company a day in Slack on Free, its name hidden (RN_FREE_SLACK): what the plan words say.
+      ...(freeSlackOn() ? { freeSlack: true as const } : {}),
       // Their plan, only while billing is live (lib/billing). Without it nothing is gated.
       ...(billingLive() ? { plan: planView(s, me.id, nowMs, { tracks, fnOfEng: (engId) => { const e = g.engagements.get(engId); return e ? fnOf(e, s) : null; } }) } : {}),
       // Only the viewer's own. Nobody else's private rate ever leaves the server.

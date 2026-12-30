@@ -183,7 +183,11 @@ async function main() {
     await mutate((s) => void delete s.network[ID.NEW]);
     const bare = (await homeDay(TOK.NEW, "America/New_York", MON))!.picks.map((p: Any) => p.head);
     await mutate((s) => void (s.network[ID.NEW] = net));
+    process.env.RN_FREE_SLACK = "1";
     const n = await run(MON);
+    delete process.env.RN_FREE_SLACK;
+    const listed = (await S()).radar.members[ID.FREE]?.mailed;
+    check("RN_FREE_SLACK: the companies the email listed are kept for that day's Slack post", listed?.c?.length === 3 && listed.c[0] === home.FREE.picks[0].co.id, listed);
     const [pro] = to("NEW");
     const [free] = to("FREE");
     check("Monday 7 AM: one each", n > 3 && to("NEW").length === 1 && to("FREE").length === 1 && new Set(mails.map((m) => m.to)).size === mails.length, mails.map((m) => [m.to, m.subject]));
@@ -212,6 +216,22 @@ async function main() {
     check("not again that morning, nor the next day for a Monday member", (await run(MON + 20 * 60_000)) === 0 && (await run(MON + DAY), to("NEW").length === 1));
     check("an extra morning with the very same companies sends nothing", to("TRIAL").length === 1);
     check("Slack is left to its own setting", (await S()).profiles[ID.TRIAL].radarSlackOff === undefined && !/deliver\(|radarSlack/.test(read("lib/cadence/run.ts")));
+    // RN_FREE_SLACK: the company Slack described today is left out, and the next in line takes its place.
+    const freeMail = async () => {
+      const [seed, s] = await Promise.all([t.loadSeed(), t.loadState()]);
+      return (await R.makeCrystal(seed, s, T.memberIndex(seed, s).byId.get(ID.FREE)!, BASE, "America/New_York", "weekly", MON))!.picks!;
+    };
+    process.env.RN_FREE_SLACK = "1";
+    const was = await freeMail();
+    const inside = PICKABLE.map(([id]) => id).find((id) => pub(id) === was[1])!;
+    const kept = (await S()).radar.members[ID.FREE];
+    const posted = async (at: number) => (await mutate((s) => void (s.radar.members[ID.FREE] = { ...kept, sent: kept?.sent ?? {}, one: { [inside]: new Date(at).toISOString() } })), await freeMail());
+    const now = await posted(MON - HOUR);
+    check("Free: the email leaves out the company Slack described today, and stays led by Home's one", !!inside && !now.includes(was[1]) && now[0] === was[0] && now.length >= 2, { was, now });
+    check("one Slack described another day stays in", (await posted(MON - 2 * DAY)).includes(was[1]));
+    delete process.env.RN_FREE_SLACK;
+    check("switch off: nothing is left out", JSON.stringify(await posted(MON - HOUR)) === JSON.stringify(was));
+    await mutate((s) => void (kept ? (s.radar.members[ID.FREE] = kept) : delete s.radar.members[ID.FREE]));
     // Someone known only from a calendar is never named; a saved Google contact is, while Google is connected.
     const names = async (net: Any | null) => {
       await mutate((s) => (net ? (((s.network ??= {})[ID.NEW] = net), ((growOf(s as never).nameOk ??= {})[ID.NEW] = { ...YES })) : (delete s.network[ID.NEW], delete s.grow.nameOk[ID.NEW])));

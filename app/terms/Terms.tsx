@@ -32,6 +32,9 @@ const sayList = (xs: readonly string[]) => (xs.length < 2 ? xs.join("") : `${xs.
 /** What Pro leaves out that Close has, in the Terms' words (lib/billing/compare.ts PRO_LEAVES_OUT). */
 export const PRO_LEAVES_OUT_SAY = sayList(PRO_LEAVES_OUT.map((x, i) => (i ? x.charAt(0).toLowerCase() + x.slice(1) : x)));
 
+/** What Free gets in Slack (RN_FREE_SLACK), said only while it is on. */
+export const FREE_SLACK_TERMS = "In Slack, one company a day with its name hidden, and the new open roles each week.";
+
 /** A paid plan in the Terms: its price and line from PLANS, and its column of PLAN_ROWS. */
 function PaidPlan({ k }: { k: "pro" | "close" }) {
   // As shown now (lib/soon.ts planShow): while Close is hidden there is no Close here, and Pro has what Close had that is live.
@@ -113,7 +116,7 @@ export function TermsView({ support, starter }: { support: string | null; starte
               <h3 className="df-h3">Free</h3>
               <p>
                 {starter} credits to start. You earn {CONTACT_EARN_SAY} for each missing email or phone number you add (and {CONTACT_CONFIRMED_SAY}, once, when another member confirms it), {OTHER_EARN_SAY} for any other missing fact, and 1 for confirming a fact another member added (the first {CONFIRM_FIRST} members for a new fact, then 1 member every {CONFIRM_MONTHS} months once it is verified), up to {EARN_CAP} {EARN_WINDOW}. {CONFIRM_WRONG_RULE} {FREE_SAVED_VIEWS} saved view with the weekly email, the
-                median rates in the benchmarks. Agent access, connecting your own assistant to Merlin, is not included: it is on {planShow().closeHidden ? TIER_NAME.pro : `${TIER_NAME.pro} and ${TIER_NAME.close}`}.
+                median rates in the benchmarks.{planShow().freeSlack ? ` ${FREE_SLACK_TERMS}` : ""} Agent access, connecting your own assistant to Merlin, is not included: it is on {planShow().closeHidden ? TIER_NAME.pro : `${TIER_NAME.pro} and ${TIER_NAME.close}`}.
               </p>
             </li>
             <li>

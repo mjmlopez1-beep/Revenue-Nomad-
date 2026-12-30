@@ -1149,7 +1149,7 @@ function NotifSec({ integ, setInteg, say, onSlack }: { integ: IntegrationsView |
         label="Where it goes"
         foot={
           // Each plan reads its own rule only.
-          ((k) => (k === "trial" ? `Every ${closeHidden() ? "Pro" : "Pro and Ultra"} alert is yours on the trial.` : k === "free" ? me.visitors ? "On Free, Slack gets the weekly post of new roles, and companies that looked at you, without their names." : "On Free, Slack gets the weekly post of new roles only." : k === "pro" || k === "close" ? `Every alert is yours on ${k === "close" ? "Ultra" : "Pro"}.` : undefined))(planKind(me))
+          ((k) => (k === "trial" ? `Every ${closeHidden() ? "Pro" : "Pro and Ultra"} alert is yours on the trial.` : k === "free" ? me.freeSlack ? (me.visitors ? "On Free, Slack gets one company a day, the weekly roles, and companies that looked at you, all without names." : "On Free, Slack gets one company a day, name hidden, and the weekly roles.") : me.visitors ? "On Free, Slack gets the weekly post of new roles, and companies that looked at you, without their names." : "On Free, Slack gets the weekly post of new roles only." : k === "pro" || k === "close" ? `Every alert is yours on ${k === "close" ? "Ultra" : "Pro"}.` : undefined))(planKind(me))
         }
       >
         <SideLines
