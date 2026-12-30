@@ -406,7 +406,7 @@ export function guardFetch(base: typeof fetch, env: GuardEnv) {
       }).then(() => b);
     }
     let nap: (() => void) | undefined;
-    const f: Flight = { gen, p: before.then(() => rested(key, (w) => void (nap = w))).then(() => go(url, key, init, (w) => void (nap = w))), wake: () => (wake?.(), nap?.()) };
+    const f: Flight = { gen, p: (cur && !asked ? before.then(() => rested(key, (w) => void (nap = w))) : before).then(() => go(url, key, init, (w) => void (nap = w))), wake: () => (wake?.(), nap?.()) };
     f.p.finally(() => {
       if (flights.get(url) === f) flights.delete(url);
     }).catch(() => {});

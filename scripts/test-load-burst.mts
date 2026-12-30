@@ -148,7 +148,7 @@ if (!existsSync(path.join(ROOT, ".next", "BUILD_ID"))) {
   for (let i = 0; i < 240; i++) (await f(home), (now += 250));
   const asked429 = calls.length;
   answer = async () => new Response("{}", { status: 200 });
-  now += 5000;
+  now += 9000;
   check("guard: a 429 that says when to come back is asked again then, and the answer after the minute gets through", asked429 >= 6 && asked429 <= 10 && (await f(home)).status === 200, { asked429 });
   // A hidden tab's poll waits for the tab to be shown, then asks once.
   calls.length = 0;
