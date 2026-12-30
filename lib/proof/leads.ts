@@ -272,18 +272,17 @@ export async function leadsView(token: string | null): Promise<LeadList> {
   return listOf(seed, s, caseParts.meOf(seed, s, token).id);
 }
 /**
- * The member read that their list was full. `spam`: they read the messages that are likely spam, up to the newest they were shown (`to`),
- * and all but those in `keep` go. They can come back for a day. Their deals stay.
+ * The member read that their list was full. `ids`: the messages on their screen, likely spam, that they want gone. Nothing they were not
+ * shown goes with them. They can come back for a day. Their deals stay.
  */
-export const roomForLeads = (token: string | null, spam: { keep?: unknown; to?: unknown } | null, nowMs = Date.now()): Promise<LeadList> =>
+export const roomForLeads = (token: string | null, ids: unknown, nowMs = Date.now()): Promise<LeadList> =>
   T.mutate((s, seed) => {
     const me = caseParts.meOf(seed, s, token);
     const b = bookIn(s, me.id);
     if (b?.full) {
-      if (spam) {
-        const keep = new Set(Array.isArray(spam.keep) ? spam.keep : []);
-        const to = typeof spam.to === "string" ? Date.parse(spam.to) : NaN;
-        const gone = (b.leads ?? []).filter((l) => spammy(l) && !keep.has(l.id) && Date.parse(l.at) <= to);
+      if (Array.isArray(ids)) {
+        const shown = new Set<unknown>(ids);
+        const gone = (b.leads ?? []).filter((l) => spammy(l) && shown.has(l.id));
         letGo(s, me.id, b, gone);
         if (gone.length) b.bin = [{ at: iso(nowMs), leads: gone }, ...(b.bin ?? [])];
       }

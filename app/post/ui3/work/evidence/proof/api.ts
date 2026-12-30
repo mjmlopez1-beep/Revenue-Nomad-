@@ -54,7 +54,7 @@ export const siteSpot = (s: string) => site<{ site: string; b: string | null; me
 type Leads = LeadList;
 export const leads = () => call<Leads>("?leads=1");
 export const leadDone = (id: string) => post<Leads>({ op: "leadDone", id });
-export const leadRoom = (spam: { keep: string[]; to: string } | null) => post<Leads>({ op: "leadRoom", ...(spam ? { spam: true, ...spam } : {}) });
+export const leadRoom = (ids: string[] | null) => post<Leads>({ op: "leadRoom", ...(ids ? { ids } : {}) });
 export const leadBin = (back: boolean) => post<Leads>({ op: "leadBin", back });
 export const leadUndo = (id: string) => post<Leads>({ op: "leadUndo", id });
 export const leadDrop = (id: string) => post<Leads>({ op: "leadDrop", id });

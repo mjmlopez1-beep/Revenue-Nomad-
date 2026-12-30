@@ -410,14 +410,18 @@ async function run() {
       check("an admin sees two counts, a member doesn't", (await adm("admin"))[1] === '{"any":true,"full":{"lists":1,"turned":5}}' && (await adm("vera"))[0] === 403, await adm("admin"));
       await I.mutate((s) => s.proof!.by.mem_vera.leads!.forEach((x, i) => void (i < 4900 && (x.doubt = true), i >= 4900 && i < 4950 && (x.over = true), i < 10 && (x.done = "2026-11-02T00:00:00.000Z"))));
       check("Not now deletes nothing", ((x) => x.leads.length === PL.leads && !x.full)(await L.roomForLeads(V, null)));
-      check("...and asked again with nothing refused, it still deletes nothing", (await L.roomForLeads(V, { to: new Date().toISOString() })).leads.length === PL.leads);
+      check("...and asked again with nothing refused, it still deletes nothing", (await L.roomForLeads(V, (await L.leadsView(V)).leads.map((x) => x.id))).leads.length === PL.leads);
       await send("renee.again@gmail.com", 73);
       const spam = (await L.leadsView(V)).leads.filter((x) => x.spam);
       check("likely spam is only what is doubtful: never the 201st of a day", (await L.leadsView(V)).full?.spam === 4890 && spam.length === 4890 && !spam.some((x) => Number(x.id.slice(4)) >= 4900));
       const whole = json(await mine());
-      check("without what they were shown nothing goes", (await L.roomForLeads(V, {})).leads.length === PL.leads);
+      check("without what they were shown nothing goes", (await L.roomForLeads(V, [])).leads.length === PL.leads);
       await I.mutate((s) => void (s.proof!.by.mem_vera.full = { n: 1, at: new Date().toISOString() }));
-      const went = await L.roomForLeads(V, { keep: [spam[0].id], to: spam[0].at });
+      const fifty = await L.roomForLeads(V, spam.slice(0, 50).map((x) => x.id));
+      check("only the 50 they were shown go: the 4,840 below stay, unread", fifty.leads.length === PL.leads - 50 && fifty.bin === 50 && spam.slice(50).every((x) => fifty.leads.some((l) => l.id === x.id)), [fifty.leads.length, fifty.bin]);
+      await L.binLeads(V, true);
+      await I.mutate((s) => void (s.proof!.by.mem_vera.full = { n: 1, at: new Date().toISOString() }));
+      const went = await L.roomForLeads(V, [...spam.slice(1), ...(await L.leadsView(V)).leads.filter((x) => !x.spam)].map((x) => x.id));
       check("Delete likely spam: 4,889 go, the one they kept, the answered and the rest stay", went.leads.length === 111 && !went.full && went.bin === 4889 && went.leads.some((x) => x.id === spam[0].id), [went.leads.length, went.bin]);
       {
         const V2 = await import("../lib/visitors/lead");
@@ -436,7 +440,7 @@ async function run() {
       await I.mutate((s) => void (s.proof!.by.mem_vera.leads = s.proof!.by.mem_vera.leads!.filter((x) => x.email !== "renee.room@gmail.com")));
       check("Undo: every one is back, whole", !(await L.binLeads(V, true)).bin && json([...(await mine())].sort((a, b) => a.id.localeCompare(b.id))) === json([...(JSON.parse(whole) as { id: string }[])].sort((a, b) => a.id.localeCompare(b.id))));
       check("...once", (await refused(L.binLeads(V, true)))?.status === 404);
-      const again = async (nowMs: number) => (await I.mutate((s) => void (s.proof!.by.mem_vera.full = { n: 1, at: new Date().toISOString() })), L.roomForLeads(V, { to: spam[0].at }, nowMs));
+      const again = async (nowMs: number) => (await I.mutate((s) => void (s.proof!.by.mem_vera.full = { n: 1, at: new Date().toISOString() })), L.roomForLeads(V, spam.map((x) => x.id), nowMs));
       await again(Date.now());
       const theirs = await L.forgetSender(spam[5].email, "", false);
       await L.forgetSender(spam[5].email, "", true);

@@ -57,6 +57,7 @@ const { NextRequest } = await import("next/server");
 type Route = (r: unknown, c?: unknown) => Promise<Response>;
 type B = keyof typeof BACK;
 const V = tok("vera");
+const refused = async (p: Promise<unknown>) => p.then(() => null, (e: { status?: number; why?: string }) => e);
 const conn = async () => (await T.loadState()).proof?.by.mem_vera?.site;
 const clear = () => T.tableInternals.mutate((s) => void delete s.proof!.by.mem_vera.site);
 
@@ -149,6 +150,33 @@ await sure("a yes at another builder too: refused, and the password it made is d
   await T.tableInternals.mutate((s) => void (s.proof!.by.mem_vera.site = c));
   const is = await yes("wordpress", late);
   return (is === "first" && wp.revoked && (await conn())?.builder === "webflow") || { is, revoked: wp.revoked };
+});
+await sure("its key ends at Webflow: the website is not forgotten while the link is public", async () => {
+  const c = (await conn())!;
+  const alive = [...w.keys];
+  w.keys.clear();
+  const no = await refused(S.publishSite(V, HOME));
+  const v = await S.siteView(V, HOME);
+  const other = await start("wordpress");
+  const late = await opened("webflow");
+  w.sites = [SITE_2];
+  const second = await yes("webflow", late);
+  w.sites = [SITE_ID];
+  const kept = await conn();
+  const again = await yes("webflow");
+  const now = await conn();
+  const ok = no?.status === 409 && v.at?.ended === "up" && v.at.url === c.site!.url && other.error === first && second === "first" && kept?.site?.id === SITE_ID && !!kept?.put && again === "connected" && !now?.ended && now?.keys !== c.keys && JSON.stringify(now?.put) === JSON.stringify(c.put);
+  return ok || { no: no?.status, at: v.at, other, second, again, now, alive };
+});
+await sure("disconnected after it ended: said that the link is still there", async () => {
+  const c = structuredClone((await conn())!);
+  const keys = [...w.keys];
+  w.keys.clear();
+  await refused(S.publishSite(V, HOME));
+  const off = await S.offSite(V, HOME);
+  keys.forEach((k) => w.keys.add(k));
+  await T.tableInternals.mutate((s) => void (s.proof!.by.mem_vera.site = c));
+  return (off.left === "Webflow" && !off.at) || off;
 });
 await sure("disconnected: every key Merlin got is ended, and the second can be connected", async () => {
   const off = await S.offSite(V, HOME);
@@ -244,6 +272,8 @@ const only = async (x: string) => {
 };
 await sure("one of the website's two addresses is not enough", async () => (await only("quillfern.webflow.io")) === "failed" && (await only("www.quillfern.example")) === "failed");
 await sure("and the log says how many are missing, never which", async () => logged.some((x) => /RN_SITE_ONLY leaves out 1 of 2 addresses/.test(x)) || logged.slice(-3));
+for (const x of [",", "https://", " , / ", "http://,https://"]) await sure(`set to "${x}", which names no address, it lets nobody in`, async () => (await only(x)) === "failed");
+await sure("spaces alone are not set", async () => (await only("  ")) === "connected");
 await sure("both are, however they are typed", async () => (await only(" https://WWW.quillfern.example/ , quillfern.webflow.io")) === "connected");
 
 say("\n6. The password in the return address");

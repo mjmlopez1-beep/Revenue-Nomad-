@@ -476,6 +476,20 @@ async function run() {
       await tab.close();
       await g.bringToFront();
       await shot("s05-on");
+      // The connection ends at Webflow while the link is public.
+      w.keys.clear();
+      await askApp("/api/integrations/site/publish", {});
+      await g.goto(`${app.base}/?p=evidence&site=open`);
+      await h1("Webflow ended the connection.");
+      check("the link is said to be there still, and the message is said once", (await g.locator('[data-ended="up"]').innerText()) === "Your Case studies link is still on your website." && (await g.locator(".cst").innerText()).split("ended the connection").length === 2, await g.locator(".cst").innerText());
+      await shot("s05b-ended");
+      await g.locator("[data-off]").click();
+      await h1("Disconnect Webflow?");
+      await shot("s05c-ended-off");
+      await press("Keep it");
+      await g.locator("[data-again]").click();
+      await h1("Case studies is on your website.");
+      check("connected again: the same website, nothing published anew", w.publishes === was + 1 && w.keys.size === 1, { keys: w.keys.size, publishes: w.publishes - was });
       await g.locator("[data-off]").click();
       await shot("s06-disconnect");
       await g.locator("[data-off-yes]").click();

@@ -290,6 +290,29 @@ async function served(sdir: string) {
         await bin.locator("[data-leads-back]").click();
         await bin.waitFor({ state: "detached" });
         check("  Undo brings them back", (await d.locator("[data-lead]").count()) === 3);
+        {
+          // 60 likely spam, 50 on the screen: only those 50 are asked to go.
+          const many = Array.from({ length: 60 }, (_, i) => ({ id: `pl_m${i}`, at: iso, name: `Made Up ${i}`, first: "Made", email: `made${i}@birchwell.example`, title: null, company: null, note: null, reads: [], from: "", deal: null, undone: false, done: false, spam: true }));
+          const e = await c2.newPage();
+          let asked: string[] | null = null;
+          await e.route(/\/api\/proof(\?leads=1)?$/, async (r) => {
+            const b = r.request().method() === "POST" ? (JSON.parse(r.request().postData() ?? "{}") as { op?: string; ids?: string[] }) : null;
+            if (b?.op === "leadRoom") return (asked = b.ids ?? []), r.fulfill({ json: { leads: many.slice(50), bin: 50 } });
+            return /leads=1/.test(r.request().url()) ? r.fulfill({ json: { leads: many, full: { turned: 3, spam: 60 } } }) : r.continue();
+          });
+          await e.goto(`${app.base}/?p=evidence&lead=1`);
+          const f = e.locator("[data-leads-full]");
+          await f.locator("[data-leads-room]").click({ timeout: 40_000 });
+          const first = await f.locator("h2").innerText();
+          await f.getByRole("button", { name: "Show more" }).click();
+          const all = await f.locator("h2").innerText();
+          await f.getByRole("button", { name: "Go back" }).click();
+          await f.locator("[data-leads-room]").click();
+          await f.locator("[data-leads-room]").click();
+          await f.waitFor({ state: "detached" });
+          check("  of 60, the 50 on the screen are counted and go; the 10 below stay", first === "Delete 50 messages?" && all === "Delete 60 messages?" && (asked as string[] | null)?.join() === many.slice(0, 50).map((x) => x.id).join(), { first, all, asked });
+          await e.close();
+        }
         await gone.locator("input").nth(1).fill("");
         await gone.locator("input").first().fill(mail);
         await gone.getByRole("button", { name: "Find leads" }).click();

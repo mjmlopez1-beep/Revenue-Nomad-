@@ -189,8 +189,8 @@ export function Site({ v, came, onChange, onBack, onNo }: { v: api.ProofView; ca
     setBusy("");
     if (api.failed(r)) {
       setNo(r.error);
-      // A connection that ended is not there any more.
-      if (r.status === 409) void load();
+      // A connection that ended: the screen says so.
+      if (r.status === 409) void load().then((x) => x?.at?.ended && setNo(""));
       return null;
     }
     if (op === "draft" && s?.at?.draft && r.at && !r.at.draft && r.at.step !== "hand" && !r.at.more) setNo(`${r.at.builder.name} didn’t make the change.`);
@@ -238,7 +238,7 @@ export function Site({ v, came, onChange, onBack, onNo }: { v: api.ProofView; ca
     return (
       <>
         {home}
-        <Connected key={s.at.step} {...p} at={s.at} more={more} reload={load} onDone={onBack} />
+        <Connected key={`${s.at.step}${s.at.ended ?? ""}`} {...p} start={start} at={s.at} more={more} reload={load} onDone={onBack} />
       </>
     );
   if (!s.at && !s.built && !site)
@@ -363,7 +363,7 @@ const MoreCard = ({ name, more }: { name: string; more: NonNullable<At["more"]> 
     ))}
   </div>
 );
-function Connected({ s, at, site, busy, run, bad, pic: menu, reload, onDone, more }: Part & { more: NonNullable<At["more"]>; at: At; reload: () => Promise<api.SiteView | undefined>; onDone: () => void }) {
+function Connected({ s, at, site, busy, run, bad, pic: menu, reload, onDone, start, more }: Part & { start: (builder: string, at: string) => Promise<void>; more: NonNullable<At["more"]>; at: At; reload: () => Promise<api.SiteView | undefined>; onDone: () => void }) {
   const [sure, setSure] = useState(false);
   const [mine, setMine] = useState(false);
   const n = at.builder.name;
@@ -406,6 +406,31 @@ function Connected({ s, at, site, busy, run, bad, pic: menu, reload, onDone, mor
       </button>
     </div>
   );
+  if (at.ended)
+    return (
+      <Duo pic={pic}>
+        <h1>{sure ? `Disconnect ${n}?` : `${n} ended the connection.`}</h1>
+        <p className="prf-say" data-ended={at.ended}>{at.ended === "up" ? "Your Case studies link is still on your website." : `${n} still has your Case studies link.`}</p>
+        <div className="cst-acts">
+          {sure ? (
+            <>
+              <button type="button" className="m-btn m-btn-primary" disabled={!!busy} onClick={() => void run("off")} data-off-yes>
+                {busy === "off" ? "Disconnecting" : "Disconnect"}
+              </button>
+              <button type="button" className="m-btn m-btn-secondary" onClick={() => setSure(false)}>
+                Keep it
+              </button>
+            </>
+          ) : (
+            <button type="button" className="m-btn m-btn-primary cst-b1" disabled={!!busy} onClick={() => void start(at.builder.key, site)} data-again>
+              {busy === "start" ? `Opening ${n}` : "Connect again"}
+            </button>
+          )}
+        </div>
+        {bad}
+        {sure ? null : off}
+      </Duo>
+    );
   const tag = <Tag>{`${n} is connected`}</Tag>;
   if (sure)
     return (

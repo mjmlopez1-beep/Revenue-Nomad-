@@ -50,6 +50,8 @@ export interface SiteConn {
   draft?: { way: "in" | "out"; id: string; msg: string; at: string; url: string; track?: string; line?: string; lines?: ChangedLine[] };
   /** What they accepted, to ask for it to go again. */
   lines?: ChangedLine[];
+  /** The builder ended the connection while something of Merlin's is there: the key is no good, and the website is not forgotten. */
+  ended?: true;
   /** The link is out of the code: the next publish takes it off the website and ends the connection. */
   out?: true;
 }

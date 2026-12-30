@@ -79,6 +79,8 @@ export interface SiteView {
     later?: true;
     /** The link leads to an address that is not theirs any more. */
     old?: true;
+    /** The builder ended the connection. "up": the link was published and is still there. "in": it is still in their website there. */
+    ended?: "up" | "in";
   };
   /** Where the menu link leads. */
   link: string;
@@ -137,6 +139,7 @@ function viewOf(s: State, memberId: string, origin: string): SiteView {
       ...(c.line && !c.line.saw && visitorSitesOn() ? { line: siteLine(root(origin), c.line.key) } : {}),
       track: !!(c.put?.track || c.line?.saw),
       ...(c.put && link && c.put.url !== link ? { old: true as const } : {}),
+      ...(c.ended ? { ended: c.upAt || c.saw ? ("up" as const) : ("in" as const) } : {}),
     },
   };
 }
@@ -215,9 +218,15 @@ async function withSite(token: string | null, origin: string, work: (c: SiteConn
     keep = await work(c as SiteConn & { site: SiteRef }, x, key, viewOf(s, me.id, origin).link, me.id);
   } catch (e) {
     if (e instanceof EvidenceProblem) throw e;
-    // The key is no good: it goes, and the member connects again.
+    // The key is no good, and the member connects again. A website with something of Merlin's on it is not forgotten.
     if (e instanceof SiteProblem && e.why === "key") {
-      await T.mutate((d) => void ((y) => y?.site?.keys === sealed && delete y.site)(bookIn(d, me.id)));
+      await T.mutate((d) => {
+        const y = bookIn(d, me.id);
+        if (!y?.site || y.site.keys !== sealed) return;
+        if (!holds(y.site)) return void delete y.site;
+        y.site.ended = true;
+        delete y.site.also;
+      });
       await endAt(c.builder, c.also ?? []);
     }
     // Merlin's link can't go in there: said once, and it is theirs to add by hand.
@@ -247,7 +256,7 @@ export async function startSite(token: string | null, builder: unknown, site: un
   const x = builderOf(builder);
   if (!x?.ready()) throw new EvidenceProblem("Merlin can’t connect that website yet.", 503);
   if (!b?.home?.on) throw new EvidenceProblem("Publish your Proof page first.", 409);
-  if (b.site && holds(b.site)) throw oneFirst(b.site);
+  if (b.site && holds(b.site) && !(b.site.ended && b.site.builder === x.key)) throw oneFirst(b.site);
   const state = randomBytes(24).toString("base64url");
   const to = await x.ask({ state, back: backAt(x, origin), site: typeof site === "string" ? site.slice(0, 200) : "" }).catch((e) => {
     throw e instanceof SiteProblem && e.why === "refused" ? new EvidenceProblem("Your website didn’t let Merlin connect.", 409) : said(e, x.name);
@@ -318,6 +327,7 @@ async function keepYes(memberId: string, x: SiteBuilder, key: string, sites: Sit
       if (!again) {
         const old = was.keys;
         was.keys = sealed;
+        delete was.ended;
         aside(was, old);
       }
       return "connected";
@@ -524,7 +534,7 @@ export async function offSite(token: string | null, origin: string): Promise<Sit
   }));
   const key = k?.key;
   // What Merlin put there is public and can only be taken out with a key.
-  const up = !!c?.put && !x?.draft && !!(c.upAt || c.saw || c.later);
+  const up = !!c && ((!!c.put && !x?.draft && !!(c.upAt || c.saw || c.later)) || (!!c.ended && holds(c)));
   let stays = up && !key;
   if (c && x && key) {
     try {
