@@ -177,7 +177,7 @@ try {
        J.journeySteps({ added: 0 } as Any).steps.find((q) => q.key === "sent")!.label === "Email sent to the decision maker");
     check("the email's line is the price the member pays", SA.emailLine(undefined) === "The email costs 3 credits." && SA.emailLine(3) === "Your first 3 are free at companies Merlin picks." && SA.emailLine(1) === "1 free email left at companies Merlin picks.");
     const shorts = Object.values(SA.STEP_ASK) as Any[];
-    check("every step card is one headline, one line of 12 words or fewer and a button of 2 to 4 words", shorts.length === 12 && shorts.every((q) => q.line.split(" ").length <= 12 && q.go.split(" ").length <= 4 && q.go.split(" ").length >= 2 && !/[\u2014:]|, and |\bAI\b/.test(q.head + q.line)));
+    check("every step card is one headline, one line of 12 words or fewer and a button of 2 to 4 words", shorts.length === 12 && shorts.every((q) => q.line.split(" ").length <= 12 && q.go.split(" ").length <= 4 && (q.go.split(" ").length >= 2 || q.go === "Connect") && !/[\u2014:]|, and |\bAI\b/.test(q.head + q.line)));
     const post = slackBody({ kind: "watch", count: 1, headline: "New lead: <!channel> Dana", lines: [], url: "https://merlin.example.com/", button: "Reply to Dana", card: { lines: ["A & B"], quote: "Hi <@U999>", lead: true, mention: "U0MADEUP1" } } as Any) as Any;
     const raw = JSON.stringify(post);
     check("a lead's post names the member and nobody the sender typed", raw.includes("<@U0MADEUP1>") && !raw.includes("<@U999>") && !post.text.includes("<!channel>") && raw.includes("&lt;@U999&gt;"), post);
@@ -450,7 +450,7 @@ try {
       check(`${name} at ${w}: its words and its buttons`, x.words.every((y) => o.text.includes(y)) && x.go.every((y) => o.text.includes(y)) && !(x.no ?? []).some((y) => o.text.includes(y)), o.text);
       check(`${name} at ${w}: in its place, nothing cut or off the side`, o.over <= 0 && !o.cut.length && !o.small.length && !o.old && (x.card === null ? o.card === null : o.card! > o.picks! && (o.targets === null || o.card! < o.targets)) && (!name.startsWith("7") || o.lead! < o.head!), o);
       check(`${name} at ${w}: no dash, no word a member shouldn't meet`, !/[\u2014]|\bICP\b|\bAI (?!doubled)|\bLLM\b/.test(o.text), o.text);
-      if (name === "1-company" && w > 500) check("Today's rows are one line and a small one", o.rows.length === 3 && o.rows.every((r) => r <= 90) && o.chips === 0, o.rows);
+      if (name === "1-company" && w > 500) check("Today's rows are one line and a small one", o.rows.length === 5 && o.rows.every((r) => r <= 90) && o.chips === 0, o.rows);
       if (SHOTS) {
         const bars = await p.addStyleTag({ content: "nav.m-tabbar, .m-tabbar, .toasts { display: none !important; }" });
         const h = await p.evaluate(() => (document.querySelector("[data-day-targets]:not(ul), [data-day]")?.getBoundingClientRect().bottom ?? 1100) + 24);

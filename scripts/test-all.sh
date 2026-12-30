@@ -299,6 +299,9 @@ run first-three npx tsx scripts/test-first-three.mts
 run company-record npx tsx scripts/test-company-record.mts
 # Home, the daily loop (scripts/test-home-loop.mts, owner 2026-12-21, the approved mockup): one server-built list for the day; every count is its list's length; add to targets, Undo, Not now, act and hide each move the company to the right place; opening a draft never marks a note sent; money only as typed; empty sections absent; loading shows no zeros; Free's answer names no locked company; the meeting question never with a calendar connected; a member a year in; Crystal Ball's order is Home's. In process, then Chromium at 390, 820, 1280 and 1800 on a server of its own, a made-up world (scripts/homeLoopWorld.mts).
 run home-loop env HOME_LOOP_PORT="$PORT" npx tsx scripts/test-home-loop.mts
+# Home is never empty (scripts/test-never-empty.mts; owner, 2026-12-30): a member for every function, with a usual, narrow and odd ideal client, on each plan, in a week with no news, gets 3 to 5 companies with a true reason; the same all day, new ones tomorrow; set-up's list is what Home shows; Free never names a locked one. Then with four companies in all.
+run never-empty npx tsx scripts/test-never-empty.mts
+run never-empty-few npx tsx scripts/test-never-empty.mts --small
 # The new Home (RN_HOME3, scripts/test-home3.mts): who has it, which company leads, Not now on a target and its Undo, Free never named, what each part says; then the page at 390 and 1280: one lime button, one ask, short lines, Explore network to the map.
 run home3 env HOME3_PORT="$PORT" npx tsx scripts/test-home3.mts
 # Your first reply (scripts/test-first-reply.mts, owner 2026-12-24, the approved pictures): a pick needs a real signal and a real way in; follow up on the deal's own day, the one Pipeline and the morning email say; Merlin sees the reply or asks; every answer with its Undo; the last days; three emails free, once each, only the plan's own, only in the trial, safe against two taps; three hundred made-up trials of two weeks; RN_FIRST_REPLY off leaves Home as it was. In process.
@@ -839,6 +842,16 @@ run rn-card npx tsx scripts/test-rn-card.mts
 # Every outside connection against local fakes (scripts/test-connections.mts): Google connect and the contacts import, Gmail send only after the tap and never reading a message, Slack connect, document signing through the mailer, connecting Claude or ChatGPT, and Stripe's signed webhook (bad signatures refused, Pro once, replays change nothing). In process.
 run connections npx tsx scripts/test-connections.mts
 run robust env ROBUST_PORT="$PORT" npx tsx scripts/test-robust.mts
+# While Merlin is away (an update) and past the 300 reads a minute: reads wait and come back by themselves, a save is never sent twice (scripts/test-away.mts).
+run away npx tsx scripts/test-away.mts
+# One tap, one run: credits, invites, emails, seats, pods and proposals carry an id Merlin keeps with the change, over a restart; an email left over from a stop is ended with the same key (scripts/test-once.mts).
+run once npx tsx scripts/test-once.mts
+# The built server stopped and started again in the middle of reading, typing and saving, the connection cut before and after Merlin took a save, killed at any moment of one, and an email left half way (scripts/test-restart-saves.mts).
+run restart-saves env RESTART_PORT="$PORT" npx tsx scripts/test-restart-saves.mts
+# Unlock company and Unlock email tapped as Merlin restarts, then Home and set-up through a restart, with RN_ONCE off and on: one charge, and the page shows what it paid for (scripts/test-restart-unlocks.mts).
+run restart-unlocks env RESTART_PORT="$PORT" npx tsx scripts/test-restart-unlocks.mts
+# What a reload gives back in a form and what the browser never holds: typed words only for a member the policy covers, never a pasted call, note or agreement (scripts/test-kept-forms.mts, lib/policy/keeps.ts).
+run kept-forms env KEPT_PORT="$PORT" npx tsx scripts/test-kept-forms.mts
 # The heap crash under a burst (scripts/test-load-burst.mts): the browser guard (3 retries with backoff, one read in flight per address, a 30 s timeout, held while failing or hidden), logo lookups against a hanging site (short timeout, misses kept, few sockets), then a server capped at 640 MB on a made-up seed: cold reads under 3 s, Home's first byte under 1 s and its download under 1.5 MB, 30 at once of each ways-in read while another member writes (worked out once, under 3 s), table, workflows, activity and logo bursts, memory under 900 MB and no crash.
 run burst env BURST_PORT="$PORT" npx tsx scripts/test-load-burst.mts
 # Home's day and company records hold no more the more members open them (scripts/test-day-memory.mts): what is kept for each member is facts alone, never their context or an old state. In process, made-up world.

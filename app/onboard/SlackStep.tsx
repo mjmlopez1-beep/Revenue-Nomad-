@@ -15,6 +15,7 @@
  */
 import { useEffect, useState, type RefObject } from "react";
 import { BrandLogo } from "@/app/ui/BrandLogo";
+import { SlackConnect } from "@/app/ui/SlackConnect";
 import { Ic } from "@/app/post/ui3/icons";
 import { PathBar } from "@/app/post/ui3/PathBar";
 import { PATH_OF } from "@/app/post/journey";
@@ -128,8 +129,8 @@ export function SlackStep({ me, act, back, headRef, onDone }: { me: Me; act: Act
             {busy ?? "Post there"}
           </button>
         ) : iv && !iv.slackApp ? null : (
-          <a className="m-btn m-btn-primary as-wide" href={SLACK_START} data-slack-connect aria-disabled={!!busy || undefined}>
-            Connect Slack
+          <a className="m-btn m-btn-primary as-wide" href={SLACK_START} data-slack-connect aria-disabled={!!busy || undefined} aria-label="Connect Slack">
+            <SlackConnect size={20} />
           </a>
         )}
       </section>

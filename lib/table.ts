@@ -72,6 +72,8 @@ import { photoShows, picFor } from "./pictureCore";
 import type { SetupDraft } from "./setupDraft";
 import { changesDeals } from "./look";
 import { askedHere, asOwner, everyones, ownerFirst } from "./ownerFirst";
+import { onceChange, onceReplay, type OnceMark } from "./once";
+import type { MailPut } from "./mailOut";
 import { publicBase } from "./links";
 import { localDay, realZone } from "./localDay";
 import { closeSync, fsyncSync, openSync, promises as fs, renameSync, statSync, writeFileSync } from "fs";
@@ -288,6 +290,7 @@ import { rnPasteFor, rnPasteOn } from "./rnlink/pasteGate";
 import { monthAfter } from "./rnlink/stints";
 import { homeNo } from "./gdrive/types";
 import { driveFor } from "./gdrive/who";
+import { tapsKept, typedFor } from "./policy/keeps";
 import { asksOf, awayOf, isOffer } from "./visitors/asks";
 import { SETUP_AGAIN, setup3Env, setup3Of, setup3On, setupEmailed, setupOpened } from "./setup3";
 import { home3Env, home3On } from "./home3";
@@ -1242,6 +1245,10 @@ export interface State extends MessagingState {
    * map's last-told companies for the bell.
    */
   grow?: GrowState;
+  /** The taps that cost or send something, by their one-time id, a day at most, by member id: Merlin's own answer to each, never what the member typed (lib/once.ts). */
+  onceDone?: Record<string, OnceMark[]>;
+  /** Emails a member asked for that the mail service has not taken yet (lib/mailOut.ts): gone the moment it has. */
+  mailOut?: MailPut[];
   /** Pods (lib/pods): small groups of members around one ideal client, and each member's What you share. RN_PODS only. */
   pods?: PodStore;
   /** Background job runs (lib/worker/runs.ts, Data operations): start, end, items, failures, pages and paid calls. Counts only. */
@@ -2526,7 +2533,7 @@ function mutate<T>(fn: (s: State, seed: Seed) => T, opts: { durable?: boolean; g
   const now = nameNow();
   const by = opts.by ?? (now ? () => now : undefined);
   const p = new Promise<T>((resolve, reject) => {
-    queue.push({ fn: askedHere((s, seed) => withNewPeople(s, seed, fn)), by, resolve: resolve as (v: unknown) => void, reject, ...(opts.graph ? { graph: true } : {}), ...(opts.ownGraph ? { ownGraph: true } : {}) });
+    queue.push({ fn: onceChange(askedHere((s, seed) => withNewPeople(s, seed, fn))), by, resolve: resolve as (v: unknown) => void, reject, ...(opts.graph ? { graph: true } : {}), ...(opts.ownGraph ? { ownGraph: true } : {}) });
     // The writer's loop goes on after this change, for everyone: it never starts inside a member's aside, nor at the turn of the first list that saved.
     if (!flushing) asideNow.exit(() => everyones(() => forAll(() => void flush())));
   });
@@ -8629,6 +8636,8 @@ const NOBODY_BLIND = new Set([
   // What each member opened in the trial and ran the email finder at, by their own id: Nobody did neither. Each open had every plan's
   // shared table built again for everyone (2026-12-22). Their own companies hold both (seenCompanies, ownMarked, openOwn).
   "planOpens", "finds",
+  // The ids of a member's last taps, and emails on their way out (lib/once.ts, lib/mailOut.ts): no record reads either.
+  "onceDone", "mailOut",
   "billing", "found", "findMisses", "seatInvites", "seatPrivate", "benchRates", "n", "at", "firstAt", "hist",
   // A fix waiting for a second member shows to its maker alone (signed out, nobody sees it); one agreed changes values.
   "fixes", "fixLog",
@@ -10193,6 +10202,25 @@ export async function pinFreeMove(token: string | null, pub: string, nowMs = Dat
   });
 }
 
+/** Their first day in Merlin: 24 hours from joining, or from the trial that starts as set-up ends. Home asks for nothing about their website yet. */
+export function firstDayIn(s: State, memberId: string, nowMs: number): boolean {
+  return [s.members.find((m) => m.id === memberId)?.at, planRec(s, memberId)?.trialStartedAt].some((at) => !!at && nowMs - Date.parse(at) < DAY && Date.parse(at) <= nowMs);
+}
+/** Keep the companies that filled the member's Home today (MoveLog.fill), with the latest FILL_SEEN shown before. Never from a copy set aside for an email. */
+const FILL_SEEN = 1000;
+export async function keepFill(token: string | null, fill: NonNullable<MoveLog["fill"]>): Promise<void> {
+  if (asideNow.getStore()?.on) return;
+  await mutate((s, seed) => {
+    const me = memberByToken(seed, token, s);
+    if (me) ((s.moves ??= {})[me.id] ??= emptyMoveLog()).fill = { ...fill, seen: fill.seen.slice(-FILL_SEEN) };
+  });
+}
+/** A company their Home shows today to fill it up: it opens and is put away from there as one of Crystal Ball's does. The server's own list, never what the client says. */
+const filledToday = (s: State, memberId: string, companyId: string, nowMs: number): boolean => {
+  const f = s.moves?.[memberId]?.fill;
+  return !!f && f.ids.includes(companyId) && Math.abs(nowMs - Date.parse(`${f.day}T12:00:00Z`)) < 36 * 3_600_000;
+};
+
 /**
  * save_my_voice (the connector): the style conclusions the member's own Claude summarised from
  * their sent mail, checked like the app's own save (lib/voice.ts cleanVoice: one value from each
@@ -11083,6 +11111,9 @@ async function fullView(
       // A pasted Revenue Nomad profile link is opened in set-up (RN_PROFILE_LINK).
       ...(!prof.onboarded && rnPasteFor({ agreed: s.grow?.agreed?.[me.id]?.v, ownersTest: isOwnersTest(seed, s, me) }) ? { rnPaste: true as const, ...(prof.rnTold ? { rnTold: prof.rnTold.url } : {}) } : {}),
       ...(driveFor(s, me.id, isOwner(me), nowMs) ? { gdrive: true as const } : {}),
+      // What this browser may keep through a reload (lib/policy/keeps.ts).
+      ...(typedFor(s, me.id, nowMs) ? { keepsTyped: true as const } : {}),
+      ...(tapsKept() ? { keepsTaps: true as const } : {}),
       leads: !prof.leadsOff,
       // "Sent with Merlin" on what they send clients: on unless a Close member turned it off (sentWithShown).
       sentWith: sentWithShown(s, me.id, nowMs),
@@ -11143,7 +11174,7 @@ async function fullView(
       ...(visitorsOn() && isAdmin(me) ? { visitorsAdmin: true as const } : {}),
       ...(home3For(seed, s, me) ? { home3: true as const } : {}),
       ...(lookHomeOn() || home3For(seed, s, me) ? { asks: asksOf({ ...awayOf(prof, nowMs), ...namesAway(s, me.id) }, nowMs, zoneOf(s, me.id)) } : {}),
-      ...(visitorsSeen(s) && (isAdmin(me) || lookingOpen(s.rnlink?.[me.id], rnLinkOn())) ? { visitors: true as const, ...(look2On() ? { look2: { later: !!prof.lookLater && nowMs - Date.parse(prof.lookLater) < LOOK_LATER_DAYS * 86_400_000, ...(lookHomeOn() ? { home: true as const } : {}) } } : {}) } : {}),
+      ...(visitorsSeen(s) && (isAdmin(me) || lookingOpen(s.rnlink?.[me.id], rnLinkOn())) ? { visitors: true as const, ...(look2On() ? { look2: { later: firstDayIn(s, me.id, nowMs) || !!prof.lookLater && nowMs - Date.parse(prof.lookLater) < LOOK_LATER_DAYS * 86_400_000, ...(lookHomeOn() ? { home: true as const } : {}) } } : {}) } : {}),
       // "Coming soon" (RN_SOON, lib/soon.ts): left out when nothing is soon for them (always for an admin).
       ...((keys) => (keys.length ? { soon: { keys, kept: { proposals: (s.proposals ?? []).filter((p) => p.memberId === me.id).length, contracts: (s.documents ?? []).filter((d) => d.memberId === me.id).length, evidence: (s.evidence?.[me.id] ?? []).length }, beta: betaListOf(s, me.id) } } : {}))(soonOf(me.email)),
       // Close hidden (RN_CLOSE_HIDDEN): Pro is the one paid plan for them. Left out for an admin.
@@ -12496,6 +12527,11 @@ export async function perform(
     });
     return { message: "" };
   }
+  // This very tap ran already (lib/once.ts): its first answer, and nothing twice. A note answers by its own id (lib/messages.ts), and Peers with its page.
+  if (typeof a?.type === "string" && !a.type.startsWith("message.") && !a.type.startsWith("peer.")) {
+    const was = onceReplay();
+    if (was) return { message: was.m, ...was.x } as ActionResult;
+  }
   // Messages between members live in lib/messages.ts (loaded here, so the two files don't import each other at start).
   if (typeof a?.type === "string" && a.type.startsWith("message.")) return (await import("./messages")).performMessage(token, a, origin);
   // Your pipeline lives in lib/pipelineActions.ts, loaded the same way.
@@ -13364,7 +13400,7 @@ export async function perform(
             if (a.type === "unlock") {
               if (a.entity !== "company" || a.field !== "identity") throw new ActionError(`Only a company opens from your ${FEATURE_NAME}.`);
               const co = nodeOf("company", a.id);
-              if (!ball.has(co.id)) throw new ActionError(CRYSTAL_NOT_IN);
+              if (!ball.has(co.id) && !filledToday(s, me.id, co.id, nowMs)) throw new ActionError(CRYSTAL_NOT_IN);
               // One with nothing on file opens free below, and the day's free move stays.
               if (crystalMode !== "all" && !bareCompanies(g, s, tracks, [co.id], nowMs).size) return crystalFull(co as CompanyNode, crystalMode, freeMoveOf(s, me.id, nowMs) === pubId(co.id));
               if (crystalMode === "all") crystalFree.add(co.id);
@@ -15706,7 +15742,7 @@ export async function perform(
           const had = all[me.id];
           // Only a company in their own Crystal Ball has a move (never what the client says), or one already in their log (to take it back).
           const known = !!had && (!!had.done[co.id] || !!had.snoozed[co.id]);
-          if (!known && !movesMod!.crystalIdsInWrite(seed, s, me, nowMs, warmedBall).has(co.id)) throw new ActionError(MOVE_NOT_IN);
+          if (!known && !filledToday(s, me.id, co.id, nowMs) && !movesMod!.crystalIdsInWrite(seed, s, me, nowMs, warmedBall).has(co.id)) throw new ActionError(MOVE_NOT_IN);
           const log = (all[me.id] ??= emptyMoveLog());
           logMove(log, co.id, op === "sent" ? "done" : op, nowMs);
           const n = movesThisMonth(log, nowMs);
@@ -16199,7 +16235,7 @@ export async function exportState(): Promise<Omit<State, "benchRates"> & { bench
   // A member's set-up draft (it can name their clients) and their saved proposal blocks and templates are theirs alone too.
   // Money (lib/moneyStore.ts: who pays them, how much and until when) is theirs alone as well.
   // Remove my name requests (the name and email someone typed, the confirmation links) are worked in Pilot metrics and never leave.
-  const { proof: _proof, signins: _signins, signinWaits: _signinWaits, seatAsk: _seatAsk, emailGrants: _emailGrants, network: _network, voice: _voice, companyNotes: _companyNotes, personDrafts: _personDrafts, moves: _moves, paths: _paths, routes: _routes, pipeline: _pipeline, proposals: _proposals, documents: _documents, myTemplates: _myTemplates, memberSignatures: _memberSignatures, aiDrafts: _aiDrafts, workflowAi: _workflowAi, aiUsage: _aiUsage, peers: _peers, close: _close, granola: _granola, gdrive: _gdrive, granolaApp: _granolaApp, clay: _clay, clayApp: _clayApp, clayFound: _clayFound, clayCounts: _clayCounts, fathom: _fathom, evidence: _evidence, evidenceAi: _evidenceAi, caseShare: _caseShare, wins: _wins, pulse: _pulse, auditAi: _auditAi, messageAi: _messageAi, inbox: _inbox, alertWatch: _alertWatch, outbox: _outbox, actnow: _actnow, forgets: _forgets, zones: _zones, setupDrafts: _setupDrafts, p3lib: _p3lib, money: _money, pods: _pods, ...rest } = s as State & { paths?: unknown; granola?: unknown; gdrive?: unknown; granolaApp?: unknown; clay?: unknown; clayApp?: unknown; clayFound?: unknown; clayCounts?: unknown; fathom?: unknown; outbox?: unknown }; // eslint-disable-line @typescript-eslint/no-unused-vars
+  const { proof: _proof, onceDone: _onceDone, mailOut: _mailOut, signins: _signins, signinWaits: _signinWaits, seatAsk: _seatAsk, emailGrants: _emailGrants, network: _network, voice: _voice, companyNotes: _companyNotes, personDrafts: _personDrafts, moves: _moves, paths: _paths, routes: _routes, pipeline: _pipeline, proposals: _proposals, documents: _documents, myTemplates: _myTemplates, memberSignatures: _memberSignatures, aiDrafts: _aiDrafts, workflowAi: _workflowAi, aiUsage: _aiUsage, peers: _peers, close: _close, granola: _granola, gdrive: _gdrive, granolaApp: _granolaApp, clay: _clay, clayApp: _clayApp, clayFound: _clayFound, clayCounts: _clayCounts, fathom: _fathom, evidence: _evidence, evidenceAi: _evidenceAi, caseShare: _caseShare, wins: _wins, pulse: _pulse, auditAi: _auditAi, messageAi: _messageAi, inbox: _inbox, alertWatch: _alertWatch, outbox: _outbox, actnow: _actnow, forgets: _forgets, zones: _zones, setupDrafts: _setupDrafts, p3lib: _p3lib, money: _money, pods: _pods, ...rest } = s as State & { paths?: unknown; granola?: unknown; gdrive?: unknown; granolaApp?: unknown; clay?: unknown; clayApp?: unknown; clayFound?: unknown; clayCounts?: unknown; fathom?: unknown; outbox?: unknown }; // eslint-disable-line @typescript-eslint/no-unused-vars
   // Peers: who passed what to whom, teams and circles stay; what members wrote in them (a pass's note, a team's draft, a circle post) does not.
   const peers = s.peers && {
     ...s.peers,
@@ -16304,6 +16340,8 @@ function purgeMember(s: State, seed: Seed, id: string, nowIso: string): { member
   // The companies their trial opened, and what the email finder found for them alone.
   del(s.planOpens);
   del(s.finds);
+  del(s.onceDone);
+  if (s.mailOut) s.mailOut = s.mailOut.filter((x) => x.by !== id);
   del(s.digest?.members);
   // Google, LinkedIn, the network, and everything private to them.
   del(s.network);

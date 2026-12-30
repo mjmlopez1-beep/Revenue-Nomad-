@@ -27,6 +27,7 @@ import type { CloseInboxView } from "@/lib/close/types";
 import type { AlertsView } from "@/lib/inbox";
 import { EVERY_WORDS, TRIGGER_DETAIL, TRIGGER_WORDS, type AlertEvery, type AlertTrigger, type ListAlert } from "@/lib/mcp/alerts";
 import { ServiceIcon, type Service } from "../../ui/ServiceIcon";
+import { SlackConnect } from "../../ui/SlackConnect";
 import type { RadarEmail } from "@/lib/radar/types";
 import { alertGroups, countingWords, headLines, onFree, onWith, recipeLead, recipes, sinceWords, statusLine, type Chip, type Group, type Row, type StarterRef } from "./model";
 import { WorkflowBuilder, WorkflowPills, WorkflowsTab, blankBuild, useWorkflows, type WfBuild } from "./Workflows";
@@ -803,15 +804,15 @@ function Destinations({ integ, email, first, onOp, onTest }: { integ: Integratio
         ) : (
           <Dest t="Slack" svc="slack" state="Not connected" ok={false} line="Posts to one channel or DM you pick." sub="It cannot read your messages, channels or contacts. A Slack webhook URL works too." highlight={first}>
             {integ?.slackApp && (
-              <a className="btn btn-sm btn-pine" href="/api/integrations/slack/start">
-                Connect Slack
+              <a className="btn btn-sm btn-pine" href="/api/integrations/slack/start" aria-label="Connect Slack">
+                <SlackConnect size={16} />
               </a>
             )}
             {paste === "slack" ? (
               pasteForm("slack")
             ) : (
-              <button type="button" className={`btn btn-sm ${integ?.slackApp ? "btn-ghost" : "btn-pine"}`} onClick={() => (setPaste("slack"), setUrl(""))}>
-                {integ?.slackApp ? "Paste a webhook URL" : "Connect Slack"}
+              <button type="button" className={`btn btn-sm ${integ?.slackApp ? "btn-ghost" : "btn-pine"}`} onClick={() => (setPaste("slack"), setUrl(""))} aria-label={integ?.slackApp ? undefined : "Connect Slack"}>
+                {integ?.slackApp ? "Paste a webhook URL" : <SlackConnect size={16} />}
               </button>
             )}
           </Dest>

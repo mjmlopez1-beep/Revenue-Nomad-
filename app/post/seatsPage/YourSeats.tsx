@@ -17,6 +17,7 @@
  * in, which claims a seat Merlin already has instead of adding a second), the search of the seats
  * Merlin found at a client (onboard/FindSeats.tsx), and How verification works.
  */
+import { SlackConnect } from "../../ui/SlackConnect";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { NAME_HIDDEN, seatNameWho } from "@/lib/tableFields";
 import { seatConfirmFields, type SeatGuessView } from "@/lib/google/types";
@@ -402,7 +403,7 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
               </span>
               {jNext ? (
                 <button type="button" className="btn btn-pine" onClick={() => c.start.runJourney(jNext.key)}>
-                  {jNext.go}
+                  {jNext.key === "slack" ? <SlackConnect size={16} /> : jNext.go}
                 </button>
               ) : null}
             </>

@@ -243,7 +243,8 @@ check("a table that failed for good is asked for three more times, then never by
   await got(fetch("/api/table?radar=1"), 100);
   const b = says();
   page(() => null);
-  await got(fetch("/api/table?radar=1").catch(() => null), 100);
+  // A lost connection is asked again for 45 seconds first (it may be an update of Merlin).
+  await got(fetch("/api/table?radar=1").catch(() => null), 60_000);
   const n = says();
   check("a page that didn't load says the server was busy when it was, and the connection when it was not", b.includes("Merlin is busy right now. Try again in a moment.") && !b.includes("connection") && n.includes("Check your connection") && !n.includes("busy"), { b, n });
 }

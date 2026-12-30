@@ -75,7 +75,7 @@ async function walk(br: any, BASE: string, w: number) {
     const p = await ctx.newPage();
     p.setDefaultTimeout(20_000);
     p.on("pageerror", (e: Error) => errors.push(`${who}: ${e.message}`));
-    p.on("response", (r: any) => r.status() >= 500 && errors.push(`${who}: ${r.status()} ${r.url()}`));
+    p.on("response", (r: any) => r.status() >= 500 && !r.headers()["x-made-up"] && errors.push(`${who}: ${r.status()} ${r.url()}`));
     return p;
   };
   const go = async (p: any, u: string) => {
@@ -205,7 +205,7 @@ async function walk(br: any, BASE: string, w: number) {
       await p.locator("[data-day-head]").waitFor();
       await p.waitForTimeout(2500);
       await shot(p, "2-home");
-      const h = await p.evaluate(() => ({ picks: document.querySelectorAll("[data-pick]").length, head: document.querySelector("[data-day-head]")?.textContent ?? "", signals: document.querySelector("[data-market-all]")?.textContent?.trim() ?? "" }));
+      const h = await p.evaluate(() => ({ picks: document.querySelectorAll("[data-pick]").length + Number(/\d+/.exec(document.querySelector("[data-picks-all]")?.textContent ?? "0")![0]), head: document.querySelector("[data-day-head]")?.textContent ?? "", signals: document.querySelector("[data-market-all]")?.textContent?.trim() ?? "" }));
       check(T("rule 10: the headline counts the companies under it"), new RegExp(`^${h.picks} compan`).test(h.head), h);
       check(T("a reply comes first in Follow up"), await p.evaluate(() => document.querySelector("[data-follow]")?.getAttribute("data-follow") === "replied"), await text(p, "[data-follow]"));
       const n = Number(h.signals.match(/\d+/)?.[0] ?? 0);
@@ -407,7 +407,7 @@ async function walk(br: any, BASE: string, w: number) {
       const p = await open("FREE");
       await go(p, "/");
       await p.locator("[data-pick]").first().waitFor();
-      check(T("Home: one company, described, never named"), (await p.locator("[data-pick]").count()) === 1 && !anyName.test(await text(p, "[data-pick]")), await text(p, "[data-pick]"));
+      check(T("Home: companies described, never named, one of them free"), (await p.locator("[data-pick]").count()) >= 3 && (await p.locator("[data-pick-open]").count()) === 1 && !anyName.test(await text(p, "[data-pick]")), await text(p, "[data-pick]"));
       await shot(p, "6-home-free");
       await go(p, PAGE.crystal);
       await p.locator("[data-card]").first().waitFor();
@@ -452,6 +452,7 @@ async function walk(br: any, BASE: string, w: number) {
       check(T("rule 11: the oldest late row still opens a usable draft"), draft.length > 40, draft);
       await shot(p, "7-late-follow-up", false);
       await p.context().close();
+      // A fault of Merlin's own: a lost connection is asked again for 45 seconds first (scripts/test-away.mts).
       // Rule 13: what does not load is said, page by page, with a way to try again, and never a false zero.
       for (const [k, u, block, says] of [
         ["Home's day", "/", /\/api\/table\?.*home=1/, /Your day didn't load/],
@@ -463,7 +464,7 @@ async function walk(br: any, BASE: string, w: number) {
       ] as const) {
         const q = await open("AWAY");
         const co = (await pipe("AWAY")).entries[0].company;
-        await q.route((x: URL) => block.test(x.pathname + x.search), (r: any) => r.abort());
+        await q.route((x: URL) => block.test(x.pathname + x.search), (r: any) => r.fulfill({ status: 500, headers: { "x-made-up": "1" }, contentType: "application/json", body: "{}" }));
         await go(q, u.replace("CO", co));
         const said = await sees(q, "body", says, 40_000);
         const t = await text(q, "body");
