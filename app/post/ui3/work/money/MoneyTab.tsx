@@ -12,6 +12,7 @@ import { backEntryIds, justCameBack, openBackEntry } from "../../../../ui/layer"
 import { useToast } from "../../../../ui/shared";
 import { tapDeal, usePipeline } from "../../../pipelineStore";
 import { openCompanies, useAppMaybe } from "../../../shell/pages";
+import { askFits } from "../../targetsMode";
 import { plusDays } from "@/lib/money";
 import type { PipelineRec } from "@/lib/pipeline";
 import type { MoneyTabProps } from "../pipeline/new/moneySlot";
@@ -246,11 +247,12 @@ export function MoneyTab({ tabs: bar, toBoard, openDeal, addDeal, at, toDeals }:
         toBoard,
         openDeal,
         addDeal,
-        // Companies on its own list, the ones that fit first: never a search or a list left on.
+        // Companies that fit their ideal client, best first: never a search or a list left on.
         findClient: () => {
           if (!app) return;
           if (app.table.query) app.table.setQuery("");
           if (app.table.tab === "following") app.table.setTab("all");
+          askFits();
           openCompanies(app);
         },
         toDeals: toDeals ?? toBoard,

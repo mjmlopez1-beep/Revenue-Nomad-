@@ -23,7 +23,7 @@ import { BUSY_WORDS } from "../states";
 import { failedBusy } from "../../ui/netGuard";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { useMore, usePlace } from "../../ui/place";
-import { askedMode, onTargetsMode, setTargetsMode, type TargetsMode } from "./targetsMode";
+import { askedMode, onTargetsMode, setTargetsMode, takeFits, type TargetsMode } from "./targetsMode";
 import dynamic from "next/dynamic";
 import onDemand from "../onDemand";
 import { openLookalikes, useApp } from "../shell/pages";
@@ -173,6 +173,10 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
   const q = c.table.query.trim().toLowerCase();
   const fn = c.me.function && c.me.function !== "Other" ? c.me.function : null;
   const hasIcp = !icpEmpty(c.me.icp);
+  useEffect(() => {
+    if (takeFits() && hasIcp) (setTile("ideal"), setTab("all"));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Crystal Ball's rows, for a company's signal when it isn't hiring.
   const radar = useMemo(() => {

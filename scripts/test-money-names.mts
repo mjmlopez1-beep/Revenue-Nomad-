@@ -281,6 +281,7 @@ await walk("find", async () => {
   await p.waitForFunction(() => /find/.test(location.href) || /Companies/.test(document.querySelector("h1")?.textContent ?? ""));
   check("Find a client opens Companies, not Add a deal", (await p.locator(".pl2-drawer").count()) === 0);
   await p.waitForTimeout(1500);
+  check("...on the ones that fit", (await p.locator(".m-qcard.co[aria-pressed=true]").count()) === 1 && !/No opportunities yet/.test(await p.locator("body").innerText()));
   await shot(p, "find-client-1440");
   await p.context().close();
 });
