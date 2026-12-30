@@ -362,7 +362,7 @@ async function pages() {
     check("what Dana opens, and where both worked", /Dana can introduce you to\s+[\s\S]*Your target/.test(await p.locator(".m2-side").innerText()) && /You both worked at[\s\S]*Birchwell Software/.test(await p.locator(".m2-side").innerText()), await p.locator(".m2-side").innerText());
     await row(p, "Jordan's pod").click();
     await p.locator("[data-solo] .m2-solo-c").waitFor();
-    check("a pod of one offers people who fit, with the reason", /Add your first pod-mate\./.test(await p.locator("[data-solo]").innerText()) && /your target|hiring now|Same kind of clients/.test(await p.locator(".m2-solo-c").innerText()));
+    check("a pod of one offers people who fit, with the reason", /Add your first pod-mate\./.test(await p.locator("[data-solo]").innerText()) && /your target|hiring now|Works with your kind of company/.test(await p.locator(".m2-solo-c").innerText()));
     await p.locator(".m2-solo-c .m2-btn").click();
     await p.locator(".m2-solo-c .m2-btn", { hasText: "Invited" }).waitFor({ timeout: 10_000 });
     await p.getByRole("button", { name: "Copy invite link" }).click();

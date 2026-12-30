@@ -339,7 +339,7 @@ async function browser() {
       await settle();
 
       // Views.
-      for (const v of ["In your contacts", "Referred you a company", "Same clients as you", "All"]) {
+      for (const v of ["In your contacts", "Referred you a company", "Your kind of client", "All"]) {
         await pg.locator("[data-fx-view]", { hasText: v }).first().click();
         await settle();
         const m = (await pg.locator("[data-fx-view]", { hasText: v }).first().innerText()).match(/\((\d+)\)$/);

@@ -93,6 +93,8 @@ const WARM_WORD: Record<Warmth, string> = { Hot: "Strong", Warm: "Good", Fading:
 /** The People page's word for how warm: Strong, Good, Fading, Cold (Google's Hot, Warm, Fading, Cold). */
 /** No grade (a file, a LinkedIn connection: lib/paths/rank.ts relBandOf) says how they are known, never "Cold". */
 export const warmWord = (w: Warmth | null) => (w ? WARM_WORD[w] : "In your contacts");
+/** The line under that word, or null when it would only say the same again ("In your contacts file"). */
+export const whyUnder = (w: Warmth | null, why: string) => (!w && why.startsWith("In your contacts") ? null : why);
 export const warmTone = (w: Warmth | null) => (w ? WARM_WORD[w].toLowerCase() : "cold");
 
 /** What each source holds for this member, in a few words for the radio's second line. */

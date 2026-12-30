@@ -56,8 +56,8 @@ const recs = Array.from({ length: 3 }, (_, k) => ({ id: `f${k}`, fits: true, onM
 check("the Fractionals line claims no clients for the member", headline(recs as never, true) === "3 fractionals work with your kind of company. 1 is on Merlin.", headline(recs as never, true));
 const h = fractionalsHead({ view: "same", scoped: true, rows: 417 } as never);
 check("nor does its page's headline", h === "417 fractionals work with your kind of company.", h);
-for (const f of ["app/post/ui3/work/community/new/Referrals3.tsx", "app/post/ui3/work/community/new/Partners3.tsx", "app/post/fractionals/FractionalsPage.tsx", "app/post/fractionalsModel.ts", "lib/peers.ts"])
-  check(`${f}: no line says "your clients" from an ideal client`, !/like your clients|same clients as you|clients like yours|same kind of client as you/i.test(src(f)));
+for (const f of ["app/post/ui3/work/community/new/Referrals3.tsx", "app/post/ui3/work/community/new/Partners3.tsx", "app/post/fractionals/FractionalsPage.tsx", "app/post/fractionalsModel.ts", "app/post/ui3/work/community/FractionalsView.tsx", "app/post/messages/m2/doors2.ts", "app/post/Messages.tsx", "lib/peers.ts"])
+  check(`${f}: no line says "your clients" from an ideal client`, !/like your clients|same clients as you|clients like yours|same kind of clients? as you|serves the same kind/i.test(src(f)));
 check("a contact Merlin can't grade is \"In your contacts\", never Cold", /\(w \? WARM_WORD\[w\] : "In your contacts"\)/.test(src("app/post/network/ConnectPanel.tsx")));
 /* One age for one signal, morning and evening */
 const D = (h: number) => new Date(2026, 11, 14, h, 5).getTime();

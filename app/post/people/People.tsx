@@ -50,7 +50,7 @@ import { asAsk, markAsSent, pipelineAct, usePipeline } from "../pipelineStore";
 import { firstOf, ownOf } from "../firstVisit";
 import { PersonBubble, dayWords, shownPerson, srcLine, useKnownByRecord } from "../PersonBubble";
 import { PersonCard } from "../ui3/PersonCard";
-import { ConnectPanel, warmTone, warmWord, type SourceKey } from "../network/ConnectPanel";
+import { ConnectPanel, warmTone, warmWord, whyUnder, type SourceKey } from "../network/ConnectPanel";
 import { useKnown, usePaths } from "../network/usePaths";
 import { openWay } from "../network/useWays";
 import { stripGone, useApp } from "../shell/pages";
@@ -333,9 +333,11 @@ export function PeoplePage() {
       return (
         <span className="tp-stack">
           <span className={`ppl-warm ppl-warm-${warmTone(r.k!.warmth)}`}>{warmWord(r.k!.warmth)}</span>
-          <span className="tp-stack-sub" title={srcLine(r.k!.src)}>
-            {r.k!.why}
-          </span>
+          {whyUnder(r.k!.warmth, r.k!.why) && (
+            <span className="tp-stack-sub" title={srcLine(r.k!.src)}>
+              {r.k!.why}
+            </span>
+          )}
         </span>
       );
     if (!hasSources) return <span className="ppl-muted">Not brought in yet</span>;
