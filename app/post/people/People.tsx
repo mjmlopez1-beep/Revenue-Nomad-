@@ -30,6 +30,7 @@ import { PageShell } from "../ui3/frames";
  */
 import { HowThis } from "../HowThis";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useMore, usePlace, usePlaceSet } from "../../ui/place";
 import { lockedKnowWords, type KnownPersonView } from "@/lib/paths/types";
 import { STAGE_WORDS } from "@/lib/pipeline";
 import { buyerNoteMove, moveSent } from "@/lib/moves";
@@ -118,14 +119,13 @@ export function PeoplePage() {
   const startAt = useRef(takePeopleStart());
   // Read once, when the page opens: bringing someone in here moves the strip on, it doesn't end the first visit.
   const [first] = useState(() => firstOf("people", ownOf("people", me)).first);
-  const [view, setView] = useState<PeopleView>(startAt.current?.view ?? "dm");
-  const [scope, setScope] = useState<Scope>(first && hasIcp ? "ideal" : "all");
-  const [chips, setChips] = useState<Set<Chip>>(new Set());
+  const [view, setView] = usePlace<PeopleView>("ppl.view", startAt.current?.view ?? "dm", { home: "dm" });
+  const [scope, setScope] = usePlace<Scope>("ppl.scope", first && hasIcp ? "ideal" : "all");
+  const [chips, setChips] = usePlaceSet<Chip>("ppl.chips");
   const [fOpen, setFOpen] = useState(false);
-  const [q, setQ] = useState("");
-  const [sort, setSort] = useState(0);
-  const [slim, setSlim] = useState(false);
-  const [limit, setLimit] = useState(PAGE);
+  const [q, setQ] = usePlace<string>("ppl.q", "");
+  const [sort, setSort] = usePlace<number>("ppl.sort", 0);
+  const [slim, setSlim] = usePlace<boolean>("ppl.slim", false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const sources = known.known?.sources ?? null;
   const hasSources = !!me.started?.network || !!(sources && (sources.google || sources.linkedin !== null || sources.csv !== null));
@@ -232,9 +232,9 @@ export function PeoplePage() {
     };
   }, [paths, stageOf]);
   const colSort = useWorkbenchSort(listed, cols, `people.${view}`, pplSorts);
+  const [limit, setLimit] = useMore("ppl.rows", `${view}|${scope}|${[...chips].join()}|${words}|${sort}`, PAGE);
   const shown = colSort.rows.slice(0, limit);
   useEffect(() => {
-    setLimit(PAGE);
     setSelected(new Set());
     setWho(null);
   }, [view, scope, chips, words, sort]);

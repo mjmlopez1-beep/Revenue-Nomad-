@@ -21,8 +21,8 @@ import {
 import { warmNow } from "../../growStore";
 import { LOCKED_WAYS_WHY } from "@/lib/paths/types";
 import { BrandLogo } from "../../../ui/BrandLogo";
+import { goBack, openHere, usePlace } from "../../../ui/place";
 import { useToast } from "../../../ui/shared";
-import { goBack } from "../../../ui/place";
 import { startGoogle } from "../../network/Network";
 import { WAY_EVENT, useWayIn } from "../../network/useWays";
 import { TeamSheet } from "../../PeerSheets";
@@ -31,7 +31,7 @@ import { useApp } from "../../shell/pages";
 import { Failed } from "../../states";
 import { AskSheet, LockedWays } from "../Warm";
 import { markRoute } from "../askRoute";
-import { takeWarmFocus, useCoActs } from "../data";
+import { takeWarmFocus, takeWarmMap, useCoActs } from "../data";
 import { PageHead, PageShell } from "../frames";
 import { useUi3Head } from "../head";
 import { Ic } from "../icons";
@@ -50,36 +50,45 @@ const LegacyWay = onDemand((loading) => dynamic(() => import("../../network/Ways
 const LegacyAll = onDemand((loading) => dynamic(() => import("../../network/WarmPaths").then((m) => m.WarmPaths), { ssr: false, loading }), { wait: () => <Wait line="Loading every company" shape="table" /> });
 
 type ListK = W2Row["k"] | "now";
+/** The view on screen as the history keeps it (ui/place.ts): "co:<id>", "list:now", "home". */
 type View = { v: "home" } | { v: "person"; id: string } | { v: "co"; id: string } | { v: "nobody"; name: string } | { v: "list"; k: ListK } | { v: "plan"; id: string } | { v: "all" };
+
+const keyOf = (v: View): string => (v.v === "list" ? `list:${v.k}` : v.v === "nobody" ? `nobody:${v.name}` : "id" in v ? `${v.v}:${v.id}` : v.v);
+function viewOf(key: string): View {
+  const at = key.indexOf(":");
+  const [v, id] = at < 0 ? [key, ""] : [key.slice(0, at), key.slice(at + 1)];
+  if (v === "all") return { v };
+  if (!id) return { v: "home" };
+  if (v === "list") return { v, k: id as ListK };
+  if (v === "nobody") return { v, name: id };
+  return v === "person" || v === "co" || v === "plan" ? { v, id } : { v: "home" };
+}
 
 export function Warm2() {
   const c = useApp();
   const [focus] = useState(() => takeWarmFocus());
   const named = focus?.id ?? c.shell.wayCo;
-  const [stack, setStack] = useState<View[]>(() => (named ? [{ v: "home" }, { v: "co", id: named }] : [{ v: "home" }]));
-  const view = stack[stack.length - 1];
-  const go = (v: View) => setStack((s) => [...s, v]);
-  // Opened on a company from another page ("See the route" on a deal): Back is that page, until they look at the list here.
-  const came = useRef(!!named);
-  if (stack.length < 2) came.current = false;
-  const step = () => setStack((s) => (s.length > 1 ? s.slice(0, -1) : s));
-  const back = () => (came.current && stack.length === 2 ? goBack(step) : step());
-  // A company named by the address (?w=), and the menu's Warm Paths, which drops it.
-  const had = useRef(c.shell.wayCo);
-  useEffect(() => {
-    const w = c.shell.wayCo;
-    if (w === had.current) return;
-    had.current = w;
-    setStack(w ? [{ v: "home" }, { v: "co", id: w }] : [{ v: "home" }]);
-  }, [c.shell.wayCo]);
+  // Each view is an entry of its own, so Back, Forward and a reload find it (ui/place.ts).
+  const [key, setKey] = usePlace<string>("warm.view", named ? `co:${named}` : "home", { home: "home" });
+  const view = useMemo(() => viewOf(key), [key]);
+  const go = (v: View) => {
+    const to = keyOf(v);
+    if (to === nowKey.current) return;
+    openHere();
+    setKey(to);
+  };
+  const nowKey = useRef(key);
+  nowKey.current = key;
+  const back = () => goBack(() => go({ v: "home" }));
   // "See your way in" pressed while this page is up: the shell keeps the page, so it opens the company here.
   useEffect(() => {
     const on = (e: Event) => {
       const to = (e as CustomEvent<string>).detail;
-      if (typeof to === "string" && to) setStack((x) => (x[x.length - 1].v === "co" && (x[x.length - 1] as { id: string }).id === to ? x : [...x, { v: "co", id: to }]));
+      if (typeof to === "string" && to) go({ v: "co", id: to });
     };
     window.addEventListener(WAY_EVENT, on);
     return () => window.removeEventListener(WAY_EVENT, on);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   // Each view starts at its top, with its heading read out.
   const box = useRef<HTMLDivElement>(null);
@@ -110,8 +119,8 @@ export function Warm2() {
   }, [at]);
   useUi3Head([{ label: "Explore" }], "Warm Paths");
 
-  // Kept here, so Back from a company opened on the map is the map again.
-  const [map, setMap] = useState(false);
+  // Home's "See your map" opens the map itself.
+  const [map, setMap] = usePlace<boolean>("warm.map", () => takeWarmMap(), { home: false });
   const [job, setJob] = useState<Job | null>(null);
   const [team, setTeam] = useState<{ id: string; first: string; company: string | null } | null>(null);
   const nav: Nav = {
@@ -128,7 +137,7 @@ export function Warm2() {
   const legacy = view.v === "plan" || view.v === "all";
   return (
     <>
-      {stack.length > 1 && (
+      {view.v !== "home" && (
         <div className="u3 u3-backbar w2-back">
           <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={back}>
             <Ic n="back" />
@@ -387,7 +396,7 @@ function Meets({ list, nav, bare }: { list: W2Meet[]; nav: Nav; bare?: boolean }
 
 const LIST_LINE: Partial<Record<ListK, string>> = { keep: "They fit you and you have a way in.", find: "They have a need now." };
 function List({ k, nav }: { k: ListK; nav: Nav }) {
-  const [from, setFrom] = useState(0);
+  const [from, setFrom] = usePlace<number>(`warm.from.${k}`, 0);
   const r = useW2<W2List>(`list&k=${k}&from=${from}`);
   const home = useW2<W2Home>("home");
   const d = r.data;

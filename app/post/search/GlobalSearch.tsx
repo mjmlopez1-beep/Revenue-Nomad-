@@ -67,6 +67,7 @@ export function GlobalSearch({
   onNeedFind,
   onOpen,
   onEnter,
+  onClear,
   onAdd,
   inputRef,
   placeholder = PLACEHOLDER,
@@ -102,6 +103,8 @@ export function GlobalSearch({
   onOpen: (companyId: string, key?: string) => void;
   /** Enter with nothing highlighted: every match, on the results page. */
   onEnter: (text: string) => void;
+  /** The X, when it does more than empty the box. */
+  onClear?: () => void;
   /** "Add this company" with nothing found. */
   onAdd: (text: string) => void;
   inputRef?: RefObject<HTMLInputElement | null>;
@@ -386,7 +389,7 @@ export function GlobalSearch({
           onKeyDown={onKey}
         />
         {value ? (
-          <button type="button" className="tp-search-x" aria-label="Clear search" onMouseDown={(e) => e.preventDefault()} onClick={() => (onChange(""), ref.current?.focus())}>
+          <button type="button" className="tp-search-x" aria-label="Clear search" onMouseDown={(e) => e.preventDefault()} onClick={() => (onClear ? onClear() : onChange(""), ref.current?.focus())}>
             <IconX size={14} />
           </button>
         ) : (

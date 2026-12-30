@@ -34,7 +34,7 @@ import { ProWelcome, TrialSummaryCard, endLine, openPlans } from "../Billing";
 import { kindLabel } from "../crystal/crystalModel";
 import { Ic } from "./icons";
 import { useUi3Head } from "./head";
-import { useWarmShared, warmTotal } from "./data";
+import { openWarmMap, useWarmShared, warmTotal } from "./data";
 import { JourneyPanel, PathRow } from "./Journey";
 import { Fold } from "./Fold";
 import { PodCard } from "./Day1";
@@ -258,7 +258,7 @@ function LoopHome() {
           </Fold>
           {/* Your map (lib/grow.ts growTile): the fractionals the member knows, with Build your network, See your map and Find more. */}
           {/* With no one in Your Fractional Network above, this row is where the member invites their first fractional. */}
-          <Fold name="map" title={mapHead ?? "Your map"} act={day && !day.network ? { label: "Invite a fractional", go: () => c.start.runJourney("invite") } : { label: "See your map", go: () => c.openPage("warm") }}>
+          <Fold name="map" title={mapHead ?? "Your map"} act={day && !day.network ? { label: "Invite a fractional", go: () => c.start.runJourney("invite") } : { label: "See your map", go: () => openWarmMap(c) }}>
             <GrowTile onHead={setMapHead} onlyNew={!day || !!day.network} />
           </Fold>
           {hp.trialStarted && me.plan?.name === "trial" && !said ? (

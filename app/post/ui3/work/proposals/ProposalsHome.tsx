@@ -21,6 +21,7 @@
  * Writing proposals is Close (and the trial): elsewhere the start is a plan gate, the list stays.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
+import { usePlace } from "../../../../ui/place";
 import type { ProposalRec } from "@/lib/proposals/types";
 import type { HomeCall, HomeCompany, HomeView } from "@/lib/proposals/recent";
 import type { QuickResult } from "@/lib/proposals/quick";
@@ -99,7 +100,7 @@ export function Ui3ProposalsHome({ data, view, infos, onOpen, onOpenTab, onGone,
   const find = useCoFinder();
   const [home, setHome] = useState<HomeView | null>(null);
   const [homeErr, setHomeErr] = useState<string | null>(null);
-  const [q, setQ] = useState("");
+  const [q, setQ] = usePlace<string>("prop.q", "");
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [filter, setFilter] = useUrlFilter<Filter>("pf", FILTERS.map((f) => f.k), "all");

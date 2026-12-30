@@ -576,9 +576,11 @@ function* viewSteps(seed: Seed, s: State, me: Member, nowMs: number, cut?: Uncle
       ? `Serves ${ball} ${ball === 1 ? "company" : "companies"} in your Crystal Ball`
       : serves?.fits || overlap
         ? `Works with clients like yours${serves?.line ? `: ${serves.line}` : ""}`
-        : fn
-          ? `A ${fn} fractional`
-          : "A fractional on Merlin";
+        : fn && myFn
+          ? `Covers ${fn}. You cover ${myFn}.`
+          : fn
+            ? `A ${fn} fractional`
+            : "A fractional on Merlin";
     serveScored.push({ r: card, score });
   }
   serveScored.sort((a, b) => b.score - a.score || a.r.name.localeCompare(b.r.name));

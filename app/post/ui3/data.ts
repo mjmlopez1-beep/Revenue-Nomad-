@@ -181,6 +181,18 @@ export const takeWarmFocus = () => {
   return f;
 };
 
+let warmMap = false;
+/** Home's "See your map": Warm Paths opens on the map, once. */
+export function openWarmMap(c: ReturnType<typeof useApp>) {
+  warmMap = true;
+  c.openPage("warm");
+}
+export const takeWarmMap = () => {
+  const m = warmMap;
+  warmMap = false;
+  return m;
+};
+
 /** Companies: the companies list, on its default view. */
 export function goTargets(c: ReturnType<typeof useApp>) {
   c.table.setRecordType("companies");

@@ -5,8 +5,9 @@
  * Every person and company is a real button in reading order. The map never draws everyone: past its limit it says how many
  * more there are and the list has them all.
  */
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { plural, shortCo, type W2Map, type W2Zone } from "@/lib/paths/warm2Core";
+import { usePlace } from "../../../ui/place";
 import { useMedia } from "../../hooks";
 import { Failed } from "../../states";
 import { Av, Wait } from "../parts";
@@ -23,8 +24,8 @@ const ZONES: [W2Zone, string][] = [
 
 export function MapView({ onPerson, onCo, onAll }: { onPerson: (id: string) => void; onCo: (id: string) => void; onAll: () => void }) {
   const r = useW2<W2Map>("map");
-  const [only, setOnly] = useState<W2Zone | null>(null);
-  const [meet, setMeet] = useState(false);
+  const [only, setOnly] = usePlace<W2Zone | null>("warm.map.only", null, { ok: (z) => !z || ZONES.some(([k]) => k === z) });
+  const [meet, setMeet] = usePlace<boolean>("warm.map.meet", false);
   const d = r.data;
   const wide = useMedia(WIDE_AT);
   const sh = wide || !d ? WIDE : phoneShape(d);

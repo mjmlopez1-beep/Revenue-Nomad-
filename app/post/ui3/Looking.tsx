@@ -14,6 +14,7 @@
  * that alone: Free, and Pro or Ultra once the month's names are used. Its one button leads to the plan that names it.
  */
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { usePlace } from "../../ui/place";
 import { CompanyLogo, coTint, companyInitials, useToast } from "../../ui/shared";
 import { openBackEntry } from "../../ui/layer";
 import type { CompanyRecord } from "@/lib/company/record";
@@ -82,8 +83,8 @@ export function Looking({ head, open }: { head: ReactNode; /** From a Slack post
   const c = useApp();
   const [view, setView] = useState<LookingView | null>(null);
   const [failed, setFailed] = useState(false);
-  const [tab, setTab] = useState<"you" | "others">("you");
-  const [sel, setSel] = useState<string | null>(open?.id ?? null);
+  const [tab, setTab] = usePlace<"you" | "others">("look.tab", "you");
+  const [sel, setSel] = usePlace<string | null>("look.sel", open?.id ?? null, { home: null });
   const [setup, setSetup] = useState(false);
   const load = useCallback(() => {
     setFailed(false);

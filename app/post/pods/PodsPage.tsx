@@ -14,7 +14,7 @@ import { Avatar } from "../../ui/Avatar";
 import { useApp, takeOpenedPods, podsOpenedDone, podWasAsked } from "../shell/pages";
 import { HowThis } from "../HowThis";
 import { NAMES_SWITCH } from "@/lib/policy/words";
-import { ONLY_POD, POD_MAX_SAY, count, plural, podCountSay, reachHead, shareCopy, wayInSay, type PodLevel } from "@/lib/pods/core";
+import { ONLY_POD, POD_INVITE_SAY, count, plural, podCountSay, reachHead, shareCopy, wayInSay, type PodLevel } from "@/lib/pods/core";
 import { act, getJoin, getList, getPod, type PodPageView, type PodsListView, type TargetView } from "./api";
 import { Closest, Legend, NetworkMap, Ring } from "./PodViz";
 import { dayWords, Board, GiveTake, Invite, MateNet, Needs, Pitch, Plan, Reach, Share, Talk } from "./PodMore";
@@ -396,10 +396,10 @@ function Start({ go, run }: { go: Go; run: Run }) {
       <section className="pd-card">
         <Tag>Step 2</Tag>
         <h2 className="pd-h2">Invite your pod next</h2>
-        <p className="pd-line">{`${POD_MAX_SAY}, by name or by link.`}</p>
+        <p className="pd-line">{`${POD_INVITE_SAY}, by name or by link.`}</p>
         {full ? <p className="pd-warn">You can be in up to 3 pods. Leave one to start another.</p> : null}
         <div className="pd-acts">
-          <button type="button" className="pd-btn primary" disabled={full || name === null} onClick={() => void run({ op: "start", name }, (r) => r.pod && go({ k: "invite", id: r.pod }))}>
+          <button type="button" className="pd-btn primary" disabled={full || name === null} onClick={() => void run({ op: "start", name }, (r) => r.pod && go({ k: "invite", id: r.pod }, "replace"))}>
             Start the pod
           </button>
         </div>
@@ -416,7 +416,7 @@ function Join({ id, link, go, run }: { id: string; link: string; go: Go; run: Ru
   useEffect(() => void getJoin(id, link).then(setJ, (e: Error) => setErr(e.message)), [id, link]);
   if (err) return <div className="pd-page pd-narrow"><Back onClick={() => go({ k: "list" })}>All pods</Back><h1 className="pd-h1">{err}</h1></div>;
   if (!j) return <div className="pd-page pd-wait" aria-busy="true">Opening the invite</div>;
-  const join = (share: boolean) => void run({ op: "join", pod: id, link, share: share && j.reach ? null : share }, () => go({ k: "pod", id, tab: "overview" }));
+  const join = (share: boolean) => void run({ op: "join", pod: id, link, share: share && j.reach ? null : share }, () => go({ k: "pod", id, tab: "overview" }, "replace"));
   // Names are on already, so joining needs no answer of its own (null).
   // The words say what is true for this member: they show names (reach), or this pod asks for a count.
   const say = shareCopy(j.reach);
@@ -465,7 +465,7 @@ function PodSection({ pod, screen, go, run, more, framed }: { pod: PodPageView; 
       {tab === "board" ? <Board pod={pod} go={go} run={run} /> : null}
       {tab === "talk" ? (
         <>
-          <h1 className="pd-h1">Talk</h1>
+          <h1 className="pd-h1">Messages</h1>
           <Talk pod={pod} run={run} />
         </>
       ) : null}
@@ -517,7 +517,7 @@ function Overview({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) {
   const boardNews = pod.changed.find((x) => x.kind === "move" || x.kind === "card") ?? null;
   const news = [pod.companiesNew > 0 ? count(pod.companiesNew, "new company", "new companies") : "", asks.length ? `${asks.length} ${plural(asks.length, "ask", "asks")} waiting on you` : ""].filter(Boolean);
   const openAsk = (f: PodPageView["forYou"][number]) => (f.go === "board" ? go({ k: "pod", id: pod.id, tab: "board" }) : f.go.startsWith("plan:") ? go({ k: "plan", id: pod.id, co: f.go.slice(5) }) : f.go === "messages" ? c.openPage("messages" as never) : go({ k: "pod", id: pod.id, tab: "talk" }));
-  const askBtn = (f: PodPageView["forYou"][number]) => (f.go === "board" ? "Open the board" : f.go.startsWith("plan:") ? "Open the plan" : f.go === "messages" ? "Answer in Messages" : "Open Talk");
+  const askBtn = (f: PodPageView["forYou"][number]) => (f.go === "board" ? "Open the board" : f.go.startsWith("plan:") ? "Open the plan" : f.go === "messages" ? "Answer in Messages" : "Open Messages");
   const plan = (t: TargetView) => void run({ op: "plan", pod: pod.id, company: t.id }, () => go({ k: "plan", id: pod.id, co: t.id }));
   const mateOf = (id: string | null) => (id ? pod.members.find((m) => m.id === id) ?? null : null);
   return (
@@ -622,7 +622,7 @@ function Overview({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) {
               })}
             </ul>
           ) : (
-            <p className="pd-line">Nothing yet. Moves on the board and in Talk show here.</p>
+            <p className="pd-line">Nothing yet. Board moves and messages show here.</p>
           )}
         </section>
         {/* Alone, "together" is the same number: the card waits for a pod-mate. */}
@@ -742,7 +742,7 @@ function Settings({ pod, go, run, framed }: { pod: PodPageView; go: Go; run: Run
           <h2 className="pd-h2">{`Leave ${pod.name}?`}</h2>
           <p className="pd-line">Your pod stops seeing who you know at once.</p>
           <div className="pd-acts">
-            <button type="button" className="pd-btn dark" onClick={() => void run({ op: "leave", pod: pod.id }, () => go({ k: "list" }))}>Yes, leave</button>
+            <button type="button" className="pd-btn dark" onClick={() => void run({ op: "leave", pod: pod.id }, () => go({ k: "list" }, "replace"))}>Yes, leave</button>
             <button type="button" className="pd-btn ghost" onClick={() => setLeaving(false)}>Stay in the pod</button>
           </div>
         </section>

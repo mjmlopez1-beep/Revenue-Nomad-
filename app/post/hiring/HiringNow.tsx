@@ -19,6 +19,7 @@ import { askedOf, dealWord, pastTarget, stepWords, useDeal } from "../ui3/dealSt
 import { NextStepSheet } from "../ui3/NextStep";
 import { useRecord } from "../ui3/recordStore";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { usePlace } from "../../ui/place";
 import { RATES_PRO } from "@/lib/tableFields";
 import { cappedCount } from "@/lib/priceWords";
 import { proOpensUsed } from "../display";
@@ -509,6 +510,12 @@ function openingAsk(c: ReturnType<typeof useApp>): { ask: HireAsk; byDefault: bo
   if (!mine || !HIRE_FUNCTIONS.includes(mine) || c.table?.allFns) return { ask: NO_ASK, byDefault: false };
   return { ask: { ...NO_ASK, fns: [mine] }, byDefault: true };
 }
+/** The list asked for, as the short choices Back and a reload keep (app/ui/place.ts). */
+const askOut = (a: HireAsk): string[] => [`q:${a.q}`, `s:${a.sort}`, ...a.fns.map((f) => `f:${f}`), ...a.chips.map((x) => `c:${x}`)];
+const askIn = (l: string[]): HireAsk => {
+  const of = (k: string) => l.filter((x) => x.startsWith(k)).map((x) => x.slice(2));
+  return cleanAsk({ q: of("q:")[0] ?? "", sort: of("s:")[0], fns: of("f:"), chips: of("c:") });
+};
 /** How many roles the list opens on, before it is open: the tab's number is the list's own. Null while it is not known. */
 export function useRoleCount(): number | null {
   const c = useApp();
@@ -543,12 +550,16 @@ export function HiringNow({ embedded = false, onAnswer }: { embedded?: boolean; 
 
   /** The page opened on the member's own function by itself (not by their pick): an empty one gives way to every function. */
   const byDefault = useRef(false);
-  const [ask, setAskRaw] = useState<HireAsk>(() => {
+  const [askWords, setAskWords] = usePlace<string[]>("roles.ask", () => {
     const a = openingAsk(c);
     byDefault.current = a.byDefault;
-    return a.ask;
+    return askOut(a.ask);
   });
-  const [typed, setTyped] = useState(ask.q);
+  const ask = useMemo(() => askIn(askWords), [askWords]);
+  const askNow = useRef(ask);
+  askNow.current = ask;
+  const setAskRaw = useCallback((x: HireAsk | ((was: HireAsk) => HireAsk)) => setAskWords(askOut((askNow.current = typeof x === "function" ? x(askNow.current) : x))), [setAskWords]);
+  const [typed, setTyped] = usePlace<string>("roles.q", ask.q);
   const [load, setLoad] = useState<Load>(() => {
     const k = keptFor(member, ask);
     return k ? { k: "ok", ans: k.ans, rows: k.rows } : { k: "wait" };
@@ -556,7 +567,11 @@ export function HiringNow({ embedded = false, onAnswer }: { embedded?: boolean; 
   const [more, setMore] = useState(false);
   const [tries, setTries] = useState(0);
   const [sheet, setSheet] = useState<"fn" | "alert" | null>(null);
-  const [open, setOpen] = useState<HireRow | null>(null);
+  // The role whose drawer is open. Back from its company's page opens the same drawer again.
+  const [openKey, setOpenKey] = usePlace<string | null>("roles.open", null, { sheet: true });
+  const openRow = useRef<HireRow | null>(null);
+  const setOpen = (r: HireRow | null) => ((openRow.current = r), setOpenKey(r?.key ?? null));
+  const open = openKey ? (openRow.current?.key === openKey ? openRow.current : load.k === "ok" ? load.rows.find((r) => r.key === openKey) ?? null : null) : null;
   const [note, setNote] = useState<{ rec: CompanyRec; roleKey: string } | null>(null);
   const [step, setStep] = useState<string | null>(null);
   const openRec = useRecord(open && !open.co.locked ? open.co.id : null);
@@ -914,7 +929,7 @@ export function HiringNow({ embedded = false, onAnswer }: { embedded?: boolean; 
           // Someone the member knows, an introducer, or a deal under way: the same step every page opens. Else the note about this role.
           onDraft={(rec, roleKey) => (openRec && (pastTarget(openDeal) || askedOf(openDeal) || ["know", "intro"].includes(openRec.wayIn.kind)) ? setStep(rec.id) : setNote({ rec, roleKey }))}
           onRefer={(pub, roleKey) => setPass({ pub, roleKey })}
-          onOpenCompany={(pub, roleKey) => (setOpen(null), c.openCompany(pub, roleKey))}
+          onOpenCompany={(pub, roleKey) => c.openCompany(pub, roleKey)}
         />
       )}
       {step && <NextStepSheet key={`step:${step}`} id={step} rec={openRec} onClose={() => setStep(null)} />}

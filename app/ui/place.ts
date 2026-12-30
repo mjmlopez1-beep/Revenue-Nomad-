@@ -7,8 +7,12 @@
  * storage: tabs, filters, search words, the open drawer, a mode, and how far down the page was.
  *
  *   usePlace(name, start, opts)   useState for one such choice. Name it by its page: "pipeline.view".
+ *   useMore(name, of, start)      how many rows "Show more" has opened, for the list that `of` names.
+ *   usePlaceSet(name)             a few choices that are on, as a Set.
+ *   usePlaceOf(name, home, store) a choice another page may set before it opens this one.
  *   usePlaceScroll(name, ref)     the scroll of a box that scrolls on its own. The page's own scroll needs nothing.
  *   goBack(fixed)                 every in-app Back button: the entry the member came from when that is Merlin, else `fixed`.
+ *   openHere()                    a view inside a page (a person on Warm Paths): an entry of its own, so Back leaves only that view.
  *   usePlaceShell(who, screen)    the shell only: whose page this is and which page is drawn.
  *
  * The rules it holds:
@@ -16,9 +20,10 @@
  *   Ids and choices only. Text over 200 letters, and anything that is not a choice, is not kept (`keepable`).
  *   Every entry is one member's. Another member's, "See what members see", and sign-out find nothing (forgetPlaces).
  *   An overlay's entry (layer.tsx, `tpSheet`) is the page under it: same id.
+ *   One component that shows many things (a company, a pod) has the thing's id in the name: "pod.stage.<id>".
  *   Reading a kept drawer only draws it. Opening one for credits, or marking it seen, belongs to the tap, never to a value.
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 type Json = string | number | boolean | null | string[];
 interface Rec {
@@ -42,12 +47,14 @@ const useBefore = isWeb ? useLayoutEffect : useEffect;
 const recs = new Map<string, Rec>();
 let owner: string | null = null;
 let screen: string | null = null;
+/** The page being drawn now. The entry of the page before it is still the current one until the shell adds its own. */
+let drawing: string | null = null;
 let cur = "";
 /** The shell takes its own entries off (a page closed by its X). */
 let own = false;
 /** A tap on the sidebar: the page opens fresh, even when the shell reaches it by taking an entry off. */
 let fresh = 0;
-const mounted = new Set<{ put: (r: Rec) => void; read: () => void }>();
+const mounted = new Set<{ put: (r: Rec) => void; read: () => void; home: () => boolean }>();
 
 const newId = () => Math.random().toString(36).slice(2, 10);
 const stateOf = (): Record<string, unknown> => {
@@ -90,7 +97,7 @@ function rec(): Rec {
 }
 const kept = (name: string): Json | undefined => {
   const r = recs.get(cur);
-  return owner && r?.w === owner ? r.v[name] : undefined;
+  return owner && r?.w === owner && r.s === drawing ? r.v[name] : undefined;
 };
 /** This entry now holds what is on screen, and nothing else. */
 function settle(): void {
@@ -114,20 +121,41 @@ export function forgetPlaces(): void {
   } catch {}
 }
 
-/** A sidebar tap, or the logo: the page it opens starts from its own beginning. */
-export const openFresh = () => void (fresh = Date.now());
+/** A sidebar tap, or the logo: the page it opens starts from its own beginning. Also when it is the page on screen: Back then returns to where they were on it. */
+export function openFresh(): void {
+  fresh = Date.now();
+  const [at, on] = [cur, screen];
+  setTimeout(() => {
+    if (!fresh || cur !== at || screen !== on || own) return;
+    fresh = 0;
+    if (![...mounted].some((m) => m.home())) return;
+    openHere();
+    for (const m of [...mounted]) m.home() && m.read();
+    settle();
+    window.scrollTo(0, 0);
+  }, 0);
+}
+/** A view inside the page on screen gets an entry of its own. Call it, then set the view. */
+export function openHere(): void {
+  try {
+    const { tpSheet: _, ...on } = stateOf();
+    window.history.pushState(on, "", window.location.href);
+  } catch {
+    // The view still opens. Back then leaves the page.
+  }
+}
 /** The shell is about to take its own entries off the history (not the member's Back). */
 export const ownPop = () => void (own = true);
 export const ownPopDone = () => void (own = false);
 
 /* ---------- the page's scroll ---------- */
 
-let returning: { y: number; id: string; until: number; calm: number; last: number; room: number } | null = null;
+let returning: { y: number; id: string; since: number; until: number; calm: number; last: number; room: number } | null = null;
 const stopReturn = () => void (returning = null);
 /** Down to where they were, once the page is long enough. Their own scroll, tap or key ends it. */
 function returnTo(y: number): void {
   const first = !returning;
-  returning = { y, id: cur, until: Date.now() + 5000, calm: 0, last: window.scrollY, room: 0 };
+  returning = { y, id: cur, since: Date.now(), until: Date.now() + 5000, calm: 0, last: window.scrollY, room: 0 };
   if (first) requestAnimationFrame(step);
 }
 function step(): void {
@@ -145,6 +173,9 @@ function step(): void {
     } else if (room >= t.y - 1) {
       t.calm = 0;
       window.scrollTo({ top: t.y, behavior: "instant" });
+    } else if (Date.now() - t.since > 1500 && room - y > 1) {
+      // Still too short: as far as the page goes. A list that draws more as its end comes into view gets there this way.
+      window.scrollTo({ top: room, behavior: "instant" });
     }
   }
   t.last = window.scrollY;
@@ -241,6 +272,8 @@ export interface PlaceOpts<T> {
   ok?: (v: T) => boolean;
   /** This value is an open drawer or sheet: null when closed. */
   sheet?: boolean;
+  /** What a sidebar tap on this same page goes back to, when that is not `start` (a page opened at one company). */
+  home?: T;
 }
 
 /** useState that Back, Forward and a reload bring back. */
@@ -254,21 +287,31 @@ export function usePlace<T extends Json>(name: string, start: T | (() => T), opt
   const [first] = useState(start);
   const [v, setV] = useState<T>(() => read(first));
   const now = useRef(v);
+  const fresher = useRef<{ v: T } | null>(null);
   const put = useCallback(
     (r: Rec) => {
       const x = now.current;
       if (o.current.sheet && !r.o?.includes(name)) r.o = [...(r.o ?? []), name];
-      if (JSON.stringify(x) === JSON.stringify(first) || !keepable(x)) delete r.v[name];
-      else r.v[name] = x;
+      // Also when it is the start: a page opened at one company starts elsewhere after a reload.
+      if (keepable(x)) r.v[name] = x;
+      else delete r.v[name];
     },
-    [name, first],
+    [name],
   );
   useBefore(() => {
     const m = {
       put,
       read: () => {
-        now.current = read(first);
+        now.current = fresher.current ? fresher.current.v : read(first);
+        fresher.current = null;
         setV(now.current);
+      },
+      /** Not where the page starts: the next read goes there. */
+      home: () => {
+        const to = o.current.home !== undefined ? o.current.home : first;
+        if (JSON.stringify(to) === JSON.stringify(now.current)) return false;
+        fresher.current = { v: to };
+        return true;
       },
     };
     mounted.add(m);
@@ -288,6 +331,51 @@ export function usePlace<T extends Json>(name: string, start: T | (() => T), opt
     [put],
   );
   return [v, set];
+}
+
+/** How many rows "Show more" has opened, for the list `of` names (its tab, filters and words): another list starts from `start` again. */
+export function useMore(name: string, of: string, start: number): [number, (n: number | ((was: number) => number)) => void] {
+  let h = 5381;
+  for (let i = 0; i < of.length; i++) h = ((h * 33) ^ of.charCodeAt(i)) >>> 0;
+  const key = h.toString(36);
+  const [v, setV] = usePlace<string>(name, "");
+  const at = v.indexOf(":");
+  const n = at > 0 && v.slice(0, at) === key ? Number(v.slice(at + 1)) || start : start;
+  const now = useRef(n);
+  now.current = n;
+  const set = useCallback((x: number | ((was: number) => number)) => setV(`${key}:${typeof x === "function" ? x(now.current) : x}`), [key, setV]);
+  return [n, set];
+}
+
+const NONE: string[] = [];
+/** A few choices that are on, as a set: usePlace for a Set. */
+export function usePlaceSet<T extends string>(name: string): [Set<T>, (x: Set<T> | ((was: Set<T>) => Set<T>)) => void] {
+  const [v, setV] = usePlace<string[]>(name, NONE);
+  const on = useMemo(() => new Set(v as T[]), [v]);
+  const now = useRef(on);
+  now.current = on;
+  const set = useCallback((x: Set<T> | ((was: Set<T>) => Set<T>)) => setV([...(now.current = typeof x === "function" ? x(new Set(now.current)) : x)]), [setV]);
+  return [on, set];
+}
+
+/**
+ * A choice another page may set before it opens this one (Crystal Ball on Lookalikes): held outside the page in a small store,
+ * and kept with the entry here. Once the page is left the store is at `home` again, so the next tap opens the page fresh.
+ */
+export function usePlaceOf<T extends Json>(name: string, home: T, store: { get: () => T; set: (v: T) => void; on: (f: () => void) => () => void }): T {
+  const st = useRef(store);
+  st.current = store;
+  const [v, setV] = usePlace<T>(name, store.get, { home });
+  const mine = useRef(v);
+  mine.current = v;
+  useBefore(() => {
+    if (st.current.get() !== mine.current) st.current.set(mine.current);
+    return st.current.on(() => st.current.get() !== mine.current && setV(st.current.get()));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [setV]);
+  useBefore(() => void (st.current.get() !== v && st.current.set(v)), [v]);
+  useEffect(() => () => st.current.set(home), []); // eslint-disable-line react-hooks/exhaustive-deps
+  return v;
 }
 
 /** A box that scrolls on its own (a table's frame, a conversation): back to where it was. */
@@ -334,19 +422,29 @@ export function cameFromMerlin(): boolean {
   const r = from ? recs.get(from) : undefined;
   return !!owner && !!r?.s && r.w === owner;
 }
+/** The entry on screen is one the member has been on, not one the shell put under a link. */
+export const seenHere = (): boolean => !!owner && recs.get(cur)?.w === owner && !!recs.get(cur)?.s;
+/** The page of the entry right under this one, as usePlaceShell named it: null when the member never saw it. */
+export function cameFrom(): string | null {
+  return cameFromMerlin() ? recs.get(recs.get(cur)!.from!)!.s! : null;
+}
 /** An in-app Back button: where they came from, exactly as they left it. Straight from an email or a link: `fixed`. */
 export function goBack(fixed: () => void): void {
   if (cameFromMerlin()) window.history.back();
   else fixed();
 }
 
+/** The shell, first of all: whose places these are. Anybody else's go. */
+export function placeOwner(who: string): void {
+  if (!isWeb || owner === who) return;
+  if (owner || [...recs.values()].some((r) => r.w && r.w !== who)) forgetPlaces();
+  owner = who;
+}
 /** The shell: whose page this is, and which page it draws. Called before the pages in it are drawn. */
 export function usePlaceShell(who: string, page: string): void {
   const was = useRef(who);
-  if (isWeb && owner !== who) {
-    if (owner || [...recs.values()].some((r) => r.w && r.w !== who)) forgetPlaces();
-    owner = who;
-  }
+  placeOwner(who);
+  if (isWeb) drawing = page;
   useBefore(() => {
     if (was.current === who) return;
     was.current = who;
@@ -358,6 +456,8 @@ export function usePlaceShell(who: string, page: string): void {
     const r = recs.get(cur);
     // A reload: this entry was here before. Down to where they were.
     if (opened && r?.w === who && r.s === page && r.y) returnTo(r.y);
+    // Loaded again, and the page of this entry still has to come (its data): what was kept waits for it.
+    if (opened && r?.w === who && r.s && r.s !== page) return;
     // A page drawn on an entry that stays (no push for it): the entry is this page's now.
     const t = setTimeout(() => !own && recs.get(cur)?.s !== page && settle(), 0);
     return () => clearTimeout(t);

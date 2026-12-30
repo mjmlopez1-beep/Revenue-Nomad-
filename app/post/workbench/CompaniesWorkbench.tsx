@@ -21,6 +21,7 @@ import { evidencePlan } from "@/lib/billing/rules";
 import { keepPlace } from "../ui3/model";
 import { markOpened, useFlashRow } from "../keepOpened";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useMore } from "../../ui/place";
 import { COMPANY_PRICE, RN_EMPLOYEES, RN_REVENUE } from "@/lib/tableFields";
 import { CAPPED_SHORT, cappedCount } from "@/lib/priceWords";
 import { proOpensUsed } from "../display";
@@ -189,7 +190,6 @@ export function CompaniesWorkbench({ view, infos, me, openCompany, openPage, ask
   const sortPicked = bind ? bind.sort : sortOwn;
   const setSort = bind ? bind.setSort : setSortOwn;
   const [pageSize, setPageSize] = useState(PAGE);
-  const [limit, setLimit] = useState(PAGE);
   const [picked, setPicked] = useState<string[]>(() => readCols(me.id, "companies", bind?.listCols));
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [toolsOpen, setToolsOpen] = useState<boolean | null>(null);
@@ -295,9 +295,9 @@ export function CompaniesWorkbench({ view, infos, me, openCompany, openPage, ask
   };
   const keptRows = useMemo(() => keepPlace(colSort.rows, (r) => r.key, pinned), [colSort.rows, pinned]);
   const { flashId, flash } = useFlashRow(`wb.${type}`, keptRows.length > 0);
+  const [limit, setLimit] = useMore("wb.rows", `${type}|${viewKey}|${pageSize}|${JSON.stringify(filters)}`, pageSize);
   const inView = keptRows.slice(0, limit);
   useEffect(() => {
-    setLimit(pageSize);
     setSelected(new Set());
   }, [type, viewKey, filters, pageSize]);
   // Scoped: a view other than All (the ideal client, a preset, a saved list) or a filter on. An unscoped list never says

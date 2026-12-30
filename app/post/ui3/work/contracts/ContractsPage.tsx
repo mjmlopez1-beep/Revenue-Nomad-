@@ -19,6 +19,7 @@
  * contract but not send it (canSend), said above the list. With RN_CONTRACTS2 off, today's Contracts.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { usePlace } from "../../../../ui/place";
 import type { Contracts2View, SignRow } from "@/lib/documents/contracts2";
 import type { DocumentRec } from "@/lib/documents/types";
 import { useToast } from "../../../../ui/shared";
@@ -77,7 +78,7 @@ export function Ui3Contracts() {
   const [screen, setScreen] = useState<Screen>({ k: "list" });
   // The filter rides in the address (?cf=), so Back from a contract or a search comes back to it.
   const [filter, setFilter] = useUrlFilter<Filter>("cf", FILTERS.map((f) => f.k), "all");
-  const [q, setQ] = useState("");
+  const [q, setQ] = usePlace<string>("ct.q", "");
   const [busy, setBusy] = useState<string | null>(null);
   // The plan that sends for signature: Pro while Close is hidden (Me.closeHidden), else Close.
   const sendPlan = c.me.closeHidden ? "Pro" : "Ultra";
