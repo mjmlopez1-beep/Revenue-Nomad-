@@ -55,6 +55,12 @@ const done = () => {
   const D = await import("../lib/dayTypes");
   const d = { picks: [], follow: [], ready: true, targets: [{ co: { id: "c", name: "Harborline Data", locked: false }, entry: "e", day: "2026-12-30", added: "Added today", way: { kind: "know", head: "You know Vera, who decides.", button: "Write to Vera", nodes: [] } }], pipeline: [{ key: "reach", deals: [{}] }] } as never;
   check("the first target is named once; back on Home, the headline asks for its note", D.dayHead(d) === "Your first target is Harborline Data." && D.dayHead(d, true) === "Write to Vera about Harborline Data next.", D.dayHead(d, true));
+  // Connect Slack opens set-up on Slack's step. React may draw it twice: the second draw read an address already put back, and opened step 1.
+  const auto = readFileSync(path.join(ROOT, "app/onboard/AutoSetup.tsx"), "utf8");
+  const fn = /(?:let slackSaid[^\n]*\n)?function slackReturn\(\)[\s\S]*?\n\}\n/.exec(auto)![0].replace(": string | null", "").replace(/: string \| null/g, "");
+  const w = { location: { href: "https://merlin.example/?setup=slack" }, history: { state: null, replaceState: (_s: unknown, _t: string, to: string) => void (w.location.href = `https://merlin.example${to}`) } };
+  const draws = new Function("window", "URL", `${fn}\nreturn [slackReturn(), slackReturn()];`)(w, URL);
+  check("Connect Slack opens on Slack's step however often the page is drawn", draws.join() === "open,open" && !/setup=/.test(w.location.href), draws);
 }
 
 if (!PORT) {
@@ -221,6 +227,8 @@ async function walk({ who, plan, w }: (typeof WALKS)[number]) {
     await everyStep("the first day");
 
     await step("slack", /Next: get company alerts in Slack/);
+    await p.locator("text=/Step \\d+ of 11/").first().waitFor({ timeout: 60_000 });
+    check(`${at}, slack: the tap opens Slack's own step, never the start of set-up`, /Step 4 of 11/.test(await text(p, "body")), (await text(p, "body")).slice(0, 200));
     await p.getByRole("button", { name: /by email/i }).first().click();
     await p.waitForTimeout(1500);
 
@@ -246,7 +254,8 @@ async function walk({ who, plan, w }: (typeof WALKS)[number]) {
 
     await home();
     const picks = await text(p, "main");
-    check(`${at}, the file is in: Home says who they know where, and never sends them to look`, !/Open it to check who you know/.test(picks) && (plan === "Free" || (plan === "Pro" ? /You have a connection there/ : /You know someone here/).test(picks)), picks.slice(0, 500));
+    // A company shown without its name (Free) never says whether they know someone there: only opening it does.
+    check(`${at}, the file is in: Home says who they know where, and never sends them to look at a company it names`, picks.split("Not now").every((r) => !/Open it to check who you know/.test(r) || /This company/.test(r)) && (plan !== "trial" ? /You have a connection there/ : /You know someone here/).test(picks), picks.slice(0, 500));
     if (w === 1440) {
       const tops: number[] = await p.evaluate(() => [...document.querySelectorAll(".dl-people .dl-who > :first-child")].map((e) => Math.round(e.getBoundingClientRect().top)));
       check(`${at}: the faces in Your Fractional Network sit on one line`, tops.length > 1 && new Set(tops).size === 1, tops);
