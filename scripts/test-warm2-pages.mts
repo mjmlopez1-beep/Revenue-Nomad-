@@ -972,7 +972,7 @@ try {
     await p.locator(".w2-hits button").last().click();
     await ready(p, "co");
     await p.locator("[data-w2-way=connected] .m-btn").first().click();
-    check("Dana has an open ask: waiting is suggested first", /still on your last ask/.test(await sheet(p).innerText()));
+    check("Dana has an open ask: waiting is suggested first", /Dana hasn't replied to you yet\./.test(await sheet(p).innerText()));
     await look(p, "note-already-asked", w);
     await p.context().close();
   }

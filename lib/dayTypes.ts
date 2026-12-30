@@ -379,7 +379,7 @@ export const NO_WARM = "No warm path yet";
 /** Their own connection works there. Warm Paths counts it, so Home never says there is no path. */
 export const CONN_WARM = "You have a connection there";
 /** At a locked company the page names, once the member's own files are in and reach someone there. */
-export const IN_WARM = "You have a way in there";
+export const IN_WARM = "You have a way in";
 /** At a locked company shown without its name once the member's own files are in: their match is never said for that one, so neither is "no". */
 export const HELD_WARM = "Open it to check who you know there.";
 /** "Added today", "Added Dec 14". */

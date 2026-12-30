@@ -132,7 +132,7 @@ export function JobSheet({ job, onClose, onOther }: { job: Job; onClose: () => v
 /** One ask at a time is kinder, and their call. */
 function AskedSheet({ first, asked, onClose, onOther, onAnyway }: { first: string; asked: OpenAsk; onClose: () => void; onOther?: () => void; onAnyway: () => void }) {
   return (
-    <Sheet tab="Already asked" title={`${first} is still on your last ask.`} onClose={onClose}>
+    <Sheet tab="Already asked" title={`${first} hasn't replied to you yet.`} onClose={onClose}>
       <p className="m-sub">{`You asked about ${asked.name ?? "another company"} ${dayWords(asked.at, Date.now())}.`}</p>
       <div className="w2-sheet-b">
         <button

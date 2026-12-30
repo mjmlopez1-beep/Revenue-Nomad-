@@ -309,7 +309,7 @@ function HolderCard({ at, i, w, onRecord, onClose }: { at: HTMLElement; i: CoInf
           <div className="pc-st" data-state={ownEmail ? "have" : "missing"} data-field="email">
             <span className="pc-st-h">
               <span className="pc-st-l">Email</span>
-              <b>{ownEmail ? "You have their email" : lockedRec ? "On Merlin: unlock it" : "No email yet"}</b>
+              <b>{ownEmail ? "You have their email" : lockedRec ? "Merlin has their email" : "No email yet"}</b>
             </span>
             {!ownEmail && !lockedRec && <small>{`${noEmailWords(firstName)} ${s.invite ? "Find it, add it if you know it, or invite them." : "Find it, or add it if you know it."}`}</small>}
             <HolderReach i={i} s={s} gmail={gmail} />
@@ -328,14 +328,14 @@ function HolderCard({ at, i, w, onRecord, onClose }: { at: HTMLElement; i: CoInf
           <div className="pc-st" data-state={w.act === "see" || w.act === "company" ? "unlock" : "missing"} data-field="email">
             <span className="pc-st-h">
               <span className="pc-st-l">Email</span>
-              {/* A locked company: one line with the lock, never "On Merlin: unlock it" beside it (owner 2026-12-08). */}
+              {/* A locked company: one line with the lock, never "Merlin has their email" beside it (owner 2026-12-08). */}
               {w.act === "company" ? (
                 <b className="pc-st-note" data-opens-with>
                   <Ic n="lock" />
                   Opens with the company
                 </b>
               ) : (
-                <b>{w.act === "see" ? "On Merlin: unlock it" : "No email yet"}</b>
+                <b>{w.act === "see" ? "Merlin has their email" : "No email yet"}</b>
               )}
             </span>
             {w.act !== "company" && (

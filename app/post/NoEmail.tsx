@@ -32,15 +32,15 @@ export const CLAY_FIND_EMAIL = "Find email with Clay";
 /** "No email yet for Dana." With nobody named: "No email yet." */
 export const noEmailWords = (first: string | null | undefined) => (first?.trim() ? `No email yet for ${first.trim()}.` : "No email yet.");
 /**
- * "Dana's email: 3 credits to see it." (CONTACT_SAY). The one line for an email on Merlin that is locked for the member, wherever it is
+ * "Unlock Dana's email for 3 credits." (CONTACT_SAY). The one line for an email on Merlin that is locked for the member, wherever it is
  * said (the company's ways in, the note's To, this line): never "on file" on one screen and "no email" on the next
  * (fresh-eyes new-cmo-warm-intro-3).
  */
-export const lockedEmailWords = (first: string | null | undefined) => `${first?.trim() ? `${first.trim()}'s` : "Their"} email: ${CONTACT_SAY} to see it.`;
+export const lockedEmailWords = (first: string | null | undefined) => `Unlock ${first?.trim() ? `${first.trim()}'s` : "their"} email for ${CONTACT_SAY}.`;
 /** The same for an email Your first reply opens free: "Dana's email: free to see." */
 export const freeEmailWords = (first: string | null | undefined) => `${first?.trim() ? `${first.trim()}'s` : "Their"} email: ${FREE_SAY} to see.`;
-/** The same beside the button that opens it, which says the price: "Dana's email is on Merlin." */
-export const heldEmailWords = (first: string | null | undefined) => `${first?.trim() ? `${first.trim()}'s` : "Their"} email is on Merlin.`;
+/** The same beside the button that opens it, which says the price: "Merlin has Dana's email." */
+export const heldEmailWords = (first: string | null | undefined) => `Merlin has ${first?.trim() ? `${first.trim()}'s` : "their"} email.`;
 
 export interface NoEmailProps {
   first: string | null | undefined;

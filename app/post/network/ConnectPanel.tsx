@@ -702,10 +702,10 @@ function Found({
       <span className="cp-lead">
         {/* One number per thing (features audit F26): people you know, and companies with a way in. Never a third count of matched rows. */}
         {info
-          ? `It read ${n(info.rows + info.skipped)} ${info.rows + info.skipped === 1 ? "row" : "rows"} and kept only who they are${what === "linkedin" ? " and when you connected" : ""}.`
+          ? `Merlin checked ${n(info.rows + info.skipped)} ${info.rows + info.skipped === 1 ? "row" : "rows"} and only keeps who they are${what === "linkedin" ? " and when you connected" : ""}.`
           : "Merlin keeps only who they are and when you last spoke."}{" "}
         {k && locked
-          ? `You have a way in at ${n(locked)} ${locked === 1 ? "company" : "companies"}. ${now && now < locked ? `Go after ${n(now)} of them now` : `See ${locked === 1 ? "it" : "them"}`} on Warm Paths.`
+          ? `You have a way into ${n(locked)} ${locked === 1 ? "company" : "companies"}. ${now && now < locked ? `Start with ${n(now)} of them` : `See ${locked === 1 ? "it" : "them"}`} on Warm Paths.`
           : k
             ? "Each one is now a way in."
             : locked
@@ -730,7 +730,7 @@ function Found({
       {/* The title counts everyone: whoever is not listed is said, so the two agree. */}
       {top.length > 0 && rest > 0 ? (
         <span className="cp-lead" data-found-rest={rest}>
-          {`And ${n(rest)} more${rest === lockedPeople ? (rest === 1 ? " at a locked company" : " at locked companies") : ""}.`}
+          {`Plus ${n(rest)} more${rest === lockedPeople ? (rest === 1 ? " at a locked company" : " at locked companies") : ""}.`}
         </span>
       ) : null}
       <div className="cp-row">

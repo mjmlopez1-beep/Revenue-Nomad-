@@ -184,11 +184,11 @@ function WaySheet({ id, name, route: rid, way, past, deal, due, onClose, onLost,
     onClose();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lost]);
-  if (toDirect) return <PersonDraftSheet went={went} r={{ companyId: id, label: direct.label, named: true, sub: direct.sub ?? undefined }} onClose={onClose} onNone={() => setPlain(true)} />;
+  if (toDirect) return <PersonDraftSheet r={{ companyId: id, label: direct.label, named: true, sub: direct.sub ?? undefined }} onClose={onClose} onNone={() => setPlain(true)} went={went} />;
   if (!route || !last || (plan && !settled)) return <SheetWait />;
   if (route.wrote && deal && isOpen(deal.stage) && deal.stage !== "reach") return <FollowUpSheet f={due ?? null} rec={deal} me={c.me} onClose={onClose} />;
-  if (peer && seat?.name) return <DraftSheet went={went} draft={peer} to={{ name: seat.name, role: seat.what }} hideWarmth onClose={onClose} onAgent={() => (onClose(), c.openPage("agent"))} />;
-  if (warm && k) return <DraftSheet went={went} draft={warm} to={{ name: k.name, role: k.title }} hideWarmth={!relOfWarmth(k.warmth)} intro onClose={onClose} onAgent={() => (onClose(), c.openPage("agent"))} />;
-  if (!via && !plain && i && !last.locked && !last.company) return <PersonDraftSheet went={went} r={{ companyId: id, label: last.label, named: true, sub: last.sub, how: [route.chain] }} onClose={onClose} onNone={() => setPlain(true)} />;
+  if (peer && seat?.name) return <DraftSheet draft={peer} to={{ name: seat.name, role: seat.what }} hideWarmth onClose={onClose} onAgent={() => (onClose(), c.openPage("agent"))} went={went} />;
+  if (warm && k) return <DraftSheet draft={warm} to={{ name: k.name, role: k.title }} hideWarmth={!relOfWarmth(k.warmth)} intro onClose={onClose} onAgent={() => (onClose(), c.openPage("agent"))} went={went} />;
+  if (!via && !plain && i && !last.locked && !last.company) return <PersonDraftSheet r={{ companyId: id, label: last.label, named: true, sub: last.sub, how: [route.chain] }} onClose={onClose} onNone={() => setPlain(true)} went={went} />;
   return <AskSheet route={route} company={name ?? "this company"} companyId={id} onClose={onClose} onSent={() => void markRoute(toast, id, route)} />;
 }

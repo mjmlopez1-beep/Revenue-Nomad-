@@ -11,7 +11,7 @@
  *   why they matter  as a warm path in or a direct path in (whyTheyMatter): someone the member knows, a
  *                    fellow fractional, who decides, the hiring leader, who the role reports to
  *   contact status   one of three states for the email, each with its one action (contactState):
- *                    "You have their email" (Draft a note, Open in Gmail), "On Merlin: unlock it" (the
+ *                    "You have their email" (Draft a note, Open in Gmail), "Merlin has their email" (the
  *                    record's own unlock: it quotes, asks first, offers Undo), "Not on Merlin yet"
  *                    (Enrich with Clay; Connect Clay in Settings; or why Clay can't be used, plainly;
  *                    or Add the company's website). A phone: shown, unlock it, or "Phone not on file"
@@ -695,7 +695,7 @@ export type SentAct = Parameters<typeof pipelineAct>[0];
 
 /**
  * One contact field as one explicit state with its one action (personModel.ts contactState): "You have their email"
- * (the value), "On Merlin: unlock it" (the price, the record's own unlock), "Not on Merlin yet" (Enrich with Clay,
+ * (the value), "Merlin has their email" (the price, the record's own unlock), "Not on Merlin yet" (Enrich with Clay,
  * Connect Clay in Settings, why Clay can't be used, or Add the company's website), "Phone not on file".
  */
 export function ContactBlock({ s, card, p, i, first, onOpenName, compact = false, use = null, addIn = null }: { s: ContactState; card: Card; p: PersonRec | null; i: CoInfo | null; first: string | null; onOpenName: () => void; compact?: boolean; /** "Use it" for an email from the member's own contacts: the drafted note, To filled. */ use?: ReactNode; /** Someone with no record: who Add them adds (the Clay box's one tap adds their name and the email). */ addIn?: AddThemIn | null }) {
@@ -793,7 +793,7 @@ export function ContactBlock({ s, card, p, i, first, onOpenName, compact = false
       </button>
     );
   // A locked company's email or phone: no action of its own. The head says "Opens with the company" with the lock, and
-  // nothing else (owner 2026-12-08: never "On Merlin: unlock it" beside it). The company's own Unlock button at the
+  // nothing else (owner 2026-12-08: never "Merlin has their email" beside it). The company's own Unlock button at the
   // top is the one way to open it.
   else if (s.k === "missing") {
     const parts: ReactNode[] = [];

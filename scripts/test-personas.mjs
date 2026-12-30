@@ -810,7 +810,7 @@ async function personaTrial(r, device) {
 /**
  * Tap a name in the company page's People to target and read the person view: What they do, How long (a start date on file,
  * else "Start date not on file"), Why they matter, and the email as one of three states ("You have their email", or for the
- * member's own copy "In your own contacts" or "In your Google contacts"; "On Merlin: unlock it"; "Not on Merlin yet"). Open in Gmail only with the email on file, and then with to, su and body; otherwise the view
+ * member's own copy "In your own contacts" or "In your Google contacts"; "Merlin has their email"; "Not on Merlin yet"). Open in Gmail only with the email on file, and then with to, su and body; otherwise the view
  * says "No email on file for <first name>".
  */
 async function personView(r, p, name, companyId, mustHave = false) {
@@ -833,7 +833,7 @@ async function personView(r, p, name, companyId, mustHave = false) {
   if (!/(Since [A-Z][a-z]{2} \d{4}|Start date not on file)/.test(txt)) r.promise("the person view has no tenure line", txt.slice(0, 300));
   // The email's state comes first on the card. The member's own copy says where it came from ("In your own contacts",
   // "In your Google contacts", personModel.ts contactHead): theirs, the same as "You have their email".
-  const state = /You have their email|In your own contacts|In your Google contacts|On Merlin: unlock it|Opens with the company|No email yet/.exec(txt)?.[0] ?? null;
+  const state = /You have their email|In your own contacts|In your Google contacts|Merlin has their email|Opens with the company|No email yet/.exec(txt)?.[0] ?? null;
   const have = !!state && /You have their email|In your own contacts|In your Google contacts/.test(state);
   if (!state) r.promise("the person view gives no contact state for the email", txt.slice(0, 300));
   if (mustHave && !have) r.deadEnd(`${first}'s email is in the member's own file, but the person view says "${state ?? "nothing"}"`);

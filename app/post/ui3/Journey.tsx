@@ -227,7 +227,7 @@ export function PathRow({ carded = false }: { /** The next step has its own card
   if (!j.next || carded) return null;
   const k = j.next.key;
   // RN_LOOK_HOME: a step is asked for on its own card or not at all, so the row keeps the count and See all steps.
-  const next = c.me.asks ? null : k === "pipeline" ? "add your first target" : k === "sent" ? "send the note to the decision maker" : j.next.label.replace(/^./, (x) => x.toLowerCase());
+  const next = c.me.asks ? null : k === "pipeline" ? "add your first target" : k === "sent" ? "send your note to the decision maker" : j.next.label.replace(/^./, (x) => x.toLowerCase());
   return (
     <Fold
       name="path"
