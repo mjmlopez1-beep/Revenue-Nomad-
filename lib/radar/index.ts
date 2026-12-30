@@ -1214,18 +1214,35 @@ async function postOne(c: Ctx, m: Member, sigs: Scored[], rows: MemberSignal[], 
   const lead = fn ? await morningMoves(m, rows, nowIso) : null;
   // Its free move can't be read: no post, never one that hides a company Merlin shows them free.
   if (!lead) return false;
-  for (const x of sigs) {
-    if (had[x.companyId] || x.companyId === lead.free || knownTo(c, m, x.companyId)) continue;
-    const said = about(x);
-    if (!said) continue;
+  const last = c.s.radar?.members?.[m.id]?.mailed;
+  const mailed = new Set(last && Date.parse(nowIso) - Date.parse(last.at) < DAY / 2 ? last.c : []);
+  const send = async (x: Scored, said: NonNullable<ReturnType<typeof about>>): Promise<boolean> => {
     const one: RadarOne = { ...oneWords(said, fn!), key: oneKey(m.id, x.companyId) };
     const day: RadarDay = { cards: [], total: 1, companies: 1, day: nowIso.slice(0, 10), url: radarPath(nowIso.slice(0, 10)), mode: "daily" };
     if ((await deliver(m.id, { kind: "radar", at: nowIso, day, one, took: { keys: [], cos: [], one: x.companyId } })) !== "sent") return false;
     // Each post also shows in the bell, in the post's own words.
     await T.mutate((d) => void pushInbox(d, m.id, [{ id: `one:${day.day}`, at: nowIso, kind: "radar", line: one.head, sub: FEATURE_NAME, href: `/?one=${encodeURIComponent(one.key)}`, alert: "radar" }]));
     return true;
+  };
+  let again: { x: Scored; said: NonNullable<ReturnType<typeof about>> } | null = null;
+  for (const x of sigs) {
+    if (had[x.companyId] || x.companyId === lead.free || knownTo(c, m, x.companyId)) continue;
+    const said = about(x);
+    if (!said) continue;
+    // This morning's email described it already (lib/cadence goes at 7 AM where they live): another one, when there is one.
+    if (mailed.has(T.pubId(x.companyId))) {
+      again ??= { x, said };
+      continue;
+    }
+    return await send(x, said);
   }
-  return false;
+  return again ? await send(again.x, again.said) : false;
+}
+
+/** The companies (public ids) Free's Slack post described to this member on this UTC day: none while RN_FREE_SLACK is off. */
+export async function postedToday(memberId: string, nowIso: string, s?: State): Promise<Set<string>> {
+  const one = freeSlackOn() ? (s ?? (await loadState())).radar?.members?.[memberId]?.one : undefined;
+  return new Set(Object.entries(one ?? {}).filter(([, at]) => at.slice(0, 10) === nowIso.slice(0, 10)).map(([id]) => T.pubId(id)));
 }
 
 /** Where a described post's button goes for the member signed in: that company, over the day it was posted. Null for anyone else. */
@@ -1425,7 +1442,11 @@ async function runDay(opts: { now?: string; force?: boolean; origin?: string; fu
         return own as Scored[];
       });
       const leadCos = new Set(leadSigs.map((x) => x.companyId));
-      const cardSigs = [...leadSigs, ...out_.filter((x) => !leadCos.has(x.companyId))];
+      const allSigs = [...leadSigs, ...out_.filter((x) => !leadCos.has(x.companyId))];
+      // Free: the company Slack described today is left out of this morning's email. Alone, it stays: the email never goes empty.
+      const posted = email ? await postedToday(m.id, nowIso) : null;
+      const others = posted?.size ? allSigs.filter((x) => !posted.has(T.pubId(x.companyId))) : allSigs;
+      const cardSigs = others.length ? others : allSigs;
       const ctx = upsOnly ? null : cardContext(c, m, today, slack ? await logosFor(c, m, cardSigs) : undefined, lead?.free ?? null);
       const day0: RadarDay | null = upsOnly ? { cards: [], total: 0, companies: 0, day: today, url: radarPath(today), mode: "daily" } : dayOf(cardSigs, ctx!, "daily", today);
       const day: RadarDay | null =

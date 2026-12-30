@@ -1291,7 +1291,7 @@ export interface View {
    * names only those. Workflows (RN_WORKFLOWS, Beta), Google (RN_GOOGLE with a Google client) and
    * Granola (RN_GRANOLA=1). Older servers leave `granola` out.
    */
-  live?: { workflows: boolean; google: boolean; /** Signing up agrees to this version of the Privacy Policy, and the form says so (lib/policy/words.ts JOIN_AGREE). */ agree?: string; granola?: boolean; /** Approve and send (lib/send, RN_SEND). */ send?: boolean; /** "Coming soon" features (lib/soon.ts, RN_SOON): the landing page names them with the tag and does not sell them. */ soon?: import("./soon").SoonKey[]; /** Close hidden (RN_CLOSE_HIDDEN): Free and Pro only. */ closeHidden?: true; /** With it, the live rate benchmark (aggregates only), when a function reaches the floor. */ bench?: PublicBench };
+  live?: { workflows: boolean; google: boolean; /** Signing up agrees to this version of the Privacy Policy, and the form says so (lib/policy/words.ts JOIN_AGREE). */ agree?: string; granola?: boolean; /** Approve and send (lib/send, RN_SEND). */ send?: boolean; /** "Coming soon" features (lib/soon.ts, RN_SOON): the landing page names them with the tag and does not sell them. */ soon?: import("./soon").SoonKey[]; /** Close hidden (RN_CLOSE_HIDDEN): Free and Pro only. */ closeHidden?: true; /** Free gets one company a day in Slack, its name hidden (RN_FREE_SLACK). */ freeSlack?: true; /** With it, the live rate benchmark (aggregates only), when a function reaches the floor. */ bench?: PublicBench };
   /** The view is drawn in the new look (Me.ui2, lib/ui2.ts). Left out with the flag off. */
   ui2?: boolean;
   me: Me | null;

@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import Root from "./Root";
 import ServerLanding from "./landing/skin/ServerLanding";
 import { rootLook, rootStart, type SearchParams } from "@/lib/rootStart";
-import { closeHiddenOn, soonList } from "@/lib/soon";
+import { planShowNow } from "@/lib/soon";
 import { inviteFace } from "@/lib/grow";
 import { leadFace } from "@/lib/peers";
 import { realCompany } from "@/lib/table";
@@ -30,7 +30,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Sea
   // An invite's (RN_LANDING) or a referred lead's link (RN_LANDING_LEAD): who it is from, over the homepage's own hero, in the server's own HTML.
   const face = start !== "landing" ? null : sp.iv ? await inviteFace(sp.iv).catch(() => null) : sp.ld ? await leadFace(sp.ld).catch(() => null) : null;
   const invite = face ? { name: face.name, title: face.title, cta: face.cta } : null;
-  const root = <Root start={start} look={start === "member" ? rootLook() : null} where={where} landing={start === "landing" ? <ServerLanding plans={{ closeHidden: closeHiddenOn(), soon: soonList() }} invite={invite} /> : undefined} />;
+  const root = <Root start={start} look={start === "member" ? rootLook() : null} where={where} landing={start === "landing" ? <ServerLanding plans={planShowNow()} invite={invite} /> : undefined} />;
   if (start !== "landing") return root;
   return (
     <>

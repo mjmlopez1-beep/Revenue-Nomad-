@@ -1058,7 +1058,7 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
   }, [oneAsked]);
 
   // What the plan words follow (lib/soon.ts planShow): Close hidden and what is "Coming soon", from Me, or signed out from View.live.
-  if (view) showPlans(view.me ? { closeHidden: !!view.me.closeHidden, soon: view.me.soon?.keys ?? [], freeSlack: !!view.me.freeSlack } : { closeHidden: !!view.live?.closeHidden, soon: view.live?.soon ?? [] });
+  if (view) showPlans(view.me ? { closeHidden: !!view.me.closeHidden, soon: view.me.soon?.keys ?? [], freeSlack: !!view.me.freeSlack } : { closeHidden: !!view.live?.closeHidden, soon: view.live?.soon ?? [], freeSlack: !!view.live?.freeSlack });
   if (typeof window !== "undefined") setPodsSee(!!view?.me?.pods?.names);
   const Land = SkinLanding;
   // The server saw a sign-in cookie: the app's frame from the first paint, never the landing page's bar.

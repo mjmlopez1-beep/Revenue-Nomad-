@@ -103,9 +103,13 @@ const HOOK = "https://hooks.slack.com/services/T0/B0/";
 const posts: string[] = [];
 let slackSays = 200;
 const bodies: { m: string; raw: string }[] = [];
+const mailsOut: string[] = [];
 globalThis.fetch = (async (i: RequestInfo | URL, o?: RequestInit) => {
   const u = String(i instanceof Request ? i.url : i);
-  if (!u.startsWith(HOOK)) return new Response("{}", { status: 200 });
+  if (!u.startsWith(HOOK)) {
+    if (u.includes("resend") || u.includes("/emails")) mailsOut.push(String(o?.body ?? ""));
+    return new Response(JSON.stringify({ id: "m1" }), { status: 200 });
+  }
   posts.push(u.slice(HOOK.length));
   bodies.push({ m: u.slice(HOOK.length), raw: String(o?.body ?? "") });
   return new Response(slackSays === 200 ? "ok" : "server_error", { status: slackSays });
@@ -348,12 +352,60 @@ async function main() {
   check("and for nobody else, signed in or not", (await RX.oneOpened(PRO, key)) === null && (await RX.oneOpened(null, key)) === null && (await RX.oneOpened(FRE, "x".repeat(22))) === null);
   await X.mutate((d) => void (d.radar!.members.mem_fre.one![Object.keys(got)[0]] = iso(-9 * DAY)));
   check("after a week the page is told the news is old", /&one=old$/.test((await RX.oneOpened(FRE, key)) ?? ""));
+  // The same morning's email and Slack never list the same company twice.
+  const raised = { name: "made-up", events: async () => ["c_1", "c_2", "c_3"].map((companyId) => ({ companyId, at: iso(-HOUR), round: "Series A", amount: "$12M", source: "test" })) };
+  const slackSaid = async (one: Record<string, string>, mailed?: { at: string; c: string[] }) => {
+    await X.mutate((d) => void Object.assign(d.radar!.members.mem_fre, { one, mailed, sent: {}, shown: {}, lastAt: undefined, lastMailAt: undefined }));
+    await reset();
+    bodies.length = 0;
+    await runRadar({ force: true, funding: raised as never });
+    await N.settled();
+    return Object.keys(await mark()).filter((k) => !(k in one));
+  };
+  // Three raised money: for a Marketing fractional each is worth a post, so there is a next one.
+  await X.mutate((d) => void (d.profiles.mem_fre = { ...d.profiles.mem_fre, function: "Marketing" }));
+  const best = (await slackSaid({}))[0];
+  const other = (await slackSaid({}, { at: iso(-HOUR), c: [T.tableInternals.pubId(best)] }))[0];
+  check("this morning's email listed it: Slack describes another company", !!best && !!other && other !== best, { best, other });
+  const every = companies.map((x) => T.tableInternals.pubId(x.id));
+  check("the email listed them all: Slack still posts the best one", (await slackSaid({}, { at: iso(-HOUR), c: every }))[0] === best);
+  check("yesterday's email changes nothing", (await slackSaid({}, { at: iso(-DAY), c: every.slice() }))[0] === best);
+  process.env.RESEND_API_KEY = "re_test_key";
+  process.env.RN_EMAIL_FROM = "Merlin <post@example.com>";
+  const mailed = async (on: boolean, best2?: string) => {
+    process.env.RN_FREE_SLACK = on ? "1" : "";
+    mailsOut.length = 0;
+    await X.mutate((d) => void ((d.grow as { cap?: unknown } | undefined) && ((d.grow as { cap: Record<string, string[]> }).cap = {})));
+    const said = await slackSaid({});
+    const raw = mailsOut.filter((x) => x.includes("fre.cbt@example.com")).join("");
+    const lists = (id: string) => raw.includes(T.tableInternals.pubId(id));
+    return { said: said[0], sent: !!raw, lists: lists(best2 ?? said[0]), n: companies.filter((x) => lists(x.id)).length };
+  };
+  const mOff = await mailed(false, best);
+  const mOn = await mailed(true);
+  check("switch off: the morning email lists that company, as before", mOff.sent && !mOff.said && mOff.lists, mOff);
+  check("switch on: Slack describes it, the same morning's email leaves it out and keeps the rest", mOn.sent && mOn.said === best && !mOn.lists && mOn.n >= 1, { mOff, mOn });
+  delete process.env.RESEND_API_KEY;
+  process.env.RN_FREE_SLACK = "1";
   const LONE = { kind: "Aerospace", size: "11 to 50 people", area: "West", said: "Raised money this month." };
   const cut = ONE.cutToFloor(LONE, (f) => (f.kind ? 1 : f.size && f.said ? 3 : 9));
   check("too few companies fit: the most telling parts go, until five or more do", !cut.kind && !(cut.size && cut.said), cut);
   const BC = await import("../lib/billing/compare");
   const inPlans = (freeSlack: boolean) => JSON.stringify([BC.featureRows({ closeHidden: true, soon: [], freeSlack }), BC.planCards({ closeHidden: true, soon: [], freeSlack })]);
   check("the plans say it while the switch is on, and only then", inPlans(true).includes(BC.FREE_SLACK) && inPlans(true).includes(BC.PRO_SLACK) && !inPlans(false).includes(BC.FREE_SLACK));
+  const SO = await import("../lib/soon");
+  const landing = (freeSlack: boolean) => (SO.setPlanShow({ closeHidden: true, soon: [], freeSlack }), JSON.stringify(BC.landingMoreRows(false)));
+  const [landOn, landOff] = [landing(true), landing(false)];
+  check("the landing page's plan table says it while the switch is on, and only then", landOn.includes(BC.FREE_SLACK) && landOn.includes(BC.PRO_SLACK) && !landOff.includes(BC.FREE_SLACK));
+  check("the server's first draw follows the switch", SO.planShowNow().freeSlack === true);
+  const React = await import("react");
+  (globalThis as { React?: unknown }).React = React;
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const TV = await import("../app/terms/Terms");
+  const terms = (freeSlack: boolean) => (SO.setPlanShow({ closeHidden: true, soon: [], freeSlack }), renderToStaticMarkup(React.createElement(TV.TermsView, { support: null, starter: 25 })));
+  const [termsOn, termsOff] = [terms(true), terms(false)];
+  check("the Terms say it while the switch is on, and nothing else in them changes", termsOn.includes(TV.FREE_SLACK_TERMS) && !termsOff.includes(TV.FREE_SLACK_TERMS) && termsOn.replace(` ${TV.FREE_SLACK_TERMS}`, "") === termsOff);
+  SO.setPlanShow(SO.planShowNow());
   process.env.RN_FREE_SLACK = "";
   await X.mutate((d) => void (d.radar!.members.mem_fre.one = {}));
   await reset();

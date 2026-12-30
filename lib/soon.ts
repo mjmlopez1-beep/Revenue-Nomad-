@@ -24,6 +24,8 @@
  * Shared by server and client: the server reads the switches, the app reads Me.soon and View.live.soon.
  */
 
+import { freeSlackOn } from "./radar/freeSlack";
+
 export const SOON_KEYS = ["proposals", "contracts", "evidence"] as const;
 export type SoonKey = (typeof SOON_KEYS)[number];
 export const isSoonKey = (v: unknown): v is SoonKey => (SOON_KEYS as readonly unknown[]).includes(v);
@@ -140,7 +142,9 @@ export interface PlanShow {
   /** Free gets one company a day in Slack, its name hidden (Me.freeSlack). */
   freeSlack?: boolean;
 }
-let shown: PlanShow = { closeHidden: closeHiddenOn(), soon: soonList() };
+/** The server's own switches, for its first draw (the Terms, the landing page). */
+export const planShowNow = (): PlanShow => ({ closeHidden: closeHiddenOn(), soon: soonList(), ...(freeSlackOn() ? { freeSlack: true } : {}) });
+let shown: PlanShow = planShowNow();
 export const planShow = (): PlanShow => shown;
 export const setPlanShow = (x: PlanShow) => void (shown = { closeHidden: !!x.closeHidden, soon: [...x.soon], ...(x.freeSlack ? { freeSlack: true } : {}) });
 

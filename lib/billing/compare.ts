@@ -95,6 +95,8 @@ export function landingMoreRows(workflows: boolean): [string, string, string, st
   const rates = PLAN_ROWS.find((r) => r[0] === "Rate benchmarks");
   return [
     ["Alerts on your lists", `${FREE_SAVED_VIEWS} list, by email and the bell, each morning or weekly`, "Every list, as it happens, in Slack too", "Every list, as it happens, in Slack too"],
+    // Free's one company a day in Slack (RN_FREE_SLACK), beside Pro's.
+    ...(planShow().freeSlack ? ([["Company alerts in Slack", FREE_SLACK, PRO_SLACK, PRO_SLACK]] as [string, string, string, string][]) : []),
     ...(workflows
       ? ([
           [

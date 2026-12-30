@@ -613,6 +613,8 @@ export interface RadarMember {
   lastMailDay?: string;
   /** Free's Slack post (RN_FREE_SLACK): internal company id -> when Slack took the post about it. Never posted twice, so never purged. */
   one?: Record<string, string>;
+  /** The companies (public ids) the last scheduled Crystal Ball email listed, and when it went: Free's Slack post that day picks another. */
+  mailed?: { at: string; c: string[] };
   /** "Why not" (lib/radar/out.ts): internal company id -> left out for a reason, or "show it anyway". Purged with the rest of this. */
   out?: Record<string, RadarOutEntry>;
 }
