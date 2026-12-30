@@ -24,7 +24,9 @@ const DAY = 24 * HOUR;
 const t0 = Date.now();
 const ago = (ms: number) => new Date(t0 - ms).toISOString();
 const monthAgo = (n: number) => {
-  const d = new Date(t0);
+  // From 25 days back: a month is read from its first day, so on the 30th "last month" is 59 days old, too old to be news.
+  const d = new Date(t0 - (n === 1 ? 25 : 0) * DAY);
+  if (n === 1) return d.toISOString().slice(0, 7);
   d.setUTCDate(1);
   d.setUTCMonth(d.getUTCMonth() - n);
   return d.toISOString().slice(0, 7);
