@@ -20,7 +20,7 @@
  *     existing rules and credits (and "when confirmed" where a seat waits), Not a seat stays gone.
  *  7. Privacy: another member's table, network and Crystal Ball are the same bytes after each action.
  */
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import Module, { register } from "node:module";
 import type { AddressInfo } from "node:net";
@@ -815,6 +815,50 @@ async function main() {
   const offWay = render(a3.me, React.createElement(D.YourWayIn, { i: deriveAll(a3.companies).find((i) => i.c.id === lark.c.id) ?? lark, seats: [] }));
   check("and the pages draw nothing of it", !/Dana Whitfield|from your|You know/.test(offWay) && !offWay.includes("nw-wayin") && renderToStaticMarkup(React.createElement(N2.KnowChip, { companyId: lark.c.id })) === "");
   globalThis.fetch = realFetch;
+
+  // One pop-up before Google's page, the same from every Connect Google (owner's lead, Dec 30, 2026; GoogleAsk.tsx, googleStart.ts).
+  console.log("\nThe pop-up before Google's page");
+  {
+    process.env.RN_GOOGLE = "1";
+    globalThis.fetch = (async () => new Response(JSON.stringify({ view: served }), { status: 200 })) as typeof fetch;
+    const { GoogleAsk, GOOGLE_ASK } = await import("../app/post/network/GoogleAsk.tsx");
+    const S = await import("../app/post/network/googleStart.ts");
+    const text = (h: string) => h.replace(/<svg[\s\S]*?<\/svg>/g, "").replace(/<[^>]+>/g, "|").replace(/\|+/g, "|").replace(/&#x27;/g, "'");
+    const drawn = async (more: Record<string, unknown>) => ((served = { ...cv, ...more }), await store.load(true), text(renderToStaticMarkup(React.createElement(GoogleAsk))));
+    const base = ["See who you know at each company.", "Names, emails, companies and titles in your contacts", "Names and emails of people you emailed but never saved", "Who you met, and when, from your calendar", "Read-only. Turn it off any time in Settings, Connections."];
+    const plain = await drawn({ podLine: undefined, warns: undefined });
+    check("it says who you know, the three things read, how to turn it off, and one button. Nothing else", plain.endsWith(`|${[...base, "Continue with Google"].join("|")}|`), plain);
+    const warned = await drawn({ podLine: undefined, warns: true });
+    check("published and not checked yet: one line on what to click on Google's warning page", warned.endsWith(`|${[...base, GOOGLE_ASK.warns, "Continue with Google"].join("|")}|`) && GOOGLE_ASK.warns.split(" ").length <= 12, warned);
+    const pods = await drawn({ podLine: true, warns: undefined });
+    check("names from Google show in their pods: said here, beside the button", pods.includes("|Your pod sees names from Google too. Turn it off any time.|"), pods);
+    check("the address says the pods line was shown only when it was", S.googleUrl("", true) === "/api/integrations/google/start?pods=1" && S.googleUrl() === "/api/integrations/google/start" && S.googleUrl("onboard", true) === "/api/integrations/google/start?from=onboard&pods=1");
+    let seen: unknown = null, closed = 0;
+    S.startGoogle({ onClose: () => closed++ });
+    const stop = S.onGoogleAsk((a) => (seen = a));
+    check("a tap before the pop-up's place is ready is not lost", seen !== null);
+    S.closeGoogle();
+    check("closed: gone, and whoever asked is told once", seen === null && closed === 1 && (S.closeGoogle(), closed === 1));
+    stop();
+    const files = (readdirSync("app", { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f) && !f.startsWith("api/")).map((f) => `app/${f}`);
+    const code = (f: string) => readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+    const direct = files.filter((f) => /integrations\/google\/start(?!\?gmail=1)/.test(code(f)));
+    check("no page goes to Google another way", files.length > 300 && direct.join() === "app/post/network/googleStart.ts", direct);
+    const goes = files.filter((f) => /googleUrl\(/.test(code(f)));
+    check("and only the pop-up's button uses that address", goes.sort().join() === "app/post/network/GoogleAsk.tsx", goes);
+    check("the shell draws it once", (code("app/post/TradingPost.tsx").match(/<GoogleAskHost \/>/g) ?? []).length === 1);
+
+    const cfg = await import("../lib/google/config.ts");
+    const flags = (e: Record<string, string>) => {
+      for (const k of ["RN_GOOGLE_VERIFIED", "RN_GOOGLE_PUBLISHED", "RN_GOOGLE_CHECKING"]) delete process.env[k];
+      Object.assign(process.env, e);
+      return `${cfg.googleWarns()} ${cfg.googleChecking()}`;
+    };
+    const line = (v: Record<string, unknown>) => store.googlePending({ verified: false, ...v } as never);
+    check("the switches: off by default, each its own, and nothing once Google has checked Merlin", flags({ RN_GOOGLE_PUBLISHED: "1" }) === "true false" && flags({ RN_GOOGLE_CHECKING: "1" }) === "false true" && flags({ RN_GOOGLE_VERIFIED: "1", RN_GOOGLE_PUBLISHED: "1", RN_GOOGLE_CHECKING: "1" }) === "false false" && flags({}) === "false false");
+    check("Google is checking Merlin: said only while it is, and always with what works instead", /still checking Merlin/.test(line({ checking: true })!) && !/check/.test(line({})!) && [line({}), line({ checking: true }), store.GOOGLE_BLOCKED].every((x) => /LinkedIn connections file or a contacts CSV/.test(x!)) && !/check|review/i.test(store.GOOGLE_BLOCKED) && line({ warns: true }) === null && line({ verified: true }) === null);
+    globalThis.fetch = realFetch;
+  }
 
   // Phase 2 (p2nav): Import contacts on My Network is a picker of the three sources, each started in place.
   {

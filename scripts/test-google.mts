@@ -337,13 +337,18 @@ async function main() {
   check("another member signed in: refused", (await fin(BO, st2.state, "code-ana")).outcome === "failed" && !(await t.loadState()).network?.mem_bo);
   const st3 = await G.startConnect(ANA, ORIGIN);
   if (!st3.ok) throw new Error("no start");
-  // Before Google finishes checking Merlin (RN_GOOGLE_VERIFIED off), its access_denied is most often Google turning the account away: "blocked".
+  // Until Merlin's app is published at Google (RN_GOOGLE_PUBLISHED and RN_GOOGLE_VERIFIED off), its access_denied is most often Google turning the account away: "blocked".
   check("Google says no before its check is done: blocked, nothing kept", (await fin(ANA, st3.state, "", st3.state, "access_denied")).outcome === "blocked" && !(await t.loadState()).network?.mem_ana);
   process.env.RN_GOOGLE_VERIFIED = "1";
   const st3b = await G.startConnect(ANA, ORIGIN);
   if (!st3b.ok) throw new Error("no start");
   check("Cancel at Google (verified): denied, nothing kept", (await fin(ANA, st3b.state, "", st3b.state, "access_denied")).outcome === "denied" && !(await t.loadState()).network?.mem_ana);
   delete process.env.RN_GOOGLE_VERIFIED;
+  process.env.RN_GOOGLE_PUBLISHED = "1";
+  const st3c = await G.startConnect(ANA, ORIGIN);
+  if (!st3c.ok) throw new Error("no start");
+  check("Cancel at Google (published, not checked yet: any account may connect): denied, nothing kept", (await fin(ANA, st3c.state, "", st3c.state, "access_denied")).outcome === "denied" && !(await t.loadState()).network?.mem_ana);
+  delete process.env.RN_GOOGLE_PUBLISHED;
   const st4 = await G.startConnect(ANA, ORIGIN);
   if (!st4.ok) throw new Error("no start");
   check("neither Calendar nor Contacts ticked: nothing kept, the token revoked", (await fin(ANA, st4.state, "code-none")).outcome === "scopes" && !(await t.loadState()).network?.mem_ana);
