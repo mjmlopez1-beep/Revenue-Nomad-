@@ -8,11 +8,17 @@
 import { useMemo } from "react";
 import { STAGE_WORDS, isOpen, type PipelineRec, type Stage } from "@/lib/pipeline";
 import { dealNext, factsOf } from "@/lib/dealNext";
+import type { ClientMark } from "@/lib/tableTypes";
 import { localDay } from "@/lib/localDay";
 import { firstOf } from "@/lib/partners";
 import type { CompanyRecord } from "@/lib/company/record";
 import { usePipeline } from "../pipelineStore";
 import { IN_PIPELINE } from "./coActs";
+
+/** Their client now, as Me.clients marks it: a seat, a win or a client on Money. No page offers to add one to the targets. */
+export const clientOf = (me: { clients?: readonly ClientMark[] | null } | null | undefined, company: string | null | undefined): ClientMark | null => me?.clients?.find((x) => x.id === company && x.current) ?? null;
+/** What a row says where "Add to targets" was, for a client of theirs. */
+export const YOUR_CLIENT = "Your client";
 
 /** The deal at a company that counts for it now: the open one, else the latest. */
 export function dealOf(entries: readonly PipelineRec[] | null | undefined, company: string): PipelineRec | null {

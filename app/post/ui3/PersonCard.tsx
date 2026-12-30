@@ -65,7 +65,7 @@ import { contactDecides, isLeaderTitle, nameKey, seatOfName } from "./coIntel";
 import { useAddThem, type AddThemIn } from "./AddConfirm";
 import { addedWords } from "./addConfirmModel";
 import { CO_ACT_WORDS } from "./coActs";
-import { askedOf, dealOf, dealStep, dealWord, pastTarget } from "./dealState";
+import { YOUR_CLIENT, askedOf, clientOf, dealOf, dealStep, dealWord, pastTarget } from "./dealState";
 import { NextStepSheet } from "./NextStep";
 import { isOpen } from "@/lib/pipeline";
 
@@ -348,6 +348,7 @@ export function PersonCard({ at, r, onClose }: { at: HTMLElement; r: PersonRef; 
   );
   const band: RelBand | null = relOfWarmth(k?.warmth);
   const adding = useAddingTargets();
+  const client = clientOf(c.me, i?.c.id);
   const inPipe = !!i && (adding.has(i.c.id) || (pipe?.entries ?? []).some((e) => e.company === i.c.id && !["lost", "notnow"].includes(e.stage)));
   // The contact states, with what the member's own Clay found: a value it finds lands here without a reload.
   const emailS = stateOf(card, "email", clay, i, p);
@@ -560,10 +561,10 @@ export function PersonCard({ at, r, onClose }: { at: HTMLElement; r: PersonRef; 
           </button>
         )}
         {card.acts.pipeline &&
-          (inPipe ? (
+          (inPipe || client ? (
             <span className="m-btn m-btn-done m-btn-sm">
               <Ic n="check" />
-              {dealWord(i ? dealOf(pipe?.entries, i.c.id) : null)}
+              {inPipe ? dealWord(i ? dealOf(pipe?.entries, i.c.id) : null) : YOUR_CLIENT}
             </span>
           ) : (
             <button type="button" className="m-btn m-btn-secondary m-btn-sm" disabled={busy} onClick={() => void addPipe()}>

@@ -1015,6 +1015,10 @@ export interface ClientMark {
   id: string;
   current: boolean;
   words: string;
+  /** Their client on Money (its id there), for the way to it. */
+  money?: string;
+  /** Some of it is from Money: the member's pages read it, and their connector gets `was` (null: nothing). */
+  told?: { was: string | null };
 }
 
 /** What a saved view matches in the weekly email: open roles by their free facts only, or new hires for a view that follows them. */

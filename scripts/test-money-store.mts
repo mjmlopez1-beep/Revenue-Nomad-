@@ -1666,6 +1666,35 @@ part("5b. A company made here, and Change company");
   await reset();
 }
 
+/* ---------- 5c. a client is never a target ---------- */
+part("5c. A client on Money is never a target");
+{
+  const X = await import("../lib/mcp/tools");
+  const { topOf } = await import("../app/post/ui3/company/pageModel");
+  const { profileOf } = await import("../lib/radar/match");
+  const own = async (k: Co, who: Who = "VERA") => T.memberOwnCompanyIds(await T.loadSeed(), await T.loadState(), ID[who]).has(CO[k][0]);
+  const mark = async (k: Co, who: Who = "VERA") => (await T.buildView(TOK[who], { fresh: true })).me!.clients?.find((c) => c.id === pub(CO[k][0]));
+  const card = async (k: Co) => topOf({ name: CO[k][1], locked: false, record: { status: { key: "none", word: "", line: "", at: null, ask: null }, wayIn: { kind: "find", nodes: [], head: "", button: "", route: null }, nextStep: { key: "add", label: "Add to targets", due: null, late: 0 } } as never, deal: null, client: await mark(k), daysSince: () => 0 });
+  await reset();
+  check("before: a company that is nobody's client is offered", !(await own("kestrel")) && (await card("kestrel")).head === "Add Kestrel Bio to your targets.");
+  const icp = async () => text((await T.buildView(TOK.VERA, { fresh: true })).me!.ideal);
+  const ideal = await icp();
+  const r = await ok({ op: "addClient", name: "Kestrel Bio", company: pub(CO.kestrel[0]), term: { amount: 4000, start: "2026-09-10", notice: 30 } });
+  check("their client on Money: Home, Companies and Crystal Ball leave it out", (await own("kestrel")) && !!profileOf(await T.loadSeed(), await T.loadState(), ID.VERA, "Sales").clients?.has(CO.kestrel[0]));
+  const m = await mark("kestrel");
+  check("...marked theirs, and since when", !!m?.current && m.words === "Your client since Sep 2026" && m.money === r.id, m);
+  const t = await card("kestrel");
+  eq("...its page says they are a client, with the way to Money", [t.tab, t.head, t.button], ["Your client", "Kestrel Bio has been your client since Sep 2026.", "Open in Money"]);
+  check("...nobody else sees it as theirs or anybody's", !(await own("kestrel", "DANA")) && !(await mark("kestrel", "DANA")));
+  check("...their own connector is not told", !JSON.stringify(await X.myAccount({ member: { id: ID.VERA, token: TOK.VERA, name: WHO.VERA }, base: "https://post.example.com" } as never)).includes(pub(CO.kestrel[0])));
+  check("...and their ideal client learns nothing from it", (await icp()) === ideal);
+  await ok({ op: "addClient", name: "Millbrook AI", company: pub(CO.mill[0]), term: { amount: 4000, start: "2027-03-01", notice: 30 } });
+  check("one who starts in a later month is a client, with no since", (await mark("mill"))?.words === "Your client", await mark("mill"));
+  await ok({ op: "leaving", client: r.id!, day: "2026-12-20" } as never);
+  check("one who left is no client now", !(await mark("kestrel"))?.current && (await card("kestrel")).tab === "Not a target yet", await mark("kestrel"));
+  await reset();
+}
+
 /* ---------- 6. two tabs, a tap twice, an Undo that comes late ---------- */
 part("6. Two tabs at once");
 {
