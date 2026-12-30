@@ -252,6 +252,7 @@ const PLACES: Place[] = [
   ["app/post/shell/Bell.tsx", "SEEN_KEY, JSON.stringify(v)", "what the bell last said, in Merlin's words"],
   ["app/post/ui3/ConfirmQueue.tsx", "SKIP_KEY(memberId), JSON.stringify([...s].slice(-300))", "ids of facts skipped"],
   ["app/post/ui3/Day1.tsx", "DONE_SEEN(c.me.id), \"1\"", "a card was seen"],
+  ["app/post/ui3/HomeLoop.tsx", "\"tp_first_target\", entry", "id of the first target, once Home has named it"],
   ["app/post/ui3/HomeMoves.tsx", "key, \"1\"", "a card was shown"],
   ["app/post/ui3/HomeMoves.tsx", "FREE_OFF_KEY, today()", "a day"],
   ["app/post/ui3/Journey.tsx", "SEEN(id), JSON.stringify(keys)", "names of steps seen"],

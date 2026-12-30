@@ -11,7 +11,7 @@
  *   why they matter  as a warm path in or a direct path in (whyTheyMatter): someone the member knows, a
  *                    fellow fractional, who decides, the hiring leader, who the role reports to
  *   contact status   one of three states for the email, each with its one action (contactState):
- *                    "You have their email" (Draft a note, Open in Gmail), "On Merlin: unlock it" (the
+ *                    "You have their email" (Draft a note, Open in Gmail), "Merlin has their email" (the
  *                    record's own unlock: it quotes, asks first, offers Undo), "Not on Merlin yet"
  *                    (Enrich with Clay; Connect Clay in Settings; or why Clay can't be used, plainly;
  *                    or Add the company's website). A phone: shown, unlock it, or "Phone not on file"
@@ -606,11 +606,16 @@ function stateOf(card: Card, field: "email" | "phone", clay: ReturnType<typeof u
   return contactState(card, field, { ...ctx, clayValue });
 }
 
+/** What the page keeps once the note went (the member said so, or Gmail sent it), and takes back with Undo. */
+export interface Went {
+  yes: () => void;
+  no: () => void;
+}
 /**
  * The drafted note (MoveNote's NoteSheet): in the member's voice, opened in their mail or copied; nothing is sent without their tap.
  * `facts`: the note's facts as the page has them (a note to whoever decides, with nobody named yet). `to` null: nobody named.
  */
-export function DraftSheet({ draft, to, hideWarmth, onClose, onAgent, facts, intro = false, onMaybe }: { /** The note was copied or opened in their mail, not sent: the page asks "Did you send it?", with the act a yes saves (Home). */ onMaybe?: (act: SentAct) => void; draft: { m: Move; row: RadarRow }; to: { name: string; role: string | null } | null; hideWarmth: boolean; onClose: () => void; onAgent: () => void; facts?: NoteFacts | null; /** An ask for an introduction (the relationship map, Ask for an intro): the pipeline logs it as one. */ intro?: boolean }) {
+export function DraftSheet({ draft, to, hideWarmth, onClose, onAgent, facts, intro = false, onMaybe, went }: { went?: Went; /** The note was copied or opened in their mail, not sent: the page asks "Did you send it?", with the act a yes saves (Home). */ onMaybe?: (act: SentAct) => void; draft: { m: Move; row: RadarRow }; to: { name: string; role: string | null } | null; hideWarmth: boolean; onClose: () => void; onAgent: () => void; facts?: NoteFacts | null; /** An ask for an introduction (the relationship map, Ask for an intro): the pipeline logs it as one. */ intro?: boolean }) {
   const c = useApp();
   const toast = useToast();
   const google = draft.m.way.kind === "know" ? draft.m.way.person.google : false;
@@ -627,11 +632,11 @@ export function DraftSheet({ draft, to, hideWarmth, onClose, onAgent, facts, int
       personKey={to ? personDraftKey(draft.m.id, to.name) : null}
       sentLabel="Mark as sent"
       onClose={onClose}
-      sendAs={{ effect: { type: "pipeline.sent", companyId: draft.m.id, from: "network", intro, channel: "email", ...who }, kind: "network", onGmailSent: () => void loadPipeline(true) }}
+      sendAs={{ effect: { type: "pipeline.sent", companyId: draft.m.id, from: "network", intro, channel: "email", ...who }, kind: "network", onGmailSent: () => (void loadPipeline(true), went?.yes()) }}
       asks={!!onMaybe}
       onUsed={onMaybe ? () => onMaybe({ type: "pipeline.sent", companyId: draft.m.id, from: "network", intro, ...who }) : undefined}
       // Mark as sent: the deal to Sent (made there when there is none), the touch logged, "Moved to Sent." with Undo.
-      onSent={(ch, help) => (ch === "merlin" ? undefined : void markAsSent(toast, { type: "pipeline.sent", companyId: draft.m.id, from: "network", intro: intro || !!help, ...who }), onClose())}
+      onSent={(ch, help) => (ch === "merlin" ? undefined : void markAsSent(toast, { type: "pipeline.sent", companyId: draft.m.id, from: "network", intro: intro || !!help, ...who }, went?.no).then((ok) => ok && went?.yes()), onClose())}
       onClaude={onAgent}
     />
   );
@@ -669,7 +674,7 @@ export function DraftBtn({ r, className = "", children, open: shown, onClose }: 
  * The drafted note to a person a page names (Warm Paths' "Discuss opportunity" to someone the member knows who decides):
  * the same note as their card's Draft a note. `onNone`: nobody to write to was found by that name.
  */
-export function PersonDraftSheet({ r, by, onClose, onNone, onMaybe }: { r: PersonRef; /** Who introduced the member to them: the note opens with it. */ by?: string | null; onClose: () => void; onNone: () => void; onMaybe?: (act: SentAct) => void }) {
+export function PersonDraftSheet({ r, by, onClose, onNone, onMaybe, went }: { went?: Went; r: PersonRef; /** Who introduced the member to them: the note opens with it. */ by?: string | null; onClose: () => void; onNone: () => void; onMaybe?: (act: SentAct) => void }) {
   const c = useApp();
   const { i, p, k } = useResolved(r);
   const card = useMemo(() => cardOf({ me: c.me, co: i ? cardCo(i) : null, p, known: k, label: r.label, named: r.named, sub: r.sub }), [c.me, i, p, k, r.label, r.named, r.sub]);
@@ -682,7 +687,7 @@ export function PersonDraftSheet({ r, by, onClose, onNone, onMaybe }: { r: Perso
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [none]);
   if (!n) return null;
-  return <DraftSheet draft={n} to={{ name: card.label, role: card.title }} hideWarmth={!relOfWarmth(k?.warmth)} onMaybe={onMaybe} onClose={onClose} onAgent={() => (onClose(), c.openPage("agent"))} />;
+  return <DraftSheet draft={n} to={{ name: card.label, role: card.title }} hideWarmth={!relOfWarmth(k?.warmth)} onMaybe={onMaybe} went={went} onClose={onClose} onAgent={() => (onClose(), c.openPage("agent"))} />;
 }
 
 /** What "Yes, I sent it" saves. */
@@ -690,7 +695,7 @@ export type SentAct = Parameters<typeof pipelineAct>[0];
 
 /**
  * One contact field as one explicit state with its one action (personModel.ts contactState): "You have their email"
- * (the value), "On Merlin: unlock it" (the price, the record's own unlock), "Not on Merlin yet" (Enrich with Clay,
+ * (the value), "Merlin has their email" (the price, the record's own unlock), "Not on Merlin yet" (Enrich with Clay,
  * Connect Clay in Settings, why Clay can't be used, or Add the company's website), "Phone not on file".
  */
 export function ContactBlock({ s, card, p, i, first, onOpenName, compact = false, use = null, addIn = null }: { s: ContactState; card: Card; p: PersonRec | null; i: CoInfo | null; first: string | null; onOpenName: () => void; compact?: boolean; /** "Use it" for an email from the member's own contacts: the drafted note, To filled. */ use?: ReactNode; /** Someone with no record: who Add them adds (the Clay box's one tap adds their name and the email). */ addIn?: AddThemIn | null }) {
@@ -789,7 +794,7 @@ export function ContactBlock({ s, card, p, i, first, onOpenName, compact = false
       </button>
     );
   // A locked company's email or phone: no action of its own. The head says "Opens with the company" with the lock, and
-  // nothing else (owner 2026-12-08: never "On Merlin: unlock it" beside it). The company's own Unlock button at the
+  // nothing else (owner 2026-12-08: never "Merlin has their email" beside it). The company's own Unlock button at the
   // top is the one way to open it.
   else if (s.k === "missing") {
     const parts: ReactNode[] = [];

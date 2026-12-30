@@ -22,7 +22,7 @@ import { draftNote, gmailLink, introTie, noteFacts, sawClause, type NoteFacts } 
 import { peerAct } from "@/lib/paths/ties";
 import { companyStory, peerTieOf } from "@/lib/outreachStory";
 import { useApp } from "../shell/pages";
-import { Plus, useUi } from "../ui";
+import { ContactUnlock, Plus, useUi } from "../ui";
 import { sameAct, useKnown } from "../network/usePaths";
 import { shown, type CoInfo } from "../model";
 import type { PersonRec } from "@/lib/tableTypes";
@@ -217,6 +217,13 @@ export function HolderReach({ i, s, compact = false, gmail = null }: { i: CoInfo
       </div>
     );
   if (s.member) return null;
+  // Their email is on Merlin, locked: the record's own unlock, never a search for what Merlin has.
+  if (rec?.cells.email?.s === "locked")
+    return (
+      <span className="gk-a" data-holder-unlock>
+        <ContactUnlock id={rec.id} field="email" who={firstName} named cell={rec.cells.email} />
+      </span>
+    );
   return (
     <div className="gk" data-holder-find>
       {f.value ? (
@@ -270,6 +277,7 @@ function HolderCard({ at, i, w, onRecord, onClose }: { at: HTMLElement; i: CoInf
   // Their email on file, else the member's own (their Google contacts or files), else what the member's Clay found.
   const ownEmail = !onFile && name && !i.c.hidden ? (known?.email ?? clayValueOf(mine, "s", s.id, "email")) : null;
   const email = onFile ?? ownEmail;
+  const lockedRec = !!name && !i.c.hidden && holderRec(i, s)?.cells.email?.s === "locked";
   const note = useMemo(() => (name && !i.c.hidden ? holderDraft(i, s, s.member || !s.invite ? "merlin" : "invite", known, ownEmail) : null), [i, s, name, known, ownEmail]);
   const facts = useMemo(() => (note ? noteFacts(note.m, note.row, c.me, typeof window === "undefined" ? "" : window.location.origin) : null), [note, c.me]);
   const text = useMemo(() => (facts ? draftNote(facts, c.me.voice ?? null) : null), [facts, c.me.voice]);
@@ -301,9 +309,9 @@ function HolderCard({ at, i, w, onRecord, onClose }: { at: HTMLElement; i: CoInf
           <div className="pc-st" data-state={ownEmail ? "have" : "missing"} data-field="email">
             <span className="pc-st-h">
               <span className="pc-st-l">Email</span>
-              <b>{ownEmail ? "You have their email" : "No email yet"}</b>
+              <b>{ownEmail ? "You have their email" : lockedRec ? "Merlin has their email" : "No email yet"}</b>
             </span>
-            {!ownEmail && <small>{`${noEmailWords(firstName)} ${s.invite ? "Find it, add it if you know it, or invite them." : "Find it, or add it if you know it."}`}</small>}
+            {!ownEmail && !lockedRec && <small>{`${noEmailWords(firstName)} ${s.invite ? "Find it, add it if you know it, or invite them." : "Find it, or add it if you know it."}`}</small>}
             <HolderReach i={i} s={s} gmail={gmail} />
           </div>
         ) : email ? (
@@ -320,14 +328,14 @@ function HolderCard({ at, i, w, onRecord, onClose }: { at: HTMLElement; i: CoInf
           <div className="pc-st" data-state={w.act === "see" || w.act === "company" ? "unlock" : "missing"} data-field="email">
             <span className="pc-st-h">
               <span className="pc-st-l">Email</span>
-              {/* A locked company: one line with the lock, never "On Merlin: unlock it" beside it (owner 2026-12-08). */}
+              {/* A locked company: one line with the lock, never "Merlin has their email" beside it (owner 2026-12-08). */}
               {w.act === "company" ? (
                 <b className="pc-st-note" data-opens-with>
                   <Ic n="lock" />
                   Opens with the company
                 </b>
               ) : (
-                <b>{w.act === "see" ? "On Merlin: unlock it" : "No email yet"}</b>
+                <b>{w.act === "see" ? "Merlin has their email" : "No email yet"}</b>
               )}
             </span>
             {w.act !== "company" && (

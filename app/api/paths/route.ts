@@ -148,16 +148,16 @@ export const POST = guarded(async (req: NextRequest) => {
         if (limited(`paths-import:${key}`, 6, 60 * 60_000)) return fail("That's a lot of uploads at once. Give it a few minutes.", 429);
         const r = await importConnections(token, body.csv);
         noteStepFor(token, connectStep("linkedin", "connected"));
-        return NextResponse.json({ view: r.answer, message: r.message }, { headers: noStore });
+        return NextResponse.json({ view: await withNow(token, r.answer), message: r.message }, { headers: noStore });
       }
       case "importCsv": {
         if (limited(`paths-import:${key}`, 6, 60 * 60_000)) return fail("That's a lot of uploads at once. Give it a few minutes.", 429);
         const r = await importContacts(token, body.csv);
         noteStepFor(token, connectStep("contacts_file", "connected"));
-        return NextResponse.json({ view: r.answer, message: r.message }, { headers: noStore });
+        return NextResponse.json({ view: await withNow(token, r.answer), message: r.message }, { headers: noStore });
       }
       case "deleteCsv":
-        return NextResponse.json({ view: await deleteContacts(token), message: "Deleted your contacts file and every way in found from it." }, { headers: noStore });
+        return NextResponse.json({ view: await withNow(token, await deleteContacts(token)), message: "Your contacts file and everything from it are deleted." }, { headers: noStore });
       case "away": {
         if (limited(`paths-away:${key}`, 240, 60 * 60_000)) return fail("That's a lot at once. Give it a few minutes.", 429);
         const on = body.on !== false;
@@ -208,7 +208,7 @@ export const POST = guarded(async (req: NextRequest) => {
         return NextResponse.json({ suggest: await suggestSkip(token, body.keys), message: "Merlin won't suggest them again." }, { headers: noStore });
       }
       case "delete":
-        return NextResponse.json({ view: await deleteConnections(token), message: "Deleted your LinkedIn connections and every way in found from them." }, { headers: noStore });
+        return NextResponse.json({ view: await withNow(token, await deleteConnections(token)), message: "Your LinkedIn connections and everything from them are deleted." }, { headers: noStore });
       default:
         return fail("That didn't go through. Refresh the page and try again.");
     }

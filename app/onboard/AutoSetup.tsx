@@ -130,18 +130,22 @@ const KEY = KEPT_KEY;
 const AS_PHASE = "asPhase";
 const AS_DEPTH = "asDepth";
 const PHASES: readonly unknown[] = ["start", "ai", "ask", "connect", "manual", "quick", "check", "review", "slack", "three"];
-/** Back from Slack (?setupSlack=connected, denied, failed or off), or Home's step 4 (?setup=slack): set-up opens on step 4. */
+/**
+ * Back from Slack (?setupSlack=connected, denied, failed or off), or Home's step 4 (?setup=slack): set-up opens on step 4. The address is put back as it is read, and React may
+ * throw a first draw away and draw again: what it said is kept until set-up is done, else the second draw opens on step 1.
+ */
+let slackSaid: string | null = null;
 function slackReturn(): string | null {
   try {
     const u = new URL(window.location.href);
     const out = u.searchParams.get("setupSlack") ?? (u.searchParams.get("setup") === "slack" ? "open" : null);
-    if (!out) return null;
+    if (!out) return slackSaid;
     u.searchParams.delete("setupSlack");
     if (u.searchParams.get("setup") === "slack") u.searchParams.delete("setup");
     window.history.replaceState(window.history.state, "", u.pathname + u.search + u.hash);
-    return /^(connected|confirm|denied|failed|off|open)$/.test(out) ? out : "open";
+    return (slackSaid = /^(connected|confirm|denied|failed|off|open)$/.test(out) ? out : "open");
   } catch {
-    return null;
+    return slackSaid;
   }
 }
 
@@ -853,6 +857,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
     keepPaid(null);
     await rewind();
     await onDone(to);
+    slackSaid = null;
   };
 
   const address = `${typeof window === "undefined" ? "" : window.location.origin}/api/mcp`;

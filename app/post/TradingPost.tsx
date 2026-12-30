@@ -3678,8 +3678,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     if (k === "invite") return ui3 && me.started?.network ? openInviteKnown() : invite();
     // Share a seat you held: Your seats, at its search for a seat when they have none yet.
     if (k === "enrich") return seatStats.n > 0 ? openSeats() : openSeatSearch();
-    // Explore a company you have a warm way into: Home's Day 1 list of them.
-    if (k === "explore") return ui3 ? openShellPage("today") : openShellPage("warm" as ShellPage);
+    // Explore a company you have a warm way into: Warm Paths lists them. Never Home, where this button itself sits.
+    if (k === "explore") return openShellPage("warm" as ShellPage);
     // Steps 4 to 7 happen on Day 1's company (the warm way in the member explored first), else an open target, else Warm Paths.
     const target = writeNext;
     if (target) {
@@ -3691,7 +3691,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
       setRecordType("people");
       return openShellPage("table");
     }
-    return ui3 && k === "pipeline" ? openShellPage("today") : openShellPage("warm" as ShellPage);
+    // Add to targets with nothing explored yet: Crystal Ball, where each company has the button.
+    return openShellPage((ui3 && k === "pipeline" ? "radar" : "warm") as ShellPage);
   });
   // A page's link is its own address, whatever list the table is on; the table's own link keeps the table's place.
   const hrefOf = (p: ShellPage) => (p === "table" ? placeUrl(me, { t: recordType, v: tabPicked, s: sortPicked, f: filters, q: "", c: null, p, all: allFns }) : pageOnlyHref(p as Page));
@@ -4241,7 +4242,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
           />
         )}
         {addOpts && (addOpts.who ? <AddConfirm who={addOpts.who} onClose={() => setAddOpts(null)} /> : <AddModal infos={shownInfos} opts={addOpts} onClose={() => setAddOpts(null)} />)}
-        {networkOpen && <JourneyImportPicker onClose={() => setNetworkOpen(false)} backLabel="Done" />}
+        {networkOpen && <JourneyImportPicker onClose={() => setNetworkOpen(false)} backLabel="Done" onSeeKnown={() => (setNetworkOpen(false), openShellPage("warm" as ShellPage))} />}
         {inviteOpen && (
           <Sheet title="Invite a fractional" onClose={() => setInviteOpen(false)} dialog className="tp-invite-sheet">
             {/* The new design: find a fractional by name, or your link (ui3/JourneyInvite.tsx). Each way used counts for the step. */}
