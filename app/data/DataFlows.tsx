@@ -8,7 +8,7 @@ import { Fragment } from "react";
 import { POD_BEFORE, POD_SEES } from "@/lib/pods/core";
 import { GRANOLA } from "@/lib/externalSteps";
 import { visitorsInPolicy, visitorsServices } from "@/lib/policy/visitors";
-import { ASSISTANT, FIRECRAWL_PEOPLE, PAGES_114, PAGES_GET, PASTED_116, PEOPLE, PULSE_MAIL, brandLine, caseLink, evidenceMore, fathomGets, granolaGets, lookMore, said, comingRows, factsRead, POD_DOES, chatgptLess, MONEY_NOTES, MONEY_WHEN, CASES_WHEN, CASE_PAGE_WHEN, CLIENTS_ADDED, DRIVE, DRIVE_ALSO, DRIVE_WHEN, EVIDENCE, FIND_KEEPS, MONEY_SETUP } from "@/lib/policy/uses";
+import { ASSISTANT, FIRECRAWL_PEOPLE, PAGES_114, PAGES_GET, PASTED_116, PEOPLE, PULSE_MAIL, VISITS_116, VISITS_WHEN, brandLine, caseLink, evidenceMore, fathomGets, granolaGets, lookMore, said, comingRows, factsRead, POD_DOES, chatgptLess, MONEY_NOTES, MONEY_WHEN, CASES_WHEN, CASE_PAGE_WHEN, CLIENTS_ADDED, DRIVE, DRIVE_ALSO, DRIVE_WHEN, EVIDENCE, FIND_KEEPS, MONEY_SETUP } from "@/lib/policy/uses";
 import { SELLS2_SAYS } from "@/lib/sells2/start";
 import { Brand } from "../ui/shared";
 import { DISCLOSURE_LONG, disclosureText, signedDisclosureText } from "@/lib/close/types";
@@ -255,6 +255,12 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
               </p>
               <ul className="df-bullets">
                 {lookMore(S).map((x) => (
+                  <li key={x}>{x}</li>
+                ))}
+              </ul>
+              <p className="cl-p">{VISITS_WHEN}</p>
+              <ul className="df-bullets">
+                {VISITS_116.map((x) => (
                   <li key={x}>{x}</li>
                 ))}
               </ul>

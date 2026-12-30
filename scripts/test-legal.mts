@@ -24,7 +24,7 @@ import { GOOGLE_POLICY_URL, LIMITED_USE, PrivacyView, ZONE_LINE } from "../app/p
 import { DISPUTE_COURTS, GOVERNING_LAW, PRO_LEAVES_OUT_SAY, SIGN_LINK_DAYS } from "../app/terms/Terms";
 import { LEGAL_EFFECTIVE, LEGAL_EFFECTIVE_WORDS, PRIVACY_BEFORE, PRIVACY_UPDATED, PRIVACY_UPDATED_WORDS, PRIVACY_VERSION, TERMS_EFFECTIVE, TERMS_EFFECTIVE_WORDS, TERMS_VERSION } from "../app/legal/LegalShell";
 import { SCOPE_SEND, WORDS as SEND_WORDS } from "../lib/send/types";
-import { POLICY, POLICY_110, POLICY_111, POLICY_112, POLICY_113, POLICY_114, POLICY_115, POLICY_19, startOf, atLeast, dayWords, policyStarted, TERMS, versionLine } from "../lib/policy/core";
+import { POLICY, POLICY_110, POLICY_111, POLICY_112, POLICY_113, POLICY_114, POLICY_115, POLICY_19, startOf, atLeast, dayWords, inForceFor, policyStarted, TERMS, versionLine } from "../lib/policy/core";
 import * as U from "../lib/policy/uses";
 import { NEVER_SELL, PEOPLE } from "../lib/policy/uses";
 import { SELLS2_SAYS } from "../lib/sells2/start";
@@ -120,12 +120,12 @@ async function main() {
   const t15 = textOf(n15.html);
   const nb = pb;
   const nt = pt;
-  // 1.16 (owner, Dec 30, 2026): 1.15 and two sentences. People who join agree to it from its release; for members who were here it starts 3 days after, and the page says both.
+  // 1.16 (owner, Dec 30, 2026): 1.15 and five sentences. People who join agree to it from its release; for members who were here it starts 3 days after, and the page says both.
   const come = policyStarted();
   const D16 = dayWords(POLICY.starts, true);
   const R16 = dayWords(POLICY.released, true);
   const FOR16 = `${come ? "started" : "starts"} for you on ${D16}`;
-  const THEN16 = `Version 1.16 adds the Revenue Nomad profile link you paste in set-up, and ${FOR16}. You have nothing to agree to.`;
+  const THEN16 = `Version 1.16 adds the Revenue Nomad profile link you paste in set-up and the visits to a website you add, and ${FOR16}. You have nothing to agree to.`;
   const come15 = policyStarted(undefined, POLICY_115);
   const D15 = dayWords(POLICY_115.starts, true);
   const R15 = dayWords(POLICY_115.released, true);
@@ -159,10 +159,13 @@ async function main() {
   check("1.14 says the same of itself", n14.status === 200 && t14.includes(`${come14 ? "Effective" : "Starts"} ${D14} · Version 1.14`) && t14.includes(`from ${R14}, before version 1.15 was released on ${R15}. If you joined before that, it ${FOR14}. ${THEN15}`), t14.slice(0, 700));
   check("1.15 says the same of itself", n15.status === 200 && t15.includes(`${come15 ? "Effective" : "Starts"} ${D15} · Version 1.15`) && t15.includes(`from ${R15}, before version 1.16 was released on ${R16}. If you joined before that, it ${FOR15}. ${THEN16}`), t15.slice(0, 700));
   {
-    // 1.16 (owner, Dec 30, 2026): two sentences, word for word, after the Revenue Nomad lookup, again under "Changes to this policy" and on /data. Nothing else.
+    // 1.16 (owner, Dec 30, 2026): two sentences, word for word, after the Revenue Nomad lookup, and three in the part on companies that look, all again under "Changes to this policy" and on /data. Nothing else.
     const TWO = ["When you paste your Revenue Nomad profile link in set-up, Merlin opens that page once and reads your past clients, roles and dates.", "Merlin keeps the link to that profile, so it does not ask you for it again."];
+    const THREE = ["Merlin opens the website you add to see what it is built with and to check that Merlin's code is there.", "Merlin shows you each visit to your website as it happens, with the kind of page, even when it can't name a company.", "Merlin counts visits to your website by day and kind of page for 60 days. It forgets the time of each visit when the day ends."];
     const data = textOf((await get("/data")).html);
-    check("1.16 adds the owner's two sentences, right after the lookup, and no older version has them", U.PASTED_116.join("|") === TWO.join("|") && pt.includes(`${U.RN_LOOKUP}${TWO.join(" ")}`) && pt.includes(`What version 1.16 says that 1.15 didn't:${TWO.join("")}What version 1.15 said that 1.14 didn't:`) && TWO.every((x) => pt.split(x).length === 3) && [t15, t14, t13, t12, t11, t10, mt, ot].every((x) => TWO.every((y) => !x.includes(y))), pt.indexOf(TWO[0]));
+    check("...and three on a website a member adds, with when they start, in no older version", U.VISITS_116.join("|") === THREE.join("|") && pt.includes(`This starts once Merlin shows you each visit to your website.${THREE.join("")}`) && THREE.every((x) => pt.split(x).length === 3 && [t15, t14, t13, t12, t11, t10, mt, ot].every((y) => !y.includes(x))), pt.indexOf(THREE[0]));
+    check("what 1.16 says holds for a member who joined with it, and for one from before only from its own day; a version not out yet holds for nobody", inForceFor("1.16", "1.16", POLICY.released) && !inForceFor("1.16", "1.15", POLICY.released) && !inForceFor("1.16", undefined, POLICY.released) && inForceFor("1.16", undefined, POLICY.starts) && inForceFor("1.15", undefined, POLICY_115.starts) && !inForceFor("9.9", "1.16", "2099-01-01"));
+    check("1.16 adds the owner's two sentences, right after the lookup, and no older version has them", U.PASTED_116.join("|") === TWO.join("|") && pt.includes(`${U.RN_LOOKUP}${TWO.join(" ")}`) && pt.includes(`What version 1.16 says that 1.15 didn't:${TWO.join("")}${THREE.join("")}What version 1.15 said that 1.14 didn't:`) && TWO.every((x) => pt.split(x).length === 3) && [t15, t14, t13, t12, t11, t10, mt, ot].every((x) => TWO.every((y) => !x.includes(y))), pt.indexOf(TWO[0]));
     check("...and the data page says them once", TWO.every((x) => data.split(x).length === 2));
     check("nothing asks about another email there: no version says it", ![pt, data].some((x) => /another email on Revenue Nomad/.test(x)));
     // 1.15 stays as it was published but for what came after it.
@@ -419,7 +422,7 @@ async function main() {
     "pods: what changes, how Merlin uses it, what it never does, transfers and what other members see all say names, agreed to at joining; no absolute is left",
     nt.includes(`Pods. ${POD_SEES}`) &&
       nt.split(POD_SEES).length === 4 &&
-      ["We never show another member who you know, your pipeline or your writing voice. The one exception is your pods: their members see names of people you know, unless you turn that off.", "Show other members who you know, except in your pods: names, titles and companies. Never an email address or phone number, and never anyone outside those pods.", "apart from what your pods see", "And the people in your pods see the names, titles and companies of people in your Google data, and how well you know them, never an email address or phone number.", "Merlin says so when you join and beside Connect Google. A Google account you connected without that line stays out until you turn it on in What you share.", "except that your pods see names of people you know, unless you turn that off.", "You agree to version 1.15 when you join, and the line beside the button says what it turns on.", "the date you agreed to this policy and its version"].every((x) => nt.includes(x)) &&
+      ["We never show another member who you know, your pipeline or your writing voice. The one exception is your pods: their members see names of people you know, unless you turn that off.", "Show other members who you know, except in your pods: names, titles and companies. Never an email address or phone number, and never anyone outside those pods.", "apart from what your pods see", "And the people in your pods see the names, titles and companies of people in your Google data, and how well you know them, never an email address or phone number.", "Merlin says so when you join and beside Connect Google. A Google account you connected without that line stays out until you turn it on in What you share.", "except that your pods see names of people you know, unless you turn that off.", "You agree to version 1.16 when you join, and the line beside the button says what it turns on.", "the date you agreed to this policy and its version"].every((x) => nt.includes(x)) &&
       !["We never show your Google data, your connections file", "Show it to other members", "never shows your Google data, your network", "They never see who", "separate yes"].some((x) => nt.includes(x)),
     nt.split(POD_SEES).length,
   );

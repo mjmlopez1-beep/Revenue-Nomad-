@@ -24,8 +24,8 @@
  *
  * Version 1.15 (owner, Dec 30, 2026) is 1.14 with one sentence more, on what a member types and has not saved (lib/policy/uses.ts FORM_115).
  *
- * Version 1.16 (owner, Dec 30, 2026) is 1.15 with two sentences more, on the Revenue Nomad profile link a member pastes in set-up
- * (lib/policy/uses.ts PASTED_116; RN_PROFILE_LINK, lib/rnlink/pasteGate.ts).
+ * Version 1.16 (owner, Dec 30, 2026) is 1.15 with two sentences more on the Revenue Nomad profile link a member pastes in set-up
+ * (lib/policy/uses.ts PASTED_116; RN_PROFILE_LINK, lib/rnlink/pasteGate.ts) and three on the visits to a website they add (VISITS_116).
  *
  * There was a version 1.8, with names in pods and in a member's own emails and without the steps part. It was never released, so nobody
  * agreed to it, and no page names it. In the code "1.8" marks what those words allow: a yes to 1.9 is a yes to that.
@@ -78,6 +78,15 @@ export const BACKUPS_GONE_DAYS = 30;
 
 /** Today's version, or `v`, has started for members who joined before it. */
 export const policyStarted = (today = new Date().toISOString().slice(0, 10), v: { starts: string } = POLICY): boolean => today >= v.starts;
+
+/**
+ * What version `least` first said holds for a member: they joined with it or a later one (`agreed`: State.grow.agreed[id].v), or its own
+ * notice is over. `least`'s own day counts, never a later version's, so a new version stops nothing.
+ */
+export const inForceFor = (least: string, agreed: string | undefined, today?: string): boolean => {
+  const own = [POLICY_112, POLICY_113, POLICY_114, POLICY_115, POLICY].find((v) => atLeast(v.version, least));
+  return !!own && (atLeast(agreed, least) || policyStarted(today, own));
+};
 
 /**
  * The Terms of Service: 1.7 says what Free gets in Slack (app/terms/Terms.tsx FREE_SLACK_TERMS), released and started with Privacy 1.15.

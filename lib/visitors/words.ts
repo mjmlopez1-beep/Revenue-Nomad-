@@ -129,9 +129,12 @@ export const OWN_FIRM = { yes: "Yes, it's mine", no: "Use another website" } as 
 export const YOURS_ONLY = "Add only a website that is yours.";
 /** The statement for the privacy page of a member's own website, which the Terms and /privacy ask for. It names what the line does and nothing more (lib/policy/visitors.ts has it in full). */
 export const NOTICE = "This website uses Merlin to see which companies visit, using your internet address to find the company, not the person. Turn on Do Not Track or Global Privacy Control in your browser and Merlin looks nothing up.";
+/** The owner's sentence for once Merlin counts a website's visits (Privacy 1.16, lib/policy/uses.ts VISITS_116). `counts`: that is on. */
+export const NOTICE_COUNTS = "It also counts visits by day and kind of page.";
+export const noticeWords = (counts = false): string => (counts ? NOTICE.replace("not the person. ", `not the person. ${NOTICE_COUNTS} `) : NOTICE);
 /** The email to whoever looks after the website, opened in the member's own mail. */
-export const mailWords = (p: { website: string; line: string; plain: string }): string =>
-  `mailto:?subject=${encodeURIComponent(`One line for ${p.website}`)}&body=${encodeURIComponent(`Hi,\n\nPlease add this line just before </head> on every page of ${p.website}:\n\n${p.line}\n\nUse this one if the website blocks scripts written in its pages:\n\n${p.plain}\n\nAdd this statement to the website's privacy page:\n\n${NOTICE}\n\nThank you.`)}`;
+export const mailWords = (p: { website: string; line: string; plain: string }, counts = false): string =>
+  `mailto:?subject=${encodeURIComponent(`One line for ${p.website}`)}&body=${encodeURIComponent(`Hi,\n\nPlease add this line just before </head> on every page of ${p.website}:\n\n${p.line}\n\nUse this one if the website blocks scripts written in its pages:\n\n${p.plain}\n\nAdd this statement to the website's privacy page:\n\n${noticeWords(counts)}\n\nThank you.`)}`;
 /** What a member is told after "Add it", when Settings has nothing to show them (app/post/ui3/Looking.tsx addStep). */
 export const ADD_WORDS = {
   busy: "Looking for it",

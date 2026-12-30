@@ -12,7 +12,7 @@ import { SITES_UPDATED, sitesSaid, visitorsChange, visitorsInPolicy, visitorsPar
 import { OPENED_KEEP_DAYS } from "@/lib/pipeline";
 import { BACKUPS_GONE_DAYS, POLICY, policyStarted, POLICY_110, POLICY_111, POLICY_112, POLICY_113, POLICY_114, POLICY_115, POLICY_19, dayWords } from "@/lib/policy/core";
 import {
-  ASSISTANT, CALENDAR_READ, CASES_WHEN, CASE_PAGE_WHEN, CLAY_GETS, CLIENTS_ADDED, CLOSING, EVIDENCE, FIND_KEEPS, FIRECRAWL_PEOPLE, KEEP, MONEY_NOTES, MONEY_SETUP, NEVER_READ, NEVER_SELL, OWN_EMAIL, PAGES_114, PASTED_116, PAGES_GET, PEOPLE, PULSE_MAIL, RN_CARD_SAYS, RN_LOOKUP, SIGNED_BEFORE, SIGNED_HIDDEN, STEPS_ALL,
+  ASSISTANT, CALENDAR_READ, CASES_WHEN, CASE_PAGE_WHEN, CLAY_GETS, CLIENTS_ADDED, CLOSING, EVIDENCE, FIND_KEEPS, FIRECRAWL_PEOPLE, KEEP, MONEY_NOTES, MONEY_SETUP, NEVER_READ, NEVER_SELL, OWN_EMAIL, PAGES_114, PASTED_116, PAGES_GET, PEOPLE, PULSE_MAIL, RN_CARD_SAYS, RN_LOOKUP, SIGNED_BEFORE, SIGNED_HIDDEN, STEPS_ALL, VISITS_116, VISITS_WHEN,
   anthropicGets, brandLine, callGiven, caseLink, changes112, changes113, changes114, chatgptLess, comingRows, DRIVE, DRIVE_ALSO, DRIVE_TITLE, DRIVE_WHEN, evidenceMore, factsRead, fathomGets, FORM_115, granolaGets, DEAL_WHEN, lookMore, MONEY_WHEN, POD_DOES, said, type Said,
 } from "@/lib/policy/uses";
 import { CASE_LINK_111, CLOSING_111, EVIDENCE_111, KEEP_EVIDENCE_111, RN_LOOKUP_111, brandLine111, changes111, reads111, said111 } from "@/lib/policy/uses111";
@@ -158,7 +158,7 @@ export function PrivacyView({ support, send = false, next = true, v19 = false, v
   const pages = drive && !v113;
   /** 1.15 and since: 1.14, with the sentence on what you type in a form. */
   const form = pages && !v114;
-  /** Today's version: 1.15, with the two on the Revenue Nomad profile link pasted in set-up. */
+  /** Today's version: 1.15, with the two on the Revenue Nomad profile link pasted in set-up and the three on visits to a website you add. */
   const pasted = form && !v115;
   const EV = pages ? EVIDENCE : EVIDENCE_113;
   const S = v111 || v112 || v113 || v114 || v115 ? said111() : said();
@@ -170,7 +170,7 @@ export function PrivacyView({ support, send = false, next = true, v19 = false, v
   /** What came after 1.15, after 1.14, after 1.13 and after 1.12, and when. */
   const SINCE_115 = (
     <>
-      <a href="/privacy">Version {PRIVACY_VERSION}</a> adds the Revenue Nomad profile link you paste in set-up, and {startsForYou}. You have nothing to agree to.
+      <a href="/privacy">Version {PRIVACY_VERSION}</a> adds the Revenue Nomad profile link you paste in set-up and the visits to a website you add, and {startsForYou}. You have nothing to agree to.
     </>
   );
   const SINCE_114 = (
@@ -574,6 +574,16 @@ export function PrivacyView({ support, send = false, next = true, v19 = false, v
                   ))}
                 </ul>
                 <p className="cl-p">{PART.cookies}</p>
+                {pasted ? (
+                  <>
+                    <p className="cl-p">{VISITS_WHEN}</p>
+                    <ul className="df-bullets">
+                      {VISITS_116.map((x) => (
+                        <li key={x}>{x}</li>
+                      ))}
+                    </ul>
+                  </>
+                ) : null}
               </>
             ),
           },
@@ -999,7 +1009,7 @@ export function PrivacyView({ support, send = false, next = true, v19 = false, v
                   {pasted ? (
                     <>
                       <ul className="df-bullets">
-                        {PASTED_116.map((x) => (
+                        {[...PASTED_116, ...VISITS_116].map((x) => (
                           <li key={x}>{x}</li>
                         ))}
                       </ul>
