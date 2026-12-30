@@ -207,6 +207,7 @@ const PLACES: Place[] = [
   ["app/post/evidence/Evidence.tsx", "store memberKey, null", "lets the step go"],
   ["app/post/evidence/open.ts", "\"rn_p3_newcase\", JSON.stringify({ pr: new URLSearchParams(back.split(\"?\")[1]).get(\"pr\"), id: saved.id, title: saved.title })", "a case study that was just saved: its id and title"],
   ["app/post/find/lists.ts", "FAV_KEY, JSON.stringify(ids.slice(0, 50))", "ids of lists"],
+  ["app/post/network/googleStart.ts", "WENT, String(Date.now())", "when they went to Google's page, until they are back"],
   ["app/post/pipeline/Board.tsx", "store MODE_KEY, mode", "list or board"],
   ["app/post/pods/PodsPage.tsx", "MEMORY_KEY, JSON.stringify(remember(loadMemory(), s, new Date().toISOString()))", "ids of pods, and when they were opened"],
   ["app/post/seatsPage/SeatsData.tsx", "store colsKey(me.id), JSON.stringify(next)", "names of columns shown"],
