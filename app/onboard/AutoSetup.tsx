@@ -1153,7 +1153,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                   </span>
                   <span className="as-way-t">
                     <strong>{w === "linkedin" ? "Use your LinkedIn profile" : "Use your Revenue Nomad profile"}</strong>
-                    <span>{w === "linkedin" ? "Paste your LinkedIn profile link. Merlin finds your seats on file." : rnHere ? RN_FOUND_LINE : me.rnPaste ? "Paste your Revenue Nomad profile link. Merlin finds your past clients." : "Paste your Revenue Nomad profile link. Merlin matches your seats."}</span>
+                    <span>{w === "linkedin" ? "Paste your LinkedIn profile link. Merlin finds your past roles." : rnHere ? RN_FOUND_LINE : me.rnPaste ? "Paste your Revenue Nomad profile link. Merlin finds your past clients." : "Paste your Revenue Nomad profile link. Merlin matches your seats."}</span>
                   </span>
                 </button>
                 {way === w ? (
