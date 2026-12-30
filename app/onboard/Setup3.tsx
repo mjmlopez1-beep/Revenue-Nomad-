@@ -392,6 +392,8 @@ export function WhoStep({ headRef, value: v, onChange, here, side, top, err, bus
 /* ---------- 3. your first 3 companies ---------- */
 
 const SHOWN = 3;
+/** Still nothing after this long: a way on to Home (the first two steps: AutoSetup's own SLOW_MS). */
+const SLOW_MS = 12_000;
 const tzNow = () => {
   try {
     return Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -441,6 +443,14 @@ export function FirstThree({ headRef, act, onDone, onWho, onPaid, notes }: { hea
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [show]);
   useEffect(() => void read(), [read]);
+
+  const waiting = !data && !failed;
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!waiting) return setSlow(false);
+    const t = setTimeout(() => setSlow(true), SLOW_MS);
+    return () => clearTimeout(t);
+  }, [waiting]);
 
   const all = data?.picks ?? [];
   const byId = new Map(all.map((p) => [p.id, p] as const));
@@ -687,17 +697,20 @@ export function FirstThree({ headRef, act, onDone, onWho, onPaid, notes }: { hea
           {!rows.length || (err && ((ask && !ask.short) || (add.length && !ask))) ? home(false) : null}
         </div>
       ) : (
-        <ul className="s3-pn s3-rows s3-wait" aria-hidden>
-          {[0, 1, 2].map((k) => (
-            <li key={k}>
-              <span className="s3-lock" />
-              <span className="s3-row-t">
-                <i />
-                <i />
-              </span>
-            </li>
-          ))}
-        </ul>
+        <>
+          <ul className="s3-pn s3-rows s3-wait" aria-hidden>
+            {[0, 1, 2].map((k) => (
+              <li key={k}>
+                <span className="s3-lock" />
+                <span className="s3-row-t">
+                  <i />
+                  <i />
+                </span>
+              </li>
+            ))}
+          </ul>
+          {slow ? <div className="s3-acts">{home(true)}</div> : null}
+        </>
       )}
     </main>
   );

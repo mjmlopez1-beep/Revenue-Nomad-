@@ -36,8 +36,9 @@ const browser = await pw.chromium.launch();
 /** Members with set-up still to do. LONG finished the old one. */
 const FRESH: Who[] = ["TRIAL", "FREE", "NEW", "DAY1", "CAL", "AWAY", "CALM"];
 const FOUND = "tok-setup3-found-0001";
-/** LOW: Free, 2 credits left. LINK and PUT: on Pro; one opens a link, one put set-up off before. DROP: Free, their first unlock fails. */
-const MORE = { LOW: "tok-setup3-low-00001", LINK: "tok-setup3-link-0001", PUT: "tok-setup3-put-00001", DROP: "tok-setup3-drop-0001" } as const;
+/** LOW: Free, 2 credits left. LINK and PUT: on Pro; one opens a link, one put set-up off before. DROP: Free, their first unlock fails.
+ *  On Pro: WAIT, Merlin never answers. TWO goes on in another browser. MAIL buys the email. */
+const MORE = { LOW: "tok-setup3-low-00001", LINK: "tok-setup3-link-0001", PUT: "tok-setup3-put-00001", DROP: "tok-setup3-drop-0001", WAIT: "tok-setup3-wait-0001", TWO: "tok-setup3-two-00001", MAIL: "tok-setup3-mail-0001" } as const;
 type Any = Who | "FOUND" | keyof typeof MORE;
 const tokOf = (k: Any) => (k === "FOUND" ? FOUND : k in MORE ? MORE[k as keyof typeof MORE] : TOK[k as Who]);
 
@@ -59,7 +60,7 @@ for (const w of WIDTHS) {
   s.billing.members.mem_s3found = s.billing.members[ID.CALM];
   for (const [k, token] of Object.entries(MORE)) {
     const id = `mem_s3${k.toLowerCase()}`;
-    s.members.push({ id, name: `${{ LOW: "Lou", LINK: "Lin", PUT: "Pat", DROP: "Dee" }[k]} Loopmade`, email: `${k.toLowerCase()}.s3@example.com`, title: "Fractional VP Sales", token, at });
+    s.members.push({ id, name: `${{ LOW: "Lou", LINK: "Lin", PUT: "Pat", DROP: "Dee", WAIT: "Wyn", TWO: "Tess", MAIL: "Max" }[k]} Loopmade`, email: `${k.toLowerCase()}.s3@example.com`, title: "Fractional VP Sales", token, at });
     s.billing.members[id] = s.billing.members[k === "LOW" || k === "DROP" ? ID.FREE : ID.NEW];
   }
   s.ledger.push({ memberId: "mem_s3low", delta: -23, reason: "adjust", ref: "made-up", at });
@@ -280,6 +281,99 @@ for (const w of WIDTHS) {
     await t.page.getByRole("button", { name: /^Unlock company/ }).click();
     await t.page.locator("[data-opened='3']").waitFor();
     check(`${w} failed: the next tap opens it, for one charge`, (await me("DROP")).credits === was - 3);
+    await t.page.context().close();
+  });
+  await run("nothing comes back", async () => {
+    const t = await open("WAIT");
+    await t.at("do");
+    // The whole table never arrives: the first two steps let them put set-up off after 12 seconds.
+    const table = /\/api\/table\?compact=/;
+    const never = () => {};
+    await t.page.route(table, never);
+    await t.page.reload({ waitUntil: "domcontentloaded" });
+    await t.at("do");
+    await t.page.waitForTimeout(3000);
+    const early = await t.page.locator(".as-later").count();
+    const later = () => t.page.locator(".as-later").waitFor({ timeout: 14_000 }).then(() => true, () => false);
+    check(`${w} waiting, step 1: Not now after 12 seconds, not before`, !early && (await later()), { early });
+    await t.shot("c1-wait-do");
+    await t.tap("Sales");
+    await t.at("client");
+    check(`${w} waiting, step 2: Not now is there too`, await later());
+    await t.shot("c2-wait-client");
+    await t.page.locator(".as-later").click();
+    await gone(t);
+    check(`${w} waiting: it opens Home, and set-up is still theirs to do`, (await me("WAIT")).setup3 === "new");
+    await t.page.unroute(table, never);
+    // The last step: the companies never come.
+    const three = /firstPicks=1/;
+    const kept: any[] = [];
+    const hold = (r: any) => void kept.push(r);
+    await t.page.route(three, hold);
+    await t.page.goto(`${base}/?setup=1`, { waitUntil: "domcontentloaded" });
+    if (await t.page.locator("[data-s3=do]").waitFor({ timeout: 4000 }).then(() => true, () => false)) await t.tap("Sales");
+    await t.at("client");
+    await type(t, "halcyon");
+    await t.tap("Use these");
+    await t.at("three");
+    await t.page.waitForTimeout(3000);
+    const go = t.page.locator("main").getByRole("button", { name: "Go to Home", exact: true });
+    const soon = await go.count();
+    check(`${w} waiting, step 3: Go to Home after 12 seconds, not before`, !soon && (await go.waitFor({ timeout: 14_000 }).then(() => true, () => false)), { soon });
+    await t.shot("c3-wait-three");
+    await t.page.unroute(three, hold);
+    for (const r of kept.splice(0)) await r.continue().catch(() => {});
+    check(`${w} waiting, step 3: companies that come late still show`, await t.page.locator(".s3-three[data-n='3']").waitFor().then(() => true, () => false));
+    await t.page.route(three, hold);
+    await t.page.reload({ waitUntil: "domcontentloaded" });
+    await t.at("three");
+    await go.click();
+    await gone(t);
+    check(`${w} waiting, step 3: it opens Home`, (await me("WAIT")).setup3 === "done");
+    await t.page.context().close();
+  });
+  await run("another browser", async () => {
+    const was = (await me("TWO")).credits;
+    const a = await open("TWO");
+    await a.at("do");
+    await a.tap("Sales");
+    await a.at("client");
+    await type(a, "halcyon");
+    await a.page.waitForTimeout(2500);
+    await a.page.context().close();
+    const b = await open("TWO");
+    check(`${w} another browser: goes on at the clients`, await b.at("client"));
+    check(`${w} another browser: the client they gave is there`, await b.page.locator(".s3-cos li", { hasText: /halcyon/i }).waitFor().then(() => true, () => false), (await b.text()).slice(0, 300));
+    await b.shot("d1-other-client");
+    await b.tap("Use these");
+    await b.page.locator(".s3-three[data-n]").waitFor();
+    await b.page.context().close();
+    // Everything they gave is saved by the last step: a third browser opens Home.
+    const c = await open("TWO");
+    await c.page.locator("[data-day-head], .u3-wrap").first().waitFor();
+    await c.page.waitForTimeout(2000);
+    const m = await me("TWO");
+    check(`${w} another browser, step 3: Home opens, with their answers saved`, (await c.page.locator("[data-s3]").count()) === 0 && m.setup3 === "done" && m.function === "Sales" && !!m.icp, { s: m.setup3, f: m.function });
+    check(`${w} another browser: nothing was charged`, m.credits >= was, { was, now: m.credits });
+    await c.page.context().close();
+  });
+  await run("pro, the email", async () => {
+    const t = await open("MAIL");
+    await toThree(t);
+    const was = (await me("MAIL")).credits;
+    await t.tap("Add all 3");
+    await t.page.locator("[data-email=ask]").waitFor();
+    await t.shot("d2-pro-email");
+    const ask = await t.text();
+    check(`${w} pro email: who can hire, the price in the button, no address`, /can hire at (Northwind Labs|Brightline Health)\./.test(ask) && /Unlock email\s*3 credits/.test(ask) && !ask.includes("@"), ask.slice(0, 400));
+    await t.page.getByRole("button", { name: /^Unlock email/ }).dblclick();
+    await t.page.locator("[data-email=open]").waitFor();
+    await t.shot("d3-pro-email-open");
+    const got = await t.text();
+    check(`${w} pro email: the email, 3 credits once, and what is left`, /@made-up\.example/.test(got) && /You used 3 credits\./.test(got) && got.includes(`${was - 3} left.`) && (await me("MAIL")).credits === was - 3, got.slice(0, 400));
+    await t.tap("Go to Home");
+    await gone(t);
+    check(`${w} pro email: Home opens`, (await me("MAIL")).setup3 === "done");
     await t.page.context().close();
   });
   await run("who is not held", async () => {
