@@ -15,6 +15,8 @@
 .ui3 .bi :is(h1, h2, p, ul, dl, dd, table) { margin: 0; }
 .ui3 .bi ul { padding: 0; list-style: none; }
 .ui3.ui3 .bi-page h1 { font: 700 var(--m-fs-28)/1.18 var(--m-f-display); letter-spacing: -.028em; color: var(--bi-ink); text-wrap: balance; overflow-wrap: anywhere; outline: none; }
+/* A sheet's own title is a title, not a card's headline: the size it has in Pipeline. */
+.ui3.ui3 .bi-page .mo-sheet > .mo-h1 { font: 700 var(--m-fs-28)/1.15 var(--m-f-display); letter-spacing: -.02em; }
 .ui3.ui3 .bi-page h2 { font: 700 var(--m-fs-16)/1.28 var(--m-f-display); letter-spacing: -.014em; color: var(--bi-ink); text-wrap: balance; overflow-wrap: anywhere; outline: none; }
 .ui3.ui3 .bi-page small { font-size: var(--m-fs-14); line-height: 1.4; color: var(--bi-mut); font-weight: 500; }
 .ui3 .bi-page { font: 500 var(--m-fs-14)/1.4 var(--m-f-text); padding: 16px 0 24px; }

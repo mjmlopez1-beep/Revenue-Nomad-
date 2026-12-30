@@ -179,7 +179,7 @@ async function main() {
   // holder's email line, with the find-email button, is in their person view.
   check("Fractionals who held seats here: the person view carries the holder's email line (HolderReach); the rows don't", !/<HolderReach i=\{i\} s=\{w\.s\}/.test(people) && /<HolderReach i=\{i\} s=\{s\} gmail=\{gmail\} \/>/.test(people));
   check("a seat holder not on Merlin: the find-email button by the seat (kind s), Enrich email, switched off with why where never", /<ClayButton f=\{f\} kind="s" id=\{s\.id\} field="email" who=\{firstName\} never=\{clayNeverOf\(cardCo\(i\)\)\} label=\{ENRICH_EMAIL\} \/>/.test(people));
-  check("beside it, Add their email where Merlin holds their record", /^\s*Add their email$/m.test(people) && /data-add-email \{\.\.\.earnMark\(earnAmt\(earn, "email", ui\.me\), "Add their email"\)\} onClick=\{\(e\) => ui\.edit\(e\.currentTarget, fact\)\}/.test(people));
+  check("beside it, Add their email where Merlin holds their record", /^\s*\+ Add their email$/m.test(people) && /data-add-email \{\.\.\.earnMark\(earnAmt\(earn, "email", ui\.me\), "Add their email"\)\} onClick=\{\(e\) => ui\.edit\(e\.currentTarget, fact\)\}/.test(people));
   check("the full record's rows and Each person: the button whether or not Clay is on", /const clayOn = !!clay && entity === "contact";/.test(src("app/post/company/sections/Facts.tsx")));
   check("the note sheets (and Home's Find their email step, which opens the target's record): No email on file always has the button for a target", !/if \(!status\?\.on\) return null;/.test(src("app/post/NoEmail.tsx").split("function NoEmailClay")[1] ?? "x"));
   const css = src("app/post/clay/clay.css");

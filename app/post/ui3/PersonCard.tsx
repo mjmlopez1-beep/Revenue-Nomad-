@@ -43,7 +43,7 @@ import { normalizeHq } from "@/lib/geo";
 import { verifiedWords } from "@/lib/confirmWords";
 import { useToast } from "../../ui/shared";
 import { useApp } from "../shell/pages";
-import { ContactUnlock, useLayer, useUi } from "../ui";
+import { ContactUnlock, Plus, useLayer, useUi } from "../ui";
 import { useKnown } from "../network/usePaths";
 import { addTargets, askSent, loadPipeline, markAsSent, pipelineAct, useAddingTargets, usePipeline } from "../pipelineStore";
 import { pipeAddedToast } from "./data";
@@ -467,13 +467,13 @@ export function PersonCard({ at, r, onClose }: { at: HTMLElement; r: PersonRef; 
           <p className="m-small">Merlin has no record of them at {card.co?.words} yet.</p>
           <button
             type="button"
-            className="m-give"
+            className="add"
             data-add-them
             {...earnMark((addIn && addThem.words(addIn))?.amt ?? earnAmt(card.addThem), (addIn && addThem.words(addIn))?.words ?? "Add them")}
             onClick={() => (onClose(), addThem.open(addIn!))}
           >
-            <Ic n="plus" />
-            {(addIn && addThem.words(addIn))?.words ?? "Add them"}
+            + {(addIn && addThem.words(addIn))?.words ?? "Add them"}
+            <Plus n={((addIn && addThem.words(addIn))?.amt ?? earnAmt(card.addThem))?.credits} />
           </button>
         </div>
       )}
@@ -715,7 +715,7 @@ export function ContactBlock({ s, card, p, i, first, onOpenName, compact = false
       ) : quick ? (
         <button
           type="button"
-          className="m-give cy-add"
+          className="add cy-add"
           data-clay-add="person"
           {...earnMark(quick.label.amt, quick.label.words)}
           disabled={busy}
@@ -729,7 +729,8 @@ export function ContactBlock({ s, card, p, i, first, onOpenName, compact = false
             if (ok) toast(addedWords(quick.credits, quick.later));
           }}
         >
-          {busy ? "Adding" : quick.label.words}
+          {busy ? "Adding" : `+ ${quick.label.words}`}
+          {!busy && <Plus n={quick.label.amt?.credits} />}
         </button>
       ) : null;
   } else if (s.k === "have" && s.src === "yours") {
@@ -799,9 +800,9 @@ export function ContactBlock({ s, card, p, i, first, onOpenName, compact = false
     if (s.clay === "never" && s.never === "no_hq" && co) parts.push(<CoAdd key="hq" label="Add the company's HQ" earn={coEarn("hq")} onEdit={coEdit("hq")} />);
     if (s.earn !== false && fact)
       parts.push(
-        <button key="add" type="button" className="m-give" {...earnMark(earnAmt(s.earn, s.field, ui.me), `Add ${first ? `${first}'s` : "their"} ${label.toLowerCase()}`)} onClick={(e) => ui.edit(e.currentTarget, fact)}>
-          <Ic n="plus" />
-          Add it
+        <button key="add" type="button" className="add" {...earnMark(earnAmt(s.earn, s.field, ui.me), `Add ${first ? `${first}'s` : "their"} ${label.toLowerCase()}`)} onClick={(e) => ui.edit(e.currentTarget, fact)}>
+          + Add it
+          <Plus n={earnAmt(s.earn, s.field, ui.me)?.credits} />
         </button>,
       );
     act = parts.length ? <>{parts}</> : null;
@@ -844,10 +845,9 @@ function ProveIt({ id, field, earns }: { id: string; field: "email" | "phone"; e
   const [busy, setBusy] = useState(false);
   if (!open)
     return (
-      <button type="button" className="m-give" data-prove={field} {...(earns ? earnMark(earnAmt("credit"), "Add it") : {})} onClick={() => setOpen(true)}>
-        <Ic n="plus" />
-        {/* The coin before it says "+1 credit" where a match earns (earnMark), so the words stay "Add it". */}
-        Add it
+      <button type="button" className="add" data-prove={field} {...(earns ? earnMark(earnAmt("credit"), "Add it") : {})} onClick={() => setOpen(true)}>
+        + Add it
+        <Plus n={earns ? earnAmt("credit")?.credits : 0} />
       </button>
     );
   return (
@@ -887,9 +887,9 @@ function ProveIt({ id, field, earns }: { id: string; field: "email" | "phone"; e
 /** "Add the company's website" or HQ, for a credit where it earns: the fact editor opens in place. */
 function CoAdd({ label, earn, onEdit }: { label: string; earn: ReturnType<typeof earnOf>; onEdit: (el: HTMLElement) => void }) {
   return (
-    <button type="button" className="m-give" {...earnMark(earnAmt(earn), label)} onClick={(e) => onEdit(e.currentTarget)}>
-      <Ic n="plus" />
-      {label}
+    <button type="button" className="add" {...earnMark(earnAmt(earn), label)} onClick={(e) => onEdit(e.currentTarget)}>
+      + {label}
+      <Plus n={earnAmt(earn)?.credits} />
     </button>
   );
 }
@@ -902,9 +902,8 @@ function ClayEnrich({ kind, id, first, never, onSite }: { kind: ClayKind; id: st
       <ClayButton f={f} kind={kind} id={id} field="email" who={first} never={never} label={ENRICH_EMAIL} />
       {f.line}
       {f.code === "no_site" && (
-        <button type="button" className="m-give" onClick={(e) => onSite(e.currentTarget)}>
-          <Ic n="plus" />
-          Add the company&apos;s website
+        <button type="button" className="add" onClick={(e) => onSite(e.currentTarget)}>
+          + Add the company&apos;s website
         </button>
       )}
     </span>
@@ -932,7 +931,7 @@ export function AddToMerlin({ fact, value, earn, first, field }: { fact: { entit
   return (
     <button
       type="button"
-      className="m-give"
+      className="add"
       data-add-to-merlin={field}
       {...earnMark(earnAmt(earn, field, ui.me), `Add ${first ? `${first}'s` : "their"} ${what} to Merlin`)}
       disabled={busy}
@@ -944,8 +943,8 @@ export function AddToMerlin({ fact, value, earn, first, field }: { fact: { entit
         setBusy(false);
       }}
     >
-      <Ic n="plus" />
-      Add it to Merlin
+      + Add it to Merlin
+      <Plus n={earnAmt(earn, field, ui.me)?.credits} />
     </button>
   );
 }
@@ -1008,9 +1007,9 @@ function ContactRow({ label, field, v, card, p, who }: { label: string; field: "
   else if (v.k === "after") body = <small>{v.what === "name" ? "Opens after their name" : "Opens with the company"}</small>;
   else if (v.k === "add")
     body = (
-      <button ref={addRef} type="button" className="m-give" {...earnMark(earnAmt(v.earn, field, ui.me), `Add ${who ? `${who}'s` : "their"} ${label.toLowerCase()}`)} onClick={() => fact && addRef.current && ui.edit(addRef.current, fact)}>
-        <Ic n="plus" />
-        Add it
+      <button ref={addRef} type="button" className="add" {...earnMark(earnAmt(v.earn, field, ui.me), `Add ${who ? `${who}'s` : "their"} ${label.toLowerCase()}`)} onClick={() => fact && addRef.current && ui.edit(addRef.current, fact)}>
+        + Add it
+        <Plus n={earnAmt(v.earn, field, ui.me)?.credits} />
       </button>
     );
   else body = <small>Not on file</small>;

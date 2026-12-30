@@ -22,7 +22,7 @@ import { draftNote, gmailLink, introTie, noteFacts, sawClause, type NoteFacts } 
 import { peerAct } from "@/lib/paths/ties";
 import { companyStory, peerTieOf } from "@/lib/outreachStory";
 import { useApp } from "../shell/pages";
-import { useUi } from "../ui";
+import { Plus, useUi } from "../ui";
 import { sameAct, useKnown } from "../network/usePaths";
 import { shown, type CoInfo } from "../model";
 import type { PersonRec } from "@/lib/tableTypes";
@@ -225,9 +225,9 @@ export function HolderReach({ i, s, compact = false, gmail = null }: { i: CoInfo
         <span className="gk-a">
           <ClayButton f={f} kind="s" id={s.id} field="email" who={firstName} never={clayNeverOf(cardCo(i))} label={ENRICH_EMAIL} />
           {canAdd && fact && (
-            <button type="button" className="m-give" data-add-email {...earnMark(earnAmt(earn, "email", ui.me), "Add their email")} onClick={(e) => ui.edit(e.currentTarget, fact)}>
-              <Ic n="plus" />
-              Add their email
+            <button type="button" className="add" data-add-email {...earnMark(earnAmt(earn, "email", ui.me), "Add their email")} onClick={(e) => ui.edit(e.currentTarget, fact)}>
+              + Add their email
+              <Plus n={earnAmt(earn, "email", ui.me)?.credits} />
             </button>
           )}
         </span>

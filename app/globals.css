@@ -1601,7 +1601,8 @@ html[data-skin="merlin"] .btn.btn-ghost:hover {
  * set from the amount the button pays, never from its words, which name only the action). A pending credit (data-later,
  * "once it's checked" in its tooltip and accessible name) is the same coin, hollow. The wash never
  * fills lime, so the screen's one primary stays the only lime button. Hover is a tone shift, a press a deeper one, the
- * keyboard gets a ring. The add-confirm sheet's +1 per row and the add form's +1 are the same coin, and the sheet's main
+ * keyboard gets a ring. On a company's page and a person's card, a button that ADDS is the dashed "+ Add +1" of a missing
+ * fact instead (.add above; owner, Dec 30, 2026: every Add for a credit looks the same). The add-confirm sheet's +1 per row and the add form's +1 are the same coin, and the sheet's main
  * button carries the total. */
 :root {
   --earn: var(--volt);

@@ -193,7 +193,14 @@ await walk("facts", async () => {
   const lead = await look("[data-who-leads]");
   const other = await look(".cop-facts button.add:not([data-who-leads])");
   check("Leads Sales has the same Add as its neighbours", JSON.stringify(lead) === JSON.stringify(other), [lead, other]);
-  await p.locator("[data-co-facts]").scrollIntoViewIfNeeded();
+  // Owner, Dec 30, 2026: every Add for a credit on the page is that button, whichever card it is on.
+  const css = (a: unknown[]) => JSON.stringify([a[0], a[1], a[2], a[3], a[4], a[5], a[6]]);
+  for (const [k, says] of [["person", "+ Add a person+1"], ["seat", "+ Add a seat+1"]]) {
+    const b = await look(`[data-co-add=${k}]`);
+    check(`People: ${says.replace("+1", " +1")} is the same button`, css(b) === css(other) && b[7] === says, [b, other]);
+  }
+  check("no pill beside an underlined Add is left on the page", (await p.locator(".m-give").evaluateAll((l: Element[]) => l.filter((e) => /\badd\b/i.test(e.textContent ?? "")).length)) === 0);
+  await p.locator("[data-co-add=person]").evaluate((e: Element) => e.closest("section")!.scrollIntoView({ block: "start" }));
   await shot(p, "facts-1440");
   await p.context().close();
   const q = await money(390);
@@ -310,6 +317,9 @@ await walk("row website", async () => {
   await q.context().close();
 });
 
+/** The sheet's title, as drawn. */
+const sizes: string[] = [];
+const titleOf = (p: any) => p.locator("h1, h2").filter({ hasText: /^Change company$/ }).first().evaluate((e: Element) => ((s) => `${s.fontSize} ${s.fontWeight} ${s.lineHeight}`)(getComputedStyle(e))) as Promise<string>;
 await walk("change client", async () => {
   const p = await money(1440);
   const before = await words(p, ".bi-k");
@@ -331,6 +341,7 @@ await walk("change client", async () => {
   await p.waitForTimeout(400);
   check("a new name is asked for Their website", /Their website/.test(await words(p, ".chg-co")));
   await p.locator(".chg-co .site-ask input").fill("kvqdigital.example");
+  sizes.push(await titleOf(p));
   await shot(p, "change-client-1440");
   await p.locator(".chg-co .row .go").click();
   await row(p, "KVQ Digital").waitFor();
@@ -364,6 +375,8 @@ await walk("change deal", async () => {
   await p.waitForTimeout(800);
   await p.keyboard.press("Enter");
   await p.waitForTimeout(400);
+  sizes.push(await titleOf(p));
+  check("the title of Change company is one size in Money and in Pipeline", sizes.length === 2 && sizes[0] === sizes[1], sizes);
   await shot(p, "change-deal-1440");
   await p.locator(".chg-co .row .go").click();
   await p.waitForFunction(() => /KVQ Digital/.test(document.querySelector(".pn-dh")?.textContent ?? ""));

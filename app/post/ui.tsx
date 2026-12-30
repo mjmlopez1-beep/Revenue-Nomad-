@@ -260,14 +260,17 @@ export function AddBtn({ label, what, earn, onAdd, ...mark }: { label: string; w
   return (
     <button type="button" className="add" {...mark} aria-label={`Add ${what}${earn ? `, earns ${plural(earn, "credit")}` : ""}`} onClick={(e) => (e.stopPropagation(), onAdd())}>
       + {label}
-      {earn > 0 && (
-        <span className="plus1" aria-hidden>
-          +{earn}
-        </span>
-      )}
+      <Plus n={earn} />
     </button>
   );
 }
+/** What an add button pays, beside its words. Nothing earned, nothing shown. */
+export const Plus = ({ n }: { n: number | null | undefined }) =>
+  n ? (
+    <span className="plus1" aria-hidden>
+      +{n}
+    </span>
+  ) : null;
 
 /** An add pill that opens the fact editor on itself. `onPick` runs first (e.g. to close the popover it sits in). */
 export function EditPill({ fact, label, onPick }: { fact: FactRef; label?: string; onPick?: () => void }) {
