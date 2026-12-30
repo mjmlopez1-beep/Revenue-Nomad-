@@ -30,6 +30,11 @@ const world = (s: any, seed: any, t0: number) => {
   name = seed.companies.find((c: any) => c.id === old.companyId).fields.name;
   s.pipeline[ID].entries[0] = { ...old, stage: "proposal", dates: { reach: iso(t0 - 20 * DAY), sent: iso(t0 - 10 * DAY), proposal: EVENING }, via: { reach: "you", sent: "you", proposal: "you" }, to: {}, due: localDay(t0 + 6 * DAY, LA), follow: 1, value: 9000, log: [{ at: EVENING, text: "Moved to Proposal" }], notes: [], createdAt: iso(t0 - 20 * DAY), updatedAt: EVENING };
   (s.zones ??= {})[ID] = LA;
+  // Made while on Pro, on Free now: two steps the plan can't run.
+  const N = (id: string, called: string, type: string, x: number) => ({ id, type, name: called, on: true, settings: {}, pos: { x, y: 80 } });
+  const E = (from: string, to: string) => ({ id: `${from}-${to}`, from, out: "main", to });
+  const v = { v: 1, at: iso(t0), nodes: [N("n1", "Start", "trig.manual", 0), N("n2", "Who decides", "find.dm", 260), N("n3", "Their email", "find.email", 520)], edges: [E("n1", "n2"), E("n2", "n3")] };
+  s.workflows = { [W.ID.FREE]: { flows: [], runs: [], reminders: [], drafts: [], keys: [], graphRuns: [], graphs: [{ id: "wfg_free", name: "Free hello", mode: "advanced", on: false, v: 1, createdAt: iso(t0), updatedAt: iso(t0), draft: null, history: [], live: v }] } };
   s.billing.members[ID] = { ...(s.billing.members[ID] ?? {}), proUntil: iso(t0 + 20 * DAY), paidSince: iso(t0 - DAY) };
 };
 const port = Number(process.env.COMEBACK_PORT ?? 4636);
@@ -91,6 +96,44 @@ let failed = 0;
       check(`${what}, then Back: the same deal is open`, await deal.isVisible(), [p.url(), (await p.locator("main").innerText()).slice(0, 200)]);
     });
 
+  console.log("\nMany at once, and Home's Late card");
+  const stages = () => JSON.stringify(r.state().pipeline[ID].entries.map((e: any) => [e.id, e.stage, e.due]));
+  await step("many at once", async () => {
+    await p.goto(`${r.BASE}/?p=home`, { waitUntil: "load" });
+    await p.goto(`${r.BASE}/?p=pipeline`, { waitUntil: "load" });
+    await p.getByRole("button", { name: /^Table/ }).or(p.getByRole("tab", { name: /^Table/ })).first().click();
+    const was = stages();
+    const boxes = p.getByRole("table").getByRole("checkbox");
+    await boxes.nth(1).check();
+    await boxes.nth(2).check();
+    await boxes.nth(3).check();
+    await p.getByLabel(/^Move/).locator("visible=true").last().selectOption("meeting");
+    await p.getByText(/^Moved \d to Meeting\./).first().waitFor();
+    check("several deals moved with one tap", stages() !== was);
+    await p.getByRole("button", { name: "Undo", exact: true }).last().click();
+    check("Undo brings every one back, to its day", await r.until(() => stages() === was), [was, stages()]);
+    await p.getByRole("button", { name: /^(Cards|Board)/ }).or(p.getByRole("tab", { name: /^(Cards|Board)/ })).first().click();
+  });
+  await step("Home's Late card", async () => {
+    await p.goto(`${r.BASE}/`, { waitUntil: "load" });
+    const was = stages();
+    const late = p.locator('[data-follow="late"]');
+    await late.first().waitFor();
+    const said = p.locator("[data-they-replied]");
+    for (let k = 0; k < (await late.count()) && !(await said.count()); k++) {
+      await late.nth(k).locator("[data-follow-go]").click();
+      await nap(900);
+      if (!(await said.count())) await p.keyboard.press("Escape"), await nap(400);
+    }
+    const rows = await late.count();
+    await said.first().click();
+    await r.until(() => stages() !== was);
+    check("They replied moves the deal", stages() !== was);
+    await p.getByRole("button", { name: "Undo", exact: true }).last().click();
+    check("Undo brings it back, to its day", await r.until(() => stages() === was), [was, stages()]);
+    check("...and its row on Home", await r.until(async () => (await late.count()) === rows), [rows, await late.count()]);
+  });
+
   console.log("\nNobody named");
   await step("nobody named", async () => {
     await openDeal();
@@ -136,6 +179,25 @@ let failed = 0;
     await p.getByRole("button", { name: /^Editor/ }).or(p.getByRole("tab", { name: /^Editor/ })).first().click();
     await simple.waitFor();
     check("Simple, Runs and back: Simple", (await simple.getAttribute("aria-pressed")) === "true");
+  });
+  console.log("\nWorkflows on Free");
+  await step("workflows on Free", async () => {
+    const F = W.TOK.FREE;
+    const q = await r.open(F, "/?p=alerts", { timezoneId: LA });
+    q.setDefaultTimeout(9000);
+    await q.getByText("Free hello", { exact: true }).first().click();
+    await q.getByRole("button", { name: "Advanced", exact: true }).first().click();
+    await q.locator(".wf-badges").first().waitFor({ state: "attached" });
+    const [cr, plan] = [await q.locator(".wf-pill.cr").allInnerTexts(), await q.locator(".wf-node .wf-pill.plan").allInnerTexts()];
+    check("no step Free can't run says a price, each says it is on Pro", !cr.length && plan.length === 2 && plan.every((x: string) => /Part of Pro/i.test(x)), [cr, plan]);
+    if (PICS) await q.screenshot({ path: path.join(PICS, "free-canvas-1440.png") });
+    await q.locator('[data-node="n3"]').click();
+    await q.getByRole("button", { name: /Add a step after/ }).click();
+    const sheet = q.getByRole("dialog").last();
+    await sheet.getByText("Find their email", { exact: true }).waitFor();
+    const said = (await sheet.innerText()) as string;
+    check("...nor in the list of steps", !/credit|price/i.test(said), said.match(/.{0,80}(credit|price).{0,40}/i)?.[0]);
+    if (PICS) await q.screenshot({ path: path.join(PICS, "free-steps-1440.png") });
   });
   check("no page errors", r.errors.length === 0, r.errors);
   failed += await r.end();

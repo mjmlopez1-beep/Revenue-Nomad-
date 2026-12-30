@@ -30,7 +30,7 @@ import { rowsFor, type CoInfo, type Row } from "../model";
 import { store } from "../hooks";
 import { useApp } from "../shell/pages";
 import { PageStrip } from "../shell/PageStrip";
-import { loadPipeline, pipelineAct, takeBack, usePipeline, type TapDone } from "../pipelineStore";
+import { loadPipeline, pipelineAct, takeBack, undoAll, usePipeline, type TapDone } from "../pipelineStore";
 import { usePlace } from "../../ui/place";
 import { usePlans } from "../network/useWays";
 import { Workbench } from "../workbench/Workbench";
@@ -736,15 +736,17 @@ function DealTable({
                 setBulkBusy(true);
                 let n = 0;
                 let err: string | null = null;
+                const taps: TapDone[] = [];
                 for (const d of sel) {
                   if (d.stage === s) continue;
                   const r = await pipelineAct({ type: "pipeline.move", id: d.id, stage: s, from: d.stage });
                   if (r.ok) n++;
                   else err = r.message;
+                  if (r.tap) taps.push(r.tap);
                 }
                 setBulkBusy(false);
                 setPicked(new Set());
-                toast(err ?? `Moved ${n === 1 ? "1 deal" : `${n} deals`} to ${STAGE_WORDS[s]}.`, !!err);
+                toast(err ?? `Moved ${n === 1 ? "1 deal" : `${n} deals`} to ${STAGE_WORDS[s]}.`, !!err, undoAll(toast, taps));
               }}
             >
               {STAGE_WORDS[s]}

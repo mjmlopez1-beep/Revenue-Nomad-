@@ -25,7 +25,7 @@ import { useApp } from "../shell/pages";
 import { CoLink } from "../CoLink";
 import { useToast } from "../../ui/shared";
 import { useUi } from "../ui";
-import { loadPipeline, pipelineAct, usePipeline } from "../pipelineStore";
+import { loadPipeline, pipelineAct, undoAll, usePipeline } from "../pipelineStore";
 import { openPlans } from "../Billing";
 import { openItem } from "../Activity";
 import { openContract } from "../contracts/open";
@@ -565,11 +565,13 @@ function FollowRow({ f, pipe }: { f: DayFollow; pipe: PipelineView | null }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState(false);
+  /** What a tap did to the deal, with its Undo: the row comes back with the deal. */
+  const said = (r: Awaited<ReturnType<typeof pipelineAct>>) => (toast(r.message, !r.ok, r.ok && r.tap ? undoAll(toast, [r.tap], () => void loadDay()) : undefined), r.ok);
   const later = async () => {
     if (busy || !f.entry) return;
     setNote(false);
     setBusy(true);
-    await tapDay({ t: "followed", key: f.key }, async () => ((r) => (toast(r.message, !r.ok), r.ok))(await pipelineAct({ type: "pipeline.snooze", id: f.entry! })));
+    await tapDay({ t: "followed", key: f.key }, async () => said(await pipelineAct({ type: "pipeline.snooze", id: f.entry! })));
     setBusy(false);
   };
   const rec = f.entry ? (pipe?.entries.find((e) => e.id === f.entry) ?? null) : null;
@@ -607,11 +609,7 @@ function FollowRow({ f, pipe }: { f: DayFollow; pipe: PipelineView | null }) {
       case "met": {
         if (busy) return;
         setBusy(true);
-        await tapDay({ t: "followed", key: f.key, to: "meeting" }, async () => {
-          const r = await pipelineAct({ type: "pipeline.move", id: f.entry!, stage: "meeting", from: "replied" });
-          toast(r.message, !r.ok);
-          return r.ok;
-        });
+        await tapDay({ t: "followed", key: f.key, to: "meeting" }, async () => said(await pipelineAct({ type: "pipeline.move", id: f.entry!, stage: "meeting", from: "replied" })));
         setBusy(false);
       }
     }
@@ -638,7 +636,7 @@ function FollowRow({ f, pipe }: { f: DayFollow; pipe: PipelineView | null }) {
           me={c.me}
           {...(f.kind === "event" && f.paper ? { paper: f.paper } : {})}
           onClose={() => setNote(false)}
-          onReplied={rec.ask ? () => (setNote(false), void tapDay({ t: "followed", key: f.key, to: "replied" }, async () => ((r) => (toast(r.message, !r.ok), r.ok))(await pipelineAct({ type: "pipeline.move", id: rec.id, stage: "replied", from: rec.stage })))) : undefined}
+          onReplied={rec.ask ? () => (setNote(false), void tapDay({ t: "followed", key: f.key, to: "replied" }, async () => said(await pipelineAct({ type: "pipeline.move", id: rec.id, stage: "replied", from: rec.stage })))) : undefined}
         />
       ) : null}
     </li>

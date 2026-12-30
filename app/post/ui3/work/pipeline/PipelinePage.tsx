@@ -34,7 +34,7 @@ import { useToast } from "../../../../ui/shared";
 import { useLayer, useUi } from "../../../ui";
 import { useApp } from "../../../shell/pages";
 import { unlockFreeWords } from "../../../display";
-import { loadPipeline, pipelineAct, takeBack, usePipeline, type TapDone } from "../../../pipelineStore";
+import { loadPipeline, pipelineAct, takeBack, undoAll, usePipeline, type TapDone } from "../../../pipelineStore";
 import { usePlace } from "../../../../ui/place";
 import { usePlans } from "../../../network/useWays";
 import { stepTitle } from "../../dealState";
@@ -192,17 +192,21 @@ function PipelineBoard() {
     const list = deals.filter((r) => sel.has(r.id) && r.stage !== to);
     setBusy(true);
     let done = 0;
+    let wrong = "";
+    const taps: TapDone[] = [];
     for (const r of list) {
       const res = await pipelineAct({ type: "pipeline.move", id: r.id, stage: to, from: r.stage });
       if (!res.ok) {
-        toast(res.message, true);
+        wrong = res.message;
         break;
       }
       done++;
+      if (res.tap) taps.push(res.tap);
     }
     setBusy(false);
     setSel(new Set());
-    if (done) toast(`Moved ${done} to ${STAGE_WORDS[to]}.`);
+    if (wrong) toast(wrong, true, undoAll(toast, taps));
+    else if (done) toast(`Moved ${done} to ${STAGE_WORDS[to]}.`, false, undoAll(toast, taps));
   };
   const moveItems = (r: PipelineRec): MenuItem[] => [
     { t: "Open the deal", icon: "eye", go: () => setPanel({ kind: "deal", id: r.id }) },

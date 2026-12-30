@@ -22,7 +22,7 @@ import type { PipelineRec, PipelineView } from "@/lib/pipeline";
 import { nextOf } from "../pipeline/model";
 import { setDealFocus, setPipelineFilter } from "./dealFocus";
 import { useToast } from "../../ui/shared";
-import { pipelineAct } from "../pipelineStore";
+import { pipelineAct, undoAll } from "../pipelineStore";
 import { openPlans } from "../Billing";
 import { freeToday } from "../display";
 import { Num } from "../../ui/Num";
@@ -137,7 +137,7 @@ export function LateMoves({ late, total = late.length, today, pipe }: { late: re
     setBusy(key);
     const r = await pipelineAct(a);
     setBusy(null);
-    toast(r.message, !r.ok, r.ok && undo ? { action: { label: "Undo", onClick: () => void pipelineAct({ type: "pipeline.hideLate", ids: undo, undo: true }) } } : undefined);
+    toast(r.message, !r.ok, r.ok && undo ? { action: { label: "Undo", onClick: () => void pipelineAct({ type: "pipeline.hideLate", ids: undo, undo: true }) } } : r.ok && r.tap ? undoAll(toast, [r.tap]) : undefined);
   };
   // A row opens that deal's follow-up: the drafted note when one is due, else the deal on Pipeline.
   const followUp = (r: PipelineRec) => (pipe?.due.some((x) => x.id === r.id) ? setOpen(r.id) : (setDealFocus(r.id), c.openPage("pipeline")));

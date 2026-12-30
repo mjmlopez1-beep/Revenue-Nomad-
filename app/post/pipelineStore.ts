@@ -175,6 +175,24 @@ const undoTap = (toast: Toast, tap: TapDone, undone?: () => void) =>
     if (u.ok) undone?.();
     toast(u.message || (u.ok ? "Undone." : "That didn't go through. Try again."), !u.ok, u.ok || !OFFLINE.test(u.message) ? undefined : { ms: UNDO_MS, ...undoOf(toast, tap, undone) });
   });
+/** Undo of one tap of the member, or of many deals they moved with one: the last one first. What moved on since stays, and is said. */
+export function undoAll(toast: Toast, taps: TapDone[], undone?: () => void): { ms?: number; action?: { label: string; onClick: () => void } } {
+  if (!taps.length) return {};
+  if (taps.length === 1) return { ms: UNDO_MS, ...undoOf(toast, taps[0], undone) };
+  const back = async (left: TapDone[], went: number) => {
+    let wrong = "";
+    while (left.length) {
+      const u = await pipelineAct(takeBack(left[left.length - 1]));
+      if (!u.ok) wrong = u.message;
+      if (!u.ok && OFFLINE.test(u.message)) return toast(u.message, true, { ms: UNDO_MS, action: { label: "Undo", onClick: () => void back(left, went) } });
+      left = left.slice(0, -1);
+      if (u.ok) went++;
+    }
+    if (went) undone?.();
+    toast(wrong || `Moved ${went} deals back.`, !!wrong);
+  };
+  return { ms: UNDO_MS, action: { label: "Undo", onClick: () => void back(taps, 0) } };
+}
 /** A save with no answer after this long is said to have failed. Sent again it is the same note, call or price: the form's own id goes with it. */
 const PATIENCE_MS = 20_000;
 const orLate = <T extends { error?: string }>(answer: Promise<T>): Promise<T | { error: string }> =>
