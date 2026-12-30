@@ -8,7 +8,7 @@ import { Fragment } from "react";
 import { POD_BEFORE, POD_SEES } from "@/lib/pods/core";
 import { GRANOLA } from "@/lib/externalSteps";
 import { visitorsInPolicy, visitorsServices } from "@/lib/policy/visitors";
-import { ASSISTANT, FIRECRAWL_PEOPLE, PAGES_114, PAGES_GET, PEOPLE, PULSE_MAIL, brandLine, caseLink, evidenceMore, fathomGets, granolaGets, lookMore, said, comingRows, factsRead, POD_DOES, chatgptLess, MONEY_NOTES, MONEY_WHEN, CASES_WHEN, CASE_PAGE_WHEN, CLIENTS_ADDED, DRIVE, DRIVE_ALSO, DRIVE_WHEN, EVIDENCE, FIND_KEEPS, MONEY_SETUP } from "@/lib/policy/uses";
+import { ASSISTANT, FIRECRAWL_PEOPLE, PAGES_114, PAGES_GET, PASTED_116, PEOPLE, PULSE_MAIL, brandLine, caseLink, evidenceMore, fathomGets, granolaGets, lookMore, said, comingRows, factsRead, POD_DOES, chatgptLess, MONEY_NOTES, MONEY_WHEN, CASES_WHEN, CASE_PAGE_WHEN, CLIENTS_ADDED, DRIVE, DRIVE_ALSO, DRIVE_WHEN, EVIDENCE, FIND_KEEPS, MONEY_SETUP } from "@/lib/policy/uses";
 import { SELLS2_SAYS } from "@/lib/sells2/start";
 import { Brand } from "../ui/shared";
 import { DISCLOSURE_LONG, disclosureText, signedDisclosureText } from "@/lib/close/types";
@@ -109,7 +109,14 @@ const RN_SERVICE: Service = {
   why: "To find the member's own Revenue Nomad profile, so they can add it to Merlin.",
   when: "During set-up and on later visits, before the member taps anything, at most about once a week unless they ask sooner. For a member who joined before version 1.9 of the Privacy Policy: only when they tap Find my profile.",
 };
-const servicesFor = (send: boolean, rn: boolean) => [...googleSend(send), ...(rn ? [RN_SERVICE] : [])];
+/** Since Privacy 1.16 (lib/policy/uses.ts PASTED_116), said before RN_PROFILE_LINK is on. */
+const RN_PAGE: Service = {
+  who: "revenuenomad.com, your profile page",
+  gets: PASTED_116.join(" "),
+  why: "To list your past clients in set-up, for you to check.",
+  when: "Only when you paste the link in set-up.",
+};
+const servicesFor = (send: boolean, rn: boolean) => [...googleSend(send), ...(rn ? [RN_SERVICE] : []), RN_PAGE];
 /** Fathom only while members can connect it (RN_FATHOM). */
 const listed = () => {
   const S = said();

@@ -115,17 +115,15 @@ export const othersOne = (name: string, fn: string | null): string => `${name} l
 export const newFunctionWords = (from: string): string => `Your new function counts here from ${shortDay(from)}.`;
 /** A website that is a company's on file, when they add it, and at its place when the company came on file later: the member's client or target is refused, any other is asked about. */
 export const companySiteWords = (company: string, tie: string | null): string => (tie ? `${company} is ${tie}. Add your own website.` : `Is ${company} your own firm?`);
-/** Why a website can't be a member's own, by what they typed (store.ts notTheirs). `profile`: theirs is on Merlin already. */
+/** Why a website can't be a member's own, by what they typed (store.ts notTheirs). */
 export type NotTheirs = { why: "typed" } | { why: "rn" | "merlin" | "builder" | "shared" | "mail"; host: string };
-export const notTheirsWords = (x: NotTheirs, profile = false): string =>
+export const notTheirsWords = (x: NotTheirs): string =>
   x.why === "typed" ? "Your website needs its whole address, like yourname.com."
-  : x.why === "rn" ? `${x.host} is Revenue Nomad's website. ${profile ? "Your profile there is on Merlin already." : "Add your profile there instead."}`
+  : x.why === "rn" ? `${x.host} is Revenue Nomad's website. Type your own website's address.`
   : x.why === "merlin" ? `${x.host} is Merlin's website. Type a website of your own.`
   : x.why === "builder" ? `${x.host} belongs to a website builder. Type your own website's address.`
   : x.why === "mail" ? `${x.host} is an email provider. Type your own website's address.`
   : `${x.host} is shared by many people. Type a website of your own.`;
-/** By that sentence, for a member whose profile is not on Merlin yet. */
-export const RN_INSTEAD = "Add my profile";
 export const OWN_FIRM = { yes: "Yes, it's mine", no: "Use another website" } as const;
 /** By the button that adds one, as the Terms say it (app/terms/Terms.tsx). */
 export const YOURS_ONLY = "Add only a website that is yours.";
