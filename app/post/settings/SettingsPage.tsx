@@ -25,7 +25,7 @@ import { NAMES_SWITCH, STEPS_SWITCH, YES_SETTING, seenBy } from "@/lib/policy/wo
 import { YES_WORDS } from "@/lib/policy/yeses";
 import { InvestorsCard } from "../InvestorsCard";
 import { trialEnd } from "@/lib/trialEnd";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import type { Icp, IcpKey, IdealView } from "@/lib/tableTypes";
 import { ICP_KEYS, ICP_WORDS, icpList, sourceWords, valueBy } from "@/lib/idealClient";
 import type { IntegrationsView } from "@/lib/notify/types";
@@ -66,7 +66,9 @@ import { onSettingsAt, settingsAt, takeSettingsAt, takeSlackNotice, atOf, type C
 import { RADAR_FREQ, SET_LIST, secLead, chipCall, connRows, listsLine, notifRows, sampleNote, secName, type SecKey, type NotifCall } from "./model";
 import { Connections, googleNoticeWords, type ConnData } from "./Connections";
 import { useClay } from "../clayClient";
-import { closePref, send } from "./calls";
+import { send } from "./calls";
+import { alertsLane, closeLane, integLane, tapClosePref, tapFixed, tapSlackKind, useAlerts } from "../instantStores";
+import { useElsewhere, useOver, type Told, type Saved } from "../../ui/instant";
 import "../hunt.css";
 import "./settings.css";
 import { PicturePicker } from "./PicturePicker";
@@ -74,7 +76,7 @@ import { Avatar } from "../../ui/Avatar";
 import { withCommas } from "@/lib/withCommas";
 import { SIGHT_SETTING } from "@/lib/paths/types";
 import { Shelf } from "../keepsakes/Shelf";
-import { AskShowName, DIR_SHOWS_NAME } from "../PartnersSwitch";
+import { AskShowName, DIR_SHOWS_NAME, showInDirectory } from "../PartnersSwitch";
 import { RnLinkCard } from "../rnlink/RnLink";
 
 type Flash = { t: string; err?: boolean } | null;
@@ -202,17 +204,19 @@ export function SettingsPage() {
   const lixS = useExport();
   const lixView = lixS.view;
   const gr = useGranola();
-  const [integ, setInteg] = useState<IntegrationsView | null>(null);
+  const [integHeld, setInteg] = useState<IntegrationsView | null>(null);
+  const integ = useOver(integLane, integHeld);
   const [apps, setApps] = useState<ConnData["apps"]>(null);
   // Whether the integrations read came back at all (a failed read still lets Connections count what did load).
   const [integDone, setIntegDone] = useState(false);
-  const loadInteg = () => void send<{ view: IntegrationsView }>("/api/integrations").then((r) => (r.ok && r.data && setInteg(r.data.view), setIntegDone(true)));
+  const loadInteg = () => void integLane.read(() => send<{ view: IntegrationsView }>("/api/integrations")).then((r) => (r.ok && r.data && setInteg(r.data.view), setIntegDone(true)));
   // Agent access's list of connected apps. A failed read while a card waits keeps what was there.
   const loadApps = () => send<{ apps?: NonNullable<ConnData["apps"]> }>("/api/oauth/apps").then((r) => setApps((was) => (r.ok ? r.data?.apps ?? [] : was ?? [])));
   useEffect(() => {
     loadInteg();
     void loadApps();
   }, []);
+  useElsewhere(integLane, loadInteg);
   const canClose = me.plan?.canClose ?? true;
   const [sigSt, setSig] = useMySignature();
   const g = net.view?.google ?? null;
@@ -466,7 +470,7 @@ function SwitchRow({ t, d, note, on, busy, onFlip, id }: { t: string; d: string;
         <span className="st-sw-track" aria-hidden>
           <span />
         </span>
-        <span className="st-sw-w">{on ? "On" : "Off"}</span>
+        <span className="st-sw-w">{busy ? "Turning off" : on ? "On" : "Off"}</span>
       </button>
     </div>
   );
@@ -736,7 +740,6 @@ const idealOf = (me: { function: string | null; icp?: Icp | null; ideal?: IdealV
 function IdealSources() {
   const c = useApp();
   const ideal = c.me.ideal;
-  const [busy, setBusy] = useState<string | null>(null);
   if (!ideal) return null;
   const lower = (v: string) => v.trim().toLowerCase();
   const rows = ICP_KEYS.map((k) => {
@@ -749,9 +752,7 @@ function IdealSources() {
   const dropped = ICP_KEYS.flatMap((k) => (ideal.dropped[k] ?? []).map((v) => ({ k, v })));
   const hasLearned = ICP_KEYS.some((k) => (ideal.learned[k] ?? []).length);
   const drop = async (k: IcpKey, v: string, on: boolean) => {
-    setBusy(`${k}:${v}`);
     await c.act({ type: "idealDrop", key: k, value: v, on });
-    setBusy(null);
   };
   if (!rows.length && !dropped.length) return <IcpSuggestCard />;
   return (
@@ -773,7 +774,7 @@ function IdealSources() {
                     <small>{sourceWords(x.stated, x.from, valueBy(ideal.guessed, r.k, x.v))}</small>
                   </span>
                   {!x.stated && (
-                    <button type="button" className="st-src-x" disabled={busy === `${r.k}:${x.v}`} aria-label={`Remove ${x.v}, learned from your clients`} title="Remove it, even if a new client matches" onClick={() => void drop(r.k, x.v, true)}>
+                    <button type="button" className="st-src-x" aria-label={`Remove ${x.v}, learned from your clients`} title="Remove it, even if a new client matches" onClick={() => void drop(r.k, x.v, true)}>
                       <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true">
                         <path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
                       </svg>
@@ -792,7 +793,7 @@ function IdealSources() {
             <span key={`${d.k}:${d.v}`}>
               {n ? ", " : ""}
               {d.v}{" "}
-              <button type="button" className="st-src-back" disabled={busy === `${d.k}:${d.v}`} onClick={() => void drop(d.k, d.v, false)}>
+              <button type="button" className="st-src-back" onClick={() => void drop(d.k, d.v, false)}>
                 Put back
               </button>
             </span>
@@ -1017,46 +1018,50 @@ function VoiceSec({ draft, setDraft, say }: { draft?: VoiceDraft; setDraft: (d: 
 
 /* ---------- Notifications ---------- */
 
-function NotifSec({ integ, setInteg, say, onSlack }: { integ: IntegrationsView | null; setInteg: (v: IntegrationsView) => void; say: (t: string, err?: boolean) => void; onSlack: () => void }) {
+function NotifSec({ integ, setInteg, say, onSlack }: { integ: IntegrationsView | null; setInteg: Dispatch<SetStateAction<IntegrationsView | null>>; say: (t: string, err?: boolean) => void; onSlack: () => void }) {
   const c = useApp();
   const me = c.me;
-  const [close, setClose] = useState<CloseInboxView | null>(null);
-  const [av, setAv] = useState<AlertsView | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
+  const [closeHeld, setClose] = useState<CloseInboxView | null>(null);
+  const [avHeld, setAv] = useState<AlertsView | null>(null);
+  const close = useOver(closeLane, closeHeld);
+  const av = useAlerts(avHeld);
   const since = c.table.since;
-  const loadAv = () => void send<AlertsView>(`/api/table?alerts=1${since ? `&since=${encodeURIComponent(since)}` : ""}`).then((r) => r.ok && r.data && setAv(r.data));
+  const loadAv = () => void alertsLane.read(() => send<AlertsView>(`/api/table?alerts=1${since ? `&since=${encodeURIComponent(since)}` : ""}`)).then((r) => r.ok && r.data && setAv(r.data));
+  const loadClose = () => void closeLane.read(() => send<CloseInboxView>("/api/activity")).then((r) => r.ok && r.data && setClose(r.data));
+  useElsewhere(alertsLane, loadAv);
+  useElsewhere(closeLane, loadClose);
   useEffect(() => {
-    void send<CloseInboxView>("/api/activity").then((r) => r.ok && r.data && setClose(r.data));
+    loadClose();
     loadAv();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const groups = alertGroups({ me, email: !!c.view.email, digest: !!c.view.scan?.digest, integ, close, alerts: av, starters: [], nowMs: Date.now() });
   const rows = notifRows(groups);
   const slackOn = !!(integ?.slack || integ?.webhook);
-  const run = async (key: string, call: NotifCall) => {
-    setBusy(key);
-    try {
-      if (call.via === "act" || call.via === "act-fixed") {
-        const r = await c.act(call.action, { quiet: true });
-        if (call.via === "act-fixed") loadAv();
-        if (!r.ok) return;
-      } else if (call.via === "integrations") {
-        const r = await send<{ view: IntegrationsView }>("/api/integrations", call.body);
-        if (!r.ok) return say(r.error, true);
-        if (r.data?.view) setInteg(r.data.view);
-      } else {
-        const r = await closePref(call.kind, call.channel, call.on);
-        if (!r.ok) return say(r.error, true);
-        setClose((x) => (x && r.data ? { ...x, prefs: r.data } : x));
+  // The box shows the tap at once and saves behind it (app/ui/instant.ts). Refused, it goes back and says why.
+  const save = (call: NotifCall): Promise<Told<Saved>> => {
+    switch (call.via) {
+      case "act":
+        return c.act(call.action, { quiet: true, silentError: true });
+      case "act-fixed": {
+        const { key, on, email, slack, bell } = call.action;
+        return tapFixed(c.act, key, JSON.parse(JSON.stringify({ on, email, slack, bell })), setAv);
       }
-      say("Saved.");
-    } finally {
-      setBusy(null);
+      case "integrations": {
+        const kind = (["roles", "message", "seat"] as const).find((k) => call.body[k] !== undefined)!;
+        return tapSlackKind(kind, call.body[kind]!, setInteg);
+      }
+      case "close":
+        return tapClosePref(call.kind, call.channel, call.on, setClose);
     }
+  };
+  const run = async (call: NotifCall) => {
+    const r = await save(call);
+    if (!r.overtaken) say(r.ok ? "Saved." : r.message, !r.ok);
   };
   const flip = (r: Row, k: ChanKey, on: boolean) => {
     const call = chipCall(r, k, on);
-    if (call) void run(`${r.id}:${k}`, call);
+    if (call) void run(call);
   };
   const radarEmail = me.radarEmail ?? "daily";
   const counts = (["email", "slack", "bell"] as ChanKey[]).map((k) => rows.filter((r) => r.chips.some((x) => x.key === k && x.on)).length);
@@ -1068,7 +1073,7 @@ function NotifSec({ integ, setInteg, say, onSlack }: { integ: IntegrationsView |
           hint={me.cadence ? CAP_WORDS.replace(/\.$/, "") : "Never on a day with nothing new"}
           options={RADAR_FREQ.map((f) => [f.key, f.label] as const)}
           on={(v) => radarEmail === v}
-          pick={(v) => void run("freq", { via: "act", action: { type: "settings", radarEmail: v } })}
+          pick={(v) => void run({ via: "act", action: { type: "settings", radarEmail: v } })}
         />
         <div className="st-grid-wrap">
           <div className="st-grid" role="table" aria-label="What Merlin sends you">
@@ -1096,8 +1101,11 @@ function NotifSec({ integ, setInteg, say, onSlack }: { integ: IntegrationsView |
                 </span>
                 {r.chips.map((ch) => (
                   <span key={ch.key} role="cell" className="st-grid-c">
-                    {ch.state === "ok" && r.canSwitch ? (
-                      <button type="button" role="checkbox" aria-checked={ch.on} aria-label={`${r.name}, ${ch.label}`} className={`st-box${ch.on ? " on" : ""}`} disabled={busy === `${r.id}:${ch.key}`} onClick={() => flip(r, ch.key, !ch.on)}>
+                    {ch.state === "ok" && r.canSwitch && !av && (r.kind === "follows" || r.kind === "known" || r.kind === "looking") ? (
+                      // Not read yet: an empty box, never a guess that changes by itself a moment later.
+                      <button type="button" className="st-box" aria-busy="true" aria-label={`${r.name}, ${ch.label}`} disabled />
+                    ) : ch.state === "ok" && r.canSwitch ? (
+                      <button type="button" role="checkbox" aria-checked={ch.on} aria-label={`${r.name}, ${ch.label}`} className={`st-box${ch.on ? " on" : ""}`} onClick={() => flip(r, ch.key, !ch.on)}>
                         {ch.on && <IconCheck size={13} />}
                       </button>
                     ) : ch.state === "fixed" && ch.on ? (
@@ -1177,7 +1185,6 @@ function NotifSec({ integ, setInteg, say, onSlack }: { integ: IntegrationsView |
  */
 function SentWithRow({ canClose, say }: { canClose: boolean; say: (t: string, err?: boolean) => void }) {
   const c = useApp();
-  const [busy, setBusy] = useState(false);
   const on = c.me.sentWith !== false;
   if (!canClose)
     return (
@@ -1195,12 +1202,9 @@ function SentWithRow({ canClose, say }: { canClose: boolean; say: (t: string, er
         t="Show Sent with Merlin"
         d="A small line at the foot of the proposals, contracts and signed copies you send clients, with a link to Merlin. Nothing about you or your client goes with it."
         on={on}
-        busy={busy}
         onFlip={async () => {
-          setBusy(true);
           const r = await c.act({ type: "settings", sentWith: !on }, { quiet: true, silentError: true });
-          setBusy(false);
-          say(r.message || (r.ok ? "Saved." : "That didn't go through. Try again."), !r.ok);
+          if (!r.overtaken) say(r.message || (r.ok ? "Saved." : "That didn't go through. Try again."), !r.ok);
         }}
       />
     </div>
@@ -1251,22 +1255,20 @@ function PrivSec({ say }: { say: (t: string, err?: boolean) => void }) {
   const c = useApp();
   const me = c.me;
   const [busy, setBusy] = useState<string | null>(null);
+  // Every switch shows the tap at once. Only what can't be undone waits, and says so while it does (`busy`).
   const flip = async (k: string, a: Parameters<typeof c.act>[0]) => {
     setBusy(k);
     const r = await c.act(a, { quiet: true, silentError: true });
     setBusy(null);
-    say(r.message || (r.ok ? "Saved." : "That didn't go through. Try again."), !r.ok);
+    if (!r.overtaken) say(r.message || (r.ok ? "Saved." : "That didn't go through. Try again."), !r.ok);
   };
   const dir = me.fractionals === true && !me.nameHidden;
   // The directory shows a member by name. With the name hidden, the switch asks first.
   const [askName, setAskName] = useState(false);
   const showName = async () => {
-    setBusy("dir");
-    let r = await c.act({ type: "settings", nameHidden: false, tapped: true }, { quiet: true, silentError: true });
+    const r = await showInDirectory(c.act, me, { quiet: true, silentError: true });
     if (r.ok) setAskName(false);
-    if (r.ok && me.fractionals !== true) r = await c.act({ type: "settings", fractionals: true }, { quiet: true, silentError: true });
-    setBusy(null);
-    say(r.message || (r.ok ? "Saved." : "That didn't go through. Try again."), !r.ok);
+    if (!r.overtaken) say(r.message || (r.ok ? "Saved." : "That didn't go through. Try again."), !r.ok);
   };
   // Coming soon (lib/soon.ts): no row that leads to a page that isn't live, and the client is sent a contract, not a proposal.
   const evidenceSoon = !!me.soon?.keys.includes("evidence");
@@ -1282,7 +1284,7 @@ function PrivSec({ say }: { say: (t: string, err?: boolean) => void }) {
             d={STEPS_SWITCH.what}
             note={!me.steps.on ? STEPS_SWITCH.off : me.steps.now ? undefined : me.steps.from ? STEPS_SWITCH.from(startWords(me.steps.from)) : undefined}
             on={me.steps.on}
-            busy={busy === "steps"}
+            busy={me.steps.on && busy === "steps"}
             onFlip={() => void flip("steps", { type: "settings", steps: !me.steps!.on })}
           />
         ) : null}
@@ -1291,23 +1293,20 @@ function PrivSec({ say }: { say: (t: string, err?: boolean) => void }) {
           d="Members see your full name, title, seats and the clients you serve, free. Never your email."
           note={me.nameHidden ? DIR_SHOWS_NAME : me.fractionals == null ? `Not chosen yet. ${NOT_CHOSEN_SEE}` : undefined}
           on={dir}
-          busy={busy === "dir"}
           onFlip={() => (me.nameHidden ? setAskName(true) : void flip("dir", { type: "settings", fractionals: !dir }))}
         />
-        {askName && me.nameHidden ? <AskShowName busy={busy === "dir"} onShow={() => void showName()} onKeep={() => setAskName(false)} /> : null}
+        {askName && me.nameHidden ? <AskShowName onShow={() => void showName()} onKeep={() => setAskName(false)} /> : null}
         <SwitchRow
           t="Hide my name on my seats"
           d={`Your seats read "${NAME_HIDDEN}" to everyone else, your agent included. The seats and roles still count.`}
           note={me.nameHidden ? "You are out of the directory while this is on." : undefined}
           on={!!me.nameHidden}
-          busy={busy === "hide"}
           onFlip={() => void flip("hide", { type: "settings", nameHidden: !me.nameHidden, tapped: true })}
         />
         <SwitchRow
           t="Open to leads"
           d="A fellow fractional can refer you a company."
           on={me.leads !== false}
-          busy={busy === "leads"}
           onFlip={() => void flip("leads", { type: "settings", leads: me.leads === false })}
         />
         {/* The one switch for names in pods: the same one Pod settings has (lib/policy/agree.ts setNames). */}
@@ -1318,7 +1317,6 @@ function PrivSec({ say }: { say: (t: string, err?: boolean) => void }) {
             d={me.pods.names ? NAMES_SWITCH.on : NAMES_SWITCH.off}
             note={me.pods.names ? undefined : NAMES_SWITCH.turnOn}
             on={me.pods.names}
-            busy={busy === "podNames"}
             onFlip={() => void flip("podNames", { type: "settings", podNames: !me.pods!.names })}
           />
         ) : null}
@@ -1328,7 +1326,6 @@ function PrivSec({ say }: { say: (t: string, err?: boolean) => void }) {
           d="Only fractionals you're connected with on Merlin. They see a company and that you can help there, never the person."
           note={me.sightShare ? undefined : "Off until you turn it on."}
           on={!!me.sightShare}
-          busy={busy === "sight"}
           onFlip={() => void flip("sight", { type: "settings", sightShare: !me.sightShare })}
         />
         <div className="st-act" data-yeses={(me.yeses ?? []).length}>

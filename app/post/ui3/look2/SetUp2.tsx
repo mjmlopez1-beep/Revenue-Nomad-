@@ -12,10 +12,10 @@ import { useToast } from "../../../ui/shared";
 import type { LookingView } from "@/lib/visitors/read";
 import { ADD_WORDS, OWN_FIRM, companySiteWords, noProfileWords } from "@/lib/visitors/words";
 import { openEvidence } from "../../evidence/open";
-import { openSettings } from "../../settings/at";
+import { tapPlace } from "../../instantStores";
 import { useApp } from "../../shell/pages";
 import { Ic } from "../icons";
-import { ALERT_ROW, AskFunction, OwnFirm, SiteForm, ask, useAddProfile, type Refused } from "../Looking";
+import { AlertsRow, AskFunction, OwnFirm, SiteForm, ask, useAddProfile, type Refused } from "../Looking";
 import { SiteSteps } from "./SiteSteps";
 
 export function SetUp2({ view, set, none }: { view: LookingView; set: (v: LookingView) => void; /** Nobody has looked yet: this is the page. */ none: boolean }) {
@@ -94,8 +94,9 @@ export function SetUp2({ view, set, none }: { view: LookingView; set: (v: Lookin
   /** A website looks for nobody until its line was heard from: until then nothing says it is on. */
   const on = view.places.some((p) => p.linked && p.on && (p.kind === "profile" ? heard : p.connected));
   const settled = view.places.some((p) => p.status === "working" && p.settled);
+  const flip = (id: string, to: boolean) => void tapPlace(id, to, set).then((r) => !r.ok && !r.overtaken && toast(r.message, true));
   const title = !none ? "Where Merlin looks" : settled ? "No company Merlin could name yet." : on ? "Merlin will tell you when a company looks." : waits ? "Merlin starts once the line is on your website." : heard || !view.sites ? "See which companies look at you." : "See which companies look at your website.";
-  const sw = (p: LookingView["places"][number], label: string) => <button type="button" role="switch" aria-checked={p.on} aria-label={label} className="lk-sw" disabled={busy} onClick={() => void send({ op: "place", id: p.id, on: !p.on })} />;
+  const sw = (p: LookingView["places"][number], label: string) => <button type="button" role="switch" aria-checked={p.on} aria-label={label} className="lk-sw" onClick={() => flip(p.id, !p.on)} />;
   return (
     <div className="lk-set l2-set" ref={box}>
       <article className="lk-detail">
@@ -210,11 +211,7 @@ export function SetUp2({ view, set, none }: { view: LookingView; set: (v: Lookin
       {view.fn ? null : <AskFunction />}
       {on ? (
         <article className="lk-detail lk-row">
-          <Ic n="bell" />
-          <b>Hear when a company looks.</b>
-          <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => openSettings(c.openPage, "notif", null, ALERT_ROW)}>
-            Choose alerts
-          </button>
+          <AlertsRow />
         </article>
       ) : null}
     </div>

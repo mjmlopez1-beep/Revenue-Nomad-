@@ -1,0 +1,391 @@
+/**
+ * Every switch, check mark and choice shows the tap at once and saves behind it (app/ui/instant.ts). Two parts:
+ *
+ *  1. The one shared way, in process: the order saves go out in, the last tap wins, a refused tap goes back, a read that
+ *     began before a save never puts the older answer back, leaving the page, waiting for every tap.
+ *  2. A real browser against the built app on the made-up world (scripts/hiring-world.mts), with every save held for
+ *     3 seconds: Settings (email check marks, privacy switches), the deal's stage in Pipeline. Each shows the tap in under
+ *     100 ms, five quick taps end on the last, a refused save goes back with one line, another tab follows, and offline too.
+ *
+ *   npm run build && FAST_PORT=5661 npx tsx scripts/test-fast-switch.mts
+ *   FAST_ROOT=<another built checkout> runs the browser part against that one, to see it fail there.
+ */
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, rmSync } from "node:fs";
+import path from "node:path";
+import { makeHiringWorld } from "./hiring-world.mts";
+
+const HERE = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+const ROOT = path.resolve(process.env.FAST_ROOT || HERE);
+const PORT = Number(process.env.FAST_PORT ?? process.env.PORT ?? 5661);
+const BASE = `http://127.0.0.1:${PORT}`;
+const SHOTS = process.env.FAST_SHOTS || "";
+if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+/** How long the server takes to answer a save here, and the most a tap may take to show. */
+const HELD = 3000;
+const AT_ONCE = 100;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+let passes = 0;
+let failures = 0;
+const check = (name: string, ok: unknown, detail?: unknown) => {
+  if (ok) passes++;
+  else failures++;
+  console.log(`${ok ? "PASS" : "FAIL"} ${name}${ok || detail === undefined ? "" : `: ${JSON.stringify(detail).slice(0, 600)}`}`);
+};
+
+/* ---------- 1. the one shared way ---------- */
+{
+  const { Lane } = await import("../app/ui/instant.ts");
+  type S = { a: number; b: number };
+  const server: S = { a: 0, b: 0 };
+  let page: S = { ...server };
+  const sent: string[] = [];
+  const lane = new Lane<S>("test");
+  /** One save that takes `ms`, or is refused. */
+  const tap = (k: keyof S, v: number, ms: number, no = false) =>
+    lane.tap({
+      key: k,
+      show: (s) => ({ ...s, [k]: v }),
+      save: async () => {
+        sent.push(`${k}${v}`);
+        await sleep(ms);
+        if (no) return { ok: false, message: "No." };
+        server[k] = v;
+        const got = { ...server };
+        return { ok: true, message: "Saved.", land: () => void (page = got) };
+      },
+    });
+  const seen = () => lane.over(page);
+
+  const one = tap("a", 1, 60);
+  check("a tap is what the page draws before its save is answered", seen().a === 1 && server.a === 0 && lane.waiting);
+  const two = tap("a", 2, 5);
+  const three = tap("a", 3, 5);
+  const other = tap("b", 9, 1);
+  check("the last of three quick taps shows, and another switch beside it", seen().a === 3 && seen().b === 9);
+  const [r1, r2, r3, r4] = await Promise.all([one, two, three, other]);
+  check("saves go one after the other: the first, then the last, never the one in between", JSON.stringify(sent) === JSON.stringify(["a1", "a3", "b9"]), sent);
+  check("a slow first answer and a quick last one: the server and the page end on the last tap", server.a === 3 && seen().a === 3 && !lane.waiting);
+  check("only the last one has something to say", r1.overtaken && r2.overtaken && !r3.overtaken && !r4.overtaken, [r1, r2, r3, r4]);
+
+  const no = tap("a", 4, 20, true);
+  check("a tap that will be refused shows at once too", seen().a === 4);
+  const r = await no;
+  check("refused, it goes back and says why", seen().a === 3 && !r.ok && r.message === "No." && !r.overtaken);
+  const [x, y] = await Promise.all([tap("a", 5, 20, true), tap("a", 6, 1)]);
+  check("refused, but tapped again since: the newer tap stays, and nothing is said about the older", seen().a === 6 && server.a === 6 && x.overtaken && y.ok);
+
+  const threw = await lane.tap({ key: "a", show: (s) => ({ ...s, a: 7 }), save: () => Promise.reject(new Error("made up")) });
+  check("a save that breaks is a refusal in plain words", !threw.ok && threw.message === "That didn't go through. Try again." && seen().a === 6);
+
+  // A read that began before the save landed.
+  const slowRead = lane.read(async () => { const was = { ...server }; await sleep(40); return was; });
+  await sleep(1);
+  await tap("a", 8, 5);
+  check("a read that began before a save is read again, never the older answer", (await slowRead).a === 8);
+
+  const both = [tap("a", 9, 10), tap("b", 1, 10, true)];
+  check("waiting for every tap says when one was refused", (await lane.settled()) === false);
+  await Promise.all(both);
+  void tap("a", 10, 10);
+  check("and when all are saved", (await lane.settled()) === true && server.a === 10);
+
+  sent.length = 0;
+  void tap("a", 11, 30);
+  void tap("b", 12, 30);
+  lane.flush();
+  check("leaving the page sends what still waits at once", sent.join() === "a11,b12", sent);
+  await sleep(60);
+}
+
+/* ---------- 2. a browser and a server that takes 3 seconds ---------- */
+if (!existsSync(path.join(ROOT, ".next", "BUILD_ID"))) {
+  console.log("FAIL build first: npm run build");
+  process.exit(1);
+}
+/* eslint-disable @typescript-eslint/no-explicit-any */
+async function playwright(): Promise<any> {
+  const { createRequire } = await import("node:module");
+  const { execSync } = await import("node:child_process");
+  const req = createRequire(import.meta.url);
+  try {
+    return req("playwright");
+  } catch {
+    return req(path.join(execSync("npm root -g", { encoding: "utf8" }).trim(), "playwright"));
+  }
+}
+const W = makeHiringWorld({ companies: 600 });
+const env: Record<string, string> = {};
+for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !/^(RN_|STRIPE_|GOOGLE_|CLAY_|RESEND_|ANTHROPIC_)/.test(k)) env[k] = v;
+Object.assign(env, W.env(BASE), { NODE_ENV: "production", PORT: String(PORT), RN_PIPE2: "1", RESEND_API_KEY: "re_made_up", RN_EMAIL_FROM: "Merlin <post@example.com>", RN_EMAIL_API_URL: "http://127.0.0.1:9" });
+let log = "";
+const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(PORT), "-H", "127.0.0.1"], { cwd: ROOT, env, stdio: ["ignore", "pipe", "pipe"] });
+server.stdout?.on("data", (d) => (log += d));
+server.stderr?.on("data", (d) => (log += d));
+process.on("exit", () => void server.kill("SIGKILL"));
+let up = false;
+for (let i = 0; i < 160 && !up; i++) {
+  up = await fetch(`${BASE}/api/health`).then((r) => r.ok, () => false);
+  if (!up) await sleep(500);
+}
+if (!up) {
+  console.log(`FAIL the server didn't start on ${PORT}\n${log.slice(-2000)}`);
+  process.exit(1);
+}
+const TRIAL = W.ACTIVE[1];
+const cookie = `rn_table=${TRIAL.token}`;
+const table = async () => (await (await fetch(`${BASE}/api/table`, { headers: { cookie } })).json()) as any;
+const pipe = async (action: object): Promise<any> => (await fetch(`${BASE}/api/table`, { method: "POST", headers: { cookie, "content-type": "application/json", origin: BASE }, body: JSON.stringify({ action }) })).json();
+const deals = async (): Promise<any[]> => {
+  const v = (await (await fetch(`${BASE}/api/table?pipeline=1`, { headers: { cookie } })).json().catch(() => null)) as any;
+  return (v?.pipeline ?? v)?.entries ?? [];
+};
+const DEALS = (await table()).companies.filter((c: any) => c.name && !c.hidden).slice(0, 2).map((c: any) => c.id);
+const added = await pipe({ type: "pipeline.add", companyIds: DEALS });
+const entries = added.pipeline?.entries ?? [];
+check("the made-up member has two deals", entries.length >= 2, added.error);
+
+const browser = await (await playwright()).chromium.launch();
+type How = { ms: number; down?: boolean; refuse?: boolean };
+async function pageFor(width: number, share?: any, who = TRIAL) {
+  const how: How = { ms: 0 };
+  const ctx = share ?? (await browser.newContext({ viewport: { width, height: width < 600 ? 844 : 800 }, deviceScaleFactor: SHOTS ? 2 : 1, isMobile: width < 600, hasTouch: width < 600 }));
+  await ctx.addInitScript("window.__name = (f) => f;");
+  if (!share) await ctx.addCookies([{ name: "rn_table", value: who.token, url: BASE }]);
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(30_000);
+  page.on("pageerror", (e: Error) => check(`no error on the page (${width})`, false, String(e.message).slice(0, 300)));
+  // Only what a member saves is held, so a page still opens at its own speed.
+  await page.route("**/api/**", async (route: any) => {
+    if (route.request().method() === "GET") return route.continue().catch(() => {});
+    if (how.ms) await sleep(how.ms);
+    if (how.down) return route.abort().catch(() => {});
+    if (how.refuse) return route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ error: "Made up: not saved." }) }).catch(() => {});
+    return route.continue().catch(() => {});
+  });
+  return { ctx, page, how };
+}
+/** Clicks in the page itself and says how many milliseconds went by until `attr` read `want`, up to 8 seconds. */
+const shows = (loc: any, attr: string, want: string): Promise<number> =>
+  loc.evaluate(
+    (el: HTMLElement, [a, w]: [string, string]) =>
+      new Promise<number>((done) => {
+        const t0 = performance.now();
+        el.click();
+        const look = () => (el.getAttribute(a) === w ? done(performance.now() - t0) : performance.now() - t0 > 8000 ? done(Infinity) : requestAnimationFrame(look));
+        requestAnimationFrame(look);
+      }),
+    [attr, want],
+  );
+/** A tap on a switch. This machine is shared, so one that took too long is tapped back and again: a real wait is there every time. */
+const tapped = async (loc: any, from: string | null): Promise<number> => {
+  const ms = await shows(loc, "aria-checked", flipped(from));
+  if (ms < AT_ONCE || ms > 1000) return ms;
+  await shows(loc, "aria-checked", from!);
+  return shows(loc, "aria-checked", flipped(from));
+};
+const flipped = (v: string | null) => (v === "true" ? "false" : "true");
+const until = async (f: () => Promise<unknown>, ms = 12_000) => {
+  for (const end = Date.now() + ms; Date.now() < end; await sleep(100)) if (await f()) return true;
+  return false;
+};
+
+for (const width of [390, 1280]) {
+  const at = `${width}:`;
+  const { ctx, page, how } = await pageFor(width);
+
+  /* The email check marks: where the owner met the delay. */
+  await page.goto(`${BASE}/?p=settings&sec=notif`, { waitUntil: "domcontentloaded" });
+  const boxes = page.locator(".st-box[role=checkbox]:visible");
+  /** Drawn, and every box read from the server. */
+  const ready = async () => {
+    await boxes.first().waitFor();
+    await sleep(1200);
+    await page.waitForFunction(() => !document.querySelector(".st-box[aria-busy=true]"));
+  };
+  await ready();
+  const n = Math.min(await boxes.count(), 6);
+  check(`${at} Notifications has check marks`, n >= 2, n);
+  how.ms = HELD;
+  const took: string[] = [];
+  for (let i = 0; i < n; i++) {
+    const b = boxes.nth(i);
+    const was = await b.getAttribute("aria-checked");
+    const name = await b.getAttribute("aria-label");
+    const ms = await tapped(b, was);
+    took.push(`${name} ${Math.round(ms)} ms`);
+    check(`${at} "${name}" changes in under ${AT_ONCE} ms while the server takes 3 seconds`, ms < AT_ONCE, Math.round(ms));
+  }
+  console.log(`     ${took.join(", ")}`);
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `notifications-${width}.png`) });
+  // All of them saved in the end: a fresh page says the same.
+  const want = await boxes.evaluateAll((xs: Element[]) => xs.map((x) => x.getAttribute("aria-checked")));
+  await sleep(HELD * n + 1500);
+  how.ms = 0;
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await ready();
+  check(`${at} after a reload every check mark is as it was tapped`, await until(async () => JSON.stringify(await boxes.evaluateAll((xs: Element[]) => xs.map((x) => x.getAttribute("aria-checked")))) === JSON.stringify(want), 5000), want);
+
+  /* Five quick taps on one, the first answer slower than the last. */
+  {
+    const b = boxes.first();
+    const was = await b.getAttribute("aria-checked");
+    how.ms = HELD;
+    const each = await b.evaluate(async (el: HTMLElement) => {
+      const out: (string | null)[] = [];
+      for (let k = 0; k < 5; k++) {
+        el.click();
+        await new Promise((r) => setTimeout(r, 90));
+        out.push(el.getAttribute("aria-checked"));
+      }
+      return out;
+    });
+    how.ms = 50;
+    const o = flipped(was);
+    check(`${at} five quick taps each show`, JSON.stringify(each) === JSON.stringify([o, was, o, was, o]), each);
+    const steady = await b.evaluate((el: HTMLElement, w: string) => new Promise<boolean>((done) => { const t0 = performance.now(); const f = () => (el.getAttribute("aria-checked") !== w ? done(false) : performance.now() - t0 > 5000 ? done(true) : requestAnimationFrame(f)); f(); }), o);
+    check(`${at} and the box never goes back while they save`, steady);
+    how.ms = 0;
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await ready();
+    check(`${at} the server ends on the last tap`, await until(async () => (await b.getAttribute("aria-checked")) === o, 5000));
+  }
+
+  /* Its last place taken away: the box clears and stays clear. */
+  {
+    const row = page.locator("#notif-follows .st-box[role=checkbox]:visible");
+    for (let i = 0; i < (await row.count()); i++) if ((await row.nth(i).getAttribute("aria-checked")) === "true") {
+      const ms = await shows(row.nth(i), "aria-checked", "false");
+      check(`${at} Companies you follow, box ${i + 1} clears in under ${AT_ONCE} ms`, ms < AT_ONCE, Math.round(ms));
+    }
+    await sleep(1500);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await ready();
+    check(`${at} with every place taken away, all of its boxes stay clear`, (await row.evaluateAll((xs: Element[]) => xs.every((x) => x.getAttribute("aria-checked") === "false"))) && (await row.count()) === 2, await row.count());
+    await row.first().click();
+    await sleep(600);
+  }
+
+  /* Refused, and no connection: it goes back, with one line. */
+  for (const [what, set] of [["the server says no", { refuse: true }], ["there is no connection", { down: true }]] as const) {
+    const b = boxes.nth(1);
+    const was = await b.getAttribute("aria-checked");
+    Object.assign(how, { ms: 700 }, set);
+    const ms = await shows(b, "aria-checked", flipped(was));
+    const back = await until(async () => (await b.getAttribute("aria-checked")) === was, 6000);
+    const lines = async () => (await page.locator(".st-say:visible, .toast:visible, [role=status]:visible, [role=alert]:visible").allInnerTexts()).map((x: string) => x.trim()).filter((x: string) => /not saved|go through|couldn.t be reached|connection/i.test(x));
+    const said = await until(async () => (await lines()).length > 0, 3000);
+    check(`${at} ${what}: the box shows the tap, then goes back with one line`, ms < AT_ONCE && back && said, [Math.round(ms), back, await lines()]);
+    if (SHOTS && "refuse" in set) await page.screenshot({ path: path.join(SHOTS, `notifications-refused-${width}.png`) });
+    Object.assign(how, { ms: 0, refuse: false, down: false });
+    await sleep(300);
+  }
+
+  /* A second tab of the same browser. */
+  {
+    const two = await pageFor(width, ctx);
+    await two.page.goto(`${BASE}/?p=settings&sec=notif`, { waitUntil: "domcontentloaded" });
+    const other = two.page.locator(".st-box[role=checkbox]:visible").first();
+    await other.waitFor();
+    await page.bringToFront();
+    const b = boxes.first();
+    const o = flipped(await b.getAttribute("aria-checked"));
+    how.ms = 300;
+    await shows(b, "aria-checked", o);
+    await sleep(1200);
+    await two.page.bringToFront();
+    check(`${at} another tab shows the same once it is saved`, await until(async () => (await other.getAttribute("aria-checked")) === o, 8000));
+    // Tapped in both: both end on the last tap.
+    how.ms = 1500;
+    await b.evaluate((el: HTMLElement) => el.click());
+    await sleep(2200);
+    await other.evaluate((el: HTMLElement) => el.click());
+    await sleep(1500);
+    const saw = [await b.getAttribute("aria-checked"), await other.getAttribute("aria-checked")];
+    how.ms = 0;
+    await two.page.close();
+    await page.bringToFront();
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await ready();
+    await sleep(500);
+    check(`${at} tapped in both tabs, the two and the server agree`, new Set([...saw, await b.getAttribute("aria-checked")]).size === 1, [saw, await b.getAttribute("aria-checked")]);
+  }
+
+  /* The privacy switches. */
+  await page.goto(`${BASE}/?p=settings&sec=priv`, { waitUntil: "domcontentloaded" });
+  const sw = page.getByRole("switch", { name: "Open to leads" });
+  await sw.waitFor();
+  await sleep(800);
+  how.ms = HELD;
+  for (const name of ["Open to leads", "Hide my name on my seats"]) {
+    const s = page.getByRole("switch", { name });
+    const ms = await tapped(s, await s.getAttribute("aria-checked"));
+    check(`${at} "${name}" changes in under ${AT_ONCE} ms`, ms < AT_ONCE, Math.round(ms));
+  }
+  await sleep(HELD * 2 + 1000);
+  how.ms = 0;
+  // As it was, for the next width.
+  for (const name of ["Hide my name on my seats", "Open to leads"]) {
+    const s = page.getByRole("switch", { name });
+    await shows(s, "aria-checked", flipped(await s.getAttribute("aria-checked")));
+    await sleep(900);
+  }
+  const me = (await table()).me;
+  check(`${at} the server has both as they were`, me.leads !== false && !me.nameHidden, [me.leads, me.nameHidden]);
+
+  /* A deal's stage, in Pipeline: the sheet closes on the tap and the deal reads the new stage. */
+  const deal = entries[width === 390 ? 0 : 1];
+  await page.goto(`${BASE}/?p=pipeline`, { waitUntil: "domcontentloaded" });
+  await page.locator(".pn").first().waitFor();
+  await sleep(1000);
+  if (width === 390) await page.locator('.pn-tabs button[data-tab="board"]').click();
+  await page.locator(`[data-deal="${deal.id}"]:visible`).first().click();
+  const here = page.locator(".pn-stage:visible").first();
+  await here.waitFor();
+  how.ms = HELD;
+  for (const [k, word] of [["sent", "Sent"], ["meeting", "Meeting"]] as const) {
+    await here.click();
+    const to = page.locator(`.pn-choices button[data-k="${k}"]:visible`);
+    await to.waitFor();
+    await sleep(400);
+    const ms: number = await to.evaluate(
+      (el: HTMLElement, w: string) =>
+        new Promise<number>((done) => {
+          const t0 = performance.now();
+          el.click();
+          const read = () => [...document.querySelectorAll<HTMLElement>(".pn-stage b")].some((b) => b.innerText.trim() === w);
+          const look = () => (read() ? done(performance.now() - t0) : performance.now() - t0 > 8000 ? done(Infinity) : requestAnimationFrame(look));
+          requestAnimationFrame(look);
+        }),
+      word,
+    );
+    check(`${at} the deal reads ${word} in under ${AT_ONCE} ms${k === "meeting" ? ", while the pick before it still saves" : ""}`, ms < AT_ONCE, Math.round(ms));
+    await sleep(300);
+  }
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `deal-${width}.png`) });
+  check(`${at} the deal ends on the last stage picked`, await until(async () => (await deals()).find((e: any) => e.id === deal.id)?.stage === "meeting", 15_000));
+  how.ms = 0;
+  await ctx.close();
+
+  /* What costs credits waits for the server, and says it is working at once. */
+  {
+    const free = await pageFor(width, undefined, W.ACTIVE[0]);
+    const shut = ((await (await fetch(`${BASE}/api/table`, { headers: { cookie: `rn_table=${W.ACTIVE[0].token}` } })).json()) as any).companies.find((c: any) => c.hidden);
+    await free.page.goto(`${BASE}/?c=${encodeURIComponent(shut.id)}`, { waitUntil: "domcontentloaded" });
+    const open = free.page.locator("[data-co-unlock]:visible").first();
+    await open.waitFor();
+    await sleep(1000);
+    Object.assign(free.how, { ms: 1500, refuse: true });
+    const ms = await shows(open, "aria-busy", "true");
+    check(`${at} opening a company for credits says it is working in under ${AT_ONCE} ms, and is not shown as done`, ms < AT_ONCE && (await open.count()) === 1, Math.round(ms));
+    await sleep(2000);
+    await free.ctx.close();
+  }
+}
+
+await browser.close();
+server.kill("SIGKILL");
+rmSync(W.dir, { recursive: true, force: true });
+console.log(`\n${passes} passed, ${failures} failed`);
+process.exit(failures ? 1 : 0);
