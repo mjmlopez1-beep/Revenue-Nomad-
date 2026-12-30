@@ -2,10 +2,10 @@
 
 /**
  * Until a visit could be named, the companies on the live page are the member's own: the ones their Home picks from the companies on file
- * (lib/dayList.ts), each with its real reason and one button to write, the note signed with their website. A company the member can't name yet
- * is described by its facts, as on Home, and its button opens its page.
+ * (lib/dayList.ts), on the colored cards of the new Home, each with its real reason and one button to write, the note signed with their
+ * website. A company the member can't name yet is described by its facts, as on Home, and its button opens or unlocks it there.
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { DayPick } from "@/lib/dayTypes";
 import { useApp } from "../../../shell/pages";
 import { useUi } from "../../../ui";
@@ -14,7 +14,9 @@ import { DayLogo } from "../../HomeLoop";
 import { loadDay, useDay } from "../../homeDayStore";
 import { NoteSite } from "../../LookNote";
 import { NextStepSheet, stepAhead } from "../../NextStep";
-import { sendPicks } from "./model";
+import { Ic } from "../../icons";
+import { UnlockCoButton } from "../../UnlockCoButton";
+import { sendKind, sendPicks, sendWhy } from "./model";
 import "./sendto.css";
 
 export function SendTo({ site }: { site: string }) {
@@ -31,42 +33,42 @@ export function SendTo({ site }: { site: string }) {
     if (ok) await loadDay();
     setBusy(null);
   };
+  // Unlocked from its card: the day is read again, and the card names it.
+  const opened = picks.filter((p) => p.co.locked && c.byId.get(p.co.id)?.c.hidden === false).map((p) => p.co.id).join();
+  useEffect(() => void (opened && loadDay()), [opened]);
   const button = (p: DayPick) => {
     const id = p.co.id;
-    const name = p.co.name ?? "this company";
     if (p.can === "open-free")
       return (
-        <button type="button" className="m-btn m-btn-primary" disabled={!!busy} aria-busy={busy === id} onClick={() => void open(p, false)}>
-          Open it free
+        <button type="button" className="sl-tb w" disabled={!!busy} aria-busy={busy === id} onClick={() => void open(p, false)} data-send-free>
+          Open free
         </button>
       );
-    // No name yet: its own page says how it opens. Nothing here asks for a credit or a plan.
-    if (!p.co.name || (p.co.locked && p.can !== "open-add"))
-      return (
-        <button type="button" className="m-btn m-btn-primary" data-send-see={id} onClick={() => c.openCompany(id)}>
-          See the company
-        </button>
-      );
+    if (!p.co.name || (p.co.locked && p.can !== "open-add")) return <UnlockCoButton i={{ c: { id, empty: p.empty } }} className="sl-tb w" coin />;
     return (
-      <button type="button" className="m-btn m-btn-primary" disabled={!!busy} aria-busy={busy === id} aria-label={`Write to ${name}`} data-send-write={id} onPointerEnter={() => void stepAhead()} onClick={() => (p.can === "open-add" ? void open(p, true) : setNote(id))}>
+      <button type="button" className="sl-tb" disabled={!!busy} aria-busy={busy === id} aria-label={`Write to ${p.co.name}`} data-send-write={id} onPointerEnter={() => void stepAhead()} onClick={() => (p.can === "open-add" ? void open(p, true) : setNote(id))}>
         Write a note
       </button>
     );
   };
   return (
-    <section className="sl-c sl-send" aria-labelledby="sl-send-h" aria-busy={!day} data-site-send>
+    <section className="sl-send" aria-labelledby="sl-send-h" aria-busy={!day} data-site-send>
       <h2 id="sl-send-h">{picks.length && !picks.every((p) => p.fits) ? "Send your website to one of these companies." : "Send your website to a company that fits."}</h2>
       {picks.length ? (
         <ul>
           {picks.map((p) => (
             <li key={p.co.id} data-send-co={p.co.id} data-send-can={p.can}>
               <CoLink id={p.co.id} className="sl-send-co" label={p.co.name ? `Open ${p.co.name}` : "See this company"}>
-                <DayLogo co={p.co} s={44} />
+                {p.co.name ? (
+                  <DayLogo co={p.co} s={52} />
+                ) : (
+                  <span className="sl-shut" aria-hidden>
+                    <Ic n="lock" size={22} />
+                  </span>
+                )}
+                <b>{p.co.name ?? sendKind(p)}</b>
+                <span>{sendWhy(p)}</span>
               </CoLink>
-              <div>
-                <b>{p.head}</b>
-                {p.facts ?? p.why ? <small>{p.facts ?? p.why}</small> : null}
-              </div>
               {button(p)}
             </li>
           ))}

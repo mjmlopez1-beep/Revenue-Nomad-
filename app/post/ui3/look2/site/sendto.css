@@ -1,14 +1,27 @@
-.u3p .sl-send { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
-.u3p .sl-send > ul { align-self: stretch; list-style: none; margin: 0; padding: 0; }
-.u3p .sl-send li { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 12px 14px; align-items: center; padding: 16px 0; }
-.u3p .sl-send li + li { border-top: 1px solid var(--m-line); }
-.u3p .sl-send li:last-child { padding-bottom: 0; }
-.u3p .sl-send-co { padding: 0; border: 0; background: none; line-height: 0; cursor: pointer; }
-.u3p .sl-send li b { display: block; font-size: var(--m-fs-16); font-weight: 700; line-height: 1.3; text-wrap: balance; overflow-wrap: anywhere; }
-.u3p .sl-send li small { margin-top: 3px; }
-.u3p .sl-send li > .m-btn { grid-column: 1 / -1; min-height: 48px; }
-.u3p .sl-send > .m-btn { margin-top: 10px; }
+/* The companies to send the website to: the colored company cards of the new Home. */
+.u3p .sl-send { display: grid; gap: 14px; justify-items: start; min-width: 0; color: #0b1d18; }
+.u3p .sl-send h2 { margin: 8px 0 0; font: 700 var(--m-fs-28)/1.2 var(--m-f-display); letter-spacing: -0.02em; text-wrap: balance; }
+.u3p .sl-send ul { justify-self: stretch; display: grid; gap: 12px; list-style: none; margin: 0; padding: 0; }
+.u3p .sl-send li { display: flex; flex-direction: column; gap: 16px; min-width: 0; padding: 18px; border-radius: 22px; background: #f7c9a6; }
+.u3p .sl-send li:nth-child(3n + 2) { background: #d9ecc0; }
+.u3p .sl-send li:nth-child(3n) { background: #bfe0e4; }
+.u3p .sl-send-co { flex: 1; display: grid; grid-template-columns: 52px minmax(0, 1fr); align-content: start; gap: 2px 14px; width: 100%; padding: 0; border: 0; background: none; color: inherit; text-align: left; text-decoration: none; cursor: pointer; }
+.u3p .sl-send-co > :first-child { grid-row: 1 / 3; }
+.u3p .sl-send-co b { align-self: end; font-size: var(--m-fs-20); font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
+.u3p .sl-send-co:hover b { text-decoration: underline; text-underline-offset: 3px; }
+.u3p .sl-send-co > span:last-child { font-size: var(--m-fs-16); font-weight: 500; line-height: 1.35; text-wrap: balance; }
+.u3p .sl-shut { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 13px; background: rgba(255, 255, 255, 0.75); }
+.u3p .sl-tb { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 48px; padding: 6px 12px; border: 0; border-radius: 13px; background: #0b1d18; color: #ffffff; font: 700 var(--m-fs-16)/1.2 var(--m-f-text); cursor: pointer; }
+.u3p .sl-tb.w { background: #ffffff; color: #0b1d18; }
+.u3p .sl-tb:disabled { cursor: default; opacity: 0.7; }
+.u3p .sl-tb .h4-coin { display: inline-flex; align-items: center; gap: 6px; }
+.u3p .sl-send :is(button, a):focus-visible { outline: 3px solid #0b1d18; outline-offset: 2px; }
+@media (max-width: 699px) {
+  .u3p .sl-send h2 { font-size: var(--m-fs-20); }
+}
 @media (min-width: 700px) {
-  .u3p .sl-send li { grid-template-columns: 44px minmax(0, 1fr) auto; }
-  .u3p .sl-send li > .m-btn { grid-column: auto; }
+  .u3p .sl-send ul { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
+  .u3p .sl-send-co { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .u3p .sl-send-co > :first-child { grid-row: auto; margin-bottom: 10px; }
+  .u3p .sl-send-co b { align-self: auto; }
 }

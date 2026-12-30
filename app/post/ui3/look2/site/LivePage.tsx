@@ -19,7 +19,7 @@ import { ask } from "../../Looking";
 import { Tick } from "../ExampleList";
 import { dayWord } from "@/lib/visitors/words";
 import { dayCount, lastWords, type Shown } from "../model";
-import { PAGES, agoWords, chartTitle, colsOf, heroWords, lookedAt, pageShort, quietBrowser, siteColor, sumOf, whoWords } from "./model";
+import { PAGES, agoWords, chartTitle, colsOf, countedToday, heroWords, lookedAt, pageShort, quietBrowser, siteColor, sumOf, whoWords } from "./model";
 import { Globe } from "./pics";
 import { SendTo } from "./SendTo";
 import { useLive } from "./useLive";
@@ -123,9 +123,12 @@ const Person = () => (
     <path d="M5 20c1-4 4-6 7-6s6 2 7 6" />
   </svg>
 );
+/** Visits listed under the waiting row. */
+const FEED = 4;
 function Feed({ v, open }: { v: LiveView | null; open?: (key: string) => void }) {
   const c = useApp();
-  const rows = (v?.rows ?? []).slice(0, 4);
+  const rows = (v?.rows ?? []).slice(0, FEED);
+  const counted = v ? countedToday(v).slice(0, FEED - rows.length) : [];
   return (
     <section className="sl-c sl-feed" data-site-feed>
       <div className="sl-ch">
@@ -133,6 +136,13 @@ function Feed({ v, open }: { v: LiveView | null; open?: (key: string) => void })
         <span className="sl-live"><i aria-hidden /> Live</span>
       </div>
       <ul aria-live="polite">
+        <li className="ghost">
+          <span className="sl-who"><Person /></span>
+          <div>
+            <b>Waiting for your next visitor</b>
+            {rows.length || counted.length ? null : <small>New visits show up here</small>}
+          </div>
+        </li>
         {rows.map((r, i) => (
           <li key={`${r.who}${r.name ?? ""}${r.page}${i}`} className={i === 0 && r.ago < 60 ? "new" : ""} data-who={r.who}>
             {r.who === "you" ? <Avatar className="m-av" name={c.me.name || "You"} id={c.me.id} pic={c.me.picture} s={38} label="" /> : r.name ? <CompanyLogo name={r.name} domain={r.website ?? null} seed={r.id} /> : r.who === "company" ? <span className="lk-lock" aria-hidden><Ic n="lock" /></span> : <span className="sl-who"><Person /></span>}
@@ -149,15 +159,16 @@ function Feed({ v, open }: { v: LiveView | null; open?: (key: string) => void })
             <em>{agoWords(r.ago)}</em>
           </li>
         ))}
-        {rows.length < 3 ? (
-          <li className="ghost">
+        {counted.map((x) => (
+          <li key={x.page} data-who="counted">
             <span className="sl-who"><Person /></span>
             <div>
-              <b>Waiting for your next visitor</b>
-              <small>New visits show up here</small>
+              <b>{x.n === 1 ? "1 visit" : `${x.n} visits`}</b>
+              <small>Looked at {lookedAt(x)}</small>
             </div>
+            <em>Today</em>
           </li>
-        ) : null}
+        ))}
       </ul>
     </section>
   );
@@ -291,10 +302,8 @@ export function LivePage({ view, set, live, find }: { view: LookingView; set: (v
       </LiveHero>
       <Told site={site!} set={set} />
       <LiveTop sites={live.sites} id={site!.id} pick={live.setPick} v={v} failed={live.failed} again={live.again} />
-      <div className="sl-row">
-        <SendTo site={site!.website!} />
-        <Alerts view={view} set={set} />
-      </div>
+      <SendTo site={site!.website!} />
+      <Alerts view={view} set={set} />
     </div>
   );
 }

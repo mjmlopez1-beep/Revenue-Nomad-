@@ -12,9 +12,16 @@ export const PAGES: readonly { key: LivePage; name: string; color: string }[] = 
   { key: "other", name: "Other pages", color: "#a59f8c" },
 ];
 const LOOKED: Record<LivePage, string> = { home: "Home", pricing: "Pricing", about: "About", other: "Another page" };
-export const lookedAt = (r: LiveRow): string => LOOKED[r.page];
+export const lookedAt = (r: Pick<LiveRow, "page">): string => LOOKED[r.page];
 export const whoWords = (r: LiveRow): string => (r.who === "you" ? "You" : r.who === "someone" ? "Someone" : (r.name ?? (r.about ? kindTitle(r.about) : "A company")));
 export const agoWords = (secs: number): string => (secs < 60 ? "Just now" : secs < 3600 ? `${Math.floor(secs / 60)} min ago` : `${Math.floor(secs / 3600)} hr ago`);
+
+/** Today's visits whose times are gone (Merlin restarted): how many, by kind of page. None while the visits themselves can be listed. */
+export function countedToday(v: LiveView): { page: LiveRow["page"]; n: number }[] {
+  if (v.rows.some((r) => r.who !== "you")) return [];
+  const n = v.days.find((d) => d.day === v.today)?.n ?? [];
+  return PAGES.map((p, i) => ({ page: p.key, n: n[i] ?? 0 })).filter((x) => x.n > 0).sort((a, b) => b.n - a.n);
+}
 
 export const sumOf = (n: readonly number[]): number => n.reduce((a, b) => a + b, 0);
 export const totalOf = (v: LiveView): number => v.days.reduce((a, d) => a + sumOf(d.n), 0);
@@ -96,6 +103,19 @@ export const sendPicks = (xs: readonly DayPick[]): DayPick[] => {
   const fit = open.filter((p) => p.fits);
   return (fit.length ? fit : open).slice(0, SEND_SHOWN);
 };
+/** What a company with no name is, from what may be said of it: "Software company". Never its name. */
+export const sendKind = (p: Pick<DayPick, "facts">): string => {
+  const first = p.facts?.split(" · ")[0] ?? "";
+  return first && !/\d|people/.test(first) ? `${first} company` : "Locked company";
+};
+/** Under its name or kind: "Hiring a fractional CRO". */
+export function sendWhy(p: Pick<DayPick, "head" | "why" | "facts" | "co">): string {
+  const it = p.co.name ?? "This company";
+  // Fitting is the heading over them all: the card says what is on file.
+  if (/your ideal client/.test(p.head)) return (p.why ?? (p.co.name ? p.facts : p.facts?.split(" · ").slice(1).join(" · ")) ?? "").replace(/\.$/, "");
+  const cut = p.head.startsWith(`${it} `) ? p.head.slice(it.length + 1).replace(/^is (?=\w+ing\b)/, "") : p.head;
+  return (cut.charAt(0).toUpperCase() + cut.slice(1)).replace(/\.$/, "");
+}
 /** The colour of a kind of page, from its word ("Pricing page"). */
 export const siteColor = (word: string): string => (PAGES.find((p) => word.startsWith(p.name)) ?? PAGES[3]).color;
 export const pageShort = (word: string): string => word.replace(/ page$/, "");

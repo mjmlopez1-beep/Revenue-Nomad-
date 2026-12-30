@@ -41,6 +41,7 @@ import { useNextStep } from "../NextStep";
 import { Av, Wait } from "../parts";
 import { useDialog } from "../work/parts";
 import { SetUp2 } from "./SetUp2";
+import { Tick } from "./ExampleList";
 import { Alerts, HostTab, LiveHero, LivePage, LiveRowBtn, LiveTop, Told, liveSites, useSite } from "./site/LivePage";
 import { ADD_ALL, CHART_FROM, EXTRA_WORDS, ORDERS, ORDER_WORDS, PLACES, PLACE_WORDS, START, TIMES, addable, byOther, chartOf, dayCount, daysOf, dotWords, extrasFor, firstWords, headWords, lastWords, lookCode, lookFrom, noneWords, openedWords, otherWords, ownSeen, readOf, rowsOf, showWords, shownRows, sinceWords, mainRead, timeWords, visitWords, type Extra, type Facts, type Place, type Row, type Show, type Shown } from "./model";
 import { titleInLine } from "@/lib/roleWork";
@@ -229,7 +230,7 @@ export function Look2({ head, open }: { head: ReactNode; /** The address, or a S
     const site = live.site;
     const fits = shown.filter((x) => x.r?.fits).length;
     const says = (r: LookingRow) => nameOf(r, r.id ? c.byId.get(r.id) ?? null : null);
-    const p = first ? (first.locked ? null : "This is the first company Merlin could name.") : full ? newNames(view.plan!.name, view.today) : fits ? `${fits === shown.length ? (fits === 1 ? "The company fits" : "All of them fit") : fits === 1 ? "1 of them fits" : `${fits} of them fit`} your ideal client.` : null;
+    const p = first ? (first.locked ? null : "This is the first company Merlin could name.") : full ? newNames(view.plan!.name, view.today) : fits ? `${fits === shown.length ? (fits === 1 ? "The company fits" : "All of them fit") : fits === 1 ? "1 of them fits" : `${fits} of them fit`} you.` : null;
     const pro = (words: string) => (
       <button type="button" className="m-btn m-btn-primary" onClick={() => openPlans("looking")}>
         {words}
@@ -302,11 +303,9 @@ export function Look2({ head, open }: { head: ReactNode; /** The address, or a S
                 />
               ) : null}
             </div>
-            {first ? <Alerts view={view} set={setView} /> : null}
           </div>
           <div className="lk-list lk-set l2-under">
-            {first || view.look2!.site!.slack.state === "on" ? null : <Alerts view={view} set={setView} />}
-            {shown.length > 1 ? <Reads rows={shown} /> : null}
+            {!first && view.look2!.site!.slack.state === "on" ? null : <Alerts view={view} set={setView} />}
             {view.fn ? null : <AskFunction />}
             {shown.length && view.plan && !free && !full && view.plan.used ? (
               <p className="l2-used">
@@ -664,7 +663,11 @@ function Panel({ x, plan, rec, live, today, go, hold, notFit, set, add, adding }
         <div>
           <h2>{whole(name)}</h2>
           {line ? <small>{line}</small> : null}
-          {c.me.look2?.home && r?.fits ? <Fits /> : null}
+          {live === "wide" && c.me.look2?.home && r?.fits ? (
+            <span className="sl-fits">
+              <Tick /> Fits you
+            </span>
+          ) : null}
           {r?.client ? (
             <span className="lk-tags">
               <i className="client">{CLIENT_WORDS[r.client]}</i>
@@ -898,20 +901,25 @@ function Panel({ x, plan, rec, live, today, go, hold, notFit, set, add, adding }
 /** Nobody to ask and nobody to write to is on file: the company's page is the next step. */
 export const mainOpens = (rec: Pick<CompanyRecord, "wayIn"> | null, deal: Parameters<typeof pastTarget>[0]): boolean => !pastTarget(deal) && !!rec && (rec.wayIn.kind === "find" || rec.wayIn.kind === "locked");
 
-/** The same on the live page: one label, who, and their title or tie. */
+/** The same on the live page: one label, who, and their title. Someone never in touch is a connection, never someone who can introduce them (lib/paths/ties.ts). */
 function LiveWay({ rec, deal }: { rec: CompanyRecord | null; deal: Parameters<typeof personAt>[1] }) {
+  const past = pastTarget(deal);
   const w = rec?.wayIn;
-  const warm = !pastTarget(deal) && !!w && !!wayTag(rec) && w.nodes.length > 1;
-  const who = personAt(rec, deal);
-  if (!warm && !who) return null;
+  const tag = past ? null : wayTag(rec);
+  const node = tag && w ? (w.kind === "intro" ? w.nodes[1] : w.nodes[w.nodes.length - 1]) : null;
+  const other = personAt(rec, deal);
+  const who = node ?? other;
+  if (!who) return null;
+  const label = tag ? (tag.startsWith("You're connected") || w!.linked ? "You're connected with" : tag.startsWith("You know") ? "You know" : INTRO) : other!.is === "Who decides there" ? "Best person to write to" : past ? other!.is : INTRO;
   return (
     <div data-live-who>
-      <small className="sl-k">{warm ? "Your warm path" : who!.is === "Who decides there" ? "Best person to write to" : who!.is}</small>
-      <b className="sl-person">{warm ? w!.head : who!.label}</b>
-      {!warm && who!.sub ? <small>{who!.sub.split(" · ")[0]}</small> : null}
+      <small className="sl-k">{label}</small>
+      <b className="sl-person">{who.label}</b>
+      {who.sub ? <small>{who.sub.split(" · ")[0]}</small> : null}
     </div>
   );
 }
+const INTRO = "Who can introduce you";
 /** The way in the company's one record names: the path when someone can open the door, else who decides there. Never who visited. */
 function WayIn({ rec, deal }: { rec: CompanyRecord | null; deal: Parameters<typeof personAt>[1] }) {
   const w = rec?.wayIn;

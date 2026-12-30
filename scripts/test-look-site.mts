@@ -444,6 +444,8 @@ try {
       }
       await db.query("INSERT INTO visitor_kinds (day, key, page, n) SELECT current_date - d, $1, x, 1 + (d + length(x)) % 5 FROM generate_series(0, 3) d, unnest(ARRAY['home','pricing','about']) x", [key]);
       const FIRST = free ? "zebrano9.example" : "ha.example";
+      // Four visits today, so what happened is under the row that waits.
+      for (const [n, pg_] of (["home", "about", "home", "pricing"] as const).entries()) await fetch(`${U}/api/visitors`, { method: "POST", headers: { origin: `https://${HOST}`, "x-forwarded-for": `198.51.100.${(free ? 40 : 20) + n}`, "content-type": "text/plain", "user-agent": "Mozilla/5.0 (Macintosh) Chrome/140" }, body: JSON.stringify({ k: key, t: pg_, z: "America/New_York" }) });
       await saw(FIRST, 0, "pricing");
       await saw(FIRST, 1, "about");
       for (const w of [1440, 390]) {
@@ -464,6 +466,17 @@ try {
         const p = await open(k, w);
         await p.locator("[data-look2] [data-site-chart]").waitFor();
         await p.locator("[data-look2] .sl-rows li").first().waitFor();
+        // Whose network it is, is never asked from here: the visit gets the company the server's own list has for today, as this plan sees it.
+        await p.route("**/api/visitors/mine?live=*", async (r) => {
+          const [res, list] = [await r.fetch(), await p.request.get(`${U}/api/visitors/mine`).then((x) => x.json())];
+          const v = await res.json();
+          const co = list.view.mine[0];
+          if (v.view?.rows?.length || v.rows?.length) Object.assign((v.view ?? v).rows[0], { who: "company", key: co.key, ...(co.locked ? { about: co.about } : { name: co.name, website: co.website, id: co.id }) });
+          await r.fulfill({ json: v });
+        });
+        await p.reload();
+        await p.locator('[data-site-feed] [data-who="company"]').waitFor();
+        check(`${k} with companies at ${w}: today's visits are under the row that waits, four at most`, (await p.locator("[data-site-feed] li.ghost").count()) === 1 && (await p.locator("[data-site-feed] li:not(.ghost)").count()) === 4, await p.locator("[data-site-feed]").innerText());
         check(`${k} with companies at ${w}: their visits by day, what happens now, and the list under it`, (await p.locator("[data-site-feed]").count()) === 1);
         if (free) {
           const page = await p.locator("[data-looking]").innerText();

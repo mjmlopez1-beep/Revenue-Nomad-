@@ -22,6 +22,7 @@ import { useToast } from "../../ui/shared";
 import { sendSignal } from "../ProOffer";
 import { companyLater, freeCompanyNow, TRIAL_OPEN, trialLeftWords } from "../display";
 import { crystalButton } from "../todayModel";
+import { Coin } from "../session/art";
 import { Ic } from "./icons";
 import { openSay } from "./head";
 
@@ -30,7 +31,7 @@ export const UNLOCK_BTN = `Unlock · ${COMPANY_PRICE} credits`;
 /** Said when the tap meets today's unlock limit. */
 export const UNLOCK_LIMIT_SAY = "You've opened today's limit of companies. This company opens tomorrow.";
 
-export function UnlockCoButton({ i, crystal = false, className = "m-btn m-btn-primary", named = false }: { i: { c: Pick<CoInfo["c"], "id" | "empty"> }; crystal?: boolean; className?: string; /** In a list: "Unlock company" with its price in a chip, as set-up says it. */ named?: boolean }) {
+export function UnlockCoButton({ i, crystal = false, className = "m-btn m-btn-primary", named = false, coin = false }: { i: { c: Pick<CoInfo["c"], "id" | "empty"> }; crystal?: boolean; className?: string; /** The new Home (RN_HOME4): "Unlock", the coin and its price. */ coin?: boolean; /** In a list: "Unlock company" with its price in a chip, as set-up says it. */ named?: boolean }) {
   const ui = useUi();
   const toast = useToast();
   const ref = useRef<HTMLButtonElement>(null);
@@ -61,9 +62,17 @@ export function UnlockCoButton({ i, crystal = false, className = "m-btn m-btn-pr
   return (
     <>
       <button ref={ref} type="button" className={className} data-co-unlock aria-describedby={me.proOpens && !bare ? "co-open-left" : undefined} aria-busy={busy || undefined} onClick={() => void go()}>
-        <Ic n="lock" />
+        {coin && label === UNLOCK_BTN ? null : <Ic n="lock" />}
         {/* The ui3 glossary (head.ts openSay): Open the verb, never Unlock (button audit #14). */}
-        {named && label === UNLOCK_BTN ? (
+        {coin && label === UNLOCK_BTN ? (
+          <>
+            {busy ? "Unlocking" : "Unlock"}
+            <span className="h4-coin" aria-label={COMPANY_SAY}>
+              <Coin s={20} />
+              {COMPANY_PRICE}
+            </span>
+          </>
+        ) : named && label === UNLOCK_BTN ? (
           <>
             {busy ? "Unlocking" : "Unlock company"}
             <small className="co-cost">{COMPANY_SAY}</small>
