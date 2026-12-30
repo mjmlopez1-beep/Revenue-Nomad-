@@ -106,7 +106,7 @@ check("draft: addressed to the leader", note0.startsWith("Hi Ivo,"), note0);
 check("draft: names the posting and its day", /Enterprise Account Executive role on Dec 15/.test(note0), note0);
 check("draft: one identity (fractional VP Sales once, no second title)", (note0.match(/fractional VP Sales/g) ?? []).length === 1 && !/I'm a fractional (?!VP Sales)/.test(note0), note0);
 check("draft: one offer matched to the need", /playbook, onboarding plan and CRM ready before a new rep starts/.test(note0), note0);
-check("draft: the matching proof in one line", (note0.match(/I held/g) ?? []).length === 1 && /Enablement seat/.test(note0), note0);
+check("draft: the matching proof in one line", (note0.match(/I've worked with a SaaS company your size\./g) ?? []).length === 1 && !/\bseat\b/.test(note0), note0);
 check("draft: a small ask", /20-minute call on the new rep's first 90 days/.test(note0), note0);
 check("draft: under 110 words and no em dash", note0.split(/\s+/).length < 110 && !EM_DASH.test(note0), note0.split(/\s+/).length);
 check("draft: every cite is a fact on file", s0.ok && s0.stories[0].lines.every((l) => l.cites.every((c) => c === "ask" || s0.facts.some((f) => f.id === c))), s0.ok && s0.stories[0].lines);

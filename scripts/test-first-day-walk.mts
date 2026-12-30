@@ -155,7 +155,7 @@ for (const w of WIDTHS) {
       await pop(page, "back");
       check("3 earned, and the trial starts now", /You earned 3 credits back\.\s*Your 14-day trial starts now\./.test(await page.locator("[data-first-pop=back]").innerText()), await page.locator("[data-first-pop=back]").innerText());
       await shot("5-back", false);
-      await btn(page, "Go to Home").click();
+      await btn(page, "See your companies").click();
       await page.locator("[data-first-home=on]").waitFor();
       await page.waitForTimeout(1500);
       const me = (await api("NEW")).me;
@@ -277,7 +277,7 @@ for (const w of WIDTHS) {
       await page.locator(`[aria-label='Question ${n} of 3']`).waitFor();
       await page.locator(".un-opts button").nth(1).click();
     }
-    await btn(page, "Go to Home").click();
+    await btn(page, "See your companies").click();
     await page.locator("[data-first-home=on]").waitFor();
     await page.waitForTimeout(1200);
     check("five companies still, and a note", (await page.locator("[data-first-side]").count()) === 4 && (await page.locator("[data-first-note]").count()) === 1);

@@ -360,7 +360,7 @@ export function angleOf(proof: MemberProof | null | undefined, kit: Pick<MatrixO
     const ind = xs.filter((s) => !!co.industry && flat(s.industry).toLowerCase() === co.industry.toLowerCase());
     const c = seatCount(seats, f, co)!;
     const size = c.size;
-    take({ kind: "seats", n: c.n, fn: f, industry: c.industry, size, id: `p:seats:${f}` }, fnScore(f) + (ind.length ? 2 : 0) + (size ? 1 : 0));
+    take({ kind: "seats", n: c.n, at: c.at, fn: f, industry: c.industry, size, id: `p:seats:${f}` }, fnScore(f) + (ind.length ? 2 : 0) + (size ? 1 : 0));
   }
   return (best as { p: PickedProof; s: number } | null)?.p ?? null;
 }

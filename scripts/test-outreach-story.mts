@@ -36,8 +36,10 @@ import {
   type StoryTie,
   dayWords,
   isPrivate,
+  type Trigger,
 } from "../lib/outreachStory";
 import { historyLines, type WarmTie } from "../lib/warmNote";
+import { FUNCTIONS } from "../lib/tableFields";
 import { draftNote, introTie, noteFacts, type NoteFacts } from "../lib/moveNote";
 import { personNoteMove, type PersonNoteIn } from "../lib/moves";
 import { draftFollowUp } from "../lib/pipelineNote";
@@ -127,7 +129,8 @@ for (const { label, i } of ins) {
       for (const c of l.cites) check(`${name}: cite ${c} is on file`, c === "ask" || ids.has(c), { c, ids: [...ids] });
       check(`${name}: only the ask cites "ask"`, l.part === "ask" || !l.cites.includes("ask"), l);
     }
-    check(`${name}: a trigger line and a proof line`, s.lines.some((l) => l.part === "now") && s.lines.some((l) => l.part === "me"), s.lines);
+    // With only a private reason to write (a past hire a fellow member told Merlin), there is no "why now" line at all.
+    check(`${name}: a trigger line and a proof line`, s.lines.some((l) => l.part === "now") === i.company.triggers.some((t) => !isPrivate(t)) && s.lines.some((l) => l.part === "me" && l.cites.some((c) => c.startsWith("p:"))), s.lines);
     check(`${name}: ends with the ask`, s.lines[s.lines.length - 1].part === "ask", s.lines);
     check(`${name}: storyText has every line`, s.lines.every((l) => storyText(s).includes(l.text)));
   }
@@ -138,18 +141,18 @@ for (const { label, i } of ins) {
 {
   const r = storyNote(ins[0].i);
   const t = r.ok ? allText(r.stories[0].lines) : "";
-  check("posting: leads with the role and its listed day", /VP Sales role open since Nov 20/.test(t), t);
+  check("posting: leads with the role", /^I saw you're hiring a VP Sales\./.test(t), t);
   check("posting: the member's own numbers, never invented", /22% to 31%/.test(t) && !/\d+%/.test(t.replace(/22%|31%/g, "")), t);
-  check("posting: the ask never quotes hours, a part-time offer instead", !/\d+\s*hours/.test(t) && /part-time version/.test(t), t);
+  check("posting: the ask never quotes hours, a part-time offer instead", !/\d+\s*hours/.test(t) && / I could cover the role part-time while you hire\. Do you have 20 minutes this week\?$/.test(t), t);
   check("posting: two angles when a case supports it", r.ok && r.stories.length === 2 && r.stories[1].label === "Lead with your result", r.ok && r.stories.map((s) => s.label));
   const g = storyNote(ins[2].i);
   const gt = g.ok ? allText(g.stories[0].lines) : "";
-  check("gap: asks about the seat, and never says the leader left", /If your Sales leader seat is open/.test(gt) && !/moved on|\bleft\b/.test(gt), gt);
-  check("gap: seat proof, one angle only (no case)", g.ok && g.stories.length === 1 && /fractional Sales seats? at/.test(gt), gt);
+  check("gap: asks about the seat, and never says the leader left", /^Is someone leading sales for you right now\?/.test(gt) && !/moved on|\bleft\b|\bseat\b/.test(gt), gt);
+  check("gap: seat proof, one angle only (no case)", g.ok && g.stories.length === 1 && /and I've worked with a SaaS company your size\./.test(gt), gt);
   const h = storyNote(ins[3].i);
   const ht = h.ok ? allText(h.stories[0].lines) : "";
   check("past hire: never says they brought in a fractional (a fellow member's fact)", !/brought in|RevOps|2024|15 hours/.test(ht), ht);
-  check("past hire: the timing is the member's own, who they work with", /^I'm a fractional VP Sales for SaaS companies like yours/.test(ht), ht);
+  check("past hire: the timing is the member's own, who they work with", /^I'm a fractional VP Sales, and at a SaaS company I took the win rate/.test(ht), ht);
   check("past hire: the private fact shows in the member's panel, once, with its hours", h.ok && h.facts.filter((f) => f.from === "A seat they hired").length === 1 && /15 hours/.test(h.facts.find((f) => f.from === "A seat they hired")?.says ?? ""), h.ok && h.facts);
   const w = storyNote(ins[4].i);
   const wt = w.ok ? allText(w.stories[0].lines) : "";
@@ -162,7 +165,7 @@ for (const { label, i } of ins) {
   check("intro ask: asks for an introduction", /introducing me/.test(it) && ia.ok && /An introduction at/.test(ia.stories[0].subject), it);
   const mn = storyNote(ins[7].i);
   const mtt = mn.ok ? allText(mn.stories[0].lines) : "";
-  check("many triggers: one trigger only, the strongest", /VP Sales role/.test(mtt) && !/raise|grew/.test(mtt), mtt);
+  check("many triggers: one trigger only, the strongest", /hiring a VP Sales/.test(mtt) && !/raise|80|140/.test(mtt), mtt);
 }
 
 /* ---------- the ladder: never refuse, richest data first (owner, Dec 15, 2026) ---------- */
@@ -202,15 +205,15 @@ for (const { label, i } of ins) {
       check(`${label}: never says we`, !/\b(we|our|us)\b/i.test(text.replace(/We both know|We've never|We're connected|We overlapped/g, "")), text);
       check(`${label}: no number the member didn't give`, (text.match(/\d+%?/g) ?? []).every((n) => ["22%", "31%", "6", "30", "20", "2"].includes(n)), text);
       if (want > 1) check(`${label}: no industry or size claimed without proof`, !/companies like yours|your size|\bSaaS\b/.test(text), text);
-      if (want === 3 && i.company === posting) check(`${label}: leads with the role`, /VP Sales role open since Nov 20/.test(text), text);
-      if (want === 2) check(`${label}: says the seats, no more`, /I've held 2 fractional Sales seats before\./.test(text), text);
+      if (want === 3 && i.company === posting) check(`${label}: leads with the role`, /^I saw you're hiring a VP Sales\./.test(text), text);
+      if (want === 2) check(`${label}: says how often, no more`, /, and I've done this twice before\./.test(text), text);
     }
     lens[want] = Math.min(lens[want] ?? 999, wordCount(allText(r.stories[0].lines)));
   }
   check("ladder: each rung a little less personal (shorter or equal)", lens[1] >= lens[3] && lens[3] >= lens[4], lens);
   const plain = storyNote({ company: noTrigger, me: me(null), to: riley, nowMs: NOW });
   const pt = plain.ok ? allText(plain.stories[0].lines) : "";
-  check("rung 4: a short honest note", /^I'm a fractional VP Sales, so I wanted to introduce myself\./.test(pt) && plain.ok && plain.stories[0].subject === "Sales at Larkfield Robotics", pt);
+  check("rung 4: a short honest note", /^I'm a fractional VP Sales\. Would part-time help with pipeline or forecasting be useful right now\?/.test(pt) && plain.ok && plain.stories[0].subject === "Sales at Larkfield Robotics", pt);
   // No fix ever points at a page that isn't out yet (Evidence Bank is Coming soon in production).
   const allFixes = [...rungs.map(([, i]) => storyNote(i)), followUpStory({ company: posting, me: me(seatsOnly), to: riley, nowMs: NOW }, { day: "2026-11-25" })].flatMap((r) => (r.ok ? ("improve" in r ? r.improve : []) : r.gate.fixes));
   check("no fix opens a Coming soon page (no case study fix)", allFixes.every((f) => (f.key as string) !== "case" && !/case study/i.test(f.label)), allFixes);
@@ -454,18 +457,18 @@ for (const { label, i } of ins) {
 
 {
   const on: MemberProof = { ...proof, newer: true };
-  const FOR_IT = "I'd like to be considered for the role. Could I send a one-page plan for the first 30 days?";
-  const OLD = /If a part-time version could cover it while you hire, .*$/;
+  const FOR_IT = "Happy to share how I'd spend the first 30 days. Do you have 20 minutes this week?";
+  const COVER = "I could cover the role part-time while you hire. Do you have 20 minutes this week?";
   const to = { name: "Riley Chen", title: "CEO" };
   const words = (i: StoryIn) => ((r) => (r.ok ? r.stories.map((x) => allText(x.lines)) : []))(storyNote(i));
   const titled = (title: string, more: object = {}): StoryCompany => ({ ...posting, triggers: [{ ...posting.triggers[0], title, ...more }] });
   for (const title of ["Fractional CRO", "Interim VP Sales", "Part-time Head of Sales", "Part time RevOps Lead", "VP Sales (fractional)"]) {
     const [a, b] = [on, proof].map((p) => words({ company: titled(title), me: me(p), to, nowMs: NOW }));
-    check(`${title}: asked for as the role it is, in both angles`, a.length === 2 && a.every((t) => t.endsWith(FOR_IT) && !/part-time version|while you hire/.test(t)), a);
-    check(`${title}: only the ask changes, and with the switch off nothing does`, b.length === 2 && b.every((t, k) => OLD.test(t) && t.replace(OLD, "") === a[k].replace(FOR_IT, "")), [a, b]);
+    check(`${title}: asked for as the role it is, in both angles, with the switch on or off`, a.length === 2 && a.join() === b.join() && a.every((t) => t.endsWith(FOR_IT) && !/while you hire/.test(t)), [a, b]);
     for (const t of a) copyOk(`${title}, asked for`, t);
   }
-  for (const title of ["VP Sales", "Head of Sales", "Chief Revenue Officer"]) check(`${title}: a full-time role keeps the part-time offer`, words({ company: titled(title), me: me(on), to, nowMs: NOW }).join() === words({ company: titled(title), me: me(proof), to, nowMs: NOW }).join() && OLD.test(words({ company: titled(title), me: me(on), to, nowMs: NOW })[0]));
+  for (const title of ["VP Sales", "Head of Sales", "Chief Revenue Officer"]) check(`${title}: a full-time role gets the offer to cover it`, words({ company: titled(title), me: me(on), to, nowMs: NOW }).every((t) => t.endsWith(COVER)));
+  check("a title that is no job reads as a role", words({ company: titled("Sales Operations"), me: me(on), to, nowMs: NOW })[0].startsWith("I saw your Sales Operations role."));
   const told = words({ company: titled("Fractional CRO", { private: true }), me: me(on), to, nowMs: NOW });
   check("a role only a member reported is never asked for", told.length > 0 && told.every((t) => !/\brole\b/.test(t)), told);
   const read = { key: "k", opener: "I saw you posted an interim VP Sales role on Dec 2.", openerFact: { id: "t:read:signal", says: "Posted Interim VP Sales, Dec 2", from: "Their careers page", field: "read.signal" }, offer: "sales teams find their next hire", ask: "Would a short call next week help?", proof: null, approach: "founder" as const, leaderName: null, leaderTitle: null, toName: null, toTitle: null, subject: "Your interim VP Sales hire", takes: true };
@@ -473,17 +476,45 @@ for (const { label, i } of ins) {
   check("the note that follows the read asks for a posted interim role too, and not with the switch off", r1.endsWith(FOR_IT) && r0.endsWith(read.ask) && r1.replace(FOR_IT, "") === r0.replace(read.ask, ""), [r1, r0]);
   // Someone they met, spoke or worked with is told why now, never their name a second time.
   const known = (over: Partial<WarmTie>): StoryTie => ({ kind: "known", lines: historyLines({ connected: null, first: null, last: null, then: null, record: true, ...over }, NOW), via: "Riley is in your LinkedIn connections" });
-  const NOW_WORDS = "I'm a fractional VP Sales, and with your VP Sales role open since Nov 20 the timing seemed right.";
-  for (const [who, tie] of [["met", known({ last: { date: "2025-03-01", how: "meeting" } })], ["wrote to", known({ last: { date: "2025-03-01", how: "email" } })], ["worked with", known({ then: { at: "2020-01-15", me: "Brightwater", them: "Brightwater" } })]] as const) {
-    const [a, b] = [on, proof].map((p) => words({ company: posting, me: me(p), to, tie, nowMs: NOW })[0]);
-    check(`someone they ${who}: the reason now, without introducing themselves again`, a.includes(NOW_WORDS) && !/introduce myself/.test(a), a);
-    check(`someone they ${who}: with the switch off, the words they were`, b.includes("I wanted to introduce myself as a fractional VP Sales.") && !b.includes(NOW_WORDS), b);
-  }
-  for (const [who, tie] of [["nobody they know", null], ["someone both know", { kind: "mutual", name: "Sam Ortiz" }], ["an introduction made", { kind: "introMade", name: "Sam Ortiz" }], ["a bare connection", known({ connected: "2023-03-02" })]] as [string, StoryTie | null][]) {
+  const HI = "I'm a fractional VP Sales, and ";
+  for (const [who, tie, opens] of [["met", known({ last: { date: "2025-03-01", how: "meeting" } }), "It's been a while since we last met. "], ["wrote to", known({ last: { date: "2025-03-01", how: "email" } }), "It's been a while since we last spoke. "], ["worked with", known({ then: { at: "2020-01-15", me: "Brightwater", them: "Brightwater" } }), "We overlapped at Brightwater. "], ["nobody they know", null, ""], ["someone both know", { kind: "mutual", name: "Sam Ortiz" }, "We both know Sam Ortiz. "], ["an introduction made", { kind: "introMade", name: "Sam Ortiz" }, "Sam Ortiz suggested I reach out. "], ["a bare connection", known({ connected: "2023-03-02" }), "We're connected on LinkedIn but have never properly talked, so I wanted to introduce myself. "]] as [string, StoryTie | null, string][]) {
     const [a, b] = [on, proof].map((p) => words({ company: posting, me: me(p), to, tie, nowMs: NOW }));
-    const times = a.map((t) => (t.match(/introduce myself/g) ?? []).length);
-    check(`${who}: the same words either way, introduced once`, a.join() === b.join() && times.length === 2 && times[0] === 1 && times[1] <= 1, [times, a, b]);
+    check(`${who}: opens with how they know each other, then why now, then who they are, once`, a[0].startsWith(`${opens}I saw you're hiring a VP Sales. ${HI}`) && a.every((t) => t.split("I'm a fractional").length === 2), a);
+    check(`${who}: the same words with the switch on or off`, a.join() === b.join(), [a, b]);
   }
+}
+
+/* ---------- every function, every reason: a note a person would send (owner, Dec 30, 2026) ---------- */
+
+{
+  const LIST = !!process.env.LIST;
+  const STIFF = /\bseats?\b|my guess|introduce myself|first thing to (protect|slip|strain|settle)|the timing|one-page/i;
+  const day = "2026-10";
+  const kinds: [string, (fn: string) => Trigger[]][] = [
+    ["Hiring a fractional", (fn) => [{ id: "t", kind: "role", fn, title: `Fractional ${fn} Lead`, day: "2026-11-20", from_label: "", field: "" }]],
+    ["Hiring full time", (fn) => [{ id: "t", kind: "role", fn, title: `Head of ${fn}`, day: "2026-11-20", from_label: "", field: "" }]],
+    ["Hired a fractional before", (fn) => [{ id: "t", kind: "pastHire", fn, day: "2024", from_label: "", field: "" }]],
+    ["New money", () => [{ id: "t", kind: "funding", fn: null, day, from_label: "", field: "" }]],
+    ["Someone left", (fn) => [{ id: "t", kind: "leaderLeft", fn, day, from_label: "", field: "" }]],
+    ["Growing", () => [{ id: "t", kind: "growth", fn: null, day, from: 80, to: 140, from_label: "", field: "" }]],
+  ];
+  const seen = new Set<string>();
+  for (const fn of FUNCTIONS)
+    for (const [why, ts] of kinds) {
+      const p: MemberProof = { cases: [], seats: [{ fn, industry: "SaaS", size: "51-200", revenue: null }, { fn, industry: "SaaS", size: "51-200", revenue: null }] };
+      const r = storyNote({ company: { ...base, triggers: ts(fn) }, me: { first: "Vera", name: "Vera Tran", as: `a fractional ${fn} leader`, fn, proof: p }, to: { name: "Marcus Bell", title: "CEO" }, nowMs: NOW });
+      const t = r.ok ? storyText(r.stories[0]) : "";
+      const tag = `${fn}, ${why}`;
+      check(`${tag}: drafts, with who they are and one question to answer first`, r.ok && t.split("I'm a").length === 2 && t.endsWith("Do you have 20 minutes this week?"), t);
+      check(`${tag}: no stiff words`, !STIFF.test(t), t);
+      if (fn !== "Executive" && fn !== "Other") check(`${tag}: its own words`, !seen.has(t), t), seen.add(t);
+      copyOk(tag, t.replace(/\bAI GTM\b/g, "GTM"));
+      if (LIST) console.log(`\n[${tag}]\n${t}`);
+    }
+  // "SaaS companies" takes two companies: two seats at one of them is one company.
+  const at = (again: boolean) => ((r) => (r.ok ? storyText(r.stories[0]) : ""))(storyNote({ company: posting, me: me({ cases: [], seats: [seatsOnly.seats[0], { ...seatsOnly.seats[0], ...(again ? { again: true as const } : {}) }] }), to: null, nowMs: NOW }));
+  check("two clients like it: companies", at(false).includes("I've worked with SaaS companies your size."), at(false));
+  check("two seats at one client: a company", at(true).includes("I've worked with a SaaS company your size."), at(true));
 }
 
 /* ---------- the app's drafter ---------- */
@@ -502,7 +533,7 @@ for (const { label, i } of ins) {
     story,
   });
   const d = draftNote(facts({ company: posting, proof, tie: null }));
-  check("draftNote: the story, in two angles", !d.gate && (d.variants?.length ?? 0) === 2 && /VP Sales role open since/.test(d.body), d);
+  check("draftNote: the story, in two angles", !d.gate && (d.variants?.length ?? 0) === 2 && /hiring a VP Sales\./.test(d.body), d);
   copyOk("draftNote", `${d.subject} ${d.body}`);
   check("draftNote: rests-on facts listed", (d.facts?.length ?? 0) >= 2, d.facts);
   const g = draftNote(facts({ company: noTrigger, proof: null, tie: null }));
@@ -513,7 +544,7 @@ for (const { label, i } of ins) {
   check("draftNote roleCold: drafts without a name", !cold.gate && !/Whoever/.test(cold.body) && /^Hi there,|^Hello,|^Hi,/m.test(cold.body), cold.body);
   // Once an introduction is made, the note to who decides there opens with who made it (Home's plan and the company's page).
   const made = draftNote(facts({ company: posting, proof, tie: introTie("Dana Whitmade") }));
-  check("after an introduction the note opens with who made it, and introduces the member once", /^Hi Riley,\n\nDana Whitmade suggested I reach out\. /.test(made.body) && (made.body.match(/introduce myself/g) ?? []).length === 1, made.body);
+  check("after an introduction the note opens with who made it, and introduces the member once", /^Hi Riley,\n\nDana Whitmade suggested I reach out\. /.test(made.body) && (made.body.match(/I'm a fractional/g) ?? []).length === 1, made.body);
   copyOk("draftNote after an introduction", `${made.subject} ${made.body}`);
   const them = (known: Partial<WarmTie> | null): PersonNoteIn => ({
     company: { id: "c_lark", name: "Larkfield Robotics" },

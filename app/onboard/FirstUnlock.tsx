@@ -295,7 +295,7 @@ export function FirstUnlock({ me, act, headRef, known = [], onDone }: { me: Me; 
               You used {o.spent} of your {total} credits.
             </h2>
             <button type="button" className="m-btn m-btn-primary un-wide" onClick={() => void (asks.length ? setStage("ask") : d.addClient ? setStage("add") : done())} disabled={!!busy}>
-              {!can ? (busy ?? "Go to Home") : asks.length && asks.length < o.spent ? `Earn ${asks.length} back` : "Earn them back"}
+              {!can ? (busy ?? "See your companies") : asks.length && asks.length < o.spent ? `Earn ${asks.length} back` : "Earn them back"}
             </button>
             {say}
           </div>
@@ -358,7 +358,7 @@ export function FirstUnlock({ me, act, headRef, known = [], onDone }: { me: Me; 
             <h2>{earnedWords(d.earned)}</h2>
             {d.trial ? <p>Your {me.plan?.founding ? FOUNDING_TRIAL_DAYS : TRIAL_DAYS}-day trial starts now.</p> : null}
             <button type="button" className="m-btn m-btn-primary un-wide" onClick={() => void done()} disabled={!!busy} aria-busy={!!busy}>
-              {busy ?? "Go to Home"}
+              {busy ?? "See your companies"}
             </button>
             {more ? (
               <button type="button" className="un-skip" onClick={() => void done(more.href)} disabled={!!busy} data-arrive>
@@ -441,7 +441,7 @@ function AddClient({ known, busy, say, onAdd, onHome }: { known: KnownCompany[];
           </div>
         ) : null}
         <button type="button" className="un-skip" onClick={onHome} disabled={!!busy}>
-          {busy ?? "Go to Home"}
+          {busy ?? "See your companies"}
         </button>
         {say}
       </div>

@@ -541,7 +541,7 @@ export function sampleNote(v: VoiceStyle, me: { name: string; fn: string | null 
   const open = v.phrases.find((p) => phraseSlot(p) === "open");
   const close = v.phrases.find((p) => phraseSlot(p) === "close");
   if (v.opener === "smalltalk") add(open ? asSentence(open) : v.formality === "formal" ? "I hope the quarter has started well." : `Hope the quarter is treating you well${bang}`, PART.smalltalk);
-  add(`${v.formality === "formal" ? "As your VP Sales search began on Nov 20," : "With your VP Sales role open since Nov 20,"} I wanted to introduce myself.`, PART.core);
+  add(say("I saw you're looking for a fractional CRO."), PART.core);
   add(say(`I've led ${(me.fn ?? "sales").toLowerCase() === "revops" ? "RevOps" : (me.fn ?? "sales").toLowerCase()} at two software companies your size, and I'd be glad to share what worked.`), PART.spare);
   if (v.length === "medium") (add("At Northwind Clinics we took the sales cycle from 71 days to 48.", PART.bridge), add(say("It's the same motion you run today."), PART.bridge));
   add(v.formality === "casual" ? "Worth a quick call next week?" : v.formality === "formal" ? "Would you be open to a short call next week?" : "Open to a short call next week?", PART.ask);
