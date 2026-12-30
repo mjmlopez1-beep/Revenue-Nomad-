@@ -21,7 +21,7 @@ let loadedAt = 0;
 let turn = 0;
 const subs = new Set<() => void>();
 /** A stage picked shows at once and saves behind it (app/ui/instant.ts): `view` is the server's, `shown` is it with those picks on it. */
-const pipeLane = new Lane<PipelineView>("pipeline");
+const pipeLane = new Lane<PipelineView>("pipeline", "A deal's stage");
 let shown: PipelineView | null = null;
 const tell = () => {
   shown = view && pipeLane.over(view);

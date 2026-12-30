@@ -48,7 +48,7 @@ async function call<T>(url: string, body?: unknown): Promise<T | { error: string
 }
 const isErr = (x: unknown): x is { error: string } => !!x && typeof x === "object" && "error" in x;
 
-const flowLane = new Lane<WorkflowsAnswer>("flows");
+const flowLane = new Lane<WorkflowsAnswer>("flows", "A workflow's switch");
 /** The Workflows tab's data and its one action call. */
 export function useWorkflows() {
   const toast = useToast();

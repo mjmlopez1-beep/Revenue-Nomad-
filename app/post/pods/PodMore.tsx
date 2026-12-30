@@ -850,7 +850,7 @@ export function MateNet({ pod, mate, go, run }: { pod: PodPageView; mate: string
 
 /* ---------- What you share ---------- */
 
-const shareLane = new Lane<ShareViewData>("pod-share");
+const shareLane = new Lane<ShareViewData>("pod-share", "What you share with your pod");
 /** What the page shows for a tap on it. */
 function shareShown(v: ShareViewData, b: Record<string, unknown>): ShareViewData {
   const on = b.on === true;

@@ -37,7 +37,7 @@ const count = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 export const contactOf = (c: PulseClientView): string | null => firstOf(c.people.find((p) => !p.stopped)?.name ?? c.seen[0]?.name ?? "") || null;
 export type Do = (body: Record<string, unknown>, said?: string | ((a: Answer) => string)) => Promise<Answer | null>;
 
-const pulseLane = new Lane<PulseView>("pulse");
+const pulseLane = new Lane<PulseView>("pulse", "A Pulse choice");
 /** What a tap on a switch or a choice looks like at once. Null: it waits for the server (it reads calls, sends, or changes words). */
 function pulseShown(b: Record<string, unknown>): { key: string; show: (v: PulseView) => PulseView } | null {
   const week = (f: (w: WeekView) => WeekView) => (v: PulseView): PulseView => ({ ...v, clients: v.clients.map((c) => (c.id === b.id && c.week?.id === b.week ? { ...c, week: f(c.week!) } : c)) });
