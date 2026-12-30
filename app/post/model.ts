@@ -41,7 +41,7 @@ export const TABS: { key: Tab; label: string; hint?: string }[] = [
   { key: "repeat", label: "Repeat hirers", hint: "Companies with 2 or more fractional hires on file, or hires in 2 or more functions. Open roles don't count as hires." },
   { key: "hiring", label: "Hiring now" },
   { key: "following", label: "Following" },
-  { key: "unlocked", label: "Unlocked" },
+  { key: "unlocked", label: "You opened" },
 ];
 export const SORTS: { key: SortKey; label: string }[] = [
   { key: "best", label: "Best fit for you" },
