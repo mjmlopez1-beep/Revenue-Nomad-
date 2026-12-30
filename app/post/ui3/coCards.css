@@ -1,0 +1,32 @@
+/* The colored company cards (CoCards.tsx): the new Home, and Who's looking. */
+.h4-cos { display: grid; grid-template-columns: repeat(var(--n, 5), minmax(0, 1fr)); gap: 14px; }
+.h4-c { position: relative; display: flex; flex-direction: column; gap: 14px; min-width: 0; min-height: 226px; padding: 18px 16px 16px; border-radius: 22px; background: #f7c9a6; }
+.h4-c:nth-child(5n + 2) { background: #d9ecc0; }
+.h4-c:nth-child(5n + 3) { background: #bfe0e4; }
+.h4-c:nth-child(5n + 4) { background: #f9d27d; }
+.h4-c:nth-child(5n) { background: #e6d3e8; }
+.ui3 .h4-c-t { display: flex; flex-direction: column; align-items: flex-start; flex: 1; min-width: 0; padding: 0; border: 0; background: none; color: #0b1d18; text-align: left; text-decoration: none; cursor: pointer; }
+.h4-c-t > b { margin-top: 14px; font: 700 var(--m-fs-16)/1.25 var(--m-f-text); overflow-wrap: anywhere; }
+.h4-c-t > span:last-child:not(.h4-shut) { margin-top: 4px; font: 500 var(--m-fs-14)/1.4 var(--m-f-text); text-wrap: balance; overflow-wrap: anywhere; }
+.h4-shut { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 13px; background: rgb(255 255 255 / 75%); color: #0b1d18; }
+.ui3 .h4-x { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: none; color: #0b1d18; opacity: .7; cursor: pointer; }
+.ui3 .h4-x svg { width: 16px; height: 16px; }
+.ui3 .h4-x:is(:hover, :focus-visible) { opacity: 1; background: rgb(255 255 255 / 55%); }
+.ui3 .h4-b { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 44px; padding: 6px 10px; border: 0; border-radius: 12px; background: #0b1d18; color: #fff; font: 700 var(--m-fs-14)/1.2 var(--m-f-text); cursor: pointer; }
+.ui3 .h4-b.w { background: #fff; color: #0b1d18; }
+.ui3 .h4-b:disabled { cursor: default; opacity: .7; }
+.h4-coin { display: inline-flex; align-items: center; gap: 6px; }
+.h4-in { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 44px; font: 700 var(--m-fs-14)/1.2 var(--m-f-text); }
+.h4-in svg { width: 16px; height: 16px; }
+.ui3 .h4-in button { min-height: 44px; padding: 0 6px; margin-left: auto; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.ui3 .h4-c :is(button, a):focus-visible { outline: 3px solid #0b1d18; outline-offset: 2px; }
+@media (max-width: 1100px) {
+  .h4-cos { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+}
+@media (max-width: 760px) {
+  .h4-cos { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .h4-c { min-height: 0; }
+  .ui3 .h4-c-t { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 0 14px; padding-right: 36px; }
+  .ui3 .h4-c-t > :first-child { grid-row: 1 / 3; }
+  .h4-c-t > b { margin: 0; align-self: end; }
+}

@@ -11,7 +11,7 @@
  * It reads what Home read before it and nothing more. Everything else Home held opens from one of the four: "See 4 more for today",
  * the steps, the fractionals under the map. A part with nothing true to say isn't drawn.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { calmFetch, useToast } from "../../../ui/shared";
 import { trySave } from "../../../ui/tryAgain";
 import { localDay, memberTimeZone } from "@/lib/localDay";
@@ -40,6 +40,7 @@ import { useApp } from "../../shell/pages";
 import { TrialEnded } from "../../Today";
 import { Sheet, useUi } from "../../ui";
 import { AfterTrialCard } from "../AfterTrial";
+import { CoCard, CoCards, Shut } from "../CoCards";
 import { ConfirmQueueCard } from "../ConfirmQueue";
 import { setCrystalView } from "../crystalView";
 import { openWarmMap, useWarmShared } from "../data";
@@ -61,7 +62,7 @@ import { PlanSaid } from "../planSaid";
 import { UnlockCoButton } from "../UnlockCoButton";
 import { CaseOpens } from "../work/evidence/share/CaseOpens";
 import { Mountain, Next, Paper, Poster, Reach, Sky, type Stone } from "./art";
-import { cardsHead, dayName, firstOf, followWords, kindOf, leadCo, leadOf, mapWords, moreToday, reasonOf, restOf, stepsHead, trialCardUp, whoOf, type Lead, type Sent } from "./plan";
+import { cardsHead, dayName, firstOf, followWords, kindOf, leadCo, leadOf, mapWords, moreToday, reasonOf, restOf, sayWay, stepsHead, trialCardUp, whoOf, type Lead, type Sent } from "./plan";
 import { Home4Bones } from "./Bones";
 import "../homeLoop.css";
 import "../../session/session.css";
@@ -170,7 +171,7 @@ export function Home4() {
         {away ? <p className="h4-away" data-day-away>{away}</p> : null}
         {hero}
         <Today day={day} pipe={pipe} lead={said} names={!!me.names?.ask} led={!lead.lead && !fl && !guided && !showLook} />
-        {marked ? null : <Firsts me={me} pipe={pipe} wait={firstWaits(news, lead.deal, me.milestone, pipe.entries)} />}
+        {marked ? null : <Firsts home4 me={me} pipe={pipe} wait={firstWaits(news, lead.deal, me.milestone, pipe.entries)} />}
         <Cards ps={ps} day={day} more={!!over} pro={!asksPro} />
         {plan}
         <div className="h4-two">
@@ -260,7 +261,7 @@ function Hero({ l, day, pipe, party }: { l: Lead; day: HomeDay; pipe: PipelineVi
           party={party === "sent"}
           co={{ id: e.company, name: e.name, locked: !e.name }}
           h={asked ? `You asked ${who} for an intro.` : `Your note to ${who} is sent.`}
-          p={when ? `Merlin brings ${who} back here ${when}.` : null}
+          p={when ? `Follow up ${when} if ${who} hasn't answered.` : null}
           acts={<Go onClick={() => c.openPage("pipeline")}>See your pipeline</Go>}
           art={<Next steps={[{ h: asked ? "Intro asked" : party === "sent" ? "Your first note" : "Note sent", p: party === "sent" ? "Sent today" : "Today", s: "did" }, ...(when ? [{ h: "Follow up", p: when.replace(/^on /, "").replace(/^./, (x) => x.toUpperCase()), s: "now" as const }] : []), { h: `${who} answers`, p: null, s: "todo" }]} />}
         />
@@ -272,7 +273,7 @@ function Hero({ l, day, pipe, party }: { l: Lead; day: HomeDay; pipe: PipelineVi
         <Card
           kind="done"
           h="You're all caught up today."
-          p={n?.due ? `Your next follow up is ${dayName(n.due, day.day)}, with ${whoOf(n)}.` : "New companies come in tomorrow."}
+          p={n?.due ? `Follow up with ${firstOf(whoOf(n))} ${dayName(n.due, day.day)}.` : "New companies come in tomorrow."}
           acts={<Go onClick={() => openMarket(c, { at: "target", why: null })}>Find more companies</Go>}
           art={<span className="h4-top"><MyFace me={c.me} s={132} /></span>}
         />
@@ -351,7 +352,7 @@ function Target({ l, added }: { l: Extract<Lead, { k: "note" | "way" | "adding" 
     const n = l.note;
     return (
       <>
-        <Card kind="note" co={t.co} h={`Your note to ${firstOf(n.to)} is ready.`} p={t.why ?? w!.head} acts={<><Go onClick={read} data-home4-read>Read the note</Go>{not}</>} art={<Paper note={n} role={n.role} />} />
+        <Card kind="note" co={t.co} h={`Your note to ${firstOf(n.to)} is ready.`} p={t.why ?? sayWay(w!.head)} acts={<><Go onClick={read} data-home4-read>Read the note</Go>{not}</>} art={<Paper note={n} role={n.role} />} />
         {sheet}
       </>
     );
@@ -364,8 +365,8 @@ function Target({ l, added }: { l: Extract<Lead, { k: "note" | "way" | "adding" 
       <Card
         kind={find ? "find" : "way"}
         co={t.co}
-        h={t.why ?? (find ? `Who decides at ${name}?` : w!.head)}
-        p={t.why ? w!.head : null}
+        h={t.why ?? (find ? `Who decides at ${name}?` : sayWay(w!.head))}
+        p={t.why ? sayWay(w!.head) : null}
         acts={
           <>
             {find ? <Go href={w!.href}>{w!.button}</Go> : <Go onClick={w!.route || w!.record ? read : () => c.openCompany(t.co.id)}>{w!.button}</Go>}
@@ -396,7 +397,7 @@ function Best({ p }: { p: DayPick }) {
           {p.can === "add" || p.can === "open-add" ? (
             <Go onClick={() => void add()} disabled={busy} data-pick-add>Add to targets</Go>
           ) : p.can === "open-free" ? (
-            <Go onClick={() => void openFree()} disabled={busy} data-pick-open>Open it free</Go>
+            <Go onClick={() => void openFree()} disabled={busy} data-pick-open>Unlock free</Go>
           ) : (
             <Unlock p={{ id: p.co.id, empty: p.empty }} cls="m-btn m-btn-primary h4-go" />
           )}
@@ -518,25 +519,19 @@ function Cards({ ps, day, more, pro }: { ps: DayPick[]; day: HomeDay; more: bool
           <Quiet onClick={() => (setCrystalView("signals"), c.openPage("radar"), c.shell.setRadarRange("7d"))}>{day.market.listed < day.market.week ? news : `See ${day.market.week} ${day.market.week === 1 ? "company" : "companies"} with news`}</Quiet>
         ) : null}
       </div>
-      <ul className="h4-cos" style={{ "--n": ps.length } as CSSProperties}>
+      <CoCards n={ps.length}>
         {ps.map((p) => (
           <Company key={p.co.id} p={p} />
         ))}
-      </ul>
+      </CoCards>
     </section>
   );
 }
 function Company({ p }: { p: DayPick }) {
   const c = useApp();
   const { name, busy, waiting, add, undo, notNow, openFree } = usePick(p);
-  const why = reasonOf(p);
   return (
-    <li className="h4-c" data-pick={p.co.id} data-pick-state={p.state}>
-      <CoLink id={p.co.id} className="h4-c-t" label={p.co.name ? `Open ${p.co.name}` : "See this company"}>
-        {p.co.name ? <DayLogo co={p.co} s={52} /> : <Shut />}
-        <b>{p.co.name ?? kindOf(p)}</b>
-        {why ? <span>{why}</span> : null}
-      </CoLink>
+    <CoCard co={p.co} kind={kindOf(p)} why={reasonOf(p)} data-pick={p.co.id} data-pick-state={p.state}>
       {p.state === "open" ? (
         <>
           <button type="button" className="h4-x" disabled={busy} onClick={() => void notNow()} aria-label={`Not now: ${name}`} title="Not now" data-pick-notnow>
@@ -548,7 +543,7 @@ function Company({ p }: { p: DayPick }) {
             </button>
           ) : p.can === "open-free" ? (
             <button type="button" className="h4-b w" disabled={busy} onClick={() => void openFree()} data-pick-open>
-              Open it free
+              Unlock free
             </button>
           ) : p.can === "capped" ? (
             <button type="button" className="h4-b w" disabled title={cappedCount(c.me.proOpens?.of)} aria-label={cappedCount(c.me.proOpens?.of)} data-capped>
@@ -569,15 +564,9 @@ function Company({ p }: { p: DayPick }) {
           ) : null}
         </span>
       )}
-    </li>
+    </CoCard>
   );
 }
-const Shut = () => (
-  <span className="h4-shut" aria-hidden="true">
-    <Ic n="lock" size={22} />
-  </span>
-);
-
 /* ---------- 3. the way up ---------- */
 
 function Trail({ day }: { day: HomeDay }) {

@@ -55,8 +55,6 @@ export function writeHome4(dir: string, t0 = Date.now()): void {
       case "late": pipe([e(1, CO.marcus, "sent", { ago: 12, due: 6, to: mb }), e(2, CO.other, "sent", { ago: 5, due: 0, to: { name: "Dana Whitfield", role: "CEO" } }), e(3, CO.renee, "reach", { ago: 1 })]); break;
       case "done":
         pipe([e(1, CO.marcus, "sent", { ago: 2, due: -4, to: mb })]);
-        // Every company put away for the week.
-        (s.moves ??= {})[id] = { done: {}, snoozed: away };
         break;
       case "steps":
         s.pipeline[id] = JSON.parse(JSON.stringify(s.pipeline[ID.LONG]).replaceAll('"pll', `"h4l${p}`));

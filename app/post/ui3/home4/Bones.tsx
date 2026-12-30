@@ -1,6 +1,7 @@
 "use client";
 
 /** The new Home while it is on its way: the same four parts, each at its own size, so nothing moves when it lands. */
+import "../coCards.css";
 import "./home4.css";
 
 export function Home4Bones() {

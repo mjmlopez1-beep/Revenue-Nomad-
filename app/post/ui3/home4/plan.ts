@@ -43,17 +43,22 @@ export function leadOf(d: HomeDay, entries: readonly Sent[], sentDay: (e: Sent) 
   const out = entries.filter((e) => e.stage === "sent");
   const today = out.filter((e) => sentDay(e) === d.day).sort((a, b) => (b.dates.sent ?? "").localeCompare(a.dates.sent ?? ""))[0];
   if (today) return { k: "sent", e: today };
+  const shut = waiting.find((t) => t.way);
+  const next = out.filter((e) => e.due && e.due > d.day).sort((a, b) => a.due!.localeCompare(b.due!))[0] ?? null;
+  // Somebody has their note and nothing waits: they are caught up, with the day's companies under it.
+  if (next && !shut) return { k: "done", next };
   const open = d.picks.filter((p) => p.state === "open");
   const best = open.find((p) => can(p) && p.can !== "pro" && p.can !== "open-page") ?? open.find(can);
   if (best) return { k: "best", p: best };
-  const shut = waiting.find((t) => t.way);
   if (shut) return { k: "way", t: shut };
   if (!d.ready) return { k: "fn" };
-  const next = out.filter((e) => e.due && e.due > d.day).sort((a, b) => a.due!.localeCompare(b.due!))[0] ?? null;
   return next || d.picks.length || entries.length ? { k: "done", next } : { k: "empty" };
 }
 /** The company the first card is about: it has no second card. */
 export const leadCo = (l: Lead): string | null => (l.k === "follow" ? l.f.co?.id ?? null : l.k === "best" ? l.p.co.id : l.k === "sent" ? l.e.company : l.k === "note" || l.k === "way" || l.k === "adding" ? l.t.co.id : null);
+
+/** Who decides, by first name, as a person says it. */
+export const sayWay = (head: string) => head.replace(/^(\S+)(?: .+)? decides there\.$/, "$1 is the decision maker.");
 
 /** What waits for them today past the first card, for "See 4 more for today". */
 export const restOf = (d: HomeDay, l: Lead) => ({
@@ -70,7 +75,7 @@ export function followWords(f: DayFollow): { h: string; p: string } {
   const plain = f.kind === "late" || f.kind === "due";
   // Its company stands above the headline.
   const title = f.co?.name ? f.title.replace(` at ${f.co.name}`, "") : f.title;
-  return { h: dot(plain && f.act === "note" ? `Follow up with ${title}` : title), p: dot(f.why.replace(/^Replied /, "They answered ")) };
+  return { h: dot(plain && f.act === "note" ? `Follow up with ${title}` : title), p: dot(f.why.replace(/^Replied /, "They answered ").replace(/^Late by (\d+ days?)/, "$1 late")) };
 }
 /** "Mon, Jan 4" in the member's words: "Monday" within a week, else "January 12". */
 export function dayName(day: string, today: string): string {

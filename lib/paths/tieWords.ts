@@ -31,9 +31,9 @@ export const tiesAtTargets = (c: TieCount): string => tiesAt(c).replace(/ (?:com
  * Where introductions count too: "People you know can introduce you at 3 companies". With a connection never in touch among
  * them it is "Your connections lead to 3 companies": the connection may work somewhere else, so never "at".
  */
-export const introsAt = (c: TieCount, tail = ""): string => {
+export const introsAt = (c: TieCount, tail = "", kind = ""): string => {
   const k = whole(c.n);
-  return allInTouch(c) ? `${k === 1 ? "Someone" : "People"} you know can introduce you at ${cos(k)}${tail}` : `Your connections lead to ${cos(k)}${tail}`;
+  return allInTouch(c) ? `${k === 1 ? "Someone" : "People"} you know can introduce you at ${cos(k, kind)}${tail}` : `Your connections lead to ${cos(k, kind)}${tail}`;
 };
 /** One company, each person counted once: "3 people to ask" or "3 connections"; with its name, "3 people to ask at Acme" or "3 connections to Acme". */
 export const peopleThere = (c: TieCount, at?: string): string => {
@@ -53,3 +53,16 @@ export const personAt = (first: string, at: string | null, touch: boolean): stri
 export const YOUR_CONNECTIONS = "Your connections";
 /** The same over a list: "Companies where you have connections". */
 export const WITH_CONNECTIONS = "Companies where you have connections";
+/** The people on several lists, each once: one person on file at two of a member's past clients is one person. */
+export const peopleOnce = (lists: readonly (readonly { id: string }[])[]): number => new Set(lists.flatMap((xs) => xs.map((x) => x.id))).size;
+/** Everyone a set of routes starts with, each person once: two routes through Noor are one person. Someone not named is counted by their route. */
+export function routePeople(routes: readonly { id: string; nodes: readonly { label: string; locked?: boolean }[]; links: readonly { none?: boolean }[] }[]): TieCount {
+  const who = new Map<string, boolean>();
+  for (const r of routes) {
+    const a = r.nodes[1];
+    if (!a) continue;
+    const k = a.locked ? r.id : a.label;
+    who.set(k, !!who.get(k) || !r.links[0]?.none);
+  }
+  return { n: who.size, touch: [...who.values()].filter(Boolean).length };
+}
