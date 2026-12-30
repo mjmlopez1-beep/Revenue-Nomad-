@@ -4,7 +4,7 @@
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { ID, deal, writeWorld, type Who } from "./homeLoopWorld.mts";
+import { DEALS, ID, PICKABLE, deal, writeWorld, type Who } from "./homeLoopWorld.mts";
 
 const DAY = 86_400_000;
 const NAMES: [string, string][] = [
@@ -27,6 +27,7 @@ export function writeHome4(dir: string, t0 = Date.now()): void {
   const iso = (ms: number) => new Date(ms).toISOString();
   for (const c of seed.companies) if (PLACE[c.id]) [c.fields.industry, c.fields.employees, c.fields.hq] = PLACE[c.id];
   const CO = { marcus: "c_lpjunipergr", renee: "c_lphalcyon", none: "c_lpporthaven", other: "c_lptidewater" };
+  const away = Object.fromEntries([...PICKABLE, ...DEALS].map((x) => [x[0], iso(t0 + 6 * DAY)]));
   const one = (st: State4, p: Plan4) => {
     const base: Who = p === "pro" ? "NEW" : "FREE";
     const id = id4(st, p);
@@ -54,15 +55,15 @@ export function writeHome4(dir: string, t0 = Date.now()): void {
       case "late": pipe([e(1, CO.marcus, "sent", { ago: 12, due: 6, to: mb }), e(2, CO.other, "sent", { ago: 5, due: 0, to: { name: "Dana Whitfield", role: "CEO" } }), e(3, CO.renee, "reach", { ago: 1 })]); break;
       case "done":
         pipe([e(1, CO.marcus, "sent", { ago: 2, due: -4, to: mb })]);
-        s.moves ??= {};
-        s.profiles[id].icp = structuredClone(s.profiles[ID.CALM].icp);
+        // Every company put away for the week.
+        (s.moves ??= {})[id] = { done: {}, snoozed: away };
         break;
       case "steps":
         s.pipeline[id] = JSON.parse(JSON.stringify(s.pipeline[ID.LONG]).replaceAll('"pll', `"h4l${p}`));
         s.profiles[id].journey = { ...s.profiles[ID.NEW].journey, enrich: iso(t0 - 8 * DAY), mail: iso(t0 - 8 * DAY) };
         break;
       case "alone": delete s.paths[id]; delete s.network[id]; break;
-      case "empty": delete s.paths[id]; delete s.network[id]; s.profiles[id].icp = { industries: ["Agriculture"], employees: ["10,000+"], countries: ["Iceland"] }; break;
+      case "empty": delete s.paths[id]; delete s.network[id]; (s.moves ??= {})[id] = { done: {}, snoozed: away }; s.profiles[id].icp = { industries: ["Agriculture"], employees: ["10,000+"], countries: ["Iceland"] }; break;
       case "ended":
       case "endedaha":
         s.billing.members[id] = { trialStartedAt: iso(t0 - 16 * DAY), trialEndsAt: iso(t0 - 2 * DAY), notices: { trialEndedSeen: iso(t0 - DAY) } };

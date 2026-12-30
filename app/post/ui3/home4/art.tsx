@@ -49,7 +49,6 @@ export function Poster({ co, facts, lines }: { co: DayCo; facts: string | null; 
   return (
     <div className="h4-poster">
       <DayLogo co={co} s={84} />
-      {co.name ? <b>{co.name}</b> : null}
       {facts ? <ul>{facts.split(" · ").map((x) => <li key={x}>{x}</li>)}</ul> : null}
       {lines.map((x) => (
         <p key={x}>
@@ -128,12 +127,12 @@ export interface Stone {
 export function Mountain({ stones, flag = true, labels }: { /** Under each place: a stage of the pipeline. */ labels?: readonly string[]; stones: readonly Stone[]; /** The last one is the flag at the top. */ flag?: boolean }) {
   const at = spots(stones.length);
   return (
-    <svg className="h4-mt" viewBox="0 0 660 270" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
-      <rect width="660" height="270" fill="#f9dca0" />
-      <circle cx="588" cy="66" r="150" fill="#f6cc77" />
+    <svg className="h4-mt up" viewBox="0 -70 660 340" aria-hidden="true">
+      <rect y="-70" width="660" height="340" fill="#f9dca0" />
+      <circle cx="588" cy="66" r="134" fill="#f6cc77" />
       <circle cx="588" cy="66" r="100" fill="#f2b63a" />
-      <path d="M0 214 120 176 230 184 360 136 470 104 588 40 660 84v186H0Z" fill="#c0743a" />
-      <path d="M0 238c120-34 260-20 380-22s200-34 280-26v80H0Z" fill="#7d4524" />
+      <path d="M-720 240-470 186-300 216-160 196 0 214 120 176 230 184 360 136 470 104 588 40 660 84v186H-720Z" fill="#c0743a" />
+      <path d="M-720 236c240-40 480 34 720 2 120-34 260-20 380-22s200-34 280-26v80H-720Z" fill="#7d4524" />
       {pine(620, 206, 0.9, "#5d3219")}
       {pine(644, 208, 0.6, "#5d3219")}
       <path d={`M${PATH.map((p) => p.join(" ")).join(" ")}`} fill="none" stroke="#fff" strokeWidth="4" strokeDasharray="1 11" strokeLinecap="round" strokeLinejoin="round" />

@@ -36,7 +36,8 @@ export function leadOf(d: HomeDay, entries: readonly Sent[], sentDay: (e: Sent) 
   // A target added this minute comes first: its note is being written.
   if (waiting[0] && !waiting[0].way && waiting[0].entry.startsWith("new:")) return { k: "adding", t: waiting[0] };
   if (noted) return { k: "note", t: noted, note: d.note! };
-  const way = waiting.find((t) => t.way);
+  // A locked one waits below: Merlin has nothing to show of it until it is open.
+  const way = waiting.find((t) => t.way && !t.co.locked);
   if (way) return { k: "way", t: way };
   if (d.follow[0]) return { k: "follow", f: d.follow[0] };
   const out = entries.filter((e) => e.stage === "sent");
@@ -45,6 +46,8 @@ export function leadOf(d: HomeDay, entries: readonly Sent[], sentDay: (e: Sent) 
   const open = d.picks.filter((p) => p.state === "open");
   const best = open.find((p) => can(p) && p.can !== "pro" && p.can !== "open-page") ?? open.find(can);
   if (best) return { k: "best", p: best };
+  const shut = waiting.find((t) => t.way);
+  if (shut) return { k: "way", t: shut };
   if (!d.ready) return { k: "fn" };
   const next = out.filter((e) => e.due && e.due > d.day).sort((a, b) => a.due!.localeCompare(b.due!))[0] ?? null;
   return next || d.picks.length || entries.length ? { k: "done", next } : { k: "empty" };
@@ -65,7 +68,9 @@ export const firstOf = (n: string) => firstOrFormer(n, n);
 const dot = (s: string) => (/[.?!]$/.test(s) ? s : `${s}.`);
 export function followWords(f: DayFollow): { h: string; p: string } {
   const plain = f.kind === "late" || f.kind === "due";
-  return { h: dot(plain && f.act === "note" ? `Follow up with ${f.title}` : f.title), p: dot(f.why) };
+  // Its company stands above the headline.
+  const title = f.co?.name ? f.title.replace(` at ${f.co.name}`, "") : f.title;
+  return { h: dot(plain && f.act === "note" ? `Follow up with ${title}` : title), p: dot(f.why.replace(/^Replied /, "They answered ")) };
 }
 /** "Mon, Jan 4" in the member's words: "Monday" within a week, else "January 12". */
 export function dayName(day: string, today: string): string {
@@ -84,11 +89,15 @@ export function kindOf(p: Pick<DayPick, "facts">): string {
   return first && !/\d|people/.test(first) ? `${first} company` : "Locked company";
 }
 const FITS = /your ideal client/;
+/** What it is, without what stands above it already. */
+const bare = (p: DayPick) => (p.co.name ? p.facts : p.facts?.split(" · ").slice(1).join(" · ")) ?? "";
 /** Under its name: "Hiring a fractional CRO". The name is above it already. */
 export function reasonOf(p: DayPick): string {
   const it = p.co.name ?? "This company";
+  // Nothing on file but what it is.
+  if (/^You haven't added /.test(p.head)) return bare(p);
   // Fitting is the title of the row they are in: the card says what is on file.
-  if (FITS.test(p.head)) return (p.why ?? (p.co.name ? p.facts : p.facts?.split(" · ").slice(1).join(" · ")) ?? "").replace(/\.$/, "");
+  if (FITS.test(p.head)) return (p.why ?? bare(p)).replace(/\.$/, "");
   const cut = p.head.startsWith(`${it} `) ? p.head.slice(it.length + 1).replace(/^is (?=\w+ing\b)/, "") : p.head;
   return cut.charAt(0).toUpperCase() + cut.slice(1).replace(/\.$/, "");
 }
@@ -100,6 +109,10 @@ export function stepsHead(done: number, of: number): string {
   const left = of - done;
   return left <= 3 ? `Only ${left} ${left === 1 ? "step" : "steps"} left.` : done ? `You've done ${done} of ${of} steps.` : "Your path to your first client.";
 }
+
+/** The card that says the trial ended is up for its first two weeks, then their Home is the one the owner drew for Free. */
+export const TRIAL_CARD_DAYS = 14;
+export const trialCardUp = (endsAt: string | null, nowMs: number) => !endsAt || nowMs - Date.parse(endsAt) < TRIAL_CARD_DAYS * 86_400_000;
 
 /* ---------- the map ---------- */
 

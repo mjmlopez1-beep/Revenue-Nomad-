@@ -1,0 +1,218 @@
+/**
+ * The new Home (RN_HOME4, lib/home4.ts, app/post/ui3/home4; the owner's drawing of Dec 30, 2026), in every state of scripts/home4World.mts:
+ *
+ *   npx tsx scripts/test-home4.mts                                      who has it, the day on the server, which card leads, the words
+ *   npm run build && HOME4_PORT=4862 npx tsx scripts/test-home4.mts      and then the page, in Chromium at 1440 and 390
+ */
+import { spawn, type ChildProcess } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { TOK, WORLD_UNSET, worldEnv } from "./homeLoopWorld.mts";
+import { STATES, tok4, writeHome4, type Plan4, type State4 } from "./home4World.mts";
+import { oneDay } from "./oneDay.mjs";
+import { findPlaywright } from "./perf-pages.mts";
+
+await oneDay(3);
+type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
+let passed = 0;
+let failed = 0;
+const check = (name: string, ok: boolean, got?: unknown) => {
+  if (ok) passed++;
+  else failed++;
+  console.log(`${ok ? "PASS" : "FAIL"} ${name}${ok || got === undefined ? "" : `\n     got ${JSON.stringify(got)?.slice(0, 900)}`}`);
+};
+const ROOT = path.join(import.meta.dirname, "..");
+const PORT = Number(process.env.HOME4_PORT ?? 0);
+const dir = mkdtempSync(path.join(tmpdir(), "rn-home4-"));
+const world = (name: string) => {
+  const d = path.join(dir, name);
+  mkdirSync(d);
+  writeHome4(d);
+  return d;
+};
+const LOOK = { RN_UI2: "on", RN_WARM2: "1", RN_LOOK2: "1", RN_LOOK_HOME: "1", RN_JOBS: "0" };
+Object.assign(process.env, worldEnv(world("a")), LOOK, { RN_ADMIN_EMAILS: "loop-new@example.com,loop-long@example.com" });
+const UNSET = [...WORLD_UNSET, "RN_HOME3", "RN_HOME4", "RN_SETUP3", "RN_FIRST_REPLY", "RN_FIRSTDAY", "RN_SESSION", "DATABASE_URL"];
+for (const k of UNSET) delete process.env[k];
+
+const T = await import("../lib/table");
+const D = await import("../lib/dayList");
+const P = await import("../app/post/ui3/home4/plan");
+const now = Date.now();
+const me = async (tok: string) => (await T.buildView(tok)).me as Any;
+const dayOf = async (tok: string): Promise<Any> => D.homeDay(tok, "UTC", now);
+/** Which card leads in each state, on Pro and on Free (where the company is locked until it is opened). */
+const LEADS: Record<State4, [string | null, string]> = {
+  target: ["best", "best"], note: ["note", "note"], way: ["note", "best"], nobody: ["way", "best"], asked: ["sent", "sent"], sent: ["sent", "sent"], reply: ["follow", "follow"],
+  late: ["follow", "follow"], done: ["done", "done"], steps: ["follow", "follow"], alone: ["best", "best"], empty: ["empty", "empty"], ended: [null, "best"], endedaha: [null, "best"],
+};
+const has = (s: State4, p: Plan4) => LEADS[s][p === "pro" ? 0 : 1] !== null;
+const every = STATES.flatMap((s) => (["pro", "free"] as const).filter((p) => has(s, p)).map((p) => [s, p] as const));
+
+try {
+  console.log("\n1. Who has it");
+  check("off: Me says nothing of it", !("home4" in (await me(TOK.NEW))));
+  const was = await dayOf(tok4("note", "pro"));
+  check("off: the day carries no note and nothing put away", !("note" in was) && !was.targets.some((t: Any) => "later" in t), was);
+  process.env.RN_HOME4 = "owner";
+  const { createTestMember } = await import("../lib/testMembers");
+  await createTestMember(TOK.NEW, { plan: "free" });
+  const mine = (await T.loadState()).members.at(-1)!.token;
+  check("owner: the owner and the test members the owner made", (await me(TOK.NEW)).home4 === true && (await me(mine)).home4 === true);
+  check("owner: nobody else, another admin included", ![await me(TOK.LONG), await me(TOK.FREE)].some((m) => m.home4));
+  process.env.RN_HOME4 = "1";
+  check("everyone at 1", (await me(TOK.FREE)).home4 === true);
+
+  console.log("\n2. What leads, in every state");
+  const { loadSeed, loadState } = T;
+  const seed = (await loadSeed()) as Any;
+  const names = new Map<string, string>(seed.companies.map((c: Any) => [c.id, c.fields.name]));
+  for (const [s, p] of every) {
+    const day = await dayOf(tok4(s, p));
+    const pipe = ((await loadState()) as Any).pipeline?.[`mem_h4_${s}_${p}`]?.entries ?? [];
+    const l = P.leadOf(day, pipe.map((e: Any) => ({ ...e, company: e.companyId, name: names.get(e.companyId) })), (e: Any) => (e.dates.sent ? new Date(e.dates.sent).toISOString().slice(0, 10) : null));
+    check(`${s}, ${p}: ${LEADS[s][p === "pro" ? 0 : 1]} leads`, l.k === LEADS[s][p === "pro" ? 0 : 1], l);
+    if (l.k === "note") check(`${s}, ${p}: the note is a whole one, to a person`, /^Hi \w+,/.test(l.note.body) && l.note.body.length > 80 && !!l.note.to && !/undefined|null/.test(l.note.body), l.note);
+    else check(`${s}, ${p}: no card says a note is ready`, !day.note || l.k === "follow", day.note);
+    if (l.k === "best") check(`${s}, ${p}: that company has no second card`, day.picks.filter((x: Any) => x.co.id !== P.leadCo(l)).length === day.picks.length - 1);
+    if (p === "free") {
+      const open = new Set<string>([...day.picks, ...day.targets].map((x: Any) => x.co.name).filter(Boolean));
+      const shut = day.picks.filter((x: Any) => !x.co.name).length;
+      const said = JSON.stringify([day.picks, day.note]);
+      const told = [...names.values()].filter((n) => said.includes(n) && !open.has(n));
+      check(`${s}, free: a locked company's name is nowhere in the cards (${shut} locked)`, told.length === 0, told);
+    }
+  }
+
+  console.log("\n3. The words");
+  const row = (level: string, direct = true) => ({ level, direct, via: "x" }) as Any;
+  const own = { google: true, linkedin: true, csv: false };
+  const map = (rows: Any[], locked = 0, o = own) => P.mapWords({ rows, locked, total: rows.length + locked, own: o });
+  check("everyone counted has been in touch", map([row("warm"), row("warm"), row("warm")]).h === "You know people at 3 companies." && map([row("warm")]).button === "See who you know");
+  check("one connection never in touch: connections, and the button too", map([row("warm"), row("cold"), row("warm")]).h === "You have connections at 3 companies." && map([row("cold")]).button === "See your connections");
+  check("a locked one can't be checked: connections", map([row("warm")], 2).h === "You have connections at 3 companies.", map([row("warm")], 2));
+  check("someone who works somewhere else is never at the company", !/ at /.test(map([row("cold", false)]).h) && /introduce you at/.test(map([row("warm", false)]).h));
+  check("nothing connected: an example, and Google", map([], 0, { google: false, linkedin: false, csv: false }).kind === "example" && map([], 0, { google: false, linkedin: false, csv: false }).button === "Connect Google");
+  check("Google is in: LinkedIn is what is left", map([], 0, { google: true, linkedin: false, csv: false }).button === "Add LinkedIn");
+  check("the steps left", P.stepsHead(8, 11) === "Only 3 steps left." && P.stepsHead(10, 11) === "Only 1 step left." && P.stepsHead(5, 11) === "You've done 5 of 11 steps.");
+  const pick = (x: Any) => ({ co: { id: "c", name: null, locked: true }, head: "", fits: true, facts: "SaaS · 51–200 people · Colorado", ...x }) as Any;
+  check("a locked card says what it is, then why, and never twice", P.kindOf(pick({})) === "SaaS company" && P.reasonOf(pick({ head: "This company matches your ideal client on size." })) === "51–200 people · Colorado");
+  check("the name stands above the reason, not in it", P.reasonOf(pick({ co: { id: "c", name: "Kestrel Bio" }, head: "Kestrel Bio is hiring a fractional CRO." })) === "Hiring a fractional CRO");
+  check("5 that fit, and 5 that don't all", P.cardsHead([pick({}), pick({})], true) === "2 more companies that fit you" && P.cardsHead([pick({}), pick({ fits: undefined })], false) === "2 companies to go after");
+  check("the trial's card is up for two weeks", P.trialCardUp(new Date(now - 13 * 86_400_000).toISOString(), now) && !P.trialCardUp(new Date(now - 15 * 86_400_000).toISOString(), now));
+
+  const pw = PORT ? findPlaywright() : null;
+  if (!pw) console.log("\nThe page is not opened here: HOME4_PORT is not set, or no browser");
+  else {
+    console.log("\n4. The page");
+    const base = `http://localhost:${PORT}`;
+    const serve = async (flag: Record<string, string>) => {
+      const env: Any = { ...process.env, ...worldEnv(world(`p${flag.RN_HOME4 ?? "off"}`), base), ...LOOK };
+      for (const k of UNSET) delete env[k];
+      const sv: ChildProcess = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(PORT)], { cwd: ROOT, env: { ...env, ...flag }, stdio: "ignore" });
+      for (let i = 0; i < 150; i++) {
+        await new Promise((r) => setTimeout(r, 400));
+        if (await fetch(`${base}/api/health`).then((r) => r.ok, () => false)) break;
+      }
+      return async () => {
+        const gone = new Promise((r) => sv.once("exit", r));
+        sv.kill("SIGTERM");
+        await gone;
+      };
+    };
+    const br = await pw.chromium.launch();
+    const open = async (tok: string, width: number, reads?: string[]) => {
+      const ctx = await br.newContext({ viewport: { width, height: 900 }, timezoneId: "UTC", reducedMotion: "reduce" });
+      await ctx.addCookies([{ name: "rn_table", value: tok, url: base }]);
+      await ctx.route((x: URL) => !x.href.startsWith(base) && !/^(data|blob):/.test(x.href), (r: Any) => r.abort());
+      await ctx.addInitScript("globalThis.__name = (f) => f");
+      const page = await ctx.newPage();
+      const errors: string[] = [];
+      page.on("pageerror", (e: Any) => errors.push(String(e).slice(0, 200)));
+      if (reads) page.on("request", (r: Any) => r.url().includes("/api/") && reads.push(`${r.method()} ${new URL(r.url()).pathname}?${[...new URL(r.url()).searchParams.keys()].sort().join("&")}`));
+      await page.goto(base, { waitUntil: "domcontentloaded" });
+      return { ctx, page, errors };
+    };
+    let stop = await serve({ RN_HOME4: "1" });
+    const reads4: string[] = [];
+    try {
+      for (const width of [1440, 390])
+        for (const [s, p] of every) {
+          const at = `${width} ${s}, ${p}`;
+          const { ctx, page, errors } = await open(tok4(s, p), width, width === 1440 && s === "note" && p === "pro" ? reads4 : undefined);
+          await page.locator(".h4[data-home4]").waitFor({ timeout: 25_000 });
+          await page.locator("[data-home4-map]:not([data-home4-map=wait])").waitFor();
+          await page.waitForTimeout(500);
+          const x: Any = await page.evaluate(() => {
+            const el = document.querySelector(".h4") as HTMLElement;
+            const lines = [...el.querySelectorAll("h1,h2,p,small,button,a")].filter((e) => !e.closest("[data-home4-cards] li,[aria-hidden]") && (e as HTMLElement).offsetParent).map((e) => (e as HTMLElement).innerText.trim()).filter((t) => t.split(/\s+/).length > 3);
+            const small = [...el.querySelectorAll("button:not([tabindex='-1']),a")].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.height < 43.5 || r.width < 40) && !e.closest(".h-firsts,.at-card"); }).map((e) => (e as HTMLElement).innerText || e.getAttribute("aria-label"));
+            const box = (q: string) => el.querySelector(q)?.getBoundingClientRect();
+            const h = box(".map h2"), b = box(".h4-w"), n = box(".h4-net");
+            return { lead: el.dataset.home4, text: el.innerText, lines, small, pro: [...el.querySelectorAll("button")].filter((e) => /\bPro\b/.test(e.innerText)).length, lime: el.querySelectorAll(".h4-hero .m-btn-primary").length, wide: document.documentElement.scrollWidth - innerWidth, over: !!(h && b && b.top < h.bottom - 1) || !!(b && n && n.top < b.bottom - 1), h1: document.querySelectorAll("main h1, .h4 h1").length };
+          });
+          const want = LEADS[s][p === "pro" ? 0 : 1];
+          check(`${at}: ${want} leads, one lime button, nothing off the side`, x.lead === want && x.lime === 1 && x.wide <= 0 && !errors.length, { ...x, text: 0, errors });
+          check(`${at}: nothing said twice`, new Set(x.lines).size === x.lines.length, x.lines.filter((l: string, i: number) => x.lines.indexOf(l) !== i));
+          check(`${at}: ${p === "pro" ? "no ask" : "at most one ask"} for Pro`, x.pro <= (p === "pro" ? 0 : 1), x.pro);
+          check(`${at}: every tap is large enough, and the map's words don't meet`, !x.small.length && !x.over, { small: x.small, over: x.over });
+          if (/^note$/.test(s)) {
+            const paper = (await page.locator("[data-home4-paper] > p").allInnerTexts()).map((t: string) => t.trim()).join("\n\n");
+            await page.locator("[data-home4-read]").click();
+            const box = page.getByRole("dialog").locator("textarea").first();
+            await box.waitFor();
+            const sheet = (await box.inputValue()).trim();
+            check(`${at}: the paper is the note the button opens`, sheet.replace(/\s+/g, " ") === paper.replace(/\s+/g, " "), { paper, sheet });
+          }
+          if (s === "late" && width === 1440) {
+            await page.locator("[data-home4-more]").click();
+            check(`${at}: the rest of today is one tap away`, (await page.getByRole("dialog").locator(".dl-rows > li, .dl-cards > li").count()) === 2);
+          }
+          if (s === "target" && width === 1440) {
+            const [n0, h0] = [await page.locator("[data-home4-cards]").getAttribute("data-home4-cards"), x.lead];
+            await page.locator("[data-home4-trail] .h4-all").click();
+            check(`${at}: the steps open from the mountain`, /Your steps/.test(await page.getByRole("dialog").innerText()), [n0, h0]);
+            await page.keyboard.press("Escape");
+            if (p === "pro") {
+              await page.locator("[data-home4-cards] [data-pick-add]").first().click();
+              await page.locator(".h4-hero [data-pick-undo]:enabled").waitFor();
+              const lead1 = await page.locator(".h4").getAttribute("data-home4");
+              check(`${at}: added, it leads, with its Undo`, ["note", "way", "adding"].includes(lead1!), lead1);
+              await page.locator(".h4-hero [data-pick-undo]").click();
+              await page.locator(".h4[data-home4=best]").waitFor();
+              check(`${at}: Undo puts it back in its row`, (await page.locator("[data-home4-cards]").getAttribute("data-home4-cards")) === n0);
+            }
+          }
+          await ctx.close();
+        }
+      // The page keeps its place from the first paint: the bones are the page's own shapes.
+      const { ctx, page } = await open(tok4("target", "pro"), 1440);
+      const bones = await page.locator(".h4.wait .h4-hero").boundingBox({ timeout: 15_000 }).catch(() => null);
+      await page.locator(".h4[data-home4] .h4-hero").waitFor();
+      const hero = await page.locator(".h4[data-home4] .h4-hero").boundingBox();
+      check("the first card lands where it was waited for", !bones || (Math.abs(bones.y - hero!.y) < 2 && Math.abs(bones.height - hero!.height) < 2), { bones, hero });
+      await ctx.close();
+    } finally {
+      await stop();
+    }
+    stop = await serve({});
+    try {
+      const reads0: string[] = [];
+      const { ctx, page } = await open(tok4("note", "pro"), 1440, reads0);
+      await page.locator("[data-day]").first().waitFor({ timeout: 25_000 });
+      await page.waitForTimeout(1500);
+      check("off: Home as it was", (await page.locator(".h4").count()) === 0);
+      const extra = [...new Set(reads4)].filter((r) => r.startsWith("GET") && !reads0.includes(r));
+      check("the new Home reads nothing today's Home doesn't", !extra.length, { extra, was: reads0 });
+      await ctx.close();
+    } finally {
+      await stop();
+      await br.close();
+    }
+  }
+} finally {
+  rmSync(dir, { recursive: true, force: true });
+}
+console.log(`\n${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);
