@@ -338,15 +338,15 @@ export function IdealForm({ value: v, onChange, found, full, here, fit }: IdealF
   );
 }
 
-/** The buttons under C3: Looks right saves (the parent's onLooksRight), Paste again goes back to the paste field. */
-export function CheckFoot({ onLooksRight, onPasteAgain, busy, can }: { onLooksRight: () => void; onPasteAgain: () => void; busy: string | null; can: boolean }) {
+/** The buttons under C3: the review next, where Looks right saves, or Paste again, back to the paste field. */
+export function CheckFoot({ onNext, onPasteAgain, busy, can }: { onNext: () => void; onPasteAgain: () => void; busy: string | null; can: boolean }) {
   return (
     <div className="as-foot as-stick">
       <button type="button" className="as-manual" onClick={onPasteAgain} disabled={!!busy}>
         Paste again
       </button>
-      <button type="button" className="m-btn m-btn-primary" onClick={onLooksRight} disabled={!!busy || !can} aria-busy={!!busy}>
-        {busy ?? "Looks right"}
+      <button type="button" className="m-btn m-btn-primary" onClick={onNext} disabled={!!busy || !can} aria-busy={!!busy}>
+        {busy ?? "Next: check and save"}
       </button>
     </div>
   );

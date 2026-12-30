@@ -88,7 +88,7 @@ export function HideNameSwitch({ className = "hunt-sub pt-switch" }: { className
   const on = !!ui.me.nameHidden;
   const flip = async () => {
     setBusy(true);
-    await ui.act({ type: "settings", nameHidden: !on });
+    await ui.act({ type: "settings", nameHidden: !on, tapped: true });
     setBusy(false);
   };
   return (

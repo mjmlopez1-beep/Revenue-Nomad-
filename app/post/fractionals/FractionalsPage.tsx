@@ -1348,9 +1348,9 @@ export function YourCard({ me, mine, first, peers, onClose, onKnow, phone }: { m
             "Show me in the Fractionals directory",
             listed,
             me.nameHidden ? "Off while your name is hidden." : me.fractionals === true ? "On. Members see this card, free." : me.fractionals === false ? "Off. You are out of the directory." : "Not chosen yet.",
-            () => void run("dir", me.nameHidden ? { type: "settings", nameHidden: false } : { type: "settings", fractionals: !listed }),
+            () => void run("dir", me.nameHidden ? { type: "settings", nameHidden: false, tapped: true } : { type: "settings", fractionals: !listed }),
           )}
-          {sw("hide", "Hide my name on my seats", !!me.nameHidden, me.nameHidden ? 'On. Seats read "A fractional (name hidden)".' : "Off. Your name shows on your seats.", () => void run("hide", { type: "settings", nameHidden: !me.nameHidden }))}
+          {sw("hide", "Hide my name on my seats", !!me.nameHidden, me.nameHidden ? 'On. Seats read "A fractional (name hidden)".' : "Off. Your name shows on your seats.", () => void run("hide", { type: "settings", nameHidden: !me.nameHidden, tapped: true }))}
           {sw("leads", "Open to leads", me.leads !== false, me.leads !== false ? "On. A fractional can refer you a company." : "Off. Nobody can refer you a company.", () => void run("leads", { type: "settings", leads: me.leads === false }))}
           {close && !evidenceSoonNow() ? (
             sw(
