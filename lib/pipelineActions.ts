@@ -26,6 +26,7 @@ import { callOf, dayNear, monthLong, moreFacts, onDay, timeWords, waitsOnMember,
 import { tidy, type DealMore } from "./dealMore";
 import { monthOf } from "./money";
 import { dropDeal, noteTakenBack, tieDeal } from "./moneyWins";
+import { putCompany } from "./companyFix";
 import { localDay, localMinutes } from "./localDay";
 import type { AskAnswer } from "./company/record";
 import type { Action, ActionResult } from "./tableTypes";
@@ -360,7 +361,8 @@ function contractPaper(d: StoredDocument, nowMs: number): P.PaperRec {
  */
 export function papersFor(s: State, memberId: string, nowMs: number): Map<string, P.PaperRec> {
   const out = new Map<string, { rec: P.PaperRec; at: string }>();
-  const at = new Set((s.pipeline?.[memberId]?.entries ?? []).map((e) => e.companyId));
+  const deals = s.pipeline?.[memberId]?.entries ?? [];
+  const at = new Set(deals.flatMap((e) => (e.papersAt ? [e.companyId, e.papersAt] : [e.companyId])));
   if (!at.size) return new Map();
   const RANK: Record<P.PaperRec["tone"], number> = { you: 4, live: 3, done: 2, draft: 1, closed: 0 };
   const put = (companyId: string | null, rec: P.PaperRec, when: string) => {
@@ -370,6 +372,8 @@ export function papersFor(s: State, memberId: string, nowMs: number): Map<string
   };
   for (const p of s.proposals ?? []) if (p.memberId === memberId) put(p.companyId, proposalPaper(p, nowMs), p.updatedAt);
   for (const d of s.documents ?? []) if (d.memberId === memberId) put(d.companyId, contractPaper(d, nowMs), d.updatedAt);
+  // A deal that moved to another company keeps the paper it was signed or sent with.
+  for (const e of deals) if (e.papersAt && !out.has(e.companyId) && out.has(e.papersAt)) out.set(e.companyId, out.get(e.papersAt)!);
   return new Map([...out].map(([k, v]) => [k, v.rec]));
 }
 
@@ -1025,6 +1029,8 @@ export async function performPipeline(token: string | null, raw: Action): Promis
   const sig0 = corrects ? signalsFor(seed0, s0, me0) : new Map<string, P.CompanySignals>();
   const rep0 = corrects ? repliesFor(s0, me0.id) : new Map<string, string>();
   const p2 = P.pipe2On();
+  const naming = a.type === "pipeline.company" || a.type === "pipeline.unsent" ? await import("./dealCompany") : null;
+  const file = a.type === "pipeline.company" ? (await import("./moneyStore")).merlinFor(seed0, s0, me0) : null;
   /** A move is taken back whole on both Pipelines, with what Merlin saw because of it: never by a second move, which would set a new day. */
   const whole = p2 || a.type === "pipeline.move";
   /** When this tap was: its Undo is told from another's by it. */
@@ -1089,6 +1095,14 @@ export async function performPipeline(token: string | null, raw: Action): Promis
     };
     if (P.PIPE2_ACTIONS.includes(a.type)) {
       if (!p2) throw new ActionError(UNKNOWN);
+      if (a.type === "pipeline.company") {
+        const e = entry(a.id);
+        const was = P.beforeTap(e);
+        const did = naming!.changeCompany(seed, s, me, log, e, { sure: file!.sure, open: file!.open, nameOf: (cid) => ((f) => (f && !f.hidden ? f.name : null))(file!.face(cid)) }, a, nowMs);
+        if ("no" in did) throw new ActionError(did.no);
+        if (did.undo) P.keepUndo(e, was, nowMs, Object.keys(did.undo).length ? { company: did.undo } : {});
+        return did.say;
+      }
       const said = performNew(a, {
         log,
         entry,
@@ -1219,7 +1233,16 @@ export async function performPipeline(token: string | null, raw: Action): Promis
       case "pipeline.unsent": {
         // Undo "Mark as sent": the deal as it was before the tap, or out of the pipeline when the tap created it.
         for (const e of log.entries) if (e.markUndo?.mark && (a.ids ?? [a.id]).includes(e.id) && (typeof a.at !== "string" || P.undoAtOf(e.markUndo) === a.at)) backed.push({ id: e.id, company: T.pubId(e.companyId), at: P.undoAtOf(e.markUndo) });
-        if (p2) return undoNew(log, a.ids ?? [a.id], a.at, nowMs);
+        if (p2) {
+          const back = log.entries.flatMap((e) => (e.markUndo?.company && (a.ids ?? [a.id]).includes(e.id) && (typeof a.at !== "string" || P.undoAtOf(e.markUndo) === a.at) ? [{ e, now: e.companyId, ...e.markUndo.company }] : []));
+          const said = undoNew(log, a.ids ?? [a.id], a.at, nowMs);
+          for (const b of back) {
+            if (b.e.markUndo) continue;
+            if (b.fixed) putCompany(s, b.fixed);
+            if (b.client) naming!.putClient(s, me.id, b.client, b.now);
+          }
+          return said;
+        }
         const e = entry(a.id);
         // `at`: the tap this button was under. A newer one, on another screen, is never taken back by it.
         const newer = typeof a.at === "string" && !!e.markUndo && P.undoAtOf(e.markUndo) !== a.at;

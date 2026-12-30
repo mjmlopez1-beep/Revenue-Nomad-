@@ -96,7 +96,7 @@ function companyAt(seed: Seed, s: State, memberId: string, site: string, name: s
   const had = find();
   if (had || !add) return had;
   const was = s.companies.length;
-  const n = T.nameCompanies(seed, s, memberId, [{ name, site }], nowMs, namedToday(s, memberId, nowMs));
+  const { n } = T.nameCompanies(seed, s, memberId, [{ name, site }], nowMs, namedToday(s, memberId, nowMs));
   tallyNamed(s, memberId, n, nowMs);
   return s.companies.length > was ? s.companies[s.companies.length - 1].id : null;
 }
@@ -282,7 +282,7 @@ export async function nameLead(token: string | null, id: unknown, p: { name?: un
       const key = typed.toLowerCase();
       const hit = [...T.graph(seed, s).companies.values()].filter((c) => c.name.toLowerCase() === key);
       const was = s.companies.length;
-      if (!hit.length) tallyNamed(s, me, T.nameCompanies(seed, s, me, [{ name: typed }], nowMs, namedToday(s, me, nowMs)), nowMs);
+      if (!hit.length) tallyNamed(s, me, T.nameCompanies(seed, s, me, [{ name: typed }], nowMs, namedToday(s, me, nowMs)).n, nowMs);
       ok = link(seed, s, me, l, hit.length === 1 ? hit[0].id : s.companies.length > was ? s.companies[s.companies.length - 1].id : null, nowMs);
     }
     if (!ok) throw new EvidenceProblem("Add this company tomorrow.", 429);

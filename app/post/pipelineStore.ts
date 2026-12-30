@@ -7,7 +7,7 @@
  * place here, so each of them redraws at once. The member's own, from their own session only.
  */
 import { useEffect, useMemo, useSyncExternalStore } from "react";
-import { post, type Action } from "../ui/shared";
+import { calmFetch, post, type Action } from "../ui/shared";
 import { CHANGED, isOpen, type PipelineDealAction, type PipelineRec, type PipelineView } from "@/lib/pipeline";
 import { localDay } from "@/lib/localDay";
 import { Lane } from "../ui/instant";
@@ -57,7 +57,7 @@ export function loadPipeline(force = false): Promise<void> {
   const asked = turn;
   loading = (async () => {
     try {
-      const r = await fetch("/api/table?pipeline=1", { cache: "no-store" });
+      const r = await calmFetch("/api/table?pipeline=1", { cache: "no-store" }, undefined, true);
       if (!r.ok) throw new Error(String(r.status));
       const v = (await r.json()) as PipelineView;
       // On a slow connection a change's own answer can come first: this older read never puts the old value back.

@@ -9,11 +9,11 @@
  * member can see, never a locked value, so a locked company is found by its visible facts and is
  * described, never named (lockedLabel), unless the member's plan names it in the lists (the
  * trial's shownName). Accents fold on both sides, a near miss (one letter) of a name still finds it,
- * and the best match comes first (model.ts matchTier).
+ * and the best match comes first (model.ts matchTier). Three letters or fewer are never looked for inside a word.
  */
 import type { Me } from "@/lib/tableTypes";
 import { hostOf, nameFromHost, suggestCompanies } from "@/lib/companyDirectory";
-import { EMPTY_FILTERS, applyFilters, rankByQuery, rowsFor, searchWords, shown, type CoInfo, type Row } from "../model";
+import { EMPTY_FILTERS, applyFilters, insideOnly, rankByQuery, rowsFor, searchWords, shown, type CoInfo, type Row } from "../model";
 
 export type SearchGroups = { companies: Row[]; people: Row[]; seats: Row[] };
 
@@ -21,7 +21,7 @@ export type SearchGroups = { companies: Row[]; people: Row[]; seats: Row[] };
 export function searchAll(infos: CoInfo[], q: string, me: Me, icpOnly = false): SearchGroups {
   if (!searchWords(q).length) return { companies: [], people: [], seats: [] };
   const f = icpOnly ? { ...EMPTY_FILTERS, icp: true } : EMPTY_FILTERS;
-  const find = (t: "companies" | "people" | "engagements") => rankByQuery(applyFilters(rowsFor(t, infos), f, "all", q, me, true).rows, q);
+  const find = (t: "companies" | "people" | "engagements") => rankByQuery(applyFilters(rowsFor(t, infos), f, "all", q, me, true).rows.filter((r) => !insideOnly(r, q)), q);
   return { companies: find("companies"), people: find("people"), seats: find("engagements") };
 }
 
@@ -103,6 +103,13 @@ export function exactCompany(infos: CoInfo[], text: string): CoInfo | null {
       return !!key && names.some((n) => foldName(n) === key);
     }) ?? null
   );
+}
+
+/** The member typed this company themselves, by this very name or website (own.ts): it is never offered as new. */
+export function exactOwn(own: readonly { name: string; site?: string }[], text: string): boolean {
+  const host = hostOf(text.trim());
+  const key = foldName(text);
+  return own.some((o) => (!!key && foldName(o.name) === key) || (!!host && o.site === host));
 }
 
 /**

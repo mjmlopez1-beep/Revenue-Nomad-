@@ -198,7 +198,7 @@ async function main() {
   {
     const f = await get("/api/table?first=1&place=", "rn_table=nobody-has-this-token", 9);
     const j = await f.json();
-    check("a sign-in cookie that is nobody's: ?first=1 answers the signed-out view itself, the same as GET /api/table", f.status === 200 && same({ ...j, version: undefined }, { ...anon, version: undefined }), Object.keys(j));
+    check("a sign-in cookie that is nobody's: ?first=1 answers the signed-out view itself, the same as GET /api/table", f.status === 200 && same({ ...j, version: undefined }, { ...anon, version: undefined }), [f.status, ...Object.keys({ ...anon, ...j }).filter((k) => k !== "version" && !same(j[k], anon[k])).map((k) => [k, j[k], anon[k]])]);
   }
   // SE-02: with no sign-in cookie at all (the page never asks then) ?first=1 is 401 as documented, and ?today=1 is 401 signed out either way.
   for (const [label, cookie] of [
