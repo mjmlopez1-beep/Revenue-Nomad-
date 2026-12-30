@@ -8003,6 +8003,11 @@ export function caseCompanies(s: Pick<State, "evidence" | "companies" | "values"
   }
   return out;
 }
+/** The companies a member's own taps in Money put on Merlin. What a saved answer asks of Money beside the parts it never reads (lib/paths/ways.ts). */
+export const madeInMoney = (s: Pick<State, "money">, memberId: string): string[] => {
+  const b = s.money?.[memberId];
+  return [...(b?.clients ?? []), ...(b?.payers ?? [])].flatMap((x) => (x.made ? [x.made] : []));
+};
 /**
  * The companies a member won: a deal at Won in their pipeline, a proposal of theirs the client
  * signed, or a contract of theirs that was signed by everyone. A client stays theirs on every plan:
@@ -8011,8 +8016,7 @@ export function caseCompanies(s: Pick<State, "evidence" | "companies" | "values"
 export function wonCompanyIds(s: Pick<State, "pipeline" | "proposals" | "documents" | "billing" | "money" | "evidence">, memberId: string): Set<string> {
   const out = new Set<string>();
   // A company their own tap put on Merlin, by naming a client in Money or changing a deal: theirs to open, on any plan.
-  for (const c of s.money?.[memberId]?.clients ?? []) if (c.made) out.add(c.made);
-  for (const p of s.money?.[memberId]?.payers ?? []) if (p.made) out.add(p.made);
+  for (const id of madeInMoney(s, memberId)) out.add(id);
   for (const e of s.pipeline?.[memberId]?.entries ?? []) if (e.made) out.add(e.made);
   // A deal moved to Won counts only when it was won on a plan that had the company open (the trial or
   // a paid plan): on Free, Won on a locked company would open it for nothing.
