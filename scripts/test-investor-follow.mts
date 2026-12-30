@@ -353,7 +353,9 @@ eq("the run's line: counts, never a name", run.readerLine({ firms: 3, read: 2, f
 /* ---------- the diff and the signal ---------- */
 
 console.log("\nThe diff: a new company is news, an unchanged page is none");
-const NOW = Date.now();
+// A set day: the pages below state deals of December 2026, and a deal is news for 30 days.
+const NOW = Date.parse("2026-12-30T15:00:00Z");
+Date.now = () => NOW;
 const iso = (ms: number) => new Date(ms).toISOString();
 const first = await t.saveInvestorRead(nfId, { ok: true, url: "https://northfieldcap.com/portfolio", items }, iso(NOW - 3 * 86_400_000));
 eq("the first read is the baseline: every company kept, none news", first.added, 3);
