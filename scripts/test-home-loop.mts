@@ -13,7 +13,7 @@
  * refused save puts the page back. Every company, person and token is made up (scripts/homeLoopWorld.mts).
  */
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -40,6 +40,13 @@ const dir = mkdtempSync(path.join(tmpdir(), "rn-home-loop-"));
 const world = path.join(dir, "world");
 mkdirSync(world);
 writeWorld(world);
+{
+  // Home fills up while a company is left (lib/todayLadder.ts): CALM has put every one away for the week, so there is nothing to do.
+  const f = path.join(world, "intel.json");
+  const s = JSON.parse(readFileSync(f, "utf8"));
+  s.moves = { ...s.moves, [ID.CALM]: { done: {}, snoozed: Object.fromEntries([...PICKABLE, ...DEALS].map((x) => [x[0], new Date(Date.now() + 6 * 86_400_000).toISOString()])), months: {} } };
+  writeFileSync(f, JSON.stringify(s));
+}
 // The browser's server gets its own copy, untouched by the checks in process.
 const served = path.join(dir, "served");
 cpSync(world, served, { recursive: true });
