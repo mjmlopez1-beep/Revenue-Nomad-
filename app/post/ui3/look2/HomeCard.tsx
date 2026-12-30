@@ -218,7 +218,7 @@ function Example({ free }: { free: boolean }) {
 
 /* ---------- the one card ---------- */
 
-export function HomeCard({ v, card, notNow }: { v: HomeNews; /** What slot.ts picked. */ card: HomeCardData; notNow: (id: Offer) => void }) {
+export function HomeCard({ v, card, notNow, quiet = false }: { /** The page's lime button is another (the new Home). */ quiet?: boolean; v: HomeNews; /** What slot.ts picked. */ card: HomeCardData; notNow: (id: Offer) => void }) {
   const c = useApp();
   const toast = useToast();
   const { counts } = v.next;
@@ -252,7 +252,7 @@ export function HomeCard({ v, card, notNow }: { v: HomeNews; /** What slot.ts pi
     </section>
   );
   const go = (label: string, onClick: () => void) => (
-    <button type="button" className="m-btn m-btn-primary" onClick={onClick} data-home-go>
+    <button type="button" className={`m-btn ${quiet ? "m-btn-secondary" : "m-btn-primary"}`} onClick={onClick} data-home-go>
       {label}
     </button>
   );

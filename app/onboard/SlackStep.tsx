@@ -80,7 +80,7 @@ export function SlackStep({ me, act, back, headRef, onDone }: { me: Me; act: Act
   if (connected || mailed)
     return (
       <main className="as-ai as-step as-slack" data-slack={mailed ? "mailed" : "connected"}>
-        <PathBar done={done4} next={5} />
+        {me.setup3 === "done" ? null : <PathBar done={done4} next={5} />}
         <span className="m-eyebrow forest">{mailed ? "Email" : "Slack"}</span>
         <h1 className="m-display as-h1 sm" tabIndex={-1} ref={headRef}>
           {mailed ? "Company alerts come by email" : "Slack is connected"}
@@ -103,13 +103,13 @@ export function SlackStep({ me, act, back, headRef, onDone }: { me: Me; act: Act
             {quiet.label}
           </button>
         ) : null}
-        {last ? null : <p className="m-small as-fine">Next on Home: Day 1, step 5 of {PATH_OF}</p>}
+        {last || me.setup3 === "done" ? null : <p className="m-small as-fine">Next on Home: Day 1, step 5 of {PATH_OF}</p>}
       </main>
     );
 
   return (
     <main className="as-ai as-step as-slack" data-slack={waiting ? "confirm" : "connect"}>
-      <PathBar done={before4} next={4} step={4} />
+      {me.setup3 === "done" ? null : <PathBar done={before4} next={4} step={4} />}
       <span className="m-eyebrow forest">Slack</span>
       <h1 className="m-display as-h1 sm" tabIndex={-1} ref={headRef}>
         Know when a company may need you

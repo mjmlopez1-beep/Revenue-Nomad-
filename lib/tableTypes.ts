@@ -459,6 +459,8 @@ export interface Me {
     sent?: boolean;
     /** Step 4 (Connect Slack): companies that fit them post to Slack, or come by email in its place. */
     slack?: "slack" | "email";
+    /** They added a fact since they finished the shorter set-up (Me.setup3). */
+    shared?: boolean;
   };
   /**
    * Day 1 (lib/day1.ts), the member's own: the company they explored first (public id), their snapshot from when Day 1
@@ -692,7 +694,11 @@ export interface Me {
   visitors?: true;
   /** The new Who's looking page and its card on Home (RN_LOOK2). `later`: they said Not now to the card in the last 30 days. Left out while it is off. */
   look2?: { later: boolean; /** The new card on Home (RN_LOOK_HOME). */ home?: true };
-  /** Home asks for one thing at a time, each with its picture (RN_LOOK_HOME): what they put away. Left out while it is off. */
+  /** The shorter set-up (RN_SETUP3, lib/setup3.ts): "new" theirs to do, "done" finished by it. Left out while it is off, and for who finished the one before. */
+  setup3?: "new" | "done";
+  /** The new Home (RN_HOME3, lib/home3.ts). Left out while it is off for them. */
+  home3?: true;
+  /** Home asks for one thing at a time, each with its picture (RN_LOOK_HOME, RN_HOME3): what they put away. Left out while it is off. */
   asks?: import("./visitors/asks").Asks;
   /** Somebody wrote from one of their public pages (RN_PROOF_LEADS, lib/proof/leads.ts). Left out when nobody did. */
   pageLeads?: true;
@@ -1592,7 +1598,7 @@ export type Action =
    * credits; Free opens one a UTC day in full (Me.crystal). Refused for a company not in it.
    * `contactPrice`: what the page says an email or phone costs. One is never charged more than the page showed (lib/contactPriceSeen.ts).
    */
-  | { type: "unlock"; entity: Entity; id: string; field: string; from?: "crystal"; contactPrice?: number; /** The page showed this free (an email in Your first reply, or a company with nothing on file): it opens for 0 credits or is refused, never charged. */ free?: true }
+  | { type: "unlock"; entity: Entity; id: string; field: string; from?: "crystal"; contactPrice?: number; /** The page showed this free (an email in Your first reply, or a company with nothing on file): it opens for 0 credits or is refused, never charged. */ free?: true; /** The shorter set-up's "Unlock company" and "Unlock email" (lib/firstPicks.ts): the UTC day they were picked. Each is charged once a set-up, and the company that opens free today is refused. */ setup?: string }
   /**
    * The email finder, a member's private tool: show this member the email Merlin found for a person (Cell.find), free.
    * Only they ever see it (State.finds): never another member, the exchange or the connector for anyone else.
@@ -1698,7 +1704,7 @@ export type Action =
    * `setupLater`: true is onboarding's Not now (the app opens, nothing else is answered or assumed, and the answers
    * so far stay as the draft for Finish set-up); false is set-up finished.
    */
-  | { type: "profile"; function?: string; goal?: string; title?: string; icp?: Icp | null; before?: string[]; firstView?: string | null; clientCount?: string | null; looking?: boolean | null; guessed?: IcpDropped; setupLater?: boolean }
+  | { type: "profile"; function?: string; goal?: string; title?: string; icp?: Icp | null; before?: string[]; firstView?: string | null; clientCount?: string | null; looking?: boolean | null; guessed?: IcpDropped; setupLater?: boolean; /** Finished by the shorter set-up (lib/setup3.ts). */ setup3?: true }
   /** Onboarding's answers so far, after each step (null drops them). Nothing changes once the member is onboarded. */
   | { type: "onboardDraft"; draft: OnboardDraft | null }
   /**

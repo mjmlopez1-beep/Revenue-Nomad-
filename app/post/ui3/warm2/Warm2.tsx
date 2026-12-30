@@ -32,7 +32,7 @@ import { takeOpenedGrow, useApp } from "../../shell/pages";
 import { Failed } from "../../states";
 import { AskSheet, LockedWays } from "../Warm";
 import { markRoute } from "../askRoute";
-import { WARM_MAP, takeWarmFocus, warmMapDone, warmMapOwed, useCoActs } from "../data";
+import { WARM_MAP, takeWarmFocus, warmMapDone, warmMapOwed, warmSeeOwed, useCoActs, type WarmSee } from "../data";
 import { PageHead, PageShell } from "../frames";
 import { useUi3Head } from "../head";
 import { Ic } from "../icons";
@@ -64,6 +64,10 @@ function viewOf(key: string): View {
   if (v === "nobody") return { v, name: id };
   return v === "person" || v === "co" || v === "plan" ? { v, id } : { v: "home" };
 }
+
+/** What the map opened on, as the history keeps it. */
+const seeOf = (x: WarmSee): string => (!x ? "" : "meet" in x ? "meet" : `${x.co.id}|${x.co.name}`);
+const seenAt = (k: string): WarmSee => ((at) => (k === "meet" ? { meet: true } : at > 0 ? { co: { id: k.slice(0, at), name: k.slice(at + 1) } } : null))(k.indexOf("|"));
 
 export function Warm2() {
   const c = useApp();
@@ -123,10 +127,15 @@ export function Warm2() {
   // Kept here, so Back from a company opened on the map is the map again.
   // "See your map" (Home, the weekly email, the bell) opens the map itself.
   const [map, setMap] = usePlace<boolean>("warm.map", () => warmMapOwed(takeOpenedGrow("map") === "1"), { home: false });
+  // Home's "Explore network" opens it on the people to meet, or on one company.
+  const [seeKey, setSeeKey] = usePlace<string>("warm.see", () => seeOf(warmSeeOwed()), { home: "" });
+  const see = useMemo(() => seenAt(seeKey), [seeKey]);
+  const setSee = (x: WarmSee) => setSeeKey(seeOf(x));
+  const [seeLit, setSeeLit] = useState(true);
   useEffect(() => {
     // It holds through a remount while the app settles, then it is over: the next visit opens the list.
     const t = setTimeout(warmMapDone, 1500);
-    const on = () => (warmMapDone(), go({ v: "home" }), setMap(true));
+    const on = () => (setSee(warmSeeOwed()), setSeeLit(true), (bring.current = warmSeeOwed() ? "top" : bring.current), setIsJust(false), warmMapDone(), go({ v: "home" }), setMap(true));
     window.addEventListener(WARM_MAP, on);
     return () => {
       clearTimeout(t);
@@ -135,7 +144,7 @@ export function Warm2() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   /** The map of people just added takes the focus, once it is drawn: from the page's top after "Explore network", and where they left it after Back (ui/place.ts). */
-  const bring = useRef<Fresh["bring"]["current"]>(false);
+  const bring = useRef<Fresh["bring"]["current"]>(warmSeeOwed() ? "top" : false);
   const wasOn = useRef(view.v);
   if (wasOn.current !== "home" && view.v === "home" && !bring.current) bring.current = "keep";
   wasOn.current = view.v;
@@ -154,6 +163,7 @@ export function Warm2() {
       return c.openPage("table");
     }
     bring.current = "top";
+    setSee(null);
     setAdded({ a, lit: true });
     setIsJust(true);
     if (a.show === "map") setMap(true);
@@ -185,7 +195,7 @@ export function Warm2() {
       )}
       <PageShell template="list" legacy={legacy} className={legacy ? (view.v === "all" ? "wp-main" : undefined) : "w2"}>
         <div ref={box} className={legacy ? undefined : "u3-wrap"} data-w2-view={view.v} data-w2-fresh={(view.v === "home" && added?.a.show === "map") || undefined}>
-          {view.v === "home" ? <Home nav={nav} map={map} setMap={setMap} added={added && { ...added, bring, usual: () => setAdded((x) => x && { ...x, lit: false }) }} onAdded={onAdded} /> : null}
+          {view.v === "home" ? <Home nav={nav} map={map} setMap={setMap} added={added && { ...added, bring, usual: () => setAdded((x) => x && { ...x, lit: false }) }} onAdded={onAdded} see={see && { ...see, lit: seeLit, bring, usual: () => setSeeLit(false) }} /> : null}
           {view.v === "person" ? <Person key={view.id} id={view.id} nav={nav} /> : null}
           {view.v === "co" ? <Company key={view.id} id={view.id} nav={nav} /> : null}
           {view.v === "nobody" ? <Nobody name={view.name} nav={nav} /> : null}
@@ -288,7 +298,7 @@ const sourceMissing = (h: W2Home) => h.has.reading || h.has.signedOut || (!h.has
 /* ---------- home ---------- */
 
 type Just = { a: W2Added; lit: boolean } & Pick<Fresh, "bring" | "usual">;
-function Home({ nav, map, setMap, added, onAdded }: { nav: Nav; map: boolean; setMap: (on: boolean) => void; added: Just | null; onAdded: (a: W2Added) => void }) {
+function Home({ nav, map, setMap, added, onAdded, see }: { nav: Nav; map: boolean; setMap: (on: boolean) => void; added: Just | null; onAdded: (a: W2Added) => void; see: (NonNullable<WarmSee> & Pick<Fresh, "lit" | "bring" | "usual">) | null }) {
   const { me } = useApp();
   const r = useW2<W2Home>("home");
   const [li, setLi] = useState(false);
@@ -313,17 +323,21 @@ function Home({ nav, map, setMap, added, onAdded }: { nav: Nav; map: boolean; se
   // One lime button on the screen: a source that must come first, else the first card.
   const srcFirst = bare || h.has.signedOut;
   const fresh = added?.a.show === "map" ? { people: added.a.people, cos: added.a.cos, say: addedHead(added.a), lit: added.lit, usual: added.usual, bring: added.bring } : null;
+  const seeCo = see && "co" in see ? see.co : null;
+  const opened: Fresh | null = see ? { people: [], cos: seeCo ? [seeCo.id] : [], say: seeCo ? `${seeCo.name} on your map` : "People to meet", lit: !!seeCo && see.lit, usual: see.usual, bring: see.bring } : null;
   // Just after "Explore network" the map comes first, and the ask for a source waits under it.
   const source = <Source h={h} onLinkedin={() => setLi(true)} />;
-  const theMap = <MapView key={fresh ? "added" : "all"} onPerson={nav.person} onCo={nav.co} onAll={() => (cards.length && n > cards.length ? nav.list(h.lead as ListK) : nav.all())} added={fresh} />;
+  const theMap = <MapView key={see ? (seeCo?.id ?? "see") : fresh ? "added" : "all"} onPerson={nav.person} onCo={nav.co} onAll={() => (cards.length && n > cards.length ? nav.list(h.lead as ListK) : nav.all())} added={fresh ?? opened} see={see ? (seeCo ? { co: seeCo } : { meet: true }) : undefined} />;
   return (
     <>
       {added ? (
         <PageHead title={addedHead(added.a)} line={added.a.kept && added.a.left ? `The other ${added.a.left} can be added tomorrow.` : undefined} />
+      ) : seeCo && (map || !cards.length) ? (
+        <PageHead title={`${seeCo.name} on your map`} />
       ) : (
         <PageHead title={homeHead(h)} line={bare ? undefined : knownLine(h)} />
       )}
-      {srcFirst && !fresh ? source : null}
+      {srcFirst && !fresh && !see ? source : null}
       <Search onPerson={nav.person} onCo={nav.co} onNobody={nav.nobody} />
       {cards.length ? (
         <>
@@ -351,10 +365,10 @@ function Home({ nav, map, setMap, added, onAdded }: { nav: Nav; map: boolean; se
             </>
           )}
         </>
-      ) : added?.a.show === "map" ? (
+      ) : added?.a.show === "map" || (see && map) ? (
         theMap
       ) : null}
-      {srcFirst && fresh ? source : null}
+      {srcFirst && (fresh || see) ? source : null}
       {meetHere ? (
         <section className="w2-meets" aria-labelledby="w2-meet-h">
           <h2 className="m-h3" id="w2-meet-h">

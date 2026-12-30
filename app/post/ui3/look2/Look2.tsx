@@ -42,6 +42,7 @@ import { Av, Wait } from "../parts";
 import { useDialog } from "../work/parts";
 import { SetUp2 } from "./SetUp2";
 import { ADD_ALL, CHART_FROM, EXTRA_WORDS, ORDERS, ORDER_WORDS, PLACES, PLACE_WORDS, START, TIMES, addable, byOther, chartOf, dayCount, daysOf, dotWords, extrasFor, headWords, lastWords, lookCode, lookFrom, noneWords, openedWords, otherWords, ownSeen, readOf, rowsOf, showWords, shownRows, sinceWords, mainRead, timeWords, visitWords, type Extra, type Facts, type Place, type Row, type Show, type Shown } from "./model";
+import { titleInLine } from "@/lib/roleWork";
 import "../looking.css";
 import "./look2.css";
 
@@ -514,7 +515,7 @@ function Panel({ x, plan, rec, today, go, hold, notFit, set, add, adding }: { x:
   const shut = !!plan && !!r?.locked;
   const deal = r?.id ? dealOf(pipe?.entries, r.id) : null;
   const line = r ? sizePlace(r.about) : x.people[0].company && !byOther(x) ? [...new Set(x.seen.flatMap((e) => (e.who && !e.who.other ? [e.who.name] : [])))].join(", ") : null;
-  const why = r ? (r.locked ? (r.about.hiring ? `This company is hiring a ${r.about.hiring}.` : null) : (rec?.reason?.line ?? null)) : null;
+  const why = r ? (r.locked ? (r.about.hiring ? `This company is hiring a ${titleInLine(r.about.hiring)}.` : null) : (rec?.reason?.line ?? null)) : null;
   const write = x.people.find((p) => p.write);
   const read = mainRead(x);
   const wrong = async () => {

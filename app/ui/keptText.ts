@@ -74,6 +74,14 @@ export function keepTyped(w: Where, key: string, value: string, now = Date.now()
     s.setItem(key, value);
   } catch {}
 }
+/** What a page holds in memory of words kept here: it lets go of them when their time is up, so it never keeps them again as new. */
+const atEnd = new Map<string, () => void>();
+export const onEnd = (key: string, f: () => void): void => void atEnd.set(key, f);
+/** The words kept under this key are past their time, though nothing has looked yet. */
+export const ended = (w: Where, key: string, now = Date.now()): boolean => {
+  const s = storage(w);
+  return !!s && past(daysOf(s)[key], now);
+};
 export function dropTyped(w: Where, key: string): void {
   const s = storage(w);
   if (!s) return;
@@ -137,7 +145,7 @@ export function sweepTyped(now = Date.now()): void {
           const keep = young(j, now);
           if (none(keep)) s.removeItem(key);
           else if (JSON.stringify(keep) !== JSON.stringify(j)) s.setItem(key, JSON.stringify(keep));
-        } else if (past(d[key], now)) s.removeItem(key);
+        } else if (past(d[key], now)) (s.removeItem(key), atEnd.get(key)?.());
         else next[key] = isDay(d[key], now) ? d[key] : now;
       }
       if (JSON.stringify(next) !== JSON.stringify(d)) putDays(s, next);

@@ -141,6 +141,8 @@ const CLAUDE_OK = new Set([
   "app/post/settings/Connections.tsx",
   "app/post/settings/SettingsPage.tsx",
   "app/post/settings/model.ts",
+  // The shorter set-up's "Claude or ChatGPT" (owner, Dec 30, 2026, drawing A): the way in set-up already had.
+  "app/onboard/Setup3.tsx",
   // Settings › Connections: Claude's and ChatGPT's own cards, their steps and what to ask once connected (owner beta, 2026-12-04).
   "app/post/settings/AppConnect.tsx",
   "app/post/agent/kinds.ts",

@@ -108,7 +108,7 @@ check(
 );
 check("the path and the cards under the loop never hold its lime", /\.lt-summary \.dl-under :is\(\.m-btn-primary, \.btn-pine, \.btn-volt\)/.test(src("app/post/ui3/homeLoop.css")));
 // The page's own ranking went with its cards: the day comes from the server's one list (lib/dayList.ts), Today's moves in their order.
-check("the picks come from Today's moves in the server's order, never one to skip, never padded", !/oppRank|\.sort\(/.test(home) && /mv\.picks\.flatMap/.test(src("lib/dayList.ts")) && /scored\.filter\(\(x\) => !x\.opp\.skip\)/.test(src("app/post/ui3/marketData.ts")) && !/oppRank/.test(src("app/post/ui3/marketData.ts")));
+check("the picks come from Today's moves in the server's order, never one to skip, never padded", !/oppRank|\.sort\(/.test(home) && /return \[\.\.\.mv\.picks, \.\.\.\(after \? \[[^\]]*\] : \[\]\)\]\.flatMap/.test(src("lib/dayList.ts")) && /scored\.filter\(\(x\) => !x\.opp\.skip\)/.test(src("app/post/ui3/marketData.ts")) && !/oppRank/.test(src("app/post/ui3/marketData.ts")));
 
 /* ---------- the four numbers ---------- */
 console.log("\nThe four numbers nest");
@@ -143,7 +143,7 @@ check("one lime Connect Slack that starts Slack's own OAuth from set-up", /expor
 check("the real Slack logo", /<BrandLogo brand="slack"/.test(slack));
 check("the line is what Merlin does on every plan, with no number and no promise of a day", /SLACK_LINE = "Merlin posts it in your Slack\."/.test(slack) && !/every morning|daily picks/i.test(slack));
 check("Not on Slack? Get alerts by email, which counts as done", /Not on Slack\? Get alerts by email/.test(slack) && /journeyMark", what: "slackEmail"/.test(slack));
-check("no Not now on the Slack step", /phase === "slack" \? null : \(\s*<button[^>]*as-later/.test(auto));
+check("no Not now on the Slack step", /const leave = phase !== "slack" && /.test(auto) && /!leave \? null : \(\s*<button[^>]*as-later/.test(auto));
 const start = src("app/api/integrations/slack/start/route.ts");
 const cb = src("app/api/integrations/slack/callback/route.ts");
 check("Start remembers set-up in a cookie, and the callback comes back to set-up's step 4", /from[^\n]*setup/.test(start) && /FROM_COOKIE/.test(start) && /setupSlack=\$\{/.test(cb) && /FROM_COOKIE/.test(cb));

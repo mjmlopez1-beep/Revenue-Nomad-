@@ -7,6 +7,7 @@
  * Visits are counted from the day RN_LOOK_HOME came on, companies from before it: `visits` is 0 beside companies in those first days, and
  * the card then says the companies alone (look2/HomeCard.tsx Counts).
  */
+import { lookHomeOn } from "./env";
 import { usable } from "../evidence/store";
 import { casesOn } from "../cases/flag";
 import { waitsOnMember } from "../dealNext";
@@ -114,7 +115,8 @@ export async function homeOf(me: Member, f: VisitorFacts, v: LookingView, origin
   const wrote = new Set((s.pipeline?.[me.id]?.entries ?? []).filter((e) => waitsOnMember(e, e.lastOut) && !lateHidden(e)).map((e) => e.companyId));
   const its = new Set(f.mine.flatMap((r) => ((r.company.companyId && wrote.has(r.company.companyId)) || (lead?.company && (r.company.companyId === lead.company.id && r.company.companyId || r.company.website === lead.company.website)) ? [r.ref] : [])));
   const rows = news.filter((r) => !its.has(r.key)).map((r) => ({ ...r, days: r.days!.filter((d) => d.day >= from) }));
-  const counted = (
+  // The visits a day are counted from RN_LOOK_HOME on, in a table that comes with it: the new Home without it has none (RN_HOME3).
+  const counted = !lookHomeOn() ? [] : (
     await (await visitorsPool()).query<{ day: string; place: "site" | "profile" | "proof"; n: number; named: number; first: string }>(
       "SELECT day::text AS day, place, n, named, (SELECT min(day)::text FROM visitor_views WHERE member = $1) AS first FROM visitor_views WHERE member = $1 AND day >= $2::date", [me.id, from],
     )
