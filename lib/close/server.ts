@@ -40,7 +40,7 @@ import type { DocSigner, StoredDocument } from "../documents/types";
 import { addonsOn, applyBeacon, emptyActivity, firstName, lastActivity, minWords, normalize, optionNow, optionsLooked, ordinal, parseBeacon, pricingVisits, timesWords, totalMs, totalVisits } from "./activity";
 import { alertWords, reminderInbox, type AlertFacts } from "./alerts";
 import { REMINDER_SAY, dueReminders, reminderNote, reminderRows, type LinkInfo } from "./reminders";
-import { addDays, daysTo, endAfter, renewalDue, renewalFields, shortDay, termEndOf, termsLine, termStartOf } from "./renewal";
+import { addDays, daysTo, endAfter, renewalDue, renewalFields, shortDay, termEndOf, termOf, termsLine } from "./renewal";
 import { engagedDue, suggest } from "./rules";
 import { deskEventsOf, deskTickOf, snapOf, type DeskEvent } from "./desk";
 import { gmailLink } from "../moveNote";
@@ -986,7 +986,7 @@ export async function setRenewal(token: string | null, id: string, a: { end?: un
   // With no year typed: the next such day, today's own included, and never before the engagement starts.
   const from = signedBase(peek(s0, id), p0);
   const eve = addDays(localDay(nowMs, zoneOf(s0, me.id)), -1);
-  const start = from ? termStartOf(docFields(p0), from) : eve;
+  const start = (from ? termOf(docFields(p0), from).start : null) ?? eve;
   const end = a.end === undefined || a.end === null || a.end === "" ? null : endAfter(String(a.end), start > eve ? start : eve);
   if (a.end !== undefined && a.end !== null && a.end !== "" && !end) throw new ProposalProblem("Type the date it ends, like June 30, 2027.");
   await T.mutate((s) => {
