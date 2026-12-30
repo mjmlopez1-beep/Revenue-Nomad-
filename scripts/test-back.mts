@@ -320,8 +320,8 @@ try {
     await w2("Warm Paths: a list and back", "/?p=warm", { y: 500, own: true, leave: (p: P) => tap(p, p.locator("[data-w2-row=keep]")) });
     await w2("Warm Paths: a person and back", "/?p=warm", { y: 500, own: true, leave: (p: P) => tap(p, p.getByText("Marcus just joined Tidewell").locator("visible=true").first()) });
     await w2("Warm Paths: the map, and another page", "/?p=warm", { do: (p: P) => btn(p, "Map").click() });
-    await w2("Warm Paths: the map, a company on it, and back", "/?p=warm", { do: (p: P) => btn(p, "Map").click(), own: true, leave: (p: P) => p.locator(".w2-node.co:visible").first().click() });
-    await w2("Warm Paths: one kind on the map", "/?p=warm", { do: async (p: P) => { await btn(p, "Map").click(); await p.locator(".w2-map-k button:visible").first().click(); }, own: true, leave: (p: P) => p.locator(".w2-node.co:visible:not(.dim)").first().click() });
+    await w2("Warm Paths: the map, a company on it, and back", "/?p=warm", { do: (p: P) => btn(p, "Map").click(), own: true, leave: (p: P) => tap(p, p.locator(".w2-node.co:visible").first()) });
+    await w2("Warm Paths: one kind on the map", "/?p=warm", { do: async (p: P) => { await btn(p, "Map").click(); await p.locator(".w2-map-k button:visible").first().click(); }, own: true, leave: (p: P) => tap(p, p.locator(".w2-node.co:visible:not(.dim)").first()) });
     if (on("Home to the map")) for (const w of SIZES) {
       const p = await x.open(tok, "/", { w });
       await still(p);
