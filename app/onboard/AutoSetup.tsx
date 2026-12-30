@@ -666,6 +666,13 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
     setBusy("Setting you up");
     const plan = confirmPlan(infos, me, p0, pk);
     const said: string[] = [];
+    // "Hide my name on my seats" goes first, before any seat is theirs, and set-up stops here until it is saved: no seat ever shows a name they hid.
+    if (hide !== !!me.nameHidden && !(await act({ type: "settings", nameHidden: hide }, { quiet: true, silentError: true })).ok) {
+      setBusy(null);
+      setErr("That didn't save. Try again.");
+      requestAnimationFrame(() => document.querySelector(".as-warn")?.scrollIntoView({ block: "center" }));
+      return;
+    }
     for (const a of plan.seats) {
       const r = await act(a as Parameters<Act>[0], { quiet: true, silentError: true });
       if (!r.ok && r.message) said.push(r.message);
@@ -690,7 +697,6 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
       return;
     }
     if (drafts.length) await settleDrafts();
-    if (hide !== !!me.nameHidden) await act({ type: "settings", nameHidden: hide }, { quiet: true, silentError: true });
     await act({ type: "settings", stripOff: "whatsnew" }, { quiet: true, silentError: true });
     if (!p0.chips.length)
       try {

@@ -34,9 +34,9 @@ try {
   // "localhost" and not 127.0.0.1: a site of its own to the browser.
   const there = `http://localhost:${(other.address() as AddressInfo).port}/`;
   /** Merlin's server through a door that writes down what each request says of the page before it: what is really sent, not what the browser's tools report. */
-  const told: string[] = [];
+  const told: { url: string; from: string }[] = [];
   const door = createServer((q, r) => {
-    told.push(q.headers.referer ?? "");
+    told.push({ url: q.url ?? "", from: q.headers.referer ?? "" });
     q.pipe(request(`${app.base}${q.url}`, { method: q.method, headers: q.headers }, (a) => (r.writeHead(a.statusCode ?? 502, a.headers), a.pipe(r))).on("error", () => r.destroy()));
   });
   await new Promise<void>((r) => door.listen(0, "127.0.0.1", r));
@@ -55,8 +55,8 @@ try {
     seen.length = 0;
     await Promise.all([p.waitForURL(there), p.evaluate((u) => { const a = document.createElement("a"); a.href = u; document.body.append(a); a.click(); }, there)]);
     check(`${name}: another website is told Merlin's name at most`, seen.length > 0 && seen.every((x) => !x || x === `${base}/`), seen);
-    const mine = own.filter((x) => x.includes(X));
-    check(`${name}: nor do Merlin's own requests repeat the address`, own.length > 1 && !mine.length, `${mine.length} of ${own.length}`);
+    const mine = own.filter((x) => x.from.includes(X));
+    check(`${name}: nor do Merlin's own requests repeat the address`, own.length > 1 && !mine.length, `${mine.length} of ${own.length}: ${mine.map((x) => x.url).join(", ")}`);
     await p.context().close();
   }
   await b.close();

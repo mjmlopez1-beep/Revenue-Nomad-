@@ -180,6 +180,33 @@ try {
     }
   }
 
+  // ---- "Hide my name on my seats": the connection drops as it is saved. Nothing else of set-up is sent until it is ----
+  {
+    const { ctx, page } = await open(390, await join());
+    await toReview(page);
+    await page.locator(".as-check input").check();
+    const sent: string[] = [];
+    let cut = true;
+    await page.route("**/api/table", (route) => {
+      const body = route.request().postData() ?? "";
+      if (route.request().method() !== "POST" || !/"action"/.test(body)) return route.continue();
+      sent.push(/"nameHidden":true/.test(body) ? "hide" : /"type":"([^"]+)"/.exec(body)?.[1] ?? "?");
+      return cut && sent.at(-1) === "hide" ? route.abort("connectionreset") : route.continue();
+    });
+    await btn(page, /^Looks right$/i).click();
+    const err = page.locator("[data-finish-error]").first();
+    const shown = await err.waitFor({ state: "visible", timeout: 10_000 }).then(() => true, () => false);
+    ok("a hidden name that didn't save says so by the button", shown && (await err.innerText()).trim() === "That didn't save. Try again.", shown ? await err.innerText() : "nothing said");
+    ok("and nothing else was saved: no seat, no profile", sent.join() === "hide", sent.join());
+    ok("and the box is still ticked", await page.locator(".as-check input").isChecked());
+    cut = false;
+    ok("the next try goes on to step 4", await looksRightToHome(page));
+    ok("the hidden name went before everything else", sent[1] === "hide" && sent.includes("profile") && sent.filter((x) => x === "hide").length === 2, sent.join());
+    const hidden = await page.evaluate(async () => (await (await fetch("/api/table", { cache: "no-store" })).json())?.view?.me?.nameHidden ?? null).catch(() => null);
+    ok("and it is kept", hidden === true, String(hidden));
+    await ctx.close();
+  }
+
   // ---- Set-up's start, designed (owner, 2026-12-18: "the tiles are not even the same size") ----
   // At 1440 and 390: the four tiles are one height, each title one line, every tile a big target and on screen above the
   // fold; "Fastest" doesn't change its tile's height; opening a profile way keeps the tiles' size and puts its link box
