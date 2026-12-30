@@ -313,8 +313,6 @@ await walk("row website", async () => {
 await walk("change client", async () => {
   const p = await money(1440);
   const before = await words(p, ".bi-k");
-  await row(p, "KVQ Solutions").locator("td").nth(1).click().catch(() => {});
-  await p.keyboard.press("Escape");
   await row(p, "Coppervale").locator("td").nth(1).click();
   await p.locator(".bi-side").getByRole("button", { name: /^Change company/ }).click();
   await p.waitForSelector(".chg-co");
