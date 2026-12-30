@@ -49,7 +49,7 @@ import { useWorkbenchSort, type ExtraSorts } from "../workbench/useWorkbenchSort
 import { copyText } from "../hooks";
 import { askSent, pipelineAct } from "../pipelineStore";
 import { ConnectPanel, type SourceKey } from "./ConnectPanel";
-import { startGoogle } from "./Network";
+import { startGoogle } from "./googleStart";
 import { useOffSwitch } from "./sourceSwitch";
 import { ServiceIcon, type Service } from "../../ui/ServiceIcon";
 import { ConnToggle } from "../../ui/ConnToggle";
@@ -1219,7 +1219,7 @@ function Sources({ v, first, open, onOpen, onRead }: { v: WarmView; first: boole
       meta: gOn ? "Merlin reads it again each day." : net.off ? "Your LinkedIn file or a CSV works without it." : net.view && !net.view.configured ? "Not set up on Merlin yet." : "About 1 minute. Turn it off any time.",
       // Google's settings, Read again and Disconnect and delete are in Settings / Connections (settings/SettingsPage.tsx).
       btn: gOn ? { t: "Manage in Settings", go: () => openSettings(c.openPage, "conn", "google") } : undefined,
-      sw: net.off ? undefined : { name: "Google", turnOn: () => (net.view?.podLine ? openSettings(c.openPage, "conn", "google") : (setPend("google"), startGoogle())), ask: OFF_ASK.google, removes: [REMOVE.google], disabled: !net.view?.configured },
+      sw: net.off ? undefined : { name: "Google", turnOn: () => (setPend("google"), startGoogle({ onClose: () => setPend(null) })), ask: OFF_ASK.google, removes: [REMOVE.google], disabled: !net.view?.configured },
       paths: gOn ? paths("google") : undefined,
     },
     {
