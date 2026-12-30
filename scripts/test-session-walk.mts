@@ -194,7 +194,7 @@ for (const w of WIDTHS) {
       await shot(page, "09-write", false);
       // Back closes the note, as everywhere in Merlin, then leaves the company.
       await page.goBack();
-      await page.locator("textarea").first().waitFor({ state: "detached" });
+      await page.getByRole("dialog").first().waitFor({ state: "detached" });
       await page.goBack();
       const back = page.locator("[data-session=found]");
       await back.waitFor({ timeout: 6000 }).catch(() => {});
@@ -285,7 +285,7 @@ for (const w of WIDTHS) {
       await page.locator("[data-session-file]").setInputFiles({ name: "Connections.csv", mimeType: "text/csv", buffer: Buffer.from(CSV) });
       await at(page, "found");
       const f = await page.locator("main").innerText();
-      check("the file, one tap: who they know, no locked name", /You know someone at/.test(f) && /Dana Whitfield|Marcus Bell/.test(f) && !hidden.some((n) => f.includes(n)), f);
+      check("the file, one tap: who they know, no locked name", /You know (someone|people) at/.test(f) && /Dana Whitfield|Marcus Bell/.test(f) && !hidden.some((n) => f.includes(n)), f);
       await shot(page, "25-free-found");
       check("no error on the page", !errors.length, errors);
       await ctx.close();
