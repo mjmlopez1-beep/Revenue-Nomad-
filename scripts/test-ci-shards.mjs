@@ -82,7 +82,8 @@ const upTo = Array.from({ length: n }, (_, i) => i + 1);
 check("the workflow starts each job of the suites, and the last is called test", n > 1 && JSON.stringify(line("suites", "job", {})) === JSON.stringify(upTo) && JSON.stringify(["types", ...upTo.map((job) => line("suites", "name", { job })), "test (production defaults)"]) === JSON.stringify(fullRun(n)) && jobOf("suites").includes("SHARD: ${{ matrix.job }}/${{ env.CI_JOBS }}"), upTo.map((job) => line("suites", "name", { job })));
 check("production's flags have one job, which is its own result", prod.n === 1 && /\n {4}name: test \(production defaults\)\n/.test(jobOf("production")) && !/matrix/.test(jobOf("production")));
 const tryYml = readFileSync(".github/workflows/try.yml", "utf8");
-check("two full runs and the tries' places fill the 20 machines there are, and no more", 2 * fullRun(n).length + PLACES <= 20, [fullRun(n).length, PLACES]);
+// Two full runs and every place taken is 22: two tries wait then. Replayed over the 53 runs of Dec 30, 2026, a seventh job made a full run 2 minutes shorter and a try half a minute longer.
+check("two full runs fit the 20 machines there are, and so do one full run and all the tries' places", 2 * fullRun(n).length <= 20 && fullRun(n).length + PLACES <= 20, [fullRun(n).length, PLACES]);
 check("both workflows run as many suites side by side as the plan counts on", [yml, tryYml].every((y) => y.includes(`\n  LANES: "${LANES}"\n`) || y.includes(`\n      LANES: "${LANES}"\n`)));
 check("the flag-sensitive list is the 37 suites it was, or more, each once", flagged.length >= 37 && new Set(flagged).size === flagged.length && flagged.every((x) => all.includes(x)), flagged.filter((x) => !all.includes(x)));
 check("production's pass runs that list with production's flags", /PROD_DEFAULTS: "1"\n\s+ONLY_SUITES: flag-sensitive\n/.test(jobOf("production")) && !/PROD_DEFAULTS|ONLY_SUITES/.test(jobOf("suites")));

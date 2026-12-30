@@ -23,6 +23,7 @@ import type { EngagementRec } from "@/lib/tableTypes";
 import { REFERRAL_BONUS } from "@/lib/tableFields";
 import { firstOf, inviteNote } from "@/lib/partners";
 import { IconExternal, useToast } from "../ui/shared";
+import { trySave } from "../ui/tryAgain";
 import { copyText } from "./hooks";
 import { inviteMessage, inviteUrl } from "./earnBack";
 import { fmtStamp } from "./RoleDate";
@@ -176,6 +177,7 @@ function InviteSheet({
   restore: () => HTMLElement | null;
 }) {
   const ui = useUi();
+  const toast = useToast();
   const link = `${typeof window === "undefined" ? "" : window.location.origin}${e.invite!.path}`;
   const role = e.cells.role?.s === "value" ? e.cells.role.v : null;
   const fn = e.cells.function?.s === "value" ? e.cells.function.v : null;
@@ -190,7 +192,7 @@ function InviteSheet({
     t.style.height = `${t.scrollHeight + 2}px`;
   }, [text]);
   // Each way used records the invite (the server keeps one per member and seat, with its first date) and the note as it reads now: the conversation it opens starts with it.
-  const record = () => void ui.act({ type: "invite", engagementId: e.id, note: text }, { quiet: true, silentError: true });
+  const record = () => void trySave(toast, () => ui.act({ type: "invite", engagementId: e.id, note: text }, { quiet: true, silentError: true }));
   return (
     <Sheet title={`Invite ${first}`} onClose={onClose} dialog className="tp-invite-sheet" restore={restore}>
       <div className="tp-invite">
