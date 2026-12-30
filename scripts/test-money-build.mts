@@ -557,7 +557,7 @@ if (PORT) {
       await p.context().close();
     }
     {
-      const boxes = (p: Any) => Promise.all(["Tamsin Rowe Studio is signed until", "Notice Tamsin Rowe Studio gives to opt out", "Start date for Tamsin Rowe Studio"].map((l) => p.getByLabel(l).inputValue()));
+      const boxes = (p: Any) => Promise.all(["Tamsin Rowe Studio contract end", "Notice Tamsin Rowe Studio gives to opt out", "Start date for Tamsin Rowe Studio"].map((l) => p.getByLabel(l).inputValue()));
       const open = async () => {
         const p = await money("buildkeep", 1440);
         await p.locator("[data-told]").click();

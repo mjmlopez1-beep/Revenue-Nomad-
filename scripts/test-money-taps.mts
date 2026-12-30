@@ -291,7 +291,7 @@ const NORWOOD = { op: "addClient", name: N, term: { amount: "$4,000", notice: 30
   check("a renewal is brought up weeks ahead of the last day to opt out, not days", seen("2027-01-15") && seen("2027-02-20"), [seen("2026-12-15"), seen("2027-01-15"), seen("2027-02-20")]);
   // On pause to the end of April, then nothing: in May Merlin asks whether work is back on.
   const rest = ok(src, { op: "pause", client: c, from: "2027-03", to: "2027-04" });
-  check("a pause that is over is asked about", moneyPage(on(rest, "2027-05-03")).moves.concat(moneyPage(on(rest, "2027-05-03")).more?.moves ?? []).some((m: Any) => m.client === c && /back on/i.test(m.title)), moneyPage(on(rest, "2027-05-03")).moves.map((m: Any) => m.title));
+  check("a pause that is over is asked about", moneyPage(on(rest, "2027-05-03")).moves.concat(moneyPage(on(rest, "2027-05-03")).more?.moves ?? []).some((m: Any) => m.client === c && /start again/i.test(m.title)), moneyPage(on(rest, "2027-05-03")).moves.map((m: Any) => m.title));
 }
 
 /* ---------- 10. what will you ask for ---------- */

@@ -226,7 +226,7 @@ export function aimNumbers(page: Pick<MoneyPage, "months" | "sum" | "goal" | "ea
 
 /**
  * What changed in the twelve months between two pages, in one sentence: "Adds $2,500 a month from January.", "Adds $15,000 in
- * March." for a project, "Takes $1,000 a month off from June.". The first month it shows in, at its size there. Null: nothing did.
+ * March." for a project, "You lose $1,000 a month from June.". The first month it shows in, at its size there. Null: nothing did.
  */
 export function addsWords(was: Pick<MoneyPage, "months">, now: Pick<MoneyPage, "months" | "today">): string | null {
   const before = new Map(was.months.map((m) => [m.month, m]));
@@ -237,7 +237,7 @@ export function addsWords(was: Pick<MoneyPage, "months">, now: Pick<MoneyPage, "
   if (!d) return null;
   const when = `${steady ? "from" : "in"} ${d.month === now.today.slice(0, 7) && steady ? "this month" : monthLong(d.month, now.today)}`;
   const sum = `${dollarsOf(Math.round(Math.abs(d.by) / 100) * 100)}${steady ? " a month" : ""}`;
-  return d.by > 0 ? `Adds ${sum} ${when}.` : `Takes ${sum} away ${when}.`;
+  return d.by > 0 ? `Adds ${sum} ${when}.` : `You lose ${sum} ${when}.`;
 }
 
 /* ---------- what could change the plan ---------- */

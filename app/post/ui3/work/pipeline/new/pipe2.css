@@ -135,7 +135,7 @@
 .ui3.ui3 .pn.pn .pn-dh { display: flex; align-items: center; gap: 12px; }
 .ui3.ui3 .pn.pn .pn-dh > div { flex: 1; min-width: 0; }
 .ui3.ui3 .pn.pn .pn-dh h1 { font: 700 var(--m-fs-20)/1.25 var(--m-f-display); letter-spacing: -.01em; color: var(--m-ink); overflow-wrap: anywhere; }
-.ui3.ui3 .pn.pn .pn-dh .pn-co { display: inline; min-height: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.ui3.ui3 .pn.pn .pn-dh .pn-co { display: inline-block; min-height: 0; margin: -10px 0; padding: 10px 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
 @media (hover: hover) { .ui3.ui3 .pn.pn .pn-dh :is(.pn-co:hover, .pn-mark:hover + div .pn-co) { text-decoration: underline; text-underline-offset: 3px; } }
 .ui3.ui3 .pn.pn .pn-dh small { display: block; }
 .ui3.ui3 .pn.pn .pn-dh .m-btn { flex: none; min-height: 46px; padding: 0 16px; }

@@ -457,7 +457,7 @@ function Remove({ r }: { r: PipelineRec }) {
   const { h, err, busy, run } = useForm(`${r.id}:remove`, {});
   return (
     <>
-      <p className="pn-line">This also deletes its notes and history.</p>
+      <p className="pn-line">The notes and history are deleted too.</p>
       <Say>{err}</Say>
       <Big danger busy={busy} onClick={() => void run({ type: "pipeline.remove", id: r.id }).then((ok) => ok && (dropDrafts(r.id), h.shut()))}>
         Remove the deal

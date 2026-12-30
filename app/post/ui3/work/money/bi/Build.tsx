@@ -295,7 +295,7 @@ export function DraftRow({ d }: { d: SowDraft }) {
         <Price label={`Earned monthly from ${name}`} value={now.amount ?? ""} empty="Add price" save={price} />
       </td>
       <td data-l="Contract ends">
-        <Pick label={`${name} is signed until`} value={now.until} empty="Pick a day" items={untils(page.today, now.until === MONTHLY ? undefined : now.until)} set={(k) => set({ until: k })} />
+        <Pick label={`${name} contract end`} value={now.until} empty="Pick a day" items={untils(page.today, now.until === MONTHLY ? undefined : now.until)} set={(k) => set({ until: k })} />
       </td>
       <td data-l="Notice to opt out">
         <Pick label={`Notice ${name} gives to opt out`} value={now.notice} empty="Add notice" items={now.notice && !NOTICE.some((n) => n.k === now.notice) ? [{ k: now.notice, t: `${now.notice} days` }, ...NOTICE] : NOTICE} set={(k) => set({ notice: k })} />

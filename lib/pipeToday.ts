@@ -386,7 +386,7 @@ function groupOf(cards: TodayCard[], x: Ctx): TodayCard {
   const monthly = recs.reduce((n, r) => n + (r.once ? 0 : r.value ?? 0), 0);
   const once = recs.reduce((n, r) => n + (r.once ?? 0), 0);
   const sum = [monthly ? `${dollars(monthly)} a month` : "", once ? `${dollars(once)} once` : ""].filter(Boolean).join(" and ");
-  const line = outWords(recs, x) ?? (sum ? `Together they are ${sum}.` : null);
+  const line = outWords(recs, x) ?? (sum ? `Together they're worth ${sum}.` : null);
   const was = [...new Set(cards.map((c) => c.label))];
   return card(null, x, {
     rank: 3,

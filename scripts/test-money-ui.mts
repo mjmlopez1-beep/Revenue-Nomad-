@@ -782,7 +782,7 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.tidy("Something changed, for a past client");
         await t.tap("They're staying", ".mo-sheet");
         leaves(null);
-        t.check('"They're staying" puts back exactly what was there', same(t.twin.page.sum, plain.sum) && (await t.title(t.twin.who(name).title)), await t.one(".mo h1:not(.w-sr)"));
+        t.check("\"They're staying\" puts back exactly what was there", same(t.twin.page.sum, plain.sum) && (await t.title(t.twin.who(name).title)), await t.one(".mo h1:not(.w-sr)"));
         await t.back();
         await t.home("Money as it was", plain);
         await t.saved("They're staying", plain);
@@ -798,7 +798,7 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.client(name);
         t.check("the page says when", (await t.words(".mo-pair")).includes("Last day February 13"), await t.words(".mo-pair"));
         await t.changed(name);
-        t.check('"Change the last day" and "They're staying" come first', same((await t.words("[data-changed]")).slice(0, 2), ["Change the last day", "They're staying"]), await t.words("[data-changed]"));
+        t.check('"Change the last day" and "They\'re staying" come first', same((await t.words("[data-changed]")).slice(0, 2), ["Change the last day", "They're staying"]), await t.words("[data-changed]"));
         await t.tap("Change the last day", ".mo-sheet");
         t.check("the day on file is the one that is chosen", (await t.one('.mo-sheet .mo-opt[aria-pressed="true"], .mo-sheet .mo-opt.on')).startsWith("February 13"), await t.words(".mo-sheet .mo-opt"));
         await t.day("Another day", "2027-02-20");
@@ -1186,7 +1186,7 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.home("back on Money");
         if (x.more) {
           await t.p.locator(".mo-quiet", { hasText: x.more.words }).locator("button").click();
-          t.check("the rest of the moves are one tap away", await t.title(`${x.moves.length + x.more.count} things need a look.`), await t.one(".mo h1"));
+          t.check("the rest of the moves are one tap away", await t.title(`${x.moves.length + x.more.count} things to check.`), await t.one(".mo h1"));
           await t.tidy("every move");
           await t.back();
         }
@@ -1432,7 +1432,7 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         const x = t.twin.page;
         await t.open();
         await t.home("a deal whose month passed twice");
-        t.check("out of Best case, and the card says so", x.leftOut?.deals.length === 1 && (await t.words('[data-move="real"] .mo-acts button')).join(", ") === "Still real, They signed, Change month, Deal is lost", await t.words("[data-move]"));
+        t.check("out of Best case, and the card says so", x.leftOut?.deals.length === 1 && (await t.words('[data-move="real"] .mo-acts button')).join(", ") === "Still real, They signed, Change start date, Deal is lost", await t.words("[data-move]"));
         t.check("...Best case says how many are left out", (await t.words(".mo-pairs .mo-link")).includes(x.leftOut?.words ?? "?"), await t.words(".mo-pairs"));
         await t.tap("Still real");
         t.twin.tap({ op: "stillReal", deal: t.twin.s.deals[0].id });

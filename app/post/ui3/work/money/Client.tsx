@@ -292,7 +292,7 @@ export function Changed({ x, at = "ask", onClose }: { x: ClientView; at?: Part; 
     return (
       <Low title={`Remove ${said(x.face.name)}?`} onClose={onClose}>
         {lost > 0 && <p className="mo-line">{usd(lost)} leaves Best case.</p>}
-        <p className="mo-line">This also removes what you earned from them.</p>
+        <p className="mo-line">What you earned from them is removed too.</p>
         <B
           full
           className="danger"
