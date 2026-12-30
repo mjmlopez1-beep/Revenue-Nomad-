@@ -115,6 +115,34 @@ try {
   const test = await C.connectProfile(X.TOK("tess"));
   const shown = await place("mem_tess");
   check("a test member the owner made: Connected, linked to nothing, so nobody's visitors can be theirs", test?.step === "connected" && shown.shown === true && !shown.linked && !(await pages()).includes("mem_tess") && !(await t.loadState()).rnlink?.mem_tess?.imported, [test, shown]);
+  /* ---------- Connect writes the link and nothing else ---------- */
+  {
+  const keptNow = async () => { const s = (await t.loadState()) as Any; const { rnlink, ...rest } = JSON.parse(JSON.stringify(s)); return { rest: JSON.stringify([rest.profiles, rest.companies, rest.engagements, rest.people, rest.billing?.members?.mem_go?.credits, rest.events]), rn: rnlink as Any }; };
+  const clear = (id: string, r?: object) => t.tableInternals.mutate((d) => { const m = ((d as Any).rnlink ??= {}); if (r) m[id] = r; else delete m[id]; });
+  const old = new Date(Date.now() - 3 * 86_400_000).toISOString();
+  has[mail("go")] = OTHER;
+  await clear("mem_go");
+  const was = await keptNow();
+  const yes = await C.connectProfile(X.TOK("go"));
+  const now = await keptNow();
+  const rec = now.rn.mem_go;
+  check("Revenue Nomad has a profile for the sign-in email: Connected, and the link is all that is written", yes?.step === "connected" && rec.imported.seats === 0 && rec.imported.facts === 0 && !rec.kept && now.rest === was.rest && (await place("mem_go")).linked === true, [yes, rec]);
+  await C.connectProfile(X.TOK("go"));
+  check("tapped again: the same link, with its day", JSON.stringify((await keptNow()).rn.mem_go.imported) === JSON.stringify(rec.imported));
+  await clear("mem_go", { ...rec, at: old, imported: undefined, mine: true });
+  has[mail("go")] = "";
+  asked = [];
+  const mine = await C.connectProfile(X.TOK("go"));
+  check("a profile found another way than by the sign-in email is not linked: that email is asked about, and named", mine?.step === "email" && asked.join() === mail("go") && !(await keptNow()).rn.mem_go.imported, [mine, asked]);
+  has[mail("tess")] = OTHER;
+  await clear("mem_tess");
+  const tess = await C.connectProfile(X.TOK("tess"));
+  check("a test member whose sign-in email has a real profile: Connected, and never linked to it", tess?.step === "connected" && !(await keptNow()).rn.mem_tess?.imported && !(await pages()).includes("mem_tess"), tess);
+  delete has[mail("go")];
+  delete has[mail("tess")];
+  await clear("mem_go");
+  await clear("mem_tess");
+  }
   check("nobody signed in connects nothing", (await C.connectProfile("nobody")) === null);
 
   /* ---------- another email ---------- */

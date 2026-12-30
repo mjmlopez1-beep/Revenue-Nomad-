@@ -753,7 +753,7 @@ function behind(x: Ctx, p: StoredPod): string {
     const f = s.paths?.[id];
     return [x.idx.byId.has(id), n?.google?.connectedAt, n?.gmail?.connectedAt, f?.linkedin?.at, f?.csv?.at, f?.away?.length];
   });
-  const asked = Object.values(s.leadersRemoved ?? {}).reduce((n, v) => n + v.length, 0);
+  const asked = T.removalsKept(s);
   return JSON.stringify([mates, asked, Object.keys(s.closures ?? {}).length, keptBack(x.seed, x.s).size]);
 }
 /** Changes with every change to the stored pod, to whose names show in it, and to what stands behind them. */

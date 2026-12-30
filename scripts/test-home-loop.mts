@@ -430,7 +430,7 @@ async function inProcess() {
   check("a day that failed is one line with Try again", /DAY_FAILED = "Your day didn't load\."/.test(loop) && /Try again/.test(loop));
   check("the old Home is gone: no best move, no Needs you today, no funnel, no practice, no Warm Paths card, no skip card", !/FirstMove|Needs you today|MarketCard|h-glance|cbprev|nextmove|SkipCard|h-today/.test(home));
   check("an empty day says why from the member's own data, with one real action", D.emptyWords(0).button === "Widen ideal client" && D.emptyWords(null).go === "ideal" && D.emptyWords(12).line === "12 companies match most of your ideal client." && D.emptyWords(12).button === "See all 12" && [0, null, 1, 12].every((n) => ((w) => w >= 2 && w <= 4)(D.emptyWords(n).button.split(" ").length)));
-  check("under the loop every card is one quiet row that opens in place", /<PathRow empty=/.test(home) && ["trial", "pod", "confirm", "map", "pro", "free"].every((n) => home.includes(`<Fold name="${n}"`)) && !home.includes("trial-started") && /See all steps/.test(src("app/post/ui3/Journey.tsx")));
+  check("under the loop every card is one quiet row that opens in place", /<PathRow carded=/.test(home) && ["trial", "pod", "confirm", "map", "pro", "free"].every((n) => home.includes(`<Fold name="${n}"`)) && !home.includes("trial-started") && /See all steps/.test(src("app/post/ui3/Journey.tsx")));
   void P;
 }
 

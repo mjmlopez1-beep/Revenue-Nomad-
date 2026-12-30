@@ -41,7 +41,7 @@ const check = (name: string, ok: unknown, detail?: unknown) => {
   const server: S = { a: 0, b: 0 };
   let page: S = { ...server };
   const sent: string[] = [];
-  const lane = new Lane<S>("test");
+  const lane = new Lane<S>("test", "A test");
   /** One save that takes `ms`, or is refused. */
   const tap = (k: keyof S, v: number, ms: number, no = false) =>
     lane.tap({
@@ -97,6 +97,32 @@ const check = (name: string, ok: unknown, detail?: unknown) => {
   lane.flush();
   check("leaving the page sends what still waits at once", sent.join() === "a11,b12", sent);
   await sleep(60);
+
+  // Leaving the account: every tap in every lane first (app/ui/instant.ts clearTheWay).
+  const { clearTheWay, stayHere, mayLose } = await import("../app/ui/instant.ts");
+  const second = new Lane<S>("test-2", "Another");
+  let slow = 0;
+  const go = () => clearTheWay({ slow: () => slow++, again: "Again." });
+  void tap("a", 20, 40);
+  void tap("b", 21, 40);
+  let late = 0;
+  void second.tap({ key: "x", show: (s) => s, save: async () => (await sleep(20), late++, { ok: true, message: "" }) });
+  // Tapped while it waits.
+  setTimeout(() => void tap("a", 22, 30), 60);
+  check("what may be lost is named while it is on its way", mayLose() === "A test and Another may not have saved. Sign in to check.", mayLose());
+  const way = await go();
+  check("leaving waits for every tap in every lane, one made meanwhile too", way.ok && server.a === 22 && server.b === 21 && late === 1 && mayLose() === null, [way, server, late]);
+  check("a quick wait says nothing", slow === 0, slow);
+  const tooLate = await tap("a", 23, 1);
+  check("a tap once it is leaving is not taken, and says so", !tooLate.ok && server.a === 22 && seen().a === 22, tooLate);
+  stayHere();
+  check("not left after all: taps are taken again", (await tap("a", 24, 1)).ok && server.a === 24);
+  void lane.tap({ key: "a", what: "The switch", show: (s) => s, save: async () => (await sleep(500), { ok: false, message: "No." }) });
+  const stop = await go();
+  check("one that was refused stops it, by name", !stop.ok && stop.line === "The switch didn't save. Again.", stop);
+  check("a longer wait is said", slow === 1, slow);
+  check("asked again, it goes", (await go()).ok);
+  stayHere();
 }
 
 /* ---------- 2. a browser and a server that takes 3 seconds ---------- */
@@ -190,6 +216,149 @@ const until = async (f: () => Promise<unknown>, ms = 12_000) => {
   for (const end = Date.now() + ms; Date.now() < end; await sleep(100)) if (await f()) return true;
   return false;
 };
+
+/* ---------- 3. a way out of the account waits for what is still being saved ---------- */
+const LEADS = "Open to leads";
+const HIDE = "Hide my name on my seats";
+const lineOf = async (page: any): Promise<string> => (await page.locator(".toast:visible").allInnerTexts().catch(() => []) as string[]).join(" ").replace(/\s+/g, " ").trim();
+const heard = (page: any, re: RegExp, ms = 6000) => until(async () => re.test(await lineOf(page)), ms);
+/** Settings, Privacy, as this member; both switches as they start. */
+async function atPrivacy(p: any) {
+  await p.goto(`${BASE}/?p=settings&sec=priv`, { waitUntil: "domcontentloaded" });
+  await p.getByRole("switch", { name: HIDE }).waitFor();
+  await sleep(1200);
+}
+const flip = (p: any, name: string) => p.getByRole("switch", { name }).evaluate((el: HTMLElement) => el.click());
+const signOut = async (p: any, width: number) => {
+  // Left open from the tap before: the button is there already.
+  if (!(await p.getByRole("menuitem", { name: "Sign out" }).isVisible())) await p.locator(width < 600 ? "[aria-label='Your account']:visible" : ".m-gear:visible").first().click();
+  await p.getByRole("menuitem", { name: "Sign out" }).click();
+};
+const isOut = (ctx: any, ms = 15_000) => until(async () => !(await ctx.cookies(BASE)).some((c: any) => c.name === "rn_table" && c.value), ms);
+const kept = async (): Promise<[boolean, boolean]> => {
+  const m = (await table()).me;
+  return [m.leads !== false, !!m.nameHidden];
+};
+const reset = async () => {
+  await pipe({ type: "settings", leads: true });
+  await pipe({ type: "settings", nameHidden: false, tapped: true });
+};
+for (const width of [390, 1280]) {
+  const at = `${width}: sign out:`;
+  await reset();
+  {
+    // The case a reviewer found: two switches, then Sign out, with every answer 3 seconds late.
+    const { ctx, page, how } = await pageFor(width);
+    await atPrivacy(page);
+    how.ms = HELD;
+    await flip(page, LEADS);
+    await flip(page, HIDE);
+    await signOut(page, width);
+    check(`${at} it says it is saving while two switches are still on their way`, await heard(page, /Saving your changes/, 2500), await lineOf(page));
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `out-saving-${width}.png`) });
+    const t0 = Date.now();
+    const gone = await isOut(ctx, 25_000);
+    const took = Date.now() - t0;
+    const front = await until(async () => new URL(page.url()).search === "", 10_000);
+    check(`${at} and is signed out in the end`, gone && front, [gone, took, front, page.url(), await lineOf(page)]);
+    await sleep(HELD + 500);
+    const got = await kept();
+    check(`${at} both switches tapped before it are saved`, JSON.stringify(got) === "[false,true]", got);
+    await ctx.close();
+  }
+  await reset();
+  for (const [what, set] of [["refused", { refuse: true }], ["with no connection", { down: true }]] as const) {
+    const { ctx, page, how } = await pageFor(width);
+    await atPrivacy(page);
+    // Long enough that Sign out is always tapped before the answer, on a busy machine too.
+    Object.assign(how, { ms: HELD }, set);
+    await flip(page, HIDE);
+    await signOut(page, width);
+    check(`${at} a save ${what}: it stops, and says which setting`, (await heard(page, /"Hide my name on my seats" didn't save\./, 12_000)) && !(await isOut(ctx, 1000)), await lineOf(page));
+    if (SHOTS && what === "refused") await page.screenshot({ path: path.join(SHOTS, `out-refused-${width}.png`) });
+    Object.assign(how, { ms: 0, refuse: false, down: false });
+    await signOut(page, width);
+    check(`${at} a save ${what}: a second tap signs out, to the front page`, (await isOut(ctx, 6000)) && (await until(async () => new URL(page.url()).search === "", 10_000)), page.url());
+    await ctx.close();
+  }
+  {
+    // A save that never answers: said after a while, and a second tap goes anyway.
+    const { ctx, page, how } = await pageFor(width);
+    await atPrivacy(page);
+    how.ms = 60_000;
+    await flip(page, HIDE);
+    await signOut(page, width);
+    check(`${at} a save that never answers: it says which one is still waiting`, (await heard(page, /"Hide my name on my seats" hasn't saved yet\./, 16_000)) && !(await isOut(ctx, 500)), await lineOf(page));
+    how.ms = 0;
+    await signOut(page, width);
+    check(`${at} a save that never answers: a second tap signs out`, await isOut(ctx, 6000));
+    await ctx.close();
+  }
+  await reset();
+  {
+    // The switches are tapped in one tab, Sign out in another.
+    const one = await pageFor(width);
+    const two = await pageFor(width, one.ctx);
+    await atPrivacy(one.page);
+    await atPrivacy(two.page);
+    one.how.ms = HELD;
+    await one.page.bringToFront();
+    await flip(one.page, LEADS);
+    await flip(one.page, HIDE);
+    await two.page.bringToFront();
+    await signOut(two.page, width);
+    check(`${at} from another tab: signed out in the end`, await isOut(one.ctx));
+    await sleep(HELD + 500);
+    const got = await kept();
+    check(`${at} from another tab: both switches of the first tab are saved`, JSON.stringify(got) === "[false,true]", got);
+    await one.ctx.close();
+  }
+  await reset();
+  {
+    // The other tab can't answer (put to sleep by the browser): it says what may be lost when it is looked at again.
+    const one = await pageFor(width);
+    const two = await pageFor(width, one.ctx);
+    await one.page.addInitScript("window.BroadcastChannel = undefined;");
+    await atPrivacy(one.page);
+    await atPrivacy(two.page);
+    one.how.ms = 60_000;
+    await flip(one.page, HIDE);
+    await two.page.bringToFront();
+    await signOut(two.page, width);
+    await isOut(one.ctx);
+    await one.page.bringToFront();
+    check(`${at} a tab that could not be asked says what may not have saved`, await heard(one.page, /"Hide my name on my seats" may not have saved\./, 12_000), await lineOf(one.page));
+    if (SHOTS) await one.page.screenshot({ path: path.join(SHOTS, `out-lost-${width}.png`) });
+    await one.ctx.close();
+  }
+  await reset();
+}
+{
+  // Closing the account signs out everywhere: the switch goes first there too.
+  const { ctx, page, how } = await pageFor(1280, undefined, W.ACTIVE[2]);
+  const order: string[] = [];
+  page.on("response", (r: any) => {
+    const body = r.request().postData() ?? "";
+    if (r.request().method() === "POST" && /nameHidden|"op":"close"/.test(body)) order.push(`${/nameHidden/.test(body) ? "switch" : "close"} ${r.status()}`);
+  });
+  await atPrivacy(page);
+  how.ms = HELD;
+  await flip(page, HIDE);
+  await page.locator("button, a").filter({ hasText: /^Your account/, visible: true }).first().click();
+  await page.getByRole("button", { name: "Close my account" }).click();
+  await page.locator(".tp-btn-red", { hasText: "Close my account" }).click();
+  check("closing the account: it says it is saving first", await heard(page, /Saving your changes/, 2500), await lineOf(page));
+  await isOut(ctx, 20_000);
+  check("closing the account: the switch is saved, then the account closes", order.join() === "switch 200,close 200", order);
+  await ctx.close();
+}
+if (process.env.FAST_ONLY === "out") {
+  await browser.close();
+  server.kill("SIGKILL");
+  rmSync(W.dir, { recursive: true, force: true });
+  console.log(`\n${passes} passed, ${failures} failed`);
+  process.exit(failures ? 1 : 0);
+}
 
 for (const width of [390, 1280]) {
   const at = `${width}:`;

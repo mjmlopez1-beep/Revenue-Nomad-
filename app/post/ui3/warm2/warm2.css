@@ -48,6 +48,9 @@
 .ui3 .w2-card.lead, .ui3 .w2-src.warm { background: linear-gradient(160deg, var(--m-panel), var(--m-gold-wash, #fdf3dc)); border-color: #ecdcb4; }
 .ui3 .w2-card h2, .ui3 .w2-card h3, .ui3 .w2-src h2 { margin: 0; overflow-wrap: anywhere; }
 .ui3 .w2-card-h, .ui3 .w2-pic { align-self: flex-start; padding: 0; border: 0; border-radius: 12px; background: none; line-height: 0; cursor: pointer; }
+/* The headline is the company: tapped, it opens. Same words, same type. */
+.ui3 .w2-card-t { display: inline; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: left; cursor: pointer; }
+.ui3 .w2-card-t:hover { text-decoration: underline; text-underline-offset: 3px; }
 .ui3 .w2-via { display: flex; align-items: center; gap: 12px; margin: 0; min-width: 0; }
 .ui3 .w2-via > span:last-child { min-width: 0; }
 .ui3 .w2-card > .m-btn, .ui3 .w2-pair, .ui3 .w2-still { margin-top: auto; }

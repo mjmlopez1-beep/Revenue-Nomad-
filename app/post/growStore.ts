@@ -66,11 +66,6 @@ export const openInviteKnown = (ticked?: string[] | unknown) => {
   if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(INVITE_KNOWN_EVENT, { detail: { ticked: ids } }));
 };
 
-/** Asked after new contacts may have come in (the import picker closes): should Invite the fractionals you know open by itself? */
-export const GROW_CHECK_EVENT = "rn:grow-check";
-export const growCheck = () => {
-  if (typeof window !== "undefined") window.dispatchEvent(new Event(GROW_CHECK_EVENT));
-};
 /** Connect with a member, on Merlin only (lib/grow.ts connectAct): a request they answer on Home. No message, and nobody is emailed. */
 export const connectMember = (id: string) => post<{ message: string; connect?: "asked" | "connected" }>({ action: { type: "grow.connect", member: id } });
 /** "Not now" on someone's request. */

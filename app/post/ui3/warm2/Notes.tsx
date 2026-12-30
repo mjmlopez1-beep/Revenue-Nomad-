@@ -6,7 +6,7 @@
  * themselves counts only when they say it went.
  */
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { askNote, catchupNote, congratsNote, connectNote, coSay, dayWords, helloNote, meetNote, offerNote, type W2Co, type W2Help, type W2Way, type W2Who } from "@/lib/paths/warm2Core";
+import { askNote, catchupNote, congratsNote, connectNote, coSay, dayWords, helloNote, meetNote, offerNote, type OpenAsk, type W2Co, type W2Help, type W2Way, type W2Who } from "@/lib/paths/warm2Core";
 import { gmailLink, mailtoLink } from "@/lib/moveNote";
 import { useToast } from "../../../ui/shared";
 import { trySave } from "../../../ui/tryAgain";
@@ -15,17 +15,21 @@ import { copyText } from "../../hooks";
 import { inviteUrl } from "../../earnBack";
 import { sendInvite } from "../../growStore";
 import { HowThis } from "../../HowThis";
-import { noEmailWords } from "../../NoEmail";
+import { NoEmail, noEmailWords } from "../../NoEmail";
+import { useHeldEmail, useRecipientEmail } from "../../recipient";
+import { draftOpen } from "../../journey";
 import { draftKey, useApprove } from "../../send/Send";
 import { useSend } from "../../send/sendStore";
 import { SENT_NOT_YET, SENT_YES, SubjectBox, sentHead, useSentAsk } from "../../SentAsk";
 import { useKnown } from "../../network/usePaths";
+import { wayPost } from "../../network/useWays";
 import { useApp } from "../../shell/pages";
 import { SameCard } from "../CompanyPeople";
 import { nameKey } from "../coIntel";
 import { useLayer } from "../../ui";
 import { keepWay, markWay } from "../askRoute";
 import { Ic } from "../icons";
+import { NextStepSheet } from "../NextStepSheet";
 import { staleW2 } from "./data";
 
 export interface Job {
@@ -96,15 +100,73 @@ function startOf(j: Job, me: { name: string; title: string | null }): { subject:
   }
 }
 
-export function NoteSheet({ job, onClose, onOther }: { job: Job; onClose: () => void; /** The company's other ways in. */ onOther?: () => void }) {
+/** A message to them on Merlin: this sheet sends it. Every other note about a company opens in the one window every page has. */
+const onMerlinJob = ({ kind, who }: Job) => !!who.member && (kind === "ask" || kind === "peer" || kind === "connect" || kind === "offer" || (kind === "catchup" && who.rel === "connected"));
+const aboutCo = (j: Job) => (j.kind === "ask" || j.kind === "note" || j.kind === "peer") && !!j.co && !!j.way;
+/** Someone the member asked about another company, who has not answered yet. */
+const openAsk = (j: Job) => (aboutCo(j) && j.kind !== "peer" && j.who.asked && j.who.asked.company !== j.co!.id ? j.who.asked : null);
+
+/** What a tap on Warm Paths opens: Home's own note window (NextStepSheet.tsx) for a note about a company, the same words and the same draft; a message on Merlin, a hello or an invite in this page's own sheet. */
+export function JobSheet({ job, onClose, onOther }: { job: Job; onClose: () => void; onOther?: () => void }) {
+  const c = useApp();
+  const [anyway, setAnyway] = useState(false);
+  const { co, way } = job;
+  const follow = job.kind === "follow";
+  // The company's ways in no longer list that route: the note opens here, to the person the tap named, never to another.
+  const [lost, setLost] = useState(false);
+  // Never in touch and not who decides: greeted first, asked for nothing (this page's own hello). The shared window asks for an introduction.
+  const shared = follow || (!lost && aboutCo(job) && !!way!.route && !way!.hello && !onMerlinJob(job));
+  const asked = follow ? null : openAsk(job);
+  const writes = shared && !follow && (!asked || anyway);
+  // Day 1's draft step is done the moment the note is open, wherever it opens.
+  const marked = useRef(false);
+  useEffect(() => {
+    if (!writes || marked.current) return;
+    marked.current = true;
+    if (draftOpen(c.start.journey)) void c.act({ type: "journeyMark", what: "draft" }, { quiet: true, silentError: true });
+  }, [writes, c]);
+  if (asked && !anyway) return <AskedSheet first={job.who.first} asked={asked} onClose={onClose} onOther={onOther} onAnyway={() => setAnyway(true)} />;
+  if (shared) return <NextStepSheet id={co?.id ?? job.who.wrote!.co} rec={null} route={follow ? undefined : way!.route} onLost={follow ? undefined : () => setLost(true)} went={follow || !co ? undefined : { yes: () => void keepWay(co.id, way!.route, true).then(staleW2), no: () => void wayPost(co.id, { do: "drop" }).then(staleW2) }} onClose={() => (onClose(), staleW2())} />;
+  return <NoteSheet job={job} onClose={onClose} />;
+}
+
+/** One ask at a time is kinder, and their call. */
+function AskedSheet({ first, asked, onClose, onOther, onAnyway }: { first: string; asked: OpenAsk; onClose: () => void; onOther?: () => void; onAnyway: () => void }) {
+  return (
+    <Sheet tab="Already asked" title={`${first} hasn't replied to you yet.`} onClose={onClose}>
+      <p className="m-sub">{`You asked about ${asked.name ?? "another company"} ${dayWords(asked.at, Date.now())}.`}</p>
+      <div className="w2-sheet-b">
+        <button
+          type="button"
+          className="m-btn m-btn-primary"
+          onClick={() => {
+            onClose();
+            onOther?.();
+          }}
+        >
+          See other ways
+        </button>
+        <button type="button" className="m-btn m-btn-secondary" onClick={onAnyway}>
+          Ask anyway
+        </button>
+      </div>
+    </Sheet>
+  );
+}
+
+function NoteSheet({ job, onClose }: { job: Job; onClose: () => void }) {
   const c = useApp();
   const toast = useToast();
   const send = useSend();
   const approve = useApprove();
-  const { who, way, co } = job;
+  const { way, co } = job;
+  // An email the member adds or unlocks while the note is open becomes its To.
+  const found = useRecipientEmail({ given: job.who.email, companyId: co?.id ?? null, name: job.who.name });
+  const who = { ...job.who, email: found?.email ?? null };
+  const held = useHeldEmail({ companyId: co?.id ?? null, name: who.name });
   const f = who.first;
-  const asking = (job.kind === "ask" || job.kind === "note" || job.kind === "peer") && !!co && !!way;
-  const onMerlin = !!who.member && (job.kind === "ask" || job.kind === "peer" || job.kind === "connect" || job.kind === "offer" || (job.kind === "catchup" && who.rel === "connected"));
+  const asking = aboutCo(job);
+  const onMerlin = onMerlinJob(job);
   const key = `${job.kind}:${who.id}:${co?.id ?? ""}`;
   const [first] = useState(() => drafts.get(key) ?? startOf(job, { name: c.me.name ?? "", title: c.me.title ?? null }));
   const [subject, setSubject] = useState(first.subject);
@@ -113,9 +175,6 @@ export function NoteSheet({ job, onClose, onOther }: { job: Job; onClose: () => 
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [done, setDone] = useState<{ tab: string; title: string; line: string | null } | null>(null);
-  // Someone the member asked and who has not answered: one ask at a time is kinder, and their call.
-  const open = asking && job.kind !== "peer" && who.asked && who.asked.company !== co!.id ? who.asked : null;
-  const [anyway, setAnyway] = useState(false);
   const [permit, setPermit] = useState(false);
   const [selfSend, setSelfSend] = useState(false);
   const finish = (t: typeof done) => (drafts.delete(key), staleW2(), setDone(t));
@@ -188,27 +247,6 @@ export function NoteSheet({ job, onClose, onOther }: { job: Job; onClose: () => 
         </button>
       </Sheet>
     );
-  if (open && !anyway)
-    return (
-      <Sheet key="open" tab="Already asked" title={`${f} is still on your last ask.`} onClose={onClose}>
-        <p className="m-sub">{`You asked about ${open.name ?? "another company"} ${dayWords(open.at, Date.now())}.`}</p>
-        <div className="w2-sheet-b">
-          <button
-            type="button"
-            className="m-btn m-btn-primary"
-            onClick={() => {
-              onClose();
-              onOther?.();
-            }}
-          >
-            See other ways
-          </button>
-          <button type="button" className="m-btn m-btn-secondary" onClick={() => setAnyway(true)}>
-            Ask anyway
-          </button>
-        </div>
-      </Sheet>
-    );
   if (sentSelf.open)
     return (
       <Sheet key="asked" tab={sentSelf.said || "Opened in your email"} title={sentHead(f)} onClose={sentSelf.close}>
@@ -261,7 +299,8 @@ export function NoteSheet({ job, onClose, onOther }: { job: Job; onClose: () => 
   return (
     <Sheet key="note" tab={job.kind === "connect" ? "Connect on Merlin" : onMerlin ? "Message on Merlin" : mail ? "From your Gmail" : g ? "From your own email" : "Copy and send"} title={title} onClose={onClose}>
       {!onMerlin && who.email ? <p className="m-small">{`To ${who.name}, ${who.email}`}</p> : null}
-      {!onMerlin && !who.email ? <p className="m-small" data-w2-noemail>{noEmailWords(f)}</p> : null}
+      {!onMerlin && !who.email && !held ? <p className="m-small" data-w2-noemail>{noEmailWords(f)}</p> : null}
+      {!onMerlin && !who.email && held ? <NoEmail first={f} look="ui3" personId={held} locked /> : null}
       {!onMerlin && who.email ? <SubjectBox className="wp-subj" value={subject} onChange={setSubject} label="Subject" /> : null}
       <textarea value={body} maxLength={2000} aria-label={onMerlin ? `Your message to ${f}` : `Your note to ${f}`} onChange={(e) => setBody(e.target.value)} />
       {link ? <p className="m-small w2-link">{link}</p> : null}

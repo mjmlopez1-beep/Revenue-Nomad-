@@ -471,7 +471,7 @@ function SawItWork({ st, run, onOpen, onClose }: { st: Starter; run: GraphRun | 
 
 /** Turning a workflow on or off, with Free's live limit said at that moment (Your workflows, the editor, its settings). */
 /** On or off, for one workflow, on every list and page that shows it. */
-const onLane = new Lane<{ id: string; on: boolean }>("flow-on");
+const onLane = new Lane<{ id: string; on: boolean }>("flow-on", "A workflow's switch");
 function useTurnOn(reload: () => unknown) {
   const toast = useToast();
   useLane(onLane);
@@ -861,7 +861,7 @@ function Mine({ list, reload, open, onTemplates }: { list: ListView; reload: () 
 
 /* ---------------- the editor ---------------- */
 
-const cfgLane = new Lane<SimpleCfg>("flow-steps");
+const cfgLane = new Lane<SimpleCfg>("flow-steps", "A workflow's steps");
 function Editor({ id, list, item, reload, onGone }: { id: string; list: ListView; item: ListItem | null; reload: () => Promise<unknown>; onGone: () => void }) {
   const c = useApp();
   const toast = useToast();
@@ -1864,7 +1864,7 @@ function ApproveNote({ runId, note, gmail, onDone }: { runId: string; note: RunN
             Open in Gmail <WIc n="ext" />
           </a>
         ) : (
-          <NoEmail first={note.toName ? note.toName.split(" ")[0] : null} look="ui3" />
+          <NoEmail first={note.toName ? note.toName.split(" ")[0] : null} name={note.toName} look="ui3" />
         )}
         <button type="button" className="m-btn m-btn-sm m-btn-ghost" disabled={busy} title="You sent it from your own Gmail: Merlin sends nothing and carries on" onClick={() => void tap(true, true)}>
           I sent it myself

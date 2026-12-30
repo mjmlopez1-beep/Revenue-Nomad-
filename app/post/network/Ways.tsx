@@ -34,8 +34,8 @@ import { CompanyLogo, useToast } from "../../ui/shared";
 import { Chip, EmptyState, PageHead } from "../../ui/system";
 import { Prop } from "../../ui/fractions/lazy";
 import { gmailLink } from "@/lib/moveNote";
-import { NoEmail, noEmailWords } from "../NoEmail";
-import { useRecipientEmail } from "../recipient";
+import { NoEmail, heldEmailWords, noEmailWords } from "../NoEmail";
+import { useHeldEmail, useRecipientEmail } from "../recipient";
 import { HOW_ESTIMATED, WAY_AXIS, WAY_BANDS, ZONES, ZONE_WORDS, betweenWords, wayBandIdx, type Zone } from "@/lib/paths/rank";
 import type { GetInRow, GetInView, PlanLine, PlanView, RouteNote, RouteStepView, RouteView, WayInView } from "@/lib/paths/types";
 import { lockedWaysWords } from "@/lib/paths/types";
@@ -234,6 +234,7 @@ function NowStep({ v, st: st0, plan, i, run }: { v: WayInView; st: RouteStepView
   // Their address: the plan's own, else the member's own for them from any source (app/post/recipient.ts).
   const who = (n: RouteNote | null) => (n && !/^(their|whoever)\b/i.test(n.to) ? n.to : null);
   const ownNote = useRecipientEmail({ given: st0.note?.email, companyId: v.id, name: who(st0.note) });
+  const held = useHeldEmail({ companyId: v.id, name: who(st0.note) });
   const ownNudge = useRecipientEmail({ given: st0.nudge?.email, companyId: v.id, name: who(st0.nudge) });
   const st: RouteStepView = { ...st0, note: st0.note ? { ...st0.note, email: ownNote?.email ?? null } : null, nudge: st0.nudge ? { ...st0.nudge, email: ownNudge?.email ?? null } : null };
   const ui = useUi();
@@ -260,7 +261,7 @@ function NowStep({ v, st: st0, plan, i, run }: { v: WayInView; st: RouteStepView
       const yes = () => void run.answer(then);
       const link = gmailLink(n.email, n.subject, body);
       if (link) window.open(link, "_blank", "noopener"), askSent(toast, yes);
-      else if (await copyText(body)) askSent(toast, yes, `${noEmailWords(n.to.split(" ")[0])} The note is copied.`);
+      else if (await copyText(body)) askSent(toast, yes, `${held ? heldEmailWords(n.to.split(" ")[0]) : noEmailWords(n.to.split(" ")[0])} The note is copied.`);
       else toast("That didn't copy. Select the note and copy it yourself.", true);
       return;
     }
@@ -279,7 +280,7 @@ function NowStep({ v, st: st0, plan, i, run }: { v: WayInView; st: RouteStepView
     <div className="wy-step-more">
       <span className="wy-step-detail">{st.detail}</span>
       {st.note && st.kind === "ask" ? <NoteBox note={st.note} edit={edit} value={text} onEdit={setText} /> : null}
-      {st.note && st.kind === "ask" && !st.note.email && st.act?.kind !== "message" && st.act?.kind !== "invite" ? <NoEmail first={st.note.to.split(" ")[0]} /> : null}
+      {st.note && st.kind === "ask" && !st.note.email && st.act?.kind !== "message" && st.act?.kind !== "invite" ? <NoEmail first={st.note.to.split(" ")[0]} name={who(st0.note)} companyId={v.id} /> : null}
       {plan.nudge && st.nudge ? (
         <>
           <span className="wy-nudged" role="status">
@@ -1066,11 +1067,13 @@ function Track({ p }: { p: PlanLine }) {
 }
 
 /** A nudge with no address on file: "No email on file for <first name>" and Copy the nudge (never a bare Gmail). */
-function NudgeCopy({ nudge, onDone }: { nudge: RouteNote; onDone: () => void }) {
+function NudgeCopy({ nudge, companyId, onDone }: { nudge: RouteNote; companyId: string; onDone: () => void }) {
   const toast = useToast();
   return (
     <NoEmail
       first={nudge.to.split(" ")[0]}
+      name={nudge.to}
+      companyId={companyId}
       also={
         <button type="button" className="btn btn-pine" onClick={() => void copyText(nudge.body).then((ok) => (toast(ok ? "Nudge copied. Paste it where you reach them." : "That didn't copy. Select the note and copy it yourself.", !ok), ok && onDone()))}>
           Copy the nudge
@@ -1104,7 +1107,7 @@ export function RouteMoveCard({ p, onAnswer, busy }: { p: PlanLine; onAnswer: (o
             Send the nudge
           </a>
         ) : waiting && p.nudgeDue && st?.nudge ? (
-          <NudgeCopy nudge={st.nudge} onDone={() => onAnswer("nudged")} />
+          <NudgeCopy nudge={st.nudge} companyId={p.company} onDone={() => onAnswer("nudged")} />
         ) : (
           <button type="button" className="btn btn-pine" onClick={() => openWay(p.company)}>
             {p.done ? "See how you got in" : "Open the plan"}

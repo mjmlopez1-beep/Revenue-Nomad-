@@ -367,7 +367,7 @@ export function SendSheet({
                 <button type="button" className="btn btn-pine mn-go sd-approve" disabled={a.busy} aria-busy={a.busy} onClick={() => void a.go(draft(), (it) => (setMine(it), onQueued?.(it)))}>
                   <SendIcon /> {a.busy ? "Sending" : WORDS.approve}
                 </button>
-                {gmail ? null : <NoEmail first={d.toName ? first : null} />}
+                {gmail ? null : <NoEmail first={d.toName ? first : null} name={d.toName} companyId={d.company} />}
                 <OtherWays tuck={!!gmail}>
                 {gmail ? (
                   <a className="btn mn-go" href={gmail} target="_blank" rel="noreferrer">

@@ -175,3 +175,18 @@ export function emailWaysOf(x: {
 
 /** The sheet can actually look for the email: the email finder, or the member's connected Clay for someone Merlin may send. */
 export const findsEmail = (w: EmailWays, clayConnected: boolean): boolean => !w.locked && (w.findFree || (clayConnected && !!w.clayAt && !w.clayAt.never));
+
+/**
+ * The locked email Merlin has for a note's person, or null (pure): their record at a company open to the member, by its id,
+ * by the member's own contact that is this record, else by the one record there with their full name. A line that says
+ * "No email yet" asks this first, so the words are true wherever they are said.
+ */
+export function heldEmailOf(x: { hidden: boolean; name?: string | null; personId?: string | null; companyId?: string | null; people: readonly { p: PersonRec }[] | null; known?: readonly KnownPersonView[] | null }): string | null {
+  if (x.hidden || !x.people?.length) return null;
+  const nk = nameKey(x.name);
+  const mine = nk ? (x.known ?? []).filter((k) => !k.away && !!k.record && nameKey(k.name) === nk && (!x.companyId || !k.company || k.company === x.companyId)) : [];
+  const id = x.personId ?? (mine.length === 1 ? mine[0].record : null);
+  const byName = nk && nk.includes(" ") ? x.people.filter(({ p }) => p.cells.name?.s === "value" && nameKey(p.cells.name.v) === nk) : [];
+  const rec = (id ? x.people.find(({ p }) => p.id === id) : undefined)?.p ?? (byName.length === 1 ? byName[0].p : null);
+  return rec?.cells.email?.s === "locked" ? rec.id : null;
+}
