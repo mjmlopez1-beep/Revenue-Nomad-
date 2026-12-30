@@ -71,7 +71,7 @@ export function LiveTop({ sites, id, pick, v, failed, again }: { sites: readonly
         </div>
       ) : null}
       <div className="sl-row" data-site-live>
-        {v ? <Chart v={v} /> : <section className="sl-c sl-chart" aria-busy={!failed}><h2>{failed ? "Your visits didn't load." : "Loading your visits"}</h2>{failed ? <button type="button" className="m-btn m-btn-primary m-btn-sm" onClick={again}>Try again</button> : null}</section>}
+        {v ? <Chart v={v} /> : <section className="sl-c sl-chart" aria-busy={!failed}><h2>{failed ? "Your visits didn't load." : "Loading your visits"}</h2>{failed ? <button type="button" className="m-btn m-btn-primary" onClick={again}>Try again</button> : null}</section>}
         <Feed v={v} />
       </div>
     </>
@@ -207,15 +207,15 @@ export function Alerts({ view, set }: { view: LookingView; set: (v: LookingView)
         <BrandLogo brand="slack" size={30} named />
         <b>Slack</b>
         {s.slack.state === "off" ? (
-          <button type="button" className="m-btn m-btn-primary m-btn-sm" disabled={!!busy} aria-busy={busy === "slack"} onClick={() => void turn("slack")}>
+          <button type="button" className="m-btn m-btn-primary" disabled={!!busy} aria-busy={busy === "slack"} onClick={() => void turn("slack")}>
             Turn on
           </button>
         ) : s.slack.can ? (
-          <a className="m-btn m-btn-primary m-btn-sm" href="/api/integrations/slack/start?from=look" aria-label="Connect Slack">
+          <a className="m-btn m-btn-primary" href="/api/integrations/slack/start?from=look" aria-label="Connect Slack">
             Connect
           </a>
         ) : (
-          <button type="button" className="m-btn m-btn-primary m-btn-sm" aria-label="Connect Slack" onClick={() => openSettings(c.openPage, "conn", "slack")}>
+          <button type="button" className="m-btn m-btn-primary" aria-label="Connect Slack" onClick={() => openSettings(c.openPage, "conn", "slack")}>
             Connect
           </button>
         )}

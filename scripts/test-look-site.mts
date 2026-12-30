@@ -246,7 +246,7 @@ try {
   const shot = async (p: Page, name: string, w: number) => {
     await p.evaluate(() => scrollTo(0, 0));
     await sleep(300);
-    const o = await p.evaluate(() => ({ over: document.documentElement.scrollWidth - innerWidth, cut: [...document.querySelectorAll<HTMLElement>("[data-looking] h1, [data-looking] h2, [data-looking] .m-btn, [data-looking] .sl-c b, [data-looking] .sl-c small")].filter((e) => e.offsetParent && e.scrollWidth > e.clientWidth + 1).map((e) => e.innerText), small: [...document.querySelectorAll<HTMLElement>("[data-looking] button, [data-looking] a.m-btn, [data-looking] a.sl-q")].filter((e) => e.offsetParent && e.offsetHeight < 40).map((e) => e.innerText), lime: document.querySelectorAll("[data-site-step] .m-btn-primary").length }));
+    const o = await p.evaluate(() => ({ over: document.documentElement.scrollWidth - innerWidth, cut: [...document.querySelectorAll<HTMLElement>("[data-looking] h1, [data-looking] h2, [data-looking] .m-btn, [data-looking] .sl-c b, [data-looking] .sl-c small")].filter((e) => e.offsetParent && e.scrollWidth > e.clientWidth + 1).map((e) => e.innerText), small: [...document.querySelectorAll<HTMLElement>(":is([data-site-step], [data-site-page], [data-look2]) :is(button, a.m-btn, a.sl-q)")].filter((e) => e.offsetParent && e.offsetHeight < 40).map((e) => e.innerText), lime: document.querySelectorAll("[data-site-step] .m-btn-primary").length }));
     check(`${name} at ${w}: nothing runs off the side, no cut words, no small buttons`, o.over <= 0 && !o.cut.length && !o.small.length, o);
     if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `${name}-${w}.png`), fullPage: true });
   };
@@ -315,7 +315,7 @@ try {
     check(`at ${w}: Verified, and the page moves on to the live page by itself`, (await h1(p)) === "Your website is live in Merlin.");
     await p.locator("[data-site-chart] li.now").waitFor();
     await shot(p, "12-live", w);
-    const post = (ip: string, page: string) => fetch(`${U}/api/visitors`, { method: "POST", headers: { origin: `https://${HOST}`, "x-forwarded-for": ip, "content-type": "text/plain", "user-agent": "Mozilla/5.0 (Macintosh) Chrome/140" }, body: JSON.stringify({ k, p: page, z: "America/New_York" }) });
+    const post = async (ip: string, page: string) => { const r = await fetch(`${U}/api/visitors`, { method: "POST", headers: { origin: `https://${HOST}`, "x-forwarded-for": ip, "content-type": "text/plain", "user-agent": "Mozilla/5.0 (Macintosh) Chrome/140" }, body: JSON.stringify({ k, p: page, z: "America/New_York" }) }); check(`at ${w}: a visit from ${ip} is taken`, r.status === 204, r.status); };
     await fetch(`${U}/api/visitors/mine`, { headers: { cookie: `rn_table=${X.TOK("go")}`, "x-forwarded-for": "192.0.2.50" } });
     await post("192.0.2.50", "home");
     await p.locator('[data-site-feed] [data-who="you"]').waitFor();

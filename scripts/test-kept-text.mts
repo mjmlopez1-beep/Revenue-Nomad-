@@ -224,6 +224,7 @@ const PLACES: Place[] = [
   ["app/post/ui3/skinArt.tsx", "ART_KEY, v", "which drawings are shown"],
   ["app/post/workbench/CompaniesWorkbench.tsx", "store colsKey(me.id, type), JSON.stringify(next)", "names of columns shown"],
   ["app/post/ui3/look2/SiteSteps.tsx", "BUILT(c.me.id), key", "the step a card was on"],
+  ["app/post/ui3/look2/site/model.ts", "KEY(id), JSON.stringify(at)", "the screen a website's steps were on"],
   ["app/post/ui3/work/community/FractionalsView.tsx", "CARDS_KEY, String(n)", "how many cards are shown"],
   ["app/post/ui3/work/evidence/EvidencePage.tsx", "k, v", "the page's own writer: each use of it is a line of its own here"],
   ["app/post/ui3/work/evidence/EvidencePage.tsx", "store `${memberKey}:skip`, \"1\"", "the first look is over"],
