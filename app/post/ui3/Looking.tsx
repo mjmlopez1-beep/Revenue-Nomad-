@@ -711,7 +711,7 @@ export function SetUp({ view, set, title }: { view: LookingView; set: (v: Lookin
   const waits = own.find((p) => p.status === "waiting") ?? null;
   const editing = !!waits && !waits.connected && edit === waits.id;
   const mail = waits?.line ? `mailto:?subject=${encodeURIComponent(`One line for ${waits.website}`)}&body=${encodeURIComponent(`Hi,\n\nPlease add this line just before </head> on every page of ${waits.website}:\n\n${waits.line}\n\nUse this one if the website blocks scripts written in its pages:\n\n${waits.plain}\n\nThank you.`)}` : null;
-  const copy = (line: string) => void copyText(line).then((ok) => toast(ok ? "The line is copied." : line, !ok));
+  const copy = (line: string) => void copyText(line).then((ok) => toast(ok ? "Line copied." : line, !ok));
   return (
     <div className="lk-set">
       <article className="lk-detail">

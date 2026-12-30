@@ -79,7 +79,7 @@ export const POST = guarded(async (req: NextRequest) => {
     case "ready":
       return answer(() => readyStudy(token, b.id, o));
     case "name":
-      if (b.named === true && limited(`cases-name:${me.id}`, 30, 60 * 60_000)) return err("Merlin read a lot of websites for you this hour. Try again in an hour.", 429);
+      if (b.named === true && limited(`cases-name:${me.id}`, 30, 60 * 60_000)) return err("That’s a lot of websites for one hour. Try again later.", 429);
       return answer(() => nameClient(token, b.id, b.named === true, o));
     case "remove":
       return answer(() => removeStudy(token, b.id));

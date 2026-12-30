@@ -156,6 +156,9 @@ const nextConfig: NextConfig = {
       // Google's picker is told which site opened it, and its key works for that site alone.
       { source: PICKER_PAGE, headers: ORIGIN_ONLY },
       { source: PICKER_PAGE, headers: [{ key: "Content-Security-Policy", value: PICKER_CSP }] },
+      // Where a website builder sends the member back, with a key in the address (WordPress: the password made for Merlin). A route's
+      // own Referrer-Policy loses to the line above, so it is said here: no browser passes that address on.
+      { source: "/api/integrations/:builder(webflow|wordpress|lovable|wix)/callback", headers: [{ key: "Referrer-Policy", value: "no-referrer" }] },
       { source: "/((?!oauth/|api/oauth/).*)", headers: COOP },
       ...STATIC_DIRS.map((d) => ({ source: `/${d}/:path*`, headers: STATIC_CACHE })),
     ];

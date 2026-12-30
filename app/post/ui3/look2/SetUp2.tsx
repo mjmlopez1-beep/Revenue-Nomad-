@@ -254,7 +254,7 @@ export function SetUp2({ view, set, none }: { view: LookingView; set: (v: Lookin
         </article>
       ) : view.sites && (editing || (adding && !has)) ? (
         <article className="lk-detail" data-look-site data-look-card>
-          <h2>What is your website?</h2>
+          <h2>What’s your website?</h2>
           {form}
         </article>
       ) : null}
