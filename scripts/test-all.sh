@@ -1215,6 +1215,11 @@ run visitors npx tsx scripts/test-visitors.mts
 # with counts that are the rows'; no name to Free in anything the server sends; a private link's reader to its maker alone; day and month
 # ends; then a built server and Chromium at 390 and 1280. Skips without RN_TEST_DATABASE_URL, except in CI, where it fails.
 run look2 env LOOK2_PORT="$PORT" npx tsx scripts/test-look2.mts
+# Connect on Who's looking (scripts/test-look-connect.mts, lib/rnlink/known.ts, connect.ts, otherEmail.ts, RN_LOOK_CONNECT and RN_LOOK_EMAIL,
+# both off): a profile Merlin knows is asked for once; only an email Revenue Nomad has links it, never a pasted link; a test member is linked to
+# nothing; a code goes out only for the same profile, with the same words either way; then a built server and Chromium at 1440 and 390.
+# Skips without RN_TEST_DATABASE_URL, except in CI, where it fails.
+run look-connect env LOOKC_PORT="$PORT" npx tsx scripts/test-look-connect.mts
 # Who's looking on Home (scripts/test-look-home.mts, RN_LOOK_HOME, off): which card shows, the member's own visits left out, one Slack post
 # when a visitor to their public pages left, a lead told once by email and Slack, off as before; then a built server and Chromium at 1440
 # and 390 for every state. Skips without RN_TEST_DATABASE_URL, except in CI, where it fails.

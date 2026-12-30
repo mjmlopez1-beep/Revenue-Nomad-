@@ -284,6 +284,7 @@ import { deriveRec } from "./viewWire";
 import { keepsakesOn, ownShelf, seeKeepsakes, type KeepsakesState, type RepRec } from "./keepsakes/compute";
 import { parseOperatorId, repSyncOn } from "./keepsakes/reputation";
 import { rnLinkOn } from "./rnlink/client";
+import { connectOn, knownProfile } from "./rnlink/known";
 import { rnPasteFor, rnPasteOn } from "./rnlink/pasteGate";
 import { monthAfter } from "./rnlink/stints";
 import { homeNo } from "./gdrive/types";
@@ -685,7 +686,8 @@ interface Profile {
   /** "Your Revenue Nomad profile link": the operator id only (lib/keepsakes/reputation.ts parseOperatorId), read by the reputation sync. */
   rnOperator?: string;
   /** The Revenue Nomad profile the member told Merlin is theirs, by the link they pasted in set-up (lib/rnlink/pasted.ts): not asked for again. It proves nothing: a visitor's name, a badge and a score still need the sign-in email's own lookup (rnlink). Theirs alone. */
-  rnTold?: { url: string; at: string };
+  /** `on`: a test member the owner made tapped Connect on Who's looking (lib/rnlink/connect.ts). Their row says so, and nothing is linked. */
+  rnTold?: { url: string; at: string; on?: string };
 }
 /** One open role the weekly scan follows: when it was first and last listed, and when it closed. */
 interface RoleTrack {
@@ -11051,8 +11053,10 @@ async function fullView(
       ...(keepsakesOn() ? { keepsakes: { ...ownShelf(s.keepsakes?.m[me.id], repSyncOn() ? s.reputation?.[me.id] : undefined, { since: s.keepsakes?.since, rnOperator: repSyncOn() ? (prof.rnOperator ?? null) : null, link: repSyncOn() }), ...(prizesWait(s, me.id, nowMs) ? { fresh: [] } : {}) } } : {}),
       // The Revenue Nomad link is on (lib/rnlink, RN_PLATFORM and the key): the set-up and Settings cards ask for it.
       ...(rnLinkOn() ? { rnLink: true as const } : {}),
+      // Their profile there, as Merlin knows it, so nothing asks for it again (lib/rnlink/known.ts, RN_LOOK_CONNECT).
+      ...(connectOn() ? ((k) => (k ? { rnKnown: k.url } : {}))(knownProfile(s, me.id)) : {}),
       // A pasted Revenue Nomad profile link is opened in set-up (RN_PROFILE_LINK).
-      ...(!prof.onboarded && rnPasteFor({ agreed: s.grow?.agreed?.[me.id]?.v, ownersTest: isOwnersTest(seed, s, me) }) ? { rnPaste: true as const, ...(prof.rnTold ? { rnTold: prof.rnTold.url } : {}) } : {}),
+      ...(!prof.onboarded && rnPasteFor({ agreed: s.grow?.agreed?.[me.id], ownersTest: isOwnersTest(seed, s, me) }) ? { rnPaste: true as const, ...(prof.rnTold ? { rnTold: prof.rnTold.url } : {}) } : {}),
       ...(driveFor(s, me.id, isOwner(me), nowMs) ? { gdrive: true as const } : {}),
       leads: !prof.leadsOff,
       // "Sent with Merlin" on what they send clients: on unless a Close member turned it off (sentWithShown).

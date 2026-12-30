@@ -677,8 +677,9 @@ function KeepsakesSec({ shelf, say }: { shelf: NonNullable<ReturnType<typeof use
   const c = useApp();
   const [busy, setBusy] = useState<string | null>(null);
   const saved = shelf.rnOperator ? `revenuenomad.com/operators/${shelf.rnOperator}` : "";
-  const [link, setLink] = useState(saved);
-  useEffect(() => setLink(saved), [saved]);
+  // The one they gave Merlin elsewhere is in the box already: one tap saves it.
+  const [link, setLink] = useState(saved || (c.me.rnKnown ?? ""));
+  useEffect(() => setLink(saved || (c.me.rnKnown ?? "")), [saved, c.me.rnKnown]);
   const act = async (k: string, a: Parameters<typeof c.act>[0]) => {
     setBusy(k);
     const r = await c.act(a, { quiet: true, silentError: true });

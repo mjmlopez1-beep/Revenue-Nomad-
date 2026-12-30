@@ -1,0 +1,50 @@
+/* Scene.tsx: the ask on sand, what they get over green hills. */
+.u3p .l2-sc { display: grid; overflow: hidden; border-radius: 28px; box-shadow: 0 26px 60px -34px rgba(11, 29, 24, 0.6); color: #0b1d18; }
+.u3p .l2-sc-ask { display: flex; flex-direction: column; justify-content: center; min-width: 0; padding: 28px 20px 24px; background: linear-gradient(160deg, #fdf3dc, #fae3b4); }
+.u3p .l2-sc-ask h1 { margin: 0; font: 700 30px/1.14 var(--m-f-display); letter-spacing: -0.022em; text-wrap: balance; color: #0b1d18; }
+.u3p .l2-sc-ask form { margin-top: 20px; }
+.u3p .l2-sc-ask .lk-in-site { min-height: 58px; margin: 0; padding: 0 18px; border: 1.5px solid #d9c38c; border-radius: 16px; background: #ffffff; color: #0b1d18; font-size: 18px; }
+.u3p .l2-sc-ask .lk-in-site[aria-invalid] { border-color: var(--m-danger); }
+.u3p .l2-sc-ask .m-btn:not(.m-btn-sm) { width: 100%; min-height: 58px; margin-top: 12px; border-radius: 16px; font-size: 18px; font-weight: 700; }
+.u3p .l2-sc-ask .m-btn-primary:not(:disabled) { box-shadow: 0 10px 22px -10px rgba(78, 127, 63, 0.75); }
+.u3p .l2-sc-ask .m-btn-secondary { border: 1.5px solid #d9c38c; background: #ffffff; color: #0b1d18; text-decoration: none; }
+.u3p .l2-sc-ask .l2-p, .u3p .l2-sc-ask small { color: #4a4530; }
+.u3p .l2-sc-ask small { display: block; font-size: var(--m-fs-14); text-wrap: balance; }
+.u3p .l2-sc-ask .lk-drop { color: #26352f; }
+.u3p .l2-sc-ask .lk-places { margin-top: 24px; }
+.u3p .l2-sc-ask .lk-places li { border-top-color: #e6d09a; }
+.u3p .l2-sc-ask .l2-ic { background: #ffffff; }
+.u3p .l2-sc-pic { position: relative; display: flex; flex-direction: column; justify-content: center; min-width: 0; padding: 26px 18px 32px; background: #24503a; overflow: hidden; }
+.u3p .l2-sc-hills { position: absolute; inset: 0; width: 100%; height: 100%; }
+.u3p .l2-sc-pic > :not(.l2-sc-hills) { position: relative; }
+/* A place that is connected. */
+.u3p .l2-on { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 9px 13px; border-radius: 99px; background: #1f6b45; color: #ffffff; font-size: var(--m-fs-14); font-weight: 700; line-height: 1; }
+/* The list of companies, all made up. */
+.u3p .l2-ex { margin: 0; overflow: hidden; border-radius: 22px; background: #fffdf7; color: #0b1d18; box-shadow: 0 30px 60px -22px rgba(0, 0, 0, 0.6); }
+.u3p .l2-ex figcaption { padding: 20px 22px 14px; font: 700 var(--m-fs-20)/1.2 var(--m-f-display); letter-spacing: -0.01em; }
+.u3p .l2-ex ul { list-style: none; margin: 0; padding: 0; }
+.u3p .l2-ex li { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 12px 22px; border-top: 1px solid #ebe6d8; }
+.u3p .l2-ex b { display: block; font-size: var(--m-fs-16); font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+.u3p .l2-ex small, .u3p .l2-ex time { font-size: var(--m-fs-14); font-weight: 500; color: #5b6a64; }
+.u3p .l2-ex time { align-self: start; padding-top: 2px; font-weight: 600; }
+.u3p .l2-ex li.top { padding: 16px 22px; background: #eef7cf; }
+.u3p .l2-ex li.top b { font-size: 18px; }
+.u3p .l2-ex li.top small, .u3p .l2-ex li.top time { color: #26352f; }
+.u3p .l2-ex em { display: flex; align-items: center; gap: 5px; width: fit-content; margin-top: 9px; padding: 7px 11px; border-radius: 99px; background: #24503a; color: #ffffff; font-size: var(--m-fs-14); font-style: normal; font-weight: 700; line-height: 1; white-space: nowrap; }
+@media (max-width: 599px) {
+  .u3p .l2-set > .l2-sc { margin-inline: -16px; border-radius: 0; box-shadow: none; }
+}
+@media (max-width: 1099px) {
+  .u3p .l2-set:has(> .l2-sc) { max-width: none; }
+}
+@media (min-width: 900px) {
+  .u3p .l2-sc { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); min-height: 690px; }
+  .u3p .l2-sc-ask { padding: 44px; }
+  .u3p .l2-sc-ask h1 { font-size: 40px; line-height: 1.12; }
+  .u3p .l2-sc-pic { padding: 40px; }
+}
+@media (min-width: 1100px) {
+  .u3p .l2-set > .l2-sc { grid-column: 1 / -1; }
+  .u3p .l2-set:has(> .l2-sc) { max-width: 1136px; grid-template-rows: none; }
+  .u3p .l2-set:has(> .l2-sc) > [data-look-card] { grid-column: 1; grid-row: auto; }
+}
