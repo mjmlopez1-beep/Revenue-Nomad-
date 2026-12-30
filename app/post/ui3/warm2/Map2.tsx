@@ -50,10 +50,14 @@ export function MapView({ onPerson, onCo, onAll, added = null }: { onPerson: (id
   useEffect(() => {
     const el = box.current;
     if (!drawn || !el || !added?.bring.current) return;
-    added.bring.current = false;
-    el.focus({ preventScroll: true });
-    // The headline stays with it where both fit; a phone's map starts at the top of the screen.
-    el.scrollIntoView({ block: el.offsetHeight > window.innerHeight * 0.75 ? "start" : "nearest" });
+    // One frame later: the page's own "start at the top" (Warm2) runs after this, and would win on the way back.
+    const f = requestAnimationFrame(() => {
+      added.bring.current = false;
+      el.focus({ preventScroll: true });
+      // The headline stays with it where both fit; a phone's map starts at the top of the screen.
+      el.scrollIntoView({ block: el.offsetHeight > window.innerHeight * 0.75 ? "start" : "nearest" });
+    });
+    return () => cancelAnimationFrame(f);
   }, [drawn, added]);
   const lit = added?.lit && !only && !meet ? d?.lit : undefined;
   if (!d || !l) return r.failed ? <Failed what="The map" line={r.failed} retry={r.reload} /> : <Wait line="Drawing your map" shape="lines" rows={6} />;

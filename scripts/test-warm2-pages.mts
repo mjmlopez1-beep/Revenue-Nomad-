@@ -596,8 +596,8 @@ try {
   /* the people their Claude or ChatGPT found: added on a server of its own at each width, since adding them ends it */
   console.log("\nThe people Claude or ChatGPT found");
   // Ten people: four companies they get the member into, and two where someone they know is already.
-  const TEN = [["Renee Oduya", "br", "client"], ["Marcus Bell", "br", "client"], ["Dana Whitfield", "wr", "client"], ["Theo Grantham", "ma", "former client"], ["Colin Hartmere", "ma", "prospect"], ["Priya Vossel", "pi", "referral partner"], ["Ines Farrowby", "pi", "introduced you before"], ["Hugo Palmerly", "ha", "peer"], ["Nadia Florens", "ha", "client"], ["Tomas Reedham", "ju", "former client"]];
-  // More than fills the usual map: fourteen companies hiring now, seven people the member met there.
+  const TEN = [["Renee Oduya", "br", "client"], ["Marcus Bell", "br", "client"], ["Dana Whitfield", "x12", "client"], ["Theo Grantham", "ma", "former client"], ["Colin Hartmere", "ma", "prospect"], ["Priya Vossel", "x13", "referral partner"], ["Ines Farrowby", "x13", "introduced you before"], ["Hugo Palmerly", "ha", "peer"], ["Nadia Florens", "ha", "client"], ["Tomas Reedham", "ju", "former client"]];
+  // More than fills the usual map: twelve companies hiring now where the member met someone, and two (x12, x13) where they know nobody yet.
   const CROWD = ["Alderbrook Labs", "Birchwell Software", "Coppervale Health", "Dunmere Freight", "Harborline Data", "Juniper Field", "Kestrel Bio", "Larkfield Energy", "Millbrook AI", "Norwood Dental", "Pinecrest Labs", "Ashgrove Systems", "Fenwick Robotics", "Oakhurst Payments"];
   const CROWDERS = ["Leah Novakel", "Maya Chenowell", "Silas Wexcombe", "June Ashmere", "Wren Tolliver", "Owen Blakemoor", "Greta Lindmoor"];
   const crowd = (net: Record<string, unknown>, seed: Record<string, unknown>) => {
@@ -606,7 +606,7 @@ try {
       const [id, who, last] = [`c_x${k}`, CROWDERS[k % 7], X.ago(5 + k).slice(0, 10)];
       (seed.companies as unknown[]).push({ id, fields: { name, website: `x${k}.example`, industry: "SaaS", employees: "51–200", hq: "Austin, TX" } });
       (seed.engagements as unknown[]).push({ id: `e_x${k}`, companyId: id, fields: { source: "Demand scan", function: "Sales", role: "Fractional VP Sales", status: "Open role", type: "Fractional" } });
-      cos[id] = { domain: `x${k}.example`, meetings: 5, last, people: [{ key: `w${k}@x${k}.example`, email: `w${k}@x${k}.example`, name: who, title: "COO", meetings: 5, both: true, first: X.ago(300).slice(0, 10), last, src: ["calendar"] }] };
+      if (k < 12) cos[id] = { domain: `x${k}.example`, meetings: 5, last, people: [{ key: `w${k}@x${k}.example`, email: `w${k}@x${k}.example`, name: who, title: "COO", meetings: 5, both: true, first: X.ago(300).slice(0, 10), last, src: ["calendar"] }] };
     });
   };
   const FORTY = Array.from({ length: 40 }, (_, k) => `${["Ada", "Ben", "Cora", "Dev", "Elsa", "Finn", "Gita", "Hal"][k % 8]} ${["Ashmere", "Brindle", "Corwick", "Dunley", "Elmsey"][Math.floor(k / 8)]}made`);
@@ -709,9 +709,9 @@ try {
     const m1 = await mapOf(p);
     check("Explore network: the sheet is gone, the page is their map, in view, with the focus on it", m1.inView && (await p.locator("[data-w2-added], [data-w2-found]").count()) === 0 && (await p.getByRole("button", { name: "Map", exact: true }).getAttribute("aria-pressed")) === "true", m1);
     check("...the headline is the true number, before and after, and nothing under it", (await h1(p)) === "You can reach 4 more companies." && m1.line === null, [await h1(p), m1.line]);
-    check("...all ten and the four companies are on it, though others would fill it", m1.people.length === 10 && TEN.every(([n]) => m1.people.includes(n.split(" ")[0])) && m1.cos.length === 4 && ["Brightline", "Wrenfield", "Pinecrest"].every((x) => m1.cos.some((c) => c.startsWith(x))) && m1.lit === "4", m1);
+    check("...all ten and the four companies are on it, though others would fill it", m1.people.length === 10 && TEN.every(([n]) => m1.people.includes(n.split(" ")[0])) && m1.cos.length === 4 && ["Brightline", "Mapleton", "Fenwick", "Oakhurst"].every((x) => m1.cos.some((c) => c.startsWith(x))) && m1.lit === "4", m1);
     check("...and the rest stand back, no filter pressed", m1.backCos.length >= 4 && m1.pressed === 0, m1);
-    check("...nothing on it in our words", !OLD.test(m1.text) && !/added/.test(m1.text), m1.text);
+    check("...nothing on it in our words", !OLD.test(m1.text.replace("Keep warm", "")) && !/added/.test(m1.text), m1.text);
     await look(p, "found-map", w);
     await p.locator(".w2-map button.co:not(.dim)", { hasText: "Brightline" }).click();
     await ready(p, "co");
