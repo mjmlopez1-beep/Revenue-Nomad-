@@ -128,7 +128,7 @@ export function FoundCard({ n, by, names, lime, onOpen }: { n: number; by: W2Fou
       <h2 className="m-h3">{foundHead(n, by)}</h2>
       <div className="w2-btns">
         <button type="button" className={`m-btn ${lime ? "m-btn-primary" : "m-btn-secondary"}`} onClick={onOpen}>
-          Review and add
+          See who they are
         </button>
       </div>
     </section>
@@ -136,6 +136,8 @@ export function FoundCard({ n, by, names, lime, onOpen }: { n: number; by: W2Fou
 }
 
 const SHOW = 6;
+/** The sheet's main button. With everyone removed it says so: a button that promises intros never drops anybody. */
+const keepSay = (stay: number, of: number, busy: boolean) => (stay ? (busy ? "Finding intros" : "See intros") : busy ? "Removing" : of === 1 ? "Remove 1 person" : `Remove all ${of}`);
 export function KeepSheet({ onClose, onAct, onCo, onList }: { onClose: () => void; onAct: Act; onCo: (id: string) => void; onList: (k: "now" | "keep") => void }) {
   const toast = useToast();
   const r = useW2<{ on: true; by: W2FoundBy; list: W2Found[] }>("found");
@@ -143,6 +145,7 @@ export function KeepSheet({ onClose, onAct, onCo, onList }: { onClose: () => voi
   const [off, setOff] = useState<ReadonlySet<string>>(new Set());
   const [all, setAll] = useState(false);
   const [busy, setBusy] = useState(false);
+  const going = useRef(false);
   const [done, setDone] = useState<W2Added | null>(null);
   const rows = useRef<HTMLUListElement>(null);
   useEffect(() => {
@@ -155,8 +158,12 @@ export function KeepSheet({ onClose, onAct, onCo, onList }: { onClose: () => voi
   if (done) return <Added a={done} onClose={onClose} onAct={onAct} onCo={onCo} onList={onList} />;
   const stay = (list ?? []).filter((x) => !off.has(x.id));
   const go = async () => {
+    // Two taps before the button is drawn as working are one.
+    if (going.current) return;
+    going.current = true;
     setBusy(true);
     const a = await w2Post<W2Added>({ op: "w2keep", keys: stay.map((x) => x.id), shown: (list ?? []).map((x) => x.id) });
+    going.current = false;
     setBusy(false);
     if (!a.ok) return toast(a.error, true);
     void loadPaths(true);
@@ -217,8 +224,8 @@ export function KeepSheet({ onClose, onAct, onCo, onList }: { onClose: () => voi
             </button>
           ) : null}
           <div className="w2-sheet-b w2-stick">
-            <button type="button" className="m-btn m-btn-primary" disabled={busy} onClick={() => void go()}>
-              {stay.length ? `Add ${plural(stay.length, "person", "people")}` : "Add nobody"}
+            <button type="button" className="m-btn m-btn-primary" disabled={busy} aria-busy={busy} onClick={() => void go()}>
+              {keepSay(stay.length, list.length, busy)}
             </button>
           </div>
         </>
@@ -229,12 +236,14 @@ export function KeepSheet({ onClose, onAct, onCo, onList }: { onClose: () => voi
 
 /** What adding them opened: the companies, each with its first step. A locked company has no name and nobody named on it. */
 function Added({ a, onClose, onAct, onCo, onList }: { a: W2Added; onClose: () => void; onAct: Act; onCo: (id: string) => void; onList: (k: "now" | "keep") => void }) {
+  // A page still open after a rollback gets an answer with no companies in it.
+  const cos = a.cos ?? [];
   return (
     <Sheet tab={a.n ? `${plural(a.kept, "person", "people")} added` : "New people"} title={addedHead(a)} onClose={onClose}>
       {a.kept && a.left ? <p className="m-sub">{`The other ${a.left} can be added tomorrow.`}</p> : null}
-      {a.cos.length ? (
+      {cos.length ? (
         <ul className="w2-keep" data-w2-added={a.n}>
-          {a.cos.map(({ co, way }) => {
+          {cos.map(({ co, way }) => {
             const step = way && wayStep(way);
             // Someone in a seat there, or not in touch for long, is greeted and never asked: the button says what it opens.
             const label = step && !step.still ? (step.kind === "catchup" || step.kind === "follow" ? step.label : `Ask ${way.who.first}`) : null;
