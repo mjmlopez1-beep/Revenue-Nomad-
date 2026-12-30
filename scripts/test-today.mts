@@ -47,13 +47,13 @@ const seed = {
     { id: "c_mike", fields: { name: "Mike Metals", website: "mike.example", industry: "SaaS", employees: "11–50", hq: "Dallas, TX" } },
   ],
   engagements: [
-    // Fractional Marketing hires (Marketing comes before Sales): Crystal Ball's companies for Sal, today.
-    seat("e_acme_mkt", "c_acme", { source: "Seat scan", operator: "Hana Holder", role: "Fractional CMO", function: "Marketing", type: "Fractional", start: monthAgo(1), status: "Active", end: "Ongoing" }, ago(2 * HOUR)),
-    seat("e_beta_mkt", "c_beta", { source: "Seat scan", role: "Fractional VP Marketing", function: "Marketing", type: "Fractional", start: monthAgo(1), status: "Active", end: "Ongoing" }, ago(2 * HOUR)),
-    seat("e_fox_mkt", "c_fox", { source: "Seat scan", role: "Fractional CMO", function: "Marketing", type: "Fractional", start: monthAgo(1), status: "Active", end: "Ongoing" }, ago(2 * HOUR)),
-    seat("e_kilo_mkt", "c_kilo", { source: "Seat scan", role: "Fractional CMO", function: "Marketing", type: "Fractional", start: monthAgo(1), status: "Active", end: "Ongoing" }, ago(2 * HOUR)),
-    seat("e_lima_mkt", "c_lima", { source: "Seat scan", role: "Fractional CMO", function: "Marketing", type: "Fractional", start: monthAgo(1), status: "Active", end: "Ongoing" }, ago(2 * HOUR)),
-    seat("e_mike_mkt", "c_mike", { source: "Seat scan", role: "Fractional CMO", function: "Marketing", type: "Fractional", start: monthAgo(1), status: "Active", end: "Ongoing" }, ago(2 * HOUR)),
+    // Fractional Marketing hires (Marketing comes before Sales): Crystal Ball's companies for Sal, today. They started this month: one from last month is old news from the 30th on.
+    seat("e_acme_mkt", "c_acme", { source: "Seat scan", operator: "Hana Holder", role: "Fractional CMO", function: "Marketing", type: "Fractional", start: monthAgo(0), status: "Active", end: "Ongoing" }, ago(2 * HOUR)),
+    seat("e_beta_mkt", "c_beta", { source: "Seat scan", role: "Fractional VP Marketing", function: "Marketing", type: "Fractional", start: monthAgo(0), status: "Active", end: "Ongoing" }, ago(2 * HOUR)),
+    seat("e_fox_mkt", "c_fox", { source: "Seat scan", role: "Fractional CMO", function: "Marketing", type: "Fractional", start: monthAgo(0), status: "Active", end: "Ongoing" }, ago(2 * HOUR)),
+    seat("e_kilo_mkt", "c_kilo", { source: "Seat scan", role: "Fractional CMO", function: "Marketing", type: "Fractional", start: monthAgo(0), status: "Active", end: "Ongoing" }, ago(2 * HOUR)),
+    seat("e_lima_mkt", "c_lima", { source: "Seat scan", role: "Fractional CMO", function: "Marketing", type: "Fractional", start: monthAgo(0), status: "Active", end: "Ongoing" }, ago(2 * HOUR)),
+    seat("e_mike_mkt", "c_mike", { source: "Seat scan", role: "Fractional CMO", function: "Marketing", type: "Fractional", start: monthAgo(0), status: "Active", end: "Ongoing" }, ago(2 * HOUR)),
     // An open Sales role whose title names its company, opened an hour ago.
     seat("e_beta_open", "c_beta", { source: "Demand scan", role: "Fractional VP Sales at Beta Labs", function: "Sales", status: "Open role", posting: "https://beta.example/jobs/vp-sales", rate: "$9k/mo" }),
   ],
