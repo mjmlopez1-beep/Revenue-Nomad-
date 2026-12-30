@@ -10,21 +10,45 @@ import type { InvestorRel } from "@/lib/investors/types";
 import { Lane } from "./instant";
 
 /** The member's own view: one lane for the page, held by Root. */
-export const meLane = new Lane<View>("me");
+export const meLane = new Lane<View>("me", "A choice of yours");
 
 /** Fields of the `settings` action that the view has under the same name. */
 const SAME = ["digest", "messageEmail", "peerEmail", "inviteMonthly", "podPicks", "nameHidden", "sightShare", "leads", "sentWith", "radarEmail", "radarSlack"] as const;
 const flip = (list: readonly string[] | undefined, id: string, on: boolean): string[] => (on ? [...new Set([...(list ?? []), id])] : (list ?? []).filter((x) => x !== id));
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
-type Shown = { key: string; show: (v: View) => View };
-const onMe = (key: string, f: (m: Me) => Partial<Me>): Shown => ({ key, show: (v) => (v.me ? { ...v, me: { ...v.me, ...f(v.me) } } : v) });
+/** Each in the words its switch has, for the line that says it didn't save. */
+const WORDS: Record<string, string> = {
+  digest: "The weekly email of open roles",
+  messageEmail: `"New messages" by email`,
+  peerEmail: `"From your peers" by email`,
+  inviteMonthly: `"Fractionals to invite, once a month"`,
+  podPicks: `"A pod that fits, once a month"`,
+  nameHidden: `"Hide my name on my seats"`,
+  sightShare: `"Let fractionals I'm connected with see where I can help"`,
+  leads: `"Open to leads"`,
+  sentWith: `"Show Sent with Merlin"`,
+  radarEmail: `"Company alerts" by email`,
+  radarSlack: `"Company alerts" in Slack`,
+  directory: `"Show me in the Fractionals directory"`,
+  names: "Showing names of people you know",
+  podNames: `"Names in my pods"`,
+  steps: `"Let Merlin record what I do"`,
+  looking: "Whether you are looking for work",
+  save: "A saved company",
+  hide: "A company marked not a fit",
+  investor: "Your investors",
+  ideal: "Your ideal client",
+  view: "A list's alert",
+};
+type Shown = { key: string; what?: string; show: (v: View) => View };
+const onMe = (key: string, f: (m: Me) => Partial<Me>): Shown => ({ key, what: WORDS[key.split(":")[0]], show: (v) => (v.me ? { ...v, me: { ...v.me, ...f(v.me) } } : v) });
 const onView = (id: string, what: string, f: (v: SavedViewRec) => SavedViewRec): Shown => onMe(`view:${id}:${what}`, (m) => ({ savedViews: (m.savedViews ?? []).map((v) => (v.id === id ? f(v) : v)) }));
 
 export function shownNow(a: Action): Shown | null {
   switch (a.type) {
     case "follow":
-      return { key: `follow:${a.companyId}`, show: (v) => ({ ...v, companies: v.companies.map((c) => (c.id === a.companyId && c.following !== a.on ? { ...c, following: a.on } : c)) }) };
+      return { key: `follow:${a.companyId}`, what: "A company you follow", show: (v) => ({ ...v, companies: v.companies.map((c) => (c.id === a.companyId && c.following !== a.on ? { ...c, following: a.on } : c)) }) };
     case "settings": {
       for (const k of SAME) {
         const x = a[k];

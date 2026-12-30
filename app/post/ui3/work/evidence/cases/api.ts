@@ -30,7 +30,7 @@ const post = async <T,>(body: Record<string, unknown>) => {
 };
 
 /** A case study's looks, its color and its switches show the tap at once (app/ui/instant.ts). */
-export const rowLane = new Lane<CaseRow>("cases");
+export const rowLane = new Lane<CaseRow>("cases", "A case study");
 export const tapRow = (id: string, key: string, show: (c: CaseRow["c"]) => CaseRow["c"], send: () => Promise<CaseRow | Fail>, onRow: (r: CaseRow) => void) =>
   tapVia(rowLane, `${id}:${key}`, (r) => (r.id === id ? { ...r, c: show(r.c) } : r), send, onRow);
 

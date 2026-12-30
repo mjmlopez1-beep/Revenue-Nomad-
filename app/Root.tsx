@@ -39,7 +39,8 @@ import { keepBeta } from "./landing/beta";
 import { sentFromUrl } from "@/lib/sentWith";
 import { keepSent } from "./landing/sent";
 import { Problem } from "./ui/Problem";
-import { claimTab, leaveSignedOut } from "./ui/whoseTab";
+import { SAVING, LEAVE_WAIT_MS, clearTheWay, stayHere } from "./ui/instant";
+import { claimTab, leaveSignedOut, takeLost } from "./ui/whoseTab";
 import { keepsTyped } from "./ui/keepForm";
 import { keepsTaps } from "./ui/onceId";
 import { Loading } from "./post/states";
@@ -991,14 +992,35 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
   // Another tab of this browser saved a choice: this one reads it, so the two never disagree.
   useEffect(() => meLane.elsewhere(() => loaded.current && sync()), [sync]);
 
+  // This tab had to leave with a switch still on its way: said once somebody looks at it.
+  const onView = !!view;
+  const nowId = view?.me?.id ?? null;
+  useEffect(() => {
+    if (!onView) return;
+    const say = () => {
+      if (document.visibilityState !== "visible") return;
+      document.removeEventListener("visibilitychange", say);
+      const line = takeLost(nowId);
+      if (line) toast(line, true, { ms: 20_000, only: true });
+    };
+    document.addEventListener("visibilitychange", say);
+    say();
+    return () => document.removeEventListener("visibilitychange", say);
+  }, [onView, nowId, toast]);
+
   const signOut = useCallback(async () => {
-    forgetLooks();
+    // Save first, then clear, then leave: what they tapped in any tab is saved before this browser forgets who they are.
+    const way = await clearTheWay({ slow: () => toast(SAVING, false, { ms: LEAVE_WAIT_MS, only: true }), again: "Sign out again to leave without it." });
+    if (!way.ok) return toast(way.line, true, { ms: 12_000, only: true });
     const r = await post({ signOut: true });
     // Not signed out (a dropped connection): say so, never a front page that looks signed out.
-    if (r.error) return toast(r.error, true);
+    if (r.error) return stayHere(), toast(r.error, true);
+    forgetLooks();
     // The page loads again at the front page: what it held in memory is the member's, and so is its address.
     writeHint(false);
     leaveSignedOut();
+    // The page is going. The menu that asked must not close now: on a phone closing it steps back in the history, which calls off the way out.
+    return new Promise<void>(() => {});
   }, [toast]);
 
   /** Skipped onboarding ("Skip to the table"): the app opens on the table, even with seats on file. */

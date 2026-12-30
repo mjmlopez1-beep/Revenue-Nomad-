@@ -150,7 +150,7 @@ export const loadReplies = async (id: string, root: string): Promise<"ok" | "gon
 const reacting = new Map<string, number>();
 /** A reaction of this tab's is on its way: its own answer says how it went. */
 export const reactingIn = (id: string) => !!reacting.get(id);
-const rxLane = new Lane<null>("reactions");
+const rxLane = new Lane<null>("reactions", "A reaction");
 /** Each message tapped, as the server last had it. */
 const rxKept = new Map<string, { id: string; rx: MessageRec["rx"] }>();
 /** A reaction on or off: on the screen at once, and as it was if Merlin didn't take it. The words to show when it didn't. */

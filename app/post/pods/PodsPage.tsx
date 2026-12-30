@@ -78,9 +78,11 @@ export interface PodsLook {
   Pod: ComponentType<{ pod: PodPageView; list: PodsListView | null; screen: Screen; go: Go; run: Run; /** Something on this screen is the member's alone. */ onlyYou: boolean; /** Companies or Settings, as they are. */ children: ReactNode }>;
 }
 
-const podLane = new Lane<PodPageView>("pod");
+const podLane = new Lane<PodPageView>("pod", "Your pod's board");
+/** What these taps set, for the line that says one didn't save before they signed out. */
+const SEES = "What your pod sees";
 /** What a tap on the board, or on what this pod sees, looks like at once: refused, it goes back and says why. Null: it waits for the server (it asks somebody, adds, or can't be undone). */
-export function podShown(b: Record<string, unknown>): { key: string; show: (v: PodPageView) => PodPageView } | null {
+export function podShown(b: Record<string, unknown>): { key: string; what?: string; show: (v: PodPageView) => PodPageView } | null {
   const card = (f: (c: CardView) => CardView | null) => (v: PodPageView): PodPageView => (v.id === b.pod ? { ...v, board: { ...v.board, cards: v.board.cards.flatMap((c) => (c.id === b.card ? (f(c) ?? []) : c)) } } : v);
   const key = `${b.pod}:${b.card ?? ""}:`;
   switch (b.op) {
@@ -95,13 +97,13 @@ export function podShown(b: Record<string, unknown>): { key: string; show: (v: P
       return { key: `${key}hide`, show: (v) => (v.id === b.pod ? { ...v, board: { ...v.board, hidden: b.on ? [...new Set([...v.board.hidden, String(b.card)])] : v.board.hidden.filter((x) => x !== b.card) } } : v) };
     case "share": {
       const names = b.on === true && b.names === true;
-      return { key: `${key}share`, show: (v) => (v.id === b.pod ? { ...v, myShare: b.on === true, myNames: names, askNames: false, ...(names ? { namesOn: true } : {}) } : v) };
+      return { key: `${key}share`, what: SEES, show: (v) => (v.id === b.pod ? { ...v, myShare: b.on === true, myNames: names, askNames: false, ...(names ? { namesOn: true } : {}) } : v) };
     }
     case "keepCount":
-      return { key: `${key}share`, show: (v) => (v.id === b.pod ? { ...v, askNames: false, myNames: false } : v) };
+      return { key: `${key}share`, what: SEES, show: (v) => (v.id === b.pod ? { ...v, askNames: false, myNames: false } : v) };
     // Every pod at once: the same switch Settings has.
     case "names":
-      return { key: "names", show: (v) => ({ ...v, namesOn: b.on === true, myNames: b.on === true && v.myShare !== false }) };
+      return { key: "names", what: SEES, show: (v) => ({ ...v, namesOn: b.on === true, myNames: b.on === true && v.myShare !== false }) };
     case "filter":
       return { key: `${key}filter`, show: (v) => (v.id === b.pod ? { ...v, board: { ...v.board, filter: b.filter as PodPageView["board"]["filter"] } } : v) };
     default:
