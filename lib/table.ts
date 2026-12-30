@@ -13295,7 +13295,8 @@ export async function perform(
           // Already filled means an edit of your own fact or a correction on your own seat (anything else is refused).
           const wasMine = !!valueOf(node, s, f.key);
           const day1 = a.first === true ? s.profiles[me.id]?.firstday : undefined;
-          if (day1 && stepOpen(day1, nowMs) && firstdayFor(seed, s, me) && askFor(a.entity, f.key) && (day1.earned?.length ?? 0) < FIRST_FACTS && !day1.earned?.includes(fkey(node.id, f.key))) {
+          // Only after "Unlock company", and while what it opened is open.
+          if (day1?.company && !lockedFor(day1.company) && stepOpen(day1, nowMs) && firstdayFor(seed, s, me) && askFor(a.entity, f.key) && (day1.earned?.length ?? 0) < FIRST_FACTS && !day1.earned?.includes(fkey(node.id, f.key))) {
             const co = companyOf(a.entity, node.id);
             if ([...g.engagements.values()].some((e) => e.companyId === co && holdsSeat(e))) firstFill = fkey(node.id, f.key);
           }
@@ -14442,9 +14443,9 @@ export async function perform(
             delete p.draft;
             if (s.setupDrafts) delete s.setupDrafts[me.id];
             if (a.setup3 === true && setup3For(seed, s, me)) p.setup3 ??= now;
-            // The first day begins, once a member. Where companies already open free (Pro, a trial that runs) there is nothing to unlock: Home at once.
-            if (a.firstday === true && !p.firstday && sessionFor(seed, s, me)) p.session = { at: now };
-            if (a.firstday === true && !p.firstday && firstdayFor(seed, s, me)) p.firstday = { at: now, ...(!billingLive() || crystalOf(s, me.id, nowMs) !== "one" ? { done: now } : {}) };
+            // The first day begins as set-up ends, once a member. Where companies already open free (Pro, a trial that runs) there is nothing to unlock: Home at once.
+            if (a.firstday === true && !wasSetUp && !p.firstday && sessionFor(seed, s, me)) p.session = { at: now };
+            if (a.firstday === true && !wasSetUp && !p.firstday && firstdayFor(seed, s, me)) p.firstday = { at: now, ...(!billingLive() || crystalOf(s, me.id, nowMs) !== "one" ? { done: now } : {}) };
           }
           s.profiles[me.id] = p;
           // The reverse trial starts when onboarding is done (lib/billing), once.
