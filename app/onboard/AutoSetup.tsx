@@ -194,12 +194,13 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
   /** Back from Slack's page, or Home's step 4: set-up opens there, the rest of set-up already saved. */
   const [slackBack] = useState<string | null>(() => (typeof window === "undefined" ? null : slackReturn()));
   const [init] = useState<Kept | null>(() => {
+    // Set-up is saved and its last screen still open (RN_FIRSTDAY): back to it, in any browser and before anything else.
+    if (me.firstday === "step") return { ...(readKept(me.id) ?? { id: me.id, roles: [], link: "", fn: null, country: null, picks: {}, hide: !!me.nameHidden }), phase: "first" };
     if (slackBack) return { id: me.id, phase: "slack", roles: [], link: "", fn: null, country: null, picks: {}, hide: !!me.nameHidden };
     const kept = readKept(me.id);
-    // The shorter set-up was switched off while they were on its last screen: the rest is saved, so step 4 is next.
-    // Set-up is saved and its last screen still open (RN_FIRSTDAY): back to it, in any browser.
-    if (me.firstday === "step") return { ...(kept ?? { id: me.id, roles: [], link: "", fn: null, country: null, picks: {}, hide: !!me.nameHidden }), phase: "first" };
+    // That step ran out meanwhile, or is switched off.
     if (kept?.phase === "first") return { ...kept, phase: "review" };
+    // The shorter set-up was switched off while they were on its last screen: the rest is saved, so step 4 is next.
     if (kept) return kept.phase === "three" && !me.setup3 ? { ...kept, phase: "slack" } : kept;
     // Nothing kept in this browser (another device, or its storage was cleared): what they told Merlin before Not now.
     const d = startFromDraft(me.draft);
@@ -225,6 +226,8 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
    * app never lands on a set-up screen.
    */
   const rewinding = useRef(false);
+  /** "Unlock company" is up (RN_FIRSTDAY): the answers before it are saved, so Back and Forward lead to none of them. */
+  const ended = useRef(phase0 === "first");
   useEffect(() => {
     // `ob` 6 (Root.tsx): set-up saved, its last screen still up. Only that screen's own entry holds it.
     const { ob: _ob, ...st } = window.history.state ?? {};
@@ -232,7 +235,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
     window.history.replaceState({ ...st, [AS_PHASE]: "start", [AS_DEPTH]: 0 }, "");
     if (p0 !== "start" && p0 !== "first") window.history.pushState({ ...st, [AS_PHASE]: p0, [AS_DEPTH]: 1, ...(p0 === "three" ? { ob: 6 } : {}) }, "");
     const onPop = (e: PopStateEvent) => {
-      if (rewinding.current) return;
+      if (rewinding.current || ended.current) return;
       const p = e.state?.[AS_PHASE];
       setScreen(PHASES.includes(p) ? (p as Phase) : "start");
     };
@@ -831,6 +834,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
     }
     if (first1) {
       // Set-up's own entries go first: Back never leads into answers that are saved.
+      ended.current = true;
       await rewind();
       return setScreen("first");
     }
