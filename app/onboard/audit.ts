@@ -286,6 +286,8 @@ export interface AuditInput {
   stated?: boolean;
   /** Beside a drafted value on the review: "From your chats" (Connect Claude or ChatGPT), "You chose" (by hand). */
   draftWhy?: string;
+  /** What a pasted answer answered (lib/icpPaste.ts PasteField). A value of any other question is the member's own, saved before or picked now. */
+  answered?: readonly string[];
 }
 /** What the member changed on the review: clients ticked or not, values taken off, the function, who comes before. */
 export interface AuditPicks {
@@ -491,8 +493,10 @@ export function auditProposal(infos: CoInfo[], me: Me, a: AuditInput = {}, p: Au
   const chips: IcpChip[] = [];
   // Answering the questions again replaces those answers. A part the questions don't ask about stays.
   for (const k of ICP_KEYS) if (!a.stated || (!ASKED.includes(k) && !a.drafted?.icp?.[k]?.length)) for (const v of own?.[k] ?? []) chips.push({ k, v, from: [], why: sourceWords(true, undefined, valueBy(me.ideal?.guessed, k, v)) });
+  const saved = (k: IcpKey, v: string) => own?.[k]?.some((x) => x.toLowerCase() === v.toLowerCase());
+  const whyOf = (k: IcpKey, v: string) => (!a.answered || a.answered.includes(k) ? a.draftWhy ?? DRAFT_WHY : saved(k, v) ? sourceWords(true, undefined, valueBy(me.ideal?.guessed, k, v)) : sourceWords(true, undefined, "chosen"));
   // What the member's own AI app drafted comes next: they check it here like any other value.
-  for (const k of ICP_KEYS) if (a.stated || !own?.[k]?.length) for (const v of a.drafted?.icp?.[k] ?? []) if (!chips.some((c) => c.k === k && c.v.toLowerCase() === v.toLowerCase())) chips.push({ k, v, from: [], why: a.draftWhy ?? DRAFT_WHY });
+  for (const k of ICP_KEYS) if (a.stated || !own?.[k]?.length) for (const v of a.drafted?.icp?.[k] ?? []) if (!chips.some((c) => c.k === k && c.v.toLowerCase() === v.toLowerCase())) chips.push({ k, v, from: [], why: whyOf(k, v) });
   for (const k of ICP_KEYS) for (const v of (learned[k] ?? []).slice(0, k === "industries" || k === "sellsTo" || k === "countries" ? 4 : 3)) if (!chips.some((c) => c.k === k && c.v.toLowerCase() === v.v.toLowerCase())) chips.push({ k, v: v.v, from: v.from, why: fromWords(v.from) });
   // Defaults where the clients say nothing: the country, and the industries and sizes that most often hire the function.
   const has = (k: IcpKey) => a.stated || !!own || chips.some((c) => c.k === k);
@@ -675,7 +679,7 @@ const UNKNOWN_WHY = sourceWords(true, undefined, null);
 /** The values on the review that Merlin suggested: neither chosen by the member nor from their chats. Settings says so later. */
 export function guessedOf(chips: readonly IcpChip[]): IcpDropped {
   const out: IcpDropped = {};
-  for (const c of chips) if (c.why !== "You chose" && c.why !== DRAFT_WHY) (out[c.k] ??= []).push(c.v);
+  for (const c of chips) if (c.why !== "You chose" && c.why !== DRAFT_WHY && c.why !== ANSWER_WHY) (out[c.k] ??= []).push(c.v);
   return out;
 }
 
@@ -691,6 +695,8 @@ export const HELD_BY_OTHER_WORDS = "Someone else holds this seat. Merlin will as
 export const QUICK_CLIENTS = 3;
 /** Beside a value the member's own AI app drafted. */
 export const DRAFT_WHY = "From your chats";
+/** Beside a value from the answer they pasted. */
+export const ANSWER_WHY = "From your answer";
 /** A typed client that reads as a website ("larkspur.example", "https://…"): found by its site, never added under it. */
 export const looksLikeSite = (v: string) => /^(https?:\/\/)?([a-z0-9-]+\.)+[a-z]{2,}(\/.*)?$/i.test(v.trim());
 /** The quick path's answers as the audit reads them: up to three clients by name (a website is swapped for the company's name once it is found). */

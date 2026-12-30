@@ -331,6 +331,24 @@ async function main() {
     const fin = A.auditProposal(ninfos, later!, { fn: "Sales", roles: A.quickRoles([nNamed[0].name]), named: nNamed, country: "United States" });
     const icp = A.confirmPlan(ninfos, later!, fin).profile(null).icp;
     check("Finish set-up keeps the ideal client they set in Settings, and adds no guess to it", JSON.stringify(icp) === JSON.stringify(mine) && fin.chips.every((c) => c.why === "You chose") && fin.before.picks.join() === "Finance", { icp, before: fin.before });
+    // A pasted answer that leaves questions out: what is saved for those stays, with its own word beside it.
+    const P = await import("../lib/icpPaste");
+    const paste = P.parseIcpAnswer("Function: Sales\nHow they sell: Sales-led");
+    const over = AK.pastedOver(AK.idealFrom(later!, null), paste);
+    const op = P.pastedProfile(over);
+    const kept = A.auditProposal(ninfos, { ...later!, ideal: { ...later!.ideal!, guessed: { countries: ["Canada"] } } }, { fn: "Sales", stated: true, draftWhy: A.ANSWER_WHY, answered: paste.found, drafted: { icp: op.icp, clientCount: null, looking: null } }, { before: op.before });
+    const saved = A.confirmPlan(ninfos, later!, kept).profile(null);
+    check("a pasted answer with no industries or countries keeps the ones already saved", saved.icp?.industries.join() === "Fintech" && saved.icp?.countries.join() === "Canada" && saved.icp?.employees.join() === "201–500" && saved.icp?.motion?.join() === "Sales-led" && kept.before.picks.join() === "Finance", saved.icp);
+    const why = (k: string) => kept.chips.find((c) => c.k === k)?.why;
+    check("each value says whose it is", why("motion") === "From your answer" && why("industries") === "You chose" && why("countries") === "Merlin suggests", kept.chips);
+    check("only Merlin's own guesses are kept as guesses", JSON.stringify(A.guessedOf(kept.chips)) === JSON.stringify({ countries: ["Canada"] }), A.guessedOf(kept.chips));
+    check("an answer of Anywhere does clear the countries", AK.pastedOver(AK.idealFrom(later!, null), P.parseIcpAnswer("Function: Sales\nWhere: Anywhere")).countries.length === 0);
+    // Kept on a device: [] was written by the live release for a question nobody answered, and reads that way in any release.
+    const live = JSON.parse(JSON.stringify({ ideal: { ...AK.EMPTY_IDEAL, before: [] }, picks: { before: [] } }));
+    check("a set-up kept by an earlier release opens with that question not answered", AK.readAnswers(live).ideal.before === null && AK.readAnswers(live).picks.before === undefined);
+    const trip = (before: string[] | null) => JSON.parse(JSON.stringify(AK.keepAnswers({ ideal: { ...AK.EMPTY_IDEAL, before }, picks: { before } })));
+    check("kept now, it is a list whatever they answered, so an earlier release opens it", [null, [], ["Finance"]].every((b) => Array.isArray(trip(b).ideal.before) && trip(b).picks.before !== null), [trip(null), trip([])]);
+    check("and not answered, Not sure and a pick each come back as they were", AK.readAnswers(trip(null)).ideal.before === null && AK.readAnswers(trip([])).ideal.before?.length === 0 && AK.readAnswers(trip([])).picks.before?.length === 0 && AK.readAnswers(trip(["Finance"])).ideal.before?.join() === "Finance");
     const old = A.auditProposal(ninfos, { ...later!, ideal: undefined }, { fn: "Sales", country: "United States" });
     check("a value saved before Merlin kept who chose it never reads You chose", old.chips.length > 0 && old.chips.every((c) => c.why === "On your profile") && !("guessed" in A.confirmPlan(ninfos, later!, old).profile(null)), old.chips);
     const by = A.auditProposal(ninfos, later!, { fn: "Sales", stated: true, drafted: { icp: { industries: ["SaaS"], employees: [], countries: [] }, clientCount: null, looking: null } });

@@ -19,5 +19,30 @@ export function idealFrom(me: Pick<Me, "function" | "icp" | "ideal" | "before">,
   return { ...EMPTY_IDEAL, ...had, fn, before: me.before && fn ? withoutOwn(me.before, fn) : (me.before ?? null) };
 }
 
+/** A pasted answer over what is saved: a question it did not answer keeps the answer the member gave before. */
+export function pastedOver(saved: IdealValue, { found, ...said }: PastedIcp): IdealValue {
+  const out = { ...saved, ...Object.fromEntries(found.map((k) => [k, said[k]])) } as IdealValue;
+  return { ...out, before: out.fn ? withoutOwn(out.before, out.fn) : out.before };
+}
+
+type Before = { before?: string[] | null };
+type KeptAnswers = { ideal?: Before; picks?: Before; beforeSaid?: { ideal: boolean; picks: boolean } };
+/**
+ * Set-up as it is kept on this device. A `before` nobody answered is kept as [], or left off, the way every release reads it, and
+ * `beforeSaid` says which [] is a "Not sure".
+ */
+export const keepAnswers = <T extends KeptAnswers>(k: T): T => ({
+  ...k,
+  ...(k.ideal ? { ideal: { ...k.ideal, before: k.ideal.before ?? [] } } : {}),
+  ...(k.picks ? { picks: { ...k.picks, before: k.picks.before ?? undefined } } : {}),
+  beforeSaid: { ideal: !!k.ideal?.before, picks: !!k.picks?.before },
+});
+/** The same, read back. A [] with no word on it, from an earlier release, was not answered: nobody can tell it from a "Not sure". */
+export const readAnswers = <T extends KeptAnswers>(k: T): T => ({
+  ...k,
+  ...(k.ideal ? { ideal: { ...k.ideal, before: k.ideal.before?.length || k.beforeSaid?.ideal ? (k.ideal.before ?? null) : null } } : {}),
+  ...(k.picks ? { picks: { ...k.picks, before: k.picks.before?.length || k.beforeSaid?.picks ? (k.picks.before ?? undefined) : undefined } } : {}),
+});
+
 /** Who comes before, less the function they sell. It was their only pick: not answered, never "Not sure" for them. */
 export const withoutOwn = (before: string[] | null, fn: string): string[] | null => (before?.includes(fn) ? (before.length > 1 ? before.filter((x) => x !== fn) : null) : before);

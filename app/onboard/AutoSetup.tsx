@@ -55,6 +55,7 @@ import { SetupBar } from "@/app/post/ui3/PathBar";
 import { PATH_OF } from "@/app/post/journey";
 import { KEPT_KEY } from "./kept";
 import { AskPaste, CheckFoot, ChooseBuild, IdealForm, idealFrom, type IdealValue } from "./AskApp";
+import { keepAnswers, pastedOver, readAnswers } from "./ideal";
 import { pastedProfile, type PasteField } from "@/lib/icpPaste";
 import { targetFits } from "@/lib/marketFunnel";
 import { coFitFacts } from "@/app/post/model";
@@ -69,7 +70,7 @@ import { DRIVE_UI } from "@/lib/gdrive/words";
 import { CoTile } from "../post/ui3/work/CoTile";
 import { RN_FOUND_LINE, RnSheet, rnFound, useRnLink } from "@/app/post/rnlink/RnLink";
 import {
-  NAME_RULE, QUICK_CLIENTS, signsWords, startDraft, startFromDraft, auditPreview, previewLines, icpParts, icpOfChips, auditProposal, chipKey, cleanRoles, clientOn, coKey, confirmPlan, linkName, looksLikeSite, shownTitle, whenWords, claimedFn, prefWords, DRAFT_WHY,
+  NAME_RULE, QUICK_CLIENTS, signsWords, startDraft, startFromDraft, auditPreview, previewLines, icpParts, icpOfChips, auditProposal, chipKey, cleanRoles, clientOn, coKey, confirmPlan, linkName, looksLikeSite, shownTitle, whenWords, claimedFn, prefWords, ANSWER_WHY, DRAFT_WHY,
   type AuditPicks, type ClientPick, type RoleRow,
   type AuditInput,
 } from "./audit";
@@ -103,6 +104,8 @@ interface Kept {
   title?: string | null;
   /** The ideal client came from Answer the questions myself: the review adds nothing to it. */
   byHand?: boolean;
+  /** Whether "Usually hired before you" was answered (ideal.ts keepAnswers). */
+  beforeSaid?: { ideal: boolean; picks: boolean };
   /** Google Drive (RN_GDRIVE): the clients read from their agreements, each with the draft it is in Money. */
   drafts?: FromFile[];
 }
@@ -141,14 +144,14 @@ const asDepth = () => Math.max(0, Number(window.history.state?.[AS_DEPTH]) || 0)
 function readKept(id: string): Kept | null {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || sessionStorage.getItem(KEY) || "null");
-    return s && s.id === id ? s : null;
+    return s && s.id === id ? readAnswers(s as Kept) : null;
   } catch {
     return null;
   }
 }
 function writeKept(k: Kept | null) {
   try {
-    if (k) localStorage.setItem(KEY, JSON.stringify(k));
+    if (k) localStorage.setItem(KEY, JSON.stringify(keepAnswers(k)));
     else (localStorage.removeItem(KEY), sessionStorage.removeItem(KEY));
   } catch {}
 }
@@ -331,7 +334,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
   const ready = viewReady && view.companies.length > 0;
   const here = useMemo(() => localCountry(), []);
   const input = useMemo<AuditInput>(
-    () => ({ fn, roles, named, link, country: country ?? here, drafted, title, ...(byHand ? { stated: true, draftWhy: found ? "From your answer" : "You chose" } : {}) }),
+    () => ({ fn, roles, named, link, country: country ?? here, drafted, title, ...(byHand ? { stated: true, draftWhy: found ? ANSWER_WHY : "You chose", ...(found ? { answered: found } : {}) } : {}) }),
     [fn, roles, named, link, country, here, drafted, title, byHand, found],
   );
   /** "926 companies fit your ideal client" on A1b and C3: the funnel's own first number (lib/marketFunnel.ts). */
@@ -917,9 +920,8 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
             onText={setPaste}
             onBack={() => setPhase("ai")}
             onFill={(p) => {
-              const { found: f, ...v } = p;
-              setIdeal({ ...v, before: f.includes("before") ? v.before : null });
-              setFound(f);
+              setIdeal(pastedOver(idealFrom(me, seatFn), p));
+              setFound(p.found);
               setPhase("check");
             }}
           />
