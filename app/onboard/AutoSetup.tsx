@@ -131,18 +131,22 @@ const KEY = KEPT_KEY;
 const AS_PHASE = "asPhase";
 const AS_DEPTH = "asDepth";
 const PHASES: readonly unknown[] = ["start", "ai", "ask", "connect", "manual", "quick", "check", "review", "slack", "three", "first"];
-/** Back from Slack (?setupSlack=connected, denied, failed or off), or Home's step 4 (?setup=slack): set-up opens on step 4. */
+/**
+ * Back from Slack (?setupSlack=connected, denied, failed or off), or Home's step 4 (?setup=slack): set-up opens on step 4. The address is put back as it is read, and React may
+ * throw a first draw away and draw again: what it said is kept until set-up is done, else the second draw opens on step 1.
+ */
+let slackSaid: string | null = null;
 function slackReturn(): string | null {
   try {
     const u = new URL(window.location.href);
     const out = u.searchParams.get("setupSlack") ?? (u.searchParams.get("setup") === "slack" ? "open" : null);
-    if (!out) return null;
+    if (!out) return slackSaid;
     u.searchParams.delete("setupSlack");
     if (u.searchParams.get("setup") === "slack") u.searchParams.delete("setup");
     window.history.replaceState(window.history.state, "", u.pathname + u.search + u.hash);
-    return /^(connected|confirm|denied|failed|off|open)$/.test(out) ? out : "open";
+    return (slackSaid = /^(connected|confirm|denied|failed|off|open)$/.test(out) ? out : "open");
   } catch {
-    return null;
+    return slackSaid;
   }
 }
 
@@ -830,8 +834,8 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
     onSkip?.();
     // Step 4 is still set-up's screen: the member reads as onboarded once the profile is in, and set-up stays up (Root).
     onHold?.();
-    // RN_FIRSTDAY: "Unlock company" comes next, and Slack waits for Home.
-    const first1 = !short && me.firstday === "new";
+    // RN_FIRSTDAY: "Unlock company" comes next, and Slack waits for Home. Not "new" any more: pressed again after the profile was saved and a file's answer was not.
+    const first1 = !short && !!me.firstday;
     const last = { ...(short ? { setup3: true as const } : {}), ...(first1 ? { firstday: true as const } : {}) };
     // Set-up finished: a Not now before it is over (Me.setupLater), and its kept answers go.
     const fvId = fv?.ok && fv.id ? fv.id : null;
@@ -882,6 +886,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
     keepPaid(null);
     await rewind();
     await onDone(to);
+    slackSaid = null;
   };
 
   const address = `${typeof window === "undefined" ? "" : window.location.origin}/api/mcp`;

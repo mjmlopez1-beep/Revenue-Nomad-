@@ -37,13 +37,12 @@ import { WARM_MAP, takeWarmFocus, warmMapDone, warmMapOwed, warmSeeOwed, useCoAc
 import { PageHead, PageShell } from "../frames";
 import { useUi3Head } from "../head";
 import { Ic } from "../icons";
-import { NextStepSheet } from "../NextStepSheet";
 import { Av, Wait } from "../parts";
 import { CoCard, Face, Fan, Logo, Search, type Act, type FanNode } from "./bits";
 import { staleW2, useW2 } from "./data";
 import { DeeperCard, FoundCard, KeepSheet } from "./Deeper";
 import { MapView, type Fresh } from "./Map2";
-import { NoteSheet, useSame, type Job } from "./Notes";
+import { JobSheet, useSame, type Job } from "./Notes";
 import "../auditPages.css";
 import "./warm2.css";
 
@@ -204,7 +203,7 @@ export function Warm2() {
           {view.v === "plan" ? <LegacyWay company={view.id} phone={c.phone} infos={c.infos} onBack={back} /> : null}
           {view.v === "all" ? <LegacyAll /> : null}
         </div>
-        {job?.kind === "follow" ? <NextStepSheet id={job.co?.id ?? job.who.wrote!.co} rec={null} onClose={() => (setJob(null), staleW2())} /> : job ? <NoteSheet key={`${job.kind}${job.who.id}${job.co?.id ?? ""}`} job={job} onClose={() => setJob(null)} onOther={job.co ? () => (view.v === "co" && view.id === job.co!.id ? undefined : nav.co(job.co!.id)) : undefined} /> : null}
+        {job ? <JobSheet key={`${job.kind}${job.who.id}${job.co?.id ?? ""}`} job={job} onClose={() => setJob(null)} onOther={job.co ? () => (view.v === "co" && view.id === job.co!.id ? undefined : nav.co(job.co!.id)) : undefined} /> : null}
         {team ? <TeamSheet company={team.company} to={{ id: team.id, first: team.first }} infos={c.infos} onClose={() => (setTeam(null), staleW2())} /> : null}
       </PageShell>
     </>

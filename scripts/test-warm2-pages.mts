@@ -114,7 +114,7 @@ async function firstScreen(p: Page, name: string, w: number) {
 }
 async function look(p: Page, name: string, w: number) {
   const o = await p.evaluate(() => {
-    const sheet = document.querySelector(".w2-sheet");
+    const sheet = [...document.querySelectorAll("[role=dialog]")].pop();
     const root = sheet ?? document.querySelector("[data-w2-view]")!;
     const all = (q: string) => [...root.querySelectorAll<HTMLElement>(q)].filter((e) => e.offsetParent);
     return {
@@ -129,7 +129,7 @@ async function look(p: Page, name: string, w: number) {
   if (!SHOTS || (ONLY.length && !ONLY.includes(name))) return;
   // The phone's tab bar and the toasts stay out of a picture longer than the screen.
   const bars = await p.addStyleTag({ content: "nav.m-tabbar, .m-tabbar, .m-toast { display: none !important; } .ui3 header { position: static !important; }" });
-  await p.screenshot({ path: path.join(SHOTS, `${name}-${w}.png`), fullPage: !(await p.locator(".w2-sheet").count()) });
+  await p.screenshot({ path: path.join(SHOTS, `${name}-${w}.png`), fullPage: !(await p.locator("[role=dialog]").count()) });
   await bars.evaluate((e) => (e as Element).remove());
 }
 const sizes = (process.env.WIDTHS ?? "390,1280").split(",").map(Number);
@@ -151,7 +151,8 @@ const finder = (p: Page) => ({
     await ready(p);
   },
 });
-const sheet = (p: Page) => p.locator(".w2-sheet");
+/** The window over the page: this page's own sheet (a message on Merlin, a hello, an invite), or the one note window every page opens. */
+const sheet = (p: Page) => p.locator("[role=dialog]").last();
 
 try {
   const main = await serve(0, { RN_WARM2: "1" }, (s) => {
@@ -284,10 +285,9 @@ try {
         await p.locator("[data-w2-view=person] .w2-wide").first().click();
         await sheet(p).waitFor();
         const t = await sheet(p).innerText();
-        check("RN_SEND off: open Gmail or copy, and no button to send from Merlin", /Open in Gmail/.test(t) && /Copy message/.test(t) && (await p.locator("[data-w2-send=gmail]").count()) === 0, t);
+        check("RN_SEND off: open Gmail or copy, and no button to send from Merlin", /Open in Gmail/.test(t) && /Copy note/.test(t) && !/Send email|Approve/.test(t), t);
         await look(p, "note-own-mail", w);
-        await p.locator("[data-w2-send=mailto]").evaluate((e) => e.removeAttribute("href"));
-        await p.locator("[data-w2-send=mailto]").click();
+        await sheet(p).getByRole("button", { name: "Copy note" }).click();
         await p.locator("[data-sent-yes]").waitFor();
         await look(p, "note-did-it-go", w);
         await p.locator("[data-sent-notyet]").click();
@@ -324,8 +324,9 @@ try {
         const go = p.locator(".w2-ppl li > .m-btn", { hasText: "Uma" });
         const said = await go.innerText();
         await go.click();
-        const head = await sheet(p).locator("h2").first().innerText();
-        check("someone not on Merlin who decides: a note from the member's own email, never Message or Connect", /^(Write to|Email) Uma$/.test(said) && head === "Write to Uma." && !(await sheet(p).locator("[data-w2-send=merlin]").count()), [said, head]);
+        await sheet(p).locator("textarea").first().waitFor();
+        const head = await sheet(p).innerText();
+        check("someone not on Merlin who decides: a note from the member's own email, never Message or Connect", /^(Write to|Email) Uma$/.test(said) && head.startsWith("A note to Uma") && !(await sheet(p).locator("[data-w2-send=merlin]").count()), [said, head.slice(0, 300)]);
         await p.keyboard.press("Escape");
       }
       await home();
@@ -584,15 +585,10 @@ try {
     await p.locator(".w2-hits button").first().click();
     await ready(p, "person");
     await p.locator("[data-w2-view=person] .w2-wide").first().click();
-    await p.locator("[data-w2-send=gmail]").waitFor();
-    check("RN_SEND on: Send email, from their Gmail", true);
+    await sheet(p).locator(".sd-approve").waitFor();
+    check("RN_SEND on: the note goes from their Gmail in one tap", (await sheet(p).locator(".sd-approve").innerText()).trim() === "Approve and send", await sheet(p).innerText());
+    check("the first time: one permission, in plain words, in the note itself, with the ways to send it themselves", /Merlin sends this from your Gmail when you approve it\. Google asks you once\./.test(await sheet(p).innerText()) && /Copy note/.test((await sheet(p).textContent()) ?? ""), await sheet(p).innerText());
     await look(p, "note-gmail", w);
-    await p.locator("[data-w2-send=gmail]").click();
-    await sleep(200);
-    check("the first time: one permission, in plain words", /Let Merlin send from your Gmail\?/.test(await sheet(p).innerText()) && /Merlin sends only the emails you tap Send on\. Google asks you once\./.test(await sheet(p).innerText()));
-    await look(p, "note-gmail-permission", w);
-    await p.getByRole("button", { name: "I'll send it myself" }).click();
-    check("refused: their own mail or a copy, never a button that can't work", (await p.locator("[data-w2-send=gmail]").count()) === 0 && (await p.locator("[data-w2-send=copy]").count()) === 1);
     await p.context().close();
   }
   held.stop();
@@ -945,9 +941,8 @@ try {
   await ready(yes);
   await yes.locator(".w2-card", { hasText: "Fernhill Data" }).locator("> .m-btn").click();
   const before = gmail.length;
-  await yes.locator("[data-w2-send=gmail]").click();
-  await sleep(300);
-  check("permission on file but no yes yet: the one sheet, before anything goes", /Let Merlin send from your Gmail\?/.test(await sheet(yes).innerText()) && gmail.length === before, await sheet(yes).innerText());
+  await sheet(yes).locator(".sd-approve").waitFor();
+  check("permission on file but no yes yet: the note says it, before anything goes", /Merlin sends this from your Gmail when you approve it\. Google asks you once\./.test(await sheet(yes).innerText()) && gmail.length === before, await sheet(yes).innerText());
   await yes.context().close();
   for (const w of sizes) {
     const p = await open(granted, "go", w);
@@ -955,11 +950,10 @@ try {
     const act = (co: string) => p.locator(".w2-card", { hasText: co }).locator("> .m-btn");
     if (w === 390) {
       await act("Fernhill Data").click();
-      await p.locator("[data-w2-send=gmail]").click();
-      await p.getByText("Your email to Noor is on its way.").waitFor();
-      check("with permission: one tap, and it's on its way", true);
+      await sheet(p).locator(".sd-approve").click();
+      await p.getByRole("button", { name: "Undo" }).first().waitFor();
+      check("with permission: one tap, and it's on its way, with Undo", true);
       await look(p, "note-gmail-sent", w);
-      await p.getByRole("button", { name: "Back to Warm Paths" }).click();
       await sleep(1500);
       await act("Juniper Grid").click();
       await p.locator("[data-w2-send=merlin]").click();
@@ -969,6 +963,8 @@ try {
       await p.getByRole("button", { name: "Back to Warm Paths" }).click();
       await sleep(1500);
     }
+    // An email can be taken back for 30 seconds: its card says Asked once it went.
+    if (w === 390) await p.waitForFunction(() => [...document.querySelectorAll<HTMLElement>(".w2-card .w2-still")].filter((e) => /Asked/.test(e.innerText)).length === 2, null, { timeout: 60_000 }).catch(() => {});
     check("both cards read Asked", (await p.locator(".w2-card .w2-still", { hasText: "Asked" }).count()) === 2, await p.locator("[data-w2-view]").innerText());
     await look(p, "home-asked", w);
     const { find } = finder(p);
@@ -976,7 +972,7 @@ try {
     await p.locator(".w2-hits button").last().click();
     await ready(p, "co");
     await p.locator("[data-w2-way=connected] .m-btn").first().click();
-    check("Dana has an open ask: waiting is suggested first", /still on your last ask/.test(await sheet(p).innerText()));
+    check("Dana has an open ask: waiting is suggested first", /Dana hasn't replied to you yet\./.test(await sheet(p).innerText()));
     await look(p, "note-already-asked", w);
     await p.context().close();
   }

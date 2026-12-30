@@ -5,7 +5,7 @@
  *   1. google-what-changed-1  what Google added is counted one way (app/post/network/googleAdded.ts) and said in the
  *                             same words on Home, Settings › Connections, Warm Paths and My Network
  *   2. google-what-changed-2  Google is "your Google contacts and calendar", never "mail"
- *   3. new-cmo-warm-intro-3   a locked email reads "Jules's email: 3 credits to see it." on the way in and in the note
+ *   3. new-cmo-warm-intro-3   a locked email reads "Unlock Jules's email for 3 credits." on the way in and in the note
  *   4. trial-decider-email-1  the trial's open toast says emails and phone numbers still cost 3 credits each
  *   5. new-cmo-warm-intro-4   a locked company whose name shows never says its name is locked
  *   6. cross-brand            facts come "From Merlin's own research"; set-up names the fractional directory profile
@@ -107,8 +107,8 @@ const fnFrom = (file: string, name: string, uses: Record<string, unknown> = {}) 
 /* ---------- 3. a locked email, one line ---------- */
 {
   const lockedEmailWords = ((f: string | null) => fnFrom("app/post/NoEmail.tsx", "lockedEmailWords", { CONTACT_SAY })(f)) as (f: string | null) => string;
-  eq("the line", lockedEmailWords("Jules"), "Jules's email: 3 credits to see it.");
-  eq("no first name", lockedEmailWords(null), "Their email: 3 credits to see it.");
+  eq("the line", lockedEmailWords("Jules"), "Unlock Jules's email for 3 credits.");
+  eq("no first name", lockedEmailWords(null), "Unlock their email for 3 credits.");
   const ne = read("app/post/NoEmail.tsx");
   check("the note's no-email line says it when the email is locked", /\{locked \? heldEmailWords\(first\) : noEmailWords\(first\)\}/.test(ne) && /<ContactUnlock id=\{personId\} field="email"/.test(ne));
   check("the note's To says it", /\$\{lockedEmailWords\(first\)\} Or copy the note\./.test(read("app/post/MoveNote.tsx")) && !/is on Merlin: unlock it for 1 credit/.test(read("app/post/MoveNote.tsx")));

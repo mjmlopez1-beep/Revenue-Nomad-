@@ -489,7 +489,7 @@ async function main() {
     // Nothing is picked unless the member asked: Home's "Build your network" opens it with the strongest ticked (owner, Dec 16, 2026).
     check("Day 1 (owner 2026-12-19): the best 20 of the member's own list ticked, or what Build your network ticked", /if \(!ticked\?\.length\) setPicked\(new Set\(preTicked\(r\.people\)\)\)/.test(ik) && /useState<ReadonlySet<string>>\(new Set\(ticked \?\? \[\]\)\)/.test(ik) && /setOpen\(\(o\) => o \?\? \{ how: "offer", ticked: \[\] \}\)/.test(ik) && /openInviteKnown\(faces\.map/.test(read("app/post/ui3/GrowTile.tsx")));
     check("then N invites sent, with See warm ways in", /sentWords/.test(ik) && /data-see-warm>\s*See warm ways in/.test(ik));
-    check("it opens after Google or the LinkedIn file, and later from Warm Paths' network strip and Home", /growCheck\(\)/.test(read("app/post/ui3/ImportPicker.tsx")) && /openInviteKnown/.test(read("app/post/ui3/Network.tsx")) && /openInviteKnown/.test(read("app/post/ui3/GrowTile.tsx")) && /<InviteKnownHost \/>/.test(read("app/post/TradingPost.tsx")));
+    check("it opens from its own buttons, Warm Paths' network strip and Home, and never by itself when the LinkedIn file's window closes or while Invite is a step of the path", !/growCheck|GROW_CHECK/.test(read("app/post/ui3/ImportPicker.tsx") + ik) && /if \(onPath\.current\) return;/.test(ik) && /openInviteKnown/.test(read("app/post/ui3/Network.tsx")) && /openInviteKnown/.test(read("app/post/ui3/GrowTile.tsx")) && /<InviteKnownHost \/>/.test(read("app/post/TradingPost.tsx")));
     const nw = read("app/post/ui3/Network.tsx");
     check("Warm Paths: the network strip, then the strongest warm paths, then People you know", nw.indexOf("<NetStrip") > 0 && nw.indexOf("<NetStrip") < nw.indexOf("<GrowMap read={map}") && nw.indexOf("<GrowMap read={map}") > 0 && nw.indexOf("<GrowMap read={map}") < nw.indexOf("data-nw-fold="));
     // Owner, 2026-12-11: only what matters. No four cards and no next move (the counts line, the ranked list and Home say
@@ -536,15 +536,15 @@ async function main() {
   /* ---------- 7. rel18: the locked person card, the weekly email's map line, Sent with Merlin, the story ---------- */
   console.log("\n7. rel18: the locked card, the weekly map line, Sent with Merlin, the story");
   {
-    // 7a. A locked company's email and phone: "Opens with the company" with the lock, never beside "On Merlin: unlock it".
+    // 7a. A locked company's email and phone: "Opens with the company" with the lock, never beside "Merlin has their email".
     const PM = await import("../app/post/ui3/personModel.ts");
     const st = (field: "email" | "phone") => ({ k: "unlock" as const, field, via: "company" as const, price: null });
-    check("locked person card: email and phone read \"Opens with the company\" alone, no \"On Merlin: unlock it\", no line under it", (["email", "phone"] as const).every((f) => PM.contactHead(st(f) as never) === "Opens with the company" && PM.contactSub(st(f) as never, "Tess") === ""));
-    check("a record's own unlock still reads \"On Merlin: unlock it\"", PM.contactHead({ k: "unlock", field: "email", via: "self", price: 1 } as never) === "On Merlin: unlock it");
+    check("locked person card: email and phone read \"Opens with the company\" alone, no \"Merlin has their email\", no line under it", (["email", "phone"] as const).every((f) => PM.contactHead(st(f) as never) === "Opens with the company" && PM.contactSub(st(f) as never, "Tess") === ""));
+    check("a record's own unlock still reads \"Merlin has their email\"", PM.contactHead({ k: "unlock", field: "email", via: "self", price: 1 } as never) === "Merlin has their email");
     const card = read("app/post/ui3/PersonCard.tsx");
     check("the card draws the lock and those words in the head, with no action of its own", /s\.k === "unlock" && s\.via === "company" \? \(\s*<b className="pc-st-note" data-opens-with>\s*<Ic n="lock" \/>/.test(card) && !/s\.via === "company"\)\s*act = /.test(card));
     const cp = read("app/post/ui3/CompanyPeople.tsx");
-    check("a seat holder at a locked company: the same one line, never \"On Merlin: unlock it\"", /w\.act === "company" \? \(\s*<b className="pc-st-note" data-opens-with>/.test(cp) && !/w\.act === "see" \|\| w\.act === "company" \? "On Merlin: unlock it"/.test(cp));
+    check("a seat holder at a locked company: the same one line, never \"Merlin has their email\"", /w\.act === "company" \? \(\s*<b className="pc-st-note" data-opens-with>/.test(cp) && !/w\.act === "see" \|\| w\.act === "company" \? "Merlin has their email"/.test(cp));
 
     // 7b. The weekly email's map line: the same counts as the tile, only when something is new, real numbers only.
     const D = await import("../lib/digest.ts");
