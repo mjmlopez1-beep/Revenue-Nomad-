@@ -578,7 +578,7 @@ async function main() {
     const tile = await G.growTile("tok-mem_ivy");
     check("the weekly email's counts are the tile's counts (one buildMap)", !!mc && JSON.stringify(ivyCounts) === JSON.stringify(tile!.counts), [ivyCounts, tile!.counts]);
     const tb = read("lib/table.ts");
-    check("the weekly list adds the map only when something is new, signed in to Warm Paths (?p=network)", /mapCountsOf\(seed, s, m, nowMs\)/.test(tb) && /if \(mc\.newWeek > 0 \|\| mc\.newFr > 0\) map = \{[^}]*url: linker\("\/\?p=network"\)/.test(tb) && /\.\.\.\(map \? \{ map \} : \{\}\)/.test(tb));
+    check("the weekly list adds the map only when something is new, signed in to Warm Paths on its map (?p=network&map=1)", /mapCountsOf\(seed, s, m, nowMs\)/.test(tb) && /if \(mc\.newWeek > 0 \|\| mc\.newFr > 0\) map = \{[^}]*url: linker\("\/\?p=network&map=1"\)/.test(tb) && /\.\.\.\(map \? \{ map \} : \{\}\)/.test(tb));
 
     // 7c. Every growth email keeps the live release's header: the compact pine bar with the "merlin" wordmark, no pictures.
     const inv = M.inviteEmail({ inviter: "Ivy Inviter", title: "Fractional VP Sales", clients: null, theirFn: null, reason: null, first: null, bonus: 10, link: "https://post.example.com/i/x", stopUrl: "https://post.example.com/api/grow/stop?i=x" });

@@ -19863,7 +19863,7 @@ export async function digestList(nowIso: string | undefined, base: string, only?
       await (await import("./radar")).warmCrystal(seed, s, m, nowMs, !!s.network?.[m.id]);
       await (await import("./paths/world")).worldReady(seed, s, nowMs);
       const mc = growMod.mapCountsOf(seed, s, m, nowMs);
-      if (mc.newWeek > 0 || mc.newFr > 0) map = { fractionals: mc.fractionals, paths: mc.paths, known: mc.known, linked: mc.linked, sight: mc.sight, held: mc.held, newWeek: mc.newWeek, newFr: mc.newFr, url: linker("/?p=network") };
+      if (mc.newWeek > 0 || mc.newFr > 0) map = { fractionals: mc.fractionals, paths: mc.paths, known: mc.known, linked: mc.linked, sight: mc.sight, held: mc.held, newWeek: mc.newWeek, newFr: mc.newFr, url: linker("/?p=network&map=1") };
     } catch (e) {
       console.error("weekly email: the map failed for one member", e);
     }

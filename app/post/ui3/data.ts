@@ -181,6 +181,18 @@ export const takeWarmFocus = () => {
   return f;
 };
 
+/** "See your map": Warm Paths opens on its map. Said to the page too, when it is already up. */
+export const WARM_MAP = "merlin:warm-map";
+let warmMap = false;
+export function openWarmMap(c: Pick<ReturnType<typeof useApp>, "openPage">) {
+  warmMap = true;
+  c.openPage("warm");
+  window.dispatchEvent(new Event(WARM_MAP));
+}
+/** Is the map owed? `link`: the page was opened by an email's or the bell's "See your map". */
+export const warmMapOwed = (link = false) => (warmMap ||= link);
+export const warmMapDone = () => void (warmMap = false);
+
 /** Companies: the companies list, on its default view. */
 export function goTargets(c: ReturnType<typeof useApp>) {
   c.table.setRecordType("companies");
