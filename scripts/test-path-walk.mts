@@ -189,14 +189,14 @@ async function walk({ who, plan, w }: (typeof WALKS)[number]) {
     return { count, done: Number(count.split("/")[0]), says: (await row.count()) ? (await text(p, "[data-fold=path] .dl-q-t")) : "", go: row.locator("[data-fold-act]") };
   };
   /** Home, its next step, and that step's button: the screen must be another one after the tap. */
-  const step = async (name: string, next: RegExp) => {
+  const step = async (name: string, next: RegExp, /** The same place without the button, so one dead step doesn't hide what comes after it. */ by?: () => Promise<unknown>) => {
     const h = await home();
     const open = !(await windows(p)).length;
     check(`${at}, ${name}: Home shows the path and its next step, with a button`, open && /^\d+\/\d+$/.test(h.count) && next.test(h.says) && (await h.go.count()) === 1, [h.count, h.says, await windows(p)]);
     await shot(`home-${name}`);
-    if (!(await h.go.count())) return h;
-    const still = await tap(p, h.go);
+    const still = (await h.go.count()) ? await tap(p, h.go) : "no button";
     check(`${at}, ${name}: the tap changes the screen`, !still, still);
+    if (still) await by?.();
     await p.waitForTimeout(900);
     await shot(name);
     return h;
@@ -204,6 +204,7 @@ async function walk({ who, plan, w }: (typeof WALKS)[number]) {
   /** Every step still open, from See all steps: none of them may be dead. */
   const everyStep = async (when: string) => {
     await home();
+    if (!(await row.count())) return void check(`${at}, ${when}: See all steps lists every open step, and each one's button changes the screen`, false, "the path is not on Home");
     await row.locator("[data-fold-more]").click();
     const keys: string[] = await row.locator("li[data-step][data-done='0']").evaluateAll((x: HTMLElement[]) => x.map((e) => e.dataset.step!));
     const dead: string[] = [];
@@ -246,16 +247,19 @@ async function walk({ who, plan, w }: (typeof WALKS)[number]) {
     await p.locator("[data-invite-many]").click();
     await p.locator("[data-invites-sent]").waitFor();
 
-    await step("explore", /Next: explore a company you have a warm way into/);
+    await step("explore", /Next: explore a company you have a warm way into/, () => p.goto(`${BASE}/?p=warm`));
     const card = p.locator(".w2-card", { hasText: "Northwind Labs" }).first();
     await card.waitFor();
     const fact = (await card.locator("h2").innerText()).replace(/\s+/g, " ");
     check(`${at}, Warm Paths: the posting reads as one sentence`, !/role:/i.test(fact) && /^Northwind Labs .+\.$/.test(fact), fact);
-    check(`${at}, Warm Paths: the company's headline opens it`, !(await tap(p, card.locator("h2 button, h2").first())) && /[?&]c=/.test(p.url()), p.url());
+    const opens = !(await tap(p, card.locator("h2 button, h2").first())) && /[?&]c=/.test(p.url());
+    check(`${at}, Warm Paths: the company's headline opens it`, opens, p.url());
+    if (!opens) await p.goto(`${BASE}/?c=c_lpnorthwind`);
+    const coUrl = p.url();
     await p.waitForTimeout(2500);
     await shot("company");
 
-    await step("pipeline", /Next: add your first target/);
+    await step("pipeline", /Next: add your first target/, () => p.goto(coUrl));
     await p.getByRole("button", { name: /Add to targets/ }).first().click();
     await p.waitForTimeout(2500);
   } catch (e) {
@@ -301,7 +305,7 @@ async function walk({ who, plan, w }: (typeof WALKS)[number]) {
     await p.waitForTimeout(1000);
 
     // What is left: the email, and the note marked as sent. Opening the note did the draft step.
-    const h9 = await step("send", /Next: send the note to the decision maker/);
+    const h9 = await step("send", /Next: send the note to the decision maker/, () => p.locator("[data-target-go]").first().click());
     check(`${at}: opening the note did the draft step`, h9.done === first.done + 1, [first.count, h9.count]);
     const sheet = p.locator("[role=dialog]").last();
     await sheet.getByRole("button", { name: /Unlock .*email/ }).click();
@@ -309,7 +313,7 @@ async function walk({ who, plan, w }: (typeof WALKS)[number]) {
     const typed = await sheet.locator("textarea").evaluateAll((x: HTMLTextAreaElement[]) => x.map((e) => e.value).sort((a, b) => b.length - a.length)[0] ?? "").catch(() => "");
     check(`${at}: Unlock email puts the address in the note, and the note stays`, unlocked && typed === fromHome.body, [unlocked, typed.slice(0, 80), (await windows(p)).map((x) => x.slice(0, 300))]);
     await shot("unlocked");
-    const h10 = await step("sent", /Next: send the note to the decision maker/);
+    const h10 = await step("sent", /Next: send the note to the decision maker/, () => p.locator("[data-target-go]").first().click());
     check(`${at}: one step is left, and the path is still on Home`, h10.done === 10, h10.count);
     await p.locator("[role=dialog]").last().getByRole("button", { name: "Mark as sent" }).click();
     await p.waitForTimeout(2500);
