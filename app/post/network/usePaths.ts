@@ -211,6 +211,27 @@ export function useKnown(on = true): KnownSnap {
   return s;
 }
 
+/** The addresses the member brought themselves, by the person's record on Merlin (KnownPersonView.record), kept for the answer in hand. */
+let ownOf: { from: KnownView | null; by: Map<string, string> } = { from: null, by: new Map() };
+/**
+ * The member's own address for this person, from their own files or Google, or null. It is theirs and free: no surface offers
+ * it for credits, no run buys it, and the server never charges for it (lib/ownContacts.ts).
+ */
+export function ownEmailNow(record: string | null | undefined): string | null {
+  if (!record || !ksnap.known) return null;
+  if (ownOf.from !== ksnap.known) {
+    const by = new Map<string, string>();
+    for (const p of ksnap.known.people) if (p.record && p.email && !by.has(p.record)) by.set(p.record, p.email);
+    ownOf = { from: ksnap.known, by };
+  }
+  return ownOf.by.get(record) ?? null;
+}
+/** ownEmailNow, drawn again when who they know is read. */
+export function useOwnEmail(record: string | null): string | null {
+  useKnown(!!record);
+  return ownEmailNow(record);
+}
+
 /** "Not a relationship" on someone the member knows (on), or its Undo. The answer replaces who they know; ways in are read again. */
 export async function awayAct(key: string, on: boolean): Promise<{ message?: string; error?: string }> {
   try {

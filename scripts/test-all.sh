@@ -208,6 +208,8 @@ run lock npx tsx scripts/test-company-lock.mts
 run free-unlock npx tsx scripts/test-free-unlock.mts
 # "You opened" (scripts/test-opened.mts): every company a member opened is listed, whatever way it opened: credits, the free move, the trial (Open all free), their plan, someone they know there; its seats and people with it; gone when the trial's opens lock again. In process.
 run opened npx tsx scripts/test-opened.mts
+# An email from the member's own contacts is theirs and free (scripts/test-own-email.mts): 0 credits from the page, a run, its quote and the connector, on Free, the trial and Pro; a different address still costs its price; the words read free. In process.
+run own-email npx tsx scripts/test-own-email.mts
 # A company with nothing on file costs nothing, on every plan (lib/emptyRow.ts; owner order, Dec 25, 2026): the lists' mark and the price are one rule, no limit of the day is used, and no list leads with one.
 run empty-rows npx tsx scripts/test-empty-rows.mts
 # Landing preview described, share links, public rate pages with the floor, lock source and age, Not for me reasons (scripts/test-grow.mts). Over HTTP too, signed out.
