@@ -201,8 +201,9 @@ async function byEmail() {
 const slackStep = (me: object) => at(me as Partial<JourneyMe>).steps.find((s) => s.key === "slack")!;
 for (const asks of [undefined, { on: true }] as never[]) {
   const mail = slackStep({ asks, started: { note: false, network: false, slack: "email" } });
-  check(`email picked${asks ? ", with alerts" : ""}: the step is done and its words say email, never Slack`, mail.done && /by email$/.test(mail.label) && !/slack/i.test(mail.label), mail.label);
-  check(`Slack picked${asks ? ", with alerts" : ""}: its words say Slack`, /slack/i.test(slackStep({ asks, started: { note: false, network: false, slack: "slack" } }).label));
+  check(`email picked${asks ? ", with alerts" : ""}: the step is done and its words say email, never Slack`, mail.done && /by email$/.test(mail.label) && !/slack/i.test(`${mail.label} ${mail.result}`), [mail.label, mail.result]);
+  const slack = slackStep({ asks, started: { note: false, network: false, slack: "slack" } });
+  check(`Slack picked${asks ? ", with alerts" : ""}: its words say Slack, never email`, slack.done && /slack/i.test(`${slack.label} ${slack.result}`) && !/email/i.test(`${slack.label} ${slack.result}`), [slack.label, slack.result]);
 }
 check("the Slack or email step has a way past it", /data-slack-later/.test(slack) && />\s*Not now\s*</.test(slack));
 check("a page with every choice on it never says one question at a time", !/one question at a time/i.test(src("app/onboard/AskApp.tsx") + auto));
