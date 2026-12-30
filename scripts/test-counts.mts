@@ -171,7 +171,7 @@ async function main() {
   check("People says that same number and words after a source comes in, never only the part it lists", /const knownN = known\.known\?\.count\?\.known \?\?/.test(pp) && /Merlin found \$\{peopleWords\(knownN\)\}/.test(pp));
   const TY = await import("../lib/paths/types");
   check("the map's name for one kind of way in is not the name of the people count: they count companies and people", !/contacts and connections/i.test(TY.LAYER_WORDS[1]) && TY.LAYER_WORDS[1] === "Through your contacts");
-  check("a count of ways in that holds connections never in touch never says people you know", TY.waysInWords(2) === "2 ways in" && !/waysWords/.test(readFileSync(path.join(import.meta.dirname, "../app/post/network/SmartPaths.tsx"), "utf8")));
+  check("a count of ways in that holds connections never in touch never says people you know", TY.waysInWords(2) === "2 connections" && !/waysWords/.test(readFileSync(path.join(import.meta.dirname, "../app/post/network/SmartPaths.tsx"), "utf8")));
 
   /* ---------- 2. warm paths ---------- */
   console.log("\n2. Warm paths");
@@ -277,14 +277,14 @@ async function main() {
   }
   {
     // Warm paths and fractionals: two counts that are not the same thing say so.
-    check("warm paths: Every way in says it counts every company on the map, warm or not, never called fit (that is the ideal client's count)", R.everyWayWords(2534) === "See all 2,534 companies on your map" && R.everyWayWords(1) === "Every way in: 1 company on your map, warm or not" && !/\bfit/.test(R.everyWayWords(9)) && /everyWayWords\(allN\)/.test(rd("app/post/ui3/Warm.tsx")) && !/Every way in \(\{allN/.test(rd("app/post/ui3/Warm.tsx")));
+    check("warm paths: Every way in says it counts every company on the map, warm or not, never called fit (that is the ideal client's count)", R.everyWayWords(2534) === "See all 2,534 companies on your map" && R.everyWayWords(1) === "See the company on your map" && !/\bfit/.test(R.everyWayWords(9)) && /everyWayWords\(allN\)/.test(rd("app/post/ui3/Warm.tsx")) && !/Every way in \(\{allN/.test(rd("app/post/ui3/Warm.tsx")));
     check("warm paths: the map's note names the menu's number beside its best 300", /warmLine\(v\.warmCount\.companies\)/.test(rd("app/post/network/WarmPaths.tsx")));
     const G = await import("../lib/growCore");
     const t = G.tileWords({ fractionals: 0, paths: 4, newWeek: 0 });
     // Owner screenshot audit 2026-12-11: "0 fractionals you know" beside "712 you know". The layers are warm paths and say so.
     const lay = G.layerLine({ known: 712, linked: 0, sight: 0, held: 0 });
     check("fractionals: the tile's layer line counts warm paths by who opens them, never a second bare 'you know' count", lay === "712 through your contacts and connections" && !/^\d[\d,]* you know\b/.test(lay ?? "") && G.layerLine({ known: 2, linked: 3, sight: 1 }) === "2 through your contacts and connections, 3 through a fractional on Merlin, 1 in a fractional's line of sight", lay);
-    check("fractionals: Home's map counts the ones connected with the member, and says so", t.fr === "fractionals connected with you" && /0 fractionals connected with you/.test(t.line) && /connectedWords\(fractionals\)/.test(rd("app/post/ui3/Network.tsx")) && !/you know on Merlin/.test(rd("app/post/ui3/Network.tsx")), t); // Warm Paths' strip (Network.tsx NetStrip) says it now
+    check("fractionals: Home's map counts the ones connected with the member, and says so", t.fr === "fractionals connected with you" && /connected with 0 fractionals/.test(t.line) && /connectedWords\(fractionals\)/.test(rd("app/post/ui3/Network.tsx")) && !/you know on Merlin/.test(rd("app/post/ui3/Network.tsx")), t); // Warm Paths' strip (Network.tsx NetStrip) says it now
   }
   {
     // The journey: one counter, on Home's strip. Settings' menu no longer carries a second copy.

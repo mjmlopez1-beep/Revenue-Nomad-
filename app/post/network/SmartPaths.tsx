@@ -301,7 +301,7 @@ export function SmartWaysIn({ i }: { i: CoInfo }) {
   return (
     <section className="tp-dsec sp-way" aria-labelledby="sp-way-h">
       <h3 className="tp-dsec-h" id="sp-way-h">
-        People who can introduce you <span className="nw-muted sp-way-n">{waysInWords(count?.n ?? c.paths.length)}</span>
+        People to ask <span className="nw-muted sp-way-n">{waysInWords(count?.n ?? c.paths.length)}</span>
       </h3>
       <div className="sp-way-list">
         {list.map((p) => (

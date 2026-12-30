@@ -198,7 +198,7 @@ async function main() {
     check("the subject and the headline: 3 companies to target this week", pro.subject === "3 companies to target this week" && pro.html.includes(">3 companies to target this week</h1>"), pro.subject);
     check("no made-up minutes, no moves", !/minute|\bmin\b|\bmoves?\b/i.test(pro.text + free.text));
     check("the way in under each, as the company's page says it", /can introduce you|decides there|is the decision maker|You know|works there now|held a seat there/.test(pro.text), pro.text.slice(0, 700));
-    check("Free: 3 too; the first is Home's one, named, and opens free", free.subject === "3 companies to target this week" && cards(free).length === 3 && PICKABLE.some(([, x]) => cards(free)[0].includes(x)) && /Open it free: /.test(free.text), free.text);
+    check("Free: 3 too; the first is Home's one, named, and opens free", free.subject === "3 companies to target this week" && cards(free).length === 3 && PICKABLE.some(([, x]) => cards(free)[0].includes(x)) && /Unlock free: /.test(free.text), free.text);
     const firstName = PICKABLE.find(([, x]) => cards(free)[0].includes(x))!;
     check("Free: it is the very company Home opens free", home.FREE.picks[0].co.id === pub(firstName[0]));
     check("Free: the next two are described, each with Unlock, and no other company is named anywhere", cards(free).slice(1).every((x) => /^This company|this company/i.test(x)) && (free.text.match(/Unlock this company: /g) ?? []).length === 2 && !PICKABLE.some(([id, x]) => id !== firstName[0] && (free.html + free.text).includes(x)), cards(free));

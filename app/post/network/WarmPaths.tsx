@@ -364,7 +364,7 @@ export function WarmBody({ v, reload, phone, isHidden }: { v: WarmView; reload: 
                   </>
                 ) : (
                   <>
-                    <span className="wp-list-lead">People who can introduce you. Pick one to see their companies.</span>
+                    <span className="wp-list-lead">Pick a person to see their companies.</span>
                     {people.map((p, k) => (
                       <button key={p.key} type="button" className="wp-row" aria-pressed={who === p.key} onClick={() => (who === p.key ? setWho(null) : (setWho(p.key), setZone("all"), setSel(p.best)))}>
                         <span className="wp-av" style={{ background: TINTS[(k + 2) % 6] }} aria-hidden>
