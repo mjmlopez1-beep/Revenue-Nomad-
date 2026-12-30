@@ -28,7 +28,6 @@ import { useApp } from "../shell/pages";
 import { post } from "../../ui/shared";
 import { loadPipeline, usePipeline } from "../pipelineStore";
 import { resultsLine, resultsOf, resultsRec } from "@/lib/results";
-import { TrialStarted } from "../Home";
 import { TrialEnded } from "../Today";
 import { ProWelcome, TrialSummaryCard, endLine, openPlans } from "../Billing";
 import { kindLabel } from "../crystal/crystalModel";
@@ -42,7 +41,7 @@ import { AfterTrialCard } from "./AfterTrial";
 import { ConfirmQueueCard } from "./ConfirmQueue";
 import { SummaryBand, ownClick } from "./parts";
 import { coFacts, coTitle, numWord } from "./model";
-import { crystalFresh, sinceWords } from "../todayModel";
+import { sinceWords } from "../todayModel";
 import { hasTarget, pathLeads } from "./homePlan";
 import type { CoInfo } from "../model";
 import { InviteJoins } from "../HomePeers";
@@ -206,8 +205,6 @@ function LoopHome() {
     const got = resultsOf(pipe.entries.map(resultsRec));
     return got.conversations > pipe.counts.replied || got.meetings > pipe.counts.meeting ? resultsLine({ ...got, clients: 0 }) : null;
   }, [pipe]);
-  // The trial card's count is the nav's badge: Crystal Ball's companies new this week, and what it holds from before (crystalFresh).
-  const { fresh: newN, held: heldN } = crystalFresh(hp.data);
   const nfn = me.function && me.function !== "Other" && me.function !== "Executive" ? me.function : null;
   const since = useSinceStrip(hp, nfn, { href: c.hrefOf("notifications"), go: () => c.openPage("notifications") });
   // The roles, Crystal Ball's new companies, alerts and messages are above it or on the menu's own badges.
@@ -239,7 +236,7 @@ function LoopHome() {
           <InviteJoins />
           {/* Google is connected: may the emails name people they know? Asked once (NameAsk.tsx). RN_LOOK_HOME: in Home's one place for a card. */}
           {me.asks ? null : <NameAsk at="home" c={c} />}
-          {/* The trial's end is a limit at the moment it applies. */}
+          {/* The trial's end is a limit at the moment it applies: said from its last days on (SUMMARY_DAYS), never as it starts. */}
           {hp.trialEnded ? <TrialEnded onSeePro={hp.onSeePro} onSeen={hp.onTrialSeen} /> : null}
           {/* Every other card waits as one quiet row and opens in place (Fold.tsx, owner Dec 22, 2026): the loop has the page. */}
           {first || said ? null : (
@@ -277,11 +274,6 @@ function LoopHome() {
           <Fold name="map" title={mapHead ?? "Your map"} act={day && !day.network ? { label: "Invite a fractional", go: () => c.start.runJourney("invite") } : { label: "See your map", go: () => openWarmMap(c) }}>
             <GrowTile onHead={setMapHead} onlyNew={!day || !!day.network} />
           </Fold>
-          {hp.trialStarted && me.plan?.name === "trial" && !said ? (
-            <Fold name="trial-started" title={endLine(me.plan)}>
-              <TrialStarted m founding={!!me.plan.founding} days={me.plan.trialDaysLeft} ends={endLine(me.plan)} opens={me.proOpens} crystal={newN} held={heldN} radar={hp.radar} onSeen={hp.onTrialStartSeen} />
-            </Fold>
-          ) : null}
           {hp.proWelcome && me.plan ? (
             <Fold name="pro" title="Welcome to Pro">
               <ProWelcome plan={me.plan} onSeen={hp.onProSeen} />
