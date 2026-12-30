@@ -29,7 +29,7 @@ const check = (name: string, pass: boolean, got?: unknown) => {
 };
 const pw = findPlaywright();
 if (!pw) {
-  console.log("SKIPPED test-setup3-walk: no browser here");
+  console.log("SKIP test-setup3-walk: no browser here");
   process.exit(0);
 }
 const browser = await pw.chromium.launch();
