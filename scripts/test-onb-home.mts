@@ -8,7 +8,7 @@
  *   - Set-up's start at 390 and 1440 (owner, 2026-12-18): the four tiles one height and width, each title one line, the
  *     icon in one spot, "Fastest" out of the flow, the link box under its tile, one headline size, Step n of 3, and the
  *     main button full width on a phone and on the right on a wide screen.
- *   - Onboarding ends on Home, at 390 and 1440 wide: by hand ("Looks right", then step 4's "Get them by email"), and Set-up's
+ *   - Onboarding ends on Home, at 390 and 1440 wide: by hand ("Looks right", then step 4's "Get alerts by email"), and Set-up's
  *     "Add your best fractional clients" with "Looks right".
  *   - A save Merlin refuses keeps the member on the step with the reason in words next to the button (never a jump to
  *     the top with nothing said), and the next try opens Home. A refused first view finishes without it.
@@ -121,7 +121,7 @@ async function toReview(page: Page) {
   await btn(page, /Next: check and save/i).click({ timeout: 10_000 });
   await btn(page, /^Looks right$/i).waitFor({ timeout: 10_000 });
 }
-/** "Looks right" saves set-up; step 4 (Connect Slack) follows, and "Get them by email" opens Home. */
+/** "Looks right" saves set-up; step 4 (Connect Slack) follows, and "Get alerts by email" opens Home. */
 async function looksRightToHome(page: Page) {
   await btn(page, /^Looks right$/i).click();
   const slack = await page.locator("[data-slack-email]").first().waitFor({ timeout: 20_000 }).then(() => true, () => false);
@@ -153,7 +153,7 @@ try {
       const steps = await page.locator("[data-path]").first().getAttribute("data-path").catch(() => null);
       ok(`${w}: the function then the review: Step 3 of 11, no seats step in between`, steps === "step:3/11", String(steps));
       ok(`${w}: "Looks right" leads to step 4, Connect Slack`, await looksRightToHome(page));
-      ok(`${w}: and "Get them by email" opens Home`, await onHome(page));
+      ok(`${w}: and "Get alerts by email" opens Home`, await onHome(page));
       ok(`${w}: no page error on the way`, errors.length === 0, errors.join(" | "));
       await ctx.close();
     }
@@ -178,6 +178,33 @@ try {
       ok(`${w}: and Home`, await onHome(page));
       await ctx.close();
     }
+  }
+
+  // ---- "Hide my name on my seats": the connection drops as it is saved. Nothing else of set-up is sent until it is ----
+  {
+    const { ctx, page } = await open(390, await join());
+    await toReview(page);
+    await page.locator(".as-check input").check();
+    const sent: string[] = [];
+    let cut = true;
+    await page.route("**/api/table", (route) => {
+      const body = route.request().postData() ?? "";
+      if (route.request().method() !== "POST" || !/"action"/.test(body)) return route.continue();
+      sent.push(/"nameHidden":true/.test(body) ? "hide" : /"type":"([^"]+)"/.exec(body)?.[1] ?? "?");
+      return cut && sent.at(-1) === "hide" ? route.abort("connectionreset") : route.continue();
+    });
+    await btn(page, /^Looks right$/i).click();
+    const err = page.locator("[data-finish-error]").first();
+    const shown = await err.waitFor({ state: "visible", timeout: 10_000 }).then(() => true, () => false);
+    ok("a hidden name that didn't save says so by the button", shown && (await err.innerText()).trim() === "That didn't save. Try again.", shown ? await err.innerText() : "nothing said");
+    ok("and nothing else was saved: no seat, no profile", sent.join() === "hide", sent.join());
+    ok("and the box is still ticked", await page.locator(".as-check input").isChecked());
+    cut = false;
+    ok("the next try goes on to step 4", await looksRightToHome(page));
+    ok("the hidden name went before everything else", sent[1] === "hide" && sent.includes("profile") && sent.filter((x) => x === "hide").length === 2, sent.join());
+    const hidden = await page.evaluate(async () => ((j) => (j.view ?? j).me?.nameHidden ?? null)(await (await fetch("/api/table", { cache: "no-store" })).json())).catch(() => null);
+    ok("and it is kept", hidden === true, String(hidden));
+    await ctx.close();
   }
 
   // ---- Set-up's start, designed (owner, 2026-12-18: "the tiles are not even the same size") ----

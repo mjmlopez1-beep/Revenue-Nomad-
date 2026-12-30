@@ -16,6 +16,7 @@ import { alertFor, bodyFor, testAlert, type Alert } from "./format";
 import { welcomeAlert, type WelcomePick } from "./welcome";
 import { logAlert } from "../inbox";
 import { integrationsAllowed } from "./plan";
+import { markTook } from "../radar/types";
 import { exchangeCode, slackAppConfigured, takeState, type SlackHook } from "./slackApp";
 import { checkSlackUrl, checkWebhookUrl, maskUrl, postJson, problemWords, UrlProblem, type PostResult } from "./url";
 import {
@@ -358,13 +359,13 @@ async function unnamedItems(memberId: string, s: State, items: AlertItem[]): Pro
   );
 }
 
-/** Post one alert of `kind` to every working destination of the member, and record how it went. */
-async function sendNow(memberId: string, kind: AlertKind, items: AlertItem[]): Promise<void> {
+/** Post one alert of `kind` to every working destination of the member, and record how it went. True when one of them accepted it. */
+async function sendNow(memberId: string, kind: AlertKind, items: AlertItem[]): Promise<boolean> {
   const s = await loadState();
   const mine = s.integrations?.members[memberId];
   const a = alertFor(await unnamedItems(memberId, s, items), baseOf(s));
   const dests = live(mine);
-  if (!a || !dests.length) return;
+  if (!a || !dests.length) return false;
   const now = new Date().toISOString();
   const results = await Promise.all(dests.map(async (d) => ({ url: d.url, r: await post(d.kind, d.url, a, now) })));
   await T.mutate((d) => {
@@ -378,8 +379,16 @@ async function sendNow(memberId: string, kind: AlertKind, items: AlertItem[]): P
       // The alert log (lib/inbox.ts): what went, by channel and count, for the Alerts page. Never what it said.
       if (r.ok) logAlert(d, memberId, [{ at: now, alert: kind, kind, channel: dest?.kind === "webhook" ? "webhook" : "slack", count: items.length }]);
     }
+    // Crystal Ball's signals count as sent only now that a post was accepted: one refused leaves them for the next morning.
+    if (results.some((x) => x.r.ok))
+      for (const x of items)
+        if (x.kind === "radar" && x.took) {
+          markTook(d, memberId, x.took, now);
+          if (x.took.live) T.addSignal(d, memberId, "radar_sent", "instant", now);
+        }
   });
   for (const { r } of results) if (!r.ok) console.error(`alert not delivered (${kind}): ${r.error}`);
+  return results.some((x) => x.r.ok);
 }
 
 /**
@@ -493,17 +502,18 @@ function wakeAt(ms: number) {
 /**
  * An event for one member. Goes out now if no post of its kind went out in the last 15
  * minutes, else waits and goes out with the rest when the window opens. Dropped when the member
- * has nothing connected, turned this alert off, or isn't allowed integrations.
+ * has nothing connected, turned this alert off, or isn't allowed integrations. Says what came of
+ * it: "sent" only when a destination accepted the post, "later" while it waits, "no" otherwise.
  */
-export function deliver(memberId: string, item: AlertItem): Promise<void> {
+export function deliver(memberId: string, item: AlertItem): Promise<"sent" | "later" | "no"> {
   return track(
     (async () => {
-      if (!integrationsAllowed(memberId)) return;
+      if (!integrationsAllowed(memberId)) return "no";
       const s0 = await loadState();
       // Free (while billing is live) gets the weekly roles post only: message and seat alerts are Pro's.
-      if (!alertKindOpen(s0, memberId, item.kind)) return;
+      if (!alertKindOpen(s0, memberId, item.kind)) return "no";
       const m0 = s0.integrations?.members[memberId];
-      if (!live(m0).length || m0?.alerts[item.kind] === false) return;
+      if (!live(m0).length || m0?.alerts[item.kind] === false) return "no";
       const nowMs = Date.now();
       const due = await T.mutate((d): { send: AlertItem[] } | { wait: number } | null => {
         const mine = integ(d).members[memberId];
@@ -517,9 +527,9 @@ export function deliver(memberId: string, item: AlertItem): Promise<void> {
         mine.lastSent[item.kind] = new Date(nowMs).toISOString();
         return { send: [item] };
       });
-      if (!due) return;
-      if ("wait" in due) return wakeAt(due.wait);
-      await sendNow(memberId, item.kind, due.send);
+      if (!due) return "no";
+      if ("wait" in due) return wakeAt(due.wait), "later";
+      return (await sendNow(memberId, item.kind, due.send)) ? "sent" : "no";
     })(),
   );
 }

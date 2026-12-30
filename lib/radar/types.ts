@@ -60,8 +60,8 @@ export const CRYSTAL_UPGRADE = "Upgrade to open more";
 /** Get started's hint and the balance's line on Free while today's free move is left (Today's first move). */
 export const CRYSTAL_FREE_TODAY = "Today's first move opens free";
 /** Free gets one move (owner, Dec 16, 2026): the one upsell line under it, with See Pro (Home, the morning email, Slack, todays_moves). */
-export const MORE_MOVES_LINE = "Pro opens all 3 moves every morning.";
-export const CRYSTAL_USED_LINE = "Today's free move is open. Pro opens all 3 moves every morning.";
+export const MORE_MOVES_LINE = "Pro opens all 3 moves.";
+export const CRYSTAL_USED_LINE = "Today's free move is open. Pro opens all 3 moves.";
 /** Free sees the top of its Crystal Ball, described: this many companies (owner, Dec 16, 2026). Pro sees every one, named. */
 export const FREE_LIST_MAX = 10;
 /** Free, under a list cut at FREE_LIST_MAX: "Pro shows all 37, named." */
@@ -178,6 +178,8 @@ export interface RadarItem {
   kind: "radar";
   at: string;
   day: RadarDay;
+  /** What it tells of, by internal ids: marked sent when a destination accepts it. Never posted. */
+  took?: RadarTook;
 }
 
 /** A UTC day as ?sig= carries it. */
@@ -615,6 +617,26 @@ export interface RadarState {
   seen?: Record<string, string>;
   /** Counts only. */
   stats: { runs: number; sent: number; emails: number; slack: number; instant: number };
+}
+
+/** What a Slack or webhook post carries (AlertItem `took`): the signals and companies it tells of, marked sent only once the post is accepted. */
+export interface RadarTook {
+  /** Signal keys (RadarMember.sent). */
+  keys: string[];
+  /** Internal company ids (RadarMember.shown). */
+  cos: string[];
+  /** Posted as it happened (radarInstant), not by the morning run. */
+  live?: true;
+}
+
+/** A post was accepted: what it told of is sent, as of now (lib/notify/index.ts sendNow). */
+export function markTook(d: { radar?: RadarState }, memberId: string, took: RadarTook, nowIso: string): void {
+  const r = (d.radar ??= emptyRadar());
+  const mine = (r.members[memberId] ??= { sent: {} });
+  for (const k of took.keys) (mine.sent ??= {})[k] = nowIso;
+  for (const c of took.cos) (mine.shown ??= {})[c] = nowIso;
+  Object.assign(mine, { lastAt: nowIso, lastCount: took.keys.length, lastVia: took.live ? "instant" : "slack" });
+  if (took.live) r.stats.instant++;
 }
 
 export const emptyRadar = (): RadarState => ({ lastRunAt: null, lastRunDay: null, members: {}, stats: { runs: 0, sent: 0, emails: 0, slack: 0, instant: 0 } });

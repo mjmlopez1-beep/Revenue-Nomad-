@@ -365,6 +365,18 @@ async function main() {
   check("the count tells the two apart: two without credits, one by an old hash", JSON.stringify(I.invitesUnpaid(s)) === JSON.stringify({ all: 2, old: 1 }), I.invitesUnpaid(s));
   check("a hash keeps the shape an older version reads: text, in the same places", s.members.every((m) => m.ipHash === undefined || typeof m.ipHash === "string") && Object.values(s.ips ?? {}).every((l) => Array.isArray(l) && l.every((h) => typeof h === "string")));
 
+  /* ---------- 8. seats that show a name: counted, nothing changed ---------- */
+  console.log("\n8. Seats with a name shown");
+  const mem = (id: string, at: string, x: object = {}) => ({ id, name: id, at, ...x });
+  const made = {
+    members: [mem("a", "2026-12-01"), mem("b", "2026-12-01"), mem("c", "2026-12-01"), mem("d", "2026-11-01"), mem("e", "2026-12-01"), mem("f", "2026-12-01"), mem("g", "2026-12-01", { test: {} })],
+    profiles: { a: { onboarded: true }, b: { onboarded: true, stripsOff: ["whatsnew"] }, c: { onboarded: true, nameHidden: true }, d: { onboarded: true }, e: { onboarded: true }, f: { onboarded: true, setupLater: "x" }, g: { onboarded: true } },
+    values: Object.fromEntries(["a", "b", "c", "d", "f", "g"].map((id) => [`eng_${id}.operator`, { value: id, memberId: id, status: "live" }])),
+  };
+  const was = JSON.stringify(made);
+  check("one likely, two at most: not who hides it, joined before the box, holds no seat, has not finished, or is a test", JSON.stringify(I.namesShown(made as never)) === JSON.stringify({ likely: 1, most: 2 }), I.namesShown(made as never));
+  check("and nothing is changed by counting", JSON.stringify(made) === was);
+
   check("no request left the machine", strays.length === 0, strays);
 }
 

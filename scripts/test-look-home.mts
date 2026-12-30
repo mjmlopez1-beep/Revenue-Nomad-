@@ -152,9 +152,11 @@ try {
     check("time read is said in whole minutes or seconds", W.howLong(180) === "3 minutes" && W.howLong(60) === "1 minute" && W.howLong(50) === "50 seconds" && W.howLong(1) === "1 second");
     // One place, one card: news of the day, then the next step, then an offer, then older news.
     const news = (d: number): Any => ({ is: "company", row: row("a", [[d, ["home"]]]) }), offer: Any = { is: "site" }, step: Any = { key: "network" }, since = dayOf(now, 1);
-    const slot = (more: object) => { const v = SL.slotOf({ news: null, offer: null, step: null, since, ...more }) as Any; return v && (v.is === "step" || v.is === "drive" ? v.is : v.card.is); };
+    const slot = (more: object) => { const v = SL.slotOf({ news: null, offer: null, step: null, since, ...more }) as Any; return v && (["step", "drive", "names"].includes(v.is) ? v.is : v.card.is); };
     check("a company that looked today or yesterday, or a website gone quiet, goes before the next step", slot({ news: news(0), step, offer }) === "company" && slot({ news: news(1), step }) === "company" && slot({ news: { is: "silent" }, step, offer }) === "silent");
     check("an older one waits: the next step first, then the offer, and it has the place when nothing is asked", slot({ news: news(3), step, drive: true, offer }) === "step" && slot({ news: news(3), drive: true, offer }) === "drive" && slot({ news: news(3), offer }) === "site" && slot({ news: news(3) }) === "company" && slot({}) === null);
+    check("the question about names is asked first, once, and only news of the day goes before it", slot({ news: news(3), names: true, step, drive: true, offer }) === "names" && slot({ news: news(0), names: true, step }) === "company");
+    check("yesterday is by the visits' own days, never UTC: at 8 in the evening in New York it is still today's visit", dayOf(Date.parse("2026-12-30T01:00:00Z")) === "2026-12-29" && /since: dayBefore\(news\?\.today\)/.test(readFileSync(`${ROOT}/app/post/ui3/look2/useSlot.ts`, "utf8")));
     const path = (over: object = {}, live: object = {}, off: string[] = [], quiet = false) => { const asks = { off, quiet }; const j = J.journeySteps({ added: 0, started: { note: false, network: false, filesOn: true, ...over }, asks } as Any, new Set(), live as Any, now); return SA.nextAsk(j, asks)?.key ?? null; };
     check("the steps come in the path's order, and one put away gives its turn to the next", path() === "slack" && path({}, {}, ["slack"]) === "network" && path({}, {}, ["slack", "network", "invite", "explore"]) === "pipeline");
     check("the email, the note and the send wait for a company in the pipeline, and each for the one before it", path({}, {}, ["slack", "network", "invite", "explore", "pipeline"]) === null && path({}, { targets: 1 }) === "unlock" && path({}, { targets: 1, mail: true }) === "draft" && path({ drafted: true }, { targets: 1, mail: true }) === "sent" && path({}, { targets: 1 }, ["unlock"]) === "slack" && path({ slack: "slack", network: true, invite: true, explored: true }, { targets: 1 }, ["unlock"]) === null);
@@ -386,13 +388,16 @@ try {
   const theLead = { ...lead, id: "ld_2", first: "Dana", from: "Larkfield Energy", undone: false, done: false, waiting: 1, company: { id: pub("c_lpbrightline"), name: "Alderbrook Labs", website: "alderbrooklabs.example", locked: false }, deal: { id: "plnew1", stage: "Replied", moved: true, was: "Target" } };
   const STATES: Record<string, { v: object; card: string | null; words: string[]; go: string[]; no?: string[] }> = {
     "1-company": { v: answer({ card: { is: "company", row: looked(), step: "Ask Priya" } }), card: "company", words: ["Birchwell Software read your pricing on 2 days this week.", W.FITS_WORDS, "visits in 30 days"], go: ["Ask Priya", "See all 6"] },
+    // The first days after the switch came on: companies looked before a visit was counted.
+    "1c-none-counted": { v: answer({ card: { is: "company", row: looked(), step: "Ask Priya" }, counts: { days: [], visits: 0, since: null, companies: 2 } }), card: "company", words: ["2 companies in the last 30 days"], go: ["Ask Priya", "See all 2"], no: ["visit"] },
+    "1d-just-counted": { v: answer({ card: { is: "company", row: looked(), step: "Ask Priya" }, counts: { days: days.slice(-3), visits: 6, since: dayOf(now, 2), companies: 5 } }), card: "company", words: ["5 companies in the last 30 days"], go: ["Ask Priya", "See all 5"], no: ["visit", "since"] },
     "1b-no-address": { v: answer({ card: { is: "company", row: looked() } }), card: "company", words: ["Birchwell Software"], go: ["See Birchwell Software", "See all 6"], no: ["Write to"] },
     "2-free": { v: answer({ card: { is: "company", row: looked({ id: null, name: null, website: null, locked: true, fits: undefined }) } }, { plan: { name: "free", used: 0, ultra: false } }), card: "company", words: ["A software company read your pricing on 2 days this week.", "200 to 500 people · Texas"], go: ["See names with Pro", "See all 6"], no: ["Birchwell Software read"] },
     "3a-quiet": { v: answer({ card: { is: "quiet", where: "site", link: "https://proof.quillfern.example" }, counts: { ...counts, visits: 4, companies: 0 } }), card: "quiet", words: ["Your website had 4 visits in the last 30 days.", "Your Proof page is one more way to be found."], go: ["Copy my Proof link", "See the visits"] },
     "3b-silent": { v: answer({ card: { is: "silent", website: "quillfern.example", since: dayOf(now, 17) } }), card: "silent", words: ["No visits to quillfern.example since ", "A website change can remove the Merlin line."], go: ["Check my website", "Not now"] },
     "4a-site": { v: answer({ offer: { is: "site" } }), card: "site", words: ["See which companies visit your website", "Slack tells you the day they visit.", "Dunmere Freight", W.FITS_WORDS, "About page"], go: ["Set it up", "Not now"] },
     "4b-site-free": { v: answer({ offer: { is: "site" } }, { plan: { name: "free", used: 0, ultra: false } }), card: "site", words: ["Freight company", "A software company read your pricing."], go: ["Set it up", "Not now"], no: ["Dunmere"] },
-    "5-rest": { v: answer({ offer: { is: "rest" }, counts: { ...counts, companies: 0, since: dayOf(now, 9), days: days.slice(-10).map((d) => ({ ...d, named: 0 })) } }), card: "rest", words: ["Your Proof page is tracked", "See who visits the rest of your website", "Merlin sees only your Proof page today.", "since "], go: ["Track my website", "Not now"] },
+    "5-rest": { v: answer({ offer: { is: "rest" }, counts: { ...counts, companies: 0, since: dayOf(now, 9), days: days.slice(-10).map((d) => ({ ...d, named: 0 })) } }), card: "rest", words: ["Your Proof page is tracked", "See who visits the rest of your website", "Merlin sees only your Proof page today.", W.FITS_WORDS], go: ["Track my website", "Not now"] },
     "6-proof": { v: answer({ offer: { is: "proof", studies: ["Larkfield Energy sells without its founders", "Coppervale Health hired its first sales team", "Millbrook AI doubled its win rate"], name: "Avery Loopmade" } }), card: "proof", words: ["3 case studies ready", "Start your Proof page", "One public page shows all your case studies."], go: ["See my Proof page", "Not now"] },
     "7-lead": { v: answer({ lead: theLead, card: { is: "company", row: looked(), step: "Ask Priya" } }), card: "company", words: ["New lead", "Dana Whitfield wants to talk to you.", "COO, Alderbrook Labs", "What Dana read", "Moved to Replied in Pipeline"], go: ["Reply to Dana", "Open the deal", "Undo"], no: ["Company record locked", "See all leads"] },
     "7b-lead-new-deal": { v: answer({ lead: { ...theLead, deal: { ...theLead.deal, was: null } } }), card: null, words: ["Added to Pipeline at Replied"], go: ["Reply to Dana", "Undo"], no: ["Moved to Replied"] },
@@ -401,7 +406,15 @@ try {
     "7e-lead-plain": { v: answer({ lead: { ...theLead, company: null, title: null, note: null, reads: [], deal: null } }), card: null, words: ["Dana Whitfield wants to talk to you.", lead.email], go: ["Reply to Dana"], no: ["Pipeline at Replied", "Moved to Replied", "What Dana read"] },
     "8-none": { v: answer({}), card: null, words: [], go: [] },
   };
+  // One member reads at most READS_PER_MINUTE (lib/usageGuard.ts), and a Home opened fresh is about 10 of those. On a fast machine
+  // this suite opened Home 33 times in a minute (CI, December 30): the day's read was refused, and Home said "Your day didn't load."
+  const A_MINUTE = 24;
+  const opened: Partial<Record<Who, number[]>> = {};
   const open = async (w: number, v: object, k: Who = "NEW") => {
+    const before = (opened[k] ??= []);
+    const nth = before.at(-A_MINUTE);
+    if (nth) await sleep(Math.max(0, nth + 62_000 - Date.now()));
+    before.push(Date.now());
     const ctx = await browser.newContext({ viewport: { width: w, height: w < 500 ? 844 : 1000 }, reducedMotion: "reduce", deviceScaleFactor: SHOTS ? 2 : 1, permissions: ["clipboard-read", "clipboard-write"] });
     await ctx.addInitScript("window.__name = (f) => f;");
     await ctx.addCookies([{ name: "rn_table", value: TOK[k], url: U }]);
@@ -409,10 +422,14 @@ try {
     await ctx.route(/\/api\/visitors\/mine\?home=1/, (r) => r.fulfill({ json: v }));
     const p = await ctx.newPage();
     p.setDefaultTimeout(20_000);
+    const refused: string[] = [];
+    p.on("response", (r) => void (r.status() >= 400 && r.url().includes("/api/") && refused.push(`${r.status()} ${r.url().replace(U, "")}`)));
     p.on("pageerror", (e) => problems.push(`${w}: ${e.message}`));
     p.on("console", (m) => m.type() === "error" && /Cannot update a component|Hydration|key" prop/.test(m.text()) && problems.push(`${w}: ${m.text().slice(0, 200)}`));
     await p.goto(U + "/", { waitUntil: "domcontentloaded" });
-    await p.locator("[data-day-head]").waitFor({ timeout: 40_000 });
+    // A day that can't be read says so at once, with the reads that failed, not after 40 seconds of waiting.
+    await p.locator("[data-day-head], [data-day-failed]").first().waitFor({ timeout: 40_000 });
+    if (await p.locator("[data-day-failed]").count()) throw new Error(`Home says its day didn't load. Refused reads: ${refused.join(", ") || "none"}`);
     return p;
   };
   for (const w of [1440, 390]) {
@@ -455,7 +472,7 @@ try {
   ];
   const mailWas: string[] = [];
   /** `plain`: Merlin's own fonts never arrive, as in the moment before they load: the page is in the device's font. */
-  const atStep = async (w: number, key: string, me: object, left?: string, plain = false) => {
+  const atStep = async (w: number, key: string, me: object, left?: string, plain = false, /** On the day the server sent (GET ?home=1). */ day?: (d: Any) => object) => {
     // The last three are about a company in the pipeline: the member who has one.
     const k: Who = ["unlock", "draft", "sent"].includes(key) ? "NEW" : "DAY1";
     const ctx = await browser.newContext({ viewport: { width: w, height: w < 500 ? 844 : 1000 }, reducedMotion: "reduce", deviceScaleFactor: SHOTS ? 2 : 1 });
@@ -485,6 +502,7 @@ try {
       const a = await r.fetch();
       const j = await a.json().catch(() => null);
       if (/pipeline=1/.test(r.request().url())) deals = (j?.view ?? j)?.entries ?? [];
+      if (day && j && /[?&]home=1/.test(r.request().url())) return r.fulfill({ response: a, json: { ...j, ...(j.day?.picks ? { day: { ...j.day, ...day(j.day) } } : day(j)) } });
       if (!j?.me?.asks) return r.fulfill({ response: a });
       view = j;
       Object.assign(j.me, { setupLater: undefined, draft: null, invited: 0, contactsUnlocked: 0, asks: { off: [], quiet: false }, ...me });
@@ -496,7 +514,7 @@ try {
     p.setDefaultTimeout(20_000);
     p.on("pageerror", (e) => problems.push(`${key} ${w}: ${e.message}`));
     await p.goto(U + "/", { waitUntil: "domcontentloaded" });
-    await p.locator(key === "drive" ? '[data-home-card="drive"]' : `[data-home-step="${key}"]`).waitFor({ timeout: 40_000 });
+    await p.locator(key === "names" ? "[data-name-ask]" : key === "drive" ? '[data-home-card="drive"]' : `[data-home-step="${key}"]`).waitFor({ timeout: 40_000 });
     await sleep(500);
     return p;
   };
@@ -557,8 +575,37 @@ try {
     await p.context().close();
   }
   // lib/radar/index.ts: Slack posts only when something new happened, one move on Free, up to five companies, and at once on Pro.
-  check("the Slack step promises no number of companies and no post every day", !/\b(\d+|one|two|three|four|five|every|daily)\b/i.test(SA.STEP_ASK.slack.line), SA.STEP_ASK.slack.line);
+  check("the Slack step promises no number of companies and no post every day", !/\b(\d+|one|two|three|four|five|every|daily|each)\b/i.test(`${SA.STEP_ASK.slack.head} ${SA.STEP_ASK.slack.line}`), SA.STEP_ASK.slack);
   check("the email step stays open with an email somewhere else, and is done with one where they write next", ["unlock other", "draft next", "sent next"].every((q) => mailWas.includes(q)), mailWas);
+  // The question about names has the one place for a card, and the next step has it once it is answered.
+  for (const w of [1440, 390]) {
+    const p = await atStep(w, "names", { ...upTo(2), names: { on: false, ask: true } });
+    const o = await p.evaluate(() => { const top = (q: string) => document.querySelector(q)?.getBoundingClientRect().top ?? 0; return { asks: document.querySelectorAll("[data-name-ask]").length, cards: document.querySelectorAll("[data-home-card]").length, place: top("[data-day-picks]") < top("[data-name-ask]") && top("[data-name-ask]") < top(".dl-under"), over: document.documentElement.scrollWidth - innerWidth }; });
+    check(`the question about names at ${w}: Home's one card, in the cards' place`, o.asks === 1 && o.cards === 0 && o.place && o.over <= 0, o);
+    if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `home-names-${w}.png`), fullPage: true });
+    await p.context().close();
+  }
+  // After the trial, on Free: the path's next step still has its card.
+  const plan = (lane: string) => ({ name: "free", tier: "free", trialEndsAt: iso(now - 5 * DAY), trialDaysLeft: null, trialExtended: false, hadTrial: true, ending: false, proUntil: null, interval: null, cancelAt: null, pause: null, pausedFrom: null, pausedUntil: null, subscribed: false, portal: false, firstChargeAt: null, proStartsAt: null, topup: false, notLooking: false, annualLine: null, keep: "pro", canClose: false, paidTier: null, closeOpen: false, aiPack: false, limits: { savedViews: 1, agentAccess: false }, prices: { month: 49, year: 490, closeMonth: 99, closeYear: 990, topup: 10, topupCredits: 50, proCredits: 50 }, afterTrial: { lane, numbers: { opened: 4, notes: 2, conversations: 1 } } });
+  for (const w of [1440, 390]) {
+    const p = await atStep(w, "network", { ...upTo(1), plan: plan("halfway") });
+    const o = await p.evaluate(cardOf);
+    check(`after the trial at ${w}: the next step has its card, one card, nothing cut`, o.cards === 1 && o.text.includes("Connect your network") && o.text.includes("4 of 11 done") && !o.cut.length && o.over <= 0, o);
+    if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `home-after-trial-${w}.png`), fullPage: true });
+    await p.locator('[data-fold="free"] [data-fold-more]').click();
+    const under = await p.locator('[data-fold="free"]').innerText();
+    check("  and the row under it doesn't ask for the same again", under.includes("Pro is $") && !under.includes("Connect your network"), under.slice(0, 400));
+    await p.context().close();
+  }
+  // Your first reply leads: a step it does itself is no second card, any other keeps its own.
+  const reply = (d: Any) => ({ reply: { state: "start", first: true, goal: 3, picks: d.picks.slice(0, 3).map((x: Any) => ({ co: x.co, head: `${x.co.name ?? "This company"} is hiring`, sub: "Posted 2 days ago", why: `${x.co.name ?? "This company"} · posted 2 days ago`, open: false })), same: null, ready: false, swap: false, sent: [], ask: null, also: null, won: null, win: null, talks: [], n: { notes: 0, replies: 0, calls: 0 }, connect: false, ends: null, closes: { n: 0 }, free: { left: 3, people: [] } } });
+  for (const w of [1440, 390]) {
+    const p = await atStep(w, "invite", upTo(2), undefined, false, reply);
+    const o = { ...(await p.evaluate(cardOf)), plan: await p.locator("[data-first-reply], .rp-tab").count(), after: await p.evaluate(() => document.querySelector("[data-home-card]")!.getBoundingClientRect().top > document.querySelector(".rp-tab")!.getBoundingClientRect().bottom) };
+    check(`during Your first reply at ${w}: the next step has its card under the plan`, o.plan > 0 && o.after && o.cards === 1 && o.text.includes("Invite a fractional you know") && !o.cut.length && o.over <= 0, o);
+    if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `home-first-reply-${w}.png`), fullPage: true });
+    await p.context().close();
+  }
   // Every step done or put away: Analyze Google Drive, before the Proof page and the website.
   const stepsOff = { asks: { off: [...A.STEP_ASKS], quiet: false } };
   for (const w of [1440, 390]) {
