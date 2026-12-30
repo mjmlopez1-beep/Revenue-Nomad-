@@ -13,6 +13,7 @@ import { createServer } from "node:http";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { stopServer } from "./testServer.mjs";
 
 const PORT = Number(process.env.SIGNIN_PORT ?? process.env.PORT ?? 4970);
 const BASE = `http://localhost:${PORT}`;
@@ -205,10 +206,7 @@ async function up() {
   }
   return false;
 }
-async function stop(srv) {
-  srv.p.kill();
-  await new Promise((r) => srv.p.once("exit", r));
-}
+const stop = (srv) => stopServer(srv.p);
 
 let ipN = 0;
 const ip = () => `10.77.${Math.floor(++ipN / 250)}.${ipN % 250}`;

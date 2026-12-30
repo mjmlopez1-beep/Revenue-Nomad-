@@ -690,6 +690,9 @@ run pulse-case env PULSE_CASE_PORT="$PORT" npx tsx scripts/test-pulse-case.mts
 run pulse-wins env PULSE_WINS_PORT="$PORT" npx tsx scripts/test-pulse-wins.mts
 # The new Evidence Bank, part 3 (RN_PULSE): one client's week from the calls with them, after a clear yes, and the email to the client by the member's tap alone; Granola, the reader and the mail are local servers with made-up calls; served at 390 and 1280.
 run pulse-week env PULSE_WEEK_PORT="$PORT" npx tsx scripts/test-pulse-week.mts
+# Starting and stopping a test's own server (scripts/test-test-server.mts, scripts/testServer.mjs): one that never starts fails at once
+# with its last lines, one that died is stopped at once, and one that won't go is ended. No build needed.
+run test-server env TEST_SERVER_PORT="$PORT" npx tsx scripts/test-test-server.mts
 # The two-page case studies (RN_CASES, off; owner 2026-12-28): the 7 questions, what is missing asked and nothing made up, the client hidden until the member's yes and hidden again in links and proposals, Free makes one, what Claude or ChatGPT saves checked, the PDF, the buyer's page; served at 390 and 1440.
 run cases env CASES_PORT="$PORT" npx tsx scripts/test-cases.mts
 # The public pages (RN_CASE_PAGES, RN_PROOF_LEADS, RN_PROOF_DOMAINS, all off; owner 2026-12-29): nothing public before Publish and nothing after Take it down, a hidden client nowhere, the Proof page, reports and take-downs, the Talk form and its deal, their own address; served at 390 and 1440.
