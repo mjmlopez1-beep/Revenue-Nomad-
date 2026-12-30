@@ -998,7 +998,7 @@ export function peerNote(x: PeerNoteIn): PeerNote {
     ],
     short: [0, 1, 2],
     spare: [1],
-    holds: { ...(x.tie === "quiet" ? { 0: 1 } : {}), 2: "all" as const },
+    holds: { 2: "all", ...(x.tie === "quiet" ? { 0: 1 } : null) } as Record<number, number | "all">,
     groups: [[0, 1], [2], [3]],
     tail,
   };

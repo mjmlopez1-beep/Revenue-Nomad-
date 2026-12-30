@@ -15,7 +15,7 @@
 import { useContext, useState } from "react";
 import type { Me } from "@/lib/tableTypes";
 import {
-  NEUTRAL_VOICE, VOICE_EXCLAMATIONS, VOICE_FORMALITY, VOICE_GREETINGS, VOICE_LENGTHS, VOICE_NAMES, VOICE_OPENERS, VOICE_PHRASES_MAX, VOICE_PHRASE_CHARS, VOICE_SIGNOFFS,
+  NEUTRAL_VOICE, VOICE_EXCLAMATIONS, VOICE_FORMALITY, VOICE_GREETINGS, VOICE_LENGTHS, lengthWords, VOICE_NAMES, VOICE_OPENERS, VOICE_PHRASES_MAX, VOICE_PHRASE_CHARS, VOICE_SIGNOFFS,
   chosenVoice, greetingWords, phraseProblem, styleOf, voiceRows, type VoiceProfile, type VoiceStyle,
 } from "@/lib/voice";
 import "./moves.css";
