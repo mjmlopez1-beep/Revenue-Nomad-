@@ -8,7 +8,7 @@ import { LOOK_LATER_DAYS } from "./env";
 /** The visitor cards that ask for something. */
 export const OFFERS = ["proof", "rest", "site", "silent"] as const;
 /** The path's steps (app/post/journey.ts). Set-up's three screens are one ask, Finish set-up. */
-export const STEP_ASKS = ["setup", "slack", "network", "invite", "explore", "pipeline", "unlock", "draft", "sent"] as const;
+export const STEP_ASKS = ["setup", "slack", "network", "invite", "explore", "pipeline", "unlock", "draft", "sent", "enrich"] as const;
 export type Offer = (typeof OFFERS)[number] | (typeof STEP_ASKS)[number] | "drive";
 export const isOffer = (x: unknown): x is Offer => x === "drive" || (OFFERS as readonly unknown[]).includes(x) || (STEP_ASKS as readonly unknown[]).includes(x);
 

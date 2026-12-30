@@ -23,6 +23,8 @@
  *                   `ownerRules`): "Remind me" on Money, an Undo past its minutes, the follow-ups in the morning email, a note
  *                   that went at its time, and a workflow's step that adds or moves a deal.
  *
+ * RN_SETUP3=owner (lib/setup3.ts) is on its own: the shorter set-up for the owner and the test members the owner made.
+ *
  * So what nobody thought of stays off: the rest of the connector, other emails, Slack, the bell, admin, other members and other
  * admins. Work for everyone that such a request starts leaves it again (`everyones`): the state's one writer, a list that is
  * kept for later, a workflow. Server only.
