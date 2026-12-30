@@ -202,7 +202,7 @@ try {
     cut = false;
     ok("the next try goes on to step 4", await looksRightToHome(page));
     ok("the hidden name went before everything else", sent[1] === "hide" && sent.includes("profile") && sent.filter((x) => x === "hide").length === 2, sent.join());
-    const hidden = await page.evaluate(async () => (await (await fetch("/api/table", { cache: "no-store" })).json())?.view?.me?.nameHidden ?? null).catch(() => null);
+    const hidden = await page.evaluate(async () => ((j) => (j.view ?? j).me?.nameHidden ?? null)(await (await fetch("/api/table", { cache: "no-store" })).json())).catch(() => null);
     ok("and it is kept", hidden === true, String(hidden));
     await ctx.close();
   }

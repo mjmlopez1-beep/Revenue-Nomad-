@@ -71,7 +71,9 @@ export const LINK_PAGE_FOOT = "Merlin is a data exchange for fractional operator
 
 /** The frame: Merlin's bar, one card (`card` is HTML), a line under it (`foot` is HTML). */
 export const linkPageHtml = (title: string, card: string, foot: string = LINK_PAGE_FOOT) =>
-  `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>${title} · Merlin</title><style>${appFont()}${LINK_PAGE_CSS}</style></head>
+  // The address is the reader's own link: the page before it is named as Merlin alone. Said in the page too, for a font asked for by the style below
+  // (some versions of Chrome leave the header out there).
+  `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><meta name="referrer" content="strict-origin"><title>${title} · Merlin</title><style>${appFont()}${LINK_PAGE_CSS}</style></head>
 <body>
 <header class="top"><a class="brand" href="/" aria-label="Merlin by Revenue Nomad, home"><img src="/brand/merlin-lockup-on-dark.png" alt="Merlin by Revenue Nomad" width="122" height="36"></a></header>
 <main>
