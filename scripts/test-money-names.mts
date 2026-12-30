@@ -272,7 +272,7 @@ for (const w of [1440, 390])
     await p.waitForTimeout(700);
     check(`${w}: a client is found with logo and website as it is typed`, (await logoIn(p, "[role=option]")) && /harborlinedata\.example/.test(await words(p, "[role=listbox]")), await words(p, "[role=listbox]"));
     await shot(p, `client-suggest-${w}`);
-    await p.locator("input[role=combobox], .cof input").first().fill("");
+    await p.locator(".mo-narrow input[role=combobox], .mo-narrow .cof input").first().fill("");
     const name = w === 1440 ? "KVQ Solutions" : "Ellerby Works";
     await typeCo(p, ".mo-narrow", name);
     await p.waitForTimeout(700);
@@ -326,7 +326,7 @@ await walk("change client", async () => {
   await p.locator(".chg-co [role=alert]").waitFor();
   check("a company they have already is said, with the way to it", /Norwood Dental is on your list already/.test(await words(p, ".chg-co")) && /Open Norwood Dental/.test(await words(p, ".chg-co")), await words(p, ".chg-co"));
   await shot(p, "change-client-twin-1440");
-  await p.locator(".chg-co button[aria-label*=emove], .chg-co button[aria-label*=hange]").first().click().catch(() => {});
+  await p.locator('.chg-co button:text-is("Change")').first().click();
   await typeCo(p, ".chg-co", "KVQ Digital");
   await p.waitForTimeout(800);
   await p.keyboard.press("Enter");
