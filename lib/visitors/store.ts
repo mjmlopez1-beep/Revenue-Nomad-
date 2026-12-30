@@ -24,6 +24,7 @@ import { DATA_DIR, isAdmin, loadSeed, loadState, tableInternals, testAccountIds,
 import { FUNCTIONS, functionOf, isSharedHost } from "../tableFields";
 import { workDomain } from "../google/types";
 import { ownDomains } from "../paths/place";
+import { beforeGone } from "../stopping";
 import { inWorker } from "../worker/role";
 import { giveWay } from "../stateCopy";
 import { spendOf } from "../worker/runs";
@@ -650,7 +651,7 @@ function soon(): void {
   // A deploy ends the process: what waits is written then, not in 5 seconds. Only beside the server's own answer to it, so a script still stops.
   if (!st.hooked && process.listenerCount("SIGTERM") > 0) {
     st.hooked = true;
-    process.once("SIGTERM", () => void flushVisitors());
+    process.once("SIGTERM", () => beforeGone(flushVisitors()));
   }
   if (st.timer) return;
   st.timer = setTimeout(() => void flushVisitors(), FLUSH_MS);

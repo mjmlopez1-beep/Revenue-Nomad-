@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { guarded } from "@/lib/apiGuard";
 import { BEAT_MS, chatLiveOn, closeAllLines, openLine, type ChatEvent } from "@/lib/chatLive";
 import { limited } from "@/lib/rateLimit";
+import { isStopping, onStopping } from "@/lib/stopping";
 import { memberForToken } from "@/lib/table";
 
 export const dynamic = "force-dynamic";
@@ -10,7 +11,6 @@ export const runtime = "nodejs";
 const COOKIE = "rn_table";
 const err = (message: string, status: number) => NextResponse.json({ error: message }, { status, headers: { "cache-control": "no-store" } });
 
-let ending = false;
 /** Set with the first line, never before: a deploy ends the lines, so the process can finish and pages move to the next one. */
 let listening = false;
 
@@ -24,14 +24,11 @@ export const GET = guarded(async (req: NextRequest) => {
   const token = req.cookies.get(COOKIE)?.value ?? null;
   const me = await memberForToken(token);
   if (!me || !token) return err("You're signed out. Sign in again.", 401);
-  if (ending) return err("Merlin is starting again. Try in a moment.", 503);
+  if (isStopping()) return err("Merlin is starting again. Try in a moment.", 503);
   if (limited(`chat-live:${me.id}`, 60, 60_000)) return err("That's a lot in one minute. Give it a moment.", 429);
   if (!listening) {
     listening = true;
-    process.once("SIGTERM", () => {
-      ending = true;
-      closeAllLines();
-    });
+    onStopping(closeAllLines);
   }
 
   const enc = new TextEncoder();
