@@ -101,6 +101,30 @@ check("...there on day 29", ["rn-msg-drafts:m3", "rn-msg-outbox:m3", "rn-msg-dra
 clock += DAY;
 K.sweepTyped();
 check("...gone on day 30", ["rn-msg-drafts:m3", "rn-msg-outbox:m3", "rn-msg-drafts:m4"].every((k) => local.getItem(k) === null));
+/* A tab left open past 30 days: what the page holds in memory is not kept again as new. */
+const places = () => session.getItem("tp_place") ?? "";
+const leavePage = () => heard.pagehide.forEach((f) => f({}));
+session.setItem("tp_place", JSON.stringify([["e1", { w: "m1", s: "companies", v: { q: "old search" }, o: ["q"], y: 40, from: "e0" }]]));
+await import("../app/ui/place");
+leavePage();
+check("a page's search words are kept, with a day beside them", /old search/.test(places()) && JSON.parse(session.getItem(K.DAYS)!).tp_place === clock);
+clock += 30 * DAY;
+leavePage();
+check("30 days on, a save before anything has looked keeps none of the old words, and still knows the page they came by", !/old search/.test(places()) && /"from":"e0"/.test(places()), places());
+K.dropTyped("session", "tp_place");
+// The same, when the hourly look comes first: the place file read again, as a reload reads it.
+heard.pagehide = [];
+session.setItem("tp_place", JSON.stringify([["e1", { w: "m1", s: "companies", v: { q: "old search" }, from: "e0" }]]));
+const again = "../app/ui/place?again";
+await import(again);
+leavePage();
+const hadWords = /old search/.test(places());
+clock += 30 * DAY;
+K.sweepTyped();
+const swept = places() === "";
+leavePage();
+check("...nor does a save after the hourly look took them", hadWords && swept && !/old search/.test(places()) && /"from":"e0"/.test(places()), [hadWords, swept, places()]);
+K.dropTyped("session", "tp_place");
 K.keepDated("tp_somewhere_new", [{ at: clock, text: "typed" }]);
 check("a key that is not on the list is not kept at all", local.getItem("tp_somewhere_new") === null);
 for (const t of K.TYPED) {

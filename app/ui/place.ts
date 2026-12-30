@@ -25,7 +25,7 @@
  *   Reading a kept drawer only draws it. Opening one for credits, or marking it seen, belongs to the tap, never to a value.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { dropTyped, keepTyped, readTyped } from "./keptText";
+import { dropTyped, ended, keepTyped, onEnd, readTyped } from "./keptText";
 
 type Json = string | number | boolean | null | string[];
 interface Rec {
@@ -75,11 +75,18 @@ export function keepable(v: unknown): v is Json {
   return Array.isArray(v) && v.length <= 40 && v.every((x) => typeof x === "string" && x.length <= 80);
 }
 
+/** Their 30 days are up: every choice and search word goes from memory too. Which pages they came by stays, so Back still works. */
+const forgetWords = () => {
+  for (const r of recs.values()) (r.v = {}), delete r.o;
+};
+onEnd(STORE, forgetWords);
+
 let saving: ReturnType<typeof setTimeout> | null = null;
 function saveNow(): void {
   if (saving) clearTimeout(saving);
   saving = null;
   // Search words are among them, so they have the limit on typed text (30 days). No room, or none allowed: this page load still remembers.
+  if (ended("session", STORE)) forgetWords();
   keepTyped("session", STORE, JSON.stringify([...recs]));
 }
 const save = () => void (saving ??= setTimeout(saveNow, 120));
