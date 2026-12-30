@@ -26,9 +26,9 @@
  */
 import { hiringLine, leaderWords } from "@/lib/countRules";
 import type { SetupDraft } from "@/lib/setupDraft";
-import type { CompanyRec, EngagementRec, Icp, IcpKey, Me, OnboardDraft, SavedViewCriteria } from "@/lib/tableTypes";
+import type { CompanyRec, EngagementRec, Icp, IcpDropped, IcpKey, Me, OnboardDraft, SavedViewCriteria } from "@/lib/tableTypes";
 import { FUNCTIONS, functionOf } from "@/lib/tableFields";
-import { ICP_KEYS, ICP_WORDS, learnIcp, type ClientFacts } from "@/lib/idealClient";
+import { ICP_KEYS, ICP_WORDS, learnIcp, sourceWords, valueBy, type ClientFacts } from "@/lib/idealClient";
 import { coFitFacts, icpEmpty, isLeaderHire, mySeats, namedFn, shown, statedIcp, type CoInfo } from "@/app/post/model";
 import { BEFORE_MAX, beforeOrder, firstView, goalFor } from "./firstView";
 import { companyLabel, factsLine, idealCounts, likeListAction, likeStep, suggestIcp } from "./setupModel";
@@ -490,7 +490,7 @@ export function auditProposal(infos: CoInfo[], me: Me, a: AuditInput = {}, p: Au
   const learned = own ? {} : learnIcp(facts);
   const chips: IcpChip[] = [];
   // Answering the questions again replaces those answers. A part the questions don't ask about stays.
-  for (const k of ICP_KEYS) if (!a.stated || (!ASKED.includes(k) && !a.drafted?.icp?.[k]?.length)) for (const v of own?.[k] ?? []) chips.push({ k, v, from: [], why: "You chose" });
+  for (const k of ICP_KEYS) if (!a.stated || (!ASKED.includes(k) && !a.drafted?.icp?.[k]?.length)) for (const v of own?.[k] ?? []) chips.push({ k, v, from: [], why: sourceWords(true, undefined, valueBy(me.ideal?.guessed, k, v)) });
   // What the member's own AI app drafted comes next: they check it here like any other value.
   for (const k of ICP_KEYS) if (a.stated || !own?.[k]?.length) for (const v of a.drafted?.icp?.[k] ?? []) if (!chips.some((c) => c.k === k && c.v.toLowerCase() === v.toLowerCase())) chips.push({ k, v, from: [], why: a.draftWhy ?? DRAFT_WHY });
   for (const k of ICP_KEYS) for (const v of (learned[k] ?? []).slice(0, k === "industries" || k === "sellsTo" || k === "countries" ? 4 : 3)) if (!chips.some((c) => c.k === k && c.v.toLowerCase() === v.v.toLowerCase())) chips.push({ k, v: v.v, from: v.from, why: fromWords(v.from) });
@@ -617,7 +617,7 @@ export interface ConfirmPlan {
   /** The first saved view, saved before the profile so the table opens on it. */
   firstView: PlanAction | null;
   /** The profile, which ends onboarding and starts the trial: sent last, with the first view's id. */
-  profile: (firstViewId: string | null) => { type: "profile"; function?: string; goal?: string; title?: string; icp: Icp | null; before?: string[]; firstView?: string; clientCount?: string; looking?: boolean };
+  profile: (firstViewId: string | null) => { type: "profile"; function?: string; goal?: string; title?: string; icp: Icp | null; guessed?: IcpDropped; before?: string[]; firstView?: string; clientCount?: string; looking?: boolean };
 }
 
 /**
@@ -653,19 +653,29 @@ export function confirmPlan(infos: CoInfo[], me: Me, pr: Proposal, p: AuditPicks
   return {
     seats,
     like: like.empty || !like.ranked.length ? null : likeListAction(like.tokens, true),
-    firstView: fv ? { type: "savedView", op: "save", name: fv.name, place: fv.place, criteria: fv.criteria, email: true } : null,
+    firstView: fv ? { type: "savedView", op: "save", name: fv.name, place: fv.place, criteria: fv.criteria, email: false } : null,
     profile: (firstViewId) => ({
       type: "profile",
       ...(pr.fn ? { function: pr.fn, goal: goalFor(pr.fn) } : {}),
       // The title set-up showed them ("Fractional Sales" when none was on file) is the one saved, so Your profile opens with it.
       ...(shownTitle(pr) && !realTitle(me.title) ? { title: shownTitle(pr) } : pr.title && pr.title !== realTitle(me.title) ? { title: pr.title } : {}),
       icp,
+      ...(pr.chips.some((c) => c.why === UNKNOWN_WHY) ? {} : { guessed: guessedOf(pr.chips) }),
       // Their own answer only. Not answered: nothing is sent, so Merlin never holds a guess as theirs.
       ...(pr.fn && pr.before.answered ? { before: pr.before.picks.slice(0, BEFORE_MAX) } : {}),
       ...(firstViewId ? { firstView: firstViewId } : {}),
       ...pr.prefs,
     }),
   };
+}
+
+/** Beside a value saved before Merlin kept who chose it. */
+const UNKNOWN_WHY = sourceWords(true, undefined, null);
+/** The values on the review that Merlin suggested: neither chosen by the member nor from their chats. Settings says so later. */
+export function guessedOf(chips: readonly IcpChip[]): IcpDropped {
+  const out: IcpDropped = {};
+  for (const c of chips) if (c.why !== "You chose" && c.why !== DRAFT_WHY) (out[c.k] ??= []).push(c.v);
+  return out;
 }
 
 /** The title set-up shows the member: theirs on file, else "Fractional <their function>". */

@@ -48,6 +48,8 @@ export const BEFORE_DEFAULTS: Record<string, string[]> = {
 };
 /** A catch-all function (Executive, Other) or none: the fractionals hired most. */
 const FALLBACK = ["Sales", "Marketing", "Finance"];
+/** The usual order for a function, before any data: up to BEFORE_MAX, never the function itself. */
+export const usualBefore = (fn: string | null): string[] => ((fn && BEFORE_DEFAULTS[fn]) || FALLBACK).filter((f) => f !== fn).slice(0, BEFORE_MAX);
 
 /**
  * Companies a function must have started before the member's at, on dated seats, before our data

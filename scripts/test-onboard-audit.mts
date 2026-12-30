@@ -226,6 +226,11 @@ async function main() {
     plan.seats.map((a) => a.type),
   );
   check("still nothing saved: the plan is a list, not a save", kept(await snap()) === before);
+  const mails = (x: unknown): boolean => !!x && typeof x === "object" && Object.entries(x).some(([k, v]) => (k === "email" && v === true) || mails(v));
+  check("no list set-up saves starts an email the member never asked for", !!plan.firstView && !mails(plan.firstView) && !mails(plan.like), [plan.firstView, plan.like]);
+  const guessed = (plan.profile(null) as { guessed?: Record<string, string[]> }).guessed;
+  const notTheirs = withFile.chips.filter((c) => c.why !== "You chose" && c.why !== A.DRAFT_WHY);
+  check("what Merlin suggested is saved as suggested, each value of it", !!guessed && notTheirs.length > 0 && notTheirs.every((c) => guessed[c.k]?.includes(c.v)) && Object.values(guessed).flat().length === notTheirs.length, [guessed, withFile.chips]);
   const said: string[] = [];
   for (const a of plan.seats) {
     try {
@@ -239,6 +244,13 @@ async function main() {
   const fv = await t.perform(PAT, plan.firstView as Act, BASE);
   const done = await t.perform(PAT, plan.profile(fv.id ?? null) as Act, BASE);
   pv = await t.buildView(PAT);
+  const { sourceWords } = await import("../lib/idealClient");
+  const g0 = pv.me!.ideal?.guessed;
+  const { beforeLine } = await import("../lib/beforeLine");
+  const bl = beforeLine({ profiles: { a: { function: "Sales", before: FV.BEFORE_DEFAULTS.Sales }, b: { function: "Sales", before: ["Finance"] }, c: { function: "Sales", before: [] }, d: { function: "Sales" } } } as never);
+  check("the log line at start counts, in numbers only", bl === "hired before you: 1 of 3 saved answers equal the usual order (1 said not sure)", bl);
+  check("Settings reads the suggested ones back", !!g0 && notTheirs.every((c) => g0[c.k]?.includes(c.v)), g0);
+  check("its words: Merlin suggests, You chose, or neither when it was never kept", sourceWords(true, undefined, "guessed") === "Merlin suggests" && sourceWords(true, undefined, "chosen") === "You chose" && sourceWords(true, undefined, null) === "On your profile");
   infos = model.deriveAll(pv.companies);
   const mine = model.mySeats(infos, pv.me!);
   check("the seats found under their own name are theirs at once (the name on file is theirs)", mine.filter((s) => /Larkmere|Brindle/.test(s.i.c.name)).length === 2 && (pv.me!.foundSeats ?? []).length === 0, mine.map((s) => s.i.c.name));
@@ -314,10 +326,12 @@ async function main() {
     check("the questions open with nothing pressed on who comes before", AK.EMPTY_IDEAL.before === null && AK.idealFrom(nv.me!, null).before === null);
     check("picking the function they had picked before them never turns into Not sure", AK.withoutOwn(["Sales"], "Sales") === null && AK.withoutOwn(["Sales", "Finance"], "Sales")?.join() === "Finance" && AK.withoutOwn([], "Sales")?.length === 0);
     const mine = { industries: ["Fintech"], employees: ["201–500"], revenue: ["$5M–$20M"], countries: ["Canada"], motion: ["PLG"] };
-    const later = { ...nv.me!, ideal: undefined, icp: mine, before: ["Finance"] } as typeof nv.me;
+    const later = { ...nv.me!, ideal: { stated: mine, learned: {}, dropped: {}, guessed: {} }, icp: mine, before: ["Finance"] } as typeof nv.me;
     const fin = A.auditProposal(ninfos, later!, { fn: "Sales", roles: A.quickRoles([nNamed[0].name]), named: nNamed, country: "United States" });
     const icp = A.confirmPlan(ninfos, later!, fin).profile(null).icp;
     check("Finish set-up keeps the ideal client they set in Settings, and adds no guess to it", JSON.stringify(icp) === JSON.stringify(mine) && fin.chips.every((c) => c.why === "You chose") && fin.before.picks.join() === "Finance", { icp, before: fin.before });
+    const old = A.auditProposal(ninfos, { ...later!, ideal: undefined }, { fn: "Sales", country: "United States" });
+    check("a value saved before Merlin kept who chose it never reads You chose", old.chips.length > 0 && old.chips.every((c) => c.why === "On your profile") && !("guessed" in A.confirmPlan(ninfos, later!, old).profile(null)), old.chips);
     const by = A.auditProposal(ninfos, later!, { fn: "Sales", stated: true, drafted: { icp: { industries: ["SaaS"], employees: [], countries: [] }, clientCount: null, looking: null } });
     check("answering by hand changes what it asks, and leaves the parts it never asks about", A.icpOfChips(by.chips)?.industries.join() === "SaaS" && !A.icpOfChips(by.chips)?.countries.length && A.icpOfChips(by.chips)?.revenue.join() === "$5M–$20M" && A.icpOfChips(by.chips)?.motion?.join() === "PLG", by.chips);
   }

@@ -312,17 +312,17 @@ export function likeRowView(r: LikeRow): { id: string; title: string; meta: stri
 }
 
 /**
- * The alert the lookalikes list is saved with: on, weekly, by email and in the bell. Weekly passes
- * every plan's gate (Free has no "as it happens", lib/hunt.ts); the triggers are the list's defaults.
+ * The alert the lookalikes list is saved with: on, weekly, in the bell. No email: set-up never asks, so none
+ * starts (the member turns it on in Settings). Weekly passes every plan's gate (Free has no "as it happens", lib/hunt.ts); the triggers are the list's defaults.
  */
-export const LIKE_ALERT: Partial<ListAlert> = { on: true, every: "weekly", email: true, slack: false, bell: true };
+export const LIKE_ALERT: Partial<ListAlert> = { on: true, every: "weekly", email: false, slack: false, bell: true };
 
 /** The savedView action that saves the lookalikes as the member's first list, its alert on or off. */
 export function likeListAction(tokens: string[], alertOn: boolean): { type: "savedView"; op: "save"; name: string; place: string; criteria: SavedViewCriteria; email: boolean; list: { kind: "companies"; alert: Partial<ListAlert> } } {
   const f: Filters = { ...EMPTY_FILTERS, like: tokens };
   const place = absolutePlace({ t: "companies", v: "all", s: "best", f, q: "" });
   const criteria = { ...criteriaOf({ ...f, like: [] }, null), ...likeCriteria(tokens) } as SavedViewCriteria;
-  return { type: "savedView", op: "save", name: LIKE_LIST_NAME, place, criteria, email: alertOn, list: { kind: "companies", alert: { ...LIKE_ALERT, on: alertOn, email: alertOn } } };
+  return { type: "savedView", op: "save", name: LIKE_LIST_NAME, place, criteria, email: false, list: { kind: "companies", alert: { ...LIKE_ALERT, on: alertOn } } };
 }
 
 /* ---------- the credits ---------- */

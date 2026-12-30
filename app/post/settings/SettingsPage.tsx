@@ -27,7 +27,7 @@ import { InvestorsCard } from "../InvestorsCard";
 import { trialEnd } from "@/lib/trialEnd";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Icp, IcpKey, IdealView } from "@/lib/tableTypes";
-import { ICP_KEYS, ICP_WORDS, icpList, sourceWords } from "@/lib/idealClient";
+import { ICP_KEYS, ICP_WORDS, icpList, sourceWords, valueBy } from "@/lib/idealClient";
 import type { IntegrationsView } from "@/lib/notify/types";
 import type { CloseInboxView } from "@/lib/close/types";
 import type { AlertsView } from "@/lib/inbox";
@@ -728,7 +728,7 @@ const idealOf = (me: { function: string | null; icp?: Icp | null; ideal?: IdealV
 
 /**
  * The ideal client as fit reads it today, each value with where it comes from: "You chose" (saved
- * below) or "From Clarus, Trialbee" (learned from the member's own clients, as of when they worked
+ * below), "Merlin suggests" (set-up's guess, still there) or "From Clarus, Trialbee" (learned from the member's own clients, as of when they worked
  * there). A learned value has a remove button; one removed stays out until it is put back.
  */
 function IdealSources() {
@@ -757,7 +757,7 @@ function IdealSources() {
       <IcpSuggestCard />
       <span className="st-group-l">
         <strong>Your ideal client today</strong>
-        <span>{hasLearned ? "What you chose. When a client of yours has something new, Merlin asks before it adds it." : "What you chose. When you win a deal or add a seat, Merlin asks before it adds that client to it."}</span>
+        <span>{hasLearned ? "When a client of yours has something new, Merlin asks before it adds it." : "When you win a deal or add a seat, Merlin asks before it adds that client to it."}</span>
       </span>
       <dl className="st-src-list">
         {rows.map((r) => (
@@ -768,7 +768,7 @@ function IdealSources() {
                 <span key={x.v} className={`st-src-v${x.stated ? "" : " learned"}`}>
                   <span className="st-src-t">
                     <strong>{r.k === "employees" ? `${withCommas(x.v)} people` : x.v}</strong>
-                    <small>{sourceWords(x.stated, x.from)}</small>
+                    <small>{sourceWords(x.stated, x.from, valueBy(ideal.guessed, r.k, x.v))}</small>
                   </span>
                   {!x.stated && (
                     <button type="button" className="st-src-x" disabled={busy === `${r.k}:${x.v}`} aria-label={`Remove ${x.v}, learned from your clients`} title="Remove it, even if a new client matches" onClick={() => void drop(r.k, x.v, true)}>

@@ -987,6 +987,8 @@ export interface IdealView {
   stated: Icp | null;
   learned: IcpLearned;
   dropped: IcpDropped;
+  /** The values Merlin suggested at set-up that are still in it. Left out when that was never kept (set up before Dec 30, 2026). */
+  guessed?: IcpDropped;
 }
 /**
  * A company that is the member's own client (a seat held now or before, a won deal, or an Evidence
@@ -1685,7 +1687,8 @@ export type Action =
   /**
    * Onboarding answers, and Your profile. `before`: up to BEFORE_MAX functions, `[]` for "Not
    * sure" (left out: unchanged). `firstView`: the id of the saved view onboarding made (null takes
-   * it off). It marks the member onboarded and drops their onboarding draft.
+   * it off). `guessed`: the values of `icp` Merlin suggested, so Settings never says the member chose them.
+   * It marks the member onboarded and drops their onboarding draft.
    */
   | { type: "idealDrop"; key: IcpKey; value: string; on?: boolean }
   | { type: "idealSuggest"; companyId: string; answer: "yes" | "no" }
@@ -1693,7 +1696,7 @@ export type Action =
    * `setupLater`: true is onboarding's Not now (the app opens, nothing else is answered or assumed, and the answers
    * so far stay as the draft for Finish set-up); false is set-up finished.
    */
-  | { type: "profile"; function?: string; goal?: string; title?: string; icp?: Icp | null; before?: string[]; firstView?: string | null; clientCount?: string | null; looking?: boolean | null; setupLater?: boolean }
+  | { type: "profile"; function?: string; goal?: string; title?: string; icp?: Icp | null; before?: string[]; firstView?: string | null; clientCount?: string | null; looking?: boolean | null; guessed?: IcpDropped; setupLater?: boolean }
   /** Onboarding's answers so far, after each step (null drops them). Nothing changes once the member is onboarded. */
   | { type: "onboardDraft"; draft: OnboardDraft | null }
   /**

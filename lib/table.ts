@@ -96,6 +96,7 @@ import { cadenceOn } from "./cadence/core";
 import { answerNames, namesFor } from "./policy/names";
 import { recordsNow, setSteps, stepsFor } from "./policy/steps";
 import { keptRunsLine } from "./workflows/keptLine";
+import { beforeLine } from "./beforeLine";
 import { YES_WORDS, askWords, isYesId, saidYes, sayForWorkflows, takeYesBack, workflowsAsk, yesesAgain, yesesOf } from "./policy/yeses";
 import { stepsOn } from "./steps/env";
 import { agreeAtJoin, covered, namesLive, namesOut, setNames } from "./policy/agree";
@@ -141,7 +142,7 @@ import { claimToken, seatForToken } from "./claimToken";
 import { cleanNote, connectText, notePitch } from "./partners";
 import { goingNow } from "./seatNow";
 import type { AccuracyReport, ClientMark, Icp, IcpDropped, IcpKey, IcpLearned } from "./tableTypes";
-import { ICP_KEYS, ICP_NEW_KEYS, ICP_OPTIONS, SALES_LED, SELLS_KEYS, clientWords, criterion, crystalFits, dropValue, icpIsBlank, idealIcp, learnIcp, type ClientFacts, type FitFacts } from "./idealClient";
+import { ICP_KEYS, ICP_NEW_KEYS, ICP_OPTIONS, SALES_LED, SELLS_KEYS, clientWords, criterion, crystalFits, dropValue, guessedIn, icpIsBlank, idealIcp, learnIcp, type ClientFacts, type FitFacts } from "./idealClient";
 import { integrationStats, type IntegrationsState } from "./notify/types";
 import { billingLive, gated, hasPro, pastDueHold, planOf, trialDaysLeft, type PlanRecord } from "./plan";
 import { agentAsk } from "./agentAsk";
@@ -543,6 +544,8 @@ interface Profile {
   icp?: Icp | null;
   /** Learned values of the ideal client the member dropped (lib/idealClient.ts): they stay dropped. */
   icpDropped?: IcpDropped;
+  /** Values of the ideal client Merlin suggested at set-up (Me.ideal.guessed). Absent: never kept, so nothing says who chose them. */
+  icpGuess?: IcpDropped;
   /** When the member last changed their function, ideal client or who comes before them (ISO): Crystal Ball judges the deliveries kept before it again (lib/radar dayRows). */
   icpAt?: string;
   /** Where the ideal client they chose came from (Me.icpSource): onboarding, Settings, or a client they said Yes to. */
@@ -2279,6 +2282,11 @@ async function loadServed(): Promise<State> {
         console.log(keptRunsLine(s));
       } catch {
         console.log("workflow runs kept: not counted");
+      }
+      try {
+        console.log(beforeLine(s));
+      } catch {
+        console.log("hired before you: not counted");
       }
     }
     // The test records the owner's audit found (DATA-5), removed once (lib/testCleanup.ts). Nothing of them here: marked, and never looked for again.
@@ -10885,7 +10893,7 @@ async function fullView(
       ...(prof.linkedinRequestedAt ? { linkedinRequestedAt: prof.linkedinRequestedAt } : {}),
       // Who they hunt, and their saved views (one list with the connector's saved searches).
       // Who they hunt: what they chose and what their own clients have in common, together; the two parts apart; and their clients.
-      ...((x) => ({ icp: x.icp, ideal: { stated: x.stated, learned: x.learned, dropped: x.dropped }, clients: clientMarks(x.clients) }))(idealFor(seed, s, me.id)),
+      ...((x) => ({ icp: x.icp, ideal: { stated: x.stated, learned: x.learned, dropped: x.dropped, ...(prof.icpGuess ? { guessed: guessedIn(prof.icp, prof.icpGuess) } : {}) }, clients: clientMarks(x.clients) }))(idealFor(seed, s, me.id)),
       // A client of theirs offered as their ideal client: nothing filters by it until they say Yes.
       icpSuggest: ((x) => (x ? { id: pubId(x.companyId), name: x.name, kind: x.kind, industry: x.industry, size: x.size, country: x.country, ...(x.sells.length ? { sells: x.sells } : {}), icp: x.icp } : null))(icpSuggestFor(seed, s, me)),
       icpSource: prof.icpSource
@@ -14023,6 +14031,7 @@ export async function perform(
           const next: Icp = { ...had };
           for (const k of ["industries", "employees", "countries", ...SUGGEST_SELL_KEYS] as const) if (sug.icp[k]?.length || had[k]?.length) next[k] = [...new Set([...(had[k] ?? []), ...(sug.icp[k] ?? [])])];
           p.icp = cleanIcp(next);
+          if (p.icpGuess || icpIsBlank(had)) p.icpGuess = guessedIn(p.icp, p.icpGuess);
           p.icpAt = new Date().toISOString();
           p.icpSource = { how: "client", companyId: id, kind: sug.kind };
           s.profiles[me.id] = p;
@@ -14047,6 +14056,9 @@ export async function perform(
               // A form that only knows the first four lists (an older page) leaves the newer criteria as they were.
               if (next && had && a.icp && typeof a.icp === "object")
                 for (const k of ICP_NEW_KEYS) if (!(k in (a.icp as object)) && had[k]?.length) next[k] = [...had[k]!];
+              // Who chose each value: set-up says which ones Merlin suggested; later, one taken off is forgotten. An ideal client from before this was kept stays unknown.
+              if (a.guessed !== undefined) p.icpGuess = guessedIn(next, a.guessed);
+              else if (p.icpGuess || icpIsBlank(had)) p.icpGuess = guessedIn(next, p.icpGuess);
               p.icp = next;
             } catch (e) {
               throw e instanceof HuntError ? new ActionError(e.message) : e;
