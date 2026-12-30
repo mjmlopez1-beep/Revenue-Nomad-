@@ -11,7 +11,7 @@
  *   onceReplay         what the first run answered, for the action to say again. Null: it has not run, go on.
  *
  * All of it with RN_ONCE on (lib/policy/keeps.ts). Off: no id and no answer is written down, on the disk or in memory. Two of the same tap at once
- * still run once, since the second waits for the first one's answer; asked later, Merlin says it couldn't check.
+ * still run once, since the second waits for the first one's answer; asked later, Merlin says it isn't sure that went through.
  *
  * Server only.
  */
