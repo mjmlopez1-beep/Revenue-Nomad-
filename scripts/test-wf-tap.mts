@@ -70,7 +70,7 @@ try {
   await sheet.getByLabel("Subject").fill("Edited subject");
   await sheet.locator("textarea").fill("Edited words.");
   await sheet.getByRole("button", { name: "Approve and send" }).click();
-  await r.until(() => box().find((x) => x.id === a.note)?.status === "queued");
+  await r.until(() => box().find((x) => x.id === a.note)?.status === "queued" && took(a.id) === "sent");
   const na = box().find((x) => x.id === a.note);
   check("edited and approved: that note is on its way, in the member's words, and the run went on", na.status === "queued" && na.subject === "Edited subject" && na.body === "Edited words." && took(a.id) === "sent", na);
   await sheet.getByRole("button", { name: "Undo" }).click();
