@@ -15,7 +15,7 @@
  */
 import { followAct, peerAct } from "@/lib/paths/ties";
 import { fnWord, leadFnOf, leaderStatus, leaderWords, type LeaderIn } from "@/lib/read/leaderStatus";
-import { roleAgoWords } from "@/lib/roleDates";
+import { daysSince, roleAgoWords } from "@/lib/roleDates";
 import { initials } from "@/lib/initials";
 import { routeLabel } from "@/lib/paths/rank";
 import { isRecruiterTitle } from "@/lib/oppKind";
@@ -252,7 +252,7 @@ export function agoWords(iso: string | null | undefined, now = Date.now()): stri
   if (!iso) return null;
   const t = Date.parse(iso.length === 10 ? `${iso}T00:00:00Z` : iso);
   if (!Number.isFinite(t)) return null;
-  const d = Math.max(0, Math.floor((now - t) / DAY));
+  const d = Math.max(0, daysSince(iso, now));
   if (d === 0) return "Today";
   if (d === 1) return "Yesterday";
   if (d < 7) return `${d} days ago`;

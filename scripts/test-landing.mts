@@ -461,9 +461,9 @@ async function walk(br: any, w: number) {
       if (o.shots) await shot(p, `${o.shots}-5-review`);
     }
     await p.getByRole("button", { name: /Looks right/ }).first().click();
-    await p.getByRole("button", { name: /Get them by email/ }).waitFor();
+    await p.getByRole("button", { name: /Get alerts by email/ }).waitFor();
     if (o.shots) await shot(p, `${o.shots}-6-picks`);
-    await p.getByRole("button", { name: /Get them by email/ }).click();
+    await p.getByRole("button", { name: /Get alerts by email/ }).click();
     if (!OFF && !o.old) {
       const b = p.getByRole("button", { name: go, exact: true });
       await b.waitFor();

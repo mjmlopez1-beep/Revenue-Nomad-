@@ -305,7 +305,7 @@ export function Ui3Crystal() {
             )}
             <div className="cb-tabs">
               <div className="m-tabs" role="tablist" aria-label="Kind of signal">
-                <Tab on={kind === "all"} n={pend ? null : rows.length} onClick={() => setKind("all")} tip="Every company in your Crystal Ball. The other tabs are parts of this list.">
+                <Tab on={kind === "all"} n={pend ? null : rows.length} onClick={() => setKind("all")} tip="Every company in your Crystal Ball. The other tabs are parts of this list, except Role posted.">
                   All
                 </Tab>
                 {signals && (

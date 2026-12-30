@@ -22,7 +22,7 @@
  *   4. Who the company sells to: an industry after "selling into", "sells to", "who sell to",
  *      "serving", "customers in" (or "for", right after the company's own industry: "software for
  *      hospitals") is Sells to, never its own industry. "SaaS companies who sell to healthcare, who
- *      sell to aerospace" is Industry Software (all) and Sells to Health Care, Aerospace & Defense.
+ *      sell to aerospace" is Industry SaaS and other software, and Sells to Health Care, Aerospace & Defense.
  *      Then words from the lists: industries and functions read together, longest phrase first, so
  *      "digital marketing agencies" is the Advertising & Media Agencies industry (the subject), never
  *      the Marketing function; places (states, countries, metros like the Bay Area), ownership,
@@ -33,7 +33,7 @@
  * allowance) returns the same raw shape and goes through the same cleaner (cleanAskPlan), so its
  * chips, words and limits are the rules' own.
  */
-import { BUSINESS_MODELS, FUNCTIONS, INDUSTRY_GROUPS, OWNERSHIP_TYPES, industryWords, RN_EMPLOYEES, RN_INDUSTRIES, RN_MOTIONS, RN_REVENUE, RELATIONSHIPS } from "./tableFields";
+import { BUSINESS_MODELS, FUNCTIONS, INDUSTRY_GROUPS, OWNERSHIP_TYPES, SOFTWARE_CHIP, industryChipWords, RN_EMPLOYEES, RN_INDUSTRIES, RN_MOTIONS, RN_REVENUE, RELATIONSHIPS } from "./tableFields";
 import { COUNTRIES_FIRST, REGIONS } from "./geo";
 import { FIND_SAY } from "./priceWords";
 
@@ -58,7 +58,7 @@ export interface AskFilters {
   industry?: string[];
   /**
    * The industries its customers are in (the company record's "Sells to"), apart from its own
-   * industry: "SaaS selling into healthcare" is Industry Software (all) and Sells to Health Care.
+   * industry: "SaaS selling into healthcare" is Industry SaaS and other software, and Sells to Health Care.
    */
   sellsTo?: string[];
   employees?: string[];
@@ -899,11 +899,12 @@ function chipsOf(p: Omit<AskPlan, "chips" | "explain" | "where" | "cost">, vocab
   if (f.hiredFn) out.push({ id: "hired", label: `Hired a fractional ${f.hiredFn.length ? `${f.hiredFn.join(" or ")} ` : ""}leader${f.hiredWithin ? ` in the last ${f.hiredWithin} months` : ""}` });
   if (f.endedWithin) out.push({ id: "endedWithin", label: f.endedWithin === 3 ? "A seat ended in the last 90 days" : `A seat ended in the last ${f.endedWithin} months` });
   if (f.industry?.length) {
+    // "SaaS" reads every software company, as an ideal client of SaaS does: the chip keeps the member's own word.
     const soft = SOFTWARE.every((x) => f.industry!.includes(x));
     const rest = f.industry.filter((x) => !(soft && SOFTWARE.includes(x)));
-    out.push({ id: "industry", label: `Industry: ${[...(soft ? ["Software (all)"] : []), ...rest].join(", ")}` });
+    out.push({ id: "industry", label: `Industry: ${[...(soft ? [SOFTWARE_CHIP] : []), ...rest].join(", ")}` });
   }
-  if (f.sellsTo?.length) out.push({ id: "sellsTo", label: `Sells to: ${industryWords(f.sellsTo).join(", ")}` });
+  if (f.sellsTo?.length) out.push({ id: "sellsTo", label: `Sells to: ${industryChipWords(f.sellsTo).join(", ")}` });
   if (f.revenue?.length) out.push({ id: "revenue", label: `Revenue: ${revenueAsked(f) ?? bandWords(RN_REVENUE, f.revenue).replace(/–/g, " to ")}` });
   if (f.employees?.length) out.push({ id: "employees", label: `Size: ${employeesAsked(f) ?? bandWords(RN_EMPLOYEES, f.employees, " people").replace(/–/g, " to ")}` });
   if (f.hq?.length) out.push({ id: "hq", label: `In: ${hqWords(f.hq)}` });

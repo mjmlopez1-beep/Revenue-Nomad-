@@ -457,7 +457,7 @@ export interface Me {
     explored?: boolean;
     /** Day 1's step 7: a note out to a company in their pipeline (a deal at Sent: Send from Gmail, or I sent it). */
     sent?: boolean;
-    /** Step 4 (Connect Slack): their daily picks post to Slack, or come by email in its place. */
+    /** Step 4 (Connect Slack): companies that fit them post to Slack, or come by email in its place. */
     slack?: "slack" | "email";
   };
   /**
@@ -1603,7 +1603,7 @@ export type Action =
   /** A locked company's record was opened, or its card expanded: counted for Pilot metrics (once a member, company and day). */
   | { type: "lockedView"; companyId: string }
   /** A company record was opened (any company): the usage funnel's first open, written once a member (State.firstOpen). */
-  | { type: "companyOpened"; companyId: string }
+  | { type: "companyOpened"; companyId: string; /** Others looked at since (Pro): one save for them all. */ more?: string[] }
   /**
    * Unlock several facts in one go (e.g. a whole engagement). Costs what each costs (lib/priceWords.ts priceOf). A hidden
    * company is one purchase with the role, posting and rate of each open role there: asking for

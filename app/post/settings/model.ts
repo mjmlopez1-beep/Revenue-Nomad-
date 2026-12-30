@@ -61,7 +61,7 @@ export const SEC_LEAD: Record<SecKey, string> = {
   ideal: "The companies you want as clients. Crystal Ball, Companies and your lists start from this.",
   voice: "How Merlin writes as you. Style only, never the text of a message. Only you see it.",
   conn: "What Merlin is allowed to read, and where it can post. Each row says what it reads and what it never does.",
-  notif: "What Merlin sends you by email, in Slack and on the bell, event by event. The same switches as Alerts and workflows.",
+  notif: "What Merlin sends you, and where.",
   sig: "Merlin adds it when you send a proposal signed, or countersign after your client.",
   priv: "Who can see you, your name and your seats.",
   agents: "Use Merlin from your own agent, and teach it your network and your voice.",

@@ -6,7 +6,7 @@
  *
  *   All           the cards, then the list
  *   Connected     who the member is connected with and why, who asked them, who they asked
- *   the others    Same clients as you, In your contacts, Referred you a company
+ *   the others    Your kind of client, In your contacts, Referred you a company
  *
  * A name opens their card (Message, Refer a company, Team up; Seats, Evidence, Connection).
  */
@@ -43,7 +43,7 @@ type View = FxView | "connected";
 const STEP = 60;
 const nameOf = (r: FractionalRec) => r.name ?? "A fractional";
 const firstOf = (r: FractionalRec) => r.first ?? "them";
-const VIEW_WORDS: Record<FxView, string> = { all: "All", same: "Same clients as you", know: "In your contacts", passed: "Referred you a company" };
+const VIEW_WORDS: Record<FxView, string> = { all: "All", same: "Your kind of client", know: "In your contacts", passed: "Referred you a company" };
 /** The app's "Unlocked" chip reads as what it is here. */
 const CHIP_WORDS: Record<string, string> = { unlocked: "Opened by you" };
 const PICK_WORDS = { fn: "Function", level: "Level", industry: "Industry they serve", region: "Region they serve" } as const;
@@ -785,7 +785,7 @@ function Row({ r, same, known: knownNow, knownFirst, still, muted, onOpen, reloa
   const c = useApp();
   const said = seatSaid(r, c.byId);
   const known = knownNow && !(still && !same && (r.onMerlin || !r.invite));
-  const pill = muted ? { t: "Muted" } : knownFirst && known ? { t: "In your contacts" } : same && r.onMerlin ? { t: "Same clients", on: true } : known ? { t: "In your contacts" } : !r.onMerlin && r.invite ? { t: "Not on Merlin yet" } : same ? { t: "Same clients", on: true } : null;
+  const pill = muted ? { t: "Muted" } : knownFirst && known ? { t: "In your contacts" } : same && r.onMerlin ? { t: "Your kind of client", on: true } : known ? { t: "In your contacts" } : !r.onMerlin && r.invite ? { t: "Not on Merlin yet" } : same ? { t: "Same clients", on: true } : null;
   return (
     <li data-fx-card={r.id}>
       <Av name={r.locked ? "?" : nameOf(r)} s={44} id={r.memberId ?? r.id} pic={r.pic} hid={r.locked} />

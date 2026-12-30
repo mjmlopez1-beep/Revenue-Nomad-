@@ -230,7 +230,7 @@ export interface IdealFormProps {
   full?: boolean;
   /** The member's own country, from their browser, offered first under Where. */
   here: string | null;
-  /** "926 companies fit your ideal client", from Merlin's companies (lib/marketFunnel.ts targetFits). Null while counting. */
+  /** "926 companies fit your ideal client", from Merlin's companies (app/post/model.ts icpFitCount). Null while counting. */
   fit: number | null;
 }
 

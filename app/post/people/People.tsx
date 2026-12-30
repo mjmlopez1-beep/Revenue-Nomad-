@@ -51,7 +51,7 @@ import { asAsk, markAsSent, pipelineAct, usePipeline } from "../pipelineStore";
 import { firstOf, ownOf } from "../firstVisit";
 import { PersonBubble, dayWords, shownPerson, srcLine, useKnownByRecord } from "../PersonBubble";
 import { PersonCard } from "../ui3/PersonCard";
-import { ConnectPanel, warmWord, type SourceKey } from "../network/ConnectPanel";
+import { ConnectPanel, warmTone, warmWord, whyUnder, type SourceKey } from "../network/ConnectPanel";
 import { useKnown, usePaths } from "../network/usePaths";
 import { openWay } from "../network/useWays";
 import { stripGone, useApp } from "../shell/pages";
@@ -332,10 +332,12 @@ export function PeoplePage() {
     if (knows(r))
       return (
         <span className="tp-stack">
-          <span className={`ppl-warm ppl-warm-${warmWord(r.k!.warmth).toLowerCase()}`}>{warmWord(r.k!.warmth)}</span>
-          <span className="tp-stack-sub" title={srcLine(r.k!.src)}>
-            {r.k!.why}
-          </span>
+          <span className={`ppl-warm ppl-warm-${warmTone(r.k!.warmth)}`}>{warmWord(r.k!.warmth)}</span>
+          {whyUnder(r.k!.warmth, r.k!.why) && (
+            <span className="tp-stack-sub" title={srcLine(r.k!.src)}>
+              {r.k!.why}
+            </span>
+          )}
         </span>
       );
     if (!hasSources) return <span className="ppl-muted">Not brought in yet</span>;
@@ -944,7 +946,7 @@ function ExampleTable() {
               </td>
               <td className="wb-td">
                 <span className="tp-stack">
-                  <span className={`ppl-warm ppl-warm-${x.value.warm.toLowerCase()}`}>{x.value.warm}</span>
+                  <span className={`ppl-warm ppl-warm-${x.value.warm === "In your contacts" ? "cold" : x.value.warm.toLowerCase()}`}>{x.value.warm}</span>
                   <span className="tp-stack-sub">{x.value.why}</span>
                 </span>
               </td>

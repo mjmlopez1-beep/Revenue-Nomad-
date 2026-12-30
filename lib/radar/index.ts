@@ -71,7 +71,7 @@ import { crystalBucket } from "./bucket";
 import { handBack, inTurn, runSliced } from "./steps";
 import { pick, runSync, STEP_EVERY, together, type Steps } from "../stepping";
 import { createHmac, timingSafeEqual } from "crypto";
-import { carriedAcross, committedVersion, isAside, isCommittedState, isOwner, loadSeed, loadState, memberByToken, peopleCarry, servedBaseBlind, tableInternals as T, zoneOf, type Member, type Seed, type State } from "../table";
+import { alertKindOpen, carriedAcross, committedVersion, isAside, isCommittedState, isOwner, loadSeed, loadState, memberByToken, peopleCarry, servedBaseBlind, tableInternals as T, zoneOf, type Member, type Seed, type State } from "../table";
 import { publicBase } from "../links";
 import { localDay } from "../localDay";
 import { siteKey } from "../tableFields";
@@ -101,7 +101,7 @@ import { FUNDING_HISTORY_MAX, raiseSignals } from "../funding/types";
 import { isDue, settingOf } from "../schedule";
 import {
   FEATURE_NAME, RADAR_CARRY_DAYS, RADAR_COMPANY_QUIET_DAYS, RADAR_DAY_MAX, RADAR_DEFAULT_RANGE, RADAR_HOUR_UTC, RADAR_KEEP_DAYS, RADAR_KEEP_VIEW_DAYS, RADAR_MAX_WINDOW_DAYS, RADAR_RANGES, RADAR_ROLLUP_MAX, RADAR_VIEW_DAYS, SIGNAL_EARLY_DAYS, SIG_DAY_RE, bandByAge, emptyRadar, rankAge, seenKey, sigInRange, radarEmailDue, radarOpenPath, radarPath, radarPrefs, radarRangeOf,
-  type RadarBand, type RadarDay, type RadarEmail, type RadarRange, type RadarSentRow, type RadarState, type RadarView,
+  type RadarBand, type RadarDay, type RadarEmail, type RadarRange, type RadarSentRow, type RadarState, type RadarTook, type RadarView,
 } from "./types";
 import { NOTIFICATIONS_PATH, emailLinker, grantQuery, safePath } from "../emailIn";
 import { withCommas } from "../withCommas";
@@ -297,11 +297,13 @@ function readyProfile(c: Ctx, m: Member): RadarProfile | null {
 /** Signed in (or joined), so the radar goes to them, as the weekly email decides. */
 const signedIn = (c: Ctx, id: string) => !!c.s.seen[id] || !!c.s.profiles[id] || c.s.members.some((x) => x.id === id);
 
-/** A working Slack or webhook destination. */
+/** Slack or a webhook takes this member's Crystal Ball: one that works, and the plan posts it there (alertKindOpen). */
 const hasDest = (s: State, id: string) => {
   const mi = s.integrations?.members[id];
-  return [mi?.slack, mi?.webhook].some((d) => !!d && !d.broken);
+  return [mi?.slack, mi?.webhook].some((d) => !!d && !d.broken) && mi?.alerts?.radar !== false && alertKindOpen(s, id, "radar");
 };
+/** What a post tells of, marked sent once it is accepted (types.ts markTook). */
+const tookOf = (sigs: MemberSignal[], live = false): RadarTook => ({ keys: sigs.map((x) => x.key), cos: [...new Set(sigs.map((x) => x.companyId))], ...(live ? { live: true as const } : {}) });
 
 const radarOf = (d: State): RadarState => {
   d.radar ??= emptyRadar();
@@ -309,7 +311,12 @@ const radarOf = (d: State): RadarState => {
   d.radar.stats ??= { runs: 0, sent: 0, emails: 0, slack: 0, instant: 0 };
   return d.radar;
 };
-const sentKeys = (s: State, id: string) => s.radar?.members?.[id]?.sent ?? {};
+/** The signals already sent to them, and those in a post still waiting its 15 minutes, so neither goes twice. */
+const sentKeys = (s: State, id: string): Record<string, string> => {
+  const sent = s.radar?.members?.[id]?.sent ?? {};
+  const waiting = s.integrations?.members[id]?.pending?.radar ?? [];
+  return waiting.length ? { ...sent, ...Object.fromEntries(waiting.flatMap((x) => (x.kind === "radar" ? (x.took?.keys ?? []).map((k) => [k, x.at]) : []))) } : sent;
+};
 
 /**
  * Mark these signals sent to the member, and keep `rows` (the delivered ones and the Low ones that
@@ -1397,9 +1404,9 @@ async function runDay(opts: { now?: string; force?: boolean; origin?: string; fu
         if ((await (await import("../grow")).sendCapped(m.id, "radar", mail, { unsubscribeUrl })) === "sent") (via.push("email"), out.emails++);
       }
       if (slack && now1.slack && !upsOnly) {
-        await deliver(m.id, { kind: "radar", at: nowIso, day: tracked(day, base, m.id, "slack") });
-        via.push("slack");
-        out.slack++;
+        // Sent only when Slack accepted it. One that waits its turn is marked as it goes (lib/notify sendNow).
+        const how = await deliver(m.id, { kind: "radar", at: nowIso, day: tracked(day, base, m.id, "slack"), took: tookOf(out_) });
+        if (how === "sent") (via.push("slack"), out.slack++);
       }
       if (!via.length) continue;
       out.members++;
@@ -1421,7 +1428,8 @@ async function runDay(opts: { now?: string; force?: boolean; origin?: string; fu
           const head = radarAlert([{ kind: "radar", at: nowIso, day }], "")?.headline ?? `${FEATURE_NAME}: ${day.companies} new today`;
           pushInbox(d, m.id, [{ id: `radar:${today}`, at: nowIso, kind: "radar", line: head, sub: FEATURE_NAME, href: radarPath(today), alert: "radar" }]);
         }
-        logAlert(d, m.id, via.map((c) => ({ at: nowIso, alert: "radar", kind: "radar", channel: c === "email" ? ("email" as const) : ("slack" as const), count: Math.max(1, day.companies) })));
+        // Slack's own line is written where it was accepted (lib/notify sendNow).
+        if (via.includes("email")) logAlert(d, m.id, [{ at: nowIso, alert: "radar", kind: "radar", channel: "email", count: Math.max(1, day.companies) }]);
       });
     } catch (e) {
       console.error("radar failed for one member", e);
@@ -1497,13 +1505,9 @@ export async function radarInstant(nowIso?: string): Promise<number> {
     }
     const day = dayOf(out_, cardContext(c, m, now.slice(0, 10), await logosFor(c, m, out_)), "instant", now.slice(0, 10));
     if (!day) continue;
-    await T.mutate((d) => {
-      markSent(d, m.id, out_, now, "instant", mine, true);
-      radarOf(d).stats.instant++;
-      T.addSignal(d, m.id, "radar_sent", "instant", now);
-    });
-    await deliver(m.id, { kind: "radar", at: now, day: tracked(day, base, m.id, "slack") });
-    n++;
+    // The day keeps them at once; they count as sent when Slack accepts the post, so one refused comes with the morning.
+    await T.mutate((d) => keepForView(d, m.id, mine, now, true));
+    if ((await deliver(m.id, { kind: "radar", at: now, day: tracked(day, base, m.id, "slack"), took: tookOf(out_, true) })) !== "no") n++;
   }
   return n;
 }

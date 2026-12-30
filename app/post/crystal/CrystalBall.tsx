@@ -1074,7 +1074,7 @@ function TunePanel({
           {anyCo
             ? `Nothing is sent until your ideal client is set. Then High and Medium companies come by email on mornings when something moved.`
             : !view.email && !view.slack
-              ? `Connect Slack to get ${yourFeature} every morning. Until then it is here.`
+              ? `Connect Slack to get ${yourFeature} there too.`
               : !view.on
                 ? `${YOUR_FEATURE} is off by email and in Slack. This page still lists what moved.`
                 : `${view.email ? radarDelivery(me, view.slack) : me.radarSlack !== false ? `${YOUR_FEATURE} comes in Slack, on mornings when something moved.` : `${YOUR_FEATURE} is off in Slack.`} High and Medium only.`}
@@ -1087,7 +1087,7 @@ function TunePanel({
         <ProRow
           from="radar"
           title="In Slack as it happens"
-          free="Pro posts each signal to Slack the moment it shows. On Free they come each morning."
+          free="Pro posts each signal to Slack the moment it shows. On Free they come by email."
           desc={`Each signal posts to Slack the moment it shows${untilTrialEnds(me.plan) ? `, ${untilTrialEnds(me.plan)}` : ""}.${view.slack ? "" : " Connect Slack under Integrations to get them."}`}
         />
       </section>

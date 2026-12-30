@@ -43,7 +43,7 @@ const STARTERS: { key: Reason; t: string }[] = [
 function factOf(p: Pick, s: SeatFacts | null): string {
   if (s?.named) return `${p.first} ${s.now ? "is at" : "worked at"} ${s.info!.c.name}${s.now ? " now" : ""}.`;
   const w = p.why.replace(/\.?$/, ".");
-  // "Works with clients like yours" gets its subject; "You both know Acme." has one.
+  // "Works with your kind of company" gets its subject; "You both know Acme." has one.
   return /^(Works|Serves|Covers|Knows|Helps|Sells|Runs|Was|Is)\b/.test(w) ? `${p.first} ${w[0]!.toLowerCase()}${w.slice(1)}` : w === "A fractional on Merlin." ? `${p.first} is a fractional on Merlin.` : w;
 }
 

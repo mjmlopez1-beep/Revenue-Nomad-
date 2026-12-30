@@ -93,7 +93,7 @@ import { paidBack, removeScreenedOut } from "./scan/remove";
 import { TEACHING_WORK, isAssociateLead, isBelowLead, isEntryLevel, juniorPay, keepsNonGtm } from "./seniority";
 import { POLICY } from "./policy/core";
 import { cadenceOn } from "./cadence/core";
-import { answerNames, namesFor } from "./policy/names";
+import { answerNames, namesAway, namesFor } from "./policy/names";
 import { recordsNow, setSteps, stepsFor } from "./policy/steps";
 import { keptRunsLine } from "./workflows/keptLine";
 import { beforeLine } from "./beforeLine";
@@ -819,7 +819,7 @@ export interface State extends MessagingState {
    * values. `hit`: it matched (the value shows to them since: unlocks, with no credit spent). A miss keeps what they typed
    * (`value`) for an admin to check, like any fact added (`status` "open" until then). PROVE_TRIES misses a person a day.
    */
-  proves?: { memberId: string; ref: string; at: string; hit: boolean; value?: string; status?: "open" | "kept" | "dropped" }[];
+  proves?: { memberId: string; ref: string; at: string; hit: boolean; value?: string; status?: "open" | "kept" | "dropped"; /** A one-way mark of an address (detailMark), never the address. On a miss: one in the member's own files, counted as a try (lib/ownContacts.ts), not one of the day's typed tries. On a hit: the one address a free opening covers (stillCovers). */ own?: string }[];
   /** People who joined from the landing page (seed members sign in with their link). */
   /** proven: joined while sign-in links went by email, so the link proved the address (see trustOf). */
   /**
@@ -5947,6 +5947,39 @@ function inboxKey(emailRaw: string): string {
   return `${email.slice(0, at).split("+")[0].replace(/\./g, "")}@gmail.com`;
 }
 
+/** An email or phone as a one-way mark: what State.proves keeps of an address in place of the address itself. */
+const detailMark = (ref: string, field: string, value: string): string =>
+  createHmac("sha256", ID_KEY).update(`own-try:${ref}:${field === "email" ? inboxKey(value.replace(/\s+/g, "")) : proveNorm("phone", value)}`).digest("base64url").slice(0, 16);
+const coversOf = new WeakMap<object, Map<string, string>>();
+/**
+ * Whether what this member opened here still covers the value on file. An email or phone opened free (their own contact, or one
+ * they proved) covers that address only (State.proves, `hit` with `own`): when the record's address changes, the new one is locked
+ * for them as for anyone. What they paid for has no such mark, and covers a correction.
+ */
+function stillCovers(s: State, ref: string, memberId: string, field: string, value: string): boolean {
+  if (!s.proves?.length || !isContactDetail(field)) return true;
+  const rows = peek(s.proves);
+  const at = `${memberId} ${ref}`;
+  let mark: string | undefined;
+  if (served(s)) {
+    let by = coversOf.get(rows);
+    if (!by) {
+      by = new Map();
+      for (const r of rows) if (r.hit && r.own) by.set(`${r.memberId} ${r.ref}`, r.own);
+      coversOf.set(rows, by);
+    }
+    mark = by.get(at);
+  } else for (const r of rows) if (r.hit && r.own && r.ref === ref && r.memberId === memberId) mark = r.own;
+  return !mark || mark === detailMark(ref, field, value);
+}
+/** This member opened this person's email or phone, and that opening covers the value on file. */
+const openedDetail = (s: State, ref: string, memberId: string, field: string, value: string): boolean => (s.unlocks[ref] ?? []).includes(memberId) && stillCovers(s, ref, memberId, field, value);
+/** Opened free: kept with the one address it covers. */
+function openDetailFree(s: State, ref: string, memberId: string, field: string, value: string, at: string): void {
+  s.proves = [...(s.proves ?? []).filter((r) => !(r.hit && r.own && r.ref === ref && r.memberId === memberId)), { memberId, ref, at, hit: true, own: detailMark(ref, field, value) }];
+  s.unlocks[ref] = [...(s.unlocks[ref] ?? []).filter((m) => m !== memberId), memberId];
+}
+
 /**
  * The committed state's values, confirmations and unlocks by record, then field: what
  * s.values[fkey(id, field)] reads, without making that key for every read (a view reads a few
@@ -6549,7 +6582,7 @@ function cellOf(s: State, me: Member | null, node: Node | undefined, entity: Ent
   // the person's own website) shows only to the member who ran it (State.finds), never in the exchange and never for a credit.
   // A member who paid for one before this rule keeps it.
   if ((ownEmail || likely) && !mine) {
-    const had = !!me && ((byField(s, "unlocks", node!.id, f.key) ?? []).includes(me.id) || ownEmailHeld(s, me, node, entity, key));
+    const had = !!me && (((byField(s, "unlocks", node!.id, f.key) ?? []).includes(me.id) && stillCovers(s, fkey(node!.id, f.key), me.id, f.key, v.value)) || ownEmailHeld(s, me, node, entity, key));
     // The finder ran for this person: on this record, or (a seat holder's own-site record) on another of their seats.
     const ran = !!me && (!!s.finds?.[me.id]?.[node!.id] || !!own?.peers.some((id) => !!s.finds?.[me.id]?.[id]));
     if (!had && !ran) return { s: "empty", find: true };
@@ -6560,7 +6593,7 @@ function cellOf(s: State, me: Member | null, node: Node | undefined, entity: Ent
     !!me &&
     !mine &&
     !!f.gated &&
-    ((byField(s, "unlocks", node!.id, f.key) ?? []).includes(me.id) ||
+    (((byField(s, "unlocks", node!.id, f.key) ?? []).includes(me.id) && (entity !== "contact" || stillCovers(s, fkey(node!.id, f.key), me.id, f.key, v.value))) ||
       holdsPersonPartner(s, me, node, entity, key) ||
       holdsSeatPartner(s, me, node, entity, key) ||
       samePersonHeld(s, me, node, entity, key) ||
@@ -7718,7 +7751,7 @@ function samePersonHeld(s: State, me: Member | null, node: Node | undefined, ent
     if (!qn || qn.status !== "live" || qn.reporters?.includes(me.id) || !paidForName(s, me, q) || !sameName(name.value, qn.value)) continue;
     if (bundle) return true;
     const qv = valueOf(q, s, key);
-    if (qv && qv.status === "live" && !qv.reporters?.includes(me.id) && (s.unlocks[fkey(q.id, key)] ?? []).includes(me.id) && detailKey(key, qv.value) === detailKey(key, own!.value)) return true;
+    if (qv && qv.status === "live" && !qv.reporters?.includes(me.id) && openedDetail(s, fkey(q.id, key), me.id, key, qv.value) && detailKey(key, qv.value) === detailKey(key, own!.value)) return true;
   }
   return false;
 }
@@ -10962,7 +10995,7 @@ async function fullView(
       // The test of the second reader (RN_SELLS2_TEST): its card on the Data page.
       ...(sells2TestOn() && isAdmin(me) ? { sellsTest: true as const } : {}),
       ...(visitorsOn() && isAdmin(me) ? { visitorsAdmin: true as const } : {}),
-      ...(lookHomeOn() ? { asks: asksOf(awayOf(prof, nowMs), nowMs, zoneOf(s, me.id)) } : {}),
+      ...(lookHomeOn() ? { asks: asksOf({ ...awayOf(prof, nowMs), ...namesAway(s, me.id) }, nowMs, zoneOf(s, me.id)) } : {}),
       ...(visitorsSeen(s) && (isAdmin(me) || lookingOpen(s.rnlink?.[me.id], rnLinkOn())) ? { visitors: true as const, ...(look2On() ? { look2: { later: !!prof.lookLater && nowMs - Date.parse(prof.lookLater) < LOOK_LATER_DAYS * 86_400_000, ...(lookHomeOn() ? { home: true as const } : {}) } } : {}) } : {}),
       // "Coming soon" (RN_SOON, lib/soon.ts): left out when nothing is soon for them (always for an admin).
       ...((keys) => (keys.length ? { soon: { keys, kept: { proposals: (s.proposals ?? []).filter((p) => p.memberId === me.id).length, contracts: (s.documents ?? []).filter((d) => d.memberId === me.id).length, evidence: (s.evidence?.[me.id] ?? []).length }, beta: betaListOf(s, me.id) } } : {}))(soonOf(me.email)),
@@ -12302,14 +12335,15 @@ export async function perform(
     const me0 = memberByToken(seed0, token, s0);
     if (!me0) throw new ActionError("You're signed out. Sign in again to add, confirm or unlock.");
     const g0 = viewGraph(seed0, s0);
-    const id0 = companyIndex(g0).get(String(a.companyId ?? ""));
+    const ids = [...new Set([a.companyId, ...(Array.isArray(a.more) ? a.more : [])].slice(0, 100).flatMap((x) => companyIndex(g0).get(String(x ?? "")) ?? []))];
     // On Pro nothing is unlocked, so looking at a company is what opens it: kept once a company, for "You opened" (openedBy).
-    const keep = !!id0 && accessFor(s0, me0.id) === "open" && !openedBy(g0, s0, me0, id0);
-    if (!id0 || (s0.firstOpen?.[me0.id] && !keep)) return { message: "" };
+    // The page sends several looks together (app/post/opened.ts), so a member browsing fast makes one save.
+    const keep = accessFor(s0, me0.id) === "open" ? ids.filter((id) => !openedBy(g0, s0, me0, id)) : [];
+    if (!ids.length || (s0.firstOpen?.[me0.id] && !keep.length)) return { message: "" };
     await mutate((d) => {
       const at = new Date().toISOString();
       (d.firstOpen ??= {})[me0.id] ??= at;
-      if (keep) ((d.planOpens ??= {})[me0.id] ??= {})[id0] ??= at;
+      for (const id of keep) ((d.planOpens ??= {})[me0.id] ??= {})[id] ??= at;
     });
     return { message: "" };
   }
@@ -12378,7 +12412,13 @@ export async function perform(
       ? await (async () => {
           const [seed0, s0] = await Promise.all([loadSeed(), loadState()]);
           const m0 = memberByToken(seed0, token, s0);
-          return m0 ? (await import("./ownContacts")).ownContact(s0, m0.id) : null;
+          if (!m0) return null;
+          const g0 = viewGraph(seed0, s0);
+          const asked = (a.type === "unlock" ? [a] : a.items.slice(0, 60)).filter(detailIn).flatMap((it) => {
+            const id = pubIndexOf(g0).get(String(it.id ?? "")) ?? String(it.id ?? "");
+            return g0.contacts.has(id) ? [{ ref: fkey(id, String(it.field)), field: it.field as ProveField }] : [];
+          });
+          return asked.length ? (await import("./ownContacts")).ownAsked(m0.id, asked) : null;
         })()
       : null;
   // This unlock's undo id: one a request, so a change that runs again in its batch (flush's replay) is remembered once.
@@ -12400,6 +12440,8 @@ export async function perform(
     // An unlock: what the member could open before it (each key's list as it was), so Undo knows exactly what it opened.
     /** The member's own emails and phones this opened (ownOne): nothing was paid, so an undo leaves them open. */
     const ownOpened: string[] = [];
+    /** Emails and phones opened free before, at an address no longer on file, and bought now: an undo locks them again. */
+    const boughtOver = new Set<string>();
     const unlocksBefore = a?.type === "unlock" || a?.type === "unlockMany" ? { ...s.unlocks } : null;
     // Add, Add a person and a suggested addition put new records in the graph as they go: theirs is their own. Every other
     // action only reads it: the served state's, kept and shared, while nothing it reads has changed (readGraph).
@@ -13131,7 +13173,7 @@ export async function perform(
             // The company's unlock opens the rest with it (planSees): nothing is recorded fact by fact.
             give(idK);
             return {
-              message: `Opened ${co.name} free: your first move today. Everything on it is open but rates, emails and phones, ${CONTACT_SAY} each. Pro opens all 3 moves every morning.`,
+              message: `Opened ${co.name} free: your first move today. Everything on it is open but rates, emails and phones, ${CONTACT_SAY} each. Pro opens all 3 moves.`,
               cells: [
                 ...open.map((x) => changed(x.entity, x.node, x.field)),
                 ...(coLocked ? [...IDENTITY_FIELDS, "hq"].map((field) => changed("company", co, field)) : []),
@@ -13193,7 +13235,7 @@ export async function perform(
           /** This member sees this fact already: they added it or paid for it. */
           const has = (node: Node, field: string) => {
             const v = valueOf(node, s, field);
-            return !!v && v.status === "live" && (v.by === me.id || (s.unlocks[fkey(node.id, field)] ?? []).includes(me.id));
+            return !!v && v.status === "live" && (v.by === me.id || openedDetail(s, fkey(node.id, field), me.id, field, v.value));
           };
           /**
            * An open role at a company the member can see: its role, its posting and its rate are one
@@ -13264,7 +13306,7 @@ export async function perform(
             const k = fkey(node.id, f.key);
             const cur = valueOf(node, s, f.key);
             if (!cur || cur.status !== "live") return;
-            if (!f.gated || cur.by === me.id || (s.unlocks[k] ?? []).includes(me.id) || todo.some((t) => t.k === k)) return;
+            if (!f.gated || cur.by === me.id || openedDetail(s, k, me.id, f.key, cur.value) || todo.some((t) => t.k === k)) return;
             // The email finder's emails are private to whoever runs it (findEmail), never for sale.
             if (it.entity === "contact" && f.key === "email" && finderEmail(node, s)) return;
             // An email from Merlin's starter set where the rules hide it now (starterEmailShows): nothing to sell.
@@ -13277,7 +13319,7 @@ export async function perform(
               return;
             }
             // Their own email or phone: it shows from now on, and no credit is ever taken.
-            if (it.entity === "contact" && isContactDetail(f.key) && ownOne?.(f.key as ProveField, cur.value)) {
+            if (it.entity === "contact" && isContactDetail(f.key) && ownOne?.has(k)) {
               if (!yours.some((x) => x.k === k)) yours.push({ k, node, field: f.key });
               return;
             }
@@ -13386,7 +13428,7 @@ export async function perform(
           if (apart.length) todo.splice(0, todo.length, ...todo.filter((t) => !apart.includes(t)));
           const apartSay = apart.length ? `${apart.length === 1 ? "1 email was left out because it opens" : `${apart.length} emails were left out because they open`} free on ${apart.length === 1 ? "its" : "their"} own.` : "";
           if (apart.length && !yours.length && !todo.length && !free.length && !forNothing.length) return { message: `${apartSay.slice(0, -1)}, so nothing was spent.` };
-          for (const y of yours) (s.unlocks[y.k] = [...(s.unlocks[y.k] ?? []), me.id]), ownOpened.push(y.k);
+          for (const y of yours) openDetailFree(s, y.k, me.id, y.field, valueOf(y.node, s, y.field)!.value, now), ownOpened.push(y.k);
           const yoursCells = yours.map((y) => changed("contact", y.node, y.field));
           const yoursSay = yours.length ? `${yours.length === 1 ? `This ${yours[0].field === "email" ? "email" : "phone number"} is in your own contacts` : `${yours.length} of these are in your own contacts`}. Your own contacts are always free.` : "";
           if (yours.length && !todo.length && !free.length && !forNothing.length) return { message: `${yoursSay}${apartSay ? ` ${apartSay}` : ""}`, cells: yoursCells };
@@ -13454,7 +13496,12 @@ export async function perform(
               continue;
             }
             s.ledger.push({ memberId: me.id, delta: cost(t) ? -cost(t) : 0, reason: "unlock", ref: t.k, at: now, ...(freeKs.has(t.k) ? { why: "free" as const } : fromBall(t) ? { why: "crystal" as const } : fromPlan(t) ? { why: "reply" as const } : {}) });
-            s.unlocks[t.k] = [...(s.unlocks[t.k] ?? []), me.id];
+            // An older address of theirs was open here free: this purchase takes its place.
+            if (isContactDetail(t.field) && s.proves?.some((r) => r.hit && r.own && r.ref === t.k && r.memberId === me.id)) {
+              s.proves = s.proves.filter((r) => !(r.hit && r.own && r.ref === t.k && r.memberId === me.id));
+              boughtOver.add(t.k);
+            }
+            s.unlocks[t.k] = [...(s.unlocks[t.k] ?? []).filter((m) => m !== me.id), me.id];
           }
           /** Open a fact at no further charge. False when there is nothing there. At a company the trial opened, it shows through the open (nothing is recorded). */
           const give = (node: Node, field: string) => {
@@ -14178,7 +14225,7 @@ export async function perform(
             (holdsOpenRole(s, me, node) || (s.unlocks[fkey((node as EngNode).companyId, "identity")] ?? []).includes(me.id));
           // A person's name or title counts as paid for by whoever paid for the other half (PERSON_BUNDLE), and so does a seat's holder or role (SEAT_BUNDLE).
           const paid =
-            (s.unlocks[k] ?? []).includes(me.id) ||
+            ((s.unlocks[k] ?? []).includes(me.id) && (!cur || stillCovers(s, k, me.id, f.key, cur.value))) ||
             paidRole ||
             (a.entity === "contact" && (holdsPersonPartner(s, me, node, a.entity, f.key) || samePersonHeld(s, me, node, a.entity, f.key))) ||
             (a.entity === "engagement" && holdsSeatPartner(s, me, node, a.entity, f.key)) ||
@@ -14233,7 +14280,7 @@ export async function perform(
           // A hidden company's website, LinkedIn and full HQ are not on show to this member (the answer would hand them over).
           if (a.entity === "company" && (IDENTITY_FIELDS.has(f.key) || f.key === "hq") && hiddenFor(node.id)) throw new ActionError("There's nothing here to confirm. You can only confirm a fact you can see.");
           // (Or it shows to them some other way: their plan opens it, or the email finder found it for them.)
-          const canSee = !f.gated || (s.unlocks[k] ?? []).includes(me.id) || freeFor(a.entity, node.id, f.key) || cellOf(s, me, node, a.entity, f.key, idx0).s === "value";
+          const canSee = !f.gated || (!!cur && openedDetail(s, k, me.id, f.key, cur.value)) || freeFor(a.entity, node.id, f.key) || cellOf(s, me, node, a.entity, f.key, idx0).s === "value";
           // A fact in review (reported, an admin has not looked yet) can be confirmed too: it shows with Verify (Cell.review).
           const inReview = cur?.status === "reported" && cellOf(s, me, node, a.entity, f.key, idx0).s !== "value";
           if (!cur || (cur.status !== "live" && cur.status !== "reported") || inReview || !canSee || cur.reporters?.includes(me.id)) throw new ActionError("There's nothing here to confirm. You can only confirm a fact you can see.");
@@ -14309,16 +14356,15 @@ export async function perform(
           const typed = String(a.value ?? "").slice(0, 200);
           if (!proveOk(field, typed)) throw new ActionError(field === "email" ? "That doesn't look like an email. Check it and try again." : "That doesn't look like a phone number. Check it and try again.");
           const rows = (s.proves ??= []);
-          const misses = peek(rows).filter((r) => r.memberId === me.id && r.ref === k && !r.hit && nowMs - Date.parse(r.at) < DAY).length;
+          const misses = peek(rows).filter((r) => r.memberId === me.id && r.ref === k && !r.hit && !r.own && nowMs - Date.parse(r.at) < DAY).length;
           if (misses >= PROVE_TRIES) throw new ActionError(PROVE_LIMIT_SAY);
           if (proveNorm(field, typed) !== proveNorm(field, cur.value)) {
             rows.push({ memberId: me.id, ref: k, at: now, hit: false, value: typed.trim(), status: "open" });
             const left = PROVE_TRIES - misses - 1;
             return { message: `${PROVE_MISS_SAY}${left ? "" : ` ${PROVE_LIMIT_SAY}`}`, cells: [changed("contact", node, field)] };
           }
-          rows.push({ memberId: me.id, ref: k, at: now, hit: true });
           // It shows to them from now on, with no credit spent (no unlock line: never refunded, never counted as bought).
-          if (!(s.unlocks[k] ?? []).includes(me.id)) s.unlocks[k] = [...(s.unlocks[k] ?? []), me.id];
+          openDetailFree(s, k, me.id, field, cur.value, now);
           const list = s.verifications[k] ?? [];
           const pays = !list.includes(me.id) && confirmPays(s, me, k, cur, nowMs, "blind");
           if (!list.includes(me.id)) s.verifications[k] = [...list, me.id];
@@ -15616,7 +15662,7 @@ export async function perform(
             j.slackEmail ??= now;
             delete prof.radarOff;
             if (prof.radarEmail === "off") delete prof.radarEmail;
-            return { message: "Your daily picks come by email each morning." };
+            return { message: "Company alerts come by email." };
           }
           // Day 3's pod card: Not now. It doesn't come back.
           if (a.what === "podNo") {
@@ -15851,7 +15897,7 @@ export async function perform(
     const kept = [...wrote.filter(staysOpen).map((l) => l.ref), ...ownOpened];
     if (undoId && unlocksBefore && bought.some((l) => l.delta < 0)) {
       const stays = new Set(kept);
-      const keys = Object.keys(s.unlocks).filter((k) => !stays.has(k) && s.unlocks[k] !== unlocksBefore[k] && s.unlocks[k].includes(me.id) && !(unlocksBefore[k] ?? []).includes(me.id));
+      const keys = Object.keys(s.unlocks).filter((k) => !stays.has(k) && s.unlocks[k] !== unlocksBefore[k] && s.unlocks[k].includes(me.id) && (boughtOver.has(k) || !(unlocksBefore[k] ?? []).includes(me.id)));
       for (const [k, v] of recentUnlocks) if (nowMs - Date.parse(v.at) > UNLOCK_UNDO_MS + UNLOCK_UNDO_GRACE_MS) recentUnlocks.delete(k);
       recentUnlocks.set(undoId, { by: me.id, at: now, refs: bought.map((l) => l.ref), keys, kept });
       // With the day's undos used, none is offered.
@@ -16814,7 +16860,7 @@ export const tableInternals = {
   graphSteps: viewGraphSteps,
   // The company behind a public id: its own, or its seat's or person's. Null: none.
   companyOf: (g: Graph, pub: string): string | null => companyIndex(g).get(pub) ?? null,
-  pauseFor, signedIn, isSystem, trialLead, valueOf, live, cellOf, identityHidden, tracksOf, pubId, pubIndexOf, inboxKey, firstName, ID_KEY,
+  pauseFor, signedIn, isSystem, trialLead, valueOf, live, cellOf, identityHidden, tracksOf, pubId, pubIndexOf, inboxKey, firstName, ID_KEY, detailMark, openedDetail,
   // What every table reads first on a served state (its graph, facts by record, members, fractionals...), worked out in steps and kept.
   prepare: (seed: Seed, s: State): Promise<void> | void => prepare(seed, s),
   // Your network's "Your seat" card: who is already on file at the member's own seat company; the seat a seat guess's Confirm claims.
@@ -17603,27 +17649,17 @@ export async function partnersView(token: string | null): Promise<PartnersView |
  * that conflicts), and not already open to the viewer (they paid, or it is their seat). Keyed by
  * the seat's public id.
  */
+const PARTNER_KEYS = ["industries", "employees", "revenue", "countries", ...SELLS_KEYS] as const;
 function partnerTitles(g: Graph, s: State, tracks: Tracks, idx: MemberIndex, me: Member, fn: string | null, icp: Icp | null): Record<string, string> {
   const out: Record<string, string> = {};
   if (!icp || !(icp.industries.length || icp.employees.length || icp.revenue.length || icp.countries.length || SELLS_KEYS.some((k) => icp[k]?.length))) return out;
-  // The table's own test (icpTest in app/post/model.ts) on what is on file, kept loose: only a known part that conflicts rules a company out.
-  const lower = (v: string) => v.trim().toLowerCase();
-  const country = (v: string) => {
-    const k = lower(v).replace(/\./g, "");
-    return k === "us" || k === "usa" || k === "united states of america" ? "united states" : k === "uk" ? "united kingdom" : k;
-  };
-  const conflicts = (want: string[], have: string | null, key: (v: string) => string) => !!want.length && !!have && !want.some((w) => key(w) === key(have));
+  // The one rule (lib/idealClient.ts criterion) on what is on file, kept loose: only a known part that conflicts rules a company out.
   const fitsAt = new Map<string, boolean>();
   const fits = (c: Node) => {
     let ok = fitsAt.get(c.id);
     if (ok === undefined) {
-      ok =
-        !conflicts(icp.industries, live(c, s, "industry"), lower) &&
-        !conflicts(icp.employees, live(c, s, "employees"), (v) => v) &&
-        !conflicts(icp.revenue, live(c, s, "revenue"), (v) => v) &&
-        !conflicts(icp.countries, geoOf(c, s).country, country) &&
-        // A known business model or sales motion the ideal client doesn't want rules it out too; one not on file never does.
-        !SELLS_KEYS.some((k) => criterion(k, icp[k] ?? [], fitFactsOf(c, s)[k]) === false);
+      const facts = fitFactsOf(c, s);
+      ok = !PARTNER_KEYS.some((k) => criterion(k, icp[k] ?? [], facts[k]) === false);
       fitsAt.set(c.id, ok);
     }
     return ok;
@@ -21262,7 +21298,8 @@ function ownNameSeen(s: State, me: Member | null, node: Node | undefined): boole
 function ownEmailHeld(s: State, me: Member | null, node: Node | undefined, entity: Entity, key: string): boolean {
   const own = (node as PersonNode | undefined)?.own;
   if (!me || !own || entity !== "contact" || key !== "email") return false;
-  return own.peers.some((id) => id !== node!.id && (s.unlocks[fkey(id, "email")] ?? []).includes(me.id));
+  const v = valueOf(node!, s, "email");
+  return !!v && own.peers.some((id) => id !== node!.id && openedDetail(s, fkey(id, "email"), me.id, "email", v.value));
 }
 
 /** Remove my name for a prospect (Seed.ownSiteProspects): the same person at their own firm, by its name or website. Returns how many came off. */

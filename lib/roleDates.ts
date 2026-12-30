@@ -18,6 +18,18 @@ const dayMs = (iso: string | null | undefined) => {
   return /^\d{4}-\d{2}-\d{2}$/.test(d) && Number.isFinite(at) ? at : null;
 };
 
+/**
+ * Whole days from a day on file ("2026-12-03", or a full time) to the reader's own today: one count everywhere, so a signal is
+ * never "10 days old" on one page and "11" on the next (lib/radar/types.ts sigAgeDays counts the same way). Never by the hour.
+ */
+export function daysSince(iso: string, nowMs = Date.now()): number {
+  const n = new Date(nowMs);
+  const today = Date.UTC(n.getFullYear(), n.getMonth(), n.getDate());
+  const t = new Date(iso);
+  const day = iso.length > 10 ? Date.UTC(t.getFullYear(), t.getMonth(), t.getDate()) : Date.parse(`${iso}T00:00:00Z`);
+  return Math.round((today - day) / DAY);
+}
+
 /** "Oct 22" (UTC day), the year added when it isn't this year. */
 export const roleDay = (iso: string, nowMs = Date.now()) => {
   const at = new Date(dayMs(iso) ?? Date.parse(iso));
@@ -38,7 +50,7 @@ export function roleDateWords(posted: string | null | undefined, seen: string | 
 export function agoWords(iso: string | null | undefined, nowMs = Date.now()): string | null {
   const at = dayMs(iso);
   if (at === null) return null;
-  const days = Math.max(0, Math.round((nowMs - at) / DAY));
+  const days = Math.max(0, daysSince(iso!.slice(0, 10), nowMs));
   if (days === 0) return "today";
   if (days === 1) return "yesterday";
   if (days < 45) return `${days} days ago`;

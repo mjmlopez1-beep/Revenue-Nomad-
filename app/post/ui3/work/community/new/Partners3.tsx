@@ -64,7 +64,7 @@ export function Partners3({ records, ready, reload, back }: { records: Fractiona
         <button type="button" className="bi-lk cx3-back" onClick={back} data-back>
           <WIc n="back" /> Referrals
         </button>
-        <Head title="Referral partners" line={!c.me.icp ? "Say who your clients are to see who worked with them." : wait ? undefined : all.length ? `${num(all.length)} ${all.length === 1 ? "fractional" : "fractionals"} worked at companies like your clients.` : "Nobody has worked at companies like your clients yet."}>
+        <Head title="Referral partners" line={!c.me.icp ? "Say who your ideal client is to see who worked with that kind." : wait ? undefined : all.length ? `${num(all.length)} ${all.length === 1 ? "fractional" : "fractionals"} worked with your kind of company.` : "Nobody has worked with your kind of company yet."}>
           <button type="button" className="bi-btn lime" onClick={() => setInvite(true)}>
             <WIc n="plus" /> Invite a fractional
           </button>
@@ -103,7 +103,7 @@ export function Partners3({ records, ready, reload, back }: { records: Fractiona
                 <RowsWait line="Loading referral partners" />
               ) : !list.length ? (
                 <div className="bi-none">
-                  <h2>{fn ? (fn === c.me.function ? `${fn} is your own function.` : `Nobody in ${fn} yet.`) : fits ? "Nobody is named at companies like your clients yet." : "No company on file fits your ideal client yet."}</h2>
+                  <h2>{fn ? (fn === c.me.function ? `${fn} is your own function.` : `Nobody in ${fn} yet.`) : fits ? "Nobody is named at your kind of company yet." : "No company on file fits your ideal client yet."}</h2>
                   {fn ? (
                     <button type="button" className="bi-btn" onClick={() => pick(null)}>
                       See all functions

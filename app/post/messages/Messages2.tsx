@@ -215,7 +215,7 @@ export function Messages2({ head }: { head?: MessagesHead } = {}) {
         const other = r.fn && me.function && r.fn !== me.function ? `Covers ${r.fn}. You cover ${me.function}.` : null;
         if (!r.fits && !r.clients?.line && !other) continue;
         seen.add(r.memberId);
-        out.push({ memberId: r.memberId, name: r.name, pic: r.pic, first: r.first ?? firstOf(r.name), title: r.title ?? "", fn: r.fn, why: r.fits ? `Serves ${r.clients?.line ? midSentence(r.clients.line).replace(/\.$/, "") : "clients like yours"}.` : r.clients?.line ?? other ?? "", seat: seatOf(r.memberId) });
+        out.push({ memberId: r.memberId, name: r.name, pic: r.pic, first: r.first ?? firstOf(r.name), title: r.title ?? "", fn: r.fn, why: r.fits ? `Serves ${r.clients?.line ? midSentence(r.clients.line).replace(/\.$/, "") : "your kind of company"}.` : r.clients?.line ?? other ?? "", seat: seatOf(r.memberId) });
       }
     // Someone new first: a fractional the member already talks to opens that conversation instead.
     return out.sort((a, b) => Number(talked.has(a.memberId)) - Number(talked.has(b.memberId))).slice(0, 5);

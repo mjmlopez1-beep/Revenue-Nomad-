@@ -266,7 +266,7 @@ function Together({ peers, records, openTeam, openPartners }: { peers: PeersView
       <ul className="bi-card cx3-ways">
         {!c.me.icp
           ? row("partners", "users", "Referral partners", "Say who your clients are first", "Set ideal client", c.openProfile)
-          : row("partners", "users", "Referral partners", c.waiting || !records.length ? "Finding people who worked with companies like your clients" : n ? `${plural(n, "fractional")} worked at companies like your clients` : "Nobody at companies like your clients yet", "See partners", openPartners)}
+          : row("partners", "users", "Referral partners", c.waiting || !records.length ? "Finding people who worked with your kind of company" : n ? `${plural(n, "fractional")} worked with your kind of company` : "Nobody with your kind of company yet", "See partners", openPartners)}
         {row("circle", "msg", "Your circle", peers.circle ? (peers.circle.unread ? `${plural(peers.circle.unread, "new post")} in ${peers.circle.name}` : peers.circle.name) : "A circle is 6 to 8 fractionals who meet once a month", peers.circle ? "See circle" : peers.offer?.id ? "Join a circle" : "Start a circle", null, <CircleSection circle={peers.circle ?? null} offer={peers.offer ?? null} heading={false} />)}
         {row("teams", "flag", "Pitch together", one ? `You and ${one.with.first} are pitching ${low(coOf(one))}` : live.length ? `You have ${plural(live.length, "team")}` : "Pair up with one fractional to win one company", live.length ? "See teams" : "Find a partner", live.length ? null : () => c.openPage("peers"), <Teams teams={peers.teams} onOpen={openTeam} />)}
       </ul>

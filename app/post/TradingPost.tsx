@@ -3431,12 +3431,12 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     contracts: onContracts,
     hrefs: {
       today: pageHref("today"),
-      companies: tableHref("companies", listTab),
-      engagements: tableHref("engagements", listTab),
-      people: tableHref("people", listTab),
+      companies: tableHref("companies", "all", defaultsFor(me).f, null),
+      engagements: tableHref("engagements", "all", defaultsFor(me).f, null),
+      people: tableHref("people", "all", defaultsFor(me).f, null),
       hiring: tableHref("engagements", "hiring", hiringFilters, null, false),
       // Find was retired (owner, 2026-12-15): an old link to it is Companies' address.
-      find: tableHref("companies", listTab),
+      find: tableHref("companies", "all", defaultsFor(me).f, null),
       contracts: pageOnlyHref("contracts"),
       // A page's own address, the same from every page (the table's list, view and filters stay out of it): People, Seats and Hiring now link to Crystal Ball as Home does.
       page: (x) => (x === "proposals" ? proposalsHref(false) : pageOnlyHref(x as Page)),
@@ -3467,6 +3467,17 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   const navOn2Raw = nav2.find((it) => it.current) ?? null;
   // The new design calls each page by its sidebar name everywhere (the breadcrumb and the title while a page loads): Companies (owner, 2026-12-15; was Target Companies).
   const navOn2 = navOn2Raw && ui3 && UI3_LABEL[navOn2Raw.key] ? { ...navOn2Raw, label: UI3_LABEL[navOn2Raw.key] } : navOn2Raw;
+  /**
+   * Companies, People and Seats each open on the member's own start: the filters and sort picked on one of them never
+   * narrow the next unseen (a tester's report, Dec 29, 2026). A saved list, an answer or an address brings its own.
+   */
+  const freshList = (k: RecordType) => {
+    setRecordType(k);
+    setFilters(defaultsFor(me).f);
+    setSort(null);
+    setTabPicked("all");
+    if (k === "companies") setTargetsMode("list");
+  };
   const navTo2 = useStable((it: NavItem2) => {
     const k = it.key;
     if (k !== "today" && !okToLeave()) return;
@@ -3483,16 +3494,14 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     if (k === "find") {
       setDrawer(null);
       setSearchTab(null);
-      setRecordType("companies");
-      setTabPicked(listTab);
+      freshList("companies");
       return setPage("table");
     }
     setDrawer(null);
     if (k === "companies" || k === "engagements" || k === "people") {
       setQuery("");
       setSearchTab(null);
-      setRecordType(k);
-      setTabPicked(listTab);
+      freshList(k);
       setPage("table");
       return;
     }
@@ -3724,7 +3733,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     openProfile: () => setIcpOpen(true),
     table: {
       recordType,
-      setRecordType,
+      // From one list to another inside a page (People's "Companies", Settings' lists): the same rule as the sidebar.
+      setRecordType: (k) => (k === recordType ? undefined : freshList(k)),
       tab,
       setTab,
       sort,
