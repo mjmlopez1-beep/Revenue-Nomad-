@@ -86,6 +86,8 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** Where a client of theirs is said to be one: no deal there, or one that is over. */
 const CLIENT_AT: ReadonlySet<Stage | "none"> = new Set(["none", "won", "lost", "notnow", "quiet"]);
+/** The top card says they are a client of theirs, so no other card on the page says it again. */
+export const saysClient = (key: Stage | "none", client: Pick<ClientMark, "current"> | null | undefined): boolean => key === "won" || (!!client?.current && CLIENT_AT.has(key));
 
 /** The top card for a company, from its record and its deal. `today`: the member's own day. */
 export function topOf(x: { name: string | null; locked: boolean; /** Nothing is on file there (CompanyRec.empty): its card never promises who decides. */ empty?: boolean; record: Pick<CompanyRecord, "status" | "wayIn" | "nextStep">; deal: PipelineRec | null; /** Their client now (Me.clients). */ client?: Pick<ClientMark, "current" | "words" | "money"> | null; today?: string; daysSince: (iso: string) => number }): TopCard {
@@ -94,7 +96,7 @@ export function topOf(x: { name: string | null; locked: boolean; /** Nothing is 
   if (x.locked) return { tab: "Locked", head: x.name ? (x.empty ? `Open ${x.name} to add what you know.` : `Open ${x.name} to see who decides.`) : "Open this company to see its name.", act: "unlock", button: "", notNow: null };
   const deal = x.deal;
   // Their client now, on Money or by a seat: never a target to add, or a deal to open again. A deal that is open is the next piece of work there.
-  if (x.client?.current && CLIENT_AT.has(status.key)) {
+  if (x.client?.current && saysClient(status.key, x.client)) {
     const since = x.client.words.match(/ since (.+)$/)?.[1];
     const won = status.key === "won" && !x.client.money ? (deal?.seat ? "See the terms" : deal?.won ? "Add your seat" : "Add the terms") : null;
     return { tab: "Your client", head: since ? `${who} has been your client since ${since}.` : `${who} is your client.`, act: won ? "terms" : x.client.money ? "money" : "none", button: won ?? (x.client.money ? "Open in Money" : ""), notNow: null };

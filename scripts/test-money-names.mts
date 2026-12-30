@@ -311,6 +311,7 @@ for (const w of [1440, 390])
     const card = await words(p, "[data-co-top]");
     check(`${w}: a client's page says they are a client, and since when`, /has been your client since [A-Z][a-z]{2} \d{4}\./.test(card) && !/targets/i.test(card), card);
     check(`${w}: nothing on it offers them as a target`, (await p.getByRole("button", { name: /Add to (my )?targets/ }).count()) === 0);
+    check(`${w}: ...said once on the page`, ((await p.locator("main").innerText()).match(/your client since/gi) ?? []).length === 1);
     check(`${w}: it fits`, (await wide(p)) <= 0);
     await shot(p, `client-page-${w}`);
     await p.getByRole("button", { name: "Open in Money" }).click();
