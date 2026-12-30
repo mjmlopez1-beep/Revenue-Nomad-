@@ -13,7 +13,7 @@ export const GROUP_WORD: Record<TuneGroup, string> = { role: "Role posted", seat
 export const GROUP_HELP: Record<TuneGroup, string> = {
   role: "A fractional role like yours is posted, so they are hiring for it right now.",
   seat: "A fractional seat like yours ended or is a year in, so the work may need someone new.",
-  lead: "A leader left or a new one arrived, and new leaders often bring in help fast.",
+  lead: "A leader is off the team page or a new one arrived, and new leaders often bring in help fast.",
   adj: "They just hired a fractional in another function, and companies that bring in one often add the next.",
   rep: "They have hired fractionals before, so they already know how to work with one.",
   grow: "They are growing (new money, sales hires or more people), which creates work before there is budget for a full-time hire.",

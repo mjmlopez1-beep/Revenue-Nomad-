@@ -353,7 +353,7 @@ function needPart(x: OppIn, s: SeatState, skip: OppSkip | null): OppPart {
     return part("Strong", `A fractional ${fn} seat ended${when}. No replacement is on file.`);
   }
   if (!filled && kinds.includes("gap")) return part("Strong", `No ${fn ? `${fn} ` : ""}leader is on the team page.`);
-  if (!filled && kinds.includes("departure")) return part("Strong", `The ${fn ? `${fn} ` : ""}leader left. No replacement is on file.`);
+  if (!filled && kinds.includes("departure")) return part("Strong", `The ${fn ? `${fn} ` : ""}leader is no longer on the team page. No new one is on file.`);
   const soft = (x.row?.sigs ?? []).find((g) => !NEED_STRONG.includes(g.kind)) ?? (x.row?.sigs ?? [])[0];
   if (soft) return part("Some", `${upper(soft.line.split(" · ")[0].replace(/\.$/, ""))}.`);
   const other = [...new Set((x.c.engagements ?? []).filter((e) => !openRoleSeat(e) && !e.yours).map((e) => cellV(e.cells.function)).filter((f): f is string => !!f && f !== fn))];

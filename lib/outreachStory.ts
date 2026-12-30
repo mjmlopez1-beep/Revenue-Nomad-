@@ -523,7 +523,8 @@ function leadClause(t: Trigger, nowMs: number): string {
       if (t.whom) return `With the ${roleNoun(t)} you list for ${t.whom} open${d ? ` since ${d}` : ""}`;
       return `With your ${roleNoun(t)} open${d ? ` since ${d}` : ""}`;
     case "leaderLeft":
-      return `Since your ${fn} leader moved on${d ? ` in ${d}` : ""}`;
+      // Seen on their team page only, so the note never says anybody left, and never says where it was seen.
+      return `If your ${fn} leader seat is open`;
     case "seatEnding":
       return `With your fractional ${fn} seat wrapping up${d ? ` in ${d}` : ""}`;
     case "seatYear":
@@ -548,7 +549,7 @@ function plainNow(t: Trigger, nowMs: number): string {
       if (t.whom) return `I'm writing because you list the ${roleNoun(t)} for ${t.whom}${d ? `, open since ${d}` : ""}.`;
       return `I'm writing because your ${roleNoun(t)} is open${d ? `, listed ${d}` : ""}.`;
     case "leaderLeft":
-      return `I'm writing because your ${fn} leader moved on${d ? ` in ${d}` : ""}.`;
+      return `I'm writing in case your ${fn} leader seat is open.`;
     case "seatEnding":
       return `I'm writing because your fractional ${fn} seat wraps up${d ? ` in ${d}` : " soon"}.`;
     case "seatYear":
@@ -801,7 +802,7 @@ function newsLine(t: Trigger, nowMs: number): string {
       if (t.whom) return `the ${roleNoun(t)} you list for ${t.whom} opened${d ? ` on ${d}` : ""}`;
       return `your ${roleNoun(t)} opened${d ? ` on ${d}` : ""}`;
     case "leaderLeft":
-      return `your ${t.fn ?? ""} leader moved on`.replace("  ", " ");
+      return `your ${t.fn ?? ""} leader seat may have opened`.replace("  ", " ");
     case "seatEnding":
       return `your fractional ${t.fn ?? ""} seat is set to wrap up${d ? ` in ${d}` : ""}`.replace("  ", " ");
     case "funding":

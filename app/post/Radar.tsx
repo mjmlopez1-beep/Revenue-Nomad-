@@ -292,7 +292,7 @@ export function RadarPage({
           <summary>How it ranks</summary>
           <Prop name="compass" height={56} className="rd-how-art" />
           <p>
-            Each company has something new on Merlin: a new open {fn} role, a {fn} seat that just ended or a {fn} leader who left, a fractional hire in another function, or a first
+            Each company has something new on Merlin: a new open {fn} role, a {fn} seat that just ended or a {fn} leader no longer on the team page, a fractional hire in another function, or a first
             sales team. Most likely comes first, each with why now
             {view.beforeFromMember && before.length ? `, and the functions you said come before yours (${before.join(", ")}) count for more` : ""}.{" "}
             {me.crystal === "all" ? "Open any of them right here, free." : me.crystal ? "Your first move today opens right here, free, with all but rates, emails and phones." : "Unlock any of them right here."}

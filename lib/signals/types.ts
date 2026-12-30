@@ -24,7 +24,7 @@ export const SIGNAL_NAMES: Record<RadarKind, { name: string; sub: string }> = {
   seat: { name: "A fractional seat ended", sub: "A fractional seat in your function ended there." },
   funding: { name: "Raised funding", sub: "A new round, from its SEC filing." },
   arrival: { name: "A new leader joined", sub: "A new leader on its own website, in a function that often brings yours." },
-  departure: { name: "A leader left", sub: "A leader in your function is gone from its website." },
+  departure: { name: "A leader is no longer listed", sub: "A leader in your function is no longer on its team page." },
   role: { name: "Posted a fractional role in my function", sub: "An open fractional role in your function." },
   "sales-build": { name: "Building a sales team", sub: "Its first sales hires, or a jump in them, on its careers page." },
   adjacent: { name: "Hired a fractional next to my function", sub: "A fractional leader in a function that often comes before yours." },
@@ -107,9 +107,9 @@ export const MIN_SIGNALS_MAX = 5;
 
 export type PresetKey = "seat" | "money" | "leader" | "all";
 export const PRESETS: { key: PresetKey; name: string; sub: string; kinds: RadarKind[] }[] = [
-  { key: "seat", name: "Seat just opened", sub: "A fractional seat ended, a leader left, a seat is a year in, or they had one before.", kinds: ["seat", "departure", "tenure", "rehire"] },
+  { key: "seat", name: "Seat just opened", sub: "A fractional seat ended, a leader is off the team page, a seat is a year in, or they had one before.", kinds: ["seat", "departure", "tenure", "rehire"] },
   { key: "money", name: "New money", sub: "Raised funding, building a sales team, hiring a team, or grew.", kinds: ["funding", "sales-build", "team-build", "headcount"] },
-  { key: "leader", name: "New leader", sub: "A new leader joined or a leader left.", kinds: ["arrival", "departure"] },
+  { key: "leader", name: "New leader", sub: "A new leader joined, or one is off the team page.", kinds: ["arrival", "departure"] },
   { key: "all", name: "Everything", sub: "Every signal Merlin watches for.", kinds: SIGNAL_KINDS },
 ];
 
@@ -308,7 +308,7 @@ export function chipWords(x: { kind: RadarKind; fn?: string | null; at: string; 
     case "arrival":
       return `New ${fnW(x.fn)}leader ${w}`;
     case "departure":
-      return `${fnW(x.fn)}leader left ${w}`.replace(/^./, (c) => c.toUpperCase());
+      return `${fnW(x.fn)}leader off the team page ${w}`.replace(/^./, (c) => c.toUpperCase());
     case "role":
       return `Posted a fractional ${fnW(x.fn)}role ${w}`;
     case "sales-build":

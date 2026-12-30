@@ -407,7 +407,7 @@ check("no function set: nothing", noFn === null);
 /* ---------- RevOps and the private equity path ---------- */
 
 console.log("\nRevOps: the private equity path reads whole");
-check("a new platform with its Sales leader gone: the VP RevOps line", /as a platform on Dec 12, after its last Sales leader left · a new platform usually hires its VP RevOps next$/.test(ritaS?.whyNow ?? ""), ritaS?.whyNow);
+check("a new platform with its Sales leader gone: the VP RevOps line", /as a platform on Dec 12, with its last Sales leader off the team page · a new platform usually hires its VP RevOps next$/.test(ritaS?.whyNow ?? ""), ritaS?.whyNow);
 const openWay = match.investorWhyNow({ kind: "investor-new-company", inv: { firmId: nfId, firm: "Northfield Capital", day: "2026-12-12", deal: "platform", sales: "open" } }, "RevOps", true);
 eq("  and with a Sales search open", openWay, "Joined Northfield Capital's portfolio as a platform on Dec 12, with a Sales leader search open · a new platform usually hires its VP RevOps next");
 const plain = match.investorWhyNow({ kind: "investor-new-company", inv: { firmId: nfId, firm: "Northfield Capital", day: "2026-12-12" } }, "RevOps", true);
