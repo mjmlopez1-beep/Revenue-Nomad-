@@ -100,6 +100,17 @@ process.on("exit", stop);
 /* ---------- Part 1: the rules ---------- */
 async function rules() {
   const T = await import("../lib/table");
+  // Free, on a day Merlin has no move for them: no Crystal Ball company opens free, so none may say so (the pages, below, have the move).
+  {
+    const V = await import("../lib/movesView");
+    const page = await V.crystalPage(JO.free, null, "30d");
+    const at = page?.rows[0]?.id;
+    const me = (await T.buildView(JO.free)).me!;
+    const no = await T.perform(JO.free, { type: "unlock", entity: "company", id: at, field: "identity", from: "crystal" } as never, BASE).then(() => null, (e: Error) => e.message);
+    const { firstMoveHere } = await import("../app/post/todayModel");
+    check("Free with no move today: no company opens free, and no row says it does", !!at && me.crystal === "one" && !me.freeMove && !page?.todayMoves && /Only your first move opens free/.test(no ?? "") && !firstMoveHere(me, 0), { at, no });
+    if (at) await T.pinFreeMove(JO.free, at);
+  }
   const view = await T.buildView(JO.token);
   const me = view.me!;
 
