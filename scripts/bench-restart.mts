@@ -18,6 +18,7 @@ import path from "node:path";
 import * as zlib from "node:zlib";
 import pg from "pg";
 import { makeWorld, productionShape } from "./perf-world.mts";
+import { stopServer } from "./testServer.mjs";
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const args = process.argv.slice(2);
@@ -138,9 +139,7 @@ for (const [n, mode] of MODES.entries()) {
     const size = (d: string): number => (existsSync(d) ? readdirSync(d, { recursive: true, withFileTypes: true }).reduce((n, f) => n + (f.isFile() ? statSync(path.join(f.parentPath, f.name)).size : 0), 0) : 0) / 1024 / 1024;
     console.log(`   kept for the next start: ${size(path.join(dataDir, "kept")).toFixed(1)} MB, of it compiled code ${size(path.join(dataDir, "kept", "code")).toFixed(1)} MB (${/^kept passes: .*$/m.exec(log)?.[0] ?? "no passes yet"})`);
     if (args.includes("--log")) console.log(log.split("\n").filter((l) => /warm|slow|ready|kept|Ready/i.test(l)).slice(0, 40).map((l) => `   | ${l.slice(0, 220)}`).join("\n"));
-    const gone = new Promise((r) => p.once("exit", r));
-    process.kill(p.pid!, "SIGTERM");
-    await Promise.race([gone, sleep(28_000)]);
+    await stopServer(p, 28_000);
     try {
       process.kill(-p.pid!, "SIGKILL");
     } catch {

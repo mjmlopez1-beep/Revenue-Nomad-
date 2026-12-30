@@ -346,6 +346,11 @@ export interface CompanyRec {
    */
   unlocked?: boolean;
   /**
+   * The viewer opened this company, whatever way it opened: paid for, free, in the trial, on their plan (they looked
+   * at its record), or by someone they know there. "You opened" lists these. Left out while it is locked to them.
+   */
+  opened?: true;
+  /**
    * Open to the viewer only because of a warm path (lib/paths/opens.ts), at no credit: "know" (someone they know is on
    * Merlin's record there, or in their connected Google), "fellow" (a fractional they are connected with held a seat
    * there). Left out when it is locked, theirs for another reason, or open by their plan. The record says why it is open.

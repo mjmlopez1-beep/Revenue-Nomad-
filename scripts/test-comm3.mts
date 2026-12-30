@@ -26,6 +26,7 @@ import { FUNCTIONS } from "../lib/tableFields";
 import { cardLine, messagesLine, podLine, setupSteps, wroteWhen } from "../app/post/ui3/work/community/new/words3";
 import { eachOnce } from "../app/post/ui3/work/community/doors";
 import { screenFromQuery } from "../app/post/pods/live";
+import { stopServer } from "./testServer.mjs";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const PORT = Number(process.env.COMM3_PORT ?? 0);
@@ -90,12 +91,7 @@ async function pages() {
   await new Promise<void>((r) => post.listen(0, "127.0.0.1", r));
   let server: ChildProcess | null = null;
   /** Gone, with what it still had to write, before its folder goes. */
-  const stop = async () => {
-    if (!server || server.exitCode !== null) return;
-    const gone = new Promise((r) => server!.once("exit", r));
-    server.kill("SIGTERM");
-    await gone;
-  };
+  const stop = () => stopServer(server);
   const start = async (on: boolean) => {
     await stop();
     const env: Record<string, string | undefined> = { ...process.env, ...worldEnv(dir, BASE), RN_POD_REACH: "1" };

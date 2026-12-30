@@ -6,6 +6,9 @@
 .ppl-earn.cu-btn { min-height: 36px; padding: 0 12px 0 8px; gap: 6px; font-size: var(--m-fs-14); white-space: nowrap; }
 /* Where it came from ("Added by Merlin"): small, under the row's label, never in the button. */
 .cu-src { display: block; margin-top: 1px; font-size: var(--m-fs-12); font-weight: 400; line-height: 16px; color: var(--muted); }
+/* Their own address for someone (YourEmail). */
+.cu-yours { display: block; min-width: 0; }
+.cu-yours > .ppl-own { display: block; }
 /* Phones and touch: a full 44px target. */
 @media (max-width: 767px), (pointer: coarse) {
   .ppl-earn.cu-btn { min-height: 44px; padding: 0 14px 0 10px; gap: 8px; }

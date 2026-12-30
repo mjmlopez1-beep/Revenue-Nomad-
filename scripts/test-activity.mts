@@ -473,6 +473,9 @@ async function main() {
   check("a signed proposal with 6 months: its end known, not asked", !!end && sview.renewal?.ask === false && end === RN.addMonths(new Date(sentMs + 5 * DAY).toISOString().slice(0, 10), 6), sview.renewal);
   // The trial runs 16 days from now in this test: put the end inside it, as the member would when it's known.
   const soon = new Date(t0 + 40 * DAY).toISOString().slice(0, 10);
+  const far = new Date(t0 + 200 * DAY);
+  sview = await C.setRenewal(JOR, p.id, { end: far.toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" }) }, BASE, sentMs + 5 * DAY + HOUR);
+  check("an end typed with no year, 200 days on, is the next such day, not the last one", sview.renewal?.end === far.toISOString().slice(0, 10), sview.renewal);
   sview = await C.setRenewal(JOR, p.id, { end: soon }, BASE, sentMs + 5 * DAY + HOUR);
   check("the member can set the end", sview.renewal?.end === soon);
   check("a date that isn't one is refused in words", (await refused(C.setRenewal(JOR, p.id, { end: "soonish" }, BASE)))?.includes("Type the date"));

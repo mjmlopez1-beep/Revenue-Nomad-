@@ -32,7 +32,7 @@ import { earnMark } from "./ui3/personModel";
 import type { EarnLabel } from "./ui3/addConfirmModel";
 import { ClayFill } from "./clay/Clay";
 import { NameAndTitle, RowFact } from "./Tables";
-import { Anchored, contactSource, useUi } from "./ui";
+import { Anchored, YourEmail, contactSource, useUi } from "./ui";
 import { awayAct, useKnown } from "./network/usePaths";
 import { warmWord } from "./network/ConnectPanel";
 import { leadTitle, levelLine } from "./fractionalsModel";
@@ -266,7 +266,7 @@ export function PersonBubble({ anchor, i, p, e = null, known, onClose, stage, on
                   <NameAndTitle i={i} e={e} p={p} />
                 </Line>
               )}
-              <Line k="Email" src={contactSource(t("email"), p.cells.email)}>{clayCell("email")}</Line>
+              <Line k="Email" src={known?.email ? null : contactSource(t("email"), p.cells.email)}>{clayCell("email")}</Line>
               <Line k="Phone" src={contactSource(t("phone"), p.cells.phone)}>{clayCell("phone")}</Line>
               <Line k="Public profile">
                 {cell("linkedin", (v) => (
@@ -282,7 +282,7 @@ export function PersonBubble({ anchor, i, p, e = null, known, onClose, stage, on
               <Line k="On Merlin">
                 <span className="pb-muted">Merlin holds no record of them yet.</span>
               </Line>
-              {known?.email && <Line k="Email (yours)">{known.email}</Line>}
+              {known?.email && <Line k="Email"><YourEmail v={known.email} /></Line>}
               {known?.profile && (
                 <Line k="Public profile (yours)">
                   <a className="pb-link" href={known.profile} target="_blank" rel="noopener noreferrer">
