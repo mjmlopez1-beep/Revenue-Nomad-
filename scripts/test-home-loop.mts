@@ -13,7 +13,7 @@
  * refused save puts the page back. Every company, person and token is made up (scripts/homeLoopWorld.mts).
  */
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -40,6 +40,13 @@ const dir = mkdtempSync(path.join(tmpdir(), "rn-home-loop-"));
 const world = path.join(dir, "world");
 mkdirSync(world);
 writeWorld(world);
+{
+  // Home fills up while a company is left (lib/todayLadder.ts): CALM has put every one away for the week, so there is nothing to do.
+  const f = path.join(world, "intel.json");
+  const s = JSON.parse(readFileSync(f, "utf8"));
+  s.moves = { ...s.moves, [ID.CALM]: { done: {}, snoozed: Object.fromEntries([...PICKABLE, ...DEALS].map((x) => [x[0], new Date(Date.now() + 6 * 86_400_000).toISOString()])), months: {} } };
+  writeFileSync(f, JSON.stringify(s));
+}
 // The browser's server gets its own copy, untouched by the checks in process.
 const served = path.join(dir, "served");
 cpSync(world, served, { recursive: true });
@@ -395,7 +402,7 @@ async function inProcess() {
   const t0 = await day("TRIAL");
   check("the trial names its picks and opens each as it is added", t0.picks.length === 3 && t0.picks.every((p: DayPick) => p.can === "open-add" && !!p.co.name && p.co.locked));
   const e0 = await day("CALM");
-  check("nothing to do: every section is empty and the headline is still true", !e0.picks.length && !e0.targets.length && !e0.follow.length && !D.hasPipeline(e0.pipeline) && e0.market.week === 0 && e0.network === null && D.dayHead(e0) === "No company stands out today." && D.emptyDay(e0) && !D.emptyDay(l0), [D.dayHead(e0), e0.market]);
+  check("nothing to do: every section is empty and the headline is still true", !e0.picks.length && !e0.targets.length && !e0.follow.length && !D.hasPipeline(e0.pipeline) && e0.market.week === 0 && e0.network === null && D.dayHead(e0) === "You're all caught up today." && D.emptyDay(e0) && !D.emptyDay(l0), [D.dayHead(e0), e0.market]);
   const s0 = await day("DAY1");
   DAY1_CO = idOf("Brightline Health");
   await act("DAY1", { type: "pipeline.add", companyIds: [idOf("Brightline Health")], from: "crystal" });
@@ -423,7 +430,7 @@ async function inProcess() {
   check("a day that failed is one line with Try again", /DAY_FAILED = "Your day didn't load\."/.test(loop) && /Try again/.test(loop));
   check("the old Home is gone: no best move, no Needs you today, no funnel, no practice, no Warm Paths card, no skip card", !/FirstMove|Needs you today|MarketCard|h-glance|cbprev|nextmove|SkipCard|h-today/.test(home));
   check("an empty day says why from the member's own data, with one real action", D.emptyWords(0).button === "Widen ideal client" && D.emptyWords(null).go === "ideal" && D.emptyWords(12).line === "12 companies match most of your ideal client." && D.emptyWords(12).button === "See all 12" && [0, null, 1, 12].every((n) => ((w) => w >= 2 && w <= 4)(D.emptyWords(n).button.split(" ").length)));
-  check("under the loop every card is one quiet row that opens in place", /<PathRow carded=/.test(home) && ["trial", "pod", "confirm", "map", "trial-started", "pro", "free"].every((n) => home.includes(`<Fold name="${n}"`)) && /See all steps/.test(src("app/post/ui3/Journey.tsx")));
+  check("under the loop every card is one quiet row that opens in place", /<PathRow carded=/.test(home) && ["trial", "pod", "confirm", "map", "pro", "free"].every((n) => home.includes(`<Fold name="${n}"`)) && !home.includes("trial-started") && /See all steps/.test(src("app/post/ui3/Journey.tsx")));
   void P;
 }
 
@@ -611,7 +618,7 @@ async function inBrowser() {
         const one = await p.evaluate(() => ({ card: document.querySelector("[data-target]")!.getBoundingClientRect().width, list: document.querySelector(".dl-cards")!.getBoundingClientRect().width, chain: document.querySelector("[data-target] .dl-chain")!.getBoundingClientRect(), head: document.querySelector("[data-target] .dl-h3")!.getBoundingClientRect() }));
         check("one target takes the whole row, its way in beside what to do", Math.abs(one.card - one.list) < 2 && one.head.left > one.chain.right && Math.abs(one.head.top - one.chain.top) < 20, one);
       }
-      check(`${tag}: the page says what it shows`, a.head === `${a.picks.length} companies to target today.` && a.targetsHead.startsWith(`${a.targets} `) && a.cards.length === Math.min(w < 500 ? 2 : 3, a.targets) && a.targets === a.stages.reach, a);
+      check(`${tag}: the page says what it shows`, a.head === "5 companies to target today." && a.picks.length === (w > 640 ? 5 : 3) && a.targetsHead.startsWith(`${a.targets} `) && a.cards.length === Math.min(w < 500 ? 2 : 3, a.targets) && a.targets === a.stages.reach, a);
       const id = a.picks[0][0];
       await p.click(`[data-pick="${id}"] [data-pick-add]`);
       const at1 = await p.waitForFunction((x: string) => document.querySelector(`[data-pick="${x}"]`)?.getAttribute("data-pick-state") === "added" && document.querySelector("[data-target]")?.getAttribute("data-target") === x, id, { timeout: 2_000 }).then(() => true, () => false);
@@ -682,8 +689,9 @@ async function inBrowser() {
       await p.waitForLoadState("networkidle").catch(() => {});
       const a = await read(p);
       await p.click(`[data-pick="${a.picks[0][0]}"] [data-pick-notnow]`);
-      const next = await p.waitForFunction(([x, n]: [string, number]) => !document.querySelector(`[data-pick="${x}"]`) && document.querySelectorAll("[data-pick]").length === n, [a.picks[0][0], a.picks.length], { timeout: 15_000 }).then(() => true, () => false);
-      check("Not now: the next company takes its place", next, (await read(p)).picks);
+      const next = await p.waitForFunction(([x, n]: [string, number]) => !document.querySelector(`[data-pick="${x}"]`) && document.querySelectorAll("[data-pick]").length === n, [a.picks[0][0], 4], { timeout: 15_000 }).then(() => true, () => false);
+      // Their 15 deals and the five shown are every company here: nobody is left to take its place.
+      check("Not now: it goes, and the rest stay", next && a.picks.length === 5, (await read(p)).picks);
       const key = await p.getAttribute("[data-follow]", "data-follow-key");
       await p.click("[data-follow] [data-follow-hide]");
       const hid = await p.waitForFunction(([k, n]: [string, number]) => document.querySelector("[data-follow]")?.getAttribute("data-follow-key") !== k && Number(document.querySelector("[data-day-follow]")?.getAttribute("data-day-follow")) === n && document.querySelectorAll("[data-follow]").length === 4, [key, a.follow - 1], { timeout: 4_000 }).then(() => true, () => false);
@@ -720,7 +728,7 @@ async function inBrowser() {
       await ready(p);
       await p.waitForLoadState("networkidle").catch(() => {});
       const x = await read(p);
-      check(`the trial before a target ${tag}: the day's three with Add to targets, no Save and no Follow`, x.picks.length === 3 && (await p.locator("[data-pick-add]").count()) === 3 && !(await p.locator("main").getByRole("button", { name: /^(Save|Follow)$/ }).count()), x);
+      check(`the trial before a target ${tag}: the day's five with Add to targets (three first on a phone), no Save and no Follow`, x.picks.length === (w > 640 ? 5 : 3) && (await p.locator("[data-pick-add]").count()) === x.picks.length && !(await p.locator("main").getByRole("button", { name: /^(Save|Follow)$/ }).count()), x);
       await shot(p, `4-trial-${tag}`);
       await ctx.close();
     }
@@ -729,7 +737,7 @@ async function inBrowser() {
     const dayOne = async (p: any, tag: string) => {
       const x = await read(p);
       const row = p.locator('[data-fold="path"]');
-      check(`right after set-up ${tag}: "3 companies to target today.", nothing held back, the path one closed row`, x.head === "3 companies to target today." && x.picks.length === 3 && !(await p.locator("[data-home-early]").count()) && /^3 of 11 done/.test((await row.innerText()).trim()) && !/opens as you go|After step/.test(x.text), [x.head, x.picks, await row.innerText().catch(() => "")]);
+      check(`right after set-up ${tag}: "5 companies to target today.", nothing held back, the path one closed row`, x.head === "5 companies to target today." && x.picks.length === (tag === "phone" ? 3 : 5) && !(await p.locator("[data-home-early]").count()) && /^3 of 11 done/.test((await row.innerText()).trim()) && !/opens as you go|After step/.test(x.text), [x.head, x.picks, await row.innerText().catch(() => "")]);
       const net = await p.evaluate(() => {
         const box = document.querySelector("[data-day-network]");
         const go = box?.querySelector(".dl-net-go");
@@ -765,7 +773,7 @@ async function inBrowser() {
       check(`Day 1 ${tag}: the headline is the company they picked, its next step is the page, and nothing waits for step 8`, /^Your first target is .+\.$/.test(x.head ?? "") && x.cards.length === 1 && !x.picks.length && /Next, (ask|write to) /.test(x.text) && !/After step|Your first move|Added today/.test(x.text), [x.head, x.cards]);
       await shot(p, `7-day-one-first-target-${tag}`);
       await p.locator("[data-more-picks] button").click();
-      check(`Day 1 ${tag}: See them opens the day's others in place`, (await p.locator("[data-pick]").count()) === 2 && !(await p.locator("[data-pick-state=added]").count()) && !(await p.locator("[data-more-picks]").count()));
+      check(`Day 1 ${tag}: See them opens the day's others in place`, (await p.locator("[data-pick]").count()) === (w > 640 ? 4 : 3) && !(await p.locator("[data-pick-state=added]").count()) && !(await p.locator("[data-more-picks]").count()));
       await ctx.close();
     }
     // Back after a month.
@@ -787,14 +795,18 @@ async function inBrowser() {
       await p.waitForLoadState("networkidle").catch(() => {});
       const a = await read(p);
       const named = [...PICKABLE, ...DEALS].map((x) => x[1]).filter((x) => a.text.includes(x) || sent.includes(x as string));
-      check(`Free ${tag}: one described company and no locked name anywhere on the page`, a.picks.length === 1 && a.head === "1 company to target today." && !named.length && !a.cards.length, [a.picks, named]);
+      check(`Free ${tag}: one that opens free, the rest described, and no locked name anywhere on the page`, a.picks.length === (w > 640 ? 5 : 3) && a.head === "5 companies to target today." && (await p.locator("[data-pick-open]").count()) === 1 && !(await p.locator("[data-pick-add]").count()) && (await p.locator("[data-pick] [data-co-unlock]").allInnerTexts()).every((x: string) => /^Unlock company\s*3 credits$/.test(x.trim())) && (await p.locator("[data-pick] [data-co-unlock].m-btn-secondary").count()) === (w > 640 ? 4 : 2) && (await p.locator("[data-pick] .m-btn-primary").count()) === 1 && !named.length && !a.cards.length, [a.picks, named]);
+      check(`Free ${tag}: "3 credits" stays inside its chip, and the chip inside its button`, await p.evaluate(() => {
+        const chips = [...document.querySelectorAll<HTMLElement>("[data-pick] .co-cost")].filter((e) => e.getClientRects().length);
+        return chips.length > 0 && chips.every((e) => { const c = e.getBoundingClientRect(), b = e.closest("button")!.getBoundingClientRect(); return e.scrollWidth <= e.clientWidth && c.height < 28 && c.left >= b.left + 6 && c.right <= b.right - 6; }) && document.documentElement.scrollWidth <= window.innerWidth;
+      }));
       await shot(p, `4-free-${tag}`);
       await ctx.close();
       const e = await open("CALM", w);
       await ready(e.p);
       await e.p.waitForLoadState("networkidle").catch(() => {});
       const x = await read(e.p);
-      check(`an empty day ${tag}: the headline alone, no empty sections and no zeros`, x.head === "No company stands out today." && ((n) => n > 0 && x.text.includes(`${n} companies match most of your ideal client.`) && x.text.includes(`See all ${n}`))(Number(await e.p.locator("[data-empty-go='fit']").getAttribute("data-empty-n"))) && !/move it to|Move to pipeline/i.test(x.text) && !x.picks.length && x.targetsHead === null && x.followHead === null && x.pipeHead === null && !x.market && !/\b0 (companies|targets|things)|\$0/.test(x.text), [x.head, x.text.slice(0, 200)]);
+      check(`an empty day ${tag}: the headline alone, no empty sections and no zeros`, x.head === "You're all caught up today." && ((n) => n > 0 && x.text.includes(`${n} companies match most of your ideal client.`) && x.text.includes(`See all ${n}`))(Number(await e.p.locator("[data-empty-go='fit']").getAttribute("data-empty-n"))) && !/move it to|Move to pipeline/i.test(x.text) && !x.picks.length && x.targetsHead === null && x.followHead === null && x.pipeHead === null && !x.market && !/\b0 (companies|targets|things)|\$0/.test(x.text), [x.head, x.text.slice(0, 200)]);
       await shot(e.p, `5-empty-${tag}`);
       const fits = Number(await e.p.locator("[data-empty-go='fit']").getAttribute("data-empty-n"));
       await e.p.click("[data-empty-go='fit']");

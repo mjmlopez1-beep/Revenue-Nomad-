@@ -35,6 +35,7 @@ import { lockedKnowWords, type KnownPersonView } from "@/lib/paths/types";
 import { STAGE_WORDS } from "@/lib/pipeline";
 import { buyerNoteMove, moveSent } from "@/lib/moves";
 import { IconSearch, IconX, useToast } from "../../ui/shared";
+import { SlackConnect } from "../../ui/SlackConnect";
 import { CardList } from "../Cards";
 import { SaveViewSheet } from "../Hunt";
 import { NoteSheet } from "../MoveNote";
@@ -627,7 +628,7 @@ export function PeoplePage() {
                 </span>
                 {c.start.journey.next ? (
                   <button type="button" className="btn btn-pine" onClick={() => c.start.runJourney(c.start.journey.next!.key)}>
-                    {c.start.journey.next.go}
+                    {c.start.journey.next.key === "slack" ? <SlackConnect /> : c.start.journey.next.go}
                   </button>
                 ) : null}
                 <button type="button" className="tp-flink wb-strip-link" onClick={() => c.openPage("warm")}>

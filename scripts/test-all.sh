@@ -301,6 +301,9 @@ run company-record npx tsx scripts/test-company-record.mts
 run home-loop env HOME_LOOP_PORT="$PORT" npx tsx scripts/test-home-loop.mts
 # The whole path, walked (scripts/test-path-walk.mts, owner 2026-12-30): from Home, every step's own button changes the screen, on the trial, Pro and Free at 1440 and 390; the path stays until its last step; counts agree; one note window everywhere, with Unlock email when Merlin has the address.
 run path-walk env PATH_WALK_PORT="$PORT" npx tsx scripts/test-path-walk.mts
+# Home is never empty (scripts/test-never-empty.mts; owner, 2026-12-30): a member for every function, with a usual, narrow and odd ideal client, on each plan, in a week with no news, gets 3 to 5 companies with a true reason; the same all day, new ones tomorrow; set-up's list is what Home shows; Free never names a locked one. Then with four companies in all.
+run never-empty npx tsx scripts/test-never-empty.mts
+run never-empty-few npx tsx scripts/test-never-empty.mts --small
 # The new Home (RN_HOME3, scripts/test-home3.mts): who has it, which company leads, Not now on a target and its Undo, Free never named, what each part says; then the page at 390 and 1280: one lime button, one ask, short lines, Explore network to the map.
 run home3 env HOME3_PORT="$PORT" npx tsx scripts/test-home3.mts
 # Your first reply (scripts/test-first-reply.mts, owner 2026-12-24, the approved pictures): a pick needs a real signal and a real way in; follow up on the deal's own day, the one Pipeline and the morning email say; Merlin sees the reply or asks; every answer with its Undo; the last days; three emails free, once each, only the plan's own, only in the trial, safe against two taps; three hundred made-up trials of two weeks; RN_FIRST_REPLY off leaves Home as it was. In process.
