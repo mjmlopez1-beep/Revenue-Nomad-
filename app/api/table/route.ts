@@ -838,7 +838,7 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
     const since = req.nextUrl.searchParams.get("since");
     // The member's own day, for what has no browser to ask: the morning email, Slack, Crystal Ball's page, the connector.
     void keepZone(token, tz).catch((e) => console.error("time zone not saved", e));
-    const d = await homeDay(token, tz, Date.now(), /^\d{4}-\d\d-\d\dT[\d:.]{5,12}Z$/.test(since ?? "") ? since : null, true);
+    const d = await homeDay(token, tz, Date.now(), /^\d{4}-\d\d-\d\dT[\d:.]{5,12}Z$/.test(since ?? "") ? since : null, req.cookies.get(AS_MEMBER_COOKIE)?.value === "1" ? "look" : true);
     if (d) void import("@/lib/cadence/run").then((m) => m.keepTz(token, tz)).catch(() => {});
     return d ? sendJson(req, d, { "cache-control": "no-store" }) : err("You're signed out. Sign in again to see your day.", 401);
   }
