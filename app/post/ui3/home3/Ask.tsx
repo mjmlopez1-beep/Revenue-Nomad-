@@ -60,7 +60,7 @@ export const ASK3: Partial<Record<JourneyKey, { head: string; line: string; go: 
   unlock: { head: "Unlock the decision maker's email.", line: STEP_ASK.unlock.line, go: "Unlock email" },
   draft: { head: "Write your first note.", line: "Merlin drafts the note. You check it.", go: "Write the note" },
   sent: { head: "Send your first note.", line: "Merlin moves the company to Sent.", go: "Send the note" },
-  slack: { head: "Get your daily companies in Slack.", line: "Merlin posts them each morning.", go: "Connect Slack" },
+  slack: { head: "Get new companies in Slack.", line: "Merlin posts when a company may need you.", go: "Connect Slack" },
 };
 
 /** Pictures drawn before this Home, in the panel they were drawn for. */
