@@ -5,7 +5,7 @@
  * Every person and company is a real button in reading order. The map never draws everyone: past its limit it says how many
  * more there are and the list has them all.
  */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { plural, shortCo, type W2Map, type W2Zone } from "@/lib/paths/warm2Core";
 import { useMedia } from "../../hooks";
 import { Failed } from "../../states";
@@ -21,8 +21,21 @@ const ZONES: [W2Zone, string][] = [
   ["find", "Find a way"],
 ];
 
-export function MapView({ onPerson, onCo, onAll }: { onPerson: (id: string) => void; onCo: (id: string) => void; onAll: () => void }) {
-  const r = useW2<W2Map>("map");
+/** People the member just added (Deeper.tsx): the map opens on them and what they opened, the rest behind, until a filter is tapped. */
+export interface Fresh {
+  people: string[];
+  cos: string[];
+  /** The page's headline on this visit, for whoever hears the map rather than sees it. */
+  say: string;
+  lit: boolean;
+  /** A filter was tapped: everything shows as usual. */
+  usual: () => void;
+  /** True when this visit should put the focus on the map and the page at its top: taken once. */
+  bring: { current: boolean };
+}
+
+export function MapView({ onPerson, onCo, onAll, added = null }: { onPerson: (id: string) => void; onCo: (id: string) => void; onAll: () => void; added?: Fresh | null }) {
+  const r = useW2<W2Map>(added ? `map&new=${added.people.join()}&open=${added.cos.join()}` : "map");
   const [only, setOnly] = useState<W2Zone | null>(null);
   const [meet, setMeet] = useState(false);
   const d = r.data;
@@ -32,9 +45,25 @@ export function MapView({ onPerson, onCo, onAll }: { onPerson: (id: string) => v
   const CX = W / 2;
   const CY = H / 2 - 8;
   const l = useMemo(() => (d ? layout(d, sh) : null), [d, sh]);
+  const box = useRef<HTMLElement>(null);
+  const drawn = !!l?.cos.length;
+  useEffect(() => {
+    const el = box.current;
+    if (!drawn || !el || !added?.bring.current) return;
+    // One frame later: the page's own "start at the top" (Warm2) runs after this, and would win on the way back.
+    const f = requestAnimationFrame(() => {
+      added.bring.current = false;
+      el.focus({ preventScroll: true });
+      // The page from its top: the headline first, the map under it. On a computer the page's own column scrolls, on a phone the window.
+      for (let e: HTMLElement | null = el; e; e = e.parentElement) e.scrollTop = 0;
+    });
+    return () => cancelAnimationFrame(f);
+  }, [drawn, added]);
+  const lit = added?.lit && !only && !meet ? d?.lit : undefined;
   if (!d || !l) return r.failed ? <Failed what="The map" line={r.failed} retry={r.reload} /> : <Wait line="Drawing your map" shape="lines" rows={6} />;
   if (!l.cos.length) return <p className="m-panel m-panel-b w2-pad">No company is on your map yet.</p>;
   const dim = (id: string, via?: string[]): boolean => {
+    if (lit) return !(via ? lit.companies : lit.people).includes(id);
     if (via) return only ? d.companies.find((c) => c.id === id)?.zone !== only : meet && !via.some((v) => l.fresh.some((p) => p.id === v));
     if (only) return !d.companies.some((c) => c.zone === only && c.via.includes(id));
     return meet && !l.fresh.some((p) => p.id === id);
@@ -50,7 +79,7 @@ export function MapView({ onPerson, onCo, onAll }: { onPerson: (id: string) => v
   const others = d.more.people + l.left;
   const more = [others ? `${others.toLocaleString("en-US")} more ${others === 1 ? "person" : "people"}` : null, d.more.companies ? plural(d.more.companies, "more company", "more companies") : null].filter(Boolean).join(" and ");
   return (
-    <section className="m-panel w2-map" aria-label="Your map">
+    <section ref={box} tabIndex={-1} className="m-panel w2-map" aria-label={added ? `Your map. ${added.say}` : "Your map"} data-w2-lit={lit ? lit.companies.length : undefined}>
       <div className={`w2-map-d${sh.sides ? " full" : ""}`} role="group" aria-label="You, your people and the companies they open">
         <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
           {people.map((p) => {
@@ -88,13 +117,13 @@ export function MapView({ onPerson, onCo, onAll }: { onPerson: (id: string) => v
       </div>
       <div className="w2-map-k" role="group" aria-label="Show on the map">
         {ZONES.filter(([z]) => d.counts[z] > 0).map(([z, t]) => (
-          <button key={z} type="button" className={`m-btn m-btn-secondary ${z}`} aria-pressed={only === z} onClick={() => (setMeet(false), setOnly(only === z ? null : z))}>
+          <button key={z} type="button" className={`m-btn m-btn-secondary ${z}`} aria-pressed={only === z} onClick={() => (added?.usual(), setMeet(false), setOnly(only === z ? null : z))}>
             <i aria-hidden="true" />
             {`${d.counts[z].toLocaleString("en-US")} ${t}`}
           </button>
         ))}
         {l.fresh.length ? (
-        <button type="button" className="m-btn m-btn-secondary w2-wide" aria-pressed={meet} onClick={() => (setOnly(null), setMeet(!meet))}>
+        <button type="button" className="m-btn m-btn-secondary w2-wide" aria-pressed={meet} onClick={() => (added?.usual(), setOnly(null), setMeet(!meet))}>
           {meet ? "Hide new people" : "Show people to meet"}
         </button>
         ) : null}
