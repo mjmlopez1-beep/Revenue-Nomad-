@@ -23,6 +23,7 @@ import { saysWho } from "../policy/yeses";
 import { signerNameOk, signerNameProblem, tidySignerName } from "../signerName";
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "crypto";
 import { isLooking } from "../look";
+import { notOnce, onceReplay, onceSave } from "../once";
 import { AS_MEMBER_SAY, ActionError, loadSeed, loadState, memberByToken, perform, viewPatch, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { ownTitle } from "../memberName";
 import { MAX_ATTACHMENT_BYTES, emailEnabled, sendEmail } from "../email";
@@ -572,7 +573,8 @@ export async function lookUpCompany(token: string | null, typed: string, origin?
   const text = String(typed ?? "").trim();
   if (!token || text.length < FIND_MIN) return null;
   try {
-    const r = await perform(token, { type: "find", text }, origin, { asMember: true });
+    // A look on the way to what the tap makes: it never answers for the tap (lib/once.ts).
+    const r = await notOnce(() => perform(token, { type: "find", text }, origin, { asMember: true }));
     return r.found !== "none" && r.ids?.length === 1 ? r.ids[0] : null;
   } catch (e) {
     if (e instanceof ActionError) return null;
@@ -658,6 +660,8 @@ export async function createProposal(
 ): Promise<ProposalRec> {
   const [seed, s0] = await Promise.all([loadSeed(), loadState()]);
   const me0 = memberOf(seed, s0, token);
+  const made = onceReplay()?.x?.pr;
+  if (typeof made === "string") return recOf(mine(s0, me0, made), nowMs, origin);
   // A new proposal, blank, from Merlin's templates or from their own: Close (the trial is Close).
   buildGate(s0, me0.id, nowMs, origin);
   const templateId = a.templateId === null || a.templateId === undefined || a.templateId === "" || a.templateId === "blank" ? null : String(a.templateId);
@@ -733,6 +737,7 @@ export async function createProposal(
     }
     syncUsed(s, me.id, p);
     list.push(p);
+    onceSave(s, "", { pr: p.id });
     return recOf(p, nowMs, origin);
   });
 }
@@ -778,6 +783,11 @@ export async function updateProposal(token: string | null, id: string, a: Propos
 export async function duplicateProposal(token: string | null, id: string, origin?: string, nowMs = Date.now()): Promise<ProposalRec> {
   const seed = await loadSeed();
   const now = new Date(nowMs).toISOString();
+  const made = onceReplay()?.x?.pr;
+  if (typeof made === "string") {
+    const s0 = await loadState();
+    return recOf(mine(s0, memberOf(seed, s0, token), made), nowMs, origin);
+  }
   return T.mutate((s) => {
     const me = memberOf(seed, s, token);
     buildGate(s, me.id, nowMs, origin);
@@ -788,6 +798,7 @@ export async function duplicateProposal(token: string | null, id: string, origin
     delete copy.fromCall;
     syncUsed(s, me.id, copy);
     s.proposals!.push(copy);
+    onceSave(s, "", { pr: copy.id });
     return recOf(copy, nowMs, origin);
   });
 }
@@ -1501,23 +1512,28 @@ export async function askQuestion(token: unknown, raw: unknown, who: Client, ori
   if (text.length > QUESTION_MAX) throw new ProposalProblem(`Keep it under ${QUESTION_MAX.toLocaleString("en-US")} characters.`);
   if (!emailEnabled()) throw new ProposalProblem("Merlin's email isn't working right now. Try again in an hour.", 503);
   const now = new Date(nowMs).toISOString();
+  const noted = text.length > 300 ? `${text.slice(0, 300)}…` : text;
   const out = await T.mutate((s) => {
     const f = resolve(s, token);
     const st = signerStatus(f, nowMs);
     if (st !== "open" && st !== "signed") throw new ProposalProblem(notOpen(st), 409);
     needCode(f.x);
+    // The same question again within the hour (its answer was lost on the way back): the same email, which the mail service takes once.
+    const before = f.x.events.find((e) => e.kind === "question" && e.note === noted && nowMs - Date.parse(e.at) < 60 * 60_000);
+    const told = { sendId: f.x.id, proposalId: f.p.id, memberId: f.p.memberId, signer: { name: f.x.signer.name, email: f.x.signer.email }, title: f.x.doc.title, from: f.x.doc.from.name, mail: wantsEmail(s, f.p.memberId, "question"), at: before?.at ?? now, again: !!before };
+    if (before) return told;
     const recent = (f.x.questions ?? []).filter((t) => nowMs - Date.parse(t) < DAY);
     if (recent.length >= QUESTIONS_A_DAY) throw new ProposalProblem(`That's ${QUESTIONS_A_DAY} questions today on this link, which is the most. Try again tomorrow.`, 429);
     f.x.questions = [...recent, now];
-    ev(f.x, "question", now, { ...who, note: text.length > 300 ? `${text.slice(0, 300)}…` : text });
-    return { sendId: f.x.id, proposalId: f.p.id, memberId: f.p.memberId, signer: { name: f.x.signer.name, email: f.x.signer.email }, title: f.x.doc.title, from: f.x.doc.from.name, mail: wantsEmail(s, f.p.memberId, "question") };
+    ev(f.x, "question", now, { ...who, note: noted });
+    return told;
   });
   const m = await memberFor(await loadSeed(), out.memberId);
   if (!m?.email) throw new ProposalProblem("Your question didn't go out. Try again in a moment.", 502);
   const mail = questionEmail({ member: m.name, signer: out.signer.name, title: out.title, question: text, link: `${base(origin)}/?p=proposals&pr=${encodeURIComponent(out.proposalId)}` });
   // The member turned this email off in Notifications: the question is in Merlin, and nothing is emailed.
-  if (out.mail && !(await sendEmail(m.email, mail.subject, mail.text, mail.html, { replyTo: out.signer.email }))) throw new ProposalProblem("Your question didn't go out. Try again in a moment.", 502);
-  await callHook(() => proposalHooks.onClientQuestion({ sendId: out.sendId, proposalId: out.proposalId, memberId: out.memberId, signer: out.signer, title: out.title, text, at: now }));
+  if (out.mail && !(await sendEmail(m.email, mail.subject, mail.text, mail.html, { replyTo: out.signer.email, onceKey: `question-${out.sendId}-${out.at}` }))) throw new ProposalProblem("Your question didn't go out. Try again in a moment.", 502);
+  if (!out.again) await callHook(() => proposalHooks.onClientQuestion({ sendId: out.sendId, proposalId: out.proposalId, memberId: out.memberId, signer: out.signer, title: out.title, text, at: now }));
   return { sent: true, to: (out.from || m.name).split(" ")[0] };
 }
 

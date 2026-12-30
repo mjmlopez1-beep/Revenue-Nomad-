@@ -379,7 +379,7 @@ function ClientPage({ token, first }: { token: string; first: SignerView }) {
       for (const a of pick.on) if (!p.on.includes(a)) track.addon(a, false);
     }
     setPick(p);
-    if (open) void call({ token, op: "choose", choice: { optionId: p.optionId ?? m.options?.[0]?.id ?? "base", addOnIds: p.on } });
+    if (open) void call({ token, op: "choose", choice: { optionId: p.optionId ?? m.options?.[0]?.id ?? "base", addOnIds: p.on } }).then((r) => r.error && setErr(r.error));
   };
   const go = (id: string | undefined) => id && document.getElementById(`b-${id}`)?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
   const start = () => {

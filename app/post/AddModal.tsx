@@ -20,7 +20,8 @@ import {
 } from "@/lib/tableFields";
 import { benchRead } from "@/lib/rates";
 import type { ActionResult, Cell, EngagementRec } from "@/lib/tableTypes";
-import { CompanyLogo, IconCheck, IconPlus, IconSearch, IconX, fmtMonth, monoTint, initials, post, val } from "../ui/shared";
+import { CompanyLogo, IconCheck, IconPlus, IconSearch, IconX, fmtMonth, monoTint, initials, post, useToast, val } from "../ui/shared";
+import { trySave } from "../ui/tryAgain";
 import { COMPANY_FILL, deriveAll, mySeats, shown, type CoInfo } from "./model";
 import { useExactFind } from "../ui/find";
 import { SeatHolderInput, Sheet, earnNote, useLayer, useUi, type AddMode, type AddOpts } from "./ui";
@@ -398,6 +399,7 @@ const claimableLabel = (e: EngagementRec) => {
  */
 function ClaimFirst({ i, seats: all, onClaimed }: { i: CoInfo; seats: EngagementRec[]; onClaimed: (message: string, id: string) => void }) {
   const ui = useUi();
+  const toast = useToast();
   const [asking, setAsking] = useState<string | null>(null);
   const [info, setInfo] = useState<NonNullable<ActionResult["claim"]> | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -413,7 +415,7 @@ function ClaimFirst({ i, seats: all, onClaimed }: { i: CoInfo; seats: Engagement
   const notMine = (id: string) => {
     close();
     setNotMe((s) => new Set(s).add(id));
-    void ui.act({ type: "notMine", engagementId: id }, { quiet: true, silentError: true });
+    void trySave(toast, () => ui.act({ type: "notMine", engagementId: id }, { quiet: true, silentError: true }));
   };
   const check = async (id: string) => {
     current.current = id;
@@ -502,6 +504,7 @@ function EngagementForm({
   setDraft: Dispatch<SetStateAction<SeatDraft>>;
 }) {
   const ui = useUi();
+  const toast = useToast();
   // Seats we found here that nobody has claimed: one may be this member's (a hidden company's can't be claimed from here).
   const claimable = mine && onClaimed && !i.c.hidden ? i.engs.filter((e) => e.claimable && !e.yours) : [];
   // Their name as the seat holder, when it reads as a first and last name. Otherwise they type it.
@@ -581,7 +584,8 @@ function EngagementForm({
       return fail(fromServer(r.message, "engagement", ENG_ORDER));
     }
     // Who introduced them: the member's own note, saved apart from the seat (never shown to anyone else).
-    if (mine && r.id && v.introducedBy?.trim()) await ui.act({ type: "fill", entity: "engagement", id: r.id, field: INTRO_FIELD.key, value: v.introducedBy.trim() }, { quiet: true, silentError: true });
+    const intro = v.introducedBy?.trim();
+    if (mine && r.id && intro) await trySave(toast, () => ui.act({ type: "fill", entity: "engagement", id: r.id!, field: INTRO_FIELD.key, value: intro }, { quiet: true, silentError: true }), "Who introduced you didn't save.");
     let shared: Sent["bench"];
     if (bench && r.id) {
       const b = await ui.act({ type: "benchRate", engagementId: r.id, pricing: bench.kind === "hourly" ? "Hourly" : "Monthly retainer", rate: v.rate.trim() }, { quiet: true, silentError: true });
@@ -1365,6 +1369,7 @@ if (typeof window !== "undefined") {
 
 export function AddModal({ infos: tableInfos, opts, onClose }: { infos: CoInfo[]; opts: AddOpts; onClose: () => void }) {
   const ui = useUi();
+  const toast = useToast();
   const [selected, setSelected] = useState<string | null>(opts.companyId ?? null);
   const [q, setQ] = useState(opts.query ?? "");
   /*
@@ -1426,8 +1431,9 @@ export function AddModal({ infos: tableInfos, opts, onClose }: { infos: CoInfo[]
   useEffect(() => {
     if (!opts.won || wonTold.current || done?.what !== "seat" || !done.seatId) return;
     wonTold.current = true;
-    void pipelineAct({ type: "pipeline.seat", id: opts.won, engagementId: done.seatId });
-  }, [done, opts.won]);
+    const a = { type: "pipeline.seat" as const, id: opts.won, engagementId: done.seatId };
+    void trySave(toast, () => pipelineAct(a), "Your deal isn't linked to this seat yet.");
+  }, [done, opts.won, toast]);
   const seatDirty = Object.entries(seat.v).some(([k, x]) => x?.trim() && !(k === "function" && x === myFn));
   const personDirty = Object.values(person.v).some((x) => x?.trim());
   const dirty = !done && (seatDirty || personDirty || coDirty);

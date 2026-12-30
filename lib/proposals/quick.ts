@@ -23,6 +23,7 @@
  */
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
+import { onceReplay } from "../once";
 import { loadSeed, loadState, memberByToken, tableInternals as T, type Member, type State } from "../table";
 import { styleOf, voiceSummary } from "../voice";
 import { autoProof } from "../evidenceWire";
@@ -209,6 +210,10 @@ export async function quickProposal(token: string | null, a: QuickArgs, origin?:
   const recorder = typeof a.call?.recorder === "string" && /^[a-z]{2,20}$/.test(a.call.recorder) ? a.call.recorder : null;
   const callId = recorder && typeof a.call?.id === "string" && /^[\w-]{1,80}$/.test(a.call.id) ? a.call.id : null;
   const fromCall = recorder && callId ? { recorder, id: callId } : undefined;
+  // The same tap again, its answer lost on the way back: the draft it made (lib/once.ts).
+  const made = onceReplay()?.x?.pr;
+  const had0 = made ? (s.proposals ?? []).find((p) => p.id === made && p.memberId === me.id) : undefined;
+  if (had0) return { proposal: recOf(had0, nowMs, origin), opened: true, ai: { blocks: [], state: "none" }, prepared: true };
   // A second tap on the same call opens the draft already made from it (the call trigger's too).
   if (fromCall) {
     const had = [...(s.proposals ?? [])].reverse().find((p) => p.memberId === me.id && p.fromCall?.recorder === recorder && p.fromCall.id === callId && !p.sends.length);

@@ -17,6 +17,7 @@
  */
 import { signerNameProblem, tidySignerName } from "../signerName";
 import { randomBytes, randomInt } from "crypto";
+import { onceReplay, onceSave } from "../once";
 import { loadSeed, loadState, memberByToken, tableInternals as T, type State } from "../table";
 import { emailEnabled, sendEmail, MAX_ATTACHMENT_BYTES } from "../email";
 import { upgradeUrl } from "../plan";
@@ -307,6 +308,8 @@ export async function deleteDocument(token: string | null, id: string, nowMs = D
 /** A new draft from the same PDF, with the same fields and signers, for one that went out. */
 export async function copyDocument(token: string | null, id: string, origin?: string, nowMs = Date.now()): Promise<DocumentRec> {
   const [seed, s0] = await Promise.all([loadSeed(), loadState()]);
+  const made = onceReplay()?.x?.dc;
+  if (typeof made === "string") return docRec(mineDoc(s0, memberOf(seed, s0, token).id, made), nowMs, origin);
   const src = mineDoc(s0, memberOf(seed, s0, token).id, id);
   if (src.saved) throw new ProposalProblem(SAVED_FIXED);
   const bytes = await readOriginal(src.id);
@@ -330,6 +333,7 @@ export async function copyDocument(token: string | null, id: string, origin?: st
     };
     delete copy.sentAt, delete copy.expiresAt, delete copy.voided, delete copy.completed;
     (s.documents ??= []).push(copy);
+    onceSave(s, "", { dc: copy.id });
     return docRec(copy, nowMs, origin);
   });
 }

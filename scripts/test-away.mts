@@ -178,6 +178,76 @@ const many = (s?: number) => new Response("{}", { status: 429, headers: s ? { "r
   check(`ten reads that each wait 45 seconds: ${most} asks at most, well under 300`, most <= 150, most);
 }
 
+say("\n5. A save that costs or sends something");
+{
+  const BODY = JSON.stringify({ action: { type: "unlock", id: "c_1" } });
+  /** Merlin behind a connection: what each post asked, by its headers. */
+  const saves = (answer: (ask: boolean, n: number) => Response | Error) => {
+    t = 0;
+    timers = [];
+    const seen: { id: string; ask: boolean; at: number }[] = [];
+    let off = false;
+    const f = G.guardFetch((async (_u: string, i?: RequestInit) => {
+      const h = new Headers(i?.headers);
+      seen.push({ id: h.get("x-rn-once") ?? "", ask: h.get("x-rn-ask") === "1", at: t });
+      const r = answer(h.get("x-rn-ask") === "1", seen.length);
+      if (r instanceof Error) throw r;
+      return r;
+    }) as never, { now: () => t, hidden: () => false, userAsked: () => true, whenVisible: () => new Promise<void>(() => {}), origin: "https://merlin.example", offline: () => off });
+    return { seen, f, cut: () => (off = true) };
+  };
+  const json = (s: number, j: unknown) => new Response(JSON.stringify(j), { status: s, headers: { "content-type": "application/json" } });
+  const go = async (x: ReturnType<typeof saves>, body = BODY) => {
+    let out: { status: number; j: { message?: string; error?: string } } | { threw: string } | null = null;
+    void x.f("/api/table", { method: "POST", body }).then(async (r) => (out = { status: r.status, j: await r.json() }), (e: Error) => (out = { threw: e.message }));
+    await run(70_000);
+    return out as unknown as { status: number; j: { message?: string; error?: string }; threw?: string };
+  };
+  for (const [name, away] of [["502", () => code(502)], ["504", () => code(504)], ["no connection", () => LOST]] as [string, Say][]) {
+    const x = saves((ask, n) => (!ask || t < 20_000 ? away() : json(200, { message: "Opened for 3 credits." })));
+    const r = await go(x, JSON.stringify({ action: { type: "unlock", id: name } }));
+    check(`${name}, Merlin took it: the page gets the true first answer, sent once`, r.status === 200 && r.j.message === "Opened for 3 credits." && x.seen.filter((s) => !s.ask).length === 1 && new Set(x.seen.map((s) => s.id)).size === 1 && x.seen[0].id.length >= 16, [r, x.seen]);
+  }
+  const no = saves((ask) => (ask ? json(409, { error: "That didn't save. Try again." }) : LOST));
+  const r1 = await go(no);
+  check("Merlin never got it: \"That didn't save. Try again.\"", r1.status === 409 && r1.j.error === "That didn't save. Try again.", r1);
+  const gone = saves(() => LOST);
+  const r2 = await go(gone);
+  check("away past the 45 seconds: \"Merlin couldn't check that. Try again.\"", r2.status === 409 && r2.j.error === G.NOT_KNOWN && gone.seen.filter((s) => !s.ask).length === 1, r2);
+  const next = saves(() => json(200, { message: "Opened for 3 credits." }));
+  await go(next);
+  await go(next);
+  check("the second tap carries the same id, and once it is answered the next tap has a new one", next.seen[0].id === gone.seen[0].id && next.seen[0].id === no.seen[0].id && next.seen[1].id !== next.seen[0].id, [no.seen[0], gone.seen[0], next.seen]);
+  const cut = saves(() => LOST);
+  cut.cut();
+  const r3 = await go(cut, JSON.stringify({ action: { type: "unlock", id: "cut" } }));
+  check("no connection to begin with: said at once, nothing asked", !!r3.threw && cut.seen.length === 1, [r3, cut.seen]);
+  const plain = saves(() => code(502));
+  const r4 = await go(plain, JSON.stringify({ action: { type: "settings", nameHidden: true } }));
+  check("any other save goes once, with no id and no waiting", r4.status === 502 && plain.seen.length === 1 && !plain.seen[0].id, [r4, plain.seen]);
+}
+
+say("\n6. A small save that didn't go through");
+{
+  const { trySave } = await import("../app/ui/tryAgain");
+  const run1 = async (r: { ok?: boolean; error?: string; message?: string }[], what?: string) => {
+    const said: { text: string; again?: () => void }[] = [];
+    let k = 0;
+    const ok = await trySave((text, _e, o) => void said.push({ text, again: o?.action?.onClick }), async () => r[Math.min(k++, r.length - 1)], what);
+    return { said, ok, runs: () => k };
+  };
+  const a = await run1([{ ok: false, message: "That didn't save. Try again." }, { ok: true, message: "" }]);
+  a.said[0]?.again?.();
+  await settle();
+  check("said with one button that does it again", !a.ok && a.said.length === 1 && a.said[0].text === "That didn't save." && a.runs() === 2, a.said);
+  const b = await run1([{ error: "Merlin couldn't be reached. Check your connection and try again." }]);
+  check("nobody can say: never \"That didn't save\"", b.said[0].text === "Merlin couldn't check that.", b.said);
+  const c = await run1([{ error: "You already gave the most facts for today." }]);
+  check("Merlin's own no keeps its words and has no button", c.said[0].text === "You already gave the most facts for today." && !c.said[0].again, c.said);
+  const d = await run1([{ ok: true, message: "Saved." }]);
+  check("saved: nothing is said", d.ok && !d.said.length);
+}
+
 say("\n5. What stays as it was");
 {
   t = 0;

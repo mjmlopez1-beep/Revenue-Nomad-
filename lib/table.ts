@@ -72,6 +72,8 @@ import { photoShows, picFor } from "./pictureCore";
 import type { SetupDraft } from "./setupDraft";
 import { changesDeals } from "./look";
 import { askedHere, asOwner, everyones, ownerFirst } from "./ownerFirst";
+import { onceChange, onceReplay, type OnceMark } from "./once";
+import type { MailPut } from "./mailOut";
 import { publicBase } from "./links";
 import { localDay, realZone } from "./localDay";
 import { closeSync, fsyncSync, openSync, promises as fs, renameSync, statSync, writeFileSync } from "fs";
@@ -1228,6 +1230,10 @@ export interface State extends MessagingState {
    * map's last-told companies for the bell.
    */
   grow?: GrowState;
+  /** The taps that cost or send something, by their one-time id, a day at most, by member id: Merlin's own answer to each, never what the member typed (lib/once.ts). */
+  onceDone?: Record<string, OnceMark[]>;
+  /** Emails a member asked for that the mail service has not taken yet (lib/mailOut.ts): gone the moment it has. */
+  mailOut?: MailPut[];
   /** Pods (lib/pods): small groups of members around one ideal client, and each member's What you share. RN_PODS only. */
   pods?: PodStore;
   /** Background job runs (lib/worker/runs.ts, Data operations): start, end, items, failures, pages and paid calls. Counts only. */
@@ -2501,7 +2507,7 @@ function mutate<T>(fn: (s: State, seed: Seed) => T, opts: { durable?: boolean; g
   const now = nameNow();
   const by = opts.by ?? (now ? () => now : undefined);
   const p = new Promise<T>((resolve, reject) => {
-    queue.push({ fn: askedHere((s, seed) => withNewPeople(s, seed, fn)), by, resolve: resolve as (v: unknown) => void, reject, ...(opts.graph ? { graph: true } : {}), ...(opts.ownGraph ? { ownGraph: true } : {}) });
+    queue.push({ fn: onceChange(askedHere((s, seed) => withNewPeople(s, seed, fn))), by, resolve: resolve as (v: unknown) => void, reject, ...(opts.graph ? { graph: true } : {}), ...(opts.ownGraph ? { ownGraph: true } : {}) });
     // The writer's loop goes on after this change, for everyone: it never starts inside a member's aside, nor at the turn of the first list that saved.
     if (!flushing) asideNow.exit(() => everyones(() => forAll(() => void flush())));
   });
@@ -8422,6 +8428,8 @@ const NOBODY_BLIND = new Set([
   // What each member opened in the trial and ran the email finder at, by their own id: Nobody did neither. Each open had every plan's
   // shared table built again for everyone (2026-12-22). Their own companies hold both (seenCompanies, ownMarked, openOwn).
   "planOpens", "finds",
+  // The ids of a member's last taps, and emails on their way out (lib/once.ts, lib/mailOut.ts): no record reads either.
+  "onceDone", "mailOut",
   "billing", "found", "findMisses", "seatInvites", "seatPrivate", "benchRates", "n", "at", "firstAt", "hist",
   // A fix waiting for a second member shows to its maker alone (signed out, nobody sees it); one agreed changes values.
   "fixes", "fixLog",
@@ -12281,6 +12289,11 @@ export async function perform(
     });
     return { message: "" };
   }
+  // This very tap ran already (lib/once.ts): its first answer, and nothing twice. A note answers by its own id (lib/messages.ts), and Peers with its page.
+  if (typeof a?.type === "string" && !a.type.startsWith("message.") && !a.type.startsWith("peer.")) {
+    const was = onceReplay();
+    if (was) return { message: was.m, ...was.x } as ActionResult;
+  }
   // Messages between members live in lib/messages.ts (loaded here, so the two files don't import each other at start).
   if (typeof a?.type === "string" && a.type.startsWith("message.")) return (await import("./messages")).performMessage(token, a, origin);
   // Your pipeline lives in lib/pipelineActions.ts, loaded the same way.
@@ -16037,6 +16050,8 @@ function purgeMember(s: State, seed: Seed, id: string, nowIso: string): { member
   // The companies their trial opened, and what the email finder found for them alone.
   del(s.planOpens);
   del(s.finds);
+  del(s.onceDone);
+  if (s.mailOut) s.mailOut = s.mailOut.filter((x) => x.by !== id);
   del(s.digest?.members);
   // Google, LinkedIn, the network, and everything private to them.
   del(s.network);

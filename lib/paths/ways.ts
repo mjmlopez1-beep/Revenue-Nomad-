@@ -1662,7 +1662,7 @@ export const warm2On = () => process.env.RN_WARM2 === "1" && pathsOn();
  * keeps everyone's answers too (carriedAcross `came`); someone here for the first time does not.
  */
 export const WAY_BLIND: ReadonlySet<string> = new Set([
-  "ledger", "held", "signals", "ips", "lockedViews", "firstOpen", "visitDays", "zones", "inbox", "alertLog", "alertPrefs", "alertWatch", "workflows", "digest",
+  "ledger", "held", "signals", "ips", "onceDone", "mailOut", "lockedViews", "firstOpen", "visitDays", "zones", "inbox", "alertLog", "alertPrefs", "alertWatch", "workflows", "digest",
   "schedule", "reportLog", "referralPaid", "fixLog", "signins", "signinWaits", "seatAsk", "emailGrants", "aiUsage", "aiDrafts", "workflowAi", "messageAi", "evidenceAi",
   "auditAi", "outbox", "companyNotes", "personDrafts", "money", "websites", "moves", "found", "findMisses", "integrations", "inviteJoins", "setupDrafts",
   "granola", "granolaApp", "clay", "clayApp", "clayFound", "clayCounts", "fathom", "messageReports", "leadersRun", "leadersDaily", "ownSitesJob",

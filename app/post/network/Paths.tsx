@@ -27,6 +27,7 @@ import { fromGoogle, type KnowPerson, type Move } from "@/lib/moves";
 import type { NoteFacts } from "@/lib/moveNote";
 import { clientKinds, firstOf, myWords } from "@/lib/partners";
 import { CompanyLogo, IconChevron, TileLogo, initials, useToast } from "../../ui/shared";
+import { trySave } from "../../ui/tryAgain";
 import { namedFn, type CoInfo } from "../model";
 import { useUi } from "../ui";
 import { earnRoom } from "../NextMove";
@@ -583,7 +584,7 @@ export function Everyone({ view, openCompany, filter, setFilter }: { view: Netwo
     const r = await netAct("mark", body);
     setBusy(null);
     if (r.error) return toast(r.error, true);
-    toast(r.message ?? "Done.", false, undo ? { action: { label: "Undo", onClick: () => void netAct("mark", undo) } } : undefined);
+    toast(r.message ?? "Done.", false, undo ? { action: { label: "Undo", onClick: () => void trySave(toast, () => netAct("mark", undo)) } } : undefined);
   };
   const set = (p: Partial<EveryoneFilter>) => (setFilter({ ...filter, ...p }), setLimit(25));
   const W: (Warmth | "any")[] = ["any", "Hot", "Warm", "Fading", "Cold"];

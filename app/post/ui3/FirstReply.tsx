@@ -17,6 +17,7 @@ import { FOUNDING_PRICE } from "@/lib/billing/founding";
 import { useApp } from "../shell/pages";
 import { CoLink } from "../CoLink";
 import { ToastVia, useToast } from "../../ui/shared";
+import { trySave } from "../../ui/tryAgain";
 import { useUi } from "../ui";
 import { BrandLogo } from "../../ui/BrandLogo";
 import { asAsk, loadPipeline, markAsSent, markFollowed, pipelineAct, planTap } from "../pipelineStore";
@@ -446,12 +447,12 @@ export function FirstReply({ plan: p, pipe }: { plan: ReplyPlan; pipe: PipelineV
 
       <ToastVia value={toast}>
         {note ? (
-          <PlanNoteCtx.Provider value={{ tab: note.tab, why: note.why, skip: note.swap ? () => void skip(note.co) : null, used: (n) => void opened(note.co.id, n), notYet: () => void opened(note.co.id, { no: true }), drawn: () => setOpening(null) }}>
+          <PlanNoteCtx.Provider value={{ tab: note.tab, why: note.why, skip: note.swap ? () => void skip(note.co) : null, used: (n) => void trySave(toast, () => opened(note.co.id, n)), notYet: () => void trySave(toast, () => opened(note.co.id, { no: true })), drawn: () => setOpening(null) }}>
             <NextStepSheet key={note.co.id} id={note.co.id} rec={null} to={note.to} way={note.way} onClose={() => (setNote(null), closed(note.from ?? note.co.id))} />
           </PlanNoteCtx.Provider>
         ) : null}
         {fRec ? (
-          <PlanNoteCtx.Provider value={{ title: follow!.title, tab: "", why: follow!.why, paste: follow!.paste, skip: null, used: (n) => void opened(fRec.company, n), notYet: () => void opened(fRec.company, { no: true }) }}>
+          <PlanNoteCtx.Provider value={{ title: follow!.title, tab: "", why: follow!.why, paste: follow!.paste, skip: null, used: (n) => void trySave(toast, () => opened(fRec.company, n)), notYet: () => void trySave(toast, () => opened(fRec.company, { no: true })) }}>
             <FollowUpSheet
               f={pipe?.due.find((x) => x.id === fRec.id) ?? null}
               rec={fRec}

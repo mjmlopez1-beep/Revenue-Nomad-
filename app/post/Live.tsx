@@ -11,7 +11,8 @@ import { useCallback, useRef, useState } from "react";
 import type { LiveEvent } from "@/lib/proposals/live";
 import { DocText } from "../sign/doc";
 import { fieldLabel } from "@/lib/proposals/library";
-import { IconCheck } from "../ui/shared";
+import { IconCheck, useToast } from "../ui/shared";
+import { trySave } from "../ui/tryAgain";
 
 export interface LiveItem {
   key: string;
@@ -54,6 +55,7 @@ export function applyEvent(s: LiveState, e: LiveEvent): LiveState {
 }
 
 export function useLive() {
+  const toast = useToast();
   const [state, setState] = useState<LiveState>({ items: [], status: "idle" });
   const job = useRef<string | null>(null);
   const seq = useRef(0);
@@ -150,8 +152,12 @@ export function useLive() {
   const cancel = useCallback(async () => {
     const id = job.current;
     if (!id) return;
-    await fetch("/api/proposals/live", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "cancel", job: id }) }).catch(() => {});
-  }, []);
+    const run = async (): Promise<{ error?: string }> => {
+      const r = await fetch("/api/proposals/live", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "cancel", job: id }) }).catch(() => null);
+      return r && r.status < 500 ? {} : { error: "That didn't go through. Try again." };
+    };
+    await trySave(toast, run, "Merlin is still writing.");
+  }, [toast]);
   const reset = useCallback(() => {
     job.current = null;
     seq.current = 0;

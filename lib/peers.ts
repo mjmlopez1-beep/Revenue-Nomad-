@@ -31,7 +31,9 @@ import { randomBytes } from "crypto";
 import { initials } from "./initials";
 import { ownTitle } from "./memberName";
 import { publicBase } from "./links";
-import { referRefusal, sendToAddress, takeAddress, type JoinFace } from "./grow";
+import { SENDING, giveAddress, referRefusal, takeAddress, type JoinFace } from "./grow";
+import { mailUndo, putMail, sendPut, type MailPut } from "./mailOut";
+import { onceReplay } from "./once";
 import { leadLandingOn } from "./landing";
 import { askOf, asksBy, asksTo, withJoinEmail } from "./growCore";
 import { ActionError, inviteCode, fractionalInternals as F, isAdmin, carriedAcross, committedVersion, isCommittedState, loadSeed, loadState, memberByToken, normName, tableInternals as T, type Member, type Seed, type State } from "./table";
@@ -1412,22 +1414,20 @@ function referredOf(x: Ctx): ReferredRec[] {
 }
 
 
-interface LinkOut {
-  id: string;
-  to: string;
-  at: string;
-  stop: string;
-  mail: { subject: string; text: string; html: string; fromName?: string };
-}
+/** An email that didn't go out: the lead is taken back. */
+mailUndo.link = (s, x) => {
+  giveAddress(s, x.to, x.sub ?? "");
+  if (s.peers?.links) s.peers.links = s.peers.links.filter((l) => l.id !== x.ref);
+};
 /** The one email of a referred lead, as it goes out (sent after the write, through the capped sender). */
-function linkOut(x: Ctx, l: LeadLink, base: string): LinkOut {
+function linkOut(x: Ctx, l: LeadLink, base: string, now: string): MailPut {
   const first = firstOf(x.me.name);
   const label = x.companyName(l.companyId) ?? describedOf(x, l.companyId).replace(/^A /, "a ");
   const f = leadFactsOf(x, l.companyId, l.roleId);
   const facts = [f.facts.length ? `${label.charAt(0).toUpperCase()}${label.slice(1)}: ${f.facts.join(", ")}.` : "", f.seat ? `${f.seat}.` : ""].filter(Boolean).join(" ");
   const stop = `${base}/api/grow/stop?${new URLSearchParams({ i: l.id })}`;
   const mail = referEmail({ from: x.me.name, head: `${first} thinks ${label} fits you`, facts, line: f.seat ? `${label.charAt(0).toUpperCase()}${label.slice(1)} is ${f.seat.charAt(0).toLowerCase()}${f.seat.slice(1)}.` : "", why: l.why, link: `${base}/l/${l.key}`, stopUrl: stop });
-  return { id: l.id, to: l.email, at: l.sent!, stop, mail };
+  return putMail(x.s, { kind: "link", ref: l.id, by: x.me.id, at: now, to: l.email, subject: mail.subject, text: mail.text, html: mail.html, ...(mail.fromName ? { from: mail.fromName } : {}), stop, sub: l.sent! });
 }
 
 /** The email a person not on Merlin gets (page 3 mock, "A lead passed to you"). One email, no reminder. Never an address. */
@@ -1699,7 +1699,9 @@ function startTeam(x: Ctx, them: Member, coId: string, note: string, now: string
 export async function performPeer(token: string | null, raw: Action, origin?: string): Promise<ActionResult> {
   const a = raw as PeerAction;
   const base = (publicBase() || origin || "").replace(/\/$/, "");
-  const out = await T.mutate((s, seed): { message: string; mail?: Mail; convId?: string; me: string; out?: LinkOut } => {
+  // This very tap ran already (lib/once.ts): its first answer, with their page as it stands.
+  const was = onceReplay();
+  const out = was ? { message: was.m, mail: undefined, convId: undefined, out: undefined } : await T.mutate((s, seed): { message: string; mail?: Mail; convId?: string; me: string; out?: MailPut } => {
     const me = memberByToken(seed, token, s);
     if (!me) throw new ActionError(SIGNED_OUT);
     const nowMs = Date.now();
@@ -1763,7 +1765,7 @@ export async function performPeer(token: string | null, raw: Action, origin?: st
         if (!at) throw new ActionError("Merlin has emailed them enough this week.");
         const l: LeadLink = { id: newId("ll"), key: randomBytes(18).toString("base64url"), by: me.id, companyId: coId, ...(roleId ? { roleId } : {}), name, email, why, ...(way ? { way } : {}), gift: !x.hiddenCo(coId), at: now, exp: new Date(nowMs + LINK_DAYS * DAY).toISOString(), sent: at };
         list.push(l);
-        return { message: `Merlin emailed ${firstOf(name)} the lead.`, me: me.id, out: linkOut(x, l, base) };
+        return { message: `Merlin emailed ${firstOf(name)} the lead.`, me: me.id, out: linkOut(x, l, base, now) };
       }
       case "peer.linkOff": {
         const l = (p.links ?? []).find((y) => y.id === String(a.id ?? "") && y.by === me.id);
@@ -1789,7 +1791,7 @@ export async function performPeer(token: string | null, raw: Action, origin?: st
         (p.links ??= []).push(fresh);
         // The old one is replaced by the new: it leaves the list.
         p.links = p.links.filter((y) => y.id !== l.id);
-        return { message: `Merlin emailed ${firstOf(l.name)} a new link.`, me: me.id, out: linkOut(x, fresh, base) };
+        return { message: `Merlin emailed ${firstOf(l.name)} a new link.`, me: me.id, out: linkOut(x, fresh, base, now) };
       }
       case "peer.offerNo": {
         const coId = company(a.companyId);
@@ -1998,13 +2000,9 @@ export async function performPeer(token: string | null, raw: Action, origin?: st
   }
   // A lead referred by email (PMF F4): sent now, on the member's tap. When it doesn't go out, the lead is taken back and the member is told.
   if (out.out) {
-    const o = out.out;
-    if (!(await sendToAddress(o.to, o.at, o.mail, o.stop))) {
-      await T.mutate((s) => {
-        if (s.peers?.links) s.peers.links = s.peers.links.filter((l) => l.id !== o.id);
-      });
-      throw new ActionError("That didn't go out. Try again in a few minutes.");
-    }
+    const how = await sendPut(out.out);
+    if (how === "refused") throw new ActionError("That didn't go out. Try again in a few minutes.");
+    if (how === "later") out.message = SENDING;
   }
   // Slack or a webhook for the peer, as a message alert (lib/notify).
   if (out.convId) {
@@ -2038,7 +2036,7 @@ interface Ties {
  * Parts of the state these ties do not turn on: the member's own deals and moves, which change on every tap on Home. A commit
  * that touched only these keeps the answer. scripts/test-home-loop.mts checks a kept answer against one worked out again.
  */
-export const TIES_BLIND: ReadonlySet<string> = new Set(["pipeline", "routes", "routeStats", "moves", "personDrafts", "inbox", "money"]);
+export const TIES_BLIND: ReadonlySet<string> = new Set(["pipeline", "routes", "routeStats", "moves", "personDrafts", "inbox", "money", "onceDone", "mailOut"]);
 export const forgetTies = () => tiesKept.clear();
 const tiesKept = new Room<{ ver: number; day: string; built: number; v: Ties }>("Home: fractional ties", 200, 8);
 function* homeTies(x: Ctx, seed: Seed, s: State, nowMs: number): Steps<Ties> {

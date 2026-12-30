@@ -109,6 +109,11 @@ export async function sendEmailResult(
       body: JSON.stringify({ from: fromWithName(process.env.RN_EMAIL_FROM ?? "", opts.fromName), to: [to], subject, text, html, ...(reply ? { reply_to: reply } : {}), ...headers, ...attachments }),
     });
     const body = await r.text().catch(() => "");
+    // The same key again (Resend, 409). With another text: the first one was taken, so this email went out. Still under way: nobody can say yet.
+    if (r.status === 409 && opts.onceKey) {
+      if (body.includes("invalid_idempotent_request")) return { ok: true, outcome: "sent", status: r.status };
+      if (body.includes("concurrent_idempotent_requests")) return { ok: false, outcome: "error", status: r.status };
+    }
     if (!r.ok) {
       console.error("email send failed", r.status, body.slice(0, 200));
       return { ok: false, outcome: "refused", status: r.status };

@@ -9,6 +9,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { askNote, catchupNote, congratsNote, connectNote, coSay, dayWords, helloNote, meetNote, offerNote, type W2Co, type W2Help, type W2Way, type W2Who } from "@/lib/paths/warm2Core";
 import { gmailLink, mailtoLink } from "@/lib/moveNote";
 import { useToast } from "../../../ui/shared";
+import { trySave } from "../../../ui/tryAgain";
 import { BrandLogo } from "../../../ui/BrandLogo";
 import { copyText } from "../../hooks";
 import { inviteUrl } from "../../earnBack";
@@ -140,7 +141,7 @@ export function NoteSheet({ job, onClose, onOther }: { job: Job; onClose: () => 
       setBusy(false);
       return setErr(r.message || "That didn't go through. Try again.");
     }
-    if (asking) await keepWay(co!.id, way!.route, true);
+    if (asking) await trySave(toast, () => keepWay(co!.id, way!.route, true));
     setBusy(false);
     finish(
       job.kind === "connect"
@@ -164,13 +165,13 @@ export function NoteSheet({ job, onClose, onOther }: { job: Job; onClose: () => 
         effect: asking ? { type: "pipeline.sent", companyId: co!.id, from: "network", channel: help ? "intro" : undefined, to: { name: who.google ? null : who.name }, ...(help ? { intro: true } : {}), week: true } as never : null,
       },
       () => {
-        if (asking) void keepWay(co!.id, way!.route, true).then(staleW2);
+        if (asking) void trySave(toast, () => keepWay(co!.id, way!.route, true)).then(staleW2);
         finish({ tab: "Sent from your Gmail", title: `Your email to ${f} is on its way.`, line: null });
       },
     );
     if (!ok) setPermit(false);
   };
-  const invited = (how: "gmail" | "copy") => job.kind === "invite" && void sendInvite({ name: who.name, ...(who.email ? { email: who.email } : {}), how });
+  const invited = (how: "gmail" | "copy") => job.kind === "invite" && void trySave(toast, () => sendInvite({ name: who.name, ...(who.email ? { email: who.email } : {}), how }));
   const copy = async () => {
     const ok = await copyText(!onMerlin && who.email && subject ? `${subject}\n\n${full}` : full);
     if (!ok) return toast("That didn't copy. Select the note and copy it yourself.", true);

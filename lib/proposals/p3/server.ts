@@ -1007,7 +1007,8 @@ export async function duplicate3(token: string | null, id: string, origin?: stri
   const now = new Date(nowMs).toISOString();
   await T.mutate((d) => {
     const p = (d.proposals ?? []).find((q) => q.id === rec.id && q.memberId === me.id);
-    if (!p?.p3) return;
+    // Done already: the same tap again (lib/once.ts).
+    if (!p?.p3 || p.p3.audit?.[0]?.note === `Duplicated from ${id}`) return;
     const { accepted, contract, amends, amendedBy, served, archivedAt, caseDraft, ...rest } = p.p3;
     void accepted, void contract, void amends, void amendedBy, void served, void archivedAt, void caseDraft;
     p.p3 = { ...rest, marks: {}, log: [{ at: now, text: "Duplicated from an earlier proposal" }], audit: [{ at: now, kind: "created", note: `Duplicated from ${id}` }] };
@@ -1114,7 +1115,9 @@ export async function blank3(token: string | null, a: { companyId?: unknown; com
   if (a.template && !tpl) throw new ProposalProblem("That template isn't in your library anymore.", 409);
   const site = domainOf(a.site);
   const now = new Date(nowMs).toISOString();
+  // The same tap again (lib/once.ts): createProposal answers the draft it made, and only what a stop left undone is done now.
   const rec = await createProposal(token, { templateId: null, ...(picked ? { companyId: picked } : { companyName }), companySite: picked ? null : site, title: companyName ? `Proposal for ${companyName}` : "", blocks: [{ id: "p3", blockId: "custom", title: "Proposal", body: "This proposal is being built in Merlin." }], source: "manual" }, origin, nowMs);
+  if ((await loadState()).proposals?.find((p) => p.id === rec.id)?.p3) return get3(token, rec.id, origin, nowMs);
   const brand = await readBrand(site, nowMs);
   const s1 = await loadState();
   const pitch = pitchOf(s1, me.id, (s1.proposals ?? []).find((p) => p.id === rec.id)?.companyId);

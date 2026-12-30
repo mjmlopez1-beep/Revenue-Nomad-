@@ -20,6 +20,7 @@ import { seatGoing, seatUndated } from "@/lib/seatNow";
 import { draftMessage, type DraftFacts, type DraftReason } from "@/lib/messagesDraft";
 import { HIDDEN_COMPANY } from "@/lib/tableFields";
 import { useToast, val } from "../../ui/shared";
+import { trySave } from "../../ui/tryAgain";
 import { askSpend, needsSpendConfirm, spendWhat, tellCapped, useLayer, useUi } from "../ui";
 import { companyOpensNow } from "../price";
 import type { FactRef } from "../model";
@@ -372,7 +373,7 @@ export function Messages2({ head }: { head?: MessagesHead } = {}) {
       put(c);
       rememberOne(c);
       // An intro request is logged on the conversation, so a made intro and a win there are credited to it.
-      if (composeReason === "intro" && !toSeat?.now && !toSeat?.undated) void pipelineAct({ type: "pipeline.intro", conversationId: c.id });
+      if (composeReason === "intro" && !toSeat?.now && !toSeat?.undated) void trySave(toast, () => pipelineAct({ type: "pipeline.intro", conversationId: c.id }));
       setReason(null);
       openThread(c.id);
     }

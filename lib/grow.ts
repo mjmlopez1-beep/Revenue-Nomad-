@@ -29,6 +29,8 @@ import { fitOrder, practiceFit } from "./idealClient";
 import { INVITE_BONUS, inviteBonusDue, inviteBonusRef, podHead } from "./day1";
 import { ActionError, perform, inviteCode, loadSeed, loadState, memberByToken, normName, podFor, fractionalInternals as F, tableInternals as T, type Member, type Seed, type State } from "./table";
 import { emailEnabled, sendEmail, type SendOpts } from "./email";
+import { mailUndo, putMail, sendPut, type MailPut } from "./mailOut";
+import { notOnce, onceSave } from "./once";
 import { publicBase } from "./links";
 import { ownTitle } from "./memberName";
 import { runSliced } from "./radar/steps";
@@ -700,7 +702,16 @@ interface Outgoing {
   to: string;
   mail: { subject: string; text: string; html: string; fromName: string };
   stop: string;
+  /** Kept until the mail service has it (lib/mailOut.ts). */
+  put?: MailPut;
 }
+/** The mail service gave no answer yet: Merlin goes on with it by itself. */
+export const SENDING = "Merlin is sending your email.";
+/** Beside the invite it belongs to, in the same change. */
+const kept = (s: State, by: string, at: string, x: Outgoing): Outgoing => ({
+  ...x,
+  put: putMail(s, { kind: "invite", ref: x.inv, by, at, to: x.to, subject: x.mail.subject, text: x.mail.text, html: x.mail.html, from: x.mail.fromName, stop: x.stop }),
+});
 
 /**
  * The link an invite's email carries. When it goes to a claim page, `p` marks that Merlin emailed it to that address
@@ -740,7 +751,7 @@ async function shareTry(token: string | null, seed: Seed, s: State, t: ShareOf):
   const act = shareAction(seed, s, t, TRY_MAIL);
   if (!act) return { shares: false, earns: 0 };
   try {
-    const r = await perform(token, act, undefined, { dryRun: true });
+    const r = await notOnce(() => perform(token, act, undefined, { dryRun: true }));
     return { shares: true, earns: Math.max(0, -(r.spent ?? 0)) };
   } catch {
     return { shares: false, earns: 0 };
@@ -860,14 +871,16 @@ export async function performGrow(token: string | null, raw: { type: string } & 
         const link = inviteLink(seed, s, inv, base);
         const stop = `${base}/api/grow/stop?i=${encodeURIComponent(inv.id)}`;
         const mail = connectEmail({ inviter: me.name, note: note || connectDraftFor(s, me, first, t.fn, t.tie), reason, link, stopUrl: stop });
-        return { message: `Merlin emailed ${first} your note.`, send: { inv: inv.id, to: inv.email!, mail, stop }, id: inv.id, ...(inv.typed ? { fix: true as const } : {}) };
+        return { message: `Merlin emailed ${first} your note.`, send: kept(s, me.id, at, { inv: inv.id, to: inv.email!, mail, stop }), id: inv.id, ...(inv.typed ? { fix: true as const } : {}) };
       }
       const { mail, stop } = inviteMailOf(seed, s, me, inv, base, fav);
-      return { message: `Merlin emailed ${first} your invite. It works for ${INVITE_OPEN_DAYS} days.`, send: { inv: inv.id, to: inv.email!, mail, stop }, id: inv.id };
+      return { message: `Merlin emailed ${first} your invite. It works for ${INVITE_OPEN_DAYS} days.`, send: kept(s, me.id, at, { inv: inv.id, to: inv.email!, mail, stop }), id: inv.id };
     });
     if (out.send) {
-      const ok = await deliver(out.send);
-      if (!ok) throw new ActionError("That didn't go out. Copy the note and link, or open your email.");
+      const how = await deliver(out.send);
+      if (how === "refused") throw new ActionError("That didn't go out. Copy the note and link, or open your email.");
+      // No answer from the mail service yet: never "emailed" before it says so.
+      if (how === "later") out.message = SENDING;
       if (a.share === true && t.typed && t.key) return { message: out.message, id: out.id, ...(out.fix ? { fix: true } : {}), ...(await shareMail(token, t, t.typed, origin)) };
     }
     return { message: out.message, id: out.id, ...(out.fix ? { fix: true } : {}) };
@@ -952,7 +965,7 @@ export async function performGrow(token: string | null, raw: { type: string } & 
           inv.sent = at;
           room--;
           const { mail, stop } = inviteMailOf(seed, s, me, inv, base, favs.get(c.id)!);
-          sends.push({ inv: inv.id, to: email, mail, stop });
+          sends.push(kept(s, me.id, at, { inv: inv.id, to: email, mail, stop }));
         } else {
           // Past today's room (or the address's cap): it waits, and the scheduler sends it when there is room.
           inv.queued = true;
@@ -972,18 +985,27 @@ export async function performGrow(token: string | null, raw: { type: string } & 
         s.ledger.push({ memberId: me.id, delta: INVITE_BONUS, reason: "referral", ref: inviteBonusRef(me.id), at });
         bonus = INVITE_BONUS;
       }
+      // The same tap again, its answer lost: what it did, never a second round (lib/once.ts).
+      const one = a.one ? firstOfName(go[0].c.name) : "";
+      if (sends.length || waiting)
+        onceSave(s, !a.one ? "" : waiting ? `${one}'s invite goes out when there is room, by tomorrow.` : `Merlin emailed ${one} your invite.`, { sent: sends.length, waiting, ...(bonus ? { bonus } : {}), ...(noAddress ? { noAddress } : {}), ...(a.one && last ? { id: last.id } : {}) });
       return { sends, waiting, bonus, last };
     });
     let sent = 0;
-    for (const x of out.sends) if (await deliver(x)) sent++;
+    let later = 0;
+    for (const x of out.sends) {
+      const how = await deliver(x);
+      if (how === "sent") sent++;
+      else if (how === "later") later++;
+    }
     if (a.one) {
       const x = go[0];
       const first = firstOfName(x.c.name);
       if (!out.sends.length && !out.waiting) throw new ActionError(`${first} was invited already.`);
       const saved = a.share === true && x.typed && x.hit ? await shareMail(token, { key: x.hit.key, name: x.hit.name, seatId: x.hit.seatId }, x.email, origin) : {};
       // It didn't leave, or today's room is used: it waits, and the scheduler sends it.
-      const waiting = sent ? 0 : 1;
-      return { message: waiting ? `${first}'s invite goes out when there is room, by tomorrow.` : `Merlin emailed ${first} your invite.`, sent, waiting, ...(out.last ? { id: out.last.id, ...(out.last.typed ? { fix: true as const } : {}) } : {}), ...(out.bonus ? { bonus: out.bonus } : {}), ...saved };
+      const waiting = sent || later ? 0 : 1;
+      return { message: later ? SENDING : waiting ? `${first}'s invite goes out when there is room, by tomorrow.` : `Merlin emailed ${first} your invite.`, sent, waiting, ...(out.last ? { id: out.last.id, ...(out.last.typed ? { fix: true as const } : {}) } : {}), ...(out.bonus ? { bonus: out.bonus } : {}), ...saved };
     }
     return { message: "", sent, waiting: out.waiting, ...(noAddress ? { noAddress } : {}), ...(out.bonus ? { bonus: out.bonus } : {}), ...(members.size ? { members: [...members.values()] } : {}) };
   }
@@ -1063,16 +1085,19 @@ async function fixMail(token: string | null, id: string, raw: unknown, origin: s
     if (own && old) for (const [k, v] of Object.entries(own)) if (cleanEmail(v) === old && (!inv.rec || k === inv.rec || !k.startsWith("r:"))) own[k] = email;
     if (!inv.collab) {
       const { mail, stop } = inviteMailOf(seed, s, me, next, base, fav);
-      return { inv: next.id, to: email, mail, stop };
+      onceSave(s, `Merlin emailed ${first} your invite.`, { sent: 1, waiting: 0, id: next.id });
+      return kept(s, me.id, at, { inv: next.id, to: email, mail, stop });
     }
     const stop = `${base}/api/grow/stop?i=${encodeURIComponent(next.id)}`;
-    return { inv: next.id, to: email, stop, mail: connectEmail({ inviter: me.name, note: next.note || connectDraftFor(s, me, first, hit?.fn ?? null, hit?.tie), reason, link: inviteLink(seed, s, next, base), stopUrl: stop }) };
+    onceSave(s, `Merlin emailed ${first} your invite.`, { sent: 1, waiting: 0, id: next.id });
+    return kept(s, me.id, at, { inv: next.id, to: email, stop, mail: connectEmail({ inviter: me.name, note: next.note || connectDraftFor(s, me, first, hit?.fn ?? null, hit?.tie), reason, link: inviteLink(seed, s, next, base), stopUrl: stop }) });
   });
-  const ok = await deliver(send);
+  const how = await deliver(send);
+  const ok = how !== "refused";
   // Their saved address is put right even when this email didn't leave: the member said the old one is wrong.
   const fixed = old && hit ? await fixSaved(token, hit.seatId, old, email, origin) : undefined;
   if (!ok && was.collab) throw new ActionError("That didn't go out. Copy the note and link, or open your email.");
-  return { message: ok ? `Merlin emailed ${first} your invite.` : `${first}'s invite goes out when there is room, by tomorrow.`, sent: ok ? 1 : 0, waiting: ok ? 0 : 1, id: send.inv, ...(fixed ? { fixed } : {}) };
+  return { message: how === "later" ? SENDING : ok ? `Merlin emailed ${first} your invite.` : `${first}'s invite goes out when there is room, by tomorrow.`, sent: ok ? 1 : 0, waiting: ok ? 0 : 1, id: send.inv, ...(fixed ? { fixed } : {}) };
 }
 
 /** The address the wrong invite saved on Merlin's record, by this member: corrected, or sent to review when others rely on it. */
@@ -1104,28 +1129,23 @@ function connectedBell(d: State, inviterId: string, memberId: string, name: stri
   pushBell(d, inviterId, { id: `connect-joined:${T.pubId(memberId)}`, at: now, line: connectedLine(name), href: `/?p=network&hi=${encodeURIComponent(T.pubId(memberId))}` });
 }
 
-/** Send one invite email. On a failure, the place under the cap is given back and the invite is marked not sent. */
-async function deliver(x: Outgoing): Promise<boolean> {
-  const ok = await sendEmail(x.to, x.mail.subject, x.mail.text, x.mail.html, { fromName: x.mail.fromName, unsubscribeUrl: x.stop }).catch(() => false);
-  if (!ok)
-    await T.mutate((s) => {
-      const g = growOf(s);
-      const inv = g.invites.find((i) => i.id === x.inv);
-      if (inv?.sent) {
-        capGive(g, addrKey(x.to), inv.sent);
-        delete inv.sent;
-        // A Connect is the member's own note on their tap: it never waits in the queue (that sends Flow 1's words), and
-        // it doesn't count as one of their sends.
-        if (inv.collab) {
-          inv.failed = true;
-          inv.closed = new Date().toISOString();
-          delete inv.email;
-          delete inv.name;
-        } else inv.queued = true;
-      }
-    });
-  return ok;
-}
+/** Send one invite email. Not sent: the place under the cap is given back and the invite is marked not sent (below). "later": no answer yet, lib/mailOut.ts ends it. */
+const deliver = (x: Outgoing): Promise<"sent" | "refused" | "later"> => sendPut(x.put!);
+mailUndo.invite = (s, x, lost) => {
+  const g = growOf(s);
+  const inv = g.invites.find((i) => i.id === x.ref);
+  if (!inv?.sent) return;
+  capGive(g, addrKey(x.to), inv.sent);
+  delete inv.sent;
+  // A Connect is the member's own note on their tap: it never waits in the queue (that sends Flow 1's words), and
+  // it doesn't count as one of their sends. Nor does one nobody can say about (`lost`): sent again, it could arrive twice.
+  if (inv.collab || lost) {
+    inv.failed = true;
+    inv.closed = new Date().toISOString();
+    delete inv.email;
+    delete inv.name;
+  } else inv.queued = true;
+};
 
 /* ---------- PMF F4: a lead referred to someone not on Merlin ---------- */
 
@@ -1154,12 +1174,8 @@ export function takeAddress(s: State, email: string, nowMs: number): string | nu
   return list[list.length - 1] ?? null;
 }
 
-/** Send one referred-lead email, its place under the cap already taken (takeAddress). On a failure the place is given back. */
-export async function sendToAddress(email: string, at: string, mail: { subject: string; text: string; html: string; fromName?: string }, stopUrl: string): Promise<boolean> {
-  const ok = emailEnabled() ? await sendEmail(email, mail.subject, mail.text, mail.html, { fromName: mail.fromName, unsubscribeUrl: stopUrl }).catch(() => false) : false;
-  if (!ok) await T.mutate((s) => void capGive(growOf(s), addrKey(email), at));
-  return ok;
-}
+/** The place takeAddress took, given back: the email didn't go out. */
+export const giveAddress = (s: State, email: string, at: string): void => void capGive(growOf(s), addrKey(email), at);
 
 /* ---------- the invite's link, and "Don't email me again" ---------- */
 
@@ -1691,7 +1707,7 @@ export async function growTick(nowMs = Date.now(), origin?: string): Promise<{ j
         }
       }
       // The queue: invites waiting for today's room, oldest first, as long as each address is under its cap.
-      const sends: { inv: MailInvite; fav: ReturnType<typeof favorFor> }[] = [];
+      const sends: Outgoing[] = [];
       const idx = T.memberIndex(seed, s);
       for (const inv of g.invites.filter((x) => x.queued && x.email).sort((a, b) => a.at.localeCompare(b.at))) {
         const inviter = idx.byId.get(inv.by);
@@ -1702,7 +1718,9 @@ export async function growTick(nowMs = Date.now(), origin?: string): Promise<{ j
         inv.sent = now;
         // The link is open 7 days from the day it really went out.
         inv.at = now;
-        sends.push({ inv: { ...inv }, fav: favorFor(seed, s, inviter, { first: inv.name ?? null, fn: null, seatCos: [] }) });
+        if (!base || !emailEnabled()) continue;
+        const { mail, stop } = inviteMailOf(seed, s, inviter, inv, base, favorFor(seed, s, inviter, { first: inv.name ?? null, fn: null, seatCos: [] }));
+        sends.push(kept(s, inv.by, now, { inv: inv.id, to: inv.email!, mail, stop }));
       }
       return { reminders, sends, seed, s };
     });
@@ -1714,11 +1732,7 @@ export async function growTick(nowMs = Date.now(), origin?: string): Promise<{ j
         const mail = remindEmail({ inviter: inviter.name, daysLeft: left, link: inviteLink(due.seed, due.s, r.inv, base), stopUrl: `${base}/api/grow/stop?i=${encodeURIComponent(r.inv.id)}` });
         if (await sendEmail(r.inv.email, mail.subject, mail.text, mail.html, { fromName: mail.fromName, unsubscribeUrl: `${base}/api/grow/stop?i=${encodeURIComponent(r.inv.id)}` }).catch(() => false)) out.reminded++;
       }
-      for (const x of due.sends) {
-        const inviter = T.memberIndex(due.seed, due.s).byId.get(x.inv.by)!;
-        const { mail, stop } = inviteMailOf(due.seed, due.s, inviter, x.inv, base, x.fav);
-        if (await deliver({ inv: x.inv.id, to: x.inv.email!, mail, stop })) out.sent++;
-      }
+      for (const x of due.sends) if ((await deliver(x)) === "sent") out.sent++;
     }
     // The mutual sweep, at most every 5 minutes: members whose files changed since the last look.
     if (nowMs - lastSweep >= 5 * 60_000) {

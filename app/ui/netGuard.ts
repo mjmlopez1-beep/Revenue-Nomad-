@@ -32,10 +32,17 @@
  *  - (not in production) the same address asked for on the network twice within DUP_WARN_MS is said in the console: two
  *    parts of a page that each ask for the same thing should share one read (a store), not ask one after the other.
  *
+ * A save is never sent again by the guard. One that costs or sends something carries a one-time id (onceId.ts). When its answer is lost on
+ * the way (an update of Merlin, a dropped connection), the guard waits as a read does, then asks once by that id whether it went through
+ * (x-rn-ask: nothing runs), and the page gets the true answer: the first result, "That didn't save. Try again.", or, when Merlin isn't back
+ * within AWAY_MS, "Merlin couldn't check that. Try again." A second tap carries the same id, so it is safe either way.
+ *
  * 2026-12-07: one tab held about 30 reads of /api/paths open for minutes and the server ran out of memory.
  * The rules are a pure function of the clock and the page's state (guardFetch), so the checks run them in Node
  * (scripts/test-load-burst.mts).
  */
+
+import { needsOnce, onceFor } from "./onceId";
 
 /**
  * A read with no answer after this long is given up. It was 10 seconds, which is less than the first table takes on a
@@ -84,6 +91,9 @@ export const tooManyFor = (r: Pick<Response, "status" | "headers">): number | nu
   return s > 0 && Number.isFinite(s) ? s : TOO_MANY_S;
 };
 
+/** A save that may have gone through: nobody could say. */
+export const NOT_KNOWN = "Merlin couldn't check that. Try again.";
+
 /** After the first screen, a whole table that failed is asked for again after these waits, then the page says so (app/Root.tsx fullFailed). */
 export const FULL_RETRY_MS = [2000, 5000, 15000];
 /**
@@ -109,6 +119,8 @@ export interface GuardEnv {
   /** Settles when the tab is shown again. */
   whenVisible: () => Promise<void>;
   origin: string;
+  /** The browser knows it has no connection (left out: it has one). */
+  offline?: () => boolean;
   /** Says when one address went to the network twice within DUP_WARN_MS (left out in production). */
   warn?: (text: string) => void;
 }
@@ -152,7 +164,7 @@ export function guardFetch(base: typeof fetch, env: GuardEnv) {
   /** When each address last had an answer (never the answer itself: a table is megabytes). */
   const lastOk = new Map<string, number>();
   let gen = 0;
-  const stats = { network: 0, joined: 0, held: 0, timedOut: 0, repeated: 0, away: 0 };
+  const stats = { network: 0, joined: 0, held: 0, timedOut: 0, repeated: 0, away: 0, /** Asks by a save's id. */ asked: 0 };
   /** When each address last went to the network, for the repeat warning (only kept when env.warn is given). */
   const lastSent = new Map<string, number>();
 
@@ -255,6 +267,52 @@ export function guardFetch(base: typeof fetch, env: GuardEnv) {
     );
   };
 
+  /** A save that costs or sends something: sent once, and asked about when its answer is lost. */
+  const sent = async (url: string, init: RequestInit): Promise<Response> => {
+    const tap = onceFor(url, init.body as string);
+    const withId = (ask: boolean): RequestInit => {
+      const headers = new Headers(init.headers);
+      headers.set("x-rn-once", tap.id);
+      if (ask) headers.set("x-rn-ask", "1");
+      return { ...init, headers };
+    };
+    // No connection to begin with: it surely never left, and the page says so at once.
+    const cut = env.offline?.() ?? false;
+    let r: Response | null = null;
+    try {
+      r = await base(url, withId(false));
+    } catch (e) {
+      if (cut || init.signal?.aborted) throw e;
+    }
+    if (r && !isAway(r.status)) {
+      // Under 500 is Merlin's own sure answer. After an error of its own the work may be done: the same id again.
+      if (r.status < 500) tap.done();
+      return r;
+    }
+    const since = env.now();
+    for (let n = 0; env.now() - since < AWAY_MS; n++) {
+      await wait(spreadMs(n), () => {});
+      if (init.signal?.aborted) throw init.signal.reason ?? abortError("Aborted");
+      stats.asked++;
+      let a: Response;
+      try {
+        a = await base(url, withId(true));
+      } catch {
+        continue;
+      }
+      if (isAway(a.status) || a.status === 429 || busyFor(a) !== null) continue;
+      if (a.status >= 500) break;
+      if (a.ok) {
+        // What it changed is news to a read already on its way.
+        gen++;
+        lastOk.clear();
+        tap.done();
+      }
+      return a;
+    }
+    return new Response(JSON.stringify({ error: NOT_KNOWN }), { status: 409, headers: { "content-type": "application/json" } });
+  };
+
   /** The caller's own copy, given up when the caller's own signal aborts (the shared read goes on for the others). */
   const mine = (p: Promise<Response>, signal: AbortSignal | null | undefined): Promise<Response> => {
     const copy = p.then((r) => r.clone());
@@ -285,7 +343,7 @@ export function guardFetch(base: typeof fetch, env: GuardEnv) {
       // The page changed something: a read already on its way may be from before it.
       gen++;
       lastOk.clear();
-      return base(input, init);
+      return needsOnce(u.pathname, init?.body) ? sent(u.pathname + u.search, init!) : base(input, init);
     }
     if (LEFT_ALONE.test(u.pathname + u.search)) return base(input, init);
     const url = u.pathname + u.search;
@@ -364,6 +422,7 @@ export function installNetGuard(): void {
         document.addEventListener("visibilitychange", on);
       }),
     origin: window.location.origin,
+    offline: () => nav.onLine === false,
     ...(process.env.NODE_ENV !== "production" ? { warn: (text: string) => console.warn(text) } : {}),
   }) as typeof fetch;
 }

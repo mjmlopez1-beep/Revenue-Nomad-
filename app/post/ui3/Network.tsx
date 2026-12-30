@@ -37,6 +37,7 @@ import type { RadarRow } from "@/lib/radar/types";
 import type { Move } from "@/lib/moves";
 import { useApp } from "../shell/pages";
 import { useToast } from "../../ui/shared";
+import { trySave } from "../../ui/tryAgain";
 import { awayAct, loadKnown, useKnown, usePaths } from "../network/usePaths";
 import { openInviteKnown } from "../growStore";
 import { startGoogle } from "../network/Network";
@@ -584,7 +585,7 @@ export function WarmHome({ onEvery, every, locked, past, lede, empty }: WarmHome
                                     sub: "Leave them out of your ways in",
                                     onClick: async () => {
                                       const r = await awayAct(x.p.key, true);
-                                      toast(r.error ?? r.message ?? `${x.p.name} is set aside.`, !!r.error, r.error ? undefined : { action: { label: "Undo", onClick: () => void awayAct(x.p.key, false) } });
+                                      toast(r.error ?? r.message ?? `${x.p.name} is set aside.`, !!r.error, r.error ? undefined : { action: { label: "Undo", onClick: () => void trySave(toast, () => awayAct(x.p.key, false)) } });
                                     },
                                   },
                                 ]}

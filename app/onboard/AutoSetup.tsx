@@ -29,7 +29,7 @@ import { HowThis } from "@/app/post/HowThis";
 import "@/app/post/ui3/fonts";
 import "./auto.css";
 import { CHATGPT, CLAUDE } from "@/lib/externalSteps";
-import { fmtMonth, post, type Act, type View } from "../ui/shared";
+import { SERVER_PROBLEM, fmtMonth, post, type Act, type View } from "../ui/shared";
 import { FUNCTIONS } from "@/lib/tableFields";
 import type { CompanyRec } from "@/lib/tableTypes";
 import { ICP_KEYS, ICP_WORDS } from "@/lib/idealClient";
@@ -362,7 +362,12 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
     onSkip?.();
     // What they gave so far goes to the server too, so Finish set-up shows it in any browser (this one keeps the whole screen).
     const draft = startDraft({ fn, country, companies: [...quick.map((q, k) => q?.name ?? quickText[k] ?? ""), ...roles.filter((r) => !r.own).map((r) => r.company)] });
-    if (draft) await post({ action: { type: "onboardDraft", draft } });
+    const kept = draft ? await post({ action: { type: "onboardDraft", draft } }) : null;
+    if (kept?.error) {
+      setBusy(null);
+      setErr(kept.error);
+      return;
+    }
     const done = await act({ type: "profile", setupLater: true }, { quiet: true });
     if (!done.ok) {
       setBusy(null);
@@ -629,13 +634,18 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
   /** What the clients still on the list have signed. */
   const offNow = drafts.filter((d) => pr.clients.some((c) => fileOf(c)?.id === d.id && !clientOn(c, picks))).map((d) => d.id);
   const signed: SignedPay | null = signedWithout(files?.signed ?? null, files?.found ?? [], offNow);
-  const settleDrafts = async () => {
+  /** Null once every file has its answer, else why not. Each tap has its own key, so asked again it is the same answer. */
+  const settleDrafts = async (): Promise<string | null> => {
     for (const d of drafts) {
       const at = pr.clients.filter((c) => fileOf(c)?.id === d.id);
       const op = at.length && !at.some((c) => clientOn(c, picks)) ? "dropDraft" : d.whole ? "keepDraft" : null;
       // One with a question left waits in Money, where it is asked. So does one whose answer got lost.
-      if (op) await fetch("/api/money", { method: "POST", headers: { "Content-Type": "application/json", "x-rn-answer": "soft" }, body: JSON.stringify({ op, id: d.id, key: `setup-${d.id}` }) }).catch(() => null);
+      if (!op) continue;
+      const r = await fetch("/api/money", { method: "POST", headers: { "Content-Type": "application/json", "x-rn-answer": "soft" }, body: JSON.stringify({ op, id: d.id, key: `setup-${d.id}` }) }).catch(() => null);
+      if (!r) return "Merlin couldn't be reached. Check your connection and try again.";
+      if (r.status >= 500) return SERVER_PROBLEM;
     }
+    return null;
   };
 
   /** Answer the questions myself, then "Next: check and save": the review (step 3) with every answer, nothing added to it. */
@@ -671,8 +681,12 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
       if (!r.ok && r.message) said.push(r.message);
       else if (a.type === "claimSeat" && /check|wait|confirm/i.test(r.message ?? "")) said.push(r.message!);
     }
-    if (plan.like) await act(plan.like as Parameters<Act>[0], { quiet: true, silentError: true });
+    if (plan.like) {
+      const r = await act(plan.like as Parameters<Act>[0], { quiet: true, silentError: true });
+      if (!r.ok && r.message) said.push(r.message);
+    }
     const fv = plan.firstView ? await act(plan.firstView as Parameters<Act>[0], { quiet: true, silentError: true }) : null;
+    if (fv && !fv.ok && fv.message) said.push(fv.message);
     onSkip?.();
     // Step 4 is still set-up's screen: the member reads as onboarded once the profile is in, and set-up stays up (Root).
     onHold?.();
@@ -689,7 +703,13 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
       requestAnimationFrame(() => document.querySelector(".as-warn")?.scrollIntoView({ block: "center" }));
       return;
     }
-    if (drafts.length) await settleDrafts();
+    const lost = drafts.length ? await settleDrafts() : null;
+    if (lost) {
+      setBusy(null);
+      setErr(lost);
+      requestAnimationFrame(() => document.querySelector(".as-warn")?.scrollIntoView({ block: "center" }));
+      return;
+    }
     if (hide !== !!me.nameHidden) await act({ type: "settings", nameHidden: hide }, { quiet: true, silentError: true });
     await act({ type: "settings", stripOff: "whatsnew" }, { quiet: true, silentError: true });
     if (!p0.chips.length)

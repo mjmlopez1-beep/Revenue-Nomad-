@@ -16,6 +16,9 @@
  */
 import { loadSeed, loadState, tableInternals as T, type State } from "../table";
 import { emailEnabled, sendEmail } from "../email";
+import { SENDING } from "../grow";
+import { mailUndo, putMail, sendPut } from "../mailOut";
+import { onceReplay, onceSave } from "../once";
 import { ProposalProblem, companyFor, recOf, signLink, statusOf, voidProposal, proposalInternals as PI } from "../proposals/store";
 import { STATUS_WORDS, draftState } from "../proposals/sendCheck";
 import { proposalEmail } from "../proposals/emails";
@@ -168,16 +171,38 @@ export async function signingList(token: string | null, origin?: string, nowMs =
   };
 }
 
+/** A reminder that didn't go out: the day's reminder is free again, and the trail says nothing of it. */
+mailUndo.remindP = (s, m) => {
+  for (const p of s.proposals ?? [])
+    for (const x of p.sends)
+      if (x.id === m.ref && x.remindedAt === m.at) {
+        delete x.remindedAt;
+        x.events = x.events.filter((e) => !(e.kind === "reminded" && e.at === m.at));
+      }
+};
+mailUndo.remindD = (s, m) => {
+  const d = (s.documents ?? []).find((y) => y.id === m.ref);
+  if (!d || !m.sub || d.reminded?.[m.sub] !== m.at) return;
+  const { [m.sub]: _gone, ...rest } = d.reminded;
+  void _gone;
+  d.reminded = rest;
+  d.events = d.events.filter((e) => !(e.kind === "reminded" && e.at === m.at && e.who === m.to));
+};
+
 /**
  * Remind now: whoever's turn it is gets the signing email again with one line on top. At most once
  * a day for each signer; the member can't remind themselves (it's their turn: Sign now).
  */
 export async function remindNow(token: string | null, id: string, origin?: string, nowMs = Date.now()): Promise<{ message: string; reminded: string[] }> {
   need();
+  const was = onceReplay();
+  if (was) return { message: was.m, reminded: [String(was.x?.who ?? "")].filter(Boolean) };
   if (!emailEnabled()) throw new ProposalProblem("Email isn't set up on this server, so a reminder can't go out.");
   const [seed, s0] = await Promise.all([loadSeed(), loadState()]);
   const me = PI.memberOf(seed, s0, token);
   const now = new Date(nowMs).toISOString();
+  const reminder = (s: State, kind: "remindP" | "remindD", ref: string, to: string, mail: { subject: string; text: string; html: string }, sub?: string) =>
+    putMail(s, { kind, ref, by: me.id, at: now, to, subject: `Reminder: ${mail.subject}`, text: mail.text, html: mail.html, ...(me.email ? { reply: me.email } : {}), ...(sub ? { sub } : {}) });
   const soon = (at: string | undefined) => !!at && nowMs - Date.parse(at) < REMIND_GAP_MS;
   const memberTitle = PI.titleOf(s0, me);
   const p0 = (s0.proposals ?? []).find((x) => x.id === id && x.memberId === me.id);
@@ -187,12 +212,19 @@ export async function remindNow(token: string | null, id: string, origin?: strin
     if (!x0 || (st !== "sent" && st !== "viewed")) throw new ProposalProblem(st === "client_signed" ? "It's your turn to sign." : "It isn't waiting for anyone.");
     if (soon(x0.remindedAt)) throw new ProposalProblem(`You reminded ${first(x0.signer.name)} today. You can again tomorrow.`, 429);
     const mail = proposalEmail({ signer: x0.signer.name, member: me.name, memberTitle, title: x0.doc.title, company: x0.doc.company, link: signLink(origin, x0), expiresAt: x0.expiresAt, note: REMIND_NOTE });
-    if (!(await sendEmail(x0.signer.email, `Reminder: ${mail.subject}`, mail.text, mail.html, me.email ? { replyTo: me.email } : {}))) throw new ProposalProblem("The reminder didn't go out. Try again in a moment.", 502);
-    await T.mutate((s) => {
+    // Marked first, then sent: a stop between the two never lets a second tap email them again. Taken back when it didn't go out.
+    const put = await T.mutate((s) => {
       const x = (s.proposals ?? []).find((p) => p.id === id)?.sends.find((y) => y.id === x0.id);
-      if (x) (x.remindedAt = now), x.events.push({ kind: "reminded", at: now, note: `Reminder sent to ${x.signer.email}` });
+      if (!x) throw new ProposalProblem("It isn't waiting for anyone.");
+      if (soon(x.remindedAt)) throw new ProposalProblem(`You reminded ${first(x.signer.name)} today. You can again tomorrow.`, 429);
+      x.remindedAt = now;
+      x.events.push({ kind: "reminded", at: now, note: `Reminder sent to ${x.signer.email}` });
+      onceSave(s, `Reminded ${first(x.signer.name)}.`, { who: x.signer.name });
+      return reminder(s, "remindP", x0.id, x0.signer.email, mail);
     });
-    return { message: `Reminded ${first(x0.signer.name)}.`, reminded: [x0.signer.name] };
+    const how = await sendPut(put);
+    if (how === "refused") throw new ProposalProblem("The reminder didn't go out. Try again in a moment.", 502);
+    return { message: how === "later" ? SENDING : `Reminded ${first(x0.signer.name)}.`, reminded: [x0.signer.name] };
   }
   const d0 = mineDoc(s0, me.id, id);
   if (!DI.live(d0, nowMs)) throw new ProposalProblem(docStatus(d0, nowMs) === "signed" ? "Everyone signed it." : "It isn't waiting for anyone.");
@@ -201,22 +233,27 @@ export async function remindNow(token: string | null, id: string, origin?: strin
   if (!theirs.length) throw new ProposalProblem("It's your turn to sign.");
   const due = theirs.filter((x) => !soon(d0.reminded?.[x.id]));
   if (!due.length) throw new ProposalProblem(`You reminded ${names(theirs.map((x) => first(x.name)))} today. You can again tomorrow.`, 429);
-  const ok: string[] = [];
-  for (const x of due) {
-    const mail = docInviteEmail({ signer: x.name, member: me.name, memberTitle, title: d0.title, link: DI.signLinkOf(origin, d0, x), expiresAt: d0.expiresAt ?? null, note: REMIND_NOTE });
-    if (await sendEmail(x.email, `Reminder: ${mail.subject}`, mail.text, mail.html, me.email ? { replyTo: me.email } : {})) ok.push(x.id);
-  }
-  if (!ok.length) throw new ProposalProblem("The reminder didn't go out. Try again in a moment.", 502);
-  await T.mutate((s) => {
+  const puts = await T.mutate((s) => {
     const d = (s.documents ?? []).find((y) => y.id === id);
-    if (!d) return;
-    for (const x of d.signers.filter((y) => ok.includes(y.id))) {
+    const now2 = d ? due.filter((x) => !soon(d.reminded?.[x.id])) : [];
+    if (!d || !now2.length) throw new ProposalProblem(`You reminded ${names(theirs.map((x) => first(x.name)))} today. You can again tomorrow.`, 429);
+    onceSave(s, `Reminded ${names(now2.map((x) => first(x.name)))}.`, { who: names(now2.map((x) => first(x.name))) });
+    return now2.map((x) => {
+      const mail = docInviteEmail({ signer: x.name, member: me.name, memberTitle, title: d0.title, link: DI.signLinkOf(origin, d0, x), expiresAt: d0.expiresAt ?? null, note: REMIND_NOTE });
       d.reminded = { ...(d.reminded ?? {}), [x.id]: now };
       DI.ev(d, "reminded", now, { who: x.email, note: "Reminder sent by the sender" });
-    }
+      return { x, put: reminder(s, "remindD", id, x.email, mail, x.id) };
+    });
   });
-  const who = d0.signers.filter((x) => ok.includes(x.id)).map((x) => first(x.name));
-  return { message: `Reminded ${names(who)}.`, reminded: who };
+  const ok: string[] = [];
+  let later = false;
+  for (const p of puts) {
+    const how = await sendPut(p.put);
+    if (how !== "refused") ok.push(first(p.x.name));
+    if (how === "later") later = true;
+  }
+  if (!ok.length) throw new ProposalProblem("The reminder didn't go out. Try again in a moment.", 502);
+  return { message: later ? SENDING : `Reminded ${names(ok)}.`, reminded: ok };
 }
 
 /** The current signer's own link, for the member to pass on. It still asks for the code emailed to that signer. */

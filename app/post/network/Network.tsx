@@ -11,6 +11,7 @@ import { GOOGLE_POD_LINE, beyond, contactsShown, onlyYou, seenBy } from "@/lib/p
 import { ServiceIcon } from "../../ui/ServiceIcon";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { IconChevron, initials, timeAgo, useToast } from "../../ui/shared";
+import { trySave } from "../../ui/tryAgain";
 import { useCopy } from "../Credits";
 import type { CoInfo } from "../model";
 import type { Me } from "@/lib/tableTypes";
@@ -603,6 +604,7 @@ export const wayInFrom = (c: NetCompanyView) => `from your ${sources(c.src).toLo
  * someone held follow). `c` is the member's own entry (useNetCompany): nothing with RN_GOOGLE off.
  */
 export function WayInPeople({ c, company }: { c: NetCompanyView; company: string }) {
+  const toast = useToast();
   const copy = useCopy();
   const [draft, setDraft] = useState<number | null>(null);
   const [undoing, setUndoing] = useState(false);
@@ -620,7 +622,7 @@ export function WayInPeople({ c, company }: { c: NetCompanyView; company: string
             disabled={undoing}
             onClick={async () => {
               setUndoing(true);
-              await netAct("mark", { company: c.id, as: c.set!.by === "merlin" ? "rel" : "undo" });
+              await trySave(toast, () => netAct("mark", { company: c.id, as: c.set!.by === "merlin" ? "rel" : "undo" }));
               setUndoing(false);
             }}
           >

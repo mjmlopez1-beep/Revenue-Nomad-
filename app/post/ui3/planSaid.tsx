@@ -9,6 +9,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { MARK_UNDO_MS } from "@/lib/pipeline";
 import { ToastClose, useToast, type ToastFn, type ToastOpts } from "../../ui/shared";
+import { trySave } from "../../ui/tryAgain";
 import { wayPost } from "../network/useWays";
 import { pipelineAct } from "../pipelineStore";
 import { useApp } from "../shell/pages";
@@ -86,7 +87,8 @@ export function PlanSaid({ live = false }: { live?: boolean }) {
     setBusy(false);
     // A dropped connection or a busy server: the line stays, and so does its Undo. An answer that can't be taken back anymore says so once.
     if ((r.ok || !/try again\.$/i.test(r.message)) && now === x) put(null);
-    if (r.ok && x.undo.way) void wayPost(x.undo.way, { do: "drop" });
+    const way = x.undo.way;
+    if (r.ok && way && !(await trySave(toast, () => wayPost(way, { do: "drop" })))) return void loadDay();
     toast(r.message || (r.ok ? "Undone." : "That didn't go through. Try again."), !r.ok);
     void loadDay();
   };

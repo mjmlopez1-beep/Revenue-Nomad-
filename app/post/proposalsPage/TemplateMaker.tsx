@@ -63,7 +63,11 @@ export function TemplateMaker({ start, first, onSaved, onUse, onAnother }: { sta
     if (c) {
       const v = { ...voice0, greeting: GREETINGS[greeting] as VoiceGreeting, formality: TONES[tone].key as VoiceFormality, length: LENGTHS[length].key as VoiceLength };
       const changed = v.greeting !== voice0.greeting || v.formality !== voice0.formality || v.length !== voice0.length || !c.me.voice;
-      if (changed) await c.act({ type: "voice", voice: v }, { silentError: true });
+      const kept = changed ? await c.act({ type: "voice", voice: v }, { silentError: true }) : null;
+      if (kept && !kept.ok) {
+        setBusy(false);
+        return setErr(kept.message || "That didn't save. Try again.");
+      }
     }
     if (start.edit) {
       const r = await api<{ id: string; title: string }>({ op: "template_rename", id: start.edit.id, title: name });

@@ -130,6 +130,8 @@ async function dueTicks(origin: string | undefined, nowMs: number): Promise<void
   await part("alerts watch", async () => (await import("./notify/events")).afterWatch(nowMs, origin));
   // Growing through members (lib/grow.ts): invites joined, the day-5 reminder and day-8 close, the invite queue, the mutual
   // sweep (you already know each other) and the map's bell.
+  // An email a stop left between its record and the mail service (lib/mailOut.ts). Nothing while none is.
+  await part("emails left over", async () => (await import("./mailOut")).finishMail(nowMs));
   await part("grow", async () => (await import("./grow")).growTick(nowMs, origin));
   // Workflows' reminders that are due go to the bell (lib/workflows, RN_WORKFLOWS). Nothing while off.
   await part("workflow reminders", async () => (await import("./workflows")).workflowTick(nowMs));
