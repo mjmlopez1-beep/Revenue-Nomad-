@@ -722,10 +722,14 @@ async function served() {
       await on("quote");
       await fp.locator("[data-next]").click();
       await fp.locator("[data-ready]").waitFor({ timeout: 30_000 });
-      check("Free makes one, the client named", /Pinecrest/.test(await fp.locator("[data-ready] .pp-doc").first().innerText()));
+      // The page itself, never the first small picture of a look: that one is kept out of sight, with no words to read, until its box is measured (Shot.tsx).
+      const paper = async () => (await fp.locator("[data-ready] .cst-page .pp-doc").innerText()) as string;
+      const first = await paper();
+      check("Free makes one, the client named", /Pinecrest/.test(first), first.slice(0, 300));
+      check("  in every picture of it too", (await fp.locator("[data-ready] .pp-doc").allTextContents()).every((t: string) => /Pinecrest/.test(t)));
       await fp.locator("[data-hide] [role=switch]").click();
       await fp.locator("[data-hide] small").waitFor();
-      check("  and hidden with one tap", !/Pinecrest/.test(await fp.locator("[data-ready] .pp-doc").first().innerText()) && /29%/.test(await fp.locator("[data-ready]").innerText()));
+      check("  and hidden with one tap", !/Pinecrest/.test(await paper()) && (await fp.locator("[data-ready] .pp-doc").allTextContents()).every((t: string) => !/Pinecrest/.test(t)) && /29%/.test(await fp.locator("[data-ready]").innerText()));
       if (shots) await fp.screenshot({ path: path.join(shots, `22-free-made-${width}.png`), fullPage: true });
       await fp.locator("[data-use]").click();
       await fp.locator("[data-useit]").waitFor();
