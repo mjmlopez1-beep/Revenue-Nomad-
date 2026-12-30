@@ -497,7 +497,8 @@ if (PORT) {
     check("a price changed in its box, then Keep: that price counts, and the rest still wait", /Pinecrest/.test(await chart()) && !/Norwood/.test(await chart()) && /\$1,750/.test(await chart()), await chart());
     await p.getByRole("button", { name: "Keep both" }).click();
     await p.locator("[data-drafts]").waitFor({ state: "detached" });
-    await p.waitForTimeout(500);
+    // The page has both at once; the message comes with the server's answer, and until then the one before it (its Undo is Pinecrest's) stays.
+    await p.getByText("2 clients added.").first().waitFor({ timeout: 15_000 }).catch(() => {});
     check("Keep both: both are clients, and Kestrel asks for its pay", /Norwood/.test(await chart()) && (await p.getByLabel("Earned monthly from Kestrel Bio").inputValue()) === "");
     check("...said once, with one Undo", (await p.getByRole("button", { name: "Undo" }).count()) === 1 && /2 clients added\./.test(await p.locator("body").innerText()), await p.getByText("2 clients added.").evaluateAll((all: Element[]) => all.map((x) => x.outerHTML.slice(0, 160))));
     await shot(p, "build-kept-1440");
