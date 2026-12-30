@@ -158,7 +158,7 @@ const Warn = ({ say }: { say: string | null }) =>
 const LinkedIn = () => <img src="/brands/linkedin.svg" width={18} height={18} alt="" />;
 const capital = (v: string) => v.charAt(0).toUpperCase() + v.slice(1);
 /** "Birchwell Software is hiring ..." under its own name: the name once. */
-const under = (p: FirstdayPick) => (p.name && p.head.startsWith(`${p.name} `) ? capital(p.head.slice(p.name.length + 1).replace(/^is (?=\w+ing\b|like\b)/, "")).replace(/\.$/, "") : p.head.replace(/\.$/, ""));
+const under = (p: FirstdayPick) => (p.name && p.head.startsWith(`${p.name} `) ? capital(p.head.slice(p.name.length + 1).replace(/^is (?=\w+ing\b|like\b|similar\b)/, "")).replace(/\.$/, "") : p.head.replace(/\.$/, ""));
 
 function Side({ p, cl, d, read, onNote }: { p: FirstdayPick; cl: string; d: FirstdayHome; read: () => Promise<boolean>; onNote: (id: string) => void }) {
   const c = useApp();
