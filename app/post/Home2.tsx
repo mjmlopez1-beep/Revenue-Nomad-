@@ -505,10 +505,11 @@ function Lists(p: Home2Props) {
   };
   /** The alert switch: on a saved list, its alert; on a starter, saving it with its alert on (Getting started step 5). */
   const flipAlert = async (r: ListRow) => {
+    // On a saved list the switch shows the tap at once. A starter is saved as a list first.
+    if (r.saved) return void ui.act(listAct({ op: "alert", id: r.saved.id, list: { alert: { on: !r.saved.alert.on } } }));
     if (busy) return;
     setBusy(r.id);
-    if (r.saved) await ui.act(listAct({ op: "alert", id: r.saved.id, list: { alert: { on: !r.saved.alert.on } } }));
-    else if (r.starterOf) {
+    if (r.starterOf) {
       const s = r.starterOf;
       await ui.act(listAct({ op: "save", name: s.name, place: s.place, criteria: s.criteria, email: true, list: { kind: s.kind, starter: true, alert: { on: true, email: true, slack: true } } }));
     }
@@ -599,7 +600,7 @@ function Lists(p: Home2Props) {
                 </span>
                 <span role="cell">
                   {alert ? (
-                    <button type="button" role="switch" aria-checked={alert.on} aria-label={`Alert for ${r.name}`} className={`h2-switch${alert.on ? " on" : ""}`} disabled={busy === r.id} onClick={() => void flipAlert(r)}>
+                    <button type="button" role="switch" aria-checked={alert.on} aria-label={`Alert for ${r.name}`} className={`h2-switch${alert.on ? " on" : ""}`} onClick={() => void flipAlert(r)}>
                       <span className="h2-track" aria-hidden>
                         <span />
                       </span>

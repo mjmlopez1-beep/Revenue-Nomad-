@@ -488,7 +488,7 @@ export type NotifCall =
   | { via: "act"; action: Action }
   | { via: "integrations"; body: { op: "alerts"; roles?: boolean; message?: boolean; seat?: boolean } }
   | { via: "close"; kind: string; channel: "email" | "slack" | "app"; on: boolean }
-  | { via: "act-fixed"; action: Action };
+  | { via: "act-fixed"; action: Extract<Action, { type: "alerts.fixed" }> };
 /** The same call Alerts and workflows makes when the same chip is flipped there (alerts/Alerts.tsx flipChip). Null where the switch can't move. */
 export function chipCall(r: Row, key: ChanKey, on: boolean): NotifCall | null {
   const chip = r.chips.find((c) => c.key === key);
@@ -501,7 +501,7 @@ export function chipCall(r: Row, key: ChanKey, on: boolean): NotifCall | null {
     case "follows":
     case "known":
     case "looking":
-      return { via: "act-fixed", action: { type: "alerts.fixed", key: r.kind, [key]: on, ...(on ? { on: true } : {}) } as Action };
+      return { via: "act-fixed", action: { type: "alerts.fixed", key: r.kind, [key]: on, ...(on ? { on: true } : {}) } as Extract<Action, { type: "alerts.fixed" }> };
     case "message":
       return key === "email" ? { via: "act", action: { type: "settings", messageEmail: on } } : key === "slack" ? { via: "integrations", body: { op: "alerts", message: on } } : null;
     case "peer":

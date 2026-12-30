@@ -22,6 +22,8 @@ import { ALERT_ROWS, CHANNELS, NO_END_WORDS, type Channel } from "@/lib/close/ty
 import type { ProposalRec } from "@/lib/proposals/types";
 import { minShort, minWords } from "@/lib/close/activity";
 import { errorText, useToast } from "../ui/shared";
+import { useOver } from "../ui/instant";
+import { closeLane, remindLane, tapClosePref, tapReminder } from "./instantStores";
 import { openPlans } from "./Billing";
 import { UiCtx, useUi } from "./ui";
 import { NoEmail } from "./NoEmail";
@@ -97,14 +99,15 @@ const STATE: Record<ReminderRow["state"], string> = { sent: "Sent", planned: "",
 
 export function ActivityPanel({ kind, id, version, onOpen, quiet }: { kind: "proposal" | "document"; id: string; version?: number | string; onOpen?: (p: ProposalRec) => void; quiet?: boolean }) {
   const toast = useToast();
-  const [v, setV] = useState<ActivityView | null>(null);
+  const [held, setV] = useState<ActivityView | null>(null);
+  const v = useOver(remindLane, held);
   const [err, setErr] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [end, setEnd] = useState("");
   const follow = useRef<HTMLElement>(null);
   const load = useCallback(async () => {
-    const r = await api<ActivityView>(undefined, id);
+    const r = await remindLane.read(() => api<ActivityView>(undefined, id));
     if ("error" in r) setErr(r.error);
     else setV(r), setErr(null);
   }, [id]);
@@ -304,7 +307,7 @@ export function ActivityPanel({ kind, id, version, onOpen, quiet }: { kind: "pro
                   <li key={`${r.to}${r.key}`}>
                     {editing && r.state !== "sent" && r.state !== "stopped" ? (
                       <label className="ac-check tap44">
-                        <input type="checkbox" checked={r.on} disabled={!!busy} onChange={(e) => void post(r.key, { op: "reminders", id, [r.key]: e.target.checked })} />
+                        <input type="checkbox" checked={r.on} onChange={(e) => void tapReminder(id, r.key, e.target.checked, setV).then((x) => !x.ok && !x.overtaken && toast(x.message, true))} />
                         <span>{r.label}</span>
                       </label>
                     ) : (
@@ -404,10 +407,11 @@ const CH_SAY: Record<Channel, string> = { slack: "Slack", email: "Email", app: "
 
 export function ProposalAlerts() {
   const toast = useToast();
-  const [v, setV] = useState<CloseInboxView | null>(null);
+  const [held, setV] = useState<CloseInboxView | null>(null);
+  const v = useOver(closeLane, held);
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => {
-    void api<CloseInboxView>().then((r) => ("error" in r ? setErr(r.error) : setV(r)));
+    void closeLane.read(() => api<CloseInboxView>()).then((r) => ("error" in r ? setErr(r.error) : setV(r)));
   }, []);
   if (err) return <p className="in-problem">{err}</p>;
   if (!v) return <Loading line="Loading your proposal alerts" shape="lines" />;
@@ -422,10 +426,8 @@ export function ProposalAlerts() {
       </section>
     );
   const set = async (kind: string, channel: Channel, on: boolean) => {
-    setV({ ...v, prefs: { ...v.prefs, [kind]: { ...v.prefs[kind as keyof typeof v.prefs], [channel]: on } } });
-    const r = await api<CloseInboxView["prefs"]>({ op: "pref", kind, channel, on });
-    if ("error" in r) return toast(r.error, true);
-    setV((x) => (x ? { ...x, prefs: r } : x));
+    const r = await tapClosePref(kind, channel, on, setV);
+    if (!r.ok && !r.overtaken) toast(r.message, true);
   };
   return (
     <section className="tp-card nt-card ac-grid-card" aria-labelledby="ac-alerts-h">

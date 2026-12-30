@@ -57,7 +57,7 @@ export function shownNow(a: Action): Shown | null {
       if (a.op === "alert") {
         const x = a.list?.alert ?? {};
         // Two parts of one alert tapped in a row are both kept: only the same part again takes the older tap's place.
-        return onView(a.id, `alert:${Object.keys(x).sort().join()}`, (v) => {
+        return onView(a.id, `alert:${Object.keys(x).filter((k) => k !== "on").sort().join() || "on"}`, (v) => {
           // The server sends every view's alert; one just saved here may not have it yet.
           const alert = { ...(v.alert ?? { on: v.email, every: "weekly" as const, email: v.email, slack: v.email, bell: true }), ...x };
           return { ...v, alert, email: alert.on && alert.email };

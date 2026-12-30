@@ -32,6 +32,8 @@ import { alertGroups, countingWords, headLines, onFree, recipeLead, recipes, sin
 import { WorkflowBuilder, WorkflowPills, WorkflowsTab, blankBuild, useWorkflows, type WfBuild } from "./Workflows";
 import { SortHeader, sorterOf, useSortState, type SortCol, type Sorter } from "../../ui/sortable";
 import { planShow } from "@/lib/soon";
+import { useElsewhere, useOver, type Saved, type Told } from "../../ui/instant";
+import { alertsLane, closeLane, integLane, tapClosePref, tapFixed, tapSlackKind } from "../instantStores";
 import "./alerts.css";
 
 /* ---------- the server ---------- */
@@ -76,9 +78,13 @@ export function AlertsPage() {
   const toast = useToast();
   const me = c.me;
   const free = onFree(me);
-  const [integ, setInteg] = useState<IntegrationsView | null>(null);
-  const [close, setClose] = useState<CloseInboxView | null>(null);
-  const [av, setAv] = useState<AlertsView | null>(null);
+  const [integHeld, setInteg] = useState<IntegrationsView | null>(null);
+  const [closeHeld, setClose] = useState<CloseInboxView | null>(null);
+  const [avHeld, setAv] = useState<AlertsView | null>(null);
+  // Every switch here shows the tap at once and saves behind it (app/ui/instant.ts).
+  const integ = useOver(integLane, integHeld);
+  const close = useOver(closeLane, closeHeld);
+  const av = useOver(alertsLane, avHeld);
   // Click a header to sort the alerts by it inside each group, both ways.
   const alSort = useSortState("alerts");
   const [tab, setTab] = useState<"alerts" | "flows">("alerts");
@@ -102,6 +108,7 @@ export function AlertsPage() {
     window.setTimeout(() => document.getElementById("wf-builder")?.scrollIntoView({ block: "start", behavior: "smooth" }), 30);
   };
   const wfAct = async (a: Record<string, unknown>) => {
+    if (a.type === "workflow.on") return wf.act(a);
     setWfBusy(true);
     try {
       const ok = await wf.act(a);
@@ -117,14 +124,17 @@ export function AlertsPage() {
     if (await wfAct({ type: "workflow.save", ...rest, ...(id ? { id } : {}), on: true })) setWb(null);
   };
 
-  const loadInteg = useCallback(() => void getJson<{ view: IntegrationsView }>("/api/integrations").then((r) => !isErr(r) && setInteg(r.view)), []);
-  const loadClose = useCallback(() => void getJson<CloseInboxView>("/api/activity").then((r) => !isErr(r) && setClose(r)), []);
-  const loadAv = useCallback(() => void getJson<AlertsView>(`/api/table?alerts=1${since ? `&since=${encodeURIComponent(since)}` : ""}`).then((r) => !isErr(r) && setAv(r)), [since]);
+  const loadInteg = useCallback(() => void integLane.read(() => getJson<{ view: IntegrationsView }>("/api/integrations")).then((r) => !isErr(r) && setInteg(r.view)), []);
+  const loadClose = useCallback(() => void closeLane.read(() => getJson<CloseInboxView>("/api/activity")).then((r) => !isErr(r) && setClose(r)), []);
+  const loadAv = useCallback(() => void alertsLane.read(() => getJson<AlertsView>(`/api/table?alerts=1${since ? `&since=${encodeURIComponent(since)}` : ""}`)).then((r) => !isErr(r) && setAv(r)), [since]);
   useEffect(() => {
     loadInteg();
     loadClose();
     loadAv();
   }, [loadInteg, loadClose, loadAv]);
+  useElsewhere(integLane, loadInteg);
+  useElsewhere(closeLane, loadClose);
+  useElsewhere(alertsLane, loadAv);
 
   const starters: StarterRef[] = useMemo(() => (c.waiting ? [] : starterLists(me, c.infos).map((s) => ({ key: s.key, name: s.name, kind: s.kind, place: s.place, criteria: s.criteria }))), [me, c.infos, c.waiting]);
   const nowMs = Date.now();
@@ -139,14 +149,17 @@ export function AlertsPage() {
   const shutNow = shut ?? (first ? { proposals: true } : {});
 
   /* ---- changes, each to the alert's own home ---- */
-  const act = async (a: Action) => {
-    setBusy(true);
+  /** A switch or a choice: it shows at once. `working`: something is made first, and its button waits. */
+  const act = async (a: Action, working = false) => {
+    if (working) setBusy(true);
     try {
       return await c.act(a);
     } finally {
-      setBusy(false);
+      if (working) setBusy(false);
     }
   };
+  const failed = (r: Told<Saved>) => void (!r.ok && !r.overtaken && toast(r.message, true));
+  const slackKind = (k: "roles" | "message" | "seat", on: boolean) => void tapSlackKind(k, on, setInteg).then(failed);
   const integOp = async (body: Record<string, unknown>) => {
     const r = await getJson<{ view: IntegrationsView; message?: string }>("/api/integrations", body);
     if (isErr(r)) return toast(r.error, true), false;
@@ -155,14 +168,13 @@ export function AlertsPage() {
     return true;
   };
   const closePref = async (kind: string, channel: "email" | "slack" | "app", on: boolean) => {
-    const r = await getJson<CloseInboxView["prefs"]>("/api/activity", { op: "pref", kind, channel, on });
-    if (isErr(r)) return toast(r.error, true);
-    setClose((x) => (x ? { ...x, prefs: r } : x));
+    failed(await tapClosePref(kind, channel, on, setClose));
   };
-  const listAlert = (id: string, alert: Partial<ListAlert>) => act(listAct({ op: "alert", id, list: { alert } }));
+  const listAlert = (id: string, alert: Partial<ListAlert>, working = false) => act(listAct({ op: "alert", id, list: { alert } }), working);
   const fixed = async (key: "follows" | "known" | "looking", patch: Record<string, boolean>) => {
-    await act({ type: "alerts.fixed", key, ...patch });
-    loadAv();
+    const r = await tapFixed(c.act, key, patch, setAv);
+    if (r.ok && !r.overtaken) toast(r.message);
+    else failed(r);
   };
   const saveStarter = (s: StarterRef, triggers: AlertTrigger[]) =>
     act(
@@ -174,6 +186,7 @@ export function AlertsPage() {
         email: true,
         list: { kind: s.kind as never, starter: true, alert: { on: true, triggers, every: free ? "daily" : "instant", email: true, slack: false, bell: true } },
       }),
+      true,
     );
 
   const setOn = async (r: Row, on: boolean) => {
@@ -185,7 +198,7 @@ export function AlertsPage() {
         return void saveStarter(r.starter!, [r.starter!.kind === "seats" ? "seat" : "role"]);
       case "radar":
         if (on) return void act({ type: "settings", radarEmail: "daily" });
-        await act({ type: "settings", radarEmail: "off" });
+        void act({ type: "settings", radarEmail: "off" });
         return void (me.radarSlack !== false && act({ type: "settings", radarSlack: false }));
       case "digest":
         return void act({ type: "settings", digest: on });
@@ -202,9 +215,9 @@ export function AlertsPage() {
       case "podpicks":
         return void act({ type: "settings", podPicks: on });
       case "seat":
-        return void integOp({ op: "alerts", seat: on });
+        return slackKind("seat", on);
       case "proposal":
-        for (const ch of ["app", "email", ...(close?.slack ? ["slack"] : [])] as ("email" | "slack" | "app")[]) if (!(ch === "email" && r.proposal === "signed")) await closePref(r.proposal!, ch, on);
+        for (const ch of ["app", "email", ...(close?.slack ? ["slack"] : [])] as ("email" | "slack" | "app")[]) if (!(ch === "email" && r.proposal === "signed")) void closePref(r.proposal!, ch, on);
         return;
     }
   };
@@ -221,13 +234,13 @@ export function AlertsPage() {
       case "radar":
         return void (ch.key === "email" ? act({ type: "settings", radarEmail: on ? "daily" : "off" }) : act({ type: "settings", radarSlack: on }));
       case "digest":
-        return void (ch.key === "email" ? act({ type: "settings", digest: on }) : integOp({ op: "alerts", roles: on }));
+        return void (ch.key === "email" ? act({ type: "settings", digest: on }) : slackKind("roles", on));
       case "follows":
       case "known":
       case "looking":
         return void fixed(r.kind, { [ch.key]: on, ...(on ? { on: true } : {}) });
       case "message":
-        return void (ch.key === "email" ? act({ type: "settings", messageEmail: on }) : integOp({ op: "alerts", message: on }));
+        return void (ch.key === "email" ? act({ type: "settings", messageEmail: on }) : slackKind("message", on));
       case "peer":
         return void act({ type: "settings", peerEmail: on });
       case "toinvite":
@@ -235,7 +248,7 @@ export function AlertsPage() {
       case "podpicks":
         return void act({ type: "settings", podPicks: on });
       case "seat":
-        return void integOp({ op: "alerts", seat: on });
+        return slackKind("seat", on);
       case "proposal":
         return void closePref(r.proposal!, ch.key === "bell" ? "app" : ch.key, on);
     }
@@ -299,11 +312,11 @@ export function AlertsPage() {
     if (builder.list.startsWith("starter:")) {
       const s = starters.find((x) => `starter:${x.key}` === builder.list);
       if (!s) return;
-      const r = await act(listAct({ op: "save", name: s.name, place: s.place, criteria: s.criteria as never, email: builder.email, list: { kind: s.kind as never, starter: true, alert } }));
+      const r = await act(listAct({ op: "save", name: s.name, place: s.place, criteria: s.criteria as never, email: builder.email, list: { kind: s.kind as never, starter: true, alert } }), true);
       if (r.ok) setBuilder(null);
       return;
     }
-    const r = await listAlert(builder.list, alert);
+    const r = await listAlert(builder.list, alert, true);
     if (r.ok) setBuilder(null);
   };
 

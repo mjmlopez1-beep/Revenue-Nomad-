@@ -261,6 +261,12 @@ export function Pipe2({ view }: { view: PipelineView }) {
   // One after the other, in the order they were tapped; the same button twice is once.
   const act: Host["act"] = async (a, o = {}) => {
     const key = o.key ?? a.type;
+    // A stage shows at once and saves behind it, the last one picked wins (pipelineStore.ts): nothing waits for it.
+    if (a.type === "pipeline.move") {
+      const mine = tapDeal(toast, a, o.quiet, o.undone);
+      line.current = Promise.allSettled([line.current, mine]);
+      return mine;
+    }
     if (going.current.has(key)) return { ok: false, message: "" };
     going.current.add(key);
     setSaving([...going.current]);

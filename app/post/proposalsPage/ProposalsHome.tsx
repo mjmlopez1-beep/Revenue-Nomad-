@@ -830,21 +830,19 @@ export function ProposalsHome({
 /** Beside the table, the sections read longest: this many until the member asks for them all. */
 const SECTIONS_FIRST = 6;
 
-function OneActivity({ p, row, act, onAct, onOpen, onPreview }: { p: ProposalRec; row: Row; act: ActivityView | null; onAct: (v: ActivityView) => void; onOpen: () => void; onPreview: () => void }) {
+function OneActivity({ p, row, act: held, onAct, onOpen, onPreview }: { p: ProposalRec; row: Row; act: ActivityView | null; onAct: (v: ActivityView) => void; onOpen: () => void; onPreview: () => void }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [all, setAll] = useState(false);
   const sent = p.status !== "draft";
+  const act = useOver(remindLane, held);
   const s = act?.suggestion ?? null;
   const read = (act?.sections ?? []).filter((x) => x.ms > 0);
   const max = Math.max(1, ...read.map((x) => x.ms));
   const live = p.status === "sent" || p.status === "viewed";
   const flip = async (key: string, on: boolean) => {
-    setBusy(true);
-    const r = await activity<ActivityView>({ op: "reminders", id: p.id, [key]: on });
-    setBusy(false);
-    if ("error" in r) return toast(r.error, true);
-    onAct(r);
+    const r = await tapReminder(p.id, key, on, onAct);
+    if (!r.ok && !r.overtaken) toast(r.message, true);
   };
   return (
     <div className="pz-one">
@@ -928,7 +926,7 @@ function OneActivity({ p, row, act, onAct, onOpen, onPreview }: { p: ProposalRec
                 .filter((r) => r.state !== "stopped")
                 .map((r) => (
                   <label key={`${r.to}${r.key}`} className="pz-switch pz-switch-sm">
-                    <input type="checkbox" role="switch" checked={r.on} disabled={busy || r.state === "sent"} onChange={(e) => void flip(r.key, e.target.checked)} />
+                    <input type="checkbox" role="switch" checked={r.on} disabled={r.state === "sent"} onChange={(e) => void flip(r.key, e.target.checked)} />
                     <span className="pz-track" aria-hidden>
                       <span />
                     </span>

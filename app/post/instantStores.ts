@@ -1,0 +1,85 @@
+/**
+ * The switches kept outside the member's own view, on the shared way (app/ui/instant.ts): what each looks like the moment
+ * it is tapped, and the one call that saves it. Settings, Alerts and workflows, Proposals and Who's looking all use these,
+ * so a switch shown on two pages is saved in one line, in the order it was tapped.
+ *
+ * `put` is the page's own copy of that data: the server's answer goes there as the tap comes off.
+ */
+import type { Dispatch, SetStateAction } from "react";
+import type { ActivityView, CloseAlertKind, CloseInboxView } from "@/lib/close/types";
+import type { AlertsView } from "@/lib/inbox";
+import type { AlertKind, IntegrationsView } from "@/lib/notify/types";
+import type { LookingView } from "@/lib/visitors/read";
+import { Lane, UNREACHED, type Saved } from "../ui/instant";
+import { errorText, type Act } from "../ui/shared";
+
+type Put<T> = Dispatch<SetStateAction<T | null>>;
+
+export const integLane = new Lane<IntegrationsView>("integrations");
+export const closeLane = new Lane<CloseInboxView>("close");
+export const alertsLane = new Lane<AlertsView>("alerts");
+export const lookLane = new Lane<LookingView>("looking");
+/** What a client did with a proposal, by the proposal: its reminders are switches. */
+export const remindLane = new Lane<ActivityView>("reminders");
+
+/** One POST, with the app's plain words when it is refused or never got there. `leaving`: it goes through even as the page is put away. */
+export async function save<T extends object>(url: string, body: unknown, leaving: boolean, land: (j: T) => void): Promise<Saved> {
+  try {
+    const r = await fetch(url, { method: "POST", headers: { accept: "application/json", "content-type": "application/json" }, body: JSON.stringify(body), ...(leaving ? { keepalive: true } : {}) });
+    const j = (await r.json().catch(() => ({}))) as T & { message?: string; error?: string };
+    return r.ok && !j.error ? { ok: true, message: j.message ?? "", land: () => land(j) } : { ok: false, message: errorText(r.status, j.error, "That didn't go through. Try again.") };
+  } catch {
+    return { ok: false, message: UNREACHED };
+  }
+}
+
+/** Slack's kinds of post: new roles, messages, seats. */
+export const tapSlackKind = (kind: Exclude<AlertKind, "radar">, on: boolean, put: Put<IntegrationsView>) =>
+  integLane.tap({
+    key: kind,
+    show: (v) => ({ ...v, alerts: { ...v.alerts, [kind]: on } }),
+    save: (leaving) => save<{ view?: IntegrationsView }>("/api/integrations", { op: "alerts", [kind]: on }, leaving, (j) => j.view && put(j.view)),
+  });
+
+/** A proposal alert on one channel. */
+export const tapClosePref = (kind: string, channel: "email" | "slack" | "app", on: boolean, put: Put<CloseInboxView>) =>
+  closeLane.tap({
+    key: `${kind}:${channel}`,
+    show: (v) => ({ ...v, prefs: { ...v.prefs, [kind]: { ...v.prefs[kind as CloseAlertKind], [channel]: on } } }),
+    save: (leaving) => save<CloseInboxView["prefs"]>("/api/activity", { op: "pref", kind, channel, on }, leaving, (prefs) => put((v) => (v ? { ...v, prefs } : v))),
+  });
+
+/** One reminder to the signer of a proposal, on or off. */
+export const tapReminder = (id: string, key: string, on: boolean, put: (v: ActivityView) => void) =>
+  remindLane.tap({
+    key: `${id}:${key}`,
+    show: (v) => (v.id === id ? { ...v, reminders: v.reminders.map((r) => (r.key === key ? { ...r, on } : r)) } : v),
+    save: (leaving) => save<ActivityView>("/api/activity", { op: "reminders", id, [key]: on }, leaving, put),
+  });
+
+type FixedPatch = Partial<Record<"on" | "email" | "slack" | "bell", boolean>>;
+/** Companies you follow, Someone you know changed jobs, A company looked at you: one part of one of them. */
+export function tapFixed(act: Act, key: "follows" | "known" | "looking", patch: FixedPatch, put: Put<AlertsView>) {
+  const show = (v: AlertsView): AlertsView => {
+    const next = { ...(v.prefs[key] ?? { on: true, email: true, slack: true, bell: true }), ...patch };
+    // As the server has it (lib/inbox.ts): on with nowhere to go means the bell.
+    if (next.on && !next.email && !next.slack && !next.bell) next.bell = true;
+    return { ...v, prefs: { ...v.prefs, [key]: next } };
+  };
+  return alertsLane.tap({
+    key: `${key}:${Object.keys(patch).find((k) => k !== "on") ?? "on"}`,
+    show,
+    save: async () => {
+      const r = await act({ type: "alerts.fixed", key, ...patch }, { quiet: true, silentError: true });
+      return { ok: r.ok, message: r.message, land: () => r.ok && put((v) => (v ? show(v) : v)) };
+    },
+  });
+}
+
+/** One of the member's places, on or off, on Who's looking. */
+export const tapPlace = (id: string, on: boolean, put: (v: LookingView) => void) =>
+  lookLane.tap({
+    key: id,
+    show: (v) => ({ ...v, places: v.places.map((p) => (p.id === id ? { ...p, on, status: on ? (p.status === "off" ? "waiting" : p.status) : "off" } : p)) }),
+    save: (leaving) => save<LookingView>("/api/visitors/mine", { op: "place", id, on }, leaving, put),
+  });

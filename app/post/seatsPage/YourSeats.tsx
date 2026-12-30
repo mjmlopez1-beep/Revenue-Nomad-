@@ -100,13 +100,8 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
   const [addErr, setAddErr] = useState(false);
   const [stripOff, setStripOff] = useState<number>(-1);
   const [msg, setMsg] = useState<string | null>(null);
-  const [hideBusy, setHideBusy] = useState(false);
   // Hide my name on my seats: the same setting as Settings and today's page (PartnersSwitch.tsx).
-  const flipHide = async () => {
-    setHideBusy(true);
-    await ui.act({ type: "settings", nameHidden: !me.nameHidden, tapped: true });
-    setHideBusy(false);
-  };
+  const flipHide = () => void ui.act({ type: "settings", nameHidden: !me.nameHidden, tapped: true });
 
   /* ----- the guesses ----- */
   const guesses: Guess[] = useMemo(() => {
@@ -421,7 +416,7 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
         <span className="wb-tb wb-tb-strong sp-static">View: Your seats</span>
         <span className="wb-tb wb-tb-quiet sp-static num">{plural(list.length, "seat")} under your name</span>
         <span className="wb-tb-sp" />
-        <button type="button" role="switch" aria-checked={!!me.nameHidden} className="sp-switch" disabled={hideBusy} aria-busy={hideBusy} onClick={() => void flipHide()} title={me.nameHidden ? `Other members see "${NAME_HIDDEN}" on your seats.` : `Other members see "${NAME_HIDDEN}" on your seats while it is on.`}>
+        <button type="button" role="switch" aria-checked={!!me.nameHidden} className="sp-switch" onClick={flipHide} title={me.nameHidden ? `Other members see "${NAME_HIDDEN}" on your seats.` : `Other members see "${NAME_HIDDEN}" on your seats while it is on.`}>
           <span className="sp-track" aria-hidden>
             <span />
           </span>

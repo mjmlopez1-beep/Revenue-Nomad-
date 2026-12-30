@@ -17,7 +17,10 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, use
 import { toTop, usePlace } from "../../ui/place";
 import { CompanyLogo, coTint, companyInitials, useToast } from "../../ui/shared";
 import { openBackEntry } from "../../ui/layer";
+import { useElsewhere, useOver } from "../../ui/instant";
 import type { CompanyRecord } from "@/lib/company/record";
+import type { AlertsView } from "@/lib/inbox";
+import { slackLink, type IntegrationsView } from "@/lib/notify/types";
 import type { PipelineRec } from "@/lib/pipeline";
 import { NAMES_MONTH_MAX, type OwnRow } from "@/lib/visitors/core";
 import type { LookingRow, LookingView } from "@/lib/visitors/read";
@@ -26,6 +29,8 @@ import type { RnLinkWire } from "@/lib/rnlink/model";
 import { openPlans } from "../Billing";
 import { HowThis } from "../HowThis";
 import { copyText, useMedia } from "../hooks";
+import { alertsLane, lookLane, tapPlace } from "../instantStores";
+import { fetchIntegrations } from "../integrationsView";
 import type { CoInfo } from "../model";
 import { usePipeline } from "../pipelineStore";
 import { call as callRn } from "../rnlink/RnLink";
@@ -81,15 +86,17 @@ export { useStill };
 
 export function Looking({ head, open }: { head: ReactNode; /** From a Slack post: this company, with its note open. */ open: { id: string | null; write: boolean } | null }) {
   const c = useApp();
-  const [view, setView] = useState<LookingView | null>(null);
+  const [held, setView] = useState<LookingView | null>(null);
+  const view = useOver(lookLane, held);
   const [failed, setFailed] = useState(false);
   const [tab, setTab] = usePlace<"you" | "others">("look.tab", "you");
   const [sel, setSel] = usePlace<string | null>("look.sel", open?.id ?? null, { home: null });
   const [setup, setSetup] = useState(false);
   const load = useCallback(() => {
     setFailed(false);
-    void ask().then((r) => (r.view ? setView(r.view) : setFailed(true)));
+    void lookLane.read(() => ask()).then((r) => (r.view ? setView(r.view) : setFailed(true)));
   }, []);
+  useElsewhere(lookLane, load);
   // Read again when the member says what they do: whose peers they are changes with it.
   // A plan taken, or a company opened in the trial, changes what shows by name.
   const opened = useMemo(() => [...(view?.mine ?? []), ...(view?.others ?? [])].filter((r) => r.id && r.shut && c.byId.get(r.id) && !c.byId.get(r.id)!.c.hidden).length > 0, [view, c.byId]);
@@ -645,6 +652,36 @@ export function SiteForm({ site, type, editing, busy, no, add, submit, label }: 
     </form>
   );
 }
+/** What the row about alerts says: Slack is on once a channel is connected and this alert posts there. */
+function useSlackOn(): boolean {
+  const c = useApp();
+  const [integ, setInteg] = useState<IntegrationsView | null>(null);
+  const [held, setAlerts] = useState<AlertsView | null>(null);
+  const alerts = useOver(alertsLane, held);
+  const read = useCallback(() => {
+    void fetchIntegrations().then((v) => v && setInteg(v));
+    void alertsLane.read(() => fetch("/api/table?alerts=1", { cache: "no-store" }).then((r) => (r.ok ? (r.json() as Promise<AlertsView>) : null))).then((v) => v && setAlerts(v)).catch(() => {});
+  }, []);
+  // Back from connecting Slack, here or in another tab: read again.
+  useEffect(() => (read(), window.addEventListener("focus", read), () => window.removeEventListener("focus", read)), [read]);
+  useElsewhere(alertsLane, read);
+  const p = alerts?.prefs.looking;
+  return !!c.me.visitors && slackLink(integ).state === "on" && !!p?.on && p.slack;
+}
+/** The way to this page's alerts. */
+export function AlertsRow() {
+  const c = useApp();
+  const on = useSlackOn();
+  return (
+    <>
+      <Ic n="bell" />
+      <b data-look-alerts={on ? "slack" : "none"}>{on ? "Slack is on." : "Hear when a company looks."}</b>
+      <button type="button" className={on ? "lk-text" : "m-btn m-btn-secondary m-btn-sm"} onClick={() => openSettings(c.openPage, "notif", null, ALERT_ROW)}>
+        {on ? "Change" : "Choose alerts"}
+      </button>
+    </>
+  );
+}
 /** The places Merlin looks, on or off, and the way to its alerts. */
 export function SetUp({ view, set, title }: { view: LookingView; set: (v: LookingView) => void; title: string }) {
   const c = useApp();
@@ -705,7 +742,7 @@ export function SetUp({ view, set, title }: { view: LookingView; set: (v: Lookin
                   </button>
                 )
               ) : p.linked ? (
-                <button type="button" role="switch" aria-checked={p.on} aria-label={p.kind === "profile" ? "Revenue Nomad profile" : p.website!} className="lk-sw" disabled={busy} onClick={() => void send({ op: "place", id: p.id, on: !p.on })} />
+                <button type="button" role="switch" aria-checked={p.on} aria-label={p.kind === "profile" ? "Revenue Nomad profile" : p.website!} className="lk-sw" onClick={() => void tapPlace(p.id, !p.on, set).then((r) => !r.ok && !r.overtaken && toast(r.message, true))} />
               ) : p.missing ? null : (
                 <button type="button" className="m-btn m-btn-secondary m-btn-sm" disabled={profile.busy} aria-busy={profile.busy} onClick={() => void profile.add()}>
                   {profile.busy ? ADD_WORDS.busy : "Add it"}
@@ -743,11 +780,7 @@ export function SetUp({ view, set, title }: { view: LookingView; set: (v: Lookin
       </article>
       {view.fn ? null : <AskFunction />}
       <article className="lk-detail lk-row">
-        <Ic n="bell" />
-        <b>Hear when a company looks.</b>
-        <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => openSettings(c.openPage, "notif", null, ALERT_ROW)}>
-          Choose alerts
-        </button>
+        <AlertsRow />
       </article>
     </div>
   );
