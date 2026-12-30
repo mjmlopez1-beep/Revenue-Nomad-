@@ -374,7 +374,7 @@ function TopMatch({ r, seed, of, off, cmp, setCmp, radar, fn, t, past = true }: 
     { ic: "trend", b: "Growth signal", s: grow ? grow.line.split(" · ")[0] : "None on file" },
     { ic: "layers", b: "Why it's a fit", s: r.why || "Shares the profile" },
   ];
-  const move = `${coName(i)} ${same >= of ? "matches" : "closely matches"} ${seed.c.name}${role ? ", is hiring" : radar ? ", shows an early signal" : ""}${warm ? ", and you have a warm way in." : ". Start with a note to who decides."}`;
+  const move = `${coName(i)} ${same >= of ? "matches" : "closely matches"} ${seed.c.name}${role ? ", is hiring" : radar ? ", shows an early signal" : ""}${warm ? ", and you have a connection there." : ". Start with a note to who decides."}`;
   return (
     <section className="m-panel tm">
       <div className="tm-h">

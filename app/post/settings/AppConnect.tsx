@@ -203,7 +203,7 @@ function Payoff({ kind }: { kind: AppKind }) {
   const name = APP_NAME[kind];
   const network = !net.off && !!net.view;
   const fnWords = (c.me.title || "").replace(/^fractional\s+/i, "") || (c.me.function ? `${c.me.function} leader` : "leader");
-  const ask = appRequest({ network, setUp: !!c.me.onboarded, firstQ: `Which companies are hiring a fractional ${fnWords} right now, and what is my best way in at each?` });
+  const ask = appRequest({ network, setUp: !!c.me.onboarded, firstQ: `Which companies are hiring a fractional ${fnWords} right now, and who can introduce me at each?` });
   const counts = {
     people: (known.known?.people ?? []).filter((p) => !p.away && p.company).length,
     companies: net.view?.companies.length ?? 0,

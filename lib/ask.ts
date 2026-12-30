@@ -894,7 +894,7 @@ export function bandWords(list: readonly string[], picked: readonly string[], un
 function chipsOf(p: Omit<AskPlan, "chips" | "explain" | "where" | "cost">, vocab: AskVocab): AskChip[] {
   const out: AskChip[] = [];
   const f = p.filters;
-  if (p.company) out.push({ id: "company", label: p.page === "warm" ? `Ways into ${p.company}` : `Look up ${p.company}` });
+  if (p.company) out.push({ id: "company", label: p.page === "warm" ? `Who do I know at ${p.company}?` : `Look up ${p.company}` });
   if (p.kind !== "companies" && p.page === "find") out.push({ id: "kind", label: `List: ${KIND_LABEL[p.kind]}` });
   if (f.fn?.length) out.push({ id: "fn", label: `Function: ${f.fn.join(" or ")}` });
   if (f.hiredFn) out.push({ id: "hired", label: `Hired a fractional ${f.hiredFn.length ? `${f.hiredFn.join(" or ")} ` : ""}leader${f.hiredWithin ? ` in the last ${f.hiredWithin} months` : ""}` });

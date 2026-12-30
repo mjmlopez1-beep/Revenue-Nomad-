@@ -72,7 +72,7 @@ export const JOURNEY_EXTRAS: readonly JourneyKey[] = ["enrich"];
  * The line that frames the whole path, above the steps: what finishing it gets the member, before step 1 asks
  * for anything (owner beta notes 2026-12-04: "before step 1 the member doesn't know the goal").
  */
-export const journeyLine = (of: number) => `${of} steps to every warm way into companies that fit you.`;
+export const journeyLine = (of: number) => `${of} steps to your next client.`;
 /** Set-up put off (Not now): the path's next step reads Finish set-up (mockup A3), on the same counter. */
 export const FINISH_SETUP = { label: "Finish set-up", why: "Pick your function so Merlin finds companies that fit you.", go: "Finish set-up" } as const;
 /** The line as it reads with all seven steps (tests and the copy suite). */
@@ -212,7 +212,7 @@ export function journeySteps(me: JourneyMe, local: ReadonlySet<JourneyKey> = new
     {
       key: "network",
       on: !st.networkOff || !!st.filesOn,
-      gets: "Your easiest warm ways into companies that fit you, with their signals",
+      gets: "See who can introduce you to companies that fit you",
       label: "Connect your network",
       why:
         wait === "waiting"
@@ -230,7 +230,7 @@ export function journeySteps(me: JourneyMe, local: ReadonlySet<JourneyKey> = new
       on: true,
       gets: `${INVITE_BONUS} credits when you invite ${INVITE_BONUS_MIN} or more`,
       label: "Invite fractionals from your network",
-      why: "Find new ways into companies together.",
+      why: "Fractionals you know can introduce you.",
       go: "Invite fractionals",
       done: !!st.invite || (me.invited ?? 0) > 0 || local.has("invite"),
       result: (me.invited ?? 0) > 0 ? `${many(me.invited!, "fractional", "fractionals")} joined from your invites.` : "Your invites are out.",
@@ -238,12 +238,12 @@ export function journeySteps(me: JourneyMe, local: ReadonlySet<JourneyKey> = new
     {
       key: "explore",
       on: true,
-      gets: "A company that fits, with your warm way in",
-      label: "Explore a company you have a warm way into",
-      why: "See its signal, your warm way in and who decides.",
-      go: "See warm ways in",
+      gets: "A company that fits, and who you know there",
+      label: "See who can introduce you",
+      why: "Open a company to see who you know and who decides.",
+      go: "See who you know",
       done: !!st.explored,
-      result: "You explored your first warm way in.",
+      result: "You looked at your first company.",
     },
     {
       key: "pipeline",
@@ -271,7 +271,7 @@ export function journeySteps(me: JourneyMe, local: ReadonlySet<JourneyKey> = new
     {
       key: "draft",
       on: true,
-      gets: "A note naming your warm way in",
+      gets: "A note that says who you both know",
       label: "Write to the decision maker",
       why: "You check it before it goes.",
       go: "Write a note",

@@ -797,7 +797,7 @@ function Growth({ r, a, slots }: { r: PortalReport; a: Admin; slots: Slots }) {
         <HowThis>Invitations counted members sent another fractional. Invited back: someone who joined through one and then invited someone. Test accounts&apos; invitations show in the list but never in a number.</HowThis>
       </Card>
       {h ? (
-        <Card title="Other ways in" data="ways-in">
+        <Card title="Other ways people joined" data="ways-in">
           <Rows
             items={[
               ["Seat holders invited", n0(h.invites.sent)],

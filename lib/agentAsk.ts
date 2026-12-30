@@ -46,15 +46,15 @@ export function askLinks(question: string): AskLinks {
  */
 export function askAbout(x: { company: string | null; about?: string | null; what: string }): string {
   const who = x.company ? x.company : x.about ? `the locked company (${x.about})` : "this company";
-  return clean(`Using Merlin: ${who} has ${x.what}. Should I go after it, and what is my best way in? Prep me and draft a first note.`);
+  return clean(`Using Merlin: ${who} has ${x.what}. Should I go after it, and who can introduce me? Prep me and write a first note.`);
 }
 
 /** A question about an open role as the weekly email lists it: its title and free facts, never the company. */
 export function askRole(x: { title: string; meta?: string | null }): string {
-  return clean(`Using Merlin: an open fractional role, ${x.title}${x.meta ? ` (${x.meta})` : ""}. Is it a fit for me, and what is my best way in? Prep me and draft a first note.`);
+  return clean(`Using Merlin: an open fractional role, ${x.title}${x.meta ? ` (${x.meta})` : ""}. Is it a fit for me, and who can introduce me? Prep me and write a first note.`);
 }
 
 /** A question about a line the member already reads in an alert (it is shown to them as is). */
 export function askAboutLine(line: string): string {
-  return clean(`Using Merlin, about this alert: "${line}". Should I act on it, and what is my best way in? Prep me and draft a first note.`);
+  return clean(`Using Merlin, about this alert: "${line}". Should I act on it, and who can introduce me? Prep me and write a first note.`);
 }

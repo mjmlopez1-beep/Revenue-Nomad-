@@ -188,7 +188,7 @@ export function TopCardView({ i, name, locked, crystal, record, failed, reload, 
         </div>
         {chain.length > 1 ? (
           <div className="cop-way" data-co-way={rec.wayIn.kind}>
-            <ol className="cop-chain" data-n={chain.length} aria-label={`Your way into ${name ?? "this company"}`}>
+            <ol className="cop-chain" data-n={chain.length} aria-label={`You and who you know at ${name ?? "this company"}`}>
               {chain.map((n, k) => (
                 <li key={k} className={n.role}>
                   {n.role === "you" ? (

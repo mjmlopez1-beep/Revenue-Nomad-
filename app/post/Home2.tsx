@@ -257,7 +257,7 @@ function askSuggestions(me: Me, first: boolean): { t: string }[] {
   const fn = (me.function && me.function !== "Other" ? me.function : "sales").toLowerCase();
   return first
     ? [{ t: "Show me companies that fit my ideal client" }, { t: `Who is hiring a fractional ${fn} leader right now?` }, { t: "What should I charge a $20M SaaS company?" }, { t: "How do credits work?" }]
-    : [{ t: `Companies where a fractional ${fn} leader just left` }, { t: "Repeat hirers I already have a way into" }, ...(proposalsSoonNow() ? [] : [{ t: "Draft a proposal from today's call" }]), { t: "What should I charge a $20M SaaS company?" }];
+    : [{ t: `Companies where a fractional ${fn} leader just left` }, { t: "Companies that hire fractionals often and where I know someone" }, ...(proposalsSoonNow() ? [] : [{ t: "Draft a proposal from today's call" }]), { t: "What should I charge a $20M SaaS company?" }];
 }
 
 /* ---------- Getting started ---------- */

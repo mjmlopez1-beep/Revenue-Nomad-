@@ -313,7 +313,7 @@ export function AgentAccess() {
   const spendOn = view.groups.find((g) => g.id === "spend")?.on ?? true;
   const stripOn = !stripGone(c, "agent") && view.log.length === 0;
   const fnWords = (c.me.title || "").replace(/^fractional\s+/i, "") || (c.me.function ? `${c.me.function} leader` : "leader");
-  const firstQ = `Which companies are hiring a fractional ${fnWords} right now, and what is my best way in at each?`;
+  const firstQ = `Which companies are hiring a fractional ${fnWords} right now, and who can introduce me at each?`;
   // Free has no agent access: the upgrade prompt stands in for the prompts, the steps and the plugin.
   const free = !!view.locked; // the locked page above returns first while billing is live; same rule as lib/mcp run()
 
@@ -919,12 +919,12 @@ function Asks({ view, first, tab, setTab, firstQ }: { view: AgentView; first: bo
   const evSoon = planShow().soon.includes("evidence");
   const ASKS: { tab: AskTab; q: string; n: string; tag?: string; link?: { page: ShellPage; label: string } }[] = [
     { tab: "find", q: firstQ, n: first ? "Free. Uses your ideal client from sign-up." : "Free. Uses your ideal client.", tag: first ? "Start here" : undefined },
-    { tab: "find", q: "What is the best way into [a company you want as a client]?", n: "Free." },
+    { tab: "find", q: "Who can introduce me at [a company you want as a client]?", n: "Free." },
     { tab: "find", q: "What are my three moves today? Draft each note in my voice.", n: "You send the notes yourself" },
     { tab: "find", q: "What is new in open Sales roles this week?", n: "Free." },
     { tab: "find", q: "What does a fractional RevOps lead charge?", n: "Free. From rate benchmarks." },
     { tab: "find", q: "Who decides at [a company I have opened]? Tell me the cost first.", n: "Asks first. Names open with the company." },
-    { tab: "add", q: "Add my seat. I was the fractional [your title] at [a client you worked with] from [month and year] to [month and year].", n: evSoon ? "Each seat becomes a way in." : "Each seat becomes a way in and a draft case study.", tag: "Earns credits" },
+    { tab: "add", q: "Add my seat. I was the fractional [your title] at [a client you worked with] from [month and year] to [month and year].", n: evSoon ? "Each past role shows who you know there." : "Each past role shows who you know there and starts a case study.", tag: "Earns credits" },
     { tab: "add", q: "Set up alerts on fractional Sales roles at SaaS companies from $5M to $20M.", n: "Free. Alerts come by email or Slack.", link: { page: "alerts", label: "Open your alerts" } },
     { tab: "add", q: "Move [a company in my pipeline] to Replied and add a note: [what happened].", n: "Free." },
     { tab: "add", q: "Follow [a company] and tell me when it posts a fractional role.", n: "Free." },

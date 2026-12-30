@@ -200,7 +200,7 @@ export function InviteKnown({ onClose, preload, ticked, mail }: { onClose: () =>
               </ul>
             )}
             <button type="button" className="m-btn m-btn-primary gw-wide" onClick={toWarm} data-see-warm>
-              See warm ways in
+              See who you know
             </button>
           </div>
         ) : err && !data ? (

@@ -641,7 +641,7 @@ export function examples(me: { function?: string | null }, first: boolean): { t:
         { t: `SaaS companies under 500 people that hired a fractional ${fn} leader and are hiring again` },
         // Every example reads in full with Ask's own words (scripts/test-find-bar.mts): "in the last 90 days", never "three months".
         { t: `Companies where a fractional ${fn} leader left in the last 90 days` },
-        { t: "Repeat hirers I already have a way into" },
+        { t: "Companies that hire fractionals often and where I know someone" },
       ];
 }
 

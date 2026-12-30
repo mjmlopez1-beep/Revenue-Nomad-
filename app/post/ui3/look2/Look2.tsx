@@ -659,7 +659,7 @@ function WayIn({ rec, deal }: { rec: CompanyRecord | null; deal: Parameters<type
       <>
         <span className="lk-tab gold">Warm path</span>
         <h3>{w.head}</h3>
-        <ol className="l2-chain" aria-label="Your way in">
+        <ol className="l2-chain" aria-label="Who to ask">
           {w.nodes.map((n, k) => (
             <li key={k}>
               <Av name={n.role === "you" ? "You" : n.label} s={42} hid={n.role !== "you" && /^(Who decides|Their )/.test(n.label)} />

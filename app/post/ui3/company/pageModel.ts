@@ -306,7 +306,7 @@ export function logWords(text: string, name: string | null): string {
   const said = how ? t.slice(0, -how.length) : t;
   const WORDS: [RegExp, string][] = [
     [/^Target: you added it/, `You added ${co}`],
-    [/^Target: you chose a route in|^Chose a route in/, `You picked your way into ${co}`],
+    [/^Target: you chose a route in|^Chose a route in/, `You picked who to ask at ${co}`],
     [/^Target: a peer referred this to you/, `A fractional referred ${co} to you`],
     [/^Target$/, `You moved ${co} back to Target`],
     [/^Sent through an intro$/, "You asked for an intro"],

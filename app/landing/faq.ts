@@ -94,12 +94,12 @@ export function faqItems(starter: number, intro = false, scanRoleFree = SCAN_ROL
     live.workflows
       ? [
           "What are workflows?",
-          `Workflows are in Beta. A workflow is an alert that also takes the next step: when this happens, then do this. It can add the company to your pipeline, find your way in, remind you, open the company or who decides there, or draft a note. Before you turn one on you see what each step costs and an estimate for each run, and you can set a monthly limit. ${live.send ? "Nothing goes out on its own: a note waits in Messages, and Merlin sends only what you approve, from your own Gmail." : "Nothing is ever sent for you: a note waits as a draft in Messages."} Free has ${wf.free.flows} workflow with the free steps, ${hidden ? `and Pro up to ${wf.close.flows} with the steps that cost credits${props ? "." : ", proposal triggers and the Evidence Bank step."}` : `Pro up to ${wf.pro.flows} with the steps that cost credits, and Ultra up to ${wf.close.flows}${props ? "." : ", with proposal triggers and the Evidence Bank step."}`}`,
+          `Workflows are in Beta. A workflow is an alert that also takes the next step: when this happens, then do this. It can add the company to your pipeline, find who you know there, remind you, open the company or who decides there, or draft a note. Before you turn one on you see what each step costs and an estimate for each run, and you can set a monthly limit. ${live.send ? "Nothing goes out on its own: a note waits in Messages, and Merlin sends only what you approve, from your own Gmail." : "Nothing is ever sent for you: a note waits as a draft in Messages."} Free has ${wf.free.flows} workflow with the free steps, ${hidden ? `and Pro up to ${wf.close.flows} with the steps that cost credits${props ? "." : ", proposal triggers and the Evidence Bank step."}` : `Pro up to ${wf.pro.flows} with the steps that cost credits, and Ultra up to ${wf.close.flows}${props ? "." : ", with proposal triggers and the Evidence Bank step."}`}`,
         ]
       : null,
     [
-      "How does Merlin find a warm way in?",
-      `Each company's record shows your ways in: the fractional who held the seat, the person who hired them, and anyone you know there. To see who you know, bring in ${known}. Each works on its own and is optional, and only you see the people in them. When someone you know starts as a leader at another company, Merlin can tell you.`,
+      "How does Merlin find someone to introduce me?",
+      `Each company page shows who can help: the fractional who had the role, the person who hired them, and anyone you know there. To see who you know, bring in ${known}. Each works on its own and is optional, and only you see the people in them. When someone you know starts as a leader at another company, Merlin can tell you.`,
     ],
     live.google
       ? [

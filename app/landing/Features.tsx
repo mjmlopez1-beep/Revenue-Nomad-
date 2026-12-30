@@ -324,11 +324,11 @@ export function features(live: Live = OFF): Feature[] {
       tone: "sand",
       label: "Get in the door",
       head: ["Know ", "who held the seat", ", who decides and who you know there"],
-      body: `A company's record leads with your way in: message the fractional who held the seat, see who hired them, and find warm paths through people you know. Bring in ${knownFrom(live)}. Each one is optional${live.google ? ", and Google stays private to you" : ""}.`,
+      body: `See who can introduce you at each company: people you know, the fractional who had the role, and who hired them. Bring in ${knownFrom(live)}. Each one is optional${live.google ? ", and Google stays private to you" : ""}.`,
       art: <FeatTrail />,
       corner: <Sun className="lp-feat-corner lp-feat-sun" />,
       visual: <WayInVisual />,
-      alt: "A company's record with Your way in: two past seat holders with Message and Invite, someone in your contacts who started there with Draft a note, and the CEO who hired them behind a 1 credit unlock.",
+      alt: "A company page showing who can introduce you: two past fractionals, someone in your contacts, and the CEO who hired them.",
     },
     {
       key: "rates",

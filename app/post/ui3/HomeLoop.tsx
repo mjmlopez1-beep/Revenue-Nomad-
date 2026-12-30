@@ -532,7 +532,7 @@ function TargetCard({ t, first = false, again = false }: { t: DayTarget; first?:
           <Bone w="80%" h={38} />
         </div>
       ) : w.nodes.length ? (
-        <ol className="dl-chain" aria-label={`Your way into ${name}`}>
+        <ol className="dl-chain" aria-label={`You and who you know at ${name}`}>
           {w.nodes.map((x, k) => (
             <li key={k} className={x.role}>
               {x.role === "you" ? <span className="dl-you">You</span> : <Av name={x.label} s={38} hid={/^(Who decides|Their )/.test(x.label)} />}
