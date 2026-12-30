@@ -247,7 +247,7 @@ async function main() {
   const cx = code("app/post/settings/Connections.tsx");
   check(
     "Connections runs those same flows: startGoogle(), Add to Slack's address, startGranola(back), the card opened with its picker or its steps",
-    /return startGoogle\(\);/.test(cx) && /window\.location\.assign\(step\.url\)/.test(cx) && /return startGranola\(step\.back\);/.test(cx) && /return setOpen\(r\.key\);/.test(cx) && /autoPick=\{pick\}/.test(cx) && /<AppDetail kind=\{k\}/.test(cx),
+    /return startGoogle\(\{ onClose: stop\(r\.key\) \}\);/.test(cx) && /window\.location\.assign\(step\.url\)/.test(cx) && /return startGranola\(step\.back\);/.test(cx) && /return setOpen\(r\.key\);/.test(cx) && /autoPick=\{pick\}/.test(cx) && /<AppDetail kind=\{k\}/.test(cx),
   );
   check("on to off asks first, then runs the very remove it always did: runRemove(REMOVE[key])", /if \(r\.on\) return setAsking\(/.test(cx) && /runRemove\(REMOVE\[r\.key\], appsFor\(r\.key\)\)/.test(cx));
   const NOW = Date.parse("2026-11-20T15:00:00Z");
@@ -271,7 +271,7 @@ async function main() {
   check("the shared off switch asks first and runs runRemove for each of the source's own calls", /await runRemove\(call\)/.test(sw) && /<OffAsk /.test(sw));
   check(
     "Warm paths' sources: Google's OAuth, the pickers at once, and REMOVE's own calls to turn off",
-    /startGoogle\(\)/.test(wp) && /removes: \[REMOVE\.google\]/.test(wp) && /removes: \[REMOVE\.linkedin\]/.test(wp) && /removes: \[REMOVE\.lix\]/.test(wp) && /removes: \[REMOVE\.csv\]/.test(wp) && /autoPick=\{pend === open\}/.test(wp) && /autoPick=\{pend === "export"\}/.test(wp),
+    /startGoogle\(\{ onClose/.test(wp) && /removes: \[REMOVE\.google\]/.test(wp) && /removes: \[REMOVE\.linkedin\]/.test(wp) && /removes: \[REMOVE\.lix\]/.test(wp) && /removes: \[REMOVE\.csv\]/.test(wp) && /autoPick=\{pend === open\}/.test(wp) && /autoPick=\{pend === "export"\}/.test(wp),
   );
   const ag = code("app/post/agent/AgentAccess.tsx");
   check("Agent access: each agent on a switch; off asks, then revokes it as before; on shows the connect steps", /<ConnToggle/.test(ag) && /setAsking\(app\.id\)/.test(ag) && /send\("\/api\/oauth\/apps", \{ revoke: id \}\)/.test(ag) && /setPick\(def\.id\), setStepsOpen\(true\)/.test(ag));

@@ -22,7 +22,7 @@ import { benchmarksFor, firstdayFor, loadSeed, loadState, memberByToken, tableIn
 import { FACT_ASKS, FIRST_FACTS, FIRST_PICKS, STEP_PICKS, stepOpen, type Firstday } from "./firstday";
 import { COMPANY_PRICE, fieldDef } from "./tableFields";
 import { fillsFor, standsOf, type Stand } from "./todayLadder";
-import { localDay, realZone } from "./localDay";
+import { dayAt, localDay, realZone } from "./localDay";
 import { shortDay } from "./pipeline";
 import { isLeaderHire } from "@/app/post/model";
 import { sizeWords } from "@/app/onboard/chipWords";
@@ -99,13 +99,13 @@ const factsLine = (c: CompanyRec) => {
   return [v(c.cells.industry), emp && `${sizeWords(emp)} people`, c.region ?? c.country ?? null].filter(Boolean).join(" · ") || moveFacts(c);
 };
 const rowOf = (rows: Map<string, RadarRow>, id: string): RadarRow => rows.get(id) ?? { id, kinds: [], lines: [] };
-function coOf(c: CompanyRec, row: RadarRow, me: Me, stands: Map<string, Stand>): FirstdayCo {
+function coOf(c: CompanyRec, row: RadarRow, me: Me, stands: Map<string, Stand>, tz: string): FirstdayCo {
   // A name the member's plan does not open stays here, in the lines too.
   const name = c.hidden ? null : c.name;
   const open = buildMove(c, row, undefined, me).open;
   const stand = stands.get(c.id);
   // The news first. A quiet company says why it was picked.
-  return { id: c.id, name, head: open || row.kinds.length || !stand ? factOf(name, c, row, open, me.function ?? null) : stand.head, facts: factsLine(c), ...(open?.posted && open.since ? { when: `Posted ${shortDay(open.since.slice(0, 10))}` } : {}) };
+  return { id: c.id, name, head: open || row.kinds.length || !stand ? factOf(name, c, row, open, me.function ?? null) : stand.head, facts: factsLine(c), ...(open?.posted && open.since ? { when: `Posted ${shortDay(dayAt(open.since, tz))}` } : {}) };
 }
 function whoOf(c: CompanyRec, fn: string | null): FirstdayWho | undefined {
   if (c.hidden) return undefined;
@@ -146,10 +146,10 @@ export async function firstdayStep(token: string | null, zone: string | null = n
   const role = opened && buildMove(opened, rowOf(rows, opened.id), undefined, me).open?.title;
   const who = opened && whoOf(opened, fn);
   return {
-    picks: picks.slice(0, STEP_PICKS).map((c) => coOf(c, rowOf(rows, c.id), me, stands)),
+    picks: picks.slice(0, STEP_PICKS).map((c) => coOf(c, rowOf(rows, c.id), me, stands, x.tz)),
     price: COMPANY_PRICE,
     credits: me.credits,
-    ...(opened ? { opened: { ...coOf(opened, rowOf(rows, opened.id), me, stands), ...(who ? { who } : {}), ...(role ? { role: roleWords(role) ?? role } : {}), spent: -paid!.delta } } : {}),
+    ...(opened ? { opened: { ...coOf(opened, rowOf(rows, opened.id), me, stands, x.tz), ...(who ? { who } : {}), ...(role ? { role: roleWords(role) ?? role } : {}), spent: -paid!.delta } } : {}),
     asks,
     earned: theirs.filter((l) => refs.has(l.ref) && (l.reason === "fill" || l.reason === "reversal")).reduce((n, l) => n + l.delta, 0),
     ...(opened && !clients && refs.size < FIRST_FACTS ? { addClient: true as const } : {}),
@@ -211,7 +211,7 @@ export async function firstdayHome(token: string | null, zone: string | null = n
   const card = (c: CompanyRec): FirstdayPick => {
     const who = whoOf(c, fn);
     const deal = deals.get(c.id);
-    return { ...coOf(c, rowOf(rows, c.id), me, stands), ...(who ? { who } : {}), ...(c.hidden || who ? {} : { find: linkedInPeopleSearch(c.name, fn) }), ...(c.hidden && c.id === gift ? { free: true as const } : {}), ...(deal ? { deal } : {}) };
+    return { ...coOf(c, rowOf(rows, c.id), me, stands, x.tz), ...(who ? { who } : {}), ...(c.hidden || who ? {} : { find: linkedInPeopleSearch(c.name, fn) }), ...(c.hidden && c.id === gift ? { free: true as const } : {}), ...(deal ? { deal } : {}) };
   };
   const [counts, out] = await Promise.all([countsFor(x, me.icp ?? null, fn), lead ? leadOf(x, lead, rowOf(rows, lead.id), card(lead), me, fn, voice) : null]);
   const slack = x.s.integrations?.members?.[x.id]?.slack;
