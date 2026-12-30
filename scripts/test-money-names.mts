@@ -74,7 +74,7 @@ function world(dir: string) {
     ["larkfieldenergy.example", 210, 160, 30],
     ["kvqdigital.example", 120, 60, 160],
     ["norwooddental.example", 30, 130, 150],
-  ].forEach(([domain, r, g, bl]) => writeFileSync(file(`icons/${createHash("sha256").update(String(domain)).digest("hex").slice(0, 32)}.json`), JSON.stringify({ domain, at: new Date(`${BI_DAY}T10:00:00Z`).getTime(), type: "image/png", b64: square(r as number, g as number, bl as number), rules: 4 })));
+  ].forEach(([domain, r, g, bl]) => writeFileSync(file(`icons/${createHash("sha256").update(String(domain)).digest("hex").slice(0, 32)}.json`), JSON.stringify({ domain, at: `${BI_DAY}T10:00:00.000Z`, type: "image/png", b64: square(r as number, g as number, bl as number), rules: 4 })));
 }
 
 const br = await chromium().launch();
@@ -231,7 +231,7 @@ for (const w of [1440, 390])
     check(`${w}: the sheet fits`, (await wide(p)) <= 0);
     await p.locator(`${box}`).evaluate((e: Element) => (e.scrollTop = 0));
     await shot(p, `deal-sheet-${w}`);
-    await p.locator(`${box} [data-length]`).scrollIntoViewIfNeeded();
+    await p.locator(`${box} [data-length]`).evaluate((e: Element) => e.scrollIntoView({ block: "start" }));
     await shot(p, `deal-sheet-low-${w}`);
     await p.getByRole("button", { name: "Add the deal" }).click();
     await p.locator(box).waitFor({ state: "detached" });
@@ -266,6 +266,7 @@ for (const w of [1440, 390])
   await walk(`client ${w}`, async () => {
     const p = await money(w);
     await p.getByRole("button", { name: "+ Add a client" }).click();
+    await p.locator('[data-way="add"]').click();
     await p.waitForSelector(".mo-narrow");
     await typeCo(p, ".mo-narrow", "harborl");
     await p.waitForTimeout(700);

@@ -87,9 +87,11 @@ export function SiteAsk({ name, onSave, onSkip, onDraft, autoFocus }: { name: st
           onChange={(e) => (setT(e.target.value), setSay(null), onDraft?.(e.target.value))}
           onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), void save(t))}
         />
-        <button type="button" className="go" disabled={busy} onClick={() => void save(t)}>
-          Save
-        </button>
+        {!onDraft && (
+          <button type="button" className="go" disabled={busy} onClick={() => void save(t)}>
+            Save
+          </button>
+        )}
         {onSkip && (
           <button type="button" onClick={onSkip}>
             Skip
