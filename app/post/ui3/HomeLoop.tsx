@@ -11,6 +11,7 @@
  */
 import { firstOrFormer } from "@/lib/formerName";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { usePlace } from "../../ui/place";
 import dynamic from "next/dynamic";
 import onDemand from "../onDemand";
 import { FOLLOW_SHOWN, JOINS_SHOWN, LOGOS_SHOWN, NOTHING_TODAY, NO_WARM, PHONE_FOLLOW, PHONE_LOGOS, PHONE_SHOWN, TARGETS_SHOWN, awayWords, dayHead, emptyDay, emptyWords, firstTarget, morePicks, nextWords, openPicks, followHead, hasPipeline, joinsHead, landsNext, landsWords, networkHead, pipelineHead, podTitle, signalsButton, stageMoney, targetMoves, targetsHead, unvalued, unvaluedLine, wonWords, type DayCo, type DayFollow, type DayNetwork, type DayPick, type DayTarget, type DayWay, type HomeDay } from "@/lib/dayTypes";
@@ -173,7 +174,7 @@ function PlanHome({ day, plan, pipe, look }: { day: HomeDay; plan: ReplyPlan; pi
 /** Right after the first target (owner's mockup H, day 1): that company and the one next step, the day's others one tap away, Slack last. */
 function FirstTarget({ day, t }: { day: HomeDay; t: DayTarget }) {
   const c = useApp();
-  const [all, setAll] = useState(false);
+  const [all, setAll] = usePlace<boolean>("home.first", false);
   const more = morePicks(day.picks);
   const slack = c.start.journey.steps.find((x) => x.key === "slack");
   return (
@@ -430,7 +431,7 @@ const PHONE = "(max-width: 640px)";
 function Targets({ day, n }: { day: HomeDay; n: number }) {
   const c = useApp();
   const small = useMedia(PHONE);
-  const [all, setAll] = useState(false);
+  const [all, setAll] = usePlace<boolean>("home.targets", false);
   const xs = day.targets;
   const shown = small ? (all ? xs.length : PHONE_SHOWN) : TARGETS_SHOWN;
   return (
@@ -536,7 +537,7 @@ function TargetCard({ t, first = false }: { t: DayTarget; first?: boolean }) {
 /* ---------- 2. Follow up ---------- */
 
 function Follow({ day, pipe, n }: { day: HomeDay; pipe: PipelineView | null; n: number }) {
-  const [all, setAll] = useState(false);
+  const [all, setAll] = usePlace<boolean>("home.follow", false);
   const xs = day.follow;
   const small = useMedia(PHONE);
   const shown = all ? xs : xs.slice(0, small ? PHONE_FOLLOW : FOLLOW_SHOWN);
@@ -649,7 +650,7 @@ function FollowRow({ f, pipe }: { f: DayFollow; pipe: PipelineView | null }) {
 
 function Network({ net, n }: { net: DayNetwork; n: number }) {
   const c = useApp();
-  const [all, setAll] = useState(false);
+  const [all, setAll] = usePlace<boolean>("home.joins", false);
   const { connect, joins, pod } = net;
   // Said yes to here: the headline stops saying they want to connect the moment they are connected.
   const [met, setMet] = useState<string[]>([]);
@@ -658,7 +659,7 @@ function Network({ net, n }: { net: DayNetwork; n: number }) {
   const joinWords = open.length || !last ? joinsHead(open.length ? open : joins) : `You and ${last.first} are connected.`;
   const lead = connect.length ? "connect" : joins.length ? "joins" : "pod";
   const small = useMedia(PHONE);
-  const [more, setMore] = useState(false);
+  const [more, setMore] = usePlace<boolean>("home.connect", false);
   const people = small && !more ? connect.slice(0, PHONE_SHOWN) : connect;
   const shown = all ? joins : joins.slice(0, small ? PHONE_SHOWN : JOINS_SHOWN);
   return (

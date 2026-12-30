@@ -10,7 +10,7 @@
  * Free sees the same page with no names: the server sends none.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { useMore, usePlace, usePlaceOf } from "../../../ui/place";
+import { toTop, useMore, usePlace, usePlaceOf } from "../../../ui/place";
 import { useToast } from "../../../ui/shared";
 import { menuKeys, useLayer } from "../../../ui/layer";
 import type { CompanyRecord } from "@/lib/company/record";
@@ -119,7 +119,7 @@ export function Look2({ head, open }: { head: ReactNode; /** The address, or a S
   const listAt = useRef(0);
   const alone = phone && !!picked;
   useLayoutEffect(() => void (alone || !listAt.current || (window.scrollTo(0, listAt.current), (listAt.current = 0))), [alone]);
-  const go = (to: typeof at) => (setAt(to), window.scrollTo({ top: 0 }));
+  const go = (to: typeof at) => (setAt(to), toTop());
 
   if (!view)
     return (
@@ -264,7 +264,7 @@ export function Look2({ head, open }: { head: ReactNode; /** The address, or a S
               <ul className="l2-rows">
                 {shown.slice(0, more).map((x) => (
                   <li key={x.key}>
-                    <RowBtn x={x} show={show} today={view.today} on={x === row} logo={(s) => <Tile x={x} s={s} />} onClick={() => ((listAt.current = phone ? window.scrollY : 0), setSel(x.key), phone && window.scrollTo({ top: 0 }))} />
+                    <RowBtn x={x} show={show} today={view.today} on={x === row} logo={(s) => <Tile x={x} s={s} />} onClick={() => ((listAt.current = phone ? window.scrollY : 0), setSel(x.key), phone && toTop())} />
                   </li>
                 ))}
               </ul>

@@ -21,7 +21,7 @@ import {
 import { warmNow } from "../../growStore";
 import { LOCKED_WAYS_WHY } from "@/lib/paths/types";
 import { BrandLogo } from "../../../ui/BrandLogo";
-import { goBack, openHere, usePlace } from "../../../ui/place";
+import { goBack, openHere, toTop, usePlace } from "../../../ui/place";
 import { useToast } from "../../../ui/shared";
 import { startGoogle } from "../../network/Network";
 import { WAY_EVENT, useWayIn } from "../../network/useWays";
@@ -96,7 +96,7 @@ export function Warm2() {
   const at = JSON.stringify(view);
   useEffect(() => {
     if (first.current) return void (first.current = false);
-    window.scrollTo(0, 0);
+    toTop();
     const el = box.current;
     if (!el) return;
     const head = () => el.querySelector<HTMLElement>("h1")?.focus({ preventScroll: true });
@@ -428,11 +428,11 @@ function List({ k, nav }: { k: ListK; nav: Nav }) {
       ) : null}
       {from > 0 || !last ? (
         <nav className="w2-pages" aria-label="Pages">
-          <button type="button" className="m-btn m-btn-secondary" disabled={!from} onClick={() => (setFrom(Math.max(0, from - W2_PAGE)), window.scrollTo(0, 0))}>
+          <button type="button" className="m-btn m-btn-secondary" disabled={!from} onClick={() => (setFrom(Math.max(0, from - W2_PAGE)), toTop())}>
             Previous
           </button>
           <span className="m-small">{`${from + 1} to ${Math.min(d.n, from + W2_PAGE)} of ${d.n.toLocaleString("en-US")}`}</span>
-          <button type="button" className="m-btn m-btn-secondary" disabled={last} onClick={() => (setFrom(from + W2_PAGE), window.scrollTo(0, 0))}>
+          <button type="button" className="m-btn m-btn-secondary" disabled={last} onClick={() => (setFrom(from + W2_PAGE), toTop())}>
             Next
           </button>
         </nav>

@@ -22,6 +22,7 @@ import type { RouteView } from "@/lib/paths/types";
 import { proposalsSoonNow } from "@/lib/soon";
 import { linkedinKey, siteKey } from "@/lib/tableFields";
 import { withCommas } from "@/lib/withCommas";
+import { toTop } from "../../ui/place";
 import { post, useToast } from "../../ui/shared";
 import { clayTapWaiting } from "../clayClient";
 import { referOfferFor } from "../company/referOffer";
@@ -172,7 +173,7 @@ function OnePage({ i, crystal, focus }: { i: CoInfo; crystal: boolean; focus: st
   const landed = useRef(false);
   const ready = !!record || locked || failed;
   useEffect(() => {
-    window.scrollTo?.(0, 0);
+    toTop();
     const a = document.activeElement;
     if (!a?.closest("input, textarea, select, [contenteditable='true'], [role='dialog']")) h1.current?.focus({ preventScroll: true });
   }, []);

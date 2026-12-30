@@ -12,6 +12,7 @@
  *   usePlaceOf(name, home, store) a choice another page may set before it opens this one.
  *   usePlaceScroll(name, ref)     the scroll of a box that scrolls on its own. The page's own scroll needs nothing.
  *   goBack(fixed)                 every in-app Back button: the entry the member came from when that is Merlin, else `fixed`.
+ *   toTop()                       the page on screen from its top. window.scrollTo moves nothing on a computer.
  *   openHere()                    a view inside a page (a person on Warm Paths): an entry of its own, so Back leaves only that view.
  *   usePlaceShell(who, screen)    the shell only: whose page this is and which page is drawn.
  *
@@ -132,7 +133,7 @@ export function openFresh(): void {
     openHere();
     for (const m of [...mounted]) m.home() && m.read();
     settle();
-    window.scrollTo(0, 0);
+    toTop();
   }, 0);
 }
 /** A view inside the page on screen gets an entry of its own. Call it, then set the view. */
@@ -150,35 +151,53 @@ export const ownPopDone = () => void (own = false);
 
 /* ---------- the page's scroll ---------- */
 
-let returning: { y: number; id: string; since: number; until: number; calm: number; last: number; room: number } | null = null;
+/**
+ * What scrolls the page. On a phone the window does. On a computer the window stands still and the page's own column
+ * scrolls, or the table's frame in it (post.css, workbench.css).
+ */
+const BOXES = ".tp-main-page, #tp-results, .wb-main";
+function boxOf(): HTMLElement | null {
+  for (const e of document.querySelectorAll<HTMLElement>(BOXES)) if (e.scrollHeight - e.clientHeight > 1 && /auto|scroll/.test(getComputedStyle(e).overflowY)) return e;
+  return null;
+}
+const topOf = (b: HTMLElement | null) => (b ? b.scrollTop : window.scrollY);
+const roomOf = (b: HTMLElement | null) => (b ? b.scrollHeight - b.clientHeight : document.documentElement.scrollHeight - window.innerHeight);
+const scrollTo = (b: HTMLElement | null, top: number) => (b ?? window).scrollTo({ top, behavior: "instant" });
+/** The page on screen, from its top. */
+export const toTop = () => (scrollTo(null, 0), scrollTo(boxOf(), 0));
+
+let returning: { y: number; id: string; since: number; until: number; calm: number; last: number; room: number; box: HTMLElement | null } | null = null;
 const stopReturn = () => void (returning = null);
 /** Down to where they were, once the page is long enough. Their own scroll, tap or key ends it. */
 function returnTo(y: number): void {
   const first = !returning;
-  returning = { y, id: cur, since: Date.now(), until: Date.now() + 5000, calm: 0, last: window.scrollY, room: 0 };
+  returning = { y, id: cur, since: Date.now(), until: Date.now() + 5000, calm: 0, last: topOf(boxOf()), room: 0, box: boxOf() };
   if (first) requestAnimationFrame(step);
 }
 function step(): void {
   const t = returning;
   if (!t) return;
   if (t.id !== cur || Date.now() > t.until) return stopReturn();
-  const room = document.documentElement.scrollHeight - window.innerHeight;
-  const y = window.scrollY;
-  // Moved by neither this nor the shell (it only ever goes to the top), nor by a page that got shorter: theirs, the scrollbar too.
-  if (Math.abs(y - t.last) > 1 && y > 1 && room >= t.room) return stopReturn();
+  const box = boxOf();
+  const room = roomOf(box);
+  const y = topOf(box);
+  // The page was drawn in a new box: nobody has moved that one yet.
+  if (box !== t.box) [t.box, t.last, t.room] = [box, y, 0];
+  // Moved by neither this nor the shell (it only ever goes to the top), nor by a page that grew or shrank: theirs, the scrollbar too.
+  if (Math.abs(y - t.last) > 1 && y > 1 && room === t.room) return stopReturn();
   if (recs.get(cur)?.s === screen) {
-    if (Math.abs(window.scrollY - t.y) <= 1) {
+    if (Math.abs(y - t.y) <= 1) {
       // The page may still be drawing (its data, the shell's own "open at the top"): hold for a moment.
       if (++t.calm > 20) return stopReturn();
     } else if (room >= t.y - 1) {
       t.calm = 0;
-      window.scrollTo({ top: t.y, behavior: "instant" });
+      scrollTo(box, t.y);
     } else if (Date.now() - t.since > 1500 && room - y > 1) {
       // Still too short: as far as the page goes. A list that draws more as its end comes into view gets there this way.
-      window.scrollTo({ top: room, behavior: "instant" });
+      scrollTo(box, room);
     }
   }
-  t.last = window.scrollY;
+  t.last = topOf(box);
   t.room = room;
   requestAnimationFrame(step);
 }
@@ -220,13 +239,16 @@ if (isWeb) {
   };
   h.replaceState = (data: unknown, title: string, url?: string | URL | null) => replace(withId(data, cur), title, url);
 
-  const saveScroll = () => {
+  const saveScroll = (e?: Event) => {
     const r = recs.get(cur);
     if (returning || !r || r.w !== owner || r.s !== screen) return;
-    r.y = Math.round(window.scrollY);
+    const box = boxOf();
+    // Something else on the page that scrolls on its own.
+    if (e && e.target !== document && e.target !== box) return;
+    r.y = Math.round(topOf(box));
     save();
   };
-  window.addEventListener("scroll", saveScroll, { passive: true });
+  window.addEventListener("scroll", saveScroll, { passive: true, capture: true });
   for (const e of ["wheel", "touchstart", "pointerdown", "keydown"]) window.addEventListener(e, stopReturn, { passive: true, capture: true });
   window.addEventListener("pagehide", saveNow);
   // Capture, and this file is read before layer.tsx's own listener is added: the entry is known before anybody asks.

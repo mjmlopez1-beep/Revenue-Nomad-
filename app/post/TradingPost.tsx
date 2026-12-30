@@ -2163,6 +2163,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   const goHome = () => {
     if (!okToLeave()) return;
     openFresh();
+    tableY.current = 0;
     setPage("today");
     setDrawer(null);
     setQuery("");
@@ -3471,6 +3472,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     const k = it.key;
     if (k !== "today" && !okToLeave()) return;
     openFresh();
+    tableY.current = 0;
     setEditor(null);
     setPop(null);
     setMoreOpen(false);

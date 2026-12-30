@@ -5,6 +5,7 @@
  * clients with none. Free makes one, through the questions. The member's own page: clients show by name here.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
+import { toTop } from "../../../../../ui/place";
 import { useToast } from "../../../../../ui/shared";
 import * as evidence from "../../../../evidence/api";
 import { backToProposal, evidenceHandoff, onOpenEvidence, takeEvidenceSeat } from "../../../../evidence/open";
@@ -69,7 +70,7 @@ export function CaseBank() {
   useEffect(() => void (pages && loadWeb()), [pages, loadWeb]);
   const go = (x: Scr) => {
     setScr(x);
-    window.scrollTo(0, 0);
+    toTop();
   };
   const put = (r: api.CaseRow) => setV((x) => (x ? { ...x, cases: x.cases.some((y) => y.id === r.id) ? x.cases.map((y) => (y.id === r.id ? r : y)) : [r, ...x.cases] } : x));
   const gd = useBankDrive(!!useAppMaybe()?.me.gdrive, v, put, toast);
