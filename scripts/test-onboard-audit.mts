@@ -26,6 +26,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { STARTER_BY, starterPersonId } from "../lib/starter/types";
+import { FUNCTIONS } from "../lib/tableFields";
 
 const dir = mkdtempSync(path.join(tmpdir(), "rn-onb-audit-"));
 const DAY = 24 * 60 * 60 * 1000;
@@ -158,9 +159,9 @@ async function main() {
   check("how those clients sell is learned too", !!chip("businessModel", "B2B") && !!chip("motion", "Enterprise sales") && !!chip("sellsTo", "Health Care") && !!chip("revenue", "$5M–$20M"), pr.chips.map((c) => `${c.k}:${c.v}`));
   check("the country comes from the clients, not from a default", chip("countries", "United States")?.from.length! > 0, chip("countries", "United States"));
   check("every learned value is a real fact on a client's record: none invented", pr.chips.every((c) => c.from.length > 0 && c.from.every((n) => names.includes(n))), pr.chips);
-  check("who is hired before them comes from their own client where the seats on file say so", pr.before.picks[0] === "Marketing" && /^From .*hired there before you$/.test(pr.before.why) && pr.before.picks.length <= 3 && !pr.before.picks.includes("Sales"), pr.before);
+  check("who is hired before them is suggested from their own client where the seats on file say so, and never picked for them", pr.before.suggested[0] === "Marketing" && /^From .*hired there before you$/.test(pr.before.why) && pr.before.suggested.length <= 3 && !pr.before.suggested.includes("Sales") && !pr.before.answered && !pr.before.picks.length, pr.before);
   const prev = A.auditPreview(infos, pv.me!, pr);
-  const counts = SM.idealCounts(infos, pv.me!, { fn: "Sales", icp: A.icpOfChips(pr.chips), before: pr.before.picks, suggested: FV.beforeOrder(infos, "Sales").suggested });
+  const counts = SM.idealCounts(infos, pv.me!, { fn: "Sales", icp: A.icpOfChips(pr.chips), before: pr.before.picks, suggested: pr.before.suggested });
   check("the count on the review is the table's own count for that ideal client", prev.match === counts.match && prev.total === counts.total && prev.match > 0 && prev.match <= prev.total, prev);
   check("the first saved view is named and counted from the same table", prev.view?.name === "Likely to need Sales next" && prev.view.n > 0, prev.view);
   check("proven to be that person, each seat is named so they can say if it is theirs", ["Larkmere Analytics", "Brindle Ledger"].every((n) => pr.clients.some((c) => c.company === n && !c.locked)), pr.clients);
@@ -249,7 +250,7 @@ async function main() {
   const wexSaid = said[2] ?? "";
   check("the seat with nobody on it follows the claim rules too: theirs, or held by the daily claim limit with the server's words", wx?.yours === true || /3 seats in 24 hours/.test(wexSaid), wexSaid);
   check("the unticked full-time job was never added", !pv.companies.some((c) => /Zennor/.test(c.name)));
-  check("the profile ends set-up: onboarded, the function, who comes before, the first view", !!done && pv.me!.onboarded === true && pv.me!.function === "Sales" && pv.me!.before?.[0] === "Marketing" && pv.me!.firstView === fv.id && pv.me!.draft === null, { o: pv.me!.onboarded, f: pv.me!.function, b: pv.me!.before, fv: pv.me!.firstView });
+  check("the profile ends set-up: onboarded, the function, the first view, and no answer they never gave on who comes before", !!done && pv.me!.onboarded === true && pv.me!.function === "Sales" && pv.me!.before === undefined && pv.me!.firstView === fv.id && pv.me!.draft === null, { o: pv.me!.onboarded, f: pv.me!.function, b: pv.me!.before, fv: pv.me!.firstView });
   check("the ideal client is saved, and now says which client each value came from", (pv.me!.icp?.industries ?? []).includes("SaaS") && !!pv.me!.ideal?.learned.industries?.some((x) => x.v === "SaaS" && x.from.some((n) => /Larkmere/.test(n))), pv.me!.ideal);
   check("their lists are saved: the first view, and the lookalikes when there is something to match", !!pv.me!.savedViews?.some((x) => x.id === fv.id) && (!plan.like || !!pv.me!.savedViews?.some((x) => x.id === like?.id && x.name === "Like your past clients")), pv.me!.savedViews?.map((x) => x.name));
 
@@ -278,7 +279,7 @@ async function main() {
   check("the rest is derived: what the client's record says, their country, and where the function is hired", quick.chips.some((c) => c.k === "industries" && c.v === "E-Commerce" && /^From Yarrow Kitchens/.test(c.why)) && quick.chips.some((c) => c.k === "countries" && c.v === "United States"), quick.chips);
   const bare = A.auditProposal(ninfos, nv.me!, { fn: "Sales", roles: A.quickRoles(["Nonesuch Works"]), country: "United States" });
   check("with no fact on file at their clients, the defaults say where they came from", bare.chips.some((c) => c.k === "countries" && c.why === "Your country" && !c.from.length) && bare.chips.filter((c) => c.k === "industries").every((c) => /^Common where fractional Sales is hired$/.test(c.why)) && bare.chips.some((c) => c.k === "industries"), bare.chips);
-  check("who comes before them is the usual order for the function, said so", bare.before.picks.length === 3 && /usual order|hires on file/.test(bare.before.why), bare.before);
+  check("who comes before them is suggested in the usual order for the function, said so", bare.before.suggested.length === 3 && !bare.before.answered && /usual order|hires on file/.test(bare.before.why), bare.before);
   check("answering the questions saved nothing", kept(await snap()) === nBefore);
   // Build your ideal client (owner, 2026-12-03): the member's own AI app drafts it (lib/setupDraft.ts), and the review shows it first.
   {
@@ -294,8 +295,31 @@ async function main() {
     check("an AI draft with any other field is refused, nothing saved", /Only these fields/.test(refused), refused);
     const dpr = A.auditProposal(ninfos, nv.me!, { fn: "Sales", roles: A.quickRoles(["Nonesuch Works"]), country: "United States", drafted: { icp: draft.icp, clientCount: draft.clientCount, looking: draft.looking } });
     check("the review shows the drafted ideal client first, said as From your chats", dpr.chips[0]?.why === A.DRAFT_WHY && dpr.chips.some((c) => c.k === "industries" && c.v === "SaaS" && c.why === A.DRAFT_WHY) && dpr.chips.filter((c) => c.k === "countries").length === 1, dpr.chips);
+    check("the review shows the drafted client count and looking, each one theirs to take off", A.prefWords(dpr.prefs).map((x) => x.t).join() === "4+ clients now,Looking for a new client" && !Object.keys(A.auditProposal(ninfos, nv.me!, { fn: "Sales", drafted: draft }, { prefsOff: ["clientCount", "looking"] }).prefs).length, dpr.prefs);
+    const kept1 = A.auditProposal(ninfos, { ...nv.me!, clientCount: "1", looking: false, before: ["Finance"] }, { fn: "Sales", drafted: draft });
+    check("a draft never replaces what the member already answered", !Object.keys(kept1.prefs).length && kept1.before.picks.join() === "Finance" && kept1.before.why === "You chose", kept1);
+    const said1 = A.auditProposal(ninfos, nv.me!, { fn: "Sales", drafted: draft }).before;
+    check("who the draft says comes before is shown as theirs to check", said1.answered && said1.picks.join() === "Marketing" && said1.why === A.DRAFT_WHY, said1);
     const dplan = A.confirmPlan(ninfos, nv.me!, dpr).profile(null);
     check("Looks right saves the drafted client count and looking with the profile", dplan.clientCount === "4+" && dplan.looking === true, dplan);
+  }
+  // Merlin never replaces what a member picked (production audit 03): the function changed, a question left alone, a Not now.
+  {
+    const sent = (me: typeof nv.me, a: Parameters<typeof A.auditProposal>[2], p: Parameters<typeof A.auditProposal>[3]) => A.confirmPlan(ninfos, me!, A.auditProposal(ninfos, me!, a, p), p).profile(null);
+    check("Not sure stays Not sure, whatever function they change to", ["Sales", "Finance", "Product"].every((fn) => sent(nv.me, { fn }, { before: [] }).before?.length === 0));
+    check("their picks stay when the function changes, less the function itself", sent(nv.me, { fn: "Finance" }, { before: ["Marketing", "Finance"] }).before?.join() === "Marketing");
+    check("their only pick is now their own function: not answered, never Not sure for them", !("before" in sent(nv.me, { fn: "Finance" }, { before: ["Finance"] })));
+    check("a question nobody answered is never saved", FUNCTIONS.every((fn) => !("before" in sent(nv.me, { fn }, {}))));
+    const AK = await import("../app/onboard/ideal");
+    check("the questions open with nothing pressed on who comes before", AK.EMPTY_IDEAL.before === null && AK.idealFrom(nv.me!, null).before === null);
+    check("picking the function they had picked before them never turns into Not sure", AK.withoutOwn(["Sales"], "Sales") === null && AK.withoutOwn(["Sales", "Finance"], "Sales")?.join() === "Finance" && AK.withoutOwn([], "Sales")?.length === 0);
+    const mine = { industries: ["Fintech"], employees: ["201–500"], revenue: ["$5M–$20M"], countries: ["Canada"], motion: ["PLG"] };
+    const later = { ...nv.me!, ideal: undefined, icp: mine, before: ["Finance"] } as typeof nv.me;
+    const fin = A.auditProposal(ninfos, later!, { fn: "Sales", roles: A.quickRoles([nNamed[0].name]), named: nNamed, country: "United States" });
+    const icp = A.confirmPlan(ninfos, later!, fin).profile(null).icp;
+    check("Finish set-up keeps the ideal client they set in Settings, and adds no guess to it", JSON.stringify(icp) === JSON.stringify(mine) && fin.chips.every((c) => c.why === "You chose") && fin.before.picks.join() === "Finance", { icp, before: fin.before });
+    const by = A.auditProposal(ninfos, later!, { fn: "Sales", stated: true, drafted: { icp: { industries: ["SaaS"], employees: [], countries: [] }, clientCount: null, looking: null } });
+    check("answering by hand changes what it asks, and leaves the parts it never asks about", A.icpOfChips(by.chips)?.industries.join() === "SaaS" && !A.icpOfChips(by.chips)?.countries.length && A.icpOfChips(by.chips)?.revenue.join() === "$5M–$20M" && A.icpOfChips(by.chips)?.motion?.join() === "PLG", by.chips);
   }
   const qp = A.confirmPlan(ninfos, nv.me!, quick);
   check("the plan claims the one and adds the other, with their name as the seat holder", qp.seats.map((a) => a.type).join() === "claimSeat,add" && (qp.seats[1] as { engagementFields: Record<string, string> }).engagementFields.operator === "Nia Nothingqa" && (qp.seats[1] as { engagementFields: Record<string, string> }).engagementFields.function === "Sales", qp.seats);

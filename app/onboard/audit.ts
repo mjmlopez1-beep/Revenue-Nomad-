@@ -13,8 +13,9 @@
  *   ideal client   learned from those clients' facts on file (lib/idealClient.ts learnIcp), each
  *              value saying which client it came from, with defaults for the function where the
  *              clients say nothing;
- *   before     who is usually hired before them: from their own clients where the seats on file
- *              say so, else the data's order for their function (firstView.ts beforeOrder);
+ *   before     who is usually hired before them: the member's own answer, and nothing else. What
+ *              their clients or the data's order say (firstView.ts beforeOrder) is a suggestion:
+ *              shown, never picked for them and never saved as theirs;
  *   preview    how many companies match, and their first saved view.
  *
  * Nothing here saves anything. confirmPlan lists the actions "Looks right" sends, in order, each
@@ -28,7 +29,7 @@ import type { SetupDraft } from "@/lib/setupDraft";
 import type { CompanyRec, EngagementRec, Icp, IcpKey, Me, OnboardDraft, SavedViewCriteria } from "@/lib/tableTypes";
 import { FUNCTIONS, functionOf } from "@/lib/tableFields";
 import { ICP_KEYS, ICP_WORDS, learnIcp, type ClientFacts } from "@/lib/idealClient";
-import { coFitFacts, icpEmpty, isLeaderHire, mySeats, namedFn, shown, type CoInfo } from "@/app/post/model";
+import { coFitFacts, icpEmpty, isLeaderHire, mySeats, namedFn, shown, statedIcp, type CoInfo } from "@/app/post/model";
 import { BEFORE_MAX, beforeOrder, firstView, goalFor } from "./firstView";
 import { companyLabel, factsLine, idealCounts, likeListAction, likeStep, suggestIcp } from "./setupModel";
 import { realTitle, seatsAt } from "./suggest";
@@ -275,7 +276,7 @@ export interface AuditInput {
   /** The member's own country (their browser's), or the quick path's answer. "" is Anywhere. */
   country?: string | null;
   /** A draft from the member's own AI app (lib/setupDraft.ts): its ideal client leads, said as "From your chats". */
-  drafted?: Pick<SetupDraft, "icp" | "clientCount" | "looking"> | null;
+  drafted?: (Pick<SetupDraft, "icp" | "clientCount" | "looking"> & { before?: string[] }) | null;
   /** The title the member gave (Answer the questions myself, Ask Claude or ChatGPT): the one saved. */
   title?: string | null;
   /**
@@ -290,7 +291,10 @@ export interface AuditInput {
 export interface AuditPicks {
   sel?: Record<string, boolean>;
   chipsOff?: string[];
+  /** Who comes before, as the member picked it ([] is Not sure). Null or left out: they haven't said here. */
   before?: string[] | null;
+  /** The drafted preferences they took off: "clientCount", "looking". */
+  prefsOff?: string[];
 }
 
 export interface Proposal {
@@ -300,7 +304,11 @@ export interface Proposal {
   title: string;
   clients: ClientPick[];
   chips: IcpChip[];
-  before: { picks: string[]; why: string };
+  /**
+   * `picks`: the member's own answer. `answered`: they gave one (no picks: Not sure), so it is saved. `suggested`: what Merlin
+   * would guess, for the page to offer and the first view to start from. `why`: where the picks, or the guess, come from.
+   */
+  before: { picks: string[]; answered: boolean; suggested: string[]; why: string };
   /** The link's name is the member's own (null: no link). False: the seats found by name start unticked. */
   linkOk: boolean | null;
   /** Nothing is on file for them and their file named no role: the three questions. */
@@ -325,6 +333,9 @@ function infoOfSeat(infos: CoInfo[], seatId: string): { i: CoInfo; e: Engagement
   for (const i of infos) for (const e of i.engs) if (e.id === seatId) return { i, e };
   return null;
 }
+
+/** The parts of an ideal client every form of the questions asks for (AskApp.tsx IdealForm). */
+const ASKED: readonly IcpKey[] = ["industries", "employees", "countries"];
 
 /** The clients Merlin proposes, before the member changes anything. */
 function clientsOf(infos: CoInfo[], me: Me, a: AuditInput, fn: string | null, linkOk: boolean | null): ClientPick[] {
@@ -473,13 +484,18 @@ export function auditProposal(infos: CoInfo[], me: Me, a: AuditInput = {}, p: Au
     const rec = c.companyId ? byId.get(c.companyId)?.c ?? named.get(c.companyId) ?? null : null;
     if (rec) facts.push({ companyId: rec.id, name: c.company, current: c.current, start: c.start, end: c.end, facts: coFitFacts(rec) });
   }
-  const learned = learnIcp(facts);
+  // What they already chose (Settings, after a Not now) stays theirs: shown as chosen, and nothing is guessed on top of it.
+  const chose = statedIcp(me);
+  const own = !icpEmpty(chose) ? chose : null;
+  const learned = own ? {} : learnIcp(facts);
   const chips: IcpChip[] = [];
-  // What the member's own AI app drafted comes first: they check it here like any other value.
-  for (const k of ICP_KEYS) for (const v of a.drafted?.icp?.[k] ?? []) if (!chips.some((c) => c.k === k && c.v.toLowerCase() === v.toLowerCase())) chips.push({ k, v, from: [], why: a.draftWhy ?? DRAFT_WHY });
+  // Answering the questions again replaces those answers. A part the questions don't ask about stays.
+  for (const k of ICP_KEYS) if (!a.stated || (!ASKED.includes(k) && !a.drafted?.icp?.[k]?.length)) for (const v of own?.[k] ?? []) chips.push({ k, v, from: [], why: "You chose" });
+  // What the member's own AI app drafted comes next: they check it here like any other value.
+  for (const k of ICP_KEYS) if (a.stated || !own?.[k]?.length) for (const v of a.drafted?.icp?.[k] ?? []) if (!chips.some((c) => c.k === k && c.v.toLowerCase() === v.toLowerCase())) chips.push({ k, v, from: [], why: a.draftWhy ?? DRAFT_WHY });
   for (const k of ICP_KEYS) for (const v of (learned[k] ?? []).slice(0, k === "industries" || k === "sellsTo" || k === "countries" ? 4 : 3)) if (!chips.some((c) => c.k === k && c.v.toLowerCase() === v.v.toLowerCase())) chips.push({ k, v: v.v, from: v.from, why: fromWords(v.from) });
   // Defaults where the clients say nothing: the country, and the industries and sizes that most often hire the function.
-  const has = (k: IcpKey) => a.stated || chips.some((c) => c.k === k);
+  const has = (k: IcpKey) => a.stated || !!own || chips.some((c) => c.k === k);
   if (!has("countries") && a.country) chips.push({ k: "countries", v: a.country, from: [], why: "Your country" });
   if (!has("industries") && fn) {
     const s = suggestIcp(infos, me, fn, { industries: [], employees: [], revenue: [], countries: [] });
@@ -495,15 +511,29 @@ export function auditProposal(infos: CoInfo[], me: Me, a: AuditInput = {}, p: Au
   const ord = beforeOrder(infos, fn);
   const mineBefore = beforeAtClients(infos, on, fn);
   const auto = [...new Set([...mineBefore.fns, ...ord.suggested])].filter((f) => f !== fn).slice(0, BEFORE_MAX);
+  // The member's own answer, less the function they sell now (their only pick was that one: not answered). Never Merlin's guess.
+  const said = p.before ?? me.before ?? (a.drafted?.before?.length ? a.drafted.before : null);
+  const picks = (said ?? []).filter((f) => f !== fn);
+  const answered = !!said && (picks.length > 0 || !said.length);
   const before = {
-    picks: p.before ?? (fn ? auto : []),
-    why: p.before ? "You chose" : mineBefore.fns.length ? `${fromWords(mineBefore.from)}: hired there before you` : ord.fromData.length ? "From the hires on file" : fn ? `The usual order for fractional ${namedFn(fn) ?? "leaders"}` : "",
+    picks,
+    answered,
+    suggested: fn ? auto : [],
+    why: answered ? (p.before || me.before ? "You chose" : DRAFT_WHY) : mineBefore.fns.length ? `${fromWords(mineBefore.from)}: hired there before you` : ord.fromData.length ? "From the hires on file" : fn ? `The usual order for fractional ${namedFn(fn) ?? "leaders"}` : "",
   };
   const prefs: Proposal["prefs"] = {};
-  if (a.drafted?.clientCount) prefs.clientCount = a.drafted.clientCount;
-  if (typeof a.drafted?.looking === "boolean") prefs.looking = a.drafted.looking;
+  // What the member already answered themselves is never replaced by a draft.
+  const prefOff = new Set(p.prefsOff ?? []);
+  if (a.drafted?.clientCount && !me.clientCount && !prefOff.has("clientCount")) prefs.clientCount = a.drafted.clientCount;
+  if (typeof a.drafted?.looking === "boolean" && typeof me.looking !== "boolean" && !prefOff.has("looking")) prefs.looking = a.drafted.looking;
   return { fn, fnFrom, title, clients, chips: kept, before, linkOk, empty: !clients.length, prefs };
 }
+
+/** A drafted preference as the review shows it: "3 clients now", "Looking for a new client". */
+export const prefWords = (p: Proposal["prefs"]): { k: "clientCount" | "looking"; t: string }[] => [
+  ...(p.clientCount ? [{ k: "clientCount" as const, t: p.clientCount === "0" ? "No clients now" : `${p.clientCount} ${p.clientCount === "1" ? "client" : "clients"} now` }] : []),
+  ...(typeof p.looking === "boolean" ? [{ k: "looking" as const, t: p.looking ? "Looking for a new client" : "Not looking for a new client" }] : []),
+];
 
 /** The ideal client the chips spell: what fit and the first view read. Null when there are none. */
 export function icpOfChips(chips: IcpChip[]): Icp | null {
@@ -561,7 +591,7 @@ export const icpParts = (icp: Icp | null) => (icp ? [icp.industries, icp.employe
 /** What the member gets when they confirm: the counts on the review. All from the table on the page. */
 export function auditPreview(infos: CoInfo[], me: Me, pr: Proposal, p: AuditPicks = {}): AuditPreview {
   const icp = icpOfChips(pr.chips);
-  const suggested = beforeOrder(infos, pr.fn).suggested;
+  const { suggested } = pr.before;
   const c = idealCounts(infos, me, { fn: pr.fn, icp, before: pr.before.picks, suggested });
   const fv = infos.length ? firstView(infos, me, { fn: pr.fn, icp, before: pr.before.picks, suggested }) : null;
   const seeds = [...new Set(pr.clients.filter((x) => clientOn(x, p) && x.companyId).map((x) => x.companyId!))];
@@ -616,7 +646,7 @@ export function confirmPlan(infos: CoInfo[], me: Me, pr: Proposal, p: AuditPicks
     }
   }
   const icp = icpOfChips(pr.chips);
-  const suggested = beforeOrder(infos, pr.fn).suggested;
+  const { suggested } = pr.before;
   const seeds = [...new Set(pr.clients.filter((x) => clientOn(x, p) && x.companyId).map((x) => x.companyId!))];
   const like = likeStep(infos, me, seeds, [], icp);
   const fv = infos.length && pr.fn ? firstView(infos, me, { fn: pr.fn, icp, before: pr.before.picks, suggested }) : null;
@@ -630,7 +660,8 @@ export function confirmPlan(infos: CoInfo[], me: Me, pr: Proposal, p: AuditPicks
       // The title set-up showed them ("Fractional Sales" when none was on file) is the one saved, so Your profile opens with it.
       ...(shownTitle(pr) && !realTitle(me.title) ? { title: shownTitle(pr) } : pr.title && pr.title !== realTitle(me.title) ? { title: pr.title } : {}),
       icp,
-      ...(pr.fn ? { before: pr.before.picks.slice(0, BEFORE_MAX) } : {}),
+      // Their own answer only. Not answered: nothing is sent, so Merlin never holds a guess as theirs.
+      ...(pr.fn && pr.before.answered ? { before: pr.before.picks.slice(0, BEFORE_MAX) } : {}),
       ...(firstViewId ? { firstView: firstViewId } : {}),
       ...pr.prefs,
     }),

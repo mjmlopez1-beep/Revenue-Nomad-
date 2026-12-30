@@ -49,12 +49,12 @@ import { ICP_SKIPPED } from "@/app/post/getStarted";
 import { NAME_HIDDEN, TRIAL_RULE, REFERRAL_BONUS, trialWords } from "@/lib/tableFields";
 import { FOUNDING_TRIAL_DAYS, TRIAL_DAYS } from "@/lib/billing/rules";
 import { invitedParts } from "@/lib/notify/inviteWords";
-import { BEFORE_FULL_SAY, BEFORE_MAX, beforeOrder, tapBefore } from "./firstView";
+import { BEFORE_FULL_SAY, BEFORE_MAX, andList, beforeOrder, tapBefore } from "./firstView";
 import { localCountry, type OnboardingProps } from "./types";
 import { SetupBar } from "@/app/post/ui3/PathBar";
 import { PATH_OF } from "@/app/post/journey";
 import { KEPT_KEY } from "./kept";
-import { AskPaste, CheckFoot, ChooseBuild, EMPTY_IDEAL, IdealForm, type IdealValue } from "./AskApp";
+import { AskPaste, CheckFoot, ChooseBuild, IdealForm, idealFrom, type IdealValue } from "./AskApp";
 import { pastedProfile, type PasteField } from "@/lib/icpPaste";
 import { targetFits } from "@/lib/marketFunnel";
 import { coFitFacts } from "@/app/post/model";
@@ -69,7 +69,7 @@ import { DRIVE_UI } from "@/lib/gdrive/words";
 import { CoTile } from "../post/ui3/work/CoTile";
 import { RN_FOUND_LINE, RnSheet, rnFound, useRnLink } from "@/app/post/rnlink/RnLink";
 import {
-  NAME_RULE, QUICK_CLIENTS, signsWords, startDraft, startFromDraft, auditPreview, previewLines, icpParts, icpOfChips, auditProposal, chipKey, cleanRoles, clientOn, coKey, confirmPlan, linkName, looksLikeSite, shownTitle, whenWords, claimedFn,
+  NAME_RULE, QUICK_CLIENTS, signsWords, startDraft, startFromDraft, auditPreview, previewLines, icpParts, icpOfChips, auditProposal, chipKey, cleanRoles, clientOn, coKey, confirmPlan, linkName, looksLikeSite, shownTitle, whenWords, claimedFn, prefWords, DRAFT_WHY,
   type AuditPicks, type ClientPick, type RoleRow,
   type AuditInput,
 } from "./audit";
@@ -273,7 +273,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
   /** What the member's own AI app drafted (set_up_my_merlin): its ideal client and preferences, shown on the review. */
   const [drafted, setDrafted] = useState<AuditInput["drafted"]>(init?.drafted ?? null);
   /** Answer the questions myself (A1b) and the pasted answer's check (C3): every field, nothing saved until Looks right. */
-  const [ideal, setIdeal] = useState<IdealValue>(init?.ideal ?? (seatFn ? { ...EMPTY_IDEAL, fn: seatFn } : EMPTY_IDEAL));
+  const [ideal, setIdeal] = useState<IdealValue>(init?.ideal ?? idealFrom(me, seatFn));
   const [found, setFound] = useState<PasteField[] | null>(init?.found ?? null);
   const [paste, setPaste] = useState(init?.paste ?? "");
   const [title, setTitle] = useState<string | null>(init?.title ?? null);
@@ -501,9 +501,9 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
   const applyDraft = async (d: SetupDraft) => {
     setErr(null);
     setBusy("Opening your draft");
-    if (d.fn) setFn(d.fn);
-    setDrafted({ icp: d.icp, clientCount: d.clientCount, looking: d.looking });
-    if (d.before.length) setPicks((p) => ({ ...p, before: d.before }));
+    // A function they picked here, or already have on their profile, stays theirs. The draft fills what they left open.
+    if (d.fn && !me.function) setFn((f) => f ?? d.fn);
+    setDrafted({ icp: d.icp, clientCount: d.clientCount, looking: d.looking, before: d.before });
     const cs: CompanyRec[] = [];
     const rs: RoleRow[] = [];
     for (const v of d.clients) {
@@ -891,7 +891,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
             onBack={() => setPhase("ai")}
             onFill={(p) => {
               const { found: f, ...v } = p;
-              setIdeal({ ...v, countries: v.countries.length || f.includes("countries") ? v.countries : here ? [here] : [] });
+              setIdeal({ ...v, before: f.includes("before") ? v.before : null });
               setFound(f);
               setPhase("check");
             }}
@@ -1164,7 +1164,6 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                         onClick={() => {
                           setFn(f);
                           setFnOpen(false);
-                          setPicks((p) => ({ ...p, before: null }));
                         }}
                       >
                         {f}
@@ -1173,6 +1172,22 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                   </div>
                   </>
                 )}
+                {/* What their Claude or ChatGPT said about their clients is saved with the rest, so it is checked here too. */}
+                {prefWords(pr.prefs).length ? (
+                  <span className="m-chips" data-drafted-prefs>
+                    {prefWords(pr.prefs).map((x) => (
+                      <span key={x.k} className="as-chip">
+                        <span className="as-chip-t">
+                          <strong>{x.t}</strong>
+                          <span>{DRAFT_WHY}</span>
+                        </span>
+                        <button type="button" aria-label={`Take off: ${x.t}`} onClick={() => setPicks((p) => ({ ...p, prefsOff: [...(p.prefsOff ?? []), x.k] }))}>
+                          <Ic n="x" />
+                        </button>
+                      </span>
+                    ))}
+                  </span>
+                ) : null}
                 {!pr.fn ? <p className="as-warn">Pick the function you sell. Merlin could not read it from what is on file.</p> : null}
               </section>
 
@@ -1298,16 +1313,16 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                 ) : null}
               </section>
 
-              {pr.fn && (!gd || icpOpen) ? (
+              {pr.fn && (!gd || icpOpen || pr.before.answered) ? (
                 <section className="as-sec" aria-label="Who is usually hired before you">
                   <div className="as-sec-h">
                     <h2 className="as-h2">Usually hired before you</h2>
                     <span className="m-small">
-                      {pr.before.why}. Pick up to {BEFORE_MAX}.
+                      {pr.before.answered || !pr.before.suggested.length ? pr.before.why || "Not answered" : `Merlin suggests ${andList(pr.before.suggested)}`}. Pick up to {BEFORE_MAX}.
                     </span>
                   </div>
                   <div className="m-chips">
-                    {[...new Set([...pr.before.picks, ...order.order])].map((f) => {
+                    {[...new Set([...pr.before.picks, ...pr.before.suggested, ...order.order])].map((f) => {
                       const on = pr.before.picks.includes(f);
                       return (
                         <button
@@ -1325,6 +1340,9 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                         </button>
                       );
                     })}
+                    <button type="button" aria-pressed={pr.before.answered && !pr.before.picks.length} className={`as-pick${pr.before.answered && !pr.before.picks.length ? " on" : ""}`} onClick={() => (setBeforeFull(false), setPicks((p) => ({ ...p, before: [] })))}>
+                      Not sure
+                    </button>
                   </div>
                   {beforeFull ? (
                     <p className="m-small as-full" role="status">
