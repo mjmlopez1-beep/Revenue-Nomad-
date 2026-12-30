@@ -22,11 +22,13 @@
  * one an action the app already has (foundSeats, claimSeat, add, notMine, savedView, profile), so
  * the claim rules stay the server's: a seat with someone else's unverified name waits for a check.
  *
- * A profile link is read on the device only, for the name in it: it is never opened, sent or kept.
+ * A profile link is read on the device only, for the name in it. Set-up also opens a Revenue Nomad one, once, while RN_PROFILE_LINK
+ * is on (lib/rnlink/pasted.ts), and what its page shows comes in here as roles.
  */
 import { hiringLine, leaderWords } from "@/lib/countRules";
 import type { SetupDraft } from "@/lib/setupDraft";
 import type { CompanyRec, EngagementRec, Icp, IcpDropped, IcpKey, Me, OnboardDraft, SavedViewCriteria } from "@/lib/tableTypes";
+import { monthsOverlap } from "@/lib/rnlink/model";
 import { FUNCTIONS, functionOf } from "@/lib/tableFields";
 import { ICP_KEYS, ICP_WORDS, learnIcp, sourceWords, valueBy, type ClientFacts } from "@/lib/idealClient";
 import { coFitFacts, icpEmpty, isLeaderHire, mySeats, namedFn, shown, statedIcp, type CoInfo } from "@/app/post/model";
@@ -49,6 +51,14 @@ export interface RoleRow {
   end?: string;
   /** From a file in the member's Google Drive: it goes to their Money, and to no seat and no company other members see. */
   own?: true;
+  /** From the Revenue Nomad profile page they pasted (lib/rnlink/pasted.ts). It has the dates, and never says which work was fractional. */
+  page?: true;
+  /** From that page: the work is over, whether or not the page says when. */
+  past?: true;
+  /** From that page: the function, when the title names none. */
+  fn?: string;
+  /** From that page, for a test member the owner made: a company not on file, shown and never saved. */
+  only?: true;
 }
 
 const FRACTIONAL = /\bfractional\b|\bpart[\s-]time\b|\bf(cmo|cro|cfo|coo|cto|cpo)\b|\binterim\b|\badvis[eo]r\b|\badvisory\b|\bconsult(ant|ing)\b|\bfreelance\b|\bcontract(or)?\b/i;
@@ -65,6 +75,10 @@ export const coKey = (name: string) =>
     .replace(/&/g, " and ")
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
+
+/** What the page behind a pasted link answered, as roles for the review. */
+export const pageRoles = (clients: readonly { company: string; title: string; fn: string | null; start: string | null; end: string | null; current: boolean; companyId?: string; only?: true }[]): RoleRow[] =>
+  cleanRoles(clients.map((c) => ({ company: c.company, title: c.title, page: true, ...(c.companyId ? { companyId: c.companyId } : {}), ...(c.fn ? { fn: c.fn } : {}), ...(c.start ? { start: c.start } : {}), ...(c.end ? { end: c.end } : {}), ...(c.current ? {} : { past: true }), ...(c.only ? { only: true } : {}) })));
 
 /** A name as two spellings of it compare: lower case, letters only, in words. */
 const nameWords = (v: string) =>
@@ -88,6 +102,8 @@ export function linkName(link: string | null | undefined): string[] | null {
   try {
     slug = decodeURIComponent(slug);
   } catch {}
+  // An id names nobody.
+  if (/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(slug)) return null;
   const words = nameWords(slug.replace(/[._]/g, "-").replace(/-[a-z]*\d[a-z0-9]*$/i, ""));
   return words.length ? words : null;
 }
@@ -211,7 +227,7 @@ export function cleanRoles(raw: unknown): RoleRow[] {
     const key = `${companyId ? `id:${companyId}` : coKey(company)}|${title.toLowerCase()}|${start ?? ""}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    out.push({ company, title, ...(companyId ? { companyId } : {}), ...(website ? { website } : {}), ...(start ? { start } : {}), ...(end ? { end } : {}), ...(o.own === true ? { own: true as const } : {}) });
+    out.push({ company, title, ...(companyId ? { companyId } : {}), ...(website ? { website } : {}), ...(start ? { start } : {}), ...(end ? { end } : {}), ...(o.own === true ? { own: true as const } : {}), ...(o.page === true ? { page: true as const, ...(o.past === true || end ? { past: true as const } : {}), ...(typeof o.fn === "string" && FUNCTIONS.includes(o.fn) ? { fn: o.fn } : {}), ...(o.only === true && !companyId ? { only: true as const } : {}) } : {}) });
     if (out.length >= 40) break;
   }
   return out;
@@ -245,6 +261,10 @@ export interface ClientPick {
   mayWait: boolean;
   /** RoleRow.own: kept in Money only. */
   own?: true;
+  /** RoleRow.page: it says nothing of the kind of work. */
+  page?: true;
+  /** RoleRow.only: shown, never saved. */
+  only?: true;
   /** Ticked to start. */
   pre: boolean;
   /**
@@ -331,6 +351,13 @@ export function whenWords(c: Pick<ClientPick, "start" | "end" | "current">, mont
   return b ? `Ended ${b}` : "";
 }
 
+/** Under a client's name: the role as it was given, then when. A client typed by name alone is only that: their function is said once, under You. */
+export const clientLine = (c: Pick<ClientPick, "role" | "start" | "end" | "current" | "kind" | "own" | "facts">, month?: (iso: string) => string): string =>
+  [c.role || ((c.kind === "add" || c.kind === "claim") && !c.own ? (c.current ? "Current client" : "Past client") : ""), whenWords(c, month)].filter(Boolean).join(" · ") || c.facts;
+
+/** YYYY-MM, or null: a year alone or "Ongoing" is no month to compare. */
+const ym = (v: string | null | undefined) => (v && /^\d{4}-\d{2}$/.test(v) ? v : null);
+const nowYm = () => new Date().toISOString().slice(0, 7);
 function infoOfSeat(infos: CoInfo[], seatId: string): { i: CoInfo; e: EngagementRec } | null {
   for (const i of infos) for (const e of i.engs) if (e.id === seatId) return { i, e };
   return null;
@@ -386,18 +413,31 @@ function clientsOf(infos: CoInfo[], me: Me, a: AuditInput, fn: string | null, li
   for (const i of infos) if (!i.c.hidden && i.c.name && i.domain) byHost.set(i.domain.toLowerCase().replace(/^www\./, ""), i.c);
   const seen = new Set<string>();
   for (const r of a.roles ?? []) {
-    const k = r.companyId ? `id:${r.companyId}` : coKey(r.company);
+    const co = r.companyId ? `id:${r.companyId}` : coKey(r.company);
+    // A page can say two times apart at one client: each is its own row.
+    const k = co && r.page && seen.has(co) ? `${co}:${r.start ?? r.end ?? ""}` : co;
     if (!k || seen.has(k)) continue;
     seen.add(k);
     const c = (r.companyId ? infoById.get(r.companyId)?.c : undefined) ?? byName.get(coKey(r.company)) ?? (r.website ? byHost.get(r.website) : undefined) ?? null;
-    if (c ? atCo.has(c.id) : (!!r.companyId && atCo.has(r.companyId)) || waitingNames.has(coKey(r.company))) continue;
-    const rfn = functionOf(r.title) ?? fn;
-    const at = c ? seatsAt(c, namedFn(rfn)).claim.find((e) => !e.yours) ?? null : null;
+    const coId = c?.id ?? r.companyId;
+    if (waitingNames.has(coKey(r.company)) && (r.page || !c)) continue;
+    if (coId && atCo.has(coId)) {
+      if (!r.page) continue;
+      // Already theirs, or found under their name: the same client in the same months, as RnSheet has it. Another time there is another seat.
+      const there = out.filter((x) => (x.kind === "yours" || x.kind === "found") && x.companyId === coId);
+      if (there.some((x) => x.checking || monthsOverlap({ start: ym(x.start), end: ym(x.end) }, { start: ym(r.start), end: ym(r.end) ?? (r.past ? ym(r.start) : null) }, nowYm()))) continue;
+    }
+    const rfn = functionOf(r.title) ?? r.fn ?? fn;
+    const at = c
+      ? (seatsAt(c, namedFn(rfn)).claim.find(
+          (e) => !e.yours && !out.some((x) => x.seatId === e.id) && (!r.page || monthsOverlap({ start: ym(shown(e.cells.start)), end: ym(shown(e.cells.end)) }, { start: ym(r.start), end: ym(r.end) ?? (r.past ? ym(r.start) : null) }, nowYm())),
+        ) ?? null)
+      : null;
     const info = c ? infoById.get(c.id) ?? null : null;
     // A past client from the quick path (a name, no title) is a seat that ended: the member fills in when on Your seats.
     // A role from their file with no end is still going.
-    const current = !r.end && !!r.title;
-    const base = { company: c && !c.hidden ? c.name : r.company || (info ? companyLabel(info) : "A company on Merlin"), companyId: c?.id ?? r.companyId ?? null, website: c ? null : r.website ?? null, role: r.title, fn: rfn, start: r.start ?? null, end: r.end ?? null, current, facts: info ? factsLine(info) : "", pre: !r.title || readsAsClientWork(r.title) || !(a.roles ?? []).some((x) => readsAsClientWork(x.title)) };
+    const current = !r.end && (r.page ? !r.past : !!r.title);
+    const base = { company: c && !c.hidden ? c.name : r.company || (info ? companyLabel(info) : "A company on Merlin"), companyId: c?.id ?? r.companyId ?? null, website: c ? null : r.website ?? null, role: r.title, fn: rfn, start: r.start ?? null, end: r.end ?? null, current, facts: info ? factsLine(info) : "", ...(r.page ? { page: true as const } : {}), ...(r.only && !c ? { only: true as const } : {}), pre: !r.title || !!r.page || readsAsClientWork(r.title) || !(a.roles ?? []).some((x) => readsAsClientWork(x.title)) };
     if (r.own) {
       out.push({ ...base, key: `a:${k}`, kind: "add", seatId: null, mayWait: false, own: true, note: "" });
     } else if (at) {
@@ -407,10 +447,9 @@ function clientsOf(infos: CoInfo[], me: Me, a: AuditInput, fn: string | null, li
       // Another member holds an active seat there in the same function: the member's seat waits for them to confirm it (the server's add says so too).
       const nfn = namedFn(rfn);
       const held = !!c && !!nfn && c.engagements.some((e) => !e.yours && !e.claimable && shown(e.cells.function) === nfn && shown(e.cells.status) === "Active" && !!shown(e.cells.operator));
-      const ended = current ? "" : " Add the month it ended on Your seats.";
       out.push({
         ...base, key: `a:${k}`, kind: "add", seatId: null, mayWait: held,
-        note: held ? HELD_BY_OTHER_WORDS : c ? `This adds your past seat.${ended}` : `This adds the company and your past seat.${ended}`,
+        note: base.only ? TEST_ONLY_WORDS : held ? HELD_BY_OTHER_WORDS : [c || r.companyId ? "" : "New to Merlin.", current || r.end ? "" : `Add ${r.start ? "the end date" : "its dates"} later, on Your seats.`].filter(Boolean).join(" "),
       });
     }
   }
@@ -464,7 +503,7 @@ export function auditProposal(infos: CoInfo[], me: Me, a: AuditInput = {}, p: Au
   const linkOk = linkAgrees(a.link, me.name);
   const mine = mySeats(infos, me);
   const waits = (me.claimed ?? []).filter((x) => x.checking);
-  const titles = [...mine.map((s) => shown(s.e.cells.role) ?? ""), ...waits.map((x) => x.role ?? ""), ...(me.foundSeats ?? []).map((f) => f.role ?? ""), ...(a.roles ?? []).filter((r) => readsAsClientWork(r.title)).map((r) => r.title), realTitle(me.title)].filter(Boolean);
+  const titles = [...mine.map((s) => shown(s.e.cells.role) ?? ""), ...waits.map((x) => x.role ?? ""), ...(me.foundSeats ?? []).map((f) => f.role ?? ""), ...(a.roles ?? []).filter((r) => r.page || readsAsClientWork(r.title)).map((r) => r.title), realTitle(me.title)].filter(Boolean);
   const fnsOnFile = [...mine.map((s) => shown(s.e.cells.function)), ...waits.map((x) => x.fn), ...(me.foundSeats ?? []).map((f) => f.fn)].filter((f): f is string => !!f && FUNCTIONS.includes(f) && f !== "Other");
   const picked = a.fn && FUNCTIONS.includes(a.fn) ? a.fn : null;
   const had = me.function && FUNCTIONS.includes(me.function) ? me.function : null;
@@ -643,7 +682,7 @@ export function confirmPlan(infos: CoInfo[], me: Me, pr: Proposal, p: AuditPicks
     if (c.kind === "yours" && !on && !c.checking) seats.push({ type: "notMine", engagementId: c.seatId! });
     if (c.kind === "claim" && on) seats.push({ type: "claimSeat", engagementId: c.seatId! });
     // A client from their Google Drive is theirs alone: Money keeps it, and nothing of it goes where another member could see it.
-    if (c.kind === "add" && on && !c.own) {
+    if (c.kind === "add" && on && !c.own && !c.only) {
       const fields: Record<string, string> = { status: c.current ? "Active" : "Ended", ...(c.fn && FUNCTIONS.includes(c.fn) ? { function: c.fn } : {}), ...(c.role ? { role: c.role } : {}), operator: me.name.trim() };
       if (c.start && /^\d{4}-\d{2}$/.test(c.start)) fields.start = c.start;
       if (!c.current && c.end && /^\d{4}-\d{2}$/.test(c.end)) fields.end = c.end;
@@ -687,6 +726,9 @@ export function guessedOf(chips: readonly IcpChip[]): IcpDropped {
 export const shownTitle = (pr: { title: string; fn: string | null }): string => pr.title || (pr.fn ? `Fractional ${namedFn(pr.fn) ?? pr.fn}` : "");
 
 /* ---------- the three questions, when nothing is on file ---------- */
+
+/** Under a company a test account is shown from the page it pasted, and Merlin does not have. */
+export const TEST_ONLY_WORDS = "A test account doesn't add new companies.";
 
 /** A client where another member holds an active seat in the same function (lib/table.ts HELD_BY_OTHER says the same). */
 export const HELD_BY_OTHER_WORDS = "Someone else holds this seat. Merlin will ask them to confirm.";

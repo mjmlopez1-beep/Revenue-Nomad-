@@ -18,7 +18,7 @@ import { addTargets, usePipeline } from "../../pipelineStore";
 import { useApp } from "../../shell/pages";
 import { ZeroCredits } from "../../ui";
 import { PageShell } from "../frames";
-import { DayLogo } from "../HomeLoop";
+import { CoTile } from "../work/CoTile";
 import { NextStepSheet } from "../NextStep";
 import { Arrow, initials, Scene, Shut, Tick } from "./art";
 import "./firstHome.css";
@@ -167,7 +167,7 @@ function Side({ p, cl, d, read, onNote }: { p: FirstdayPick; cl: string; d: Firs
     <li className={`fh-c ${cl}`} data-first-side={p.id}>
       <div className="fh-ct">
         {p.name ? (
-          <DayLogo co={{ id: p.id, name: p.name, locked: false }} s={48} />
+          <CoTile id={p.id} name={p.name} s={48} />
         ) : (
           <span className="fh-shut" aria-hidden="true">
             <Shut s={24} />
@@ -249,7 +249,7 @@ function Hero({ l, d, read, onNoteUsed, onOpenNote }: { l: FirstdayLead; d: Firs
         <Scene at="night" />
       </div>
       <div className="fh-hh">
-        <span className="fh-lg">{l.name ? <DayLogo co={{ id: l.id, name: l.name, locked: false }} s={76} /> : <span className="fh-shut big"><Shut s={36} /></span>}</span>
+        <span className="fh-lg">{l.name ? <CoTile id={l.id} name={l.name} s={76} /> : <span className="fh-shut big"><Shut s={36} /></span>}</span>
         <div>
           <span className="fh-pill">{here ? "In your pipeline" : l.name ? "Worked out for you" : "Your best fit"}</span>
           <h2 id="fh-lead" tabIndex={-1} ref={done}>

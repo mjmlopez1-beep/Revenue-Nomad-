@@ -133,3 +133,10 @@
   .un-lost { flex-direction: column; }
   .un-logo .co-tile { --s: 76px !important; }
 }
+/* The company's mark, whether or not the app's own styles are here yet: a member can come straight back to this step. */
+.un .co-tile { position: relative; display: block; width: var(--s); height: var(--s); flex: none; overflow: hidden; background: var(--mt-bg); color: #fff; }
+.un .co-tile:has(> img[data-loaded]) { background: #fff; }
+.un .co-tile > .logo, .un .co-tile > img { width: 100%; height: 100%; border-radius: inherit; object-fit: contain; }
+.un .co-tile > span.logo, .un .co-tile[data-initials]:has(> img.logo:not([data-loaded]))::before { display: grid; place-items: center; font: 800 16px/1 var(--m-f-text); }
+.un .co-tile[data-initials]:has(> img.logo:not([data-loaded]))::before { content: attr(data-initials); position: absolute; inset: 0; }
+.un .un-logo .co-tile > span.logo, .un .un-logo .co-tile[data-initials]::before { font-size: 40px !important; }

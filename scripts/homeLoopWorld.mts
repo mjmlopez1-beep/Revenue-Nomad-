@@ -11,7 +11,7 @@
  *   TRIAL  on the trial: every company named, still locked, 40 opens a day
  *   DAY1   on Pro, set-up just done and nothing else: no Slack, no network, no invite, no company opened
  *   AWAY   the same deals as LONG, last here 30 days ago
- *   CALM   on Pro, an ideal client nothing here fits, no deals: nothing to do
+ *   CALM   on Pro, an ideal client nothing here fits, no deals, and every company put away this week: nothing to do
  */
 import { writeFileSync } from "node:fs";
 import path from "node:path";
@@ -164,6 +164,7 @@ export function writeWorld(dir: string, t0 = Date.now()): void {
         },
         events: [], payments: [], ended: [],
       },
+      moves: { [ID.CALM]: { done: {}, snoozed: Object.fromEntries([...PICKABLE.map((x) => x[0]), ...DEALS.map((x) => x[0])].map((id) => [id, iso(t0 + 6 * DAY)])), months: {} } },
       radar: { lastRunAt: iso(t0 - 3_600_000), lastRunDay: day(t0), members: { [ID.AWAY]: { sent: {}, days: { [day(t0 - 5 * DAY)]: [{ k: "t:a1", c: "c_lpnorthwind", kind: "role", l: "Open role: Head of Sales", b: "High", w: "" }], [day(t0 - 40 * DAY)]: [{ k: "t:a2", c: "c_lpmapleton", kind: "role", l: "Open role: Director of Sales", b: "High", w: "" }] } } }, stats: { runs: 1, sent: 0, emails: 0, slack: 0, instant: 0 } },
       scan: { roles: Object.fromEntries(PICKABLE.map(([id, , , ago]) => [id, { engagementId: `e_${id.slice(2)}`, companyId: id, firstSeen: iso(t0 - ago * DAY), lastSeen: iso(t0 - DAY / 4), closedAt: null, url: `https://jobs.example/${id}`, source: "board", postedAt: iso(t0 - ago * DAY) }])) },
     }),

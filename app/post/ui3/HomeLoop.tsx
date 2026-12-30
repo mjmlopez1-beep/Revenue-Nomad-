@@ -15,7 +15,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { usePlace } from "../../ui/place";
 import dynamic from "next/dynamic";
 import onDemand from "../onDemand";
-import { FOLLOW_SHOWN, JOINS_SHOWN, LOGOS_SHOWN, NOTHING_TODAY, NO_WARM, CONN_WARM, HELD_WARM, PHONE_FOLLOW, PHONE_LOGOS, PHONE_SHOWN, TARGETS_SHOWN, awayWords, dayHead, emptyDay, emptyWords, firstTarget, moreLine, morePicks, nextWords, picksHead, openPicks, followHead, hasPipeline, joinsHead, landsNext, landsWords, networkHead, pipelineHead, podTitle, signalsButton, stageMoney, targetMoves, targetsHead, unvalued, unvaluedLine, wonWords, type DayCo, type DayFollow, type DayNetwork, type DayPick, type DayTarget, type DayWay, type HomeDay } from "@/lib/dayTypes";
+import { FOLLOW_SHOWN, JOINS_SHOWN, LOGOS_SHOWN, NOTHING_TODAY, NO_WARM, CONN_WARM, HELD_WARM, PHONE_FOLLOW, PHONE_LOGOS, PHONE_PICKS, PHONE_SHOWN, TARGETS_SHOWN, awayWords, dayHead, emptyDay, emptyWords, firstTarget, moreLine, morePicks, nextWords, picksHead, openPicks, followHead, hasPipeline, joinsHead, landsNext, landsWords, networkHead, pipelineHead, podTitle, signalsButton, stageMoney, targetMoves, targetsHead, unvalued, unvaluedLine, wonWords, type DayCo, type DayFollow, type DayNetwork, type DayPick, type DayTarget, type DayWay, type HomeDay } from "@/lib/dayTypes";
 import { underPlan, withoutLead, type ReplyPlan } from "@/lib/firstReply";
 import { STAGE_WORDS, type PipelineView } from "@/lib/pipeline";
 import { picTitle } from "@/lib/paths/ties";
@@ -48,6 +48,7 @@ import { useMarket } from "./marketData";
 import { setCrystalView } from "./crystalView";
 import { setDealFocus, setPipelineFilter } from "./dealFocus";
 import { useOncePerSession } from "./HomeMoves";
+import { UnlockCoButton } from "./UnlockCoButton";
 import { loadDay, sawDay, tapDay, useDay, useHeldPlan } from "./homeDayStore";
 import { FirstReply } from "./FirstReply";
 import { PlanSaid } from "./planSaid";
@@ -280,6 +281,9 @@ function Picks({ day, n }: { day: HomeDay; n: number }) {
   };
   const more = useOncePerSession("moves", day.more > 0);
   const words = picksHead(day.picks);
+  const small = useMedia(PHONE);
+  const [all, setAll] = usePlace<boolean>("home.picks", false);
+  const rest = small && !all ? day.picks.length - PHONE_PICKS : 0;
   return (
     <section className="dl-cb" aria-labelledby="dl-picks" data-day-picks={day.picks.length}>
       <div className="dl-line">
@@ -293,10 +297,16 @@ function Picks({ day, n }: { day: HomeDay; n: number }) {
         ) : null}
       </div>
       <ul className="dl-rows">
-        {day.picks.map((p) => (
+        {(rest > 0 ? day.picks.slice(0, PHONE_PICKS) : day.picks).map((p) => (
           <PickRow key={p.co.id} p={p} />
         ))}
       </ul>
+      {rest > 0 ? (
+        <button type="button" className="m-btn m-btn-ghost dl-all" data-picks-all onClick={() => setAll(true)}>
+          See {rest} more
+          <Ic n="down" />
+        </button>
+      ) : null}
       {more ? (
         <div className="dl-more" data-more-moves>
           <span>{moreLine(day)}</span>
@@ -370,10 +380,10 @@ function PickRow({ p }: { p: DayPick }) {
       </CoLink>
       <div className="dl-pick-t">
         <h3 className="dl-h3">{p.head}</h3>
-        {p.facts ? <span className="dl-mut">{p.facts}</span> : null}
+        {p.facts && !(low && p.co.name && p.warm) ? <span className="dl-mut">{p.facts}</span> : null}
         {low ? (
           // One small line: the way in, else that the company fits, else how old the news is. A company with no name has its facts there already.
-          p.facts || !line ? null : <span className="dl-mut">{line}</span>
+          (p.facts && !(p.co.name && p.warm)) || !line ? null : <span className="dl-mut">{line}</span>
         ) : p.fill ? (
           // Nothing new there this week: what is on file, and only what speaks for it.
           <>
@@ -426,9 +436,7 @@ function PickRow({ p }: { p: DayPick }) {
                 {CAPPED_SHORT}
               </button>
             ) : (
-              <button type="button" className="m-btn m-btn-primary" onClick={() => c.openCompany(id)}>
-                See the company
-              </button>
+              <UnlockCoButton i={{ c: { id, empty: p.empty } }} className="m-btn m-btn-secondary" named />
             )}
             <button type="button" className="dl-link" data-pick-notnow disabled={busy} aria-label={`Not now: ${name}`} onClick={() => void notNow()}>
               Not now
