@@ -37,6 +37,18 @@ const pc = W as Record<string, any>; // eslint-disable-line @typescript-eslint/n
 const path2 = pc.dayWords ?? pc.whenDay;
 if (path2) check("Warm paths", /yesterday|Dec 29|Tuesday/.test(of(path2, AT, NOW)), of(path2, AT, NOW));
 
+// A signed paper and its page say the same day: the one printed on the sealed PDF (UTC). What is not on a paper stays on the member's day.
+const { fieldText } = await import("../lib/documents/pdf.ts");
+const paper = (fieldText as any)({ kind: "date" }, { signed: { at: AT, name: "Vera Tran" } }); // eslint-disable-line @typescript-eslint/no-explicit-any
+const CD = (await import("../app/post/contracts/days.ts").catch(() => ({}))) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+check("a signed contract's page says the day its PDF says", paper === "Dec 30, 2026" && of(CD.paperShort, AT) === "Dec 30" && of(CD.paperWhen, AT) === "Dec 30, 4:00 AM UTC", [paper, of(CD.paperShort, AT), of(CD.paperWhen, AT)]);
+check("...a draft, a link sent and its end stay on the member's day", of(CD.dayShort, AT) === "Dec 29" && of(CD.when, AT) === "Dec 29, 8:00 PM", [of(CD.dayShort, AT), of(CD.when, AT)]);
+const row = (status: string) => of(CD.rowDay, { status, at: AT });
+check("...so in the list: signed as on the paper, the rest as the member lived it", row("completed") === "Dec 30" && row("awaiting") === "Dec 29" && row("draft") === "Dec 29", [row("completed"), row("awaiting"), row("draft")]);
+const M2 = await import("../app/post/proposalsPage/model.ts");
+const said = (st: string) => JSON.stringify(of((M2 as any).rowOf, { id: "p1", title: "Growth plan", company: { name: "Birchwell Software" }, companyName: "Birchwell Software", status: st, updatedAt: AT, linkDays: 30, fields: {}, blocks: [], signer: { name: "Vera Tran", email: "v@example.com" }, send: { sentAt: AT, viewedAt: AT, views: 1, signedAt: AT, memberSignedAt: st === "signed" ? AT : null, expiresAt: null, signer: { name: "Vera Tran" } } }, null, NOW)); // eslint-disable-line @typescript-eslint/no-explicit-any
+check("...a signed proposal too", /Dec 30/.test(said("signed")) && /signed Dec 30/.test(said("client_signed")), [said("signed"), said("client_signed")]);
+
 /** A moment cut to its UTC day right where it is said. A new one belongs through dayAt (lib/localDay.ts). */
 const CUT = /\b(?:shortDay|longDay|dateWords|niceDay|prettyDay)\((?:[^()]|\([^()]*\))*\b\w*(?:[aA]t|since|when)\)?\.slice\(0, ?10\)/;
 const found: string[] = [];

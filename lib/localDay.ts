@@ -53,6 +53,9 @@ export function dayAt(at: string, tz: string = memberTimeZone()): string {
   return Number.isFinite(ms) ? localDay(ms, tz) : at.slice(0, 10);
 }
 
+/** The zone a signed paper prints its days and times in. A page that says a signed or sealed day says it as the paper does (owner's side, Dec 30, 2026): dayAt(at, PAPER_ZONE). */
+export const PAPER_ZONE = "UTC";
+
 /** The hour (0 to 23) at `nowMs` in `tz` (default: the member's own). An unknown zone reads as UTC. */
 export function localHour(nowMs: number = Date.now(), tz: string = memberTimeZone()): number {
   try {

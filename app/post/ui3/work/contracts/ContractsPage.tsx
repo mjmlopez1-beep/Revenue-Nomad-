@@ -26,7 +26,8 @@ import { useToast } from "../../../../ui/shared";
 import { takeOpenedWith, useApp } from "../../../shell/pages";
 import { dapi } from "../../../DocBuilder";
 import { SendFlow, type FlowInit } from "../../../contracts/SendFlow";
-import { DocDetail, c2api, dayShort } from "../../../contracts/DocDetail";
+import { dayShort, paperShort, rowDay } from "../../../contracts/days";
+import { DocDetail, c2api } from "../../../contracts/DocDetail";
 import type { SendResult } from "../../../contracts/SendSheet";
 import { onOpenContract, takeContract } from "../../../contracts/open";
 import { openPlans } from "../../../Billing";
@@ -52,7 +53,7 @@ const ACTION_SAY = { continue: "Continue", remind: "Remind", sign: "Sign now", d
 const TONE: Record<SignRow["status"], Tone> = { you: "hot", awaiting: "co", draft: "gold", completed: "forest", declined: "", expired: "", canceled: "" };
 /** The When column, in words. */
 const whenOf = (r: SignRow) =>
-  r.status === "draft" ? `Edited ${dayShort(r.at)}` : r.status === "completed" ? `Completed ${dayShort(r.at)}` : r.status === "you" ? `Signed ${dayShort(r.at)}, your turn` : r.status === "expired" ? `The link ended` : r.status === "awaiting" ? `Sent ${dayShort(r.sentAt ?? r.at)}` : dayShort(r.at);
+  r.status === "draft" ? `Edited ${dayShort(r.at)}` : r.status === "completed" ? `Completed ${rowDay(r)}` : r.status === "you" ? r.signedAt ? `Signed ${paperShort(r.signedAt)}, your turn` : `Sent ${dayShort(r.sentAt ?? r.at)}, your turn` : r.status === "expired" ? `The link ended` : r.status === "awaiting" ? `Sent ${dayShort(r.sentAt ?? r.at)}` : dayShort(r.at);
 
 type Screen = { k: "list" } | { k: "flow"; init: FlowInit } | { k: "detail"; id: string } | { k: "sent"; r: SendResult & { docId: string | null; kind: "contract" | "proposal" } };
 

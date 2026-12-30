@@ -47,6 +47,8 @@ export interface SignRow {
   /** The date the row shows: completed, else sent, else last changed. */
   at: string;
   sentAt: string | null;
+  /** The other side signed and it waits for the member: when they did. */
+  signedAt?: string | null;
   /** Download of the signed PDF, once complete. */
   download: string | null;
   /** Where a proposal opens (Proposals), or null for a contract (its detail here). */
@@ -83,7 +85,7 @@ function docRow(d: StoredDocument, nowMs: number): SignRow {
   if (st === "expired") return { ...base, status: "expired", words: "Expired", action: "again", at: d.expiresAt ?? d.updatedAt };
   if (st === "draft") return { ...base, status: "draft", words: "Draft", action: "continue", at: d.updatedAt };
   const turn = turnOf(d);
-  if (turn.some((x) => x.sender)) return { ...base, status: "you", words: "Awaiting you", action: "sign", at: d.sentAt ?? d.updatedAt };
+  if (turn.some((x) => x.sender)) return { ...base, status: "you", words: "Awaiting you", action: "sign", at: d.sentAt ?? d.updatedAt, signedAt: others.flatMap((x) => x.signed?.at ?? []).sort().at(-1) ?? null };
   return { ...base, status: "awaiting", words: `Awaiting ${names(turn.map((x) => first(x.name)))}`, action: "remind", at: d.sentAt ?? d.updatedAt };
 }
 
@@ -98,7 +100,7 @@ function proposalRow(p: StoredProposal, nowMs: number, origin?: string): SignRow
     case "signed":
       return { ...base, status: "completed", words: "Completed", action: "download", at: x.member?.at ?? x.signed?.at ?? x.sentAt, download: rec.send?.sealed?.pdf ?? rec.send?.copyUrl ?? null };
     case "client_signed":
-      return { ...base, status: "you", words: "Awaiting you", action: "sign", at: x.signed?.at ?? x.sentAt };
+      return { ...base, status: "you", words: "Awaiting you", action: "sign", at: x.signed?.at ?? x.sentAt, signedAt: x.signed?.at ?? null };
     case "declined":
       return { ...base, status: "declined", words: "Declined", action: "again", at: x.declined?.at ?? x.sentAt };
     case "void":

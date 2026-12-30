@@ -21,6 +21,7 @@ import path from "path";
 import { crc32, inflateSync } from "zlib";
 import fontkit from "@pdf-lib/fontkit";
 import { PDFDocument, StandardFonts, degrees, rgb, type PDFFont, type PDFImage, type PDFPage } from "pdf-lib";
+import { PAPER_ZONE } from "../localDay";
 import { finishSeal, placeSeal } from "../seal";
 import type { DocField, StoredDocument } from "./types";
 
@@ -287,7 +288,7 @@ const MUTED = rgb(0.36, 0.4, 0.38);
 const PINE = rgb(0.027, 0.247, 0.184);
 const LINE = rgb(0.886, 0.902, 0.89);
 
-const stampDate = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+const stampDate = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: PAPER_ZONE });
 export const stampWhen = (iso: string | undefined | null) =>
   iso ? `${new Date(iso).toISOString().replace("T", " ").slice(0, 19)} UTC` : "";
 export const initialsOf = (name: string) =>

@@ -20,13 +20,12 @@ import { dapi } from "../DocBuilder";
 import { saveReminders, useSendReminders } from "../SendReminders";
 import { ActivityPanel } from "../Activity";
 import { colourOf } from "./Prepare";
+import { dayShort, paperShort, paperWhen, when } from "./days";
 import "../../ui/pdf.css";
 import "./contracts2.css";
 
 const first = (s: string) => s.trim().split(/\s+/)[0] || s;
 const names = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
-export const when = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "");
-export const dayShort = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "");
 
 export async function c2api<T>(body: Record<string, unknown>): Promise<T & { error?: string }> {
   try {
@@ -149,15 +148,17 @@ export function DocDetail({ id, canClose, phone, onBack, onContinue, onAgain, to
   const signNow = () => run("sign", () => dapi<{ link: string }>({ op: "mylink", id }), (r) => window.location.assign((r as { link: string }).link));
   const del = () => window.confirm("Delete this draft? It can't be undone.") && run("delete", () => dapi({ op: "delete", id }), () => (toast("Deleted."), onBack()));
   const again = () => run("again", () => dapi<DocumentRec>({ op: "copy", id }), (r) => onAgain(r as DocumentRec));
+  // Complete: everything here is printed on the signed PDF too, so it reads as the PDF has it.
+  const [dayOn, whenOn] = d.completedAt ? [paperShort, paperWhen] : [dayShort, when];
   const facts = [
     "Contract",
     d.company.name,
-    d.sentAt ? `Sent ${dayShort(d.sentAt)}` : `Created ${dayShort(d.createdAt)}`,
-    d.completedAt ? `Completed ${dayShort(d.completedAt)}` : live ? (d.expiresAt ? `Link ends ${dayShort(d.expiresAt)}` : "No end date") : null,
+    d.sentAt ? `Sent ${dayOn(d.sentAt)}` : `Created ${dayShort(d.createdAt)}`,
+    d.completedAt ? `Completed ${paperShort(d.completedAt)}` : live ? (d.expiresAt ? `Link ends ${dayShort(d.expiresAt)}` : "No end date") : null,
   ].filter(Boolean);
   const sig = d.signers.map((x) => ({ id: x.id, name: x.name, me: x.sender }));
   const where = (x: DocumentRec["signers"][number], i: number) => {
-    if (x.status === "signed") return { cls: "ok", t: `Signed ${when(x.signedAt)}` };
+    if (x.status === "signed") return { cls: "ok", t: `Signed ${paperWhen(x.signedAt)}` };
     if (x.status === "declined") return { cls: "bad", t: `Declined ${when(x.declinedAt)}${x.declineReason ? `: ${x.declineReason}` : ""}` };
     if (!d.sentAt) return { cls: "", t: x.sender ? "You sign" : "Not sent yet" };
     if (x.status === "viewed") return { cls: "warn", t: `Opened ${when(x.viewedAt)}, not signed yet` };
@@ -277,7 +278,7 @@ export function DocDetail({ id, canClose, phone, onBack, onContinue, onAgain, to
           <ol className="c2-trail">
             {trail.map(({ e, t }, i) => (
               <li key={`${e.at}${i}`}>
-                <span className="c2-sub">{when(e.at)}</span>
+                <span className="c2-sub">{(e.kind === "signed" ? paperWhen : whenOn)(e.at)}</span>
                 <span>{t}</span>
               </li>
             ))}
