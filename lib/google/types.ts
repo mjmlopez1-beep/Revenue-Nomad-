@@ -195,7 +195,10 @@ export interface ClaudeWaiting {
   fractionals?: ClaudeFractional[];
   /** Each save's time: counted in the day's CLAUDE_SAVES_DAILY with the others. */
   saves: string[];
+  /** The one app that found them all. Absent when both did, when it isn't known, or when they waited from before this was kept. */
+  by?: FoundBy;
 }
+export type FoundBy = "claude" | "chatgpt";
 /** How long after "Ask Claude" a save waits for the member's Keep. */
 export const ASKED_MS = 24 * 60 * 60_000;
 /** People waiting for a member's Keep, at most; and how long they wait before they are dropped unread. */

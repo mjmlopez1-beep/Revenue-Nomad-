@@ -17,7 +17,7 @@
  */
 import { createHash } from "crypto";
 import { ActionError, agentAccessOpen, companyMatches, fractionalInternals as F, tableInternals as T, type Member, type Seed, type State } from "../table";
-import { askedDeeper, isSyncing, keepWaiting, waitingFor } from "../google";
+import { askedDeeper, foundBy, isSyncing, keepWaiting, waitingFor } from "../google";
 import { googleConfigured } from "../google/config";
 import { networkOn } from "../google/types";
 import { movesToTell, newLeadersIn } from "../notify/knownView";
@@ -38,8 +38,8 @@ import type { PipelineLog } from "../pipeline";
 import { routeTextOf } from "./types";
 import { catchUpRoute } from "./ties";
 import {
-  QUIET_DAYS, W2_MAP_COS, W2_MAP_PEOPLE, W2_PAGE, W2_SIDE, aOf, askNote, catchupNote, helloNote, knowsThere, orderWays, peerNote, plural,
-  type OpenAsk, type Rel, type W2Card, type W2Co, type W2Company, type W2Found, type W2Has, type W2Help, type W2Hit, type W2Home, type W2List, type W2Map, type W2Meet, type W2Person, type W2Row, type W2Waiting, type W2Way, type W2Who, type W2Zone,
+  QUIET_DAYS, W2_ADDED, W2_FACES, W2_MAP_COS, W2_MAP_PEOPLE, W2_PAGE, W2_SIDE, aOf, askNote, catchupNote, helloNote, knowsThere, orderWays, peerNote, plural,
+  type OpenAsk, type Rel, type W2Added, type W2Card, type W2Co, type W2Company, type W2Found, type W2FoundBy, type W2Has, type W2Help, type W2Hit, type W2Home, type W2List, type W2Map, type W2Meet, type W2Person, type W2Row, type W2Waiting, type W2Way, type W2Who, type W2Zone,
 } from "./warm2Core";
 
 export { warm2On };
@@ -604,6 +604,7 @@ export async function w2Home(token: string | null, nowMs = Date.now()): Promise<
   if (lead === "keep") rows.unshift({ k: "keep", n: keep.length, title: "", line: "" });
   if (lead === "find") rows.unshift({ k: "find", n: find.length, title: "", line: "" });
   if (lead === "meet") rows.unshift({ k: "meet", n: meet.length, title: "", line: "" });
+  const found = waitingFor(cx.s, cx.m.id, nowMs);
   const files = knownTally(cx.seed, cx.s, cx.m, nowMs).files;
   // Claude and ChatGPT: only an app the member connected, on a plan that opens it, and with a network to save to.
   let deeper: W2Home["deeper"] = null;
@@ -628,7 +629,9 @@ export async function w2Home(token: string | null, nowMs = Date.now()): Promise<
     meet: meet.slice(0, 3),
     locked: cx.f.lockedWays.size,
     lockedIds: [...cx.f.lockedWays].slice(0, 20).map((x) => T.pubId(x)),
-    found: waitingFor(cx.s, cx.m.id, nowMs).length,
+    found: found.length,
+    foundBy: found.length ? foundBy(cx.s, cx.m.id) : null,
+    foundNames: found.slice(0, W2_FACES).map((x) => x.name),
     deeper,
   };
 }
@@ -881,10 +884,10 @@ export async function w2Map(token: string | null, nowMs = Date.now()): Promise<W
 
 /* ---------- what the member's Claude or ChatGPT found ---------- */
 
-const REL_SAY: Record<string, string> = { client: "Your client", "former client": "Your client before", "referral partner": "Sends you work", prospect: "You talked about working together", peer: "A peer", fractional: "A fractional", "introduced you before": "Introduced you to a client before" };
+const REL_SAY: Record<string, string> = { client: "Client", "former client": "Past client", "referral partner": "Sends you work", prospect: "Talked about work", peer: "Peer", fractional: "Fractional", "introduced you before": "Introduced you before" };
 
-/** GET /api/paths?w2=found: the people waiting for "Keep the right ones". A company still locked for the member is not named. */
-export async function w2Found(token: string | null, nowMs = Date.now()): Promise<{ on: true; list: W2Found[] } | { on: false } | null> {
+/** GET /api/paths?w2=found: the people waiting for "See who they can intro you to". A company still locked for the member is not named. */
+export async function w2Found(token: string | null, nowMs = Date.now()): Promise<{ on: true; by: W2FoundBy; list: W2Found[] } | { on: false } | null> {
   if (!warm2On()) return { on: false };
   const w = await who(token);
   if (!w) return null;
@@ -892,12 +895,9 @@ export async function w2Found(token: string | null, nowMs = Date.now()): Promise
   const g = T.graph(w.seed, w.s);
   const list = waitingFor(w.s, w.m.id, nowMs).map((x): W2Found => {
     const company = x.companyId ? (f.me.visible(x.companyId) ? (g.companies.get(x.companyId)?.name ?? null) : null) : x.firm;
-    const rel = x.rel ? REL_SAY[x.rel] : null;
-    const year = x.last?.slice(0, 4);
-    const at = company ? `Works at ${company}` : null;
-    return { id: x.id, name: x.name, title: x.title, company, line: [rel ? `${rel}${year && /client/.test(x.rel!) ? `, last in ${year}` : ""}` : year ? `Last talked in ${year}` : null, at].filter(Boolean).join(". ") };
+    return { id: x.id, name: x.name, title: x.title, company, rel: (x.rel && REL_SAY[x.rel]) || null };
   });
-  return { on: true, list };
+  return { on: true, by: foundBy(w.s, w.m.id), list };
 }
 
 export async function w2Ask(token: string | null): Promise<void> {
@@ -907,8 +907,36 @@ export async function w2Ask(token: string | null): Promise<void> {
   if (!(await agentAccessOpen(w.m.id))) throw new ActionError("Claude and ChatGPT are on Pro.");
   await askedDeeper(token);
 }
-export async function w2Keep(token: string | null, ids: unknown): Promise<{ kept: number; left: number; message: string }> {
+/** Companies on Warm paths the member has a way into now, shown or held back while locked. */
+async function reachedNow(token: string | null, nowMs: number): Promise<Set<string>> {
+  const cx = await cxOf(token, nowMs);
+  if (!cx) return new Set();
+  return new Set([...(await placesOf(cx)).filter((p) => p.own.length).map((p) => p.x.id), ...cx.f.lockedWays]);
+}
+/**
+ * POST { op: "w2keep" }: the people the member left in are added, and what that opened is counted: companies with a way in
+ * now that had none a moment before, and only when the way goes through someone just added. A count that fails never fails
+ * the add.
+ */
+export async function w2Keep(token: string | null, ids: unknown, nowMs = Date.now()): Promise<W2Added> {
   if (!warm2On()) throw new ActionError("That isn't on for Merlin yet.");
-  const r = await keepWaiting(token, ids);
-  return { ...r, message: r.left ? `Kept ${plural(r.kept, "person", "people")}. The other ${r.left} can be kept tomorrow.` : r.kept ? `Kept ${plural(r.kept, "person", "people")}.` : "Nobody was kept." };
+  const before = Array.isArray(ids) && ids.length ? await reachedNow(token, nowMs).catch(() => null) : null;
+  const { names, ...r } = await keepWaiting(token, ids, nowMs);
+  const none: W2Added = { ...r, n: 0, cos: [], list: null, message: r.left ? `Added ${plural(r.kept, "person", "people")}. The other ${r.left} can be added tomorrow.` : r.kept ? `Added ${plural(r.kept, "person", "people")}.` : "Nobody was added." };
+  if (!before || !r.kept) return none;
+  try {
+    const cx = await cxOf(token, nowMs);
+    if (!cx) return none;
+    const mine = new Set(names.map((x) => personKey(x)).filter(Boolean));
+    const opened = (await placesOf(cx))
+      .filter((p) => p.own.length && !before.has(p.x.id))
+      .map((p) => ({ ...p, own: p.own.filter((a) => mine.has(personKey(a.p.name))) }))
+      .filter((p) => p.own.length);
+    // The named ones first: a locked company has nobody to ask yet.
+    const show = [...opened.filter((p) => p.x.visible), ...opened.filter((p) => !p.x.visible)].slice(0, W2_ADDED);
+    const open = opened.filter((p) => p.x.visible);
+    return { ...none, n: opened.length, cos: show.map((p) => cardOf(cx, p)), list: open.some((p) => p.zone === "go") ? "now" : open.length ? "keep" : null };
+  } catch {
+    return none;
+  }
 }

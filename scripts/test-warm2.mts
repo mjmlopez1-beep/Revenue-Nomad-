@@ -313,8 +313,8 @@ async function main() {
   check("asked from Warm paths: the people wait", held.waiting === 3, held);
   const h2 = await home("jo");
   check("...and count nowhere until kept", h2.found === 3 && !names((await loadS()).network?.mem_jo?.claude).includes("Foundmade") && !(await search("jo", "Foundmade")).people.length && names(await P.pathsView(X.TOK("jo"))).length >= names(before).length - 1 && !names(await P.pathsView(X.TOK("jo"))).includes("Foundmade"));
-  const found = (await W.w2Found(X.TOK("jo"))) as { list: import("../lib/paths/warm2Core.ts").W2Found[] };
-  check("...the list says who and how, and never names a locked company", found.list.length === 3 && found.list.some((x) => /Introduced you to a client before/.test(x.line)) && !names(found).includes("Secretqa"), found);
+  const found = (await W.w2Found(X.TOK("jo"))) as { by: string | null; list: import("../lib/paths/warm2Core.ts").W2Found[] };
+  check("...the list says who and how, and never names a locked company", found.list.length === 3 && found.list.some((x) => x.rel === "Introduced you before") && found.by === null && !names(found).includes("Secretqa"), found);
   check("a message's words are refused, waiting or not", await G.saveFromClaude(mem, [{ ...entry("Bo Foundmade", "no.example"), snippet: "Hi, thanks for the call" }] as never).then(() => false, () => true));
   check("nobody else can keep or see them", ((await W.w2Found(X.TOK("li"))) as { list: unknown[] }).list.length === 0 && (await W.w2Keep(X.TOK("li"), found.list.map((x) => x.id))).kept === 0);
   const kept = await W.w2Keep(X.TOK("jo"), found.list.filter((x) => x.name.startsWith("Kit")).map((x) => x.id));
@@ -405,6 +405,62 @@ async function main() {
   check("No reply yet: a nudge is said to be drafted only when the step carries one, and the page offers the follow-up", /^Merlin (drafted|reminds)/.test(nr.message) && !!nrStep && /drafted/i.test(nr.message + JSON.stringify(nr.view.plan!.log)) === !!nrStep.nudge?.body && K.wayStep((await company("au", X.CO.fernhill)).ways[0], true)?.kind === "follow", [nr.message, nrStep]);
   check("a page's heading saved as a person decides nothing: no decision maker is said, and no note to them is offered", fern.decider === null && fern.direct === null, [fern.decider, fern.direct]);
   check("...and is nowhere by name", !/Tool Catalog/.test((await auAll()) + joAll) && !(await search("au", "Tool Catalog")).people.length && !(await search("jo", "Tool Catalog")).people.length);
+
+  /* ---------- which app found them, and what adding them opens ---------- */
+  {
+  console.log("\nWhich app found them, and what adding them opens");
+  type Net = { asked?: string; waiting?: { by?: string; at: string; saves: string[]; companies: Record<string, unknown> }; claude?: { named: { id: string; at: string }[] } };
+  const net = async (k: string) => ((await loadS()).network as unknown as Record<string, Net>)?.[`mem_${k}`];
+  const li = (await t.memberForToken(X.TOK("li")))!;
+  const nora = (name: string, company: string) => entry(name, company, { relationship: "client" });
+  await W.w2Ask(X.TOK("li"));
+  await G.saveFromClaude(li, [nora("Renee Oduya", "br.example")] as never, Date.now(), "chatgpt");
+  const one = await home("li");
+  check("ChatGPT found them: the card names it", one.found === 1 && one.foundBy === "chatgpt" && K.foundHead(one.found, one.foundBy) === "ChatGPT found 1 person you know." && names(one.foundNames) === '["Renee Oduya"]', [one.found, one.foundBy]);
+  await G.saveFromClaude(li, [nora("Greta Lindmoor", "no-such-company.example")] as never, Date.now(), "claude");
+  check("...a save by Claude that brought nobody changes nothing", (await home("li")).foundBy === "chatgpt");
+  await G.saveFromClaude(li, [nora("Theo Grantham", "wr.example")] as never, Date.now(), "claude");
+  const two = await home("li");
+  check("both apps found some: neither is named", two.found === 2 && two.foundBy === null && K.foundHead(two.found, two.foundBy) === "2 people you know." && !(await net("li")).waiting?.by, two.foundBy);
+  await G.saveFromClaude(li, [nora("Ines Farrowby", "pi.example")] as never, Date.now(), "chatgpt");
+  check("...and never again until those are settled", (await home("li")).foundBy === null);
+  await T.mutate((s) => void ((s.network as unknown as Record<string, Net>).mem_li.waiting = undefined));
+  await G.saveFromClaude(li, [nora("Renee Oduya", "br.example"), nora("Theo Grantham", "wr.example"), nora("Colin Hartmere", "ha.example"), nora("Ines Farrowby", "pi.example")] as never, Date.now(), "claude");
+  check("a fresh start: Claude is named", (await home("li")).foundBy === "claude");
+  const all = Object.values(X.CO);
+  const waysOf = async () => new Map(await Promise.all(all.map(async (id) => [id, ((await company("li", id)).ways ?? []).filter((w) => w.who.rel !== "new" && w.who.rel !== "requested").length] as const)));
+  const [b0, z0] = [await waysOf(), (await home("li")).now];
+  const four = ((await W.w2Found(X.TOK("li"))) as { list: { id: string; name: string }[] }).list;
+  const added = await W.w2Keep(X.TOK("li"), four.map((x) => x.id));
+  const a0 = await waysOf();
+  const opened = all.filter((id) => !b0.get(id) && a0.get(id));
+  check("the number is a true before and after: Halcyon had a way in already and is not counted", b0.get(X.CO.halcyon)! > 0 && added.kept === 4 && added.n === opened.length && added.n >= 1 && !added.cos.some((c) => c.co.id === pub(X.CO.halcyon)), { n: added.n, opened, cos: added.cos.map((c) => c.co.name) });
+  check("...each company with the person just added who gets the member in", added.cos.length === Math.min(added.n, K.W2_ADDED) && added.cos.every((c) => !!c.co.name && !!c.way && four.some((x) => x.name === c.way!.who.name)), added.cos.map((c) => [c.co.name, c.way?.who.name]));
+  check("...and the page they open has them", added.list === "now" && (await home("li")).now === z0 + added.cos.filter((c) => c.co.zone === "go").length, [added.list, z0]);
+  check("...in the owner's words", K.addedHead(added) === `You can reach ${added.n} more ${added.n === 1 ? "company" : "companies"}.` && !/keep|kept|check|warm path/i.test(K.addedHead(added) + added.message + K.foundTab(4, "claude") + K.foundHead(4, "claude")));
+  const redo = await W.w2Keep(X.TOK("li"), four.map((x) => x.id));
+  check("a second tap adds nobody twice and claims nothing", redo.kept === 0 && redo.n === 0 && redo.message === "Nobody was added.", redo);
+  await W.w2Ask(X.TOK("li"));
+  await G.saveFromClaude(li, [nora("Hugo Palmerly", "ma.example"), nora("Leah Novakel", "ti.example")] as never, Date.now(), "claude");
+  const gone = await W.w2Keep(X.TOK("li"), []);
+  check("all removed: nobody is added and nothing of them stays", gone.kept === 0 && gone.n === 0 && gone.message === "Nobody was added." && !names(await loadS()).includes("Palmerly") && !(await net("li")).waiting, gone);
+  await W.w2Ask(X.TOK("li"));
+  await G.saveFromClaude(li, [nora("Hugo Palmerly", "ma.example"), nora("Leah Novakel", "br.example")] as never, Date.now(), "claude");
+  const { CLAUDE_NEW_DAILY } = await import("../lib/google/types.ts");
+  const was = (await net("li")).claude!.named;
+  await T.mutate((s) => void ((s.network as unknown as Record<string, Net>).mem_li.claude!.named = Array.from({ length: CLAUDE_NEW_DAILY }, (_, k) => ({ id: was[k]?.id ?? `c_x${k}`, at: new Date().toISOString() }))));
+  const over = await W.w2Keep(X.TOK("li"), ((await W.w2Found(X.TOK("li"))) as { list: { id: string }[] }).list.map((x) => x.id));
+  check("past the day's limit: one waits for tomorrow, and still under Claude's name", over.kept === 1 && over.left === 1 && over.message === "Added 1 person. The other 1 can be added tomorrow." && (await home("li")).found === 1 && (await home("li")).foundBy === "claude", over);
+  const free = (await t.memberForToken(X.TOK("free")))!;
+  await W.w2Ask(X.TOK("free"));
+  await G.saveFromClaude(free, [nora("Sly Foundmade", "lo.example"), nora("Maya Chenowell", "br.example")] as never, Date.now(), "claude");
+  const sly = ((await W.w2Found(X.TOK("free"))) as { list: { id: string; company: string | null }[] }).list;
+  const shut = await W.w2Keep(X.TOK("free"), sly.map((x) => x.id));
+  const named = shut.cos.filter((c) => c.co.name).map((c) => c.co.name);
+  const dark = shut.cos.filter((c) => !c.co.name);
+  const dim = all.filter((id) => dark.some((c) => c.co.id === pub(id))).map((id) => X.seed.companies.find((c) => c.id === id)!.fields.name);
+  check("Free: a company that had a way in held back is not counted again, one still locked is counted and never named, with nobody to ask", sly.every((x) => x.company === null) && shut.n === 2 && dark.length === 1 && dark[0].way === null && !new RegExp(["Secretqa", "Sly", ...dim].join("|")).test(names(shut)) && dim.length === 1, [shut.n, named, dim, sly]);
+  }
 
   /* ---------- nothing of it reaches a pod or a message ---------- */
   const { readdirSync, statSync } = await import("node:fs");

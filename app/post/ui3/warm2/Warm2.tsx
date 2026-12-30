@@ -38,7 +38,7 @@ import { NextStepSheet } from "../NextStepSheet";
 import { Av, Wait } from "../parts";
 import { CoCard, Face, Fan, Logo, Search, type Act, type FanNode } from "./bits";
 import { staleW2, useW2 } from "./data";
-import { DeeperCard, FoundCard } from "./Deeper";
+import { DeeperCard, FoundCard, KeepSheet } from "./Deeper";
 import { MapView } from "./Map2";
 import { NoteSheet, useSame, type Job } from "./Notes";
 import "../auditPages.css";
@@ -239,6 +239,7 @@ function Home({ nav, map, setMap }: { nav: Nav; map: boolean; setMap: (on: boole
   const { me } = useApp();
   const r = useW2<W2Home>("home");
   const [li, setLi] = useState(false);
+  const [found, setFound] = useState(false);
   const h = r.data;
   // The sidebar's number is this page's own.
   const now = h?.now;
@@ -306,7 +307,7 @@ function Home({ nav, map, setMap }: { nav: Nav; map: boolean; setMap: (on: boole
           {!me.proOpens && !me.openAll ? <HowThis>{LOCKED_WAYS_WHY}</HowThis> : null}
         </section>
       ) : null}
-      {h.found ? <FoundCard n={h.found} /> : !srcFirst && sourceMissing(h) ? <Source h={h} onLinkedin={() => setLi(true)} /> : !srcFirst && h.deeper ? <DeeperCard on={h.deeper} /> : null}
+      {h.found ? <FoundCard n={h.found} by={h.foundBy} names={h.foundNames} lime={!cards.length && !srcFirst && !h.lockedIds.length} onOpen={() => setFound(true)} /> : !srcFirst && sourceMissing(h) ? <Source h={h} onLinkedin={() => setLi(true)} /> : !srcFirst && h.deeper ? <DeeperCard on={h.deeper} /> : null}
       {rows.length ? (
         <section className="m-panel m-panel-b w2-rows" aria-labelledby="w2-rows-h">
           <h2 className="m-h3" id="w2-rows-h">
@@ -336,6 +337,7 @@ function Home({ nav, map, setMap }: { nav: Nav; map: boolean; setMap: (on: boole
           <Ic n="arrow" />
         </button>
       ) : null}
+      {found ? <KeepSheet onClose={() => setFound(false)} onAct={nav.act} onCo={nav.co} onList={nav.list} /> : null}
       {li ? <ImportPicker start="linkedin" onClose={() => (setLi(false), staleW2())} backLabel="Back to Warm Paths" /> : null}
     </>
   );

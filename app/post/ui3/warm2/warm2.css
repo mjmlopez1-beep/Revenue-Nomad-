@@ -161,9 +161,24 @@
 .ui3 .w2-err { color: #a3261b; font: 500 var(--m-fs-14)/20px var(--m-f-text); }
 .ui3 .w2-link { overflow-wrap: anywhere; }
 .ui3 .w2-prompt { margin: 0; padding: 16px; border: 1px solid var(--m-line); border-radius: 14px; background: var(--m-panel-2); font: 400 var(--m-fs-16)/1.55 var(--m-f-text); }
-.ui3 .w2-keep label { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 8px 0; cursor: pointer; }
-.ui3 .w2-keep label > span:nth-child(2) { flex: 1; min-width: 0; }
-.ui3 .w2-keep input { flex: none; width: 24px; height: 24px; accent-color: #1f5c46; }
+/* the people Claude or ChatGPT found, and the companies they open */
+.ui3 .w2-faces { display: flex; }
+.ui3 .w2-faces > * { flex: none; margin-right: -10px; border-radius: 50%; box-shadow: 0 0 0 3px var(--m-panel); }
+.ui3 .w2-keep li { display: flex; align-items: center; gap: 14px; min-height: 68px; padding: 8px 0; }
+.ui3 .w2-keep li > :first-child { flex: none; }
+.ui3 .w2-keep li > span:nth-child(2) { flex: 1; min-width: 0; }
+.ui3 .w2-keep li > .m-btn { flex: none; max-width: 50%; height: auto; padding: 8px 14px; line-height: 20px; white-space: normal; }
+.ui3 .w2-rel { flex: none; padding: 4px 10px; border-radius: 8px; background: #e7f1ec; color: #0e6b4f; font: 600 var(--m-fs-14)/18px var(--m-f-text); }
+.ui3 .w2-rel-in, .ui3 .w2-keep small.only { display: none; }
+.ui3 .w2 .w2-rm, .ui3 .w2-sheet .w2-rm { flex: none; min-width: 72px; min-height: 44px; padding: 0 0 0 8px; border: 0; background: none; color: var(--m-muted); font: 600 var(--m-fs-14)/20px var(--m-f-text); text-align: right; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.ui3 .w2-sheet .w2-rm:hover { color: var(--m-ink); }
+.ui3 .w2-keep li.out > :first-child, .ui3 .w2-keep li.out .w2-rel { opacity: .4; }
+.ui3 .w2-keep li.out b, .ui3 .w2-keep li.out small { color: #8c9792; }
+.ui3 .w2-keep li.out .w2-rm { color: var(--m-ink); }
+/* The button stays in view while the people scroll under it. */
+.ui3 .w2-stick { position: sticky; bottom: -24px; z-index: 1; margin: 0 -24px -24px; padding: 12px 24px 24px; border-top: 1px solid var(--m-line); background: var(--m-panel); }
+
+@media (max-width: 760px) { .ui3 .w2-stick { bottom: calc(-26px - env(safe-area-inset-bottom, 0px)); margin-bottom: calc(-26px - env(safe-area-inset-bottom, 0px)); padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); } }
 
 @media (min-width: 1000px) {
   /* The whole map and its buttons on one screen: what the page above it and the buttons under it leave. Under 400px a full map's names would touch. */
@@ -182,5 +197,8 @@
   .ui3 .w2-map-k .m-btn { gap: 6px; }
   .ui3 .u3-backbar.w2-back { padding: 8px 4px 0; }
   .ui3 .w2-btns { display: grid; width: 100%; }
+  .ui3 .w2-rel { display: none; }
+  .ui3 .w2-rel-in { display: inline; }
+  .ui3 .w2-keep small.only { display: block; }
   .ui3 .w2-all { width: 100%; }
 }

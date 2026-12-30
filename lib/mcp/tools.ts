@@ -108,6 +108,8 @@ export interface Ctx {
   send?: boolean;
   /** The connected app is ChatGPT: the instructions name no plan, price or trial (OpenAI's plugin guidelines, 5.1). */
   openai?: boolean;
+  /** Which of the two apps is calling, when it says (oauth.ts appOf): the people it saves for Warm paths wait under its name. */
+  via?: "claude" | "chatgpt" | null;
 }
 export type ToolOut = Record<string, unknown>;
 
@@ -1694,7 +1696,7 @@ export async function alerts(ctx: Ctx, a: AlertArgs): Promise<ToolOut> {
 /** save_my_network: conclusions from the member's own inbox, read by their own Claude. Private, no credits. */
 export async function saveMyNetwork(ctx: Ctx, a: { entries: unknown }): Promise<ToolOut> {
   try {
-    return await saveFromClaude(ctx.member, a.entries);
+    return await saveFromClaude(ctx.member, a.entries, Date.now(), ctx.via ?? null);
   } catch (e) {
     if (e instanceof NetworkProblem) throw new ToolProblem(e.message);
     throw e;

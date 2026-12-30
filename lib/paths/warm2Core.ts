@@ -172,8 +172,10 @@ export interface W2Home {
   /** Locked companies with a way in from the member's own files: a count, and the first of them (public ids). */
   locked: number;
   lockedIds: string[];
-  /** People a member's Claude or ChatGPT found that wait on their Keep. */
+  /** People a member's Claude or ChatGPT found that wait on their Keep, which app when it was one, and the first names for their faces. */
   found: number;
+  foundBy: W2FoundBy;
+  foundNames: string[];
   /** The member can ask Claude or ChatGPT from here: their plan opens it. */
   deeper: { claude: boolean; chatgpt: boolean } | null;
 }
@@ -260,7 +262,21 @@ export interface W2Found {
   name: string;
   title: string | null;
   company: string | null;
-  line: string;
+  /** How they know each other, in two or three words: "Past client". Null when the app didn't say. */
+  rel: string | null;
+}
+export type W2FoundBy = "claude" | "chatgpt" | null;
+/** What adding them did (POST { op: "w2keep" }). */
+export interface W2Added {
+  kept: number;
+  /** Past the day's limit of new companies: they wait for tomorrow. */
+  left: number;
+  message: string;
+  /** Companies on Warm paths with a way in now and none before, through the people just added; `cos` is the first of them. */
+  n: number;
+  cos: W2Card[];
+  /** The list "See all intros" opens: where those companies are. Null when every one is locked. */
+  list: "now" | "keep" | null;
 }
 
 /* ---------- limits ---------- */
@@ -269,6 +285,9 @@ export interface W2Found {
 export const W2_PAGE = 12;
 /** Companies on a person's page, people on a company's page. */
 export const W2_SIDE = 8;
+/** Faces on "New people", and companies shown once they are added. */
+export const W2_FACES = 5;
+export const W2_ADDED = 4;
 /** The map: people, and companies. Past them it says how many more. */
 export const W2_MAP_PEOPLE = 8;
 export const W2_MAP_COS = 14;
@@ -369,6 +388,13 @@ export function homeHead(h: Pick<W2Home, "lead" | "now" | "rows" | "fits" | "has
       return h.fits ? `${plural(h.fits, "company fits", "companies fit")} you. See who can get you in.` : "See who can get you in.";
   }
 }
+/** Only the app that found them all is named: never a guess. */
+const APP_NAME = { claude: "Claude", chatgpt: "ChatGPT" } as const;
+export const foundHead = (n: number, by: W2FoundBy) => (by ? `${APP_NAME[by]} found ${plural(n, "person", "people")} you know.` : `${plural(n, "person", "people")} you know.`);
+export const foundTab = (n: number, by: W2FoundBy) => (by ? `${plural(n, "person", "people")} ${APP_NAME[by]} found` : `${plural(n, "person", "people")} you know`);
+export const addedHead = (a: Pick<W2Added, "kept" | "left" | "n">) =>
+  a.n ? `You can reach ${plural(a.n, "more company", "more companies")}.` : a.kept ? `${plural(a.kept, "person", "people")} added.` : `${plural(a.left, "person", "people")} can be added tomorrow.`;
+
 /** Closeness is known only from Google or messages on Merlin: without Google the list is never called warmest. */
 export const waysHead = (google: boolean) => (google ? "Your warmest ways in" : "Your ways in");
 
