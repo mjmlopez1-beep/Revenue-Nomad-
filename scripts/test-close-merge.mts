@@ -270,7 +270,7 @@ async function main() {
   const proposalsSrc = src("app/post/Proposals.tsx");
   const startSrc = src("app/post/ProposalStart.tsx");
   check("  the picker is rendered into the start sheet's slot only while Granola is on", /granolaSlot=\{\s*granola\.status\?\.on\s*\?/.test(proposalsSrc) && /<GranolaCallPicker/.test(proposalsSrc) && /useGranola\(\)/.test(proposalsSrc));
-  check("  without the slot the sheet shows no Granola card and starts on paste", /\{granolaSlot && card\("granola", "From Granola"/.test(startSrc) && /useState<Source>\(granolaSlot && granolaFirst \? "granola" : "paste"\)/.test(startSrc) && !/Connect Granola in Integrations/.test(startSrc));
+  check("  without the slot the sheet shows no Granola card and starts on paste", /\{granolaSlot && card\("granola", "From Granola"/.test(startSrc) && /useKept<Source>\(form, "src", granolaSlot && granolaFirst \? "granola" : "paste"\)/.test(startSrc) && !/Connect Granola in Integrations/.test(startSrc));
   check("  paste, drop and what was agreed stay", /card\("paste", "Paste or drop a transcript"/.test(startSrc) && /card\("agreed", "Tell Merlin what was agreed"/.test(startSrc) && /onPaste: \(\) => \(setSrc\("paste"\)/.test(startSrc));
   check("  the picker hands back the transcript, who was on it, when and the note's id", /onPick=\{\(c\) => o\.onPick\(\{ transcript: c\.text, attendees: c\.attendees\.map/.test(proposalsSrc) && /noteId: c\.noteId, when: c\.when/.test(proposalsSrc));
   check("off: the connector refuses a Granola note id in words", /pass its text as transcript/.test((await refused(MP.draftFromCall(jctx, { granola_note_id: NOTE }))) ?? ""));

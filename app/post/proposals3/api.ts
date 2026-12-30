@@ -1,6 +1,6 @@
 /** Proposals, rebuilt: the member's app talking to /api/proposals3 and the streamed jobs on /api/proposals/live. */
 import type { View3 } from "@/lib/proposals/p3/server";
-import { keepTyped } from "../../ui/keptText";
+import { dropTyped, keepTyped, readTyped } from "../../ui/keptText";
 
 export type Res<T> = T & { error?: string; status?: number };
 export async function api<T = View3>(body: Record<string, unknown>): Promise<Res<T>> {
@@ -63,9 +63,9 @@ export function toEvidence(from: string, start: Record<string, string> = {}): vo
 /** The case study just saved in the Evidence Bank's add form opened from this proposal, read once on the way back. */
 export function newCaseFor(id: string): { id: string; title: string } | null {
   try {
-    const kept = window.sessionStorage.getItem("rn_p3_newcase");
+    const kept = readTyped("session", "rn_p3_newcase");
     if (!kept) return null;
-    window.sessionStorage.removeItem("rn_p3_newcase");
+    dropTyped("session", "rn_p3_newcase");
     const j = JSON.parse(kept) as { pr?: string; id?: string; title?: string };
     return j.pr === id && typeof j.id === "string" && j.id ? { id: j.id, title: String(j.title ?? "").slice(0, 160) || "Your new case study" } : null;
   } catch {

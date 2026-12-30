@@ -255,7 +255,7 @@ const vera = await agent("mem_vera");
     await a.client.close();
   }
   const admin = await t.exportState(tok("mem_owner"));
-  check("not in the admin export", !!admin && !/7531|Norwood Dental.*retainer|drafts/.test(JSON.stringify(admin)));
+  check("not in the admin export", !!admin && !/\b753100\b|Norwood Dental.*retainer|drafts/.test(JSON.stringify(admin)));
   const { rowsIn } = await import("../lib/mcp/log");
   const log = JSON.stringify(rowsIn(s, "mem_vera"));
   check("the log of what Claude did names no client and no pay", log.includes("draft_my_clients") && !NAMES.test(log), log);
@@ -402,7 +402,10 @@ const vera = await agent("mem_vera");
   Object.assign(process.env, { RN_PIPE2: "1", RN_MONEY: "1", RN_BI: "1", RN_MONEY_BUILD: "1" });
   await vera.client.close();
   await T.mutate((s, sd) => T.purgeMember(s, sd, "mem_vera", iso(NOW)));
-  check("closing the account deletes the drafts with the rest of Money", !(await t.loadState()).money?.mem_vera && !/7531/.test(readFileSync(path.join(dir, "intel.json"), "utf8").match(/"money":\{.*?\}\}/)?.[0] ?? ""));
+  // The whole file, once the change is on the disk. The price as its own number: ids are random, and four digits of it turn up in one.
+  await t.saved();
+  const disk = JSON.parse(readFileSync(path.join(dir, "intel.json"), "utf8")).money;
+  check("closing the account deletes the drafts with the rest of Money", !(await t.loadState()).money?.mem_vera && !!disk.mem_renee && !disk.mem_vera && !/\b753100\b/.test(JSON.stringify(disk)), Object.keys(disk));
 }
 rmSync(dir, { recursive: true, force: true });
 globalThis.Date = real;

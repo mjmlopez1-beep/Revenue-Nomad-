@@ -5,6 +5,7 @@
  * case study go anywhere.
  */
 import { useEffect, useState, type ReactNode } from "react";
+import { useFormEnd, useKept } from "../../../../../ui/keepForm";
 import { BrandLogo } from "../../../../../ui/BrandLogo";
 import { useToast } from "../../../../../ui/shared";
 import { Paper, type PaperPart } from "../../../../../c/Paper";
@@ -26,18 +27,20 @@ function Editor({ row, d, part, view, onRow, onClose }: { row: api.CaseRow; d: P
   const c = row.c;
   const pick = choicesFor(c.fn);
   const j = /^num(\d)$/.exec(part)?.[1];
+  const form = `case ${row.id} ${part}`;
+  useFormEnd(form);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const [t, setT] = useState(() => ({ client: c.clientLabel, does: c.page.does ?? "", role: c.role, head: d.head, sit: d.sit, built: d.built, now: c.page.now ?? "", still: (c.page.still ?? []).join("\n") })[part as "head"] ?? "");
-  const [start, setStart] = useState(c.start);
-  const [end, setEnd] = useState(c.end);
+  const [t, setT] = useKept(form, "t", () => ({ client: c.clientLabel, does: c.page.does ?? "", role: c.role, head: d.head, sit: d.sit, built: d.built, now: c.page.now ?? "", still: (c.page.still ?? []).join("\n") })[part as "head"] ?? "");
+  const [start, setStart] = useKept(form, "start", c.start);
+  const [end, setEnd] = useKept(form, "end", c.end);
   // An old case's numbers are its outcomes; its first change gives it a page of its own.
-  const [nums, setNums] = useState(() => (c.page.nums ?? d.nums.map((n) => ({ ...n }))).map(draftOf));
+  const [nums, setNums] = useKept(form, "nums", () => (c.page.nums ?? d.nums.map((n) => ({ ...n }))).map(draftOf));
   const q0 = part === "quote2" ? c.page.quote2 : c.quote;
-  const [quote, setQuote] = useState({ text: q0?.text ?? "", by: q0?.by ?? "", title: q0?.title ?? "" });
-  const [owned, setOwned] = useState(c.page.owned ?? []);
-  const [steps, setSteps] = useState(c.page.steps ?? []);
-  const [chart, setChart] = useState<ChartDraft>(() => ((x) => (x ? { kind: x.kind, label: x.label, points: x.points.map((p) => ({ l: p.l, t: p.t })), keys: x.keys ?? (["", ""] as [string, string]), src: x.src } : { kind: "year" as const, label: "", points: [], keys: ["", ""] as [string, string] }))(c.page.chart));
+  const [quote, setQuote] = useKept(form, "quote", { text: q0?.text ?? "", by: q0?.by ?? "", title: q0?.title ?? "" });
+  const [owned, setOwned] = useKept(form, "owned", c.page.owned ?? []);
+  const [steps, setSteps] = useKept(form, "steps", c.page.steps ?? []);
+  const [chart, setChart] = useKept<ChartDraft>(form, "chart", () => ((x) => (x ? { kind: x.kind, label: x.label, points: x.points.map((p) => ({ l: p.l, t: p.t })), keys: x.keys ?? (["", ""] as [string, string]), src: x.src } : { kind: "year" as const, label: "", points: [], keys: ["", ""] as [string, string] }))(c.page.chart));
   const n = j ? nums[Number(j)] : undefined;
   const from: CaseSource | undefined = n ? n.src : part === "quote" ? c.page.qsrc : part === "quote2" ? c.page.quote2?.src : part === "chart" ? c.page.chart?.src : undefined;
 

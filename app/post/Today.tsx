@@ -68,7 +68,7 @@ export function useTodayData(
     let gone = false;
     const fromAnswer = (j: TodayAnswer) => todayFrom(j, sinceIso, localRef.current);
     const viaRadar = async (): Promise<TodayData | null> => {
-      const r = await calmFetch("/api/table?radar=1", { cache: "no-store" });
+      const r = await calmFetch("/api/table?radar=1", { cache: "no-store" }, undefined, true);
       const v = (await r.json().catch(() => null)) as RadarView | null;
       if (!r.ok || !v || !Array.isArray(v.rows)) return null;
       const radar = radarSince(v, sinceIso);
@@ -87,7 +87,7 @@ export function useTodayData(
     const viaToday = async (): Promise<TodayData | null> => {
       const ctl = new AbortController();
       // With the previous visit, the server counts "Since Tuesday" on the whole table.
-      const r = await calmFetch(`/api/table?today=1${sinceIso ? `&since=${encodeURIComponent(sinceIso)}` : ""}`, { cache: "no-store", signal: ctl.signal });
+      const r = await calmFetch(`/api/table?today=1${sinceIso ? `&since=${encodeURIComponent(sinceIso)}` : ""}`, { cache: "no-store", signal: ctl.signal }, undefined, true);
       const size = Number(r.headers.get("content-length") ?? 0);
       if (!r.ok || size > TODAY_MAX_BYTES) {
         ctl.abort();

@@ -24,7 +24,7 @@
 import "./StyleLoad";
 import { startTransition, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
-import { FULL_RETRY_MS, fullRetryMs } from "./ui/netGuard";
+import { FULL_RETRY_MS, NOT_KNOWN, fullRetryMs } from "./ui/netGuard";
 import { keptLast } from "./onboard/kept";
 import { ALREADY_OPEN, SIGNED_IN_LINK_USED, ToastProvider, alreadyOpen, calmRefusal, fetchFirst, fetchView, patchView, post, useToast, type Act, type ActPatch, type ActResult, type FirstResult, type View, type ViewResult } from "./ui/shared";
 import type { TradingPostProps } from "./post/TradingPost";
@@ -40,6 +40,8 @@ import { sentFromUrl } from "@/lib/sentWith";
 import { keepSent } from "./landing/sent";
 import { Problem } from "./ui/Problem";
 import { claimTab, leaveSignedOut } from "./ui/whoseTab";
+import { keepsTyped } from "./ui/keepForm";
+import { keepsTaps } from "./ui/onceId";
 import { Loading } from "./post/states";
 import { addressWait } from "./post/boneOf";
 import type { RootLook, RootStart } from "@/lib/rootStart";
@@ -51,6 +53,9 @@ import { forgetLooks, withLooks } from "./post/opened";
 /* ---------- loading: the shape of what is coming, not a line of gray text ---------- */
 
 /** Set once a view arrives: "1" for a member, "0" for a visitor. It picks the loading shape on the next visit. */
+/** What this browser may keep of theirs through a reload (lib/policy/keeps.ts). */
+const mayKeep = (me: Me | null | undefined) => (keepsTyped(!!me?.keepsTyped), keepsTaps(!!me?.keepsTaps));
+
 const HINT = "tp_member";
 const readHint = () => {
   try {
@@ -397,6 +402,16 @@ const PLACE_KEYS = ["c", "p", "v", "t", "s", "f", "q", "af", "sig", "tab", "sec"
 
 /** An admin removing everything a member added changes records all over the table: wait for the full view. */
 const FULL_REFRESH = new Set(["adminRemoveMember"]);
+/** What an unlock opened shows on this table: the sentence that says so, or null while it is locked or not there. */
+function openedNow(v: View | null, a: { entity: string; id: string; field: string }): string | null {
+  for (const c of v?.companies ?? []) {
+    if (a.entity === "company" && c.id === a.id) return a.field === "identity" ? (c.hidden ? null : `You opened ${c.name}.`) : c.cells[a.field]?.s === "value" ? "You can see it now." : null;
+    const r = a.entity === "contact" ? c.people.find((x) => x.id === a.id) : a.entity === "engagement" ? c.engagements.find((x) => x.id === a.id) : undefined;
+    if (r) return r.cells[a.field]?.s === "value" ? (a.field === "email" ? "You can see their email now." : a.field === "phone" ? "You can see their phone number now." : "You can see it now.") : null;
+  }
+  return null;
+}
+
 /** Other members' changes show within this long of an action (or of coming back to the tab). */
 const REFRESH_EVERY = 60_000;
 /**
@@ -599,6 +614,7 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
       const [f] = await Promise.all([firstScreen.catch(() => null), tradingPostNow ?? loadTradingPost()]);
       // Another member than the one this page is, or whose things are in this browser: it loads again, and nothing is drawn.
       if (f?.view.me && !claimTab(f.view.me.id)) return new Promise<void>(() => {});
+      if (f?.view.me) mayKeep(f.view.me);
       if (f?.view.me && g === gen.current && !loaded.current) {
         loaded.current = true;
         writeHint(true);
@@ -674,6 +690,7 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
       return;
     }
     if (!claimTab(r.view.me?.id ?? null)) return new Promise<void>(() => {});
+    mayKeep(r.view.me);
     toldBusy.current = false;
     loaded.current = true;
     lastLoad.current = Date.now();
@@ -755,6 +772,7 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
   const joined = useCallback(
     async (me?: Me) => {
       if (me && !claimTab(me.id)) return;
+      if (me) mayKeep(me);
       if (!me || me.onboarded) return refresh();
       await pickSettled();
       if (!onboardingNow) onboardingNow = (await import("./onboard/Onboarding").catch(() => null))?.default ?? null;
@@ -911,6 +929,15 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
       if (flip) setView((v) => (v ? { ...v, companies: v.companies.map((c) => (c.id === flip.companyId ? { ...c, following: flip.on } : c)) } : v));
       const r = await post<{ message: string; id?: string; capped?: boolean; moves?: ActResult["moves"]; undo?: string; undoId?: string; seatCode?: ActResult["seatCode"] } & ActPatch>({ action: a });
       if (r.error) {
+        // Merlin restarted as it opened this, and can't say whether it did (netGuard.ts): the table can. Open now is what they paid for.
+        if (a.type === "unlock" && r.error === NOT_KNOWN) {
+          await refresh();
+          for (let k = 0; k < 20; k++) {
+            const open = openedNow(viewRef.current, a);
+            if (open) return { ok: true, message: open };
+            await new Promise((ok) => setTimeout(ok, 100));
+          }
+        }
         // Already unlocked for this member, from another device or tab: no mistake. A calm word, and the table as it is now.
         if (alreadyOpen(r.error)) {
           if (!opts?.silentError) toast(ALREADY_OPEN);
