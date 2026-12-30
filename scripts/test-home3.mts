@@ -199,9 +199,13 @@ try {
       let shut = true;
       let kept = 0;
       await ctx.route(/\/_next\/static\/.*\.js/, async (r: Any) => {
-        const res = await r.fetch();
-        const body = await res.text();
-        return shut && body.includes("data-h3-tile") ? (kept++, r.abort()) : r.fulfill({ response: res, body });
+        try {
+          const res = await r.fetch();
+          const body = await res.text();
+          await (shut && body.includes("data-h3-tile") ? (kept++, r.abort()) : r.fulfill({ response: res, body }));
+        } catch {
+          // The page is closed: what was still on its way is nobody's.
+        }
       });
       p = await ctx.newPage();
       p.setDefaultTimeout(40_000);
