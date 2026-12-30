@@ -91,6 +91,7 @@ try {
   eq("each says what it is", list.map((r) => r.work), ["Fractional", "Fractional", "Contract", "Interim", "Fractional"]);
 
   log("\nThe company's record");
+  for (const n of of("never")) eq(`${n}: its page says why, and never calls the job contract work`, model.leftWhy(infos.find((i) => i.c.name === n)!), n === "Dunmere Freight" ? "No seats on file yet." /* an intern's posting is never put on file */ : "The job posting on file here is not a leader's role.");
   for (const n of of("never")) check(`${n} is hiring nobody`, !infos.find((i) => i.c.name === n)!.engs.some((e) => model.isDemandRole(e)));
 
   log("\nCrystal Ball");
