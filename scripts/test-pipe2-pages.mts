@@ -747,17 +747,19 @@ async function walk(br: any, BASE: string, w: number, off = false) {
       check(T("...and gone the moment it is picked"), await gone(p, ".pn-say", 1500));
       await pick(p, 6, ".pn-bottom");
       check(T("...what it comes to, as they pick"), await until(p, () => /\$54,000/.test(document.querySelector<HTMLElement>(".pn-adds")?.innerText ?? "")), await one(p, ".pn-signedline"));
-      check(T("...and what happens after those months"), same(await words(p, ".pn-bottom h2"), ["Start date", "How long is the contract?", "What happens after 6 months?"]), await words(p, ".pn-bottom h2"));
+      check(T("...and what happens after those months"), same(await words(p, ".pn-bottom h2"), ["Start date", "How long is the contract?", "What happens after that?"]), await words(p, ".pn-bottom h2"));
       await tap(p, "Save proposal");
-      check(T("...asked for when it is not said"), await has(p, ".pn-say", "Pick what happens after 6 months."), await words(p, ".pn-say"));
+      check(T("...asked for when it is not said"), await has(p, ".pn-say", "Pick what happens after that."), await words(p, ".pn-say"));
       await pick(p, "ends", ".pn-bottom");
       // Any whole number of months, tapped or typed.
+      check(T("6 months has no box of its own under the choices"), (await p.locator(".ln-step").count()) === 0);
+      await pick(p, "other", ".pn-bottom");
       await p.getByRole("button", { name: "One month less" }).click();
       await p.getByRole("button", { name: "One month less" }).click();
-      check(T("4 months: no button of its own, and the question follows"), same(await words(p, ".pn-bottom h2"), ["Start date", "How long is the contract?", "What happens after 4 months?"]) && (await p.locator('.pn-bottom [data-length] .pn-choices [aria-pressed="true"]').count()) === 0, await words(p, ".pn-bottom h2"));
+      check(T("4 months: only Other is on, and the question follows"), same(await words(p, ".pn-bottom h2"), ["Start date", "How long is the contract?", "What happens after that?"]) && (await p.locator('.pn-bottom [data-length] .pn-choices [aria-pressed="true"]').allInnerTexts()).join() === "Other", await words(p, ".pn-bottom h2"));
       await p.locator(".ln-step input").fill("0");
       await tap(p, "Save proposal");
-      check(T("0 months: said in words"), await has(p, ".pn-say", "Type how many months, from 1 to 60."), await words(p, ".pn-say"));
+      check(T("0 months: said in words"), await has(p, ".pn-say", "Enter 1 to 60 months."), await words(p, ".pn-say"));
       await p.locator(".ln-step input").fill("6");
       await tidy(p, "What was proposed");
       await shot(p, "p-proposal");

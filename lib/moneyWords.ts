@@ -172,7 +172,7 @@ const cycleWord = (every: number | undefined) => (!every || every === 1 ? "month
 const noticeOf = (days: number) => `${days === 1 ? "1 day's" : `${group(days)} days'`} notice`;
 
 export const KIND_WORDS: Record<PayKind, string> = { retainer: "Retainer", project: "Project", hourly: "Hourly" };
-export const AFTER_WORDS: Record<AfterTerm, string> = { monthly: "Month to month", renews: "It renews", ends: "It ends" };
+export const AFTER_WORDS: Record<AfterTerm, string> = { monthly: "Month to month", renews: "Renews", ends: "Ends" };
 export const WANT_WORDS: Record<WantNext, string> = { retainer: "Retainer", project: "New project", nothing: "Nothing" };
 
 /* ---------- the headline and the line under it ---------- */
@@ -427,7 +427,7 @@ export const CLIENT = {
   /** What a new agreement by the month would take the place of. */
   replaces: (pays: string): string => `Replaces ${pays}`,
   /** On "They renewed", when they pay for more than one thing: the renewal is about the main one. */
-  goesOn: (pays: string): string => `They still pay ${pays} for the other work.`,
+  goesOn: (pays: string): string => `${pays[0].toUpperCase()}${pays.slice(1)} for the other work stays the same.`,
   /** The line of someone who pays by the month or the hour inside a locked time. */
   lockedTo: (day: string, today: string): string => `Contract ends ${dayShort(day, today)}`,
   /** Under the name on the client's own page. */
@@ -620,7 +620,9 @@ export const FORM: Record<TermField, string> = {
   cut: "Can cut the hours",
   note: "To remember",
 };
-export const FORM_MORE = { projectEnds: "Project ends", notSigned: "Not yet", hours: "Hours", days: "Days" };
+export const FORM_MORE = {
+  /** The "Contract ends" row when there is no last day: "Contract: Month to month". */
+  open: "Contract", projectEnds: "Project ends", notSigned: "Not yet", hours: "Hours", days: "Days" };
 /** "10% of revenue, about $1,200 a month". */
 export const shareWords = (t: Pick<BookTerm, "share" | "shareCents">): string => `${t.share ?? "On top"}${t.shareCents ? ` (about ${dollars(t.shareCents)} a month)` : ""}`;
 /** "$4,000 on March 1, 2027". */

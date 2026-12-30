@@ -100,7 +100,7 @@ export const LINE = {
   /** Where the client's name goes, until the first question is answered. */
   noName: "No name yet",
   renews: (months: number | undefined): string => (months ? `Renews for ${months} month${months === 1 ? "" : "s"}` : "Renews"),
-  ends: "It ends",
+  ends: "Ends",
   /** What a project pays at the start and at the end, while one of the two days is still a question. */
   parts: (pay: readonly { at: string; cents: number }[], today: string): string => pay.map((p) => `${payWords(p.cents, null)} ${/^\d/.test(p.at) ? `on ${dayLong(p.at, today)}` : `at the ${p.at}`}`).join(", "),
   fromFirst: (n: number, unit: string): string => `${n} ${unit}${n === 1 ? "" : "s"} from the first day`,

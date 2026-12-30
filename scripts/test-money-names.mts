@@ -87,7 +87,7 @@ const logoIn = (p: any, sel: string) => p.locator(`${sel} img[src*="/api/logo/"]
 async function money(w: number): Promise<any> {
   const p = await app.open(KEY, w, { money: false });
   p.setDefaultTimeout(8000);
-  const there = p.locator(".bi-act", { hasText: "Change goal" });
+  const there = p.locator(".bi-act", { hasText: "+ Add a deal" });
   const no = p.getByRole("button", { name: "Not now" });
   const to = p.locator('.u3-half[data-half="money"]:visible, .bi-halves button:text-is("Money"):visible, .pn-tabs button[data-tab="money"]:visible').first();
   for (const end = Date.now() + 30_000; Date.now() < end; await p.waitForTimeout(150)) {
@@ -119,6 +119,9 @@ for (const w of [1440, 1280, 390])
     const p = await money(w);
     const names = (await p.locator(".bi-act button").allInnerTexts()).map((t: string) => t.trim());
     check(`${w}: both ways to add are in the header`, names.includes("+ Add a client") && names.includes("+ Add a deal"), names);
+    check(`${w}: the header has Add a client, Add a deal and Find a client, and no goal button`, names.join() === "+ Add a client,+ Add a deal,Find a client", names);
+    const gap = p.locator(".bi-k > div", { hasText: "Gap to goal" });
+    check(`${w}: Change goal is a link in the Gap to goal card, once on the page`, (await gap.getByRole("button", { name: "Change goal" }).count()) === 1 && (await p.getByRole("button", { name: "Change goal" }).count()) === 1);
     check(`${w}: one lime button in it`, (await p.locator(".bi-act .is-lime, .bi-act .lime").count()) === 1, await p.locator(".bi-act").innerHTML());
     check(`${w}: nothing goes past the screen`, (await wide(p)) <= 0, await wide(p));
     await shot(p, `money-${w}`);
@@ -228,13 +231,21 @@ for (const w of [1440, 390])
       await p.locator(`${box} [role=option]`, { hasText: "Birchmoor" }).first().click();
     } else await p.keyboard.press("Enter");
     await p.waitForTimeout(900);
-    if (w === 390) check("a name nobody has is asked for Their website", /Their website/.test(await words(p, box)), await words(p, box));
+    if (w === 390) check("a name nobody has is asked for its Website", /Website/.test(await words(p, box)), await words(p, box));
     await p.getByRole("button", { name: "Add deal" }).click();
-    check(`${w}: with no price it says so`, /Type the price first/.test(await words(p, `${box} #pl2-aco-err`)), await words(p, `${box} #pl2-aco-err`));
+    check(`${w}: with no price it says so`, /Add a price first/.test(await words(p, `${box} #pl2-aco-err`)), await words(p, `${box} #pl2-aco-err`));
     await p.locator(`${box} .pn-money input`).fill("5000");
     await p.locator(`${box} [aria-label="Start date"] button`).nth(1).click();
     await p.locator(`${box} [data-length] button[data-k="6"]`).click();
-    await p.locator(`${box} [aria-label="After 6 months"] button`, { hasText: "Ends" }).click();
+    await p.locator(`${box} [aria-label="What happens after that?"] button`, { hasText: "It ends" }).click();
+    const lengths = p.locator(`${box} [data-length] .pn-choices button`);
+    check(`${w}: the lengths, with Other last`, (await lengths.allInnerTexts()).join() === "3 months,6 months,12 months,Ongoing,Other", await lengths.allInnerTexts());
+    check(`${w}: a length that is a button is not said twice`, (await p.locator(`${box} .ln-step`).count()) === 0);
+    await p.locator(`${box} [data-length] button[data-k="other"]`).click();
+    await p.locator(`${box} .ln-step input`).fill("4");
+    check(`${w}: Other takes any length`, (await p.locator(`${box} .ln-step input`).inputValue()) === "4" && (await p.locator(`${box} [data-length] [aria-pressed="true"]`).allInnerTexts()).join() === "Other");
+    await p.locator(`${box} [data-length] button[data-k="6"]`).click();
+    check(`${w}: ...and a button closes it`, (await p.locator(`${box} .ln-step`).count()) === 0);
     check(`${w}: the sheet fits`, (await wide(p)) <= 0);
     await p.locator(`${box}`).evaluate((e: Element) => (e.scrollTop = 0));
     await shot(p, `deal-sheet-${w}`);
@@ -246,6 +257,51 @@ for (const w of [1440, 390])
     check(`${w}: still in Money, with the deal in the list`, /\$5,000/.test(await row(p, name).innerText()) && (await p.locator(".bi-act").count()) === 1, await row(p, name).innerText());
     check(`${w}: the numbers count it`, (await words(p, ".bi-k")) !== best, best);
     await shot(p, `deal-added-${w}`);
+    await p.context().close();
+  });
+
+await walk("marker", async () => {
+  const p = await money(1440);
+  const at = p.locator(".bi-mark button").first();
+  const says = await at.innerText();
+  await at.click();
+  await p.waitForSelector(".pl2-drawer");
+  check("the marker on the chart opens Add a deal at Proposal", /to proposal pipeline/.test(says) && (await p.locator(".pl2-drawer [role=radio][aria-checked=true]").allInnerTexts()).join() === "Proposal", says);
+  const tabs = (await p.locator(".pl2-drawer").innerText()).replace(/\s+/g, " ");
+  check("Add company and Pick from your list", tabs.includes("Add company") && tabs.includes("Pick from your list") && !/One company|Any company you are|Type a company/.test(tabs), tabs);
+  await p.locator(".pl2-drawer").getByText("Pick from your list", { exact: true }).click();
+  await p.waitForTimeout(900);
+  await shot(p, "deal-list-1440");
+  await p.context().close();
+});
+
+await walk("find", async () => {
+  const p = await money(1440);
+  await p.locator(".bi-act button", { hasText: "Find a client" }).click();
+  await p.waitForFunction(() => /find/.test(location.href) || /Companies/.test(document.querySelector("h1")?.textContent ?? ""));
+  check("Find a client opens Companies, not Add a deal", (await p.locator(".pl2-drawer").count()) === 0);
+  await p.waitForTimeout(1500);
+  await shot(p, "find-client-1440");
+  await p.context().close();
+});
+
+for (const w of [1440, 390])
+  await walk(`every name ${w}`, async () => {
+    const p = await money(w);
+    const split = p.locator(".bi-split li button", { hasText: "Coppervale" }).first();
+    await split.scrollIntoViewIfNeeded();
+    if (w === 1440) {
+      await split.hover();
+      check("a name under Active clients is underlined under the hand", await split.evaluate((e: Element) => getComputedStyle(e).textDecorationLine === "underline" && getComputedStyle(e).cursor === "pointer"));
+    }
+    await split.click();
+    await p.waitForSelector("#co-facts-h, .cop-card");
+    check(`${w}: a name under Active clients opens the company`, /Coppervale Health/.test(await p.locator("body").innerText()));
+    await p.goBack();
+    await p.locator(".bi-act").waitFor();
+    // Every name and logo of a client with a company opens it: none opens the client.
+    const bad = await p.evaluate(() => [...document.querySelectorAll<HTMLElement>(".bi button")].filter((b) => /^(?:C\s*)?Coppervale(?: Health)?(?:\s|$)/.test(b.innerText.trim()) && !b.dataset.co).map((b) => b.outerHTML.slice(0, 160)));
+    check(`${w}: every button that is a client's name opens the company`, !bad.length, bad);
     await p.context().close();
   });
 
@@ -369,6 +425,15 @@ await walk("change deal", async () => {
   await p.keyboard.press("Enter");
   await p.waitForSelector(".pn-dh");
   check("the rest of the row opens the deal, from the keyboard too", /Harborline/.test(await words(p, ".pn-dh")));
+  await p.locator(".pn-dh h1 button").hover();
+  check("on the deal the name is underlined under the hand", await p.locator(".pn-dh h1 button").evaluate((e: Element) => getComputedStyle(e).textDecorationLine === "underline"));
+  for (const sel of [".pn-dh h1 button", ".pn-dh .pn-mark"]) {
+    await p.locator(sel).click();
+    await p.waitForSelector("#co-facts-h, .cop-card");
+    check(`on the deal ${sel} opens the company`, /Harborline Data/.test(await p.locator("body").innerText()));
+    await p.goBack();
+    await p.waitForSelector(".pn-dh");
+  }
   await p.locator(".pn-quick button", { hasText: "More" }).click();
   await p.getByRole("button", { name: "Change company", exact: true }).click();
   await typeCo(p, ".chg-co", "KVQ Digital");

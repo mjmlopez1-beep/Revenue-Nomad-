@@ -79,7 +79,7 @@ export const DRAFTS: SowDraft[] = [
   ]),
   draft("s2", "Norwood Dental", "Norwood agreement.pdf", { kind: "retainer", cents: usd(4000), next: "2027-01-14", start: "2026-10-14", signed: "2026-10-14" }, [
     { k: "amount", label: "Earned monthly", value: "$4,000", page: 1, words: "The fee is $4,000 per month." },
-    { k: "until", label: "Contract ends", value: "Month to month", page: 1, words: "This agreement is month to month, beginning October 14, 2026." },
+    { k: "until", label: "Contract", value: "Month to month", page: 1, words: "This agreement is month to month, beginning October 14, 2026." },
     { k: "next", label: "Next month starts", value: "January 14", page: 1, words: "This agreement is month to month, beginning October 14, 2026." },
     { k: "signed", label: "Signed", value: "October 14, 2026", page: 3, words: "Signed October 14, 2026" },
   ], [

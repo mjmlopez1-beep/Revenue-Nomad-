@@ -328,7 +328,7 @@ function Facts({ t, but = [], change }: { t: TermInput; but?: readonly string[];
     <Card>
       {line("amount", "what you earn", pay.label, cents ? pay.value : "No price yet")}
       {line("start", "the start", FORM.start, t.start ? day(t.start) : "No start date yet")}
-      {line("until", project ? "the end" : "how long", project ? FORM_MORE.projectEnds : FORM.until, until ? day(until) : project ? "No end date yet" : PICK.monthToMonth)}
+      {line("until", project ? "the end" : "how long", project ? FORM_MORE.projectEnds : until ? FORM.until : FORM_MORE.open, until ? day(until) : project ? "No end date yet" : PICK.monthToMonth)}
       {/* What the forecast counts after the last day, said where it can be put right. */}
       {!project && until && line("then", `what happens after ${day(until)}`, FORM.then, AFTER_WORDS[t.then ?? "monthly"])}
       {!project && line("notice", "the notice", FORM.notice, notice ? (t.notice ? `${t.notice} days` : CLIENT.none) : PICK.notKnown, notice ? "Change" : "Add")}

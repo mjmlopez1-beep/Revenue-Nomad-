@@ -246,7 +246,13 @@ export function MoneyTab({ tabs: bar, toBoard, openDeal, addDeal, at, toDeals }:
         toBoard,
         openDeal,
         addDeal,
-        findClient: () => app && openCompanies(app),
+        // Companies on its own list, the ones that fit first: never a search or a list left on.
+        findClient: () => {
+          if (!app) return;
+          if (app.table.query) app.table.setQuery("");
+          if (app.table.tab === "following") app.table.setTab("all");
+          openCompanies(app);
+        },
         toDeals: toDeals ?? toBoard,
         bi,
       },

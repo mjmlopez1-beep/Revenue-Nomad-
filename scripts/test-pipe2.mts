@@ -596,7 +596,7 @@ console.log("\nThe switch on: a price, a start month and a win");
   e = await byId(d.id);
   check("...and Undo takes the win back, terms and all", e.stage === "proposal" && !e.won && e.start === "2027-01" && e.value === 9000, [e.stage, e.won, e.start]);
   const start = await no({ type: "pipeline.signed", id: d.id });
-  check("signed with no month: it asks for one", /month/i.test(start ?? ""), start);
+  check("signed with no month: it asks for one", /start date/i.test(start ?? ""), start);
   const early = await put("replied");
   await act({ type: "pipeline.signed", id: early.id, start: "2026-11" });
   e = await byId(early.id);
