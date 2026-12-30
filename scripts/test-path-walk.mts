@@ -48,7 +48,7 @@ const done = () => {
   check("a posting's label never lands inside its title", said("New fractional role: Head of Sales") === "posted an open fractional Head of Sales role" && said("New open role: VP Sales · 2 days ago") === "posted an open VP Sales role" && said("Contract role: RevOps Lead") === "posted an open contract RevOps Lead role", [said("New fractional role: Head of Sales"), said("Contract role: RevOps Lead")]);
   check("...a title that says it already says it once", said("New fractional role: Fractional CRO") === "posted an open Fractional CRO role", said("New fractional role: Fractional CRO"));
   check("...and a team being hired reads as one", said("Open now: 3 Sales roles") === "posted 3 Sales roles", said("Open now: 3 Sales roles"));
-  const heldEmailOf = ((await import("../app/post/recipientModel")) as any).heldEmailOf ?? (() => "none");
+  const { heldEmailOf } = await import("../app/post/recipientModel");
   const rec = (s: string) => ({ p: { id: "p1", cells: { name: { s: "value", v: "Vera Tran" }, email: s === "value" ? { s, v: "vera@made-up.example" } : { s } } } }) as never;
   const held = (s: string, o: object = {}) => heldEmailOf({ hidden: false, name: "Vera Tran", people: [rec(s)], ...o });
   check("Merlin has the email, locked: found by name or by record, never at a locked company, never once it is open or missing", held("locked") === "p1" && held("locked", { name: "Someone Else", personId: "p1" }) === "p1" && held("locked", { hidden: true }) === null && held("value") === null && held("empty") === null && held("locked", { name: "Vera" }) === null);
@@ -230,20 +230,31 @@ async function walk({ who, plan, w }: (typeof WALKS)[number]) {
     await p.locator(".cp-found").waitFor({ timeout: 60_000 });
     await p.waitForTimeout(1500);
     const found = await text(p, ".cp-found");
-    const title = Number(/found (\d+) contact/.exec(found)?.[1] ?? 0);
+    const got = await p.evaluate(async () => {
+      const [v, k] = await Promise.all(["/api/paths", "/api/paths?known=1"].map((u) => fetch(u).then((r) => r.json())));
+      return { at: v.view?.knowAt as number, people: k.known?.count?.known as number };
+    });
+    const title = Number(/You know people at (\d+) companies\./.exec(found)?.[1] ?? 0);
     const listed = await p.locator(".cp-top li").count();
     const rest = Number((await p.locator("[data-found-rest]").getAttribute("data-found-rest").catch(() => null)) ?? 0);
-    check(`${at}, the file is in: everyone counted is listed or said to be left out`, title > 0 && title === listed + rest, [title, listed, rest, found]);
+    check(`${at}, the file is in: the headline is the server's count, and everyone counted is listed or said to be left out`, title > 0 && title === got.at && got.people === listed + rest, [title, got, listed, rest, found]);
     check(`${at}, the file is in: no place that is not there`, !/Tools/.test(found) && !/Next\./.test(found) && (await p.locator(".cp-found").getByRole("button", { name: "Done" }).count()) === 1, found);
     await shot("file-in");
     await p.keyboard.press("Escape");
     await p.waitForTimeout(2500);
     check(`${at}, the result closed: no window opens by itself`, !(await windows(p)).length, await windows(p));
 
+    await home();
+    const picks = await text(p, "main");
+    check(`${at}, the file is in: Home says who they know where, and never sends them to look`, !/Open it to check who you know/.test(picks) && (plan === "Free" || /You know someone here/.test(picks)), picks.slice(0, 500));
+    if (w === 1440) {
+      const tops: number[] = await p.evaluate(() => [...document.querySelectorAll(".dl-people .dl-who > :first-child")].map((e) => Math.round(e.getBoundingClientRect().top)));
+      check(`${at}: the faces in Your Fractional Network sit on one line`, tops.length > 1 && new Set(tops).size === 1, tops);
+    }
     await step("invite", /Next: invite fractionals/);
     await p.locator("[data-invite-many]").waitFor();
     const ask = await text(p, "[data-invite-known] h2");
-    check(`${at}, the invite window says how many can be invited`, /^You can invite \d+ fractionals?\.$/.test(ask), ask);
+    check(`${at}, the invite window says how many can be invited`, /^\d+ fractionals? you know (isn't|aren't) on Merlin yet\.$/.test(ask), ask);
     await p.locator("[data-invite-many]").click();
     await p.locator("[data-invites-sent]").waitFor();
 
@@ -305,15 +316,18 @@ async function walk({ who, plan, w }: (typeof WALKS)[number]) {
     await p.waitForTimeout(1000);
 
     // What is left: the email, and the note marked as sent. Opening the note did the draft step.
-    const h9 = await step("send", /Next: send the note to the decision maker/, () => p.locator("[data-target-go]").first().click());
+    const h9 = await step("send", /Next: send your note to the decision maker/, () => p.locator("[data-target-go]").first().click());
     check(`${at}: opening the note did the draft step`, h9.done === first.done + 1, [first.count, h9.count]);
-    const sheet = p.locator("[role=dialog]").last();
+    const sheet = p.locator("[role=dialog]").first();
     await sheet.getByRole("button", { name: /Unlock .*email/ }).click();
+    // The price is asked once more, and that Yes opens it.
+    const yes = p.locator("[role=dialog]", { hasText: /for 3 credits\?/ }).last();
+    await yes.getByRole("button", { name: "Unlock email" }).click();
     const unlocked = await p.waitForFunction(() => /made-up\.example/.test([...document.querySelectorAll<HTMLElement>("[role=dialog]")].map((e) => e.innerText + [...e.querySelectorAll("input")].map((i) => i.value).join(" ")).join(" ")), null, { timeout: 20_000 }).then(() => true, () => false);
     const typed = await sheet.locator("textarea").evaluateAll((x: HTMLTextAreaElement[]) => x.map((e) => e.value).sort((a, b) => b.length - a.length)[0] ?? "").catch(() => "");
     check(`${at}: Unlock email puts the address in the note, and the note stays`, unlocked && typed === fromHome.body, [unlocked, typed.slice(0, 80), (await windows(p)).map((x) => x.slice(0, 300))]);
     await shot("unlocked");
-    const h10 = await step("sent", /Next: send the note to the decision maker/, () => p.locator("[data-target-go]").first().click());
+    const h10 = await step("sent", /Next: send your note to the decision maker/, () => p.locator("[data-target-go]").first().click());
     check(`${at}: one step is left, and the path is still on Home`, h10.done === 10, h10.count);
     await p.locator("[role=dialog]").last().getByRole("button", { name: "Mark as sent" }).click();
     await p.waitForTimeout(2500);
