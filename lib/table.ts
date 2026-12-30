@@ -11037,7 +11037,7 @@ async function fullView(
       // Their profile there, as Merlin knows it, so nothing asks for it again (lib/rnlink/known.ts, RN_LOOK_CONNECT).
       ...(connectOn() ? ((k) => (k ? { rnKnown: k.url } : {}))(knownProfile(s, me.id)) : {}),
       // A pasted Revenue Nomad profile link is opened in set-up (RN_PROFILE_LINK).
-      ...(!prof.onboarded && rnPasteFor({ agreed: s.grow?.agreed?.[me.id]?.v, ownersTest: isOwnersTest(seed, s, me) }) ? { rnPaste: true as const, ...(prof.rnTold ? { rnTold: prof.rnTold.url } : {}) } : {}),
+      ...(!prof.onboarded && rnPasteFor({ agreed: s.grow?.agreed?.[me.id], ownersTest: isOwnersTest(seed, s, me) }) ? { rnPaste: true as const, ...(prof.rnTold ? { rnTold: prof.rnTold.url } : {}) } : {}),
       ...(driveFor(s, me.id, isOwner(me), nowMs) ? { gdrive: true as const } : {}),
       leads: !prof.leadsOff,
       // "Sent with Merlin" on what they send clients: on unless a Close member turned it off (sentWithShown).
