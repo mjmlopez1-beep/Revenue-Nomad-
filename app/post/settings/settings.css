@@ -1364,6 +1364,10 @@
   font-size: var(--m-fs-14);
   color: var(--body-ink);
 }
+.st-grid-head > .st-grid-often {
+  align-items: flex-start;
+  justify-content: center !important;
+}
 .st-grid-often-sm {
   display: none;
 }

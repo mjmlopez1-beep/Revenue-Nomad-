@@ -406,7 +406,15 @@ try {
     "7e-lead-plain": { v: answer({ lead: { ...theLead, company: null, title: null, note: null, reads: [], deal: null } }), card: null, words: ["Dana Whitfield wants to talk to you.", lead.email], go: ["Reply to Dana"], no: ["Pipeline at Replied", "Moved to Replied", "What Dana read"] },
     "8-none": { v: answer({}), card: null, words: [], go: [] },
   };
+  // One member reads at most READS_PER_MINUTE (lib/usageGuard.ts), and a Home opened fresh is about 10 of those. On a fast machine
+  // this suite opened Home 33 times in a minute (CI, December 30): the day's read was refused, and Home said "Your day didn't load."
+  const A_MINUTE = 24;
+  const opened: Partial<Record<Who, number[]>> = {};
   const open = async (w: number, v: object, k: Who = "NEW") => {
+    const before = (opened[k] ??= []);
+    const nth = before.at(-A_MINUTE);
+    if (nth) await sleep(Math.max(0, nth + 62_000 - Date.now()));
+    before.push(Date.now());
     const ctx = await browser.newContext({ viewport: { width: w, height: w < 500 ? 844 : 1000 }, reducedMotion: "reduce", deviceScaleFactor: SHOTS ? 2 : 1, permissions: ["clipboard-read", "clipboard-write"] });
     await ctx.addInitScript("window.__name = (f) => f;");
     await ctx.addCookies([{ name: "rn_table", value: TOK[k], url: U }]);
@@ -414,10 +422,14 @@ try {
     await ctx.route(/\/api\/visitors\/mine\?home=1/, (r) => r.fulfill({ json: v }));
     const p = await ctx.newPage();
     p.setDefaultTimeout(20_000);
+    const refused: string[] = [];
+    p.on("response", (r) => void (r.status() >= 400 && r.url().includes("/api/") && refused.push(`${r.status()} ${r.url().replace(U, "")}`)));
     p.on("pageerror", (e) => problems.push(`${w}: ${e.message}`));
     p.on("console", (m) => m.type() === "error" && /Cannot update a component|Hydration|key" prop/.test(m.text()) && problems.push(`${w}: ${m.text().slice(0, 200)}`));
     await p.goto(U + "/", { waitUntil: "domcontentloaded" });
-    await p.locator("[data-day-head]").waitFor({ timeout: 40_000 });
+    // A day that can't be read says so at once, with the reads that failed, not after 40 seconds of waiting.
+    await p.locator("[data-day-head], [data-day-failed]").first().waitFor({ timeout: 40_000 });
+    if (await p.locator("[data-day-failed]").count()) throw new Error(`Home says its day didn't load. Refused reads: ${refused.join(", ") || "none"}`);
     return p;
   };
   for (const w of [1440, 390]) {
