@@ -6,6 +6,8 @@
  */
 import { build } from "esbuild";
 import { createRequire } from "node:module";
+import { spawnSync } from "node:child_process";
+import path from "node:path";
 
 let passes = 0;
 let failures = 0;
@@ -15,13 +17,7 @@ const check = (name: string, ok: boolean, detail?: unknown) => {
   console.log(`${ok ? "PASS" : "FAIL"} ${name}${ok || detail === undefined ? "" : `: ${JSON.stringify(detail)}`}`);
 };
 const need = createRequire(import.meta.url);
-const { chromium } = (() => {
-  try {
-    return need("playwright");
-  } catch {
-    return need("/opt/node22/lib/node_modules/playwright");
-  }
-})();
+const { chromium } = need(path.join(spawnSync("npm", ["root", "-g"], { encoding: "utf8" }).stdout.trim(), "playwright"));
 const js = (await build({ entryPoints: ["scripts/placeWorld.tsx"], bundle: true, write: false, format: "iife", jsx: "automatic", define: { "process.env.NODE_ENV": '"production"' }, logLevel: "error" })).outputFiles[0].text;
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 1000, height: 600 } });
