@@ -104,7 +104,7 @@ const SETUP: { key: SetupKey; label: string; next: string; why: string; go: Setu
   { key: "alerts", label: "Alerts", next: "Turn on an alert", why: "Merlin watches a list for you.", go: { page: "alerts" } },
   { key: "voice", label: "Voice", next: "Set how Merlin writes as you", why: "So drafts sound like you.", go: { sec: "voice" } },
   { key: "profile", label: "Profile", next: "Add your one line", why: "It shows on your card.", go: { sec: "profile" } },
-  { key: "sig", label: "Signature", next: "Add your signature", why: "So proposals go out signed.", go: { sec: "sig" } },
+  { key: "sig", label: "Signature", next: "Add your signature", why: "So what you send goes out signed.", go: { sec: "sig" } },
 ];
 export function setupMeter(x: SetupInput): { items: SetupItem[]; done: number; of: number; next: SetupItem | null; text: string; note: string } {
   const has: Record<SetupKey, boolean | null> = { profile: x.headline, ideal: x.icp, seats: x.seats > 0, source: x.source, voice: x.voice, sig: x.sig, alerts: x.alert };
@@ -341,7 +341,7 @@ export function connRows(x: ConnInput): ConnRow[] {
       status: gr.connected ? (gr.broken ? (gr.via === "oauth" ? "Needs connecting again" : "Key stopped working") : "Connected") : "Not connected",
       since: gr.connected ? (gr.via === "oauth" ? "Your Granola account" : gr.last4 ? `Key ends ${gr.last4}` : "Connected") : "Optional",
       trouble: !!gr.broken,
-      reads: gr.weekly ? "Your recent calls and their transcripts, for a proposal, a call workflow you turn on, or the weekly update of a client you said yes to." : "Your recent calls and their transcripts, for a proposal or a call workflow you turn on.",
+      reads: `Your recent calls and their transcripts, for ${[x.proposalsSoon ? "" : "a proposal", "a call workflow you turn on", gr.weekly ? "the weekly update of a client you said yes to" : ""].filter(Boolean).join(", ").replace(/, ([^,]*)$/, gr.weekly && !x.proposalsSoon ? ", or $1" : " or $1")}.`,
       never: "Store a transcript.",
       last: gr.connected && gr.connectedAt ? `Since ${day(gr.connectedAt)}` : "Nothing yet",
       feeds: [
