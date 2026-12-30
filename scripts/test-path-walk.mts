@@ -58,7 +58,7 @@ const done = () => {
 }
 
 if (!PORT) {
-  console.log("(no PATH_WALK_PORT: the walk in a browser is skipped)");
+  console.log("SKIP the walk in a browser: no PATH_WALK_PORT");
   done();
 }
 if (!check("there is a build to walk (npm run build)", existsSync(path.join(ROOT, ".next/BUILD_ID")))) done();
