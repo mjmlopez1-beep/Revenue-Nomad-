@@ -5910,9 +5910,9 @@ function sayInvitesUnpaid(s: State, seed: Seed): void {
 /** Set-up has sent the box "Hide my name on my seats" since this day. */
 const HIDE_ASKED_SINCE = "2026-11-28";
 /**
- * Members whose seats show their name though they may have ticked "Hide my name on my seats" in set-up: until Dec 30, 2026 a lost save
- * of that box said nothing. `most`: joined since the box, finished set-up, hold a seat and hide nothing; nearly all of them left the box
- * empty. `likely`: set-up's very next save, the "What's new" mark, is missing too. Counted for the owner; nobody's name is changed.
+ * Members whose seats show their name, for the owner to read as numbers. `most`: joined since the box, finished set-up, hold a seat and
+ * hide nothing; nearly all of them left the box empty. `likely`: set-up's last save, the "What's new" mark, is missing too. Nobody's name
+ * is changed.
  */
 function namesShown(s: State): { likely: number; most: number } {
   const holds = new Set(Object.entries(s.values).flatMap(([k, v]) => (k.endsWith(".operator") && v.memberId && v.status !== "removed" ? [v.memberId] : [])));
