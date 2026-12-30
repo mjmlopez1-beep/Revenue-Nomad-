@@ -42,7 +42,7 @@ export interface VoiceStyle {
   signoff: VoiceSignoff;
   /** The name under the sign-off. */
   name: VoiceName;
-  /** short: three sentences. medium: five. */
+  /** short: up to three sentences. medium: up to five (VOICE_SENTENCES). */
   length: VoiceLength;
   formality: VoiceFormality;
   /** "I'd" and "it's", or "I would" and "it is". */
@@ -212,7 +212,7 @@ export function voiceRows(v: VoiceStyle, me: string): [string, string][] {
   return [
     [VOICE_WORDS.greeting, greetingWords(v.greeting)],
     [VOICE_WORDS.signoff, signoffWords(v.signoff, v.name, me)],
-    [VOICE_WORDS.length, v.length === "short" ? "Short, about three sentences" : "Medium, about five sentences"],
+    [VOICE_WORDS.length, lengthWords(v.length, ", ")],
     [VOICE_WORDS.formality, v.formality.charAt(0).toUpperCase() + v.formality.slice(1)],
     [VOICE_WORDS.contractions, v.contractions ? "Yes (I'd, it's)" : "No (I would, it is)"],
     [VOICE_WORDS.exclamations, v.exclamations === "sometimes" ? "Sometimes" : "Never"],
@@ -285,3 +285,50 @@ export const asSentence = (p: string) => {
   const s = v.charAt(0).toUpperCase() + v.slice(1);
   return /[.!?…]$/.test(s) ? s : `${s}.`;
 };
+
+/* ---------- the length they chose ---------- */
+
+/** The most sentences a note may have between its greeting and its sign-off. Small talk, a stock phrase and thanks count. */
+export const VOICE_SENTENCES: Record<VoiceLength, number> = { short: 3, medium: 5 };
+/** "Short · up to 3 sentences". */
+export const lengthWords = (l: VoiceLength, dot = " · ") => `${l === "short" ? "Short" : "Medium"}${dot}up to ${VOICE_SENTENCES[l]} sentences`;
+
+/** Not a sentence's end: "Dr. Reed", "Acme Inc. Holdings", "J. Reed". */
+const ABBREVIATED = /(?:\b(?:Mr|Mrs|Ms|Dr|St|Inc|Ltd|Co|Corp|No|vs)|\b[A-Z])\.$/;
+/** A text's sentences, in order. An emoji after the last one stays with it. */
+export function sentencesOf(text: string): string[] {
+  const out: string[] = [];
+  for (const bit of text.trim().split(/(?<=[.!?…]["”’)]?)\s+(?=["“‘(]?[A-Z0-9])/)) {
+    if (out.length && ABBREVIATED.test(out[out.length - 1])) out[out.length - 1] += ` ${bit}`;
+    else if (bit.trim()) out.push(bit.trim());
+  }
+  return out;
+}
+
+/** What each part of a note is worth when there isn't room for all of it: the lowest goes first, and among equals the later one. */
+export const PART = { thanks: 0, extra: 1, bridge: 2, phrase: 3, spare: 4, smalltalk: 5, core: 6, ask: 9 } as const;
+export interface NotePart {
+  text: string;
+  worth: number;
+  /** The paragraph it sits in. */
+  para: number;
+  /** Which of its sentences carry it: the first (the default), one by its place, the question, or every one. The others are extra. */
+  holds?: number | "question" | "all";
+}
+/** A note's parts cut to the most sentences the member chose, whole sentences only, in the order they were. `most` null: all of them. */
+export function fitParts(parts: readonly NotePart[], most: number | null): { para: number; text: string }[] {
+  let left = parts.flatMap((p) => {
+    const xs = sentencesOf(p.text);
+    const q = xs.findIndex((x) => /\?["”’)]?(?:\s|$)/.test(x));
+    const at = p.holds === "question" ? Math.max(q, 0) : typeof p.holds === "number" ? Math.min(p.holds, xs.length - 1) : 0;
+    return xs.map((text, k) => ({ text, para: p.para, worth: p.holds === "all" || k === at ? p.worth : Math.min(p.worth, PART.extra) }));
+  });
+  while (most !== null && left.length > most) {
+    const low = Math.min(...left.map((x) => x.worth));
+    const k = left.map((x) => x.worth).lastIndexOf(low);
+    left = left.filter((_, i) => i !== k);
+  }
+  const paras = new Map<number, string[]>();
+  for (const x of left) paras.set(x.para, [...(paras.get(x.para) ?? []), x.text]);
+  return [...paras.keys()].sort((a, b) => a - b).map((k) => ({ para: k, text: paras.get(k)!.join(" ") }));
+}

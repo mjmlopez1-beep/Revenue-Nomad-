@@ -24,7 +24,7 @@ import { ownTitle } from "./memberName";
 import { HIDDEN_COMPANY } from "./tableFields";
 import { conversationRec } from "./messages";
 import { sideOf } from "./messageState";
-import { styleOf, voiceSummary, NEUTRAL_VOICE } from "./voice";
+import { styleOf, voiceSummary, NEUTRAL_VOICE, VOICE_SENTENCES } from "./voice";
 import { closeTierName } from "./billing/rules";
 
 export const MESSAGE_AI_CONSENT =
@@ -180,7 +180,7 @@ export async function draftReply(token: string | null, a: { conversationId?: unk
         .slice(-10)
         .map((m) => ({ from: m.mine ? "you" : rec.with.first, text: m.text.slice(0, 1200) })),
       about,
-      me: { title: ownTitle(s.profiles[me.id]).slice(0, 80), voice: voiceSummary(voice ? styleOf(voice) : NEUTRAL_VOICE, T.firstName(me.name)) },
+      me: { title: ownTitle(s.profiles[me.id]).slice(0, 80), voice: voiceSummary(voice ? styleOf(voice) : NEUTRAL_VOICE, T.firstName(me.name)) + (voice ? `. At most ${VOICE_SENTENCES[styleOf(voice).length]} sentences.` : "") },
       them: { first: rec.with.first, title: rec.with.title.slice(0, 80) },
       short: a.short === true,
     };

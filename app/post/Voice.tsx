@@ -186,7 +186,7 @@ export function VoiceSheet({ me, onClose }: { me: Me; onClose: () => void }) {
           options={VOICE_NAMES.map((n) => [n, n === "first" ? me.name.trim().split(/\s+/)[0] || "First name" : n === "full" ? me.name || "Full name" : "No name"] as const)}
           onChange={(x) => set("name", x)}
         />
-        <Pick label="Length" value={v.length} options={VOICE_LENGTHS.map((l) => [l, l === "short" ? "Short · 3 sentences" : "Medium · 5 sentences"] as const)} onChange={(x) => set("length", x)} />
+        <Pick label="Length" value={v.length} options={VOICE_LENGTHS.map((l) => [l, lengthWords(l)] as const)} onChange={(x) => set("length", x)} />
         <Pick label="Tone" value={v.formality} options={VOICE_FORMALITY.map((f) => [f, cap(f)] as const)} onChange={(x) => set("formality", x)} />
         <Pick
           label="Contractions"

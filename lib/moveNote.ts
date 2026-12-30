@@ -16,7 +16,7 @@
 import type { RadarKind, RadarRow } from "./radar/types";
 import { tidyLine } from "./matchRules";
 import { clientKinds, firstOf, myWords, seatWords, sharedLine, type SharedCompanies } from "./partners";
-import { NEUTRAL_VOICE, asSentence, expandContractions, phraseSlot, styleOf, type VoiceFormality, type VoiceProfile, type VoiceStyle } from "./voice";
+import { NEUTRAL_VOICE, PART, VOICE_SENTENCES, asSentence, expandContractions, fitParts, phraseSlot, styleOf, type NotePart, type VoiceFormality, type VoiceProfile, type VoiceStyle } from "./voice";
 import { hiredWords, knowTie, sinceMonth, type BuyerCtx, type Move, type MoveMe } from "./moves";
 import type { IntroAsk } from "./paths/intro";
 import { historyLines, openingLine, sourceNames, type WarmFacts, type WarmTie } from "./warmNote";
@@ -342,6 +342,10 @@ interface Template {
   subject: string;
   sentences: Tone[];
   short: number[];
+  /** Of the short note's: the ones that go when there still isn't room. */
+  spare?: number[];
+  /** Which sentence of an entry carries it, where it isn't the first (lib/voice.ts NotePart). */
+  holds?: Record<number, NotePart["holds"]>;
   /** A paragraph that always closes the note, whatever its length (the claim link). */
   tail?: string;
   /** How the sentences group into paragraphs (a warm note): left out, the opening pair, the middle and the ask. */
@@ -373,6 +377,8 @@ function storyTemplate(f: NoteFacts): Template {
     sentences: x.lines.map(toned),
     short: x.lines.map((l, k) => (l.part === "bridge" || (l.part === "tie" && x.lines.findIndex((y) => y.part === "tie") !== k) ? -1 : k)).filter((k) => k >= 0),
     groups: x.groups,
+    // No room for all of it: a note led by the timing gives up the proof, one led by the result gives up how they know each other.
+    spare: x.lines.map((l, k) => (l.part === (x.angle === "trigger" ? "me" : st.tie?.kind === "introMade" ? "now" : "tie") ? k : -1)).filter((k) => k >= 0),
     noSmalltalk: x.lines.some((l) => l.part === "tie" && /^Hope you've been well/.test(l.text)),
   });
   return { ...asTemplate(r.stories[0]), stories: r.stories.map((x) => ({ story: x, t: asTemplate(x) })), facts: r.facts, rung: r.rung, improve: r.improve };
@@ -416,7 +422,7 @@ function template(f: NoteFacts): Template {
     case "holderInvite": {
       const x: NonNullable<NoteFacts["peer"]> = f.peer ?? { now: false, fn: null, tie: "never" as const, onMerlin: false };
       const n = peerNote({ company: co || null, now: x.now, undated: x.undated, fn: x.fn, tie: x.tie, onMerlin: x.onMerlin, me: { first: f.me.first, as: me }, link: f.kind === "holderInvite" ? f.link : null });
-      return { subject: n.subject, sentences: n.sentences, short: n.short, groups: n.groups, noSmalltalk: true, ...(n.tail ? { tail: n.tail } : {}) };
+      return { subject: n.subject, sentences: n.sentences, short: n.short, spare: n.spare, holds: n.holds, groups: n.groups, noSmalltalk: true, ...(n.tail ? { tail: n.tail } : {}) };
     }
     case "peerInvite": {
       // Fractionals' Invite to connect: a fractional who serves the same kind of clients. `seat` is their side ("RevOps"), when known.
@@ -442,6 +448,7 @@ function template(f: NoteFacts): Template {
           { casual: "Up for connecting?", neutral: "Open to connecting?", formal: "Would you be open to connecting?" },
         ],
         short: [0, 1, 4],
+        spare: [1],
         ...(f.link ? { tail: `I'm on Merlin, a data exchange for fractional operators. Connect with me there:\n${f.link}` } : {}),
       };
     }
@@ -471,7 +478,7 @@ function template(f: NoteFacts): Template {
           },
           { casual: "Anyone come to mind? Happy to return the favor.", neutral: "Does anyone come to mind? I'm glad to return the favor.", formal: "Does anyone come to mind? I'd be glad to return the favor." },
         ],
-        short: [1, 3, 4],
+        short: [1, 2, 3],
       };
     }
     case "introAsk": {
@@ -539,20 +546,21 @@ const SMALLTALK: Tone = { casual: "Hope you're doing well.", neutral: "Hope you'
 
 /**
  * The note for a move, written from its template in the member's voice (lib/voice.ts): their
- * greeting and sign-off, three sentences or five, their tone, with or without contractions, an
+ * greeting and sign-off, up to the sentences they chose (three or five), their tone, with or without contractions, an
  * exclamation mark or an emoji where they use them, small talk first when they do, and at most one
  * of their stock phrases where it fits. With no voice saved it is the plain template.
  */
 export function draftNote(f: NoteFacts, voice?: VoiceProfile | VoiceStyle | null): NoteDraft {
   const v = voice ? styleOf(voice) : NEUTRAL_VOICE;
+  const most = voice ? VOICE_SENTENCES[v.length] : null;
   const t = template(f);
   if (t.gate) return { kind: f.kind, subject: "", body: "", to: f.to, voiced: !!voice, gate: t.gate, variants: [], facts: t.facts ?? [] };
   if (t.stories?.length) {
-    const variants = t.stories.map(({ story, t: tt }) => ({ angle: story.angle, label: story.label, ...renderTemplate(f, tt, v), cites: [...new Set(story.lines.flatMap((l) => l.cites))].filter((x) => x !== "ask") }));
+    const variants = t.stories.map(({ story, t: tt }) => ({ angle: story.angle, label: story.label, ...renderTemplate(f, tt, v, most), cites: [...new Set(story.lines.flatMap((l) => l.cites))].filter((x) => x !== "ask") }));
     const used = new Set(variants[0].cites);
     return { kind: f.kind, subject: variants[0].subject, body: variants[0].body, to: f.to, voiced: !!voice, gate: null, variants, facts: (t.facts ?? []).filter((x) => used.has(x.id)), rung: t.rung, improve: t.improve ?? [] };
   }
-  return { kind: f.kind, ...renderTemplate(f, t, v), to: f.to, voiced: !!voice };
+  return { kind: f.kind, ...renderTemplate(f, t, v, most), to: f.to, voiced: !!voice };
 }
 
 /**
@@ -561,22 +569,31 @@ export function draftNote(f: NoteFacts, voice?: VoiceProfile | VoiceStyle | null
  */
 export function plainNote(n: { to: { name: string } | null; me: { first: string; name: string }; subject: string; sentences: readonly [string, string, string] }, voice?: VoiceProfile | VoiceStyle | null): { subject: string; body: string } {
   const v = voice ? styleOf(voice) : NEUTRAL_VOICE;
-  return renderTemplate(n, { subject: n.subject, sentences: n.sentences.map((x) => ({ casual: x, neutral: x, formal: x })), short: [0, 1, 2] }, v);
+  return renderTemplate(n, { subject: n.subject, sentences: n.sentences.map((x) => ({ casual: x, neutral: x, formal: x })), short: [0, 1, 2] }, v, voice ? VOICE_SENTENCES[v.length] : null);
 }
 
-/** A template in the member's voice: greeting, the sentences in their tone and length, small talk, sign-off. */
-function renderTemplate(f: { to: { name: string } | null; me: { first: string; name: string } }, t: Template, v: VoiceStyle): { subject: string; body: string } {
+/**
+ * A template in the member's voice: greeting, the sentences in their tone, small talk, sign-off. `most`: the sentences they
+ * chose (lib/voice.ts VOICE_SENTENCES), counted as a reader counts them; null with no voice saved. The ask and the reason
+ * always stay. A claim link is a block of its own under the note and is not counted.
+ */
+function renderTemplate(f: { to: { name: string } | null; me: { first: string; name: string } }, t: Template, v: VoiceStyle, most: number | null): { subject: string; body: string } {
   const tone = v.formality;
   const fix = (x: string) => (v.contractions ? x : expandContractions(x));
-  const picked = (v.length === "short" ? t.short.map((k) => t.sentences[k]) : t.sentences).map((x) => fix(x[tone]));
+  const kept = v.length === "short" ? t.short : t.sentences.map((_, k) => k);
+  const last = kept[kept.length - 1];
   // Paragraphs: the opening pair, the middle, and the ask on a line of its own (a warm note: its own groups).
-  const ask = picked[picked.length - 1];
-  const keep = new Set(v.length === "short" ? t.short : t.sentences.map((_, k) => k));
-  const paras = t.groups
-    ? t.groups.map((g) => g.filter((k) => keep.has(k)).map((k) => fix(t.sentences[k][tone])).join(" ")).filter(Boolean)
-    : picked.length === 3
-        ? [`${picked[0]} ${picked[1]}`, ask]
-        : [`${picked[0]} ${picked[1]}`, picked.slice(2, -1).join(" "), ask];
+  const paraOf = (k: number) => {
+    if (t.groups) return t.groups.findIndex((g) => g.includes(k)) + 1;
+    const n = kept.indexOf(k);
+    return n < 2 ? 1 : k === last ? 3 : 2;
+  };
+  const parts: NotePart[] = kept.map((k) => ({
+    text: fix(t.sentences[k][tone]),
+    para: paraOf(k),
+    worth: k === last ? PART.ask : !t.short.includes(k) ? PART.bridge : t.spare?.includes(k) ? PART.spare : PART.core,
+    holds: t.holds?.[k] ?? (k === last ? "question" : 0),
+  }));
   // At most one stock phrase: their own small talk when they open with it, else their closing line.
   const openPhrase = v.opener === "smalltalk" && !t.noSmalltalk ? v.phrases.find((p) => phraseSlot(p) === "open") : undefined;
   const closePhrase = openPhrase ? undefined : v.phrases.find((p) => phraseSlot(p) === "close");
@@ -588,18 +605,24 @@ function renderTemplate(f: { to: { name: string } | null; me: { first: string; n
   if (v.opener === "smalltalk" && !t.noSmalltalk) {
     let s = openPhrase ? asSentence(openPhrase) : fix(SMALLTALK[tone]);
     if (bang && s.endsWith(".")) (s = `${s.slice(0, -1)}!`), (banged = true);
-    paras[0] = `${s} ${paras[0]}`;
+    parts.unshift({ text: s, para: Math.min(...parts.map((p) => p.para)), worth: PART.smalltalk, holds: "all" });
   }
-  if (v.emoji) paras[paras.length - 1] = `${paras[paras.length - 1]} 🙂`;
-  lines.push(...paras);
-  if (t.tail) lines.push(v.contractions ? t.tail : t.tail.replace("we're connected", "we are connected"));
-  if (closePhrase) lines.push(asSentence(closePhrase));
   let signoff: string = v.signoff === "none" ? "" : v.signoff;
+  const TAIL = 8;
+  if (closePhrase) parts.push({ text: asSentence(closePhrase), para: TAIL, worth: PART.phrase, holds: "all" });
   if (bang && !banged) {
-    // One exclamation mark, where they'd put it: on their thanks.
+    // One exclamation mark, where they'd put it: on their thanks. With no sign-off of their own, the thanks is the sign-off.
+    const thanks = tone === "formal" ? "Thank you!" : "Thanks!";
     if (signoff === "Thanks,") signoff = "Thanks!";
-    else if (!closePhrase || !/!$/.test(closePhrase)) lines.push(tone === "formal" ? "Thank you!" : "Thanks!");
+    else if (!signoff && !closePhrase) signoff = thanks;
+    else if (!closePhrase || !/!$/.test(closePhrase)) parts.push({ text: thanks, para: TAIL + 1, worth: PART.thanks, holds: "all" });
   }
+  const paras = fitParts(parts, most);
+  const body = paras.filter((p) => p.para < TAIL);
+  if (v.emoji) body[body.length - 1].text += " 🙂";
+  lines.push(...body.map((p) => p.text));
+  if (t.tail) lines.push(v.contractions ? t.tail : t.tail.replace("we're connected", "we are connected"));
+  lines.push(...paras.filter((p) => p.para >= TAIL).map((p) => p.text));
   const name = v.name === "none" ? "" : v.name === "full" ? f.me.name : f.me.first;
   const sign = [signoff, name].filter(Boolean).join("\n");
   if (sign) lines.push(sign);

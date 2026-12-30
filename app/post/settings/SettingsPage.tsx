@@ -34,7 +34,7 @@ import type { AlertsView } from "@/lib/inbox";
 import { FUNCTIONS, NAME_HIDDEN } from "@/lib/tableFields";
 import { DISPLAY_NAME_MAX, NAME_CHANGES_MAX, NOT_CHOSEN_SEE, displayNameProblem, nameForOthers, seeLine, tidyDisplayName } from "@/lib/memberName";
 import { agentDoes, agentPlans, closeHidden, closeTierName, planName } from "@/lib/billing/rules";
-import { NEUTRAL_VOICE, chosenVoice, VOICE_EXCLAMATIONS, VOICE_FORMALITY, VOICE_GREETINGS, VOICE_LENGTHS, VOICE_NAMES, VOICE_OPENERS, VOICE_PHRASES_MAX, VOICE_PHRASE_CHARS, VOICE_SIGNOFFS, greetingWords, phraseProblem, styleOf, type VoiceStyle } from "@/lib/voice";
+import { NEUTRAL_VOICE, chosenVoice, VOICE_EXCLAMATIONS, VOICE_FORMALITY, VOICE_GREETINGS, VOICE_LENGTHS, lengthWords, VOICE_NAMES, VOICE_OPENERS, VOICE_PHRASES_MAX, VOICE_PHRASE_CHARS, VOICE_SIGNOFFS, greetingWords, phraseProblem, styleOf, type VoiceStyle } from "@/lib/voice";
 import { IconCheck, IconChevron, IconX } from "../../ui/shared";
 import { copyText } from "../hooks";
 import { useApp } from "../shell/pages";
@@ -929,7 +929,7 @@ function VoiceSec({ draft, setDraft, say }: { draft?: VoiceDraft; setDraft: (d: 
         <Chips label="Greeting" hint="Dana stands in for their first name" options={VOICE_GREETINGS.map((g) => [g, g === "none" ? "None" : greetingWords(g)] as const)} on={(x) => d.v.greeting === x} pick={(x) => set("greeting", x)} />
         <Chips label="Sign-off" options={VOICE_SIGNOFFS.map((s) => [s, s === "none" ? "None" : s] as const)} on={(x) => d.v.signoff === x} pick={(x) => set("signoff", x)} />
         <Chips label="Signed with" options={VOICE_NAMES.map((x) => [x, x === "first" ? first : x === "full" ? me.name : "No name"] as const)} on={(x) => d.v.name === x} pick={(x) => set("name", x)} />
-        <Chips label="Length" options={VOICE_LENGTHS.map((l) => [l, l === "short" ? "Short · 3 sentences" : "Medium · 5 sentences"] as const)} on={(x) => d.v.length === x} pick={(x) => set("length", x)} />
+        <Chips label="Length" options={VOICE_LENGTHS.map((l) => [l, lengthWords(l)] as const)} on={(x) => d.v.length === x} pick={(x) => set("length", x)} />
         <Chips label="Tone" options={VOICE_FORMALITY.map((f) => [f, cap(f)] as const)} on={(x) => d.v.formality === x} pick={(x) => set("formality", x)} />
         <Chips
           label="Contractions"

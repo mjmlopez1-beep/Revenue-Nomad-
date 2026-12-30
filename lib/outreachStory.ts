@@ -922,6 +922,10 @@ export interface PeerNote {
   sentences: PeerTone[];
   /** The sentences a short voice keeps. */
   short: number[];
+  /** Of the short voice's: the ones that go when there still isn't room. */
+  spare?: number[];
+  /** Which sentence of an entry carries it, where it isn't the first (lib/voice.ts NotePart). */
+  holds?: Record<number, number | "all">;
   groups: number[][];
   tail: string | null;
 }
@@ -975,7 +979,7 @@ export function peerNote(x: PeerNoteIn): PeerNote {
       x.tie === "never"
         ? { casual: `Up for a quick call?${connect ? " Let's connect on Merlin too." : ""}`, neutral: `Would you be open to a short call?${connect ? " It would be good to connect on Merlin too." : ""}`, formal: `Would you be open to a short call?${connect ? " It would be good to connect on Merlin as well." : ""}` }
         : { casual: `Let's set up a call${connect ? " and connect on Merlin" : ""}.`, neutral: `Let's set up a call${connect ? " and connect on Merlin" : ""}.`, formal: `Shall we set up a call${connect ? " and connect on Merlin" : ""}?` };
-    return { subject: x.tie === "never" ? "Hello from a fellow fractional" : !x.now ? (x.company ? `Your time at ${x.company}` : "Catching up") : x.company ? `How is it going with ${x.company}?` : "Catching up", sentences: [open, help, bring, call], short: [0, 1, 3], groups: [[0], [1, 2], [3]], tail };
+    return { subject: x.tie === "never" ? "Hello from a fellow fractional" : !x.now ? (x.company ? `Your time at ${x.company}` : "Catching up") : x.company ? `How is it going with ${x.company}?` : "Catching up", sentences: [open, help, bring, call], short: [0, 1, 3], ...(x.tie === "quiet" ? { holds: { 0: 1 } } : {}), groups: [[0], [1, 2], [3]], tail };
   }
   const open: PeerTone =
     x.tie === "never"
@@ -993,6 +997,8 @@ export function peerNote(x: PeerNoteIn): PeerNote {
       { ...bring, neutral: `${bring.neutral}${connect ? " It would be good to connect on Merlin too." : ""}` },
     ],
     short: [0, 1, 2],
+    spare: [1],
+    holds: { ...(x.tie === "quiet" ? { 0: 1 } : {}), 2: "all" as const },
     groups: [[0, 1], [2], [3]],
     tail,
   };
