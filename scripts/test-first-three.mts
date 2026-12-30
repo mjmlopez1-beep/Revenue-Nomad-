@@ -223,7 +223,10 @@ async function main() {
   const v = await memberView((await t.memberForToken(VP_TOKEN))!);
   const needInfo = v.byId.get(P("c_need"))!;
   const nOpp = OP.opportunity({ c: needInfo.c, facts: (await import("../app/post/model")).coFitFacts(needInfo.c), row: null, way: { kind: "none" }, me: { function: "Sales", icp: ICP }, name: needInfo.c.name, now: Date.now() });
-  check("the company with three supporting hires and no Sales leader on file reads as a leadership need", /^3 Sales roles opened since [A-Z][a-z]{2} \d+\. No Sales leader on file\.$/.test(nOpp.parts.find((p) => p.key === "need")!.reason), nOpp.parts.find((p) => p.key === "need"));
+  const needSays = nOpp.parts.find((p) => p.key === "need")!.reason;
+  // The first of them opened 50 days ago (firstThreeWorld.mts). Its year is said only when it is not this one.
+  const sinceYear = new Date(Date.now() - 50 * 86_400_000).getUTCFullYear();
+  check("the company with three supporting hires and no Sales leader on file reads as a leadership need", /^3 Sales roles opened since [A-Z][a-z]{2} \d+(, \d{4})?\. No Sales leader on file\.$/.test(needSays) && (/, \d{4}/.exec(needSays)?.[0] ?? null) === (sinceYear === new Date().getUTCFullYear() ? null : `, ${sinceYear}`), nOpp.parts.find((p) => p.key === "need"));
   const ranked = rankedMoves(
     [...(cb?.rows ?? [])].map((row) => ({ row, rec: v.byId.get(row.id)!.c })).filter((x) => x.rec),
     v.view.me!,

@@ -29,6 +29,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { ID, TOK, WORLD_UNSET, worldEnv } from "./homeLoopWorld.mts";
 import { LONG_NAME, M2, MAYA_TOKEN, SHARED, writeMsg2World } from "./msg2World.mts";
+import { stopServer } from "./testServer.mjs";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const PORT = Number(process.env.MSG2_PORT ?? 0);
@@ -281,12 +282,7 @@ async function pages() {
   const dir = mkdtempSync(path.join(tmpdir(), "rn-msg2p-"));
   writeMsg2World(dir);
   let server: ChildProcess | null = null;
-  const stop = async () => {
-    if (!server || server.exitCode !== null) return;
-    const gone = new Promise((r) => server!.once("exit", r));
-    server.kill("SIGTERM");
-    await gone;
-  };
+  const stop = () => stopServer(server);
   const start = async (on: boolean) => {
     await stop();
     const env: Record<string, string | undefined> = { ...process.env, ...worldEnv(dir, BASE), RN_POD_REACH: "1" };

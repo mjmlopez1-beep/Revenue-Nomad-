@@ -24,6 +24,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { firstReplyEnv, oneDay, writeFirstReplyWorld } from "./firstReplyWorld.mts";
 import { ID, WORLD_UNSET } from "./homeLoopWorld.mts";
+import { stopServer } from "./testServer.mjs";
 
 (Module as unknown as { _extensions: Record<string, (m: { exports: unknown }) => void> })._extensions[".css"] = (m) => {
   m.exports = {};
@@ -382,7 +383,7 @@ async function overHttp(): Promise<void> {
     }
     throw new Error(`the server did not start on ${PORT}: ${log.slice(-600)}`);
   };
-  const stop = (srv: ChildProcess) => new Promise<void>((r) => (srv.once("exit", () => r()), srv.kill("SIGTERM")));
+  const stop = (srv: ChildProcess) => stopServer(srv);
   const post = async (m: M, action: Record<string, unknown>): Promise<Ans> => {
     const r = await fetch(`${base}/api/table`, { method: "POST", headers: { "content-type": "application/json", cookie: `rn_table=${m.tok}` }, body: JSON.stringify({ action }) });
     const j: any = await r.json().catch(() => ({ error: `not JSON (${r.status})` }));
