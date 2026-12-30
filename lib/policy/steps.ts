@@ -10,7 +10,7 @@
  * Everything asks recordsNow, member by member. No Node imports: the pages, the server and the tests read it as it is.
  */
 import { growOf, type GrowState } from "../growCore";
-import { atLeast } from "./core";
+import { atLeast, startsAt } from "./core";
 
 /** The day it starts for a member who joined before STEPS_SINCE. Fixed by the owner: it does not move with the policy version. */
 export const STEPS_DAY = "2027-01-01";
@@ -25,11 +25,9 @@ export interface StepsStore {
 }
 type Has = { grow?: GrowState };
 
-/** The middle of that day in UTC, so it is that day already in every state of the US. */
-const startOf = (day: string) => Date.parse(`${day}T12:00:00Z`);
 /** That day as the member's own calendar has it: "January 18", in the time zone of the page that asks. */
 export const startWords = (day: string, year = false, timeZone?: string): string =>
-  new Date(startOf(day)).toLocaleDateString("en-US", { month: "long", day: "numeric", ...(year ? { year: "numeric" } : {}), ...(timeZone ? { timeZone } : {}) });
+  new Date(startsAt(day)).toLocaleDateString("en-US", { month: "long", day: "numeric", ...(year ? { year: "numeric" } : {}), ...(timeZone ? { timeZone } : {}) });
 
 /** Joined with a version that says it. */
 export const joinedKnowing = (s: Has, id: string): boolean => {
@@ -38,7 +36,7 @@ export const joinedKnowing = (s: Has, id: string): boolean => {
 };
 export const stepsOff = (s: Has, id: string): boolean => !!s.grow?.steps?.off?.[id];
 /** Merlin may record this member's steps at this moment. The one question every writer and every reader of steps asks. */
-export const recordsNow = (s: Has, id: string, nowMs: number): boolean => !stepsOff(s, id) && (joinedKnowing(s, id) || nowMs >= startOf(STEPS_DAY));
+export const recordsNow = (s: Has, id: string, nowMs: number): boolean => !stepsOff(s, id) && (joinedKnowing(s, id) || nowMs >= startsAt(STEPS_DAY));
 
 /** Nothing recorded before this moment is kept: when they turned it back on. 0: never off. */
 export const stepsKeptFrom = (s: Has, id: string): number => Date.parse(s.grow?.steps?.back?.[id] ?? "") || 0;
