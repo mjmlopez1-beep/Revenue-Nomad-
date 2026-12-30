@@ -7,6 +7,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { dayAt } from "@/lib/localDay";
+import { draftOpen } from "../../journey";
 import dynamic from "next/dynamic";
 import onDemand from "../../onDemand";
 import type { CompanyRecord } from "@/lib/company/record";
@@ -106,7 +107,7 @@ export function TopCardView({ i, name, locked, crystal, record, failed, reload, 
     toast(r.message || (r.ok ? "Added to your targets." : "That didn't go through. Try again."), !r.ok);
   };
   const openNote = () => {
-    if (c.start.journey.next?.key === "draft") void c.act({ type: "journeyMark", what: "draft" }, { quiet: true, silentError: true });
+    if (draftOpen(c.start.journey)) void c.act({ type: "journeyMark", what: "draft" }, { quiet: true, silentError: true });
     setNote({ route: null });
   };
   const go = () => {

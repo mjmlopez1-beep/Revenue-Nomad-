@@ -404,6 +404,7 @@ const whole = (title: string) => title.replace(/(\$[\d,.]+) (best case|committed
 export function ClientPage({ id, changed: open }: { id: string; changed?: boolean }) {
   const { page, wide, back, backTo, press, go } = useMo();
   const [changed, setChanged] = useState(!!open);
+  const [changing, setChanging] = useState(false);
   const x = [...page.clients, ...page.past].find((c) => c.id === id);
   const row = page.rows.find((r) => r.id === id);
   useThere(!!x, back);
@@ -440,6 +441,9 @@ export function ClientPage({ id, changed: open }: { id: string; changed?: boolea
       <B full onClick={() => setChanged(true)}>
         Something changed
       </B>
+      <button type="button" className="mo-link" aria-label={`Change company, ${x.face.name}`} onClick={() => setChanging(true)}>
+        {CHANGE_COMPANY}
+      </button>
     </>
   );
   return (
@@ -467,6 +471,7 @@ export function ClientPage({ id, changed: open }: { id: string; changed?: boolea
           {facts}
         </div>
       )}
+      {changing && <ChangeSheet x={x} onClose={() => setChanging(false)} />}
       {changed && <Changed x={x} onClose={() => setChanged(false)} />}
     </div>
   );

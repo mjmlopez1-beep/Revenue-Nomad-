@@ -1604,7 +1604,49 @@ part("5b. A company made here, and Change company");
   check("...the log has a count and no name", lines.length === 1 && lines[0].includes("1 added") && !lines[0].includes("KVY"), lines);
   await drop("KVY");
   check("...and it runs once, so one taken off since stays off", (await S.nameLost(clock)) === 0 && !(await onList("KVY")).length);
-  await I.mutate((d) => void delete d.money![ID.ADMIN]);
+  // What the start never puts on the shared list: only an admin's own Money clients typed since Merlin began to share them do.
+  const casesFlag = process.env.RN_CASES;
+  process.env.RN_CASES = "1";
+  const caseOf = (id: string, clientName: string, clientNamed: boolean) => ({ id, status: "ready", clientName, clientNamed, at: iso(clock), createdAt: iso(clock), updatedAt: iso(clock) }) as never;
+  const typedAt = (id: string, name: string, at: string) => ({ ...JSON.parse(JSON.stringify(lost)), id, name, at });
+  await I.mutate((d) => {
+    ((d.money ??= {})[ID.ADMIN] ??= { clients: [] } as unknown as MoneyBook).clients = [
+      typedAt("mc_early", "KVA Early", "2026-12-28T20:00:00.000Z"),
+      typedAt("mc_hidden", "KVB Hidden", iso(clock)),
+      typedAt("mc_known", "Kestrel Bio", "2026-12-28T20:00:00.000Z"),
+      typedAt("mc_since", "KVD Since", "2026-12-29T18:00:00.000Z"),
+    ];
+    (d.evidence ??= {})[ID.ADMIN] = [caseOf("ev_hidden", "KVB Hidden", false), caseOf("ev_told", "KVC Case", true)];
+    (d.money[ID.VERA] ??= { clients: [] } as unknown as MoneyBook).clients.push(typedAt("mc_vera", "KVE Member", iso(clock)));
+    delete d.flags.lostNamed;
+  });
+  await S.nameLost(clock);
+  const adminNow = async (name: string) => (await book("ADMIN"))!.clients.find((c) => c.name === name)!;
+  check("the start adds no client typed before Merlin began to share them", !(await onList("KVA Early")).length && !(await adminNow("KVA Early")).companyId);
+  check("...none whose name is hidden in a case study", !(await onList("KVB Hidden")).length && !(await adminNow("KVB Hidden")).companyId);
+  check("...none from a case study", !(await onList("KVC Case")).length);
+  check("...none of anyone who is not an admin", !(await onList("KVE Member")).length);
+  check("...and the one typed since then is added", (await onList("KVD Since")).length === 1 && !!(await adminNow("KVD Since")).companyId);
+  const face = (await page("ADMIN")).clients.concat((await page("ADMIN")).needPay as never).find((c) => c.face.name === "Kestrel Bio")?.face;
+  check("one typed before whose company is on file already opens it, when it is certain", face?.company === pub(CO.kestrel[0]), face);
+
+  // Hidden in a case study: a tap keeps it theirs too, by name or by website.
+  await reset();
+  await I.mutate((d) => void ((d.evidence ??= {})[ID.VERA] = [{ ...(caseOf("ev_v", "KVF Hidden", false) as object), clientSite: "kvfhidden.example" } as never, caseOf("ev_w", "KVF Second", false)]));
+  const h1 = await ok({ op: "addClient", name: "KVF Hidden", term: { amount: 2000 } });
+  await ok({ op: "addClient", name: "KVF Group", site: "kvfhidden.example", term: { amount: 1000 } });
+  await ok({ op: "addPayer", name: "KVF Hidden" });
+  check("a client hidden in a case study is kept in Money and never goes on Merlin", !!client(h1.page, "KVF Hidden") && !(await onList("KVF Hidden")).length && !(await onList("KVF Group")).length, (await T.loadState()).companies.filter((c) => c.name.startsWith("KVF")));
+  check("...their own search still has it", !!(await own("KVF Hidden"))?.client && !(await own("KVF Hidden"))?.company);
+  const h2 = await ok({ op: "addClient", name: "KVG Wrong", term: { amount: 1000 } });
+  await ok({ op: "rename", client: h2.id!, name: "KVF Second" });
+  check("...nor does Change company put it there", !(await T.loadState()).companies.some((c) => c.name.startsWith("KVF")));
+  const says = await PA.performPipeline(TOK.VERA, { type: "pipeline.company", id: "mo_lark", name: "KVF Hidden" } as never).then(() => "", (e: Error) => e.message);
+  check("...and on a deal it says why, and nothing changes", says === "You hid KVF Hidden in a case study. Show the name there first." && !(await onList("KVF Hidden")).length, says);
+  await I.mutate((d) => { delete d.evidence; delete d.money![ID.ADMIN]; });
+  await drop("KVD Since", "KVG Wrong");
+  if (casesFlag === undefined) delete process.env.RN_CASES;
+  else process.env.RN_CASES = casesFlag;
   await reset();
 }
 

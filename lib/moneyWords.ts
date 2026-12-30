@@ -982,6 +982,7 @@ export const NO = {
   other: (name: string): string => `${open(name)} is on your list already. Open it to change what they pay.`,
   otherDeal: (name: string): string => `${open(name)} has an open deal already. Pick another company, or open that deal.`,
   offMerlin: "That company isn't on Merlin anymore. Type its name.",
+  hidden: (name: string): string => `You hid ${said(name)} in a case study. Show the name there first.`,
   company: "Merlin couldn't add that company. Check its name, then try again.",
   priceFrom: "Pick the month the new price starts.",
   priceProject: "A project has one price. Change it on the agreement.",

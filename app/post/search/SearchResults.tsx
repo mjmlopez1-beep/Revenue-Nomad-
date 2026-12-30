@@ -70,7 +70,7 @@ export function SearchResults({
   const mine = icpOnly ? [] : ownMatches(own, text);
   const mineOn = mine.flatMap((o) => infos.filter((i) => i.c.id === o.company && !i.c.hidden && ![...extra, ...g.companies.map((r) => r.i)].some((x) => x.c.id === i.c.id)));
   const mineOff = mine.filter((o) => !infos.some((i) => i.c.id === o.company && !i.c.hidden));
-  const companies: { i?: CoInfo; o?: OwnName; found?: boolean }[] = [...extra.map((i) => ({ i, found: true })), ...mineOn.map((i) => ({ i })), ...mineOff.map((o) => ({ o })), ...g.companies.map((r) => ({ i: r.i }))];
+  const companies: ({ i: CoInfo; o?: undefined; found?: boolean } | { i?: undefined; o: OwnName; found?: undefined })[] = [...extra.map((i) => ({ i, found: true })), ...mineOn.map((i) => ({ i })), ...mineOff.map((o) => ({ o })), ...g.companies.map((r) => ({ i: r.i }))];
   const n = companies.length + g.people.length + g.seats.length;
   const nAll = everyone.companies.length + extra.length + mineOn.length + mineOff.length + everyone.people.length + everyone.seats.length;
   // No company the member can see has exactly this name or website: offer to add it (searchModel.ts addTarget).
@@ -164,7 +164,7 @@ export function SearchResults({
             companies,
             (x) =>
               x.i ? (
-                <button type="button" className="sr-row" onClick={() => onOpen(x.i!.c.id)}>
+                <button type="button" className="sr-row" onClick={() => onOpen(x.i.c.id)}>
                   <CompanyLogo name={x.i.c.hidden ? "" : x.i.c.name} domain={x.i.c.hidden ? null : (x.i.c.iconDomain ?? x.i.domain)} hidden={!!x.i.c.hidden} seed={x.i.c.id} />
                   <span className="gs-t">
                     <span className="gs-n">{companyLabel(x.i)}</span>
@@ -172,15 +172,15 @@ export function SearchResults({
                   </span>
                 </button>
               ) : (
-                <button type="button" className="sr-row" onClick={() => onOwn?.(x.o!)}>
-                  <CompanyLogo name={x.o!.name} domain={x.o!.site ?? null} seed={x.o!.company} bySite />
+                <button type="button" className="sr-row" onClick={() => onOwn?.(x.o)}>
+                  <CompanyLogo name={x.o.name} domain={x.o.site ?? null} seed={x.o.company} bySite />
                   <span className="gs-t">
-                    <span className="gs-n">{x.o!.name}</span>
-                    <span className="gs-s">{ownSub(x.o!)}</span>
+                    <span className="gs-n">{x.o.name}</span>
+                    <span className="gs-s">{ownSub(x.o)}</span>
                   </span>
                 </button>
               ),
-            (x) => x.i?.c.id ?? `own:${x.o!.client ?? x.o!.case}`,
+            (x) => x.i?.c.id ?? `own:${x.o?.client ?? x.o?.case}`,
           )}
           {section("people", "People", g.people, (r) => line(r, personLine(r)), (r) => r.key)}
           {section("seats", "Seats", g.seats, (r) => line(r, seatLine(r)), (r) => r.key)}

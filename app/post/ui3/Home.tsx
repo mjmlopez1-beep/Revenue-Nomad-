@@ -10,12 +10,12 @@
  */
 import { greetingAt, localHour } from "@/lib/localDay";
 import { lateDeals, lateShown, memberToday } from "../pipeline/model";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { DealMoves, Firsts, FreeToday, LateMoves, useDealMoves } from "./HomeMoves";
 import { useHomeNews, useLead } from "./look2/homeNew";
 import { useAsks, useSlot } from "./look2/useSlot";
 import { nextAsk } from "../stepAsks";
-import { HomeLoop, Requests } from "./HomeLoop";
+import { DayBones, HomeLoop, Requests } from "./HomeLoop";
 import { useDay } from "./homeDayStore";
 import { awayWords, emptyDay, firstTarget } from "@/lib/dayTypes";
 import { withoutLead } from "@/lib/firstReply";
@@ -55,14 +55,27 @@ import { gapWords, leaderOfRec, type LeaderStatus } from "@/lib/read/leaderStatu
 import type { MemberProof } from "@/lib/outreachStory";
 import { CaseOpens } from "./work/evidence/share/CaseOpens";
 import { PageShell } from "./frames";
+import { CodeMissed, Failed } from "../states";
 import dynamic from "next/dynamic";
 import onDemand from "../onDemand";
 
+/** The new Home's code is on its way. */
+function Waiting() {
+  const again = useContext(CodeMissed);
+  return (
+    <PageShell template="summary">
+      <div className="u3-wrap" data-home-wait>
+        {again ? <Failed what="Home" retry={again} /> : <DayBones />}
+      </div>
+    </PageShell>
+  );
+}
 const firstName = (n: string) => n.trim().split(/\s+/)[0] || "there";
 
 /** A Crystal Ball row's headline: the kind of opening its strongest signal points at, never a claim beyond it. */
 const HomeLook = onDemand((loading) => dynamic(() => import("./look2/HomeLook").then((m) => m.HomeLook), { ssr: false, loading }), { wait: null });
 const HomeSlot = onDemand((loading) => dynamic(() => import("./look2/HomeSlot").then((m) => m.HomeSlot), { ssr: false, loading }), { wait: null });
+const Home3 = onDemand((loading) => dynamic(() => import("./home3/Home3").then((m) => m.Home3), { ssr: false, loading }), { wait: Waiting });
 const HomeLead = onDemand((loading) => dynamic(() => import("./look2/HomeCard").then((m) => m.HomeLead), { ssr: false, loading }), { wait: null });
 
 export function oppTitle(row: Pick<RadarRow, "kinds">, fn: string | null, lead?: LeaderStatus | null): string {
@@ -119,6 +132,9 @@ export function Ui3Home() {
   // A target saved on this page counts at once (the pipeline as the page has it), before the server's own tick comes back.
   const target = hasTarget(c.start.journey) || !!pipe?.entries.length;
   const off = !!useAsks()?.off.includes("setup");
+  // Your first reply (RN_FIRST_REPLY) is a Home of its own while it runs.
+  const plan = !!useDay(false).day?.reply;
+  if (me.home3 && !plan) return <Home3 />;
   return pathLeads({ next: c.start.journey.next?.key ?? null, afterTrial: !!me.plan?.afterTrial, target, off }) ? <EarlyHome /> : <LoopHome />;
 }
 

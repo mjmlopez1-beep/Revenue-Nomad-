@@ -48,6 +48,8 @@ export interface MovesAnswer {
    * added to their targets today, each in its own place in the one ranking. `added`: it is in their targets.
    */
   picks: { wire: MoveWire; added: boolean }[];
+  /** Free: the company after today's free one. The new Home describes it, never by name (RN_HOME3). */
+  after?: MoveWire;
   /** The member's own record of every company looked at today, the picks among them. */
   recs: CompanyRec[];
   /** The Crystal Ball row of every company looked at today. */
@@ -178,6 +180,7 @@ export async function movesFor(token: string | null, opts: { rv?: RadarView | nu
   // the morning email and Slack, Crystal Ball's "Today's move" tags and todays_moves all read this list.
   const freePlan = st.crystal === "one" || st.crystal === "used";
   const more = freePlan ? Math.max(0, picked.length - 1) : 0;
+  const after = freePlan ? picked[1]?.wire : undefined;
   if (freePlan) picked = picked.slice(0, st.picked.size ? 0 : 1);
   // Built again with the member as they are now (today's free move decided), in the day's order.
   const all = [...picked, ...live].map((x) => ({ wire: x.wire, move: buildMove(byId.get(x.wire.id)!, x.wire.row, x.wire.know, me) }));
@@ -195,6 +198,7 @@ export async function movesFor(token: string | null, opts: { rv?: RadarView | nu
   }
   return {
     picks,
+    ...(after ? { after } : {}),
     recs: [...byId.values()],
     rows: [...rows, ...liveRows],
     wire: {

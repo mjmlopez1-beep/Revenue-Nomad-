@@ -287,6 +287,8 @@ import { rnLinkOn } from "./rnlink/client";
 import { homeNo } from "./gdrive/types";
 import { driveFor } from "./gdrive/who";
 import { asksOf, awayOf, isOffer } from "./visitors/asks";
+import { SETUP_AGAIN, setup3Env, setup3Of, setup3On, setupEmailed, setupOpened } from "./setup3";
+import { home3Env, home3On } from "./home3";
 import { doneLead } from "./visitors/lead";
 import { LOOK_LATER_DAYS, lookHomeOn, look2On, lookingOpen, visitorsOn, visitorsSeen } from "./visitors/env";
 import { signInOnly } from "./rnlink/signin";
@@ -622,6 +624,8 @@ interface Profile {
   draft?: OnboardDraft;
   /** When they said Not now to set-up, until they finish it (Me.setupLater). */
   setupLater?: string;
+  /** When they finished the shorter set-up (lib/setup3.ts), its companies' facts already in. Absent: they finished the one before. */
+  setup3?: string;
   /**
    * Members who invited them to claim a seat (the activate action) when they joined by no invite code: each is paid the
    * invite bonus, once, when this member finishes set-up (payInviteOnSetup). Gone once paid.
@@ -5734,9 +5738,12 @@ function startedOf(s: State, memberId: string, email?: string | null): NonNullab
   const slackDest = s.integrations?.members[memberId]?.slack;
   const slackLive = !!slackDest && !slackDest.broken;
   const slack: "slack" | "email" | null = slackLive ? "slack" : marks?.slackEmail && radarPrefs(s.profiles[memberId]).email !== "off" ? "email" : null;
+  // The shorter set-up's own seats are not "Share one fact": only a fact added after it is.
+  const since = s.profiles[memberId]?.setup3;
+  const shared = !!since && peek(s.ledger).some((l) => l.memberId === memberId && l.at > since && countsAsAdded(l));
   return {
     note, network, pipeline, google, linkedin, drafted, emailFound, invite, ...(emailsFound ? { emailsFound } : {}), ...(explored ? { explored } : {}), ...(sent ? { sent } : {}), ...(slack ? { slack } : {}),
-    ...(networkOn() ? {} : { networkOff: true }), ...(process.env.RN_PATHS !== "off" ? { filesOn: true } : {}), ...(clayOn(email) ? { emailOn: true } : {}),
+    ...(shared ? { shared } : {}), ...(networkOn() ? {} : { networkOff: true }), ...(process.env.RN_PATHS !== "off" ? { filesOn: true } : {}), ...(clayOn(email) ? { emailOn: true } : {}),
   };
 }
 /**
@@ -6837,6 +6844,17 @@ export function isAdmin(m: Member | null): boolean {
 export const isOwner = (m: Member | null): boolean => isAdmin(m) && !!m?.email && adminList?.emails[0] === m.email.toLowerCase();
 /** The new Messages (RN_MSG2) is on for this member: everyone, or the owner alone. */
 export const msg2For = (m: Member | null): boolean => !!m && (process.env.RN_MSG2 === "owner" && isOwner(m) ? asOwner(m.id, msg2On) : msg2On());
+
+/** The owner themselves, or a test member the owner made: who a switch that says "owner" is for (RN_SETUP3, RN_HOME3). */
+function ownersOwn(seed: Seed, s: State, m: Member): { owner: boolean; ownersTest: boolean } {
+  const by = s.members.find((x) => x.id === m.id)?.test?.by;
+  const maker = by ? seed.members.find((x) => x.id === by) ?? s.members.find((x) => x.id === by) ?? null : null;
+  return { owner: isOwner(m), ownersTest: isOwner(maker) };
+}
+/** The shorter set-up (RN_SETUP3) is on for this member: everyone, or the owner and the test members the owner made. */
+export const setup3For = (seed: Seed, s: State, m: Member | null): boolean => !!m && !!setup3Env() && setup3On(ownersOwn(seed, s, m));
+/** The new Home (RN_HOME3) is on for this member, the same way. It is the new design's own. */
+export const home3For = (seed: Seed, s: State, m: Member | null): boolean => !!m && !!home3Env() && home3On(ownersOwn(seed, s, m));
 
 /* ---------- joining ---------- */
 
@@ -7965,16 +7983,40 @@ const openedBy = (g: Graph, s: State, me: Member, companyId: string): boolean =>
  * they are the page's word, so a company there is known once the member adds their seat at it.
  */
 /**
+ * The company a client typed on their own finished case study put on Merlin (lib/cases/named.ts), so it opens for them too. Worked
+ * out each time and written nowhere: the case never holds which company it is. Only while the record is no more than what they
+ * typed: nobody's by name, the same name, no other website, and no seat or person on it.
+ */
+export function caseCompanies(s: Pick<State, "evidence" | "companies" | "values" | "engagements" | "contacts">, memberId: string): Map<string, string> {
+  const out = new Map<string, string>();
+  const told = casesOn() ? (s.evidence?.[memberId] ?? []).filter((c) => c.status === "ready" && !c.review && c.clientNamed && !c.companyId && !c.seatId && !c.drive && c.clientName?.trim()) : [];
+  if (!told.length) return out;
+  const nobodys = s.companies.filter((c) => c.by === UNNAMED_MEMBER);
+  for (const c of told) {
+    const key = keyOfCompany(withoutLinkNote(tidy(c.clientName!, COMPANY_NAME_MAX)));
+    const hit = nobodys.filter((x) => keyOfCompany(x.name) === key);
+    if (!key || hit.length !== 1) continue;
+    const id = hit[0].id;
+    const site = siteKey(s.values[fkey(id, "website")]?.value);
+    if ((site && site !== siteKey(c.clientSite)) || s.engagements.some((e) => e.companyId === id) || s.contacts.some((p) => p.companyId === id)) continue;
+    out.set(c.id, id);
+  }
+  return out;
+}
+/** The companies a member's own taps in Money put on Merlin. What a saved answer asks of Money beside the parts it never reads (lib/paths/ways.ts). */
+export const madeInMoney = (s: Pick<State, "money">, memberId: string): string[] => {
+  const b = s.money?.[memberId];
+  return [...(b?.clients ?? []), ...(b?.payers ?? [])].flatMap((x) => (x.made ? [x.made] : []));
+};
+/**
  * The companies a member won: a deal at Won in their pipeline, a proposal of theirs the client
  * signed, or a contract of theirs that was signed by everyone. A client stays theirs on every plan:
  * after a paid plan ends it does not lock again with the companies the plan opened.
  */
 export function wonCompanyIds(s: Pick<State, "pipeline" | "proposals" | "documents" | "billing" | "money" | "evidence">, memberId: string): Set<string> {
   const out = new Set<string>();
-  // A company their own tap put on Merlin, by naming a client in Money or on a case study: theirs to open, on any plan.
-  for (const c of s.money?.[memberId]?.clients ?? []) if (c.made) out.add(c.made);
-  for (const p of s.money?.[memberId]?.payers ?? []) if (p.made) out.add(p.made);
-  for (const c of s.evidence?.[memberId] ?? []) if (c.made) out.add(c.made);
+  // A company their own tap put on Merlin, by naming a client in Money or changing a deal: theirs to open, on any plan.
+  for (const id of madeInMoney(s, memberId)) out.add(id);
   for (const e of s.pipeline?.[memberId]?.entries ?? []) if (e.made) out.add(e.made);
   // A deal moved to Won counts only when it was won on a plan that had the company open (the trial or
   // a paid plan): on Free, Won on a locked company would open it for nothing.
@@ -8060,7 +8102,7 @@ function knownCompanies(g: Graph, s: State, idx: MemberIndex, me: Member): Set<s
     for (const e of g.engagements.values()) if (!out.has(e.companyId) && !blind.has(e.companyId) && seatHolder(s, idx, e.id, valueOf(e, s, "operator"))?.id === me.id) out.add(e.companyId);
   }
   // A client they won (pipeline Won, a signed proposal or contract) stays open after a paid plan ends.
-  for (const id of wonCompanyIds(s, me.id)) if (g.companies.has(id)) out.add(id);
+  for (const id of [...wonCompanyIds(s, me.id), ...caseCompanies(s, me.id).values()]) if (g.companies.has(id)) out.add(id);
   // A warm path opens the company (lib/paths/opens.ts says what counts), with no credit, for as long as the path is there:
   //  - [google network] someone they really know there (Calendar, Contacts, Gmail, or saved from their own Claude). RN_GOOGLE=1 only.
   //  - someone in their own file who is a person on Merlin's record there, or a fractional they are connected with who held a seat there.
@@ -8114,7 +8156,7 @@ function knowsCompany(g: Graph, s: State, idx: MemberIndex, me: Member, companyI
   if (s.companies.some((c) => c.id === companyId && c.by === me.id)) return true;
   if (s.engagements.some((e) => e.companyId === companyId && e.by === me.id)) return true;
   if (networkKnown(s, me.id).has(companyId)) return true; // [google network]
-  if (wonCompanyIds(s, me.id).has(companyId)) return true;
+  if (wonCompanyIds(s, me.id).has(companyId) || [...caseCompanies(s, me.id).values()].includes(companyId)) return true;
   // A warm path (lib/paths/opens.ts): read from the served state, which is what the member was shown.
   const seedOf = graphSeeds.get(g);
   if (seedOf && ((o) => o.files.has(companyId) || o.links.has(companyId))(warmOpensOf(seedOf, s, me))) return true;
@@ -11015,6 +11057,8 @@ async function fullView(
       // Always said, true or false: an action's answer patches Me over the page's copy (app/ui/shared.tsx patchView), so a
       // key left out would keep Finish set-up on Home after set-up finished (stress test, Dec 21, 2026).
       setupLater: !!prof.setupLater,
+      // The shorter set-up (RN_SETUP3, lib/setup3.ts): theirs to do, or finished by it. Left out while it is off.
+      ...((x) => (x ? { setup3: x } : {}))(setup3Of(setup3For(seed, s, me), prof)),
       // Their own writing voice (lib/voice.ts), when they saved one.
       ...(s.voice?.[me.id] ? { voice: { ...s.voice[me.id], phrases: [...(s.voice[me.id].phrases ?? [])] } } : {}),
       // Their proof for a drafted note (lib/outreachStory.ts): their seats' industries and sizes, their Evidence Bank results.
@@ -11041,7 +11085,8 @@ async function fullView(
       // The test of the second reader (RN_SELLS2_TEST): its card on the Data page.
       ...(sells2TestOn() && isAdmin(me) ? { sellsTest: true as const } : {}),
       ...(visitorsOn() && isAdmin(me) ? { visitorsAdmin: true as const } : {}),
-      ...(lookHomeOn() ? { asks: asksOf({ ...awayOf(prof, nowMs), ...namesAway(s, me.id) }, nowMs, zoneOf(s, me.id)) } : {}),
+      ...(home3For(seed, s, me) ? { home3: true as const } : {}),
+      ...(lookHomeOn() || home3For(seed, s, me) ? { asks: asksOf({ ...awayOf(prof, nowMs), ...namesAway(s, me.id) }, nowMs, zoneOf(s, me.id)) } : {}),
       ...(visitorsSeen(s) && (isAdmin(me) || lookingOpen(s.rnlink?.[me.id], rnLinkOn())) ? { visitors: true as const, ...(look2On() ? { look2: { later: !!prof.lookLater && nowMs - Date.parse(prof.lookLater) < LOOK_LATER_DAYS * 86_400_000, ...(lookHomeOn() ? { home: true as const } : {}) } } : {}) } : {}),
       // "Coming soon" (RN_SOON, lib/soon.ts): left out when nothing is soon for them (always for an admin).
       ...((keys) => (keys.length ? { soon: { keys, kept: { proposals: (s.proposals ?? []).filter((p) => p.memberId === me.id).length, contracts: (s.documents ?? []).filter((d) => d.memberId === me.id).length, evidence: (s.evidence?.[me.id] ?? []).length }, beta: betaListOf(s, me.id) } } : {}))(soonOf(me.email)),
@@ -12420,7 +12465,8 @@ export async function perform(
   const crystalMod = (a?.type === "unlock" || a?.type === "unlockMany") && a.from === "crystal" ? await import("./radar") : null;
   // Free: the one company that opens free from Crystal Ball is Today's first move. Today's moves are worked out (and today's
   // pinned, lib/movesView.ts) before the change, so the check inside it reads the same first move Home shows.
-  if (crystalMod && a?.type === "unlock") {
+  // The shorter set-up's "Unlock company" is refused at today's free move, so it is read against the same one.
+  if (a?.type === "unlock" && (crystalMod || a.setup !== undefined)) {
     const [seed0, s0] = await Promise.all([loadSeed(), loadState()]);
     const m0 = memberByToken(seed0, token, s0);
     if (m0 && crystalOf(s0, m0.id, Date.now()) === "one") await (await import("./movesView")).movesFor(token).catch(() => null);
@@ -12449,11 +12495,11 @@ export async function perform(
   // The member was told today's price of an email or phone a moment ago, on a page that still shows the old one: read once, before the change.
   const teller = opts.shownContact !== undefined ? (await memberForToken(token))?.id ?? null : null;
   const toldPrice = !!teller && wasToldContactPrice(teller);
-  // Your first reply: whose email its plan offers this member free now (lib/firstReplyServer.ts). Asked before the change, decided again inside it.
+  // Your first reply: whose email its plan offers this member free now (lib/firstReplyServer.ts), never the shorter set-up's (`setup`), which says its price. Asked before the change, decided again inside it.
   // A dry run (the connector's "what would this cost") asks too: it says 0 for the email that would open for 0.
   const detailIn = (it: unknown) => ((x) => x?.entity === "contact" && isContactDetail(String(x.field)))(it as { entity?: unknown; field?: unknown } | null);
   const mailIn = (it: unknown) => ((x) => x?.entity === "contact" && x.field === "email")(it as { entity?: unknown; field?: unknown } | null);
-  const planned = firstReplyOn() && ((a?.type === "unlock" && mailIn(a)) || (a?.type === "unlockMany" && Array.isArray(a.items) && a.items.some(mailIn))) ? await (await import("./firstReplyServer")).planPeople(token) : null;
+  const planned = firstReplyOn() && ((a?.type === "unlock" && a.setup === undefined && mailIn(a)) || (a?.type === "unlockMany" && Array.isArray(a.items) && a.items.some(mailIn))) ? await (await import("./firstReplyServer")).planPeople(token) : null;
   // The emails and phones in the member's own sources (lib/ownContacts.ts): one of these is never sold back to them. Read before the change, from the served state.
   const ownOne =
     ((a?.type === "unlock" && detailIn(a)) || (a?.type === "unlockMany" && Array.isArray(a.items) && a.items.some(detailIn)))
@@ -13186,6 +13232,22 @@ export async function perform(
         case "unlock":
         case "unlockMany": {
           // Only plain objects: a list with null, a number or a string in it (a broken or hostile client) is read without them, never a server error.
+          if (a.type === "unlock" && a.setup !== undefined) {
+            // The shorter set-up's "Unlock company" and "Unlock email": the ordinary unlock below, once a set-up, and never for what is free.
+            const since = s.profiles[me.id]?.setup3;
+            if (a.from || !since || !setup3For(seed, s, me)) throw new ActionError(SETUP_AGAIN);
+            const mode = crystalOf(s, me.id, nowMs);
+            if (a.entity === "contact" && a.field === "email") {
+              if (setupEmailed(peek(s.ledger), me.id, since)) return { message: "This email is open." };
+              const at = companyOf("contact", nodeOf("contact", a.id).id);
+              if (mode !== "all" || !(s.pipeline?.[me.id]?.entries ?? []).some((e) => e.createdAt >= since && (e.companyId === at || e.companyId === pubId(at)))) throw new ActionError(SETUP_AGAIN);
+            } else {
+              if (a.entity !== "company" || a.field !== "identity") throw new ActionError(SETUP_AGAIN);
+              const co = nodeOf("company", a.id);
+              if (setupOpened(peek(s.ledger), me.id, since) || !lockedFor(co.id)) return { message: "This company is open." };
+              if (mode === "all" || a.setup !== new Date(nowMs).toISOString().slice(0, 10) || (mode === "one" && freeMoveOf(s, me.id, nowMs) === pubId(co.id))) throw new ActionError(SETUP_AGAIN);
+            }
+          }
           const items = a.type === "unlock" ? [a] : (Array.isArray(a.items) ? a.items : []).filter((it) => !!it && typeof it === "object" && !Array.isArray(it)).slice(0, 60);
           /**
            * Free's free move: Today's first move (MoveLog.free), once a UTC day, opened in full: the company, and every fact on
@@ -14218,6 +14280,7 @@ export async function perform(
             delete p.setupLater;
             delete p.draft;
             if (s.setupDrafts) delete s.setupDrafts[me.id];
+            if (a.setup3 === true && setup3For(seed, s, me)) p.setup3 ??= now;
           }
           s.profiles[me.id] = p;
           // The reverse trial starts when onboarding is done (lib/billing), once.
@@ -15511,7 +15574,7 @@ export async function perform(
             else delete p.lookLater;
             return { message: a.lookLater ? `Merlin will offer it again in ${LOOK_LATER_DAYS} days.` : "It's back." };
           }
-          if (lookHomeOn() && a.lookOffer && isOffer(a.lookOffer.id)) {
+          if ((lookHomeOn() || home3For(seed, s, me)) && a.lookOffer && isOffer(a.lookOffer.id)) {
             const p = (s.profiles[me.id] ??= {});
             const { id, on } = a.lookOffer;
             const { [id]: was, ...rest } = p.lookOffers ?? {};
@@ -15519,7 +15582,7 @@ export async function perform(
             if (id === "drive" && driveFor(s, me.id, isOwner(me), Date.parse(now))) homeNo(s, me.id, on === true, now, was);
             return { message: on === true ? "That card is off Home." : "It's back." };
           }
-          if (lookHomeOn() && typeof a.leadDone === "string") {
+          if ((lookHomeOn() || home3For(seed, s, me)) && typeof a.leadDone === "string") {
             doneLead(s, me.id, a.leadDone, now);
             return { message: "Done." };
           }

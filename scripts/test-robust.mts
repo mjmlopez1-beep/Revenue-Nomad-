@@ -896,7 +896,7 @@ console.log("\nThe API's routes");
     // The background worker (lib/worker, RN_WORKER=1): calls between the web process and the worker in one container, signed with the key start.mjs makes at each start; 404 unless the worker is on.
     "api/internal/worker",
     // A company's logo by its public id, as image bytes (lib/logo.ts): public on purpose, it names nothing.
-    "api/logo/[id]",
+    "api/logo/[id]", "api/logo/site/[host]",
     // A service's icon by its fixed key, read from that service's own site (lib/serviceIcon.ts): public on purpose, an allowlist of services only.
     "api/logo/svc/[key]",
     "api/mcp",
@@ -960,7 +960,7 @@ console.log("\nThe API's routes");
     // api/table/jobs: Automatic jobs (lib/jobs.ts), the card and cadence changes (an admin's cookie), and the scheduler's own look (a key only this process holds).
     // The steps members take (lib/steps, RN_EVENTS): the member's own cookie, names of steps only.
     "api/steps",
-    "api/table", "api/table/jobs", "api/table/live", "api/table/lookup", "api/table/names", "api/table/scan", "api/table/unsubscribe",
+    "api/table", "api/table/jobs", "api/table/live", "api/table/lookup", "api/table/names", "api/table/own", "api/table/scan", "api/table/unsubscribe",
     // The card on Revenue Nomad's Overview page (lib/card, RN_CARD): their server's own key and one address, never a cookie; the picks alone, nobody's name; 404 while off.
     "api/v1/integrations/members/card",
     // Who's looking (lib/visitors, RN_VISITORS): api/visitors takes one page view from a registered site's own page (its key and its origin; the

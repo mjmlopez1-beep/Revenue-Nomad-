@@ -28,7 +28,7 @@ import { dropWrong, nameAnew, ownCompany, putCompany, type Fixed } from "./compa
 import { finder, paysThen, sameName, type Named } from "./moneyLook";
 import { cardsOf, moneyPage } from "./moneyPage";
 import { renewalPlan } from "./moneyPlan";
-import { namedToday, staleNamed, sweepNamed, tallyNamed, untold } from "./cases/named";
+import { hiddenInCases, namedToday, staleNamed, sweepNamed, tallyNamed } from "./cases/named";
 import { moneySowOn } from "./moneySow/flag";
 import { sowState } from "./moneySow/reads";
 import { isLooking } from "./look";
@@ -435,33 +435,33 @@ export function sweepMoney(s: State, memberId: string, nowMs: number): boolean {
 /** A deal's own Undo past its minutes. It holds what the tap changed, and on the new Pipeline only the member's next tap there clears it. */
 const lateUndo = (e: P.PipelineEntry, nowMs: number): boolean =>
   !!e.markUndo && (P.pipe2On() || e.markUndo.post !== undefined) && !(nowMs - Date.parse(P.undoAtOf(e.markUndo)) <= P.MARK_UNDO_MS);
+/** When Merlin began to add the companies of clients typed in Money, as the Privacy Policy says. One typed before was typed on other words. */
+const SHARED_FROM = Date.parse("2026-12-29T03:16:02Z");
 /**
- * Companies members named in Money or on a finished case study that never got a record (Dec 30, 2026: an admin's own account was
- * taken for a made-up one): each gets it now, by the rules of any other day. Once, for good, so a company an admin took off
- * since is not put back every hour. The log has a count and no name.
+ * Clients an admin typed in Money that never got a company (Dec 30, 2026: their own account was taken for a made-up one). Each
+ * gets it now, by the rules of any other day. Never one typed before SHARED_FROM, one from a file, or one hidden in a case study:
+ * those wait for their member's own tap. Nobody else's: theirs were added the day they were typed, and one missing since was
+ * refused or taken off. Once, for good, so a company an admin took off is not put back every hour. The log has a count and no name.
  */
 export async function nameLost(nowMs: number): Promise<number> {
-  const s = await loadState();
+  const [s, { members }] = await Promise.all([loadState(), loadSeed()]);
   if (s.flags.lostNamed) return 0;
-  const typed = (clients: readonly BookClient[] | undefined) => (clients ?? []).filter((c) => !c.companyId && !c.drive && c.name !== LOCKED);
+  const passed = T.testAccountIds(members, s);
+  const lost = (d: State, id: string) => {
+    const hidden = hiddenInCases(d, id);
+    return (peek(d.money?.[id]?.clients) ?? []).filter((c) => !c.companyId && !c.drive && c.name !== LOCKED && Date.parse(c.at) >= SHARED_FROM && !hidden(c.name, c.site));
+  };
   let n = 0;
   // One member a change: each is a short one, and everyone's pages are answered in between.
-  for (const id of new Set([...Object.keys(s.money ?? {}), ...Object.keys(s.evidence ?? {})])) {
-    if (!typed(s.money?.[id]?.clients).length && !untold(s.evidence?.[id] ?? []).length) continue;
+  for (const id of Object.keys(s.money ?? {})) {
+    if (!passed.has(id) || !T.namesForReal(members, s, id) || !lost(s, id).length) continue;
     await T.warmSiteNames();
     n += await T.mutate((d, seed) => {
       if (!T.namesForReal(seed.members, d, id)) return 0;
-      const clients = typed(peek(d.money?.[id]?.clients));
-      const cases = untold(peek(d.evidence?.[id]) ?? []);
-      const all = [...clients.map((c) => ({ name: c.name, ...(c.site ? { site: c.site } : {}) })), ...cases.map((c) => ({ name: c.clientName!, ...(c.clientSite ? { site: c.clientSite } : {}) }))];
-      const put = T.nameCompanies(seed, d, id, all, nowMs, namedToday(d, id, nowMs));
+      const clients = lost(d, id);
+      const put = T.nameCompanies(seed, d, id, clients.map((c) => ({ name: c.name, ...(c.site ? { site: c.site } : {}) })), nowMs, namedToday(d, id, nowMs));
       tallyNamed(d, id, put.n, nowMs);
-      for (const [i, made] of put.made.entries()) {
-        if (!made) continue;
-        const c = clients[i];
-        if (c) Object.assign(d.money![id].clients.find((x) => x.id === c.id)!, { companyId: made, made });
-        else d.evidence![id].find((x) => x.id === cases[i - clients.length].id)!.made = made;
-      }
+      for (const [i, made] of put.made.entries()) if (made) Object.assign(d.money![id].clients.find((x) => x.id === clients[i].id)!, { companyId: made, made });
       return put.made.filter(Boolean).length;
     });
   }
@@ -612,17 +612,19 @@ function tapIn(seed: Seed, d: State, me: Member, op: MoneyOp, key: string | null
   // "Change company" on a client whose company their own tap put on Merlin: it takes the right name, unless anyone else uses it.
   const real = NAMING.has(op.op) && T.namesForReal(seed.members, d, me.id);
   const wrong = op.op === "rename" ? wrongOf(seed, d, me.id, h, op.client, next) : null;
+  /** Hidden in a case study of theirs: the name stays their own here too. */
+  const hidden = hiddenInCases(d, me.id);
   let fixed: Fixed | null = null;
-  if (wrong?.own && real && !wrong.now.companyId && !wrong.now.drive && (fixed = nameAnew(seed, d, wrong.id, wrong.now.name, wrong.now.site)))
+  if (wrong?.own && real && !hidden(wrong.now.name, wrong.now.site) && !wrong.now.companyId && !wrong.now.drive && (fixed = nameAnew(seed, d, wrong.id, wrong.now.name, wrong.now.site)))
     next.clients = next.clients.map((c) => (c.id === wrong.now.id ? { ...c, companyId: wrong.id, ...(wrong.made ? { made: wrong.id } : {}) } : c));
   // A client Merlin has no company for is added there by name and website, and nothing there says whose client it is.
   if (real) {
     const was = new Map(book.clients.map((c) => [c.id, c]));
     /** Its company is on file with no website yet: it takes the one that was typed. */
     const bare = (c: BookClient) => !!c.site && ((f) => !!f && !f.hidden && !f.site)(c.companyId ? merlin.face(c.companyId) : null);
-    const typed = next.clients.filter((c) => (!c.companyId || bare(c)) && !c.drive && c.name !== LOCKED && ((w) => !w || w.name !== c.name || w.site !== c.site)(was.get(c.id)));
+    const typed = next.clients.filter((c) => (!c.companyId || bare(c)) && !c.drive && !hidden(c.name, c.site) && c.name !== LOCKED && ((w) => !w || w.name !== c.name || w.site !== c.site)(was.get(c.id)));
     const paid = new Set((book.payers ?? []).map((p) => p.id));
-    const all = [...typed, ...(next.payers ?? []).filter((p) => !paid.has(p.id))];
+    const all = [...typed, ...(next.payers ?? []).filter((p) => !paid.has(p.id) && !hidden(p.name))];
     // One day's limit for every place a member names a client (lib/cases/named.ts): this one, a case study, and the facts they add.
     const put = T.nameCompanies(seed, d, me.id, all.map((c) => ({ name: c.name, ...(c.site ? { site: c.site } : {}) })), nowMs, namedToday(d, me.id, nowMs));
     tallyNamed(d, me.id, put.n, nowMs);

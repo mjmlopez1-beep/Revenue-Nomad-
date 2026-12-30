@@ -6,7 +6,7 @@
  * Two open deals at one company, or two clients, are never made one here: the member is told, and picks.
  */
 import { ownCompany, dropWrong, nameAnew, type Fixed } from "./companyFix";
-import { namedToday, tallyNamed } from "./cases/named";
+import { hiddenInCases, namedToday, tallyNamed } from "./cases/named";
 import type { BookClient } from "./moneyTypes";
 import { hostOf } from "./companyDirectory";
 import { nameIn, whoIs } from "./moneyBook";
@@ -49,6 +49,8 @@ export function changeCompany(seed: Seed, s: State, me: Member, log: P.PipelineL
   const own = ownCompany(s, seed, me.id, from, made);
   const undo: Moved = {};
   const known = to ? on.nameOf(to) : null;
+  // Hidden in a case study of theirs, and Merlin has no such company: it is not added, and a deal is with one that is.
+  if (!to && hiddenInCases(s, me.id)(v.name, v.site)) return refuse(NO.hidden(v.name));
   if (!to && own) {
     const fixed = nameAnew(seed, s, from, v.name, v.site);
     if (fixed) {

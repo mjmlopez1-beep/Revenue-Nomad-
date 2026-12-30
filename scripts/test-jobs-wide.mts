@@ -1235,7 +1235,7 @@ cards = [
       // The company next to it, hiring for itself, reads as it always did.
       const x = says(two[0].id, "place,size,people");
       const read = x.read as (string | null)[];
-      check("a company's own role still reads as its own", String(x.why).startsWith("Why now Kestrel Bio is hiring a Fractional CFO, Lab Division.") && read[2] === "fractional" && /posted a Fractional CFO/.test(read[0]!) && (x.hiring as unknown[])[2] === true && x.find === true && x.ball === true, x);
+      check("a company's own role still reads as its own", String(x.why).startsWith("Why now Kestrel Bio is hiring a fractional CFO, Lab Division.") && read[2] === "fractional" && /posted a Fractional CFO/.test(read[0]!) && (x.hiring as unknown[])[2] === true && x.find === true && x.ball === true, x);
       const { leadSeatWords } = await import("../lib/peers");
       eq("a passed lead", [leadSeatWords("Finance", "a client"), leadSeatWords("Finance", null)], ["Listing a fractional Finance role for a client", "Hiring a fractional Finance leader now"]);
       const { listsLine, forWhom } = await import("../lib/oppKind");

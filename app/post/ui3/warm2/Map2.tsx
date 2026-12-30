@@ -22,6 +22,11 @@ const ZONES: [W2Zone, string][] = [
   ["find", "Find a way"],
 ];
 
+/** Where Home's "Explore network" opened the map: the people to meet, or one company. */
+export interface Seen {
+  meet?: true;
+  co?: { id: string; name: string };
+}
 /** People the member just added (Deeper.tsx): the map opens on them and what they opened, the rest behind, until a filter is tapped. */
 export interface Fresh {
   people: string[];
@@ -35,12 +40,12 @@ export interface Fresh {
   bring: { current: false | "top" | "keep" };
 }
 
-export function MapView({ onPerson, onCo, onAll, added = null }: { onPerson: (id: string) => void; onCo: (id: string) => void; onAll: () => void; added?: Fresh | null }) {
-  const r = useW2<W2Map>(added ? `map&new=${added.people.join()}&open=${added.cos.join()}` : "map");
+export function MapView({ onPerson, onCo, onAll, added = null, see }: { onPerson: (id: string) => void; onCo: (id: string) => void; onAll: () => void; added?: Fresh | null; see?: Seen }) {
+  const r = useW2<W2Map>(see?.co ? `map&co=${see.co.id}` : added && !see ? `map&new=${added.people.join()}&open=${added.cos.join()}` : "map");
   // The map of people just added has its own: a filter left on the usual map never hides them.
-  const at = added ? "warm.map.added" : "warm.map";
+  const at = see?.co ? `warm.map.co.${see.co.id}` : see ? "warm.map.see" : added ? "warm.map.added" : "warm.map";
   const [only, setOnly] = usePlace<W2Zone | null>(`${at}.only`, null, { ok: (z) => !z || ZONES.some(([k]) => k === z) });
-  const [meet, setMeet] = usePlace<boolean>(`${at}.meet`, false);
+  const [meet, setMeet] = usePlace<boolean>(`${at}.meet`, !!see?.meet);
   const d = r.data;
   const wide = useMedia(WIDE_AT);
   const sh = wide || !d ? WIDE : phoneShape(d);
@@ -72,7 +77,9 @@ export function MapView({ onPerson, onCo, onAll, added = null }: { onPerson: (id
     if (only) return !d.companies.some((c) => c.zone === only && c.via.includes(id));
     return meet && !l.fresh.some((p) => p.id === id);
   };
-  const people = [...l.people, ...(meet ? l.fresh : [])];
+  // Someone to meet who leads to the company the map opened on is drawn with it.
+  const people = [...l.people, ...l.fresh.filter((p) => meet || (!!see?.co && !!lit?.people.includes(p.id)))];
+  const alone = !!see?.co && !d.companies.some((x) => x.id === see.co!.id && x.via.length);
   // Someone with no company of their own on file opens the company they lead to: the whole way there is drawn on its page.
   const openPerson = (id: string) => {
     const at = l.cos.filter((c) => c.via.includes(id));
@@ -119,6 +126,7 @@ export function MapView({ onPerson, onCo, onAll, added = null }: { onPerson: (id
           </button>
         ))}
       </div>
+      {alone ? <p className="w2-more">{`You know nobody at ${see!.co!.name} yet.`}</p> : null}
       <div className="w2-map-k" role="group" aria-label="Show on the map">
         {ZONES.filter(([z]) => d.counts[z] > 0).map(([z, t]) => (
           <button key={z} type="button" className={`m-btn m-btn-secondary ${z}`} aria-pressed={only === z} onClick={() => (added?.usual(), setMeet(false), setOnly(only === z ? null : z))}>
