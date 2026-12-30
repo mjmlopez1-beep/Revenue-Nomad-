@@ -230,10 +230,14 @@ async function walk({ who, plan, w }: (typeof WALKS)[number]) {
     await p.locator(".cp-found").waitFor({ timeout: 60_000 });
     await p.waitForTimeout(1500);
     const found = await text(p, ".cp-found");
-    const title = Number(/found (\d+) contact/.exec(found)?.[1] ?? 0);
+    const got = await p.evaluate(async () => {
+      const [v, k] = await Promise.all(["/api/paths", "/api/paths?known=1"].map((u) => fetch(u).then((r) => r.json())));
+      return { at: v.view?.knowAt as number, people: k.known?.count?.known as number };
+    });
+    const title = Number(/You know people at (\d+) companies\./.exec(found)?.[1] ?? 0);
     const listed = await p.locator(".cp-top li").count();
     const rest = Number((await p.locator("[data-found-rest]").getAttribute("data-found-rest").catch(() => null)) ?? 0);
-    check(`${at}, the file is in: everyone counted is listed or said to be left out`, title > 0 && title === listed + rest, [title, listed, rest, found]);
+    check(`${at}, the file is in: the headline is the server's count, and everyone counted is listed or said to be left out`, title > 0 && title === got.at && got.people === listed + rest, [title, got, listed, rest, found]);
     check(`${at}, the file is in: no place that is not there`, !/Tools/.test(found) && !/Next\./.test(found) && (await p.locator(".cp-found").getByRole("button", { name: "Done" }).count()) === 1, found);
     await shot("file-in");
     await p.keyboard.press("Escape");
@@ -242,7 +246,7 @@ async function walk({ who, plan, w }: (typeof WALKS)[number]) {
 
     await home();
     const picks = await text(p, "main");
-    check(`${at}, the file is in: Home says where they have a way in, and never sends them to look`, !/Open it to check who you know/.test(picks) && (plan === "Free" || /You have a way in\b/.test(picks)), picks.slice(0, 500));
+    check(`${at}, the file is in: Home says who they know where, and never sends them to look`, !/Open it to check who you know/.test(picks) && (plan === "Free" || /You know someone here/.test(picks)), picks.slice(0, 500));
     if (w === 1440) {
       const tops: number[] = await p.evaluate(() => [...document.querySelectorAll(".dl-people .dl-who > :first-child")].map((e) => Math.round(e.getBoundingClientRect().top)));
       check(`${at}: the faces in Your Fractional Network sit on one line`, tops.length > 1 && new Set(tops).size === 1, tops);
@@ -250,7 +254,7 @@ async function walk({ who, plan, w }: (typeof WALKS)[number]) {
     await step("invite", /Next: invite fractionals/);
     await p.locator("[data-invite-many]").waitFor();
     const ask = await text(p, "[data-invite-known] h2");
-    check(`${at}, the invite window says how many can be invited`, /^You can invite \d+ fractionals?\.$/.test(ask), ask);
+    check(`${at}, the invite window says how many can be invited`, /^\d+ fractionals? you know (isn't|aren't) on Merlin yet\.$/.test(ask), ask);
     await p.locator("[data-invite-many]").click();
     await p.locator("[data-invites-sent]").waitFor();
 

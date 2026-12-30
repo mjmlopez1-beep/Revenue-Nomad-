@@ -684,8 +684,8 @@ function Found({
   /** Companies with a warm way in: the one count Home, the nav, My Network and Warm Paths show (ui3/model.ts warmPathCount). */
   const rest = k - top.length;
   const locked = warmPathCount(useWarmShared().data, paths?.lockedWays ?? 0);
-  /** Of those, the ones to go after now: Warm Paths' own headline count, said beside the total so neither reads as the other. */
-  const now = paths?.now ?? 0;
+  /** Companies where one of them works today: the headline, never the count of every warm path. */
+  const at = paths?.knowAt ?? 0;
   return (
     <div className="cp cp-found" role="status">
       {step && (
@@ -698,19 +698,23 @@ function Found({
           )}
         </div>
       )}
-      <strong className="cp-title">{k ? `Merlin found ${n(k)} ${k === 1 ? "contact or connection" : "contacts and connections"}` : locked ? `Merlin found a way in at ${n(locked)} ${locked === 1 ? "company" : "companies"}` : "Nobody you know is on file yet"}</strong>
-      <span className="cp-lead">
-        {/* One number per thing (features audit F26): people you know, and companies with a way in. Never a third count of matched rows. */}
-        {info
-          ? `Merlin checked ${n(info.rows + info.skipped)} ${info.rows + info.skipped === 1 ? "row" : "rows"} and only keeps who they are${what === "linkedin" ? " and when you connected" : ""}.`
-          : "Merlin keeps only who they are and when you last spoke."}{" "}
-        {k && locked
-          ? `You have a way into ${n(locked)} ${locked === 1 ? "company" : "companies"}. ${now && now < locked ? `Start with ${n(now)} of them` : `See ${locked === 1 ? "it" : "them"}`} on Warm Paths.`
+      <strong className="cp-title">
+        {at
+          ? `You know ${k === 1 ? "someone" : "people"} at ${n(at)} ${at === 1 ? "company" : "companies"}.`
           : k
-            ? "Each one is now a way in."
+            ? `Merlin found ${n(k)} ${k === 1 ? "person" : "people"} you know.`
             : locked
-              ? `Open ${locked === 1 ? "it" : "them"} on Warm Paths to see who is there.`
-              : "As Merlin learns more companies and people, matches show in People I know."}
+              ? `Someone you know can introduce you at ${n(locked)} ${locked === 1 ? "company" : "companies"}.`
+              : "No matches yet."}
+      </strong>
+      <span className="cp-lead">
+        {/* What the file gave and what is kept of it (lib/paths/types.ts LinkedInRow, ContactRow): every kind of thing, named. */}
+        {info && !info.namesOnly
+          ? `Merlin found ${n(info.rows)} ${info.rows === 1 ? "person" : "people"} in your file. It only keeps their names, ${what === "linkedin" ? "jobs, emails, profile links and when you connected" : "jobs and emails"}.`
+          : info
+            ? `Merlin found ${n(info.rows)} ${info.rows === 1 ? "person" : "people"} in your file. It only keeps their names and profile links.`
+            : "Merlin only keeps who they are and when you last spoke."}
+        {k || locked ? null : " New matches show up in People I know."}
       </span>
       {what === "linkedin" && info?.namesOnly ? <NamesOnlyNote li={info} google={google} /> : null}
       {top.length > 0 && (
@@ -736,7 +740,7 @@ function Found({
       <div className="cp-row">
         {onSeeKnown && k > 0 && (
           <button type="button" className="btn btn-pine" onClick={onSeeKnown}>
-            See who they are
+            See who
           </button>
         )}
         <button type="button" className="btn btn-ghost" onClick={onMore}>

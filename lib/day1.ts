@@ -243,8 +243,8 @@ export function personLine(title: string | null | undefined, why: string | null 
   const nw = norm(w).replace(/^title says /, "");
   return nw === norm(t) || norm(t).includes(nw) ? t : `${t} · ${w}`;
 }
-/** The invite screen's headline: "You can invite 23 fractionals." Only those not on Merlin yet, so it never reads as the count of everyone they know (Home's "You know 25 fractionals"). */
-export const networkHead = (n: number) => `You can invite ${n.toLocaleString("en-US")} ${n === 1 ? "fractional" : "fractionals"}.`;
+/** The invite screen's headline: "23 fractionals you know aren't on Merlin yet." Only those not on Merlin yet, so it never reads as the count of everyone they know (Home's "You know 25 fractionals"). */
+export const networkHead = (n: number) => `${n.toLocaleString("en-US")} ${n === 1 ? "fractional you know isn't" : "fractionals you know aren't"} on Merlin yet.`;
 /** The same, with everyone they know on Merlin already: "2 fractionals you know are on Merlin." */
 export const membersHead = (n: number) => `${n.toLocaleString("en-US")} ${n === 1 ? "fractional you know is" : "fractionals you know are"} on Merlin.`;
 /** Its green tag: the credit rule, once, until it is paid. */

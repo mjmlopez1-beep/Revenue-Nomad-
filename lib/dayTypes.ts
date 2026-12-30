@@ -52,7 +52,7 @@ export interface DayPick {
   /** Locked and shown without its name, while the member's own files reach people at locked companies: said the same on every such one, never which. */
   held?: true;
   /** Locked, shown by its name, and the member's own files reach someone there: said for that company, as Warm Paths lists it. Who it is waits until it is open. */
-  inside?: true;
+  inside?: "know" | "through";
   /** Not warm, and someone from their own files or Google is there: on file, never in touch that Merlin can see. */
   conn?: true;
   /** "open": theirs to add. "added": in their targets, nothing sent yet. "moved": in the pipeline, already past Target. */
@@ -379,7 +379,7 @@ export const NO_WARM = "No warm path yet";
 /** Their own connection works there. Warm Paths counts it, so Home never says there is no path. */
 export const CONN_WARM = "You have a connection there";
 /** At a locked company the page names, once the member's own files are in and reach someone there. */
-export const IN_WARM = "You have a way in";
+export const IN_WARM = { know: "You know someone here", through: "Someone you know can introduce you" };
 /** At a locked company shown without its name once the member's own files are in: their match is never said for that one, so neither is "no". */
 export const HELD_WARM = "Open it to check who you know there.";
 /** "Added today", "Added Dec 14". */

@@ -666,7 +666,7 @@ async function personaTrial(r, device) {
   const paths = (await req("GET", "/api/paths", { token: r.token })).json?.view;
   if ((paths?.linkedin?.rows ?? 0) !== 3) r.deadEnd("the connections file wasn't read", paths?.linkedin);
   r.step(`the file is read: ${paths.linkedin.rows} rows, ${paths.linkedin.matched} at companies on Merlin, ${paths.lockedWays ?? 0} ways in at locked companies`);
-  if (/Nobody you know is on file yet/.test(said) && (paths.lockedWays ?? 0) > 0) r.promise("after the import: \"Nobody you know is on file yet\" while the file matched ways in at locked companies", said.slice(0, 300));
+  if (/No matches yet/.test(said) && (paths.lockedWays ?? 0) > 0) r.promise("after the import: \"No matches yet\" while the file matched ways in at locked companies", said.slice(0, 300));
   await p.keyboard.press("Escape").catch(() => {});
   // Warm Paths: what it says now.
   await r.nav(device === "iphone" ? "Paths" : "Warm Paths", "/?p=warm");

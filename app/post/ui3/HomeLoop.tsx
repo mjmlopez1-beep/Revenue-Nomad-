@@ -389,7 +389,7 @@ function PickRow({ p }: { p: DayPick }) {
           <ul className="dl-chips" aria-label="Why this company">
             {p.fits ? <Check>Fits you</Check> : null}
             <Check>{p.signal}</Check>
-            {p.warm ? <Check>Warm path</Check> : p.conn ? <Check>{CONN_WARM}</Check> : p.inside ? <Check>{IN_WARM}</Check> : <li className="dl-chip off">{p.held ? HELD_WARM : NO_WARM}</li>}
+            {p.warm ? <Check>Warm path</Check> : p.conn ? <Check>{CONN_WARM}</Check> : p.inside ? <Check>{IN_WARM[p.inside]}</Check> : <li className="dl-chip off">{p.held ? HELD_WARM : NO_WARM}</li>}
           </ul>
         )}
       </div>
@@ -517,7 +517,7 @@ function TargetCard({ t, first = false, again = false }: { t: DayTarget; first?:
           ))}
         </ol>
       ) : null}
-      <h3 className="dl-h3 sm">{!w ? "Finding your best way in." : first && !again ? nextWords(w) : w.head}</h3>
+      <h3 className="dl-h3 sm">{!w ? "Finding who you know." : first && !again ? nextWords(w) : w.head}</h3>
       {moves && !first ? (
         <p className="dl-moves">
           <b>
