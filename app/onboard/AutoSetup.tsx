@@ -1719,7 +1719,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                   <p className="m-small">Starts your {plan?.founding ? FOUNDING_TRIAL_DAYS : TRIAL_DAYS}-day trial. No card.</p>
                 ) : trialAhead ? (
                   <p className="m-small">
-                    {trialWords(plan?.founding ? FOUNDING_TRIAL_DAYS : TRIAL_DAYS)} starts {me.firstday ? "when set-up ends" : "when you confirm"}, no card. {TRIAL_RULE}
+                    {trialWords(plan?.founding ? FOUNDING_TRIAL_DAYS : TRIAL_DAYS)} starts {me.firstday ? "when you finish set-up" : "when you confirm"}, no card. {TRIAL_RULE}
                   </p>
                 ) : null}
                 {gd ? null : <p className="m-small">{me.firstday ? null : `Next: Connect Slack, step ${STEP_OF.slack} of ${PATH_OF}. `}Change any of this later in Settings.</p>}

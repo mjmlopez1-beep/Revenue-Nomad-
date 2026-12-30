@@ -267,7 +267,7 @@ async function whyOf(x: Ctx, c: CompanyRec, needs: boolean, me: Me, fn: string |
   const emp = v(c.cells.employees);
   const same = (o: CompanyRec) => [ind && v(o.cells.industry) === ind ? ind : null, emp && v(o.cells.employees) === emp ? `${sizeWords(emp)} people` : null].filter((t): t is string => !!t);
   const best = recs.filter((o) => !o.hidden).map((o) => ({ o, t: same(o) })).sort((a, b) => b.t.length - a.t.length)[0];
-  const also = needs ? [`Needs ${fn}`] : [];
+  const also = needs ? [`Hiring for ${fn}`] : [];
   if (best?.t.length) return { client: best.o.name, clientId: best.o.id, ticks: [...best.t, ...also] };
   const icp: Icp | null = me.icp ?? null;
   const ticks = [ind && icp?.industries?.includes(ind) ? ind : null, emp && icp?.employees?.includes(emp) ? `${sizeWords(emp)} people` : null, c.country && icp?.countries?.includes(c.country) ? c.country : null].filter((t): t is string => !!t);

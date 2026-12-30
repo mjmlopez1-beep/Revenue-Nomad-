@@ -111,7 +111,7 @@ export function FirstUnlock({ me, act, headRef, known = [], onDone }: { me: Me; 
     setBusy(null);
     if (got && !got.skip) setD(got);
     if (got && !got.skip && got.earned > 0) return setStage("back");
-    if (!got && won.length) return setErr("Merlin couldn't be reached. Try again.");
+    if (!got && won.length) return setErr("Something went wrong. Try again.");
     void done();
   };
   const answer = async (q: FirstdayAsk, value: string) => {
@@ -272,7 +272,7 @@ export function FirstUnlock({ me, act, headRef, known = [], onDone }: { me: Me; 
                 {initials(o.who.name)}
               </span>
               <div>
-                <span className="un-lab">Who decides</span>
+                <span className="un-lab">Who to contact</span>
                 <b>{o.who.name}</b>
                 {o.who.title ? <small>{o.who.title}</small> : null}
               </div>
@@ -424,19 +424,19 @@ function Pop({ id, label, q, children }: { id: string; label: string; q?: boolea
 function AddClient({ known, busy, say, onAdd, onHome }: { known: KnownCompany[]; busy: string | null; say: ReactNode; onAdd: (v: CompanyValue, now: boolean) => Promise<void>; onHome: () => void }) {
   const [v, setV] = useState<CompanyValue | null>(null);
   return (
-    <Pop id="add" label="Name a client of yours" q>
+    <Pop id="add" label="Add a client you've worked with" q>
       <div className="un-pb">
-        <h2>{v ? "Do you work there now?" : "Name a client of yours."}</h2>
+        <h2>{v ? "Are you still working with them?" : "Add a client you've worked with."}</h2>
         <div className="un-field">
           <CompanyField value={v} known={known} label="Your client's name or website" placeholder="Like Salesforce or salesforce.com" onChange={setV} />
         </div>
         {v ? (
           <div className="un-opts">
             <button type="button" onClick={() => void onAdd(v, true)} disabled={!!busy}>
-              Yes, now
+              Yes
             </button>
             <button type="button" onClick={() => void onAdd(v, false)} disabled={!!busy}>
-              In the past
+              Not anymore
             </button>
           </div>
         ) : null}

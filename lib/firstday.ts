@@ -69,8 +69,8 @@ export interface FactAsk {
   ask: string;
 }
 export const FACT_ASKS: readonly FactAsk[] = [
-  { entity: "company", field: "dealSize", ask: "How big is a usual deal?" },
-  { entity: "company", field: "salesCycle", ask: "How long does a sale take?" },
+  { entity: "company", field: "dealSize", ask: "What's their typical deal size?" },
+  { entity: "company", field: "salesCycle", ask: "How long does it take them to close a deal?" },
   { entity: "engagement", field: "sourced", ask: "How did they find you?" },
   { entity: "engagement", field: "reason", ask: "Why did they hire you?" },
   { entity: "company", field: "customerSize", ask: "How big are their customers?" },

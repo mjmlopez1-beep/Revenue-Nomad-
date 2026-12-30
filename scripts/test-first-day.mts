@@ -128,7 +128,7 @@ console.log("\n2. The first Home in the trial");
   check("someone in California is not who decides", !JSON.stringify(h).includes("Shoremade"));
   check("no rate with nobody behind it", !h.lead?.pay && !h.lead?.payPro);
   check("the counts are this member's", (h.counts.roles ?? 0) === 5 && (h.counts.fit ?? 0) >= 5, h.counts);
-  check("their own client says why", h.lead?.why?.ticks.some((t) => /Needs Sales/.test(t)) === true, h.lead?.why);
+  check("their own client says why", h.lead?.why?.ticks.some((t) => /Hiring for Sales/.test(t)) === true, h.lead?.why);
   const opens = (await lines("NEW", "unlock")).filter((l) => l.why === "plan").length;
   await firstdayHome(TOK.NEW);
   check("reading it twice opens nothing more", (await lines("NEW", "unlock")).filter((l) => l.why === "plan").length === opens && opens === 4, opens);

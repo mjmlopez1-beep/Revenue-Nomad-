@@ -115,7 +115,7 @@ for (const w of WIDTHS) {
       await page.getByRole("button", { name: /^(Next|Build|Show|Continue|See)/ }).first().click();
       const right = page.getByRole("button", { name: "Looks right" });
       await right.waitFor();
-      check("before it: the trial starts when set-up ends, and Slack is not next", await page.locator(".as-fineprint").innerText().then((t) => /starts when set-up ends/.test(t) && !/Slack/.test(t)));
+      check("before it: the trial starts when set-up ends, and Slack is not next", await page.locator(".as-fineprint").innerText().then((t) => /starts when you finish set-up/.test(t) && !/Slack/.test(t)));
       await right.click();
       await step(page, "pick");
       check("three companies, none named", (await page.locator("[data-first-co]").count()) === 3 && !/Birchwell|Coppervale|Kestrel|Dunmere|Larkfield/.test(await page.content()));
@@ -176,6 +176,10 @@ for (const w of WIDTHS) {
       const said = (await sheet.innerText()) + (await sheet.locator("textarea,input").evaluateAll((xs) => xs.map((x) => (x as HTMLInputElement).value).join("\n")));
       check("the note opens, the one that was on the card", said.includes(subject), said.slice(0, 600));
       await shot("8-note", false);
+      await page.keyboard.press("Escape");
+      await page.locator("#fh-lead .fh-name").click();
+      await page.waitForFunction(() => !document.querySelector("[data-first-home]") || !!document.querySelector("[role=dialog]"));
+      check("the company's name opens the company", true);
       check("no error on the page", !errors.length, errors);
       await ctx.close();
       // The day after.
@@ -242,7 +246,7 @@ for (const w of WIDTHS) {
       await field.fill("Pinecrest Orchard");
       await page.waitForTimeout(900);
       await field.press("Enter");
-      await btn(page, "Yes, now").click();
+      await page.locator(".un-opts button").first().click();
       await pop(page, "ask");
       check("no client named: one is added there, then its questions", /Pinecrest Orchard/.test(await page.locator("[data-first-pop=ask]").innerText()));
       for (const n of [1, 2, 3]) {

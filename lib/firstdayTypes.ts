@@ -83,5 +83,5 @@ export interface FirstdayHome {
 
 export const firstHeading = (n: number, first: string): string => (n === 1 ? `Your first company, ${first}.` : n ? `Your first ${n} companies, ${first}.` : `Welcome, ${first}.`);
 export const earnedWords = (n: number): string => `You earned ${n} ${n === 1 ? "credit" : "credits"} back.`;
-export const whyWords = (w: NonNullable<FirstdayLead["why"]>): string => (w.client ? `Close to ${w.client}` : w.fits ? "Fits what you look for" : w.ticks.some((t) => /^Needs /.test(t)) ? "Needs what you do" : "Hired fractionals before");
-export const fitWords = (n: number): string => (n === 1 ? "1 company fits you." : `${n} companies fit you.`);
+export const whyWords = (w: NonNullable<FirstdayLead["why"]>): string => (w.client ? `They're a lot like ${w.client}` : w.fits ? "They match what you're looking for" : w.ticks.some((t) => /^Hiring for /.test(t)) ? "They need what you do" : "They've hired fractionals before");
+export const fitWords = (n: number): string => (n === 1 ? "Here's a company that fits you." : `Here are ${n} companies that fit you.`);

@@ -81,7 +81,7 @@ export function FirstHome({ onNoteUsed, slack = true, children, onNone }: { onNo
       </PageShell>
     );
   const cos = 1 + d.more.length;
-  const tiles = ([["fit", "g", ["companies", "fit you"], ["company", "fits you"]], ["roles", "y", ["open", `${d.fn ?? "leadership"} roles`], ["open", `${d.fn ?? "leadership"} role`]], ["people", "b", ["fractionals", "worked there"], ["fractional", "worked there"]]] as const).filter(([k]) => d.counts[k]);
+  const tiles = ([["fit", "g", ["companies", "that fit you"], ["company", "that fits you"]], ["roles", "y", ["open", `${d.fn ?? "leadership"} roles`], ["open", `${d.fn ?? "leadership"} role`]], ["people", "b", ["fractionals have", "worked there"], ["fractional has", "worked there"]]] as const).filter(([k]) => d.counts[k]);
   return (
     <PageShell template="summary">
       <div className="fh" data-first-home="on">
@@ -141,7 +141,7 @@ function useOpen(p: FirstdayPick, d: FirstdayHome, read: () => Promise<boolean>)
   const button = (cls: string) => (
     <>
       <button ref={ref} type="button" className={cls} onClick={() => void go()} disabled={busy} aria-busy={busy} data-first-open={p.id}>
-        {busy ? "Unlocking" : p.free ? "Open it free" : "Unlock company"}
+        {busy ? "Unlocking" : p.free ? "Unlock for free" : "Unlock company"}
         {busy || p.free ? null : <small>{d.price} credits</small>}
       </button>
       {zero && ref.current ? <ZeroCredits anchor={ref.current} id={p.id} need={d.price} onClose={() => setZero(false)} /> : null}
@@ -167,7 +167,9 @@ function Side({ p, cl, d, read, onNote }: { p: FirstdayPick; cl: string; d: Firs
     <li className={`fh-c ${cl}`} data-first-side={p.id}>
       <div className="fh-ct">
         {p.name ? (
-          <CoTile id={p.id} name={p.name} s={48} />
+          <button type="button" className="fh-logo" onClick={() => c.openCompany(p.id)} aria-label={`Open ${p.name}`}>
+            <CoTile id={p.id} name={p.name} s={48} />
+          </button>
         ) : (
           <span className="fh-shut" aria-hidden="true">
             <Shut s={24} />
@@ -206,9 +208,9 @@ function Side({ p, cl, d, read, onNote }: { p: FirstdayPick; cl: string; d: Firs
             </button>
           </>
         ) : p.find ? (
-          <a className="fh-b2" href={p.find} target="_blank" rel="noopener noreferrer" aria-label={`Find who decides at ${p.name} on LinkedIn`}>
+          <a className="fh-b2" href={p.find} target="_blank" rel="noopener noreferrer" aria-label={`Find who to contact at ${p.name} on LinkedIn`}>
             <LinkedIn />
-            Find who decides
+            Find who to contact
           </a>
         ) : null}
       </div>
@@ -243,17 +245,27 @@ function Hero({ l, d, read, onNoteUsed, onOpenNote }: { l: FirstdayLead; d: Firs
     requestAnimationFrame(() => done.current?.focus());
   };
   const here = used && !onNoteUsed;
+  const title = here ? `${l.name} is in your pipeline.` : l.head;
   return (
     <section className="fh-hero" aria-labelledby="fh-lead" data-first-lead={l.id} data-first-used={here || undefined}>
       <div className="fh-sc" aria-hidden="true">
         <Scene at="night" />
       </div>
       <div className="fh-hh">
-        <span className="fh-lg">{l.name ? <CoTile id={l.id} name={l.name} s={76} /> : <span className="fh-shut big"><Shut s={36} /></span>}</span>
+        <span className="fh-lg">{l.name ? <button type="button" className="fh-logo" onClick={() => c.openCompany(l.id)} aria-label={`Open ${l.name}`}><CoTile id={l.id} name={l.name} s={76} /></button> : <span className="fh-shut big"><Shut s={36} /></span>}</span>
         <div>
-          <span className="fh-pill">{here ? "In your pipeline" : l.name ? "Worked out for you" : "Your best fit"}</span>
+          <span className="fh-pill">{here ? "Added" : l.name ? "Ready for you" : "Your best fit"}</span>
           <h2 id="fh-lead" tabIndex={-1} ref={done}>
-            {here ? `${l.name} is in your pipeline.` : l.head}
+            {l.name && title.startsWith(l.name) ? (
+              <>
+                <button type="button" className="fh-name" onClick={() => c.openCompany(l.id)}>
+                  {l.name}
+                </button>
+                {title.slice(l.name.length)}
+              </>
+            ) : (
+              title
+            )}
           </h2>
           <p>{[l.when, l.facts].filter(Boolean).join(" · ")}</p>
         </div>
@@ -265,7 +277,7 @@ function Hero({ l, d, read, onNoteUsed, onOpenNote }: { l: FirstdayLead; d: Firs
             {l.payPro || l.pay ? <Pay l={l} fn={d.fn!} /> : l.changed ? <Changed v={l.changed} /> : null}
             {l.why ? (
               <div className="fh-t you" data-first-tile="why">
-                <span className="fh-lab">Why you</span>
+                <span className="fh-lab">Why they fit</span>
                 <b>{whyWords(l.why)}</b>
                 <ul>
                   {l.why.ticks.map((t) => (
@@ -313,7 +325,7 @@ function Hero({ l, d, read, onNoteUsed, onOpenNote }: { l: FirstdayLead; d: Firs
       ) : (
         <div className="fh-closed">
           <ul>
-            {["Company name", "Who decides", "Your first note"].map((x) => (
+            {["Company name", "Who to contact", "Your first note"].map((x) => (
               <li key={x}>
                 <Shut s={22} />
                 <b>{x}</b>
@@ -331,13 +343,13 @@ function Hero({ l, d, read, onNoteUsed, onOpenNote }: { l: FirstdayLead; d: Firs
 function Who({ l }: { l: FirstdayLead }) {
   return (
     <div className="fh-t who" data-first-tile="who">
-      <span className="fh-lab">Who decides</span>
+      <span className="fh-lab">Who to contact</span>
       <div className="fh-p">
         <i className={l.who ? undefined : "qq"} aria-hidden="true">
           {l.who ? initials(l.who.name) : "?"}
         </i>
         <span>
-          <b>{l.who ? l.who.name : "Not on file yet"}</b>
+          <b>{l.who ? l.who.name : "Not found yet"}</b>
           {l.who?.title ? <small>{l.who.title}</small> : null}
         </span>
       </div>
@@ -347,9 +359,9 @@ function Who({ l }: { l: FirstdayLead }) {
           LinkedIn
         </a>
       ) : l.find ? (
-        <a className="fh-b2" href={l.find} target="_blank" rel="noopener noreferrer" aria-label={`Find who decides at ${l.name} on LinkedIn`}>
+        <a className="fh-b2" href={l.find} target="_blank" rel="noopener noreferrer" aria-label={`Find who to contact at ${l.name} on LinkedIn`}>
           <LinkedIn />
-          Find who decides
+          Find who to contact
         </a>
       ) : null}
     </div>
@@ -395,7 +407,7 @@ function Pay({ l, fn }: { l: FirstdayLead; fn: string }) {
         ) : null}
       </svg>
       {p ? (
-        <small>Half charge this or more.</small>
+        <small>Half of them charge this or more.</small>
       ) : (
         <button type="button" className="fh-link" onClick={() => openPlans("bench")}>
           See Pro
@@ -406,7 +418,7 @@ function Pay({ l, fn }: { l: FirstdayLead; fn: string }) {
 }
 const Changed = ({ v }: { v: NonNullable<FirstdayLead["changed"]> }) => (
   <div className="fh-t gone" data-first-tile="changed">
-    <span className="fh-lab">What changed</span>
+    <span className="fh-lab">What&apos;s new</span>
     <b>{v.what}</b>
     <div className="fh-tl" aria-hidden="true">
       <i />
@@ -460,7 +472,7 @@ function Slack({ fn }: { fn: string | null }) {
   return (
     <section className="fh-next" aria-labelledby="fh-slack" data-first-slack>
       <div className="fh-next-t">
-        <span className="fh-pill">After that</span>
+        <span className="fh-pill">Next</span>
         <h2 id="fh-slack">Get new roles in Slack.</h2>
         <div className="fh-row">
           <a className="m-btn m-btn-primary fh-cta" href="/api/integrations/slack/start?from=home" aria-label="Connect Slack">
