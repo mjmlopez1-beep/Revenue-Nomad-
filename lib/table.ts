@@ -285,6 +285,7 @@ import { rnLinkOn } from "./rnlink/client";
 import { homeNo } from "./gdrive/types";
 import { driveFor } from "./gdrive/who";
 import { asksOf, awayOf, isOffer } from "./visitors/asks";
+import { setup3Env, setup3Of, setup3On } from "./setup3";
 import { doneLead } from "./visitors/lead";
 import { LOOK_LATER_DAYS, lookHomeOn, look2On, lookingOpen, visitorsOn, visitorsSeen } from "./visitors/env";
 import { signInOnly } from "./rnlink/signin";
@@ -620,6 +621,8 @@ interface Profile {
   draft?: OnboardDraft;
   /** When they said Not now to set-up, until they finish it (Me.setupLater). */
   setupLater?: string;
+  /** When they finished the shorter set-up (lib/setup3.ts), its companies' facts already in. Absent: they finished the one before. */
+  setup3?: string;
   /**
    * Members who invited them to claim a seat (the activate action) when they joined by no invite code: each is paid the
    * invite bonus, once, when this member finishes set-up (payInviteOnSetup). Gone once paid.
@@ -5726,9 +5729,12 @@ function startedOf(s: State, memberId: string, email?: string | null): NonNullab
   const slackDest = s.integrations?.members[memberId]?.slack;
   const slackLive = !!slackDest && !slackDest.broken;
   const slack: "slack" | "email" | null = slackLive ? "slack" : marks?.slackEmail && radarPrefs(s.profiles[memberId]).email !== "off" ? "email" : null;
+  // The shorter set-up's own seats are not "Share one fact": only a fact added after it is.
+  const since = s.profiles[memberId]?.setup3;
+  const shared = !!since && peek(s.ledger).some((l) => l.memberId === memberId && l.at > since && countsAsAdded(l));
   return {
     note, network, pipeline, google, linkedin, drafted, emailFound, invite, ...(emailsFound ? { emailsFound } : {}), ...(explored ? { explored } : {}), ...(sent ? { sent } : {}), ...(slack ? { slack } : {}),
-    ...(networkOn() ? {} : { networkOff: true }), ...(process.env.RN_PATHS !== "off" ? { filesOn: true } : {}), ...(clayOn(email) ? { emailOn: true } : {}),
+    ...(shared ? { shared } : {}), ...(networkOn() ? {} : { networkOff: true }), ...(process.env.RN_PATHS !== "off" ? { filesOn: true } : {}), ...(clayOn(email) ? { emailOn: true } : {}),
   };
 }
 /**
@@ -6787,6 +6793,14 @@ export function isAdmin(m: Member | null): boolean {
 export const isOwner = (m: Member | null): boolean => isAdmin(m) && !!m?.email && adminList?.emails[0] === m.email.toLowerCase();
 /** The new Messages (RN_MSG2) is on for this member: everyone, or the owner alone. */
 export const msg2For = (m: Member | null): boolean => !!m && (process.env.RN_MSG2 === "owner" && isOwner(m) ? asOwner(m.id, msg2On) : msg2On());
+
+/** The shorter set-up (RN_SETUP3) is on for this member: everyone, or the owner and the test members the owner made. */
+export function setup3For(seed: Seed, s: State, m: Member | null): boolean {
+  if (!m || !setup3Env()) return false;
+  const by = s.members.find((x) => x.id === m.id)?.test?.by;
+  const maker = by ? seed.members.find((x) => x.id === by) ?? s.members.find((x) => x.id === by) ?? null : null;
+  return setup3On({ owner: isOwner(m), ownersTest: isOwner(maker) });
+}
 
 /* ---------- joining ---------- */
 
@@ -10936,6 +10950,8 @@ async function fullView(
       // Always said, true or false: an action's answer patches Me over the page's copy (app/ui/shared.tsx patchView), so a
       // key left out would keep Finish set-up on Home after set-up finished (stress test, Dec 21, 2026).
       setupLater: !!prof.setupLater,
+      // The shorter set-up (RN_SETUP3, lib/setup3.ts): theirs to do, or finished by it. Left out while it is off.
+      ...((x) => (x ? { setup3: x } : {}))(setup3Of(setup3For(seed, s, me), prof)),
       // Their own writing voice (lib/voice.ts), when they saved one.
       ...(s.voice?.[me.id] ? { voice: { ...s.voice[me.id], phrases: [...(s.voice[me.id].phrases ?? [])] } } : {}),
       // Their proof for a drafted note (lib/outreachStory.ts): their seats' industries and sizes, their Evidence Bank results.
@@ -14123,6 +14139,7 @@ export async function perform(
             delete p.setupLater;
             delete p.draft;
             if (s.setupDrafts) delete s.setupDrafts[me.id];
+            if (a.setup3 === true && setup3For(seed, s, me)) p.setup3 = now;
           }
           s.profiles[me.id] = p;
           // The reverse trial starts when onboarding is done (lib/billing), once.

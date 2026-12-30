@@ -10,6 +10,7 @@
  * member's tap, and a target moves to Sent only when they say the note is out or it was sent there.
  */
 import { firstOrFormer } from "@/lib/formerName";
+import { draftOpen } from "../journey";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import onDemand from "../onDemand";
@@ -466,7 +467,7 @@ function TargetCard({ t, first = false }: { t: DayTarget; first?: boolean }) {
   const see = () => c.openCompany(t.co.id);
   const go = () => {
     // Day 1's draft step is done the moment the note is open, wherever it opens.
-    if (c.start.journey.next?.key === "draft") void c.act({ type: "journeyMark", what: "draft" }, { quiet: true, silentError: true });
+    if (draftOpen(c.start.journey)) void c.act({ type: "journeyMark", what: "draft" }, { quiet: true, silentError: true });
     setAsk(true);
   };
   return (

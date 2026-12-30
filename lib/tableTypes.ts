@@ -459,6 +459,8 @@ export interface Me {
     sent?: boolean;
     /** Step 4 (Connect Slack): their daily picks post to Slack, or come by email in its place. */
     slack?: "slack" | "email";
+    /** They added a fact since they finished the shorter set-up (Me.setup3). */
+    shared?: boolean;
   };
   /**
    * Day 1 (lib/day1.ts), the member's own: the company they explored first (public id), their snapshot from when Day 1
@@ -692,6 +694,8 @@ export interface Me {
   visitors?: true;
   /** The new Who's looking page and its card on Home (RN_LOOK2). `later`: they said Not now to the card in the last 30 days. Left out while it is off. */
   look2?: { later: boolean; /** The new card on Home (RN_LOOK_HOME). */ home?: true };
+  /** The shorter set-up (RN_SETUP3, lib/setup3.ts): "new" theirs to do, "done" finished by it. Left out while it is off, and for who finished the one before. */
+  setup3?: "new" | "done";
   /** Home asks for one thing at a time, each with its picture (RN_LOOK_HOME): what they put away. Left out while it is off. */
   asks?: import("./visitors/asks").Asks;
   /** Somebody wrote from one of their public pages (RN_PROOF_LEADS, lib/proof/leads.ts). Left out when nobody did. */
@@ -1696,7 +1700,7 @@ export type Action =
    * `setupLater`: true is onboarding's Not now (the app opens, nothing else is answered or assumed, and the answers
    * so far stay as the draft for Finish set-up); false is set-up finished.
    */
-  | { type: "profile"; function?: string; goal?: string; title?: string; icp?: Icp | null; before?: string[]; firstView?: string | null; clientCount?: string | null; looking?: boolean | null; guessed?: IcpDropped; setupLater?: boolean }
+  | { type: "profile"; function?: string; goal?: string; title?: string; icp?: Icp | null; before?: string[]; firstView?: string | null; clientCount?: string | null; looking?: boolean | null; guessed?: IcpDropped; setupLater?: boolean; /** Finished by the shorter set-up (lib/setup3.ts). */ setup3?: true }
   /** Onboarding's answers so far, after each step (null drops them). Nothing changes once the member is onboarded. */
   | { type: "onboardDraft"; draft: OnboardDraft | null }
   /**

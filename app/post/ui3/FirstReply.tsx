@@ -7,6 +7,7 @@
  * phone's first screen. It holds the page's one lime button; what is under it is quiet (homeLoop.css).
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { draftOpen } from "../journey";
 import dynamic from "next/dynamic";
 import onDemand from "../onDemand";
 import type { DayCo } from "@/lib/dayTypes";
@@ -226,7 +227,7 @@ export function FirstReply({ plan: p, pipe }: { plan: ReplyPlan; pipe: PipelineV
       const name = cRef.current.byId.get(x.co.id)?.c.hidden === false ? cRef.current.byId.get(x.co.id)!.c.name : null;
       const y = now.picks.find((v) => v.co.id === x.co.id && !v.co.locked) ?? (name ? { ...x, co: { ...x.co, name, locked: false }, why: x.why.replace(/^This company(?= · )/, name) } : x);
       tell("note");
-      if (c.start.journey.next?.key === "draft") void c.act({ type: "journeyMark", what: "draft" }, { quiet: true, silentError: true });
+      if (draftOpen(c.start.journey)) void c.act({ type: "journeyMark", what: "draft" }, { quiet: true, silentError: true });
       setNote({ co: y.co, tab: noteTab(now), why: y.why, way: y.way, swap: true });
     });
   const skip = (co: DayCo) =>
