@@ -495,7 +495,7 @@ function useTurnOn(reload: () => unknown) {
 
 function Templates({ list, onMade, reload }: { list: ListView; onMade: (id: string) => void; reload: () => Promise<unknown> }) {
   const toast = useToast();
-  const [goal, setGoal] = useState<(typeof GOALS)[number]>("All");
+  const [goal, setGoal] = usePlace<(typeof GOALS)[number]>("workflows.goal", "All", { ok: (g) => GOALS.includes(g) });
   const [busy, setBusy] = useState<string | null>(null);
   const [prev, setPrev] = useState<(typeof TEMPLATES)[number] | null>(null);
   const [limit, setLimit] = useState<(LiveLimit & { st: Starter }) | null>(null);
@@ -1525,7 +1525,8 @@ function Runs({ id, reload, catalog }: { id: string; reload: () => Promise<unkno
   const c = useApp();
   const [rows, setRows] = useState<RunRow[] | null>(null);
   const [loadErr, setLoadErr] = useState<string | null>(null);
-  const [filter, setFilter] = useState<"all" | "waiting" | "failed" | "done">("all");
+  const [filter, setFilter] = usePlace<"all" | "waiting" | "failed" | "done">(`workflows.runs.${id}`, "all");
+  const [runId, setRunId] = usePlace<string | null>(`workflows.run.${id}`, null, { sheet: true });
   const [open, setOpen] = useState<RunView | null>(null);
   const load = useCallback(async () => {
     const r = await wf<{ runs: RunRow[] }>("GET", `?id=${encodeURIComponent(id)}&runs=1`);
@@ -1547,10 +1548,17 @@ function Runs({ id, reload, catalog }: { id: string; reload: () => Promise<unkno
     async (runId: string) => {
       const x = await wf<RunView>("GET", `?id=${encodeURIComponent(id)}&run=${encodeURIComponent(runId)}`);
       if (x.error) return toast(x.error, true);
+      setRunId(runId);
       setOpen({ run: x.run, names: x.names ?? {}, notes: x.notes ?? [], gmail: x.gmail ?? { on: false, granted: false, from: null } });
     },
-    [id, toast],
+    [id, toast, setRunId],
   );
+  // The run that was open is open again: only read, nothing in it is answered.
+  useEffect(() => {
+    if (!runId) setOpen(null);
+    else if (open?.run.id !== runId && rows?.some((r) => r.id === runId)) void show(runId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [runId, !!rows]);
   const list = useMemo(() => (rows ?? []).filter((r) => filter === "all" || (filter === "waiting" ? r.status === "waiting" : filter === "failed" ? r.status === "failed" : r.status === "done")), [rows, filter]);
   if (!rows && loadErr) return <Failed what="The runs" error={loadErr} retry={() => void load()} />;
   if (!rows) return <Skel rows={3} />;
@@ -1610,7 +1618,7 @@ function Runs({ id, reload, catalog }: { id: string; reload: () => Promise<unkno
           wfId={id}
           view={open}
           catalog={catalog}
-          onClose={() => setOpen(null)}
+          onClose={() => setRunId(null)}
           refresh={async () => {
             await show(open.run.id);
             await load();

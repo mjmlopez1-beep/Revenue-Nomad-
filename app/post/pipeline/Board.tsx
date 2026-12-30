@@ -91,10 +91,10 @@ export function PipelineBoard() {
   const plans = usePlans();
   const routes = useMemo(() => new Map<string, RouteHint>((plans ?? []).filter((p) => !p.done).map((p) => [p.company, { via: p.via }])), [plans]);
   const [mode, setMode] = useState<"board" | "table">(() => (store.get(MODE_KEY) === "table" ? "table" : "board"));
-  const [tab, setTab] = useState<"deals" | "intros">("deals");
-  const [filter, setFilter] = useState<FilterKey>("all");
+  const [tab, setTab] = usePlace<"deals" | "intros">("pipeline.tab", "deals");
+  const [filter, setFilter] = usePlace<FilterKey>("pipeline.filter", "all", { ok: (k) => FILTERS.some((f) => f.key === k) });
   const [fOpen, setFOpen] = useState(false);
-  const [sort, setSort] = useState<SortKey>("due");
+  const [sort, setSort] = usePlace<SortKey>("pipeline.sort", "due", { ok: (k) => SORTS.some((s) => s.key === k) });
   // The table's header sort (DealTable), kept here so the Sort button says it and clears it.
   const tableSort = useSortState("pipeline");
   const [dealId, setDealId] = usePlace<string | null>("pipeline.deal", null, { sheet: true, ok: (id) => !view || !id || view.entries.some((r) => r.id === id) });
@@ -102,7 +102,7 @@ export function PipelineBoard() {
   const panel: Panel = useMemo(() => other ?? (dealId ? { kind: "deal", id: dealId } : null), [other, dealId]);
   /** The open deal is part of the place: Back from Rate benchmarks or the route finds it open (app/ui/place.ts). */
   const setPanel = useCallback((p: Panel) => (setOther(p?.kind === "deal" ? null : p), setDealId(p?.kind === "deal" ? p.id : null)), [setDealId]);
-  const [showLost, setShowLost] = useState(false);
+  const [showLost, setShowLost] = usePlace<boolean>("pipeline.lost", false);
   const [moving, setMoving] = useState<string | null>(null);
   const [last, setLast] = useState<{ id: string; from: MoveStage; to: MoveStage; name: string; tap: TapDone } | null>(null);
   const [winning, setWinning] = useState<string | null>(null);

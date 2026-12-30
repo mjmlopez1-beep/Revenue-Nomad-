@@ -103,23 +103,24 @@ function PipelineBoard() {
   const { view, failed } = usePipeline();
   const plans = usePlans();
   const routes = useMemo(() => new Map<string, RouteHint>((plans ?? []).filter((p) => !p.done).map((p) => [p.company, { via: p.via }])), [plans]);
-  const [mode, setMode] = useState<View>(() => (peekPipelineFilter() === "intros" ? "intros" : (keep.get() ?? "board")));
+  // The view, the filter, the order, what is unfolded and the phone's stage are the place too (app/ui/place.ts). The view also stays the member's own for the next visit.
+  const [mode, setMode] = usePlace<View>("pipeline.view", () => (peekPipelineFilter() === "intros" ? "intros" : (keep.get() ?? "board")), { home: keep.get() ?? "board" });
   useEffect(() => keep.set(mode), [mode]);
   // Home's Late card "Review all" opens the board filtered to its late deals (isLate, the count Home showed).
-  const [filter, setFilter] = useState<FilterKey>(() => ((k) => (k && k !== "intros" ? k : "all"))(peekPipelineFilter()));
+  const [filter, setFilter] = usePlace<FilterKey>("pipeline.filter", () => ((k) => (k && k !== "intros" ? k : "all"))(peekPipelineFilter()), { home: "all", ok: (k) => FILTERS.some((f) => f.key === k) });
   // Used up once the board is in (the shell can mount the page twice while it settles, as with peekDealFocus).
   useEffect(() => {
     if (view) donePipelineFilter();
   }, [view]);
-  const [sort, setSort] = useState<SortKey>("due");
+  const [sort, setSort] = usePlace<SortKey>("pipeline.sort", "due", { ok: (k) => SORTS.some((s) => s.key === k) });
   const [dealId, setDealId] = usePlace<string | null>("pipeline.deal", null, { sheet: true, ok: (id) => !view || !id || view.entries.some((r) => r.id === id) });
   const [other, setOther] = useState<Exclude<Panel, { kind: "deal" }>>(null);
   const panel: Panel = useMemo(() => other ?? (dealId ? { kind: "deal", id: dealId } : null), [other, dealId]);
   /** The open deal is part of the place: Back from Rate benchmarks or the route finds it open (app/ui/place.ts). */
   const setPanel = useCallback((p: Panel) => (setOther(p?.kind === "deal" ? null : p), setDealId(p?.kind === "deal" ? p.id : null)), [setDealId]);
-  const [wonOpen, setWonOpen] = useState(false);
-  const [lostOpen, setLostOpen] = useState(false);
-  const [phStage, setPhStage] = useState<ColKey>("reach");
+  const [wonOpen, setWonOpen] = usePlace<boolean>("pipeline.won", false);
+  const [lostOpen, setLostOpen] = usePlace<boolean>("pipeline.lost", false);
+  const [stagePicked, setPhStage] = usePlace<ColKey | null>("pipeline.stage", null);
   const [busy, setBusy] = useState(false);
   const [last, setLast] = useState<{ id: string; from: MoveStage; to: MoveStage; name: string; tap: TapDone } | null>(null);
   const [winning, setWinning] = useState<string | null>(null);
@@ -156,13 +157,15 @@ function PipelineBoard() {
     if (view.entries.some((x) => x.id === wantDeal)) setPanel({ kind: "deal", id: wantDeal });
     setWantDeal(null);
   }, [wantDeal, view]);
-  // The phone's stage chips start on the first stage that has a deal.
+  // The phone's stage chips start on the first stage that had a deal when the page opened, until the member picks one.
+  const [firstStage, setFirstStage] = useState<ColKey>("reach");
   useEffect(() => {
     if (!view) return;
     const firstCol = OPEN.find((k) => view.entries.some((r) => colOf(r.stage) === k));
-    if (firstCol) setPhStage(firstCol);
+    if (firstCol) setFirstStage(firstCol);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [!!view]);
+  const phStage = stagePicked ?? firstStage;
 
   const nameOf = (r: PipelineRec) => r.name ?? "the locked company";
   const move = async (r: PipelineRec, to: MoveStage) => {

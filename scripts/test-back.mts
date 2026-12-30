@@ -45,6 +45,7 @@ const seen = async (p: P) => {
       at: new URLSearchParams(location.search).get("p") ?? "",
       head: all("h1").map(say).join("|"),
       on: all('[aria-pressed="true"],[role="tab"][aria-selected="true"]').map(say).join("|"),
+      sorted: all("button").map((e) => (e as HTMLElement).innerText.trim()).filter((x) => /^Sort: /.test(x)).join("|"),
       typed: all("input:not([type=checkbox]):not([type=radio]),textarea").map((e) => (e as HTMLInputElement).value).filter(Boolean).join("|"),
       open: all('[role="dialog"]').map((e) => say(e.querySelector("h1,h2,h3") ?? e)).join("|"),
       buttons: all("button,a", root).length,
@@ -159,12 +160,13 @@ async function place(name: string, at: string, o: { do?: (p: P, w: number) => Pr
 }
 
 let warm: Rig | null = null;
+let wf: Rig | null = null;
 try {
   /* ---------- lists: tab, filter, words, scroll ---------- */
   await place("Companies: tab, filter and scroll", "/?p=table", { do: async (p) => { await p.getByRole("tab", { name: /^All Companies/ }).first().click(); }, y: 900 });
   await place("Companies: Hiring now", "/?p=table", { do: (p) => btn(p, /^Hiring now/).click(), y: 400 });
   await place("People: a list and a search", "/?t=people", { do: async (p, w) => { if (w < 500) return void (await p.getByRole("combobox", { name: /^View/ }).first().selectOption("all")); await p.getByRole("tab", { name: /^Everyone/ }).first().click(); await p.getByPlaceholder("Search a name, company or title").first().fill("made"); } });
-  await place("Fractionals: a filter and a search", "/?p=fractionals", { do: async (p) => { await btn(p, /^Same clients as you/).click(); await p.getByPlaceholder(/Name, function, industry/).first().fill("Finance"); } });
+  await place("Fractionals: a filter and a search", "/?p=fractionals", { do: async (p) => { await btn(p, /^Your kind of client/).click(); await p.getByPlaceholder(/Name, function, industry/).first().fill("Finance"); } });
   await place("Fractionals: more of them, and scroll", "/?p=fractionals", { do: (p) => btn(p, "See more").click(), y: 1400, grows: true });
   await place("Crystal Ball: tab and days", "/?p=radar", { do: async (p) => { await btn(p, "7 days").click(); await p.getByRole("tab", { name: /^Role posted/ }).first().click(); }, y: 500 });
   await place("Crystal Ball: the table", "/?p=radar", { do: (p) => btn(p, "Table and tuning").click(), y: 300 });
@@ -176,7 +178,7 @@ try {
 
   /* ---------- a list, its company, and back ---------- */
   await place("Companies to a company", "/?p=table", { do: (p) => btn(p, /^Hiring now/).click(), y: 300, own: true, leave: (p) => tap(p, p.getByRole("link", { name: /Fernhill Data/ }).locator("visible=true").first()) });
-  await place("Fractionals to a company", "/?p=fractionals", { do: (p) => btn(p, /^Same clients as you/).click(), y: 100, own: true, leave: (p) => tap(p, p.getByRole("link", { name: /^Open / }).locator("visible=true").first()) });
+  await place("Fractionals to a company", "/?p=fractionals", { do: (p) => btn(p, /^Your kind of client/).click(), y: 100, own: true, leave: (p) => tap(p, p.getByRole("link", { name: /^Open / }).locator("visible=true").first()) });
   await place("Crystal Ball to a company", "/?p=radar", { do: (p) => btn(p, "7 days").click(), y: 200, own: true, leave: (p) => tap(p, btn(p, /^Open$/)) });
 
   /* ---------- the search on every page: a result and back, then the X goes to the page it was asked from ---------- */
@@ -309,6 +311,49 @@ try {
     }
   }
 
+  /* ---------- Pipeline as members have it: the view, the filter, the order, the stage on a phone, the deal ---------- */
+  const view = (p: P, name: string) => p.getByRole("tab", { name }).or(p.getByRole("button", { name })).or(p.getByRole("radio", { name })).locator("visible=true").first().click();
+  await place("Pipeline: the filter and the order", "/?p=pipeline", { do: async (p) => { await btn(p, /^Due today/).or(btn(p, /^Late/)).first().click(); await btn(p, /^Sort/).click(); }, y: 200 });
+  await place("Pipeline: the table, sorted", "/?p=pipeline", { do: async (p) => { await view(p, "Table"); await btn(p, /^Sort/).click(); }, y: 200 });
+  await place("Pipeline: a stage on a phone, Won and Lost on a computer", "/?p=pipeline", { do: async (p, w) => { await view(p, "Board"); if (w < 500) await btn(p, /^Meeting/).click(); else await p.getByTitle("Show Won and Lost").click(); } });
+  await place("Pipeline: an open deal, to its company", "/?p=pipeline", { do: async (p, w) => { await view(p, "Board"); if (w > 500) await btn(p, /^Late/).click(); await p.locator("[data-deal]:visible").first().click(); }, leave: async (p) => p.locator(".pl2-dr-name:visible").click() });
+
+  /* ---------- Workflows: the list, the templates of one kind, a workflow's editor and its runs ---------- */
+  if (on("Workflows")) {
+    const N = (id: string, called: string, type: string, x: number, settings: any = {}) => ({ id, type, name: called, on: true, settings, pos: { x, y: 80 } });
+    wf = await rig("back-wf", PORT + 2, { env: { RN_WORKFLOWS: "1", RN_WORKFLOWS_V2: "1" }, world: (s, _seed, t0) => {
+      const at = new Date(t0).toISOString();
+      const live = { v: 1, at, nodes: [N("n1", "Start", "trig.manual", 0), N("n2", "Tell me", "notify.bell", 260, { text: "Done" })], edges: [{ id: "a", from: "n1", out: "main", to: "n2" }] };
+      s.workflows = { [W.ID.LONG]: { flows: [], runs: [], reminders: [], drafts: [], keys: [], graphRuns: [], graphs: [{ id: "wfg_back", name: "Say hello", mode: "advanced", on: false, v: 1, createdAt: at, updatedAt: at, draft: null, versions: [], live }] } };
+    } });
+    const ran = await wf.call(W.TOK.LONG, "POST", "/api/workflows2", { op: "test", id: "wfg_back" });
+    if (!ran.j?.run) wf.check("Workflows: a test run was made", false, ran.j);
+    const w3 = (name: string, o: any) => place(name, "/?p=alerts", { ...o, on: wf });
+    const one = async (p: P) => { await p.getByText("Say hello", { exact: true }).locator("visible=true").first().click(); await still(p); };
+    await w3("Workflows: the templates of one kind", { do: async (p: P) => { await view(p, "Templates"); await still(p); await p.locator(".w3-wf .m-chip:visible, .w3-wf [role=group] button:visible").nth(1).click(); }, y: 300 });
+    await w3("Workflows: one open in Advanced", { do: async (p: P) => { await one(p); await btn(p, "Advanced").click(); } });
+    await w3("Workflows: its runs that are done", { do: async (p: P) => { await one(p); await p.getByRole("tab", { name: /^Runs/ }).or(btn(p, /^Runs/)).first().click(); await still(p); await btn(p, /^Done/).click(); } });
+    // An open run is a sheet: a reload finds it open, and Back closes it and keeps the filter under it.
+    for (const w of SIZES) {
+      const p = await wf.open(W.TOK.LONG, "/?p=alerts", { w, h: 900 });
+      await still(p);
+      await one(p);
+      await p.getByRole("tab", { name: /^Runs/ }).or(btn(p, /^Runs/)).first().click();
+      await still(p);
+      await btn(p, /^Done/).click();
+      await p.locator(".wf-runs-t .m-tr:visible").first().click();
+      await p.locator('[role="dialog"]:visible').first().waitFor();
+      const was = await still(p);
+      await p.reload();
+      let now = await still(p);
+      wf.check(`Workflows: a run open, and a reload (${w})`, !!was.open && !same(was, now).length, [was, now]);
+      await p.goBack();
+      now = await still(p);
+      wf.check(`Workflows: Back closes the run and keeps the filter (${w})`, !now.open && /Done/.test(now.on), now);
+      await p.context().close();
+    }
+  }
+
   /* ---------- Warm Paths that starts with who to go after now (RN_WARM2) ---------- */
   if (on("Warm") || on("map")) {
     const x = (warm = await rig("back-warm", PORT + 1, { env: { ...X.ENV, RN_WARM2: "1" }, world: (s, seed) => {
@@ -341,6 +386,8 @@ try {
 } finally {
   if (warm?.errors.length) warm.check("no page threw an error", false, warm.errors.slice(0, 5));
   const w2bad = warm ? await warm.end() : 0;
+  if (wf?.errors.length) wf.check("no page threw an error", false, wf.errors.slice(0, 5));
+  const wfbad = wf ? await wf.end() : 0;
   if (r.errors.length) check("no page threw an error", false, r.errors.slice(0, 5));
-  process.exitCode = (await r.end()) + w2bad ? 1 : 0;
+  process.exitCode = (await r.end()) + w2bad + wfbad ? 1 : 0;
 }
