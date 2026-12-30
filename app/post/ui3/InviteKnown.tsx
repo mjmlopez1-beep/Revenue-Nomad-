@@ -19,7 +19,7 @@
  * tag with the credit rule (5 or more earns 10 credits, once), Select all, and "Invite 20 fractionals". After the send:
  * "20 invites sent", "+10 credits" and the balance now. Minimal text (owner): no box on how any of it works.
  */
-import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { KnownInvite } from "@/lib/grow";
 import { roomWords, sentWords, type FindSource } from "@/lib/growCore";
 import { INVITE_BONUS_TAG, INVITE_SHOWN, creditsNowWords, inviteManyButton, membersHead, networkHead, personLine, preTicked, tickedWords } from "@/lib/day1";

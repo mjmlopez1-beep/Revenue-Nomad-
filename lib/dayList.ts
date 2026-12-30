@@ -267,7 +267,7 @@ async function replyOf(token: string, mv: MovesAnswer, x: { plan: NonNullable<Re
 /* ---------- 1. the picks ---------- */
 
 /** `all`: set-up's first companies (lib/firstPicks.ts), where Free sees the locked ones described too, and only today's free one opens. */
-export function picksOf(mv: MovesAnswer, pipe: PipelineView, today: string, own: { held: boolean; conn: (id: string) => boolean; all?: true; /** The new Home: each one's way in, and Free's next one described. */ way?: (id: string) => DayWay | undefined }): DayPick[] {
+export function picksOf(mv: MovesAnswer, pipe: PipelineView, today: string, own: { held: boolean; heldAt?: (id: string) => boolean; conn: (id: string) => boolean; all?: true; /** The new Home: each one's way in, and Free's next one described. */ way?: (id: string) => DayWay | undefined }): DayPick[] {
   const me: Me = mv.me;
   const recs = new Map(mv.recs.map((c) => [c.id, c] as const));
   const free = me.crystal === "one" || me.crystal === "used";

@@ -744,7 +744,7 @@ export function AskSheet({ route, company, companyId, onClose, onSent }: { route
   const noMail = note && !gmail ? (
     // Their address isn't on file for the member: say so; Copy note is the way to send it.
     <div className="wp-ask-ne">
-      <NoEmail first={note.to.split(" ")[0]} look="ui3" clayAt={clayAt} />
+      <NoEmail first={note.to.split(" ")[0]} look="ui3" name={noteName} companyId={companyId} clayAt={clayAt} />
     </div>
   ) : null;
   const ownNote = ownWords && note ? (
@@ -815,7 +815,7 @@ export function AskSheet({ route, company, companyId, onClose, onSent }: { route
           <>
             <p className="m-small" style={{ marginTop: 8 }}>
               To {note.to}
-              {note.email ? ` · ${note.email}` : `. No email yet for ${note.to.split(" ")[0]}: copy the note and send it where you reach them.`} Drafted by Merlin from what you both have on file. Change anything.
+              {note.email ? ` · ${note.email}` : ""}. Drafted by Merlin from what you both have on file. Change anything.
             </p>
             <DontMention />
             {subjectBox}

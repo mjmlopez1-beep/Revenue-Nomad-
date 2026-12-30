@@ -23,6 +23,7 @@ import { copyText } from "./hooks";
 import { CLAY_NEVER_WORDS, earnAmt, earnMark, earnOf, type ClayNever } from "./ui3/personModel";
 import { ClayAdd, ClayButton, ClayValue, useClayFind } from "./clay/Clay";
 import { useClay } from "./clayClient";
+import { useHeldEmail } from "./recipient";
 import type { ClayKind } from "@/lib/clay/types";
 import "./noemail.css";
 
@@ -65,6 +66,9 @@ export interface NoEmailProps {
   find?: { name: string; company: string | null; note: string; /** Their LinkedIn profile, where the member can see it: opened instead of a search. */ profile?: string | null } | null;
   /** The note was used (copied for LinkedIn): the page's own "used" (the company goes into the pipeline at Sent). */
   onUsed?: () => void;
+  /** Their full name and the company's public id: the line then looks for a locked email on Merlin itself, so it never says "No email yet" over one the member can unlock. */
+  name?: string | null;
+  companyId?: string | null;
   /** Their record's email is empty and the member may add it: the company's public id, for what adding it earns. */
   addAt?: string | null;
   /**
@@ -90,7 +94,10 @@ export function NoEmail(props: NoEmailProps) {
   return <NoEmailLine {...props} />;
 }
 
-function NoEmailLine({ first, personId, locked, clay, clayAt, also, look = "classic", find, onUsed, addAt }: NoEmailProps) {
+function NoEmailLine({ first, personId: given, locked: said, clay, clayAt, also, look = "classic", find, onUsed, addAt, name, companyId }: NoEmailProps) {
+  const held = useHeldEmail({ name, companyId, personId: given });
+  const locked = said || !!held;
+  const personId = held ?? given;
   const ui = useUiMaybe();
   const btn = look === "ui3" ? "m-btn m-btn-secondary m-btn-sm" : "btn";
   const canAdd = !locked && !!personId && !!addAt && !!ui;

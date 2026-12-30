@@ -1078,7 +1078,7 @@ function Aside({ r, noteOpen, setNote, onSources }: { r: WarmRow; noteOpen: bool
                         )}
                       </button>
                     ) : (
-                      <NoEmail first={ask.note.to.split(" ")[0]} clayAt={clayAt} />
+                      <NoEmail first={ask.note.to.split(" ")[0]} name={askName} companyId={r.id} clayAt={clayAt} />
                     )}
                     {ask.act?.kind !== "message" && (
                       <button type="button" className="btn" onClick={() => void copyText(text).then((ok: boolean) => (ok ? askSent(toast, () => markSent(), "Note copied.") : toast("That didn't copy. Select the note and copy it yourself.", true)))}>
