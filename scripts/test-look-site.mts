@@ -230,6 +230,9 @@ try {
   const lv = (days: number, n: number, rows: Any[] = []): Any => ({ today: "2026-12-30", heard: true, look: null, rows, days: Array.from({ length: days }, (_, i) => ({ day: new Date(Date.parse("2026-12-30") - (days - 1 - i) * DAY).toISOString().slice(0, 10), n: [i === days - 1 ? n : 0, 0, 0, 0] })) });
   check("the first day already draws 14 days, the days to come empty", P.colsOf(lv(1, 0)).length === 14 && P.colsOf(lv(1, 0)).filter((c) => c.n).length === 1 && P.colsOf(lv(1, 0))[0].label === "Today" && P.colsOf(lv(14, 2)).length === 14);
   check("the headline says what happened, and never a visit that didn't", [P.heroWords(lv(1, 0), false).h, P.heroWords(lv(1, 1), false).h, P.heroWords(lv(2, 0), false).h, P.heroWords(lv(2, 7), false).h].join("|") === "Your website is live in Merlin.|Your first visitor is here.|No visitors yet.|7 visits to your website so far.");
+  check("today's visits whose times are gone are counted by kind of page, never when the visits can be listed", P.countedToday(lv(3, 4)).map((x: Any) => `${x.page} ${x.n}`).join() === "home 4" && P.countedToday(lv(3, 4, [{ who: "someone", page: "home", ago: 3 }])).length === 0 && P.countedToday(lv(3, 4, [{ who: "you", page: "home", ago: 3 }])).length === 1 && P.countedToday(lv(3, 0)).length === 0);
+  const pick = (co: Any, head: string, more: Any = {}): Any => ({ co, head, ...more });
+  check("a card says what the company is and why, never the name twice or a name it can't show", [P.sendWhy(pick({ name: "Larkfield Energy" }, "Larkfield Energy is hiring a fractional CRO.")), P.sendWhy(pick({ name: null }, "This company is hiring a fractional CFO.")), P.sendKind({ facts: "SaaS · 51–200 people · Texas" }), P.sendKind({ facts: "51–200 people" })].join("|") === "Hiring a fractional CRO|Hiring a fractional CFO|Software company|Locked company");
   check("where they were is read back, and nonsense starts at the beginning", P.atFrom('{"on":"guide","n":2}').on === "guide" && P.atFrom("{x").on === "found" && P.atFrom('{"on":"guide","n":-1}').on === "found");
 
   /* ---------- 3. in a browser ---------- */
@@ -344,7 +347,7 @@ try {
     await p.locator("[data-site-send] li").first().waitFor();
     const sent = await p.locator("[data-site-send]").innerText();
     const page = await p.locator("[data-looking]").innerText();
-    check(`at ${w}: once verified, nothing made up is left: companies of their own in its place, each with a reason and one button`, !/Example|Larkfield|Renee|Birchwell/.test(page) && /^Send your website to /.test(sent) && (await p.locator("[data-site-send] li").count()) <= 3 && (await p.locator("[data-site-send] li").evaluateAll((xs) => xs.every((x) => x.querySelectorAll(".m-btn").length === 1 && (x.querySelector("b")?.textContent ?? "").endsWith(".")))), sent);
+    check(`at ${w}: once verified, nothing made up is left: companies of their own in its place, each with a reason and one button`, !/Example|Larkfield|Renee|Birchwell/.test(page) && /^Send your website to /.test(sent) && (await p.locator("[data-site-send] li").count()) <= 3 && (await p.locator("[data-site-send] li").evaluateAll((xs) => xs.every((x) => x.querySelectorAll(".sl-tb").length === 1 && !!x.querySelector("b")?.textContent && !!x.querySelector("b + span")?.textContent))), sent);
     await shot(p, "12-live", w);
     const write = p.locator("[data-send-write]").first();
     if (await write.count()) {
@@ -438,6 +441,7 @@ try {
           await p.locator("[data-site-send] li").first().waitFor();
           const page = await p.locator("[data-looking]").innerText();
           check(`Free at ${w}: before any company, the same page as on Pro: no name, nothing made up and no plan asked for by the visits`, !SECRETS.test(await p.locator("[data-site-live]").innerText()) && !/Example|Larkfield/.test(page) && !/with Pro|credit/i.test(page), page);
+          check(`Free at ${w}: the companies to write to open free or for 3 credits, there on their cards`, (await p.locator("[data-site-send] .sl-tb").allInnerTexts()).map((x) => x.replace(/\s+/g, " ").trim()).join() === "Open free,Unlock 3,Unlock 3", await p.locator("[data-site-send]").innerText());
           await shot(p, "21-free-live", w);
           await p.context().close();
         }

@@ -106,7 +106,7 @@ export const sendPicks = (xs: readonly DayPick[]): DayPick[] => {
 /** What a company with no name is, from what may be said of it: "Software company". Never its name. */
 export const sendKind = (p: Pick<DayPick, "facts">): string => {
   const first = p.facts?.split(" · ")[0] ?? "";
-  return first && !/\d|people/.test(first) ? `${first} company` : "Locked company";
+  return first && !/\d|people/.test(first) ? `${first === "SaaS" ? "Software" : first} company` : "Locked company";
 };
 /** Under its name or kind: "Hiring a fractional CRO". */
 export function sendWhy(p: Pick<DayPick, "head" | "why" | "facts" | "co">): string {

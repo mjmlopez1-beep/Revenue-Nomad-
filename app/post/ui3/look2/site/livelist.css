@@ -15,9 +15,10 @@
 .u3p .sl-co-row time { display: none; font-size: var(--m-fs-14); color: #4b5a54; }
 .u3p .sl-co-row .sl-n { grid-column: 3; grid-row: 1; font-size: var(--m-fs-14); font-weight: 700; white-space: nowrap; }
 .u3p .sl-fits { grid-column: 2 / -1; justify-self: start; display: inline-flex; align-items: center; gap: 6px; padding: 7px 11px; border-radius: 99px; background: #24503a; color: #ffffff; font-size: var(--m-fs-14); font-weight: 700; line-height: 1; }
-.u3p .sl-open { display: block; min-height: 24px; padding: 0; text-align: left; font-size: var(--m-fs-16); font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+.u3p .sl-open { display: block; min-height: 44px; margin: -12px 0; padding: 0; text-align: left; font-size: var(--m-fs-16); font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
 .u3p .sl-open:hover { text-decoration: underline; }
 .u3p .sl-feed .lk-lock { width: 38px; height: 38px; }
+.u3p .sl-feed li > :first-child { width: 38px; height: 38px; }
 .u3p .sl-list .sl-co { border: 0; background: linear-gradient(170deg, #fdf3dc, #fbe6bd); }
 .u3p .sl-co .lk-who h2 { font-size: var(--m-fs-20); }
 .u3p .sl-co .lk-who { margin-bottom: 0; }
