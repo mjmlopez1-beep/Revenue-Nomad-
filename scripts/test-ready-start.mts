@@ -18,7 +18,7 @@ const check = (name: string, pass: boolean, got?: unknown) => {
 };
 const pw = findPlaywright();
 if (!pw) {
-  console.log("SKIPPED test-ready-start: no browser here");
+  console.log("SKIP  test-ready-start: no browser here");
   process.exit(0);
 }
 const mails: string[] = [];
