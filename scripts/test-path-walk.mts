@@ -242,7 +242,7 @@ async function walk({ who, plan, w }: (typeof WALKS)[number]) {
       const [v, k] = await Promise.all(["/api/paths", "/api/paths?known=1"].map((u) => fetch(u).then((r) => r.json())));
       return { at: v.view?.knowAt as number, people: k.known?.count?.known as number };
     });
-    const title = Number(/You know people at (\d+) companies\./.exec(found)?.[1] ?? 0);
+    const title = Number(/You have connections at (\d+) companies\./.exec(found)?.[1] ?? 0);
     const listed = await p.locator(".cp-top li").count();
     const rest = Number((await p.locator("[data-found-rest]").getAttribute("data-found-rest").catch(() => null)) ?? 0);
     check(`${at}, the file is in: the headline is the server's count, and everyone counted is listed or said to be left out`, title > 0 && title === got.at && got.people === listed + rest, [title, got, listed, rest, found]);
@@ -255,7 +255,7 @@ async function walk({ who, plan, w }: (typeof WALKS)[number]) {
     await home();
     const picks = await text(p, "main");
     // A company shown without its name (Free) never says whether they know someone there: only opening it does.
-    check(`${at}, the file is in: Home says who they know where, and never sends them to look at a company it names`, picks.split("Not now").every((r) => !/See if you know anyone there/.test(r) || /This company/.test(r)) && (plan !== "trial" ? /You're connected with someone there/ : /You know someone there/).test(picks), picks.slice(0, 500));
+    check(`${at}, the file is in: Home says who they know where, and never sends them to look at a company it names`, picks.split("Not now").every((r) => !/See if you know anyone there/.test(r) || /This company/.test(r)) && /You're connected with someone there/.test(picks), picks.slice(0, 500));
     if (w === 1440) {
       const tops: number[] = await p.evaluate(() => [...document.querySelectorAll(".dl-people .dl-who > :first-child")].map((e) => Math.round(e.getBoundingClientRect().top)));
       check(`${at}: the faces in Your Fractional Network sit on one line`, tops.length > 1 && new Set(tops).size === 1, tops);

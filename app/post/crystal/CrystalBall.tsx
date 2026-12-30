@@ -23,6 +23,7 @@
  * one confirm, from Crystal Ball so its plan rules apply), Add to pipeline, Follow, Draft notes, Not
  * now and Clear. "+" adds any Companies column.
  */
+import { YOUR_CONNECTIONS } from "@/lib/paths/tieWords";
 import { NextStepSheet } from "../ui3/NextStep";
 import { dayAt, localDay } from "@/lib/localDay";
 import { useRecord } from "../ui3/recordStore";
@@ -421,7 +422,7 @@ export function CrystalBallPage() {
           {rangesWorthShowing(view.ranges) && rangesNote(view.ranges, view.since, view.today) && <span className="cb-range-note">{rangesNote(view.ranges, view.since, view.today)}</span>}
           {(net || paths) && (knowOn || knownN > 0 || (!!range && !!net?.companies.some((x) => !x.set))) && (
             <button type="button" className={`cb-btn${knowOn ? " on" : ""}`} aria-pressed={knowOn} onClick={() => s.setRadarKnow(!knowOn)}>
-              Where you know someone
+              {YOUR_CONNECTIONS}
               <strong className="num" aria-label={`, ${plural(knownN, "company", "companies")}`}>
                 {knownN}
               </strong>

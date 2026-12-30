@@ -45,7 +45,7 @@ import { isLate, nextOf } from "../app/post/pipeline/model";
 import { FREE_EMAILS, LAST_DAYS, PLAN_POOL, firstReply, noteTo, reachedSteps, type PlanStep, firstReplyOn, planPicks, type ReplyPlan } from "./firstReply";
 import { freeAgain, freeEmails, planTrial } from "./firstReplyServer";
 import { DAY_PICKS, fillsFor, type Fill } from "./todayLadder";
-import { AWAY_DAYS, TARGETS_SHOWN, addedWords, type DayAway, type DayCo, type DayDeal, type DayFollow, type DayPick, type DayPipeline, type DayTarget, type DayWay, type HomeDay } from "./dayTypes";
+import { AWAY_DAYS, TARGETS_SHOWN, addedWords, type DayAway, type DayCo, type DayDeal, type DayFollow, type DayPick, type DayPipeline, type DayTarget, type DayWay, type HeldTie, type HomeDay } from "./dayTypes";
 
 /** Ways in are worked out for the targets shown and a few behind them, so the next one is ready when one is written to. */
 const WAYS_MAX = TARGETS_SHOWN + 3;
@@ -161,13 +161,13 @@ async function build(token: string, tz: string, nowMs: number, since: string | n
 }
 
 /** What Warm Paths counts for this member (kept by warmFor): someone of theirs at an open company, and any held at locked ones. */
-export function waysAt(seed: Seed, s: State, m: Member, nowMs: number): { held: boolean; heldAt: (id: string) => "know" | "through" | null; conn: (id: string) => boolean } {
+export function waysAt(seed: Seed, s: State, m: Member, nowMs: number): { held: boolean; heldAt: (id: string) => HeldTie | null; conn: (id: string) => boolean } {
   const layers = warmLayersKept(seed, s, m, nowMs);
   return {
     held: (layers?.counts.held ?? 0) > 0,
     heldAt: (id) => {
       const co = companyInternalOf(seed, s, id);
-      return !co || !layers?.heldAt.has(co) ? null : layers.heldKnow.has(co) ? "know" : "through";
+      return !co || !layers?.heldAt.has(co) ? null : layers.heldKnow.has(co) ? (layers.heldMet.has(co) ? "know" : "linked") : layers.heldMet.has(co) ? "through" : "lead";
     },
     conn: (id) => {
       const co = companyInternalOf(seed, s, id);
@@ -275,7 +275,7 @@ async function replyOf(token: string, mv: MovesAnswer, x: { plan: NonNullable<Re
 /* ---------- 1. the picks ---------- */
 
 /** `all`: set-up's first companies (lib/firstPicks.ts), where Free sees the locked ones described too, and only today's free one opens. */
-export function picksOf(mv: MovesAnswer, pipe: PipelineView, today: string, own: { held: boolean; heldAt?: (id: string) => "know" | "through" | null; conn: (id: string) => boolean; all?: true; /** Home itself: the facts in a member's words. */ page?: true; /** The new Home: each one's way in, and Free's next one described. */ way?: (id: string) => DayWay | undefined }): DayPick[] {
+export function picksOf(mv: MovesAnswer, pipe: PipelineView, today: string, own: { held: boolean; heldAt?: (id: string) => HeldTie | null; conn: (id: string) => boolean; all?: true; /** Home itself: the facts in a member's words. */ page?: true; /** The new Home: each one's way in, and Free's next one described. */ way?: (id: string) => DayWay | undefined }): DayPick[] {
   const me: Me = mv.me;
   const recs = new Map(mv.recs.map((c) => [c.id, c] as const));
   const free = me.crystal === "one" || me.crystal === "used";
@@ -315,7 +315,7 @@ export function picksOf(mv: MovesAnswer, pipe: PipelineView, today: string, own:
  * these still locked, and the rest described and never named. Null when nothing is added and the news stands as it is.
  * While "Your first reply" is up it asks for three companies itself: these come under it only when it has fewer.
  */
-async function fullDay(token: string, mv: MovesAnswer, pipe: PipelineView, news: DayPick[], plan: Pick<ReplyPlan, "state" | "picks" | "sent"> | null, x: { own: { held: boolean; heldAt?: (id: string) => "know" | "through" | null; conn: (id: string) => boolean }; today: string; tz: string; nowMs: number; look: boolean }): Promise<{ picks: DayPick[]; more: number } | null> {
+async function fullDay(token: string, mv: MovesAnswer, pipe: PipelineView, news: DayPick[], plan: Pick<ReplyPlan, "state" | "picks" | "sent"> | null, x: { own: { held: boolean; heldAt?: (id: string) => HeldTie | null; conn: (id: string) => boolean }; today: string; tz: string; nowMs: number; look: boolean }): Promise<{ picks: DayPick[]; more: number } | null> {
   if (plan && !(plan.state === "start" && plan.picks.length + plan.sent.length < TARGETS_SHOWN)) return null;
   const me = mv.me;
   const free = me.crystal === "one" || me.crystal === "used";
@@ -344,7 +344,7 @@ function dayFacts(c: Fill["rec"]): string | null {
   const size = v("employees");
   return [v("industry"), size && `${size} people`, c.region ?? c.country ?? v("hq")].filter(Boolean).join(" · ") || null;
 }
-function pickOf(f: Fill, deal: PipelineRec | null, me: Me, own: { held: boolean; heldAt?: (id: string) => "know" | "through" | null; conn: (id: string) => boolean }, gift: string | null): DayPick {
+function pickOf(f: Fill, deal: PipelineRec | null, me: Me, own: { held: boolean; heldAt?: (id: string) => HeldTie | null; conn: (id: string) => boolean }, gift: string | null): DayPick {
   const hidden = !!f.rec.hidden;
   const name = hidden ? f.rec.shownName ?? null : f.rec.name;
   const capped = !!me.proOpens && me.proOpens.left <= 0;

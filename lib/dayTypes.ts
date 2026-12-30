@@ -60,7 +60,7 @@ export interface DayPick {
   /** Locked and shown without its name, while the member's own files reach people at locked companies: said the same on every such one, never which. */
   held?: true;
   /** Locked, shown by its name, and the member's own files reach someone there: said for that company, as Warm Paths lists it. Who it is waits until it is open. */
-  inside?: "know" | "through";
+  inside?: HeldTie;
   /** Not warm, and someone from their own files or Google is there: on file, never in touch that Merlin can see. */
   conn?: true;
   /** "open": theirs to add. "added": in their targets, nothing sent yet. "moved": in the pipeline, already past Target. */
@@ -393,8 +393,10 @@ export const targetMoves = (name: string | null, w: DayWay | null): string | nul
 export const NO_WARM = "No intro yet";
 /** Their own connection works there. Warm Paths counts it, so Home never says there is no path. */
 export const CONN_WARM = "You're connected with someone there";
+/** Who the member's own files reach at a locked company: someone who works there, in touch or only connected, or someone who could introduce them, the same two ways. */
+export type HeldTie = "know" | "linked" | "through" | "lead";
 /** At a locked company the page names, once the member's own files are in and reach someone there. */
-export const IN_WARM = { know: "You know someone there", through: "Someone you know can introduce you" };
+export const IN_WARM: Record<HeldTie, string> = { know: "You know someone there", linked: CONN_WARM, through: "Someone you know can introduce you", lead: "Your connections lead there" };
 /** At a locked company shown without its name once the member's own files are in: their match is never said for that one, so neither is "no". */
 export const HELD_WARM = "See if you know anyone there";
 /** "Added today", "Added Dec 14". */

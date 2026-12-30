@@ -18,6 +18,7 @@ import {
   REL_WORDS, W2_PAGE, WAYS_HEAD, addedHead, companyHead, coSay, factOf, homeHead, knownLine, knowsThere, meetLine, nobodyHead, personHead, personLead, plural, statusOf, stepOf, waitingLine, wayStep, waysTitle,
   type Rel, type W2Added, type W2Card, type W2Co, type W2Company, type W2Help, type W2Home, type W2List, type W2Meet, type W2Person, type W2Row, type W2Way, type W2Who,
   lookedLine,
+  thereSay,
 } from "@/lib/paths/warm2Core";
 import { warmNow } from "../../growStore";
 import { LOCKED_WAYS_WHY } from "@/lib/paths/types";
@@ -603,7 +604,7 @@ function Person({ id, nav }: { id: string; nav: Nav }) {
                       </button>
                       <span>
                         <b>{x.co.name ?? "Locked company"}</b>
-                        <small>{cap(x.way.there)}</small>
+                        <small>{cap(thereSay(x.way.there))}</small>
                       </span>
                       {s?.kind === "asked" ? (
                         <span className="w2-done" role="status">
@@ -699,7 +700,7 @@ function Nobody({ name, nav }: { name: string; nav: Nav }) {
 function WayRow({ w, co, lime, google, nav, help }: { w: W2Way; co: W2Co; lime: boolean; google: boolean; nav: Nav; help?: W2Help | null }) {
   const s = wayStep(w, google);
   // How they know the place, then how the member knows them: the proof, else whether they are on Merlin.
-  const line = [cap(w.there), w.who.proof && w.who.rel !== "new" ? w.who.proof : w.who.member || w.who.askable ? REL_WORDS[w.who.rel] : null].filter(Boolean).join(". ");
+  const line = [cap(thereSay(w.there)), w.who.proof && w.who.rel !== "new" ? w.who.proof : w.who.member || w.who.askable ? REL_WORDS[w.who.rel] : null].filter(Boolean).join(". ");
   return (
     <li data-w2-way={w.who.rel}>
       <button type="button" className="w2-pic" onClick={() => nav.person(w.who.id)} aria-label={`See ${w.who.name}`}>

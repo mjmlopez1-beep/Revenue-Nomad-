@@ -31,6 +31,7 @@
  *
  * Signals: radar_opened once per tab when the page shows, radar_clicked when a row is opened.
  */
+import { YOUR_CONNECTIONS } from "@/lib/paths/tieWords";
 import { untilTrialEnds } from "@/lib/trialEnd";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Icp, Me } from "@/lib/tableTypes";
@@ -329,7 +330,7 @@ export function RadarPage({
           {/* With nobody known in this range it still shows over a range: turned on, it moves to the range that has them. */}
           {net && onKnow && (knowOn || knownN > 0 || (!!view.range && net.companies.some((c) => !c.set))) && (
             <button type="button" className={`chip rd-day rd-know${knowOn ? " chip-on" : ""}`} aria-pressed={knowOn} onClick={() => onKnow(!knowOn)}>
-              Where you know someone
+              {YOUR_CONNECTIONS}
               <span className="num rd-day-n" aria-label={`, ${plural(knownN, "company", "companies")}`}>
                 {knownN}
               </span>

@@ -408,7 +408,9 @@ export const addedHead = (a: Pick<W2Added, "kept" | "left" | "n">) =>
 export const WAYS_HEAD = "Start with these people";
 
 /** "Noor works at Fernhill Data." What is known and no more: with nothing that says how they are tied to it, "Ask Noor about Fernhill Data." */
-const atCo = (w: Pick<W2Way, "who" | "there">, co: W2Co) => (/\bthere$/.test(w.there) ? `${w.who.first} ${w.there.replace(/ there$/, "")} at ${coSay(co)}.` : `Ask ${w.who.first} about ${coSay(co)}.`);
+/** How someone stands at a company, as a page says it: "is the decision maker", else the words as kept ("works there"). */
+export const thereSay = (there: string): string => (there === "decides there" ? "is the decision maker" : there);
+const atCo = (w: Pick<W2Way, "who" | "there">, co: W2Co) => (/\bthere$/.test(w.there) ? `${w.who.first} ${thereSay(w.there).replace(/ there$/, "")} at ${coSay(co)}.` : `Ask ${w.who.first} about ${coSay(co)}.`);
 export const personHead = (p: Pick<W2Person, "who" | "n" | "peers" | "cos" | "moved">, nowMs = Date.now()): string => {
   const f = p.who.first;
   if (p.moved) return `Say congrats to ${f} first.`;

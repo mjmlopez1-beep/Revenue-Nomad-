@@ -20,6 +20,7 @@
  * After a file goes in it says what Merlin found, from the member's own counts (never a guess):
  * how many people they know at companies on Merlin, the warmest three, and the next step.
  */
+import { introsAt, tiesAt } from "@/lib/paths/tieWords";
 import { CoLogo } from "../ui3/parts";
 import { fileLine } from "@/lib/countRules";
 import { dayAt } from "@/lib/localDay";
@@ -688,6 +689,7 @@ function Found({
   const cos = useAppMaybe()?.byId;
   /** Companies where one of them works today: the headline, never the count of every warm path. */
   const at = paths?.knowAt ?? 0;
+  const here = { n: at, touch: paths?.knowTouch };
   return (
     <div className="cp cp-found" role="status">
       {step && (
@@ -702,11 +704,11 @@ function Found({
       )}
       <strong className="cp-title">
         {at
-          ? `You know ${k === 1 ? "someone" : "people"} at ${n(at)} ${at === 1 ? "company" : "companies"}.`
+          ? tiesAt(here, ".")
           : k
-            ? `Merlin found ${n(k)} ${k === 1 ? "person" : "people"} you know.`
+            ? `Merlin found ${n(k)} of your connections.`
             : locked
-              ? `Someone you know can introduce you at ${n(locked)} ${locked === 1 ? "company" : "companies"}.`
+              ? introsAt({ n: locked, touch: paths?.lockedTouch }, ".")
               : "No matches yet."}
       </strong>
       <span className="cp-lead">
@@ -742,7 +744,7 @@ function Found({
       {/* The title counts everyone: whoever is not listed is said, so the two agree. */}
       {top.length > 0 && rest > 0 ? (
         <span className="cp-lead" data-found-rest={rest}>
-          {rest === lockedPeople ? `You also know ${n(rest)} ${rest === 1 ? "person at a locked company" : "people at locked companies"}.` : `${n(rest)} more ${rest === 1 ? "person" : "people"} you know.`}
+          {rest === lockedPeople ? `${n(rest)} more ${rest === 1 ? "person is at a locked company" : "people are at locked companies"}.` : `${n(rest)} more of your connections.`}
         </span>
       ) : null}
       <div className="cp-row">

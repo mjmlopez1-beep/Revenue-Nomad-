@@ -2,7 +2,7 @@
 
 /** The small parts Warm paths' views share: a company's logo, a person's picture, one card, the search box and the drawing of a way in. */
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { coSay, factOf, plural, shortCo, wayStep, type W2Card, type W2Co, type W2Hit, type W2Way, type W2Who, type W2Zone } from "@/lib/paths/warm2Core";
+import { coSay, factOf, plural, shortCo, thereSay, wayStep, type W2Card, type W2Co, type W2Hit, type W2Way, type W2Who, type W2Zone } from "@/lib/paths/warm2Core";
 import { usePlace } from "../../../ui/place";
 import { CompanyLogo, companyInitials, coTint } from "../../../ui/shared";
 import { useAppMaybe } from "../../shell/pages";
@@ -50,7 +50,7 @@ export function CoCard({ card, lead, google, onAct, onCo: seeWays }: { card: W2C
         <p className="w2-via">
           <Face w={way.who} s={36} />
           <span>
-            <b>{`${way.who.first} ${way.there}`}</b>
+            <b>{`${way.who.first} ${thereSay(way.there)}`}</b>
             {way.who.proof ? <small>{way.who.proof}</small> : null}
           </span>
         </p>

@@ -535,7 +535,6 @@ function MapCard({
   // The picked company's own way in, on the line along the bottom.
   const pill = cur && cur.onMap ? { at: Math.max(10, Math.min(90, cur.x)), words: cur.way === null ? "No intro yet" : estText(cur) } : null;
   const lines = ex ? { fit: { words: "3 or more of your ideal client's criteria match" }, way: { words: "Warm intro" } } : v.lines;
-  const warmest: RouteType | null = ex ? "Warm intro" : v.warmestType ?? v.warmestWay ?? null;
   return (
     <section className="wp-map" aria-label="Map">
       <div className="wp-map-head">
@@ -645,7 +644,7 @@ function MapCard({
         </div>
       </div>
       <p className="wp-lines">
-        Top right: they fit you, and you know someone there.
+        Top right: they fit you, and you have connections there.
         {!ex && rows.length < v.rows.length ? ` The map shows the best ${rows.length} across the four quadrants. The list has ${v.rows.length < v.total ? `your best ${n(v.rows.length)} of ${n(v.total)}` : `all ${n(v.total)}`}.` : ""}
       </p>
     </section>

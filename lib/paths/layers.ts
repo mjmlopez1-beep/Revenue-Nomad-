@@ -73,6 +73,8 @@ export interface WarmLayers {
   heldTouch: number;
   /** Of heldAt, where someone the member knows works today (Found.lockedKnow). */
   heldKnow: ReadonlySet<string>;
+  /** Of heldAt, where the one who works there, or could introduce them, has been in touch with the member. */
+  heldMet: ReadonlySet<string>;
   counts: WarmLayerCounts;
   links: Links;
   /** Connections whose line of sight counted (they turned it on), at most SIGHT_LINKS_MAX. */
@@ -220,7 +222,7 @@ function* layersNow(seed: Seed, s: State, m: Member, nowMs: number, late: () => 
   const mk = `${m.id}:${new Date(nowMs).toISOString().slice(0, 10)}`;
   // Nobody of their own and no connection: no warm path, known without their ways in.
   if (noWarmPath(seed, s, m)) {
-    const none: WarmLayers = { cos: new Map(), heldAt: new Set(), heldTouch: 0, heldKnow: new Set(), counts: { ...NO_LAYERS }, links: new Map(), sightFrom: [], partial: false };
+    const none: WarmLayers = { cos: new Map(), heldAt: new Set(), heldTouch: 0, heldKnow: new Set(), heldMet: new Set(), counts: { ...NO_LAYERS }, links: new Map(), sightFrom: [], partial: false };
     per.set(mk, none);
     return none;
   }
@@ -324,7 +326,7 @@ function* layersNow(seed: Seed, s: State, m: Member, nowMs: number, late: () => 
   for (const id of heldAt) if (f.lockedTouch.has(id)) heldTouch++;
   counts.touch = seen.touch + heldTouch;
   counts.paths = counts.known + counts.linked + counts.sight + counts.held;
-  const out: WarmLayers = { cos, heldAt, heldTouch, heldKnow: f.lockedKnow, counts, links, sightFrom, partial };
+  const out: WarmLayers = { cos, heldAt, heldTouch, heldKnow: f.lockedKnow, heldMet: new Set([...heldAt].filter((id) => (f.lockedKnow.has(id) ? f.lockedKnowTouch : f.lockedTouch).has(id))), counts, links, sightFrom, partial };
   yield;
   if (!partial) {
     // Sized once for both places it is kept in: walking a big file's layers takes tens of milliseconds.
