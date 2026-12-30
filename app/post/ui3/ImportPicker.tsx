@@ -3,7 +3,7 @@
 /**
  * "Connect your network" on Warm Paths: a small picker of the three sources (Google, the LinkedIn file,
  * a contacts file), each with what it holds for the member now. Picking one starts that import in
- * place: Google goes straight to its consent screen when it can be connected, a file opens the
+ * place: Google opens its one pop-up when it can be connected (network/GoogleAsk.tsx), a file opens the
  * file picker inside the same panel (network/ConnectPanel.tsx, which says what Merlin reads and
  * what it never does). Settings › Connections, at that source's own row, is one link away for
  * everything else (Disconnect, Read again, Delete).
@@ -12,7 +12,7 @@ import { useEffect, useState } from "react";
 import { growCheck } from "../growStore";
 import { ServiceIcon } from "../../ui/ServiceIcon";
 import { ConnectPanel, SOURCE_TEXT, type SourceKey } from "../network/ConnectPanel";
-import { startGoogle, useGoogleSaid } from "../network/Network";
+import { startGoogle } from "../network/googleStart";
 import { useNetwork } from "../network/useNetwork";
 import { usePaths } from "../network/usePaths";
 import { openSettings } from "../settings/at";
@@ -26,7 +26,6 @@ export function ImportPicker({ onClose, title = "Connect your network", lede, as
   const c = useApp();
   const ref = useDialog(onClose);
   const net = useNetwork();
-  const said = useGoogleSaid();
   const { view: paths } = usePaths();
   const [pick, setPickNow] = useState<SourceKey | null>(start ?? null);
   // The source on screen: the member can switch inside the panel, and the title follows it (tester report 2026-12-12: a CSV read "LinkedIn file").
@@ -43,9 +42,8 @@ export function ImportPicker({ onClose, title = "Connect your network", lede, as
     csv: paths?.csv ?? null,
   };
   const choose = (k: SourceKey) => {
-    // Google, ready and not yet connected: straight to its own consent screen (it comes back to My Network's connections).
-    // Where the member's pods see names, its step opens first: the line that says so is beside its button.
-    if (k === "google" && st.googleOn && st.googleReady && !st.googleConnected && !said) return startGoogle();
+    // Google, ready and not yet connected: its one pop-up, then Google's own page (it comes back to My Network's connections).
+    if (k === "google" && st.googleOn && st.googleReady && !st.googleConnected) return startGoogle();
     setPick(k);
   };
   const toRow = (k: SourceKey) => (onClose(), openSettings(c.openPage, "conn", k));

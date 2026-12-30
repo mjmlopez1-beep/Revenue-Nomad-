@@ -223,7 +223,7 @@ export function SettingsPage() {
   // Getting started lives on Home and its journey (journey.ts), not in the settings menu (owner audit, Dec 11 2026).
   const nowMs = Date.now();
   const rows = connRows({
-    google: net.off || !net.view ? (net.off ? null : { configured: true, link: null, gmail: null, claude: null, syncing: false, companies: 0 }) : { configured: net.view.configured, verified: net.view.verified, link: g, gmail: net.view.gmail, claude: net.view.claude, syncing: net.view.syncing, companies: net.view.companies?.length ?? 0 },
+    google: net.off || !net.view ? (net.off ? null : { configured: true, link: null, gmail: null, claude: null, syncing: false, companies: 0 }) : { configured: net.view.configured, link: g, gmail: net.view.gmail, claude: net.view.claude, syncing: net.view.syncing, companies: net.view.companies?.length ?? 0 },
     paths: paths ? { linkedin: paths.linkedin, csv: paths.csv, ...(lixView ? { lix: lixView.info } : {}) } : null,
     integ,
     granola: gr.status,

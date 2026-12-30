@@ -7,14 +7,15 @@
  * off. Everything here is the signed-in member's own: the server never sends anyone else's.
  */
 import { Loading } from "../states";
-import { GOOGLE_POD_LINE, beyond, contactsShown, onlyYou, seenBy } from "@/lib/policy/words";
+import { beyond, contactsShown, onlyYou, seenBy } from "@/lib/policy/words";
 import { ServiceIcon } from "../../ui/ServiceIcon";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { IconChevron, initials, timeAgo, useToast } from "../../ui/shared";
 import { useCopy } from "../Credits";
 import type { CoInfo } from "../model";
 import type { Me } from "@/lib/tableTypes";
-import { SOURCE_WORDS, WARMTH_RULES, goneWords, knowWords, type LinkView, type NetCompanyView, type NetPersonView, type NetSource, type NetworkView } from "@/lib/google/types";
+import { GOOGLE_PLACES, SOURCE_WORDS, WARMTH_RULES, goneWords, knowWords, type LinkView, type NetCompanyView, type NetPersonView, type NetSource, type NetworkView } from "@/lib/google/types";
+import { startGoogle } from "./googleStart";
 import { NOTICE_WORDS, countsLine, daysAgo, firstName, load, monthYear, netAct, takeNotice, useNetCompany, useNetwork, useReadAgain, GOOGLE_ERROR_LINE, type GoogleNotice } from "./useNetwork";
 import { useUi } from "../ui";
 import { WarmthChip } from "./parts";
@@ -28,7 +29,8 @@ import { PageHead } from "../../ui/system";
 import { SendLaunch, SendPromise, draftKey, useSendOn } from "../send/Send";
 import { withCommas } from "@/lib/withCommas";
 
-const START = "/api/integrations/google/start";
+/** Gmail, for the members invited to test it: added to a Google already connected, so not Connect Google (googleStart.ts). */
+const GMAIL_START = "/api/integrations/google/start?gmail=1";
 const sources = (src: NetSource[]) => src.map((s) => SOURCE_WORDS[s]).join(", ");
 
 /* ---------- small parts ---------- */
@@ -88,47 +90,25 @@ export function ReadsList({ gmail = false }: { gmail?: boolean }) {
   );
 }
 
-function ConnectButton({ label = "Connect Google", onClick }: { label?: string; onClick?: () => void }) {
-  const said = useGoogleSaid();
-  const href = startUrl("", said);
-  return onClick ? (
+function ConnectButton({ label = "Connect Google", onClick = () => startGoogle() }: { label?: string; onClick?: () => void }) {
+  return (
     <button type="button" className="btn btn-pine nw-connect" onClick={onClick}>
       <span className="nw-g" aria-hidden>
         <GoogleG />
       </span>
       {label}
     </button>
-  ) : (
-    <a className="btn btn-pine nw-connect" href={href}>
-      <span className="nw-g" aria-hidden>
-        <GoogleG />
-      </span>
-      {label}
-    </a>
   );
 }
 
 /** The one line under each Connect Google: how Merlin uses Google data (the Privacy Policy's Google part). */
 export function GooglePolicyLink() {
   return (
-    <>
-      <GooglePodLine />
-      <a className="nw-policy" href="/privacy#google">
-        How Merlin uses your Google data
-      </a>
-    </>
+    <a className="nw-policy" href="/privacy#google">
+      How Merlin uses your Google data
+    </a>
   );
 }
-/** The member's pods see names, so what they connect here shows there too: said beside the button, or nothing (lib/policy/agree.ts googleLine). */
-export function GooglePodLine() {
-  return useGoogleSaid() ? (
-    <span className="nw-pods" data-google-pods>
-      {GOOGLE_POD_LINE}
-    </span>
-  ) : null;
-}
-/** That line is on the page beside the button, so the connection it starts is covered by what the member agreed to. */
-export const useGoogleSaid = (): boolean => !!useNetwork().view?.podLine;
 
 function Notice({ n, onClose }: { n: GoogleNotice | null; onClose: () => void }) {
   if (!n) return null;
@@ -349,9 +329,9 @@ export function NetworkPage({
               ) : undefined
             }
           />
-          {g?.status === "reconnect" && <Reconnect what="Google" note={goneNote("Google", g)} href={START} />}
+          {g?.status === "reconnect" && <Reconnect what="Google" note={goneNote("Google", g)} go={() => startGoogle()} />}
           {view.gmail?.status === "reconnect" && g?.status !== "reconnect" && (
-            <Reconnect what="Gmail" label="Reconnect Gmail (test access lasts 7 days)" note={goneNote("Gmail", view.gmail)} href={`${START}?gmail=1`} />
+            <Reconnect what="Gmail" label="Reconnect Gmail (test access lasts 7 days)" note={goneNote("Gmail", view.gmail)} href={GMAIL_START} />
           )}
           {(companies.length > 0 || view.loose.length > 0) && (
             <>
@@ -434,15 +414,21 @@ export function goneNote(what: "Google" | "Gmail", l: LinkView): string {
   return l.goneAt ? goneWords(what, l.goneAt, l.deleteOn ?? undefined) : `Reconnect within 30 days or Merlin deletes what it read from ${what}.`;
 }
 
-export function Reconnect({ what, label, note, href }: { what: string; label?: string; note: string; href: string }) {
+export function Reconnect({ what, label, note, href, go }: { what: string; label?: string; note: string; href?: string; go?: () => void }) {
   return (
     <div className="nw-reconnect" role="status">
       <span>
         <strong>{what} needs reconnecting.</strong> {note}
       </span>
-      <a className="btn btn-sm" href={href}>
-        {label ?? `Reconnect ${what}`}
-      </a>
+      {go ? (
+        <button type="button" className="btn btn-sm" onClick={go}>
+          {label ?? `Reconnect ${what}`}
+        </button>
+      ) : (
+        <a className="btn btn-sm" href={href}>
+          {label ?? `Reconnect ${what}`}
+        </a>
+      )}
     </div>
   );
 }
@@ -525,9 +511,9 @@ function Sources({ view, busy, run, onClaude }: { view: NetworkView; busy: strin
           <span className="nw-muted">{g ? `${g.email || "Google"} · ${g.status === "reconnect" ? "needs reconnecting" : updated(g)}` : "Not connected"}</span>
         </span>
         {!g && view.configured && (
-          <a className="btn btn-sm" href={START}>
+          <button type="button" className="btn btn-sm" onClick={() => startGoogle()}>
             Connect
-          </a>
+          </button>
         )}
       </div>
       {view.gmailOffered && (
@@ -548,7 +534,7 @@ function Sources({ view, busy, run, onClaude }: { view: NetworkView; busy: strin
               Drop Gmail
             </button>
           ) : (
-            <a className="btn btn-sm" href={`${START}?gmail=1`}>
+            <a className="btn btn-sm" href={GMAIL_START}>
               Add Gmail
             </a>
           )}
@@ -742,19 +728,19 @@ export function GoogleSection({ onNetwork }: { onNetwork: () => void }) {
               {g.email ? `${g.email} · ` : ""}
               {updated(g)} · {view.companies.length} {view.companies.length === 1 ? "company" : "companies"} you know people at
             </p>
-            {g.status === "reconnect" && <Reconnect what="Google" note={goneNote("Google", g)} href={START} />}
+            {g.status === "reconnect" && <Reconnect what="Google" note={goneNote("Google", g)} go={() => startGoogle()} />}
             {view.gmailOffered && (
               <p className="nw-body">
                 {view.gmail ? (
                   view.gmail.status === "reconnect" ? (
-                    <a className="btn btn-sm" href={`${START}?gmail=1`}>
+                    <a className="btn btn-sm" href={GMAIL_START}>
                       Reconnect Gmail (test access lasts 7 days)
                     </a>
                   ) : (
                     `Gmail added · ${updated(view.gmail)}`
                   )
                 ) : (
-                  <a className="btn btn-sm" href={`${START}?gmail=1`}>
+                  <a className="btn btn-sm" href={GMAIL_START}>
                     Also add Gmail (test members)
                   </a>
                 )}
@@ -831,17 +817,11 @@ export function OnboardGoogle({ onConnect }: { onConnect: () => void }) {
     </div>
   );
 }
-/** `said`: GooglePodLine is beside the button (useGoogleSaid). Without it nothing from the connection shows in a pod until they agree. */
-const startUrl = (from: string, said: boolean) => {
-  const q = [from && `from=${from}`, said && "pods=1"].filter(Boolean).join("&");
-  return `${START}${q ? `?${q}` : ""}`;
-};
-export const startGoogle = (from = "", said = false) => window.location.assign(startUrl(from, said));
 
 /* ---------- Pilot metrics (admins): counts only ---------- */
 
 export function NetworkMetrics({ Card, Rows }: { Card: (p: { title: string; children: ReactNode }) => ReactNode; Rows: (p: { items: [string, ReactNode][] }) => ReactNode }) {
-  const [n, setN] = useState<{ connected: number; gmail: number; claude: number; reconnect: number; companies: number; matched: number } | null>(null);
+  const [n, setN] = useState<{ connected: number; places: number; verified: boolean; gmail: number; claude: number; reconnect: number; companies: number; matched: number } | null>(null);
   useEffect(() => {
     let live = true;
     fetch("/api/integrations/google?stats=1", { cache: "no-store" })
@@ -860,6 +840,7 @@ export function NetworkMetrics({ Card, Rows }: { Card: (p: { title: string; chil
       <Rows
         items={[
           ["Members connected to Google", f(n.connected)],
+          ...(n.verified ? [] : ([["Google places used, about", `${f(n.places)} of ${GOOGLE_PLACES}`]] as [string, ReactNode][])),
           ["Members with Gmail (test)", f(n.gmail)],
           ["Members who saved from Claude", f(n.claude)],
           ["Connections that need reconnecting", f(n.reconnect)],

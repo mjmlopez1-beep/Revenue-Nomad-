@@ -152,6 +152,7 @@ const preloadLater = (admin: boolean) => {
 };
 import "./nav.css";
 import { Spot, type SpotKind } from "../ui/fractions/lazy";
+import { GoogleAskHost } from "./network/GoogleAsk";
 import { openedSeat, AppCtxProvider, opensTable, pageDef, preloadPages, preloadUi2, tableSlotOf, type AppCtx, type ShellPage } from "./shell/pages";
 import { atOf as settingsAtOf, openSettings } from "./settings/at";
 import { setPeopleStart } from "./people/start";
@@ -4369,6 +4370,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
           />
         )}
         <SendHost />
+        <GoogleAskHost />
         {ui3 && <InviteKnownHost />}
       </div>
       </SkinArtCtx.Provider>
