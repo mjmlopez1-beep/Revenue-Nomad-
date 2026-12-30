@@ -10,6 +10,8 @@
  * scripts/test-overlays.mts opens every overlay it can reach in a browser and checks each of those four things.
  */
 import { useEffect, useRef, type ReactNode } from "react";
+// Read first: its own popstate listener must know the entry before the one below asks.
+import { placeId, sheetReturns } from "./place";
 
 const FOCUSABLE = 'button:not([disabled]), a[href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
 /** What Tab can reach inside an overlay, in order. A folded group (a closed details) offers only its title. */
@@ -66,6 +68,8 @@ interface BackEntry {
   pushed: boolean;
   /** The address its entry was put on. */
   at: string;
+  /** The page it is on (place.ts), when that page keeps it open: set as its entry goes on. */
+  page: string | null;
   /** Back took its entry: close it. */
   back: () => void;
 }
@@ -73,6 +77,20 @@ const backEntries: BackEntry[] = [];
 /** Entries whose overlay closed under a newer page: passed over on the way back. */
 const leftBehind = new Set<string>();
 let backSeq = 0;
+/**
+ * An entry whose drawer the page is about to draw again (place.ts): the member came back to it, or loaded the page on it. That
+ * drawer takes this entry instead of a new one, so Forward still works. Nobody takes it in time: it is passed over.
+ */
+let waitingFor: string | null = null;
+const WAIT_MS = 5000;
+const awaitSheet = (id: string) => {
+  waitingFor = id;
+  setTimeout(() => {
+    if (waitingFor !== id) return;
+    waitingFor = null;
+    if (stateSheet() === id && !backEntries.some((x) => x.id === id)) goBack(id);
+  }, WAIT_MS);
+};
 const backTag = `s${Math.random().toString(36).slice(2, 8)}`;
 /** The entry an overlay closed by its own button just took off: the popstate that answers is its own, not the app's. */
 let ownBack: { id: string; timer: ReturnType<typeof setTimeout> } | null = null;
@@ -113,9 +131,19 @@ if (typeof window !== "undefined") {
       }
       poppedAt = Date.now();
       const i = backEntries.findIndex((x) => x.id === at);
+      // Another page (Forward, or a jump further back), not the one under it: a drawer its page keeps goes and comes back with that page.
+      for (const x of backEntries.slice(i + 1))
+        if (x.pushed && x.page && x.page !== placeId()) {
+          x.pushed = false;
+          leftBehind.add(x.id);
+        }
       const above = backEntries.slice(i + 1).filter((x) => x.pushed);
       if (!above.length) {
         // An overlay that closed as its button opened a page: the page under it is drawn by the app, and this entry is passed.
+        if (typeof at === "string" && sheetReturns() && !backEntries.some((x) => x.id === at)) {
+          leftBehind.delete(at);
+          return awaitSheet(at);
+        }
         if (typeof at === "string" && leftBehind.has(at)) {
           leftBehind.delete(at);
           setTimeout(() => stateSheet() === at && goBack(at), 0);
@@ -128,6 +156,11 @@ if (typeof window !== "undefined") {
     true,
   );
 }
+// Loaded again on a drawer's entry (a reload, a phone waking a tab): the owner is not known yet, so whether it opens is asked when one does.
+if (typeof window !== "undefined") {
+  const at = stateSheet();
+  if (typeof at === "string") waitingFor = at;
+}
 /** The overlays with an entry on the history, bottom first: a mark that is not among them is of one that just closed. */
 export const backEntryIds = () => backEntries.filter((x) => x.pushed).map((x) => x.id);
 
@@ -137,9 +170,18 @@ export const backEntryIds = () => backEntries.filter((x) => x.pushed).map((x) =>
  */
 export function openBackEntry(onBack: () => void | (() => void)): () => void {
   if (typeof window === "undefined") return () => {};
-  const entry: BackEntry = { id: `${backTag}.${++backSeq}`, pushed: false, at: "", back: () => {} };
+  const entry: BackEntry = { id: `${backTag}.${++backSeq}`, pushed: false, at: "", page: null, back: () => {} };
   let alive = true;
   const push = () => {
+    entry.page = sheetReturns() ? placeId() : null;
+    const here = stateSheet();
+    if (waitingFor && here === waitingFor) {
+      entry.id = waitingFor;
+      entry.pushed = true;
+      entry.at = window.location.href;
+      waitingFor = null;
+      return;
+    }
     try {
       window.history.pushState({ ...((window.history.state as object | null) ?? {}), tpSheet: entry.id }, "", window.location.href);
       entry.pushed = true;

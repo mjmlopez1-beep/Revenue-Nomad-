@@ -1,0 +1,360 @@
+"use client";
+
+/**
+ * Where the member was (owner, Dec 30, 2026): "If I look into something and go back, I am exactly where I left off."
+ * The one place in the app that keeps it. Back, Forward and a reload all return to one of the browser's history entries, so
+ * each entry has a short id (`rnk` in its state) and what the page had chosen there is kept under that id in this tab's
+ * storage: tabs, filters, search words, the open drawer, a mode, and how far down the page was.
+ *
+ *   usePlace(name, start, opts)   useState for one such choice. Name it by its page: "pipeline.view".
+ *   usePlaceScroll(name, ref)     the scroll of a box that scrolls on its own. The page's own scroll needs nothing.
+ *   goBack(fixed)                 every in-app Back button: the entry the member came from when that is Merlin, else `fixed`.
+ *   usePlaceShell(who, screen)    the shell only: whose page this is and which page is drawn.
+ *
+ * The rules it holds:
+ *   A page opened by a tap is a new entry, so it opens fresh. A second tab opened from a link has no id, so it does too.
+ *   Ids and choices only. Text over 200 letters, and anything that is not a choice, is not kept (`keepable`).
+ *   Every entry is one member's. Another member's, "See what members see", and sign-out find nothing (forgetPlaces).
+ *   An overlay's entry (layer.tsx, `tpSheet`) is the page under it: same id.
+ *   Reading a kept drawer only draws it. Opening one for credits, or marking it seen, belongs to the tap, never to a value.
+ */
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+
+type Json = string | number | boolean | null | string[];
+interface Rec {
+  /** Whose. */
+  w?: string;
+  /** The page drawn. Absent: an entry the member never saw. */
+  s?: string;
+  /** The choices, by name. */
+  v: Record<string, Json>;
+  /** The names that are an open drawer or sheet. */
+  o?: string[];
+  y?: number;
+  /** The entry right under it, when this app put it there. */
+  from?: string;
+}
+const STORE = "tp_place";
+const ENTRIES = 40;
+const isWeb = typeof window !== "undefined";
+const useBefore = isWeb ? useLayoutEffect : useEffect;
+
+const recs = new Map<string, Rec>();
+let owner: string | null = null;
+let screen: string | null = null;
+let cur = "";
+/** The shell takes its own entries off (a page closed by its X). */
+let own = false;
+/** A tap on the sidebar: the page opens fresh, even when the shell reaches it by taking an entry off. */
+let fresh = 0;
+const mounted = new Set<{ put: (r: Rec) => void; read: () => void }>();
+
+const newId = () => Math.random().toString(36).slice(2, 10);
+const stateOf = (): Record<string, unknown> => {
+  try {
+    const s = window.history.state as unknown;
+    return s && typeof s === "object" ? (s as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+};
+/** A choice: short text, a number, yes or no, nothing, or a few short choices together. */
+export function keepable(v: unknown): v is Json {
+  if (v === null || typeof v === "boolean") return true;
+  if (typeof v === "number") return Number.isFinite(v);
+  if (typeof v === "string") return v.length <= 200;
+  return Array.isArray(v) && v.length <= 40 && v.every((x) => typeof x === "string" && x.length <= 80);
+}
+
+let saving: ReturnType<typeof setTimeout> | null = null;
+function saveNow(): void {
+  if (saving) clearTimeout(saving);
+  saving = null;
+  try {
+    window.sessionStorage.setItem(STORE, JSON.stringify([...recs]));
+  } catch {
+    // No room, or none allowed: this page load still remembers.
+  }
+}
+const save = () => void (saving ??= setTimeout(saveNow, 120));
+
+/** The entry's record when it is this member's, else an empty one of theirs put in its place. */
+function rec(): Rec {
+  let r = recs.get(cur);
+  if (!r || (r.w !== undefined && r.w !== owner)) r = { v: {}, ...(r?.from ? { from: r.from } : {}) };
+  // The latest used go last, so the oldest is the one dropped.
+  recs.delete(cur);
+  recs.set(cur, r);
+  while (recs.size > ENTRIES) recs.delete(recs.keys().next().value!);
+  return r;
+}
+const kept = (name: string): Json | undefined => {
+  const r = recs.get(cur);
+  return owner && r?.w === owner ? r.v[name] : undefined;
+};
+/** This entry now holds what is on screen, and nothing else. */
+function settle(): void {
+  if (!owner || !screen) return;
+  const r = rec();
+  r.w = owner;
+  r.s = screen;
+  r.v = {};
+  delete r.o;
+  for (const m of mounted) m.put(r);
+  save();
+}
+
+/** Sign-out, another member, "See what members see": every place goes. */
+export function forgetPlaces(): void {
+  recs.clear();
+  if (saving) clearTimeout(saving);
+  saving = null;
+  try {
+    window.sessionStorage.removeItem(STORE);
+  } catch {}
+}
+
+/** A sidebar tap, or the logo: the page it opens starts from its own beginning. */
+export const openFresh = () => void (fresh = Date.now());
+/** The shell is about to take its own entries off the history (not the member's Back). */
+export const ownPop = () => void (own = true);
+export const ownPopDone = () => void (own = false);
+
+/* ---------- the page's scroll ---------- */
+
+let returning: { y: number; id: string; until: number; calm: number } | null = null;
+const stopReturn = () => void (returning = null);
+/** Down to where they were, once the page is long enough. Their own scroll, tap or key ends it. */
+function returnTo(y: number): void {
+  const first = !returning;
+  returning = { y, id: cur, until: Date.now() + 5000, calm: 0 };
+  if (first) requestAnimationFrame(step);
+}
+function step(): void {
+  const t = returning;
+  if (!t) return;
+  if (t.id !== cur || Date.now() > t.until) return stopReturn();
+  if (recs.get(cur)?.s === screen) {
+    const room = document.documentElement.scrollHeight - window.innerHeight;
+    if (Math.abs(window.scrollY - t.y) <= 1) {
+      // The page may still be drawing (its data, the shell's own "open at the top"): hold for a moment.
+      if (++t.calm > 20) return stopReturn();
+    } else if (room >= t.y - 1) {
+      t.calm = 0;
+      window.scrollTo({ top: t.y, behavior: "instant" });
+    }
+  }
+  requestAnimationFrame(step);
+}
+
+/* ---------- the browser's history ---------- */
+
+if (isWeb) {
+  try {
+    for (const [k, r] of JSON.parse(window.sessionStorage.getItem(STORE) ?? "[]") as [string, Rec][]) if (r && typeof r.v === "object") recs.set(k, r);
+  } catch {}
+  const h = window.history;
+  const push = h.pushState.bind(h);
+  const replace = h.replaceState.bind(h);
+  const withId = (data: unknown, id: string) => ({ ...(data && typeof data === "object" ? data : {}), rnk: id });
+  const at = stateOf().rnk;
+  cur = typeof at === "string" ? at : newId();
+  if (at !== cur) {
+    try {
+      replace(withId(h.state, cur), "");
+    } catch {}
+  }
+  /*
+   * Every entry gets its id here, whoever writes it: the shell, a page, or Next.js, which keeps values of its own in the
+   * state and rewrites it. Nothing a caller put there is changed, only the id is added.
+   */
+  h.pushState = (data: unknown, title: string, url?: string | URL | null) => {
+    const sheet = (data as { tpSheet?: unknown } | null)?.tpSheet;
+    // An overlay's own entry: the same page is under it.
+    if (typeof sheet === "string" && sheet !== stateOf().tpSheet) return push(withId(data, cur), title, url);
+    const id = newId();
+    push(withId(data, id), title, url);
+    const from = cur;
+    saveScroll();
+    stopReturn();
+    fresh = 0;
+    cur = id;
+    rec().from = from;
+    settle();
+  };
+  h.replaceState = (data: unknown, title: string, url?: string | URL | null) => replace(withId(data, cur), title, url);
+
+  const saveScroll = () => {
+    const r = recs.get(cur);
+    if (returning || !r || r.w !== owner || r.s !== screen) return;
+    r.y = Math.round(window.scrollY);
+    save();
+  };
+  window.addEventListener("scroll", saveScroll, { passive: true });
+  for (const e of ["wheel", "touchstart", "pointerdown", "keydown"]) window.addEventListener(e, stopReturn, { passive: true, capture: true });
+  window.addEventListener("pagehide", saveNow);
+  // Capture, and this file is read before layer.tsx's own listener is added: the entry is known before anybody asks.
+  window.addEventListener(
+    "popstate",
+    () => {
+      const mine = own;
+      own = false;
+      const id = stateOf().rnk;
+      if (id === cur) return;
+      stopReturn();
+      cur = typeof id === "string" ? id : newId();
+      if (id !== cur) {
+        try {
+          replace(withId(h.state, cur), "");
+        } catch {}
+      }
+      const tapped = mine && Date.now() - fresh < 2000;
+      fresh = 0;
+      if (tapped) return void setTimeout(settle, 0);
+      const r = recs.get(cur);
+      if (!r || !owner || r.w !== owner) return;
+      if (r.s === screen) for (const m of [...mounted]) m.read();
+      if (r.y !== undefined) returnTo(r.y);
+    },
+    true,
+  );
+}
+
+/** Coming back to this entry opens a drawer again: its overlay takes the entry that is already there (layer.tsx). */
+export function sheetReturns(): boolean {
+  const r = recs.get(cur);
+  return !!owner && r?.w === owner && !!r.o?.some((n) => r.v[n] !== undefined && r.v[n] !== null && r.v[n] !== false);
+}
+
+/** The entry the member is on. An overlay's is the page's under it. */
+export const placeId = () => cur;
+
+/* ---------- for the pages ---------- */
+
+export interface PlaceOpts<T> {
+  /** Still a real choice? A deleted deal or a filter that is gone falls back to `start`. While its list loads, say yes. */
+  ok?: (v: T) => boolean;
+  /** This value is an open drawer or sheet: null when closed. */
+  sheet?: boolean;
+}
+
+/** useState that Back, Forward and a reload bring back. */
+export function usePlace<T extends Json>(name: string, start: T | (() => T), opts: PlaceOpts<T> = {}): [T, (v: T | ((was: T) => T)) => void] {
+  const o = useRef(opts);
+  o.current = opts;
+  const read = (first: T): T => {
+    const k = kept(name) as T | undefined;
+    return k !== undefined && (!o.current.ok || o.current.ok(k)) ? k : first;
+  };
+  const [first] = useState(start);
+  const [v, setV] = useState<T>(() => read(first));
+  const now = useRef(v);
+  const put = useCallback(
+    (r: Rec) => {
+      const x = now.current;
+      if (o.current.sheet && !r.o?.includes(name)) r.o = [...(r.o ?? []), name];
+      if (JSON.stringify(x) === JSON.stringify(first) || !keepable(x)) delete r.v[name];
+      else r.v[name] = x;
+    },
+    [name, first],
+  );
+  useBefore(() => {
+    const m = {
+      put,
+      read: () => {
+        now.current = read(first);
+        setV(now.current);
+      },
+    };
+    mounted.add(m);
+    return () => void mounted.delete(m);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [put, first]);
+  const set = useCallback(
+    (x: T | ((was: T) => T)) => {
+      now.current = typeof x === "function" ? x(now.current) : x;
+      setV(now.current);
+      const r = recs.get(cur);
+      // Before the shell's own entry for this page is on, `settle` writes it.
+      if (!owner || r?.w !== owner || r.s !== screen) return;
+      put(r);
+      save();
+    },
+    [put],
+  );
+  return [v, set];
+}
+
+/** A box that scrolls on its own (a table's frame, a conversation): back to where it was. */
+export function usePlaceScroll(name: string, ref: React.RefObject<HTMLElement | null>): void {
+  const [at, setAt] = usePlace<number>(name, 0);
+  const goal = useRef(at);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    let want: number | null = goal.current || null;
+    const until = Date.now() + 5000;
+    let raf = 0;
+    const tick = () => {
+      if (want === null) return;
+      if (el.scrollHeight - el.clientHeight >= want - 1) el.scrollTop = want;
+      if (Math.abs(el.scrollTop - want) <= 1 || Date.now() > until) return void (want = null);
+      raf = requestAnimationFrame(tick);
+    };
+    tick();
+    let t: ReturnType<typeof setTimeout> | null = null;
+    const on = () => {
+      if (want !== null) return;
+      if (t) clearTimeout(t);
+      t = setTimeout(() => setAt(Math.round(el.scrollTop)), 100);
+    };
+    const stop = () => void (want = null);
+    el.addEventListener("scroll", on, { passive: true });
+    el.addEventListener("wheel", stop, { passive: true });
+    el.addEventListener("touchstart", stop, { passive: true });
+    return () => {
+      cancelAnimationFrame(raf);
+      if (t) clearTimeout(t);
+      el.removeEventListener("scroll", on);
+      el.removeEventListener("wheel", stop);
+      el.removeEventListener("touchstart", stop);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+}
+
+/** The entry right under this one is a page of this member's Merlin that they saw. Never a sign-in, payment or Google page. */
+export function cameFromMerlin(): boolean {
+  const from = recs.get(cur)?.from;
+  const r = from ? recs.get(from) : undefined;
+  return !!owner && !!r?.s && r.w === owner;
+}
+/** An in-app Back button: where they came from, exactly as they left it. Straight from an email or a link: `fixed`. */
+export function goBack(fixed: () => void): void {
+  if (cameFromMerlin()) window.history.back();
+  else fixed();
+}
+
+/** The shell: whose page this is, and which page it draws. Called before the pages in it are drawn. */
+export function usePlaceShell(who: string, page: string): void {
+  const was = useRef(who);
+  if (isWeb && owner !== who) {
+    if (owner || [...recs.values()].some((r) => r.w && r.w !== who)) forgetPlaces();
+    owner = who;
+  }
+  useBefore(() => {
+    if (was.current === who) return;
+    was.current = who;
+    for (const m of [...mounted]) m.read();
+  }, [who]);
+  useBefore(() => {
+    const opened = screen === null;
+    screen = page;
+    const r = recs.get(cur);
+    // A reload: this entry was here before. Down to where they were.
+    if (opened && r?.w === who && r.s === page && r.y) returnTo(r.y);
+    // A page drawn on an entry that stays (no push for it): the entry is this page's now.
+    const t = setTimeout(() => !own && recs.get(cur)?.s !== page && settle(), 0);
+    return () => clearTimeout(t);
+  }, [who, page]);
+}
