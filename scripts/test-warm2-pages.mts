@@ -672,9 +672,10 @@ try {
     await sleep(1200);
     check("...and it stays while the page behind it moves on: the card is gone", (await p.locator("[data-w2-added]").count()) === 1 && (await p.locator("[data-w2-found]").count()) === 0);
     await look(p, "found-added", w);
+    const whom = (await p.locator("[data-w2-added] .m-btn").first().innerText()).replace("Ask ", "");
     await p.locator("[data-w2-added] .m-btn").first().click();
     await p.locator(".w2-sheet").nth(1).waitFor();
-    check("Ask opens the first step with them, over the list", /Renee|Dana|Theo|Colin|Priya|Ines/.test(await p.locator(".w2-sheet").nth(1).innerText()));
+    check("Ask opens the first step with them, over the list", (await p.locator(".w2-sheet").nth(1).innerText()).includes(whom), whom);
     await p.keyboard.press("Escape");
     await p.locator(".w2-sheet").nth(1).waitFor({ state: "detached" });
     check("...and Escape comes back to the companies", (await p.locator("[data-w2-added]").count()) === 1);
@@ -710,7 +711,7 @@ try {
     await look(o.p, "found-one", w);
     await o.p.locator(".w2-stick .m-btn").click();
     await o.p.locator("[data-w2-added]").waitFor();
-    check("...and after", /^1 person added\nClose\nYou can reach 1 more company\.\nBrightline\nAsk Renee\nSee all intros$/.test(await say(o.p)), await say(o.p));
+    check("...and after", /^1 person added\nClose\nYou can reach 2 more companies\.\n(?:[^\n]+\nAsk Renee\n){2}See all intros$/.test(await say(o.p)), await say(o.p));
     await look(o.p, "found-one-added", w);
     await o.p.context().close();
 
@@ -750,7 +751,8 @@ try {
     await l.p.locator(".w2-stick .m-btn").click();
     await l.p.locator("[data-w2-added]").waitFor();
     const s2 = await say(l.p);
-    check("...nor after: counted and described, with nobody to ask", /You can reach 2 more companies\./.test(s2) && (s2.match(/Locked company/g) ?? []).length === 2 && !/Secretqa|Wrenfield|Sly|Wren\b|Ask /.test(s2) && /Done$/.test(s2), s2);
+    // Someone they know at a company opens it (lib/paths/opens.ts), so those two are named here as on the page behind; the third stays locked.
+    check("...and after: one still locked is counted and described, never named, with nobody to ask", /You can reach 3 more companies\./.test(s2) && /\nLocked company\nSaaS · 51–200\nSee company\n/.test(s2) && (s2.match(/Locked company/g) ?? []).length === 1 && (s2.match(/^Ask \w+$/gm) ?? []).length === 2, s2);
     await look(l.p, "found-free-locked", w);
     await l.p.context().close();
     srv.stop();
