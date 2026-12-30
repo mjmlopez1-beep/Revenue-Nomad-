@@ -101,7 +101,7 @@ try {
   if (process.env.SHOW) (console.log("HOME AFTER\n" + after.slice(0, 3000)), await page.screenshot({ path: process.env.SHOW + "-one-c.png", fullPage: true }));
   check("09: back on Home, with no reload, no company says No warm path yet", !none.test(after));
 
-  check("09: a locked company says its ways in open with it, never which one the file reaches", /Ways in open with the company/.test(after));
+  check("09: a locked company says to open it to check, never that there is a way in or which one the file reaches", /Open it to check who you know there\./.test(after) && !/[Ww]ays in open with/.test(after));
 
   // Opened, the same company says what the file knows.
   const day = async () => (await fetch(`${srv.base}/api/table?home=1&tz=UTC`, { headers: { cookie: `rn_table=${await cookieOf(page)}` } }).then((r) => r.json())) as { picks: { co: { id: string; locked: boolean }; warm: boolean; conn?: true }[] };

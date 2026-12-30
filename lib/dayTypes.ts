@@ -371,7 +371,7 @@ export const NO_WARM = "No warm path yet";
 /** Their own connection works there. Warm Paths counts it, so Home never says there is no path. */
 export const CONN_WARM = "You have a connection there";
 /** At a locked company once the member's own files are in: their match is never said for one company, so neither is "no". */
-export const HELD_WARM = "Ways in open with the company";
+export const HELD_WARM = "Open it to check who you know there.";
 /** "Added today", "Added Dec 14". */
 export const addedWords = (day: string, today: string) => (day === today ? "Added today" : `Added ${shortDay(day)}`);
 

@@ -310,7 +310,7 @@ export type MoveSay = { move: string; way: string; go: MoveGo; goText: string; l
 export function moveOf(row: Pick<RadarRow, "kinds" | "band">, w: WayFacts): MoveSay {
   const x = moveFor(row, w);
   // A locked company while their own files reach people at locked ones: never "nobody", which may be false, and never which one.
-  return !x.hasWay && !w.open && w.heldWays ? { ...x, way: HELD_WARM, wayLong: "Who you know there shows once the company opens." } : x;
+  return !x.hasWay && !w.open && w.heldWays ? { ...x, way: HELD_WARM, wayLong: HELD_WARM } : x;
 }
 function moveFor(row: Pick<RadarRow, "kinds" | "band">, w: WayFacts): MoveSay {
   const role = row.kinds[0] === "role" || row.kinds.includes("role");
