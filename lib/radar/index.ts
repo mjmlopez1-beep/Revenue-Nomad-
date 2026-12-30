@@ -1220,7 +1220,10 @@ async function postOne(c: Ctx, m: Member, sigs: Scored[], rows: MemberSignal[], 
     if (!said) continue;
     const one: RadarOne = { ...oneWords(said, fn!), key: oneKey(m.id, x.companyId) };
     const day: RadarDay = { cards: [], total: 1, companies: 1, day: nowIso.slice(0, 10), url: radarPath(nowIso.slice(0, 10)), mode: "daily" };
-    return (await deliver(m.id, { kind: "radar", at: nowIso, day, one, took: { keys: [], cos: [], one: x.companyId } })) === "sent";
+    if ((await deliver(m.id, { kind: "radar", at: nowIso, day, one, took: { keys: [], cos: [], one: x.companyId } })) !== "sent") return false;
+    // Each post also shows in the bell, in the post's own words.
+    await T.mutate((d) => void pushInbox(d, m.id, [{ id: `one:${day.day}`, at: nowIso, kind: "radar", line: one.head, sub: FEATURE_NAME, href: `/?one=${encodeURIComponent(one.key)}`, alert: "radar" }]));
+    return true;
   }
   return false;
 }
@@ -1431,6 +1434,7 @@ async function runDay(opts: { now?: string; force?: boolean; origin?: string; fu
       // Someone may have turned it off while the run was going.
       const now1 = radarPrefs((await loadState()).profiles[m.id]);
       const via: string[] = [];
+      let slackOwed = false;
       if (email && now1.email !== "off") {
         const unsubscribeUrl = radarUnsubscribeUrl(base, m.id);
         const grant = (path: string) => grantQuery(seed, s0, m.id, path, nowMs);
@@ -1454,8 +1458,19 @@ async function runDay(opts: { now?: string; force?: boolean; origin?: string; fu
         // Sent only when Slack accepted it. One that waits its turn is marked as it goes (lib/notify sendNow).
         const how = await deliver(m.id, { kind: "radar", at: nowIso, day: tracked(day, base, m.id, "slack"), took: tookOf(out_) });
         if (how === "sent") (via.push("slack"), out.slack++);
+        slackOwed = how !== "sent";
       }
-      if (!via.length) continue;
+      // The bell and the alert log (lib/inbox.ts): the day's companies, as the Slack post's headline says them.
+      const ring = (d: State) => {
+        if (upsOnly || !day.cards.length) return;
+        const head = radarAlert([{ kind: "radar", at: nowIso, day }], "")?.headline ?? `${FEATURE_NAME}: ${day.companies} new today`;
+        pushInbox(d, m.id, [{ id: `radar:${today}`, at: nowIso, kind: "radar", line: head, sub: FEATURE_NAME, href: radarPath(today), alert: "radar" }]);
+      };
+      if (!via.length) {
+        // Slack refused the post, or it waits its turn: Crystal Ball has the day and the bell says so. Nothing is marked sent.
+        if (slackOwed) await T.mutate((d) => (keepForView(d, m.id, rows, nowIso), ring(d)));
+        continue;
+      }
       out.members++;
       fromEvents += picked.fromEvents;
       fromStanding += out_.filter((x) => x.standing).length;
@@ -1470,11 +1485,7 @@ async function runDay(opts: { now?: string; force?: boolean; origin?: string; fu
         if (via.includes("email")) r.stats.emails++;
         if (via.includes("slack")) r.stats.slack++;
         T.addSignal(d, m.id, "radar_sent", where, nowIso);
-        // The bell and the alert log (lib/inbox.ts): the day's companies, as the Slack post's headline says them, by the channels that carried them.
-        if (!upsOnly && day.cards.length) {
-          const head = radarAlert([{ kind: "radar", at: nowIso, day }], "")?.headline ?? `${FEATURE_NAME}: ${day.companies} new today`;
-          pushInbox(d, m.id, [{ id: `radar:${today}`, at: nowIso, kind: "radar", line: head, sub: FEATURE_NAME, href: radarPath(today), alert: "radar" }]);
-        }
+        ring(d);
         // Slack's own line is written where it was accepted (lib/notify sendNow).
         if (via.includes("email")) logAlert(d, m.id, [{ at: nowIso, alert: "radar", kind: "radar", channel: "email", count: Math.max(1, day.companies) }]);
       });

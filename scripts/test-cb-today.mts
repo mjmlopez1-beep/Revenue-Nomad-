@@ -276,12 +276,17 @@ async function main() {
   const refusedRun = await runRadar({ force: true });
   const a1 = await recorded();
   check("Slack refused: nothing is written as sent, to anyone", refusedRun.slack === 0 && ALL.every((m) => !a1[m].sent && !a1[m].shown && !a1[m].log), { refusedRun, a1 });
+  const bell = async (m: string) => ((await T.loadState()).inbox?.[m] ?? []).filter((x) => x.kind === "radar");
+  const rang = await bell("mem_pro");
+  const keptDay = (await T.loadState()).radar!.members.mem_pro?.days ?? {};
+  check("Slack refused: the bell still says the day, once, and Crystal Ball has it", rang.length === 1 && /[?&]sig=/.test(rang[0].href ?? "") && Object.values(keptDay).some((x) => (x as unknown[]).length > 0), { rang, days: Object.keys(keptDay) });
   posts.length = 0;
   slackSays = 200;
   await X.mutate((d) => void ALL.forEach((m) => (d.integrations!.members[m].lastSent = {})));
   const takenRun = await runRadar({ force: true });
   const a2 = await recorded();
   check("the next run posts it, to Pro and the trial, and writes each down once", takenRun.slack === 2 && ["mem_pro", "mem_tri"].every((m) => posts.filter((x) => x === m).length === 1 && a2[m].sent > 0 && a2[m].via === "slack" && a2[m].log === 1), { takenRun, posts, a2 });
+  check("...and the bell says that day once, whichever run carried it", (await bell("mem_pro")).length === 1, await bell("mem_pro"));
   check("Free: its plan posts no Crystal Ball to Slack, and nothing says one went", !posts.includes("mem_fre") && !a2.mem_fre.sent && !a2.mem_fre.shown && !a2.mem_fre.log, a2.mem_fre);
 
   /* ================= Free: one company a day in Slack, its name hidden (RN_FREE_SLACK, Dec 30, 2026) ================= */
@@ -309,6 +314,8 @@ async function main() {
   console.log(`  ${text}`);
   check("Free gets one post, and one company is written down", free1.length === 1 && Object.keys(got).length === 1, { n: free1.length, got });
   const pub = T.tableInternals.pubId(Object.keys(got)[0]);
+  const oneBell = (await bell("mem_fre")).find((x) => x.id.startsWith("one:"));
+  check("the bell says the described post in the same words, and opens the same company", !!oneBell && text.includes(oneBell.line) && oneBell.href === `/?one=${ONE.oneKey("mem_fre", Object.keys(got)[0])}`, oneBell);
   const key = ONE.oneKey("mem_fre", Object.keys(got)[0]);
   check("the post gives nothing away: no name, site, city, state, id or logo", !!text && !named(text).length && !/austin|texas|\bTX\b|logo|image_url|\$\d/i.test(text) && !text.includes(pub) && !text.includes(Object.keys(got)[0]), text);
   check("it says a kind of company, the function and one address", /^A .*company may need a Fractional /.test(JSON.parse(text).title) && /\/api\/radar\/one\?k=[\w-]{22}/.test(text), text);
