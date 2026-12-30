@@ -57,7 +57,7 @@ export function ConnectProfile({ onClose, onDone }: { onClose: () => void; onDon
           <>
             {cancel}
             <button type="button" className="m-btn m-btn-primary" data-autofocus={at === "ask" ? "" : undefined} disabled={busy} aria-busy={busy} onClick={() => void (at === "ask" ? connect() : at === "which" ? send() : check())}>
-              {at === "ask" ? W.yes : at === "which" ? W.send : W.check}
+              {at === "ask" ? (busy ? W.busy : W.yes) : at === "which" ? W.send : W.check}
             </button>
           </>
         )
