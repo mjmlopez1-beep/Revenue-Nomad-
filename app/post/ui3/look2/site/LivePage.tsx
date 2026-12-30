@@ -135,7 +135,7 @@ function Feed({ v, open }: { v: LiveView | null; open?: (key: string) => void })
       <ul aria-live="polite">
         {rows.map((r, i) => (
           <li key={`${r.who}${r.name ?? ""}${r.page}${i}`} className={i === 0 && r.ago < 60 ? "new" : ""} data-who={r.who}>
-            {r.who === "you" ? <Avatar className="m-av" name={c.me.name || "You"} id={c.me.id} pic={c.me.picture} s={38} label="" /> : r.name ? <CompanyLogo name={r.name} domain={r.website ?? null} /> : r.who === "company" ? <span className="lk-lock" aria-hidden><Ic n="lock" /></span> : <span className="sl-who"><Person /></span>}
+            {r.who === "you" ? <Avatar className="m-av" name={c.me.name || "You"} id={c.me.id} pic={c.me.picture} s={38} label="" /> : r.name ? <CompanyLogo name={r.name} domain={r.website ?? null} seed={r.id} /> : r.who === "company" ? <span className="lk-lock" aria-hidden><Ic n="lock" /></span> : <span className="sl-who"><Person /></span>}
             <div>
               {open && r.key ? (
                 <button type="button" className="sl-open" onClick={() => open(r.key!)}>

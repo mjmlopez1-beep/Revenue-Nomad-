@@ -370,6 +370,8 @@ try {
     await tap(p, "Where Merlin looks");
     await p.locator("[data-looking=setup]").waitFor();
     check(`at ${w}: the places are one tap away, and so is the way back`, (await p.getByText(HOST).count()) > 0);
+    // The page puts its step on the history just after it is drawn.
+    await p.waitForFunction(() => !!(history.state as { tpSheet?: string } | null)?.tpSheet);
     await p.goBack();
     await p.locator("[data-site-page]").waitFor();
     // Four days on, with no more visits than that and some.

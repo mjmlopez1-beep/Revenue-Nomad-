@@ -5,7 +5,7 @@
 import { fetchHomepage } from "../about/fetch";
 import { fixedPref } from "../inbox";
 import { slackAppConfigured } from "../notify/slackApp";
-import { loadSeed, loadState, type Member } from "../table";
+import { loadSeed, loadState, tableInternals, type Member } from "../table";
 import type { About } from "./about";
 import { dayOf } from "./core";
 import { LIVE_PAGES, liveRows, liveWaiting, lookOf, markFor, noteLook, type LiveHit, type LivePage, type Look } from "./live";
@@ -24,6 +24,8 @@ export interface LiveRow {
   /** The company, when this member may see its name. */
   name?: string;
   website?: string;
+  /** Its public id, for its logo. */
+  id?: string;
   /** With no name: what may be said of it (about.ts), the same as in the list. */
   about?: About;
   /** Its row in the list. */
@@ -31,7 +33,7 @@ export interface LiveRow {
   page: LivePage;
   ago: number;
 }
-type Known = Pick<LiveRow, "name" | "website" | "about" | "key">;
+type Known = Pick<LiveRow, "name" | "website" | "id" | "about" | "key">;
 export interface LiveView {
   /** The day the server goes by (YYYY-MM-DD). */
   today: string;
@@ -65,7 +67,7 @@ async function namesFor(me: Member, sites: readonly string[], nowMs: number): Pr
   const by = new Map(sites.flatMap((site) => {
     const key = lookRef(me.id, site);
     const c = keys.get(key);
-    return !c ? [] : [[site, c.name && c.website && !c.locked ? { key, name: c.name, website: c.website } : { key, about: c.about }] as const];
+    return !c ? [] : [[site, c.name && c.website && !c.locked ? { key, name: c.name, website: c.website, ...(c.companyId ? { id: tableInternals.pubId(c.companyId) } : {}) } : { key, about: c.about }] as const];
   }));
   if (names.size >= 500) names.clear();
   names.set(me.id, { at: nowMs, asked: new Set(sites), by });
