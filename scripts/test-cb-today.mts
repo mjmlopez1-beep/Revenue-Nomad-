@@ -344,6 +344,9 @@ async function main() {
   const LONE = { kind: "Aerospace", size: "11 to 50 people", area: "West", said: "Raised money this month." };
   const cut = ONE.cutToFloor(LONE, (f) => (f.kind ? 1 : f.size && f.said ? 3 : 9));
   check("too few companies fit: the most telling parts go, until five or more do", !cut.kind && !(cut.size && cut.said), cut);
+  const BC = await import("../lib/billing/compare");
+  const inPlans = (freeSlack: boolean) => JSON.stringify([BC.featureRows({ closeHidden: true, soon: [], freeSlack }), BC.planCards({ closeHidden: true, soon: [], freeSlack })]);
+  check("the plans say it while the switch is on, and only then", inPlans(true).includes(BC.FREE_SLACK) && inPlans(true).includes(BC.PRO_SLACK) && !inPlans(false).includes(BC.FREE_SLACK));
   process.env.RN_FREE_SLACK = "";
   await X.mutate((d) => void (d.radar!.members.mem_fre.one = {}));
   await reset();

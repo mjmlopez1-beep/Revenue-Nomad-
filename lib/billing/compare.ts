@@ -287,7 +287,7 @@ export function planCards(show: PlanShow = planShow(), looking = false): PlanCar
       year: 0,
       soon: false,
       allowance: "Your first move each day, free",
-      items: [EARN_ROW, `${FREE_SAVED_VIEWS} saved list, with a weekly email`, `${COMPANY_PRICE} credits opens a company, rates aside`, ...(looking ? ["What kind of company looked at you"] : [])],
+      items: [EARN_ROW, `${FREE_SAVED_VIEWS} saved list, with a weekly email`, `${COMPANY_PRICE} credits opens a company, rates aside`, ...(show.freeSlack ? ["One company a day in Slack, name hidden"] : []), ...(looking ? ["What kind of company looked at you"] : [])],
     },
     {
       key: "pro",

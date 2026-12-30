@@ -47,8 +47,8 @@ export function LockedPair({ id, onOpened, compact }: { id: string; onOpened?: (
   };
   return (
     <div className={`lkp${compact ? " lkp-compact" : ""}`} role="group" aria-label="Open this company" data-locked-pair>
-      {ui.fromOne?.id === id && ui.fromOne.since ? <p className="lkp-line">Merlin posted this news on {shortDay(ui.fromOne.since)}.</p> : null}
-      <p className="lkp-line">{LOCKED_LINE}</p>
+      {/* From an old Slack post: how old its news is, before any credits are spent. */}
+      <p className="lkp-line">{ui.fromOne?.id === id && ui.fromOne.since ? `Merlin posted this news on ${shortDay(ui.fromOne.since)}.` : LOCKED_LINE}</p>
       <div className="lkp-two">
         <button ref={ref} type="button" className="btn btn-outline lkp-btn" disabled={busy || later} aria-busy={busy} onClick={() => void spend()}>
           {busy ? "Opening" : later ? "Opens again tomorrow" : free ? unlockFreeWords(ui.me) : OPEN_FOR}
