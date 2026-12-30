@@ -14,6 +14,7 @@
  * highlighted lock on the first row ("Open your first company. Free on the trial"), Tools closed,
  * and a one-line strip that moves to the next step (save the list with an alert) once it opens.
  */
+import { usePlace, usePlaceScroll } from "../../ui/place";
 import { NextStepSheet } from "../ui3/NextStep";
 import { useRecord } from "../ui3/recordStore";
 import { chipCount, hiringScoped } from "@/lib/countRules";
@@ -189,7 +190,10 @@ export function CompaniesWorkbench({ view, infos, me, openCompany, openPage, ask
   const sortPicked = bind ? bind.sort : sortOwn;
   const setSort = bind ? bind.setSort : setSortOwn;
   const [pageSize, setPageSize] = useState(PAGE);
-  const [limit, setLimit] = useState(PAGE);
+  // How many rows were shown and how far down they were (ui/place.ts): a reload and Back find both.
+  const [limit, setLimit] = usePlace<number>("wb.rows", PAGE);
+  const main = useRef<HTMLElement>(null);
+  usePlaceScroll("wb.scroll", main);
   const [picked, setPicked] = useState<string[]>(() => readCols(me.id, "companies", bind?.listCols));
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [toolsOpen, setToolsOpen] = useState<boolean | null>(null);
@@ -296,17 +300,23 @@ export function CompaniesWorkbench({ view, infos, me, openCompany, openPage, ask
   const keptRows = useMemo(() => keepPlace(colSort.rows, (r) => r.key, pinned), [colSort.rows, pinned]);
   const { flashId, flash } = useFlashRow(`wb.${type}`, keptRows.length > 0);
   const inView = keptRows.slice(0, limit);
+  // Another list starts at its top. The same list drawn again (a reload, the whole table arriving) keeps its rows.
+  const rowsKey = JSON.stringify([type, viewKey, filters, pageSize]);
+  const rowsOf = useRef(rowsKey);
   useEffect(() => {
+    if (rowsOf.current === rowsKey) return;
+    rowsOf.current = rowsKey;
     setLimit(pageSize);
     setSelected(new Set());
-  }, [type, viewKey, filters, pageSize]);
+  }, [rowsKey, pageSize, setLimit]);
   // Scoped: a view other than All (the ideal client, a preset, a saved list) or a filter on. An unscoped list never says
   // its size, nor do the tabs and the View menu's All (owner decision 2026-12-13, lib/countRules.ts scopedCount).
   const scoped = viewKey !== "all" || activeCount(filters) > 0 || !!bind?.listName;
   const counts = useMemo(() => {
-    const n = (t: RecordType) => (scoped ? applyFilters(rowsFor(t, infos), eff, tab, "", me, true).rows.length : null);
+    // The same rows as the list above them: the ideal client keeps only the companies that fit it (icpOnly), here too.
+    const n = (t: RecordType) => (scoped ? applyFilters(rowsFor(t, infos), eff, tab, "", me, true).rows.filter((r) => !icpOnly || fitsIcp(me.icp, r.i.c)).length : null);
     return { companies: n("companies"), people: n("people"), engagements: n("engagements") };
-  }, [infos, eff, tab, me, scoped]);
+  }, [infos, eff, tab, me, scoped, icpOnly]);
   const views: ViewOption[] = useMemo(() => {
     const n = (t: Tab, icp: boolean) => applyFilters(all, { ...filters, icp }, t, "", me, true).rows.filter((r) => !icp || fitsIcp(me.icp, r.i.c)).length;
     const out: ViewOption[] = [];
@@ -657,7 +667,7 @@ export function CompaniesWorkbench({ view, infos, me, openCompany, openPage, ask
       )}
 
       <div className="wb-body">
-        <section aria-label={TYPE_TITLE[type]} className="wb-main">
+        <section ref={main} aria-label={TYPE_TITLE[type]} className="wb-main">
           {sorted.length ? (
             <Workbench
               type={type}

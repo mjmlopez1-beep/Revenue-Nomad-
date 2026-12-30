@@ -20,8 +20,9 @@ import { PageShell } from "./frames";
 import { Count, ListFailed } from "../loadState";
 import { BUSY_WORDS } from "../states";
 import { failedBusy } from "../../ui/netGuard";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
-import { onTargetsMode, setTargetsMode, targetsMode } from "./targetsMode";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { usePlace } from "../../ui/place";
+import { askedMode, onTargetsMode, setTargetsMode, type TargetsMode } from "./targetsMode";
 import dynamic from "next/dynamic";
 import onDemand from "../onDemand";
 import { openLookalikes, useApp } from "../shell/pages";
@@ -96,9 +97,15 @@ let pinStore: { key: string; m: Map<string, number> } = { key: "", m: new Map() 
 
 export function Ui3Targets() {
   const c = useApp();
-  // The shell opens a saved list in the table (targetsMode.ts): the list itself, not the overview.
-  const view = useSyncExternalStore(onTargetsMode, targetsMode, () => "list" as const);
-  const setView = setTargetsMode;
+  // A reload and Back find the face they left. The shell opens a saved list in the table (targetsMode.ts): the list itself, not the overview.
+  const [face, setView] = usePlace<TargetsMode>("companies.face", "list");
+  const asked = useSyncExternalStore(onTargetsMode, askedMode, () => null);
+  const view = asked ?? face;
+  useLayoutEffect(() => {
+    if (!asked) return;
+    setView(asked);
+    setTargetsMode(null);
+  }, [asked, setView]);
   // Your market's "Show all N" (marketPick.ts): Companies on exactly that set, kept in the address.
   const [pick, setPick] = useState<MarketPick | null>(peekMarketPick);
   useEffect(() => {

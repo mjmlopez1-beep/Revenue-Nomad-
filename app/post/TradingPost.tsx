@@ -3398,6 +3398,16 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   const navOn2Raw = nav2.find((it) => it.current) ?? null;
   // The new design calls each page by its sidebar name everywhere (the breadcrumb and the title while a page loads): Companies (owner, 2026-12-15; was Target Companies).
   const navOn2 = navOn2Raw && ui3 && UI3_LABEL[navOn2Raw.key] ? { ...navOn2Raw, label: UI3_LABEL[navOn2Raw.key] } : navOn2Raw;
+  /**
+   * Companies, People and Seats each open on the member's own start: the filters and sort picked on one of them never
+   * narrow the next unseen (a tester's report, Dec 29, 2026). A saved list, an answer or an address brings its own.
+   */
+  const freshList = (k: RecordType) => {
+    setRecordType(k);
+    setFilters(defaultsFor(me).f);
+    setSort(null);
+    if (k === "companies") setTargetsMode("list");
+  };
   const navTo2 = useStable((it: NavItem2) => {
     const k = it.key;
     if (k !== "today" && !okToLeave()) return;
@@ -3414,7 +3424,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     if (k === "find") {
       setDrawer(null);
       setSearchTab(null);
-      setRecordType("companies");
+      freshList("companies");
       setTabPicked(listTab);
       return setPage("table");
     }
@@ -3422,7 +3432,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     if (k === "companies" || k === "engagements" || k === "people") {
       setQuery("");
       setSearchTab(null);
-      setRecordType(k);
+      freshList(k);
       setTabPicked(listTab);
       setPage("table");
       return;
@@ -3653,7 +3663,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     openProfile: () => setIcpOpen(true),
     table: {
       recordType,
-      setRecordType,
+      // From one list to another inside a page (People's "Companies", Settings' lists): the same rule as the sidebar.
+      setRecordType: (k) => (k === recordType ? undefined : freshList(k)),
       tab,
       setTab,
       sort,
