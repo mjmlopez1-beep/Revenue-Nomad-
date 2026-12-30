@@ -910,6 +910,8 @@ try {
     const shut = ((await (await drawn).json()).w2.companies as { id: string; name: string | null }[]).filter((c) => !c.name);
     const asPro = await fetch(`${srv.url}/api/paths?w2=co&id=${shut[0]?.id}`, { headers: { cookie: `rn_table=${X.TOK("jo")}` } }).then((x) => x.json());
     const secret: string = asPro.w2?.co?.name ?? "";
+    // Its picture comes a moment after the map.
+    await l.p.locator(".w2-map button.co", { hasText: "Locked" }).locator("i svg").waitFor();
     const lock = await l.p.locator(".w2-map button.co", { hasText: "Locked" }).evaluate((e) => ((o, i) => Math.max(Math.abs(o.left + o.right - i.left - i.right), Math.abs(o.top + o.bottom - i.top - i.bottom)) / 2)(e.querySelector("i")!.getBoundingClientRect(), e.querySelector("i svg")!.getBoundingClientRect()));
     check("...its lock is in the middle of its box", lock <= 1.5, lock);
     check("...one company there is locked for them, and has a name", shut.length === 1 && secret.length > 3, [shut, secret]);
