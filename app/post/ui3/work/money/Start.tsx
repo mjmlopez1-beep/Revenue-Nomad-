@@ -7,7 +7,7 @@
  * A client is taken as typed: a name or a website in any form, whether or not the company is on Merlin.
  */
 import { useEffect, useState } from "react";
-import type { ClientView, MoneyOp, Suggestion, TermInput } from "@/lib/moneyTypes";
+import type { ClientView, MoneyOp, Suggestion, TermField, TermInput } from "@/lib/moneyTypes";
 import { ASK, BUILD } from "@/lib/moneyWords";
 import type { CompanyValue } from "../../../../ui/CompanyField";
 import { useToast } from "../../../../ui/shared";
@@ -226,7 +226,7 @@ export function Pay({ ids, n }: { ids: string[]; n: number }) {
 const fromClient = (c: ClientView | undefined): Suggestion | null => (c ? { id: c.id, client: true, from: "list", face: c.face, line: null, term: null, shared: false } : null);
 
 /** One agreement on file, changed; or another one added. */
-export function Terms({ id, term }: { id: string; term: string | null }) {
+export function Terms({ id, term, at }: { id: string; term: string | null; at?: TermField }) {
   const { page, back, backTo, act } = useMo();
   const x = page.clients.find((c) => c.id === id) ?? page.past.find((c) => c.id === id);
   const was = term ? x?.terms.find((t) => t.id === term) : null;
@@ -246,6 +246,8 @@ export function Terms({ id, term }: { id: string; term: string | null }) {
       title={was ? `What do you earn from ${x.face.name}?` : "What's the new contract?"}
       start={was ? was.value : null}
       edit={!!was}
+      at={at}
+      cursor
       started={!was}
       today={page.today}
       back={back}

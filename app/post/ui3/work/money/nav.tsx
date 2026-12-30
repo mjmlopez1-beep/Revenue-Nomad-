@@ -5,7 +5,7 @@
  * the next screen and back. MoneyTab.tsx keeps it; the screens read it with useMo().
  */
 import { createContext, useContext } from "react";
-import type { MoneyAnswer, MoneyOp, MoneyPage, MoveView } from "@/lib/moneyTypes";
+import type { MoneyAnswer, MoneyOp, MoneyPage, MoveView, TermField } from "@/lib/moneyTypes";
 
 export type Route =
   /** Money itself, or the three ways in while nothing is on file. */
@@ -20,8 +20,8 @@ export type Route =
   | { k: "year"; by?: "month" | "client"; month?: string }
   /** One client, on the list or gone. `changed`: with "Something changed" open. */
   | { k: "client"; id: string; changed?: boolean }
-  /** One agreement, changed (`term`) or added (null). */
-  | { k: "terms"; id: string; term: string | null }
+  /** One agreement, changed (`term`) or added (null). `at`: the line tapped, where the form opens. */
+  | { k: "terms"; id: string; term: string | null; at?: TermField }
   | { k: "renewal"; id: string; months?: number; retainer?: boolean }
   | { k: "goal" }
   /** RN_BI: what they need a month, and how long winning a client takes. */

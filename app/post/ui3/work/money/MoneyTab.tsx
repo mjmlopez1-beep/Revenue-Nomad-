@@ -352,7 +352,7 @@ function Screen({ r }: { r: Route }) {
     case "client":
       return <ClientPage id={r.id} changed={r.changed} />;
     case "terms":
-      return <Terms id={r.id} term={r.term} />;
+      return <Terms id={r.id} term={r.term} at={r.at} />;
     case "renewal":
       return <Renewal id={r.id} months={r.months} retainer={r.retainer} />;
     case "goal":

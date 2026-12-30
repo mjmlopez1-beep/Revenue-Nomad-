@@ -564,7 +564,7 @@ function ClientSide({ x, close }: { x: ClientView; /** None where it is the page
               <dt>{r.label}</dt>
               <dd>
                 <b>{r.value}</b>
-                <button type="button" className="bi-lk" aria-label={`Change ${r.label.toLowerCase()}, ${x.face.name}`} onClick={() => go({ k: "terms", id: x.id, term: t.id })}>
+                <button type="button" className="bi-lk" aria-label={`Change ${r.label.toLowerCase()}, ${x.face.name}`} onClick={() => go({ k: "terms", id: x.id, term: t.id, at: r.field })}>
                   Change
                 </button>
               </dd>
