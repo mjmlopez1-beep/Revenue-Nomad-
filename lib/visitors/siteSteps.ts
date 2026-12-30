@@ -192,6 +192,9 @@ First check if you can change my website from here. If you can, show me the chan
 
 If you can't change it, tell me in one sentence and give me the steps by hand.`;
 
+/** They don't know what it is built with: the same request, and that question first. */
+export const askWhat = (p: { website: string; line: string; notice: string }): string => `Please open ${p.website} and tell me in one sentence what it is built with.\n\n${askRequest(p)}`;
+
 /** What the member pastes in the chat of the builder that made their website: one text for all of them. */
 export const chatRequest = (line: string): string => `Add this line once, inside the head of every page, exactly as it is. Put it in the one file every page shares, such as index.html or the root layout. If it is there already, add nothing. Change nothing else. Show me the change first, and wait for my yes.
 

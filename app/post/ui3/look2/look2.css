@@ -185,3 +185,5 @@
 @media (min-width: 1100px) and (max-width: 1279px) {
   .u3p .l2-set .l2-ways { grid-template-columns: minmax(0, 1fr); }
 }
+.u3p .l2-under { margin: 16px auto 0; }
+.u3p .l2-livetop { margin: 16px 0 22px; }

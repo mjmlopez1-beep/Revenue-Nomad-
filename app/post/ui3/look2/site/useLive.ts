@@ -13,25 +13,29 @@ export async function readLive(id: string): Promise<LiveView | null> {
     return null;
   }
 }
-export function useLive(id: string, everyMs: number): { v: LiveView | null; failed: boolean; again: () => void } {
+export function useLive(id: string | null, everyMs: number): { v: LiveView | null; failed: boolean; again: () => void } {
   const [v, setV] = useState<LiveView | null>(null);
   const [failed, setFailed] = useState(false);
   const busy = useRef(false);
+  const now = useRef(id);
+  if (now.current !== id) (now.current = id), v && setV(null);
   const read = useCallback(async () => {
-    if (busy.current) return;
+    if (!id || busy.current) return;
     busy.current = true;
     const r = await readLive(id);
     busy.current = false;
+    if (now.current !== id) return;
     setFailed(!r);
     if (r) setV(r);
   }, [id]);
   useEffect(() => {
+    if (!id) return;
     void read();
     const seen = () => document.visibilityState === "visible" && void read();
     const t = window.setInterval(seen, everyMs);
     // Back from the tab their website opened in: now, not at the next turn.
     document.addEventListener("visibilitychange", seen);
     return () => (window.clearInterval(t), document.removeEventListener("visibilitychange", seen));
-  }, [read, everyMs]);
+  }, [id, read, everyMs]);
   return { v, failed, again: () => void read() };
 }

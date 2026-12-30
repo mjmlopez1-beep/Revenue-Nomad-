@@ -41,6 +41,7 @@ import { useNextStep } from "../NextStep";
 import { Av, Wait } from "../parts";
 import { useDialog } from "../work/parts";
 import { SetUp2 } from "./SetUp2";
+import { Alerts, LivePage, LiveTop, Told, liveSites, useSite } from "./site/LivePage";
 import { ADD_ALL, CHART_FROM, EXTRA_WORDS, ORDERS, ORDER_WORDS, PLACES, PLACE_WORDS, START, TIMES, addable, byOther, chartOf, dayCount, daysOf, dotWords, extrasFor, headWords, lastWords, lookCode, lookFrom, noneWords, openedWords, otherWords, ownSeen, readOf, rowsOf, showWords, shownRows, sinceWords, mainRead, timeWords, visitWords, type Extra, type Facts, type Place, type Row, type Show, type Shown } from "./model";
 import { titleInLine } from "@/lib/roleWork";
 import "../looking.css";
@@ -121,6 +122,7 @@ export function Look2({ head, open }: { head: ReactNode; /** The address, or a S
   const alone = phone && !!picked;
   useLayoutEffect(() => void (alone || !listAt.current || (window.scrollTo(0, listAt.current), (listAt.current = 0))), [alone]);
   const go = (to: typeof at) => (setAt(to), toTop());
+  const live = useSite(at === "list" ? view : null);
 
   if (!view)
     return (
@@ -147,11 +149,28 @@ export function Look2({ head, open }: { head: ReactNode; /** The address, or a S
     </button>
   ) : null;
   if (at === "others" && view.others.length) return <Others view={view} step={step} set={setView} still={still} back={() => setAt("list")} />;
+  if (at !== "setup" && !rows.length && live.site)
+    return (
+      <PageShell template="list">
+        <div className="u3-wrap" data-looking="live" onClickCapture={still}>
+          {head}
+          <LivePage view={view} set={setView} live={live} find={() => c.openPage("find")} />
+          <div className="lk-set l2-under">
+            {view.fn ? null : <AskFunction />}
+            {others}
+            <Hidden rows={view.hidden} set={setView} />
+            <button type="button" className="lk-text" onClick={() => go("setup")}>
+              Where Merlin looks
+            </button>
+          </div>
+        </div>
+      </PageShell>
+    );
   if (at === "setup" || !rows.length)
     return (
       <PageShell template="list">
         <div className="u3-wrap" data-looking="setup" onClickCapture={still}>
-          {rows.length ? <Back onClick={() => setAt("list")} /> : head}
+          {rows.length || (view.look2?.site && liveSites(view).length) ? <Back onClick={() => setAt("list")} /> : head}
           <SetUp2 view={view} set={setView} none={!rows.length} />
           {rows.length ? null : (
             <div className="lk-set">
@@ -209,6 +228,12 @@ export function Look2({ head, open }: { head: ReactNode; /** The address, or a S
           </h1>
           {since ? <p className="lk-line" data-look-since>{since}</p> : null}
           {full || (free && unnamed) ? <Names plan={view.plan!} today={view.today} full={full} unnamed={unnamed} /> : null}
+          {live.site ? (
+            <div className="sl-page l2-livetop">
+              <Told site={live.site} set={setView} />
+              <LiveTop sites={live.sites} id={live.site.id} pick={live.setPick} v={live.v} failed={live.failed} again={live.again} />
+            </div>
+          ) : null}
           <div className="l2-bar" role="group" aria-label="Choose what to show">
             <span className="l2-wide">
               <Pick label="Time" cls="time" value={show.time} items={TIMES.map((t) => [t, timeWords(t)] as const)} pick={(time) => setShow({ ...show, time })} />
@@ -243,7 +268,7 @@ export function Look2({ head, open }: { head: ReactNode; /** The address, or a S
               ))}
             </ul>
           ) : null}
-          {chart ? <Chart rows={shown} show={show} today={view.today} /> : null}
+          {live.site ? null : chart ? <Chart rows={shown} show={show} today={view.today} /> : null}
         </div>
         {!shown.length ? (
           <div className="lk-none l2-none">
@@ -285,6 +310,7 @@ export function Look2({ head, open }: { head: ReactNode; /** The address, or a S
             ) : null}
             {others}
             <Hidden rows={view.hidden} set={setView} />
+            {live.site && view.look2!.site!.slack.state !== "on" ? <Alerts view={view} set={setView} /> : null}
             <button type="button" className={`lk-text${shown.length ? "" : " l2-left"}`} onClick={() => go("setup")}>
               Where Merlin looks
             </button>
