@@ -216,14 +216,16 @@ export async function fetchView(etag?: string | null): Promise<ViewResult> {
 }
 
 /**
- * A read of a page's first data. A server that is busy or has just started answers 503 with Retry-After, and one asked too often 429: the page keeps
+ * A read of a page's first data. A server that is busy or has just started answers 503 with Retry-After: the page keeps
  * its loading screen and asks again, for up to a minute, instead of drawing an empty page. Any other answer comes back.
+ * `limited`: "too many requests" (a 429 with Retry-After) is waited out too. For one part of a page only: when the app itself
+ * can't open, Merlin says it is busy at once (app/Root.tsx).
  */
-export async function calmFetch(url: string, init: RequestInit = {}, forMs = 60_000): Promise<Response> {
+export async function calmFetch(url: string, init: RequestInit = {}, forMs = 60_000, limited = false): Promise<Response> {
   const until = Date.now() + forMs;
   for (;;) {
     const r = await fetch(url, init);
-    const wait = busyFor(r);
+    const wait = r.status === 429 && !limited ? null : busyFor(r);
     if (wait === null || wait > 30 || Date.now() + wait * 1000 > until || init.signal?.aborted) return r;
     // Spread out, so everyone told to come back does not come back at once.
     await new Promise((go) => setTimeout(go, wait * 1000 * (0.75 + Math.random() / 2)));

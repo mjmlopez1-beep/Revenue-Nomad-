@@ -62,7 +62,7 @@ export async function loadDay(): Promise<boolean> {
   const me = ++seq;
   going++;
   try {
-    const r = await calmFetch(`/api/table?home=1&tz=${encodeURIComponent(memberTimeZone())}${sinceAt ? `&since=${encodeURIComponent(sinceAt)}` : ""}`, { cache: "no-store" });
+    const r = await calmFetch(`/api/table?home=1&tz=${encodeURIComponent(memberTimeZone())}${sinceAt ? `&since=${encodeURIComponent(sinceAt)}` : ""}`, { cache: "no-store" }, undefined, true);
     if (!r.ok) throw new Error(String(r.status));
     const d = (await r.json()) as HomeDay;
     if (!Array.isArray(d.picks)) throw new Error("not a day");
