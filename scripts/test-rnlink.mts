@@ -354,7 +354,11 @@ const g2 = (await route("mem_op", "GET")).j.rnlink!;
 const keys = g2.review!.seats.map((s) => s.key);
 const dupeKey = g2.review!.seats.find((s) => s.dupe)!.key;
 const coBefore = (await t.loadState()).companies.length;
-const add = await route("mem_op", "POST", { op: "add", seats: keys, facts: ["fn", "industries", "rate", "availability", "headline", "badge"] });
+// Only the seats that were on the screen: a row that reads otherwise now is left for them to see.
+const M2 = await import("../lib/rnlink/model");
+const other = await route("mem_op", "POST", { op: "add", seats: keys, facts: [], seen: g2.review!.seats.map((s) => M2.seatSeen({ ...s, company: "Another Made Up" })) });
+check("add: a seat that wasn't on the screen as it reads now is not added", other.status === 200 && (await engsOf("mem_op")) === engBefore && (await t.loadState()).companies.length === coBefore, other.j.message);
+const add = await route("mem_op", "POST", { op: "add", seats: keys, facts: ["fn", "industries", "rate", "availability", "headline", "badge"], seen: g2.review!.seats.map(M2.seatSeen) });
 const s1 = await t.loadState();
 const mine = s1.engagements.filter((e) => e.by === "mem_op");
 check("add: the two new seats, never the one they had (its key sent too)", mine.length === engBefore + 2 && keys.includes(dupeKey), { mine, add: add.j.message });

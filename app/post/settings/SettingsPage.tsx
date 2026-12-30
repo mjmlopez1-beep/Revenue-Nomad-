@@ -73,6 +73,7 @@ import { Avatar } from "../../ui/Avatar";
 import { withCommas } from "@/lib/withCommas";
 import { SIGHT_SETTING } from "@/lib/paths/types";
 import { Shelf } from "../keepsakes/Shelf";
+import { AskShowName, DIR_SHOWS_NAME } from "../PartnersSwitch";
 import { RnLinkCard } from "../rnlink/RnLink";
 
 type Flash = { t: string; err?: boolean } | null;
@@ -1256,6 +1257,16 @@ function PrivSec({ say }: { say: (t: string, err?: boolean) => void }) {
     say(r.message || (r.ok ? "Saved." : "That didn't go through. Try again."), !r.ok);
   };
   const dir = me.fractionals === true && !me.nameHidden;
+  // The directory shows a member by name. With the name hidden, the switch asks first.
+  const [askName, setAskName] = useState(false);
+  const showName = async () => {
+    setBusy("dir");
+    let r = await c.act({ type: "settings", nameHidden: false, tapped: true }, { quiet: true, silentError: true });
+    if (r.ok) setAskName(false);
+    if (r.ok && me.fractionals !== true) r = await c.act({ type: "settings", fractionals: true }, { quiet: true, silentError: true });
+    setBusy(null);
+    say(r.message || (r.ok ? "Saved." : "That didn't go through. Try again."), !r.ok);
+  };
   // Coming soon (lib/soon.ts): no row that leads to a page that isn't live, and the client is sent a contract, not a proposal.
   const evidenceSoon = !!me.soon?.keys.includes("evidence");
   const sent = me.soon?.keys.includes("proposals") ? "contract" : "proposal";
@@ -1277,11 +1288,12 @@ function PrivSec({ say }: { say: (t: string, err?: boolean) => void }) {
         <SwitchRow
           t="Show me in the Fractionals directory"
           d="Members see your full name, title, seats and the clients you serve, free. Never your email."
-          note={me.nameHidden ? "Off while your name is hidden on your seats." : me.fractionals == null ? `Not chosen yet. ${NOT_CHOSEN_SEE}` : undefined}
+          note={me.nameHidden ? DIR_SHOWS_NAME : me.fractionals == null ? `Not chosen yet. ${NOT_CHOSEN_SEE}` : undefined}
           on={dir}
           busy={busy === "dir"}
-          onFlip={() => void flip("dir", { type: "settings", fractionals: !dir })}
+          onFlip={() => (me.nameHidden ? setAskName(true) : void flip("dir", { type: "settings", fractionals: !dir }))}
         />
+        {askName && me.nameHidden ? <AskShowName busy={busy === "dir"} onShow={() => void showName()} onKeep={() => setAskName(false)} /> : null}
         <SwitchRow
           t="Hide my name on my seats"
           d={`Your seats read "${NAME_HIDDEN}" to everyone else, your agent included. The seats and roles still count.`}

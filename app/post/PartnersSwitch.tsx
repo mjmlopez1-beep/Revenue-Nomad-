@@ -39,15 +39,46 @@ export function RadarSwitch() {
   );
 }
 
+/**
+ * Beside a directory switch, for a member whose name is hidden: the directory shows a member by name, so it asks first. "Show my
+ * name" shows it on their seats too, then puts them in the directory. The Fractionals page asks the same (FractionalsPage.tsx).
+ */
+export function AskShowName({ busy, onShow, onKeep }: { busy: boolean; onShow: () => void; onKeep: () => void }) {
+  return (
+    <div className="pt-ask" role="group" aria-label="Show your name?">
+      <strong>Show your name?</strong>
+      <button type="button" autoFocus className="btn btn-sm btn-pine" disabled={busy} aria-busy={busy} onClick={onShow}>
+        Show my name
+      </button>
+      <button type="button" className="btn btn-sm" disabled={busy} onClick={onKeep}>
+        Keep it hidden
+      </button>
+    </div>
+  );
+}
+/** What the directory switch says beside it while the name is hidden. */
+export const DIR_SHOWS_NAME = "This also shows your name on your seats.";
+
 export function PartnersSwitch() {
   // Only inside the app (the sheet could be shown elsewhere): it needs the member.
   const ui = useContext(UiCtx);
   const [busy, setBusy] = useState(false);
+  const [ask, setAsk] = useState(false);
   if (!ui) return null;
-  const on = ui.me.fractionals === true;
+  const on = ui.me.fractionals === true && !ui.me.nameHidden;
   const flip = async () => {
+    if (ui.me.nameHidden) return setAsk(true);
     setBusy(true);
     await ui.act({ type: "settings", fractionals: !on });
+    setBusy(false);
+  };
+  const showName = async () => {
+    setBusy(true);
+    const more = ui.me.fractionals !== true;
+    if ((await ui.act({ type: "settings", nameHidden: false, tapped: true }, { quiet: more })).ok) {
+      setAsk(false);
+      if (more) await ui.act({ type: "settings", fractionals: true });
+    }
     setBusy(false);
   };
   return (
@@ -59,8 +90,9 @@ export function PartnersSwitch() {
         </span>
         <span className="tp-ftoggle-l">Show me in the Fractionals directory</span>
       </button>
+      {ask && ui.me.nameHidden ? <AskShowName busy={busy} onShow={() => void showName()} onKeep={() => setAsk(false)} /> : null}
       <p className="hunt-lead">
-        {ui.me.fractionals === false
+        {ui.me.nameHidden ? DIR_SHOWS_NAME : ui.me.fractionals === false
           ? "You're out of the directory. Members you already talk to can still write to you."
           : ui.me.fractionals === true
             ? "Members see your name, your seats and the clients you serve, free, and can message you. Never your email."

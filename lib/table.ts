@@ -14894,7 +14894,9 @@ export async function perform(
           return {
             message:
               // Shown in the Fractionals directory, their name is free on their seats (personShown); otherwise behind the usual lock.
-              (s.profiles[me.id]?.fractionals === true
+              (s.profiles[me.id]?.nameHidden
+                ? "It's yours. Your name is hidden on it. Fill in what you know on Your seats."
+                : s.profiles[me.id]?.fractionals === true
                 ? `It's yours.${theirs ? " Your name matches the one on file, so it's verified now." : ""} You're in the Fractionals directory, so other members see your name on it, free. Fill in what you know on Your seats.`
                 : theirs
                   ? "It's yours. Your name matches the one on file, so it's verified now. Other members who can see the company see it. Fill in what you know on Your seats."
@@ -15346,7 +15348,9 @@ export async function perform(
             return {
               message: a.nameHidden
                 ? `Your name is hidden on your seats. Everyone else sees "${NAME_HIDDEN}", and your seats and roles still count.`
-                : "Your name shows on your seats again.",
+                : p.fractionals === true
+                  ? "Your name shows on your seats and in the Fractionals directory."
+                  : "Your name shows on your seats again.",
             };
           }
           // Keepsakes (lib/keepsakes, RN_KEEPSAKES): the first-earn overlay was tapped away. Seen on every device from now
@@ -15445,8 +15449,11 @@ export async function perform(
             s.profiles[me.id] = p;
             if (!show) dropAsks(s, me.id, pubId);
             return {
+              // The directory shows a member by name, so a hidden name keeps them out of it.
               message: show
-                ? "You're in the Fractionals directory. Members see your name, your seats and the clients you serve, free. Never your email."
+                ? p.nameHidden
+                  ? "You stay out of the Fractionals directory while your name is hidden."
+                  : "You're in the Fractionals directory. Members see your name, your seats and the clients you serve, free. Never your email."
                 : "You're out of the Fractionals directory. Members you already talk to can still write to you.",
             };
           }

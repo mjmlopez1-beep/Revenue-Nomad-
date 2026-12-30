@@ -109,7 +109,7 @@ export function sinceWords(iso: string, now = new Date()): string {
 
 /**
  * The one button on a locked Crystal Ball company, by plan (Me.crystal) and balance:
- *   "crystal"  Trial and Pro "Open", Free "Open free · your first move": the free open of today's first move;
+ *   "crystal"  Trial and Pro "Open", Free "Open it free": the free open of today's first move;
  *   "unlock"   Free at any other company, or once the first move is open: the company's ordinary unlock, "Unlock · 3 credits" (the free
  *              company of the day first, where one is left), with "Pro opens all of these free" beside it;
  *   "wall"     the same, short of credits: the same words, and a click shows the zero-credit wall;
@@ -145,6 +145,11 @@ export function crystalHere(me: Pick<Me, "crystal"> & Partial<Pick<Me, "freeMove
   if (mode === "one" && id && me.freeMove && id !== me.freeMove) return "used";
   return mode;
 }
+/**
+ * Before the page knows today's free move (Me.freeMove comes with the next read), a Crystal Ball row on Free opens free only where it
+ * is Today's move 1: the server opens no other.
+ */
+export const firstMoveHere = (me: Pick<Me, "crystal"> & Partial<Pick<Me, "freeMove">>, move?: number | null) => me.crystal !== "one" || !!me.freeMove || move === 1;
 /** A click anywhere on a locked Crystal Ball company opens it free first where the plan does (Trial, Pro, Free's first move); else it only opens the record, whose unlock states its cost. */
 export const rowOpensFree = (me: Pick<Me, "crystal"> & Partial<Pick<Me, "proOpens" | "freeMove">>, id?: string) => {
   const mode = crystalHere(me, id);
@@ -213,8 +218,8 @@ export function trialPillWords(plan: (Pick<PlanView, "name" | "trialDaysLeft"> &
 }
 
 /** "Show you in the Fractionals directory?" waits on Home until the member has opened something, or comes back for a second visit. */
-export const showMeDue = (me: Pick<Me, "fractionals" | "unlocked" | "companiesUnlocked" | "holdersUnlocked">, sinceAt: string | null) =>
-  me.fractionals == null && (me.unlocked > 0 || (me.companiesUnlocked ?? 0) > 0 || (me.holdersUnlocked ?? 0) > 0 || !!sinceAt);
+export const showMeDue = (me: Pick<Me, "fractionals" | "nameHidden" | "unlocked" | "companiesUnlocked" | "holdersUnlocked">, sinceAt: string | null) =>
+  me.fractionals == null && !me.nameHidden && (me.unlocked > 0 || (me.companiesUnlocked ?? 0) > 0 || (me.holdersUnlocked ?? 0) > 0 || !!sinceAt);
 
 /** Crystal Ball's Today / 7 days / 30 days: shown only when they list different numbers of companies (three equal counts say nothing). */
 export const rangesWorthShowing = (ranges: { companies: number }[] | undefined) => !!ranges && ranges.length > 1 && ranges.some((r) => r.companies !== ranges[0].companies);

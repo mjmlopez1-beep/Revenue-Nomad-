@@ -17,7 +17,7 @@ import { publicOrigin } from "@/lib/mcp/http";
 import { limited } from "@/lib/rateLimit";
 import { memberForToken } from "@/lib/table";
 import { rnDismiss, rnImport, rnLinkFor, rnLinkOn } from "@/lib/rnlink";
-import { doneLine } from "@/lib/rnlink/model";
+import { RN_WORDS, doneLine } from "@/lib/rnlink/model";
 import { bodyOf } from "@/lib/ownKeys";
 import { look2On } from "@/lib/visitors/env";
 
@@ -55,6 +55,7 @@ export const POST = guarded(async (req: NextRequest) => {
     op?: unknown;
     seats?: unknown;
     facts?: unknown;
+    seen?: unknown;
   } | null;
   const op = body?.op;
   const find = op === "find" && look2On();
@@ -74,13 +75,18 @@ export const POST = guarded(async (req: NextRequest) => {
         facts: Array.isArray(body?.facts)
           ? (body.facts.slice(0, 10).map(String) as never)
           : [],
+        ...(Array.isArray(body?.seen)
+          ? { seen: body.seen.slice(0, 200).map(String) }
+          : {}),
       },
       origin ?? req.nextUrl.origin,
     );
     if (!r) return fail(SIGNED_OUT, 401);
     message = r.ok
       ? doneLine(r.added, r.facts)
-      : "That didn't go through. Try again.";
+      : r.changed
+        ? RN_WORDS.changed
+        : "That didn't go through. Try again.";
     if (r.notes.length)
       message += ` Not added: ${r.notes.slice(0, 3).join(" ")}`;
   }

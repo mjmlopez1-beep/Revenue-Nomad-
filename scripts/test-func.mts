@@ -474,8 +474,7 @@ async function pages() {
     } else console.log("NOTE the made-up member has no new notification: the bell's count is checked by rule only");
     await p.close();
   }
-  // Crystal Ball as a member on Free sees it: the first move's button has the longest words of all, "Open free · your first
-  // move" (lib/radar/types.ts CRYSTAL_OPEN_ONE).
+  // Crystal Ball as a member on Free sees it: the first move's button says it opens free: "Open it free" (lib/radar/types.ts CRYSTAL_OPEN_ONE).
   console.log("\nThe pages: Crystal Ball on Free, no button's words cut");
   {
     const cf = await browser.newContext({ viewport: { width: 390, height: 844 } });

@@ -879,6 +879,8 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
           <p className="m-small as-fine">Nothing is saved until you say it looks right.</p>
           {rnOpen && rnHere ? (
             <RnSheet
+              hide={hideBox}
+              beforeClaim={saveHide}
               wire={rnw}
               onClose={() => setRnOpen(false)}
               onDone={(next, message) => {

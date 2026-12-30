@@ -1,12 +1,13 @@
 "use client";
 
 /** The Revenue Nomad link's review (RnLink.tsx), in the app's sheet. Loaded when it opens. */
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Sheet } from "../ui";
 import { companyInitials } from "@/lib/initials";
 import {
   RN_WORDS,
   monthsWords,
+  seatSeen,
   skippedLine,
   type RnLinkWire,
   type RowKey,
@@ -17,10 +18,16 @@ type Wire = RnLinkWire;
 /** The review: a box on each row, on by default unless ambiguous. Add to Merlin sends only the keys of the rows left on. */
 export default function RnReview({
   wire,
+  hide,
+  beforeClaim,
   onClose,
   onDone,
 }: {
   wire: Wire;
+  /** Set-up's "Hide my name on my seats", above the button. */
+  hide?: ReactNode;
+  /** Saved before a seat is added. False: it did not save, and nothing is added. */
+  beforeClaim?: () => Promise<boolean>;
   onClose: () => void;
   onDone: (w: Wire, message: string) => void | Promise<void>;
 }) {
@@ -33,14 +40,20 @@ export default function RnReview({
   );
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const seatsOn = r.seats.some((s) => !s.dupe && seats[s.key]);
   const skipped = skippedLine(r.skipped);
   const add = async () => {
     setBusy(true);
     setErr(null);
+    if (seatsOn && beforeClaim && !(await beforeClaim())) {
+      setBusy(false);
+      return setErr("That didn't save. Try again.");
+    }
     const j = await call({
       op: "add",
       seats: Object.keys(seats).filter((k) => seats[k]),
       facts: Object.keys(facts).filter((k) => facts[k]) as RowKey[],
+      seen: r.seats.map(seatSeen),
     });
     setBusy(false);
     if (!j?.rnlink || j.error)
@@ -55,6 +68,7 @@ export default function RnReview({
       className="rnl-sheet"
       footer={
         <div className="ui3 u3 rnl-foot">
+          {seatsOn ? hide : null}
           {err ? (
             <p className="rnl-err" role="alert">
               {err}
