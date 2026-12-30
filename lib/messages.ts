@@ -28,7 +28,8 @@ import { MAIL, emailEnabled, escHtml, footerNote, mailAsk, mailFace, mailShell, 
 import { sideOf, unreadCount, unreadIn, type StoredConversation } from "./messageState";
 import { addSignIn } from "./signin";
 import { NOTIFICATIONS_PATH, emailLinker } from "./emailIn";
-import type { Action, ActionResult, ConversationRec, MessageRec } from "./tableTypes";
+import type { Action, ActionResult, ConversationRec, FoundMessage, MessageRec } from "./tableTypes";
+import { FIND_FROM, around, isReaction, moreFor, reactTo, repliesIn, rootOf, type TalkMore } from "./talk2";
 import { emptyPipeline, openEntry } from "./pipeline";
 import { podAskTitle, podsOn } from "./pods/core";
 import { namesOut } from "./policy/agree";
@@ -112,6 +113,7 @@ function recFor(seed: Seed, s: State, me: Member, c: StoredConversation): Conver
   const iBlocked = (s.blocks?.[me.id] ?? []).includes(otherId);
   const msg2 = msg2For(me);
   const shared = (co: string) => sharedCo(seed, s, me, co);
+  const replies = msg2 ? repliesIn(c.messages) : null;
   const messages: MessageRec[] = c.messages.map((m) => ({
     id: m.id,
     mine: m.by === me.id,
@@ -123,6 +125,7 @@ function recFor(seed: Seed, s: State, me: Member, c: StoredConversation): Conver
     ...(m.cid && m.by === me.id ? { cid: m.cid } : {}),
     ...(reportedByMe.has(m.id) ? { reported: true } : {}),
     ...(m.removed ? { removed: true } : {}),
+    ...(replies ? moreFor(m.removed ? { ...m, rx: undefined, men: undefined } : m, replies, { me: me.id, pub: T.pubId, first: () => T.firstName(name) }) : {}),
   }));
   const canSend = !!other && !c.blockedBy && !iBlocked && (c.status === "open" || c.closedBy === me.id);
   return {
@@ -204,6 +207,103 @@ export async function readThread(token: string | null, id: string, n: number, be
   }
   const c = (s.conversations ?? []).find((x) => x.id === id && (x.a === me.id || x.b === me.id) && shown(x));
   return c ? { conversation: partOf(recFor(seed, s, me, c), n, before), unread } : "gone";
+}
+
+/** GET /api/table?thread=ID&re=MESSAGE: one message and everything that answers it (RN_MSG2). */
+export async function readReplies(token: string | null, id: string, re: string): Promise<{ messages: MessageRec[] } | "gone" | null> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const me = memberByToken(seed, token, s);
+  if (!me) return null;
+  if (!msg2For(me)) return "gone";
+  const mine = (m: { id: string; re?: string }) => m.id === re || m.re === re;
+  const shown = T.conversationShown(seed, s, me.id);
+  const c = id.startsWith("pod_") ? undefined : (s.conversations ?? []).find((x) => x.id === id && (x.a === me.id || x.b === me.id) && shown(x));
+  const messages = c ? recFor(seed, s, me, c).messages.filter(mine) : id.startsWith("pod_") && podsOn() ? (await import("./pods")).podThreads(seed, s, me, { pod: id.slice(4), n: 1, pick: mine })[0]?.messages ?? [] : [];
+  return messages.some((m) => m.id === re) ? { messages } : "gone";
+}
+
+/** Messages Find shows at most. */
+const FOUND = 20;
+/** What was said with these words in it, newest first: only conversations and pods the member is in, as they read them, and never kept or told to anyone. */
+async function findSaid(token: string | null, raw: unknown): Promise<FoundMessage[]> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const me = memberByToken(seed, token, s);
+  if (!me) throw new ActionError(SIGNED_OUT);
+  const q = String(raw ?? "").replace(/\s+/g, " ").trim().slice(0, 100);
+  if (!msg2For(me) || [...q].length < FIND_FROM) return [];
+  const out: FoundMessage[] = [];
+  const shown = T.conversationShown(seed, s, me.id);
+  for (const c of s.conversations ?? []) {
+    if ((c.a !== me.id && c.b !== me.id) || !shown(c)) continue;
+    const rec = recFor(seed, s, me, c);
+    let n = 0;
+    for (let i = rec.messages.length - 1; i >= 0 && n < FOUND; i--) {
+      const m = rec.messages[i]!;
+      const text = m.removed ? null : around(m.text, q);
+      if (!text) continue;
+      n++;
+      out.push({ conv: c.id, id: m.id, ...(m.re ? { re: m.re } : {}), who: m.mine ? "You" : rec.with.name, ...(m.mine ? {} : { mate: rec.with.id, pic: rec.with.pic }), at: m.at, text });
+    }
+  }
+  if (podsOn()) {
+    const P = await import("./pods");
+    const n = new Map<string, number>();
+    for (const x of P.podSaid(seed, s, me)) {
+      if ((n.get(x.pod) ?? 0) >= FOUND) continue;
+      const text = around(x.text, q);
+      if (!text) continue;
+      n.set(x.pod, (n.get(x.pod) ?? 0) + 1);
+      const mine = x.m.by === me.id;
+      out.push({ conv: `pod_${x.pod}`, id: x.m.id, ...(x.m.re ? { re: x.m.re } : {}), who: mine ? "You" : T.memberNameById(seed, s, x.m.by, me.id), ...(mine ? {} : { mate: T.pubId(x.m.by), pic: picFor(s.profiles[x.m.by]?.picture, x.m.by, true, T.pubId) }), pod: x.name, at: x.m.at, text });
+    }
+  }
+  const top = out.sort((a, b) => b.at.localeCompare(a.at)).slice(0, FOUND);
+  // An answer to a message that is gone stands on its own.
+  for (const f of top) {
+    if (!f.re) continue;
+    const all: { id: string }[] = f.conv.startsWith("pod_") ? (await import("./pods")).podTalkOf(s, me.id, f.conv.slice(4)) ?? [] : [];
+    if (f.conv.startsWith("pod_") && !all.some((m) => m.id === f.re)) delete f.re;
+  }
+  return top;
+}
+
+/** A reaction on or off (message.react). It is no message: nothing is unread for it, and nobody is told. */
+async function react(token: string | null, a: { conversationId?: unknown; messageId?: unknown; e?: unknown; on?: unknown }): Promise<ActionResult> {
+  const { podTalkOf } = await import("./pods");
+  const id = String(a.conversationId ?? "");
+  const NOT_THERE = "That message isn't there anymore.";
+  await T.mutate((s, seed) => {
+    const me = memberByToken(seed, token, s);
+    if (!me) throw new ActionError(SIGNED_OUT);
+    if (!msg2For(me) || !isReaction(a.e)) throw new ActionError("That didn't go through. Refresh the page and try again.");
+    let m: (TalkMore & { id: string }) | undefined;
+    if (id.startsWith("pod_")) {
+      const all = podsOn() ? podTalkOf(s, me.id, id.slice(4)) : null;
+      if (!all) throw new ActionError(GONE);
+      const x = all.find((y) => y.id === String(a.messageId ?? ""));
+      if (x && !x.pitch) m = x;
+    } else {
+      const c = (s.conversations ?? []).find((x) => x.id === id);
+      if (!c || !sideOf(c, me.id)) throw new ActionError(GONE);
+      const other = c.a === me.id ? c.b : c.a;
+      // As writing is: not in one that is over, nor to somebody blocked.
+      if (c.status !== "open" || c.blockedBy || (s.blocks?.[other] ?? []).includes(me.id) || (s.blocks?.[me.id] ?? []).includes(other) || !T.memberIndex(seed, s).byId.has(other)) throw new ActionError(NOT_TAKING);
+      const x = c.messages.find((y) => y.id === String(a.messageId ?? ""));
+      if (x && !x.removed) m = x;
+    }
+    if (!m) throw new ActionError(NOT_THERE);
+    reactTo(m, me.id, a.e, a.on === true);
+  });
+  const r = await readMessage(token, id, String(a.messageId ?? ""));
+  return { message: "", id, rx: r?.rx ?? [] };
+}
+async function readMessage(token: string | null, conv: string, id: string): Promise<MessageRec | undefined> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const me = memberByToken(seed, token, s);
+  if (!me) return undefined;
+  if (conv.startsWith("pod_")) return (await import("./pods")).podThreads(seed, s, me, { pod: conv.slice(4), n: 1, pick: (m) => m.id === id })[0]?.messages[0];
+  const c = (s.conversations ?? []).find((x) => x.id === conv);
+  return c && recFor(seed, s, me, c).messages.find((m) => m.id === id);
 }
 
 /** GET /api/table?unread=1: just the count, for the badge. */
@@ -335,11 +435,13 @@ export async function afterConnect(conversationId: string, origin?: string): Pro
 type Outcome = { message: string; convId?: string; /** The same note again (a retry): it landed before, so nothing is written, emailed or announced. */ again?: true; notify?: { to: string; subject: string; text: string; html: string } };
 
 export async function performMessage(token: string | null, a: MessageAction, origin?: string): Promise<ActionResult> {
+  if (a.type === "message.find") return { message: "", said: await findSaid(token, a.q) };
+  if (a.type === "message.react") return react(token, a);
   // A pod's group thread (lib/pods): written and read there.
   const podConv = "conversationId" in a && typeof a.conversationId === "string" && a.conversationId.startsWith("pod_") ? a.conversationId.slice(4) : null;
   if (podConv && podsOn() && (a.type === "message.send" || a.type === "message.read")) {
     const P = await import("./pods");
-    await P.podAct(token, a.type === "message.send" ? { op: "talk", pod: podConv, text: (a as { text?: unknown }).text, cid: noteId((a as { cid?: unknown }).cid), share: (a as { share?: unknown }).share } : { op: "read", pod: podConv });
+    await P.podAct(token, a.type === "message.send" ? { op: "talk", pod: podConv, text: (a as { text?: unknown }).text, cid: noteId((a as { cid?: unknown }).cid), share: (a as { share?: unknown }).share, re: (a as { re?: unknown }).re } : { op: "read", pod: podConv });
     const [seed, s] = await Promise.all([loadSeed(), loadState()]);
     const me = memberByToken(seed, token, s);
     const rec = me ? P.podThreads(seed, s, me, { pod: podConv, n: THREAD_PAGE_MAX })[0] : undefined;
@@ -381,6 +483,8 @@ export async function performMessage(token: string | null, a: MessageAction, ori
     const write = (c: StoredConversation, raw: unknown): Outcome => {
       const share = "share" in a && a.share && msg2For(me) ? shareable(seed, s, me, a.share) : undefined;
       const text = share ? SHARED_SAY : cleanText(raw);
+      const re = "re" in a && a.re && msg2For(me) ? rootOf(c.messages, a.re) : undefined;
+      if ("re" in a && a.re && msg2For(me) && (!re || re.removed)) throw new ActionError("That message isn't there anymore.");
       if (sentToday() >= MESSAGE_LIMITS.sentPerDay) throw new ActionError("That's 60 messages today, which is the limit. Send more tomorrow.");
       const side = sideOf(c, me.id)!;
       const otherId = side === "a" ? c.b : c.a;
@@ -396,7 +500,7 @@ export async function performMessage(token: string | null, a: MessageAction, ori
         c.status = "open";
         delete c.closedBy;
       }
-      c.messages.push({ id: newId("m"), by: me.id, at: now, text, ...(cid ? { cid } : {}), ...(share ? { co: share } : {}) });
+      c.messages.push({ id: newId("m"), by: me.id, at: now, text, ...(cid ? { cid } : {}), ...(share ? { co: share } : {}), ...(re ? { re: re.id } : {}) });
       c.readAt[side] = now;
       // The email to the other side: one per conversation per hour, never with an address in it.
       let notify: Outcome["notify"];
@@ -559,6 +663,8 @@ export async function performMessage(token: string | null, a: MessageAction, ori
             m.removed = true;
             m.text = "";
             delete m.co;
+            delete m.rx;
+            delete m.men;
             return { message: "Both members can see that an admin removed this message." };
           }
           return { message: "The message stays up." };

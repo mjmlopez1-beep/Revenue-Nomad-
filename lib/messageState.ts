@@ -4,9 +4,10 @@
  * lib/messages.ts / lib/signin.ts can use this file.
  */
 import type { ReportedMessage } from "./tableTypes";
+import type { TalkMore } from "./talk2";
 
 /** One message. `by` is a member id. `removed`: an admin removed it after a report (the text is gone). */
-export interface StoredMessage {
+export interface StoredMessage extends TalkMore {
   id: string;
   by: string;
   at: string;

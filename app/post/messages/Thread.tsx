@@ -18,7 +18,7 @@ import type { CoInfo } from "../model";
 import { Ic } from "../ui3/icons";
 import { CoMark } from "../ui3/work/parts";
 import { RowMenu, type MenuItem } from "../ui3/parts";
-import { send, tellUnread, type Act, type ActAnswer } from "./data";
+import { react, send, tellUnread, type Act, type ActAnswer } from "./data";
 import { linesOf, timeOf } from "./lines";
 import { oneOf } from "./store";
 import { closedNote, companyWords, contextLine, KEEPS_LINE, type Kind, hasLeft, LEFT_LINE } from "./model";
@@ -26,10 +26,18 @@ import { dropNote, retryNote, type Note } from "./outbox";
 import { LeadCard, PodAskCard } from "./cards";
 import { Head2, Lines2, Notes2 } from "./m2/Thread2";
 import { SoloPod } from "./m2/Panels";
+import type { SayActs } from "./m2/Say";
 
 /** This close to the end counts as at the end. */
 const NEAR = 48;
 const HOLD_MS = 420;
+const NONE: ReadonlyMap<string, number> = new Map();
+/** Other people's replies among these, by the message they answer, but for the one whose replies are open. */
+const countRe = (l: readonly MessageRec[], open: string | null): ReadonlyMap<string, number> => {
+  const n = new Map<string, number>();
+  for (const m of l) if (m.re && !m.mine && m.re !== open) n.set(m.re, (n.get(m.re) ?? 0) + 1);
+  return n.size ? n : NONE;
+};
 
 export function Thread({
   c, notes, member, role, bothCo, kind, lead, both, details, seeCard, onDetails, onBack, onRead, onOlder, put, composer, m2,
@@ -51,12 +59,26 @@ export function Thread({
   onDetails: () => void;
   onBack?: () => void;
   /** Read the messages before the first one here. */
-  onOlder: (id: string) => void;
+  onOlder: (id: string, n?: number) => void | Promise<void>;
   onRead: (c: ConversationRec) => void;
   put: (c: ConversationRec) => void;
   composer: ReactNode;
   /** The new Messages (RN_MSG2): its panel at the right, what it stands on, and the directory for a pod of one. */
-  m2?: { side: boolean; onSide: () => void; dir: readonly FractionalRec[] | null; over: ReactNode; title: string };
+  m2?: {
+    side: boolean;
+    onSide: () => void;
+    dir: readonly FractionalRec[] | null;
+    over: ReactNode;
+    title: string;
+    /** The message whose replies are open, and how to open them. */
+    openRe: string | null;
+    onReply: (m: MessageRec) => void;
+    /** The message to show, found in Find or named in the bell. */
+    spot: string | null;
+    onSpot: () => void;
+    /** The replies, beside it or over it. */
+    replies: (acts: SayActs, onReport?: (m: MessageRec) => void) => ReactNode;
+  };
 }) {
   const app = useApp();
   const toast = useToast();
@@ -81,9 +103,24 @@ export function Thread({
   const say = (r: ActAnswer) => r.message && toast(r.message);
 
   /* ----- the reader's place ----- */
+  // The new Messages: an answer to a message stands under it (m2/Replies.tsx), not among the others.
+  const main = useMemo(() => (m2 && c.messages.some((m) => m.re) ? c.messages.filter((m) => !m.re) : c.messages), [!m2, c.messages]); // eslint-disable-line react-hooks/exhaustive-deps
+  const openRe = m2?.openRe ?? null;
+  /** Replies the member has not seen: how many, by the message they answer. */
+  const [unseen, setUnseen] = useState<ReadonlyMap<string, number>>(() => countRe(m2 && c.unread ? c.messages.slice(-c.unread) : [], openRe));
+  useEffect(() => {
+    if (openRe) setUnseen((u) => (u.has(openRe) ? new Map([...u].filter(([k]) => k !== openRe)) : u));
+  }, [openRe]);
+  const known = useRef(c.messages.at(-1)?.id);
+  useEffect(() => {
+    const from = c.messages.findIndex((m) => m.id === known.current);
+    known.current = c.messages.at(-1)?.id;
+    const came = from < 0 ? NONE : countRe(c.messages.slice(from + 1), openRe);
+    if (came.size) setUnseen((u) => new Map([...u, ...[...came].map(([k, n]) => [k, n + (u.get(k) ?? 0)] as const)]));
+  }, [c.messages]); // eslint-disable-line react-hooks/exhaustive-deps
   const sc = useRef<HTMLDivElement>(null);
   const atEnd = useRef(true);
-  const [newAt, setNewAt] = useState<string | null>(() => (c.unread > 0 ? (c.messages[c.messages.length - c.unread] ?? c.messages[0])?.id ?? null : null));
+  const [newAt, setNewAt] = useState<string | null>(() => (c.unread > 0 ? (c.messages.slice(Math.max(0, c.messages.length - c.unread)).find((m) => !m2 || !m.re))?.id ?? null : null));
   const [fresh, setFresh] = useState(0);
   const [far, setFar] = useState(false);
   const was = useRef<{ head?: string; tail?: string; note?: string; h: number } | null>(null);
@@ -102,7 +139,7 @@ export function Thread({
     const el = sc.current;
     if (!el) return;
     const p = was.current;
-    const now = { head: c.messages[0]?.id, tail: c.messages.at(-1)?.id, note: notes.at(-1)?.cid, h: el.scrollHeight };
+    const now = { head: main[0]?.id, tail: main.at(-1)?.id, note: notes.at(-1)?.cid, h: el.scrollHeight };
     was.current = now;
     if (!p) {
       const line = el.querySelector<HTMLElement>(".ms2-newline");
@@ -120,13 +157,43 @@ export function Thread({
       return toEnd();
     }
     if (p.tail !== now.tail) {
-      const from = c.messages.findIndex((m) => m.id === p.tail);
-      const came = c.messages.slice(from + 1).filter((m) => !m.mine);
+      const from = main.findIndex((m) => m.id === p.tail);
+      const came = main.slice(from + 1).filter((m) => !m.mine);
       if (came.length && (!atEnd.current || document.visibilityState !== "visible")) setNewAt((n) => n ?? came[0]!.id);
       if (atEnd.current) return toEnd();
       if (came.length) setFresh((n) => n + came.length);
     } else if (atEnd.current) toEnd();
-  }, [c.messages, notes, toEnd]);
+  }, [main, notes, toEnd]);
+  // The message that was looked for: older ones are read until it is here.
+  const spot = m2?.spot ?? null;
+  const [looked, setLooked] = useState(0);
+  const lookedFrom = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!spot) return;
+    const el = sc.current?.querySelector<HTMLElement>(`[data-mid="${CSS.escape(spot)}"]`);
+    // One page at a time, once the one before has landed. A read that brought nothing ends the search.
+    if (!el && c.earlier && lookedFrom.current !== c.messages[0]?.id) {
+      const from = c.messages[0]?.id;
+      let live = true;
+      void Promise.resolve(onOlder(c.id, 200)).then(() => {
+        if (!live) return;
+        lookedFrom.current = from;
+        setLooked((n) => n + 1);
+      });
+      return () => {
+        live = false;
+      };
+    }
+    lookedFrom.current = undefined;
+    if (el) {
+      atEnd.current = false;
+      el.scrollIntoView({ block: "center" });
+      el.classList.add("found");
+      setTimeout(() => el.classList.remove("found"), 2_400);
+      setFar(true);
+    }
+    m2!.onSpot();
+  }, [spot, looked]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => read.current(), [c.unread, c.messages]);
   // Opening a conversation reads it, wherever its New line put the page.
   useEffect(() => {
@@ -179,6 +246,7 @@ export function Thread({
   const left = hasLeft(c);
   const co = lead ? lead.company : c.about.companyId;
   const intro = useIntro(c);
+  const onReact = useCallback((m: MessageRec, e: string, on: boolean) => void react(c.id, m, e, on).then((why) => why && toast(why, true)), [c.id, toast]);
   const menu: MenuItem[] = [...intro];
   if (co) menu.push({ icon: "building", label: "Open the company", onClick: () => app.openCompany(co) });
   if (!left && !c.pod && !c.podAsk && c.status === "open" && !c.blocked && !c.started) menu.push({ icon: "door", label: "Not now", sub: `${c.with.first} sees you are not taking intros.`, onClick: () => void run({ type: "message.close", conversationId: c.id }, say) });
@@ -218,13 +286,32 @@ export function Thread({
       {fresh > 0 ? `${fresh} new ${fresh === 1 ? "message" : "messages"}` : "Newest messages"}
     </button>
   );
+  // Replies further up than the screen shows: the newest of them, one tap away.
+  const [below, setBelow] = useState<string | null>(null);
+  useEffect(() => {
+    const el = sc.current;
+    const last = [...unseen.keys()].at(-1);
+    if (!el || !last) return setBelow(null);
+    const look = () => {
+      const chip = el.querySelector(`[data-th="${CSS.escape(last)}"]`)?.getBoundingClientRect();
+      const box = el.getBoundingClientRect();
+      setBelow(chip && chip.bottom > box.top && chip.top < box.bottom ? null : last);
+    };
+    look();
+    el.addEventListener("scroll", look, { passive: true });
+    return () => el.removeEventListener("scroll", look);
+  }, [unseen, main]);
+  const newReplies = [...unseen.values()].reduce((a, b) => a + b, 0);
   const foot = left ? <p className="ms2-left">{LEFT_LINE}</p> : c.canSend && composer;
   if (m2) {
+    const live = c.canSend && c.status === "open" && !left;
+    const acts: SayActs = { onCopy: copy, ...(live ? { onReact } : {}) };
     const own = { id: app.me.id, name: app.me.name, pic: app.me.picture };
     const solo = !!c.pod && (c.pod.people?.length ?? 1) < 2 && !c.messages.length && !notes.length;
     return (
+      <>
       <section className="m2-th" aria-labelledby={`${id}-h`}>
-        <Head2 c={c} id={id} title={m2.title} menu={menu} side={m2.side} onSide={m2.onSide} card={details} onCard={onDetails} onBack={onBack} left={left} />
+        <Head2 c={c} id={id} title={m2.title} menu={menu} replies={!!openRe && !onBack} side={m2.side} onSide={m2.onSide} card={details} onCard={onDetails} onBack={onBack} left={left} />
         {askBlock}
         {solo ? (
           <SoloPod c={c} dir={m2.dir} />
@@ -242,8 +329,8 @@ export function Thread({
                     <PodAskCard c={c} put={put} />
                   </div>
                 )}
-                <Lines2 c={c} newAt={newAt} card={card} cardAt={lead?.at ?? null} me={own} onCopy={copy} onReport={c.pod ? undefined : report} />
-                <Notes2 notes={notes} c={c} member={member} me={own} title={app.me.title} />
+                <Lines2 c={c} list={main} newAt={newAt} card={card} cardAt={lead?.at ?? null} me={own} fresh={unseen} openRe={openRe} {...acts} onReply={live ? m2.onReply : undefined} onOpen={m2.onReply} onReport={c.pod ? undefined : report} />
+                <Notes2 notes={notes} c={c} list={main} member={member} me={own} title={app.me.title} />
                 <p className="sr-only" role="status">
                   {status}
                 </p>
@@ -253,13 +340,21 @@ export function Thread({
               </div>
             </div>
             <div className="m2-cp">
-              {jump}
+              {jump ||
+                (below && (
+                  <button type="button" className="ms2-jump" onClick={() => m2.onReply({ id: below } as MessageRec)}>
+                    <Ic n="reply" />
+                    {newReplies} new {newReplies === 1 ? "reply" : "replies"}
+                  </button>
+                ))}
               {m2.over}
               {foot}
             </div>
           </>
         )}
       </section>
+      {openRe && m2.replies(acts, c.pod ? undefined : report)}
+      </>
     );
   }
   return (

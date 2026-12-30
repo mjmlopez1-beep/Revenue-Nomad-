@@ -7,7 +7,7 @@
  */
 import { useEffect } from "react";
 import { getKept, oneOf } from "./store";
-import { loadConversations, loadThread, tellUnread } from "./data";
+import { loadConversations, loadThread, reactingIn, tellUnread } from "./data";
 import { setLiveUp } from "./liveUp";
 import { sendingIn } from "./outbox";
 
@@ -27,10 +27,15 @@ const catchUp = async () => {
 };
 
 /** What an event asks of the page. This tab's own send or read is here already. */
-export function onEvent(e: { id?: unknown; kind?: unknown }) {
+export function onEvent(e: { id?: unknown; kind?: unknown; back?: unknown }) {
   if (typeof e.id !== "string") return;
   if (e.kind === "read" && oneOf(e.id)?.unread === 0) return;
   if (e.kind === "sent" && sendingIn(e.id)) return;
+  // A reaction: as far back as it is, when that much was read here.
+  if (typeof e.back === "number") {
+    if (!reactingIn(e.id) && e.back <= Math.max(40, oneOf(e.id)?.messages.length ?? 0)) void loadThread(e.id, Math.min(200, Math.max(40, e.back)), true);
+    return;
+  }
   void loadThread(e.id, 40, true);
 }
 

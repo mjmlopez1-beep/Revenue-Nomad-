@@ -320,9 +320,9 @@ export function Welcome({ m, mine, onRecord }: { m: string | null; mine: Fractio
   useEffect(() => {
     if (!m) return;
     let live = true;
-    void fetch("/api/table?messages=1", { cache: "no-store" })
+    void fetch(`/api/table?thread=${encodeURIComponent(m)}&n=3`, { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
-      .then((j) => live && setConv(((j?.conversations ?? []) as Conv[]).find((c) => c.id === m) ?? null))
+      .then((j) => live && setConv((j?.conversation as Conv | undefined) ?? null))
       .catch(() => {});
     return () => {
       live = false;

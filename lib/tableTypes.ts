@@ -1065,6 +1065,27 @@ export interface MessageRec {
   sys?: true;
   /** A company shared here (RN_MSG2), as this reader may see it. `text` then says the same in words. */
   co?: SharedCo;
+  /** The message it answers (RN_MSG2, lib/talk2.ts), while this reader can see that one: it stands under it, not among the others. */
+  re?: string;
+  /** What answers it: how many, the last one's time, and who wrote them (public ids, the last three). */
+  th?: { n: number; at: string; by: string[] };
+  /** Reactions, with the first names of who. */
+  rx?: { e: string; n: number; mine?: true; who: string[] }[];
+  /** The words in it that name someone in the pod. `me`: the reader. */
+  men?: { w: string; me?: true }[];
+}
+/** A message that has the words the member looked for. `text`: the words around them. */
+export interface FoundMessage {
+  conv: string;
+  id: string;
+  re?: string;
+  /** Who wrote it, and the pod it is in. "You" is the member. */
+  who: string;
+  mate?: string;
+  pic?: Pic;
+  pod?: string;
+  at: string;
+  text: string;
 }
 /** A company shared in a message. `locked`: this reader can't name it yet, so it carries its industry and size and nothing else. */
 export interface SharedCo {
@@ -1900,7 +1921,11 @@ export type Action =
   | { type: "message.start"; engagementId: string; text: string; cid?: string }
   /** Connect with a member listed in Referral partners (PartnersView.members): a conversation about no seat. `memberId` is a public id. */
   | { type: "message.connect"; memberId: string; text: string; cid?: string }
-  | { type: "message.send"; conversationId: string; text: string; cid?: string; /** A company to share, by its public id (RN_MSG2). `text` is then left out. */ share?: string }
+  | { type: "message.send"; conversationId: string; text: string; cid?: string; /** A company to share, by its public id (RN_MSG2). `text` is then left out. */ share?: string; /** The message it answers (RN_MSG2). */ re?: string }
+  /** A reaction on or off (RN_MSG2). Answers with that message's reactions as `rx`. */
+  | { type: "message.react"; conversationId: string; messageId: string; e: string; on: boolean }
+  /** What was said with these words in it, in the member's own conversations (RN_MSG2). Answers with `said`. */
+  | { type: "message.find"; q: string }
   /** "Not now": closes it. The other side sees that they aren't taking intros right now. */
   | { type: "message.close"; conversationId: string }
   /** Block (or unblock) the other member: they can't start a conversation with the viewer, and this one closes. */
@@ -2010,6 +2035,9 @@ export type ActionResult = {
   me?: Pick<Me, "credits" | "earned24h" | "earnResetsAt" | "held" | "added" | "unlocked" | "holdersUnlocked" | "companiesUnlocked" | "contactsUnlocked" | "owed" | "unlocksLeft" | "sellEarnLeft"> & Partial<Me>;
   /** Message actions: the conversation as the viewer now sees it, and their unread count. */
   conversation?: ConversationRec;
+  /** The one message's reactions after message.react, and what message.find found. */
+  rx?: MessageRec["rx"];
+  said?: FoundMessage[];
   unread?: number;
   /** find: "new" (opened now), "again" (open for them already) or "none" (no exact match); `ids`: every company it matched; `findsLeft`: new finds left today. */
   found?: "new" | "again" | "none";

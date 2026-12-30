@@ -20,6 +20,7 @@
  */
 import type { Icp } from "../tableTypes";
 import { FUNCTIONS } from "../tableFields";
+import { forgetIn, type TalkMore } from "../talk2";
 import { LINE, MANUAL_STAGES, STAGE_WORDS, type ManualStage, type Stage } from "../pipeline";
 
 const envOn = (name: string): boolean => /^(1|on|true|yes)$/i.test((typeof process !== "undefined" ? process.env[name] ?? "" : "").trim());
@@ -323,7 +324,7 @@ export const isRateUnit = (v: unknown): v is RateUnit => (RATE_UNITS as readonly
 /** "$150 an hour", "$1,200 a day", "$8,000 a month". */
 export const rateSay = (r: PitchRate) => `$${r.amount.toLocaleString("en-US")} ${r.unit === "hour" ? "an" : "a"} ${r.unit}`;
 export const ONLY_YOU_RATE = "Only you see your rate";
-export interface PodTalkMessage {
+export interface PodTalkMessage extends TalkMore {
   id: string;
   by: string;
   at: string;
@@ -663,6 +664,7 @@ export function podsForget(st: PodStore | undefined, id: string, now: string): v
   for (const p of st.list) {
     if (isMember(p, id) || p.invites.some((i) => i.to === id)) leavePod(p, id, now);
     p.talk.messages = p.talk.messages.filter((m) => m.by !== id);
+    forgetIn(p.talk.messages, id);
     p.events = p.events.filter((e) => e.who !== id);
     if (p.log) p.log = p.log.filter((e) => e.who !== id && e.by !== id);
     if (p.removed) delete p.removed[id];

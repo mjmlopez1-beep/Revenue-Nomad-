@@ -20,6 +20,8 @@ export interface Note {
   text: string;
   /** A company shared (the new Messages): its card as the member sees it. `text` is empty. */
   share?: SharedCo;
+  /** The message it answers (the new Messages). */
+  re?: string;
   at: string;
   state: "sending" | "failed";
   /** Why it did not go, in words. */
@@ -79,7 +81,7 @@ async function post(n: Note): Promise<Answer> {
   const stop = new AbortController();
   const t = setTimeout(() => stop.abort(), TIMEOUT_MS);
   try {
-    const res = await fetch("/api/table", { method: "POST", headers: { "Content-Type": "application/json", "x-rn-answer": "soft" }, signal: stop.signal, body: JSON.stringify({ action: { type: "message.send", conversationId: n.conv, text: n.text, cid: n.cid, ...(n.share ? { share: n.share.id } : {}) }, tail: 40 }) });
+    const res = await fetch("/api/table", { method: "POST", headers: { "Content-Type": "application/json", "x-rn-answer": "soft" }, signal: stop.signal, body: JSON.stringify({ action: { type: "message.send", conversationId: n.conv, text: n.text, cid: n.cid, ...(n.share ? { share: n.share.id } : {}), ...(n.re ? { re: n.re } : {}) }, tail: 40 }) });
     const j = await res.json().catch(() => null);
     if (res.ok && j && !j.error) return { ok: true, r: j as Landed };
     // Merlin restarting answers 502 to 504, sometimes with a page instead of an answer: not a refusal.
@@ -128,8 +130,8 @@ function go(member: string, n: Note) {
 /** A note of this tab's is on its way there: its answer brings the conversation. */
 export const sendingIn = (conv: string) => lines.has(conv);
 
-export function sendNote(member: string, conv: string, text: string, share?: SharedCo): Note {
-  const n: Note = { cid: newCid(), conv, text, ...(share ? { share } : {}), at: new Date().toISOString(), state: "sending" };
+export function sendNote(member: string, conv: string, text: string, share?: SharedCo, re?: string): Note {
+  const n: Note = { cid: newCid(), conv, text, ...(share ? { share } : {}), ...(re ? { re } : {}), at: new Date().toISOString(), state: "sending" };
   change(member, (l) => [...l, n]);
   go(member, n);
   return n;

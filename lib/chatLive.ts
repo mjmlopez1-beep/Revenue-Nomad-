@@ -17,9 +17,11 @@ export const LINES_ALL = 3000;
 /** How often the sign-in is checked again, and the line kept warm. */
 export const BEAT_MS = 25_000;
 
-/** new: words came or changed. sent: only the member's own came (from any tab). read: the member read it (on another tab). state: closed, opened again or blocked. */
+/** new: words came or changed. sent: only the member's own came (from any tab). read: the member read it (on another tab). state: closed, opened again or blocked, or a reaction. */
 export interface ChatEvent {
   id: string;
+  /** state, for a reaction: how many messages back it is, so the page reads no more than it needs. */
+  back?: number;
   kind: "new" | "sent" | "read" | "state";
 }
 export interface Line {
@@ -64,6 +66,19 @@ const wordsBy = (member: string, was: { by: string }[] | undefined, now: { by: s
   const came = now.slice(last >= 0 ? last + 1 : was?.length ?? 0);
   return came.length && came.every((m) => m.by === member) ? "sent" : "new";
 };
+type Words = { id: string; text: string; removed?: boolean };
+/** Only reactions changed: how far back the first of them is. Else null. */
+const reacted = (was: Words[] | undefined, now: Words[]): number | null => {
+  if (!was?.length || was.length !== now.length) return null;
+  let first = -1;
+  for (let i = 0; i < now.length; i++) {
+    const [a, b] = [was[i]!, now[i]!];
+    if (a === b) continue;
+    if (a.id !== b.id || a.text !== b.text || a.removed !== b.removed) return null;
+    if (first < 0) first = i;
+  }
+  return first < 0 ? null : now.length - first;
+};
 /** What each side of a changed conversation is told. The side that was blocked is told nothing, and nobody that the other one read it. */
 function* changes(was: Chats, now: Chats): Generator<[member: string, e: ChatEvent]> {
   if (was.conversations !== now.conversations) {
@@ -71,8 +86,13 @@ function* changes(was: Chats, now: Chats): Generator<[member: string, e: ChatEve
     for (const c of now.conversations ?? []) {
       const o = old.get(c.id);
       if (o === c) continue;
+      const back = o && o.messages !== c.messages ? reacted(o.messages, c.messages) : null;
       for (const side of ["a", "b"] as const) {
         if (c.blockedBy && c.blockedBy !== c[side]) continue;
+        if (back) {
+          yield [c[side], { id: c.id, kind: "state", back }];
+          continue;
+        }
         const kind = !o || o.messages !== c.messages ? wordsBy(c[side], o?.messages, c.messages) : o.status !== c.status || o.blockedBy !== c.blockedBy || o.podAsk?.status !== c.podAsk?.status ? "state" : o.readAt[side] !== c.readAt[side] ? "read" : null;
         if (kind) yield [c[side], { id: c.id, kind }];
       }
@@ -83,7 +103,12 @@ function* changes(was: Chats, now: Chats): Generator<[member: string, e: ChatEve
     for (const p of now.pods?.list ?? []) {
       const o = old.get(p.id);
       if (!o || o === p) continue;
+      const back = o.talk.messages !== p.talk.messages ? reacted(o.talk.messages, p.talk.messages) : null;
       for (const m of p.members) {
+        if (back) {
+          yield [m.id, { id: `pod_${p.id}`, kind: "state", back }];
+          continue;
+        }
         const kind = o.talk.messages !== p.talk.messages ? wordsBy(m.id, o.talk.messages, p.talk.messages) : o.talk.readAt[m.id] !== p.talk.readAt[m.id] ? "read" : null;
         if (kind) yield [m.id, { id: `pod_${p.id}`, kind }];
       }
