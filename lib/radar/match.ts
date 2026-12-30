@@ -43,7 +43,7 @@
 import { tableInternals as T, type Seed, type State } from "../table";
 import { isDraft } from "../cow";
 import { countryKey } from "../mcp/alerts";
-import { beforeOrder } from "../../app/onboard/firstView";
+import { beforeOrder } from "@/app/onboard/firstView";
 import type { CoInfo } from "@/app/post/model";
 import type { CompanyRec, EngagementRec, Icp, IcpKey } from "../tableTypes";
 import { ICP_KEYS, ICP_WORDS, crystalFits, fitParts, icpIsBlank, sellsFitNote, type FitFacts } from "../idealClient";
