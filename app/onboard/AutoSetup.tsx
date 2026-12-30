@@ -53,7 +53,7 @@ import { BEFORE_FULL_SAY, BEFORE_MAX, andList, beforeOrder, tapBefore } from "./
 import { localCountry, type OnboardingProps } from "./types";
 import { SetupBar } from "@/app/post/ui3/PathBar";
 import { PATH_OF } from "@/app/post/journey";
-import { KEPT_KEY } from "./kept";
+import { KEPT_KEY, keepPaid } from "./kept";
 import { AskPaste, CheckFoot, ChooseBuild, IdealForm, idealFrom, type IdealValue } from "./AskApp";
 import { keepAnswers, pastedOver, readAnswers } from "./ideal";
 import { pastedProfile, type PasteField } from "@/lib/icpPaste";
@@ -120,6 +120,8 @@ interface FromFile {
 }
 /** Clients typed beside the files. */
 const DRIVE_TYPED = 8;
+/** Merlin's companies are not here after this long: the shorter set-up shows a way out. */
+const SLOW_MS = 12_000;
 const KEY = KEPT_KEY;
 /** The set-up screen a history entry holds, and how many set-up entries sit above the start's. */
 const AS_PHASE = "asPhase";
@@ -167,7 +169,7 @@ export { LINK_SHAPE, LINK_NOT_LINKEDIN, LINK_NOT_RN, linkShaped, linkSay } from 
 import { linkSay } from "./profileLink";
 import { leaveRecording, setRecording, step, stepPlace } from "@/app/post/recorder";
 
-export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true, signOut, onHold }: OnboardingProps) {
+export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true, signOut, onHold, wayOut = false }: OnboardingProps) {
   const me = view.me!;
   /** The seat they claimed on the way in (Me.claimed, RN_LANDING): done already, and it says what they do. */
   const claimed = me.claimed?.length ? me.claimed : null;
@@ -809,6 +811,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
   const finish = async (to?: string) => {
     step("setup", { step: "done" });
     writeKept(null);
+    keepPaid(null);
     await rewind();
     await onDone(to);
   };
@@ -897,6 +900,27 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
 );
   /** Everything is saved: the way out is Home, with nothing left to put off. */
   const home = phase === "three" || saved;
+  /**
+   * The shorter set-up has no way past it (owner, Dec 30, 2026). "Not now" shows for a member who put set-up off before or came
+   * for a link, and for anyone when it can't go on: a refusal, or Merlin's companies never arrived.
+   */
+  const [free] = useState(() => wayOut || !!me.setupLater);
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (ready) return setSlow(false);
+    const t = setTimeout(() => setSlow(true), SLOW_MS);
+    return () => clearTimeout(t);
+  }, [ready]);
+  const leave = phase !== "slack" && (!short || free || (phase !== "three" && (!!err || slow)));
+  // What they gave so far is kept on Merlin too, so set-up goes on from there in any browser.
+  const names = roles.filter((r) => !r.own).map((r) => r.company).join("\n");
+  useEffect(() => {
+    if (!short || saved || me.setup3 !== "new") return;
+    const draft = startDraft({ fn, country, companies: names.split("\n") });
+    if (!draft) return;
+    const t = setTimeout(() => void post({ action: { type: "onboardDraft", draft } }).catch(() => null), 1000);
+    return () => clearTimeout(t);
+  }, [short, saved, me.setup3, fn, country, names]);
   const hiringTitle = namedFn(pr.fn) ? `Companies hiring ${namedFn(pr.fn)} leaders now` : "Companies hiring now";
   const bestName = kept.find((c) => !c.locked)?.company ?? null;
 
@@ -906,7 +930,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
         <BrandMark height={28} />
         <span className="as-top-r">
           {/* Step 4 (Connect Slack) comes after set-up is saved: no Not now there, only Slack or the email (mockup S1). */}
-          {phase === "slack" ? null : (
+          {!leave ? null : (
             <button type="button" className="as-later" onClick={() => void (home ? finish() : notNow())} disabled={!!busy} title={home ? undefined : "Your answers so far are kept, and Home has Finish set-up."}>
               {home ? "Go to Home" : "Not now"}
             </button>
@@ -916,7 +940,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
       </header>
 
       {phase === "three" ? (
-        <FirstThree headRef={headRef} act={act} notes={notes} onDone={() => finish()} onWho={() => (setNotes([]), setIdeal(idealFrom(me, pr.fn)), setPhase("manual"))} />
+        <FirstThree headRef={headRef} act={act} onPaid={() => keepPaid(me.id)} notes={notes} onDone={() => finish()} onWho={() => (setNotes([]), setIdeal(idealFrom(me, pr.fn)), setPhase("manual"))} />
       ) : short && phase === "start" ? (
         <DoStep
           headRef={headRef}

@@ -1598,7 +1598,7 @@ export type Action =
    * credits; Free opens one a UTC day in full (Me.crystal). Refused for a company not in it.
    * `contactPrice`: what the page says an email or phone costs. One is never charged more than the page showed (lib/contactPriceSeen.ts).
    */
-  | { type: "unlock"; entity: Entity; id: string; field: string; from?: "crystal"; contactPrice?: number; /** The page showed this free (an email in Your first reply, or a company with nothing on file): it opens for 0 credits or is refused, never charged. */ free?: true }
+  | { type: "unlock"; entity: Entity; id: string; field: string; from?: "crystal"; contactPrice?: number; /** The page showed this free (an email in Your first reply, or a company with nothing on file): it opens for 0 credits or is refused, never charged. */ free?: true; /** The shorter set-up's "Unlock company" and "Unlock email" (lib/firstPicks.ts): the UTC day they were picked. Each is charged once a set-up, and the company that opens free today is refused. */ setup?: string }
   /**
    * The email finder, a member's private tool: show this member the email Merlin found for a person (Cell.find), free.
    * Only they ever see it (State.finds): never another member, the exchange or the connector for anyone else.

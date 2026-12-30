@@ -25,6 +25,7 @@ import "./StyleLoad";
 import { startTransition, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
 import { FULL_RETRY_MS, fullRetryMs } from "./ui/netGuard";
+import { keptLast } from "./onboard/kept";
 import { ALREADY_OPEN, SIGNED_IN_LINK_USED, ToastProvider, alreadyOpen, calmRefusal, fetchFirst, fetchView, patchView, post, useToast, type Act, type ActPatch, type ActResult, type FirstResult, type View, type ViewResult } from "./ui/shared";
 import type { TradingPostProps } from "./post/TradingPost";
 import type { OnboardingProps } from "./onboard/types";
@@ -990,7 +991,7 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
   useEffect(() => {
     if (obResumed.current || !view?.me) return;
     obResumed.current = true;
-    if (view.me.onboarded && (view.me.ui2 ?? view.ui2) && Number(window.history.state?.ob) === 6) setObHold(true);
+    if (view.me.onboarded && (view.me.ui2 ?? view.ui2) && (Number(window.history.state?.ob) === 6 || (!PLACE_KEYS.some((k) => new URLSearchParams(window.location.search).has(k)) && keptLast(view.me)))) setObHold(true);
   }, [view]);
   const holdOnboarding = useCallback(() => setObHold(true), []);
   /**
@@ -1085,7 +1086,7 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
   if (!view.me) return <Land view={view} onSignedIn={joined} signInError={signInError} signInNote={linkNote} beta={beta} founding={founding} hydrate={hydrate} />;
   if (onboarding) {
     const Ob = onboardingNow ?? Onboarding;
-    return <Ob view={view} act={act} onDone={onboarded} onSkip={onSkip} viewReady={viewReady} onHold={holdOnboarding} signOut={signOut} />;
+    return <Ob view={view} act={act} onDone={onboarded} onSkip={onSkip} viewReady={viewReady} onHold={holdOnboarding} signOut={signOut} wayOut={!!deepLink.current} />;
   }
   // Done with onboarding before its first table landed: the app's frame until it does. The first screen draws without it.
   if (!viewReady && !partial) return <Skeleton member />;
