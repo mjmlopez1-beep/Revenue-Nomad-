@@ -639,7 +639,7 @@ async function freeNodes(cx: Cx, S: G.GNode[], waiting: boolean, again?: Set<str
         const due = iso(cx.nowMs + days * DAY);
         await T.mutate((d) => {
           const w = wfIn(d, m.id);
-          w.reminders.push({ id: newWfId("rem"), wf: cx.g.id, due, line: oneLineWf(`Follow up: ${ev.line}`, WF_LIMITS.line), href: ev.href });
+          w.reminders.push({ id: newWfId("rem"), wf: cx.g.id, due, line: oneLineWf(`Follow up: ${ev.line}`, WF_LIMITS.line), href: ev.href, key: ev.key });
           capWorkflows(w, cx.nowMs);
         });
         put(cx, n, "done", `A reminder comes to your bell in ${days === 1 ? "1 day" : `${days} days`}.`);
@@ -1641,6 +1641,44 @@ async function capAnswer(cx: Cx, yes: boolean): Promise<string> {
     for (const n of deferred) put(cx, n, "skipped", "You said no, so you weren't charged.", 0);
     run.ask = { ...(run.ask ?? { credits: 0 }), answer: "no", at };
     run.deferred = [];
+/**
+ * Undo of "Mark as sent" on a deal: the note never went, so what the member's workflows began because of that mark goes too. A
+ * reminder that has not rung is taken off, and a run that waits (a day, a reply, a note to approve, a yes) stops. What a run
+ * already did stays. Never throws.
+ */
+export async function afterMarkUndo(memberId: string, marks: { company: string; at: string }[], nowMs = Date.now()): Promise<void> {
+  if (!v2On()) return;
+  try {
+    // The key pipelineActions markedEvent gives the mark.
+    const mine = (key: string | undefined) => !!key && marks.some((m) => key === `marked:${m.company}:${m.at.slice(0, 16)}`);
+    const w = (await loadState()).workflows?.[memberId];
+    if (!w) return;
+    if (w.reminders.some((r) => mine(r.key))) await T.mutate((d) => ((x) => void (x.reminders = x.reminders.filter((r) => !mine(r.key))))(wfIn(d, memberId)));
+    for (const { id } of (w.graphRuns ?? []).filter((r) => !r.test && r.status === "waiting" && mine(r.event.key)))
+      await serial(async () => {
+        const cx = await contextOf(memberId, id, undefined, nowMs);
+        if (!cx || cx.run.status !== "waiting") return;
+        const note = cx.run.wait?.kind === "send" ? cx.run.wait.outbox : undefined;
+        if (note) {
+          const send = await import("../send");
+          const st = send.workflowNoteStatus(await loadState(), memberId, note);
+          // Approved already: that note is the member's own tap, and it goes.
+          if (st && st.status !== "draft" && st.status !== "grant" && st.status !== "cancelled") return;
+          if (st && st.status !== "cancelled") await send.dropWorkflowNote(memberId, note);
+        }
+        for (const x of cx.run.nodes) if (x.status === "waiting") Object.assign(x, { status: "stopped", note: "Stopped: you took back that the note was sent." });
+        delete cx.run.wait;
+        cx.run.frontier = [];
+        cx.run.deferred = [];
+        cx.run.status = "stopped";
+        cx.run.endedAt = iso(nowMs);
+        await persist(cx);
+      });
+  } catch (e) {
+    console.error("workflows v2: stopping what a mark began failed", e instanceof Error ? e.message : "error");
+  }
+}
+
     await drive(cx);
     await persist(cx);
     await T.mutate((d) => settleAsk(d, m.id, run.id, "no"));

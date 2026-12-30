@@ -139,15 +139,15 @@ export async function addTargets(ids: string[]): Promise<{ ok: boolean; message:
 }
 
 /** Run a pipeline action. The answer's view takes the place of the one here. `leaving`: see post(). `made`: the deals an add made, and nothing that was there before: what its Undo takes out. */
-export async function pipelineAct(action: Action, leaving = false): Promise<{ ok: boolean; message: string; made?: string[] }> {
-  const r = await post<{ message?: string; pipeline?: PipelineView; made?: string[] }>({ action }, leaving);
+export async function pipelineAct(action: Action, leaving = false): Promise<{ ok: boolean; message: string; made?: string[]; tap?: TapDone }> {
+  const r = await post<{ message?: string; pipeline?: PipelineView; made?: string[]; tap?: TapDone }>({ action }, leaving);
   if (r.error) {
     // Changed on another device: read again, so the next tap is about the deal as it is now.
     if (r.error === CHANGED) void loadPipeline(true);
     return { ok: false, message: r.error };
   }
   setPipeline(r.pipeline);
-  return { ok: true, message: r.message ?? "", ...(r.made ? { made: r.made } : {}) };
+  return { ok: true, message: r.message ?? "", ...(r.made ? { made: r.made } : {}), ...(r.tap ? { tap: r.tap } : {}) };
 }
 
 /** This deal as it was last read. */
@@ -162,11 +162,11 @@ export const valueChange = (r: Pick<PipelineRec, "id" | "value" | "pitch">, valu
 };
 
 /** The tap an action was, and the deals it changed (lib/tableTypes.ts ActionResult): what its Undo takes back, and nothing else. */
-type TapDone = { at: string; ids: string[] };
+export type TapDone = { at: string; ids: string[] };
 /** What Merlin says when the connection is gone (app/ui/shared.tsx post): the tap can be tried again as it was. */
 const OFFLINE = /^Merlin (?:couldn't be reached|is taking too long)/;
 const undoOf = (toast: Toast, tap: TapDone | undefined, undone?: () => void) => (tap?.ids.length ? { action: { label: "Undo", onClick: () => undoTap(toast, tap, undone) } } : {});
-const takeBack = (tap: TapDone): Action => ({ type: "pipeline.unsent", id: tap.ids[0], ids: tap.ids, at: tap.at }) as never;
+export const takeBack = (tap: TapDone): Action => ({ type: "pipeline.unsent", id: tap.ids[0], ids: tap.ids, at: tap.at }) as never;
 /** Take back one tap on the deals it changed. With no connection the button stays: that change can still be taken back. */
 const undoTap = (toast: Toast, tap: TapDone, undone?: () => void) =>
   void pipelineAct(takeBack(tap)).then((u) => {

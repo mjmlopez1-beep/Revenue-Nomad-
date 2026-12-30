@@ -335,6 +335,8 @@ export interface PipelineEntry {
     prev: string | null;
     /** `prev` holds only what the tap changed, and this the same after it, so Undo leaves alone what happened since (undoTap). */
     post?: string;
+    /** The tap moved the deal by hand, with the new Pipeline off: only the page that moved it offers its Undo. */
+    move?: true;
     /** The intro ask the tap recorded: it goes with the undo. */
     introId?: string;
     /** An answer given on Home's "Your first reply" (planTap): the intro ask as it was (JSON), and the question it put away. */
@@ -932,7 +934,7 @@ export function snoozeFollowUp(e: PipelineEntry, days: number, nowMs: number, ow
   const today = own ?? dayOf(nowMs);
   const from = e.due && e.due > today ? e.due : today;
   e.due = addDays(from, Math.max(1, Math.min(60, Math.floor(days))));
-  if (own) e.seen.put = own;
+  if (own && pipe2On()) e.seen.put = own;
   logLine(e, `Follow-up moved to ${shortDay(e.due)}`, nowMs);
 }
 

@@ -30,7 +30,8 @@ import { rowsFor, type CoInfo, type Row } from "../model";
 import { store } from "../hooks";
 import { useApp } from "../shell/pages";
 import { PageStrip } from "../shell/PageStrip";
-import { loadPipeline, pipelineAct, usePipeline } from "../pipelineStore";
+import { loadPipeline, pipelineAct, takeBack, usePipeline, type TapDone } from "../pipelineStore";
+import { usePlace } from "../../ui/place";
 import { usePlans } from "../network/useWays";
 import { Workbench } from "../workbench/Workbench";
 import { COMPANY_COLUMNS, type ColumnDef } from "../workbench/columns";
@@ -99,7 +100,7 @@ export function PipelineBoard() {
   const [panel, setPanel] = useState<Panel>(null);
   const [showLost, setShowLost] = useState(false);
   const [moving, setMoving] = useState<string | null>(null);
-  const [last, setLast] = useState<{ id: string; from: MoveStage; to: MoveStage; name: string } | null>(null);
+  const [last, setLast] = useState<{ id: string; from: MoveStage; to: MoveStage; name: string; tap: TapDone } | null>(null);
   const [winning, setWinning] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [exGone, setExGone] = useState(false);
@@ -148,7 +149,7 @@ export function PipelineBoard() {
     const res = await pipelineAct({ type: "pipeline.move", id: r.id, stage: to, from });
     setBusy(false);
     if (!res.ok) return toast(res.message, true);
-    setLast(isMoveStage(from) ? { id: r.id, from, to, name: nameOf(r) } : null);
+    setLast(isMoveStage(from) && res.tap ? { id: r.id, from, to, name: nameOf(r), tap: res.tap } : null);
     if (to === "won") setWinning(r.id);
     else refocus(r.id);
   };
@@ -162,10 +163,10 @@ export function PipelineBoard() {
   const undo = async () => {
     if (!last || busy) return;
     setBusy(true);
-    const res = await pipelineAct({ type: "pipeline.move", id: last.id, stage: last.from, from: last.to });
+    const res = await pipelineAct(takeBack(last.tap));
     setBusy(false);
     setLast(null);
-    toast(res.ok ? `Back to ${STAGE_WORDS[last.from]}.` : res.message, !res.ok);
+    toast(res.message, !res.ok);
     if (res.ok) refocus(last.id);
   };
   const openLocked = async (r: PipelineRec) => {

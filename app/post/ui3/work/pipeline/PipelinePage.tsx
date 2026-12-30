@@ -34,7 +34,8 @@ import { useToast } from "../../../../ui/shared";
 import { useLayer, useUi } from "../../../ui";
 import { useApp } from "../../../shell/pages";
 import { unlockFreeWords } from "../../../display";
-import { loadPipeline, pipelineAct, usePipeline } from "../../../pipelineStore";
+import { loadPipeline, pipelineAct, takeBack, usePipeline, type TapDone } from "../../../pipelineStore";
+import { usePlace } from "../../../../ui/place";
 import { usePlans } from "../../../network/useWays";
 import { stepTitle } from "../../dealState";
 import { RECORDS_MAX, useRecords } from "../../recordStore";
@@ -116,7 +117,7 @@ function PipelineBoard() {
   const [lostOpen, setLostOpen] = useState(false);
   const [phStage, setPhStage] = useState<ColKey>("reach");
   const [busy, setBusy] = useState(false);
-  const [last, setLast] = useState<{ id: string; from: MoveStage; to: MoveStage; name: string } | null>(null);
+  const [last, setLast] = useState<{ id: string; from: MoveStage; to: MoveStage; name: string; tap: TapDone } | null>(null);
   const [winning, setWinning] = useState<string | null>(null);
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [over, setOver] = useState<ColKey | null>(null);
@@ -167,17 +168,17 @@ function PipelineBoard() {
     const res = await pipelineAct({ type: "pipeline.move", id: r.id, stage: to, from });
     setBusy(false);
     if (!res.ok) return toast(res.message, true);
-    setLast(isMoveStage(from) ? { id: r.id, from, to, name: nameOf(r) } : null);
+    setLast(isMoveStage(from) && res.tap ? { id: r.id, from, to, name: nameOf(r), tap: res.tap } : null);
     toast(`${r.name ?? "It"} moved to ${STAGE_WORDS[to]}.`);
     if (to === "won") setWinning(r.id);
   };
   const undo = async () => {
     if (!last || busy) return;
     setBusy(true);
-    const res = await pipelineAct({ type: "pipeline.move", id: last.id, stage: last.from, from: last.to });
+    const res = await pipelineAct(takeBack(last.tap));
     setBusy(false);
     setLast(null);
-    toast(res.ok ? `Back to ${STAGE_WORDS[last.from]}.` : res.message, !res.ok);
+    toast(res.message, !res.ok);
   };
   const openLocked = async (r: PipelineRec) => {
     const ok = await ui.unlock({ entity: "company", id: r.company, field: "identity" });

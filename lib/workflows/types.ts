@@ -131,6 +131,8 @@ export interface WfReminder {
   due: string;
   line: string;
   href: string;
+  /** The event it came from (WfEvent.key): a mark the member takes back takes its reminder with it. */
+  key?: string;
 }
 /** A note a workflow drafted: shown in Messages as a draft, never sent. */
 export interface WfDraft {
