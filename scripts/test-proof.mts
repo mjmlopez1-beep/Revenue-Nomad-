@@ -440,7 +440,7 @@ async function run() {
       await I.mutate((s) => void (s.proof!.by.mem_vera.leads = s.proof!.by.mem_vera.leads!.filter((x) => x.email !== "renee.room@gmail.com")));
       check("Undo: every one is back, whole", !(await L.binLeads(V, true)).bin && json([...(await mine())].sort((a, b) => a.id.localeCompare(b.id))) === json([...(JSON.parse(whole) as { id: string }[])].sort((a, b) => a.id.localeCompare(b.id))));
       check("...once", (await refused(L.binLeads(V, true)))?.status === 404);
-      const again = async (nowMs: number) => (await I.mutate((s) => void (s.proof!.by.mem_vera.full = { n: 1, at: new Date().toISOString() })), L.roomForLeads(V, spam.map((x) => x.id), nowMs));
+      const again = async (nowMs: number) => (await I.mutate((s) => void (s.proof!.by.mem_vera.full = { n: 1, at: new Date().toISOString() })), L.roomForLeads(V, (await mine()).map((x) => x.id), nowMs));
       await again(Date.now());
       const theirs = await L.forgetSender(spam[5].email, "", false);
       await L.forgetSender(spam[5].email, "", true);

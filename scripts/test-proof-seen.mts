@@ -292,7 +292,7 @@ async function served(sdir: string) {
         check("  Undo brings them back", (await d.locator("[data-lead]").count()) === 3);
         {
           // 60 likely spam, 50 on the screen: only those 50 are asked to go.
-          const many = Array.from({ length: 60 }, (_, i) => ({ id: `pl_m${i}`, at: iso, name: `Made Up ${i}`, first: "Made", email: `made${i}@birchwell.example`, title: null, company: null, note: null, reads: [], from: "", deal: null, undone: false, done: false, spam: true }));
+          const many = Array.from({ length: 60 }, (_, i) => ({ id: `pl_m${i}`, at: new Date().toISOString(), name: `Made Up ${i}`, first: "Made", email: `made${i}@birchwell.example`, title: null, company: null, note: null, reads: [], from: "", deal: null, undone: false, done: false, spam: true }));
           const e = await c2.newPage();
           let asked: string[] | null = null;
           await e.route(/\/api\/proof(\?leads=1)?$/, async (r) => {
