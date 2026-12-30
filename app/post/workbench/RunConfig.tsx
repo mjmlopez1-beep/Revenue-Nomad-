@@ -14,6 +14,7 @@ import { useToast } from "../../ui/shared";
 import type { FactRef, RecordType, Row } from "../model";
 import { useUi } from "../ui";
 import { freeEmailNow } from "../ui3/homeDayStore";
+import { ownEmailNow } from "../network/usePaths";
 import { columnOf, rowNeed } from "./columns";
 import { companyPriceWords, rowPriceWords } from "../display";
 import { appDeps, creditWords, fetchQuote } from "./quote";
@@ -32,8 +33,8 @@ export function runPlan(col: string, rows: Row[]): { items: FactRef[]; wait: num
   for (const r of rows) {
     const n = rowNeed(col, r);
     if (n === "wait") wait++;
-    // An email that opens free on its own (Your first reply) is never bought in a run.
-    else if (n === "skip" || (n.entity === "contact" && n.field === "email" && freeEmailNow(n.id))) skip++;
+    // An email that opens free on its own (Your first reply), or is in the member's own contacts, is never bought in a run.
+    else if (n === "skip" || (n.entity === "contact" && n.field === "email" && (freeEmailNow(n.id) || ownEmailNow(n.id)))) skip++;
     else if (!keys.has(`${n.id}.${n.field}`)) (keys.add(`${n.id}.${n.field}`), items.push(n));
   }
   return { items, wait, skip };

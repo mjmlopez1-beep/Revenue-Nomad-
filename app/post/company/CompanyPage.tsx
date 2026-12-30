@@ -172,7 +172,7 @@ export function CompanyRecord(props: CompanyRecordProps) {
   useEffect(() => {
     if (c.hidden && !c.found) void post({ action: { type: "lockedView", companyId: c.id } });
     // Any other company record: the usage funnel's first open (once a page load).
-    else noteOpened(c.id);
+    else noteOpened(c.id, !!ui.me.openAll && !c.opened);
   }, [c.id, c.hidden, c.found]);
 
   // Opening a company (or stepping to the next with J or K): its tab, the top of the page, and focus on its title.

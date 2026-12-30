@@ -165,8 +165,8 @@ function OnePage({ i, crystal, focus }: { i: CoInfo; crystal: boolean; focus: st
   // Counted for Pilot metrics' demand (a locked page opened) and the usage funnel's first open.
   useEffect(() => {
     if (i.c.hidden && !i.c.found) void post({ action: { type: "lockedView", companyId: id } });
-    else noteOpened(id);
-  }, [id, i.c.hidden, i.c.found]);
+    else noteOpened(id, !!ui.me.openAll && !i.c.opened);
+  }, [id, i.c.hidden, i.c.found]); // eslint-disable-line react-hooks/exhaustive-deps
   // Opening a company starts at its name; an old tab, anchor or focus lands on the section that holds it now.
   const h1 = useRef<HTMLHeadingElement>(null);
   const landed = useRef(false);

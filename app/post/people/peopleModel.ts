@@ -35,6 +35,20 @@ export function scopeWords(o: { view: string; scope: PeopleScope; filters: strin
 }
 /** A row's email as Merlin holds it: on file (shown or locked), or none. Never a guess at whether one could be found. */
 export const emailOnFile = (r: PeopleRow) => (r.own ? !!r.k?.email : !!r.p?.cells.email && r.p.cells.email.s !== "empty");
+/** The member's own address for them: theirs and free, never an email to open. A different one they opened on Merlin shows instead. */
+export function yourEmail(r: PeopleRow): string | null {
+  const mine = r.k?.email ?? null;
+  const cell = r.own ? undefined : r.p?.cells.email;
+  return mine && (cell?.s !== "value" || cell.v.trim().toLowerCase() === mine.trim().toLowerCase()) ? mine : null;
+}
+/** The chip that counts emails: the ones to open and their price, else the member's own, else the ones already open. */
+export function emailChip(rows: readonly PeopleRow[]): { open: number; words: string } {
+  const yours = rows.filter((r) => yourEmail(r)).length;
+  const open = rows.filter((r) => !yourEmail(r) && r.p?.cells.email?.s === "locked").length;
+  const seen = rows.filter((r) => emailOnFile(r)).length;
+  const n = (x: number) => x.toLocaleString("en-US");
+  return { open, words: open ? `Emails on file · ${n(open)} · ${CONTACT_SAY} each` : yours ? `Your contacts' emails · ${n(yours)} · Free` : seen ? `Emails open to you · ${n(seen)}` : "No emails on file in this view" };
+}
 /** Their part in hiring a fractional: hired the seat or managed it (free facts). */
 export const HIRED_RELS = ["Hiring for the seat", "Reported to"];
 

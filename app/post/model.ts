@@ -545,7 +545,7 @@ function infoOf(c: CompanyRec): CoInfo {
   ];
   const personGated = ["name", "title", "email", "phone", "linkedin"];
   const unlockedByMe =
-    !!c.unlocked || engs.some(engUnlocked) || people.some(({ p }) => personGated.some((g) => p.cells[g] && isUnlocked(p.cells[g])));
+    !!c.opened || !!c.unlocked || engs.some(engUnlocked) || people.some(({ p }) => personGated.some((g) => p.cells[g] && isUnlocked(p.cells[g])));
   // A locked company has no name to search (the server sends a placeholder), unless the member's plan names it in the lists (shownName).
   const nameHay = fold(c.hidden ? (c.shownName ?? "") : [c.name, domain && !isSharedHost(domain) ? domain : ""].join(" "));
   const liCell = shown(c.cells.linkedin);
@@ -1100,7 +1100,7 @@ export function signalTest(key: SignalKey): (r: Row) => boolean {
     case "followed":
       return (r) => r.i.c.following;
     case "opened":
-      return (r) => r.i.unlockedByMe || !!r.i.c.unlocked;
+      return (r) => r.i.unlockedByMe;
     case "inPipeline":
       return (r) => !!memberSets.pipeline?.has(r.i.c.id);
     case "wayIn":
@@ -1290,6 +1290,8 @@ export function tabTest(tab: Tab, r: Row): boolean {
     case "following":
       return i.c.following;
     case "unlocked":
+      // A company opens with its seats and people, however it opened (CompanyRec.opened): they are listed with it.
+      if (i.c.opened || i.c.unlocked) return true;
       if (r.p) return personUnlocked(r.p);
       if (r.e) return engUnlocked(r.e) || r.e.people.some(personUnlocked);
       return i.unlockedByMe;
