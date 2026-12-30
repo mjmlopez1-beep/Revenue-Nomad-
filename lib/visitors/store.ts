@@ -30,8 +30,8 @@ import { spendOf } from "../worker/runs";
 import { lookHomeOn, lookSiteEnv, selfOn, visitorSitesOn, visitorsOn } from "./env";
 import { dropLive, forgetLive, nameLive, noteLive, ownLive, takeLive, takeMark } from "./live";
 import { siteFor } from "./siteFor";
-import { ADDRESS_PEOPLE_DAILY, COUNTS_KEEP_DAYS, KEY_RE, MEMBER_CREDITS_MAX, NAMES_MONTH_MAX, RN_HOST, SHOWN_MAX, SITES_MAX, SLUG_RE, VISITORS_KEEP_DAYS, blockOf, builderPage, dayOf, hostOf, isBuilder, monthOf, networkOf, publicAddress, settleFn, zoneRuled, type Hit, type SelfHit, type SelfPage, type Settled, type VisitorPlan } from "./core";
-import { visitorPlan } from "./plan";
+import { ADDRESS_PEOPLE_DAILY, COUNTS_KEEP_DAYS, KEY_RE, FREE_CREDITS_MONTH_MAX, NAME_CREDITS_MAX, RN_HOST, SHOWN_MAX, SITES_MAX, SLUG_RE, VISITORS_KEEP_DAYS, blockOf, builderPage, dayOf, hostOf, isBuilder, monthOf, networkOf, publicAddress, settleFn, zoneRuled, type Hit, type SelfHit, type SelfPage, type Settled, type VisitorPlan } from "./core";
+import { namesMonth } from "./plan";
 import type { NotTheirs } from "./words";
 import { OPEN_STAGES } from "../pipeline";
 import { nameKeyOf, whoseNetwork, type Ask, type Found, type How, type Kind, type OnFile, type Ruled } from "./owner";
@@ -40,32 +40,43 @@ import { SITE_URL } from "../site";
 
 /** Free lookups in one day (whose network an address is), all members together. */
 export const LOOKUPS_DAILY = 5_000;
-/** Of those, what one member's website may use in a day, so one busy or abused site never takes everyone's. Merlin's own pages have as many, counted apart. */
+/** Of those, what one website may use in a day, so one busy or abused site never takes everyone's; 5 for each name a month where that is more (memberLimits). Merlin's own pages have as many, counted apart. */
 export const SITE_LOOKUPS_DAILY = 500;
 /** Free lookups one block of addresses (core.ts blockOf) may use in a day: one IPv6 line holds 65,536 networks, and each would be a new visitor. */
 export const BLOCK_LOOKUPS_DAILY = 50;
-/** Firecrawl credits in one day and one month for members' visits, all in, whatever is asked for them. RN_VISITORS_CREDITS_DAY and RN_VISITORS_CREDITS_MONTH change them. */
-export const CREDITS_DAILY = 100;
-export const CREDITS_MONTH_MAX = 1_000;
+/** Firecrawl credits in one day and one month for members' visits, all in, everyone together. RN_VISITORS_CREDITS_DAY and RN_VISITORS_CREDITS_MONTH change them. */
+export const CREDITS_DAILY = 2_000;
+export const CREDITS_MONTH_MAX = 10_000;
 const setTo = (v: string | undefined, dflt: number) => (/^\d{1,6}$/.test(v?.trim() ?? "") ? Number(v) : dflt);
 export const creditLimits = (env: Record<string, string | undefined> = process.env) => ({ day: setTo(env.RN_VISITORS_CREDITS_DAY, CREDITS_DAILY), month: setTo(env.RN_VISITORS_CREDITS_MONTH, CREDITS_MONTH_MAX) });
+/** On Free: credits, networks whose kind is asked (1 credit each), and paid questions about one network's addresses, in a day. */
+export const FREE_CREDITS_DAILY = 20;
+export const NETWORKS_MEMBER_DAILY = 4;
+export const NETWORK_ASKS_DAILY = 2;
 /**
- * What visits to one member's places may use of them: a fifth of the day's and of the month's at most, so nobody uses up everyone's, and
- * never more than their plan's month. The day's count is in memory, beside the lookups: a restart forgets it, never the month's.
+ * What visits to one member's places may use of them, by the names they have in a month (plan.ts namesMonth), so more names raise every one of
+ * these. With names: NAME_CREDITS_MAX each a month, and a fifth of that in a day, so a flood of visits in one day never takes the month. Half of
+ * a day may go to what kind a network is, and one network's addresses (a provider connects many companies) may have a fifth of the paid
+ * questions. Never past everyone's. The day's counts are in memory, beside the lookups: a restart forgets them, never the month's.
  */
-export const memberLimits = (plan: VisitorPlan, env: Record<string, string | undefined> = process.env) => {
+export const memberLimits = (names: number, env: Record<string, string | undefined> = process.env) => {
   const all = creditLimits(env);
-  return { day: Math.floor(all.day / 5), month: Math.min(MEMBER_CREDITS_MAX[plan], Math.floor(all.month / 5)) };
+  if (!names) return { day: Math.min(FREE_CREDITS_DAILY, Math.floor(all.day / 5)), month: Math.min(FREE_CREDITS_MONTH_MAX, Math.floor(all.month / 5)), networks: NETWORKS_MEMBER_DAILY, asks: NETWORK_ASKS_DAILY, lookups: SITE_LOOKUPS_DAILY };
+  const month = names * setTo(env.RN_VISITORS_CREDITS_NAME, NAME_CREDITS_MAX);
+  const day = Math.ceil(month / 5);
+  return {
+    day: Math.min(day, all.day), month: Math.min(month, all.month),
+    networks: Math.max(NETWORKS_MEMBER_DAILY, Math.floor(day / 2)), asks: Math.max(NETWORK_ASKS_DAILY, Math.floor(day / HIT_PRICE / 5)), lookups: Math.max(SITE_LOOKUPS_DAILY, names * 5),
+  };
 };
-/** Of those, what the kind of a network may take, 1 credit each. An answer is kept for ASK_AGAIN_DAYS. */
-export const NETWORKS_DAILY = 20;
-/** Of those, what visits to one member's places may take: a fifth, so nobody uses up everyone's. In memory, like the day's credits. */
-export const NETWORKS_MEMBER_DAILY = Math.floor(NETWORKS_DAILY / 5);
-/** As many as the month's credits, so the credits are what a month ends on, not the networks. */
-export const NETWORKS_MONTH_MAX = 1_000;
+/** Of everyone's credits, what the kinds of networks may take: half of a day's, so names are never crowded out, and all of a month's. An answer is kept for ASK_AGAIN_DAYS. */
+export const networkLimits = (env: Record<string, string | undefined> = process.env) => {
+  const all = creditLimits(env);
+  return { day: Math.floor(all.day / 2), month: all.month };
+};
 /**
  * What Merlin's own pages (noteSelf) may use, a budget of their own beside members' CREDITS_DAILY and CREDITS_MONTH_MAX: neither takes from
- * the other. So the most a month can cost is 1,200 credits, 1,000 for members and 200 for these pages (under 30 cents more).
+ * the other. So the most a month can cost is 10,200 credits, 10,000 for members and 200 for these pages.
  */
 export const SELF_CREDITS_DAILY = 20;
 export const SELF_CREDITS_MONTH_MAX = 200;
@@ -74,11 +85,9 @@ export const selfLimits = (env: Record<string, string | undefined> = process.env
   const all = creditLimits(env);
   return { day: Math.min(SELF_CREDITS_DAILY, Math.floor(all.day / 5)), month: Math.min(SELF_CREDITS_MONTH_MAX, Math.floor(all.month / 5)) };
 };
-/** Networks new to Merlin, counted on their own: they never take one of members' NETWORKS_DAILY. */
+/** Networks new to Merlin, counted on their own: they never take one of members' (networkLimits). */
 export const SELF_NETWORKS_DAILY = 4;
 export const SELF_NETWORKS_MONTH_MAX = 25;
-/** Paid questions of whose an address is, for the addresses of one network in a day: many visitors from one network never take everyone's. */
-export const NETWORK_ASKS_DAILY = 2;
 /** "Wrong company?" from this many members hides a company from everyone. */
 export const VOTES_SETTLE = 2;
 /** Lookups waiting or under way; a visit past it is dropped. */
@@ -145,7 +154,7 @@ interface Shared extends Queue {
   spent: Map<string, number>;
   /** Networks whose kind was asked today for visits to each member's places. */
   kindsFor: Map<string, number>;
-  /** Paid questions about each network's addresses today, by its public number. */
+  /** Paid questions about each network's addresses today, by whose visits they were for and its public number. */
   nets: Map<string, number>;
   /** Networks whose kind is being asked now: everyone who comes from one shares the answer. */
   kinds: Map<string, Promise<Kind | null>>;
@@ -457,15 +466,15 @@ export async function claimShown(member: string, own: readonly string[], others:
   });
 }
 /**
- * The companies this member may see by name on a paid plan (core.ts NAMES_MONTH_MAX), and how many names they used this month. `news`: those
+ * The companies this member may see by name on a paid plan (`most` a month, plan.ts namesMonth), and how many names they used this month. `news`: those
  * that aren't open to them anyway, the ones to name first at the front; `latest`: the day it last looked at them, or null for one that looked at others.
  *
  * A name once given stays, whatever the plan does in between, so a member who comes back to Pro sees it again and it isn't counted twice.
  * It counts in the month it was given, and in a later one when the company looks at them again and there is room. One this member hid
  * with "Wrong company?" still counts: "Show again" brings its name back. One that is hidden from everyone doesn't.
  */
-export async function claimNames(member: string, plan: VisitorPlan, news: readonly { company: string; latest: string | null }[], nowMs = Date.now()): Promise<{ named: Set<string>; used: number }> {
-  if (plan === "free") return { named: new Set(), used: 0 };
+export async function claimNames(member: string, most: number, news: readonly { company: string; latest: string | null }[], nowMs = Date.now()): Promise<{ named: Set<string>; used: number }> {
+  if (!most) return { named: new Set(), used: 0 };
   return inLane(async () => {
     const p = await visitorsPool();
     const [today, month] = [dayOf(nowMs), monthOf(nowMs)];
@@ -481,7 +490,7 @@ export async function claimNames(member: string, plan: VisitorPlan, news: readon
     const add: string[] = [];
     // New ones first: what was named before is seen by name either way.
     for (const x of [...news.filter((x) => !named.has(x.company)), ...news.filter((x) => named.has(x.company) && !!x.latest && x.latest >= month)]) {
-      if (used >= NAMES_MONTH_MAX[plan] || counts.has(x.company)) continue;
+      if (used >= most || counts.has(x.company)) continue;
       counts.add(x.company);
       named.add(x.company);
       add.push(x.company);
@@ -745,8 +754,9 @@ async function whose(address: string, hash: string, site: Site, payer: string, n
   }
   const from = sourcesNow();
   if (!from || nowMs < line.restTill || nowMs < (line.failed.get(hash) ?? 0) || line.asking.size >= LOOKUPS_WAITING_MAX) return { s: "later" };
+  const most = memberLimits(namesMonth(s, payer, nowMs));
   const used = st.used.get(site.key) ?? 0;
-  if (site.kind !== "profiles" && used >= SITE_LOOKUPS_DAILY) return { s: "later" };
+  if (site.kind !== "profiles" && used >= (self ? SITE_LOOKUPS_DAILY : most.lookups)) return { s: "later" };
   const block = `${lane}block ${hashed(blockOf(address), nowMs)}`;
   const byBlock = st.used.get(block) ?? 0;
   if (byBlock >= BLOCK_LOOKUPS_DAILY) return { s: "later" };
@@ -777,7 +787,6 @@ async function whose(address: string, hash: string, site: Site, payer: string, n
     const limit = creditLimits();
     const own = selfLimits();
     const month = monthOf(nowMs);
-    const most = memberLimits(visitorPlan(s, payer, nowMs) ?? "pro");
     const today = () => st.spent.get(payer) ?? 0;
     const taken = !braked && (await inLane(async () => {
       const p = await visitorsPool();
@@ -802,9 +811,10 @@ async function whose(address: string, hash: string, site: Site, payer: string, n
   /** One of the day's questions about networks, for this member: taken before it is asked, and given back when everyone's are gone. */
   const theirNetwork = async (): Promise<boolean> => {
     const n = st.kindsFor.get(payer) ?? 0;
-    if (n >= NETWORKS_MEMBER_DAILY) return false;
+    if (n >= most.networks) return false;
     st.kindsFor.set(payer, n + 1);
-    if (await may("networks", 1, NETWORKS_DAILY, NETWORKS_MONTH_MAX)) return true;
+    const all = networkLimits();
+    if (await may("networks", 1, all.day, all.month)) return true;
     st.kindsFor.set(payer, Math.max(0, (st.kindsFor.get(payer) ?? 0) - 1));
     return false;
   };
@@ -829,8 +839,8 @@ async function whose(address: string, hash: string, site: Site, payer: string, n
     }),
     pointsBack: (name, a) => from.pointsBack(name, a),
     company: async (a) => {
-      const at = lane + number;
-      const left = () => (st.nets.get(at) ?? 0) < NETWORK_ASKS_DAILY;
+      const at = self ? lane + number : `${payer} ${number}`;
+      const left = () => (st.nets.get(at) ?? 0) < (self ? NETWORK_ASKS_DAILY : most.asks);
       if (!left()) return null;
       return (await paid("company", HIT_PRICE, () => from.company(a), async () => left() && !!st.nets.set(at, (st.nets.get(at) ?? 0) + 1)))?.sites ?? null;
     },
@@ -1243,11 +1253,13 @@ export interface VisitorScore {
   marks: { right: number; wrong: number };
   /** The second, over the last 90 days: visits, those that got a name, and members who acted on one. */
   trial: { visits: number; named: number; acted: number };
+  /** What a named company costs, this calendar month: the credits real members' visits used, and the companies found for them, once for each member. */
+  price: { credits: number; companies: number };
 }
 export const TRIAL_DAYS = 90;
 /** The scorecard: counts of everyone together, never a company, a member or an address. */
 export async function visitorScore(days = 30, nowMs = Date.now()): Promise<VisitorScore> {
-  const out: VisitorScore = { days: [], companies: 0, marks: { right: 0, wrong: 0 }, trial: { visits: 0, named: 0, acted: 0 } };
+  const out: VisitorScore = { days: [], companies: 0, marks: { right: 0, wrong: 0 }, trial: { visits: 0, named: 0, acted: 0 }, price: { credits: 0, companies: 0 } };
   if (!visitorsOn()) return out;
   const p = await visitorsPool();
   const from = dayOf(nowMs, days);
@@ -1270,7 +1282,24 @@ export async function visitorScore(days = 30, nowMs = Date.now()): Promise<Visit
       [from, dayOf(nowMs, TRIAL_DAYS)],
     )
   ).rows[0];
-  return { days: [...by.values()], companies: sums.companies, marks: { right: sums.right, wrong: sums.wrong }, trial: { visits: sums.visits, named: sums.named, acted: sums.acted } };
+  return { days: [...by.values()], companies: sums.companies, marks: { right: sums.right, wrong: sums.wrong }, trial: { visits: sums.visits, named: sums.named, acted: sums.acted }, price: await priceOf(p, nowMs) };
+}
+/** Accounts made for a test, and those that are closed, are nobody's real visits: neither what they cost nor what they found is in it. */
+async function priceOf(p: Pool, nowMs: number): Promise<VisitorScore["price"]> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const month = monthOf(nowMs);
+  const spent = (await p.query<{ member: string; n: number }>("SELECT member, n FROM visitor_spent WHERE month = $1::date", [month])).rows;
+  const found = (
+    await p.query<{ member: string; n: number }>(
+      `SELECT member, count(DISTINCT company)::int AS n FROM (
+         SELECT x.member, d.company FROM visitor_days d JOIN visitor_sites x ON x.key = d.key WHERE x.member <> '' AND d.day >= $1::date
+         UNION ALL SELECT g.member, d.company FROM visitor_days d JOIN visitor_sites x ON x.key = d.key AND x.member = '' JOIN visitor_pages g ON g.slug = d.slug WHERE d.day >= $1::date) t
+       WHERE company NOT IN (${SETTLED}) GROUP BY member`,
+      [month],
+    )
+  ).rows;
+  const sum = (rows: { member: string; n: number }[]) => rows.reduce((n, r) => n + (realAccount(seed, s, r.member) ? r.n : 0), 0);
+  return { credits: sum(spent), companies: sum(found) };
 }
 /** One name Merlin gave a visit. For the owner alone: which companies, never whose page they read. */
 export interface NamedCompany {

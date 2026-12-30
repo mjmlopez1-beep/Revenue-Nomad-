@@ -16,7 +16,6 @@ import { menuKeys, useLayer } from "../../../ui/layer";
 import type { CompanyRecord } from "@/lib/company/record";
 import { shortDay } from "@/lib/pipeline";
 import { picTitle } from "@/lib/paths/ties";
-import { NAMES_MONTH_MAX } from "@/lib/visitors/core";
 import type { LookingRow, LookingView } from "@/lib/visitors/read";
 import { dayWord, isNews, monthWords, namesUsed, newNames, othersWords, peersWord, seeNames, sizePlace, wayTag } from "@/lib/visitors/words";
 import { openPlans } from "../../Billing";
@@ -36,7 +35,7 @@ import { PageShell } from "../frames";
 import { Ic } from "../icons";
 import { FromVisit } from "../LookNote";
 import { setLookCount } from "../lookCount";
-import { AskFunction, Back, CLIENT_WORDS, Card, Hidden, Logo, Names, One, ask, isAt, nameOf, personAt, useScreen, useStill, whole } from "../Looking";
+import { AskFunction, Back, CLIENT_WORDS, Card, Hidden, Logo, Names, NamesUsed, One, ask, isAt, nameOf, personAt, useScreen, useStill, whole } from "../Looking";
 import { useNextStep } from "../NextStep";
 import { Av, Wait } from "../parts";
 import { useDialog } from "../work/parts";
@@ -194,7 +193,7 @@ export function Look2({ head, open }: { head: ReactNode; /** The address, or a S
   // The places there is anything to pick between: set up, or looked at before.
   const places = PLACES.filter((p) => rows.some((x) => x.seen.some((e) => e.place === p)) || view.places.some((w) => w.linked && (w.kind === "profile" ? p === "profile" && !!view.look2?.rn : p === "site")));
   const unnamed = shown.filter((x) => x.r?.locked).length;
-  const full = !!view.plan && !free && view.plan.used >= NAMES_MONTH_MAX[view.plan.name] && unnamed > 0;
+  const full = !!view.plan && !free && view.plan.used >= view.plan.most && unnamed > 0;
   const since = sinceWords(view.look2?.since ?? null, show, view.today);
   const add = pipe ? addable(shown, inPipe) : [];
   const chart = !phone && shown.reduce((n, x) => n + x.n, 0) >= CHART_FROM;
@@ -230,13 +229,13 @@ export function Look2({ head, open }: { head: ReactNode; /** The address, or a S
     const site = live.site;
     const fits = shown.filter((x) => x.r?.fits).length;
     const says = (r: LookingRow) => nameOf(r, r.id ? c.byId.get(r.id) ?? null : null);
-    const p = first ? (first.locked ? null : "This is the first company Merlin could name.") : full ? newNames(view.plan!.name, view.today) : fits ? `${fits === shown.length ? (fits === 1 ? "The company fits" : "All of them fit") : fits === 1 ? "1 of them fits" : `${fits} of them fit`} you.` : null;
+    const p = first ? (first.locked ? null : "This is the first company Merlin could name.") : full ? newNames(view.plan!, view.today) : fits ? `${fits === shown.length ? (fits === 1 ? "The company fits" : "All of them fit") : fits === 1 ? "1 of them fits" : `${fits} of them fit`} you.` : null;
     const pro = (words: string) => (
       <button type="button" className="m-btn m-btn-primary" onClick={() => openPlans("looking")}>
         {words}
       </button>
     );
-    const main = free && unnamed ? pro(seeNames(unnamed)) : full && view.plan!.ultra ? pro(`Get ${NAMES_MONTH_MAX.ultra} with Ultra`) : first?.id && !first.locked ? (
+    const main = free && unnamed ? pro(seeNames(unnamed)) : first?.id && !first.locked ? (
       <button type="button" className="m-btn m-btn-primary" onClick={() => c.openCompany(first.id!)}>
         See the company
       </button>
@@ -716,12 +715,12 @@ function Panel({ x, plan, rec, live, today, go, hold, notFit, set, add, adding }
             <LiveWay rec={rec} deal={deal} />
           ) : null}
           {shut ? (
-            plan!.name === "free" || plan!.ultra ? (
+            plan!.name === "free" ? (
               <button type="button" className="m-btn m-btn-primary" onClick={() => openPlans("looking")}>
-                {plan!.name === "free" ? seeNames(1) : `Get ${NAMES_MONTH_MAX.ultra} with Ultra`}
+                {seeNames(1)}
               </button>
             ) : (
-              <p className="lk-in">{newNames(plan!.name, today)}</p>
+              <NamesUsed plan={plan!} today={today} />
             )
           ) : !r ? (
         write ? (
@@ -834,12 +833,12 @@ function Panel({ x, plan, rec, live, today, go, hold, notFit, set, add, adding }
               </li>
             ))}
           </ul>
-          {plan!.name === "free" || plan!.ultra ? (
+          {plan!.name === "free" ? (
             <button type="button" className={"m-btn m-btn-primary"} onClick={() => openPlans("looking")}>
-              {plan!.name === "free" ? seeNames(1) : `Get ${NAMES_MONTH_MAX.ultra} with Ultra`}
+              {seeNames(1)}
             </button>
           ) : (
-            <p className="lk-in">{newNames(plan!.name, today)}</p>
+            <NamesUsed plan={plan!} today={today} />
           )}
         </>
       ) : !r ? (

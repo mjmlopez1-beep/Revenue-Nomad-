@@ -580,7 +580,7 @@ const React = await import("react");
   check("Added to your targets stays under the note, and Choose alerts opens at its row, which is there", /behind: true \}\)\)\}/.test(lk) && /behind: go\.behind/.test(src("app/post/ui3/data.ts")) && /ALERT_ROW = "notif-looking"/.test(lk) && /id=\{`notif-\$\{r\.id\}`\} tabIndex=\{-1\}/.test(src("app/post/settings/SettingsPage.tsx")) && /openSettings\(c\.openPage, "notif", null, ALERT_ROW\)/.test(lk));
   check("a place says no company could be named only once a company looked or it has been on for a week", /p\.status === "working" && p\.settled\) \? countWords\(0\) : "See which companies look at you\."/.test(lk));
   // A company the plan doesn't name.
-  const PLAN = (name: string, used = 0, ultra = false) => ({ name, used, ultra });
+  const PLAN = (name: "free" | "pro" | "ultra", used = 0) => ({ name, used, most: C.NAMES_MONTH_MAX[name] });
   const bare = (o: object = {}) => r({ id: null, name: null, website: null, locked: true, opens: { person: true, way: true }, days: [{ day: T0, pages: ["profile"] }, { day: back(2), pages: ["profile"] }], dayCount: 2, back: true, ...o });
   const freePage = text(oneOf(bare(), null, "Finance", PLAN("free")).replace(/<\/(article|ul)>/g, "|"));
   check(
@@ -598,20 +598,19 @@ const React = await import("react");
   );
   const onNames = (plan: unknown, full: boolean, unnamed: number) => text(draw(el(L.Names, { plan, today: "2026-12-25", full, unnamed })));
   check(
-    "over the list: Free has the way to names, Pro how many of the month are used, and a full month when the next come, with Ultra only while it can be bought",
+    "over the list: Free has the way to names, Pro how many of the month are used, and a full month when the next come, with no plan nobody can buy",
     onNames(PLAN("free"), false, 3).join() === "See their names with Pro" && onNames(PLAN("free"), false, 1).join() === "See who it is with Pro" && !onNames(PLAN("free"), false, 0).length &&
-      onNames(PLAN("pro", 12), false, 0).join("|") === "12 of 50 names|December" && onNames(PLAN("pro", 50, true), true, 2).join("|") === "50 of 50 names|50 new names on January 1.|Get 200 with Ultra" &&
-      onNames(PLAN("pro", 50), true, 2).join("|") === "50 of 50 names|50 new names on January 1." && onNames(PLAN("ultra", 200), true, 2).join("|") === "200 of 200 names|200 new names on January 1." && onNames(PLAN("pro", 120), true, 2)[0] === "50 of 50 names",
-    [onNames(PLAN("pro", 12), false, 0), onNames(PLAN("pro", 50, true), true, 2)],
+      onNames(PLAN("pro", 12), false, 0).join("|") === "12 of 75 names|December" && onNames(PLAN("pro", 75), true, 2).join("|") === "75 of 75 names|75 new names on January 1." && onNames(PLAN("ultra", 200), true, 2).join("|") === "200 of 200 names|200 new names on January 1." && onNames(PLAN("pro", 120), true, 2)[0] === "75 of 75 names",
+    [onNames(PLAN("pro", 12), false, 0), onNames(PLAN("pro", 75), true, 2)],
   );
-  const fullPage = [oneOf(bare(), null, "Finance", PLAN("pro", 50, true)), oneOf(bare(), null, "Finance", PLAN("pro", 50))].map(text);
-  check("one company past the month's names leads to Ultra while it can be bought, else says when new names come", fullPage[0].includes("Get 200 with Ultra") && !fullPage[1].some((x) => /Ultra|with Pro/.test(x)) && fullPage[1].includes("50 new names on January 1.".replace("January 1", W.monthWords(T0).next)), fullPage);
+  const fullPage = [oneOf(bare(), null, "Finance", PLAN("pro", 75))].map(text);
+  check("one company past the month's names says when new names come, and offers no plan nobody can buy", !fullPage[0].some((x) => /Ultra|with Pro/.test(x)) && fullPage[0].includes("75 new names on January 1.".replace("January 1", W.monthWords(T0).next)), fullPage);
   check("the month and the day of the next names, over a year's end and in a short month", JSON.stringify([W.monthWords("2026-12-31"), W.monthWords("2027-02-01")]) === JSON.stringify([{ month: "December", next: "January 1" }, { month: "February", next: "March 1" }]));
   const inTrial = oneOf(r({ shut: true }), null, "Finance", PLAN("pro", 3));
   check("in the trial a company named here and not opened yet has its name, its own logo and one tap to open it", text(inTrial).includes("Someone at Copperleaf Logistics read your pricing.") && text(inTrial).includes("Open the company") && !text(inTrial).includes("Write a note") && text(inTrial).includes("Wrong company?"), text(inTrial));
   const { planCards } = await import("../lib/billing/compare");
   const lines = (looking: boolean, ultra = false) => planCards({ closeHidden: !ultra, soon: [] } as never, looking).map((x) => x.items.filter((i) => /names a month|looked at you/.test(i)).join());
-  check("each plan says what it has here in one line, and nothing of it while the switch is off", [lines(true), lines(true, true)].every((x) => x.join("|") === "What kind of company looked at you|50 company names a month in Who's looking|200 company names a month in Who's looking") && lines(false).join("") === "" && JSON.stringify(planCards()) === JSON.stringify(planCards(undefined, false)), lines(true));
+  check("each plan says what it has here in one line, and nothing of it while the switch is off", [lines(true), lines(true, true)].every((x) => x.join("|") === "What kind of company looked at you|75 company names a month in Who's looking|200 company names a month in Who's looking") && lines(false).join("") === "" && JSON.stringify(planCards()) === JSON.stringify(planCards(undefined, false)), lines(true));
   const place = (o: object = {}) => ({ id: "profile", kind: "profile", website: null, connected: true, linked: true, missing: false, on: true, status: "working", ...o });
   const setup = (places: object[], more: object = {}) => draw(el(L.SetUp, { view: { today: T0, fn: "Finance", peers: "Finance", from: null, mine: [], others: [], places, sites: false, ...more }, set: noop, title: "Where Merlin looks" }));
   const link0 = text(setup([place({ linked: false, connected: false, on: false, status: "waiting" })]));
@@ -637,14 +636,14 @@ const React = await import("react");
   check("a card and the page never say one sentence twice", [page, clientPage, lockedPage, link0, freePage, ...fullPage].every((t) => new Set(t).size === t.length), [page, clientPage, lockedPage, link0].map((t) => t.filter((x, n) => t.indexOf(x) !== n)));
 
   const day0 = { day: T0, ruled: { home: 5, vpn: 2 }, visits: 200, companies: 2, named: 9, unconfirmed: 1, later: 3, unlinked: 40, taps: 2, lookups: 9, networks: 4, credits: 14 };
-  const score = (o: object = {}) => text(draw(el(D.LookingCard, { d: { days: [day0], companies: 2, marks: { right: 0, wrong: 0 }, trial: { visits: 200, named: 1, acted: 1 }, limits: { day: 100, month: 1_000 }, line: "<script>", plain: "<script async>", ...o } })));
+  const score = (o: object = {}) => text(draw(el(D.LookingCard, { d: { days: [day0], companies: 2, marks: { right: 0, wrong: 0 }, trial: { visits: 200, named: 1, acted: 1 }, limits: { day: 2_000, month: 10_000 }, price: { credits: 1_638, companies: 78 }, line: "<script>", plain: "<script async>", ...o } })));
   const s0 = score();
   check("the scorecard counts different companies, wrong ones, and the visits nobody could be asked about", s0.includes("2 companies looked at members in 30 days.") && [["Visits with a name", "9"], ["Couldn't be asked about", "A limit was reached, or a source was away", "3"], ["Profiles not on Merlin", "Not counted as visits", "40"], ["\u201cWrong company?\u201d taps", "2"]].every((x) => s0.join("|").includes(x.join("|"))), s0);
   check("test 1: 30 people at work, 9 in 10 names right; test 2: 90 days, the share named and who acted", s0.join("|").includes("Test 1: 30 people at work|Pass: 9 in 10 names right|None checked") && s0.join("|").includes("Test 2: 90 days|1 member acted on a name|Under 1% named") && !s0.some((x) => /20 companies|20 real/.test(x)), s0);
   const d3 = src("app/post/admin3/Data3.tsx");
   check(
     "it has both lines to copy, each on its own button, and says where the credits stop, all in",
-    s0.includes("Copy the site's line") && s0.includes("Copy the plain line") && s0.join("|").includes("Firecrawl credits|Stops at 100 a day, 1,000 a month|14") && /copyText\(d\.line!\)\}>\s*Copy the site&apos;s line/.test(d3) && /copyText\(d\.plain!\)\}>\s*Copy the plain line/.test(d3),
+    s0.includes("Copy the site's line") && s0.includes("Copy the plain line") && s0.join("|").includes("Firecrawl credits|Stops at 2,000 a day, 10,000 a month|14|Credits a named company|This month: 1,638 for 78 at members' own pages|21.0") && score({ price: { credits: 40, companies: 0 } }).join("|").includes("Credits a named company|No company named this month|None") && /copyText\(d\.line!\)\}>\s*Copy the site&apos;s line/.test(d3) && /copyText\(d\.plain!\)\}>\s*Copy the plain line/.test(d3),
     s0,
   );
   const verdict = (right: number, wrong: number) => score({ marks: { right, wrong } }).find((x) => / right/.test(x) && / of /.test(x) && !/Pass/.test(x));
@@ -724,7 +723,7 @@ writeFileSync(path.join(dir, "intel.json"), JSON.stringify({
   rnlink: Object.fromEntries(Object.entries(PROFILES).map(([id, slug]) => [id, link(slug)])),
   integrations: { members: { m_ana: { slack: { kind: "slack", url: "https://hooks.slack.com/services/T000/B000/madeup", addedAt: ago(5) } } }, stats: { sent: {}, failed: 0, connects: 1, removes: 0 } },
 }));
-/** One member may use a fifth of everyone's credits, and most parts here have one member: room for all of it. The limits have parts of their own. */
+/** Most parts here have one member, and room for all it asks. The limits have parts of their own. */
 const ROOM = { RN_VISITORS_CREDITS_DAY: "90000", RN_VISITORS_CREDITS_MONTH: "90000" };
 for (const k of Object.keys(process.env)) if (/^(RN_(?!TEST_DATABASE_URL)|DATABASE_URL|RESEND_|FIRECRAWL|STRIPE)/.test(k)) delete process.env[k];
 Object.assign(process.env, { RN_DATA_DIR: dir, RN_INTEL_SEED: path.join(dir, "seed.json"), RN_ADMIN_EMAILS: "owner@merlin-people-made-up.co, second@merlin-people-made-up.co", RN_JOBS: "0", RN_VISITORS_POLICY: "draft", RN_PUBLIC_URL: "https://merlin.example.com", RN_LOGO_LOOKUP: "off", RN_LOG_IP_HEADERS: "1", ...ROOM, RESEND_API_KEY: "made-up", RN_EMAIL_FROM: "Merlin <alerts@merlin.example>" });
@@ -877,7 +876,7 @@ try {
   check("it is kept as a company, a page and a day, never how often or when", JSON.stringify(kept) === JSON.stringify([{ day: T0, company: "fernhill.example", key, slug: "ana-asks", fn: "Finance", page: "profile" }]) && columns === "day,company,key,slug,fn,page", [kept, columns]);
 
   /* 8. the address */
-  // As ROOM does for credits: one member's fifth of the networks has a check of its own below.
+  // As ROOM does for credits: one member's part of the networks has a check of its own below.
   (globalThis as Any).__merlinVisitors.kindsFor = { get: () => 0, set: () => undefined, clear: () => undefined };
   const visit = async (a: string, slug: string, at = NOW, zone = EASTERN) => S.noteVisit(site, { key, slug, page: "profile", zone }, a, at);
   const count = async (what: string) => (await S.flushVisitors(), Number((await rows("SELECT coalesce(sum(n), 0) AS n FROM visitor_counts WHERE what = $1", [what]))[0].n));
@@ -950,7 +949,7 @@ try {
   check("so does the month's", asked.paid.length === paid0 + 1);
   Object.assign(process.env, ROOM);
   await db.query("UPDATE visitor_counts SET n = n - 10000 WHERE what = 'credits'");
-  check("unset, they are 100 credits a day and 1,000 a month", JSON.stringify(S.creditLimits({})) === JSON.stringify({ day: 100, month: 1_000 }) && S.creditLimits({ RN_VISITORS_CREDITS_DAY: "0" }).day === 0 && S.creditLimits({ RN_VISITORS_CREDITS_DAY: "lots" }).day === 100);
+  check("unset, they are 2,000 credits a day and 10,000 a month", JSON.stringify(S.creditLimits({})) === JSON.stringify({ day: 2_000, month: 10_000 }) && S.creditLimits({ RN_VISITORS_CREDITS_DAY: "0" }).day === 0 && S.creditLimits({ RN_VISITORS_CREDITS_DAY: "lots" }).day === 2_000);
   const month = new Date(NOW).toISOString().slice(0, 7);
   await t.tableInternals.mutate((d) => void ((d as { spend?: unknown }).spend = { months: { [month]: { runs: { r1: 9_999 } } } }));
   nets.set(A(44), net("AS64604 Example Maker 4 LLC"));
@@ -965,33 +964,36 @@ try {
   const networks = async (n: number, day = T0) => db.query("INSERT INTO visitor_counts (day, what, n) VALUES ($1::date, 'networks', $2) ON CONFLICT (day, what) DO UPDATE SET n = excluded.n", [day, n]);
   const wasN = Number((await rows("SELECT n FROM visitor_counts WHERE what = 'networks' AND day = $1", [T0]))[0].n);
   const otherDay = `${T0.slice(0, 8)}${T0.endsWith("01") ? "02" : "01"}`;
-  await networks(S.NETWORKS_DAILY);
+  await networks(S.networkLimits().day);
   const creditsWas = await count("credits");
   await visit(A(44), "ana-asks");
   const full = asked.kind.length;
   await networks(1);
-  await networks(S.NETWORKS_MONTH_MAX - 1, otherDay);
+  await networks(S.networkLimits().month - 1, otherDay);
   await visit(A(44), "ana-asks");
-  check("questions about networks stop at 20 a day and 1,000 a month, as many as its credits", S.NETWORKS_DAILY === 20 && S.NETWORKS_MONTH_MAX === S.CREDITS_MONTH_MAX && full === kinds0 && asked.kind.length === kinds0);
+  check("questions about networks stop at half of a day's credits and all of a month's", JSON.stringify(S.networkLimits({})) === JSON.stringify({ day: 1_000, month: 10_000 }) && full === kinds0 && asked.kind.length === kinds0);
   check("a question that was not asked costs nothing", (await count("credits")) === creditsWas, [creditsWas, await count("credits")]);
   await db.query("DELETE FROM visitor_counts WHERE what = 'networks' AND day = $1::date", [otherDay]);
   await networks(wasN);
-  // One member's visits take a fifth of the day's, and the rest is there for everyone else.
+  // One member's visits take half of their own day's credits, and the rest is there for everyone else.
   {
     const keep = ["visitor_counts", "visitor_spent", "visitor_networks", "visitor_days", "visitor_named"];
     await S.flushVisitors();
     for (const x of keep) await db.query(`CREATE TABLE ${x}_0 AS SELECT * FROM ${x}`);
     await networks(0);
-    const mem = (globalThis as Any).__merlinVisitors as { kindsFor: Map<string, number> };
-    const roomy = mem.kindsFor;
-    mem.kindsFor = new Map();
+    const mem = (globalThis as Any).__merlinVisitors as { kindsFor: Map<string, number>; spent: Map<string, number> };
+    const [roomy, wasSpent] = [mem.kindsFor, mem.spent];
+    [mem.kindsFor, mem.spent] = [new Map(), new Map()];
+    await db.query("DELETE FROM visitor_spent");
+    process.env.RN_VISITORS_CREDITS_NAME = "1"; // 75 a month, 15 a day
     const n0 = asked.kind.length;
-    for (let i = 0; i < 6; i++) (nets.set(A(240 + i), net(`AS6469${i} Example Maker Q${i} LLC`)), await visit(A(240 + i), "ana-asks"));
+    for (let i = 0; i < 9; i++) (nets.set(A(230 + i), net(`AS6469${i} Example Maker Q${i} LLC`)), await visit(A(230 + i), "ana-asks"));
     const hers = asked.kind.length - n0;
-    nets.set(A(247), net("AS64696 Example Maker Q6 LLC"));
+    nets.set(A(247), net("AS64699 Example Maker Q6 LLC"));
     await visit(A(247), "ben-books");
-    check("one member's visits take 4 of the day's 20 questions about networks, and another member's still get theirs", S.NETWORKS_MEMBER_DAILY === 4 && hers === 4 && asked.kind.length - n0 === 5, [hers, asked.kind.length - n0]);
-    mem.kindsFor = roomy;
+    check("one member's visits take half of their day's credits for networks, and another member's still get theirs", hers === 7 && asked.kind.length - n0 === 8, [hers, asked.kind.length - n0]);
+    [mem.kindsFor, mem.spent] = [roomy, wasSpent];
+    delete process.env.RN_VISITORS_CREDITS_NAME;
     await S.flushVisitors();
     for (const x of keep) (await db.query(`DELETE FROM ${x}`), await db.query(`INSERT INTO ${x} SELECT * FROM ${x}_0`), await db.query(`DROP TABLE ${x}_0`));
   }
@@ -1289,24 +1291,24 @@ try {
     const reset = async () => void (await db.query("DELETE FROM visitor_names WHERE member = $1", [L]));
     await db.query("DELETE FROM visitor_pool"); // nothing at others, so the count is their own visitors alone
     await reset();
-    await fill(48);
+    await fill(73);
     await db.query("DELETE FROM visitor_days WHERE slug = 'filler-12'");
     await visits([site("c_law2")], C.dayOf(NOW, 2));
     await visits([site("c_freight1"), site("c_freight2")]);
     await visits([site("c_build1")], C.dayOf(NOW, 3));
     const nearly = await see();
-    check("past the month's 50, the latest visitors have the names, and the rest show as on Free", nearly.plan!.used === 50 && names(nearly.mine) === "Freight Zebrano A,Freight Zebrano B,locked,locked" && !/zebrano-(law|build)/.test(JSON.stringify(nearly)), [nearly.plan, names(nearly.mine)]);
+    check("past the month's 75, the latest visitors have the names, and the rest show as on Free", nearly.plan!.used === 75 && nearly.plan!.most === 75 && names(nearly.mine) === "Freight Zebrano A,Freight Zebrano B,locked,locked" && !/zebrano-(law|build)/.test(JSON.stringify(nearly)), [nearly.plan, names(nearly.mine)]);
     const gave = (await mine(L, { op: "wrong", website: site("c_freight1") })).j;
-    check("Wrong company? never makes room for one more name: the one hidden still counts this month", gave.plan.used === 50 && names(gave.mine) === "Freight Zebrano B,locked,locked" && gave.hidden.length === 1, [gave.plan, names(gave.mine)]);
+    check("Wrong company? never makes room for one more name: the one hidden still counts this month", gave.plan.used === 75 && names(gave.mine) === "Freight Zebrano B,locked,locked" && gave.hidden.length === 1, [gave.plan, names(gave.mine)]);
     const undone = (await mine(L, { op: "right", ref: gave.hidden[0].ref })).j;
-    check("shown again, it is still named, and the month never holds more than 50 names", names(undone.mine) === "Freight Zebrano A,Freight Zebrano B,locked,locked" && undone.plan.used === 50 && (await count()) === 50, [undone.plan, names(undone.mine)]);
+    check("shown again, it is still named, and the month never holds more than 75 names", names(undone.mine) === "Freight Zebrano A,Freight Zebrano B,locked,locked" && undone.plan.used === 75 && (await count()) === 75, [undone.plan, names(undone.mine)]);
     // The next month.
     const nextMonth = Date.parse(`${C.monthOf(NOW + 32 * DAY - (new Date(NOW).getUTCDate() - 1) * DAY)}T18:00:00Z`);
     // What looked at others in the last 7 days is named and counts too, and how much of that is left on the 1st depends on today's date: it waits outside.
     await db.query("CREATE TEMP TABLE away AS SELECT * FROM visitor_days WHERE slug <> 'filler-12'");
     await db.query("DELETE FROM visitor_days WHERE slug <> 'filler-12'");
     const later = await see(nextMonth);
-    check("the next month has 50 new ones: the two that waited are named, and what was named before still is and doesn't count until it returns", later.mine.length === 4 && later.mine.every((r) => !r.locked) && later.plan!.used === 2, [later.plan, names(later.mine)]);
+    check("the next month has 75 new ones: the two that waited are named, and what was named before still is and doesn't count until it returns", later.mine.length === 4 && later.mine.every((r) => !r.locked) && later.plan!.used === 2, [later.plan, names(later.mine)]);
     await visits([site("c_freight2")], C.dayOf(nextMonth));
     check("one that returns then counts in that month, once", (await see(nextMonth)).plan!.used === 3 && (await see(nextMonth)).plan!.used === 3);
     await looked(site("c_freight3"), ["filler-4", "filler-5", "filler-6"], C.dayOf(nextMonth));
@@ -1351,9 +1353,9 @@ try {
     await onPlan("trial");
     const tried = await see();
     check("in the trial they are named here and still to be opened everywhere else, one tap each", tried.mine.filter((r) => r.shut).length === 3 && tried.mine.every((r) => !!r.name && !!r.id && !r.locked) && tried.plan!.used === 3);
-    const onSale = async (o: object) => { Object.assign(process.env, o); const x = (await see()).plan!.ultra; for (const k of Object.keys(o)) delete process.env[k]; return x; };
-    const sale = { RN_ULTRA: "1", STRIPE_PRICE_CLOSE_MONTH: "made-up", STRIPE_PRICE_CLOSE_YEAR: "made-up" };
-    check("Ultra is offered only while it can be bought, and never to who has it", !(await onSale({})) && (await onSale(sale)) && (await onPlan("ultra"), !(await onSale(sale))));
+    const { namesMonth } = await import("../lib/visitors/plan");
+    const most = async (k: keyof typeof KINDS) => (await onPlan(k), namesMonth(await t.loadState(), L, NOW));
+    check("one place says how many names a member has in a month: none on Free, 75 on Pro and in the trial, 200 on Ultra", [await most("free"), await most("pro"), await most("trial"), await most("ultra")].join() === "0,75,75,200" && (await see()).plan!.most === 200);
     // Open to them already, and it looked at others.
     await onPlan("pro");
     await reset();
@@ -1402,10 +1404,10 @@ try {
     };
     const one = await spend("free", 0);
     check("a paid answer counts for the member whose place was looked at, and the same answer costs nobody again", one.paid === 1 && one.spent >= 5 && one.spent <= 6 && (await one.again()) === 1 && (await rows("SELECT member FROM visitor_spent")).map((r) => r.member).join() === "m_f11", one);
-    const tries = [await spend("free", 56), await spend("free", 55), await spend("pro", 60), await spend("pro", 1_196), await spend("trial", 1_195), await spend("ultra", 1_196), await spend("ultra", 4_796)];
-    check("a month's paid answers for one member stop at 60 credits on Free, 1,200 on Pro and the trial, 4,800 on Ultra: past it only the free source is asked", tries.map((x) => x.paid).join() === "0,1,1,0,1,1,0" && tries.every((x) => x.spent <= 4_800), tries.map((x) => [x.paid, x.spent]));
+    const tries = [await spend("free", 56), await spend("free", 55), await spend("pro", 60), await spend("pro", 1_946), await spend("trial", 1_945), await spend("ultra", 1_946), await spend("ultra", 5_196)];
+    check("a month's paid answers for one member stop at 60 credits on Free, 1,950 on Pro and the trial, 5,200 on Ultra: past it only the free source is asked", tries.map((x) => x.paid).join() === "0,1,1,0,1,1,0" && tries.every((x) => x.spent <= 5_200), tries.map((x) => [x.paid, x.spent]));
     check("and their page stays as it was, with no error", (await mine("m_f11")).status === 200);
-    // Everyone's limits as they are, 100 a day and 1,000 a month: one member has 20 and 200 of them, whatever their plan, and the rest is for others.
+    // Everyone's limits as they are: one member has their own part of them, and the rest is for others.
     await db.query("UPDATE visitor_counts SET n = 0 WHERE what = 'credits'");
     for (const k of Object.keys(ROOM)) delete process.env[k];
     const day = NOW + 40 * DAY; // a day of its own, on which nobody used any
@@ -1420,16 +1422,87 @@ try {
       }
       return asked.paid.length - was;
     };
-    for (const id of ["m_f11", "m_f9"]) await onPlan("ultra", id);
+    for (const id of ["m_f11", "m_f9"]) await onPlan("free", id);
     await db.query("DELETE FROM visitor_spent");
     const [usedA, usedB] = [await share("filler-11", 6), await share("filler-9", 6)];
-    check("one member's places use a fifth of the day's credits at most, on Ultra too, and the next member still has theirs", usedA === usedB && usedA === Math.floor(20 / one.spent) && usedA > 0, [usedA, usedB, one.spent]);
-    await db.query("INSERT INTO visitor_spent (member, month, n) VALUES ('m_f10', $1::date, 196)", [C.monthOf(day)]);
-    await onPlan("ultra", "m_f10");
-    const past = await share("filler-10", 1);
-    await db.query("UPDATE visitor_spent SET n = 195 WHERE member = 'm_f10'");
-    check("and a fifth of the month's", past === 0 && (await share("filler-10", 1)) === 1);
-    check("the shares follow what everyone's are set to, and a plan's own month where that is less", JSON.stringify([S.memberLimits("free", {}), S.memberLimits("ultra", {}), S.memberLimits("pro", ROOM), S.memberLimits("pro", { RN_VISITORS_CREDITS_DAY: "0" })]) === JSON.stringify([{ day: 20, month: 60 }, { day: 20, month: 200 }, { day: 18_000, month: 1_200 }, { day: 0, month: 200 }]));
+    check("on Free one member's places use 20 credits a day at most, and the next member still has theirs", usedA === usedB && usedA === Math.floor(20 / one.spent) && usedA > 0, [usedA, usedB, one.spent]);
+    await db.query("INSERT INTO visitor_spent (member, month, n) VALUES ('m_f10', $1::date, 0)", [C.monthOf(day)]);
+    await onPlan("pro", "m_f10");
+    process.env.RN_VISITORS_CREDITS_NAME = "1";
+    check("a member with names has a fifth of their month in a day, by the limit the owner set for each name", (await share("filler-10", 5)) === Math.floor(15 / one.spent));
+    delete process.env.RN_VISITORS_CREDITS_NAME;
+    const lim = (names: number, env: object = {}) => { const x = S.memberLimits(names, env as Record<string, string>); return [x.day, x.month, x.networks, x.asks, x.lookups].join(); };
+    check(
+      "a member's limits go by their names: Free as it was, 75 names 1,950 credits, 500 names 13,000, and never past everyone's",
+      lim(0) === "20,60,4,2,500" && lim(75) === "390,1950,195,15,500" && lim(500, { RN_VISITORS_CREDITS_DAY: "5000", RN_VISITORS_CREDITS_MONTH: "25000" }) === "2600,13000,1300,104,2500" && lim(75, { RN_VISITORS_CREDITS_DAY: "0" }).startsWith("0,1950") && lim(500).startsWith("2000,10000") && lim(75, { RN_VISITORS_CREDITS_NAME: "20" }).startsWith("300,1500") && lim(0, { RN_VISITORS_CREDITS_MONTH: "200" }).startsWith("20,40"),
+      [lim(0), lim(75), lim(500)],
+    );
+
+    // 5. A month on Pro, with every limit as it ships: for each name, 9 networks that are no company's, one the two sources differ on, and one they agree on.
+    {
+      const mem = (globalThis as Any).__merlinVisitors as { kindsFor: unknown; spent: Map<string, number>; day: string };
+      const roomy = mem.kindsFor;
+      mem.kindsFor = new Map();
+      await onPlan("pro");
+      await db.query("DELETE FROM visitor_names");
+      await db.query("DELETE FROM visitor_spent");
+      // What looked at others takes names too, and waits outside.
+      await db.query("CREATE TEMP TABLE away AS SELECT * FROM visitor_days WHERE slug <> 'filler-12'");
+      await db.query("DELETE FROM visitor_days");
+      await db.query("DELETE FROM visitor_pool");
+      await db.query("DELETE FROM visitor_counts WHERE what IN ('credits', 'networks', 'lookups')");
+      useSources({ ...fake, kind: async (asn) => ({ kind: /1$|2$/.test(asn) ? "business" : "isp", site: null, credits: 1 }) });
+      await S.syncProfiles(); // their account's visits were wiped above
+      await db.query("UPDATE visitor_pages SET since = '2000-01-01'");
+      const first = nextMonth;
+      let ip = 0;
+      const come = async (org: string, tail: number, sites: string[] | null, ms: number) => {
+        const a = `45.${10 + (ip >> 8)}.${ip++ & 255}.7`;
+        nets.set(a, net(`AS${7_000_000 + ip * 10 + tail} ${org}`));
+        if (sites) firms.set(a, { sites, credits: 5 });
+        await visit(a, "filler-12", ms);
+      };
+      const month = C.monthOf(first);
+      const days = Array.from({ length: 31 }, (_, i) => first + i * DAY).filter((ms) => C.monthOf(ms) === month);
+      const BUSY = 10; // one day with 15 companies, the rest shared over the other days
+      const spentOn = async (d: string) => Number((await rows("SELECT coalesce(sum(n), 0) AS n FROM visitor_counts WHERE what = 'credits' AND day = $1::date", [d]))[0].n);
+      let company = 0;
+      for (const [i, ms] of days.entries()) {
+        const others = days.length - 1;
+        const k = i > BUSY ? i - 1 : i;
+        const today = i === BUSY ? 15 : Math.floor(((k + 1) * 63) / others) - Math.floor((k * 63) / others);
+        for (let n = 0; n < today; n++) {
+          for (let x = 0; x < 9; x++) await come(`Made Up Line ${ip} Broadband Partners Q${ip}`, 5, null, ms);
+          await come(`Unsure Mill ${ip} LLC`, 2, [`someoneelse${ip}.example`], ms);
+          company++;
+          await come(`Visiting Maker ${company} LLC`, 1, [`visitingmaker${company}.example`], ms);
+        }
+        await S.flushVisitors();
+        await see(ms);
+      }
+      const end = days.at(-1)!;
+      const full = await see(end);
+      const locked = full.mine.filter((r) => r.locked);
+      const used = Number((await rows("SELECT n FROM visitor_spent WHERE member = $1 AND month = $2::date", [L, month]))[0].n);
+      const busyDay = await spentOn(C.dayOf(days[BUSY]));
+      console.log(`  a month on Pro: ${company} companies came, ${full.plan!.used} named, ${used} credits (${(used / company).toFixed(1)} a company), ${busyDay} on the busiest day`);
+      check("a month on Pro with 78 companies names 75, and the busy day of 15 stops none of them", company === 78 && full.mine.length === 78 && full.plan!.used === 75 && full.mine.filter((r) => !r.locked).length === 75, [company, full.mine.length, full.plan]);
+      check("number 76 and the rest are described and never named", locked.length === 3 && locked.every((r) => r.name === null && r.website === null && r.id === null && r.latest >= C.dayOf(end, 3)), locked.map((r) => r.latest));
+      check("the whole month's credits stay under that member's limit, and the busy day under the day's", used === 78 * 21 && used <= S.memberLimits(75).month && busyDay === 15 * 21 && busyDay <= S.memberLimits(75).day, [used, busyDay]);
+      const price = (await S.visitorScore(30, end)).price;
+      check("the owner's page says what a named company costs this month: 21 credits here", price.credits === used && price.companies === 78, price);
+      // A flood of visits in one day.
+      const flood = end + 5 * DAY;
+      await db.query("DELETE FROM visitor_spent");
+      for (let x = 0; x < 260; x++) await come(`Flood Mill ${ip} LLC`, 2, [`someoneelse${ip}.example`], flood);
+      const flooded = await spentOn(C.dayOf(flood));
+      check("a flood of visits in one day stops at that member's day, 390 credits, far from everyone's", flooded <= 390 && flooded > 380 && flooded < S.creditLimits({}).day / 5 + 1, flooded);
+      mem.kindsFor = roomy;
+      useSources(fake);
+      await db.query("INSERT INTO visitor_days SELECT * FROM away");
+      await db.query("DROP TABLE away");
+      for (const x of ["visitor_pool", `visitor_days WHERE day > '${T0}'`, `visitor_counts WHERE day > '${T0}'`, "visitor_named WHERE company LIKE 'visitingmaker%'", "visitor_networks WHERE asn LIKE 'AS7%'"]) await db.query(`DELETE FROM ${x}`);
+    }
     Object.assign(process.env, ROOM);
     for (const x of ["visitor_days", "visitor_counts"]) await db.query(`DELETE FROM ${x} WHERE day > $1::date`, [T0]);
     await db.query("DELETE FROM visitor_spent");
@@ -1589,10 +1662,10 @@ try {
     const month = C.monthOf(day);
     const kept = (await db.query("SELECT company, month::text AS month, last::text AS last FROM visitor_names WHERE member = 'm_ana'")).rows;
     await db.query("DELETE FROM visitor_names WHERE member = 'm_ana'");
-    await db.query("INSERT INTO visitor_names (member, company, month, last) SELECT 'm_ana', 'used' || i || '.example', $1::date, $2::date FROM generate_series(1, 50) AS i", [month, C.dayOf(day)]);
+    await db.query("INSERT INTO visitor_names (member, company, month, last) SELECT 'm_ana', 'used' || i || '.example', $1::date, $2::date FROM generate_series(1, 75) AS i", [month, C.dayOf(day)]);
     await again();
     const past = await sends();
-    check("on Pro past the month's 50, the described words, and one they have open keeps its name", past.n === 2 && past.got.filter(bare).length === 1 && past.texts.some((x) => /^Someone at Fernhill Data /.test(x)) && past.texts.some((x) => x.startsWith("A freight company read your profile.")), past.texts);
+    check("on Pro past the month's 75, the described words, and one they have open keeps its name", past.n === 2 && past.got.filter(bare).length === 1 && past.texts.some((x) => /^Someone at Fernhill Data /.test(x)) && past.texts.some((x) => x.startsWith("A freight company read your profile.")), past.texts);
     await db.query("DELETE FROM visitor_names WHERE member = 'm_ana'");
     for (const k of kept) await db.query("INSERT INTO visitor_names (member, company, month, last) VALUES ('m_ana', $1, $2::date, $3::date)", [k.company, k.month, k.last]);
     await db.query("DELETE FROM visitor_days WHERE company LIKE 'zebrano-%'");
@@ -2088,6 +2161,8 @@ try {
     // One network: one question about its kind, and two a day about its addresses.
     await db.query("UPDATE visitor_counts SET n = 0 WHERE what IN ('credits', 'networks')");
     await db.query("DELETE FROM visitor_spent");
+    process.env.RN_VISITORS_CREDITS_NAME = "1"; // a day of 15 credits: two paid questions for one network
+    (globalThis as Any).__merlinVisitors.spent.clear();
     const busy = [201, 202, 203, 204, 205].map((n) => `192.0.2.${n}`);
     for (const a of busy) (nets.set(a, net("AS64955 Made Up Mills LLC")), firms.set(a, { sites: [`mill${a.split(".")[3]}.example`], credits: 5 }));
     const [k0, p0] = [asked.kind.length, asked.paid.length];
@@ -2096,6 +2171,7 @@ try {
     for (const a of busy.slice(3)) await visit(a, "ben-books");
     check("visitors who come from one new network at once ask about it once", together === 1, together);
     check("one network's addresses take 2 paid answers a day and no more", asked.paid.length - p0 === S.NETWORK_ASKS_DAILY && S.NETWORK_ASKS_DAILY === 2, asked.paid.length - p0);
+    delete process.env.RN_VISITORS_CREDITS_NAME;
 
     // Two companies of different names on one website.
     const elder = async (a: string, org: string) => {
@@ -2242,8 +2318,8 @@ try {
     await go(A(206));
     check("with its own credits for the day used, nothing more is paid for and the visit waits", asked.paid.length === paidWas && (await self()).why.later === 1 && (await self()).credits === seen.credits);
     delete process.env.RN_VISITORS_CREDITS_DAY;
-    await db.query("UPDATE visitor_counts SET n = 1000 WHERE what = 'credits'");
-    await db.query("INSERT INTO visitor_counts (day, what, n) VALUES ($1::date, 'credits', 1000) ON CONFLICT (day, what) DO UPDATE SET n = 1000", [T0]);
+    await db.query(`UPDATE visitor_counts SET n = ${S.CREDITS_MONTH_MAX} WHERE what = 'credits'`);
+    await db.query("INSERT INTO visitor_counts (day, what, n) VALUES ($1::date, 'credits', $2::int) ON CONFLICT (day, what) DO UPDATE SET n = excluded.n", [T0, S.CREDITS_MONTH_MAX]);
     await go(A(206), "rates");
     check("and with members' month all used, its own pages still have theirs", asked.paid.length > paidWas && (await self()).credits > seen.credits, [asked.paid.length - paidWas, (await self()).credits]);
     await db.query("DELETE FROM visitor_counts WHERE what = 'credits'");

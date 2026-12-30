@@ -8,7 +8,7 @@ import { firstOf } from "../partners";
 import { shortDay } from "../pipeline";
 import type { CompanyRecord } from "../company/record";
 import type { About } from "./about";
-import { NAMES_MONTH_MAX, POOL_PEOPLE, type OwnRow, type PageKind, type VisitorPlan } from "./core";
+import { POOL_PEOPLE, type OwnRow, type PageKind } from "./core";
 
 type Row = Pick<OwnRow, "days" | "dayCount" | "latest" | "back">;
 
@@ -100,9 +100,9 @@ export function monthWords(today: string): { month: string; next: string } {
   const name = (ms: number) => new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "UTC" }).format(ms);
   return { month: name(Date.UTC(y, m - 1, 1)), next: `${name(Date.UTC(y, m, 1))} 1` };
 }
-/** "12 of 50 names". Never more than the plan has, after a move from Ultra to Pro. */
-export const namesUsed = (p: { name: VisitorPlan; used: number }): string => `${Math.min(p.used, NAMES_MONTH_MAX[p.name])} of ${NAMES_MONTH_MAX[p.name]} names`;
-export const newNames = (plan: VisitorPlan, today: string): string => `${NAMES_MONTH_MAX[plan]} new names on ${monthWords(today).next}.`;
+/** "12 of 75 names". Never more than they have, after a move from Ultra to Pro. */
+export const namesUsed = (p: { used: number; most: number }): string => `${Math.min(p.used, p.most)} of ${p.most} names`;
+export const newNames = (p: { most: number }, today: string): string => `${p.most} new names on ${monthWords(today).next}.`;
 /** The headline when names are used up: only the ones without one, which are why the card below it is there. */
 export const moreWords = (n: number): string => `${n.toLocaleString("en-US")} more ${n === 1 ? "company" : "companies"} looked at you ${LATELY}.`;
 
