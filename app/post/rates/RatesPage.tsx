@@ -299,7 +299,7 @@ function RatesPageFull() {
       ? "fn"
       : rateTabOf(takeLanding("rates") || window.location.search),
   );
-  const [q, setQ] = useState("");
+  const [q, setQ] = usePlace<string>("rates.words", "");
   const [asked, setAsked] = useState<{
     id: string;
     title: string;

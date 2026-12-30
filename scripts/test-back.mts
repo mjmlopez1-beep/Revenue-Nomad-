@@ -97,7 +97,8 @@ async function shut(p: P) {
  */
 let tappedAt: number | null = null;
 async function tap(p: P, loc: P) {
-  await loc.scrollIntoViewIfNeeded();
+  // In the middle of the screen, clear of the bars at the top and the bottom.
+  await loc.evaluate((e: Element) => e.scrollIntoView({ block: "center" }));
   await nap(350);
   tappedAt = Math.round(await p.evaluate(`${BOX}?.scrollTop ?? scrollY`));
   await loc.click();
@@ -171,6 +172,7 @@ try {
   await place("Rates: by the hour, and scroll", "/?p=rates", { do: (p) => btn(p, "Per hour").click(), y: 900 });
   await place("Your seats: all seats", "/?p=seats", { do: (p) => p.getByRole("tab", { name: /^All seats/ }).first().click() });
   await place("Home: scroll", "/", { y: 700, leave: "companies" });
+  await place("Home: a row opened, and scroll", "/", { do: (p) => p.locator("[data-fold-more]:visible").first().click(), y: 700, leave: "companies" });
 
   /* ---------- a list, its company, and back ---------- */
   await place("Companies to a company", "/?p=table", { do: (p) => btn(p, /^Hiring now/).click(), y: 300, own: true, leave: (p) => tap(p, p.getByRole("link", { name: /Fernhill Data/ }).locator("visible=true").first()) });
@@ -315,19 +317,23 @@ try {
     const tok = X.TOK("jo");
     await x.call(tok, "POST", "/api/paths", { op: "import", csv: X.LINKEDIN });
     const w2 = (name: string, at: string, o: any) => place(name, at, { ...o, on: x, tok });
-    await w2("Warm Paths: a list and back", "/?p=warm", { y: 500, own: true, leave: (p: P) => p.locator("[data-w2-row=keep]").click() });
-    await w2("Warm Paths: a person and back", "/?p=warm", { y: 500, own: true, leave: (p: P) => p.getByRole("button", { name: "See who" }).locator("visible=true").first().click() });
+    await w2("Warm Paths: a list and back", "/?p=warm", { y: 500, own: true, leave: (p: P) => tap(p, p.locator("[data-w2-row=keep]")) });
+    await w2("Warm Paths: a person and back", "/?p=warm", { y: 500, own: true, leave: (p: P) => tap(p, p.getByText("Marcus just joined Tidewell").locator("visible=true").first()) });
     await w2("Warm Paths: the map, and another page", "/?p=warm", { do: (p: P) => btn(p, "Map").click() });
     await w2("Warm Paths: the map, a company on it, and back", "/?p=warm", { do: (p: P) => btn(p, "Map").click(), own: true, leave: (p: P) => p.locator(".w2-node.co:visible").first().click() });
     await w2("Warm Paths: one kind on the map", "/?p=warm", { do: async (p: P) => { await btn(p, "Map").click(); await p.locator(".w2-map-k button:visible").first().click(); }, own: true, leave: (p: P) => p.locator(".w2-node.co:visible:not(.dim)").first().click() });
     if (on("Home to the map")) for (const w of SIZES) {
       const p = await x.open(tok, "/", { w });
       await still(p);
+      await p.locator("[data-fold=map] [data-fold-more]").click();
       const b = p.locator("[data-see-map]:visible").first();
       if (await b.count()) {
         await b.click();
         await still(p);
         x.check(`Home: See your map opens the map (${w})`, (await p.locator(".w2-map:visible").count()) === 1, p.url());
+        await p.goBack();
+        await still(p);
+        x.check(`Home: Back from the map is Home, with the row still open (${w})`, await b.isVisible(), p.url());
       } else x.check(`Home: See your map is on Home (${w})`, false);
       await p.context().close();
     }
