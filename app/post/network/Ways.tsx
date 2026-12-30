@@ -508,7 +508,7 @@ export function WayInBody({
   if (v.locked)
     return (
       <div className="wy" data-way={v.id}>
-        <PageHead title="Your way into this company" lead="It's locked for you, so it's said by its facts until you open it." back={back} />
+        <PageHead title="Who to talk to at this company" lead="Unlock the company to see its name." back={back} />
         {chips}
         <ol className="wy-steps">
           <li className="wy-step wy-step-now" data-step="open">
@@ -535,7 +535,7 @@ export function WayInBody({
   if (!routes.length && !plan)
     return (
       <div className="wy" data-way={v.id}>
-        <PageHead title={`Your way into ${name}`} back={back} />
+        <PageHead title={`Who to talk to at ${name}`} back={back} />
         {chips}
         <EmptyState
           spot="noResults"
@@ -613,7 +613,7 @@ export function WayInBody({
   const others = routes.filter((r) => r.id !== picked.id);
   return (
     <div className="wy" data-way={v.id} data-mode="choose">
-      <PageHead title={`Your way into ${name}`} back={back} />
+      <PageHead title={`Who to talk to at ${name}`} back={back} />
       {chips}
       {plan?.switchedWhy ? (
         <div className="wy-banner" role="status">
@@ -849,7 +849,7 @@ function Segs({ n, of }: { n: number; of: number }) {
 function ListRow({ r, info, open }: { r: GetInRow; info: CoInfo | undefined; open: (id: string) => void }) {
   const odds = r.odds === "High" ? 3 : r.odds === "Medium" ? 2 : 1;
   return (
-    <button type="button" className="gi-row" onClick={() => open(r.id)} data-row={r.id} aria-label={`${dotLabel(r)}. Open your way in.`}>
+    <button type="button" className="gi-row" onClick={() => open(r.id)} data-row={r.id} aria-label={`${dotLabel(r)}. See who to ask.`}>
       <span className="gi-row-top">
         <CompanyLogo name={r.name ?? ""} domain={r.name ? info?.c.iconDomain ?? info?.domain ?? null : null} hidden={!r.name} seed={r.id} />
         <span className="gi-row-main">
@@ -922,7 +922,7 @@ function Panel({ r, info, open, openCompany }: { r: GetInRow; info: CoInfo | und
       </div>
       <div className="wy-step-acts">
         <button type="button" className="btn btn-pine" onClick={() => open(r.id)}>
-          {r.plan ? "Open your plan" : "See your way in"}
+          {r.plan ? "Open your plan" : "See who to ask"}
         </button>
         <button type="button" className="btn" onClick={() => openCompany(r.id)}>
           Open the record
@@ -1014,7 +1014,7 @@ export function GetInBody({ view, infos, phone, openCompany }: { view: GetInView
                   <span>
                     <span className="gi-legend-ring" aria-hidden /> Hiring now
                   </span>
-                  <span className="gi-legend-tap">Pick a company to see your way in</span>
+                  <span className="gi-legend-tap">Pick a company to see who to ask</span>
                 </div>
                 <GetInMap rows={rows} focus={focused?.id ?? null} onFocus={setFocus} onOpen={openWay} />
               </section>
@@ -1183,7 +1183,7 @@ export function RecordWaysBody({ v }: { v: WayInView }) {
   return (
     <section className="tp-dsec" aria-labelledby="wx-h" data-record-ways>
       <h3 className="tp-dsec-h" id="wx-h">
-        Your ways in
+        Who you know there
       </h3>
       {plan ? (
         <div className="wx-plan">
@@ -1223,7 +1223,7 @@ export function RecordWaysBody({ v }: { v: WayInView }) {
           <span className="wy-card-chain">{lead.chain}</span>
           <div className="wx-acts">
             <button type="button" className="btn btn-pine" onClick={() => openWay(v.id)}>
-              See your way in
+              See who to ask
             </button>
           </div>
         </div>

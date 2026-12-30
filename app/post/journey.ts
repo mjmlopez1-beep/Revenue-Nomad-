@@ -195,7 +195,7 @@ export function journeySteps(me: JourneyMe, local: ReadonlySet<JourneyKey> = new
   /** Set-up is behind them: the new Home (RN_HOME3) asks for the same things in the same order, whichever set-up they had. */
   const after3 = me.setup3 === "done" || (!!me.home3 && setupDone);
   const all: (Omit<JourneyStep, "n"> & { on: boolean })[] = [
-    { key: "start", on: true, gets: "A way in that fits how you work", label: "Pick how to start", why: FINISH_SETUP.why, go: FINISH_SETUP.go, done: setupDone || !!me.draft, result: "You picked how to start." },
+    { key: "start", on: true, gets: "A start that suits you", label: "Pick how to start", why: FINISH_SETUP.why, go: FINISH_SETUP.go, done: setupDone || !!me.draft, result: "You picked how to start." },
     { key: "work", on: true, gets: "The companies that fit you", label: "Tell Merlin about your work", why: FINISH_SETUP.why, go: FINISH_SETUP.go, done: setupDone || (!!me.asks && (live.setupAt === "check" || live.setupAt === "review")), result: "Merlin knows your work." },
     { key: "check", on: true, gets: "Your ideal client, saved", label: "Check what Merlin found", why: FINISH_SETUP.why, go: FINISH_SETUP.go, done: setupDone, result: "Your set-up is saved." },
     {

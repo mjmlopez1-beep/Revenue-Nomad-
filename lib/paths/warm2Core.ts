@@ -403,7 +403,7 @@ export const addedHead = (a: Pick<W2Added, "kept" | "left" | "n">) =>
   a.n ? `You can reach ${plural(a.n, "more company", "more companies")}.` : a.kept ? `${plural(a.kept, "person", "people")} added.` : `${plural(a.left, "person", "people")} can be added tomorrow.`;
 
 /** Closeness is known only from Google or messages on Merlin: without Google the list is never called warmest. */
-export const waysHead = (google: boolean) => (google ? "Your warmest ways in" : "Your ways in");
+export const WAYS_HEAD = "Start with these people";
 
 /** "Noor works at Fernhill Data." What is known and no more: sharing an employer is not an introduction. */
 const atCo = (w: Pick<W2Way, "who" | "there">, co: W2Co) => `${w.who.first} ${/\bthere$/.test(w.there) ? `${w.there.replace(/ there$/, "")} at ${coSay(co)}` : `is your way into ${coSay(co)}`}.`;
@@ -459,7 +459,7 @@ export function companyHead(v: Pick<W2Company, "co" | "ways" | "meet" | "closene
   return `Nobody you know works at ${co} yet.`;
 }
 export const nobodyHead = (company: string) => `Nobody you know works at ${company} yet.`;
-export const waysTitle = (v: Pick<W2Company, "ways" | "closeness">) => (v.ways.length === 1 ? "Your way in" : v.closeness && v.ways[0]?.who.met ? "Warmest first" : "Who can help");
+export const waysTitle = (v: Pick<W2Company, "ways" | "closeness">) => (v.ways.length === 1 ? "Who you know there" : v.closeness && v.ways[0]?.who.met ? "Warmest first" : "Who can help");
 
 export const meetLine = (m: Pick<W2Meet, "who" | "why" | "n" | "co">): string =>
   m.why === "now"

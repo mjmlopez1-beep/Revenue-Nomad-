@@ -135,7 +135,7 @@ check("Moves today is today's one list as given (owner retest, Dec 21, 2026: nev
 check("no ideal client: no matches, so nothing below them", funnelOf(null, cos, moveIds).target.length === 0 && funnelOf(null, cos, moveIds).likely.length === 0);
 check("the why chips count only likely companies", f.why.hiredFn <= f.likely.length && f.why.signal === f.active.length);
 check("B1's headline and the network payoff read the same target count", funnelHead(f).includes(f.target.length.toLocaleString("en-US")) && networkPayoff(f.target.length).includes(f.target.length.toLocaleString("en-US")));
-check("Home's other counts live in Your market's drill-down", /Your ways in/.test(src("app/post/ui3/Market.tsx")) && !/findx/.test(home));
+check("Home's other counts live in Your market's drill-down", /Who you know there/.test(src("app/post/ui3/Market.tsx")) && !/findx/.test(home));
 
 /* ---------- Connect Slack ---------- */
 console.log("\nConnect Slack, step 4");

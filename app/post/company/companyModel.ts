@@ -144,7 +144,7 @@ export function primaryFor(stage: Stage | null, soon = proposalsSoonNow()): Prim
     case "reach":
       return { label: "Draft a note", go: "ways" };
     case "sent":
-      return { label: "See your way in", go: "ways" };
+      return { label: "See who to ask", go: "ways" };
     case "replied":
     case "meeting":
       return { label: "Start a proposal", go: "proposals" };

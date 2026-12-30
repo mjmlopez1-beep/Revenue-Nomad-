@@ -41,7 +41,7 @@ import { seatGoing, seatUndated } from "./seatNow";
 export type OppLevel = "Strong" | "Some" | "None";
 export type OppPartKey = "fit" | "need" | "timing" | "way" | "why";
 export const OPP_PARTS: readonly OppPartKey[] = ["fit", "need", "timing", "way", "why"];
-export const OPP_LABEL: Record<OppPartKey, string> = { fit: "Fit", need: "Need", timing: "Timing", way: "Way in", why: "Why you" };
+export const OPP_LABEL: Record<OppPartKey, string> = { fit: "Fit", need: "Need", timing: "Timing", way: "Who you know", why: "Why you" };
 /** What each part asks, for the evidence screen's row. */
 export const OPP_ASKS: Record<OppPartKey, string> = {
   fit: "Inside your ideal client limits",

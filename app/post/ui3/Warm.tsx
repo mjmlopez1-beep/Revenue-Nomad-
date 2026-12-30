@@ -194,7 +194,7 @@ function Ui3Warm1() {
   const name = known ?? "this company";
   // The picker while the company loads says so (owner audit 2026-12-03), never a lowercase "this company".
   const pickName = known ?? (id && !way.off && !way.failed ? "Loading the company" : "Pick a company");
-  useUi3Head([{ label: "Explore" }], view === "all" ? "Warm Paths · Every way in" : view === "plan" || view === "path" ? `Warm Paths · ${name}` : "Warm Paths");
+  useUi3Head([{ label: "Explore" }], view === "all" ? "Warm Paths · All companies" : view === "plan" || view === "path" ? `Warm Paths · ${name}` : "Warm Paths");
   useClayBack();
   /** A person on the path, for their card: someone at the company is the target; anyone in between is found by name in the member's own contacts. */
   const nodeRef = (n: RouteNode): PersonRef => ({ companyId: n.role === "target" && !n.company ? id : null, label: n.label, named: !n.locked && !n.company, sub: n.sub, how: route ? [route.chain] : [] });
@@ -229,7 +229,7 @@ function Ui3Warm1() {
         <div className="u3 u3-backbar">
           <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={() => setView(view === "plan" ? planBack : "home")}>
             <Ic n="back" />
-            {view === "plan" && planBack === "all" ? "Back to every way in" : view === "plan" ? "Back to the path" : "Back to your warm paths"}
+            {view === "plan" && planBack === "all" ? "Back to all companies" : view === "plan" ? "Back to the path" : "Back to your warm paths"}
           </button>
         </div>
         <PageShell template="list" legacy className={view === "all" ? "wp-main" : undefined}>{view === "all" ? <LegacyWarm /> : <LegacyWay company={id!} phone={c.phone} infos={c.infos} onBack={() => setView(planBack)} />}</PageShell>
@@ -317,7 +317,7 @@ function Ui3Warm1() {
                   <span className="wp-past-acts">
                     {!locked && <HolderAct i={pi} w={pw} onRecord={() => c.openCompany(pi.c.id)} />}
                     <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => c.openCompany(pi.c.id)}>
-                      {locked ? "See the company" : "See the way in"}
+                      {locked ? "See the company" : "See who to ask"}
                     </button>
                   </span>
                 </li>
@@ -368,7 +368,7 @@ function Ui3Warm1() {
                 </button>
                 {/* Until then: every company that fits, and who decides there to write to. */}
                 <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={() => setView("all")}>
-                  <span data-every-way={warm.data ? allN : undefined}>{warm.data ? everyWayWords(allN) : "Every way in"}</span>
+                  <span data-every-way={warm.data ? allN : undefined}>{warm.data ? everyWayWords(allN) : "All companies"}</span>
                   <Ic n="arrow" />
                 </button>
               </div>

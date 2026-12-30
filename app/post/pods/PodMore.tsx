@@ -611,7 +611,7 @@ export function Plan({ pod, co, go, run }: { pod: PodPageView; co: string; go: G
       <p className="pd-eyebrow">Account plan</p>
       <h1 className="pd-h1">{plan.company.name}</h1>
       <section className="pd-card pd-best">
-        <Tag tone="dark">Best way in</Tag>
+        <Tag tone="dark">Best person to ask</Tag>
         <h2 className="pd-h2">{plan.best}</h2>
       </section>
       <div className="pd-two">

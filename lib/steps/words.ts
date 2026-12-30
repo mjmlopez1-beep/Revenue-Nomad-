@@ -28,7 +28,7 @@ export interface Visit {
 type Place = (typeof PLACES)[number];
 type Act = (typeof ACTIONS)[number];
 export const PLACE_WORDS: Record<Place, string> = {
-  today: "Home", table: "Companies", company: "A company's page", setup: "Set-up", radar: "Crystal Ball", find: "Find companies", warm: "Warm Paths", network: "Your network", getin: "Ways in", seats: "Your seats", credits: "Credits", rates: "Rate benchmarks",
+  today: "Home", table: "Companies", company: "A company's page", setup: "Set-up", radar: "Crystal Ball", find: "Find companies", warm: "Warm Paths", network: "Your network", getin: "Warm Paths", seats: "Your seats", credits: "Credits", rates: "Rate benchmarks",
   messages: "Messages", peers: "Fractionals", pods: "Pods", pipeline: "Pipeline", proposals: "Proposals", contracts: "Contracts", evidence: "Evidence Bank", alerts: "Alerts", agent: "Claude and ChatGPT", settings: "Settings", integrations: "Connections",
   notifications: "Notifications", billing: "Plans", documents: "Documents", signals: "Signals", workflows: "Workflows", admin: "Admin", other: "Another page",
 };

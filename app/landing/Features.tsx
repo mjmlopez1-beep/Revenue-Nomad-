@@ -83,7 +83,7 @@ function WayInVisual() {
         </div>
       </div>
       <div className="lp-v-sec">
-        <span className="lp-v-h">Your way in</span>
+        <span className="lp-v-h">Who you know there</span>
         <div className="lp-v-way-row">
           <div className="lp-v-main">
             <span className="lp-v-line">Fractional VP Customer Success · Mar 2025</span>

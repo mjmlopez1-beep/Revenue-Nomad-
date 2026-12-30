@@ -294,7 +294,7 @@ async function main() {
   const way = async (id: string, tok = SAM) => (await W.wayIn(tok, pub(id))) as WayInView;
   const act = (id: string, op: import("../lib/paths/ways.ts").WayOp, tok = SAM) => W.wayAct(tok, pub(id), op);
 
-  console.log("\nYour way into Halcyon Freight, before Rita's name is opened");
+  console.log("\nWho to talk to at Halcyon Freight, before Rita's name is opened");
   const h0 = await way("c_halcyon");
   if (process.env.SHOW) for (const r of h0.routes) console.log(`  ${r.est}% | ${r.short} | ${r.chain} | ${r.links.map((l) => `${l.band}:${l.words}`).join(" / ")}\n    ${r.why}`);
   check("who decides, by role only until her name is opened", !!h0.decider && /^Their (CFO|decision maker), decides$/.test(h0.decider) && h0.routes.every((r) => r.nodes.at(-1)!.locked) && !/Rita/.test(JSON.stringify(h0)), h0.decider);
@@ -303,7 +303,7 @@ async function main() {
     st.unlocks["p_hal_rita.title"] = ["mem_sam"];
   });
 
-  console.log("\nYour way into Halcyon Freight");
+  console.log("\nWho to talk to at Halcyon Freight");
   const h = await way("c_halcyon");
   if (process.env.SHOW) for (const r of h.routes) console.log(`  ${r.est}% | ${r.short} | ${r.chain} | ${r.links.map((l) => `${l.band}:${l.words}`).join(" / ")}\n    ${r.why}\n    ${r.how.join(" / ")}`);
   check("the company's chips: who decides, hired before, the open role", h.decider === "Rita Vance, CFO, decides" && /^Hired \d fractionals before$/.test(h.hired ?? "") && h.openRole === "Open Sales role", [h.decider, h.hired, h.openRole]);
@@ -480,7 +480,7 @@ async function main() {
   const V = await import("../app/post/network/Ways.tsx");
   const body = (v: WayInView, mode: "choose" | "plan", phone = false) => render(React.createElement(V.WayInBody, { v, phone, i: null, mode, pickedId: null, onPick: noop, onMode: noop, onAct: async () => {}, busy: false, onBack: noop }));
   const choose = body(h, "choose");
-  check("the page head, the recommendation, its why line and Go with", /class="page-head/.test(choose) && /Your way into Halcyon Freight/.test(text(choose)) && /Merlin recommends/.test(text(choose)) && text(choose).includes(r1.why) && /Go with Casey's route/.test(text(choose)));
+  check("the page head, the recommendation, its why line and Go with", /class="page-head/.test(choose) && /Who to talk to at Halcyon Freight/.test(text(choose)) && /Merlin recommends/.test(text(choose)) && text(choose).includes(r1.why) && /Go with Casey's route/.test(text(choose)));
   check("one word, how warm, and none of the old measures or numbers", text(choose).includes(r1.way) && !/Est\. success|\d\s?%|to a meeting|\d+\s?(?:–|-|to)\s?\d+\s?weeks/i.test(text(choose)) && !/Most likely|Warmest|Fewest steps|Chance|Warmth/.test(text(choose)), text(choose).slice(0, 300));
   check("the route drawn link by link: each person pops, each link grows, its word under it, labelled for screen readers", (choose.match(/rn-pop/g) ?? []).length >= 3 && (choose.match(/rn-grow"/g) ?? []).length + (choose.match(/rn-grow /g) ?? []).length >= 2 && /data-band="Strong"[^>]*>|wr-strong/.test(choose) && /role="img" aria-label="You → Casey Morgan → Rita Vance, CFO/.test(choose) && /Strong · /.test(text(choose)));
   // F1: a band (and its thickness) only where Merlin derives one: Casey from the member's mail and calendar is Strong;
@@ -506,7 +506,7 @@ async function main() {
   check("the map: an SVG, every company a button with a label", /<svg[^>]*role="group"/.test(desk) && dots.length === map.rows.length && dots.every((d) => /role="button"/.test(d) && /tabindex="0"/.test(d) && /aria-label="[^"]+"/.test(d)), dots.slice(0, 2));
   check("a locked company's dot says its facts, never its name", dots.some((d) => /aria-label="A locked company, Freight/.test(d)) && !desk.includes("Acorn"));
   check("the map's page: its head, the zones with their counts, a Map and List view", /class="page-head/.test(desk) && /Where you can get in/.test(text(desk)) && ["Warm path now", "No path yet", "Stay in touch", "Watching"].every((z) => text(desk).includes(z)) && /aria-pressed="true"[^>]*>Map</.test(desk) && />List</.test(desk));
-  check("the map's axis says how warm your way in is, in band names, never a percentage or the old measures", desk.includes("How warm your way in is") && /Long shot/.test(desk) && /Warm intro/.test(desk) && !/est\. success|\d\s?%<|>\d+%/i.test(desk) && !/Most likely|Warmest|Fewest steps/.test(desk));
+  check("the map's axis says how warm your way in is, in band names, never a percentage or the old measures", desk.includes("How well you know someone there") && /Long shot/.test(desk) && /Warm intro/.test(desk) && !/est\. success|\d\s?%<|>\d+%/i.test(desk) && !/Most likely|Warmest|Fewest steps/.test(desk));
   check("ember at most twice on the map", (desk.match(/chip-ember/g) ?? []).length <= 2, (desk.match(/chip-ember/g) ?? []).length);
   const ph = render(React.createElement(V.GetInBody, { view: map, infos: [], phone: true, openCompany: noop }));
   check("on a phone it is the list: grouped by zone, a button a company, no map", !/<svg/.test(ph) && /class="gi-group/.test(ph) && map.rows.every((r) => ph.includes(`data-row="${r.id}"`)));
@@ -515,9 +515,9 @@ async function main() {
   const lineHtml = render(React.createElement(V.RouteLineBox, { p: dl }));
   check("the deal card's route line: the route, the step's bars, since when, the next", /Route:/.test(text(lineHtml)) && /via Rae/.test(text(lineHtml)) && (lineHtml.match(/<span class="(done|now|)"/g) ?? []).length === dl.steps && /Next: nudge Rae/.test(text(lineHtml)));
   const rec = render(React.createElement(V.RecordWaysBody, { v: s2.view }));
-  check("the record's Your ways in: the plan first, the other routes folded", /Your ways in/.test(text(rec)) && /Your plan · Casey's route/.test(text(rec)) && /\d other routes?/.test(text(rec)) && /Open the plan/.test(text(rec)) && /Switch route/.test(text(rec)));
+  check("the record's Your ways in: the plan first, the other routes folded", /Who you know there/.test(text(rec)) && /Your plan · Casey's route/.test(text(rec)) && /\d other routes?/.test(text(rec)) && /Open the plan/.test(text(rec)) && /Switch route/.test(text(rec)));
   const recNo = render(React.createElement(V.RecordWaysBody, { v: h }));
-  check("...and without a plan, the route Merlin recommends", /Merlin recommends/.test(text(recNo)) && /See your way in/.test(text(recNo)));
+  check("...and without a plan, the route Merlin recommends", /Merlin recommends/.test(text(recNo)) && /See who to ask/.test(text(recNo)));
 
   console.log("\nThe animations");
   const css = readFileSync(new URL("../app/post/network/ways.css", import.meta.url), "utf8");

@@ -257,7 +257,7 @@ export function Names({ plan, today, full, unnamed }: { plan: NonNullable<Lookin
 export function OneUnnamed({ r, plan, today, fn }: { r: LookingRow; plan: NonNullable<LookingView["plan"]>; today: string; fn: string | null }) {
   const own = isOwn(r);
   const chips = [r.about.size, r.about.place, r.about.know ? KNOW : null].filter((x): x is string => !!x);
-  const lines = ["Company", r.opens?.person ? "Who to write to" : null, r.opens?.way ? "Your way in" : null].filter((x): x is string => !!x);
+  const lines = ["Company", r.opens?.person ? "Who to write to" : null, r.opens?.way ? "Who you know there" : null].filter((x): x is string => !!x);
   return (
     <div className="lk-both">
       <article className="lk-detail" data-looking-one>
@@ -437,7 +437,7 @@ export function Card({ r, i, rec, today, on, onClick }: { r: LookingRow; i: CoIn
 export function personAt(rec: Pick<CompanyRecord, "wayIn"> | null, deal: PipelineRec | null): { is: string; label: string; sub: string | null; tie: string | null } | null {
   if (pastTarget(deal)) return deal!.to.name && !deal!.other && !askedOf(deal) ? { is: "Your contact there", label: deal!.to.name, sub: deal!.to.role ?? null, tie: null } : null;
   const n = rec?.wayIn?.nodes.find((x) => x.role !== "you" && x.label !== "Who decides");
-  return n ? { is: n.role === "decides" ? "Who decides there" : "Your way in", label: n.label, sub: n.sub ?? null, tie: tieWords(n.role === "decides" ? wayTag(rec) : rec!.wayIn.head) } : null;
+  return n ? { is: n.role === "decides" ? "Who decides there" : "Who can introduce you", label: n.label, sub: n.sub ?? null, tie: tieWords(n.role === "decides" ? wayTag(rec) : rec!.wayIn.head) } : null;
 }
 
 /** One company: why now, its visits, who the member can reach there, and the next step. */

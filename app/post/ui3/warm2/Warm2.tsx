@@ -14,7 +14,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import onDemand from "../../onDemand";
 import {
-  REL_WORDS, W2_PAGE, addedHead, companyHead, coSay, factOf, homeHead, knownLine, knowsThere, meetLine, nobodyHead, personHead, personLead, plural, statusOf, stepOf, waitingLine, wayStep, waysHead, waysTitle,
+  REL_WORDS, W2_PAGE, WAYS_HEAD, addedHead, companyHead, coSay, factOf, homeHead, knownLine, knowsThere, meetLine, nobodyHead, personHead, personLead, plural, statusOf, stepOf, waitingLine, wayStep, waysTitle,
   type Rel, type W2Added, type W2Card, type W2Co, type W2Company, type W2Help, type W2Home, type W2List, type W2Meet, type W2Person, type W2Row, type W2Way, type W2Who,
   lookedLine,
 } from "@/lib/paths/warm2Core";
@@ -341,7 +341,7 @@ function Home({ nav, map, setMap, added, onAdded, see }: { nav: Nav; map: boolea
       {cards.length ? (
         <>
           <div className="w2-bar">
-            <p>{h.lead === "find" ? "They have a need now" : waysHead((h.has.google || h.has.signedOut) && h.cards.every((x) => !x.way || x.way.who.met))}</p>
+            <p>{h.lead === "find" ? "They have a need now" : WAYS_HEAD}</p>
             <div className="w2-seg" role="group" aria-label="How to see them">
               <button type="button" aria-pressed={!map} onClick={() => setMap(false)}>
                 List
@@ -765,7 +765,7 @@ function Company({ id, nav }: { id: string; nav: Nav }) {
         <div className="w2-side">
           {!none || v.direct ? (
             <section className="m-panel m-panel-b w2-ppl" aria-label="Ways in">
-              {!none ? <h2 className="m-h3">{v.ways.length ? waysTitle(v) : "Your way in"}</h2> : null}
+              {!none ? <h2 className="m-h3">{v.ways.length ? waysTitle(v) : "Who you know there"}</h2> : null}
               {!none ? (
                 <ul>
                   {v.ways.map((w, k) => (

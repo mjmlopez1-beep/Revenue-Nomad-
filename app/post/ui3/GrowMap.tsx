@@ -246,7 +246,7 @@ export function GrowMap({ read, who, onDraft, onConnect, onEvery, every }: { rea
           )}
           {onEvery && (
             <button type="button" className="m-btn m-btn-ghost gp-every" onClick={onEvery}>
-              <span data-every-way={every ?? undefined}>{every != null ? everyWayWords(every) : "Every way in"}</span>
+              <span data-every-way={every ?? undefined}>{every != null ? everyWayWords(every) : "All companies"}</span>
               <Ic n="arrow" />
             </button>
           )}
@@ -321,7 +321,7 @@ export function GrowMap({ read, who, onDraft, onConnect, onEvery, every }: { rea
       <div className={`gp-grid${paths.length ? "" : " one"}`}>
         <div className="m-panel gp-panel gp-list" ref={listRef}>
           <h2 className="m-h2" id="gp-h">
-            {all ? `All your ways in (${n(k.paths)})` : "Your strongest ways in"}
+            {all ? `All ${n(k.paths)} companies` : "Companies where you know someone"}
           </h2>
           {paths.length ? (
             <>
@@ -378,7 +378,7 @@ export function GrowMap({ read, who, onDraft, onConnect, onEvery, every }: { rea
           {onEvery && (
             <button type="button" className="m-btn m-btn-ghost gp-every" onClick={onEvery}>
               {/* Every company that fits, warm or not: a different count from the warm paths, and the button says so (QA audit DATA-6). */}
-              <span data-every-way={every ?? undefined}>{every != null ? everyWayWords(every) : "Every way in"}</span>
+              <span data-every-way={every ?? undefined}>{every != null ? everyWayWords(every) : "All companies"}</span>
               <Ic n="arrow" />
             </button>
           )}

@@ -215,10 +215,10 @@ async function main() {
   for (const [n] of seen) see((await person("jo", (await search("jo", n)).people[0].id)).who);
   check("the same person has the same avatar on every screen", seen.size > 5 && [...seen.values()].every((v) => v.size === 1), [...seen].filter(([, v]) => v.size > 1).map(([n, v]) => [n, [...v]]));
   const li = await home("li");
-  check("LinkedIn only: 'Your ways in', never warmest, and the file's own count", K.waysHead(li.has.google || li.has.signedOut) === "Your ways in" && /LinkedIn connections/.test(K.knownLine(li) ?? ""), K.knownLine(li));
+  check("LinkedIn only: 'Start with these people', never warmest, and the file's own count", K.WAYS_HEAD === "Start with these people" && /LinkedIn connections/.test(K.knownLine(li) ?? ""), K.knownLine(li));
   check("...and a company's list is not called warmest", !(await company("li", X.CO.halcyon)).closeness && !/warm/i.test(K.waysTitle(await company("li", X.CO.halcyon)) + K.companyHead(await company("li", X.CO.halcyon))));
   const go = await home("go");
-  check("Google only", go.has.google && !go.has.linkedin && K.waysHead(true) === "Your warmest ways in" && /Google contact/.test(K.knownLine(go) ?? ""));
+  check("Google only", go.has.google && !go.has.linkedin && /Google contact/.test(K.knownLine(go) ?? ""));
   const csv = await home("csv");
   check("a contacts file only", csv.has.csv && !csv.has.google && csv.now > 0 && /in your contacts file/.test(K.knownLine(csv) ?? ""), K.knownLine(csv));
   const out = await home("out");

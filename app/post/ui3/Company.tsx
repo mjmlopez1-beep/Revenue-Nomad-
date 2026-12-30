@@ -226,7 +226,7 @@ function OnePage({ i, crystal, focus }: { i: CoInfo; crystal: boolean; focus: st
     locked: !!i.c.hidden,
   });
   const menu: MenuItem[] = [
-    ...(!locked ? [{ icon: "mail" as const, label: CO_ACT_WORDS.draft, act: "draft", onClick: () => setNote({ route: null }) }, { icon: "route" as const, label: "See every way in", onClick: () => (setWarmFocus(id), c.openPage("warm")) }] : []),
+    ...(!locked ? [{ icon: "mail" as const, label: CO_ACT_WORDS.draft, act: "draft", onClick: () => setNote({ route: null }) }, { icon: "route" as const, label: "See who can help", onClick: () => (setWarmFocus(id), c.openPage("warm")) }] : []),
     { icon: "send" as const, label: "Refer it to a fractional", sub: offer?.kind === "outside" ? offer.head : undefined, act: "refer", onClick: () => setSheet("refer") },
     ...(!locked ? [{ icon: "team" as const, label: "Bring in a partner", sub: offer?.kind === "partner" ? offer.head : undefined, onClick: () => setSheet("team") }] : []),
     ...(!locked && deal ? [{ icon: "pipe" as const, label: "Change the deal", sub: "Stage, value and the seat you pitch", onClick: () => setSheet("deal") }] : []),

@@ -321,7 +321,7 @@ async function main() {
     check("phone: every company a row button that says it opens (aria-expanded), none open before a tap", rowsPh.length > 1 && rowsPh.every((b) => /aria-expanded="false"/.test(b) && /aria-pressed="false"/.test(b)) && !/data-aside=/.test(ph), rowsPh.slice(0, 2));
     check("phone: a tap opens that company's path under its row (the same aside as wider screens), scrolled into view; never a page event the new design's shell keeps on the same page", /\{phone && r === cur && \(ex \? <ExampleAside r=\{r\} \/> : <Aside r=\{r\}/.test(src) && !/if \(phone && !ex\) return openWay\(id\)/.test(src) && /scrollIntoView\(\{ block: "start"/.test(src));
     const u3 = readFileSync(new URL("../app/post/ui3/Warm.tsx", import.meta.url), "utf8");
-    check("the new design's Warm Paths opens a company's plan when Every way in asks for it (openWay), and goes back there", /window\.addEventListener\(WAY_EVENT, on\)/.test(u3) && /setCo\(to\);\s*setView\("plan"\)/.test(u3) && /Back to every way in/.test(u3));
+    check("the new design's Warm Paths opens a company's plan when Every way in asks for it (openWay), and goes back there", /window\.addEventListener\(WAY_EVENT, on\)/.test(u3) && /setCo\(to\);\s*setView\("plan"\)/.test(u3) && /Back to all companies/.test(u3));
     const wide = render(React.createElement(WP.WarmBody, { v, reload: async () => {}, phone: false }));
     check("wider screens: the first company's path shows in the aside before any tap", (wide.match(/data-aside="/g) ?? []).length === 1);
   }

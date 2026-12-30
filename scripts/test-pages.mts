@@ -345,7 +345,7 @@ async function pages() {
     await settle(p, READY);
     await p.click(".cop-moreb");
     const menu = await p.evaluate(() => [...document.querySelectorAll('[role="menuitem"]')].map((e) => e.textContent!.trim()));
-    for (const w of ["Write a note", "See every way in", "Refer it to a fractional", "Bring in a partner", "Change the deal", "See what to charge", "Find companies like it", "Add what you know", "Watch it", "Copy link"]) check(`More: ${w}`, menu.some((m: string) => m.startsWith(w)), menu);
+    for (const w of ["Write a note", "See who can help", "Refer it to a fractional", "Bring in a partner", "Change the deal", "See what to charge", "Find companies like it", "Add what you know", "Watch it", "Copy link"]) check(`More: ${w}`, menu.some((m: string) => m.startsWith(w)), menu);
     await p.evaluate(() => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((e) => e.textContent!.startsWith("Change the deal"))!.click());
     check("the deal: every stage, the value and the seat pitched", (await p.waitForSelector("[data-co-deal]", { timeout: 10_000 }).then(() => true, () => false)) && (await p.evaluate(() => document.querySelectorAll("[data-co-deal] [data-move]").length === 8 && document.querySelectorAll("[data-co-deal] input").length === 2)));
     await p.keyboard.press("Escape");

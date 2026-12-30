@@ -885,7 +885,7 @@ function ClosestScreen({ pod, co, go, run }: { pod: PodPageView; co: string; go:
         </section>
         <aside className="pd-side">
           <section className="pd-card">
-            <Tag tone="dark">Best way in</Tag>
+            <Tag tone="dark">Best person to ask</Tag>
             <h2 className="pd-h2">{t.line}</h2>
             <div className="pd-acts">
               <button type="button" className="pd-btn primary wide" onClick={plan}>Open the plan</button>
@@ -983,7 +983,7 @@ function MapScreen({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) {
           </ul>
         </section>
         <section className="pd-card">
-          <Tag>Best way in at each</Tag>
+          <Tag>Who to ask at each</Tag>
           <ul className="pd-list">
             {best.map((t) => (
               <li key={t.id}><span className="pd-grow">{t.name}</span><span className="pd-muted">{t.line}</span></li>
@@ -1007,7 +1007,7 @@ function MapScreen({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) {
       {best.length ? (
         <section className="pd-card pd-planpick">
           <Tag tone="dark">Next step</Tag>
-          <h2 className="pd-h2">{picked ? `Plan your way into ${picked.locked ? lower(picked.name) : picked.name}` : "Pick a company to plan"}</h2>
+          <h2 className="pd-h2">{picked ? `Plan how to reach ${picked.locked ? lower(picked.name) : picked.name}` : "Pick a company to plan"}</h2>
           <label className="pd-field">
             <span>The company to plan</span>
             <select className="pd-select" value={planFor} onChange={(e) => (setPlanFor(e.target.value), setOpening(""))}>

@@ -265,7 +265,7 @@ async function main() {
     await ctx.unroute("**/api/logo/**");
   }
   const every = await warmP.locator("[data-every-way]").first().innerText().catch(() => "");
-  check("Every way in says it counts every company on the map, warm or not (never called fit)", new RegExp(`^Every way in: ${warm?.fitting.toLocaleString("en-US")} compan(y|ies) on your map, warm or not$`).test(every.trim()), every);
+  check("Every way in says it counts every company on the map, warm or not (never called fit)", new RegExp(`^See all ${warm?.fitting.toLocaleString("en-US")} companies on your map$`).test(every.trim()), every);
   // Home's Your map card (owner, Dec 16, 2026) states it as a fact: "You know 340 fractionals. 28 are on Merlin." (or the
   // card's set-up words before any source; with targets, "You have a way in at 4 of your targets.", never "You know
   // someone" since a connection never in touch counts too (Dec 23, 2026), and the line "340

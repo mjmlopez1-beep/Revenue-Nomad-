@@ -37,7 +37,7 @@ async function main() {
   check("three bands, coldest first", R.WAY_BANDS.join("|") === "Long shot|Good path|Warm intro");
   check("each score has one band, warmer with a higher score", [5, 10, 15, 30, 35, 60, 85].map(R.wayBandOf).join("|") === "Long shot|Long shot|Good path|Good path|Warm intro|Warm intro|Warm intro");
   check("no band word or hint has a number in it", R.WAY_BANDS.every((b) => !/\d/.test(b) && !/\d/.test(R.WAY_BAND_HINT[b])));
-  check("the axis says how warm your way in is", R.WAY_AXIS === "How warm your way in is");
+  check("the axis says how warm your way in is", R.WAY_AXIS === "How well you know someone there");
   check("the explainer says it is a guide, not a prediction, and has no number", /not a prediction/.test(R.HOW_ESTIMATED) && !/\d/.test(R.HOW_ESTIMATED));
   check("the old words are gone: no estWords, no timeWords", !("estWords" in R) && !("timeWords" in R) && !("STEP_DAYS" in R));
 

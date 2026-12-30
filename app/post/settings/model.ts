@@ -242,7 +242,7 @@ export function connRows(x: ConnInput): ConnRow[] {
       never: `Ask for your LinkedIn sign-in, contact anyone in it, or show it ${beyond()}.`,
       last: li ? `Added ${day(li.at)}` : "Nothing yet",
       feeds: [
-        { label: "Warm paths", why: "More ways in", page: "warm" },
+        { label: "Warm paths", why: "More people who can introduce you", page: "warm" },
         { label: "People", why: "Marks the people you know", page: "people" },
       ],
       go: li ? "Manage" : "Add the file",
@@ -264,7 +264,7 @@ export function connRows(x: ConnInput): ConnRow[] {
         never: `Read your messages' words, logins, receipts, phone numbers or ads data, upload the archive, or show any of it ${beyond()}.`,
         last: lx ? `Brought in ${day(lx.at)}` : "Nothing yet",
         feeds: [
-          { label: "Warm paths", why: "How warm each way in is", page: "warm" },
+          { label: "Warm paths", why: "How well you know each person", page: "warm" },
           { label: "People", why: "Marks the people you know", page: "people" },
           { label: "Seats", why: "Roles to confirm as seats", page: "seats" },
         ],
@@ -285,7 +285,7 @@ export function connRows(x: ConnInput): ConnRow[] {
       never: `Read any other column, email anyone on it, or show it ${beyond()}.`,
       last: cv ? `Added ${day(cv.at)}` : "Nothing yet",
       feeds: [
-        { label: "Warm paths", why: "More ways in", page: "warm" },
+        { label: "Warm paths", why: "More people who can introduce you", page: "warm" },
         { label: "People", why: "Marks the people you know", page: "people" },
       ],
       go: cv ? "Manage" : "Add the file",

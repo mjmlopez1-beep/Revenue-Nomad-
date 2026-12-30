@@ -548,7 +548,7 @@ function MapCard({
             </button>
           </span>
         ) : (
-          <strong className="wp-map-t">Fit by way in</strong>
+          <strong className="wp-map-t">Fit, and how well you know them</strong>
         )}
         <span className="wp-legend">
           <span>
@@ -697,7 +697,7 @@ function WarmTable({ rows, ex, cur, onPick }: { rows: WarmRow[]; ex: boolean; cu
       wpFit: { kind: "number", get: (r) => w(r)?.fit ?? null },
       wpWhy: { get: (r) => (w(r) && w(r)!.best !== null ? w(r)!.band : null) },
       wpFresh: { kind: "date", get: (r) => (w(r)?.fresh?.days != null ? now - w(r)!.fresh!.days! * 86_400_000 : null) },
-      wpNext: { get: (r) => (w(r) ? (w(r)!.locked ? "Open the company" : w(r)!.plan ? "Open your plan" : w(r)!.best === null ? "Find a way in" : w(r)!.route?.catchUp ? (w(r)!.route!.met ? "Catch up" : "Say hello") : w(r)!.direct ? "Write to them" : "Ask for an intro") : null) },
+      wpNext: { get: (r) => (w(r) ? (w(r)!.locked ? "Open the company" : w(r)!.plan ? "Open your plan" : w(r)!.best === null ? "Find an intro" : w(r)!.route?.catchUp ? (w(r)!.route!.met ? "Catch up" : "Say hello") : w(r)!.direct ? "Write to them" : "Ask for an intro") : null) },
     };
   }, [byRow]);
   const colSort = useWorkbenchSort(tRows, cols, "warm", wpSorts);
@@ -766,7 +766,7 @@ function WarmTable({ rows, ex, cur, onPick }: { rows: WarmRow[]; ex: boolean; cu
               else onPick(w.id, { note: w.best !== null });
             }}
           >
-            {w.locked ? "Open the company" : w.plan ? "Open your plan" : w.best === null ? "Find a way in" : w.route?.catchUp ? (w.route.met ? "Catch up" : "Say hello") : w.direct ? "Write to them" : "Ask for an intro"}
+            {w.locked ? "Open the company" : w.plan ? "Open your plan" : w.best === null ? "Find an intro" : w.route?.catchUp ? (w.route.met ? "Catch up" : "Say hello") : w.direct ? "Write to them" : "Ask for an intro"}
           </button>
         );
     }
@@ -991,7 +991,7 @@ function Aside({ r, noteOpen, setNote, onSources }: { r: WarmRow; noteOpen: bool
         <div className="wp-as-box">
           <span>The routes there changed since the map was read.</span>
           <button type="button" className="btn" onClick={() => openWay(r.id)}>
-            See your way in
+            See who to ask
           </button>
         </div>
       ) : (

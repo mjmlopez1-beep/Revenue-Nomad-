@@ -794,7 +794,7 @@ export function sightAsk(first: string, company: string | null, about: string): 
 /** My Network's strongest warm paths: the first STRONG_MAX of the map's list (buildMap's order), never empty slots. */
 export const strongest = <T>(cos: readonly T[]): T[] => cos.slice(0, STRONG_MAX);
 /** The button under them, to Warm Paths: the one warm-paths number (lib/paths/layers.ts). */
-export const seeAllWords = (paths: number) => (paths === 1 ? "See your way in" : `See all ${num(paths)} ways in`);
+export const seeAllWords = (paths: number) => (paths === 1 ? "See who to ask" : `See all ${num(paths)} companies`);
 /** The drawing's heading beside them: "Your top five, at a glance". */
 export const topWords = (k: number) => (k <= 1 ? "Your strongest path, at a glance" : `Your top ${["two", "three", "four", "five"][Math.min(k, 5) - 2]}, at a glance`);
 /** Layer 2, on a company: the note to the fractional the member is connected with there (Messages; sent only on their tap). */

@@ -869,7 +869,7 @@ const BOOL_LABEL: Record<(typeof BOOL_KEYS)[number], (v: AskVocab) => string> = 
   emailKnown: () => "Email on file",
 };
 const SORT_LABEL: Record<AskSort, string> = { best: "Best fit for you", fit: "Most fractional friendly", newest: "Newest first", hired: "Most recent hire", employees: "Most employees", revenue: "Most revenue", name: "Company name" };
-const COL_LABEL: Record<AskCol, string> = { wayIn: "Your way in", decisionMaker: "Decision makers", email: "Work email", rate: "Rate paid", holder: "Who held the seat" };
+const COL_LABEL: Record<AskCol, string> = { wayIn: "Who you know there", decisionMaker: "Decision makers", email: "Work email", rate: "Rate paid", holder: "Who held the seat" };
 const KIND_LABEL: Record<AskKind, string> = { companies: "Companies", people: "People", seats: "Seats", roles: "Open roles", fractionals: "Fractionals", lookalikes: "Lookalikes" };
 const PAGE_LABEL: Record<AskPage, string> = { find: "Companies", hiring: "Hiring now", radar: "Crystal Ball", rates: "Rate benchmarks", credits: "Credits and usage", warm: "Warm paths", lookup: "Look up a company", proposals: "Proposals", pipeline: "Your pipeline" };
 

@@ -38,7 +38,7 @@ export const isBand = (x: unknown): x is PathBand => typeof x === "string" && (B
 export const ZONES: readonly Zone[] = ["go", "find", "warm", "watch"];
 export const ZONE_WORDS: Record<Zone, { title: string; hint: string }> = {
   go: { title: "Go now", hint: "Likely to hire, and one of your warmer ways in. Ask for the intro." },
-  find: { title: "Find a way in", hint: "Likely to hire, but your routes there are colder. Ask a fellow fractional or bring in who you know." },
+  find: { title: "Find an intro", hint: "They're likely to hire, but you don't know anyone well there yet." },
   warm: { title: "Keep warm", hint: "One of your warmer ways in, not hiring yet. Follow them and stay in touch." },
   watch: { title: "Watch", hint: "Merlin tells you when a way in appears." },
 };
@@ -364,7 +364,7 @@ export function routeLabel(r: { between: number; level: PathLevel }): string {
   return r.level === "warm" ? "Warm intro" : "Intro through a contact, not met";
 }
 /** The map's axis across. */
-export const WAY_AXIS = "How warm your way in is";
+export const WAY_AXIS = "How well you know someone there";
 
 /** How Merlin judges this: the one line behind the link of that name. */
 export const HOW_ESTIMATED =

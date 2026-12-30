@@ -861,7 +861,7 @@ export function HiringNow({ embedded = false, onAnswer }: { embedded?: boolean; 
                   <th scope="col">Function</th>
                   <th scope="col">Hours</th>
                   <th scope="col">Posted rate</th>
-                  <th scope="col">Your best way in</th>
+                  <th scope="col">Who to ask</th>
                   {embedded && (
                     <th scope="col">
                       <span className="sr-only">Add to targets</span>

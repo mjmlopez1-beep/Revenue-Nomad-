@@ -191,7 +191,7 @@ async function main() {
   /* ---------- 6. one meaning of fit ---------- */
   console.log("\n6. Every way in never says fit");
   const R = await import("../lib/countRules.ts");
-  check("Every way in counts the companies on the map, warm or not, never 'fit'", R.everyWayWords(689) === "Every way in: 689 companies on your map, warm or not" && !/\bfit/.test(R.everyWayWords(1)) && !/companies that fit you, warm or not/.test(src("app/post/network/WarmPaths.tsx")));
+  check("Every way in counts the companies on the map, warm or not, never 'fit'", R.everyWayWords(689) === "See all 689 companies on your map" && !/\bfit/.test(R.everyWayWords(1)) && !/companies that fit you, warm or not/.test(src("app/post/network/WarmPaths.tsx")));
 }
 
 main()

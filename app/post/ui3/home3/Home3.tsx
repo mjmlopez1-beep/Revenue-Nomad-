@@ -132,7 +132,7 @@ function useStep(co: DayPick["co"], w: ReturnType<typeof wayOf>, lime: string) {
     </>
   );
   const side = known ? (
-    <Soft title={cold ? "Who decides there" : "Your way in"}>
+    <Soft title={cold ? "Who decides there" : "Who can introduce you"}>
       <Chain dots={cold ? wayDots(w!).map((d, k) => (k ? { ...d, open: true } : d)) : wayDots(w!)} label={cold ? `Who decides at ${name}` : `Your way into ${name}`} />
     </Soft>
   ) : (

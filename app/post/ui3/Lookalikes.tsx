@@ -19,6 +19,7 @@ import { usePlace, usePlaceSet } from "../../ui/place";
 import type { Crumb } from "../shell/Header";
 import { LikeSearch } from "./LikeSearch";
 import type { RadarRow } from "@/lib/radar/types";
+import { peopleToAsk } from "@/lib/countRules";
 import { useApp } from "../shell/pages";
 import { useToast } from "../../ui/shared";
 import { LIKE_TRAITS, applyFilters, likeParts, raisedTest, regionOf, repeatHirer, rowsFor, sellsToOf, shown, type CoInfo, type LikeTrait } from "../model";
@@ -369,7 +370,7 @@ function TopMatch({ r, seed, of, off, cmp, setCmp, radar, fn, t, past = true }: 
   const lead = leaderOfRec(i.c, fn);
   const facts: { ic: IconName; b: string; s: string }[] = [
     { ic: "brief", b: role ? "Hiring now" : "Demand", s: role ? role.title : radar ? oppTitle(radar, fn, lead) : "No signal yet" },
-    { ic: "team", b: warm ? routeTypeWord(warm) : "Way in", s: warm ? warm.via ?? "A way in" : t?.ways?.n ? plural(t.ways.n, "way in", "ways in") : "No path yet" },
+    { ic: "team", b: warm ? routeTypeWord(warm) : "Who you know", s: warm ? warm.via ?? "Someone you know" : t?.ways?.n ? peopleToAsk(t.ways.n) : "No intro yet" },
     { ic: "trend", b: "Growth signal", s: grow ? grow.line.split(" · ")[0] : "None on file" },
     { ic: "layers", b: "Why it's a fit", s: r.why || "Shares the profile" },
   ];

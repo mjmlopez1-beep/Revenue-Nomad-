@@ -105,10 +105,10 @@ export function Search({ onPerson, onCo, onNobody }: { onPerson: (id: string) =>
     document.addEventListener("pointerdown", out);
     return () => document.removeEventListener("pointerdown", out);
   }, [open]);
-  const rows: { key: string; head: string | null; pic: ReactNode; title: string; line: string; go: () => void }[] = [
+  const rows: { key: string; head: string | null; pic: ReactNode; title: string; line: string | null; go: () => void }[] = [
     ...(hit?.people ?? []).map((p, k) => ({ key: `p${p.id}`, head: k ? null : "People", pic: <Av name={p.name} s={36} id={p.member} />, title: p.name, line: [p.status, p.n ? plural(p.n, "company", "companies") : null].filter(Boolean).join(". "), go: () => onPerson(p.id) })),
     ...(hit?.companies ?? []).map((c, k) => ({ key: `c${c.co.id}`, head: k ? null : "Companies", pic: <Logo co={c.co} s={36} />, title: c.co.name ?? "Locked company", line: c.through ? `Through ${c.through}` : c.co.facts, go: () => onCo(c.co.id) })),
-    ...(hit?.unknown ? [{ key: "none", head: null, pic: <Ic n="search" />, title: `Find a way into ${hit.unknown}`, line: "Merlin looks through everyone you know", go: () => onNobody(hit.unknown!) }] : []),
+    ...(hit?.unknown ? [{ key: "none", head: null, pic: <Ic n="search" />, title: `See who you know at ${hit.unknown}`, line: null, go: () => onNobody(hit.unknown!) }] : []),
   ];
   const pick = (k: number) => rows[k] && (setOpen(false), rows[k].go());
   const show = open && q.trim().length >= 2;

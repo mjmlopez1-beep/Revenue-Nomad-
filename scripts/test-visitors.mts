@@ -570,7 +570,7 @@ const React = await import("react");
   const intro = { wayIn: { kind: "intro", head: "Priya can introduce you.", linked: false, nodes: [{ label: "You", sub: null, role: "you" }, { label: "Priya", sub: null, role: "between" }, { label: "Omar Haddad", sub: "CEO", role: "decides" }] } };
   const deal = (o: object) => ({ id: "d", company: "co_1", stage: "sent", to: { name: "Omar Haddad", role: "CEO" }, ...o }) as never;
   const shown = (d: unknown) => { const x = L.personAt(intro as never, d as never); return x ? [x.is, x.label, x.tie].join("|") : null; };
-  check("the card shows who the button writes to: the way in, then the person the deal is with, and nobody while someone was asked for an intro", shown(null) === "Your way in|Priya|Can introduce you" && shown(deal({ stage: "reach" })) === shown(null) && shown(deal({})) === "Your contact there|Omar Haddad|" && shown(deal({ to: {} })) === null && shown(deal({ intro: { status: "asked", by: "Priya" } })) === null, [shown(null), shown(deal({}))]);
+  check("the card shows who the button writes to: the way in, then the person the deal is with, and nobody while someone was asked for an intro", shown(null) === "Who can introduce you|Priya|Can introduce you" && shown(deal({ stage: "reach" })) === shown(null) && shown(deal({})) === "Your contact there|Omar Haddad|" && shown(deal({ to: {} })) === null && shown(deal({ intro: { status: "asked", by: "Priya" } })) === null, [shown(null), shown(deal({}))]);
   check("a tie under a person's name doesn't say the name again", [W.tieWords("Priya can introduce you."), W.tieWords("You know Omar"), W.tieWords("You're connected with Omar"), W.tieWords(null)].join() === "Can introduce you,You know them,You're connected,");
   const lk = src("app/post/ui3/Looking.tsx");
   check(
@@ -585,7 +585,7 @@ const React = await import("react");
   const freePage = text(oneOf(bare(), null, "Finance", PLAN("free")).replace(/<\/(article|ul)>/g, "|"));
   check(
     "Free: what it is and did, what its name opens, one way to it, and its open role, with the days counted and never how often",
-    JSON.stringify(freePage) === JSON.stringify(["Looked at you", "A logistics company read your profile on 2 of the last 7 days.", "200 to 500 people", "Texas", "Company", "Who to write to", "Your way in", "See who it is with Pro", "Open role", "This company is hiring a Fractional CFO."]) &&
+    JSON.stringify(freePage) === JSON.stringify(["Looked at you", "A logistics company read your profile on 2 of the last 7 days.", "200 to 500 people", "Texas", "Company", "Who to write to", "Who you know there", "See who it is with Pro", "Open role", "This company is hiring a Fractional CFO."]) &&
       cardOf(bare()).join("|") === "Logistics company|Today|200 to 500 people \u00b7 Texas|Hiring a Fractional CFO|Back again",
     [freePage, cardOf(bare())],
   );

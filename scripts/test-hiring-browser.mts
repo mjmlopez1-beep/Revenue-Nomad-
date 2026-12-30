@@ -263,7 +263,7 @@ for (const width of [390, 1280]) {
       await page.waitForSelector("[data-hire-drawer][data-ready]", { timeout: 20_000 }).catch(() => {});
       await page.unrouteAll({ behavior: "ignoreErrors" });
       const dtext = await page.locator("[data-hire-drawer]").innerText();
-      check(`${plan} ${tag}: the drawer's details arrive`, /Your ways in/.test(dtext) && /Hiring history/.test(dtext) && /Who decides/.test(dtext) && (await page.locator("[data-hire-drawer] .hn2-bonerows").count()) === 0);
+      check(`${plan} ${tag}: the drawer's details arrive`, /Who you know there/.test(dtext) && /Hiring history/.test(dtext) && /Who decides/.test(dtext) && (await page.locator("[data-hire-drawer] .hn2-bonerows").count()) === 0);
       check(`${plan} ${tag}: the drawer never names LinkedIn`, !/linkedin/i.test(dtext));
       // Changed (owner's experience audit, Dec 22, 2026): the first button is the one next step, naming who ("Write to Ivo").
       const btns = await page.locator("[data-hire-drawer] .hn2-d-acts button").allInnerTexts();

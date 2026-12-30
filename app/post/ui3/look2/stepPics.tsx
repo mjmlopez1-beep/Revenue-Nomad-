@@ -213,7 +213,7 @@ const Explore = () => (
     </div>
     <div className="stp-card">
       <Row pic={<span className="stp-why"><Ic n="spark" /></span>} a="Hiring a Head of Sales" z="Posted this week" end="Why now" />
-      <Row pic={<Face n="Renee" />} a="Renee worked with you" z="Works there now" end="Your way in" />
+      <Row pic={<Face n="Renee" />} a="Renee worked with you" z="Works there now" end="Someone you know" />
       <Row pic={<Face n="Dana" />} a="Dana Whitfield" z="COO" end="Who decides" />
     </div>
   </div>

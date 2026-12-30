@@ -579,7 +579,7 @@ export function WarmHome({ onEvery, every, locked, past, lede, empty }: WarmHome
                                   ...(a.k !== "reconnect" ? [{ icon: "cal" as IconName, label: `Write to ${x.p.name.trim().split(/\s+/)[0]}`, sub: "A drafted catch-up note", disabled: !x.i || x.i.c.hidden, onClick: () => act(x, { k: "reconnect", l: "Write", ic: "send" }) }] : []),
                                   ...(a.k !== "intro" && !(x.i && peerLine(seatOfName(x.i, x.p.name))) && x.demand && !x.dm ? [{ icon: "send" as IconName, label: `Ask ${x.p.name.trim().split(/\s+/)[0]}`, sub: "A drafted ask in your voice", disabled: !x.i || x.i.c.hidden, onClick: () => act(x, { k: "intro", l: "Ask", ic: "send" }) }] : []),
                                   ...(x.i ? [{ icon: "building" as IconName, label: "Open company", sub: "Fit, need, who you know", onClick: () => c.openCompany(x.i!.c.id) }] : []),
-                                  ...(x.i && !x.i.c.hidden ? [{ icon: "route" as IconName, label: "Find my warmest introduction", sub: "Every way in there", onClick: () => (setWarmFocus(x.i!.c.id), c.openPage("warm")) }] : []),
+                                  ...(x.i && !x.i.c.hidden ? [{ icon: "route" as IconName, label: "Find my warmest introduction", sub: "Who you know there", onClick: () => (setWarmFocus(x.i!.c.id), c.openPage("warm")) }] : []),
                                   {
                                     icon: "hide",
                                     label: "Not a relationship",

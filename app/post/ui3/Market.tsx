@@ -195,7 +195,7 @@ function MarketSheet({ f, at, more, onClose }: { f: Funnel; at: FunnelKey; more?
         ) : null}
         {more && (more.known !== 0 || more.warm !== 0 || more.talk > 0) ? (
           <>
-            <h3 className="mkt-sec">Your ways in</h3>
+            <h3 className="mkt-sec">Who you know there</h3>
             <ul className="mkt-ladder mkt-more">
               {more.known === 0 ? null : <li>
                 <span className="d" />
