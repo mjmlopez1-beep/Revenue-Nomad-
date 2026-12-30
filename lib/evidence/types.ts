@@ -91,6 +91,8 @@ export interface EvidenceCase {
   seatId?: string;
   /** Internal company id. Never leaves the server for anyone else, and only as a public id for the member. */
   companyId?: string;
+  /** The company this case's own typed client put on Merlin (lib/cases/named.ts), so it opens for its member. Internal: it never leaves the server. */
+  made?: string;
   /** The member chose to name the client. False by default. */
   clientNamed: boolean;
   /** The client's name: from the seat's company, or typed. Leaves the server only when clientNamed (or to its member, asked). */

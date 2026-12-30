@@ -876,6 +876,7 @@ export function planNote(f: PlanNoteFacts): { subject: string; sentences: [strin
 export const SAY = {
   /** `pays`: what was kept, when it was typed for another stretch of time ("$120,000 a year" is $10,000 a month). */
   saved: (pays?: string | null): string => (pays ? `Saved at ${pays}.` : "Saved."),
+  company: (was: string, now: string): string => (was === LOCKED ? `This client is now ${now}.` : `${was} is now ${now}.`),
   added: (name: string, pays?: string | null): string => `${open(name)} is on your list${pays ? ` at ${pays}` : ""}.`,
   /** After any of these, when the agreement was the one a deal waited for: "Larkfield Energy is on your list. The deal is marked won." */
   dealWon: (say: string): string => `${say} The deal is marked won.`,
