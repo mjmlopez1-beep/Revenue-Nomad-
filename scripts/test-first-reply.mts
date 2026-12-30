@@ -1307,7 +1307,7 @@ async function server() {
     delete process.env.DATABASE_URL;
     check("an email that reads Home's day records no step of theirs", stepsStatus() === null && !mail.length, mail);
     check("their own page records each step once, however often Home is asked for", page.join() === "LONG sent" && again.join() === page.join() && once, [page, again, once]);
-    check("the emails' way to the day is the one that records nothing", /const day = await homeDay\(token, tz, nowMs\);/.test(src("lib/cadence/run.ts")) && /homeDay\(token, tz, Date\.now\(\), [^\n]*, true\)/.test(src("app/api/table/route.ts")));
+    check("the emails' way to the day is the one that records nothing", /const day = await homeDay\(token, tz, nowMs\);/.test(src("lib/cadence/run.ts")) && /homeDay\(token, tz, Date\.now\(\), [^\n]*\? "look" : true\)/.test(src("app/api/table/route.ts")));
   }
 
   console.log("\nThe prizes for signing up");

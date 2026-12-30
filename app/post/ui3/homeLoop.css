@@ -409,4 +409,8 @@
   .ui3 .dl-low .dl-acts .m-btn { flex: none; }
 }
 /* What a tap spends, in its button (UnlockCoButton). */
-.ui3 .co-cost { padding: 3px 8px; border-radius: 999px; background: #10201b; color: #fff; font: 600 12px/1.2 var(--m-f-text); }
+.ui3 .co-cost { padding: 3px 8px; border-radius: 999px; background: #10201b; color: #fff; font: 600 12px/1.2 var(--m-f-text); flex: none; white-space: nowrap; }
+@media (max-width: 640px) {
+  .ui3 .dl-acts:has(.co-cost) { flex-wrap: wrap; }
+  .ui3 .dl-acts .m-btn:has(.co-cost) { padding-inline: 10px; gap: 8px; flex: 1 0 auto; white-space: nowrap; }
+}
