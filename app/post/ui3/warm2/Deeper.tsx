@@ -156,7 +156,7 @@ export function KeepSheet({ onClose, onAct, onCo, onList }: { onClose: () => voi
   const stay = (list ?? []).filter((x) => !off.has(x.id));
   const go = async () => {
     setBusy(true);
-    const a = await w2Post<W2Added>({ op: "w2keep", keys: stay.map((x) => x.id) });
+    const a = await w2Post<W2Added>({ op: "w2keep", keys: stay.map((x) => x.id), shown: (list ?? []).map((x) => x.id) });
     setBusy(false);
     if (!a.ok) return toast(a.error, true);
     void loadPaths(true);

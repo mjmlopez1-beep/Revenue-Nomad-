@@ -190,7 +190,7 @@ export const POST = guarded(async (req: NextRequest) => {
       }
       case "w2keep": {
         if (limited(`paths-keep:${key}`, 30, 60 * 60_000)) return fail("That's a lot at once. Give it a few minutes.", 429);
-        return NextResponse.json(await w2Keep(token, body.keys), { headers: noStore });
+        return NextResponse.json(await w2Keep(token, body.keys, body.shown), { headers: noStore });
       }
       case "suggestAdd": {
         if (limited(`paths-suggest:${key}`, 30, 60 * 60_000)) return fail("That's a lot at once. Give it a few minutes.", 429);

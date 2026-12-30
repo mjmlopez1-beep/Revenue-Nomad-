@@ -1551,12 +1551,14 @@ export function waitingFor(s: State, memberId: string, nowMs = Date.now()): Wait
 
 /**
  * "See who they can intro you to": the people the member left in join the member's network as a save_my_network entry always has; the rest are
- * dropped and nothing of them stays. A company past the day's limit of new ones stays waiting.
+ * dropped and nothing of them stays. A company past the day's limit of new ones stays waiting. So does anyone who was not
+ * on the member's screen (`shown`): saved since it opened, they are never dropped unseen.
  */
-export async function keepWaiting(token: string | null, ids: unknown, nowMs = Date.now()): Promise<{ kept: number; left: number; names: string[] }> {
+export async function keepWaiting(token: string | null, ids: unknown, shown: unknown, nowMs = Date.now()): Promise<{ kept: number; left: number; names: string[] }> {
   const m = await who(token);
   if (!m) throw new ActionError(SIGNED_OUT);
   const pick = new Set((Array.isArray(ids) ? ids : []).slice(0, WAITING_MAX).filter((x): x is string => typeof x === "string"));
+  const seen = new Set([...pick, ...(Array.isArray(shown) ? shown : []).slice(0, WAITING_MAX).filter((x): x is string => typeof x === "string")]);
   const at = new Date(nowMs).toISOString();
   return T.mutate((s) => {
     const n = netOf(s, m.m.id);
@@ -1566,23 +1568,30 @@ export async function keepWaiting(token: string | null, ids: unknown, nowMs = Da
     const names: string[] = [];
     let kept = 0;
     let left = 0;
+    let since = 0;
     for (const [id, c] of Object.entries(w.companies)) {
+      const fresh = c.people.filter((p) => !seen.has(waitId(m.m.id, id, p.key)));
+      if (fresh.length) (rest.companies[id] = { ...c, people: fresh }), (since += fresh.length);
       const people = c.people.filter((p) => pick.has(waitId(m.m.id, id, p.key)));
       if (!people.length) continue;
       const over = !putClaude(n, [[id, { ...sums(people), ...(c.domain ? { domain: c.domain } : {}), people }]], [], at, nowMs, () => undefined);
-      if (over) (rest.companies[id] = { ...c, people }), (left += people.length);
+      if (over) (rest.companies[id] = { ...c, people: [...people, ...fresh] }), (left += people.length);
       else (kept += people.length), names.push(...people.map((p) => p.name ?? ""));
     }
-    const frs = (w.fractionals ?? []).filter((f) => pick.has(waitId(m.m.id, "f", f.email ?? f.name.toLowerCase())));
+    const frId = (f: ClaudeFractional) => waitId(m.m.id, "f", f.email ?? f.name.toLowerCase());
+    const frs = (w.fractionals ?? []).filter((f) => pick.has(frId(f)));
+    const newFrs = (w.fractionals ?? []).filter((f) => !seen.has(frId(f)));
+    if (newFrs.length) (rest.fractionals = newFrs), (since += newFrs.length);
     if (frs.length) putClaude(n, [], frs, at, nowMs, () => undefined);
     kept += frs.length;
-    if (left) n.waiting = rest;
+    if (left || since) n.waiting = rest;
     else {
       // The day's saves still count, wherever they went.
       if (n.claude) n.claude.saves = [...n.claude.saves, ...w.saves].filter((x) => nowMs - Date.parse(x) < DAY).slice(-CLAUDE_SAVES_DAILY);
       delete n.waiting;
     }
-    delete n.asked;
+    // Their app is still saving: what it finds next waits too.
+    if (!since) delete n.asked;
     return { kept, left, names };
   });
 }

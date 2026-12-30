@@ -918,10 +918,10 @@ async function reachedNow(token: string | null, nowMs: number): Promise<Set<stri
  * now that had none a moment before, and only when the way goes through someone just added. A count that fails never fails
  * the add.
  */
-export async function w2Keep(token: string | null, ids: unknown, nowMs = Date.now()): Promise<W2Added> {
+export async function w2Keep(token: string | null, ids: unknown, shown: unknown, nowMs = Date.now()): Promise<W2Added> {
   if (!warm2On()) throw new ActionError("That isn't on for Merlin yet.");
   const before = Array.isArray(ids) && ids.length ? await reachedNow(token, nowMs).catch(() => null) : null;
-  const { names, ...r } = await keepWaiting(token, ids, nowMs);
+  const { names, ...r } = await keepWaiting(token, ids, shown, nowMs);
   const none: W2Added = { ...r, n: 0, cos: [], list: null, message: r.left ? `Added ${plural(r.kept, "person", "people")}. The other ${r.left} can be added tomorrow.` : r.kept ? `Added ${plural(r.kept, "person", "people")}.` : "Nobody was added." };
   if (!before || !r.kept) return none;
   try {

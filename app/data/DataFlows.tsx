@@ -336,7 +336,8 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
             {warm2 && (
               <p className="cl-p">
                 When you ask your own Claude or ChatGPT to look further back from Warm Paths, Merlin copies the request and keeps when you asked. What it saves in the next 24
-                hours waits for you: names, companies, titles, counts, dates and how you know each person, never what a message says. Only you see it, and nobody in it
+                hours waits for you: names, companies, titles, counts, dates and how you know each person, never what a message says. Merlin also keeps which
+                app found them, deleted with them. Only you see it, and nobody in it
                 counts until you tick them under See who they can intro you to. The rest are deleted right then, or 30 days on if you never answer.
               </p>
             )}
