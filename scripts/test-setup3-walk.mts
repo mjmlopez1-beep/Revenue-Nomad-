@@ -207,6 +207,9 @@ for (const w of WIDTHS) {
     const text = await t.text();
     check(`${w} free: no company is named`, !/Northwind|Brightline|Cobalt|Fernhill|Mapleton/.test(text), text.slice(0, 500));
     check(`${w} free: Unlock company, with its price inside, and nothing else about credits`, /Unlock company\s*3 credits/.test(text) && (text.match(/credit/g) ?? []).length === 1 && !/Free opens|Pro /.test(text), text.slice(0, 600));
+    const marked = await t.page.locator(".s3-rows li").evaluateAll((l) => l.map((x) => x.hasAttribute("data-next")));
+    check(`${w} free: the company the button opens is marked, and only that one`, marked.join() === "true,false,false", marked);
+    check(`${w} free: a title reads the same way in every line`, !/hiring an? Fractional/.test(text) && /hiring a fractional/.test(text), text.slice(0, 400));
     await held(t, "Free's companies");
     await t.page.getByRole("button", { name: /^Unlock company/ }).dblclick();
     await t.page.locator("[data-opened]").waitFor();

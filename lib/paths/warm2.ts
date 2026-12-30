@@ -16,6 +16,7 @@
  * back as it goes (breath).
  */
 import { createHash } from "crypto";
+import { titleInLine } from "../roleWork";
 import { ActionError, agentAccessOpen, companyMatches, fractionalInternals as F, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { askedDeeper, foundBy, isSyncing, keepWaiting, waitingFor } from "../google";
 import { googleConfigured } from "../google/config";
@@ -348,7 +349,7 @@ function needOf(cx: Cx, id: string, x: AllCo | undefined): string | null {
   if (!cx.f.me.visible(id)) return open ?? "has a new reason to hire";
   const said = nowClause(x.row ?? undefined);
   const title = /^posted an open (.+) role$/.exec(said ?? "")?.[1];
-  if (title && title !== "fractional") return `is hiring ${aOf(title)} ${title}`;
+  if (title && title !== "fractional") return `is hiring ${aOf(title)} ${titleInLine(title)}`;
   return open ?? said;
 }
 

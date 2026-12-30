@@ -45,7 +45,7 @@ import { cardCo } from "../PersonCard";
 import { plural, type Fit } from "../model";
 import { openRolesOf, type SeatLine } from "../coIntel";
 import { seniorityOf } from "@/lib/seniority";
-import { workBeside } from "@/lib/roleWork";
+import { titleInLine, workBeside } from "@/lib/roleWork";
 import { leaderMarkers } from "../needTimeline";
 import { HISTORY_SHOWN, ROLES_SHOWN, factOrder, firstOf, historyDay, historyHead, logWords, mergeHistory, newOpenings, rateWords, sectionId, type HistoryItem } from "./pageModel";
 
@@ -85,7 +85,7 @@ export function WhyNow({ i, record, radar: seen, roles: open, fn, onLocked }: { 
   const name = named ?? "This company";
   const list = all ? roles : firstOf(roles, ROLES_SHOWN);
   const top = roles[0];
-  const head = reason ? withName(reason.line, named) : top.whom ? listsLine(name, top.title, top.whom) : won ? `${name} posted a new role: ${top.title}.` : `${name} is hiring ${/^[aeiou]/i.test(top.title) ? "an" : "a"} ${top.title}.`;
+  const head = reason ? withName(reason.line, named) : top.whom ? listsLine(name, top.title, top.whom) : won ? `${name} posted a new role: ${top.title}.` : `${name} is hiring ${/^[aeiou]/i.test(top.title) ? "an" : "a"} ${titleInLine(top.title)}.`;
   // One role the headline already names: its day and its link, never its title again.
   const single = roles.length === 1 && head.toLowerCase().includes(roles[0].title.toLowerCase());
   const see = (r: RoleLine) =>

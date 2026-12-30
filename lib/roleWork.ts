@@ -46,10 +46,12 @@ export function openRoleSay(title: string | null | undefined, w?: RoleWork | nul
   if (!beside) return t ? `an open ${t} role` : "an open role";
   return `${/^[AI]/.test(beside) ? "an" : "a"} ${beside.toLowerCase()} ${t ? `${t} ` : ""}role`;
 }
-/** "a contract Head of Sales", "a Fractional CRO" after "is hiring". `an`: the caller's own a or an for a title. */
+/** A posted title inside a sentence: "Fractional CRO" reads "fractional CRO", as "a fractional Head of Sales" does (owner, Dec 30, 2026). */
+export const titleInLine = (title: string): string => title.replace(/^(Fractional|Interim|Contract|Part[- ]time|Full[- ]time)\b/i, (w) => w.toLowerCase());
+/** "a contract Head of Sales", "a fractional CRO" after "is hiring". `an`: the caller's own a or an for a title. */
 export function hireSay(title: string, w: RoleWork | null | undefined, an: (t: string) => string): string {
   const beside = workBeside(title, w);
-  return beside ? `${/^[AI]/.test(beside) ? "an" : "a"} ${beside.toLowerCase()} ${title}` : `${an(title)} ${title}`;
+  return beside ? `${/^[AI]/.test(beside) ? "an" : "a"} ${beside.toLowerCase()} ${title}` : `${an(title)} ${titleInLine(title)}`;
 }
 /** What comes before a title in a line: "Open role", "Fractional role", "New contract role". */
 export function roleLabel(title: string | null | undefined, w: RoleWork | null | undefined, fresh = false): string {
