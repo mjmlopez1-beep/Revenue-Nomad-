@@ -330,7 +330,7 @@ interface Part {
 const WHY: Record<NonNullable<At["why"]>, (name: string) => string> = {
   plan: (n) => `Your ${n} plan doesn’t allow this.`,
   none: () => "Merlin couldn’t find your menu.",
-  full: () => "Your menu has no room for Merlin’s link.",
+  full: () => "Your menu has no room for the link.",
   same: () => "Your menu has a Case studies link already.",
   error: () => "Merlin’s link didn’t work on your website.",
   role: (n) => `Your ${n} account can’t change the menu.`,
@@ -342,7 +342,7 @@ const WHY: Record<NonNullable<At["why"]>, (name: string) => string> = {
 const MoreCard = ({ name, more }: { name: string; more: NonNullable<At["more"]> }) => (
   <div className="prf-list pad prf-part" data-more>
     <h2>{`${name} also changed this`}</h2>
-    <p>Merlin refused all of it.</p>
+    <p>None of it was used.</p>
     {more.map((l, i) => (
       <div key={i} className="prf-copy">
         <span>
@@ -380,7 +380,7 @@ function Connected({ s, at, site, busy, run, bad, pic: menu, reload, onDone, mor
     </div>
   ) : sure ? (    <div className="prf-list pad" role="alertdialog" aria-label={`Disconnect ${n}`}>
       <h2>{at.asks ? `Disconnect ${n}?` : `Disconnect ${n} and remove the link?`}</h2>
-      {at.live || at.asks || at.step === "add" || at.step === "pick" || at.why === "plan" ? null : <p>{`${n} publishes your other waiting changes too.`}</p>}
+      {at.live || at.asks || at.step === "add" || at.step === "pick" || at.why === "plan" ? null : <p>{`${n} also publishes your other changes.`}</p>}
       <div className="cst-acts">
         <button type="button" className="m-btn m-btn-primary" disabled={!!busy} onClick={() => void run("off")} data-off-yes>
           {busy === "off" ? "Disconnecting" : "Disconnect"}
@@ -431,7 +431,7 @@ function Connected({ s, at, site, busy, run, bad, pic: menu, reload, onDone, mor
       <Duo pic={pic}>
         {tag}
         <h1>{`Add ${LINK_WORDS} to your menu`}</h1>
-        <p className="prf-say">The link is public at once.</p>
+        <p className="prf-say">The link goes live right away.</p>
         <div className="cst-acts">
           <button type="button" className="m-btn m-btn-primary cst-b1" disabled={!!busy} onClick={() => void run("put")} data-add-link>
             {busy === "put" ? "Adding the link" : "Add the link"}
@@ -462,7 +462,7 @@ function Connected({ s, at, site, busy, run, bad, pic: menu, reload, onDone, mor
       <Duo pic={pic}>
         {tag}
         <h1>Publish your website to take the link off.</h1>
-        <p className="prf-say">{`${n} publishes your other waiting changes too.`}</p>
+        <p className="prf-say">{`${n} also publishes your other changes.`}</p>
         <div className="cst-acts">
           <button type="button" className="m-btn m-btn-primary cst-b1" disabled={!!busy} onClick={() => void run("publish")} data-publish-site>
             {busy === "publish" ? "Publishing" : "Publish my website"}
@@ -528,7 +528,7 @@ function Connected({ s, at, site, busy, run, bad, pic: menu, reload, onDone, mor
       <Duo pic={pic}>
         {tag}
         <h1>Publish your website to show the link.</h1>
-        <p className="prf-say">{`${n} publishes your other waiting changes too.`}</p>
+        <p className="prf-say">{`${n} also publishes your other changes.`}</p>
         <div className="cst-acts">
           <button type="button" className="m-btn m-btn-primary cst-b1" disabled={!!busy} onClick={() => void run("publish")} data-publish-site>
             {busy === "publish" ? "Publishing" : "Publish my website"}
@@ -573,7 +573,7 @@ function Connected({ s, at, site, busy, run, bad, pic: menu, reload, onDone, mor
           </>
         }>
           <h1>{WHY[at.why ?? "none"](n)}</h1>
-          <p className="prf-say">{at.why === "more" ? "Your website is as it was." : credits(n)}</p>
+          <p className="prf-say">{at.why === "more" ? "Your website didn’t change." : credits(n)}</p>
           <div className="cst-acts">
             <button type="button" className="m-btn m-btn-primary cst-b1" disabled={!!busy} onClick={() => void run("put")}>
               {busy === "put" ? `Asking ${n}` : `Ask ${n} again`}
@@ -660,7 +660,7 @@ function Draft({ at, busy, run, bad, pic }: Pick<Part, "busy" | "run" | "bad" | 
     return (
       <Duo pic={pic}>
         <h1>{`${n} is writing the change`}</h1>
-        <p className="prf-say">{never ? "You can close this page and come back." : "You check it before it is used."}</p>
+        <p className="prf-say">{never ? "You can close this page and come back." : "You check it first."}</p>
         <div className="prf-gap">
           <Skel rows={1} line="Writing the change" />
         </div>
@@ -671,7 +671,7 @@ function Draft({ at, busy, run, bad, pic }: Pick<Part, "busy" | "run" | "bad" | 
   return (
     <Duo pic={
       <div className="prf-list pad prf-part" data-draft-lines>
-        <h2>{d.way === "out" ? "What goes" : "What is added"}</h2>
+        <h2>{d.way === "out" ? "What is removed" : "What is added"}</h2>
         <Got rows={d.lines!.map((l) => [true, l.line.startsWith("<script") ? "Shows who visits your website" : `${LINK_WORDS} in your menu`])} />
         <HowThis label="See the code">
           {d.lines!.map((l) => (
@@ -686,7 +686,7 @@ function Draft({ at, busy, run, bad, pic }: Pick<Part, "busy" | "run" | "bad" | 
       </div>
     }>
       <h1>{d.way === "out" ? "Take the link out?" : `Add ${LINK_WORDS} to your menu?`}</h1>
-      <p className="prf-say">{`${n} changes ${d.lines!.length === 1 ? "one line" : `${d.lines!.length} lines`} and nothing else.`}</p>
+      <p className="prf-say">{`${n} changes only ${d.lines!.length === 1 ? "one line" : `${d.lines!.length} lines`}.`}</p>
       <div className="cst-acts">
         <button type="button" className="m-btn m-btn-primary cst-b1" disabled={!!busy} onClick={() => void run("accept", { yes: true })} data-draft-yes>
           {busy === "accept" ? "One moment" : "Use this change"}

@@ -86,12 +86,12 @@ function Full({ full, run }: { full: NonNullable<api.LeadList["full"]>; run: (wo
   const n = (x: number, one: string) => `${x.toLocaleString("en-US")} ${one}${x === 1 ? "" : "s"}`;
   const go = async (spam: boolean) => {
     setBusy(true);
-    await run(() => api.leadRoom(spam), spam ? "The likely spam is deleted" : undefined);
+    await run(() => api.leadRoom(spam), spam ? "Spam deleted" : undefined);
     setBusy(false);
   };
   return (
     <section className="prf-alert" data-leads-full>
-      <h2>{sure ? `Delete ${n(full.spam, "message")} for good?` : `Merlin turned away ${n(full.turned, "message")} because your list is full.`}</h2>
+      <h2>{sure ? `Delete ${n(full.spam, "message")} for good?` : `Your list is full. ${n(full.turned, "message")} turned away.`}</h2>
       <div className="cst-acts">
         {full.spam ? (
           <button type="button" className="m-btn m-btn-secondary cst-b1" disabled={busy} onClick={() => (sure ? void go(true) : setSure(true))} data-leads-room>

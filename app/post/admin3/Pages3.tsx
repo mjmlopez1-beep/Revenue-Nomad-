@@ -48,13 +48,13 @@ export function SenderGone() {
     {full.lists ? (
       <article className="a3-card" data-a3-leads-full>
         <Tab tone="moss">Leads</Tab>
-        <h2>{`${count(full.lists, "member")} ${full.lists === 1 ? "has" : "have"} a full lead list.`}</h2>
-        <p>{`${count(full.turned, "message")} ${full.turned === 1 ? "was" : "were"} turned away.`}</p>
+        <h2>{`${count(full.lists, "lead list")} ${full.lists === 1 ? "is" : "are"} full.`}</h2>
+        <p>{`${count(full.turned, "message")} turned away.`}</p>
       </article>
     ) : null}
     <article className="a3-card" data-a3-sender>
       <Tab tone="moss">Privacy</Tab>
-      <h2>{!n ? "Delete a sender." : none ? "Merlin holds nothing from this person." : !byMail ? "Merlin found only the name." : `${[n.leads ? count(n.leads, "lead") : "", n.deals ? count(n.deals, "deal") : ""].filter(Boolean).join(" and ")} will change.`}</h2>
+      <h2>{!n ? "Delete a sender." : none ? "Merlin has nothing from this person." : !byMail ? "Only the name matches." : `${[n.leads ? count(n.leads, "lead") : "", n.deals ? count(n.deals, "deal") : ""].filter(Boolean).join(" and ")} will change.`}</h2>
       {n && !none && !pages.length ? <p>Sent emails and Slack posts can’t be called back.</p> : null}
       <form
         onSubmit={(e) => {
@@ -67,12 +67,12 @@ export function SenderGone() {
           <input type="email" value={email} maxLength={160} autoComplete="off" onChange={(e) => (setEmail(e.target.value), setN(null), setErr(""))} />
         </label>
         <label className="a3-sf">
-          Their full name, for deals whose lead is deleted
+          Their full name (optional)
           <input value={name} maxLength={80} autoComplete="off" onChange={(e) => (setName(e.target.value), setN(null), setErr(""))} />
         </label>
         {pages.length ? (
           <fieldset className="a3-pick" data-a3-namesakes>
-            <legend>Tick only the page they say they wrote on.</legend>
+            <legend>Tick the page they wrote on.</legend>
             {pages.map((x) => (
               <label key={x.key}>
                 <input type="checkbox" checked={sure.includes(x.key)} onChange={(e) => setSure(e.target.checked ? [...sure, x.key] : sure.filter((k) => k !== x.key))} />
@@ -171,7 +171,7 @@ export function Builders() {
   const tie = v.rows.filter((r) => r.n === top?.n).length > 1;
   return (
     <div data-a3-builders>
-      <Head title={!v.members ? "Nobody named a builder yet." : !top ? "No builder has 3 members yet." : tie ? "Two or more builders lead." : `${top.name} is the most wanted.`} line={v.members ? `${v.members} ${v.members === 1 ? "member" : "members"} named a builder Merlin can’t connect.` : undefined} />
+      <Head title={!v.members ? "Nobody named a builder yet." : !top ? "No builder has 3 members yet." : tie ? "The top builders are tied." : `${top.name} is the most wanted.`} line={v.members ? `${v.members} ${v.members === 1 ? "member" : "members"} named a builder Merlin can’t connect.` : undefined} />
       {v.members ? (
         <article className="a3-card">
           <table className="a3-want">

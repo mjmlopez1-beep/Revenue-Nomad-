@@ -13,7 +13,7 @@ export const runtime = "nodejs";
 const NO_STORE = { "cache-control": "no-store" };
 const err = (error: string, status = 400, why?: string) => NextResponse.json({ error, ...(why ? { why } : {}) }, { status, headers: NO_STORE });
 const SLOW = "That's a lot in one minute. Try again in a minute.";
-const READS = "Merlin read your website a lot this hour. Try again in an hour.";
+const READS = "Too many checks this hour. Try again in an hour.";
 const body = async (req: NextRequest) => ((await bodyOf(req).catch(() => null)) as Record<string, unknown> | null) ?? {};
 const AGAIN = "That didn't go through. Refresh the page and try again.";
 type Ctx = { params: Promise<{ op: string }> };

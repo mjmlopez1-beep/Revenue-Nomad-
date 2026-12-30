@@ -227,7 +227,7 @@ async function served(sdir: string) {
       await d.goto(`${app.base}/?p=evidence&lead=1`);
       const full = d.locator("[data-leads-full]");
       await full.waitFor({ timeout: 40_000 });
-      check("a full list says how many were turned away", (await full.locator("h2").innerText()) === "Merlin turned away 37 messages because your list is full.", await full.innerText());
+      check("a full list says how many were turned away", (await full.locator("h2").innerText()) === "Your list is full. 37 messages turned away.", await full.innerText());
       check("  and their pipeline loads", !(await d.getByText("Your pipeline didn't load").count()));
       if (shots) await d.screenshot({ path: path.join(shots, `30-full-${width}.png`) });
       await full.locator("[data-leads-room]").click();
@@ -257,7 +257,7 @@ async function served(sdir: string) {
         await gone.waitFor({ timeout: 40_000 });
         await gone.locator("input").first().fill("nobody@birchwell.example");
         await gone.getByRole("button", { name: "Find leads" }).click();
-        await gone.getByText("Merlin holds nothing from this person.").waitFor();
+        await gone.getByText("Merlin has nothing from this person.").waitFor();
         const mail = await g.evaluate(() => fetch("/api/proof?leads=1").then((x) => x.json()).then((x) => x.leads[0].email as string));
         await gone.locator("input").first().fill(mail);
         await gone.getByRole("button", { name: "Find leads" }).click();
@@ -266,7 +266,7 @@ async function served(sdir: string) {
         await gone.locator("input").first().fill("renee@larkfield.example");
         await gone.locator("input").nth(1).fill("Renee Oduya");
         await gone.getByRole("button", { name: "Find leads" }).click();
-        await gone.getByText("Merlin found only the name.").waitFor();
+        await gone.getByText("Only the name matches.").waitFor();
         const pick = gone.locator("[data-a3-namesakes]");
         check("the admin sees the page and how many deals, and can't delete before a tick", /\/proof\/dana-made\s*1 deal with this name/.test(await pick.innerText()) && (await gone.locator("[data-a3-sender-go]").isDisabled()), await pick.innerText());
         if (shots) await gone.screenshot({ path: path.join(shots, "28-admin-name.png") });
@@ -276,8 +276,8 @@ async function served(sdir: string) {
         await gone.locator("input").first().fill("renee@larkfield.example");
         await gone.locator("input").nth(1).fill("Renee Oduya");
         await gone.getByRole("button", { name: "Find leads" }).click();
-        await gone.getByText("Merlin holds nothing from this person.").waitFor();
-        check("the admin sees that a list is full", (await p.locator("[data-a3-leads-full]").innerText()).includes("1 member has a full lead list."));
+        await gone.getByText("Merlin has nothing from this person.").waitFor();
+        check("the admin sees that a list is full", (await p.locator("[data-a3-leads-full]").innerText()).includes("1 lead list is full."));
         if (shots) await p.locator("[data-a3-leads-full]").screenshot({ path: path.join(shots, "29-admin-full.png") });
         await full.locator("[data-leads-room]").click();
         await full.locator("[data-leads-room]").click();

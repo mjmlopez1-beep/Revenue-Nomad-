@@ -97,7 +97,7 @@ export function OwnAddress({ site, onLive, onDone }: { site: string; onLive: () 
         {live ? null : (
           <div className="prf-list pad">
             <h2>{h?.state === "wait" ? "Waiting for your records." : "Your own address needs two records."}</h2>
-            <p>{h && shown ? `Add them where you manage ${h.name.split(".").slice(1).join(".")}.` : "Only the owner of a web address can point it."}</p>
+            <p>{h && shown ? `Add them where you manage ${h.name.split(".").slice(1).join(".")}.` : "You need your own web address for this."}</p>
             {h && shown ? (
               <ol className="prf-recs">
                 {h.records.map((r) => (

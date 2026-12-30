@@ -401,12 +401,12 @@ function senderIn(s: State, email: string, name: string, go: { sure: ReadonlySet
     if (theirs.length) work.push(() => letGo(s, id, b, theirs));
     if (!named.length) continue;
     const key = createHash("sha256").update(JSON.stringify([id, name.toLowerCase(), named.map((e) => e.id).sort()])).digest("base64url").slice(0, 22);
-    out.pages.push({ key, page: b.slug ? `/proof/${b.slug}` : "A page with no address now", deals: named.length });
+    out.pages.push({ key, page: b.slug ? `/proof/${b.slug}` : "A page with no address", deals: named.length });
     if (left.delete(key)) work.push(() => named.forEach((e) => nameOff(e, name, all, true)));
   }
   if (!go) return out;
   // What the admin ticked is not what is there now: nothing changes until they looked again.
-  if (left.size) throw new EvidenceProblem("Something changed since you looked. Find leads again.", 409);
+  if (left.size) throw new EvidenceProblem("This changed. Find leads again.", 409);
   for (const w of work) w();
   return out;
 }
