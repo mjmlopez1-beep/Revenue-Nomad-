@@ -5,7 +5,8 @@
  * for this right before its page: what is read, in the app itself, not only in the Privacy Policy. So nothing goes to Google
  * without it, and nothing else is said here.
  *
- * Two lines come and go. Their pods see names from Google: only while names pass (lib/policy/agree.ts googleLine). Google's
+ * Two lines come and go. Their pods see names, Google included: only while names pass (lib/policy/agree.ts googleLine), with a
+ * switch. Off, Google comes in for them alone: nothing from it shows by name until they turn it on in What you share. Google's
  * warning page: only while RN_GOOGLE_PUBLISHED is on and RN_GOOGLE_VERIFIED is not (lib/google/config.ts googleWarns).
  */
 import { useEffect, useRef, useState } from "react";
@@ -29,7 +30,9 @@ export const GOOGLE_ASK = {
 /** What the pop-up says and its one button, for a place that already is a dialog or a step of its own. */
 export function GoogleAsk({ from = "", labelId }: { from?: GoogleStart["from"]; labelId?: string }) {
   const { view } = useNetwork();
-  const said = !!view?.podLine;
+  const line = !!view?.podLine;
+  const [show, setShow] = useState(true);
+  const said = line && show;
   const [going, setGoing] = useState(false);
   // Back from Google by the browser's Back: the page may come as it was left, and the button works again.
   useEffect(() => {
@@ -51,7 +54,14 @@ export function GoogleAsk({ from = "", labelId }: { from?: GoogleStart["from"]; 
           </li>
         ))}
       </ul>
-      {said ? <p data-google-pods>{GOOGLE_POD_LINE}</p> : null}
+      {line ? (
+        <div className="ga-pods" data-google-pods>
+          <p id="ga-pods">{GOOGLE_POD_LINE}</p>
+          <button type="button" role="switch" aria-checked={show} aria-labelledby="ga-pods" onClick={() => setShow(!show)}>
+            <i aria-hidden />
+          </button>
+        </div>
+      ) : null}
       <p>{GOOGLE_ASK.foot}</p>
       {view?.warns ? <p data-google-warns>{GOOGLE_ASK.warns}</p> : null}
       <button

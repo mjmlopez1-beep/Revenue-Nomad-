@@ -32,7 +32,7 @@ import { TermsView } from "../app/terms/Terms";
 import { ConnectorView } from "../app/connector/Connector";
 import { DataFlows } from "../app/data/DataFlows";
 import { SITES_UPDATED, visitorsPart } from "../lib/policy/visitors";
-import { IP_WORDS, IP_WORDS_17, STEPS_SWITCH } from "../lib/policy/words";
+import { GOOGLE_POD_LINE, IP_WORDS, IP_WORDS_17, STEPS_SWITCH } from "../lib/policy/words";
 
 const BASE = (process.env.BASE || "http://localhost:4600").replace(/\/+$/, "");
 const SUPPORT = process.env.SUPPORT_EMAIL || "";
@@ -594,8 +594,9 @@ async function main() {
   {
     const kit = src("docs/google-verification.md");
     const answers = [...kit.matchAll(/^### (?:All four permissions|calendar\.\S+|contacts\.\S+)\n\n((?:>.*\n)+)/gm)].map((m) => m[1].replace(/^> ?/gm, "").trim());
-    // December 30, 2026: the kit is for what is live, with RN_POD_REACH off. A pod sees a count, after a yes, and no answer says it sees names.
-    check("the Google submission: five answers of 1,000 characters or fewer, each true of a pod today: a count, after a yes, never names", answers.length === 5 && answers.every((x) => x.length <= 1000) && !/never (shown )?to other members|Nothing is shared with other members/.test(answers.join(" ")) && !/pods? (\(small groups they joined\) )?sees? names/.test(answers.join(" ")) && answers.filter((x) => /A pod \(a small group (they|the member) joined\) sees (only )?a count/.test(x) && /say(s)? yes to counting/.test(x)).length === 4, answers.map((x) => x.length));
+    // December 30, 2026 (owner: "Make privacy more honest"): the kit is sent once names in pods are on. Each answer says who sees a name, and only after the member's yes.
+    check("the Google submission: five answers of 1,000 characters or fewer, each saying pods see names after the member's yes, and never an email, a phone or a meeting", answers.length === 5 && answers.every((x) => x.length <= 1000) && !/never (shown )?to other members|Nothing is shared with other members|sees (only )?a count/.test(answers.join(" ")) && answers.filter((x) => /(\(pods\)|pods\)) see names/.test(x) && /yes (in the pop-up )?before this page/.test(x) && /never emails, phones or meetings/i.test(x)).length === 4, answers.map((x) => x.length));
+    check("the answer about names in pods quotes the pop-up as it stands, and says the people named did not agree", kit.includes(`"${GOOGLE_POD_LINE}" with a switch`) && kit.includes("the people named did not agree themselves"));
   }
   check("not for under 18", pt.includes("not for anyone under 18"));
   check(SUPPORT ? `the support address (${SUPPORT}) from RN_SUPPORT_EMAIL` : "no support address set: it says revenuenomad.com", SUPPORT ? pb.includes(`mailto:${SUPPORT}`) : pt.includes("Write to us from revenuenomad.com"));

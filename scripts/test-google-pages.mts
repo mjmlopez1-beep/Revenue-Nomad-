@@ -831,7 +831,10 @@ async function main() {
     const warned = await drawn({ podLine: undefined, warns: true });
     check("published and not checked yet: one line on what to click on Google's warning page", warned.endsWith(`|${[...base, GOOGLE_ASK.warns, "Continue with Google"].join("|")}|`) && GOOGLE_ASK.warns.split(" ").length <= 12, warned);
     const pods = await drawn({ podLine: true, warns: undefined });
-    check("names from Google show in their pods: said here, beside the button", pods.includes("|Your pod sees names from Google too. Turn it off any time.|"), pods);
+    check("names from Google show in their pods: said here, before the button", pods.includes("|Your pods see names of people you know, Google contacts included. Turn it off any time.|"), pods);
+    const sw = renderToStaticMarkup(React.createElement(GoogleAsk));
+    check("with its switch, on as they come, named by the line itself", /<p id="ga-pods">Your pods see names/.test(sw) && /role="switch" aria-checked="true" aria-labelledby="ga-pods"/.test(sw) && !/ga-pods/.test(plain));
+    check("the switch off: the address no longer says the line was agreed to", /const said = line && show;/.test(readFileSync("app/post/network/GoogleAsk.tsx", "utf8")) && /googleUrl\(from, said\)/.test(readFileSync("app/post/network/GoogleAsk.tsx", "utf8")));
     check("the address says the pods line was shown only when it was", S.googleUrl("", true) === "/api/integrations/google/start?pods=1" && S.googleUrl() === "/api/integrations/google/start" && S.googleUrl("onboard", true) === "/api/integrations/google/start?from=onboard&pods=1");
     let seen: unknown = null, closed = 0;
     S.startGoogle({ onClose: () => closed++ });

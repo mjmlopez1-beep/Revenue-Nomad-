@@ -1,6 +1,6 @@
 # Google OAuth verification: the submission kit
 
-Merlin asks Google to check the smallest thing it uses today: reading the calendar and contacts of a member who connects Google. Nothing has been sent to Google yet (December 30, 2026). Every sentence below is true of the live app on that day, with Privacy 1.15. If the app or the policy changes, change this kit first.
+Merlin asks Google to check the smallest thing it uses today: reading the calendar and contacts of a member who connects Google. Nothing has been sent to Google yet (December 30, 2026). It is written for the app with three things live: this pop-up, Privacy 1.16, and names in pods (`RN_POD_REACH=1`). Submit only once all three are. If the app or the policy changes, change this kit first.
 
 ## The recommendation
 
@@ -22,19 +22,15 @@ Google can refuse, or send questions, on these. The first four are done in the a
 
 1. **The words before Google's page.** Google's Workspace policy: "Your disclosure must accompany and immediately precede a request for user consent" and it "Cannot be placed only in a privacy policy or terms of service". Every Connect Google opens one pop-up that says what is read, and only its button goes to Google (`app/post/network/GoogleAsk.tsx`).
 2. **What is read.** The pop-up names email addresses and people emailed but never saved, as the policy does.
-3. **The line about names in pods.** It shows only while names pass (`RN_POD_REACH`).
+3. **Names in pods.** The pop-up says: "Your pods see names of people you know, Google contacts included. Turn it off any time." A switch is beside it. Off, nothing from Google shows by name in a pod. The line is there only while names are on (`RN_POD_REACH`).
 4. **Gmail on the homepage.** Works with Google lists Calendar and Contacts.
 
-**Policy words, each needs the owner's yes**
+**In Privacy 1.16, which must be live first**
 
-5. **Pods.** Privacy 1.15 says pod-mates see names from Google. On the live app `RN_POD_REACH` is off, so a pod sees a count and never who.
-6. **Where to disconnect.** The policy says On Your network. The switch is in Settings, Connections, Google.
-7. **A merger or sale.** The policy says members are told first. Google asks for "explicit prior consent from the user".
-8. **Clay, while `RN_CLAY` is on.** Enrich with Clay can send Clay the name and the company website of someone the member knows from Google. The policy's list of Google transfers leaves it out.
-
-**One more to decide**
-
-9. **A narrower calendar scope.** Merlin reads only calendars the member owns, and `calendar.events.owned.readonly` covers just those. Google wants "an explanation for why a narrower scope isn't sufficient".
+5. Where to turn Google off: Settings, Connections, Google.
+6. A sale of the company: Google data moves only if the member says yes first.
+7. Clay, while `RN_CLAY` is on, is in the list of who gets Google data.
+8. Gmail is only for members Merlin invites to test it.
 
 ## (a) The OAuth consent screen
 
@@ -90,11 +86,11 @@ One box for all: paste the first. A box each: paste the four after it. Each is 1
 > calendar.calendarlist.readonly: finds the other calendars they own.
 > contacts.readonly: names, emails, companies and titles of saved contacts.
 > contacts.other.readonly: names and emails of people they emailed but never saved.
-> Only the member sees who they know. A pod (a small group they joined) sees a count at each company, and only after they say yes to counting. People they pick to invite get an email. Merlin's emails to the member name a contact only after a yes. Their own AI assistant, if they connect one, gets companies and counts, never names. Never sold, used for ads or used to train AI. Turning Google off revokes access and deletes what Merlin read.
+> If the member says yes in the pop-up before this page, people in small groups they joined (pods) see names, titles, companies and how well the member knows them. Never emails, phones or meetings. People they pick to invite get an email. Merlin's emails to the member name a contact only after a yes. Their own AI assistant, if they connect one, gets companies and counts, never names. Never sold, used for ads or used to train AI. Turning Google off revokes access and deletes what Merlin read.
 
 ### calendar.events.readonly
 
-> Merlin shows a member who they met at a company and when. It also moves a deal in their own pipeline to Meeting, suggests past clients from months of regular meetings, and ranks companies by who they really know. A past client is added only when the member confirms it. Merlin reads each event's start time, status, type and guests (email, name, response, organizer) on calendars the member owns, for the past 24 months and the next 30 days. It asks Google to leave out the title, description, location and attachments. Nothing is written. Free/busy scopes don't return guests, and Merlin needs to know who a meeting was with. A pod (a small group the member joined) sees only a count of people at a company, and only after the member says yes to counting. Never sold, used for ads or used to train AI. Turning Google off deletes it.
+> Merlin shows a member who they met at a company and when. It also moves a deal in their own pipeline to Meeting, suggests past clients from months of regular meetings, and ranks companies by who they really know. A past client is added only when the member confirms it. Merlin reads each event's start time, status, type and guests (email, name, response, organizer) on calendars the member owns, for the past 24 months and the next 30 days. It asks Google to leave out the title, description, location and attachments. Nothing is written. Free/busy scopes don't return guests, and Merlin needs to know who a meeting was with. With the member's yes before this page, small groups they joined (pods) see names, never emails, phones or meetings. Never sold, used for ads or used to train AI. Turning Google off deletes it.
 
 ### calendar.calendarlist.readonly
 
@@ -102,13 +98,13 @@ One box for all: paste the first. A box each: paste the four after it. Each is 1
 
 ### contacts.readonly
 
-> Merlin shows a member which companies they know someone at, and who. It reads each saved contact's name, email addresses, company and job title, and matches them to companies on Merlin. Merlin also tells the member when someone they know has a new job, and lists fractional executives they know so they can invite them. Only people the member picks are emailed. Merlin's emails to the member name a contact only after the member says yes. Merlin never asks for phone numbers, addresses, birthdays, notes or photos. Nothing is written. Calendar events alone miss the people a member knows and hasn't met lately. A pod (a small group the member joined) sees only a count of people at a company, and only after the member says yes to counting. Never sold, used for ads or used to train AI. Turning Google off deletes it.
+> Merlin shows a member which companies they know someone at, and who. It reads each saved contact's name, email addresses, company and job title, and matches them to companies on Merlin. Merlin also tells the member when someone they know has a new job, and lists fractional executives they know so they can invite them. Only people the member picks are emailed. Merlin's emails to the member name a contact only after the member says yes. Merlin never asks for phone numbers, addresses, birthdays, notes or photos. Nothing is written. Calendar events alone miss the people a member knows and hasn't met lately. With the member's yes before this page, small groups they joined (pods) see names, never emails, phones or meetings. Never sold, used for ads or used to train AI. Turning Google off deletes it.
 
 ### contacts.other.readonly
 
-> Many people a member works with are never saved as contacts. Google keeps them as "Other contacts" after an email. Merlin reads only their names and email addresses, and matches them to companies on Merlin by the address, so the member sees who they already know there. contacts.readonly doesn't return these people. Nothing is written. A pod (a small group the member joined) sees only a count of people at a company, and only after the member says yes to counting. Never sold, used for ads or used to train AI. Turning Google off deletes it.
+> Many people a member works with are never saved as contacts. Google keeps them as "Other contacts" after an email. Merlin reads only their names and email addresses, and matches them to companies on Merlin by the address, so the member sees who they already know there. contacts.readonly doesn't return these people. Nothing is written. With the member's yes before this page, small groups they joined (pods) see names, never emails, phones or meetings. Never sold, used for ads or used to train AI. Turning Google off deletes it.
 
-## (d) Demo video (about 2 minutes 20 seconds)
+## (d) Demo video (about 2 minutes 40 seconds)
 
 Google's page sets no shortest length. It asks for four things: the grant process in English, the app name on the consent screen, the address bar with the client ID, and what each sensitive scope does in the app. Each has a shot below.
 
@@ -127,14 +123,15 @@ Google's page sets no shortest length. It asks for four things: the grant proces
 |---|---|---|---|
 | 1 | 10 s | `https://merlin.revenuenomad.com`, signed out. Scroll to the bottom. Point at Privacy and Terms. | "This is Merlin by Revenue Nomad. It helps fractional executives find their next client. Privacy and Terms are linked here." |
 | 2 | 10 s | Open `/privacy#google`. Stop on the first sentence. | "This is how Merlin uses Google data, with the Limited Use statement." |
-| 3 | 15 s | Signed in: Settings, Connections, Google, Details. Tap Connect Google. The pop-up opens: point at its three lines. Tap Continue with Google. | "Connecting Google is optional and read-only. Merlin says what it reads before Google asks." |
+| 3 | 15 s | Signed in: Settings, Connections, Google, Details. Tap Connect Google. The pop-up opens: point at its three lines, then the pod line and its switch. Tap Continue with Google. | "Connecting Google is optional and read-only. Merlin says what it reads, and that my pods will see names, before Google asks. I can switch that off." |
 | 4 | 35 s | Google's pages. Pick the account. On the warning screen, open Advanced and go on. On the consent screen, click into the address bar and show `client_id=`. Show the app name. Show each permission. Tick them all. Continue. | "Google shows the name, Merlin by Revenue Nomad. This is our client ID. Merlin asks to see calendar events, the list of calendars, contacts and other contacts. All are read-only." |
 | 5 | 10 s | Back in Settings: "Google is connected" and the number of people it added. | "Merlin matches them to companies on Merlin." |
 | 6 | 20 s | Warm Paths: person A's company, with their name and "You met this month". Open the company. | "Contacts tells Merlin that I know this person, and their title. Calendar events tell it when we last met." |
 | 7 | 20 s | Google Calendar: person B's meeting on the Clients calendar. Then person B's company in Warm Paths. | "This meeting is on a second calendar I own. The calendar list lets Merlin find it." |
 | 8 | 10 s | Settings, Your seats: "companies your calendar shows you met with for months". Show Confirm. | "Months of meetings suggest a past client. Nothing is added until I confirm." |
 | 9 | 10 s | Person C at contacts.google.com, under Other contacts. Then person C's company in Warm Paths. | "I emailed this person and never saved them. Other contacts lets Merlin show that I know them." |
-| 10 | 10 s | Settings, Connections, Google: the switch, then Turn off and delete. | "Turning Google off ends Merlin's access and deletes what it read." |
+| 10 | 20 s | A second test member in the same pod: Community, Pods, Our reach. Person A's name, title and company. Then the first member turns names off in Pod settings, and the second member's page shows no name. | "My pod sees who I know here, never an email or a phone. I can turn it off, and it stops at once." |
+| 11 | 10 s | Settings, Connections, Google: the switch, then Turn off and delete. | "Turning Google off ends Merlin's access and deletes what it read." |
 
 Upload it to YouTube as Unlisted. Paste the link in the form.
 
@@ -169,11 +166,29 @@ During the review, answer Google's email the same day and leave the name, logo, 
 | Where does the policy cover Google data? | `https://merlin.revenuenomad.com/privacy#google`: what is read, used, kept, passed on and deleted, and the Limited Use statement. |
 | Why not a narrower calendar scope? | Free/busy scopes don't return guests. Merlin reads only calendars the member owns, so if `calendar.events.owned.readonly` is offered, move to it. That is a change in `lib/google/config.ts` and its tests, and a new shot 4. |
 | Why Other contacts? | Members email many people they never save. Merlin reads a name and an email address, nothing else. |
-| Do other users see Google data? | A pod-mate can see how many people the member knows at a company, never who. Both must have said yes to counting. Merlin asks: "Let your pod count who you know?" and says "Google contacts included. They don't see who." (`lib/pods/core.ts`) |
+| Do other users see Google data? | Yes, in one feature, with the member's yes. Paste the answer under "If Google asks about names in pods". |
 | Does Google data go to an AI model? | Merlin's server sends none (`sendable` and `rulesOnly` in `lib/workflows/graphRun.ts`). If the member connects their own assistant and asks, it gets companies, counts, warmth and dates, never a contact's name or email (`myNetworkForClaude` in `lib/google/index.ts`). |
 | Who else gets it? | Railway hosts Merlin, and off-site copies are kept in a storage bucket Revenue Nomad controls. Resend carries the invites a member sends and the emails Merlin sends that member. |
 | How does a member delete it? | Settings, Connections, Google, switch it off, Turn off and delete. Merlin revokes its access at Google and deletes what it read. |
 | What if they remove Merlin in their Google Account? | Merlin's next read fails and it says so. 30 days later it deletes what it read, unless they connect again. |
+
+### If Google asks about names in pods
+
+This is the question to expect. Paste:
+
+> Yes, in one feature the member chooses. A pod is a group of up to 8 fractional executives who join each other by invitation to find clients together. It answers "who among us knows someone at this company?" so a member can ask for an introduction.
+> What a pod sees of a person: name, job title, company, and one word for how well the member knows them. Never an email address, a phone number, a meeting, a date or a message.
+> Consent: right before Google's page, Merlin's pop-up says "Your pods see names of people you know, Google contacts included. Turn it off any time." with a switch. With the switch off, Google connects and nothing from it shows by name to anyone.
+> Control: the member can turn names off for every pod or for one, take Google out of pods, or hide one person. Each takes effect at once. Turning Google off deletes the data.
+> People named can ask to be taken off at merlin.revenuenomad.com/remove. People at companies in California or outside the United States show as "Name hidden".
+> Google data is never sold, used for ads or used to train AI.
+
+Say this too if they ask: the people named did not agree themselves. Merlin relies on the member's yes. Don't claim more.
+
+**If Google still refuses.** Take Google out of names, and tell them so:
+
+- In `lib/policy/agree.ts`, `googleCovered` and `googleLine` answer false. No pod then sees a name from Google, whoever said yes before. Names from a member's LinkedIn file and contacts file still show, and connecting Google still shows the member everything it does today.
+- The pop-up's pod line and switch go by themselves. The policy, the join line and this kit lose "Google contacts included".
 
 ## Later
 
@@ -198,8 +213,7 @@ Add Gmail then asks on that client, and Merlin keeps its key apart from the main
 
 ## To confirm (owner and lawyer)
 
-- Points 5 to 9 under Before submitting.
-- Names in pods. If `RN_POD_REACH` goes on, pod-mates see names from Google, and the people named said yes to nothing. Google allows a transfer only for a prominent feature "and only with the user's consent". Leave Google out of names, or ask for that yes on its own, and tell Google first. This is the change most likely to be refused.
+- Names in pods from Google. The people named said yes to nothing. Google allows a transfer for a prominent feature "and only with the user's consent", and the member gives it in the pop-up. This is the part most likely to be questioned or refused. The switch comes on by default. Starting it off is the stronger answer to Google, and fewer members would share.
 - Merlin's emails to that member alone can name a saved contact, after a yes in Settings. They go through Resend.
 - Off-site backups hold Google data for up to 30 days. Decide whether they need their own encryption.
 - A lawyer reads `/privacy` and `/terms`.
