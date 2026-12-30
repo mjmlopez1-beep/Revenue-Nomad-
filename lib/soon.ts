@@ -137,10 +137,12 @@ export const closeHiddenFor = (_email?: string | null): boolean => closeHiddenOn
 export interface PlanShow {
   closeHidden: boolean;
   soon: SoonKey[];
+  /** Free gets one company a day in Slack, its name hidden (Me.freeSlack). */
+  freeSlack?: boolean;
 }
 let shown: PlanShow = { closeHidden: closeHiddenOn(), soon: soonList() };
 export const planShow = (): PlanShow => shown;
-export const setPlanShow = (x: PlanShow) => void (shown = { closeHidden: !!x.closeHidden, soon: [...x.soon] });
+export const setPlanShow = (x: PlanShow) => void (shown = { closeHidden: !!x.closeHidden, soon: [...x.soon], ...(x.freeSlack ? { freeSlack: true } : {}) });
 
 /** What an API says to a member when they ask for a feature that is soon (403). */
 export const soonRefusal = (key: SoonKey) => `${SOON_PAGE[key].name} is coming soon. Merlin kept what you made.`;

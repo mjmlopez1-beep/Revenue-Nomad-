@@ -740,6 +740,8 @@ export interface Me {
   soon?: { keys: import("./soon").SoonKey[]; kept: { proposals: number; contracts: number; evidence: number }; beta?: import("./soon").SoonKey[] };
   /** Close is hidden for this member (RN_CLOSE_HIDDEN, lib/soon.ts; never for an admin): Pro is the one paid plan. Left out otherwise. */
   closeHidden?: true;
+  /** Free gets one company a day in Slack, its name hidden (RN_FREE_SLACK). Left out while it is off. */
+  freeSlack?: true;
   /**
    * Their writing voice (lib/voice.ts): style conclusions their own Claude saved from their sent
    * mail, or that they typed in Your profile. The notes Merlin drafts are written in it. Only ever

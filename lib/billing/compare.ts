@@ -37,6 +37,9 @@ export const PLANS = [
   { key: "close", name: TIER_NAME.close, month: PRICES.closeMonth, year: PRICES.closeYear, line: "Everything in Pro, plus proposals drafted from your call, sent and signed, and your Evidence Bank." },
 ] as const;
 
+/** RN_FREE_SLACK: what Slack gets of Crystal Ball. */
+export const FREE_SLACK = "One company a day, name hidden";
+export const PRO_SLACK = "Every company, with names";
 /** [what, Free, Pro, Close]. */
 export const PLAN_ROWS: [string, string, string, string][] = [
   // The same rule as OPEN_LINE, cell-sized.
@@ -344,7 +347,7 @@ export function featureRows(show: PlanShow = planShow()): [string, FeatureCell, 
     ["Saved lists", String(FREE_SAVED_VIEWS), "Unlimited", "Unlimited"],
     ["Alerts as they happen", false, true, true],
     ["Slack", "Weekly roles", "Every alert", "Every alert"],
-    [`${FEATURE_NAME} signals in Slack`, false, true, true],
+    show.freeSlack ? [`${FEATURE_NAME} in Slack`, FREE_SLACK, PRO_SLACK, PRO_SLACK] : [`${FEATURE_NAME} signals in Slack`, false, true, true],
     ["Rate benchmarks", false, "Ranges", "Ranges"],
     ["Claude or ChatGPT, no daily cap", false, true, true],
     ["Workflows (Beta)", String(f.flows), String(proHas ? c.flows : p.flows), String(c.flows)],

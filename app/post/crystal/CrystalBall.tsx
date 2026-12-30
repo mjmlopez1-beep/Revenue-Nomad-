@@ -1086,7 +1086,7 @@ function TunePanel({
         <ProRow
           from="radar"
           title="In Slack as it happens"
-          free="Pro posts each signal to Slack the moment it shows. On Free they come by email."
+          free={me.freeSlack ? "Pro posts every company to Slack, with names. Free gets one a day, name hidden." : "Pro posts each signal to Slack the moment it shows. On Free they come by email."}
           desc={`Each signal posts to Slack the moment it shows${untilTrialEnds(me.plan) ? `, ${untilTrialEnds(me.plan)}` : ""}.${view.slack ? "" : " Connect Slack under Integrations to get them."}`}
         />
       </section>

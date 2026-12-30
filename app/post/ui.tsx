@@ -92,6 +92,8 @@ export interface Ui {
   isHidden: (id: string) => boolean;
   /** A company still locked to the member that fits their ideal client (app/post/model.ts fitsIcp): on Free its unlock offers Pro beside the credits (LockedPair.tsx). */
   fitsLocked?: (id: string) => boolean;
+  /** They came for this locked company from Free's Slack post (lib/radar/one.ts); `since`: the day it was posted, once that is old news. */
+  fromOne?: { id: string; since: string | null } | null;
   /** A locked company with nothing on file (CompanyRec.empty): it opens for 0 credits on every plan, outside the day's opens and unlocks, up to EMPTY_OPENS_DAILY a day. */
   nothingAt?: (id: string) => boolean;
   /** Every open role at the company has no link to show (lib/noLink.ts): its unlock never promises a job posting. */

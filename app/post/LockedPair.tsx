@@ -19,6 +19,7 @@ import { Anchored, ZeroCredits, useUi } from "./ui";
 import { companyLater, freeCompanyNow, planKind, unlockFreeWords } from "./display";
 import { openPlans } from "./Billing";
 import { sendSignal } from "./ProOffer";
+import { shortDay } from "@/lib/pipeline";
 
 /** The spend's words: the existing price, said as an open. */
 export const OPEN_FOR = `Open for ${COMPANY_PRICE} credits`;
@@ -46,6 +47,7 @@ export function LockedPair({ id, onOpened, compact }: { id: string; onOpened?: (
   };
   return (
     <div className={`lkp${compact ? " lkp-compact" : ""}`} role="group" aria-label="Open this company" data-locked-pair>
+      {ui.fromOne?.id === id && ui.fromOne.since ? <p className="lkp-line">Merlin posted this news on {shortDay(ui.fromOne.since)}.</p> : null}
       <p className="lkp-line">{LOCKED_LINE}</p>
       <div className="lkp-two">
         <button ref={ref} type="button" className="btn btn-outline lkp-btn" disabled={busy || later} aria-busy={busy} onClick={() => void spend()}>

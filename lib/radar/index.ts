@@ -78,6 +78,8 @@ import { siteKey } from "../tableFields";
 import { emailEnabled } from "../email";
 import { billingLive, gated, hasPro, upgradeUrl, type PlanRecord } from "../plan";
 import { deliver, functionFor } from "../notify";
+import { describerOf, ONE_OLD_DAYS, oneKey, oneWords } from "./one";
+import { freeSlackOn } from "./freeSlack";
 import { logAlert, pushInbox } from "../inbox";
 import { radarAlert } from "./format";
 import { passToken, passesReady, pastStandIn, taintState, untaintIfKept } from "./signals";
@@ -101,7 +103,7 @@ import { FUNDING_HISTORY_MAX, raiseSignals } from "../funding/types";
 import { isDue, settingOf } from "../schedule";
 import {
   FEATURE_NAME, RADAR_CARRY_DAYS, RADAR_COMPANY_QUIET_DAYS, RADAR_DAY_MAX, RADAR_DEFAULT_RANGE, RADAR_HOUR_UTC, RADAR_KEEP_DAYS, RADAR_KEEP_VIEW_DAYS, RADAR_MAX_WINDOW_DAYS, RADAR_RANGES, RADAR_ROLLUP_MAX, RADAR_VIEW_DAYS, SIGNAL_EARLY_DAYS, SIG_DAY_RE, bandByAge, emptyRadar, rankAge, seenKey, sigInRange, radarEmailDue, radarOpenPath, radarPath, radarPrefs, radarRangeOf,
-  type RadarBand, type RadarDay, type RadarEmail, type RadarRange, type RadarSentRow, type RadarState, type RadarTook, type RadarView,
+  type RadarBand, type RadarDay, type RadarEmail, type RadarRange, type RadarSentRow, type RadarOne, type RadarState, type RadarTook, type RadarView,
 } from "./types";
 import { NOTIFICATIONS_PATH, emailLinker, grantQuery, safePath } from "../emailIn";
 import { withCommas } from "../withCommas";
@@ -297,11 +299,13 @@ function readyProfile(c: Ctx, m: Member): RadarProfile | null {
 /** Signed in (or joined), so the radar goes to them, as the weekly email decides. */
 const signedIn = (c: Ctx, id: string) => !!c.s.seen[id] || !!c.s.profiles[id] || c.s.members.some((x) => x.id === id);
 
-/** Slack or a webhook takes this member's Crystal Ball: one that works, and the plan posts it there (alertKindOpen). */
-const hasDest = (s: State, id: string) => {
+/** Slack or a webhook works for this member, with Crystal Ball on there. */
+const hasSlack = (s: State, id: string) => {
   const mi = s.integrations?.members[id];
-  return [mi?.slack, mi?.webhook].some((d) => !!d && !d.broken) && mi?.alerts?.radar !== false && alertKindOpen(s, id, "radar");
+  return [mi?.slack, mi?.webhook].some((d) => !!d && !d.broken) && mi?.alerts?.radar !== false;
 };
+/** The same, and the plan posts Crystal Ball there in full (alertKindOpen). */
+const hasDest = (s: State, id: string) => hasSlack(s, id) && alertKindOpen(s, id, "radar");
 /** What a post tells of, marked sent once it is accepted (types.ts markTook). */
 const tookOf = (sigs: MemberSignal[], live = false): RadarTook => ({ keys: sigs.map((x) => x.key), cos: [...new Set(sigs.map((x) => x.companyId))], ...(live ? { live: true as const } : {}) });
 
@@ -1199,6 +1203,42 @@ async function morningMoves(m: Member, rows: MemberSignal[], nowIso: string): Pr
   }
 }
 
+/**
+ * Free's one Slack post of the day (RN_FREE_SLACK, lib/radar/one.ts): the best company the day sends that is still locked
+ * to them, not Today's free move (that one opens in full in Merlin) and not one posted before.
+ * True when Slack took it. It marks nothing else as sent, so the email goes on as it was.
+ */
+async function postOne(c: Ctx, m: Member, sigs: Scored[], rows: MemberSignal[], about: ReturnType<typeof describerOf>, nowIso: string): Promise<boolean> {
+  const had = c.s.radar?.members?.[m.id]?.one ?? {};
+  const fn = functionFor(c.s, m);
+  const lead = fn ? await morningMoves(m, rows, nowIso) : null;
+  // Its free move can't be read: no post, never one that hides a company Merlin shows them free.
+  if (!lead) return false;
+  for (const x of sigs) {
+    if (had[x.companyId] || x.companyId === lead.free || knownTo(c, m, x.companyId)) continue;
+    const said = about(x);
+    if (!said) continue;
+    const one: RadarOne = { ...oneWords(said, fn!), key: oneKey(m.id, x.companyId) };
+    const day: RadarDay = { cards: [], total: 1, companies: 1, day: nowIso.slice(0, 10), url: radarPath(nowIso.slice(0, 10)), mode: "daily" };
+    return (await deliver(m.id, { kind: "radar", at: nowIso, day, one, took: { keys: [], cos: [], one: x.companyId } })) === "sent";
+  }
+  return false;
+}
+
+/** Where a described post's button goes for the member signed in: that company, over the day it was posted. Null for anyone else. */
+export async function oneOpened(token: string | null, key: unknown): Promise<string | null> {
+  if (!freeSlackOn() || typeof key !== "string" || !/^[\w-]{22}$/.test(key)) return null;
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const me = memberByToken(seed, token, s);
+  if (!me) return null;
+  const had = s.radar?.members?.[me.id]?.one ?? {};
+  const co = Object.keys(had).find((id) => oneKey(me.id, id) === key);
+  if (!co) return null;
+  await T.mutate((d) => void T.addSignal(d, me.id, "radar_clicked", "slack", new Date().toISOString()));
+  // `one`: the page offers credits and Pro side by side, and says first when the news is old.
+  return `${radarOpenPath(had[co].slice(0, 10), T.pubId(co))}&one=${Date.now() - Date.parse(had[co]) > ONE_OLD_DAYS * DAY ? "old" : "new"}`;
+}
+
 export interface RadarRun {
   /** False: not due (already ran today), or another run was going. */
   ran: boolean;
@@ -1306,6 +1346,8 @@ async function runDay(opts: { now?: string; force?: boolean; origin?: string; fu
     return out;
   }
   let fromEvents = 0;
+  /** Free's described post (RN_FREE_SLACK): what may be said of a company, worked out once a run, when first asked. */
+  let about: ReturnType<typeof describerOf> | null = null;
   let fromStanding = 0;
   const c = ctxOf(seed, s0, nowMs);
   const counts = observedTransitions(seed, s0);
@@ -1325,7 +1367,10 @@ async function runDay(opts: { now?: string; force?: boolean; origin?: string; fu
       const email = !apart && emailOn && radarEmailDue(every, mem?.lastMailAt, nowMs);
       const slack = hasDest(s0, m.id) && prefs.slack;
       const page = apart && emailOn && !slack;
-      if (!email && !slack && !page) continue;
+      // Free's one described post a day (RN_FREE_SLACK): apart from the email, whatever that is set to.
+      const one = freeSlackOn() && gated(planRecord(s0, m.id), nowMs) && hasSlack(s0, m.id) && prefs.slack && !Object.values(mem?.one ?? {}).some((at) => at.slice(0, 10) === today);
+      const rest = email || slack || page;
+      if (!rest && !one) continue;
       // Follow-ups due in Your pipeline: the email's alone (never Slack). Those that came due since the last email
       // went out are a reason to send one even with no new company; one already listed doesn't send another.
       const ups = email ? emailFollowUps(c, m) : [];
@@ -1358,9 +1403,11 @@ async function runDay(opts: { now?: string; force?: boolean; origin?: string; fu
       // Low stays on the page: the day's companies keep what went out and this run's other events.
       const rows = upsOnly ? [...picked.send, ...mine.filter((x) => x.atMs > sinceMs && !picked.send.includes(x))] : [...out_, ...mine.filter((x) => x.atMs > sinceMs && !out_.includes(x))];
       if (upsOnly) {
-        if (rows.length) await T.mutate((d) => keepForView(d, m.id, rows, nowIso));
+        if (rest && rows.length) await T.mutate((d) => keepForView(d, m.id, rows, nowIso));
         if (!upsNew) continue;
       }
+      if (one && !upsOnly && (await postOne(c, m, out_, rows, (about ??= describerOf(seed, s0, [...all, ...standing], nowMs)), nowIso))) out.slack++;
+      if (!rest) continue;
       if (page) {
         await T.mutate((d) => markSent(d, m.id, out_, nowIso, "page", rows));
         continue;

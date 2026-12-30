@@ -102,10 +102,12 @@ for (const k of ["RN_FREE_COMPANY", "RN_SCAN", "RN_REQUIRE_SEED", "RN_BACKUP_S3_
 const HOOK = "https://hooks.slack.com/services/T0/B0/";
 const posts: string[] = [];
 let slackSays = 200;
-globalThis.fetch = (async (i: RequestInfo | URL) => {
+const bodies: { m: string; raw: string }[] = [];
+globalThis.fetch = (async (i: RequestInfo | URL, o?: RequestInit) => {
   const u = String(i instanceof Request ? i.url : i);
   if (!u.startsWith(HOOK)) return new Response("{}", { status: 200 });
   posts.push(u.slice(HOOK.length));
+  bodies.push({ m: u.slice(HOOK.length), raw: String(o?.body ?? "") });
   return new Response(slackSays === 200 ? "ok" : "server_error", { status: slackSays });
 }) as typeof fetch;
 
@@ -281,6 +283,74 @@ async function main() {
   const a2 = await recorded();
   check("the next run posts it, to Pro and the trial, and writes each down once", takenRun.slack === 2 && ["mem_pro", "mem_tri"].every((m) => posts.filter((x) => x === m).length === 1 && a2[m].sent > 0 && a2[m].via === "slack" && a2[m].log === 1), { takenRun, posts, a2 });
   check("Free: its plan posts no Crystal Ball to Slack, and nothing says one went", !posts.includes("mem_fre") && !a2.mem_fre.sent && !a2.mem_fre.shown && !a2.mem_fre.log, a2.mem_fre);
+
+  /* ================= Free: one company a day in Slack, its name hidden (RN_FREE_SLACK, Dec 30, 2026) ================= */
+  console.log("\none company a day on Free");
+  process.env.RN_FREE_SLACK = "1";
+  const RX = await import("../lib/radar");
+  const ONE = await import("../lib/radar/one");
+  const reset = () => X.mutate((d) => void ALL.forEach((m) => (d.integrations!.members[m].lastSent = {})));
+  const mark = async () => (await T.loadState()).radar!.members.mem_fre?.one ?? {};
+  const before = JSON.stringify({ ...(await T.loadState()).radar!.members.mem_fre, days: 0, one: 0 });
+  await reset();
+  bodies.length = 0;
+  slackSays = 500;
+  await runRadar({ force: true });
+  await N.settled();
+  check("Slack refused the described post: nothing is written down", !Object.keys(await mark()).length);
+  bodies.length = 0;
+  slackSays = 200;
+  await reset();
+  await runRadar({ force: true });
+  await N.settled();
+  const free1 = bodies.filter((b) => b.m === "mem_fre");
+  const got = await mark();
+  const text = free1.map((b) => b.raw).join("");
+  console.log(`  ${text}`);
+  check("Free gets one post, and one company is written down", free1.length === 1 && Object.keys(got).length === 1, { n: free1.length, got });
+  const pub = T.tableInternals.pubId(Object.keys(got)[0]);
+  const key = ONE.oneKey("mem_fre", Object.keys(got)[0]);
+  check("the post gives nothing away: no name, site, city, state, id or logo", !!text && !named(text).length && !/austin|texas|\bTX\b|logo|image_url|\$\d/i.test(text) && !text.includes(pub) && !text.includes(Object.keys(got)[0]), text);
+  check("it says a kind of company, the function and one address", /^A .*company may need a Fractional /.test(JSON.parse(text).title) && /\/api\/radar\/one\?k=[\w-]{22}/.test(text), text);
+  const freeMove = (await movesFor(FRE))!.wire.free;
+  check("never the day's free move, and never one already open to them", pub !== freeMove, { pub, freeMove });
+  check("nothing else is marked: the email goes on as it was", JSON.stringify({ ...(await T.loadState()).radar!.members.mem_fre, days: 0, one: 0 }) === before);
+  await reset();
+  bodies.length = 0;
+  await runRadar({ force: true });
+  await N.settled();
+  check("a second run the same day posts nothing more", !bodies.some((b) => b.m === "mem_fre"));
+  const yesterday = Object.fromEntries(Object.keys(got).map((k) => [k, iso(-DAY)]));
+  await X.mutate((d) => void (d.radar!.members.mem_fre.one = { ...yesterday }));
+  await reset();
+  bodies.length = 0;
+  await runRadar({ force: true });
+  await N.settled();
+  const two = await mark();
+  check("the next day that company is never posted again", !bodies.some((b) => b.raw.includes(ONE.oneKey("mem_fre", Object.keys(got)[0]))) && two[Object.keys(got)[0]] === Object.values(yesterday)[0], two);
+  await X.mutate((d) => void (d.radar!.members.mem_fre.one = { c_other: iso(-DAY) }));
+  await reset();
+  bodies.length = 0;
+  await runRadar({ force: true });
+  await N.settled();
+  check("with another posted yesterday, the best locked one goes today", bodies.filter((b) => b.m === "mem_fre").length === 1 && Object.keys(got)[0] in (await mark()), await mark());
+  const inSlack = JSON.stringify((await import("../lib/notify/format")).slackBody(fmt.radarAlert([{ kind: "radar", at: iso(0), one: { head: "A software company may need a Fractional CRO.", line: "51 to 200 people. South.", key }, day: { cards: [], total: 1, companies: 1, day: today, url: "/", mode: "daily" } } as never], BASE)!));
+  check("in Slack: the described company in the post and in its notification, the button to its own address", JSON.parse(inSlack).text.startsWith("A software company may need a Fractional CRO.") && inSlack.includes("See who it is") && inSlack.includes(`k=${key}`) && !/image|logo/i.test(inSlack), inSlack);
+  const opened = await RX.oneOpened(FRE, key);
+  check("the button opens that company for them", !!opened && opened.includes(`c=${pub}`) && /&one=new$/.test(opened), opened);
+  check("and for nobody else, signed in or not", (await RX.oneOpened(PRO, key)) === null && (await RX.oneOpened(null, key)) === null && (await RX.oneOpened(FRE, "x".repeat(22))) === null);
+  await X.mutate((d) => void (d.radar!.members.mem_fre.one![Object.keys(got)[0]] = iso(-9 * DAY)));
+  check("after a week the page is told the news is old", /&one=old$/.test((await RX.oneOpened(FRE, key)) ?? ""));
+  const LONE = { kind: "Aerospace", size: "11 to 50 people", area: "West", said: "Raised money this month." };
+  const cut = ONE.cutToFloor(LONE, (f) => (f.kind ? 1 : f.size && f.said ? 3 : 9));
+  check("too few companies fit: the most telling parts go, until five or more do", !cut.kind && !(cut.size && cut.said), cut);
+  process.env.RN_FREE_SLACK = "";
+  await X.mutate((d) => void (d.radar!.members.mem_fre.one = {}));
+  await reset();
+  bodies.length = 0;
+  await runRadar({ force: true });
+  await N.settled();
+  check("switch off: Free gets no such post", !bodies.some((b) => b.m === "mem_fre") && (await RX.oneOpened(FRE, key)) === null);
 
   /* ================= the words ================= */
   console.log("\nthe words");

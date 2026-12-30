@@ -29,7 +29,7 @@ import { ALREADY_OPEN, SIGNED_IN_LINK_USED, ToastProvider, alreadyOpen, calmRefu
 import type { TradingPostProps } from "./post/TradingPost";
 import type { OnboardingProps } from "./onboard/types";
 import type { Me } from "@/lib/tableTypes";
-import { sigDayOf, yourFeature } from "@/lib/radar/types";
+import { onePath, sigDayOf, yourFeature } from "@/lib/radar/types";
 import { Logo } from "./ui/Logo";
 import { NavMark } from "./ui/BrandMark";
 import { showPlans } from "@/lib/billing/rules";
@@ -1051,8 +1051,14 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
     if (keep.toString()) deepLink.current = `?${keep}`;
   }
 
+  // Free's Slack post (app/api/radar/one) sent someone signed out here first: signed in now, back to the company it was about.
+  const oneAsked = !!view?.me && !onboarding && typeof window !== "undefined" ? /[?&]one=([\w-]{22})(?:&|$)/.exec(window.location.search)?.[1] ?? null : null;
+  useEffect(() => {
+    if (oneAsked) window.location.replace(onePath(oneAsked));
+  }, [oneAsked]);
+
   // What the plan words follow (lib/soon.ts planShow): Close hidden and what is "Coming soon", from Me, or signed out from View.live.
-  if (view) showPlans(view.me ? { closeHidden: !!view.me.closeHidden, soon: view.me.soon?.keys ?? [] } : { closeHidden: !!view.live?.closeHidden, soon: view.live?.soon ?? [] });
+  if (view) showPlans(view.me ? { closeHidden: !!view.me.closeHidden, soon: view.me.soon?.keys ?? [], freeSlack: !!view.me.freeSlack } : { closeHidden: !!view.live?.closeHidden, soon: view.live?.soon ?? [] });
   if (typeof window !== "undefined") setPodsSee(!!view?.me?.pods?.names);
   const Land = SkinLanding;
   // The server saw a sign-in cookie: the app's frame from the first paint, never the landing page's bar.

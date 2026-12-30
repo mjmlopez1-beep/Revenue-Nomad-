@@ -17,6 +17,7 @@ import { welcomeAlert, type WelcomePick } from "./welcome";
 import { logAlert } from "../inbox";
 import { integrationsAllowed } from "./plan";
 import { markTook } from "../radar/types";
+import { freeSlackOn } from "../radar/freeSlack";
 import { exchangeCode, slackAppConfigured, takeState, type SlackHook } from "./slackApp";
 import { checkSlackUrl, checkWebhookUrl, maskUrl, postJson, problemWords, UrlProblem, type PostResult } from "./url";
 import {
@@ -359,6 +360,9 @@ async function unnamedItems(memberId: string, s: State, items: AlertItem[]): Pro
   );
 }
 
+/** Free's one described company a day (lib/radar/one.ts): its plan takes that post. */
+const isOne = (x: AlertItem): boolean => x.kind === "radar" && !!x.one && freeSlackOn();
+
 /** Post one alert of `kind` to every working destination of the member, and record how it went. True when one of them accepted it. */
 async function sendNow(memberId: string, kind: AlertKind, items: AlertItem[]): Promise<boolean> {
   const s = await loadState();
@@ -511,7 +515,7 @@ export function deliver(memberId: string, item: AlertItem): Promise<"sent" | "la
       if (!integrationsAllowed(memberId)) return "no";
       const s0 = await loadState();
       // Free (while billing is live) gets the weekly roles post only: message and seat alerts are Pro's.
-      if (!alertKindOpen(s0, memberId, item.kind)) return "no";
+      if (!alertKindOpen(s0, memberId, item.kind) && !isOne(item)) return "no";
       const m0 = s0.integrations?.members[memberId];
       if (!live(m0).length || m0?.alerts[item.kind] === false) return "no";
       const nowMs = Date.now();
@@ -556,7 +560,7 @@ export function flushDue(): Promise<number> {
               continue;
             }
             delete mine.pending[kind];
-            if (!live(mine).length || mine.alerts[kind] === false || !integrationsAllowed(memberId) || !alertKindOpen(d, memberId, kind)) continue;
+            if (!live(mine).length || mine.alerts[kind] === false || !integrationsAllowed(memberId) || (!alertKindOpen(d, memberId, kind) && !items.every(isOne))) continue;
             mine.lastSent[kind] = new Date(nowMs).toISOString();
             out.push({ memberId, kind, items });
           }

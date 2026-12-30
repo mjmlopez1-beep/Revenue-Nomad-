@@ -173,11 +173,23 @@ export interface RadarDay {
   pro?: string;
 }
 
+/** Free's company of the day in Slack, already cut to what may be said (lib/radar/one.ts). */
+export interface RadarOne {
+  head: string;
+  line: string;
+  /** Opens it for this member alone (oneKey). */
+  key: string;
+}
+/** Where its button goes. */
+export const onePath = (key: string) => `/api/radar/one?k=${encodeURIComponent(key)}`;
+
 /** The alert batch item lib/notify carries for the radar (Slack and webhooks). */
 export interface RadarItem {
   kind: "radar";
   at: string;
   day: RadarDay;
+  /** Free's post (lib/radar/one.ts): one company, described. It goes in place of `day`. */
+  one?: RadarOne;
   /** What it tells of, by internal ids: marked sent when a destination accepts it. Never posted. */
   took?: RadarTook;
 }
@@ -599,6 +611,8 @@ export interface RadarMember {
   lastMailAt?: string;
   /** The day it was where the member lived when that email went: it listed what was due by then, wherever they are now. */
   lastMailDay?: string;
+  /** Free's Slack post (RN_FREE_SLACK): internal company id -> when Slack took the post about it. Never posted twice, so never purged. */
+  one?: Record<string, string>;
   /** "Why not" (lib/radar/out.ts): internal company id -> left out for a reason, or "show it anyway". Purged with the rest of this. */
   out?: Record<string, RadarOutEntry>;
 }
@@ -627,12 +641,15 @@ export interface RadarTook {
   cos: string[];
   /** Posted as it happened (radarInstant), not by the morning run. */
   live?: true;
+  /** Free's described company, by internal id. It marks nothing else: its email still tells of the day as before. */
+  one?: string;
 }
 
 /** A post was accepted: what it told of is sent, as of now (lib/notify/index.ts sendNow). */
 export function markTook(d: { radar?: RadarState }, memberId: string, took: RadarTook, nowIso: string): void {
   const r = (d.radar ??= emptyRadar());
   const mine = (r.members[memberId] ??= { sent: {} });
+  if (took.one) return void ((mine.one ??= {})[took.one] = nowIso);
   for (const k of took.keys) (mine.sent ??= {})[k] = nowIso;
   for (const c of took.cos) (mine.shown ??= {})[c] = nowIso;
   Object.assign(mine, { lastAt: nowIso, lastCount: took.keys.length, lastVia: took.live ? "instant" : "slack" });
