@@ -198,7 +198,7 @@
   .ui3 .w2-map-k .w2-wide { flex-basis: 100%; }
   /* The map of people just added shares the first screen with the headline. */
   .ui3 .w2 [data-w2-fresh] { gap: 10px; }
-  .ui3 .w2 [data-w2-fresh] .lt-head { padding-block: 0; }
+  .ui3 .w2 [data-w2-fresh] .lt-head { padding-block: 12px 2px; }
   .ui3 .w2 [data-w2-fresh] .w2-search input { height: 44px; }
   .ui3 .w2 [data-w2-fresh] .w2-search > svg { top: 12px; }
   .ui3 .w2-ppl li { gap: 10px; }
