@@ -132,10 +132,16 @@ async function build(token: string, tz: string, nowMs: number, since: string | n
     nowMs,
   });
   lap("network");
+  // What Warm Paths counts for this member (kept by warmFor above): someone of theirs at an open company, and any held at locked ones.
+  const layers = warmLayersKept(seed, s, m, nowMs);
+  const conn = (id: string) => {
+    const co = companyInternalOf(seed, s, id);
+    return !!co && !!layers?.cos.get(co)?.keys.length;
+  };
   const day: HomeDay = {
     day: today,
     ready: mv.radar.ready,
-    picks: picksOf(mv, pipe, today, (warmLayersKept(seed, s, m, nowMs)?.counts.held ?? 0) > 0),
+    picks: picksOf(mv, pipe, today, { held: (layers?.counts.held ?? 0) > 0, conn }),
     more: mv.wire.more ?? 0,
     targets,
     follow: followOf(pipe, raw, today, nowMs, { off: new Set(Object.keys(log?.off ?? {})), cases: soonFor("evidence", m.email) ? [] : caseReads(s, m.id, nowMs), tz, answers }),
@@ -248,7 +254,7 @@ async function replyOf(token: string, mv: MovesAnswer, x: { plan: NonNullable<Re
 
 /* ---------- 1. the picks ---------- */
 
-function picksOf(mv: MovesAnswer, pipe: PipelineView, today: string, held: boolean): DayPick[] {
+function picksOf(mv: MovesAnswer, pipe: PipelineView, today: string, own: { held: boolean; conn: (id: string) => boolean }): DayPick[] {
   const me: Me = mv.me;
   const recs = new Map(mv.recs.map((c) => [c.id, c] as const));
   const free = me.crystal === "one" || me.crystal === "used";
@@ -271,7 +277,7 @@ function picksOf(mv: MovesAnswer, pipe: PipelineView, today: string, held: boole
         fits: !icpIsBlank(me.icp ?? null),
         signal: signalWords(w.row, move?.open ?? null, today),
         warm: !!w.warm,
-        ...(held && hidden && !w.warm ? { held: true as const } : {}),
+        ...(w.warm ? {} : hidden ? (own.held ? { held: true as const } : {}) : own.conn(w.id) ? { conn: true as const } : {}),
         state: !added ? "open" : deal!.stage === "reach" && deal!.intro?.status !== "asked" ? "added" : "moved",
         ...(deal && (deal.stage === "reach" || deal.stage === "sent") && deal.intro?.status === "asked" ? { asked: true as const } : {}),
         can,

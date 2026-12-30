@@ -104,13 +104,14 @@ try {
   check("09: a locked company says its ways in open with it, never which one the file reaches", /Ways in open with the company/.test(after));
 
   // Opened, the same company says what the file knows.
-  const day = async () => (await fetch(`${srv.base}/api/table?home=1&tz=UTC`, { headers: { cookie: `rn_table=${await cookieOf(page)}` } }).then((r) => r.json())) as { picks: { co: { id: string; locked: boolean }; warm: boolean }[] };
+  const day = async () => (await fetch(`${srv.base}/api/table?home=1&tz=UTC`, { headers: { cookie: `rn_table=${await cookieOf(page)}` } }).then((r) => r.json())) as { picks: { co: { id: string; locked: boolean }; warm: boolean; conn?: true }[] };
   for (const p of (await day()).picks)
     await fetch(`${srv.base}/api/table`, { method: "POST", headers: { "content-type": "application/json", origin: srv.base, cookie: `rn_table=${await cookieOf(page)}` }, body: JSON.stringify({ action: { type: "unlock", entity: "company", id: p.co.id, field: "identity" } }) }).then((r) => r.text());
   await page.reload({ waitUntil: "load" });
   await page.waitForTimeout(6000);
   const opened = (await day()).picks;
-  check("opened, each of the day's companies shows its warm path", opened.length > 0 && opened.every((p) => !p.co.locked && p.warm), opened.map((p) => [p.co.locked, p.warm]));
+  const said = await textOf(page);
+  check("opened, each of the day's companies says the connection the file found", opened.length > 0 && opened.every((p) => !p.co.locked && (p.warm || p.conn)) && /You have a connection there/.test(said) && !none.test(said), opened);
   const map = btn(page, /See your map/);
   if (await map.isVisible().catch(() => false)) {
     await map.click();

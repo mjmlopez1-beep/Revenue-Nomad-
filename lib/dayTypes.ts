@@ -49,6 +49,8 @@ export interface DayPick {
   warm: boolean;
   /** Locked, while the member's own files reach people at locked companies: said the same on every locked one, never which. */
   held?: true;
+  /** Not warm, and someone from their own files or Google is there: on file, never in touch that Merlin can see. */
+  conn?: true;
   /** "open": theirs to add. "added": in their targets, nothing sent yet. "moved": in the pipeline, already past Target. */
   state: "open" | "added" | "moved";
   /** "moved" by an intro asked for. */
@@ -366,6 +368,8 @@ export const targetMoves = (name: string | null, w: DayWay | null): string | nul
   return !w ? null : /^Ask /.test(w.button) ? `${co} moves to Sent once you ask.` : w.catchUp || /^Write to /.test(w.button) ? `${co} moves to Sent once you send it.` : null;
 };
 export const NO_WARM = "No warm path yet";
+/** Their own connection works there. Warm Paths counts it, so Home never says there is no path. */
+export const CONN_WARM = "You have a connection there";
 /** At a locked company once the member's own files are in: their match is never said for one company, so neither is "no". */
 export const HELD_WARM = "Ways in open with the company";
 /** "Added today", "Added Dec 14". */
