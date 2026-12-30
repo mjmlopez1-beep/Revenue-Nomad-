@@ -16,16 +16,25 @@ Merlin asks Google to check the smallest thing it uses today: reading the calend
 
 ## Before submitting
 
-Google can refuse, or send questions, on these. Each needs the owner's yes. None is done by this kit.
+Google can refuse, or send questions, on these. The first four are done in the app, and must be live first.
 
-1. **The words before Google's page.** Google's Workspace policy: "Your disclosure must accompany and immediately precede a request for user consent" and it "Cannot be placed only in a privacy policy or terms of service". Settings, Connections, Google does this. Home, Warm Paths and Connect your network can go straight to Google with no such words.
-2. **Pods.** Privacy 1.15 says pod-mates see names from Google. On the live app `RN_POD_REACH` is off, so a pod sees a count and never who. The line "Your pod sees names from Google too" can sit on the same card as "Only you see it".
-3. **What is read.** The connect screens leave out email addresses and Other contacts. The policy names both.
-4. **Where to disconnect.** The policy says On Your network. The switch is in Settings, Connections, Google.
-5. **A merger or sale.** The policy says members are told first. Google asks for "explicit prior consent from the user".
-6. **Gmail on the homepage.** Works with Google lists Calendar, Contacts and Gmail. This submission has no Gmail.
-7. **Clay, if `RN_CLAY` is on.** Enrich with Clay can send Clay the name and the company website of someone the member knows from Google. The policy's list of Google transfers leaves it out.
-8. **A narrower calendar scope.** Merlin reads only calendars the member owns, and `calendar.events.owned.readonly` covers just those. Check it in the console's scope list. If it is there, ask for it in place of `calendar.events.readonly`: Google wants "an explanation for why a narrower scope isn't sufficient".
+**Done**
+
+1. **The words before Google's page.** Google's Workspace policy: "Your disclosure must accompany and immediately precede a request for user consent" and it "Cannot be placed only in a privacy policy or terms of service". Every Connect Google opens one pop-up that says what is read, and only its button goes to Google (`app/post/network/GoogleAsk.tsx`).
+2. **What is read.** The pop-up names email addresses and people emailed but never saved, as the policy does.
+3. **The line about names in pods.** It shows only while names pass (`RN_POD_REACH`).
+4. **Gmail on the homepage.** Works with Google lists Calendar and Contacts.
+
+**Policy words, each needs the owner's yes**
+
+5. **Pods.** Privacy 1.15 says pod-mates see names from Google. On the live app `RN_POD_REACH` is off, so a pod sees a count and never who.
+6. **Where to disconnect.** The policy says On Your network. The switch is in Settings, Connections, Google.
+7. **A merger or sale.** The policy says members are told first. Google asks for "explicit prior consent from the user".
+8. **Clay, while `RN_CLAY` is on.** Enrich with Clay can send Clay the name and the company website of someone the member knows from Google. The policy's list of Google transfers leaves it out.
+
+**One more to decide**
+
+9. **A narrower calendar scope.** Merlin reads only calendars the member owns, and `calendar.events.owned.readonly` covers just those. Google wants "an explanation for why a narrower scope isn't sufficient".
 
 ## (a) The OAuth consent screen
 
@@ -118,7 +127,7 @@ Google's page sets no shortest length. It asks for four things: the grant proces
 |---|---|---|---|
 | 1 | 10 s | `https://merlin.revenuenomad.com`, signed out. Scroll to the bottom. Point at Privacy and Terms. | "This is Merlin by Revenue Nomad. It helps fractional executives find their next client. Privacy and Terms are linked here." |
 | 2 | 10 s | Open `/privacy#google`. Stop on the first sentence. | "This is how Merlin uses Google data, with the Limited Use statement." |
-| 3 | 15 s | Signed in: Settings, Connections, Google, Details. Point at What it reads and Never. Tap Connect Google. | "Connecting Google is optional and read-only. Merlin says what it reads before Google asks." |
+| 3 | 15 s | Signed in: Settings, Connections, Google, Details. Tap Connect Google. The pop-up opens: point at its three lines. Tap Continue with Google. | "Connecting Google is optional and read-only. Merlin says what it reads before Google asks." |
 | 4 | 35 s | Google's pages. Pick the account. On the warning screen, open Advanced and go on. On the consent screen, click into the address bar and show `client_id=`. Show the app name. Show each permission. Tick them all. Continue. | "Google shows the name, Merlin by Revenue Nomad. This is our client ID. Merlin asks to see calendar events, the list of calendars, contacts and other contacts. All are read-only." |
 | 5 | 10 s | Back in Settings: "Google is connected" and the number of people it added. | "Merlin matches them to companies on Merlin." |
 | 6 | 20 s | Warm Paths: person A's company, with their name and "You met this month". Open the company. | "Contacts tells Merlin that I know this person, and their title. Calendar events tell it when we last met." |
@@ -136,10 +145,10 @@ Upload it to YouTube as Unlisted. Paste the link in the form.
 - [ ] The domain is verified (b).
 - [ ] Data Access lists exactly the scopes in (a).
 - [ ] Branding: Verify Branding, then Publish branding.
-- [ ] Audience: Publish app. The status reads In production.
+- [ ] Audience: Publish app. The status reads In production. Set `RN_GOOGLE_PUBLISHED=1` on the server: the pop-up then says what to click on the warning page.
 - [ ] The video is up (d).
-- [ ] Verification Center: paste (c) and the video link. Submit.
-- [ ] After Google says yes: set `RN_GOOGLE_VERIFIED=1` on the server. Merlin then stops saying Google is still checking it, and offers Google first.
+- [ ] Verification Center: paste (c) and the video link. Submit. Then set `RN_GOOGLE_CHECKING=1`: Settings then says Google is checking Merlin.
+- [ ] After Google says yes: set `RN_GOOGLE_VERIFIED=1` on the server. Both lines go away, and Google is offered first.
 
 ### Until Google says yes
 
@@ -189,7 +198,7 @@ Add Gmail then asks on that client, and Merlin keeps its key apart from the main
 
 ## To confirm (owner and lawyer)
 
-- The eight points under Before submitting.
+- Points 5 to 9 under Before submitting.
 - Names in pods. If `RN_POD_REACH` goes on, pod-mates see names from Google, and the people named said yes to nothing. Google allows a transfer only for a prominent feature "and only with the user's consent". Leave Google out of names, or ask for that yes on its own, and tell Google first. This is the change most likely to be refused.
 - Merlin's emails to that member alone can name a saved contact, after a yes in Settings. They go through Resend.
 - Off-site backups hold Google data for up to 30 days. Decide whether they need their own encryption.
