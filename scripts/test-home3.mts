@@ -193,6 +193,31 @@ try {
       await p.waitForTimeout(2000);
       check("Not now to an ask: gone for good, and no other the same day", !!ask && (await p.locator("[data-h3-ask], [data-home-card]").count()) === 0);
       await p.context().close();
+      // "Too many requests" for longer than the page's four quick tries: Home comes by itself, with no tap and no storm.
+      {
+        const c4 = await br.newContext({ viewport: { width: 1280, height: 900 }, timezoneId: "UTC" });
+        await c4.addCookies([{ name: "rn_table", value: TOK.NEW, url: base }]);
+        const until = Date.now() + 25_000;
+        let no = 0;
+        await c4.route(/\/api\/table\?(home|pipeline)=1/, (r: Any) => (Date.now() < until ? (no++, r.fulfill({ status: 429, headers: { "retry-after": "5" }, json: { error: "slow" } })) : r.continue()));
+        const p4 = await c4.newPage();
+        await p4.goto(base, { waitUntil: "domcontentloaded" });
+        const came = await p4.locator("[data-home3] [data-day-head]").first().waitFor({ timeout: 60_000 }).then(() => true, () => false);
+        check("too many requests: Home comes back by itself", came && no > 0, { came, no });
+        check("too many requests: asked again a few times, never a storm", no <= 16, no);
+        await c4.close();
+        // The day can't be read at all, for longer than the page waits: it says so, and still comes by itself once Merlin answers.
+        const c5 = await br.newContext({ viewport: { width: 1280, height: 900 }, timezoneId: "UTC" });
+        await c5.addCookies([{ name: "rn_table", value: TOK.NEW, url: base }]);
+        let down = true;
+        await c5.route(/\/api\/table\?home=1/, (r: Any) => (down ? r.fulfill({ status: 500, json: { error: "down" } }) : r.continue()));
+        const p5 = await c5.newPage();
+        await p5.goto(base, { waitUntil: "domcontentloaded" });
+        await p5.locator("[data-day-failed]").waitFor({ timeout: 40_000 });
+        down = false;
+        check("a day that failed comes by itself, with no tap", await p5.locator("[data-home3] [data-day-head]").first().waitFor({ timeout: 45_000 }).then(() => true, () => false));
+        await c5.close();
+      }
       // Home's own code can't be had: said, with a way to ask again, never bones for good.
       const ctx = await br.newContext({ viewport: { width: 1280, height: 900 }, timezoneId: "UTC" });
       await ctx.addCookies([{ name: "rn_table", value: TOK.NEW, url: base }]);
