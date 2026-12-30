@@ -355,7 +355,7 @@ async function main() {
   check("after the tap Merlin follows through: a reminder in three days", yq.status === 200 && qa2.status === "done" && /reminder comes to your bell in 3 days/.test(qa2.nodes.find((q) => q.node === "s_remind")?.note ?? ""), qa2.nodes.map((q) => [q.node, q.status, q.note]));
   const tq = await route("POST", { op: "test", id: wfQuiet });
   const tqr = tq.j.run as import("../lib/workflows/graph").GraphRun;
-  check("Test workflow on it: a sample proposal through every stage, with the draft to approve, nothing spent or sent", tq.status === 200 && tqr.test && tqr.spent === 0 && tqr.nodes.find((q) => q.node === "s_send")?.status === "waiting" && typeof tqr.nodes.find((q) => q.node === "s_nudge")?.output?.["Draft body"] === "string" && /^Test:/.test(tqr.nodes.find((q) => q.node === "s_check")?.note ?? ""), tqr?.nodes?.map((q) => [q.node, q.status, q.note]));
+  check("Test workflow on it: a sample proposal through every stage, with the draft to approve, nothing spent or sent", tq.status === 200 && tqr.test && tqr.spent === 0 && tqr.nodes.find((q) => q.node === "s_send")?.status === "done" && tqr.status === "done" && typeof tqr.nodes.find((q) => q.node === "s_nudge")?.output?.["Draft body"] === "string" && /^Test:/.test(tqr.nodes.find((q) => q.node === "s_check")?.note ?? ""), tqr?.nodes?.map((q) => [q.node, q.status, q.note]));
 
   // The call recap, live (RN_CALL_TRIGGERS on): a call with a company in the pipeline, and one with a company that isn't.
   process.env.RN_CALL_TRIGGERS = "1";
@@ -378,7 +378,7 @@ async function main() {
   check("a call with a company that isn't in the pipeline is left alone: nothing drafted, nothing asked", cOut?.status === "done" && cOut.nodes.find((q) => q.node === "s_known")?.out === "no" && !cOut.nodes.some((q) => q.node === "s_recap") && !(await items()).some((i) => i.key.startsWith(`wf:${cOut.id}:`)), cOut?.nodes.map((q) => [q.node, q.status, q.out]));
   const tc = await route("POST", { op: "test", id: wfCall, sample: { fields: { "Pipeline stage": "meeting" } } });
   const tcr = tc.j.run as import("../lib/workflows/graph").GraphRun;
-  check("Test workflow on it: a sample call through every stage, with a sample recap to approve", tc.status === 200 && tcr.test && tcr.nodes.find((q) => q.node === "s_send")?.status === "waiting" && typeof tcr.nodes.find((q) => q.node === "s_recap")?.output?.["Draft body"] === "string", tcr?.nodes?.map((q) => [q.node, q.status, q.note]));
+  check("Test workflow on it: a sample call through every stage, with a sample recap to approve", tc.status === 200 && tcr.test && tcr.nodes.find((q) => q.node === "s_send")?.status === "done" && tcr.status === "done" && typeof tcr.nodes.find((q) => q.node === "s_recap")?.output?.["Draft body"] === "string", tcr?.nodes?.map((q) => [q.node, q.status, q.note]));
   check("the call watch hands each run whether the company is in the pipeline", /fields: \{ "Pipeline stage": company\.stage \?\? null \}/.test(src("lib/calls/index.ts")));
 
   /* ---------- 4. the call watch, every minute ---------- */

@@ -505,9 +505,9 @@ async function main() {
   check("…it spends nothing and sends nothing, and writes nothing but the run", JSON.stringify(before) === JSON.stringify(after), { before, after });
   check("…paid steps say what they would spend", /^Test: would spend [1-9]/.test(trun.nodes.find((x) => x.node === "o")?.note ?? ""), trun.nodes.find((x) => x.node === "o"));
   check("…the locked company stays locked: never named in the test", !/Larkspur Learning/.test(JSON.stringify(trun)));
-  check("…and the send waits for a tap that sends nothing", trun.status === "waiting" && trun.wait?.kind === "send" && !trun.wait.outbox);
+  check("…and it ends at the approval, done: nothing waits for a tap", trun.status === "done" && !trun.wait && trun.nodes.find((x) => x.node === "s")?.note === GR.TEST_SEND && !trun.nodes.some((x) => x.node === "wh"), [trun.status, trun.wait]);
   const ta = await route("POST", { op: "answer", run: trun.id, yes: true });
-  check("approving a test sends nothing", ta.status === 200 && /Nothing was sent/.test(String(ta.j.message)) && ob().length === before.ob && outbox.length === before.mail, ta.j);
+  check("a tap on a test sends nothing", ta.status === 400 && ob().length === before.ob && outbox.length === before.mail, ta.j);
 
   /* ---------- steps run in drawn order (acceptance F3) ---------- */
   console.log("\nDrawn order");

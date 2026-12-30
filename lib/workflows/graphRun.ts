@@ -1145,8 +1145,9 @@ async function boundary(cx: Cx, n: G.GNode): Promise<string[] | "pause"> {
     case "logic.ask": {
       const q = oneLineWf(G.fill(String(s0.question ?? "Carry on?"), run.item), 160);
       const days = Number(s0.days ?? G.V2_LIMITS.tapDefaultDays);
+      if (cx.test) return put(cx, n, "done", `Test: would ask you: ${q} Took Yes.`, 0, { out: "yes", output: { Question: q } }), ["yes"];
       put(cx, n, "waiting", `Asks you: ${q}`, 0, { output: { Question: q } });
-      if (!cx.test) cx.bells.push({ id: `wf-ask:${run.id}:${n.id}:${run.visits[n.id]}`, at: iso(cx.nowMs), kind: "workflow", line: `A workflow asks you: ${q}`, sub: `${oneLineWf(run.line, 100)} · ${cx.g.name}`, href: "/?p=alerts", alert: `wf:${cx.g.id}`, ask: { run: run.id, credits: 0 } });
+      cx.bells.push({ id: `wf-ask:${run.id}:${n.id}:${run.visits[n.id]}`, at: iso(cx.nowMs), kind: "workflow", line: `A workflow asks you: ${q}`, sub: `${oneLineWf(run.line, 100)} · ${cx.g.name}`, href: "/?p=alerts", alert: `wf:${cx.g.id}`, ask: { run: run.id, credits: 0 } });
       return pause(cx, { kind: "ask", node: n.id, expires: iso(cx.nowMs + days * DAY) });
     }
     case "ai.decide":
@@ -1223,6 +1224,15 @@ export const NO_TO_YET = "Waits for your tap. Their email isn't open to you, so 
 
 /** Approve, then send: the note goes to the member's outbox as a draft and the run waits for their tap. Nothing goes without it. */
 async function sendNode(cx: Cx, n: G.GNode): Promise<string[] | "pause"> {
+/** What a test says at Approve, then send. */
+export const TEST_SEND = "Test: a live run waits here for your tap.";
+/** A run as the member reads it. A test saved before tests ended by themselves still says waiting: nothing waits on anyone, so it reads done. */
+export function runSeen(r: G.GraphRun): G.GraphRun {
+  if (!r.test || r.status !== "waiting") return r;
+  const { wait: _w, ...x } = r; // eslint-disable-line @typescript-eslint/no-unused-vars
+  return { ...x, status: "done", nodes: r.nodes.map((n) => (n.status === "waiting" ? { ...n, status: "done" as const, note: n.type === "act.send" ? TEST_SEND : "Test: a live run waits here for your answer." } : n)) };
+}
+
   const { run, m } = cx;
   const s0 = n.settings;
   // Someone I know changed jobs: the note goes to that person alone. Who decides there is never filled in for them:
@@ -1243,10 +1253,8 @@ async function sendNode(cx: Cx, n: G.GNode): Promise<string[] | "pause"> {
     }
     throw new Error("There is no note to send: put Draft a note or Merlin: write before it, or write the note in its settings.");
   }
-  if (cx.test) {
-    put(cx, n, "waiting", "Test: waits for your tap. Approving a test sends nothing.", 0, { output: preview });
-    return pause(cx, { kind: "send", node: n.id, expires: iso(cx.nowMs + days * DAY) });
-  }
+  // A test ends here, done: there is no note to approve, so it never waits for a tap.
+  if (cx.test) return put(cx, n, "done", TEST_SEND, 0, { output: preview }), [];
   const { sendFor, queueFromWorkflow } = await import("../send");
   // One key for this step on this visit: its note, its draft and its notification. A second pass of the same step
   // (a restart, a retry) finds them and makes none again.

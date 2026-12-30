@@ -17,7 +17,7 @@
 import { timingSafeEqual, randomBytes } from "node:crypto";
 import { ActionError, loadSeed, loadState, memberByToken, tableInternals as T, type Member } from "../table";
 import * as G from "./graph";
-import { RunAnswer, answerRunFull, fireOne, graphsOf, monthSpentV2, retryRun, testRun, v2On } from "./graphRun";
+import { RunAnswer, answerRunFull, fireOne, graphsOf, monthSpentV2, retryRun, runSeen, testRun, v2On } from "./graphRun";
 import { planFor, wfIn, workflowsOn } from "./run";
 import { newWfId } from "./steps";
 import { onOffWords } from "./types";
@@ -390,6 +390,7 @@ export async function runs(token: string | null, id: unknown) {
   return {
     runs: (s.workflows?.[m.id]?.graphRuns ?? [])
       .filter((r) => r.wf === g.id)
+      .map(runSeen)
       .map((r) => ({
         // Approved, but Google's permission to send isn't given: not sent yet.
         notSent: r.wait?.kind === "send" && !r.test && send.workflowNoteStatus(s, m.id, r.wait.outbox ?? "")?.status === "grant", id: r.id, at: r.at, test: r.test, status: r.status, line: r.line, quote: r.quote, estimate: r.estimate, spent: r.spent, waiting: r.wait?.kind ?? null, failedAt: r.failedAt ?? null, v: r.v, endedAt: r.endedAt ?? null, due: r.wait?.due ?? null, expires: r.wait && r.wait.expires < "9999" ? r.wait.expires : null, ask: r.wait?.credits ?? null })),
@@ -399,8 +400,9 @@ export async function runOf(token: string | null, id: unknown, runId: unknown) {
   const m = await who(token);
   const s = await loadState();
   const { g } = ownGraph(s.workflows?.[m.id], id);
-  const run = s.workflows?.[m.id]?.graphRuns?.find((r) => r.id === String(runId ?? "") && r.wf === g.id);
-  if (!run) throw new V2Problem("That run is gone.", 404);
+  const kept = s.workflows?.[m.id]?.graphRuns?.find((r) => r.id === String(runId ?? "") && r.wf === g.id);
+  if (!kept) throw new V2Problem("That run is gone.", 404);
+  const run = runSeen(kept);
   // What the member reads: never the steps still to run as ids alone, never a webhook's secret.
   const { frontier: _f, visits: _v, ...view } = run; // eslint-disable-line @typescript-eslint/no-unused-vars
   // The run's own notes (Approve, then send): the exact recipient, subject and text while one waits, and where each stands.
