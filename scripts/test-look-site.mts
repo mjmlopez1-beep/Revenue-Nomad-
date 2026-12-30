@@ -17,7 +17,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import pg from "pg";
 import * as X from "./warm2-world.mts";
-import { LOOK_ENV, writeLook } from "./look2-world.mts";
+import { LOOK_ENV, MANY, writeLook } from "./look2-world.mts";
 
 const BASE = process.env.RN_TEST_DATABASE_URL ?? "";
 if (!BASE) {
@@ -30,6 +30,7 @@ const SHOTS = process.env.SHOTS ?? (process.env.CI_OUT && /^agent-try-/.test(pro
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 let passed = 0;
 let failed = 0;
+let lastPage: { screenshot: (o: object) => Promise<unknown>; url: () => string } | null = null;
 const check = (name: string, ok: unknown, got?: unknown) => {
   if (ok) passed++;
   else failed++;
@@ -48,6 +49,16 @@ writeLook(dir);
   const s = JSON.parse(readFileSync(f, "utf8"));
   delete s.caseShare;
   writeFileSync(f, JSON.stringify(s));
+  // Four kinds of company, and at some of them an open role and somebody to write to.
+  const g = path.join(dir, "intel-seed.json");
+  const seed = JSON.parse(readFileSync(g, "utf8"));
+  MANY.forEach((m, i) => {
+    seed.companies.find((c: { id: string }) => c.id === m.id).fields.industry = ["Healthcare Providers & Health Systems", "SaaS", "Renewable Energy & Cleantech", "Freight & Trucking"][i % 4];
+    if (i % 4 !== 1 || i > 25) return;
+    seed.engagements.push({ ...structuredClone(seed.engagements.find((e: { id: string }) => e.id === "e_ha_r")), id: `e_z${i}_r`, companyId: m.id });
+    seed.contacts = [...(seed.contacts ?? []), { id: `p_z${i}`, companyId: m.id, fields: { name: `Quillan ${String.fromCharCode(65 + i)}secretmade`, title: "Chief Executive Officer" } }];
+  });
+  writeFileSync(g, JSON.stringify(seed));
 }
 const HOST = "veratran-made-up.example";
 const PLAIN = "plain-made-up.example";
@@ -246,6 +257,7 @@ try {
     // Their website and the two apps, as pages of this machine. Nothing else is reached.
     await ctx.route(/^https?:\/\/(?!localhost|127\.0\.0\.1)/, (r) => { const h = new URL(r.request().url()).host; const body = pages[h] ?? (/^(claude\.ai|chatgpt\.com)$/.test(h) ? "<html><body>app</body></html>" : null); return body ? r.fulfill({ contentType: "text/html", body }) : r.abort(); });
     const p = await ctx.newPage();
+    lastPage = p;
     p.setDefaultTimeout(20_000);
     p.on("pageerror", (e) => errors.push(`${k} ${w}: ${e.message}`));
     await p.goto(`${U}/?p=radar&look=1`, { waitUntil: "domcontentloaded" });
@@ -403,7 +415,7 @@ try {
   }
   {
     // Companies came, on Pro (Jo) and on Free (Fay): the first one is the page, then the chart and the feed over the list.
-    const SECRETS = /zebrano/i;
+    const SECRETS = /zebrano|quillan|secretmade/i;
     /** The parts of the page and where each is, without a word of what they say. */
     const parts = (p: Page) => p.evaluate(() => [...document.querySelectorAll<HTMLElement>("[data-looking] .sl-hero, .sl-hero h1, .sl-hero .m-btn-primary, [data-site-chart], [data-site-feed], .sl-rows, .sl-co-row, .sl-co, .sl-co > div, .sl-co .m-btn-primary, [data-site-alerts]")].filter((x) => x.checkVisibility()).map((x) => { const r = x.getBoundingClientRect(); const s = getComputedStyle(x); return [x.className.replace(/ (on|picked)$/, "").split(" ").slice(0, 3).join("."), Math.round(r.left / 8), Math.round(r.width / 24) * (x.matches(".m-btn") ? 0 : 1), s.backgroundColor === "rgba(0, 0, 0, 0)" ? "" : s.backgroundColor].join(" "); }));
     const drawn: Record<string, string[]> = {};
@@ -437,13 +449,13 @@ try {
         const page = await p.locator("[data-looking]").innerText();
         const lime = await p.locator("[data-looking] .sl-hero .m-btn-primary, [data-looking] .lk-one .m-btn-primary").evaluateAll((xs) => xs.filter((x) => x.checkVisibility()).map((x) => x.textContent!.trim()));
         check(`${k} at ${w}: the first company is the page, its headline the fact`, / read your pricing page\.$/.test(head) && (await p.locator("[data-site-send]").count()) === 0 && (free ? /^An? /.test(head) : page.includes("This is the first company Merlin could name.")), head);
-        if (free) check(`Free at ${w}: no name anywhere, and the way to it`, !/credit/i.test(page) && !SECRETS.test(await p.locator("[data-looking]").innerHTML()) && lime.join() === "See who it is with Pro,See who it is with Pro", [lime, page]);
+        if (free) check(`Free at ${w}: no name anywhere, and the way to it`, !/credit/i.test(page) && !SECRETS.test(await p.locator("[data-looking]").innerHTML()) && /Best person to write to/.test(page) && lime.join() === "See who it is with Pro,See who it is with Pro", [lime, page]);
         drawn[`first ${k} ${w}`] = await parts(p);
         await shot(p, free ? "22-free-first" : "20-first", w);
         await p.context().close();
       }
       await db.query("INSERT INTO visitor_kinds (day, key, page, n) SELECT current_date - d, $1, x, 1 + (d + length(x)) % 5 FROM generate_series(4, 13) d, unnest(ARRAY['home','pricing','about']) x", [key]);
-      for (const [c, d, pg_] of [[free ? "zebrano4.example" : "ju.example", 1, "about"], [free ? "zebrano5.example" : "ti.example", 5, "home"], ["zebrano1.example", 2, "pricing"], ["zebrano2.example", 6, "home"], ["zebrano3.example", 9, "about"]] as const) await saw(c, d, pg_);
+      for (const [c, d, pg_] of [[free ? "zebrano13.example" : "ju.example", 1, "about"], [free ? "zebrano5.example" : "ti.example", 5, "home"], ["zebrano1.example", 2, "pricing"], ["zebrano2.example", 6, "home"], ["zebrano3.example", 9, "about"]] as const) await saw(c, d, pg_);
       for (const w of [1440, 390]) {
         const p = await open(k, w);
         await p.locator("[data-look2] [data-site-chart]").waitFor();
@@ -495,7 +507,8 @@ try {
   await browser.close();
   check("no page threw", !errors.length, errors);
 } catch (e) {
-  check("the suite ran to its end", false, e instanceof Error ? e.stack : e);
+  if (SHOTS) await lastPage?.screenshot({ path: path.join(SHOTS, "zz-last.png") }).catch(() => {});
+  check("the suite ran to its end", false, [lastPage?.url(), e instanceof Error ? e.stack : e]);
 }
 children.forEach((c) => c.kill("SIGKILL"));
 web.close();
