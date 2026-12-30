@@ -13295,7 +13295,8 @@ export async function perform(
           // Already filled means an edit of your own fact or a correction on your own seat (anything else is refused).
           const wasMine = !!valueOf(node, s, f.key);
           const day1 = a.first === true ? s.profiles[me.id]?.firstday : undefined;
-          if (day1 && stepOpen(day1, nowMs) && firstdayFor(seed, s, me) && askFor(a.entity, f.key) && (day1.earned?.length ?? 0) < FIRST_FACTS && !day1.earned?.includes(fkey(node.id, f.key))) {
+          // Only after "Unlock company", and while what it opened is open.
+          if (day1?.company && !lockedFor(day1.company) && stepOpen(day1, nowMs) && firstdayFor(seed, s, me) && askFor(a.entity, f.key) && (day1.earned?.length ?? 0) < FIRST_FACTS && !day1.earned?.includes(fkey(node.id, f.key))) {
             const co = companyOf(a.entity, node.id);
             if ([...g.engagements.values()].some((e) => e.companyId === co && holdsSeat(e))) firstFill = fkey(node.id, f.key);
           }
@@ -14442,9 +14443,9 @@ export async function perform(
             delete p.draft;
             if (s.setupDrafts) delete s.setupDrafts[me.id];
             if (a.setup3 === true && setup3For(seed, s, me)) p.setup3 ??= now;
-            // The first day begins, once a member. Where companies already open free (Pro, a trial that runs) there is nothing to unlock: Home at once.
-            if (a.firstday === true && !p.firstday && sessionFor(seed, s, me)) p.session = { at: now };
-            if (a.firstday === true && !p.firstday && firstdayFor(seed, s, me)) p.firstday = { at: now, ...(!billingLive() || crystalOf(s, me.id, nowMs) !== "one" ? { done: now } : {}) };
+            // The first day begins as set-up ends, once a member. Where companies already open free (Pro, a trial that runs) there is nothing to unlock: Home at once.
+            if (a.firstday === true && !wasSetUp && !p.firstday && sessionFor(seed, s, me)) p.session = { at: now };
+            if (a.firstday === true && !wasSetUp && !p.firstday && firstdayFor(seed, s, me)) p.firstday = { at: now, ...(!billingLive() || crystalOf(s, me.id, nowMs) !== "one" ? { done: now } : {}) };
           }
           s.profiles[me.id] = p;
           // The reverse trial starts when onboarding is done (lib/billing), once.
@@ -17142,6 +17143,7 @@ function conversationShown(seed: Seed, s: State, meId: string): (c: StoredConver
 export const tableInternals = {
   hasNoLink,
   companyOrder,
+  removalsKept,
   // The second reader (lib/sells2/store.ts) writes how a company sells by the same rule the website reader does.
   writeSells,
   markBefore,
@@ -21430,6 +21432,10 @@ function settleOldMarks(s: State, seed: Seed, now: string, only?: ReadonlySet<st
 /** Never shown at this company: they asked to be removed, or it is no first and last name at all. */
 const leaderOff = (s: State, companyId: string, name: string) => !nameKey(name) || askedOff(s, companyId, name);
 /** Somebody asked to be taken off at this company, and this may be their name (a first name alone counts): a first note's page leaves it out (lib/pipelineActions.ts). */
+/** How many marks of a removal are kept: goes up when someone asks to be taken off. */
+function removalsKept(s: State): number {
+  return Object.values(s.leadersRemoved ?? {}).reduce((n, v) => n + v.length, 0);
+}
 const removedAt = (s: State, companyId: string, name: string): boolean => !!s.leadersRemoved?.[companyId]?.length && leaderOff(s, companyId, name);
 /** A name Merlin never puts forward at this company: they asked for it to go, or the research places them in California (californians). */
 const nameKeptOff = (seed: Seed, s: State, companyId: string, name: string) => leaderOff(s, companyId, name) || isCalifornian(californians(seed), companyId, name);

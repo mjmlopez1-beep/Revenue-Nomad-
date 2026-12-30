@@ -110,6 +110,8 @@ console.log("\n4. Nobody else");
   check("and nothing they send starts one", (await T.loadState()).profiles[ID.LONG]?.session === undefined);
   await act("LONG", { type: "profile", function: "Sales", setupLater: false });
   check("saving their profile doesn't either", (await T.loadState()).profiles[ID.LONG]?.session === undefined);
+  await act("LONG", { type: "profile", function: "Sales", setupLater: false, firstday: true });
+  check("nor does set-up saved again, whatever is sent with it", !(await T.loadState()).profiles[ID.LONG]?.session && !(await T.loadState()).profiles[ID.LONG]?.firstday);
   check("signed out: nothing", (await sessionView(null)) === null && (await sessionView("nonsense")) === null);
   process.env.RN_SESSION = "";
   check("switched off: gone for those who had it", (await stops("NEW")) === null && (await sessionView(TOK.NEW)) === null);

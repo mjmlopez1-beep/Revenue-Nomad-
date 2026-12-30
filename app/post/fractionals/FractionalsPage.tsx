@@ -26,6 +26,7 @@
  * never listed. Free on every plan; nothing here spends a credit but a locked company's own unlock, which
  * asks first (ui.unlock). No export.
  */
+import { onlyYou } from "@/lib/policy/words";
 import { ConnectInvite, ConnectedPill } from "../ConnectInvite";
 import { NotForMe } from "../NotForMe";
 import { Avatar } from "../../ui/Avatar";
@@ -431,7 +432,7 @@ export function FractionalsPage() {
     <div className="fy-net">
       <div className="fy-net-h">
         <strong>Your network</strong>
-        <span>{anySource ? "Built from your own sources and shown to you alone. Merlin never shows who you know to another member." : "Connect your network and this view fills with the fractionals you have already met. It is yours alone: no other member sees it."}</span>
+        <span>{anySource ? `Built from your own sources. ${onlyYou("who you know")}` : `Connect your network and this view fills with the fractionals you have already met. ${onlyYou("it")}`}</span>
       </div>
       {anySource && (
         <div className="fy-net-row">
@@ -1056,7 +1057,7 @@ export function CardPanel({
   const conn: { k: string; v: string; link?: { t: string; go: () => void } }[] = [];
   const cw = commonWords(r);
   if (cw) conn.push({ k: "Companies in common", v: `${cw.a}. ${cw.b}.` });
-  if (know) conn.push({ k: "Where you know them from", v: `${know.from}. ${know.why ? `${know.why}. ` : ""}Only you see this.` });
+  if (know) conn.push({ k: "Where you know them from", v: `${know.from}. ${know.why ? `${know.why}. ` : ""}${onlyYou("this")}` });
   if (peer?.thread) conn.push({ k: "Your thread", v: `${peer.thread.words}.`, link: { t: "Open the thread", go: () => openConversation(c.openPage, peer.thread!.id) } });
   else if (r.conversationId) conn.push({ k: "Your thread", v: "You have a conversation on Merlin.", link: { t: "Open the thread", go: () => openConversation(c.openPage, r.conversationId!) } });
   if (leadsWith.length) {
@@ -1399,7 +1400,7 @@ export function YourCard({ me, mine, first, peers, onClose, onKnow, phone }: { m
         </div>
         <div className="fy-mynet">
           <span>
-            <strong>Your network.</strong> {nSources ? `${plural(nSources, "source")} connected. Only you see who you know.` : "Nothing connected yet."}
+            <strong>Your network.</strong> {nSources ? `${plural(nSources, "source")} connected. ${onlyYou("who you know")}` : "Nothing connected yet."}
           </span>
           <button type="button" className="fy-link" onClick={onKnow}>
             {nSources ? "See the fractionals you know" : "Connect your network"}

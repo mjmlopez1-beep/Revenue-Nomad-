@@ -73,6 +73,10 @@ export interface Placed {
   key: string;
 }
 
+/** A row's key among the member's people, from a Connections.csv and from their own contacts CSV. */
+export const linkedInRowKey = (r: LinkedInRow) => `l:${r.u ?? `${shownName(`${r.f} ${r.l}`)}|${r.c ?? ""}`}`;
+export const contactRowKey = (r: ContactRow) => `c:${r.e ?? `${shownName(r.n).toLowerCase()}|${(r.c ?? "").toLowerCase()}`}`;
+
 /** One row of the member's Connections.csv, placed. */
 export function placeConnection(w: World, dir: Directory, own: Set<string>, selfId: string, r: LinkedInRow): Placed {
   const name = shownName(`${r.f} ${r.l}`);
@@ -85,7 +89,7 @@ export function placeConnection(w: World, dir: Directory, own: Set<string>, self
     companyId = link.companyId;
     member = link.member;
   }
-  return { name, email, companyId, member, link: !!link, key: `l:${r.u ?? `${name}|${r.c ?? ""}`}` };
+  return { name, email, companyId, member, link: !!link, key: linkedInRowKey(r) };
 }
 
 /** One row of the member's own contacts CSV, placed. */
@@ -95,5 +99,5 @@ export function placeContact(w: World, dir: Directory, own: Set<string>, r: Cont
   const dom = email ? workDomain(email, own) : null;
   const companyId = (dom ? matchDomain(dir, dom) : null) ?? (r.c ? matchOrg(dir, r.c) : null);
   const member = email ? (w.memberByEmail.get(email) ?? null) : null;
-  return { name, email, companyId, member, link: false, key: `c:${email ?? `${name.toLowerCase()}|${(r.c ?? "").toLowerCase()}`}` };
+  return { name, email, companyId, member, link: false, key: contactRowKey(r) };
 }

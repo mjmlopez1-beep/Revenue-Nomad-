@@ -111,7 +111,12 @@ async function run() {
   // The served part works on a copy, before the case study goes.
   const RPT = await import("../lib/proof/store");
   check("a report is kept", await RPT.report("vera-tran", null, "permission", now));
-  await T.tableInternals.mutate(() => undefined, { durable: true });
+  // Another member's page: a full list, two messages that are likely spam, and a deal whose lead is gone.
+  await T.tableInternals.mutate((s) => {
+    const x = (id: string, more: object) => ({ id, at: iso, title: null, company: null, note: null, reads: [], caseId: null, settled: true as const, told: true as const, name: "Marcus Bell", email: `${id}@kestrel.example`, ...more });
+    s.proof!.by.mem_dana = { slug: "dana-made", pages: [], spent: [], leads: [x("pl_d1", { doubt: true, note: "Two links for you" }), x("pl_d2", { doubt: true, name: "Renee Oduya", note: "Can we talk next week?" }), x("pl_d3", { over: true })], full: { n: 37, at: iso } } as never;
+    ((s.pipeline ??= {}).mem_dana ??= { entries: [], intros: [] } as never).entries.push({ id: "pe_seen_2", companyId: "c_lark", stage: "replied", channel: "email", to: { name: "Renee Oduya" }, source: "self", dates: { replied: iso }, via: { replied: "tap" }, due: null, follow: 0, lastOut: null, seen: {}, notes: [], log: [], page: { named: true }, createdAt: iso, updatedAt: iso } as unknown as PipelineEntry);
+  }, { durable: true });
   const kept = newDir("proof-seen-web");
   cpSync(dir, kept, { recursive: true });
   if (process.env.PROOF_SERVED !== "0") await served(kept);
@@ -221,6 +226,22 @@ async function served(sdir: string) {
       await g.locator('[data-lead-on="Dana Whitfield"]').waitFor({ timeout: 40_000 });
       check("one Reply on the company's page too", (await g.getByText("Reply to Dana", { exact: true }).filter({ visible: true }).count()) === 1);
       await shot("23-company");
+      // A full list: how many were turned away, and room again in two presses.
+      const c2 = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, deviceScaleFactor: shots ? 2 : 1 });
+      await c2.addCookies([{ name: "rn_table", value: tok("dana"), url: app.base }]);
+      const d = await c2.newPage();
+      await d.goto(`${app.base}/?p=evidence&lead=1`);
+      const full = d.locator("[data-leads-full]");
+      await full.waitFor({ timeout: 40_000 });
+      check("a full list says how many were turned away", (await full.locator("h2").innerText()) === "Your list is full. 37 messages turned away.", await full.innerText());
+      check("  and their pipeline loads", !(await d.getByText("Your pipeline didn't load").count()));
+      if (shots) await d.screenshot({ path: path.join(shots, `30-full-${width}.png`) });
+      await full.locator("[data-leads-room]").click();
+      check("  they read each message before it goes", (await full.locator("h2").innerText()) === "Delete 2 messages?" && (await full.locator("[data-spam]").count()) === 2 && (await full.innerText()).includes("Can we talk next week?") && (await d.locator("[data-lead]").count()) === 3);
+      await full.locator('[data-spam="Renee Oduya"] input').uncheck();
+      check("  one they untick stays", (await full.locator("h2").innerText()) === "Delete 1 message?");
+      if (shots) await d.screenshot({ path: path.join(shots, `31-full-sure-${width}.png`) });
+      await full.getByRole("button", { name: "Go back" }).click();
       check("no error in the page", !errs.length, errs);
       if (width === 1440) {
         await fromHome();
@@ -249,8 +270,61 @@ async function served(sdir: string) {
         await gone.waitFor({ timeout: 40_000 });
         await gone.locator("input").first().fill("nobody@birchwell.example");
         await gone.getByRole("button", { name: "Find leads" }).click();
-        await gone.getByText("Merlin holds nothing from this person.").waitFor();
+        await gone.getByText("Merlin has nothing from this person.").waitFor();
         const mail = await g.evaluate(() => fetch("/api/proof?leads=1").then((x) => x.json()).then((x) => x.leads[0].email as string));
+        await gone.locator("input").first().fill(mail);
+        await gone.getByRole("button", { name: "Find leads" }).click();
+        await gone.getByText("1 lead will change.").waitFor();
+        // By the name alone: found, shown by its page, and gone only once it is ticked.
+        await gone.locator("input").first().fill("renee@larkfield.example");
+        await gone.locator("input").nth(1).fill("Renee Oduya");
+        await gone.getByRole("button", { name: "Find leads" }).click();
+        await gone.getByText("Only the name matches.").waitFor();
+        const pick = gone.locator("[data-a3-namesakes]");
+        check("the admin sees the page and how many deals, and can't delete before a tick", /\/proof\/dana-made\s*1 deal with this name/.test(await pick.innerText()) && (await gone.locator("[data-a3-sender-go]").isDisabled()), await pick.innerText());
+        if (shots) await gone.screenshot({ path: path.join(shots, "28-admin-name.png") });
+        await pick.locator("input").check();
+        await gone.locator("[data-a3-sender-go]").click();
+        await p.getByText("What this person sent is deleted").first().waitFor();
+        await gone.locator("input").first().fill("renee@larkfield.example");
+        await gone.locator("input").nth(1).fill("Renee Oduya");
+        await gone.getByRole("button", { name: "Find leads" }).click();
+        await gone.getByText("Merlin has nothing from this person.").waitFor();
+        check("the admin sees that a list is full", (await p.locator("[data-a3-leads-full]").innerText()).includes("1 lead list is full."));
+        if (shots) await p.locator("[data-a3-leads-full]").screenshot({ path: path.join(shots, "29-admin-full.png") });
+        await full.locator("[data-leads-room]").click();
+        await full.locator("[data-leads-room]").click();
+        await full.waitFor({ state: "detached" });
+        const bin = d.locator("[data-leads-bin]");
+        check("  the likely spam goes, the rest stays", (await d.locator("[data-lead]").count()) === 1 && (await bin.locator("h2").innerText()) === "Merlin deletes 2 messages within 24 hours.");
+        if (shots) await d.screenshot({ path: path.join(shots, "32-full-bin.png") });
+        await bin.locator("[data-leads-back]").click();
+        await bin.waitFor({ state: "detached" });
+        check("  Undo brings them back", (await d.locator("[data-lead]").count()) === 3);
+        {
+          // 60 likely spam, 50 on the screen: only those 50 are asked to go.
+          const many = Array.from({ length: 60 }, (_, i) => ({ id: `pl_m${i}`, at: new Date().toISOString(), name: `Made Up ${i}`, first: "Made", email: `made${i}@birchwell.example`, title: null, company: null, note: null, reads: [], from: "", deal: null, undone: false, done: false, spam: true }));
+          const e = await c2.newPage();
+          let asked: string[] | null = null;
+          await e.route(/\/api\/proof(\?leads=1)?$/, async (r) => {
+            const b = r.request().method() === "POST" ? (JSON.parse(r.request().postData() ?? "{}") as { op?: string; ids?: string[] }) : null;
+            if (b?.op === "leadRoom") return (asked = b.ids ?? []), r.fulfill({ json: { leads: many.slice(50), bin: 50 } });
+            return /leads=1/.test(r.request().url()) ? r.fulfill({ json: { leads: many, full: { turned: 3, spam: 60 } } }) : r.continue();
+          });
+          await e.goto(`${app.base}/?p=evidence&lead=1`);
+          const f = e.locator("[data-leads-full]");
+          await f.locator("[data-leads-room]").click({ timeout: 40_000 });
+          const first = await f.locator("h2").innerText();
+          await f.getByRole("button", { name: "Show more" }).click();
+          const all = await f.locator("h2").innerText();
+          await f.getByRole("button", { name: "Go back" }).click();
+          await f.locator("[data-leads-room]").click();
+          await f.locator("[data-leads-room]").click();
+          await f.waitFor({ state: "detached" });
+          check("  of 60, the 50 on the screen are counted and go; the 10 below stay", first === "Delete 50 messages?" && all === "Delete 60 messages?" && (asked as string[] | null)?.join() === many.slice(0, 50).map((x) => x.id).join(), { first, all, asked });
+          await e.close();
+        }
+        await gone.locator("input").nth(1).fill("");
         await gone.locator("input").first().fill(mail);
         await gone.getByRole("button", { name: "Find leads" }).click();
         await gone.getByText("1 lead will change.").waitFor();

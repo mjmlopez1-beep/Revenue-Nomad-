@@ -521,6 +521,8 @@ run hiring-paged npx tsx scripts/test-hiring-paged.mts
 run hiring-browser env HIRE_PORT="$PORT" npx tsx scripts/test-hiring-browser.mts
 # A switch, a check mark or a choice shows the tap at once and saves behind it (app/ui/instant.ts): the order of saves, the last tap wins, a refusal goes back, then a real browser at 390 and 1280 with every save held for 3 seconds: Settings and a deal's stage change in under 100 ms, quick taps, no connection, a second tab.
 run fast-switch env FAST_PORT="$PORT" npx tsx scripts/test-fast-switch.mts
+# Fewer names for the pod, then Sign out at once, with a server that takes 3 seconds (the built app, a real browser at 390 and 1280): "Just show how many" while names show, and "Turn names off". Read as the pod-mate reads it, the names are off on the server afterwards.
+run pod-signout env PODOUT_PORT="$PORT" npx tsx scripts/test-pod-signout.mts
 # About texts from company websites (lib/about): extraction, the fetch safety rules and storage, against a mock server on $PORT. Nothing leaves the machine.
 run about env ABOUT_PORT="$PORT" npx tsx scripts/test-about.mts
 # How a company sells, from its own website (lib/about/sells.ts, in the daily About read): each rule on made-up pages (who it sells to, customer size, business model, motion), the synonyms, the cap of three, the pages read and robots.txt, system facts a member's own answer replaces, nobody earns, nothing written with the switch off, Pilot metrics. A mock server on $PORT.
@@ -748,6 +750,12 @@ run cases env CASES_PORT="$PORT" npx tsx scripts/test-cases.mts
 run proof env PROOF_PORT="$PORT" npx tsx scripts/test-proof.mts
 # Who read those pages (RN_PROOF_TRACK, off): a real Postgres; Who's looking, the page's numbers, the deal and the company with the message, an admin's reports; served at 390 and 1440.
 run proof-seen env PROOF_PORT="$PORT" npx tsx scripts/test-proof-seen.mts
+# Case studies in the menu of a member's own website (RN_SITE_CONNECT, off; owner 2026-12-29): the script that adds the link, on made-up menus; Webflow from the yes to the way out, on a made-up Webflow; no other Webflow address asked.
+run site npx tsx scripts/test-site.mts
+# Who may connect a website, where each key ends, one website at a time, nothing left on the page (lib/site).
+run site-safe npx tsx scripts/test-site-safe.mts
+# The same screens, served at 390 and 1440, with the builders Merlin can't connect: the steps by hand, a look for both parts, one alert, counts with no names. A real Postgres.
+run site-ui env SITE_PORT="$PORT" npx tsx scripts/test-site-ui.mts
 # Evidence Bank, the owner's seven decisions (2026-12-17): save_evidence_case saves straight in as a private draft marked Check this, Merlin's seat record wins with a line naming each difference; the Check this card (one-tap blanks, Looks right); the closest ready case as the read's angle, the outreach proof and the connector's closest_proof; Why you and Crystal Ball's order lifted by fitting proof; Matches N companies (only ones the member can see) and Used in N drafts this week; the quote ask; Closest proof on the company page on Pro, the trial and Ultra, never Free. In process, on a made-up seed.
 run evidence-plus npx tsx scripts/test-evidence-plus.mts
 run yours-bar npx tsx scripts/test-yours-bar.mts
