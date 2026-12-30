@@ -76,7 +76,6 @@ if (failed) {
 }
 
 console.log("\n2. Every reason is on file");
-const lead = (f: string) => (["Other", "Executive"].includes(f) ? null : f);
 const wrong: unknown[] = [];
 let read = 0;
 const kinds: Record<string, number> = {};
@@ -103,10 +102,9 @@ for (const { w, d } of all)
       kind = "near";
       const i = ICPS[w.icp];
       ok = !p.fits && (!m[1].includes("industry") || i.industries.some((x) => x === c.fields.industry || x === "SaaS")) && (!m[1].includes("size") || i.employees.includes(c.fields.employees)) && (!m[1].includes("revenue") || i.revenue.includes(c.fields.revenue));
-    } else if ((m = /^has no (.+) leader on file\.$/.exec(say))) (kind = "none"), (ok = !held.some((e) => e.function === m![1]));
-    else if (/^is on Merlin with nothing on hiring yet\.$/.test(say)) (kind = "bare"), (ok = !held.length);
-    if ((m = /^No (.+) leader on file\.$/.exec(p.why ?? ""))) ok = ok && m[1] === lead(w.fn) && !held.some((e) => e.function === m![1]);
-    if ((m = /^Hired a fractional (.+) leader before\.$/.exec(p.why ?? ""))) ok = ok && held.some((e) => e.function === m![1]);
+    } else if (/^is not in your targets yet\.$/.test(say)) (kind = "bare"), (ok = !held.length);
+    if (/on file/.test(`${p.head} ${p.why ?? ""}`)) ok = false;
+    if ((m = /^Hired (?:a fractional|one for) (.+?)(?: leader before| too)\.$/.exec(p.why ?? ""))) ok = ok && held.some((e) => e.function === m![1]);
     if (/stands out/.test(p.head)) ok = false;
     kinds[kind] = (kinds[kind] ?? 0) + 1;
     read++;
@@ -115,6 +113,14 @@ for (const { w, d } of all)
 check(`${read} reasons read against the made-up records, none invented`, !wrong.length && read > 400, some(wrong));
 console.log(`     ${JSON.stringify(kinds)}`);
 check("more than one kind of reason is used", Object.keys(kinds).length >= 4, kinds);
+{
+  const says = (p: Any) => (!p.fill ? "news" : / hired /.test(p.head) ? "hired" : / is like /.test(p.head) ? "like" : / matches /.test(p.head) ? "near" : "other");
+  const one = all.filter(({ d }) => new Set(d.picks.map(says)).size < 2);
+  console.log(`     ${one.length} of ${all.length} days have one kind of reason: ${JSON.stringify(some(one.map((x) => x.w.id)))}`);
+  // The odd ideal client matches nobody here, so who was hired is all there is to say.
+  check("a day has two different reasons for a usual or narrow ideal client", one.every((x) => x.w.icp === "odd"), one.map((x) => [x.w.id, x.d.picks.map((p: Any) => p.head)]));
+  check("a row says its industry, size in people and state, unless it has a better line", all.every(({ d }) => d.picks.filter((p: Any) => p.fill).every((p: Any) => (p.co.name && p.why ? p.facts === null : / · [\d,–+]+ people · [A-Z][a-z]+/.test(p.facts ?? "")))), some(all.flatMap(({ d }) => d.picks.filter((p: Any) => p.fill && !p.why).map((p: Any) => p.facts))));
+}
 
 console.log("\n3. Set-up's number is what Home can show");
 {
@@ -141,7 +147,8 @@ console.log("\n3. Set-up's number is what Home can show");
     const got = days.get(w.id)!.picks.filter((p: Any) => rows.includes(p.co.id)).length;
     // Crystal Ball's news, where there is any, comes before them.
     const news = days.get(w.id)!.picks.filter((p: Any) => !p.fill && !rows.includes(p.co.id)).length;
-    if (got < Math.min(5 - news, can)) off.push([w.id, "shows", got, "of", can, days.get(w.id)!.picks.filter((p: Any) => !rows.includes(p.co.id)).map((p: Any) => [p.fill, p.head, p.why])]);
+    // Three at most have the same kind of reason while there is another (SAME, lib/todayLadder.ts).
+    if (got < Math.min(5 - news, 3, can)) off.push([w.id, "shows", got, "of", can, days.get(w.id)!.picks.filter((p: Any) => !rows.includes(p.co.id)).map((p: Any) => [p.fill, p.head, p.why])]);
     shown += got;
   }
   check(`the same companies as set-up's list, first on Home (${counted} members, ${shown} companies)`, !off.length && counted >= 8 && shown > 20, off);

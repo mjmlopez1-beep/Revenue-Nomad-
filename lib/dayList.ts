@@ -333,16 +333,23 @@ async function fullDay(token: string, mv: MovesAnswer, pipe: PipelineView, news:
   const all = plan ? [...news, ...picks] : [...news, ...lead, ...told, ...picks.filter((p) => !lead.includes(p))].slice(0, Math.max(DAY_PICKS, news.length));
   return { picks: all, more: free ? all.filter((p) => p.state === "open" && p.can === "open-page").length : 0 };
 }
+/** What everyone may know of it, in a member's words: "SaaS · 501–1,000 people · Texas". The emails keep their own (moveFacts). */
+function dayFacts(c: Fill["rec"]): string | null {
+  const v = (k: string) => ((x) => (x && x.s === "value" ? x.v : null))(c.cells[k]);
+  const size = v("employees");
+  return [v("industry"), size && `${size} people`, c.region ?? c.country ?? v("hq")].filter(Boolean).join(" · ") || null;
+}
 function pickOf(f: Fill, deal: PipelineRec | null, me: Me, own: { held: boolean; conn: (id: string) => boolean }, gift: string | null): DayPick {
   const hidden = !!f.rec.hidden;
   const name = hidden ? f.rec.shownName ?? null : f.rec.name;
   const capped = !!me.proOpens && me.proOpens.left <= 0;
   return {
     co: { id: f.id, name, locked: hidden },
-    facts: name ? null : moveFacts(f.rec) || null,
+    facts: name && f.stand.line ? null : dayFacts(f.rec),
     head: f.stand.head,
     ...(f.stand.line ? { why: f.stand.line } : {}),
     fill: true,
+    ...(f.rec.empty ? { empty: true as const } : {}),
     fits: f.stand.fits,
     signal: "",
     warm: f.warm,
