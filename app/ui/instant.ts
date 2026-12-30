@@ -72,7 +72,9 @@ function open() {
 
 /* ---------- leaving the account ---------- */
 
-type Part = { id: string; what: string };
+type Part = { id: string; what: string; /** No answer came, or not a clear one: it may have been saved all the same. */ unsure?: boolean };
+/** Only the server's own no says that nothing was saved: never no answer, a broken one, or words with no reason in them. */
+export const unsure = (why: string): boolean => !why || /^(Merlin couldn't be reached|Something went wrong in Merlin|Merlin isn't sure|That didn't go through)/.test(why);
 /** What tabs say to each other: one is leaving, this one still has taps on their way, this is how they went. */
 type Word = { ask: string } | { to: string; tab: string; has: Part[] } | { to: string; tab: string; lost: Part[] };
 /** Every tap of this page that is not answered yet. */
@@ -172,7 +174,7 @@ async function clear({ slow, again, gone }: { slow: () => void; again: string; g
     return { ok: true, line: "" };
   }
   for (const x of [...lost, ...late]) told.add(x.id);
-  return { ok: false, line: `${lost.length ? `${list(lost)} didn't save.` : `${list(late)} ${new Set(late.map((x) => x.what)).size > 1 ? "haven't" : "hasn't"} saved yet.`} ${again}` };
+  return { ok: false, line: `${lost.length ? `${list(lost)} ${lost.some((x) => x.unsure) ? "may not have saved" : "didn't save"}.` : `${list(late)} ${new Set(late.map((x) => x.what)).size > 1 ? "haven't" : "hasn't"} saved yet.`} ${again}` };
 }
 /** What this page may lose as it leaves now, in one line. Null: nothing, or the member was told. */
 export function mayLose(): string | null {
@@ -230,7 +232,7 @@ export class Lane<S> {
   answers(but: ReadonlySet<string>): Promise<Part | null>[] {
     return this.taps
       .filter((t) => !but.has(t.id))
-      .map((t) => new Promise((ok) => { const was = t.done; t.done = (r) => (was(r), ok(r.ok || r.overtaken ? null : { id: t.id, what: t.what })); }));
+      .map((t) => new Promise((ok) => { const was = t.done; t.done = (r) => (was(r), ok(r.ok || r.overtaken ? null : { id: t.id, what: t.what, unsure: unsure(r.message) })); }));
   }
 
   tap<R extends Saved>(t: { key: string; what?: string; show: (s: S) => S; save: (leaving: boolean) => Promise<R> }): Promise<Told<R>> {

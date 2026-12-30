@@ -186,12 +186,19 @@ export function CloseAccount({ startAsking = false }: { startAsking?: boolean })
   /** "Keep my account" while the close still waits for a switch to save. Once it is sent, there is nothing left to keep. */
   const kept = useRef(false);
   const [sent, setSent] = useState(false);
+  // The same, known at once: a tap in the moment between the send and the button going grey must not look like it kept the account.
+  const out = useRef(false);
+  const mark = (on: boolean) => ((out.current = on), setSent(on));
   const keep = () => {
+    if (out.current) return;
     kept.current = true;
     setAsking(false);
   };
   // It goes through even when the page is shut in the same moment.
-  const send = () => fetch("/api/account", { method: "POST", keepalive: true, headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "close", confirm: true, ...(why ? { reason: why } : {}) }) });
+  const send = () => {
+    mark(true);
+    return fetch("/api/account", { method: "POST", keepalive: true, headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "close", confirm: true, ...(why ? { reason: why } : {}) }) });
+  };
   const close = async () => {
     kept.current = false;
     setBusy(true);
@@ -200,19 +207,18 @@ export function CloseAccount({ startAsking = false }: { startAsking?: boolean })
     if (kept.current) return stayHere(), setBusy(false);
     if (!way.ok) return setBusy(false), toast(way.line, true, { ms: 12_000, only: true });
     try {
-      setSent(true);
       const r = await send();
       const j = (await r.json().catch(() => ({}))) as { error?: string; message?: string };
       if (!r.ok) {
         stayHere();
-        setSent(false);
+        mark(false);
         setBusy(false);
         return toast(errorText(r.status, j.error, "That didn't go through. Try again."), true);
       }
       window.location.assign("/?closed=1");
     } catch {
       stayHere();
-      setSent(false);
+      mark(false);
       setBusy(false);
       toast("Merlin couldn't be reached. Check your connection and try again.", true);
     }
@@ -231,7 +237,7 @@ export function CloseAccount({ startAsking = false }: { startAsking?: boolean })
           role="group"
           aria-labelledby="tp-set-close"
           onKeyDown={(e) => {
-            if (e.key === "Escape" && !sent) keep();
+            if (e.key === "Escape") keep();
           }}
         >
           <p className="cr-note">{CLOSE_ACCOUNT.lead}</p>
