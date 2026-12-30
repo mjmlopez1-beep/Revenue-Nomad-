@@ -84,6 +84,20 @@ check("Crystal Ball by name", ask("open my crystal ball", V).page === "radar");
   check("repeat hirers I have a way into", same(p.filters, { repeatHirer: true, wayIn: true }) && !p.company && !p.unknown.length, show(p));
 }
 {
+  // The questions Merlin shows since the words pass (Dec 30, 2026). The old ones, typed or saved, still read the same.
+  const often = ask("Companies that hire fractionals often and where I know someone", V);
+  check("companies that hire fractionals often and where I know someone: the same two filters", same(often.filters, { repeatHirer: true, wayIn: true }) && often.kind === "companies" && !often.company && !often.unknown.length, show(often));
+  for (const [q, name] of [["Who can introduce me at Northwind Labs?", "Northwind Labs"], ["Who do I know at Northwind Labs?", "Northwind Labs"], ["Introduce me to someone at Northwind Labs", "Northwind Labs"], ["What's the best way into Northwind Labs?", "Northwind Labs"], ["Ways into Northwind Labs", "Northwind Labs"], ["intro to Northwind Labs", "Northwind Labs"]] as const) {
+    const p = ask(q, V);
+    check(`"${q}" opens Warm Paths on that company`, p.page === "warm" && p.company === name && !p.unknown.length, show(p));
+  }
+  for (const q of ["Which companies are hiring a fractional CRO right now, and who can introduce me at each?", "Which companies are hiring a fractional CRO right now, and what is my best way in at each?"]) {
+    const p = ask(q, V);
+    check(`"${q.slice(-34)}": a column on the list, never a company named each`, !p.company && p.filters.hiringNow === true && same(p.cols, ["wayIn"]) && !p.unknown.length, show(p));
+  }
+  for (const q of ["companies with a way in", "companies I have a way into", "companies where I know someone", "warm paths"]) check(`"${q}": where you know someone`, ask(q, V).filters.wayIn === true || ask(q, V).page === "warm", show(ask(q, V)));
+}
+{
   const p = ask("Find SaaS companies that just lost a fractional CRO, and show me who I know there", V);
   check("lost a CRO, and who I know there: a filter set and a column", p.filters.endedWithin === 3 && same(p.filters.fn, ["Sales"]) && same(p.cols, ["wayIn"]) && !p.filters.wayIn, show(p));
 }

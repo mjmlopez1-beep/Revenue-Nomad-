@@ -590,7 +590,7 @@ function readRules(text: string, vocab: AskVocab): AskRaw {
   }
 
   // The rest of the sentence after these is a company named in full: passed on as typed, never guessed.
-  const INTO = /\b(?:get (?:me )?in(?:to)?|a way in(?:to| to)?|ways? into|way in at|intro(?:duction)? to|introduce me to|who do i know at|who i know at|anyone (?:i know )?at|look up|lookup|find the company|open the company)\s+(.+)$/i;
+  const INTO = /\b(?:get (?:me )?in(?:to)?|a way in(?:to| to)?|(?:best |warmest )?ways? (?:into|in at)|intro(?:duction)? to|(?:who (?:can|could) )?introduce me (?:to (?:someone |anyone )?at|to|at)|who do i know at|who i know at|anyone (?:i know )?at|look up|lookup|find the company|open the company)\s+(.+)$/i;
   const into = INTO.exec(rest);
   if (into) {
     const name = into[1].replace(/[?.!]+\s*$/, "").replace(/^(?:the company\s+)/i, "").trim();
@@ -598,7 +598,8 @@ function readRules(text: string, vocab: AskVocab): AskRaw {
     if (name && !company) {
       // Only text that reads as a name: no list words of ours inside it ("into software companies" is a filter, not a name).
       const ws = words(name);
-      const ours = ws.some((w) => w === "companies" || w === "company" || INDUSTRY_WORDS.some(([iw]) => iw === w) || FUNCTION_WORDS.some(([fw]) => fw === w));
+      // "who can introduce me at each?" asks for a column on the list, never a company named Each.
+      const ours = /^(?:each|them|each (?:one|of them)|any of them|these|those)$/i.test(name) || ws.some((w) => w === "companies" || w === "company" || INDUSTRY_WORDS.some(([iw]) => iw === w) || FUNCTION_WORDS.some(([fw]) => fw === w));
       if (!ours) {
         company = name.slice(0, 100);
         page = /look ?up|find the company|open the company/.test(verb) ? "lookup" : "warm";
@@ -694,7 +695,7 @@ function readRules(text: string, vocab: AskVocab): AskRaw {
     ended = true;
     if (k === 1 || k === 3) kind ??= "seats";
   });
-  take(toks, ["repeat hirer", "repeat hirers", "repeat hiring", "hires again and again", "hire fractionals again"].map(P), () => (f.repeatHirer = true));
+  take(toks, ["repeat hirer", "repeat hirers", "repeat hiring", "hires again and again", "hires fractionals often", "hire fractionals often", "often hires fractionals", "often hire fractionals", "hires often", "hire often", "hire fractionals again"].map(P), () => (f.repeatHirer = true));
   take(toks, ["hiring again"].map(P), () => ((f.hiringNow = true), (hiringIntent = true)));
   take(toks, ["who is hiring", "who's hiring", "whos hiring", "is hiring", "are hiring", "hiring now", "hiring right now", "hiring a fractional", "open role", "open roles", "posted a role", "job posting", "job postings", "open jobs", "jobs", "postings", "roles open", "hiring"].map(P), (k) => {
     f.hiringNow = true;
@@ -702,8 +703,8 @@ function readRules(text: string, vocab: AskVocab): AskRaw {
     if (k >= 5 && k <= 6) kind ??= "roles";
   });
   take(toks, ["new ceo", "new coo", "new cro", "new cmo", "new cfo", "new leader", "new leaders", "new executive", "new exec", "new decision maker", "new leadership"].map(P), () => (f.newLeader = true));
-  take(toks, ["show me who i know there", "who i know there", "who do i know there", "and who i know", "show who i know"].map(P), () => cols.push("wayIn"));
-  take(toks, ["i know someone", "know someone", "i know someone there", "someone i know", "i can reach", "i already have a way into", "i have a way in", "have a way in", "a way in", "way in", "ways in", "warm intro", "warm path", "warm paths", "warm"].map(P), () => (f.wayIn = true));
+  take(toks, ["who can introduce me at each", "who can introduce me", "who do i know at each", "who i know at each", "my best way in at each", "best way in at each", "way in at each", "show me who i know there", "who i know there", "who do i know there", "and who i know", "show who i know"].map(P), () => cols.push("wayIn"));
+  take(toks, ["where i know someone", "where someone can introduce me", "someone can introduce me", "i know someone", "know someone", "i know someone there", "someone i know", "i can reach", "i already have a way into", "i have a way into", "a way into", "way into", "i have a way in", "have a way in", "a way in", "way in", "ways in", "warm intro", "warm path", "warm paths", "warm"].map(P), () => (f.wayIn = true));
   take(toks, ["i follow", "you follow", "following", "followed", "that i follow"].map(P), () => (f.followed = true));
   take(toks, ["i opened", "i have opened", "ive opened", "opened", "unlocked", "i unlocked"].map(P), () => (f.opened = true));
   take(toks, ["in my pipeline", "in the pipeline", "in pipeline", "on my pipeline"].map(P), () => (f.inPipeline = true));
