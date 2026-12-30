@@ -371,7 +371,7 @@ export type ClayGate = "ready" | "connect" | "never" | "no_site" | "off";
  * One of three explicit contact states, each with its one action:
  *   have     "You have their email" (on the record and open, the member's own contacts, or found with their Clay):
  *            Draft a note, and Open in Gmail with To, the subject and the note
- *   unlock   "On Merlin: unlock it": on file, locked for this member. `via` self: 1 credit opens it; name: it opens
+ *   unlock   "Merlin has their email": on file, locked for this member. `via` self: 1 credit opens it; name: it opens
  *            after their name (1 credit opens name and title); company: it opens with the company
  *   missing  "Not on Merlin yet" (a phone: "No phone yet"): nobody has it. An email: Enrich with Clay as `clay`
  *            allows; both: Add it, and what that earns now (`earn`, false: nothing to add here)
@@ -422,14 +422,14 @@ export function contactState(card: Card, field: "email" | "phone", x: ContactCtx
   return { k: "missing", field, clay: ready ? "ready" : "connect", never: null, earn, target };
 }
 
-/** The state's head, in the member's words: "You have their email", "On Merlin: unlock it", "No email yet", "No phone yet". */
+/** The state's head, in the member's words: "You have their email", "Merlin has their email", "No email yet", "No phone yet". */
 export function contactHead(s: ContactState): string {
   if (s.k === "have" && s.src === "yours") return s.known === "google" ? "In your Google contacts" : "In your own contacts";
   if (s.k === "have") return s.field === "email" ? "You have their email" : "You have their phone";
-  // A locked company's person: one line, "Opens with the company" (owner 2026-12-08: never beside "On Merlin: unlock it").
+  // A locked company's person: one line, "Opens with the company" (owner 2026-12-08: never beside "Merlin has their email").
   if (s.k === "unlock" && s.via === "company") return LOCKED_CO_WORDS;
   if (s.k === "unlock" && s.via === "self" && s.prove) return PROVE_HEAD[s.field];
-  if (s.k === "unlock") return "On Merlin: unlock it";
+  if (s.k === "unlock") return s.field === "email" ? "Merlin has their email" : "Merlin has their phone number";
   return s.field === "email" ? "No email yet" : "No phone yet";
 }
 

@@ -270,10 +270,11 @@ for (const width of [390, 1280]) {
   for (const [what, set] of [["refused", { refuse: true }], ["with no connection", { down: true }]] as const) {
     const { ctx, page, how } = await pageFor(width);
     await atPrivacy(page);
-    Object.assign(how, { ms: 1200 }, set);
+    // Long enough that Sign out is always tapped before the answer, on a busy machine too.
+    Object.assign(how, { ms: HELD }, set);
     await flip(page, HIDE);
     await signOut(page, width);
-    check(`${at} a save ${what}: it stops, and says which setting`, (await heard(page, /"Hide my name on my seats" didn't save\./)) && !(await isOut(ctx, 1000)), await lineOf(page));
+    check(`${at} a save ${what}: it stops, and says which setting`, (await heard(page, /"Hide my name on my seats" didn't save\./, 12_000)) && !(await isOut(ctx, 1000)), await lineOf(page));
     if (SHOTS && what === "refused") await page.screenshot({ path: path.join(SHOTS, `out-refused-${width}.png`) });
     Object.assign(how, { ms: 0, refuse: false, down: false });
     await signOut(page, width);
@@ -331,6 +332,25 @@ for (const width of [390, 1280]) {
     await one.ctx.close();
   }
   await reset();
+}
+{
+  // Closing the account signs out everywhere: the switch goes first there too.
+  const { ctx, page, how } = await pageFor(1280, undefined, W.ACTIVE[2]);
+  const order: string[] = [];
+  page.on("response", (r: any) => {
+    const body = r.request().postData() ?? "";
+    if (r.request().method() === "POST" && /nameHidden|"op":"close"/.test(body)) order.push(`${/nameHidden/.test(body) ? "switch" : "close"} ${r.status()}`);
+  });
+  await atPrivacy(page);
+  how.ms = HELD;
+  await flip(page, HIDE);
+  await page.locator("button, a").filter({ hasText: /^Your account/, visible: true }).first().click();
+  await page.getByRole("button", { name: "Close my account" }).click();
+  await page.locator(".tp-btn-red", { hasText: "Close my account" }).click();
+  check("closing the account: it says it is saving first", await heard(page, /Saving your changes/, 2500), await lineOf(page));
+  await isOut(ctx, 20_000);
+  check("closing the account: the switch is saved, then the account closes", order.join() === "switch 200,close 200", order);
+  await ctx.close();
 }
 if (process.env.FAST_ONLY === "out") {
   await browser.close();

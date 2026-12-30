@@ -77,7 +77,7 @@ export const POST = guarded(async (req: NextRequest) => {
     if (limited(`rnlink:connect:${token.slice(-16)}`, 30, 60 * 60_000))
       return fail("That's a lot at once. Give it a few minutes.", 429);
     if (op === "connect") {
-      const connect = await connectProfile(token, origin ?? req.nextUrl.origin);
+      const connect = await connectProfile(token);
       return connect ? NextResponse.json({ connect }, { headers: noStore }) : fail(SIGNED_OUT, 401);
     }
     if (op === "other") {

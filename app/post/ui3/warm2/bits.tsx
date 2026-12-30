@@ -29,16 +29,23 @@ export const Face = ({ w, s = 44 }: { w: Pick<W2Who, "name" | "member" | "id"> &
 export type Act = (way: W2Way, co: W2Co) => void;
 
 /** One company: what is new there, the one person to start with, and one button. */
-export function CoCard({ card, lead, google, onAct, onCo }: { card: W2Card; lead: boolean; google: boolean; onAct: Act; onCo: (id: string) => void }) {
+export function CoCard({ card, lead, google, onAct, onCo: seeWays }: { card: W2Card; lead: boolean; google: boolean; onAct: Act; onCo: (id: string) => void }) {
   const { co, way } = card;
   const step = way ? wayStep(way, google) : null;
+  // Its name and its logo open the company, as on every page. "See options" opens its ways in.
+  const c = useAppMaybe();
+  const onCo = (id: string) => (c ? c.openCompany(id) : seeWays(id));
   const btn = `m-btn ${lead ? "m-btn-primary" : "m-btn-secondary"}`;
   return (
     <article className={`m-panel w2-card${lead ? " lead" : ""}`} data-w2-co={co.id} data-zone={co.zone ?? ""}>
       <button type="button" className="w2-card-h" onClick={() => onCo(co.id)} aria-label={`See ${coSay(co)}`}>
         <Logo co={co} />
       </button>
-      <h2 className="m-h3">{factOf(co)}</h2>
+      <h2 className="m-h3">
+        <button type="button" className="w2-card-t" onClick={() => onCo(co.id)}>
+          {factOf(co)}
+        </button>
+      </h2>
       {way ? (
         <p className="w2-via">
           <Face w={way.who} s={36} />
@@ -49,7 +56,7 @@ export function CoCard({ card, lead, google, onAct, onCo }: { card: W2Card; lead
         </p>
       ) : null}
       {!way || !step ? (
-        <button type="button" className={btn} onClick={() => onCo(co.id)}>
+        <button type="button" className={btn} onClick={() => seeWays(co.id)}>
           {co.name ? "See options" : "See the company"}
         </button>
       ) : step.still ? (

@@ -5,9 +5,10 @@ import { useEffect, useMemo } from "react";
 import { loadKnown, useKnown } from "./network/usePaths";
 import { clayValueOf, useClay } from "./clayClient";
 import { useAppMaybe } from "./shell/pages";
-import { clayTargetOf, emailWaysOf, findsEmail, recipientEmail, type ClayTarget, type EmailWays, type Recipient } from "./recipientModel";
+import { clayTargetOf, emailWaysOf, findsEmail, heldEmailOf, recipientEmail, type ClayTarget, type EmailWays, type Recipient } from "./recipientModel";
 import type { Move } from "@/lib/moves";
 import { mailAddress } from "@/lib/moveNote";
+import { nameKey } from "./ui3/coIntel";
 import { clayNeverOf } from "./ui3/personModel";
 
 export { RECIPIENT_WORDS, clayTargetOf, emailWaysOf, findsEmail, recipientEmail, type ClayTarget, type EmailWays, type Recipient, type RecipientFrom } from "./recipientModel";
@@ -111,3 +112,13 @@ export function useEmailWays(move: Pick<Move, "id" | "hidden" | "way"> | null, n
 }
 /** No move yet (Home before its lead is known): nothing is offered. */
 const NO_MOVE: Pick<Move, "id" | "hidden" | "way"> = { id: "", hidden: true, way: { kind: "none" } };
+
+/** heldEmailOf with what the page has: the record whose email Merlin holds locked for this person, or null. No company given: the one the member's own contact of that name is at. */
+export function useHeldEmail(o: { companyId?: string | null; name?: string | null; personId?: string | null }): string | null {
+  const known = useKnown().known?.people ?? null;
+  const app = useAppMaybe();
+  const nk = nameKey(o.name);
+  const at = o.companyId ?? (nk ? known?.find((k) => !k.away && !!k.record && nameKey(k.name) === nk)?.company : null) ?? null;
+  const i = at ? app?.byId.get(at) ?? null : null;
+  return useMemo(() => (i ? heldEmailOf({ hidden: !!i.c.hidden, companyId: at, name: o.name, personId: o.personId, people: i.people, known }) : null), [i, at, o.name, o.personId, known]);
+}
