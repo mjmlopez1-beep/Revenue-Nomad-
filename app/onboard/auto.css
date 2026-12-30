@@ -99,6 +99,17 @@
 .as-fine {
   margin: 0;
 }
+/* What a pasted profile link gave (profileLink.ts LINK_SAID). */
+.as-said {
+  margin: 8px 0 0;
+  max-width: 60ch;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--m-am-wash);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+}
 .as-art {
   display: none;
 }

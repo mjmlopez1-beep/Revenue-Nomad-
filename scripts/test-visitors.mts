@@ -441,7 +441,7 @@ const pageWindow = (frame?: boolean) => { const self = {}; return { self, top: f
   const P = await import("../lib/policy/visitors");
   const { POLICY } = await import("../lib/policy/core");
   const words = [P.visitorsPart().intro, ...P.visitorsPart().lines, P.visitorsPart().cookies, P.visitorsChange(), ...P.visitorsServices().map((x) => x.gets)].join(" ");
-  check("Privacy 1.10 is what names it, and today's version still does: no earlier version does", P.visitorsInPolicy() && POLICY.version === "1.15" && P.visitorsInPolicy("1.10") && !P.visitorsInPolicy("1.9"));
+  check("Privacy 1.10 is what names it, and today's version still does: no earlier version does", P.visitorsInPolicy() && POLICY.version === "1.16" && P.visitorsInPolicy("1.10") && !P.visitorsInPolicy("1.9"));
   const has = (...parts: string[]) => parts.filter((x) => !words.includes(x));
   const numbers = has(
     "up to 30 days", `the kind of page, for ${C.VISITORS_KEEP_DAYS} days`, `until ${C.VISITORS_KEEP_DAYS} days after each was last shown to you`, `never which one, for ${C.COUNTS_KEEP_DAYS} days`, `a new one counts after ${C.FN_SETTLE_DAYS} days`,
@@ -460,6 +460,7 @@ const pageWindow = (frame?: boolean) => { const self = {}; return { self, top: f
     const NEW = ["Your own website: add only one that is yours", "Merlin keeps your yes and its day until you take the website off. The website of your client or a company in your pipeline can't be added.", "If you visited a fractional's website: turn on Do Not Track or Global Privacy Control", "It never sends that address to another lookup source.", "keeps its own log of requests to it, and that log holds internet addresses", "The plain line, for websites that block scripts written in their pages, cannot check first, so there every browser asks for it.", "linked to Merlin or you add your own website"];
     check("with members' own websites off, the policy's part, its service and its change are word for word as published", print(false) === "78bd7a4cfbfac1f4" && !P.sitesSaid({ RN_VISITORS: "1" }) && !P.sitesSaid({ RN_VISITORS_SITES: "1" }) && NEW.every((x) => !all(false).includes(x)), print(false));
     check("on, they say what a website adds: whose it must be, the yes that is kept, how a visitor says no, California's one lookup, the host's log and the plain line", P.sitesSaid({ RN_VISITORS: "1", RN_VISITORS_SITES: "1" }) && NEW.every((x) => all(true).includes(x)) && !all(true).includes("so every browser that opens the page asks") && !/\u2014|\bAI\b/.test(all(true)), NEW.filter((x) => !all(true).includes(x)));
+check("once Merlin counts visits, the statement says so in the owner's sentence, and not before", W.noticeWords() === W.NOTICE && !W.NOTICE.includes(W.NOTICE_COUNTS) && W.noticeWords(true) === "This website uses Merlin to see which companies visit, using your internet address to find the company, not the person. It also counts visits by day and kind of page. Turn on Do Not Track or Global Privacy Control in your browser and Merlin looks nothing up." && decodeURIComponent(W.mailWords({ website: "a.example", line: "l", plain: "p" }, true)).includes(W.noticeWords(true)));
 check("the statement for a privacy page is two sentences, names companies and never people, and says how a visitor says no, as /privacy does", W.NOTICE === "This website uses Merlin to see which companies visit, using your internet address to find the company, not the person. Turn on Do Not Track or Global Privacy Control in your browser and Merlin looks nothing up." && !/people|identit|who you are|does not save/i.test(W.NOTICE) && P.visitorsPart(false, true).lines.some((x) => x.includes("turn on Do Not Track or Global Privacy Control in your browser, and Merlin looks nothing up")));
     {
       const T = await import("../lib/visitors/siteSteps");
@@ -1982,7 +1983,7 @@ try {
 
     // Revenue Nomad's own website: an admin's to add, under its plain name.
     {
-      const say = async (who: string, website: string) => { const r = await mine(who, { op: "site", website }); return r.status === 200 ? "ok" : `${r.status} ${r.j.error}${r.j.profile ? " +profile" : ""}`; };
+      const say = async (who: string, website: string) => { const r = await mine(who, { op: "site", website }); return r.status === 200 ? "ok" : `${r.status} ${r.j.error}`; };
       const words = [];
       for (const w of ["yourname", "my name.com", "gmail.com", "me@outlook.com", "www.wix.com", "carrd.co", "https://www.linkedin.com/in/someone", "merlin.revenuenomad.com"]) words.push(await say("m_f5", w));
       check("each reason a website can't be theirs has its own sentence, about what they typed", words.join("|") === [
@@ -1992,8 +1993,8 @@ try {
         "400 linkedin.com is shared by many people. Type a website of your own.", "400 merlin.revenuenomad.com is Merlin's website. Type a website of your own.",
       ].join("|"), words);
       const theirs = [await say("m_dan", "revenuenomad.com"), await say("m_dan", "https://www.RevenueNomad.com/operators/dan"), await say("m_f5", "revenuenomad.com"), await say("m_dan", "blog.revenuenomad.com")];
-      const REAL = "is Revenue Nomad's website. Add your profile there instead. +profile";
-      check("revenuenomad.com is no member's to add: they hear whose it is, and to add their profile unless it is on Merlin already", theirs.join("|") === [`400 revenuenomad.com ${REAL}`, `400 revenuenomad.com ${REAL}`, "400 revenuenomad.com is Revenue Nomad's website. Your profile there is on Merlin already.", `400 blog.revenuenomad.com ${REAL}`].join("|"), theirs);
+      const REAL = "is Revenue Nomad's website. Type your own website's address.";
+      check("revenuenomad.com is no member's to add: they hear whose it is, the same whether or not their profile is on Merlin", theirs.join("|") === [`400 revenuenomad.com ${REAL}`, `400 revenuenomad.com ${REAL}`, "400 revenuenomad.com is Revenue Nomad's website. Type your own website's address.", `400 blog.revenuenomad.com ${REAL}`].join("|"), theirs);
       const RN = "revenuenomad.com";
       const admins = [await say("m_own", "https://www.revenuenomad.com/"), await say("m_own", RN), await say("m_own", "merlin.revenuenomad.com"), await say("m_own", "blog.revenuenomad.com")];
       const place = sitesOf((await mine("m_own")).j);
