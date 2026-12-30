@@ -9,6 +9,7 @@
  * Nothing here is stored. Each switch and each Remove goes to the home it has today.
  */
 import { fileLine } from "@/lib/countRules";
+import { dayAt, localDay } from "@/lib/localDay";
 import type { Action } from "@/lib/tableTypes";
 import type { LinkView } from "@/lib/google/types";
 import type { LinkedInInfo } from "@/lib/paths/types";
@@ -60,7 +61,7 @@ export const SEC_LEAD: Record<SecKey, string> = {
   ideal: "The companies you want as clients. Crystal Ball, Companies and your lists start from this.",
   voice: "How Merlin writes as you. Style only, never the text of a message. Only you see it.",
   conn: "What Merlin is allowed to read, and where it can post. Each row says what it reads and what it never does.",
-  notif: "What Merlin sends you by email, in Slack and on the bell, event by event. The same switches as Alerts and workflows.",
+  notif: "What Merlin sends you, and where.",
   sig: "Merlin adds it when you send a proposal signed, or countersign after your client.",
   priv: "Who can see you, your name and your seats.",
   agents: "Use Merlin from your own agent, and teach it your network and your voice.",
@@ -164,15 +165,14 @@ export interface ConnRow {
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-/** "Today", "Yesterday", "Nov 18". */
+/** "Today", "Yesterday", "Nov 18", on the member's own calendar. */
 export function dayWords(iso: string | null | undefined, nowMs: number): string {
   const t = Date.parse(iso ?? "");
   if (!Number.isFinite(t)) return "";
-  const d = new Date(t);
-  const key = (x: Date) => x.toISOString().slice(0, 10);
-  if (key(d) === key(new Date(nowMs))) return "Today";
-  if (key(d) === key(new Date(nowMs - 86_400_000))) return "Yesterday";
-  return `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`;
+  const d = dayAt(iso!);
+  if (d === localDay(nowMs)) return "Today";
+  if (d === localDay(nowMs - 86_400_000)) return "Yesterday";
+  return `${MONTHS[Number(d.slice(5, 7)) - 1]} ${Number(d.slice(8, 10))}`;
 }
 const n = (x: number) => x.toLocaleString("en-US");
 const ALERT_FEEDS: Feed[] = [

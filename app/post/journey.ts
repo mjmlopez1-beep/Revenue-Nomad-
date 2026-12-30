@@ -199,13 +199,13 @@ export function journeySteps(me: JourneyMe, local: ReadonlySet<JourneyKey> = new
     {
       key: "slack",
       on: true,
-      gets: "Companies that fit you, every morning",
-      label: "Get your daily picks in Slack",
+      gets: "Know when a company may need you",
+      label: "Get company alerts in Slack",
       why: "You can get them by email instead. Only you see them.",
       go: "Connect Slack",
-      // Slack connected (a direct message, or a channel they confirmed), or "Get them by email" (journeyMark slackEmail).
+      // Slack connected (a direct message, or a channel they confirmed), or "Get alerts by email" (journeyMark slackEmail).
       done: !!st.slack,
-      result: st.slack === "email" ? "Your daily picks come by email." : "Your daily picks post to your Slack.",
+      result: st.slack === "email" ? "Company alerts come by email." : "Company alerts post to your Slack.",
     },
     {
       key: "network",
@@ -310,7 +310,7 @@ export function journeySteps(me: JourneyMe, local: ReadonlySet<JourneyKey> = new
       if (s.key !== "network") s.go = a.go;
     }
   // They picked email: the finished step says email, never Slack.
-  if (st.slack === "email") for (const s of all) if (s.key === "slack") s.label = me.asks ? "Get company alerts by email" : "Get your daily picks by email";
+  if (st.slack === "email") for (const s of all) if (s.key === "slack") s.label = "Get company alerts by email";
   if (me.setup3 === "done") {
     const steps = JOURNEY_AFTER3.flatMap((k) => all.filter((s) => s.key === k && s.on && !(k === "pipeline" && targetsOn))).map(({ on: _on, ...s }, k) => ({ ...s, n: k + 1, result: s.done ? s.result : null }));
     const open = steps.filter((s) => !s.done);

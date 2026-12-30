@@ -1,7 +1,7 @@
 /**
  * One onboarding (owner, Dec 21, 2026, mockups A0 to A3, B1, B2, C1 to C3, D2, S1 to S3): one path on one counter, one
  * lime on Home at every step, one network ask, the four numbers nesting, Connect Slack as step 4, and the old surfaces gone.
- * In process: the journey, pathLeads and the funnel are pure; Connect Slack's "Get them by email" runs through the real
+ * In process: the journey, pathLeads and the funnel are pure; Connect Slack's "Get alerts by email" runs through the real
  * table on made-up data. Slack's own OAuth runs against its mock in scripts/test-notify.mts (set-up's welcome included).
  *
  *   npx tsx scripts/test-onboard-unified.mts
@@ -62,7 +62,7 @@ for (const [k, w] of walk.entries()) {
   if (j.of !== 11 || j.next?.key !== (w.key ?? undefined) || n !== numbers[k]) steady = false;
 }
 check("each step done moves the next on, to the target by one and then to the company's own steps, always of 11", steady);
-check("Get them by email counts step 4 as done, like Slack", at({ started: { note: false, network: false, slack: "email" } as never }).done === 4);
+check("Get alerts by email counts step 4 as done, like Slack", at({ started: { note: false, network: false, slack: "email" } as never }).done === 4);
 
 const auto = src("app/onboard/AutoSetup.tsx");
 const stepOf = /const STEP_OF[^=]*=\s*\{([^}]*)\}/.exec(auto)?.[1] ?? "";
@@ -141,8 +141,8 @@ check("Home's other counts live in Your market's drill-down", /Your ways in/.tes
 console.log("\nConnect Slack, step 4");
 check("one lime Connect Slack that starts Slack's own OAuth from set-up", /export const SLACK_START = "\/api\/integrations\/slack\/start\?from=setup"/.test(slack) && /href=\{SLACK_START\}/.test(slack));
 check("the real Slack logo", /<BrandLogo brand="slack"/.test(slack));
-check("the line follows the plan", /Three companies that fit you, every morning/.test(slack) && /Your top company that fits you, every morning/.test(slack));
-check("Not on Slack? Get them by email, which counts as done", /Not on Slack\? Get them by email/.test(slack) && /journeyMark", what: "slackEmail"/.test(slack));
+check("the line is what Merlin does on every plan, with no number and no promise of a day", /SLACK_LINE = "Merlin posts it in your Slack\."/.test(slack) && !/every morning|daily picks/i.test(slack));
+check("Not on Slack? Get alerts by email, which counts as done", /Not on Slack\? Get alerts by email/.test(slack) && /journeyMark", what: "slackEmail"/.test(slack));
 check("no Not now on the Slack step", /phase === "slack" \? null : \(\s*<button[^>]*as-later/.test(auto));
 const start = src("app/api/integrations/slack/start/route.ts");
 const cb = src("app/api/integrations/slack/callback/route.ts");
@@ -166,9 +166,9 @@ const appFiles = ["app/post/ui3/Home.tsx", "app/post/ui3/Journey.tsx", "app/onbo
 check("no member-facing Finish setting up", !appFiles.some((x) => /"Finish setting up"|>Finish setting up</.test(src(x))));
 check("no em dashes in the new screens", !appFiles.some((x) => src(x).includes("—")), appFiles.filter((x) => src(x).includes("—")));
 
-/* ---------- Get them by email, through the real table ---------- */
+/* ---------- Get alerts by email, through the real table ---------- */
 async function byEmail() {
-  console.log("\nGet them by email, through the table");
+  console.log("\nGet alerts by email, through the table");
   const dir = mkdtempSync(path.join(tmpdir(), "rn-onb-"));
   writeFileSync(
     path.join(dir, "intel-seed.json"),
@@ -189,7 +189,7 @@ async function byEmail() {
     check("before: step 4 is open", !v0.me?.started?.slack, v0.me?.started);
     const r = await t.perform("tok-ana-0001", { type: "journeyMark", what: "slackEmail" } as never, "https://post.example.com");
     const v1 = await t.buildView("tok-ana-0001", { fresh: true });
-    check("Get them by email turns the daily email on and counts step 4 as done", (r as { ok?: boolean }).ok !== false && v1.me?.started?.slack === "email", { r, started: v1.me?.started });
+    check("Get alerts by email turns the daily email on and counts step 4 as done", (r as { ok?: boolean }).ok !== false && v1.me?.started?.slack === "email", { r, started: v1.me?.started });
     const prof = (await t.loadState()).profiles?.mem_ana as Record<string, unknown> | undefined;
     check("and the email was off before, so it is on now", prof?.radarEmail !== "off", prof?.radarEmail);
   } finally {
@@ -201,14 +201,15 @@ async function byEmail() {
 const slackStep = (me: object) => at(me as Partial<JourneyMe>).steps.find((s) => s.key === "slack")!;
 for (const asks of [undefined, { on: true }] as never[]) {
   const mail = slackStep({ asks, started: { note: false, network: false, slack: "email" } });
-  check(`email picked${asks ? ", with alerts" : ""}: the step is done and its words say email, never Slack`, mail.done && /by email$/.test(mail.label) && !/slack/i.test(mail.label), mail.label);
-  check(`Slack picked${asks ? ", with alerts" : ""}: its words say Slack`, /slack/i.test(slackStep({ asks, started: { note: false, network: false, slack: "slack" } }).label));
+  check(`email picked${asks ? ", with alerts" : ""}: the step is done and its words say email, never Slack`, mail.done && /by email$/.test(mail.label) && !/slack/i.test(`${mail.label} ${mail.result}`), [mail.label, mail.result]);
+  const slack = slackStep({ asks, started: { note: false, network: false, slack: "slack" } });
+  check(`Slack picked${asks ? ", with alerts" : ""}: its words say Slack, never email`, slack.done && /slack/i.test(`${slack.label} ${slack.result}`) && !/email/i.test(`${slack.label} ${slack.result}`), [slack.label, slack.result]);
 }
 check("the Slack or email step has a way past it", /data-slack-later/.test(slack) && />\s*Not now\s*</.test(slack));
 check("a page with every choice on it never says one question at a time", !/one question at a time/i.test(src("app/onboard/AskApp.tsx") + auto));
 
 byEmail()
-  .catch((e) => check("Get them by email ran", false, (e as Error).stack))
+  .catch((e) => check("Get alerts by email ran", false, (e as Error).stack))
   .finally(() => {
     console.log(`\nok: ${pass} passed, ${fail} failed`);
     process.exit(fail ? 1 : 0);

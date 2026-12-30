@@ -291,7 +291,7 @@ function serverFor(ctx: T.Ctx): McpServer {
     {
       title: "List open roles",
       description:
-        `Open fractional GTM roles from the weekly scan of job boards, newest first, with when each was first listed. Each shows its title, function and whether a rate was posted. Most sit at a locked company: the company's industry, size and region show (or say they are not on file yet), and the job posting, with the posted hours when it gave them, opens with the company. since_days 7 answers "what's new this week". Filter by function and by the company's industry, size, revenue, HQ, or past fractional hires.`,
+        `Open fractional GTM roles from the weekly scan of job boards, fractional first, then interim and contract, each newest first, with when each was first listed. Each shows its title, function and whether a rate was posted. Most sit at a locked company: the company's industry, size and region show (or say they are not on file yet), and the job posting, with the posted hours when it gave them, opens with the company. since_days 7 answers "what's new this week". Filter by function and by the company's industry, size, revenue, HQ, or past fractional hires.`,
       inputSchema: {
         function: fn.optional(),
         since_days: z.number().int().optional().describe("Only roles first listed in the last N days (7 for this week)."),

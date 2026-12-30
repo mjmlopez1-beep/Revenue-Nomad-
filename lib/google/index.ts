@@ -23,7 +23,7 @@ import { goingNow, undatedSeat } from "../seatNow";
 import {
   ASKED_MS, CLAUDE_ENTRIES_MAX, CLAUDE_FRACTIONALS_MAX, PEOPLE_MAX, WAITING_DAYS, WAITING_MAX, CLAUDE_NEW_DAILY, CLAUDE_SAVES_DAILY, NOT_REL, NOT_REL_MAX, NOT_REL_WORDS, NOT_SEATS_MAX, SEAT_SURE_MEETINGS, SEAT_SURE_MONTHS, companyScore, companyTouch, companyWarmth,
   isFreeMail, mergeCompany, networkIds, networkOn, touchWords, warmthFor, warmthScore, WARMTH_RANK, domainOf, deleteDayOf, goneExpired, seatConfirmFields,
-  type ClaudeFractional, type ClaudeWaiting, type ClientView, type GoogleLink, type IntroView, type LinkView, type LoosePerson, type LooseView, type MemberNetwork, type NetCompany, type NetCompanyView, type NetPerson, type NetPersonView, type NetworkAnswer,
+  type ClaudeFractional, type ClaudeWaiting, type ClientView, type FoundBy, type GoogleLink, type IntroView, type LinkView, type LoosePerson, type LooseView, type MemberNetwork, type NetCompany, type NetCompanyView, type NetPerson, type NetPersonView, type NetworkAnswer,
   type NetworkView, type NotRelWhy, type SeatGuessView, type SetKind, type SetView, type SourceData, type SyncStage,
 } from "./types";
 import { domainName, judgeCompany, personKind, seatPattern } from "./judge";
@@ -1537,6 +1537,8 @@ export interface WaitingPerson {
   last: string | null;
 }
 const waitId = (memberId: string, at: string, key: string) => createHash("sha256").update(`${memberId}|${at}|${key}`).digest("hex").slice(0, 16);
+/** The app that found everyone who waits, when it was one app and Merlin knows which. */
+export const foundBy = (s: State, memberId: string): FoundBy | null => netOf(s, memberId)?.waiting?.by ?? null;
 /** The people waiting for this member's Keep (their own state only). None past WAITING_DAYS. */
 export function waitingFor(s: State, memberId: string, nowMs = Date.now()): WaitingPerson[] {
   const w = netOf(s, memberId)?.waiting;
@@ -1548,39 +1550,49 @@ export function waitingFor(s: State, memberId: string, nowMs = Date.now()): Wait
 }
 
 /**
- * "Keep the right ones": the ticked people join the member's network as a save_my_network entry always has; the rest are
- * dropped and nothing of them stays. A company past the day's limit of new ones stays waiting.
+ * "See who they can intro you to": the people the member left in join the member's network as a save_my_network entry always has; the rest are
+ * dropped and nothing of them stays. A company past the day's limit of new ones stays waiting. So does anyone who was not
+ * on the member's screen (`shown`): saved since it opened, they are never dropped unseen.
  */
-export async function keepWaiting(token: string | null, ids: unknown, nowMs = Date.now()): Promise<{ kept: number; left: number }> {
+export async function keepWaiting(token: string | null, ids: unknown, shown: unknown, nowMs = Date.now()): Promise<{ kept: number; left: number; names: string[] }> {
   const m = await who(token);
   if (!m) throw new ActionError(SIGNED_OUT);
   const pick = new Set((Array.isArray(ids) ? ids : []).slice(0, WAITING_MAX).filter((x): x is string => typeof x === "string"));
+  const seen = new Set([...pick, ...(Array.isArray(shown) ? shown : []).slice(0, WAITING_MAX).filter((x): x is string => typeof x === "string")]);
   const at = new Date(nowMs).toISOString();
   return T.mutate((s) => {
     const n = netOf(s, m.m.id);
     const w = n?.waiting;
-    if (!n || !w) return { kept: 0, left: 0 };
-    const rest: ClaudeWaiting = { at: w.at, companies: {}, saves: w.saves };
+    if (!n || !w) return { kept: 0, left: 0, names: [] };
+    const rest: ClaudeWaiting = { at: w.at, companies: {}, saves: w.saves, ...(w.by ? { by: w.by } : {}) };
+    const names: string[] = [];
     let kept = 0;
     let left = 0;
+    let since = 0;
     for (const [id, c] of Object.entries(w.companies)) {
+      const fresh = c.people.filter((p) => !seen.has(waitId(m.m.id, id, p.key)));
+      if (fresh.length) (rest.companies[id] = { ...c, people: fresh }), (since += fresh.length);
       const people = c.people.filter((p) => pick.has(waitId(m.m.id, id, p.key)));
       if (!people.length) continue;
       const over = !putClaude(n, [[id, { ...sums(people), ...(c.domain ? { domain: c.domain } : {}), people }]], [], at, nowMs, () => undefined);
-      if (over) (rest.companies[id] = { ...c, people }), (left += people.length);
-      else kept += people.length;
+      if (over) (rest.companies[id] = { ...c, people: [...people, ...fresh] }), (left += people.length);
+      else (kept += people.length), names.push(...people.map((p) => p.name ?? ""));
     }
-    const frs = (w.fractionals ?? []).filter((f) => pick.has(waitId(m.m.id, "f", f.email ?? f.name.toLowerCase())));
+    const frId = (f: ClaudeFractional) => waitId(m.m.id, "f", f.email ?? f.name.toLowerCase());
+    const frs = (w.fractionals ?? []).filter((f) => pick.has(frId(f)));
+    const newFrs = (w.fractionals ?? []).filter((f) => !seen.has(frId(f)));
+    if (newFrs.length) (rest.fractionals = newFrs), (since += newFrs.length);
     if (frs.length) putClaude(n, [], frs, at, nowMs, () => undefined);
     kept += frs.length;
-    if (left) n.waiting = rest;
+    if (left || since) n.waiting = rest;
     else {
       // The day's saves still count, wherever they went.
       if (n.claude) n.claude.saves = [...n.claude.saves, ...w.saves].filter((x) => nowMs - Date.parse(x) < DAY).slice(-CLAUDE_SAVES_DAILY);
       delete n.waiting;
     }
-    delete n.asked;
-    return { kept, left };
+    // Their app is still saving: what it finds next waits too.
+    if (!since) delete n.asked;
+    return { kept, left, names };
   });
 }
 /** A company's own numbers, from the people kept there. */
@@ -1595,7 +1607,7 @@ const sums = (people: NetPerson[]): Omit<NetCompany, "people"> => {
  * Claude. Only CLAUDE_FIELDS are taken; an entry with anything else (a subject, a body, a
  * snippet) refuses the whole call and nothing is saved. No credits either way, never shared.
  */
-export async function saveFromClaude(member: Member, entriesRaw: unknown, nowMs = Date.now()) {
+export async function saveFromClaude(member: Member, entriesRaw: unknown, nowMs = Date.now(), app: FoundBy | null = null) {
   if (!networkOn()) throw new NetworkProblem("Your network isn't on for Merlin yet.");
   if (!Array.isArray(entriesRaw) || !entriesRaw.length) throw new NetworkProblem("Send at least one entry: a company website (or exact name), and what you know about the people there.");
   if (entriesRaw.length > CLAUDE_ENTRIES_MAX) throw new NetworkProblem(`At most ${CLAUDE_ENTRIES_MAX} entries a call. Nothing was saved. Send the warmest ${CLAUDE_ENTRIES_MAX} first.`);
@@ -1672,7 +1684,7 @@ export async function saveFromClaude(member: Member, entriesRaw: unknown, nowMs 
   }
   const at = new Date(nowMs).toISOString();
   const full = `That's ${CLAUDE_SAVES_DAILY} saves today, the most in a day. Save the rest tomorrow.`;
-  // Asked from Warm paths ("Ask Claude"): the people wait for the member to keep the right ones in Merlin, and count nowhere until then.
+  // Asked from Warm paths ("Ask Claude"): the people wait for the member to add them in Merlin, and count nowhere until then.
   if (waitsForKeep(netOf(s0, member.id), nowMs)) {
     const waiting = await T.mutate((s) => {
       const n = (netsOf(s)[member.id] ??= {});
@@ -1680,7 +1692,9 @@ export async function saveFromClaude(member: Member, entriesRaw: unknown, nowMs 
       const w = (n.waiting ??= { at, companies: {}, saves: [] });
       w.at = at;
       w.saves = [...w.saves.filter((x) => nowMs - Date.parse(x) < DAY), at];
-      let room = WAITING_MAX - waitingPeople(w);
+      const had = waitingPeople(w);
+      let put = frs.length;
+      let room = WAITING_MAX - had;
       for (const [id, c] of incoming) {
         const people = new Map((w.companies[id]?.people ?? []).map((p) => [p.key, p]));
         for (const p of c.people) {
@@ -1688,6 +1702,7 @@ export async function saveFromClaude(member: Member, entriesRaw: unknown, nowMs 
           if (!p.name || (!people.has(p.key) && room <= 0) || people.size >= PEOPLE_MAX) continue;
           if (!people.has(p.key)) room--;
           people.set(p.key, p);
+          put++;
         }
         if (people.size) w.companies[id] = { people: [...people.values()], ...(c.domain ? { domain: c.domain } : {}) };
       }
@@ -1696,13 +1711,19 @@ export async function saveFromClaude(member: Member, entriesRaw: unknown, nowMs 
         const fresh = new Set(frs.map(key));
         w.fractionals = [...(w.fractionals ?? []).filter((x) => !fresh.has(key(x))), ...frs].slice(0, Math.max(0, WAITING_MAX - Object.values(w.companies).reduce((a, x) => a + x.people.length, 0)));
       }
+      // Named only while one app found every one of them.
+      if (put && had && w.by !== app) delete w.by;
+      else if (put && !had) {
+        if (app) w.by = app;
+        else delete w.by;
+      }
       return waitingPeople(w);
     });
     return {
       waiting,
       not_on_merlin: notOnMerlin,
       skipped,
-      note: "Nothing is saved yet. The member keeps the right ones in Merlin, on Warm Paths. Tell them to open it.",
+      note: "Nothing is saved yet. The member adds the people they know in Merlin, on Warm Paths. Tell them to open it.",
     };
   }
   const matched = await T.mutate((s) => {

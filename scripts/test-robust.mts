@@ -939,7 +939,9 @@ console.log("\nThe API's routes");
     // stop: "Stop these emails" in a client's weekly email, for a person with no account: their own link's random key; a GET changes nothing.
     "api/pulse", "api/pulse/stop",
     // The radar: Send now (an admin's cookie), and the email's open pixel and tracked links (the radar's signature; a click only ever goes to a path in the app).
-    "api/radar", "api/radar/go", "api/radar/open",
+    "api/radar", "api/radar/go",
+    // Free's Slack post (lib/radar/one.ts, RN_FREE_SLACK): its button. The member's cookie; nobody else learns the company.
+    "api/radar/one", "api/radar/open",
     // The Revenue Nomad link (lib/rnlink, RN_PLATFORM): the member's cookie, their own verified addresses only (never an email in the request); { on: false } and no lookup while off.
     "api/rnlink",
     // Approve, then send (lib/send, RN_SEND): the member's cookie and a tap in the app only (never a bearer token or an agent);

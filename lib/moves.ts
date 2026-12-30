@@ -23,6 +23,7 @@
  * Pure: no I/O and relative imports only (lib/table.ts's side and the app both load it).
  */
 import { companyHiringNow } from "./openNow";
+import { byWork, roleWork, type RoleWork } from "./roleWork";
 import { CONTACT_PRICE, CONTACT_SAY } from "./priceWords";
 import { seatTitle, shortSeatRole } from "./seatTitle";
 import { wayInKind } from "./wayIn";
@@ -224,6 +225,8 @@ export type Way =
       seatId: string;
       /** The role's title when the member can see it, else "Fractional Sales". */
       title: string;
+      /** Fractional, interim, contract or full-time (lib/roleWork.ts). */
+      work?: RoleWork | null;
       fn: string | null;
       /** ISO day it was posted or first seen. */
       since: string | null;
@@ -407,7 +410,8 @@ function openRole(c: CompanyRec, row: RadarRow, me: MoveMe): EngagementRec | nul
   // A leader's opening only (lib/roleLevel.ts, owner Dec 21, 2026): an Account Executive or SDR posting is a supporting
   // signal, never "the open role" a fractional VP replies to. Still listed, and where the member works.
   const now = Date.now();
-  const open = c.engagements.filter((e) => companyHiringNow(e, now) && !e.yours && !isRecruiterTitle(cellV(e.cells.role)) && isLeadOpening(e, now, me.icp?.countries));
+  // Fractional first, then interim, then full-time (lib/roleWork.ts).
+  const open = byWork(c.engagements.filter((e) => companyHiringNow(e, now) && !e.yours && !isRecruiterTitle(cellV(e.cells.role)) && isLeadOpening(e, now, me.icp?.countries)));
   const mine = me.function ? open.filter((e) => cellV(e.cells.function) === me.function) : [];
   return mine[0] ?? (row.kinds.includes("role") ? open.find((e) => !me.function || !cellV(e.cells.function)) ?? null : null);
 }
@@ -670,10 +674,12 @@ const ASK_ROLE_TITLE = "Ask about the open role";
 export function roleWay(e: EngagementRec, c: Pick<CompanyRec, "name" | "hidden" | "shownName">): Extract<Way, { kind: "role" }> {
   const fn = cellV(e.cells.function);
   const p = e.cells.posting as { s: string; v?: string } | undefined;
+  const work = roleWork(cellV(e.cells.role), cellV(e.cells.type));
   return {
     kind: "role",
     seatId: e.id,
-    title: cellV(e.cells.role) ?? (fn && fn !== "Other" ? `Fractional ${fn}` : "A fractional role"),
+    title: cellV(e.cells.role) ?? (fn && fn !== "Other" ? `${work ?? "Fractional"} ${fn}` : "A fractional role"),
+    work,
     fn,
     since: e.posted ?? e.opened ?? null,
     posted: !!e.posted,

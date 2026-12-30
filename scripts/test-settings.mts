@@ -282,7 +282,7 @@ async function main() {
     ideal: [/Your function/, /Industries/, /WHAT THIS CHANGES/, /Save ideal client/],
     voice: [/Greeting/, /Opens with/, /SAMPLE NOTE IN YOUR VOICE/, /Example · To Dana/],
     conn: [/aria-label="Connections"/, /Slack/, /Other tools/, /Claude/, /ChatGPT/, /Who you know/, /data-conn="claude"/, /data-conn="chatgpt"/],
-    notif: [/Crystal Ball email/, /aria-label="What Merlin sends you"/, /Open Alerts and workflows/, /WHERE IT GOES/],
+    notif: [/Company alerts by email/, /aria-label="What Merlin sends you"/, /Open Alerts and workflows/, /WHERE IT GOES/],
     sig: [/HOW IT IS USED/],
     priv: [/Show me in the Fractionals directory/, /Hide my name on my seats/, /Open to leads/],
     agents: [/Open Agent access/],

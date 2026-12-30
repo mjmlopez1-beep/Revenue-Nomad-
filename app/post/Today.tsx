@@ -299,7 +299,7 @@ export function TrialEnded({ onSeePro, onSeen, art }: { onSeePro: () => void; on
         Your {TRIAL_NAME} ended.
       </p>
       <p>
-        <strong>You kept:</strong> your credits, fellow fractionals free, 1 saved view with the weekly email, {FEATURE_NAME} each morning with your first move fully open, and every company you paid credits for, added to or held a seat at. The others your trial opened are locked again.
+        <strong>You kept:</strong> your credits, fellow fractionals free, 1 saved view with the weekly email, {FEATURE_NAME} with your first move each day fully open, and every company you paid credits for, added to or held a seat at. The others your trial opened are locked again.
       </p>
       <p>
         <strong>Pro wins clients:</strong> {proStory()} {OPEN_SHORT} Open roles reach you the moment they post.

@@ -23,11 +23,13 @@ import { moneyOf } from "@/lib/proposals/library";
 import { draftState } from "@/lib/proposals/sendCheck";
 import { proposalRate } from "@/lib/proposals/rates";
 import type { CoInfo } from "../model";
+import { paperDay } from "./model";
 import { errorText } from "../../ui/shared";
 import { useAppMaybe } from "../shell/pages";
 import { Sheet } from "../ui";
 import { StatusPill } from "./ProposalsHome";
 import { api } from "../ProposalParts";
+import { usePlace } from "../../ui/place";
 import { LearnTemplate } from "./LearnTemplate";
 import "./proposalsPage.css";
 import "./p2.css";
@@ -71,10 +73,10 @@ function nextOf(p: ProposalRec): { t: string; s: string; go: boolean } {
     const d = draftState(p);
     return { t: d.ready ? "Ready to send" : d.blanks ? `${d.blanks} ${d.blanks === 1 ? "thing" : "things"} to fill` : d.left, s: `Edited ${dayOf(p.updatedAt)}`, go: true };
   }
-  if (p.status === "client_signed") return { t: "Countersign", s: `Signed ${dayOf(p.send?.signedAt)}`, go: true };
+  if (p.status === "client_signed") return { t: "Countersign", s: `Signed ${paperDay(p.send?.signedAt)}`, go: true };
   if (p.status === "viewed") return { t: "Follow up", s: `Sent ${dayOf(p.send?.sentAt)}`, go: true };
   if (p.status === "sent") return { t: "Waiting for them", s: `Sent ${dayOf(p.send?.sentAt)}`, go: false };
-  if (p.status === "signed") return { t: "Signed", s: dayOf(p.send?.memberSignedAt ?? p.send?.signedAt), go: false };
+  if (p.status === "signed") return { t: "Signed", s: paperDay(p.send?.memberSignedAt ?? p.send?.signedAt), go: false };
   return { t: p.status === "declined" ? "They said no" : "Closed", s: dayOf(p.updatedAt), go: false };
 }
 
@@ -103,11 +105,11 @@ export function Home2({
   const c = useAppMaybe();
   const [home, setHome] = useState<HomeView | null>(null);
   const [homeErr, setHomeErr] = useState<string | null>(null);
-  const [q, setQ] = useState("");
+  const [q, setQ] = usePlace<string>("pitch.words", "");
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [filter, setFilter] = useState<Filter>("all");
-  const [all, setAll] = useState(false);
+  const [filter, setFilter] = usePlace<Filter>("pitch.filter", "all");
+  const [all, setAll] = usePlace<boolean>("pitch.all", false);
   const [paste, setPaste] = useState(false);
   const [learn, setLearn] = useState(false);
   const live = useRef(true);

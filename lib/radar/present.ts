@@ -13,6 +13,7 @@
  * locked company's card never has a record id, a link to it or a logo.
  */
 import { isNewRole } from "../roleDates";
+import { roleLabel, untitledRole, type RoleWork } from "../roleWork";
 import { STRENGTH_WORD, type RadarBand, type RadarCard, type RadarDay, type RadarKind, type RadarSigView } from "./types";
 import type { RawSignal } from "./signals";
 import { monthWords } from "./predict";
@@ -70,8 +71,8 @@ const nameWords = (name: string) =>
 const GENERIC = new Set(["group", "company", "holdings", "global", "partners", "solutions", "services", "systems", "technologies", "technology", "labs", "health", "capital", "ventures", "consulting", "marketing", "sales", "growth", "revenue", "finance", "operations", "people", "product", "brands", "digital", "media", "software", "data", "fractional", "head", "lead", "chief", "officer", "director", "president"]);
 
 /** A role title safe for a company the member can't see: no word of the company's name left in it. */
-export function safeTitle(title: string | null, companyName: string, fn: string | null): string {
-  const fallback = fn ? `Fractional ${fn} role` : "Fractional role";
+export function safeTitle(title: string | null, companyName: string, fn: string | null, work?: RoleWork | null): string {
+  const fallback = untitledRole(fn, work);
   if (!title) return fallback;
   const t = title.toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "");
   return nameWords(companyName).some((w) => new RegExp(`(^|[^a-z0-9])${w}($|[^a-z0-9])`).test(t)) ? fallback : title;
@@ -148,7 +149,7 @@ export function cardOf(sig: MemberSignal, ctx: CardContext): RadarCard {
   const seen = ctx.visible(sig.companyId);
   const who = seen ? sig.co.name : sig.kind === "role" ? "a company that's hiring now" : someCompany(sig.co.industry);
   const fn = sig.fn ?? "";
-  const title = seen ? sig.title || `Fractional ${fn} role` : safeTitle(sig.title, sig.co.name, sig.fn);
+  const title = seen ? sig.title || untitledRole(sig.fn, sig.work) : safeTitle(sig.title, sig.co.name, sig.fn, sig.work);
   let headline: string;
   switch (sig.kind) {
     case "adjacent":
@@ -240,7 +241,7 @@ export function aboutOf(co: RawSignal["co"]): NonNullable<RadarCard["about"]> {
  * as the card may show it (safeTitle for a company locked for the member).
  */
 /** "New open role" only while the posting is under NEW_ROLE_DAYS old (its posting day, else the day Merlin first saw it); after that "Open role". */
-export const roleNoun = (sig: Pick<MemberSignal, "happened">, nowMs = Date.now()) => (isNewRole(sig.happened, null, nowMs) ? "New open role" : "Open role");
+export const roleNoun = (sig: Pick<MemberSignal, "happened" | "title" | "work">, nowMs = Date.now()) => roleLabel(sig.title, sig.work, isNewRole(sig.happened, null, nowMs));
 
 /** A first-wave finding's title as a card may show it: none for a locked company when it could name the company. */
 function waveTitle(sig: MemberSignal, seen: boolean): string | null {
@@ -312,7 +313,7 @@ export function viewLine(sig: MemberSignal): string {
       return `${h.charAt(0).toUpperCase()}${h.slice(1)} · ${sig.why}`;
     }
     case "role":
-      return `${roleNoun(sig)}: ${safeTitle(sig.title, sig.co.name, sig.fn)} · In your function`;
+      return `${roleNoun(sig)}: ${safeTitle(sig.title, sig.co.name, sig.fn, sig.work)} · In your function`;
     case "seat":
       return `A fractional ${fn} seat just ended · A seat like yours`;
     case "funding":

@@ -343,6 +343,15 @@ const alert = s.connector?.alerts.m3?.[0];
 check("saved searches take standard values on load (the old Software reads as Software (all))", alert?.industry?.join() === "SaaS,Enterprise Software,SMB Software,Developer Tools" && alert?.revenue?.join() === "Under $1M", alert);
 const again = FR.purgeFirms(await T.loadSeed(), structuredClone(s), new Date().toISOString());
 check("purging again removes nothing and pays nothing", again.companies === 0 && again.refunds === 0 && again.facts === 0, again);
+{
+  // An unlock dated after the clock (a second server's clock runs ahead): its refund is dated no earlier, so the next start pays nothing.
+  const st = structuredClone(s);
+  const seed = await T.loadSeed();
+  const ahead = new Date(Date.now() + 86_400_000).toISOString();
+  st.ledger = [{ memberId: "m3", delta: -3, reason: "unlock", ref: "e_dropped1.rate", at: ahead }];
+  const runs = [0, 1, 2].map(() => FR.purgeFirms(seed, st, new Date().toISOString()).refunds);
+  check("an unlock dated ahead of the clock is refunded once, and never again at a later start", JSON.stringify(runs) === "[1,0,0]" && st.ledger[1].at >= ahead, { runs, ledger: st.ledger });
+}
 
 const view = await T.buildView("tok-una");
 const byName = (n: string) => view.companies.find((c) => c.name === n);

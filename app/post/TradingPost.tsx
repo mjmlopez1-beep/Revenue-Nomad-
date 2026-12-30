@@ -45,6 +45,7 @@ import { crystalView, lookView, onCrystalView, onLookView } from "./ui3/crystalV
 import type { Me } from "@/lib/tableTypes";
 import { CompanyLogo, IconChevron, IconFilter, IconPlus, IconSearch, IconX, SERVER_PROBLEM, copyMyLink, calmRefusal, leavePageToasts, useToast, type Act, type View } from "../ui/shared";
 import { Problem } from "../ui/Problem";
+import { cameFrom, goBack, openFresh, seenHere, ownPop, ownPopDone, placeOwner, putUnder, usePlaceShell } from "../ui/place";
 import { PageHead } from "../ui/system";
 import { looksLikeFullName, useAddHold, useExactFind } from "../ui/find";
 import { GlobalSearch } from "./search/GlobalSearch";
@@ -83,7 +84,7 @@ import { useChatLive } from "./messages/live";
 import { Loading } from "./states";
 import { addressWait } from "./boneOf";
 import { RadarPage, radarRows, useRadarDay, useRadarListed } from "./Radar";
-import { SIG_DAY_RE, YOUR_FEATURE, type RadarRange } from "@/lib/radar/types";
+import { SIG_DAY_RE, YOUR_FEATURE, sigDayOf, type RadarRange } from "@/lib/radar/types";
 import { emailMeLink } from "./Settings";
 import { FilterPanel } from "./Filters";
 import { DataTable, tableSortCols } from "./Tables";
@@ -441,10 +442,23 @@ const pageOf = (search: string) => {
   const q = new URLSearchParams(search);
   return q.get("p") ?? (q.get("c") ? "record" : "");
 };
+/** The page a record was opened from, by the entry under it: after Back or a reload its Back still says where it goes. */
+const recordFrom = (): { returnTo?: Page; over?: "radar" | "today" } => {
+  const s = cameFrom();
+  if (!s || s === "record" || s.startsWith("table")) return {};
+  return { returnTo: s as Page, ...(s === "radar" || s === "today" ? { over: s } : {}) };
+};
+/** Which list an address shows when it is the table: Companies, People, Seats, the open roles or a search. Each is a place of its own. */
+const listOf = (me: Me, search: string) => {
+  const x = readPlace(me, search.replace(/^\?/, "") || "p=table");
+  return `${x.t}${x.v === "hiring" ? ":hiring" : ""}${x.q.trim() ? ":search" : ""}`;
+};
 
 
 export default function TradingPost({ view, act, refresh, signOut, start, partial = null, onDrawn, fullFailed = null }: TradingPostProps) {
   const me = view.me!;
+  const whose = me.asMember ? `${me.id}:member` : me.id;
+  placeOwner(whose);
   /** The whole table is still on its way: what needs it waits ("Loading all companies"), the first screen draws from what is here. */
   const waiting = !!partial;
   /** The first page's counts on the whole table (GET ?first=1), whichever list they were for. */
@@ -516,6 +530,12 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
    * opened over that day's companies as if from the page, so its Open is Crystal Ball's (free on Trial and
    * Pro, today's one on Free) and closing it shows the day. A company not on file opens the day alone.
    */
+  /** Free's Slack post brought them to this company (app/api/radar/one): credits and Pro side by side there, and its age when it is old. */
+  const [fromOne] = useState(() => {
+    const q = new URLSearchParams(typeof window === "undefined" ? "" : window.location.search);
+    const how = q.get("one");
+    return place0.c && (how === "new" || how === "old") ? { id: place0.c, since: how === "old" ? sigDayOf(q.get("sig")) : null } : null;
+  });
   const [deepRadar] = useState(() => place0.p === "radar" && !!place0.c && start !== "seats" && view.companies.some((c) => c.id === place0.c));
   const [page, setPageRaw] = useState<Page>(() =>
     pageFor(start === "seats" ? "seats" : deepRadar ? "table" : place0.p === "metrics" && !me.admin ? "table" : place0.p ?? (place0.home ? "today" : "table"), !!me.ui2),
@@ -557,7 +577,16 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     setRecording(!!me.steps?.rec);
   }, [me.steps?.rec]);
   useEffect(() => leaveRecording, []);
-  const toBase = useStable(() => setPage(baseRef.current));
+  /** The page or record on screen is being closed by its own button with nothing of this visit under it: its entry comes off. */
+  const closing = useRef(false);
+  const closingOff = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const closeNow = () => {
+    closing.current = true;
+    // Nothing moved after all: the next page is not taken for a close.
+    clearTimeout(closingOff.current);
+    closingOff.current = setTimeout(() => (closing.current = false), 300);
+  };
+  const toBase = useStable(() => goBack(() => (closeNow(), setPage(baseRef.current))));
   /** This visit opened on Today: the one-time lines (a bonus paid, who joined) are said there, not over the table too. */
   const [openedToday] = useState(page === "today");
   /** Draw again after Back or Forward changed only a page's own screen in the address (Proposals at Contracts). */
@@ -581,7 +610,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     deepRadar
       ? { id: place0.c!, rowKey: place0.c!, focus: null, returnTo: "radar" }
       : place0.c && !place0.p && start !== "seats" && view.companies.some((c) => c.id === place0.c)
-        ? { id: place0.c, rowKey: place0.c, focus: null }
+        ? { id: place0.c, rowKey: place0.c, focus: null, ...recordFrom() }
         : null,
   );
   useEffect(() => stepPlace(drawer ? "company" : page === "metrics" ? "admin" : page), [page, !!drawer]);
@@ -1335,15 +1364,22 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     // From Home or Crystal Ball (or a record opened over one of them): the record opens over that page, in Crystal Ball's context.
     const over = page === "radar" || page === "today" ? page : page === "table" ? drawer?.over : undefined;
     const list = takeNavList(id);
+    // A company opened from another company's page: Back is that company.
+    if (page === "table" && drawer && drawer.id !== id && entryDepth() === 1) toCompany.current = true;
     setDrawer({ id, rowKey: row?.key ?? id, focus: focus ?? null, returnTo: page !== "table" ? page : drawer?.returnTo, ...(over ? { over } : {}), ...(fromSearch || (page === "table" && drawer?.searched) ? { searched: true } : {}), ...(list ? { list } : {}) });
     setPage("table");
   });
   /** Close the record, back to the page it was opened from, if any. */
-  const closeDrawer = useStable(() => {
+  const toCompany = useRef(false);
+  const closeDrawer = useStable(() => goBack(() => (closeNow(), leaveRecord())));
+  /** The page or list the record's trail names. */
+  const leaveRecord = () => {
     const back = drawer?.returnTo;
     setDrawer(null);
     if (back) setPage(back);
-  });
+  };
+  /** The trail's own words: "Warm Paths" is Warm Paths, also when the company was opened from another company. */
+  const toTrail = useStable(() => (cameFrom() === "record" ? leaveRecord() : closeDrawer()));
   const openPage = useStable((p: AppPage) => {
     // An open proposal with an edit not saved yet, or typed text on the start sheet: ask first.
     if (!okToLeave()) return;
@@ -1376,7 +1412,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
       setPop(null);
       setDrawer(null);
       setWayCo(id);
-      setPage("getin");
+      // Already on Warm Paths: the company opens there, as a view of its own (warm2/Warm2.tsx).
+      setPage(me.warm2 && pageNowRef.current === "warm" ? "warm" : "getin");
       window.scrollTo?.(0, 0);
     };
     window.addEventListener(WAY_EVENT, on);
@@ -1402,7 +1439,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   /** A company still locked to the member (or named once by a search) that fits their ideal client: Free's locked pair shows there (LockedPair.tsx). */
   const fitsLocked = useStable((id: string) => {
     const c = ownerOf.get(id)?.c ?? foundById.get(id)?.c;
-    return !!c && !c.empty && (!!c.hidden || (!!c.found && !c.unlocked)) && fitsIcp(me.icp, c);
+    return !!c && !c.empty && (!!c.hidden || (!!c.found && !c.unlocked)) && (fromOne?.id === id || fitsIcp(me.icp, c));
   });
   /** The member holds this seat: only the seat holder adds facts about a seat. */
   const holdsSeat = useStable((id: string) => !!ownerOf.get(id)?.engs.some((e) => e.id === id && e.yours));
@@ -1674,11 +1711,29 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   pageNowRef.current = page;
   const goingBack = useRef<ReturnType<typeof setTimeout> | null>(null);
   const replaceSoon = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** The address the page still had to write when the member moved on: its own entry gets it first. */
+  const soonUrl = useRef("");
+  const writeSoon = () => {
+    if (!replaceSoon.current) return;
+    clearTimeout(replaceSoon.current);
+    replaceSoon.current = null;
+    if (here() !== soonUrl.current) window.history.replaceState({ ...window.history.state, tpd: entryDepth() }, "", soonUrl.current);
+  };
   const writeHistory = useStable(() => {
     if (goingBack.current) return; // our own Back is on its way; the popstate runs this again
     const want = depthRef.current;
     const cur = entryDepth();
+    const close = closing.current;
+    const next = toCompany.current;
+    clearTimeout(closingOff.current);
+    closing.current = toCompany.current = false;
     try {
+      // From a page or a record to Home or a list (the sidebar, a link): an entry of its own, so Back returns to the page.
+      if (want === 0 && cur === 1 && !close) {
+        writeSoon();
+        window.history.pushState({ tpd: 0 }, "", urlRef.current);
+        return;
+      }
       if (want !== cur && replaceSoon.current) {
         clearTimeout(replaceSoon.current);
         replaceSoon.current = null;
@@ -1692,27 +1747,24 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
         // If the browser never answers with a popstate, stop waiting and mark this entry as where we are.
         goingBack.current = setTimeout(() => {
           goingBack.current = null;
+          ownPopDone();
           try {
             window.history.replaceState({ ...window.history.state, tpd: depthRef.current }, "", urlRef.current);
           } catch {}
         }, 800);
+        ownPop();
         window.history.go(want - cur);
-      } else if (want === 0 && atHome() !== (pageNowRef.current === "today")) {
-        // Today to the table (Browse all companies) or back (Home): an entry of its own, so Back returns to Today.
-        if (replaceSoon.current) {
-          clearTimeout(replaceSoon.current);
-          replaceSoon.current = null;
-        }
+      } else if (want === 0 && (atHome() !== (pageNowRef.current === "today") || (ui3 && pageNowRef.current === "table" && listOf(me, window.location.search) !== listOf(me, urlRef.current.split("?")[1] ?? "")))) {
+        // Today to the table (Browse all companies) or back (Home), and one list to another (Companies, People, Seats, a search): an entry of its own, so Back returns.
+        writeSoon();
         window.history.pushState({ tpd: 0 }, "", urlRef.current);
-      } else if (want === 1 && pageOf(window.location.search) !== pageOf(urlRef.current.split("?")[1] ?? "")) {
-        // From one page or record to another (the sidebar): an entry of its own, so Back returns to the one before.
-        if (replaceSoon.current) {
-          clearTimeout(replaceSoon.current);
-          replaceSoon.current = null;
-        }
+      } else if (want === 1 && (pageOf(window.location.search) !== pageOf(urlRef.current.split("?")[1] ?? "") || (next && here() !== urlRef.current))) {
+        // From one page or record to another (the sidebar, a company named on another's page): an entry of its own, so Back returns to the one before.
+        writeSoon();
         window.history.pushState({ tpd: 1 }, "", urlRef.current);
       } else if (here() !== urlRef.current && !replaceSoon.current) {
         // Typing in search changes the place on every key: write it once the typing pauses.
+        soonUrl.current = urlRef.current;
         replaceSoon.current = setTimeout(() => {
           replaceSoon.current = null;
           if (goingBack.current || here() === urlRef.current) return;
@@ -1729,6 +1781,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     if (linked) {
       try {
         window.history.replaceState({ ...window.history.state, tpd: 0 }, "", placeUrl(me, { t: recordType, v: tabPicked, s: sortPicked, f: filters, q: query, c: null, p: "table", all: allFns }));
+        putUnder();
       } catch {}
     }
     // A link to a company opens its record (the landing page showed for anyone signed out). Find its row for "3 of 72".
@@ -1751,12 +1804,34 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
         writeHistory();
         return;
       }
+      // The entry's list, filters and search words, as its address says them.
+      listBack();
       afterPop();
     };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  /** Back or Forward: the list, its sort, filters and search are the entry's own. */
+  const listBack = useStable(() => {
+    if (!ui3) return;
+    if (replaceSoon.current) {
+      clearTimeout(replaceSoon.current);
+      replaceSoon.current = null;
+    }
+    const x = readPlace(me);
+    // Home's address says nothing of the list: it keeps what it had.
+    if (x.home) return;
+    setRecordType(x.t);
+    setTabPicked(x.v);
+    setSort(x.s);
+    setFilters((f) => (encodeFilters(f) === encodeFilters(x.f) ? f : x.f));
+    setAllFns(x.all);
+    if (x.p === "getin" || x.p === "warm") setWayCo(new URLSearchParams(window.location.search).get("w"));
+    // A company opened from the results keeps their words in its address: the results are under it.
+    if (x.q !== query) setQuery(x.q);
+    if (x.q.trim() && !x.p) setResults(true);
+  });
   /** Back or Forward by the member: close what is above the entry, or open what it names. */
   const afterPop = useStable(() => {
     const d = entryDepth();
@@ -1780,7 +1855,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     }
     if (close > 0 && navOpen) {
       // Back from a record opened from a page goes back to that page.
-      const back = page === "table" ? drawer?.returnTo : undefined;
+      // An entry the member saw says itself what it is.
+      const back = page === "table" && !(d === 0 && seenHere()) ? drawer?.returnTo : undefined;
       setDrawer(null);
       setPage(back ?? (atHome() ? "today" : "table"));
     } else if (d === 0 && depth === 0) {
@@ -1800,7 +1876,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
         if (p === "peers") setPeersAll(!!x.pt);
         setPage(p);
       } else if (!p && x.c && byId.has(x.c) && (page !== "table" || drawer?.id !== x.c)) {
-        setDrawer({ id: x.c, rowKey: sorted.find((r) => r.i.c.id === x.c)?.key ?? x.c, focus: null });
+        setDrawer({ id: x.c, rowKey: sorted.find((r) => r.i.c.id === x.c)?.key ?? x.c, focus: null, ...recordFrom() });
         setPage("table");
       }
     } else if (d > depth) {
@@ -1811,7 +1887,10 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
         if (x.p === "radar") setSigDay(x.sig, x.range ?? null);
         if (x.p === "peers") setPeersAll(!!x.pt);
         setPage(x.p);
-      } else if (x.c && byId.has(x.c)) openCompany(x.c);
+      } else if (x.c && byId.has(x.c)) {
+        setDrawer({ id: x.c, rowKey: sorted.find((r) => r.i.c.id === x.c)?.key ?? x.c, focus: null, ...recordFrom() });
+        setPage("table");
+      }
     }
   });
 
@@ -2044,6 +2123,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
       emptyAt,
       isHidden,
       fitsLocked,
+      fromOne,
       nothingAt,
       noPostingAt,
       holdsSeat,
@@ -2090,6 +2170,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   };
   const goHome = () => {
     if (!okToLeave()) return;
+    openFresh();
+    tableY.current = 0;
     setPage("today");
     setDrawer(null);
     setQuery("");
@@ -3358,12 +3440,12 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     contracts: onContracts,
     hrefs: {
       today: pageHref("today"),
-      companies: tableHref("companies", listTab),
-      engagements: tableHref("engagements", listTab),
-      people: tableHref("people", listTab),
+      companies: tableHref("companies", "all", defaultsFor(me).f, null),
+      engagements: tableHref("engagements", "all", defaultsFor(me).f, null),
+      people: tableHref("people", "all", defaultsFor(me).f, null),
       hiring: tableHref("engagements", "hiring", hiringFilters, null, false),
       // Find was retired (owner, 2026-12-15): an old link to it is Companies' address.
-      find: tableHref("companies", listTab),
+      find: tableHref("companies", "all", defaultsFor(me).f, null),
       contracts: pageOnlyHref("contracts"),
       // A page's own address, the same from every page (the table's list, view and filters stay out of it): People, Seats and Hiring now link to Crystal Ball as Home does.
       page: (x) => (x === "proposals" ? proposalsHref(false) : pageOnlyHref(x as Page)),
@@ -3394,9 +3476,22 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   const navOn2Raw = nav2.find((it) => it.current) ?? null;
   // The new design calls each page by its sidebar name everywhere (the breadcrumb and the title while a page loads): Companies (owner, 2026-12-15; was Target Companies).
   const navOn2 = navOn2Raw && ui3 && UI3_LABEL[navOn2Raw.key] ? { ...navOn2Raw, label: UI3_LABEL[navOn2Raw.key] } : navOn2Raw;
+  /**
+   * Companies, People and Seats each open on the member's own start: the filters and sort picked on one of them never
+   * narrow the next unseen (a tester's report, Dec 29, 2026). A saved list, an answer or an address brings its own.
+   */
+  const freshList = (k: RecordType) => {
+    setRecordType(k);
+    setFilters(defaultsFor(me).f);
+    setSort(null);
+    setTabPicked("all");
+    if (k === "companies") setTargetsMode("list");
+  };
   const navTo2 = useStable((it: NavItem2) => {
     const k = it.key;
     if (k !== "today" && !okToLeave()) return;
+    openFresh();
+    tableY.current = 0;
     setEditor(null);
     setPop(null);
     setMoreOpen(false);
@@ -3409,16 +3504,14 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     if (k === "find") {
       setDrawer(null);
       setSearchTab(null);
-      setRecordType("companies");
-      setTabPicked(listTab);
+      freshList("companies");
       return setPage("table");
     }
     setDrawer(null);
     if (k === "companies" || k === "engagements" || k === "people") {
       setQuery("");
       setSearchTab(null);
-      setRecordType(k);
-      setTabPicked(listTab);
+      freshList(k);
       setPage("table");
       return;
     }
@@ -3612,6 +3705,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
       finding={finding}
       holdAdd={holdAdd}
       lookup={lookupState}
+      // The X on the results page: back to where the member searched from.
+      onClear={onResults && !drawer ? () => goBack(() => (setQuery(""), setGq(""))) : undefined}
       onLookup={() => (found?.error ? findAgain() : setFindNow(Date.now()))}
       pages={searchPages}
       onPage={openSearchPage}
@@ -3648,7 +3743,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     openProfile: () => setIcpOpen(true),
     table: {
       recordType,
-      setRecordType,
+      // From one list to another inside a page (People's "Companies", Settings' lists): the same rule as the sidebar.
+      setRecordType: (k) => (k === recordType ? undefined : freshList(k)),
       tab,
       setTab,
       sort,
@@ -3726,6 +3822,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
    * (drawer, ?c=), so J and K, Esc, the address and Back work as they did.
    */
   const recordPage = ui2 && (!phone || ui3) && !!drawer && !!drawerInfo && page === "table" && !!pageDef("company2")?.component;
+  // Back, Forward and a reload find each page as it was left (ui/place.ts).
+  usePlaceShell(whose, drawer && page === "table" ? "record" : onScreen === "table" ? `table:${recordType}${results && searching ? ":search" : tab === "hiring" ? ":hiring" : ""}` : onScreen);
   ctx.record = recordPage
     ? {
         info: drawerInfo!,
@@ -3737,9 +3835,9 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
         crystal: (drawer!.returnTo === "radar" && radarList.some((r) => r.i.c.id === drawerInfo!.c.id)) || (drawer!.returnTo === "today" && todayIds.has(drawerInfo!.c.id)),
         crumbs:
           drawer!.returnTo && !drawer!.over && drawer!.returnTo !== "table"
-            ? [{ label: "Home", href: pageHref("today"), go: goHome }, { label: pageTitle(drawer!.returnTo, ui2, ui3), href: pageHref(drawer!.returnTo as AppPageKey), go: closeDrawer }]
+            ? [{ label: "Home", href: pageHref("today"), go: goHome }, { label: pageTitle(drawer!.returnTo, ui2, ui3), href: pageHref(drawer!.returnTo as AppPageKey), go: toTrail }]
             : // One crumb per name: the new design's list is Companies in both places, so it is said once.
-              [...headCrumbs.filter((x) => x.label !== headTitle), { label: headTitle, href: urlRef.current.replace(/([?&])c=[^&]*&?/, "$1").replace(/[?&]$/, "") || "/", go: closeDrawer }],
+              [...headCrumbs.filter((x) => x.label !== headTitle), { label: headTitle, href: urlRef.current.replace(/([?&])c=[^&]*&?/, "$1").replace(/[?&]$/, "") || "/", go: toTrail }],
       }
     : null;
   const RecordPage = recordPage ? pageDef("company2")!.component! : null;
@@ -3836,7 +3934,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   const pageWaits = !soonKey && !resultsShown && !ui3Page && !RecordPage && onScreen !== "today" && onScreen !== "table" && waiting && !drawsNow;
   const ui3Nav = ui3 ? ui3Current(onScreen, recordType, tab, !!RecordPage, navOn2?.key ?? null, RecordPage && drawer && !drawer.searched ? (drawer.over ?? drawer.returnTo ?? null) : null) : null;
   // The breadcrumb follows the highlighted menu item (navGroups.ts menuCrumbs): its group, then the item, then a view inside it.
-  const ui3Menu2 = { current: ui3Nav, label: (k: string) => UI3_LABEL[k] ?? nav2.find((n) => n.key === k)?.label ?? null, cases: !!me.cases };
+  const ui3Menu2 = { current: onResults && !drawer ? null : ui3Nav, label: (k: string) => UI3_LABEL[k] ?? nav2.find((n) => n.key === k)?.label ?? null, cases: !!me.cases };
   ui3Live.current = { search: searchField, actions: headerActions, menu: ui3Menu2 };
   const ui3Menu = ui3 ? (navSide ? menuRef : moreRef) : null;
 
@@ -3971,7 +4069,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
             onRetry={findAgain}
             onOpen={openFromSearch}
             onAdd={addFromSearch}
-            onClear={() => (setQuery(""), setGq(""))}
+            // Clear search is back to where the member searched from.
+            onClear={() => goBack(() => (setQuery(""), setGq("")))}
           />
         ) : ui3Page ? (
           <Ui3Frame part="page" page={ui3Page} />

@@ -457,7 +457,7 @@ export interface Me {
     explored?: boolean;
     /** Day 1's step 7: a note out to a company in their pipeline (a deal at Sent: Send from Gmail, or I sent it). */
     sent?: boolean;
-    /** Step 4 (Connect Slack): their daily picks post to Slack, or come by email in its place. */
+    /** Step 4 (Connect Slack): companies that fit them post to Slack, or come by email in its place. */
     slack?: "slack" | "email";
     /** They added a fact since they finished the shorter set-up (Me.setup3). */
     shared?: boolean;
@@ -744,6 +744,8 @@ export interface Me {
   soon?: { keys: import("./soon").SoonKey[]; kept: { proposals: number; contracts: number; evidence: number }; beta?: import("./soon").SoonKey[] };
   /** Close is hidden for this member (RN_CLOSE_HIDDEN, lib/soon.ts; never for an admin): Pro is the one paid plan. Left out otherwise. */
   closeHidden?: true;
+  /** Free gets one company a day in Slack, its name hidden (RN_FREE_SLACK). Left out while it is off. */
+  freeSlack?: true;
   /**
    * Their writing voice (lib/voice.ts): style conclusions their own Claude saved from their sent
    * mail, or that they typed in Your profile. The notes Merlin drafts are written in it. Only ever
@@ -1295,7 +1297,7 @@ export interface View {
    * names only those. Workflows (RN_WORKFLOWS, Beta), Google (RN_GOOGLE with a Google client) and
    * Granola (RN_GRANOLA=1). Older servers leave `granola` out.
    */
-  live?: { workflows: boolean; google: boolean; /** Signing up agrees to this version of the Privacy Policy, and the form says so (lib/policy/words.ts JOIN_AGREE). */ agree?: string; granola?: boolean; /** Approve and send (lib/send, RN_SEND). */ send?: boolean; /** "Coming soon" features (lib/soon.ts, RN_SOON): the landing page names them with the tag and does not sell them. */ soon?: import("./soon").SoonKey[]; /** Close hidden (RN_CLOSE_HIDDEN): Free and Pro only. */ closeHidden?: true; /** With it, the live rate benchmark (aggregates only), when a function reaches the floor. */ bench?: PublicBench };
+  live?: { workflows: boolean; google: boolean; /** Signing up agrees to this version of the Privacy Policy, and the form says so (lib/policy/words.ts JOIN_AGREE). */ agree?: string; granola?: boolean; /** Approve and send (lib/send, RN_SEND). */ send?: boolean; /** "Coming soon" features (lib/soon.ts, RN_SOON): the landing page names them with the tag and does not sell them. */ soon?: import("./soon").SoonKey[]; /** Close hidden (RN_CLOSE_HIDDEN): Free and Pro only. */ closeHidden?: true; /** Free gets one company a day in Slack, its name hidden (RN_FREE_SLACK). */ freeSlack?: true; /** With it, the live rate benchmark (aggregates only), when a function reaches the floor. */ bench?: PublicBench };
   /** The view is drawn in the new look (Me.ui2, lib/ui2.ts). Left out with the flag off. */
   ui2?: boolean;
   me: Me | null;
@@ -1607,7 +1609,7 @@ export type Action =
   /** A locked company's record was opened, or its card expanded: counted for Pilot metrics (once a member, company and day). */
   | { type: "lockedView"; companyId: string }
   /** A company record was opened (any company): the usage funnel's first open, written once a member (State.firstOpen). */
-  | { type: "companyOpened"; companyId: string }
+  | { type: "companyOpened"; companyId: string; /** Others looked at since (Pro): one save for them all. */ more?: string[] }
   /**
    * Unlock several facts in one go (e.g. a whole engagement). Costs what each costs (lib/priceWords.ts priceOf). A hidden
    * company is one purchase with the role, posting and rate of each open role there: asking for

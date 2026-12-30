@@ -296,7 +296,7 @@ export function RadarPage({
           <summary>How it ranks</summary>
           <Prop name="compass" height={56} className="rd-how-art" />
           <p>
-            Each company has something new on Merlin: a new open {fn} role, a {fn} seat that just ended or a {fn} leader who left, a fractional hire in another function, or a first
+            Each company has something new on Merlin: a new open {fn} role, a {fn} seat that just ended or a {fn} leader no longer on the team page, a fractional hire in another function, or a first
             sales team. Most likely comes first, each with why now
             {view.beforeFromMember && before.length ? `, and the functions you said come before yours (${before.join(", ")}) count for more` : ""}.{" "}
             {me.crystal === "all" ? "Open any of them right here, free." : me.crystal ? "Your first move today opens right here, free, with all but rates, emails and phones." : "Unlock any of them right here."}
@@ -423,9 +423,9 @@ export function RadarPage({
           </h2>
           <p className="rd-note">
             {view.anyCompany
-              ? `Set your profile to get ${yourFeature} by email each morning. Until then it is here.`
+              ? `Set your profile to get ${yourFeature} by email too.`
               : !view.email && !view.slack
-                ? `Connect Slack under Integrations to get ${yourFeature} every morning. Until then it is here.`
+                ? `Connect Slack under Integrations to get ${yourFeature} there too.`
                 : !view.on
                   ? `${YOUR_FEATURE} is off by email and in Slack. This page still lists what moved.`
                   : `${view.email ? radarDelivery(me, view.slack) : me.radarSlack !== false ? `${YOUR_FEATURE} comes in Slack, on mornings when something moved.` : `${YOUR_FEATURE} is off in Slack.`} This page lists what moved either way.`}
@@ -438,7 +438,7 @@ export function RadarPage({
           <ProRow
             from="radar"
             title="In Slack as it happens"
-            free="Pro posts each signal to Slack the moment it shows. On Free they come each morning."
+            free={me.freeSlack ? "Pro posts every company to Slack, with names. Free gets one a day, name hidden." : "Pro posts each signal to Slack the moment it shows. On Free they come by email."}
             desc={`Each signal posts to Slack the moment it shows${untilTrialEnds(me.plan) ? `, ${untilTrialEnds(me.plan)}` : ""}.${view.slack ? "" : " Connect Slack under Integrations to get them."}`}
           />
         </section>

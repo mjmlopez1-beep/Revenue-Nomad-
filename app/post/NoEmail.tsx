@@ -28,8 +28,8 @@ import "./noemail.css";
 
 /** The note sheet's Clay button: what it does, Clay's mark after it. */
 export const CLAY_FIND_EMAIL = "Find email with Clay";
-/** "No email yet for Dana." */
-export const noEmailWords = (first: string | null | undefined) => `No email yet for ${first?.trim() || "them"}.`;
+/** "No email yet for Dana." With nobody named: "No email yet." */
+export const noEmailWords = (first: string | null | undefined) => (first?.trim() ? `No email yet for ${first.trim()}.` : "No email yet.");
 /**
  * "Dana's email: 3 credits to see it." (CONTACT_SAY). The one line for an email on Merlin that is locked for the member, wherever it is
  * said (the company's ways in, the note's To, this line): never "on file" on one screen and "no email" on the next

@@ -561,7 +561,7 @@ async function main() {
   const unl = fm.frRows(d.records, "unlocked", fm.frDefaults(false), d.fn, hasIcp);
   check("Different from yours leaves out the viewer's function", diff.length > 0 && diff.every((r) => !r.fns.includes("Marketing")) && all.some((r) => r.fns.includes("Marketing")));
   check("On Merlin and Unlocked tabs", onM.length > 0 && onM.every((r) => r.onMerlin) && unl.length > 0 && unl.every((r) => r.unlocked) && unl.every((r) => !!r.name), { on: onM.length, unl: unl.map((r) => r.name) });
-  check("the line at the top", /^\d+ fractionals? serves? companies like yours\. \d+ (is|are) on Merlin\.$/.test(fm.headline(d.records, true)), fm.headline(d.records, true));
+  check("the line at the top", /^\d+ fractionals? works? with your kind of company\. \d+ (is|are) on Merlin\.$/.test(fm.headline(d.records, true)), fm.headline(d.records, true));
 
   /* ---------- 8b. Serves your Crystal Ball companies ---------- */
   console.log("\nServes your Crystal Ball companies");

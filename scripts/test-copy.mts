@@ -15,6 +15,7 @@
  *      landing page): the member's own export is "a connections file you upload".
  *   8. one plain sentence in a headline, card line, toast or email line, never a short sentence and a twist
  *      (scripts/copyRules.mts TWO_BEAT; the lines allowed to keep two sentences are named here).
+ *   9. no promise of picks, posts or emails every day.
  *
  *   npx tsx scripts/test-copy.mts
  */
@@ -327,6 +328,16 @@ check('search dates read "since May 2026", never "from 2026-05"', SM.startWords(
   check("no label is written in capitals in the source", caps.length === 0, caps);
 }
 
+/* ---------- a leader off a team page ---------- */
+{
+  // Merlin only sees that a page stopped listing somebody (owner's outside audit, Dec 30, 2026): no line says the person left.
+  const SAID = /(?<!fractional \$\{fn\} )\b(?:leaders?|director|CRO|CMO|CFO) (?:has |just |who )*(?:left|moved on|departed)\b(?! out)/i;
+  // WHY_NOW is what a member says of a company they know.
+  const hits = files("app", "lib").filter((f) => f !== "lib/tableFields.ts").flatMap((f) =>
+    readFileSync(path.join(ROOT, f), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").split("\n").map((l, n) => [`${f}:${n + 1}`, l.replace(/(^|\s)\/\/.*$/, "")]).filter(([, l]) => SAID.test(l)).map(([at, l]) => `${at} ${l.trim().slice(0, 140)}`));
+  check("a leader off the team page is never told as a person who left", hits.length === 0, hits);
+}
+
 /* ---------- templates: a line built from parts never reads broken (owner audit, 2026-12-07) ---------- */
 // "Follow up with them at nTop" names the person or says "Follow up at nTop"; list values read "SMB software, SaaS",
 // never "SMB Software. SaaS"; a missing value never shows as "undefined" or "null", a doubled stop or a space before one.
@@ -409,6 +420,25 @@ console.log("\n8. One plain sentence, never two short ones");
   const caught = ["Your case study is done. You asked no one.", "Saved. Merlin uses it from now on.", "Got it. That seat is no longer linked to you.", "Thanks. ${name} is yours.", "Merlin drafts, you send. Nothing goes out.", "Set aside. Merlin remembers it on every read."];
   const fine = ["A new case study is ready", "Saved", "Saved, and only you see it.", "That didn't save. Try again.", "Copied. Paste it into your email.", "Not looking for a client right now? Free is a fine plan.", "It works once, for 15 minutes. Check your spam folder too.", "Delete this note? You can't undo it."];
   check("the check catches the owner's example and its kind, and passes plain help text", caught.every((w) => twoBeat(w)) && !fine.some((w) => twoBeat(w)), { missed: caught.filter((w) => !twoBeat(w)), tripped: fine.filter((w) => twoBeat(w)) });
+}
+
+/* ---------- 9. nothing is promised every day ---------- */
+{
+  // lib/radar/index.ts: Slack and the email go out only when something new happened for the member. No line says picks, posts or emails come
+  // every morning. Named here: what a member picks (how often, and only when there is something), and what already says "when".
+  const DAILY = /\bdaily (picks?|email|moves?|companies)\b|\b(each|every) morning\b|\bthree companies that fit\b/i;
+  const PICKED = [
+    /^Every morning$/, /^every morning$/, // the choice itself, beside Weekly
+    /Every morning something moves/, /^Each morning a company that fits your ideal client moves\./, /^When a company moves into your /, // says when
+    /every morning or weekly/, /each morning or weekly/, /alert, by email and the bell/, /^When \$\{b\.triggers/, /^How often: instant/, // a list's alert, as the member sets it
+  ];
+  const hits: string[] = [];
+  for (const f of new Set(files("app", "lib").filter((x) => !/\/admin/i.test(x))))
+    code(readFileSync(path.join(ROOT, f), "utf8")).forEach((l, i) => {
+      for (const w of words(l)) if (DAILY.test(w) && !PICKED.some((re) => re.test(w.trim()))) hits.push(`${f}:${i + 1}: ${w.trim().slice(0, 140)}`);
+    });
+  check("no line promises picks, posts or emails every day: they come when something new happens", hits.length === 0, hits);
+  check("the check catches the old lines", ["Get your daily picks in Slack", "Companies that fit you, every morning", "Three companies that fit you, every morning.", "Your picks arrive here each morning."].every((w) => DAILY.test(w) && !PICKED.some((re) => re.test(w))));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

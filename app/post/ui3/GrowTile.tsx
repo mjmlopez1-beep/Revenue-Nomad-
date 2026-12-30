@@ -13,10 +13,10 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { loadGrowTile, openInviteKnown } from "../growStore";
 import { useApp } from "../shell/pages";
+import { openWarmMap } from "./data";
 import { Failed, Loading } from "../states";
 import { HowThis } from "../HowThis";
 import { CoLogo, Av } from "./parts";
-import { openWarmMap } from "./data";
 import { onPathsChanged } from "../network/usePaths";
 import { CompanyLogo } from "../../ui/shared";
 import { FindMore } from "./FindMore";

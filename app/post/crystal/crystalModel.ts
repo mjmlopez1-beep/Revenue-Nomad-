@@ -5,6 +5,7 @@
  * Never a number for how likely: the band (High, Medium, Low) and a word for each signal's weight
  * (BUILD_PLAN part 8: no numeric score).
  */
+import { dayAt } from "@/lib/localDay";
 import { peerAct } from "@/lib/paths/ties";
 import { WAY_IN_WORDS, wayInKind } from "@/lib/wayIn";
 import type { Icp } from "@/lib/tableTypes";
@@ -27,7 +28,7 @@ export function kindLabel(kind: RadarKind, fn: string | null, lead?: LeaderStatu
     case "tenure":
       return "Seat a year in";
     case "departure":
-      return "Leader left";
+      return "Leader no longer listed";
     case "arrival":
       return "New leader";
     case "adjacent":
@@ -446,8 +447,10 @@ export function newSince(rows: readonly Pick<RadarRow, "day">[], since: string |
 
 /** "Thursday", or "Nov 12" when it was more than 6 days ago. */
 export function sinceWords(since: string, today: string): string {
-  const d = new Date(since);
-  const days = (Date.parse(`${today}T12:00:00Z`) - d.getTime()) / 86_400_000;
-  if (days < 1 && since.slice(0, 10) === today) return "earlier today";
+  // The day of that visit for the member, not the day it was in UTC.
+  const day = dayAt(since);
+  const d = new Date(`${day}T12:00:00Z`);
+  const days = (Date.parse(`${today}T12:00:00Z`) - Date.parse(since)) / 86_400_000;
+  if (days < 1 && day === today) return "earlier today";
   return days <= 6 ? d.toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" }) : d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 }

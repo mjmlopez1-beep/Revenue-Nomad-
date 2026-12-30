@@ -6,6 +6,7 @@
  * record (pageModel.ts topOf over lib/company/record.ts), so they are the ones Home, Pipeline and Warm Paths show.
  */
 import { useEffect, useRef, useState } from "react";
+import { dayAt } from "@/lib/localDay";
 import { draftOpen } from "../../journey";
 import dynamic from "next/dynamic";
 import onDemand from "../../onDemand";
@@ -29,6 +30,7 @@ import { Av } from "../parts";
 import { PersonBtn } from "../PersonCard";
 import { NextStepSheet } from "../NextStep";
 import { UnlockCoButton } from "../UnlockCoButton";
+import { LockedPair, lockedPairOn } from "../../LockedPair";
 import { CompanyNoteSheet } from "../CompanyPeople";
 import { openDealPaper } from "../dealPaper";
 import { chainOf, sectionId, stagesOf, topOf } from "./pageModel";
@@ -94,7 +96,7 @@ export function TopCardView({ i, name, locked, crystal, record, failed, reload, 
       </section>
     );
   const rec = record ?? { status: { key: "none" as const, word: "", line: "", at: null, ask: null }, wayIn: { kind: "locked" as const, nodes: [], head: "", button: "", route: null }, nextStep: { key: "open" as const, label: "", due: null, late: 0 } };
-  const t = topOf({ name, locked, empty: !!i.c.empty, record: rec, deal, today, daysSince: (iso) => Math.max(0, sigAgeDays(iso.slice(0, 10), today) ?? 0) });
+  const t = topOf({ name, locked, empty: !!i.c.empty, record: rec, deal, today, daysSince: (iso) => Math.max(0, sigAgeDays(dayAt(iso), today) ?? 0) });
   const stages = locked ? null : stagesOf(rec.status.key);
   const chain = locked || t.act === "reopen" ? [] : chainOf(rec.wayIn, rec.status, deal?.to ?? null);
   const add = async () => {
@@ -161,7 +163,8 @@ export function TopCardView({ i, name, locked, crystal, record, failed, reload, 
           {deal?.ask && rec.status.key === "sent" ? <AskReply rec={deal} /> : null}
           <div className="cop-acts">
             {locked ? (
-              <UnlockCoButton i={i} crystal={crystal} />
+              // Here from Free's Slack post (lib/radar/one.ts): credits and Pro side by side.
+              ui.fromOne?.id === i.c.id && lockedPairOn(ui.me, true) ? <LockedPair id={i.c.id} /> : <UnlockCoButton i={i} crystal={crystal} />
             ) : find ? (
               <a className="m-btn m-btn-primary" href={find} target="_blank" rel="noopener noreferrer" data-co-go={t.act}>
                 {t.button}

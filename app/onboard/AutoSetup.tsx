@@ -57,8 +57,7 @@ import { KEPT_KEY } from "./kept";
 import { AskPaste, CheckFoot, ChooseBuild, IdealForm, idealFrom, type IdealValue } from "./AskApp";
 import { keepAnswers, pastedOver, readAnswers } from "./ideal";
 import { pastedProfile, type PasteField } from "@/lib/icpPaste";
-import { targetFits } from "@/lib/marketFunnel";
-import { coFitFacts } from "@/app/post/model";
+import { icpFitCount } from "@/app/post/model";
 import { SlackStep } from "./SlackStep";
 import { Bars, ClientStep, DoStep, FirstThree, FnGrid, OtherWays, SideCos, WhoStep, sideCos } from "./Setup3";
 import { AccountMenu } from "./setupParts";
@@ -347,11 +346,11 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
     () => ({ fn, roles, named, link, country: country ?? here, drafted, title, ...(byHand ? { stated: true, draftWhy: found ? ANSWER_WHY : "You chose", ...(found ? { answered: found } : {}) } : {}) }),
     [fn, roles, named, link, country, here, drafted, title, byHand, found],
   );
-  /** "926 companies fit your ideal client" on A1b and C3: the funnel's own first number (lib/marketFunnel.ts). */
+  /** "926 companies fit your ideal client" on A1b and C3: the count Companies and Home give under the same words (icpFitCount). */
   const idealFit = useMemo(() => {
     if (!ready || (phase !== "manual" && phase !== "check")) return null;
     const icp = pastedProfile(ideal).icp;
-    return infos.filter((i) => targetFits(icp, coFitFacts(i.c))).length;
+    return icpFitCount(infos, icp);
   }, [ready, phase, ideal, infos]);
   const pr = useMemo(() => auditProposal(infos, me, input, picks), [infos, me, input, picks]);
   const pv = useMemo(() => (ready && phase === "review" ? auditPreview(infos, me, pr, picks) : null), [ready, phase, infos, me, pr, picks]);
@@ -867,7 +866,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
     const mine = phase === "manual" ? pastedProfile(ideal).icp : null;
     // Nothing picked yet leaves nobody out: the companies hiring for what they do.
     const icp = phase === "manual" ? (icpEmpty(mine) ? null : mine) : pr.clients.length || drafted ? icpOfChips(pr.chips) : null;
-    return { icp, rows: sideCos(infos, pr.fn, icp, ownIds) };
+    return { icp, rows: sideCos(infos, pr.fn, icp, ownIds, phase === "manual") };
   }, [short, phase, infos, ideal, pr, drafted, ownIds]);
   /** What they do, on step 2: asked when nobody said, shown with Change when it was read from their title or their seats. */
   const fnTop = fn && !fnOpen ? null : pr.fn && !fnOpen ? (
@@ -1641,7 +1640,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                     {trialWords(plan?.founding ? FOUNDING_TRIAL_DAYS : TRIAL_DAYS)} starts when you confirm, no card. {TRIAL_RULE}
                   </p>
                 ) : null}
-                {gd ? null : <p className="m-small">Next: your daily picks, step {STEP_OF.slack} of {PATH_OF}. Change any of this later in Settings.</p>}
+                {gd ? null : <p className="m-small">Next: Connect Slack, step {STEP_OF.slack} of {PATH_OF}. Change any of this later in Settings.</p>}
               </div>
               <div className="as-act">
                 <button type="button" className="m-btn m-btn-primary as-go" onClick={() => void confirm()} disabled={!!busy || !pr.fn || !ready} aria-busy={!!busy}>

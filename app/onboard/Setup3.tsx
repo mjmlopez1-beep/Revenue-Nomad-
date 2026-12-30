@@ -9,7 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type
 import "./setup3.css";
 import { FUNCTIONS, RN_EMPLOYEES, RN_INDUSTRIES } from "@/lib/tableFields";
 import type { Icp } from "@/lib/tableTypes";
-import { coFitFacts, namedFn, shown, type CoInfo } from "@/app/post/model";
+import { coFitFacts, fitsIcp, namedFn, shown, type CoInfo } from "@/app/post/model";
 import { openRole } from "@/app/post/ui3/model";
 import { hiringRole } from "@/lib/countRules";
 import { targetFits } from "@/lib/marketFunnel";
@@ -40,15 +40,16 @@ const an = (w: string) => (/^[aeiou]/i.test(w) && !/^(one|use|uni)/i.test(w) ? "
 
 /* ---------- the companies beside the question ---------- */
 
-/** Companies with an opening in this function, the ones that fit first. A locked one is described, never named. */
-export function sideCos(infos: readonly CoInfo[], fn: string | null, icp: Icp | null, skip: ReadonlySet<string>, max = 3): { i: CoInfo; line: string }[] {
+/** Companies with an opening in this function, the ones that fit first. A locked one is described, never named.
+ *  `all`: every part of who they sell to is on file and matches, the rule the count beside them has (icpFitCount). */
+export function sideCos(infos: readonly CoInfo[], fn: string | null, icp: Icp | null, skip: ReadonlySet<string>, all = false, max = 3): { i: CoInfo; line: string }[] {
   const out: { i: CoInfo; line: string }[] = [];
   const rest: { i: CoInfo; line: string }[] = [];
   const me = { function: fn, icp };
   for (const i of infos) {
     if (out.length >= max) break;
     if (skip.has(i.c.id) || i.engs.some((e) => e.yours)) continue;
-    if (icp && !targetFits(icp, coFitFacts(i.c))) continue;
+    if (icp && !(all ? fitsIcp(icp, i.c) : targetFits(icp, coFitFacts(i.c)))) continue;
     if (hiringRole(i, me)) {
       const role = shown(openRole(i, fn)!.e.cells.role);
       out.push({ i, line: role ? `Hiring ${an(role)} ${role}` : `Hiring${namedFn(fn) ? ` in ${namedFn(fn)}` : " now"}` });
@@ -525,7 +526,7 @@ export function FirstThree({ headRef, act, onDone, onWho, notes }: { headRef: Re
           ))}
         </ul>
       ) : null}
-      {data && !rows.length ? <p className="s3-line">Merlin looks for new ones every morning.</p> : null}
+      {data && !rows.length ? <p className="s3-line">New ones show on Home.</p> : null}
       {undo ? (
         <p className="s3-line" role="status">
           {undo.p.name ?? "That company"} is off for a week.{" "}

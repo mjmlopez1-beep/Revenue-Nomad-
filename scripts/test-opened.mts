@@ -115,6 +115,33 @@ async function main() {
   check("looking again writes nothing", JSON.stringify((await t.loadState()).planOpens) === rev);
   check("and nothing is written in the credit history", !(await t.loadState()).ledger.some((l) => l.memberId === "mem_pro"));
 
+  await t.loadState();
+  const saves = t.stateVersion();
+  await t.perform(tok("pro"), { type: "companyOpened", companyId: pub(KESTREL), more: [pub(BIRCH), pub(COPPER), "no-such-company"] } as never);
+  const after = t.stateVersion() - saves;
+  x = await opened("pro");
+  check("several looks sent together: all there, in one save", same(x.cos, names(HARBOR, JUNIPER, KESTREL, BIRCH, COPPER)) && after === 1, [x.cos, after]);
+  {
+    // The page (app/post/opened.ts): marked on the table in hand, one request for many looks, no table downloaded.
+    const sent: { action: { companyId: string; more?: string[] } }[] = [];
+    const events: string[] = [];
+    const real = globalThis.fetch;
+    const g = globalThis as unknown as Record<string, unknown>;
+    g.window = { dispatchEvent: (e: Event) => events.push(e.type), addEventListener() {} };
+    globalThis.fetch = (async (_: unknown, o: { body: string }) => (sent.push(JSON.parse(o.body)), new Response(JSON.stringify({ message: "" }), { status: 200 }))) as unknown as typeof fetch;
+    const O = await import("../app/post/opened.ts");
+    for (const id of ["a", "b", "c", "a"]) O.noteOpened(id, true);
+    const v = { companies: [{ id: "a" }, { id: "c", opened: true }, { id: "z" }] } as never;
+    const w = O.withLooks(v) as { companies: { id: string; opened?: boolean }[] };
+    check("browsing fast on Pro: nothing sent yet, the table in hand says so at once", sent.length === 0 && w.companies.map((c) => !!c.opened).join() === "true,true,false", [sent, w]);
+    check("  and the table is never read again for it", !events.includes("merlin:table-owed") && events.length === 3, events);
+    O.saveLooks();
+    await new Promise((r) => setTimeout(r, 20));
+    check("  one request for the three", sent.length === 1 && [sent[0].action.companyId, ...sent[0].action.more!].join() === "a,b,c", sent);
+    globalThis.fetch = real;
+    delete g.window;
+  }
+
   await t.perform(tok("free"), { type: "companyOpened", companyId: pub(MILL) } as never);
   await t.perform(tok("tri"), { type: "companyOpened", companyId: pub(MILL) } as never);
   check("a locked company's page never opens it (Free, trial)", !(await opened("free")).cos.includes("Millbrook AI") && !(await opened("tri")).cos.includes("Millbrook AI"));

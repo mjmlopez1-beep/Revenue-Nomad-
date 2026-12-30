@@ -1060,10 +1060,10 @@ function NotifSec({ integ, setInteg, say, onSlack }: { integ: IntegrationsView |
   const radarEmail = me.radarEmail ?? "daily";
   const counts = (["email", "slack", "bell"] as ChanKey[]).map((k) => rows.filter((r) => r.chips.some((x) => x.key === k && x.on)).length);
   return (
-    <div className="st-body">
+    <div className="st-body st-notif">
       <div className="st-col">
         <Chips
-          label="Crystal Ball email"
+          label="Company alerts by email"
           hint={me.cadence ? CAP_WORDS.replace(/\.$/, "") : "Never on a day with nothing new"}
           options={RADAR_FREQ.map((f) => [f.key, f.label] as const)}
           on={(v) => radarEmail === v}
@@ -1150,7 +1150,7 @@ function NotifSec({ integ, setInteg, say, onSlack }: { integ: IntegrationsView |
         label="Where it goes"
         foot={
           // Each plan reads its own rule only.
-          ((k) => (k === "trial" ? `Every ${closeHidden() ? "Pro" : "Pro and Ultra"} alert is yours on the trial.` : k === "free" ? me.visitors ? "On Free, Slack gets the weekly post of new roles, and companies that looked at you, without their names." : "On Free, Slack gets the weekly post of new roles only." : k === "pro" || k === "close" ? `Every alert is yours on ${k === "close" ? "Ultra" : "Pro"}.` : undefined))(planKind(me))
+          ((k) => (k === "trial" ? `Every ${closeHidden() ? "Pro" : "Pro and Ultra"} alert is yours on the trial.` : k === "free" ? me.freeSlack ? (me.visitors ? "On Free, Slack gets one company a day, the weekly roles, and companies that looked at you, all without names." : "On Free, Slack gets one company a day, name hidden, and the weekly roles.") : me.visitors ? "On Free, Slack gets the weekly post of new roles, and companies that looked at you, without their names." : "On Free, Slack gets the weekly post of new roles only." : k === "pro" || k === "close" ? `Every alert is yours on ${k === "close" ? "Ultra" : "Pro"}.` : undefined))(planKind(me))
         }
       >
         <SideLines

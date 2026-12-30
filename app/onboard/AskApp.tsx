@@ -233,7 +233,7 @@ export interface IdealFormProps {
   here: string | null;
   /** The shorter set-up's words: "926 companies fit". */
   plain?: boolean;
-  /** "926 companies fit your ideal client", from Merlin's companies (lib/marketFunnel.ts targetFits). Null while counting. */
+  /** "926 companies fit your ideal client", from Merlin's companies (app/post/model.ts icpFitCount). Null while counting. */
   fit: number | null;
 }
 

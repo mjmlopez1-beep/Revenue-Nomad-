@@ -27,6 +27,7 @@ import { askedOf, dealOf, dealWord, pastTarget } from "./dealState";
 import { stepWords, useNextStep } from "./NextStep";
 import { usePipeline } from "../pipelineStore";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { usePlace } from "../../ui/place";
 import type { MapView } from "@/lib/grow";
 import { SIGHT_MAP_LINE, linkAsk, linkHow, nudgeWords, seeAllWords, sightAsk, sightWords, strongest, topWords, type MapCo, type MapFr, type MapNudge } from "@/lib/growCore";
 import { peerDraft } from "@/lib/moveNote";
@@ -116,9 +117,9 @@ type SortPick = "strong" | "name";
 export function GrowMap({ read, who, onDraft, onConnect, onEvery, every }: { read: GrowMapRead; who?: WhoAt; onDraft?: (companyId: string) => void; onConnect?: () => void; /** Every company that fits, warm or not (Every way in). */ onEvery?: () => void; /** How many that is, for its button. */ every?: number | null }) {
   const c = useApp();
   const { m, err } = read;
-  const [all, setAll] = useState(false);
-  const [layer, setLayer] = useState<LayerPick>("all");
-  const [sort, setSort] = useState<SortPick>("strong");
+  const [all, setAll] = usePlace<boolean>("map.all", false);
+  const [layer, setLayer] = usePlace<LayerPick>("map.layer", "all");
+  const [sort, setSort] = usePlace<SortPick>("map.sort", "strong");
   const [fr, setFr] = useState<{ f: MapFr; say?: string } | null>(null);
   const [nudge, setNudge] = useState<MapNudge | null>(null);
   // The list and the map are one: a row or a node hovered or focused lights its path (hot); a company node clicked or

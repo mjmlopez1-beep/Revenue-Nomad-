@@ -193,6 +193,12 @@ run undo-unlock env UNDO_PORT="$PORT" npx tsx scripts/test-undo-unlock.mts
 # one Crystal Ball scale, empty states that agree, honest role dates, a footer the wordmark never covers.
 run msgfix npx tsx scripts/test-msgfix.mts
 run gate npx tsx scripts/test-gate.mts
+# Back, Forward and a reload find a page as it was left (scripts/test-place.mts): app/ui/place.ts and layer.tsx on a small shell in a real browser, with Next's own rewrites, sign-in pages, another member. No server.
+run place npx tsx scripts/test-place.mts
+# Back is exactly where they left off (scripts/test-back.mts): the app itself in a browser at 1440 and 390, each list, record, pod and map set up by hand, left, and come back to by the page's own Back, the browser's Back, Forward and a reload; their own scroll wins, the menu opens a page fresh, two tabs never mix, another member finds none of it, a browser that refuses storage. Starts its own servers on PORT and the one after.
+# One suite a size: both in one took 14 minutes, and CI stops a suite at 15.
+run back env PORT="$PORT" WIDTHS=1440 npx tsx scripts/test-back.mts
+run back-phone env PORT="$PORT" WIDTHS=390 npx tsx scripts/test-back.mts
 # The copy guard (scripts/test-copy.mts): member-facing strings with no em dash, no "AI" in the app's own words, "Claude" only where a member connects their own, "Merlin" speaking (not "Revenue Nomad" or "we"), no LinkedIn on the public pages, and the Phase 2 rewrites. Reads the source, in process.
 run copy npx tsx scripts/test-copy.mts
 # Pods (lib/pods, app/post/pods, scripts/test-pods.mts): one ideal client, up to 8 people, names only when both sides said yes, never an email or a phone, California and abroad names hidden, a locked company described on Free, only real counts, smooth curves. In process on a made-up seed, with RN_PODS=1 and RN_POD_REACH=1.
@@ -212,6 +218,10 @@ run free-unlock npx tsx scripts/test-free-unlock.mts
 run opened npx tsx scripts/test-opened.mts
 # An email from the member's own contacts is theirs and free (scripts/test-own-email.mts): 0 credits from the page, a run, its quote and the connector, on Free, the trial and Pro; a different address still costs its price; the words read free. In process.
 run own-email npx tsx scripts/test-own-email.mts
+# A file of guesses learns nothing from a price of 0 (scripts/test-own-guess.mts): ten forms of one address cost the usual price through re-uploads, removals and other names, for 30 days; honest files (work and private, two employers, one name twice, a big staff file) stay free; Google always is. In process.
+run own-guess npx tsx scripts/test-own-guess.mts
+# One rule says whether a company fits an ideal client (scripts/test-one-fit.mts): fractionals, leads and partner seats read lib/idealClient.ts as Companies does, a search for SaaS says SaaS back, and no line says a member has clients when only their ideal client is known. In process.
+run one-fit npx tsx scripts/test-one-fit.mts
 # A company with nothing on file costs nothing, on every plan (lib/emptyRow.ts; owner order, Dec 25, 2026): the lists' mark and the price are one rule, no limit of the day is used, and no list leads with one.
 run empty-rows npx tsx scripts/test-empty-rows.mts
 # Landing preview described, share links, public rate pages with the floor, lock source and age, Not for me reasons (scripts/test-grow.mts). Over HTTP too, signed out.
@@ -320,6 +330,10 @@ run opp-kinds npx tsx scripts/test-opp-kinds.mts
 # One rule for "hiring now" (scripts/test-hiring-truth.mts, lib/openNow.ts): every function and every kind of role in a made-up
 # world, the same companies on every surface, and a source check that no file decides "open" by a rule of its own.
 run hiring-truth npx tsx scripts/test-hiring-truth.mts
+# A role as a reason to call (scripts/test-role-work.mts, lib/roleWork.ts, lib/seniority.ts): never a student's, an assistant's or a coordinator's; each says fractional, interim, contract or full-time, fractional first, on Role posted, Crystal Ball and through the connector.
+run role-work npx tsx scripts/test-role-work.mts
+# One way to count days (scripts/test-signal-days.mts, lib/localDay.ts daysSince), in the member's time zone: a signal reads the same number on Home, Crystal Ball, Role posted and the company's page.
+run signal-days npx tsx scripts/test-signal-days.mts
 # ChatGPT gets open roles from cleared sources only (scripts/test-cleared-roles.mts, lib/scan/cleared.ts): a made-up world read through every read tool, with and without the uncleared roles on file, answers ChatGPT the same word for word, and Claude is told of them all.
 run cleared-roles npx tsx scripts/test-cleared-roles.mts
 # Funding from SEC Form D filings (lib/funding): the EDGAR listings and Form D parsed from fixtures, fair access (User-Agent, spacing, backoff, stop on 403), each matching rule with what it refuses, SEC's quarterly data sets (a zip read without its people tables, one raise per offering with its amendments), the daily run and the resumable 3-year backfill on a made-up seed (never a person, never twice, never a new company, counts by reason and rule), the record's Funding facts (band and month at a locked company), get_company, Raised in the last 12 months / 3 years and the Latest raise sort, Crystal Ball dated by the raise with the 90-day and history caps, and the card. No network.
@@ -777,6 +791,14 @@ run ui3work npx tsx scripts/test-ui3-work.mts
 run wf3 npx tsx scripts/test-wf3.mts
 # Workflows launch fixes (scripts/test-wffix.mts): an If, Filter or Switch with nothing to check refused at save, publish and run in plain words; conditions in full (every function, All or Any, a Switch with paths and Other); Test runs the version on the screen and says which; Free's workflows that start free (on in a tap, a sample, the live limit said at the second turn-on with a swap); Reconnect to the person only, no automatic follow-up; Coming soon and the call templates hidden; the new outcome templates. In process, on a made-up seed, with RN_ULTRA and RN_PROPOSALS both ways.
 run wffix npx tsx scripts/test-wffix.mts
+# Undo in Pipeline (scripts/test-pipe-undo.mts, outside audit Dec 30, 2026): every move at every stage, on both Pipelines, taken back with everything it changed (stage, next step, snoozed day, person, Money), what was typed since kept, a newer tap never undone, and what a member's workflow began because of a mark taken back too. In process.
+run pipe-undo npx tsx scripts/test-pipe-undo.mts
+# Every date a member sees is in their own time zone (scripts/test-own-day.mts): an evening in Los Angeles is never told as the day after, and no line cuts a moment to its UTC day where it says it. In process.
+run own-day npx tsx scripts/test-own-day.mts
+# A workflow's note that waits for the tap (scripts/test-wf-tap.mts): a real run approved, edited, undone and skipped from Runs and from Messages; a test ends done and never waits. On its own port, a browser.
+run wf-tap npx tsx scripts/test-wf-tap.mts
+# A deal and a workflow as the member left them (scripts/test-comeback.mts): Undo and the snoozed day after a reload, Rate benchmarks and the route back to the open deal on both Pipelines, days in the member's zone, a follow-up with nobody named, Advanced after Runs, no Credits on a free step. On its own ports, a browser.
+run comeback npx tsx scripts/test-comeback.mts
 # The invite loop: the inviter told once when a friend joins (app, email, Slack), never the friend's email, and the invitee's onboarding line, on a made-up seed with fetch replaced.
 run invites npx tsx scripts/test-invites.mts
 # Growing through members (scripts/test-peergrow.mts): the 3-a-week cap and its exemptions, the invite as a favor (7 days, one reminder, closed on day 8), invite the fractionals you know (fractionals only, 50 a day), you already know each other (mutual only, no reason no message), the map's counts; rel18: a locked company's email and phone read Opens with the company alone, the weekly email's one map line (the tile's counts, only when something is new), every growth email's compact pine header, the stop cold pitching story, and Sent with Merlin (its tagged link on proposals, contracts and signed copies, the Close switch, Admin Health's visits and sign-ups). Made-up seed, fetch replaced. In process.

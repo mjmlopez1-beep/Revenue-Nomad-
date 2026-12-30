@@ -497,7 +497,7 @@ async function main() {
     {
       const fold = nw.slice(nw.indexOf("data-nw-fold="), nw.indexOf("{pop && popP"));
       check("My Network: no four cards and no next move", !/m-kpis/.test(nw) && !/<NextMove\b|function NextMove\(/.test(nw));
-      check("My Network: the people and nurture lists sit in one section, closed at first", /const \[folded, setFolded\] = useState\(true\)/.test(nw) && fold.includes("nw-nurture") && fold.includes("nw-main") && /\{!folded && \(/.test(fold));
+      check("My Network: the people and nurture lists sit in one section, closed at first", /const \[folded, setFolded\] = usePlace<boolean>\("net\.folded", true\)/.test(nw) && fold.includes("nw-nurture") && fold.includes("nw-main") && /\{!folded && \(/.test(fold));
       check("its one toggle is the secondary Contacts and connections (N)", /className="m-btn m-btn-secondary nw-fold-t" aria-expanded=\{!folded\}/.test(fold) && /Contacts and connections \(\{\(knownCount\(k\.known\) \?\? people\.length\)/.test(fold));
       check("nothing in it is lime", fold.length > 200 && !/m-btn-primary/.test(fold));
     }

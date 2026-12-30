@@ -251,7 +251,7 @@ try {
     check("Referrals' headline says what waits, then what was taken, then that nothing does", h({ leads: [l("Ada")] }) === "Ada referred a company to you." && h({ leads: [l("Ada"), l("Bea")] }) === "2 companies were referred to you." && h({ taken: { name: "Madeup Freight", kind: null } }) === "Madeup Freight is in your pipeline." && h({ asks: [{ with: { first: "Cy" } }] }) === "Cy wants to pitch with you." && h({}) === "No referrals are waiting for you.");
     check("You referred says what paid, else how many went", HD.referredHead([{ credited: 5, who: { first: "Ada" }, at: ago(1) } as any], 2) === "Ada took your referral. You earned 5 credits." && HD.referredHead([], 2) === "You referred 2 companies." && HD.referredHead([], 0) === "Refer a company that isn't your fit.");
     const fh = (x: any) => HD.fractionalsHead({ view: "all", doors: 0, rows: 9, scoped: false, connected: 2, ...x });
-    check("Fractionals' headline is true for what is on the page", fh({}) === "Meet other fractionals." && fh({ doors: 2 }) === "2 fractionals can open doors for you." && fh({ view: "same", scoped: true, doors: 2 }) === "9 fractionals serve the same clients as you." && fh({ view: "know", scoped: true, rows: 1 }) === "1 fractional is in your contacts." && fh({ scoped: true, rows: 0 }) === "Meet other fractionals." && fh({ view: "connected" }) === "You're connected with 2 fractionals." && fh({ view: "connected", connected: 0 }) === "You're not connected with a fractional yet.");
+    check("Fractionals' headline is true for what is on the page", fh({}) === "Meet other fractionals." && fh({ doors: 2 }) === "2 fractionals can open doors for you." && fh({ view: "same", scoped: true, doors: 2 }) === "9 fractionals work with your kind of company." && fh({ view: "know", scoped: true, rows: 1 }) === "1 fractional is in your contacts." && fh({ scoped: true, rows: 0 }) === "Meet other fractionals." && fh({ view: "connected" }) === "You're connected with 2 fractionals." && fh({ view: "connected", connected: 0 }) === "You're not connected with a fractional yet.");
   }
   if (PORT) await browser();
   else console.log("SKIP the pages in Chromium: set COMMPAGES_PORT (after a build)");
@@ -441,6 +441,8 @@ async function browser() {
         } else check(`${w}: the one asked before waits under it, still by the short name`, /Waiting for Dana/.test(await zp.locator('[data-conn="waiting"]').innerText()) && !(await zp.locator("main").innerText()).includes(whole("mem_loop_dana")));
         await z.close();
         for (const [k, name] of Object.entries(NAMES)) {
+          // The same address again counts as a reload, and a phone then keeps the conversation open: each starts from the list.
+          await p.goto("about:blank");
           await go("?p=messages", ".ms2-rows");
           const row = p.locator(".ms2-rows button", { hasText: name }).first();
           await row.waitFor({ timeout: 15_000 }).catch(() => undefined);
