@@ -3,7 +3,7 @@
  * which the page finds or starts as a draft (api.ts draftFromSeat). Small on purpose: the pages that
  * link here don't load Evidence Bank to do it.
  */
-import { dropTyped, readTyped } from "../../ui/keptText";
+import { dropTyped, keepTyped, readTyped } from "../../ui/keptText";
 
 let want: string | null = null;
 const OPEN_EVENT = "rn-open-evidence";
@@ -61,7 +61,7 @@ export function evidenceHandoff(): EvidenceHandoff | null {
  */
 export function backToProposal(back: string, saved: { id: string; title: string }): void {
   try {
-    window.sessionStorage.setItem("rn_p3_newcase", JSON.stringify({ pr: new URLSearchParams(back.split("?")[1]).get("pr"), id: saved.id, title: saved.title }));
+    keepTyped("session", "rn_p3_newcase", JSON.stringify({ pr: new URLSearchParams(back.split("?")[1]).get("pr"), id: saved.id, title: saved.title }));
   } catch {}
   window.location.href = back;
 }

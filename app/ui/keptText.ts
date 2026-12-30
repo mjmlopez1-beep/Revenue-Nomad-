@@ -7,6 +7,9 @@
  *   sweepTyped                          what is past its time goes: as Merlin opens (ui/whoseTab.ts) and once an hour while it stays
  *                                       open, whether or not the screen that kept it is opened again.
  *   forgetTyped                         Sign out: the ones marked `out` go at once, and this page keeps no more.
+ *   tabIsFor / mine                     whose words a tab holds. A phone puts a tab away: it hears no Sign out and no new member, and its
+ *                                       own storage waits for it. So the tab's storage carries its member's mark, and a tab that opens
+ *                                       with another mark lets go of everything in it (ui/whoseTab.ts). An entry can carry the mark too.
  *
  * Words with no day beside them, kept before this file, count from the first time it sees them.
  * A new place that keeps what a member types is a line in TYPED. scripts/test-kept-text.mts fails for one that is not.
@@ -30,6 +33,7 @@ type Kind = {
 export const TYPED: readonly Kind[] = [
   { key: "tp_auto", what: "set-up answers", out: true },
   { key: "rn-proposal-unsaved:", what: "proposal edits that never reached Merlin", out: true },
+  { key: "rn_p3_newcase", what: "the title of a case study just saved, on its way back to the proposal", out: true },
   { key: "rn_ev_handoff", what: "a proposal's words on their way to the case study form", out: true },
   { key: "rn_clay_pending", what: "the page to come back to from Clay, whose address can hold search words", out: true },
   { key: "tp_place", what: "where the member was on each page, search words among it", out: true },
@@ -61,14 +65,63 @@ const putDays = (s: Storage, d: Record<string, number>) => (Object.keys(d).lengt
 const isDay = (at: unknown, now: number): at is number => typeof at === "number" && Number.isFinite(at) && at <= now + HOUR;
 const past = (at: unknown, now: number) => isDay(at, now) && now - at >= GONE_MS;
 
-/** Signed out in this page: a screen on its way out keeps nothing more. */
+/** Who is signed in in this browser now, as every open tab hears it ("" for nobody, "-" after Sign out). */
+export const NOW = "tp_tab";
+/** How many times someone signed out in this browser. */
+const OUTS = "tp_outs";
+export const OURS: readonly string[] = [NOW, OUTS];
+/** In a tab's own storage: whose tab it is. */
+const TAB = "tp_tab_of";
+/** This page's member, with the count of Sign outs when it opened: signed out and in again, they are someone new to a tab that was away. */
+let me: { id: string; mark: string } | null = null;
+const said = (key: string): string | null => {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+};
+/**
+ * This page is this member's, before it reads or draws anything. What the tab holds of anybody else's goes, and so do words with no name on
+ * them. Null: the tab was theirs, or new. Else whose it was, by id: "" for their own from before a Sign out.
+ */
+export function tabIsFor(id: string): string | null {
+  me = { id, mark: `${id}/${said(OUTS) ?? "0"}` };
+  const s = storage("session");
+  if (!s) return null;
+  try {
+    const was = s.getItem(TAB);
+    if (was === me.mark) return null;
+    if (was === null) {
+      // Where they were (ui/place.ts) has a name on every line, and shows for nobody else.
+      for (const key of Object.keys(s)) if (kindOf(key) && key !== "tp_place") dropTyped("session", key);
+    } else s.clear();
+    s.setItem(TAB, me.mark);
+    if (was === null || s.getItem(TAB) !== me.mark) return null;
+    const last = was.slice(0, was.lastIndexOf("/"));
+    return last === id ? "" : last;
+  } catch {
+    return null;
+  }
+}
+/** The mark an entry is kept with, and whether the one it has is this page's member's. No mark is nobody's. */
+export const markOf = (): string => me?.mark ?? "";
+export const mine = (mark: unknown): boolean => !!me && mark === me.mark;
+/** Sign out: a tab that is away finds out by the count when it opens again. */
+export function countOut(): void {
+  try {
+    window.localStorage.setItem(OUTS, String((Number(said(OUTS)) || 0) + 1));
+  } catch {}
+}
+
+/** Signed out in this page: a screen on its way out keeps nothing more. Nor does a page whose member is not the one signed in here now. */
 let closed = false;
-export const keepsNoMore = (): boolean => closed;
+export const keepsNoMore = (): boolean => closed || (!!me && ![null, "", me.id].includes(said(NOW)));
 
 export function keepTyped(w: Where, key: string, value: string, now = Date.now()): void {
   const s = storage(w);
   const kind = kindOf(key);
-  if (!s || closed || !kind || kind.dated) return;
+  if (!s || keepsNoMore() || !kind || kind.dated) return;
   try {
     const d = daysOf(s);
     if (s.getItem(key) === null || !isDay(d[key], now) || past(d[key], now)) d[key] = now;
@@ -163,6 +216,7 @@ export function forgetTyped(): void {
     if (!s) continue;
     try {
       for (const key of Object.keys(s)) if (kindOf(key)?.out) dropTyped(w, key);
+      if (w === "session") s.removeItem(TAB);
     } catch {}
   }
 }

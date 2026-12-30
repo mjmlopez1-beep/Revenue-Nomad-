@@ -60,7 +60,7 @@ if (!pw) {
   process.exit(1);
 }
 const dir = newDir("kept-forms");
-writeData(dir, { grow: { invites: [], agreed: { mem_vera: { v: TYPED_SINCE, at: new Date().toISOString(), how: "join" } } } });
+writeData(dir, { grow: { invites: [], agreed: Object.fromEntries(["mem_vera", "mem_free"].map((id) => [id, { v: TYPED_SINCE, at: new Date().toISOString(), how: "join" }])) } });
 const browser = await pw.chromium.launch();
 let app: Awaited<ReturnType<typeof startApp>> | null = null;
 let last: Page | null = null;
@@ -254,6 +254,70 @@ try {
     const s = await holds(p);
     check("what was typed in this tab goes too", had && !/7654|tp_forms/.test(s), [had, s.slice(0, 500)]);
     await p.context().close();
+  }
+  say("\n   A tab the browser had put away while its member signed out, and someone else signed in");
+  {
+    // A phone unloads a tab that is not on screen: it hears nothing, and its own storage waits for it.
+    const p = await open("vera");
+    const ctx = p.context();
+    const form = (x: Page) => until(x.getByRole("button", { name: /Add a deal/ }).filter({ visible: true }).first(), x.locator("#pl2-aval").first());
+    const typed = async (words: string) => {
+      await go(p, "/?p=pipeline");
+      await form(p);
+      await p.locator("#pl2-aval").first().fill(words);
+      await sleep(400);
+      // What a tab keeps in ways of its own: a proposal's words on their way to the case study form, and the case study just saved.
+      await p.evaluate(() => (sessionStorage.setItem("rn_ev_handoff", JSON.stringify({ from: "pr_1", problem: "quokkaberry" })), sessionStorage.setItem("rn_p3_newcase", JSON.stringify({ pr: "pr_1", id: "c1", title: "quokkaberry" }))));
+      const had = (await holds(p)).includes(words);
+      await p.goto("about:blank");
+      return had;
+    };
+    const signOut = async (x: Page) => {
+      await go(x, "/?p=pipeline");
+      await until(x.locator(".u3-gearbtn, [aria-label*='ettings']").first(), x.getByRole("menuitem", { name: "Sign out" }));
+      await x.getByRole("menuitem", { name: "Sign out" }).click();
+      await x.locator(".tp-menu").getByRole("menuitem", { name: "Sign out" }).click();
+      await x.locator(".tp-menu-ask button", { hasText: "Sign out" }).click();
+      await x.waitForFunction(() => window.localStorage.getItem("tp_tab") === "-", null, { timeout: 30_000 });
+      await sleep(1500);
+    };
+    const signIn = async (x: Page, who: string) => {
+      await ctx.addCookies([{ name: "rn_table", value: tok(who), url: app!.base }]);
+      await go(x, "/?p=pipeline");
+      await x.waitForFunction((id) => window.localStorage.getItem("tp_tab") === id, `mem_${who}`, { timeout: 30_000 });
+      await sleep(1500);
+    };
+    const q = await ctx.newPage();
+    q.setDefaultTimeout(30_000);
+    const had = await typed("7391");
+    await signOut(q);
+    await signIn(q, "free");
+    await p.goBack({ waitUntil: "domcontentloaded" });
+    await sleep(2500);
+    await go(p, "/?p=pipeline");
+    await form(p);
+    const amount = await p.locator("#pl2-aval").first().inputValue();
+    check("the next member's deal form opens empty in that tab", had && !/7,?391/.test(amount), [had, amount]);
+    const s = await holds(p);
+    check("...and nothing the first member typed is left in it", !/7391|quokkaberry/.test(s), s.slice(0, 900));
+    await p.locator("#pl2-aval").first().fill("2468");
+    await sleep(400);
+    await p.reload({ waitUntil: "domcontentloaded" });
+    await form(p);
+    check("...where their own words are kept from then on", /2,?468/.test(await p.locator("#pl2-aval").first().inputValue()));
+    // The same member signs in again: Sign out let go of their words, in a tab that was away too.
+    const again = await typed("5173");
+    await signOut(q);
+    await signIn(q, "free");
+    await go(p, "/?p=pipeline");
+    await form(p);
+    check("the same member, back after Sign out, finds a tab that was away empty too", again && !/5,?173/.test(await p.locator("#pl2-aval").first().inputValue()) && !/5173|quokkaberry/.test(await holds(p)), [again, (await holds(p)).slice(0, 600)]);
+    // Nobody signed out: a tab that was away has everything, as after any reload.
+    const third = await typed("6482");
+    await go(p, "/?p=pipeline");
+    await form(p);
+    check("nobody signed out: the words are there when the tab comes back", third && /6,?482/.test(await p.locator("#pl2-aval").first().inputValue()));
+    await ctx.close();
   }
   await app.stop();
 
