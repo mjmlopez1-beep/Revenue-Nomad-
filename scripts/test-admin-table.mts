@@ -286,7 +286,7 @@ async function main() {
       ["block", () => mutate((s) => void ((s.blocks ??= {}) as Record<string, string[]>)[me] === undefined && (((s.blocks as Record<string, string[]>)[me]) = [other]))],
       ["open in the trial", () => mutate((s) => { const p = (s.planOpens ??= {}) as Record<string, Record<string, string>>; p[me] = { ...(p[me] ?? {}), [`c_t${rnd(N)}`]: when }; })],
       ["find an email", () => mutate((s) => { const p = (s.finds ??= {}) as Record<string, Record<string, unknown>>; p[me] = { ...(p[me] ?? {}), [`p_t${rnd(N)}`]: { at: when, email: "found@example.com" } }; })],
-      ["hide a name", () => act(tok, { type: "settings", nameHidden: rnd(2) === 0 })],
+      ["hide a name", () => act(tok, { type: "settings", nameHidden: rnd(2) === 0, tapped: true })],
       ["change a plan", () => mutate((s) => { const b = (s.billing as { members: Record<string, unknown> }).members; const p = plan[PLANS[rnd(5)]]; if (p) b[me] = { ...p }; else delete b[me]; })],
       ["time passing", async () => void (skew += 40_000)],
     ];

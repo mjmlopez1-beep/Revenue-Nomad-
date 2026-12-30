@@ -572,7 +572,7 @@ export function auditPreview(infos: CoInfo[], me: Me, pr: Proposal, p: AuditPick
 /* ---------- "Looks right": what is sent, in order ---------- */
 
 export type PlanAction =
-  | { type: "foundSeats"; answer: "mine" | "notMine"; skip?: string[] }
+  | { type: "foundSeats"; answer: "mine" | "notMine"; skip?: string[]; seen: string[] }
   | { type: "notMine"; engagementId: string }
   | { type: "claimSeat"; engagementId: string }
   | { type: "add"; company: string; companyId?: string; website?: string; newEngagement: true; engagementFields: Record<string, string>; operatorMemberId: "me" }
@@ -601,7 +601,8 @@ export function confirmPlan(infos: CoInfo[], me: Me, pr: Proposal, p: AuditPicks
   const found = pr.clients.filter((c) => c.kind === "found");
   if (found.length) {
     const yes = found.filter((c) => clientOn(c, p));
-    seats.push(yes.length ? { type: "foundSeats", answer: "mine", skip: found.filter((c) => !clientOn(c, p)).map((c) => c.seatId!) } : { type: "foundSeats", answer: "notMine" });
+    const seen = found.map((c) => c.seatId!);
+    seats.push(yes.length ? { type: "foundSeats", answer: "mine", skip: found.filter((c) => !clientOn(c, p)).map((c) => c.seatId!), seen } : { type: "foundSeats", answer: "notMine", seen });
   }
   for (const c of pr.clients) {
     const on = clientOn(c, p);

@@ -260,7 +260,32 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
   const [fn, setFn] = useState<string | null>(init?.fn ?? null);
   const [country, setCountry] = useState<string | null>(init ? init.country : null);
   const [picks, setPicks] = useState<AuditPicks>(init?.picks ?? {});
-  const [hide, setHide] = useState(init?.hide ?? !!me.nameHidden);
+  /*
+   * "Hide my name on my seats": on when it is on anywhere, on their profile or ticked here. Set-up turns it off only when the member
+   * unticks it here while it is on. The untick is not kept with the draft: after a reload the box shows how it stands.
+   */
+  const [hideOn, setHideOn] = useState(!!init?.hide);
+  const [hideOff, setHideOff] = useState(false);
+  useEffect(() => {
+    if (!me.nameHidden) setHideOff(false);
+  }, [me.nameHidden]);
+  const hide = hideOn || (!!me.nameHidden && !hideOff);
+  const setHide = (on: boolean) => {
+    setHideOn(on);
+    setHideOff(!on && !!me.nameHidden);
+  };
+  /** Beside every list of seats set-up can make theirs, before they are. */
+  const hideBox = (
+    <label className="as-check">
+      <input type="checkbox" checked={hide} onChange={(e) => setHide(e.target.checked)} />
+      <span>
+        {me.gdrive ? "Hide my name on these seats" : <>Hide my name on my seats. {hide ? `Other members see "${NAME_HIDDEN}".` : "Otherwise members who can see a company see your name on your seat there."}</>}
+      </span>
+    </label>
+  );
+  /** Saved before any seat is theirs. False when it did not save. */
+  const saveHide = async (): Promise<boolean> =>
+    hide === !!me.nameHidden || (await act({ type: "settings", nameHidden: hide, ...(hide ? {} : { tapped: true }) }, { quiet: true, silentError: true })).ok;
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [waiting, setWaiting] = useState(false);
@@ -306,8 +331,8 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
   const ready = viewReady && view.companies.length > 0;
   const here = useMemo(() => localCountry(), []);
   const input = useMemo<AuditInput>(
-    () => ({ fn, roles, named, link, country: country ?? here, drafted, title, ...(byHand ? { stated: true, draftWhy: "You chose" } : {}) }),
-    [fn, roles, named, link, country, here, drafted, title, byHand],
+    () => ({ fn, roles, named, link, country: country ?? here, drafted, title, ...(byHand ? { stated: true, draftWhy: found ? "From your answer" : "You chose" } : {}) }),
+    [fn, roles, named, link, country, here, drafted, title, byHand, found],
   );
   /** "926 companies fit your ideal client" on A1b and C3: the funnel's own first number (lib/marketFunnel.ts). */
   const idealFit = useMemo(() => {
@@ -648,7 +673,10 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
     return null;
   };
 
-  /** Answer the questions myself, then "Next: check and save": the review (step 3) with every answer, nothing added to it. */
+  /**
+   * Answer the questions myself, or a pasted answer checked, then "Next: check and save": the review (step 3) with every answer,
+   * nothing added to it. The seats found under their name and "Hide my name on my seats" are there, before anything is saved.
+   */
   const toReview = () => {
     const p = pastedProfile(ideal);
     setFn(p.function || null);
@@ -656,28 +684,21 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
     setDrafted({ icp: p.icp, clientCount: null, looking: null });
     setPicks((x) => ({ ...x, before: p.before, chipsOff: [] }));
     setByHand(true);
+    if (phase === "manual") setFound(null);
     setPhase("review");
   };
-  /** The pasted answer checked (C3): the same answers as the review would send, saved on "Looks right". */
-  const pastedInput = (): { input: AuditInput; picks: AuditPicks } => {
-    const p = pastedProfile(ideal);
-    return { input: { ...input, fn: p.function || null, title: p.title || null, drafted: { icp: p.icp, clientCount: null, looking: null }, stated: true, draftWhy: "From your answer" }, picks: { before: p.before } };
-  };
-
   /**
    * "Looks right": the seats by the rules they already have, the lists, then the profile, which ends set-up. Then step 4,
-   * Connect Slack, on the same counter (Root holds set-up on screen through onHold). `over`: the pasted answer's check (C3).
+   * Connect Slack, on the same counter (Root holds set-up on screen through onHold).
    */
-  const confirm = async (over?: { input: AuditInput; picks: AuditPicks }) => {
-    const p0 = over ? auditProposal(infos, me, over.input, over.picks) : pr;
-    const pk = over?.picks ?? picks;
-    if (busy || !p0.fn) return;
+  const confirm = async () => {
+    if (busy || !pr.fn) return;
     setErr(null);
     setBusy("Setting you up");
-    const plan = confirmPlan(infos, me, p0, pk);
+    const plan = confirmPlan(infos, me, pr, picks);
     const said: string[] = [];
     // "Hide my name on my seats" goes first, before any seat is theirs, and set-up stops here until it is saved: no seat ever shows a name they hid.
-    if (hide !== !!me.nameHidden && !(await act({ type: "settings", nameHidden: hide }, { quiet: true, silentError: true })).ok) {
+    if (!(await saveHide())) {
       setBusy(null);
       setErr("That didn't save. Try again.");
       requestAnimationFrame(() => document.querySelector(".as-warn")?.scrollIntoView({ block: "center" }));
@@ -718,7 +739,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
       return;
     }
     await act({ type: "settings", stripOff: "whatsnew" }, { quiet: true, silentError: true });
-    if (!p0.chips.length)
+    if (!pr.chips.length)
       try {
         sessionStorage.setItem(ICP_SKIPPED, "1");
       } catch {}
@@ -939,7 +960,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
             </p>
           ) : null}
           {phase === "check" ? (
-            <CheckFoot can={!!ideal.fn && ready} busy={busy} onPasteAgain={() => setPhase("ask")} onLooksRight={() => void confirm(pastedInput())} />
+            <CheckFoot can={!!ideal.fn && ready} busy={busy} onPasteAgain={() => setPhase("ask")} onNext={toReview} />
           ) : (
             <div className="as-foot as-stick">
               <button type="button" className="as-manual" onClick={() => setPhase("ai")} disabled={!!busy}>
@@ -1061,7 +1082,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
           has={!!claimed}
           extra={
             <>
-              <FoundSeats me={me} act={act} onAdd={() => document.querySelector<HTMLInputElement>(".gd-type input")?.focus()} />
+              <FoundSeats me={me} act={act} hide={hideBox} beforeClaim={saveHide} onAdd={() => document.querySelector<HTMLInputElement>(".gd-type input")?.focus()} />
               {claimed ? <ClaimedSeats seats={claimed} /> : null}
             </>
           }
@@ -1097,7 +1118,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
           <fieldset className="as-q">
             <legend>{claimed ? "2. Your other fractional clients" : "2. Your best fractional clients"}</legend>
             {/* Seats on file under their name: claimed here, or added below. */}
-            <FoundSeats me={me} act={act} onAdd={() => document.querySelector<HTMLInputElement>(".as-cos input")?.focus()} />
+            <FoundSeats me={me} act={act} hide={hideBox} beforeClaim={saveHide} onAdd={() => document.querySelector<HTMLInputElement>(".as-cos input")?.focus()} />
             {claimed ? <ClaimedSeats seats={claimed} /> : null}
             <p className="m-small as-q-help">{claimed ? <>Add up to {QUICK_CLIENTS} more, or leave these empty.</> : <>Add up to {QUICK_CLIENTS}. Start typing a name, or paste a website.</>}</p>
             <div className="as-cos">
@@ -1270,12 +1291,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                   <span className="m-small">Missing one? Add it here.</span>
                   <CompanyField value={addCo} known={known} label="Add a company you worked with" placeholder="Start typing a company or its website" onChange={(v) => (v ? void addClient(v) : setAddCo(null))} />
                 </div>
-                {pr.clients.length && pr.clients.every((c) => c.own) ? null : <label className="as-check">
-                  <input type="checkbox" checked={hide} onChange={(e) => setHide(e.target.checked)} />
-                  <span>
-                    {gd ? "Hide my name on these seats" : <>Hide my name on my seats. {hide ? `Other members see "${NAME_HIDDEN}".` : "Otherwise members who can see a company see your name on your seat there."}</>}
-                  </span>
-                </label>}
+                {pr.clients.length && pr.clients.every((c) => c.own) ? null : hideBox}
               </section>
 
               <section className="as-sec" aria-label="Your ideal client">

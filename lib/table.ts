@@ -14864,7 +14864,9 @@ export async function perform(
           // it. The ones left unticked, or all of them on None are mine, are "This isn't me": they stay on file as they were,
           // and the member is never asked about them again.
           if (a.answer !== "mine" && a.answer !== "notMine") throw new ActionError(UNKNOWN_ACTION);
-          const list = foundSeatsOf(seed, s, g, me.id);
+          // `seen`: the seats on their screen. One found since then is neither claimed nor said to be someone else's: it waits to be shown.
+          const seen = Array.isArray(a.seen) ? new Set(a.seen.slice(0, 200).map((x) => String(x))) : null;
+          const list = foundSeatsOf(seed, s, g, me.id).filter((e) => !seen || seen.has(pubId(e.id)));
           if (!list.length) throw new ActionError("No seats are waiting for your answer. Open Your seats again.");
           const skip = new Set((Array.isArray(a.skip) ? a.skip : []).slice(0, 200).map((x) => String(x)));
           const yes = a.answer === "mine" ? list.filter((e) => !skip.has(pubId(e.id))) : [];
@@ -15286,6 +15288,8 @@ export async function perform(
           // "Hide my name on my seats": NAME_HIDDEN on every seat of theirs, to everyone else, the connector included.
           if (typeof a.nameHidden === "boolean") {
             const p = { ...(s.profiles[me.id] ?? {}) };
+            // Off only when the member turned it off where it read On (`tapped`). An older page or a kept draft says off without that: nothing changes.
+            if (!a.nameHidden && p.nameHidden && a.tapped !== true) return { message: "Your name is still hidden. Reload Merlin, then try again." };
             if (a.nameHidden) p.nameHidden = true;
             else delete p.nameHidden;
             s.profiles[me.id] = p;
