@@ -71,7 +71,7 @@ import { DRIVE_UI } from "@/lib/gdrive/words";
 import { CoTile } from "../post/ui3/work/CoTile";
 import { RN_FOUND_LINE, RnSheet, rnFound, useRnLink } from "@/app/post/rnlink/RnLink";
 import {
-  NAME_RULE, QUICK_CLIENTS, signsWords, startDraft, startFromDraft, auditPreview, previewLines, icpParts, icpOfChips, auditProposal, chipKey, cleanRoles, clientOn, coKey, confirmPlan, linkName, looksLikeSite, shownTitle, whenWords, claimedFn, prefWords, ANSWER_WHY, DRAFT_WHY,
+  NAME_RULE, QUICK_CLIENTS, signsWords, startDraft, startFromDraft, auditPreview, previewLines, icpParts, icpOfChips, auditProposal, chipKey, cleanRoles, clientOn, coKey, confirmPlan, clientLine, looksLikeSite, pageRoles, shownTitle, claimedFn, prefWords, ANSWER_WHY, DRAFT_WHY,
   type AuditPicks, type ClientPick, type RoleRow,
   type AuditInput,
 } from "./audit";
@@ -112,6 +112,8 @@ interface Kept {
   drafts?: FromFile[];
 }
 const omitOwn = ({ own: _own, ...r }: RoleRow): RoleRow => r;
+/** POST /api/rnlink { op: "page" } (lib/rnlink/pasted.ts PastedRead). */
+type PastedPage = { read: "clients"; clients: Parameters<typeof pageRoles>[0]; hidden: number } | { read: "none"; hidden: number } | { read: "other" | "closed" | "limit" | "off" };
 interface FromFile {
   id: string;
   row: RoleRow;
@@ -165,7 +167,7 @@ const fns = FUNCTIONS;
 const FIND_MAX = 8;
 
 export { LINK_SHAPE, LINK_NOT_LINKEDIN, LINK_NOT_RN, linkShaped, linkSay } from "./profileLink";
-import { linkSay } from "./profileLink";
+import { LINK_LIKE, LINK_SAID, linkRead, linkSay, type LinkRead } from "./profileLink";
 import { leaveRecording, setRecording, step, stepPlace } from "@/app/post/recorder";
 
 export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true, signOut, onHold, wayOut = false }: OnboardingProps) {
@@ -266,6 +268,8 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
   const [rnOpen, setRnOpen] = useState(false);
   const [rnSaid, setRnSaid] = useState<string | null>(null);
   const rnHere = rnFound(rnw);
+  /** What the link they pasted gave, on the screen it leads to (profileLink.ts LINK_SAID). */
+  const [linkSaid, setLinkSaid] = useState<string | null>(null);
   /** The shorter set-up: their seats are in, so the list of clients is next, once the sheet has taken its own entry off history (app/ui/layer.tsx). */
   const [rnNext, setRnNext] = useState(false);
   useEffect(() => {
@@ -413,7 +417,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
     step("setup", { step: "later" });
     onSkip?.();
     // What they gave so far goes to the server too, so Finish set-up shows it in any browser (this one keeps the whole screen).
-    const draft = startDraft({ fn, country, companies: [...quick.map((q, k) => q?.name ?? quickText[k] ?? ""), ...roles.filter((r) => !r.own).map((r) => r.company)] });
+    const draft = startDraft({ fn, country, companies: [...quick.map((q, k) => q?.name ?? quickText[k] ?? ""), ...roles.filter((r) => !r.own && !r.page).map((r) => r.company)] });
     if (draft) await post({ action: { type: "onboardDraft", draft } });
     const done = await act({ type: "profile", setupLater: true }, { quiet: true });
     if (!done.ok) {
@@ -432,8 +436,19 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
       return;
     }
     setErr(null);
+    setLinkSaid(null);
     setBusy("Reading what Merlin has on file");
-    const found: RoleRow[] = [];
+    let found: RoleRow[] = [];
+    if (way === "rn" && me.rnPaste) {
+      setBusy("Opening your Revenue Nomad profile");
+      const page = await fetch("/api/rnlink", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "page", link }) })
+        .then(async (r) => (r.ok ? ((await r.json()) as { page?: PastedPage }).page ?? { read: "closed" as const } : { read: "closed" as const }))
+        .catch(() => ({ read: "closed" as const }));
+      const got = page.read === "clients" ? pageRoles(page.clients) : [];
+      // Clients they typed here before stay. A page read before gives way to this one.
+      found = cleanRoles([...roles.filter((x) => !x.page && !got.some((y) => coKey(y.company) === coKey(x.company))), ...got]);
+      setLinkSaid(linkRead(page as LinkRead));
+    }
     if (!ready) {
       setRoles(found);
       setWaiting(true);
@@ -450,6 +465,8 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
     const p = auditProposal(infos, me, { ...input, roles: found, named: [...named, ...cs] });
     setBusy(null);
     setWaiting(false);
+    // A link that matched nothing says so on the next screen.
+    if (p.empty) setLinkSaid((x) => x ?? LINK_SAID.nothing);
     setPhase(p.empty && !short ? "quick" : "review");
   };
   // The table landed after the button: go on from there.
@@ -493,6 +510,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
   const anyCo = !!claimed || quick.some(Boolean) || quickText.some((t) => t.trim().length > 1);
   const quickGo = async () => {
     setErr(null);
+    setLinkSaid(null);
     // A box with words in it and no pick yet (Continue pressed straight after typing) is taken as typed, never dropped.
     const typed = quick
       .map((q, k) => q ?? typedCompany(quickText[k] ?? ""))
@@ -516,6 +534,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
   /** Step 2 with Google Drive: the clients read from the files, those of an earlier pick, and the ones typed in. */
   const driveGo = async (found: FoundClient[], typed: CompanyValue[]) => {
     setErr(null);
+    setLinkSaid(null);
     setBusy("Looking up your companies");
     const cs: CompanyRec[] = [];
     const lookUp = async (v: CompanyValue) => {
@@ -670,6 +689,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
   /** A company the member adds on the review: taken as they gave it, the same way. */
   const addClient = async (v: CompanyValue) => {
     setErr(null);
+    setLinkSaid(null);
     setBusy("Adding that company");
     const { rec, row } = await clientRow(v);
     setBusy(null);
@@ -695,7 +715,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
     } else setNameErr((e) => ({ ...e, [c.key]: f?.error ?? "That is not this client's name or website, so it stays locked. You can still confirm the seat." }));
   };
   /** The shorter set-up: a client typed here comes off the list. One on file keeps its row, so it can go back. */
-  const typedRow = (c: ClientPick) => (c.kind === "add" || c.kind === "claim") && !fileOf(c);
+  const typedRow = (c: ClientPick) => (c.kind === "add" || c.kind === "claim") && !c.page && !fileOf(c);
   const offClient = (c: ClientPick) => {
     if (!typedRow(c)) return toggleClient(c);
     setRoles((rs) => rs.filter((x) => !((x.companyId && x.companyId === c.companyId) || coKey(x.company) === coKey(c.company))));
@@ -816,12 +836,16 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
   };
 
   const address = `${typeof window === "undefined" ? "" : window.location.origin}/api/mcp`;
-  const linkWho = linkName(link);
   const plan = me.plan;
   /** The trial starts when set-up ends (billing live, no trial yet): said before they confirm. */
   const trialAhead = !!plan && (plan.name === "trial" || (plan.name === "free" && !plan.hadTrial));
   const invited = me.invitedBy ? invitedParts(me.invitedBy.first, me.invitedBy.both, REFERRAL_BONUS) : null;
 
+  const linkLine = linkSaid ? (
+    <p className="as-said" role="status" data-link-said>
+      {linkSaid}
+    </p>
+  ) : null;
   const linkForm = (w: "linkedin" | "rn") => (
     <form
       className="as-way-form"
@@ -839,7 +863,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
           inputMode="url"
           autoComplete="url"
           autoFocus
-          placeholder={w === "linkedin" ? "linkedin.com/in/your-name" : "revenuenomad.com/your-name"}
+          placeholder={LINK_LIKE[w]}
           value={link}
           maxLength={300}
           aria-invalid={linkChecked && linkBad}
@@ -912,7 +936,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
   }, [ready]);
   const leave = phase !== "slack" && (!short || free || (phase !== "three" && (!!err || slow)));
   // What they gave so far is kept on Merlin too, so set-up goes on from there in any browser.
-  const names = roles.filter((r) => !r.own).map((r) => r.company).join("\n");
+  const names = roles.filter((r) => !r.own && !r.page).map((r) => r.company).join("\n");
   useEffect(() => {
     if (!short || saved || me.setup3 !== "new") return;
     const draft = startDraft({ fn, country, companies: names.split("\n") });
@@ -971,7 +995,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                 busy={!!busy}
                 rnFound={rnHere}
                 drive={gd}
-                onWay={(w) => (w === "rn" && rnHere ? (setWay(null), setRnSaid(null), setRnOpen(true)) : (setWay(way === w ? null : w), setLink(""), setLinkChecked(false)))}
+                onWay={(w) => (w === "rn" && rnHere ? (setWay(null), setRnSaid(null), setRnOpen(true)) : (setWay(way === w ? null : w), setLinkSaid(null), setLink(w === "rn" ? (me.rnTold ?? "") : ""), setLinkChecked(false)))}
                 onAi={() => (setWay(null), setPhase("ai"))}
                 onDrive={() => (setWay(null), setPhase("quick"))}
               />
@@ -983,8 +1007,8 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
       ) : short && phase === "review" ? (
         <ClientStep
           headRef={headRef}
-          title={pr.clients.some((c) => c.kind === "yours" || c.kind === "found" || !!fileOf(c)) || (drafted && pr.clients.length) ? "Check your clients." : "Name your best client."}
-          said={rnSaid ?? (link && !busy && !pr.clients.length ? "Merlin found no seats for that link." : null)}
+          title={pr.clients.some((c) => c.kind === "yours" || c.kind === "found" || c.page || !!fileOf(c)) || (drafted && pr.clients.length) ? "Check your clients." : "Name your best client."}
+          said={rnSaid ?? linkSaid ?? (link && !busy && !pr.clients.length ? LINK_SAID.nothing : null)}
           top={
             <>
               {!askedSeats || me.seatAsk?.step === "code" ? <FoundSeats me={{ seatAsk: me.seatAsk }} act={act} quiet listed="Your seats are in the list. Take off any that aren't yours." onAdd={() => document.querySelector<HTMLInputElement>(".s3-add input")?.focus()} /> : null}
@@ -995,7 +1019,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
             c,
             on: clientOn(c, picks),
             typed: typedRow(c),
-            line: [c.role || (c.fn ? `Fractional ${c.fn}` : ""), whenWords(c, fmtMonth)].filter(Boolean).join(" · ") || c.facts,
+            line: clientLine(c, fmtMonth),
             site: c.website ?? fileOf(c)?.row.website,
             pays: fileOf(c)?.pays,
           }))}
@@ -1092,7 +1116,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                   data-rn-found={w === "rn" && rnHere ? "" : undefined}
                   aria-controls={way === w ? "as-way-panel" : undefined}
                   // The Revenue Nomad link found them: the tile opens the review sheet, no link to paste (rnFound).
-                  onClick={() => (w === "rn" && rnHere ? (setWay(null), setRnSaid(null), setRnOpen(true)) : (setWay(way === w ? null : w), setLink(""), setLinkChecked(false)))}
+                  onClick={() => (w === "rn" && rnHere ? (setWay(null), setRnSaid(null), setRnOpen(true)) : (setWay(way === w ? null : w), setLinkSaid(null), setLink(w === "rn" ? (me.rnTold ?? "") : ""), setLinkChecked(false)))}
                   disabled={!!busy}
                 >
                   <span className="as-way-ic" aria-hidden>
@@ -1100,7 +1124,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                   </span>
                   <span className="as-way-t">
                     <strong>{w === "linkedin" ? "Use your LinkedIn profile" : "Use your Revenue Nomad profile"}</strong>
-                    <span>{w === "linkedin" ? "Paste your LinkedIn profile link. Merlin finds your seats on file." : rnHere ? RN_FOUND_LINE : "Paste your Revenue Nomad profile link. Merlin matches your seats."}</span>
+                    <span>{w === "linkedin" ? "Paste your LinkedIn profile link. Merlin finds your seats on file." : rnHere ? RN_FOUND_LINE : me.rnPaste ? "Paste your Revenue Nomad profile link. Merlin finds your past clients." : "Paste your Revenue Nomad profile link. Merlin matches your seats."}</span>
                   </span>
                 </button>
                 {way === w ? (
@@ -1305,6 +1329,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
           has={!!claimed}
           extra={
             <>
+              {linkLine}
               <FoundSeats me={me} act={act} hide={hideBox} beforeClaim={saveHide} onAdd={() => document.querySelector<HTMLInputElement>(".gd-type input")?.focus()} />
               {claimed ? <ClaimedSeats seats={claimed} /> : null}
             </>
@@ -1327,6 +1352,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
             Tell Merlin about your work.
           </h1>
           <p className="m-lede">Merlin finds the companies that fit you.</p>
+          {linkLine}
           <fieldset className="as-q">
             <legend>1. What do you do as a fractional?</legend>
             <p className="m-small as-q-help">{seatFn && !fn ? "From the seat you claimed. Change it if it's wrong." : "Pick one."}</p>
@@ -1400,6 +1426,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
               {drafts.length ? DRIVE_UI.found(kept.length) : <>Here is what Merlin found, {first}.</>}
             </h1>
             <p className="m-lede">{gd ? "Take off anything that is wrong." : "Take off anything that is wrong. Nothing is saved until you say it looks right."}</p>
+            {linkLine}
           </div>
 
           <div className="as-cols">
@@ -1416,7 +1443,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                 {pr.fn && !fnOpen ? (
                   <p className="as-you">
                     <strong>{shownTitle(pr)}</strong>
-                    <span className="m-chip forest sm">{pr.fn}</span>
+                    {shownTitle(pr).toLowerCase().includes((namedFn(pr.fn) ?? pr.fn).toLowerCase()) ? null : <span className="m-chip forest sm">{pr.fn}</span>}
                     <span className="m-small">{pr.fnFrom === "titles" ? (drafts.some((d) => d.row.title) ? "From your agreements" : "From the titles on file") : pr.fnFrom === "profile" ? "From your profile" : "You chose"}</span>
                   </p>
                 ) : (
@@ -1464,7 +1491,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
               <section className="as-sec" aria-label="Past and current clients">
                 <div className="as-sec-h">
                   <h2 className="as-h2">Past and current clients</h2>
-                  <span className="m-small">{plural(kept.length, "client", "clients")}</span>
+                  <span className="m-small">{plural(new Set(kept.map((c) => c.company)).size, "client", "clients")}</span>
                 </div>
                 {/* Only the name matches seats on file: asked here too. Once proven, the seats join the list below, checked. */}
                 {!askedSeats || me.seatAsk?.step === "code" ? (
@@ -1473,7 +1500,6 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                 <ul className="as-clients">
                   {pr.clients.map((c) => {
                     const on = clientOn(c, picks);
-                    const when = whenWords(c, fmtMonth);
                     return (
                       <li key={c.key} className={`as-client${on ? "" : " off"}`}>
                         {gd && !c.locked ? (
@@ -1485,7 +1511,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                         )}
                         <span className="as-client-t">
                           <strong>{c.locked ? "A locked company" : c.company}</strong>
-                          <span>{[c.role || (c.fn ? `Fractional ${c.fn}` : ""), when].filter(Boolean).join(" · ") || c.facts}</span>
+                          <span>{clientLine(c, fmtMonth)}</span>
                           <span className="m-small">
                             {on ? (fileOf(c) ? null : c.note) : c.kind === "found" || c.kind === "yours" ? "Not yours: your name comes off it." : "Left out."}
                             {c.checking ? <span className="m-chip gold sm as-wait">Being checked</span> : null}
