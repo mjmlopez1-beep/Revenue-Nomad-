@@ -42,6 +42,13 @@ const DAY = 86_400_000;
 /* ---------- the members' websites ---------- */
 const dir = mkdtempSync(path.join(tmpdir(), "rn-looks-"));
 writeLook(dir);
+{
+  // Nobody opened a private link here: what is on the page came from the website alone.
+  const f = path.join(dir, "intel.json");
+  const s = JSON.parse(readFileSync(f, "utf8"));
+  delete s.caseShare;
+  writeFileSync(f, JSON.stringify(s));
+}
 const HOST = "veratran-made-up.example";
 const PLAIN = "plain-made-up.example";
 const pages: Record<string, string> = {
@@ -250,7 +257,12 @@ try {
     check(`${name} at ${w}: nothing runs off the side, no cut words, no small buttons`, o.over <= 0 && !o.cut.length && !o.small.length, o);
     if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `${name}-${w}.png`), fullPage: true });
   };
-  const step = (p: Page, s: string) => p.locator(`[data-site-step="${s}"]`).waitFor();
+  const step = async (p: Page, s: string) => {
+    const x = p.locator(`[data-site-step="${s}"]`);
+    await x.waitFor();
+    const made = /Example|Larkfield|Birchwell|Renee|Harborline|Coppervale|Dunmere/.exec(await x.innerText());
+    if (made) check(`${s}: no made-up company beside the step`, false, made[0]);
+  };
   const tap = (p: Page, n: string) => p.getByRole("button", { name: n, exact: true }).click();
   const tabOf = async (p: Page, n: string) => { const [x] = await Promise.all([p.context().waitForEvent("page"), p.getByRole("link", { name: n, exact: true }).click()]); await x.waitForLoadState().catch(() => {}); return x; };
   const h1 = (p: Page) => p.locator("[data-looking] h1").first().innerText();
@@ -314,7 +326,21 @@ try {
     await p.locator("[data-site-page]").waitFor();
     check(`at ${w}: Verified, and the page moves on to the live page by itself`, (await h1(p)) === "Your website is live in Merlin.");
     await p.locator("[data-site-chart] li.now").waitFor();
+    await p.locator("[data-site-send] li").first().waitFor();
+    const sent = await p.locator("[data-site-send]").innerText();
+    const page = await p.locator("[data-looking]").innerText();
+    check(`at ${w}: once verified, nothing made up is left: companies of their own in its place, each with a reason and one button`, !/Example|Larkfield|Renee|Birchwell/.test(page) && /^Send your website to /.test(sent) && (await p.locator("[data-site-send] li").count()) <= 3 && (await p.locator("[data-site-send] li").evaluateAll((xs) => xs.every((x) => x.querySelectorAll(".m-btn").length === 1 && (x.querySelector("b")?.textContent ?? "").endsWith(".")))), sent);
     await shot(p, "12-live", w);
+    const write = p.locator("[data-send-write]").first();
+    if (await write.count()) {
+      await write.click();
+      const words = p.getByRole("dialog").locator("textarea").first();
+      await words.waitFor();
+      check(`at ${w}: the note opens with their website under their name`, (await words.inputValue()).trimEnd().endsWith(`\n${HOST}`), await words.inputValue());
+      if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `12b-note-${w}.png`) });
+      await p.keyboard.press("Escape");
+      await p.getByRole("dialog").waitFor({ state: "detached" });
+    } else check(`at ${w}: a company to write to`, false, sent);
     const post = async (ip: string, page: string) => { const r = await fetch(`${U}/api/visitors`, { method: "POST", headers: { origin: `https://${HOST}`, "x-forwarded-for": ip, "content-type": "text/plain", "user-agent": "Mozilla/5.0 (Macintosh) Chrome/140" }, body: JSON.stringify({ k, t: page, z: "America/New_York" }) }); check(`at ${w}: a visit from ${ip} is taken`, r.status === 204, r.status); };
     await fetch(`${U}/api/visitors/mine`, { headers: { cookie: `rn_table=${X.TOK("go")}`, "x-forwarded-for": "192.0.2.50" } });
     await post("192.0.2.50", "home");
@@ -375,18 +401,78 @@ try {
     await c.context().close();
   }
   {
-    // Companies came: the same chart and feed over the list. Jo is on Pro.
-    await db.query("DELETE FROM visitor_sites WHERE member = 'mem_jo'");
-    await db.query("INSERT INTO visitor_sites (key, kind, member, host, since, heard) VALUES ('v_jo_made_up_key_0001', 'website', 'mem_jo', 'jordanaverly.example', current_date - 20, now())");
-    await db.query("INSERT INTO visitor_kinds (day, key, page, n) SELECT current_date - d, 'v_jo_made_up_key_0001', x, 1 + (d + length(x)) % 5 FROM generate_series(0, 13) d, unnest(ARRAY['home','pricing','about']) x");
-    await db.query("INSERT INTO visitor_built (key, told) VALUES ('v_jo_made_up_key_0001', current_date)");
-    for (const [c, d, pg_] of [["ha.example", 0, "pricing"], ["ha.example", 3, "pricing"], ["ju.example", 1, "about"], ["ti.example", 5, "home"]] as const) await db.query("INSERT INTO visitor_days (day, company, key, slug, fn, page) VALUES (current_date - $2::int, $1, 'v_jo_made_up_key_0001', '', 'Sales', $3) ON CONFLICT DO NOTHING", [c, d, pg_]);
-    for (const w of [1440, 390]) {
-      const p = await open("jo", w);
-      await p.locator("[data-look2] [data-site-chart]").waitFor();
+    // Companies came, on Pro (Jo) and on Free (Fay): the first one is the page, then the chart and the feed over the list.
+    const SECRETS = /zebrano/i;
+    /** The parts of the page and where each is, without a word of what they say. */
+    const parts = (p: Page) => p.evaluate(() => [...document.querySelectorAll<HTMLElement>("[data-looking] .sl-hero, .sl-hero h1, .sl-hero .m-btn-primary, [data-site-chart], [data-site-feed], .sl-rows, .sl-co-row, .sl-co, .sl-co > div, .sl-co .m-btn-primary, [data-site-alerts]")].filter((x) => x.checkVisibility()).map((x) => { const r = x.getBoundingClientRect(); const s = getComputedStyle(x); return [x.className.replace(/ (on|picked)$/, "").split(" ").slice(0, 3).join("."), Math.round(r.left / 8), Math.round(r.width / 24) * (x.matches(".m-btn") ? 0 : 1), s.backgroundColor === "rgba(0, 0, 0, 0)" ? "" : s.backgroundColor].join(" "); }));
+    const drawn: Record<string, string[]> = {};
+    for (const k of ["jo", "free"] as const) {
+      const key = `v_${k}_made_up_key_0001`;
+      const free = k === "free";
+      await db.query("DELETE FROM visitor_days");
+      await db.query(`DELETE FROM visitor_sites WHERE member = 'mem_${k}'`);
+      await db.query("INSERT INTO visitor_sites (key, kind, member, host, since, heard) VALUES ($1, 'website', $2, $3, current_date - 20, now())", [key, `mem_${k}`, HOST]);
+      await db.query("INSERT INTO visitor_built (key, told) VALUES ($1, current_date) ON CONFLICT DO NOTHING", [key]);
+      const saw = (c: string, d: number, page: string) => db.query("INSERT INTO visitor_days (day, company, key, slug, fn, page) VALUES (current_date - $2::int, $1, $4, '', 'Sales', $3) ON CONFLICT DO NOTHING", [c, d, page, key]);
+      if (free) {
+        for (const w of [1440, 390]) {
+          const p = await open(k, w);
+          await p.locator("[data-site-page]").waitFor();
+          await p.locator("[data-site-send] li").first().waitFor();
+          const page = await p.locator("[data-looking]").innerText();
+          check(`Free at ${w}: before any company, the same page as on Pro: no name, nothing made up and no plan asked for by the visits`, !SECRETS.test(await p.locator("[data-site-live]").innerText()) && !/Example|Larkfield/.test(page) && !/with Pro/.test(page), page);
+          await shot(p, "21-free-live", w);
+          await p.context().close();
+        }
+      }
+      await db.query("INSERT INTO visitor_kinds (day, key, page, n) SELECT current_date - d, $1, x, 1 + (d + length(x)) % 5 FROM generate_series(0, 3) d, unnest(ARRAY['home','pricing','about']) x", [key]);
+      const FIRST = free ? "zebrano9.example" : "ha.example";
+      await saw(FIRST, 0, "pricing");
+      await saw(FIRST, 1, "about");
+      for (const w of [1440, 390]) {
+        const p = await open(k, w);
+        await p.locator("[data-looking=list] [data-looking-one]").waitFor();
+        const head = await h1(p);
+        const page = await p.locator("[data-looking]").innerText();
+        const lime = await p.locator("[data-looking] .sl-hero .m-btn-primary, [data-looking] .lk-one .m-btn-primary").evaluateAll((xs) => xs.filter((x) => x.checkVisibility()).map((x) => x.textContent!.trim()));
+        check(`${k} at ${w}: the first company is the page, its headline the fact`, / read your pricing page\.$/.test(head) && (await p.locator("[data-site-send]").count()) === 0 && (free ? /^An? /.test(head) : page.includes("This is the first company Merlin could name.")), head);
+        if (free) check(`Free at ${w}: no name anywhere, and the way to it`, !SECRETS.test(await p.locator("[data-looking]").innerHTML()) && lime.join() === "See who it is with Pro,See who it is with Pro", [lime, page]);
+        drawn[`first ${k} ${w}`] = await parts(p);
+        await shot(p, free ? "22-free-first" : "20-first", w);
+        await p.context().close();
+      }
+      await db.query("INSERT INTO visitor_kinds (day, key, page, n) SELECT current_date - d, $1, x, 1 + (d + length(x)) % 5 FROM generate_series(4, 13) d, unnest(ARRAY['home','pricing','about']) x", [key]);
+      for (const [c, d, pg_] of [[free ? "zebrano4.example" : "ju.example", 1, "about"], [free ? "zebrano5.example" : "ti.example", 5, "home"], ["zebrano1.example", 2, "pricing"], ["zebrano2.example", 6, "home"], ["zebrano3.example", 9, "about"]] as const) await saw(c, d, pg_);
+      for (const w of [1440, 390]) {
+        const p = await open(k, w);
+        await p.locator("[data-look2] [data-site-chart]").waitFor();
+        await p.locator("[data-look2] .l2-rows li").first().waitFor();
+        check(`${k} with companies at ${w}: their visits by day, what happens now, and the list under it`, (await p.locator("[data-site-feed]").count()) === 1);
+        if (free) {
+          const page = await p.locator("[data-looking]").innerText();
+          const lime = await p.locator("[data-looking] .sl-hero .m-btn-primary, [data-looking] .lk-one .m-btn-primary").evaluateAll((xs) => xs.filter((x) => x.checkVisibility()).map((x) => x.textContent!.trim()));
+          check(`Free with companies at ${w}: no name, one button to all of them and one on the card`, / companies looked at you\.$/.test(await h1(p)) && !SECRETS.test(page) && lime.join() === "See their names with Pro,See who it is with Pro", [lime, page]);
+        }
+        drawn[`weeks ${k} ${w}`] = await parts(p);
+        await shot(p, free ? "23-free-weeks" : "20-companies", w);
+        if (free) {
+          await p.locator("[data-looking-row]").nth(2).click();
+          check(`Free at ${w}: a tap on a company without a name opens it in the card, with the way to its name`, (await p.locator("[data-looking-one]").getByRole("button", { name: "See who it is with Pro" }).isVisible()));
+        }
+        await p.context().close();
+      }
+    }
+    for (const s of ["first", "weeks"]) for (const w of [1440, 390]) {
+      const [a, b] = ["jo", "free"].map((k) => drawn[`${s} ${k} ${w}`].map((x) => (/m-btn/.test(x) ? x.replace(/ \d+ /, " ") : x)));
+      check(`${s} at ${w}: Pro and Free draw the same parts in the same places`, a.join("\n") === b.join("\n"), [a, b]);
+    }
+    {
+      // Bought from there: Stripe sends them back to the same page, and the names are on it.
+      const p = await open("jo", 1440);
+      await p.goto(`${U}/?p=radar&look=1&paid=1&plan=pro`, { waitUntil: "domcontentloaded" });
       await p.locator("[data-look2] .l2-rows li").first().waitFor();
-      check(`with companies at ${w}: their visits by day, what happens now, and the list under it`, (await p.locator("[data-site-feed]").count()) === 1);
-      await shot(p, "20-companies", w);
+      await p.waitForFunction(() => !location.search.includes("paid"));
+      check("back from paying: the same page, with the names, and nothing left in the address", new URL(p.url()).searchParams.get("p") === "radar" && (await p.locator("[data-looking=list]").count()) === 1 && /ha\.example|Halcyon|Harborqa|Juniper/.test(await p.locator("[data-looking]").innerText()));
       await p.context().close();
     }
   }

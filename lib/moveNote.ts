@@ -636,6 +636,13 @@ function renderTemplate(f: { to: { name: string } | null; me: { first: string; n
   return { subject: tidyLine(t.subject), body: tidyLine(lines.join("\n\n")) };
 }
 
+/** A note with the member's website under their name (Who's looking: "Send your website to a company that fits."). One that has it stays as it is. */
+export function withSite(body: string, site: string | null): string {
+  if (!site || !body.trim() || body.includes(site)) return body;
+  const signed = !/[.?!🙂]$/u.test(body.trimEnd().split("\n").at(-1)!.trim());
+  return `${body.trimEnd()}${signed ? "\n" : "\n\n"}${site}`;
+}
+
 /** The sentences a note's own template wrote (its greeting, sign-off, small talk, claim link and stock phrase aside): 3 or 5. */
 export function templateSentences(f: NoteFacts, voice?: VoiceProfile | VoiceStyle | null): string[] {
   const v = voice ? styleOf(voice) : NEUTRAL_VOICE;

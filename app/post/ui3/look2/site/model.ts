@@ -1,6 +1,8 @@
 /** What the screens for a member's own website work out from what the server sent (lib/visitors/liveView.ts). Pure. */
 import type { LiveRow, LiveView } from "@/lib/visitors/liveView";
 import type { LivePage } from "@/lib/visitors/live";
+import { kindTitle } from "@/lib/visitors/words";
+import type { DayPick } from "@/lib/dayTypes";
 import { shortDay } from "@/lib/pipeline";
 
 export const PAGES: readonly { key: LivePage; name: string; color: string }[] = [
@@ -11,7 +13,7 @@ export const PAGES: readonly { key: LivePage; name: string; color: string }[] = 
 ];
 const LOOKED: Record<LivePage, string> = { home: "Home", pricing: "Pricing", about: "About", other: "Another page" };
 export const lookedAt = (r: LiveRow): string => LOOKED[r.page];
-export const whoWords = (r: LiveRow): string => (r.who === "you" ? "You" : r.who === "someone" ? "Someone" : (r.name ?? "A company"));
+export const whoWords = (r: LiveRow): string => (r.who === "you" ? "You" : r.who === "someone" ? "Someone" : (r.name ?? (r.about ? kindTitle(r.about) : "A company")));
 export const agoWords = (secs: number): string => (secs < 60 ? "Just now" : secs < 3600 ? `${Math.floor(secs / 60)} min ago` : `${Math.floor(secs / 3600)} hr ago`);
 
 export const sumOf = (n: readonly number[]): number => n.reduce((a, b) => a + b, 0);
@@ -38,11 +40,11 @@ export const chartTitle = (v: LiveView): string => {
 };
 
 /** The headline over the live page while no company could be named. */
-export function heroWords(v: LiveView, quiet: boolean): { h: string; p: string; go: "open" | "find" } {
+export function heroWords(v: LiveView, quiet: boolean): { h: string; p: string | null; go: "open" | "find" } {
   const n = totalOf(v);
   if (n === 1) return { h: "Your first visitor is here.", p: "Merlin couldn't name a company this time.", go: "open" };
   if (n) return { h: `${n.toLocaleString("en-US")} visits to your website so far.`, p: "Merlin couldn't name a company yet.", go: "open" };
-  if (v.days.length > 1) return { h: "No visitors yet.", p: "Send your website to a company that fits.", go: "find" };
+  if (v.days.length > 1) return { h: "No visitors yet.", p: null, go: "find" };
   return {
     h: "Your website is live in Merlin.",
     p: quiet ? "Your browser asks not to be tracked, so your own visits won't show up here." : v.rows.some((r) => r.who === "you") ? "Your own visits show up here, but Merlin doesn't count them." : "Open your website and watch your visit show up here.",
@@ -86,3 +88,14 @@ export const quietBrowser = (): boolean => {
   const n = navigator as Navigator & { globalPrivacyControl?: boolean };
   return n.globalPrivacyControl === true || n.doNotTrack === "1" || (window as { doNotTrack?: string }).doNotTrack === "1";
 };
+
+/** The companies to send their website to, from their own day: never one already written to, the ones that fit first, and none whose opens are used up today. */
+export const SEND_SHOWN = 3;
+export const sendPicks = (xs: readonly DayPick[]): DayPick[] => {
+  const open = xs.filter((p) => p.state !== "moved" && p.can !== "capped");
+  const fit = open.filter((p) => p.fits);
+  return (fit.length ? fit : open).slice(0, SEND_SHOWN);
+};
+/** The colour of a kind of page, from its word ("Pricing page"). */
+export const siteColor = (word: string): string => (PAGES.find((p) => word.startsWith(p.name)) ?? PAGES[3]).color;
+export const pageShort = (word: string): string => word.replace(/ page$/, "");

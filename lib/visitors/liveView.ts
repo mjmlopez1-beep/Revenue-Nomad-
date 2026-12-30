@@ -6,10 +6,11 @@ import { fetchHomepage } from "../about/fetch";
 import { fixedPref } from "../inbox";
 import { slackAppConfigured } from "../notify/slackApp";
 import { loadSeed, loadState, type Member } from "../table";
+import type { About } from "./about";
 import { dayOf } from "./core";
 import { LIVE_PAGES, liveRows, liveWaiting, lookOf, markFor, noteLook, type LiveHit, type LivePage, type Look } from "./live";
 import { builderKey, hasLine, madeWith } from "./made";
-import { visitorFacts } from "./read";
+import { lookRef, visitorFacts } from "./read";
 import { siteFor } from "./siteFor";
 import { heardByLook, inLane, siteByKey, visitorsPool, type Site } from "./store";
 
@@ -23,9 +24,14 @@ export interface LiveRow {
   /** The company, when this member may see its name. */
   name?: string;
   website?: string;
+  /** With no name: what may be said of it (about.ts), the same as in the list. */
+  about?: About;
+  /** Its row in the list. */
+  key?: string;
   page: LivePage;
   ago: number;
 }
+type Known = Pick<LiveRow, "name" | "website" | "about" | "key">;
 export interface LiveView {
   /** The day the server goes by (YYYY-MM-DD). */
   today: string;
@@ -50,12 +56,17 @@ const mine = async (me: Member, key: string): Promise<Site | null> => {
 };
 
 /** The names this member may see, by website. Worked out again after a while, or for a company not met yet: the live page asks every few seconds. */
-const names = new Map<string, { at: number; asked: Set<string>; by: Map<string, string> }>();
-async function namesFor(me: Member, sites: readonly string[], nowMs: number): Promise<Map<string, string>> {
+const names = new Map<string, { at: number; asked: Set<string>; by: Map<string, Known> }>();
+async function namesFor(me: Member, sites: readonly string[], nowMs: number): Promise<Map<string, Known>> {
   const had = names.get(me.id);
   if (had && nowMs - had.at < 30_000 && sites.every((x) => had.asked.has(x))) return had.by;
-  const f = await visitorFacts(me, nowMs, false);
-  const by = new Map((f?.mine ?? []).flatMap((r) => (r.company.name && r.company.website && !r.company.locked ? [[r.company.website, r.company.name] as const] : [])));
+  const f = await visitorFacts(me, nowMs, false, false, true);
+  const keys = new Map((f?.mine ?? []).map((r) => [r.ref, r.company]));
+  const by = new Map(sites.flatMap((site) => {
+    const key = lookRef(me.id, site);
+    const c = keys.get(key);
+    return !c ? [] : [[site, c.name && c.website && !c.locked ? { key, name: c.name, website: c.website } : { key, about: c.about }] as const];
+  }));
   if (names.size >= 500) names.clear();
   names.set(me.id, { at: nowMs, asked: new Set(sites), by });
   return by;
@@ -67,7 +78,7 @@ export async function liveView(me: Member, key: string, nowMs = Date.now()): Pro
   if (!site) return null;
   const hits = liveRows(key, nowMs);
   const companies = [...new Set(hits.flatMap((r) => r.company ?? []))];
-  const by = companies.length ? await namesFor(me, companies, nowMs) : new Map<string, string>();
+  const by = companies.length ? await namesFor(me, companies, nowMs) : new Map<string, Known>();
   const today = dayOf(nowMs);
   const first = dayOf(nowMs, CHART_DAYS - 1);
   const n = new Map<string, number>();
@@ -85,8 +96,7 @@ export async function liveView(me: Member, key: string, nowMs = Date.now()): Pro
     heard: !!site.heard,
     look: lookOf(key, nowMs),
     rows: hits.map(({ company, ...r }) => {
-      const name = company ? by.get(company) : undefined;
-      return { ...r, ...(name ? { name, website: company! } : {}) };
+      return { ...r, ...(company ? by.get(company) : undefined) };
     }),
     days,
   };

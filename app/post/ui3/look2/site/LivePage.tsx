@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * The live page of the member's own website (RN_LOOK_SITE): each visit as it happens, the visits of each day by kind of page, what a company
- * will look like, and where Merlin tells them. Every number is a visit that was counted. The one made-up company says "Example".
+ * The live page of the member's own website (RN_LOOK_SITE): each visit as it happens, the visits of each day by kind of page, companies
+ * of their own to send it to, and where Merlin tells them. Nothing here is made up: every number is a visit that was counted.
  */
 import { useEffect, useState, type ReactNode } from "react";
 import { BrandLogo } from "../../../../ui/BrandLogo";
@@ -17,10 +17,14 @@ import { takeLookSlack, useApp } from "../../../shell/pages";
 import { Ic } from "../../icons";
 import { ask } from "../../Looking";
 import { Tick } from "../ExampleList";
-import { PAGES, agoWords, chartTitle, colsOf, heroWords, lookedAt, quietBrowser, sumOf, whoWords } from "./model";
+import { dayWord } from "@/lib/visitors/words";
+import { dayCount, lastWords, type Shown } from "../model";
+import { PAGES, agoWords, chartTitle, colsOf, heroWords, lookedAt, pageShort, quietBrowser, siteColor, sumOf, whoWords } from "./model";
 import { Globe } from "./pics";
+import { SendTo } from "./SendTo";
 import { useLive } from "./useLive";
 import "./site.css";
+import "./livelist.css";
 
 const EVERY_MS = 4_000;
 
@@ -58,7 +62,7 @@ export const HostTab = ({ host }: { host: string }) => (
 export const liveSites = (view: LookingView): VisitorPlace[] => (view.look2?.site ? view.places.filter((p) => p.kind === "website" && !p.company && p.connected && p.on) : []);
 
 /** The chart and the visits as they happen: on the live page, and over the companies once some looked. */
-export function LiveTop({ sites, id, pick, v, failed, again }: { sites: readonly VisitorPlace[]; id: string; pick: (id: string) => void; v: LiveView | null; failed: boolean; again: () => void }) {
+export function LiveTop({ sites, id, pick, v, failed, again, open }: { sites: readonly VisitorPlace[]; id: string; pick: (id: string) => void; v: LiveView | null; failed: boolean; again: () => void; /** A company in the visits, tapped: its card. */ open?: (key: string) => void }) {
   return (
     <>
       {sites.length > 1 ? (
@@ -72,7 +76,7 @@ export function LiveTop({ sites, id, pick, v, failed, again }: { sites: readonly
       ) : null}
       <div className="sl-row" data-site-live>
         {v ? <Chart v={v} /> : <section className="sl-c sl-chart" aria-busy={!failed}><h2>{failed ? "Your visits didn't load." : "Loading your visits"}</h2>{failed ? <button type="button" className="m-btn m-btn-primary" onClick={again}>Try again</button> : null}</section>}
-        <Feed v={v} />
+        <Feed v={v} open={open} />
       </div>
     </>
   );
@@ -116,7 +120,7 @@ const Person = () => (
     <path d="M5 20c1-4 4-6 7-6s6 2 7 6" />
   </svg>
 );
-function Feed({ v }: { v: LiveView | null }) {
+function Feed({ v, open }: { v: LiveView | null; open?: (key: string) => void }) {
   const c = useApp();
   const rows = (v?.rows ?? []).slice(0, 4);
   return (
@@ -128,9 +132,15 @@ function Feed({ v }: { v: LiveView | null }) {
       <ul aria-live="polite">
         {rows.map((r, i) => (
           <li key={`${r.who}${r.name ?? ""}${r.page}${i}`} className={i === 0 && r.ago < 60 ? "new" : ""} data-who={r.who}>
-            {r.who === "you" ? <Avatar className="m-av" name={c.me.name || "You"} id={c.me.id} pic={c.me.picture} s={38} label="" /> : r.name ? <CompanyLogo name={r.name} domain={r.website ?? null} /> : <span className="sl-who"><Person /></span>}
+            {r.who === "you" ? <Avatar className="m-av" name={c.me.name || "You"} id={c.me.id} pic={c.me.picture} s={38} label="" /> : r.name ? <CompanyLogo name={r.name} domain={r.website ?? null} /> : r.who === "company" ? <span className="lk-lock" aria-hidden><Ic n="lock" /></span> : <span className="sl-who"><Person /></span>}
             <div>
-              <b>{whoWords(r)}</b>
+              {open && r.key ? (
+                <button type="button" className="sl-open" onClick={() => open(r.key!)}>
+                  {whoWords(r)}
+                </button>
+              ) : (
+                <b>{whoWords(r)}</b>
+              )}
               <small>Looked at {lookedAt(r)}</small>
             </div>
             <em>{agoWords(r.ago)}</em>
@@ -140,7 +150,7 @@ function Feed({ v }: { v: LiveView | null }) {
           <li className="ghost">
             <span className="sl-who"><Person /></span>
             <div>
-              <b>Waiting for the next visit</b>
+              <b>Waiting for your next visitor</b>
               <small>New visits show up here</small>
             </div>
           </li>
@@ -149,32 +159,29 @@ function Feed({ v }: { v: LiveView | null }) {
     </section>
   );
 }
-const Example = () => (
-  <section className="sl-c sl-ex" aria-label="Example of a company that looked at you">
-    <span className="sl-ext">Example</span>
-    <div className="sl-ex1">
-      <svg width="56" height="56" viewBox="0 0 48 48" aria-hidden="true">
-        <rect width="48" height="48" rx="12" fill="#e9992b" />
-        <path d="M26 7 13 27h9l-3 14 16-21H25Z" fill="#fff" />
-      </svg>
-      <div>
-        <h2>Larkfield Energy</h2>
-        <small>Energy · 200 people</small>
-        <span className="sl-fit"><Tick /> Fits your ideal client</span>
-      </div>
-    </div>
-    <div>
-      <small>Looked at</small>
-      <p><i style={{ background: PAGES[1].color }} aria-hidden /> Pricing <em>Today</em></p>
-      <p><i style={{ background: PAGES[2].color }} aria-hidden /> About <em>Yesterday</em></p>
-    </div>
-    <div>
-      <small>Who to write to</small>
-      <b>Renee Oduya</b>
-      <small>Chief Revenue Officer</small>
-    </div>
-  </section>
-);
+/** One company that looked: the same row on every plan, with a lock and what it is in place of a logo and a name. */
+export function LiveRowBtn({ x, name, today, on, logo, onClick }: { x: Shown; name: string; today: string; on: boolean; logo: ReactNode; onClick: () => void }) {
+  const last = x.seen[0];
+  return (
+    <button type="button" className={`sl-co-row${on ? " on" : ""}`} aria-current={on || undefined} onClick={onClick} data-looking-row>
+      {logo}
+      <span className="sl-co-t">
+        <b>{name}</b>
+        <small>
+          <i className={`l2-c ${last.place}`} style={last.place === "site" ? { background: siteColor(last.what) } : undefined} aria-hidden />
+          {last.place === "site" ? pageShort(last.what) : lastWords(x)}
+        </small>
+      </span>
+      {x.r?.fits ? (
+        <span className="sl-fits">
+          <Tick /> Fits you
+        </span>
+      ) : null}
+      <time dateTime={last.day}>{dayWord(last.day, today)}</time>
+      <span className="sl-n">{dayCount(x.n)}</span>
+    </button>
+  );
+}
 /** Where Merlin tells them, as it is now: never an ask for what is there already. */
 export function Alerts({ view, set }: { view: LookingView; set: (v: LookingView) => void }) {
   const c = useApp();
@@ -282,7 +289,7 @@ export function LivePage({ view, set, live, find }: { view: LookingView; set: (v
       <Told site={site!} set={set} />
       <LiveTop sites={live.sites} id={site!.id} pick={live.setPick} v={v} failed={live.failed} again={live.again} />
       <div className="sl-row">
-        <Example />
+        <SendTo site={site!.website!} />
         <Alerts view={view} set={set} />
       </div>
     </div>

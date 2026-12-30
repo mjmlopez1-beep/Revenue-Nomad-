@@ -179,7 +179,7 @@ const foundingDiscount = () => ({ "discounts[0][coupon]": FOUNDING_COUPON });
  * then, so the days left are kept and the first charge lands when the trial ends. It goes in the
  * metadata too, so the webhook reads it on every event.
  */
-export async function checkoutPro(who: Who, interval: "month" | "year", base: string, trialEnd?: number | null, tier: "pro" | "close" = "pro", founding = false): Promise<string> {
+export async function checkoutPro(who: Who, interval: "month" | "year", base: string, trialEnd?: number | null, tier: "pro" | "close" = "pro", founding = false, /** Bought from Who's looking: back on that page, with the names showing. */ look = false): Promise<string> {
   const trial = trialEnd && Number.isFinite(trialEnd) ? Math.floor(trialEnd) : null;
   const off = foundingCheckout(founding, tier, interval);
   if (off) await ensureFoundingCoupon();
@@ -188,8 +188,8 @@ export async function checkoutPro(who: Who, interval: "month" | "year", base: st
     "line_items[0][price]": priceFor(tier, interval),
     "line_items[0][quantity]": 1,
     // Back on Home, where the one-time welcome is (app/post/TradingPost.tsx reads paid=1, and plan= for the thanks to name the plan bought).
-    success_url: `${base}/?paid=1&plan=${tier}`,
-    cancel_url: `${base}/?p=billing`,
+    success_url: `${base}/?${look ? "p=radar&look=1&" : ""}paid=1&plan=${tier}`,
+    cancel_url: `${base}/?p=${look ? "radar&look=1" : "billing"}`,
     client_reference_id: who.ref,
     "metadata[ref]": who.ref,
     "metadata[interval]": interval,

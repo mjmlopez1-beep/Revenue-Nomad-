@@ -5,7 +5,7 @@
  */
 import type { DayRead, LookingRow, LookingView } from "@/lib/visitors/read";
 import type { LinkPerson } from "@/lib/visitors/people";
-import { howLong, pagesOf } from "@/lib/visitors/words";
+import { howLong, kindWords, pagesOf } from "@/lib/visitors/words";
 import { shortDay } from "@/lib/pipeline";
 
 export type Place = "site" | "profile" | "case";
@@ -208,4 +208,9 @@ export const addable = (xs: readonly Row[], inPipe: ReadonlySet<string>): string
 export const readWords = (r: Pick<LookingRow, "days">): string => {
   const p = pagesOf(r.days?.[0]?.pages ?? [])[0];
   return !p ? "Looked at you" : p.kind === "other" ? "Read a page of your website" : `Read your ${p.kind === "profile" || p.kind === "proof" ? p.word : p.word.charAt(0).toLowerCase() + p.word.slice(1)}`;
+};
+/** The first company, as the headline: "Harborline Data read your pricing page.", or with no name "A software company in Texas read your pricing page.": the same facts its card has. */
+export const firstWords = (r: LookingRow, name: string): string => {
+  const did = readWords(r);
+  return `${r.locked ? `${kindWords(r.about)}${r.about.place ? ` in ${r.about.place}` : ""}` : name} ${did.charAt(0).toLowerCase()}${did.slice(1)}.`;
 };

@@ -18,6 +18,7 @@ import { addSignIn } from "../signin";
 import { closeHiddenFor, soonFor } from "../soon";
 import { peek } from "../cow";
 import { alone, beginMoney, claimsOn, type CreditKey, type Money } from "../db/claims";
+import { lookSiteEnv } from "../visitors/env";
 import { FOUNDING_ENDED, foundingOn, isFounding } from "./founding";
 import { parseOwn } from "../ownKeys";
 
@@ -158,7 +159,7 @@ export async function billingAction(token: string | null, op: BillingOp, body: {
         // No discount applied on its own, beta members included: a code is typed in Stripe's box at checkout. The one
         // exception is a founding account buying Pro monthly (lib/billing/founding.ts): the founding coupon.
         const interval = body.interval === "year" ? "year" : "month";
-        return { url: await stripe.checkoutPro(who, interval, base, keepTrialEnd(rec, nowMs), tier, isFounding(rec)) };
+        return { url: await stripe.checkoutPro(who, interval, base, keepTrialEnd(rec, nowMs), tier, isFounding(rec), body.from === "looking" && lookSiteEnv()) };
       }
       case "tier": {
         // Upgrade from Pro to Close, or back, on the subscription they have: Stripe prorates.

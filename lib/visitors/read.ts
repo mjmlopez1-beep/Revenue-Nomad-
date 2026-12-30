@@ -102,7 +102,7 @@ export interface VisitorFacts {
 }
 
 /** A row's own key, which stands for the company to this member alone. */
-const lookRef = (member: string, company: string): string => tableInternals.pubId(`look ${member} ${company}`);
+export const lookRef = (member: string, company: string): string => tableInternals.pubId(`look ${member} ${company}`);
 /** Everything a screen needs for this member, or null while off. `pool`: what is at others too (an alert never reads it). `tell`: what a Slack post needs. `home`: with `pool` off, what Home's card adds: what an unnamed company is, and who opened a link. */
 export async function visitorFacts(me: Member, nowMs = Date.now(), pool = true, tell = false, home = false): Promise<VisitorFacts | null> {
   if (!visitorsOn()) return null;

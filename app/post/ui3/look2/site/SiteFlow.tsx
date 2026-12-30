@@ -17,7 +17,7 @@ import { copyText } from "../../../hooks";
 import { openSettings } from "../../../settings/at";
 import { useApp } from "../../../shell/pages";
 import { ask } from "../../Looking";
-import { ExampleList, Tick } from "../ExampleList";
+import { Tick } from "../ExampleList";
 import { Scene } from "../Scene";
 import { askLink, keepAt, readAt, type At } from "./model";
 import { BuilderLogo, SitePic, Spin, StepPic } from "./pics";
@@ -156,8 +156,9 @@ export function SiteFlow({ place, change, done }: { place: LookingView["places"]
       {t}
     </h1>
   );
-  const screen = (key: string, left: React.ReactNode, pic?: React.ReactNode, sand = false) => (
-    <div className={`sl-flow${sand ? " sand" : ""}`} data-site-step={key}>
+  /** Beside every step: the step itself, or their own website. Never a made-up company. */
+  const screen = (key: string, left: React.ReactNode, pic: React.ReactNode = own(false)) => (
+    <div className="sl-flow" data-site-step={key}>
       <Scene pic={pic}>{left}</Scene>
     </div>
   );
@@ -176,17 +177,7 @@ export function SiteFlow({ place, change, done }: { place: LookingView["places"]
         </button>
         <div className="sl-qs">{q("Not now", () => end.current())}</div>
       </>,
-      <div className="sl-chat">
-        <figure className="sl-talk">
-          <figcaption>Example</figcaption>
-          <p>Which companies visited my website this week?</p>
-          <div>
-            <BrandLogo brand={after} size={24} named />
-            <span><b>Birchwell Software fits your ideal client.</b> Birchwell visited your pricing page today.</span>
-          </div>
-        </figure>
-        <ExampleList />
-      </div>,
+      own(true),
     );
   }
   if (heard)
@@ -201,7 +192,6 @@ export function SiteFlow({ place, change, done }: { place: LookingView["places"]
         </span>
       </>,
       own(true),
-      true,
     );
   if (testing)
     return screen(
@@ -214,7 +204,6 @@ export function SiteFlow({ place, change, done }: { place: LookingView["places"]
         <div className="sl-qs">{q("Stop the test", () => setTest(null))}</div>
       </>,
       own(false),
-      true,
     );
   const last = guide?.at(-1);
   if (test?.said)
@@ -237,7 +226,6 @@ export function SiteFlow({ place, change, done }: { place: LookingView["places"]
         </HowThis>
       </>,
       last ? <StepPic step={last} k={built} name={name ?? "Your website"} code={place.line!} /> : own(false),
-      true,
     );
   if (at.on === "asked") {
     const app = at.app === "claude" ? "Claude" : "ChatGPT";
@@ -291,8 +279,7 @@ export function SiteFlow({ place, change, done }: { place: LookingView["places"]
         ) : null}
         {s.is === "do" && builder?.plan ? <p className="sl-small">{builder.plan}</p> : null}
       </>,
-      s.is === "copy" ? undefined : <StepPic step={s} k={built} name={name ?? "Your website"} code={place.line!} />,
-      s.is !== "copy",
+      s.is === "copy" ? own(false) : <StepPic step={s} k={built} name={name ?? "Your website"} code={place.line!} />,
     );
   }
   if (at.on === "help")
