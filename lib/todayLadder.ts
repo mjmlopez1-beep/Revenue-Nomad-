@@ -239,10 +239,10 @@ const MATCH_WORDS: [IcpKey, string][] = [["industries", "industry"], ["employees
 function seatOf(i: CoInfo, fn: string | null): { line: string | null; taken: boolean } {
   if (!fn) return { line: null, taken: false };
   const full = fullTimeLead(i, fn);
-  if (full) return { line: `Has a full-time ${fn} leader.`, taken: true };
-  if (i.fnState.hired.includes(fn)) return { line: `Hired a fractional ${fn} leader before.`, taken: false };
-  if (i.leads.some((l) => l.fn === fn && isFractionalLead(l))) return { line: `A fractional ${fn} leader is on the team.`, taken: false };
-  if (i.hiringFns.includes(fn)) return { line: `Hiring for ${fn} now.`, taken: false };
+  if (full) return { line: `They have a full-time ${fn} leader.`, taken: true };
+  if (i.fnState.hired.includes(fn)) return { line: `They've had a fractional ${fn} leader before.`, taken: false };
+  if (i.leads.some((l) => l.fn === fn && isFractionalLead(l))) return { line: `They have a fractional ${fn} leader now.`, taken: false };
+  if (i.hiringFns.includes(fn)) return { line: `They're hiring for ${fn} now.`, taken: false };
   return { line: null, taken: false };
 }
 
@@ -260,21 +260,21 @@ export function standing(i: CoInfo, x: Look): Stand {
     const open = i.hiringFns.find((f) => f === x.fn) ?? (seat.taken ? undefined : x.before.find((f) => i.hiringFns.includes(f)));
     if (open) return { rung: "hiring", fits, head: `${who} is hiring for ${open}.`, line: open === mine ? null : seat.line };
     const past = i.engs.filter((e) => isLeaderHire(e) && !e.yours && shown(e.cells.function) !== x.fn && !!shown(e.cells.function));
-    if (past.length && !seat.taken) return { rung: "hired", fits, head: past.length === 1 ? `${who} hired ${fnLeader([namedFn(shown(past[0].cells.function))])} before.` : `${who} hired ${numWord(past.length).toLowerCase()} fractional leaders before.`, line: mine && seat.line === `Hired a fractional ${mine} leader before.` ? `Hired one for ${mine} too.` : seat.line };
+    if (past.length && !seat.taken) return { rung: "hired", fits, head: past.length === 1 ? `${who} has hired ${fnLeader([namedFn(shown(past[0].cells.function))])}.` : `${who} has hired ${numWord(past.length).toLowerCase()} fractional leaders.`, line: mine && seat.line === `They've had a fractional ${mine} leader before.` ? `They've had a fractional ${mine} leader too.` : seat.line };
   }
   if (x.like && row && !seat.taken && x.like.test(i)) {
     const r = rankLike([row], x.like.tokens, x.like.seeds, !!x.me.like2)[0];
-    if (r?.like) return { rung: "like", fits, head: `${who} is like ${r.like}, one of your clients.`, line: /^Same /.test(r.why) && r.why.length <= 60 ? `${r.why}.` : seat.line };
+    if (r?.like) return { rung: "like", fits, head: `${who} is similar to your client ${r.like}.`, line: /^Same /.test(r.why) && r.why.length <= 60 ? `${r.why}.` : seat.line };
   }
   if (fits) return { rung: seat.taken ? "led" : "fits", fits, head: `${who} fits your ideal client.`, line: seat.line };
   const p = fitParts(x.icp, facts);
   const met = MATCH_WORDS.filter(([k]) => p[k] === true).map(([, v]) => v).slice(0, 3);
   const near = seat.taken ? "taken" : (`near${nearStep(x.icp, facts) || 5}` as Rung);
-  if (met.length) return { rung: near, fits, head: `${who} matches your ideal client's ${join(met)}.`, line: seat.line };
+  if (met.length) return { rung: near, fits, head: `${who} matches your ideal client on ${join(met)}.`, line: seat.line };
   const hires = i.fnState.hired.filter((f) => !!namedFn(f));
-  if (hires.length) return { rung: near, fits, head: `${who} hired ${fnLeader([hires[0]])} before.`, line: seat.line === `Hired ${fnLeader([hires[0]])} before.` ? null : seat.line };
+  if (hires.length) return { rung: near, fits, head: `${who} has hired ${fnLeader([hires[0]])}.`, line: seat.line === `They've had ${fnLeader([hires[0]])} before.` ? null : seat.line };
   // Nothing to say of it but that it is new to them.
-  const bare = `${who} is not in your targets yet.`;
+  const bare = `You haven't added ${who === "This company" ? "this company" : who} yet.`;
   return { rung: near, fits, head: mine ? (seat.taken ? `${who} has a full-time ${mine} leader.` : i.hiringFns.includes(mine) ? `${who} is hiring for ${mine}.` : bare) : bare, line: null };
 }
 

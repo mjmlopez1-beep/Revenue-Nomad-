@@ -28,7 +28,7 @@ export function writeFirstday(dir: string, edit?: (s: any, seed: any) => void): 
 const NAMES: [string, string][] = [
   ["Northwind Labs", "Birchwell Software"], ["northwindlabs.example", "birchwellsoftware.example"], ["Brightline Health", "Coppervale Health"], ["Cobalt Robotics", "Kestrel Bio"], ["Fernhill Data", "Dunmere Freight"], ["Mapleton Cloud", "Larkfield Energy"],
   ["Halcyon Freight", "Alderbrook Labs"], ["Ashgrove Works", "Norwood Dental"], ["Tidewater Apps", "Millbrook AI"], ["Ana Reyesmade", "Renee Oduya"], ["Sana Khoury", "Dana Oduya"],
-  ["Tom Marshmade", "Dana Whitfield"], ["Ivo Brandmade", "Marcus Bell"], ["Avery Loopmade", "Vera Tran"], ["Robin Loopmade", "Vera Tran"], ["Jordan Loopmade", "Vera Tran"],
+  ["Tom Marshmade", "Dana Whitfield"], ["Ivo Brandmade", "Marcus Bell"], ["Avery Loopmade", "Vera Tran"], ["Robin Loopmade", "Vera Tran"], ["Jordan Loopmade", "Vera Tran"], ["Sky Loopmade", "Vera Tran"],
 ];
 /**
  * The browser's world (scripts/test-first-day-walk.mts): each company its own industry, place and someone who decides at two of them,
