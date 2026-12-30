@@ -58,7 +58,7 @@ import { raisedWithin } from "@/lib/funding/types";
 import { GiveChips, PersonBtn, useClayBack, type PersonRef } from "./PersonCard";
 import { PassButton } from "../PeerSheets";
 import { CO_ACT_WORDS } from "./coActs";
-import { askedOf, dealWord, pastTarget, useDeal } from "./dealState";
+import { YOUR_CLIENT, askedOf, clientOf, dealWord, pastTarget, useDeal } from "./dealState";
 import { NextStepSheet, stepWords } from "./NextStep";
 import { reasonFor } from "./reasonFor";
 import { useRecord } from "./recordStore";
@@ -170,11 +170,16 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
   }, [c.table.tab]);
   const [tile, setTile] = usePlace<Tile>("co.tile", "all");
   const [qf, setQf] = usePlace<QF | null>("co.quick", null);
+  // From "Find a client" the list comes first, until another list is picked.
+  const [first, setFirst] = usePlace<boolean>("co.first", false);
   const q = c.table.query.trim().toLowerCase();
   const fn = c.me.function && c.me.function !== "Other" ? c.me.function : null;
   const hasIcp = !icpEmpty(c.me.icp);
   useEffect(() => {
-    if (takeFits() && hasIcp) (setTile("ideal"), setTab("all"));
+    if (!takeFits()) return;
+    setTile(hasIcp ? "ideal" : "all");
+    setTab("all");
+    setFirst(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -265,6 +270,7 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
     const res = await acts.addPipe(r.i.c.id);
     pipeAddedToast(toast, res, { id: r.i.c.id, openCompany: c.openCompany });
   };
+  const listFirst = first && tab === "all" && tile === (hasIcp ? "ideal" : "all");
   const hide = async (r: TRow) => {
     const res = await c.act(ui3Action({ ui3Hide: { id: r.i.c.id, on: true } }), { quiet: true });
     if (!res.ok) return;
@@ -278,40 +284,44 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
     <PageShell template="list" className="u3-tg">
       <div className="u3-wrap">
         <Band title="Companies" lede="The companies to win as your next client." />
-        <CompaniesAsk />
-        <IcpSuggestCard />
+        {!listFirst && (
+          <>
+            <CompaniesAsk />
+            <IcpSuggestCard />
 
-        <h2 className="sr-only">Start from a question</h2>
-        <div className="m-qcards">
-          <button type="button" className="m-qcard am" aria-pressed={tile === "hiring"} onClick={() => (setTile(tile === "hiring" ? "all" : "hiring"), setTab("all"))}>
-            <Ic n="brief" className="m-qi" />
-            <h3 className="m-h3">Who&apos;s hiring for my expertise?</h3>
-            <p>{hiringN.companies && !t.loading ? `${hiringLine({ companies: hiringN.companies, fn: countedFn(fn), icp: hasIcp })}.` : hasIcp ? "Companies that fit your ideal client with an open role in your function." : "Companies with an open role in your function."}</p>
-            <Art name="doorway" className="m-qart" />
-            <span className="m-iconbtn m-go" aria-hidden="true">
-              <Ic n="arrow" />
-            </span>
-          </button>
-          {/* With no ideal client yet nothing can match: the card opens it to set instead of an empty list. */}
-          <button type="button" className="m-qcard co" aria-pressed={hasIcp ? tile === "ideal" : undefined} onClick={() => (hasIcp ? (setTile(tile === "ideal" ? "all" : "ideal"), setTab("all")) : openIcp())}>
-            <Ic n="star" className="m-qi" />
-            <h3 className="m-h3">Who fits my ideal client?</h3>
-            <p>{!hasIcp ? "Say who you want as clients, and Merlin lists the companies that match." : ideal.length && !t.loading ? idealTileWords(ideal.length, counts?.fit ?? null) : "Companies that match most of your ideal client, from the facts on file."}</p>
-            <Art name="summit" className="m-qart" />
-            <span className="m-iconbtn m-go" aria-hidden="true">
-              <Ic n="arrow" />
-            </span>
-          </button>
-          <button type="button" className="m-qcard gold" onClick={onLike}>
-            <Ic n="layers" className="m-qi" />
-            <h3 className="m-h3">Find clients like my past clients.</h3>
-            <p>Lookalikes of the companies you held seats at.</p>
-            <Art name="arches" className="m-qart" />
-            <span className="m-iconbtn m-go" aria-hidden="true">
-              <Ic n="arrow" />
-            </span>
-          </button>
-        </div>
+            <h2 className="sr-only">Start from a question</h2>
+            <div className="m-qcards">
+              <button type="button" className="m-qcard am" aria-pressed={tile === "hiring"} onClick={() => (setTile(tile === "hiring" ? "all" : "hiring"), setTab("all"))}>
+                <Ic n="brief" className="m-qi" />
+                <h3 className="m-h3">Who&apos;s hiring for my expertise?</h3>
+                <p>{hiringN.companies && !t.loading ? `${hiringLine({ companies: hiringN.companies, fn: countedFn(fn), icp: hasIcp })}.` : hasIcp ? "Companies that fit your ideal client with an open role in your function." : "Companies with an open role in your function."}</p>
+                <Art name="doorway" className="m-qart" />
+                <span className="m-iconbtn m-go" aria-hidden="true">
+                  <Ic n="arrow" />
+                </span>
+              </button>
+              {/* With no ideal client yet nothing can match: the card opens it to set instead of an empty list. */}
+              <button type="button" className="m-qcard co" aria-pressed={hasIcp ? tile === "ideal" : undefined} onClick={() => (hasIcp ? (setTile(tile === "ideal" ? "all" : "ideal"), setTab("all")) : openIcp())}>
+                <Ic n="star" className="m-qi" />
+                <h3 className="m-h3">Who fits my ideal client?</h3>
+                <p>{!hasIcp ? "Say who you want as clients, and Merlin lists the companies that match." : ideal.length && !t.loading ? idealTileWords(ideal.length, counts?.fit ?? null) : "Companies that match most of your ideal client, from the facts on file."}</p>
+                <Art name="summit" className="m-qart" />
+                <span className="m-iconbtn m-go" aria-hidden="true">
+                  <Ic n="arrow" />
+                </span>
+              </button>
+              <button type="button" className="m-qcard gold" onClick={onLike}>
+                <Ic n="layers" className="m-qi" />
+                <h3 className="m-h3">Find clients like my past clients.</h3>
+                <p>Lookalikes of the companies you held seats at.</p>
+                <Art name="arches" className="m-qart" />
+                <span className="m-iconbtn m-go" aria-hidden="true">
+                  <Ic n="arrow" />
+                </span>
+              </button>
+            </div>
+          </>
+        )}
 
         <div className="tg-bar">
           <div className="m-tabs" role="tablist" aria-label="Lists">
@@ -716,7 +726,12 @@ export function TRowView({ r, cols, radar, fn, onPipe, onHide, busy, opened, fla
       </div>
       <div className="m-rowact" role="cell">
         {/* The one action set, in its one order (coActs.ts): Open, Add to pipeline, Draft a note, Refer it; then More. */}
-        {r.inPipe ? (
+        {clientOf(c.me, i.c.id) && !r.open ? (
+          <span className="m-btn m-btn-done" data-co-act="pipeline" data-client>
+            <Ic n="check" />
+            {YOUR_CLIENT}
+          </span>
+        ) : r.inPipe ? (
           <span className="m-btn m-btn-done" data-co-act="pipeline">
             <Ic n="check" />
             {dealWord(deal)}

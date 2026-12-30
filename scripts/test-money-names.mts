@@ -112,6 +112,7 @@ async function walk(name: string, f: () => Promise<void>) {
     check(`${name}: walked to its end`, false, String(e).slice(0, 400));
   }
 }
+const parts = new Set<string>();
 const row = (p: any, name: string) => p.locator(".bi-tab tbody tr", { hasText: name }).first();
 const typeCo = async (p: any, root: string, text: string) => {
   const box = p.locator(`${root} input[role=combobox], ${root} .cof input, ${root} input[aria-autocomplete]`).first();
@@ -287,10 +288,68 @@ await walk("find", async () => {
   await p.waitForFunction(() => /find/.test(location.href) || /Companies/.test(document.querySelector("h1")?.textContent ?? ""));
   check("Find a client opens Companies, not Add a deal", (await p.locator(".pl2-drawer").count()) === 0);
   await p.waitForTimeout(1500);
-  check("...on the ones that fit", (await p.locator(".m-qcard.co[aria-pressed=true]").count()) === 1 && !/No opportunities yet/.test(await p.locator("body").innerText()));
+  check("...on the ones that fit", (await p.locator('.m-tab[data-tab="all"][aria-selected=true]').count()) === 1 && /Matches most of my ideal client/.test(await p.locator("body").innerText()) && !/No opportunities yet/.test(await p.locator("body").innerText()));
+  // Owner, Dec 30, 2026: from that button the companies are what they see first.
+  const first = p.locator("#tp-results [role=row], .m-table.tg [role=row], .m-table.tg [data-list-empty]").nth(1);
+  const top = await first.boundingBox({ timeout: 4000 }).catch(() => null);
+  check("...with the first company on the screen at 1440 by 900", !!top && top.y + top.height <= 900 && (await p.locator(".m-qcards").count()) === 0, top);
+  check("...and no client of theirs offered", !(await p.locator('.m-table.tg [role=row]:has-text("Coppervale") [data-co-act=pipeline]:has-text("Add to targets")').count()));
   await shot(p, "find-client-1440");
+  await p.locator('.m-tab[data-tab="opps"]').click();
+  await p.locator(".m-qcards").waitFor();
+  check("another list brings the questions back", true);
+  await p.locator('.m-tab[data-tab="all"]').click();
+  await p.locator(".m-chip.am").click().catch(() => {});
   await p.context().close();
 });
+
+for (const w of [1440, 390])
+  await walk(`theirs ${w}`, async () => {
+    const p = await money(w);
+    await row(p, "Coppervale").locator("button.bi-who").click();
+    await p.locator("[data-co-top]:not([data-co-top=wait])").waitFor();
+    const card = await words(p, "[data-co-top]");
+    check(`${w}: a client's page says they are a client, and since when`, /has been your client since [A-Z][a-z]{2} \d{4}\./.test(card) && !/targets/i.test(card), card);
+    check(`${w}: nothing on it offers them as a target`, (await p.getByRole("button", { name: /Add to (my )?targets/ }).count()) === 0);
+    check(`${w}: it fits`, (await wide(p)) <= 0);
+    await shot(p, `client-page-${w}`);
+    await p.getByRole("button", { name: "Open in Money" }).click();
+    await p.waitForSelector(".bi-kv");
+    check(`${w}: the way to Money opens that client`, /Coppervale/.test(await words(p, ".bi-side")), await words(p, ".bi-side"));
+    // Each Change opens the form at its own line, with the cursor in it.
+    const labels = await p.locator(".bi-side .bi-kv dt").allInnerTexts();
+    for (const [i, l] of labels.entries()) {
+      await p.locator(".bi-side .bi-kv .bi-lk").nth(i).click();
+      await p.waitForSelector(".mo-h1");
+      await p.waitForTimeout(350);
+      const at = await p.evaluate(() => {
+        const e = document.activeElement as HTMLElement;
+        const r = e.getBoundingClientRect();
+        return { part: e.closest<HTMLElement>("[data-part]")?.dataset.part ?? "", tag: e.tagName, seen: r.top >= 0 && r.bottom <= innerHeight };
+      });
+      check(`${w}: Change at ${l} opens there`, !!at.part && at.seen, at);
+      parts.add(`${l}:${at.part}`);
+      if (/Notice/.test(l)) await shot(p, `terms-notice-${w}`);
+      await p.goBack();
+      await p.waitForSelector(".bi-side .bi-kv");
+    }
+    check(`${w}: each at a place of its own`, new Set([...parts].map((x) => x.split(":")[1])).size === new Set([...parts]).size, [...parts]);
+    await p.context().close();
+  });
+
+for (const w of [1440, 390])
+  await walk(`check-in ${w}`, async () => {
+    const p = await money(w);
+    const b = p.getByRole("button", { name: "Write a check-in" }).first();
+    await b.scrollIntoViewIfNeeded();
+    await b.click();
+    await p.waitForSelector("[role=dialog] textarea", { timeout: 15_000 });
+    const text = await p.locator("[role=dialog] textarea").first().inputValue();
+    check(`${w}: Write a check-in opens the draft`, text.length > 30, text);
+    check(`${w}: ...and it fits`, (await wide(p)) <= 0);
+    await shot(p, `check-in-${w}`);
+    await p.context().close();
+  });
 
 for (const w of [1440, 390])
   await walk(`every name ${w}`, async () => {
