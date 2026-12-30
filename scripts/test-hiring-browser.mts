@@ -170,6 +170,8 @@ for (const width of [390, 1280]) {
     check(`${plan} ${tag}: "Showing 50 of N" with the server's N`, showing === `Showing ${Math.min(50, total)} of ${total.toLocaleString("en-US")}`, showing);
     const h1 = await page.locator(".hn2-h1").innerText();
     check(`${plan} ${tag}: the headline counts every open role`, h1 === `${first.body.every.toLocaleString("en-US")} open roles`, h1);
+    // Crystal Ball's own heading said "3 companies showing early signals" over a list of 5 roles: one count, the list's.
+    check(`${plan} ${tag}: no count of companies, day range or ideal client over the list`, (await page.locator(".cb-meta").count()) === 0 && !(await bodyText(page)).includes("showing early signals"));
     await noBanned(page, `${plan} ${tag} list`);
 
     // Quick filters and Save as alert, where the design puts them.

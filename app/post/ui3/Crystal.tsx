@@ -233,13 +233,17 @@ export function Ui3Crystal() {
           title="Crystal Ball"
           lede={
             // The owner's line (test-crystal-beta). Any company: the same, one line; the chip beside it sets the ideal client.
-            anyCo
+            atRoles
+              ? "Companies hiring on Merlin now."
+              : anyCo
               ? "Any company that may need a fractional soon."
               : "Your ideal clients who may need you soon."
           }
           // The terrace band: a door lit while there are signals.
           terrace={{ lit: rows.length > 0, arches: 4 }}
-          extra={
+          // Not over Role posted, which counts its own list: "3 companies" stood over a list of 5 roles, which no day range
+          // and no ideal client narrows.
+          extra={atRoles ? undefined : (
             <div className="cb-meta">
               <Count n={pend || !view ? null : rows.length} className="m-bignum" />
               <span>{rows.length === 1 ? "company showing early signals" : "companies showing early signals"}</span>
@@ -252,7 +256,7 @@ export function Ui3Crystal() {
                 <Ic n="sliders" />
                 {icpWords}
               </button>
-              {ranges.length > 1 && view?.range && !atRoles && (
+              {ranges.length > 1 && view?.range && (
                 <span className="m-seg cb-range" role="group" aria-label="Range" aria-busy={pend || undefined}>
                   {ranges.map((r) => (
                     <button key={r.range} type="button" aria-pressed={(pend ? s.radar.asked : view.range) === r.range} onClick={() => s.setRadarRange(r.range as RadarRange)}>
@@ -262,7 +266,7 @@ export function Ui3Crystal() {
                 </span>
               )}
             </div>
-          }
+          )}
         />
 
         {!atRoles && !view?.ready ? (
@@ -308,7 +312,7 @@ export function Ui3Crystal() {
             )}
             <div className="cb-tabs">
               <div className="m-tabs" role="tablist" aria-label="Kind of signal">
-                <Tab on={kind === "all"} n={pend ? null : rows.length} onClick={() => setKind("all")} tip="Every company in your Crystal Ball. The other tabs are parts of this list.">
+                <Tab on={kind === "all"} n={pend ? null : rows.length} onClick={() => setKind("all")} tip="Every company in your Crystal Ball. The other tabs are parts of this list, except Role posted: every open role on Merlin, by role.">
                   All
                 </Tab>
                 {signals && (
