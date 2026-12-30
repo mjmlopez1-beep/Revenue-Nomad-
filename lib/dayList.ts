@@ -62,13 +62,14 @@ interface Made {
 const kept = new Room<{ at: number; v: Made | null }>("Home: the day", 300, 12);
 const flights = new Map<string, { at: number; v: Promise<Made | null> }>();
 
-/** The member's day, in their browser's time zone (`zone`), else the last one it sent. Null when the token is nobody's. `page`: Home itself asks, not an email or a check of ours. */
-export async function homeDay(token: string | null, zone: string | null = null, nowMs = Date.now(), since: string | null = null, page = false): Promise<HomeDay | null> {
+/** The member's day, in their browser's time zone (`zone`), else the last one it sent. Null when the token is nobody's. `page`: Home itself asks, not an email or a check of ours. `look`: an admin seeing Merlin as a member, for whom nothing is kept. */
+type Page = boolean | "look";
+export async function homeDay(token: string | null, zone: string | null = null, nowMs = Date.now(), since: string | null = null, page: Page = false): Promise<HomeDay | null> {
   const made = await dayFor(token, zone, nowMs, since, page);
   if (page && made?.reached) tellReached(made.reached);
   return made?.day ?? null;
 }
-async function dayFor(token: string | null, zone: string | null, nowMs: number, since: string | null, page: boolean): Promise<Made | null> {
+async function dayFor(token: string | null, zone: string | null, nowMs: number, since: string | null, page: Page): Promise<Made | null> {
   if (!token) return null;
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const m = memberByToken(seed, token, s);
@@ -77,7 +78,7 @@ async function dayFor(token: string | null, zone: string | null, nowMs: number, 
   // A state set aside for one email, or a change not saved yet, has no version: its day is its own and never kept.
   const ver = committedVersion(s);
   if (ver === null) return build(token, tz, nowMs, since, page);
-  const k = `${ver}|${token}|${tz}|${since ?? ""}|${page ? 1 : 0}`;
+  const k = `${ver}|${token}|${tz}|${since ?? ""}|${page === "look" ? 2 : page ? 1 : 0}`;
   const hit = flights.get(k) ?? kept.get(k);
   if (hit && Math.abs(nowMs - hit.at) < KEEP_MS && localDay(nowMs, tz) === localDay(hit.at, tz) && dayOf(nowMs) === dayOf(hit.at)) return hit.v;
   const v = build(token, tz, nowMs, since, page);
@@ -92,7 +93,7 @@ async function dayFor(token: string | null, zone: string | null, nowMs: number, 
   }
 }
 
-async function build(token: string, tz: string, nowMs: number, since: string | null, page: boolean): Promise<Made | null> {
+async function build(token: string, tz: string, nowMs: number, since: string | null, page: Page): Promise<Made | null> {
   const today = localDay(nowMs, tz);
   // Each part's time, in the slow log and scripts/bench-day.mts: which part of the day is the heavy one.
   let at = performance.now();
@@ -136,10 +137,10 @@ async function build(token: string, tz: string, nowMs: number, since: string | n
     nowMs,
   });
   lap("network");
-  const own = { ...waysAt(seed, s, m, nowMs), ...(home3 ? { way: (id: string) => recs.get(id)?.wayIn } : {}) };
+  const own = { ...waysAt(seed, s, m, nowMs), ...(home3 ? { way: (id: string) => recs.get(id)?.wayIn } : {}), ...(page ? { page: true as const } : {}) };
   const news = picksOf(mv, pipe, today, own);
   // "Other" is a function too: Crystal Ball has no news for it, and Home still has companies.
-  const full = page && (mv.radar.ready || mv.me.function) ? await fullDay(token, mv, pipe, news, reply?.plan ?? null, { own, today, tz, nowMs }) : null;
+  const full = page && (mv.radar.ready || mv.me.function) ? await fullDay(token, mv, pipe, news, reply?.plan ?? null, { own, today, tz, nowMs, look: page === "look" }) : null;
   if (full) lap("fill");
   const day: HomeDay = {
     day: today,
@@ -270,7 +271,7 @@ async function replyOf(token: string, mv: MovesAnswer, x: { plan: NonNullable<Re
 /* ---------- 1. the picks ---------- */
 
 /** `all`: set-up's first companies (lib/firstPicks.ts), where Free sees the locked ones described too, and only today's free one opens. */
-export function picksOf(mv: MovesAnswer, pipe: PipelineView, today: string, own: { held: boolean; conn: (id: string) => boolean; all?: true; /** The new Home: each one's way in, and Free's next one described. */ way?: (id: string) => DayWay | undefined }): DayPick[] {
+export function picksOf(mv: MovesAnswer, pipe: PipelineView, today: string, own: { held: boolean; conn: (id: string) => boolean; all?: true; /** Home itself: the facts in a member's words. */ page?: true; /** The new Home: each one's way in, and Free's next one described. */ way?: (id: string) => DayWay | undefined }): DayPick[] {
   const me: Me = mv.me;
   const recs = new Map(mv.recs.map((c) => [c.id, c] as const));
   const free = me.crystal === "one" || me.crystal === "used";
@@ -289,7 +290,7 @@ export function picksOf(mv: MovesAnswer, pipe: PipelineView, today: string, own:
     return [
       {
         co: { id: w.id, name, locked: hidden },
-        facts: name ? null : (rec && moveFacts(rec)) || null,
+        facts: name ? null : (rec && (own.page ? dayFacts(rec) : moveFacts(rec))) || null,
         head: factOf(name, rec, w.row, move?.open ?? null, me.function ?? null),
         fits: !icpIsBlank(me.icp ?? null),
         signal: signalWords(w.row, move?.open ?? null, today),
@@ -310,7 +311,7 @@ export function picksOf(mv: MovesAnswer, pipe: PipelineView, today: string, own:
  * these still locked, and the rest described and never named. Null when nothing is added and the news stands as it is.
  * While "Your first reply" is up it asks for three companies itself: these come under it only when it has fewer.
  */
-async function fullDay(token: string, mv: MovesAnswer, pipe: PipelineView, news: DayPick[], plan: Pick<ReplyPlan, "state" | "picks" | "sent"> | null, x: { own: { held: boolean; conn: (id: string) => boolean }; today: string; tz: string; nowMs: number }): Promise<{ picks: DayPick[]; more: number } | null> {
+async function fullDay(token: string, mv: MovesAnswer, pipe: PipelineView, news: DayPick[], plan: Pick<ReplyPlan, "state" | "picks" | "sent"> | null, x: { own: { held: boolean; conn: (id: string) => boolean }; today: string; tz: string; nowMs: number; look: boolean }): Promise<{ picks: DayPick[]; more: number } | null> {
   if (plan && !(plan.state === "start" && plan.picks.length + plan.sent.length < TARGETS_SHOWN)) return null;
   const me = mv.me;
   const free = me.crystal === "one" || me.crystal === "used";
@@ -318,16 +319,16 @@ async function fullDay(token: string, mv: MovesAnswer, pipe: PipelineView, news:
   const rest = free && !plan ? mv.best.filter((id) => !news.some((p) => p.co.id === id)).flatMap((id) => mv.rows.find((r) => r.id === id) ?? []) : [];
   const told = rest.length ? picksOf({ ...mv, after: undefined, picks: rest.map((row) => ({ wire: { id: row.id, row }, added: false })) }, pipe, x.today, { ...x.own, all: true }).filter((p) => p.state === "open") : [];
   const first = plan ? [...plan.picks.map((p) => p.co.id), ...plan.sent.map((p) => p.co.id)] : [...news, ...told].map((p) => p.co.id);
-  const deals = new Map(pipe.entries.filter((e) => localDay(Date.parse(e.createdAt), x.tz) === x.today).map((e) => [e.company, e] as const));
+  const deals = new Map(pipe.entries.filter((e) => ((at) => Number.isFinite(at) && localDay(at, x.tz) === x.today)(Date.parse(e.createdAt))).map((e) => [e.company, e] as const));
   const { fills, keep } = await fillsFor(token, { me, tz: x.tz, today: x.today, nowMs: x.nowMs, shown: first, added: new Set(deals.keys()) });
-  if (keep) await keep().catch((e) => console.error("today's companies not kept", e));
+  if (keep && !x.look) await keep().catch((e) => console.error("today's companies not kept", e));
   // Free's one free move of the day: the news keeps it, else the first locked company here.
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const m = memberByToken(seed, token, s);
   const had = m ? T.freeMoveOf(s, m.id, x.nowMs) : null;
   const locked = fills.filter((f) => f.rec.hidden && !deals.has(f.id));
   let gift = me.crystal === "one" && !news.some((p) => p.can === "open-free") ? (locked.find((f) => f.id === had) ?? (news.length && had ? undefined : locked[0]))?.id ?? null : null;
-  if (gift && gift !== had) await pinFreeMove(token, gift, x.nowMs).catch(() => (gift = null));
+  if (gift && gift !== had && !x.look) await pinFreeMove(token, gift, x.nowMs).catch(() => (gift = null));
   const picks = fills.map((f) => pickOf(f, deals.get(f.id) ?? null, me, x.own, gift));
   const lead = picks.filter((p) => p.co.id === gift);
   const all = plan ? [...news, ...picks] : [...news, ...lead, ...told, ...picks.filter((p) => !lead.includes(p))].slice(0, Math.max(DAY_PICKS, news.length));

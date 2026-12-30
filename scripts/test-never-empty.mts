@@ -220,10 +220,16 @@ console.log("\n7. What the emails, Slack and the connector read is untouched");
   }
   check("a day asked for by anything but the page has no company of these", !off.length, off);
   const src = (f: string) => readFileSync(path.join(import.meta.dirname, "..", f), "utf8");
-  check("only Home's day reads them", ["lib/mcp/tools.ts", "lib/movesView.ts", "lib/cadence/run.ts", "lib/firstPicks.ts"].every((f) => !/todayLadder|, true\)\)\?\.picks/.test(src(f))) && /homeDay\([^\n]*null, true\)/.test(src("app/api/table/route.ts")));
+  check("only Home's day reads them", ["lib/mcp/tools.ts", "lib/movesView.ts", "lib/cadence/run.ts", "lib/firstPicks.ts"].every((f) => !/todayLadder|, true\)\)\?\.picks/.test(src(f))) && /homeDay\([^\n]*\? "look" : true\)/.test(src("app/api/table/route.ts")));
 }
 
-console.log("\n8. No ideal client");
+console.log("\n8. A deal with no date, no ideal client");
+{
+  const w = WHO.find((x) => x.plan === "pro" && x.fn === "Legal")!;
+  await (T.tableInternals as Any).mutate((s: Any) => void (s.pipeline = { ...s.pipeline, [w.id]: { entries: [{ id: "plold1", companyId: "c_ne3", stage: "reach", channel: "email", to: {}, source: "record", dates: { reach: new Date(now - 9 * DAY).toISOString() }, via: { reach: "you" }, due: null, follow: 0, lastOut: new Date(now - 9 * DAY).toISOString(), updatedAt: new Date(now - 9 * DAY).toISOString(), seen: { seats: [] }, notes: [], log: [] }], intros: [] } }));
+  const d = await home(w, Date.now() + 61_000).catch((e: Error) => e.message);
+  check("an old deal saved without its date never stops Home", (d as Any).picks?.length === 5, d);
+}
 {
   const { mutate } = T.tableInternals as Any;
   const [w] = WHO.filter((x) => x.plan === "pro" && x.fn === "People");
