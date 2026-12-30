@@ -449,18 +449,20 @@ cards = [
     rmSync(d, { recursive: true, force: true });
   }
 
-  /* 300 open postings, followed for 60 days as the server does: a scan a week, the daily check on the days between. */
+  /* 300 open postings, followed for 60 days as the server does: a scan a week, the daily check on the days between.
+     It starts mid-month: a first run on one of the first days of a month leaves less for each day after it, and then asks about them a few days later. */
   {
     const d = temp();
-    let t = NOW;
-    supply = [...many(220, "Fractional", (i) => ({ date_posted: iso(NOW - (i % 7) * DAY), ...(i % 3 ? {} : { application_link: `https://www.linkedin.com/jobs/view/8${i}` }) })), ...many(80, "Interim", (i) => ({ date_posted: iso(NOW - (i % 7) * DAY) }))];
+    const FROM = Date.parse(`${iso(NOW).slice(0, 7)}-15T12:00:00Z`);
+    let t = FROM;
+    supply = [...many(220, "Fractional", (i) => ({ date_posted: iso(FROM - (i % 7) * DAY), ...(i % 3 ? {} : { application_link: `https://www.linkedin.com/jobs/view/8${i}` }) })), ...many(80, "Interim", (i) => ({ date_posted: iso(FROM - (i % 7) * DAY) }))];
     gone.clear();
     const store = await WideStore.open(d, () => t);
     let [least, oldest, most, months] = [Infinity, 0, 0, new Map<string, number>()];
     await readWide({ ...base, store, now: t });
     const start = Object.keys(store.d.shelf).length;
     for (let day = 1; day <= 52; day++) {
-      t = NOW + day * DAY;
+      t = FROM + day * DAY;
       if (day % 7 === 0) await readWide({ ...base, store, now: t });
       else await recheckShelf({ ...base, store, now: t });
       const rows = Object.values(store.d.shelf);
