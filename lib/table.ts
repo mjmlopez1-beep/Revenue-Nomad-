@@ -626,6 +626,8 @@ interface Profile {
   setupLater?: string;
   /** When they finished the shorter set-up (lib/setup3.ts), its companies' facts already in. Absent: they finished the one before. */
   setup3?: string;
+  /** Whose email that set-up offered them for credits (contact ids, lib/firstPicks.ts): never one of Your first reply's free ones. */
+  setupMail?: string[];
   /**
    * Members who invited them to claim a seat (the activate action) when they joined by no invite code: each is paid the
    * invite bonus, once, when this member finishes set-up (payInviteOnSetup). Gone once paid.
@@ -10057,6 +10059,15 @@ export async function moveState(
   const passed = (s.peers?.passes ?? []).filter((q) => q.by === me.id && q.status !== "declined").map((q) => q.companyId);
   const hidden = new Set([...movesHidden(log, nowMs), ...pipelineHidden(s.pipeline?.[me.id], nowMs, localDay(nowMs, tz)), ...memberOwnCompanyIds(seed, s, me.id), ...passed]);
   return { hidden: new Set([...hidden].map((id) => pubId(id))), month: movesThisMonth(log, nowMs), crystal: crystalOf(s, me.id, nowMs), free: freeMoveOf(s, me.id, nowMs), picked: new Set(pickedToday(s.pipeline?.[me.id], nowMs, tz).map((e) => pubId(e.companyId))), done: new Set(doneIds.map(([id]) => pubId(id))), tz, doneToday: new Set(doneIds.filter(([, at]) => localDay(Date.parse(at), tz) === localDay(nowMs, tz)).map(([id]) => pubId(id))) };
+}
+
+/** The shorter set-up showed this person's email with its price (lib/firstPicks.ts emailNow): the price stays the same on Home. Written once a person. */
+export async function noteSetupMail(memberId: string, contactId: string): Promise<void> {
+  if ((await loadState()).profiles[memberId]?.setupMail?.includes(contactId)) return;
+  await mutate((s) => {
+    const p = s.profiles[memberId];
+    if (p?.setup3 && !p.setupMail?.includes(contactId)) (p.setupMail ??= []).push(contactId);
+  });
 }
 
 /**

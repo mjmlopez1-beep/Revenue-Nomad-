@@ -21,11 +21,14 @@ writeWorld(dir);
 const file = path.join(dir, "intel.json");
 const s0 = JSON.parse(readFileSync(file, "utf8"));
 const FREE: Who[] = ["FREE", "CAL", "CALM", "AWAY", "LONG"];
-for (const k of [...FREE, "TRIAL", "NEW", "DAY1"] as Who[]) {
+for (const k of [...FREE, "TRIAL", "NEW", "DAY1", "AWAY"] as Who[]) {
   delete s0.profiles[ID[k]];
   delete s0.pipeline[ID[k]];
 }
 for (const k of FREE) s0.billing.members[ID[k]] = s0.billing.members[ID.FREE];
+// AWAY is on the trial too, and knows nobody at these companies.
+for (const at of ["network", "paths"]) delete s0[at]?.[ID.AWAY];
+s0.billing.members[ID.AWAY] = s0.billing.members[ID.TRIAL];
 const past = new Date(Date.now() - 86_400_000 * 9).toISOString();
 // CALM has 2 credits left. Pro member DAY1 has Tom's email in what Google showed them.
 s0.ledger.push({ memberId: ID.CALM, delta: -23, reason: "adjust", ref: "made-up", at: past });
@@ -123,6 +126,19 @@ const email = (id: string) => ({ type: "unlock", entity: "contact", id, field: "
   check("a double tap is one charge of 3, with free first emails switched on too", l.length === 1 && l[0].delta === -3 && (await credits("TRIAL")) === was - 3, l);
   const o = (await firstPicks(TOK.TRIAL))!.email;
   check("then the email, 3 spent and the real number left", o?.open === "tom@northwindlabs.example" && o.price === 3 && o.left === was - 3, o);
+  const { planPeople } = await import("../lib/firstReplyServer");
+  check("the email they bought is not on Home's free list", !(await planPeople(TOK.TRIAL)).has(m!.id));
+  // The same offer, left without buying: that person is never free on Home afterwards. The others there still are.
+  const n = await three("AWAY");
+  for (const e of (await T.loadState()).pipeline![ID.AWAY]!.entries) await performPipeline(TOK.AWAY, { type: "pipeline.remove", id: e.id } as never);
+  const { homeDay } = await import("../lib/dayList");
+  const day = await homeDay(TOK.AWAY);
+  const free = await planPeople(TOK.AWAY);
+  check("Home's plan asks them to write to that same person", !!day?.reply?.picks.some((p) => /Write to Tom/.test(p.sub)), day?.reply?.picks.map((p) => p.co.name));
+  check("offered for 3 credits in set-up: not free on Home", n?.name === "Tom Marshmade" && !free.has(n.id) && !day?.reply?.free.people.includes(n.id), { free: [...free], n: n?.id });
+  const had = await credits("AWAY");
+  await act("AWAY", { type: "unlock", entity: "contact", id: n!.id, field: "email", contactPrice: 3 });
+  check("bought from Home later, it is 3 credits", (await credits("AWAY")) === had - 3, { had, now: await credits("AWAY") });
   delete process.env.RN_FIRST_REPLY;
 }
 {

@@ -250,7 +250,9 @@ async function replyOf(token: string, mv: MovesAnswer, x: { plan: NonNullable<Re
   const used = freeEmails(s.ledger, m.id);
   const left = Math.max(0, FREE_EMAILS - used.length);
   const shown = picks.filter((k) => p.picks.some((q) => q.co.id === k.co.id));
-  const people = [...new Set([...(left ? shown.flatMap((k) => lockedEmailOf(recs.get(k.co.id), k.to) ?? []) : []), ...freeAgain(s, m.id, used).map((id) => T.pubId(id))])];
+  // Set-up asked credits for this one: it is not free a minute later.
+  const asked = new Set((s.profiles[m.id]?.setupMail ?? []).map((id) => T.pubId(id)));
+  const people = [...new Set([...(left ? shown.flatMap((k) => lockedEmailOf(recs.get(k.co.id), k.to) ?? []).filter((id) => !asked.has(id)) : []), ...freeAgain(s, m.id, used).map((id) => T.pubId(id))])];
   const said = new Set([...p.sent, ...p.talks, p.ask, p.also, p.won].flatMap((v) => v?.entry ?? []));
   const names = [
     ...shown.flatMap((k) => k.to ?? []),

@@ -10,7 +10,7 @@ import { picksOf, waysAt } from "./dayList";
 import { movesFor } from "./movesView";
 import { pipelineViewFor } from "./pipelineActions";
 import { companyRecords } from "./company/records";
-import { loadSeed, loadState, memberByToken, tableInternals as T, viewPatch, zoneOf } from "./table";
+import { loadSeed, loadState, memberByToken, noteSetupMail, tableInternals as T, viewPatch, zoneOf } from "./table";
 import { bestBuyer, wayIn } from "./moves";
 import { ownAsked } from "./ownContacts";
 import { setupEmailed, setupOpened } from "./setup3";
@@ -132,7 +132,10 @@ async function emailNow(token: string, memberId: string, since: string | undefin
     const c = cos.find((x) => x.id === id);
     if (!c || c.hidden || !c.name) continue;
     const b = bestBuyer({ ...c, people: c.people.filter(ok), engagements: c.engagements.map((e) => ({ ...e, people: e.people.filter(ok) })) }, patch.me.function);
-    if (b) return { co: { id: c.id, name: c.name }, id: b.p.id, name: cellV(b.p.cells.name)!, title: cellV(b.p.cells.title), price: CONTACT_PRICE, left };
+    if (!b) continue;
+    // Kept before it is shown: the price they saw is the price it has on Home.
+    await noteSetupMail(memberId, inner.get(b.p.id)!).catch(() => {});
+    return { co: { id: c.id, name: c.name }, id: b.p.id, name: cellV(b.p.cells.name)!, title: cellV(b.p.cells.title), price: CONTACT_PRICE, left };
   }
   return null;
 }
