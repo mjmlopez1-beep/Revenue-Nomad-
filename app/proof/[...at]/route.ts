@@ -7,10 +7,10 @@ import { bodyUpTo } from "@/lib/visitors/body";
 import { PARTS, type Part } from "@/lib/proof/address";
 import { CHECK, HOSTED, proofHost } from "@/lib/proof/host";
 import { SEEN_MAX, VISIT, recordsOn, seenOf, seenScript } from "@/lib/proof/seen";
-import { REPORTS } from "@/lib/proof/types";
+import { PROOF_LIMITS as L, REPORTS } from "@/lib/proof/types";
 import { esc, wholePage } from "@/lib/proof/html";
 import { REPORT_WORDS, formAgain, pageAt, partAt, report, whoseAt } from "@/lib/proof/store";
-import { clientAddress, limited } from "@/lib/rateLimit";
+import { clientAddress, limited, networkOf } from "@/lib/rateLimit";
 import { loadState, memberForToken } from "@/lib/table";
 import { askedNotTo, isBot } from "@/lib/visitors/core";
 import { noteProof } from "@/lib/visitors/proofVisits";
@@ -126,7 +126,7 @@ async function talk(req: NextRequest, w: Asked) {
   };
   if (limited(`proof-talk:${clientAddress(req)}`, 6, 60 * 60_000)) return again({ name: x.name ?? "", email: x.email ?? "", note: x.note ?? "", bad: "Try again in an hour." }, 429);
   // The fourth message in an hour from one address is kept, and told with the others that wait.
-  const r = await takeLead(w.member, w.c, x, Date.now(), () => limited(`proof-lead:${clientAddress(req)}`, 3, 60 * 60_000));
+  const r = await takeLead(w.member, w.c, x, Date.now(), () => limited(`proof-lead:${clientAddress(req)}`, 3, 60 * 60_000), () => limited(`proof-last:${w.member}:${networkOf(clientAddress(req))}`, L.lastNet, 86_400_000));
   if (r.is === "gone") return GONE();
   if (r.is === "again" || r.is === "full") return again(r.had, r.is === "full" ? 429 : 400);
   // The lead is on the disk. Its company and its deal are worked out after the reader is thanked.

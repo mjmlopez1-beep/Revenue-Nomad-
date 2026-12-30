@@ -137,8 +137,9 @@ const V = tok("vera");
 const conn = async (id = "mem_vera") => (await T.loadState()).proof?.by[id]?.site;
 const post = (op: string, id = "vera", body: unknown = {}) => call((r: never) => (API.POST as unknown as (r: never, c: unknown) => Promise<Response>)(r, { params: Promise.resolve({ op }) }), body, id);
 const start = async (id = "vera") => {
-  const r = await (API.GET as unknown as (r: unknown, c: unknown) => Promise<Response>)(new NextRequest(`${HOME}/api/integrations/site/start?builder=webflow`, { headers: { cookie: `rn_table=${tok(id)}` } }), { params: Promise.resolve({ op: "start" }) });
-  return { status: r.status, to: r.headers.get("location") ?? "", cookie: (/rn_site=([^;]+)/.exec(r.headers.get("set-cookie") ?? "") ?? [])[1] ?? "" };
+  const r = await (API.POST as unknown as (r: unknown, c: unknown) => Promise<Response>)(new NextRequest(`${HOME}/api/integrations/site/start`, { method: "POST", headers: { cookie: `rn_table=${tok(id)}`, origin: HOME, "content-type": "application/json" }, body: JSON.stringify({ builder: "webflow", site: "" }) }), { params: Promise.resolve({ op: "start" }) });
+  const j = (await r.json().catch(() => ({}))) as { url?: string; error?: string };
+  return { status: r.status, to: j.url ?? "", error: j.error ?? "", cookie: (/rn_site=([^;]+)/.exec(r.headers.get("set-cookie") ?? "") ?? [])[1] ?? "" };
 };
 const back = async (q: string, cookie: string, id = "vera") => {
   const r = await (CB.GET as unknown as (r: unknown) => Promise<Response>)(new NextRequest(`${HOME}/api/integrations/webflow/callback?${q}`, { headers: { cookie: `rn_table=${tok(id)}; rn_site=${cookie}` } }));
@@ -155,7 +156,7 @@ process.env.RN_SITE_CONNECT = "1";
 check("on without Webflow's app: Merlin offers no builder", !(await S.siteView(V, HOME)).can.length);
 process.env.WEBFLOW_CLIENT_ID = "made-up-client";
 process.env.WEBFLOW_CLIENT_SECRET = "made-up-secret";
-check("no Proof page yet: nothing to link to, so no yes page", /site=failed/.test((await start()).to));
+check("no Proof page yet: nothing to link to, so no yes page", (await start()).error === "Publish your Proof page first.");
 const proof = await P.publishHome(V, {});
 check("Merlin can connect Webflow", (await S.siteView(V, HOME)).can.map((x) => x.name).join() === "Webflow");
 const s1 = await start();

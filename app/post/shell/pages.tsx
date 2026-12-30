@@ -399,12 +399,12 @@ export const takeOpenedLead = (): string | null => {
 };
 /** Evidence Bank opened at their website (?p=evidence&site=...): back from a builder's yes page, or from "Merlin can connect it now". Read once. */
 let siteTaken = false;
-export const takeOpenedSite = (): "open" | "connected" | "denied" | "failed" | "cant" | null => {
+export const takeOpenedSite = (): "open" | "connected" | "denied" | "failed" | "first" | null => {
   if (siteTaken) return null;
   siteTaken = true;
   const q = new URLSearchParams(openedWith);
   const x = q.get("p") === "evidence" ? q.get("site") : null;
-  return x === "open" || x === "connected" || x === "denied" || x === "failed" || x === "cant" ? x : null;
+  return x === "open" || x === "connected" || x === "denied" || x === "failed" || x === "first" ? x : null;
 };
 /** Your seats opened at one seat (?p=seats&seat=<id>: a seat just claimed from its email, lib/claimPilot.ts claimPromise). */
 export const openedSeat = (): string | null => {

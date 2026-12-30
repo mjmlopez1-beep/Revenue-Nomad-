@@ -19,7 +19,7 @@ import { Brand } from "./Company";
 import { Look } from "./Look";
 import { Address, plainUrl } from "./Public";
 
-export type Came = "open" | "connected" | "denied" | "failed" | "cant" | null;
+export type Came = "open" | "connected" | "denied" | "failed" | "first" | null;
 type At = NonNullable<api.SiteView["at"]>;
 type Do = (op: Parameters<typeof api.siteDo>[0], body?: Record<string, unknown>) => Promise<api.SiteView | null>;
 
@@ -144,7 +144,7 @@ const Got = ({ rows }: { rows: [boolean, string][] }) => (
 export function Site({ v, came, onChange, onBack, onNo }: { v: api.ProofView; came: Came; onChange: () => void; onBack: () => void; onNo: () => void }) {
   const [s, setS] = useState<api.SiteView | null>(null);
   const [err, setErr] = useState("");
-  const [no, setNo] = useState(came === "failed" ? "That didn’t connect. Try again." : came === "cant" ? "Your website didn’t let Merlin connect." : "");
+  const [no, setNo] = useState(came === "failed" ? "That didn’t connect. Try again." : came === "first" ? "Disconnect your website first." : "");
   const [busy, setBusy] = useState("");
   /** What a builder changed that Merlin did not ask for: shown until their next press. */
   const [more, setMore] = useState<NonNullable<At["more"]>>([]);
@@ -194,10 +194,19 @@ export function Site({ v, came, onChange, onBack, onNo }: { v: api.ProofView; ca
       return null;
     }
     if (op === "draft" && s?.at?.draft && r.at && !r.at.draft && r.at.step !== "hand" && !r.at.more) setNo(`${r.at.builder.name} didn’t make the change.`);
+    if (r.left) setNo(`Take the link off yourself. ${r.left} ended the connection.`);
     setS(r);
     setMore(r.at?.more ?? []);
     onChange();
     return r;
+  };
+  const start = async (builder: string, at: string) => {
+    setBusy("start");
+    setNo("");
+    const r = await api.siteStart(builder, at);
+    if (!api.failed(r)) return window.location.assign(r.url);
+    setBusy("");
+    setNo(r.error);
   };
   /* Just connected: the link goes in at once. Nothing is public before their own press. */
   const putFor = useRef("");
@@ -254,7 +263,7 @@ export function Site({ v, came, onChange, onBack, onNo }: { v: api.ProofView; ca
           bad={bad}
           onNo={over || v.no.includes("site") ? undefined : onNo}
           onPick={(b) => {
-            if (b && can(b)) return window.location.assign(api.siteStart(b, site));
+            if (b && can(b)) return void start(b, site);
             void run("built", { b, site }).then((r) => r && setOver("steps"));
           }}
           can={can}
@@ -281,9 +290,9 @@ export function Site({ v, came, onChange, onBack, onNo }: { v: api.ProofView; ca
         {s.visits ? <p className="prf-say">Merlin also shows who visits.</p> : null}
         {came === "denied" ? <p className="prf-say">{`${one.name} is not connected.`}</p> : null}
         <div className="cst-acts">
-          <a className="m-btn m-btn-primary cst-b1 prf-go" href={api.siteStart(one.key, site)} data-connect={one.key}>
+          <button type="button" className="m-btn m-btn-primary cst-b1 prf-go" disabled={!!busy} onClick={() => void start(one.key, site)} data-connect={one.key}>
             <BrandLogo brand={one.key as Logo} size={24} named /> {`Connect ${one.name}`}
-          </a>
+          </button>
         </div>
         {bad}
         <div className="cst-acts">

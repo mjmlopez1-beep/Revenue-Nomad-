@@ -698,6 +698,8 @@ run proof env PROOF_PORT="$PORT" npx tsx scripts/test-proof.mts
 run proof-seen env PROOF_PORT="$PORT" npx tsx scripts/test-proof-seen.mts
 # Case studies in the menu of a member's own website (RN_SITE_CONNECT, off; owner 2026-12-29): the script that adds the link, on made-up menus; Webflow from the yes to the way out, on a made-up Webflow; no other Webflow address asked.
 run site npx tsx scripts/test-site.mts
+# Who may connect a website, where each key ends, one website at a time, nothing left on the page (lib/site).
+run site-safe npx tsx scripts/test-site-safe.mts
 # The same screens, served at 390 and 1440, with the builders Merlin can't connect: the steps by hand, a look for both parts, one alert, counts with no names. A real Postgres.
 run site-ui env SITE_PORT="$PORT" npx tsx scripts/test-site-ui.mts
 # Evidence Bank, the owner's seven decisions (2026-12-17): save_evidence_case saves straight in as a private draft marked Check this, Merlin's seat record wins with a line naming each difference; the Check this card (one-tap blanks, Looks right); the closest ready case as the read's angle, the outreach proof and the connector's closest_proof; Why you and Crystal Ball's order lifted by fitting proof; Matches N companies (only ones the member can see) and Used in N drafts this week; the quote ask; Closest proof on the company page on Pro, the trial and Ultra, never Free. In process, on a made-up seed.

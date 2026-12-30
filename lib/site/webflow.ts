@@ -87,6 +87,8 @@ export const webflow: SiteBuilder = {
   key: "webflow",
   name: "Webflow",
   menu: BY_SCRIPT,
+  // Its docs don't say whether ending one key ends the others (read Dec 30, 2026).
+  whole: true,
   ready: () => !!app().id && !!app().secret,
   spot: (html) => /\sdata-wf-(site|page|domain)=|<meta[^>]+content="Webflow"/i.test(html),
   ask: async ({ state, back }) => ({ url: `${at(YES)}?${new URLSearchParams({ response_type: "code", client_id: app().id, redirect_uri: back, state, scope: SCOPES.join(" ") }).toString().replace(/\+/g, "%20")}` }),

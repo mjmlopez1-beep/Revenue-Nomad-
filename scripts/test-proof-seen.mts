@@ -108,7 +108,7 @@ async function run() {
   // Another member's page: a full list, two messages that are likely spam, and a deal whose lead is gone.
   await T.tableInternals.mutate((s) => {
     const x = (id: string, more: object) => ({ id, at: iso, title: null, company: null, note: null, reads: [], caseId: null, settled: true as const, told: true as const, name: "Marcus Bell", email: `${id}@kestrel.example`, ...more });
-    s.proof!.by.mem_dana = { slug: "dana-made", pages: [], spent: [], leads: [x("pl_d1", { doubt: true }), x("pl_d2", { over: true }), x("pl_d3", {})], full: { n: 37, at: iso } } as never;
+    s.proof!.by.mem_dana = { slug: "dana-made", pages: [], spent: [], leads: [x("pl_d1", { doubt: true, note: "Two links for you" }), x("pl_d2", { doubt: true, name: "Renee Oduya", note: "Can we talk next week?" }), x("pl_d3", { over: true })], full: { n: 37, at: iso } } as never;
     ((s.pipeline ??= {}).mem_dana ??= { entries: [], intros: [] } as never).entries.push({ id: "pe_seen_2", companyId: "c_lark", stage: "replied", channel: "email", to: { name: "Renee Oduya" }, source: "self", dates: { replied: iso }, via: { replied: "tap" }, due: null, follow: 0, lastOut: null, seen: {}, notes: [], log: [], page: { named: true }, createdAt: iso, updatedAt: iso } as unknown as PipelineEntry);
   }, { durable: true });
   const kept = newDir("proof-seen-web");
@@ -231,9 +231,11 @@ async function served(sdir: string) {
       check("  and their pipeline loads", !(await d.getByText("Your pipeline didn't load").count()));
       if (shots) await d.screenshot({ path: path.join(shots, `30-full-${width}.png`) });
       await full.locator("[data-leads-room]").click();
-      check("  it asks before it deletes", (await full.locator("h2").innerText()) === "Delete 2 messages for good?" && (await d.locator("[data-lead]").count()) === 3);
+      check("  they read each message before it goes", (await full.locator("h2").innerText()) === "Delete 2 messages?" && (await full.locator("[data-spam]").count()) === 2 && (await full.innerText()).includes("Can we talk next week?") && (await d.locator("[data-lead]").count()) === 3);
+      await full.locator('[data-spam="Renee Oduya"] input').uncheck();
+      check("  one they untick stays", (await full.locator("h2").innerText()) === "Delete 1 message?");
       if (shots) await d.screenshot({ path: path.join(shots, `31-full-sure-${width}.png`) });
-      await full.getByRole("button", { name: "Keep them" }).click();
+      await full.getByRole("button", { name: "Go back" }).click();
       check("no error in the page", !errs.length, errs);
       if (width === 1440) {
         await fromHome();
@@ -282,7 +284,12 @@ async function served(sdir: string) {
         await full.locator("[data-leads-room]").click();
         await full.locator("[data-leads-room]").click();
         await full.waitFor({ state: "detached" });
-        check("  the likely spam goes, the rest stays", (await d.locator("[data-lead]").count()) === 1);
+        const bin = d.locator("[data-leads-bin]");
+        check("  the likely spam goes, the rest stays", (await d.locator("[data-lead]").count()) === 1 && (await bin.locator("h2").innerText()) === "Merlin deletes 2 messages within 24 hours.");
+        if (shots) await d.screenshot({ path: path.join(shots, "32-full-bin.png") });
+        await bin.locator("[data-leads-back]").click();
+        await bin.waitFor({ state: "detached" });
+        check("  Undo brings them back", (await d.locator("[data-lead]").count()) === 3);
         await gone.locator("input").nth(1).fill("");
         await gone.locator("input").first().fill(mail);
         await gone.getByRole("button", { name: "Find leads" }).click();

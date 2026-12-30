@@ -21,6 +21,7 @@ export function Leads({ id, me, onOpen, onBack, onCount }: { id: string | null; 
   const toast = useToast();
   const [all, setAll] = useState<api.LeadView[] | null>(null);
   const [full, setFull] = useState<api.LeadList["full"]>();
+  const [bin, setBin] = useState(0);
   const [err, setErr] = useState("");
   const load = useCallback(async () => {
     const r = await api.leads();
@@ -28,6 +29,7 @@ export function Leads({ id, me, onOpen, onBack, onCount }: { id: string | null; 
     setErr("");
     setAll(r.leads);
     setFull(r.full);
+    setBin(r.bin ?? 0);
   }, []);
   useEffect(() => void load(), [load]);
   const run = async (work: () => Promise<api.LeadList | api.Fail>, say?: string) => {
@@ -35,6 +37,7 @@ export function Leads({ id, me, onOpen, onBack, onCount }: { id: string | null; 
     if (api.failed(r)) return toast(r.error, true), false;
     setAll(r.leads);
     setFull(r.full);
+    setBin(r.bin ?? 0);
     onCount();
     if (say) toast(say, false, { only: true });
     return true;
@@ -55,7 +58,8 @@ export function Leads({ id, me, onOpen, onBack, onCount }: { id: string | null; 
         <>
           <h1>Your leads</h1>
           {id ? <p className="cst-sub">That message is gone.</p> : null}
-          {full ? <Full full={full} run={run} /> : null}
+          {full ? <Full full={full} all={all} run={run} /> : null}
+          {bin ? <Bin n={bin} run={run} /> : null}
           {all.length ? (
             <div className="prf-list prf-leads">
               {all.map((x) => (
@@ -79,27 +83,78 @@ export function Leads({ id, me, onOpen, onBack, onCount }: { id: string | null; 
   );
 }
 
-/** The list is full: how many were turned away, and one press that makes room. */
-function Full({ full, run }: { full: NonNullable<api.LeadList["full"]>; run: (work: () => Promise<api.LeadList | api.Fail>, say?: string) => Promise<boolean> }) {
-  const [sure, setSure] = useState(false);
+const messages = (x: number) => `${x.toLocaleString("en-US")} message${x === 1 ? "" : "s"}`;
+type Run = (work: () => Promise<api.LeadList | api.Fail>, say?: string) => Promise<boolean>;
+/** Rows drawn at a time: a list that was flooded holds thousands. */
+const ROWS = 50;
+/** The list is full: how many were turned away, and the likely spam to read before it goes. */
+function Full({ full, all, run }: { full: NonNullable<api.LeadList["full"]>; all: api.LeadView[]; run: Run }) {
+  /** The messages they are shown, from the first press on: one that comes in after is not among them. */
+  const [spam, setSpam] = useState<api.LeadView[] | null>(null);
+  const [keep, setKeep] = useState<ReadonlySet<string>>(new Set());
+  const [rows, setRows] = useState(ROWS);
   const [busy, setBusy] = useState(false);
-  const n = (x: number, one: string) => `${x.toLocaleString("en-US")} ${one}${x === 1 ? "" : "s"}`;
-  const go = async (spam: boolean) => {
+  const go = async (what: Parameters<typeof api.leadRoom>[0]) => {
     setBusy(true);
-    await run(() => api.leadRoom(spam), spam ? "Spam deleted" : undefined);
+    await run(() => api.leadRoom(what));
+    setBusy(false);
+  };
+  const flip = (id: string) => setKeep((k) => (k.has(id) ? new Set([...k].filter((x) => x !== id)) : new Set([...k, id])));
+  const n = spam ? spam.length - keep.size : 0;
+  return (
+    <section className={`prf-alert${spam ? " open" : ""}`} data-leads-full>
+      <h2>{spam ? (n ? `Delete ${messages(n)}?` : "Keep them all?") : `Your list is full. ${messages(full.turned)} turned away.`}</h2>
+      {spam ? (
+        <div className="prf-list">
+          {spam.slice(0, rows).map((x) => (
+            <label key={x.id} className="prf-r" data-spam={x.name}>
+              <input type="checkbox" checked={!keep.has(x.id)} onChange={() => flip(x.id)} />
+              <span>
+                {x.name}
+                <small>{x.email}</small>
+                {x.note ? <small>{x.note}</small> : null}
+              </span>
+            </label>
+          ))}
+          {spam.length > rows ? (
+            <button type="button" className="prf-r" onClick={() => setRows(rows + ROWS)}>
+              Show more
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+      <div className="cst-acts">
+        {full.spam ? (
+          <button type="button" className="m-btn m-btn-secondary cst-b1" disabled={busy} onClick={() => (spam ? void go(n ? { keep: [...keep], to: spam[0].at } : null) : setSpam(all.filter((x) => x.spam)))} data-leads-room>
+            {spam ? (n ? "Delete them" : "Keep them all") : "Delete likely spam"}
+          </button>
+        ) : null}
+        {spam && !n ? null : (
+          <button type="button" className="m-btn m-btn-secondary cst-b1" disabled={busy} onClick={() => (spam ? (setSpam(null), setKeep(new Set())) : void go(null))}>
+            {spam ? "Go back" : full.spam ? "Not now" : "Got it"}
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}
+/** What they deleted together, until it is gone for good. */
+function Bin({ n, run }: { n: number; run: Run }) {
+  const [busy, setBusy] = useState(false);
+  const go = async (back: boolean) => {
+    setBusy(true);
+    await run(() => api.leadBin(back), back ? "Your messages are back" : "Deleted for good");
     setBusy(false);
   };
   return (
-    <section className="prf-alert" data-leads-full>
-      <h2>{sure ? `Delete ${n(full.spam, "message")} for good?` : `Your list is full. ${n(full.turned, "message")} turned away.`}</h2>
+    <section className="prf-alert" data-leads-bin>
+      <h2>{`Merlin deletes ${messages(n)} within 24 hours.`}</h2>
       <div className="cst-acts">
-        {full.spam ? (
-          <button type="button" className="m-btn m-btn-secondary cst-b1" disabled={busy} onClick={() => (sure ? void go(true) : setSure(true))} data-leads-room>
-            {sure ? "Delete them" : "Delete likely spam"}
-          </button>
-        ) : null}
-        <button type="button" className="m-btn m-btn-secondary cst-b1" disabled={busy} onClick={() => (sure ? setSure(false) : void go(false))}>
-          {sure ? "Keep them" : full.spam ? "Not now" : "Got it"}
+        <button type="button" className="m-btn m-btn-secondary cst-b1" disabled={busy} onClick={() => void go(true)} data-leads-back>
+          Undo
+        </button>
+        <button type="button" className="m-btn m-btn-secondary cst-b1" disabled={busy} onClick={() => void go(false)}>
+          Delete now
         </button>
       </div>
     </section>

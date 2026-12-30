@@ -6,7 +6,8 @@
  * What stops spam asks nothing of a person: a field nobody sees, a signed mark of when the page was made, and limits by address (the
  * route) and by day. Whatever is only doubtful, or past a limit, is a lead all the same: kept and shown, and told with the others
  * waiting (lib/visitors/tell.ts), so a flood never costs the member a real one. The list has an end (PROOF_LIMITS): past it a new message
- * is refused to its sender's face, doubtful ones long before the rest, and the member and the admin see how many. None that is kept is dropped.
+ * is refused to its sender's face, doubtful ones long before the rest, and the member and the admin see how many. Nobody gets more than a few
+ * of the last places, so the next person still does. None that is kept is dropped.
  *
  * A lead opens no company on Free (in the trial it is one of the day's opens). There the company's record stays locked: the lead shows what its sender gave and what their own website
  * says of itself, and nothing Merlin has on file.
@@ -50,10 +51,10 @@ export interface Sent {
   v?: unknown;
 }
 /** "sent": thanked. "gone": no such page. Else the form again, with what is wrong; "full": the member's list is. */
-/** `many`: asked once, for a message that will be kept: this address sent a lot already. */
+/** `many`: asked once, for a message that will be kept: this address sent a lot already. `crowd`: asked for one of the last places: its network took its share of them. */
 export type Took = { is: "sent"; lead?: string; member?: string } | { is: "gone" } | { is: "again"; had: Had } | { is: "full"; had: Had };
 
-export async function takeLead(member: unknown, c: unknown, x: Sent, nowMs = Date.now(), many: () => boolean = () => false): Promise<Took> {
+export async function takeLead(member: unknown, c: unknown, x: Sent, nowMs = Date.now(), many: () => boolean = () => false, crowd: () => boolean = () => false): Promise<Took> {
   const [seed0, s0] = await Promise.all([loadSeed(), loadState()]);
   const f = findAt(seed0, s0, member, c, nowMs);
   if (!f) return { is: "gone" };
@@ -82,7 +83,11 @@ export async function takeLead(member: unknown, c: unknown, x: Sent, nowMs = Dat
       const host = domainOf(email.split("@")[1]);
       const site = host && !isFreeMail(host) ? host : null;
       // Refused in words, so the sender knows. Nobody is thanked for a message that is not kept.
-      if (all.length >= (past || over ? L.leadsDoubt : L.leads)) {
+      const share = () => {
+        const last = all.slice(0, L.leads - L.leadsDoubt);
+        return last.filter((l) => l.email === email).length >= L.lastEmail || (!!site && last.filter((l) => l.company?.website === site).length >= L.lastSite) || crowd();
+      };
+      if (all.length >= L.leads || (all.length >= L.leadsDoubt && (past || share()))) {
         b.full = { n: (b.full?.n ?? 0) + 1, at: iso(nowMs) };
         pushInbox(s, f.m.id, [{ id: `leads-full:${iso(nowMs).slice(0, 10)}`, at: iso(nowMs), kind: "looking", line: "Your lead list is full", href: "/?p=evidence", alert: "looking" }]);
         return "full" as const;
@@ -187,6 +192,7 @@ export async function settleLead(memberId: string, leadId: string, nowMs = Date.
 /** A restart between the thank-you and that: the daily jobs finish it (lib/jobs.ts). */
 export async function settleTick(nowMs = Date.now()): Promise<void> {
   const s = await loadState();
+  if (Object.values(s.proof?.by ?? {}).some((b) => b.bin?.some((x) => !fresh(x, nowMs)))) await T.mutate((d) => void Object.values(d.proof?.by ?? {}).forEach((b) => setBin(b, (b.bin ?? []).filter((x) => fresh(x, nowMs)))));
   for (const [id, b] of Object.entries(s.proof?.by ?? {})) for (const l of b.leads ?? []) if (!l.settled && nowMs - Date.parse(l.at) > 60_000) await settleLead(id, l.id, nowMs);
   await tellWaiting(nowMs);
 }
@@ -229,6 +235,8 @@ export interface LeadView {
   deal: { id: string; stage: string; moved: boolean; was: string | null } | null;
   undone: boolean;
   done: boolean;
+  /** Likely spam. */
+  spam?: true;
 }
 const GONE = "That message is gone.";
 function viewOf(s: State, memberId: string, l: StoredLead, shut: (companyId: string) => boolean): LeadView {
@@ -238,37 +246,61 @@ function viewOf(s: State, memberId: string, l: StoredLead, shut: (companyId: str
     company: l.company ? { ...l.company, id: l.company.id ? T.pubId(l.company.id) : null, locked: !!l.company.id && shut(l.company.id) } : null,
     from: l.caseId ? titleOf(s, memberId, l.caseId) : "",
     deal: e ? { id: e.id, stage: P.STAGE_WORDS[e.stage], moved: !!l.undo && !l.undone && e.stage === "replied", was: l.undo?.from ? P.STAGE_WORDS[l.undo.from as P.Stage] : null } : null,
-    undone: !!l.undone, done: !!l.done,
+    undone: !!l.undone, done: !!l.done, ...(spammy(l) ? { spam: true as const } : {}),
   };
 }
 const viewsOf = (seed: Seed, s: State, memberId: string): LeadView[] => ((shut) => (bookIn(s, memberId)?.leads ?? []).map((l) => viewOf(s, memberId, l, shut)))(shutTo(seed, s, memberId));
 /** One of them, as Home shows it (lib/visitors/home.ts): the same row as in their list. */
 export const leadSeen = (seed: Seed, s: State, memberId: string, id: string): LeadView | null => ((l) => (l ? viewOf(s, memberId, l, shutTo(seed, s, memberId)) : null))(bookIn(s, memberId)?.leads?.find((x) => x.id === id));
-/** `full`: messages turned away since the member last made room, and how many of those kept are likely spam. */
+/** `full`: messages turned away since the member last made room, and how many of those kept are likely spam. `bin`: how many go for good within a day, and can come back until then. */
 export interface LeadList {
   leads: LeadView[];
   full?: { turned: number; spam: number };
+  bin?: number;
 }
-/** Doubtful, or past a day's limit, and not answered. */
-const spammy = (l: StoredLead): boolean => !l.done && !!(l.doubt || l.over);
-const listOf = (seed: Seed, s: State, memberId: string): LeadList => {
+/** Doubtful, and not answered. One past a day's limit is not: the 201st person of a day is a person. */
+const spammy = (l: StoredLead): boolean => !l.done && !!l.doubt;
+const fresh = (x: { at: string }, nowMs: number): boolean => nowMs - Date.parse(x.at) < L.binMs;
+const setBin = (b: ProofBook, bin: NonNullable<ProofBook["bin"]>): void => void (bin.length ? (b.bin = bin) : delete b.bin);
+const binOf = (b: ProofBook | undefined, nowMs: number): StoredLead[] => (b?.bin ?? []).filter((x) => fresh(x, nowMs)).flatMap((x) => x.leads);
+const listOf = (seed: Seed, s: State, memberId: string, nowMs = Date.now()): LeadList => {
   const b = bookIn(s, memberId);
-  return { leads: viewsOf(seed, s, memberId), ...(b?.full ? { full: { turned: b.full.n, spam: (b.leads ?? []).filter(spammy).length } } : {}) };
+  return { leads: viewsOf(seed, s, memberId), ...(b?.full ? { full: { turned: b.full.n, spam: (b.leads ?? []).filter(spammy).length } } : {}), ...(binOf(b, nowMs).length ? { bin: binOf(b, nowMs).length } : {}) };
 };
 export async function leadsView(token: string | null): Promise<LeadList> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   return listOf(seed, s, caseParts.meOf(seed, s, token).id);
 }
-/** The member read that their list was full. `spam`: every message that is likely spam goes too, for good. Their deals stay. */
-export const roomForLeads = (token: string | null, spam: boolean): Promise<LeadList> =>
+/**
+ * The member read that their list was full. `spam`: they read the messages that are likely spam, up to the newest they were shown (`to`),
+ * and all but those in `keep` go. They can come back for a day. Their deals stay.
+ */
+export const roomForLeads = (token: string | null, spam: { keep?: unknown; to?: unknown } | null, nowMs = Date.now()): Promise<LeadList> =>
   T.mutate((s, seed) => {
     const me = caseParts.meOf(seed, s, token);
     const b = bookIn(s, me.id);
     if (b?.full) {
-      if (spam) letGo(s, me.id, b, (b.leads ?? []).filter(spammy));
+      if (spam) {
+        const keep = new Set(Array.isArray(spam.keep) ? spam.keep : []);
+        const to = typeof spam.to === "string" ? Date.parse(spam.to) : NaN;
+        const gone = (b.leads ?? []).filter((l) => spammy(l) && !keep.has(l.id) && Date.parse(l.at) <= to);
+        letGo(s, me.id, b, gone);
+        if (gone.length) b.bin = [{ at: iso(nowMs), leads: gone }, ...(b.bin ?? [])];
+      }
       delete b.full;
     }
-    return listOf(seed, s, me.id);
+    return listOf(seed, s, me.id, nowMs);
+  });
+/** What "Delete likely spam" took: back in the list, or gone for good now. */
+export const binLeads = (token: string | null, back: boolean, nowMs = Date.now()): Promise<LeadList> =>
+  T.mutate((s, seed) => {
+    const me = caseParts.meOf(seed, s, token);
+    const b = bookIn(s, me.id);
+    const all = binOf(b, nowMs);
+    if (back && !all.length) throw new EvidenceProblem("Those messages are gone.", 404);
+    if (b && back) b.leads = [...(b.leads ?? []), ...all].sort((x, y) => (x.at < y.at ? 1 : x.at > y.at ? -1 : 0));
+    if (b) delete b.bin;
+    return listOf(seed, s, me.id, nowMs);
   });
 function change(token: string | null, id: unknown, fn: (s: State, seed: Seed, memberId: string, l: StoredLead) => void, graph = false): Promise<LeadList> {
   return T.mutate((s, seed) => {
@@ -387,7 +419,8 @@ function senderIn(s: State, email: string, name: string, go: { sure: ReadonlySet
   for (const [id, b] of Object.entries(s.proof?.by ?? {})) {
     const all = b.leads ?? [];
     const theirs = all.filter((l) => l.email === email);
-    out.leads += theirs.length;
+    const binned = (b.bin ?? []).flatMap((x) => x.leads).filter((l) => l.email === email);
+    out.leads += theirs.length + binned.length;
     const named: P.PipelineEntry[] = [];
     for (const e of s.pipeline?.[id]?.entries ?? []) {
       if (!e.page) continue;
@@ -399,6 +432,7 @@ function senderIn(s: State, email: string, name: string, go: { sure: ReadonlySet
       if (name && !names.some((n) => same(n, name)) && !all.some((l) => l.email !== email && l.entry === e.id && same(l.name, name)) && nameOff(e, name, all, false)) named.push(e);
     }
     if (theirs.length) work.push(() => letGo(s, id, b, theirs));
+    if (binned.length) work.push(() => setBin(b, b.bin!.map((x) => ({ ...x, leads: x.leads.filter((l) => l.email !== email) })).filter((x) => x.leads.length)));
     if (!named.length) continue;
     const key = createHash("sha256").update(JSON.stringify([id, name.toLowerCase(), named.map((e) => e.id).sort()])).digest("base64url").slice(0, 22);
     out.pages.push({ key, page: b.slug ? `/proof/${b.slug}` : "A page with no address", deals: named.length });
@@ -406,7 +440,7 @@ function senderIn(s: State, email: string, name: string, go: { sure: ReadonlySet
   }
   if (!go) return out;
   // What the admin ticked is not what is there now: nothing changes until they looked again.
-  if (left.size) throw new EvidenceProblem("This changed. Find leads again.", 409);
+  if (left.size) throw new EvidenceProblem("These leads changed. Find them again.", 409);
   for (const w of work) w();
   return out;
 }
@@ -422,4 +456,4 @@ export async function forgetSender(raw: unknown, fullName: unknown, go: boolean,
 /** For the admin: how many members' lists are full, and how many messages were turned away. Counts only. */
 export const fullLists = async (): Promise<{ lists: number; turned: number }> => ((all) => ({ lists: all.length, turned: all.reduce((n, b) => n + b.full!.n, 0) }))(Object.values((await loadState()).proof?.by ?? {}).filter((b) => b.full));
 /** Somebody wrote from a public page, so there is something a sender could ask about. */
-export const anySender = async (): Promise<boolean> => ((s) => Object.entries(s.proof?.by ?? {}).some(([id, b]) => !!b.leads?.length || !!s.pipeline?.[id]?.entries.some((e) => e.page)))(await loadState());
+export const anySender = async (): Promise<boolean> => ((s) => Object.entries(s.proof?.by ?? {}).some(([id, b]) => !!b.leads?.length || !!b.bin || !!s.pipeline?.[id]?.entries.some((e) => e.page)))(await loadState());

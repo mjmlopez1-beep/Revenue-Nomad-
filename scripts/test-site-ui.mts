@@ -182,8 +182,9 @@ async function run() {
   const WP = await import("../lib/site/wordpress");
   const conn = async () => (await T.loadState()).proof?.by.mem_vera?.site;
   const start = async (at = "quillfern.example") => {
-    const r = await (API.GET as unknown as (r: unknown, c: unknown) => Promise<Response>)(new NextRequest(`${HOME}/api/integrations/site/start?builder=wordpress&site=${at}`, { headers: { cookie: `rn_table=${V}` } }), { params: Promise.resolve({ op: "start" }) });
-    return { to: r.headers.get("location") ?? "", cookie: (/rn_site=([^;]+)/.exec(r.headers.get("set-cookie") ?? "") ?? [])[1] ?? "" };
+    const r = await (API.POST as unknown as (r: unknown, c: unknown) => Promise<Response>)(new NextRequest(`${HOME}/api/integrations/site/start`, { method: "POST", headers: { cookie: `rn_table=${V}`, origin: HOME, "content-type": "application/json" }, body: JSON.stringify({ builder: "wordpress", site: at }) }), { params: Promise.resolve({ op: "start" }) });
+    const j = (await r.json().catch(() => ({}))) as { url?: string; error?: string };
+    return { to: j.url ?? "", error: j.error ?? "" };
   };
   const yes = async () => {
     const s = await S.startSite(V, "wordpress", "quillfern.example", HOME).then((x) => ({ to: x.url, cookie: x.cookie }));
@@ -196,7 +197,7 @@ async function run() {
   const s1 = await start();
   const ask1 = new URL(s1.to);
   check("the yes page is the website's own, and comes back to Merlin", ask1.origin === HOST && ask1.pathname === "/wp-admin/authorize-application.php" && ask1.searchParams.get("app_name") === "Merlin" && ask1.searchParams.get("success_url")!.startsWith(`${HOME}/api/integrations/wordpress/callback?state=`), s1.to);
-  check("a website with no yes page is said so", /site=cant$/.test((await start("larkfield.example")).to));
+  check("a website with no yes page is said so", (await start("larkfield.example")).error === "Your website didn’t let Merlin connect.");
   wp.yes = false;
   check("they said no there: nothing is kept", /site=denied$/.test(await yes()) && !(await conn()));
   wp.yes = true;
@@ -534,6 +535,8 @@ async function run() {
 
       /* WordPress: their own yes page, one press, and the line offered after. */
       wp = madeUpWordpress(HOST, wpPage);
+      const bare = await fetch(`${app.base}/api/integrations/wordpress/callback?state=x&user_login=vera&password=made-up`, { redirect: "manual" });
+      check("the return address, as served: no browser passes it on", bare.status === 303 && /(^|, )no-referrer$/.test(bare.headers.get("referrer-policy") ?? "") && !/password/.test(bare.headers.get("location") ?? "password"), [...bare.headers]);
       await askApp("/api/integrations/site/built", { b: "wordpress", site: "quillfern.example" });
       await g.goto(`${app.base}/?p=evidence&site=open`);
       await g.locator('[data-connect="wordpress"]').click();

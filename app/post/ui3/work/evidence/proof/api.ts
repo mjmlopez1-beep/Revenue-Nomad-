@@ -45,8 +45,8 @@ export const numbers = () => call<{ numbers: ProofNumbers | null }>("?numbers=1"
 /* Their own website (app/api/integrations/site, RN_SITE_CONNECT). */
 const site = <T,>(op: string, body?: Record<string, unknown>) => call<T>("", body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : { cache: "no-store" }, `/api/integrations/site/${op}`);
 export const siteView = () => site<SiteView>("view");
-/** A page of the builder's own opens: this is an address to go to, never fetched. */
-export const siteStart = (builder: string, at: string) => `/api/integrations/site/start?builder=${encodeURIComponent(builder)}&site=${encodeURIComponent(at)}`;
+/** The builder's own page to go to. */
+export const siteStart = (builder: string, at: string) => site<{ url: string }>("start", { builder, site: at });
 export const siteDo = (op: "pick" | "put" | "draft" | "accept" | "out" | "publish" | "later" | "off" | "built" | "alert" | "check" | "said", body: Record<string, unknown> = {}) => site<SiteView>(op, body);
 export const siteLook = () => site<{ open: string }>("look", {});
 export const siteSpot = (s: string) => site<{ site: string; b: string | null; menu: string[] }>("spot", { site: s });
@@ -54,7 +54,8 @@ export const siteSpot = (s: string) => site<{ site: string; b: string | null; me
 type Leads = LeadList;
 export const leads = () => call<Leads>("?leads=1");
 export const leadDone = (id: string) => post<Leads>({ op: "leadDone", id });
-export const leadRoom = (spam: boolean) => post<Leads>({ op: "leadRoom", spam });
+export const leadRoom = (spam: { keep: string[]; to: string } | null) => post<Leads>({ op: "leadRoom", ...(spam ? { spam: true, ...spam } : {}) });
+export const leadBin = (back: boolean) => post<Leads>({ op: "leadBin", back });
 export const leadUndo = (id: string) => post<Leads>({ op: "leadUndo", id });
 export const leadDrop = (id: string) => post<Leads>({ op: "leadDrop", id });
 export const leadCompany = (id: string, name: string) => post<Leads>({ op: "leadCompany", id, name });

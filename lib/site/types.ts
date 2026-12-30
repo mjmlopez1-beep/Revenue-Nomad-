@@ -28,6 +28,8 @@ export interface SiteConn {
   builder: BuilderKey;
   /** Sealed (lib/google/crypto.ts). */
   keys: string;
+  /** Other keys of the same builder this member gave, sealed: ended with `keys`, never before (SiteBuilder.whole). */
+  also?: string[];
   at: string;
   /** More than one website came back: they pick. */
   pick?: SiteRef[];
@@ -130,6 +132,8 @@ export interface SiteBuilder {
   };
   /** Keys that end soon, for new ones. Null: these still hold. */
   fresh?(keys: string): Promise<string | null>;
+  /** Ending one key there may end every key the same person gave. So another one of theirs is kept beside the one in use, and ends with it. */
+  whole?: true;
   /** Merlin's access ends there. */
   end(keys: string): Promise<boolean>;
   /** Not there: the builder's own menu is changed. */

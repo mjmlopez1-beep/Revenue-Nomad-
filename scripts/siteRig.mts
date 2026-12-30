@@ -22,6 +22,8 @@ export async function madeUpWebflow(page: (scripts: string) => string) {
     applied: [{ id: "someoneelses", version: "2.0.0", location: "header" }] as Script[],
     live: [] as Script[],
     publishes: 0,
+    /** Ending one key ends every key here. */
+    whole: false,
     n: 0,
   };
   const read = async (req: IncomingMessage) => {
@@ -54,7 +56,11 @@ export async function madeUpWebflow(page: (scripts: string) => string) {
       w.keys.add(key);
       return say(200, { access_token: key, token_type: "bearer", scope: "sites:read" });
     }
-    if (at === "POST /oauth/revoke_authorization") return say(200, { did_revoke: w.keys.delete(String(body.access_token)) });
+    if (at === "POST /oauth/revoke_authorization") {
+      const did = w.keys.delete(String(body.access_token));
+      if (did && w.whole) w.keys.clear();
+      return say(200, { did_revoke: did });
+    }
     if (!w.keys.has((req.headers.authorization ?? "").replace("Bearer ", ""))) return say(401, { code: "not_authorized", message: "Request not authorized" });
     if (at === "GET /v2/sites") {
       const day = "2026-12-01T00:00:00.000Z";

@@ -30,7 +30,8 @@ async function answer(work: () => Promise<unknown>) {
  * A member's own website (lib/site/store.ts, RN_SITE_CONNECT). Signed in only, but for `seen`; off, 404.
  *
  * GET  view                SiteView: the builders Merlin can connect, and where theirs stands
- * GET  start?builder=&site=  to the builder's own page for their yes, with a sealed one-time cookie
+ * POST start { builder, site }  { url }: the builder's own page for their yes, with a sealed one-time cookie. Only Merlin's own page can
+ *                          ask: a link on another website would let it put its own website in place of the member's
  * POST pick { id }         which website, when several came back
  * POST put                 the menu link goes to the builder. Not public yet
  * POST publish             the member's own press: the website is published
@@ -59,19 +60,7 @@ export const GET = guarded(async (req: NextRequest, ctx: Ctx) => {
     if (limited(`site-get:${me.id}`, 120, 60_000)) return err(SLOW, 429);
     return answer(() => S.siteView(token, origin));
   }
-  if (op !== "start") return err("Not found.", 404);
-  const go = (url: string) => NextResponse.redirect(url, { status: 303, headers: { ...NO_STORE, "referrer-policy": "no-referrer" } });
-  if (!me) return go(`${origin}/`);
-  if (limited(`site-start:${me.id}`, 10, 10 * 60_000)) return go(`${origin}/?p=evidence&site=failed`);
-  try {
-    const r = await S.startSite(token, req.nextUrl.searchParams.get("builder"), req.nextUrl.searchParams.get("site"), origin);
-    const res = go(r.url);
-    res.cookies.set(S.COOKIE, r.cookie, { httpOnly: true, sameSite: "lax", secure: origin.startsWith("https://"), path: S.COOKIE_PATH, maxAge: S.STATE_MS / 1000 });
-    return res;
-  } catch (e) {
-    if (e instanceof EvidenceProblem) return go(`${origin}/?p=evidence&site=${(e as { why?: string }).why === "refused" ? "cant" : "failed"}`);
-    throw e;
-  }
+  return err("Not found.", 404);
 });
 
 export const POST = guarded(async (req: NextRequest, ctx: Ctx) => {
@@ -86,7 +75,7 @@ export const POST = guarded(async (req: NextRequest, ctx: Ctx) => {
   }
   const origin = publicOrigin(req);
   const from = req.headers.get("origin");
-  if (from && from !== origin && from !== req.nextUrl.origin) return err("That request didn't come from a Merlin page. Reload the page and try again.", 403);
+  if ((from || op === "start") && from !== origin && from !== req.nextUrl.origin) return err("That request didn't come from a Merlin page. Reload the page and try again.", 403);
   const token = req.cookies.get("rn_table")?.value ?? null;
   const me = await memberForToken(token);
   if (!me) return err("You're signed out. Sign in again.", 401);
@@ -94,6 +83,18 @@ export const POST = guarded(async (req: NextRequest, ctx: Ctx) => {
   if (limited(op === "draft" ? `site-draft:${me.id}` : `site-post:${me.id}`, 30, 60_000)) return err(SLOW, 429);
   if (Number(req.headers.get("content-length") ?? 0) > 1000) return err(AGAIN, 413);
   switch (op) {
+    case "start": {
+      if (limited(`site-start:${me.id}`, 10, 10 * 60_000)) return err("Try again in 10 minutes.", 429);
+      const b = await body(req);
+      let cookie = "";
+      const res = await answer(async () => {
+        const r = await S.startSite(token, b.builder, b.site, origin);
+        cookie = r.cookie;
+        return { url: r.url };
+      });
+      if (cookie) res.cookies.set(S.COOKIE, cookie, { httpOnly: true, sameSite: "lax", secure: origin.startsWith("https://"), path: S.COOKIE_PATH, maxAge: S.STATE_MS / 1000 });
+      return res;
+    }
     case "pick": {
       const b = await body(req);
       return answer(() => S.pickSite(token, b.id, origin));

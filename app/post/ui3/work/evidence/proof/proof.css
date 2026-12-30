@@ -241,6 +241,9 @@
 .ui3 .prf-alert { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 14px; margin-top: 18px; padding: 14px 18px; border-radius: 16px; background: #e4f2ea; }
 .ui3 .prf-alert h2 { flex: 1 1 240px; font-size: var(--m-fs-16) !important; }
 .ui3 .prf-alert .cst-acts { margin-top: 0; }
+.ui3 .prf-alert .prf-list { flex: 1 0 100%; max-height: 420px; margin: 0; overflow: auto; }
+.ui3 .prf-alert label.prf-r { cursor: pointer; }
+.ui3 .prf-alert .prf-r input { flex: none; width: 22px; height: 22px; margin: 0; accent-color: #10201b; }
 @media (min-width: 720px) {
   .ui3 .prf-made { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .ui3 .cst .prf-part { padding: 26px 28px; }

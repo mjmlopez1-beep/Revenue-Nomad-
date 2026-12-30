@@ -190,6 +190,7 @@ export function linesOf(diff: string, want: { way: "in"; url: string; line: stri
 export const lovable: SiteBuilder = {
   key: "lovable",
   name: "Lovable",
+  whole: true,
   ready: () => !!app().id && !!app().secret && /^(1|on|true)$/i.test((process.env.RN_SITE_LOVABLE ?? "").trim()),
   spot: (html) => /lovable\.app|lovableproject\.com|gptengineer/i.test(html),
   async ask({ state, back, site }) {

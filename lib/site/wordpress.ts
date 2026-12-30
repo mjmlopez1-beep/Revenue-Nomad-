@@ -66,6 +66,18 @@ const open = (keys: string): Keys => {
 
 /** One link, as WordPress writes it. Taken out again by these same words, so nothing beside it is touched. */
 export const blockOf = (url: string): string => `<!-- wp:navigation-link {"label":"${LINK_WORDS}","url":${JSON.stringify(url).replace(/--|</g, (x) => (x === "<" ? "\\u003c" : "\\u002d\\u002d"))},"kind":"custom","isTopLevelLink":true} /-->`;
+/** Every link in a navigation: the block as it is written there, its words and where it leads. The editor writes a block its own way when it is saved. */
+const linksIn = (raw: string) =>
+  [...raw.matchAll(/<!-- wp:navigation-link (\{.*?\}) (?:\/-->|-->(?:(?!<!-- wp:)[\s\S])*?<!-- \/wp:navigation-link -->)/g)].map((m) => {
+    try {
+      const j = row(parseOwn(m[1]));
+      return { block: m[0], label: text(j.label), url: text(j.url) };
+    } catch {
+      return { block: m[0], label: "", url: "" };
+    }
+  });
+/** Without Merlin's own link to this address. */
+const without = (raw: string, url: string) => linksIn(raw).filter((x) => url && x.url === url && x.label === LINK_WORDS).reduce((t, x) => t.split(`\n${x.block}`).join("").split(x.block).join(""), raw);
 /** A menu's place that is not the header. */
 const NOT_TOP = /foot|social|side|bottom|legal|mobile|handheld|expanded/i;
 const TOP = /primary|main|header|top|menu-1|navigation/i;
@@ -132,18 +144,10 @@ export const wordpress: SiteBuilder = {
       const id = headerNav(rows(await call("parts", k)), rows(await call("navs", k)));
       if (!id) throw new SiteProblem("none");
       const now = raw(row(await call("nav", k, id)).content);
-      const old = was?.block && was.nav === id ? was.block : "";
       const block = blockOf(url);
-      if (now.includes(block)) return { nav: id, block };
-      const rest = old ? now.split(old).join("") : now;
-      theirs([...rest.matchAll(/<!-- wp:navigation-link (\{.*?\}) (?:\/)?-->/g)].map((m) => {
-        try {
-          const j = row(parseOwn(m[1]));
-          return { label: text(j.label), url: text(j.url) };
-        } catch {
-          return { label: "", url: "" };
-        }
-      }), url);
+      if (linksIn(now).some((x) => x.url === url)) return { nav: id, block };
+      const rest = without(now, was?.block && was.nav === id ? (linksIn(was.block)[0]?.url ?? "") : "");
+      theirs(linksIn(rest), url);
       await call("save", k, id, { content: `${rest.trimEnd()}\n${block}` });
       return { nav: id, block };
     }
@@ -167,7 +171,8 @@ export const wordpress: SiteBuilder = {
     if (nav && block) {
       const x = await call("nav", k, nav).catch(gone);
       const now = raw(row(x).content);
-      if (now.includes(block)) await call("save", k, nav, { content: now.split(`\n${block}`).join("").split(block).join("") });
+      const rest = without(now, put.url);
+      if (rest !== now) await call("save", k, nav, { content: rest });
     }
     if (item) {
       const x = row(await call("item", k, item).catch(gone));
