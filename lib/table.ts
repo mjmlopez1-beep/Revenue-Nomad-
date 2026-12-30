@@ -943,7 +943,7 @@ export interface State extends MessagingState {
    */
   emailHistory?: Record<string, { value: string; by: string; at: string; until: string; member: string; why: "practice" }[]>;
   /**
-   * Companies opened in the trial (accessOf "trial"), by member, then company id, with when: kept
+   * Companies opened in the trial (accessOf "trial") or looked at on Pro, by member, then company id, with when: kept
    * apart from State.unlocks (what was paid for), so they open everything there only while the
    * trial lasts. When it ends without an upgrade, or Pro or Close is cancelled, these lock again;
    * what the member paid credits for, added or held a seat at stays theirs (knownCompanies).
@@ -5534,6 +5534,8 @@ function trialOpenStats(s: State, nowMs: number): { trialOpens: number; trialCap
   let trialOpens = 0;
   let trialCapped = 0;
   for (const id of Object.keys(s.planOpens ?? {})) {
+    // A member on Pro has theirs here too (companyOpened), and those are not the trial's.
+    if (accessFor(s, id, nowMs) === "open") continue;
     const n = trialOpensToday(s, id, nowMs);
     trialOpens += n;
     if (n >= TRIAL_OPENS_DAILY) trialCapped++;
@@ -7829,6 +7831,13 @@ function wayInFor(g: Graph, s: State, me: Member, companyId: string): WarmOpenWh
   return o.files.has(companyId) ? "know" : o.links.has(companyId) ? "fellow" : null;
 }
 /**
+ * The member opened this company (CompanyRec.opened, "You opened"), one rule for every way a company opens: paid for or
+ * free (State.unlocks), opened in the trial or looked at on Pro (State.planOpens), or a way in of their own there.
+ * Asked only where the company shows to them: a trial's opens lock again when it ends.
+ */
+const openedBy = (g: Graph, s: State, me: Member, companyId: string): boolean =>
+  (s.unlocks[fkey(companyId, "identity")] ?? []).includes(me.id) || trialOpened(s, me.id, companyId) || wayInFor(g, s, me, companyId) !== null;
+/**
  * The companies a member already knows, so their identity is never locked for them:
  *  - one they added to Merlin, or a seat, a person or a fact they added at it;
  *  - a seat there whose holder name is theirs, or one they claimed and an admin approved (a claim
@@ -9557,6 +9566,11 @@ function openOwn(g: Graph, s: State, idx: MemberIndex, me: Member, marks: Marks 
   const out = ownCompanies(g, s, idx, me, [], marks);
   const coOf = (nodeId: string) => recordCo(g, nodeId);
   for (const id in s.planOpens?.[me.id] ?? {}) if (g.companies.has(id)) out.add(id);
+  // Where they have a way in of their own: "You opened" lists it for them alone (openedBy).
+  for (const id of networkKnown(s, me.id)) if (g.companies.has(id)) out.add(id);
+  const seedOf = graphSeeds.get(g);
+  const ways = seedOf ? warmOpensOf(seedOf, s, me) : null;
+  for (const id of [...(ways?.files ?? []), ...(ways?.links.keys() ?? [])]) if (g.companies.has(id)) out.add(id);
   for (const id in s.finds?.[me.id] ?? {}) {
     const c = coOf(id);
     if (c) out.add(c);
@@ -10521,6 +10535,7 @@ async function fullView(
       })(),
       // Paid to see it while it was hidden (Unlock company, or its open role's title or posting: one purchase, recorded on the company).
       ...(me && (s.unlocks[fkey(c.id, "identity")] ?? []).includes(me.id) ? { unlocked: true } : {}),
+      ...(me && !hidden && openedBy(g, s, me, c.id) ? { opened: true as const } : {}),
       ...(addedByMe.has(c.id) ? { added: true } : {}),
       // Open only because of a warm path (lib/paths/opens.ts): the record says why.
       ...(warmWhy ? { warm: warmWhy } : {}),
@@ -12241,10 +12256,15 @@ export async function perform(
     const [seed0, s0] = await Promise.all([loadSeed(), loadState()]);
     const me0 = memberByToken(seed0, token, s0);
     if (!me0) throw new ActionError("You're signed out. Sign in again to add, confirm or unlock.");
-    if (s0.firstOpen?.[me0.id]) return { message: "" };
-    if (!companyIndex(viewGraph(seed0, s0)).has(String(a.companyId ?? ""))) return { message: "" };
+    const g0 = viewGraph(seed0, s0);
+    const id0 = companyIndex(g0).get(String(a.companyId ?? ""));
+    // On Pro nothing is unlocked, so looking at a company is what opens it: kept once a company, for "You opened" (openedBy).
+    const keep = !!id0 && accessFor(s0, me0.id) === "open" && !openedBy(g0, s0, me0, id0);
+    if (!id0 || (s0.firstOpen?.[me0.id] && !keep)) return { message: "" };
     await mutate((d) => {
-      (d.firstOpen ??= {})[me0.id] ??= new Date().toISOString();
+      const at = new Date().toISOString();
+      (d.firstOpen ??= {})[me0.id] ??= at;
+      if (keep) ((d.planOpens ??= {})[me0.id] ??= {})[id0] ??= at;
     });
     return { message: "" };
   }
