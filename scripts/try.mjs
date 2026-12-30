@@ -4,8 +4,8 @@
  * that read and count. How to use it: README, "Checks on GitHub".
  *
  *   node scripts/try.mjs plan "<suites>" "<going>"  the lines of the commit's message that ask for them: "Suites: a b", how many
- *                                                   jobs share them ("Jobs: 2"), and each job's place in the queue ("Places: 1=4
- *                                                   2=5"). going: the messages of the tries not finished yet
+ *                                                   jobs share them ("Jobs: 2"), and each job's place in the queue ("Places: 1=2
+ *                                                   2=3"). going: the messages of the tries not finished yet
  *   node scripts/try.mjs mine <i>/<n> "<message>"   job i of n's part of the suites a commit's message names
  *   node scripts/try.mjs logs <folder>              the whole log of each failed suite (folder: test-ci.sh's CI_OUT), so it is in the
  *                                                   job's own log: all that a machine with a closed network can read
@@ -24,7 +24,7 @@ import { allSuites, jobsOf, planOf, times } from "./ci-shards.mjs";
 /** The most jobs one try gets, and how many tries' jobs run at once, whoever asked: with two full runs of CI they are the 20
  *  machines this account has, so a release never waits behind a try. try.yml holds the same two numbers. */
 export const MOST_JOBS = 2;
-export const PLACES = 6;
+export const PLACES = 4;
 /** A try whose suites take less than this many seconds never waits behind a longer one: the last place is for such tries only. */
 export const SHORT = 120;
 /** A job more is worth it only when the answer comes this many seconds sooner: each one's set-up holds a machine for minutes. */
