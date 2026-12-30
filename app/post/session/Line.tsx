@@ -8,14 +8,14 @@ import { openStop } from "./place";
 
 export function StopLine({ me, at, busy }: { me: SessionMe; at: Stop | null; busy?: boolean }) {
   return (
-    <ol className="gs-line" aria-label="Your first session">
+    <ol className="gsn-line" aria-label="Your first session">
       {me.stops.map((t, i) => {
         const is = busy && t.k === "people" && at !== "people" ? "busy" : t.k === at ? "now" : t.s === "done" ? "did" : t.s === "wait" ? "wait" : "";
         return (
           <li key={t.k} className={is} aria-current={t.k === at ? "step" : undefined}>
             <i aria-hidden="true">{is === "busy" ? <Spin /> : is === "did" ? <Tick /> : i + 1}</i>
             <b>{STOP_WORDS[t.k]}</b>
-            {t.s === "done" ? <span className="gs-sr">Done</span> : null}
+            {t.s === "done" ? <span className="gsn-sr">Done</span> : null}
           </li>
         );
       })}
@@ -28,7 +28,7 @@ const dots = (me: SessionMe) => me.stops.map((t) => (t.s === "done" ? ("done" as
 export function TrailCard({ me }: { me: SessionMe }) {
   if (me.done || !me.next) return null;
   return (
-    <section className="gs-trail" aria-label="Your first session" data-session-trail>
+    <section className="gsn-trail" aria-label="Your first session" data-session-trail>
       <TrailArt stops={dots(me)} />
       <div>
         <b>{STOP_GETS[me.next]}</b>
@@ -43,7 +43,7 @@ export function TrailCard({ me }: { me: SessionMe }) {
 export function TrailBar({ me }: { me: SessionMe }) {
   if (me.done || !me.next) return null;
   return (
-    <section className="gs-trailbar" aria-label="Your first session" data-session-trail>
+    <section className="gsn-trailbar" aria-label="Your first session" data-session-trail>
       <span aria-hidden="true">
         {dots(me).map((d, i) => (
           <i key={i} className={d} />

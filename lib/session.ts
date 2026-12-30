@@ -77,8 +77,11 @@ export function sessionOf(x: Session, did: SessionDid, o: { asked?: string; nowM
   return { stops, next: stops.find((t) => t.s === "open")?.k ?? null };
 }
 
-/** The next open stop once `k` is behind them. */
-export const nextAfter = (s: Pick<SessionMe, "stops">, k: Stop): Stop | null => s.stops.find((t) => t.s === "open" && t.k !== k)?.k ?? null;
+/** The next open stop once `k` is behind them: the ones after it first, then one skipped before it. */
+export const nextAfter = (s: Pick<SessionMe, "stops">, k: Stop): Stop | null => {
+  const i = s.stops.findIndex((t) => t.k === k);
+  return [...s.stops.slice(i + 1), ...s.stops.slice(0, Math.max(i, 0))].find((t) => t.s === "open")?.k ?? null;
+};
 
 /** The minutes from set-up to the last page, when it was one sitting. Never a guess. */
 export function sittingMinutes(x: Pick<SessionMe, "at" | "done">): number | null {

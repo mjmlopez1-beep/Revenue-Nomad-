@@ -35,7 +35,7 @@ export function NextAsk({ s, v }: { s: SessionMe; v: SessionView }) {
   };
   const Ask = askOf[k];
   return (
-    <div className="gs-next" data-session-ask={k}>
+    <div className="gsn-next" data-session-ask={k}>
       <StopLine me={s} at={k} />
       {k === "note" ? <NoteAsk v={v} later={later} /> : Ask ? <Ask home me={c.me} v={v} act={c.act} later={later} won={won(k === "people" ? "found" : k === "alerts" ? "posted" : "sent")} /> : null}
     </div>
@@ -49,19 +49,19 @@ function NoteAsk({ v, later }: { v: SessionView; later: () => void }) {
       c="sun"
       l={
         <>
-          <h2 className="gs-h">Next, use your first note.</h2>
-          <p className="gs-p">{l.head}</p>
-          <button type="button" className="m-btn m-btn-primary gs-b" onClick={() => writeTo(l.id)}>
+          <h2 className="gsn-h">Next, use your first note.</h2>
+          <p className="gsn-p">{l.head}</p>
+          <button type="button" className="m-btn m-btn-primary gsn-b" onClick={() => writeTo(l.id)}>
             Read my note
             <Arrow />
           </button>
-          <div className="gs-q">
+          <div className="gsn-q">
             <Later go={later} />
           </div>
         </>
       }
       r={
-        <article className="gs-letter">
+        <article className="gsn-letter">
           <small>To {l.who?.name ?? l.name}</small>
           <b>{l.note.subject}</b>
           <p>{l.note.body.split("\n").filter((x) => x.trim()).slice(0, 3).join(" ")}</p>
@@ -76,11 +76,11 @@ function Five({ v }: { v: SessionView }) {
   if (!v.five.length) return null;
   const line = (co: SessionView["five"][number]) => (co.name && co.head.startsWith(`${co.name} `) ? ((t) => t.charAt(0).toUpperCase() + t.slice(1))(co.head.slice(co.name.length + 1)) : co.head);
   return (
-    <section aria-labelledby="gs-five">
-      <h2 className="gs-h2" id="gs-five">
+    <section aria-labelledby="gsn-five">
+      <h2 className="gsn-h2" id="gsn-five">
         {v.five.length === 1 ? "Your first company" : `Your ${v.five.length} companies`}
       </h2>
-      <ul className="gs-five">
+      <ul className="gsn-five">
         {v.five.map((co, i) => (
           <li key={co.id}>
             <button type="button" style={{ background: TINT[i % TINT.length] }} onClick={() => c.openCompany(co.id)}>
@@ -112,27 +112,27 @@ export function SessionHome({ fallback }: { fallback: ReactNode }) {
   if (!at || failed || (site && news !== undefined && !canSite)) return <>{fallback}</>;
   if (!v || (site && news === undefined))
     return (
-      <PageShell template="summary" className="gs-home" busy>
-        <h1 className="gs-hh">Good to see you, {first(c.me.name)}.</h1>
+      <PageShell template="summary" className="gsn-home" busy>
+        <h1 className="gsn-hh">Good to see you, {first(c.me.name)}.</h1>
         {site ? null : <StopLine me={s} at={s.next} />}
-        <div className="gs-hold" />
+        <div className="gsn-hold" />
       </PageShell>
     );
   return (
-    <PageShell template="summary" className="gs-home">
-      <h1 className="gs-hh">Good to see you, {first(c.me.name)}.</h1>
+    <PageShell template="summary" className="gsn-home">
+      <h1 className="gsn-hh">Good to see you, {first(c.me.name)}.</h1>
       {site ? (
         <Split
           c="mint"
           l={
             <>
-              <h2 className="gs-h">See which companies look at your website.</h2>
-              <button type="button" className="m-btn m-btn-primary gs-b" onClick={() => (askLookSetup(), setCrystalView("looking"), c.openPage("radar"))} data-session-site>
+              <h2 className="gsn-h">See which companies look at your website.</h2>
+              <button type="button" className="m-btn m-btn-primary gsn-b" onClick={() => (askLookSetup(), setCrystalView("looking"), c.openPage("radar"))} data-session-site>
                 Add my website
                 <Arrow />
               </button>
-              <div className="gs-q">
-                <button type="button" className="gs-link" onClick={() => void c.act({ type: "session", op: "noSite" }, { quiet: true, silentError: true })}>
+              <div className="gsn-q">
+                <button type="button" className="gsn-link" onClick={() => void c.act({ type: "session", op: "noSite" }, { quiet: true, silentError: true })}>
                   Not now
                 </button>
               </div>

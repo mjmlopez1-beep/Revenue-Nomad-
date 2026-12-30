@@ -101,9 +101,9 @@ for (const w of WIDTHS) {
     if (SHOT) await page.screenshot({ path: path.join(SHOT, `${n}-${w}.png`), fullPage: full });
   };
   const at = (p: Page, s: string) => p.locator(`[data-session=${s}]`).waitFor();
-  const h = (p: Page) => p.locator(".gs-h").first().innerText();
+  const h = (p: Page) => p.locator(".gsn-h").first().innerText();
   const btn = (p: Page, name: string | RegExp) => p.getByRole("button", { name }).first();
-  const line = (p: Page) => p.locator(".gs-line li").evaluateAll((xs) => xs.map((x) => x.className).join(","));
+  const line = (p: Page) => p.locator(".gsn-line li").evaluateAll((xs) => xs.map((x) => x.className).join(","));
   const mode = (m: Partial<typeof fk.mode>) => Object.assign(fk.mode, { google: "ok", slack: "ok", hook: true }, m);
 
   if (!ONLY || ONLY.includes("1")) {
@@ -122,7 +122,7 @@ for (const w of WIDTHS) {
       await shot(page, "01-home-note");
       await page.locator("[data-first-use]").dblclick();
       await at(page, "note");
-      check("the note used: their first deal", /Your first deal is in your pipeline\./.test(await h(page)) && (await page.locator(".gs-deal").innerText()).includes(lead));
+      check("the note used: their first deal", /Your first deal is in your pipeline\./.test(await h(page)) && (await page.locator(".gsn-deal").innerText()).includes(lead));
       check("the headline has the focus", await page.evaluate(() => document.activeElement?.tagName === "H1"));
       await shot(page, "02-note-used");
       await page.locator("[data-session-next]").click();
@@ -140,12 +140,12 @@ for (const w of WIDTHS) {
       mode({ google: "denied" });
       await page.locator("[data-session-google]").click();
       await page.waitForURL(/session=people/);
-      await page.locator(".gs-oops").waitFor();
-      check("Google said no: back at the same stop, and it is said", /Google isn't connected yet\./.test(await page.locator(".gs-oops").innerText()) && !/google=/.test(page.url()), page.url());
+      await page.locator(".gsn-oops").waitFor();
+      check("Google said no: back at the same stop, and it is said", /Google isn't connected yet\./.test(await page.locator(".gsn-oops").innerText()) && !/google=/.test(page.url()), page.url());
       await shot(page, "04-people-denied");
       mode({});
       await page.locator("[data-session-google]").click();
-      await page.locator(".gs-steps.look").waitFor();
+      await page.locator(".gsn-steps.look").waitFor();
       await shot(page, "05-people-reading");
       await btn(page, "Get alerts next").click();
       await at(page, "alerts");
@@ -153,8 +153,8 @@ for (const w of WIDTHS) {
       await shot(page, "06-alerts");
       mode({ slack: "denied" });
       await page.locator("[data-session-slack]").click();
-      await page.locator(".gs-oops").waitFor();
-      check("Slack said no: back at the alerts", /Slack isn't connected yet\./.test(await page.locator(".gs-oops").innerText()));
+      await page.locator(".gsn-oops").waitFor();
+      check("Slack said no: back at the alerts", /Slack isn't connected yet\./.test(await page.locator(".gsn-oops").innerText()));
       mode({});
       await page.locator("[data-session-slack]").click();
       await at(page, "posted");
@@ -163,10 +163,10 @@ for (const w of WIDTHS) {
       await page.waitForFunction(() => /See who you know/.test(document.querySelector("[data-session-next]")?.textContent ?? ""), null, { timeout: 40_000 });
       await page.locator("[data-session-next]").click();
       await at(page, "found");
-      const rows = await page.locator(".gs-rows li").allInnerTexts();
+      const rows = await page.locator(".gsn-rows li").allInnerTexts();
       check("who they know, a row each with a way to write", /You know someone at 3 of your 5\./.test(await h(page)) && rows.length === 3 && /Dana Whitfield/.test(rows.join()), { h: await h(page), rows });
       await shot(page, "08-found");
-      await page.locator(".gs-write").first().click();
+      await page.locator(".gsn-write").first().click();
       await page.waitForURL(/[?&]c=/);
       await page.waitForTimeout(2500);
       check("Write opens the note at that company", (await page.locator("textarea").count()) > 0, page.url());
@@ -177,8 +177,8 @@ for (const w of WIDTHS) {
       await page.locator("[data-session-next]").click();
       await at(page, "invite");
       await shot(page, "10-invite");
-      if ((await page.locator(".gs-in").count()) === 0) await btn(page, "Pick someone else").click();
-      await page.locator(".gs-in").fill("pat.sample@made-up.example");
+      if ((await page.locator(".gsn-in").count()) === 0) await btn(page, "Pick someone else").click();
+      await page.locator(".gsn-in").fill("pat@pinecrestlabs.com");
       await btn(page, "Read the invite").click();
       await page.locator("[data-session-send]").waitFor();
       check("nothing is sent before they read it", fk.mails.length === 0);
@@ -244,7 +244,7 @@ for (const w of WIDTHS) {
       await page.goto(base, { waitUntil: "domcontentloaded" });
       await page.locator("[data-session-ask=alerts]").waitFor();
       const home = await page.locator("main").innerText();
-      check("Home asks for the next stop, over their 5 companies, none of the locked named", /Next, get your first company alert\./.test(home) && (await page.locator(".gs-five li").count()) === 5 && !hidden.some((n) => home.includes(n)), home);
+      check("Home asks for the next stop, over their 5 companies, none of the locked named", /Next, get your first company alert\./.test(home) && (await page.locator(".gsn-five li").count()) === 5 && !hidden.some((n) => home.includes(n)), home);
       await shot(page, "23-home-next");
       await btn(page, "Use email instead").click();
       await at(page, "posted");
@@ -253,8 +253,8 @@ for (const w of WIDTHS) {
       await page.goto(`${base}/?session=people`, { waitUntil: "domcontentloaded" });
       await at(page, "people");
       await page.locator("[data-session-file]").setInputFiles({ name: "Notes.csv", mimeType: "text/csv", buffer: Buffer.from("a,b\n1,2\n") });
-      await page.locator(".gs-oops").waitFor();
-      check("the wrong file: said, and nothing is kept", /aren't your LinkedIn connections/.test(await page.locator(".gs-oops").innerText()));
+      await page.locator(".gsn-oops").waitFor();
+      check("the wrong file: said, and nothing is kept", /aren't your LinkedIn connections/.test(await page.locator(".gsn-oops").innerText()));
       await page.locator("[data-session-file]").setInputFiles({ name: "Connections.csv", mimeType: "text/csv", buffer: Buffer.from(CSV) });
       await at(page, "found");
       const f = await page.locator("main").innerText();
@@ -277,7 +277,7 @@ for (const w of WIDTHS) {
       await shot(page, "30-people-linkedin");
       for (const s of ["people", "alerts", "invite"]) {
         await at(page, s);
-        await page.locator(".gs-link", { hasText: "Later" }).focus();
+        await page.locator(".gsn-link", { hasText: "Later" }).focus();
         await page.keyboard.press("Enter");
       }
       await page.waitForTimeout(1500);
@@ -298,7 +298,7 @@ for (const w of WIDTHS) {
       await page.locator("[data-session-ask=people]").waitFor();
       check("the file can be ready: it is asked for, though they said Later", /Your LinkedIn file should be ready\./.test(await h(page)));
       await shot(page, "32-home-file");
-      await page.locator("[data-session-ask] .gs-link", { hasText: "Later" }).click();
+      await page.locator("[data-session-ask] .gsn-link", { hasText: "Later" }).click();
       await page.waitForTimeout(500);
       await page.locator("[data-session-file]").first().setInputFiles({ name: "Connections.csv", mimeType: "text/csv", buffer: Buffer.from(CSV) }).catch(() => {});
       await page.waitForTimeout(2500);

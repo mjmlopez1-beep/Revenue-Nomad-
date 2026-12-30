@@ -46,50 +46,51 @@ const fresh = {
 function Win({ h, tag, p, children, foot, party = true, low = false, map }: { h: string; tag?: string | null; p?: string | null; children?: ReactNode; foot: ReactNode; party?: boolean; low?: boolean; map?: ReactNode }) {
   const top = (
     <>
-      {tag ? <span className="gs-tag">{tag}</span> : null}
-      <h1 className="gs-h" tabIndex={-1}>
+      {tag ? <span className="gsn-tag">{tag}</span> : null}
+      <h1 className="gsn-h" tabIndex={-1}>
         {h}
       </h1>
-      {p ? <p className="gs-p">{p}</p> : null}
+      {p ? <p className="gsn-p">{p}</p> : null}
     </>
   );
   return (
-    <div className="gs-win">
+    <div className="gsn-win">
       <Night party={party} low={low} />
       {map ? (
-        <div className="gs-two">
-          <div className="gs-wl">
+        <div className="gsn-two">
+          <div className="gsn-wl">
             {top}
             {children}
-            <div className="gs-foot">{foot}</div>
+            <div className="gsn-foot">{foot}</div>
           </div>
           {map}
         </div>
       ) : (
         <>
-          <div className="gs-wh">{top}</div>
-          <div className="gs-wb">{children}</div>
-          <div className="gs-foot">{foot}</div>
+          <div className="gsn-wh">{top}</div>
+          <div className="gsn-wb">{children}</div>
+          <div className="gsn-foot">{foot}</div>
         </>
       )}
     </div>
   );
 }
 const Go = ({ t, go, brand }: { t: string; go: () => void; brand?: "linkedin" | "google" }) => (
-  <button type="button" className="m-btn m-btn-primary gs-b" onClick={go} data-session-next>
+  <button type="button" className="m-btn m-btn-primary gsn-b" onClick={go} data-session-next>
     {brand ? <BrandLogo brand={brand} size={26} named /> : null}
     {t}
     {brand ? null : <Arrow />}
   </button>
 );
 const Link = ({ t, go }: { t: string; go: () => void }) => (
-  <button type="button" className="gs-link" onClick={go}>
+  <button type="button" className="gsn-link" onClick={go}>
     {t}
   </button>
 );
 
-export default function Session({ me, act, screen }: { me: Me; act: Act; screen: SessionScreen }) {
+export default function Session({ me, act, screen, onDrawn }: { me: Me; act: Act; screen: SessionScreen; /** The first screen is drawn: the whole table can come behind it. */ onDrawn: () => void }) {
   const s = me.session!;
+  useEffect(() => onDrawn(), [onDrawn]);
   const { v, failed, again } = useSessionView(screen);
   // Google's or Slack's answer: read as the page opens, then taken out of the address, so a reload never says it twice.
   const [said, setSaid] = useState<{ google?: string | null; slack?: string | null }>({});
@@ -144,6 +145,8 @@ export default function Session({ me, act, screen }: { me: Me; act: Act; screen:
   }, [at, screen]);
   useEffect(() => {
     if (at === "found") fresh.put(false);
+    // The note was used on Home a moment ago: its tick comes with the light answer.
+    if (at === "note" && s.stops.some((x) => x.k === "note" && x.s !== "did")) void act({ type: "session", op: "back", stop: "note" }, { quiet: true, silentError: true });
     if (at === "all" && !s.done) void act({ type: "session", op: "done" }, { quiet: true, silentError: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [at]);
@@ -153,16 +156,16 @@ export default function Session({ me, act, screen }: { me: Me; act: Act; screen:
   let body: ReactNode = null;
   if (!v)
     body = failed ? (
-      <div className="gs-wait" role="alert">
-        <h1 className="gs-h" tabIndex={-1}>
+      <div className="gsn-wait" role="alert">
+        <h1 className="gsn-h" tabIndex={-1}>
           This page didn&apos;t load.
         </h1>
-        <button type="button" className="m-btn m-btn-primary gs-b" onClick={() => void again()}>
+        <button type="button" className="m-btn m-btn-primary gsn-b" onClick={() => void again()}>
           Try again
         </button>
       </div>
     ) : (
-      <div className="gs-wait" role="status" aria-label="Loading">
+      <div className="gsn-wait" role="status" aria-label="Loading">
         <Spin />
       </div>
     );
@@ -191,7 +194,7 @@ export default function Session({ me, act, screen }: { me: Me; act: Act; screen:
         foot={
           reading ? (
             <>
-              <span className="gs-pill" role="status">
+              <span className="gsn-pill" role="status">
                 <Spin />
                 Finding who you know
               </span>
@@ -205,7 +208,7 @@ export default function Session({ me, act, screen }: { me: Me; act: Act; screen:
         }
       >
         {alerts === "email" ? (
-          <div className="gs-letter">
+          <div className="gsn-letter">
             <small>From Merlin</small>
             <b>{v.lead?.head ?? "A company may need you."}</b>
             <span>Open in Merlin</span>
@@ -225,13 +228,13 @@ export default function Session({ me, act, screen }: { me: Me; act: Act; screen:
     );
   } else if (at === "all") body = <All v={v} me={me} s={s} alerts={alerts} />;
   return (
-    <div className="ui3 u3 gs" data-skin="merlin" ref={root} data-session={at ?? "loading"}>
-      <header className="gs-top">
-        <button type="button" className="gs-brand" aria-label="Merlin, home" onClick={() => leaveSession()}>
+    <div className="ui3 u3 gsn" data-skin="merlin" ref={root} data-session={at ?? "loading"}>
+      <header className="gsn-top">
+        <button type="button" className="gsn-brand" aria-label="Merlin, home" onClick={() => leaveSession()}>
           <BrandMark />
         </button>
         <StopLine me={s} at={at && at !== "home" ? STOP_AT[at] : null} busy={!!reading} />
-        <span className="gs-me">
+        <span className="gsn-me">
           <MyFace me={me} s={36} />
           <b>{me.name}</b>
         </span>
@@ -251,10 +254,10 @@ function Looking({ v, me, foot }: { v: SessionView; me: Me; foot: ReactNode }) {
       c="teal"
       l={
         <>
-          <h1 className="gs-h" tabIndex={-1}>
+          <h1 className="gsn-h" tabIndex={-1}>
             Merlin is finding who you know.
           </h1>
-          <ul className="gs-steps look" role="status">
+          <ul className="gsn-steps look" role="status">
             {STAGES.map(([k, t], i) => (
               <li key={k} className={i < on ? "ok" : i === on ? "on" : ""}>
                 <i aria-hidden="true">{i < on ? <Tick /> : i === on ? <Spin /> : null}</i>
@@ -262,7 +265,7 @@ function Looking({ v, me, foot }: { v: SessionView; me: Me; foot: ReactNode }) {
               </li>
             ))}
           </ul>
-          <p className="gs-p">This takes a minute or two.</p>
+          <p className="gsn-p">This takes a minute or two.</p>
           {foot}
         </>
       }
@@ -283,7 +286,7 @@ const pastMap = (v: SessionView) => {
   return x.at === "five" ? v.five.map((co) => ({ co, who: who.get(co.id)?.who })) : [...who.values()].map((r) => ({ co: r.co, who: r.who }));
 };
 const PastRows = ({ v }: { v: SessionView }) => (
-  <ul className="gs-rows">
+  <ul className="gsn-rows">
     {v.people.past!.rows.slice(0, 3).map((r) => (
       <li key={r.co.id + r.who}>
         <Logo co={r.co} s={48} />
@@ -312,7 +315,7 @@ function Past({ v, me, said, won, next, later }: { v: SessionView; me: Me; said:
       foot={
         <>
           {wait ? <Go t={NEXT[next ?? "all"]} go={() => openStop(next)} /> : p.files ? <Go t="Ask LinkedIn" brand="linkedin" go={() => openSession("linkedin")} /> : google ? <Go t="Connect Google" brand="google" go={() => startGoogle({ from: "session" })} /> : <Go t={NEXT[next ?? "all"]} go={later} />}
-          <div className="gs-q">
+          <div className="gsn-q">
             {p.files ? <FileButton won={won} onErr={setErr} /> : null}
             {google && p.files ? <Link t="Use Google instead" go={() => startGoogle({ from: "session" })} /> : null}
             {wait ? null : <Link t="Later" go={later} />}
@@ -341,7 +344,7 @@ function Found({ v, me, foot }: { v: SessionView; me: Me; foot: ReactNode }) {
         map={<CoMap me={me} nodes={k.five ? v.five.map((co) => ({ co, who: who.get(co.id) })) : k.rows.map((r) => ({ co: r.co, who: r.who }))} how="knows" />}
         foot={foot}
       >
-        <ul className="gs-rows">
+        <ul className="gsn-rows">
           {k.rows.slice(0, 3).map((r) => (
             <li key={r.co.id}>
               <Logo co={r.co} s={48} />
@@ -350,7 +353,7 @@ function Found({ v, me, foot }: { v: SessionView; me: Me; foot: ReactNode }) {
                 <b>{r.who}</b>
                 <span>{r.how || r.title}</span>
               </div>
-              <button type="button" className="gs-write" onClick={() => writeTo(r.co.id)} aria-label={`Write to ${r.who}`}>
+              <button type="button" className="gsn-write" onClick={() => writeTo(r.co.id)} aria-label={`Write to ${r.who}`}>
                 Write
               </button>
             </li>
@@ -408,7 +411,7 @@ function All({ v, me, s, alerts }: { v: SessionView; me: Me; s: SessionMe; alert
         )
       }
     >
-      <ul className="gs-tiles">
+      <ul className="gsn-tiles">
         {n ? tile("a", <strong>{n}</strong>, n === 1 ? "company that fits you" : "companies that fit you", "Each with its reason") : null}
         {k.n
           ? tile("b", <strong>{k.n.toLocaleString("en-US")}</strong>, k.n === 1 ? "company where you know someone" : "companies where you know someone", k.n <= 3 ? list : null)
@@ -416,7 +419,7 @@ function All({ v, me, s, alerts }: { v: SessionView; me: Me; s: SessionMe; alert
             ? tile("b", <strong>{past.n}</strong>, `${past.n === 1 ? "fractional" : "fractionals"} worked at your ${past.at === "five" ? "companies" : "clients"}`)
             : null}
         {to ? tile("c", <Logo co={to} s={60} />, "note ready to send", to.who ? `To ${first(to.who.name)} at ${to.name}` : `To ${to.name}`) : null}
-        {alerts ? tile("d", alerts === "slack" ? <BrandLogo brand="slack" size={54} named /> : <span className="gs-at" aria-hidden="true">@</span>, "alerts on", alerts === "slack" ? "In Slack" : "By email") : null}
+        {alerts ? tile("d", alerts === "slack" ? <BrandLogo brand="slack" size={54} named /> : <span className="gsn-at" aria-hidden="true">@</span>, "alerts on", alerts === "slack" ? "In Slack" : "By email") : null}
         {tile("e", <Coin s={60} />, `${v.credits.toLocaleString("en-US")} ${v.credits === 1 ? "credit" : "credits"}`, v.invited && !v.invited.joined ? `${v.bonus} more when ${v.invited.first ? `${v.invited.first} joins` : "they join"}` : null)}
       </ul>
     </Win>

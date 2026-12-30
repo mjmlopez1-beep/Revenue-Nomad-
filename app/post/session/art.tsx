@@ -18,7 +18,7 @@ export const Arrow = () => (
   </svg>
 );
 export const Spin = () => (
-  <svg className="gs-spin" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden="true">
+  <svg className="gsn-spin" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden="true">
     <circle cx="12" cy="12" r="9" opacity=".25" />
     <path d="M12 3a9 9 0 0 1 9 9" />
   </svg>
@@ -52,7 +52,7 @@ const CONFETTI = Array.from({ length: 46 }, (_, i) => {
 export function Night({ party = false, low = false }: { party?: boolean; /** The sun sits behind the map. */ low?: boolean }) {
   const [x, y] = low ? [905, 330] : [990, 150];
   return (
-    <svg className="gs-night" viewBox="0 0 1200 660" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <svg className="gsn-night" viewBox="0 0 1200 660" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
       <rect width="1200" height="660" fill="#24503a" />
       <circle cx={x} cy={y} r="260" fill="#2b5a43" />
       <circle cx={x} cy={y} r="185" fill="#356b50" />
@@ -72,7 +72,7 @@ export function Logo({ co, s = 48 }: { co: Pick<SessionCo, "id" | "name">; s?: n
   const n = co.name;
   return (
     <span
-      className={`m-logo gs-logo${n ? "" : " locked"}`}
+      className={`m-logo gsn-logo${n ? "" : " locked"}`}
       data-initials={n ? companyInitials(n).slice(0, 2) : undefined}
       style={{ "--s": `${s}px`, "--fs": s > 44 ? "var(--m-fs-16)" : "var(--m-fs-14)", ...(n ? { "--mt-bg": coTint(n).background, "--mt-fg": coTint(n).color } : {}) } as CSSProperties}
       aria-hidden="true"
@@ -82,8 +82,8 @@ export function Logo({ co, s = 48 }: { co: Pick<SessionCo, "id" | "name">; s?: n
   );
 }
 export const coWords = (co: Pick<SessionCo, "name" | "kind">) => co.name ?? (co.kind ? `${co.kind} company` : "Locked company");
-export const Face = ({ name, s = 46 }: { name: string; s?: number }) => <Avatar className="m-av gs-face" name={name} s={s} label="" />;
-export const MyFace = ({ me, s = 80 }: { me: Pick<Me, "name" | "id" | "picture">; s?: number }) => <Avatar className="m-av gs-face" name={me.name || "You"} id={me.id} pic={me.picture} s={s} label="" />;
+export const Face = ({ name, s = 46 }: { name: string; s?: number }) => <Avatar className="m-av gsn-face" name={name} s={s} label="" />;
+export const MyFace = ({ me, s = 80 }: { me: Pick<Me, "name" | "id" | "picture">; s?: number }) => <Avatar className="m-av gsn-face" name={me.name || "You"} id={me.id} pic={me.picture} s={s} label="" />;
 
 /** The member in the middle, their companies around. `who`: the person that links the two. */
 const SPOTS: [number, number][] = [[90, 84], [410, 84], [440, 300], [60, 300], [250, 440]];
@@ -96,7 +96,7 @@ export function CoMap({ me, nodes, how }: { me: Pick<Me, "name" | "id" | "pictur
   const pct = (x: number, y: number): CSSProperties => ({ left: `${x / 5}%`, top: `${y / 5.2}%` });
   const won = how === "knows" || how === "past";
   return (
-    <div className={`gs-map ${how}`} aria-hidden="true">
+    <div className={`gsn-map ${how}`} aria-hidden="true">
       <svg viewBox="0 0 500 520">
         <circle cx="250" cy="250" r="190" fill="#fff" opacity=".22" />
         <circle cx="250" cy="250" r="118" fill="#fff" opacity=".28" />
@@ -105,19 +105,19 @@ export function CoMap({ me, nodes, how }: { me: Pick<Me, "name" | "id" | "pictur
         ))}
       </svg>
       {at.map((n) => (
-        <div key={n.co.id} className={`gs-nd${n.who ? " lit" : won ? " dim" : ""}`} style={pct(n.x, n.y)}>
+        <div key={n.co.id} className={`gsn-nd${n.who ? " lit" : won ? " dim" : ""}`} style={pct(n.x, n.y)}>
           <Logo co={n.co} s={64} />
           <b>{n.co.name ?? n.co.kind ?? "Locked"}</b>
         </div>
       ))}
       {at.map((n) =>
         n.who || !won ? (
-          <div key={n.co.id} className="gs-mid" style={pct(250 + (n.x - 250) * 0.5, 250 + (n.y - 250) * 0.5)}>
-            {n.who ? <Face name={n.who} s={46} /> : <i className="gs-ask">?</i>}
+          <div key={n.co.id} className="gsn-mid" style={pct(250 + (n.x - 250) * 0.5, 250 + (n.y - 250) * 0.5)}>
+            {n.who ? <Face name={n.who} s={46} /> : <i className="gsn-ask">?</i>}
           </div>
         ) : null,
       )}
-      <div className="gs-you" style={pct(250, 250)}>
+      <div className="gsn-you" style={pct(250, 250)}>
         <MyFace me={me} s={84} />
       </div>
     </div>
@@ -127,17 +127,17 @@ export function CoMap({ me, nodes, how }: { me: Pick<Me, "name" | "id" | "pictur
 /** Slack's window with Merlin's post in it. */
 export function SlackPost({ co, line, when }: { /** Null: Merlin's hello, no company. */ co: Pick<SessionCo, "id" | "name"> | null; line: string; when: string | null }) {
   return (
-    <div className="gs-slk">
-      <div className="gs-slk-side" aria-hidden="true">
+    <div className="gsn-slk">
+      <div className="gsn-slk-side" aria-hidden="true">
         <s />
         <s />
         <s className="on" />
         <s />
       </div>
-      <div className="gs-slk-msg">
-        <div className="gs-slk-by">
+      <div className="gsn-slk-msg">
+        <div className="gsn-slk-by">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <span className="gs-slk-mk"><img src="/brand/skin/mark-on-dark.svg" alt="" width={24} height={24} /></span>
+          <span className="gsn-slk-mk"><img src="/brand/skin/mark-on-dark.svg" alt="" width={24} height={24} /></span>
           <b>Merlin</b>
           <em>APP</em>
           {when ? <small>{when}</small> : null}
@@ -145,14 +145,14 @@ export function SlackPost({ co, line, when }: { /** Null: Merlin's hello, no com
         {co ? (
           <>
             <p>Your first company alert</p>
-            <div className="gs-slk-co">
+            <div className="gsn-slk-co">
               <Logo co={co} s={52} />
               <div>
                 <b>{co.name ?? "A company that fits you"}</b>
                 <span>{line}</span>
               </div>
             </div>
-            <span className="gs-slk-b">Open in Merlin</span>
+            <span className="gsn-slk-b">Open in Merlin</span>
           </>
         ) : (
           <p>{line}</p>
@@ -164,10 +164,10 @@ export function SlackPost({ co, line, when }: { /** Null: Merlin's hello, no com
 
 export function Pipe({ co, line, note }: { co: Pick<SessionCo, "id" | "name">; line: string | null; note: string | null }) {
   return (
-    <div className="gs-pipe">
-      <div className="gs-col hit">
+    <div className="gsn-pipe">
+      <div className="gsn-col hit">
         <b>Target</b>
-        <div className="gs-deal">
+        <div className="gsn-deal">
           <Logo co={co} s={46} />
           <strong>{co.name}</strong>
           {line ? <small>{line}</small> : null}
@@ -175,7 +175,7 @@ export function Pipe({ co, line, note }: { co: Pick<SessionCo, "id" | "name">; l
         </div>
       </div>
       {["Sent", "Replied", "Meeting", "Proposal", "Won"].map((t) => (
-        <div key={t} className="gs-col" aria-hidden="true">
+        <div key={t} className="gsn-col" aria-hidden="true">
           <b>{t}</b>
           <s />
         </div>
@@ -189,7 +189,7 @@ export function TrailArt({ stops }: { stops: ("done" | "now" | "todo")[] }) {
   const P: [number, number][] = [[26, 68], [74, 50], [124, 60], [174, 42], [224, 26]];
   const at = stops.length === 4 ? [P[0], P[1], P[3], P[4]] : P;
   return (
-    <svg className="gs-trail-art" viewBox="0 0 252 86" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <svg className="gsn-trail-art" viewBox="0 0 252 86" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
       <rect width="252" height="86" fill="#f9dca0" />
       <circle cx="205" cy="34" r="26" fill="#f2b63a" />
       <path d="M0 60 40 24l34 26 40-32 50 40 88-14v42H0Z" fill="#d98a4a" />
@@ -215,8 +215,8 @@ export function TrailArt({ stops }: { stops: ("done" | "now" | "todo")[] }) {
   );
 }
 export const Split = ({ l, r, c = "" }: { l: ReactNode; r: ReactNode; c?: string }) => (
-  <div className={`gs-card ${c}`}>
-    <div className="gs-l">{l}</div>
-    <div className="gs-r">{r}</div>
+  <div className={`gsn-card ${c}`}>
+    <div className="gsn-l">{l}</div>
+    <div className="gsn-r">{r}</div>
   </div>
 );

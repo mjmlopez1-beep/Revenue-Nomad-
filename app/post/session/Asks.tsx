@@ -28,10 +28,10 @@ export interface AskProps {
   /** What Google or Slack answered. */
   said?: string | null;
 }
-const H = ({ children, home }: { children: string; home?: boolean }) => (home ? <h2 className="gs-h">{children}</h2> : <h1 className="gs-h" tabIndex={-1}>{children}</h1>);
-export const Oops = ({ t }: { t: string | null }) => (t ? <p className="gs-oops" role="alert">{t}</p> : null);
+const H = ({ children, home }: { children: string; home?: boolean }) => (home ? <h2 className="gsn-h">{children}</h2> : <h1 className="gsn-h" tabIndex={-1}>{children}</h1>);
+export const Oops = ({ t }: { t: string | null }) => (t ? <p className="gsn-oops" role="alert">{t}</p> : null);
 const Quiet = ({ t, go, off }: { t: string; go: () => void; off?: boolean }) => (
-  <button type="button" className="gs-link" onClick={go} disabled={off}>
+  <button type="button" className="gsn-link" onClick={go} disabled={off}>
     {t}
   </button>
 );
@@ -54,7 +54,7 @@ export function FileButton({ won, label = "I have the file", main = false, onErr
   return (
     <>
       <input ref={ref} type="file" hidden accept=".zip,.csv,application/zip,text/csv" aria-label="Your LinkedIn connections file" onChange={(e) => void pick(e.target.files?.[0])} data-session-file />
-      <button type="button" className={main ? "m-btn m-btn-primary gs-b" : "gs-link"} onClick={() => ref.current?.click()} disabled={busy} aria-busy={busy}>
+      <button type="button" className={main ? "m-btn m-btn-primary gsn-b" : "gsn-link"} onClick={() => ref.current?.click()} disabled={busy} aria-busy={busy}>
         {busy ? (
           <>
             <Spin />
@@ -93,17 +93,17 @@ export function PeopleAsk({ me, v, home, later, won, said }: AskProps) {
           {p.asked === "due" ? (
             <FileButton main label="Choose the file" won={won} onErr={setErr} />
           ) : lead ? (
-            <button type="button" className="m-btn m-btn-primary gs-b" onClick={() => startGoogle({ from: "session" })} data-session-google>
+            <button type="button" className="m-btn m-btn-primary gsn-b" onClick={() => startGoogle({ from: "session" })} data-session-google>
               <BrandLogo brand="google" size={26} named />
               Connect Google
             </button>
           ) : p.files ? (
-            <button type="button" className="m-btn m-btn-primary gs-b" onClick={() => openSession("linkedin")}>
+            <button type="button" className="m-btn m-btn-primary gsn-b" onClick={() => openSession("linkedin")}>
               <BrandLogo brand="linkedin" size={26} named />
               Ask LinkedIn
             </button>
           ) : null}
-          <div className="gs-q">
+          <div className="gsn-q">
             {lead && p.files && p.asked !== "due" ? <Quiet t="Use LinkedIn instead" go={() => openSession("linkedin")} /> : null}
             {p.files && !lead && p.asked !== "due" ? <FileButton won={won} onErr={setErr} /> : null}
             {google && !lead && said !== "blocked" ? <Quiet t="Use Google instead" go={() => startGoogle({ from: "session" })} /> : null}
@@ -135,7 +135,7 @@ export function LinkedInAsk({ me, v, act, won, onAsked }: { me: Me; v: SessionVi
       l={
         <>
           <H>Ask LinkedIn for your connections.</H>
-          <ol className="gs-steps">
+          <ol className="gsn-steps">
             {LINKEDIN.pressSteps.map((t, i) => (
               <li key={t}>
                 <i aria-hidden="true">{i + 1}</i>
@@ -146,18 +146,18 @@ export function LinkedInAsk({ me, v, act, won, onAsked }: { me: Me; v: SessionVi
           <Oops t={err} />
           {/* The lime is the next press: LinkedIn, then the word that it is done. */}
           {open ? (
-            <button type="button" className="m-btn m-btn-primary gs-b" onClick={() => void asked()} disabled={busy} aria-busy={busy} data-session-asked>
+            <button type="button" className="m-btn m-btn-primary gsn-b" onClick={() => void asked()} disabled={busy} aria-busy={busy} data-session-asked>
               {busy ? <Spin /> : null}I asked for it
             </button>
           ) : (
-            <a className="m-btn m-btn-primary gs-b" href={LINKEDIN.page} target="_blank" rel="noopener noreferrer" onClick={() => setOpen(true)} data-session-linkedin>
+            <a className="m-btn m-btn-primary gsn-b" href={LINKEDIN.page} target="_blank" rel="noopener noreferrer" onClick={() => setOpen(true)} data-session-linkedin>
               <BrandLogo brand="linkedin" size={26} named />
               Open LinkedIn
             </a>
           )}
-          <div className="gs-q">
+          <div className="gsn-q">
             {open ? (
-              <a className="gs-link" href={LINKEDIN.page} target="_blank" rel="noopener noreferrer">
+              <a className="gsn-link" href={LINKEDIN.page} target="_blank" rel="noopener noreferrer">
                 Open LinkedIn
               </a>
             ) : null}
@@ -168,7 +168,7 @@ export function LinkedInAsk({ me, v, act, won, onAsked }: { me: Me; v: SessionVi
       }
       r={
         <>
-          <div className="gs-mail">
+          <div className="gsn-mail">
             <small>In about a day</small>
             <b>LinkedIn emails you the file</b>
             <p>Merlin asks you for it then.</p>
@@ -210,25 +210,25 @@ export function AlertsAsk({ v, act, home, later, won, said }: AskProps) {
       l={
         <>
           <H home={home}>{confirm ? `Post your alerts in ${v.slack.channel ?? "that channel"}?` : home ? "Next, get your first company alert." : "Get your first company alert."}</H>
-          <p className="gs-p">{confirm ? "Everyone in that channel sees them." : "Merlin tells you when a company may need you."}</p>
+          <p className="gsn-p">{confirm ? "Everyone in that channel sees them." : "Merlin tells you when a company may need you."}</p>
           <Oops t={err} />
           {confirm ? (
-            <button type="button" className="m-btn m-btn-primary gs-b" onClick={() => void yes()} disabled={!!busy} aria-busy={busy === "slack"}>
+            <button type="button" className="m-btn m-btn-primary gsn-b" onClick={() => void yes()} disabled={!!busy} aria-busy={busy === "slack"}>
               {busy === "slack" ? <Spin /> : null}Post there
             </button>
           ) : v.slack.can ? (
-            <a className="m-btn m-btn-primary gs-b" href={start} data-session-slack>
+            <a className="m-btn m-btn-primary gsn-b" href={start} data-session-slack>
               <BrandLogo brand="slack" size={26} />
               Connect
             </a>
           ) : (
-            <button type="button" className="m-btn m-btn-primary gs-b" onClick={() => void email()} disabled={!!busy} aria-busy={!!busy}>
+            <button type="button" className="m-btn m-btn-primary gsn-b" onClick={() => void email()} disabled={!!busy} aria-busy={!!busy}>
               {busy ? <Spin /> : null}Get alerts by email
             </button>
           )}
-          <div className="gs-q">
+          <div className="gsn-q">
             {confirm && v.slack.can ? (
-              <a className="gs-link" href={start}>
+              <a className="gsn-link" href={start}>
                 Pick another channel
               </a>
             ) : null}
@@ -279,23 +279,23 @@ export function InviteAsk({ me, v, home, later, won }: AskProps) {
         <>
           <H home={home}>{note ? (first ? `Send ${first} this invite?` : "Send this invite?") : typed ? "Invite a fractional you know." : `Invite ${v.invite!.name}.`}</H>
           {note ? null : typed ? (
-            <input className="gs-in" type="email" inputMode="email" autoComplete="off" aria-label="Their work email" placeholder="Their work email" value={mail} onChange={(e) => setMail(e.target.value)} onKeyDown={(e) => e.key === "Enter" && ok && !busy && void read()} />
+            <input className="gsn-in" type="email" inputMode="email" autoComplete="off" aria-label="Their work email" placeholder="Their work email" value={mail} onChange={(e) => setMail(e.target.value)} onKeyDown={(e) => e.key === "Enter" && ok && !busy && void read()} />
           ) : (
-            <p className="gs-p">{v.invite!.line}.</p>
+            <p className="gsn-p">{v.invite!.line}.</p>
           )}
           <Oops t={err} />
           {note ? (
-            <button type="button" className="m-btn m-btn-primary gs-b" onClick={() => void send(note.canSend ? "send" : "copy")} disabled={busy} aria-busy={busy} data-session-send>
+            <button type="button" className="m-btn m-btn-primary gsn-b" onClick={() => void send(note.canSend ? "send" : "copy")} disabled={busy} aria-busy={busy} data-session-send>
               {busy ? <Spin /> : null}
               {note.canSend ? "Send the invite" : "Copy the invite"}
             </button>
           ) : (
-            <button type="button" className="m-btn m-btn-primary gs-b" onClick={() => void read()} disabled={busy || (typed && !ok)} aria-busy={busy}>
+            <button type="button" className="m-btn m-btn-primary gsn-b" onClick={() => void read()} disabled={busy || (typed && !ok)} aria-busy={busy}>
               Read the invite
               {busy ? <Spin /> : <Arrow />}
             </button>
           )}
-          <div className="gs-q">
+          <div className="gsn-q">
             {note?.canSend ? <Quiet t="Copy it instead" go={() => void send("copy")} off={busy} /> : null}
             {note || !typed ? <Quiet t="Pick someone else" go={other} off={busy} /> : null}
             <Later go={later} />
@@ -304,7 +304,7 @@ export function InviteAsk({ me, v, home, later, won }: AskProps) {
       }
       r={
         note ? (
-          <article className="gs-letter">
+          <article className="gsn-letter">
             <small>From {me.name}</small>
             <b>{note.mail.subject}</b>
             {note.mail.line ? <p>{note.mail.line}</p> : null}
@@ -320,7 +320,7 @@ export function InviteAsk({ me, v, home, later, won }: AskProps) {
 export function Both({ me, name, bonus }: { me: Me; name: string | null; bonus: number }) {
   return (
     <>
-      <div className="gs-both">
+      <div className="gsn-both">
         <div>
           <MyFace me={me} s={72} />
           <b>You</b>
@@ -330,7 +330,7 @@ export function Both({ me, name, bonus }: { me: Me; name: string | null; bonus: 
           </span>
         </div>
         <div>
-          {name ? <Face name={name} s={72} /> : <i className="gs-who">?</i>}
+          {name ? <Face name={name} s={72} /> : <i className="gsn-who">?</i>}
           <b>{name ? firstOf(name) : "Them"}</b>
           <span>
             <Coin />
@@ -338,7 +338,7 @@ export function Both({ me, name, bonus }: { me: Me; name: string | null; bonus: 
           </span>
         </div>
       </div>
-      <p className="gs-cond">{bonus} credits each when {name ? firstOf(name) : "they"} {name ? "finishes" : "finish"} set-up.</p>
+      <p className="gsn-cond">{bonus} credits each when {name ? firstOf(name) : "they"} {name ? "finishes" : "finish"} set-up.</p>
     </>
   );
 }
