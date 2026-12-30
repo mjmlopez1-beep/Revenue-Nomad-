@@ -24,13 +24,19 @@ export const look2On = (env: Env = process.env): boolean => visitorsOn(env) && e
  */
 export const lookHomeOn = (env: Env = process.env): boolean => look2On(env) && env.RN_LOOK_HOME === "1";
 /**
+ * The new way to put Merlin on a member's own website, and its live page (app/post/ui3/look2/site): RN_LOOK_SITE beside RN_LOOK_HOME=1 and
+ * RN_VISITORS_SITES=1. "1" is for everyone, "owner" for the owner and the test members the owner made. Off by default, and any other value is off:
+ * nothing new is read, kept or shown, and the script a website loads is as it was. It also waits for the Privacy Policy, member by member (siteFor.ts).
+ */
+export const lookSiteEnv = (env: Env = process.env): "1" | "owner" | null => (lookHomeOn(env) && visitorSitesOn(env) && (env.RN_LOOK_SITE === "1" || env.RN_LOOK_SITE === "owner") ? env.RN_LOOK_SITE : null);
+/**
  * What a member may see of it: nothing at all until revenuenomad.com's line was first heard from (State.flags.siteHeard, set once by
  * store.ts), since the line can only be added after the switch is on. Members who add their own website (RN_VISITORS_SITES) have a line without it.
  */
 export const visitorsSeen = (s: { flags?: { siteHeard?: boolean } }, env: Env = process.env): boolean => visitorsOn(env) && (visitorSitesOn(env) || s.flags?.siteHeard === true);
 export const visitorsOn = (env: Env = process.env): boolean => env.RN_VISITORS === "1" && !!env.DATABASE_URL && env.NEXT_PHASE !== "phase-production-build" && !inWorker(env) && (visitorsInForce() || aheadOfPolicy(env));
 /** A suite's way round the policy: RN_VISITORS_POLICY=draft, with a database on this very machine. Nobody's real visits are ever in one. */
-const aheadOfPolicy = (env: Env): boolean => {
+export const aheadOfPolicy = (env: Env): boolean => {
   if (env.RN_VISITORS_POLICY !== "draft") return false;
   try {
     const u = new URL(env.DATABASE_URL!);
@@ -97,6 +103,14 @@ export const schemaVisitorsHome = (): string[] => [
   `CREATE TABLE IF NOT EXISTS visitor_views (day date NOT NULL, member text NOT NULL, place text NOT NULL, n int NOT NULL DEFAULT 0, named int NOT NULL DEFAULT 0, PRIMARY KEY (day, member, place))`,
   // One row: what this company read on this member's public pages that day: "proof", the case study's own id, or "pdf:" and that id for a download, and for how many seconds in all.
   `CREATE TABLE IF NOT EXISTS visitor_reads (day date NOT NULL, member text NOT NULL, company text NOT NULL, what text NOT NULL, secs int NOT NULL DEFAULT 0, talk boolean NOT NULL DEFAULT false, PRIMARY KEY (day, member, company, what))`,
+];
+
+/** Migration 2106 (lookSiteEnv): visits to a member's own website by day and kind of page, and what is known of the website itself. */
+export const schemaVisitorsSite = (): string[] => [
+  // One row: how many visits this website had on this kind of page that day. A number, never an address, a time or a company.
+  `CREATE TABLE IF NOT EXISTS visitor_kinds (day date NOT NULL, key text NOT NULL, page text NOT NULL, n int NOT NULL DEFAULT 0, PRIMARY KEY (day, key, page))`,
+  // What the website is built with, as its page or the member says, and the day the member had the statement that names the counts.
+  `CREATE TABLE IF NOT EXISTS visitor_built (key text PRIMARY KEY, built text, told date)`,
 ];
 
 /** Migration 2101: what others are told is saved once a day (lib/visitors/pool.ts), a changed function waits, and nothing at all is finer than the day. */

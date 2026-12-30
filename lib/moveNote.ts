@@ -362,15 +362,19 @@ interface Template {
 }
 
 /** A note the outreach engine wrote (lib/outreachStory.ts): its stories in order, or the gate. */
-function storyTemplate(f: NoteFacts): Template {
+function storyTemplate(f: NoteFacts, brief = false): Template {
   const st = f.story ?? { company: { name: f.company, locked: false, industry: null, size: null, revenue: null, region: null, triggers: [], shape: null }, proof: null, tie: null };
-  const r = storyNote(storyInOf(f, st));
+  const r = storyNote({ ...storyInOf(f, st), ...(brief ? { brief } : {}) });
   if (!r.ok) return { subject: "", sentences: [], short: [], gate: r.gate, facts: r.facts };
-  // The member's voice: the ask reads in their tone, and a short voice keeps the tie's first line, the reason, the proof and
-  // the ask (the bridge goes first).
+  // The member's voice: the ask reads in their tone, and a short voice keeps the tie's first line, the reason with who
+  // they are, the proof and the ask (the bridge goes first).
   const toned = (l: StoryLine): Tone =>
     l.part === "ask"
-      ? { casual: l.text.replace("could I send a", "could I send over a").replace("role. Could I send a", "role. Could I send over a"), neutral: l.text, formal: l.text.replace("could I send a", "may I send you a").replace("role. Could I send a", "role. May I send you a").replace("I can send a short note", "I would be glad to send a short note") }
+      ? {
+          casual: l.text.replace("Could I send a", "Could I send over a").replace("Do you have 20 minutes", "Got 20 minutes"),
+          neutral: l.text,
+          formal: l.text.replace("Could I send a", "May I send you a").replace("Happy to share", "I'd be glad to share").replace("Do you have 20 minutes", "Would you have 20 minutes").replace("I can send a short note", "I would be glad to send a short note"),
+        }
       : same(l.text);
   const asTemplate = (x: Story): Template => ({
     subject: x.subject,
@@ -378,7 +382,9 @@ function storyTemplate(f: NoteFacts): Template {
     short: x.lines.map((l, k) => (l.part === "bridge" || (l.part === "tie" && x.lines.findIndex((y) => y.part === "tie") !== k) ? -1 : k)).filter((k) => k >= 0),
     groups: x.groups,
     // No room for all of it: a note led by the timing gives up the proof, one led by the result gives up how they know each other.
-    spare: x.lines.map((l, k) => (l.part === (x.angle === "trigger" ? "me" : st.tie?.kind === "introMade" ? "now" : "tie") ? k : -1)).filter((k) => k >= 0),
+    spare: x.lines.map((l, k) => (x.lines.some((y) => y.part === "now") && l.part === (x.angle === "trigger" ? "me" : st.tie?.kind === "introMade" ? "now" : "tie") ? k : -1)).filter((k) => k >= 0),
+    // The ask's question is what a short note ends on.
+    holds: Object.fromEntries(x.lines.map((l, k) => [k, l.part === "ask" ? ("question" as const) : 0])),
     noSmalltalk: x.lines.some((l) => l.part === "tie" && /^Hope you've been well/.test(l.text)),
   });
   return { ...asTemplate(r.stories[0]), stories: r.stories.map((x) => ({ story: x, t: asTemplate(x) })), facts: r.facts, rung: r.rung, improve: r.improve };
@@ -405,9 +411,9 @@ export function storyInOf(f: NoteFacts, st: NonNullable<NoteFacts["story"]>): St
 
 const same = (x: string): Tone => ({ casual: x, neutral: x, formal: x });
 
-function template(f: NoteFacts): Template {
+function template(f: NoteFacts, brief = false): Template {
   // Every note about a company: the outreach engine, or the gate.
-  if (STORY_KINDS.has(f.kind)) return storyTemplate(f);
+  if (STORY_KINDS.has(f.kind)) return storyTemplate(f, brief);
   const co = f.company;
   const me = f.me.as;
   const fn = f.me.fn;
@@ -553,7 +559,7 @@ const SMALLTALK: Tone = { casual: "Hope you're doing well.", neutral: "Hope you'
 export function draftNote(f: NoteFacts, voice?: VoiceProfile | VoiceStyle | null): NoteDraft {
   const v = voice ? styleOf(voice) : NEUTRAL_VOICE;
   const most = voice ? VOICE_SENTENCES[v.length] : null;
-  const t = template(f);
+  const t = template(f, most !== null && most <= VOICE_SENTENCES.short);
   if (t.gate) return { kind: f.kind, subject: "", body: "", to: f.to, voiced: !!voice, gate: t.gate, variants: [], facts: t.facts ?? [] };
   if (t.stories?.length) {
     const variants = t.stories.map(({ story, t: tt }) => ({ angle: story.angle, label: story.label, ...renderTemplate(f, tt, v, most), cites: [...new Set(story.lines.flatMap((l) => l.cites))].filter((x) => x !== "ask") }));
@@ -630,10 +636,17 @@ function renderTemplate(f: { to: { name: string } | null; me: { first: string; n
   return { subject: tidyLine(t.subject), body: tidyLine(lines.join("\n\n")) };
 }
 
+/** A note with the member's website under their name (Who's looking: "Send your website to a company that fits."). One that has it stays as it is. */
+export function withSite(body: string, site: string | null): string {
+  if (!site || !body.trim() || body.includes(site)) return body;
+  const signed = !/[.?!🙂]$/u.test(body.trimEnd().split("\n").at(-1)!.trim());
+  return `${body.trimEnd()}${signed ? "\n" : "\n\n"}${site}`;
+}
+
 /** The sentences a note's own template wrote (its greeting, sign-off, small talk, claim link and stock phrase aside): 3 or 5. */
 export function templateSentences(f: NoteFacts, voice?: VoiceProfile | VoiceStyle | null): string[] {
   const v = voice ? styleOf(voice) : NEUTRAL_VOICE;
-  const t = template(f);
+  const t = template(f, !!voice && VOICE_SENTENCES[v.length] <= VOICE_SENTENCES.short);
   const fix = (x: string) => (v.contractions ? x : expandContractions(x));
   return (v.length === "short" ? t.short.map((k) => t.sentences[k]) : t.sentences).map((x) => fix(x[v.formality]));
 }

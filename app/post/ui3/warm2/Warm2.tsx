@@ -20,6 +20,7 @@ import {
 } from "@/lib/paths/warm2Core";
 import { warmNow } from "../../growStore";
 import { LOCKED_WAYS_WHY } from "@/lib/paths/types";
+import { Avatar } from "../../../ui/Avatar";
 import { BrandLogo } from "../../../ui/BrandLogo";
 import { goBack, openHere, toTop, usePlace } from "../../../ui/place";
 import { useToast } from "../../../ui/shared";
@@ -378,7 +379,8 @@ function Home({ nav, map, setMap, added, onAdded, see }: { nav: Nav; map: boolea
       ) : null}
       {h.lockedIds.length ? (
         <section className="m-panel m-panel-b w2-src wp-locked" aria-label="Warm paths at locked companies" data-w2-locked={h.locked}>
-          <p className="w2-tab gold">Locked for now</p>
+          {/* The trial names them, so "locked" would not be true to who reads it (RN_SESSION). */}
+          <p className="w2-tab gold">{me.session && me.plan?.name === "trial" ? "Yours to open" : "Locked for now"}</p>
           <h2 className="m-h3">{`${plural(h.locked, "more company has", "more companies have")} a way in.`}</h2>
           <LockedWays ids={h.lockedIds} n={h.locked} lime={!cards.length && !srcFirst} brief />
           {!me.proOpens && !me.openAll ? <HowThis>{LOCKED_WAYS_WHY}</HowThis> : null}
@@ -421,6 +423,22 @@ function Home({ nav, map, setMap, added, onAdded, see }: { nav: Nav; map: boolea
 }
 
 function Cards({ cards, google, nav, lime }: { cards: W2Card[]; google: boolean; nav: Nav; lime: boolean }) {
+  const { me } = useApp();
+  const x = cards[0];
+  // One way in alone, in the guided first session (RN_SESSION): the way itself is drawn beside it, so the page has no empty half.
+  if (me.session && cards.length === 1 && x.way)
+    return (
+      <div className="w2-cards one full">
+        <CoCard card={x} lead={lime} google={google} onAct={nav.act} onCo={nav.co} />
+        <div className="w2-drawn" aria-hidden="true">
+          <Avatar className="m-av" name={me.name} id={me.id} pic={me.picture} s={64} label="" />
+          <i />
+          <Face w={x.way.who} s={64} />
+          <i />
+          <Logo co={x.co} s={64} />
+        </div>
+      </div>
+    );
   return (
     <div className={`w2-cards${cards.length === 4 || cards.length === 2 ? " two" : cards.length === 1 ? " one" : ""}`}>
       {cards.map((x, k) => (

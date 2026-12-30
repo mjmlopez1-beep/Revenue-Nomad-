@@ -25,6 +25,7 @@ import { guarded } from "@/lib/apiGuard";
 import { connectStep, noteStepFor } from "@/lib/steps/store";
 import { publicOrigin } from "@/lib/mcp/http";
 import { finishSlackApp } from "@/lib/notify";
+import { sessionBack } from "@/lib/session";
 import { FROM_COOKIE, STATE_COOKIE, STATE_COOKIE_PATH } from "@/lib/notify/slackApp";
 
 export const dynamic = "force-dynamic";
@@ -36,14 +37,20 @@ export const GET = guarded(async (req: NextRequest) => {
   const q = req.nextUrl.searchParams;
   // Started from set-up's step 4 (Connect Slack): back to that step, and the first post is the welcome with today's top pick.
   const fromSetup = req.cookies.get(FROM_COOKIE)?.value === "setup";
+  // From the live page of their own website: back to it. A shared channel still asks for its yes, on Integrations.
+  const fromLook = req.cookies.get(FROM_COOKIE)?.value === "look";
+  // Or from the guided first session (lib/session.ts): the same first post, back on its alerts stop.
+  const session = req.cookies.get(FROM_COOKIE)?.value === "session";
+  // From the first Home: back to Home. A shared channel still asks for its yes, on Integrations.
+  const fromHome = req.cookies.get(FROM_COOKIE)?.value === "home";
   const outcome = await finishSlackApp(
     req.cookies.get(COOKIE)?.value ?? null,
     { state: q.get("state"), code: q.get("code"), error: q.get("error") },
     req.cookies.get(STATE_COOKIE)?.value ?? null,
     origin,
-    fromSetup,
+    fromSetup || session || fromHome,
   );
-  const back = fromSetup ? `${origin}/?setupSlack=${outcome}` : `${origin}/?p=integrations&slack=${outcome}`;
+  const back = fromLook && outcome !== "confirm" ? `${origin}/?p=radar&look=1${outcome === "connected" ? "" : "&lookSlack=failed"}` : session ? `${origin}${sessionBack("alerts", "slack", outcome)}` : fromSetup ? `${origin}/?setupSlack=${outcome}` : fromHome && outcome !== "confirm" ? `${origin}/?homeSlack=${outcome}` : `${origin}/?p=integrations&slack=${outcome}`;
   noteStepFor(req.cookies.get(COOKIE)?.value, connectStep("slack", outcome));
   const res = NextResponse.redirect(back, { status: 303, headers: { ...noStore, "referrer-policy": "no-referrer" } });
   res.cookies.set(STATE_COOKIE, "", { httpOnly: true, sameSite: "lax", secure: origin.startsWith("https://"), path: STATE_COOKIE_PATH, maxAge: 0 });

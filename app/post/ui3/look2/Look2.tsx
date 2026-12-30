@@ -16,7 +16,6 @@ import { menuKeys, useLayer } from "../../../ui/layer";
 import type { CompanyRecord } from "@/lib/company/record";
 import { shortDay } from "@/lib/pipeline";
 import { picTitle } from "@/lib/paths/ties";
-import { NAMES_MONTH_MAX } from "@/lib/visitors/core";
 import type { LookingRow, LookingView } from "@/lib/visitors/read";
 import { dayWord, isNews, monthWords, namesUsed, newNames, othersWords, peersWord, seeNames, sizePlace, wayTag } from "@/lib/visitors/words";
 import { openPlans } from "../../Billing";
@@ -36,13 +35,16 @@ import { PageShell } from "../frames";
 import { Ic } from "../icons";
 import { FromVisit } from "../LookNote";
 import { setLookCount } from "../lookCount";
-import { AskFunction, Back, CLIENT_WORDS, Card, Hidden, Logo, Names, One, ask, isAt, nameOf, personAt, useScreen, useStill, whole } from "../Looking";
+import { AskFunction, Back, CLIENT_WORDS, Card, Hidden, Logo, Names, NamesUsed, One, ask, isAt, nameOf, personAt, useScreen, useStill, whole } from "../Looking";
 import { useNextStep } from "../NextStep";
 import { Av, Wait } from "../parts";
 import { useDialog } from "../work/parts";
 import { SetUp2 } from "./SetUp2";
-import { ADD_ALL, CHART_FROM, EXTRA_WORDS, ORDERS, ORDER_WORDS, PLACES, PLACE_WORDS, START, TIMES, addable, byOther, chartOf, dayCount, daysOf, dotWords, extrasFor, headWords, lastWords, lookCode, lookFrom, noneWords, openedWords, otherWords, ownSeen, readOf, rowsOf, showWords, shownRows, sinceWords, mainRead, timeWords, visitWords, type Extra, type Facts, type Place, type Row, type Show, type Shown } from "./model";
+import { Tick } from "./ExampleList";
+import { Alerts, HostTab, LiveHero, LivePage, LiveRowBtn, LiveTop, Told, liveSites, useSite } from "./site/LivePage";
+import { ADD_ALL, CHART_FROM, EXTRA_WORDS, ORDERS, ORDER_WORDS, PLACES, PLACE_WORDS, START, TIMES, addable, byOther, chartOf, dayCount, daysOf, dotWords, extrasFor, firstWords, headWords, lastWords, lookCode, lookFrom, noneWords, openedWords, otherWords, ownSeen, readOf, rowsOf, showWords, shownRows, sinceWords, mainRead, timeWords, visitWords, type Extra, type Facts, type Place, type Row, type Show, type Shown } from "./model";
 import { titleInLine } from "@/lib/roleWork";
+import { pageShort, siteColor } from "./site/model";
 import "../looking.css";
 import "./look2.css";
 
@@ -121,6 +123,10 @@ export function Look2({ head, open }: { head: ReactNode; /** The address, or a S
   const alone = phone && !!picked;
   useLayoutEffect(() => void (alone || !listAt.current || (window.scrollTo(0, listAt.current), (listAt.current = 0))), [alone]);
   const go = (to: typeof at) => (setAt(to), toTop());
+  const live = useSite(at === "list" ? view : null);
+  // A company the live page just saw is in the list at once: the first one takes the place of the companies to send the website to.
+  const came = live.v?.rows.filter((r) => r.who === "company").length ?? 0;
+  useEffect(() => void (came && load()), [came, load]);
 
   if (!view)
     return (
@@ -147,11 +153,28 @@ export function Look2({ head, open }: { head: ReactNode; /** The address, or a S
     </button>
   ) : null;
   if (at === "others" && view.others.length) return <Others view={view} step={step} set={setView} still={still} back={() => setAt("list")} />;
+  if (at !== "setup" && !rows.length && live.site)
+    return (
+      <PageShell template="list">
+        <div className="u3-wrap" data-looking="live" onClickCapture={still}>
+          {head}
+          <LivePage view={view} set={setView} live={live} find={() => c.openPage("find")} />
+          <div className="lk-set l2-under">
+            {view.fn ? null : <AskFunction />}
+            {others}
+            <Hidden rows={view.hidden} set={setView} />
+            <button type="button" className="lk-text" onClick={() => go("setup")}>
+              Where Merlin looks
+            </button>
+          </div>
+        </div>
+      </PageShell>
+    );
   if (at === "setup" || !rows.length)
     return (
       <PageShell template="list">
         <div className="u3-wrap" data-looking="setup" onClickCapture={still}>
-          {rows.length ? <Back onClick={() => setAt("list")} /> : head}
+          {rows.length || (view.look2?.site && liveSites(view).length) ? <Back onClick={() => setAt("list")} /> : head}
           <SetUp2 view={view} set={setView} none={!rows.length} />
           {rows.length ? null : (
             <div className="lk-set">
@@ -164,11 +187,13 @@ export function Look2({ head, open }: { head: ReactNode; /** The address, or a S
     );
 
   const free = view.plan?.name === "free";
+  // The first company on their own website: the page is that company, with no list of one beside it.
+  const first = live.site && rows.length === 1 && shown.length === 1 ? shown[0].r : null;
   const extras = extrasFor(view.plan, !icpIsBlank(c.me.icp));
   // The places there is anything to pick between: set up, or looked at before.
   const places = PLACES.filter((p) => rows.some((x) => x.seen.some((e) => e.place === p)) || view.places.some((w) => w.linked && (w.kind === "profile" ? p === "profile" && !!view.look2?.rn : p === "site")));
   const unnamed = shown.filter((x) => x.r?.locked).length;
-  const full = !!view.plan && !free && view.plan.used >= NAMES_MONTH_MAX[view.plan.name] && unnamed > 0;
+  const full = !!view.plan && !free && view.plan.used >= view.plan.most && unnamed > 0;
   const since = sinceWords(view.look2?.since ?? null, show, view.today);
   const add = pipe ? addable(shown, inPipe) : [];
   const chart = !phone && shown.reduce((n, x) => n + x.n, 0) >= CHART_FROM;
@@ -198,6 +223,106 @@ export function Look2({ head, open }: { head: ReactNode; /** The address, or a S
         {add.length === ADD_ALL && shown.length > ADD_ALL ? `Add ${ADD_ALL} to targets` : "Add all to targets"}
       </button>
     ) : null;
+
+  // On their own website: one page for every plan. The plan changes a name, a logo, who to write to, and the words of two buttons.
+  if (live.site) {
+    const site = live.site;
+    const fits = shown.filter((x) => x.r?.fits).length;
+    const says = (r: LookingRow) => nameOf(r, r.id ? c.byId.get(r.id) ?? null : null);
+    const p = first ? (first.locked ? null : "This is the first company Merlin could name.") : full ? newNames(view.plan!, view.today) : fits ? `${fits === shown.length ? (fits === 1 ? "The company fits" : "All of them fit") : fits === 1 ? "1 of them fits" : `${fits} of them fit`} you.` : null;
+    const pro = (words: string) => (
+      <button type="button" className="m-btn m-btn-primary" onClick={() => openPlans("looking")}>
+        {words}
+      </button>
+    );
+    const main = free && unnamed ? pro(seeNames(unnamed)) : first?.id && !first.locked ? (
+      <button type="button" className="m-btn m-btn-primary" onClick={() => c.openCompany(first.id!)}>
+        See the company
+      </button>
+    ) : addBtn("m-btn-primary");
+    return (
+      <PageShell template="list">
+        <div className={`u3-wrap lk l2 sl-list${picked && !first ? " picked" : ""}`} data-looking="list" data-look2 data-look-live onClickCapture={still}>
+          <div className="lk-top">
+            {head}
+            <div className="sl-page">
+              <LiveHero tab={<HostTab host={site.website!} />} h={waiting ? "Finding your warm paths" : first ? firstWords(first, says(first)) : shown.length ? headWords(shown) : noneWords(show)} p={p}>
+                {main}
+              </LiveHero>
+              <Told site={site} set={setView} />
+              <LiveTop sites={live.sites} id={site.id} pick={live.setPick} v={live.v} failed={live.failed} again={live.again} open={(key) => (setSel(key), !first && document.querySelector("[data-looking-one]")?.scrollIntoView({ block: "nearest" }))} />
+            </div>
+          </div>
+          <div className={`sl-row sl-cos${first ? " one" : ""}`}>
+            {first ? null : (
+              <div className="lk-list">
+                <section className="sl-c sl-rows" aria-label="Companies that looked at you">
+                  {shown.length ? (
+                    <ul>
+                      {shown.slice(0, more).map((x) => (
+                        <li key={x.key}>
+                          <LiveRowBtn x={x} name={rowName(x, x.r?.id ? c.byId.get(x.r.id) ?? null : null)} today={view.today} on={x === row} logo={<Tile x={x} s={44} />} onClick={() => ((listAt.current = phone ? window.scrollY : 0), setSel(x.key), phone && toTop())} />
+                        </li>
+                      ))}
+                    </ul>
+                  ) : longer ? (
+                    <button type="button" className="m-btn m-btn-primary" onClick={() => setShow({ ...show, time: longer })}>
+                      Show {longer} days
+                    </button>
+                  ) : null}
+                  {shown.length > more ? (
+                    <button type="button" className="m-btn m-btn-secondary" onClick={() => setMore(more + LIST_PAGE)}>
+                      Show more
+                    </button>
+                  ) : null}
+                  <button type="button" className="sl-q" aria-haspopup="dialog" onClick={() => setSheet(true)} data-look-choose>
+                    Choose what to show{picks(show) ? ` · ${picks(show)}` : ""}
+                  </button>
+                </section>
+              </div>
+            )}
+            <div className="lk-one">
+              <div className="lk-phone">
+                <Back onClick={() => setSel(null)} />
+              </div>
+              {row ? (
+                <Panel
+                  key={row.key}
+                  x={row}
+                  plan={view.plan}
+                  live={first ? "wide" : "side"}
+                  rec={row.r?.id ? step.records.get(row.r.id) ?? null : null}
+                  today={view.today}
+                  go={step.go}
+                  hold={() => setSel(row.key)}
+                  notFit={notFit}
+                  set={(v) => (setView(v), setSel(null))}
+                  adding={!!row.r?.id && acts.busy === row.r.id}
+                  add={(id, draft) => void acts.addPipe(id).then((y) => pipeAddedToast(toast, y, { id, openCompany: c.openCompany, draft, behind: true }))}
+                />
+              ) : null}
+            </div>
+          </div>
+          <div className="lk-list lk-set l2-under">
+            {!first && view.look2!.site!.slack.state === "on" ? null : <Alerts view={view} set={setView} />}
+            {view.fn ? null : <AskFunction />}
+            {shown.length && view.plan && !free && !full && view.plan.used ? (
+              <p className="l2-used">
+                {namesUsed(view.plan)} used in {monthWords(view.today).month}
+              </p>
+            ) : null}
+            {others}
+            <Hidden rows={view.hidden} set={setView} />
+            <button type="button" className="lk-text" onClick={() => go("setup")}>
+              Where Merlin looks
+            </button>
+          </div>
+        </div>
+        {sheet ? <ShowSheet show={show} places={places} extras={extras} count={(s) => showWords(shownRows(rows, s, view.today, facts))} onClose={() => setSheet(false)} pick={(s) => (setSheet(false), setShow(s))} /> : null}
+        <FromVisit.Provider value>{step.sheet}</FromVisit.Provider>
+      </PageShell>
+    );
+  }
 
   return (
     <PageShell template="list">
@@ -502,7 +627,7 @@ function Reads({ rows }: { rows: readonly Shown[] }) {
 /** What it looked at in the days picked, the last three to start with: the way in and its button stay in sight. */
 const SEEN = 3;
 const lower = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
-function Panel({ x, plan, rec, today, go, hold, notFit, set, add, adding }: { x: Shown; plan: LookingView["plan"]; rec: CompanyRecord | null; today: string; go: (id: string) => void; hold: () => void; notFit: (r: LookingRow, name: string) => Promise<void>; set: (v: LookingView) => void; add: (id: string, draft: () => void) => void; adding: boolean }) {
+function Panel({ x, plan, rec, live, today, go, hold, notFit, set, add, adding }: { x: Shown; plan: LookingView["plan"]; rec: CompanyRecord | null; /** On the live page of their own website: the same card on every plan, across the page for the first company. */ live?: "side" | "wide"; today: string; go: (id: string) => void; hold: () => void; notFit: (r: LookingRow, name: string) => Promise<void>; set: (v: LookingView) => void; add: (id: string, draft: () => void) => void; adding: boolean }) {
   const c = useApp();
   const ui = useUi();
   const toast = useToast();
@@ -528,6 +653,131 @@ function Panel({ x, plan, rec, today, go, hold, notFit, set, add, adding }: { x:
     const action = { label: "Undo", onClick: () => void ask({ op: "right", ref }).then((z) => (z.view ? set(z.view) : toast(z.error!, true, { action }))) };
     toast(`${name} is hidden.`, false, { action });
   };
+  if (live)
+    return (
+      <article className={`lk-detail l2-panel sl-c sl-co ${live}`} data-looking-one data-live-card>
+        <div>
+      <div className="lk-who">
+        <Tile x={x} s={56} />
+        <div>
+          <h2>{whole(name)}</h2>
+          {line ? <small>{line}</small> : null}
+          {live === "wide" && c.me.look2?.home && r?.fits ? (
+            <span className="sl-fits">
+              <Tick /> Fits you
+            </span>
+          ) : null}
+          {r?.client ? (
+            <span className="lk-tags">
+              <i className="client">{CLIENT_WORDS[r.client]}</i>
+            </span>
+          ) : null}
+        </div>
+      </div>
+          {why ? (
+            <>
+              <small className="sl-k">Why now</small>
+              <h3>{why}</h3>
+            </>
+          ) : null}
+        </div>
+        <div>
+          <small className="sl-k">Looked at</small>
+          {read ? <h3 data-look-read>{`Someone at ${r!.locked ? "this company" : name} ${lower(visitWords(read))}.`}</h3> : null}
+      <ul className="l2-seen" aria-label={`What they looked at, ${dayCount(x.n)}`}>
+        {(all ? x.seen : x.seen.slice(0, SEEN)).map((e, n) => (
+          <li key={n}>
+            <i className={`l2-c ${e.place}`} style={e.place === "site" ? { background: siteColor(e.what) } : undefined} aria-hidden />
+            <span>
+              {e.who ? openedWords(e.who, e.what) : (e.read ?? (e.place === "site" ? pageShort(e.what) : e.what))}
+              {e.who?.forwarded ? <small>{e.who.forwarded}</small> : null}
+            </span>
+            <time dateTime={e.day}>{dayWord(e.day, today)}</time>
+          </li>
+        ))}
+      </ul>
+      {x.seen.length > SEEN && !all ? (
+        <button type="button" className="lk-text" onClick={() => setAll(true)}>
+          Show all {x.seen.length}
+        </button>
+      ) : null}
+        </div>
+        <div>
+          {shut ? (
+            r!.opens?.person ? (
+              <div data-live-who>
+                <small className="sl-k">Best person to write to</small>
+                {/* A bar and nothing else: who it is never leaves the server (lib/visitors/about.ts). */}
+                <i className="sl-blur" role="img" aria-label="Hidden name" />
+              </div>
+            ) : null
+          ) : r && !r.locked && !r.client ? (
+            <LiveWay rec={rec} deal={deal} />
+          ) : null}
+          {shut ? (
+            plan!.name === "free" ? (
+              <button type="button" className="m-btn m-btn-primary" onClick={() => openPlans("looking")}>
+                {seeNames(1)}
+              </button>
+            ) : (
+              <NamesUsed plan={plan!} today={today} />
+            )
+          ) : !r ? (
+        write ? (
+          <a className="m-btn m-btn-primary" href={write.write!}>
+            Write to {write.name.trim().split(/\s+/)[0]}
+          </a>
+        ) : (
+          <button type="button" className="m-btn m-btn-primary" onClick={() => openEvidence(c)}>
+            See the link
+          </button>
+        )
+      ) : r.locked || r.client || r.shut ? (
+        r.id ? (
+          <button type="button" className={`m-btn ${r.shut ? "m-btn-primary" : "m-btn-secondary"}`} onClick={() => c.openCompany(r.id!)}>
+            Open the company
+          </button>
+        ) : null
+      ) : r.id ? (
+        <>
+          <button type="button" className="m-btn m-btn-primary" onClick={() => (mainOpens(rec, deal) ? c.openCompany(r.id!) : go(r.id!))} data-look-main>
+            {mainOpens(rec, deal) ? "Open the company" : stepWords(rec, deal) ?? "Write a note"}
+          </button>
+          {deal ? (
+            <p className="lk-in">{dealWord(deal)}</p>
+          ) : (
+            <button type="button" className="m-btn m-btn-secondary" disabled={adding} aria-busy={adding} onClick={() => add(r.id!, () => go(r.id!))}>
+              Add to targets
+            </button>
+          )}
+        </>
+      ) : (
+        <button type="button" className="m-btn m-btn-primary" onClick={() => (hold(), ui.openAdd({ query: r.website ?? "", mode: "company" }))}>
+          Add this company
+        </button>
+      )}
+      {r && write ? (
+        <a className="lk-text l2-write" href={write.write!}>
+          Write to {write.name.trim().split(/\s+/)[0]}
+        </a>
+      ) : null}
+      {r && !r.locked && (r.website || (r.id && !r.client)) ? (
+        <div className="l2-no">
+          {r.id && !r.client ? (
+            <button type="button" onClick={() => void notFit(r, name)}>
+              Not a fit
+            </button>
+          ) : null}
+          {r.website ? (
+            <button type="button" disabled={busy} onClick={() => void wrong()}>
+              Wrong company
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+        </div>
+      </article>
+    );
   return (
     <article className="lk-detail l2-panel" data-looking-one>
       <div className="lk-who">
@@ -583,12 +833,12 @@ function Panel({ x, plan, rec, today, go, hold, notFit, set, add, adding }: { x:
               </li>
             ))}
           </ul>
-          {plan!.name === "free" || plan!.ultra ? (
-            <button type="button" className="m-btn m-btn-primary" onClick={() => openPlans("looking")}>
-              {plan!.name === "free" ? seeNames(1) : `Get ${NAMES_MONTH_MAX.ultra} with Ultra`}
+          {plan!.name === "free" ? (
+            <button type="button" className={"m-btn m-btn-primary"} onClick={() => openPlans("looking")}>
+              {seeNames(1)}
             </button>
           ) : (
-            <p className="lk-in">{newNames(plan!.name, today)}</p>
+            <NamesUsed plan={plan!} today={today} />
           )}
         </>
       ) : !r ? (
@@ -650,6 +900,25 @@ function Panel({ x, plan, rec, today, go, hold, notFit, set, add, adding }: { x:
 /** Nobody to ask and nobody to write to is on file: the company's page is the next step. */
 export const mainOpens = (rec: Pick<CompanyRecord, "wayIn"> | null, deal: Parameters<typeof pastTarget>[0]): boolean => !pastTarget(deal) && !!rec && (rec.wayIn.kind === "find" || rec.wayIn.kind === "locked");
 
+/** The same on the live page: one label, who, and their title. Someone never in touch is a connection, never someone who can introduce them (lib/paths/ties.ts). */
+function LiveWay({ rec, deal }: { rec: CompanyRecord | null; deal: Parameters<typeof personAt>[1] }) {
+  const past = pastTarget(deal);
+  const w = rec?.wayIn;
+  const tag = past ? null : wayTag(rec);
+  const node = tag && w ? (w.kind === "intro" ? w.nodes[1] : w.nodes[w.nodes.length - 1]) : null;
+  const other = personAt(rec, deal);
+  const who = node ?? other;
+  if (!who) return null;
+  const label = tag ? (tag.startsWith("You're connected") || w!.linked ? "You're connected with" : tag.startsWith("You know") ? "You know" : INTRO) : other!.is === "Who decides there" ? "Best person to write to" : past ? other!.is : INTRO;
+  return (
+    <div data-live-who>
+      <small className="sl-k">{label}</small>
+      <b className="sl-person">{who.label}</b>
+      {who.sub ? <small>{who.sub.split(" · ")[0]}</small> : null}
+    </div>
+  );
+}
+const INTRO = "Who can introduce you";
 /** The way in the company's one record names: the path when someone can open the door, else who decides there. Never who visited. */
 function WayIn({ rec, deal }: { rec: CompanyRecord | null; deal: Parameters<typeof personAt>[1] }) {
   const w = rec?.wayIn;

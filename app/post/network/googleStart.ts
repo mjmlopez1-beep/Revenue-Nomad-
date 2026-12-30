@@ -5,8 +5,8 @@
  * pop-up that says what Merlin reads (GoogleAsk.tsx, drawn once by the app's shell). Its button, and nothing else, goes to Google.
  */
 export interface GoogleStart {
-  /** "onboard": Google comes back to set-up. */
-  from?: "onboard" | "";
+  /** "onboard": Google comes back to set-up. "session": to the guided first session (lib/session.ts). */
+  from?: "onboard" | "session" | "";
   /** They came back from Google with nothing: the pop-up says so, and offers the LinkedIn file. */
   back?: boolean;
   /** They closed the pop-up and stayed: a switch that was turning on goes back to off. */

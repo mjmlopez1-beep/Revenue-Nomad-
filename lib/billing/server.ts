@@ -19,6 +19,7 @@ import { addSignIn } from "../signin";
 import { closeHiddenFor, soonFor } from "../soon";
 import { peek } from "../cow";
 import { alone, beginMoney, claimsOn, type CreditKey, type Money } from "../db/claims";
+import { lookSiteEnv } from "../visitors/env";
 import { FOUNDING_ENDED, foundingOn, isFounding } from "./founding";
 import { parseOwn } from "../ownKeys";
 
@@ -222,7 +223,7 @@ const tierMoves = new Map<string, { tier: Tier; run: Promise<{ message: string }
  * address to open; the rest change the subscription at Stripe first, then here (the webhook that
  * follows agrees).
  */
-export async function billingAction(token: string | null, op: BillingOp, body: { interval?: unknown; tier?: unknown }, origin?: string): Promise<{ url?: string; message?: string; todayCents?: number }> {
+export async function billingAction(token: string | null, op: BillingOp, body: { interval?: unknown; tier?: unknown; from?: unknown }, origin?: string): Promise<{ url?: string; message?: string; todayCents?: number }> {
   if (!billingLive()) throw new ActionError(NOT_LIVE);
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
@@ -268,7 +269,7 @@ export async function billingAction(token: string | null, op: BillingOp, body: {
         // No discount applied on its own, beta members included: a code is typed in Stripe's box at checkout. The one
         // exception is a founding account buying Pro monthly (lib/billing/founding.ts): the founding coupon.
         const interval = body.interval === "year" ? "year" : "month";
-        return { url: await stripe.checkoutPro(who, interval, base, keepTrialEnd(rec, nowMs), tier, isFounding(rec)) };
+        return { url: await stripe.checkoutPro(who, interval, base, keepTrialEnd(rec, nowMs), tier, isFounding(rec), body.from === "looking" && !!lookSiteEnv()) };
       }
       case "tier": {
         // Upgrade from Pro to Close, or back, on the subscription they have: Stripe prorates.

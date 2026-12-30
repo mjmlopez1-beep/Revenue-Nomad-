@@ -285,7 +285,7 @@ export function alertFor(items: AlertItem[], base: string): Alert | null {
     };
   }
   const headline =
-    fn && mine === total ? `${plural(total, `new open ${fn} role`)} in the latest scan` : `${plural(total, "new open role")} for you in the latest scan`;
+    fn && mine === total ? `${plural(total, `new ${fn} role`)} today` : `${plural(total, "new role")} for you today`;
   const lines = roles.slice(0, 3).map((r) => r.label);
   if (total > lines.length && lines.length) lines[lines.length - 1] = `${lines[lines.length - 1]}. And ${plural(total - lines.length, "more")}.`;
   const saved = [

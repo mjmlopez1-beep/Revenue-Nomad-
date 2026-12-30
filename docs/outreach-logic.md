@@ -66,8 +66,8 @@ hours or rate, a past fractional hire (its year and function), who held a seat, 
 These triggers are `isPrivate` in lib/outreachStory.ts (seatEnding, seatYear, pastHire, and any trigger flagged
 `private`). A connection's date is never said.
 
-When every reason to write is private, the timing is the member's own: "I'm a fractional VP Sales for SaaS companies
-like yours, so I wanted to introduce myself", from the proof that matched the company. With no trigger at all, the gate
+When every reason to write is private, the note gives none: "I'm a fractional VP Sales, and I've worked with SaaS
+companies your size. Would part-time help with pipeline or forecasting be useful right now?" With no trigger at all, the gate
 offers the one-tap fixes.
 
 The member's private panel ("What this note rests on") still shows every fact the draft rests on. Private ones sit
@@ -79,17 +79,23 @@ rate, a holder, a past hire's year or function, a member-reported role, or a con
 
 ## The story: 4 short parts, under 110 words
 
-1. **Why you, why now.** One specific, true trigger in plain words, never how Merlin knows it.
-   "With your VP Sales role open since Nov 20", "Since your Sales leader moved on in October". Only a public
-   trigger is stated; see "What a note may say".
+1. **Why you, why now.** One specific, true trigger the way a person writes it: "I saw you're looking for a fractional
+   CRO.", "Congrats on your raise in October." Only a public trigger is stated; see "What a note may say". A leader gone
+   from a page is asked about ("Is someone leading sales for you right now?"), never stated.
    Never "came up for me", "I came across", "I noticed", or anything that sounds like watching them.
    Never Merlin or a data source.
-2. **Why me.** The closest true proof: a similar past client with a real result from the Evidence Bank, or past
-   seats in the same industry or size. The member's own numbers only. Never an invented number or outcome.
-3. **The bridge.** What usually matters at this moment for a company like this, tied to the trigger, said as a
-   short guess ("My guess is the first thing to slip is the forecast"), not a pitch.
-4. **The ask.** Low friction: a part-time version while they hire, or a few hours a week, never the hours on
-   file; and one specific next step (a one-page plan for the first 30 days).
+   It must still be true on the day the note is written: a role that is open by the one rule (lib/openNow.ts openRoleNow),
+   and a raise, a leader gone, growth or sales hiring no older than FUNDING_NEW_DAYS (`isNews`), with its day on file.
+   Otherwise the note gives no reason.
+2. **Why me.** Who the member is and their closest true proof in one sentence: "I'm a fractional sales leader, and I've
+   worked with SaaS companies your size." Or a result from the Evidence Bank, with the client's name only where the
+   member shows it. "Companies" takes two of them. Work in another function is named. Never the word "seat".
+3. **The bridge.** One question about the work: "Is pipeline or forecasting the first thing you'd want fixed?" Never a
+   guess or a claim about what companies like theirs need. Left out of an ask for an introduction.
+4. **The ask.** "Happy to share how I'd spend the first 30 days. Do you have 20 minutes this week?" For a full-time role:
+   "I could cover the role part-time while you hire." Never the hours on file.
+
+A short voice says why now and who they are in one sentence ("I saw you're hiring a VP Sales, and I'm a fractional CRO.").
 
 A real warm path leads the note: "Sam Ortiz suggested I reach out" only once an intro was made; otherwise
 "We both know Sam Ortiz". To someone the member knows, the warm opener leads it (see "What a note may say"), never a date or a count.
@@ -103,7 +109,7 @@ Every member gets a first note. Merlin works down from the richest data to the p
 personal (`Story.rung`), and never refuses:
 
 1. A matching case study, or past seats at a similar company (same industry or size).
-2. Any past seat in the member's function ("I've held 2 fractional Sales seats before."), with no industry or size claimed.
+2. Any past seat in the member's function ("I've done this twice before."), with no industry or size claimed.
 3. The member's role and the hiring signal at the company alone (the trigger, the bridge and the ask).
 4. The plainest facts on file: the company and the member's function, for a short note.
 

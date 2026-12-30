@@ -43,6 +43,8 @@ export const LINKEDIN = {
     "Pick the larger archive, or just Connections, then Request archive.",
     "LinkedIn emails you when it is ready, in about a day. Download it and pick the file here.",
   ],
+  /** On that page, in the guided first session (app/post/session): what to press, with the page open beside it. */
+  pressSteps: ["Pick Connections", "Click Request archive", "Come back here"],
   /** The full archive (lib/linkedin, read on this device). */
   archiveSteps: [
     "On LinkedIn, open the Me menu, then Settings & privacy. Pick Data privacy, then Download your data (some accounts say Get a copy of your data).",

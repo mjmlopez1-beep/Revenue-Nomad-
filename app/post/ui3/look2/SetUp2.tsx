@@ -19,6 +19,7 @@ import { AlertsRow, AskFunction, OwnFirm, SiteForm, ask, useAddProfile, type Ref
 import { ConnectProfile } from "./ConnectProfile";
 import { Tick } from "./ExampleList";
 import { Scene } from "./Scene";
+import { SiteFlow } from "./site/SiteFlow";
 import { SiteSteps } from "./SiteSteps";
 
 export function SetUp2({ view, set, none }: { view: LookingView; set: (v: LookingView) => void; /** Nobody has looked yet: this is the page. */ none: boolean }) {
@@ -102,8 +103,10 @@ export function SetUp2({ view, set, none }: { view: LookingView; set: (v: Lookin
   /** A website looks for nobody until its line was heard from: until then nothing says it is on. */
   const on = view.places.some((p) => p.linked && p.on && (p.kind === "profile" ? heard : p.connected));
   const settled = view.places.some((p) => p.status === "working" && p.settled);
+  /** The new way onto their own website, one thing on each screen (RN_LOOK_SITE): the page is that, and their other places are under it. */
+  const flow = !!view.look2?.site && view.sites && !!waits && !waits.connected && !waits.company && !finding && !editing;
   const flip = (id: string, to: boolean) => void tapPlace(id, to, set).then((r) => !r.ok && !r.overtaken && toast(r.message, true));
-  const title = !none ? "Where Merlin looks" : settled ? "No company Merlin could name yet." : on ? "Merlin will tell you when a company looks." : waits ? "Merlin starts once the line is on your website." : heard || !view.sites ? "See which companies look at you." : "See which companies visit your website.";
+  const title = flow || !none ? "Where Merlin looks" : settled ? "No company Merlin could name yet." : on ? "Merlin will tell you when a company looks." : waits ? "Merlin starts once the line is on your website." : heard || !view.sites ? "See which companies look at you." : "See which companies visit your website.";
   const sw = (p: LookingView["places"][number], label: string) => <button type="button" role="switch" aria-checked={p.on} aria-label={label} className="lk-sw" onClick={() => flip(p.id, !p.on)} />;
   /** Connected while Revenue Nomad sends no visits yet, or a test member's: the row says so, with no switch to wonder about. */
   const joined = !!view.look2?.connect && !!rn && (!!rn.shown || (rn.linked && rn.on && !heard));
@@ -114,7 +117,7 @@ export function SetUp2({ view, set, none }: { view: LookingView; set: (v: Lookin
           <span className="l2-ic"><Ic n="globe" /></span>
           <div>
             <b>{p.website}</b>
-            <small>{p.company ? companySiteWords(p.company, p.tie ?? null) : p.status === "working" ? "Working" : p.status === "off" ? "Off" : "Waiting for the line"}</small>
+            <small>{p.company ? companySiteWords(p.company, p.tie ?? null) : p.status === "working" ? "Working" : p.status === "off" ? "Off" : view.look2?.site ? "Not connected yet" : "Waiting for the line"}</small>
             <button type="button" className="lk-drop" aria-label={`Remove ${p.website}`} disabled={busy} onClick={() => (p.connected && drop !== p.id ? setDrop(p.id) : void send({ op: "unsite", id: p.id }))}>
               {drop === p.id ? "Remove it with its visits" : "Remove"}
             </button>
@@ -188,6 +191,7 @@ export function SetUp2({ view, set, none }: { view: LookingView; set: (v: Lookin
   const own = firm ? <OwnFirm firm={firm} busy={busy} yes={() => void addSite(true)} no={() => (setFirm(null), setSite(""), bring("card"))} /> : null;
   return (
     <div className="lk-set l2-set" ref={box}>
+      {flow ? <SiteFlow key={waits!.id} place={waits!} change={() => (setSite(waits!.website!), setNo(null), setEdit(waits!.id), bring("card"))} done={() => void ask().then((r) => r.view && set(r.view))} /> : null}
       {first ? (
         <Scene>
           <h1>{title}</h1>
@@ -200,7 +204,7 @@ export function SetUp2({ view, set, none }: { view: LookingView; set: (v: Lookin
       ) : (
         <article className="lk-detail">
           {none && on ? <span className="lk-tab">{heard && rn?.linked && rn.on ? "Your profile is on" : "Your website is on"}</span> : null}
-          <h1 className="lk-h1">{title}</h1>
+          {flow ? <h2>{title}</h2> : <h1 className="lk-h1">{title}</h1>}
           <ul className="lk-places l2-places">
             {siteRows}
             {view.sites && !has ? (
@@ -236,7 +240,7 @@ export function SetUp2({ view, set, none }: { view: LookingView; set: (v: Lookin
           </a>
         </article>
       ) : null}
-      {finding ? null : view.sites && waits && !editing ? (
+      {finding || flow ? null : view.sites && waits && !editing ? (
         <article className="lk-detail" data-look-line data-look-card>
           <span className="lk-tab">Your website</span>
           <h2>Put this line on every page of {waits.website}.</h2>

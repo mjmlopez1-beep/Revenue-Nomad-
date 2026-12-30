@@ -289,6 +289,16 @@ run setup3 npx tsx scripts/test-setup3.mts
 run setup3-unlock npx tsx scripts/test-setup3-unlock.mts
 # The same in a real browser at 1440, 1280 and 390 (scripts/test-setup3-walk.mts, a build): Free, trial and Pro each to their first companies , what "Unlock company" and "Unlock email" take, too few credits, a failure, a closed tab, who is not held, a found seat hidden first, the old set-up half done.
 run setup3-walk env PORT="$PORT" npx tsx scripts/test-setup3-walk.mts
+# The first day (RN_FIRSTDAY, lib/firstday.ts): one unlock after set-up, three facts that earn at once and once only, the trial after it, the first Home, a locked name never sent. In process.
+run first-day npx tsx scripts/test-first-day.mts
+# The same for a hundred kinds of member with no news and no open role: five companies, someone who decides at the first, a note.
+run first-day-quiet npx tsx scripts/test-first-day-quiet.mts
+# The same in a real browser at 1440 and 390 (scripts/test-first-day-walk.mts, a build): the trial, Free by keyboard, a lost answer, a closed tab, no client, too few credits, a quiet day, and off.
+run first-day-walk env PORT="$PORT" npx tsx scripts/test-first-day-walk.mts
+# The guided first session (RN_SESSION, lib/session.ts): who gets it, what ticks a stop, "Later", and that Free sees no locked name.
+run session npx tsx scripts/test-session.mts
+# The same in a real browser at 1440 and 390 (a build): Google and Slack turned down and connected, the LinkedIn file, the way back, the days after, and off.
+run session-walk env PORT="$PORT" npx tsx scripts/test-session-walk.mts
 # After the trial (scripts/test-aftertrial.mts, lib/afterTrial.ts): each member whose trial ended into Free in one lane (aha, halfway, gave, quiet, in that tie order) and Home's card for it, Admin Health's counts by lane, the locked pair (Open for 3 credits beside Open every company with Pro) on Free at a locked company that fits, at zero credits too, and Confirm what you know (never their own facts, a locked company described not named, 1 credit a Yes, the day's cap said). In process, billing live with made-up Stripe settings.
 run aftertrial npx tsx scripts/test-aftertrial.mts
 # Crystal Ball on a member's first day (scripts/test-crystal-day1.mts): filled the moment onboarding ends, open roles counted first, a new function or ideal client changes it, a seat just filled is no opening, the trial names companies. In process, on a made-up seed.
@@ -1234,6 +1244,11 @@ run look2 env LOOK2_PORT="$PORT" npx tsx scripts/test-look2.mts
 # nothing; a code goes out only for the same profile, with the same words either way; then a built server and Chromium at 1440 and 390.
 # Skips without RN_TEST_DATABASE_URL, except in CI, where it fails.
 run look-connect env LOOKC_PORT="$PORT" npx tsx scripts/test-look-connect.mts
+# A member's own website (scripts/test-look-site.mts, lib/visitors/live.ts, liveView.ts, siteFor.ts, app/post/ui3/look2/site, RN_LOOK_SITE,
+# off): what it is built with, one step on each screen, a test that says so, and its live page; the time of a visit in memory only and gone
+# when the day ends, the counts by day and kind of page deleted after 60 days, with the website and with the account; then a built server
+# and Chromium at 1440 and 390. Skips without RN_TEST_DATABASE_URL, except in CI, where it fails.
+run look-site env LOOKS_PORT="$PORT" npx tsx scripts/test-look-site.mts
 # Who's looking on Home (scripts/test-look-home.mts, RN_LOOK_HOME, off): which card shows, the member's own visits left out, one Slack post
 # when a visitor to their public pages left, a lead told once by email and Slack, off as before; then a built server and Chromium at 1440
 # and 390 for every state. Skips without RN_TEST_DATABASE_URL, except in CI, where it fails.

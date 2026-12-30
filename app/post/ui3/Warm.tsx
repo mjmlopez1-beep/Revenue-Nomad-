@@ -25,12 +25,12 @@ import { HowThis } from "../HowThis";
 import { CONNECT_WHAT, CONNECT_WHAT_FREE } from "./importModel";
 import { GoogleFastest, SampleWarmPath } from "./SampleWarm";
 import { BallArt } from "../ball";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import onDemand from "../onDemand";
 import { LOCKED_WAYS_WHY, routeTextOf, type RouteText, type RouteView } from "@/lib/paths/types";
 import { PATH_LEVEL_HINT, PATH_LEVEL_WORDS, routeLabel, routeLevel, type RouteType } from "@/lib/paths/rank";
-import { gmailLink, mailtoLink } from "@/lib/moveNote";
+import { gmailLink, mailtoLink, withSite } from "@/lib/moveNote";
 import { NoEmail } from "../NoEmail";
 import { useClayTarget, useRecipientEmail } from "../recipient";
 import { loadKnown, loadPaths, usePaths } from "../network/usePaths";
@@ -49,7 +49,7 @@ import { freeCompanyNow, planStateWords } from "../display";
 import { useToast } from "../../ui/shared";
 import { cameFromMerlin, goBack } from "../../ui/place";
 import { WAY_EVENT, useWayIn } from "../network/useWays";
-import { DontMention } from "./LookNote";
+import { DontMention, NoteSite } from "./LookNote";
 import { markRoute, routeTo } from "./askRoute";
 import { SentButtons, SentCard, SubjectBox, sentHead, useSentAsk } from "../SentAsk";
 import { useUi3Head } from "./head";
@@ -690,17 +690,18 @@ export function AskSheet({ route, company, companyId, onClose, onSent }: { route
   // Enrich with Clay for them where there is no address: their record, or the member's own contact (app/post/recipient.ts).
   const clayAt = useClayTarget({ companyId, name: noteName });
   const own = useRecipientEmail({ given: routeNote?.email, companyId, name: noteName, clayAt });
-  const note = routeNote ? { ...routeNote, email: own?.email ?? null } : null;
+  const site = useContext(NoteSite);
+  const note = routeNote ? { ...routeNote, body: withSite(routeNote.body, site), email: own?.email ?? null } : null;
   // One note a person (lib/personDrafts.ts): the same note to them wherever the member opens it, as they left it.
   const key = note ? personDraftKey(companyId, note.to) : null;
   const kept = usePersonDraft(key);
   const [subject, setSubject] = useState(kept.draft?.subject ?? note?.subject ?? "");
-  const [body, setBody] = useState(kept.draft?.body ?? note?.body ?? "");
+  const [body, setBody] = useState(kept.draft ? withSite(kept.draft.body, site) : note?.body ?? "");
   const keptSeen = useRef(!!kept.draft || !key);
   useEffect(() => {
     if (keptSeen.current || !kept.ready) return;
     keptSeen.current = true;
-    if (kept.draft && subject === (note?.subject ?? "") && body === (note?.body ?? "")) (setSubject(kept.draft.subject), setBody(kept.draft.body));
+    if (kept.draft && subject === (note?.subject ?? "") && body === (note?.body ?? "")) (setSubject(kept.draft.subject), setBody(withSite(kept.draft.body, site)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kept.ready, kept.draft]);
   useEffect(() => () => (key ? flushPersonDraft(key) : undefined), [key]);
