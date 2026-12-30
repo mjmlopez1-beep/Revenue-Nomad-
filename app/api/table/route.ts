@@ -39,6 +39,7 @@ import { giveWay, stringifySliced } from "@/lib/stateCopy";
 import { etagOfSliced } from "@/lib/viewEtag";
 import { todayView } from "@/lib/today";
 import { homeDay } from "@/lib/dayList";
+import { firstPicks } from "@/lib/firstPicks";
 import { movesFor } from "@/lib/movesView";
 import { firstPage } from "@/lib/firstPage";
 import { isHome } from "@/app/post/place";
@@ -810,6 +811,11 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
   if (req.nextUrl.searchParams.get("today") !== null) {
     const t = await todayView(token, req.nextUrl.searchParams.get("since"));
     return t ? sendJson(req, t) : err("You're signed out. Sign in again to see Today.", 401);
+  }
+  // Set-up's "Your first 3 companies" (RN_SETUP3, lib/firstPicks.ts).
+  if (req.nextUrl.searchParams.get("firstPicks") !== null) {
+    const f = await firstPicks(token, req.nextUrl.searchParams.get("tz"));
+    return f ? sendJson(req, f, { "cache-control": "no-store" }) : err("You're signed out. Sign in again to see your companies.", 401);
   }
   // Home, the daily loop (lib/dayList.ts): the member's one list for today, every number on the page counted from it.
   if (req.nextUrl.searchParams.get("home") !== null) {

@@ -33,7 +33,7 @@ import { fmtMonth, post, type Act, type View } from "../ui/shared";
 import { FUNCTIONS } from "@/lib/tableFields";
 import type { CompanyRec } from "@/lib/tableTypes";
 import { ICP_KEYS, ICP_WORDS } from "@/lib/idealClient";
-import { deriveAll, namedFn } from "@/app/post/model";
+import { deriveAll, icpEmpty, namedFn } from "@/app/post/model";
 import { Ic } from "@/app/post/ui3/icons";
 import { BrandLogo } from "@/app/ui/BrandLogo";
 import { Art } from "@/app/post/ui3/illustrations";
@@ -59,6 +59,7 @@ import { keepAnswers, pastedOver, readAnswers } from "./ideal";
 import { pastedProfile, type PasteField } from "@/lib/icpPaste";
 import { icpFitCount } from "@/app/post/model";
 import { SlackStep } from "./SlackStep";
+import { Bars, ClientStep, DoStep, FirstThree, FnGrid, OtherWays, SideCos, WhoStep, sideCos } from "./Setup3";
 import { AccountMenu } from "./setupParts";
 import { ClaimedSeats } from "./ClaimedSeats";
 import { FoundSeats } from "../post/FoundSeats";
@@ -80,8 +81,9 @@ import {
  * (Answer the questions myself, A1b) and "quick" (three questions) are step 2; "check" (C3) and "review" are step 3; "slack"
  * (Connect Slack, S1 and S2) is step 4.
  */
-type Phase = "start" | "ai" | "ask" | "connect" | "manual" | "quick" | "check" | "review" | "slack";
-const STEP_OF: Record<Phase, number> = { start: 1, ai: 2, ask: 2, connect: 2, manual: 2, quick: 2, check: 3, review: 3, slack: 4 };
+type Phase = "start" | "ai" | "ask" | "connect" | "manual" | "quick" | "check" | "review" | "slack" | "three";
+/** "three" is the shorter set-up's last screen, Your first 3 companies (Me.setup3, Setup3.tsx). */
+const STEP_OF: Record<Phase, number> = { start: 1, ai: 2, ask: 2, connect: 2, manual: 2, quick: 2, check: 3, review: 3, slack: 4, three: 3 };
 interface Kept {
   id: string;
   phase: Phase;
@@ -122,7 +124,7 @@ const KEY = KEPT_KEY;
 /** The set-up screen a history entry holds, and how many set-up entries sit above the start's. */
 const AS_PHASE = "asPhase";
 const AS_DEPTH = "asDepth";
-const PHASES: readonly unknown[] = ["start", "ai", "ask", "connect", "manual", "quick", "check", "review", "slack"];
+const PHASES: readonly unknown[] = ["start", "ai", "ask", "connect", "manual", "quick", "check", "review", "slack", "three"];
 /** Back from Slack (?setupSlack=connected, denied, failed or off), or Home's step 4 (?setup=slack): set-up opens on step 4. */
 function slackReturn(): string | null {
   try {
@@ -176,12 +178,18 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
   const [init] = useState<Kept | null>(() => {
     if (slackBack) return { id: me.id, phase: "slack", roles: [], link: "", fn: null, country: null, picks: {}, hide: !!me.nameHidden };
     const kept = readKept(me.id);
-    if (kept) return kept;
+    // The shorter set-up was switched off while they were on its last screen: the rest is saved, so step 4 is next.
+    if (kept) return kept.phase === "three" && !me.setup3 ? { ...kept, phase: "slack" } : kept;
     // Nothing kept in this browser (another device, or its storage was cleared): what they told Merlin before Not now.
     const d = startFromDraft(me.draft);
     return d ? { id: me.id, phase: "quick", roles: [], link: "", fn: d.fn, country: d.country, picks: {}, hide: !!me.nameHidden, quick: [0, 1, 2].map((k) => typedCompany(d.companies[k] ?? "")), quickText: ["", "", ""] } : null;
   });
-  const [phase, setScreen] = useState<Phase>(init?.phase ?? "start");
+  /** The shorter set-up (Me.setup3, RN_SETUP3; owner, Dec 30, 2026): the same answers, saved the same way, on three screens. */
+  const [short] = useState(() => !slackBack && !!me.setup3 && (me.setup3 === "new" || init?.phase === "three"));
+  /** The old three questions, half answered: their companies become the clients on "Name your best client". */
+  const [carry, setCarry] = useState(() => short && init?.phase === "quick" && !me.gdrive);
+  const phase0: Phase = carry ? (init?.fn ? "review" : "start") : (init?.phase ?? "start");
+  const [phase, setScreen] = useState<Phase>(phase0);
   // Set-up's own screens, by name (app/post/recorder.ts): only while the server records for this member (Me.steps.rec).
   useEffect(() => {
     setRecording(!!me.steps?.rec);
@@ -197,10 +205,11 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
    */
   const rewinding = useRef(false);
   useEffect(() => {
-    const st = window.history.state ?? {};
-    const p0 = init?.phase ?? "start";
+    // `ob` 6 (Root.tsx): set-up saved, its last screen still up. Only that screen's own entry holds it.
+    const { ob: _ob, ...st } = window.history.state ?? {};
+    const p0 = phase0;
     window.history.replaceState({ ...st, [AS_PHASE]: "start", [AS_DEPTH]: 0 }, "");
-    if (p0 !== "start") window.history.pushState({ ...st, [AS_PHASE]: p0, [AS_DEPTH]: 1 }, "");
+    if (p0 !== "start") window.history.pushState({ ...st, [AS_PHASE]: p0, [AS_DEPTH]: 1, ...(p0 === "three" ? { ob: 6 } : {}) }, "");
     const onPop = (e: PopStateEvent) => {
       if (rewinding.current) return;
       const p = e.state?.[AS_PHASE];
@@ -218,7 +227,8 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
       setScreen("start");
       return;
     }
-    if (next !== "start") window.history.pushState({ ...(window.history.state ?? {}), [AS_PHASE]: next, [AS_DEPTH]: depth + 1 }, "");
+    const { ob: _ob, ...st } = window.history.state ?? {};
+    if (next !== "start") window.history.pushState({ ...st, [AS_PHASE]: next, [AS_DEPTH]: depth + 1, ...(next === "three" ? { ob: 6 } : {}) }, "");
     setScreen(next);
   };
   /** Back from the Claude or ChatGPT steps to Build your ideal client's choice: one history entry back when there is one. */
@@ -255,6 +265,20 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
   const [rnOpen, setRnOpen] = useState(false);
   const [rnSaid, setRnSaid] = useState<string | null>(null);
   const rnHere = rnFound(rnw);
+  /** The shorter set-up: their seats are in, so the list of clients is next, once the sheet has taken its own entry off history (app/ui/layer.tsx). */
+  const [rnNext, setRnNext] = useState(false);
+  useEffect(() => {
+    if (!rnNext || rnOpen) return;
+    let n = 0;
+    const t = setInterval(() => {
+      if (window.history.state?.tpSheet && ++n < 40) return;
+      clearInterval(t);
+      setRnNext(false);
+      setPhase("review");
+    }, 50);
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rnNext, rnOpen]);
   /** The link field was left (or Set it up was asked) with a link that isn't a web address: said under it. */
   const [linkChecked, setLinkChecked] = useState(false);
   const linkProblem = linkSay(way, link);
@@ -425,7 +449,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
     const p = auditProposal(infos, me, { ...input, roles: found, named: [...named, ...cs] });
     setBusy(null);
     setWaiting(false);
-    setPhase(p.empty ? "quick" : "review");
+    setPhase(p.empty && !short ? "quick" : "review");
   };
   // The table landed after the button: go on from there.
   useEffect(() => {
@@ -518,6 +542,27 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
     setRoles(cleanRoles([...all.map((d) => d.row), ...rs.filter((r) => !same(r))]));
     setPhase("review");
   };
+  // The old three questions, carried over: nothing they typed is lost.
+  useEffect(() => {
+    if (!carry || !ready || busy) return;
+    setCarry(false);
+    void (async () => {
+      setBusy("Looking up your companies");
+      const cs: CompanyRec[] = [];
+      const rs: RoleRow[] = [];
+      for (const v of quick.map((q, k) => q ?? typedCompany(quickText[k] ?? ""))) {
+        if (!v || v.name.trim().length < 2) continue;
+        const { rec, row } = await clientRow(v);
+        if (rec) cs.push(rec);
+        rs.push(row);
+      }
+      setBusy(null);
+      again.current = true;
+      setNamed((x) => [...x, ...cs]);
+      setRoles((x) => cleanRoles([...x, ...rs]));
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [carry, ready, busy]);
   const typedNow = quick.filter((q): q is CompanyValue => !!q);
 
   /**
@@ -648,6 +693,12 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
       setNameErr((e) => ({ ...e, [c.key]: "" }));
     } else setNameErr((e) => ({ ...e, [c.key]: f?.error ?? "That is not this client's name or website, so it stays locked. You can still confirm the seat." }));
   };
+  /** The shorter set-up: a client typed here comes off the list. One on file keeps its row, so it can go back. */
+  const typedRow = (c: ClientPick) => (c.kind === "add" || c.kind === "claim") && !fileOf(c);
+  const offClient = (c: ClientPick) => {
+    if (!typedRow(c)) return toggleClient(c);
+    setRoles((rs) => rs.filter((x) => !((x.companyId && x.companyId === c.companyId) || coKey(x.company) === coKey(c.company))));
+  };
   const toggleClient = (c: ClientPick) => setPicks((p) => ({ ...p, sel: { ...p.sel, [c.key]: !clientOn(c, p) } }));
   const dropChip = (k: string) => setPicks((p) => ({ ...p, chipsOff: [...(p.chipsOff ?? []), k] }));
   const kept = pr.clients.filter((c) => clientOn(c, picks));
@@ -670,15 +721,29 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
    * nothing added to it. The seats found under their name and "Hide my name on my seats" are there, before anything is saved.
    */
   const toReview = () => {
-    const p = pastedProfile(ideal);
+    const p = pastedProfile(short && phase === "manual" ? { ...ideal, fn: pr.fn } : ideal);
     setFn(p.function || null);
     setTitle(p.title || null);
     setDrafted({ icp: p.icp, clientCount: null, looking: null });
-    setPicks((x) => ({ ...x, before: p.before, chipsOff: [] }));
+    // The shorter set-up doesn't ask who is hired first on "Who do you sell to", so nothing is answered for them.
+    setPicks((x) => ({ ...x, ...(short && phase === "manual" ? {} : { before: p.before }), chipsOff: [] }));
     setByHand(true);
     if (phase === "manual") setFound(null);
+    // "Show my companies" (the shorter set-up): saved from here, once this answer is in the proposal.
+    if (short && phase === "manual") return setGo(true);
     setPhase("review");
   };
+  const [go, setGo] = useState(false);
+  useEffect(() => {
+    if (!go) return;
+    setGo(false);
+    void confirm();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [go]);
+  /** The shorter set-up saved once: a second pass changes who they sell to and adds nothing twice. */
+  const [saved, setSaved] = useState(false);
+  /** "Finance hired first": Merlin's one suggestion, on screen beside "Use these" with its own way off. */
+  const beforeSay = short && phase === "review" && pr.fn && !pr.before.answered ? (pr.before.suggested[0] ?? null) : null;
   /**
    * "Looks right": the seats by the rules they already have, the lists, then the profile, which ends set-up. Then step 4,
    * Connect Slack, on the same counter (Root holds set-up on screen through onHold).
@@ -687,7 +752,11 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
     if (busy || !pr.fn) return;
     setErr(null);
     setBusy("Setting you up");
-    const plan = confirmPlan(infos, me, pr, picks);
+    // "Finance hired first" was on screen when they said "Use these": it is their answer now.
+    const px: AuditPicks = { ...picks, before: beforeSay ? [beforeSay] : picks.before };
+    const plan = beforeSay ? confirmPlan(infos, me, auditProposal(infos, me, input, px), px) : confirmPlan(infos, me, pr, picks);
+    // "Who do you sell to" lists no seats, so none found under their name is answered from there.
+    const seats = short && phase === "manual" ? plan.seats.filter((a) => a.type !== "foundSeats") : plan.seats;
     const said: string[] = [];
     // "Hide my name on my seats" goes first, before any seat is theirs, and set-up stops here until it is saved: no seat ever shows a name they hid.
     if (!(await saveHide())) {
@@ -696,21 +765,21 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
       requestAnimationFrame(() => document.querySelector(".as-warn")?.scrollIntoView({ block: "center" }));
       return;
     }
-    for (const a of plan.seats) {
+    for (const a of seats) {
       const r = await act(a as Parameters<Act>[0], { quiet: true, silentError: true });
       if (!r.ok && r.message) said.push(r.message);
       else if (a.type === "claimSeat" && /check|wait|confirm/i.test(r.message ?? "")) said.push(r.message!);
     }
-    if (plan.like) await act(plan.like as Parameters<Act>[0], { quiet: true, silentError: true });
-    const fv = plan.firstView ? await act(plan.firstView as Parameters<Act>[0], { quiet: true, silentError: true }) : null;
+    if (plan.like && !saved) await act(plan.like as Parameters<Act>[0], { quiet: true, silentError: true });
+    const fv = plan.firstView && !saved ? await act(plan.firstView as Parameters<Act>[0], { quiet: true, silentError: true }) : null;
     onSkip?.();
     // Step 4 is still set-up's screen: the member reads as onboarded once the profile is in, and set-up stays up (Root).
     onHold?.();
     // Set-up finished: a Not now before it is over (Me.setupLater), and its kept answers go.
     const fvId = fv?.ok && fv.id ? fv.id : null;
-    let done = await act({ ...plan.profile(fvId), setupLater: false } as Parameters<Act>[0], { quiet: true, silentError: true });
+    let done = await act({ ...plan.profile(fvId), setupLater: false, ...(short ? { setup3: true } : {}) } as Parameters<Act>[0], { quiet: true, silentError: true });
     // The first saved view is a nicety, never a gate: a refusal over it finishes without it.
-    if (!done.ok && fvId) done = await act({ ...plan.profile(null), setupLater: false } as Parameters<Act>[0], { quiet: true, silentError: true });
+    if (!done.ok && fvId) done = await act({ ...plan.profile(null), setupLater: false, ...(short ? { setup3: true } : {}) } as Parameters<Act>[0], { quiet: true, silentError: true });
     if (!done.ok) {
       setBusy(null);
       setErr(done.message || "Merlin couldn't save your answers, so Home didn't open. Check your connection and try again.");
@@ -727,6 +796,13 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
       } catch {}
     setBusy(null);
     setNotes(said);
+    if (short) {
+      setSaved(true);
+      setRoles([]);
+      setDrafts([]);
+      setPicks({});
+      return setPhase("three");
+    }
     setPhase("slack");
   };
   /** Step 4 done (Slack connected, the email chosen) or put off: set-up's entries come off history and Home opens. */
@@ -744,22 +820,207 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
   const trialAhead = !!plan && (plan.name === "trial" || (plan.name === "free" && !plan.hadTrial));
   const invited = me.invitedBy ? invitedParts(me.invitedBy.first, me.invitedBy.both, REFERRAL_BONUS) : null;
 
+  const linkForm = (w: "linkedin" | "rn") => (
+    <form
+      className="as-way-form"
+      // Merlin says what's wrong with the link under the box (linkChecked), not the browser's own bubble.
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault();
+        void run();
+      }}
+    >
+      <label className="as-field">
+        <span>{w === "linkedin" ? "Your LinkedIn profile link" : "Your Revenue Nomad profile link"}</span>
+        <input
+          type="url"
+          inputMode="url"
+          autoComplete="url"
+          autoFocus
+          placeholder={w === "linkedin" ? "linkedin.com/in/your-name" : "revenuenomad.com/your-name"}
+          value={link}
+          maxLength={300}
+          aria-invalid={linkChecked && linkBad}
+          aria-describedby="as-link-say"
+          onChange={(e) => {
+            setLink(e.target.value);
+            if (!linkSay(way, e.target.value)) setLinkChecked(false);
+          }}
+          onBlur={() => setLinkChecked(true)}
+        />
+        <span className={`m-small${linkChecked && linkBad ? " as-bad" : ""}`} id="as-link-say" role={linkChecked && linkBad ? "alert" : undefined}>
+          {linkChecked && linkProblem ? linkProblem : ""}
+        </span>
+      </label>
+      <button type="submit" className="m-btn m-btn-primary as-go" disabled={!link.trim() || !!busy || waiting} aria-busy={!!busy || waiting}>
+        {busy ?? (waiting ? "Reading what Merlin has on file" : "Find my clients")}
+      </button>
+    </form>
+  );
+  const rnSheet = rnOpen && rnHere ? (
+  <RnSheet
+    hide={hideBox}
+    beforeClaim={saveHide}
+    wire={rnw}
+    onClose={() => setRnOpen(false)}
+    onDone={(next, message) => {
+      setRnw(next);
+      setRnOpen(false);
+      setRnSaid(message || null);
+      if (short) setRnNext(true);
+    }}
+  />
+) : null;
+  const bar = (p: Phase) => (short ? <Bars n={STEP_OF[p] === 1 ? 1 : 2} /> : <SetupBar step={STEP_OF[p]} />);
+  const trialLine = trialAhead ? <p className="s3-line">Starts your {plan?.founding ? FOUNDING_TRIAL_DAYS : TRIAL_DAYS}-day trial. No card.</p> : null;
+  const ownIds = useMemo(() => new Set([...pr.clients.flatMap((c) => c.companyId ?? []), ...(me.clients ?? []).map((c) => c.id)]), [pr.clients, me.clients]);
+  const side = useMemo(() => {
+    if (!short || (phase !== "review" && phase !== "manual")) return null;
+    const mine = phase === "manual" ? pastedProfile(ideal).icp : null;
+    // Nothing picked yet leaves nobody out: the companies hiring for what they do.
+    const icp = phase === "manual" ? (icpEmpty(mine) ? null : mine) : pr.clients.length || drafted ? icpOfChips(pr.chips) : null;
+    return { icp, rows: sideCos(infos, pr.fn, icp, ownIds, phase === "manual") };
+  }, [short, phase, infos, ideal, pr, drafted, ownIds]);
+  /** What they do, on step 2: asked when nobody said, shown with Change when it was read from their title or their seats. */
+  const fnTop = fn && !fnOpen ? null : pr.fn && !fnOpen ? (
+  <p className="s3-line s3-fnline">
+    What you do: <b>{pr.fn}</b>{" "}
+    <button type="button" className="s3-q" onClick={() => setFnOpen(true)}>
+      Change
+    </button>
+  </p>
+) : (
+  <section className="s3-pn">
+    <h2>What do you do?</h2>
+    <FnGrid on={pr.fn} onPick={(f) => (setFn(f), setIdeal((v) => ({ ...v, fn: f })), setFnOpen(false))} busy={!!busy} />
+  </section>
+);
+  /** Everything is saved: the way out is Home, with nothing left to put off. */
+  const home = phase === "three" || saved;
+  const hiringTitle = namedFn(pr.fn) ? `Companies hiring ${namedFn(pr.fn)} leaders now` : "Companies hiring now";
+  const bestName = kept.find((c) => !c.locked)?.company ?? null;
+
   return (
-    <div className="ui3 u3 as" data-skin={SKIN_ATTR}>
+    <div className={`ui3 u3 as${short ? " s3-on" : ""}`} data-skin={SKIN_ATTR}>
       <header className="as-top">
         <BrandMark height={28} />
         <span className="as-top-r">
           {/* Step 4 (Connect Slack) comes after set-up is saved: no Not now there, only Slack or the email (mockup S1). */}
           {phase === "slack" ? null : (
-            <button type="button" className="as-later" onClick={() => void notNow()} disabled={!!busy} title="Your answers so far are kept, and Home has Finish set-up.">
-              Not now
+            <button type="button" className="as-later" onClick={() => void (home ? finish() : notNow())} disabled={!!busy} title={home ? undefined : "Your answers so far are kept, and Home has Finish set-up."}>
+              {home ? "Go to Home" : "Not now"}
             </button>
           )}
           <AccountMenu name={me.name} email={me.email} signOut={signOut} id={me.id} pic={me.picture} />
         </span>
       </header>
 
-      {phase === "start" ? (
+      {phase === "three" ? (
+        <FirstThree headRef={headRef} act={act} notes={notes} onDone={() => finish()} onWho={() => (setNotes([]), setIdeal(idealFrom(me, pr.fn)), setPhase("manual"))} />
+      ) : short && phase === "start" ? (
+        <DoStep
+          headRef={headRef}
+          fn={fnNow ?? me.function ?? null}
+          infos={infos}
+          ready={ready}
+          busy={!!busy}
+          onPick={(f) => (setFn(f), setIdeal((v) => ({ ...v, fn: f })), setWay(null), setLink(""), setPhase("review"))}
+          top={
+            invited || claimed ? (
+              <>
+                {invited ? (
+                  <p className="as-invite">
+                    <span className="m-chip gold sm">+{REFERRAL_BONUS} credits</span>
+                    <span>
+                      <strong>{invited[0]}</strong> {invited[1]}
+                    </span>
+                  </p>
+                ) : null}
+                {invited ? <HowThis>No bonus is paid when you and {me.invitedBy!.first} join from the same internet connection.</HowThis> : null}
+                {claimed ? <ClaimedSeats seats={claimed} /> : null}
+              </>
+            ) : null
+          }
+          ways={
+            <>
+              <OtherWays
+                way={way}
+                busy={!!busy}
+                rnFound={rnHere}
+                drive={gd}
+                onWay={(w) => (w === "rn" && rnHere ? (setWay(null), setRnSaid(null), setRnOpen(true)) : (setWay(way === w ? null : w), setLink(""), setLinkChecked(false)))}
+                onAi={() => (setWay(null), setPhase("ai"))}
+                onDrive={() => (setWay(null), setPhase("quick"))}
+              />
+              {way ? <div className="s3-link">{linkForm(way)}</div> : null}
+              {rnSheet}
+            </>
+          }
+        />
+      ) : short && phase === "review" ? (
+        <ClientStep
+          headRef={headRef}
+          title={pr.clients.some((c) => c.kind === "yours" || c.kind === "found" || !!fileOf(c)) || (drafted && pr.clients.length) ? "Check your clients." : "Name your best client."}
+          said={rnSaid ?? (link && !busy && !pr.clients.length ? "Merlin found no seats for that link." : null)}
+          top={
+            <>
+              {!askedSeats || me.seatAsk?.step === "code" ? <FoundSeats me={{ seatAsk: me.seatAsk }} act={act} quiet listed="Your seats are in the list. Take off any that aren't yours." onAdd={() => document.querySelector<HTMLInputElement>(".s3-add input")?.focus()} /> : null}
+              {fnTop}
+            </>
+          }
+          clients={pr.clients.map((c) => ({
+            c,
+            on: clientOn(c, picks),
+            typed: typedRow(c),
+            line: [c.role || (c.fn ? `Fractional ${c.fn}` : ""), whenWords(c, fmtMonth)].filter(Boolean).join(" · ") || c.facts,
+            site: c.website ?? fileOf(c)?.row.website,
+            pays: fileOf(c)?.pays,
+          }))}
+          onOff={offClient}
+          reveal={{ q: nameQ, err: nameErr, set: (k, t) => setNameQ((x) => ({ ...x, [k]: t })), go: (c) => void reveal(c) }}
+          field={<CompanyField value={addCo} known={known} label="Your client's name or website" placeholder="Like Salesforce or salesforce.com" onChange={(v) => (v ? void addClient(v) : setAddCo(null))} />}
+          hide={pr.clients.length && !pr.clients.every((c) => c.own) ? hideBox : null}
+          chips={pr.clients.length || drafted || byHand ? pr.chips : null}
+          onChip={(c) => dropChip(chipKey(c))}
+          extra={[
+            ...(beforeSay ? [{ k: "before", t: `${beforeSay} hired first`, off: () => setPicks((p) => ({ ...p, before: [] })) }] : pr.before.picks.map((f) => ({ k: `before-${f}`, t: `${f} hired first`, off: () => setPicks((p) => ({ ...p, before: pr.before.picks.filter((x) => x !== f) })) }))),
+            ...prefWords(pr.prefs).map((x) => ({ k: x.k, t: x.t, off: () => setPicks((p) => ({ ...p, prefsOff: [...(p.prefsOff ?? []), x.k] })) })),
+          ]}
+          onUndo={picks.chipsOff?.length ? () => setPicks((p) => ({ ...p, chipsOff: [] })) : null}
+          busy={busy ?? (ready ? null : "Loading Merlin's companies")}
+          can={!!pr.fn && ready}
+          err={err}
+          trial={saved ? null : trialLine}
+          onUse={() => void confirm()}
+          onOwn={() => (setErr(null), setIdeal((v) => ({ ...v, fn: pr.fn })), setPhase("manual"))}
+          side={
+            <>
+              <SideCos title={side?.icp ? (bestName ? `Companies like ${bestName}` : "Companies that fit") : hiringTitle} rows={side?.rows ?? []} none="No company fits all of this yet." ready={ready} />
+              {signed && drafts.length ? (
+                <section className="gd-c">
+                  <SignedBars s={signed} />
+                  {signed.drop ? <p className="gd-drop">{DRIVE_UI.drop(signed.drop)}</p> : null}
+                </section>
+              ) : null}
+            </>
+          }
+        />
+      ) : short && phase === "manual" ? (
+        <WhoStep
+          headRef={headRef}
+          value={ideal}
+          onChange={setIdeal}
+          here={here}
+          top={fnTop}
+          side={<SideCos title={!side?.icp ? hiringTitle : idealFit === null ? "Companies that fit" : idealFit === 1 ? "1 company fits" : `${idealFit.toLocaleString("en-US")} companies fit`} rows={side?.rows ?? []} none="No company fits all of this yet." ready={ready} />}
+          err={err}
+          busy={busy ?? (ready ? null : "Loading Merlin's companies")}
+          can={!!pr.fn && ready}
+          trial={saved ? null : trialLine}
+          onGo={toReview}
+          onClient={saved ? null : () => setPhase("review")}
+        />
+      ) : phase === "start" ? (
         <main className="as-start">
           <div className="as-hero">
             <div className="as-hero-t">
@@ -821,41 +1082,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                 </button>
                 {way === w ? (
                   <div className="as-way-panel" id="as-way-panel" data-way={w}>
-                    <form
-                      className="as-way-form"
-                      // Merlin says what's wrong with the link under the box (linkChecked), not the browser's own bubble.
-                      noValidate
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        void run();
-                      }}
-                    >
-                      <label className="as-field">
-                        <span>{w === "linkedin" ? "Your LinkedIn profile link" : "Your Revenue Nomad profile link"}</span>
-                        <input
-                          type="url"
-                          inputMode="url"
-                          autoComplete="url"
-                          autoFocus
-                          placeholder={w === "linkedin" ? "linkedin.com/in/your-name" : "revenuenomad.com/your-name"}
-                          value={link}
-                          maxLength={300}
-                          aria-invalid={linkChecked && linkBad}
-                          aria-describedby="as-link-say"
-                          onChange={(e) => {
-                            setLink(e.target.value);
-                            if (!linkSay(way, e.target.value)) setLinkChecked(false);
-                          }}
-                          onBlur={() => setLinkChecked(true)}
-                        />
-                        <span className={`m-small${linkChecked && linkBad ? " as-bad" : ""}`} id="as-link-say" role={linkChecked && linkBad ? "alert" : undefined}>
-                          {linkChecked && linkProblem ? linkProblem : ""}
-                        </span>
-                      </label>
-                      <button type="submit" className="m-btn m-btn-primary as-go" disabled={!link.trim() || !!busy || waiting} aria-busy={!!busy || waiting}>
-                        {busy ?? (waiting ? "Reading what Merlin has on file" : "Find my clients")}
-                      </button>
-                    </form>
+                    {linkForm(w)}
                   </div>
                 ) : null}
               </Fragment>
@@ -877,27 +1104,15 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
             </p>
           ) : null}
           <p className="m-small as-fine">Nothing is saved until you say it looks right.</p>
-          {rnOpen && rnHere ? (
-            <RnSheet
-              hide={hideBox}
-              beforeClaim={saveHide}
-              wire={rnw}
-              onClose={() => setRnOpen(false)}
-              onDone={(next, message) => {
-                setRnw(next);
-                setRnOpen(false);
-                setRnSaid(message || null);
-              }}
-            />
-          ) : null}
+          {rnSheet}
         </main>
       ) : phase === "ai" ? (
         /* C1 (owner, Dec 21, 2026): Ask Claude or ChatGPT first, Connect Claude or ChatGPT second, by hand third. */
         <main className="as-ai as-step">
-          <SetupBar step={STEP_OF.ai} />
-          <span className="m-eyebrow forest">Build your ideal client</span>
+          {short ? bar("ai") : <SetupBar step={STEP_OF.ai} />}
+          <span className="m-eyebrow forest">{short ? "Claude or ChatGPT" : "Build your ideal client"}</span>
           <h1 className="m-display as-h1 sm" tabIndex={-1} ref={headRef}>
-            How do you want to build it?
+            {short ? "How do you want to start?" : "How do you want to build it?"}
           </h1>
           <p className="m-lede">You check every part before anything is saved.</p>
           <ChooseBuild busy={!!busy} onAsk={() => setPhase("ask")} onConnect={() => setPhase("connect")} onManual={() => setPhase("manual")} onBack={() => setPhase("start")} />
@@ -911,13 +1126,14 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
       ) : phase === "ask" ? (
         /* C2: copy the prompt, paste the answer. The answer is read on this device; nothing is sent or saved. */
         <main className="as-ai as-step">
-          <SetupBar step={STEP_OF.ask} />
-          <span className="m-eyebrow forest">Build your ideal client</span>
+          {short ? bar("ask") : <SetupBar step={STEP_OF.ask} />}
+          <span className="m-eyebrow forest">{short ? "Claude or ChatGPT" : "Build your ideal client"}</span>
           <h1 className="m-display as-h1 sm" tabIndex={-1} ref={headRef}>
             Ask Claude or ChatGPT
           </h1>
           <AskPaste
             text={paste}
+            plain={short}
             onText={setPaste}
             onBack={() => setPhase("ai")}
             onFill={(p) => {
@@ -930,13 +1146,13 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
       ) : phase === "check" || phase === "manual" ? (
         /* C3 (the pasted answer, with its badges) and A1b (by hand): every field, each editable. */
         <main className="as-ai as-step as-ideal">
-          <SetupBar step={STEP_OF[phase]} />
+          {short ? bar(phase) : <SetupBar step={STEP_OF[phase]} />}
           <span className="m-eyebrow forest">{phase === "check" ? "Check what Merlin found" : "Tell Merlin about your work"}</span>
           <h1 className="m-display as-h1 sm" tabIndex={-1} ref={headRef}>
-            {phase === "check" ? "Check your ideal client" : "Who is your ideal client?"}
+            {short ? "Check who you sell to" : phase === "check" ? "Check your ideal client" : "Who is your ideal client?"}
           </h1>
           <p className="m-lede">{phase === "check" ? "Change anything that is wrong. Nothing is saved yet." : "Pick the function you sell, then who you sell to."}</p>
-          <IdealForm value={ideal} onChange={setIdeal} found={phase === "check" ? (found ?? []) : undefined} full={phase === "check"} here={here} fit={idealFit} />
+          <IdealForm value={ideal} onChange={setIdeal} found={phase === "check" ? (found ?? []) : undefined} full={phase === "check"} here={here} fit={idealFit} plain={short} />
           {err ? (
             <p className="as-warn" role="alert">
               {err}
@@ -960,8 +1176,8 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
         <SlackStep me={me} act={act} back={slackBack} headRef={headRef} onDone={(to) => void finish(to)} />
       ) : phase === "connect" ? (
         <main className="as-ai as-step">
-          <SetupBar step={STEP_OF.connect} />
-          <span className="m-eyebrow forest">Build your ideal client</span>
+          {short ? bar("connect") : <SetupBar step={STEP_OF.connect} />}
+          <span className="m-eyebrow forest">{short ? "Claude or ChatGPT" : "Build your ideal client"}</span>
           <h1 className="m-display as-h1 sm" tabIndex={-1} ref={headRef}>
             {conn?.connected ? `Ask ${conn.app ? appName(conn.app) : "Claude or ChatGPT"} for your draft.` : "Let Claude or ChatGPT draft it."}
           </h1>
@@ -1055,6 +1271,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
         <DriveClients
           headRef={headRef}
           step={STEP_OF.quick}
+          bar={short ? bar("quick") : undefined}
           known={known}
           typed={typedNow}
           text={quickText[0] ?? ""}
