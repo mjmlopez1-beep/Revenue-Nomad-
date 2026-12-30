@@ -24,6 +24,8 @@
  * Shared by server and client: the server reads the switches, the app reads Me.soon and View.live.soon.
  */
 
+import { freeSlackOn } from "./radar/freeSlack";
+
 export const SOON_KEYS = ["proposals", "contracts", "evidence"] as const;
 export type SoonKey = (typeof SOON_KEYS)[number];
 export const isSoonKey = (v: unknown): v is SoonKey => (SOON_KEYS as readonly unknown[]).includes(v);
@@ -137,10 +139,14 @@ export const closeHiddenFor = (_email?: string | null): boolean => closeHiddenOn
 export interface PlanShow {
   closeHidden: boolean;
   soon: SoonKey[];
+  /** Free gets one company a day in Slack, its name hidden (Me.freeSlack). */
+  freeSlack?: boolean;
 }
-let shown: PlanShow = { closeHidden: closeHiddenOn(), soon: soonList() };
+/** The server's own switches, for its first draw (the Terms, the landing page). */
+export const planShowNow = (): PlanShow => ({ closeHidden: closeHiddenOn(), soon: soonList(), ...(freeSlackOn() ? { freeSlack: true } : {}) });
+let shown: PlanShow = planShowNow();
 export const planShow = (): PlanShow => shown;
-export const setPlanShow = (x: PlanShow) => void (shown = { closeHidden: !!x.closeHidden, soon: [...x.soon] });
+export const setPlanShow = (x: PlanShow) => void (shown = { closeHidden: !!x.closeHidden, soon: [...x.soon], ...(x.freeSlack ? { freeSlack: true } : {}) });
 
 /** What an API says to a member when they ask for a feature that is soon (403). */
 export const soonRefusal = (key: SoonKey) => `${SOON_PAGE[key].name} is coming soon. Merlin kept what you made.`;

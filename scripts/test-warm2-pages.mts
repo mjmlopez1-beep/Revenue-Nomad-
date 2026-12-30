@@ -1,7 +1,7 @@
 /**
  * Warm paths that starts with who to go after now (RN_WARM2), in a browser at 390 and 1280 on the made-up world in
  * scripts/warm2-world.mts: every relationship and source state, search, the notes, Gmail on and off (RN_SEND), Go deeper and
- * Keep, the map, keyboard and focus, no sideways scroll, no page error, and the switch off leaving today's page.
+ * the people it found, the map, keyboard and focus, no sideways scroll, no page error, and the switch off leaving today's page.
  *
  *   npm run build && npx tsx scripts/test-warm2-pages.mts        SHOTS=<folder> also saves a picture of each state
  *
@@ -108,6 +108,10 @@ const ready = async (p: Page, v = "home") => {
   await sleep(400);
 };
 const h1 = (p: Page) => p.locator("[data-w2-view] h1").first().innerText();
+/** The first screen only, as the member has it in front of them. */
+async function firstScreen(p: Page, name: string, w: number) {
+  if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `${name}-first-${w}.png`) });
+}
 async function look(p: Page, name: string, w: number) {
   const o = await p.evaluate(() => {
     const sheet = document.querySelector(".w2-sheet");
@@ -128,7 +132,7 @@ async function look(p: Page, name: string, w: number) {
   await p.screenshot({ path: path.join(SHOTS, `${name}-${w}.png`), fullPage: !(await p.locator(".w2-sheet").count()) });
   await bars.evaluate((e) => (e as Element).remove());
 }
-const sizes = [390, 1280];
+const sizes = (process.env.WIDTHS ?? "390,1280").split(",").map(Number);
 const finder = (p: Page) => ({
   find: async (q: string) => {
     await p.fill(".w2-search input", q);
@@ -170,7 +174,7 @@ try {
       if (k === "out") check("signed out: the ask is above the answers", await p.evaluate(() => !!(document.querySelector("[data-w2-src]")!.compareDocumentPosition(document.querySelector(".w2-cards")!) & 4)));
       if (k === "li") check("LinkedIn only: never warmest", !/warmest/i.test(await p.locator("[data-w2-view]").innerText()));
       if (w === 1280 && src[k]) check(`${names[k]}: the connect button is a normal width`, (await p.locator("[data-w2-src] .m-btn").first().boundingBox())!.width < 340);
-      if (k === "free") check("Free: the locked company is described, never named", !(await p.locator("body").innerText()).includes("Secretqa") && (await p.locator("[data-w2-locked]").count()) === 1);
+      if (k === "free") check("Free: the locked company is described, never named", !(await p.locator("body").innerText()).includes("Selwick") && (await p.locator("[data-w2-locked]").count()) === 1);
       if (w === 1280 && k !== "none") {
         // The menu's number is the headline's, never another count.
         const said = Number(/^\d+/.exec(await h1(p))?.[0]);
@@ -560,22 +564,12 @@ try {
   }
   main.stop();
 
-  /* people their Claude found, and Gmail on without permission yet */
-  console.log("\nFound people, and Gmail on");
+  /* Gmail on without permission yet */
+  console.log("\nGmail on");
   const held = await serve(1, { RN_WARM2: "1", RN_SEND: "1" }, (s) => {
-    (s.network as Record<string, Record<string, unknown>>).mem_jo.asked = X.ago(0);
     (s.connector as { grants: unknown[] }).grants = [grant("jo", "Claude"), grant("go", "ChatGPT")];
   });
   for (const k of ["jo", "go"]) await post(held, k, { op: "import", csv: X.LINKEDIN });
-  const saved = await fetch(`${held.url}/api/mcp`, {
-    method: "POST",
-    headers: { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: "Bearer at-jo" },
-    body: JSON.stringify({
-      jsonrpc: "2.0", id: 1, method: "tools/call",
-      params: { name: "save_my_network", arguments: { entries: [["Kit Foundmade", "no.example", "introduced you before"], ["Lee Foundmade", "ce.example", "former client"], ["Ann Foundmade", "br.example", "peer"]].map(([person_name, company, relationship]) => ({ company, person_name, person_title: "COO", emails: 9, last_contact: X.ago(400).slice(0, 10), both_ways: true, relationship })) } },
-    }),
-  }).then((r) => r.text());
-  check("the member's own Claude saves, and is told the people wait", /Keep the right ones|wait/i.test(saved) && !/"isError":true/.test(saved), saved.slice(0, 500));
   for (const w of sizes) {
     const q = await open(held, "go", w);
     await ready(q);
@@ -585,20 +579,6 @@ try {
     await q.context().close();
     const p = await open(held, "jo", w);
     await ready(p);
-    check("found people wait, said once, and no other ask shows", (await p.locator("[data-w2-found]").count()) === 1 && (await p.locator("[data-w2-src], [data-w2-deeper]").count()) === 0);
-    await look(p, "claude-found", w);
-    await p.getByRole("button", { name: "Check them" }).click();
-    await p.locator(".w2-keep li").first().waitFor();
-    await look(p, "claude-keep", w);
-    if (w === 1280) {
-      await p.locator(".w2-keep input").first().click();
-      await p.waitForFunction(() => !document.querySelector<HTMLInputElement>(".w2-keep input")!.checked, null, { timeout: 3000 });
-      check("the button counts the ticks", (await p.getByRole("button", { name: "Keep 2 people" }).count()) === 1);
-      await p.getByRole("button", { name: "Keep 2 people" }).click();
-      await sheet(p).waitFor({ state: "detached" });
-      await sleep(1200);
-      check("kept: the card is gone", (await p.locator("[data-w2-found]").count()) === 0);
-    } else await p.keyboard.press("Escape");
     const { find } = finder(p);
     await find("Noor");
     await p.locator(".w2-hits button").first().click();
@@ -617,11 +597,339 @@ try {
   }
   held.stop();
 
+  /* the people their Claude or ChatGPT found: added on a server of its own at each width, since adding them ends it */
+  console.log("\nThe people Claude or ChatGPT found");
+  // Ten people: four companies they get the member into, and two where someone they know is already.
+  const TEN = [["Renee Oduya", "br", "client"], ["Marcus Bell", "br", "client"], ["Dana Whitfield", "x12", "client"], ["Theo Grantham", "ma", "former client"], ["Colin Hartmere", "ma", "prospect"], ["Priya Vossel", "x13", "referral partner"], ["Ines Farrowby", "x13", "introduced you before"], ["Hugo Palmerly", "ha", "peer"], ["Nadia Florens", "ha", "client"], ["Tomas Reedham", "ju", "former client"]];
+  // More than fills the usual map: twelve companies hiring now where the member met someone, and two (x12, x13) where they know nobody yet.
+  const CROWD = ["Alderbrook Labs", "Birchwell Software", "Coppervale Health", "Dunmere Freight", "Harborline Data", "Juniper Field", "Kestrel Bio", "Larkfield Energy", "Millbrook AI", "Norwood Dental", "Pinecrest Labs", "Ashgrove Systems", "Fenwick Robotics", "Oakhurst Payments"];
+  const CROWDERS = ["Leah Novakel", "Maya Chenowell", "Silas Wexcombe", "June Ashmere", "Wren Tolliver", "Owen Blakemoor", "Greta Lindmoor"];
+  const crowd = (net: Record<string, unknown>, seed: Record<string, unknown>) => {
+    const cos = (net.cal as { companies: Record<string, unknown> }).companies;
+    CROWD.forEach((name, k) => {
+      const [id, who, last] = [`c_x${k}`, CROWDERS[k % 7], X.ago(5 + k).slice(0, 10)];
+      (seed.companies as unknown[]).push({ id, fields: { name, website: `x${k}.example`, industry: "SaaS", employees: "51–200", hq: "Austin, TX" } });
+      (seed.engagements as unknown[]).push({ id: `e_x${k}`, companyId: id, fields: { source: "Demand scan", function: "Sales", role: "Fractional VP Sales", status: "Open role", type: "Fractional" } });
+      if (k < 12) cos[id] = { domain: `x${k}.example`, meetings: 5, last, people: [{ key: `w${k}@x${k}.example`, email: `w${k}@x${k}.example`, name: who, title: "COO", meetings: 5, both: true, first: X.ago(300).slice(0, 10), last, src: ["calendar"] }] };
+    });
+  };
+  const FORTY = Array.from({ length: 40 }, (_, k) => `${["Ada", "Ben", "Cora", "Dev", "Elsa", "Finn", "Gita", "Hal"][k % 8]} ${["Ashmere", "Brindle", "Corwick", "Dunley", "Elmsey"][Math.floor(k / 8)]}made`);
+  const waits = (list: [string, string, string][], by?: string) => {
+    const companies: Record<string, { people: unknown[] }> = {};
+    for (const [name, co, rel] of list) (companies[`c_${co}`] ??= { people: [] }).people.push({ key: `n:${name.toLowerCase()}`, name, title: "COO", src: ["claude"], emails: 9, both: true, rel, last: X.ago(100).slice(0, 10) });
+    return { at: X.ago(1), companies, saves: [], ...(by ? { by } : {}) };
+  };
+  /** A line of the old screens, or a word the owner ruled out of these ones. */
+  const OLD = /\bkeep|\bkept|\bcheck\b|warm paths?/i;
+  for (const [i, w] of sizes.entries()) {
+    const srv = await serve(20 + i, { RN_WARM2: "1" }, (s, seed) => {
+      const net = s.network as Record<string, Record<string, unknown>>;
+      crowd(net.mem_jo, seed);
+      Object.assign(s.unlocks as object, Object.fromEntries(CROWD.map((_, k) => [`c_x${k}.identity`, ["mem_jo"]])));
+      for (const k of ["jo", "go"]) net[`mem_${k}`].asked = X.ago(0);
+      (s.connector as { grants: unknown[] }).grants = [grant("jo", "Claude"), grant("go", "ChatGPT"), grant("none", "Claude")];
+      net.mem_li = { waiting: waits(FORTY.map((n, k) => [n, ["br", "wr", "ma", "ti", "pi"][k % 5], "peer"]), "chatgpt") };
+      net.mem_csv = { waiting: waits([["Renee Oduya", "br", "client"]], "claude") };
+      net.mem_none = { waiting: waits([["Renee Oduya", "br", "client"], ["Marcus Bell", "wr", "client"]], "claude"), asked: X.ago(0) };
+      net.mem_out.waiting = waits([["Colin Hartmere", "ha", "client"], ["Greta Lindmoor", "ha", "other"]]);
+      net.mem_free = { waiting: waits([["Sly Marchbell", "lo", "client"], ["Wren Tolliver", "wr", "client"]], "claude") };
+    });
+    for (const k of ["jo", "go", "li"]) await post(srv, k, { op: "import", csv: X.LINKEDIN });
+    const save = (k: string, entries: string[][]) =>
+      fetch(`${srv.url}/api/mcp`, {
+        method: "POST",
+        headers: { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: `Bearer at-${k}` },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "save_my_network", arguments: { entries: entries.map(([person_name, co, relationship]) => ({ company: `${co}.example`, person_name, person_title: "COO", emails: 9, last_contact: X.ago(100).slice(0, 10), both_ways: true, relationship })) } } }),
+      }).then((r) => r.text());
+    const saved = await save("jo", TEN);
+    check("the member's own Claude saves, and is told the people wait", /Nothing is saved yet/.test(saved) && !/"isError":true/.test(saved), saved.slice(0, 500));
+    const card = async (k: string) => {
+      const p = await open(srv, k, w);
+      await ready(p);
+      return { p, words: await p.locator("[data-w2-found]").innerText() };
+    };
+    const review = async (p: Page) => {
+      await p.getByRole("button", { name: "See who they are" }).click();
+      await p.locator("[data-w2-person]").first().waitFor();
+    };
+    const say = async (p: Page) => (await sheet(p).innerText()).replace(/\n+/g, "\n");
+    const btn = (p: Page) => p.locator(".w2-stick .m-btn").innerText();
+    /** The map after "Explore network": what stands out, what stands back, and whether the member is looking at it. */
+    const mapOf = async (p: Page) => {
+      await p.locator(".w2-map").waitFor();
+      await sheet(p).waitFor({ state: "detached" });
+      await p.waitForFunction(() => document.activeElement?.classList.contains("w2-map"));
+      return p.evaluate(() => {
+        const el = document.querySelector<HTMLElement>(".w2-map")!;
+        const all = [...el.querySelectorAll<HTMLElement>("button.w2-node")];
+        const say = (e: HTMLElement) => e.innerText.trim().split("\n").pop()!;
+        const of = (kind: string, dim: boolean) => all.filter((e) => e.classList.contains(kind) && e.classList.contains("dim") === dim).map(say);
+        const box = el.querySelector(".w2-map-d")!.getBoundingClientRect();
+        const h = document.querySelector("[data-w2-view] h1")!.getBoundingClientRect();
+        return { lit: el.dataset.w2Lit ?? null, people: of("person", false), cos: of("co", false), backPeople: of("person", true), backCos: of("co", true), pressed: el.querySelectorAll("[aria-pressed=true]").length, inView: h.top >= 56 && h.bottom < box.top && (innerWidth >= 1000 ? box.bottom <= innerHeight : innerHeight - 76 - box.top >= 300), top: Math.round(box.top), bottom: Math.round(box.bottom), more: ((a, b) => (a && b ? Math.round(a.left + a.right - b.left - b.right) / 2 : 0))(((m) => m && ((r) => (r.selectNodeContents(m), r.getBoundingClientRect()))(document.createRange()))(el.querySelector(".w2-more")), el.querySelector(".w2-map-k")!.getBoundingClientRect()), line: document.querySelector("[data-w2-view] .lt-line")?.textContent ?? null, text: el.innerText };
+      });
+    };
+    /** Every case opens the same way: the headline and the map share the first screen, no line shows through a name, and the last line is centered under the buttons. */
+    const opensWell = async (p: Page, m: Awaited<ReturnType<typeof mapOf>>, what: string) => {
+      check(`${what}: the headline and the map are on the first screen`, m.inView, [m.top, m.bottom]);
+      check(`${what}: what is left is centered under the buttons`, Math.abs(m.more) <= 8, m.more);
+      // The lines turned pure red and the words left as they are: no red may be left between the letters.
+      const tag = await p.addStyleTag({ content: ".w2-map-d line{stroke:#f00!important;opacity:1!important}.w2-map .w2-node i{opacity:0!important}" });
+      const png = (await p.locator(".w2-map-d").screenshot()).toString("base64");
+      await tag.evaluate((e) => (e as Element).remove());
+      const through = await p.evaluate(async (src) => {
+        const map = document.querySelector(".w2-map-d")!;
+        const o = map.getBoundingClientRect();
+        const img = new Image();
+        img.src = `data:image/png;base64,${src}`;
+        await img.decode();
+        const cv = Object.assign(document.createElement("canvas"), { width: img.width, height: img.height });
+        const g = cv.getContext("2d")!;
+        g.drawImage(img, 0, 0);
+        const k = img.width / o.width;
+        const bad: string[] = [];
+        for (const e of map.querySelectorAll<HTMLElement>("button.w2-node em")) {
+          const r = document.createRange();
+          r.selectNodeContents(e);
+          const rows = [...r.getClientRects()].filter((b) => b.width >= 4);
+          for (const [n, b] of rows.entries()) {
+            // Down to the next line of the same name, so nothing shows between two lines either.
+            const [top, bottom] = [b.top + (n ? 0 : 4), b.bottom - (n < rows.length - 1 ? 0 : 4)];
+            const px = g.getImageData((b.left + 2 - o.left) * k, (top - o.top) * k, (b.width - 4) * k, Math.max(1, (bottom - top) * k)).data;
+            let red = 0;
+            for (let i = 0; i < px.length; i += 4) if (px[i] > 180 && px[i + 1] < 120 && px[i + 2] < 120) red++;
+            // A few at a rounded corner are no line: one across a name leaves dozens.
+            if (red > 10) bad.push(`${e.innerText.replace(/\n/g, " ")} ${red}`);
+          }
+        }
+        return bad;
+      }, png);
+      check(`${what}: no line runs through a name`, !through.length, through);
+      // The picture above scrolled the phone's page. Back returns to where it was left, so it is left at its top.
+      await p.evaluate(() => { for (let e: HTMLElement | null = document.querySelector(".w2-map"); e; e = e.parentElement) e.scrollTop = 0; });
+    };
+    /** The main button is whole on the screen, whatever the list is scrolled to. */
+    const seen = (p: Page) => p.locator(".w2-stick .m-btn").evaluate((e) => ((r) => r.top >= 0 && r.bottom <= innerHeight && !!document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest(".w2-stick"))(e.getBoundingClientRect()));
+
+    /* ten, by Claude */
+    const { p, words } = await card("jo");
+    check("the card: New people, five faces, Claude named, one button and no other line", words.replace(/\n+/g, "|") === "New people|Claude found 10 people you know.|See who they are" && (await p.locator("[data-w2-found] .w2-faces > *").count()) === 5, words);
+    check("...and no other ask shows beside it", (await p.locator("[data-w2-src], [data-w2-deeper]").count()) === 0);
+    await p.locator("[data-w2-found]").scrollIntoViewIfNeeded();
+    await look(p, "found-card", w);
+    await review(p);
+    const s0 = await say(p);
+    check("the sheet: what it is, what to do, and who", /^10 people Claude found\nClose\nSee who they can intro you to\.\nRemove anyone you don't know\./.test(s0) && (await btn(p)) === "Explore network" && !OLD.test(s0), s0);
+    check("...each with their company and how they know each other", ["Client", "Past client", "Talked about work", "Sends you work"].every((x) => s0.includes(x)) && s0.includes("Brightline"), s0);
+    check("...and the button is in view", await seen(p));
+    await look(p, "found-sheet", w);
+    await p.getByRole("button", { name: "See 4 more" }).click();
+    await p.locator("[data-w2-person]").nth(9).waitFor();
+    check("See more: everyone, with the first of them ready for the keyboard", (await p.locator("[data-w2-person]").count()) === 10 && (await p.evaluate(() => document.activeElement?.getAttribute("aria-label"))) === `Remove ${await p.locator("[data-w2-person]").nth(6).locator("b").innerText()}`);
+    check("...every label the owner chose", /Peer/.test(await say(p)) && /Introduced you before/.test(await say(p)));
+    const row = p.locator("[data-w2-person]", { hasText: "Marcus Bell" });
+    await row.getByRole("button", { name: "Remove Marcus Bell" }).click();
+    await row.getByRole("button", { name: "Put back Marcus Bell" }).waitFor();
+    check("Remove: the row stays, faded, and the button says the same", (await p.locator("[data-w2-person].out").count()) === 1 && (await btn(p)) === "Explore network");
+    await look(p, "found-removed", w);
+    await row.getByRole("button", { name: "Put back Marcus Bell" }).click();
+    await row.getByRole("button", { name: "Remove Marcus Bell" }).waitFor();
+    check("Put back: they are in again", (await p.locator("[data-w2-person].out").count()) === 0 && (await btn(p)) === "Explore network");
+    check("Remove is big enough for a thumb", (await row.locator(".w2-rm").boundingBox())!.height >= 44 && (await row.locator(".w2-rm").boundingBox())!.width >= 44);
+    // Held back until the button has been looked at, and tapped twice.
+    let sent = 0;
+    let letGo = () => {};
+    const held = new Promise<void>((r) => (letGo = r));
+    await p.route("**/api/**", async (r) => {
+      if (!(r.request().postData() ?? "").includes('"w2keep"')) return r.fallback();
+      sent++;
+      await held;
+      return r.fallback();
+    });
+    await p.locator(".w2-stick .m-btn").evaluate((b) => ((b as HTMLButtonElement).click(), (b as HTMLButtonElement).click()));
+    await p.locator(".w2-stick .m-btn[aria-busy=true]").waitFor();
+    check("while it saves: the button says it is working, and two taps are one", (await btn(p)) === "Opening your network" && (await p.locator(".w2-stick .m-btn").isDisabled()) && sent === 1, { sent, says: await btn(p) });
+    letGo();
+    const m1 = await mapOf(p);
+    check("Explore network: the sheet is gone, the page is their map, in view, with the focus on it", m1.inView && (await p.locator("[data-w2-added], [data-w2-found]").count()) === 0 && (await p.getByRole("button", { name: "Map", exact: true }).getAttribute("aria-pressed")) === "true", m1);
+    check("...the headline is the true number, before and after, and nothing under it", (await h1(p)) === "You can reach 4 more companies." && m1.line === null, [await h1(p), m1.line]);
+    check("...all ten and the four companies are on it, though others would fill it", m1.people.length === 10 && TEN.every(([n]) => m1.people.includes(n.split(" ")[0])) && m1.cos.length === 4 && ["Brightline", "Mapleton", "Fenwick", "Oakhurst"].every((x) => m1.cos.some((c) => c.startsWith(x))) && m1.lit === "4", m1);
+    check("...and the rest stand back, no filter pressed", ["Halcyon", "Juniper"].every((x) => m1.backCos.some((c) => c.startsWith(x))) && !m1.backPeople.length && m1.pressed === 0, m1);
+    check("...nothing on it in our words", !OLD.test(m1.text.replace("Keep warm", "")) && !/added/.test(m1.text), m1.text);
+    await firstScreen(p, "found-map", w);
+    await opensWell(p, m1, "4 new companies");
+    await look(p, "found-map", w);
+    await p.locator(".w2-map button.co:not(.dim)", { hasText: "Brightline" }).click();
+    await ready(p, "co");
+    check("a company on it opens its page, with who to ask", /Brightline/.test(await p.locator("[data-w2-view=co]").innerText()) && /Renee|Marcus/.test(await p.locator("[data-w2-view=co]").innerText()) && (await p.locator("[data-w2-view=co] .m-btn-primary").count()) >= 1);
+    await p.locator(".w2-back button").click();
+    const m2 = await mapOf(p);
+    check("...Back is this map again, still showing the new ones", m2.inView && m2.lit === "4" && m2.people.length === 10 && (await h1(p)) === "You can reach 4 more companies.", m2);
+    await p.locator(".w2-map button.person:not(.dim)", { hasText: "Renee" }).click();
+    await ready(p, "person");
+    check("...a person opens theirs", /Renee/.test(await h1(p)), await h1(p));
+    await p.locator(".w2-back button").click();
+    await mapOf(p);
+    const go1 = p.locator(".w2-map-k button.go");
+    await go1.click();
+    const m3 = await p.evaluate(() => [...document.querySelectorAll(".w2-map button.co.go")].filter((e) => e.classList.contains("dim")).length);
+    check("one tap on a filter: the filter works as usual, on everyone", m3 === 0 && (await go1.getAttribute("aria-pressed")) === "true" && (await p.locator("[data-w2-lit]").count()) === 0, m3);
+    await go1.click();
+    check("...and off again nothing stands back", (await p.locator(".w2-map .dim").count()) === 0);
+    check("...the headline stays", (await h1(p)) === "You can reach 4 more companies.");
+    // Left further down: Back is there, not at the top.
+    const down = () => p.evaluate(() => { let y = 0; for (let e: HTMLElement | null = document.querySelector(".w2-map"); e; e = e.parentElement) y += e.scrollTop; return Math.round(y); });
+    await p.evaluate(() => { for (let e: HTMLElement | null = document.querySelector(".w2-map"); e; e = e.parentElement) e.scrollTop = 90; });
+    await p.waitForTimeout(600);
+    const y0 = await down();
+    await p.locator(".w2-map button.co", { hasText: "Brightline" }).evaluate((e) => (e as HTMLElement).click());
+    await ready(p, "co");
+    await p.goBack();
+    await mapOf(p);
+    await p.waitForTimeout(900);
+    const y1 = await down();
+    check("...the browser's Back is the map where they left it", y0 > 0 && Math.abs(y1 - y0) <= 6, [y0, y1]);
+    await p.getByRole("button", { name: "List", exact: true }).click();
+    await p.locator(".w2-map").waitFor({ state: "detached" });
+    check("...List keeps the headline", (await h1(p)) === "You can reach 4 more companies.", await h1(p));
+    if (!(await p.locator('[data-nav="warm"]:visible').count())) await p.locator('[data-nav="more"]:visible').click();
+    await p.locator('[data-nav="warm"]:visible').first().click();
+    await p.waitForFunction(() => !/You can reach 4 more/.test(document.querySelector("[data-w2-view] h1")?.textContent ?? "You can reach 4 more"), null, { timeout: 8000 }).catch(() => {});
+    check("...the menu's Warm Paths is the usual page", !/You can reach 4 more/.test(await h1(p)) && (await p.locator(".w2-map").count()) === 0, await h1(p));
+    await p.context().close();
+
+    /* forty, by ChatGPT */
+    const f = await card("li");
+    check("forty, by ChatGPT: it is named", /ChatGPT found 40 people you know\./.test(f.words), f.words);
+    await review(f.p);
+    check("...six show first, and the rest are one tap away", (await f.p.locator("[data-w2-person]").count()) === 6 && (await f.p.getByRole("button", { name: "See 34 more" }).count()) === 1);
+    await f.p.getByRole("button", { name: "See 34 more" }).click();
+    await f.p.locator("[data-w2-person]").nth(39).waitFor();
+    const at: boolean[] = [];
+    for (const y of [0, 0.5, 1]) {
+      await sheet(f.p).evaluate((e, k) => e.scrollTo(0, (e.scrollHeight - e.clientHeight) * k), y);
+      await f.p.waitForTimeout(100);
+      at.push(await seen(f.p));
+    }
+    check("...Explore network stays in view at the top, the middle and the end", at.every(Boolean) && (await btn(f.p)) === "Explore network", at);
+    const last = await f.p.evaluate(() => [...document.querySelectorAll("[data-w2-person]")].pop()!.getBoundingClientRect().bottom <= document.querySelector(".w2-stick")!.getBoundingClientRect().top + 1);
+    check("...and the last person is not under it", last);
+    await look(f.p, "found-forty", w);
+    // The day's limit of new companies: 3 of them wait for tomorrow.
+    await f.p.route("**/api/**", async (r) => {
+      if (!(r.request().postData() ?? "").includes('"w2keep"')) return r.fallback();
+      const got = await r.fetch();
+      return r.fulfill({ response: got, json: { ...(await got.json()), left: 3 } });
+    });
+    await f.p.locator(".w2-stick .m-btn").click();
+    const m4 = await mapOf(f.p);
+    check("...forty added: as many as the map holds, the rest counted, and what waits for tomorrow said under the headline", m4.people.length === 11 && `You can reach ${m4.cos.length} more companies.` === (await h1(f.p)) && m4.line === "The other 3 can be added tomorrow." && /You can reach \d+ more companies\./.test(await h1(f.p)) && /more people/.test(m4.text), [await h1(f.p), m4]);
+    await firstScreen(f.p, "found-forty-map", w);
+    await opensWell(f.p, m4, "the day's limit");
+    await look(f.p, "found-forty-map", w);
+    await f.p.context().close();
+
+    /* one */
+    const o = await card("csv");
+    check("one person: said as one", /Claude found 1 person you know\./.test(o.words), o.words);
+    await review(o.p);
+    check("...on the sheet too", /^1 person Claude found\n/.test(await say(o.p)) && (await btn(o.p)) === "Explore network");
+    await look(o.p, "found-one", w);
+    await o.p.locator(".w2-stick .m-btn").click();
+    const m5 = await mapOf(o.p);
+    check("...and after: a page with no list yet still opens on the map", (await h1(o.p)) === "You can reach 2 more companies." && m5.people.join() === "Renee" && m5.cos.length === 2 && m5.inView, [await h1(o.p), m5]);
+    await firstScreen(o.p, "found-one-map", w);
+    await opensWell(o.p, m5, "one person");
+    await look(o.p, "found-one-map", w);
+    await o.p.context().close();
+
+    /* all removed */
+    const z = await card("none");
+    await review(z.p);
+    for (const who of ["Renee Oduya", "Marcus Bell"]) await z.p.getByRole("button", { name: `Remove ${who}` }).click();
+    check("all removed: the button says so and never offers the network, and both can still come back", (await btn(z.p)) === "Remove all 2" && (await z.p.locator(".w2-rm", { hasText: "Put back" }).count()) === 2);
+    await look(z.p, "found-all-removed", w);
+    // Their Claude saves someone else while the sheet is open: that one was never on it, so they stay.
+    await save("none", [["Theo Grantham", "ma", "client"]]);
+    await z.p.locator(".w2-stick .m-btn").click();
+    await sheet(z.p).waitFor({ state: "detached" });
+    await z.p.locator("[data-w2-found]", { hasText: "Claude found 1 person you know." }).waitFor();
+    check("...someone found while the sheet was open is not dropped: the card comes back for them", true);
+    await review(z.p);
+    await z.p.getByRole("button", { name: "Remove Theo Grantham" }).click();
+    check("...one removed: the button says one person", (await btn(z.p)) === "Remove 1 person");
+    await z.p.locator(".w2-stick .m-btn").click();
+    await z.p.getByText("Nobody was added.").first().waitFor();
+    await sheet(z.p).waitFor({ state: "detached" });
+    await z.p.locator("[data-w2-found]").waitFor({ state: "detached" });
+    check("...and it ends there: the sheet and the card are gone", (await sheet(z.p).count()) === 0 && (await z.p.locator("[data-w2-found]").count()) === 0);
+    await z.p.context().close();
+
+    /* waiting from before an app was kept, and nothing new opens */
+    const e = await card("out");
+    check("which app is not known: nobody is guessed", /\n2 people you know\.\n/.test(e.words.replace(/\n+/g, "\n")) && !/Claude|ChatGPT/.test(e.words), e.words);
+    await review(e.p);
+    check("...nor on the sheet", /^2 people you know\n/.test(await say(e.p)), await say(e.p));
+    await e.p.locator(".w2-stick .m-btn").click();
+    const m6 = await mapOf(e.p);
+    check("nothing new opened: said plainly, with no number of companies, and both are on the map where they work", (await h1(e.p)) === "2 people added." && m6.line === null && m6.people.sort().join() === "Colin,Greta" && m6.cos.join() === "Halcyon Freight", [await h1(e.p), m6]);
+    await firstScreen(e.p, "found-none-map", w);
+    await opensWell(e.p, m6, "no new company");
+    await look(e.p, "found-none-map", w);
+    await e.p.context().close();
+
+    /* both apps */
+    await save("go", [["Renee Oduya", "br", "client"]]);
+    const g = await card("go");
+    check("ChatGPT's own save is under its name", /ChatGPT found 1 person you know\./.test(g.words), g.words);
+    await review(g.p);
+    await g.p.locator(".w2-stick .m-btn").click();
+    await mapOf(g.p);
+    await g.p.context().close();
+
+    /* someone at the member's own past client: no company for the map */
+    await post(srv, "go", { op: "w2ask" });
+    await save("go", [["Silas Wexcombe", "lu", "peer"]]);
+    const y = await card("go");
+    await review(y.p);
+    await y.p.locator(".w2-stick .m-btn").click();
+    await y.p.locator(".w2-map, [data-w2-view]").first().waitFor({ state: "detached" });
+    await y.p.getByText("Silas Wexcombe").first().waitFor();
+    check("nobody to draw: the list that has them opens, People at People I know, and says they are added", (await y.p.getByText("Added 1 person.").count()) > 0 && (await y.p.getByText("People I know").count()) > 0, y.p.url());
+    if (SHOTS) await y.p.screenshot({ path: path.join(SHOTS, `found-people-list-${w}.png`) });
+    await y.p.context().close();
+
+    /* Free, at locked companies */
+    const l = await card("free");
+    await review(l.p);
+    check("Free: a locked company is not named on the sheet", !/Selwick|Wrenfield/.test(await say(l.p)), await say(l.p));
+    const drawn = l.p.waitForResponse((x) => /[?&]w2=map&new=/.test(x.url()));
+    await l.p.locator(".w2-stick .m-btn").click();
+    const m7 = await mapOf(l.p);
+    // The one still locked, by the name a member on Pro sees: the words this screen must not have.
+    const shut = ((await (await drawn).json()).w2.companies as { id: string; name: string | null }[]).filter((c) => !c.name);
+    const asPro = await fetch(`${srv.url}/api/paths?w2=co&id=${shut[0]?.id}`, { headers: { cookie: `rn_table=${X.TOK("jo")}` } }).then((x) => x.json());
+    const secret: string = asPro.w2?.co?.name ?? "";
+    const lock = await l.p.locator(".w2-map button.co", { hasText: "Locked" }).evaluate((e) => ((o, i) => Math.max(Math.abs(o.left + o.right - i.left - i.right), Math.abs(o.top + o.bottom - i.top - i.bottom)) / 2)(e.querySelector("i")!.getBoundingClientRect(), e.querySelector("i svg")!.getBoundingClientRect()));
+    check("...its lock is in the middle of its box", lock <= 1.5, lock);
+    check("...one company there is locked for them, and has a name", shut.length === 1 && secret.length > 3, [shut, secret]);
+    // Someone they know at a company opens it (lib/paths/opens.ts), so those two are named here as on the page behind; the third stays locked.
+    check("...and after: one still locked is on the map, counted and never named, with no line to it", (await h1(l.p)) === "You can reach 3 more companies." && m7.cos.filter((x) => x === "Locked").length === 1 && m7.cos.length === 3 && !(await l.p.locator("body").innerText()).includes(secret), [await h1(l.p), m7]);
+    await firstScreen(l.p, "found-free-map", w);
+    await opensWell(l.p, m7, "Free, one locked");
+    await look(l.p, "found-free-map", w);
+    await l.p.locator(".w2-map button.co", { hasText: "Locked" }).click();
+    await ready(l.p, "co");
+    check("...its page says it is locked and names nothing", !(await l.p.locator("body").innerText()).includes(secret), await h1(l.p));
+    await l.p.context().close();
+    srv.stop();
+  }
+
   /* permission given: one tap sends, and only once */
   Object.assign(process.env, X.ENV);
   const { seal } = await import("../lib/google/crypto.ts");
   const granted = await serve(2, { RN_WARM2: "1", RN_SEND: "1" }, (s) => {
-    s.outbox = { mem_go: { grant: { token: seal("made-up"), email: "go@viewmade.example", scopes: ["https://www.googleapis.com/auth/gmail.send"], connectedAt: X.ago(1), status: "ok" }, yes: { at: X.ago(1) }, items: [], sent: [] } };
+    s.outbox = { mem_go: { grant: { token: seal("made-up"), email: "go@ellerton.example", scopes: ["https://www.googleapis.com/auth/gmail.send"], connectedAt: X.ago(1), status: "ok" }, yes: { at: X.ago(1) }, items: [], sent: [] } };
   });
   /* permission on file from before the yes was asked for (lib/send SendView.ask): this sheet, once */
   const yes = await open(granted, "go", 390, (x) =>
@@ -685,7 +993,7 @@ try {
         (s.profiles as Record<string, unknown>)[`mem_${k}`] = { title, onboarded: true, linkedin: `https://www.linkedin.com/in/${name.toLowerCase().replace(" ", "-")}-made` };
         (s.conversations as unknown[]).push({ id: `cv_jo_${k}`, a: "mem_jo", b: `mem_${k}`, about: { companyId: "", engagementId: "" }, kind: "partners", status: "open", createdAt: X.ago(20), readAt: {}, messages: [["mem_jo", 12, "Hello"], [`mem_${k}`, 11, "Hello back"]].map(([by, d, text], i) => ({ id: `cv_jo_${k}_${i}`, by, at: X.ago(d as number), text })) });
       }
-      s.outbox = { mem_jo: { grant: { token: seal("made-up"), email: "jo@viewmade.example", scopes: ["https://www.googleapis.com/auth/gmail.send"], connectedAt: X.ago(1), status: "ok" }, items: [], sent: [] } };
+      s.outbox = { mem_jo: { grant: { token: seal("made-up"), email: "jo@ellerton.example", scopes: ["https://www.googleapis.com/auth/gmail.send"], connectedAt: X.ago(1), status: "ok" }, items: [], sent: [] } };
     });
     // Their addresses are in Jordan's own LinkedIn file, so Merlin knows which members they are.
     await post(srv, "jo", { op: "import", csv: X.LINKEDIN.replace("uma-deckmade-made,,", "uma-deckmade-made,uma@othermade.example,").replace("marcus-hillmade-made,,", "marcus-hillmade-made,marcus@othermade.example,") });

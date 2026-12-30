@@ -14,8 +14,8 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import onDemand from "../../onDemand";
 import {
-  REL_WORDS, W2_PAGE, companyHead, coSay, factOf, homeHead, knownLine, knowsThere, meetLine, nobodyHead, personHead, personLead, plural, statusOf, stepOf, waitingLine, wayStep, waysHead, waysTitle,
-  type Rel, type W2Card, type W2Co, type W2Company, type W2Help, type W2Home, type W2List, type W2Meet, type W2Person, type W2Row, type W2Way, type W2Who,
+  REL_WORDS, W2_PAGE, addedHead, companyHead, coSay, factOf, homeHead, knownLine, knowsThere, meetLine, nobodyHead, personHead, personLead, plural, statusOf, stepOf, waitingLine, wayStep, waysHead, waysTitle,
+  type Rel, type W2Added, type W2Card, type W2Co, type W2Company, type W2Help, type W2Home, type W2List, type W2Meet, type W2Person, type W2Row, type W2Way, type W2Who,
   lookedLine,
 } from "@/lib/paths/warm2Core";
 import { warmNow } from "../../growStore";
@@ -26,6 +26,7 @@ import { useToast } from "../../../ui/shared";
 import { startGoogle } from "../../network/Network";
 import { WAY_EVENT, useWayIn } from "../../network/useWays";
 import { TeamSheet } from "../../PeerSheets";
+import { setPeopleStart } from "../../people/start";
 import { HowThis } from "../../HowThis";
 import { takeOpenedGrow, useApp } from "../../shell/pages";
 import { Failed } from "../../states";
@@ -39,8 +40,8 @@ import { NextStepSheet } from "../NextStepSheet";
 import { Av, Wait } from "../parts";
 import { CoCard, Face, Fan, Logo, Search, type Act, type FanNode } from "./bits";
 import { staleW2, useW2 } from "./data";
-import { DeeperCard, FoundCard } from "./Deeper";
-import { MapView } from "./Map2";
+import { DeeperCard, FoundCard, KeepSheet } from "./Deeper";
+import { MapView, type Fresh } from "./Map2";
 import { NoteSheet, useSame, type Job } from "./Notes";
 import "../auditPages.css";
 import "./warm2.css";
@@ -133,6 +134,31 @@ export function Warm2() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  /** The map of people just added takes the focus, once it is drawn: from the page's top after "Explore network", and where they left it after Back (ui/place.ts). */
+  const bring = useRef<Fresh["bring"]["current"]>(false);
+  const wasOn = useRef(view.v);
+  if (wasOn.current !== "home" && view.v === "home" && !bring.current) bring.current = "keep";
+  wasOn.current = view.v;
+  // People just added: the headline and the map say what they opened, for this visit.
+  const [just, setAdded] = useState<{ a: W2Added; lit: boolean } | null>(null);
+  // Off again when the menu opens the page fresh, and after a reload.
+  const [isJust, setIsJust] = usePlace<boolean>("warm.added", false, { home: false });
+  const added = isJust ? just : null;
+  const toast = useToast();
+  const onAdded = (a: W2Added) => {
+    // None of them leads to a company the map can draw: the list that has them.
+    if (a.show === "people") {
+      toast(a.message);
+      setPeopleStart({ view: "known" });
+      c.table.setRecordType("people");
+      return c.openPage("table");
+    }
+    bring.current = "top";
+    setAdded({ a, lit: true });
+    setIsJust(true);
+    if (a.show === "map") setMap(true);
+    else requestAnimationFrame(() => box.current?.querySelector<HTMLElement>("h1")?.scrollIntoView({ block: "nearest" }));
+  };
   const [job, setJob] = useState<Job | null>(null);
   const [team, setTeam] = useState<{ id: string; first: string; company: string | null } | null>(null);
   const nav: Nav = {
@@ -158,8 +184,8 @@ export function Warm2() {
         </div>
       )}
       <PageShell template="list" legacy={legacy} className={legacy ? (view.v === "all" ? "wp-main" : undefined) : "w2"}>
-        <div ref={box} className={legacy ? undefined : "u3-wrap"} data-w2-view={view.v}>
-          {view.v === "home" ? <Home nav={nav} map={map} setMap={setMap} /> : null}
+        <div ref={box} className={legacy ? undefined : "u3-wrap"} data-w2-view={view.v} data-w2-fresh={(view.v === "home" && added?.a.show === "map") || undefined}>
+          {view.v === "home" ? <Home nav={nav} map={map} setMap={setMap} added={added && { ...added, bring, usual: () => setAdded((x) => x && { ...x, lit: false }) }} onAdded={onAdded} /> : null}
           {view.v === "person" ? <Person key={view.id} id={view.id} nav={nav} /> : null}
           {view.v === "co" ? <Company key={view.id} id={view.id} nav={nav} /> : null}
           {view.v === "nobody" ? <Nobody name={view.name} nav={nav} /> : null}
@@ -261,10 +287,12 @@ const sourceMissing = (h: W2Home) => h.has.reading || h.has.signedOut || (!h.has
 
 /* ---------- home ---------- */
 
-function Home({ nav, map, setMap }: { nav: Nav; map: boolean; setMap: (on: boolean) => void }) {
+type Just = { a: W2Added; lit: boolean } & Pick<Fresh, "bring" | "usual">;
+function Home({ nav, map, setMap, added, onAdded }: { nav: Nav; map: boolean; setMap: (on: boolean) => void; added: Just | null; onAdded: (a: W2Added) => void }) {
   const { me } = useApp();
   const r = useW2<W2Home>("home");
   const [li, setLi] = useState(false);
+  const [found, setFound] = useState(false);
   const h = r.data;
   // The sidebar's number is this page's own.
   const now = h?.now;
@@ -284,10 +312,18 @@ function Home({ nav, map, setMap }: { nav: Nav; map: boolean; setMap: (on: boole
   const rows = h.rows.filter((x) => x.title && !(x.k === "meet" && meetHere && x.n <= h.meet.length));
   // One lime button on the screen: a source that must come first, else the first card.
   const srcFirst = bare || h.has.signedOut;
+  const fresh = added?.a.show === "map" ? { people: added.a.people, cos: added.a.cos, say: addedHead(added.a), lit: added.lit, usual: added.usual, bring: added.bring } : null;
+  // Just after "Explore network" the map comes first, and the ask for a source waits under it.
+  const source = <Source h={h} onLinkedin={() => setLi(true)} />;
+  const theMap = <MapView key={fresh ? "added" : "all"} onPerson={nav.person} onCo={nav.co} onAll={() => (cards.length && n > cards.length ? nav.list(h.lead as ListK) : nav.all())} added={fresh} />;
   return (
     <>
-      <PageHead title={homeHead(h)} line={bare ? undefined : knownLine(h)} />
-      {srcFirst ? <Source h={h} onLinkedin={() => setLi(true)} /> : null}
+      {added ? (
+        <PageHead title={addedHead(added.a)} line={added.a.kept && added.a.left ? `The other ${added.a.left} can be added tomorrow.` : undefined} />
+      ) : (
+        <PageHead title={homeHead(h)} line={bare ? undefined : knownLine(h)} />
+      )}
+      {srcFirst && !fresh ? source : null}
       <Search onPerson={nav.person} onCo={nav.co} onNobody={nav.nobody} />
       {cards.length ? (
         <>
@@ -303,7 +339,7 @@ function Home({ nav, map, setMap }: { nav: Nav; map: boolean; setMap: (on: boole
             </div>
           </div>
           {map ? (
-            <MapView onPerson={nav.person} onCo={nav.co} onAll={() => (n > cards.length ? nav.list(h.lead as ListK) : nav.all())} />
+            theMap
           ) : (
             <>
               <Cards cards={cards} google={h.has.google} nav={nav} lime={!srcFirst} />
@@ -315,7 +351,10 @@ function Home({ nav, map, setMap }: { nav: Nav; map: boolean; setMap: (on: boole
             </>
           )}
         </>
+      ) : added?.a.show === "map" ? (
+        theMap
       ) : null}
+      {srcFirst && fresh ? source : null}
       {meetHere ? (
         <section className="w2-meets" aria-labelledby="w2-meet-h">
           <h2 className="m-h3" id="w2-meet-h">
@@ -332,7 +371,7 @@ function Home({ nav, map, setMap }: { nav: Nav; map: boolean; setMap: (on: boole
           {!me.proOpens && !me.openAll ? <HowThis>{LOCKED_WAYS_WHY}</HowThis> : null}
         </section>
       ) : null}
-      {h.found ? <FoundCard n={h.found} /> : !srcFirst && sourceMissing(h) ? <Source h={h} onLinkedin={() => setLi(true)} /> : !srcFirst && h.deeper ? <DeeperCard on={h.deeper} /> : null}
+      {h.found ? <FoundCard n={h.found} by={h.foundBy} names={h.foundNames} lime={!cards.length && !srcFirst && !h.lockedIds.length} onOpen={() => setFound(true)} /> : !srcFirst && sourceMissing(h) ? <Source h={h} onLinkedin={() => setLi(true)} /> : !srcFirst && h.deeper ? <DeeperCard on={h.deeper} /> : null}
       {rows.length ? (
         <section className="m-panel m-panel-b w2-rows" aria-labelledby="w2-rows-h">
           <h2 className="m-h3" id="w2-rows-h">
@@ -362,6 +401,7 @@ function Home({ nav, map, setMap }: { nav: Nav; map: boolean; setMap: (on: boole
           <Ic n="arrow" />
         </button>
       ) : null}
+      {found ? <KeepSheet onClose={() => setFound(false)} onAdded={onAdded} /> : null}
       {li ? <ImportPicker start="linkedin" onClose={() => (setLi(false), staleW2())} backLabel="Back to Warm Paths" /> : null}
     </>
   );

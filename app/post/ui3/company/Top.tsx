@@ -29,6 +29,7 @@ import { Av } from "../parts";
 import { PersonBtn } from "../PersonCard";
 import { NextStepSheet } from "../NextStep";
 import { UnlockCoButton } from "../UnlockCoButton";
+import { LockedPair, lockedPairOn } from "../../LockedPair";
 import { CompanyNoteSheet } from "../CompanyPeople";
 import { openDealPaper } from "../dealPaper";
 import { chainOf, sectionId, stagesOf, topOf } from "./pageModel";
@@ -161,7 +162,8 @@ export function TopCardView({ i, name, locked, crystal, record, failed, reload, 
           {deal?.ask && rec.status.key === "sent" ? <AskReply rec={deal} /> : null}
           <div className="cop-acts">
             {locked ? (
-              <UnlockCoButton i={i} crystal={crystal} />
+              // Here from Free's Slack post (lib/radar/one.ts): credits and Pro side by side.
+              ui.fromOne?.id === i.c.id && lockedPairOn(ui.me, true) ? <LockedPair id={i.c.id} /> : <UnlockCoButton i={i} crystal={crystal} />
             ) : find ? (
               <a className="m-btn m-btn-primary" href={find} target="_blank" rel="noopener noreferrer" data-co-go={t.act}>
                 {t.button}

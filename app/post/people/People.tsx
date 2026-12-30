@@ -69,7 +69,7 @@ import {
   type Chip, type PeopleRow, type PeopleScope, type PeopleView,
 } from "./peopleModel";
 import { Count, ListFailed, ListLoading, countText } from "../loadState";
-import { takePeopleStart } from "./start";
+import { peopleStart, peopleStarted } from "./start";
 
 const WARM_RANK: Record<string, number> = { Hot: 4, Warm: 3, Fading: 2, Cold: 1 };
 import "../workbench/workbench.css";
@@ -116,7 +116,8 @@ export function PeoplePage() {
   const knownLoading = !known.known && !known.off && !known.failed;
   const { view: paths } = usePaths();
   const { view: pipeline } = usePipeline();
-  const startAt = useRef(takePeopleStart());
+  const startAt = useRef(peopleStart());
+  useEffect(peopleStarted, []);
   // Read once, when the page opens: bringing someone in here moves the strip on, it doesn't end the first visit.
   const [first] = useState(() => firstOf("people", ownOf("people", me)).first);
   const [view, setView] = usePlace<PeopleView>("ppl.view", startAt.current?.view ?? "dm", { home: "dm" });
