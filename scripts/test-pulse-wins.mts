@@ -205,6 +205,8 @@ async function served() {
   const sdir = newDir("pulsewins-http");
   const at = (day: string, what: string, detail = "", more = {}) => ({ id: `wn_${what.replace(/\W/g, "").slice(0, 12)}`, day, what, detail, from: { by: "hand" }, see: "client", createdAt: `${day}T12:00:00.000Z`, ...more });
   const yr = new Date(NOW).getUTCFullYear();
+  /** That many days back, and never last year's: in the first days of January they are all January 1. */
+  const here = (back: number) => (d(back) < `${yr}-01-01` ? `${yr}-01-01` : d(back));
   writeData(sdir, {
     wins: {
       mem_vera: [
@@ -213,9 +215,9 @@ async function served() {
           companyId: "c_lark",
           name: "Larkfield Energy",
           wins: [
-            at(d(0), "Compared 9 competitors", "Shown to Marcus and the team"),
-            at(d(3), "100 meetings in 90 days", "Most came from phone calls", { from: { by: "agent", app: "Claude", call: { title: "Weekly sales sync", day: d(3) } } }),
-            at(d(5), "Two reps moved to the new team", "", { see: "you" }),
+            at(here(0), "Compared 9 competitors", "Shown to Marcus and the team"),
+            at(here(3), "100 meetings in 90 days", "Most came from phone calls", { from: { by: "agent", app: "Claude", call: { title: "Weekly sales sync", day: here(3) } } }),
+            at(here(5), "Two reps moved to the new team", "", { see: "you" }),
             at(`${yr - 1}-12-11`, "Reply rate went from 2% to 8%", "After the new first email"),
             at(`${yr - 1}-12-02`, "12 demos booked in one week"),
             at(`${yr - 1}-11-06`, "First sales playbook written", "Reviewed by Renee"),
