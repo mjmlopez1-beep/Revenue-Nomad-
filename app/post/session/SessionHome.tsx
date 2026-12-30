@@ -15,7 +15,7 @@ import { setCompanyIntent } from "../ui3/companyIntent";
 import { askLookSetup, setCrystalView } from "../ui3/crystalView";
 import { Example } from "../ui3/look2/HomeCard";
 import { useHomeNews } from "../ui3/look2/homeNew";
-import { Arrow, Logo, Split, coWords } from "./art";
+import { Arrow, Logo, Split, coWords, underName } from "./art";
 import { Later, askOf } from "./Asks";
 import { StopLine } from "./Line";
 import { openSession, useSessionView } from "./store";
@@ -51,7 +51,7 @@ function NoteAsk({ v, later }: { v: SessionView; later: () => void }) {
       c="sun"
       l={
         <>
-          <h2 className="gsn-h">Next, use your first note.</h2>
+          <h2 className="gsn-h">Next, send your first note.</h2>
           <p className="gsn-p">{l.head}</p>
           <button type="button" className="m-btn m-btn-primary gsn-b" onClick={() => (setCompanyIntent(l.id, "draft"), c.openCompany(l.id))}>
             Read my note
@@ -76,7 +76,6 @@ function NoteAsk({ v, later }: { v: SessionView; later: () => void }) {
 function Five({ v }: { v: SessionView }) {
   const c = useApp();
   if (!v.five.length) return null;
-  const line = (co: SessionView["five"][number]) => (co.name && co.head.startsWith(`${co.name} `) ? ((t) => t.charAt(0).toUpperCase() + t.slice(1))(co.head.slice(co.name.length + 1)) : co.head);
   return (
     <section aria-labelledby="gsn-five">
       <h2 className="gsn-h2" id="gsn-five">
@@ -88,7 +87,7 @@ function Five({ v }: { v: SessionView }) {
             <button type="button" style={{ background: TINT[i % TINT.length] }} onClick={() => c.openCompany(co.id)}>
               <Logo co={co} s={48} />
               <b>{coWords(co)}</b>
-              <small>{co.deal && v.lead?.id === co.id && v.lead.note ? "Your note is ready" : line(co)}</small>
+              <small>{co.deal && v.lead?.id === co.id && v.lead.note ? "Your note is ready" : underName(co)}</small>
             </button>
           </li>
         ))}
@@ -128,7 +127,7 @@ export function SessionHome({ fallback }: { fallback: ReactNode }) {
           c="mint"
           l={
             <>
-              <h2 className="gsn-h">See which companies look at your website.</h2>
+              <h2 className="gsn-h">See which companies visit your website.</h2>
               <button type="button" className="m-btn m-btn-primary gsn-b" onClick={() => (askLookSetup(), setCrystalView("looking"), c.openPage("radar"))} data-session-site>
                 Add my website
                 <Arrow />
@@ -140,7 +139,12 @@ export function SessionHome({ fallback }: { fallback: ReactNode }) {
               </div>
             </>
           }
-          r={<Example free={c.me.plan?.name === "free"} />}
+          r={
+            <>
+              <small className="gsn-eg">Example</small>
+              <Example free={c.me.plan?.name === "free"} />
+            </>
+          }
         />
       ) : (
         <NextAsk s={s} v={v} />

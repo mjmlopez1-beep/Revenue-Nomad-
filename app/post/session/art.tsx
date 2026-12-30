@@ -85,6 +85,13 @@ export function Logo({ co, s = 48 }: { co: Pick<SessionCo, "id" | "name">; s?: n
     </span>
   );
 }
+/** What a company did, under its own name: "Hiring a fractional CRO.", not the name once more. */
+export const underName = (co: Pick<SessionCo, "name"> & { head: string }): string => {
+  const it = co.name ?? "This company";
+  if (!co.head.startsWith(`${it} `)) return co.head;
+  const t = co.head.slice(it.length + 1).replace(/^is (?=\w+ing\b)/, "");
+  return t.charAt(0).toUpperCase() + t.slice(1);
+};
 export const coWords = (co: Pick<SessionCo, "name" | "kind">) => co.name ?? (co.kind ? `${co.kind} company` : "Locked company");
 export const Face = ({ name, s = 46 }: { name: string; s?: number }) => <Avatar className="m-av gsn-face" name={name} s={s} label="" />;
 export const MyFace = ({ me, s = 80 }: { me: Pick<Me, "name" | "id" | "picture">; s?: number }) => <Avatar className="m-av gsn-face" name={me.name || "You"} id={me.id} pic={me.picture} s={s} label="" />;

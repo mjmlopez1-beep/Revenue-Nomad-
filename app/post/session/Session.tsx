@@ -22,7 +22,7 @@ import { AlertsAsk, Both, FileButton, InviteAsk, LinkedInAsk, Oops, PeopleAsk, l
 import { StopLine } from "./Line";
 import { leaveSession, openSession, openStop, takeAnswer, usePeopleRead, useSessionView, writeTo } from "./store";
 
-const NEXT: Record<Stop | "all", string> = { company: "Go to Home", note: "Use your first note", people: "See who you know", alerts: "Get alerts next", invite: "Invite a fractional", all: "See what you have" };
+const NEXT: Record<Stop | "all", string> = { company: "Go to Home", note: "See your first note", people: "See who you know", alerts: "Get alerts next", invite: "Invite a fractional", all: "See what you've got" };
 const STOP_AT: Record<SessionScreen, Stop | null> = { note: null, people: "people", linkedin: "people", found: null, alerts: "alerts", posted: null, invite: "invite", sent: null, all: null };
 const first = (n: string) => n.trim().split(/\s+/)[0];
 /** Google was connected in this sitting, and who it found was not shown yet. */
@@ -189,14 +189,14 @@ export default function Session({ me, act, screen, onDrawn }: { me: Me; act: Act
     const ch = v.slack.channel;
     body = (
       <Win
-        h={told ? "Your first alert is in Slack." : alerts === "email" ? "Company alerts come to your email." : `Company alerts come to ${ch && !ch.startsWith("@") ? ch : "Slack"}.`}
+        h={told ? "Your first alert is in Slack." : alerts === "email" ? "You'll get company alerts by email." : `You'll get company alerts in ${ch && !ch.startsWith("@") ? ch : "Slack"}.`}
         tag="Done"
         foot={
           reading ? (
             <>
               <span className="gsn-pill" role="status">
                 <Spin />
-                Finding who you know
+                Finding people you know
               </span>
               {nextAfter(s, "alerts") === "invite" ? <Link t="Invite a fractional" go={() => openSession("invite")} /> : null}
             </>
@@ -210,11 +210,11 @@ export default function Session({ me, act, screen, onDrawn }: { me: Me; act: Act
         {alerts === "email" ? (
           <div className="gsn-letter">
             <small>From Merlin</small>
-            <b>{v.lead?.head ?? "A company may need you."}</b>
+            <b>{v.lead?.head ?? "A company might need you."}</b>
             <span>Open in Merlin</span>
           </div>
         ) : (
-          <SlackPost co={told ? v.lead : null} line={told ? leadLine(v) : "Merlin posts here when a company may need you."} when={null} />
+          <SlackPost co={told ? v.lead : null} line={told ? leadLine(v) : "Merlin will post here when a company might need you."} when={null} />
         )}
       </Win>
     );
@@ -222,7 +222,7 @@ export default function Session({ me, act, screen, onDrawn }: { me: Me; act: Act
   else if (at === "sent" && v.invited) {
     const n = v.invited.first;
     body = (
-      <Win h={v.invited.sent ? (n ? `${n}'s invite is on its way.` : "Your invite is on its way.") : "Your invite is copied."} p={v.invited.sent ? null : "Paste it in a message to them."} tag={v.invited.sent ? "Done" : null} foot={next("invite")}>
+      <Win h={v.invited.sent ? (n ? `${n}'s invite is on its way.` : "Your invite is on its way.") : "Your invite is copied."} p={v.invited.sent ? null : "Paste it into a message."} tag={v.invited.sent ? "Done" : null} foot={next("invite")}>
         <Both me={me} name={n} bonus={v.bonus} />
       </Win>
     );
@@ -255,7 +255,7 @@ function Looking({ v, me, foot }: { v: SessionView; me: Me; foot: ReactNode }) {
       l={
         <>
           <h1 className="gsn-h" tabIndex={-1}>
-            Merlin is finding who you know.
+            Merlin is looking for people you know.
           </h1>
           <ul className="gsn-steps look" role="status">
             {STAGES.map(([k, t], i) => (
@@ -265,7 +265,7 @@ function Looking({ v, me, foot }: { v: SessionView; me: Me; foot: ReactNode }) {
               </li>
             ))}
           </ul>
-          <p className="gsn-p">Google takes a minute or two.</p>
+          <p className="gsn-p">Google usually takes a minute or two.</p>
           {foot}
         </>
       }
@@ -277,8 +277,8 @@ function Looking({ v, me, foot }: { v: SessionView; me: Me; foot: ReactNode }) {
 /** Who worked at their companies: true with nothing connected, so this stop gives something at once. */
 const pastHead = (v: SessionView) => {
   const x = v.people.past!;
-  const who = `${x.n} ${x.n === 1 ? "fractional" : "fractionals"} worked at`;
-  return x.at === "five" ? `${who} your companies.` : `${who} your clients too.`;
+  const who = `${x.n} ${x.n === 1 ? "fractional has" : "fractionals have"} worked`;
+  return x.at === "five" ? `${who} at these companies.` : `${who} with your clients too.`;
 };
 const pastMap = (v: SessionView) => {
   const x = v.people.past!;
@@ -301,20 +301,20 @@ const PastRows = ({ v }: { v: SessionView }) => (
   </ul>
 );
 function Past({ v, me, said, won, next, later }: { v: SessionView; me: Me; said: string | null; won: () => Promise<void>; next: Stop | null; later: () => void }) {
-  const [err, setErr] = useState<string | null>(said === "blocked" ? "Google didn't let Merlin connect. Use LinkedIn today." : said && said !== "connected" ? "Google isn't connected yet." : null);
+  const [err, setErr] = useState<string | null>(said === "blocked" ? "Google didn't let Merlin connect. Try LinkedIn instead." : said && said !== "connected" ? "Google isn't connected yet." : null);
   const p = v.people;
   const wait = p.asked === "wait";
   const google = (p.google === "ask" || p.google === "again") && said !== "blocked";
   return (
     <Win
       h={pastHead(v)}
-      p={wait ? "LinkedIn emails you your file in about a day." : p.files ? "LinkedIn shows Merlin who you know." : null}
+      p={wait ? "LinkedIn will email your file in about a day." : p.files ? "LinkedIn can show you who you know there." : null}
       low
       party={false}
       map={<CoMap me={me} nodes={pastMap(v)} how="past" />}
       foot={
         <>
-          {wait ? <Go t={NEXT[next ?? "all"]} go={() => openStop(next)} /> : p.files ? <Go t="Ask LinkedIn" brand="linkedin" go={() => openSession("linkedin")} /> : google ? <Go t="Connect Google" brand="google" go={() => startGoogle({ from: "session" })} /> : <Go t={NEXT[next ?? "all"]} go={later} />}
+          {wait ? <Go t={NEXT[next ?? "all"]} go={() => openStop(next)} /> : p.files ? <Go t="Use LinkedIn" brand="linkedin" go={() => openSession("linkedin")} /> : google ? <Go t="Connect Google" brand="google" go={() => startGoogle({ from: "session" })} /> : <Go t={NEXT[next ?? "all"]} go={later} />}
           <div className="gsn-q">
             {p.files ? <FileButton won={won} onErr={setErr} /> : null}
             {google && p.files ? <Link t="Use Google instead" go={() => startGoogle({ from: "session" })} /> : null}
@@ -338,7 +338,7 @@ function Found({ v, me, foot }: { v: SessionView; me: Me; foot: ReactNode }) {
     return (
       <Win
         tag="Done"
-        h={k.five ? `You know someone at ${all ? (k.n === 1 ? "your first company" : `all ${k.n} companies`) : `${k.n} of your ${v.five.length}`}.` : `You know someone at ${k.n.toLocaleString("en-US")} ${k.n === 1 ? "company" : "companies"}.`}
+        h={k.five ? `You know ${k.n === 1 ? "someone" : "people"} at ${all ? (k.n === 1 ? "this company" : `all ${k.n} companies`) : `${k.n} of these ${v.five.length} companies`}.` : `You know someone at ${k.n.toLocaleString("en-US")} ${k.n === 1 ? "company" : "companies"}.`}
         low
         party={false}
         map={<CoMap me={me} nodes={k.five ? v.five.map((co) => ({ co, who: who.get(co.id) })) : k.rows.map((r) => ({ co: r.co, who: r.who }))} how="knows" />}
@@ -362,7 +362,7 @@ function Found({ v, me, foot }: { v: SessionView; me: Me; foot: ReactNode }) {
       </Win>
     );
   }
-  const none = `Nobody in your ${p.google === "on" ? (p.file ? "Google or LinkedIn" : "Google") : "LinkedIn"} works there yet.`;
+  const none = `Nobody in your ${p.google === "on" ? (p.file ? "Google or LinkedIn contacts" : "Google contacts") : "LinkedIn connections"} works there yet.`;
   const more = p.files && !p.file ? <Link t="Add LinkedIn too" go={() => openSession("linkedin")} /> : p.google === "ask" && p.googleFirst ? <Link t="Add Google too" go={() => startGoogle({ from: "session" })} /> : null;
   const feet = (
     <>
@@ -376,7 +376,7 @@ function Found({ v, me, foot }: { v: SessionView; me: Me; foot: ReactNode }) {
         <PastRows v={v} />
       </Win>
     );
-  return <Win h={none.replace("works there", "works at your companies")} low party={false} map={<CoMap me={me} nodes={v.five.map((co) => ({ co }))} how="past" />} foot={feet} />;
+  return <Win h={none.replace("works there", "works at these companies")} low party={false} map={<CoMap me={me} nodes={v.five.map((co) => ({ co }))} how="past" />} foot={feet} />;
 }
 
 /** The last page: what they have now. Only what is true, so a stop put off is not on it. */
@@ -398,7 +398,7 @@ function All({ v, me, s, alerts }: { v: SessionView; me: Me; s: SessionMe; alert
   );
   return (
     <Win
-      h={`Look what you have, ${first(me.name)}.`}
+      h={`Here's what you've got, ${first(me.name)}.`}
       tag={min ? `${min} ${min === 1 ? "minute" : "minutes"} in` : null}
       foot={
         to ? (
@@ -412,11 +412,11 @@ function All({ v, me, s, alerts }: { v: SessionView; me: Me; s: SessionMe; alert
       }
     >
       <ul className="gsn-tiles">
-        {n ? tile("a", <strong>{n}</strong>, n === 1 ? "company that fits you" : "companies that fit you", "Each with its reason") : null}
+        {n ? tile("a", <strong>{n}</strong>, n === 1 ? "company that fits you" : "companies that fit you", "With a reason for each") : null}
         {k.n
           ? tile("b", <strong>{k.n.toLocaleString("en-US")}</strong>, k.n === 1 ? "company where you know someone" : "companies where you know someone", k.n <= 3 ? list : null)
           : past
-            ? tile("b", <strong>{past.n}</strong>, `${past.n === 1 ? "fractional" : "fractionals"} worked at your ${past.at === "five" ? "companies" : "clients"}`)
+            ? tile("b", <strong>{past.n}</strong>, `${past.n === 1 ? "fractional has" : "fractionals have"} worked ${past.at === "five" ? "at these companies" : "with your clients"}`)
             : null}
         {to ? tile("c", <Logo co={to} s={60} />, "note ready to send", to.who ? `To ${first(to.who.name)} at ${to.name}` : `To ${to.name}`) : null}
         {alerts ? tile("d", alerts === "slack" ? <BrandLogo brand="slack" size={54} named /> : <span className="gsn-at" aria-hidden="true">@</span>, "alerts on", alerts === "slack" ? "In Slack" : "By email") : null}

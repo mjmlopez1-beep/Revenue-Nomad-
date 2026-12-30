@@ -12,7 +12,7 @@ import type { GrowNote } from "@/lib/grow";
 import { copyText } from "../hooks";
 import { loadGrowNote, sendInvite } from "../growStore";
 import { startGoogle } from "../network/googleStart";
-import { Arrow, Coin, CoMap, Face, MyFace, SlackPost, Spin, Split, coWords } from "./art";
+import { Arrow, Coin, CoMap, Face, MyFace, SlackPost, Spin, Split, coWords, underName } from "./art";
 import { openSession, sendConnections } from "./store";
 
 export interface AskProps {
@@ -58,7 +58,7 @@ export function FileButton({ won, label = "I have the file", main = false, onErr
         {busy ? (
           <>
             <Spin />
-            Finding who you know
+            Finding people you know
           </>
         ) : (
           label
@@ -70,18 +70,18 @@ export function FileButton({ won, label = "I have the file", main = false, onErr
 
 const GOOGLE_SAID: Record<string, string> = {
   denied: "Google isn't connected yet.",
-  blocked: "Google didn't let Merlin connect. Use LinkedIn today.",
-  scopes: "Google needs both boxes ticked. Try once more.",
-  failed: "Google didn't connect. Try once more.",
+  blocked: "Google didn't let Merlin connect. Try LinkedIn instead.",
+  scopes: "Check both boxes on Google's screen, then try again.",
+  failed: "Google didn't connect. Try again.",
 };
 export function PeopleAsk({ me, v, home, later, won, said }: AskProps) {
-  const [err, setErr] = useState<string | null>(said && said !== "connected" ? GOOGLE_SAID[said] ?? GOOGLE_SAID.failed : v.people.google === "again" ? "Google stopped answering. Connect it again." : null);
+  const [err, setErr] = useState<string | null>(said && said !== "connected" ? GOOGLE_SAID[said] ?? GOOGLE_SAID.failed : v.people.google === "again" ? "Google got disconnected. Connect it again." : null);
   const p = v.people;
   const google = p.google === "ask" || p.google === "again";
   // Google first once it has checked Merlin's app, and never straight after it turned them away.
   const lead = google && (p.googleFirst || !p.files) && said !== "blocked";
   const n = v.five.length;
-  const five = n === 1 ? "your first company" : `your ${n} companies`;
+  const five = n === 1 ? "this company" : `these ${n} companies`;
   const head = p.asked === "due" ? "Your LinkedIn file should be ready." : home ? `Next, see who you know at ${five}.` : `See who you know at ${five}.`;
   return (
     <Split
@@ -91,7 +91,7 @@ export function PeopleAsk({ me, v, home, later, won, said }: AskProps) {
           <H home={home}>{head}</H>
           <Oops t={err} />
           {p.asked === "due" ? (
-            <FileButton main label="Choose the file" won={won} onErr={setErr} />
+            <FileButton main label="Upload the file" won={won} onErr={setErr} />
           ) : lead ? (
             <button type="button" className="m-btn m-btn-primary gsn-b" onClick={() => startGoogle({ from: "session" })} data-session-google>
               <BrandLogo brand="google" size={26} named />
@@ -100,7 +100,7 @@ export function PeopleAsk({ me, v, home, later, won, said }: AskProps) {
           ) : p.files ? (
             <button type="button" className="m-btn m-btn-primary gsn-b" onClick={() => openSession("linkedin")}>
               <BrandLogo brand="linkedin" size={26} named />
-              Ask LinkedIn
+              Use LinkedIn
             </button>
           ) : null}
           <div className="gsn-q">
@@ -134,7 +134,7 @@ export function LinkedInAsk({ me, v, act, won, onAsked }: { me: Me; v: SessionVi
       c="teal"
       l={
         <>
-          <H>Ask LinkedIn for your connections.</H>
+          <H>Get your connections from LinkedIn.</H>
           <ol className="gsn-steps">
             {LINKEDIN.pressSteps.map((t, i) => (
               <li key={t}>
@@ -147,7 +147,7 @@ export function LinkedInAsk({ me, v, act, won, onAsked }: { me: Me; v: SessionVi
           {/* The lime is the next press: LinkedIn, then the word that it is done. */}
           {open ? (
             <button type="button" className="m-btn m-btn-primary gsn-b" onClick={() => void asked()} disabled={busy} aria-busy={busy} data-session-asked>
-              {busy ? <Spin /> : null}I asked for it
+              {busy ? <Spin /> : null}I requested it
             </button>
           ) : (
             <a className="m-btn m-btn-primary gsn-b" href={LINKEDIN.page} target="_blank" rel="noopener noreferrer" onClick={() => setOpen(true)} data-session-linkedin>
@@ -170,8 +170,8 @@ export function LinkedInAsk({ me, v, act, won, onAsked }: { me: Me; v: SessionVi
         <>
           <div className="gsn-mail">
             <small>In about a day</small>
-            <b>LinkedIn emails you the file</b>
-            <p>Merlin asks you for it then.</p>
+            <b>LinkedIn emails you a file</b>
+            <p>Upload it here when you get it.</p>
           </div>
           <CoMap me={me} nodes={v.five.map((co) => ({ co }))} how="ask" />
         </>
@@ -180,9 +180,9 @@ export function LinkedInAsk({ me, v, act, won, onAsked }: { me: Me; v: SessionVi
   );
 }
 
-const SLACK_SAID: Record<string, string> = { denied: "Slack isn't connected yet.", failed: "Slack didn't connect. Try once more, or use email." };
+const SLACK_SAID: Record<string, string> = { denied: "Slack isn't connected yet.", failed: "Slack didn't connect. Try again, or use email." };
 /** The first company's line, without its name in front. */
-export const leadLine = (v: SessionView): string => ((l) => (!l ? "" : l.name && l.head.startsWith(`${l.name} `) ? ((t) => t.charAt(0).toUpperCase() + t.slice(1))(l.head.slice(l.name.length + 1)) : l.head))(v.lead);
+export const leadLine = (v: SessionView): string => (v.lead ? underName(v.lead) : "");
 export function AlertsAsk({ v, act, home, later, won, said }: AskProps) {
   const [err, setErr] = useState<string | null>((said && SLACK_SAID[said]) || null);
   const [busy, setBusy] = useState<"slack" | "email" | null>(null);
@@ -210,7 +210,7 @@ export function AlertsAsk({ v, act, home, later, won, said }: AskProps) {
       l={
         <>
           <H home={home}>{confirm ? `Post your alerts in ${v.slack.channel ?? "that channel"}?` : home ? "Next, get your first company alert." : "Get your first company alert."}</H>
-          <p className="gsn-p">{confirm ? "Everyone in that channel sees them." : "Merlin tells you when a company may need you."}</p>
+          <p className="gsn-p">{confirm ? "Everyone in that channel will see them." : "Merlin will let you know when a company might need you."}</p>
           <Oops t={err} />
           {confirm ? (
             <button type="button" className="m-btn m-btn-primary gsn-b" onClick={() => void yes()} disabled={!!busy} aria-busy={busy === "slack"}>
@@ -259,7 +259,7 @@ export function InviteAsk({ me, v, home, later, won }: AskProps) {
     const r = await loadGrowNote(who);
     setBusy(false);
     if ("error" in r) return setErr(r.error);
-    if (r.member) return setErr(`${firstOf(r.member.name)} is on Merlin already. Invite someone else.`);
+    if (r.member) return setErr(`${firstOf(r.member.name)} is already on Merlin. Invite someone else.`);
     setNote(r);
   };
   const send = async (how: "send" | "copy") => {
@@ -267,7 +267,7 @@ export function InviteAsk({ me, v, home, later, won }: AskProps) {
     setErr(null);
     if (how === "copy" && !(await copyText(`${note!.note}\n\n${note!.link}`))) return setBusy(false), setErr("That didn't copy. Try again.");
     const r = await sendInvite({ ...who, how });
-    if (r.error || r.member) setErr(r.error ?? "They are on Merlin already. Invite someone else.");
+    if (r.error || r.member) setErr(r.error ?? "They're already on Merlin. Invite someone else.");
     else await won();
     setBusy(false);
   };
@@ -291,7 +291,7 @@ export function InviteAsk({ me, v, home, later, won }: AskProps) {
             </button>
           ) : (
             <button type="button" className="m-btn m-btn-primary gsn-b" onClick={() => void read()} disabled={busy || (typed && !ok)} aria-busy={busy}>
-              Read the invite
+              See the invite
               {busy ? <Spin /> : <Arrow />}
             </button>
           )}
@@ -338,7 +338,7 @@ export function Both({ me, name, bonus }: { me: Me; name: string | null; bonus: 
           </span>
         </div>
       </div>
-      <p className="gsn-cond">{bonus} credits each when {name ? firstOf(name) : "they"} {name ? "finishes" : "finish"} set-up.</p>
+      <p className="gsn-cond">You each get {bonus} credits when {name ? firstOf(name) : "they"} {name ? "finishes" : "finish"} setup.</p>
     </>
   );
 }

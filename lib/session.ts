@@ -19,11 +19,11 @@ export const sessionOn = (who: { owner: boolean; ownersTest: boolean }): boolean
 
 export const STOPS = ["company", "note", "people", "alerts", "invite"] as const;
 export type Stop = (typeof STOPS)[number];
-export const STOP_WORDS: Record<Stop, string> = { company: "Company", note: "Note", people: "People", alerts: "Alerts", invite: "Team up" };
+export const STOP_WORDS: Record<Stop, string> = { company: "Company", note: "Note", people: "People", alerts: "Alerts", invite: "Invite" };
 /** What each stop gets them, on the card that brings them back. */
 export const STOP_GETS: Record<Stop, string> = {
   company: "See your companies",
-  note: "Use your first note",
+  note: "See your first note",
   people: "See who you know",
   alerts: "Get your first alert",
   invite: "Invite a fractional",

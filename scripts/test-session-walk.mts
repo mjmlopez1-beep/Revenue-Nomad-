@@ -147,7 +147,7 @@ for (const w of WIDTHS) {
       await page.locator("[data-session-next]").click();
       await at(page, "people");
       check("the address names the stop", /[?&]session=people/.test(page.url()));
-      check("the way in beside the ask", /See who you know at your 5 companies\./.test(await h(page)));
+      check("the way in beside the ask", /See who you know at these 5 companies\./.test(await h(page)));
       await shot(page, "03-people-google");
       await page.reload({ waitUntil: "domcontentloaded" });
       await at(page, "people");
@@ -185,17 +185,20 @@ for (const w of WIDTHS) {
       await page.locator("[data-session-next]").click();
       await at(page, "found");
       const rows = await page.locator(".gsn-rows li").allInnerTexts();
-      check("who they know, a row each with a way to write", /You know someone at 3 of your 5\./.test(await h(page)) && rows.length === 3 && /Dana Whitfield/.test(rows.join()), { h: await h(page), rows });
+      check("who they know, a row each with a way to write", /You know people at 3 of these 5 companies\./.test(await h(page)) && rows.length === 3 && /Dana Whitfield/.test(rows.join()), { h: await h(page), rows });
       await shot(page, "08-found");
       await page.locator(".gsn-write").first().click();
       await page.waitForURL(/[?&]c=/);
       await page.waitForTimeout(2500);
       check("Write opens the note at that company", (await page.locator("textarea").count()) > 0, page.url());
       await shot(page, "09-write", false);
+      // Back closes the note, as everywhere in Merlin, then leaves the company.
+      await page.goBack();
+      await page.locator("textarea").first().waitFor({ state: "detached" });
       await page.goBack();
       const back = page.locator("[data-session=found]");
       await back.waitFor({ timeout: 6000 }).catch(() => {});
-      check("one Back from the note: the people again", await back.isVisible(), page.url());
+      check("Back closes the note, and Back again: the people", await back.isVisible(), page.url());
 
       await at(page, "found");
       await page.locator("[data-session-next]").click();
@@ -203,7 +206,7 @@ for (const w of WIDTHS) {
       await shot(page, "10-invite");
       if ((await page.locator(".gsn-in").count()) === 0) await btn(page, "Pick someone else").click();
       await page.locator(".gsn-in").fill("pat@pinecrestlabs.com");
-      await btn(page, "Read the invite").click();
+      await btn(page, "See the invite").click();
       await page.locator("[data-session-send]").waitFor();
       check("nothing is sent before they read it", fk.mails.length === 0);
       await shot(page, "11-invite-read");
@@ -215,7 +218,7 @@ for (const w of WIDTHS) {
       await at(page, "all");
       await page.waitForTimeout(800);
       const t = await page.locator("[data-session=all]").innerText();
-      check("what they have, all of it true", /Look what you have, Vera\./.test(t) && /companies that fit you/.test(t) && /companies where you know someone/.test(t) && /alerts on/.test(t) && !/minutes in/.test(t), t);
+      check("what they have, all of it true", /Here's what you've got, Vera\./.test(t) && /companies that fit you/.test(t) && /companies where you know someone/.test(t) && /alerts on/.test(t) && !/minutes in/.test(t), t);
       check("every stop ticked", (await line(page)).split(",").every((x) => x === "did"), await line(page));
       await shot(page, "13-all");
       check("done is kept", !!(await api("NEW")).me.session.done);
@@ -249,10 +252,10 @@ for (const w of WIDTHS) {
       await page.locator("[data-session-next]").click();
       await at(page, "people");
       const t = await page.locator("main").innerText();
-      check("something at once, with nothing connected", /1 fractional worked at your companies\./.test(t) && /Ask LinkedIn/.test(t) && /I have the file/.test(t), t);
+      check("something at once, with nothing connected", /1 fractional has worked at these companies\./.test(t) && /Use LinkedIn/.test(t) && /I have the file/.test(t), t);
       check("no locked name on the page", !hidden.some((n) => t.includes(n)), t);
       await shot(page, "20-free-past");
-      await btn(page, "Ask LinkedIn").click();
+      await btn(page, "Use LinkedIn").click();
       await at(page, "linkedin");
       await shot(page, "21-linkedin");
       const [tab] = await Promise.all([ctx.waitForEvent("page"), page.locator("[data-session-linkedin]").click()]);
@@ -263,7 +266,7 @@ for (const w of WIDTHS) {
       await page.goto(`${base}/?p=pipeline`, { waitUntil: "domcontentloaded" });
       await page.locator("[data-session-trail]").waitFor();
       await shot(page, "22-way-back", false);
-      await btn(page, "Carry on").click();
+      await btn(page, "Keep going").click();
       await at(page, "alerts");
       await page.goto(base, { waitUntil: "domcontentloaded" });
       await page.locator("[data-session-ask=alerts]").waitFor();
@@ -272,7 +275,7 @@ for (const w of WIDTHS) {
       await shot(page, "23-home-next");
       await btn(page, "Use email instead").click();
       await at(page, "posted");
-      check("email: said as email", /Company alerts come to your email\./.test(await h(page)));
+      check("email: said as email", /You'll get company alerts by email\./.test(await h(page)));
       await shot(page, "24-email");
       await page.goto(`${base}/?session=people`, { waitUntil: "domcontentloaded" });
       await at(page, "people");

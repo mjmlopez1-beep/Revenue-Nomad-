@@ -72,7 +72,7 @@ export async function sessionLead(token: string | null): Promise<WelcomePick | n
   const l = (await firstdayHome(token))?.lead;
   if (!l) return null;
   // The name stands above the line, so the line goes on without it.
-  const why = l.name && l.head.startsWith(`${l.name} `) ? l.head.slice(l.name.length + 1) : l.head;
+  const why = l.name && l.head.startsWith(`${l.name} `) ? l.head.slice(l.name.length + 1).replace(/^is (?=\w+ing\b)/, "") : l.head;
   return { id: l.id, name: l.name, hidden: !l.name, facts: l.facts, signal: null, why };
 }
 

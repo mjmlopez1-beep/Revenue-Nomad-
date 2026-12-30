@@ -33,7 +33,7 @@ export function TrailCard({ me }: { me: SessionMe }) {
       <div>
         <b>{STOP_GETS[me.next]}</b>
         <button type="button" className="m-btn m-btn-primary" onClick={() => openStop(me.next)}>
-          Carry on
+          Keep going
         </button>
       </div>
     </section>
@@ -51,7 +51,7 @@ export function TrailBar({ me }: { me: SessionMe }) {
       </span>
       <b>{STOP_GETS[me.next]}</b>
       <button type="button" className="m-btn m-btn-primary" onClick={() => openStop(me.next)}>
-        Carry on
+        Keep going
       </button>
     </section>
   );
