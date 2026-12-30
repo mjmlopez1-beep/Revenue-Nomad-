@@ -665,6 +665,26 @@ export function graphCeiling(g: GraphVersion, p: StepPrices, plan?: PlanGates): 
   return Math.min(WF_CAP_MAX, best);
 }
 
+/** What this step adds to a run at most: nothing when a step before it already opened the same company or person. With no graph, the step alone. */
+export function stepCredits(n: Pick<GNode, "id" | "type" | "settings">, g: Pick<GraphVersion, "nodes" | "edges"> | null, p: StepPrices, scope: WfScope | null = null): number {
+  if (!info(n.type).paid || clayEmail(n)) return 0;
+  if (!g) return pathCredits(new Set([n.type]), scope, p);
+  const byId = new Map(g.nodes.map((x) => [x.id, x]));
+  let best = 0;
+  let walked = 0;
+  // Up from the step, one path at a time: the dearest is the one told.
+  const up = (id: string, seen: Set<string>, had: Set<NodeType>) => {
+    const before = g.edges.filter((e) => e.to === id && byId.has(e.from) && !seen.has(e.from));
+    if (!before.length || ++walked > 500) return void (best = Math.max(best, pathCredits(new Set([...had, n.type]), scope, p) - pathCredits(had, scope, p)));
+    for (const e of before) {
+      const x = byId.get(e.from)!;
+      up(x.id, new Set([...seen, x.id]), x.on && info(x.type).paid && !clayEmail(x) ? new Set([...had, x.type]) : had);
+    }
+  };
+  up(n.id, new Set([n.id]), new Set());
+  return best;
+}
+
 /** The checks a save passes. `ok` false: the problems say what to fix, in plain words. */
 export function checkGraph(g: GraphVersion, plan: PlanGates, prices: StepPrices, on: SwitchesOn, lists: string[] = []): GraphCheck {
   const problems: string[] = [];

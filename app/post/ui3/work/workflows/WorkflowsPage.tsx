@@ -1053,7 +1053,7 @@ function Editor({ id, list, item, reload, onGone }: { id: string; list: ListView
           </aside>
         </div>
       ) : ver ? (
-        <Canvas ver={ver} catalog={list.catalog} holds={check?.holds ?? {}} busy={busy} save={(v) => void saveGraph(v)} phone={c.phone} side={<>{spending}{checks}</>} onScreen={setScreen} />
+        <Canvas ver={ver} catalog={list.catalog} prices={list.prices} holds={check?.holds ?? {}} busy={busy} save={(v) => void saveGraph(v)} phone={c.phone} side={<>{spending}{checks}</>} onScreen={setScreen} />
       ) : (
         <p className="w-help">This workflow has no steps yet.</p>
       )}
