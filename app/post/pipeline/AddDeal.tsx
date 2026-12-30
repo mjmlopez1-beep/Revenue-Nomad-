@@ -14,7 +14,7 @@
  *                    first, asked and priced before anything is spent (ui.unlock).
  */
 import { useMemo, useRef, useState, type ReactNode } from "react";
-import { LINE, STAGE_WORDS, pitchesFor, type MoveStage } from "@/lib/pipeline";
+import { LINE, STAGE_WORDS, pitchesFor, type MoveStage, type PipelineRec } from "@/lib/pipeline";
 import type { Benchmarks, CompanyRec } from "@/lib/tableTypes";
 import { COMPANY_PRICE } from "@/lib/tableFields";
 import { CompanyLogo, IconX, LockedName, useToast } from "../../ui/shared";
@@ -25,7 +25,8 @@ import { hostOf } from "@/lib/companyDirectory";
 import { useUi } from "../ui";
 import { icpEmpty, icpMatch, shown, type CoInfo } from "../model";
 import { useApp } from "../shell/pages";
-import { pipelineAct } from "../pipelineStore";
+import { pipelineAct, pipelineNow } from "../pipelineStore";
+import { AddTerms, noTerms, termsOf, type TermsDraft } from "../ui3/work/pipeline/new/AddTerms";
 import { ADD_DEAL_SAY, VALUE_SHAPE, dealCompany, dealValue, money } from "./model";
 
 /**
@@ -55,7 +56,7 @@ const STARTS: MoveStage[] = [...LINE] as MoveStage[];
 
 /* ---------- Add a deal ---------- */
 
-export function AddDeal({ top, onClose, onAdded, stageAt, start = "reach" }: { /** The stage it opens on: Proposal from Money. */ start?: MoveStage; /** The new Pipeline: the other way to add one, over the form. */ top?: ReactNode; onClose: () => void; onAdded: (companyId: string) => void; stageAt: Map<string, string> }) {
+export function AddDeal({ top, onClose, onAdded, stageAt, start = "reach", today, said }: { /** The new Pipeline: a deal at Proposal says what was proposed, from this day on. */ today?: string; /** The page says what came of it itself. */ said?: (message: string, name: string, deal: PipelineRec | undefined) => void; /** The stage it opens on: Proposal from Money. */ start?: MoveStage; /** The new Pipeline: the other way to add one, over the form. */ top?: ReactNode; onClose: () => void; onAdded: (companyId: string) => void; stageAt: Map<string, string> }) {
   const c = useApp();
   const ui = useUi();
   const toast = useToast();
@@ -71,6 +72,9 @@ export function AddDeal({ top, onClose, onAdded, stageAt, start = "reach" }: { /
   const [other, setOther] = useState("");
   const [val, setVal] = useState("");
   const [stage, setStage] = useState<MoveStage>(start);
+  const [terms, setTerms] = useState<TermsDraft>(noTerms);
+  /** Asked with the rest: in the pipeline already, it has its own. */
+  const proposed = !!today && stage === "proposal" && !(co && picked && "id" in picked && stageAt.has(picked.id));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   /** The value box's own error, said under it (the server's answer about the value lands here too). */
@@ -118,7 +122,9 @@ export function AddDeal({ top, onClose, onAdded, stageAt, start = "reach" }: { /
     if (looking) return setErr("Merlin is looking that company up.");
     if (lockedRec) return setErr(ADD_DEAL_SAY.locked);
     if (!picked) return setErr(ADD_DEAL_SAY.none);
-    const v = dealValue(val);
+    const sent = proposed ? termsOf(terms, today!) : null;
+    if (sent && "say" in sent) return setErr(sent.say);
+    const v = proposed ? null : dealValue(val);
     if (v === false) return (setValErr(VALUE_SHAPE), setErr(ADD_DEAL_SAY.value));
     setBusy(true);
     setErr(null);
@@ -131,12 +137,27 @@ export function AddDeal({ top, onClose, onAdded, stageAt, start = "reach" }: { /
       if (!id) return (setBusy(false), setErr(a.ok ? "Merlin couldn't add that company. Check its name, then try again." : a.message));
       setPicked({ id, name: picked.name });
     }
-    const r = await pipelineAct({ type: "pipeline.deal", companyId: id!, stage, value: v, pitch: pitchNow || null } as never);
+    const r = await pipelineAct({ type: "pipeline.deal", companyId: id!, stage, value: v, pitch: pitchNow || null, ...(sent && "terms" in sent ? { terms: sent.terms } : {}) } as never);
     setBusy(false);
     if (!r.ok) return /value|worth|number|month/i.test(r.message) ? (setValErr(r.message), setErr(ADD_DEAL_SAY.value)) : setErr(r.message);
-    toast(r.message);
+    if (said) said(r.message, picked.name, pipelineNow()?.entries.find((e) => e.company === id && e.stage !== "lost"));
+    else toast(r.message);
     onAdded(id!);
   };
+  const where = (
+    <>
+      <span className="pl2-lab" id="pl2-stage-l">
+        Start it in
+      </span>
+      <div className="pl2-radios" role="radiogroup" aria-labelledby="pl2-stage-l">
+        {STARTS.map((s) => (
+          <button key={s} type="button" role="radio" aria-checked={stage === s} className={stage === s ? "on" : ""} onClick={() => setStage(s)}>
+            {STAGE_WORDS[s]}
+          </button>
+        ))}
+      </div>
+    </>
+  );
   return (
     <aside className="pl2-drawer" aria-label="Add a deal">
       <div className="pl2-dr-head">
@@ -177,6 +198,9 @@ export function AddDeal({ top, onClose, onAdded, stageAt, start = "reach" }: { /
           </span>
         )}
         {!co && <span className="pl2-small">A name or a website, in any form. A company Merlin doesn&apos;t have yet is added with the deal.</span>}
+        {/* The stage says what to ask next: the price and the dates of a proposal, or what it may be worth. */}
+        {today && where}
+        {proposed && <AddTerms v={terms} put={(p) => (setTerms((d) => ({ ...d, ...p })), setErr(null))} today={today!} />}
         <span className="pl2-lab" id="pl2-seat-l">
           Seat you are pitching
         </span>
@@ -188,51 +212,46 @@ export function AddDeal({ top, onClose, onAdded, stageAt, start = "reach" }: { /
           ))}
         </div>
         {pitch === "other" && <input className="pl2-in" aria-label="The seat you are pitching" maxLength={60} value={other} placeholder="Fractional VP Sales" onChange={(e) => setOther(e.target.value)} />}
-        <label className="pl2-lab" htmlFor="pl2-aval">
-          Value a month, in dollars
-        </label>
-        <span className="pl2-money">
-          <span aria-hidden>$</span>
-          <input
-            id="pl2-aval"
-            className="pl2-in"
-            type="text"
-            inputMode="numeric"
-            pattern="[0-9,]*"
-            autoComplete="off"
-            value={val}
-            placeholder="9,000"
-            maxLength={9}
-            aria-invalid={!!valErr}
-            aria-describedby={valErr ? "pl2-aval-err" : undefined}
-            onChange={(e) => {
-              setVal(e.target.value);
-              setValErr(null);
-            }}
-            onBlur={() => setValErr(dealValue(val) === false ? VALUE_SHAPE : null)}
-          />
-        </span>
-        {valErr && (
-          <span className="pl2-err" role="alert" id="pl2-aval-err">
-            {valErr}
-          </span>
+        {!proposed && (
+          <>
+            <label className="pl2-lab" htmlFor="pl2-aval">
+              Value a month, in dollars
+            </label>
+            <span className="pl2-money">
+              <span aria-hidden>$</span>
+              <input
+                id="pl2-aval"
+                className="pl2-in"
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9,]*"
+                autoComplete="off"
+                value={val}
+                placeholder="9,000"
+                maxLength={9}
+                aria-invalid={!!valErr}
+                aria-describedby={valErr ? "pl2-aval-err" : undefined}
+                onChange={(e) => {
+                  setVal(e.target.value);
+                  setValErr(null);
+                }}
+                onBlur={() => setValErr(dealValue(val) === false ? VALUE_SHAPE : null)}
+              />
+            </span>
+            {valErr && (
+              <span className="pl2-err" role="alert" id="pl2-aval-err">
+                {valErr}
+              </span>
+            )}
+            <span className="pl2-small">
+              {hint ?? "What you expect it to be worth a month. You can skip this."}{" "}
+              <button type="button" className="mv-link" onClick={() => c.openPage("rates")}>
+                Rate benchmarks
+              </button>
+            </span>
+          </>
         )}
-        <span className="pl2-small">
-          {hint ?? "What you expect it to be worth a month. You can skip this."}{" "}
-          <button type="button" className="mv-link" onClick={() => c.openPage("rates")}>
-            Rate benchmarks
-          </button>
-        </span>
-        <span className="pl2-lab" id="pl2-stage-l">
-          Start it in
-        </span>
-        <div className="pl2-radios" role="radiogroup" aria-labelledby="pl2-stage-l">
-          {STARTS.map((s) => (
-            <button key={s} type="button" role="radio" aria-checked={stage === s} className={stage === s ? "on" : ""} onClick={() => setStage(s)}>
-              {STAGE_WORDS[s]}
-            </button>
-          ))}
-        </div>
+        {!today && where}
         {err && (
           <span className="pl2-err" role="alert" id="pl2-aco-err">
             {err}

@@ -10,13 +10,40 @@ import { useEffect, useState, type ReactNode } from "react";
 import { plusDays, plusMonths, sameDay } from "@/lib/money";
 import { monthsIn } from "@/lib/moneyTyped";
 import { paysThen, renewalOf } from "@/lib/moneyLook";
-import type { ClientView, MoneyOp, MoneyPage } from "@/lib/moneyTypes";
+import type { ClientView, Face, MoneyOp, MoneyPage } from "@/lib/moneyTypes";
 import { ASK, BUTTON, CLIENT, PICK, dayLong, own as whose, said } from "@/lib/moneyWords";
+import { CHANGE_COMPANY, ChangeCompany, type NewCompany } from "../../../../ui/ChangeCompany";
+import { useAppMaybe } from "../../../shell/pages";
 import { usd } from "./chart";
 import { ONCE, Strip, beside } from "./Months";
 import { useMo } from "./nav";
 import { B, Back, Card, Choices, DayRow, DayChoice, Dollars, Instead, Lab, Logo, Low, MonthBox, MonthCell, Num, Pair, dayShort, dollars, monthWords, nextMonths, useThere } from "./parts";
 import { refusal, saying, whatIf } from "./store";
+
+/** "Change company": the client goes to the right one, with their pay, dates and history. */
+export function ChangeSheet({ x, onClose }: { x: Pick<ClientView, "id" | "face">; onClose: () => void }) {
+  const { page, act, go } = useMo();
+  const app = useAppMaybe();
+  const same = (f: Face, to: NewCompany) => (!!to.company && f.company === to.company) || f.name.toLowerCase() === to.name.toLowerCase();
+  return (
+    <Low title={CHANGE_COMPANY} onClose={onClose}>
+      <ChangeCompany
+        was={x.face.name}
+        known={app?.infos.filter((i) => !i.c.hidden && i.c.name).map((i) => ({ name: i.c.name, domain: i.domain }))}
+        save={async (to) => {
+          const a = await act({ op: "rename", client: x.id, ...to }, { own: true });
+          if (!a.ok) return a.say;
+          onClose();
+          return null;
+        }}
+        twin={(to) => {
+          const c = [...page.clients, ...page.past].find((v) => v.id !== x.id && same(v.face, to));
+          return c ? () => (onClose(), go({ k: "client", id: c.id })) : null;
+        }}
+      />
+    </Low>
+  );
+}
 
 /** The logo, the name and one line, over a client's own screens. */
 export const Who = ({ x }: { x: Pick<ClientView, "face" | "sub"> }) => (

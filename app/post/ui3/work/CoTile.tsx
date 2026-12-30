@@ -34,8 +34,8 @@ export function tileColor(name: string, s = 42): string {
 
 const letterSize = (s: number) => (s < 28 ? 12 : s < 36 ? 14 : s < 42 ? 16 : s < 56 ? 18 : 20);
 
-/** `i`: the company on Merlin. Without one, its `name`, with its `site` (or its `id`) for the logo. */
-export function CoTile({ i, id, name, site, s = 42 }: { i?: CoInfo | null; id?: string | null; name?: string | null; site?: string | null; s?: number }) {
+/** `i`: the company on Merlin. Without one, its `name`, with its `site` (or its `id`) for the logo. `bySite`: the member named it themselves. */
+export function CoTile({ i, id, name, site, s = 42, bySite }: { bySite?: boolean; i?: CoInfo | null; id?: string | null; name?: string | null; site?: string | null; s?: number }) {
   const locked = !!i?.c.hidden && !i.c.shownName;
   const who = locked ? "Locked company" : ((i?.c.hidden ? i.c.shownName : i?.c.name) ?? name)?.trim() || "?";
   const tint = { background: tileColor(who, s), color: "#fff" };
@@ -52,7 +52,7 @@ export function CoTile({ i, id, name, site, s = 42 }: { i?: CoInfo | null; id?: 
           ?
         </span>
       ) : (
-        <CompanyLogo name={who} domain={i ? i.domain : (site ?? null)} hidden={locked} seed={i?.c.id ?? id ?? who} letters={1} tint={tint} />
+        <CompanyLogo name={who} domain={i ? i.domain : (site ?? null)} hidden={locked} seed={i?.c.id ?? id ?? who} letters={1} tint={tint} bySite={bySite} />
       )}
     </span>
   );

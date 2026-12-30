@@ -543,6 +543,7 @@ export function Pipe2({ view }: { view: PipelineView }) {
               <AddDeal
                 top={ways}
                 start={toPropose ? "proposal" : undefined}
+                today={host.x.today}
                 stageAt={withClosed(deals)}
                 onClose={() => setSide(null)}
                 onAdded={(company) => {
@@ -550,6 +551,15 @@ export function Pipe2({ view }: { view: PipelineView }) {
                   if (!toPropose) fresh.current = company;
                   setSide(null);
                 }}
+                said={
+                  toPropose
+                    ? (message, name, r) => {
+                        // Money counts a deal from Proposal on: one that is anywhere else says where, with the way to it.
+                        const there = r && !(r.stage === "proposal" && message.startsWith("Added"));
+                        toast(there ? `The deal with ${name} is at ${STAGE_WORDS[r.stage]}.` : message, false, there ? { ms: 9000, action: { label: "Open the deal", onClick: () => host.go({ k: "deal", id: r.id }) } } : undefined);
+                      }
+                    : undefined
+                }
               />
             ) : (
               <AddFromList first={none} title={listTitle} top={!none && ways} inPipeline={new Set(withClosed(deals).keys())} onClose={() => setSide(null)} onAdded={() => {}} />

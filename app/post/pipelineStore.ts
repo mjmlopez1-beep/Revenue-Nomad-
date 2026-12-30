@@ -57,6 +57,8 @@ export function loadPipeline(force = false): Promise<void> {
 }
 
 const snap = () => view;
+/** The pipeline as it is this moment, right after a tap was saved. */
+export const pipelineNow = snap;
 const failSnap = () => failed;
 const sub = (f: () => void) => {
   subs.add(f);

@@ -10,6 +10,8 @@ import { boardLine, dealCard, didWords, dollars, oldTargets, signedWords, toStar
 import { monthLong } from "@/lib/dealNext";
 import { OPEN_STAGES, PIPELINE_LIMITS, STAGE_WORDS, cleanValue, isOpen, noteKey, pitchesFor, startNow, typedPrice, type PipelineRec, type Stage } from "@/lib/pipeline";
 import { useToast } from "../../../../../ui/shared";
+import { CHANGE_COMPANY, ChangeCompany } from "../../../../../ui/ChangeCompany";
+import { tapDeal } from "../../../../pipelineStore";
 import { benchHint } from "../../../../pipeline/AddDeal";
 import { paperSoon, proposalsSoon } from "../../../../pipeline/model";
 import { openWay } from "../../../../network/useWays";
@@ -80,6 +82,8 @@ function sheetOf(s: Sh, h: Host): Shown | null {
       return { lab: "They said yes", title: `Did ${at} sign?`, body: <Yes r={r} /> };
     case "more":
       return { title: `What do you want to do with ${at}?`, body: <MoreBody r={r} /> };
+    case "company":
+      return { title: CHANGE_COMPANY, body: <Company r={r} /> };
     case "remove":
       return { title: `Remove the deal with ${at}?`, body: <Remove r={r} /> };
   }
@@ -395,6 +399,7 @@ function MoreBody({ r }: { r: PipelineRec }) {
     r.stage === "sent" && !there.has("replied") && ["They replied", go(() => h.tap("replied", r))],
     did && [did.t, go(() => h.did(did.go, r))],
     live && !there.has("signed") && ["They signed", () => h.sheet({ k: "signed", id: r.id })],
+    !!r.name && [CHANGE_COMPANY, () => h.sheet({ k: "company", id: r.id })],
     r.stage !== "won" && r.stage !== "lost" && !there.has("lose") && ["Deal is lost", go(() => h.go({ k: "lose", id: r.id }))],
     live && ["Put on hold", go(() => h.go({ k: "hold", id: r.id }))],
     live && !there.has("meet") && [r.meet ? "Change the call" : "Set a call", go(() => h.go({ k: "meet", id: r.id }))],
@@ -424,6 +429,30 @@ function MoreBody({ r }: { r: PipelineRec }) {
 }
 /** What Merlin saw and got wrong, taken back in one tap. */
 const FIXES = { notReply: "They didn't reply", notMeeting: "That meeting isn't theirs", notWon: "Not won yet" } as const;
+
+/** "Change company": the deal goes to the right one, with its price, dates, notes and people. */
+function Company({ r }: { r: PipelineRec }) {
+  const h = useHost();
+  const toast = useToast();
+  return (
+    <ChangeCompany
+      was={nameOf(r)}
+      known={h.c.infos.filter((i) => !i.c.hidden && i.c.name).map((i) => ({ name: i.c.name, domain: i.domain }))}
+      save={async ({ name, site, company }) => {
+        const a = await tapDeal(toast, { type: "pipeline.company", id: r.id, name, ...(site ? { site } : {}), ...(company ? { company } : {}) }, true, () => void h.c.refresh());
+        if (!a.ok) return a.message;
+        h.sheet(null);
+        // A company named a moment ago is in the member's list from now on.
+        void h.c.refresh();
+        return null;
+      }}
+      twin={(to) => {
+        const d = h.deals.find((x) => x.id !== r.id && ((!!to.company && x.company === to.company) || x.name?.toLowerCase() === to.name.toLowerCase()));
+        return d ? () => (h.sheet(null), h.go({ k: "deal", id: d.id })) : null;
+      }}
+    />
+  );
+}
 
 function Remove({ r }: { r: PipelineRec }) {
   const { h, err, busy, run } = useForm(`${r.id}:remove`, {});

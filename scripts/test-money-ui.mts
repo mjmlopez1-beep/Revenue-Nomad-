@@ -1288,7 +1288,7 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.open();
         await t.client("Coppervale Health");
         await t.changed("Coppervale Health", "Fix a detail");
-        await t.tap("Change the company");
+        await t.tap("Change company");
         await t.p.locator(".mo .cf-change:visible").click();
         await t.p.locator(".mo [role=combobox]:visible").first().fill("Dunmere Freight");
         await t.tap("Save changes");

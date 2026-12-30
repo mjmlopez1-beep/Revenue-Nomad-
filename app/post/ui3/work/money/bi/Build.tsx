@@ -14,11 +14,11 @@ import { openSettings } from "../../../../settings/at";
 import { useAppMaybe } from "../../../../shell/pages";
 import { useToast } from "../../../../../ui/shared";
 import { useMo } from "../nav";
-import { Back, Logo, asDollars } from "../parts";
+import { Back, Logo, asDollars, fresh } from "../parts";
 import { loadMoney, money } from "../store";
 import { redrawn } from "./edits";
 import { Btn } from "./Home";
-import { MONTHLY, NOTICE, Pick, Price, fresh, keyOf, sinces, typed, untils, type Typed } from "./Setup";
+import { MONTHLY, NOTICE, Pick, Price, keyOf, sinces, typed, untils, type Typed } from "./Setup";
 
 const Marks = () => (
   <span className="bi-marks" aria-hidden="true">

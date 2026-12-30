@@ -8,17 +8,20 @@
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { WIN_CHOICES, aimHead, aimNumbers, changesOf, changesTitle, clientHead, dayFull, examplePage, sharesOf, shortOf, sinceOf, standOf, startBy, toAdd, winTime, type Aim, type StartBy, type WinMonths } from "@/lib/moneyAim";
-import type { ClientView, DealView, Face, MoneyPage } from "@/lib/moneyTypes";
+import type { ClientView, DealView, Face, MoneyPage, RowView } from "@/lib/moneyTypes";
 import { SiteAsk } from "../../../../../ui/SiteAsk";
+import { useUi } from "../../../../ui";
 import { useToast } from "../../../../../ui/shared";
 import { usePipeline } from "../../../../pipelineStore";
 import { PayCell } from "../../pipeline/bi/PayCell";
-import { Changed } from "../Client";
+import { CHANGE_COMPANY } from "../../../../../ui/ChangeCompany";
+import { ChangeSheet, Changed } from "../Client";
 import { usd } from "../chart";
 import { useMo } from "../nav";
-import { ADD_PRICE, ADD_START, ROW } from "@/lib/moneyWords";
+import { ADD_PRICE, ADD_START, LOCKED, ROW } from "@/lib/moneyWords";
+import { loadMoney } from "../store";
 import { useAppMaybe } from "../../../../shell/pages";
-import { Back, Dollars, Logo, LogoGo, asDollars } from "../parts";
+import { Back, CoName, Dollars, Logo, LogoGo, asDollars, useCo } from "../parts";
 import { BiChart, Legend } from "./Chart";
 import { saveAim, useAim } from "./aimStore";
 
@@ -57,7 +60,8 @@ export function BiOne({ side }: { side: NonNullable<Side> }) {
 }
 
 export function BiHome({ at }: { at?: Side }) {
-  const { page, wide, tabs, go, home, findClient, openDeal } = useMo();
+  const { page, wide, tabs, go, home, findClient, openDeal, addDeal } = useMo();
+  const co = useCo();
   const { aim, start, add } = useStart();
   const [side, setSide] = useState<Side>(at ?? (wide ? kept : null));
   const panel = useRef<HTMLElement>(null);
@@ -94,6 +98,7 @@ export function BiHome({ at }: { at?: Side }) {
           <Btn lime={none} onClick={() => go({ k: "start" })}>
             + Add a client
           </Btn>
+          <Btn onClick={addDeal}>+ Add a deal</Btn>
           {!none && (
             <Btn lime onClick={findClient}>
               Find a client
@@ -127,7 +132,7 @@ export function BiHome({ at }: { at?: Side }) {
           {money && (
             <section className="bi-card bi-pd" aria-label="The next 12 months">
               <Legend page={page} />
-              <BiChart page={page} add={add} onAdd={findClient} onRow={(r) => (r.kind === "client" ? open({ k: "client", id: r.id }) : openDeal(r.id))} sel={side?.k === "month" ? side.month : null} onMonth={(month) => open(side?.k === "month" && side.month === month ? null : { k: "month", month })} />
+              <BiChart page={page} add={add} onAdd={findClient} nameGo={(r) => co(r.face)} sel={side?.k === "month" ? side.month : null} onMonth={(month) => open(side?.k === "month" && side.month === month ? null : { k: "month", month })} />
             </section>
           )}
           {none ? !(money || page.earned.cents > 0) && <Nobody /> : <Clients sel={client?.id} open={(id) => open({ k: "client", id })} />}
@@ -300,6 +305,34 @@ interface Line {
   next: { label: string; go: () => void } | null;
   open: () => void;
   client?: string;
+  deal?: true;
+  /** The client its website is saved on: one on the list, with pay or not yet. */
+  named?: string;
+}
+/** "Add website", for a client or a deal with none: one tap, with the companies it may be. */
+function RowSite({ f, client }: { f: Face; client?: string }) {
+  const { act } = useMo();
+  const app = useAppMaybe();
+  const ui = useUi();
+  const toast = useToast();
+  const [open, setOpen] = useState(false);
+  const i = f.company ? app?.byId.get(f.company) : undefined;
+  if (f.site || f.name === LOCKED || i?.c.hidden || (!client && (!i || i.domain || i.c.cells.website?.s !== "empty"))) return null;
+  if (!open)
+    return (
+      <button type="button" className="bi-lk bi-addsite" aria-label={`Add website, ${f.name}`} onClick={() => setOpen(true)}>
+        Add website
+      </button>
+    );
+  const save = async (site: string) => {
+    if (client) return (await act({ op: "rename", client, site }, { quiet: true })).ok ? setOpen(false) : undefined;
+    const a = await ui.act({ type: "fill", entity: "company", id: f.company!, field: "website", value: site }, { quiet: true, silentError: true });
+    if (!a.ok) return a.message;
+    toast("Website saved.");
+    setOpen(false);
+    void loadMoney(true);
+  };
+  return <SiteAsk name={f.name} autoFocus onSkip={() => setOpen(false)} onSave={save} />;
 }
 function Clients({ sel, open }: { sel?: string; open: (id: string) => void }) {
   const { page, go, press, openDeal } = useMo();
@@ -309,6 +342,7 @@ function Clients({ sel, open }: { sel?: string; open: (id: string) => void }) {
   const ofClient = (c: ClientView): Line => ({
     id: c.id,
     client: c.id,
+    named: c.id,
     face: c.face,
     pays: c.pays || null,
     stand: standOf(c, today).text,
@@ -323,6 +357,7 @@ function Clients({ sel, open }: { sel?: string; open: (id: string) => void }) {
   const deals = page.proposals.deals.map(
     (d: DealView): Line => ({
       id: d.id,
+      deal: true,
       face: d.face,
       pays: d.cents ? `${d.amount}${d.once ? " once" : " a month"}` : null,
       stand: d.saidYes ? "Said yes" : "Proposal",
@@ -335,21 +370,23 @@ function Clients({ sel, open }: { sel?: string; open: (id: string) => void }) {
   const blank = (page.uncounted?.deals ?? []).map((d): Line => {
     const x = page.source.deals.find((y) => y.id === d.id);
     const go = () => missing(page, d.id, openDeal);
-    return { id: d.id, face: d.face, pays: x?.cents ? `${usd(x.cents)}${x.once ? " once" : " a month"}` : null, stand: "Proposal", hot: true, next: { label: x?.cents ? ADD_START : ADD_PRICE, go }, open: () => openDeal(d.id) };
+    return { id: d.id, deal: true, face: d.face, pays: x?.cents ? `${usd(x.cents)}${x.once ? " once" : " a month"}` : null, stand: "Proposal", hot: true, next: { label: x?.cents ? ADD_START : ADD_PRICE, go }, open: () => openDeal(d.id) };
   });
-  const need = page.needPay.map((s, i): Line => ({ id: `need:${s.id}`, face: s.face, pays: null, stand: s.line ?? "No pay on file yet", hot: false, next: { label: "Add pay", go: () => go({ k: "pay", ids: [...page.needPay.slice(i), ...page.needPay.slice(0, i)].map((x) => x.id), n: 0 }) }, open: () => go({ k: "pay", ids: [s.id], n: 0 }) }));
+  const need = page.needPay.map((s, i): Line => ({ id: `need:${s.id}`, ...(s.client ? { named: s.id } : {}), face: s.face, pays: null, stand: s.line ?? "No pay on file yet", hot: false, next: { label: "Add pay", go: () => go({ k: "pay", ids: [...page.needPay.slice(i), ...page.needPay.slice(0, i)].map((x) => x.id), n: 0 }) }, open: () => go({ k: "pay", ids: [s.id], n: 0 }) }));
   const rows = [...hot.map(ofClient), ...rest.filter((c) => c.type !== "Project").map(ofClient), ...deals, ...blank, ...rest.filter((c) => c.type === "Project").map(ofClient), ...need];
   const shown = all || rows.length <= SHOWS + 1 ? rows : rows.slice(0, SHOWS);
   const line = (r: Line) => (
-    <tr key={r.id} className={sel && sel === r.client ? "on" : undefined} onClick={(e) => !(e.target as Element).closest("button") && r.open()}>
+    <tr key={r.id} className={sel && sel === r.client ? "on" : undefined} onClick={(e) => !(e.target as Element).closest("button, .site-ask") && r.open()}>
       <td>
-        <button type="button" className="bi-who" data-client={r.client} data-deal={r.client ? undefined : r.id} onClick={r.open}>
-          <Logo f={r.face} s={28} />
-          <span>{r.face.name}</span>
-        </button>
+        <CoName f={r.face} />
+        <RowSite f={r.face} client={r.named} />
       </td>
       <td className="r">{typeof r.pays === "string" ? <PayCell pays={r.pays} /> : <span className="bi-mute">No price yet</span>}</td>
-      <td className={r.hot ? "w" : undefined}>{r.stand}</td>
+      <td>
+        <button type="button" className={`bi-open${r.hot ? " w" : ""}`} data-client={r.client} data-deal={r.client || !r.deal ? undefined : r.id} aria-label={`${r.stand}. Open ${r.deal ? "the deal with " : ""}${r.face.name}`} onClick={r.open}>
+          {r.stand}
+        </button>
+      </td>
       <td>
         {r.next && (
           <button type="button" className="bi-lk" aria-label={`${r.next.label}, ${r.face.name}`} onClick={r.next.go}>
@@ -396,6 +433,7 @@ function Clients({ sel, open }: { sel?: string; open: (id: string) => void }) {
 
 function PlanSide({ client }: { client: (id: string) => void }) {
   const { page, press, openDeal, go } = useMo();
+  const co = useCo();
   const list = changesOf(page);
   const shares = sharesOf(page);
   const own = shares.length > SHARES + 1 ? shares.slice(0, SHARES) : shares;
@@ -409,12 +447,18 @@ function PlanSide({ client }: { client: (id: string) => void }) {
       <ul className="bi-risks">
         {list.map((c) => (
           <li key={c.key}>
-            <LogoGo f={c.face} s={30} go={() => (c.client ? client(c.client) : c.deal && openDeal(c.deal))} />
+            {co(c.face) ? <LogoGo f={c.face} s={30} go={co(c.face)!} /> : <Logo f={c.face} s={30} />}
             <div>
-              <button type="button" className="n" onClick={() => (c.client ? client(c.client) : c.deal && openDeal(c.deal))}>
-                {c.face.name}
+              {co(c.face) ? (
+                <button type="button" className="n" data-co={c.face.company} onClick={co(c.face)!}>
+                  {c.face.name}
+                </button>
+              ) : (
+                <b className="n">{c.face.name}</b>
+              )}
+              <button type="button" className="bi-open" data-client={c.client} data-deal={c.client ? undefined : c.deal} aria-label={`${c.line}. Open ${c.client ? "" : "the deal with "}${c.face.name}`} onClick={() => (c.client ? client(c.client) : c.deal && openDeal(c.deal))}>
+                <small>{c.line}</small>
               </button>
-              <small>{c.line}</small>
               {c.button && (
                 <button type="button" className="bi-lk" aria-label={`${c.button.label}, ${c.face.name}`} onClick={() => press({ id: c.move?.id ?? c.key, client: c.client, deal: c.deal, ...(c.move?.deals ? { deals: c.move.deals } : {}) }, c.button!)}>
                   {c.button.label}
@@ -471,13 +515,13 @@ function ClientSide({ x, close }: { x: ClientView; /** None where it is the page
   const { page, go, press, act } = useMo();
   const [at, setAt] = useState<At | null>(null);
   const [site, setSite] = useState(false);
+  const [changing, setChanging] = useState(false);
   const head = clientHead(x, page.today);
   const since = sinceOf(page.source.clients.find((c) => c.id === x.id));
   const live = x.terms.filter((t) => !t.past);
   const terms = live.length ? live : x.terms.slice(-1);
   const odd = x.over || x.leaving || x.paused || x.type === "Project";
-  const app = useAppMaybe();
-  const co = x.face.company && app ? () => app.openCompany(x.face.company!) : null;
+  const co = useCo()(x.face);
   return (
     <>
       <div className="bi-id">
@@ -550,6 +594,10 @@ function ClientSide({ x, close }: { x: ClientView; /** None where it is the page
       <button type="button" className="bi-lk bi-else" onClick={() => setAt("more")}>
         Add or remove an agreement
       </button>
+      <button type="button" className="bi-lk bi-else" aria-label={`Change company, ${x.face.name}`} onClick={() => setChanging(true)}>
+        {CHANGE_COMPANY}
+      </button>
+      {changing && <ChangeSheet x={x} onClose={() => setChanging(false)} />}
       {at && <Changed x={x} at={at} onClose={() => setAt(null)} />}
     </>
   );
@@ -558,6 +606,8 @@ function ClientSide({ x, close }: { x: ClientView; /** None where it is the page
 /** One month: who pays it and how sure that is, what it comes to, the goal, and what is short. */
 function MonthSide({ month, close, client, deal }: { month: string; close?: () => void; client: (id: string) => void; deal: (id: string) => void }) {
   const { page } = useMo();
+  const co = useCo();
+  const see = (r: RowView) => (r.kind === "client" ? client(r.id) : deal(r.id));
   const i = page.months.findIndex((m) => m.month === month);
   const m = page.months[i];
   if (!m) return null;
@@ -587,14 +637,20 @@ function MonthSide({ month, close, client, deal }: { month: string; close?: () =
       </div>
       <ul className="bi-parts">
         {rows.map(({ id, r, v, k, t }) => (
-          <li key={id}>
-            <button type="button" onClick={() => (r.kind === "client" ? client(r.id) : deal(r.id))}>
-              <i className={k} aria-hidden="true" />
-              <span>
+          <li key={id} onClick={(e) => !(e.target as Element).closest("button") && see(r)}>
+            <i className={k} aria-hidden="true" />
+            <span>
+              {co(r.face) ? (
+                <button type="button" className="n" data-co={r.face.company} onClick={co(r.face)!}>
+                  {r.face.name}
+                </button>
+              ) : (
                 <b>{r.face.name}</b>
-                <small>{r.cells[i].optOut && k === "stay" ? r.cells[i].optOut : t}</small>
-              </span>
-              <em>{usd(v)}</em>
+              )}
+              <small>{r.cells[i].optOut && k === "stay" ? r.cells[i].optOut : t}</small>
+            </span>
+            <button type="button" className="bi-open" data-client={r.kind === "client" ? r.id : undefined} data-deal={r.kind === "client" ? undefined : r.id} aria-label={`${usd(v)}. Open ${r.kind === "client" ? "" : "the deal with "}${r.face.name}`} onClick={() => see(r)}>
+              {usd(v)}
             </button>
           </li>
         ))}

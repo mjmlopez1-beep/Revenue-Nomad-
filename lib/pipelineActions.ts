@@ -1210,8 +1210,12 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         const v = P.cleanValue(a.value);
         if (v.error) throw new ActionError(v.error);
         if (a.stage !== undefined && !P.isMoveStage(a.stage)) throw new ActionError("Pick a stage: Target, Sent, Replied, Meeting, Proposal, Won, Lost or Not now.");
+        // Checked before anything is added: a price typed wrong adds no deal.
+        const t = p2 && a.stage === "proposal" && a.terms ? P.cleanTerms(a.terms, myDay(), {}) : null;
+        if (t && "error" in t) throw new ActionError(t.error);
         const n0 = log.entries.length;
         const { entry: e, created, woke, saved } = P.addDeal(log, { id: newId(), companyId: cid, nowMs, stage: a.stage, value: v.value ?? null, pitch: P.cleanPitch(a.pitch), wake: p2 });
+        if (t && (created || (woke && e.stage === "proposal"))) P.setTerms(e, t, nowMs, myDay());
         if (woke) return `Back in your pipeline, at ${P.STAGE_WORDS[e.stage]}.`;
         if (!created) return `It's in your pipeline already, at ${P.STAGE_WORDS[e.stage]}${saved ? ", and what you typed is saved" : ""}.`;
         const room = p2 ? roomWords(n0 + 1 - log.entries.length) : "";

@@ -14,7 +14,6 @@ import type { ClientView, Face, MoneyOp, MoneyPage, Suggestion, TermInput } from
 import { priceWords } from "@/lib/dealMore";
 import { dollars as whole } from "@/lib/pipeToday";
 import { OPEN_STAGES, STAGE_WORDS, type PipelineRec } from "@/lib/pipeline";
-import { SiteAsk } from "../../../../../ui/SiteAsk";
 import { useToast } from "../../../../../ui/shared";
 import { tapDeal, usePipeline } from "../../../../pipelineStore";
 import { useAppMaybe } from "../../../../shell/pages";
@@ -23,7 +22,7 @@ import { LENGTH_LIST, ONGOING, lengthOf } from "../../Length";
 import { useMo } from "../nav";
 import { DriveBar, DriveDrafts, useDraftsPage, useMoneyDrive } from "../../../../gdrive/MoneyDrive";
 import { BuildCard, DraftBar, DraftRow } from "./Build";
-import { ClientField, Dollars, Logo, asDollars, dayShort, dollars, monthWords, nextMonths } from "../parts";
+import { ClientField, Dollars, FreshSite, Logo, asDollars, dayShort, dollars, fresh, monthWords, nextMonths } from "../parts";
 import { SOW_FILES, addFiles } from "../sowStore";
 import { onList } from "../store";
 import { BiChart, Legend } from "./Chart";
@@ -46,8 +45,6 @@ export function keyOf(f: Face): string {
   if (!was) keys.set(name, key);
   return key;
 }
-/** Named here just now with no website, and not skipped: their website is asked for, once. */
-export const fresh = new Set<string>();
 const DEALS_SHOW = 8;
 
 /** `files`: the member came back from picking files, or tapped them on Home. The clients are the page, set-up over or not. */
@@ -354,8 +351,6 @@ function ClientRow({ r }: { r: Row }) {
     return a.ok ? null : a.say;
   };
   const name = face.name;
-  const asks = !face.site && fresh.has(name.toLowerCase()) && (!!c || !!s?.client);
-  const seen = () => (fresh.delete(name.toLowerCase()), again((n) => n + 1));
   return (
     <tr>
       <td>
@@ -370,7 +365,7 @@ function ClientRow({ r }: { r: Row }) {
             <span>{name}</span>
           </span>
         )}
-        {asks && <SiteAsk name={name} onSkip={seen} onSave={(w) => act({ op: "rename", client: (c?.id ?? s?.id)!, site: w }).then((a) => (a.ok ? seen() : undefined))} />}
+        <FreshSite f={face} client={c?.id ?? (s?.client ? s.id : undefined)} />
       </td>
       {plain ? (
         <>

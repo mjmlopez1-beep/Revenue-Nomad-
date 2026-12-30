@@ -332,7 +332,7 @@ export function GlobalSearch({
               ? option(
                   it,
                   <>
-                    <CompanyLogo name={it.o.name} domain={it.o.site ?? null} />
+                    <CompanyLogo name={it.o.name} domain={it.o.site ?? null} seed={it.o.company} bySite />
                     <span className="gs-t">
                       <span className="gs-n">{it.o.name}</span>
                       <span className="gs-s">{ownSub(it.o)}</span>

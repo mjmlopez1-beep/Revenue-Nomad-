@@ -8,7 +8,7 @@
  * it comes back where it was scrolled to. One entry on the browser's history serves the whole stack.
  */
 import { cloneElement, isValidElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { backEntryIds, openBackEntry } from "../../../../ui/layer";
+import { backEntryIds, justCameBack, openBackEntry } from "../../../../ui/layer";
 import { useToast } from "../../../../ui/shared";
 import { tapDeal, usePipeline } from "../../../pipelineStore";
 import { openCompanies, useAppMaybe } from "../../../shell/pages";
@@ -17,7 +17,7 @@ import type { PipelineRec } from "@/lib/pipeline";
 import type { MoneyTabProps } from "../pipeline/new/moneySlot";
 import { ClientPage, LaterSheet, MonthSheet } from "./Client";
 import { Home, Moves, Outs } from "./Home";
-import { MoProvider, useMo, type Mo, type Route } from "./nav";
+import { MoProvider, left, useMo, type Mo, type Route } from "./nav";
 import { B, Card, placeAt, placeNow, useWide, type Place } from "./parts";
 import { Agreed, Each, Goal, Moved, Renewal, Won } from "./Plan";
 import { Sow } from "./Sow";
@@ -88,12 +88,40 @@ export function MoneyTab({ tabs: bar, toBoard, openDeal, addDeal, at, toDeals }:
   const wide = useWide(box, WIDE);
   const { view } = usePipeline();
   const bi = !!view?.bi;
+  // Back from a company's page: Money as it was, with the same month or client open, as far down.
+  const [was] = useState(() => (justCameBack() && left.at && left.stack.length ? { ...left } : null));
   const [stack, setStack] = useState<Route[]>(() => {
+    if (was) return was.stack;
     keepSide(null);
     const first = at === opened ? null : asked(at, view?.entries);
     return [{ k: "home" }, ...(first ? [first] : [])];
   });
   const [low, setLow] = useState<Low | null>(null);
+  useEffect(() => void (left.stack = stack), [stack]);
+  const drawn = !!page && wide !== null;
+  useEffect(() => {
+    if (!drawn) return;
+    left.at = null;
+    if (!was?.at) return;
+    // Once the page is drawn, and once more when the chart knows its height.
+    const put = () => placeAt(was.at!);
+    put();
+    const t = setTimeout(put, 120);
+    return () => clearTimeout(t);
+  }, [drawn]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A company named here a moment ago is not in the member's list yet, so its page could not open: the list is read once more.
+  const looked = useRef(new Set<string>());
+  useEffect(() => {
+    if (!page || !app) return;
+    const all = [...page.clients, ...page.past, ...page.needPay, ...page.proposals.deals, ...(page.uncounted?.deals ?? [])].map((c) => c.face.company);
+    const out = all.filter((id): id is string => !!id && !app.byId.has(id) && !looked.current.has(id));
+    if (!out.length) return;
+    const t = setTimeout(() => {
+      for (const id of out) looked.current.add(id);
+      void app.refresh();
+    }, 300);
+    return () => clearTimeout(t);
+  }, [page, app?.byId]); // eslint-disable-line react-hooks/exhaustive-deps
   const here = stack[stack.length - 1];
 
   /* ---- where each screen was scrolled to ---- */

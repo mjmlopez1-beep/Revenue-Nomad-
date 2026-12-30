@@ -44,6 +44,7 @@ export type Sh =
   /** Asked after "They said yes" on a call. */
   | { k: "yes"; id: string }
   | { k: "more"; id: string }
+  | { k: "company"; id: string }
   | { k: "remove"; id: string }
   | { k: "clear" }
   | { k: "wrote" }

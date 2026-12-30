@@ -65,7 +65,7 @@ export interface Mo {
   swap: (r: Route) => void;
   home: () => void;
   /** One tap, with its toast. */
-  act: (op: MoneyOp, o?: { quiet?: boolean; /** Quiet, but for what it adds to the months ahead. */ adds?: boolean }) => Promise<MoneyAnswer>;
+  act: (op: MoneyOp, o?: { quiet?: boolean; /** Quiet, but for what it adds to the months ahead. */ adds?: boolean; /** The screen says a refusal itself. */ own?: boolean }) => Promise<MoneyAnswer>;
   /** What a move's button does. */
   press: (m: Pick<MoveView, "id" | "client" | "deal" | "deals"> & { face?: MoveView["face"] }, b: MoveView["buttons"][number]) => void;
   toBoard: () => void;
@@ -76,6 +76,9 @@ export interface Mo {
   /** Companies that fit, for "Find a client". */
   findClient: () => void;
 }
+
+/** Where Money was when a company's page was opened from it, for the way back: its screens, and how far down it was. */
+export const left: { stack: Route[]; at: readonly [number, number] | null } = { stack: [], at: null };
 
 const Ctx = createContext<Mo | null>(null);
 export const MoProvider = Ctx.Provider;

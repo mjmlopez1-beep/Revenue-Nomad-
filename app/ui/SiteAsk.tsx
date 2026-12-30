@@ -1,15 +1,55 @@
 "use client";
 
 /**
- * "Company website": asked for a company Merlin has no website for, right where it was typed. It can be
- * skipped. A likely one is offered by name and never filled in by itself: another company's logo is worse than a letter.
+ * "Their website": asked for a company Merlin has no website for, right where it was typed. It can be skipped. Companies it may be
+ * are offered under it, each with its logo, name and website: by the name at first, then by what is typed. None is ever filled in
+ * by itself: another company's logo is worse than a letter.
  */
-import { useId, useState } from "react";
-import { hostOf, likelySite } from "@/lib/companyDirectory";
+import { useEffect, useId, useState } from "react";
+import { hostOf, likelySite, suggestCompanies } from "@/lib/companyDirectory";
+import { namedOnFile, type OnFile } from "./companyMatch";
+import { CompanyLogo } from "./shared";
 import "./siteAsk.css";
 
-export const SITE_ASK = "Company website";
+export const SITE_ASK = "Their website";
 export const SITE_SHAPE = "Type a website, like company.com.";
+const SHOWS = 3;
+interface Offer {
+  id?: string;
+  name: string;
+  site: string;
+}
+const fold = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+/** Whether a company on file may be the one that was typed: one name starts with every word of the other. */
+const mayBe = (typed: string, name: string) => ((a, b) => a === b || b.startsWith(`${a} `) || a.startsWith(`${b} `))(fold(typed), fold(name));
+
+/** The companies with a website that a name, or what is typed in the box, may be. Asked a moment after the typing stops. */
+function useOffers(name: string, t: string): Offer[] {
+  const q = (t.trim().length >= 2 ? t : name).trim();
+  const [file, setFile] = useState<{ q: string; list: OnFile[] } | null>(null);
+  useEffect(() => {
+    if (q.length < 3) return;
+    let on = true;
+    const timer = setTimeout(
+      () =>
+        void fetch(`/api/table/lookup?name=${encodeURIComponent(hostOf(q) ?? q.toLowerCase())}`, { cache: "no-store" })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((j: { matches?: OnFile[] } | null) => on && setFile({ q, list: Array.isArray(j?.matches) ? j.matches : [] }))
+          .catch(() => {}),
+      250,
+    );
+    return () => ((on = false), clearTimeout(timer));
+  }, [q]);
+  const own = !t.trim();
+  const known = own ? ((site) => (site ? suggestCompanies(site, 1) : []))(likelySite(name)) : suggestCompanies(t, SHOWS);
+  const seen = new Set<string>();
+  return [
+    ...namedOnFile(file?.q === q ? file.list : []).flatMap((m): Offer[] => ((site) => (site && (!own || mayBe(name, m.name!)) ? [{ id: m.id, name: m.name!, site }] : []))(hostOf(m.website ?? ""))),
+    ...known.map((c): Offer => ({ name: c.name, site: c.domain })),
+  ]
+    .filter((o) => !seen.has(o.site) && !!seen.add(o.site))
+    .slice(0, SHOWS);
+}
 
 /** `onSave` answers with a sentence when it was refused. `onDraft`: what is in the box, for a form that saves with its own button. */
 export function SiteAsk({ name, onSave, onSkip, onDraft, autoFocus }: { name: string; onSave: (site: string) => Promise<string | null | void> | void; onSkip?: () => void; onDraft?: (t: string) => void; autoFocus?: boolean }) {
@@ -17,7 +57,7 @@ export function SiteAsk({ name, onSave, onSkip, onDraft, autoFocus }: { name: st
   const [t, setT] = useState("");
   const [say, setSay] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const likely = likelySite(name);
+  const offers = useOffers(name, t);
   const save = async (raw: string) => {
     if (busy) return;
     const host = hostOf(raw);
@@ -56,10 +96,18 @@ export function SiteAsk({ name, onSave, onSkip, onDraft, autoFocus }: { name: st
           </button>
         )}
       </span>
-      {likely && !t && (
-        <button type="button" className="likely" disabled={busy} onClick={() => void save(likely)}>
-          Use {likely}
-        </button>
+      {offers.length > 0 && (
+        <ul aria-label="Websites it may be">
+          {offers.map((o) => (
+            <li key={o.site}>
+              <button type="button" className="likely" disabled={busy} aria-label={`Use ${o.site}, ${o.name}`} onClick={() => void save(o.site)}>
+                <CompanyLogo name={o.name} domain={o.site} seed={o.id} bySite letters={1} />
+                <b>{o.name}</b>
+                <small>{o.site}</small>
+              </button>
+            </li>
+          ))}
+        </ul>
       )}
       {say && (
         <small role="alert" id={`${id}e`}>

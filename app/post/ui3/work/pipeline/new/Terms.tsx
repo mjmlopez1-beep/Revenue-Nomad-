@@ -25,7 +25,7 @@ const BYS: { k: By; t: string }[] = [
   { k: "hour", t: "Hour" },
   { k: "day", t: "Day" },
 ];
-const AFTERS: { k: AfterTerm; t: string }[] = [
+export const AFTERS: { k: AfterTerm; t: string }[] = [
   { k: "monthly", t: "Month to month" },
   { k: "renews", t: "Renews" },
   { k: "ends", t: "Ends" },

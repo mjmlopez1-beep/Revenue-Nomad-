@@ -1999,10 +1999,13 @@ export function forgetUndo(log: PipelineLog, nowMs: number): number {
   return n;
 }
 
+/** What a deal added at Proposal comes with (new/AddTerms.tsx): the first questions of "pipeline.terms". */
+export type AddedTerms = Pick<Extract<PipelineDealAction, { type: "pipeline.terms" }>, "amount" | "per" | "start" | "months" | "then" | "more">;
+
 /** The actions Add a deal and a deal's card send (lib/pipelineActions.ts takes them with the rest of "pipeline.*"). */
 export type PipelineDealAction =
   /** Add a deal by hand at a company the member can see (its public id): its stage, value and the seat pitched. */
-  | { type: "pipeline.deal"; companyId: string; stage?: MoveStage; value?: number | string | null; pitch?: string | null }
+  | { type: "pipeline.deal"; companyId: string; stage?: MoveStage; value?: number | string | null; pitch?: string | null; /** RN_PIPE2, at Proposal: what was proposed, saved with the deal. A deal they have already keeps its own. */ terms?: AddedTerms }
   /** Change what a deal is worth a month, or the seat pitched (null takes it off; left out keeps it). */
   | { type: "pipeline.value"; id: string; value?: number | string | null; pitch?: string | null; /** What the form showed (null: nothing): a change over another one is refused (CHANGED). */ was?: { value?: number | null; pitch?: string | null } }
   /** Undo the member's last tap on a deal (a few minutes): it goes back as it was, or out when the tap created it. RN_PIPE2: `ids`, every deal one tap changed, and `at`, which tap (PipelineRec.undoAt). */

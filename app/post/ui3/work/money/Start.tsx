@@ -17,7 +17,7 @@ import { useAppMaybe } from "../../../shell/pages";
 import { Who } from "./Client";
 import { Found } from "./Home";
 import { useMo } from "./nav";
-import { B, Back, Card, ClientField, Instead, Lab, Logo, placeAt, replacesOf, useThere } from "./parts";
+import { B, Back, Card, ClientField, FreshSite, Instead, Lab, Logo, fresh, placeAt, replacesOf, useThere } from "./parts";
 import { SOW_FILES, addFiles, useSow } from "./sowStore";
 import { loadMoney, onList } from "./store";
 import { TermForm } from "./TermForm";
@@ -103,6 +103,9 @@ export function Add({ first }: { first?: boolean }) {
   const { page, tabs, go, back, backTo, act } = useMo();
   const list = page.needPay;
   const one = list[0];
+  /** The one added last, while its website is asked for. */
+  const [named, setNamed] = useState("");
+  const added = named && fresh.has(named) ? [...list.filter((x) => x.client), ...page.clients].find((x) => !x.face.site && x.face.name.toLowerCase() === named) : undefined;
   return (
     <div className="mo-narrow">
       {first ? tabs : <Back to={backTo} onClick={back} />}
@@ -139,9 +142,16 @@ export function Add({ first }: { first?: boolean }) {
           // On the list with pay, or gone: this is their next agreement.
           const had = onList(op);
           if (had && [...page.clients, ...page.past].some((c) => c.id === had && c.pay)) return go({ k: "terms", id: had, term: null });
+          if (!had && !v.website && !v.id) (fresh.add(v.name.toLowerCase()), setNamed(v.name.toLowerCase()));
           void act(op, { quiet: !had });
         }}
       />
+      {added && (
+        <Card label={`Website of ${added.face.name}`}>
+          <h2 className="mo-h2">{added.face.name} is on your list.</h2>
+          <FreshSite f={added.face} client={added.id} />
+        </Card>
+      )}
       {one && (
         <B go full onClick={() => go({ k: "pay", ids: list.map((x) => x.id), n: 0 })}>
           Start with {one.face.short}
@@ -255,7 +265,7 @@ export function Terms({ id, term }: { id: string; term: string | null }) {
           <div className="mo-links row center">
             {!renaming && (
               <button type="button" className="mo-link" onClick={() => (setRenaming(true), placeAt())}>
-                Change the company
+                Change company
               </button>
             )}
             {x.terms.length > 1 && (

@@ -256,9 +256,9 @@ export function earnsNow(me: Me, t: FactRef): boolean {
 export const addEarns = (me: Me, t: { field: string }) => Math.max(0, Math.min(earnsOf(t.field), me.earnCap - me.earned24h));
 
 /** The "+ Add" button on an empty fact. Its name says what it adds and that it earns. */
-function AddBtn({ label, what, earn, onAdd }: { label: string; what: string; earn: number; onAdd: () => void }) {
+export function AddBtn({ label, what, earn, onAdd, ...mark }: { label: string; what: string; earn: number; onAdd: () => void; "data-who-leads"?: boolean }) {
   return (
-    <button type="button" className="add" aria-label={`Add ${what}${earn ? `, earns ${plural(earn, "credit")}` : ""}`} onClick={(e) => (e.stopPropagation(), onAdd())}>
+    <button type="button" className="add" {...mark} aria-label={`Add ${what}${earn ? `, earns ${plural(earn, "credit")}` : ""}`} onClick={(e) => (e.stopPropagation(), onAdd())}>
       + {label}
       {earn > 0 && (
         <span className="plus1" aria-hidden>
