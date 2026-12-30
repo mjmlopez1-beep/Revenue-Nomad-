@@ -191,6 +191,8 @@ for (const w of WIDTHS) {
       await page.waitForURL(/[?&]c=/);
       await page.waitForTimeout(2500);
       check("Write opens the note at that company", (await page.locator("textarea").count()) > 0, page.url());
+      const sheet = await page.getByRole("dialog").first().innerText();
+      check("the first note: who, subject, the note, two buttons and nothing about voices", /Open in Gmail/.test(sheet) && /Copy note/.test(sheet) && !/Default voice|more personal|Another mail app|Mark as sent/.test(sheet), sheet);
       await shot(page, "09-write", false);
       // Back closes the note, as everywhere in Merlin, then leaves the company.
       await page.goBack();
