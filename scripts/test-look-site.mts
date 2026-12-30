@@ -420,7 +420,7 @@ try {
           await p.locator("[data-site-page]").waitFor();
           await p.locator("[data-site-send] li").first().waitFor();
           const page = await p.locator("[data-looking]").innerText();
-          check(`Free at ${w}: before any company, the same page as on Pro: no name, nothing made up and no plan asked for by the visits`, !SECRETS.test(await p.locator("[data-site-live]").innerText()) && !/Example|Larkfield/.test(page) && !/with Pro/.test(page), page);
+          check(`Free at ${w}: before any company, the same page as on Pro: no name, nothing made up and no plan asked for by the visits`, !SECRETS.test(await p.locator("[data-site-live]").innerText()) && !/Example|Larkfield/.test(page) && !/with Pro|credit/i.test(page), page);
           await shot(p, "21-free-live", w);
           await p.context().close();
         }
@@ -436,7 +436,7 @@ try {
         const page = await p.locator("[data-looking]").innerText();
         const lime = await p.locator("[data-looking] .sl-hero .m-btn-primary, [data-looking] .lk-one .m-btn-primary").evaluateAll((xs) => xs.filter((x) => x.checkVisibility()).map((x) => x.textContent!.trim()));
         check(`${k} at ${w}: the first company is the page, its headline the fact`, / read your pricing page\.$/.test(head) && (await p.locator("[data-site-send]").count()) === 0 && (free ? /^An? /.test(head) : page.includes("This is the first company Merlin could name.")), head);
-        if (free) check(`Free at ${w}: no name anywhere, and the way to it`, !SECRETS.test(await p.locator("[data-looking]").innerHTML()) && lime.join() === "See who it is with Pro,See who it is with Pro", [lime, page]);
+        if (free) check(`Free at ${w}: no name anywhere, and the way to it`, !/credit/i.test(page) && !SECRETS.test(await p.locator("[data-looking]").innerHTML()) && lime.join() === "See who it is with Pro,See who it is with Pro", [lime, page]);
         drawn[`first ${k} ${w}`] = await parts(p);
         await shot(p, free ? "22-free-first" : "20-first", w);
         await p.context().close();
@@ -451,7 +451,7 @@ try {
         if (free) {
           const page = await p.locator("[data-looking]").innerText();
           const lime = await p.locator("[data-looking] .sl-hero .m-btn-primary, [data-looking] .lk-one .m-btn-primary").evaluateAll((xs) => xs.filter((x) => x.checkVisibility()).map((x) => x.textContent!.trim()));
-          check(`Free with companies at ${w}: no name, one button to all of them and one on the card`, / companies looked at you\.$/.test(await h1(p)) && !SECRETS.test(page) && lime.join() === "See their names with Pro,See who it is with Pro", [lime, page]);
+          check(`Free with companies at ${w}: no name, one button to all of them and one on the card`, / companies looked at you\.$/.test(await h1(p)) && !SECRETS.test(page) && !/credit/i.test(page) && lime.join() === "See their names with Pro,See who it is with Pro", [lime, page]);
         }
         drawn[`weeks ${k} ${w}`] = await parts(p);
         await shot(p, free ? "23-free-weeks" : "20-companies", w);

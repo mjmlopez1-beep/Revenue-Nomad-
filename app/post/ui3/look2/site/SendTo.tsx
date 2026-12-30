@@ -3,7 +3,7 @@
 /**
  * Until a visit could be named, the companies on the live page are the member's own: the ones their Home picks from the companies on file
  * (lib/dayList.ts), each with its real reason and one button to write, the note signed with their website. A company the member can't name yet
- * is described by its facts, as on Home, and opens the way it does there.
+ * is described by its facts, as on Home, and its button opens its page.
  */
 import { useState } from "react";
 import type { DayPick } from "@/lib/dayTypes";
@@ -14,7 +14,6 @@ import { DayLogo } from "../../HomeLoop";
 import { loadDay, useDay } from "../../homeDayStore";
 import { NoteSite } from "../../LookNote";
 import { NextStepSheet, stepAhead } from "../../NextStep";
-import { UnlockCoButton } from "../../UnlockCoButton";
 import { sendPicks } from "./model";
 import "./sendto.css";
 
@@ -41,7 +40,13 @@ export function SendTo({ site }: { site: string }) {
           Open it free
         </button>
       );
-    if (!p.co.name || (p.co.locked && p.can !== "open-add")) return <UnlockCoButton i={{ c: { id, empty: p.empty } }} className="m-btn m-btn-primary" named />;
+    // No name yet: its own page says how it opens. Nothing here asks for a credit or a plan.
+    if (!p.co.name || (p.co.locked && p.can !== "open-add"))
+      return (
+        <button type="button" className="m-btn m-btn-primary" data-send-see={id} onClick={() => c.openCompany(id)}>
+          See the company
+        </button>
+      );
     return (
       <button type="button" className="m-btn m-btn-primary" disabled={!!busy} aria-busy={busy === id} aria-label={`Write to ${name}`} data-send-write={id} onPointerEnter={() => void stepAhead()} onClick={() => (p.can === "open-add" ? void open(p, true) : setNote(id))}>
         Write a note
