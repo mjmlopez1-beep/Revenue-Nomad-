@@ -21,6 +21,7 @@
  * Writing proposals is Close (and the trial): elsewhere the start is a plan gate, the list stays.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useFormEnd, useKept } from "../../../../ui/keepForm";
 import { usePlace } from "../../../../ui/place";
 import type { ProposalRec } from "@/lib/proposals/types";
 import type { HomeCall, HomeCompany, HomeView } from "@/lib/proposals/recent";
@@ -500,7 +501,8 @@ function FeatFacts({ p }: { p: ProposalRec }) {
 function PasteSheet({ busy, onClose, onStart }: { busy: boolean; onClose: () => void; onStart: (b: Record<string, unknown>) => void }) {
   const c = useApp();
   const [text, setText] = useState("");
-  const [co, setCo] = useState("");
+  const [co, setCo] = useKept("notes", "co", "");
+  useFormEnd("notes");
   const pick = c.infos.find((i) => !i.c.hidden && i.c.name.toLowerCase() === co.trim().toLowerCase()) ?? null;
   const hits = co.trim().length >= 2 && !pick ? c.infos.filter((i) => !i.c.hidden && i.c.name.toLowerCase().includes(co.trim().toLowerCase())).slice(0, 4) : [];
   return (

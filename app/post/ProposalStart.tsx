@@ -19,6 +19,7 @@
  * never guessed), and where each part came from.
  */
 import { namesOtherCompany } from "@/lib/titleCompany";
+import { notTyped, useFormEnd, useKept } from "../ui/keepForm";
 import { dayAt } from "@/lib/localDay";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { dropWantCases, peekWantCases } from "./WriteProposal";
@@ -206,10 +207,13 @@ export function StartSheet({
   // Evidence Bank's Use in a new proposal: these cases start its Proof (WriteProposal.tsx).
   const [cases] = useState(() => peekWantCases());
   const casesWords = cases?.length ? ` Proof starts with the ${cases.length === 1 ? "case" : "two cases"} you picked in Evidence Bank.` : "";
-  const [q, setQ] = useState(preset && !preset.c.hidden ? preset.c.name : "");
-  const [pick, setPick] = useState<string | null>(companyId);
-  const [src, setSrc] = useState<Source>(granolaSlot && granolaFirst ? "granola" : "paste");
-  const [srcPicked, setSrcPicked] = useState(false);
+  /** One for each company it was opened from: another one's call never lands here. */
+  const form = `proposal ${companyId ?? ""}`;
+  const [q, setQ] = useKept(form, "q", preset && !preset.c.hidden ? preset.c.name : "");
+  const [pick, setPick] = useKept<string | null>(form, "pick", companyId, (x) => x === null || typeof x === "string");
+  const [src, setSrc] = useKept<Source>(form, "src", granolaSlot && granolaFirst ? "granola" : "paste");
+  const [srcPicked, setSrcPicked] = useKept(form, "srcPicked", false);
+  // What was said is read once and never kept, here neither.
   const [text, setText] = useState("");
   // The Granola call the transcript came from, shown as chosen in the picker, and the signer's email when that call gave it.
   const [noteId, setNoteId] = useState<string | null>(null);
@@ -223,8 +227,9 @@ export function StartSheet({
   const [agreed, setAgreed] = useState("");
   const [fileName, setFileName] = useState<string | null>(null);
   const [drop, setDrop] = useState(false);
-  const [date, setDate] = useState("");
-  const [withWho, setWith] = useState("");
+  const [date, setDate] = useKept(form, "date", "");
+  const [withWho, setWith] = useKept(form, "with", "");
+  useFormEnd(form);
   const [allTpl, setAllTpl] = useState(false);
   // Unticked until the member ticks it (once they agreed before, it starts ticked): nothing leaves Merlin without it.
   const [useAi, setUseAi] = useState(data.ai === "on" && !!data.aiAgreed);
@@ -234,7 +239,7 @@ export function StartSheet({
   const [err, setErr] = useState<string | null>(null);
   const [usedUp, setUsedUp] = useState<{ words: string; pack: string; button: string } | null>(data.aiUsedUp ?? null);
   const [editSigner, setEditSigner] = useState(false);
-  const [typed, setTyped] = useState<{ name: string; title: string; email: string } | null>(null);
+  const [typed, setTyped] = useKept<{ name: string; title: string; email: string } | null>(form, "signer", null, (x) => typeof (x as { name?: unknown } | null)?.name === "string");
   const [ready, setReady] = useState<Ready | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const tplRef = useRef<HTMLInputElement>(null);
@@ -256,6 +261,8 @@ export function StartSheet({
   const callText = mode !== "call" ? "" : src === "agreed" ? agreed : text;
   const hasCall = callText.trim().length > 0;
   const found = useMemo(() => whoSigns({ withWho, text: callText, me: data.me.name, company: picked ?? null }), [withWho, callText, data.me.name, picked]);
+  // Read from what was pasted, so not theirs to keep. The name they typed under "with" is.
+  useEffect(() => notTyped(found.name !== withWho.trim() ? found.name : null, found.title, found.email), [found, withWho]);
   const signer = typed ?? { name: found.name ?? "", title: found.title ?? "", email: found.email ?? "" };
   const used = useMemo(() => Object.fromEntries(data.templates.map((t) => [t.id, data.proposals.filter((p) => p.templateId === t.id).length])), [data.templates, data.proposals]);
   const best = useMemo(() => bestTemplate(data.templates, callText, used), [data.templates, callText, used]);
@@ -273,14 +280,16 @@ export function StartSheet({
     setFileName(null);
     setNoteId(c.noteId ?? null);
     setSrc("granola");
+    notTyped(c.when ? dayAt(c.when) : null);
     if (c.when) setDate(dayAt(c.when));
     const them = c.attendees?.find((a) => a.name && a.name.trim().toLowerCase() !== data.me.name.trim().toLowerCase() && a.email?.toLowerCase() !== data.me.email.toLowerCase());
+    notTyped(them?.name, them?.email);
     if (them?.name && !withWho) setWith(them.name);
     if (them?.email && !typed && !found.email && them.name) setTyped({ name: them.name, title: "", email: them.email }), setFromCall(them.email);
     // The company the call was with, when it is open to the member on Merlin (an attendee's work domain): Draft it needs no typing.
     if (!pick) {
       const co = companyForCall(c.attendees ?? [], infos, data.me);
-      if (co && (!q.trim() || co.c.name.toLowerCase().includes(q.trim().toLowerCase()))) (setPick(co.c.id), setQ(co.c.name), setAddCo(false));
+      if (co && (!q.trim() || co.c.name.toLowerCase().includes(q.trim().toLowerCase()))) (notTyped(co.c.id, co.c.name), setPick(co.c.id), setQ(co.c.name), setAddCo(false));
     }
   };
   const readFile = async (f: File | undefined) => {

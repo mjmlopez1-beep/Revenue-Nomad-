@@ -7,6 +7,7 @@
 import { useState, type ReactNode } from "react";
 import { useToast } from "../../../ui/shared";
 import { SlackMark } from "../../../ui/ServiceIcon";
+import { trySave } from "../../../ui/tryAgain";
 import { shortDay } from "@/lib/pipeline";
 import type { Offer } from "@/lib/visitors/asks";
 import { firstWord, replyHref, roleAt } from "@/lib/visitors/lead";
@@ -60,7 +61,7 @@ export function HomeLead({ v, onGone }: { v: HomeNews; onGone: (id: string) => v
   const first = firstWord(l.name);
   const role = roleAt(l);
   // Answered is saved at once. The card goes when the member is back from their email.
-  const done = () => void c.act({ type: "settings", leadDone: l.id }, { quiet: true, silentError: true });
+  const done = () => void trySave(toast, () => c.act({ type: "settings", leadDone: l.id }, { quiet: true, silentError: true }));
   const undo = async () => {
     setBusy(true);
     const r = await proof.leadUndo(l.id);

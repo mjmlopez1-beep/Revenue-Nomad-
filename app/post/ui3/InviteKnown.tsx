@@ -19,15 +19,15 @@
  * tag with the credit rule (5 or more earns 10 credits, once), Select all, and "Invite 20 fractionals". After the send:
  * "20 invites sent", "+10 credits" and the balance now. Minimal text (owner): no box on how any of it works.
  */
-import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { KnownInvite } from "@/lib/grow";
 import { roomWords, sentWords, type FindSource } from "@/lib/growCore";
-import { INVITE_BONUS_TAG, INVITE_SHOWN, creditsNowWords, inviteManyButton, networkHead, personLine, preTicked, tickedWords } from "@/lib/day1";
+import { INVITE_BONUS_TAG, INVITE_SHOWN, creditsNowWords, inviteManyButton, membersHead, networkHead, personLine, preTicked, tickedWords } from "@/lib/day1";
 import { matchesQuery } from "@/lib/growCandidates";
 import { standingOf, standingWords } from "@/lib/peersCore";
 import type { MemberSeen } from "@/lib/growMine";
 import type { Candidate } from "@/lib/growCandidates";
-import { GROW_CHECK_EVENT, INVITE_KNOWN_EVENT, loadGrowOffer, loadKnownInvite, offerSeen, sendInvite, sendInvites } from "../growStore";
+import { INVITE_KNOWN_EVENT, loadGrowOffer, loadKnownInvite, offerSeen, sendInvite, sendInvites } from "../growStore";
 import { EmailInvite, LinkedInInvite, MailPick, MemberConnect, WrongEmail, doneOf, firstOf, useInviteNote, type InviteDone } from "../InviteOne";
 import { takeOpenedGrow, useApp } from "../shell/pages";
 import { Ic } from "./icons";
@@ -40,8 +40,12 @@ import "./grow.css";
 type FromMail = { pick: string; monthly: boolean };
 
 export function InviteKnownHost() {
+  const c = useApp();
   const [open, setOpen] = useState<null | { how: "asked" | "offer"; ticked: string[]; mail?: FromMail }>(null);
+  // While Invite is a step of the member's path, Home asks for it with its own button: this window never opens over it by itself.
+  const onPath = useRef(c.start.journey.steps.some((x) => x.key === "invite" && !x.done));
   const check = useCallback(() => {
+    if (onPath.current) return;
     void loadGrowOffer().then((r) => {
       if ("error" in r || !r.offer) return;
       setOpen((o) => o ?? { how: "offer", ticked: [] });
@@ -61,11 +65,7 @@ export function InviteKnownHost() {
       setOpen({ how: "asked", ticked: Array.isArray(t) ? t.filter((x): x is string => typeof x === "string") : [] });
     };
     window.addEventListener(INVITE_KNOWN_EVENT, ask);
-    window.addEventListener(GROW_CHECK_EVENT, check);
-    return () => {
-      window.removeEventListener(INVITE_KNOWN_EVENT, ask);
-      window.removeEventListener(GROW_CHECK_EVENT, check);
-    };
+    return () => window.removeEventListener(INVITE_KNOWN_EVENT, ask);
   }, [check]);
   return open ? <InviteKnown ticked={open.ticked} mail={open.mail} onClose={() => setOpen(null)} /> : null;
 }
@@ -169,7 +169,7 @@ export function InviteKnown({ onClose, preload, ticked, mail }: { onClose: () =>
       <div ref={ref} className="m-sheet gw-sheet" role="dialog" aria-modal="true" aria-labelledby={hid} data-invite-known>
         <div className="gw-sheet-h">
           <h2 className="m-h3" id={hid}>
-            {sw ? sw.head : data && (all.length || members.length) ? networkHead(data.total) : "Invite the fractionals you know"}
+            {sw ? sw.head : data && (all.length || members.length) ? (data.total ? networkHead(data.total) : membersHead(members.length)) : "Invite the fractionals you know"}
           </h2>
           <button type="button" className="m-iconbtn sm plain" aria-label="Close" onClick={onClose}>
             <Ic n="x" />

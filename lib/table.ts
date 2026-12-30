@@ -72,6 +72,8 @@ import { photoShows, picFor } from "./pictureCore";
 import type { SetupDraft } from "./setupDraft";
 import { changesDeals } from "./look";
 import { askedHere, asOwner, everyones, ownerFirst } from "./ownerFirst";
+import { onceChange, onceReplay, type OnceMark } from "./once";
+import type { MailPut } from "./mailOut";
 import { publicBase } from "./links";
 import { localDay, realZone } from "./localDay";
 import { closeSync, fsyncSync, openSync, promises as fs, renameSync, statSync, writeFileSync } from "fs";
@@ -288,6 +290,7 @@ import { rnPasteFor, rnPasteOn } from "./rnlink/pasteGate";
 import { monthAfter } from "./rnlink/stints";
 import { homeNo } from "./gdrive/types";
 import { driveFor } from "./gdrive/who";
+import { tapsKept, typedFor } from "./policy/keeps";
 import { asksOf, awayOf, isOffer } from "./visitors/asks";
 import { isStop, sessionEnv, sessionOf, sessionOn, type Session, type SessionMe } from "./session";
 import { askFor, FIRST_FACTS, FIRSTDAY_AGAIN, firstdayEnv, firstdayOf, firstdayOn, holdsTrial, stepOpen, type Firstday } from "./firstday";
@@ -1248,6 +1251,10 @@ export interface State extends MessagingState {
    * map's last-told companies for the bell.
    */
   grow?: GrowState;
+  /** The taps that cost or send something, by their one-time id, a day at most, by member id: Merlin's own answer to each, never what the member typed (lib/once.ts). */
+  onceDone?: Record<string, OnceMark[]>;
+  /** Emails a member asked for that the mail service has not taken yet (lib/mailOut.ts): gone the moment it has. */
+  mailOut?: MailPut[];
   /** Pods (lib/pods): small groups of members around one ideal client, and each member's What you share. RN_PODS only. */
   pods?: PodStore;
   /** Background job runs (lib/worker/runs.ts, Data operations): start, end, items, failures, pages and paid calls. Counts only. */
@@ -2532,7 +2539,7 @@ function mutate<T>(fn: (s: State, seed: Seed) => T, opts: { durable?: boolean; g
   const now = nameNow();
   const by = opts.by ?? (now ? () => now : undefined);
   const p = new Promise<T>((resolve, reject) => {
-    queue.push({ fn: askedHere((s, seed) => withNewPeople(s, seed, fn)), by, resolve: resolve as (v: unknown) => void, reject, ...(opts.graph ? { graph: true } : {}), ...(opts.ownGraph ? { ownGraph: true } : {}) });
+    queue.push({ fn: onceChange(askedHere((s, seed) => withNewPeople(s, seed, fn))), by, resolve: resolve as (v: unknown) => void, reject, ...(opts.graph ? { graph: true } : {}), ...(opts.ownGraph ? { ownGraph: true } : {}) });
     // The writer's loop goes on after this change, for everyone: it never starts inside a member's aside, nor at the turn of the first list that saved.
     if (!flushing) asideNow.exit(() => everyones(() => forAll(() => void flush())));
   });
@@ -8599,6 +8606,8 @@ const NOBODY_BLIND = new Set([
   // What each member opened in the trial and ran the email finder at, by their own id: Nobody did neither. Each open had every plan's
   // shared table built again for everyone (2026-12-22). Their own companies hold both (seenCompanies, ownMarked, openOwn).
   "planOpens", "finds",
+  // The ids of a member's last taps, and emails on their way out (lib/once.ts, lib/mailOut.ts): no record reads either.
+  "onceDone", "mailOut",
   "billing", "found", "findMisses", "seatInvites", "seatPrivate", "benchRates", "n", "at", "firstAt", "hist",
   // A fix waiting for a second member shows to its maker alone (signed out, nobody sees it); one agreed changes values.
   "fixes", "fixLog",
@@ -11072,6 +11081,9 @@ async function fullView(
       // A pasted Revenue Nomad profile link is opened in set-up (RN_PROFILE_LINK).
       ...(!prof.onboarded && rnPasteFor({ agreed: s.grow?.agreed?.[me.id]?.v, ownersTest: isOwnersTest(seed, s, me) }) ? { rnPaste: true as const, ...(prof.rnTold ? { rnTold: prof.rnTold.url } : {}) } : {}),
       ...(driveFor(s, me.id, isOwner(me), nowMs) ? { gdrive: true as const } : {}),
+      // What this browser may keep through a reload (lib/policy/keeps.ts).
+      ...(typedFor(s, me.id, nowMs) ? { keepsTyped: true as const } : {}),
+      ...(tapsKept() ? { keepsTaps: true as const } : {}),
       leads: !prof.leadsOff,
       // "Sent with Merlin" on what they send clients: on unless a Close member turned it off (sentWithShown).
       sentWith: sentWithShown(s, me.id, nowMs),
@@ -12494,6 +12506,11 @@ export async function perform(
       for (const id of keep) ((d.planOpens ??= {})[me0.id] ??= {})[id] ??= at;
     });
     return { message: "" };
+  }
+  // This very tap ran already (lib/once.ts): its first answer, and nothing twice. A note answers by its own id (lib/messages.ts), and Peers with its page.
+  if (typeof a?.type === "string" && !a.type.startsWith("message.") && !a.type.startsWith("peer.")) {
+    const was = onceReplay();
+    if (was) return { message: was.m, ...was.x } as ActionResult;
   }
   // Messages between members live in lib/messages.ts (loaded here, so the two files don't import each other at start).
   if (typeof a?.type === "string" && a.type.startsWith("message.")) return (await import("./messages")).performMessage(token, a, origin);
@@ -16250,7 +16267,7 @@ export async function exportState(): Promise<Omit<State, "benchRates"> & { bench
   // A member's set-up draft (it can name their clients) and their saved proposal blocks and templates are theirs alone too.
   // Money (lib/moneyStore.ts: who pays them, how much and until when) is theirs alone as well.
   // Remove my name requests (the name and email someone typed, the confirmation links) are worked in Pilot metrics and never leave.
-  const { proof: _proof, signins: _signins, signinWaits: _signinWaits, seatAsk: _seatAsk, emailGrants: _emailGrants, network: _network, voice: _voice, companyNotes: _companyNotes, personDrafts: _personDrafts, moves: _moves, paths: _paths, routes: _routes, pipeline: _pipeline, proposals: _proposals, documents: _documents, myTemplates: _myTemplates, memberSignatures: _memberSignatures, aiDrafts: _aiDrafts, workflowAi: _workflowAi, aiUsage: _aiUsage, peers: _peers, close: _close, granola: _granola, gdrive: _gdrive, granolaApp: _granolaApp, clay: _clay, clayApp: _clayApp, clayFound: _clayFound, clayCounts: _clayCounts, fathom: _fathom, evidence: _evidence, evidenceAi: _evidenceAi, caseShare: _caseShare, wins: _wins, pulse: _pulse, auditAi: _auditAi, messageAi: _messageAi, inbox: _inbox, alertWatch: _alertWatch, outbox: _outbox, actnow: _actnow, forgets: _forgets, zones: _zones, setupDrafts: _setupDrafts, p3lib: _p3lib, money: _money, pods: _pods, ...rest } = s as State & { paths?: unknown; granola?: unknown; gdrive?: unknown; granolaApp?: unknown; clay?: unknown; clayApp?: unknown; clayFound?: unknown; clayCounts?: unknown; fathom?: unknown; outbox?: unknown }; // eslint-disable-line @typescript-eslint/no-unused-vars
+  const { proof: _proof, onceDone: _onceDone, mailOut: _mailOut, signins: _signins, signinWaits: _signinWaits, seatAsk: _seatAsk, emailGrants: _emailGrants, network: _network, voice: _voice, companyNotes: _companyNotes, personDrafts: _personDrafts, moves: _moves, paths: _paths, routes: _routes, pipeline: _pipeline, proposals: _proposals, documents: _documents, myTemplates: _myTemplates, memberSignatures: _memberSignatures, aiDrafts: _aiDrafts, workflowAi: _workflowAi, aiUsage: _aiUsage, peers: _peers, close: _close, granola: _granola, gdrive: _gdrive, granolaApp: _granolaApp, clay: _clay, clayApp: _clayApp, clayFound: _clayFound, clayCounts: _clayCounts, fathom: _fathom, evidence: _evidence, evidenceAi: _evidenceAi, caseShare: _caseShare, wins: _wins, pulse: _pulse, auditAi: _auditAi, messageAi: _messageAi, inbox: _inbox, alertWatch: _alertWatch, outbox: _outbox, actnow: _actnow, forgets: _forgets, zones: _zones, setupDrafts: _setupDrafts, p3lib: _p3lib, money: _money, pods: _pods, ...rest } = s as State & { paths?: unknown; granola?: unknown; gdrive?: unknown; granolaApp?: unknown; clay?: unknown; clayApp?: unknown; clayFound?: unknown; clayCounts?: unknown; fathom?: unknown; outbox?: unknown }; // eslint-disable-line @typescript-eslint/no-unused-vars
   // Peers: who passed what to whom, teams and circles stay; what members wrote in them (a pass's note, a team's draft, a circle post) does not.
   const peers = s.peers && {
     ...s.peers,
@@ -16355,6 +16372,8 @@ function purgeMember(s: State, seed: Seed, id: string, nowIso: string): { member
   // The companies their trial opened, and what the email finder found for them alone.
   del(s.planOpens);
   del(s.finds);
+  del(s.onceDone);
+  if (s.mailOut) s.mailOut = s.mailOut.filter((x) => x.by !== id);
   del(s.digest?.members);
   // Google, LinkedIn, the network, and everything private to them.
   del(s.network);

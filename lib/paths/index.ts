@@ -652,7 +652,11 @@ export interface Found {
   me: Me;
   /** Locked companies (internal ids) whose ways in from the member's own files are held back (types.ts fromFile): counted, never shown. */
   lockedWays: Set<string>;
+  /** Of those, the ones where someone from the member's own files works today (hereNow); at the rest, someone they know knows someone, or was there before. */
+  lockedKnow: Set<string>;
 }
+/** The contact works at that company today, by the member's own word or the record: "You know someone here". */
+const hereNow = (t: ContactTarget) => t.degree === 1 && (t.parts.kind === "works" || t.parts.kind === "leads") && !t.parts.elsewhere;
 /** A Found holds its state: the newest states alone (lib/nearMemo.ts). */
 const found = new NearMemo<State, Found>(FOUND_KEPT);
 /**
@@ -809,9 +813,10 @@ export function* foundSteps(seed: Seed, s: State, m: Member, nowMs: number, goog
     const files = new Set<string>();
     if (hide) yield* each(contacts, (c) => void (fromFile(c.src) && files.add(c.key)));
     const lockedWays = new Set<string>();
+    const lockedKnow = new Set<string>();
     for (const [k, l] of all.byContact) {
       if ((++at & STEP_EVERY) === 0) yield;
-      if (files.has(k)) for (const t of l) if (!me.visible(t.target)) lockedWays.add(t.target);
+      if (files.has(k)) for (const t of l) if (!me.visible(t.target)) (lockedWays.add(t.target), hereNow(t) && lockedKnow.add(t.target));
     }
     for (const [id, x] of all.byCompany) {
       if ((++at & STEP_EVERY) === 0) yield;
@@ -836,7 +841,7 @@ export function* foundSteps(seed: Seed, s: State, m: Member, nowMs: number, goog
     const invites = yield* pick(near, isInviteOnly);
     const byKey = new Map<string, Contact>();
     yield* each(contacts, (c) => void byKey.set(c.key, c));
-    hit = { byCompany, byContact, known: all.known, invites, heard: heardNames((s as WithPaths).network?.[m.id]), contacts: byKey, matched: got.matched, csvMatched: got.csvMatched, byLink: got.byLink, me, lockedWays };
+    hit = { byCompany, byContact, known: all.known, invites, heard: heardNames((s as WithPaths).network?.[m.id]), contacts: byKey, matched: got.matched, csvMatched: got.csvMatched, byLink: got.byLink, me, lockedWays, lockedKnow };
     const ver = committedVersion(s);
     // A draft's is kept too, for the change that reads it more than once: it goes with the next two states.
     found.set(s, k, hit);
@@ -958,13 +963,22 @@ export const factsOf = (seed: Seed, s: State, id: string, cut?: Uncleared) => {
 
 /* ---------- the specific ask: who someone can introduce the member to ---------- */
 
-const ROLE_HEAD = /^\s*(new open role|open role)\s*:\s*/i;
+/** "New open role: ", "New fractional role: ", "Contract role: " before a posting's title (lib/roleWork.ts roleLabel). */
+const ROLE_HEAD = /^\s*(?:new\s+)?([a-z-]+)\s+role\s*:\s*/i;
+const TEAM_HEAD = /^\s*open now\s*:\s*/i;
 /** A Crystal Ball row's line as a clause after the company: "hired a fractional CMO 1 month ago", "posted an open VP Sales role". */
 export function nowClause(row: RadarSentRow | undefined): string | null {
   const head = (row?.l ?? "").split(" · ")[0].trim();
   if (!row || !head) return null;
   if (row.kind === "role") {
-    const t = head.replace(ROLE_HEAD, "").replace(/\s*[([{].*$/, "").trim();
+    if (TEAM_HEAD.test(head)) {
+      const n = head.replace(TEAM_HEAD, "").replace(/\s*[([{].*$/, "").trim();
+      return /^\d{1,2} [^\d$€£]+ roles$/.test(n) ? `posted ${n}` : "posted new roles";
+    }
+    // The kind of work the label names stays with the title: "posted an open fractional Head of Sales role".
+    const word = (ROLE_HEAD.exec(head)?.[1] ?? "").toLowerCase();
+    const name = head.replace(ROLE_HEAD, "").replace(/\s*[([{].*$/, "").trim();
+    const t = name && word && word !== "open" && !new RegExp(`\\b${word}\\b`, "i").test(name) ? `${word} ${name}` : name;
     return t && !/\d{2,}|[$€£]/.test(t) ? `posted an open ${t} role` : "posted an open fractional role";
   }
   if (row.kind === "funding") return "just raised a round";
@@ -1141,6 +1155,7 @@ export async function pathsView(token: string | null, nowMs = Date.now()): Promi
     counts,
     people: introPlansOf(seed, s, m, f, nowMs),
     lockedWays: f.lockedWays.size,
+    knowAt: new Set([...f.lockedKnow, ...[...f.byContact.values()].flatMap((l) => l.filter(hereNow).map((t) => t.target))]).size,
     // The one warm-paths number, in layers: the same the map, Home's tile, the weekly email and the bell show.
     warm: warmLayersOf(seed, s, m, nowMs).counts,
   };

@@ -32,6 +32,7 @@ import { FIX_WORDS, hiringManager, type FixKey, type Gate } from "@/lib/outreach
 import { firstOf } from "@/lib/partners";
 import { webLink } from "@/lib/links";
 import { IconExternal, useToast } from "../ui/shared";
+import { trySave } from "../ui/tryAgain";
 import { copyText } from "./hooks";
 import { Sheet, useUi } from "./ui";
 import { useFreeEmail } from "./ui3/homeDayStore";
@@ -267,7 +268,7 @@ export function NoteSheet({
     // The page asks it itself (Home), else the question takes the sheet.
     if (onUsed) (before && toast(before), onUsed());
     else sentAsk.ask(before);
-    if (invite) void ui.act({ type: "invite", engagementId: invite.seatId, note: body }, { quiet: true, silentError: true });
+    if (invite) void trySave(toast, () => ui.act({ type: "invite", engagementId: invite.seatId, note: body }, { quiet: true, silentError: true }));
   };
   const copy = async () => {
     const ok = await copyText(body);
@@ -308,7 +309,7 @@ export function NoteSheet({
       (it) => {
         whenSent(it.id, (x) => {
           // An invite to connect is recorded once it went, as with the mail buttons.
-          if (invite) void ui.act({ type: "invite", engagementId: invite.seatId, note: body }, { quiet: true, silentError: true });
+          if (invite) void trySave(toast, () => ui.act({ type: "invite", engagementId: invite.seatId, note: body }, { quiet: true, silentError: true }));
           if (sendAs?.onGmailSent) sendAs.onGmailSent(x);
           else void loadPipeline(true);
         });
@@ -408,7 +409,9 @@ export function NoteSheet({
                 ? freeEmail
                   ? freeEmailWords(first)
                   : plan ? lockedEmailWords(first) : `${lockedEmailWords(first)} Or copy the note.`
-                : to
+                : ways.locked
+                  ? freeEmail ? freeEmailWords(first) : lockedEmailWords(first)
+                  : to
                   ? `No email yet for ${first}.`
                   : facts.kind === "roleCold" || m.open
                     ? `${hiringManager(m.open?.title ?? facts.role)}. ${m.open?.noLink ? "Copy the note, or find who decides first." : "Copy the note and send it where the posting says."}`

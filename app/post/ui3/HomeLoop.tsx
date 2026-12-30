@@ -15,7 +15,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { usePlace } from "../../ui/place";
 import dynamic from "next/dynamic";
 import onDemand from "../onDemand";
-import { FOLLOW_SHOWN, JOINS_SHOWN, LOGOS_SHOWN, NOTHING_TODAY, NO_WARM, CONN_WARM, HELD_WARM, PHONE_FOLLOW, PHONE_LOGOS, PHONE_PICKS, PHONE_SHOWN, TARGETS_SHOWN, awayWords, dayHead, emptyDay, emptyWords, firstTarget, moreLine, morePicks, nextWords, picksHead, openPicks, followHead, hasPipeline, joinsHead, landsNext, landsWords, networkHead, pipelineHead, podTitle, signalsButton, stageMoney, targetMoves, targetsHead, unvalued, unvaluedLine, wonWords, type DayCo, type DayFollow, type DayNetwork, type DayPick, type DayTarget, type DayWay, type HomeDay } from "@/lib/dayTypes";
+import { FOLLOW_SHOWN, JOINS_SHOWN, LOGOS_SHOWN, NOTHING_TODAY, NO_WARM, CONN_WARM, HELD_WARM, IN_WARM, PHONE_FOLLOW, PHONE_LOGOS, PHONE_PICKS, PHONE_SHOWN, TARGETS_SHOWN, awayWords, dayHead, emptyDay, emptyWords, firstTarget, moreLine, morePicks, nextWords, picksHead, openPicks, followHead, hasPipeline, joinsHead, landsNext, landsWords, networkHead, pipelineHead, podTitle, signalsButton, stageMoney, targetMoves, targetsHead, unvalued, unvaluedLine, wonWords, type DayCo, type DayFollow, type DayNetwork, type DayPick, type DayTarget, type DayWay, type HomeDay } from "@/lib/dayTypes";
 import { underPlan, withoutLead, type ReplyPlan } from "@/lib/firstReply";
 import { STAGE_WORDS, type PipelineView } from "@/lib/pipeline";
 import { picTitle } from "@/lib/paths/ties";
@@ -25,6 +25,7 @@ import type { CoInfo } from "../model";
 import { useApp } from "../shell/pages";
 import { CoLink } from "../CoLink";
 import { useToast } from "../../ui/shared";
+import { trySave } from "../../ui/tryAgain";
 import { SlackConnect } from "../../ui/SlackConnect";
 import { useUi } from "../ui";
 import { loadPipeline, pipelineAct, undoAll, usePipeline } from "../pipelineStore";
@@ -174,22 +175,37 @@ function PlanHome({ day, plan, pipe, look }: { day: HomeDay; plan: ReplyPlan; pi
   );
 }
 
+/** The first target was on this page before (kept on this device): "Your first target is Acme" is said once, then the page asks for the note. */
+function useAgain(entry: string): boolean {
+  const [again] = useState(() => {
+    try {
+      const was = localStorage.getItem("tp_first_target") === entry;
+      if (!was) localStorage.setItem("tp_first_target", entry);
+      return was;
+    } catch {
+      return false;
+    }
+  });
+  return again;
+}
+
 /** Right after the first target (owner's mockup H, day 1): that company and the one next step, the day's others one tap away, Slack last. */
 function FirstTarget({ day, t }: { day: HomeDay; t: DayTarget }) {
   const c = useApp();
   const [all, setAll] = usePlace<boolean>("home.first", false);
   const more = morePicks(day.picks);
   const slack = c.start.journey.steps.find((x) => x.key === "slack");
+  const again = useAgain(t.entry);
   return (
     <div className="dl dl-one" data-day={day.day} data-day-first>
       <PlanSaid />
       <div className="dl-title">
         <h1 className="dl-h1" data-day-head>
-          {dayHead(day)}
+          {dayHead(day, again)}
         </h1>
       </div>
       <ul className="dl-cards" data-n={1} data-day-targets={1}>
-        <TargetCard t={t} first />
+        <TargetCard t={t} first again={again} />
       </ul>
       {more && !all ? (
         <div className="m-panel dl-row1" data-more-picks>
@@ -201,7 +217,8 @@ function FirstTarget({ day, t }: { day: HomeDay; t: DayTarget }) {
       ) : null}
       {all && more ? <Picks day={openPicks(day)} n={0} /> : null}
       <Requests />
-      {slack && !slack.done ? (
+      {/* The path's own row under this names Slack while it is the next step: once on the page is enough. */}
+      {slack && !slack.done && c.start.journey.next?.key !== "slack" ? (
         <div className="dl-row1 quiet" data-first-slack>
           <span>Get company alerts in Slack</span>
           <button type="button" className="m-btn m-btn-secondary" onClick={() => c.start.runJourney("slack")} aria-label="Connect Slack">
@@ -358,7 +375,7 @@ export function usePick(p: DayPick) {
     run(async () => {
       await tapDay({ t: "notNow", id }, async () => {
         const r = await ui.act({ type: "move", id, op: "snooze" }, { quiet: true, silentError: true });
-        toast(r.ok ? "Merlin can show it again in 7 days." : r.message || "That didn't save. Try again.", !r.ok, r.ok ? { action: { label: "Undo", onClick: () => void ui.act({ type: "move", id, op: "undo" }, { quiet: true, silentError: true }).then(() => loadDay()) } } : undefined);
+        toast(r.ok ? "Merlin can show it again in 7 days." : r.message || "That didn't save. Try again.", !r.ok, r.ok ? { action: { label: "Undo", onClick: () => void trySave(toast, () => ui.act({ type: "move", id, op: "undo" }, { quiet: true, silentError: true })).then(() => loadDay()) } } : undefined);
         return r.ok;
       });
     });
@@ -388,10 +405,10 @@ function PickRow({ p }: { p: DayPick }) {
           // Nothing new there this week: what is on file, and only what speaks for it.
           <>
             {p.why && !p.facts ? <span className="dl-mut">{p.why}</span> : null}
-            {(p.fits && !says) || p.warm || p.conn ? (
+            {(p.fits && !says) || p.warm || p.conn || p.inside ? (
               <ul className="dl-chips" aria-label="Why this company">
                 {p.fits && !says ? <Check>Fits you</Check> : null}
-                {p.warm ? <Check>Warm path</Check> : p.conn ? <Check>{CONN_WARM}</Check> : null}
+                {p.warm ? <Check>Warm path</Check> : p.conn ? <Check>{CONN_WARM}</Check> : p.inside ? <Check>{IN_WARM[p.inside]}</Check> : null}
               </ul>
             ) : null}
           </>
@@ -399,7 +416,7 @@ function PickRow({ p }: { p: DayPick }) {
           <ul className="dl-chips" aria-label="Why this company">
             {p.fits ? <Check>Fits you</Check> : null}
             <Check>{p.signal}</Check>
-            {p.warm ? <Check>Warm path</Check> : p.conn ? <Check>{CONN_WARM}</Check> : <li className="dl-chip off">{p.held ? HELD_WARM : NO_WARM}</li>}
+            {p.warm ? <Check>Warm path</Check> : p.conn ? <Check>{CONN_WARM}</Check> : p.inside ? <Check>{IN_WARM[p.inside]}</Check> : <li className="dl-chip off">{p.held ? HELD_WARM : NO_WARM}</li>}
           </ul>
         )}
       </div>
@@ -486,8 +503,8 @@ function Targets({ day, n }: { day: HomeDay; n: number }) {
   );
 }
 
-/** `first`: the first target, the card that is the page: why now is its title, and the next step says "Next". */
-function TargetCard({ t, first = false }: { t: DayTarget; first?: boolean }) {
+/** `first`: the first target, the card that is the page: why now is its title, and the next step says "Next". `again`: the page's headline asks for that step already. */
+function TargetCard({ t, first = false, again = false }: { t: DayTarget; first?: boolean; again?: boolean }) {
   const c = useApp();
   const toast = useToast();
   const ui = useUi();
@@ -525,7 +542,7 @@ function TargetCard({ t, first = false }: { t: DayTarget; first?: boolean }) {
           ))}
         </ol>
       ) : null}
-      <h3 className="dl-h3 sm">{!w ? "Finding your best way in." : first ? nextWords(w) : w.head}</h3>
+      <h3 className="dl-h3 sm">{!w ? "Finding who you know." : first && !again ? nextWords(w) : w.head}</h3>
       {moves && !first ? (
         <p className="dl-moves">
           <b>
@@ -619,7 +636,7 @@ export function useFollow(f: DayFollow, pipe: PipelineView | null) {
     const act = (undo?: true) => (f.hide === "deal" && f.entry ? pipelineAct({ type: "pipeline.hideLate", ids: [f.entry], ...(undo ? { undo } : {}) }) : pipelineAct({ type: "pipeline.hideRow", key: f.key, ...(undo ? { undo } : {}) } as never));
     await tapDay({ t: "followed", key: f.key }, async () => {
       const r = await act();
-      toast(r.message, !r.ok, r.ok ? { action: { label: "Undo", onClick: () => void act(true).then(() => loadDay()) } } : undefined);
+      toast(r.message, !r.ok, r.ok ? { action: { label: "Undo", onClick: () => void trySave(toast, () => act(true)).then(() => loadDay()) } } : undefined);
       return r.ok;
     });
     setBusy(false);
