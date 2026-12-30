@@ -623,6 +623,10 @@ try {
     check("Set up is gone once it is done", !(await p.getByRole("button", { name: "Set up", exact: true }).count()));
   });
   await walk("setup deals", "biEmpty:deals", 1440, async (p) => {
+    // Deals in play and no client yet: Pipeline opens on the deals, and set-up waits behind its button.
+    await p.getByRole("button", { name: "Set up", exact: true }).waitFor();
+    is("deals in play: Pipeline opens on them, never on set-up", await p.getByRole("button", { name: "Set up mine" }).count(), 0);
+    await p.getByRole("button", { name: "Set up", exact: true }).click();
     await p.getByRole("button", { name: "Set up mine" }).click();
     await p.getByRole("button", { name: "Next" }).click();
     is("no proposal yet: one quiet line, and no empty table", [await p.locator(".bi-form tbody tr").count(), await p.locator(".bi-form table").count()], [0, 0]);

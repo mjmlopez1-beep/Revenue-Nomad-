@@ -308,6 +308,8 @@ export interface PathsView {
   people: IntroPlanView[];
   /** Locked companies where ways in from the member's own files are held back until they open them (fromFile): a count only, never which. */
   lockedWays: number;
+  /** Companies where someone the member knows works today, open and locked together: "You know people at 3 companies." A count only. */
+  knowAt?: number;
   /** People you know, the one count (lib/countRules.ts PeopleCount): the same as KnownView.count. */
   known?: PeopleCount;
   /** Warm paths, the one number with its layers (lib/paths/layers.ts): the same as the map, Home's tile and the weekly email. */

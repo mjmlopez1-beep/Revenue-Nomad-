@@ -62,6 +62,10 @@ export interface CoLayer {
 export interface WarmLayers {
   /** Internal company id -> its layers. */
   cos: Map<string, CoLayer>;
+  /** Locked companies the member's own files reach someone at, in no layer yet: counts.held, one by one (internal ids). */
+  heldAt: ReadonlySet<string>;
+  /** Of heldAt, where someone the member knows works today (Found.lockedKnow). */
+  heldKnow: ReadonlySet<string>;
   counts: WarmLayerCounts;
   links: Links;
   /** Connections whose line of sight counted (they turned it on), at most SIGHT_LINKS_MAX. */
@@ -209,7 +213,7 @@ function* layersNow(seed: Seed, s: State, m: Member, nowMs: number, late: () => 
   const mk = `${m.id}:${new Date(nowMs).toISOString().slice(0, 10)}`;
   // Nobody of their own and no connection: no warm path, known without their ways in.
   if (noWarmPath(seed, s, m)) {
-    const none: WarmLayers = { cos: new Map(), counts: { ...NO_LAYERS }, links: new Map(), sightFrom: [], partial: false };
+    const none: WarmLayers = { cos: new Map(), heldAt: new Set(), heldKnow: new Set(), counts: { ...NO_LAYERS }, links: new Map(), sightFrom: [], partial: false };
     per.set(mk, none);
     return none;
   }
@@ -290,12 +294,12 @@ function* layersNow(seed: Seed, s: State, m: Member, nowMs: number, late: () => 
   }
   // Drop what nothing opened (a company reached only through the member themself).
   for (const [id, x] of cos) if (!x.keys.length && !x.links.length && !x.sight.length) cos.delete(id);
-  let held = 0;
-  for (const id of f.lockedWays) if (!cos.has(id) && !own.has(id)) held++;
-  const counts: WarmLayerCounts = { ...NO_LAYERS, held };
+  const heldAt = new Set<string>();
+  for (const id of f.lockedWays) if (!cos.has(id) && !own.has(id)) heldAt.add(id);
+  const counts: WarmLayerCounts = { ...NO_LAYERS, held: heldAt.size };
   for (const x of cos.values()) counts[x.layer === 1 ? "known" : x.layer === 2 ? "linked" : "sight"]++;
   counts.paths = counts.known + counts.linked + counts.sight + counts.held;
-  const out: WarmLayers = { cos, counts, links, sightFrom, partial };
+  const out: WarmLayers = { cos, heldAt, heldKnow: f.lockedKnow, counts, links, sightFrom, partial };
   yield;
   if (!partial) {
     // Sized once for both places it is kept in: walking a big file's layers takes tens of milliseconds.

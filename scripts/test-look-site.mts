@@ -470,7 +470,7 @@ try {
         await p.route("**/api/visitors/mine?live=*", async (r) => {
           const [res, list] = [await r.fetch(), await p.request.get(`${U}/api/visitors/mine`).then((x) => x.json())];
           const v = await res.json();
-          const co = list.view.mine[0];
+          const co = (list.view ?? list).mine[0];
           if (v.view?.rows?.length || v.rows?.length) Object.assign((v.view ?? v).rows[0], { who: "company", key: co.key, ...(co.locked ? { about: co.about } : { name: co.name, website: co.website, id: co.id }) });
           await r.fulfill({ json: v });
         });
