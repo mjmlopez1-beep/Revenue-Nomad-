@@ -416,13 +416,18 @@ for (const width of [390, 1280]) {
     await heard(page, /Saving your changes/, 2500);
   };
   const members = W.ACTIVE.slice(3);
-  for (const how of ["shut", "left"] as const) {
+  // "google": off to Google from the guided first session, whose way back is its people stop.
+  type How = "shut" | "left" | "google";
+  const go = async (page: any, how: How) => {
+    if (how === "shut") await page.close({ runBeforeUnload: true });
+    else await page.goto(how === "left" ? "about:blank" : `${there}/api/integrations/google/start?from=session`, { waitUntil: "commit" }).catch(() => {});
+  };
+  for (const how of ["shut", "left", "google"] as How[]) {
     const m = members.shift()!;
     const { ctx, page } = await begin(m, 1280);
     await toClose(page);
     const waited = !got.some((x) => x.startsWith("close"));
-    if (how === "shut") await page.close({ runBeforeUnload: true });
-    else await page.goto("about:blank");
+    await go(page, how);
     const ok = await until(() => Promise.resolve(closed(m)), 12_000);
     check(`closing the account, and the page is ${how} while a switch still saves: the account closes`, waited && ok && !(await signedIn(m)), { waited, got });
     await ctx.close();
@@ -474,14 +479,13 @@ for (const width of [390, 1280]) {
     }
     await ctx.close();
   }
-  for (const [how, width] of [["shut", 390], ["left", 1280]] as const) {
+  for (const [how, width] of [["shut", 390], ["left", 1280], ["google", 1280]] as [How, number][]) {
     const m = members.shift()!;
     const { ctx, page } = await begin(m, width);
     await signOut(page, width);
     await heard(page, /Saving your changes/, 2500);
     const waited = !got.some((x) => x.startsWith("signOut"));
-    if (how === "shut") await page.close({ runBeforeUnload: true });
-    else await page.goto("about:blank");
+    await go(page, how);
     const ok = await isOut(ctx, 12_000);
     await until(() => Promise.resolve(got.length > 1), 6000);
     check(`${width}: sign out, and the page is ${how} while a switch still saves: signed out, and the switch is saved`, waited && ok && got.includes("nameHidden 200") && got.includes("signOut 200"), { waited, ok, got });
