@@ -128,7 +128,7 @@ export const POST = guarded(async (req: NextRequest) => {
   if (size > FILE_MAX_BYTES + 4096) return fail("That file is too large. Pick one under 8 MB.", 413);
   const raw = await req.text();
   if (raw.length > FILE_MAX_BYTES + 4096) return fail("That file is too large. Pick one under 8 MB.", 413);
-  type Body = { op?: unknown; csv?: unknown; company?: unknown; do?: unknown; route?: unknown; step?: unknown; answer?: unknown; key?: unknown; on?: unknown; keys?: unknown; q?: unknown; seat?: unknown; pick?: unknown; week?: unknown };
+  type Body = { op?: unknown; csv?: unknown; company?: unknown; do?: unknown; route?: unknown; step?: unknown; answer?: unknown; key?: unknown; on?: unknown; keys?: unknown; shown?: unknown; q?: unknown; seat?: unknown; pick?: unknown; week?: unknown };
   let body: Body | null = null;
   try {
     body = parseOwn(raw) as Body;

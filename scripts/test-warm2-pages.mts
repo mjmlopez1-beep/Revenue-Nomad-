@@ -711,7 +711,7 @@ try {
     await look(o.p, "found-one", w);
     await o.p.locator(".w2-stick .m-btn").click();
     await o.p.locator("[data-w2-added]").waitFor();
-    check("...and after", /^1 person added\nClose\nYou can reach 2 more companies\.\n(?:[^\n]+\nAsk Renee\n){2}See all intros$/.test(await say(o.p)), await say(o.p));
+    check("...and after", /^1 person added\nClose\nYou can reach 2 more companies\.\n(?:(?:[A-Z]{1,2}\n)?[^\n]+\nAsk Renee\n){2}See all intros$/.test(await say(o.p)), await say(o.p));
     await look(o.p, "found-one-added", w);
     await o.p.context().close();
 
@@ -721,6 +721,14 @@ try {
     for (const who of ["Renee Oduya", "Marcus Bell"]) await z.p.getByRole("button", { name: `Remove ${who}` }).click();
     check("all removed: Add nobody, and both can still come back", (await btn(z.p)) === "Add nobody" && (await z.p.locator(".w2-rm", { hasText: "Put back" }).count()) === 2);
     await look(z.p, "found-all-removed", w);
+    // Their Claude saves someone else while the sheet is open: that one was never on it, so they stay.
+    await save("none", [["Theo Grantham", "ma", "client"]]);
+    await z.p.locator(".w2-stick .m-btn").click();
+    await sheet(z.p).waitFor({ state: "detached" });
+    await z.p.locator("[data-w2-found]", { hasText: "Claude found 1 person you know." }).waitFor();
+    check("...someone found while the sheet was open is not dropped: the card comes back for them", true);
+    await review(z.p);
+    await z.p.getByRole("button", { name: "Remove Theo Grantham" }).click();
     await z.p.locator(".w2-stick .m-btn").click();
     await sheet(z.p).waitFor({ state: "detached" });
     await z.p.locator("[data-w2-found]").waitFor({ state: "detached" });
