@@ -112,7 +112,7 @@ function seatPay(rate: string | null, pricing: string | null, hoursAWeek: number
 }
 
 /** Read from the served state, whose graph and lists are made once and kept: never from inside a change. */
-function merlinFor(seed: Seed, s: State, me: Member): Merlin {
+export function merlinFor(seed: Seed, s: State, me: Member): Merlin {
   const g = T.graph(seed, s);
   const idx = T.memberIndex(seed, s);
   const tracks = T.tracksOf(seed, s);

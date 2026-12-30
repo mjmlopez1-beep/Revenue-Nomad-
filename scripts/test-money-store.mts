@@ -1539,6 +1539,53 @@ part("5b. A company made here, and Change company");
   await ok({ op: "undo", id: r3.undo! });
   check("...and Undo moves both back", (await entry("mo_kvq"))!.companyId === CO.lark[0] && !!client(await page(), "Larkfield Energy"), (await page()).clients.map((c) => c.face.name));
 
+  // The same on a deal itself, in Pipeline.
+  {
+    const change = (a: Record<string, unknown>) => PA.performPipeline(TOK.VERA, { type: "pipeline.company", id: "mo_open", ...a } as never) as Promise<{ message: string; tap?: { at: string; ids: string[] } }>;
+    const no = (a: Record<string, unknown>) => change(a).then(() => "", (e: Error) => e.message);
+    const undo = (t?: { at: string; ids: string[] }) => PA.performPipeline(TOK.VERA, { type: "pipeline.unsent", ...t } as never);
+    await reset();
+    await drop("KVQ Solutions", "KVQ Digital");
+    const { id: made } = (await T.perform(TOK.VERA, { type: "add", company: "KVQ Solutions", website: "kvqsolutions.example" } as never)) as unknown as { id: string };
+    const wrongId = (await onList("KVQ Solutions"))[0].id;
+    check("a deal's company is added as Add a deal adds it", made === pub(wrongId));
+    await put(null, [deal("mo_open", wrongId, "proposal", { value: { amount: 4000, per: "month" }, start: "2027-03", months: 4, then: "monthly", notes: [{ id: "n1", at: iso(clock), text: "Asked for March" }], people: [{ id: "p1", role: "CEO", name: "Dana Whitfield" }] }), deal("mo_twin", CO.lark[0], "meeting", {})]);
+    const rest = async () => text({ ...(await entry("mo_open")), companyId: 0, markUndo: 0, updatedAt: 0, made: 0 });
+    const kept = await rest();
+    const d1 = await change({ name: "KVQ Digital", site: "kvqdigital.example" });
+    s = await T.loadState();
+    check("a deal: Change company gives the wrong company the right name", d1.message === "KVQ Solutions is now KVQ Digital." && s.companies.find((c) => c.id === wrongId)?.name === "KVQ Digital" && (await rest()) === kept, [d1.message, await entry("mo_open")]);
+    check("...Money has it by that name, with the same numbers", (await page()).proposals.deals.some((x) => x.face.name === "KVQ Digital" && x.amount.includes("4,000")), (await page()).proposals.deals);
+    await undo(d1.tap);
+    s = await T.loadState();
+    check("...and Undo puts it back", s.companies.find((c) => c.id === wrongId)?.name === "KVQ Solutions" && (await rest()) === kept, s.companies.find((c) => c.id === wrongId));
+    const d2 = await change({ name: "Kestrel Bio", company: pub(CO.kestrel[0]) });
+    s = await T.loadState();
+    check("a deal: the right company is on file, so the deal moves and the wrong one goes", (await entry("mo_open"))!.companyId === CO.kestrel[0] && !s.companies.some((c) => c.id === wrongId) && (await rest()) === kept, [d2.message, await entry("mo_open")]);
+    await undo(d2.tap);
+    s = await T.loadState();
+    check("...and Undo brings both back", (await entry("mo_open"))!.companyId === wrongId && s.companies.find((c) => c.id === wrongId)?.name === "KVQ Solutions" && s.values[`${wrongId}.website`]?.value.includes("kvqsolutions"), await entry("mo_open"));
+    check("a deal: a company with an open deal of theirs is said, and nothing moves", /Larkfield Energy has an open deal already/.test(await no({ name: "Larkfield Energy", company: pub(CO.lark[0]) })) && (await entry("mo_open"))!.companyId === wrongId, await no({ name: "Larkfield Energy" }));
+    await I.mutate((d) => void (d.follows[ID.DANA] = [wrongId]));
+    await change({ name: "KVQ Digital" });
+    s = await T.loadState();
+    check("a deal: a company someone else uses keeps its name, and only the deal moves", s.companies.find((c) => c.id === wrongId)?.name === "KVQ Solutions" && (await entry("mo_open"))!.companyId === (await onList("KVQ Digital"))[0].id, await entry("mo_open"));
+    check("...and the new one is theirs to open", (await T.buildView(TOK.VERA)).companies.some((c) => c.name === "KVQ Digital"));
+    await I.mutate((d) => void delete d.follows[ID.DANA]);
+    await drop("KVQ Solutions", "KVQ Digital");
+
+    // A won deal: its client in Money goes with it, and a signed paper stays on the deal.
+    await reset();
+    await put(null, [deal("mo_open", CO.lark[0], "won", { won: { pricing: "monthly", rate: 5000, hours: null, start: "2027-02", months: 6, merlin: true, at: iso(clock - DAY) }, start: "2027-02", months: 6 })]);
+    const cl = (await page()).clients.find((c) => c.face.name === "Larkfield Energy")!;
+    await ok({ op: "setTerm", client: cl.id, term: cl.terms[0].id, set: { notice: 45 } });
+    const w1 = await change({ name: "Kestrel Bio", company: pub(CO.kestrel[0]) });
+    check("a won deal: its client in Money goes with it, with its own agreement", ((c) => !!c && c.terms[0].value.notice === 45)(client(await page(), "Kestrel Bio")) && !(await page()).clients.some((c) => c.face.name === "Larkfield Energy"), (await page()).clients.map((c) => c.face.name));
+    await undo(w1.tap);
+    check("...and Undo moves both back", !!client(await page(), "Larkfield Energy") && !(await page()).clients.some((c) => c.face.name === "Kestrel Bio"), (await page()).clients.map((c) => c.face.name));
+    await reset();
+  }
+
   // The ones already lost: at the next start, once.
   await reset();
   const lost = { id: "mc_lost1", name: "KVY", terms: [], at: iso(clock) } as unknown as MoneyBook["clients"][number];
@@ -2162,7 +2209,7 @@ part("10. What stays private");
   // Nobody else reads it: the record is named in a few places of the whole app (lib/companyFix.ts: only whether another member typed the same company; lib/policy/yeses.ts: only whether they said yes to reading SOWs; lib/moneyBuild.ts: only the drafts the member's own Claude or ChatGPT sent, scripts/test-money-build.mts).
   const files = (d: string): string[] => readdirSync(path.join(ROOT, d), { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? files(`${d}/${f.name}`) : /\.tsx?$/.test(f.name) ? [`${d}/${f.name}`] : []));
   const readers = [...files("lib"), ...files("app")].filter((f) => /\b(?:s|d|st|state|draft|served|now|cur|next)\??\.money\b(?!\s*:)/.test(readFileSync(path.join(ROOT, f), "utf8").replace(/^\s*(?:\*|\/\/).*$/gm, "")));
-  check("only Money itself and the account's own list of records read it", readers.length > 1 && readers.every((f) => /^lib\/(?:moneyStore|companyFix|moneyBuild|moneyWins|table|policy\/yeses)\.ts$|^lib\/moneySow\//.test(f)), readers);
+  check("only Money itself and the account's own list of records read it", readers.length > 1 && readers.every((f) => /^lib\/(?:moneyStore|companyFix|dealCompany|moneyBuild|moneyWins|table|policy\/yeses)\.ts$|^lib\/moneySow\//.test(f)), readers);
   const other = [await tap({ op: "removeClient", client: ids.Coppervale }, "DANA"), await tap({ op: "wonTerms", deal: "mo_lark", signed: true }, "DANA"), await tap({ op: "undo", id: (await book())!.taps!.at(-1)!.id }, "DANA")];
   check("another member can't touch it, and learns nothing by trying", other.every((r) => !r.ok) && !JSON.stringify(other).includes("Coppervale") && !(await book("DANA")) && (await book())!.clients.length === 5, other.map((r) => r.say));
 

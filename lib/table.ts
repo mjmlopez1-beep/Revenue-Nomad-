@@ -7975,6 +7975,7 @@ export function wonCompanyIds(s: Pick<State, "pipeline" | "proposals" | "documen
   for (const c of s.money?.[memberId]?.clients ?? []) if (c.made) out.add(c.made);
   for (const p of s.money?.[memberId]?.payers ?? []) if (p.made) out.add(p.made);
   for (const c of s.evidence?.[memberId] ?? []) if (c.made) out.add(c.made);
+  for (const e of s.pipeline?.[memberId]?.entries ?? []) if (e.made) out.add(e.made);
   // A deal moved to Won counts only when it was won on a plan that had the company open (the trial or
   // a paid plan): on Free, Won on a locked company would open it for nothing.
   const rec = s.billing?.members[memberId];
