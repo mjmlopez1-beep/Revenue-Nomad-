@@ -4,6 +4,7 @@
  * Unlock all (once per record, saying what it buys and asking first from 3 credits), Unlock company, and the company facts still missing.
  * Moved out of Drawer.tsx: the record drawer (phones, RN_UI2 off) and the company page (company/CompanyPage.tsx) both draw these.
  */
+import { ownEmailNow } from "../../network/usePaths";
 import { useRef, useState } from "react";
 import { COMPANY_PRICE, PAID_DETAILS, TRIAL_OPENS_USED, fieldDef } from "@/lib/tableFields";
 import { CAPPED_SHORT, CONTACT_PRICE, NOTHING_HERE, OPEN_EMPTY, OTHER_PRICE } from "@/lib/priceWords";
@@ -56,7 +57,7 @@ export interface Plan {
 }
 /**
  * `freePlan`: the member is on Free with billing live (planKind "free"), where a company opens everything on it at once.
- * `freeMail`: whose email opens free on its own (Your first reply): never part of this, nor of its price.
+ * `freeMail`: whose email opens free on its own (Your first reply): never part of this, nor of its price. Nor is one in the member's own contacts.
  */
 export function planOf(i: CoInfo, freePlan = false, freeMail: readonly string[] = []): Plan {
   // A company found by its exact name is named but not bought: opening it is the company purchase first, so the
@@ -66,7 +67,7 @@ export function planOf(i: CoInfo, freePlan = false, freeMail: readonly string[] 
   // phone come only after it, never with it. So Unlock all there is the company alone.
   const buys = freePlan && (!!i.c.hidden || found);
   const contactDetail = (t: FactRef) => t.entity === "contact" && (PAID_DETAILS as readonly string[]).includes(t.field);
-  const items: FactRef[] = (found ? [{ entity: "company" as const, id: i.c.id, field: "identity" }, ...i.locked] : i.locked).filter((t) => (!buys || !contactDetail(t)) && !(t.entity === "contact" && t.field === "email" && freeMail.includes(t.id)));
+  const items: FactRef[] = (found ? [{ entity: "company" as const, id: i.c.id, field: "identity" }, ...i.locked] : i.locked).filter((t) => (!buys || !contactDetail(t)) && !(t.entity === "contact" && t.field === "email" && (freeMail.includes(t.id) || !!ownEmailNow(t.id))));
   const engs = new Map(i.engs.map((e) => [e.id, e]));
   let cost = 0;
   let contacts = 0;

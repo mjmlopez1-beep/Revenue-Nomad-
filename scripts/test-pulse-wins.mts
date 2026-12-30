@@ -203,7 +203,9 @@ async function served() {
   say("\n7. Served");
   const PORT = Number(process.env.PULSE_WINS_PORT || process.env.PORT || 5895);
   const sdir = newDir("pulsewins-http");
-  const at = (day: string, what: string, detail = "", more = {}) => ({ id: `wn_${what.replace(/\W/g, "").slice(0, 12)}`, day, what, detail, from: { by: "hand" }, see: "client", createdAt: `${day}T12:00:00.000Z`, ...more });
+  /** Wins of one day are read newest written first: the ones listed first here. */
+  let made = 0;
+  const at = (day: string, what: string, detail = "", more = {}) => ({ id: `wn_${what.replace(/\W/g, "").slice(0, 12)}`, day, what, detail, from: { by: "hand" }, see: "client", createdAt: `${day}T12:${59 - made++}:00.000Z`, ...more });
   const yr = new Date(NOW).getUTCFullYear();
   /** That many days back, and never last year's: in the first days of January they are all January 1. */
   const here = (back: number) => (d(back) < `${yr}-01-01` ? `${yr}-01-01` : d(back));
