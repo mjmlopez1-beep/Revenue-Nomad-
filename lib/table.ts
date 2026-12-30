@@ -12303,14 +12303,15 @@ export async function perform(
     const me0 = memberByToken(seed0, token, s0);
     if (!me0) throw new ActionError("You're signed out. Sign in again to add, confirm or unlock.");
     const g0 = viewGraph(seed0, s0);
-    const id0 = companyIndex(g0).get(String(a.companyId ?? ""));
+    const ids = [...new Set([a.companyId, ...(Array.isArray(a.more) ? a.more : [])].slice(0, 100).flatMap((x) => companyIndex(g0).get(String(x ?? "")) ?? []))];
     // On Pro nothing is unlocked, so looking at a company is what opens it: kept once a company, for "You opened" (openedBy).
-    const keep = !!id0 && accessFor(s0, me0.id) === "open" && !openedBy(g0, s0, me0, id0);
-    if (!id0 || (s0.firstOpen?.[me0.id] && !keep)) return { message: "" };
+    // The page sends several looks together (app/post/opened.ts), so a member browsing fast makes one save.
+    const keep = accessFor(s0, me0.id) === "open" ? ids.filter((id) => !openedBy(g0, s0, me0, id)) : [];
+    if (!ids.length || (s0.firstOpen?.[me0.id] && !keep.length)) return { message: "" };
     await mutate((d) => {
       const at = new Date().toISOString();
       (d.firstOpen ??= {})[me0.id] ??= at;
-      if (keep) ((d.planOpens ??= {})[me0.id] ??= {})[id0] ??= at;
+      for (const id of keep) ((d.planOpens ??= {})[me0.id] ??= {})[id] ??= at;
     });
     return { message: "" };
   }

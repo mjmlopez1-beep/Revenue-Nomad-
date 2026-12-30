@@ -45,6 +45,7 @@ import type { RootLook, RootStart } from "@/lib/rootStart";
 import { LandingCtx } from "./landing/skin/landingCtx";
 import { consentPath, takeConnect } from "./oauth/consent/connectReturn";
 import { hasPick, takePick } from "./pickLink";
+import { forgetLooks, withLooks } from "./post/opened";
 
 /* ---------- loading: the shape of what is coming, not a line of gray text ---------- */
 
@@ -714,7 +715,7 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
     const land = () => {
       setViewReady(true);
       setPartial(null);
-      setView((prev) => reuse(prev, v));
+      setView((prev) => reuse(prev, withLooks(v)));
     };
     // The whole table landing behind the first screen (nobody asked for it with a tap): drawn as a transition, so React
     // gives the page back between components and the first screen stays live while the rest is worked out.
@@ -872,9 +873,13 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
     window.addEventListener("merlin:paths-changed", owed);
     // The Revenue Nomad link added seats and details (app/post/rnlink): the table is read again, in set-up too.
     window.addEventListener("merlin:table-owed", owed);
+    // A company looked at on Pro is one they opened: marked on the table in hand (app/post/opened.ts), nothing downloaded.
+    const looked = () => setView((v) => (v ? withLooks(v) : v));
+    window.addEventListener("merlin:looked-at", looked);
     return () => {
       window.removeEventListener("merlin:paths-changed", owed);
       window.removeEventListener("merlin:table-owed", owed);
+      window.removeEventListener("merlin:looked-at", looked);
     };
   }, [sync]);
 
@@ -925,7 +930,7 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
         // An unlock taken back: the credit history's lines of its time go first, and the answer brings back any that stay (another unlock's).
         const undone = a.type === "undoUnlock" ? a.at : null;
         // The answer carries what changed: show it, and download the table again only when others changed it too (settle).
-        setView((v) => (v ? patchView(undone ? { ...v, ledger: v.ledger.filter((l) => l.at !== undone) } : v, r) : v));
+        setView((v) => (v ? withLooks(patchView(undone ? { ...v, ledger: v.ledger.filter((l) => l.at !== undone) } : v, r)) : v));
         settle(r);
       }
       return { ok: true, message: r.message, id: r.id, capped: r.capped, ...(r.moves ? { moves: r.moves } : {}), ...(r.undo ? { undo: r.undo, undoId: r.undoId } : {}), ...(r.seatCode ? { seatCode: r.seatCode } : {}) };
@@ -934,6 +939,7 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
   );
 
   const signOut = useCallback(async () => {
+    forgetLooks();
     const r = await post({ signOut: true });
     // Not signed out (a dropped connection): say so, never a front page that looks signed out.
     if (r.error) return toast(r.error, true);

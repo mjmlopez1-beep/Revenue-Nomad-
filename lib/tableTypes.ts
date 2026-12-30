@@ -1601,7 +1601,7 @@ export type Action =
   /** A locked company's record was opened, or its card expanded: counted for Pilot metrics (once a member, company and day). */
   | { type: "lockedView"; companyId: string }
   /** A company record was opened (any company): the usage funnel's first open, written once a member (State.firstOpen). */
-  | { type: "companyOpened"; companyId: string }
+  | { type: "companyOpened"; companyId: string; /** Others looked at since (Pro): one save for them all. */ more?: string[] }
   /**
    * Unlock several facts in one go (e.g. a whole engagement). Costs what each costs (lib/priceWords.ts priceOf). A hidden
    * company is one purchase with the role, posting and rate of each open role there: asking for
