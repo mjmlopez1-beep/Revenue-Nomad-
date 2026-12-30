@@ -593,8 +593,9 @@ async function main() {
   // The Google submission says what the policy says (docs/google-verification.md), and each answer fits Google's box.
   {
     const kit = src("docs/google-verification.md");
-    const answers = [...kit.matchAll(/^### (?:All five permissions|calendar\.\S+|contacts\.\S+|gmail\.send)\n\n((?:>.*\n)+)/gm)].map((m) => m[1].replace(/^> ?/gm, "").trim());
-    check("the Google submission: six answers of 1,000 characters or fewer, none claiming that nothing is shown to other members", answers.length === 6 && answers.every((x) => x.length <= 1000) && !/never (shown )?to other members|Nothing is shared with other members/.test(answers.join(" ")) && !/never who|separate yes/i.test(kit) && answers.filter((x) => /People who join agree that their pods/.test(x) && /shares only a count/.test(x) && /names, titles/.test(x) && /how well/.test(x)).length === 4, answers.map((x) => x.length));
+    const answers = [...kit.matchAll(/^### (?:All four permissions|calendar\.\S+|contacts\.\S+)\n\n((?:>.*\n)+)/gm)].map((m) => m[1].replace(/^> ?/gm, "").trim());
+    // December 30, 2026: the kit is for what is live, with RN_POD_REACH off. A pod sees a count, after a yes, and no answer says it sees names.
+    check("the Google submission: five answers of 1,000 characters or fewer, each true of a pod today: a count, after a yes, never names", answers.length === 5 && answers.every((x) => x.length <= 1000) && !/never (shown )?to other members|Nothing is shared with other members/.test(answers.join(" ")) && !/pods? (\(small groups they joined\) )?sees? names/.test(answers.join(" ")) && answers.filter((x) => /A pod \(a small group (they|the member) joined\) sees (only )?a count/.test(x) && /say(s)? yes to counting/.test(x)).length === 4, answers.map((x) => x.length));
   }
   check("not for under 18", pt.includes("not for anyone under 18"));
   check(SUPPORT ? `the support address (${SUPPORT}) from RN_SUPPORT_EMAIL` : "no support address set: it says revenuenomad.com", SUPPORT ? pb.includes(`mailto:${SUPPORT}`) : pt.includes("Write to us from revenuenomad.com"));
@@ -791,9 +792,11 @@ async function main() {
   console.log("\nThe verification kit");
   const kit = src("docs/google-verification.md");
   check("it has every scope Merlin asks for, Gmail's apart", [...MAIN_SCOPES.filter((s) => s.startsWith("https://")), SCOPE_GMAIL].every((s) => kit.includes(s)));
-  check("sending from Gmail is in it: its scope, its box, its shot, and that only an approved note goes", kit.includes(`| \`${SCOPE_SEND}\` | sensitive |`) && kit.includes("### gmail.send") && kit.includes("**gmail.send.** Open a contact") && kit.includes("Merlin uses gmail.send for one thing: Approve and send.") && kit.includes("add only the five sensitive scopes"));
+  // December 30, 2026: sending from Gmail left this submission, because RN_SEND is off. Only what Connect Google asks for is in the scope table.
+  const table = [...kit.matchAll(/^\| `(https:\/\/www\.googleapis\.com\/auth\/[^`]+)` \| sensitive \|/gm)].map((m) => m[1]).sort();
+  check("the scope table is exactly the four sensitive scopes Connect Google asks for, and sending is under Later", JSON.stringify(table) === JSON.stringify(MAIN_SCOPES.filter((s) => s.startsWith("https://")).sort()) && kit.indexOf("### Adding gmail.send") > kit.indexOf("## Later") && !kit.slice(0, kit.indexOf("## Later")).includes(SCOPE_SEND), table);
   check("the URLs and the Limited Use sentence", ["https://merlin.revenuenomad.com/privacy", "https://merlin.revenuenomad.com/terms", "revenuenomad.com", LIMITED_USE].every((s) => kit.includes(s)));
-  check("the demo video, CASA, and the recommendation", kit.includes("Demo video") && kit.includes("CASA") && kit.includes("**Submit Calendar, Contacts and sending from Gmail together, once Privacy 1.9 is live. Leave reading Gmail for later.**") && !/January 4|RN_POLICY_NOTICE/.test(kit));
+  check("the demo video, CASA, and the recommendation", kit.includes("Demo video") && kit.includes("CASA") && kit.includes("**Submit Calendar and Contacts now, read-only. Leave sending from Gmail and reading Gmail for later.**") && !/January 4|RN_POLICY_NOTICE/.test(kit));
   check("nothing that looks like a secret or a real client id", !/GOCSPX-|\d{6,}-[a-z0-9]{20,}\.apps\.googleusercontent\.com|sk_live_|re_[A-Za-z0-9]{20,}/.test(kit));
 
   console.log(`\n${passes} passed, ${failures} failed`);
