@@ -37,6 +37,9 @@ const Dawn = () => (
     <path d="M860 35q1.5 9.500 11 11q-9.500 1.500 -11 11q-1.500 -9.500 -11 -11q9.500 -1.500 11 -11Z" fill="#f2b63a" />
     <path d="M560 27q1 6 7 7q-6 1 -7 7q-1 -6 -7 -7q6 -1 7 -7Z" fill="#c9f24d" />
     <path d="M380 200c120-60 230-44 340-22s250 10 380-34v56H380Z" fill="#183f2e" />
+    {[[583, 158, 1], [801, 150, 1.300], [832, 162, 0.900]].map(([x, y, k]) => (
+      <path key={x} transform={`translate(${x} ${y}) scale(${k})`} d="M0 0 9 14H5L12 25H2V32H-2V25H-12L-5 14H-9Z" fill="#0f2b20" />
+    ))}
   </svg>
 );
 export function LiveHero({ tab, h, p, children }: { tab: ReactNode; h: string; p?: string | null; children?: ReactNode }) {

@@ -44,7 +44,7 @@ import { SetUp2 } from "./SetUp2";
 import { Alerts, HostTab, LiveHero, LivePage, LiveRowBtn, LiveTop, Told, liveSites, useSite } from "./site/LivePage";
 import { ADD_ALL, CHART_FROM, EXTRA_WORDS, ORDERS, ORDER_WORDS, PLACES, PLACE_WORDS, START, TIMES, addable, byOther, chartOf, dayCount, daysOf, dotWords, extrasFor, firstWords, headWords, lastWords, lookCode, lookFrom, noneWords, openedWords, otherWords, ownSeen, readOf, rowsOf, showWords, shownRows, sinceWords, mainRead, timeWords, visitWords, type Extra, type Facts, type Place, type Row, type Show, type Shown } from "./model";
 import { titleInLine } from "@/lib/roleWork";
-import { siteColor } from "./site/model";
+import { pageShort, siteColor } from "./site/model";
 import "../looking.css";
 import "./look2.css";
 
@@ -687,7 +687,7 @@ function Panel({ x, plan, rec, live, today, go, hold, notFit, set, add, adding }
           <li key={n}>
             <i className={`l2-c ${e.place}`} style={e.place === "site" ? { background: siteColor(e.what) } : undefined} aria-hidden />
             <span>
-              {e.who ? openedWords(e.who, e.what) : (e.read ?? e.what)}
+              {e.who ? openedWords(e.who, e.what) : (e.read ?? (e.place === "site" ? pageShort(e.what) : e.what))}
               {e.who?.forwarded ? <small>{e.who.forwarded}</small> : null}
             </span>
             <time dateTime={e.day}>{dayWord(e.day, today)}</time>

@@ -99,7 +99,7 @@
 .u3p .sl-feed em { align-self: start; padding-top: 3px; font-size: var(--m-fs-14); font-style: normal; font-weight: 600; color: #26454c; }
 .u3p .sl-who { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: #1d6a7a; color: #ffffff; }
 .u3p .ghost .sl-who { background: #ffffff; color: #1d6a7a; }
-.u3p .sl-alerts { display: flex; flex-direction: column; justify-content: center; gap: 12px; background: linear-gradient(165deg, #fdf3dc, #f8d27c); }
+.u3p .sl-alerts { display: flex; flex-direction: column; gap: 12px; background: linear-gradient(165deg, #fdf3dc, #f8d27c); }
 .u3p .sl-alerts.on { align-items: flex-start; background: #24503a; color: #ffffff; }
 .u3p .sl-alerts.on p { margin: 0; font-size: var(--m-fs-16); }
 .u3p .sl-alerts.on :is(h2, .sl-q) { color: #ffffff; }
@@ -120,6 +120,8 @@
 @media (min-width: 700px) {
   .u3p .sl-hero { flex-direction: row; align-items: center; justify-content: space-between; padding: 30px 36px; }
   .u3p .sl-hero h1 { font-size: var(--m-fs-40); }
+  /* A long headline ends before the sun. */
+  .u3p .sl-hero > div { max-width: 56%; }
   .u3p .sl-c { padding: 26px 28px; }
   .u3p .sl-cols { gap: 6px; margin: 18px 0 0; }
   .u3p .sl-cols li.now { flex-basis: 54px; }

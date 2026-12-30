@@ -335,7 +335,7 @@ try {
     const write = p.locator("[data-send-write]").first();
     if (await write.count()) {
       await write.click();
-      const words = p.getByRole("dialog").locator("textarea").first();
+      const words = p.getByRole("dialog").locator("textarea").last();
       await words.waitFor();
       check(`at ${w}: the note opens with their website under their name`, (await words.inputValue()).trimEnd().endsWith(`\n${HOST}`), await words.inputValue());
       if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `12b-note-${w}.png`) });
@@ -447,7 +447,7 @@ try {
       for (const w of [1440, 390]) {
         const p = await open(k, w);
         await p.locator("[data-look2] [data-site-chart]").waitFor();
-        await p.locator("[data-look2] .l2-rows li").first().waitFor();
+        await p.locator("[data-look2] .sl-rows li").first().waitFor();
         check(`${k} with companies at ${w}: their visits by day, what happens now, and the list under it`, (await p.locator("[data-site-feed]").count()) === 1);
         if (free) {
           const page = await p.locator("[data-looking]").innerText();
@@ -471,7 +471,7 @@ try {
       // Bought from there: Stripe sends them back to the same page, and the names are on it.
       const p = await open("jo", 1440);
       await p.goto(`${U}/?p=radar&look=1&paid=1&plan=pro`, { waitUntil: "domcontentloaded" });
-      await p.locator("[data-look2] .l2-rows li").first().waitFor();
+      await p.locator("[data-look2] .sl-rows li").first().waitFor();
       await p.waitForFunction(() => !location.search.includes("paid"));
       check("back from paying: the same page, with the names, and nothing left in the address", new URL(p.url()).searchParams.get("p") === "radar" && (await p.locator("[data-looking=list]").count()) === 1 && /ha\.example|Halcyon|Harborqa|Juniper/.test(await p.locator("[data-looking]").innerText()));
       await p.context().close();
