@@ -21,17 +21,18 @@ import {
 import { warmNow } from "../../growStore";
 import { LOCKED_WAYS_WHY } from "@/lib/paths/types";
 import { BrandLogo } from "../../../ui/BrandLogo";
+import { goBack, openHere, toTop, usePlace } from "../../../ui/place";
 import { useToast } from "../../../ui/shared";
 import { startGoogle } from "../../network/Network";
 import { WAY_EVENT, useWayIn } from "../../network/useWays";
 import { TeamSheet } from "../../PeerSheets";
 import { setPeopleStart } from "../../people/start";
 import { HowThis } from "../../HowThis";
-import { useApp } from "../../shell/pages";
+import { takeOpenedGrow, useApp } from "../../shell/pages";
 import { Failed } from "../../states";
 import { AskSheet, LockedWays } from "../Warm";
 import { markRoute } from "../askRoute";
-import { takeWarmFocus, useCoActs } from "../data";
+import { WARM_MAP, takeWarmFocus, warmMapDone, warmMapOwed, useCoActs } from "../data";
 import { PageHead, PageShell } from "../frames";
 import { useUi3Head } from "../head";
 import { Ic } from "../icons";
@@ -50,37 +51,45 @@ const LegacyWay = onDemand((loading) => dynamic(() => import("../../network/Ways
 const LegacyAll = onDemand((loading) => dynamic(() => import("../../network/WarmPaths").then((m) => m.WarmPaths), { ssr: false, loading }), { wait: () => <Wait line="Loading every company" shape="table" /> });
 
 type ListK = W2Row["k"] | "now";
+/** The view on screen as the history keeps it (ui/place.ts): "co:<id>", "list:now", "home". */
 type View = { v: "home" } | { v: "person"; id: string } | { v: "co"; id: string } | { v: "nobody"; name: string } | { v: "list"; k: ListK } | { v: "plan"; id: string } | { v: "all" };
+
+const keyOf = (v: View): string => (v.v === "list" ? `list:${v.k}` : v.v === "nobody" ? `nobody:${v.name}` : "id" in v ? `${v.v}:${v.id}` : v.v);
+function viewOf(key: string): View {
+  const at = key.indexOf(":");
+  const [v, id] = at < 0 ? [key, ""] : [key.slice(0, at), key.slice(at + 1)];
+  if (v === "all") return { v };
+  if (!id) return { v: "home" };
+  if (v === "list") return { v, k: id as ListK };
+  if (v === "nobody") return { v, name: id };
+  return v === "person" || v === "co" || v === "plan" ? { v, id } : { v: "home" };
+}
 
 export function Warm2() {
   const c = useApp();
   const [focus] = useState(() => takeWarmFocus());
   const named = focus?.id ?? c.shell.wayCo;
-  const [stack, setStack] = useState<View[]>(() => (named ? [{ v: "home" }, { v: "co", id: named }] : [{ v: "home" }]));
-  const view = stack[stack.length - 1];
-  /** The map of people just added takes the focus, once it is drawn: after "Explore network", and after Back to it. */
-  const bring = useRef(false);
-  const go = (v: View) => setStack((s) => [...s, v]);
-  const back = () => {
-    bring.current = true;
-    setStack((s) => (s.length > 1 ? s.slice(0, -1) : s));
+  // Each view is an entry of its own, so Back, Forward and a reload find it (ui/place.ts).
+  const [key, setKey] = usePlace<string>("warm.view", named ? `co:${named}` : "home", { home: "home" });
+  const view = useMemo(() => viewOf(key), [key]);
+  const go = (v: View) => {
+    const to = keyOf(v);
+    if (to === nowKey.current) return;
+    openHere();
+    setKey(to);
   };
-  // A company named by the address (?w=), and the menu's Warm Paths, which drops it.
-  const had = useRef(c.shell.wayCo);
-  useEffect(() => {
-    const w = c.shell.wayCo;
-    if (w === had.current) return;
-    had.current = w;
-    setStack(w ? [{ v: "home" }, { v: "co", id: w }] : [{ v: "home" }]);
-  }, [c.shell.wayCo]);
+  const nowKey = useRef(key);
+  nowKey.current = key;
+  const back = () => goBack(() => go({ v: "home" }));
   // "See your way in" pressed while this page is up: the shell keeps the page, so it opens the company here.
   useEffect(() => {
     const on = (e: Event) => {
       const to = (e as CustomEvent<string>).detail;
-      if (typeof to === "string" && to) setStack((x) => (x[x.length - 1].v === "co" && (x[x.length - 1] as { id: string }).id === to ? x : [...x, { v: "co", id: to }]));
+      if (typeof to === "string" && to) go({ v: "co", id: to });
     };
     window.addEventListener(WAY_EVENT, on);
     return () => window.removeEventListener(WAY_EVENT, on);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   // Each view starts at its top, with its heading read out.
   const box = useRef<HTMLDivElement>(null);
@@ -88,7 +97,7 @@ export function Warm2() {
   const at = JSON.stringify(view);
   useEffect(() => {
     if (first.current) return void (first.current = false);
-    window.scrollTo(0, 0);
+    toTop();
     const el = box.current;
     if (!el) return;
     const head = () => el.querySelector<HTMLElement>("h1")?.focus({ preventScroll: true });
@@ -112,9 +121,29 @@ export function Warm2() {
   useUi3Head([{ label: "Explore" }], "Warm Paths");
 
   // Kept here, so Back from a company opened on the map is the map again.
-  const [map, setMap] = useState(false);
+  // "See your map" (Home, the weekly email, the bell) opens the map itself.
+  const [map, setMap] = usePlace<boolean>("warm.map", () => warmMapOwed(takeOpenedGrow("map") === "1"), { home: false });
+  useEffect(() => {
+    // It holds through a remount while the app settles, then it is over: the next visit opens the list.
+    const t = setTimeout(warmMapDone, 1500);
+    const on = () => (warmMapDone(), go({ v: "home" }), setMap(true));
+    window.addEventListener(WARM_MAP, on);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener(WARM_MAP, on);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  /** The map of people just added takes the focus, once it is drawn: from the page's top after "Explore network", and where they left it after Back (ui/place.ts). */
+  const bring = useRef<Fresh["bring"]["current"]>(false);
+  const wasOn = useRef(view.v);
+  if (wasOn.current !== "home" && view.v === "home" && !bring.current) bring.current = "keep";
+  wasOn.current = view.v;
   // People just added: the headline and the map say what they opened, for this visit.
-  const [added, setAdded] = useState<{ a: W2Added; lit: boolean } | null>(null);
+  const [just, setAdded] = useState<{ a: W2Added; lit: boolean } | null>(null);
+  // Off again when the menu opens the page fresh, and after a reload.
+  const [isJust, setIsJust] = usePlace<boolean>("warm.added", false, { home: false });
+  const added = isJust ? just : null;
   const toast = useToast();
   const onAdded = (a: W2Added) => {
     // None of them leads to a company the map can draw: the list that has them.
@@ -124,8 +153,9 @@ export function Warm2() {
       c.table.setRecordType("people");
       return c.openPage("table");
     }
-    bring.current = true;
+    bring.current = "top";
     setAdded({ a, lit: true });
+    setIsJust(true);
     if (a.show === "map") setMap(true);
     else requestAnimationFrame(() => box.current?.querySelector<HTMLElement>("h1")?.scrollIntoView({ block: "nearest" }));
   };
@@ -145,7 +175,7 @@ export function Warm2() {
   const legacy = view.v === "plan" || view.v === "all";
   return (
     <>
-      {stack.length > 1 && (
+      {view.v !== "home" && (
         <div className="u3 u3-backbar w2-back">
           <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={back}>
             <Ic n="back" />
@@ -285,7 +315,7 @@ function Home({ nav, map, setMap, added, onAdded }: { nav: Nav; map: boolean; se
   const fresh = added?.a.show === "map" ? { people: added.a.people, cos: added.a.cos, say: addedHead(added.a), lit: added.lit, usual: added.usual, bring: added.bring } : null;
   // Just after "Explore network" the map comes first, and the ask for a source waits under it.
   const source = <Source h={h} onLinkedin={() => setLi(true)} />;
-  const theMap = <MapView key={fresh ? "added" : "all"} onPerson={nav.person} onCo={nav.co} onAll={cards.length ? () => setMap(false) : nav.all} added={fresh} />;
+  const theMap = <MapView key={fresh ? "added" : "all"} onPerson={nav.person} onCo={nav.co} onAll={() => (cards.length && n > cards.length ? nav.list(h.lead as ListK) : nav.all())} added={fresh} />;
   return (
     <>
       {added ? (
@@ -418,7 +448,7 @@ function Meets({ list, nav, bare }: { list: W2Meet[]; nav: Nav; bare?: boolean }
 
 const LIST_LINE: Partial<Record<ListK, string>> = { keep: "They fit you and you have a way in.", find: "They have a need now." };
 function List({ k, nav }: { k: ListK; nav: Nav }) {
-  const [from, setFrom] = useState(0);
+  const [from, setFrom] = usePlace<number>(`warm.from.${k}`, 0);
   const r = useW2<W2List>(`list&k=${k}&from=${from}`);
   const home = useW2<W2Home>("home");
   const d = r.data;
@@ -450,11 +480,11 @@ function List({ k, nav }: { k: ListK; nav: Nav }) {
       ) : null}
       {from > 0 || !last ? (
         <nav className="w2-pages" aria-label="Pages">
-          <button type="button" className="m-btn m-btn-secondary" disabled={!from} onClick={() => (setFrom(Math.max(0, from - W2_PAGE)), window.scrollTo(0, 0))}>
+          <button type="button" className="m-btn m-btn-secondary" disabled={!from} onClick={() => (setFrom(Math.max(0, from - W2_PAGE)), toTop())}>
             Previous
           </button>
           <span className="m-small">{`${from + 1} to ${Math.min(d.n, from + W2_PAGE)} of ${d.n.toLocaleString("en-US")}`}</span>
-          <button type="button" className="m-btn m-btn-secondary" disabled={last} onClick={() => (setFrom(from + W2_PAGE), window.scrollTo(0, 0))}>
+          <button type="button" className="m-btn m-btn-secondary" disabled={last} onClick={() => (setFrom(from + W2_PAGE), toTop())}>
             Next
           </button>
         </nav>

@@ -202,7 +202,7 @@ async function main() {
   const before = T.balance(await t.loadState(), "mem_c");
   const test = await route("POST", { op: "test", id, sample: { company: T.pubId("c_cedar") } });
   const tr = test.j.run!;
-  check("Test workflow: a sample through the stages, stopping at the tap, nothing spent", test.status === 200 && tr.test && tr.spent === 0 && tr.nodes.find((x) => x.node === "s_send")?.status === "waiting" && T.balance(await t.loadState(), "mem_c") === before, tr?.nodes);
+  check("Test workflow: a sample through the stages, stopping at the tap, nothing spent", test.status === 200 && tr.test && tr.spent === 0 && tr.nodes.find((x) => x.node === "s_send")?.status === "done" && tr.status === "done" && T.balance(await t.loadState(), "mem_c") === before, tr?.nodes);
   // Owner review L2: one test and no live run. The list counts live runs only, says the test beside it, and Runs lists it, marked.
   {
     const l2 = await route("GET");

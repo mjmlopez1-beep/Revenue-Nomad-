@@ -13,6 +13,8 @@
  *   said not now, or never answered   never told as a no: the next way in shows instead
  */
 
+import { dayAt, localDay } from "../localDay";
+
 /** How the member and a person stand. */
 export type Rel = "connected" | "known" | "requested" | "new" | "contact" | "quiet" | "closed";
 
@@ -466,15 +468,15 @@ export const meetLine = (m: Pick<W2Meet, "who" | "why" | "n" | "co">): string =>
       ? `${m.who.first} is a stronger way into ${coSay(m.co)}.`
       : `${m.who.first} knows ${plural(m.n, "company", "companies")} you can't reach.`;
 
-/** "today", "yesterday", "on Monday", "on Dec 3". */
+/** "today", "yesterday", "on Monday", "on Dec 3", on the member's own calendar in a browser. */
 export function dayWords(at: string, nowMs: number): string {
   const t = Date.parse(at);
   if (!Number.isFinite(t)) return "earlier";
-  const day = (ms: number) => Math.floor(ms / 86_400_000);
-  const d = day(nowMs) - day(t);
+  const on = Date.parse(`${dayAt(at)}T12:00:00Z`);
+  const d = Math.round((Date.parse(`${localDay(nowMs)}T12:00:00Z`) - on) / 86_400_000);
   if (d <= 0) return "today";
   if (d === 1) return "yesterday";
-  const x = new Date(t);
+  const x = new Date(on);
   return d < 7 ? `on ${x.toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" })}` : `on ${x.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })}`;
 }
 export const waitingLine = (w: Pick<W2Waiting, "kind" | "who" | "at" | "peer">, nowMs: number) => (w.who && w.peer ? `You wrote to ${w.who.first} ${dayWords(w.at, nowMs)}` : !w.who ? `You wrote to who decides ${dayWords(w.at, nowMs)}` : w.kind === "ask" ? `You asked ${w.who.first} ${dayWords(w.at, nowMs)}` : `You asked to connect with ${w.who.first} ${dayWords(w.at, nowMs)}`);

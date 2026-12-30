@@ -27,6 +27,7 @@ import type { Icp } from "../tableTypes";
 import type { HireOdds } from "./types";
 import { runSync, STEP_EVERY, type Steps } from "../stepping";
 import { isNewRole } from "../roleDates";
+import { roleLabel, roleWork } from "../roleWork";
 
 type G = ReturnType<typeof T.graph>;
 type EngNode = G["engagements"] extends Map<string, infer V> ? V : never;
@@ -120,7 +121,8 @@ export function* oddsForSteps(seed: Seed, s: State, ids: Iterable<string>, fn: s
       if (T.isOpenRole(e, s, tracks)) {
         // "New" only for a posting under NEW_ROLE_DAYS old by its own posting day (lib/roleDates.ts): an old posting Merlin found this week is an "Open role".
         const tr = tracks.get(e.id);
-        const noun = isNewRole(tr?.postedAt ?? null, tr?.firstSeen ?? null, nowMs) ? "New open role" : "Open role";
+        const title = T.live(e, s, "role");
+        const noun = roleLabel(title, roleWork(title, T.live(e, s, "type")), isNewRole(tr?.postedAt ?? null, tr?.firstSeen ?? null, nowMs));
         if (efn === mine && T.hiringRole(g, e, s, tracks)) take({ band: "High", score: ROLE_P, why: `Open ${mine} role now · a direct opening`, saw: { kind: "role", line: `${noun}: ${T.live(e, s, "role") ?? `Fractional ${mine}`}` } });
         continue;
       }

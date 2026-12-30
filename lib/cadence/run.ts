@@ -252,7 +252,7 @@ export async function makeWeekly(seed: Seed, s: State, m: Member, base: string, 
   // The map isn't finished and there is no role to write about: not "nothing new" yet.
   if (partial && !fresh.length && !lists.get(m.id)?.length) throw new Error("the map isn't finished");
   const stopUrl = `${base}/api/table/unsubscribe?m=${encodeURIComponent(T.pubId(m.id))}&s=${schedSig(m.id, "weekly")}&r=weekly`;
-  const mail = weeklyMail({ date: dateWords(nowMs, tz), fn: mine, n: fresh.length, roles, map, lists: lists.get(m.id) ?? [], rolesUrl: link(rolesPath), mapUrl: link("/?p=network"), stopUrl });
+  const mail = weeklyMail({ date: dateWords(nowMs, tz), fn: mine, n: fresh.length, roles, map, lists: lists.get(m.id) ?? [], rolesUrl: link(rolesPath), mapUrl: link("/?p=network&map=1"), stopUrl });
   return mail ? { mail, stopUrl } : null;
 }
 

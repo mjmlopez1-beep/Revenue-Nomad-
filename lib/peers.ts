@@ -30,6 +30,7 @@ import { podsOn } from "./pods/core";
 import { randomBytes } from "crypto";
 import { initials } from "./initials";
 import { ownTitle } from "./memberName";
+import { crystalFits } from "./idealClient";
 import { publicBase } from "./links";
 import { referRefusal, sendToAddress, takeAddress, type JoinFace } from "./grow";
 import { leadLandingOn } from "./landing";
@@ -446,11 +447,11 @@ function offerFor(x: Ctx): CircleOffer {
       // A member out of the directory is counted, never named, to someone not in the circle yet.
       members: live.filter((m) => !x.hidden(m.id)).map((m) => ({ first: firstOf(x.idx.byId.get(m.id)!.name), fn: x.fnOfMember(m.id) })),
       size: live.length,
-      why: `${live.length} ${live.length === 1 ? "fractional" : "fractionals"} in ${fns.length ? [...new Set(fns)].slice(0, 3).join(", ") : "other functions"}, serving clients like yours.`,
+      why: `${live.length} ${live.length === 1 ? "fractional" : "fractionals"} in ${fns.length ? [...new Set(fns)].slice(0, 3).join(", ") : "other functions"}, who work with your kind of company.`,
     };
   }
   const shape = mine.shape ?? { industries: [], employees: [] };
-  return { id: null, name: circleName(shape), members: [], size: 0, why: "No circle fits yet. Start one, and Merlin suggests it to fractionals in other functions who serve the same clients." };
+  return { id: null, name: circleName(shape), members: [], size: 0, why: "No circle fits yet. Start one, and Merlin suggests it to fractionals in other functions who work with the same kind of company." };
 }
 
 /** The member a contact of the viewer's is, matched as Fractionals you already know matches them (viewOf). */
@@ -575,10 +576,12 @@ function* viewSteps(seed: Seed, s: State, me: Member, nowMs: number, cut?: Uncle
     card.why = ball
       ? `Serves ${ball} ${ball === 1 ? "company" : "companies"} in your Crystal Ball`
       : serves?.fits || overlap
-        ? `Works with clients like yours${serves?.line ? `: ${serves.line}` : ""}`
-        : fn
-          ? `A ${fn} fractional`
-          : "A fractional on Merlin";
+        ? `Works with your kind of company${serves?.line ? `: ${serves.line}` : ""}`
+        : fn && myFn
+          ? `Covers ${fn}. You cover ${myFn}.`
+          : fn
+            ? `A ${fn} fractional`
+            : "A fractional on Merlin";
     serveScored.push({ r: card, score });
   }
   serveScored.sort((a, b) => b.score - a.score || a.r.name.localeCompare(b.r.name));
@@ -681,8 +684,7 @@ function picksOf(seed: Seed, s: State, me: Member, companyPub: string, rolePub: 
   const firstRole = roles.map((e) => roleOf(x, e.id)).find((r) => r?.fn);
   const needs = role?.fn ?? firstRole?.fn ?? myFn;
   const c = x.g.companies.get(companyId)!;
-  const industry = T.live(c, s, "industry");
-  const employees = T.live(c, s, "employees");
+  const facts = T.fitFactsOf(c, s);
   const recs = recsOf(seed, s, me, nowMs);
   const byMember = new Map(recs.filter((r) => r.memberId).map((r) => [r.memberId!, r] as const));
   const picks: (PeerPick & { score: number })[] = [];
@@ -694,7 +696,7 @@ function picksOf(seed: Seed, s: State, me: Member, companyPub: string, rolePub: 
     if (!forTeam && x.leadsOff(m.id)) continue;
     const fn = x.fnOfMember(m.id);
     const icp = x.prof(m.id).icp;
-    const fits = (!!industry && !!icp?.industries.includes(industry)) || (!!employees && !!icp?.employees.includes(employees));
+    const fits = crystalFits(icp, facts);
     const best = forTeam ? complements(myFn, fn) : !!needs && fn === needs;
     const rec = byMember.get(T.pubId(m.id));
     const pod = mates.has(m.id);
@@ -1927,7 +1929,7 @@ export async function performPeer(token: string | null, raw: Action, origin?: st
         const shape = x.shapeOf(me.id) ?? { industries: [], employees: [] };
         const c: Circle = { id: newId("ci"), name: circleName(shape), at: now, members: [{ id: me.id, at: now }], industries: shape.industries.slice(0, 4), employees: shape.employees.slice(0, 3), posts: [], readAt: { [me.id]: now } };
         p.circles.push(c);
-        return { message: `You started ${c.name}. Merlin suggests it to fractionals in other functions who serve the same clients, up to ${CIRCLE_MAX}.`, me: me.id };
+        return { message: `You started ${c.name}. Merlin suggests it to fractionals in other functions who work with the same kind of company, up to ${CIRCLE_MAX}.`, me: me.id };
       }
       case "peer.circleLeave": {
         const c = circleOfMember(p, me.id);

@@ -23,7 +23,7 @@ import { saysWho } from "../policy/yeses";
 import { signerNameOk, signerNameProblem, tidySignerName } from "../signerName";
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "crypto";
 import { isLooking } from "../look";
-import { AS_MEMBER_SAY, ActionError, loadSeed, loadState, memberByToken, perform, viewPatch, tableInternals as T, type Member, type Seed, type State } from "../table";
+import { AS_MEMBER_SAY, ActionError, loadSeed, loadState, memberByToken, perform, viewPatch, tableInternals as T, zoneOf, type Member, type Seed, type State } from "../table";
 import { ownTitle } from "../memberName";
 import { MAX_ATTACHMENT_BYTES, emailEnabled, sendEmail } from "../email";
 import { FIND_MIN, functionOf } from "../tableFields";
@@ -157,7 +157,7 @@ const sortKeys = (x: unknown): unknown =>
 /** The SHA-256 of the document's canonical JSON (keys sorted), hex. */
 export const hashDoc = (d: FrozenDoc) => createHash("sha256").update(JSON.stringify(sortKeys(d))).digest("hex");
 
-const fmtDay = (ms: number) => new Date(ms).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
+const fmtDay = (ms: number, tz = "UTC") => new Date(ms).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: tz });
 
 /** The document as sent. `close`: the member has Close now, so the client picks from its options (a Free or Pro proposal stays one price). */
 function freeze(p: StoredProposal, signer: SignerInfo, now: string, close: boolean): FrozenDoc {
@@ -699,7 +699,7 @@ export async function createProposal(
       set("client.signerName", cleanLine(deal.to.name, 100), "pipeline");
       set("client.signerTitle", cleanLine(deal.to.role, 100), "pipeline");
     }
-    set("proposal.date", fmtDay(nowMs), "manual");
+    set("proposal.date", fmtDay(nowMs, zoneOf(s, me.id)), "manual");
     const t = templateDef(templateId);
     const p: StoredProposal = {
       id: newId("pr_"),

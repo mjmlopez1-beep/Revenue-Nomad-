@@ -21,6 +21,7 @@
  * how many people they know at companies on Merlin, the warmest three, and the next step.
  */
 import { fileLine } from "@/lib/countRules";
+import { dayAt } from "@/lib/localDay";
 import { contactsShown, notShown, onlyYou } from "@/lib/policy/words";
 import { LINKEDIN } from "@/lib/externalSteps";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -43,7 +44,7 @@ import { ExportPanel } from "./ExportPanel";
 export type SourceKey = "google" | "linkedin" | "csv";
 
 const n = (x: number) => x.toLocaleString("en-US");
-const fmtDay = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+const fmtDay = (iso: string) => new Date(`${dayAt(iso)}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
 /** What each source reads and what it never does: the words the member decides on. */
 export const SOURCE_TEXT: Record<SourceKey, { name: string; sub: string; reads: string[]; never: string[]; foot: string }> = {
@@ -90,8 +91,12 @@ const Cross = () => (
 );
 
 const WARM_WORD: Record<Warmth, string> = { Hot: "Strong", Warm: "Good", Fading: "Fading", Cold: "Cold" };
-/** The People page's word for how warm: Strong, Good, Fading, Cold (Google's Hot, Warm, Fading, Cold). A file alone is Cold: a saved name, never met. */
-export const warmWord = (w: Warmth | null) => (w ? WARM_WORD[w] : "Cold");
+/** The People page's word for how warm: Strong, Good, Fading, Cold (Google's Hot, Warm, Fading, Cold). */
+/** No grade (a file, a LinkedIn connection: lib/paths/rank.ts relBandOf) says how they are known, never "Cold". */
+export const warmWord = (w: Warmth | null) => (w ? WARM_WORD[w] : "In your contacts");
+/** The line under that word, or null when it would only say the same again ("In your contacts file"). */
+export const whyUnder = (w: Warmth | null, why: string) => (!w && why.startsWith("In your contacts") ? null : why);
+export const warmTone = (w: Warmth | null) => (w ? WARM_WORD[w].toLowerCase() : "cold");
 
 /** What each source holds for this member, in a few words for the radio's second line. */
 function statusOf(k: SourceKey, paths: PathsView | null, google: { on: boolean; configured: boolean; connected: boolean; read: string | null }): string | null {

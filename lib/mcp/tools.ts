@@ -37,7 +37,7 @@ import { planPeople } from "../firstReplyServer";
 import { FREE_EMAILS, FREE_EMAIL_GONE } from "../firstReplyWords";
 import { TRIAL_NAME, planName } from "../billing/rules";
 import type { Action, Cell, EngagementRec, IcpKey, Me, PersonRec, RateStat } from "../tableTypes";
-import { ICP_KEYS, ICP_NEW_KEYS, icpList, sourceWords } from "../idealClient";
+import { ICP_KEYS, ICP_NEW_KEYS, icpList, sourceWords, valueBy } from "../idealClient";
 import { clientAt, fitCount, fitFor } from "@/app/post/ui3/model";
 
 /** The ideal client's criteria as my_account names them. */
@@ -86,6 +86,8 @@ import { readOf, readWire } from "../read/theRead";
 import { closestCase, resultWords } from "../evidence/closest";
 import type { RadarRow } from "../radar/types";
 import { isFullTimeRole, roleKey } from "../matchRules";
+import { roleLevel } from "../seniority";
+import { workOfRec, workRank } from "../roleWork";
 import { companyHiring, countsAsDemand, forWhom, groupOf, kindLabel, networkGroupTitle } from "../oppKind";
 import { seatGoing, seatUndated } from "../seatNow";
 import { MORE_MOVES_LINE, buyerWhat, findBuyer, hiredWords, isBuyer, knowLine, moveWithoutPerson, type FindBuyer } from "../moves";
@@ -917,7 +919,7 @@ interface OpenRoles {
   criteria: ReturnType<typeof cleanCriteria>["criteria"];
   days: number | null;
 }
-/** The open roles that match, newest first. In steps: every seat on Merlin is read for it. */
+/** The open roles that match, fractional first, then newest. In steps: every seat on Merlin is read for it. */
 export const openRoles = (mv: MemberView, a: RoleArgs): Promise<OpenRoles> => inSteps(roleSteps(mv, a), "mcp.roles");
 function* roleSteps(mv: MemberView, a: RoleArgs): Steps<OpenRoles> {
   const fn = a.function ? listValue("function", FUNCTIONS, a.function) : undefined;
@@ -952,8 +954,11 @@ function* roleSteps(mv: MemberView, a: RoleArgs): Steps<OpenRoles> {
       (demand ? out : network).push({ i, e, at });
     }
   }
-  out.sort((x, y) => y.at.localeCompare(x.at));
-  network.sort((x, y) => y.at.localeCompare(x.at));
+  // Fractional, then interim and contract (lib/roleWork.ts), each newest first; a leader's role before one under a leader.
+  const under = (e: EngagementRec) => (roleLevel(shown(e.cells.role), shown(e.cells.type)) === "support" ? 1 : 0);
+  const order = (x: { e: EngagementRec; at: string }, y: { e: EngagementRec; at: string }) => under(x.e) - under(y.e) || workRank(workOfRec(x.e)) - workRank(workOfRec(y.e)) || y.at.localeCompare(x.at);
+  out.sort(order);
+  network.sort(order);
   return { roles: out, network, criteria, days };
 }
 
@@ -975,6 +980,7 @@ export function roleOut(i: CoInfo, e: EngagementRec, mv?: MemberView): ToolOut {
     company: i.c.name,
     ...(i.c.hidden ? { company_hidden: true, about_the_company: i.teaser || undefined, ...(missing ? { not_on_file: missing } : {}) } : {}),
     ...facts,
+    ...(workOfRec(e) ? { work: workOfRec(e) } : {}),
     ...creditOf(facts.posting),
     // What kind of opportunity it is when not a direct client's (lib/oppKind.ts): "Through {intermediary}" on a confirmed
     // engagement, else the network, firm, marketplace or staffing firm that posted it. Added fields only.
@@ -1117,12 +1123,12 @@ export async function myAccount(ctx: Ctx): Promise<ToolOut> {
                     IDEAL_OUT[k],
                     (me.icp![k] ?? []).map((v) => ({
                       value: v,
-                      source: sourceWords(icpList(me.ideal!.stated, k).some((x) => x.toLowerCase() === v.toLowerCase()), (me.ideal!.learned[k] ?? []).find((x) => x.v.toLowerCase() === v.toLowerCase())?.from),
+                      source: sourceWords(icpList(me.ideal!.stated, k).some((x) => x.toLowerCase() === v.toLowerCase()), (me.ideal!.learned[k] ?? []).find((x) => x.v.toLowerCase() === v.toLowerCase())?.from, valueBy(me.ideal!.guessed, k, v)),
                     })),
                   ]),
                 ),
                 ...(Object.keys(me.ideal.dropped).length ? { removed_by_the_member: me.ideal.dropped } : {}),
-                note: "The ideal client is what the member chose plus what their own clients have in common. The member edits it, and removes a learned value, in Settings on Merlin.",
+                note: "The ideal client is what the member saved. A source of Merlin suggests is a guess from set-up they have not changed. The member edits it, and removes a learned value, in Settings on Merlin.",
               }
             : {}),
         },

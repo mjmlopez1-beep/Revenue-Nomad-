@@ -109,7 +109,9 @@
 .hn2 .hn2-linkish { display: flex; align-items: center; min-width: 0; padding: 0; border: 0; background: none; text-align: left; font: inherit; font-size: var(--m-fs-16); font-weight: 700; color: var(--m-ink, #0b1d18); cursor: pointer; }
 .hn2 .hn2-linkish:focus-visible { outline: 2px solid var(--m-forest-3, #3f6b5a); outline-offset: 2px; border-radius: 4px; }
 .hn2 .hn2-ell { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.hn2 .hn2-table .hn2-co { font-size: var(--m-fs-14); }
+/* Wraps: company, kind of work and day all read in full. */
+.hn2 .hn2-table .hn2-co { font-size: var(--m-fs-14); white-space: normal; }
+.hn2 .hn2-table .hn2-day { white-space: nowrap; }
 .hn2 .hn2-table .hn2-warm { font-size: var(--m-fs-14); }
 
 @media (min-width: 900px) {

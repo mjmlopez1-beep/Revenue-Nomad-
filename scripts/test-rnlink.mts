@@ -110,6 +110,9 @@ check("card words: never open with a bare It or This, no AI words", Object.value
   check("set-up: no separate Revenue Nomad card above the tiles", !/<RnLinkCard\b/.test(as) && !/RnLinkCard/.test(as));
   check("set-up: the Revenue Nomad tile opens the review sheet when found, and otherwise asks for the link as before", /w === "rn" && rnHere \? \(setWay\(null\), setRnSaid\(null\), setRnOpen\(true\)\)/.test(as) && /rnHere \? RN_FOUND_LINE : "Paste your Revenue Nomad profile link\. Merlin matches your seats\."/.test(as) && /<RnSheet\b/.test(as) && /useRnLink\(!!me\.rnLink\)/.test(as));
   check("set-up: the four tiles stay one size (the found tile is the same button, no panel under it)", (as.match(/className=\{`as-way\$\{way === w \? " on" : ""\}`\}/g) ?? []).length === 1 && !/as-way-rn-found/.test(as));
+  const link = src("app/post/rnlink/RnLink.tsx");
+  const opens = link.match(/<RnReview\b[\s\S]*?\/>/g) ?? [];
+  check("every review that can add seats has the hide box, saved first (set-up's and Settings')", opens.length === 2 && opens.every((x) => /\shide=\{/.test(x) && /\sbeforeClaim=\{/.test(x)), opens);
   check("Settings, Your profile keeps its card", /<RnLinkCard[^>]*where="settings"/.test(src("app/post/settings/SettingsPage.tsx")));
 }
 check("base: the API by default; a local mock or another revenuenomad.com host only", C.rnBase({}) === "https://api.revenuenomad.com" && C.rnBase({ RN_PLATFORM_BASE: "http://127.0.0.1:9" }) === "http://127.0.0.1:9" && C.rnBase({ RN_PLATFORM_BASE: "https://evil.example" }) === "https://api.revenuenomad.com" && C.rnBase({ RN_PLATFORM_BASE: "http://10.0.0.1" }) === "https://api.revenuenomad.com");
@@ -354,7 +357,11 @@ const g2 = (await route("mem_op", "GET")).j.rnlink!;
 const keys = g2.review!.seats.map((s) => s.key);
 const dupeKey = g2.review!.seats.find((s) => s.dupe)!.key;
 const coBefore = (await t.loadState()).companies.length;
-const add = await route("mem_op", "POST", { op: "add", seats: keys, facts: ["fn", "industries", "rate", "availability", "headline", "badge"] });
+// Only the seats that were on the screen: a row that reads otherwise now is left for them to see.
+const M2 = await import("../lib/rnlink/model");
+const other = await route("mem_op", "POST", { op: "add", seats: keys, facts: [], seen: g2.review!.seats.map((s) => M2.seatSeen({ ...s, company: "Another Made Up" })) });
+check("add: a seat that wasn't on the screen as it reads now is not added", other.status === 200 && (await engsOf("mem_op")) === engBefore && (await t.loadState()).companies.length === coBefore, other.j.message);
+const add = await route("mem_op", "POST", { op: "add", seats: keys, facts: ["fn", "industries", "rate", "availability", "headline", "badge"], seen: g2.review!.seats.map(M2.seatSeen) });
 const s1 = await t.loadState();
 const mine = s1.engagements.filter((e) => e.by === "mem_op");
 check("add: the two new seats, never the one they had (its key sent too)", mine.length === engBefore + 2 && keys.includes(dupeKey), { mine, add: add.j.message });

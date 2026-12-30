@@ -281,7 +281,7 @@ const KIND: Record<RadarKind, { label: string; icon: IconArt }> = {
   rehire: { label: "Hired fractionals before", icon: "rehire" },
   tenure: { label: "Seat at 12 months", icon: "tenure" },
   arrival: { label: "New leader", icon: "arrival" },
-  departure: { label: "Leader left", icon: "departure" },
+  departure: { label: "Leader no longer listed", icon: "departure" },
   gap: { label: "No leader on their team page", icon: "gap" },
   funding: { label: "Raised money", icon: "funding" },
   "sales-build": { label: "Team hiring", icon: "team" },

@@ -9,7 +9,7 @@
  * Neither answer keeps the order of an array in the state (rows have none in Postgres): both sort by id.
  */
 import type { FieldValue, State } from "../table";
-import { STARTER_CREDITS } from "../table";
+import { STARTER_CREDITS, tableInternals as T } from "../table";
 import type { PipelineLog } from "../pipeline";
 import type { InboxEntry } from "../inbox";
 import type { StoredConversation } from "../messageState";
@@ -184,7 +184,7 @@ export const QUESTIONS: { [K in QuestionName]: Question<K> } = {
           const mine = v.by === me;
           if (v.status !== "live" && !mine) continue;
           const conf = s.verifications[k] ?? [];
-          const open = mine || !!s.unlocks[k]?.includes(me) || (plan && opened.has(id) && !HOLDER_FIELDS.includes(k.slice(k.lastIndexOf(".") + 1)));
+          const open = mine || T.openedDetail(s, k, me, k.slice(k.lastIndexOf(".") + 1), v.value) || (plan && opened.has(id) && !HOLDER_FIELDS.includes(k.slice(k.lastIndexOf(".") + 1)));
           out.push({ id: k, at: v.at, status: v.status, mine, confirms: conf.length, confirmed: conf.includes(me), ...(open ? { value: v.value } : {}) });
         }
       return {

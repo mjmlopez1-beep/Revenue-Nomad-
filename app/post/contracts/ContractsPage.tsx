@@ -35,6 +35,7 @@ import { DocBuilder, dapi } from "../DocBuilder";
 import { CloseBuildPrompt } from "../Proposals";
 import { ActivityPanel } from "../Activity";
 import { stamp } from "../../sign/doc";
+import { dayShort as short, paperShort } from "./days";
 import { ContractFlow, readUpload, starterFile, type FlowStart } from "./ContractsHome";
 import { onOpenContract, takeContract } from "./open";
 import { SortHeader, useSort, type SortCol } from "../../ui/sortable";
@@ -46,7 +47,7 @@ const NETWORK = "Merlin couldn't be reached. Check your connection and try again
 const STRIP = "Contracts you wrote anywhere, signed here. Drop a PDF and Merlin places the signature, name and date fields. You check who signs and send. You get an alert when it is opened, and a sealed copy when it is signed.";
 const DAY = 86_400_000;
 const firstOf = (s: string) => s.trim().split(/\s+/)[0] || s;
-const short = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }) : "");
+
 const initials = (s: string) =>
   s
     .split(/\s+/)
@@ -122,7 +123,7 @@ interface Row {
   doc?: DocumentRec;
   reason?: string | null;
   signers: { name: string; title: string | null; email: string; me: boolean; state: string }[];
-  events: { t: string; at: string }[];
+  events: { t: string; at: string; /** Printed on the signed paper: its day reads as the paper has it. */ paper?: boolean }[];
 }
 
 const EVENT_WORDS: Record<string, string> = {
@@ -191,7 +192,7 @@ function rowOf(d: DocumentRec, nowMs: number): Row {
       me: x.sender,
       state:
         x.status === "signed"
-          ? `Signed ${short(x.signedAt)}`
+          ? `Signed ${paperShort(x.signedAt)}`
           : x.status === "declined"
             ? `Declined ${short(x.declinedAt)}`
             : x.status === "viewed"
@@ -206,7 +207,7 @@ function rowOf(d: DocumentRec, nowMs: number): Row {
     })),
     events: d.events
       .filter((e) => e.kind !== "code_sent")
-      .map((e) => ({ t: `${EVENT_WORDS[e.kind] ?? e.kind}${e.who && nameBy(e.who) && (e.kind === "viewed" || e.kind === "signed" || e.kind === "notified" || e.kind === "declined") ? ` · ${nameBy(e.who)}` : ""}${e.kind === "declined" && e.note ? `: ${e.note}` : ""}`, at: e.at })),
+      .map((e) => ({ t: `${EVENT_WORDS[e.kind] ?? e.kind}${e.who && nameBy(e.who) && (e.kind === "viewed" || e.kind === "signed" || e.kind === "notified" || e.kind === "declined") ? ` · ${nameBy(e.who)}` : ""}${e.kind === "declined" && e.note ? `: ${e.note}` : ""}`, at: e.at, paper: st === "signed" || e.kind === "signed" })),
     ...(nowMs ? {} : {}),
   };
 }
@@ -266,7 +267,7 @@ function exampleRows(nowMs: number): Row[] {
       ends: iso(24),
       sealed: null,
       signers: [
-        { name: "Owen Reyes", title: "CEO", email: "owen@larkspurlearning.example", me: false, state: `Signed ${short(iso(-1))}` },
+        { name: "Owen Reyes", title: "CEO", email: "owen@larkspurlearning.example", me: false, state: `Signed ${paperShort(iso(-1))}` },
         { name: "You", title: null, email: "", me: true, state: "Your turn" },
       ],
       events: [
@@ -295,8 +296,8 @@ function exampleRows(nowMs: number): Row[] {
       ends: null,
       sealed: iso(-10),
       signers: [
-        { name: "Sam Iverson", title: "CEO", email: "sam@northwindclinics.example", me: false, state: `Signed ${short(iso(-10))}` },
-        { name: "You", title: null, email: "", me: true, state: `Signed ${short(iso(-10))}` },
+        { name: "Sam Iverson", title: "CEO", email: "sam@northwindclinics.example", me: false, state: `Signed ${paperShort(iso(-10))}` },
+        { name: "You", title: null, email: "", me: true, state: `Signed ${paperShort(iso(-10))}` },
       ],
       events: [
         { t: "Sent for signature", at: iso(-13) },
@@ -719,7 +720,7 @@ export function ContractsPage() {
     const ff = firstOf(r.who);
     switch (r.st) {
       case "turn":
-        return [`${ff} signed${r.signed ? ` on ${short(r.signed)}` : ""}. Your saved signature goes on in one click on your own signing page. Then it is sealed and you both get the signed PDF.`, "Sign it now", () => void signNow(r)];
+        return [`${ff} signed${r.signed ? ` on ${paperShort(r.signed)}` : ""}. Your saved signature goes on in one click on your own signing page. Then it is sealed and you both get the signed PDF.`, "Sign it now", () => void signNow(r)];
       case "opened":
         return [`${ff} opened it ${r.openedN === 1 ? "once" : `${r.openedN || 2} times`} and has not signed. A short note today is well timed.`, "See when to follow up", () => setTab("activity")];
       case "sent":
@@ -776,7 +777,7 @@ export function ContractsPage() {
       })()}
       {cur.sealed && (
         <div className="ct-sealcard">
-          <strong>Sealed {short(cur.sealed)}</strong>
+          <strong>Sealed {paperShort(cur.sealed)}</strong>
           {cur.doc?.finalSha256 && (
             <span className="ct-sub">
               Fingerprint (SHA-256) <code>{cur.doc.finalSha256.slice(0, 8)}</code> and {cur.doc.finalSha256.length - 8} more characters, printed on its audit trail page.
@@ -794,10 +795,10 @@ export function ContractsPage() {
                   <strong>This copy matches what was signed</strong>
                   {check.answer.signers.map((x, i) => (
                     <span key={i}>
-                      Signed by {x.name}, {short(x.at)}
+                      Signed by {x.name}, {paperShort(x.at)}
                     </span>
                   ))}
-                  <span>Sealed by Merlin, {short(check.answer.sealedAt)}</span>
+                  <span>Sealed by Merlin, {paperShort(check.answer.sealedAt)}</span>
                   <span className="ct-sub">Anyone can do this check at /check with no account. The file is never kept.</span>
                 </>
               ) : check.answer.result === "changed" ? (
@@ -862,7 +863,7 @@ export function ContractsPage() {
                 <li key={i}>
                   <span>{e.t}</span>
                   <span className="ct-sub" title={stamp(e.at)}>
-                    {short(e.at)}
+                    {(e.paper ? paperShort : short)(e.at)}
                   </span>
                 </li>
               ))}
@@ -907,10 +908,12 @@ export function ContractsPage() {
   );
 
   /* ----- the table (cards on phones) ----- */
+  /** Sealed: when it went out and was opened is printed on the paper too. */
+  const on = (r: Row) => (r.st === "signed" ? paperShort : short);
   const cells = (r: Row): [string, string][] => [
-    r.sent ? [short(r.sent), `to ${firstOf(r.who)}`] : ["Not sent", ""],
-    r.opened ? [short(r.opened), r.openedN > 1 ? `${r.openedN} times` : "once"] : live(r) ? ["Not yet", "Alert is on"] : r.sent ? ["Never", ""] : ["", ""],
-    r.st === "signed" ? [short(r.signed), ""] : r.st === "turn" ? [`${firstOf(r.who)}, ${short(r.signed)}`, "You sign next"] : r.st === "declined" ? ["Declined", ""] : live(r) ? ["Not yet", ""] : r.sent ? ["Not signed", ""] : ["", ""],
+    r.sent ? [on(r)(r.sent), `to ${firstOf(r.who)}`] : ["Not sent", ""],
+    r.opened ? [on(r)(r.opened), r.openedN > 1 ? `${r.openedN} times` : "once"] : live(r) ? ["Not yet", "Alert is on"] : r.sent ? ["Never", ""] : ["", ""],
+    r.st === "signed" ? [paperShort(r.signed), ""] : r.st === "turn" ? [`${firstOf(r.who)}, ${paperShort(r.signed)}`, "You sign next"] : r.st === "declined" ? ["Declined", ""] : live(r) ? ["Not yet", ""] : r.sent ? ["Not signed", ""] : ["", ""],
     live(r) ? (r.ends ? [short(r.ends), `in ${Math.max(0, Math.ceil((Date.parse(r.ends) - nowMs) / DAY))} days`] : ["No end date", ""]) : r.st === "expired" ? [short(r.ends), "ended"] : r.sent ? ["Closed", ""] : ["", ""],
   ];
   const quiet = /^(Not yet|Not sent|Not signed|Never|Closed|None)$/;
@@ -1027,7 +1030,7 @@ export function ContractsPage() {
                 <td>
                   {r.sealed ? (
                     <span className="ct-sealed">
-                      <IconCheck size={13} /> {short(r.sealed)}
+                      <IconCheck size={13} /> {paperShort(r.sealed)}
                     </span>
                   ) : (
                     <span className="ct-cell-s">{r.st === "turn" ? "After you sign" : live(r) ? "When all sign" : "None"}</span>

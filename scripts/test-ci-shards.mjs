@@ -336,11 +336,11 @@ const worth = (key, message, job) => {
   return before || after ? `${before}${v}${after}` : v;
 };
 const planned = (suites, going) => spawnSync(process.execPath, ["scripts/try.mjs", "plan", suites, going], { encoding: "utf8" }).stdout;
-const two = `Try chosen suites on GitHub\n\n${planned("*", "Suites: copy\nJobs: 2\nPlaces: 1=1 2=2\n\nPlaces: 1=2\n")}\nCo-Authored-By: someone\n`;
+const two = `Try chosen suites on GitHub\n\n${planned("*", "Suites: copy\nJobs: 1\nPlaces: 1=1\n\n")}\nCo-Authored-By: someone\n`;
 check("the Try workflow starts as many jobs as its commit says, one when it does not say", [["Jobs: 2\n", 2], ["Jobs: 1\n", 1], ["", 1]].every(([l, k]) => JSON.stringify(worth("job", wish("copy", l), 0)) === JSON.stringify(Array.from({ length: k }, (_, i) => i + 1))) && worth("job", two, 0).length === 2 && /try\.mjs mine "\$\{\{ matrix\.job \}\}\/\$\{\{ strategy\.job-total \}\}" "\$MESSAGE"/.test(tryYml), two);
-check("each job of a try waits in the place its commit gives it: those with the fewest before them", /^Places: 1=3 2=4$/m.test(two) && JSON.stringify([1, 2].map((j) => worth("group", two, j))) === '["try-place-3","try-place-4"]' && JSON.stringify(placesFor([700, 700], "Places: 1=1 2=2\nPlaces: 1=4\n")) === "[3,5]", two);
-check("a second job only when a second place is empty, and the last place is never a long try's", JSON.stringify([[[700, 700], "Places: 1=1 2=2\nPlaces: 1=4 2=3\n"], [[700, 700], "Places: 1=1 2=2\nPlaces: 1=4 2=3\nPlaces: 1=5 2=1\n"]].map((x) => placesFor(...x))) === "[[5],[2]]");
-check("a try under two minutes never waits behind a longer one", JSON.stringify([[[60], ""], [[60], "Places: 1=6\n"], [[60], "Places: 1=1 2=2\nPlaces: 1=4 2=3\nPlaces: 1=5\n"], [[SHORT], ""]].map((x) => placesFor(...x))) === "[[6],[5],[6],[1]]" && /^Places: 1=6$/m.test(planned("copy", "Places: 1=1 2=2\n")), planned("copy", ""));
+check("each job of a try waits in the place its commit gives it: those with the fewest before them", /^Places: 1=2 2=3$/m.test(two) && JSON.stringify([1, 2].map((j) => worth("group", two, j))) === '["try-place-2","try-place-3"]' && JSON.stringify(placesFor([700, 700], "Places: 1=2\nPlaces: 1=4\n")) === "[1,3]", two);
+check("a second job only when a second place is empty, and the last place is never a long try's", JSON.stringify([[[700, 700], "Places: 1=1 2=2\n"], [[700, 700], "Places: 1=1 2=2\nPlaces: 1=3 2=1\n"]].map((x) => placesFor(...x))) === "[[3],[2]]");
+check("a try under two minutes never waits behind a longer one", JSON.stringify([[[60], ""], [[60], "Places: 1=4\n"], [[60], "Places: 1=1 2=2\nPlaces: 1=3\n"], [[SHORT], ""]].map((x) => placesFor(...x))) === "[[4],[3],[4],[1]]" && /^Places: 1=4$/m.test(planned("copy", "Places: 1=1 2=2\n")), planned("copy", ""));
 const places = new Set(Array.from({ length: 9 }, (_, i) => worth("group", wish("copy", `Places: 1=${i + 1}\n`), 1)));
 check("there are no more places than that, and none is thrown out of the queue", places.size === PLACES && /\n {6}queue: max\n/.test(tryYml), [...places]);
 const mine = [1, 2].map((i) => spawnSync(process.execPath, ["scripts/try.mjs", "mine", `${i}/2`, wish("db-* copy layout pages short-cards", "Jobs: 2\n")], { encoding: "utf8" }).stdout.trim().split(" "));
@@ -427,7 +427,7 @@ check("a build that failed says so, with the end of what it said", noBuild.code 
   const tree = sh("git rev-parse 'HEAD^{tree}'").stdout.trim();
   check("it writes one branch, agent-try-<this branch>: this branch's files with one empty commit on top", refs === `agent-try-thing ${tree} ${head} Try chosen suites on GitHub`, refs);
   check("this branch stays as it was", sh("git rev-parse HEAD").stdout.trim() === head && sh("git status --porcelain").stdout === "" && sh("git branch --format='%(refname:short)'").stdout.trim() === "agent-thing");
-  check("the commit keeps the lines its parent's message ends with", /Suites: copy\nJobs: 1\nPlaces: 1=6\n\nCo-Authored-By: someone <a@example\.com>/.test(sh("git -C ../origin.git log -1 --format=%B agent-try-thing").stdout));
+  check("the commit keeps the lines its parent's message ends with", /Suites: copy\nJobs: 1\nPlaces: 1=4\n\nCo-Authored-By: someone <a@example\.com>/.test(sh("git -C ../origin.git log -1 --format=%B agent-try-thing").stdout));
   gh("failed");
   sh("echo more >> .gitignore");
   const bad1 = sh('bash scripts/try-suites.sh "copy"', { PROD_DEFAULTS: "1" });

@@ -16,10 +16,12 @@
  *
  * The page never sends an email: the server looks up the member's own verified addresses with its own key.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import { HowThis } from "../HowThis";
 import onDemand from "../onDemand";
+import { useUiMaybe } from "../ui";
+import { NAME_HIDDEN } from "@/lib/tableFields";
 import {
   RN_FOUND_LINE,
   RN_WORDS,
@@ -38,6 +40,8 @@ export async function call(init?: {
   op: string;
   seats?: string[];
   facts?: RowKey[];
+  /** The seats on the screen, as they read there (seatSeen). */
+  seen?: string[];
 }): Promise<{ rnlink?: Wire; message?: string; error?: string } | null> {
   try {
     const r = await fetch(
@@ -61,11 +65,16 @@ export async function call(init?: {
 
 export { RN_FOUND_LINE, rnFound };
 
-/** The review sheet on its own (set-up's tile): what the card opens, with the same Add to Merlin. */
-export function RnSheet({ wire, onClose, onDone }: { wire: Wire; onClose: () => void; onDone: (next: Wire, message: string) => void | Promise<void> }) {
+/**
+ * The review sheet on its own (set-up's tile): what the card opens, with the same Add to Merlin. `hide`: set-up's "Hide my name
+ * on my seats", saved by `beforeClaim` before a seat is added.
+ */
+export function RnSheet({ wire, hide, beforeClaim, onClose, onDone }: { wire: Wire; hide?: ReactNode; beforeClaim?: () => Promise<boolean>; onClose: () => void; onDone: (next: Wire, message: string) => void | Promise<void> }) {
   return (
     <RnReview
       wire={wire}
+      hide={hide}
+      beforeClaim={beforeClaim}
       onClose={onClose}
       onDone={async (next, message) => {
         try {
@@ -91,6 +100,27 @@ export function useRnLink(on: boolean) {
   return [w, setW] as const;
 }
 
+/**
+ * Settings' own "Hide my name on my seats" beside the review, as set-up's (AutoSetup.tsx): it shows how it stands on their profile until
+ * they tap it, and it is saved before a seat is added. Null outside the app.
+ */
+function useHideBox(): { hide: ReactNode; beforeClaim: () => Promise<boolean> } | null {
+  const ui = useUiMaybe();
+  const [pick, setPick] = useState<boolean | null>(null);
+  if (!ui) return null;
+  const now = !!ui.me.nameHidden;
+  const on = pick ?? now;
+  return {
+    hide: (
+      <label className="rnl-hide">
+        <input type="checkbox" checked={on} onChange={(e) => setPick(e.target.checked)} />
+        <span>Hide my name on my seats. {on ? `Other members see "${NAME_HIDDEN}".` : "Otherwise members who can see a company see your name on your seat there."}</span>
+      </label>
+    ),
+    beforeClaim: async () => on === now || (await ui.act({ type: "settings", nameHidden: on, ...(on ? {} : { tapped: true }) }, { quiet: true, silentError: true })).ok,
+  };
+}
+
 export function RnLinkCard({
   on,
   where,
@@ -107,6 +137,7 @@ export function RnLinkCard({
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [said, setSaid] = useState<string | null>(null);
+  const name = useHideBox();
   // Asked for by the member's own tap, in Settings: Merlin hasn't looked, or just did and found none.
   const ask = where === "settings" && (w?.status === "ask" || (w?.status === "none" && !!said));
   const shown = !!w?.on && (w.status === "found" || ask);
@@ -223,6 +254,8 @@ export function RnLinkCard({
       {open && review ? (
         <RnReview
           wire={w}
+          hide={name?.hide}
+          beforeClaim={name?.beforeClaim}
           onClose={() => setOpen(false)}
           onDone={async (next, message) => {
             setW(next);

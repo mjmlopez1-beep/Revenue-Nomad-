@@ -56,7 +56,7 @@ export const SIGN_LAST = (first: string, saved: boolean) =>
 const firstOf = (s: string) => s.trim().split(/\s+/)[0] || s;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i;
 const DAY = 86_400_000;
-const short = (ms: number) => new Date(ms).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+const short = (ms: number) => new Date(ms).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 
 /* ---------- upload and read ---------- */
 

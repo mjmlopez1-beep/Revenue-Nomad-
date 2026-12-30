@@ -26,13 +26,14 @@ import type { OppWay } from "../opportunity";
 import type { RouteView } from "../paths/types";
 import { canIntroduce, catchUpRoute, helloRoute, metFirst, peerAct, thereNow } from "../paths/ties";
 import type { CompanyCareers } from "./careers";
-import { TEACHING_WORK } from "../seniority";
+import { TEACHING_WORK, notALeadersSeat } from "../seniority";
 import { leaderTitle } from "./careers";
 import { dayWords, fnWord, leadFnOf, leaderIn, leaderStatus, tenureWords, type Confidence, type LeaderStatus } from "./leaderStatus";
 import { stageOf, strategy, type Hiring, type MatrixOut, type Stage } from "./matrix";
 import { sinceWords } from "../leaders/types";
 import { evergreenTitle, postingOld } from "../openings";
 import { openOnFile } from "../openNow";
+import { roleWork, untitledRole, workOfRec, workRank, type RoleWork } from "../roleWork";
 import { askLine } from "../noLink";
 import { forWhom, throughAnother, type ForWhom } from "../oppKind";
 import { seatCount } from "../evidence/seatCount";
@@ -40,6 +41,8 @@ import { seatCount } from "../evidence/seatCount";
 export interface RoleLine {
   title: string;
   fn: string | null;
+  /** Fractional, interim, contract or full-time (lib/roleWork.ts). */
+  work: RoleWork | null;
   /** YYYY-MM-DD (or YYYY-MM) when known. */
   day: string | null;
   /** "posted": the board's own day; "seen": the day Merlin first saw it listed. */
@@ -208,15 +211,18 @@ export function rolesOf(c: ReadIn["c"], fn: string | null, now = Date.now()): Ro
     const f = cellV(e.cells.function as { s: string; v?: string });
     // A rate never rides along in a title: the member reads a role's rate where the plan opens it.
     const t0 = cellV(e.cells.role as { s: string; v?: string });
-    const t = (t0 ? t0.replace(/\s*\([^)]*(?:\$|€|£|\/(?:mo|hr|h|month|hour))[^)]*\)/gi, "").trim() : "") || (f ? `Fractional ${f} role` : "Fractional role");
-    if (evergreenTitle(t0)) continue;
+    const work = workOfRec(e);
+    const t = (t0 ? t0.replace(/\s*\([^)]*(?:\$|€|£|\/(?:mo|hr|h|month|hour))[^)]*\)/gi, "").trim() : "") || untitledRole(f, work);
+    if (evergreenTitle(t0) || notALeadersSeat(t0)) continue;
     const p = e.cells.posting as { s: string; v?: string } | undefined;
-    push({ title: t, fn: f, day: e.posted ?? e.opened ?? null, dayKind: e.posted ? "posted" : "seen", url: p?.s === "value" && p.v ? p.v : p?.s === "locked" ? "locked" : null, lead: leaderTitle(t) && !e.support, fractional: true, mine: !!f && want.includes(f), ...(postingOld(e.posted ?? e.opened, now, e.lastSeen) ? { old: true as const } : {}), ...(e.noLink ? { noLink: true as const, ask: askLine(e, c) } : {}), ...(whom ? { whom } : {}), from: "scan" });
+    push({ title: t, fn: f, work, day: e.posted ?? e.opened ?? null, dayKind: e.posted ? "posted" : "seen", url: p?.s === "value" && p.v ? p.v : p?.s === "locked" ? "locked" : null, lead: leaderTitle(t) && !e.support, fractional: true, mine: !!f && want.includes(f), ...(postingOld(e.posted ?? e.opened, now, e.lastSeen) ? { old: true as const } : {}), ...(e.noLink ? { noLink: true as const, ask: askLine(e, c) } : {}), ...(whom ? { whom } : {}), from: "scan" });
   }
   for (const r of c.careers?.roles ?? []) {
-    push({ title: r.title, fn: r.fn, day: r.day, dayKind: r.dayKind, url: r.url, lead: r.lead, fractional: FRACTIONAL.test(r.title) && !TEACHING_WORK.test(r.title), mine: !!r.fn && want.includes(r.fn), ...(r.old ? { old: true as const } : {}), from: "careers" });
+    if (notALeadersSeat(r.title)) continue;
+    // A career page's job is full-time unless its title says otherwise (lib/radar/wave1.ts postingFullTime).
+    push({ title: r.title, fn: r.fn, work: roleWork(r.title) ?? (/\b(?:part[\s-]?time|contract(?:or)?|freelance|advis(?:or|ory))\b/i.test(r.title) ? "Contract" : "Full-time"), day: r.day, dayKind: r.dayKind, url: r.url, lead: r.lead, fractional: FRACTIONAL.test(r.title) && !TEACHING_WORK.test(r.title), mine: !!r.fn && want.includes(r.fn), ...(r.old ? { old: true as const } : {}), from: "careers" });
   }
-  return out.sort((x, y) => Number(!!x.old) - Number(!!y.old) || Number(!!x.whom) - Number(!!y.whom) || Number(y.mine) - Number(x.mine) || flat(y.day).localeCompare(flat(x.day)));
+  return out.sort((x, y) => Number(!!x.old) - Number(!!y.old) || Number(!!x.whom) - Number(!!y.whom) || Number(y.mine) - Number(x.mine) || (x.mine ? Number(y.lead) - Number(x.lead) || workRank(x.work) - workRank(y.work) : 0) || flat(y.day).localeCompare(flat(x.day)));
 }
 
 /** Crystal Ball's sales build at the company ("Posted its first full-time sales roles"), with its day, when it is the first. */

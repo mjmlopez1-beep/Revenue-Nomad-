@@ -8,9 +8,9 @@ import { BrandLogo } from "../../../ui/BrandLogo";
 import { useToast } from "../../../ui/shared";
 import { copyText } from "../../hooks";
 import { HowThis } from "../../HowThis";
-import { loadKnown, loadPaths } from "../../network/usePaths";
+import { networkChanged } from "../../network/usePaths";
 import { Av, Wait } from "../parts";
-import { staleW2, useW2, w2Post } from "./data";
+import { useW2, w2Post } from "./data";
 import { Sheet } from "./Notes";
 
 type App = "claude" | "chatgpt";
@@ -163,12 +163,11 @@ export function KeepSheet({ onClose, onAdded }: { onClose: () => void; /** They 
     going.current = false;
     setBusy(false);
     if (!a.ok) return toast(a.error, true);
-    void loadPaths(true);
-    void loadKnown(true);
     onClose();
     if (a.j.kept || a.j.left) onAdded(a.j);
     else toast(a.j.message);
-    staleW2();
+    // Last: the map of the people just added is on the page by then, and everything that says who they know reads again.
+    networkChanged();
   };
   return (
     <Sheet tab={list ? foundTab(list.length, r.data!.by) : "New people"} title="See who they can intro you to." onClose={onClose}>

@@ -11,9 +11,10 @@
  */
 import { firstOrFormer } from "@/lib/formerName";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { usePlace } from "../../ui/place";
 import dynamic from "next/dynamic";
 import onDemand from "../onDemand";
-import { FOLLOW_SHOWN, JOINS_SHOWN, LOGOS_SHOWN, NOTHING_TODAY, NO_WARM, PHONE_FOLLOW, PHONE_LOGOS, PHONE_SHOWN, TARGETS_SHOWN, awayWords, dayHead, emptyDay, emptyWords, firstTarget, morePicks, nextWords, openPicks, followHead, hasPipeline, joinsHead, landsNext, landsWords, networkHead, pipelineHead, podTitle, signalsButton, stageMoney, targetMoves, targetsHead, unvalued, unvaluedLine, wonWords, type DayCo, type DayFollow, type DayNetwork, type DayPick, type DayTarget, type DayWay, type HomeDay } from "@/lib/dayTypes";
+import { FOLLOW_SHOWN, JOINS_SHOWN, LOGOS_SHOWN, NOTHING_TODAY, NO_WARM, CONN_WARM, HELD_WARM, PHONE_FOLLOW, PHONE_LOGOS, PHONE_SHOWN, TARGETS_SHOWN, awayWords, dayHead, emptyDay, emptyWords, firstTarget, morePicks, nextWords, openPicks, followHead, hasPipeline, joinsHead, landsNext, landsWords, networkHead, pipelineHead, podTitle, signalsButton, stageMoney, targetMoves, targetsHead, unvalued, unvaluedLine, wonWords, type DayCo, type DayFollow, type DayNetwork, type DayPick, type DayTarget, type DayWay, type HomeDay } from "@/lib/dayTypes";
 import { underPlan, withoutLead, type ReplyPlan } from "@/lib/firstReply";
 import { STAGE_WORDS, type PipelineView } from "@/lib/pipeline";
 import { MORE_MOVES_LINE } from "@/lib/moves";
@@ -25,7 +26,7 @@ import { useApp } from "../shell/pages";
 import { CoLink } from "../CoLink";
 import { useToast } from "../../ui/shared";
 import { useUi } from "../ui";
-import { loadPipeline, pipelineAct, usePipeline } from "../pipelineStore";
+import { loadPipeline, pipelineAct, undoAll, usePipeline } from "../pipelineStore";
 import { openPlans } from "../Billing";
 import { openItem } from "../Activity";
 import { openContract } from "../contracts/open";
@@ -173,7 +174,7 @@ function PlanHome({ day, plan, pipe, look }: { day: HomeDay; plan: ReplyPlan; pi
 /** Right after the first target (owner's mockup H, day 1): that company and the one next step, the day's others one tap away, Slack last. */
 function FirstTarget({ day, t }: { day: HomeDay; t: DayTarget }) {
   const c = useApp();
-  const [all, setAll] = useState(false);
+  const [all, setAll] = usePlace<boolean>("home.first", false);
   const more = morePicks(day.picks);
   const slack = c.start.journey.steps.find((x) => x.key === "slack");
   return (
@@ -365,7 +366,7 @@ function PickRow({ p }: { p: DayPick }) {
           <ul className="dl-chips" aria-label="Why this company">
             {p.fits ? <Check>Fits you</Check> : null}
             <Check>{p.signal}</Check>
-            {p.warm ? <Check>Warm path</Check> : <li className="dl-chip off">{NO_WARM}</li>}
+            {p.warm ? <Check>Warm path</Check> : p.conn ? <Check>{CONN_WARM}</Check> : <li className="dl-chip off">{p.held ? HELD_WARM : NO_WARM}</li>}
           </ul>
         )}
       </div>
@@ -430,7 +431,7 @@ const PHONE = "(max-width: 640px)";
 function Targets({ day, n }: { day: HomeDay; n: number }) {
   const c = useApp();
   const small = useMedia(PHONE);
-  const [all, setAll] = useState(false);
+  const [all, setAll] = usePlace<boolean>("home.targets", false);
   const xs = day.targets;
   const shown = small ? (all ? xs.length : PHONE_SHOWN) : TARGETS_SHOWN;
   return (
@@ -536,7 +537,7 @@ function TargetCard({ t, first = false }: { t: DayTarget; first?: boolean }) {
 /* ---------- 2. Follow up ---------- */
 
 function Follow({ day, pipe, n }: { day: HomeDay; pipe: PipelineView | null; n: number }) {
-  const [all, setAll] = useState(false);
+  const [all, setAll] = usePlace<boolean>("home.follow", false);
   const xs = day.follow;
   const small = useMedia(PHONE);
   const shown = all ? xs : xs.slice(0, small ? PHONE_FOLLOW : FOLLOW_SHOWN);
@@ -565,11 +566,13 @@ function FollowRow({ f, pipe }: { f: DayFollow; pipe: PipelineView | null }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState(false);
+  /** What a tap did to the deal, with its Undo: the row comes back with the deal. */
+  const said = (r: Awaited<ReturnType<typeof pipelineAct>>) => (toast(r.message, !r.ok, r.ok && r.tap ? undoAll(toast, [r.tap], () => void loadDay()) : undefined), r.ok);
   const later = async () => {
     if (busy || !f.entry) return;
     setNote(false);
     setBusy(true);
-    await tapDay({ t: "followed", key: f.key }, async () => ((r) => (toast(r.message, !r.ok), r.ok))(await pipelineAct({ type: "pipeline.snooze", id: f.entry! })));
+    await tapDay({ t: "followed", key: f.key }, async () => said(await pipelineAct({ type: "pipeline.snooze", id: f.entry! })));
     setBusy(false);
   };
   const rec = f.entry ? (pipe?.entries.find((e) => e.id === f.entry) ?? null) : null;
@@ -607,11 +610,7 @@ function FollowRow({ f, pipe }: { f: DayFollow; pipe: PipelineView | null }) {
       case "met": {
         if (busy) return;
         setBusy(true);
-        await tapDay({ t: "followed", key: f.key, to: "meeting" }, async () => {
-          const r = await pipelineAct({ type: "pipeline.move", id: f.entry!, stage: "meeting", from: "replied" });
-          toast(r.message, !r.ok);
-          return r.ok;
-        });
+        await tapDay({ t: "followed", key: f.key, to: "meeting" }, async () => said(await pipelineAct({ type: "pipeline.move", id: f.entry!, stage: "meeting", from: "replied" })));
         setBusy(false);
       }
     }
@@ -638,7 +637,7 @@ function FollowRow({ f, pipe }: { f: DayFollow; pipe: PipelineView | null }) {
           me={c.me}
           {...(f.kind === "event" && f.paper ? { paper: f.paper } : {})}
           onClose={() => setNote(false)}
-          onReplied={rec.ask ? () => (setNote(false), void tapDay({ t: "followed", key: f.key, to: "replied" }, async () => ((r) => (toast(r.message, !r.ok), r.ok))(await pipelineAct({ type: "pipeline.move", id: rec.id, stage: "replied", from: rec.stage })))) : undefined}
+          onReplied={rec.ask ? () => (setNote(false), void tapDay({ t: "followed", key: f.key, to: "replied" }, async () => said(await pipelineAct({ type: "pipeline.move", id: rec.id, stage: "replied", from: rec.stage })))) : undefined}
         />
       ) : null}
     </li>
@@ -649,7 +648,7 @@ function FollowRow({ f, pipe }: { f: DayFollow; pipe: PipelineView | null }) {
 
 function Network({ net, n }: { net: DayNetwork; n: number }) {
   const c = useApp();
-  const [all, setAll] = useState(false);
+  const [all, setAll] = usePlace<boolean>("home.joins", false);
   const { connect, joins, pod } = net;
   // Said yes to here: the headline stops saying they want to connect the moment they are connected.
   const [met, setMet] = useState<string[]>([]);
@@ -658,7 +657,7 @@ function Network({ net, n }: { net: DayNetwork; n: number }) {
   const joinWords = open.length || !last ? joinsHead(open.length ? open : joins) : `You and ${last.first} are connected.`;
   const lead = connect.length ? "connect" : joins.length ? "joins" : "pod";
   const small = useMedia(PHONE);
-  const [more, setMore] = useState(false);
+  const [more, setMore] = usePlace<boolean>("home.connect", false);
   const people = small && !more ? connect.slice(0, PHONE_SHOWN) : connect;
   const shown = all ? joins : joins.slice(0, small ? PHONE_SHOWN : JOINS_SHOWN);
   return (

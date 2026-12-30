@@ -346,7 +346,7 @@ export function investorWhyNow(sig: Pick<RawSignal, "kind" | "inv">, fn: string,
   const day = dayWords(x.day);
   const on = day ? ` on ${day}` : "";
   const platform = x.deal === "platform";
-  const sales = x.sales === "open" ? "with a Sales leader search open" : x.sales === "left" ? "after its last Sales leader left" : "";
+  const sales = x.sales === "open" ? "with a Sales leader search open" : x.sales === "left" ? "with its last Sales leader off the team page" : "";
   if (sig.kind === "investor-add-on") {
     const head = `Added another company under ${firm}${on}`;
     if (fn === "RevOps") return `${head} · two brands to merge onto one revenue system, a VP RevOps job${sales ? `, ${sales}` : ""}`;

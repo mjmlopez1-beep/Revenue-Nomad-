@@ -6,6 +6,7 @@
  * on every plan), the "Did they reply by email?" question, and its log and notes.
  */
 import { useState } from "react";
+import { dayAt } from "@/lib/localDay";
 import { MOVE_STAGES, STAGE_WORDS, shortDay, type MoveStage, type PipelineRec } from "@/lib/pipeline";
 import { useToast } from "../ui/shared";
 import { Chip, STATUS_TONE, type ChipTone } from "../ui/system";
@@ -132,7 +133,7 @@ export function LogList({ rec, max = 4 }: { rec: PipelineRec; max?: number }) {
       <ol className="pl-log">
         {shown.map((x, k) => (
           <li key={`${x.at}${k}`} className={x.note ? "pl-log-note" : undefined}>
-            <span className="pl-log-d num">{shortDay(x.at.slice(0, 10))}</span>
+            <span className="pl-log-d num">{shortDay(dayAt(x.at))}</span>
             <span className="pl-log-t">
               {x.note ? <b>Note. </b> : null}
               {/* A note's own direction: Arabic or Hebrew reads right to left, whatever the page is. */}

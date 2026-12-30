@@ -229,7 +229,7 @@ console.log("\nEvery Open in Gmail");
   const NE = await import("../app/post/NoEmail.tsx");
   const html = renderToStaticMarkup(React.createElement(NE.NoEmail, { first: "Dana" }));
   check("\"No email on file for Dana.\" in words, as a status", /No email yet for Dana\./.test(html) && /role="status"/.test(html) && !/mail\.google/.test(html), html);
-  check("with no first name: \"No email on file for them.\"", NE.noEmailWords(null) === "No email yet for them.");
+  check("with no first name: \"No email yet.\"", NE.noEmailWords(null) === "No email yet.");
 }
 
 /* ---------- 5. the page ---------- */

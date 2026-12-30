@@ -8,6 +8,7 @@
  * in Fractionals when they are on it, else the seat itself (Messages.tsx MessageButton, Invite.tsx InviteConnect).
  */
 import { useMemo, useState } from "react";
+import { useMore, usePlace } from "../../../../../ui/place";
 import type { FractionalRec } from "@/lib/tableTypes";
 import { FUNCTIONS } from "@/lib/tableFields";
 import { seatGoing } from "@/lib/seatNow";
@@ -44,9 +45,9 @@ export const onePerson = (rows: P[], fn: string | null): P[] => {
 
 export function Partners3({ records, ready, reload, back }: { records: FractionalRec[]; /** The people are in: Message and Invite know who is on Merlin. */ ready: boolean; reload: () => Promise<void>; back: () => void }) {
   const c = useApp();
-  const [fn, setFn] = useState<string | null>(null);
-  const [q, setQ] = useState("");
-  const [n, setN] = useState(FIRST);
+  const [fn, setFn] = usePlace<string | null>("partners.fn", null);
+  const [q, setQ] = usePlace<string>("partners.q", "");
+  const [n, setN] = useMore("partners.rows", fn ?? "", FIRST);
   const [invite, setInvite] = useState(false);
   const { groups, fits } = useMemo(() => partnerGroups(c.infos, c.me), [c.infos, c.me]);
   const rows = useMemo(() => partnerRows(groups, records), [groups, records]);
@@ -56,14 +57,14 @@ export function Partners3({ records, ready, reload, back }: { records: Fractiona
   const counts = useMemo(() => FUNCTIONS.map((f) => [f, onePerson(rows, f).length] as [string, number]).sort((a, b) => b[1] - a[1] || Number(a[0] === "Other") - Number(b[0] === "Other") || (a[1] ? FUNCTIONS.indexOf(a[0]) - FUNCTIONS.indexOf(b[0]) : a[0].localeCompare(b[0]))), [rows]);
   const found = counts.filter(([f]) => f.toLowerCase().includes(q.trim().toLowerCase()));
   const unnamed = groups.filter((g) => !fn || g.fn === fn).reduce((s, g) => s + g.unnamed, 0);
-  const pick = (f: string | null) => (setFn(f), setN(FIRST));
+  const pick = (f: string | null) => setFn(f);
   return (
     <>
       <Ground>
         <button type="button" className="bi-lk cx3-back" onClick={back} data-back>
           <WIc n="back" /> Referrals
         </button>
-        <Head title="Referral partners" line={!c.me.icp ? "Say who your clients are to see who worked with them." : wait ? undefined : all.length ? `${num(all.length)} ${all.length === 1 ? "fractional" : "fractionals"} worked at companies like your clients.` : "Nobody has worked at companies like your clients yet."}>
+        <Head title="Referral partners" line={!c.me.icp ? "Say who your ideal client is to see who worked with that kind." : wait ? undefined : all.length ? `${num(all.length)} ${all.length === 1 ? "fractional" : "fractionals"} worked with your kind of company.` : "Nobody has worked with your kind of company yet."}>
           <button type="button" className="bi-btn lime" onClick={() => setInvite(true)}>
             <WIc n="plus" /> Invite a fractional
           </button>
@@ -102,7 +103,7 @@ export function Partners3({ records, ready, reload, back }: { records: Fractiona
                 <RowsWait line="Loading referral partners" />
               ) : !list.length ? (
                 <div className="bi-none">
-                  <h2>{fn ? (fn === c.me.function ? `${fn} is your own function.` : `Nobody in ${fn} yet.`) : fits ? "Nobody is named at companies like your clients yet." : "No company on file fits your ideal client yet."}</h2>
+                  <h2>{fn ? (fn === c.me.function ? `${fn} is your own function.` : `Nobody in ${fn} yet.`) : fits ? "Nobody is named at your kind of company yet." : "No company on file fits your ideal client yet."}</h2>
                   {fn ? (
                     <button type="button" className="bi-btn" onClick={() => pick(null)}>
                       See all functions

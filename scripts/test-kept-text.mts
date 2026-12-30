@@ -50,7 +50,7 @@ const heard: Record<string, ((e: unknown) => void)[]> = {};
 const went: string[] = [];
 Object.assign(globalThis, {
   document: { documentElement: { style: {} }, visibilityState: "visible", addEventListener: () => {} },
-  window: { localStorage: local, sessionStorage: session, location: { href: "https://post.example.com/", origin: "https://post.example.com", replace: (x: string) => went.push(x), reload: () => went.push("reload") }, fetch: async () => new Response("{}"), addEventListener: (k: string, f: (e: unknown) => void) => (heard[k] ??= []).push(f) },
+  window: { localStorage: local, sessionStorage: session, history: { state: null, pushState: () => {}, replaceState: () => {}, go: () => {}, back: () => {} }, location: { href: "https://post.example.com/", origin: "https://post.example.com", replace: (x: string) => went.push(x), reload: () => went.push("reload") }, fetch: async () => new Response("{}"), addEventListener: (k: string, f: (e: unknown) => void) => (heard[k] ??= []).push(f) },
 });
 const K = await import("../app/ui/keptText");
 const D = await import("../app/post/messages/drafts");

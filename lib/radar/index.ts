@@ -958,6 +958,11 @@ const VIEW_AGAIN_MS = 5_000;
 let viewsKept = new WeakMap<State, Map<string, Promise<RadarView>>>();
 async function radarViewOf(seed: Seed, s: State, m: Member, nowMs: number, dayAsked?: string | null, rangeAsked?: string | null): Promise<RadarView> {
   const today = dayOfMs(nowMs);
+  // The days Merlin keeps are UTC's. How old a signal is, and what "today" is, are the member's own calendar's
+  // (lib/localDay.ts), as on Home and a company's page. In their evening UTC can be a day ahead: that day is still today.
+  const here = localDay(nowMs, zoneOf(s, m.id));
+  const ahead = here < today;
+  const own = (day: string) => (ahead && day.slice(0, 10) === today ? here : day);
   const c = ctxOf(seed, s, nowMs);
   const ranged = rangeAsked != null;
   const list = Array.from({ length: RADAR_VIEW_DAYS }, (_, i) => dayOfMs(nowMs - i * DAY));
@@ -979,7 +984,7 @@ async function radarViewOf(seed: Seed, s: State, m: Member, nowMs: number, dayAs
   const seenAll = s.radar?.seen ?? {};
   const seenOf = (k: string): string | undefined => seenAll[seenKey(k)] || undefined;
   const aged = (x: RadarSentRow): RadarSentRow => {
-    const b = bandByAge(x.b, x, today, x.a ? null : seenOf(x.k));
+    const b = bandByAge(x.b, x, here, x.a ? null : seenOf(x.k));
     return b === x.b ? x : { ...x, ...(b ? { b } : {}) };
   };
   // When an ongoing state (a leadership gap) was last seen true: its team page's last read.
@@ -990,7 +995,7 @@ async function radarViewOf(seed: Seed, s: State, m: Member, nowMs: number, dayAs
     return at;
   };
   /** `listed`: the day the row was listed, which is when a state with no team page read was last seen true. */
-  const recent = (x: RadarSentRow, days: number, listed: string) => sigInRange(x, today, days, x.o ? checkedOn(x.c) ?? listed : null) && (x.kind !== "funding" || raiseSignals(x.l));
+  const recent = (x: RadarSentRow, days: number, listed: string) => sigInRange(x, here, days, x.o ? checkedOn(x.c) ?? listed : null) && (x.kind !== "funding" || raiseSignals(x.l));
   const widest = Math.max(...RADAR_RANGES.map((r) => r.days));
   const byDayIn = (days: number) => new Map([...byDay].map(([d, rows]) => [d, rows.filter((x) => recent(x, days, d)).map(aged)] as const));
   const current = byDayIn(widest);
@@ -1003,7 +1008,7 @@ async function radarViewOf(seed: Seed, s: State, m: Member, nowMs: number, dayAs
   for (const d of newestAt.values()) once.set(d, (once.get(d) ?? 0) + 1);
   const day = inKeep ? asked! : ranged ? today : latest;
   // The page's ranges: each company once, at its latest day in the range, by the signals that happened in it.
-  const cut = (n: number) => rangeRows(n === widest ? current : byDayIn(n), kept.slice(0, n));
+  const cut = (n: number) => rangeRows(n === widest ? current : byDayIn(n), kept.slice(0, ahead ? n + 1 : n));
   const ranges = ranged ? RADAR_RANGES.map((r) => ({ range: r.range, companies: cut(r.days).dayOf.size })) : [];
   /** The oldest day a range could list from: the page says so when the last 30 days hold only a few days of picks. */
   const since = ranged ? [...kept].reverse().find((d) => (current.get(d) ?? []).length > 0) ?? null : null;
@@ -1048,7 +1053,7 @@ async function radarViewOf(seed: Seed, s: State, m: Member, nowMs: number, dayAs
     // Trial and Pro see each company named here, free (the table still keeps it locked and theirs to unlock).
     ...proName(co),
     ...(range ? proofOf(co) : {}),
-    ...(range ? { sigs: sigs.map((g) => (g.ongoing ? { ...g, checked: checkedOn(co) ?? shown.dayOf?.get(co) ?? today } : g.kind === "role" && !g.checked && listedOn(co) ? { ...g, checked: listedOn(co)! } : g)), ...(h ? { h } : {}) } : {}),
+    ...(range ? { sigs: sigs.map((g) => (g.ongoing ? { ...g, checked: checkedOn(co) ?? shown.dayOf?.get(co) ?? today } : g.kind === "role" && !g.checked && listedOn(co) ? { ...g, checked: listedOn(co)! } : g)).map((g) => (ahead ? { ...g, ...(g.at ? { at: own(g.at) } : {}), ...(g.checked ? { checked: own(g.checked) } : {}), ...(g.seen ? { seen: own(g.seen) } : {}) } : g)), ...(h ? { h } : {}) } : {}),
     co,
   }));
   // A range reads most likely first. Inside a strength, by age (types.ts rankAge): a signal new this week first (it happened,
@@ -1058,7 +1063,7 @@ async function radarViewOf(seed: Seed, s: State, m: Member, nowMs: number, dayAs
   const tuned = isTuned(p.tune);
   /** The modest lift for proof that fits: after strength and New this week, before the member's own weights and age. */
   const proofRank = (r: { proof?: { label: "Same" | "Close" } }) => (r.proof ? PROOF_RANK[r.proof.label] : 2);
-  const rank = new Map(range ? rows.map((r) => [r.co, rankAge(r.sigs ?? [], r.band, today)] as const) : []);
+  const rank = new Map(range ? rows.map((r) => [r.co, rankAge(r.sigs ?? [], r.band, here)] as const) : []);
   if (range)
     rows.sort((a, b) => {
       const x = rank.get(a.co)!;
@@ -1075,7 +1080,7 @@ async function radarViewOf(seed: Seed, s: State, m: Member, nowMs: number, dayAs
     before: p.before,
     beforeFromMember: p.beforeFromMember,
     day,
-    today,
+    today: here,
     ...(dayAsked != null && dayAsked !== "" && !inKeep ? { expired: true } : {}),
     days: list.map((d) => ({ day: d, companies: count(d), once: once.get(d) ?? 0 })),
     ...(ranged ? { range, ranges, since } : {}),

@@ -396,7 +396,8 @@ try {
     const { ctx, page } = await open(390, srv.cookie);
     const snooze = async () => {
       await page.goto(srv.base + "/?p=pipeline", { waitUntil: "networkidle" });
-      await page.locator(".pl-card").first().click({ timeout: 15_000 });
+      // The same address again is a reload: the deal that was open is open again (ui/place.ts).
+      if (!(await btn(page, /Snooze 3 days/i).waitFor({ timeout: 3000 }).then(() => true, () => false))) await page.locator(".pl-card").first().click({ timeout: 15_000 });
       await btn(page, /Snooze 3 days/i).click({ timeout: 10_000 });
       return page.locator(".toasts .toast").first().waitFor({ timeout: 5000 }).then(() => true, () => false);
     };

@@ -44,5 +44,7 @@
 .rnl-row-t span { font-size: var(--m-fs-14); color: var(--m-muted, #5f6b65); }
 .rnl-note { margin: 0; font-size: var(--m-fs-14); color: var(--m-muted, #5f6b65); }
 .rnl-foot { display: grid; gap: 8px; }
+.rnl-hide { display: flex; gap: 10px; align-items: flex-start; font-size: var(--m-fs-14); line-height: 1.45; color: var(--m-ink-2, #33403a); cursor: pointer; }
+.rnl-hide input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--m-action, #0b5b43); }
 .rnl-foot .rnl-save { width: 100%; min-height: 48px; }
 .rnl-err { margin: 0; color: var(--m-danger, #a3291b); font-size: var(--m-fs-14); }

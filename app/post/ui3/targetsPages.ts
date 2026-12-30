@@ -136,7 +136,7 @@ export function readAgain(cur: State, p: TargetsPage): State {
  * the version the first page was read at does not). `pipe`: the member's pipeline as the page has it; a change after it
  * first arrives (an add or a move, which leave the version alone) asks again too. `inPipe`: the pipeline as the page knows it now.
  */
-export function useTargetsPages(ask: TargetsAsk, o: { me: Me; byId: ReadonlyMap<string, CoInfo>; changed: string | null | undefined; pipe: unknown; inPipe: ReadonlySet<string> }) {
+export function useTargetsPages(ask: TargetsAsk, o: { /** Rows the page had when it was left: a reload asks for that many at once. */ first?: number; me: Me; byId: ReadonlyMap<string, CoInfo>; changed: string | null | undefined; pipe: unknown; inPipe: ReadonlySet<string> }) {
   const key = askKey(ask);
   const keepKey = (k: string) => `${o.me.id}\u0000${k}`;
   const [s, setS0] = useState<State>(() => keptList(keepKey(key)) ?? EMPTY);
@@ -184,7 +184,9 @@ export function useTargetsPages(ask: TargetsAsk, o: { me: Me; byId: ReadonlyMap<
     if (first.current) {
       first.current = false;
       // Back to Companies: the list kept from the last visit is on screen already (useState above); ask again behind it.
-      return load(Math.max(s.key === key ? s.rows.length : 0, TARGETS_PAGE), takeEarly(askRef.current));
+      const n = Math.max(s.key === key ? s.rows.length : 0, o.first ?? 0, TARGETS_PAGE);
+      const early = takeEarly(askRef.current);
+      return load(n, n > TARGETS_PAGE ? null : early);
     }
     // A list opened before in this tab: drawn at once from what was kept, then asked again behind it.
     const kept = keptList(keepKey(key));

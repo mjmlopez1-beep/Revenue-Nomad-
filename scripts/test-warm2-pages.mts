@@ -705,6 +705,8 @@ try {
         return bad;
       }, png);
       check(`${what}: no line runs through a name`, !through.length, through);
+      // The picture above scrolled the phone's page. Back returns to where it was left, so it is left at its top.
+      await p.evaluate(() => { for (let e: HTMLElement | null = document.querySelector(".w2-map"); e; e = e.parentElement) e.scrollTop = 0; });
     };
     /** The main button is whole on the screen, whatever the list is scrolled to. */
     const seen = (p: Page) => p.locator(".w2-stick .m-btn").evaluate((e) => ((r) => r.top >= 0 && r.bottom <= innerHeight && !!document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest(".w2-stick"))(e.getBoundingClientRect()));
@@ -775,8 +777,25 @@ try {
     await go1.click();
     check("...and off again nothing stands back", (await p.locator(".w2-map .dim").count()) === 0);
     check("...the headline stays", (await h1(p)) === "You can reach 4 more companies.");
+    // Left further down: Back is there, not at the top.
+    const down = () => p.evaluate(() => { let y = 0; for (let e: HTMLElement | null = document.querySelector(".w2-map"); e; e = e.parentElement) y += e.scrollTop; return Math.round(y); });
+    await p.evaluate(() => { for (let e: HTMLElement | null = document.querySelector(".w2-map"); e; e = e.parentElement) e.scrollTop = 90; });
+    await p.waitForTimeout(600);
+    const y0 = await down();
+    await p.locator(".w2-map button.co", { hasText: "Brightline" }).evaluate((e) => (e as HTMLElement).click());
+    await ready(p, "co");
+    await p.goBack();
+    await mapOf(p);
+    await p.waitForTimeout(900);
+    const y1 = await down();
+    check("...the browser's Back is the map where they left it", y0 > 0 && Math.abs(y1 - y0) <= 6, [y0, y1]);
     await p.getByRole("button", { name: "List", exact: true }).click();
     await p.locator(".w2-map").waitFor({ state: "detached" });
+    check("...List keeps the headline", (await h1(p)) === "You can reach 4 more companies.", await h1(p));
+    if (!(await p.locator('[data-nav="warm"]:visible').count())) await p.locator('[data-nav="more"]:visible').click();
+    await p.locator('[data-nav="warm"]:visible').first().click();
+    await p.waitForFunction(() => !/You can reach 4 more/.test(document.querySelector("[data-w2-view] h1")?.textContent ?? "You can reach 4 more"), null, { timeout: 8000 }).catch(() => {});
+    check("...the menu's Warm Paths is the usual page", !/You can reach 4 more/.test(await h1(p)) && (await p.locator(".w2-map").count()) === 0, await h1(p));
     await p.context().close();
 
     /* forty, by ChatGPT */

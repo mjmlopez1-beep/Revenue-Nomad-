@@ -18,6 +18,7 @@
  *   ExportProof   The recommendations kept as proof (Close), in Evidence Bank, each removable.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
+import { dayAt } from "@/lib/localDay";
 import { IconCheck, post, useToast, type Act } from "../../ui/shared";
 import type { ActionResult } from "@/lib/tableTypes";
 import { NEVER_WORDS, READS, type ExportFile } from "@/lib/linkedin/files";
@@ -28,7 +29,7 @@ import { useAutoPick } from "./useAutoPick";
 import "./linkedinExport.css";
 
 const n = (x: number) => x.toLocaleString("en-US");
-const fmtDay = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+const fmtDay = (iso: string) => new Date(`${dayAt(iso)}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const monthWords = (m: string | null) => (m ? (m.length === 7 ? `${MONTHS[Number(m.slice(5)) - 1]} ${m.slice(0, 4)}` : m) : null);
 

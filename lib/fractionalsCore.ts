@@ -12,6 +12,7 @@
  *    Fractional Profile) or read from their seats' companies (industry, size, revenue, place).
  *  - fitsIcp: whether those clients look like the viewer's Ideal Fractional Profile.
  */
+import { criterion, icpIsBlank } from "./idealClient";
 import { seniorityOf } from "./seniority";
 import type { Icp } from "./tableTypes";
 import { runSync, STEP_EVERY, type Steps } from "./stepping";
@@ -184,39 +185,21 @@ export function clientsLine(c: Clients | null | undefined): string {
 
 /**
  * The clients look like the viewer's Ideal Fractional Profile.
+ * Read by the one rule every page uses (lib/idealClient.ts criterion): related industries are one market, so a SaaS ideal
+ * client meets Enterprise Software here as it does in Companies.
  *  - stated: every part both of them name overlaps, and they name at least one part in common.
- *  - seats: at least one of their seats' companies fits as the table's own test reads a company
- *    (icpTest in app/post/model.ts): no part it is known to break, and at least one part that matches.
- * Null profile: nothing to fit (the filter is off).
+ *  - seats: at least one of their seats' companies fits (crystalFits): no part it is known to break, and at least one that matches.
+ * No ideal client: nothing to fit (the filter is off).
  */
 export function fitsIcp(icp: Icp | null | undefined, clients: Clients | null, cos: ClientCo[]): boolean {
-  if (!icp || !(icp.industries.length || icp.employees.length || icp.revenue.length || icp.countries.length)) return true;
-  const lower = (v: string) => v.trim().toLowerCase();
+  if (icpIsBlank(icp)) return true;
   if (clients?.from === "stated") {
-    const dims: [string[], string[], (v: string) => string][] = [
-      [icp.industries, clients.industries, lower],
-      [icp.employees, clients.employees, (v) => v],
-      [icp.revenue, clients.revenue, (v) => v],
-      [icp.countries, clients.countries, countryKey],
-    ];
-    let common = 0;
-    for (const [want, have, key] of dims) {
-      if (!want.length || !have.length) continue;
-      common++;
-      const h = new Set(have.map(key));
-      if (!want.some((w) => h.has(key(w)))) return false;
-    }
-    return common > 0;
+    const parts = (["industries", "employees", "revenue", "countries"] as const).map((k) => criterion(k, icp![k], clients[k])).filter((x) => typeof x === "boolean");
+    return parts.length > 0 && !parts.includes(false);
   }
-  const inds = new Set(icp.industries.map(lower));
-  const ctys = new Set(icp.countries.map(countryKey));
+  const one = (v: string | null) => (v ? [v] : []);
   return cos.some((c) => {
-    const parts = [
-      icp.industries.length && c.industry ? inds.has(lower(c.industry)) : null,
-      icp.employees.length && c.employees ? icp.employees.includes(c.employees) : null,
-      icp.revenue.length && c.revenue ? icp.revenue.includes(c.revenue) : null,
-      icp.countries.length && c.country ? ctys.has(countryKey(c.country)) : null,
-    ];
+    const parts = (["industries", "employees", "revenue", "countries"] as const).map((k) => criterion(k, icp![k], one({ industries: c.industry, employees: c.employees, revenue: c.revenue, countries: c.country }[k])));
     return !parts.includes(false) && parts.includes(true);
   });
 }

@@ -11,6 +11,7 @@ import { after, type DayTap, type HomeDay } from "@/lib/dayTypes";
 import { localDay, memberTimeZone } from "@/lib/localDay";
 import type { ReplyPlan } from "@/lib/firstReply";
 import { calmFetch } from "../../ui/shared";
+import { onPathsChanged } from "../network/usePaths";
 
 interface Pending {
   id: number;
@@ -99,6 +100,12 @@ export function sawDay(tap: DayTap): void {
   pending = [...pending, { id: ++taps, tap, saved: seq + 1 }];
   tell();
 }
+
+// Who the member knows changed (a file added, Google read): a way in on Home shows at once, never "No warm path yet" from before.
+onPathsChanged(() => {
+  readAt = 0;
+  if (base && subs.size) void loadDay();
+});
 
 const sub = (f: () => void) => {
   subs.add(f);

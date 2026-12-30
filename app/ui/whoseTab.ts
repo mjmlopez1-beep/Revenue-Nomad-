@@ -1,5 +1,7 @@
 "use client";
 
+import { forgetPlaces } from "./place";
+
 /**
  * One page load belongs to one member (owner, Dec 22, 2026). Everything the app keeps in the page's memory (the pipeline,
  * notes, drafts, messages, counts, kept lists) is the member's it was read for, so when the member changes in this browser
@@ -50,6 +52,7 @@ export const keptOnSwitch = (key: string): boolean => DEVICE.has(key) || OWNED.s
 
 /** Everything the last member left that does not name them goes: a new key is cleared unless it is listed above. */
 function clearLast(): void {
+  forgetPlaces();
   try {
     for (const k of Object.keys(window.localStorage)) if (!keptOnSwitch(k)) window.localStorage.removeItem(k);
   } catch {}
@@ -63,6 +66,7 @@ function leave(home: boolean): void {
   if (leaving) return;
   leaving = true;
   document.documentElement.style.visibility = "hidden";
+  if (home) forgetPlaces();
   // Before the page goes: a screen that keeps its unsaved words on the way out keeps none after Sign out.
   if (read(NOW) === OUT) forgetTyped();
   if (home) window.location.replace("/");

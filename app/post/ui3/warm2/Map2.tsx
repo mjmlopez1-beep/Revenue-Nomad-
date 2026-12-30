@@ -5,8 +5,9 @@
  * Every person and company is a real button in reading order. The map never draws everyone: past its limit it says how many
  * more there are and the list has them all.
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { plural, shortCo, type W2Map, type W2Zone } from "@/lib/paths/warm2Core";
+import { usePlace } from "../../../ui/place";
 import { useMedia } from "../../hooks";
 import { Failed } from "../../states";
 import { Av, Wait } from "../parts";
@@ -30,14 +31,16 @@ export interface Fresh {
   lit: boolean;
   /** A filter was tapped: everything shows as usual. */
   usual: () => void;
-  /** True when this visit should put the focus on the map and the page at its top: taken once. */
-  bring: { current: boolean };
+  /** Set when this visit should put the focus on the map, and with "top" the page at its top: taken once. */
+  bring: { current: false | "top" | "keep" };
 }
 
 export function MapView({ onPerson, onCo, onAll, added = null }: { onPerson: (id: string) => void; onCo: (id: string) => void; onAll: () => void; added?: Fresh | null }) {
   const r = useW2<W2Map>(added ? `map&new=${added.people.join()}&open=${added.cos.join()}` : "map");
-  const [only, setOnly] = useState<W2Zone | null>(null);
-  const [meet, setMeet] = useState(false);
+  // The map of people just added has its own: a filter left on the usual map never hides them.
+  const at = added ? "warm.map.added" : "warm.map";
+  const [only, setOnly] = usePlace<W2Zone | null>(`${at}.only`, null, { ok: (z) => !z || ZONES.some(([k]) => k === z) });
+  const [meet, setMeet] = usePlace<boolean>(`${at}.meet`, false);
   const d = r.data;
   const wide = useMedia(WIDE_AT);
   const sh = wide || !d ? WIDE : phoneShape(d);
@@ -52,10 +55,11 @@ export function MapView({ onPerson, onCo, onAll, added = null }: { onPerson: (id
     if (!drawn || !el || !added?.bring.current) return;
     // One frame later: the page's own "start at the top" (Warm2) runs after this, and would win on the way back.
     const f = requestAnimationFrame(() => {
+      const top = added.bring.current === "top";
       added.bring.current = false;
       el.focus({ preventScroll: true });
       // The page from its top: the headline first, the map under it. On a computer the page's own column scrolls, on a phone the window.
-      for (let e: HTMLElement | null = el; e; e = e.parentElement) e.scrollTop = 0;
+      if (top) for (let e: HTMLElement | null = el; e; e = e.parentElement) e.scrollTop = 0;
     });
     return () => cancelAnimationFrame(f);
   }, [drawn, added]);

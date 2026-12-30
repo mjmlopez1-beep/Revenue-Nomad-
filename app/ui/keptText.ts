@@ -32,6 +32,7 @@ export const TYPED: readonly Kind[] = [
   { key: "rn-proposal-unsaved:", what: "proposal edits that never reached Merlin", out: true },
   { key: "rn_ev_handoff", what: "a proposal's words on their way to the case study form", out: true },
   { key: "rn_clay_pending", what: "the page to come back to from Clay, whose address can hold search words", out: true },
+  { key: "tp_place", what: "where the member was on each page, search words among it", out: true },
   { key: "rn-msg-drafts:", what: "message drafts", dated: true },
   { key: "rn-msg-outbox:", what: "messages not sent yet", dated: true },
 ];

@@ -1,6 +1,7 @@
 "use client";
 /** Who wrote from the member's public pages: the list, and one message with what they read and the deal it moved. Never behind a plan. */
 import { studyWords } from "../../../look2/model";
+import { dayAt } from "@/lib/localDay";
 import { useCallback, useEffect, useState } from "react";
 import { CompanyLogo, useToast } from "../../../../../ui/shared";
 import { shortDay } from "@/lib/pipeline";
@@ -62,7 +63,7 @@ export function Leads({ id, me, onOpen, onBack, onCount }: { id: string | null; 
                     <small>{at(x)}</small>
                   </span>
                   {x.done ? null : <em className="new">New</em>}
-                  <time dateTime={x.at}>{shortDay(x.at.slice(0, 10))}</time>
+                  <time dateTime={x.at}>{shortDay(dayAt(x.at))}</time>
                 </button>
               ))}
             </div>
