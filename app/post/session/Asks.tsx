@@ -11,7 +11,7 @@ import type { Act } from "../../ui/shared";
 import type { GrowNote } from "@/lib/grow";
 import { copyText } from "../hooks";
 import { loadGrowNote, sendInvite } from "../growStore";
-import { startGoogle } from "../network/Network";
+import { startGoogle } from "../network/googleStart";
 import { Arrow, Coin, CoMap, Face, MyFace, SlackPost, Spin, Split, coWords } from "./art";
 import { openSession, sendConnections } from "./store";
 
@@ -93,7 +93,7 @@ export function PeopleAsk({ me, v, home, later, won, said }: AskProps) {
           {p.asked === "due" ? (
             <FileButton main label="Choose the file" won={won} onErr={setErr} />
           ) : lead ? (
-            <button type="button" className="m-btn m-btn-primary gs-b" onClick={() => startGoogle("session")} data-session-google>
+            <button type="button" className="m-btn m-btn-primary gs-b" onClick={() => startGoogle({ from: "session" })} data-session-google>
               <BrandLogo brand="google" size={26} named />
               Connect Google
             </button>
@@ -106,7 +106,7 @@ export function PeopleAsk({ me, v, home, later, won, said }: AskProps) {
           <div className="gs-q">
             {lead && p.files && p.asked !== "due" ? <Quiet t="Use LinkedIn instead" go={() => openSession("linkedin")} /> : null}
             {p.files && !lead && p.asked !== "due" ? <FileButton won={won} onErr={setErr} /> : null}
-            {google && !lead && said !== "blocked" ? <Quiet t="Use Google instead" go={() => startGoogle("session")} /> : null}
+            {google && !lead && said !== "blocked" ? <Quiet t="Use Google instead" go={() => startGoogle({ from: "session" })} /> : null}
             <Later go={later} />
           </div>
         </>
@@ -162,7 +162,7 @@ export function LinkedInAsk({ me, v, act, won, onAsked }: { me: Me; v: SessionVi
               </a>
             ) : null}
             <FileButton won={won} onErr={setErr} />
-            {google ? <Quiet t="Use Google instead" go={() => startGoogle("session")} /> : null}
+            {google ? <Quiet t="Use Google instead" go={() => startGoogle({ from: "session" })} /> : null}
           </div>
         </>
       }

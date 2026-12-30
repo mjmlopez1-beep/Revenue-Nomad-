@@ -15,7 +15,8 @@ import { nextAfter, sittingMinutes, type SessionMe, type SessionScreen, type Sto
 import type { SessionView } from "@/lib/sessionTypes";
 import type { Me } from "@/lib/tableTypes";
 import type { Act } from "../../ui/shared";
-import { startGoogle } from "../network/Network";
+import { GoogleAskHost } from "../network/GoogleAsk";
+import { startGoogle } from "../network/googleStart";
 import { Arrow, Coin, CoMap, Face, Logo, MyFace, Night, Pipe, SlackPost, Spin, Split, Tick, coWords } from "./art";
 import { AlertsAsk, Both, FileButton, InviteAsk, LinkedInAsk, Oops, PeopleAsk, leadLine } from "./Asks";
 import { StopLine } from "./Line";
@@ -236,6 +237,8 @@ export default function Session({ me, act, screen }: { me: Me; act: Act; screen:
         </span>
       </header>
       <main>{body}</main>
+      {/* This screen stands in place of the app, whose own pop-up is not here. */}
+      <GoogleAskHost />
     </div>
   );
 }
@@ -308,10 +311,10 @@ function Past({ v, me, said, won, next, later }: { v: SessionView; me: Me; said:
       map={<CoMap me={me} nodes={pastMap(v)} how="past" />}
       foot={
         <>
-          {wait ? <Go t={NEXT[next ?? "all"]} go={() => openStop(next)} /> : p.files ? <Go t="Ask LinkedIn" brand="linkedin" go={() => openSession("linkedin")} /> : google ? <Go t="Connect Google" brand="google" go={() => startGoogle("session")} /> : <Go t={NEXT[next ?? "all"]} go={later} />}
+          {wait ? <Go t={NEXT[next ?? "all"]} go={() => openStop(next)} /> : p.files ? <Go t="Ask LinkedIn" brand="linkedin" go={() => openSession("linkedin")} /> : google ? <Go t="Connect Google" brand="google" go={() => startGoogle({ from: "session" })} /> : <Go t={NEXT[next ?? "all"]} go={later} />}
           <div className="gs-q">
             {p.files ? <FileButton won={won} onErr={setErr} /> : null}
-            {google && p.files ? <Link t="Use Google instead" go={() => startGoogle("session")} /> : null}
+            {google && p.files ? <Link t="Use Google instead" go={() => startGoogle({ from: "session" })} /> : null}
             {wait ? null : <Link t="Later" go={later} />}
           </div>
         </>
@@ -357,7 +360,7 @@ function Found({ v, me, foot }: { v: SessionView; me: Me; foot: ReactNode }) {
     );
   }
   const none = `Nobody in your ${p.google === "on" ? (p.file ? "Google or LinkedIn" : "Google") : "LinkedIn"} works there yet.`;
-  const more = p.files && !p.file ? <Link t="Add LinkedIn too" go={() => openSession("linkedin")} /> : p.google === "ask" && p.googleFirst ? <Link t="Add Google too" go={() => startGoogle("session")} /> : null;
+  const more = p.files && !p.file ? <Link t="Add LinkedIn too" go={() => openSession("linkedin")} /> : p.google === "ask" && p.googleFirst ? <Link t="Add Google too" go={() => startGoogle({ from: "session" })} /> : null;
   const feet = (
     <>
       {foot}
