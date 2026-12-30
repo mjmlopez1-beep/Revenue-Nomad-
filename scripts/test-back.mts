@@ -45,9 +45,10 @@ const seen = async (p: P) => {
       at: new URLSearchParams(location.search).get("p") ?? "",
       head: all("h1").map(say).join("|"),
       on: all('[aria-pressed="true"],[role="tab"][aria-selected="true"]').map(say).join("|"),
-      sorted: all("button").map((e) => (e as HTMLElement).innerText.trim()).filter((x) => /^Sort: /.test(x)).join("|"),
+      sorted: all("button").map((e) => (e as HTMLElement).innerText.trim()).filter((x) => /^Sort\s*:/.test(x)).join("|"),
       typed: all("input:not([type=checkbox]):not([type=radio]),textarea").map((e) => (e as HTMLInputElement).value).filter(Boolean).join("|"),
       open: all('[role="dialog"]').map((e) => say(e.querySelector("h1,h2,h3") ?? e)).join("|"),
+      rows: all("[data-row]").map((e) => (e as HTMLElement).dataset.row).join("|"),
       buttons: all("button,a", root).length,
       y: Math.round(box ? box.scrollTop : window.scrollY),
     };
@@ -165,6 +166,22 @@ try {
   /* ---------- lists: tab, filter, words, scroll ---------- */
   await place("Companies: tab, filter and scroll", "/?p=table", { do: async (p) => { await p.getByRole("tab", { name: /^All Companies/ }).first().click(); }, y: 900 });
   await place("Companies: Hiring now", "/?p=table", { do: (p) => btn(p, /^Hiring now/).click(), y: 400 });
+  // The full table with one filter and an order picked: same rows in the same order, same chips, same address.
+  await place("Companies: the Full table, one filter and an order", "/?p=table", { do: async (p, w) => {
+    await btn(p, "Full table").click();
+    await still(p);
+    // A phone's table has View, and no Filter or Sort.
+    if (w < 500) return void (await p.getByRole("combobox", { name: /^View/ }).locator("visible=true").first().selectOption({ index: 1 }));
+    await btn(p, /^Filter/).click();
+    const all = await p.locator("[data-row]").count();
+    await p.locator(".wb-filterpop [role=checkbox]").filter({ hasText: "No fractional Sales yet" }).first().click();
+    await still(p);
+    const kept = await p.locator("[data-row]").count();
+    r.check(`Companies: the Full table's filter keeps some rows and not all (${w})`, kept > 1 && kept < all, [all, kept]);
+    await p.keyboard.press("Escape");
+    await btn(p, /^Sort/).click();
+    await p.locator(".wb-menu [role=menuitemradio][aria-checked=false]:visible").last().click();
+  } });
   await place("People: a list and a search", "/?t=people", { do: async (p, w) => { if (w < 500) return void (await p.getByRole("combobox", { name: /^View/ }).first().selectOption("all")); await p.getByRole("tab", { name: /^Everyone/ }).first().click(); await p.getByPlaceholder("Search a name, company or title").first().fill("made"); } });
   await place("Fractionals: a filter and a search", "/?p=fractionals", { do: async (p) => { await btn(p, /^Your kind of client/).click(); await p.getByPlaceholder(/Name, function, industry/).first().fill("Finance"); } });
   await place("Fractionals: more of them, and scroll", "/?p=fractionals", { do: (p) => btn(p, "See more").click(), y: 1400, grows: true });
