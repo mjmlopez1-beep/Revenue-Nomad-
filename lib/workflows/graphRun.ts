@@ -37,7 +37,7 @@ import { companyHiringNow } from "../openNow";
 import { decidesFor, sizeOnFile } from "../decidesTitle";
 import { RATES_PRO, RATES_PRO_SAY } from "../tableFields";
 import { ownerRules } from "../ownerFirst";
-import { loadSeed, loadState, tableInternals as T, type Member, type Seed, type State } from "../table";
+import { loadSeed, loadState, tableInternals as T, zoneOf, type Member, type Seed, type State } from "../table";
 import { emailEnabled, sendEmail } from "../email";
 import { pushInbox, settleAsk } from "../inbox";
 import { CALL_STEPS, WF_LIMITS, creditWords, doneWords, monthOf, oneLineWf, type MemberWorkflows, type RunStep, type WfRun, type WfStepKey, type WfTrigger, type Workflow } from "./types";
@@ -639,7 +639,7 @@ async function freeNodes(cx: Cx, S: G.GNode[], waiting: boolean, again?: Set<str
         const due = iso(cx.nowMs + days * DAY);
         await T.mutate((d) => {
           const w = wfIn(d, m.id);
-          w.reminders.push({ id: newWfId("rem"), wf: cx.g.id, due, line: oneLineWf(`Follow up: ${ev.line}`, WF_LIMITS.line), href: ev.href });
+          w.reminders.push({ id: newWfId("rem"), wf: cx.g.id, due, line: oneLineWf(`Follow up: ${ev.line}`, WF_LIMITS.line), href: ev.href, key: ev.key });
           capWorkflows(w, cx.nowMs);
         });
         put(cx, n, "done", `A reminder comes to your bell in ${days === 1 ? "1 day" : `${days} days`}.`);
@@ -1133,7 +1133,7 @@ async function boundary(cx: Cx, n: G.GNode): Promise<string[] | "pause"> {
       const ms = Number(s0.days ?? 0) * DAY + Number(s0.hours ?? 0) * HOUR;
       const words = waitWords(Number(s0.days ?? 0), Number(s0.hours ?? 0));
       if (cx.test || ms <= 0) return put(cx, n, "done", cx.test ? `Test: would wait ${words}.` : "Carried on.", 0, { out: "main" }), ["main"];
-      put(cx, n, "waiting", `Waits ${words}, until ${dayWords(iso(cx.nowMs + ms))}.`);
+      put(cx, n, "waiting", `Waits ${words}, until ${dayWords(iso(cx.nowMs + ms), zoneOf(await loadState(), cx.m.id))}.`);
       return pause(cx, { kind: "wait", node: n.id, due: iso(cx.nowMs + ms), expires: iso(cx.nowMs + ms) });
     }
     case "logic.waitreply": {
@@ -1145,8 +1145,9 @@ async function boundary(cx: Cx, n: G.GNode): Promise<string[] | "pause"> {
     case "logic.ask": {
       const q = oneLineWf(G.fill(String(s0.question ?? "Carry on?"), run.item), 160);
       const days = Number(s0.days ?? G.V2_LIMITS.tapDefaultDays);
+      if (cx.test) return put(cx, n, "done", `Test: would ask you: ${q} Took Yes.`, 0, { out: "yes", output: { Question: q } }), ["yes"];
       put(cx, n, "waiting", `Asks you: ${q}`, 0, { output: { Question: q } });
-      if (!cx.test) cx.bells.push({ id: `wf-ask:${run.id}:${n.id}:${run.visits[n.id]}`, at: iso(cx.nowMs), kind: "workflow", line: `A workflow asks you: ${q}`, sub: `${oneLineWf(run.line, 100)} · ${cx.g.name}`, href: "/?p=alerts", alert: `wf:${cx.g.id}`, ask: { run: run.id, credits: 0 } });
+      cx.bells.push({ id: `wf-ask:${run.id}:${n.id}:${run.visits[n.id]}`, at: iso(cx.nowMs), kind: "workflow", line: `A workflow asks you: ${q}`, sub: `${oneLineWf(run.line, 100)} · ${cx.g.name}`, href: "/?p=alerts", alert: `wf:${cx.g.id}`, ask: { run: run.id, credits: 0 } });
       return pause(cx, { kind: "ask", node: n.id, expires: iso(cx.nowMs + days * DAY) });
     }
     case "ai.decide":
@@ -1182,7 +1183,8 @@ async function boundary(cx: Cx, n: G.GNode): Promise<string[] | "pause"> {
   return [];
 }
 const waitWords = (d: number, h: number) => [d ? `${d} ${d === 1 ? "day" : "days"}` : "", h ? `${h} ${h === 1 ? "hour" : "hours"}` : ""].filter(Boolean).join(" and ") || "a moment";
-const dayWords = (v: string) => new Date(v).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" });
+/** "December 29", the day it is for the member (zoneOf). */
+const dayWords = (v: string, tz: string) => new Date(v).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: tz });
 
 async function decide(cx: Cx, n: G.GNode): Promise<string[]> {
   const labels = G.labelsOf(n.settings);
@@ -1222,6 +1224,15 @@ export const NOT_SENT_YET = "Not sent yet: finish connecting Gmail. You approved
 export const NO_TO_YET = "Waits for your tap. Their email isn't open to you, so add who it is to in your outbox, then Approve and send. Nothing goes without it.";
 
 /** Approve, then send: the note goes to the member's outbox as a draft and the run waits for their tap. Nothing goes without it. */
+/** What a test says at Approve, then send. */
+export const TEST_SEND = "Test: a live run waits here for your tap.";
+/** A run as the member reads it. A test saved before tests ended by themselves still says waiting: nothing waits on anyone, so it reads done. */
+export function runSeen(r: G.GraphRun): G.GraphRun {
+  if (!r.test || r.status !== "waiting") return r;
+  const { wait: _w, ...x } = r; // eslint-disable-line @typescript-eslint/no-unused-vars
+  return { ...x, status: "done", nodes: r.nodes.map((n) => (n.status === "waiting" ? { ...n, status: "done" as const, note: n.type === "act.send" ? TEST_SEND : "Test: a live run waits here for your answer." } : n)) };
+}
+
 async function sendNode(cx: Cx, n: G.GNode): Promise<string[] | "pause"> {
   const { run, m } = cx;
   const s0 = n.settings;
@@ -1243,10 +1254,8 @@ async function sendNode(cx: Cx, n: G.GNode): Promise<string[] | "pause"> {
     }
     throw new Error("There is no note to send: put Draft a note or Merlin: write before it, or write the note in its settings.");
   }
-  if (cx.test) {
-    put(cx, n, "waiting", "Test: waits for your tap. Approving a test sends nothing.", 0, { output: preview });
-    return pause(cx, { kind: "send", node: n.id, expires: iso(cx.nowMs + days * DAY) });
-  }
+  // A test ends here, done: there is no note to approve, so it never waits for a tap.
+  if (cx.test) return put(cx, n, "done", TEST_SEND, 0, { output: preview }), [];
   const { sendFor, queueFromWorkflow } = await import("../send");
   // One key for this step on this visit: its note, its draft and its notification. A second pass of the same step
   // (a restart, a retry) finds them and makes none again.
@@ -1632,6 +1641,44 @@ export async function afterOutboxUndo(memberId: string, key: string, nowMs = Dat
   }
 }
 
+/**
+ * Undo of "Mark as sent" on a deal: the note never went, so what the member's workflows began because of that mark goes too. A
+ * reminder that has not rung is taken off, and a run that waits (a day, a reply, a note to approve, a yes) stops. What a run
+ * already did stays. Never throws.
+ */
+export async function afterMarkUndo(memberId: string, marks: { company: string; at: string }[], nowMs = Date.now()): Promise<void> {
+  if (!v2On()) return;
+  try {
+    // The key pipelineActions markedEvent gives the mark.
+    const mine = (key: string | undefined) => !!key && marks.some((m) => key === `marked:${m.company}:${m.at.slice(0, 16)}`);
+    const w = (await loadState()).workflows?.[memberId];
+    if (!w) return;
+    if (w.reminders.some((r) => mine(r.key))) await T.mutate((d) => ((x) => void (x.reminders = x.reminders.filter((r) => !mine(r.key))))(wfIn(d, memberId)));
+    for (const { id } of (w.graphRuns ?? []).filter((r) => !r.test && r.status === "waiting" && mine(r.event.key)))
+      await serial(async () => {
+        const cx = await contextOf(memberId, id, undefined, nowMs);
+        if (!cx || cx.run.status !== "waiting") return;
+        const note = cx.run.wait?.kind === "send" ? cx.run.wait.outbox : undefined;
+        if (note) {
+          const send = await import("../send");
+          const st = send.workflowNoteStatus(await loadState(), memberId, note);
+          // Approved already: that note is the member's own tap, and it goes.
+          if (st && st.status !== "draft" && st.status !== "grant" && st.status !== "cancelled") return;
+          if (st && st.status !== "cancelled") await send.dropWorkflowNote(memberId, note);
+        }
+        for (const x of cx.run.nodes) if (x.status === "waiting") Object.assign(x, { status: "stopped", note: "Stopped: you took back that the note was sent." });
+        delete cx.run.wait;
+        cx.run.frontier = [];
+        cx.run.deferred = [];
+        cx.run.status = "stopped";
+        cx.run.endedAt = iso(nowMs);
+        await persist(cx);
+      });
+  } catch (e) {
+    console.error("workflows v2: stopping what a mark began failed", e instanceof Error ? e.message : "error");
+  }
+}
+
 /** Paid steps waiting for a yes: as today's approveRun, then the run carries on. */
 async function capAnswer(cx: Cx, yes: boolean): Promise<string> {
   const { run, m, g } = cx;
@@ -1819,7 +1866,7 @@ async function schedules(s: State, origin: string | undefined, nowMs: number, is
       if (t?.type !== "trig.schedule" || !t.on) continue;
       const slot = slotOf(t.settings, nowMs);
       if (!slot) continue;
-      evs.push({ memberId, key: `sched:${slot}`, trigger: "schedule", wf: g.id, at: iso(nowMs), companyId: null, line: `${g.name.replace(/[.\s]+$/, "")}: its run on ${dayWords(slot)}`, href: "/?p=alerts" });
+      evs.push({ memberId, key: `sched:${slot}`, trigger: "schedule", wf: g.id, at: iso(nowMs), companyId: null, line: `${g.name.replace(/[.\s]+$/, "")}: its run on ${dayWords(slot, zoneOf(s, memberId))}`, href: "/?p=alerts" });
     }
   }
   return evs.length ? (await import("./run")).runEvents(evs as unknown as WfEvent[], origin, nowMs) : 0;

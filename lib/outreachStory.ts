@@ -523,7 +523,8 @@ function leadClause(t: Trigger, nowMs: number): string {
       if (t.whom) return `With the ${roleNoun(t)} you list for ${t.whom} open${d ? ` since ${d}` : ""}`;
       return `With your ${roleNoun(t)} open${d ? ` since ${d}` : ""}`;
     case "leaderLeft":
-      return `Since your ${fn} leader moved on${d ? ` in ${d}` : ""}`;
+      // Seen on their team page only, so the note never says anybody left, and never says where it was seen.
+      return `If your ${fn} leader seat is open`;
     case "seatEnding":
       return `With your fractional ${fn} seat wrapping up${d ? ` in ${d}` : ""}`;
     case "seatYear":
@@ -548,7 +549,7 @@ function plainNow(t: Trigger, nowMs: number): string {
       if (t.whom) return `I'm writing because you list the ${roleNoun(t)} for ${t.whom}${d ? `, open since ${d}` : ""}.`;
       return `I'm writing because your ${roleNoun(t)} is open${d ? `, listed ${d}` : ""}.`;
     case "leaderLeft":
-      return `I'm writing because your ${fn} leader moved on${d ? ` in ${d}` : ""}.`;
+      return `I'm writing in case your ${fn} leader seat is open.`;
     case "seatEnding":
       return `I'm writing because your fractional ${fn} seat wraps up${d ? ` in ${d}` : " soon"}.`;
     case "seatYear":
@@ -801,7 +802,7 @@ function newsLine(t: Trigger, nowMs: number): string {
       if (t.whom) return `the ${roleNoun(t)} you list for ${t.whom} opened${d ? ` on ${d}` : ""}`;
       return `your ${roleNoun(t)} opened${d ? ` on ${d}` : ""}`;
     case "leaderLeft":
-      return `your ${t.fn ?? ""} leader moved on`.replace("  ", " ");
+      return `your ${t.fn ?? ""} leader seat may have opened`.replace("  ", " ");
     case "seatEnding":
       return `your fractional ${t.fn ?? ""} seat is set to wrap up${d ? ` in ${d}` : ""}`.replace("  ", " ");
     case "funding":
@@ -922,6 +923,10 @@ export interface PeerNote {
   sentences: PeerTone[];
   /** The sentences a short voice keeps. */
   short: number[];
+  /** Of the short voice's: the ones that go when there still isn't room. */
+  spare?: number[];
+  /** Which sentence of an entry carries it, where it isn't the first (lib/voice.ts NotePart). */
+  holds?: Record<number, number | "all">;
   groups: number[][];
   tail: string | null;
 }
@@ -975,7 +980,7 @@ export function peerNote(x: PeerNoteIn): PeerNote {
       x.tie === "never"
         ? { casual: `Up for a quick call?${connect ? " Let's connect on Merlin too." : ""}`, neutral: `Would you be open to a short call?${connect ? " It would be good to connect on Merlin too." : ""}`, formal: `Would you be open to a short call?${connect ? " It would be good to connect on Merlin as well." : ""}` }
         : { casual: `Let's set up a call${connect ? " and connect on Merlin" : ""}.`, neutral: `Let's set up a call${connect ? " and connect on Merlin" : ""}.`, formal: `Shall we set up a call${connect ? " and connect on Merlin" : ""}?` };
-    return { subject: x.tie === "never" ? "Hello from a fellow fractional" : !x.now ? (x.company ? `Your time at ${x.company}` : "Catching up") : x.company ? `How is it going with ${x.company}?` : "Catching up", sentences: [open, help, bring, call], short: [0, 1, 3], groups: [[0], [1, 2], [3]], tail };
+    return { subject: x.tie === "never" ? "Hello from a fellow fractional" : !x.now ? (x.company ? `Your time at ${x.company}` : "Catching up") : x.company ? `How is it going with ${x.company}?` : "Catching up", sentences: [open, help, bring, call], short: [0, 1, 3], ...(x.tie === "quiet" ? { holds: { 0: 1 } } : {}), groups: [[0], [1, 2], [3]], tail };
   }
   const open: PeerTone =
     x.tie === "never"
@@ -993,6 +998,8 @@ export function peerNote(x: PeerNoteIn): PeerNote {
       { ...bring, neutral: `${bring.neutral}${connect ? " It would be good to connect on Merlin too." : ""}` },
     ],
     short: [0, 1, 2],
+    spare: [1],
+    holds: { 2: "all", ...(x.tie === "quiet" ? { 0: 1 } : null) } as Record<number, number | "all">,
     groups: [[0, 1], [2], [3]],
     tail,
   };

@@ -37,6 +37,9 @@ export const PLANS = [
   { key: "close", name: TIER_NAME.close, month: PRICES.closeMonth, year: PRICES.closeYear, line: "Everything in Pro, plus proposals drafted from your call, sent and signed, and your Evidence Bank." },
 ] as const;
 
+/** RN_FREE_SLACK: what Slack gets of Crystal Ball. */
+export const FREE_SLACK = "One company a day, name hidden";
+export const PRO_SLACK = "Every company, with names";
 /** [what, Free, Pro, Close]. */
 export const PLAN_ROWS: [string, string, string, string][] = [
   // The same rule as OPEN_LINE, cell-sized.
@@ -92,6 +95,8 @@ export function landingMoreRows(workflows: boolean): [string, string, string, st
   const rates = PLAN_ROWS.find((r) => r[0] === "Rate benchmarks");
   return [
     ["Alerts on your lists", `${FREE_SAVED_VIEWS} list, by email and the bell, each morning or weekly`, "Every list, as it happens, in Slack too", "Every list, as it happens, in Slack too"],
+    // Free's one company a day in Slack (RN_FREE_SLACK), beside Pro's.
+    ...(planShow().freeSlack ? ([["Company alerts in Slack", FREE_SLACK, PRO_SLACK, PRO_SLACK]] as [string, string, string, string][]) : []),
     ...(workflows
       ? ([
           [
@@ -284,7 +289,7 @@ export function planCards(show: PlanShow = planShow(), looking = false): PlanCar
       year: 0,
       soon: false,
       allowance: "Your first move each day, free",
-      items: [EARN_ROW, `${FREE_SAVED_VIEWS} saved list, with a weekly email`, `${COMPANY_PRICE} credits opens a company, rates aside`, ...(looking ? ["What kind of company looked at you"] : [])],
+      items: [EARN_ROW, `${FREE_SAVED_VIEWS} saved list, with a weekly email`, `${COMPANY_PRICE} credits opens a company, rates aside`, ...(show.freeSlack ? ["One company a day in Slack, name hidden"] : []), ...(looking ? ["What kind of company looked at you"] : [])],
     },
     {
       key: "pro",
@@ -344,7 +349,7 @@ export function featureRows(show: PlanShow = planShow()): [string, FeatureCell, 
     ["Saved lists", String(FREE_SAVED_VIEWS), "Unlimited", "Unlimited"],
     ["Alerts as they happen", false, true, true],
     ["Slack", "Weekly roles", "Every alert", "Every alert"],
-    [`${FEATURE_NAME} signals in Slack`, false, true, true],
+    show.freeSlack ? ["Company alerts in Slack", FREE_SLACK, PRO_SLACK, PRO_SLACK] : [`${FEATURE_NAME} signals in Slack`, false, true, true],
     ["Rate benchmarks", false, "Ranges", "Ranges"],
     ["Claude or ChatGPT, no daily cap", false, true, true],
     ["Workflows (Beta)", String(f.flows), String(proHas ? c.flows : p.flows), String(c.flows)],

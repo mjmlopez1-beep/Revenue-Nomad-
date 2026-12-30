@@ -113,8 +113,8 @@ try {
   const R = await import("../lib/visitors/read");
   await S.syncProfiles();
   const key = (await S.profilesKey())!;
-  const site = (await S.addWebsite("mem_jo", "www.jordanaverymade.example")) as { key: string };
-  const freeSite = (await S.addWebsite("mem_free", "fayviewmade.example")) as { key: string };
+  const site = (await S.addWebsite("mem_jo", "www.jordanaverly.example")) as { key: string };
+  const freeSite = (await S.addWebsite("mem_free", "fayellerton.example")) as { key: string };
   await db.query("UPDATE visitor_sites SET since = current_date - 40, heard = now()");
   await db.query("UPDATE visitor_pages SET since = current_date - 40");
   const put = (company: string, days: number[], page: string, k = key, slug = "jordan-avery-made", ms = Date.now()) =>
@@ -152,10 +152,10 @@ try {
   const lockedFree = free.mine.filter((r) => r.locked);
   // The name the member typed themselves is theirs to see. Everything else sent has no name, address or way to one.
   const bare = JSON.stringify({ ...free, look2: { ...free.look2, people: [] } });
-  check("Free: days and kinds only: no name, no website, no logo's address, no id, and the person they wrote to is not tied to a row", lockedFree.length > 0 && lockedFree.every((r) => !r.id && !r.name && !r.website) && !/Secretqa|lo\.example/i.test(bare) && free.look2!.people[0].row === null && free.look2!.people[0].name === "Vince Vaultmade", free.look2);
+  check("Free: days and kinds only: no name, no website, no logo's address, no id, and the person they wrote to is not tied to a row", lockedFree.length > 0 && lockedFree.every((r) => !r.id && !r.name && !r.website) && !/Selwick|lo\.example/i.test(bare) && free.look2!.people[0].row === null && free.look2!.people[0].name === "Vince Vaultmade", free.look2);
   check("Free: every day of a locked company is there to draw, as a day and a kind of page", lockedFree.some((r) => r.days.length === 4) && lockedFree.every((r) => r.days.every((d) => /^\d{4}-\d\d-\d\d$/.test(d.day))));
   const home = (await R.lookingHome(await meOf("mem_free"), "x"))!;
-  check("Home's card for Free has no name either, and its number is the tab's", !/Secretqa|lo\.example|Halcyon|Tidewell/i.test(JSON.stringify(home.rows.filter((r) => r.locked))) && home.n === (await R.lookingCount(await meOf("mem_free"))) && home.rows.length === 2, home);
+  check("Home's card for Free has no name either, and its number is the tab's", !/Selwick|lo\.example|Halcyon|Tidewell/i.test(JSON.stringify(home.rows.filter((r) => r.locked))) && home.n === (await R.lookingCount(await meOf("mem_free"))) && home.rows.length === 2, home);
   const homePro = (await R.lookingHome(await meOf("mem_jo"), "x"))!;
   check("Home's number for Pro is the tab's own 7 days", homePro.n === (await R.lookingCount(await meOf("mem_jo"))) && homePro.ready && homePro.n === 5, homePro.n);
   check("nobody looked and nothing set up: no number, and not ready", await (async () => { const h = (await R.lookingHome(await meOf("mem_none"), "x"))!; return h.n === 0 && !h.ready && h.rows.length === 0; })());
@@ -429,7 +429,7 @@ try {
     // What the member typed themselves, their own link, is the one place its name may be.
     const words = sent.get(f)!.filter((x) => !/\/api\/(evidence|case)/.test(x)).map((x) => x.replace(/"people":\[.*?\],"links"/s, "")).join("\n");
     const tiles = await f.locator("[data-look2] img").evaluateAll((xs) => xs.map((x) => (x as HTMLImageElement).src));
-    check("Free: the locked company's name and website are in nothing the server sent, and in no picture's address", !/Secretqa|lo\.example/i.test(words) && !tiles.some((x) => /lo\.example|c_lo/.test(x)) && words.includes("/api/visitors/mine"), [words.match(/.{80}(Secretqa|lo\.example).{40}/i)?.[0], tiles]);
+    check("Free: the locked company's name and website are in nothing the server sent, and in no picture's address", !/Selwick|lo\.example/i.test(words) && !tiles.some((x) => /lo\.example|c_lo/.test(x)) && words.includes("/api/visitors/mine"), [words.match(/.{80}(Selwick|lo\.example).{40}/i)?.[0], tiles]);
     await f.context().close();
 
     // Home.
@@ -441,7 +441,7 @@ try {
       await sleep(900);
       const text = await card.innerText();
       if (k === "none") check("Home, nothing set up: one small card", /See which companies look at you\./.test(text) && /Not now/.test(text), text);
-      else check(`Home for ${k}: this week's companies, two of them, and one main button`, /^\d+ compan(y|ies) looked at you this week\.$/m.test(text) && (await card.locator("li").count()) === 2 && (await card.locator(".m-btn-primary").count()) === 1 && (k !== "free" || !/Secretqa/.test(text)), text);
+      else check(`Home for ${k}: this week's companies, two of them, and one main button`, /^\d+ compan(y|ies) looked at you this week\.$/m.test(text) && (await card.locator("li").count()) === 2 && (await card.locator(".m-btn-primary").count()) === 1 && (k !== "free" || !/Selwick/.test(text)), text);
       if (SHOTS) await h.locator("[data-home-look]").scrollIntoViewIfNeeded();
       await shot(h, name, w, false);
       if (k === "none" && !phone) {
@@ -483,7 +483,7 @@ try {
     check("yes, it's mine: the line to paste is there for it", (await s.locator("[data-look-line]").innerText()).includes("ju.example"));
     await s.getByRole("button", { name: "Remove ju.example" }).click();
     await s.getByRole("button", { name: "Add it" }).click();
-    await s.locator("#lk-site").fill("niaviewmade.example");
+    await s.locator("#lk-site").fill("niaellerton.example");
     await s.getByRole("button", { name: "Add my website" }).click();
     await s.locator("[data-look-line]").waitFor();
     check("one card of steps at a time", (await s.locator("[data-look-find]").count()) === 0);
@@ -554,7 +554,7 @@ try {
     const askBox = s.locator("[data-look-ask=copied]");
     await askBox.waitFor();
     const clip = await s.evaluate(() => navigator.clipboard.readText());
-    check("Ask Claude or ChatGPT: the prompt is copied by the time the two links are there", clip.startsWith("Add one line to every page of niaviewmade.example,") && clip.includes("## Webflow") && (await askBox.innerText()).includes("Paste it where your website is connected.") && (await askBox.getByRole("link").evaluateAll((xs) => xs.map((x) => `${x.getAttribute("href")} ${x.getAttribute("target")}`))).join("|") === "https://claude.ai/new _blank|https://chatgpt.com/ _blank", clip.slice(0, 200));
+    check("Ask Claude or ChatGPT: the prompt is copied by the time the two links are there", clip.startsWith("Add one line to every page of niaellerton.example,") && clip.includes("## Webflow") && (await askBox.innerText()).includes("Paste it where your website is connected.") && (await askBox.getByRole("link").evaluateAll((xs) => xs.map((x) => `${x.getAttribute("href")} ${x.getAttribute("target")}`))).join("|") === "https://claude.ai/new _blank|https://chatgpt.com/ _blank", clip.slice(0, 200));
     await shot(s, "setup-ask", w, false);
     await s.keyboard.press("Escape");
     await s.evaluate(() => { Object.defineProperty(navigator, "clipboard", { value: { writeText: () => Promise.reject(new Error("no")) }, configurable: true }); document.execCommand = () => false; });
@@ -607,7 +607,7 @@ try {
     await s.getByRole("switch").first().waitFor();
     check("and yes there turns it on again", !(await s.locator("[data-looking]").innerText()).includes(question) && (await db.query("SELECT own FROM visitor_sites WHERE member = 'mem_none'")).rows[0].own !== null);
     await db.query("UPDATE visitor_sites SET own = NULL WHERE member = 'mem_none'");
-    await db.query("UPDATE visitor_sites SET host = 'niaviewmade.example' WHERE member = 'mem_none'");
+    await db.query("UPDATE visitor_sites SET host = 'niaellerton.example' WHERE member = 'mem_none'");
     await s.context().close();
   }
   {
@@ -636,7 +636,7 @@ try {
     await db.query("DELETE FROM visitor_sites WHERE member = 'mem_none'");
     const srv = await next({ RN_VISITORS_SITES: "" });
     const shown = (p: Page, at: string) => p.locator(at).evaluateAll((xs) => xs.map((x) => `${(x as HTMLElement).innerText} ${[...x.querySelectorAll("[aria-label], [placeholder]")].map((e) => `${e.getAttribute("aria-label")} ${e.getAttribute("placeholder")}`).join(" ")}`).join("\n"));
-    const refused = await fetch(`${U}/api/visitors/mine`, { method: "POST", headers: { "content-type": "application/json", origin: U, cookie: `rn_table=${X.TOK("none")}` }, body: JSON.stringify({ op: "site", website: "niaviewmade.example" }) });
+    const refused = await fetch(`${U}/api/visitors/mine`, { method: "POST", headers: { "content-type": "application/json", origin: U, cookie: `rn_table=${X.TOK("none")}` }, body: JSON.stringify({ op: "site", website: "niaellerton.example" }) });
     check("live: the server takes no website yet, so nothing may offer it", refused.status === 400 && /comes later/.test(await refused.text()), refused.status);
     for (const w of [1280, 390]) {
       const h = await open("none", w, "/");
@@ -835,12 +835,12 @@ try {
       await on("The own firm question", "[data-look-card]", ["Is Juniper Grid your own firm?", "Yes, it's mine", "Use another website"], "Is Juniper Grid your own firm?");
       await p.getByRole("button", { name: "Use another website" }).click();
       await on("Use another website", "[data-look-site]", ["What is your website?", "Add my website"], "lk-site");
-      await p.locator("#lk-site").fill("niaviewmade.example");
+      await p.locator("#lk-site").fill("niaellerton.example");
       await p.getByRole("button", { name: "Add my website" }).click();
       await p.locator("[data-look-line]").waitFor();
-      await on("Add my website", "[data-look-line]", ["Put this line on every page of niaviewmade.example.", "Copy the line"], "Put this line");
+      await on("Add my website", "[data-look-line]", ["Put this line on every page of niaellerton.example.", "Copy the line"], "Put this line");
       await p.getByRole("button", { name: "Change the website" }).click();
-      await on("Change the website", "[data-look-site]", ["What is your website?", "[niaviewmade.example]", "Save my website"], "lk-site");
+      await on("Change the website", "[data-look-site]", ["What is your website?", "[niaellerton.example]", "Save my website"], "lk-site");
       await p.getByRole("link", { name: "Create it" }).evaluate((a) => a.addEventListener("click", (e) => e.preventDefault()));
       await p.getByRole("link", { name: "Create it" }).click();
       await on("Create it", "[data-look-find]", ["Find my profile"], NONE);

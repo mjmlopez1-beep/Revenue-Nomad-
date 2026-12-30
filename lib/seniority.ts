@@ -99,6 +99,32 @@ export const isDirectorPlus = (title: string | null | undefined): boolean => {
   return !!s && DIRECTOR_PLUS.includes(s);
 };
 
+/**
+ * No leader's seat, whatever leader the title names beside it (owner, Dec 30, 2026: "Working Student, Office of the CRO" led
+ * a VP of Sales's list). The job is a student's, an intern's, an assistant's or a coordinator's when that word comes first
+ * ("Executive Assistant, CRO", "Sales Coordinator to the VP"), or right after the leader's with nothing between that says
+ * the leader runs it ("CRO Coordinator", never "Director of Coordinators"). A seat in the "office of the" CRO belongs to
+ * someone on that leader's staff. A fractional or interim leader placed there is still one ("Interim VP, Office of the CEO").
+ */
+const HELPER = String.raw`(?:working students?|werkstudent(?:in|en)?|student (?:workers?|assistants?|employees?|interns?|consultants?|associates?|ambassadors?)|interns?(?:hip)?|trainees?|apprentices?|co-?op(?= students?\b|$)|assistants?|coordinators?)`;
+/** The word names what the job runs, not the job: "Intern Program Director", "Director, Assistant Products". */
+const HELPER_THING = String.raw`(?!\s+(?:programs?|programmes?|success|experience|relations|operations|recruit\w*|services|platforms?|products?|engagement|development|director|controller|comptroller|general counsel|vp|vice[\s-]president|head|treasurer|cfo)\b)`;
+const HELPER_AT = new RegExp(String.raw`\b${HELPER}\b${HELPER_THING}`, "i");
+const RANK_AT = /\b(?:chief|c[a-z]{1,2}o|c[ht]ro|ciso|[se]?vp|vice[\s-]+president|president|head|director|general manager|managing (?:director|partner)|general counsel|controller)\b/i;
+const OFFICE_OF = /\boffice of (?:the |our )?(?:chief|c[a-z]{1,2}o|chro|ciso|president|chair\w*|founders?|general counsel|(?:[se]?vp|vice[\s-]president))\b/i;
+export function notALeadersSeat(title: string | null | undefined): boolean {
+  const t = String(title ?? "").replace(/\([^)]*\)|\[[^\]]*\]/g, " ").replace(/\s+/g, " ").trim() || String(title ?? "").replace(/[()[\]]/g, " ").replace(/\s+/g, " ").trim();
+  if (!t) return false;
+  const office = OFFICE_OF.exec(t);
+  const own = office ? t.slice(0, office.index) : t;
+  if (office && !(/\b(?:fractional|interim)\b/i.test(own) && RANK_AT.test(own))) return true;
+  const h = HELPER_AT.exec(t);
+  if (!h) return false;
+  const r = RANK_AT.exec(t);
+  if (!r || h.index < r.index) return true;
+  return !/[,;:|/&\u2013\u2014]|\s-\s|\b(?:of|for|and|with|to|over)\b/i.test(t.slice(r.index + r[0].length, h.index));
+}
+
 /** Seniorities below Lead. A seat with such a title is no leadership seat. */
 /**
  * "Associate Director" on a fractional or interim seat: a leader hired for part of a week (owner's rule of Dec 28, 2026). Anywhere
@@ -117,7 +143,7 @@ export const BELOW_LEAD: readonly Seniority[] = ["Manager", "Staff"];
  */
 export const isBelowLead = (title: string | null | undefined, type?: string | null): boolean => {
   const s = seniorityOf(title, type);
-  return !!s && BELOW_LEAD.includes(s);
+  return (!!s && BELOW_LEAD.includes(s)) || notALeadersSeat(title);
 };
 
 /**
@@ -179,7 +205,7 @@ export function roleLevel(title: string | null | undefined, type?: string | null
   const t = String(title ?? "").replace(/[()[\]]/g, " ").replace(/\s+/g, " ").trim();
   if (!t || BARE_FUNCTION.test(t)) return type && /^(fractional|interim)$/i.test(type.trim()) ? "lead" : null;
   if (isAssociateLead(t, type) && !TEACHING_WORK.test(t)) return "lead";
-  if (UNDER_LEVEL.test(t) || TEACHING_WORK.test(t)) return "support";
+  if (UNDER_LEVEL.test(t) || TEACHING_WORK.test(t) || notALeadersSeat(title)) return "support";
   const s = seniorityOf(t);
   if (s === "C-level" || s === "VP" || s === "Head" || s === "Director") return "lead";
   if (/\bmanaging director\b|\bgeneral manager\b/i.test(t)) return "lead";

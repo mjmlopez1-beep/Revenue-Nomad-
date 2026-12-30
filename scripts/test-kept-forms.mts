@@ -10,8 +10,9 @@ import path from "node:path";
 import type { Page } from "playwright";
 import { ROOT, check, count, findPlaywright, newDir, say, shotsDir, startApp, tok, writeData } from "./pulseRig.mts";
 import { putBack, typedOf } from "../app/ui/keepForm";
-import { POLICY, atLeast } from "../lib/policy/core";
-import { TYPED_DAY, TYPED_SINCE, TYPED_WORDS, typedFor } from "../lib/policy/keeps";
+import { POLICY, atLeast, startOf } from "../lib/policy/core";
+import { FORM_115 } from "../lib/policy/uses";
+import { TYPED_DAY, TYPED_SINCE, typedFor } from "../lib/policy/keeps";
 
 const PORT = Number(process.env.KEPT_PORT ?? 7620);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -24,9 +25,15 @@ say("\n1. For whom, and from when");
   check("joined before it, and no day is set: no, whatever the day", !typedFor(s("1.14", "join"), "mem_x", noon * 2, null) && !typedFor({}, "mem_x", noon * 2, null));
   check("a yes to something else is not a yes to this", !typedFor(s(TYPED_SINCE, "switch"), "mem_x", 0, null));
   check("joined before it: from the middle of its day, not a moment sooner", !typedFor({}, "mem_x", noon - 1, "2027-01-20") && typedFor({}, "mem_x", noon, "2027-01-20"));
-  const words = ["lib/policy/uses.ts", "app/privacy/Privacy.tsx"].some((f) => readFileSync(path.join(ROOT, f), "utf8").includes(TYPED_WORDS));
-  check(`the policy is at ${TYPED_SINCE} or later only with the owner's sentence in it and its day set here`, !atLeast(POLICY.version, TYPED_SINCE) || (words && TYPED_DAY !== null), [POLICY.version, words, TYPED_DAY]);
-  check("a day is set only once the policy says it", TYPED_DAY === null || words, TYPED_DAY);
+  const page = readFileSync(path.join(ROOT, "app/privacy/Privacy.tsx"), "utf8");
+  check("the policy's page says it, and for longer than a form keeps it", /up to 30 days\.$/.test(FORM_115) && page.includes("{FORM_115}"), FORM_115);
+  check(`today's version is ${TYPED_SINCE} or later, and its start day is the day here`, atLeast(POLICY.version, TYPED_SINCE) && TYPED_DAY !== null, [POLICY.version, TYPED_DAY]);
+  // The next version writes 1.15's day in keeps.ts, since a later one never moves it. Until then it is the policy's own.
+  if (POLICY.version === TYPED_SINCE) {
+    const from = Date.parse(`${startOf(POLICY.released)}T12:00:00Z`);
+    check(`${startOf(POLICY.released)}, 3 days after the release: nobody from before has it the moment before, everybody from noon UTC`, TYPED_DAY === startOf(POLICY.released) && !typedFor({}, "mem_x", from - 1) && typedFor({}, "mem_x", from), TYPED_DAY);
+    check("a member who joined with 1.14 waits for that day, one who joined with 1.15 doesn't", !typedFor(s("1.14", "join"), "mem_x", from - 1) && typedFor(s("1.14", "join"), "mem_x", from) && typedFor(s("1.15", "join"), "mem_x", from - 1));
+  }
 }
 
 say("\n2. What of a form is kept");
@@ -219,8 +226,33 @@ try {
     await p.locator("#pl2-aval").first().fill("6500");
     await sleep(400);
     const s = await holds(p);
-    check("nothing they type is in the browser's storage", !/Tallowby|6500|tp_forms/.test(s), s.slice(0, 600));
+    // From the day 1.15 starts it is for them too, and this says so then.
+    const theirs = typedFor({}, "mem_dana", Date.now());
+    check(theirs ? "1.15 has started: what they type is kept for them too" : "nothing they type is in the browser's storage", /Tallowby|6500|tp_forms/.test(s) === theirs, s.slice(0, 600));
     check("and no tap's id is either, with RN_ONCE off", !s.includes("tp_once"));
+    await p.context().close();
+  }
+  say("\n   Sign out in another tab");
+  {
+    const p = await open("vera");
+    await go(p, "/?p=pipeline");
+    await until(p.getByRole("button", { name: /Add a deal/ }).filter({ visible: true }).first(), p.locator("#pl2-aval").first());
+    await p.locator("#pl2-aval").first().fill("7654");
+    await sleep(400);
+    const had = (await holds(p)).includes("7654");
+    const q = await p.context().newPage();
+    q.setDefaultTimeout(30_000);
+    await go(q, "/?p=pipeline");
+    const gear = q.locator(".u3-gearbtn, [aria-label*='ettings']").first();
+    await until(gear, q.getByRole("menuitem", { name: "Sign out" }));
+    await q.getByRole("menuitem", { name: "Sign out" }).click();
+    // While email sign-in is off Merlin asks first.
+    await q.locator(".tp-menu").getByRole("menuitem", { name: "Sign out" }).click();
+    await q.locator(".tp-menu-ask button", { hasText: "Sign out" }).click();
+    await p.waitForFunction(() => !window.sessionStorage.getItem("tp_forms"), null, { timeout: 30_000 }).catch(() => null);
+    await sleep(1500);
+    const s = await holds(p);
+    check("what was typed in this tab goes too", had && !/7654|tp_forms/.test(s), [had, s.slice(0, 500)]);
     await p.context().close();
   }
   await app.stop();

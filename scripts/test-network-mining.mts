@@ -316,7 +316,7 @@ async function main() {
     check("growTile: targets by mapRotate with freshCompanies first, faces by mapRotate over the top 15, the line told the faces' count", /mapRotate\(targetCos, MAP_TARGET_CHIPS, `\$\{me\.id\}:cos`, win, \(x\) => fresh\.has\(x\.id\)\)/.test(gsrc) && /mapRotate\(c\.list\.slice\(0, MAP_FACE_POOL\), MAP_FACES, `\$\{me\.id\}:faces`, win\)/.test(gsrc) && /faces: faces\.length/.test(gsrc));
     check("the chips and +N add up to the headline's count", /more: targetCos\.length - shownCos\.length/.test(gsrc) && /targets: targetCos\.length/.test(gsrc));
     const gtx = read("app/post/ui3/GrowTile.tsx");
-    check("the card draws a locked target as This company and +N opens your map", /<span>This company<\/span>/.test(gtx) && /data-map-more=\{k\.more\}/.test(gtx) && /\+\{k\.more\}/.test(gtx) && (gtx.match(/onClick=\{\(\) => c\.openPage\("warm"\)\}/g) ?? []).length >= 3);
+    check("the card draws a locked target as This company and +N opens your map", /<span>This company<\/span>/.test(gtx) && /data-map-more=\{k\.more\}/.test(gtx) && /\+\{k\.more\}/.test(gtx) && (gtx.match(/onClick=\{\(\) => openWarmMap\(c\)\}/g) ?? []).length >= 3);
     {
       // A fresh signal, end to end: a leader who arrived yesterday at a company makes it fresh; one 5 days ago doesn't.
       const seed = await t.loadSeed();

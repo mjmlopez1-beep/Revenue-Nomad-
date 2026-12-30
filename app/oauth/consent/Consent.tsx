@@ -6,9 +6,11 @@
  * link or code (and offers the emailed link when email is on), then comes back to the question.
  * Allow or Don't allow sends the browser back to the app.
  */
+import { forgetPlaces } from "../../ui/place";
 import { useCallback, useEffect, useState } from "react";
 import { useKept } from "../../ui/kept";
 import { Brand } from "../../ui/shared";
+import { saySignedOut } from "../../ui/whoseTab";
 import { keepConnect } from "./connectReturn";
 import "./consent.css";
 
@@ -148,7 +150,7 @@ export default function Consent() {
   };
 
   const signOut = async () => {
-    await postJson("/api/table", { signOut: true });
+    if ((await postJson("/api/table", { signOut: true })).ok) saySignedOut(), forgetPlaces();
     if (req) await load(req);
   };
 

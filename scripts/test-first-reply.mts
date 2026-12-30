@@ -146,7 +146,7 @@ async function rules() {
   {
     const whyOf = (o: any = {}) => F.planPicks([pick("I", way.can, o)], 40)[0].why;
     const role = { kind: "role", seatId: "s1", title: "Head of Sales", fn: "Sales", since: "2026-12-20", posting: null };
-    check("beside \"Note 1 of 3\": the company and why now, in a few words", whyOf() === "I · raised money 4 days ago" && whyOf({ row: row("departure", "2026-12-23") }) === "I · leader left yesterday" && whyOf({ open: role }) === "I · posted 4 days ago", [whyOf(), whyOf({ row: row("departure", "2026-12-23") }), whyOf({ open: role })]);
+    check("beside \"Note 1 of 3\": the company and why now, in a few words", whyOf() === "I · raised money 4 days ago" && whyOf({ row: row("departure", "2026-12-23") }) === "I · leader off the team page yesterday" && whyOf({ open: role }) === "I · posted 4 days ago", [whyOf(), whyOf({ row: row("departure", "2026-12-23") }), whyOf({ open: role })]);
     check("a signal's day is said only when it is on file", whyOf({ row: row("funding") }) === "I · raised money" && whyOf({ open: { ...role, since: null }, row: row("role") }) === "I · open now", [whyOf({ row: row("funding") }), whyOf({ open: { ...role, since: null }, row: row("role") })]);
   }
   check("the note's title says who it goes to and their job, whole or not at all", F.noteTitle("Tom", "CEO") === "A note to Tom, the CEO" && F.noteTitle("Tom", "Chief Marketing Officer") === "A note to Tom" && F.noteTitle("Tom", null) === "A note to Tom" && F.noteTitle("Tom", "Works with clients") === "A note to Tom", [F.noteTitle("Tom", "Chief Marketing Officer"), F.noteTitle("Tom", "Works with clients")]);

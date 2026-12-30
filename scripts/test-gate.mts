@@ -131,7 +131,7 @@ console.log("\n3. Role dates and one scale");
   check("Crystal Ball's headline: a 45-day-old posting is an 'Open role'", roleNoun({ happened: "2026-10-22" }, now) === "Open role" && roleNoun({ happened: "2026-12-01" }, now) === "New open role");
   const old = { kind: "role", happened: "2026-10-22", title: "Fractional CFO", fn: "Finance", co: { name: "Larkspur Freight" } } as never;
   check("Crystal Ball's day view line: no 'New' on an old posting", /^Open role: /.test(viewLine(old)), viewLine(old));
-  check("Crystal Ball's odds line (Likely High) reads the posting's own day, never a bare 'New open role'", /isNewRole\(tr\?\.postedAt \?\? null, tr\?\.firstSeen \?\? null, nowMs\) \? "New open role" : "Open role"/.test(code("lib/google/odds.ts")) && !/`New open role: \$\{T\.live/.test(code("lib/google/odds.ts")));
+  check("Crystal Ball's odds line (Likely High) reads the posting's own day, never a bare 'New open role'", /roleLabel\(title, roleWork\([^\n]*, isNewRole\(tr\?\.postedAt \?\? null, tr\?\.firstSeen \?\? null, nowMs\)\)/.test(code("lib/google/odds.ts")) && !/`New open role: \$\{T\.live/.test(code("lib/google/odds.ts")));
   check("a drafted note's role line never says New without a date", !/New open role: \$\{role\.title\}/.test(code("lib/moves.ts")));
   check("one Crystal Ball scale: High, Medium, Low", JSON.stringify(Object.values(STRENGTH_WORD)) === JSON.stringify(["High", "Medium", "Low"]));
   for (const f of ["app/post/ui3/Crystal.tsx", "app/post/crystal/CrystalBall.tsx", "lib/radar/format.ts", "app/post/ui3/signalWords.ts"])

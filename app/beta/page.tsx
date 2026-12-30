@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { SelfLine } from "../SelfLine";
 import { cookies } from "next/headers";
 import Root from "../Root";
-import { closeHiddenOn, soonList } from "@/lib/soon";
+import { planShowNow } from "@/lib/soon";
 import ServerLanding from "../landing/skin/ServerLanding";
 import { rootLook, rootStart, type SearchParams } from "@/lib/rootStart";
 
@@ -20,7 +20,7 @@ export default async function Beta({ searchParams }: { searchParams: Promise<Sea
   const start = rootStart(await searchParams, (n) => jar.get(n)?.value);
   return (
     <>
-      <Root start={start} beta look={start === "member" ? rootLook() : null} landing={start === "landing" ? <ServerLanding plans={{ closeHidden: closeHiddenOn(), soon: soonList() }} /> : undefined} />
+      <Root start={start} beta look={start === "member" ? rootLook() : null} landing={start === "landing" ? <ServerLanding plans={planShowNow()} /> : undefined} />
       {start === "landing" ? <SelfLine page="beta" /> : null}
     </>
   );

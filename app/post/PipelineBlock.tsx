@@ -16,7 +16,7 @@ import { CHANNEL_WORDS, monthWords, rateWords, termTotalWords } from "@/lib/pipe
 import { IconPencil } from "../ui/shared";
 import type { CoInfo } from "./model";
 import { useUi } from "./ui";
-import { usePipeline } from "./pipelineStore";
+import { labelOf, usePipeline } from "./pipelineStore";
 import { AskReply, FixMenu, LogList, MoveMenu, NoteBox, StageChip } from "./PipelineParts";
 import "./pipeline.css";
 
@@ -39,7 +39,7 @@ export function PipelineBlock({ i }: { i: CoInfo }) {
         Your pipeline <StageChip stage={rec.stage} />
       </h3>
       <p className="pl-block-who">
-        To {rec.to.label} · {CHANNEL_WORDS[rec.channel]}
+        {labelOf(rec) ? `To ${labelOf(rec)} · ` : ""}{CHANNEL_WORDS[rec.channel]}
         {rec.how ? <span className="pl-how"> · {rec.how}</span> : null}
       </p>
       {rec.stage === "won" ? (

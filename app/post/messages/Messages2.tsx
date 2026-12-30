@@ -13,6 +13,7 @@
  */
 import { firstOrFormer, formerLine } from "@/lib/formerName";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { usePlace } from "../../ui/place";
 import type { ConversationRec, FractionalRec, FractionalsView } from "@/lib/tableTypes";
 import type { PeerRec } from "@/lib/peersCore";
 import { clientKinds, seatWords } from "@/lib/partners";
@@ -107,10 +108,10 @@ export function Messages2({ head }: { head?: MessagesHead } = {}) {
   const [ai, setAi] = useMessageAi();
   const drafts = useDrafts(me.id);
   const [asked] = useState(() => readM());
-  const [sel, setSel] = useState<string | null>(asked ?? lastOpen);
+  const [sel, setSel] = usePlace<string | null>("msg.open", asked ?? lastOpen);
   useEffect(() => tookOpen(), []);
   const [mode, setMode] = useState<Mode>("thread");
-  const [filter, setFilter] = useState<FilterKey>("all");
+  const [filter, setFilter] = usePlace<FilterKey>("msg.filter", "all");
   // Read while "Unread" was on: it stays in the list until the member looks at another filter.
   const [readNow, setReadNow] = useState<ReadonlySet<string>>(new Set());
   const [finding, setFinding] = useState(false);
@@ -127,7 +128,7 @@ export function Messages2({ head }: { head?: MessagesHead } = {}) {
   const [reason, setReason] = useState<Reason | null>(null);
   const [toId, setToId] = useState<string | null>(null);
   // Phones: the list, or one conversation or a new message on top of it.
-  const [phoneOpen, setPhoneOpen] = useState(!!asked);
+  const [phoneOpen, setPhoneOpen] = usePlace<boolean>("msg.phone", !!asked);
 
   const leadMap = useMemo(() => leadsByConversation([...(peers?.inbox ?? []), ...(peers?.sent ?? [])]), [peers?.inbox, peers?.sent]);
   const introMap = useMemo(() => introsByConversation(pipe?.intros), [pipe?.intros]);
@@ -211,8 +212,11 @@ export function Messages2({ head }: { head?: MessagesHead } = {}) {
       for (const r of fromDir) {
         if (fresh() >= 3) break;
         if (!r.onMerlin || !r.memberId || r.you || r.locked || seen.has(r.memberId) || !r.name) continue;
+        // Put forward only with a reason on file: their clients, or a function the member doesn't cover.
+        const other = r.fn && me.function && r.fn !== me.function ? `Covers ${r.fn}. You cover ${me.function}.` : null;
+        if (!r.fits && !r.clients?.line && !other) continue;
         seen.add(r.memberId);
-        out.push({ memberId: r.memberId, name: r.name, pic: r.pic, first: r.first ?? firstOf(r.name), title: r.title ?? "", fn: r.fn, why: r.fits ? `Serves ${r.clients?.line ? midSentence(r.clients.line).replace(/\.$/, "") : "clients like yours"}.` : r.clients?.line ?? "A fractional on Merlin.", seat: seatOf(r.memberId) });
+        out.push({ memberId: r.memberId, name: r.name, pic: r.pic, first: r.first ?? firstOf(r.name), title: r.title ?? "", fn: r.fn, why: r.fits ? `Serves ${r.clients?.line ? midSentence(r.clients.line).replace(/\.$/, "") : "your kind of company"}.` : r.clients?.line ?? other ?? "", seat: seatOf(r.memberId) });
       }
     // Someone new first: a fractional the member already talks to opens that conversation instead.
     return out.sort((a, b) => Number(talked.has(a.memberId)) - Number(talked.has(b.memberId))).slice(0, 5);

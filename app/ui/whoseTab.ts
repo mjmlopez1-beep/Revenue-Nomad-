@@ -1,5 +1,7 @@
 "use client";
 
+import { forgetPlaces } from "./place";
+
 /**
  * One page load belongs to one member (owner, Dec 22, 2026). Everything the app keeps in the page's memory (the pipeline,
  * notes, drafts, messages, counts, kept lists) is the member's it was read for, so when the member changes in this browser
@@ -12,11 +14,14 @@
  *                  member's (lib/apiGuard.ts, 409), so a tab left open never shows, or changes, someone else's Merlin.
  *   storage        what the last member left in this browser that does not name its member goes before the next one's first screen.
  */
+import { DAYS, forgetTyped } from "./keptText";
+
 export const TAB_HEADER = "x-rn-tab";
 /** The server's answer to a page that is another member's: load again. */
 export const SWITCHED_HEADER = "x-rn-switched";
-/** Who is signed in here now ("" after Sign out): every open tab hears it change. */
+/** Who is signed in here now ("" when nobody is, OUT after a tap on Sign out): every open tab hears it change. */
 const NOW = "tp_tab";
+const OUT = "-";
 /** The last member whose things are in this browser's storage. */
 const LAST = "tp_who";
 
@@ -40,13 +45,14 @@ const write = (k: string, v: string): boolean => {
 };
 
 /** Kept when the member changes: about the browser or how the visitor came, never about a member. */
-const DEVICE = new Set([NOW, LAST, "tp_look", "tp_member", "tp_ref", "tp_sent", "tp_beta", "rn_art3", "rn_connect"]);
+const DEVICE = new Set([NOW, LAST, "tp_look", "tp_member", "tp_ref", "tp_sent", "tp_beta", "rn_art3", "rn_connect", DAYS]);
 /** Kept too: the key names its member (or a paper only its owner can open), so nobody else's page ever reads it. */
 const OWNED = ["rn-msg-drafts:", "rn-msg-outbox:", "rn-proposal-unsaved:", "tp_counts_", "tp_journey_", "tp_confirm_skip_", "tp_day1_done_", "tp_check_done_"];
 export const keptOnSwitch = (key: string): boolean => DEVICE.has(key) || OWNED.some((p) => key.startsWith(p));
 
 /** Everything the last member left that does not name them goes: a new key is cleared unless it is listed above. */
 function clearLast(): void {
+  forgetPlaces();
   try {
     for (const k of Object.keys(window.localStorage)) if (!keptOnSwitch(k)) window.localStorage.removeItem(k);
   } catch {}
@@ -60,6 +66,9 @@ function leave(home: boolean): void {
   if (leaving) return;
   leaving = true;
   document.documentElement.style.visibility = "hidden";
+  if (home) forgetPlaces();
+  // Before the page goes: a screen that keeps its unsaved words on the way out keeps none after Sign out.
+  if (read(NOW) === OUT) forgetTyped();
   if (home) window.location.replace("/");
   else window.location.reload();
 }
@@ -69,7 +78,7 @@ export function claimTab(id: string | null): boolean {
   if (leaving) return false;
   if (owner) {
     if (owner === id) return true;
-    if (!id) write(NOW, "");
+    if (!id && read(NOW) !== OUT) write(NOW, "");
     leave(true);
     return false;
   }
@@ -96,14 +105,14 @@ const strangers = (id: string): boolean => {
   }
 };
 
+/** A tap on Sign out: what they typed and had not saved goes from this browser (keptText.ts), in every open tab. */
+export function saySignedOut(): void {
+  write(NOW, OUT);
+  forgetTyped();
+}
 /** Signed out: this page and every other open tab go to the front page, with nothing kept in memory. */
 export function leaveSignedOut(): void {
-  // What was typed in this tab, and its taps' ids, are theirs too.
-  for (const k of ["tp_forms", "tp_once"])
-    try {
-      window.sessionStorage.removeItem(k);
-    } catch {}
-  write(NOW, "");
+  saySignedOut();
   leave(true);
 }
 

@@ -923,7 +923,7 @@ function changedOf(x: Ctx, p: StoredPod): PodPageView["changed"] {
   // Talk: the newest message of each pod-mate, never its words (they are in Talk).
   const lastBy = new Map<string, PodTalkMessage>();
   for (const m of talkFor(x.s, p, x.me.id)) if (m.by !== x.me.id && !m.pitch) lastBy.set(m.by, m);
-  for (const m of lastBy.values()) out.push({ at: m.at, mate: by(m.by), kind: "talk", text: `${firstOf(x, m.by)} wrote in Talk` });
+  for (const m of lastBy.values()) out.push({ at: m.at, mate: by(m.by), kind: "talk", text: `${firstOf(x, m.by)} wrote in Messages` });
   return out.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 8);
 }
 

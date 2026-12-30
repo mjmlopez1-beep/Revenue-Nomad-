@@ -2,6 +2,7 @@
 
 /** Community, Referrals in the look of Dec 28, 2026 (RN_COMM3): what waits for the member, what they referred, and the ways to work together. The actions are ReferralsView.tsx's own. */
 import { useMemo, useState, type ReactNode } from "react";
+import { usePlace } from "../../../../../ui/place";
 import type { FractionalRec } from "@/lib/tableTypes";
 import { formerLine } from "@/lib/formerName";
 import { PASS_DAILY, type LeadRec, type PeersView, type TeamRec } from "@/lib/peersCore";
@@ -38,7 +39,7 @@ export function Referrals3({ peers, records, failed, openTeam, openPartners }: {
   const [busy, setBusy] = useState<string | null>(null);
   const [taken, setTaken] = useState<LeadRec | null>(null);
   const [refer, setRefer] = useState(false);
-  const [all, setAll] = useState(false);
+  const [all, setAll] = usePlace<boolean>("ref.all", false);
   const leads = useMemo(() => (peers?.inbox ?? []).filter((l) => l.status === "new").sort((a, b) => b.at.localeCompare(a.at)), [peers]);
   const asks = (peers?.teams ?? []).filter((t) => !t.invited && t.status === "invited");
   const run = async (id: string, action: Parameters<typeof peersAct>[0]) => {
@@ -235,7 +236,7 @@ function Ask({ t, pic, first, busy, onAnswer, onOpen }: { t: TeamRec; pic?: Pic;
 
 function Together({ peers, records, openTeam, openPartners }: { peers: PeersView; records: FractionalRec[]; openTeam: (id: string) => void; openPartners: () => void }) {
   const c = useApp();
-  const [on, setOn] = useState<string | null>(null);
+  const [on, setOn] = usePlace<string | null>("ref.way", null);
   const { groups } = useMemo(() => partnerGroups(c.infos, c.me), [c.infos, c.me]);
   const n = useMemo(() => onePerson(partnerRows(groups, records), null).length, [groups, records]);
   const live = peers.teams.filter((t) => t.status !== "ended" && t.status !== "declined");
@@ -265,7 +266,7 @@ function Together({ peers, records, openTeam, openPartners }: { peers: PeersView
       <ul className="bi-card cx3-ways">
         {!c.me.icp
           ? row("partners", "users", "Referral partners", "Say who your clients are first", "Set ideal client", c.openProfile)
-          : row("partners", "users", "Referral partners", c.waiting || !records.length ? "Finding people who worked with companies like your clients" : n ? `${plural(n, "fractional")} worked at companies like your clients` : "Nobody at companies like your clients yet", "See partners", openPartners)}
+          : row("partners", "users", "Referral partners", c.waiting || !records.length ? "Finding people who worked with your kind of company" : n ? `${plural(n, "fractional")} worked with your kind of company` : "Nobody with your kind of company yet", "See partners", openPartners)}
         {row("circle", "msg", "Your circle", peers.circle ? (peers.circle.unread ? `${plural(peers.circle.unread, "new post")} in ${peers.circle.name}` : peers.circle.name) : "A circle is 6 to 8 fractionals who meet once a month", peers.circle ? "See circle" : peers.offer?.id ? "Join a circle" : "Start a circle", null, <CircleSection circle={peers.circle ?? null} offer={peers.offer ?? null} heading={false} />)}
         {row("teams", "flag", "Pitch together", one ? `You and ${one.with.first} are pitching ${low(coOf(one))}` : live.length ? `You have ${plural(live.length, "team")}` : "Pair up with one fractional to win one company", live.length ? "See teams" : "Find a partner", live.length ? null : () => c.openPage("peers"), <Teams teams={peers.teams} onOpen={openTeam} />)}
       </ul>

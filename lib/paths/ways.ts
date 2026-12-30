@@ -19,8 +19,9 @@
  * behind "Open this company to see your routes". What is kept is the plan (hop ids, never a name).
  */
 import { noOf, Room } from "../room";
+import { dayAt } from "../localDay";
 import { createHash, randomBytes } from "node:crypto";
-import { ActionError, carriedAcross, committedVersion, tableInternals as T, type Member, type Seed, type State } from "../table";
+import { ActionError, carriedAcross, committedVersion, tableInternals as T, zoneOf, type Member, type Seed, type State } from "../table";
 import { crystalIdsExcept, crystalRowsAhead, crystalRowsOf, useRadarBlind, warmCrystal } from "../radar";
 import { passesFresh, passToken } from "../radar/signals";
 import { runSliced, stepAt } from "../radar/steps";
@@ -1983,6 +1984,7 @@ export function planLinesOf(seed: Seed, s: State, m: Member, nowMs = Date.now())
   const cx = cxOf(seed, s, m, nowMs);
   const L = listsOf(cx);
   const out: PlanLine[] = [];
+  const tz = zoneOf(s, m.id);
   for (const [id, p] of Object.entries(mine)) {
     if (!cx.g.companies.has(id)) continue;
     const name = companyLabel(cx, id);
@@ -1996,7 +1998,7 @@ export function planLinesOf(seed: Seed, s: State, m: Member, nowMs = Date.now())
     const actor = Plan.actorOf(r, p.step);
     const whoNow = "person" in actor ? cap(people[actor.person] ?? "them") : null;
     const waiting = st?.kind === "wait";
-    const since = p.log.length ? P.shortDay(p.log[p.log.length - 1].at.slice(0, 10)) : P.shortDay(p.at.slice(0, 10));
+    const since = p.log.length ? P.shortDay(dayAt(p.log[p.log.length - 1].at, tz)) : P.shortDay(dayAt(p.at, tz));
     const marks = r.nodes.slice(1).map((_, k) => (p.step > k + 1 || v.done ? "done" : p.step === k + 1 ? "now" : "next")) as PlanLine["marks"];
     const nudgeOn = p.nudge ? P.shortDay(p.nudge) : null;
     out.push({

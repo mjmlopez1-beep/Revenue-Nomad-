@@ -9,13 +9,14 @@
  * Nothing here is stored. Each switch and each Remove goes to the home it has today.
  */
 import { fileLine } from "@/lib/countRules";
+import { dayAt, localDay } from "@/lib/localDay";
 import type { Action } from "@/lib/tableTypes";
 import type { LinkView } from "@/lib/google/types";
 import type { LinkedInInfo } from "@/lib/paths/types";
 import type { ExportInfo } from "@/lib/linkedin/types";
 import { slackLink, type DestView } from "@/lib/notify/types";
 import type { GranolaStatus } from "@/lib/granola/types";
-import { greetingWords, expandContractions, phraseSlot, asSentence, type VoiceStyle } from "@/lib/voice";
+import { PART, VOICE_SENTENCES, greetingWords, expandContractions, fitParts, phraseSlot, asSentence, type NotePart, type VoiceStyle } from "@/lib/voice";
 import { beyond, contactsShown } from "@/lib/policy/words";
 import type { SettingsSection } from "../place";
 import type { ConnKey } from "./at";
@@ -104,7 +105,7 @@ const SETUP: { key: SetupKey; label: string; next: string; why: string; go: Setu
   { key: "alerts", label: "Alerts", next: "Turn on an alert", why: "Merlin watches a list for you.", go: { page: "alerts" } },
   { key: "voice", label: "Voice", next: "Set how Merlin writes as you", why: "So drafts sound like you.", go: { sec: "voice" } },
   { key: "profile", label: "Profile", next: "Add your one line", why: "It shows on your card.", go: { sec: "profile" } },
-  { key: "sig", label: "Signature", next: "Add your signature", why: "So proposals go out signed.", go: { sec: "sig" } },
+  { key: "sig", label: "Signature", next: "Add your signature", why: "So what you send goes out signed.", go: { sec: "sig" } },
 ];
 export function setupMeter(x: SetupInput): { items: SetupItem[]; done: number; of: number; next: SetupItem | null; text: string; note: string } {
   const has: Record<SetupKey, boolean | null> = { profile: x.headline, ideal: x.icp, seats: x.seats > 0, source: x.source, voice: x.voice, sig: x.sig, alerts: x.alert };
@@ -164,15 +165,14 @@ export interface ConnRow {
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-/** "Today", "Yesterday", "Nov 18". */
+/** "Today", "Yesterday", "Nov 18", on the member's own calendar. */
 export function dayWords(iso: string | null | undefined, nowMs: number): string {
   const t = Date.parse(iso ?? "");
   if (!Number.isFinite(t)) return "";
-  const d = new Date(t);
-  const key = (x: Date) => x.toISOString().slice(0, 10);
-  if (key(d) === key(new Date(nowMs))) return "Today";
-  if (key(d) === key(new Date(nowMs - 86_400_000))) return "Yesterday";
-  return `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`;
+  const d = dayAt(iso!);
+  if (d === localDay(nowMs)) return "Today";
+  if (d === localDay(nowMs - 86_400_000)) return "Yesterday";
+  return `${MONTHS[Number(d.slice(5, 7)) - 1]} ${Number(d.slice(8, 10))}`;
 }
 const n = (x: number) => x.toLocaleString("en-US");
 const ALERT_FEEDS: Feed[] = [
@@ -341,7 +341,7 @@ export function connRows(x: ConnInput): ConnRow[] {
       status: gr.connected ? (gr.broken ? (gr.via === "oauth" ? "Needs connecting again" : "Key stopped working") : "Connected") : "Not connected",
       since: gr.connected ? (gr.via === "oauth" ? "Your Granola account" : gr.last4 ? `Key ends ${gr.last4}` : "Connected") : "Optional",
       trouble: !!gr.broken,
-      reads: gr.weekly ? "Your recent calls and their transcripts, for a proposal, a call workflow you turn on, or the weekly update of a client you said yes to." : "Your recent calls and their transcripts, for a proposal or a call workflow you turn on.",
+      reads: `Your recent calls and their transcripts, for ${[x.proposalsSoon ? "" : "a proposal", "a call workflow you turn on", gr.weekly ? "the weekly update of a client you said yes to" : ""].filter(Boolean).join(", ").replace(/, ([^,]*)$/, gr.weekly && !x.proposalsSoon ? ", or $1" : " or $1")}.`,
       never: "Store a transcript.",
       last: gr.connected && gr.connectedAt ? `Since ${day(gr.connectedAt)}` : "Nothing yet",
       feeds: [
@@ -536,18 +536,19 @@ export function sampleNote(v: VoiceStyle, me: { name: string; fn: string | null 
   const short = v.contractions;
   const bang = v.exclamations === "sometimes" ? "!" : ".";
   const say = (t: string) => (short ? t : expandContractions(t));
-  const lines: string[] = [];
+  const parts: NotePart[] = [];
+  const add = (text: string, worth: number) => parts.push({ text, worth, para: 1, holds: "all" });
   const open = v.phrases.find((p) => phraseSlot(p) === "open");
   const close = v.phrases.find((p) => phraseSlot(p) === "close");
-  if (v.opener === "smalltalk") lines.push(open ? asSentence(open) : v.formality === "formal" ? "I hope the quarter has started well." : `Hope the quarter is treating you well${bang}`);
-  lines.push(`${v.formality === "casual" ? "With your VP Sales role open since Nov 20," : v.formality === "formal" ? "As your VP Sales search began on Nov 20," : "With your VP Sales role open since Nov 20,"} I wanted to introduce myself.`);
-  lines.push(say(`I've led ${(me.fn ?? "sales").toLowerCase() === "revops" ? "RevOps" : (me.fn ?? "sales").toLowerCase()} at two software companies your size, and I'd be glad to share what worked.`));
-  if (v.length === "medium") lines.push("At Northwind Clinics we took the sales cycle from 71 days to 48.", say("It's the same motion you run today."));
-  lines.push(v.formality === "casual" ? "Worth a quick call next week?" : v.formality === "formal" ? "Would you be open to a short call next week?" : "Open to a short call next week?");
-  if (close) lines.push(asSentence(close));
+  if (v.opener === "smalltalk") add(open ? asSentence(open) : v.formality === "formal" ? "I hope the quarter has started well." : `Hope the quarter is treating you well${bang}`, PART.smalltalk);
+  add(`${v.formality === "formal" ? "As your VP Sales search began on Nov 20," : "With your VP Sales role open since Nov 20,"} I wanted to introduce myself.`, PART.core);
+  add(say(`I've led ${(me.fn ?? "sales").toLowerCase() === "revops" ? "RevOps" : (me.fn ?? "sales").toLowerCase()} at two software companies your size, and I'd be glad to share what worked.`), PART.spare);
+  if (v.length === "medium") (add("At Northwind Clinics we took the sales cycle from 71 days to 48.", PART.bridge), add(say("It's the same motion you run today."), PART.bridge));
+  add(v.formality === "casual" ? "Worth a quick call next week?" : v.formality === "formal" ? "Would you be open to a short call next week?" : "Open to a short call next week?", PART.ask);
+  if (close) add(asSentence(close), PART.phrase);
   const greet = v.greeting === "none" ? "" : `${greetingWords(v.greeting)}\n\n`;
   const first = me.name.trim().split(/\s+/)[0] || "";
   const name = v.name === "none" ? "" : v.name === "full" ? me.name.trim() : first;
   const sign = v.signoff === "none" ? (name ? `\n\n${name}` : "") : `\n\n${v.signoff}${name ? `\n${name}` : ""}`;
-  return `${greet}${lines.join(" ")}${sign}`;
+  return `${greet}${fitParts(parts, VOICE_SENTENCES[v.length]).map((p) => p.text).join(" ")}${sign}`;
 }

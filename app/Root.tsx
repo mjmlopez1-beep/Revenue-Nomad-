@@ -29,7 +29,7 @@ import { ALREADY_OPEN, SIGNED_IN_LINK_USED, ToastProvider, alreadyOpen, calmRefu
 import type { TradingPostProps } from "./post/TradingPost";
 import type { OnboardingProps } from "./onboard/types";
 import type { Me } from "@/lib/tableTypes";
-import { sigDayOf, yourFeature } from "@/lib/radar/types";
+import { onePath, sigDayOf, yourFeature } from "@/lib/radar/types";
 import { Logo } from "./ui/Logo";
 import { NavMark } from "./ui/BrandMark";
 import { showPlans } from "@/lib/billing/rules";
@@ -47,6 +47,7 @@ import type { RootLook, RootStart } from "@/lib/rootStart";
 import { LandingCtx } from "./landing/skin/landingCtx";
 import { consentPath, takeConnect } from "./oauth/consent/connectReturn";
 import { hasPick, takePick } from "./pickLink";
+import { forgetLooks, withLooks } from "./post/opened";
 
 /* ---------- loading: the shape of what is coming, not a line of gray text ---------- */
 
@@ -721,7 +722,7 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
     const land = () => {
       setViewReady(true);
       setPartial(null);
-      setView((prev) => reuse(prev, v));
+      setView((prev) => reuse(prev, withLooks(v)));
     };
     // The whole table landing behind the first screen (nobody asked for it with a tap): drawn as a transition, so React
     // gives the page back between components and the first screen stays live while the rest is worked out.
@@ -880,9 +881,13 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
     window.addEventListener("merlin:paths-changed", owed);
     // The Revenue Nomad link added seats and details (app/post/rnlink): the table is read again, in set-up too.
     window.addEventListener("merlin:table-owed", owed);
+    // A company looked at on Pro is one they opened: marked on the table in hand (app/post/opened.ts), nothing downloaded.
+    const looked = () => setView((v) => (v ? withLooks(v) : v));
+    window.addEventListener("merlin:looked-at", looked);
     return () => {
       window.removeEventListener("merlin:paths-changed", owed);
       window.removeEventListener("merlin:table-owed", owed);
+      window.removeEventListener("merlin:looked-at", looked);
     };
   }, [sync]);
 
@@ -933,7 +938,7 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
         // An unlock taken back: the credit history's lines of its time go first, and the answer brings back any that stay (another unlock's).
         const undone = a.type === "undoUnlock" ? a.at : null;
         // The answer carries what changed: show it, and download the table again only when others changed it too (settle).
-        setView((v) => (v ? patchView(undone ? { ...v, ledger: v.ledger.filter((l) => l.at !== undone) } : v, r) : v));
+        setView((v) => (v ? withLooks(patchView(undone ? { ...v, ledger: v.ledger.filter((l) => l.at !== undone) } : v, r)) : v));
         settle(r);
       }
       return { ok: true, message: r.message, id: r.id, capped: r.capped, ...(r.moves ? { moves: r.moves } : {}), ...(r.undo ? { undo: r.undo, undoId: r.undoId } : {}), ...(r.seatCode ? { seatCode: r.seatCode } : {}) };
@@ -942,6 +947,7 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
   );
 
   const signOut = useCallback(async () => {
+    forgetLooks();
     const r = await post({ signOut: true });
     // Not signed out (a dropped connection): say so, never a front page that looks signed out.
     if (r.error) return toast(r.error, true);
@@ -1059,8 +1065,14 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
     if (keep.toString()) deepLink.current = `?${keep}`;
   }
 
+  // Free's Slack post (app/api/radar/one) sent someone signed out here first: signed in now, back to the company it was about.
+  const oneAsked = !!view?.me && !onboarding && typeof window !== "undefined" ? /[?&]one=([\w-]{22})(?:&|$)/.exec(window.location.search)?.[1] ?? null : null;
+  useEffect(() => {
+    if (oneAsked) window.location.replace(onePath(oneAsked));
+  }, [oneAsked]);
+
   // What the plan words follow (lib/soon.ts planShow): Close hidden and what is "Coming soon", from Me, or signed out from View.live.
-  if (view) showPlans(view.me ? { closeHidden: !!view.me.closeHidden, soon: view.me.soon?.keys ?? [] } : { closeHidden: !!view.live?.closeHidden, soon: view.live?.soon ?? [] });
+  if (view) showPlans(view.me ? { closeHidden: !!view.me.closeHidden, soon: view.me.soon?.keys ?? [], freeSlack: !!view.me.freeSlack } : { closeHidden: !!view.live?.closeHidden, soon: view.live?.soon ?? [], freeSlack: !!view.live?.freeSlack });
   if (typeof window !== "undefined") setPodsSee(!!view?.me?.pods?.names);
   const Land = SkinLanding;
   // The server saw a sign-in cookie: the app's frame from the first paint, never the landing page's bar.

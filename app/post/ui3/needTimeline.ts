@@ -12,6 +12,7 @@
  * Markers close together are spread apart (spreadX) so no two sit on each other.
  */
 import { dayWords, type LeaderStatus } from "@/lib/read/leaderStatus";
+import { dayAt } from "@/lib/localDay";
 
 export interface TlEvent {
   /** YYYY-MM-DD. */
@@ -59,14 +60,14 @@ export function leaderMarkers(
   const days = new Set<string>();
   for (const g of sigs) {
     if (g.kind !== "departure" || !g.at) continue;
-    const at = g.at.slice(0, 10);
+    const at = dayAt(g.at);
     if (days.has(at)) continue;
     days.add(at);
     out.push({ at, t: goneLabel(fn), s: `${g.line.split(" · ")[0]} · from their team page, read ${dayWords(at, now)}` });
   }
   const p = lead?.state === "none" ? lead.page : undefined;
   if (p && !p.miss) {
-    const at = p.at.slice(0, 10);
+    const at = dayAt(p.at);
     if (!days.has(at)) out.push({ at, t: noneLabel(fn), s: `${lead!.line} · from their team page`, state: true });
   }
   return out;

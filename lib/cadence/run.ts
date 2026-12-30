@@ -39,7 +39,8 @@ import { forWhom, throughWords } from "../oppKind";
 import { companyRecords } from "../company/records";
 import type { DayWay } from "../dayTypes";
 import { radarPrefs, type RadarRow } from "../radar/types";
-import { radarUnsubscribeUrl, radarView, warmCrystal } from "../radar";
+import { postedToday, radarUnsubscribeUrl, radarView, warmCrystal } from "../radar";
+import { freeSlackOn } from "../radar/freeSlack";
 import { homeNetwork } from "../peers";
 import { worldReady } from "../paths/world";
 import { podsOn } from "../pods/core";
@@ -147,7 +148,9 @@ export async function makeCrystal(seed: Seed, s: State, m: Member, base: string,
   const rows = new Map<string, RadarRow>([...(page?.rows ?? []), ...mv.picks.map((x) => x.wire.row)].map((r) => [r.id, r] as const));
   const shown = new Set(day.picks.map((p) => p.co.id));
   // Free: Home shows the day's one; the next ones of the same ranking are described.
-  const next = free ? mv.best.filter((id) => !shown.has(id)).slice(0, Math.max(0, PICKS - day.picks.length)) : [];
+  // The one Slack described today is left out: the next in line takes its place.
+  const posted = free ? await postedToday(m.id, new Date(nowMs).toISOString(), s) : new Set<string>();
+  const next = free ? mv.best.filter((id) => !shown.has(id) && !posted.has(id)).slice(0, Math.max(0, PICKS - day.picks.length)) : [];
   const ids = [...shown, ...next];
   const recs = new Map(((await viewPatch(token, ids, { max: ids.length }))?.companies ?? []).map((c) => [c.id, c] as const));
   const utc = new Date(nowMs).toISOString().slice(0, 10);
@@ -249,7 +252,7 @@ export async function makeWeekly(seed: Seed, s: State, m: Member, base: string, 
   // The map isn't finished and there is no role to write about: not "nothing new" yet.
   if (partial && !fresh.length && !lists.get(m.id)?.length) throw new Error("the map isn't finished");
   const stopUrl = `${base}/api/table/unsubscribe?m=${encodeURIComponent(T.pubId(m.id))}&s=${schedSig(m.id, "weekly")}&r=weekly`;
-  const mail = weeklyMail({ date: dateWords(nowMs, tz), fn: mine, n: fresh.length, roles, map, lists: lists.get(m.id) ?? [], rolesUrl: link(rolesPath), mapUrl: link("/?p=network"), stopUrl });
+  const mail = weeklyMail({ date: dateWords(nowMs, tz), fn: mine, n: fresh.length, roles, map, lists: lists.get(m.id) ?? [], rolesUrl: link(rolesPath), mapUrl: link("/?p=network&map=1"), stopUrl });
   return mail ? { mail, stopUrl } : null;
 }
 
@@ -375,7 +378,7 @@ async function one(id: string, kind: SchedKind, slot: string, tz: string, base: 
       if (!all || !x) return;
       if (how === "gone") return void all.splice(all.indexOf(x), 1);
       x.s = how;
-      if (how === "sent") noted(d, id, kind, at, made.mail.subject, nowMs);
+      if (how === "sent") noted(d, id, kind, at, made.mail.subject, nowMs, made.picks);
     },
     ...(made.google ? { still: (sd: Seed, d: State) => mayNameGoogle(sd, d, id) } : {}),
   });
@@ -383,10 +386,10 @@ async function one(id: string, kind: SchedKind, slot: string, tz: string, base: 
 }
 
 /** What went, where the rest of Merlin looks: the old runs' own marks, the bell and Settings' "last sent". */
-function noted(d: State, id: string, kind: SchedKind, at: string, subject: string, nowMs: number) {
+function noted(d: State, id: string, kind: SchedKind, at: string, subject: string, nowMs: number, picks?: string[]) {
   if (kind === "crystal") {
     const r = (d.radar ??= { lastRunAt: null, lastRunDay: null, members: {}, stats: { runs: 0, sent: 0, emails: 0, slack: 0, instant: 0 } });
-    Object.assign((r.members[id] ??= { sent: {} }), { lastMailAt: at, lastMailDay: localDay(Date.parse(at), zoneOf(d, id)) });
+    Object.assign((r.members[id] ??= { sent: {} }), { lastMailAt: at, lastMailDay: localDay(Date.parse(at), zoneOf(d, id)), ...(freeSlackOn() && picks ? { mailed: { at, c: picks } } : {}) });
     r.stats.emails++;
     pushInbox(d, id, [{ id: `radar:mail:${at.slice(0, 10)}`, at, kind: "radar", line: subject, sub: "Crystal Ball", href: "/?p=radar", alert: "radar" }]);
   }

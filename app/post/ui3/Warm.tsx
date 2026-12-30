@@ -47,6 +47,7 @@ import { asAsk } from "../pipelineStore";
 import { COMPANY_PRICE } from "@/lib/tableFields";
 import { freeCompanyNow, planStateWords } from "../display";
 import { useToast } from "../../ui/shared";
+import { cameFromMerlin, goBack } from "../../ui/place";
 import { WAY_EVENT, useWayIn } from "../network/useWays";
 import { DontMention } from "./LookNote";
 import { markRoute, routeTo } from "./askRoute";
@@ -138,6 +139,10 @@ function Ui3Warm1() {
     if (c.shell.wayCo) hadWay.current = true;
     else if (hadWay.current) (hadWay.current = false), setView("home");
   }, [c.shell.wayCo]);
+  // Opened on a company from another page ("See the route" on a deal): Back is that page, until they look at the list here.
+  const named = useRef(focus?.id ?? c.shell.wayCo ?? null);
+  if (view === "home") named.current = null;
+  const cameHere = !!named.current && named.current === co && cameFromMerlin();
   const viewNow = useRef(view);
   viewNow.current = view;
   // Your way into a company opened while this page shows (openWay: Every way in's "Open your plan", "See your way in"):
@@ -449,9 +454,9 @@ function Ui3Warm1() {
   return (
     <>
     <div className="u3 u3-backbar">
-      <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={() => setView("home")} data-back-home>
+      <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={() => (cameHere ? goBack(() => setView("home")) : setView("home"))} data-back-home>
         <Ic n="back" />
-        Back to your warm paths
+        {cameHere ? "Back" : "Back to your warm paths"}
       </button>
     </div>
     <PageShell template="list">

@@ -9,11 +9,12 @@
  * Dec 12, 2026; it adds the company, then asks about a seat there); a refused lookup in the server's
  * words; text that is no company at all (a page word, a state, a number) says how to find one.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import type { Me } from "@/lib/tableTypes";
 import { FIND_HINT } from "@/lib/tableFields";
 import type { Lookup } from "./GlobalSearch";
 import { notACompany } from "./pages";
+import { useMore, usePlace } from "../../ui/place";
 import { CompanyLogo } from "../../ui/shared";
 import { icpEmpty, type CoInfo, type Row } from "../model";
 import { addTarget, companyLabel, companySub, exactCompany, personLine, searchAll, seatLine } from "./searchModel";
@@ -53,9 +54,9 @@ export function SearchResults({
   const text = q.trim();
   const short = text.length > 40 ? `${text.slice(0, 40)}…` : text;
   const hasIcp = !icpEmpty(me.icp);
-  const [icpOnly, setIcpOnly] = useState(false);
-  const [more, setMore] = useState({ companies: PAGE, people: PAGE, seats: PAGE });
-  useEffect(() => setMore({ companies: PAGE, people: PAGE, seats: PAGE }), [text, icpOnly]);
+  const [icpOnly, setIcpOnly] = usePlace<boolean>("search.icp", false);
+  const ofList = `${text}|${icpOnly}`;
+  const rows = { companies: useMore("search.companies", ofList, PAGE), people: useMore("search.people", ofList, PAGE), seats: useMore("search.seats", ofList, PAGE) };
   const g = useMemo(() => searchAll(infos, text, me, icpOnly), [infos, text, me, icpOnly]);
   const everyone = useMemo(() => (icpOnly ? searchAll(infos, text, me, false) : g), [icpOnly, infos, text, me, g]);
   const extra = icpOnly ? [] : found.filter((i) => !g.companies.some((r) => r.i.c.id === i.c.id));
@@ -72,12 +73,12 @@ export function SearchResults({
           {title} <span className="num">{list.length}</span>
         </h2>
         <ul className="sr-list">
-          {list.slice(0, more[key]).map((x) => (
+          {list.slice(0, rows[key][0]).map((x) => (
             <li key={keyOf(x)}>{row(x)}</li>
           ))}
         </ul>
-        {list.length > more[key] && (
-          <button type="button" className="btn btn-sm btn-outline sr-more" onClick={() => setMore((m) => ({ ...m, [key]: m[key] + PAGE * 2 }))}>
+        {list.length > rows[key][0] && (
+          <button type="button" className="btn btn-sm btn-outline sr-more" onClick={() => rows[key][1]((n) => n + PAGE * 2)}>
             Show more {title.toLowerCase()}
           </button>
         )}

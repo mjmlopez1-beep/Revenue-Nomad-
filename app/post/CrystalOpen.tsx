@@ -6,7 +6,7 @@
  *
  *   "all"   Trial and Pro: "Open". Every company in their Crystal Ball opens free and is theirs, as a
  *           paid company unlock would make it. Its people and seat holders cost what they cost.
- *   "one"   Free (trial over): "Open free · your first move". Today's first move opens with
+ *   "one"   Free (trial over): "Open it free". Today's first move opens with
  *           everything on it, contact details and who held its seats included.
  *   "used"  Free, at any company but today's first move, or once it is open: the company's ordinary unlock, "Unlock · 3 credits" (its cost on
  *           the button, the zero-credit wall when the balance is short, "Unlocks again tomorrow" when
@@ -79,7 +79,7 @@ export function CrystalOpen({
       className={cls}
       disabled={busy}
       aria-busy={busy}
-      aria-label={busy ? "Opening" : ui.me.crystal === "all" ? `Open${name ? ` ${name}` : " this company"}, free from your Crystal Ball` : "Open your first move free, with all but rates, emails and phones"}
+      aria-label={busy ? "Opening" : ui.me.crystal === "all" ? `Open${name ? ` ${name}` : " this company"}, free from your Crystal Ball` : "Open it free, with all but rates, emails and phones"}
       onClick={async () => {
         const ok = await ui.unlock({ entity: "company", id, field: "identity" }, { from: "crystal" });
         if (ok) onOpened?.();

@@ -211,7 +211,7 @@ async function detectFor(seed: Seed, s: State, me: Member, nowMs: number, after?
 }
 
 /**
- * RN_PIPE2: what Merlin saw because a tap moved a deal (a booked call's day, the stage it went on to in the same breath) goes back
+ * What Merlin saw because a tap moved a deal (a booked call's day, the stage it went on to in the same breath) goes back
  * with that tap: its Undo copy is made again, from the deal as it was before. A tap that moved nothing keeps the copy it made, so
  * a reply Merlin found by itself meanwhile stays. `before`: P.beforeTap of each deal the tap touched. `tap`: when it was.
  */
@@ -226,7 +226,7 @@ function undoSeenToo(log: P.PipelineLog, before: ReadonlyMap<string, string>, ta
     }
     const was = before.get(e.id);
     if (!was || !("stage" in (JSON.parse(u.post) as object))) continue;
-    const beside = { ...(u.introId ? { introId: u.introId } : {}), ...(u.off ? { off: u.off } : {}), ...(u.intro ? { intro: u.intro, introTo: u.introTo } : {}), ...(u.opened ? { opened: u.opened } : {}) };
+    const beside = { ...(u.move ? { move: true as const } : {}), ...(u.mark ? { mark: true as const } : {}), ...(u.introId ? { introId: u.introId } : {}), ...(u.off ? { off: u.off } : {}), ...(u.intro ? { intro: u.intro, introTo: u.introTo } : {}), ...(u.opened ? { opened: u.opened } : {}) };
     P.keepUndo(e, was, nowMs);
     Object.assign(e.markUndo!, beside);
   }
@@ -521,7 +521,7 @@ export function pipelineViewOf(seed: Seed, s: State, me: Member, nowMs = Date.no
       merlinDefault: P.merlinByDefault(e),
       dates: e.dates,
       via: e.via,
-      how: P.viaLine(e.via[e.stage], e.stage === "quiet" ? e.lastOut : e.dates[e.stage]),
+      how: P.viaLine(e.via[e.stage], e.stage === "quiet" ? e.lastOut : e.dates[e.stage], zoneOf(s, me.id)),
       due: P.isOpen(e.stage) ? e.due : null,
       follow: e.follow,
       ...(e.stage === "replied" ? { waits: waitsOnMember(e, e.lastOut) } : {}),
@@ -547,7 +547,7 @@ export function pipelineViewOf(seed: Seed, s: State, me: Member, nowMs = Date.no
       ...(own ? moreOn(e, days) : {}),
       createdAt: e.createdAt,
       updatedAt: e.updatedAt,
-      ...(e.markUndo && nowMs - Date.parse(P.undoAtOf(e.markUndo)) <= P.MARK_UNDO_MS ? { undoAt: P.undoAtOf(e.markUndo) } : {}),
+      ...(e.markUndo && !e.markUndo.move && nowMs - Date.parse(P.undoAtOf(e.markUndo)) <= P.MARK_UNDO_MS ? { undoAt: P.undoAtOf(e.markUndo) } : {}),
     });
     view.counts[e.stage]++;
     if (e.stage === "won" && P.wonActive(e.won, nowMs)) view.wonMonthly += P.monthlyValue(e.won);
@@ -1025,27 +1025,32 @@ export async function performPipeline(token: string | null, raw: Action): Promis
   const sig0 = corrects ? signalsFor(seed0, s0, me0) : new Map<string, P.CompanySignals>();
   const rep0 = corrects ? repliesFor(s0, me0.id) : new Map<string, string>();
   const p2 = P.pipe2On();
+  /** A move is taken back whole on both Pipelines, with what Merlin saw because of it: never by a second move, which would set a new day. */
+  const whole = p2 || a.type === "pipeline.move";
   /** When this tap was: its Undo is told from another's by it. */
   const tap = new Date(nowMs).toISOString();
-  /** The deals it touched, as they were before it (RN_PIPE2, undoSeenToo). */
+  /** The deals it touched, as they were before it (undoSeenToo). */
   const before = new Map<string, string>();
   /** What is said about a deal, said again once Merlin has looked at it (below). */
   let after: { id: string; say: (d: P.PipelineEntry) => string }[] = [];
+  /** The deals an Undo went back on, by the tap it took back. */
+  let backed: { id: string; company: string; at: string }[] = [];
   /** The deals an add made, so its Undo takes out those and no other. */
   let fresh: string[] = [];
   const change = (s: State, seed: Seed): string => {
     // A change can run twice (another one in its batch was refused): it starts from nothing each time.
     before.clear();
+    backed = [];
     after = [];
     fresh = [];
     const me = memberByToken(seed, token, s);
     if (!me) throw new ActionError(SIGNED_OUT);
     const log = ((s.pipeline ??= {})[me.id] ??= P.emptyPipeline());
-    // The new Pipeline (RN_PIPE2): Undo keeps only what a tap changed, and a copy past its few minutes is forgotten.
-    if (p2) P.forgetUndo(log, nowMs);
+    // Undo keeps only what a tap changed, and a copy past its few minutes is forgotten.
+    if (whole) P.forgetUndo(log, nowMs);
     const myDay = () => localDay(nowMs, zoneOf(s, me.id));
     const hold = (e: P.PipelineEntry) => {
-      if (p2) before.set(e.id, P.beforeTap(e));
+      if (whole) before.set(e.id, P.beforeTap(e));
       return e;
     };
     const tell = (e: P.PipelineEntry, say: (d: P.PipelineEntry) => string) => {
@@ -1123,7 +1128,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         const stageWas = there?.stage ?? null;
         /** For Undo: what this tap changed, or that it made the deal. */
         const kept = (e: P.PipelineEntry, more: { introId?: string } = {}) => {
-          const beside = { ...more, ...(opened ? { opened } : {}) };
+          const beside = { mark: true as const, ...more, ...(opened ? { opened } : {}) };
           if (was && there === e) P.keepUndo(e, was, nowMs, beside);
           else (P.madeUndo(e, nowMs), Object.assign(e.markUndo!, beside));
         };
@@ -1213,10 +1218,12 @@ export async function performPipeline(token: string | null, raw: Action): Promis
       }
       case "pipeline.unsent": {
         // Undo "Mark as sent": the deal as it was before the tap, or out of the pipeline when the tap created it.
+        for (const e of log.entries) if (e.markUndo?.mark && (a.ids ?? [a.id]).includes(e.id) && (typeof a.at !== "string" || P.undoAtOf(e.markUndo) === a.at)) backed.push({ id: e.id, company: T.pubId(e.companyId), at: P.undoAtOf(e.markUndo) });
         if (p2) return undoNew(log, a.ids ?? [a.id], a.at, nowMs);
         const e = entry(a.id);
         // `at`: the tap this button was under. A newer one, on another screen, is never taken back by it.
-        const was = typeof a.at === "string" && e.markUndo && P.undoAtOf(e.markUndo) !== a.at ? null : P.undoMark(log, e, nowMs);
+        const newer = typeof a.at === "string" && !!e.markUndo && P.undoAtOf(e.markUndo) !== a.at;
+        const was = newer ? (e.markUndo!.move ? "moved" : null) : P.undoMark(log, e, nowMs);
         if (was === "moved") throw new ActionError("That deal has moved on, so nothing changed.");
         if (!was) throw new ActionError(TOO_LATE);
         return was === "gone" ? "Removed from your pipeline." : `Moved back to ${P.STAGE_WORDS[was.stage]}.`;
@@ -1276,7 +1283,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
       case "pipeline.snooze": {
         const e = entry(a.id);
         if (!P.isOpen(e.stage)) throw new ActionError("That deal isn't open anymore.");
-        keep(e, () => P.snoozeFollowUp(e, P.SNOOZE_FOLLOW_UP_DAYS, nowMs, p2 ? myDay() : null));
+        keep(e, () => P.snoozeFollowUp(e, P.SNOOZE_FOLLOW_UP_DAYS, nowMs, myDay()));
         return dueWords(e, (day) => `Snoozed to ${day}.`);
       }
       case "pipeline.hideLate": {
@@ -1341,7 +1348,8 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         shown(a.from, e.stage);
         if (p2 && !P.isOpen(e.stage) && P.isOpen(stage) && P.otherOpen(log, e)) throw new ActionError(TWO_OPEN);
         // Won by hand, from a menu or the member's own assistant: the price it had is what it pays.
-        keep(e, () => (p2 && stage === "won" ? P.signDeal(e, null, nowMs) : P.moveEntry(e, stage, nowMs), closes(e)));
+        P.undoable(e, nowMs, () => (p2 && stage === "won" ? P.signDeal(e, null, nowMs) : P.moveEntry(e, stage, nowMs), closes(e)));
+        if (!p2 && e.markUndo && P.undoAtOf(e.markUndo) === tap) e.markUndo.move = true;
         if (stage === "won") return p2 && e.won ? `Moved to Won, at ${P.payWords(e.won)}.` : "Moved to Won. Add the terms and your seat when you're ready.";
         const words = shut(`Moved to ${P.STAGE_WORDS[stage]}.`, e);
         return tell(e, (d) => stands(d, stage, words));
@@ -1467,7 +1475,10 @@ export async function performPipeline(token: string | null, raw: Action): Promis
     return said;
   });
   // What Merlin sees moves it on at once (a new entry's first look at the member's seats there, say).
-  await detectNow(me0.id, nowMs, p2 ? (log) => undoSeenToo(log, before, tap, nowMs) : undefined).catch(() => 0);
+  await detectNow(me0.id, nowMs, whole ? (log) => undoSeenToo(log, before, tap, nowMs) : undefined).catch(() => 0);
+  // A mark taken back takes back what their workflows began because of it: a reminder, a wait, a note still to approve.
+  const gone = backed.length ? ((left) => backed.filter((b) => !left?.some((e) => e.id === b.id && e.markUndo && P.undoAtOf(e.markUndo) === b.at)))((await loadState()).pipeline?.[me0.id]?.entries) : [];
+  if (gone.length) await (await import("./workflows/graphRun")).afterMarkUndo(me0.id, gone, nowMs);
   // The member's own Mark as sent: their workflows that start with "I mark a note sent" run (a reminder to follow up, say). Never sends anything.
   if (a.type === "pipeline.sent" && a.mark) await everyones(() => markedEvent(me0.id, String(a.companyId ?? ""), nowMs)).catch(() => 0);
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);

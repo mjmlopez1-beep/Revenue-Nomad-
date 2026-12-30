@@ -11,9 +11,10 @@
  *
  * Only for a member the policy that says so is for (keepsTyped, lib/policy/keeps.ts). For anyone else it is plain useState.
  *
- * In this tab only (sessionStorage), at most KEEP_MS from the first word, however long the member goes on typing, never sent anywhere. Gone at Sign out and when another member signs in (whoseTab.ts).
+ * In this tab only (sessionStorage), at most KEEP_MS from the first word, however long the member goes on typing, never sent anywhere. Gone at Sign out and when another member signs in (whoseTab.ts, keptText.ts).
  */
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { keepsNoMore } from "./keptText";
 
 export const FORMS_KEY = "tp_forms";
 const KEEP_MS = 12 * 3_600_000;
@@ -43,6 +44,8 @@ const all = (): Forms => {
   }
 };
 const write = (j: Forms) => {
+  // Signed out in this page: a form on its way out keeps nothing.
+  if (keepsNoMore()) return;
   try {
     if (Object.keys(j).length) window.sessionStorage.setItem(FORMS_KEY, JSON.stringify(j));
     else window.sessionStorage.removeItem(FORMS_KEY);

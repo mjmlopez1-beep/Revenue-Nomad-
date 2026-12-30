@@ -3,6 +3,8 @@
  * a sure answer carries the same id, a reload of the page included, so it never runs twice. A sure answer ends the id: the next tap is a new one.
  * The guard in front of the page's fetch (netGuard.ts) adds it, so no screen has to think of it.
  */
+import { keepsNoMore } from "./keptText";
+
 const TYPES = new Set([
   "unlock", "unlockMany", "undoUnlock", "unlockFractional", "add", "addPerson", "suggestAdd", "benchRate", "invite",
   "grow.invite", "grow.inviteMany", "grow.fix", "grow.connect",
@@ -61,7 +63,7 @@ const read = (): Open => {
   return (open ??= {});
 };
 const write = () => {
-  if (!kept) return;
+  if (!kept || keepsNoMore()) return;
   try {
     window.sessionStorage.setItem(KEY, JSON.stringify(open ?? {}));
   } catch {}

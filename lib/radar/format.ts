@@ -17,7 +17,7 @@ import { MAIL, escHtml as esc, footerNote, mailButton, oneLine } from "../email"
 import { artOrigin, artShell, iconArt, mailImg, mailLockup, type IconArt } from "../emailArt";
 import { COMPANY_PRICE_SAY } from "../tableFields";
 import type { Alert, AlertEntry } from "../notify/format";
-import { FEATURE_NAME, MORE_MOVES_LINE, RADAR_STILL, STRENGTH_WORD, YOUR_FEATURE, likelyWord, type RadarBand, type RadarCard, type RadarDay, type RadarEvery, type RadarItem, type RadarKind } from "./types";
+import { FEATURE_NAME, MORE_MOVES_LINE, RADAR_STILL, STRENGTH_WORD, YOUR_FEATURE, likelyWord, type RadarBand, type RadarCard, type RadarDay, type RadarEvery, type RadarItem, type RadarOne, type RadarKind, onePath } from "./types";
 import { withCommas } from "../withCommas";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
@@ -156,7 +156,15 @@ export function radarEntry(c: RadarCard, base: string, move = 0): AlertEntry {
   };
 }
 
+/** Free's post: one company, described (lib/radar/one.ts). The same words in Slack, its notification and a webhook. */
+const oneAlert = (o: RadarOne, base: string): Alert => ({
+  kind: "radar", count: 1, headline: o.head, lines: [o.line], url: `${base.replace(/\/+$/, "")}${onePath(o.key)}`, button: ONE_BUTTON, footer: RADAR_FOOTER,
+});
+export const ONE_BUTTON = "See who it is";
+
 export function radarAlert(items: RadarItem[], base: string): Alert | null {
+  const one = items.at(-1)?.one;
+  if (one) return oneAlert(one, base);
   const d = mergeDays(items);
   if (!d || !d.cards.length) return null;
   // Today's moves first (mergeDays put them there), then the rest of the list.
@@ -273,7 +281,7 @@ const KIND: Record<RadarKind, { label: string; icon: IconArt }> = {
   rehire: { label: "Hired fractionals before", icon: "rehire" },
   tenure: { label: "Seat at 12 months", icon: "tenure" },
   arrival: { label: "New leader", icon: "arrival" },
-  departure: { label: "Leader left", icon: "departure" },
+  departure: { label: "Leader no longer listed", icon: "departure" },
   gap: { label: "No leader on their team page", icon: "gap" },
   funding: { label: "Raised money", icon: "funding" },
   "sales-build": { label: "Team hiring", icon: "team" },

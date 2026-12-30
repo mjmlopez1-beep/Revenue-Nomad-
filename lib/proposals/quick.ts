@@ -24,7 +24,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import { onceReplay } from "../once";
-import { loadSeed, loadState, memberByToken, tableInternals as T, type Member, type State } from "../table";
+import { loadSeed, loadState, memberByToken, tableInternals as T, zoneOf, type Member, type State } from "../table";
 import { styleOf, voiceSummary } from "../voice";
 import { autoProof } from "../evidenceWire";
 import { blockDef, fieldDefaults, guidanceFor, moneyOf, newBlockId, placeholders, templateBlocks, templateDef } from "./library";
@@ -86,7 +86,7 @@ export const pasteKept = {
 };
 
 const money = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
-const dayWords = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
+const dayWords = (iso: string, tz: string) => new Date(iso).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: iso.length > 10 ? tz : "UTC" });
 const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n) : s);
 
 /**
@@ -227,7 +227,7 @@ export async function quickProposal(token: string | null, a: QuickArgs, origin?:
   const prep = fromCall ? prepFor(me.id, fromCall.recorder, fromCall.id, nowMs) : pasted.length >= 40 ? prepFrom(pasted, me, { company: name || "the client", minutes: null }, nowMs) : null;
   const when = kept?.startedAt ?? (typeof a.call?.when === "string" && !Number.isNaN(Date.parse(a.call.when)) ? a.call.when : null);
   // A pasted call's date: the recorder's "Date:" line when it has one, never today's date passed off as the call's.
-  const callDate = when ? dayWords(when) : pasted ? headerDate(pasted, nowMs) : null;
+  const callDate = when ? dayWords(when, zoneOf(s, me.id)) : pasted ? headerDate(pasted, nowMs) : null;
   const talk = !!fromCall || pasted.length >= 40;
 
   // The template: picked, blank, else the one they used last, else the closest fit to the call.

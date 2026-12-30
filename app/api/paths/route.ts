@@ -85,7 +85,11 @@ function readOf(token: string | null, sp: URLSearchParams): { what: string; work
     if (w2 === "list") return { what: `w2=list:${k}:${from}`, work: async () => answer(await w2List(token, k, from), wrap) };
     if (w2 === "person") return { what: `w2=person:${id}`, work: async () => answer(await w2Person(token, id), wrap) };
     if (w2 === "co") return { what: `w2=co:${id}`, work: async () => answer(await w2Company(token, id), wrap) };
-    if (w2 === "map") return { what: "w2=map", work: async () => answer(await w2Map(token), wrap) };
+    if (w2 === "map") {
+      const ids = (n: string) => (sp.get(n) ?? "").slice(0, 600).split(",").filter((x) => /^[\w-]{1,60}$/.test(x)).slice(0, 20);
+      const [people, cos] = [ids("new"), ids("open")];
+      return { what: `w2=map:${people.join()}:${cos.join()}`, work: async () => answer(await w2Map(token, undefined, people.length || cos.length ? { people, cos } : null), wrap) };
+    }
     if (w2 === "found") return { what: "w2=found", work: async () => answer(await w2Found(token), wrap) };
     return { what: "w2=home", work: async () => answer(await w2Home(token), wrap) };
   }
@@ -128,7 +132,7 @@ export const POST = guarded(async (req: NextRequest) => {
   if (size > FILE_MAX_BYTES + 4096) return fail("That file is too large. Pick one under 8 MB.", 413);
   const raw = await req.text();
   if (raw.length > FILE_MAX_BYTES + 4096) return fail("That file is too large. Pick one under 8 MB.", 413);
-  type Body = { op?: unknown; csv?: unknown; company?: unknown; do?: unknown; route?: unknown; step?: unknown; answer?: unknown; key?: unknown; on?: unknown; keys?: unknown; q?: unknown; seat?: unknown; pick?: unknown; week?: unknown };
+  type Body = { op?: unknown; csv?: unknown; company?: unknown; do?: unknown; route?: unknown; step?: unknown; answer?: unknown; key?: unknown; on?: unknown; keys?: unknown; shown?: unknown; q?: unknown; seat?: unknown; pick?: unknown; week?: unknown };
   let body: Body | null = null;
   try {
     body = parseOwn(raw) as Body;
@@ -190,7 +194,7 @@ export const POST = guarded(async (req: NextRequest) => {
       }
       case "w2keep": {
         if (limited(`paths-keep:${key}`, 30, 60 * 60_000)) return fail("That's a lot at once. Give it a few minutes.", 429);
-        return NextResponse.json(await w2Keep(token, body.keys), { headers: noStore });
+        return NextResponse.json(await w2Keep(token, body.keys, body.shown), { headers: noStore });
       }
       case "suggestAdd": {
         if (limited(`paths-suggest:${key}`, 30, 60 * 60_000)) return fail("That's a lot at once. Give it a few minutes.", 429);

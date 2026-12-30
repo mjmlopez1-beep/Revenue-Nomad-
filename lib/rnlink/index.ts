@@ -30,6 +30,7 @@ import {
   availabilityWords,
   planReview,
   rateWords,
+  seatSeen,
   type MySeat,
   type Review,
   type RnLinkRec,
@@ -221,6 +222,8 @@ export async function rnDismiss(token: string | null): Promise<boolean> {
 export interface ImportPicks {
   seats: string[];
   facts: RowKey[];
+  /** Every seat that was on the screen, as it read there (seatSeen). An older page sends none. */
+  seen?: string[];
 }
 export interface ImportResult {
   ok: boolean;
@@ -228,6 +231,8 @@ export interface ImportResult {
   facts: number;
   /** Seats Merlin couldn't add (a firm, a name it refuses), said in plain words. */
   notes: string[];
+  /** The list changed since it was shown: nothing was added. */
+  changed?: true;
 }
 
 /**
@@ -256,6 +261,12 @@ export async function rnImport(
   );
   const notes: string[] = [];
   let added = 0;
+  // Revenue Nomad's list changed since it was shown: nothing is added, and the member sees the list as it is now.
+  if (picks.seen) {
+    const seen = new Set(picks.seen);
+    if (r.seats.some((x) => !x.dupe && wantSeats.has(x.key) && !seen.has(seatSeen(x))))
+      return { ok: false, added: 0, facts: 0, notes: [], changed: true };
+  }
   for (const row of r.seats) {
     if (row.dupe || !wantSeats.has(row.key)) continue;
     if (!row.role && !row.fn) continue;

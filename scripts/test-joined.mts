@@ -251,7 +251,7 @@ async function walk(br: any, BASE: string, w: number) {
       const p = await open("LONG");
       // Not a target yet; a target through someone; a target the member knows.
       const cases = [
-        { co: "Northwind Labs", id: "", who: "Priya", step: "Ask Priya", why: "Northwind Labs is hiring a Head of Sales.", on: ["crystal", "companies", "warm"] },
+        { co: "Northwind Labs", id: "", who: "Priya", step: "Ask Priya", why: "Northwind Labs is hiring a fractional Head of Sales.", on: ["crystal", "companies", "warm"] },
         { co: "Halcyon Freight", id: "", who: "Dana", step: "Catch up with Dana", why: "", on: ["home", "companies", "warm", "pipeline"] },
         { co: "Juniper Grid", id: "", who: "Lena", step: "Write to Lena", why: "", on: ["home", "companies", "warm", "pipeline"] },
       ];
@@ -322,6 +322,8 @@ async function walk(br: any, BASE: string, w: number) {
         // Rule 12: Back closes what was opened last, and keeps the page.
         const cases12 = [["a deal", PAGE.pipeline, "[data-deal]"], ["a role", "/?v=hiring", "[data-hire-row] button"], ["a company's note", `/?c=${lena}`, ".cop-top [data-co-go]"], ["the More bar", "/?p=pipeline", '.m-tabbar [data-nav="more"]']] as const;
         for (const [k, u, sel] of cases12) {
+          // A page of its own each time: the same address again is a reload, and the deal that was open would be open again.
+          await p.goto("about:blank");
           await go(p, u);
           const b = p.locator(sel).filter({ visible: true }).first();
           await b.waitFor({ timeout: 20_000 });

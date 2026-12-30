@@ -148,6 +148,10 @@ export function SlackStep({ me, act, back, headRef, onDone }: { me: Me; act: Act
           {waiting ? "Not that channel? Get alerts by email" : "Not on Slack? Get alerts by email"}
         </button>
       )}
+      {/* Neither, for now: nothing is marked done, so Home keeps the step open. */}
+      <button type="button" className="as-link as-slack-email" onClick={() => onDone()} disabled={!!busy} data-slack-later>
+        Not now
+      </button>
     </main>
   );
 }

@@ -326,6 +326,16 @@ check('search dates read "since May 2026", never "from 2026-05"', SM.startWords(
   check("no label is written in capitals in the source", caps.length === 0, caps);
 }
 
+/* ---------- a leader off a team page ---------- */
+{
+  // Merlin only sees that a page stopped listing somebody (owner's outside audit, Dec 30, 2026): no line says the person left.
+  const SAID = /(?<!fractional \$\{fn\} )\b(?:leaders?|director|CRO|CMO|CFO) (?:has |just |who )*(?:left|moved on|departed)\b(?! out)/i;
+  // WHY_NOW is what a member says of a company they know.
+  const hits = files("app", "lib").filter((f) => f !== "lib/tableFields.ts").flatMap((f) =>
+    readFileSync(path.join(ROOT, f), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").split("\n").map((l, n) => [`${f}:${n + 1}`, l.replace(/(^|\s)\/\/.*$/, "")]).filter(([, l]) => SAID.test(l)).map(([at, l]) => `${at} ${l.trim().slice(0, 140)}`));
+  check("a leader off the team page is never told as a person who left", hits.length === 0, hits);
+}
+
 /* ---------- templates: a line built from parts never reads broken (owner audit, 2026-12-07) ---------- */
 // "Follow up with them at nTop" names the person or says "Follow up at nTop"; list values read "SMB software, SaaS",
 // never "SMB Software. SaaS"; a missing value never shows as "undefined" or "null", a doubled stop or a space before one.

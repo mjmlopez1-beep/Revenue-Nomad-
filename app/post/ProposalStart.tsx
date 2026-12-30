@@ -20,6 +20,7 @@
  */
 import { namesOtherCompany } from "@/lib/titleCompany";
 import { notTyped, useFormEnd, useKept } from "../ui/keepForm";
+import { dayAt } from "@/lib/localDay";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { dropWantCases, peekWantCases } from "./WriteProposal";
 import type { ProposalRec, ProposalsView, TemplateChoice } from "@/lib/proposals/types";
@@ -279,8 +280,8 @@ export function StartSheet({
     setFileName(null);
     setNoteId(c.noteId ?? null);
     setSrc("granola");
-    notTyped(c.when?.slice(0, 10));
-    if (c.when) setDate(c.when.slice(0, 10));
+    notTyped(c.when ? dayAt(c.when) : null);
+    if (c.when) setDate(dayAt(c.when));
     const them = c.attendees?.find((a) => a.name && a.name.trim().toLowerCase() !== data.me.name.trim().toLowerCase() && a.email?.toLowerCase() !== data.me.email.toLowerCase());
     notTyped(them?.name, them?.email);
     if (them?.name && !withWho) setWith(them.name);

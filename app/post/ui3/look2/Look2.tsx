@@ -10,6 +10,7 @@
  * Free sees the same page with no names: the server sends none.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { toTop, useMore, usePlace, usePlaceOf } from "../../../ui/place";
 import { useToast } from "../../../ui/shared";
 import { menuKeys, useLayer } from "../../../ui/layer";
 import type { CompanyRecord } from "@/lib/company/record";
@@ -54,18 +55,18 @@ export function Look2({ head, open }: { head: ReactNode; /** The address, or a S
   const toast = useToast();
   const [view, setView] = useState<LookingView | null>(null);
   const [failed, setFailed] = useState(false);
-  const [sel, setSel] = useState<string | null>(open?.id ?? null);
-  const [at, setAt] = useState<"list" | "setup" | "others">("list");
+  const [sel, setSel] = usePlace<string | null>("look.sel", open?.id ?? null, { home: null });
+  const [at, setAt] = usePlace<"list" | "setup" | "others">("look.at", "list");
   // Asked for from Home. In an effect, so it is read once however often React starts the page.
   useEffect(() => void (takeLookSetup() && setAt("setup")), []);
-  const [more, setMore] = useState(LIST_PAGE);
   const [busy, setBusy] = useState(false);
   const [sheet, setSheet] = useState(false);
-  const code = useSyncExternalStore(onLookView, lookView, () => "");
+  const code = usePlaceOf<string>("look.show", "", { get: lookView, set: setLookView, on: onLookView });
+  const [more, setMore] = useMore("look.more", code, LIST_PAGE);
   // The address's choice, before the first paint.
   useLayoutEffect(() => void (open?.show && setLookView(lookCode(lookFrom(open.show)))), []); // eslint-disable-line react-hooks/exhaustive-deps
   const show = useMemo(() => lookFrom(code), [code]);
-  const setShow = (s: Show) => (setLookView(lookCode(s)), setMore(LIST_PAGE));
+  const setShow = (s: Show) => setLookView(lookCode(s));
   const load = useCallback(() => {
     setFailed(false);
     void ask().then((r) => (r.view ? setView(r.view) : setFailed(true)));
@@ -118,7 +119,7 @@ export function Look2({ head, open }: { head: ReactNode; /** The address, or a S
   const listAt = useRef(0);
   const alone = phone && !!picked;
   useLayoutEffect(() => void (alone || !listAt.current || (window.scrollTo(0, listAt.current), (listAt.current = 0))), [alone]);
-  const go = (to: typeof at) => (setAt(to), window.scrollTo({ top: 0 }));
+  const go = (to: typeof at) => (setAt(to), toTop());
 
   if (!view)
     return (
@@ -263,7 +264,7 @@ export function Look2({ head, open }: { head: ReactNode; /** The address, or a S
               <ul className="l2-rows">
                 {shown.slice(0, more).map((x) => (
                   <li key={x.key}>
-                    <RowBtn x={x} show={show} today={view.today} on={x === row} logo={(s) => <Tile x={x} s={s} />} onClick={() => ((listAt.current = phone ? window.scrollY : 0), setSel(x.key), phone && window.scrollTo({ top: 0 }))} />
+                    <RowBtn x={x} show={show} today={view.today} on={x === row} logo={(s) => <Tile x={x} s={s} />} onClick={() => ((listAt.current = phone ? window.scrollY : 0), setSel(x.key), phone && toTop())} />
                   </li>
                 ))}
               </ul>
@@ -689,7 +690,7 @@ function WayIn({ rec, deal }: { rec: CompanyRecord | null; deal: Parameters<type
 /** The companies that looked at others of their function: a list of its own, one tap from the page. */
 function Others({ view, step, set, still, back }: { view: LookingView; step: ReturnType<typeof useNextStep>; set: (v: LookingView) => void; still: ReturnType<typeof useStill>; back: () => void }) {
   const c = useApp();
-  const [sel, setSel] = useState<string | null>(null);
+  const [sel, setSel] = usePlace<string | null>("look.other", null);
   const phone = useMedia("(max-width: 999px)");
   const picked = view.others.find((r) => r.key === sel) ?? null;
   const row = picked ?? view.others[0];

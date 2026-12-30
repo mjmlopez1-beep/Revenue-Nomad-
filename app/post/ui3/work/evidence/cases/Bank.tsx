@@ -5,6 +5,7 @@
  * clients with none. Free makes one, through the questions. The member's own page: clients show by name here.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
+import { toTop, usePlace } from "../../../../../ui/place";
 import { useToast } from "../../../../../ui/shared";
 import * as evidence from "../../../../evidence/api";
 import { backToProposal, evidenceHandoff, onOpenEvidence, takeEvidenceSeat } from "../../../../evidence/open";
@@ -35,6 +36,8 @@ import "./cases.css";
 import "../proof/proof.css";
 
 type Scr = { k: "home" } | { k: "made"; ids: string[] } | { k: "build"; app: App } | { k: "check" | "ready" | "use" | "link"; id: string } | { k: "note"; id: string; link: LinkView } | { k: "public"; id: string } | { k: "company"; then: Scr } | { k: "start"; name: string | null } | { k: "proof" | "proofEdit" } | { k: "leads"; lead: string | null };
+/** The screens of one case study that a member comes back to. */
+const KEPT = ["check", "ready", "use"];
 interface Asking {
   id: string | null;
   steps: StepKey[];
@@ -49,6 +52,8 @@ export function CaseBank() {
   const [v, setV] = useState<api.CasesView | null>(null);
   const [err, setErr] = useState("");
   const [scr, setScr] = useState<Scr>({ k: "home" });
+  /** Which case study was on screen, so a reload or Back from another page finds it: "ready:<id>". Half-made ones are not kept. */
+  const [kept, setKept] = usePlace<string>("cases.at", "");
   const [flow, setFlow] = useState<Asking | null>(null);
   const [sure, setSure] = useState<string | null>(null);
   const load = useCallback(async () => {
@@ -69,7 +74,8 @@ export function CaseBank() {
   useEffect(() => void (pages && loadWeb()), [pages, loadWeb]);
   const go = (x: Scr) => {
     setScr(x);
-    window.scrollTo(0, 0);
+    setKept(KEPT.includes(x.k) && "id" in x ? `${x.k}:${x.id}` : "");
+    toTop();
   };
   const put = (r: api.CaseRow) => setV((x) => (x ? { ...x, cases: x.cases.some((y) => y.id === r.id) ? x.cases.map((y) => (y.id === r.id ? r : y)) : [r, ...x.cases] } : x));
   const gd = useBankDrive(!!useAppMaybe()?.me.gdrive, v, put, toast);
@@ -103,7 +109,10 @@ export function CaseBank() {
       h.opened = true;
       return ask({ name: h.client, problem: h.problem, scope: h.scope, role: h.role }, h.back);
     }
-    seatAt(v, takeEvidenceSeat());
+    const seat = takeEvidenceSeat();
+    const [k, id] = kept.split(":");
+    if (!seat && KEPT.includes(k) && v.cases.some((x) => x.id === id && !x.locked)) return setScr({ k: k as "ready" | "use" | "check", id });
+    seatAt(v, seat);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [v]);
   useEffect(() => onOpenEvidence((seat) => v && seatAt(v, seat)), [v, seatAt]);

@@ -319,6 +319,18 @@ async function twoMembers(br: import("playwright").Browser, BASE: string) {
     await two.goto(`${BASE}/?p=pipeline`, { waitUntil: "domcontentloaded" });
     await mine(two, b);
     await two.evaluate((s) => void ((window as unknown as { __held: string }).__held = s), b.secret);
+    // Typed and not saved (app/ui/keptText.ts): a proposal edit from 31 days ago goes as Merlin opens. Today's, and set-up's answers, go at Sign out.
+    await two.evaluate(() => {
+      const day = 86_400_000;
+      for (const k of ["rn-proposal-unsaved:pr_old", "rn-proposal-unsaved:pr_new", "tp_auto"]) localStorage.setItem(k, "{}");
+      localStorage.setItem("tp_typed", JSON.stringify({ "rn-proposal-unsaved:pr_old": Date.now() - 31 * day, "rn-proposal-unsaved:pr_new": Date.now() - day }));
+    });
+    await two.reload({ waitUntil: "domcontentloaded" });
+    await mine(two, b);
+    const typed = () => two.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("rn-proposal-unsaved:") || k === "tp_auto").sort().join());
+    const early = await typed();
+    check("...an unsaved proposal edit past 30 days is gone as Merlin opens, the rest is there", early === "rn-proposal-unsaved:pr_new,tp_auto", early);
+    await two.evaluate((s) => void ((window as unknown as { __held: string }).__held = s), b.secret);
     await two.locator(".u3-gearbtn, [aria-label*='ettings']").first().click();
     await two.getByRole("menuitem", { name: "Sign out" }).click();
     // Email sign-in is off here, so Merlin asks first (their link is the only way back): the account's menu, then the question.
@@ -327,6 +339,7 @@ async function twoMembers(br: import("playwright").Browser, BASE: string) {
     await two.locator(".tp-menu-ask button", { hasText: "Sign out" }).click();
     const out = await two.waitForFunction((n) => !(window as unknown as { __held?: string }).__held && document.body.innerText.length > 200 && !document.body.innerText.includes(n), b.me, { timeout: 30_000 }).then(() => true, () => false);
     check(`${b.me} signs out: the front page, a new page with nothing in memory`, out && !(await words(two)).includes(b.secret) && new URL(two.url()).search === "", two.url());
+    check("...and what they typed and had not saved is out of the browser", (await typed()) === "", await typed());
     check("...and the other open tab leaves too", await tab.waitForFunction((n) => !document.body.innerText.includes(n) && document.body.innerText.length > 200, b.me, { timeout: 30_000 }).then(() => true, () => false), tab.url());
     await sign(a);
     await two.goto(`${BASE}/?p=pipeline`, { waitUntil: "domcontentloaded" });

@@ -358,7 +358,7 @@ async function pages() {
     check("what Dana opens, and where both worked", /Dana can introduce you to\s+[\s\S]*Your target/.test(await p.locator(".m2-side").innerText()) && /You both worked at[\s\S]*Birchwell Software/.test(await p.locator(".m2-side").innerText()), await p.locator(".m2-side").innerText());
     await row(p, "Jordan's pod").click();
     await p.locator("[data-solo] .m2-solo-c").waitFor();
-    check("a pod of one offers people who fit, with the reason", /Add your first pod-mate\./.test(await p.locator("[data-solo]").innerText()) && /your target|hiring now|Same kind of clients/.test(await p.locator(".m2-solo-c").innerText()));
+    check("a pod of one offers people who fit, with the reason", /Add your first pod-mate\./.test(await p.locator("[data-solo]").innerText()) && /your target|hiring now|Works with your kind of company/.test(await p.locator(".m2-solo-c").innerText()));
     await p.locator(".m2-solo-c .m2-btn").click();
     await p.locator(".m2-solo-c .m2-btn", { hasText: "Invited" }).waitFor({ timeout: 10_000 });
     await p.getByRole("button", { name: "Copy invite link" }).click();
@@ -457,6 +457,28 @@ async function pages() {
     await Promise.all([mouse("mousePressed"), mouse("mouseReleased"), press("n", 78, "n"), press("a", 65, "a")]);
     await two();
     check("letters right behind the tap land after the @", (await offered(1)) && (await words.inputValue()) === "@na" && (await words.evaluate((e: HTMLTextAreaElement) => e.selectionStart)) === 3, await words.inputValue());
+    // A name picked in the middle of a sentence: the names go, and the next Enter sends.
+    await words.fill("Could  start on Monday?");
+    await words.evaluate((e: HTMLTextAreaElement) => e.setSelectionRange(6, 6));
+    await Promise.all([press("@", 50, "@"), press("n", 78, "n"), press("a", 65, "a")]);
+    await offered(1);
+    await q.keyboard.press("Enter");
+    await two();
+    check("a name picked in the middle of a sentence closes the names", (await offered(0)) && (await words.inputValue()) === "Could @Nadia start on Monday?", [await four.count(), await words.inputValue()]);
+    await words.evaluate((e: HTMLTextAreaElement) => e.setSelectionRange(12, 12));
+    await two();
+    check("and they stay closed with the caret back at the name", await offered(0), await four.count());
+    await q.keyboard.press("Enter");
+    await q.locator(".m2-th", { hasText: "@Nadia start on Monday?" }).waitFor({ timeout: 10_000 });
+    check("Enter then sends", (await words.inputValue()) === "");
+    // The same with two Enters and no pause between them.
+    await words.fill("Is  in today?");
+    await words.evaluate((e: HTMLTextAreaElement) => e.setSelectionRange(3, 3));
+    await Promise.all([press("@", 50, "@"), press("n", 78, "n"), press("a", 65, "a"), press("Enter", 13, "\r"), press("Enter", 13, "\r")]);
+    await q.locator(".m2-th", { hasText: "@Nadia in today?" }).waitFor({ timeout: 10_000 });
+    check("two quick Enters pick the name and send", (await words.inputValue()) === "", await words.inputValue());
+    await words.fill("@");
+    await offered(4);
     await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
     await q.keyboard.press("Escape");
     await words.fill("");

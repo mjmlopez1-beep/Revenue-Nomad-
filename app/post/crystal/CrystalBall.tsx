@@ -24,6 +24,7 @@
  * now and Clear. "+" adds any Companies column.
  */
 import { NextStepSheet } from "../ui3/NextStep";
+import { dayAt, localDay } from "@/lib/localDay";
 import { useRecord } from "../ui3/recordStore";
 import { untilTrialEnds } from "@/lib/trialEnd";
 import { STRENGTH_WORD } from "@/lib/radar/types";
@@ -146,7 +147,7 @@ export function CrystalBallPage() {
   const dayRows = s.radar.rows;
   const knownN = useMemo(() => dayRows.filter((r) => knownIds.has(r.i.c.id)).length, [dayRows, knownIds]);
   const since = c.table.since;
-  const today = view?.today ?? new Date().toISOString().slice(0, 10);
+  const today = view?.today ?? localDay();
   const newN = useMemo(() => newSince(view?.rows ?? [], since), [view, since]);
 
   const wayOf = useCallback(
@@ -157,7 +158,7 @@ export function CrystalBallPage() {
       // Who decides, on the record the member sees (the same people the company page and Home's note read).
       const dm = i.c.hidden ? null : i.people.find((x) => x.p.cells.name?.s === "value" && /decision maker|hiring|reported to/i.test(x.p.cells.relationship?.s === "value" ? String(x.p.cells.relationship.v) : "") && decidesFor(x.p, me.function, i.c.name, sizeOnFile(i.c))) ?? null;
       const buyer = dm && dm.p.cells.name?.s === "value" ? String(dm.p.cells.name.v).trim().split(/\s+/)[0] : null;
-      return { paths: paths?.counts[i.c.id]?.n ?? 0, knows: !!net?.companies.some((x) => x.id === i.c.id && !x.set), holder, held: !!holderEng, holderNow: !!holderEng && seatGoing(holderEng), holderUndated: !!holderEng && seatUndated(holderEng), open: !i.c.hidden, buyer, ...(noPostingHere(i) ? { noLink: true as const, ask: askHere(i) } : {}) };
+      return { paths: paths?.counts[i.c.id]?.n ?? 0, knows: !!net?.companies.some((x) => x.id === i.c.id && !x.set), holder, held: !!holderEng, holderNow: !!holderEng && seatGoing(holderEng), holderUndated: !!holderEng && seatUndated(holderEng), open: !i.c.hidden, heldWays: (paths?.lockedWays ?? 0) > 0, buyer, ...(noPostingHere(i) ? { noLink: true as const, ask: askHere(i) } : {}) };
     },
     [paths, net],
   );
@@ -833,7 +834,7 @@ function WhyPanel({
     : lead && lead.kind === "full-time"
       ? `${lead.how === "members" ? "Members say" : "Their team page shows"} a full-time ${lead.role ?? `${fn} leader`}${lead.since ? ` since ${lead.since}` : ""}. ${row.band === "High" || row.band === "Medium" ? "An open role or a raise still counts, so that does not hold it down." : "So the seat looks filled, and Merlin holds it at Medium."}`
       : teamAt
-        ? `No full-time ${fn} leader on their team page, read ${dateWords(teamAt.slice(0, 10), view.today)}.`
+        ? `No full-time ${fn} leader on their team page, read ${dateWords(dayAt(teamAt), view.today)}.`
         : `Team page not read yet, so a gap alone cannot make this High.`;
   const go = () => {
     if (m.go === "warm") return onWarm();
@@ -1086,7 +1087,7 @@ function TunePanel({
         <ProRow
           from="radar"
           title="In Slack as it happens"
-          free="Pro posts each signal to Slack the moment it shows. On Free they come by email."
+          free={me.freeSlack ? "Pro posts every company to Slack, with names. Free gets one a day, name hidden." : "Pro posts each signal to Slack the moment it shows. On Free they come by email."}
           desc={`Each signal posts to Slack the moment it shows${untilTrialEnds(me.plan) ? `, ${untilTrialEnds(me.plan)}` : ""}.${view.slack ? "" : " Connect Slack under Integrations to get them."}`}
         />
       </section>
@@ -1158,7 +1159,7 @@ function OutTable({
                 </span>
                 <span role="cell">
                   <strong>{you ? "You" : "Merlin"}</strong>
-                  <span className="cb-muted">{dateWords(o.at.slice(0, 10), new Date().toISOString().slice(0, 10))}</span>
+                  <span className="cb-muted">{dateWords(dayAt(o.at), localDay())}</span>
                 </span>
                 <span role="cell">{why}</span>
                 <span role="cell">{w.did}</span>

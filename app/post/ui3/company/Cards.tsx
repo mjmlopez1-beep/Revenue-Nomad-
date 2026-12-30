@@ -11,6 +11,7 @@
  * None has a lime button: the top card's is the page's only one.
  */
 import { useMemo, useRef, useState } from "react";
+import { dayAt } from "@/lib/localDay";
 import { withName, type CompanyRecord } from "@/lib/company/record";
 import { closestCase, resultWords } from "@/lib/evidence/closest";
 import type { PipelineRec } from "@/lib/pipeline";
@@ -44,6 +45,7 @@ import { cardCo } from "../PersonCard";
 import { plural, type Fit } from "../model";
 import { openRolesOf, type SeatLine } from "../coIntel";
 import { seniorityOf } from "@/lib/seniority";
+import { workBeside } from "@/lib/roleWork";
 import { leaderMarkers } from "../needTimeline";
 import { HISTORY_SHOWN, ROLES_SHOWN, factOrder, firstOf, historyDay, historyHead, logWords, mergeHistory, newOpenings, rateWords, sectionId, type HistoryItem } from "./pageModel";
 
@@ -52,7 +54,7 @@ import { HISTORY_SHOWN, ROLES_SHOWN, factOrder, firstOf, historyDay, historyHead
 /** "Posted Dec 18, Sales, Director, $9,000 a month": what is known of an open role past its title, the rate only where the plan shows it. */
 const roleSub = (i: CoInfo, r: RoleLine, alone: boolean): string | null => {
   const { rate, type } = openRolesOf(i).find((o) => o.title === r.title) ?? {};
-  return [roleDay(r), alone ? null : r.fn, alone ? null : seniorityOf(r.title, type), rate ? rateWords(rate) : null].filter(Boolean).join(", ") || null;
+  return [workBeside(r.title, r.work), roleDay(r), alone ? null : r.fn, alone ? null : seniorityOf(r.title, type), rate ? rateWords(rate) : null].filter(Boolean).join(", ") || null;
 };
 const roleDay = (r: RoleLine): string | null => (r.day ? `${r.dayKind === "posted" ? "Posted" : "Seen"} ${/^\d{4}-\d{2}-\d{2}/.test(r.day) ? shortDay(r.day.slice(0, 10)) : r.day}` : null);
 
@@ -322,7 +324,7 @@ export function historyOf(i: CoInfo, name: string | null, deal: PipelineRec | nu
   const add = (at: string | null | undefined, text: string) => {
     if (at) out.push({ at: MONTHLY(at), sort: at, text });
   };
-  for (const l of deal?.log ?? []) out.push({ at: l.at.slice(0, 10), sort: l.at, text: logWords(l.text, name) });
+  for (const l of deal?.log ?? []) out.push({ at: dayAt(l.at), sort: l.at, text: logWords(l.text, name) });
   const posted = new Set<string>();
   for (const r of rolesOf(i.c, fn)) {
     add(r.day, `${r.title} ${r.dayKind === "posted" ? "posted" : "first seen open"}`);
@@ -353,8 +355,8 @@ export function NotesCard({ i, name, deal, items, today }: { i: CoInfo; name: st
   const [all, setAll] = useState(false);
   const ta = useRef<HTMLTextAreaElement>(null);
   const rows = useMemo(() => {
-    const mine = (notes ?? []).map((n) => ({ sort: n.at, at: n.at.slice(0, 10), note: n as NoteRec | null, text: n.text }));
-    const onDeal = (deal?.notes ?? []).map((n) => ({ sort: n.at, at: n.at.slice(0, 10), note: null, text: `Your note: ${n.text}` }));
+    const mine = (notes ?? []).map((n) => ({ sort: n.at, at: dayAt(n.at), note: n as NoteRec | null, text: n.text }));
+    const onDeal = (deal?.notes ?? []).map((n) => ({ sort: n.at, at: dayAt(n.at), note: null, text: `Your note: ${n.text}` }));
     return [...mine, ...onDeal, ...items.map((x) => ({ ...x, note: null }))].sort((a, b) => b.sort.localeCompare(a.sort));
   }, [notes, deal, items]);
   const save = async () => {

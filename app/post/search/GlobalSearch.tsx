@@ -67,6 +67,7 @@ export function GlobalSearch({
   onNeedFind,
   onOpen,
   onEnter,
+  onClear,
   onAdd,
   inputRef,
   placeholder = PLACEHOLDER,
@@ -102,6 +103,8 @@ export function GlobalSearch({
   onOpen: (companyId: string, key?: string) => void;
   /** Enter with nothing highlighted: every match, on the results page. */
   onEnter: (text: string) => void;
+  /** The X, when it does more than empty the box. */
+  onClear?: () => void;
   /** "Add this company" with nothing found. */
   onAdd: (text: string) => void;
   inputRef?: RefObject<HTMLInputElement | null>;
@@ -121,17 +124,16 @@ export function GlobalSearch({
   const ref = inputRef ?? ownRef;
   const listId = useId();
   const [focused, setFocused] = useState(false);
-  const [closed, setClosed] = useState(false);
+  // Drawn again on another page with its words still in it (Enter opens the results): the list stays shut until they type.
+  const [closed, setClosed] = useState(() => !!value.trim());
   const [active, setActive] = useState(-1);
   const [dq, setDq] = useState(value);
   useEffect(() => {
     const h = setTimeout(() => setDq(value), SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(h);
   }, [value]);
-  useEffect(() => {
-    setActive(-1);
-    setClosed(false);
-  }, [dq]);
+  // Only typing opens the list (onChange). Enter pressed before the words settled must not have it open again over the results.
+  useEffect(() => setActive(-1), [dq]);
   const text = dq.trim();
   const ready = text.length >= MIN_CHARS;
   const groups = useMemo(() => (ready ? searchAll(infos, text, me) : null), [ready, infos, text, me]);
@@ -386,7 +388,7 @@ export function GlobalSearch({
           onKeyDown={onKey}
         />
         {value ? (
-          <button type="button" className="tp-search-x" aria-label="Clear search" onMouseDown={(e) => e.preventDefault()} onClick={() => (onChange(""), ref.current?.focus())}>
+          <button type="button" className="tp-search-x" aria-label="Clear search" onMouseDown={(e) => e.preventDefault()} onClick={() => (onClear ? onClear() : onChange(""), ref.current?.focus())}>
             <IconX size={14} />
           </button>
         ) : (
