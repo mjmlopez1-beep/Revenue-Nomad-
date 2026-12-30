@@ -1124,6 +1124,8 @@ run email-cadence npx tsx scripts/test-email-cadence.mts
 # Who Privacy 1.8 covers (scripts/test-policy-agree.mts, lib/policy/agree.ts): everyone who joins, by every way of joining; never a member from before,
 # whose names show only while their own switch is on; pods with both kinds, both ways round; what waits for 1.8, member by member; no notice, no date.
 run policy-agree npx tsx scripts/test-policy-agree.mts
+# What a member types and has not saved (scripts/test-kept-text.mts, app/ui/keptText.ts): out of the browser in 30 days from its first word, set-up answers and proposal edits at Sign out; and every place in app/ and lib/ that writes to the browser's storage is on a list with what it keeps, so a new one that keeps typed text with no limit, or a longer one, fails. In process, on a made-up clock.
+run kept-text npx tsx scripts/test-kept-text.mts
 # "Can Merlin's emails name people you know?" (scripts/test-email-names.mts, lib/policy/names.ts, lib/cadence/own.ts): until a member says yes, each
 # scheduled email is the very one they would get had they never connected Google; the answer, kept; off at once; gone with Google, asked again.
 run email-names npx tsx scripts/test-email-names.mts

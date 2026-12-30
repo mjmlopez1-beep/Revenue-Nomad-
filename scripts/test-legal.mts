@@ -151,7 +151,7 @@ async function main() {
   check("1.14 says the same of itself", n14.status === 200 && t14.includes(`${come14 ? "Effective" : "Starts"} ${D14} · Version 1.14`) && t14.includes(`from ${R14}, before version 1.15 was released on ${R15}. If you joined before that, it ${FOR14}. ${THEN15}`), t14.slice(0, 700));
   {
     // 1.15 (owner, Dec 30, 2026): one sentence, word for word, after what Merlin keeps in a browser and again under "Changes to this policy". Nothing else.
-    const FORM = "What you type in a form can stay in your browser for up to 12 hours so a reload keeps it.";
+    const FORM = "What you type and have not saved can stay in your browser for up to 30 days.";
     const said = pt.split(FORM);
     check("1.15 adds the owner's one sentence, right after the browser's own storage, and no older version has it", U.FORM_115 === FORM && pt.includes(`It saves a few preferences in your browser's own storage. ${FORM} ${IP_WORDS}`) && said.length === 3 && pt.includes(`What version 1.15 says that 1.14 didn't:${FORM}What version 1.14 said that 1.13 didn't:`) && [t14, t13, t12, t11, t10, mt, ot].every((x) => !x.includes(FORM)), [said.length, pt.indexOf(FORM)]);
   }

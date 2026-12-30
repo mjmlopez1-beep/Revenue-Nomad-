@@ -22,7 +22,7 @@
  * RN_LOOK_HOME), who writes from them (RN_PROOF_LEADS), and the website they connect or the builder they name (RN_SITE_CONNECT). It
  * starts for members who joined before it 3 days after the day it goes live, whichever that is.
  *
- * Version 1.15 (owner, Dec 30, 2026) is 1.14 with one sentence more, on what a member types in a form (lib/policy/uses.ts FORM_115).
+ * Version 1.15 (owner, Dec 30, 2026) is 1.14 with one sentence more, on what a member types and has not saved (lib/policy/uses.ts FORM_115).
  *
  * There was a version 1.8, with names in pods and in a member's own emails and without the steps part. It was never released, so nobody
  * agreed to it, and no page names it. In the code "1.8" marks what those words allow: a yes to 1.9 is a yes to that.

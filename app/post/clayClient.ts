@@ -11,6 +11,7 @@
  * Connect Clay on Integrations comes back to that page, and that same mark runs once, by itself.
  */
 import { useEffect, useState } from "react";
+import { keepTyped } from "../ui/keptText";
 import type { ClayField, ClayFindAnswer, ClayKind, ClayMine, ClayStatus } from "@/lib/clay/types";
 import { CLAY_WORDS, clayFinds, clayKey } from "@/lib/clay/types";
 import { errorText } from "../ui/shared";
@@ -163,7 +164,7 @@ type Pending = { kind: ClayKind; id: string; field: ClayField; back: string; at:
 export function rememberTap(kind: ClayKind, id: string, field: ClayField): void {
   try {
     const back = `${window.location.pathname}${window.location.search}`;
-    sessionStorage.setItem(PENDING, JSON.stringify({ kind, id, field, back, at: Date.now() } satisfies Pending));
+    keepTyped("session", PENDING, JSON.stringify({ kind, id, field, back, at: Date.now() } satisfies Pending));
   } catch {}
 }
 function pending(): Pending | null {
