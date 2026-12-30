@@ -90,7 +90,7 @@ const W = await import("../app/onboard/profileLink");
 const A = await import("../app/onboard/audit");
 const t = await import("../lib/table");
 const model = await import("../app/post/model");
-const { POLICY } = await import("../lib/policy/core");
+const { POLICY, startsAt } = await import("../lib/policy/core");
 type Act = Parameters<typeof t.perform>[1];
 const BASE = "https://post.example.com";
 const NOW = "2026-12";
@@ -131,23 +131,26 @@ const NOW = "2026-12";
 
   const on = { RN_PROFILE_LINK: "1" };
   const said = (v: string, how = "join") => ({ v, how });
-  const now = POLICY.starts.replace(/\d+$/, "01");
-  check("who it opens for: nobody while the switch is off", !G.rnPasteFor({ agreed: said("1.16"), ownersTest: true }, {}, POLICY.starts) && !G.rnPasteOn({ RN_PROFILE_LINK: "0", RN_SCAN_TEST: "1" }));
-  check("who joined with 1.16 at once, who joined before from its day, the owner's test members at once", G.rnPasteFor({ agreed: said("1.16"), ownersTest: false }, on, now) && !G.rnPasteFor({ agreed: said("1.15"), ownersTest: false }, on, now) && !G.rnPasteFor({ ownersTest: false }, on, now) && G.rnPasteFor({ agreed: said("1.9"), ownersTest: false }, on, POLICY.starts) && G.rnPasteFor({ ownersTest: true }, on, now));
-  check("turning on names in pods is no yes to this: whoever joined before 1.9 waits for the day, whatever version that kept", !G.rnPasteFor({ agreed: said("1.16", "switch"), ownersTest: false }, on, now) && G.rnPasteFor({ agreed: said("1.16", "switch"), ownersTest: false }, on, POLICY.starts));
+  const now = Date.parse(`${POLICY.released}T20:00:00Z`);
+  const day = startsAt(POLICY.starts);
+  check("who it opens for: nobody while the switch is off", !G.rnPasteFor({ agreed: said("1.16"), ownersTest: true }, {}, day) && !G.rnPasteOn({ RN_PROFILE_LINK: "0", RN_SCAN_TEST: "1" }));
+  check("who joined with 1.16 at once, who joined before from its day, the owner's test members at once", G.rnPasteFor({ agreed: said("1.16"), ownersTest: false }, on, now) && !G.rnPasteFor({ agreed: said("1.15"), ownersTest: false }, on, now) && !G.rnPasteFor({ ownersTest: false }, on, now) && G.rnPasteFor({ agreed: said("1.9"), ownersTest: false }, on, day) && G.rnPasteFor({ ownersTest: true }, on, now));
+  check("turning on names in pods is no yes to this: whoever joined before 1.9 waits for the day, whatever version that kept", !G.rnPasteFor({ agreed: said("1.16", "switch"), ownersTest: false }, on, now) && G.rnPasteFor({ agreed: said("1.16", "switch"), ownersTest: false }, on, day));
   // From 1.15 to 1.16, as their yes is really kept (lib/policy/agree.ts).
   const AG = await import("../lib/policy/agree");
   const st = { pods: { list: [], share: {} } } as unknown as Parameters<typeof AG.agreeAtJoin>[0];
   const pods = { RN_PODS: process.env.RN_PODS, RN_POD_REACH: process.env.RN_POD_REACH };
   Object.assign(process.env, { RN_PODS: "1", RN_POD_REACH: "1" });
-  const at = Date.parse(`${now}T12:00:00Z`);
-  const open = (id: string, day: string) => G.rnPasteFor({ agreed: st.grow?.agreed?.[id], ownersTest: false }, on, day);
+  const at = now;
+  const open = (id: string, ms: number) => G.rnPasteFor({ agreed: st.grow?.agreed?.[id], ownersTest: false }, on, ms);
   AG.agreeAtJoin(st, "m15", "1.15", at);
   AG.agreeAtJoin(st, "m16", "1.16", at);
   AG.setNames(st, "old", true, at);
   const first = [open("m15", now), open("m16", now), open("old", now)];
   for (const id of ["m15", "m16", "old"]) { AG.setNames(st, id, false, at); AG.setNames(st, id, true, at); }
-  check("from 1.15 to 1.16: closed until 1.16 starts, then open; names off and on again moves nobody", first.join() === "false,true,false" && [open("m15", now), open("m16", now), open("old", now)].join() === first.join() && ["m15", "m16", "old"].every((id) => open(id, POLICY.starts)) && st.grow!.agreed!.m15.v === "1.15" && st.grow!.agreed!.old.how === "switch", [first, st.grow?.agreed]);
+  check("from 1.15 to 1.16: closed until 1.16 starts, then open; names off and on again moves nobody", first.join() === "false,true,false" && [open("m15", now), open("m16", now), open("old", now)].join() === first.join() && ["m15", "m16", "old"].every((id) => open(id, day)) && st.grow!.agreed!.m15.v === "1.15" && st.grow!.agreed!.old.how === "switch", [first, st.grow?.agreed]);
+  const late = Date.parse("2027-01-01T23:59:00-08:00");
+  check("one minute to midnight in California on January 1 is still January 1: closed for everyone from before; open at noon UTC on January 2, in Hawaii too", !open("m15", late) && !open("old", late) && open("m16", late) && !open("m15", day - 1) && open("m15", day) && new Date(day).toLocaleDateString("en-CA", { timeZone: "Pacific/Honolulu" }) === POLICY.starts);
   for (const [k, v] of Object.entries(pods)) v === undefined ? delete process.env[k] : (process.env[k] = v);
 }
 

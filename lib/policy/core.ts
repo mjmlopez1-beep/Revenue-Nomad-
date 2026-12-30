@@ -79,13 +79,16 @@ export const BACKUPS_GONE_DAYS = 30;
 /** Today's version, or `v`, has started for members who joined before it. */
 export const policyStarted = (today = new Date().toISOString().slice(0, 10), v: { starts: string } = POLICY): boolean => today >= v.starts;
 
+/** The middle of a day in UTC, when what starts that day starts for a member: it is that day already in every state of the US. */
+export const startsAt = (day: string): number => Date.parse(`${day}T12:00:00Z`);
+
 /**
  * What version `least` first said holds for a member: they joined with it or a later one (`agreed`: State.grow.agreed[id].v), or its own
  * notice is over. `least`'s own day counts, never a later version's, so a new version stops nothing.
  */
-export const inForceFor = (least: string, agreed: string | undefined, today?: string): boolean => {
+export const inForceFor = (least: string, agreed: string | undefined, nowMs = Date.now()): boolean => {
   const own = [POLICY_112, POLICY_113, POLICY_114, POLICY_115, POLICY].find((v) => atLeast(v.version, least));
-  return !!own && (atLeast(agreed, least) || policyStarted(today, own));
+  return !!own && (atLeast(agreed, least) || nowMs >= startsAt(own.starts));
 };
 
 /**
