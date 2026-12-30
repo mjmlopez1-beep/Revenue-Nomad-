@@ -922,7 +922,7 @@ export const NO = {
   amount: (name: string | null): string => (name ? `Type what you earn from ${said(name)}, like $8,500.` : "Type the amount, like $8,500."),
   /** An hour's or a day's price typed where they pay by the month, the quarter or the year. */
   each: (name: string | null, every: number): string => `Type ${name ? `what ${said(name)} pays` : "the amount"} ${everyWord(every)}, like ${dollars(850_000 * every)}.`,
-  project: "Type what the whole project pays, like $15,000.",
+  project: "Add the price for the whole project, like $15,000.",
   hour: "Add your hourly rate, like $250.",
   oneAmount: "Type one amount, like $8,500.",
   /** "9,5": $9.50 or $9,500. */
@@ -945,7 +945,7 @@ export const NO = {
   payAll: "Type how much each payment is.",
   optOut: (until: string, today: string): string => `Pick an opt-out day on or before ${dayLong(until, today)}.`,
   full: (start: string, today: string): string => `Pick a day after ${dayLong(start, today)}.`,
-  shareFirst: "Type what they pay on top first.",
+  shareFirst: "Add what they pay on top first.",
   onlyShare: "Type what they pay, like 10% of revenue.",
   noteLong: `Type it in ${MONEY_LIMITS.note} letters or fewer.`,
   day: "Pick a day, like March 31.",

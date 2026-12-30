@@ -31,7 +31,7 @@ for (const [s, w] of A) eq(JSON.stringify(s) ?? String(s), month(s), w);
 const P = (raw: unknown, kind: "retainer" | "project" | "hourly", every = 1) => { const r = M.priceIn(raw, { kind, every, name: "Norwood Dental" }); return typeof r === "string" ? r : [r.cents / 100, r.turned]; };
 eq("p1", P("one-time $15,000", "project"), [15000, false]);
 eq("p2", P("$15,000 per project", "project"), [15000, false]);
-eq("p3", P("$15,000 a month", "project"), "Type what the whole project pays, like $15,000.");
+eq("p3", P("$15,000 a month", "project"), "Add the price for the whole project, like $15,000.");
 eq("p4", P("$250 per hr", "hourly"), [250, false]);
 eq("p5", P("$2,000 a day", "hourly"), "Add your hourly rate, like $250.");
 eq("9,5 says what to type", [P("9,5", "retainer"), P("9,5", "hourly"), P("9,5", "project")], Array(3).fill("Type the amount in full, like $9,500."));

@@ -465,7 +465,7 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.tap(no);
         t.check("only what the file leaves open is asked", await t.title("Can Coppervale Health leave before March 31?"), await t.one(".mo h1"));
         const facts = await t.words(".mo-fact");
-        t.check("every line that was read, with its page", ["Earned monthly $8,500 Page 2", "Locked in until March 31, 2027 Page 1", "After that Month to month Page 1"].every((f) => facts.some((x) => x.startsWith(`${f} `))), facts);
+        t.check("every line that was read, with its page", ["Earned monthly $8,500 Page 2", "Contract ends March 31, 2027 Page 1", "After that Month to month Page 1"].every((f) => facts.some((x) => x.startsWith(`${f} `))), facts);
         const flat = (x: string) => x.replace(/\s+/g, " ").trim().toLowerCase();
         const quotes = await t.words(".mo-fact q");
         t.check("...and the very line of the file it came from", quotes.length === facts.length && quotes.every((q) => flat(SAMPLES.find((x) => x.id === "retainer")!.text.join(" ")).includes(flat(q))), quotes);
@@ -688,7 +688,7 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await page("Undo");
         await t.hush();
         await t.changed(name, "Paused");
-        await t.sheet(`When is ${name} on pause?`);
+        await t.sheet(`When is ${name} paused?`);
         await t.p.locator('.mo-sheet button[data-k="yes"]').click();
         t.check("the first month off, and the first month back", (await t.p.getByLabel("First month off").inputValue()) === "2027-02" && (await t.p.getByLabel("First month back").inputValue()) === "2027-03", await t.words(".mo-sheet .mo-q"));
         await t.tidy("a pause");
@@ -970,7 +970,7 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.home("won deals that miss something");
         await t.tidy("won deals that miss something");
         await t.tap("Add a start date");
-        t.check("only the month is asked, and what is on file stands under it", (await t.title("When does work start at Kestrel Bio?")) && same(await t.words(".mo-fact"), ["Earned monthly $9,000 Change", "Locked in until Month to month Change", "Notice to opt out Not known yet Add"]), await t.words(".mo-fact"));
+        t.check("only the month is asked, and what is on file stands under it", (await t.title("When does work start at Kestrel Bio?")) && same(await t.words(".mo-fact"), ["Earned monthly $9,000 Change", "Contract Month to month Change", "Notice to opt out Not known yet Add"]), await t.words(".mo-fact"));
         await t.tap("Save");
         t.check("Save with nothing picked says what it needs", await t.has(".mo-err", "Pick a month first."), await t.words(".mo-err, .mo-b.go"));
         await t.tidy("the month that is missing");
@@ -1313,7 +1313,7 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.saved("a detail");
         await t.hush();
         await t.changed(name, `Remove ${name}`);
-        t.check("taken off only after a yes", await t.sheet(`Take ${name} off your list?`));
+        t.check("taken off only after a yes", await t.sheet(`Remove ${name}?`));
         await t.tidy("Remove them?");
         await t.tap("Remove them");
         const kept = t.twin;
@@ -1329,7 +1329,7 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.changed(name, `Remove ${name}`);
         await t.tap("Remove them");
         const gone = new Twin(t.twin.s).tap({ op: "removeClient", client: x.id }).said;
-        t.check("the answer to a client taken off", (await t.says(/off your list/)) === gone, await t.words(".toast .toast-t"));
+        t.check("the answer to a client taken off", (await t.says(/ removed\.$/)) === gone, await t.words(".toast .toast-t"));
         await t.app.api(t.key, { op: "addClient", name, term: { kind: "retainer", amount: "7000", until: null, next: "2027-02-01", notice: 30 } });
         await t.undo(gone);
         const no = `That can't be undone. ${name} is on your list again.`;

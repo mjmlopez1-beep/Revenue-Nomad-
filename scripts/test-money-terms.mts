@@ -85,7 +85,7 @@ const facts = (s: MoneySource) => Object.fromEntries(one(s).facts.map((f) => [f.
   const mapleAbout = add("Maple Works", { ...fee, share: "10% of revenue", shareAbout: 1200 });
   eq("Maple: with about how much, that is on top in the forecast alone", read(mapleAbout), { committed: "5000 5000 5000 0 0 0", forecast: "1200 1200 1200 6200 6200 6200", once: "0 0 0 0 0 0" });
   eq("Maple: said on the client", facts(mapleAbout)["On top"], "10% of revenue (about $1,200 a month)");
-  eq("an estimate needs what it is of", no({ ...fee, shareAbout: 1200 }), "share: Type what they pay on top first.");
+  eq("an estimate needs what it is of", no({ ...fee, shareAbout: 1200 }), "share: Add what they pay on top first.");
 }
 /* ---------- 3. one opt-out day ---------- */
 {

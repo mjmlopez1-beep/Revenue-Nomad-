@@ -665,14 +665,14 @@ try {
     await p.waitForSelector(".pn [data-tab-h], .bi-page h1", { state: "attached" });
     await half(p, "money");
     await p.locator(".bi-mark button").click();
-    await p.waitForTimeout(700);
-    const there = p.url();
+    await p.waitForSelector(".pl2-drawer");
+    is("the mark opens Add a deal with Proposal picked", await p.locator(".pl2-drawer [role=radio][aria-checked=true]").allInnerTexts(), ["Proposal"]);
     await p.goto(`${app.base}/?p=pipeline`, { waitUntil: "domcontentloaded" });
     await p.waitForSelector(".pn [data-tab-h], .bi-page h1", { state: "attached" });
     await half(p, "money");
     await p.getByRole("button", { name: "Find a client" }).click();
     await p.waitForTimeout(700);
-    is("the mark opens the same place as Find a client", there.replace(app.base, ""), p.url().replace(app.base, ""));
+    check("Find a client opens Companies", (await p.locator(".pl2-drawer").count()) === 0 && !/p=pipeline/.test(p.url()), p.url());
   });
   await walk("many clients", "biTwenty", 1440, async (p) => {
     await half(p, "money");
