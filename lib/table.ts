@@ -80,7 +80,7 @@ import { gunzipSync } from "zlib";
 import { createDecipheriv, createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "crypto";
 import { iconDomains } from "./companyIcons";
 import { postedValue, BENCH_RATE_HELP, RATE_FLOOR, RATE_INDEX_FLOOR, RATE_RANGE_FLOOR, parseRate, readRate } from "./rates";
-import { CONTACT_CONFIRMED_EARN, CONTACT_EARN, CONTACT_PRICE, CONTACT_SAY, EMPTY_LINE, EMPTY_NO_MORE, EMPTY_REFUND, NOTHING_THERE, OTHER_PRICE, creditsSay, earnsOfRef, isContactDetail, priceOf } from "./priceWords";
+import { CONTACT_CONFIRMED_EARN, CONTACT_EARN, CONTACT_PRICE, CONTACT_SAY, EMPTY_LINE, EMPTY_NO_MORE, EMPTY_REFUND, YOURS_REFUND, NOTHING_THERE, OTHER_PRICE, creditsSay, earnsOfRef, isContactDetail, priceOf } from "./priceWords";
 import { FREE_EMAILS, FREE_EMAIL_GONE, FREE_EMAIL_LINE, firstReplyOn } from "./firstReplyWords";
 import { freeEmails, planTrial, prizesWait } from "./firstReplyServer";
 import { contactPriceMoved, sayContactPrice, wasToldContactPrice } from "./contactPriceSeen";
@@ -498,8 +498,9 @@ export interface LedgerEntry {
    * FREE_EMAILS a member, ever). It counts toward no limit, pays nobody, and there is nothing to give back.
    * empty (a company's unlock): nothing was on file there but who it is, so it opened for nothing (delta 0,
    * nothingOnFile) and counts toward no limit. On a refund: what such a company cost before that was so.
+   * yours (refunds): the email or phone was in the member's own contacts when they paid (lib/ownContacts.ts).
    */
-  why?: "empty" | "held" | "closed" | "removed" | "offbar" | "ongoing" | "retract" | "name" | "duplicate" | "leader" | "free" | "crystal" | "crystalFull" | "pending" | "plan" | "wrong" | "fixed" | "reply";
+  why?: "yours" | "empty" | "held" | "closed" | "removed" | "offbar" | "ongoing" | "retract" | "name" | "duplicate" | "leader" | "free" | "crystal" | "crystalFull" | "pending" | "plan" | "wrong" | "fixed" | "reply";
   /**
    * A confirmation's credit taken back because the fact was proven wrong (why "wrong", on the
    * reversal), and on the verify row it took back: `back` marks it so it is never taken twice.
@@ -917,6 +918,7 @@ export interface State extends MessagingState {
   flags: {
     starterFloor?: number; closeTier?: boolean; reachStage?: boolean; /** refileRecruiting ran. */ recruitRefiled?: true; rnSignIn?: boolean; planOpens?: boolean; /** Revenue Nomad's site reported a page view (lib/visitors/env.ts visitorsSeen). */ siteHeard?: boolean; testCleanup?: CleanupMark; testCleanupPart?: CleanupPart;
     namesAside?: true; aside?: Record<string, { at: string; kind: AsideKind }>; keptRows?: Record<string, string>;
+    /** Credits were given back for members' own contacts (lib/ownContacts.ts giveOwnBack): once, for good. */ ownContactBack?: { at: string; credits: number; members: number };
   };
   /** The Claude connector: connected apps (token hashes only) and saved searches. See lib/mcp. */
   connector?: ConnectorState;
@@ -943,7 +945,7 @@ export interface State extends MessagingState {
    */
   emailHistory?: Record<string, { value: string; by: string; at: string; until: string; member: string; why: "practice" }[]>;
   /**
-   * Companies opened in the trial (accessOf "trial"), by member, then company id, with when: kept
+   * Companies opened in the trial (accessOf "trial") or looked at on Pro, by member, then company id, with when: kept
    * apart from State.unlocks (what was paid for), so they open everything there only while the
    * trial lasts. When it ends without an upgrade, or Pro or Close is cancelled, these lock again;
    * what the member paid credits for, added or held a seat at stays theirs (knownCompanies).
@@ -2298,6 +2300,12 @@ async function loadServed(): Promise<State> {
     serve(s);
     if (seedNow) sayFactsKnown();
     if (seedNow) sayInvitesUnpaid(s, seedNow);
+    // Members' own contacts that cost credits before (lib/ownContacts.ts): counted once a start, after the first pages.
+    if (seedNow && !ownContactsSaid && !inWorker() && process.env.NEXT_PHASE !== "phase-production-build") {
+      ownContactsSaid = true;
+      const quiet = !!seedNow.demo || madeUpMembers(seedNow.members);
+      (setTimeout(() => void import("./ownContacts").then((o) => o.ownContactsStart(quiet)).catch(() => console.log("Own contacts paid for: not counted")), 90_000) as { unref?: () => void }).unref?.();
+    }
     // The Postgres mirror (phase A, lib/db/README.md): off unless RN_DB_MIRROR=1 and DATABASE_URL; never waits.
     if (!inWorker()) mirrorLoaded(s, from);
     // As loaded: on the disk already (a repair made on load goes out with the first change, as ever).
@@ -5534,6 +5542,8 @@ function trialOpenStats(s: State, nowMs: number): { trialOpens: number; trialCap
   let trialOpens = 0;
   let trialCapped = 0;
   for (const id of Object.keys(s.planOpens ?? {})) {
+    // A member on Pro has theirs here too (companyOpened), and those are not the trial's.
+    if (accessFor(s, id, nowMs) === "open") continue;
     const n = trialOpensToday(s, id, nowMs);
     trialOpens += n;
     if (n >= TRIAL_OPENS_DAILY) trialCapped++;
@@ -5886,6 +5896,7 @@ const refusedByOldHash = (s: State, m: State["members"][number]): boolean =>
 const setUp = (s: State, memberId: string): boolean => ((p) => !!p?.onboarded && !p.setupLater)(s.profiles[memberId]);
 const invitesUnpaidLine = (n: { all: number; old: number }) => `Invites: ${n.all} finished set-up with no invite credits, ${n.old} of them refused by a network hash of the old form. Nobody was paid.`;
 let invitesSaid = false;
+let ownContactsSaid = false;
 /** Said once, as the server starts: counts only. */
 function sayInvitesUnpaid(s: State, seed: Seed): void {
   if (invitesSaid || inWorker() || process.env.NEXT_PHASE === "phase-production-build") return;
@@ -7829,6 +7840,13 @@ function wayInFor(g: Graph, s: State, me: Member, companyId: string): WarmOpenWh
   return o.files.has(companyId) ? "know" : o.links.has(companyId) ? "fellow" : null;
 }
 /**
+ * The member opened this company (CompanyRec.opened, "You opened"), one rule for every way a company opens: paid for or
+ * free (State.unlocks), opened in the trial or looked at on Pro (State.planOpens), or a way in of their own there.
+ * Asked only where the company shows to them: a trial's opens lock again when it ends.
+ */
+const openedBy = (g: Graph, s: State, me: Member, companyId: string): boolean =>
+  (s.unlocks[fkey(companyId, "identity")] ?? []).includes(me.id) || trialOpened(s, me.id, companyId) || wayInFor(g, s, me, companyId) !== null;
+/**
  * The companies a member already knows, so their identity is never locked for them:
  *  - one they added to Merlin, or a seat, a person or a fact they added at it;
  *  - a seat there whose holder name is theirs, or one they claimed and an admin approved (a claim
@@ -9557,6 +9575,11 @@ function openOwn(g: Graph, s: State, idx: MemberIndex, me: Member, marks: Marks 
   const out = ownCompanies(g, s, idx, me, [], marks);
   const coOf = (nodeId: string) => recordCo(g, nodeId);
   for (const id in s.planOpens?.[me.id] ?? {}) if (g.companies.has(id)) out.add(id);
+  // Where they have a way in of their own: "You opened" lists it for them alone (openedBy).
+  for (const id of networkKnown(s, me.id)) if (g.companies.has(id)) out.add(id);
+  const seedOf = graphSeeds.get(g);
+  const ways = seedOf ? warmOpensOf(seedOf, s, me) : null;
+  for (const id of [...(ways?.files ?? []), ...(ways?.links.keys() ?? [])]) if (g.companies.has(id)) out.add(id);
   for (const id in s.finds?.[me.id] ?? {}) {
     const c = coOf(id);
     if (c) out.add(c);
@@ -10521,6 +10544,7 @@ async function fullView(
       })(),
       // Paid to see it while it was hidden (Unlock company, or its open role's title or posting: one purchase, recorded on the company).
       ...(me && (s.unlocks[fkey(c.id, "identity")] ?? []).includes(me.id) ? { unlocked: true } : {}),
+      ...(me && !hidden && openedBy(g, s, me, c.id) ? { opened: true as const } : {}),
       ...(addedByMe.has(c.id) ? { added: true } : {}),
       // Open only because of a warm path (lib/paths/opens.ts): the record says why.
       ...(warmWhy ? { warm: warmWhy } : {}),
@@ -10688,6 +10712,10 @@ async function fullView(
       // Credits back for a company opened while nothing was on file there (namesPass): the whole line, with no company after it.
       if (l.reason === "refund" && l.why === "empty") {
         put(l, { at: l.at, delta: l.delta, reason: EMPTY_REFUND, company: "", field: "" });
+        continue;
+      }
+      if (l.reason === "refund" && l.why === "yours") {
+        put(l, { at: l.at, delta: l.delta, reason: YOURS_REFUND, company: companyNameOf(id), field: "" });
         continue;
       }
       // A credit back for an unlock on a role that had already closed (applyScan).
@@ -12241,10 +12269,15 @@ export async function perform(
     const [seed0, s0] = await Promise.all([loadSeed(), loadState()]);
     const me0 = memberByToken(seed0, token, s0);
     if (!me0) throw new ActionError("You're signed out. Sign in again to add, confirm or unlock.");
-    if (s0.firstOpen?.[me0.id]) return { message: "" };
-    if (!companyIndex(viewGraph(seed0, s0)).has(String(a.companyId ?? ""))) return { message: "" };
+    const g0 = viewGraph(seed0, s0);
+    const id0 = companyIndex(g0).get(String(a.companyId ?? ""));
+    // On Pro nothing is unlocked, so looking at a company is what opens it: kept once a company, for "You opened" (openedBy).
+    const keep = !!id0 && accessFor(s0, me0.id) === "open" && !openedBy(g0, s0, me0, id0);
+    if (!id0 || (s0.firstOpen?.[me0.id] && !keep)) return { message: "" };
     await mutate((d) => {
-      (d.firstOpen ??= {})[me0.id] ??= new Date().toISOString();
+      const at = new Date().toISOString();
+      (d.firstOpen ??= {})[me0.id] ??= at;
+      if (keep) ((d.planOpens ??= {})[me0.id] ??= {})[id0] ??= at;
     });
     return { message: "" };
   }
@@ -12304,8 +12337,18 @@ export async function perform(
   const toldPrice = !!teller && wasToldContactPrice(teller);
   // Your first reply: whose email its plan offers this member free now (lib/firstReplyServer.ts). Asked before the change, decided again inside it.
   // A dry run (the connector's "what would this cost") asks too: it says 0 for the email that would open for 0.
+  const detailIn = (it: unknown) => ((x) => x?.entity === "contact" && isContactDetail(String(x.field)))(it as { entity?: unknown; field?: unknown } | null);
   const mailIn = (it: unknown) => ((x) => x?.entity === "contact" && x.field === "email")(it as { entity?: unknown; field?: unknown } | null);
   const planned = firstReplyOn() && ((a?.type === "unlock" && mailIn(a)) || (a?.type === "unlockMany" && Array.isArray(a.items) && a.items.some(mailIn))) ? await (await import("./firstReplyServer")).planPeople(token) : null;
+  // The emails and phones in the member's own sources (lib/ownContacts.ts): one of these is never sold back to them. Read before the change, from the served state.
+  const ownOne =
+    ((a?.type === "unlock" && detailIn(a)) || (a?.type === "unlockMany" && Array.isArray(a.items) && a.items.some(detailIn)))
+      ? await (async () => {
+          const [seed0, s0] = await Promise.all([loadSeed(), loadState()]);
+          const m0 = memberByToken(seed0, token, s0);
+          return m0 ? (await import("./ownContacts")).ownContact(s0, m0.id) : null;
+        })()
+      : null;
   // This unlock's undo id: one a request, so a change that runs again in its batch (flush's replay) is remembered once.
   const undoId = a?.type === "unlock" || a?.type === "unlockMany" ? randomBytes(12).toString("base64url") : null;
   /** The action, for the log's slow line. */
@@ -12323,6 +12366,8 @@ export async function perform(
     const balBefore = balance(s, me.id);
     const ledgerAt = s.ledger.length;
     // An unlock: what the member could open before it (each key's list as it was), so Undo knows exactly what it opened.
+    /** The member's own emails and phones this opened (ownOne): nothing was paid, so an undo leaves them open. */
+    const ownOpened: string[] = [];
     const unlocksBefore = a?.type === "unlock" || a?.type === "unlockMany" ? { ...s.unlocks } : null;
     // Add, Add a person and a suggested addition put new records in the graph as they go: theirs is their own. Every other
     // action only reads it: the served state's, kept and shared, while nothing it reads has changed (readGraph).
@@ -13150,6 +13195,8 @@ export async function perform(
             return null;
           };
           const waiting: { it: (typeof items)[number]; node: Node }[] = [];
+          /** Emails and phones asked for that are the member's own already (ownOne): shown with no credit and no line in the history, as a blind match is (proveContact). */
+          const yours: { k: string; node: Node; field: string }[] = [];
           const take = (it: (typeof items)[number], node: Node, last: boolean) => {
             // No rates on Free (owner decision, Dec 16, 2026): never sold. Asked for alone, the answer says so; in a bigger request it is left out.
             if (it.entity === "engagement" && it.field === "rate" && freePlan && !isAdmin(me) && valueOf(node, s, "rate")?.by !== me.id && !ownSeat(node.id)) {
@@ -13195,6 +13242,11 @@ export async function perform(
             if (wait) {
               if (last) throw new ActionError(wait);
               waiting.push({ it, node });
+              return;
+            }
+            // Their own email or phone: it shows from now on, and no credit is ever taken.
+            if (it.entity === "contact" && isContactDetail(f.key) && ownOne?.(f.key as ProveField, cur.value)) {
+              if (!yours.some((x) => x.k === k)) yours.push({ k, node, field: f.key });
               return;
             }
             // A person's name and title: one purchase, whichever was asked for (the other is free after, see freeFor).
@@ -13301,7 +13353,11 @@ export async function perform(
           const apart = a.type === "unlockMany" ? todo.filter(givenFree) : [];
           if (apart.length) todo.splice(0, todo.length, ...todo.filter((t) => !apart.includes(t)));
           const apartSay = apart.length ? `${apart.length === 1 ? "1 email was left out because it opens" : `${apart.length} emails were left out because they open`} free on ${apart.length === 1 ? "its" : "their"} own.` : "";
-          if (apart.length && !todo.length && !free.length && !forNothing.length) return { message: `${apartSay.slice(0, -1)}, so nothing was spent.` };
+          if (apart.length && !yours.length && !todo.length && !free.length && !forNothing.length) return { message: `${apartSay.slice(0, -1)}, so nothing was spent.` };
+          for (const y of yours) (s.unlocks[y.k] = [...(s.unlocks[y.k] ?? []), me.id]), ownOpened.push(y.k);
+          const yoursCells = yours.map((y) => changed("contact", y.node, y.field));
+          const yoursSay = yours.length ? `${yours.length === 1 ? `This ${yours[0].field === "email" ? "email" : "phone number"} is in your own contacts` : `${yours.length} of these are in your own contacts`}. Your own contacts are always free.` : "";
+          if (yours.length && !todo.length && !free.length && !forNothing.length) return { message: `${yoursSay}${apartSay ? ` ${apartSay}` : ""}`, cells: yoursCells };
           if (!todo.length && !free.length && !forNothing.length) {
             if (a.type === "unlock") throw new ActionError(acc === "open" ? "Nothing here is locked on your plan, so no credit was spent." : "Nothing here is locked, so no credit was spent.");
             return { message: "You can already see all of these, so no credits were spent." };
@@ -13456,10 +13512,12 @@ export async function perform(
             const named = n > 1 ? `${n}${also ? " more" : ""} companies` : also ? `${one.charAt(0).toUpperCase()}${one.slice(1)}` : one;
             message = also ? `${message} ${named} opened free. ${NOTHING_THERE}.` : `Opened ${named}. ${NOTHING_THERE}, so ${n === 1 ? "no credit was" : "no credits were"} spent.${apartSay ? ` ${apartSay}` : ""}`;
           }
+          if (yoursSay) message += ` ${yoursSay}`;
           return {
             message,
             ...(opensFree ? { freeEmail: { left: Math.max(0, FREE_EMAILS - new Set([...planGave!, opensFree.k]).size), ...(planGave!.includes(opensFree.k) ? { again: true as const } : {}) } } : {}),
             cells: [
+              ...yoursCells,
               ...forNothing.flatMap((t) => [...IDENTITY_FIELDS, "hq"].map((field) => changed("company", t.node, field))),
               ...todo.filter((t) => t.field !== "identity").map((t) => changed(t.entity, t.node, t.field)),
               ...came.map((x) => changed("engagement", x.node, x.field)),
@@ -15750,7 +15808,7 @@ export async function perform(
     // A company it opened for nothing (staysOpen) is no part of it: it stays open and stays one of the day's.
     const wrote = undoId && unlocksBefore && !opts.dryRun && !refusal.message ? s.ledger.slice(ledgerAt).filter((l) => l.memberId === me.id && l.reason === "unlock") : [];
     const bought = wrote.filter((l) => !staysOpen(l));
-    const kept = wrote.filter(staysOpen).map((l) => l.ref);
+    const kept = [...wrote.filter(staysOpen).map((l) => l.ref), ...ownOpened];
     if (undoId && unlocksBefore && bought.some((l) => l.delta < 0)) {
       const stays = new Set(kept);
       const keys = Object.keys(s.unlocks).filter((k) => !stays.has(k) && s.unlocks[k] !== unlocksBefore[k] && s.unlocks[k].includes(me.id) && !(unlocksBefore[k] ?? []).includes(me.id));
@@ -16687,6 +16745,14 @@ export const tableInternals = {
   outsideLine,
   leaderPersonId: (companyId: string, name: string) => leaderPersonId(companyId, name),
   wayInFor,
+  // "You opened" lists these for a member, and nothing was unlocked there (lib/ownContacts.ts counts them).
+  openedNotPaid: (seed: Seed, g: Graph, s: State, m: Member): number => {
+    const ways = warmOpensOf(seed, s, m);
+    let n = 0;
+    for (const id of new Set([...Object.keys(s.planOpens?.[m.id] ?? {}), ...networkKnown(s, m.id), ...ways.files, ...ways.links.keys()]))
+      if (g.companies.has(id) && !(s.unlocks[fkey(id, "identity")] ?? []).includes(m.id) && openedBy(g, s, m, id) && (accessFor(s, m.id) !== "credits" || wayInFor(g, s, m, id) !== null)) n++;
+    return n;
+  },
   googleOpened,
   // The committed state's graph is built once and shared, as the views share it (viewGraph); a draft's is its own. Read it, never change it.
   invitesUnpaid, invitesUnpaidLine,

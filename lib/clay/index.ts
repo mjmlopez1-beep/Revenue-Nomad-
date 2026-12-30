@@ -90,6 +90,9 @@ function mineOf(s: State, memberId: string): ClayMine {
   return out;
 }
 
+/** Emails and phones the member's own Clay found, with when: what is theirs already (lib/ownContacts.ts). */
+export const clayOwn = (s: State, memberId: string) => Object.values(mineOf(s, memberId)).map((r) => ({ at: r.at, email: r.email, phone: r.phone }));
+
 /** GET status: what Integrations and the Clay button need, and the member's own results. Null when signed out. */
 export async function clayStatus(token: string | null | undefined): Promise<{ status: ClayStatus; mine: ClayMine } | null> {
   const w = await who(token);
