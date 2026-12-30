@@ -10,12 +10,14 @@ import { useEffect, useRef, useState } from "react";
 import { BrandLogo } from "../../../ui/BrandLogo";
 import { useToast } from "../../../ui/shared";
 import type { LookingView } from "@/lib/visitors/read";
-import { ADD_WORDS, OWN_FIRM, companySiteWords, noProfileWords } from "@/lib/visitors/words";
+import { ADD_WORDS, CONNECT_WORDS, OWN_FIRM, companySiteWords, noProfileWords } from "@/lib/visitors/words";
 import { openEvidence } from "../../evidence/open";
 import { openSettings } from "../../settings/at";
 import { useApp } from "../../shell/pages";
 import { Ic } from "../icons";
 import { ALERT_ROW, AskFunction, OwnFirm, SiteForm, ask, useAddProfile, type Refused } from "../Looking";
+import { ConnectProfile } from "./ConnectProfile";
+import { ExampleList } from "./ExampleList";
 import { SiteSteps } from "./SiteSteps";
 
 export function SetUp2({ view, set, none }: { view: LookingView; set: (v: LookingView) => void; /** Nobody has looked yet: this is the page. */ none: boolean }) {
@@ -83,10 +85,15 @@ export function SetUp2({ view, set, none }: { view: LookingView; set: (v: Lookin
   /** A company's on file is none of theirs: they add their own. */
   const has = sites.some((p) => !p.company);
   const rn = view.places.find((p) => p.kind === "profile") ?? null;
+  /** Merlin knows their profile there: one tap connects it (RN_LOOK_CONNECT). */
+  const known = !!view.look2?.connect && !!rn?.known;
+  const [asking, setAsking] = useState(false);
   const waits = sites.find((p) => p.status === "waiting") ?? null;
   /** One card of steps at a time: the profile's while they are at it, else the website's. */
   const finding = !!rn && !rn.linked && mine;
   const editing = !!waits && !waits.connected && edit === waits.id;
+  /** A card is open beside the places. */
+  const card = finding || (view.sites && ((waits && !editing) || editing || (adding && !has)));
   const cases = !c.me.soon?.keys.includes("evidence") && (!c.me.plan || !!c.me.plan.canClose);
   const links = view.look2?.links ?? 0;
   /** Until Revenue Nomad's site reports in, a profile there has no visitors to show: the page leads with the website, and says so. */
@@ -138,8 +145,8 @@ export function SetUp2({ view, set, none }: { view: LookingView; set: (v: Lookin
               <BrandLogo brand="revenue-nomad" size={42} named />
               <div>
                 <b>Revenue Nomad profile</b>
-                <small role="status">{from === "row" && profile.busy ? ADD_WORDS.busy : from === "row" && profile.said && profile.said.step !== "none" ? profile.said.text : profile.said?.step === "linked" ? profile.said.text : !heard ? "Visits to it come to Merlin soon" : !rn.linked ? "Free, buyers find you there" : rn.status === "working" ? "Working" : rn.status === "off" ? "Off" : "Waiting for its first visit"}</small>
-                {rn.linked ? null : (
+                <small role="status">{from === "row" && profile.busy ? ADD_WORDS.busy : from === "row" && profile.said && profile.said.step !== "none" ? profile.said.text : profile.said?.step === "linked" ? profile.said.text : rn.shown || (view.look2?.connect && rn.linked && rn.on && !heard) ? (heard ? CONNECT_WORDS.on : CONNECT_WORDS.soon) : known ? "Merlin has your profile" : !heard ? "Visits to it come to Merlin soon" : !rn.linked ? "Free, buyers find you there" : rn.status === "working" ? "Working" : rn.status === "off" ? "Off" : "Waiting for its first visit"}</small>
+                {rn.linked || known ? null : (
                   <button type="button" className="lk-drop" disabled={profile.busy} onClick={() => void look("row")}>
                     I already have one
                   </button>
@@ -147,6 +154,10 @@ export function SetUp2({ view, set, none }: { view: LookingView; set: (v: Lookin
               </div>
               {rn.linked ? (
                 sw(rn, "Revenue Nomad profile")
+              ) : rn.shown ? null : known ? (
+                <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => setAsking(true)}>
+                  {CONNECT_WORDS.yes}
+                </button>
               ) : (
                 <a className={`m-btn ${view.sites ? "m-btn-secondary" : "m-btn-primary"} m-btn-sm`} href={RN_SIGNUP} target="_blank" rel="noopener noreferrer" onClick={() => (setMine(true), setAdding(false), bring("card"))}>
                   Create it
@@ -207,6 +218,7 @@ export function SetUp2({ view, set, none }: { view: LookingView; set: (v: Lookin
           <SiteForm site={site} type={(v) => (setSite(v), setNo(null))} editing={editing} busy={busy} no={no} submit={() => void addSite(false)} />
         </article>
       ) : null}
+      {view.look2?.connect && none && !card ? <ExampleList /> : null}
       {view.fn ? null : <AskFunction />}
       {on ? (
         <article className="lk-detail lk-row">
@@ -217,6 +229,7 @@ export function SetUp2({ view, set, none }: { view: LookingView; set: (v: Lookin
           </button>
         </article>
       ) : null}
+      {asking ? <ConnectProfile onClose={() => setAsking(false)} onDone={() => (setAsking(false), void ask().then((r) => r.view && set(r.view)), bring("row"))} /> : null}
     </div>
   );
 }

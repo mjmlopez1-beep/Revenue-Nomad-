@@ -144,6 +144,27 @@ export const ADD_WORDS = {
   later: "Revenue Nomad didn't answer. Try again in 10 minutes.",
   failed: "That didn't go through. Try again.",
 } as const;
+/** Connect, on the profile's row (RN_LOOK_CONNECT). */
+export const CONNECT_WORDS = {
+  ask: "Show Merlin who looks at your profile?",
+  yes: "Connect",
+  no: "Cancel",
+  on: "Connected",
+  /** While Revenue Nomad's site sends no visits yet. */
+  soon: "Connected. Visits start when Revenue Nomad turns this on.",
+  /** Its email there is not the sign-in email. */
+  other: "Your Revenue Nomad profile uses another email.",
+  same: (email: string) => `Use ${email} on Revenue Nomad, then connect.`,
+  open: "Open Revenue Nomad",
+  which: "Which email do you use on Revenue Nomad?",
+  send: "Send code",
+  sent: "If your profile uses that email, a code is on its way.",
+  code: "Your 6-digit code",
+  check: "Check code",
+  wrong: "That code didn't work. Check it, or send a new one.",
+  bad: "Type a full email, like you@yourfirm.com.",
+  limit: "That's enough codes for today. Try again tomorrow.",
+} as const;
 /** The headline once Revenue Nomad was asked and has none: the one email that was looked for. */
 export const noProfileWords = (email: string): string => `No public profile uses ${email}.`;
 

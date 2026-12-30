@@ -22,6 +22,7 @@ import { Flow, type Seed } from "./Flow";
 import { HID, hidden, ASK, DETAIL, docOf, gapSteps, lineOf, nameOf, type StepKey } from "./model";
 import { Ready } from "./Ready";
 import { RN_SIGNUP } from "@/lib/rnlink/model";
+import { CONNECT_WORDS } from "@/lib/visitors/words";
 import { Shot } from "./Shot";
 import { LinkFor, Note, PlanCard, UseIt } from "./Use";
 import { BankFiles, BankMade, BankWay, useBankDrive } from "../../../../gdrive/BankDrive";
@@ -330,14 +331,15 @@ function Home({ files, v, top, full, sure, setSure, ask, go, openRow, finish, re
   const waiting = asked.get();
   const got = waiting ? landed(v, waiting).filter((r) => r.at !== "ready").length : 0;
   const build = (app: App) => go({ k: "build", app });
+  const known = !!useAppMaybe()?.me.rnKnown;
   const rn = noRn ? (
     <section className="cst-card" data-way="no-profile" role="status">
       <span className="cst-tab">Revenue Nomad</span>
       <div>
-        <h2 className="cst-big">No Revenue Nomad profile uses this email</h2>
-        <p>{v.signIn}</p>
-        <a className="m-btn m-btn-secondary cst-b1 full" href={RN_SIGNUP} target="_blank" rel="noopener noreferrer">
-          <BrandLogo brand="revenue-nomad" size={24} named /> Create a profile
+        <h2 className="cst-big">{known ? CONNECT_WORDS.other : "No Revenue Nomad profile uses this email"}</h2>
+        <p>{known ? CONNECT_WORDS.same(v.signIn).replace(", then connect.", ", then try again.") : v.signIn}</p>
+        <a className="m-btn m-btn-secondary cst-b1 full" href={known ? "https://www.revenuenomad.com" : RN_SIGNUP} target="_blank" rel="noopener noreferrer">
+          <BrandLogo brand="revenue-nomad" size={24} named /> {known ? CONNECT_WORDS.open : "Create a profile"}
         </a>
       </div>
     </section>
