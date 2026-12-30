@@ -646,7 +646,7 @@ try {
     await look(p, "found-card", w);
     await review(p);
     const s0 = await say(p);
-    check("the sheet: what it is, what to do, and who", /^10 people Claude found\nClose\nSee who they can intro you to\.\nRemove anyone you don't know\./.test(s0) && (await btn(p)) === "See intros" && !OLD.test(s0), s0);
+    check("the sheet: what it is, what to do, and who", /^10 people Claude found\nClose\nSee who they can intro you to\.\nRemove anyone you don't know\./.test(s0) && (await btn(p)) === "Explore network" && !OLD.test(s0), s0);
     check("...each with their company and how they know each other", ["Client", "Past client", "Talked about work", "Sends you work"].every((x) => s0.includes(x)) && s0.includes("Brightline"), s0);
     check("...and the button is in view", await seen(p));
     await look(p, "found-sheet", w);
@@ -657,11 +657,11 @@ try {
     const row = p.locator("[data-w2-person]", { hasText: "Marcus Bell" });
     await row.getByRole("button", { name: "Remove Marcus Bell" }).click();
     await row.getByRole("button", { name: "Put back Marcus Bell" }).waitFor();
-    check("Remove: the row stays, faded, and the button says the same", (await p.locator("[data-w2-person].out").count()) === 1 && (await btn(p)) === "See intros");
+    check("Remove: the row stays, faded, and the button says the same", (await p.locator("[data-w2-person].out").count()) === 1 && (await btn(p)) === "Explore network");
     await look(p, "found-removed", w);
     await row.getByRole("button", { name: "Put back Marcus Bell" }).click();
     await row.getByRole("button", { name: "Remove Marcus Bell" }).waitFor();
-    check("Put back: they are in again", (await p.locator("[data-w2-person].out").count()) === 0 && (await btn(p)) === "See intros");
+    check("Put back: they are in again", (await p.locator("[data-w2-person].out").count()) === 0 && (await btn(p)) === "Explore network");
     check("Remove is big enough for a thumb", (await row.locator(".w2-rm").boundingBox())!.height >= 44 && (await row.locator(".w2-rm").boundingBox())!.width >= 44);
     // Held back until the button has been looked at, and tapped twice.
     let sent = 0;
@@ -675,7 +675,7 @@ try {
     });
     await p.locator(".w2-stick .m-btn").evaluate((b) => ((b as HTMLButtonElement).click(), (b as HTMLButtonElement).click()));
     await p.locator(".w2-stick .m-btn[aria-busy=true]").waitFor();
-    check("while it saves: the button says it is working, and two taps are one", (await btn(p)) === "Finding intros" && (await p.locator(".w2-stick .m-btn").isDisabled()) && sent === 1, { sent, says: await btn(p) });
+    check("while it saves: the button says it is working, and two taps are one", (await btn(p)) === "Opening your network" && (await p.locator(".w2-stick .m-btn").isDisabled()) && sent === 1, { sent, says: await btn(p) });
     letGo();
     await p.locator("[data-w2-added]").waitFor();
     const s1 = await say(p);
@@ -710,7 +710,7 @@ try {
       await f.p.waitForTimeout(100);
       at.push(await seen(f.p));
     }
-    check("...See intros stays in view at the top, the middle and the end", at.every(Boolean) && (await btn(f.p)) === "See intros", at);
+    check("...Explore network stays in view at the top, the middle and the end", at.every(Boolean) && (await btn(f.p)) === "Explore network", at);
     const last = await f.p.evaluate(() => [...document.querySelectorAll("[data-w2-person]")].pop()!.getBoundingClientRect().bottom <= document.querySelector(".w2-stick")!.getBoundingClientRect().top + 1);
     check("...and the last person is not under it", last);
     await look(f.p, "found-forty", w);
@@ -720,7 +720,7 @@ try {
     const o = await card("csv");
     check("one person: said as one", /Claude found 1 person you know\./.test(o.words), o.words);
     await review(o.p);
-    check("...on the sheet too", /^1 person Claude found\n/.test(await say(o.p)) && (await btn(o.p)) === "See intros");
+    check("...on the sheet too", /^1 person Claude found\n/.test(await say(o.p)) && (await btn(o.p)) === "Explore network");
     await look(o.p, "found-one", w);
     await o.p.locator(".w2-stick .m-btn").click();
     await o.p.locator("[data-w2-added]").waitFor();
@@ -732,7 +732,7 @@ try {
     const z = await card("none");
     await review(z.p);
     for (const who of ["Renee Oduya", "Marcus Bell"]) await z.p.getByRole("button", { name: `Remove ${who}` }).click();
-    check("all removed: the button says so and promises no intros, and both can still come back", (await btn(z.p)) === "Remove all 2" && (await z.p.locator(".w2-rm", { hasText: "Put back" }).count()) === 2);
+    check("all removed: the button says so and never offers the network, and both can still come back", (await btn(z.p)) === "Remove all 2" && (await z.p.locator(".w2-rm", { hasText: "Put back" }).count()) === 2);
     await look(z.p, "found-all-removed", w);
     // Their Claude saves someone else while the sheet is open: that one was never on it, so they stay.
     await save("none", [["Theo Grantham", "ma", "client"]]);

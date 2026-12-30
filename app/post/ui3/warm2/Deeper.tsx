@@ -136,8 +136,8 @@ export function FoundCard({ n, by, names, lime, onOpen }: { n: number; by: W2Fou
 }
 
 const SHOW = 6;
-/** The sheet's main button. With everyone removed it says so: a button that promises intros never drops anybody. */
-const keepSay = (stay: number, of: number, busy: boolean) => (stay ? (busy ? "Finding intros" : "See intros") : busy ? "Removing" : of === 1 ? "Remove 1 person" : `Remove all ${of}`);
+/** The sheet's main button. With everyone removed it says so: a button that promises their network never drops anybody. */
+const keepSay = (stay: number, of: number, busy: boolean) => (stay ? (busy ? "Opening your network" : "Explore network") : busy ? "Removing" : of === 1 ? "Remove 1 person" : `Remove all ${of}`);
 export function KeepSheet({ onClose, onAct, onCo, onList }: { onClose: () => void; onAct: Act; onCo: (id: string) => void; onList: (k: "now" | "keep") => void }) {
   const toast = useToast();
   const r = useW2<{ on: true; by: W2FoundBy; list: W2Found[] }>("found");
