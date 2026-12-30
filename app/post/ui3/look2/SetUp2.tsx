@@ -116,7 +116,7 @@ export function SetUp2({ view, set, none }: { view: LookingView; set: (v: Lookin
           <span className="l2-ic"><Ic n="globe" /></span>
           <div>
             <b>{p.website}</b>
-            <small>{p.company ? companySiteWords(p.company, p.tie ?? null) : p.status === "working" ? "Working" : p.status === "off" ? "Off" : "Waiting for the line"}</small>
+            <small>{p.company ? companySiteWords(p.company, p.tie ?? null) : p.status === "working" ? "Working" : p.status === "off" ? "Off" : view.look2?.site ? "Not connected yet" : "Waiting for the line"}</small>
             <button type="button" className="lk-drop" aria-label={`Remove ${p.website}`} disabled={busy} onClick={() => (p.connected && drop !== p.id ? setDrop(p.id) : void send({ op: "unsite", id: p.id }))}>
               {drop === p.id ? "Remove it with its visits" : "Remove"}
             </button>
