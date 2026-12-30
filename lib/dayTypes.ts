@@ -2,7 +2,8 @@
  * Home, the daily loop (owner, Dec 21, 2026): one list a member a day, built on the server (lib/dayList.ts) and drawn as
  * it is. Its sections, in order:
  *
- *   picks     Crystal Ball, "Your top signals": up to three, the ones added today in their places
+ *   picks     Crystal Ball, "Your top signals": up to three, the ones added today in their places. Then the companies that
+ *             fill the day (lib/todayLadder.ts): never fewer than three while Merlin has them
  *   targets   the member's Target deals nothing has been written to yet, today's first, each with its best way in
  *   follow    everything on open deals that needs them, most overdue first
  *   pipeline  the six stages, with the money the member typed and nothing else
@@ -15,6 +16,7 @@
  */
 import { DEAL_VALUE_MAX, LINE, shortDay, type Stage } from "./pipeline";
 import type { ReplyPlan } from "./firstReply";
+import { MORE_MOVES_LINE } from "./radar/types";
 
 /** A company as Home draws it. `name` null: locked for the member, described by `facts` and never named. */
 export interface DayCo {
@@ -40,13 +42,19 @@ export type PickCan =
 
 export interface DayPick {
   co: DayCo;
-  /** A locked company's free facts ("SaaS · 51–200 · Austin, TX"). Null when it is named. */
+  /** A locked company's free facts ("SaaS · 51–200 people · Texas"), and a named one's when it fills the day. */
   facts: string | null;
   /** The fact, as a sentence: "Northwind Labs is hiring a Head of Sales." */
   head: string;
   /** It passed the ideal client's minimum fit. False only when the member has no ideal client set. */
   fits: boolean;
-  /** "Signal this week", or its real age. */
+  /** From the companies that fill the day (lib/todayLadder.ts), not from this week's news: it has no signal. */
+  fill?: true;
+  /** Locked, with nothing on file there: it opens free. */
+  empty?: true;
+  /** What else is on file, under the headline: "Same industry, revenue and size." With none, its facts. */
+  why?: string;
+  /** "Signal this week", or its real age. Empty on one that fills the day. */
   signal: string;
   warm: boolean;
   /** Locked, while the member's own files reach people at locked companies: said the same on every locked one, never which. */
@@ -314,18 +322,25 @@ export function dayHead(d: Pick<HomeDay, "picks" | "targets" | "follow" | "pipel
   return NOTHING_TODAY;
 }
 /** Nothing picked, due or in play: the page then says why, and the one thing to do about it (HomeLoop.tsx EmptyDay). */
-export const NOTHING_TODAY = "No company stands out today.";
+export const NOTHING_TODAY = "You're all caught up today.";
 export const emptyDay = (d: Pick<HomeDay, "picks" | "targets" | "follow" | "pipeline" | "ready">): boolean => d.ready && !d.picks.length && !d.targets.length && !d.follow.length && !inPlay(d.pipeline);
 /** `fit`: the companies that match most of the ideal client (Companies' own count), the ones the button opens. Null: no ideal client set. */
 export function emptyWords(fit: number | null): { head: string; line: string | null; button: string; go: "ideal" | "fit" } {
-  if (fit === null) return { head: "Merlin needs your ideal client.", line: "Then it picks who to target.", button: "Set ideal client", go: "ideal" };
-  if (!fit) return { head: "No company fits your ideal client yet.", line: "A wider one brings more companies.", button: "Widen ideal client", go: "ideal" };
+  if (fit === null) return { head: "Merlin needs your ideal client.", line: "Then you get new companies every day.", button: "Set ideal client", go: "ideal" };
+  if (!fit) return { head: "No companies fit your ideal client yet.", line: "Widen it to see more companies.", button: "Widen ideal client", go: "ideal" };
   return { head: NOTHING_TODAY, line: `${cos(fit)} ${fit === 1 ? "matches" : "match"} most of your ideal client.`, button: fit === 1 ? "See the company" : `See all ${n0(fit)}`, go: "fit" };
 }
 /** A phone shows this many targets and fractionals before "See all N", which opens the rest in place. */
 export const PHONE_SHOWN = 2;
+/** Today's companies on a phone: the first three, and the rest open in place. */
+export const PHONE_PICKS = 3;
 export const PHONE_FOLLOW = 3;
 export const PHONE_LOGOS = 4;
+/** The picks' own label and title: signals only when every one of them is one. */
+export const picksHead = (xs: readonly Pick<DayPick, "fill">[]): { tab: string; head: string } =>
+  xs.some((p) => p.fill) ? { tab: "Today's picks", head: "Companies to go after" } : { tab: "Crystal Ball", head: "Your top signals" };
+/** Free's one upsell line, for as many as the page describes. */
+export const moreLine = (d: Pick<HomeDay, "picks" | "more">): string => (d.picks.some((p) => p.fill) ? `See all ${n0(d.picks.length)} companies with Pro.` : MORE_MOVES_LINE);
 export const targetsHead = (n: number) => `${n0(n)} ${n === 1 ? "target is" : "targets are"} waiting for your first note.`;
 export function followHead(xs: readonly Pick<DayFollow, "late" | "kind">[]): string {
   const n = xs.length;

@@ -41,7 +41,7 @@ const tokenId = (t: object) => tokenIds.get(t) ?? (tokenIds.set(t, ++tokenNext),
 import * as P from "../pipeline";
 import { forgetSource as forgetRouteSource } from "../paths/plan";
 import {
-  MAIN_SCOPES, SCOPE_GMAIL, gmailOwnClient, gmailScopes, gmailTester, googleConfigured, googleVerified, hasCalendar, hasCalendarList, hasContacts, hasGmail, hasOtherContacts,
+  MAIN_SCOPES, SCOPE_GMAIL, gmailOwnClient, gmailScopes, gmailTester, googleChecking, googleConfigured, googleVerified, googleWarns, hasCalendar, hasCalendarList, hasContacts, hasGmail, hasOtherContacts,
 } from "./config";
 import { seal, unseal } from "./crypto";
 import * as G from "./api";
@@ -141,7 +141,7 @@ const same = (a: string, b: string) => {
   return x.length === y.length && timingSafeEqual(x, y);
 };
 
-/** "blocked": Google said no while Merlin's app is still in Google's check (RN_GOOGLE_VERIFIED off), most likely an account not on its test list. */
+/** "blocked": Google said no while Merlin's app is neither published nor checked at Google (RN_GOOGLE_PUBLISHED and RN_GOOGLE_VERIFIED off), most likely an account not on its test list. */
 export type Outcome = "connected" | "gmail" | "denied" | "blocked" | "scopes" | "failed";
 
 /**
@@ -160,8 +160,8 @@ export async function finishConnect(
   if (!got || !cookie || !same(cookie, raw) || !networkOn() || !googleConfigured()) return { outcome: "failed", from: "" };
   const w = await who(token);
   if (!w || w.m.id !== got.memberId) return { outcome: "failed", from: got.from };
-  // Before Google finishes checking Merlin's app, its "access_denied" is most often Google turning an account away, not the member's Cancel.
-  if (q.error) return { outcome: q.error === "access_denied" ? (googleVerified() ? "denied" : "blocked") : "failed", from: got.from };
+  // Until Merlin's app is published at Google, its "access_denied" is most often Google turning an account away, not the member's Cancel.
+  if (q.error) return { outcome: q.error === "access_denied" ? (googleVerified() || googleWarns() ? "denied" : "blocked") : "failed", from: got.from };
   const code = String(q.code ?? "");
   if (!code || code.length > 1000) return { outcome: "failed", from: got.from };
   let t: G.Tokens;
@@ -245,6 +245,8 @@ async function withAccess<T>(memberId: string, kind: Kind, link: GoogleLink, fn:
 
 const syncing = new Set<string>();
 export const isSyncing = (memberId: string) => syncing.has(memberId);
+/** Which part a read is on, or null when none runs (the guided first session, lib/sessionPage.ts). */
+export const syncStage = (memberId: string): SyncStage | null => (syncing.has(memberId) ? stages.get(memberId) ?? "calendar" : null);
 /** What a running read is on (memory only): the connect moment's progress says it as it is. */
 const stages = new Map<string, SyncStage>();
 /**
@@ -1280,6 +1282,8 @@ export async function networkView(token: string | null, nowMs = Date.now()): Pro
     on: true,
     configured: googleConfigured(),
     verified: googleVerified(),
+    ...(googleWarns() ? { warns: true as const } : {}),
+    ...(googleChecking() ? { checking: true as const } : {}),
     google: linkView(n?.google),
     gmail: linkView(n?.gmail),
     gmailOffered: !!n?.google && gmailTester(w.m.email, n.google.email),

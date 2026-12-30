@@ -40,6 +40,8 @@ import { etagOfSliced } from "@/lib/viewEtag";
 import { todayView } from "@/lib/today";
 import { homeDay } from "@/lib/dayList";
 import { firstPicks } from "@/lib/firstPicks";
+import { firstdayHome, firstdayStep } from "@/lib/firstdayPage";
+import { sessionPeople, sessionView } from "@/lib/sessionPage";
 import { movesFor } from "@/lib/movesView";
 import { firstPage } from "@/lib/firstPage";
 import { isHome } from "@/app/post/place";
@@ -817,13 +819,26 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
     const f = await firstPicks(token, req.nextUrl.searchParams.get("tz"));
     return f ? sendJson(req, f, { "cache-control": "no-store" }) : err("You're signed out. Sign in again to see your companies.", 401);
   }
+  // The first day (RN_FIRSTDAY, lib/firstdayPage.ts): set-up's "Unlock company", and the first Home.
+  const firstday = req.nextUrl.searchParams.get("firstday");
+  if (firstday !== null) {
+    const tz = req.nextUrl.searchParams.get("tz");
+    const f = firstday === "home" ? await firstdayHome(token, tz) : await firstdayStep(token, tz);
+    return f ? sendJson(req, f, { "cache-control": "no-store" }) : err("Merlin couldn't open this. Go to Home.", 404);
+  }
+  // The guided first session (RN_SESSION, lib/sessionPage.ts), whole or its people alone.
+  const session = req.nextUrl.searchParams.get("session");
+  if (session !== null) {
+    const f = session === "people" ? await sessionPeople(token) : await sessionView(token, req.nextUrl.searchParams.get("tz"));
+    return f ? sendJson(req, f, { "cache-control": "no-store" }) : err("Merlin couldn't open this. Go to Home.", 404);
+  }
   // Home, the daily loop (lib/dayList.ts): the member's one list for today, every number on the page counted from it.
   if (req.nextUrl.searchParams.get("home") !== null) {
     const tz = req.nextUrl.searchParams.get("tz");
     const since = req.nextUrl.searchParams.get("since");
     // The member's own day, for what has no browser to ask: the morning email, Slack, Crystal Ball's page, the connector.
     void keepZone(token, tz).catch((e) => console.error("time zone not saved", e));
-    const d = await homeDay(token, tz, Date.now(), /^\d{4}-\d\d-\d\dT[\d:.]{5,12}Z$/.test(since ?? "") ? since : null, true);
+    const d = await homeDay(token, tz, Date.now(), /^\d{4}-\d\d-\d\dT[\d:.]{5,12}Z$/.test(since ?? "") ? since : null, req.cookies.get(AS_MEMBER_COOKIE)?.value === "1" ? "look" : true);
     if (d) void import("@/lib/cadence/run").then((m) => m.keepTz(token, tz)).catch(() => {});
     return d ? sendJson(req, d, { "cache-control": "no-store" }) : err("You're signed out. Sign in again to see your day.", 401);
   }

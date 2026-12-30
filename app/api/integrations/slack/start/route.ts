@@ -10,6 +10,7 @@ import { guarded } from "@/lib/apiGuard";
 import { connectStep, noteStepFor } from "@/lib/steps/store";
 import { publicOrigin } from "@/lib/mcp/http";
 import { limited } from "@/lib/rateLimit";
+import { sessionBack } from "@/lib/session";
 import { FROM_COOKIE, STATE_COOKIE, STATE_COOKIE_PATH, STATE_TTL_MS, startSlackApp } from "@/lib/notify/slackApp";
 
 export const dynamic = "force-dynamic";
@@ -22,7 +23,11 @@ export const GET = guarded(async (req: NextRequest) => {
   const fromSetup = req.nextUrl.searchParams.get("from") === "setup";
   // ?from=look: the live page of their own website (RN_LOOK_SITE). Slack sends the member back to it.
   const fromLook = req.nextUrl.searchParams.get("from") === "look";
-  const back = (q: string) => NextResponse.redirect(fromLook ? `${origin}/?p=radar&look=1&lookSlack=failed` : fromSetup ? `${origin}/?setupSlack=${q.includes("failed") ? "failed" : "off"}` : `${origin}/?p=integrations${q}`, { status: 303, headers: noStore });
+  // ?from=session: the guided first session (lib/session.ts), back on its alerts stop the same way.
+  const session = req.nextUrl.searchParams.get("from") === "session";
+  // ?from=home: the first Home's Connect (lib/firstdayPage.ts). Slack sends the member back to Home.
+  const fromHome = req.nextUrl.searchParams.get("from") === "home";
+  const back = (q: string) => NextResponse.redirect(fromLook ? `${origin}/?p=radar&look=1&lookSlack=failed` : session ? `${origin}${sessionBack("alerts", "slack", "failed")}` : fromSetup ? `${origin}/?setupSlack=${q.includes("failed") ? "failed" : "off"}` : fromHome ? `${origin}/?homeSlack=failed` : `${origin}/?p=integrations${q}`, { status: 303, headers: noStore });
   const token = req.cookies.get(COOKIE)?.value ?? null;
   if (!token) return back("");
   if (limited(`slack-start:${token.slice(-16)}`, 10, 10 * 60_000)) return back("&slack=failed");
@@ -37,6 +42,6 @@ export const GET = guarded(async (req: NextRequest) => {
     path: STATE_COOKIE_PATH,
     maxAge: Math.floor(STATE_TTL_MS / 1000),
   });
-  if (fromSetup || fromLook) res.cookies.set(FROM_COOKIE, fromSetup ? "setup" : "look", { httpOnly: true, sameSite: "lax", secure: origin.startsWith("https://"), path: STATE_COOKIE_PATH, maxAge: Math.floor(STATE_TTL_MS / 1000) });
+  if (fromLook || fromSetup || session || fromHome) res.cookies.set(FROM_COOKIE, fromLook ? "look" : session ? "session" : fromSetup ? "setup" : "home", { httpOnly: true, sameSite: "lax", secure: origin.startsWith("https://"), path: STATE_COOKIE_PATH, maxAge: Math.floor(STATE_TTL_MS / 1000) });
   return res;
 });

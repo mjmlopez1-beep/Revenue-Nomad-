@@ -128,7 +128,7 @@ const fnFrom = (file: string, name: string, uses: Record<string, unknown> = {}) 
   check("the trial's rule names what costs a credit, not everything", F.TRIAL_RULE === "Your trial opens up to 40 companies a day, free. Only emails and phone numbers cost credits, where one is on file." && !/everything/.test(F.TRIAL_RULE));
   eq("the trial in set-up, without a plan's name", F.trialWords(14), "Your 14-day trial");
   const auto = read("app/onboard/AutoSetup.tsx");
-  check("set-up's Your setup: no Close trial", /\{trialWords\((?:plan\?\.founding \? FOUNDING_TRIAL_DAYS : )?TRIAL_DAYS\)\} starts when you confirm, no card\. \{TRIAL_RULE\}/.test(auto) && !/TRIAL_LABEL/.test(auto));
+  check("set-up's Your setup: no Close trial", /\{trialWords\((?:plan\?\.founding \? FOUNDING_TRIAL_DAYS : )?TRIAL_DAYS\)\} starts (?:\{me\.firstday \? "when you finish set-up" : )?"?when you confirm"?\}?, no card\. \{TRIAL_RULE\}/.test(auto) && !/TRIAL_LABEL/.test(auto));
   const gate = read("app/post/company/CompanyPage.tsx");
   check("the company gate in the trial names no other plan", /<strong>Free in your trial\.<\/strong> Your \{plural\(ui\.me\.credits/.test(gate) && !/Free in your trial,<\/strong> with everything on it/.test(gate) && !/as they are\. Pro opens everything\./.test(gate));
   check("set-up's why-locked line in the trial names no other plan", !/each with everything on it\. Pro opens everything/.test(read("app/onboard/AutoSetup.tsx") + read("app/onboard/AskApp.tsx")));

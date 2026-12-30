@@ -195,9 +195,9 @@ async function main() {
     const cross = noteOf(x.hn);
     const text = cross ? `${cross.d.subject}\n${cross.d.body}` : "";
     check("a cross-function draft from Hiring now: the move carries the role's function", x.hn.noteFn === "Finance" && x.plain.noteFn === undefined, { hn: x.hn.noteFn, plain: x.plain.noteFn });
-    check("a cross-function draft from Hiring now names the role and speaks in its function", !!cross && !cross.d.gate && /fractional CFO role/.test(text) && /cash planning and the monthly close/.test(text), text);
+    check("a cross-function draft from Hiring now names the role and speaks in its function", !!cross && !cross.d.gate && /looking for a fractional CFO\./.test(text) && /cash planning or the monthly close/.test(text), text);
     check("a cross-function draft keeps who the member is: their own title, never a Finance seat", /a fractional CMO|Marketing/.test(text) && !/Finance seat|fractional Finance|CFO seat/i.test(text), text);
-    check("a cross-function draft never speaks in the member's function where the role's belongs", !/pipeline targets and what the team ships each week/.test(text) && !/Marketing at Harbor Point Labs/.test(cross?.d.subject ?? ""), text);
+    check("a cross-function draft never speaks in the member's function where the role's belongs", !/lead generation or messaging|I've done this/.test(text) && !/Marketing at Harbor Point Labs/.test(cross?.d.subject ?? ""), text);
     check("a cross-function draft cites only facts on file", !!cross && (cross.d.facts ?? []).every((f) => !/Finance seat/i.test(f.says)), cross?.d.facts);
     check("a cross-function draft: no em dash, no bare It or This opening a line", !/\u2014/.test(text) && !/(^|\n)(It|This) /.test(text), text);
     const y = hiringMove(mkt);

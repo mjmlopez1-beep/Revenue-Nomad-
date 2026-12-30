@@ -300,7 +300,7 @@ async function main() {
     check("F8: a locked company reads as its facts, never a bare Locked company", M.coTitle(lockedCo) === "A Fintech company" && M.coFacts(lockedCo) === "11–50 people · $5M–$20M · Austin, TX", [M.coTitle(lockedCo), M.coFacts(lockedCo)]);
     const home = read("app/post/ui3/Home.tsx");
     // Changed (the daily loop, owner Dec 21, 2026): Home's day names no locked company: "This company", with its free facts.
-    check("F8: Home describes a locked pick by its facts, never by name", /name \?\? "This company"/.test(read("lib/dayList.ts")) && /facts: name \? null :/.test(read("lib/dayList.ts")) && /\{p\.facts \?/.test(read("app/post/ui3/HomeLoop.tsx")));
+    check("F8: Home describes a locked pick by its facts, never by name", /name \?\? "This company"/.test(read("lib/dayList.ts")) && /facts: name \? null :/.test(read("lib/dayList.ts")) && /\{p\.facts (\?|&&)/.test(read("app/post/ui3/HomeLoop.tsx")));
     const cb = read("app/post/ui3/Crystal.tsx");
     // Changed (owner, 2026-12-11): the lanes are gone; the top rows and the cards still describe a locked company by its facts.
     check("F8: Crystal Ball's top rows and cards say a locked company's facts", /const name = row\.name \?\? coTitle\(i\)/.test(cb) && /coFacts\(i\)/.test(cb));
@@ -377,7 +377,7 @@ async function main() {
     const cpSrc = read("app/post/network/ConnectPanel.tsx");
     check("P2.3 the picked dialog titles itself by the source shown, so a CSV never reads LinkedIn file", /IMPORT_SOURCES\.find\(\(x\) => x\.k === \(shown \?\? pick\)\)/.test(ip) && /onSource=\{setShown\}/.test(ip) && /const setSrc = \(k: SourceKey\) => \(setSrcNow\(k\), onSource\?\.\(k\)\)/.test(cpSrc));
     check("P2.3 Google's panel offers Or upload a Google Contacts CSV, which switches to the contacts file", /GOOGLE_CSV_WORDS = "Or upload a Google Contacts CSV"/.test(cpSrc) && /<GoogleAct google=\{google\} onCsv=\{\(\) => setSrc\("csv"\)\} \/>/.test(cpSrc));
-    check("P2.3 a pick starts in place: Google's consent screen, a file's picker in the panel, or that exact Settings row", /return startGoogle\(\)/.test(ip) && /<ConnectPanel key=\{pick\} start=\{pick\} variant="inline" autoPick=\{pick !== "google"\}/.test(ip) && /openSettings\(c\.openPage, "conn", k\)/.test(ip));
+    check("P2.3 a pick starts in place: Google's one pop-up, a file's picker in the panel, or that exact Settings row", /return startGoogle\(\)/.test(ip) && /<ConnectPanel key=\{pick\} start=\{pick\} variant="inline" autoPick=\{pick !== "google"\}/.test(ip) && /openSettings\(c\.openPage, "conn", k\)/.test(ip));
     // 8. Warm Paths before any import: seat-holder routes first; its Import contacts is the same picker.
     const wp = read("app/post/ui3/Warm.tsx");
     check("P2.8 Warm Paths' Import contacts is the picker too (its first view, Network.tsx WarmHome, draws it)", !/openPage\("settings"\)/.test(wp) && /<WarmHome\b/.test(wp) && /<ImportPicker onClose=/.test(nw));

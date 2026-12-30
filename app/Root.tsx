@@ -46,6 +46,8 @@ import type { RootLook, RootStart } from "@/lib/rootStart";
 import { LandingCtx } from "./landing/skin/landingCtx";
 import { consentPath, takeConnect } from "./oauth/consent/connectReturn";
 import { hasPick, takePick } from "./pickLink";
+import { useSessionScreen } from "./post/session/place";
+import type { SessionScreen } from "@/lib/session";
 import { forgetLooks, withLooks } from "./post/opened";
 
 /* ---------- loading: the shape of what is coming, not a line of gray text ---------- */
@@ -315,6 +317,8 @@ let onboardingNow: React.ComponentType<OnboardingProps & { viewReady?: boolean }
  * The app reads it once, when it mounts.
  */
 const TradingPost = dynamic<TradingPostProps>(() => import("./post/TradingPost"), { ssr: false, loading: appLoading });
+/** The guided first session (RN_SESSION, app/post/session): the whole screen, in place of the app, while the address names one of its stops. */
+const Session = dynamic<{ me: Me; act: Act; screen: SessionScreen; onDrawn: () => void }>(() => import("./post/session/Session"), { ssr: false, loading: appLoading });
 /** The app's own component once its code is here, drawn as it is (as onboardingNow): the first screen shows the moment it can. */
 let tradingPostNow: React.ComponentType<TradingPostProps> | null = null;
 const loadTradingPost = () =>
@@ -1032,7 +1036,10 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
     setSignInError(null);
   }, [view, signInError, toast]);
 
-  const onboarding = !!view?.me && (!view.me.onboarded || obHold || (resumeSetup && !!view.me.setupLater)) && !fromMessageLink.current && !toMessage && !toWelcome;
+  const session = useSessionScreen();
+  /** The guided session was on screen last, and the app is not drawn yet. */
+  const leftSession = useRef(false);
+  const onboarding = !!view?.me && (!view.me.onboarded || obHold || view.me.firstday === "step" || (resumeSetup && !!view.me.setupLater)) && !fromMessageLink.current && !toMessage && !toWelcome;
   useEffect(() => {
     if (onboarding) firstRun.current = true;
   }, [onboarding]);
@@ -1092,8 +1099,15 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
   }
   // Done with onboarding before its first table landed: the app's frame until it does. The first screen draws without it.
   if (!viewReady && !partial) return <Skeleton member />;
+  if (session && view.me.session) {
+    leftSession.current = true;
+    return <Session me={view.me} act={act} screen={session} onDrawn={onDrawn} />;
+  }
+  // "Write" in the session, before the whole table landed: the company's page waits for it, as a link to a company does.
+  if (leftSession.current && partial && !fullFailed && new URLSearchParams(window.location.search).has("c")) return <Skeleton member />;
+  leftSession.current = false;
   // Straight from onboarding, a member with seats under their name starts on those seats.
-  const start = firstRun.current && !skipped.current && view.companies.some((c) => c.engagements.some((e) => e.yours)) ? "seats" : undefined;
+  const start = firstRun.current && !skipped.current && view.me.firstday !== "home" && view.companies.some((c) => c.engagements.some((e) => e.yours)) ? "seats" : undefined;
   // Picked once: switching from the dynamic wrapper to the component itself later would mount the app again.
   postRef.current ??= tradingPostNow ?? TradingPost;
   const Post = postRef.current;

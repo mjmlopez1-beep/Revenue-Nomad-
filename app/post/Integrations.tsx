@@ -15,6 +15,7 @@ import { untilTrialEnds } from "@/lib/trialEnd";
 import { Loading } from "./states";
 import { SLACK } from "@/lib/externalSteps";
 import { ServiceIcon } from "../ui/ServiceIcon";
+import { SlackConnect } from "../ui/SlackConnect";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { IconChevron, useToast, errorText } from "../ui/shared";
 import { useCopy } from "./Credits";
@@ -319,8 +320,8 @@ export function ConnectForm({
           aria-invalid={!!err}
           aria-describedby={describedBy}
         />
-        <button type="submit" className="btn btn-pine" aria-busy={busy} disabled={busy}>
-          {busy ? "Checking" : button}
+        <button type="submit" className="btn btn-pine" aria-busy={busy} disabled={busy} aria-label={busy ? undefined : button}>
+          {busy ? "Checking" : field === "slack" ? <SlackConnect /> : button}
         </button>
       </div>
       {err && (

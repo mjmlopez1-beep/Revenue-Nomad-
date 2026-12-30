@@ -14,7 +14,7 @@
  */
 import { growOf, type GrowState } from "../growCore";
 import { networkOn, type MemberNetwork } from "../google/types";
-import { podReachOn, podsOf, podsOn, shareOf, type PodStore } from "../pods/core";
+import { podReachOn, podsOf, shareOf, type PodStore } from "../pods/core";
 import { JOINED_WITH, POLICY, atLeast } from "./core";
 
 /** The version that says names show in pods. A yes to it holds under every later one. */
@@ -56,8 +56,11 @@ export function namesOut(s: Has): (id: string) => boolean {
   if (!namesLive()) return () => false;
   return (id) => saysNames(s, id);
 }
-/** The line beside Connect Google is true for them: what they connect there shows by name wherever names show. */
-export const googleLine = (s: Has, id: string): boolean => podsOn() && saysNames(s, id) && shareOf(s.pods, id).google;
+/**
+ * The line in Connect Google's pop-up is true for them: what they connect there shows by name. Only while names pass at all
+ * (namesLive). A Google connected while they don't is not covered: if names pass later, it stays out until the member says so.
+ */
+export const googleLine = (s: Has, id: string): boolean => namesLive() && saysNames(s, id) && shareOf(s.pods, id).google;
 
 const bump = (d: Has, id: string) => podsOf(d.pods, id).forEach((p) => void p.version++);
 /** Keep their yes and the Google accounts connected now, in a draft state (inside T.mutate). A member covered by 1.8 stays so. */

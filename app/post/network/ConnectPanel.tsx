@@ -33,7 +33,8 @@ import {
 } from "@/lib/paths/csv";
 import { WARM_OPENS, EXPORT_STEPS, FILE_MAX_BYTES, NEWER_LI, linkedInInWords, namesOnlyShort, namesOnlyWords, type KnownPersonView, type LinkedInInfo, type PathsView } from "@/lib/paths/types";
 import type { Warmth } from "@/lib/google/types";
-import { GoogleG, GooglePolicyLink, startGoogle, useGoogleSaid } from "./Network";
+import { startGoogle } from "./googleStart";
+import { GoogleG, GooglePolicyLink } from "./Network";
 import { useNetwork } from "./useNetwork";
 import { pathsAct, useKnown, usePaths } from "./usePaths";
 import { useWarmShared, warmPathCount } from "../ui3/data";
@@ -46,16 +47,16 @@ export type SourceKey = "google" | "linkedin" | "csv";
 const n = (x: number) => x.toLocaleString("en-US");
 const fmtDay = (iso: string) => new Date(`${dayAt(iso)}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
-/** What each source reads and what it never does: the words the member decides on. */
+/** What each source reads and what it never does: the words the member decides on. What Google reads is said once, in the pop-up its button opens (GoogleAsk.tsx). */
 export const SOURCE_TEXT: Record<SourceKey, { name: string; sub: string; reads: string[]; never: string[]; foot: string }> = {
   google: {
     name: "Google contacts and calendar",
     sub: "Best match. Who you met, and when",
-    reads: ["Names, companies and titles in your contacts", "Who you met, and when, from your calendar"],
+    reads: [],
     get never() {
       return ["Read any email or message text", "Keep meeting titles or notes", `Show ${contactsShown()}`];
     },
-    foot: "Read-only. Disconnect and delete everything from Your network at any time.",
+    foot: "",
   },
   linkedin: {
     name: "Your LinkedIn connections file",
@@ -208,7 +209,7 @@ export function ConnectPanel({
           })}
         </div>
         <div className="cp-reads">
-          <strong>What Merlin reads</strong>
+          {S.reads.length ? <strong>What Merlin reads</strong> : null}
           {S.reads.map((t) => (
             <span key={t} className="cp-read">
               <Tick />
@@ -231,7 +232,7 @@ export function ConnectPanel({
       ) : (
         <CsvAct paths={paths} wide={variant === "inline"} autoPick={autoPick && src === start} onStop={src === start ? onStop : undefined} onAdded={() => setAdded("csv")} />
       )}
-      <span className="cp-foot">{S.foot}</span>
+      {S.foot ? <span className="cp-foot">{S.foot}</span> : null}
     </div>
   );
 }
@@ -242,7 +243,6 @@ export function ConnectPanel({
 export const GOOGLE_CSV_WORDS = "Or upload a Google Contacts CSV";
 
 function GoogleAct({ google, onCsv }: { google: { on: boolean; configured: boolean; connected: boolean; read: string | null }; onCsv: () => void }) {
-  const said = useGoogleSaid();
   if (!google.on)
     return (
       <p className="cp-note" role="status">
@@ -267,7 +267,7 @@ function GoogleAct({ google, onCsv }: { google: { on: boolean; configured: boole
     );
   return (
     <div className="cp-acts">
-      <button type="button" className="btn btn-pine cp-go" onClick={() => startGoogle("", said)}>
+      <button type="button" className="btn btn-pine cp-go" onClick={() => startGoogle()}>
         <span className="cp-g" aria-hidden>
           <GoogleG />
         </span>

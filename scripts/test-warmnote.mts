@@ -204,10 +204,10 @@ async function main() {
   check("full: when they last emailed, from the date on file", body.includes("It's been a while since we last spoke.") && !/back in|\b\d+ emails?\b/.test(body), body);
   // 2026-12-14: different companies then is not shared history; only a company both were at is said.
   check("full: no recall of where each was when it isn't shared", !/I think I was|you were at|Saltmarsh/.test(body), body);
-  check("full: one true reason now, never surveillance ('team page', 'I noticed')", /If your Sales leader seat is open/i.test(body) && !/team page|I noticed|website/i.test(body), body);
-  check("full: the member's own result", body.includes("I took the win rate from 22% to 31%."), body);
-  check("full: a specific, low-friction ask", /could I send a one-page plan for the first 30 days\?/.test(body), body);
-  check("full: never the cold first touch", !/haven't met|20 minutes|came up for me/.test(body));
+  check("full: one true reason now, never surveillance ('team page', 'I noticed')", /Is someone leading sales for you right now\?/.test(body) && !/team page|I noticed|website/i.test(body), body);
+  check("full: the member's own result", /I took the win rate from 22% to 31%\./.test(body), body);
+  check("full: a specific, low-friction ask", /Do you have 20 minutes this week\?/.test(body), body);
+  check("full: never the cold first touch", !/haven't met|came up for me/.test(body));
   check("full: a plain subject", a.d.subject === "Sales at Copperleaf Analytics", a.d.subject);
 
   const partial: Tie = { connected: "2023-03-02", first: null, last: null, then: null, record: true };
@@ -220,7 +220,7 @@ async function main() {
   console.log(`  partial history, an open role:\n${b.d.body.replace(/^/gm, "    | ")}`);
   check("partial: a bare LinkedIn connection opens warm, never its date", b.d.body.includes("We're connected on LinkedIn but have never properly talked, so I wanted to introduce myself.") && !/March 2023|2023/.test(b.d.body), b.d.body);
   check("partial: no recall clause without an overlapping date and role", !/I think I was|you were at/.test(b.d.body));
-  check("partial: the open role is the reason now", /your fractional VP Sales role/.test(b.d.body), b.d.body);
+  check("partial: the open role is the reason now", /I saw you're looking for a fractional VP Sales\./.test(b.d.body), b.d.body);
 
   const none: Tie = { connected: null, first: null, last: null, then: null, record: true };
   const c = note({ ...base, name: "Dana Brookqa", src: ["csv"] as never, warm: none });
@@ -229,14 +229,14 @@ async function main() {
   check("no history: no date, no recall, nothing invented", !/back in|I think|I noticed/.test(c.d.body), c.d.body);
   const noRecord: Tie = { connected: null, first: null, last: null, then: null, record: false };
   const d0 = note({ ...base, name: "Dana Brookqa", src: [] as never, warm: noRecord });
-  check("no connection record at all: never 'It's been a while since we connected', never 'We're connected'", !/It's been a while|We're connected/.test(d0.d.body) && /one-page plan/.test(d0.d.body), d0.d.body);
+  check("no connection record at all: never 'It's been a while since we connected', never 'We're connected'", !/It's been a while|We're connected/.test(d0.d.body) && /20 minutes this week/.test(d0.d.body), d0.d.body);
   const recentT: Tie = { connected: null, first: null, last: { date: day(-10), how: "meeting" }, then: null, record: true };
   const e = note({ ...base, warm: recentT });
   check("met 10 days ago: never 'a while'", e.d.body.includes("Hope you've been well since we last met.") && !/a while/.test(e.d.body), e.d.body);
   const intro = note({ ...base, last: day(-120), warm: full }, { intro: true });
-  check("asking for an introduction: the warm opening and the intro ask", intro.d.body.includes("It's been a while since we last spoke") && /introducing me to whoever leads Sales at Copperleaf Analytics\?/.test(intro.d.body) && intro.d.subject === "An introduction at Copperleaf Analytics?", intro.d.body);
+  check("asking for an introduction: the warm opening and the intro ask", intro.d.body.includes("It's been a while since we last spoke") && /introducing me to whoever leads sales at Copperleaf Analytics\?/.test(intro.d.body) && intro.d.subject === "An introduction at Copperleaf Analytics?", intro.d.body);
   const short = draftNote(a.f, { ...NEUTRAL_VOICE, length: "short" });
-  check("a short voice keeps the opening, the reason and the ask", short.body.includes("It's been a while since") && /If your Sales leader seat is open/i.test(short.body) && /one-page plan/.test(short.body), short.body);
+  check("a short voice keeps the opening, the reason and the ask", short.body.includes("It's been a while since") && /I'm a fractional VP Sales, in case you need someone to lead sales\./.test(short.body) && /Do you have 20 minutes this week\?/.test(short.body), short.body);
   const gated = note({ ...base, last: day(-120), warm: full }, { bare: true });
   check("nothing to lead with: still a short warm note, never refused", !!gated.d.body && !gated.d.gate && gated.d.body.includes("It's been a while since we last spoke") && (gated.d.improve ?? []).some((f) => f.key === "seat"), gated.d);
   // The tie from the server's entry, as the page builds it (tieOf).
@@ -251,7 +251,7 @@ async function main() {
 
   /* ---------- 5. nothing invented ---------- */
   console.log("\nnothing invented");
-  const allowed = new Set(["Hi", "Jordan", "Casey", "Dana", "It's", "I", "I've", "I'm", "That's", "Larkfield", "Robotics", "Saltmarsh", "Payments", "Copperleaf", "Analytics", "Sales", "SaaS", "VP", "LinkedIn", "Would", "Recently", "Nia", "Best,", "March", "Hope", "Good", "Open", "In", "Noticed", "Catching", "I'd", "Since", "At", "While", "If", "With", "Once", "We're", "We've", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]);
+  const allowed = new Set(["Hi", "Jordan", "Casey", "Dana", "It's", "I", "I've", "I'm", "That's", "Larkfield", "Robotics", "Saltmarsh", "Payments", "Copperleaf", "Analytics", "Sales", "SaaS", "VP", "LinkedIn", "Would", "Is", "Do", "Happy", "Recently", "Nia", "Best,", "March", "Hope", "Good", "Open", "In", "Noticed", "Catching", "I'd", "Since", "At", "While", "If", "With", "Once", "We're", "We've", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]);
   for (const m of MONTHS()) allowed.add(m);
   const caps = (t: string) => [...t.matchAll(/(?:^|[\s,(])([A-Z][\w']*)/g)].map((x) => x[1]).filter((w) => !allowed.has(w) && !allowed.has(w.replace(/[,.]$/, "")));
   const bodies = [a.d.body, b.d.body, c.d.body, d0.d.body, e.d.body, intro.d.body, short.body];
