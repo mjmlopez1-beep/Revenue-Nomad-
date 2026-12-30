@@ -50,7 +50,7 @@ const done = () => {
   check("...and a team being hired reads as one", said("Open now: 3 Sales roles") === "posted 3 Sales roles", said("Open now: 3 Sales roles"));
   const { heldEmailOf } = await import("../app/post/recipientModel");
   const rec = (s: string) => ({ p: { id: "p1", cells: { name: { s: "value", v: "Vera Tran" }, email: s === "value" ? { s, v: "vera@made-up.example" } : { s } } } }) as never;
-  const held = (s: string, o: object = {}) => heldEmailOf({ hidden: false, name: "Vera Tran", people: [rec(s)], ...o });
+  const held = (s: string, o: object = {}) => heldEmailOf?.({ hidden: false, name: "Vera Tran", people: [rec(s)], ...o });
   check("Merlin has the email, locked: found by name or by record, never at a locked company, never once it is open or missing", held("locked") === "p1" && held("locked", { name: "Someone Else", personId: "p1" }) === "p1" && held("locked", { hidden: true }) === null && held("value") === null && held("empty") === null && held("locked", { name: "Vera" }) === null);
   const D = await import("../lib/dayTypes");
   const d = { picks: [], follow: [], ready: true, targets: [{ co: { id: "c", name: "Harborline Data", locked: false }, entry: "e", day: "2026-12-30", added: "Added today", way: { kind: "know", head: "You know Vera, who decides.", button: "Write to Vera", nodes: [] } }], pipeline: [{ key: "reach", deals: [{}] }] } as never;
@@ -246,7 +246,7 @@ async function walk({ who, plan, w }: (typeof WALKS)[number]) {
 
     await home();
     const picks = await text(p, "main");
-    check(`${at}, the file is in: Home says who they know where, and never sends them to look`, !/Open it to check who you know/.test(picks) && (plan === "Free" || /You know someone here/.test(picks)), picks.slice(0, 500));
+    check(`${at}, the file is in: Home says who they know where, and never sends them to look`, !/Open it to check who you know/.test(picks) && (plan === "Free" || (plan === "Pro" ? /You have a connection there/ : /You know someone here/).test(picks)), picks.slice(0, 500));
     if (w === 1440) {
       const tops: number[] = await p.evaluate(() => [...document.querySelectorAll(".dl-people .dl-who > :first-child")].map((e) => Math.round(e.getBoundingClientRect().top)));
       check(`${at}: the faces in Your Fractional Network sit on one line`, tops.length > 1 && new Set(tops).size === 1, tops);
