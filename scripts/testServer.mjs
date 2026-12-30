@@ -15,6 +15,15 @@ const quits = (p, ms) =>
     p.once("exit", over);
   });
 
+/** Servers already told of. @type {WeakSet<object>} */
+const told = new WeakSet();
+/** A server that quit with nobody asking it to: how, once, or the test's failures say only that nothing answered. @param {import("node:child_process").ChildProcess} p */
+const sayWhy = (p) => {
+  if (p.pid === undefined || p.killed || told.has(p)) return;
+  told.add(p);
+  process.stderr.write(`the server had already quit by itself (${p.signalCode ?? `exit code ${p.exitCode}`})\n`);
+};
+
 /**
  * Stop it, and come back when it is gone. At once when it already is. It is asked first, so it can write what it still has to;
  * after `ms` it is ended firmly.
@@ -23,7 +32,8 @@ const quits = (p, ms) =>
  * @returns {Promise<void>}
  */
 export async function stopServer(p, ms = 8000) {
-  if (!p || gone(p)) return;
+  if (!p) return;
+  if (gone(p)) return sayWhy(p);
   p.kill("SIGTERM");
   if (await quits(p, ms)) return;
   p.kill("SIGKILL");

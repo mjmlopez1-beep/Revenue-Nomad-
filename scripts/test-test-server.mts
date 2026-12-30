@@ -23,6 +23,18 @@ async function timed<T>(p: Promise<T>, ms = 15_000): Promise<{ ms: number; hung:
   clearTimeout(timer);
   return { ms: Date.now() - t, ...r };
 }
+/** What a wait wrote to the error output while it ran. */
+async function said(f: () => Promise<unknown>): Promise<string> {
+  const write = process.stderr.write;
+  let out = "";
+  process.stderr.write = ((x: string) => ((out += x), true)) as typeof process.stderr.write;
+  try {
+    await f();
+  } finally {
+    process.stderr.write = write;
+  }
+  return out;
+}
 const quit = (p: ChildProcess) => new Promise<void>((r) => (gone(p) ? r() : p.once("exit", () => r())));
 function run(code: string): { p: ChildProcess; log: () => string } {
   const p = spawn(process.execPath, ["-e", code], { stdio: ["ignore", "pipe", "pipe"] });
@@ -55,13 +67,17 @@ say("\n2. A server that dies halfway");
   check("it was up", !up.hung && !up.no, up);
   await fetch(URL_.replace("/api/health", "/die")).catch(() => {});
   await quit(a.p);
-  const s = await timed(stopServer(a.p));
+  let s = { ms: -1, hung: true };
+  const why = await said(async () => (s = await timed(stopServer(a.p))));
   check("quit by itself: stopping it comes back at once", a.p.exitCode === 3 && !s.hung && s.ms < 500, s);
+  check("and says it had crashed, with its exit code", /already quit by itself \(exit code 3\)/.test(why), why);
+  check("  once", (await said(() => stopServer(a.p))) === "");
   const b = run(SERVE);
   await untilUp(b.p, URL_, b.log);
   b.p.kill("SIGKILL");
   await quit(b.p);
   const k = await timed(stopServer(b.p));
+  check("one the test ended itself is no crash, so nothing is said", (await said(() => stopServer(b.p))) === "");
   check("killed from outside, so it has no exit code: at once as well", b.p.exitCode === null && !k.hung && k.ms < 500, k);
 }
 
