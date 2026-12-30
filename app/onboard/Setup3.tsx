@@ -13,7 +13,8 @@ import { coFitFacts, fitsIcp, namedFn, shown, type CoInfo } from "@/app/post/mod
 import { openRole } from "@/app/post/ui3/model";
 import { hiringRole } from "@/lib/countRules";
 import { targetFits } from "@/lib/marketFunnel";
-import { addWords, addable, firstHead, leftWords, type FirstPick, type FirstPicks } from "@/lib/firstPickTypes";
+import { addWords, addable, firstHead, leftWords, shortWords, unlockAsk, type FirstPicks } from "@/lib/firstPickTypes";
+import { creditsSay } from "@/lib/priceWords";
 import { Ic } from "@/app/post/ui3/icons";
 import { CoTile } from "@/app/post/ui3/work/CoTile";
 import { BrandLogo } from "@/app/ui/BrandLogo";
@@ -399,68 +400,75 @@ const tzNow = () => {
   }
 };
 
-export function FirstThree({ headRef, act, onDone, onWho, notes }: { headRef: RefObject<HTMLHeadingElement | null>; act: Act; onDone: () => Promise<void>; onWho: () => void; notes: string[] }) {
+/** What an unlock took, said once it is done (owner, Dec 30, 2026). */
+const Used = ({ spent, left }: { spent: number; left: number }) => (
+  <section className="s3-pn s3-paid">
+    <span className="s3-tab moss">Credits</span>
+    <h2>You used {creditsSay(spent)}.</h2>
+    <p className="s3-line">{left} left. Share a fact to earn more.</p>
+  </section>
+);
+
+export function FirstThree({ headRef, act, onDone, onWho, onPaid, notes }: { headRef: RefObject<HTMLHeadingElement | null>; act: Act; onDone: () => Promise<void>; onWho: () => void; /** Free's company is open: this screen stays theirs until they go on. */ onPaid: () => void; notes: string[] }) {
   const [data, setData] = useState<FirstPicks | null>(null);
   const [failed, setFailed] = useState(false);
-  /** The three on screen, by id, and every one shown so far: "Not now" and "Show me others" bring ones not seen yet first. */
+  /** The three on screen, by id, and every one shown so far: "Show me others" brings ones not seen yet first. */
   const [on, setOn] = useState<string[]>([]);
   const seen = useRef(new Set<string>());
-  const [gone, setGone] = useState<string[]>([]);
-  const [undo, setUndo] = useState<{ p: FirstPick; at: number; in: string | null } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const show = useCallback((ids: string[]) => {
     for (const id of ids) seen.current.add(id);
     setOn(ids);
   }, []);
-  const load = useCallback(async () => {
+  /** `keep`: what is on screen stays when Merlin can't be reached. */
+  const read = useCallback(async (keep = false) => {
     setFailed(false);
     const d = await fetch(`/api/table?firstPicks=1&tz=${encodeURIComponent(tzNow())}`, { cache: "no-store" })
       .then((r) => (r.ok ? (r.json() as Promise<FirstPicks>) : null))
       .catch(() => null);
-    if (!d) return setFailed(true);
+    if (!d) return keep || setFailed(true), null;
+    // The company they opened goes to the first stage. Here too, for a tab that closed or a save that failed in between.
+    const o = d.opened;
+    if (o || d.email) onPaid();
+    if (o && !o.added) {
+      const add = () => pipelineAct({ type: "pipeline.add", companyIds: [o.id] });
+      o.added = (await add()).ok || (await add()).ok;
+    }
     setData(d);
     show(d.picks.slice(0, SHOWN).map((p) => p.id));
+    return d;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [show]);
-  useEffect(() => void load(), [load]);
+  useEffect(() => void read(), [read]);
 
   const all = data?.picks ?? [];
   const byId = new Map(all.map((p) => [p.id, p] as const));
   const rows = on.flatMap((id) => byId.get(id) ?? []);
-  const others = all.filter((p) => !on.includes(p.id) && !gone.includes(p.id));
+  const others = all.filter((p) => !on.includes(p.id));
   const add = addable(rows, data?.opens);
   const left = data ? leftWords(rows, add.length, data) : null;
+  const ask = unlockAsk(rows, data?.unlock);
 
-  const notNow = async (p: FirstPick) => {
-    if (busy) return;
-    setBusy(p.id);
-    setErr(null);
-    const r = await act({ type: "move", id: p.id, op: "snooze" }, { quiet: true, silentError: true });
-    setBusy(null);
-    if (!r.ok) return setErr(r.message || "That didn't save. Try again.");
-    const at = on.indexOf(p.id);
-    const next = others.find((x) => !seen.current.has(x.id)) ?? others[0] ?? null;
-    setGone((g) => [...g, p.id]);
-    setUndo({ p, at, in: next?.id ?? null });
-    show(on.flatMap((id) => (id === p.id ? (next ? [next.id] : []) : [id])));
-  };
-  const putBack = async () => {
-    if (!undo || busy) return;
-    const u = undo;
-    setBusy("undo");
-    const r = await act({ type: "move", id: u.p.id, op: "undo" }, { quiet: true, silentError: true });
-    setBusy(null);
-    if (!r.ok) return setErr(r.message || "That didn't save. Try again.");
-    setGone((g) => g.filter((x) => x !== u.p.id));
-    setUndo(null);
-    const rest = on.filter((x) => x !== u.in);
-    show([...rest.slice(0, u.at), u.p.id, ...rest.slice(u.at)].slice(0, SHOWN));
-  };
   const more = () => {
-    setUndo(null);
     setErr(null);
     const fresh = others.filter((p) => !seen.current.has(p.id));
-    show([...fresh, ...others.filter((p) => !fresh.includes(p))].slice(0, SHOWN).map((p) => p.id));
+    const next = new Set([...fresh, ...others.filter((p) => !fresh.includes(p))].slice(0, SHOWN).map((p) => p.id));
+    // In the list's own order: on Free the first one is the one the button opens.
+    show(all.filter((p) => next.has(p.id)).map((p) => p.id));
+  };
+  /** Free: one tap opens the first company. The server charges one set-up once, and refuses the company that opens free today. */
+  const unlock = async () => {
+    if (busy || !ask || ask.short || !data?.unlock) return;
+    setErr(null);
+    setBusy("unlock");
+    const co = { type: "unlock", entity: "company", id: ask.p.id, field: "identity" } as const;
+    const r = await act(ask.p.can === "unlock" ? { ...co, setup: data.unlock.day } : { ...co, from: "crystal", free: true }, { quiet: true, silentError: true });
+    // Read again either way: an answer lost on the way still shows the company it opened.
+    const d = await read(true);
+    setBusy(null);
+    if (!d?.opened) setErr(r.ok ? "That didn't save. Try again." : r.message || "That didn't save. Try again.");
+    requestAnimationFrame(() => headRef.current?.focus());
   };
   /** Each company opens only where it is free (`free`: refused, never charged), then all of them go to Target in one go. */
   const addAll = async () => {
@@ -483,13 +491,30 @@ export function FirstThree({ headRef, act, onDone, onWho, notes }: { headRef: Re
     if (!r.ok) {
       setBusy(null);
       setErr(r.message || "That didn't save. Try again.");
-      return void load();
+      return void read();
     }
-    await onDone();
+    // One person who can hire there comes next. Nobody whose email is for sale: straight to Home.
+    onPaid();
+    const d = await read();
+    if (!d?.email) return onDone();
+    setBusy(null);
+    requestAnimationFrame(() => headRef.current?.focus());
+  };
+  /** One tap opens their email: the ordinary unlock, charged once a set-up. */
+  const unlockEmail = async () => {
+    const m = data?.email;
+    if (busy || !m || m.open || m.left < m.price) return;
+    setErr(null);
+    setBusy("email");
+    const r = await act({ type: "unlock", contactPrice: m.price, entity: "contact", id: m.id, field: "email", setup: "email" }, { quiet: true, silentError: true });
+    const d = await read(true);
+    setBusy(null);
+    if (!d?.email?.open) setErr(r.ok || !r.message ? "That didn't save. Try again." : r.message);
+    requestAnimationFrame(() => headRef.current?.focus());
   };
 
-  const who = (
-    <button type="button" className="s3-q" onClick={onWho} disabled={!!busy}>
+  const who = (main: boolean) => (
+    <button type="button" className={main ? "m-btn m-btn-primary" : "s3-q"} onClick={onWho} disabled={!!busy}>
       Change who you sell to
     </button>
   );
@@ -498,11 +523,111 @@ export function FirstThree({ headRef, act, onDone, onWho, notes }: { headRef: Re
       Go to Home
     </button>
   );
+  const said = (
+    <>
+      {notes.map((n) => (
+        <p key={n} className="s3-line">
+          {n}
+        </p>
+      ))}
+      {err ? (
+        <p className="as-warn" role="alert">
+          {err}
+        </p>
+      ) : null}
+    </>
+  );
+  const m = data?.email;
+  if (m) {
+    const low = !m.open && m.left < m.price;
+    return (
+      <main className="s3 s3-three" data-s3="three" data-email={m.open ? "open" : "ask"}>
+        <Bars n={3} />
+        <h1 tabIndex={-1} ref={headRef} aria-live="polite">
+          {m.open ? `You have ${m.name}'s email.` : `${m.name} can hire at ${m.co.name}.`}
+        </h1>
+        <section className="s3-pn s3-open">
+          <div className="s3-open-co">
+            <CoTile id={m.co.id} name={m.co.name} s={56} />
+            <span className="s3-row-t">
+              <b>{m.name}</b>
+              <small>{m.title ?? m.co.name}</small>
+            </span>
+          </div>
+          {m.open ? (
+            <dl>
+              <div>
+                <dt>Email</dt>
+                <dd>{m.open}</dd>
+              </div>
+            </dl>
+          ) : null}
+        </section>
+        {m.open && m.price ? <Used spent={m.price} left={m.left} /> : null}
+        {low ? <p className="s3-line">{shortWords("email", m.price, m.left)}</p> : null}
+        {said}
+        <div className="s3-acts">
+          {m.open || low ? (
+            home(true)
+          ) : (
+            <button type="button" className="m-btn m-btn-primary s3-unlock" onClick={() => void unlockEmail()} disabled={!!busy} aria-busy={busy === "email"} data-s3-email={m.price}>
+              <Ic n="lock" />
+              {busy === "email" ? "Unlocking" : "Unlock email"}
+              <small>{creditsSay(m.price)}</small>
+            </button>
+          )}
+          {err && !m.open && !low ? home(false) : null}
+        </div>
+      </main>
+    );
+  }
+  const o = data?.opened;
+  if (o)
+    return (
+      <main className="s3 s3-three" data-s3="three" data-opened={o.spent}>
+        <Bars n={3} />
+        <h1 tabIndex={-1} ref={headRef} aria-live="polite">
+          You opened {o.name}.
+        </h1>
+        <section className="s3-pn s3-open">
+          <div className="s3-open-co">
+            <CoTile id={o.id} name={o.name} s={56} />
+            <span className="s3-row-t">
+              <b>{o.head}</b>
+              <small>{o.sub}</small>
+            </span>
+          </div>
+          <dl>
+            {o.decides ? (
+              <div>
+                <dt>Who decides</dt>
+                <dd>{[o.decides.name, o.decides.title].filter(Boolean).join(", ")}</dd>
+              </div>
+            ) : null}
+            {o.way ? (
+              <div>
+                <dt>Your way in</dt>
+                <dd>{o.way}</dd>
+              </div>
+            ) : null}
+            {o.added ? (
+              <div>
+                <dt>Your pipeline</dt>
+                <dd>Added to Target</dd>
+              </div>
+            ) : null}
+          </dl>
+        </section>
+        {o.spent ? <Used spent={o.spent} left={o.left} /> : null}
+        {said}
+        <div className="s3-acts">{home(true)}</div>
+      </main>
+    );
   return (
     <main className="s3 s3-three" data-s3="three" data-n={data ? rows.length : undefined}>
       <Bars n={3} />
       <h1 tabIndex={-1} ref={headRef} aria-live="polite">
-        {failed ? "Your companies didn't load." : !data ? "Finding your companies." : !rows.length && all.length ? "No more companies today." : firstHead(rows.length)}
+        {failed ? "Your companies didn't load." : !data ? "Finding your companies." : firstHead(rows.length)}
       </h1>
       {data && rows.length ? (
         <ul className="s3-pn s3-rows">
@@ -519,62 +644,47 @@ export function FirstThree({ headRef, act, onDone, onWho, notes }: { headRef: Re
                 <b>{p.head}</b>
                 <small>{p.sub}</small>
               </span>
-              <button type="button" className="s3-q" onClick={() => void notNow(p)} disabled={!!busy} aria-label={`Not now: ${p.head}`}>
-                Not now
-              </button>
             </li>
           ))}
         </ul>
       ) : null}
       {data && !rows.length ? <p className="s3-line">New ones show on Home.</p> : null}
-      {undo ? (
-        <p className="s3-line" role="status">
-          {undo.p.name ?? "That company"} is off for a week.{" "}
-          <button type="button" className="s3-q" onClick={() => void putBack()} disabled={!!busy}>
-            Undo
-          </button>
-        </p>
-      ) : null}
       {left ? <p className="s3-line">{left}</p> : null}
-      {notes.map((n) => (
-        <p key={n} className="s3-line">
-          {n}
-        </p>
-      ))}
-      {err ? (
-        <p className="as-warn" role="alert">
-          {err}
-        </p>
-      ) : null}
+      {ask?.short ? <p className="s3-line">{shortWords("company", ask.price, data!.unlock!.credits)}</p> : null}
+      {said}
       {failed ? (
         <div className="s3-acts">
-          <button type="button" className="m-btn m-btn-primary" onClick={() => void load()}>
+          <button type="button" className="m-btn m-btn-primary" onClick={() => void read()}>
             Try again
           </button>
           {home(false)}
         </div>
       ) : data ? (
         <div className="s3-acts">
-          {add.length ? (
+          {!rows.length ? (
+            who(true)
+          ) : ask && !ask.short ? (
+            <button type="button" className="m-btn m-btn-primary s3-unlock" onClick={() => void unlock()} disabled={!!busy} aria-busy={busy === "unlock"} data-s3-unlock={ask.price}>
+              <Ic n="lock" />
+              {busy === "unlock" ? "Unlocking" : "Unlock company"}
+              <small>{ask.price ? creditsSay(ask.price) : "Free today"}</small>
+            </button>
+          ) : add.length && !ask ? (
             <button type="button" className="m-btn m-btn-primary" onClick={() => void addAll()} disabled={!!busy} aria-busy={busy === "add"} data-s3-add={add.length}>
               {busy === "add" ? "Adding" : addWords(add.length, rows.length)}
             </button>
-          ) : rows.length ? (
-            home(true)
           ) : (
-            <button type="button" className="m-btn m-btn-primary" onClick={onWho} disabled={!!busy}>
-              Change who you sell to
-            </button>
+            home(true)
           )}
           {others.length ? (
             <button type="button" className="s3-q" onClick={more} disabled={!!busy}>
               Show me others
             </button>
           ) : rows.length ? (
-            who
-          ) : (
-            home(false)
-          )}
+            who(false)
+          ) : null}
+          {/* A way on where nothing else is left: no company, or a tap that was refused. */}
+          {!rows.length || (err && ((ask && !ask.short) || (add.length && !ask))) ? home(false) : null}
         </div>
       ) : (
         <ul className="s3-pn s3-rows s3-wait" aria-hidden>

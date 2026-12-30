@@ -52,9 +52,18 @@ button.s3-c { cursor: pointer; }
 .s3-rows { padding: 6px 18px; }
 .s3-rows li { display: flex; align-items: center; gap: 14px; padding: 16px 0; border-top: 1px solid #e8eeeb; }
 .s3-rows li:first-child { border-top: 0; }
-.s3-rows .s3-q { flex: none; }
 .s3-lock { display: grid; flex: none; place-items: center; width: 48px; height: 48px; border-radius: 12px; background: #e4ece8; color: #10201b; }
 .s3-lock svg { width: 20px; height: 20px; }
+.s3-unlock small { padding: 3px 8px; border-radius: 999px; background: #10201b; color: #fff; font: 600 12px/1.2 var(--m-f-text); }
+.s3-open-co { display: flex; align-items: center; gap: 16px; }
+.s3-open dl { margin: 16px 0 0; }
+.s3-open dl > div { display: flex; gap: 14px; padding: 12px 0; border-top: 1px solid #e8eeeb; }
+.s3-open dl > div:last-child { padding-bottom: 0; }
+.s3-open dt { flex: none; width: 110px; color: #45544e; }
+.s3-open dd { margin: 0; min-width: 0; font-weight: 600; }
+.s3-paid { margin-top: 16px; }
+.s3-paid h2 { margin: 12px 0 0 !important; }
+.s3-paid .s3-line { margin-top: 4px; }
 .s3-line { margin: 14px 0 0; color: #45544e; }
 .s3-wait .s3-row-t i { display: block; width: 70%; height: 12px; margin: 6px 0; border-radius: 6px; background: #e4ece8; }
 .s3-wait .s3-row-t i + i { width: 40%; }
@@ -64,9 +73,6 @@ button.s3-c { cursor: pointer; }
   .s3-on .as-two { grid-template-columns: minmax(0, 1fr); }
   .s3-chips { gap: 6px; }
   .s3-c { gap: 2px; padding: 8px 12px; font-size: 14px; }
-  .s3-rows li { flex-wrap: wrap; }
-  .s3-rows .s3-row-t { flex: 1 1 calc(100% - 70px); }
-  .s3-rows .s3-q { margin: -8px 0 0 62px; }
   .s3-acts .m-btn { flex: 1 1 auto; }
 }
 @media (min-width: 760px) {

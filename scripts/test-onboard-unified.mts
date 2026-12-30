@@ -143,7 +143,7 @@ check("one lime Connect Slack that starts Slack's own OAuth from set-up", /expor
 check("the real Slack logo", /<BrandLogo brand="slack"/.test(slack));
 check("the line is what Merlin does on every plan, with no number and no promise of a day", /SLACK_LINE = "Merlin posts it in your Slack\."/.test(slack) && !/every morning|daily picks/i.test(slack));
 check("Not on Slack? Get alerts by email, which counts as done", /Not on Slack\? Get alerts by email/.test(slack) && /journeyMark", what: "slackEmail"/.test(slack));
-check("no Not now on the Slack step", /phase === "slack" \? null : \(\s*<button[^>]*as-later/.test(auto));
+check("no Not now on the Slack step", /const leave = phase !== "slack" && /.test(auto) && /!leave \? null : \(\s*<button[^>]*as-later/.test(auto));
 const start = src("app/api/integrations/slack/start/route.ts");
 const cb = src("app/api/integrations/slack/callback/route.ts");
 check("Start remembers set-up in a cookie, and the callback comes back to set-up's step 4", /from[^\n]*setup/.test(start) && /FROM_COOKIE/.test(start) && /setupSlack=\$\{/.test(cb) && /FROM_COOKIE/.test(cb));

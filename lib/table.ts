@@ -287,7 +287,7 @@ import { rnLinkOn } from "./rnlink/client";
 import { homeNo } from "./gdrive/types";
 import { driveFor } from "./gdrive/who";
 import { asksOf, awayOf, isOffer } from "./visitors/asks";
-import { setup3Env, setup3Of, setup3On } from "./setup3";
+import { SETUP_AGAIN, setup3Env, setup3Of, setup3On, setupEmailed, setupOpened } from "./setup3";
 import { home3Env, home3On } from "./home3";
 import { doneLead } from "./visitors/lead";
 import { LOOK_LATER_DAYS, lookHomeOn, look2On, lookingOpen, visitorsOn, visitorsSeen } from "./visitors/env";
@@ -12403,7 +12403,8 @@ export async function perform(
   const crystalMod = (a?.type === "unlock" || a?.type === "unlockMany") && a.from === "crystal" ? await import("./radar") : null;
   // Free: the one company that opens free from Crystal Ball is Today's first move. Today's moves are worked out (and today's
   // pinned, lib/movesView.ts) before the change, so the check inside it reads the same first move Home shows.
-  if (crystalMod && a?.type === "unlock") {
+  // The shorter set-up's "Unlock company" is refused at today's free move, so it is read against the same one.
+  if (a?.type === "unlock" && (crystalMod || a.setup !== undefined)) {
     const [seed0, s0] = await Promise.all([loadSeed(), loadState()]);
     const m0 = memberByToken(seed0, token, s0);
     if (m0 && crystalOf(s0, m0.id, Date.now()) === "one") await (await import("./movesView")).movesFor(token).catch(() => null);
@@ -12432,11 +12433,11 @@ export async function perform(
   // The member was told today's price of an email or phone a moment ago, on a page that still shows the old one: read once, before the change.
   const teller = opts.shownContact !== undefined ? (await memberForToken(token))?.id ?? null : null;
   const toldPrice = !!teller && wasToldContactPrice(teller);
-  // Your first reply: whose email its plan offers this member free now (lib/firstReplyServer.ts). Asked before the change, decided again inside it.
+  // Your first reply: whose email its plan offers this member free now (lib/firstReplyServer.ts), never the shorter set-up's (`setup`), which says its price. Asked before the change, decided again inside it.
   // A dry run (the connector's "what would this cost") asks too: it says 0 for the email that would open for 0.
   const detailIn = (it: unknown) => ((x) => x?.entity === "contact" && isContactDetail(String(x.field)))(it as { entity?: unknown; field?: unknown } | null);
   const mailIn = (it: unknown) => ((x) => x?.entity === "contact" && x.field === "email")(it as { entity?: unknown; field?: unknown } | null);
-  const planned = firstReplyOn() && ((a?.type === "unlock" && mailIn(a)) || (a?.type === "unlockMany" && Array.isArray(a.items) && a.items.some(mailIn))) ? await (await import("./firstReplyServer")).planPeople(token) : null;
+  const planned = firstReplyOn() && ((a?.type === "unlock" && a.setup === undefined && mailIn(a)) || (a?.type === "unlockMany" && Array.isArray(a.items) && a.items.some(mailIn))) ? await (await import("./firstReplyServer")).planPeople(token) : null;
   // The emails and phones in the member's own sources (lib/ownContacts.ts): one of these is never sold back to them. Read before the change, from the served state.
   const ownOne =
     ((a?.type === "unlock" && detailIn(a)) || (a?.type === "unlockMany" && Array.isArray(a.items) && a.items.some(detailIn)))
@@ -13169,6 +13170,22 @@ export async function perform(
         case "unlock":
         case "unlockMany": {
           // Only plain objects: a list with null, a number or a string in it (a broken or hostile client) is read without them, never a server error.
+          if (a.type === "unlock" && a.setup !== undefined) {
+            // The shorter set-up's "Unlock company" and "Unlock email": the ordinary unlock below, once a set-up, and never for what is free.
+            const since = s.profiles[me.id]?.setup3;
+            if (a.from || !since || !setup3For(seed, s, me)) throw new ActionError(SETUP_AGAIN);
+            const mode = crystalOf(s, me.id, nowMs);
+            if (a.entity === "contact" && a.field === "email") {
+              if (setupEmailed(peek(s.ledger), me.id, since)) return { message: "This email is open." };
+              const at = companyOf("contact", nodeOf("contact", a.id).id);
+              if (mode !== "all" || !(s.pipeline?.[me.id]?.entries ?? []).some((e) => e.createdAt >= since && (e.companyId === at || e.companyId === pubId(at)))) throw new ActionError(SETUP_AGAIN);
+            } else {
+              if (a.entity !== "company" || a.field !== "identity") throw new ActionError(SETUP_AGAIN);
+              const co = nodeOf("company", a.id);
+              if (setupOpened(peek(s.ledger), me.id, since) || !lockedFor(co.id)) return { message: "This company is open." };
+              if (mode === "all" || a.setup !== new Date(nowMs).toISOString().slice(0, 10) || (mode === "one" && freeMoveOf(s, me.id, nowMs) === pubId(co.id))) throw new ActionError(SETUP_AGAIN);
+            }
+          }
           const items = a.type === "unlock" ? [a] : (Array.isArray(a.items) ? a.items : []).filter((it) => !!it && typeof it === "object" && !Array.isArray(it)).slice(0, 60);
           /**
            * Free's free move: Today's first move (MoveLog.free), once a UTC day, opened in full: the company, and every fact on
@@ -14201,7 +14218,7 @@ export async function perform(
             delete p.setupLater;
             delete p.draft;
             if (s.setupDrafts) delete s.setupDrafts[me.id];
-            if (a.setup3 === true && setup3For(seed, s, me)) p.setup3 = now;
+            if (a.setup3 === true && setup3For(seed, s, me)) p.setup3 ??= now;
           }
           s.profiles[me.id] = p;
           // The reverse trial starts when onboarding is done (lib/billing), once.
