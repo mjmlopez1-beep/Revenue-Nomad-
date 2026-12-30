@@ -231,6 +231,11 @@ Not called: no AI model provider (except Anthropic's API for Merlin drafting or 
 - What is told back to the app: what it sent, what is still missing, what could not be read, and the name of a client it sent that is on the member's list already with the same pay. Nothing else from Money. The list of what Claude or ChatGPT did (`State.connector.log[memberId]`) has how many clients were drafted, with no name and no price.
 - Who sees it: only the member. No other member, admin, email, server log or admin export has it. Closing an account deletes it with the rest of Money.
 
+### A member's public pages (`RN_CASE_PAGES`, `RN_PROOF_DOMAINS`, `RN_PROOF_TRACK`, `RN_PROOF_LEADS`, `RN_SITE_CONNECT`, all off by default)
+
+- The words are in Privacy 1.14 and on `/data` before any of it is on, each part with when it starts (`lib/policy/uses.ts` `PAGES_114`: the owner's sentences). The code has to keep to them.
+- Who gets what because of them is `PAGES_GET`: Resend and Slack a new lead, Cloudflare a web address of the member's own and the requests to it, their website builder the link and Merlin's visitor code.
+
 ### What a member let Merlin send to Anthropic, and taking it back (`lib/policy/yeses.ts`)
 
 - Six yeses, one for each use, each kept as a time by the part that asks: proposals and changes to them (`State.aiDrafts`), workflows (`State.workflowAi`), replies in Messages (`State.messageAi`), case studies (`State.evidenceAi`), the resume at set-up (`State.auditAi`), SOWs (`State.money[memberId].agreedAt`). Settings, Privacy lists the ones given, to that member alone (`Me.yeses`), each with Take it back (settings `yesBack`). The part asks again before its next request. What it wrote stays the member's.

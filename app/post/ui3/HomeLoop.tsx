@@ -14,7 +14,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import onDemand from "../onDemand";
 import { FOLLOW_SHOWN, JOINS_SHOWN, LOGOS_SHOWN, NOTHING_TODAY, NO_WARM, PHONE_FOLLOW, PHONE_LOGOS, PHONE_SHOWN, TARGETS_SHOWN, awayWords, dayHead, emptyDay, emptyWords, firstTarget, morePicks, nextWords, openPicks, followHead, hasPipeline, joinsHead, landsNext, landsWords, networkHead, pipelineHead, podTitle, signalsButton, stageMoney, targetMoves, targetsHead, unvalued, unvaluedLine, wonWords, type DayCo, type DayFollow, type DayNetwork, type DayPick, type DayTarget, type DayWay, type HomeDay } from "@/lib/dayTypes";
-import { underPlan, type ReplyPlan } from "@/lib/firstReply";
+import { underPlan, withoutLead, type ReplyPlan } from "@/lib/firstReply";
 import { STAGE_WORDS, type PipelineView } from "@/lib/pipeline";
 import { MORE_MOVES_LINE } from "@/lib/moves";
 import { picTitle } from "@/lib/paths/ties";
@@ -58,10 +58,11 @@ const FollowUpSheet = onDemand((loading) => dynamic(() => import("../FollowUpShe
 export const DAY_FAILED = "Your day didn't load.";
 
 /** The home page's title, from the day itself (its document title and h1). */
-export function HomeLoop({ since = null, look = null }: { /** The member's last visit before this one. */ since?: string | null; /** Who's looking (look2/HomeCard.tsx), between Today and Your targets. Never on the first target's own page. */ look?: ReactNode }) {
+export function HomeLoop({ since = null, look = null, lead = null }: { /** The deal of the lead whose card is over the day: it is said there alone. */ lead?: string | null; /** The member's last visit before this one. */ since?: string | null; /** Who's looking (look2/HomeCard.tsx), between Today and Your targets. Never on the first target's own page. */ look?: ReactNode }) {
   const c = useApp();
   const pipe = usePipeline(true).view;
-  const { day, failed } = useDay(true, since);
+  const { day: whole, failed } = useDay(true, since);
+  const day = useMemo(() => whole && withoutLead(whole, lead), [whole, lead]);
   const held = useHeldPlan();
 
   // A deal changed anywhere (a note marked sent in its sheet, a move on Pipeline): the day follows. A target whose note

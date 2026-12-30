@@ -17,26 +17,33 @@
  * said before Drive is on for anyone (RN_GDRIVE). It starts for members who joined before it by the policy's own rule: a new version is
  * posted with the day it starts before it takes effect (startOf). What 1.12 starts on January 1, 2027 stays on that day.
  *
+ * Version 1.14 (owner, Dec 29, 2026) says what a member's public pages do, the same way, before any of it is on (lib/policy/uses.ts): the
+ * case studies they publish (RN_CASE_PAGES) and an address of their own for them (RN_PROOF_DOMAINS), who reads them (RN_PROOF_TRACK with
+ * RN_LOOK_HOME), who writes from them (RN_PROOF_LEADS), and the website they connect or the builder they name (RN_SITE_CONNECT). It
+ * starts for members who joined before it 3 days after the day it goes live, whichever that is.
+ *
  * There was a version 1.8, with names in pods and in a member's own emails and without the steps part. It was never released, so nobody
  * agreed to it, and no page names it. In the code "1.8" marks what those words allow: a yes to 1.9 is a yes to that.
  */
-const RELEASED = "2026-12-29";
+/** The day 1.14 goes live. Members who joined before it start NOTICE_DAYS later. */
+const RELEASED = "2026-12-30";
+/** The days between a version's release and its start for members who joined before it. */
+const NOTICE_DAYS = 3;
 /**
- * The day a version starts for members who joined before it: the day after its release, so it is always posted before it takes
- * effect, and never before 1.12 does.
+ * The day a version starts for members who joined before it: NOTICE_DAYS after its release, as 1.12 did, so it is always posted
+ * before it takes effect.
  */
-export const startOf = (released: string): string => {
-  const next = new Date(Date.parse(`${released}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
-  return next > POLICY_112.starts ? next : POLICY_112.starts;
-};
+export const startOf = (released: string): string => new Date(Date.parse(`${released}T00:00:00Z`) + NOTICE_DAYS * 86_400_000).toISOString().slice(0, 10);
 /** Version 1.12 and its two days: the day people who joined agreed to it from, and the day it starts for everyone before them. /privacy?v=1.12. */
 export const POLICY_112 = { version: "1.12", released: "2026-12-29", starts: "2027-01-01" } as const;
+/** Version 1.13 and its two days, the same way: /privacy?v=1.13. */
+export const POLICY_113 = { version: "1.13", released: "2026-12-29", starts: "2027-01-01" } as const;
 export const POLICY = {
-  version: "1.13" as string,
+  version: "1.14" as string,
   /** The day this version was released, and the day people who join agree to it from. The one date to set, in the commit that ships it. Never a day still to come, but for tomorrow while `live` is false: a release can pass midnight UTC (scripts/test-legal.mts). */
   released: RELEASED,
   /** False until the release is live. While it is, scripts/test-legal.mts fails once `released` is more than a day old. True in the next commit after. */
-  live: true as boolean,
+  live: false as boolean,
   /** The day it starts for members who joined before, counted from the release. */
   starts: startOf(RELEASED),
   before: { version: "1.7", effective: "2026-12-15" },
@@ -52,7 +59,7 @@ export const POLICY_110 = { version: "1.10", starts: "2026-12-28" } as const;
 /** Version 1.11 and its day, the same way: /privacy?v=1.11 (lib/policy/uses111.ts has the words 1.12 changed). */
 export const POLICY_111 = { version: "1.11", starts: "2026-12-29" } as const;
 /** A version people joined with before the one of today, and can still read. */
-export const JOINED_WITH: readonly string[] = [POLICY_19.version, POLICY_110.version, POLICY_111.version, POLICY_112.version];
+export const JOINED_WITH: readonly string[] = [POLICY_19.version, POLICY_110.version, POLICY_111.version, POLICY_112.version, POLICY_113.version];
 
 /**
  * How long until something deleted is gone from every backup too, as the policy says it. True of the daily and weekly copies

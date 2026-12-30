@@ -9,7 +9,10 @@
  * nothing else on the page.
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import type { ConversationRec } from "@/lib/tableTypes";
+import { atWords } from "@/lib/talk2";
 import { draftWords } from "@/lib/messagesDraft";
+import { Face } from "./m2/parts2";
 import { Ic } from "../ui3/icons";
 import { useApp } from "../shell/pages";
 import { aiPost, type AiView } from "./ai";
@@ -19,6 +22,13 @@ import { ASKED } from "@/lib/policy/yeses";
 export const MAX = 2000;
 const TALL = 212;
 const KEEP_MS = 300;
+
+export type NamedFace = NonNullable<NonNullable<ConversationRec["pod"]>["people"]>[number];
+/** Who "@re" can mean: a name, or a part of one, that starts so. */
+const namesFor = (all: readonly NamedFace[], q: string): NamedFace[] => {
+  const low = q.toLowerCase();
+  return all.filter((p) => ` ${p.name}`.toLowerCase().includes(` ${low}`));
+};
 
 /** A finger and an on-screen keyboard: its return key makes a new line. */
 function useTouch(): boolean {
@@ -34,7 +44,7 @@ function useTouch(): boolean {
 }
 
 export function Composer({
-  k, label, to, canSend, ai, setAi, conversationId, template, onSend, sendText, instant, focus, share,
+  k, label, to, canSend, ai, setAi, conversationId, template, onSend, sendText, instant, focus, share, hint, names,
 }: {
   /** The draft's key: a conversation id, or "new". */
   k: string;
@@ -54,6 +64,10 @@ export function Composer({
   instant?: boolean;
   /** The new Messages: the words over a row with Share a company, Draft it and Send, and no hint under it. "none": the first message to someone, which has nothing to share in yet. */
   share?: { open: boolean; toggle: () => void } | "none";
+  /** The new Messages: the words in the empty box, for a reply ("Reply to Renee"). It has no Draft it. */
+  hint?: string;
+  /** The new Messages: who can be named here with @, the others in the pod. */
+  names?: readonly NamedFace[];
   /** Start in the box (a computer, a conversation just opened). */
   focus?: boolean;
 }) {
@@ -170,6 +184,52 @@ export function Composer({
     else if (r) setErr(r);
   };
   const drafting = busy === "ai";
+  /* ----- @ names someone in the pod (lib/talk2.ts) ----- */
+  const [naming, setNaming] = useState<{ from: number; q: string; at: number } | null>(null);
+  const found = naming ? namesFor(names ?? [], naming.q) : [];
+  const nameAt = Math.min(naming?.at ?? 0, Math.max(0, found.length - 1));
+  /** Escape put the names away for this @. */
+  const putAway = useRef<number | null>(null);
+  /** What is being typed at the caret names someone, or no longer does. */
+  const lookAt = (el: HTMLTextAreaElement) => {
+    if (!names?.length) return;
+    const typedNow = /(?:^|[\s(])@([^\s@]*(?: [^\s@]+)?)$/u.exec(el.selectionStart === el.selectionEnd ? el.value.slice(0, el.selectionStart) : "");
+    const q = typedNow?.[1] ?? null;
+    if (q === null) putAway.current = null;
+    setNaming((n) => (q === null || putAway.current === el.selectionStart - q.length - 1 || !namesFor(names, q).length ? null : { from: el.selectionStart - q.length - 1, q, at: n?.q === q ? n.at : 0 }));
+  };
+  const caret = useRef<number | null>(null);
+  const put2 = (from: number, to: number, words: string) => {
+    const el = area.current!;
+    const next = text.slice(0, from) + words + text.slice(to);
+    if ([...next].length > MAX) return false;
+    typed(next);
+    el.focus({ preventScroll: true });
+    caret.current = from + words.length;
+    return true;
+  };
+  // The caret goes after the new words as they land in the box, before the next key can: never a frame later.
+  useLayoutEffect(() => {
+    const at = caret.current;
+    if (at === null) return;
+    caret.current = null;
+    area.current?.setSelectionRange(at, at);
+  });
+  const nameThem = (p: NamedFace) => {
+    if (!naming) return;
+    const end = naming.from + 1 + naming.q.length;
+    put2(naming.from, end, `${atWords(p, names!)}${text[end] === " " ? "" : " "}`);
+    setNaming(null);
+  };
+  const askName = () => {
+    if (naming) return setNaming(null);
+    putAway.current = null;
+    const el = area.current!;
+    const at = document.activeElement === el ? el.selectionStart : text.length;
+    const gap = at > 0 && !/[\s(]/.test(text[at - 1]!) ? " " : "";
+    // Open with the tap itself, so an Escape right behind it closes the names.
+    if (put2(at, at, `${gap}@`)) setNaming({ from: at + gap.length, q: "", at: 0 });
+  };
   const count = left < 200 ? `${left} characters left` : "";
   return (
     <form
@@ -219,6 +279,19 @@ export function Composer({
           {err}
         </p>
       )}
+      {naming && found.length > 0 && (
+        <ul className="m2-pop m2-names" role="listbox" id={`${id}-w`} aria-label="People in the pod" onMouseDown={(e) => e.preventDefault()}>
+          {found.map((p, i) => (
+            <li key={p.id} role="option" id={`${id}-w${i}`} aria-selected={i === nameAt} onPointerMove={() => i !== nameAt && setNaming({ ...naming, at: i })} onClick={() => nameThem(p)}>
+              <Face p={p} s={32} />
+              <span>
+                <b>{p.name}</b>
+                {(p.fn || p.title) && <small>{p.fn || p.title}</small>}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
       {/* A tap on a button never takes the focus from the box first: on a phone the keyboard would close, the page jump, and the tap miss. */}
       <div className={share ? "m2-bx" : "ms2-cx"} onMouseDown={(e) => (e.target as HTMLElement).closest("button") && document.activeElement === area.current && e.preventDefault()}>
         <textarea
@@ -230,11 +303,29 @@ export function Composer({
           readOnly={busy === "send"}
           enterKeyHint={touch ? "enter" : "send"}
           aria-label={label}
-          placeholder={to ? `Write to ${to === "Your pod" ? "your pod" : to}` : "Write your message"}
+          placeholder={hint ?? (to ? `Write to ${to === "Your pod" ? "your pod" : to}` : "Write your message")}
           maxLength={MAX}
-          onChange={(e) => typed(e.target.value)}
-          onBlur={() => keep.current()}
+          onChange={(e) => (typed(e.target.value), names && lookAt(e.target))}
+          onBlur={() => (keep.current(), setNaming(null))}
+          onSelect={(e) => names && lookAt(e.currentTarget)}
+          {...(names ? { "aria-autocomplete": "list" as const, "aria-controls": naming ? `${id}-w` : undefined, "aria-activedescendant": naming && found.length ? `${id}-w${nameAt}` : undefined, "data-own-escape": naming ? "" : undefined } : {})}
           onKeyDown={(e) => {
+            if (naming && found.length && !e.nativeEvent.isComposing) {
+              if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                e.preventDefault();
+                return setNaming({ ...naming, at: (nameAt + (e.key === "ArrowDown" ? 1 : found.length - 1)) % found.length });
+              }
+              if (e.key === "Enter" || e.key === "Tab") {
+                e.preventDefault();
+                return nameThem(found[nameAt]!);
+              }
+              if (e.key === "Escape") {
+                e.preventDefault();
+                e.stopPropagation();
+                putAway.current = naming.from;
+                return setNaming(null);
+              }
+            }
             // Enter that picks a word from an input method is not a send.
             if (e.key !== "Enter" || e.shiftKey || e.altKey || e.nativeEvent.isComposing || e.keyCode === 229) return;
             if (touch && !e.metaKey && !e.ctrlKey) return;
@@ -248,12 +339,17 @@ export function Composer({
         />
         {share ? (
           <div className="m2-bx-r">
+            {!!names?.length && (
+              <button type="button" className="m2-t" aria-label="Name someone" title="Name someone" aria-expanded={!!naming} aria-haspopup="listbox" onClick={askName}>
+                <Ic n="at" size={18} />
+              </button>
+            )}
             {share !== "none" && <button type="button" className="m2-t" data-share-co aria-expanded={share.open} aria-haspopup="dialog" aria-label="Share a company" title="Share a company" onClick={share.toggle}>
               <Ic n="building" size={18} />
               <span>Share a company</span>
             </button>}
             <i id={`${id}-n`}>{count}</i>
-            {!(touch && !sendText) && (
+            {!hint && !(touch && !sendText) && (
               <button type="button" className="m2-t" disabled={!!busy} aria-busy={drafting} onClick={() => draft(false)}>
                 {drafting ? "Drafting" : "Draft it"}
               </button>

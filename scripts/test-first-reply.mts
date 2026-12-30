@@ -833,6 +833,17 @@ async function server() {
   check("one state each, and none for Free or with nothing real to say", all.every((k) => is(days[k]) === WANT[k]), all.map((k) => [k, is(days[k])]));
   for (const k of all) say(days[k].reply as any);
   check("the day is whole for the emails, and the page leaves out what the plan says", days.NEW.picks.length === 3 && F.underPlan(days.NEW).picks.length === 0 && days.AWAY.follow.length > 0 && F.underPlan(days.AWAY).follow.length === 0);
+  {
+    // A new lead shows once on Home, on its card (withoutLead).
+    const row = (entry: string, kind = "replied") => ({ entry, kind });
+    const one = (reply?: object) => F.withoutLead({ follow: [row("a"), row("a", "sign"), row("b"), row(null as any, "case")], ...(reply ? { reply } : {}) } as any, "a") as any;
+    const p = { state: "waiting", sent: [], talks: [], ask: null, won: null, also: null, win: null };
+    const kinds = (d: any) => d.follow.map((f: any) => `${f.entry}:${f.kind}`).join();
+    check("a new lead: its own replied row leaves Follow up, and nothing else does", kinds(one()) === "a:sign,b:replied,null:case" && one().lead === true);
+    check("  with no card the day is untouched", ((d) => F.withoutLead(d as any, null) === d)({ follow: [row("a")] }));
+    check("  a plan about that lead alone steps back", [{ state: "ask", ask: row("a") }, { state: "won", won: row("a") }, { sent: [row("a")] }, { state: "ending", talks: [row("a")] }].every((x) => !one({ ...p, ...x }).reply));
+    check("  a plan with others in it stays, without the lead", ((x) => x.sent.length === 1 && x.sent[0].entry === "b" && x.also === null)(one({ ...p, sent: [row("a"), row("b")], also: row("a") }).reply) && one({ ...p, state: "ending", talks: [row("a")], win: {} }).reply.talks.length === 0 && one({ ...p, state: "start" }).reply.state === "start");
+  }
   const left = all.flatMap((k) => (days[k].reply ? F.underPlan(days[k]).follow.filter((f) => f.entry && has(days[k].reply as any, f.entry)).map((f) => [k, f.key]) : []));
   fault(6, "nobody on the card is said again under it, a reply asked about included, and the emails still have them", !left.length && days.TALK.follow.some((f) => f.entry === days.TALK.reply!.ask!.entry), left);
   fault(6, "the row after an introduction is who decides there, by name", rowSays(days.MADE.reply as any)[0] === "Ana Reyesmade / Halcyon Freight · introduced today / write / They replied" && days.MADE.reply!.sent[0].by === "Dana", rowSays(days.MADE.reply as any));

@@ -24,6 +24,8 @@
 import { formerLine } from "../formerName";
 import { goingNow } from "../seatNow";
 import { createHash, randomBytes } from "crypto";
+import { MENTION, pushInbox } from "../inbox";
+import { moreFor, namedIn, repliesIn, rootOf } from "../talk2";
 import { ActionError, loadSeed, loadState, memberByToken, msg2For, stateVersion, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { giveWay } from "../stateCopy";
 import { comm3On } from "../ui3";
@@ -136,6 +138,29 @@ function memberShows(s: State, idx: ReturnType<typeof T.memberIndex>, id: string
 
 /** A member someone blocked (in Messages) can't invite them to a pod, and what they write in Talk doesn't show to that someone. */
 const blockedBy = (s: State, owner: string, other: string): boolean => (s.blocks?.[owner] ?? []).includes(other);
+/** What was said in the member's pods, newest first, each with the words this reader sees: the new Messages' Find (RN_MSG2). A pitch notice is Merlin's own line, so it is left out. */
+export function* podSaid(seed: Seed, s: State, me: Member): Generator<{ m: PodTalkMessage; text: string; pod: string; name: string }> {
+  const say = new Map<string, string>();
+  const words = (co: string) => (say.has(co) ? say : say.set(co, sharedSay(sharedCo(seed, s, me, co)))).get(co)!;
+  for (const p of podsOf(s.pods, me.id)) {
+    const all = talkFor(s, p, me.id);
+    const name = nameOf({ seed, s, me }, p);
+    for (let i = all.length - 1; i >= 0; i--) {
+      const m = all[i]!;
+      if (!m.pitch && !/^I started a pod proposal for /.test(m.text)) yield { m, text: m.co ? words(m.co) : m.text, pod: p.id, name };
+    }
+  }
+}
+/** Its name as they read it, and when they last read it. */
+export const podNamed = (seed: Seed, s: State, me: Member, id: string): { name: string; readAt?: string } | null => {
+  const p = podsOf(s.pods, me.id).find((x) => x.id === id);
+  return p ? { name: nameOf({ seed, s, me }, p), readAt: p.talk.readAt[me.id] } : null;
+};
+/** A pod of the member's and what is said in it, as they read it. */
+export const podTalkOf = (s: State, me: string, id: string): PodTalkMessage[] | null => {
+  const p = podsOf(s.pods, me).find((x) => x.id === id);
+  return p ? talkFor(s, p, me) : null;
+};
 /** A pod's Talk as `viewer` reads it. A pitch notice stays: Merlin words it, and it carries the viewer's own part in the pitch. */
 function talkFor(s: State, p: StoredPod, viewer: string): PodTalkMessage[] {
   if (!s.blocks?.[viewer]?.length) return p.talk.messages;
@@ -1253,7 +1278,7 @@ export type PodOp =
   | { op: "pitch"; pod: unknown; company: unknown; team: unknown }
   | { op: "rate"; pod: unknown; pitch: unknown; amount: unknown; unit?: unknown }
   | { op: "shareDeal"; pod: unknown; company: unknown }
-  | { op: "talk"; pod: unknown; text: unknown; cid?: unknown; share?: unknown }
+  | { op: "talk"; pod: unknown; text: unknown; cid?: unknown; share?: unknown; re?: unknown }
   | { op: "unsend"; pod: unknown; id: unknown }
   | { op: "read"; pod: unknown }
   | { op: "newLink"; pod: unknown }
@@ -1729,6 +1754,9 @@ export async function podAct(token: string | null, a: PodOp): Promise<PodActResu
         // A note with its own id (Messages) is told apart by that id instead, whenever it comes again.
         const cid = typeof a.cid === "string" ? a.cid : undefined;
         const twin = p.talk.messages.find((m) => m.by === me.id && !m.pitch && (cid ? m.cid === cid : m.text === text && m.co === share && nowMs - Date.parse(m.at) < 10_000));
+        // An answer goes under the first message, whichever one of them was answered (RN_MSG2).
+        const root = a.re && msg2For(me) ? rootOf(talkFor(s, p, me.id), a.re) : undefined;
+        if (a.re && msg2For(me) && !twin && (!root || root.pitch)) throw new ActionError("That message isn't there anymore.");
         if (twin) {
           p.talk.readAt[me.id] = now;
           return { message: "", pod: p.id };
@@ -1736,7 +1764,17 @@ export async function podAct(token: string | null, a: PodOp): Promise<PodActResu
         // A flood stops here, whichever way it comes in: this pod's own Talk, or Messages (lib/messages.ts). A retry of one that landed is not another.
         const full = countTalk(st, me.id, now);
         if (full) throw new ActionError(full);
-        p.talk.messages.push({ id: newId("pm"), by: me.id, at: now, text, ...(cid ? { cid } : {}), ...(share ? { co: share } : {}) });
+        const id = newId("pm");
+        const men = msg2For(me) && !share ? namedIn(text, p.members.filter((m) => m.id !== me.id).map((m) => ((name) => ({ id: m.id, name, first: T.firstName(name) }))(T.memberNameById(seed, s, m.id, me.id)))) : [];
+        p.talk.messages.push({ id, by: me.id, at: now, text, ...(cid ? { cid } : {}), ...(share ? { co: share } : {}), ...(root ? { re: root.id } : {}), ...(men.length ? { men } : {}) });
+        // Whoever is named hears it in the bell, and nowhere else. Who wrote it, and in which pod, is put in as they read the bell (lib/inbox.ts).
+        for (const { id: to } of men) {
+          const them = T.memberIndex(seed, s).byId.get(to);
+          if (!them || !msg2For(them) || blockedBy(s, to, me.id)) continue;
+          // One line a pod: the newest.
+          if (s.inbox?.[to]) s.inbox[to] = s.inbox[to].filter((x) => !x.id.startsWith(`${MENTION}${p.id}:`));
+          pushInbox(s, to, [{ id: `${MENTION}${p.id}:${id}`, at: now, kind: "mention", line: "You were mentioned in a pod", href: "/?p=messages" }]);
+        }
         p.talk.messages = keepTalk(p.talk.messages);
         p.talk.readAt[me.id] = now;
         return { message: "", pod: p.id };
@@ -1787,7 +1825,7 @@ export async function podAct(token: string | null, a: PodOp): Promise<PodActResu
  * `pod` named), or the `n` before one of them; `earlier` then says how many are left out. The rest is never made, so a long
  * conversation costs a read no more than a short one.
  */
-export function podThreads(seed: Seed, s: State, me: Member, part?: { n: number; before?: string | null; pod?: string }): ConversationRec[] {
+export function podThreads(seed: Seed, s: State, me: Member, part?: { n: number; before?: string | null; pod?: string; /** Only these messages, all of them (RN_MSG2: one message, or it and its replies). */ pick?: (m: PodTalkMessage) => boolean }): ConversationRec[] {
   if (!podsOn()) return [];
   const out: ConversationRec[] = [];
   const msg2 = msg2For(me);
@@ -1804,7 +1842,9 @@ export function podThreads(seed: Seed, s: State, me: Member, part?: { n: number;
     const last = all[all.length - 1];
     const to = part?.before ? all.findIndex((m) => m.id === part.before) : all.length;
     const from = part ? Math.max(0, to - part.n) : 0;
-    const talk = to < 0 ? [] : all.slice(from, to);
+    const talk = part?.pick ? all.filter(part.pick) : to < 0 ? [] : all.slice(from, to);
+    const replies = msg2 ? repliesIn(all) : null;
+    const seen = { me: me.id, pub: T.pubId, first, hides: (id: string) => blockedBy(s, me.id, id) };
     const name = nameOf({ seed, s, me }, p);
     const keeps = talkNearFull(p.talk.messages) ? { keeps: true as const } : {};
     const people = () => mateViews(ctx(), p).map((m) => ({ id: m.id, name: m.name, first: m.first, title: m.title, fn: m.fn, pic: m.pic, ...(m.me ? { me: true as const } : {}) }));
@@ -1817,7 +1857,7 @@ export function podThreads(seed: Seed, s: State, me: Member, part?: { n: number;
       about: { companyId: "", engagementId: "", company: "", seat: null, years: null },
       messages: talk.map((m) => {
         const co = m.co && msg2 ? sharedCo(seed, s, me, m.co) : null;
-        return { id: m.id, mine: m.by === me.id, at: m.at, ...(m.cid && m.by === me.id ? { cid: m.cid } : {}), ...(co ? { co } : {}), ...(msg2 && (m.pitch || /^I started a pod proposal for /.test(m.text)) ? { sys: true as const } : {}), text: m.co || m.pitch || /^I started a pod proposal for /.test(m.text) ? talkText(ctx(), p, m) : m.text, who: m.by === me.id ? "You" : first(m.by), mate: T.pubId(m.by), pic: picFor(s.profiles[m.by]?.picture, m.by, true, T.pubId) };
+        return { id: m.id, mine: m.by === me.id, at: m.at, ...(m.cid && m.by === me.id ? { cid: m.cid } : {}), ...(co ? { co } : {}), ...(replies ? moreFor(m, replies, seen) : {}), ...(msg2 && (m.pitch || /^I started a pod proposal for /.test(m.text)) ? { sys: true as const } : {}), text: m.co || m.pitch || /^I started a pod proposal for /.test(m.text) ? talkText(ctx(), p, m) : m.text, who: m.by === me.id ? "You" : first(m.by), mate: T.pubId(m.by), pic: picFor(s.profiles[m.by]?.picture, m.by, true, T.pubId) };
       }),
       ...(from > 0 ? { earlier: from } : {}),
       unread: all.filter((m) => m.by !== me.id && m.at > read).length,

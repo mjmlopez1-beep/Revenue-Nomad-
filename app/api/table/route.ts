@@ -55,7 +55,7 @@ import { tidy, wellFormed } from "@/lib/tableFields";
 import { practiceEmailAtSignIn } from "@/lib/practiceEmail";
 import { sendSeatCodes } from "@/lib/seatCode";
 import { SIGNIN_TTL_MS, approveWait, claimWait, createSignIn, isOneTimeToken, newWaitKey, noAccountEmail, oneTimeEmail, redeemCode, redeemLinkFrom, rotateToken } from "@/lib/signin";
-import { THREAD_PAGE, THREAD_PAGE_MAX, listConversations, partOf, readThread, unreadFor } from "@/lib/messages";
+import { THREAD_PAGE, THREAD_PAGE_MAX, listConversations, partOf, readReplies, readThread, unreadFor } from "@/lib/messages";
 import { PreviewError, preview } from "@/lib/preview";
 import { returnQuery } from "@/lib/radar";
 import { yourFeature } from "@/lib/radar/types";
@@ -607,6 +607,11 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
   }
   const thread = req.nextUrl.searchParams.get("thread");
   if (thread !== null) {
+    const re = req.nextUrl.searchParams.get("re");
+    if (re) {
+      const r = await readReplies(token, thread, re);
+      return r === null ? err(SIGNED_OUT_READ, 401) : r === "gone" ? err("That message isn't there anymore.", 404) : sendJson(req, r);
+    }
     const t = await readThread(token, thread, Number(req.nextUrl.searchParams.get("n")) || THREAD_PAGE, req.nextUrl.searchParams.get("before"));
     return t === null ? err(SIGNED_OUT_READ, 401) : t === "gone" ? err("That conversation isn't there anymore.", 404) : sendJson(req, t);
   }

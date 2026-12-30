@@ -250,7 +250,7 @@ export function Bell({
       go: () => {
         if (!x.read) readMine([x.id]);
         // A reply, a meeting or an answer opens its own deal, or the conversation.
-        if (x.conversation && ui) return openConversation(ui.openPage as never, x.conversation);
+        if (x.conversation && ui) return openConversation(ui.openPage as never, x.conversation, x.message);
         if (x.deal && ui) return setDealFocus(x.deal), ui.openPage("pipeline" as never);
         goHref(x.href, ui as never, go);
       },

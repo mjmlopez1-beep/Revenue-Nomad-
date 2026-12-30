@@ -268,7 +268,19 @@ try {
     }
     check("5. an unknown first is refused", refused);
     const HMs = rd("app/post/ui3/HomeMoves.tsx");
-    check("5. Home marks it with a small moment once: recorded on show, kept until closed, no confetti", /type: "milestoneSeen", kind: ms\.kind/.test(HMs) && /<Firsts me=\{me\} pipe=\{pipe\} \/>/.test(rd("app/post/ui3/Home.tsx")) && !/confetti/i.test(HMs) && /role="status"/.test(HMs));
+    check("5. Home marks it with a small moment once: recorded on show, kept until closed, no confetti", /type: "milestoneSeen", kind: ms\.kind/.test(HMs) && /<Firsts me=\{me\} pipe=\{pipe\} wait=\{firstWaits\(news, lead\.deal, me\.milestone, pipe\?\.entries\)\} \/>/.test(rd("app/post/ui3/Home.tsx")) && !/confetti/i.test(HMs) && /role="status"/.test(HMs));
+    {
+      // RN_LOOK_HOME off: Me has no Who's looking on Home, so its news is null from the first draw, and the moment never waits for it.
+      const { firstWaits } = await import("../lib/visitors/lead");
+      const first = { kind: "replied", company: "c1" }, deals = [{ id: "e1", company: "c1" }];
+      const was = process.env.RN_LOOK_HOME;
+      delete process.env.RN_LOOK_HOME;
+      const me = (await v("tok-snt-p3a")).me as { look2?: { home?: boolean } };
+      if (was !== undefined) process.env.RN_LOOK_HOME = was;
+      const hook = rd("app/post/ui3/look2/homeNew.ts");
+      check("5. with Who's looking off Home, the moment waits for nothing", !me.look2?.home && /const on = !!c\.me\.look2\?\.home;/.test(hook) && /return on \? v : null;/.test(hook) && !firstWaits(null, null, first, deals));
+      check("5. with it on, it waits for the news, and for that reply's own card alone", firstWaits(undefined, null, first, deals) && firstWaits({}, "e1", first, deals) && !firstWaits({}, null, first, deals) && !firstWaits({}, "e1", { ...first, kind: "won" }, deals) && !firstWaits({}, "e1", { ...first, company: "c2" }, deals));
+    }
     check("5. its motion is one short rise and one twinkle, and none with reduced motion", /\.u3p \.h-firsts \{[^}]*animation: u3-rise \.5s ease-out both/.test(rd("app/post/ui3/pages.css")) && /u3-twinkle 1\.1s ease-out \.2s 1 both/.test(rd("app/post/ui3/pages.css")) && /\.u3p \.h-firsts, \.u3p \.h-firsts \.hfs-ic svg \{ animation: none; \}/.test(rd("app/post/ui3/pages.css")));
     check("5. the words: first note, first reply, first win", /Your first note is out, to/.test(HMs) && /Your first reply, from/.test(HMs) && /Your first win:/.test(HMs) && /: "Your first win\."/.test(HMs) && /: "Your first note is out\."/.test(HMs));
   }

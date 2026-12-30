@@ -27,7 +27,7 @@ import { Prop } from "../ui/fractions/lazy";
 import { EmptyState, PageHead } from "../ui/system";
 import { useAppMaybe } from "./shell/pages";
 import { Messages2 } from "./messages/Messages2";
-import { SEAT_LOCKED_FIRST, openConversation, readM, rememberOne, send, tellUnread, unlockSendCost, unlockSendPrice, useConversationAbout, useConversations, when, type Act, type ActAnswer } from "./messages/data";
+import { SEAT_LOCKED_FIRST, loadOlder, loadThread, openConversation, readM, rememberOne, send, tellUnread, tookOpen, unlockSendCost, unlockSendPrice, useConversationAbout, useConversations, when, type Act, type ActAnswer } from "./messages/data";
 
 export { useUnread, openConversation, startSeatMessage } from "./messages/data";
 
@@ -80,13 +80,20 @@ export function MessagesPage(p: { onBack: () => void; openCompany: (id: string) 
 
 function MessagesOld({ onBack, openCompany }: { onBack: () => void; openCompany: (id: string) => void }) {
   const phone = useLayout() === "phone";
-  const { list, failed, load, put } = useConversations(true);
+  const { list, failed, load, put } = useConversations();
   const [openId, setOpenId] = useState<string | null>(() => readM());
+  useEffect(() => tookOpen(), []);
   const open = list?.find((c) => c.id === openId) ?? null;
   // On a wide screen the newest conversation is open from the start.
   useEffect(() => {
     if (!phone && list?.length && !openId) setOpenId(list[0].id);
   }, [phone, list, openId]);
+
+  // The list brings the last few messages of each. Opened, a conversation reads its newest page; the ones before come on a tap.
+  const short = !!open?.earlier && open.messages.length < 40;
+  useEffect(() => {
+    if (open && short) void loadThread(open.id);
+  }, [open?.id, short]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Opening a conversation with something unread marks it read.
   const unread = open?.unread ?? 0;
@@ -231,11 +238,22 @@ function Thread({
   useVisualViewport(!!phone, boxRef);
 
   // Newest at the bottom, in view.
-  const count = c.messages.length;
+  const newest = c.messages.at(-1)?.id;
+  const above = c.messages.length < 40;
   useEffect(() => {
     const el = scrollRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [count]);
+  }, [newest, above]);
+  // Earlier ones come in above: what the reader sees stays where it is.
+  const [older, setOlder] = useState(false);
+  const seeOlder = async () => {
+    const el = scrollRef.current;
+    const from = el ? el.scrollHeight - el.scrollTop : 0;
+    setOlder(true);
+    await loadOlder(c.id);
+    setOlder(false);
+    requestAnimationFrame(() => el && (el.scrollTop = el.scrollHeight - from));
+  };
   // A phone's thread is a layer of its own: Esc and the back button close it, and the page under it doesn't scroll.
   useEffect(() => {
     if (!phone) return;
@@ -369,7 +387,13 @@ function Thread({
         </div>
       )}
       <div ref={scrollRef} className="ms-scroll" aria-live="polite" aria-relevant="additions">
-        <p className="ms-context">{contextLine(c)}</p>
+        {c.earlier ? (
+          <button type="button" className="btn btn-sm btn-ghost" disabled={older} onClick={() => void seeOlder()}>
+            See earlier messages
+          </button>
+        ) : (
+          <p className="ms-context">{contextLine(c)}</p>
+        )}
         {c.messages.map((m) => (
           <div key={m.id} className={`ms-msg${m.mine ? " mine" : ""}`}>
             <div className={`ms-bubble${m.removed ? " removed" : ""}`}>{m.removed ? "Removed by an admin." : m.text}</div>

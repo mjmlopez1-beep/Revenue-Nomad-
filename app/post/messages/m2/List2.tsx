@@ -2,12 +2,14 @@
 
 /** The conversations in the new Messages (RN_MSG2): pods, then people, then the ones that are over. And finding one. */
 import { memo, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import type { ConversationRec } from "@/lib/tableTypes";
+import type { ConversationRec, FoundMessage } from "@/lib/tableTypes";
+import { FIND_FROM } from "@/lib/talk2";
 import { WorkflowDrafts } from "../../alerts/Workflows";
 import { Outbox } from "../../send/Send";
 import { openPod, useApp } from "../../shell/pages";
 import { menuKeys, useLayer } from "../../ui";
 import { Ic } from "../../ui3/icons";
+import { findSaid, type Spot } from "../data";
 import { shortWhen } from "../lines";
 import { useModKey, type Person } from "../List";
 import { FILTERS, filterCounts, hasLeft, isClosed, kindsShown, matchCountLine, matches, noneHead, type FilterKey, type ThreadCtx } from "../model";
@@ -15,6 +17,8 @@ import type { Note } from "../outbox";
 import { ConvPic, CoLogo, Face, factWords, lastSaid } from "./parts2";
 import { asShared, findNamed } from "./Share";
 
+/** Messages shown at first in Find. */
+const SAID_FIRST = 5;
 const isPast = (c: ConversationRec) => !c.pod && (isClosed(c) || hasLeft(c));
 
 export function List2({
@@ -177,7 +181,7 @@ function Mark({ t, q }: { t: string; q: string }) {
 }
 
 /** Find (Cmd or Ctrl and K): conversations, people on Merlin and companies by name. `write`: who to write to, so no companies. */
-export function Find2({ all, tctx, people, write, onOpen, onPerson, onClose }: { all: ConversationRec[]; tctx: ThreadCtx; people: Person[] | null; write: boolean; onOpen: (id: string) => void; onPerson: (id: string) => void; onClose: () => void }) {
+export function Find2({ all, tctx, people, write, onOpen, onPerson, onClose }: { all: ConversationRec[]; tctx: ThreadCtx; people: Person[] | null; write: boolean; onOpen: (id: string, at?: Spot) => void; onPerson: (id: string) => void; onClose: () => void }) {
   const app = useApp();
   const { phone } = app;
   const box = useRef<HTMLDivElement>(null);
@@ -186,6 +190,19 @@ export function Find2({ all, tctx, people, write, onOpen, onPerson, onClose }: {
   const [at, setAt] = useState(0);
   useLayer(box, { onEscape: onClose, tab: "trap" });
   const t = q.trim();
+  // What was said with these words in it: asked for once the member stops typing.
+  const [said, setSaid] = useState<{ q: string; rows: FoundMessage[] }>({ q: "", rows: [] });
+  const [more, setMore] = useState("");
+  const ask = !write && [...t].length >= FIND_FROM;
+  useEffect(() => {
+    if (!ask) return;
+    let live = true;
+    const go = setTimeout(() => void findSaid(t).then((rows) => live && setSaid({ q: t, rows: rows ?? [] })), 250);
+    return () => {
+      live = false;
+      clearTimeout(go);
+    };
+  }, [t, ask]);
   const sets = useMemo(() => {
     const low = t.toLowerCase();
     const cs = all.filter((c) => matches(t, c, tctx.leads.get(c.id))).slice(0, 5);
@@ -193,21 +210,29 @@ export function Find2({ all, tctx, people, write, onOpen, onPerson, onClose }: {
     const hit = (p: Person) => low.split(/\s+/).every((w) => ` ${p.name} ${p.title}`.toLowerCase().includes(` ${w}`));
     const ps = (people ?? []).filter((p) => !had.has(p.id) && (!t || hit(p))).slice(0, t ? 6 : write ? 5 : 0);
     const cos = write ? [] : findNamed(app.infos, t, 4);
-    type R = { key: string; pic: ReactNode; name: string; sub: string; tag?: string; go: () => void };
+    type R = { key: string; pic: ReactNode; name: string; sub: string; tag?: string; mark?: true; /** Find stays open. */ stay?: true; go: () => void };
     const conv = cs.map((c): R => ({ key: c.id, pic: <ConvPic c={c} s={36} />, name: c.with.name, sub: c.pod ? `${c.pod.people?.length ?? c.pod.members.length + 1} ${(c.pod.people?.length ?? 2) === 1 ? "person" : "people"}` : c.with.title || (people ?? []).find((p) => p.id === c.with.id)?.title || "", go: () => onOpen(c.id) }));
     const ppl = ps.map((p): R => ({ key: p.id, pic: <Face p={p} s={36} />, name: p.name, sub: p.title, tag: "New message", go: () => onPerson(p.id) }));
     const co = cos.map((i): R => ({ key: i.c.id, pic: <CoLogo id={i.c.id} name={i.c.name} s={36} />, name: i.c.name, sub: factWords(asShared(i)), go: () => app.openCompany(i.c.id) }));
+    const me = { id: app.me.id, name: app.me.name, pic: app.me.picture };
+    // Those of the words typed so far stay while the next ones are looked for.
+    const msgs = (ask ? said.rows : []).filter((m) => m.text.toLowerCase().includes(t.replace(/\s+/g, " ").toLowerCase())).map((m): R => {
+      const c = all.find((x) => x.id === m.conv);
+      return { key: `${m.conv}:${m.id}`, pic: <Face p={m.mate ? { id: m.mate, name: m.who, pic: m.pic } : me} s={36} />, name: m.pod ? `${m.who} in ${m.pod}` : m.mate ? m.who : `You to ${c?.with.name ?? "them"}`, sub: m.text, tag: shortWhen(m.at), mark: true, go: () => onOpen(m.conv, { id: m.id, ...(m.re ? { re: m.re } : {}) }) };
+    });
     return [
       { name: "Conversations", rows: conv },
+      // A few of them, so what else was found is in sight; the rest on a tap.
+      { name: "Messages", rows: more === t || msgs.length <= SAID_FIRST + 1 ? msgs : [...msgs.slice(0, SAID_FIRST), { key: "said-all", pic: <span className="m2-pic m2-qs-all"><Ic n="search" size={18} /></span>, name: `See all ${msgs.length}`, sub: "", mark: true, stay: true, go: () => setMore(t) } satisfies R as R] },
       { name: "People", rows: ppl },
       { name: "Companies", rows: co },
     ].filter((s) => s.rows.length);
-  }, [t, all, people, tctx, write, app, onOpen, onPerson]);
+  }, [t, all, people, tctx, write, app, onOpen, onPerson, ask, said, more]);
   const rows = sets.flatMap((s) => s.rows);
   const cur = Math.min(at, Math.max(0, rows.length - 1));
   const pick = (r?: (typeof rows)[number]) => {
     if (!r) return;
-    onClose();
+    if (!r.stay) onClose();
     r.go();
   };
   // In braces: a newer browser answers scrollIntoView with a promise, and an effect may not return one.
@@ -226,8 +251,8 @@ export function Find2({ all, tctx, people, write, onOpen, onPerson, onClose }: {
             aria-expanded="true"
             aria-controls={`${id}-l`}
             aria-activedescendant={rows.length ? `${id}-${cur}` : undefined}
-            aria-label={write ? "Who do you want to write to?" : "A person, a pod or a company"}
-            placeholder={write ? "Who do you want to write to?" : "A person, a pod or a company"}
+            aria-label={write ? "Who do you want to write to?" : "A person, a message or a company"}
+            placeholder={write ? "Who do you want to write to?" : "A person, a message or a company"}
             value={q}
             onChange={(e) => (setQ(e.target.value), setAt(0))}
             onKeyDown={(e) => {
@@ -261,9 +286,9 @@ export function Find2({ all, tctx, people, write, onOpen, onPerson, onClose }: {
                     {r.pic}
                     <span>
                       <b>
-                        <Mark t={r.name} q={t} />
+                        {r.mark ? r.name : <Mark t={r.name} q={t} />}
                       </b>
-                      {r.sub && <small>{r.sub}</small>}
+                      {r.sub && <small>{r.mark ? <Mark t={r.sub} q={t.replace(/\s+/g, " ")} /> : r.sub}</small>}
                     </span>
                     {r.tag && <em>{r.tag}</em>}
                   </div>
@@ -271,7 +296,7 @@ export function Find2({ all, tctx, people, write, onOpen, onPerson, onClose }: {
               })}
             </div>
           ))}
-          {!rows.length && t && (write || people) && <p>{write ? "Nobody on Merlin" : "Nothing"} matches {t}.</p>}
+          {!rows.length && t && (write || (people && (!ask || said.q === t))) && <p>{write ? "Nobody on Merlin" : "Nothing"} matches {t}.</p>}
         </div>
       </div>
     </div>

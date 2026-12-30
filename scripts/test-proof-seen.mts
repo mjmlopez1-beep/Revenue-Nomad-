@@ -115,6 +115,25 @@ async function run() {
   cpSync(dir, kept, { recursive: true });
   if (process.env.PROOF_SERVED !== "0") await served(kept);
 
+  say("\n4b. Two people at one company");
+  {
+    const D = await import("../lib/dayList");
+    const F = await import("../lib/firstReply");
+    const { cardDeal } = await import("../lib/visitors/lead");
+    await T.tableInternals.mutate((s) => {
+      const leads = s.proof!.by.mem_vera.leads!;
+      leads.unshift({ ...leads[0], id: "pl_seen_2", at: new Date(now + 60_000).toISOString(), name: "Marcus Bell", email: "marcus@juniperfield.example", reads: [], settled: undefined, entry: undefined, undo: undefined, told: undefined, done: undefined } as unknown as (typeof leads)[number]);
+    });
+    await L.settleLead("mem_vera", "pl_seen_2");
+    const both = (await L.leadsView(V)).leads;
+    const [marcus, dana] = ["pl_seen_2", "pl_seen_1"].map((id) => both.find((l) => l.id === id)!);
+    check("Marcus writes after Dana: the deal is Dana's to have moved", marcus.deal?.moved !== true && dana.deal?.moved === true && cardDeal(marcus) === null && cardDeal(dana) === "pe_seen_1", [marcus.deal, dana.deal]);
+    const rows = (deal: string | null, d: NonNullable<Awaited<ReturnType<typeof D.homeDay>>>) => F.withoutLead(d, deal).follow.filter((f) => f.entry === "pe_seen_1").map((f) => f.title);
+    const day = (await D.homeDay(V))!;
+    check("  Marcus has the card, and Dana's reply stays in Follow up", rows(cardDeal(marcus), day).join() === "Dana Whitfield at Juniper Field replied", day.follow);
+    check("  while Dana's own card is up, that row waits", rows(cardDeal(dana), day).length === 0, day.follow);
+  }
+
   say("\n5. A case study that is gone");
   await C.removeStudy(V, lark);
   await new Promise((r) => setTimeout(r, 400));
@@ -144,6 +163,8 @@ async function served(sdir: string) {
         await card.waitFor({ timeout: 40_000 });
         check("Home has the lead, where it moved the deal and its Undo", (await card.innerText()).includes("Moved to Replied in Pipeline") && (await card.locator("[data-lead-undo]").count()) === 1, await card.innerText());
         await shot("26-home");
+        const home = await g.locator("[data-home-loop]").innerText();
+        check("  the lead shows once: no Follow up row and no first reply beside its card", home.split("Dana Whitfield").length === 2 && (await g.getByText("Reply to Dana", { exact: true }).filter({ visible: true }).count()) === 1 && !/Your first reply|up to date/.test(home) && home.includes("You have a new lead."), home.slice(0, 700));
         await card.locator("[data-lead-deal]").click();
         await g.getByRole("dialog", { name: "Deal with Juniper Field" }).or(g.locator(".pn-page, .pn-top").filter({ visible: true })).first().waitFor({ timeout: 40_000 });
         await g.locator("[data-lead-moved]").first().waitFor({ timeout: 40_000 });
@@ -216,6 +237,12 @@ async function served(sdir: string) {
       check("no error in the page", !errs.length, errs);
       if (width === 1440) {
         await fromHome();
+        await g.goto(`${app.base}/`);
+        await g.getByText("Dana Whitfield at Juniper Field replied").waitFor({ timeout: 40_000 });
+        check("  its card gone, the Follow up row is back", (await g.locator("[data-home-lead]").count()) === 0 && (await g.locator("main").first().innerText()).includes("1 thing needs you."));
+        await shot("28-home-after");
+        await g.goto(`${app.base}/?p=pipeline`);
+        await g.locator("button.bi-who", { hasText: "Juniper Field" }).first().click({ timeout: 40_000 });
         await g.getByRole("dialog", { name: "Deal with Juniper Field" }).locator("[data-lead-undo]").click();
         await g.locator("[data-lead-moved]").first().waitFor({ state: "detached" });
         const back = await g.evaluate(() => fetch("/api/table?pipeline=1").then((x) => x.json()));
