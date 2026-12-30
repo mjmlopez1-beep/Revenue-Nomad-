@@ -12,6 +12,7 @@ import { backEntryIds, justCameBack, openBackEntry } from "../../../../ui/layer"
 import { useToast } from "../../../../ui/shared";
 import { tapDeal, usePipeline } from "../../../pipelineStore";
 import { openCompanies, useAppMaybe } from "../../../shell/pages";
+import { clientOf } from "../../dealState";
 import { askFits } from "../../targetsMode";
 import { plusDays } from "@/lib/money";
 import type { PipelineRec } from "@/lib/pipeline";
@@ -111,18 +112,23 @@ export function MoneyTab({ tabs: bar, toBoard, openDeal, addDeal, at, toDeals }:
     return () => clearTimeout(t);
   }, [drawn]); // eslint-disable-line react-hooks/exhaustive-deps
   // A company named here a moment ago is not in the member's list yet, so its page could not open: the list is read once more.
+  // The same when a client was added or left: every page that suggests companies reads who their clients are.
   const looked = useRef(new Set<string>());
   useEffect(() => {
     if (!page || !app) return;
     const all = [...page.clients, ...page.past, ...page.needPay, ...page.proposals.deals, ...(page.uncounted?.deals ?? [])].map((c) => c.face.company);
-    const out = all.filter((id): id is string => !!id && !app.byId.has(id) && !looked.current.has(id));
+    const news = all.filter((id): id is string => !!id && !app.byId.has(id));
+    for (const c of page.clients) if (c.face.company && !clientOf(app.me, c.face.company)) news.push(`now ${c.face.company}`);
+    for (const c of page.past) if (c.face.company && clientOf(app.me, c.face.company)?.money) news.push(`left ${c.face.company}`);
+    for (const id of looked.current) if (!news.includes(id)) looked.current.delete(id);
+    const out = news.filter((id) => !looked.current.has(id));
     if (!out.length) return;
     const t = setTimeout(() => {
       for (const id of out) looked.current.add(id);
       void app.refresh();
     }, 300);
     return () => clearTimeout(t);
-  }, [page, app?.byId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [page, app?.byId, app?.me]); // eslint-disable-line react-hooks/exhaustive-deps
   const here = stack[stack.length - 1];
 
   /* ---- where each screen was scrolled to ---- */
