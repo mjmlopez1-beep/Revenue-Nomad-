@@ -446,6 +446,8 @@ export function cameFromMerlin(): boolean {
 }
 /** The entry on screen is one the member has been on, not one the shell put under a link. */
 export const seenHere = (): boolean => !!owner && recs.get(cur)?.w === owner && !!recs.get(cur)?.s;
+/** The shell made the entry on screen the list under a link, and adds the link's own next: nobody has seen this one, so no Back goes to it. */
+export const putUnder = () => void recs.delete(cur);
 /** The page of the entry right under this one, as usePlaceShell named it: null when the member never saw it. */
 export function cameFrom(): string | null {
   return cameFromMerlin() ? recs.get(recs.get(cur)!.from!)!.s! : null;

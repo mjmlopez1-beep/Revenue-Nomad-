@@ -124,7 +124,8 @@ export function GlobalSearch({
   const ref = inputRef ?? ownRef;
   const listId = useId();
   const [focused, setFocused] = useState(false);
-  const [closed, setClosed] = useState(false);
+  // Drawn again on another page with its words still in it (Enter opens the results): the list stays shut until they type.
+  const [closed, setClosed] = useState(() => !!value.trim());
   const [active, setActive] = useState(-1);
   const [dq, setDq] = useState(value);
   useEffect(() => {
