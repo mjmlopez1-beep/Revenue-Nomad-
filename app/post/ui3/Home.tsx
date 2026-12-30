@@ -25,6 +25,7 @@ import { planKind } from "../display";
 import type { RadarRow } from "@/lib/radar/types";
 import { HomeDrive } from "../gdrive/HomeDrive";
 import { useApp } from "../shell/pages";
+import { sessionHome } from "../session/when";
 import { post } from "../../ui/shared";
 import { loadPipeline, usePipeline } from "../pipelineStore";
 import { resultsLine, resultsOf, resultsRec } from "@/lib/results";
@@ -75,6 +76,7 @@ const firstName = (n: string) => n.trim().split(/\s+/)[0] || "there";
 /** A Crystal Ball row's headline: the kind of opening its strongest signal points at, never a claim beyond it. */
 const HomeLook = onDemand((loading) => dynamic(() => import("./look2/HomeLook").then((m) => m.HomeLook), { ssr: false, loading }), { wait: null });
 const HomeSlot = onDemand((loading) => dynamic(() => import("./look2/HomeSlot").then((m) => m.HomeSlot), { ssr: false, loading }), { wait: null });
+const SessionHome = onDemand((loading) => dynamic(() => import("../session/SessionHome").then((m) => m.SessionHome), { ssr: false, loading }), { wait: Waiting });
 const Home3 = onDemand((loading) => dynamic(() => import("./home3/Home3").then((m) => m.Home3), { ssr: false, loading }), { wait: Waiting });
 const HomeLead = onDemand((loading) => dynamic(() => import("./look2/HomeCard").then((m) => m.HomeLead), { ssr: false, loading }), { wait: null });
 
@@ -134,8 +136,10 @@ export function Ui3Home() {
   const off = !!useAsks()?.off.includes("setup");
   // Your first reply (RN_FIRST_REPLY) is a Home of its own while it runs.
   const plan = !!useDay(false).day?.reply;
-  if (me.home3 && !plan) return <Home3 />;
-  return pathLeads({ next: c.start.journey.next?.key ?? null, afterTrial: !!me.plan?.afterTrial, target, off }) ? <EarlyHome /> : <LoopHome />;
+  // The guided first session (RN_SESSION, post/session): its next stop leads Home until it is done.
+  const guided = sessionHome(me);
+  const home = me.home3 && !plan ? <Home3 /> : pathLeads({ next: c.start.journey.next?.key ?? null, afterTrial: !!me.plan?.afterTrial, target, off }) ? <EarlyHome /> : <LoopHome />;
+  return guided ? <SessionHome fallback={home} /> : home;
 }
 
 /** Home while the path leads (homePlan.ts pathLeads). */

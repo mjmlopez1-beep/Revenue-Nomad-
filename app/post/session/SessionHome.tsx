@@ -1,0 +1,149 @@
+"use client";
+
+/**
+ * Home while the guided first session runs (lib/session.ts, RN_SESSION): the five stops, the next one asked for as large as on its own
+ * screen, and the companies they already have. From the second day on, once it is done: the website, once. After that Home is today's Home.
+ */
+import "./session.css";
+import "../ui3/look2/homeCard.css";
+import { useEffect, type ReactNode } from "react";
+import type { SessionMe, Stop } from "@/lib/session";
+import type { SessionView } from "@/lib/sessionTypes";
+import { PageShell } from "../ui3/frames";
+import { useApp } from "../shell/pages";
+import { askLookSetup, setCrystalView } from "../ui3/crystalView";
+import { Example } from "../ui3/look2/HomeCard";
+import { useHomeNews } from "../ui3/look2/homeNew";
+import { Arrow, Logo, Split, coWords } from "./art";
+import { Later, askOf } from "./Asks";
+import { StopLine } from "./Line";
+import { openSession, useSessionView, writeTo } from "./store";
+import { sessionHome } from "./when";
+
+const TINT = ["#d9ecc0", "#f7c9a4", "#bfe0e4", "#f8d27c", "#e6d3e8"];
+const first = (n: string) => n.trim().split(/\s+/)[0];
+
+/** The next stop, for Home and for the first day's Home (ui3/firstday/FirstHome.tsx): the line, then its ask. */
+export function NextAsk({ s, v }: { s: SessionMe; v: SessionView }) {
+  const c = useApp();
+  const k = s.next;
+  if (!k) return null;
+  const later = () => void c.act({ type: "session", op: "later", stop: k }, { quiet: true, silentError: true });
+  const won = (to: "found" | "posted" | "sent") => async () => {
+    await c.act({ type: "session", op: "back", stop: k }, { quiet: true, silentError: true });
+    openSession(to);
+  };
+  const Ask = askOf[k];
+  return (
+    <div className="gs-next" data-session-ask={k}>
+      <StopLine me={s} at={k} />
+      {k === "note" ? <NoteAsk v={v} later={later} /> : Ask ? <Ask home me={c.me} v={v} act={c.act} later={later} won={won(k === "people" ? "found" : k === "alerts" ? "posted" : "sent")} /> : null}
+    </div>
+  );
+}
+function NoteAsk({ v, later }: { v: SessionView; later: () => void }) {
+  const l = v.lead;
+  if (!l?.name || !l.note) return null;
+  return (
+    <Split
+      c="sun"
+      l={
+        <>
+          <h2 className="gs-h">Next, use your first note.</h2>
+          <p className="gs-p">{l.head}</p>
+          <button type="button" className="m-btn m-btn-primary gs-b" onClick={() => writeTo(l.id)}>
+            Read my note
+            <Arrow />
+          </button>
+          <div className="gs-q">
+            <Later go={later} />
+          </div>
+        </>
+      }
+      r={
+        <article className="gs-letter">
+          <small>To {l.who?.name ?? l.name}</small>
+          <b>{l.note.subject}</b>
+          <p>{l.note.body.split("\n").filter((x) => x.trim()).slice(0, 3).join(" ")}</p>
+        </article>
+      }
+    />
+  );
+}
+
+function Five({ v }: { v: SessionView }) {
+  const c = useApp();
+  if (!v.five.length) return null;
+  const line = (co: SessionView["five"][number]) => (co.name && co.head.startsWith(`${co.name} `) ? ((t) => t.charAt(0).toUpperCase() + t.slice(1))(co.head.slice(co.name.length + 1)) : co.head);
+  return (
+    <section aria-labelledby="gs-five">
+      <h2 className="gs-h2" id="gs-five">
+        {v.five.length === 1 ? "Your first company" : `Your ${v.five.length} companies`}
+      </h2>
+      <ul className="gs-five">
+        {v.five.map((co, i) => (
+          <li key={co.id}>
+            <button type="button" style={{ background: TINT[i % TINT.length] }} onClick={() => c.openCompany(co.id)}>
+              <Logo co={co} s={48} />
+              <b>{coWords(co)}</b>
+              <small>{co.deal && v.lead?.id === co.id && v.lead.note ? "Your note is ready" : line(co)}</small>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+export function SessionHome({ fallback }: { fallback: ReactNode }) {
+  const c = useApp();
+  const at = sessionHome(c.me);
+  const { v, failed } = useSessionView(c.me.session?.next ?? "");
+  const news = useHomeNews();
+  const s = c.me.session!;
+  const site = !!at && "site" in at;
+  // No note to offer: the stop is left out, so nothing is asked for that isn't there.
+  const none = !!v && s.next === "note" && !(v.lead?.name && v.lead.note);
+  useEffect(() => {
+    if (none) void c.act({ type: "session", op: "noNote" }, { quiet: true, silentError: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [none]);
+  const canSite = news?.next.offer?.is === "site";
+  if (!at || failed || (site && news !== undefined && !canSite)) return <>{fallback}</>;
+  if (!v || (site && news === undefined))
+    return (
+      <PageShell template="summary" className="gs-home" busy>
+        <h1 className="gs-hh">Good to see you, {first(c.me.name)}.</h1>
+        {site ? null : <StopLine me={s} at={s.next} />}
+        <div className="gs-hold" />
+      </PageShell>
+    );
+  return (
+    <PageShell template="summary" className="gs-home">
+      <h1 className="gs-hh">Good to see you, {first(c.me.name)}.</h1>
+      {site ? (
+        <Split
+          c="mint"
+          l={
+            <>
+              <h2 className="gs-h">See which companies look at your website.</h2>
+              <button type="button" className="m-btn m-btn-primary gs-b" onClick={() => (askLookSetup(), setCrystalView("looking"), c.openPage("radar"))} data-session-site>
+                Add my website
+                <Arrow />
+              </button>
+              <div className="gs-q">
+                <button type="button" className="gs-link" onClick={() => void c.act({ type: "session", op: "noSite" }, { quiet: true, silentError: true })}>
+                  Not now
+                </button>
+              </div>
+            </>
+          }
+          r={<Example free={c.me.plan?.name === "free"} />}
+        />
+      ) : (
+        <NextAsk s={s} v={v} />
+      )}
+      <Five v={v} />
+    </PageShell>
+  );
+}

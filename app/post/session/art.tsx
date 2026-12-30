@@ -113,7 +113,7 @@ export function CoMap({ me, nodes, how }: { me: Pick<Me, "name" | "id" | "pictur
       {at.map((n) =>
         n.who || !won ? (
           <div key={n.co.id} className="gs-mid" style={pct(250 + (n.x - 250) * 0.5, 250 + (n.y - 250) * 0.5)}>
-            {n.who ? <Face name={n.who} s={46} /> : <i className="gs-q">?</i>}
+            {n.who ? <Face name={n.who} s={46} /> : <i className="gs-ask">?</i>}
           </div>
         ) : null,
       )}

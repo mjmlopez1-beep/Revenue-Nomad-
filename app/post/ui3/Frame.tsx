@@ -67,7 +67,7 @@ export function Ui3Frame(p: Ui3FrameProps) {
   if (p.part === "page")
     return (
       <>
-        {p.page === "home" && <StripInPage />}
+        {p.page === "home" && <PathStrip />}
         <Ui3Page k={p.page!} />
       </>
     );
@@ -120,6 +120,12 @@ function StripInPage() {
   );
 }
 
+const TrailBar = onDemand((loading) => nextDynamic(() => import("../session/Line").then((m) => m.TrailBar), { ssr: false, loading }), { wait: null });
+/** Not for a member of the guided first session (RN_SESSION): its five stops are their path. */
+function PathStrip() {
+  return useApp().me.session ? null : <StripInPage />;
+}
+
 function NavParts(p: Ui3FrameProps) {
   const c = useApp();
   const hrefOf = useCallback((k: string) => c.hrefOf(k as never), [c]);
@@ -146,6 +152,7 @@ function NavParts(p: Ui3FrameProps) {
     );
   return (
     <>
+      {c.me.session && p.current !== "home" ? <TrailBar me={c.me.session} /> : null}
       <Ui3TabBar groups={groups} onNav={p.onNav!} onMore={() => p.setMoreOpen?.((x) => !x)} moreOpen={!!p.moreOpen} moreRef={p.moreRef!} />
       {p.moreOpen && <Ui3More groups={groups} onNav={p.onNav!} onClose={() => p.setMoreOpen?.(() => false)} />}
     </>
