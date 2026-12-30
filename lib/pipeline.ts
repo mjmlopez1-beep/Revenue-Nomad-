@@ -337,6 +337,8 @@ export interface PipelineEntry {
     post?: string;
     /** The tap moved the deal by hand, with the new Pipeline off: only the page that moved it offers its Undo. */
     move?: true;
+    /** The tap was "Mark as sent": only its Undo stops what the member's workflows began because the note went. */
+    mark?: true;
     /** The intro ask the tap recorded: it goes with the undo. */
     introId?: string;
     /** An answer given on Home's "Your first reply" (planTap): the intro ask as it was (JSON), and the question it put away. */
@@ -1150,7 +1152,7 @@ const copyOf = (e: PipelineEntry): Bag => {
 /** The deal just before a tap, for keepUndo. */
 export const beforeTap = (e: PipelineEntry): string => JSON.stringify(copyOf(e));
 /** Keep, for a few minutes, only what a tap changed: `prev` as it was, `post` as the tap left it (of a list, only the rows it touched). */
-export function keepUndo(e: PipelineEntry, was: string, nowMs: number, beside: Pick<NonNullable<PipelineEntry["markUndo"]>, "introId" | "intro" | "introTo" | "off" | "opened"> = {}): void {
+export function keepUndo(e: PipelineEntry, was: string, nowMs: number, beside: Pick<NonNullable<PipelineEntry["markUndo"]>, "mark" | "introId" | "intro" | "introTo" | "off" | "opened"> = {}): void {
   const before = JSON.parse(was) as Bag;
   const after = copyOf(e);
   const prev: Bag = {};

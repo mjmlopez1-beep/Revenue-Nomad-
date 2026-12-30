@@ -226,7 +226,7 @@ function undoSeenToo(log: P.PipelineLog, before: ReadonlyMap<string, string>, ta
     }
     const was = before.get(e.id);
     if (!was || !("stage" in (JSON.parse(u.post) as object))) continue;
-    const beside = { ...(u.move ? { move: true as const } : {}), ...(u.introId ? { introId: u.introId } : {}), ...(u.off ? { off: u.off } : {}), ...(u.intro ? { intro: u.intro, introTo: u.introTo } : {}), ...(u.opened ? { opened: u.opened } : {}) };
+    const beside = { ...(u.move ? { move: true as const } : {}), ...(u.mark ? { mark: true as const } : {}), ...(u.introId ? { introId: u.introId } : {}), ...(u.off ? { off: u.off } : {}), ...(u.intro ? { intro: u.intro, introTo: u.introTo } : {}), ...(u.opened ? { opened: u.opened } : {}) };
     P.keepUndo(e, was, nowMs);
     Object.assign(e.markUndo!, beside);
   }
@@ -1128,7 +1128,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         const stageWas = there?.stage ?? null;
         /** For Undo: what this tap changed, or that it made the deal. */
         const kept = (e: P.PipelineEntry, more: { introId?: string } = {}) => {
-          const beside = { ...more, ...(opened ? { opened } : {}) };
+          const beside = { mark: true as const, ...more, ...(opened ? { opened } : {}) };
           if (was && there === e) P.keepUndo(e, was, nowMs, beside);
           else (P.madeUndo(e, nowMs), Object.assign(e.markUndo!, beside));
         };
@@ -1218,7 +1218,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
       }
       case "pipeline.unsent": {
         // Undo "Mark as sent": the deal as it was before the tap, or out of the pipeline when the tap created it.
-        for (const e of log.entries) if (e.markUndo && (a.ids ?? [a.id]).includes(e.id) && (typeof a.at !== "string" || P.undoAtOf(e.markUndo) === a.at)) backed.push({ id: e.id, company: T.pubId(e.companyId), at: P.undoAtOf(e.markUndo) });
+        for (const e of log.entries) if (e.markUndo?.mark && (a.ids ?? [a.id]).includes(e.id) && (typeof a.at !== "string" || P.undoAtOf(e.markUndo) === a.at)) backed.push({ id: e.id, company: T.pubId(e.companyId), at: P.undoAtOf(e.markUndo) });
         if (p2) return undoNew(log, a.ids ?? [a.id], a.at, nowMs);
         const e = entry(a.id);
         // `at`: the tap this button was under. A newer one, on another screen, is never taken back by it.

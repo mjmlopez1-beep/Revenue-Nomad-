@@ -194,6 +194,21 @@ for (const p2 of [false, true]) {
   const end = await own();
   check("Undo: the reminder is gone, the run stops, the other reminder stays", !u.error && end.reminders.length === 1 && end.reminders[0].id === "rem_other" && end.graphRuns.at(-1)?.status === "stopped" && !end.graphRuns.at(-1)?.wait, [u, end.reminders, end.graphRuns.at(-1)]);
   check("...and the deal is as it was", whole(await entry(e.id)) === whole(e), differs(e, await entry(e.id)));
+  // Marked sent, then moved within the same minute: the Undo there is the move's, and the note is still sent.
+  await T_.mutate((d: any) => {
+    d.pipeline[ID].entries = structuredClone(DEALS);
+    Object.assign(d.workflows[ID], { runs: [], keys: [], graphRuns: [] });
+  });
+  // Both taps fall in one minute of the clock, whenever this runs.
+  while (Date.now() % 60_000 > 50_000) await new Promise((r) => setTimeout(r, 500));
+  const r2 = await tap({ type: "pipeline.sent", companyId: X.pubId(e.companyId), channel: "email", to: { name: "Vera Tran" }, mark: true });
+  const began = await own();
+  await new Promise((r) => setTimeout(r, 5));
+  const mv = await tap({ type: "pipeline.move", id: e.id, stage: "meeting", from: "sent" });
+  const u2 = await tap({ type: "pipeline.unsent", id: e.id, ids: mv.tap?.ids, at: mv.tap?.at });
+  const after = await own();
+  check("marked sent, moved in the same minute, only the move undone: the deal is at Sent", !r2.error && !mv.error && !u2.error && (await entry(e.id)).stage === "sent" && String(r2.tap?.at).slice(0, 16) === String(mv.tap?.at).slice(0, 16), [r2.error, mv.error, u2, r2.tap, mv.tap]);
+  check("...the note's reminder stays and its workflow still waits", began.reminders.length === 2 && after.reminders.length === 2 && after.graphRuns.at(-1)?.status === "waiting" && !!after.graphRuns.at(-1)?.wait, [began.reminders.length, after.reminders, after.graphRuns.at(-1)?.status]);
 }
 rmSync(dir, { recursive: true, force: true });
 console.log(`\n${passed} passed, ${failed} failed`);
