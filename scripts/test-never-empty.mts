@@ -106,6 +106,7 @@ for (const { w, d } of all)
     if (/on file/.test(`${p.head} ${p.why ?? ""}`)) ok = false;
     if ((m = /^They've had a fractional (.+?) leader (?:before|too)\.$/.exec(p.why ?? ""))) ok = ok && held.some((e) => e.function === m![1]);
     if (/stands out/.test(p.head)) ok = false;
+    if ([p.head, p.why ?? ""].some((x) => x.split(/\s+/).length > 12)) ok = false;
     kinds[kind] = (kinds[kind] ?? 0) + 1;
     read++;
     if (!ok) wrong.push([w.id, p.head, p.why, c.fields, held.map((e) => [e.function, e.start])]);

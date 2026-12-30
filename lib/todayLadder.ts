@@ -268,7 +268,7 @@ export function standing(i: CoInfo, x: Look): Stand {
   }
   if (fits) return { rung: seat.taken ? "led" : "fits", fits, head: `${who} fits your ideal client.`, line: seat.line };
   const p = fitParts(x.icp, facts);
-  const met = MATCH_WORDS.filter(([k]) => p[k] === true).map(([, v]) => v).slice(0, 3);
+  const met = MATCH_WORDS.filter(([k]) => p[k] === true).map(([, v]) => v).slice(0, 2);
   const near = seat.taken ? "taken" : (`near${nearStep(x.icp, facts) || 5}` as Rung);
   if (met.length) return { rung: near, fits, head: `${who} matches your ideal client on ${join(met)}.`, line: seat.line };
   const hires = i.fnState.hired.filter((f) => !!namedFn(f));
