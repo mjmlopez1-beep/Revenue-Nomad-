@@ -30,6 +30,7 @@ import type { OddsBand, PathBand, PathLevel, RouteType, WayBand, Zone } from "./
 import type { ExportStore } from "../linkedin/types";
 import type { TieLabel } from "./tieLabel";
 import { canIntroduce, catchUpRoute, helloRoute, metFirst, thereNow } from "./ties";
+import { onlyYouAnd } from "../policy/words";
 
 /* ---------- what is kept ---------- */
 
@@ -975,11 +976,11 @@ export function newCount<R>(rows: R[], before: R[] | null | undefined, key: (r: 
 }
 /**
  * The upload's toast in net-new people: "Added 10 contacts.", "Added 3 new contacts. The other 7 were already here.",
- * "No new contacts. All 10 in this file were already here." Then "Only you see them."
+ * "No new contacts. All 10 in this file were already here." Then who sees them: "Only you see them.", or their pods too (`names`: theirs show there).
  */
-export function addedWords(n: number, fresh: number, noun: [string, string]): string {
+export function addedWords(n: number, fresh: number, noun: [string, string], names = false): string {
   const w = (k: number) => `${k.toLocaleString("en-US")} ${k === 1 ? noun[0] : noun[1]}`;
-  const tail = "Only you see them.";
+  const tail = onlyYouAnd(names);
   if (fresh >= n) return `Added ${w(n)}. ${tail}`;
   if (fresh <= 0) return `No new ${noun[1]}. ${n === 1 ? `The 1 ${noun[0]} in this file was` : `All ${w(n)} in this file were`} already here. ${tail}`;
   const rest = n - fresh;

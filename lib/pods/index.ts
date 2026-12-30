@@ -45,11 +45,12 @@ import { SHARED_SAY, shareable, sharedCo, sharedSay } from "../shareCo";
 import { STAGE_WORDS, entryAt } from "../pipeline";
 import { agreementOf, coverGoogle, googleCovered, namesLive, namesOut, setNames } from "../policy/agree";
 import { NAMES_SWITCH } from "../policy/words";
+import { removalKeys } from "../personName";
 import type { StoredConversation } from "../messageState";
 import {
   ARCHIVE_KEEP, CARDS_FULL, CARDS_MAX, countTalk, keepTalk, LEVEL_RANK, LOCKED_COMPANY, NEED_FUNCTIONS, NEEDS_PICK, NOTE_MAX, PITCH_PICK, POD_FULL, POD_MAX, PODS_FULL, PODS_PER_MEMBER, REACH_MAX,
   SEEN_KEEP, STEP_MAX, STEPS_MAX, TALK_MAX, talkNearFull, TARGETS_PAGE,
-  archivedCards, cleanName, cleanText, closeLabel, columnLabel, columnOf, contactsFlow, coverageOf, describeCompany, givesNames, giveTake, isBoardClose, isBoardColumn, isMember, joinedLine, leavePod, liveCards, migrateBoard, namesFlow,
+  archivedCards, cleanName, cleanText, closeLabel, columnLabel, columnOf, contactsFlow, NAMES_HERE, coverageOf, describeCompany, givesNames, giveTake, isBoardClose, isBoardColumn, isMember, joinedLine, leavePod, liveCards, migrateBoard, namesFlow,
   newPod, pathLabel, podNameOf, podsOf, podsOn, roomLeft, shareCopy, shareOf,
   isRateUnit, RATE_MAX, LINK_DAYS, NO_LINK, currentLink, endedLink, podCountSay, expiredLine, invitedNow, keepLinks, linkCheck, linkExp, linkOff, logPush, removeFromPod,
   type PodLogEntry, type PitchRate, type BoardCard, type BoardClose, type BoardColumn, type BoardFilter, type NamesOut, type PathLabel, type PodLevel, type PodPitch, type PodStore, type PodTalkMessage, type ShareSettings, type ShareSource, type StepStatus, type StoredPod,
@@ -256,6 +257,13 @@ function myPod(x: Ctx, id: unknown): StoredPod {
   return p;
 }
 
+/** Members out of view, as name keys: out of the directory or closed (T.privateMemberKeys), and those who hide their name on their seats. */
+function keptBack(seed: Seed, s: State): Set<string> {
+  const out = T.privateMemberKeys(seed, s);
+  const hide = new Set(s.namesHidden ?? []);
+  if (hide.size) for (const m of [...seed.members, ...s.members]) if (hide.has(m.id)) for (const k of removalKeys(m.name)) out.add(k);
+  return out;
+}
 /** A person's name may show: their company's place allows it, they never opted out, and they aren't a member keeping out of view. */
 function personShows(x: Ctx, c: RawContact, priv: Set<string>): "name" | "hidden" | "never" {
   const node = x.g.companies.get(c.companyId);
@@ -409,6 +417,8 @@ export interface PodPageView {
   myNames: boolean;
   /** The viewer's one switch for names, every pod at once. */
   namesOn: boolean;
+  /** They said yes to a count here and their names show elsewhere: ask once whether this pod sees names too. */
+  askNames: boolean;
   /** Names may pass in pods now, so the question is the one about names. */
   reach: boolean;
   /** Changes whenever the stored pod does: a poll that sends it back gets { same: true } while nothing changed. */
@@ -487,7 +497,7 @@ interface Levels {
 }
 /** Each pod-mate's closest path into each company, as the viewer may see it. */
 function levelsFor(x: Ctx, p: StoredPod, raw: RawPod): Map<string, Levels> {
-  const priv = T.privateMemberKeys(x.seed, x.s);
+  const priv = keptBack(x.seed, x.s);
   const out = new Map<string, Levels>();
   const at = (co: string) => {
     let l = out.get(co);
@@ -737,8 +747,22 @@ function logText(x: Ctx, e: PodLogEntry): string {
   }
 }
 
-/** Changes with every change to the stored pod, and to whose names show in it. */
-const stampOf = (x: Ctx, p: StoredPod) => createHash("sha256").update(`${namesOn() ? 1 : 0}|${p.members.map((m) => (x.out(m.id) ? (googleCovered(x.s, m.id) ? 2 : 1) : 0)).join("")}|${JSON.stringify(p)}`).digest("base64url").slice(0, 16);
+/**
+ * What stands behind the names in a pod and isn't in the pod itself: who still has an account and keeps in view, the Google and
+ * the files each one brought in, and who asked to be taken off. A page left open sees these change as it sees the pod change.
+ */
+function behind(x: Ctx, p: StoredPod): string {
+  const s = x.s as State & { network?: Record<string, { google?: { connectedAt?: string }; gmail?: { connectedAt?: string } } | undefined>; paths?: Record<string, { linkedin?: { at?: string }; csv?: { at?: string }; away?: string[] } | undefined> };
+  const mates = p.members.map(({ id }) => {
+    const n = s.network?.[id];
+    const f = s.paths?.[id];
+    return [x.idx.byId.has(id), n?.google?.connectedAt, n?.gmail?.connectedAt, f?.linkedin?.at, f?.csv?.at, f?.away?.length];
+  });
+  const asked = Object.values(s.leadersRemoved ?? {}).reduce((n, v) => n + v.length, 0);
+  return JSON.stringify([mates, asked, Object.keys(s.closures ?? {}).length, keptBack(x.seed, x.s).size]);
+}
+/** Changes with every change to the stored pod, to whose names show in it, and to what stands behind them. */
+const stampOf = (x: Ctx, p: StoredPod) => createHash("sha256").update(`${namesOn() ? 1 : 0}|${p.members.map((m) => (x.out(m.id) ? (googleCovered(x.s, m.id) ? 2 : 1) : 0)).join("")}|${behind(x, p)}|${JSON.stringify(p)}`).digest("base64url").slice(0, 16);
 
 export interface PodViewOpts {
   /** How many targets to list (TARGETS_PAGE at least). Totals never depend on it. */
@@ -876,6 +900,7 @@ export async function podView(token: string | null, id: unknown, opts: PodViewOp
     myShare: p.members.find((m) => m.id === x.me.id)?.share ?? null,
     myNames: givesNames(p, x.me.id, x.out),
     namesOn: x.out(x.me.id),
+    askNames: x.out(x.me.id) && p.members.some((m) => m.id === x.me.id && m.share === true && m.named === undefined),
     reach,
     stamp: stampOf(x, p),
     members,
@@ -994,7 +1019,7 @@ export async function reachView(token: string | null, id: unknown, q: unknown, r
   const p = myPod(x, id);
   const named = namedBy(x, p);
   const raw = await rawFor(x.seed, x.s, p, x.nowMs);
-  const priv = T.privateMemberKeys(x.seed, x.s);
+  const priv = keptBack(x.seed, x.s);
   // The viewer reads some pod-mate by name. Everyone else who said yes is a count.
   const reach = p.members.some((m) => m.id !== x.me.id && named(m.id));
   const qs = String(q ?? "").trim().slice(0, 120);
@@ -1106,7 +1131,7 @@ export async function mateView(token: string | null, id: unknown, matePub: unkno
   const reach = namesFlow(p, x.me.id, mate, x.out);
   const raw = await rawFor(x.seed, x.s, p, x.nowMs);
   const r = raw.mates.get(mate);
-  const priv = T.privateMemberKeys(x.seed, x.s);
+  const priv = keptBack(x.seed, x.s);
   const icp = T.idealFor(x.seed, x.s, x.me.id).icp;
   const myFn = fnOfMember(x.s, x.me);
   const first = firstOf(x, mate);
@@ -1181,7 +1206,7 @@ export async function shareView(token: string | null) {
   } catch {
     contacts = [];
   }
-  const priv = T.privateMemberKeys(x.seed, x.s);
+  const priv = keptBack(x.seed, x.s);
   let google = 0;
   let file = 0;
   const on = namesOn();
@@ -1259,7 +1284,8 @@ export type PodOp =
   | { op: "leave"; pod: unknown }
   | { op: "remove"; pod: unknown; member: unknown }
   | { op: "rename"; pod: unknown; name: unknown }
-  | { op: "share"; pod: unknown; on: unknown; names?: unknown }
+  | { op: "share"; pod: unknown; on: unknown; names?: unknown; google?: unknown }
+  | { op: "keepCount"; pod: unknown }
   | { op: "names"; pod: unknown; on: unknown }
   | { op: "source"; source: unknown; on: unknown }
   | { op: "hide"; key: unknown; on: unknown }
@@ -1474,10 +1500,23 @@ export async function podAct(token: string | null, a: PodOp): Promise<PodActResu
       case "share": {
         const p = mine(a.pod);
         const m = p.members.find((x) => x.id === me.id)!;
+        // Names only when the words they tapped said names: a page left open from before still says a count, and gets one.
+        const byName = a.on === true && a.names === true && out(me.id);
         m.share = a.on === true;
+        if (byName) m.named = true;
+        else delete m.named;
+        // The card on the pod names Google too, so its yes covers the Google they have now.
+        if (byName && a.google === true) coverGoogle(s, me.id, nowMs);
         p.version++;
-        const say = shareCopy(out(me.id));
+        const say = shareCopy(a.on === true ? byName : out(me.id));
         return { message: m.share ? say.saidYes : say.saidNo, pod: p.id };
+      }
+      case "keepCount": {
+        const p = mine(a.pod);
+        const m = p.members.find((x) => x.id === me.id)!;
+        if (m.share === true && m.named !== true) m.named = false;
+        p.version++;
+        return { message: NAMES_HERE.kept, pod: p.id };
       }
       case "names": {
         // The one switch, every pod at once. Off, a yes to a count stays as it was.
@@ -1532,7 +1571,7 @@ export async function podAct(token: string | null, a: PodOp): Promise<PodActResu
         const askId = newId("pa");
         const conv: StoredConversation = { id: newId("cv"), a: me.id, b: to, about: { companyId: co, engagementId: "" }, kind: "pod", podAsk: { pod: p.id, ask: askId, title: cleanText(c.title || "Someone", 80), status: "open" }, messages: [], readAt: { a: now }, status: "open", createdAt: now };
         (s.conversations ??= []).push(conv);
-        p.asks.push({ id: askId, by: me.id, to, companyId: co, key: c.key, conv: conv.id, at: now, status: "open" });
+        p.asks.push({ id: askId, by: me.id, to, companyId: co, key: c.key, conv: conv.id, at: now, status: "open", src: srcOf(c.src) });
         p.version++;
         return { message: `Asked ${first(to)} for an intro in Messages.`, pod: p.id };
       }

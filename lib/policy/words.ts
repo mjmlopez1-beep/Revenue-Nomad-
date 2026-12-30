@@ -37,7 +37,9 @@ export const NAMES_SWITCH = { label: "Names in my pods", on: "Your pods see name
  */
 let podsSee = false;
 export const setPodsSee = (names: boolean) => void (podsSee = names);
-export const onlyYou = (what = "them") => (podsSee ? `Only you and your pods see ${what}.` : `Only you see ${what}.`);
+/** The same line for a member the server knows (`names`: lib/policy/agree.ts namesOut), where it words the answer itself. */
+export const onlyYouAnd = (names: boolean, what = "them") => (names ? `Only you and your pods see ${what}.` : `Only you see ${what}.`);
+export const onlyYou = (what = "them") => onlyYouAnd(podsSee, what);
 export const seenBy = () => (podsSee ? "You and your pods" : "Only you");
 export const beyond = () => (podsSee ? "outside your pods" : "to another member");
 export const contactsShown = () => (podsSee ? "your contacts outside your pods" : "your contacts to anyone");

@@ -14,7 +14,7 @@ import { Avatar } from "../../ui/Avatar";
 import { useApp, takeOpenedPods, podsOpenedDone, podWasAsked } from "../shell/pages";
 import { HowThis } from "../HowThis";
 import { NAMES_SWITCH } from "@/lib/policy/words";
-import { ONLY_POD, POD_INVITE_SAY, count, plural, podCountSay, reachHead, shareCopy, wayInSay, type PodLevel } from "@/lib/pods/core";
+import { NAMES_HERE, ONLY_POD, POD_INVITE_SAY, count, plural, podCountSay, reachHead, shareCopy, wayInSay, type PodLevel } from "@/lib/pods/core";
 import { act, getJoin, getList, getPod, type PodPageView, type PodsListView, type TargetView } from "./api";
 import { Closest, Legend, NetworkMap, Ring } from "./PodViz";
 import { dayWords, Board, GiveTake, Invite, MateNet, Needs, Pitch, Plan, Reach, Share, Talk } from "./PodMore";
@@ -548,6 +548,16 @@ function Overview({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) {
               <button type="button" className="pd-btn ghost" onClick={() => void run({ op: "share", pod: pod.id, on: false })}>Not now</button>
             </div>
           </section>
+        ) : pod.askNames ? (
+          <section className="pd-card pd-ov-card" data-card="needs">
+            <Tag tone="lime">Needs you</Tag>
+            <h2 className="pd-h2">{NAMES_HERE.ask}</h2>
+            <p className="pd-line pd-need-line">{NAMES_HERE.line}</p>
+            <div className="pd-acts">
+              <button type="button" className="pd-btn dark" onClick={() => void run({ op: "share", pod: pod.id, on: true, names: true, google: true })}>{NAMES_HERE.yes}</button>
+              <button type="button" className="pd-btn ghost" onClick={() => void run({ op: "keepCount", pod: pod.id })}>{NAMES_HERE.no}</button>
+            </div>
+          </section>
         ) : ask ? (
           <section className="pd-card pd-ov-card" data-card="needs">
             <Tag tone="lime">Needs you</Tag>
@@ -701,7 +711,7 @@ function Settings({ pod, go, run, framed }: { pod: PodPageView; go: Go; run: Run
     // The invite screen holds the invite link and the pod's activity log too.
     ...(pod.isLeader ? [{ key: "invite", label: "Invite, link and activity", sub: pod.link ? `Your link works until ${dayWords(pod.linkUntil)}` : pod.linkEnded ? `Your link ended ${dayWords(pod.linkEnded)}` : "Your link is off", on: () => go({ k: "invite", id: pod.id }) }] : []),
     ...(pod.isLeader ? [{ key: "rename", label: "Rename the pod", sub: pod.name, on: () => setRenaming(pod.name) }] : []),
-    { key: "sharing", label: sharing ? "Stop sharing with this pod" : shareCopy(pod.namesOn).switchLabel, sub: !sharing ? "Your pod sees nobody you know" : pod.myNames ? "This pod sees names" : "Your pod sees how many, but not who", on: () => void run({ op: "share", pod: pod.id, on: !sharing }) },
+    { key: "sharing", label: sharing ? "Stop sharing with this pod" : shareCopy(pod.namesOn).switchLabel, sub: !sharing ? "Your pod sees nobody you know" : pod.myNames ? "This pod sees names" : "Your pod sees how many, but not who", on: () => void run({ op: "share", pod: pod.id, on: !sharing, names: pod.namesOn }) },
     // The one switch for names, every pod at once: the same one Settings has.
     ...(pod.reach ? [{ key: "names", label: pod.namesOn ? "Turn names off" : "Turn names on", sub: pod.namesOn ? "In every pod you're in, at once" : NAMES_SWITCH.turnOn, on: () => void run({ op: "names", on: !pod.namesOn }, () => void c.refresh()) }] : []),
     { key: "share", label: "What you share", sub: "Your sources and hidden people", on: () => go({ k: "share" }) },

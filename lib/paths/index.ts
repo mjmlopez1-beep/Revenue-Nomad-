@@ -58,6 +58,7 @@ import {
 import { EMPTY_SOURCES, warmLine, type PeopleCount } from "../countRules";
 import { ownOf } from "../ownKeys";
 import { forgetKnown } from "../notify/knownForget";
+import { namesOut } from "../policy/agree";
 
 export { pathsOn, shownName, linkMatch };
 const OFF = "Ways in aren't on for Merlin yet.";
@@ -128,7 +129,7 @@ export async function importConnections(token: string | null, text: unknown, now
   });
   const answer = (await pathsView(token, nowMs))!;
   const n = r.rows.length;
-  const added = addedWords(n, fresh, ["connection", "connections"]);
+  const added = addedWords(n, fresh, ["connection", "connections"], namesOut(w.s)(w.m.id));
   // A names-only file (LinkedIn's from December 2026): said plainly, with how many its profile links placed.
   const li = answer.on ? answer.linkedin : null;
   return { answer, message: r.namesOnly ? `${added} ${namesOnlyWords(li?.byLink ?? 0, networkOn() && googleConfigured())}` : added };
@@ -160,7 +161,7 @@ export async function importContacts(token: string | null, text: unknown, nowMs 
   });
   const answer = (await pathsView(token, nowMs))!;
   const n = r.rows.length;
-  return { answer, message: addedWords(n, fresh, ["contact", "contacts"]) };
+  return { answer, message: addedWords(n, fresh, ["contact", "contacts"], namesOut(w.s)(w.m.id)) };
 }
 
 /** Delete the contacts CSV and everything worked out from it (its ways in, plans through it). */

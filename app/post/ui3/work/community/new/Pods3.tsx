@@ -5,7 +5,7 @@
  * pod's own page drawn here: the pod's name, one sentence, and the tabs Overview, Companies, Board, Messages, Members and Settings.
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ONLY_POD, count, shareCopy } from "@/lib/pods/core";
+import { NAMES_HERE, ONLY_POD, count, shareCopy } from "@/lib/pods/core";
 import { PodsPage, whenWord, type PodsLook } from "../../../../pods/PodsPage";
 import { PodSwitcher } from "../../../../pods/PodNav";
 import type { PodPageView, PodsListView, TargetView } from "../../../../pods/api";
@@ -162,6 +162,11 @@ function Overview3({ pod, go, run, onAdd }: { pod: PodPageView; go: Go; run: Run
       <button type="button" className={`bi-btn${steps.show ? "" : " lime"}`} onClick={() => void run({ op: "share", pod: pod.id, on: true })}>{say.yes}</button>
       <button type="button" className="bi-btn" onClick={() => void run({ op: "share", pod: pod.id, on: false })}>Not now</button>
     </One>
+  ) : pod.askNames ? (
+    <One tag="Needs you" cls="g" head={NAMES_HERE.ask} line={NAMES_HERE.line} card="needs">
+      <button type="button" className={`bi-btn${steps.show ? "" : " lime"}`} onClick={() => void run({ op: "share", pod: pod.id, on: true, names: true, google: true })}>{NAMES_HERE.yes}</button>
+      <button type="button" className="bi-btn" onClick={() => void run({ op: "keepCount", pod: pod.id })}>{NAMES_HERE.no}</button>
+    </One>
   ) : ask ? (
     <One tag="Needs you" cls="g" pic={asker ? mateAv(asker, 44) : null} head={`${ask.text}.`} line={asks.length > 1 ? `${asks.length - 1} more ${asks.length === 2 ? "ask waits" : "asks wait"} after this one.` : undefined} card="needs">
       <button type="button" className={`bi-btn${steps.show ? "" : " lime"}`} onClick={() => openAsk(ask)}>{askSay}</button>
@@ -209,7 +214,7 @@ function Overview3({ pod, go, run, onAdd }: { pod: PodPageView; go: Go; run: Run
     return (
       <div className="cx3-ov">
         {setup}
-        {(share || ask) && needs}
+        {(share || pod.askNames || ask) && needs}
         {pod.changed.length > 0 && changed}
       </div>
     );

@@ -158,7 +158,7 @@ async function main() {
       mutate((s) => {
         for (const c of seed.companies) for (const id of [OLD, NEWM]) (s.unlocks[`${c.id}.identity`] ??= []).includes(id) || s.unlocks[`${c.id}.identity`].push(id);
         const p = PC.newPod(POD, "Both kinds", OLD, null, "k", new Date(now).toISOString()) as unknown as Any;
-        p.members = [OLD, NEWM].map((id) => ({ ...p.members[0], id, share: true }));
+        p.members = [OLD, NEWM].map((id) => ({ ...p.members[0], id, share: id === OLD ? true : null }));
         s.pods = { list: [p], share: {} };
         s.paths = { ...s.paths, [OLD]: { linkedin: row("Olga", "Beforemade", "Juniper Grid", "CFO") }, [NEWM]: { linkedin: row("Nils", "Aftermade", "Alder Systems", "CTO") } };
         delete s.grow.agreed[OLD];

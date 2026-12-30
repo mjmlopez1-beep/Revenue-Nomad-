@@ -393,7 +393,7 @@ function Detail({ k, row, data, onNotif, flash, pick, onStop, onDone }: { k: Con
       <div className="st-detail">
         <div className="st-detail-main">
           <strong className="st-detail-h">{x ? "Your LinkedIn data export is in" : "Bring in your LinkedIn data export"}</strong>
-          <span>The whole .zip LinkedIn gives you, read on this device. You see which files Merlin reads and which it never opens, and tick what it may use. Only you see it.</span>
+          <span>The whole .zip LinkedIn gives you, read on this device. You see which files Merlin reads and which it never opens, and tick what it may use. {onlyYou("it")}</span>
         </div>
         <Facts
           title={x ? "ON FILE NOW" : "WHAT MERLIN KEEPS"}
@@ -406,9 +406,9 @@ function Detail({ k, row, data, onNotif, flash, pick, onStop, onDone }: { k: Con
                   ["Who vouched", (x.counts.vouch ?? 0).toLocaleString("en-US")],
                   ["Roles to confirm", (x.counts.positions ?? 0).toLocaleString("en-US")],
                   ["Brought in", dayWords(x.at, nowMs)],
-                  ["Seen by", "Only you"],
+                  ["Seen by", seenBy()],
                 ]
-              : [["Per person", "Profile link, name, message counts and days"], ["Never", "A message's words"], ["Seen by", "Only you"], ["Cost", "Free, no credits"]]
+              : [["Per person", "Profile link, name, message counts and days"], ["Never", "A message's words"], ["Seen by", seenBy()], ["Cost", "Free, no credits"]]
           }
         />
         <FeedsBox row={row} />

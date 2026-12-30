@@ -22,6 +22,7 @@
  * own words for someone ("You know them as ...") come only from what the member brought in
  * themselves. Never another member's network.
  */
+import { onlyYou } from "@/lib/policy/words";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Cell, EngagementRec, FractionalRec, FractionalsView, PersonRec } from "@/lib/tableTypes";
 import type { KnownPersonView, PathSource } from "@/lib/paths/types";
@@ -346,7 +347,7 @@ export function PersonBubble({ anchor, i, p, e = null, known, onClose, stage, on
           )}
         </div>
         <div className="pb-foot">
-          <span>Only you see how you know someone. Merlin keeps who and when, never what was said, and never sends for you.</span>
+          <span>{onlyYou("how you know someone")} Merlin keeps who and when, never what was said, and never sends for you.</span>
           {known0 && (
             <button type="button" className="btn btn-sm btn-ghost" disabled={busy} onClick={() => void away(true)}>
               Not a relationship

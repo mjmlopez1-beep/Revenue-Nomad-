@@ -328,13 +328,21 @@ export function Reach({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) 
     void search.run({ q: "", role: "" });
     return () => search.stop();
   }, [search]);
+  // The pod changed while this is open (someone hidden, left or turned names off): what was asked is read again, so nothing stays on screen that is gone.
+  const asked = useRef({ q: "", role: "" });
+  const stamp = useRef(pod.stamp);
+  useEffect(() => {
+    if (stamp.current === pod.stamp) return;
+    stamp.current = pod.stamp;
+    void search.run(asked.current);
+  }, [pod.stamp, search]);
   const data = res.status === "ok" ? res.data : null;
   const names = data?.reach ?? pod.reach;
   const cutPeople = !!data && names && data.shown.people < data.total.people;
   const cut = !!data && (cutPeople || data.shown.companies < data.total.companies);
   return (
     <section className="pd-sec">
-      <form className="pd-search" onSubmit={(e) => (e.preventDefault(), void search.run({ q, role }))}>
+      <form className="pd-search" onSubmit={(e) => (e.preventDefault(), (asked.current = { q, role }), void search.run({ q, role }))}>
         <label className="pd-field">
           <span>Company</span>
           <input className="pd-input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="A name or a website, like acme.com" />
@@ -795,7 +803,8 @@ export function MateNet({ pod, mate, go, run }: { pod: PodPageView; mate: string
   const [fn, setFn] = usePlace<string>(`mate.fn.${mate}`, "");
   const [ind, setInd] = usePlace<string>(`mate.industry.${mate}`, "");
   const load = useCallback(() => (setErr(null), getMate(pod.id, mate).then(setData, (e: Error) => setErr(e.message || FAILED_LOAD))), [pod.id, mate]);
-  useEffect(() => void load(), [load]);
+  // Read again when the pod changed while this is open.
+  useEffect(() => void load(), [load, pod.stamp]);
   const rows = useMemo(() => (data?.rows ?? []).filter((r) => (!fits || r.fits) && (!fn || r.fns.includes(fn)) && (!ind || r.industry === ind)), [data, fits, fn, ind]);
   const fns = useMemo(() => [...new Set((data?.rows ?? []).flatMap((r) => r.fns))].sort(), [data]);
   return (
@@ -868,8 +877,8 @@ export function Share({ go, run }: { go: Go; run: Run }) {
         <>
           {d.pods.map((p) => (
             <section key={p.id} className="pd-card pd-switchrow">
-              <span className="pd-grow"><b>{shareCopy(d.names).switchLabel}</b><span className="pd-muted">{p.name}</span></span>
-              <Switch on={p.share === true || p.names} label={`${shareCopy(d.names).switchLabel}: ${p.name}`} onChange={(on) => again({ op: "share", pod: p.id, on })} />
+              <span className="pd-grow"><b>{shareCopy(p.share === true ? p.names : d.names).switchLabel}</b><span className="pd-muted">{p.name}</span></span>
+              <Switch on={p.share === true || p.names} label={`${shareCopy(p.share === true ? p.names : d.names).switchLabel}: ${p.name}`} onChange={(on) => again({ op: "share", pod: p.id, on, names: d.names })} />
             </section>
           ))}
           {/* The one switch for names, every pod at once: the same one Settings has. */}
