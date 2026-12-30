@@ -113,7 +113,7 @@ const tierMoves = new Map<string, { tier: Tier; run: Promise<{ message: string }
  * address to open; the rest change the subscription at Stripe first, then here (the webhook that
  * follows agrees).
  */
-export async function billingAction(token: string | null, op: BillingOp, body: { interval?: unknown; tier?: unknown }, origin?: string): Promise<{ url?: string; message?: string; todayCents?: number }> {
+export async function billingAction(token: string | null, op: BillingOp, body: { interval?: unknown; tier?: unknown; from?: unknown }, origin?: string): Promise<{ url?: string; message?: string; todayCents?: number }> {
   if (!billingLive()) throw new ActionError(NOT_LIVE);
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);

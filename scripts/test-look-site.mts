@@ -101,11 +101,12 @@ try {
 
   /* ---------- 1. who, what, and how ---------- */
   const REAL = { ...ON, RN_VISITORS_POLICY: "" };
-  const who = (o: object = {}) => ({ owner: false, ownersTest: false, agreed: "1.15", ...o });
+  const who = (o: object = {}) => ({ owner: false, ownersTest: false, agreed: { v: "1.15", how: "join" }, ...o });
   check("off by default, and it needs Who's looking on Home and members' own websites", !E.lookSiteEnv({ ...ON, RN_LOOK_SITE: "" }) && !E.lookSiteEnv({ ...ON, RN_LOOK_SITE: "yes" }) && !E.lookSiteEnv({ ...ON, RN_LOOK_HOME: "" }) && !E.lookSiteEnv({ ...ON, RN_VISITORS_SITES: "" }) && E.lookSiteEnv(ON) === "1");
-  check("a member who joined before 1.16 waits for it; one who joined with it does not", !F.siteOpen(who(), REAL, "2026-01-01") && F.siteOpen(who({ agreed: "1.16" }), REAL, "2026-01-01"));
-  check("a test member the owner made does not wait", F.siteOpen(who({ ownersTest: true }), REAL, "2026-01-01"));
-  check("on for the owner alone: nobody else", !F.siteOpen(who({ agreed: "1.16" }), { ...REAL, RN_LOOK_SITE: "owner" }) && F.siteOpen(who({ owner: true, agreed: "1.16" }), { ...REAL, RN_LOOK_SITE: "owner" }) && F.siteOpen(who({ ownersTest: true }), { ...REAL, RN_LOOK_SITE: "owner" }));
+  check("a member who joined before 1.16 waits for it; one who joined with it does not", !F.siteOpen(who(), REAL, Date.parse("2026-01-01")) && F.siteOpen(who({ agreed: { v: "1.16", how: "join" } }), REAL, Date.parse("2026-01-01")));
+  check("turning on names in pods that day is not a yes to this", !F.siteOpen(who({ agreed: { v: "1.16", how: "switch" } }), REAL, Date.parse("2026-01-01")));
+  check("a test member the owner made does not wait", F.siteOpen(who({ ownersTest: true }), REAL, Date.parse("2026-01-01")));
+  check("on for the owner alone: nobody else", !F.siteOpen(who({ agreed: { v: "1.16", how: "join" } }), { ...REAL, RN_LOOK_SITE: "owner" }) && F.siteOpen(who({ owner: true, agreed: { v: "1.16", how: "join" } }), { ...REAL, RN_LOOK_SITE: "owner" }) && F.siteOpen(who({ ownersTest: true }), { ...REAL, RN_LOOK_SITE: "owner" }));
   const SIGNS: [string, string][] = [
     ["wordpress", '<link href="/wp-content/themes/a.css">'], ["webflow", '<html data-wf-site="1">'], ["wix", '<img src="https://static.wixstatic.com/a.png">'], ["squarespace", pages[HOST]],
     ["framer", '<script src="https://framerusercontent.com/a.js">'], ["hubspot", '<meta content="HubSpot" name="generator">'], ["godaddy", '<img src="//img1.wsimg.com/a.png">'], ["code", '<script src="/_next/static/a.js">'],

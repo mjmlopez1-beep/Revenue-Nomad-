@@ -9,13 +9,13 @@ import { aheadOfPolicy, lookSiteEnv } from "./env";
 
 export const SITE_SINCE = "1.16";
 /** Pure, for the suite. */
-export const siteOpen = (who: { owner: boolean; ownersTest: boolean; agreed?: string }, env: Record<string, string | undefined> = process.env, today?: string): boolean => {
+export const siteOpen = (who: { owner: boolean; ownersTest: boolean; agreed?: { v: string; how: string } }, env: Record<string, string | undefined> = process.env, nowMs?: number): boolean => {
   const on = lookSiteEnv(env);
   if (!on || (on === "owner" && !who.owner && !who.ownersTest)) return false;
-  return who.ownersTest || aheadOfPolicy(env) || inForceFor(SITE_SINCE, who.agreed, today);
+  return who.ownersTest || aheadOfPolicy(env) || inForceFor(SITE_SINCE, who.agreed?.how === "join" ? who.agreed.v : undefined, nowMs);
 };
 export function siteFor(seed: Seed, s: State, member: string | Member): boolean {
   if (!lookSiteEnv()) return false;
   const m = typeof member === "string" ? tableInternals.memberIndex(seed, s).byId.get(member) : member;
-  return !!m && siteOpen({ owner: isOwner(m), ownersTest: isOwnersTest(seed, s, m), agreed: s.grow?.agreed?.[m.id]?.v });
+  return !!m && siteOpen({ owner: isOwner(m), ownersTest: isOwnersTest(seed, s, m), agreed: s.grow?.agreed?.[m.id] });
 }
