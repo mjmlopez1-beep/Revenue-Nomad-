@@ -1168,7 +1168,9 @@ export function keepUndo(e: PipelineEntry, was: string, nowMs: number, beside: P
     if (k in before) prev[k] = before[k];
     if (k in after) post[k] = after[k];
   }
-  if (Object.keys(prev).length || Object.keys(post).length || Object.keys(beside).length) e.markUndo = { ...tapAt(nowMs), prev: JSON.stringify(prev), post: JSON.stringify(post), ...beside };
+  // The same note marked sent twice changes nothing the second time: the first tap's Undo stays.
+  const { mark: _mark, ...also } = beside;
+  if (Object.keys(prev).length || Object.keys(post).length || Object.keys(also).length) e.markUndo = { ...tapAt(nowMs), prev: JSON.stringify(prev), post: JSON.stringify(post), ...beside };
 }
 /**
  * Take the last tap back: each thing it changed goes back as it was, unless something changed it again since (another tab, a
