@@ -316,7 +316,7 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
               mark the people who vouched for you, matched by name and company together, never a name alone. Your positions become seats you can confirm one by one,
               and the companies you follow there become companies you can follow here: nothing is added until you tick it. If you tick them, your posts set
               your writing voice (only the style is kept, never a post), and the recommendations you received are kept as proof in your Evidence Bank by first
-              name and company. Only you see any of it, and Remove in Settings deletes all of it.
+              name and company. Only you see any of it{pods ? ", apart from what your pods see" : ""}, and Remove in Settings deletes all of it.
             </p>
           </section>
 

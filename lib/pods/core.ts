@@ -153,6 +153,8 @@ export const shareCopy = (names: boolean): ShareCopy =>
         reachNote: "Your pod shares counts here. Who each pod-mate knows stays private.",
         previewNone: "Nothing yet. Connect Google or upload your connections in Warm Paths.",
       };
+/** To a member who said yes to a count here, and whose names show in their other pods: asked once, on the pod. */
+export const NAMES_HERE = { ask: "Show this pod names of people you know?", line: "This pod sees a count today. Google contacts are included.", yes: "Show names", no: "Keep the count", kept: "Your pod still sees a count, never who." } as const;
 /** The preview when the member shares with no pod: nothing leaves, and the screen says so. */
 export const PREVIEW_OFF = "Nothing. Your pod sharing is off.";
 
@@ -206,6 +208,11 @@ export interface PodMember {
   at: string;
   /** This pod's own answer. true: yes to a count, null: never answered, false: no, so this pod sees nothing, names included. Never read as a yes to names. */
   share: boolean | null;
+  /**
+   * A yes to a count (`share: true`) said "They don't see who", so it stays a count whatever they agreed to as they joined Merlin,
+   * until they answer for names: true shows them here, false keeps the count and stops asking. Nothing: not asked since.
+   */
+  named?: boolean;
 }
 export interface PodInvite {
   to: string;
@@ -292,6 +299,8 @@ export interface PodAsk {
   conv: string;
   at: string;
   status: "open" | "made" | "no";
+  /** Where `to` had them from. The title goes from the ask once every one of these is off or gone. */
+  src?: ShareSource[];
 }
 export interface PodNeed {
   id: string;
@@ -505,10 +514,10 @@ export const shareOf = (st: PodStore | undefined, id: string): ShareSettings => 
 /** Whose names may show to their pods now: lib/policy/agree.ts namesOut (they agreed, their switch is on, names may pass at all). */
 export type NamesOut = (id: string) => boolean;
 
-/** Whether `id` shows names to pod `p`: their own agreement, and no "no" to this pod. */
+/** Whether `id` shows names to pod `p`: their own agreement, no "no" to this pod, and no yes to a count that said "not who" (PodMember.named). */
 export function givesNames(p: StoredPod, id: string, out: NamesOut): boolean {
   const m = p.members.find((x) => x.id === id);
-  return !!m && m.share !== false && out(id);
+  return !!m && m.share !== false && (m.share !== true || m.named === true) && out(id);
 }
 /** Whether `viewer` sees names, titles and how well they are known from `owner` in pod `p`. It rests on the owner alone. */
 export function namesFlow(p: StoredPod, viewer: string, owner: string, out: NamesOut): boolean {
@@ -529,13 +538,15 @@ export function contactsFlow(p: StoredPod, viewer: string, owner: string, out: N
 
 /**
  * The title an intro ask carries, for this reader: the one asked always reads it (they know the person). The one who asked
- * reads it only while names still pass between the two and the person isn't hidden since. Else "Someone".
+ * reads it only while names still pass between the two, the person isn't hidden since, and where they came from is still there
+ * and on (`still`: lib/policy/agree.ts stillShares). Else "Someone".
  */
-export function podAskTitle(st: PodStore | undefined, c: { b: string; podAsk?: { pod: string; ask: string; title: string } }, reader: string, out: NamesOut): string {
+export function podAskTitle(st: PodStore | undefined, c: { b: string; podAsk?: { pod: string; ask: string; title: string } }, reader: string, out: NamesOut, still: (owner: string, src: readonly ShareSource[]) => boolean): string {
   if (!c.podAsk || reader === c.b) return c.podAsk?.title || "Someone";
   const p = st?.list.find((x) => x.id === c.podAsk!.pod);
-  const key = p?.asks.find((a) => a.id === c.podAsk!.ask)?.key;
-  const open = !!p && !!key && namesFlow(p, reader, c.b, out) && !shareOf(st, c.b).hidden.includes(key);
+  const ask = p?.asks.find((a) => a.id === c.podAsk!.ask);
+  const key = ask?.key;
+  const open = !!p && !!key && namesFlow(p, reader, c.b, out) && !shareOf(st, c.b).hidden.includes(key) && still(c.b, ask?.src ?? []);
   return open ? c.podAsk.title || "Someone" : "Someone";
 }
 
