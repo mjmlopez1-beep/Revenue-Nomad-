@@ -126,7 +126,7 @@ export const notTheirsWords = (x: NotTheirs): string =>
   : `${x.host} is shared by many people. Type a website of your own.`;
 export const OWN_FIRM = { yes: "Yes, it's mine", no: "Use another website" } as const;
 /** By the button that adds one, as the Terms say it (app/terms/Terms.tsx). */
-export const YOURS_ONLY = "Add only a website that is yours.";
+export const YOURS_ONLY = "Only add a website you own.";
 /** The statement for the privacy page of a member's own website, which the Terms and /privacy ask for. It names what the line does and nothing more (lib/policy/visitors.ts has it in full). */
 export const NOTICE = "This website uses Merlin to see which companies visit, using your internet address to find the company, not the person. Turn on Do Not Track or Global Privacy Control in your browser and Merlin looks nothing up.";
 /** The owner's sentence for once Merlin counts a website's visits (Privacy 1.16, lib/policy/uses.ts VISITS_116). `counts`: that is on. */
@@ -146,14 +146,14 @@ export const ADD_WORDS = {
 } as const;
 /** Connect, on the profile's row (RN_LOOK_CONNECT). */
 export const CONNECT_WORDS = {
-  ask: "Show Merlin who looks at your profile?",
+  ask: "See who visits your profile?",
   yes: "Connect",
   no: "Cancel",
   on: "Connected",
   off: "Turn off",
   back: "Turn on",
   /** Under it, while Revenue Nomad's site sends no visits yet. */
-  soon: "Visits start when Revenue Nomad turns this on.",
+  soon: "Visits will show up once Revenue Nomad turns this on.",
   /** Its email there is not the sign-in email. */
   other: "Your Revenue Nomad profile uses another email.",
   same: (email: string) => `Use ${email} on Revenue Nomad, then connect.`,
