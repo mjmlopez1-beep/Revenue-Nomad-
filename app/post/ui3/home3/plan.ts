@@ -49,8 +49,8 @@ export function ageLine(signal: string): string | null {
   return month ? `The news is from ${month}.` : null;
 }
 export const addedLine = (day: string): string => `You added it on ${new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" })}.`;
-/** One line under a company in Next up: who is there. */
-export const wayLine = (w: DayWay | undefined): string => (!w || w.kind === "find" || w.kind === "locked" ? "You know nobody there yet." : w.head);
+/** One line under a company in Next up: who is there. Null: not opened yet, so nobody has looked. */
+export const wayLine = (w: DayWay | undefined): string | null => (!w || w.kind === "locked" ? null : w.kind === "find" ? "You know nobody there yet." : w.head);
 
 /** Pipeline's tile: what waits there beside the lead, else the deals in play. Null: nothing there. */
 export function pipeWords(day: Pick<HomeDay, "follow" | "targets" | "pipeline">, lead: Lead): string | null {

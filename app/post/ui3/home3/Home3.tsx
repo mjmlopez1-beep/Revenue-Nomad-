@@ -181,16 +181,16 @@ function PickLead({ p, t, lime }: { p: DayPick; t: DayTarget | null; lime: strin
             )}
           </>
         }
-        side={shut && !added ? <Opens /> : side}
+        side={shut && !added ? <Opens named={!!p.co.name} /> : side}
       />
       {sheet}
     </>
   );
 }
-const Opens = () => (
+const Opens = ({ named }: { /** The trial names it already. */ named: boolean }) => (
   <Soft title="What opens">
     <ul className="h3-opens">
-      {["Company name", "Who decides", "Who you know there"].map((x, k) => (
+      {["Company name", "Who decides", "Who you know there"].slice(named ? 1 : 0).map((x, k) => (
         <li key={x}>
           <span>{x}</span>
           <i style={{ width: `${[46, 38, 42][k]}%` }} aria-hidden="true" />
@@ -341,7 +341,7 @@ function NextUp({ day, lead, news }: { day: HomeDay; lead: Lead; news: HomeNews 
   for (const p of picks)
     rows.push(
       p.co.name ? (
-        <Row key={p.co.id} pic={<DayLogo co={p.co} s={48} />} title={p.head} sub={wayLine(p.way)} data-h3-row="pick" data-pick={p.co.id}>
+        <Row key={p.co.id} pic={<DayLogo co={p.co} s={48} />} title={p.head} sub={wayLine(p.way) ?? p.facts} data-h3-row="pick" data-pick={p.co.id}>
           {btn("Open", () => c.openCompany(p.co.id), `Open ${p.co.name}`)}
         </Row>
       ) : (
@@ -352,7 +352,7 @@ function NextUp({ day, lead, news }: { day: HomeDay; lead: Lead; news: HomeNews 
     );
   // No company of today's is on the page: what Crystal Ball's own badge says.
   const shown = picks.length + (lead.is === "pick" ? 1 : 0);
-  if (!shown && day.ready)
+  if (!shown && day.ready && (lead.is !== "none" || fresh))
     rows.push(
       <Row key="none" pic={<Mark n="orb" />} title={newWords(fresh)} data-h3-row="new" data-n={`${fresh}`}>
         {btn("Open Crystal Ball", () => c.openPage("radar"))}

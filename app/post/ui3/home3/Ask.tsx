@@ -36,7 +36,7 @@ const Joins = () => (
   </Soft>
 );
 const Fact = () => (
-  <Soft title="You share it, you earn it">
+  <Soft title="What you earn">
     <div className="h3-fact">
       <p>
         <Mark n="Kestrel Bio" s={40} />
