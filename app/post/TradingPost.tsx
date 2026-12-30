@@ -45,6 +45,7 @@ import { crystalView, lookView, onCrystalView, onLookView } from "./ui3/crystalV
 import type { Me } from "@/lib/tableTypes";
 import { CompanyLogo, IconChevron, IconFilter, IconPlus, IconSearch, IconX, SERVER_PROBLEM, copyMyLink, calmRefusal, leavePageToasts, useToast, type Act, type View } from "../ui/shared";
 import { Problem } from "../ui/Problem";
+import { openFresh, ownPop, ownPopDone, usePlaceShell } from "../ui/place";
 import { PageHead } from "../ui/system";
 import { looksLikeFullName, useAddHold, useExactFind } from "../ui/find";
 import { GlobalSearch } from "./search/GlobalSearch";
@@ -1692,10 +1693,12 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
         // If the browser never answers with a popstate, stop waiting and mark this entry as where we are.
         goingBack.current = setTimeout(() => {
           goingBack.current = null;
+          ownPopDone();
           try {
             window.history.replaceState({ ...window.history.state, tpd: depthRef.current }, "", urlRef.current);
           } catch {}
         }, 800);
+        ownPop();
         window.history.go(want - cur);
       } else if (want === 0 && atHome() !== (pageNowRef.current === "today")) {
         // Today to the table (Browse all companies) or back (Home): an entry of its own, so Back returns to Today.
@@ -2090,6 +2093,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   };
   const goHome = () => {
     if (!okToLeave()) return;
+    openFresh();
     setPage("today");
     setDrawer(null);
     setQuery("");
@@ -3397,6 +3401,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   const navTo2 = useStable((it: NavItem2) => {
     const k = it.key;
     if (k !== "today" && !okToLeave()) return;
+    openFresh();
     setEditor(null);
     setPop(null);
     setMoreOpen(false);
@@ -3726,6 +3731,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
    * (drawer, ?c=), so J and K, Esc, the address and Back work as they did.
    */
   const recordPage = ui2 && (!phone || ui3) && !!drawer && !!drawerInfo && page === "table" && !!pageDef("company2")?.component;
+  // Back, Forward and a reload find each page as it was left (ui/place.ts).
+  usePlaceShell(me.asMember ? `${me.id}:member` : me.id, recordPage ? "record" : onScreen);
   ctx.record = recordPage
     ? {
         info: drawerInfo!,
