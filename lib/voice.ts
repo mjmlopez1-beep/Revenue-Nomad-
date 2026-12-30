@@ -293,16 +293,42 @@ export const VOICE_SENTENCES: Record<VoiceLength, number> = { short: 3, medium: 
 /** "Short · up to 3 sentences". */
 export const lengthWords = (l: VoiceLength, dot = " · ") => `${l === "short" ? "Short" : "Medium"}${dot}up to ${VOICE_SENTENCES[l]} sentences`;
 
-/** Not a sentence's end: "Dr. Reed", "Acme Inc. Holdings", "J. Reed". */
-const ABBREVIATED = /(?:\b(?:Mr|Mrs|Ms|Dr|St|Inc|Ltd|Co|Corp|No|vs)|\b[A-Z])\.$/;
-/** A text's sentences, in order. An emoji after the last one stays with it. */
-export function sentencesOf(text: string): string[] {
+/** Facts of a note that are sentences or addresses already, not a name or a title. */
+const SAID = new Set(["sentences", "lines", "you", "now", "via", "saw", "signal", "recent", "opener", "offer", "ask", "subject", "says", "from", "from_label", "field", "id", "key", "link"]);
+/** Every name and title in a note's facts: what a template fills in (people, companies, roles, clients). */
+export function namesIn(facts: unknown): string[] {
+  const out = new Set<string>();
+  const walk = (x: unknown, deep: number) => {
+    if (typeof x === "string") return void (/[.!?…]/.test(x) && x.length <= 160 && out.add(x));
+    if (!x || typeof x !== "object" || deep > 8) return;
+    for (const [k, v] of Object.entries(x)) if (!SAID.has(k) || (Array.isArray(v) && v.some((y) => typeof y === "object"))) walk(v, deep + 1);
+  };
+  walk(facts, 0);
+  return [...out];
+}
+/** Stands in for a space inside a name while its text is split. */
+const TIED = "\uE000";
+/** Words a sentence starts with: after "Bros." or "Inc." one of these is the next sentence, any other capital is more of the name. */
+const STARTS = /^["“‘(]?(?:I|I['’]\w+|It|It['’]s|We|We['’]\w+|They|That|This|There|You|Your|My|If|When|What|Who|How|Would|Could|Can|Do|Is|Are|Up|Got|Open|Worth|Happy|Thanks|Thank|Send|Once|Either|As|In|At|Since|Hope|No|One)\b/;
+/** Not a sentence's end: "Dr. Reed", "Sr. Director", "Pinecrest Bros. Holdings", "J. Reed". */
+const ABBREVIATED = /(?:\b(?:Mr|Mrs|Ms|Mx|Dr|Sr|Jr|Prof|St|Mt|Ft|Bros|Inc|Ltd|Co|Corp|Intl|Assoc|Dept|Univ|No|vs)|\b[A-Z])\.$/;
+/**
+ * A text's sentences, in order. An emoji after the last one stays with it. `names`: what was filled in (namesIn). No sentence ends
+ * inside one of them, whatever it has in it: "Sr. Director of Sales", "Yes! Millbrook".
+ */
+export function sentencesOf(text: string, names: readonly string[] = []): string[] {
   const out: string[] = [];
-  for (const bit of text.trim().split(/(?<=[.!?…]["”’)]?)\s+(?=["“‘(]?[A-Z0-9])/)) {
-    if (out.length && ABBREVIATED.test(out[out.length - 1])) out[out.length - 1] += ` ${bit}`;
+  // By the two words around each stop, so a title said shorter than it is on file is still whole.
+  const pairs = new Set(names.flatMap((n) => [...n.replace(/\s+/g, " ").matchAll(/(\S*[.!?…]\S*) (?=(\S+))/g)].map((m) => `${m[1]} ${m[2]}`)));
+  const ends = [...new Set(names.map((n) => n.trim().split(/\s+/).pop()!).filter((w) => /[.!?…]$/.test(w)))];
+  let t = text.trim();
+  for (const p of pairs) t = t.split(p).join(p.replace(" ", TIED));
+  for (const bit of t.split(/(?<=[.!?…]["”’)]?)\s+(?=["“‘(]?[A-Z0-9])/)) {
+    const was = out[out.length - 1];
+    if (was && !STARTS.test(bit) && (ABBREVIATED.test(was) || ends.some((w) => was === w || was.endsWith(` ${w}`) || was.endsWith(`${TIED}${w}`)))) out[out.length - 1] += ` ${bit}`;
     else if (bit.trim()) out.push(bit.trim());
   }
-  return out;
+  return out.map((x) => x.replaceAll(TIED, " "));
 }
 
 /** What each part of a note is worth when there isn't room for all of it: the lowest goes first, and among equals the later one. */
@@ -315,10 +341,10 @@ export interface NotePart {
   /** Which of its sentences carry it: the first (the default), one by its place, the question, or every one. The others are extra. */
   holds?: number | "question" | "all";
 }
-/** A note's parts cut to the most sentences the member chose, whole sentences only, in the order they were. `most` null: all of them. */
-export function fitParts(parts: readonly NotePart[], most: number | null): { para: number; text: string }[] {
+/** A note's parts cut to the most sentences the member chose, whole sentences only, in the order they were. `most` null: all of them. `names`: what was filled in (namesIn). */
+export function fitParts(parts: readonly NotePart[], most: number | null, names: readonly string[] = []): { para: number; text: string }[] {
   let left = parts.flatMap((p) => {
-    const xs = sentencesOf(p.text);
+    const xs = sentencesOf(p.text, names);
     const q = xs.findIndex((x) => /\?["”’)]?(?:\s|$)/.test(x));
     const at = p.holds === "question" ? Math.max(q, 0) : typeof p.holds === "number" ? Math.min(p.holds, xs.length - 1) : 0;
     return xs.map((text, k) => ({ text, para: p.para, worth: p.holds === "all" || k === at ? p.worth : Math.min(p.worth, PART.extra) }));

@@ -16,7 +16,7 @@
 import type { RadarKind, RadarRow } from "./radar/types";
 import { tidyLine } from "./matchRules";
 import { clientKinds, firstOf, myWords, seatWords, sharedLine, type SharedCompanies } from "./partners";
-import { NEUTRAL_VOICE, PART, VOICE_SENTENCES, asSentence, expandContractions, fitParts, phraseSlot, styleOf, type NotePart, type VoiceFormality, type VoiceProfile, type VoiceStyle } from "./voice";
+import { NEUTRAL_VOICE, PART, VOICE_SENTENCES, asSentence, expandContractions, fitParts, namesIn, phraseSlot, styleOf, type NotePart, type VoiceFormality, type VoiceProfile, type VoiceStyle } from "./voice";
 import { hiredWords, knowTie, sinceMonth, type BuyerCtx, type Move, type MoveMe } from "./moves";
 import type { IntroAsk } from "./paths/intro";
 import { historyLines, openingLine, sourceNames, type WarmFacts, type WarmTie } from "./warmNote";
@@ -617,7 +617,7 @@ function renderTemplate(f: { to: { name: string } | null; me: { first: string; n
     else if (!signoff && !closePhrase) signoff = thanks;
     else if (!closePhrase || !/!$/.test(closePhrase)) parts.push({ text: thanks, para: TAIL + 1, worth: PART.thanks, holds: "all" });
   }
-  const paras = fitParts(parts, most);
+  const paras = fitParts(parts, most, namesIn(f));
   const body = paras.filter((p) => p.para < TAIL);
   if (v.emoji) body[body.length - 1].text += " 🙂";
   lines.push(...body.map((p) => p.text));

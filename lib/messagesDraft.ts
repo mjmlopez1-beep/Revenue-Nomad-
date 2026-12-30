@@ -11,7 +11,7 @@
  * their AI usage lasts (lib/messagesAi.ts). Everything here is pure, relative imports only.
  */
 import { peerNote } from "./outreachStory";
-import { NEUTRAL_VOICE, PART, VOICE_SENTENCES, asSentence, expandContractions, fitParts, phraseSlot, styleOf, type NotePart, type VoiceProfile, type VoiceStyle } from "./voice";
+import { NEUTRAL_VOICE, PART, VOICE_SENTENCES, asSentence, expandContractions, fitParts, namesIn, phraseSlot, styleOf, type NotePart, type VoiceProfile, type VoiceStyle } from "./voice";
 
 /** Why a member writes. The three reasons members message each other, a reply, and a first note between fellow fractionals. */
 export type DraftReason = "intro" | "lead" | "q" | "peer" | "reply";
@@ -128,7 +128,7 @@ export function draftMessage(f: DraftFacts, voice?: VoiceProfile | VoiceStyle | 
   const close = !short ? v.phrases.find((p) => phraseSlot(p) === "close") : undefined;
   const parts: NotePart[] = pick.map((text, k) => ({ text, para: 1, worth: !t.short.includes(t.long.indexOf(text)) ? PART.bridge : k === pick.length - 1 ? PART.ask : PART.core }));
   if (close) parts.push({ text: asSentence(close), para: 1, worth: PART.phrase, holds: "all" });
-  const body = [greet, ...fitParts(parts, voice ? VOICE_SENTENCES[v.length] : null).map((p) => p.text)].filter(Boolean).join(" ");
+  const body = [greet, ...fitParts(parts, voice ? VOICE_SENTENCES[v.length] : null, namesIn(f)).map((p) => p.text)].filter(Boolean).join(" ");
   const name = v.name === "none" ? "" : v.name === "full" ? flat(f.me.name) : flat(f.me.first);
   const sign = [v.signoff === "none" ? "" : v.signoff, name && v.signoff !== "none" ? name : ""].filter(Boolean).join("\n");
   return fix(sign ? `${body}\n\n${sign}` : body).slice(0, 2000);

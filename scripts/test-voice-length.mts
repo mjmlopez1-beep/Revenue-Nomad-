@@ -11,7 +11,7 @@ import { draftMessage } from "../lib/messagesDraft";
 import { contractMessage } from "../lib/documents/smart";
 import { planNote } from "../lib/moneyWords";
 import { sampleNote } from "../app/post/settings/model";
-import { NEUTRAL_VOICE, VOICE_EXCLAMATIONS, VOICE_FORMALITY, VOICE_LENGTHS, VOICE_OPENERS, VOICE_SIGNOFFS, type VoiceStyle } from "../lib/voice";
+import { NEUTRAL_VOICE, VOICE_EXCLAMATIONS, VOICE_FORMALITY, VOICE_LENGTHS, VOICE_OPENERS, VOICE_SIGNOFFS, sentencesOf, type VoiceStyle } from "../lib/voice";
 
 let ok = 0;
 let bad = 0;
@@ -87,6 +87,36 @@ run("a follow-up (nothing new)", (v) => draftFollowUp({ ...follow, stage: "sent"
 for (const reason of ["intro", "q", "lead", "peer"] as const) run(`a message (${reason})`, (v) => draftMessage({ reason, to: "Marcus", me: { first: "Vera", name: "Vera Tran", title: "Fractional CRO", clients: "SaaS companies" }, seat: "the fractional CMO seat", company: "Alderbrook Labs" } as never, v), /\?/);
 run("an agreement to sign", (v) => contractMessage(v, "Marcus Bell", "agreement", "Vera Tran"), /agreement/);
 run("the sample in Settings", (v) => sampleNote(v, { name: "Vera Tran", fn: "Sales" }), /call next week\?/);
+
+// A name or a title with a stop in it is never cut there, however short the note.
+const put = <T,>(x: T, swap: [string, string][]): T => JSON.parse(swap.reduce((t, [a, b]) => t.split(a).join(b), JSON.stringify(x))) as T;
+const NAMED: Record<string, { swap: [string, string][]; whole: string[] }> = {
+  "Alder Bros. Holdings": { swap: [["Alderbrook Labs", "Alder Bros. Holdings"]], whole: ["Alder Bros. Holdings"] },
+  "Pinecrest Bros.": { swap: [["Alderbrook Labs", "Pinecrest Bros."]], whole: ["Pinecrest Bros."] },
+  "Yes! Millbrook": { swap: [["Alderbrook Labs", "Yes! Millbrook"]], whole: ["Yes! Millbrook"] },
+  "Mt. Alder": { swap: [["Alderbrook Labs", "Mt. Alder"], ["Birchwell Software", "St. Birch Co. Partners"]], whole: ["Mt. Alder", "St. Birch Co. Partners"] },
+  "Why? Millbrook AI": { swap: [["Alderbrook Labs", "Why? Millbrook AI"]], whole: ["Why? Millbrook AI"] },
+  "a Sr. Director": { swap: [["a fractional CRO", "a Sr. Director of Sales"], ["Fractional CRO", "Sr. Director of Sales"], ["VP Sales", "Sr. VP Sales"], ["SaaS companies", "U.S. Health companies"]], whole: ["Sr. Director of Sales", "Sr. VP Sales", "U.S. Health companies"] },
+};
+for (const [label, { swap, whole }] of Object.entries(NAMED)) {
+  const cut: string[] = [];
+  const long: object[] = [];
+  const say = (body: string, v: VoiceStyle, what: string) => {
+    // With every whole name taken out, no first half of one is left.
+    const rest = whole.reduce((t, w) => t.split(w).join(""), body);
+    if (whole.some((w) => /[.!?] /.test(w) && rest.includes(w.split(" ").find((x) => /[.!?]$/.test(x))!))) cut.push(`${what}: ${body}`);
+    const n = count(whole.reduce((t, w) => t.split(w).join(/[.!?]$/.test(w) ? "Plainname." : "Plainname"), body).replace(/Plainname\.(?= [a-z])/g, "Plainname"), v);
+    if (n.length > MOST[v.length]) long.push({ what, n });
+  };
+  for (const v of voices) {
+    for (const [what, f] of Object.entries(notes)) say(draftNote(put(f, swap), v).body, v, what);
+    for (const stage of ["replied", "meeting", "proposal"] as const) say(draftFollowUp(put({ to: "Marcus Bell", company: "Alderbrook Labs", channel: "email" as const, days: 8, follow: 0, me: { first: "Vera", name: "Vera Tran", fn: "Sales" }, stage }, swap), v).body, v, `a follow-up (${stage})`);
+    for (const reason of ["intro", "q", "lead", "peer"] as const) say(draftMessage(put({ reason, to: "Marcus", me: { first: "Vera", name: "Vera Tran", title: "Fractional CRO", clients: "SaaS companies" }, seat: "the fractional CMO seat", company: "Alderbrook Labs" }, swap), v), v, `a message (${reason})`);
+  }
+  check(`${label}: said whole in every note`, !cut.length, { cut: cut.length, first: cut[0] });
+  check(`${label}: and still never over the length they chose`, !long.length, { long: long.length, first: long[0] });
+}
+check("a sentence that ends in such a name ends there", JSON.stringify(sentencesOf("I saw Pinecrest Bros. I'd love to help. Open to a call?", ["Pinecrest Bros."])) === JSON.stringify(["I saw Pinecrest Bros.", "I'd love to help.", "Open to a call?"]), sentencesOf("I saw Pinecrest Bros. I'd love to help. Open to a call?", ["Pinecrest Bros."]));
 
 // What they chose is kept where it fits, and with no voice saved nothing is cut.
 const s = { ...NEUTRAL_VOICE, length: "short" as const, opener: "smalltalk" as const };
