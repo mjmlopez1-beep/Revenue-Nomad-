@@ -1513,7 +1513,8 @@ export async function podAct(token: string | null, a: PodOp): Promise<PodActResu
       case "keepCount": {
         const p = mine(a.pod);
         const m = p.members.find((x) => x.id === me.id)!;
-        if (m.share === true && m.named !== true) m.named = false;
+        // Names said yes to in another tab since this one drew its question: the last tap is for fewer, and it holds.
+        if (m.share === true) m.named = false;
         p.version++;
         return { message: NAMES_HERE.kept, pod: p.id };
       }

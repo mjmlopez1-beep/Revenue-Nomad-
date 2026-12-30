@@ -98,7 +98,7 @@ export function podShown(b: Record<string, unknown>): { key: string; show: (v: P
       return { key: `${key}share`, show: (v) => (v.id === b.pod ? { ...v, myShare: b.on === true, myNames: names, askNames: false, ...(names ? { namesOn: true } : {}) } : v) };
     }
     case "keepCount":
-      return { key: `${key}share`, show: (v) => (v.id === b.pod ? { ...v, askNames: false } : v) };
+      return { key: `${key}share`, show: (v) => (v.id === b.pod ? { ...v, askNames: false, myNames: false } : v) };
     // Every pod at once: the same switch Settings has.
     case "names":
       return { key: "names", show: (v) => ({ ...v, namesOn: b.on === true, myNames: b.on === true && v.myShare !== false }) };
