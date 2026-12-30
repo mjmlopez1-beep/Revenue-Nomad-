@@ -8,7 +8,7 @@
  */
 import { Fragment } from "react";
 import { POD_SEES } from "@/lib/pods/core";
-import { SITES_UPDATED, sitesSaid, visitorsChange, visitorsInPolicy, visitorsPart, visitorsServices, visitorsWhen } from "@/lib/policy/visitors";
+import { FITTED_116, SITES_UPDATED, sitesSaid, visitorsChange, visitorsInPolicy, visitorsPart, visitorsServices, visitorsWhen } from "@/lib/policy/visitors";
 import { OPENED_KEEP_DAYS } from "@/lib/pipeline";
 import { BACKUPS_GONE_DAYS, POLICY, policyStarted, POLICY_110, POLICY_111, POLICY_112, POLICY_113, POLICY_114, POLICY_115, POLICY_19, dayWords } from "@/lib/policy/core";
 import {
@@ -195,7 +195,7 @@ export function PrivacyView({ support, send = false, next = true, v19 = false, v
       {SINCE_112}
     </>
   );
-  const PART = full ? visitorsPart(undefined, undefined, pages) : visitorsPart(false, v110);
+  const PART = full ? visitorsPart(undefined, undefined, pages, pasted) : visitorsPart(false, v110);
   /** Since 1.11 whatever is switched on (MONEY_WHEN); in 1.7 only among what a member may turn on, once it is. */
   const money = full || (moneyOn() && !next);
   sow = sow && (full || !next);
@@ -1009,7 +1009,7 @@ export function PrivacyView({ support, send = false, next = true, v19 = false, v
                   {pasted ? (
                     <>
                       <ul className="df-bullets">
-                        {[...PASTED_116, ...VISITS_116].map((x) => (
+                        {[...PASTED_116, ...VISITS_116, ...FITTED_116].map((x) => (
                           <li key={x}>{x}</li>
                         ))}
                       </ul>
