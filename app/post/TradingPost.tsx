@@ -49,6 +49,8 @@ import { cameFrom, goBack, openFresh, seenHere, ownPop, ownPopDone, placeOwner, 
 import { PageHead } from "../ui/system";
 import { looksLikeFullName, useAddHold, useExactFind } from "../ui/find";
 import { GlobalSearch } from "./search/GlobalSearch";
+import { useOwnNames, type OwnName } from "./search/own";
+import { askClient } from "./ui3/work/pipeline/new/tabAt";
 import { AddedCompany, type AddedCo } from "./search/AddedCompany";
 import { addTarget as searchAddTarget } from "./search/searchModel";
 import { SearchResults } from "./search/SearchResults";
@@ -708,7 +710,17 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
    */
   const [found, findAgain, findBusy] = useExactFind(gq, boxNeedsFind || (page === "table" && findLocalNone && gq === query), findNow, 1200, looksLikeFullName);
   const finding = findBusy && gq.trim().length >= FIND_MIN;
-  const holdAdd = useAddHold(finding, gq.trim());
+  // The companies they typed themselves (search/own.ts). One whose page isn't in the table yet: the table is read again, once.
+  const { own, waits: ownWaits } = useOwnNames(gq.trim().length >= 2);
+  const ownAsked = useRef(new Set<string>());
+  useEffect(() => {
+    if (partial) return;
+    const news = own.filter((o) => o.company && !byId.has(o.company) && !ownAsked.current.has(o.company));
+    for (const o of news) ownAsked.current.add(o.company!);
+    if (news.length) void refresh();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [own, byId, partial]);
+  const holdAdd = useAddHold(finding || ownWaits, gq.trim());
   const lookupState = found ? { none: !!found.none, error: found.error, retry: found.retry } : null;
   const foundInfos = useMemo(
     () =>
@@ -1952,6 +1964,12 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   const openFromSearch = useStable((id: string, key?: string) => {
     if (!okToLeave()) return;
     openCompany(id, key, true);
+  });
+  /** One of theirs with no page on Merlin: the client in Money, or the case study. */
+  const openOwn = useStable((o: OwnName) => {
+    if (!okToLeave()) return;
+    if (o.client) askClient(o.client), openShellPage("pipeline");
+    else openShellPage("evidence");
   });
   /**
    * "Add it to Merlin" from the search (owner, Dec 12, 2026): one tap adds the company (a name, or a website in any
@@ -3707,6 +3725,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
       lookup={lookupState}
       // The X on the results page: back to where the member searched from.
       onClear={onResults && !drawer ? () => goBack(() => (setQuery(""), setGq(""))) : undefined}
+      own={own}
+      onOwn={openOwn}
       onLookup={() => (found?.error ? findAgain() : setFindNow(Date.now()))}
       pages={searchPages}
       onPage={openSearchPage}
@@ -4067,6 +4087,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
             holdAdd={holdAdd && gq === query}
             lookup={found && found.q === query.trim() ? lookupState : null}
             onRetry={findAgain}
+            own={own}
+            onOwn={openOwn}
             onOpen={openFromSearch}
             onAdd={addFromSearch}
             // Clear search is back to where the member searched from.

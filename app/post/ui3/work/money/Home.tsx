@@ -51,7 +51,7 @@ export function MoveCard({ m }: { m: MoveView }) {
         {!m.face && m.clients && (
           <span className="mo-faces" aria-hidden="true">
             {m.clients.slice(0, 3).map((c) => (
-              <LogoGo key={c.id} f={c.face} go={() => go({ k: "client", id: c.id })} />
+              <LogoGo key={c.id} f={c.face} label={`Open ${c.face.name}`} go={() => go({ k: "client", id: c.id })} />
             ))}
           </span>
         )}

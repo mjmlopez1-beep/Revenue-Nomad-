@@ -292,7 +292,7 @@ part("2. Every tap, and Undo");
     ["one part of an agreement", { op: "setTerm", client: norwood, set: { notice: 60 } }, "Saved.", (p, b) => of(norwood, b).terms[0].notice === 60 && of(norwood, b).terms[0].cents === 400000 && client(p, "Norwood Dental").optOut?.day !== "2027-01-15"],
     ["a second agreement", { op: "addTerm", client: copper, set: { kind: "project", amount: "3,000", until: "2027-03-15" } }, "Saved.", (p, b) => of(copper, b).terms.length === 3 && p.months[2].once === 300000 && client(p, "Coppervale Health").type === "Retainer" && client(p, "Coppervale Health").pays === "$8,500 a month, $3,000 once" && client(p, "Coppervale Health").sub === "$8,500 a month to March 31"],
     ["an agreement taken off", { op: "dropTerm", client: copper, term: terms.Coppervale[0] }, "Agreement removed.", (p, b, was) => of(copper, b).terms.length === 1 && of(copper, b).terms[0].replaces === undefined && best(p) === best(was)],
-    ["a new name", { op: "rename", client: pine, name: "Pinecrest Laboratories" }, "Saved.", (p, b) => of(pine, b).name === "Pinecrest Laboratories" && !!client(p, "Pinecrest Laboratories")],
+    ["a new name", { op: "rename", client: pine, name: "Pinecrest Laboratories" }, "Pinecrest Labs is now Pinecrest Laboratories.", (p, b) => of(pine, b).name === "Pinecrest Laboratories" && !!client(p, "Pinecrest Laboratories")],
     ["off the list", { op: "removeClient", client: copper }, "Coppervale Health is off your list.", (p, b, was) => b.clients.length === 4 && best(p) === best(was) - 102000 && !client(p, "Coppervale Health")],
     ["they are leaving", { op: "leaving", client: norwood, day: "2027-02-13" }, "Norwood Dental's last day is February 13.", (p, _b, was) => best(p) === best(was) - 44000 && client(p, "Norwood Dental").line === "Last day Feb 13"],
     ["still working with them", { op: "still", client: over.id, yes: true }, "Harrow Foods is staying.", (p, b) => of(over.id, b).terms[0].then === "monthly" && client(p, "Harrow Foods").best === 6_000_000],
@@ -1329,7 +1329,8 @@ part("3. A deal that is won");
   }
   // A client renamed so that Merlin knows the company, by a name the list does not take for one that is there: a note in brackets.
   // They were typed with no website: one with a website of their own is another company, and stays so.
-  // That company's won deal has a client of its own, and the two are one from then on.
+  // That company's won deal has a client of its own. Two clients are never made one by a change of company (owner, Dec 30, 2026):
+  // the member is told who is there, and nothing moves.
   for (const [on, months] of Object.entries({ neither: [[], []], "the renamed one": [[["2026-11", 900]], []], "the won one": [[], [["2026-11", 1300]]], both: [[["2026-11", 900]], [["2026-11", 1300]]] } as Record<string, [string, number][][]>)) {
     await put(golden, [deal("mo_lark", CO.lark[0], "won", won_(12000, "2026-10", 6))]);
     const own = (await ok({ op: "addClient", name: "Bramble Works", term: { kind: "retainer", amount: 2000, start: "2026-10", until: null } })).id!;
@@ -1339,12 +1340,8 @@ part("3. A deal that is won");
     if (cells.length) await ok({ op: "setEarned", cells });
     const sums = async () => ((p) => [p.earned.cents, p.earned.last.cents, usd(p), p.clients.length])(await page());
     const was = await sums();
-    const got = structuredClone((await book())!.got ?? {});
-    const a = await ok({ op: "rename", client: own, name: `${CO.lark[1]} (US)` });
-    const p1 = await page();
-    eq(`a client renamed to a company with a won deal, typed on ${on}: linked, one client with both agreements, and no total moves`, [(await book())!.clients.find((c) => c.id === own)?.companyId, p1.clients.find((c) => c.id === own)?.terms.length, await sums()], [CO.lark[0], 2, [was[0], was[1], was[2], (was[3] as number) - 1]]);
-    await ok({ op: "undo", id: a.undo! } as Op);
-    eq("...Undo: two clients again, each with its own", [await sums(), (await book())!.got ?? {}, (await book())!.agreed?.mo_lark], [was, got, undefined]);
+    const no = await tap({ op: "rename", client: own, name: `${CO.lark[1]} (US)` });
+    eq(`a client renamed to a company with a won deal, typed on ${on}: told who is there, and nothing is joined`, [no.ok, no.say.startsWith(`${CO.lark[1]} is on your list already.`), (await book())!.clients.find((c) => c.id === own)?.name, await sums()], [false, true, "Bramble Works", was]);
   }
   // Someone added on Earned, and a client who gets their name.
   for (const how of ["renamed", "added"] as const) {
@@ -1457,7 +1454,202 @@ part("5. Companies on Merlin");
   const known = await ok({ op: "addClient", name: "alderbrook labs", site: "another-alderbrook.example" });
   check("the same name with another website is another company", !(await book())!.clients.at(-1)!.companyId && client(known.page, "alderbrook labs").face.site === "another-alderbrook.example");
   const named = await ok({ op: "rename", client: (await book())!.clients.at(-1)!.id, name: "Kestrel Bio", site: site("Kestrel Bio") });
-  check("...renamed to one on file: linked to it", (await book())!.clients.at(-1)!.companyId === CO.kestrel[0] && named.say === "Saved.", (await book())!.clients.at(-1));
+  check("...renamed to one on file: linked to it", (await book())!.clients.at(-1)!.companyId === CO.kestrel[0] && named.say === "alderbrook labs is now Kestrel Bio.", (await book())!.clients.at(-1));
+}
+
+/* ---------- 5b. a company a member makes here, and "Change company" ---------- */
+part("5b. A company made here, and Change company");
+{
+  // Owner, Dec 30, 2026: a client typed in Money was not in their own search. An admin's own account was taken for a made-up one.
+  const { ownNamesFor } = await import("../lib/ownNames");
+  const onList = async (name: string) => (await T.loadState()).companies.filter((c) => c.name === name);
+  const row = async (name: string, who: Who = "VERA") => (await book(who))!.clients.find((c) => c.name === name)!;
+  const own = async (name: string, who: Who = "VERA") => (await ownNamesFor(TOK[who], clock))!.find((x) => x.name === name);
+  const drop = (...names: string[]) => I.mutate((d) => void (d.companies = d.companies.filter((c) => !names.includes(c.name))));
+  await reset();
+  await put(null, [], "ADMIN");
+  for (const who of ["VERA", "FREE", "ADMIN"] as const) {
+    const name = { VERA: "KVQ", FREE: "KVR", ADMIN: "KVZ" }[who];
+    const r = await ok({ op: "addClient", name, term: { amount: 3000 } }, who);
+    const [on, b] = [await onList(name), await row(name, who)];
+    check(`${who}: a company they name goes on Merlin`, on.length === 1, on);
+    check("...its row opens that record", !!on[0] && b.companyId === on[0].id && client(r.page, name).face.company === pub(on[0].id), [b, client(r.page, name).face]);
+    const v = await T.buildView(TOK[who]);
+    check("...it is in their own list of companies, by its name", v.companies.some((c) => c.id === pub(on[0].id) && c.name === name), v.companies.length);
+    check("...and their own search has it", (await own(name, who))?.company === pub(on[0].id), await own(name, who));
+    check("...while nothing on the page says which company was made by them", !JSON.stringify([r.page, await page(who)]).includes('"made"'));
+  }
+  await ok({ op: "addClient", name: "Client A", term: { amount: 1000 } });
+  check("a name that is no company is in their own search all the same, and opens their client", ((x) => !!x?.client && !x.company)(await own("Client A")), await own("Client A"));
+  check("...nobody else's search has it", !(await own("Client A", "DANA")) && (await ownNamesFor("nobody", clock)) === null);
+  await ok({ op: "addPayer", name: "KVX" });
+  check("someone who paid them is on Merlin and theirs to open too", (await onList("KVX")).length === 1 && (await book())!.payers?.at(-1)?.made === (await onList("KVX"))[0].id, (await book())!.payers);
+
+  // The wrong name, on a company only they use.
+  await reset();
+  await drop("KVQ", "KVR", "KVZ", "KVX");
+  await ok({ op: "addClient", name: "KVQ Solutions", site: "kvqsolutions.example", term: { amount: 4000, notice: 60 } });
+  const wrong = await row("KVQ Solutions");
+  await ok({ op: "setTerm", client: wrong.id, set: { amount: 4500 } });
+  const [before, listed] = [await row("KVQ Solutions"), (await T.loadState()).companies.length];
+  const sum = (await page()).sum;
+  const r1 = await ok({ op: "rename", client: wrong.id, name: "KVQ Digital", site: "kvqdigital.example" });
+  let [s, now] = [await T.loadState(), await row("KVQ Digital")];
+  check("Change company: the wrong name was theirs alone, so the company takes the right one", s.companies.length === listed && s.companies.find((c) => c.id === wrong.companyId)?.name === "KVQ Digital" && s.values[`${wrong.companyId}.website`]?.value.includes("kvqdigital.example"), s.companies.filter((c) => c.name.startsWith("KVQ")));
+  check("...its row opens it still, with the same money, dates and history", now.companyId === wrong.companyId && text(now.terms) === text(before.terms) && text((await page()).sum) === text(sum), [now, before]);
+  check("...and it says so", r1.say === "KVQ Solutions is now KVQ Digital.", r1.say);
+  await ok({ op: "undo", id: r1.undo! });
+  s = await T.loadState();
+  check("...Undo puts the client and the company back", (await row("KVQ Solutions"))?.companyId === wrong.companyId && s.companies.find((c) => c.id === wrong.companyId)?.name === "KVQ Solutions" && s.values[`${wrong.companyId}.website`]?.value.includes("kvqsolutions.example"), s.companies.filter((c) => c.name.startsWith("KVQ")));
+
+  const r2 = await ok({ op: "rename", client: wrong.id, name: "Kestrel Bio", company: pub(CO.kestrel[0]) });
+  s = await T.loadState();
+  now = await row("Kestrel Bio");
+  check("the right company is on file already: the client moves there and the wrong one goes", now.companyId === CO.kestrel[0] && !now.made && text(now.terms) === text(before.terms) && !s.companies.some((c) => c.id === wrong.companyId) && !Object.keys(s.values).some((k) => k.startsWith(`${wrong.companyId}.`)), [now, s.companies.filter((c) => c.name.startsWith("KVQ"))]);
+  await ok({ op: "undo", id: r2.undo! });
+  s = await T.loadState();
+  check("...Undo brings it back whole", (await row("KVQ Solutions"))?.companyId === wrong.companyId && s.companies.find((c) => c.id === wrong.companyId)?.name === "KVQ Solutions" && !!s.values[`${wrong.companyId}.website`], await row("KVQ Solutions"));
+
+  // Somebody else uses it.
+  for (const [how, use, undo] of [
+    ["another member's client of that name", async () => void (await ok({ op: "addClient", name: "KVQ Solutions", term: { amount: 100 } }, "DANA")), () => I.mutate((d) => void delete d.money![ID.DANA])],
+    ["another member follows it", () => I.mutate((d) => void (d.follows[ID.DANA] = [wrong.companyId!])), () => I.mutate((d) => void delete d.follows[ID.DANA])],
+    ["another member's fact on it", () => I.mutate((d) => void (d.values[`${wrong.companyId}.industry`] = { value: "Freight", by: ID.DANA, at: iso(clock), status: "live" } as never)), () => I.mutate((d) => void delete d.values[`${wrong.companyId}.industry`])],
+  ] as const) {
+    await use();
+    const r = await ok({ op: "rename", client: wrong.id, name: "KVQ Digital", site: "kvqdigital.example", key: `kvq-${how}`.replace(/[^a-z-]/g, "") });
+    s = await T.loadState();
+    now = await row("KVQ Digital");
+    check(`${how}: the old company keeps its name, and only their client moves`, s.companies.find((c) => c.id === wrong.companyId)?.name === "KVQ Solutions" && !!now.companyId && now.companyId !== wrong.companyId && s.companies.find((c) => c.id === now.companyId)?.name === "KVQ Digital", [now, s.companies.filter((c) => c.name.startsWith("KVQ"))]);
+    await ok({ op: "undo", id: r.undo! });
+    await undo();
+    await drop("KVQ Digital");
+  }
+  const no = await tap({ op: "rename", client: wrong.id, name: "Norwood Dental", company: pub(CO.norwood[0]) });
+  check("a client of theirs is there already: refused in one line that says so, and nothing moves", !no.ok && no.say.startsWith("Norwood Dental is on your list already.") && (await row("KVQ Solutions")).companyId === wrong.companyId, no);
+  const site1 = await ok({ op: "rename", client: wrong.id, site: "kvq.example" });
+  check("its website alone changes nothing about who it is", (await row("KVQ Solutions")).companyId === wrong.companyId && client(site1.page, "KVQ Solutions").face.site === "kvq.example", await row("KVQ Solutions"));
+
+  // A client that came with a won deal: the deal goes with it, the signed paper does not change.
+  await reset();
+  await put(null, [deal("mo_kvq", CO.lark[0], "won", { won: { pricing: "monthly", rate: 5000, hours: null, start: "2027-02", months: 6, merlin: true, at: iso(clock - DAY) }, start: "2027-02", months: 6 })]);
+  const w = (await page()).clients.find((c) => c.face.name === "Larkfield Energy")!;
+  const r3 = await ok({ op: "rename", client: w.id, name: "Kestrel Bio", company: pub(CO.kestrel[0]) });
+  check("a client that came with a won deal: the deal moves with them, dates and all", (await entry("mo_kvq"))!.companyId === CO.kestrel[0] && !!client(r3.page, "Kestrel Bio") && !client(r3.page, "Larkfield Energy"), [(await entry("mo_kvq"))?.companyId, r3.page.clients.map((c) => c.face.name)]);
+  await ok({ op: "undo", id: r3.undo! });
+  check("...and Undo moves both back", (await entry("mo_kvq"))!.companyId === CO.lark[0] && !!client(await page(), "Larkfield Energy"), (await page()).clients.map((c) => c.face.name));
+
+  // The same on a deal itself, in Pipeline.
+  {
+    const change = (a: Record<string, unknown>) => PA.performPipeline(TOK.VERA, { type: "pipeline.company", id: "mo_open", ...a } as never) as Promise<{ message: string; tap?: { at: string; ids: string[] } }>;
+    const no = (a: Record<string, unknown>) => change(a).then(() => "", (e: Error) => e.message);
+    const undo = (t?: { at: string; ids: string[] }) => PA.performPipeline(TOK.VERA, { type: "pipeline.unsent", ...t } as never);
+    await reset();
+    await drop("KVQ Solutions", "KVQ Digital");
+    const { id: made } = (await T.perform(TOK.VERA, { type: "add", company: "KVQ Solutions", website: "kvqsolutions.example" } as never)) as unknown as { id: string };
+    const wrongId = (await onList("KVQ Solutions"))[0].id;
+    check("a deal's company is added as Add a deal adds it", made === pub(wrongId));
+    await put(null, [deal("mo_open", wrongId, "proposal", { value: { amount: 4000, per: "month" }, start: "2027-03", months: 4, then: "monthly", notes: [{ id: "n1", at: iso(clock), text: "Asked for March" }], people: [{ id: "p1", role: "CEO", name: "Dana Whitfield" }] }), deal("mo_twin", CO.lark[0], "meeting", {})]);
+    const rest = async () => text({ ...(await entry("mo_open")), companyId: 0, markUndo: 0, updatedAt: 0, made: 0 });
+    const kept = await rest();
+    const d1 = await change({ name: "KVQ Digital", site: "kvqdigital.example" });
+    s = await T.loadState();
+    check("a deal: Change company gives the wrong company the right name", d1.message === "KVQ Solutions is now KVQ Digital." && s.companies.find((c) => c.id === wrongId)?.name === "KVQ Digital" && (await rest()) === kept, [d1.message, await entry("mo_open")]);
+    check("...Money has it by that name, with the same numbers", (await page()).proposals.deals.some((x) => x.face.name === "KVQ Digital" && x.amount.includes("4,000")), (await page()).proposals.deals);
+    await undo(d1.tap);
+    s = await T.loadState();
+    check("...and Undo puts it back", s.companies.find((c) => c.id === wrongId)?.name === "KVQ Solutions" && (await rest()) === kept, s.companies.find((c) => c.id === wrongId));
+    const d2 = await change({ name: "Kestrel Bio", company: pub(CO.kestrel[0]) });
+    s = await T.loadState();
+    check("a deal: the right company is on file, so the deal moves and the wrong one goes", (await entry("mo_open"))!.companyId === CO.kestrel[0] && !s.companies.some((c) => c.id === wrongId) && (await rest()) === kept, [d2.message, await entry("mo_open")]);
+    await undo(d2.tap);
+    s = await T.loadState();
+    check("...and Undo brings both back", (await entry("mo_open"))!.companyId === wrongId && s.companies.find((c) => c.id === wrongId)?.name === "KVQ Solutions" && s.values[`${wrongId}.website`]?.value.includes("kvqsolutions"), await entry("mo_open"));
+    check("a deal: a company with an open deal of theirs is said, and nothing moves", /Larkfield Energy has an open deal already/.test(await no({ name: "Larkfield Energy", company: pub(CO.lark[0]) })) && (await entry("mo_open"))!.companyId === wrongId, await no({ name: "Larkfield Energy" }));
+    await I.mutate((d) => void (d.follows[ID.DANA] = [wrongId]));
+    await change({ name: "KVQ Digital" });
+    s = await T.loadState();
+    check("a deal: a company someone else uses keeps its name, and only the deal moves", s.companies.find((c) => c.id === wrongId)?.name === "KVQ Solutions" && (await entry("mo_open"))!.companyId === (await onList("KVQ Digital"))[0].id, await entry("mo_open"));
+    check("...and the new one is theirs to open", (await T.buildView(TOK.VERA)).companies.some((c) => c.name === "KVQ Digital"));
+    await I.mutate((d) => void delete d.follows[ID.DANA]);
+    await drop("KVQ Solutions", "KVQ Digital");
+
+    // A won deal: its client in Money goes with it, and a signed paper stays on the deal.
+    await reset();
+    await put(null, [deal("mo_open", CO.lark[0], "won", { won: { pricing: "monthly", rate: 5000, hours: null, start: "2027-02", months: 6, merlin: true, at: iso(clock - DAY) }, start: "2027-02", months: 6 })]);
+    const cl = (await page()).clients.find((c) => c.face.name === "Larkfield Energy")!;
+    await ok({ op: "setTerm", client: cl.id, term: cl.terms[0].id, set: { notice: 45 } });
+    const w1 = await change({ name: "Kestrel Bio", company: pub(CO.kestrel[0]) });
+    check("a won deal: its client in Money goes with it, with its own agreement", ((c) => !!c && c.terms[0].value.notice === 45)(client(await page(), "Kestrel Bio")) && !(await page()).clients.some((c) => c.face.name === "Larkfield Energy"), (await page()).clients.map((c) => c.face.name));
+    await undo(w1.tap);
+    check("...and Undo moves both back", !!client(await page(), "Larkfield Energy") && !(await page()).clients.some((c) => c.face.name === "Kestrel Bio"), (await page()).clients.map((c) => c.face.name));
+    await reset();
+  }
+
+  // The ones already lost: at the next start, once.
+  await reset();
+  await I.mutate((d) => { delete d.money![ID.ADMIN]; delete d.flags.lostNamed; });
+  check("a start with no admin's list to put right writes nothing", (await S.nameLost(clock)) === 0 && !(await T.loadState()).flags.lostNamed);
+  const lost = { id: "mc_lost1", name: "KVY", terms: [], at: iso(clock) } as unknown as MoneyBook["clients"][number];
+  await I.mutate((d) => {
+    ((d.money ??= {})[ID.ADMIN] ??= { clients: [] } as unknown as MoneyBook).clients = [JSON.parse(JSON.stringify(lost)), { ...JSON.parse(JSON.stringify(lost)), id: "mc_lost2", name: "TBD" }];
+    delete d.flags.lostNamed;
+  });
+  const lines: string[] = [];
+  const log = console.log;
+  console.log = (...a: unknown[]) => void lines.push(a.join(" "));
+  const n = await S.nameLost(clock);
+  console.log = log;
+  const back = (await book("ADMIN"))!.clients;
+  check("a client saved without its record gets it at the next start", n === 1 && back[0].companyId === (await onList("KVY"))[0]?.id && !back[1].companyId, [n, back]);
+  check("...nothing else of them changes", text({ ...back[0], companyId: undefined, made: undefined }) === text(lost), back[0]);
+  check("...the log has a count and no name", lines.length === 1 && lines[0].includes("1 added") && !lines[0].includes("KVY"), lines);
+  await drop("KVY");
+  check("...and it runs once, so one taken off since stays off", (await S.nameLost(clock)) === 0 && !(await onList("KVY")).length);
+  // What the start never puts on the shared list: only an admin's own Money clients typed since Merlin began to share them do.
+  const casesFlag = process.env.RN_CASES;
+  process.env.RN_CASES = "1";
+  const caseOf = (id: string, clientName: string, clientNamed: boolean) => ({ id, status: "ready", clientName, clientNamed, at: iso(clock), createdAt: iso(clock), updatedAt: iso(clock) }) as never;
+  const typedAt = (id: string, name: string, at: string) => ({ ...JSON.parse(JSON.stringify(lost)), id, name, at });
+  await I.mutate((d) => {
+    ((d.money ??= {})[ID.ADMIN] ??= { clients: [] } as unknown as MoneyBook).clients = [
+      typedAt("mc_early", "KVA Early", "2026-12-28T20:00:00.000Z"),
+      typedAt("mc_hidden", "KVB Hidden", iso(clock)),
+      typedAt("mc_known", "Kestrel Bio", "2026-12-28T20:00:00.000Z"),
+      typedAt("mc_since", "KVD Since", "2026-12-29T18:00:00.000Z"),
+    ];
+    (d.evidence ??= {})[ID.ADMIN] = [caseOf("ev_hidden", "KVB Hidden", false), caseOf("ev_told", "KVC Case", true)];
+    (d.money[ID.VERA] ??= { clients: [] } as unknown as MoneyBook).clients.push(typedAt("mc_vera", "KVE Member", iso(clock)));
+    delete d.flags.lostNamed;
+  });
+  await S.nameLost(clock);
+  const adminNow = async (name: string) => (await book("ADMIN"))!.clients.find((c) => c.name === name)!;
+  check("the start adds no client typed before Merlin began to share them", !(await onList("KVA Early")).length && !(await adminNow("KVA Early")).companyId);
+  check("...none whose name is hidden in a case study", !(await onList("KVB Hidden")).length && !(await adminNow("KVB Hidden")).companyId);
+  check("...none from a case study", !(await onList("KVC Case")).length);
+  check("...none of anyone who is not an admin", !(await onList("KVE Member")).length);
+  check("...and the one typed since then is added", (await onList("KVD Since")).length === 1 && !!(await adminNow("KVD Since")).companyId);
+  const face = (await page("ADMIN")).clients.concat((await page("ADMIN")).needPay as never).find((c) => c.face.name === "Kestrel Bio")?.face;
+  check("one typed before whose company is on file already opens it, when it is certain", face?.company === pub(CO.kestrel[0]), face);
+
+  // Hidden in a case study: a tap keeps it theirs too, by name or by website.
+  await reset();
+  await I.mutate((d) => void ((d.evidence ??= {})[ID.VERA] = [{ ...(caseOf("ev_v", "KVF Hidden", false) as object), clientSite: "kvfhidden.example" } as never, caseOf("ev_w", "KVF Second", false)]));
+  const h1 = await ok({ op: "addClient", name: "KVF Hidden", term: { amount: 2000 } });
+  await ok({ op: "addClient", name: "KVF Group", site: "kvfhidden.example", term: { amount: 1000 } });
+  await ok({ op: "addPayer", name: "KVF Hidden" });
+  check("a client hidden in a case study is kept in Money and never goes on Merlin", !!client(h1.page, "KVF Hidden") && !(await onList("KVF Hidden")).length && !(await onList("KVF Group")).length, (await T.loadState()).companies.filter((c) => c.name.startsWith("KVF")));
+  check("...their own search still has it", !!(await own("KVF Hidden"))?.client && !(await own("KVF Hidden"))?.company);
+  const h2 = await ok({ op: "addClient", name: "KVG Wrong", term: { amount: 1000 } });
+  await ok({ op: "rename", client: h2.id!, name: "KVF Second" });
+  check("...nor does Change company put it there", !(await T.loadState()).companies.some((c) => c.name.startsWith("KVF")));
+  const says = await PA.performPipeline(TOK.VERA, { type: "pipeline.company", id: "mo_lark", name: "KVF Hidden" } as never).then(() => "", (e: Error) => e.message);
+  check("...and on a deal it says why, and nothing changes", says === "You hid KVF Hidden in a case study. Show the name there first." && !(await onList("KVF Hidden")).length, says);
+  await I.mutate((d) => { delete d.evidence; delete d.money![ID.ADMIN]; });
+  await drop("KVD Since", "KVG Wrong");
+  if (casesFlag === undefined) delete process.env.RN_CASES;
+  else process.env.RN_CASES = casesFlag;
+  await reset();
 }
 
 /* ---------- 6. two tabs, a tap twice, an Undo that comes late ---------- */
@@ -2058,10 +2250,10 @@ part("10. What stays private");
 
   check("the download names no Money at all", !("money" in ((await T.exportState()) as object)));
   check("nothing about it is in the server's log, in this whole run", !logged.some((l) => SECRET.some((w) => l.includes(w)) || /Coppervale|Norwood|8,500/.test(l)), logged.find((l) => /Coppervale|Norwood|8,500/.test(l)));
-  // Nobody else reads it: the record is named in a few places of the whole app (lib/policy/yeses.ts: only whether they said yes to reading SOWs; lib/moneyBuild.ts: only the drafts the member's own Claude or ChatGPT sent, scripts/test-money-build.mts).
+  // Nobody else reads it: the record is named in a few places of the whole app (lib/companyFix.ts: only whether another member typed the same company; lib/policy/yeses.ts: only whether they said yes to reading SOWs; lib/moneyBuild.ts: only the drafts the member's own Claude or ChatGPT sent, scripts/test-money-build.mts).
   const files = (d: string): string[] => readdirSync(path.join(ROOT, d), { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? files(`${d}/${f.name}`) : /\.tsx?$/.test(f.name) ? [`${d}/${f.name}`] : []));
   const readers = [...files("lib"), ...files("app")].filter((f) => /\b(?:s|d|st|state|draft|served|now|cur|next)\??\.money\b(?!\s*:)/.test(readFileSync(path.join(ROOT, f), "utf8").replace(/^\s*(?:\*|\/\/).*$/gm, "")));
-  check("only Money itself and the account's own list of records read it", readers.length > 1 && readers.every((f) => /^lib\/(?:moneyStore|moneyBuild|moneyWins|table|policy\/yeses)\.ts$|^lib\/moneySow\//.test(f)), readers);
+  check("only Money itself and the account's own list of records read it", readers.length > 1 && readers.every((f) => /^lib\/(?:moneyStore|companyFix|dealCompany|moneyBuild|moneyWins|table|policy\/yeses)\.ts$|^lib\/moneySow\//.test(f)), readers);
   const other = [await tap({ op: "removeClient", client: ids.Coppervale }, "DANA"), await tap({ op: "wonTerms", deal: "mo_lark", signed: true }, "DANA"), await tap({ op: "undo", id: (await book())!.taps!.at(-1)!.id }, "DANA")];
   check("another member can't touch it, and learns nothing by trying", other.every((r) => !r.ok) && !JSON.stringify(other).includes("Coppervale") && !(await book("DANA")) && (await book())!.clients.length === 5, other.map((r) => r.say));
 
