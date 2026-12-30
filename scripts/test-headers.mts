@@ -4,7 +4,7 @@
  *
  *   npm run build && npx tsx scripts/test-headers.mts        exits 1 on any failure
  */
-import { createServer } from "node:http";
+import { createServer, request } from "node:http";
 import type { AddressInfo } from "node:net";
 import { check, count, findPlaywright, newDir, say, startApp, tok, writeData } from "./pulseRig.mts";
 
@@ -33,6 +33,14 @@ try {
   await new Promise<void>((r) => other.listen(0, "127.0.0.1", r));
   // "localhost" and not 127.0.0.1: a site of its own to the browser.
   const there = `http://localhost:${(other.address() as AddressInfo).port}/`;
+  /** Merlin's server through a door that writes down what each request says of the page before it: what is really sent, not what the browser's tools report. */
+  const told: string[] = [];
+  const door = createServer((q, r) => {
+    told.push(q.headers.referer ?? "");
+    q.pipe(request(`${app.base}${q.url}`, { method: q.method, headers: q.headers }, (a) => (r.writeHead(a.statusCode ?? 502, a.headers), a.pipe(r))).on("error", () => r.destroy()));
+  });
+  await new Promise<void>((r) => door.listen(0, "127.0.0.1", r));
+  const base = `http://127.0.0.1:${(door.address() as AddressInfo).port}`;
   const pw = findPlaywright();
   if (!pw) throw new Error("This check needs a browser (playwright).");
   const { chromium } = pw;
@@ -40,19 +48,20 @@ try {
   for (const at of [`/?k=${X}`, `/claim/${X}`, `/s/${X}`, `/sign/${X}`, `/api/grow/stop?i=${X}`]) {
     const name = at.replaceAll(X, "…");
     const p = await (await b.newContext()).newPage();
-    const own: Promise<string>[] = [];
-    p.on("request", (q) => void (q.url().startsWith(app.base) && own.push(q.allHeaders().then((h) => h.referer ?? "", () => ""))));
-    await p.goto(`${app.base}${at}`, { waitUntil: "load" });
+    told.length = 0;
+    await p.goto(`${base}${at}`, { waitUntil: "load" });
     await p.waitForTimeout(800);
+    const own = [...told];
     seen.length = 0;
     await Promise.all([p.waitForURL(there), p.evaluate((u) => { const a = document.createElement("a"); a.href = u; document.body.append(a); a.click(); }, there)]);
-    check(`${name}: another website is told Merlin's name at most`, seen.length > 0 && seen.every((x) => !x || x === `${app.base}/`), seen);
-    const mine = (await Promise.all(own)).filter((x) => x.includes(X));
-    check(`${name}: nor do Merlin's own requests repeat the address`, !mine.length, `${mine.length} of ${own.length}`);
+    check(`${name}: another website is told Merlin's name at most`, seen.length > 0 && seen.every((x) => !x || x === `${base}/`), seen);
+    const mine = own.filter((x) => x.includes(X));
+    check(`${name}: nor do Merlin's own requests repeat the address`, own.length > 1 && !mine.length, `${mine.length} of ${own.length}`);
     await p.context().close();
   }
   await b.close();
   other.close();
+  door.close();
 } finally {
   await app.stop();
 }
