@@ -483,7 +483,7 @@ async function pages() {
     for (const w of [320, 360, 390, 768, 1280]) {
       await p.setViewportSize({ width: w, height: 844 });
       await p.goto(`${BASE}/?p=radar`, { waitUntil: "domcontentloaded", timeout: 60_000 }).catch(() => {});
-      await p.locator(".op-acts [data-co-act='open']", { hasText: "Open free" }).first().waitFor({ timeout: 20_000 }).catch(() => {});
+      await p.locator(".op-acts [data-co-act='open']", { hasText: "Open it free" }).first().waitFor({ timeout: 20_000 }).catch(() => {});
       await p.waitForTimeout(500);
       const got = await p.evaluate(() =>
         [...document.querySelectorAll<HTMLElement>(".op-main button:not(.op-hit), .op-main a:not(.op-hit)")]
@@ -496,7 +496,7 @@ async function pages() {
           }),
       );
       const cut = got.filter((x) => !x.fits);
-      check(`${w} wide: the free first move's button is there, and every button on a card holds its words`, got.some((x) => /^Open free/.test(x.t)) && !cut.length, { buttons: got.length, cut: cut.slice(0, 6) });
+      check(`${w} wide: the free first move's button is there, and every button on a card holds its words`, got.some((x) => /^Open it free$/.test(x.t)) && !cut.length, { buttons: got.length, cut: cut.slice(0, 6) });
     }
     // Two more on Free: the top bar's button on a tablet, and Close my account on the narrowest phone.
     await p.setViewportSize({ width: 768, height: 844 });
