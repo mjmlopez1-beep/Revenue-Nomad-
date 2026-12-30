@@ -184,6 +184,7 @@ try {
     await sleep(300);
     const o = await p.evaluate(() => ({ over: document.documentElement.scrollWidth - innerWidth, cut: [...document.querySelectorAll<HTMLElement>("[data-looking] h1, [data-looking] h2, [data-looking] .m-btn, [data-look-example] b, [data-look-example] small, [role=dialog] h2, [role=dialog] .m-btn")].filter((e) => e.offsetParent && e.scrollWidth > e.clientWidth + 1).map((e) => e.innerText) }));
     check(`${name} at ${w}: nothing runs off the side, no cut words`, o.over <= 0 && !o.cut.length, o);
+    if (SHOTS) await p.addStyleTag({ content: "nav.m-tabbar, .m-tabbar { display: none !important; } .ui3 header { position: static !important; }" });
     if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `${name}-${w}.png`), fullPage: full });
   };
   const pagesIn = async () => (await db.query("SELECT member FROM visitor_pages")).rows.map((r) => r.member);
@@ -241,9 +242,9 @@ try {
     check("the address typed there is added with that one tap, and the page goes on to its line", (await g.locator("[data-look-scene]").count()) === 0 && (await g.locator("[data-look-line]").innerText()).includes("theirsite-made-up.example"));
     await g.context().close();
     // Settings has the link already.
-    const s = await open("none", 1440, "/settings");
-    const link = s.locator(`input[value="${LINK}"]`);
-    check("Settings has the link they gave in its box, ready to save", await link.first().waitFor({ state: "attached" }).then(() => true, () => false));
+    const s = await open("none", 1440, "/?p=settings&sec=profile");
+    const link = s.locator("#ks-rn");
+    check("Settings has the link they gave in its box, ready to save", await link.waitFor({ state: "attached" }).then(async () => (await link.inputValue()) === LINK, () => false));
     await s.context().close();
     // Revenue Nomad has it for their sign-in email now: linked for real, with its switch.
     has[mail("bea")] = MINE;

@@ -64,7 +64,16 @@ export function ConnectProfile({ onClose, onDone }: { onClose: () => void; onDon
       }
     >
       <div className="l2-connect" data-look-connect={at}>
-        {at === "ask" ? <BrandLogo brand="revenue-nomad" size={56} /> : null}
+        {at === "ask" ? (
+          <div className="l2-join" aria-hidden="true">
+            <BrandLogo brand="revenue-nomad" size={56} named />
+            <i />
+            <span>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/brand/skin/mark.svg" alt="" width={34} height={34} />
+            </span>
+          </div>
+        ) : null}
         {at === "same" ? <p>{W.same(mine)}</p> : null}
         {at === "which" || at === "code" ? (
           <input className="lk-in-site" data-autofocus aria-label={at === "which" ? W.which : W.code} placeholder={at === "which" ? "you@yourfirm.com" : W.code} type={at === "which" ? "email" : "text"} inputMode={at === "which" ? "email" : "numeric"} autoComplete={at === "which" ? "email" : "one-time-code"} maxLength={at === "which" ? 200 : 7} value={typed} onChange={(e) => (setTyped(e.target.value), setSaid(null))} />

@@ -105,7 +105,7 @@ export function SetUp2({ view, set, none }: { view: LookingView; set: (v: Lookin
   const settled = view.places.some((p) => p.status === "working" && p.settled);
   /** The new way onto their own website, one thing on each screen (RN_LOOK_SITE): the page is that, and their other places are under it. */
   const flow = !!view.look2?.site && view.sites && !!waits && !waits.connected && !waits.company && !finding && !editing;
-  const title = flow || !none ? "Where Merlin looks" : settled ? "No company Merlin could name yet." : on ? "Merlin will tell you when a company looks." : waits ? "Merlin starts once the line is on your website." : heard || !view.sites ? "See which companies look at you." : "See which companies look at your website.";
+  const title = flow || !none ? "Where Merlin looks" : settled ? "No company Merlin could name yet." : on ? "Merlin will tell you when a company looks." : waits ? "Merlin starts once the line is on your website." : heard || !view.sites ? "See which companies look at you." : "See which companies visit your website.";
   const sw = (p: LookingView["places"][number], label: string) => <button type="button" role="switch" aria-checked={p.on} aria-label={label} className="lk-sw" disabled={busy} onClick={() => void send({ op: "place", id: p.id, on: !p.on })} />;
   /** Connected while Revenue Nomad sends no visits yet, or a test member's: the row says so, with no switch to wonder about. */
   const joined = !!view.look2?.connect && !!rn && (!!rn.shown || (rn.linked && rn.on && !heard));
@@ -139,7 +139,7 @@ export function SetUp2({ view, set, none }: { view: LookingView; set: (v: Lookin
           <BrandLogo brand="revenue-nomad" size={42} named />
           <div>
             <b>Revenue Nomad profile</b>
-            <small role="status">{from === "row" && profile.busy ? ADD_WORDS.busy : from === "row" && profile.said && profile.said.step !== "none" ? profile.said.text : profile.said?.step === "linked" ? profile.said.text : joined ? (heard ? "Waiting for its first visit" : CONNECT_WORDS.soon) : view.look2?.connect && rn.linked && !heard ? "Off" : known ? "Merlin has your profile" : !heard ? "Visits to it come to Merlin soon" : !rn.linked ? "Free, buyers find you there" : rn.status === "working" ? "Working" : rn.status === "off" ? "Off" : "Waiting for its first visit"}</small>
+            <small role="status">{from === "row" && profile.busy ? ADD_WORDS.busy : from === "row" && profile.said && profile.said.step !== "none" ? profile.said.text : profile.said?.step === "linked" ? profile.said.text : joined ? (heard ? "Waiting for its first visit" : CONNECT_WORDS.soon) : view.look2?.connect && rn.linked && !heard ? "Off" : known ? "See who visits it" : !heard ? "Visits to it come to Merlin soon" : !rn.linked ? "Free, buyers find you there" : rn.status === "working" ? "Working" : rn.status === "off" ? "Off" : "Waiting for its first visit"}</small>
             {joined && rn.linked ? (
               <button type="button" className="lk-drop" disabled={busy} onClick={() => void send({ op: "place", id: rn.id, on: false })}>
                 {CONNECT_WORDS.off}
