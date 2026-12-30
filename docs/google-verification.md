@@ -142,9 +142,9 @@ Upload it to YouTube as Unlisted. Paste the link in the form.
 - [ ] The domain is verified (b).
 - [ ] Data Access lists exactly the scopes in (a).
 - [ ] Branding: Verify Branding, then Publish branding.
-- [ ] Audience: Publish app. The status reads In production. Set `RN_GOOGLE_PUBLISHED=1` on the server: the pop-up then says what to click on the warning page.
+- [ ] Audience: Publish app. The status reads In production. Nothing to switch on: until Google is done, the pop-up says what to tap on the warning page.
 - [ ] The video is up (d).
-- [ ] Verification Center: paste (c) and the video link. Submit. Then set `RN_GOOGLE_CHECKING=1`: Settings then says Google is checking Merlin.
+- [ ] Verification Center: paste (c) and the video link. Submit. Nothing changes for members while Google checks.
 - [ ] After Google says yes: set `RN_GOOGLE_VERIFIED=1` on the server. Both lines go away, and Google is offered first.
 
 ### Until Google says yes

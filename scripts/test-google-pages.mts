@@ -826,11 +826,14 @@ async function main() {
     const text = (h: string) => h.replace(/<svg[\s\S]*?<\/svg>/g, "").replace(/<[^>]+>/g, "|").replace(/\|+/g, "|").replace(/&#x27;/g, "'");
     const drawn = async (more: Record<string, unknown>) => ((served = { ...cv, ...more }), await store.load(true), text(renderToStaticMarkup(React.createElement(GoogleAsk))));
     const base = ["See who you know at each company.", "Names, emails, companies and titles in your contacts", "Names and emails of people you emailed but never saved", "Who you met, and when, from your calendar", "Read-only. Turn it off any time in Settings, Connections."];
-    const plain = await drawn({ podLine: undefined, warns: undefined });
+    const plain = await drawn({ podLine: undefined, verified: true });
     check("it says who you know, the three things read, how to turn it off, and one button. Nothing else", plain.endsWith(`|${[...base, "Continue with Google"].join("|")}|`), plain);
-    const warned = await drawn({ podLine: undefined, warns: true });
-    check("published and not checked yet: one line on what to click on Google's warning page", warned.endsWith(`|${[...base, GOOGLE_ASK.warns, "Continue with Google"].join("|")}|`) && GOOGLE_ASK.warns.split(" ").length <= 12, warned);
-    const pods = await drawn({ podLine: true, warns: undefined });
+    const warned = await drawn({ podLine: undefined, verified: false });
+    check("Google hasn't checked Merlin yet: one line on what to click on Google's warning page", warned.endsWith(`|${[...base, GOOGLE_ASK.warns, "Continue with Google"].join("|")}|`) && GOOGLE_ASK.warns.split(" ").length <= 12, warned);
+    const stuck = async (more: Record<string, unknown>, back = false) => ((served = { ...cv, podLine: undefined, verified: false, ...more }), await store.load(true), text(renderToStaticMarkup(React.createElement(GoogleAsk, { back, onFile: () => {} }))));
+    check("no place left at Google: said in one line, the LinkedIn file first, and Google still open", (await stuck({ full: true })).endsWith(`|Google has no place left for Merlin right now.|Your LinkedIn file shows who you know too.|Add LinkedIn file|Continue with Google|${GOOGLE_ASK.warns}|`), await stuck({ full: true }));
+    check("back from Google with nothing: the same way on", (await stuck({}, true)).endsWith(`|Google didn't connect.|Your LinkedIn file shows who you know too.|Add LinkedIn file|Try Google again|${GOOGLE_ASK.warns}|`), await stuck({}, true));
+    const pods = await drawn({ podLine: true, verified: true });
     check("names from Google show in their pods: said here, before the button", pods.includes("|Your pods see names of people you know, Google contacts included. Turn it off any time.|"), pods);
     const sw = renderToStaticMarkup(React.createElement(GoogleAsk));
     check("with its switch, on as they come, named by the line itself", /<p id="ga-pods">Your pods see names/.test(sw) && /role="switch" aria-checked="true" aria-labelledby="ga-pods"/.test(sw) && !/ga-pods/.test(plain));
@@ -851,15 +854,19 @@ async function main() {
     check("and only the pop-up's button uses that address", goes.sort().join() === "app/post/network/GoogleAsk.tsx", goes);
     check("the shell draws it once", (code("app/post/TradingPost.tsx").match(/<GoogleAskHost \/>/g) ?? []).length === 1);
 
-    const cfg = await import("../lib/google/config.ts");
-    const flags = (e: Record<string, string>) => {
-      for (const k of ["RN_GOOGLE_VERIFIED", "RN_GOOGLE_PUBLISHED", "RN_GOOGLE_CHECKING"]) delete process.env[k];
-      Object.assign(process.env, e);
-      return `${cfg.googleWarns()} ${cfg.googleChecking()}`;
-    };
-    const line = (v: Record<string, unknown>) => store.googlePending({ verified: false, ...v } as never);
-    check("the switches: off by default, each its own, and nothing once Google has checked Merlin", flags({ RN_GOOGLE_PUBLISHED: "1" }) === "true false" && flags({ RN_GOOGLE_CHECKING: "1" }) === "false true" && flags({ RN_GOOGLE_VERIFIED: "1", RN_GOOGLE_PUBLISHED: "1", RN_GOOGLE_CHECKING: "1" }) === "false false" && flags({}) === "false false");
-    check("Google is checking Merlin: said only while it is, and always with what works instead", /still checking Merlin/.test(line({ checking: true })!) && !/check/.test(line({})!) && [line({}), line({ checking: true }), store.GOOGLE_BLOCKED].every((x) => /LinkedIn connections file or a contacts CSV/.test(x!)) && !/check|review/i.test(store.GOOGLE_BLOCKED) && line({ warns: true }) === null && line({ verified: true }) === null);
+    // Google can keep a member on a page of its own. The next page of Merlin says what works instead, once.
+    const kept = new Map<string, string>();
+    (globalThis as { sessionStorage?: unknown }).sessionStorage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) };
+    check("nobody went to Google: nothing to say", !S.cameBack());
+    S.wentToGoogle();
+    check("they went, and no answer came: said once", S.cameBack() && !S.cameBack());
+    kept.set("rn-google-went", String(Date.now() - 31 * 60_000));
+    check("half an hour later: not said", !S.cameBack());
+    delete (globalThis as { sessionStorage?: unknown }).sessionStorage;
+    check("Google's answer in the address takes the note away", /if \(v\) cameBack\(\);/.test(readFileSync("app/post/network/useNetwork.ts", "utf8")));
+    const notReady = files.filter((f) => /still (checking|reviewing) Merlin|turns? (your|some) accounts? away/.test(code(f)));
+    check("no page says Google isn't ready for a member", notReady.length === 0, notReady);
+    check("refused or cancelled at Google: one plain line, with the LinkedIn file as the way on", store.GOOGLE_BLOCKED === "Google didn't connect. Try again, or add your LinkedIn connections file.");
     globalThis.fetch = realFetch;
   }
 

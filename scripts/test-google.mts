@@ -337,18 +337,13 @@ async function main() {
   check("another member signed in: refused", (await fin(BO, st2.state, "code-ana")).outcome === "failed" && !(await t.loadState()).network?.mem_bo);
   const st3 = await G.startConnect(ANA, ORIGIN);
   if (!st3.ok) throw new Error("no start");
-  // Until Merlin's app is published at Google (RN_GOOGLE_PUBLISHED and RN_GOOGLE_VERIFIED off), its access_denied is most often Google turning the account away: "blocked".
+  // Until Google has checked Merlin (RN_GOOGLE_VERIFIED off), its access_denied may be Google turning the account away as well as the member's Cancel: "blocked".
   check("Google says no before its check is done: blocked, nothing kept", (await fin(ANA, st3.state, "", st3.state, "access_denied")).outcome === "blocked" && !(await t.loadState()).network?.mem_ana);
   process.env.RN_GOOGLE_VERIFIED = "1";
   const st3b = await G.startConnect(ANA, ORIGIN);
   if (!st3b.ok) throw new Error("no start");
   check("Cancel at Google (verified): denied, nothing kept", (await fin(ANA, st3b.state, "", st3b.state, "access_denied")).outcome === "denied" && !(await t.loadState()).network?.mem_ana);
   delete process.env.RN_GOOGLE_VERIFIED;
-  process.env.RN_GOOGLE_PUBLISHED = "1";
-  const st3c = await G.startConnect(ANA, ORIGIN);
-  if (!st3c.ok) throw new Error("no start");
-  check("Cancel at Google (published, not checked yet: any account may connect): denied, nothing kept", (await fin(ANA, st3c.state, "", st3c.state, "access_denied")).outcome === "denied" && !(await t.loadState()).network?.mem_ana);
-  delete process.env.RN_GOOGLE_PUBLISHED;
   const st4 = await G.startConnect(ANA, ORIGIN);
   if (!st4.ok) throw new Error("no start");
   check("neither Calendar nor Contacts ticked: nothing kept, the token revoked", (await fin(ANA, st4.state, "code-none")).outcome === "scopes" && !(await t.loadState()).network?.mem_ana);
@@ -406,7 +401,34 @@ async function main() {
   const adTable = await t.buildView(AD);
   check("an admin's view and Pilot metrics carry no names or emails from it", !JSON.stringify(adTable).includes("dana@acme") && !JSON.stringify(adTable).includes("Dana Example"));
   const counts = await G.networkCounts(AD);
-  check("Pilot metrics: counts only", !!counts && counts.connected === 1 && counts.matched === 4 && Object.values(counts).every((x) => typeof x === "number"), counts);
+  check("Pilot metrics: counts only", !!counts && counts.connected === 1 && counts.matched === 4 && counts.places === 1 && Object.values(counts).every((x) => typeof x === "number" || typeof x === "boolean"), counts);
+  {
+    // Google lets 100 accounts in before its check, and never gives one back.
+    const places = async () => (await G.networkCounts(AD))!.places;
+    const full = async () => ((await G.networkView(AD)) as { full?: boolean }).full === true;
+    const used = (await t.loadState()).grow?.googleUsed;
+    const again = async () => {
+      const st = await G.startConnect(ANA, ORIGIN);
+      if (st.ok) await fin(ANA, st.state, "code-ana");
+      await waitIdle(G, "mem_ana");
+    };
+    await again();
+    check("the same account connected again takes no second place", used === 1 && (await places()) === 1);
+    const net = structuredClone((await t.loadState()).network?.mem_ana);
+    await t.tableInternals.mutate((s) => void delete s.network!.mem_ana);
+    check("disconnected: its place stays used", (await places()) === 1 && (await G.networkCounts(AD))!.connected === 0);
+    await t.tableInternals.mutate((s) => void (s.network!.mem_ana = net!));
+    await t.tableInternals.mutate((s) => void (s.grow!.googleUsed = 99));
+    const before = await full();
+    await t.tableInternals.mutate((s) => void (s.grow!.googleUsed = 100));
+    const at100 = await full();
+    process.env.RN_GOOGLE_VERIFIED = "1";
+    const checked = await full();
+    delete process.env.RN_GOOGLE_VERIFIED;
+    check("100 used: every member is told there is no place left, and nobody once Google has checked Merlin", !before && at100 && !checked, [before, at100, checked]);
+    check("who used them is kept nowhere", typeof (await t.loadState()).grow!.googleUsed === "number");
+    await t.tableInternals.mutate((s) => void (s.grow!.googleUsed = 1));
+  }
   check("members can't see Pilot metrics' counts", (await G.networkCounts(ANA)) === null);
   const exp = JSON.stringify(await t.exportState());
   check("the admin export leaves every member's network out", !exp.includes("dana@acme") && !exp.includes('"network"'));

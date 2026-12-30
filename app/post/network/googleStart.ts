@@ -7,6 +7,8 @@
 export interface GoogleStart {
   /** "onboard": Google comes back to set-up. */
   from?: "onboard" | "";
+  /** They came back from Google with nothing: the pop-up says so, and offers the LinkedIn file. */
+  back?: boolean;
   /** They closed the pop-up and stayed: a switch that was turning on goes back to off. */
   onClose?: () => void;
 }
@@ -16,6 +18,28 @@ export const googleUrl = (from = "", said = false) => {
   const q = [from && `from=${from}`, said && "pods=1"].filter(Boolean).join("&");
   return `${START}${q ? `?${q}` : ""}`;
 };
+
+/**
+ * Google can stop a member on a page of its own that never comes back to Merlin (no place left for them, or its warning page).
+ * So the pop-up's button leaves a note here. The callback's answer takes it away (useNetwork.ts). Still here on the next page: they came
+ * back by themselves, and the pop-up says what works instead.
+ */
+const WENT = "rn-google-went";
+const WENT_MS = 30 * 60_000;
+export const wentToGoogle = (): void => {
+  try {
+    sessionStorage.setItem(WENT, String(Date.now()));
+  } catch {}
+};
+export function cameBack(): boolean {
+  try {
+    const at = Number(sessionStorage.getItem(WENT));
+    sessionStorage.removeItem(WENT);
+    return at > 0 && Date.now() - at < WENT_MS;
+  } catch {
+    return false;
+  }
+}
 
 let ask: GoogleStart | null = null;
 const subs = new Set<(a: GoogleStart | null) => void>();

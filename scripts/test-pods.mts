@@ -378,7 +378,7 @@ async function main() {
     const v = await P.podView(JO, POD);
     check("someone who said yes to a count keeps a count until they turn names on", v.reach && v.myShare === true && v.myNames === false && (await level()).got === "count");
     const yes = await P.podAct(JO, { op: "names", on: true });
-    check("the one switch on: names show, and the date and version are kept", yes.message === "Your pods see names of people you know." && (await level()).got === "names" && ((await t.loadState()).grow as unknown as { agreed: Record<string, { v: string; how: string }> }).agreed.mem_jo.v === "1.15");
+    check("the one switch on: names show, and the date and version are kept", yes.message === "Your pods see names of people you know." && (await level()).got === "names" && ((await t.loadState()).grow as unknown as { agreed: Record<string, { v: string; how: string }> }).agreed.mem_jo.v === "1.16");
     await P.podAct(PRO, { op: "ask", pod: POD, mate: pub("mem_jo"), key: danaKey, company: pub(NORTH) });
     const line = async (tok: string) => (await M.listConversations(tok))!.conversations.find((c) => c.podAsk)?.podAsk?.line ?? "";
     check("an intro ask says the title while names pass", /CEO/.test(await line(PRO)) && /CEO/.test(await line(JO)), [await line(PRO), await line(JO)]);
@@ -445,11 +445,11 @@ async function main() {
         d.members = d.members.filter((m: { id: string }) => m.id !== "mem_cora");
         d.namesHidden = d.namesHidden.filter((x: string) => x !== "mem_cora");
       });
-      // "Keep the count": the pod stops asking, and nobody is named.
+      // "Just show how many": the pod stops asking, and nobody is named.
       await say("mem_jo", "agreed, said yes to a count");
       const asks = (await P.podView(JO, POD)).askNames;
       const kc = await P.podAct(JO, { op: "keepCount", pod: POD });
-      check("Keep the count: said so, not asked again, still a count", asks && kc.message === C.NAMES_HERE.kept && !(await P.podView(JO, POD)).askNames && (await level()).got === "count");
+      check("Just show how many: said so, not asked again, still a count", asks && kc.message === C.NAMES_HERE.kept && !(await P.podView(JO, POD)).askNames && (await level()).got === "count");
     }
     // RN_POD_REACH off: an agreement shows a count, and names can't be turned on.
     for (const id of ["mem_jo", "mem_pro"]) await say(id, "agreed, count then names");
@@ -770,9 +770,9 @@ async function main() {
   // 9. Sharing says what is true for the setting in force.
   const off = C.shareCopy(false);
   const on = C.shareCopy(true);
-  check("9. the count's words: no line says pod-mates see names, titles or who", [off.ask, off.line, off.sampleLead!, off.sampleRest!, off.yes, off.switchLabel, off.saidYes, off.reachNote].every((x) => !/\bnames?\b|\btitles?\b|see who you know|show them/i.test(x)) && /count/i.test(off.line), off);
+  check("9. the count's words: no line says pod-mates see names, titles or who", [off.ask, off.line, off.sampleLead!, off.sampleRest!, off.yes, off.switchLabel, off.saidYes, off.reachNote].every((x) => !/\bnames?\b|\btitles?\b|see who you know|show them/i.test(x)) && /a number at each company/i.test(off.line), off);
   check("9. names on: joining says it in plain words beside its button", on.ask === "This pod will see names of people you know" && on.line === "Turn it off any time." && on.yes === "Join the pod" && on.no === "Join without sharing", on);
-  check("9. the count question names Google before the tap, in one line", off.line === "Pod-mates see a count at each company, Google contacts included. They don't see who." && (pagesSrc().match(/<h2 className="pd-h2">\{say\.ask\}<\/h2>\s*<p className="pd-line(?: pd-need-line)?">\{say\.line\}<\/p>/g) ?? []).length === 2);
+  check("9. the count question names Google before the tap, in one line", off.line === "Pod-mates see a number at each company, Google contacts included. They don't see who." && (pagesSrc().match(/<h2 className="pd-h2">\{say\.ask\}<\/h2>\s*<p className="pd-line(?: pd-need-line)?">\{say\.line\}<\/p>/g) ?? []).length === 2);
   check("9. the pages read the words for the setting, never fixed ones", !/Pod-mates see a name/.test(pagesSrc()) && !/Let your pod see who you know/.test(pagesSrc()) && !/both said yes/.test(pagesSrc()) && (pagesSrc().match(/shareCopy\(/g) ?? []).length >= 5);
   check("9. the join screen and the list know the setting", (await P.joinPreview(NELL, POD, (await P.podView(JO, POD)).link)).reach === true && (await P.podsList(NELL)).reach === true);
   const shOn = await P.shareView(JO);

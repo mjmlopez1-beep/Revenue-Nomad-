@@ -54,20 +54,11 @@ export const hasGmail = (scopes: string[]) => scopes.includes(SCOPE_GMAIL);
 const set = (v: string | undefined) => !!v?.trim();
 export const googleConfigured = () => set(process.env.GOOGLE_CLIENT_ID) && set(process.env.GOOGLE_CLIENT_SECRET);
 /**
- * Google finished checking Merlin's app (RN_GOOGLE_VERIFIED=1, off by default). Until then Google
- * turns away accounts that aren't on the app's test list, so Merlin puts the LinkedIn connections
- * file first and says, before and after Google's page, how to bring in who you know without it.
+ * Google finished checking Merlin's app (RN_GOOGLE_VERIFIED=1, off by default). Until then anyone may connect (owner, Dec 30, 2026:
+ * "Allow everyone to use Google"), after a page of Google's own that warns about the app: the pop-up says what to tap there. Google
+ * lets GOOGLE_PLACES accounts in before the check, over the app's whole life.
  */
 export const googleVerified = () => /^(1|on|true|yes)$/i.test(process.env.RN_GOOGLE_VERIFIED?.trim() ?? "");
-const on = (v: string | undefined) => /^(1|on|true|yes)$/i.test(v?.trim() ?? "");
-/**
- * RN_GOOGLE_PUBLISHED=1 (off by default): the owner published Merlin's app at Google ("In production") and Google hasn't checked it
- * yet. Any account may connect, after a page that reads "Google hasn't verified this app": the pop-up says what to click there.
- * It says nothing once RN_GOOGLE_VERIFIED is on.
- */
-export const googleWarns = () => on(process.env.RN_GOOGLE_PUBLISHED) && !googleVerified();
-/** RN_GOOGLE_CHECKING=1 (off by default): Merlin was sent to Google to be checked. Only then does a page say that Google is checking it. */
-export const googleChecking = () => on(process.env.RN_GOOGLE_CHECKING) && !googleVerified();
 export const gmailOwnClient = () => set(process.env.GOOGLE_GMAIL_CLIENT_ID) && set(process.env.GOOGLE_GMAIL_CLIENT_SECRET);
 
 /**

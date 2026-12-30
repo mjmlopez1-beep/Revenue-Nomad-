@@ -9,7 +9,7 @@
 .ga ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 12px; }
 .ga li { display: grid; grid-template-columns: 18px 1fr; gap: 10px; font-size: var(--m-fs-16); line-height: 1.4; }
 .ga li svg { margin-top: 2px; color: #0b6b45; }
-.ga p { margin: 0; font-size: var(--m-fs-14); line-height: 1.45; color: var(--m-muted, #5b6a64); }
+.ga p { margin: 0; font-size: var(--m-fs-14); line-height: 1.45; text-wrap: pretty; color: var(--m-muted, #5b6a64); }
 .ga-pods { width: 100%; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 16px; padding: 14px 16px; border-radius: 14px; background: var(--m-bg-2, #f5f7f6); }
 .ga .ga-pods p { color: inherit; }
 .ga-pods button { width: 48px; height: 44px; padding: 0; display: grid; align-items: center; border: 0; background: none; cursor: pointer; }
@@ -19,6 +19,7 @@
 .ga-pods [aria-checked="true"] i::after { transform: translateX(20px); }
 .ga-go { width: 100%; min-height: 48px; padding: 0 24px; border: 0; border-radius: 10px; background: var(--m-action, #c9f24d); color: var(--m-on-action, #0b1d18); font: inherit; font-size: var(--m-fs-16); font-weight: 600; cursor: pointer; }
 .ga-go:hover { background: var(--m-action-hover, #d5f56e); }
+.ga-2, .ga-2:hover { background: none; color: inherit; box-shadow: inset 0 0 0 1.5px var(--m-line-2, #cfd6d2); }
 .ga-go:disabled { opacity: .7; cursor: default; }
 @media (max-width: 760px) {
   .ga-scrim { place-items: end center; padding: 0; }
