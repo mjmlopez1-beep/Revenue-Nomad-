@@ -99,7 +99,7 @@ async function main() {
   check("companies to go after now: a fit, a need and a way in, and the count is all of them", jo.lead === "now" && jo.now === jo.cards.length && jo.cards.every((c) => c.co.zone === "go" && c.co.need && c.way), jo.cards.map((c) => c.co.name));
   check("a company that does not fit is nowhere", ![...jo.cards, ...(await list("jo", "keep")).cards, ...(await list("jo", "find")).cards].some((c) => c.co.name === "Offbeat Farm"));
   check("the headline and the merged count", K.homeHead(jo) === `${jo.now} companies to go after now.` && jo.loose && K.knownLine(jo) === `Picked from your ${jo.known} contacts and connections.`, [K.homeHead(jo), K.knownLine(jo)]);
-  check("the need reads as what is new there", K.factOf(card(jo, X.CO.halcyon)!.co) === "Halcyon Freight is hiring a Fractional VP Sales.");
+  check("the need reads as what is new there", K.factOf(card(jo, X.CO.halcyon)!.co) === "Halcyon Freight is hiring a fractional VP Sales.");
   check("Dana, connected and there now, leads Halcyon", card(jo, X.CO.halcyon)?.way?.who.first === "Dana" && card(jo, X.CO.halcyon)?.way?.who.rel === "connected");
   check("the member knows who decides at Juniper: writing to them comes first", card(jo, X.CO.juniper)?.way?.decides === true && card(jo, X.CO.juniper)?.way?.who.first === "Uma");
   check("Noor is not on Merlin, and has the address the member's Google holds", card(jo, X.CO.fernhill)?.way?.who.rel === "contact" && card(jo, X.CO.fernhill)?.way?.who.email === "noor@fe.example");

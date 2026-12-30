@@ -52,6 +52,9 @@ button.s3-c { cursor: pointer; }
 .s3-rows { padding: 6px 18px; }
 .s3-rows li { display: flex; align-items: center; gap: 14px; padding: 16px 0; border-top: 1px solid #e8eeeb; }
 .s3-rows li:first-child { border-top: 0; }
+/* On Free: the company the button opens. */
+.s3-rows li[data-next] { margin: 6px -10px 6px; padding: 14px 8px; border: 2px solid #2c6b51; border-radius: 14px; background: #eef6f1; }
+.s3-rows li[data-next] + li { border-top: 0; }
 .s3-lock { display: grid; flex: none; place-items: center; width: 48px; height: 48px; border-radius: 12px; background: #e4ece8; color: #10201b; }
 .s3-lock svg { width: 20px; height: 20px; }
 .s3-unlock small { padding: 3px 8px; border-radius: 999px; background: #10201b; color: #fff; font: 600 12px/1.2 var(--m-f-text); }
@@ -68,6 +71,7 @@ button.s3-c { cursor: pointer; }
 .s3-wait .s3-row-t i { display: block; width: 70%; height: 12px; margin: 6px 0; border-radius: 6px; background: #e4ece8; }
 .s3-wait .s3-row-t i + i { width: 40%; }
 .s3 :is(button, input):focus-visible { outline: 2px solid var(--m-focus); outline-offset: 2px; }
+.s3-three > .as-warn { margin-top: 14px; }
 .s3-main > .s3-line, .s3-main > .s3-acts { margin: 0; }
 @media (max-width: 480px) {
   .s3-on .as-two { grid-template-columns: minmax(0, 1fr); }

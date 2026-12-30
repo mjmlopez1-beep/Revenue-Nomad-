@@ -632,7 +632,7 @@ export function FirstThree({ headRef, act, onDone, onWho, onPaid, notes }: { hea
       {data && rows.length ? (
         <ul className="s3-pn s3-rows">
           {rows.map((p) => (
-            <li key={p.id} data-can={p.can}>
+            <li key={p.id} data-can={p.can} data-next={ask && !ask.short && ask.p.id === p.id ? "" : undefined}>
               {p.name ? (
                 <CoTile id={p.id} name={p.name} s={48} />
               ) : (
