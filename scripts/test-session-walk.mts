@@ -252,7 +252,7 @@ for (const w of WIDTHS) {
       await page.locator("[data-session-next]").click();
       await at(page, "people");
       const t = await page.locator("main").innerText();
-      check("something at once, with nothing connected", /1 fractional has worked at these companies\./.test(t) && /Use LinkedIn/.test(t) && /I have the file/.test(t), t);
+      check("something at once, with nothing connected", /A fractional has worked at one of these companies\./.test(t) && /Use LinkedIn/.test(t) && /I have the file/.test(t), t);
       check("no locked name on the page", !hidden.some((n) => t.includes(n)), t);
       await shot(page, "20-free-past");
       await btn(page, "Use LinkedIn").click();
@@ -284,6 +284,7 @@ for (const w of WIDTHS) {
       check("the wrong file: said, and nothing is kept", /aren't your LinkedIn connections/.test(await page.locator(".gsn-oops").innerText()));
       await page.locator("[data-session-file]").setInputFiles({ name: "Connections.csv", mimeType: "text/csv", buffer: Buffer.from(CSV) });
       await at(page, "found");
+      check("the stop is ticked with its result", (await page.locator(".gsn-line li").nth(2).getAttribute("class")) === "did");
       const f = await page.locator("main").innerText();
       check("the file, one tap: who they know, no locked name", /You know (someone|people) at/.test(f) && /Dana Whitfield|Marcus Bell/.test(f) && !hidden.some((n) => f.includes(n)), f);
       await shot(page, "25-free-found");

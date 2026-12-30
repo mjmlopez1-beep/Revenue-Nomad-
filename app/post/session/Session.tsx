@@ -24,6 +24,8 @@ import { leaveSession, openSession, openStop, takeAnswer, usePeopleRead, useSess
 
 const NEXT: Record<Stop | "all", string> = { company: "Go to Home", note: "See your first note", people: "See who you know", alerts: "Get alerts next", invite: "Invite a fractional", all: "See what you've got" };
 const STOP_AT: Record<SessionScreen, Stop | null> = { note: null, people: "people", linkedin: "people", found: null, alerts: "alerts", posted: null, invite: "invite", sent: null, all: null };
+/** The stop whose result is on screen: ticked with it, before the server's own answer is back. */
+const WON: Partial<Record<SessionScreen, Stop>> = { found: "people", posted: "alerts", sent: "invite" };
 const first = (n: string) => n.trim().split(/\s+/)[0];
 /** Google was connected in this sitting, and who it found was not shown yet. */
 const FRESH = "rn-session-found";
@@ -233,7 +235,7 @@ export default function Session({ me, act, screen, onDrawn }: { me: Me; act: Act
         <button type="button" className="gsn-brand" aria-label="Merlin, home" onClick={() => leaveSession()}>
           <BrandMark />
         </button>
-        <StopLine me={s} at={at && at !== "home" ? STOP_AT[at] : null} busy={!!reading} />
+        <StopLine me={s} at={at && at !== "home" ? STOP_AT[at] : null} won={at && at !== "home" ? WON[at] : undefined} busy={!!reading} />
         <span className="gsn-me">
           <MyFace me={me} s={36} />
           <b>{me.name}</b>
@@ -275,10 +277,10 @@ function Looking({ v, me, foot }: { v: SessionView; me: Me; foot: ReactNode }) {
 }
 
 /** Who worked at their companies: true with nothing connected, so this stop gives something at once. */
+const pastAt = (v: SessionView) => (v.people.past!.at === "clients" ? "with your clients" : v.five.length === 1 ? "at this company" : v.people.past!.n === 1 ? "at one of these companies" : "at these companies");
 const pastHead = (v: SessionView) => {
   const x = v.people.past!;
-  const who = `${x.n} ${x.n === 1 ? "fractional has" : "fractionals have"} worked`;
-  return x.at === "five" ? `${who} at these companies.` : `${who} with your clients too.`;
+  return `${x.n === 1 ? "A fractional has" : `${x.n} fractionals have`} worked ${pastAt(v)}${x.at === "clients" ? " too" : ""}.`;
 };
 const pastMap = (v: SessionView) => {
   const x = v.people.past!;
@@ -416,7 +418,7 @@ function All({ v, me, s, alerts }: { v: SessionView; me: Me; s: SessionMe; alert
         {k.n
           ? tile("b", <strong>{k.n.toLocaleString("en-US")}</strong>, k.n === 1 ? "company where you know someone" : "companies where you know someone", k.n <= 3 ? list : null)
           : past
-            ? tile("b", <strong>{past.n}</strong>, `${past.n === 1 ? "fractional has" : "fractionals have"} worked ${past.at === "five" ? "at these companies" : "with your clients"}`)
+            ? tile("b", <strong>{past.n}</strong>, `${past.n === 1 ? "fractional has" : "fractionals have"} worked ${pastAt(v)}`)
             : null}
         {to ? tile("c", <Logo co={to} s={60} />, "note ready to send", to.who ? `To ${first(to.who.name)} at ${to.name}` : `To ${to.name}`) : null}
         {alerts ? tile("d", alerts === "slack" ? <BrandLogo brand="slack" size={54} named /> : <span className="gsn-at" aria-hidden="true">@</span>, "alerts on", alerts === "slack" ? "In Slack" : "By email") : null}

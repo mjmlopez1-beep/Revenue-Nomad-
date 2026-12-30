@@ -6,10 +6,11 @@ import { STOP_GETS, STOP_WORDS, type SessionMe, type Stop } from "@/lib/session"
 import { Spin, Tick, TrailArt } from "./art";
 import { openStop } from "./place";
 
-export function StopLine({ me, at, busy }: { me: SessionMe; at: Stop | null; busy?: boolean }) {
+export function StopLine({ me, at, won, busy }: { me: SessionMe; at: Stop | null; won?: Stop; busy?: boolean }) {
   return (
     <ol className="gsn-line" aria-label="Your first session">
-      {me.stops.map((t, i) => {
+      {me.stops.map((x, i) => {
+        const t = x.k === won ? { ...x, s: "done" as const } : x;
         const is = busy && t.k === "people" && at !== "people" ? "busy" : t.k === at ? "now" : t.s === "done" ? "did" : t.s === "wait" ? "wait" : "";
         return (
           <li key={t.k} className={is} aria-current={t.k === at ? "step" : undefined}>
