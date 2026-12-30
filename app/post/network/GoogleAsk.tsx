@@ -28,7 +28,7 @@ export const GOOGLE_ASK = {
   foot: "Read-only. Turn it off any time in Settings, Connections.",
   go: "Continue with Google",
   /** Google's own page warns about an app it hasn't checked. Its Advanced opens the link to go on. */
-  warns: "Google may show a warning. Tap Advanced, then Go to Merlin.",
+  warns: "Google may show a warning. Click Advanced, then the Merlin link.",
   back: "Google didn't connect.",
   full: "Google has no place left for Merlin right now.",
   instead: "Your LinkedIn file shows who you know too.",
