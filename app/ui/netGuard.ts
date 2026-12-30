@@ -6,12 +6,12 @@
  *    way may be from before the change: the next one waits for it, then asks again, so there is still only one.
  *  - never for good: a read with no answer after READ_TIMEOUT_MS is given up (the caller sees it fail and shows its
  *    error with a Retry button, app/post/loadState.tsx ListFailed).
- *  - no storms: a read that failed (no answer, a 5xx or a 429) is not asked again by the page on its own until a
+ *  - no storms: a read that failed (no answer, a 5xx, or a 429 that names no time) is not asked again by the page on its own until a
  *    short wait has passed, doubling each time (1, 2, 4 seconds); after RETRIES such retries it rests for HOLD_MS.
  *    Meanwhile the page's own asks (a poll, a retry loop, a card that mounts) get "this didn't load" at once,
  *    without reaching the server. A tap or a key press (the browser's user activation: Retry, Try again) always
  *    asks again at once.
- *  - "busy, come back in 2 seconds" (a 503 with Retry-After) is neither a failure nor an answer: the page's own asks wait
+ *  - "busy, come back in 2 seconds" (a 503, or a 429 "too many requests", with Retry-After) is neither a failure nor an answer: the page's own asks wait
  *    until the server said to come back, and then reach it, however long it stays busy. Counted as failures, four of them
  *    held the page's reads for five minutes, long after the server was free (speed update 2, 2026-12-24).
  *  - a hidden tab's background polls rest: a read the page asks for again within POLL_REST_MS of the same one's answer
@@ -48,10 +48,10 @@ export const DUP_WARN_MS = 2000;
 export const HELD_WORDS = "This didn't load. Retry.";
 /** Waits are spread by a quarter either way (app/ui/shared.tsx calmFetch): the earliest of them is never held back. */
 const BUSY_REST = 750;
-/** The seconds after which a busy server asks to be asked again (a 503 with Retry-After in seconds), else null. */
+/** The seconds after which a busy server asks to be asked again (a 503 or 429 with Retry-After in seconds), else null. */
 export const busyFor = (r: Pick<Response, "status" | "headers">): number | null => {
   const s = Number(r.headers.get("retry-after"));
-  return r.status === 503 && s > 0 && Number.isFinite(s) ? s : null;
+  return (r.status === 503 || r.status === 429) && s > 0 && Number.isFinite(s) ? s : null;
 };
 
 /** After the first screen, a whole table that failed is asked for again after these waits, then the page says so (app/Root.tsx fullFailed). */
