@@ -169,8 +169,8 @@ export function SiteFlow({ place, change, done }: { place: LookingView["places"]
       "after",
       <>
         <span className="l2-on"><Tick /> {host} is connected</span>
-        {h(`Ask ${app} who looked at you.`)}
-        <p className="l2-p">{`Connect Merlin to your ${app} for this.`}</p>
+        {h(`Ask ${app} who visited your website.`)}
+        <p className="l2-p">{`Connect Merlin to ${app} first.`}</p>
         <button type="button" className="m-btn m-btn-primary" onClick={() => (end.current(), openSettings(c.openPage, "conn", after))}>
           <BrandLogo brand={after} size={20} named /> Connect {app}
         </button>
@@ -179,10 +179,10 @@ export function SiteFlow({ place, change, done }: { place: LookingView["places"]
       <div className="sl-chat">
         <figure className="sl-talk">
           <figcaption>Example</figcaption>
-          <p>Which companies looked at me this week?</p>
+          <p>Which companies visited my website this week?</p>
           <div>
             <BrandLogo brand={after} size={24} named />
-            <span><b>Birchwell Software fits your ideal client.</b> Birchwell looked at your pricing page today.</span>
+            <span><b>Birchwell Software fits your ideal client.</b> Birchwell visited your pricing page today.</span>
           </div>
         </figure>
         <ExampleList />
@@ -195,7 +195,7 @@ export function SiteFlow({ place, change, done }: { place: LookingView["places"]
       <>
         <Dots n={guide?.length ?? 4} of={guide?.length ?? 4} done />
         {h("Your website is connected.")}
-        <p className="l2-p">Merlin now looks for companies on every page.</p>
+        <p className="l2-p">Merlin can now see which companies visit.</p>
         <span className="m-btn sl-ok" role="status">
           <Tick /> Verified
         </span>
@@ -209,7 +209,7 @@ export function SiteFlow({ place, change, done }: { place: LookingView["places"]
       <>
         {at.on === "guide" && guide ? <Dots n={at.n} of={guide.length} /> : <Chip />}
         {h("Merlin is testing your website.")}
-        <p className="l2-p" role="status">Nothing has come yet. This takes a few seconds.</p>
+        <p className="l2-p" role="status">The test takes a few seconds.</p>
         {testBtn()}
         <div className="sl-qs">{q("Stop the test", () => setTest(null))}</div>
       </>,
@@ -246,7 +246,7 @@ export function SiteFlow({ place, change, done }: { place: LookingView["places"]
       <>
         <Chip />
         {h(`Press send in ${app}.`)}
-        <p className="l2-p">Paste your request there if the box is empty.</p>
+        <p className="l2-p">If the box is empty, paste your request there.</p>
         {testBtn(`${app} is done`)}
         <div className="sl-qs">
           <a className="sl-q" href={askLink(at.app, built ? request : askWhat(words))} target="_blank" rel="noopener noreferrer" onClick={() => void copyText(built ? request : askWhat(words))}>{`Open ${app} again`}</a>
@@ -301,9 +301,9 @@ export function SiteFlow({ place, change, done }: { place: LookingView["places"]
       <>
         <Chip />
         {h(built ? "Claude or ChatGPT can do it with you." : "Claude or ChatGPT can help you find out.")}
-        <p className="l2-p">Merlin writes the request for you.</p>
+        <p className="l2-p">Merlin already wrote the question for you.</p>
         <Asks main what={built ? request : askWhat(words)} />
-        <p className="sl-or">Does someone look after your website?</p>
+        <p className="sl-or">Does someone else run your website?</p>
         {mail("Write them a message", "m-btn m-btn-secondary")}
         <div className="sl-qs">{q("Back", () => go(built ? { on: "found" } : { on: "pick" }))}</div>
       </>,
@@ -315,7 +315,7 @@ export function SiteFlow({ place, change, done }: { place: LookingView["places"]
       "pick",
       <>
         <Chip />
-        {h("What is your website built with?")}
+        {h("What's your website built with?")}
         <div className="sl-grid" role="group" aria-label="What your website is built with">
           {(all ? [...list, ...more] : list).map((k) => (
             <button key={k} type="button" aria-pressed={k === built} onClick={() => void pick(k)}>
@@ -355,7 +355,7 @@ export function SiteFlow({ place, change, done }: { place: LookingView["places"]
     <>
       <Chip />
       {h(coded ? "Your website is custom built." : name ? `Your website is built with ${name}.` : "One line of code puts Merlin on your website.")}
-      <p className="l2-p">{coded ? "The app that built your website can add Merlin." : "You add Merlin with one copy and paste."}</p>
+      <p className="l2-p">{coded ? "The app that built your website can add Merlin." : "Just copy and paste one piece of code."}</p>
       {coded ? (
         <Asks main />
       ) : (
@@ -363,7 +363,7 @@ export function SiteFlow({ place, change, done }: { place: LookingView["places"]
           <button type="button" className="m-btn m-btn-primary" onClick={() => go({ on: "guide", n: 0 })}>
             Show me how
           </button>
-          <p className="sl-or">Your own app may be able to do it.</p>
+          <p className="sl-or">Claude or ChatGPT might do it for you.</p>
           <Asks />
         </>
       )}

@@ -128,6 +128,7 @@
 .u3p .sl-told p { flex: 1 1 260px; margin: 0; font-size: var(--m-fs-16); }
 .u3p .sl-places { justify-self: center; width: auto; }
 @media (max-width: 699px) {
+  .u3p .sl-dawn path:nth-of-type(-n + 2) { display: none; }
   .u3p .sl-cols li.odd em { visibility: hidden; }
   .u3p .sl-cols li:not(.now) em { overflow: visible; }
 }

@@ -140,8 +140,8 @@ function Feed({ v }: { v: LiveView | null }) {
           <li className="ghost">
             <span className="sl-who"><Person /></span>
             <div>
-              <b>Merlin is listening</b>
-              <small>New visits show here by themselves</small>
+              <b>Waiting for the next visit</b>
+              <small>New visits show up here</small>
             </div>
           </li>
         ) : null}
@@ -169,7 +169,7 @@ const Example = () => (
       <p><i style={{ background: PAGES[2].color }} aria-hidden /> About <em>Yesterday</em></p>
     </div>
     <div>
-      <small>Best person to write to</small>
+      <small>Who to write to</small>
       <b>Renee Oduya</b>
       <small>Chief Revenue Officer</small>
     </div>
@@ -194,7 +194,7 @@ export function Alerts({ view, set }: { view: LookingView; set: (v: LookingView)
       <section className="sl-c sl-alerts on" data-site-alerts="on">
         <BrandLogo brand="slack" size={34} named />
         <h2>Slack is connected.</h2>
-        <p>Merlin writes to you there when a company looks.</p>
+        <p>Merlin will message you when a company visits.</p>
         <button type="button" className="sl-q" onClick={() => openSettings(c.openPage, "notif", null, "notif-looking")}>
           Change alerts
         </button>
@@ -202,7 +202,7 @@ export function Alerts({ view, set }: { view: LookingView; set: (v: LookingView)
     );
   return (
     <section className="sl-c sl-alerts" data-site-alerts={s.slack.state}>
-      <h2>Hear when a company looks at you.</h2>
+      <h2>Find out when a company visits.</h2>
       <div className="sl-way">
         <BrandLogo brand="slack" size={30} named />
         <b>Slack</b>
@@ -245,7 +245,7 @@ export function Told({ site, set }: { site: VisitorPlace; set: (v: LookingView) 
   return (
     <div className="sl-told" data-site-told>
       <p>Add “{NOTICE_COUNTS}” to your website&apos;s privacy page.</p>
-      <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => void copyText(NOTICE_COUNTS).then((ok) => (toast(ok ? "The sentence is copied." : "The sentence didn't copy. Select it and copy it yourself.", !ok), ok && done()))}>
+      <button type="button" className="m-btn m-btn-secondary" onClick={() => void copyText(NOTICE_COUNTS).then((ok) => (toast(ok ? "The sentence is copied." : "The sentence didn't copy. Select it and copy it yourself.", !ok), ok && done()))}>
         Copy sentence
       </button>
       <button type="button" className="sl-q" onClick={done}>

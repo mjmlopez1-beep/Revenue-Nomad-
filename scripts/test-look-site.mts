@@ -210,7 +210,7 @@ try {
   /* the page's own words */
   const lv = (days: number, n: number, rows: Any[] = []): Any => ({ today: "2026-12-30", heard: true, look: null, rows, days: Array.from({ length: days }, (_, i) => ({ day: new Date(Date.parse("2026-12-30") - (days - 1 - i) * DAY).toISOString().slice(0, 10), n: [i === days - 1 ? n : 0, 0, 0, 0] })) });
   check("the first day already draws 14 days, the days to come empty", P.colsOf(lv(1, 0)).length === 14 && P.colsOf(lv(1, 0)).filter((c) => c.n).length === 1 && P.colsOf(lv(1, 0))[0].label === "Today" && P.colsOf(lv(14, 2)).length === 14);
-  check("the headline says what happened, and never a visit that didn't", [P.heroWords(lv(1, 0), false).h, P.heroWords(lv(1, 1), false).h, P.heroWords(lv(2, 0), false).h, P.heroWords(lv(2, 7), false).h].join("|") === "Your website is live in Merlin.|Your first visitor is here.|Your first visitor is still to come.|7 visits to your website so far.");
+  check("the headline says what happened, and never a visit that didn't", [P.heroWords(lv(1, 0), false).h, P.heroWords(lv(1, 1), false).h, P.heroWords(lv(2, 0), false).h, P.heroWords(lv(2, 7), false).h].join("|") === "Your website is live in Merlin.|Your first visitor is here.|No visitors yet.|7 visits to your website so far.");
   check("where they were is read back, and nonsense starts at the beginning", P.atFrom('{"on":"guide","n":2}').on === "guide" && P.atFrom("{x").on === "found" && P.atFrom('{"on":"guide","n":-1}').on === "found");
 
   /* ---------- 3. in a browser ---------- */
@@ -315,11 +315,11 @@ try {
     check(`at ${w}: Verified, and the page moves on to the live page by itself`, (await h1(p)) === "Your website is live in Merlin.");
     await p.locator("[data-site-chart] li.now").waitFor();
     await shot(p, "12-live", w);
-    const post = async (ip: string, page: string) => { const r = await fetch(`${U}/api/visitors`, { method: "POST", headers: { origin: `https://${HOST}`, "x-forwarded-for": ip, "content-type": "text/plain", "user-agent": "Mozilla/5.0 (Macintosh) Chrome/140" }, body: JSON.stringify({ k, p: page, z: "America/New_York" }) }); check(`at ${w}: a visit from ${ip} is taken`, r.status === 204, r.status); };
+    const post = async (ip: string, page: string) => { const r = await fetch(`${U}/api/visitors`, { method: "POST", headers: { origin: `https://${HOST}`, "x-forwarded-for": ip, "content-type": "text/plain", "user-agent": "Mozilla/5.0 (Macintosh) Chrome/140" }, body: JSON.stringify({ k, t: page, z: "America/New_York" }) }); check(`at ${w}: a visit from ${ip} is taken`, r.status === 204, r.status); };
     await fetch(`${U}/api/visitors/mine`, { headers: { cookie: `rn_table=${X.TOK("go")}`, "x-forwarded-for": "192.0.2.50" } });
     await post("192.0.2.50", "home");
     await p.locator('[data-site-feed] [data-who="you"]').waitFor();
-    check(`at ${w}: their own visit arrives by itself, and is not counted`, (await p.locator("[data-site-chart] li.now b").innerText()) === "0" && (await p.locator("[data-site-page]").innerText()).includes("Your own visits show here and never count."));
+    check(`at ${w}: their own visit arrives by itself, and is not counted`, (await p.locator("[data-site-chart] li.now b").innerText()) === "0" && (await p.locator("[data-site-page]").innerText()).includes("Your own visits show up here"));
     await shot(p, "13-your-visit", w);
     await post("192.0.2.51", "pricing");
     await p.getByText("Your first visitor is here.").waitFor();
@@ -351,7 +351,7 @@ try {
     await c.locator("#lk-site").fill(PLAIN);
     await tap(c, "Add your website");
     await step(c, "pick");
-    check(`at ${w}: a page that doesn't say what it is built with: the member is asked`, (await h1(c)) === "What is your website built with?");
+    check(`at ${w}: a page that doesn't say what it is built with: the member is asked`, (await h1(c)) === "What's your website built with?");
     await tap(c, "Lovable");
     await step(c, "found");
     await shot(c, "17-found-lovable", w);
@@ -367,7 +367,7 @@ try {
     const t3 = await tabOf(c, "Claude is done");
     await step(c, "after");
     await t3.close();
-    check(`at ${w}: once it worked, Merlin in their Claude is offered`, (await h1(c)) === "Ask Claude who looked at you.");
+    check(`at ${w}: once it worked, Merlin in their Claude is offered`, (await h1(c)) === "Ask Claude who visited your website.");
     await shot(c, "19-after", w);
     await tap(c, "Not now");
     await c.locator("[data-site-page]").waitFor();
@@ -377,10 +377,10 @@ try {
   {
     // Companies came: the same chart and feed over the list. Jo is on Pro.
     await db.query("DELETE FROM visitor_sites WHERE member = 'mem_jo'");
-    await db.query("INSERT INTO visitor_sites (key, kind, member, host, since, heard) VALUES ('v_jo_made_up_key', 'website', 'mem_jo', 'jordanaverly.example', current_date - 20, now())");
-    await db.query("INSERT INTO visitor_kinds (day, key, page, n) SELECT current_date - d, 'v_jo_made_up_key', x, 1 + (d + length(x)) % 5 FROM generate_series(0, 13) d, unnest(ARRAY['home','pricing','about']) x");
-    await db.query("INSERT INTO visitor_built (key, told) VALUES ('v_jo_made_up_key', current_date)");
-    for (const [c, d, pg_] of [["ha.example", 0, "pricing"], ["ha.example", 3, "pricing"], ["ju.example", 1, "about"], ["ti.example", 5, "home"]] as const) await db.query("INSERT INTO visitor_days (day, company, key, slug, fn, page) VALUES (current_date - $2::int, $1, 'v_jo_made_up_key', '', 'Sales', $3) ON CONFLICT DO NOTHING", [c, d, pg_]);
+    await db.query("INSERT INTO visitor_sites (key, kind, member, host, since, heard) VALUES ('v_jo_made_up_key_0001', 'website', 'mem_jo', 'jordanaverly.example', current_date - 20, now())");
+    await db.query("INSERT INTO visitor_kinds (day, key, page, n) SELECT current_date - d, 'v_jo_made_up_key_0001', x, 1 + (d + length(x)) % 5 FROM generate_series(0, 13) d, unnest(ARRAY['home','pricing','about']) x");
+    await db.query("INSERT INTO visitor_built (key, told) VALUES ('v_jo_made_up_key_0001', current_date)");
+    for (const [c, d, pg_] of [["ha.example", 0, "pricing"], ["ha.example", 3, "pricing"], ["ju.example", 1, "about"], ["ti.example", 5, "home"]] as const) await db.query("INSERT INTO visitor_days (day, company, key, slug, fn, page) VALUES (current_date - $2::int, $1, 'v_jo_made_up_key_0001', '', 'Sales', $3) ON CONFLICT DO NOTHING", [c, d, pg_]);
     for (const w of [1440, 390]) {
       const p = await open("jo", w);
       await p.locator("[data-look2] [data-site-chart]").waitFor();

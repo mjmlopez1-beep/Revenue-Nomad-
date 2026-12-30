@@ -76,7 +76,7 @@ export function SitePic({ host, who, what, heard }: { host: string; who: string;
       </div>
       <div className={`sl-sig${heard ? "" : " wait"}`}>
         {heard ? <Tick /> : <Spin />}
-        {heard ? "Merlin heard from this page." : "Merlin is listening."}
+        {heard ? "Merlin's code is working." : "Waiting for your website."}
       </div>
     </Win>
   );

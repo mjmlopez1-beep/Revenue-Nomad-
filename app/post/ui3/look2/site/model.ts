@@ -42,10 +42,10 @@ export function heroWords(v: LiveView, quiet: boolean): { h: string; p: string; 
   const n = totalOf(v);
   if (n === 1) return { h: "Your first visitor is here.", p: "Merlin couldn't name a company this time.", go: "open" };
   if (n) return { h: `${n.toLocaleString("en-US")} visits to your website so far.`, p: "Merlin couldn't name a company yet.", go: "open" };
-  if (v.days.length > 1) return { h: "Your first visitor is still to come.", p: "Send your website to a company that fits.", go: "find" };
+  if (v.days.length > 1) return { h: "No visitors yet.", p: "Send your website to a company that fits.", go: "find" };
   return {
     h: "Your website is live in Merlin.",
-    p: quiet ? "Your browser asks not to be tracked, so your visits stay hidden." : v.rows.some((r) => r.who === "you") ? "Your own visits show here and never count." : "Open a page to watch your visit arrive here.",
+    p: quiet ? "Your browser asks not to be tracked, so your own visits won't show up here." : v.rows.some((r) => r.who === "you") ? "Your own visits show up here, but Merlin doesn't count them." : "Open your website and watch your visit show up here.",
     go: "open",
   };
 }
