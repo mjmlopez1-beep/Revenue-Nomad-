@@ -6,10 +6,11 @@
  * Works only while billing is live (lib/plan.ts billingLive: RN_BILLING=1 and Stripe set up).
  * Stripe ids stay on the server; the browser only ever gets a Checkout or Portal address.
  */
-import { ActionError, loadSeed, loadState, memberByToken, tableInternals as T, type State } from "../table";
+import { ActionError, loadSeed, loadState, lookPlusFor, memberByToken, tableInternals as T, type State } from "../table";
 import { billingLive, liveSubStatus, planOf, upgradeUrl } from "../plan";
 import { onAiPackPaid } from "./aiPack";
 import { applyEvent, canClose, closeEndingDays, closeTrialLeft, emptyBilling, usedClose, ENDING_DAYS, FIRST_CHARGE_GRACE_MS, keepTrialEnd, pauseDates, PAUSE_MONTHS, proStartsLater, annualLine, hourlyOf, TIER_NAME, paidName, tierPrice, dueGrantRef, type StripeEvent, type Tier } from "./rules";
+import { LOOK_PLUS, lookPlusKeeps, lookPlusOn, lookPlusOver, lookPlusSells, lookPlusStop, lookPlusView } from "./lookPlus";
 import * as stripe from "./stripe";
 import { closeEndingEmail, paymentFailedEmail, renewalEmail, trialEndedEmail, trialEndingEmail, trialReceiptEmail, valueCounts, type ValueCounts } from "./emails";
 import { emailEnabled, sendEmail } from "../email";
@@ -81,7 +82,7 @@ function rateLineOf(s: State, memberId: string): string | null {
 
 /* ---------- the member's actions ---------- */
 
-export type BillingOp = "checkout" | "topup" | "portal" | "cancel" | "keep" | "pause" | "resume" | "tier" | "tierPreview" | "aipack" | "founding";
+export type BillingOp = "checkout" | "topup" | "portal" | "cancel" | "keep" | "pause" | "resume" | "tier" | "tierPreview" | "aipack" | "founding" | "names" | "namesCancel" | "namesKeep";
 /** /founding for a member already paying for Pro or Ultra: nothing to buy. */
 export const FOUNDING_PAID = "You're already on Pro.";
 /** Said (with the portal opening) when a new checkout would make a second subscription. */
@@ -103,6 +104,115 @@ export function tierChangeWords(tier: Tier, interval: "month" | "year", cents: n
 }
 /** Said when someone not on Close (or the trial) asks for the proposal pack. */
 export const AI_PACK_CLOSE = "The proposal pack is for Ultra, where Merlin drafts your proposals from your calls. Move to Ultra first.";
+
+/* ---------- 500 names a month (lookPlus.ts) ---------- */
+
+export const NAMES_OFF = `${LOOK_PLUS.names} names a month isn't on sale yet.`;
+export const NAMES_NEED_PRO = `${LOOK_PLUS.names} names a month comes with Pro. Choose Pro first.`;
+export const NAMES_PRO_ENDS = `Your Pro plan is set to stop. Keep Pro first, then add ${LOOK_PLUS.names} names.`;
+export const NAMES_PRO_FAILED = "Your last Pro payment didn't go through. Update your card first.";
+export const NAMES_PRO_WAITS = `Your Pro plan hasn't started yet. Add ${LOOK_PLUS.names} names once it has.`;
+export const NAMES_HAVE = `You have ${LOOK_PLUS.names} names a month already.`;
+export const NAMES_NONE = `You don't have ${LOOK_PLUS.names} names a month to change.`;
+
+/** A member's Checkout for it that is being opened now (this process): two taps are one. */
+const buying = new Map<string, Promise<{ url?: string }>>();
+async function buyNames(id: string, who: { ref: string; email: string }, base: string, nowMs: number): Promise<{ url?: string }> {
+  const busy = buying.get(id);
+  if (busy) return busy;
+  const run = (async () => {
+    const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+    const rec = s.billing?.members[id];
+    if (!lookPlusFor(seed, s, T.memberIndex(seed, s).byId.get(id) ?? null)) throw new ActionError(NAMES_OFF);
+    if (planOf(rec, nowMs) !== "pro" || !rec?.subscriptionId || !rec.customerId || rec.comp) throw new ActionError(NAMES_NEED_PRO);
+    if (rec.payFailedAt) throw new ActionError(NAMES_PRO_FAILED);
+    if (proStartsLater(rec, nowMs)) throw new ActionError(NAMES_PRO_WAITS);
+    if (rec.cancelAt || rec.pausedUntil) throw new ActionError(NAMES_PRO_ENDS);
+    // Stripe says whether there is one, not only what Merlin was told: its news may still be on the way here.
+    const all = await stripe.liveSubscriptions(rec.customerId);
+    if (!all) throw new stripe.StripeError("Merlin couldn't reach the payment service. Try again in a moment.");
+    const live = all.filter((x) => x.lookPlus && x.status !== "incomplete");
+    if (live.length) throw new ActionError(NAMES_HAVE);
+    const gone = rec.lookPlus?.subscriptionId;
+    if (gone) await namesOver(id, gone);
+    if (!lookPlusSells((await loadState()).billing?.members[id], nowMs)) throw new ActionError(NAMES_HAVE);
+    const last = rec.lookPlus?.session?.id ?? null;
+    // The Checkout opened before, while it can still be paid: never a second one beside it.
+    const open = last ? await stripe.openCheckout(last) : null;
+    if (open) return { url: open };
+    const made = await stripe.checkoutLookPlus({ ...who, customerId: rec.customerId }, base, last);
+    await T.mutate((d) => {
+      const r = d.billing?.members[id];
+      if (r) (r.lookPlus ??= {}).session = { id: made.id, open: true };
+    });
+    return { url: made.url };
+  })();
+  buying.set(id, run);
+  try {
+    return await run;
+  } finally {
+    buying.delete(id);
+  }
+}
+/** After Pro was cancelled or paused: what happens to the names, in one line for the same message. Empty when they have none, or keep them for now. */
+async function namesEndToo(id: string, nowMs: number): Promise<string> {
+  await syncLookPlus(id, nowMs);
+  const rec = (await loadState()).billing?.members[id];
+  const v = lookPlusOn(rec, nowMs) ? lookPlusView(rec, nowMs, false) : null;
+  return v?.state === "ending" && v.at ? ` Your ${LOOK_PLUS.names} names end on ${dayWords(v.at)}.` : "";
+}
+/** Stripe says it is over: as its own event will say, which may come later or have been lost. */
+const namesOver = (id: string, sub: string) =>
+  T.mutate((d) => {
+    if (d.billing && d.billing.members[id]?.lookPlus?.subscriptionId === sub) lookPlusOver(d.billing, id, sub, Date.now());
+  });
+async function endNamesNow(id: string, sub: string) {
+  await stripe.cancelNow(sub);
+  await namesOver(id, sub);
+}
+const namesEnding = (id: string, sub: string, nowMs: number) =>
+  T.mutate((d) => {
+    const y = d.billing?.members[id]?.lookPlus;
+    if (y?.subscriptionId === sub) y.cancelAt ??= y.until ?? new Date(nowMs).toISOString();
+  });
+
+/**
+ * Pro's end carried over to 500 names a month, at Stripe (lookPlusStop), and a Checkout still open for it closed. After every
+ * event, every change of Pro here, an account closed, and once an hour for everyone (sweep), so one that Stripe missed is
+ * tried again. It never touches the plan.
+ */
+export async function syncLookPlus(only: string | null, nowMs = Date.now()): Promise<number> {
+  if (!billingLive()) return 0;
+  const s = await loadState();
+  let n = 0;
+  for (const [id, rec] of only ? [[only, s.billing?.members[only]] as const] : Object.entries(s.billing?.members ?? {})) {
+    const x = rec?.lookPlus;
+    if (!x) continue;
+    const closed = !!s.closures?.[id];
+    try {
+      const stop = lookPlusStop(rec, nowMs, closed);
+      if (stop === "now") await endNamesNow(id, x.subscriptionId!), n++;
+      else if (stop === "end") {
+        await stripe.setCancel(x.subscriptionId!, true);
+        await namesEnding(id, x.subscriptionId!, nowMs);
+        n++;
+      }
+      if (x.session?.open && (closed || !lookPlusSells(rec, nowMs))) {
+        // Paid or over already: Stripe refuses, and there is nothing left to close.
+        await stripe.expireCheckout(x.session.id).catch((e) => {
+          if (!(e instanceof stripe.StripeError) || !e.status || e.status >= 500) throw e;
+        });
+        await T.mutate((d) => {
+          const y = d.billing?.members[id]?.lookPlus;
+          if (y?.session?.id === x.session!.id) delete y.session.open;
+        });
+      }
+    } catch (e) {
+      console.error("500 names a month couldn't be stopped at Stripe, tried again within the hour", e instanceof Error ? e.message : "error");
+    }
+  }
+  return n;
+}
 
 /** A member's move between Pro and Close that is on its way to Stripe now (this process). */
 const tierMoves = new Map<string, { tier: Tier; run: Promise<{ message: string }> }>();
@@ -149,7 +259,7 @@ export async function billingAction(token: string | null, op: BillingOp, body: {
         if (planOf(rec, nowMs) === "pro" && rec?.subscriptionId && !rec.payFailedAt) throw new ActionError(`You're on ${TIER_NAME[rec.tier ?? "pro"]} already. Change your plan on Plan and billing.`);
         // A subscription still alive at Stripe (trialing, active, past due, unpaid, incomplete): a second
         // checkout would charge twice. The member goes to Stripe's portal to update the card or end it.
-        const live = rec?.subscriptionId && liveSubStatus(rec.subStatus) ? [{ id: rec.subscriptionId }] : rec?.customerId ? await stripe.liveSubscriptions(rec.customerId) : null;
+        const live = rec?.subscriptionId && liveSubStatus(rec.subStatus) ? [{ id: rec.subscriptionId }] : rec?.customerId ? ((await stripe.liveSubscriptions(rec.customerId)) ?? []).filter((x) => !x.lookPlus) : null;
         if (live?.length) {
           if (rec?.customerId) return { url: await stripe.portal(rec.customerId, base), message: LIVE_SUB_PORTAL };
           throw new ActionError(LIVE_SUB_PORTAL);
@@ -223,6 +333,31 @@ export async function billingAction(token: string | null, op: BillingOp, body: {
         if (!canClose(rec, nowMs)) throw new ActionError(AI_PACK_CLOSE);
         if (!stripe.aiPackReady()) throw new ActionError("The proposal pack isn't open yet.");
         return { url: await stripe.checkoutAiPack(who, base) };
+      case "names":
+        return await buyNames(me.id, who, base, nowMs);
+      case "namesCancel": {
+        const x = rec?.lookPlus;
+        if (!x?.subscriptionId) throw new ActionError(NAMES_NONE);
+        // A payment that failed: it ends now, or Stripe would try the card again.
+        if (x.payFailedAt) {
+          await endNamesNow(me.id, x.subscriptionId);
+          return { message: `Cancelled. Nothing more is charged for ${LOOK_PLUS.names} names.` };
+        }
+        await stripe.setCancel(x.subscriptionId, true);
+        await namesEnding(me.id, x.subscriptionId, nowMs);
+        return { message: `Cancelled. You keep ${LOOK_PLUS.names} names until ${dayWords(x.until ?? new Date(nowMs).toISOString())}. Nothing more is charged for them.` };
+      }
+      case "namesKeep": {
+        const x = rec?.lookPlus;
+        if (!x?.subscriptionId || !x.cancelAt) throw new ActionError(NAMES_NONE);
+        if (!lookPlusKeeps(rec, nowMs)) throw new ActionError(NAMES_PRO_ENDS);
+        await stripe.setCancel(x.subscriptionId, false);
+        await T.mutate((d) => {
+          const y = d.billing?.members[me.id]?.lookPlus;
+          if (y?.subscriptionId === x.subscriptionId) delete y!.cancelAt;
+        });
+        return { message: `${LOOK_PLUS.names} names a month carry on. The next payment is on ${dayWords(x.until!)}.` };
+      }
       case "portal":
         if (!rec?.customerId) throw new ActionError("There's nothing to manage yet: no card is on file.");
         return { url: await stripe.portal(rec.customerId, base) };
@@ -254,7 +389,8 @@ export async function billingAction(token: string | null, op: BillingOp, body: {
             message: op === "cancel" ? `Cancelled. Nothing is charged. You keep ${name} until ${dayWords(waiting)}, then you're on Free.` : `${name} carries on. The first charge comes on ${dayWords(waiting)}.`,
           };
         const until = rec.proUntil ? dayWords(rec.proUntil) : "the end of this period";
-        return { message: op === "cancel" ? `Cancelled. You keep ${name} until ${until}, then you're on Free. Nothing more is charged.` : `${name} carries on.` };
+        const more = op === "cancel" ? await namesEndToo(me.id, nowMs) : "";
+        return { message: op === "cancel" ? `Cancelled. You keep ${name} until ${until}, then you're on Free. Nothing more is charged${more ? ` for ${name}.${more}` : "."}` : `${name} carries on.` };
       }
       case "pause": {
         const d0 = pauseDates(rec, nowMs);
@@ -266,7 +402,7 @@ export async function billingAction(token: string | null, op: BillingOp, body: {
           r.pausedFrom = d0.from;
           r.pausedUntil = d0.until;
         });
-        return { message: `Paused for ${PAUSE_MONTHS === 1 ? "a month" : `${PAUSE_MONTHS} months`}. You keep ${paidName(rec!.tier)} until ${dayWords(d0.from)}, then Free with no charge, and ${paidName(rec!.tier)} comes back on ${dayWords(d0.until)}.` };
+        return { message: `Paused for ${PAUSE_MONTHS === 1 ? "a month" : `${PAUSE_MONTHS} months`}. You keep ${paidName(rec!.tier)} until ${dayWords(d0.from)}, then Free with no charge, and ${paidName(rec!.tier)} comes back on ${dayWords(d0.until)}.${await namesEndToo(me.id, nowMs)}` };
       }
       case "resume": {
         if (!rec?.subscriptionId || !rec.pausedUntil) throw new ActionError(`${paidName(rec?.tier)} isn't paused.`);
@@ -349,6 +485,8 @@ export async function handleWebhook(raw: string, signature: string | null, origi
   });
   if (!out) return { status: 503, body: { received: false, error: "Not now. Send it again." } };
   await money?.done();
+  if (out.o.second) console.error("A second subscription for 500 names a month is alive at Stripe for a member who has one. End it there and refund it.");
+  if (out.o.memberId) await syncLookPlus(out.o.memberId, nowMs);
   if (out.failMail) {
     const f = out.failMail;
     const e = paymentFailedEmail({ first: f.first, link: f.link, tier: f.tier });
@@ -477,6 +615,7 @@ async function sweepHere(nowIso?: string, origin?: string): Promise<{ sent: numb
       throw e;
     });
     await credits.done();
+    await syncLookPlus(null, nowMs);
     let sent = 0;
     for (const d of due) {
       try {

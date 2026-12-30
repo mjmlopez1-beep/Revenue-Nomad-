@@ -777,6 +777,8 @@ export const CLIENT_COUNTS = ["0", "1", "2", "3", "4+"] as const;
  */
 export interface PlanView {
   name: "free" | "trial" | "pro";
+  /** 500 names a month in Who's looking (lib/billing/lookPlus.ts): what they have, or that they may buy it. Absent: neither. */
+  lookPlus?: import("./billing/lookPlus").LookPlusView;
   /** The trial: when it ends, whole days left (1 on the last day), and whether it was extended. */
   trialEndsAt: string | null;
   trialDaysLeft: number | null;
@@ -1502,6 +1504,8 @@ export interface AdminStats {
     trialsEnded: number;
     trialsPaid: number;
     mrrCents: number;
+    /** 500 names a month (lib/billing/lookPlus.ts): how many pay for it and will again, and what they pay a month. Not in mrrCents. */
+    names?: { n: number; mrrCents: number };
     churnMonth: number;
     topups: number;
     topupCents: number;

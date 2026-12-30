@@ -172,9 +172,9 @@ export function planCleanup(seed: Seed, s: State, t: CleanupTargets, deps: PlanD
     const flagged = !!(m as { test?: unknown }).test;
     const named = showsAs(t.memberNames, m, s.profiles[m.id]?.displayName) && looksLikeTestAccount({ name: m.name, email: m.email }, fake);
     if (!flagged && !named) continue;
-    const plan0 = s.billing?.members[m.id] as { subscriptionId?: string; cancelAt?: string } | undefined;
+    const plan0 = s.billing?.members[m.id] as { subscriptionId?: string; cancelAt?: string; lookPlus?: { subscriptionId?: string; cancelAt?: string } } | undefined;
     // Never an admin. Never an account that pays: a plan still renewing is somebody's, whatever its name says.
-    if (deps.isAdmin(m) || (plan0?.subscriptionId && !plan0.cancelAt)) {
+    if (deps.isAdmin(m) || (plan0?.subscriptionId && !plan0.cancelAt) || (plan0?.lookPlus?.subscriptionId && !plan0.lookPlus.cancelAt)) {
       plan.skipped++;
       continue;
     }

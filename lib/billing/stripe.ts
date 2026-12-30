@@ -20,6 +20,7 @@
  */
 import { createHash, createHmac, timingSafeEqual } from "crypto";
 import { PACK_PROPOSALS, PRICES } from "./rules";
+import { LOOK_PLUS, LOOK_PLUS_KIND } from "./lookPlus";
 import { FOUNDING_COUPON, FOUNDING_MONTHS, FOUNDING_OFF_CENTS, foundingCheckout } from "./founding";
 import { parseOwn } from "../ownKeys";
 
@@ -45,7 +46,7 @@ export const STRIPE_PORTAL_REFUSED = "Billing didn't open. Nothing was charged. 
 /** How long one call may take, its answer read (Stripe answers in a second or two). STRIPE_TIMEOUT_MS: tests only. */
 const timeoutMs = () => Number(process.env.STRIPE_TIMEOUT_MS) || 30_000;
 /** One API call. Errors carry Stripe's message (never the key), and nothing about cards is ever sent or logged here. */
-async function call(method: "GET" | "POST", path: string, params: Record<string, string | number | boolean | null | undefined> = {}, idempotencyKey?: string): Promise<Record<string, unknown>> {
+async function call(method: "GET" | "POST" | "DELETE", path: string, params: Record<string, string | number | boolean | null | undefined> = {}, idempotencyKey?: string): Promise<Record<string, unknown>> {
   if (!key()) throw new StripeError("Payments aren't set up yet.");
   const body = method === "POST" ? formBody(params) : undefined;
   const qs = method === "GET" && Object.keys(params).length ? `?${formBody(params)}` : "";
@@ -246,6 +247,55 @@ export async function checkoutAiPack(who: Who, base: string): Promise<string> {
   return s.url;
 }
 
+/** The line on the Checkout for 500 names a month, the price sent with it: nothing to make at Stripe first. */
+export const LOOK_PLUS_ITEM = { cents: LOOK_PLUS.price * 100, name: `${LOOK_PLUS.names} company names a month in Who's looking` };
+
+/**
+ * Checkout for 500 names a month (lib/billing/lookPlus.ts): a monthly subscription of its own, for a member who has a card on
+ * file. The mark (metadata kind) goes on the session and the subscription, which is how the webhook tells it from the plan. No
+ * coupon and no promotion code box: the founding price is Pro's alone. `after`: the Checkout opened before this one. It makes
+ * the idempotency key, so two taps, two tabs or two servers asking at once get the same Checkout, which can be paid once.
+ */
+export async function checkoutLookPlus(who: Who & { customerId: string }, base: string, after: string | null): Promise<{ id: string; url: string }> {
+  const s = await call(
+    "POST",
+    "checkout/sessions",
+    {
+      mode: "subscription",
+      "line_items[0][price_data][currency]": "usd",
+      "line_items[0][price_data][unit_amount]": LOOK_PLUS_ITEM.cents,
+      "line_items[0][price_data][recurring][interval]": "month",
+      "line_items[0][price_data][product_data][name]": LOOK_PLUS_ITEM.name,
+      "line_items[0][quantity]": 1,
+      success_url: `${base}/?p=looking&names=1`,
+      cancel_url: `${base}/?p=looking`,
+      client_reference_id: who.ref,
+      "metadata[ref]": who.ref,
+      "metadata[kind]": LOOK_PLUS_KIND,
+      // A card, so a payment is confirmed at once and never days later.
+      "payment_method_types[0]": "card",
+      "subscription_data[metadata][ref]": who.ref,
+      "subscription_data[metadata][kind]": LOOK_PLUS_KIND,
+      customer: who.customerId,
+    },
+    `rn-lookplus-${createHash("sha256").update(`${who.ref}|${after ?? ""}`).digest("hex").slice(0, 40)}`,
+  );
+  if (typeof s.url !== "string" || typeof s.id !== "string") throw new StripeError("The payment page didn't open. Try again in a moment.");
+  return { id: s.id, url: s.url };
+}
+/** A Checkout as it stands: its address while it can still be paid, else null. One Stripe doesn't know is over too. */
+export async function openCheckout(id: string): Promise<string | null> {
+  try {
+    const s = await call("GET", `checkout/sessions/${encodeURIComponent(id)}`);
+    return s.status === "open" && typeof s.url === "string" ? s.url : null;
+  } catch (e) {
+    if (e instanceof StripeError && e.status === 404) return null;
+    throw e;
+  }
+}
+/** Close a Checkout nobody should pay any more. */
+export const expireCheckout = (id: string) => call("POST", `checkout/sessions/${encodeURIComponent(id)}/expire`);
+
 /** The Customer Portal: card, invoices, cancel. */
 export async function portal(customerId: string, base: string): Promise<string> {
   const s = await call("POST", "billing_portal/sessions", { customer: customerId, return_url: `${base}/?p=billing` });
@@ -316,13 +366,13 @@ export async function previewTierCharge(customerId: string, subscriptionId: stri
 
 /**
  * The customer's subscriptions at Stripe still alive (trialing, active, past_due, unpaid,
- * incomplete), newest first. Null when Stripe can't be asked (the caller falls back to what it kept).
+ * incomplete), newest first. `lookPlus`: 500 names a month, which is not a plan. Null when Stripe can't be asked (the caller falls back to what it kept).
  */
-export async function liveSubscriptions(customerId: string): Promise<{ id: string; status: string }[] | null> {
+export async function liveSubscriptions(customerId: string): Promise<{ id: string; status: string; lookPlus: boolean }[] | null> {
   try {
-    const r = await call("GET", "subscriptions", { customer: customerId, status: "all", limit: 20 });
-    const rows = ((r.data as { id?: unknown; status?: unknown }[] | undefined) ?? []).filter((x) => typeof x.id === "string" && typeof x.status === "string");
-    return rows.map((x) => ({ id: x.id as string, status: x.status as string })).filter((x) => ["trialing", "active", "past_due", "unpaid", "incomplete"].includes(x.status));
+    const r = await call("GET", "subscriptions", { customer: customerId, status: "all", limit: 100 });
+    const rows = ((r.data as { id?: unknown; status?: unknown; metadata?: { kind?: unknown } }[] | undefined) ?? []).filter((x) => typeof x.id === "string" && typeof x.status === "string");
+    return rows.map((x) => ({ id: x.id as string, status: x.status as string, lookPlus: x.metadata?.kind === LOOK_PLUS_KIND })).filter((x) => ["trialing", "active", "past_due", "unpaid", "incomplete"].includes(x.status));
   } catch {
     return null;
   }
@@ -330,6 +380,15 @@ export async function liveSubscriptions(customerId: string): Promise<{ id: strin
 
 /** Cancel at the end of the paid period, or take that back. */
 export const setCancel = (subscriptionId: string, on: boolean) => call("POST", `subscriptions/${encodeURIComponent(subscriptionId)}`, { cancel_at_period_end: on });
+
+/** End a subscription now. Stripe stops trying a payment that failed. One that is over already is fine. */
+export async function cancelNow(subscriptionId: string): Promise<void> {
+  try {
+    await call("DELETE", `subscriptions/${encodeURIComponent(subscriptionId)}`);
+  } catch (e) {
+    if (!(e instanceof StripeError) || e.status !== 404) throw e;
+  }
+}
 
 /** Pause: no invoices until `untilIso`, then they resume. `null` resumes now. */
 export const setPause = (subscriptionId: string, untilIso: string | null) =>

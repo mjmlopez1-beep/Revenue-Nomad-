@@ -684,6 +684,7 @@ function Growth({ r, a, slots }: { r: PortalReport; a: Admin; slots: Slots }) {
               ["Paid plans that ended", n0(b.churnMonth)],
               ["Payments that failed", n0(v.billingProblems)],
               ["Paid", usd(b.paidMonthCents)],
+              ...(b.names ? ([["500 names a month", `${n0(b.names.n)} (${usd(b.names.mrrCents)} a month)`]] as [string, string][]) : []),
               ["Top-ups", n0(b.topupsMonth)],
               ["Top-ups in all", `${n0(b.topups)} (${usd(b.topupCents)})`],
             ]}

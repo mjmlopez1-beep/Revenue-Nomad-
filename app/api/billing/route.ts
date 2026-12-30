@@ -10,6 +10,8 @@
  * POST { op: "founding" }                                    /founding's button (RN_FOUNDING=1): stamp the account founding, then { url } of checkout for Pro monthly at the founding price
  * POST { op: "portal" }                                       { url } of the Stripe Customer Portal
  * POST { op: "cancel" | "keep" }                              cancel at the period's end, or take it back
+ * POST { op: "names" }                                      { url } of Stripe Checkout for 500 names a month in Who's looking, beside Pro (lib/billing/lookPlus.ts)
+ * POST { op: "namesCancel" | "namesKeep" }                   end that at its month's end, or take it back
  * POST { op: "pause" | "resume" }                             pause Pro for a month, or end the pause
  * Every answer is { url } or { message }, or { error }.
  */
@@ -25,7 +27,7 @@ import { parseOwn } from "@/lib/ownKeys";
 export const dynamic = "force-dynamic";
 const COOKIE = "rn_table";
 const noStore = { "cache-control": "no-store" };
-const OPS = new Set<BillingOp>(["checkout", "topup", "portal", "cancel", "keep", "pause", "resume", "tier", "tierPreview", "aipack", "founding"]);
+const OPS = new Set<BillingOp>(["checkout", "topup", "portal", "cancel", "keep", "pause", "resume", "tier", "tierPreview", "aipack", "founding", "names", "namesCancel", "namesKeep"]);
 const fail = (error: string, status = 400) => NextResponse.json({ error }, { status, headers: noStore });
 
 export const POST = guarded(async (req: NextRequest) => {

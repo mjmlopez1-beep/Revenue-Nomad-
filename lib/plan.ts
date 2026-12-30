@@ -84,8 +84,35 @@ export interface PlanRecord {
   paidEventAt?: number;
   endedSubs?: string[];
   subEvent?: { id: string; at: number };
+  /** 500 names a month in Who's looking (lib/billing/lookPlus.ts): a subscription of its own, never the plan. */
+  lookPlus?: LookPlusRecord;
   /** "test": Pro given to a test member an admin made (lib/testMembers.ts). No subscription, no payment; never counted in the metrics. */
   comp?: "test";
+}
+
+/** What is kept of that subscription. Stripe ids never go to the browser. */
+export interface LookPlusRecord {
+  subscriptionId?: string;
+  /** Its status at Stripe, as last said. */
+  status?: string;
+  /** Paid for to this moment. */
+  until?: string;
+  /** Set to end then. */
+  cancelAt?: string;
+  /** The last payment didn't go through: since when, its invoice, and when Stripe made the event (unix seconds). */
+  payFailedAt?: string;
+  payFailedInvoice?: string;
+  failedEventAt?: number;
+  /** First paid for, and what it costs in cents. */
+  since?: string;
+  cents?: number;
+  /** Late events, as on the plan: invoices paid, the newest paid event, subscriptions that are over, the newest one applied. */
+  paidInvoices?: string[];
+  paidEventAt?: number;
+  endedSubs?: string[];
+  subEvent?: { id: string; at: number };
+  /** The last Checkout opened for it. `open`: it can still be paid. */
+  session?: { id: string; open?: true };
 }
 
 export const billingOn = (): boolean => process.env.RN_BILLING === "1";

@@ -295,6 +295,7 @@ import { tapsKept, typedFor } from "./policy/keeps";
 import { asksOf, awayOf, isOffer } from "./visitors/asks";
 import { SETUP_AGAIN, setup3Env, setup3Of, setup3On, setupEmailed, setupOpened } from "./setup3";
 import { home3Env, home3On } from "./home3";
+import { LOOK_PLUS, lookPlusEnv, lookPlusOffered, lookPlusPaid, lookPlusView } from "./billing/lookPlus";
 import { doneLead } from "./visitors/lead";
 import { LOOK_LATER_DAYS, lookHomeOn, look2On, lookingOpen, visitorsOn, visitorsSeen } from "./visitors/env";
 import { signInOnly } from "./rnlink/signin";
@@ -6919,6 +6920,9 @@ export const isOwnersTest = (seed: Seed, s: State, m: Member): boolean => owners
 /** The new Home (RN_HOME3) is on for this member, the same way. It is the new design's own. */
 export const home3For = (seed: Seed, s: State, m: Member | null): boolean => !!m && !!home3Env() && home3On(ownersOwn(seed, s, m));
 
+/** 500 names a month (RN_LOOK_PLUS) is on sale for this member, the same way. */
+export const lookPlusFor = (seed: Seed, s: State, m: Member | null): boolean => !!m && !!lookPlusEnv() && lookPlusOffered(ownersOwn(seed, s, m));
+
 /* ---------- joining ---------- */
 
 /** A first and last name: two or more words of letters (' - . allowed), no digits, emoji or email. PERSON_NAME_RE without its 60-character cap. */
@@ -11186,7 +11190,7 @@ async function fullView(
       // One company a day in Slack on Free, its name hidden (RN_FREE_SLACK): what the plan words say.
       ...(freeSlackOn() ? { freeSlack: true as const } : {}),
       // Their plan, only while billing is live (lib/billing). Without it nothing is gated.
-      ...(billingLive() ? { plan: planView(s, me.id, nowMs, { tracks, fnOfEng: (engId) => { const e = g.engagements.get(engId); return e ? fnOf(e, s) : null; } }) } : {}),
+      ...(billingLive() ? { plan: { ...planView(s, me.id, nowMs, { tracks, fnOfEng: (engId) => { const e = g.engagements.get(engId); return e ? fnOf(e, s) : null; } }), ...((v) => (v ? { lookPlus: v } : {}))(lookPlusView(planRec(s, me.id), nowMs, lookPlusFor(seed, s, me))) } } : {}),
       // Only the viewer's own. Nobody else's private rate ever leaves the server.
       benchRates: s.benchRates
         .filter((b) => b.by === me.id)
@@ -18188,8 +18192,12 @@ function billingStats(s: State, idx: MemberIndex, nowMs: number): NonNullable<Ad
   let trialsEnded = 0;
   let trialsPaid = 0;
   let mrrCents = 0;
+  // 500 names a month: counted on its own, never in Pro's members or money.
+  let namesN = 0;
+  let namesCents = 0;
   for (const [id, rec] of Object.entries(recs)) {
     if (!idx.byId.has(id)) continue;
+    if (rec.lookPlus?.subscriptionId && !rec.lookPlus.cancelAt && lookPlusPaid(rec, nowMs)) namesN++, (namesCents += rec.lookPlus.cents ?? LOOK_PLUS.price * 100);
     const plan = planOf(rec, nowMs);
     if (plan === "trial") trial++;
     else if (plan === "pro") pro++;
@@ -18216,6 +18224,7 @@ function billingStats(s: State, idx: MemberIndex, nowMs: number): NonNullable<Ad
     trialsEnded,
     trialsPaid,
     mrrCents,
+    ...(namesN ? { names: { n: namesN, mrrCents: namesCents } } : {}),
     churnMonth: new Set((s.billing?.ended ?? []).filter((x) => x.at.startsWith(month)).map((x) => x.memberId)).size,
     topups: topups.length,
     topupCents: topups.reduce((n, x) => n + x.cents, 0),

@@ -184,6 +184,8 @@ export async function closeAccount(
       console.error("account close: the plan's renewal couldn't be stopped", e instanceof Error ? e.message : "error");
     }
   }
+  // 500 names a month stops too, a payment page left open with it. What fails is tried again within the hour.
+  if (billingLive()) await (await import("./billing/server")).syncLookPlus(out.id, nowMs);
   let emailed = false;
   if (out.email && emailEnabled() && base(o.origin)) {
     const e = closedEmail({ first: T.firstName(out.name), link: restoreLink(o.origin, key), purgeAt });

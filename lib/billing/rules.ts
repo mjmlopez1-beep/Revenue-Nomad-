@@ -30,6 +30,7 @@
  *          its 100 credits, lands when the trial ends. With less left it is charged at once.
  */
 import { billingLive, planOf, pausedAt, type PlanRecord } from "../plan";
+import { applyLookPlus, isLookPlusEvent } from "./lookPlus";
 import { SOON_TAG, closeHiddenOn, planShow, setPlanShow, type PlanShow } from "../soon";
 
 export const PRICES = { month: 59, year: 590, closeMonth: 79, closeYear: 790, topup: 19, aiPack: 15 } as const;
@@ -183,7 +184,7 @@ export interface BillingState {
   /** Stripe event ids already handled, newest last. */
   events: string[];
   /** Money in, for Pilot metrics: one row per paid invoice or top-up. Cents only, never card data. */
-  payments: { memberId: string; at: string; cents: number; kind: "month" | "year" | "topup" | "aipack"; ref: string }[];
+  payments: { memberId: string; at: string; cents: number; kind: "month" | "year" | "topup" | "aipack" | "lookplus"; ref: string }[];
   /** proposal packs paid for (onAiPackPaid), once per payment ref, newest last. */
   /** `kept`: paid when the member could no longer draft (a Checkout opened in the trial, paid after it ended): the pack waits for Close. */
   aiPacks?: { memberId: string; ref: string; at: string; kept?: true }[];
@@ -426,19 +427,21 @@ export interface EventOutcome {
   receipt?: { memberId: string; from: string; to: string };
   /** A payment failed, the first time since one was last paid: send the one "update your card" email. */
   payFailed?: { memberId: string; invoiceId: string };
+  /** A second 500 names subscription for a member who has one alive (lookPlus.ts). Merlin never opens one: said in the log. */
+  second?: true;
 }
 
-const str = (v: unknown): string | null => (typeof v === "string" && v ? v : v && typeof v === "object" && typeof (v as { id?: unknown }).id === "string" ? (v as { id: string }).id : null);
-const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
-const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" ? (v as Record<string, unknown>) : {});
-const unix = (n: number | null) => (n === null ? null : isoOf(n * 1000));
+export const str = (v: unknown): string | null => (typeof v === "string" && v ? v : v && typeof v === "object" && typeof (v as { id?: unknown }).id === "string" ? (v as { id: string }).id : null);
+export const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+export const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" ? (v as Record<string, unknown>) : {});
+export const unix = (n: number | null) => (n === null ? null : isoOf(n * 1000));
 
 /** An invoice's subscription, wherever this API version puts it. */
-const invoiceSub = (inv: Record<string, unknown>) => str(inv.subscription) ?? str(obj(obj(inv.parent).subscription_details).subscription);
-const invoiceRef = (inv: Record<string, unknown>) =>
+export const invoiceSub = (inv: Record<string, unknown>) => str(inv.subscription) ?? str(obj(obj(inv.parent).subscription_details).subscription);
+export const invoiceRef = (inv: Record<string, unknown>) =>
   str(obj(obj(inv.subscription_details).metadata).ref) ?? str(obj(obj(obj(inv.parent).subscription_details).metadata).ref) ?? str(obj(inv.metadata).ref);
 /** The period an invoice paid for: its subscription line's, else the invoice's own. */
-function invoicePeriod(inv: Record<string, unknown>): { start: string | null; end: string | null; interval: "month" | "year" | null; price: string | null } {
+export function invoicePeriod(inv: Record<string, unknown>): { start: string | null; end: string | null; interval: "month" | "year" | null; price: string | null } {
   const lines = (obj(inv.lines).data as unknown[] | undefined) ?? [];
   const line = obj(lines.find((l) => obj(obj(l).period).end) ?? lines[0]);
   const p = obj(line.period);
@@ -488,7 +491,7 @@ function holdTrial(rec: PlanRecord, endS: number, ending: boolean) {
   rec.proUntil = ending ? isoOf(end) : later(rec.proUntil, isoOf(end + FIRST_CHARGE_GRACE_MS));
 }
 /** A subscription's period end, wherever this API version puts it. */
-const subPeriodEnd = (sub: Record<string, unknown>) => num(sub.current_period_end) ?? num(obj(((obj(sub.items).data as unknown[]) ?? [])[0]).current_period_end);
+export const subPeriodEnd = (sub: Record<string, unknown>) => num(sub.current_period_end) ?? num(obj(((obj(sub.items).data as unknown[]) ?? [])[0]).current_period_end);
 /** A subscription's price id (its first item). */
 const subPrice = (sub: Record<string, unknown>) => {
   const item = obj(((obj(sub.items).data as unknown[]) ?? [])[0]);
@@ -501,7 +504,7 @@ const subInterval = (sub: Record<string, unknown>): "month" | "year" | null => {
 };
 
 /** Money in, once per invoice or checkout (Stripe may send the same one under two events). */
-function pay(b: BillingState, row: BillingState["payments"][number]) {
+export function pay(b: BillingState, row: BillingState["payments"][number]) {
   if (!b.payments.some((x) => x.ref === row.ref && x.kind === row.kind)) b.payments.push(row);
 }
 
@@ -509,7 +512,7 @@ const later = (a: string | undefined, b: string | null) => (b && (!a || ms(b) > 
 
 /** How many paid invoice ids and ended subscription ids a member's record keeps, to tell a late event from news. */
 const LATE_KEEP = 24;
-const keepId = (list: string[] | undefined, id: string): string[] => {
+export const keepId = (list: string[] | undefined, id: string): string[] => {
   const l = (list ?? []).filter((x) => x !== id);
   l.push(id);
   return l.slice(-LATE_KEEP);
@@ -537,6 +540,8 @@ export function applyEvent(b: BillingState, ev: StripeEvent, ctx: EventCtx): Eve
     return out;
   };
   const recOf = (id: string) => (b.members[id] ??= {});
+  // 500 names a month is a subscription of its own, never the plan: nothing below may see its events.
+  if (isLookPlusEvent(b, ev)) return done(applyLookPlus(b, ev, ctx));
 
   switch (ev.type) {
     case "checkout.session.completed": {
