@@ -17047,6 +17047,7 @@ function conversationShown(seed: Seed, s: State, meId: string): (c: StoredConver
 export const tableInternals = {
   hasNoLink,
   companyOrder,
+  removalsKept,
   // The second reader (lib/sells2/store.ts) writes how a company sells by the same rule the website reader does.
   writeSells,
   markBefore,
@@ -21328,6 +21329,8 @@ function settleOldMarks(s: State, seed: Seed, now: string, only?: ReadonlySet<st
 /** Never shown at this company: they asked to be removed, or it is no first and last name at all. */
 const leaderOff = (s: State, companyId: string, name: string) => !nameKey(name) || askedOff(s, companyId, name);
 /** Somebody asked to be taken off at this company, and this may be their name (a first name alone counts): a first note's page leaves it out (lib/pipelineActions.ts). */
+/** How many marks of a removal are kept: goes up when someone asks to be taken off. */
+const removalsKept = (s: State): number => Object.values(s.leadersRemoved ?? {}).reduce((n, v) => n + v.length, 0);
 const removedAt = (s: State, companyId: string, name: string): boolean => !!s.leadersRemoved?.[companyId]?.length && leaderOff(s, companyId, name);
 /** A name Merlin never puts forward at this company: they asked for it to go, or the research places them in California (californians). */
 const nameKeptOff = (seed: Seed, s: State, companyId: string, name: string) => leaderOff(s, companyId, name) || isCalifornian(californians(seed), companyId, name);
