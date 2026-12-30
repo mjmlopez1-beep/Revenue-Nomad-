@@ -82,7 +82,13 @@ const app = await moneyApp(br, PORT, BI_DAY, [KEY], { RN_BI: "1" }, world);
 const words = async (p: any, sel: string) => (((await p.locator(sel).first().innerText({ timeout: 4000 }).catch(() => "")) as string) ?? "").replace(/\s+/g, " ").trim();
 const shot = async (p: any, name: string) => SHOT && (await p.waitForTimeout(350), await p.screenshot({ path: path.join(SHOT, `${name}.png`) }));
 const wide = (p: any) => p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-const logoIn = (p: any, sel: string) => p.locator(`${sel} img[src*="/api/logo/"]`).first().evaluate((e: HTMLImageElement) => e.complete && e.naturalWidth > 1 && e.getBoundingClientRect().width > 0, undefined, { timeout: 4000 }).catch(() => false);
+/** Drawn, once its row is on screen: a picture below the fold waits to load until then. */
+const logoIn = async (p: any, sel: string): Promise<boolean> => {
+  const img = p.locator(`${sel} img[src*="/api/logo/"]`).first();
+  await img.scrollIntoViewIfNeeded({ timeout: 4000 }).catch(() => {});
+  for (const end = Date.now() + 4000; Date.now() < end; await p.waitForTimeout(100)) if (await img.evaluate((e: HTMLImageElement) => e.complete && e.naturalWidth > 1 && e.getBoundingClientRect().width > 0, undefined, { timeout: 500 }).catch(() => false)) return true;
+  return false;
+};
 /** Money as it opens on this account: the page with the chart. */
 async function money(w: number): Promise<any> {
   const p = await app.open(KEY, w, { money: false });
