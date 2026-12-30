@@ -24,8 +24,7 @@
  * comes back to the review). A profile link is read on the device for the name in it and never
  * opened, sent or kept.
  */
-import { Fragment, useContext, useEffect, useMemo, useRef, useState } from "react";
-import dynamic from "next/dynamic";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { HowThis } from "@/app/post/HowThis";
 import "@/app/post/ui3/fonts";
 import "./auto.css";
@@ -61,8 +60,7 @@ import { keepAnswers, pastedOver, readAnswers } from "./ideal";
 import { pastedProfile, type PasteField } from "@/lib/icpPaste";
 import { icpFitCount } from "@/app/post/model";
 import { SlackStep } from "./SlackStep";
-import onDemand from "../post/onDemand";
-import { CodeMissed } from "../post/states";
+import { FirstUnlock } from "./firstLazy";
 import { Bars, ClientStep, DoStep, FirstThree, FnGrid, OtherWays, SideCos, WhoStep, sideCos } from "./Setup3";
 import { AccountMenu } from "./setupParts";
 import { ClaimedSeats } from "./ClaimedSeats";
@@ -153,6 +151,8 @@ const asDepth = () => Math.max(0, Number(window.history.state?.[AS_DEPTH]) || 0)
 function readKept(id: string): Kept | null {
   try {
     const s = JSON.parse(readTyped("local", KEY) || readTyped("session", KEY) || "null");
+    // "Unlock company" (RN_FIRSTDAY) is opened by the server's word alone (Me.firstday): kept from before, it is the check again.
+    if (s?.phase === "first") s.phase = "review";
     return s && s.id === id ? readAnswers(s as Kept) : null;
   } catch {
     return null;
@@ -173,20 +173,6 @@ export { LINK_SHAPE, LINK_NOT_LINKEDIN, LINK_NOT_RN, linkShaped, linkSay } from 
 import { LINK_LIKE, LINK_SAID, linkRead, linkSay, type LinkRead } from "./profileLink";
 import { leaveRecording, setRecording, step, stepPlace } from "@/app/post/recorder";
 
-const FirstUnlock = onDemand((loading) => dynamic(() => import("./FirstUnlock").then((m) => m.FirstUnlock), { ssr: false, loading }), { wait: FirstWait });
-/** Its code is on its way. When it can't be had: a button that asks again. */
-function FirstWait() {
-  const again = useContext(CodeMissed);
-  return again ? (
-    <main className="as-ai as-step">
-      <h1 className="m-display as-h1 sm">Your companies didn&apos;t load.</h1>
-      <button type="button" className="m-btn m-btn-primary as-wide" onClick={again}>
-        Try again
-      </button>
-    </main>
-  ) : null;
-}
-
 export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true, signOut, onHold, wayOut = false }: OnboardingProps) {
   const me = view.me!;
   /** The seat they claimed on the way in (Me.claimed, RN_LANDING): done already, and it says what they do. */
@@ -200,8 +186,6 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
     if (me.firstday === "step") return { ...(readKept(me.id) ?? { id: me.id, roles: [], link: "", fn: null, country: null, picks: {}, hide: !!me.nameHidden }), phase: "first" };
     if (slackBack) return { id: me.id, phase: "slack", roles: [], link: "", fn: null, country: null, picks: {}, hide: !!me.nameHidden };
     const kept = readKept(me.id);
-    // That step ran out meanwhile, or is switched off.
-    if (kept?.phase === "first") return { ...kept, phase: "review" };
     // The shorter set-up was switched off while they were on its last screen: the rest is saved, so step 4 is next.
     if (kept) return kept.phase === "three" && !me.setup3 ? { ...kept, phase: "slack" } : kept;
     // Nothing kept in this browser (another device, or its storage was cleared): what they told Merlin before Not now.

@@ -36,6 +36,8 @@ const NAMES: [string, string][] = [
  */
 export function writePictures(dir: string, quiet = false): void {
   writeFirstday(dir, (s, seed) => {
+    // Theirs to see again: the other world has them put away.
+    delete s.moves[ID.CALM];
     const place: Record<string, [string, string, string]> = { c_lpnorthwind: ["SaaS", "51-200", "Denver, CO"], c_lpbrightline: ["SaaS", "51-200", "Austin, TX"], c_lpcobaltrob: ["SaaS", "11-50", "Columbus, OH"], c_lpfernhill: ["SaaS", "51-200", "Atlanta, GA"], c_lpmapleton: ["SaaS", "51-200", "Provo, UT"] };
     for (const c of seed.companies) if (place[c.id]) [c.fields.industry, c.fields.employees, c.fields.hq] = place[c.id];
     const rates = [4000, 5000, 5000, 6000, 6500, 7000, 7000, 8000, 9000, 9000, 10000, 12000];

@@ -281,7 +281,7 @@ export function FirstUnlock({ me, act, headRef, known = [], onDone }: { me: Me; 
         </div>
       </section>
       {stage === "used" ? (
-        <Pop id="used" label={`You used ${o.spent} of your ${total} credits.`}>
+        <Pop key="used" id="used" label={`You used ${o.spent} of your ${total} credits.`}>
           <div className="un-ptop">
             <Hills />
             <div className="un-gone">
@@ -303,7 +303,7 @@ export function FirstUnlock({ me, act, headRef, known = [], onDone }: { me: Me; 
       ) : stage === "add" ? (
         <AddClient known={known} busy={busy} say={say} onAdd={addClient} onHome={() => void done()} />
       ) : stage === "ask" && q ? (
-        <Pop id={`ask-${at}`} label={q.ask} q>
+        <Pop key={`ask-${at}`} id={`ask-${at}`} label={q.ask} q>
           <div className="un-qh">
             <div className="un-cl">
               <CoTile id={q.co.id} name={q.co.name} s={40} />
@@ -346,7 +346,7 @@ export function FirstUnlock({ me, act, headRef, known = [], onDone }: { me: Me; 
           </div>
         </Pop>
       ) : stage === "back" ? (
-        <Pop id="back" label={earnedWords(d.earned)}>
+        <Pop key="back" id="back" label={earnedWords(d.earned)}>
           <div className="un-ptop win">
             <Hills />
             <div className="un-big">
@@ -405,6 +405,13 @@ function Card({ p, k, children }: { p: FirstdayCo; k: number; children: ReactNod
 function Pop({ id, label, q, children }: { id: string; label: string; q?: boolean; children: ReactNode }) {
   const ref = useRef<HTMLElement>(null);
   useLayer(ref, { onEscape: () => {}, back: false, id });
+  // One card follows another, and the button that was tapped goes with the first: the next one takes the focus.
+  useEffect(() => {
+    const t = setTimeout(() => {
+      if (!ref.current?.contains(document.activeElement)) ref.current?.querySelector<HTMLElement>("input,.un-opts button,button")?.focus();
+    }, 60);
+    return () => clearTimeout(t);
+  }, []);
   return (
     <>
       <div className="un-dim" aria-hidden="true" />
