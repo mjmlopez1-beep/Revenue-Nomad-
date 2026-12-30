@@ -10,6 +10,7 @@ import { WAY_IN_WORDS, wayInKind } from "@/lib/wayIn";
 import type { Icp } from "@/lib/tableTypes";
 import { STRENGTH_WORD, sigAge, sigIsNew, type RadarKind, type RadarRow, type RadarSigView } from "@/lib/radar/types";
 import { TUNE_GROUPS, tuneGroupOf, type RadarTune, type TuneGroup } from "@/lib/radar/tune";
+import { HELD_WARM } from "@/lib/dayTypes";
 import { ASK_COMPANY } from "@/lib/noLink";
 import { withCommas } from "@/lib/withCommas";
 import { gapWords, type LeaderStatus } from "@/lib/read/leaderStatus";
@@ -293,6 +294,8 @@ export interface WayFacts {
   holderUndated?: boolean;
   /** The company is open to the member. */
   open: boolean;
+  /** The member's own files reach people at companies still locked for them (PathsView.lockedWays). */
+  heldWays?: boolean;
   /** Every open role there has no link to show (lib/noLink.ts): asked about, never "the posting". `ask`: who to ask. */
   noLink?: true;
   ask?: string;
@@ -303,7 +306,13 @@ export interface WayFacts {
 export type MoveGo = "posting" | "record" | "warm" | "open" | "follow";
 
 /** The suggested move and the way in, in words, and where the move's button goes. */
-export function moveOf(row: Pick<RadarRow, "kinds" | "band">, w: WayFacts): { move: string; way: string; go: MoveGo; goText: string; long: string; wayLong: string; hasWay: boolean } {
+export type MoveSay = { move: string; way: string; go: MoveGo; goText: string; long: string; wayLong: string; hasWay: boolean };
+export function moveOf(row: Pick<RadarRow, "kinds" | "band">, w: WayFacts): MoveSay {
+  const x = moveFor(row, w);
+  // A locked company while their own files reach people at locked ones: never "nobody", which may be false, and never which one.
+  return !x.hasWay && !w.open && w.heldWays ? { ...x, way: HELD_WARM, wayLong: "Who you know there shows once the company opens." } : x;
+}
+function moveFor(row: Pick<RadarRow, "kinds" | "band">, w: WayFacts): MoveSay {
   const role = row.kinds[0] === "role" || row.kinds.includes("role");
   // The one decision every page shares (lib/wayIn.ts): someone they know, then a fractional who works there now, by name,
   // then who decides, then a fractional who held a seat there, then the open role. So this never says "Ask the seat holder" where the company's own page says to write to who decides.

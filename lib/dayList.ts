@@ -24,6 +24,7 @@ import { companiesIn, sigAgeDays, type RadarDayCount } from "./radar/types";
 import { committedVersion, loadSeed, loadState, memberByToken, memberOwnCompanyIds, tableInternals as T, zoneOf, type Member, type Seed, type State } from "./table";
 import type { CompanyRec, Me } from "./tableTypes";
 import { openedFor, pipelineViewFor } from "./pipelineActions";
+import { warmLayersKept } from "./paths/layers";
 import { companyInternalOf, onceOpen, wayInOf } from "./paths/ways";
 import { FOLLOW_UP_BUSINESS_DAYS, LINE, backDue, dayOf, isOpen, monthlyValue, shortDay, wonActive, type PipelineEntry, type PipelineRec, type PipelineView, type Stage } from "./pipeline";
 import { businessDaysSince, dealMoves } from "./dealMoves";
@@ -134,7 +135,7 @@ async function build(token: string, tz: string, nowMs: number, since: string | n
   const day: HomeDay = {
     day: today,
     ready: mv.radar.ready,
-    picks: picksOf(mv, pipe, today),
+    picks: picksOf(mv, pipe, today, (warmLayersKept(seed, s, m, nowMs)?.counts.held ?? 0) > 0),
     more: mv.wire.more ?? 0,
     targets,
     follow: followOf(pipe, raw, today, nowMs, { off: new Set(Object.keys(log?.off ?? {})), cases: soonFor("evidence", m.email) ? [] : caseReads(s, m.id, nowMs), tz, answers }),
@@ -247,7 +248,7 @@ async function replyOf(token: string, mv: MovesAnswer, x: { plan: NonNullable<Re
 
 /* ---------- 1. the picks ---------- */
 
-function picksOf(mv: MovesAnswer, pipe: PipelineView, today: string): DayPick[] {
+function picksOf(mv: MovesAnswer, pipe: PipelineView, today: string, held: boolean): DayPick[] {
   const me: Me = mv.me;
   const recs = new Map(mv.recs.map((c) => [c.id, c] as const));
   const free = me.crystal === "one" || me.crystal === "used";
@@ -270,6 +271,7 @@ function picksOf(mv: MovesAnswer, pipe: PipelineView, today: string): DayPick[] 
         fits: !icpIsBlank(me.icp ?? null),
         signal: signalWords(w.row, move?.open ?? null, today),
         warm: !!w.warm,
+        ...(held && hidden && !w.warm ? { held: true as const } : {}),
         state: !added ? "open" : deal!.stage === "reach" && deal!.intro?.status !== "asked" ? "added" : "moved",
         ...(deal && (deal.stage === "reach" || deal.stage === "sent") && deal.intro?.status === "asked" ? { asked: true as const } : {}),
         can,

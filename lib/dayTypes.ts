@@ -47,6 +47,8 @@ export interface DayPick {
   /** "Signal this week", or its real age. */
   signal: string;
   warm: boolean;
+  /** Locked, while the member's own files reach people at locked companies: said the same on every locked one, never which. */
+  held?: true;
   /** "open": theirs to add. "added": in their targets, nothing sent yet. "moved": in the pipeline, already past Target. */
   state: "open" | "added" | "moved";
   /** "moved" by an intro asked for. */
@@ -364,6 +366,8 @@ export const targetMoves = (name: string | null, w: DayWay | null): string | nul
   return !w ? null : /^Ask /.test(w.button) ? `${co} moves to Sent once you ask.` : w.catchUp || /^Write to /.test(w.button) ? `${co} moves to Sent once you send it.` : null;
 };
 export const NO_WARM = "No warm path yet";
+/** At a locked company once the member's own files are in: their match is never said for one company, so neither is "no". */
+export const HELD_WARM = "Ways in open with the company";
 /** "Added today", "Added Dec 14". */
 export const addedWords = (day: string, today: string) => (day === today ? "Added today" : `Added ${shortDay(day)}`);
 
