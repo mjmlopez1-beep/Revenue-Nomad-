@@ -121,7 +121,7 @@
   .u3p .sl-hero { flex-direction: row; align-items: center; justify-content: space-between; padding: 30px 36px; }
   .u3p .sl-hero h1 { font-size: var(--m-fs-40); }
   /* A long headline ends before the sun. */
-  .u3p .sl-hero > div { max-width: 56%; }
+  .u3p .sl-hero > div { max-width: 60%; }
   .u3p .sl-c { padding: 26px 28px; }
   .u3p .sl-cols { gap: 6px; margin: 18px 0 0; }
   .u3p .sl-cols li.now { flex-basis: 54px; }

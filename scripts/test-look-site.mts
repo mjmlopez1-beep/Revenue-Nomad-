@@ -17,7 +17,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import pg from "pg";
 import * as X from "./warm2-world.mts";
-import { LOOK_ENV, MANY, writeLook } from "./look2-world.mts";
+import { LOOK_ENV, MANY, PRO, writeLook } from "./look2-world.mts";
 
 const BASE = process.env.RN_TEST_DATABASE_URL ?? "";
 if (!BASE) {
@@ -480,12 +480,20 @@ try {
       check(`${s} at ${w}: Pro and Free draw the same parts in the same places`, a.join("\n") === b.join("\n"), [a, b]);
     }
     {
-      // Bought from there: Stripe sends them back to the same page, and the names are on it.
-      const p = await open("jo", 1440);
+      // Free buys Pro from there: Stripe sends them back to the same page, and the names are on it.
+      await stop();
+      const f = path.join(live, "intel.json");
+      const s = JSON.parse(readFileSync(f, "utf8"));
+      s.billing.members.mem_free = PRO;
+      writeFileSync(f, JSON.stringify(s));
+      stop = await start({});
+      const p = await open("free", 1440);
       await p.goto(`${U}/?p=radar&look=1&paid=1&plan=pro`, { waitUntil: "domcontentloaded" });
       await p.locator("[data-look2] .sl-rows li").first().waitFor();
       await p.waitForFunction(() => !location.search.includes("paid"));
-      check("back from paying: the same page, with the names, and nothing left in the address", new URL(p.url()).searchParams.get("p") === "radar" && (await p.locator("[data-looking=list]").count()) === 1 && /ha\.example|Halcyon|Harborqa|Juniper/.test(await p.locator("[data-looking]").innerText()));
+      const page = await p.locator("[data-looking]").innerText();
+      check("back from paying: the same page, with the names, and nothing left in the address", new URL(p.url()).searchParams.get("p") === "radar" && (await p.locator("[data-looking=list]").count()) === 1 && /Zebrano/.test(page) && !/with Pro/.test(page), page);
+      await shot(p, "24-after-paying", 1440);
       await p.context().close();
     }
   }
