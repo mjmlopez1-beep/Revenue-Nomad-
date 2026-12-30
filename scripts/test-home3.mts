@@ -175,6 +175,26 @@ try {
       await p.waitForTimeout(2000);
       check("Not now to an ask: gone for good, and no other the same day", !!ask && (await p.locator("[data-h3-ask], [data-home-card]").count()) === 0);
       await p.context().close();
+      // Home's own code can't be had: said, with a way to ask again, never bones for good.
+      const ctx = await br.newContext({ viewport: { width: 1280, height: 900 }, timezoneId: "UTC" });
+      await ctx.addCookies([{ name: "rn_table", value: TOK.NEW, url: base }]);
+      let shut = true;
+      let kept = 0;
+      await ctx.route(/\/_next\/static\/.*\.js/, async (r: Any) => {
+        const res = await r.fetch();
+        const body = await res.text();
+        return shut && body.includes("data-h3-tile") ? (kept++, r.abort()) : r.fulfill({ response: res, body });
+      });
+      p = await ctx.newPage();
+      p.setDefaultTimeout(40_000);
+      await p.goto(base, { waitUntil: "domcontentloaded" });
+      await p.locator("[data-home-wait] [data-retry]").waitFor();
+      check("Home that can't be had says so", kept > 0 && (await p.locator("[data-home-wait]").innerText()).includes("Home didn't load."), kept);
+      shut = false;
+      await p.locator("[data-home-wait] [data-retry]").click();
+      await p.locator("[data-home3] [data-day-head]").first().waitFor();
+      check("Try again brings it", true);
+      await ctx.close();
       check("no page error", !errs.length, errs);
     } finally {
       await br.close();

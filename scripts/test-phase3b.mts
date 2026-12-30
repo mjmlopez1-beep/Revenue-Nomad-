@@ -242,7 +242,8 @@ async function main() {
   const fs = read("app/post/ui3/Journey.tsx");
   const tp = read("app/post/TradingPost.tsx");
   const onb = read("app/onboard/Onboarding.tsx");
-  check("Not now on every step of Set it up for me (not only the first screen)", /<button type="button" className="as-later" onClick=\{\(\) => void notNow\(\)\}/.test(auto) && !/phase === "start" \? \(\s*<button type="button" className="as-later"/.test(auto));
+  // Saved, or on the shorter set-up's last screen (RN_SETUP3), the same button finishes and says "Go to Home".
+  check("Not now on every step of Set it up for me (not only the first screen)", /<button type="button" className="as-later" onClick=\{\(\) => void \(home \? finish\(\) : notNow\(\)\)\}/.test(auto) && !/phase === "start" \? \(\s*<button type="button" className="as-later"/.test(auto));
   check("Not now sends nothing but the wait (no function, no ideal client), and keeps the answers on this device", /act\(\{ type: "profile", setupLater: true \}, \{ quiet: true \}\)/.test(auto) && /localStorage\.setItem\(KEY/.test(auto) && !/const notNow = async \(\) => \{[\s\S]{0,600}writeKept\(null\)/.test(auto));
   check("finishing Set it up for me ends the wait", /\.\.\.plan\.profile\(fvId\), setupLater: false/.test(auto) && /\.\.\.plan\.profile\(null\), setupLater: false/.test(auto));
   check("Finish set-up on Home is one step of the path, only while set-up waits; it opens set-up where they left it (?setup=1)", !/<FinishSetup /.test(home) && /const finish: JourneyStep \| null = setupDone \? null/.test(fs) && /FINISH_SETUP\.label/.test(fs) && /u\.searchParams\.set\("setup", k === "slack" \? "slack" : "1"\)/.test(tp) && /label: "Finish set-up"/.test(read("app/post/journey.ts")));

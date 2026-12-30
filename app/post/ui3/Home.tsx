@@ -10,7 +10,7 @@
  */
 import { greetingAt, localHour } from "@/lib/localDay";
 import { lateDeals, lateShown, memberToday } from "../pipeline/model";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { DealMoves, Firsts, FreeToday, LateMoves, useDealMoves } from "./HomeMoves";
 import { useHomeNews, useLead } from "./look2/homeNew";
 import { useAsks, useSlot } from "./look2/useSlot";
@@ -55,15 +55,17 @@ import { gapWords, leaderOfRec, type LeaderStatus } from "@/lib/read/leaderStatu
 import type { MemberProof } from "@/lib/outreachStory";
 import { CaseOpens } from "./work/evidence/share/CaseOpens";
 import { PageShell } from "./frames";
+import { CodeMissed, Failed } from "../states";
 import dynamic from "next/dynamic";
 import onDemand from "../onDemand";
 
 /** The new Home's code is on its way. */
 function Waiting() {
+  const again = useContext(CodeMissed);
   return (
     <PageShell template="summary">
       <div className="u3-wrap" data-home-wait>
-        <DayBones />
+        {again ? <Failed what="Home" retry={again} /> : <DayBones />}
       </div>
     </PageShell>
   );
