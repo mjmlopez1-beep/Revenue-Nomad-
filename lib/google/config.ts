@@ -29,8 +29,10 @@ export const CALLBACK_PATH = "/api/integrations/google/callback";
 export const STATE_COOKIE = "rn_google_state";
 export const STATE_COOKIE_PATH = "/api/integrations/google";
 
-export const SCOPE_CALENDAR = "https://www.googleapis.com/auth/calendar.events.readonly";
-/** Older grants, or a consent screen set up with the wider read-only scope, work the same. */
+export const SCOPE_CALENDAR = "https://www.googleapis.com/auth/calendar.events.owned.readonly";
+/** What Connect Google asked for before: events on every calendar they can see. Those grants work the same, and are never asked again. */
+export const SCOPE_CALENDAR_ALL = "https://www.googleapis.com/auth/calendar.events.readonly";
+/** Older grants still, or a consent screen set up with the wider read-only scope, work the same. */
 export const SCOPE_CALENDAR_WIDE = "https://www.googleapis.com/auth/calendar.readonly";
 /** The list of the member's calendars, to read their other owned calendars besides the primary. */
 export const SCOPE_CALENDAR_LIST = "https://www.googleapis.com/auth/calendar.calendarlist.readonly";
@@ -40,12 +42,12 @@ export const SCOPE_OTHER_CONTACTS = "https://www.googleapis.com/auth/contacts.ot
 export const SCOPE_GMAIL = "https://www.googleapis.com/auth/gmail.metadata";
 
 /**
- * calendar.events.readonly is enough for the events (with attendees), and narrower than
- * calendar.readonly. The calendar list (to find their other owned calendars) needs
+ * calendar.events.owned.readonly is enough for the events (with attendees) on calendars the member owns, the only ones Merlin
+ * reads (lib/google/api.ts), and narrower than calendar.events.readonly. The calendar list (to find their other owned calendars) needs
  * calendar.calendarlist.readonly; without it only the primary calendar is read.
  */
 export const MAIN_SCOPES = ["openid", "email", SCOPE_CALENDAR, SCOPE_CALENDAR_LIST, SCOPE_CONTACTS, SCOPE_OTHER_CONTACTS];
-export const hasCalendar = (scopes: string[]) => scopes.includes(SCOPE_CALENDAR) || scopes.includes(SCOPE_CALENDAR_WIDE);
+export const hasCalendar = (scopes: string[]) => [SCOPE_CALENDAR, SCOPE_CALENDAR_ALL, SCOPE_CALENDAR_WIDE].some((x) => scopes.includes(x));
 export const hasCalendarList = (scopes: string[]) => scopes.includes(SCOPE_CALENDAR_LIST) || scopes.includes(SCOPE_CALENDAR_WIDE);
 export const hasContacts = (scopes: string[]) => scopes.includes(SCOPE_CONTACTS);
 export const hasOtherContacts = (scopes: string[]) => scopes.includes(SCOPE_OTHER_CONTACTS);

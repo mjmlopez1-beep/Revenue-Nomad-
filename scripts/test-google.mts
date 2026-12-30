@@ -109,10 +109,12 @@ const calls: { method: string; path: string; query: URLSearchParams; body: URLSe
 const dead = new Set<string>();
 const revoked: string[] = [];
 const GRANT_MAIN = "openid email https://www.googleapis.com/auth/calendar.events.readonly https://www.googleapis.com/auth/calendar.calendarlist.readonly https://www.googleapis.com/auth/contacts.readonly https://www.googleapis.com/auth/contacts.other.readonly";
+/** What Connect Google asks for now. Ana's grant is from before, with calendar.events.readonly: both read the same. */
+const GRANT_OWNED = GRANT_MAIN.replace("calendar.events.readonly", "calendar.events.owned.readonly");
 const idToken = (email: string) => `x.${Buffer.from(JSON.stringify({ email, email_verified: true })).toString("base64url")}.y`;
 const CODES: Record<string, { refresh: string; scope: string; email: string }> = {
   "code-ana": { refresh: "REFRESH-ana-very-secret", scope: GRANT_MAIN, email: "ana.member@anaco.example" },
-  "code-bo": { refresh: "REFRESH-bo-very-secret", scope: GRANT_MAIN, email: "bo.other@example.org" },
+  "code-bo": { refresh: "REFRESH-bo-very-secret", scope: GRANT_OWNED, email: "bo.other@example.org" },
   "code-none": { refresh: "REFRESH-none", scope: "openid email", email: "ana.member@anaco.example" },
   "code-gmail": { refresh: "REFRESH-gmail-secret", scope: `${GRANT_MAIN} https://www.googleapis.com/auth/gmail.metadata`, email: "ana.member@anaco.example" },
   // Gmail on its own OAuth client (a separate Google Cloud project): a grant of its own, with only its sign-in and gmail.metadata.
@@ -328,7 +330,9 @@ async function main() {
   const au = new URL(st.url);
   const scopes = (au.searchParams.get("scope") ?? "").split(" ");
   check("the consent page: Calendar and Contacts read-only, offline, include_granted_scopes, our redirect", au.origin + au.pathname === `${BASE}/accounts/o/oauth2/v2/auth` && au.searchParams.get("access_type") === "offline" && au.searchParams.get("include_granted_scopes") === "true" && au.searchParams.get("redirect_uri") === "https://post.example.com/api/integrations/google/callback" && au.searchParams.get("state") === st.state, st.url);
-  check("the scopes: openid email, calendar.events.readonly, the calendar list, contacts and other contacts. No Gmail", ["openid", "email", "https://www.googleapis.com/auth/calendar.events.readonly", "https://www.googleapis.com/auth/calendar.calendarlist.readonly", "https://www.googleapis.com/auth/contacts.readonly", "https://www.googleapis.com/auth/contacts.other.readonly"].every((x) => scopes.includes(x)) && !scopes.some((x) => /gmail|mail\.google/.test(x)), scopes);
+  check("the scopes: openid email, events on calendars they own, the calendar list, contacts and other contacts. No Gmail", !scopes.includes("https://www.googleapis.com/auth/calendar.events.readonly") && ["openid", "email", "https://www.googleapis.com/auth/calendar.events.owned.readonly", "https://www.googleapis.com/auth/calendar.calendarlist.readonly", "https://www.googleapis.com/auth/contacts.readonly", "https://www.googleapis.com/auth/contacts.other.readonly"].every((x) => scopes.includes(x)) && !scopes.some((x) => /gmail|mail\.google/.test(x)), scopes);
+  const cfg = await import("../lib/google/config.ts");
+  check("a calendar permission from any time still reads: the owned one, the one before it and the widest. Contacts alone doesn't", [cfg.SCOPE_CALENDAR, cfg.SCOPE_CALENDAR_ALL, cfg.SCOPE_CALENDAR_WIDE].every((x) => cfg.hasCalendar(["openid", x])) && !cfg.hasCalendar([cfg.SCOPE_CONTACTS, cfg.SCOPE_CALENDAR_LIST]));
   const fin = (token: string | null, state: string, code: string, cookie: string | null = state, error: string | null = null) => G.finishConnect(token, { state, code, error }, cookie, ORIGIN);
   check("another browser (no cookie): refused", (await fin(ANA, st.state, "code-ana", null)).outcome === "failed");
   const st2 = await G.startConnect(ANA, ORIGIN);
