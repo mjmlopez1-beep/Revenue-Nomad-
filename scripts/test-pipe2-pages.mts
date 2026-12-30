@@ -291,6 +291,13 @@ async function walk(br: any, BASE: string, w: number, off = false) {
     await p.waitForSelector(".pn-dh [data-page-h]");
   };
   const today = (p: any) => (ph ? p.locator('.pn-tabs button[data-tab="today"]').click() : Promise.resolve());
+  /** The day of a reminder: the next step is tapped. A call's step opens the call, so its reminder is in More. */
+  const remind = async (p: any) => {
+    const at = p.locator('[data-card="next"] h2');
+    if (!/^(Call|Log) /.test(await at.innerText())) return at.click();
+    await quick(p, "More");
+    await p.locator(".pn-acts button", { hasText: /^(Set a|Change the) reminder$/ }).click();
+  };
   const quick = (p: any, t: string) => p.locator(".pn-quick button", { hasText: t }).click();
   const pick = (p: any, k: string | number, inside = "") => p.locator(`${inside} .pn-choices button[data-k="${k}"]:visible`).first().click();
   const chosen = async (p: any) => (await words(p, '.pn-choices button[aria-pressed="true"]')).join(", ");
@@ -534,7 +541,7 @@ async function walk(br: any, BASE: string, w: number, off = false) {
       check(T("where it stands, and since when"), same(await words(p, ".pn-stage-t"), ["Meeting 4 days here"]) && (await p.locator(".pn-bar .is-done").count()) === 3 && (await p.locator(".pn-bar .is-now").count()) === 1, await words(p, ".pn-stage-t"));
       const next = (await cards(p)).find((c) => c.key === "next")!;
       check(T("the next step, with its day and time"), same([next.lab, next.t, next.taps], ["Next step", `Call with Priya, ${wd(4)} at 2 PM.`, ["Open Kestrel Bio", "Change"]]), next);
-      check(T("four quick buttons"), same(await words(p, ".pn-quick button"), ["Email", "Log call", "Remind", "More"]), await words(p, ".pn-quick button"));
+      check(T("three quick buttons, and the reminder is the next step's own"), same(await words(p, ".pn-quick button"), ["Email", "Log call", "More"]), await words(p, ".pn-quick button"));
       check(T("the people"), same(await words(p, '[aria-label="People"] .pn-sec'), ["Priya Raman Decides as COO + Add a person"]), await words(p, '[aria-label="People"] .pn-sec'));
       check(T("what happened, newest first"), same(await words(p, '[aria-label="History"] .pn-sec'), [`Priya wrote back ${md(-6)}`, `You sent a note ${md(-10)}`]), await words(p, '[aria-label="History"] .pn-sec'));
       if (ph) check(T("the way back is named"), (await one(p, ".pn-back")) === "‹ Pipeline");
@@ -658,7 +665,7 @@ async function walk(br: any, BASE: string, w: number, off = false) {
       check(T("a deal moved back a stage by hand"), (await has(p, ".pn-stage-t b", "Meeting")) && (await dealOf("VERA", "pv_m1")).stage === "meeting", await words(p, ".pn-stage-t"));
 
       // More, and a reminder taken off.
-      await quick(p, "Remind");
+      await remind(p);
       await h1(p, "When should Merlin remind you?");
       await p.locator(".pn-in").fill("Send Priya the case study");
       await pick(p, second.t === "Monday" ? "monday" : "week");
@@ -666,7 +673,7 @@ async function walk(br: any, BASE: string, w: number, off = false) {
       await pick(p, "tomorrow");
       await tap(p, "Remind me tomorrow");
       check(T("a reminder shows on the next step"), await until(p, () => /Reminder tomorrow: Send Priya the case study/.test(document.querySelector<HTMLElement>('[data-card="next"]')?.innerText ?? "")), await one(p, '[data-card="next"]'));
-      await quick(p, "Remind");
+      await remind(p);
       check(T("...and is there to change or take off"), (await h1(p, "When should Merlin remind you?")) && (await p.locator(".pn-in").inputValue()) === "Send Priya the case study");
       await tap(p, "Remove the reminder");
       check(T("...taken off"), (await h1(p, "Kestrel Bio")) && !(await dealOf("VERA", "pv_m1")).remind);
@@ -1088,7 +1095,7 @@ async function walk(br: any, BASE: string, w: number, off = false) {
       await p.locator(`.pn-deal[data-deal="${ids}"]`).click();
       await p.waitForSelector(".pn-dh [data-page-h]");
       await p.waitForTimeout(400);
-      await quick(p, "Remind");
+      await remind(p);
       await h1(p, "When should Merlin remind you?");
       await p.goBack();
       check(T("Back from a question is the deal"), await until(p, () => !!document.querySelector(".pn-dh")), await head(p));
@@ -1221,7 +1228,7 @@ async function walk(br: any, BASE: string, w: number, off = false) {
         await z.locator("button:visible", { hasText: /^See \d+ more$/ }).last().click();
         await z.locator('.pn-deal[data-deal="pl_u1"]').click();
       });
-      await quick(z, "Remind");
+      await remind(z);
       await h1(z, "When should Merlin remind you?");
       await tap(z, "Remind me tomorrow");
       await gone(z, ".pn-choices");
@@ -1286,7 +1293,7 @@ async function walk(br: any, BASE: string, w: number, off = false) {
             return Math.round(a.bottom - b.top);
           });
           check(T(`...the seat stands under the name on ${small}`), over <= 1, over);
-          await quick(p, "Remind");
+          await remind(p);
           await h1(p, "When should Merlin remind you?");
           await tidy(p, `Remind me on a ${small} phone`);
           await tap(p, "‹ Kestrel Bio");

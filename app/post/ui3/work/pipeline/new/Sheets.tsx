@@ -402,6 +402,7 @@ function MoreBody({ r }: { r: PipelineRec }) {
     !!r.name && [CHANGE_COMPANY, () => h.sheet({ k: "company", id: r.id })],
     r.stage !== "won" && r.stage !== "lost" && !there.has("lose") && ["Deal is lost", go(() => h.go({ k: "lose", id: r.id }))],
     live && ["Put on hold", go(() => h.go({ k: "hold", id: r.id }))],
+    (open || r.stage === "won") && !there.has("day") && [r.remind ? "Change the reminder" : "Set a reminder", go(() => h.go({ k: "remind", id: r.id }))],
     live && !there.has("meet") && [r.meet ? "Change the call" : "Set a call", go(() => h.go({ k: "meet", id: r.id }))],
     ["Move the deal", () => h.sheet({ k: "stage", id: r.id })],
     !!r.name && ["See who can introduce you", go(() => openWay(r.company))],

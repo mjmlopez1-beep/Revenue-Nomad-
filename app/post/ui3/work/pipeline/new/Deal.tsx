@@ -32,6 +32,8 @@ export function DealPage({ r, back, onBack }: { r: PipelineRec; back: string | n
   const seat = r.pitch ?? mySeat(h);
   // One button for one thing: what the card has is left out of the row under it.
   const has = (go: string) => card.taps.some((t) => t.go === go);
+  // The step itself is tapped to change it, as its Change button does. A step without one asks for the day.
+  const change = !open ? undefined : (card.taps.find((t) => t.go === "day" || t.go === "meet")?.go ?? "day");
   const priceTap = r.stage === "proposal" ? () => h.sheet({ k: "terms", id: r.id }) : () => h.sheet({ k: "value", id: r.id });
   return (
     <Page
@@ -85,7 +87,7 @@ export function DealPage({ r, back, onBack }: { r: PipelineRec; back: string | n
           </span>
         </button>
       )}
-      <CardBox id="next" lab={card.label} tone={card.tone} cls={open ? `is-next${card.tone === "hot" ? " is-hot" : ""}` : undefined} title={whole(card.title, r)} line={card.line} lineHot={card.tone === "hot"} busy={h.busy("next")} taps={taps.map((t) => ({ t: t.t, go: () => h.tap(t.go, r, { key: "next" }) }))} />
+      <CardBox id="next" lab={card.label} tone={card.tone} cls={open ? `is-next${card.tone === "hot" ? " is-hot" : ""}` : undefined} title={whole(card.title, r)} line={card.line} lineHot={card.tone === "hot"} onOpen={change && (() => h.tap(change, r, { key: "next" }))} busy={h.busy("next")} taps={taps.map((t) => ({ t: t.t, go: () => h.tap(t.go, r, { key: "next" }) }))} />
       <div className="pn-quick" role="group" aria-label="Quick actions">
         {r.name !== null && (
           <button type="button" onClick={() => h.write(r)}>
@@ -95,11 +97,6 @@ export function DealPage({ r, back, onBack }: { r: PipelineRec; back: string | n
         {!shut && !has("log") && (
           <button type="button" onClick={() => h.go({ k: "call", id: r.id })}>
             Log call
-          </button>
-        )}
-        {(open || r.stage === "won") && (
-          <button type="button" onClick={() => h.go({ k: "remind", id: r.id })}>
-            Remind
           </button>
         )}
         <button type="button" aria-haspopup="dialog" onClick={() => h.sheet({ k: "more", id: r.id })}>
