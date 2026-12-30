@@ -319,7 +319,7 @@ check("a second tap has nothing left to claim", !!leeAgain && /No seats are wait
   const nv = await g.networkView(JORDAN);
   check("the network view says Google isn't verified yet (default off)", !!nv && nv.on === true && nv.verified === false, nv && (nv as { verified?: boolean }).verified);
   const words = src("app/post/network/useNetwork.ts");
-  check("the words: Google's check, and the LinkedIn file or a CSV meanwhile", /Google is still reviewing Merlin/.test(words) && /LinkedIn connections file or a contacts CSV/.test(words) && /blocked: GOOGLE_BLOCKED/.test(words));
+  check("the words: the LinkedIn file or a CSV instead, and no claim that Google is checking Merlin", !/still reviewing/.test(words) && /LinkedIn connections file or a contacts CSV/.test(words) && /blocked: GOOGLE_BLOCKED/.test(words));
   const at = await import("../app/post/settings/at");
   check("Settings, back from Google turned away: the LinkedIn file opens", at.atOf("?p=network&google=blocked").open === "linkedin" && at.atOf("?p=network&google=denied").open === "google");
   const sm = await import("../app/post/settings/model");

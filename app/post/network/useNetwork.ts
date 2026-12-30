@@ -106,12 +106,16 @@ export function takeNotice(): GoogleNotice | null {
     } catch {}
   return n;
 }
-/** Google turned the account away (Outcome "blocked"): why, and what works meanwhile. */
-export const GOOGLE_BLOCKED =
-  "Google didn't let Merlin connect. Google is still reviewing Merlin, and until it's done Google turns some accounts away. Meanwhile, bring in who you know with your LinkedIn connections file or a contacts CSV.";
-/** Said beside Connect Google while Google's check isn't finished (NetworkView.verified false). */
-export const GOOGLE_PENDING =
-  "Google is still checking Merlin, so it may turn your account away for now. Your LinkedIn connections file or a contacts CSV works without it.";
+/** Google turned the account away (Outcome "blocked"), and what works instead. */
+export const GOOGLE_BLOCKED = "Google didn't let your account connect. Bring in who you know with your LinkedIn connections file or a contacts CSV instead.";
+/**
+ * Said beside Connect Google in Settings while Google may turn accounts away. That Google is checking Merlin is said only while it
+ * is (RN_GOOGLE_CHECKING). Nothing once Merlin is published: anyone may connect, and the pop-up says what to click.
+ */
+const FILES_WORK = "Your LinkedIn connections file or a contacts CSV works without it.";
+export const GOOGLE_PENDING = `Google is still checking Merlin, so it may turn your account away for now. ${FILES_WORK}`;
+export const GOOGLE_LIMITED = `Google may turn your account away for now. ${FILES_WORK}`;
+export const googlePending = (v: Pick<NetworkView, "verified" | "checking" | "warns">): string | null => (v.verified ? null : v.checking ? GOOGLE_PENDING : v.warns ? null : GOOGLE_LIMITED);
 
 export const NOTICE_WORDS: Record<GoogleNotice, string> = {
   connected: "Merlin is finding who you know. It takes a minute or two.",

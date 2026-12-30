@@ -430,7 +430,7 @@ export const REMOVE: Record<ConnKey, RemoveCall> = {
 /**
  * What a row's switch does when it goes from off to on: that source's own connect flow, the very one
  * its Connect button started before the switch (Connections.tsx turnOn).
- *   google    Google's OAuth: startGoogle(), Your network's Connect Google (network/Network.tsx)
+ *   google    Google's OAuth: startGoogle(), its one pop-up first (network/GoogleAsk.tsx)
  *   slack     Add to Slack (Slack's OAuth, /api/integrations/slack/start) when Merlin has the Slack
  *             app; else the row opens on its webhook URL form
  *   hook      the row opens on its webhook URL form
