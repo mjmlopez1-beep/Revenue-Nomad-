@@ -28,6 +28,8 @@ export const FIND_OFFLINE = "Merlin couldn't check that name just now. Check you
 /** Answers this session, by the text asked (lowercase). Refusals and failures are not kept. */
 const answers = new Map<string, Found>();
 const keyOf = (q: string) => q.trim().toLowerCase();
+/** The member just named a company somewhere: a name nobody had a moment ago may be there now. */
+export const forgetFound = (): void => answers.clear();
 
 /** Ask the server once. A text shorter than FIND_MIN asks nothing. */
 export async function findCompany(text: string): Promise<Found | null> {

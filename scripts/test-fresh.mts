@@ -290,10 +290,26 @@ await expect("a part nobody named", "all", (s) => void (s.zzFresh = { at: Date.n
   w = await who();
   Ways.warmOf(w.seed, w.s, w.m);
   check("not carried across a change it reads (an unlock)", Ways.carriedCounts().warm === c2.warm);
+  // A client typed in Money changes nothing there, until its company is one their own tap put on Merlin: that one is theirs to open.
+  const inMoney = (made?: string) =>
+    mutate((s) => void ((s as unknown as { money: object }).money = { [W.ME.id]: { clients: [{ id: "mc_f", name: "Kvandal Works", terms: [], at: new Date().toISOString(), ...(made ? { made } : {}) }] } }));
+  const c3 = Ways.carriedCounts();
+  await inMoney();
+  w = await who();
+  Ways.warmOf(w.seed, w.s, w.m);
+  check("carried across a client typed in Money", Ways.carriedCounts().warm === c3.warm + 1);
+  await inMoney("c_pf13");
+  w = await who();
+  Ways.warmOf(w.seed, w.s, w.m);
+  check("...and not once their tap there put its company on Merlin", Ways.carriedCounts().warm === c3.warm + 1);
+  await mutate((s) => void delete (s as unknown as { money?: object }).money);
+  w = await who();
   // Blind means blind: nothing named in WARM_BLIND or WAY_BLIND is read while either is worked out.
+  // Of Money only the companies the member's taps there put on Merlin, asked beside the parts named blind (ways.ts madeKey).
   const read = new Set<string>();
+  const madeOnly = (k: string) => k === "money" && /madeInMoney/.test(new Error().stack ?? "");
   const spy = new Proxy(w.s as object, {
-    get: (t, k, r) => (typeof k === "string" && read.add(k), Reflect.get(t, k, r)),
+    get: (t, k, r) => (typeof k === "string" && !madeOnly(k) && read.add(k), Reflect.get(t, k, r)),
     has: (t, k) => (typeof k === "string" && read.add(k), Reflect.has(t, k)),
     ownKeys: (t) => (read.add("*"), Reflect.ownKeys(t)),
   });
@@ -311,7 +327,7 @@ await expect("a part nobody named", "all", (s) => void (s.zzFresh = { at: Date.n
   let allowed = /wonCompanyIds/;
   const spy2 = () =>
     new Proxy({ ...w.s } as object, {
-      get: (t, k, r) => (typeof k === "string" && !(k === "pipeline" && allowed.test(new Error().stack ?? "")) && read.add(k), Reflect.get(t, k, r)),
+      get: (t, k, r) => (typeof k === "string" && !(k === "pipeline" && allowed.test(new Error().stack ?? "")) && !madeOnly(k) && read.add(k), Reflect.get(t, k, r)),
       has: (t, k) => (typeof k === "string" && read.add(k), Reflect.has(t, k)),
       ownKeys: (t) => (read.add("*"), Reflect.ownKeys(t)),
     }) as never;
