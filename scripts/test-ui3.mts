@@ -300,7 +300,7 @@ async function main() {
     check("F8: a locked company reads as its facts, never a bare Locked company", M.coTitle(lockedCo) === "A Fintech company" && M.coFacts(lockedCo) === "11–50 people · $5M–$20M · Austin, TX", [M.coTitle(lockedCo), M.coFacts(lockedCo)]);
     const home = read("app/post/ui3/Home.tsx");
     // Changed (the daily loop, owner Dec 21, 2026): Home's day names no locked company: "This company", with its free facts.
-    check("F8: Home describes a locked pick by its facts, never by name", /name \?\? "This company"/.test(read("lib/dayList.ts")) && /facts: name \? null :/.test(read("lib/dayList.ts")) && /\{p\.facts \?/.test(read("app/post/ui3/HomeLoop.tsx")));
+    check("F8: Home describes a locked pick by its facts, never by name", /name \?\? "This company"/.test(read("lib/dayList.ts")) && /facts: name \? null :/.test(read("lib/dayList.ts")) && /\{p\.facts (\?|&&)/.test(read("app/post/ui3/HomeLoop.tsx")));
     const cb = read("app/post/ui3/Crystal.tsx");
     // Changed (owner, 2026-12-11): the lanes are gone; the top rows and the cards still describe a locked company by its facts.
     check("F8: Crystal Ball's top rows and cards say a locked company's facts", /const name = row\.name \?\? coTitle\(i\)/.test(cb) && /coFacts\(i\)/.test(cb));

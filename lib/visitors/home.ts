@@ -14,7 +14,7 @@ import { waitsOnMember } from "../dealNext";
 import { lateHidden } from "../pipeline";
 import { namesAway } from "../policy/names";
 import type { LeadView } from "../proof/leads";
-import { loadSeed, loadState, tableInternals, type Member, type State, zoneOf } from "../table";
+import { loadSeed, loadState, tableInternals, type Member, type State, zoneOf, firstDayIn } from "../table";
 import { awayOf, mayOffer, type Offer } from "./asks";
 import { dayOf } from "./core";
 import { bookOf, openLead, openLeads } from "./lead";
@@ -149,7 +149,8 @@ export async function homeOf(me: Member, f: VisitorFacts, v: LookingView, origin
   return {
     lead: seen && { ...seen, waiting: openLeads(s, me.id) },
     card,
-    offer: offerOf(x, nowMs),
+    // The website waits a day: the first one is for the companies.
+    offer: ((o) => (o?.is === "site" && firstDayIn(s, me.id, nowMs) ? null : o))(offerOf(x, nowMs)),
     counts: { days: drawn, visits: drawn.reduce((n, d) => n + d.n, 0), since: first && first > from ? first : null, companies: news.length },
   };
 }
