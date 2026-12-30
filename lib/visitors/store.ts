@@ -27,7 +27,9 @@ import { ownDomains } from "../paths/place";
 import { inWorker } from "../worker/role";
 import { giveWay } from "../stateCopy";
 import { spendOf } from "../worker/runs";
-import { lookHomeOn, selfOn, visitorSitesOn, visitorsOn } from "./env";
+import { lookHomeOn, lookSiteEnv, selfOn, visitorSitesOn, visitorsOn } from "./env";
+import { dropLive, forgetLive, nameLive, noteLive, ownLive, takeLive, takeMark } from "./live";
+import { siteFor } from "./siteFor";
 import { ADDRESS_PEOPLE_DAILY, COUNTS_KEEP_DAYS, KEY_RE, MEMBER_CREDITS_MAX, NAMES_MONTH_MAX, RN_HOST, SHOWN_MAX, SITES_MAX, SLUG_RE, VISITORS_KEEP_DAYS, blockOf, builderPage, dayOf, hostOf, isBuilder, monthOf, networkOf, publicAddress, settleFn, zoneRuled, type Hit, type SelfHit, type SelfPage, type Settled, type VisitorPlan } from "./core";
 import { visitorPlan } from "./plan";
 import type { NotTheirs } from "./words";
@@ -329,6 +331,7 @@ export async function removeWebsite(member: string, key: string, nowMs = Date.no
     );
     // The number of visits is one for all their websites: it goes with the last of them.
     const p = await visitorsPool();
+    if (r.rows[0].n) (dropLive(null, [key]), await wipeSite(p));
     if (r.rows[0].n && (await hasHome(p))) await p.query("DELETE FROM visitor_views WHERE member = $1 AND place = 'site' AND NOT EXISTS (SELECT 1 FROM visitor_sites WHERE member = $1 AND kind = 'website')", [member]);
     return r.rows[0].n > 0;
   });
@@ -566,6 +569,7 @@ export function forgetOld(nowMs = Date.now()): void {
     for (const q of [st, st.own]) (q.failed.clear(), q.silent.clear());
     st.people.clear();
   }
+  forgetLive(nowMs);
   const day = dayOf(nowMs);
   if (st.day !== day) {
     st.day = day;
@@ -584,6 +588,7 @@ export function noteOwn(member: string, raw: string, nowMs = Date.now()): void {
   const address = publicAddress(raw);
   if (!address) return;
   const hash = hashed(networkOf(address), nowMs);
+  if (lookSiteEnv() && !isOwn(hash, member) && ownLive(member, hash, nowMs)) soon();
   if (st.mine.size >= KNOWN_MAX) st.mine.clear();
   (st.mine.get(hash) ?? st.mine.set(hash, new Set()).get(hash)!).add(member);
   const was = st.seenBy.get(`${hash} ${member}`);
@@ -866,12 +871,16 @@ export async function noteVisit(site: Site, hit: Hit, raw: string, nowMs = Date.
     if (linked && (page?.live === false || !sees(seed, s, person))) return;
     const address = publicAddress(raw);
     const hash = hashed(address ? networkOf(address) : "", nowMs);
+    // The live page of the member's own website (siteFor.ts): each visit as it happens, and their own too, which never counts.
+    const live = site.kind === "website" && !!address && siteFor(seed, s, site.member);
+    if (live && noteLive(site, hash, hit.page, isOwn(hash, person), nowMs)) soon();
     if (linked && isOwn(hash, person)) return;
     const count = visitOf(hash, person, nowMs, linked, "", site.kind === "website" && site.host === RN_HOST);
     if (!count || !linked) return;
     if (address) viewed(nowMs, hash, person, site.kind === "profiles" ? "profile" : "site");
     const company = await companyAt(site, person, hit.zone, address, hash, count, nowMs, seed, s);
     if (!company) return;
+    if (live) nameLive(site.key, hash, company);
     const x: Pending = { day: dayOf(nowMs), company, key: site.key, slug: hit.slug, fn: page ? page.fn : ((await settledFns([person], nowMs)).get(person)?.fn ?? ""), page: hit.page, person };
     waits(x);
   } catch (e) {
@@ -884,6 +893,16 @@ function waits(x: Pending): void {
   st.pending.set(JSON.stringify([x.day, x.company, x.key, x.slug, x.fn, x.page]), x);
   soon();
 }
+/** The member's own test of their website (live.ts markFor). */
+export async function noteTest(site: Site, mark: string, nowMs = Date.now()): Promise<void> {
+  try {
+    if (takeMark(mark, site.key, nowMs)) await markHeard(site, nowMs);
+  } catch (e) {
+    say("a website's test was not kept", e);
+  }
+}
+/** Merlin's code was seen on the website's public page: as good as hearing from it, for a browser that asks not to be tracked. */
+export const heardByLook = (site: Pick<Site, "key" | "kind">, nowMs = Date.now()): Promise<void> => markHeard(site, nowMs);
 /** The company of one visit, by the same rules at every place, or null: ruled out, not known, or not to be asked now. */
 async function companyAt(site: Site, person: string, zone: string, address: string | null, hash: string, count: (what: string) => boolean, nowMs: number, seed: Seed, s: State): Promise<string | null> {
   const no = (what: string): null => (count(what), null);
@@ -1061,7 +1080,7 @@ export const fnOf = (s: State, m: { id: string; title?: string | null }): string
   return FUNCTIONS.includes(f) ? f : "";
 };
 /** The place's line works: the day it was last heard from. */
-async function markHeard({ key, kind }: Site, nowMs: number): Promise<void> {
+async function markHeard({ key, kind }: Pick<Site, "key" | "kind">, nowMs: number): Promise<void> {
   const day = dayOf(nowMs);
   if (kind === "profiles") await siteHeard();
   if (st.heard.get(key) === day) return;
@@ -1086,6 +1105,7 @@ export function flushVisitors(): Promise<void> {
     st.tally.clear();
     const seen = [...st.views.values()];
     st.views.clear();
+    const kinds = takeLive();
     if (!visitorsOn()) return;
     try {
       if (counts.length)
@@ -1096,6 +1116,12 @@ export function flushVisitors(): Promise<void> {
            ON CONFLICT (day, member, place) DO UPDATE SET n = greatest(0, v.n + (SELECT x.n FROM unnest($1::date[], $2::text[], $3::text[], $4::int[]) AS x(day, member, place, n) WHERE x.day = v.day AND x.member = v.member AND x.place = v.place)),
              named = greatest(0, v.named + (SELECT x.named FROM unnest($1::date[], $2::text[], $3::text[], $5::int[]) AS x(day, member, place, named) WHERE x.day = v.day AND x.member = v.member AND x.place = v.place))`,
           [seen.map((x) => x.day), seen.map((x) => x.member), seen.map((x) => x.place), seen.map((x) => x.n), seen.map((x) => x.named)],
+        );
+      if (kinds.length && lookSiteEnv())
+        await (await visitorsPool()).query(
+          `INSERT INTO visitor_kinds AS v (day, key, page, n) SELECT t.day, t.key, t.page, greatest(0, t.n) FROM unnest($1::date[], $2::text[], $3::text[], $4::int[]) AS t(day, key, page, n) JOIN visitor_sites s ON s.key = t.key
+           ON CONFLICT (day, key, page) DO UPDATE SET n = greatest(0, v.n + (SELECT x.n FROM unnest($1::date[], $2::text[], $3::text[], $4::int[]) AS x(day, key, page, n) WHERE x.day = v.day AND x.key = v.key AND x.page = v.page))`,
+          [kinds.map((x) => x.day), kinds.map((x) => x.key), kinds.map((x) => x.page), kinds.map((x) => x.n)],
         );
       if (!took.length) return;
       const r = await (await visitorsPool()).query(
@@ -1129,6 +1155,12 @@ async function wipeHome(members: string[]): Promise<void> {
   const p = await visitorsPool();
   if (await hasHome(p)) for (const t of HOME_TABLES) await p.query(`DELETE FROM ${t} WHERE member = ANY($1)`, [members]);
 }
+/** What migration 2106 added goes with its website, and a day with its time, whatever the switch says now. */
+async function wipeSite(p: Pool, nowMs?: number): Promise<void> {
+  if (!(await p.query<{ t: string | null }>("SELECT to_regclass('visitor_built')::text AS t")).rows[0]?.t) return;
+  for (const t of ["visitor_kinds", "visitor_built"]) await p.query(`DELETE FROM ${t} x WHERE NOT EXISTS (SELECT 1 FROM visitor_sites s WHERE s.key = x.key)`);
+  if (nowMs) await p.query("DELETE FROM visitor_kinds WHERE day <= $1::date", [dayOf(nowMs, VISITORS_KEEP_DAYS)]);
+}
 /** A closed account's websites and their keys, its profile (one that was off stays off, with no days, until the account can't be restored), and every day companies looked at either, now. False: Postgres did not answer, and the sweep does it. */
 export async function wipeVisitors(member: string): Promise<boolean> {
   if (!everOn()) return true;
@@ -1138,6 +1170,8 @@ export async function wipeVisitors(member: string): Promise<boolean> {
       for (const [k, x] of st.views) if (x.member === member) st.views.delete(k);
       await (await visitorsPool()).query(WIPE, [[member], [member]]);
       await wipeHome([member]);
+      dropLive(member);
+      await wipeSite(await visitorsPool());
       return true;
     } catch (e) {
       st.sweptAt = 0;
@@ -1164,6 +1198,7 @@ export async function sweepVisitors(nowMs = Date.now(), everyMs = SWEEP_MS): Pro
         if (had.length) await wipeHome(had);
         for (const t of HOME_TABLES) await p.query(`DELETE FROM ${t} WHERE day <= $1::date`, [dayOf(nowMs, VISITORS_KEEP_DAYS)]);
       }
+      await wipeSite(p, nowMs);
       for (const [what, days] of [
         ["visitor_days WHERE day", VISITORS_KEEP_DAYS], ["visitor_told WHERE day", VISITORS_KEEP_DAYS], ["visitor_shown WHERE last", VISITORS_KEEP_DAYS], ["visitor_named WHERE last", VISITORS_KEEP_DAYS],
         ["visitor_networks WHERE day", ASK_AGAIN_DAYS], ["visitor_counts WHERE day", COUNTS_KEEP_DAYS], ["visitor_acted WHERE day", COUNTS_KEEP_DAYS], ["visitor_pool WHERE until", 1],

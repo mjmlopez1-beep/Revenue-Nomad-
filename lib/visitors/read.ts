@@ -17,7 +17,8 @@ import { closeHiddenOn } from "../soon";
 import { NOTHING, describer, type About, type Unnamed } from "./about";
 import { visitorPlan } from "./plan";
 import { rnLinkOn } from "../rnlink/client";
-import { look2On, lookHomeOn, visitorSitesOn, visitorsOn } from "./env";
+import type { SiteParts } from "./liveView";
+import { look2On, lookHomeOn, lookSiteEnv, visitorSitesOn, visitorsOn } from "./env";
 import { targetFits } from "../marketFunnel";
 import { homeOf, type HomeNew } from "./home";
 import { titleOf } from "../proof/store";
@@ -54,6 +55,9 @@ export interface VisitorPlace {
   linked: boolean;
   /** Revenue Nomad has no public profile for the member's sign-in email, so there is none to add. */
   missing: boolean;
+  /** RN_LOOK_SITE: what the website is built with (a key of siteSteps.ts, "else", or null), and whether they had the statement that names the counts. */
+  built?: string | null;
+  told?: boolean;
   on: boolean;
   status: PlaceStatus;
   /** It has been on for a week, or a company looked there: before that, no company is no news. */
@@ -252,7 +256,7 @@ export interface LookingView {
   /** Their plan here, the names they used this month, and whether Ultra can be bought. Null while plans aren't live. */
   plan: { name: VisitorPlan; used: number; ultra: boolean } | null;
   /** The new page (look2On), left out while it is off. `since`: the first day anything could be seen. `links`: private links this member made. */
-  look2?: { since: string | null; people: LinkPerson[]; links: number; /** Revenue Nomad's site has reported in (State.flags.siteHeard): until then nothing says who looked at a profile there. */ rn: boolean };
+  look2?: { since: string | null; people: LinkPerson[]; links: number; /** Revenue Nomad's site has reported in (State.flags.siteHeard): until then nothing says who looked at a profile there. */ rn: boolean; /** The new way onto their own website, and its live page (RN_LOOK_SITE). `slack`: "on" posts there when a company looks, "off" is connected and quiet for this. */ site?: { slack: SiteParts["slack"]; email: boolean } };
 }
 /** What the screen draws (app/post/ui3/Looking.tsx). */
 export async function lookingView(me: Member, origin: string, nowMs = Date.now()): Promise<LookingView | null> {
@@ -261,6 +265,7 @@ export async function lookingView(me: Member, origin: string, nowMs = Date.now()
 }
 async function viewOf(f: VisitorFacts, me: Member, origin: string, nowMs: number): Promise<LookingView> {
   const next = look2On();
+  const parts = lookSiteEnv() ? await (await import("./liveView")).siteParts(me, f.places.flatMap((p) => (p.kind === "website" ? [p.id] : []))) : null;
   const reads = f.reads;
   const row = ({ companyId, ...c }: SeenCompany, key: string) => ({ ...c, key, id: companyId && !(f.plan && c.locked) ? tableInternals.pubId(companyId) : null });
   return {
@@ -274,9 +279,9 @@ async function viewOf(f: VisitorFacts, me: Member, origin: string, nowMs: number
     hidden: f.hidden.map((r) => ({ ref: r.ref, ...row(r.company, r.ref) })),
     plan: f.plan && { ...f.plan, ultra: f.plan.name !== "ultra" && !closeHiddenOn() && closeReady() },
     // A profile that can't be added while the Revenue Nomad link is off is no place to offer.
-    places: f.places.filter((p) => (p.kind === "profile" ? p.linked || rnLinkOn() : visitorSitesOn())).map((p) => (p.kind === "website" ? { ...p, line: siteLine(origin, p.id), plain: plainLine(origin, p.id) } : p)),
+    places: f.places.filter((p) => (p.kind === "profile" ? p.linked || rnLinkOn() : visitorSitesOn())).map((p) => (p.kind === "website" ? { ...p, line: siteLine(origin, p.id), plain: plainLine(origin, p.id), ...(parts ? { built: parts.built.get(p.id)?.built ?? null, told: !!parts.built.get(p.id)?.told } : {}) } : p)),
     sites: visitorSitesOn(),
-    ...(next ? { look2: { since: f.since, people: f.people, links: (await loadState()).caseShare?.[me.id]?.length ?? 0, rn: (await loadState()).flags.siteHeard === true } } : {}),
+    ...(next ? { look2: { since: f.since, people: f.people, links: (await loadState()).caseShare?.[me.id]?.length ?? 0, rn: (await loadState()).flags.siteHeard === true, ...(parts ? { site: { slack: parts.slack, email: parts.email } } : {}) } } : {}),
   };
 }
 /** The number on the tab, on Home's card and in Monday's email, as the page's headline counts it (words.ts isNews). With the new page, one the member marked Not a fit is off the list and out of the number. */

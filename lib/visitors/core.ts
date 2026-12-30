@@ -61,6 +61,8 @@ export interface Hit {
   slug: string;
   page: PageKind;
   zone: string;
+  /** The one-time mark of a member's own test (live.ts), read only while lookSiteEnv is on. */
+  mark?: string;
 }
 export const KEY_RE = /^v_[A-Za-z0-9_-]{16,40}$/;
 export const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,99}$/;
@@ -68,12 +70,12 @@ export const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,99}$/;
 /** The body a site sends, or null. Any other field is not read. */
 export function cleanHit(raw: unknown): Hit | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
-  const { k, p, t, z } = raw as Record<string, unknown>;
+  const { k, p, t, z, m } = raw as Record<string, unknown>;
   if (typeof k !== "string" || !KEY_RE.test(k)) return null;
   const slug = p === undefined ? "" : typeof p === "string" && SLUG_RE.test(p.toLowerCase()) ? p.toLowerCase() : null;
   if (slug === null) return null;
   const page = slug ? "profile" : t === "home" || t === "pricing" || t === "about" ? t : "other";
-  return { key: k, slug, page, zone: typeof z === "string" ? z.slice(0, 60) : "" };
+  return { key: k, slug, page, zone: typeof z === "string" ? z.slice(0, 60) : "", ...(typeof m === "string" && !slug ? { mark: m.slice(0, 60) } : {}) };
 }
 
 /** Merlin's own public pages, by kind (RN_VISITORS_SELF): what is kept of the page someone opened. */
