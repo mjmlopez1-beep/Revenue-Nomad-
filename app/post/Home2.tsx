@@ -24,6 +24,7 @@
  * actions and sheets), not interleaved row by row by due time: that needs the sources' data lifted
  * out of their components.
  */
+import { SlackConnect } from "../ui/SlackConnect";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Me, SavedViewRec } from "@/lib/tableTypes";
 import { FEATURE_NAME, YOUR_FEATURE } from "@/lib/radar/types";
@@ -316,7 +317,7 @@ function SixSteps({ six, me, run, big, onHide }: { six: SixStepsT; me: Me; run: 
               <span className="h2-gs-time">{s.done ? "Done" : s.time}</span>
               <span className="h2-gs-go">
                 <button type="button" className={k === next ? "h2-volt" : s.done ? "h2-quiet" : "h2-outline"} onClick={() => run(s.key)}>
-                  {s.go}
+                  {s.key === "slack" ? <SlackConnect size={16} /> : s.go}
                 </button>
               </span>
             </li>

@@ -36,6 +36,7 @@ import { DISPLAY_NAME_MAX, NAME_CHANGES_MAX, NOT_CHOSEN_SEE, displayNameProblem,
 import { agentDoes, agentPlans, closeHidden, closeTierName, planName } from "@/lib/billing/rules";
 import { NEUTRAL_VOICE, chosenVoice, VOICE_EXCLAMATIONS, VOICE_FORMALITY, VOICE_GREETINGS, VOICE_LENGTHS, lengthWords, VOICE_NAMES, VOICE_OPENERS, VOICE_PHRASES_MAX, VOICE_PHRASE_CHARS, VOICE_SIGNOFFS, greetingWords, phraseProblem, styleOf, type VoiceStyle } from "@/lib/voice";
 import { IconCheck, IconChevron, IconX } from "../../ui/shared";
+import { SlackConnect } from "../../ui/SlackConnect";
 import { copyText } from "../hooks";
 import { useApp } from "../shell/pages";
 import { ListLoading } from "../loadState";
@@ -676,8 +677,9 @@ function KeepsakesSec({ shelf, say }: { shelf: NonNullable<ReturnType<typeof use
   const c = useApp();
   const [busy, setBusy] = useState<string | null>(null);
   const saved = shelf.rnOperator ? `revenuenomad.com/operators/${shelf.rnOperator}` : "";
-  const [link, setLink] = useState(saved);
-  useEffect(() => setLink(saved), [saved]);
+  // The one they gave Merlin elsewhere is in the box already: one tap saves it.
+  const [link, setLink] = useState(saved || (c.me.rnKnown ?? ""));
+  useEffect(() => setLink(saved || (c.me.rnKnown ?? "")), [saved, c.me.rnKnown]);
   const act = async (k: string, a: Parameters<typeof c.act>[0]) => {
     setBusy(k);
     const r = await c.act(a, { quiet: true, silentError: true });
@@ -1130,8 +1132,8 @@ function NotifSec({ integ, setInteg, say, onSlack }: { integ: IntegrationsView |
             <span>
               <strong>The Slack column is off because Slack is not connected.</strong> Merlin can post to one channel you pick but can't read anything.
             </span>
-            <button type="button" className="btn btn-sm" onClick={onSlack}>
-              Connect Slack
+            <button type="button" className="btn btn-sm" onClick={onSlack} aria-label="Connect Slack">
+              <SlackConnect size={16} />
             </button>
           </div>
         )}

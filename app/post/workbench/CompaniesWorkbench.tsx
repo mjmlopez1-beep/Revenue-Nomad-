@@ -14,6 +14,7 @@
  * highlighted lock on the first row ("Open your first company. Free on the trial"), Tools closed,
  * and a one-line strip that moves to the next step (save the list with an alert) once it opens.
  */
+import { SlackConnect } from "../../ui/SlackConnect";
 import { NextStepSheet } from "../ui3/NextStep";
 import { useRecord } from "../ui3/recordStore";
 import { chipCount, hiringScoped } from "@/lib/countRules";
@@ -575,7 +576,7 @@ export function CompaniesWorkbench({ view, infos, me, openCompany, openPage, ask
               </span>
               {afterOpen && app && (
                 <button type="button" className="btn btn-pine" onClick={() => app.start.runJourney(afterOpen.key)}>
-                  {afterOpen.go}
+                  {afterOpen.key === "slack" ? <SlackConnect size={16} /> : afterOpen.go}
                 </button>
               )}
               {opened && (

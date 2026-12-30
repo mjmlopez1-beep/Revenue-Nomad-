@@ -472,10 +472,10 @@ try {
     await s.getByRole("button", { name: "Add website" }).click();
     const question = "Is Juniper Grid your own firm?";
     await s.getByText(question).first().waitFor();
-    check("a company's website is asked about by its name, with two buttons and the rule, and nothing is added yet", (await s.locator("[data-look-firm]").innerText()).replace(/\s*\n\s*/g, " ").startsWith(`${question} Add only a website that is yours. Yes, it's mine`) && (await s.locator("[data-look-firm] button").allInnerTexts()).join("|") === "Yes, it's mine|Use another website" && (await s.locator("[data-look-line]").count()) === 0, await s.locator("[data-look-firm]").innerText());
+    check("a company's website is asked about by its name, with two buttons and the rule, and nothing is added yet", (await s.locator("[data-look-firm]").innerText()).replace(/\s*\n\s*/g, " ").startsWith(`${question} Only add a website you own. Yes, it's mine`) && (await s.locator("[data-look-firm] button").allInnerTexts()).join("|") === "Yes, it's mine|Use another website" && (await s.locator("[data-look-line]").count()) === 0, await s.locator("[data-look-firm]").innerText());
     await shot(s, "setup-company", w);
     await s.getByRole("button", { name: "Use another website" }).click();
-    check("another website: the form is back, empty, with the rule by its button", (await s.locator("#lk-site").inputValue()) === "" && (await s.locator("[data-look-site]").innerText()).includes("Add only a website that is yours."));
+    check("another website: the form is back, empty, with the rule by its button", (await s.locator("#lk-site").inputValue()) === "" && (await s.locator("[data-look-site]").innerText()).includes("Only add a website you own."));
     await s.locator("#lk-site").fill("ju.example");
     await s.getByRole("button", { name: "Add website" }).click();
     await s.getByRole("button", { name: "Yes, it's mine" }).click();
@@ -685,14 +685,14 @@ try {
     const p = await open("none", w);
     await listed(p);
     const said = await p.locator("[data-looking]").innerText();
-    check("before Revenue Nomad reports in: the website comes first, with the one main button, and the profile says its visits come soon", (await h1(p)) === "See which companies look at your website." && /Your website[\s\S]*Add your website[\s\S]*Revenue Nomad profile[\s\S]*Visits to it come to Merlin soon/.test(said) && !/buyers find you there|first visit/.test(said) && (await p.locator("[data-looking] .m-btn-primary").allInnerTexts()).join() === "Add your website", said);
+    check("before Revenue Nomad reports in: the website comes first, with the one main button, and the profile says its visits come soon", (await h1(p)) === "See which companies visit your website." && /Your website[\s\S]*Add your website[\s\S]*Revenue Nomad profile[\s\S]*Visits to it come to Merlin soon/.test(said) && !/buyers find you there|first visit/.test(said) && (await p.locator("[data-looking] .m-btn-primary").allInnerTexts()).join() === "Add your website", said);
     const row = await p.locator(".l2-places li", { hasText: "Your website" }).evaluate((li) => { const [b, d, r] = [li.querySelector("button")!, li.querySelector("div")!, li].map((e) => e.getBoundingClientRect()); return { below: b.top >= d.bottom - 1, wide: b.width >= r.width - 1, words: Math.round(d.width) }; });
     check(`Add your website at ${w}: ${w < 500 ? "the button has its own line, and the words the row's width" : "the button stands beside its words"}`, w < 500 ? row.below && row.wide && row.words > 220 : !row.below && !row.wide, row);
     await shot(p, "early", w);
     await p.context().close();
     const h = await open("none", w, "/");
     await h.locator("[data-home-look]").waitFor();
-    check("and Home's card speaks of the website alone", (await h.locator("[data-home-look] h2").innerText()).replace(/\s+/g, " ") === "See which companies look at your website.");
+    check("and Home's card speaks of the website alone", (await h.locator("[data-home-look] h2").innerText()).replace(/\s+/g, " ") === "See which companies visit your website.");
     await h.context().close();
   }
   {
@@ -730,7 +730,7 @@ try {
       await p.locator(".l2-places button", { hasText: /^(Add it|Add your website)$/ }).click();
       const card = p.locator("[data-look-site]");
       const field = p.locator("#lk-site");
-      check(`the card at ${w} asks once: a headline, and a name for the field that only a screen reader says`, (await card.innerText()).replace(/\s*\n\s*/g, " | ") === "What is your website? | Add website | Add only a website that is yours." && (await field.getAttribute("aria-label")) === "Your website", await card.innerText());
+      check(`the card at ${w} asks once: a headline, and a name for the field that only a screen reader says`, (await card.innerText()).replace(/\s*\n\s*/g, " | ") === "What is your website? | Add website | Only add a website you own." && (await field.getAttribute("aria-label")) === "Your website", await card.innerText());
       await shot(p, "own-ask", w);
       const none: unknown[] = [];
       for (const [name, typed, says] of CASES) {

@@ -7,8 +7,8 @@
  * POST { op: "check" }         Check again (at most once a day).
  * POST { op: "find" }          Find my profile on the new Who's looking (RN_LOOK2): a "none" is asked again after a minute.
  * POST { op: "later" }         Not now on the set-up card.
- * POST { op: "page", link }    Set-up: the profile page behind the link they pasted, opened once (lib/rnlink/pasted.ts). Its own switch,
- *                              and only the link is saved, once the page is theirs.
+ * POST { op: "page", link, yes? } Set-up: the profile page behind the link they pasted, opened once (lib/rnlink/pasted.ts). Its own switch,
+ *                              and only the link is saved, once the page is theirs. `yes`: they said a name that only fits is them.
  * POST { op: "add", seats, facts }   Add to Merlin: only the rows the member left on.
  *
  * Errors from Revenue Nomad are never shown: the member sees nothing, or the card as it was.
@@ -24,6 +24,9 @@ import { rnPasteOn } from "@/lib/rnlink/pasteGate";
 import { RN_WORDS, doneLine } from "@/lib/rnlink/model";
 import { bodyOf } from "@/lib/ownKeys";
 import { look2On } from "@/lib/visitors/env";
+import { connectProfile } from "@/lib/rnlink/connect";
+import { connectOn } from "@/lib/rnlink/known";
+import { askOther, proveOther } from "@/lib/rnlink/otherEmail";
 
 export const dynamic = "force-dynamic";
 const COOKIE = "rn_table";
@@ -58,14 +61,31 @@ export const POST = guarded(async (req: NextRequest) => {
     op?: unknown;
     seats?: unknown;
     facts?: unknown;
+    email?: unknown;
+    code?: unknown;
     seen?: unknown;
+    yes?: unknown;
   } | null;
   const op = body?.op;
   if (op === "page" && rnPasteOn()) {
     if (limited(`rnlink:page:${token.slice(-16)}`, 30, 60 * 60_000))
       return fail("That's a lot at once. Give it a few minutes.", 429);
-    const page = await readPasted(token, body?.link);
+    const page = await readPasted(token, body?.link, body?.yes === true);
     return page ? NextResponse.json({ page }, { headers: noStore }) : fail(SIGNED_OUT, 401);
+  }
+  if ((op === "connect" || op === "other" || op === "code") && connectOn()) {
+    if (limited(`rnlink:connect:${token.slice(-16)}`, 30, 60 * 60_000))
+      return fail("That's a lot at once. Give it a few minutes.", 429);
+    if (op === "connect") {
+      const connect = await connectProfile(token, origin ?? req.nextUrl.origin);
+      return connect ? NextResponse.json({ connect }, { headers: noStore }) : fail(SIGNED_OUT, 401);
+    }
+    if (op === "other") {
+      const r = await askOther(token, body?.email);
+      return r ? NextResponse.json({ asked: r.ok ? "sent" : r.why }, { headers: noStore }) : fail(SIGNED_OUT, 401);
+    }
+    const r = await proveOther(token, body?.code);
+    return r ? NextResponse.json({ proved: r.ok }, { headers: noStore }) : fail(SIGNED_OUT, 401);
   }
   if (!rnLinkOn())
     return NextResponse.json({ rnlink: { on: false } }, { headers: noStore });

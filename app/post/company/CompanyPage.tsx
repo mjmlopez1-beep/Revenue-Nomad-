@@ -24,6 +24,7 @@
  * are a tab list: Left and Right move between them, Home and End go to the ends.
  */
 import { onlyYou } from "@/lib/policy/words";
+import { SlackConnect } from "../../ui/SlackConnect";
 import { crystalHere } from "../todayModel";
 import { junkContact } from "@/lib/junkContact";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -607,7 +608,7 @@ export function CompanyRecord(props: CompanyRecordProps) {
             {opened && afterOpen && app && (
               <span className="ws-strip-acts">
                 <button type="button" className="btn btn-sm btn-pine" onClick={() => (onClose(), setTimeout(() => app.start.runJourney(afterOpen.key), 50))}>
-                  {afterOpen.go}
+                  {afterOpen.key === "slack" ? <SlackConnect size={16} /> : afterOpen.go}
                 </button>
               </span>
             )}
