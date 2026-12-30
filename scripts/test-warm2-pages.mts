@@ -37,9 +37,11 @@ const check = (name: string, ok: boolean, detail?: unknown) => {
   console.log(`${ok ? "PASS" : "FAIL"} ${name}${ok || detail === undefined ? "" : `: ${JSON.stringify(detail)}`.slice(0, 700)}`);
 };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const SHOTS = process.env.SHOTS;
+const SHOTS = process.env.SHOTS || (process.env.CI_OUT ? `${process.env.CI_OUT}/shots` : "");
+process.env.SHOT_SCALE ??= "2";
+if (SHOTS) (await import("node:fs")).mkdirSync(SHOTS, { recursive: true });
 /** Only these pictures (names, comma separated); every check still runs. */
-const ONLY = (process.env.SHOT_ONLY ?? "").split(",").filter(Boolean);
+const ONLY = (process.env.SHOT_ONLY ?? "found-map,found-forty-map,found-one-map,found-none-map,found-free-map").split(",").filter(Boolean);
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 
 /* ---------- a fake Google: a token, and Gmail that takes one note ---------- */
@@ -128,7 +130,7 @@ async function look(p: Page, name: string, w: number) {
   await p.screenshot({ path: path.join(SHOTS, `${name}-${w}.png`), fullPage: !(await p.locator(".w2-sheet").count()) });
   await bars.evaluate((e) => (e as Element).remove());
 }
-const sizes = (process.env.WIDTHS ?? "390,1280").split(",").map(Number);
+const sizes = (process.env.WIDTHS ?? "390,1280,1440").split(",").map(Number);
 const finder = (p: Page) => ({
   find: async (q: string) => {
     await p.fill(".w2-search input", q);
