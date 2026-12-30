@@ -19,6 +19,7 @@
  *
  * Pure: no I/O, relative imports only. Reads only what the member can already see (a locked cell is locked here too).
  */
+import { daysSince } from "./localDay";
 import { companyHiringNow } from "./openNow";
 import { byWork, openRoleSay, type RoleWork } from "./roleWork";
 import { linkless } from "./noLink";
@@ -104,6 +105,8 @@ export interface OppIn {
   /** The name the member may see, else null: a locked company reads "This company". */
   name: string | null;
   now: number;
+  /** The member's time zone, where the browser can't say (the server): days are counted there. */
+  tz?: string;
 }
 
 export interface Opportunity {
@@ -146,8 +149,8 @@ function dayWords(v: string, now: number): string {
   if (v.length === 7) return `${mo} ${v.slice(0, 4)}`;
   return checkedWords(`${v.slice(0, 10)}T12:00:00Z`, new Date(now));
 }
-function agoWords(ms: number, now: number): string {
-  const d = Math.max(0, Math.round((now - ms) / DAY));
+function agoWords(ms: number, now: number, tz?: string): string {
+  const d = daysSince(new Date(ms).toISOString().slice(0, 10), now, tz) ?? 0;
   if (d === 0) return "today";
   if (d === 1) return "1 day ago";
   if (d < 14) return `${d} days ago`;
@@ -387,7 +390,7 @@ function timingPart(x: OppIn, s: SeatState): OppPart {
     return part("None", "No dated signal is on file.");
   }
   const age = (x.now - n.ms) / DAY;
-  const words = n.month ? `${n.what}${/ from$/.test(n.what) ? "" : " in"} ${dayWords(n.month, x.now)}.` : `${n.what} ${agoWords(n.ms, x.now)}.`;
+  const words = n.month ? `${n.what}${/ from$/.test(n.what) ? "" : " in"} ${dayWords(n.month, x.now)}.` : `${n.what} ${agoWords(n.ms, x.now, x.tz)}.`;
   if (age <= 30) return part("Strong", words);
   if (age <= 90) return part("Some", words);
   return part("None", "Nothing new in the last 90 days.");

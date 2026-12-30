@@ -8,7 +8,8 @@
  */
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const DAY = 86_400_000;
+import { daysSince } from "./localDay";
+
 
 /** The kind of source a locked fact has (Cell.from), as its lock says it. No `from`: a member added it. */
 const SOURCE: Record<string, string> = {
@@ -48,7 +49,7 @@ export const CHECKED_DAYS = 90;
 export function checkedWords(iso: string | null | undefined, now = Date.now()): string | null {
   const t = Date.parse(String(iso ?? ""));
   if (!Number.isFinite(t)) return null;
-  const d = Math.max(0, Math.floor((now - t) / DAY));
+  const d = daysSince(String(iso), now) ?? 0;
   if (d === 0) return "Checked today";
   if (d === 1) return "Checked yesterday";
   if (d <= CHECKED_DAYS) return `Checked ${d} days ago`;

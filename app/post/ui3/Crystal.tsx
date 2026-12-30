@@ -1,6 +1,7 @@
 "use client";
 
 import { decidesFor, sizeOnFile } from "@/lib/decidesTitle";
+import { localDay } from "@/lib/localDay";
 import { PageShell } from "./frames";
 
 /**
@@ -101,7 +102,7 @@ export function Ui3Crystal() {
   useClayBack();
   const flip = (on: boolean) => ((tableMode = on), setTable(on));
 
-  const today = view?.today ?? new Date().toISOString().slice(0, 10);
+  const today = view?.today ?? localDay();
   // Every company with a signal, open roles included: an open fractional role in the member's function is the strongest
   // signal there is (lib/radar/match.ts ROLE_P), so it counts here and in What Merlin watches, first.
   // Led by Today's moves in the server's order (lib/movesView.ts crystalPage), the order Home's picks have, and labelled from it.

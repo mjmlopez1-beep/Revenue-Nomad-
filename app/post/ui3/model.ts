@@ -15,6 +15,7 @@
  */
 import { followAct, peerAct } from "@/lib/paths/ties";
 import { fnWord, leadFnOf, leaderStatus, leaderWords, type LeaderIn } from "@/lib/read/leaderStatus";
+import { daysSince } from "@/lib/localDay";
 import { roleAgoWords } from "@/lib/roleDates";
 import { initials } from "@/lib/initials";
 import { routeLabel } from "@/lib/paths/rank";
@@ -250,10 +251,8 @@ export function coLine(i: CoInfo): string {
 
 const DAY = 86_400_000;
 export function agoWords(iso: string | null | undefined, now = Date.now()): string | null {
-  if (!iso) return null;
-  const t = Date.parse(iso.length === 10 ? `${iso}T00:00:00Z` : iso);
-  if (!Number.isFinite(t)) return null;
-  const d = Math.max(0, Math.floor((now - t) / DAY));
+  const d = daysSince(iso, now);
+  if (d === null) return null;
   if (d === 0) return "Today";
   if (d === 1) return "Yesterday";
   if (d < 7) return `${d} days ago`;

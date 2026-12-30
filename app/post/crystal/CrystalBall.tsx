@@ -24,6 +24,7 @@
  * now and Clear. "+" adds any Companies column.
  */
 import { NextStepSheet } from "../ui3/NextStep";
+import { localDay } from "@/lib/localDay";
 import { useRecord } from "../ui3/recordStore";
 import { untilTrialEnds } from "@/lib/trialEnd";
 import { STRENGTH_WORD } from "@/lib/radar/types";
@@ -146,7 +147,7 @@ export function CrystalBallPage() {
   const dayRows = s.radar.rows;
   const knownN = useMemo(() => dayRows.filter((r) => knownIds.has(r.i.c.id)).length, [dayRows, knownIds]);
   const since = c.table.since;
-  const today = view?.today ?? new Date().toISOString().slice(0, 10);
+  const today = view?.today ?? localDay();
   const newN = useMemo(() => newSince(view?.rows ?? [], since), [view, since]);
 
   const wayOf = useCallback(
@@ -1158,7 +1159,7 @@ function OutTable({
                 </span>
                 <span role="cell">
                   <strong>{you ? "You" : "Merlin"}</strong>
-                  <span className="cb-muted">{dateWords(o.at.slice(0, 10), new Date().toISOString().slice(0, 10))}</span>
+                  <span className="cb-muted">{dateWords(localDay(Date.parse(o.at)), localDay())}</span>
                 </span>
                 <span role="cell">{why}</span>
                 <span role="cell">{w.did}</span>

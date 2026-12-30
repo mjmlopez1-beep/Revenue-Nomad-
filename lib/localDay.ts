@@ -7,6 +7,7 @@
  *   localDay(nowMs, tz)  "YYYY-MM-DD" in that time zone (the browser's own when tz is left out)
  *   localMinutes(nowMs, tz)  the minutes since midnight on that day's clock (a call that started an hour ago)
  *   memberTimeZone()     the browser's time zone, or UTC when it can't say
+ *   daysSince(iso, nowMs, tz)  whole calendar days from a day or a time on file to today, there (every "3 days ago")
  *   realZone(raw)        a time zone someone sent, as its IANA name, or null when it is none
  *
  * What has no browser to ask (the morning email, Slack, the connector) reads the last zone the member's browser sent,
@@ -42,6 +43,19 @@ export function localDay(nowMs: number = Date.now(), tz: string = memberTimeZone
   }
   const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
   return `${get("year")}-${get("month")}-${get("day")}`;
+}
+
+/**
+ * Whole calendar days from `iso` to today in `tz` (default: the member's own): 0 today, never below. A day on file
+ * ("2026-12-19") is that day; a time is the day it was there. Null when it is neither. Every "10 days ago" counts here:
+ * one signal read 10 days on Home and 11 in Crystal Ball.
+ */
+export function daysSince(iso: string | null | undefined, nowMs: number = Date.now(), tz: string = memberTimeZone()): number | null {
+  if (!iso) return null;
+  const at = Date.parse(iso.length === 10 ? `${iso}T12:00:00Z` : iso);
+  if (!Number.isFinite(at)) return null;
+  const noon = (day: string) => Date.parse(`${day}T12:00:00Z`);
+  return Math.max(0, Math.round((noon(localDay(nowMs, tz)) - noon(iso.length === 10 ? iso : localDay(at, tz))) / 86_400_000));
 }
 
 /** The hour (0 to 23) at `nowMs` in `tz` (default: the member's own). An unknown zone reads as UTC. */

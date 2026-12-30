@@ -15,6 +15,7 @@
  * A locked company is described by its free facts ("A fintech company"), never named, with no logo, and its role by its
  * function ("Fractional RevOps role"). Rates on Free read "Rates are on Pro".
  */
+import { daysSince } from "@/lib/localDay";
 import { roleLevel } from "@/lib/seniority";
 import { fitCount, fitFor, fitSentence } from "../ui3/model";
 import type { EngagementRec, Me, SavedViewRec } from "@/lib/tableTypes";
@@ -125,12 +126,11 @@ export function hoursWords(e: EngagementRec): string | null {
 }
 
 /** When the role was posted (or first seen), as the row says it: "Today", "Yesterday", "Dec 18". */
-export function postedWords(e: EngagementRec, now = Date.now()): string | null {
+export function postedWords(e: EngagementRec, now = Date.now(), tz?: string): string | null {
   const since = openSince(e);
   if (!since) return null;
   const day = Date.UTC(Number(since.slice(0, 4)), Number(since.slice(5, 7)) - 1, Number(since.slice(8, 10)));
-  const today = Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth(), new Date(now).getUTCDate());
-  const days = Math.round((today - day) / 86_400_000);
+  const days = daysSince(since.slice(0, 10), now, tz) ?? 0;
   if (days <= 0) return "Today";
   if (days === 1) return "Yesterday";
   const d = new Date(day);
