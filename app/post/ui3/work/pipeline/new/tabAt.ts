@@ -18,6 +18,14 @@ export const nowAt = (k: Half | null): void => {
   if (at !== k) (at = k), tell();
 };
 export const askHalf = (k: Half): void => ((asked = k), tell());
+/** Money at one client: a name picked in the top search. */
+let client: string | null = null;
+export const askClient = (id: string): void => ((client = id), askHalf("money"));
+export const takeClient = (): string | null => {
+  const id = client;
+  client = null;
+  return id;
+};
 /** What the menu asked for, once. */
 export const takeHalf = (): Half | null => {
   const k = asked;
