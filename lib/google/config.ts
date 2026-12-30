@@ -28,6 +28,8 @@ export { networkOn } from "./types";
 export const CALLBACK_PATH = "/api/integrations/google/callback";
 export const STATE_COOKIE = "rn_google_state";
 export const STATE_COOKIE_PATH = "/api/integrations/google";
+/** "session": Connect Google was pressed in the guided first session (lib/session.ts), so the callback goes back there. */
+export const FROM_COOKIE = "rn_google_from";
 
 export const SCOPE_CALENDAR = "https://www.googleapis.com/auth/calendar.events.readonly";
 /** Older grants, or a consent screen set up with the wider read-only scope, work the same. */

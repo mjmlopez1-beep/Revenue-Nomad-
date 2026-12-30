@@ -698,6 +698,8 @@ export interface Me {
   setup3?: "new" | "done";
   /** The first day (RN_FIRSTDAY, lib/firstday.ts): "new" set-up ends with "Unlock company", "step" that step is open, "home" the first Home. Left out otherwise. */
   firstday?: "new" | "step" | "home";
+  /** The guided first session (RN_SESSION, lib/session.ts): which stops are done and what is next. Left out while it is off, and for who never had it. */
+  session?: import("./session").SessionMe;
   /** The new Home (RN_HOME3, lib/home3.ts). Left out while it is off for them. */
   home3?: true;
   /** Home asks for one thing at a time, each with its picture (RN_LOOK_HOME, RN_HOME3): what they put away. Left out while it is off. */
@@ -1709,6 +1711,9 @@ export type Action =
   | { type: "profile"; function?: string; goal?: string; title?: string; icp?: Icp | null; before?: string[]; firstView?: string | null; clientCount?: string | null; looking?: boolean | null; guessed?: IcpDropped; setupLater?: boolean; /** Finished by the shorter set-up (lib/setup3.ts). */ setup3?: true; /** Finished on a page that has the first day's step (lib/firstday.ts). */ firstday?: true }
   /** The first day's step is over: the trial starts and Home opens (lib/firstday.ts). */
   | { type: "firstday"; op: "done" }
+  /** The guided first session's own marks (lib/session.ts). */
+  | { type: "session"; op: "later" | "back"; stop: import("./session").Stop }
+  | { type: "session"; op: "noNote" | "done" | "noSite" }
   /** Onboarding's answers so far, after each step (null drops them). Nothing changes once the member is onboarded. */
   | { type: "onboardDraft"; draft: OnboardDraft | null }
   /**

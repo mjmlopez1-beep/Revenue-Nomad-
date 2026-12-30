@@ -287,6 +287,7 @@ import { rnLinkOn } from "./rnlink/client";
 import { homeNo } from "./gdrive/types";
 import { driveFor } from "./gdrive/who";
 import { asksOf, awayOf, isOffer } from "./visitors/asks";
+import { isStop, sessionEnv, sessionOf, sessionOn, type Session, type SessionMe } from "./session";
 import { askFor, FIRST_FACTS, FIRSTDAY_AGAIN, firstdayEnv, firstdayOf, firstdayOn, holdsTrial, stepOpen, type Firstday } from "./firstday";
 import { SETUP_AGAIN, setup3Env, setup3Of, setup3On, setupEmailed, setupOpened } from "./setup3";
 import { home3Env, home3On } from "./home3";
@@ -629,6 +630,8 @@ interface Profile {
   setup3?: string;
   /** The first day (lib/firstday.ts, RN_FIRSTDAY): set when they finish set-up. Absent: it was off, or they finished before it. */
   firstday?: Firstday;
+  /** The guided first session (lib/session.ts, RN_SESSION): set when they finish set-up with it on. Absent for everyone else. */
+  session?: Session;
   /**
    * Members who invited them to claim a seat (the activate action) when they joined by no invite code: each is paid the
    * invite bonus, once, when this member finishes set-up (payInviteOnSetup). Gone once paid.
@@ -6848,6 +6851,16 @@ function ownersOwn(seed: Seed, s: State, m: Member): { owner: boolean; ownersTes
 export const setup3For = (seed: Seed, s: State, m: Member | null): boolean => !!m && !!setup3Env() && setup3On(ownersOwn(seed, s, m));
 /** The first day (RN_FIRSTDAY, lib/firstday.ts) is on for this member, the same way. */
 export const firstdayFor = (seed: Seed, s: State, m: Member | null): boolean => !!m && !!firstdayEnv() && firstdayOn(ownersOwn(seed, s, m));
+/** The guided first session (RN_SESSION, lib/session.ts), on top of the first day: new members, never the owner. */
+export const sessionFor = (seed: Seed, s: State, m: Member | null): boolean => !!m && !!sessionEnv() && firstdayFor(seed, s, m) && sessionOn(ownersOwn(seed, s, m));
+/** On Me: where they are in it. Not before their companies are there (the first day's step), nor once it has nothing left to say. */
+function sessionMeOf(seed: Seed, s: State, m: Member, did: NonNullable<Me["started"]>, nowMs: number): SessionMe | undefined {
+  const p = s.profiles[m.id];
+  const x = p?.session;
+  if (!x || !p.onboarded || p.setupLater || !p.firstday?.done || !sessionFor(seed, s, m)) return undefined;
+  const day = (ms: number) => localDay(ms, zoneOf(s, m.id));
+  return { at: x.at, ...sessionOf(x, did, { asked: p.linkedinRequestedAt, nowMs }), ...(x.done ? { done: x.done, ...(!x.noSite && day(Date.parse(x.done)) !== day(nowMs) ? { site: true as const } : {}) } : {}) };
+}
 /** The new Home (RN_HOME3) is on for this member, the same way. It is the new design's own. */
 export const home3For = (seed: Seed, s: State, m: Member | null): boolean => !!m && !!home3Env() && home3On(ownersOwn(seed, s, m));
 
@@ -11004,6 +11017,8 @@ async function fullView(
       ...((x) => (x ? { setup3: x } : {}))(setup3Of(setup3For(seed, s, me), prof)),
       // The first day (RN_FIRSTDAY, lib/firstday.ts). Left out while it is off, and from their second day on.
       ...((x) => (x ? { firstday: x } : {}))(firstdayOf(firstdayFor(seed, s, me), prof, nowMs, (ms) => localDay(ms, zoneOf(s, me.id)))),
+      // The guided first session (RN_SESSION, lib/session.ts). Left out while it is off, and for everyone who never had it.
+      ...((x) => (x ? { session: x } : {}))(prof.session ? sessionMeOf(seed, s, me, startedOf(s, me.id, me.email), nowMs) : undefined),
       // Their own writing voice (lib/voice.ts), when they saved one.
       ...(s.voice?.[me.id] ? { voice: { ...s.voice[me.id], phrases: [...(s.voice[me.id].phrases ?? [])] } } : {}),
       // Their proof for a drafted note (lib/outreachStory.ts): their seats' industries and sizes, their Evidence Bank results.
@@ -14263,6 +14278,7 @@ export async function perform(
             if (s.setupDrafts) delete s.setupDrafts[me.id];
             if (a.setup3 === true && setup3For(seed, s, me)) p.setup3 ??= now;
             // The first day begins, once a member. Where companies already open free (Pro, a trial that runs) there is nothing to unlock: Home at once.
+            if (a.firstday === true && !p.firstday && sessionFor(seed, s, me)) p.session = { at: now };
             if (a.firstday === true && !p.firstday && firstdayFor(seed, s, me)) p.firstday = { at: now, ...(!billingLive() || crystalOf(s, me.id, nowMs) !== "one" ? { done: now } : {}) };
           }
           s.profiles[me.id] = p;
@@ -14281,6 +14297,17 @@ export async function perform(
           if (!f) return { message: "" };
           f.done ??= now;
           startTrialIn(s, me.id, nowMs);
+          return { message: "" };
+        }
+        case "session": {
+          // The guided first session's own marks (lib/session.ts): what was put off, the last page reached, the website put away.
+          const x = s.profiles[me.id]?.session;
+          if (!x || !sessionFor(seed, s, me)) return { message: "" };
+          if (a.op === "later" && isStop(a.stop)) x.later = [...new Set([...(x.later ?? []), a.stop])];
+          else if (a.op === "back" && isStop(a.stop)) x.later = (x.later ?? []).filter((k) => k !== a.stop);
+          else if (a.op === "noNote") x.noNote = true;
+          else if (a.op === "done") x.done ??= now;
+          else if (a.op === "noSite") x.noSite = true;
           return { message: "" };
         }
         case "onboardDraft": {

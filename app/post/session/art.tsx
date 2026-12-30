@@ -1,0 +1,222 @@
+"use client";
+
+/** What the guided first session is drawn with: its night sky, the credit, the member's map, Slack's message, the pipeline. No words of its own beyond labels. */
+import type { CSSProperties, ReactNode } from "react";
+import { Avatar } from "@/app/ui/Avatar";
+import { CompanyLogo, companyInitials, coTint } from "../../ui/shared";
+import type { SessionCo } from "@/lib/sessionTypes";
+import type { Me } from "@/lib/tableTypes";
+
+export const Tick = ({ s = 16 }: { s?: number }) => (
+  <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="m5 12.5 4.5 4.5L19 7.5" />
+  </svg>
+);
+export const Arrow = () => (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M5 12h14M13 6l6 6-6 6" />
+  </svg>
+);
+export const Spin = () => (
+  <svg className="gs-spin" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden="true">
+    <circle cx="12" cy="12" r="9" opacity=".25" />
+    <path d="M12 3a9 9 0 0 1 9 9" />
+  </svg>
+);
+export const Coin = ({ s = 46 }: { s?: number }) => (
+  <svg width={s} height={s} viewBox="0 0 24 24" aria-hidden="true">
+    <circle cx="12" cy="12" r="11.4" fill="#d99a1c" />
+    <circle cx="12" cy="11.3" r="11" fill="#f2b63a" />
+    <circle cx="12" cy="11.3" r="8.6" fill="#f8d27c" />
+    <path transform="translate(0 -.4)" d="M12 4.6 6.6 18.2c1.9-.3 3-1.5 3.6-3.2L12 10l1.8 5c.6 1.7 1.7 2.9 3.6 3.2Z" fill="#7a540c" />
+  </svg>
+);
+
+const spark = (x: number, y: number, r: number, c = "#f2b63a") => (
+  <path key={`${x}.${y}`} d={`M${x} ${y - r}q${r * 0.14} ${r * 0.86} ${r} ${r}q${-r * 0.86} ${r * 0.14} ${-r} ${r}q${-r * 0.14} ${-r * 0.86} ${-r} ${-r}q${r * 0.86} ${-r * 0.14} ${r} ${-r}Z`} fill={c} />
+);
+const pine = (x: number, y: number, k: number) => (
+  <g transform={`translate(${x} ${y}) scale(${k})`} fill="#0f2c21">
+    <path d="M0-46 13-20H-13ZM0-32 17-4H-17Z" />
+    <rect x="-2" y="-5" width="4" height="7" />
+  </g>
+);
+/** Around the sun, never over the words: the same ones every time, so the server and the browser draw alike. */
+const CONFETTI = Array.from({ length: 46 }, (_, i) => {
+  const a = i * 2.4;
+  const d = 135 + ((i * 61) % 170);
+  const x = Math.round(990 + Math.cos(a) * d * 1.15);
+  const y = Math.round(165 + Math.sin(a) * d * 0.95);
+  return { i, x, y, c: ["#f2b63a", "#c9f24d", "#8cc6ce", "#ffffff"][i % 4] };
+}).filter(({ x, y }) => !(x > 1190 || x < 720 || y < 8 || (y > 240 && x > 740)));
+export function Night({ party = false, low = false }: { party?: boolean; /** The sun sits behind the map. */ low?: boolean }) {
+  const [x, y] = low ? [905, 330] : [990, 150];
+  return (
+    <svg className="gs-night" viewBox="0 0 1200 660" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <rect width="1200" height="660" fill="#24503a" />
+      <circle cx={x} cy={y} r="260" fill="#2b5a43" />
+      <circle cx={x} cy={y} r="185" fill="#356b50" />
+      <circle cx={x} cy={y} r="112" fill="#f2b63a" />
+      <circle cx={x} cy={y} r="74" fill="#f8d27c" />
+      {party ? CONFETTI.map((k) => (k.i % 3 ? <rect key={k.i} x={k.x} y={k.y} width="12" height="8" rx="2" fill={k.c} transform={`rotate(${(k.i * 47) % 180} ${k.x} ${k.y})`} /> : spark(k.x, k.y, 9, k.c))) : null}
+      <path d="M0 420c200-110 420-60 620 0s380 40 580-60v300H0Z" fill="#183f2e" />
+      <path d="M0 520c240-60 500-40 760-10s300 10 440-10v160H0Z" fill="#0f2c21" />
+      {pine(1130, 470, 1.7)}
+      {pine(1080, 476, 1.1)}
+    </svg>
+  );
+}
+
+/** A company's own logo, or a lock where the member can't see which one it is. */
+export function Logo({ co, s = 48 }: { co: Pick<SessionCo, "id" | "name">; s?: number }) {
+  const n = co.name;
+  return (
+    <span
+      className={`m-logo gs-logo${n ? "" : " locked"}`}
+      data-initials={n ? companyInitials(n).slice(0, 2) : undefined}
+      style={{ "--s": `${s}px`, "--fs": s > 44 ? "var(--m-fs-16)" : "var(--m-fs-14)", ...(n ? { "--mt-bg": coTint(n).background, "--mt-fg": coTint(n).color } : {}) } as CSSProperties}
+      aria-hidden="true"
+    >
+      <CompanyLogo name={n ?? "Locked company"} domain={null} hidden={!n} seed={co.id} />
+    </span>
+  );
+}
+export const coWords = (co: Pick<SessionCo, "name" | "kind">) => co.name ?? (co.kind ? `${co.kind} company` : "Locked company");
+export const Face = ({ name, s = 46 }: { name: string; s?: number }) => <Avatar className="m-av gs-face" name={name} s={s} label="" />;
+export const MyFace = ({ me, s = 80 }: { me: Pick<Me, "name" | "id" | "picture">; s?: number }) => <Avatar className="m-av gs-face" name={me.name || "You"} id={me.id} pic={me.picture} s={s} label="" />;
+
+/** The member in the middle, their companies around. `who`: the person that links the two. */
+const SPOTS: [number, number][] = [[90, 84], [410, 84], [440, 300], [60, 300], [250, 440]];
+export interface MapNode {
+  co: SessionCo;
+  who?: string | null;
+}
+export function CoMap({ me, nodes, how }: { me: Pick<Me, "name" | "id" | "picture">; nodes: MapNode[]; /** ask: a question on each line. look: being looked at. knows: they know the person. past: a fractional who worked there. */ how: "ask" | "look" | "knows" | "past" }) {
+  const at = nodes.slice(0, SPOTS.length).map((n, i) => ({ ...n, x: SPOTS[i][0], y: SPOTS[i][1] }));
+  const pct = (x: number, y: number): CSSProperties => ({ left: `${x / 5}%`, top: `${y / 5.2}%` });
+  const won = how === "knows" || how === "past";
+  return (
+    <div className={`gs-map ${how}`} aria-hidden="true">
+      <svg viewBox="0 0 500 520">
+        <circle cx="250" cy="250" r="190" fill="#fff" opacity=".22" />
+        <circle cx="250" cy="250" r="118" fill="#fff" opacity=".28" />
+        {at.map((n) => (
+          <path key={n.co.id} d={`M250 250 ${n.x} ${n.y}`} stroke={n.who ? (how === "knows" ? "#c9f24d" : "#f2b63a") : "#fff"} strokeWidth={n.who ? 9 : 4} strokeDasharray={n.who && how === "knows" ? undefined : "3 14"} strokeLinecap="round" />
+        ))}
+      </svg>
+      {at.map((n) => (
+        <div key={n.co.id} className={`gs-nd${n.who ? " lit" : won ? " dim" : ""}`} style={pct(n.x, n.y)}>
+          <Logo co={n.co} s={64} />
+          <b>{n.co.name ?? n.co.kind ?? "Locked"}</b>
+        </div>
+      ))}
+      {at.map((n) =>
+        n.who || !won ? (
+          <div key={n.co.id} className="gs-mid" style={pct(250 + (n.x - 250) * 0.5, 250 + (n.y - 250) * 0.5)}>
+            {n.who ? <Face name={n.who} s={46} /> : <i className="gs-q">?</i>}
+          </div>
+        ) : null,
+      )}
+      <div className="gs-you" style={pct(250, 250)}>
+        <MyFace me={me} s={84} />
+      </div>
+    </div>
+  );
+}
+
+/** Slack's window with Merlin's post in it. */
+export function SlackPost({ co, line, when }: { /** Null: Merlin's hello, no company. */ co: Pick<SessionCo, "id" | "name"> | null; line: string; when: string | null }) {
+  return (
+    <div className="gs-slk">
+      <div className="gs-slk-side" aria-hidden="true">
+        <s />
+        <s />
+        <s className="on" />
+        <s />
+      </div>
+      <div className="gs-slk-msg">
+        <div className="gs-slk-by">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <span className="gs-slk-mk"><img src="/brand/skin/mark-on-dark.svg" alt="" width={24} height={24} /></span>
+          <b>Merlin</b>
+          <em>APP</em>
+          {when ? <small>{when}</small> : null}
+        </div>
+        {co ? (
+          <>
+            <p>Your first company alert</p>
+            <div className="gs-slk-co">
+              <Logo co={co} s={52} />
+              <div>
+                <b>{co.name ?? "A company that fits you"}</b>
+                <span>{line}</span>
+              </div>
+            </div>
+            <span className="gs-slk-b">Open in Merlin</span>
+          </>
+        ) : (
+          <p>{line}</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function Pipe({ co, line, note }: { co: Pick<SessionCo, "id" | "name">; line: string | null; note: string | null }) {
+  return (
+    <div className="gs-pipe">
+      <div className="gs-col hit">
+        <b>Target</b>
+        <div className="gs-deal">
+          <Logo co={co} s={46} />
+          <strong>{co.name}</strong>
+          {line ? <small>{line}</small> : null}
+          {note ? <span>{note}</span> : null}
+        </div>
+      </div>
+      {["Sent", "Replied", "Meeting", "Proposal", "Won"].map((t) => (
+        <div key={t} className="gs-col" aria-hidden="true">
+          <b>{t}</b>
+          <s />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** The path on the card that brings them back: one dot a stop. */
+export function TrailArt({ stops }: { stops: ("done" | "now" | "todo")[] }) {
+  const P: [number, number][] = [[26, 68], [74, 50], [124, 60], [174, 42], [224, 26]];
+  const at = stops.length === 4 ? [P[0], P[1], P[3], P[4]] : P;
+  return (
+    <svg className="gs-trail-art" viewBox="0 0 252 86" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <rect width="252" height="86" fill="#f9dca0" />
+      <circle cx="205" cy="34" r="26" fill="#f2b63a" />
+      <path d="M0 60 40 24l34 26 40-32 50 40 88-14v42H0Z" fill="#d98a4a" />
+      <path d="M0 72c70-22 160-20 252-30v44H0Z" fill="#24503a" />
+      <path d="M26 68 74 50 124 60 174 42 224 26" fill="none" stroke="#fff" strokeWidth="3" strokeDasharray="1 7" strokeLinecap="round" />
+      {stops.map((t, i) => {
+        const [x, y] = at[i];
+        return t === "done" ? (
+          <g key={i}>
+            <circle cx={x} cy={y} r="9" fill="#c9f24d" stroke="#0b1d18" strokeWidth="2" />
+            <path d={`m${x - 4} ${y} 3 3 5-6`} fill="none" stroke="#0b1d18" strokeWidth="2.2" strokeLinecap="round" />
+          </g>
+        ) : t === "now" ? (
+          <g key={i}>
+            <circle cx={x} cy={y} r="12" fill="#0b1d18" stroke="#fff" strokeWidth="3" />
+            <circle cx={x} cy={y} r="4" fill="#c9f24d" />
+          </g>
+        ) : (
+          <circle key={i} cx={x} cy={y} r="8" fill="#fffdf7" stroke="#0b1d18" strokeWidth="2" />
+        );
+      })}
+    </svg>
+  );
+}
+export const Split = ({ l, r, c = "" }: { l: ReactNode; r: ReactNode; c?: string }) => (
+  <div className={`gs-card ${c}`}>
+    <div className="gs-l">{l}</div>
+    <div className="gs-r">{r}</div>
+  </div>
+);
