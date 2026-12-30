@@ -23,6 +23,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { buildWorld, nameOf } from "./networkWorld.mts";
+import { stopServer } from "./testServer.mjs";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const ROOT = path.resolve(import.meta.dirname, "..");
@@ -786,7 +787,7 @@ async function walk(br: any, w: number) {
     await stuck?.().catch(() => {});
     check(T("the walk finishes"), false, `${(e as Error).message.slice(0, 500)} ${errors.join(" | ")} ${log.slice(-300)}`);
   } finally {
-    await new Promise<void>((ok) => (server.exitCode !== null ? ok() : (server.once("exit", () => ok()), void server.kill())));
+    await stopServer(server);
     box.close();
     rmSync(d, { recursive: true, force: true });
   }

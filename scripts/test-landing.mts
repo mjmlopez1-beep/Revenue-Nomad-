@@ -23,6 +23,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { PEERS, TOK, WORLD_UNSET, worldEnv, writeWorld } from "./homeLoopWorld.mts";
+import { stopServer } from "./testServer.mjs";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const ROOT = path.resolve(import.meta.dirname, "..");
@@ -392,7 +393,7 @@ async function walk(br: any, w: number) {
   world(d);
   let log = "";
   let server: ChildProcess;
-  const stop = () => new Promise<void>((ok) => (server.exitCode !== null ? ok() : (server.once("exit", () => ok()), void server.kill())));
+  const stop = () => stopServer(server);
   const boot = async (more: Record<string, string> = {}) => {
     const env = { ...process.env, ...worldEnv(d, BASE), RN_LANDING: OFF ? "" : "1", RN_LANDING_LEAD: OFF ? "" : "1", TZ: "UTC", ...more } as NodeJS.ProcessEnv;
     server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(PORT)], { cwd: ROOT, env });

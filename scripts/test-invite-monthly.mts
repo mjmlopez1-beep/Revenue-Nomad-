@@ -549,6 +549,8 @@ async function main() {
     process.env.RN_ADMIN_EMAILS = "adm@merlin-people.co,newt@merlin-people.co";
     const un = await ask("tok-new", "test");
     check("never to an address nobody proved", un.status === 400 && mails.length === n + 1, await un.json());
+    // The dry run asks about the real month, and what went above was marked for months of 2027: in one of those, everyone "had" theirs.
+    await mutate((s) => void (s.grow.monthly = {}));
     const d = await ask("tok-adm", "dry");
     const raw = await d.text();
     const dry = JSON.parse(raw).dry as import("../lib/inviteMonthly.ts").MonthlyDry;
