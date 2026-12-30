@@ -1037,7 +1037,7 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
   }, [view, signInError, toast]);
 
   const session = useSessionScreen();
-  const onboarding = !!view?.me && (!view.me.onboarded || obHold || (resumeSetup && !!view.me.setupLater)) && !fromMessageLink.current && !toMessage && !toWelcome;
+  const onboarding = !!view?.me && (!view.me.onboarded || obHold || view.me.firstday === "step" || (resumeSetup && !!view.me.setupLater)) && !fromMessageLink.current && !toMessage && !toWelcome;
   useEffect(() => {
     if (onboarding) firstRun.current = true;
   }, [onboarding]);

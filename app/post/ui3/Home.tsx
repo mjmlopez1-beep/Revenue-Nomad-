@@ -10,7 +10,7 @@
  */
 import { greetingAt, localHour } from "@/lib/localDay";
 import { lateDeals, lateShown, memberToday } from "../pipeline/model";
-import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { DealMoves, Firsts, FreeToday, LateMoves, useDealMoves } from "./HomeMoves";
 import { useHomeNews, useLead } from "./look2/homeNew";
 import { useAsks, useSlot } from "./look2/useSlot";
@@ -26,10 +26,10 @@ import type { RadarRow } from "@/lib/radar/types";
 import { HomeDrive } from "../gdrive/HomeDrive";
 import { useApp } from "../shell/pages";
 import { sessionHome } from "../session/when";
+import { openSession } from "../session/place";
 import { post } from "../../ui/shared";
 import { loadPipeline, usePipeline } from "../pipelineStore";
 import { resultsLine, resultsOf, resultsRec } from "@/lib/results";
-import { TrialStarted } from "../Home";
 import { TrialEnded } from "../Today";
 import { ProWelcome, TrialSummaryCard, endLine, openPlans } from "../Billing";
 import { kindLabel } from "../crystal/crystalModel";
@@ -43,7 +43,7 @@ import { AfterTrialCard } from "./AfterTrial";
 import { ConfirmQueueCard } from "./ConfirmQueue";
 import { SummaryBand, ownClick } from "./parts";
 import { coFacts, coTitle, numWord } from "./model";
-import { crystalFresh, sinceWords } from "../todayModel";
+import { sinceWords } from "../todayModel";
 import { hasTarget, pathLeads } from "./homePlan";
 import type { CoInfo } from "../model";
 import { InviteJoins } from "../HomePeers";
@@ -78,6 +78,7 @@ const HomeLook = onDemand((loading) => dynamic(() => import("./look2/HomeLook").
 const HomeSlot = onDemand((loading) => dynamic(() => import("./look2/HomeSlot").then((m) => m.HomeSlot), { ssr: false, loading }), { wait: null });
 const SessionHome = onDemand((loading) => dynamic(() => import("../session/SessionHome").then((m) => m.SessionHome), { ssr: false, loading }), { wait: Waiting });
 const Home3 = onDemand((loading) => dynamic(() => import("./home3/Home3").then((m) => m.Home3), { ssr: false, loading }), { wait: Waiting });
+const FirstHome = onDemand((loading) => dynamic(() => import("./firstday/FirstHome").then((m) => m.FirstHome), { ssr: false, loading }), { wait: Waiting });
 const HomeLead = onDemand((loading) => dynamic(() => import("./look2/HomeCard").then((m) => m.HomeLead), { ssr: false, loading }), { wait: null });
 
 export function oppTitle(row: Pick<RadarRow, "kinds">, fn: string | null, lead?: LeaderStatus | null): string {
@@ -113,6 +114,8 @@ export function oppTitle(row: Pick<RadarRow, "kinds">, fn: string | null, lead?:
   }
 }
 
+/** The first note is in the pipeline: the guided session shows it there, then its next stop. */
+const noteUsed = () => openSession("note");
 export function Ui3Home() {
   const c = useApp();
   const me = c.me;
@@ -136,8 +139,13 @@ export function Ui3Home() {
   const off = !!useAsks()?.off.includes("setup");
   // Your first reply (RN_FIRST_REPLY) is a Home of its own while it runs.
   const plan = !!useDay(false).day?.reply;
+  const [noFirst, setNoFirst] = useState(false);
+  const onNone = useCallback(() => setNoFirst(true), []);
   // The guided first session (RN_SESSION, post/session): its next stop leads Home until it is done.
   const guided = sessionHome(me);
+  // The first day's own Home (RN_FIRSTDAY): nothing to lead with there, and this one shows. In the guided session it is the note's stop.
+  if (me.firstday === "home" && !noFirst && !guided) return <FirstHome onNone={onNone} />;
+  if (me.firstday === "home" && !noFirst && guided && "ask" in guided && guided.ask === "note") return <FirstHome onNone={onNone} slack={false} onNoteUsed={noteUsed} />;
   const home = me.home3 && !plan ? <Home3 /> : pathLeads({ next: c.start.journey.next?.key ?? null, afterTrial: !!me.plan?.afterTrial, target, off }) ? <EarlyHome /> : <LoopHome />;
   return guided ? <SessionHome fallback={home} /> : home;
 }
@@ -210,8 +218,6 @@ function LoopHome() {
     const got = resultsOf(pipe.entries.map(resultsRec));
     return got.conversations > pipe.counts.replied || got.meetings > pipe.counts.meeting ? resultsLine({ ...got, clients: 0 }) : null;
   }, [pipe]);
-  // The trial card's count is the nav's badge: Crystal Ball's companies new this week, and what it holds from before (crystalFresh).
-  const { fresh: newN, held: heldN } = crystalFresh(hp.data);
   const nfn = me.function && me.function !== "Other" && me.function !== "Executive" ? me.function : null;
   const since = useSinceStrip(hp, nfn, { href: c.hrefOf("notifications"), go: () => c.openPage("notifications") });
   // The roles, Crystal Ball's new companies, alerts and messages are above it or on the menu's own badges.
@@ -243,7 +249,7 @@ function LoopHome() {
           <InviteJoins />
           {/* Google is connected: may the emails name people they know? Asked once (NameAsk.tsx). RN_LOOK_HOME: in Home's one place for a card. */}
           {me.asks ? null : <NameAsk at="home" c={c} />}
-          {/* The trial's end is a limit at the moment it applies. */}
+          {/* The trial's end is a limit at the moment it applies: said from its last days on (SUMMARY_DAYS), never as it starts. */}
           {hp.trialEnded ? <TrialEnded onSeePro={hp.onSeePro} onSeen={hp.onTrialSeen} /> : null}
           {/* Every other card waits as one quiet row and opens in place (Fold.tsx, owner Dec 22, 2026): the loop has the page. */}
           {first || said ? null : (
@@ -281,11 +287,6 @@ function LoopHome() {
           <Fold name="map" title={mapHead ?? "Your map"} act={day && !day.network ? { label: "Invite a fractional", go: () => c.start.runJourney("invite") } : { label: "See your map", go: () => openWarmMap(c) }}>
             <GrowTile onHead={setMapHead} onlyNew={!day || !!day.network} />
           </Fold>
-          {hp.trialStarted && me.plan?.name === "trial" && !said ? (
-            <Fold name="trial-started" title={endLine(me.plan)}>
-              <TrialStarted m founding={!!me.plan.founding} days={me.plan.trialDaysLeft} ends={endLine(me.plan)} opens={me.proOpens} crystal={newN} held={heldN} radar={hp.radar} onSeen={hp.onTrialStartSeen} />
-            </Fold>
-          ) : null}
           {hp.proWelcome && me.plan ? (
             <Fold name="pro" title="Welcome to Pro">
               <ProWelcome plan={me.plan} onSeen={hp.onProSeen} />

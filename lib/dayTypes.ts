@@ -2,7 +2,8 @@
  * Home, the daily loop (owner, Dec 21, 2026): one list a member a day, built on the server (lib/dayList.ts) and drawn as
  * it is. Its sections, in order:
  *
- *   picks     Crystal Ball, "Your top signals": up to three, the ones added today in their places
+ *   picks     Crystal Ball, "Your top signals": up to three, the ones added today in their places. Then the companies that
+ *             fill the day (lib/todayLadder.ts): never fewer than three while Merlin has them
  *   targets   the member's Target deals nothing has been written to yet, today's first, each with its best way in
  *   follow    everything on open deals that needs them, most overdue first
  *   pipeline  the six stages, with the money the member typed and nothing else
@@ -15,6 +16,7 @@
  */
 import { DEAL_VALUE_MAX, LINE, shortDay, type Stage } from "./pipeline";
 import type { ReplyPlan } from "./firstReply";
+import { MORE_MOVES_LINE } from "./radar/types";
 
 /** A company as Home draws it. `name` null: locked for the member, described by `facts` and never named. */
 export interface DayCo {
@@ -46,7 +48,11 @@ export interface DayPick {
   head: string;
   /** It passed the ideal client's minimum fit. False only when the member has no ideal client set. */
   fits: boolean;
-  /** "Signal this week", or its real age. */
+  /** From the companies that fill the day (lib/todayLadder.ts), not from this week's news: it has no signal. */
+  fill?: true;
+  /** What else is on file, under the headline: "No RevOps leader on file." */
+  why?: string;
+  /** "Signal this week", or its real age. Empty on one that fills the day. */
   signal: string;
   warm: boolean;
   /** Locked, while the member's own files reach people at locked companies: said the same on every locked one, never which. */
@@ -326,6 +332,11 @@ export function emptyWords(fit: number | null): { head: string; line: string | n
 export const PHONE_SHOWN = 2;
 export const PHONE_FOLLOW = 3;
 export const PHONE_LOGOS = 4;
+/** The picks' own label and title: signals only when every one of them is one. */
+export const picksHead = (xs: readonly Pick<DayPick, "fill">[]): { tab: string; head: string } =>
+  xs.some((p) => p.fill) ? { tab: "Today's picks", head: "Companies picked for you" } : { tab: "Crystal Ball", head: "Your top signals" };
+/** Free's one upsell line, for as many as the page describes. */
+export const moreLine = (d: Pick<HomeDay, "picks" | "more">): string => (d.picks.some((p) => p.fill) ? `Pro opens all ${n0(d.picks.length)} companies.` : MORE_MOVES_LINE);
 export const targetsHead = (n: number) => `${n0(n)} ${n === 1 ? "target is" : "targets are"} waiting for your first note.`;
 export function followHead(xs: readonly Pick<DayFollow, "late" | "kind">[]): string {
   const n = xs.length;

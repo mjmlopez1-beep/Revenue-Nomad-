@@ -24,7 +24,8 @@
  * comes back to the review). A profile link is read on the device for the name in it and never
  * opened, sent or kept.
  */
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useContext, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { HowThis } from "@/app/post/HowThis";
 import "@/app/post/ui3/fonts";
 import "./auto.css";
@@ -60,6 +61,8 @@ import { keepAnswers, pastedOver, readAnswers } from "./ideal";
 import { pastedProfile, type PasteField } from "@/lib/icpPaste";
 import { icpFitCount } from "@/app/post/model";
 import { SlackStep } from "./SlackStep";
+import onDemand from "../post/onDemand";
+import { CodeMissed } from "../post/states";
 import { Bars, ClientStep, DoStep, FirstThree, FnGrid, OtherWays, SideCos, WhoStep, sideCos } from "./Setup3";
 import { AccountMenu } from "./setupParts";
 import { ClaimedSeats } from "./ClaimedSeats";
@@ -82,9 +85,9 @@ import {
  * (Answer the questions myself, A1b) and "quick" (three questions) are step 2; "check" (C3) and "review" are step 3; "slack"
  * (Connect Slack, S1 and S2) is step 4.
  */
-type Phase = "start" | "ai" | "ask" | "connect" | "manual" | "quick" | "check" | "review" | "slack" | "three";
+type Phase = "start" | "ai" | "ask" | "connect" | "manual" | "quick" | "check" | "review" | "slack" | "three" | "first";
 /** "three" is the shorter set-up's last screen, Your first 3 companies (Me.setup3, Setup3.tsx). */
-const STEP_OF: Record<Phase, number> = { start: 1, ai: 2, ask: 2, connect: 2, manual: 2, quick: 2, check: 3, review: 3, slack: 4, three: 3 };
+const STEP_OF: Record<Phase, number> = { start: 1, ai: 2, ask: 2, connect: 2, manual: 2, quick: 2, check: 3, review: 3, slack: 4, three: 3, first: 4 };
 interface Kept {
   id: string;
   phase: Phase;
@@ -127,7 +130,7 @@ const KEY = KEPT_KEY;
 /** The set-up screen a history entry holds, and how many set-up entries sit above the start's. */
 const AS_PHASE = "asPhase";
 const AS_DEPTH = "asDepth";
-const PHASES: readonly unknown[] = ["start", "ai", "ask", "connect", "manual", "quick", "check", "review", "slack", "three"];
+const PHASES: readonly unknown[] = ["start", "ai", "ask", "connect", "manual", "quick", "check", "review", "slack", "three", "first"];
 /** Back from Slack (?setupSlack=connected, denied, failed or off), or Home's step 4 (?setup=slack): set-up opens on step 4. */
 function slackReturn(): string | null {
   try {
@@ -168,6 +171,20 @@ export { LINK_SHAPE, LINK_NOT_LINKEDIN, LINK_NOT_RN, linkShaped, linkSay } from 
 import { linkSay } from "./profileLink";
 import { leaveRecording, setRecording, step, stepPlace } from "@/app/post/recorder";
 
+const FirstUnlock = onDemand((loading) => dynamic(() => import("./FirstUnlock").then((m) => m.FirstUnlock), { ssr: false, loading }), { wait: FirstWait });
+/** Its code is on its way. When it can't be had: a button that asks again. */
+function FirstWait() {
+  const again = useContext(CodeMissed);
+  return again ? (
+    <main className="as-ai as-step">
+      <h1 className="m-display as-h1 sm">Your companies didn&apos;t load.</h1>
+      <button type="button" className="m-btn m-btn-primary as-wide" onClick={again}>
+        Try again
+      </button>
+    </main>
+  ) : null;
+}
+
 export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true, signOut, onHold, wayOut = false }: OnboardingProps) {
   const me = view.me!;
   /** The seat they claimed on the way in (Me.claimed, RN_LANDING): done already, and it says what they do. */
@@ -180,6 +197,9 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
     if (slackBack) return { id: me.id, phase: "slack", roles: [], link: "", fn: null, country: null, picks: {}, hide: !!me.nameHidden };
     const kept = readKept(me.id);
     // The shorter set-up was switched off while they were on its last screen: the rest is saved, so step 4 is next.
+    // Set-up is saved and its last screen still open (RN_FIRSTDAY): back to it, in any browser.
+    if (me.firstday === "step") return { ...(kept ?? { id: me.id, roles: [], link: "", fn: null, country: null, picks: {}, hide: !!me.nameHidden }), phase: "first" };
+    if (kept?.phase === "first") return { ...kept, phase: "review" };
     if (kept) return kept.phase === "three" && !me.setup3 ? { ...kept, phase: "slack" } : kept;
     // Nothing kept in this browser (another device, or its storage was cleared): what they told Merlin before Not now.
     const d = startFromDraft(me.draft);
@@ -210,12 +230,14 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
     const { ob: _ob, ...st } = window.history.state ?? {};
     const p0 = phase0;
     window.history.replaceState({ ...st, [AS_PHASE]: "start", [AS_DEPTH]: 0 }, "");
-    if (p0 !== "start") window.history.pushState({ ...st, [AS_PHASE]: p0, [AS_DEPTH]: 1, ...(p0 === "three" ? { ob: 6 } : {}) }, "");
+    if (p0 !== "start" && p0 !== "first") window.history.pushState({ ...st, [AS_PHASE]: p0, [AS_DEPTH]: 1, ...(p0 === "three" ? { ob: 6 } : {}) }, "");
     const onPop = (e: PopStateEvent) => {
       if (rewinding.current) return;
       const p = e.state?.[AS_PHASE];
       setScreen(PHASES.includes(p) ? (p as Phase) : "start");
     };
+    // Its last screen, come back to: it stays up until its own button (Root).
+    if (p0 === "first") onHold?.();
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -776,11 +798,14 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
     onSkip?.();
     // Step 4 is still set-up's screen: the member reads as onboarded once the profile is in, and set-up stays up (Root).
     onHold?.();
+    // RN_FIRSTDAY: "Unlock company" comes next, and Slack waits for Home.
+    const first1 = !short && me.firstday === "new";
+    const last = { ...(short ? { setup3: true as const } : {}), ...(first1 ? { firstday: true as const } : {}) };
     // Set-up finished: a Not now before it is over (Me.setupLater), and its kept answers go.
     const fvId = fv?.ok && fv.id ? fv.id : null;
-    let done = await act({ ...plan.profile(fvId), setupLater: false, ...(short ? { setup3: true } : {}) } as Parameters<Act>[0], { quiet: true, silentError: true });
+    let done = await act({ ...plan.profile(fvId), setupLater: false, ...last } as Parameters<Act>[0], { quiet: true, silentError: true });
     // The first saved view is a nicety, never a gate: a refusal over it finishes without it.
-    if (!done.ok && fvId) done = await act({ ...plan.profile(null), setupLater: false, ...(short ? { setup3: true } : {}) } as Parameters<Act>[0], { quiet: true, silentError: true });
+    if (!done.ok && fvId) done = await act({ ...plan.profile(null), setupLater: false, ...last } as Parameters<Act>[0], { quiet: true, silentError: true });
     if (!done.ok) {
       setBusy(null);
       setErr(done.message || "Merlin couldn't save your answers, so Home didn't open. Check your connection and try again.");
@@ -803,6 +828,11 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
       setDrafts([]);
       setPicks({});
       return setPhase("three");
+    }
+    if (first1) {
+      // Set-up's own entries go first: Back never leads into answers that are saved.
+      await rewind();
+      return setScreen("first");
     }
     setPhase("slack");
   };
@@ -898,7 +928,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
   </section>
 );
   /** Everything is saved: the way out is Home, with nothing left to put off. */
-  const home = phase === "three" || saved;
+  const home = phase === "three" || phase === "first" || saved;
   /**
    * The shorter set-up has no way past it (owner, Dec 30, 2026). "Not now" shows for a member who put set-up off before or came
    * for a link, and for anyone when it can't go on: a refusal, or Merlin's companies never arrived.
@@ -910,7 +940,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
     const t = setTimeout(() => setSlow(true), SLOW_MS);
     return () => clearTimeout(t);
   }, [ready]);
-  const leave = phase !== "slack" && (!short || free || (phase !== "three" && (!!err || slow)));
+  const leave = phase !== "slack" && phase !== "first" && (!short || free || (phase !== "three" && (!!err || slow)));
   // What they gave so far is kept on Merlin too, so set-up goes on from there in any browser.
   const names = roles.filter((r) => !r.own).map((r) => r.company).join("\n");
   useEffect(() => {
@@ -938,7 +968,9 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
         </span>
       </header>
 
-      {phase === "three" ? (
+      {phase === "first" ? (
+        <FirstUnlock me={me} act={act} headRef={headRef} known={known} onDone={finish} />
+      ) : phase === "three" ? (
         <FirstThree headRef={headRef} act={act} onPaid={() => keepPaid(me.id)} notes={notes} onDone={() => finish()} onWho={() => (setNotes([]), setIdeal(idealFrom(me, pr.fn)), setPhase("manual"))} />
       ) : short && phase === "start" ? (
         <DoStep
@@ -1673,10 +1705,10 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                   <p className="m-small">Starts your {plan?.founding ? FOUNDING_TRIAL_DAYS : TRIAL_DAYS}-day trial. No card.</p>
                 ) : trialAhead ? (
                   <p className="m-small">
-                    {trialWords(plan?.founding ? FOUNDING_TRIAL_DAYS : TRIAL_DAYS)} starts when you confirm, no card. {TRIAL_RULE}
+                    {trialWords(plan?.founding ? FOUNDING_TRIAL_DAYS : TRIAL_DAYS)} starts {me.firstday ? "when set-up ends" : "when you confirm"}, no card. {TRIAL_RULE}
                   </p>
                 ) : null}
-                {gd ? null : <p className="m-small">Next: Connect Slack, step {STEP_OF.slack} of {PATH_OF}. Change any of this later in Settings.</p>}
+                {gd ? null : <p className="m-small">{me.firstday ? null : `Next: Connect Slack, step ${STEP_OF.slack} of ${PATH_OF}. `}Change any of this later in Settings.</p>}
               </div>
               <div className="as-act">
                 <button type="button" className="m-btn m-btn-primary as-go" onClick={() => void confirm()} disabled={!!busy || !pr.fn || !ready} aria-busy={!!busy}>

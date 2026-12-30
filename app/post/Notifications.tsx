@@ -20,6 +20,7 @@ import { untilTrialEnds } from "@/lib/trialEnd";
 import { Loading } from "./states";
 import { useEffect, useState, type ReactNode } from "react";
 import { IconChevron, useToast, errorText } from "../ui/shared";
+import { SlackConnect } from "../ui/SlackConnect";
 import { useUi } from "./ui";
 import { ProLock, ProTag } from "./Billing";
 import type { View } from "@/lib/tableTypes";
@@ -221,8 +222,8 @@ export function Notifications({ view, onIntegrations }: { view: View; onIntegrat
         ) : !connected ? (
           <section className="tp-card nt-card nt-connect">
             <p className="cr-note">Connect Slack to get {FEATURE_NAME}, new roles and messages in a channel or a DM you pick.</p>
-            <button type="button" className="btn btn-pine" onClick={onIntegrations}>
-              Connect Slack
+            <button type="button" className="btn btn-pine" onClick={onIntegrations} aria-label="Connect Slack">
+              <SlackConnect />
             </button>
           </section>
         ) : (

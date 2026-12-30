@@ -13,6 +13,8 @@ import { makeWorld } from "./perf-world.mts";
 
 const num = (k: string, d: number) => ((i) => (i >= 0 ? Number(process.argv[i + 1]) || d : d))(process.argv.indexOf(k));
 const ROUNDS = num("--rounds", 5);
+/** --page: as Home itself asks, with the companies that fill the day (lib/todayLadder.ts). */
+const PAGE = process.argv.includes("--page");
 const W = makeWorld({ companies: num("--companies", 20000), history: true });
 Object.assign(process.env, W.env("http://127.0.0.1:1"), { RN_PATHS: "on" });
 globalThis.fetch = (async () => new Response("{}", { status: 200 })) as typeof fetch;
@@ -31,7 +33,7 @@ type Row = Record<string, number>;
 const run = async (token: string): Promise<Row> => {
   slow.slowReset();
   const t0 = performance.now();
-  const d = await homeDay(token, "UTC");
+  const d = await homeDay(token, "UTC", Date.now(), null, PAGE);
   const all = performance.now() - t0;
   const tot = slow.slowTotals();
   return { all, ...Object.fromEntries(parts.map((p) => [p, tot[`home ${p}`]?.ms ?? 0])), picks_n: d?.picks.length ?? -1, targets_n: d?.targets.length ?? -1 };

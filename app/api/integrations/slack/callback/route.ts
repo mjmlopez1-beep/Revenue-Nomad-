@@ -39,14 +39,16 @@ export const GET = guarded(async (req: NextRequest) => {
   const fromSetup = req.cookies.get(FROM_COOKIE)?.value === "setup";
   // Or from the guided first session (lib/session.ts): the same first post, back on its alerts stop.
   const session = req.cookies.get(FROM_COOKIE)?.value === "session";
+  // From the first Home: back to Home. A shared channel still asks for its yes, on Integrations.
+  const fromHome = req.cookies.get(FROM_COOKIE)?.value === "home";
   const outcome = await finishSlackApp(
     req.cookies.get(COOKIE)?.value ?? null,
     { state: q.get("state"), code: q.get("code"), error: q.get("error") },
     req.cookies.get(STATE_COOKIE)?.value ?? null,
     origin,
-    fromSetup || session,
+    fromSetup || session || fromHome,
   );
-  const back = session ? `${origin}${sessionBack("alerts", "slack", outcome)}` : fromSetup ? `${origin}/?setupSlack=${outcome}` : `${origin}/?p=integrations&slack=${outcome}`;
+  const back = session ? `${origin}${sessionBack("alerts", "slack", outcome)}` : fromSetup ? `${origin}/?setupSlack=${outcome}` : fromHome && outcome !== "confirm" ? `${origin}/?homeSlack=${outcome}` : `${origin}/?p=integrations&slack=${outcome}`;
   noteStepFor(req.cookies.get(COOKIE)?.value, connectStep("slack", outcome));
   const res = NextResponse.redirect(back, { status: 303, headers: { ...noStore, "referrer-policy": "no-referrer" } });
   res.cookies.set(STATE_COOKIE, "", { httpOnly: true, sameSite: "lax", secure: origin.startsWith("https://"), path: STATE_COOKIE_PATH, maxAge: 0 });

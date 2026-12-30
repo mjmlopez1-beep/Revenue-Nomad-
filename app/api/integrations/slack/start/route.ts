@@ -23,7 +23,9 @@ export const GET = guarded(async (req: NextRequest) => {
   const fromSetup = req.nextUrl.searchParams.get("from") === "setup";
   // ?from=session: the guided first session (lib/session.ts), back on its alerts stop the same way.
   const session = req.nextUrl.searchParams.get("from") === "session";
-  const back = (q: string) => NextResponse.redirect(session ? `${origin}${sessionBack("alerts", "slack", "failed")}` : fromSetup ? `${origin}/?setupSlack=${q.includes("failed") ? "failed" : "off"}` : `${origin}/?p=integrations${q}`, { status: 303, headers: noStore });
+  // ?from=home: the first Home's Connect (lib/firstdayPage.ts). Slack sends the member back to Home.
+  const fromHome = req.nextUrl.searchParams.get("from") === "home";
+  const back = (q: string) => NextResponse.redirect(session ? `${origin}${sessionBack("alerts", "slack", "failed")}` : fromSetup ? `${origin}/?setupSlack=${q.includes("failed") ? "failed" : "off"}` : fromHome ? `${origin}/?homeSlack=failed` : `${origin}/?p=integrations${q}`, { status: 303, headers: noStore });
   const token = req.cookies.get(COOKIE)?.value ?? null;
   if (!token) return back("");
   if (limited(`slack-start:${token.slice(-16)}`, 10, 10 * 60_000)) return back("&slack=failed");
@@ -38,6 +40,6 @@ export const GET = guarded(async (req: NextRequest) => {
     path: STATE_COOKIE_PATH,
     maxAge: Math.floor(STATE_TTL_MS / 1000),
   });
-  if (fromSetup || session) res.cookies.set(FROM_COOKIE, session ? "session" : "setup", { httpOnly: true, sameSite: "lax", secure: origin.startsWith("https://"), path: STATE_COOKIE_PATH, maxAge: Math.floor(STATE_TTL_MS / 1000) });
+  if (fromSetup || session || fromHome) res.cookies.set(FROM_COOKIE, session ? "session" : fromSetup ? "setup" : "home", { httpOnly: true, sameSite: "lax", secure: origin.startsWith("https://"), path: STATE_COOKIE_PATH, maxAge: Math.floor(STATE_TTL_MS / 1000) });
   return res;
 });
