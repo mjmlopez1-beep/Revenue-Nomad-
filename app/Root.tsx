@@ -1093,7 +1093,7 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
   // Done with onboarding before its first table landed: the app's frame until it does. The first screen draws without it.
   if (!viewReady && !partial) return <Skeleton member />;
   // Straight from onboarding, a member with seats under their name starts on those seats.
-  const start = firstRun.current && !skipped.current && view.companies.some((c) => c.engagements.some((e) => e.yours)) ? "seats" : undefined;
+  const start = firstRun.current && !skipped.current && view.me.firstday !== "home" && view.companies.some((c) => c.engagements.some((e) => e.yours)) ? "seats" : undefined;
   // Picked once: switching from the dynamic wrapper to the component itself later would mount the app again.
   postRef.current ??= tradingPostNow ?? TradingPost;
   const Post = postRef.current;

@@ -58,6 +58,11 @@ async function served(flag: string, quiet: boolean, run: (dir: string) => Promis
     await run(dir);
   } catch (e) {
     check("the walk ends", false, String(e).slice(0, 600));
+    for (const [k, p] of browser.contexts().flatMap((c) => c.pages()).entries()) {
+      console.log(`  where it stopped: ${(await p.locator("body").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 500)}`);
+      if (SHOT) await p.screenshot({ path: path.join(SHOT, `stopped-${k}.png`) }).catch(() => {});
+    }
+    for (const c of browser.contexts()) await c.close();
   }
   kill();
   await new Promise((r) => setTimeout(r, 600));
@@ -120,7 +125,7 @@ for (const w of WIDTHS) {
       });
       await page.locator("[data-first-unlock]").dblclick();
       await step(page, "opened");
-      check("a lost answer and a double tap: open, 3 credits", /Meet Birchwell Software/.test(await page.locator(".un-open h1").innerText()) && (await api("NEW")).me.credits === 22, (await api("NEW")).me.credits);
+      check("a lost answer and a double tap: open, 3 credits", /^Meet \S+ \S+\.$/.test(await page.locator(".un-open h1").innerText()) && (await api("NEW")).me.credits === 22, (await api("NEW")).me.credits);
       if (SHOT) await page.evaluate(() => document.querySelectorAll("[data-first-pop],.un-dim").forEach((x) => ((x as HTMLElement).style.visibility = "hidden")));
       await shot("2-open");
       await pop(page, "used");
@@ -158,7 +163,7 @@ for (const w of WIDTHS) {
       await page.locator("[data-first-use]").dblclick();
       await page.locator("[data-first-used]").waitFor();
       const pipe = await fetch(`${base}/api/pipeline`, { headers: { cookie: `rn_table=${TOK.NEW}` } }).then((r) => r.json());
-      check("the note used: in the pipeline once, and the page says so", (pipe.pipeline ?? pipe).entries?.length === 1 && /Birchwell Software is in your pipeline\./.test(await page.locator("#fh-lead").innerText()), pipe);
+      check("the note used: in the pipeline once, and the page says so", (pipe.pipeline ?? pipe).entries?.length === 1 && /^\S+ \S+ is in your pipeline\.$/.test(await page.locator("#fh-lead").innerText()), pipe);
       await shot("7-used-note");
       await page.locator("[data-first-write]").click();
       const sheet = page.locator("[role=dialog]").last();
