@@ -26,6 +26,7 @@
 #                     ONLY_SUITES=flag-sensitive, of those; the rest are listed as skipped
 set -u
 cd "$(dirname "$0")/.."
+export ZZ_OFF=$(( $(date -d "2027-01-02T18:00:00Z" +%s%3N) - $(date +%s%3N) )) NODE_OPTIONS="--require $PWD/scripts/zz-clock.cjs"
 
 # The flag-sensitive suites: those whose checks change with RN_ULTRA and RN_PROPOSALS (plans, prices, the trial's
 # name, Coming soon, Proposals, the Deal desk, the workflows that watch proposals, the pages that show them). Found by
