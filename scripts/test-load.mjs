@@ -37,6 +37,7 @@ import { request } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { stopServer } from "./testServer.mjs";
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const MEMBERS = Number(process.env.LOAD_MEMBERS ?? 25);
@@ -393,14 +394,7 @@ try {
 } catch (e) {
   check("the load check ran to the end", false, String(e?.stack ?? e));
 }
-if (server && server.exitCode === null) {
-  const s = server;
-  await new Promise((done) => {
-    s.once("exit", done);
-    s.kill("SIGTERM");
-    setTimeout(() => s.kill("SIGKILL"), 3000);
-  });
-}
+await stopServer(server, 3000);
 if (process.env.LOAD_LOG === "1") console.log(`\nThe server's log:\n${log.slice(-20_000)}`);
 rmSync(scratch, { recursive: true, force: true });
 console.log(`\n${failures ? `${failures} failed` : "load check done"}`);
