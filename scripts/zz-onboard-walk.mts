@@ -118,10 +118,10 @@ async function finishToHome(r: string, page: Page) {
   await page.waitForTimeout(800);
   await snap(r, "review", page);
   if (await btn(page, /Looks right/).isEnabled().catch(() => false)) await btn(page, /Looks right/).click();
-  await page.getByText(/Get company news in Slack/).first().waitFor({ timeout: 40_000 }).catch(() => {});
+  await page.getByText(/Know when a company may need you/).first().waitFor({ timeout: 40_000 }).catch(() => {});
   await page.waitForTimeout(1000);
   await snap(r, "slack-step", page);
-  await btn(page, /Get them by email/).click();
+  await btn(page, /Get alerts by email/).click();
   const ok = await onHome(page);
   await page.waitForTimeout(6000);
   await snap(r, ok ? "home-first" : "not-home", page);
@@ -244,7 +244,7 @@ const routes: Record<string, () => Promise<void>> = {
     await btn(page, /Next: check and save/i).click();
     await btn(page, /Looks right/).waitFor({ timeout: 40_000 }).catch(() => {});
     await btn(page, /Looks right/).click();
-    await page.getByText(/Get company news in Slack/).first().waitFor({ timeout: 40_000 }).catch(() => {});
+    await page.getByText(/Know when a company may need you/).first().waitFor({ timeout: 40_000 }).catch(() => {});
     await snap(r, "slack-step", page);
     // Slack said no (or the tab closed mid-OAuth): set-up comes back on step 4.
     await page.goto(srv.base + "/?setupSlack=failed", { waitUntil: "networkidle" });
@@ -291,8 +291,8 @@ const routes: Record<string, () => Promise<void>> = {
     await page.locator(".as-step .m-btn-primary, .as-foot .m-btn-primary").last().click().catch(() => {});
     await btn(page, /Looks right/).waitFor({ timeout: 40_000 }).catch(() => {});
     await btn(page, /Looks right/).click();
-    await page.getByText(/Get company news in Slack/).first().waitFor({ timeout: 40_000 }).catch(() => {});
-    await btn(page, /Get them by email/).click();
+    await page.getByText(/Know when a company may need you/).first().waitFor({ timeout: 40_000 }).catch(() => {});
+    await btn(page, /Get alerts by email/).click();
     await onHome(page);
     const lines = ["First Name,Last Name,URL,Email Address,Company,Position,Connected On"];
     for (let i = 0; i < 400; i++) lines.push(`Ana,Knownzz${i},https://www.linkedin.com/in/known-zz-${i},k${i}@mail.example,Viewco ${(i * 7) % 900} Labs,${i % 3 ? "Fractional CMO" : "CEO"},01 Mar 2023`);

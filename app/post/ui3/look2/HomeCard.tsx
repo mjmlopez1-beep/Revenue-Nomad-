@@ -132,12 +132,13 @@ export function HomeLead({ v, onGone }: { v: HomeNews; onGone: (id: string) => v
 
 /* ---------- the numbers ---------- */
 
-/** Each number names its own days: visits are counted from the day Merlin began to, companies over the whole 30. No visit counted yet is no "0 visits". */
+/** One span of days: the visits join the companies once 30 days of them are counted (x.since: the day the counting began, until then). */
 function Counts({ x, low = false }: { x: HomeCounts; low?: boolean }) {
   const top = Math.max(1, ...x.days.map((d) => d.n));
-  const tall = x.visits > 0 && x.days.length > 1;
-  const visits = x.visits ? `${x.visits === 1 ? "visit" : "visits"} ${x.since ? `since ${shortDay(x.since)}` : "in 30 days"}` : null;
-  const companies = x.companies ? `${x.companies === 1 ? "company" : "companies"}${visits && !x.since ? "" : " in 30 days"}` : null;
+  const whole = x.visits > 0 && !x.since;
+  const tall = whole && x.days.length > 1;
+  const visits = whole ? `${x.visits === 1 ? "visit" : "visits"} in 30 days` : null;
+  const companies = x.companies ? `${x.companies === 1 ? "company" : "companies"}${whole ? "" : " in the last 30 days"}` : null;
   return (
     <figure className={`hc-n${low ? " low" : ""}`} data-home-counts aria-label={[visits && `${x.visits} ${visits}`, companies && `${x.companies} ${companies}`].filter(Boolean).join(", ")}>
       <div className="hc-big">
@@ -261,7 +262,7 @@ export function HomeCard({ v, card, notNow }: { v: HomeNews; /** What slot.ts pi
     case "site":
       return ask("New", "See which companies visit your website", "Slack tells you the day they visit.", <>{go("Set it up", setUp)}<Not id="site" /></>, <Example free={free} />, "ex");
     case "rest":
-      return ask(<><Ic n="check" />Your Proof page is tracked</>, "See who visits the rest of your website", "Merlin sees only your Proof page today.", <>{go("Track my website", setUp)}<Not id="rest" /></>, counts.visits ? <Counts x={counts} /> : <Example free={free} />, counts.visits ? "" : "ex");
+      return ask(<><Ic n="check" />Your Proof page is tracked</>, "See who visits the rest of your website", "Merlin sees only your Proof page today.", <>{go("Track my website", setUp)}<Not id="rest" /></>, counts.companies || (counts.visits && !counts.since) ? <Counts x={counts} /> : <Example free={free} />, counts.companies || (counts.visits && !counts.since) ? "" : "ex");
     case "proof": {
       const n = card.studies.length;
       return ask(

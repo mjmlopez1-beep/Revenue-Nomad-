@@ -230,7 +230,7 @@ async function served(sdir: string) {
         await looked.waitFor({ timeout: 40_000 });
         const line = (await looked.innerText()).replace(/\s+/g, " ");
         check("  Who's looking says its next line, and Reply to Dana is there once", /birchwell/i.test(line) && !/Juniper Field|Dana/.test(line) && line.includes("See all 2") && (await g.getByText("Reply to Dana", { exact: true }).filter({ visible: true }).count()) === 1, line);
-        check("  its visits are the ones to the Proof page and the case studies", /\b[1-9]\d* visits since /.test(line) && line.includes("2 companies in 30 days"), line);
+        check("  it counts the companies alone until 30 days of visits are counted", line.includes("2 companies in the last 30 days") && !/\d visits?\b/.test(line), line);
         check("  its card gone, the Follow up row is back", (await g.locator("[data-home-lead]").count()) === 0 && (await g.locator("main").first().innerText()).includes("1 thing needs you."));
         await shot("28-home-after");
         await g.goto(`${app.base}/?p=pipeline`);
