@@ -191,6 +191,8 @@ run undo-unlock env UNDO_PORT="$PORT" npx tsx scripts/test-undo-unlock.mts
 # one Crystal Ball scale, empty states that agree, honest role dates, a footer the wordmark never covers.
 run msgfix npx tsx scripts/test-msgfix.mts
 run gate npx tsx scripts/test-gate.mts
+# Back, Forward and a reload find a page as it was left (scripts/test-place.mts): app/ui/place.ts and layer.tsx on a small shell in a real browser, with Next's own rewrites, sign-in pages, another member. No server.
+run place npx tsx scripts/test-place.mts
 # The copy guard (scripts/test-copy.mts): member-facing strings with no em dash, no "AI" in the app's own words, "Claude" only where a member connects their own, "Merlin" speaking (not "Revenue Nomad" or "we"), no LinkedIn on the public pages, and the Phase 2 rewrites. Reads the source, in process.
 run copy npx tsx scripts/test-copy.mts
 # Pods (lib/pods, app/post/pods, scripts/test-pods.mts): one ideal client, up to 8 people, names only when both sides said yes, never an email or a phone, California and abroad names hidden, a locked company described on Free, only real counts, smooth curves. In process on a made-up seed, with RN_PODS=1 and RN_POD_REACH=1.
