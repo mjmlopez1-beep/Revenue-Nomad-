@@ -132,16 +132,10 @@ async function build(token: string, tz: string, nowMs: number, since: string | n
     nowMs,
   });
   lap("network");
-  // What Warm Paths counts for this member (kept by warmFor above): someone of theirs at an open company, and any held at locked ones.
-  const layers = warmLayersKept(seed, s, m, nowMs);
-  const conn = (id: string) => {
-    const co = companyInternalOf(seed, s, id);
-    return !!co && !!layers?.cos.get(co)?.keys.length;
-  };
   const day: HomeDay = {
     day: today,
     ready: mv.radar.ready,
-    picks: picksOf(mv, pipe, today, { held: (layers?.counts.held ?? 0) > 0, conn }),
+    picks: picksOf(mv, pipe, today, waysAt(seed, s, m, nowMs)),
     more: mv.wire.more ?? 0,
     targets,
     follow: followOf(pipe, raw, today, nowMs, { off: new Set(Object.keys(log?.off ?? {})), cases: soonFor("evidence", m.email) ? [] : caseReads(s, m.id, nowMs), tz, answers }),
@@ -154,6 +148,18 @@ async function build(token: string, tz: string, nowMs: number, since: string | n
   };
   lap("lists");
   return { day, ...(plan ? { reached: { id: m.id, from: plan.from, steps: reachedSteps(pipe, plan.from, log?.off) } } : {}) };
+}
+
+/** What Warm Paths counts for this member (kept by warmFor): someone of theirs at an open company, and any held at locked ones. */
+export function waysAt(seed: Seed, s: State, m: Member, nowMs: number): { held: boolean; conn: (id: string) => boolean } {
+  const layers = warmLayersKept(seed, s, m, nowMs);
+  return {
+    held: (layers?.counts.held ?? 0) > 0,
+    conn: (id) => {
+      const co = companyInternalOf(seed, s, id);
+      return !!co && !!layers?.cos.get(co)?.keys.length;
+    },
+  };
 }
 
 /** What changed since the member's last visit, two weeks or more ago: replies, meetings and companies Crystal Ball brought. */
@@ -254,7 +260,8 @@ async function replyOf(token: string, mv: MovesAnswer, x: { plan: NonNullable<Re
 
 /* ---------- 1. the picks ---------- */
 
-function picksOf(mv: MovesAnswer, pipe: PipelineView, today: string, own: { held: boolean; conn: (id: string) => boolean }): DayPick[] {
+/** `all`: set-up's first companies (lib/firstPicks.ts), where Free sees the locked ones described too, and only today's free one opens. */
+export function picksOf(mv: MovesAnswer, pipe: PipelineView, today: string, own: { held: boolean; conn: (id: string) => boolean; all?: true }): DayPick[] {
   const me: Me = mv.me;
   const recs = new Map(mv.recs.map((c) => [c.id, c] as const));
   const free = me.crystal === "one" || me.crystal === "used";
@@ -266,9 +273,9 @@ function picksOf(mv: MovesAnswer, pipe: PipelineView, today: string, own: { held
     const hidden = rec ? !!rec.hidden : false;
     const name = rec ? (rec.hidden ? w.row.name ?? rec.shownName ?? null : rec.name) : (deal?.name ?? null);
     // Free's day is its one free move. Once that is opened, another company still locked is Crystal Ball's to describe.
-    if (free && !added && hidden && me.freeMove !== w.id) return [];
+    if (free && !added && hidden && me.freeMove !== w.id && !own.all) return [];
     const move = rec ? buildMove(rec, w.row, w.know, me) : null;
-    const can: DayPick["can"] = !hidden ? "add" : free ? "open-free" : me.crystal === "all" ? (capped ? "capped" : "open-add") : "open-page";
+    const can: DayPick["can"] = !hidden ? "add" : free && own.all && (me.crystal !== "one" || me.freeMove !== w.id) ? "open-page" : free ? "open-free" : me.crystal === "all" ? (capped ? "capped" : "open-add") : "open-page";
     return [
       {
         co: { id: w.id, name, locked: hidden },

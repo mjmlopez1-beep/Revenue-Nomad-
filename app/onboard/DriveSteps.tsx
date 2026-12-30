@@ -51,7 +51,7 @@ const Example = () => (
   </aside>
 );
 
-export function DriveClients({ headRef, step, known, typed, text, onTyped, onText, fn, onFn, extra, has, busy, ready, err, onBack, onSkip, onNext }: {
+export function DriveClients({ headRef, bar, step, known, typed, text, onTyped, onText, fn, onFn, extra, has, busy, ready, err, onBack, onSkip, onNext }: {
   headRef: RefObject<HTMLHeadingElement | null>;
   step: number;
   known: KnownCompany[];
@@ -61,6 +61,8 @@ export function DriveClients({ headRef, step, known, typed, text, onTyped, onTex
   onText: (t: string) => void;
   fn: string | null;
   onFn: (f: string) => void;
+  /** The shorter set-up's own three bars. */
+  bar?: ReactNode;
   /** Seats on file under their name, and the ones they claimed. */
   extra?: ReactNode;
   /** A client is there already (a claimed seat). */
@@ -93,7 +95,7 @@ export function DriveClients({ headRef, step, known, typed, text, onTyped, onTex
 
   const page = (h: string, body: ReactNode, foot: ReactNode) => (
     <main className="gd" data-drive-step={ask ? "ask" : items.length ? (going ? "reading" : "read") : typed.length ? "typed" : "offer"}>
-      <SetupBar step={step} />
+      {bar ?? <SetupBar step={step} />}
       <h1 className="m-display as-h1" tabIndex={-1} ref={headRef}>
         {h}
       </h1>

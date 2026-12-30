@@ -7,6 +7,7 @@
  *  1. Who has it: off, the owner and the test members the owner made, or everyone. Who finished the old set-up never sees it.
  *  2. The path after it: CLAUDE.md's order with Slack last, a first company only when set-up ended with none, and a fact
  *     counted only when it was added after set-up. Every other member's path is as it was.
+ *  3. "Your first 3 companies": what "Add" takes and says, so nothing opens for a credit nobody was told about.
  */
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -101,6 +102,34 @@ check("the mark is kept only while it is on for them", (await meOf(theirs)).setu
   check("a company opened is not a fact shared", !(await meOf("new")).started?.shared);
   await act("new", { type: "fill", entity: "company", id, field: "revenue", value: "$10M–$50M" }).catch((e) => check("a fact can be added", false, String(e)));
   check("a fact added after it counts", (await meOf("new")).started?.shared === true, (await meOf("new")).started);
+}
+
+/* ---------- 3. your first companies ---------- */
+console.log("\n3. Your first companies");
+{
+  const F = await import("../lib/firstPickTypes");
+  type P = import("../lib/firstPickTypes").FirstPick;
+  const row = (id: string, can: P["can"]): P => ({ id, name: can === "add" ? "Alderbrook Labs" : null, head: "A SaaS company fits you.", sub: "SaaS", can });
+  const n = (rows: P[], opens?: { left: number }) => F.addable(rows, opens).length;
+  const pro = [row("a", "add"), row("b", "add"), row("c", "add")];
+  const trial = [row("a", "open-add"), row("b", "open-add"), row("c", "open-add")];
+  const free = [row("a", "open-free"), row("b", "open-page"), row("c", "open-page")];
+  check("Pro adds all 3", n(pro) === 3 && F.addWords(3, 3) === "Add all 3");
+  check("two on screen: Add both. One: Add this one", F.addWords(2, 2) === "Add both" && F.addWords(1, 1) === "Add this one");
+  check("a trial with opens left adds all 3", n(trial, { left: 40 }) === 3);
+  check("a trial with 1 open left adds 1 and says why", n(trial, { left: 1 }) === 1 && F.addWords(1, 3) === "Add the first one" && !!F.leftWords(trial, 1, { opens: { left: 1, of: 40 } })?.includes("40 companies a day"));
+  check("a trial with none left adds none", n(trial, { left: 0 }) === 0);
+  check("Free adds today's one and says so", n(free) === 1 && F.leftWords(free, 1, { free: true }) === "Free opens 1 company a day. Pro opens every company.");
+  check("nothing is said when every row is added", F.leftWords(pro, 3, {}) === null);
+  check("the headline says the true number", F.firstHead(3) === "Your first 3 companies." && F.firstHead(1) === "Your first company." && F.firstHead(0) === "No company is hiring for you yet.");
+  const { firstPicks } = await import("../lib/firstPicks");
+  const got = await firstPicks("tok-new-setup3");
+  check("the list never names a locked company", !!got && got.picks.every((p) => (p.can === "add") === !!p.name), got);
+  process.env.RN_SETUP3 = "";
+  check("off: there is no such list", (await firstPicks("tok-new-setup3")) === null);
+  check("signed out: none", (await firstPicks(null)) === null);
+  const { chipSay } = await import("../app/onboard/chipWords");
+  check("a suggestion reads as a person says it", chipSay({ k: "employees", v: "51–200" }) === "51 to 200 people" && chipSay({ k: "businessModel", v: "B2B" }) === "Sells to businesses" && chipSay({ k: "industries", v: "SaaS" }) === "SaaS");
 }
 
 console.log(`\n${passes} passed, ${failures} failed`);
