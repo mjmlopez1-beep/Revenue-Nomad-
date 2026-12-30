@@ -1,35 +1,72 @@
 /**
- * A day someone wrote or typed ("January 5", "1/5", "January 5, 2027"), as the start of that day in UTC. With no year written it is
- * the one nearest to `near`: "January 5" on December 30 is next January, "December 15" on January 4 is last month. A year that is
- * written always wins. Null when it isn't a day. Pure.
+ * A day someone wrote or typed ("January 5", "1/5", "January 5, 2027"), as the start of that day in UTC. A year that is written
+ * always wins. With none, what the day is says which one is meant, never which is nearest to today:
+ *
+ *   dayFrom(raw, from)  the first such day on or after `from`: an end, a renewal, a due day, a start
+ *   dayUpTo(raw, to)    the last such day on or before `to`: a call held, a note sent, the start of a term that is ending
+ *
+ * Of a range ("January 5-9", "Dec 30 - Jan 5, 2027") the first day counts. Null when it isn't a day. Pure.
  */
 const DAY = 86_400_000;
-const MONTH = /\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b/i;
-/** "1/5", "1-5": a month and a day in numbers. */
-const PAIR = /\b\d{1,2}[/-]\d{1,2}\b/;
+const NAMED = "(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?";
+const MONTH = new RegExp(`\\b${NAMED}(?![a-z])`, "i");
+/** "1/5", "1-5": a month and a day in numbers. "3-4 weeks" is neither. */
+const PAIR = /\b\d{1,2}[/-]\d{1,2}\b(?!\s*(?:%|x\b|(?:business |working |calendar )?(?:hours?|hrs?|days?|weeks?|wks?|months?|mos?|years?|yrs?)\b))/i;
 const YEAR = /\d{4}|\d{1,2}[/-]\d{1,2}[/-]\d{2}\b/;
+const TO = "\\s*(?:-|\\u2013|\\u2014|to|through|thru|until|and|&)\\s*";
+/** "January 5-9" and "5-9 January": one month, two days. */
+const DAYS_AFTER = new RegExp(`(\\b${NAMED}\\s*\\d{1,2})${TO}\\d{1,2}(?![\\d/:]|\\s*(?:am|pm)\\b)`, "i");
+const DAYS_BEFORE = new RegExp(`\\b(\\d{1,2})${TO}\\d{1,2}(\\s+${NAMED})`, "i");
+/** "Dec 30 - Jan 5", "1/5 - 1/9": two whole days. */
+const TWO = new RegExp(`^(.*\\d.*?)(?:\\s+(?:-|\\u2013|\\u2014|to|through|thru|until)\\s+|\\s*[\\u2013\\u2014]\\s*|(?<=\\d)\\s*-\\s*(?=[a-z]))(.*\\d.*)$`, "i");
 /** In UTC, whatever zone this runs in. A text that names its own zone is read as it is. */
 const read = (t: string) => {
   const utc = Date.parse(`${t} UTC`);
   return Number.isNaN(utc) ? Date.parse(t) : utc;
 };
+const isDay = (t: string) => MONTH.test(t) || PAIR.test(t);
 
-export function nearDay(raw: string | null | undefined, near: number): number | null {
+/** Every day the text can mean, in order: one when its year is written, else that day in each of the years around `near`. */
+function daysOf(raw: string | null | undefined, near: number): number[] {
   const t = String(raw ?? "")
     .replace(/['’](\d{2})\b/g, "20$1")
     .replace(/(\d)(?:st|nd|rd|th)\b/gi, "$1")
+    .replace(DAYS_AFTER, "$1")
+    .replace(DAYS_BEFORE, "$1$2")
     .trim();
-  if (!t) return null;
+  if (!t) return [];
+  const two = TWO.exec(t);
+  if (two && isDay(two[1]) && isDay(two[2])) {
+    // "Dec 30 - Jan 5, 2027": the year is the last day's, and the first day comes before it.
+    const last = !YEAR.test(two[1]) && YEAR.test(two[2]) ? read(two[2]) : NaN;
+    const first = Number.isNaN(last) ? null : dayUpTo(two[1], last);
+    return first === null ? daysOf(two[1], near) : [first];
+  }
   if (YEAR.test(t)) {
     const at = read(t);
-    return Number.isNaN(at) ? null : at;
+    return Number.isNaN(at) ? [] : [at];
   }
-  if (!MONTH.test(t) && !PAIR.test(t)) return null;
+  if (!isDay(t)) return [];
   const pair = MONTH.test(t) ? undefined : t.match(PAIR)?.[0];
   const day = Number(pair ? pair.split(/[/-]/)[1] : (t.match(/\d{1,2}/)?.[0] ?? 1));
   const y = new Date(near).getUTCFullYear();
-  const today = Math.floor(near / DAY) * DAY;
   // February 29 comes every four years, and eight around 1900 and 2100. A year without it reads as March 1, so it is left out.
-  const all = Array.from({ length: 17 }, (_, i) => read(pair ? `${pair}/${y + i - 8}` : `${t} ${y + i - 8}`)).filter((at) => new Date(at).getUTCDate() === day);
-  return all.sort((a, b) => Math.abs(a - today) - Math.abs(b - today))[0] ?? null;
+  return Array.from({ length: 19 }, (_, i) => read(pair ? `${pair}/${y + i - 9}` : `${t} ${y + i - 9}`)).filter((at) => new Date(at).getUTCDate() === day);
 }
+const startOf = (ms: number) => Math.floor(ms / DAY) * DAY;
+
+export function dayFrom(raw: string | null | undefined, from: number): number | null {
+  const all = daysOf(raw, from);
+  return all.length === 1 ? all[0] : (all.find((at) => at >= startOf(from)) ?? null);
+}
+export function dayUpTo(raw: string | null | undefined, to: number): number | null {
+  const all = daysOf(raw, to);
+  return all.length === 1 ? all[0] : (all.filter((at) => at <= startOf(to)).pop() ?? null);
+}
+
+/** Work can start a little before the paper is signed. An engagement's start with no year is the first such day after this long before. */
+export const START_BACK = 60 * DAY;
+/** An engagement's start, signed or written at `at`. */
+export const startDay = (raw: string | null | undefined, at: number): number | null => dayFrom(raw, at - START_BACK);
+/** A day that has been, as told at `now`. In the east it is tomorrow already while it is still today in UTC. */
+export const pastDay = (raw: string | null | undefined, now: number): number | null => dayUpTo(raw, now + DAY / 2);

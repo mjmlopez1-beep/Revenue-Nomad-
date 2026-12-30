@@ -11,7 +11,7 @@ import raw from "./templates.json";
 import type { DiscoveryNote, ProposalBlock, SignerInfo } from "./types";
 import { OPERATOR_BLOCKS, OPERATOR_STARTER, OPERATOR_TEMPLATES } from "./operatorLib";
 import { ownOf } from "../ownKeys";
-import { nearDay } from "../nearDay";
+import { pastDay } from "../nearDay";
 
 export interface LibField {
   key: string;
@@ -419,7 +419,7 @@ export function checklist(p: { blocks: ProposalBlock[]; fields: Record<string, s
   push("esign", "Electronic signatures count", /electronic/i.test(textOf(blocks, fields, ["terms", "agreement", "signature"])), "Add Terms: it says an electronic signature counts as the original.", true);
   const blanks = blanksOf(blocks, fields);
   push("blanks", "Every blank filled", blanks.length === 0, `${blanks.length} ${blanks.length === 1 ? "blank" : "blanks"} left to fill.`);
-  const call = nearDay(fields["discovery.callDate"], nowMs);
+  const call = pastDay(fields["discovery.callDate"], nowMs);
   if (call !== null) push("speed", "Sent within 48 hours of the call", nowMs - call <= 2 * 86_400_000, "The call was more than 2 days ago. Send it today: proposals that wait go quiet.", true);
   void all;
   return items;

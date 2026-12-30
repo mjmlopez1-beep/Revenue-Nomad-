@@ -11,7 +11,7 @@
  */
 import { daysWords, deciderOf, shortRole, type CallBrief } from "./brief";
 import { OPERATOR_AGREEMENT, SENIOR_OPERATOR } from "./operatorLib";
-import { nearDay } from "../nearDay";
+import { startDay } from "../nearDay";
 
 export interface OperatorCtx {
   /** The member and how they sign (their own name), their title, and their firm when they place operators. */
@@ -105,9 +105,9 @@ export function operatorSections(b: CallBrief, ctx: OperatorCtx): Record<string,
   return out;
 }
 
-/** The day `days` after a start date in words ("November 18, 2026"), or null when the start isn't a date. With no year, the nearest one to today. */
+/** The day `days` after a start date in words ("November 18, 2026"), or null when the start isn't a date. With no year, the next one (or one just past: lib/nearDay.ts startDay). */
 export function dayAfter(start: string, days: number, nowMs = Date.now()): string | null {
-  const t = nearDay(start, nowMs);
+  const t = startDay(start, nowMs);
   if (t === null) return null;
   return new Date(t + days * 86_400_000).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
 }

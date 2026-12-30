@@ -64,7 +64,7 @@ import { ownTitle } from "../memberName";
 import { caseReady } from "../evidence/quality";
 import { ownOf } from "../ownKeys";
 import { askWords, saidYes } from "../policy/yeses";
-import { nearDay } from "../nearDay";
+import { pastDay } from "../nearDay";
 export { HEARD_MISS, HEARD_WAIT };
 /** The sections of the Senior operator family the call brief writes (the rest are Merlin's data). */
 export const BRIEF_BLOCKS = ["cover", "what_we_heard", "thesis", "pitfalls", "why_fractional", "engagement_glance", "phases_workstreams", "day30", "the_math", "org_chart", "questions", "next_steps"] as const;
@@ -178,7 +178,7 @@ export function aiState(s: State, memberId: string, nowMs: number, hasCall: bool
 export function headerDate(text: string, nowMs = Date.now()): string | null {
   const m = /^\s*date\s*:\s*([^\n]{3,40})$/im.exec(text);
   if (!m) return null;
-  const t = nearDay(m[1], nowMs);
+  const t = pastDay(m[1], nowMs);
   return t === null ? null : new Date(t).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" });
 }
 

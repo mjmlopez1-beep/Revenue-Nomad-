@@ -8,18 +8,17 @@
  * neither, the member is asked once on the signed proposal (lib/close/server.ts setRenewalEnd).
  */
 
-import { nearDay } from "../nearDay";
+import { dayFrom, dayUpTo, startDay } from "../nearDay";
 
 const DAY = 86_400_000;
-const HALF_YEAR = 182 * DAY;
 export const RENEW_DAYS = 30;
 
-/** A date as the member typed it ("June 1, 2027", "2027-06-01"): its day, as YYYY-MM-DD, or null. With no year, the nearest one to `near`. */
-export function dayOfText(raw: string | null | undefined, near: number): string | null {
+/** A date as the member typed it ("June 1, 2027", "2027-06-01"): its day, as YYYY-MM-DD, or null. With no year, `which` of them it is (lib/nearDay.ts), from `at`. */
+function dayOfText(raw: string | null | undefined, at: number, which: typeof dayFrom): string | null {
   const t = String(raw ?? "").trim();
   if (!t) return null;
   const iso = t.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  const ms = iso ? Date.UTC(+iso[1], +iso[2] - 1, +iso[3]) : nearDay(t, near);
+  const ms = iso ? Date.UTC(+iso[1], +iso[2] - 1, +iso[3]) : which(t, at);
   if (ms === null || !Number.isFinite(ms)) return null;
   const d = new Date(ms);
   if (d.getUTCFullYear() < 2000 || d.getUTCFullYear() > 2100) return null;
@@ -41,15 +40,24 @@ const monthsOf = (f: Record<string, string>): number | null => {
   return Number.isInteger(n) && n > 0 && n <= 60 ? n : null;
 };
 
+/** An end as it was typed: the first such day after `day` (YYYY-MM-DD) when it has no year. */
+export const endAfter = (raw: string | null | undefined, day: string): string | null => dayOfText(raw, Date.parse(`${addDays(day, 1)}T00:00:00Z`), dayFrom);
+
+/** The term's start from a signed proposal's fields, else the day it was signed. */
+export function termStartOf(f: Record<string, string>, signedAt: string): string {
+  const signed = Date.parse(signedAt);
+  return dayOfText(f["term.startDate"], signed, startDay) ?? dayOfText(f["start.date"], signed, startDay) ?? signedAt.slice(0, 10);
+}
+
 /** The term's end (YYYY-MM-DD) from a signed proposal's fields, or null when they don't say. */
 export function termEndOf(f: Record<string, string>, signedAt: string): string | null {
-  const signed = Date.parse(signedAt);
-  // An end with no year is the first one after signing: the nearest to half a year on.
-  const end = dayOfText(f["term.endDate"], signed + HALF_YEAR);
+  const start = termStartOf(f, signedAt);
+  const signed = signedAt.slice(0, 10);
+  // An end with no year is the first such day after the start (and after signing): January 5 to "January 4" is a full year.
+  const end = endAfter(f["term.endDate"], start > signed ? start : signed);
   if (end) return end;
   const months = monthsOf(f);
   if (!months) return null;
-  const start = dayOfText(f["term.startDate"], signed) ?? dayOfText(f["start.date"], signed) ?? signedAt.slice(0, 10);
   return addMonths(start, months);
 }
 
@@ -75,8 +83,9 @@ export function renewalFields(f: Record<string, string>, end: string, nowMs: num
   if (f["term.startDate"]) out["term.startDate"] = fmt(start);
   if (f["start.date"]) out["start.date"] = fmt(start);
   if (f["term.endDate"]) {
-    const before = Date.parse(end) - HALF_YEAR;
-    const oldStart = dayOfText(f["term.startDate"], before) ?? dayOfText(f["start.date"], before);
+    // The term that is ending began on the last such day before its end.
+    const before = Date.parse(end) - DAY;
+    const oldStart = dayOfText(f["term.startDate"], before, dayUpTo) ?? dayOfText(f["start.date"], before, dayUpTo);
     const span = months ?? (oldStart ? Math.max(1, Math.round((Date.parse(end) - Date.parse(oldStart)) / (30.44 * DAY))) : 12);
     out["term.endDate"] = fmt(addMonths(start, span));
   }
