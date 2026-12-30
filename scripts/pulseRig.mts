@@ -7,6 +7,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { stopServer, untilUp } from "./testServer.mjs";
 
 export const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 export const DAY = 86_400_000;
@@ -118,13 +119,9 @@ export async function startApp(port: number, dir: string, on: number, more: Reco
   let log = "";
   server.stdout.on("data", (x) => (log += x));
   server.stderr.on("data", (x) => (log += x));
-  let up = false;
-  for (let k = 0; k < 120 && !up; k++) {
-    up = await fetch(`${base}/api/health`).then((r) => r.ok, () => false);
-    if (!up) await new Promise((r) => setTimeout(r, 500));
-  }
-  check(`the server is up, ${on} of the switches on`, up, log.slice(-400));
-  return { base, log: () => log, stop: () => new Promise<void>((r) => (server.once("exit", () => r()), server.kill())) };
+  await untilUp(server, `${base}/api/health`, () => log);
+  check(`the server is up, ${on} of the switches on`, true);
+  return { base, log: () => log, stop: () => stopServer(server) };
 }
 export const shotsDir = (): string | undefined => {
   const d = process.env.SHOTS_DIR;
