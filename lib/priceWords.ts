@@ -39,6 +39,8 @@ export const LOW_CREDITS = Math.max(COMPANY_PRICE, CONTACT_PRICE);
 export const creditsSay = (k: number) => `${k.toLocaleString("en-US")} ${k === 1 ? "credit" : "credits"}`;
 /** What opening a company costs on Free: "3 credits". It opens everything on the company but email and phone. */
 export const COMPANY_SAY = creditsSay(COMPANY_PRICE);
+/** Beside an email the member brought themselves (their files, their Google). It never costs a credit. */
+export const YOURS_FREE = "Yours, free";
 /** An email or a phone number: "3 credits". */
 export const CONTACT_SAY = creditsSay(CONTACT_PRICE);
 /** An email Your first reply opens free (lib/firstReply.ts). */
@@ -53,6 +55,8 @@ export const NOTHING_HERE = "Nothing is on file here yet.";
 export const NOTHING_THERE = "Nothing is on file there yet";
 export const OPEN_EMPTY = "Open it free";
 export const EMPTY_LINE = "Opened free, nothing was on file";
+/** In the credit history: credits back for an email or phone that was in the member's own contacts when they paid (lib/ownContacts.ts). */
+export const YOURS_REFUND = "Given back: already in your own contacts";
 export const EMPTY_REFUND = "Given back: nothing was on file";
 export const EMPTY_NO_MORE = `Something was added here since, so opening this company costs ${COMPANY_SAY} now. Nothing was spent.`;
 /** What adding a missing email or phone earns: "3 credits". */

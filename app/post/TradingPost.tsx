@@ -4497,8 +4497,8 @@ function Empty({
       p = "Open a company and choose Follow. When someone adds a fact there, you'll see it here. Following is free.";
       actions = [all];
     } else if (tab === "unlocked") {
-      h = "You haven't unlocked anything yet";
-      p = "What you unlock stays visible to you, and its company is listed here.";
+      h = "You haven't opened a company yet";
+      p = "Every company you open is listed here.";
       actions = [all];
     } else if (tab === "hiring") {
       h = "No open fractional roles right now";
