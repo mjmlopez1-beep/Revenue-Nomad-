@@ -88,7 +88,9 @@ function readOf(token: string | null, sp: URLSearchParams): { what: string; work
     if (w2 === "map") {
       const ids = (n: string) => (sp.get(n) ?? "").slice(0, 600).split(",").filter((x) => /^[\w-]{1,60}$/.test(x)).slice(0, 20);
       const [people, cos] = [ids("new"), ids("open")];
-      return { what: `w2=map:${people.join()}:${cos.join()}`, work: async () => answer(await w2Map(token, undefined, people.length || cos.length ? { people, cos } : null), wrap) };
+      // One company, first and lit, with everyone who leads there ("Explore network" beside it on Home).
+      const at = ids("co")[0] ?? null;
+      return { what: `w2=map:${people.join()}:${cos.join()}:${at ?? ""}`, work: async () => answer(await w2Map(token, undefined, people.length || cos.length ? { people, cos } : null, at), wrap) };
     }
     if (w2 === "found") return { what: "w2=found", work: async () => answer(await w2Found(token), wrap) };
     return { what: "w2=home", work: async () => answer(await w2Home(token), wrap) };

@@ -1,6 +1,6 @@
 "use client";
 
-/** What Who's looking has for Home (RN_LOOK_HOME), read once after Home is drawn: Home never waits for it. Undefined: not here yet. Null: nothing to show. */
+/** What Who's looking has for Home (RN_LOOK_HOME, RN_HOME3), read once after Home is drawn: Home never waits for it. Undefined: not here yet. Null: nothing to show. */
 import { useEffect, useState } from "react";
 import { cardDeal } from "@/lib/visitors/lead";
 import type { LookingHome } from "@/lib/visitors/read";
@@ -9,7 +9,7 @@ import { useApp } from "../../shell/pages";
 export type HomeNews = LookingHome & { next: NonNullable<LookingHome["next"]> };
 export function useHomeNews(): HomeNews | null | undefined {
   const c = useApp();
-  const on = !!c.me.look2?.home;
+  const on = !!c.me.look2?.home || (!!c.me.look2 && !!c.me.home3);
   const [v, setV] = useState<HomeNews | null | undefined>(undefined);
   useEffect(() => {
     if (!on) return;

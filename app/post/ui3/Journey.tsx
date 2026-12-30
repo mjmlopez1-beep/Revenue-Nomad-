@@ -90,11 +90,11 @@ export function JourneyPanel({ why = {}, all = false }: { /** Opened from Home's
           </h2>
         </div>
       </div>
-      <PathBar done={new Set(j.steps.filter((s) => s.done).map((s) => s.n))} next={j.next?.n ?? null} title={false} />
+      <PathBar done={new Set(j.steps.filter((s) => s.done).map((s) => s.n))} next={j.next?.n ?? null} title={false} of={setup.length ? undefined : j.of} />
       <ol className="jr-steps">
         {finish ? (
           <StepRow key="setup" s={finish} now={setupNow} just={false} />
-        ) : (
+        ) : !setup.length ? null : (
           <li className="jr-step quiet done jr-setup" data-step="setup" data-done="1">
             <span className="jr-mark" aria-hidden>
               <Ic n="check" />

@@ -34,7 +34,9 @@ export type PickCan =
   /** Locked with nothing free: its page says what opening it costs. */
   | "open-page"
   /** The trial's opens for today are used. */
-  | "capped";
+  | "capped"
+  /** Free, past today's free one: Pro opens it (the new Home alone, RN_HOME3). */
+  | "pro";
 
 export interface DayPick {
   co: DayCo;
@@ -58,6 +60,8 @@ export interface DayPick {
   can: PickCan;
   /** The deal it became (added, moved). */
   entry?: string;
+  /** The best way in, for the new Home (RN_HOME3). Left out while the company is locked. */
+  way?: DayWay;
 }
 
 /** One person on the way in, as the member may see them. */
@@ -108,6 +112,8 @@ export interface DayTarget {
   way: DayWay | null;
   /** Why now, the fact its page gives: "Northwind Labs is hiring a Head of Sales." Null with nothing current on file. */
   why?: string | null;
+  /** Not now, on the new Home (RN_HOME3): it leads again in a few days, and is on Pipeline all along. */
+  later?: true;
 }
 
 export type FollowAct =
@@ -388,6 +394,8 @@ export type DayTap =
   | { t: "sent"; entry: string }
   /** A target's intro was asked for: at Sent, "Asked Dana", out of the ones waiting for a first note. */
   | { t: "asked"; entry: string }
+  /** Not now to a target waiting for its first note (the new Home). */
+  | { t: "later"; entry: string }
   /** A follow-up done or hidden. `to`: the stage the deal moved to, when it did. */
   | { t: "followed"; key: string; to?: Stage }
   /** What a deal is worth. */
@@ -440,6 +448,8 @@ export function after(d: HomeDay, a: DayTap): HomeDay {
       };
     case "asked":
       return { ...d, picks: d.picks.map((x) => (x.entry === a.entry ? { ...x, state: "moved", asked: true } : x)), targets: d.targets.filter((x) => x.entry !== a.entry), pipeline: moved(d.pipeline, a.entry, "sent") };
+    case "later":
+      return { ...d, targets: d.targets.map((x) => (x.entry === a.entry ? { ...x, later: true } : x)) };
     case "followed": {
       const f = d.follow.find((x) => x.key === a.key);
       if (!f) return d;

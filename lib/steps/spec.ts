@@ -42,7 +42,7 @@ interface Shape {
 export const STEPS = {
   session_start: { must: { via: ["straight", "crystal_email", "invite", "slack", "other"] } },
   page: { must: { empty: "bool" } },
-  setup: { must: { step: ["start", "ai", "ask", "connect", "manual", "quick", "check", "review", "slack", "done", "later"] } },
+  setup: { must: { step: ["start", "ai", "ask", "connect", "manual", "quick", "check", "review", "slack", "three", "done", "later"] } },
   connect: { must: { what: ["google", "linkedin", "contacts_file", "slack", "granola", "clay"], result: ["started", "done", "failed"] }, may: { why: WHYS }, server: true },
   did: { must: { action: ACTIONS, ok: "bool" }, may: { why: WHYS, count: ["1", "2to5", "over5"] }, server: true },
   search: { must: { found: ["none", "1to9", "10plus"] } },
