@@ -17,7 +17,7 @@ import { useAsks, useSlot } from "./look2/useSlot";
 import { nextAsk } from "../stepAsks";
 import { DayBones, HomeLoop, Requests } from "./HomeLoop";
 import { useDay } from "./homeDayStore";
-import { awayWords, emptyDay, firstTarget } from "@/lib/dayTypes";
+import { awayWords, firstTarget } from "@/lib/dayTypes";
 import { withoutLead } from "@/lib/firstReply";
 import { firstWaits } from "@/lib/visitors/lead";
 import { FEATURE_NAME } from "@/lib/radar/types";
@@ -255,9 +255,9 @@ function LoopHome() {
               <AfterTrialCard after={me.plan.afterTrial} step={slot?.is === "step" ? slot.step.key : null} />
               <FreeToday me={me} />
             </Fold>
-          ) : first || day?.reply ? null : (
+          ) : day?.reply ? null : (
             // Your first reply is the guide while it is on the page: one at a time.
-            <PathRow empty={!!day && emptyDay(day)} carded={slot?.is === "step"} />
+            <PathRow carded={slot?.is === "step"} />
           )}
           {me.gdrive && !me.asks && !first && !day?.reply ? <HomeDrive on /> : null}
           {/* Day 3: the fractionals who joined from the member's invites, Build your pod (Day1.tsx PodCard). */}

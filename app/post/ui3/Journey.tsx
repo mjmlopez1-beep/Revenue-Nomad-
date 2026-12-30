@@ -219,22 +219,21 @@ function PathAll() {
   return <JourneyPanel all why={{ network: networkPayoff(funnel?.target.length ?? 0) }} />;
 }
 
-/** Under the daily loop: the path as one quiet row, "9 of 11 done", the next step and its button. See all steps opens the list in place. */
-export function PathRow({ empty = false, carded = false }: { /** The next step has its own card above, with the count and See all steps on it (RN_LOOK_HOME). */ carded?: boolean; /** Nothing to add today: a step that needs a company names no next. */ empty?: boolean }) {
+/** Under the daily loop: the path as one quiet row, "9 of 11 done", the next step and its button. See all steps opens the list in place. Every step names its next and has its button, whatever the day holds. */
+export function PathRow({ carded = false }: { /** The next step has its own card above, with the count and See all steps on it (RN_LOOK_HOME). */ carded?: boolean } = {}) {
   const c = useApp();
   const j = c.start.journey;
   const [opened, setOpened] = useState(false);
   if (!j.next || carded) return null;
   const k = j.next.key;
-  // Nothing is in the pipeline and nothing stands out: "move it" has no company to move, so the row keeps the count alone.
   // RN_LOOK_HOME: a step is asked for on its own card or not at all, so the row keeps the count and See all steps.
-  const next = c.me.asks || (k === "pipeline" && empty) ? null : k === "pipeline" ? "add your first target" : j.next.label.replace(/^./, (x) => x.toLowerCase());
+  const next = c.me.asks ? null : k === "pipeline" ? "add your first target" : j.next.label.replace(/^./, (x) => x.toLowerCase());
   return (
     <Fold
       name="path"
       more="See all steps"
       onOpen={() => setOpened(true)}
-      act={next && k !== "pipeline" ? { label: j.next.go, go: () => c.start.runJourney(k) } : null}
+      act={next ? { label: j.next.go, go: () => c.start.runJourney(k) } : null}
       title={
         <>
           <b data-journey-count={`${j.done}/${j.of}`}>{journeyCount(j)}</b>

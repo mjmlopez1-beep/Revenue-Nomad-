@@ -195,7 +195,8 @@ export function Pipe2({ view }: { view: PipelineView }) {
     setTabKey("money");
     setMoneyAt({ setup: true, files: true });
   }, [money]);
-  const waits = useFirstVisit(bi && money, () => !stack.length && !sheet && !side && !over && !moneyAt && !files.current && !peekDealFocus() && setup());
+  // A deal already in play is what the member came for: Pipeline opens on it, and "Set up" waits on Deals.
+  const waits = useFirstVisit(bi && money, () => !deals.some((r) => isOpen(r.stage)) && !stack.length && !sheet && !side && !over && !moneyAt && !files.current && !peekDealFocus() && setup());
   useEffect(() => {
     if (!bi) return;
     const look = () => {

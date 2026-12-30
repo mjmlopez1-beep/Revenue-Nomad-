@@ -682,7 +682,10 @@ function Found({
   /** Everyone they know at a company on Merlin, open or locked: the count Home and My Network show (model.ts knownCount). */
   const k = people.length + lockedPeople;
   /** Companies with a warm way in: the one count Home, the nav, My Network and Warm Paths show (ui3/model.ts warmPathCount). */
+  const rest = k - top.length;
   const locked = warmPathCount(useWarmShared().data, paths?.lockedWays ?? 0);
+  /** Of those, the ones to go after now: Warm Paths' own headline count, said beside the total so neither reads as the other. */
+  const now = paths?.now ?? 0;
   return (
     <div className="cp cp-found" role="status">
       {step && (
@@ -702,7 +705,7 @@ function Found({
           ? `It read ${n(info.rows + info.skipped)} ${info.rows + info.skipped === 1 ? "row" : "rows"} and kept only who they are${what === "linkedin" ? " and when you connected" : ""}.`
           : "Merlin keeps only who they are and when you last spoke."}{" "}
         {k && locked
-          ? `You have a way in at ${n(locked)} ${locked === 1 ? "company" : "companies"}. See ${locked === 1 ? "it" : "them"} on Warm Paths.`
+          ? `You have a way in at ${n(locked)} ${locked === 1 ? "company" : "companies"}. ${now && now < locked ? `Go after ${n(now)} of them now` : `See ${locked === 1 ? "it" : "them"}`} on Warm Paths.`
           : k
             ? "Each one is now a way in."
             : locked
@@ -724,6 +727,12 @@ function Found({
           ))}
         </ul>
       )}
+      {/* The title counts everyone: whoever is not listed is said, so the two agree. */}
+      {top.length > 0 && rest > 0 ? (
+        <span className="cp-lead" data-found-rest={rest}>
+          {`And ${n(rest)} more${rest === lockedPeople ? (rest === 1 ? " at a locked company" : " at locked companies") : ""}.`}
+        </span>
+      ) : null}
       <div className="cp-row">
         {onSeeKnown && k > 0 && (
           <button type="button" className="btn btn-pine" onClick={onSeeKnown}>
@@ -733,16 +742,20 @@ function Found({
         <button type="button" className="btn btn-ghost" onClick={onMore}>
           Add another source
         </button>
+        {onNext && !step ? (
+          <button type="button" className="btn btn-ghost" onClick={onNext}>
+            {nextLabel}
+          </button>
+        ) : null}
       </div>
-      {onNext && (
+      {onNext && step ? (
         <span className="cp-next">
-          <strong>{step ? `Next, step ${step.n + 1}.` : "Next."}</strong>{" "}
+          <strong>Next, step {step.n + 1}.</strong>{" "}
           <button type="button" className="tp-flink" onClick={onNext}>
             {nextLabel}
           </button>
-          . Add more sources at any time from Tools.
         </span>
-      )}
+      ) : null}
     </div>
   );
 }

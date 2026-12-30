@@ -153,10 +153,14 @@ async function build(token: string, tz: string, nowMs: number, since: string | n
 }
 
 /** What Warm Paths counts for this member (kept by warmFor): someone of theirs at an open company, and any held at locked ones. */
-export function waysAt(seed: Seed, s: State, m: Member, nowMs: number): { held: boolean; conn: (id: string) => boolean } {
+export function waysAt(seed: Seed, s: State, m: Member, nowMs: number): { held: boolean; heldAt: (id: string) => boolean; conn: (id: string) => boolean } {
   const layers = warmLayersKept(seed, s, m, nowMs);
   return {
     held: (layers?.counts.held ?? 0) > 0,
+    heldAt: (id) => {
+      const co = companyInternalOf(seed, s, id);
+      return !!co && !!layers?.heldAt.has(co);
+    },
     conn: (id) => {
       const co = companyInternalOf(seed, s, id);
       return !!co && !!layers?.cos.get(co)?.keys.length;
@@ -287,7 +291,7 @@ export function picksOf(mv: MovesAnswer, pipe: PipelineView, today: string, own:
         fits: !icpIsBlank(me.icp ?? null),
         signal: signalWords(w.row, move?.open ?? null, today),
         warm: !!w.warm,
-        ...(w.warm ? {} : hidden ? (own.held ? { held: true as const } : {}) : own.conn(w.id) ? { conn: true as const } : {}),
+        ...(w.warm ? {} : hidden ? (name && own.heldAt ? (own.heldAt(w.id) ? { inside: true as const } : {}) : own.held ? { held: true as const } : {}) : own.conn(w.id) ? { conn: true as const } : {}),
         state: !added ? "open" : deal!.stage === "reach" && deal!.intro?.status !== "asked" ? "added" : "moved",
         ...(deal && (deal.stage === "reach" || deal.stage === "sent") && deal.intro?.status === "asked" ? { asked: true as const } : {}),
         can,

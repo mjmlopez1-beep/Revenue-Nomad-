@@ -124,6 +124,8 @@
 .ui3 .dl-net { gap: 18px; }
 .ui3 .dl-people { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 14px; list-style: none; margin: 0; padding: 0; }
 .ui3 .dl-people > li { display: flex; flex-direction: column; gap: 10px; min-width: 0; max-width: 420px; padding: 16px; border-radius: 12px; background: var(--m-bg); }
+/* Faces in a row sit at one height, however many lines each title takes. */
+.ui3 .dl-people .dl-who { align-items: flex-start; }
 .ui3 .dl-people .m-btn { width: 100%; }
 .ui3 .dl-people > li > .iv1-con { margin-top: auto; justify-items: stretch; }
 .ui3 .dl-people .iv1-done { display: grid; place-items: center; min-height: 44px; }

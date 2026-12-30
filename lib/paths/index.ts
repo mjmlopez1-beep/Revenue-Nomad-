@@ -958,13 +958,22 @@ export const factsOf = (seed: Seed, s: State, id: string, cut?: Uncleared) => {
 
 /* ---------- the specific ask: who someone can introduce the member to ---------- */
 
-const ROLE_HEAD = /^\s*(new open role|open role)\s*:\s*/i;
+/** "New open role: ", "New fractional role: ", "Contract role: " before a posting's title (lib/roleWork.ts roleLabel). */
+const ROLE_HEAD = /^\s*(?:new\s+)?([a-z-]+)\s+role\s*:\s*/i;
+const TEAM_HEAD = /^\s*open now\s*:\s*/i;
 /** A Crystal Ball row's line as a clause after the company: "hired a fractional CMO 1 month ago", "posted an open VP Sales role". */
 export function nowClause(row: RadarSentRow | undefined): string | null {
   const head = (row?.l ?? "").split(" · ")[0].trim();
   if (!row || !head) return null;
   if (row.kind === "role") {
-    const t = head.replace(ROLE_HEAD, "").replace(/\s*[([{].*$/, "").trim();
+    if (TEAM_HEAD.test(head)) {
+      const n = head.replace(TEAM_HEAD, "").replace(/\s*[([{].*$/, "").trim();
+      return /^\d{1,2} [^\d$€£]+ roles$/.test(n) ? `posted ${n}` : "posted new roles";
+    }
+    // The kind of work the label names stays with the title: "posted an open fractional Head of Sales role".
+    const word = (ROLE_HEAD.exec(head)?.[1] ?? "").toLowerCase();
+    const name = head.replace(ROLE_HEAD, "").replace(/\s*[([{].*$/, "").trim();
+    const t = name && word && word !== "open" && !new RegExp(`\\b${word}\\b`, "i").test(name) ? `${word} ${name}` : name;
     return t && !/\d{2,}|[$€£]/.test(t) ? `posted an open ${t} role` : "posted an open fractional role";
   }
   if (row.kind === "funding") return "just raised a round";

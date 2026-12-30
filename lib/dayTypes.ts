@@ -49,8 +49,10 @@ export interface DayPick {
   /** "Signal this week", or its real age. */
   signal: string;
   warm: boolean;
-  /** Locked, while the member's own files reach people at locked companies: said the same on every locked one, never which. */
+  /** Locked and shown without its name, while the member's own files reach people at locked companies: said the same on every such one, never which. */
   held?: true;
+  /** Locked, shown by its name, and the member's own files reach someone there: said for that company, as Warm Paths lists it. Who it is waits until it is open. */
+  inside?: true;
   /** Not warm, and someone from their own files or Google is there: on file, never in touch that Merlin can see. */
   conn?: true;
   /** "open": theirs to add. "added": in their targets, nothing sent yet. "moved": in the pipeline, already past Target. */
@@ -296,10 +298,10 @@ export function morePicks(picks: readonly DayPick[]): string | null {
   return open.every((p) => p.fits) ? `${n0(open.length)} more ${open.length === 1 ? "company fits" : "companies fit"} you today.` : `${n0(open.length)} more ${open.length === 1 ? "company" : "companies"} to target today.`;
 }
 
-/** The page's one sentence. It names what the member does next, and is true of the sections under it. */
-export function dayHead(d: Pick<HomeDay, "picks" | "targets" | "follow" | "pipeline" | "ready" | "closed" | "lead">): string {
+/** The page's one sentence. It names what the member does next, and is true of the sections under it. `again`: they saw their first target named already, so the line is its next step. */
+export function dayHead(d: Pick<HomeDay, "picks" | "targets" | "follow" | "pipeline" | "ready" | "closed" | "lead">, again = false): string {
   const one = firstTarget(d);
-  if (one) return `Your first target is ${one.co.name}.`;
+  if (one && !again) return `Your first target is ${one.co.name}.`;
   // Targets added today and nothing sent yet: the next step is that company (activation, CLAUDE.md).
   const t = d.targets[0];
   if (t?.co.name && t.added === "Added today" && !d.pipeline.some((s) => s.key !== "reach" && s.deals.length)) return t.way?.catchUp ? `${t.way.button} at ${t.co.name} next.` : t.way && /^(Ask|Write to) /.test(t.way.button) ? `${t.way.button} about ${t.co.name} next.` : `Write to ${t.co.name} next.`;
@@ -376,7 +378,9 @@ export const targetMoves = (name: string | null, w: DayWay | null): string | nul
 export const NO_WARM = "No warm path yet";
 /** Their own connection works there. Warm Paths counts it, so Home never says there is no path. */
 export const CONN_WARM = "You have a connection there";
-/** At a locked company once the member's own files are in: their match is never said for one company, so neither is "no". */
+/** At a locked company the page names, once the member's own files are in and reach someone there. */
+export const IN_WARM = "You have a way in there";
+/** At a locked company shown without its name once the member's own files are in: their match is never said for that one, so neither is "no". */
 export const HELD_WARM = "Open it to check who you know there.";
 /** "Added today", "Added Dec 14". */
 export const addedWords = (day: string, today: string) => (day === today ? "Added today" : `Added ${shortDay(day)}`);
