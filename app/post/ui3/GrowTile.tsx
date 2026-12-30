@@ -13,6 +13,7 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { loadGrowTile, openInviteKnown } from "../growStore";
 import { useApp } from "../shell/pages";
+import { openWarmMap } from "./data";
 import { Failed, Loading } from "../states";
 import { HowThis } from "../HowThis";
 import { CoLogo, Av } from "./parts";
@@ -76,7 +77,7 @@ export function GrowTile({ preload, onHead, onlyNew = false }: { preload?: Tile;
             if (!co.name)
               return (
                 <li key={co.id}>
-                  <button type="button" className="gt-co gt-co-locked" onClick={() => c.openPage("warm")} aria-label="This company, locked. See your map" data-map-target data-locked>
+                  <button type="button" className="gt-co gt-co-locked" onClick={() => openWarmMap(c)} aria-label="This company, locked. See your map" data-map-target data-locked>
                     <span className="m-logo gt-co-lock" style={{ "--s": "28px" } as CSSProperties} aria-hidden="true">
                       ?
                     </span>
@@ -103,7 +104,7 @@ export function GrowTile({ preload, onHead, onlyNew = false }: { preload?: Tile;
           })}
           {(k.more ?? 0) > 0 && (
             <li>
-              <button type="button" className="gt-co gt-co-more" onClick={() => c.openPage("warm")} aria-label={`${k.more} more targets. See your map`} data-map-more={k.more}>
+              <button type="button" className="gt-co gt-co-more" onClick={() => openWarmMap(c)} aria-label={`${k.more} more targets. See your map`} data-map-more={k.more}>
                 <span>+{k.more}</span>
               </button>
             </li>
@@ -127,7 +128,7 @@ export function GrowTile({ preload, onHead, onlyNew = false }: { preload?: Tile;
             {k.invite}
           </button>
         )}
-        <button type="button" className={`m-btn ${k.invite ? "m-btn-secondary" : "m-btn-primary"}`} onClick={() => c.openPage("warm")} data-see-map>
+        <button type="button" className={`m-btn ${k.invite ? "m-btn-secondary" : "m-btn-primary"}`} onClick={() => openWarmMap(c)} data-see-map>
           See your map
         </button>
       </div>

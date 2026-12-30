@@ -11,6 +11,7 @@
  * A name opens their card (Message, Refer a company, Team up; Seats, Evidence, Connection).
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type MouseEventHandler, type ReactNode, type RefObject } from "react";
+import { useMore, usePlace } from "../../../../ui/place";
 import type { FractionalRec } from "@/lib/tableTypes";
 import { KNOWN_WORDS, connectedLine, type ConnectedPerson, type PeerRec } from "@/lib/peersCore";
 import { INVITE_EARN_RULE } from "@/lib/tableFields";
@@ -106,18 +107,42 @@ export interface FxLook {
   muted: (r: FractionalRec) => boolean;
 }
 
+/** The list's filters, kept as short choices: "c:diff", "fn:Sales". */
+function useFxPlace(name: string): [FxFilters, (x: FxFilters | ((was: FxFilters) => FxFilters)) => void] {
+  const [v, setV] = usePlace<string[]>(name, NO_FX);
+  const f = useMemo(() => {
+    const out = fxNone();
+    for (const x of v) {
+      const [k, w] = [x.slice(0, x.indexOf(":")), x.slice(x.indexOf(":") + 1)];
+      if (k === "c") out.chips.push(w as FxChip);
+      else out[k as Pick] = w;
+    }
+    return out;
+  }, [v]);
+  const now = useRef(f);
+  now.current = f;
+  const set = useCallback(
+    (x: FxFilters | ((was: FxFilters) => FxFilters)) => {
+      const to = (now.current = typeof x === "function" ? x(now.current) : x);
+      setV([...to.chips.map((c) => `c:${c}`), ...(["fn", "level", "region", "industry"] as const).flatMap((k) => (to[k] ? [`${k}:${to[k]}`] : []))]);
+    },
+    [setV],
+  );
+  return [f, set];
+}
+const NO_FX: string[] = [];
+
 export function FractionalsView({ records, data, failed, load, peers, peersFailed, startConnected, look }: { look?: { Page: ComponentType<{ x: FxLook }>; Filters: ComponentType<{ x: FxFiltersLook }> }; records: FractionalRec[]; data: ReturnType<typeof useFractionals>["data"]; failed: ReturnType<typeof useFractionals>["failed"]; load: () => Promise<void>; peers: Peers; peersFailed: boolean; /** Counts up each time another page asks for the Connected list. */ startConnected: number }) {
   const c = useApp();
   const me = c.me;
   const toast = useToast();
   const hasIcp = !!me.icp && !!(me.icp.industries.length || me.icp.employees.length || me.icp.revenue.length || me.icp.countries.length);
-  const [view, setView] = useState<View>("all");
+  const [view, setView] = usePlace<View>("fr.view", "all");
   useEffect(() => void (startConnected && setView("connected")), [startConnected]);
-  const [f, setF] = useState<FxFilters>(fxNone());
-  const [text, setText] = useState("");
-  const [q, setQ] = useState("");
-  const [n, setN] = useState(STEP);
-  const [open, setOpen] = useState<string | null>(null);
+  const [f, setF] = useFxPlace("fr.filters");
+  const [text, setText] = usePlace<string>("fr.q", "");
+  const [q, setQ] = useState(text);
+  const [open, setOpen] = usePlace<string | null>("fr.open", null, { sheet: true });
   const [you, setYou] = useState(false);
   const [invite, setInvite] = useState(false);
   const [filters, setFilters] = useState(false);
@@ -202,7 +227,7 @@ export function FractionalsView({ records, data, failed, load, peers, peersFaile
   const counts = useMemo(() => fxViewCounts(textRecs, ctx), [textRecs, ctx]);
   const chipN = useMemo(() => fxChipCounts(textRecs, viewNow, fNow, ctx), [textRecs, viewNow, fNow, ctx]);
   const pickers = useMemo(() => (filters ? fxPickers(textRecs, viewNow, ctx, true) : null), [filters, textRecs, viewNow, ctx]);
-  useEffect(() => setN(STEP), [viewNow, fNow, s.words.join(" ")]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [n, setN] = useMore("fr.rows", JSON.stringify([viewNow, fNow, s.words]), STEP);
   /** The list is scoped (a view other than All, a filter or a search): the cards step aside. */
   const scoped = viewNow !== "all" || fxAny(fNow) || s.words.length > 0;
   const showDoors = ready && !scoped && doors.length > 0;

@@ -21,6 +21,7 @@ import { PageShell } from "./frames";
 import { Count } from "../loadState";
 import { BallArt } from "../ball";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useMore, usePlace, usePlaceOf, usePlaceSet } from "../../ui/place";
 import { crystalView, onCrystalView, setCrystalView, type CrystalView } from "./crystalView";
 import { useLookCount } from "./lookCount";
 import dynamic from "next/dynamic";
@@ -70,7 +71,6 @@ const Legacy = onDemand((loading) => dynamic(() => import("../crystal/CrystalBal
 const GROUP_TIP: Record<TuneGroup, string> = Object.fromEntries(TUNE_GROUPS.map((g) => [g.key, GROUP_HELP[g.key]])) as Record<TuneGroup, string>;
 /** Cards drawn at first, and added by each Show more (owner audit 2026-12-03: 167 cards at once made a 210,000 character page). */
 export const CB_PAGE = 20;
-let tableMode = false;
 
 interface CRow {
   row: RadarRow;
@@ -90,8 +90,8 @@ export function Ui3Crystal() {
   const view = s.radar.data ?? (pend ? s.radar.stale : null);
   const me = c.me;
   const fn = view?.function ?? me.function ?? null;
-  const [table, setTable] = useState(tableMode);
-  const cview0 = useSyncExternalStore(onCrystalView, crystalView, () => "signals" as const);
+  const [table, flip] = usePlace<boolean>("cb.table", false);
+  const cview0 = usePlaceOf<CrystalView>("cb.view", "signals", { get: crystalView, set: setCrystalView, on: onCrystalView });
   const cview = cview0 === "looking" && !c.me.visitors ? "signals" : cview0;
   // The app opened from a Slack post about a company looking (?p=radar&look=…).
   const look = useMemo(() => (c.me.visitors ? openedLook() : null), [c.me.visitors]);
@@ -99,7 +99,6 @@ export function Ui3Crystal() {
   const likeCrumbs = [{ label: "Crystal Ball", href: "#", go: () => setCrystalView("signals") }];
   useUi3Head(cview !== "signals" ? likeCrumbs : [], cview === "looking" ? "Who's looking" : cview === "lookalikes" ? "Lookalikes" : table ? "Crystal Ball · Table and tuning" : "Crystal Ball");
   useClayBack();
-  const flip = (on: boolean) => ((tableMode = on), setTable(on));
 
   const today = view?.today ?? new Date().toISOString().slice(0, 10);
   // Every company with a signal, open roles included: an open fractional role in the member's function is the strongest
@@ -136,7 +135,7 @@ export function Ui3Crystal() {
   const [mySignals, setMySignals] = useState(false);
   // Role posted is every open role on Merlin (owner, Dec 22, 2026: Hiring now is this filter), at Hiring now's own address.
   const atRoles = c.page === "table" && c.table.tab === "hiring";
-  const [kind0, setKindRaw] = useState<"all" | "new" | "actnow" | TuneGroup>("all");
+  const [kind0, setKindRaw] = usePlace<"all" | "new" | "actnow" | TuneGroup>("cb.kind", "all");
   const kind = atRoles ? "role" : kind0;
   const setKind = (k: typeof kind0) => {
     if (k === "role") return c.legacy.homeProps.roles.go();
@@ -149,11 +148,10 @@ export function Ui3Crystal() {
   useEffect(() => {
     if (signals && takeOpenedActNow()) setKind("actnow");
   }, [signals]);
-  const [open, setOpen] = useState<Record<string, boolean>>({});
+  const [open, setOpen] = usePlaceSet<string>("cb.why");
   const list = rows.filter((r) => kind === "all" || (kind === "new" ? r.fresh : r.group === kind));
   // The first CB_PAGE cards, then CB_PAGE more a tap: a new tab, company or range starts again from the first.
-  const [showN, setShowN] = useState(CB_PAGE);
-  useEffect(() => setShowN(CB_PAGE), [kind, view?.range]);
+  const [showN, setShowN] = useMore("cb.more", `${kind}|${view?.range ?? ""}`, CB_PAGE);
   const page = list.slice(0, showN);
   const groups = TUNE_GROUPS.filter((g) => g.key !== "role").map((g) => ({ k: g.key, n: rows.filter((r) => r.group === g.key).length })).filter((g) => g.n > 0);
   // Act now is the part of All that passes the member's signal rules: counted from the same companies All lists.
@@ -355,8 +353,8 @@ export function Ui3Crystal() {
                     r={r}
                     fn={fn}
                     today={today}
-                    open={!!open[r.row.id]}
-                    onWhy={() => setOpen((o) => ({ ...o, [r.row.id]: !o[r.row.id] }))}
+                    open={open.has(r.row.id)}
+                    onWhy={() => setOpen((o) => (o.delete(r.row.id) || o.add(r.row.id), o))}
                     onExplore={() => explore(r)}
                     onWatch={() => void acts.follow(r.row.id, !r.i.c.following)}
                   />

@@ -25,6 +25,7 @@
  *                         today's panel (the member's own Claude, marked for review).
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { usePlace } from "../../../../ui/place";
 import { useToast } from "../../../../ui/shared";
 import { useApp } from "../../../shell/pages";
 import { usePipeline } from "../../../pipelineStore";
@@ -145,8 +146,8 @@ function Bank() {
     if (!anyUsed) return;
     void fetch("/api/proposals3", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "list" }) }).then((r) => (r.ok ? r.json() : null)).then((j) => j?.rows && setPropTitles(Object.fromEntries((j.rows as { id: string; title: string }[]).map((r) => [r.id, r.title])))).catch(() => null);
   }, [anyUsed]);
-  const [q, setQ] = useState("");
-  const [tag, setTag] = useState<string>("all");
+  const [q, setQ] = usePlace<string>("ev.q", "");
+  const [tag, setTag] = usePlace<string>("ev.tag", "all");
   const [wiz, setWiz] = useState<{ start: WizResume | null } | null>(null);
   const [resume, setResume] = useState<WizResume | null>(null);
   const [bfm, setBfm] = useState(false);

@@ -2,6 +2,7 @@
 
 /** Community, Referrals in the look of Dec 28, 2026 (RN_COMM3): what waits for the member, what they referred, and the ways to work together. The actions are ReferralsView.tsx's own. */
 import { useMemo, useState, type ReactNode } from "react";
+import { usePlace } from "../../../../../ui/place";
 import type { FractionalRec } from "@/lib/tableTypes";
 import { formerLine } from "@/lib/formerName";
 import { PASS_DAILY, type LeadRec, type PeersView, type TeamRec } from "@/lib/peersCore";
@@ -38,7 +39,7 @@ export function Referrals3({ peers, records, failed, openTeam, openPartners }: {
   const [busy, setBusy] = useState<string | null>(null);
   const [taken, setTaken] = useState<LeadRec | null>(null);
   const [refer, setRefer] = useState(false);
-  const [all, setAll] = useState(false);
+  const [all, setAll] = usePlace<boolean>("ref.all", false);
   const leads = useMemo(() => (peers?.inbox ?? []).filter((l) => l.status === "new").sort((a, b) => b.at.localeCompare(a.at)), [peers]);
   const asks = (peers?.teams ?? []).filter((t) => !t.invited && t.status === "invited");
   const run = async (id: string, action: Parameters<typeof peersAct>[0]) => {
@@ -235,7 +236,7 @@ function Ask({ t, pic, first, busy, onAnswer, onOpen }: { t: TeamRec; pic?: Pic;
 
 function Together({ peers, records, openTeam, openPartners }: { peers: PeersView; records: FractionalRec[]; openTeam: (id: string) => void; openPartners: () => void }) {
   const c = useApp();
-  const [on, setOn] = useState<string | null>(null);
+  const [on, setOn] = usePlace<string | null>("ref.way", null);
   const { groups } = useMemo(() => partnerGroups(c.infos, c.me), [c.infos, c.me]);
   const n = useMemo(() => onePerson(partnerRows(groups, records), null).length, [groups, records]);
   const live = peers.teams.filter((t) => t.status !== "ended" && t.status !== "declined");
