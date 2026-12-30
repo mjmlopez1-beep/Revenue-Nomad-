@@ -37,7 +37,7 @@ const sentence = (v: string) => {
 export function welcomeAlert(base: string, pick: WelcomePick | null): Alert {
   const home = links.home(base);
   if (!pick)
-    return { kind: "test", count: 1, headline: "Merlin is connected", lines: [WELCOME_FOOTER], url: home, footer: WELCOME_FOOTER };
+    return { kind: "test", count: 1, headline: "Merlin is connected", lines: ["Merlin posts when a company may need you."], url: home, footer: WELCOME_FOOTER };
   const named = !pick.hidden && !!pick.name;
   const title = named ? pick.name! : "A company that fits you";
   // S3: "Northwind Labs", then "Lost its VP Sales in November." The name is said once, as the link.
@@ -58,7 +58,6 @@ export function welcomeAlert(base: string, pick: WelcomePick | null): Alert {
         ...(named && url ? { link: url } : {}),
         text,
         ...(note ? { note } : {}),
-        button: { text: "Open in Merlin", url },
       },
     ],
   };
