@@ -441,6 +441,8 @@ async function browser() {
         } else check(`${w}: the one asked before waits under it, still by the short name`, /Waiting for Dana/.test(await zp.locator('[data-conn="waiting"]').innerText()) && !(await zp.locator("main").innerText()).includes(whole("mem_loop_dana")));
         await z.close();
         for (const [k, name] of Object.entries(NAMES)) {
+          // The same address again counts as a reload, and a phone then keeps the conversation open: each starts from the list.
+          await p.goto("about:blank");
           await go("?p=messages", ".ms2-rows");
           const row = p.locator(".ms2-rows button", { hasText: name }).first();
           await row.waitFor({ timeout: 15_000 }).catch(() => undefined);
