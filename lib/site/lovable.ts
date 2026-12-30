@@ -32,7 +32,7 @@ const app = () => ({ id: (process.env.LOVABLE_CLIENT_ID ?? "").trim(), secret: (
 const fake = () => ((u) => (/^http:\/\/127\.0\.0\.1:\d+$/.test(u) ? u : ""))(process.env.RN_LOVABLE_FAKE ?? "");
 const at = (u: string) => (fake() ? u.replace(/^https:\/\/(mcp\.)?lovable\.dev/, fake()) : u);
 const open = (keys: string): Keys => {
-  const k = row(JSON.parse(keys));
+  const k = row(parseOwn(keys));
   return { a: text(k.a), r: text(k.r) || null, till: Number(k.till) || 0, site: text(k.site) };
 };
 

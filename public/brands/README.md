@@ -19,5 +19,16 @@ Each file is the company's own favicon or mark, downloaded from that company's o
 | stripe.png | https://stripe.com/favicon.ico (largest frame) |
 | revenue-nomad.png | https://www.revenuenomad.com/icons/revenue-nomad-favicon.png |
 | clay.png | public/integrations/clay/clay-icon-64.png (already in the repo, from Clay's brand kit) |
-| webflow, wordpress, wix, squarespace, shopify, hubspot, framer, godaddy, ghost, drupal (.svg) | Simple Icons (CC0), each in the color it lists for that company |
-| lovable, replit, v0 (.svg) | Lobe Icons (MIT) |
+| webflow.svg | Simple Icons (CC0), in the color it lists for that company |
+| wordpress.svg | Simple Icons (CC0), in the color it lists for that company |
+| wix.svg | Simple Icons (CC0), in the color it lists for that company |
+| squarespace.svg | Simple Icons (CC0), in the color it lists for that company |
+| shopify.svg | Simple Icons (CC0), in the color it lists for that company |
+| hubspot.svg | Simple Icons (CC0), in the color it lists for that company |
+| framer.svg | https://www.framer.com/brand (the icon on that page, in its Black; its rules allow no color) |
+| godaddy.svg | Simple Icons (CC0), in the color it lists for that company |
+| ghost.svg | Simple Icons (CC0), in the color it lists for that company |
+| drupal.svg | Simple Icons (CC0), in the color it lists for that company |
+| lovable.svg | Lobe Icons (MIT) |
+| replit.svg | Lobe Icons (MIT) |
+| v0.svg | Lobe Icons (MIT) |

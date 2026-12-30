@@ -7,6 +7,7 @@
  * The website is the member's to name, so every request goes through lib/about/fetch.ts askJsonAt: https, a public address, no
  * redirect. What is asked is in CALLS and nothing else.
  */
+import { parseOwn } from "../ownKeys";
 import { askJsonAt, startUrl, testAllowance } from "../about/fetch";
 import { LINK_WORDS } from "./menuScript";
 import { SiteProblem, type SiteBuilder, type SiteRef } from "./types";
@@ -57,7 +58,7 @@ const gone = (e: unknown) => {
   throw e;
 };
 const open = (keys: string): Keys => {
-  const k = row(JSON.parse(keys));
+  const k = row(parseOwn(keys));
   return { api: text(k.api), home: text(k.home), name: text(k.name), u: text(k.u), p: text(k.p) };
 };
 
@@ -115,7 +116,7 @@ export const wordpress: SiteBuilder = {
   async keys(q, _back, keep) {
     const [u, p] = [q.get("user_login") ?? "", q.get("password") ?? ""];
     if (!keep || !u || u.length > 200 || !/^[A-Za-z0-9 ]{16,60}$/.test(p)) return null;
-    return JSON.stringify({ ...row(JSON.parse(keep)), u, p });
+    return JSON.stringify({ ...row(parseOwn(keep)), u, p });
   },
   async sites(keys) {
     const k = open(keys);
@@ -137,7 +138,7 @@ export const wordpress: SiteBuilder = {
       const rest = old ? now.split(old).join("") : now;
       theirs([...rest.matchAll(/<!-- wp:navigation-link (\{.*?\}) (?:\/)?-->/g)].map((m) => {
         try {
-          const j = row(JSON.parse(m[1]));
+          const j = row(parseOwn(m[1]));
           return { label: text(j.label), url: text(j.url) };
         } catch {
           return { label: "", url: "" };
