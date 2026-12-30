@@ -12,7 +12,7 @@
  * "Build the page" turns the outline into the page. The call's text stays in this tab and is never stored.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useFormEnd, useKept } from "../../../ui/keepForm";
+import { notTyped, useFormEnd, useKept } from "../../../ui/keepForm";
 import type { ProposalsView } from "@/lib/proposals/types";
 import type { Deal3, View3, Patch3 } from "@/lib/proposals/p3/server";
 import { defaultPick, type MoneyPick } from "@/lib/proposals/p3/money";
@@ -45,7 +45,7 @@ export function DealPicker({ text, company, setCompany, deal, setDeal }: { text:
       setDeals(r.deals);
       const b = r.best ? r.deals.find((d) => d.companyId === r.best) : null;
       // A Won deal is never picked silently: a proposal there is a renewal, and the member says so.
-      if (b && !b.won && !deal && !company) (setDeal(b.companyId), setCompany(b.name), setMatch(`Merlin's suggestion: ${r.why}.`));
+      if (b && !b.won && !deal && !company) (notTyped(b.companyId, b.name), setDeal(b.companyId), setCompany(b.name), setMatch(`Merlin's suggestion: ${r.why}.`));
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [text]);
@@ -103,12 +103,13 @@ export function Generating({ label, title, cover = "var(--m-forest)", on = "#f7f
 }
 
 export function BuilderStart({ list, onOpen, onClose }: { list: ProposalsView; onOpen: (v: View3, text: string, said: string) => void; onClose: () => void }) {
-  const [text, setText] = useKept("call", "text", "");
+  // The call is read once and never kept, here neither.
+  const [text, setText] = useState("");
   useFormEnd("call");
   const [kind, setKind] = useState<Kind>("call");
   const [label, setLabel] = useState("");
   const [company, setCompany] = useKept("call", "company", "");
-  const [deal, setDeal] = useState<string | null>(null);
+  const [deal, setDeal] = useKept<string | null>("call", "deal", null, (x) => typeof x === "string");
   const [site, setSite] = useKept("call", "site", "");
   const [agree, setAgree] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
@@ -135,6 +136,7 @@ export function BuilderStart({ list, onOpen, onClose }: { list: ProposalsView; o
     const r = await api<{ signer: { name?: string; email?: string }; site: string | null; fees: string[] }>({ op: "peek", text: t });
     if (r.error) return;
     setHint({ signer: r.signer.name ? `${r.signer.name}${r.signer.email ? `, ${r.signer.email}` : ""}` : undefined, fees: r.fees });
+    notTyped(r.site);
     if (r.site) setSite((s) => s || r.site!);
   }, []);
   const take = async (f: File) => {

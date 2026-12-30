@@ -21,7 +21,7 @@ if (!CHILD)
     ledger: [{ id: "l_start", memberId: "mem_free", delta: 20, reason: "gift", ref: "start", at: new Date(Date.now() - 2 * DAY).toISOString() }],
   });
 ownEnv(dir);
-Object.assign(process.env, { RESEND_API_KEY: "test-key", RN_EMAIL_FROM: "Merlin <post@example.com>", RN_PODS: "1", RN_POD_REACH: "1", RN_PROPOSALS: "1", RN_PROPOSALS3: "1", RN_EVIDENCE: "1" });
+Object.assign(process.env, { RESEND_API_KEY: "test-key", RN_EMAIL_FROM: "Merlin <post@example.com>", RN_PODS: "1", RN_POD_REACH: "1", RN_PROPOSALS: "1", RN_PROPOSALS3: "1", RN_EVIDENCE: "1", RN_ONCE: "1" });
 delete process.env.RN_EMAIL_API_URL;
 
 /* ---------- the mail service: a key it has taken answers again and sends nothing ---------- */
@@ -231,7 +231,41 @@ say("\n6. A restart");
   check("a new process answers the same ids with the first answers, and changes nothing", !!o && !o.bad.length && o.before === o.after && o.mails === 0, o ?? r.stderr.slice(-800));
 }
 
-say("\n7. Gone with the account");
+say("\n7. An answer goes after its day by itself");
+{
+  await T.tableInternals.mutate((s) => void ((s.onceDone ??= {}).mem_admin = [{ id: "old-old-old-old-old", at: new Date(Date.now() - 25 * HOUR).toISOString(), m: "" }]));
+  const had = (await st()).onceDone!.mem_vera.length;
+  await O.sweepOnce();
+  check("a member who never taps again has none left, and today's stay", !(await st()).onceDone!.mem_admin && (await st()).onceDone!.mem_vera.length === had, (await st()).onceDone!.mem_admin);
+}
+
+say("\n8. RN_ONCE off");
+{
+  await T.tableInternals.mutate((s) => void (delete s.onceDone, delete s.mailOut));
+  delete process.env.RN_ONCE;
+  const rate = (f: string, r: string) => act({ type: "benchRate", function: f, pricing: "Hourly", rate: r });
+  const id = newId();
+  const a = await tap("table", rate("Sales", "$310"), id, "dana");
+  const asked = await tap("table", rate("Sales", "$310"), id, "dana", true);
+  check("a tap runs, and no id or answer is written down", a.status === 200 && !(await st()).onceDone, [a.j, (await st()).onceDone]);
+  check("asked about it later, Merlin says it couldn't check, never that it didn't save", asked.status === 409 && asked.j.error === O.NOT_KNOWN, asked);
+  const n0 = await credits("free");
+  const two = newId();
+  const unlock = act({ type: "unlock", entity: "company", id: pub("c_lark"), field: "identity" });
+  const both = await Promise.all([tap("table", unlock, two, "free"), tap("table", unlock, two, "free")]);
+  check("two taps in the same moment still run once", same(both[0], both[1]) && n0 - (await credits("free")) === 3, [both.map((x) => [x.status, x.j.message ?? x.j.error]), n0, await credits("free")]);
+  mailDoes = "never";
+  const lost = await tap("table", invite("noa.reid@quillfern-post.co", "Noa Reid"), newId());
+  mailDoes = "take";
+  await T.saved();
+  check("an email the mail service never took is in no record, and never said to be sent", !(await st()).mailOut && !/^Merlin (emailed|is sending)/.test(String(lost.j.message)) && !readFileSync(path.join(dir, "intel.json"), "utf8").includes("mailOut"), lost.j);
+  const m0 = mails.length;
+  const went = await tap("table", invite("ola.finch@quillfern-post.co", "Ola Finch"), newId());
+  check("one it takes goes out once", /^Merlin emailed Ola/.test(String(went.j.message)) && mails.length === m0 + 1 && !(await st()).mailOut, went.j);
+  process.env.RN_ONCE = "1";
+}
+
+say("\n9. Gone with the account");
 {
   await tap("table", act({ type: "benchRate", function: "Finance", pricing: "Monthly retainer", rate: "$7,000" }), newId(), "dana");
   const had = !!(await st()).onceDone?.mem_dana?.length;

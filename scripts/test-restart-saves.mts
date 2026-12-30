@@ -11,6 +11,7 @@ import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { DAY, ENV, ROOT, WEB, check, count, findPlaywright, newDir, ownEnv, say, shotsDir, tok, writeData } from "./pulseRig.mts";
+import { TYPED_SINCE } from "../lib/policy/keeps";
 import { gone, stopServer, untilUp } from "./testServer.mjs";
 
 const PORT = Number(process.env.RESTART_PORT ?? 7480);
@@ -20,6 +21,8 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const dir = newDir("restart-saves");
 writeData(dir, {
   ledger: [{ id: "l_start", memberId: "mem_free", delta: 40, reason: "gift", ref: "start", at: new Date(Date.now() - 2 * DAY).toISOString() }],
+  // Vera joined with the version that lets a form keep what was typed (lib/policy/keeps.ts).
+  grow: { invites: [], agreed: { mem_vera: { v: TYPED_SINCE, at: new Date().toISOString(), how: "join" } } },
 });
 
 /* ---------- the mail service: as Resend, one email for one key ---------- */
@@ -45,7 +48,7 @@ const mail = http
 let server: ChildProcess | null = null;
 let log = "";
 async function start(more: Record<string, string> = {}) {
-  const env = { ...process.env, ...ENV, RN_DATA_DIR: dir, RN_INTEL_SEED: path.join(dir, "intel-seed.json"), RN_PUBLIC_URL: "", RN_SCHEDULER: "0", RN_UI2: "on", RN_UI3: "on", RN_CASES: "1", RN_PROPOSALS: "on", RN_PROPOSALS2: "1", RESEND_API_KEY: "test-key", RN_EMAIL_FROM: "Merlin <post@example.com>", RN_EMAIL_API_URL: `http://127.0.0.1:${MAIL}/emails`, ...more };
+  const env = { ...process.env, ...ENV, RN_DATA_DIR: dir, RN_INTEL_SEED: path.join(dir, "intel-seed.json"), RN_PUBLIC_URL: "", RN_SCHEDULER: "0", RN_UI2: "on", RN_UI3: "on", RN_CASES: "1", RN_ONCE: "1", RN_PROPOSALS: "on", RN_PROPOSALS2: "1", RESEND_API_KEY: "test-key", RN_EMAIL_FROM: "Merlin <post@example.com>", RN_EMAIL_API_URL: `http://127.0.0.1:${MAIL}/emails`, ...more };
   const p = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(APP)], { cwd: ROOT, env, stdio: ["ignore", "pipe", "pipe"] });
   server = p;
   p.stdout!.on("data", (x) => (log += x));
@@ -211,7 +214,7 @@ try {
     await p.locator(".pl2-drawer").first().getByRole("button", { name: "Close", exact: true }).first().click();
     await sleep(300);
     check("closed by the member: nothing is kept", (await p.evaluate(() => window.sessionStorage.getItem("tp_forms"))) === null, await p.evaluate(() => window.sessionStorage.getItem("tp_forms")));
-    // A case study's question and pasted notes: the two places where the most is typed.
+    // A case study's question keeps the words typed there, and a box made for pasting keeps none.
     await p.setViewportSize({ width: 1440, height: 900 });
     const words = "Vera gave us a sales team that runs without me.";
     await p.goto(`${BASE}/?p=evidence`, { waitUntil: "domcontentloaded" });
@@ -239,9 +242,10 @@ try {
     await paste().click();
     await notes().fill(words);
     await sleep(300);
+    check("the notes are nowhere in the browser's storage", !(await p.evaluate(() => JSON.stringify([{ ...window.sessionStorage }, { ...window.localStorage }]))).includes(words));
     await p.reload({ waitUntil: "domcontentloaded" });
     await paste().click();
-    check("pasted notes are there after a reload", (await notes().inputValue()) === words, await notes().inputValue());
+    check("pasted notes are gone after a reload", (await notes().inputValue()) === "", await notes().inputValue());
     await ctx.close();
   }
 

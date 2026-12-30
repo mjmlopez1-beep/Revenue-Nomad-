@@ -285,6 +285,7 @@ import { parseOperatorId, repSyncOn } from "./keepsakes/reputation";
 import { rnLinkOn } from "./rnlink/client";
 import { homeNo } from "./gdrive/types";
 import { driveFor } from "./gdrive/who";
+import { tapsKept, typedFor } from "./policy/keeps";
 import { asksOf, awayOf, isOffer } from "./visitors/asks";
 import { doneLead } from "./visitors/lead";
 import { LOOK_LATER_DAYS, lookHomeOn, look2On, lookingOpen, visitorsOn, visitorsSeen } from "./visitors/env";
@@ -10906,6 +10907,9 @@ async function fullView(
       // The Revenue Nomad link is on (lib/rnlink, RN_PLATFORM and the key): the set-up and Settings cards ask for it.
       ...(rnLinkOn() ? { rnLink: true as const } : {}),
       ...(driveFor(s, me.id, isOwner(me), nowMs) ? { gdrive: true as const } : {}),
+      // What this browser may keep through a reload (lib/policy/keeps.ts).
+      ...(typedFor(s, me.id, nowMs) ? { keepsTyped: true as const } : {}),
+      ...(tapsKept() ? { keepsTaps: true as const } : {}),
       leads: !prof.leadsOff,
       // "Sent with Merlin" on what they send clients: on unless a Close member turned it off (sentWithShown).
       sentWith: sentWithShown(s, me.id, nowMs),

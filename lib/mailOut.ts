@@ -10,10 +10,13 @@
  * Every try of one email carries the same key and the same text. Resend keeps a key for 24 hours: the first one it took answers for the rest,
  * and nobody gets it twice (https://resend.com/docs/dashboard/emails/idempotency-keys). Past SURE_MS that promise is over, so an email still
  * here is never tried again: it counts as not sent, and the member can send it anew.
+ *
+ * With RN_ONCE on (lib/policy/keeps.ts). Off: the email is in no record. It is tried twice as the tap waits, and without an answer it counts as not sent.
  */
 import { createHash } from "node:crypto";
 import { emailEnabled, sendEmailResult } from "./email";
 import { notOnce } from "./once";
+import { tapsKept } from "./policy/keeps";
 import { saved, tableInternals as T, loadState, type State } from "./table";
 
 export const WAIT_MS = 2 * 60_000;
@@ -39,12 +42,15 @@ export interface MailPut {
   reply?: string;
   /** The place under the address's weekly cap, or the signer. */
   sub?: string;
+  /** Not in the record (RN_ONCE off): only this request has it. */
+  loose?: true;
 }
 /** What to take back when it did not go out. `lost`: nobody can say, and it is too late to ask. Each kind's owner sets its own. */
 export const mailUndo: Partial<Record<MailKind, (s: State, x: MailPut, lost: boolean) => void>> = {};
 
 export function putMail(s: State, x: Omit<MailPut, "key">): MailPut {
   const it: MailPut = { ...x, key: `${x.kind}-${createHash("sha256").update(`${x.ref}|${x.sub ?? ""}|${x.to}|${x.at}`).digest("base64url").slice(0, 32)}` };
+  if (!tapsKept()) return { ...it, loose: true };
   (s.mailOut ??= []).push(it);
   return it;
 }
@@ -57,14 +63,17 @@ async function tryOnce(x: MailPut): Promise<"sent" | "refused" | "later"> {
   else if (o.outcome !== "error") r = "refused";
   return r;
 }
-async function settle(done: { x: MailPut; how: "sent" | "refused" | "lost" }[]): Promise<void> {
+async function settle(all: { x: MailPut; how: "sent" | "refused" | "lost" }[]): Promise<void> {
+  const done = all.filter((d) => !(d.x.loose && d.how === "sent"));
   if (!done.length) return;
   await notOnce(() =>
     T.mutate((s) => {
       for (const { x, how } of done) {
         // Taken out by another look, or with its account: nothing to take back twice.
-        if (!s.mailOut?.some((y) => y.key === x.key)) continue;
-        s.mailOut = s.mailOut.filter((y) => y.key !== x.key);
+        if (!x.loose) {
+          if (!s.mailOut?.some((y) => y.key === x.key)) continue;
+          s.mailOut = s.mailOut.filter((y) => y.key !== x.key);
+        }
         if (how !== "sent") mailUndo[x.kind]?.(s, x, how === "lost");
       }
       if (s.mailOut && !s.mailOut.length) delete s.mailOut;
@@ -82,6 +91,7 @@ export async function sendPut(x: MailPut): Promise<"sent" | "refused" | "later">
       await new Promise((r) => setTimeout(r, AGAIN_MS));
       how = await tryOnce(x);
     }
+    if (how === "later" && x.loose) how = "refused";
     if (how !== "later") await settle([{ x, how }]);
     return how;
   } finally {
@@ -92,7 +102,7 @@ export async function sendPut(x: MailPut): Promise<"sent" | "refused" | "later">
 let looking = false;
 export async function finishMail(nowMs = Date.now()): Promise<number> {
   const s = await loadState();
-  if (looking || !s.mailOut?.length || !emailEnabled()) return 0;
+  if (looking || !s.mailOut?.length) return 0;
   looking = true;
   try {
     // Each kind's own undo is set where the kind lives.
@@ -101,7 +111,7 @@ export async function finishMail(nowMs = Date.now()): Promise<number> {
     for (const x of [...s.mailOut]) {
       const age = nowMs - Date.parse(x.at);
       if (trying.has(x.key) || age < WAIT_MS) continue;
-      const how = age > SURE_MS ? "lost" : await tryOnce(x);
+      const how = age > SURE_MS ? "lost" : emailEnabled() ? await tryOnce(x) : "later";
       if (how === "sent") sent++;
       if (how !== "later") await settle([{ x, how }]);
     }

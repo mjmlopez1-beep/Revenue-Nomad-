@@ -355,7 +355,7 @@ export type Home2Props = Parameters<typeof Home2>[0];
 
 /** Paste notes or a transcript: read by Merlin's rules on the server, never kept. */
 function PasteSheet({ infos, busy, onClose, onStart }: { infos: CoInfo[]; busy: boolean; onClose: () => void; onStart: (b: Record<string, unknown>) => void }) {
-  const [text, setText] = useKept("notes", "text", "");
+  const [text, setText] = useState("");
   const [co, setCo] = useKept("notes", "co", "");
   useFormEnd("notes");
   const pick = infos.find((i) => !i.c.hidden && i.c.name.toLowerCase() === co.trim().toLowerCase()) ?? null;

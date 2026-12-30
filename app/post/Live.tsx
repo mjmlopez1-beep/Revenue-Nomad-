@@ -156,7 +156,7 @@ export function useLive() {
       const r = await fetch("/api/proposals/live", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "cancel", job: id }) }).catch(() => null);
       return r && r.status < 500 ? {} : { error: "That didn't go through. Try again." };
     };
-    await trySave(toast, run, "Merlin is still writing.");
+    await trySave(toast, run, "Merlin is still writing your proposal.");
   }, [toast]);
   const reset = useCallback(() => {
     job.current = null;

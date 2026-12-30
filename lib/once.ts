@@ -10,9 +10,13 @@
  *   onceSave           the same, for a change that returns something else
  *   onceReplay         what the first run answered, for the action to say again. Null: it has not run, go on.
  *
+ * All of it with RN_ONCE on (lib/policy/keeps.ts). Off: no id and no answer is written down, on the disk or in memory. Two of the same tap at once
+ * still run once, since the second waits for the first one's answer; asked later, Merlin says it couldn't check.
+ *
  * Server only.
  */
 import { AsyncLocalStorage } from "node:async_hooks";
+import { tapsKept } from "./policy/keeps";
 import type { State } from "./table";
 
 export const ONCE_HEADER = "x-rn-once";
@@ -45,17 +49,17 @@ export class OnceDone extends Error {
   }
 }
 
-const g = globalThis as { __merlinOnce?: AsyncLocalStorage<Ctx>; __merlinOnceNow?: Map<string, Promise<unknown>> };
+const g = globalThis as { __merlinOnce?: AsyncLocalStorage<Ctx>; __merlinOnceNow?: Map<string, Promise<Response>> };
 const scope = (g.__merlinOnce ??= new AsyncLocalStorage<Ctx>());
-const running = (g.__merlinOnceNow ??= new Map<string, Promise<unknown>>());
+const running = (g.__merlinOnceNow ??= new Map<string, Promise<Response>>());
 
 export const cleanOnceId = (v: unknown): string | null => (typeof v === "string" && /^[A-Za-z0-9_-]{16,40}$/.test(v) ? v : null);
-const markOf = (s: State, by: string, id: string): OnceMark | null => (s.onceDone?.[by] ?? []).find((x) => x.id === id) ?? null;
+const markOf = (s: State, by: string, id: string): OnceMark | null => (tapsKept() ? (s.onceDone?.[by] ?? []).find((x) => x.id === id && Date.now() - Date.parse(x.at) < KEEP_MS) ?? null : null);
 
 const EXTRA = ["id", "pod", "convId", "fix"] as const;
 /** Written on the change's own draft, so it is saved with the work or not at all. */
 function keep(s: State, c: Ctx, m: string, x?: OnceMark["x"]): void {
-  if (markOf(s, c.by, c.id)) return;
+  if (!tapsKept() || markOf(s, c.by, c.id)) return;
   const now = Date.now();
   const list = ((s.onceDone ??= {})[c.by] ?? []).filter((k) => now - Date.parse(k.at) < KEEP_MS);
   list.push({ id: c.id, at: new Date(now).toISOString(), m, ...(x && Object.keys(x).length ? { x } : {}) });
@@ -105,9 +109,12 @@ export async function withOnce(req: { id: string; by: string; ask: boolean }, ru
     const left = until - Date.now();
     if (left <= 0) return say(NOT_KNOWN);
     let t: ReturnType<typeof setTimeout> | undefined;
-    await Promise.race([running.get(key), new Promise((r) => (t = setTimeout(r, left)))]);
+    const first = await Promise.race([running.get(key)!.catch(() => null), new Promise<null>((r) => (t = setTimeout(() => r(null), left)))]);
     clearTimeout(t);
+    // Nothing is written down to answer from: the first one's own answer, while it is here.
+    if (!tapsKept() && first) return first.clone();
   }
+  if (!tapsKept() && req.ask) return say(NOT_KNOWN);
   const work = (async () => {
     for (let n = 0; ; n++) {
       const was = markOf(await loadState(), req.by, req.id);
@@ -127,10 +134,24 @@ export async function withOnce(req: { id: string; by: string; ask: boolean }, ru
       }
     }
   })();
-  running.set(key, work.catch(() => undefined));
+  running.set(key, work);
   try {
-    return await work;
+    return (await work).clone();
   } finally {
     running.delete(key);
   }
+}
+
+/** An answer goes when its day is over, whether its member taps again or not (lib/jobs.ts). At once with the switch off. */
+export async function sweepOnce(nowMs = Date.now()): Promise<void> {
+  const { loadState, tableInternals } = await import("./table");
+  const over = (k: OnceMark) => !tapsKept() || nowMs - Date.parse(k.at) >= KEEP_MS;
+  if (!Object.values((await loadState()).onceDone ?? {}).some((l) => l.some(over))) return;
+  await tableInternals.mutate((s) => {
+    for (const [by, l] of Object.entries(s.onceDone ?? {})) {
+      const left = l.filter((k) => !over(k));
+      if (left.length) s.onceDone![by] = left;
+      else delete s.onceDone![by];
+    }
+  });
 }

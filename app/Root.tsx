@@ -39,6 +39,8 @@ import { sentFromUrl } from "@/lib/sentWith";
 import { keepSent } from "./landing/sent";
 import { Problem } from "./ui/Problem";
 import { claimTab, leaveSignedOut } from "./ui/whoseTab";
+import { keepsTyped } from "./ui/keepForm";
+import { keepsTaps } from "./ui/onceId";
 import { Loading } from "./post/states";
 import { addressWait } from "./post/boneOf";
 import type { RootLook, RootStart } from "@/lib/rootStart";
@@ -49,6 +51,9 @@ import { hasPick, takePick } from "./pickLink";
 /* ---------- loading: the shape of what is coming, not a line of gray text ---------- */
 
 /** Set once a view arrives: "1" for a member, "0" for a visitor. It picks the loading shape on the next visit. */
+/** What this browser may keep of theirs through a reload (lib/policy/keeps.ts). */
+const mayKeep = (me: Me | null | undefined) => (keepsTyped(!!me?.keepsTyped), keepsTaps(!!me?.keepsTaps));
+
 const HINT = "tp_member";
 const readHint = () => {
   try {
@@ -597,6 +602,7 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
       const [f] = await Promise.all([firstScreen.catch(() => null), tradingPostNow ?? loadTradingPost()]);
       // Another member than the one this page is, or whose things are in this browser: it loads again, and nothing is drawn.
       if (f?.view.me && !claimTab(f.view.me.id)) return new Promise<void>(() => {});
+      if (f?.view.me) mayKeep(f.view.me);
       if (f?.view.me && g === gen.current && !loaded.current) {
         loaded.current = true;
         writeHint(true);
@@ -672,6 +678,7 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
       return;
     }
     if (!claimTab(r.view.me?.id ?? null)) return new Promise<void>(() => {});
+    mayKeep(r.view.me);
     toldBusy.current = false;
     loaded.current = true;
     lastLoad.current = Date.now();
@@ -753,6 +760,7 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
   const joined = useCallback(
     async (me?: Me) => {
       if (me && !claimTab(me.id)) return;
+      if (me) mayKeep(me);
       if (!me || me.onboarded) return refresh();
       await pickSettled();
       if (!onboardingNow) onboardingNow = (await import("./onboard/Onboarding").catch(() => null))?.default ?? null;

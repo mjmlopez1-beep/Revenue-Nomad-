@@ -628,6 +628,10 @@ export interface Me {
   rnLink?: true;
   /** Client agreements from Google Drive (RN_GDRIVE): the offer may show where the page asks GET /api/integrations/google/drive. */
   gdrive?: true;
+  /** A reload keeps what they typed in a form (lib/policy/keeps.ts, app/ui/keepForm.ts). */
+  keepsTyped?: true;
+  /** RN_ONCE: a tap's one-time id may stay in this tab (app/ui/onceId.ts). */
+  keepsTaps?: true;
   /** Their card in Fractionals: one line about them and where they are based (Profile.headline, city). */
   headline?: string;
   city?: string;

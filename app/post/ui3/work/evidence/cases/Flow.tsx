@@ -76,7 +76,7 @@ export function Flow({ view, row: row0, steps, seed, app, onRow, onClose, onDone
   /* ---------- the answers, as they are typed ---------- */
   const seat0 = seed?.seatId ?? view.clients.find((x) => x.caseId && x.caseId === row0?.id)?.seatId ?? (seed?.name ? view.clients.find((x) => x.name.toLowerCase() === seed.name!.toLowerCase())?.seatId : undefined) ?? "";
   const [seat, setSeat] = useKept(form, "seat", seat0);
-  const [typed, setTyped] = useKept<CompanyValue | null>(form, "typed", !seat0 && (c.clientName || seed?.name) ? { name: c.clientName || seed!.name!, website: c.clientSite || null } : null, (x) => x === null || typeof (x as CompanyValue).name === "string");
+  const [typed, setTyped] = useKept<CompanyValue | null>(form, "typed", !seat0 && (c.clientName || seed?.name) ? { name: c.clientName || seed!.name!, website: c.clientSite || null } : null, (x) => x === null || !!(x as CompanyValue).name);
   const [words, setWords] = useKept(form, "words", "");
   const [start, setStart] = useKept(form, "start", c.start);
   const [end, setEnd] = useKept(form, "end", c.end);

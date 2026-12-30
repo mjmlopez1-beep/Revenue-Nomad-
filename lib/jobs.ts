@@ -128,6 +128,7 @@ async function dueTicks(origin: string | undefined, nowMs: number): Promise<void
   await part("proposal follow-ups", async () => (await import("./close/server")).closeTick(origin, nowMs));
   // The alerts' watch (lib/notify/events.ts afterWatch): a list's seat, leader, fact and funding triggers, Companies you follow, Someone you know. At most every 15 minutes.
   await part("alerts watch", async () => (await import("./notify/events")).afterWatch(nowMs, origin));
+  await part("answers past their day", async () => (await import("./once")).sweepOnce(nowMs));
   // An email a stop left between its record and the mail service (lib/mailOut.ts). Nothing while none is.
   await part("emails left over", async () => (await import("./mailOut")).finishMail(nowMs));
   // Growing through members (lib/grow.ts): invites joined, the day-5 reminder and day-8 close, the invite queue, the mutual

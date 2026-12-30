@@ -19,7 +19,7 @@
  * never guessed), and where each part came from.
  */
 import { namesOtherCompany } from "@/lib/titleCompany";
-import { useFormEnd, useKept } from "../ui/keepForm";
+import { notTyped, useFormEnd, useKept } from "../ui/keepForm";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { dropWantCases, peekWantCases } from "./WriteProposal";
 import type { ProposalRec, ProposalsView, TemplateChoice } from "@/lib/proposals/types";
@@ -212,7 +212,8 @@ export function StartSheet({
   const [pick, setPick] = useKept<string | null>(form, "pick", companyId, (x) => x === null || typeof x === "string");
   const [src, setSrc] = useKept<Source>(form, "src", granolaSlot && granolaFirst ? "granola" : "paste");
   const [srcPicked, setSrcPicked] = useKept(form, "srcPicked", false);
-  const [text, setText] = useKept(form, "text", "");
+  // What was said is read once and never kept, here neither.
+  const [text, setText] = useState("");
   // The Granola call the transcript came from, shown as chosen in the picker, and the signer's email when that call gave it.
   const [noteId, setNoteId] = useState<string | null>(null);
   const [fromCall, setFromCall] = useState<string | null>(null);
@@ -222,7 +223,7 @@ export function StartSheet({
     if (!granolaSlot && src === "granola") setSrc("paste");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [!!granolaSlot, granolaFirst]);
-  const [agreed, setAgreed] = useKept(form, "agreed", "");
+  const [agreed, setAgreed] = useState("");
   const [fileName, setFileName] = useState<string | null>(null);
   const [drop, setDrop] = useState(false);
   const [date, setDate] = useKept(form, "date", "");
@@ -259,6 +260,8 @@ export function StartSheet({
   const callText = mode !== "call" ? "" : src === "agreed" ? agreed : text;
   const hasCall = callText.trim().length > 0;
   const found = useMemo(() => whoSigns({ withWho, text: callText, me: data.me.name, company: picked ?? null }), [withWho, callText, data.me.name, picked]);
+  // Read from what was pasted, so not theirs to keep. The name they typed under "with" is.
+  useEffect(() => notTyped(found.name !== withWho.trim() ? found.name : null, found.title, found.email), [found, withWho]);
   const signer = typed ?? { name: found.name ?? "", title: found.title ?? "", email: found.email ?? "" };
   const used = useMemo(() => Object.fromEntries(data.templates.map((t) => [t.id, data.proposals.filter((p) => p.templateId === t.id).length])), [data.templates, data.proposals]);
   const best = useMemo(() => bestTemplate(data.templates, callText, used), [data.templates, callText, used]);
@@ -276,14 +279,16 @@ export function StartSheet({
     setFileName(null);
     setNoteId(c.noteId ?? null);
     setSrc("granola");
+    notTyped(c.when?.slice(0, 10));
     if (c.when) setDate(c.when.slice(0, 10));
     const them = c.attendees?.find((a) => a.name && a.name.trim().toLowerCase() !== data.me.name.trim().toLowerCase() && a.email?.toLowerCase() !== data.me.email.toLowerCase());
+    notTyped(them?.name, them?.email);
     if (them?.name && !withWho) setWith(them.name);
     if (them?.email && !typed && !found.email && them.name) setTyped({ name: them.name, title: "", email: them.email }), setFromCall(them.email);
     // The company the call was with, when it is open to the member on Merlin (an attendee's work domain): Draft it needs no typing.
     if (!pick) {
       const co = companyForCall(c.attendees ?? [], infos, data.me);
-      if (co && (!q.trim() || co.c.name.toLowerCase().includes(q.trim().toLowerCase()))) (setPick(co.c.id), setQ(co.c.name), setAddCo(false));
+      if (co && (!q.trim() || co.c.name.toLowerCase().includes(q.trim().toLowerCase()))) (notTyped(co.c.id, co.c.name), setPick(co.c.id), setQ(co.c.name), setAddCo(false));
     }
   };
   const readFile = async (f: File | undefined) => {

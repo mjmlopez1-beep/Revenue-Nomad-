@@ -807,6 +807,8 @@ run away npx tsx scripts/test-away.mts
 run once npx tsx scripts/test-once.mts
 # The built server stopped and started again in the middle of reading, typing and saving, the connection cut before and after Merlin took a save, killed at any moment of one, and an email left half way (scripts/test-restart-saves.mts).
 run restart-saves env RESTART_PORT="$PORT" npx tsx scripts/test-restart-saves.mts
+# What a reload gives back in a form and what the browser never holds: typed words only for a member the policy covers, never a pasted call, note or agreement (scripts/test-kept-forms.mts, lib/policy/keeps.ts).
+run kept-forms env KEPT_PORT="$PORT" npx tsx scripts/test-kept-forms.mts
 # The heap crash under a burst (scripts/test-load-burst.mts): the browser guard (3 retries with backoff, one read in flight per address, a 30 s timeout, held while failing or hidden), logo lookups against a hanging site (short timeout, misses kept, few sockets), then a server capped at 640 MB on a made-up seed: cold reads under 3 s, Home's first byte under 1 s and its download under 1.5 MB, 30 at once of each ways-in read while another member writes (worked out once, under 3 s), table, workflows, activity and logo bursts, memory under 900 MB and no crash.
 run burst env BURST_PORT="$PORT" npx tsx scripts/test-load-burst.mts
 # Home's day and company records hold no more the more members open them (scripts/test-day-memory.mts): what is kept for each member is facts alone, never their context or an old state. In process, made-up world.

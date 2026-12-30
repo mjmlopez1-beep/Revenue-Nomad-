@@ -498,7 +498,7 @@ function FeatFacts({ p }: { p: ProposalRec }) {
 /** Paste notes or a transcript: read by Merlin's rules on the server, never kept. */
 function PasteSheet({ busy, onClose, onStart }: { busy: boolean; onClose: () => void; onStart: (b: Record<string, unknown>) => void }) {
   const c = useApp();
-  const [text, setText] = useKept("notes", "text", "");
+  const [text, setText] = useState("");
   const [co, setCo] = useKept("notes", "co", "");
   useFormEnd("notes");
   const pick = c.infos.find((i) => !i.c.hidden && i.c.name.toLowerCase() === co.trim().toLowerCase()) ?? null;

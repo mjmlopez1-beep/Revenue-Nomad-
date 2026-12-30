@@ -35,8 +35,24 @@ const DAY = 86_400_000;
 const MAX = 20;
 type Open = Record<string, { id: string; at: number }>;
 let open: Open | null = null;
+/** The server keeps its answers too (Me.keepsTaps, RN_ONCE): the ids outlast a reload. Without it they are in this page's memory only. */
+let kept = false;
+export function keepsTaps(yes: boolean): void {
+  if (yes === kept) return;
+  const now = open;
+  kept = yes;
+  if (yes) {
+    open = null;
+    open = { ...read(), ...now };
+    write();
+  } else
+    try {
+      window.sessionStorage.removeItem(KEY);
+    } catch {}
+}
 const read = (): Open => {
   if (open) return open;
+  if (!kept) return (open = {});
   try {
     open = JSON.parse(window.sessionStorage.getItem(KEY) ?? "{}") as Open;
   } catch {
@@ -45,6 +61,7 @@ const read = (): Open => {
   return (open ??= {});
 };
 const write = () => {
+  if (!kept) return;
   try {
     window.sessionStorage.setItem(KEY, JSON.stringify(open ?? {}));
   } catch {}

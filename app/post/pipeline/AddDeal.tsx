@@ -61,7 +61,7 @@ export function AddDeal({ top, onClose, onAdded, stageAt, start = "reach" }: { /
   const ui = useUi();
   const toast = useToast();
   /** The company as the field holds it (CompanyField): a chip once the member picks or types one. */
-  const [co, setCo] = useKept<CompanyValue | null>("deal", "co", null, (x) => typeof (x as CompanyValue | null)?.name === "string");
+  const [co, setCo] = useKept<CompanyValue | null>("deal", "co", null, (x) => !!(x as CompanyValue | null)?.name);
   /** The company on Merlin the deal goes to. `fresh`: not on Merlin yet, added with the deal, as the member named it. */
   const [picked, setPicked] = useState<{ id: string; name: string; i?: CoInfo } | { fresh: CompanyValue; name: string } | null>(null);
   /** On Merlin by that exact name or website, still locked for the member: it opens first (asked and priced). */
