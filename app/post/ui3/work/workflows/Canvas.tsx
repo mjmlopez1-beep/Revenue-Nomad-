@@ -43,13 +43,15 @@ export function Canvas({ ver, catalog, prices, holds, busy, save, phone, side, o
   const [edges, setEdges] = useState<GEdge[]>(() => structuredClone(ver.edges));
   const [sel, setSel] = useState<string | null>(null);
   const scope = (nodes.find((n) => groupOf(n.type) === "trigger")?.settings?.scope ?? null) as WfScope | null;
-  /** What the step costs this member now, as Simple says it: nothing on a plan where it is free. */
-  const costOf = (n: GNode) => (prices ? stepCredits(n, { nodes, edges }, prices, scope) : 0);
   const [cat, setCat] = useState(false);
   const [q, setQ] = useState("");
   const dirty = JSON.stringify(nodes) !== JSON.stringify(ver.nodes) || JSON.stringify(edges) !== JSON.stringify(ver.edges);
   const by = useMemo(() => new Map(nodes.map((n) => [n.id, n])), [nodes]);
   const catBy = useMemo(() => new Map(catalog.map((x) => [x.type, x])), [catalog]);
+  /** "Part of Pro" on a step the plan can't run, one added just now too. It never says a price. */
+  const holdOn = (n: GNode) => holds[n.id] ?? catBy.get(n.type)?.hold ?? null;
+  /** What the step costs this member now, as Simple says it: nothing on a plan where it is free. */
+  const costOf = (n: GNode) => (prices ? stepCredits(n, { nodes, edges }, prices, scope, (t) => !!catBy.get(t)?.hold) : 0);
   const cur = sel ? by.get(sel) ?? null : null;
   // Where Add a step puts the new one: after the selected step, on the path picked (Add a step on this path).
   const [onPath, setOnPath] = useState<string | null>(null);
@@ -246,7 +248,7 @@ export function Canvas({ ver, catalog, prices, holds, busy, save, phone, side, o
                   {into && into.out !== "main" ? `${outName(by.get(into.from), into.out)} · ` : ""}
                   {conditionProblem(n) ? "Needs a condition · " : ""}
                   {G_NAME[groupOf(n.type)]}
-                  {holds[n.id] ? ` · ${holds[n.id]}` : ""}
+                  {holdOn(n) ? ` · ${holdOn(n)}` : ""}
                   {n.on ? "" : " · Off"}
                 </small>
               </span>
@@ -318,7 +320,7 @@ export function Canvas({ ver, catalog, prices, holds, busy, save, phone, side, o
           </label>
         )}
         {costOf(cur) > 0 && <p className="wf-pill cr">Costs up to {creditsOf(costOf(cur))}, quoted before it spends</p>}
-        {holds[cur.id] && <p className="wf-pill plan">{holds[cur.id]}</p>}
+        {holdOn(cur) && <p className="wf-pill plan">{holdOn(cur)}</p>}
       </div>
       <div className="wf-pf">
         <button type="button" className="m-btn m-btn-sm m-btn-secondary" onClick={() => (setOnPath(null), setCat(true))}>
@@ -390,7 +392,7 @@ export function Canvas({ ver, catalog, prices, holds, busy, save, phone, side, o
                   <button key={n.id} type="button" data-node={n.id} aria-pressed={sel === n.id} className={`wf-node wf3-node${sel === n.id ? " sel" : ""}${n.on ? "" : " off"}${groupOf(n.type) === "trigger" ? " trig" : ""}`} style={{ left: p.x, top: p.y, width: W }} onClick={(e) => e.detail === 0 && setSel(n.id)}>
                     <span className="wf-badges">
                       {costOf(n) > 0 && <span className="wf-pill cr">{creditsOf(costOf(n))}</span>}
-                      {holds[n.id] && <span className="wf-pill plan">{holds[n.id]}</span>}
+                      {holdOn(n) && <span className="wf-pill plan">{holdOn(n)}</span>}
                       {conditionProblem(n) && <span className="wf-pill warn">Needs a condition</span>}
                       {ci?.sends && <span className="wf-pill lock">Your tap</span>}
                     </span>

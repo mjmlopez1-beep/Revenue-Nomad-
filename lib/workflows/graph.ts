@@ -39,6 +39,8 @@ export interface NodeInfo {
   group: NodeGroup;
   name: string;
   sub: string;
+  /** `sub` where the plan can't run the step: the same words without the price. */
+  subHeld?: string;
   /** Today's step this node is (the converter maps it both ways). */
   step?: WfStepKey;
   /** The trigger it is. */
@@ -94,9 +96,9 @@ export const NODES = {
   "trig.chat": T("Chat message", "You ask Merlin in chat", "chat", { stub: "Chat isn't connected to workflows yet. Use Run now for now." }),
 
   // Find and enrich.
-  "find.open": { group: "find", name: "Open the company", sub: "Its name, website and open roles, at the price in the app", step: "open", paid: true, plan: "pro", company: true },
+  "find.open": { group: "find", name: "Open the company", sub: "Its name, website and open roles, at the price in the app", subHeld: "Its name, website and open roles", step: "open", paid: true, plan: "pro", company: true },
   "find.dm": { group: "find", name: "Open who decides", sub: "Their name and title. The company opens first if it is locked", step: "dm", paid: true, plan: "pro", company: true },
-  "find.email": { group: "find", name: "Find their email", sub: `The email of who decides, where a fellow fractional or Merlin's starter set added it. ${CONTACT_SAY} on every plan`, step: "email", paid: true, plan: "pro", company: true },
+  "find.email": { group: "find", name: "Find their email", sub: `The email of who decides, where a fellow fractional or Merlin's starter set added it. ${CONTACT_SAY} on every plan`, subHeld: "The email of who decides, where a fellow fractional or Merlin's starter set added it", step: "email", paid: true, plan: "pro", company: true },
   "find.way": { group: "find", name: "Find my way in", sub: "Your ways in there, strongest first", step: "way", company: true },
   "find.profile": { group: "find", name: "Company profile", sub: "Industry, size, revenue, region and its About text, from Merlin's own records", company: true },
   "find.rates": { group: "find", name: "Check my rates", sub: "Rate benchmarks: what fractionals charge in your function", plan: "pro" },
@@ -665,9 +667,9 @@ export function graphCeiling(g: GraphVersion, p: StepPrices, plan?: PlanGates): 
   return Math.min(WF_CAP_MAX, best);
 }
 
-/** What this step adds to a run at most: nothing when a step before it already opened the same company or person. With no graph, the step alone. */
-export function stepCredits(n: Pick<GNode, "id" | "type" | "settings">, g: Pick<GraphVersion, "nodes" | "edges"> | null, p: StepPrices, scope: WfScope | null = null): number {
-  if (!info(n.type).paid || clayEmail(n)) return 0;
+/** What this step adds to a run at most: nothing when a step before it already opened the same company or person. With no graph, the step alone. `held`: the plan can't run that step (holdOf), so it costs nothing and opens nothing. */
+export function stepCredits(n: Pick<GNode, "id" | "type" | "settings">, g: Pick<GraphVersion, "nodes" | "edges"> | null, p: StepPrices, scope: WfScope | null = null, held: (type: NodeType) => boolean = () => false): number {
+  if (!info(n.type).paid || clayEmail(n) || held(n.type)) return 0;
   if (!g) return pathCredits(new Set([n.type]), scope, p);
   const byId = new Map(g.nodes.map((x) => [x.id, x]));
   let best = 0;
@@ -678,7 +680,7 @@ export function stepCredits(n: Pick<GNode, "id" | "type" | "settings">, g: Pick<
     if (!before.length || ++walked > 500) return void (best = Math.max(best, pathCredits(new Set([...had, n.type]), scope, p) - pathCredits(had, scope, p)));
     for (const e of before) {
       const x = byId.get(e.from)!;
-      up(x.id, new Set([...seen, x.id]), x.on && info(x.type).paid && !clayEmail(x) ? new Set([...had, x.type]) : had);
+      up(x.id, new Set([...seen, x.id]), x.on && info(x.type).paid && !clayEmail(x) && !held(x.type) ? new Set([...had, x.type]) : had);
     }
   };
   up(n.id, new Set([n.id]), new Set());

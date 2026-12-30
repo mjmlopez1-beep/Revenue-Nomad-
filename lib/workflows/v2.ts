@@ -68,7 +68,7 @@ const listsOf = (s: Awaited<ReturnType<typeof loadState>>, memberId: string) => 
 export function catalogFor(gates: G.PlanGates) {
   return G.NODE_TYPES.map((t) => {
     const i = G.info(t);
-    return { type: t, group: i.group, name: i.name, sub: i.sub, paid: !!i.paid, sends: !!i.sends, pauses: !!i.pauses, hold: G.holdOf(t, gates), stub: i.stub ?? null, outs: G.outsOf({ type: t, settings: {} }) };
+    return { type: t, group: i.group, name: i.name, sub: (G.holdOf(t, gates) && i.subHeld) || i.sub, paid: !!i.paid, sends: !!i.sends, pauses: !!i.pauses, hold: G.holdOf(t, gates), stub: i.stub ?? null, outs: G.outsOf({ type: t, settings: {} }) };
   });
 }
 

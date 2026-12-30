@@ -1287,13 +1287,15 @@ function Simple({ cfg, prices, paid, busy, save, open, setOpen, lists, holds, to
         "",
         "Merlin does this",
         <ul className="wfs-rows">
-          {row("research", cfg.research, "Research the company", (v) => save({ ...cfg, research: v }), { cost: price("research"), hold: holds.s_open, detail: <p className="w-help">Opens the company at the app&apos;s price: its name, website and open roles. A company already open costs nothing.</p> })}
+          {row("research", cfg.research, "Research the company", (v) => save({ ...cfg, research: v }), { cost: price("research"), hold: holds.s_open, detail: <p className="w-help">{holds.s_open ? "Opens the company: its name, website and open roles." : "Opens the company at the app's price: its name, website and open roles. A company already open costs nothing."}</p> })}
           {row("dm", cfg.dm, "Find the decision maker", (v) => save({ ...cfg, dm: v }), { cost: price("dm"), hold: holds.s_dm, detail: <p className="w-help">Opens who decides there: their name and title. Their email or phone stays a separate choice.</p> })}
           {row("email", cfg.email, "Find their email", (v) => save({ ...cfg, email: v }), {
             cost: price("email"),
             hold: paid ? undefined : "On Pro",
             ...(clayOn ? { sub: cfg.emailFrom === "clay" ? "With my Clay" : "With Merlin credits", pill: cfg.emailFrom === "clay" ? <span className="cy-chip"><ClayIcon size={14} /> Your Clay credits</span> : undefined } : {}),
-            detail: clayOn ? (
+            detail: !paid ? (
+              <p className="w-help">Opens the email of who decides, where a fellow fractional or Merlin&apos;s starter set added it.</p>
+            ) : clayOn ? (
               <>
                 <span className="w-label">Where to look</span>
                 <div className="cy-srcs" role="radiogroup" aria-label="Where to look">
