@@ -143,7 +143,7 @@ export function BuyerSheet({ study, onClose }: { study: Study; onClose: () => vo
           <Switch on={named} set={setNamed} label={`Name ${client} on the page`} />
         </div>
         <button type="submit" className="m-btn m-btn-primary by-wide" disabled={busy || !buyer.name}>
-          <WIc n="copy" /> {busy ? "Making the link" : buyer.name ? `Copy ${possessive(firstOf(buyer.name))} link` : "Copy the link"}
+          <WIc n="copy" /> {busy ? "Creating the link" : buyer.name ? `Copy ${possessive(firstOf(buyer.name))} link` : "Copy the link"}
         </button>
         <button type="button" className="m-btn m-btn-secondary by-wide" onClick={() => void preview()}>
           <WIc n="eye" /> See the page

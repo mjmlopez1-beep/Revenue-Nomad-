@@ -37,6 +37,7 @@ export const tapRow = (id: string, key: string, show: (c: CaseRow["c"]) => CaseR
 export const list = () => call<CasesView>();
 export const save = (x: Record<string, unknown>) => post<CaseRow>({ op: "save", ...x });
 export const ready = (id: string) => post<CaseRow>({ op: "ready", id });
+export const approve = (id: string, on: boolean) => post<CaseRow>({ op: "approve", id, on });
 export const name = (id: string, named: boolean) => post<CaseRow>({ op: "name", id, named });
 export const remove = (id: string) => post<{ ok: true }>({ op: "remove", id });
 export const booking = (url: string, email: string) => post<{ booking: string; email: string }>({ op: "booking", url, email });

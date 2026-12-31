@@ -20,6 +20,8 @@ export interface Lead {
   entry?: string;
   /** Set when the member taps Reply or Open the deal. */
   done?: string;
+  /** The private link they wrote from (State.caseShare, lib/caseShare). Absent: a public page. */
+  linkId?: string;
   /** A program may have sent it, or it is one of many (lib/proof/types.ts StoredLead). */
   doubt?: true;
 }

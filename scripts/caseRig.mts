@@ -48,3 +48,20 @@ export const SHAPES: Record<string, PaperIn> = {
     { clientName: "Larkfield Energy and Municipal Storage Partners", role: "Fractional Chief Revenue Officer and Head of Partnerships", quote: { text: "Vera sat in on our calls for the first two weeks, found the three places deals were stuck, and gave every person on the team one clear thing to do each week, so by the summer nobody was waiting for me to approve a price or join a call.", by: "Marcus Bell", title: "Chief Executive Officer and Co-founder", where: "" } },
   ),
 };
+
+/** Cases made before the two-page look, as they are saved: no page, the client hidden or named, their words in one field. */
+const oldCase = (id: string, more: Record<string, unknown>) => ({
+  id, status: "ready", clientNamed: true, clientName: "Larkfield Energy", clientLabel: "An energy company", title: "", role: "Fractional VP Sales", fn: "Sales", start: "2025-03", end: "2025-09", hours: "", size: "51–200",
+  revenue: "$5M–$20M", motion: "", industry: "Energy", soldTo: "", problems: [], workType: [], outcomes: [], workedWith: [], text: "", textBy: "rules", showOnCard: false, usedIn: [], createdAt: "2026-06-01T10:00:00.000Z", updatedAt: "2026-06-01T10:00:00.000Z",
+  ...more, answers: { problem: "The founder ran every deal and nobody trusted the forecast.", did: "Wrote the sales process. Hired two account executives and trained them. Ran the Tuesday deal review for a year.", client: "", why: "", numbers: "", ...((more.answers as object) ?? {}) },
+});
+const said = { text: "Vera gave us a sales team that runs without me.", by: "Marcus Bell", title: "CEO", where: "" };
+export const LABELS = ["Weekly L10. Run on the EOS format every Monday.", "Coaching. One-to-ones with every rep each week.", "Forecast. One number the board reads.", "Deal review. Every open deal over $50K on Tuesdays.", "Playbook. One place for pricing and objections.", "Hiring. Two account executives, both still there.", "Handover. The new sales lead runs it now.", "Reporting. A one-page scorecard for the board."];
+export const OLD_CASES = [
+  oldCase("ec_one0000000000001", { clientNamed: false, title: "Quarterly sales value up", role: "Placed the Fractional Sales Director (seat held by Dana Whitfield)", quote: said, outcomes: [{ k: "Quarterly sales value up 33.5%", before: "Q1", after: "Q3 2026" }], answers: { did: LABELS.join(" "), numbers: "Quarterly sales value up 33.5% from Q1 to Q3 2026" } }),
+  oldCase("ec_dated00000000002", { clientName: "Coppervale Health", industry: "Health Care", title: "A sales team with a plan", quote: said, outcomes: [{ k: "2022 closed won", before: "$8.28M in late June", after: "$11.93M by Nov 28, 2022" }, { k: "Pipeline", before: "$12.1M in May", after: "a $34.0M peak in late August" }], answers: { numbers: "2022 closed won went from $8.28M in late June to $11.93M by Nov 28, 2022" } }),
+  oldCase("ec_none00000000003", { clientName: "Dunmere Freight", industry: "Logistics", title: "Fractional VP Sales at a logistics company", quote: said }),
+  oldCase("ec_blank0000000004", { clientName: "Juniper Field", industry: "SaaS", title: "Win rate up", quote: said, outcomes: [{ k: "Win rate", before: "12%", after: "31%" }], answers: { did: "Wrote the sales process. [add your own part] Ran the Tuesday deal review." } }),
+  oldCase("ec_long00000000005", { clientName: "Larkfield Energy", title: "Win rate up", quote: said, outcomes: [{ k: "Win rate", before: "12%", after: "31%" }], answers: { problem: "The founder ran every deal from the first call to the signature, and the team waited on them for each price. ".repeat(8).trim(), did: "Moved every open deal, contract and renewal into one shared place that the whole team reads every day before the first call. ".repeat(8).trim() } }),
+  oldCase("ec_quiet0000000006", { clientName: "Alderbrook Labs", industry: "SaaS", title: "Bookings up", outcomes: [{ k: "Monthly bookings", before: "$40K", after: "$95K" }] }),
+];

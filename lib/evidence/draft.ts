@@ -15,8 +15,9 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import { aiModel, aiTestBase } from "../proposals/aiConfig";
-import { EVIDENCE_LIMITS, type CaseAnswers, type EvidenceCase, type Outcome } from "./types";
+import { EVIDENCE_LIMITS, blanksIn, type CaseAnswers, type EvidenceCase, type Outcome } from "./types";
 import { parseOwn } from "../ownKeys";
+import { twoEnds, wentWords } from "../cases/read";
 
 /* ---------- the client, hidden ---------- */
 
@@ -79,7 +80,7 @@ export function parseOutcomes(numbers: string): { outcomes: Outcome[]; unread: s
   return { outcomes, unread };
 }
 /** "Win rate went from 22% to 31%." */
-export const outcomeSentence = (o: Outcome) => `${o.k} went from ${o.before}${o.unit ? ` ${o.unit}` : ""} to ${o.after}${o.unit ? ` ${o.unit}` : ""}.`;
+export const outcomeSentence = (o: Outcome) => (twoEnds(o) ? `${o.k} went from ${o.before}${o.unit ? ` ${o.unit}` : ""} to ${o.after}${o.unit ? ` ${o.unit}` : ""}.` : `${wentWords(o)}.`);
 
 /** Who the case is about, as it reads: the name when named, else the label. */
 export const whoOf = (c: Pick<EvidenceCase, "clientNamed" | "clientName" | "clientLabel">) => (c.clientNamed && c.clientName ? c.clientName : c.clientLabel);
@@ -97,7 +98,7 @@ export function caseText(c: Pick<EvidenceCase, "clientNamed" | "clientName" | "c
     c.answers.problem ? `The problem: ${lowerFirst(sentence(c.answers.problem))}` : "",
     c.answers.did ? `What I did: ${said(c.answers.did)}` : "",
     c.wins?.length && c.answers.numbers ? `What changed: ${said(c.answers.numbers)}` : c.outcomes.length ? `What changed: ${c.outcomes.map(outcomeSentence).join(" ")}` : c.answers.numbers ? `What changed: ${said(c.answers.numbers)}` : "",
-    c.took?.trim() ? `How long it took: ${lowerFirst(sentence(c.took))}` : "",
+    c.took?.trim() && !blanksIn(c.took).length ? `How long it took: ${lowerFirst(sentence(c.took))}` : "",
   ];
   return lines.filter(Boolean).join(" ").slice(0, EVIDENCE_LIMITS.text);
 }

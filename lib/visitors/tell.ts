@@ -26,7 +26,7 @@ type Told = { own: true } | { n: number; who: string[] } | null;
 function together(d: State, b: ProofBook, member: string, nowMs: number): Told {
   const t = (b.told ??= { own: [] });
   if (t.all && nowMs - Date.parse(t.all) < WAIT) return null;
-  const wait = (b.leads ?? []).filter((l) => l.settled && !l.told && !l.done);
+  const wait = (b.leads ?? []).filter((l) => l.settled && !l.told && !l.done && (lookHomeOn() || !!l.linkId));
   if (!wait.length) return null;
   for (const l of wait) l.told = true;
   t.all = new Date(nowMs).toISOString();
@@ -55,10 +55,10 @@ async function sendMany(member: string, x: { n: number; who: string[] }, nowMs: 
 }
 /** The daily jobs' look (lib/jobs.ts, each turn): leads that waited for the alert about all of them. */
 export async function tellWaiting(nowMs = Date.now()): Promise<void> {
-  if (!lookHomeOn()) return;
   const s = await loadState();
+  if (!lookHomeOn() && !Object.values(s.proof?.by ?? {}).some((b) => b.leads?.some((l) => l.linkId && !l.told))) return;
   for (const [id, b] of Object.entries(s.proof?.by ?? {})) {
-    if (s.closures?.[id] || !b.leads?.some((l) => l.settled && !l.told && !l.done)) continue;
+    if (s.closures?.[id] || !b.leads?.some((l) => l.settled && !l.told && !l.done && (lookHomeOn() || !!l.linkId))) continue;
     const got = await tableInternals.mutate((d) => ((x) => (x ? together(d, x, id, nowMs) : null))(bookIn(d, id)));
     if (got && "n" in got) await sendMany(id, got, nowMs).catch(() => console.error("visitors: leads were not told; they are in the list"));
   }
@@ -70,10 +70,11 @@ export function tellLead(member: string, leadId: string): void {
 }
 export async function tellLeadNow(member: string, leadId: string, nowMs = Date.now()): Promise<{ email: boolean; slack: boolean }> {
   const none = { email: false, slack: false };
-  if (!lookHomeOn()) return none;
   const [seed, s0] = await Promise.all([loadSeed(), loadState()]);
   const me = tableInternals.memberIndex(seed, s0).byId.get(member);
   const l = leadOf(s0, member, leadId);
+  // One from a private link (RN_CASE_TALK) is told whatever Home shows: nothing else says someone wrote.
+  if (!lookHomeOn() && !l?.linkId) return none;
   if (!me || !l || s0.closures?.[member]) return none;
   // The bell's line and the mark are written first, once: a second call finds them and stops, so nobody is told twice.
   const at = new Date(nowMs).toISOString();
@@ -86,7 +87,7 @@ export async function tellLeadNow(member: string, leadId: string, nowMs = Date.n
     if (x.doubt || t.own.length >= LEADS_DAY || t.own.filter((y) => nowMs - Date.parse(y) < HOUR).length >= LEADS_HOUR) return together(d, b, member, nowMs);
     x.told = true;
     t.own.push(at);
-    pushInbox(d, member, [{ id: `lead:${l.id}`, at, kind: "looking", line: leadHead(l), href: "/", alert: "looking" }]);
+    pushInbox(d, member, [{ id: `lead:${l.id}`, at, kind: "looking", line: leadHead(l), href: lookHomeOn() ? "/" : "/?p=evidence", alert: "looking" }]);
     return { own: true };
   });
   if (!how) return none;
@@ -110,8 +111,8 @@ export function leadAlert(l: Lead, s: State, base: string, user?: string): Param
   const logo = logoOf(l, base);
   return {
     kind: "watch", count: 1, headline: leadHead(l), lines,
-    // Slack opens no email app: Home has the lead first, with Reply.
-    url: `${base}/`, button: `Reply to ${firstWord(l.name)}`, ...(deal ? { second: { text: "Open the deal", url: deal } } : {}),
+    // Slack opens no email app: Home has the lead first, with Reply. Without that Home, their case studies have it.
+    url: lookHomeOn() ? `${base}/` : `${base}/?p=evidence`, button: `Reply to ${firstWord(l.name)}`, ...(deal ? { second: { text: "Open the deal", url: deal } } : {}),
     ...(deal ? { footer: `${l.company!.name} moved to Replied in your Pipeline.` } : {}),
     card: { ...(lines.length ? { title: `What ${firstWord(l.name)} read` } : {}), lines, ...(l.note ? { quote: l.note } : {}), ...(logo ? { image: { url: logo, alt: l.company!.name } } : {}), lead: true, ...(user ? { mention: user } : {}) },
   };
@@ -143,7 +144,7 @@ export function leadMail(l: Lead, me: Pick<Member, "name">, base: string): { sub
         deal ? mailButton(deal, "Open the deal", "margin:12px 0 0", "outline") : "",
         mailP(escHtml(under), `margin:18px 0 0;color:${MAIL.muted}`),
       ].filter(Boolean).join("\n"),
-      footer: ["You get this email when someone sends the form on your public pages."],
+      footer: [l.linkId ? "You get this email when someone sends the form on a case study you shared." : "You get this email when someone sends the form on your public pages."],
     }),
   };
 }

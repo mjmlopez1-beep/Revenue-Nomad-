@@ -14,7 +14,7 @@
  *   setBooking   where "Talk to <first name>" goes. Empty: an email to the member. And the email their pages show
  *   pdfOf        the case as a PDF
  */
-import { loadSeed, loadState, tableInternals as T, type Member, type Seed, type State } from "../table";
+import { caseTalkFor, loadSeed, loadState, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { createHash } from "node:crypto";
 import { isDriveDraft } from "../gdrive/drop";
 import { rnLinkOn } from "../rnlink/client";
@@ -26,18 +26,20 @@ import { clientLabelOf } from "../evidence/draft";
 import { asPrinted, printer } from "../evidence/printed";
 import { EVIDENCE_LIMITS, FULL, NOT_YOURS, type EvidenceCase } from "../evidence/types";
 import { domainOf, readBrand } from "../proposals/p3/brand";
-import { hideOne, linkView, ownerOf } from "../caseShare/store";
+import { clientChanged, hideOne, linkView, ownerOf } from "../caseShare/store";
 import { closeTierName } from "../billing/rules";
 import { photoPath } from "../pictureCore";
 import { publicBase } from "../links";
 import { upgradeUrl } from "../plan";
-import { cleanStudy, month, quoteOf, words } from "./clean";
+import { cleanStudy, month, prose, quoteOf, words } from "./clean";
+import { blankOf, type Blank } from "./blank";
 import { compose, gapsOf } from "./compose";
 import { hideInDrafts } from "./hide";
+import { sameClient } from "./same";
 import { nameTyped, readyToName } from "./named";
 import { dropPub, hidePub } from "../proof/core";
 import { casePagesOn } from "../proof/flag";
-import { paperOf, type PaperBlockData, type PaperDoc, type PaperIn, type PaperMe } from "./paper";
+import { numsOf, ownHead, paperOf, type PaperBlockData, type PaperDoc, type PaperIn, type PaperMe } from "./paper";
 import type { CaseStudy, Gap } from "./types";
 
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -108,6 +110,10 @@ export interface CaseRow {
   /** The case's own facts, for paperOf in the browser. The client's name is in here: this is the member's own page. */
   c: PaperIn & { fn: string; page: CaseStudy };
   gaps: Gap[];
+  /** A line still has a blank to fill ("[add your own part]"): the case waits in "check" until it is. */
+  blank: Blank | null;
+  /** The member approved the page, or already gave someone a link to it. */
+  approved: boolean;
   checks: string[];
   /** The company's id on Merlin as the app knows it, for its logo. */
   co: string | null;
@@ -142,22 +148,35 @@ export interface CasesView {
   rn?: RnOffer;
   /** Merlin has not looked for their profile yet: a member Privacy 1.8 covers, so the page asks (GET /api/rnlink). */
   rnAsk?: true;
+  /** Talk to them on a private link opens Merlin's own form (RN_CASE_TALK). */
+  talk?: true;
   /** They can make case studies public (lib/proof, RN_CASE_PAGES). */
   pages?: true;
   limit: number;
   now: string;
 }
 
+export const approvedIn = (c: Pick<EvidenceCase, "approved">, links: number): boolean => !!c.approved || links > 0;
 /** An old case has no page: its look is drawn from its own fields, and it gets one when the member first changes it. */
-const pageOf = (c: EvidenceCase): CaseStudy => c.page ?? {};
+/** Its page. A case from before the two pages has none: this one lays it out just as a link does (./paper.ts), so the member approves what a buyer reads. */
+const pageOf = (c: EvidenceCase): CaseStudy => c.page ?? ((head) => (head ? { head } : {}))(ownHead(c));
+/** Gives an old case its page. Its title on file stays: only a change to the words gives it another (put). */
+function opened(c: EvidenceCase, work: (page: CaseStudy) => void): void {
+  const title = c.title;
+  work((c.page ??= pageOf(c)));
+  if (title) c.title = title;
+}
 
 export function rowOf(s: State, memberId: string, c: EvidenceCase, locked: boolean, nowMs: number): CaseRow {
   const links = (s.caseShare?.[memberId] ?? []).filter((l) => l.caseId === c.id);
   const seen = links.map((l) => ({ l, v: linkView(l, undefined, undefined, true) })).filter((x) => x.v.lastAt).sort((a, b) => b.v.lastAt!.localeCompare(a.v.lastAt!))[0];
   const page = pageOf(c);
+  const blank = blankOf(c);
+  // Finished before, and only a blank in it stops it now: that one line is all Merlin asks for.
+  const oneLine = !!blank && !c.review && c.status === "ready";
   return {
     id: c.id,
-    at: usable(c) ? "ready" : c.review ? "check" : "going",
+    at: usable(c) ? "ready" : c.review || oneLine ? "check" : "going",
     from: c.from ?? null,
     createdAt: c.createdAt,
     updatedAt: c.updatedAt,
@@ -165,7 +184,9 @@ export function rowOf(s: State, memberId: string, c: EvidenceCase, locked: boole
       clientNamed: c.clientNamed, clientName: c.clientName, clientSite: c.clientSite, clientLabel: c.clientLabel, title: c.title, role: c.role, fn: c.fn, start: c.start, end: c.end,
       industry: c.industry, revenue: c.revenue, size: c.size, answers: { ...c.answers }, outcomes: c.outcomes.map((o) => ({ ...o })), took: c.took, ...(c.quote ? { quote: { ...c.quote } } : {}), page: structuredClone(page),
     },
-    gaps: gapsOf(c),
+    gaps: oneLine ? [] : gapsOf(c),
+    blank,
+    approved: approvedIn(c, links.length),
     checks: [...(c.checks ?? [])],
     co: c.companyId ? T.pubId(c.companyId) : null,
     locked,
@@ -203,6 +224,7 @@ export async function listCases(token: string | null, o: { origin?: string } = {
     booking: bookingOf(s, me.id),
     signIn: me.email ?? "",
     ...(offer === "look" ? { rnAsk: true as const } : offer && (can === "all" || !mine.length) ? { rn: offer } : {}),
+    ...(caseTalkFor(s, me.id) ? { talk: true as const } : {}),
     ...(casePagesOn() ? { pages: true as const } : {}),
     limit: EVIDENCE_LIMITS.cases,
     now: iso(nowMs),
@@ -226,6 +248,7 @@ function putClient(seed: Seed, s: State, me: Member, c: EvidenceCase, raw: unkno
   const seat = typeof o.seatId === "string" && o.seatId ? seats.find((x) => T.pubId(x.seatId) === o.seatId) : undefined;
   const typed = words(o.name, EVIDENCE_LIMITS.clientName);
   if (!seat && !typed) throw new EvidenceProblem("Pick a client or type their name.");
+  const old = { ...c };
   const was = c.clientName;
   const auto = c.clientLabel === clientLabelOf(c) || c.clientLabel === "A client company";
   delete c.seatId;
@@ -241,9 +264,11 @@ function putClient(seed: Seed, s: State, me: Member, c: EvidenceCase, raw: unkno
     if (site) c.clientSite = site;
     const id = companyIdOf(seed, s, o.companyId);
     if (id) c.companyId = id;
-    Object.assign(c, { industry: "", size: "", revenue: "" });
+    // Their name spelled right is no new client: what is on file about them stays.
+    if (sameClient(old, c)) (c.clientSite ??= old.clientSite), !c.clientSite && delete c.clientSite, !id && old.companyId && (c.companyId = old.companyId);
+    else Object.assign(c, { industry: "", size: "", revenue: "" });
   }
-  if (was && was !== c.clientName) {
+  if (was && was !== c.clientName && !sameClient(old, c)) {
     if (c.page) for (const k of ["brand", "asked", "does"] as const) delete c.page[k];
     // A review of the work at the old client says nothing about this one.
     if (reviewOf(c)) (delete c.quote, c.page && delete c.page.qsrc);
@@ -270,9 +295,17 @@ function reviewed<Q extends { text: string; by: string; title: string }>(c: Evid
 /** Fields sent, put on a copy of the case. */
 function put(seed: Seed, s: State, me: Member, c: EvidenceCase, p: Record<string, unknown>, nowMs: number): void {
   // A case made before this gets its page from its own numbers the first time it changes.
-  c.page ??= c.outcomes.length ? { nums: c.outcomes.slice(0, 3).map((o) => ({ k: o.k, before: withU(o.before, o.unit), after: withU(o.after, o.unit) })), ...(c.title && !/ seat, |^Fractional work/.test(c.title) ? { head: c.title } : {}) } : {};
+  if (!c.page) {
+    const [nums, head] = [c.outcomes.length ? numsOf(c) : [], ownHead(c)];
+    c.page = { ...(nums.length ? { nums } : {}), ...(head ? { head } : {}) };
+  }
   if (has(p, "client")) putClient(seed, s, me, c, p.client);
-  if (has(p, "role")) c.role = words(p.role, EVIDENCE_LIMITS.short);
+  if (has(p, "role")) {
+    c.role = words(p.role, EVIDENCE_LIMITS.short);
+    // Theirs, as they wrote it: a name in it is there on purpose.
+    if (p.titled === true) c.page.titled = true;
+    else delete c.page.titled;
+  }
   if (has(p, "fn") && (FUNCTIONS.includes(String(p.fn)) || p.fn === "")) c.fn = String(p.fn);
   if (has(p, "start")) c.start = month(p.start);
   if (has(p, "end")) c.end = p.end === "Ongoing" ? "Ongoing" : month(p.end);
@@ -281,8 +314,9 @@ function put(seed: Seed, s: State, me: Member, c: EvidenceCase, p: Record<string
   Object.assign(c.page, set);
   for (const k of off) delete c.page[k];
   // Written as prose: the picks behind it are gone, and the words are the member's.
-  if (has(p, "sit")) (c.answers.problem = words(p.sit, 600)), delete c.page.wrong;
-  if (has(p, "built")) (c.answers.did = words(p.built, 600)), delete c.page.did;
+  // An old case may hold more than a new one: changing one word of it cuts nothing.
+  if (has(p, "sit")) (c.answers.problem = prose(p.sit, Math.max(600, c.answers.problem.length))), delete c.page.wrong;
+  if (has(p, "built")) (c.answers.did = prose(p.built, Math.max(600, c.answers.did.length))), delete c.page.did;
   if (off.includes("wrong")) c.answers.problem = "";
   if (off.includes("did")) c.answers.did = "";
   if (has(p, "quote")) {
@@ -303,7 +337,6 @@ function put(seed: Seed, s: State, me: Member, c: EvidenceCase, p: Record<string
   compose(c);
   c.updatedAt = iso(nowMs);
 }
-const withU = (v: string, u?: string) => (u && v && !v.endsWith(u) ? `${v}${/^[%x]$/.test(u) ? "" : " "}${u}` : v);
 
 /** Changes one case on a copy, so a refusal leaves it as it was. */
 function change(s: State, memberId: string, id: string, work: (c: EvidenceCase) => void): EvidenceCase {
@@ -325,10 +358,7 @@ export async function saveStudy(token: string | null, p: Record<string, unknown>
     if (id) {
       const was = mineOf(s, me.id).find((x) => x.id === id);
       const c = change(s, me.id, id, (x) => put(seed, s, me, x, p, nowMs));
-      // Another client: an address that named the old one ends, and a proposal in progress loses their name.
-      const other = !!was?.clientNamed && !!was.clientName && was.clientName !== c.clientName;
-      if (other) for (const l of s.caseShare?.[me.id] ?? []) if (l.caseId === id) hideOne(s, l, was.clientName, true, nowMs);
-      if (other) hideInDrafts(s.proposals, me.id, id, was);
+      if (was) clientChanged(s, me.id, was, c, nowMs);
       if (was && was.clientName !== c.clientName) dropPub(s, me.id, id);
       nameTyped(seed, s, me.id, was, c, nowMs);
       return rowOf(s, me.id, c, false, nowMs);
@@ -346,6 +376,22 @@ export async function saveStudy(token: string | null, p: Record<string, unknown>
   });
 }
 
+const BLANK_LEFT = "One line still has a blank in brackets. Finish that line first.";
+/** The member approves the page, or takes that back. A page with a blank or a missing part can't be. It is no key to anything: a link always asked only that the case is ready. */
+export async function approveStudy(token: string | null, idRaw: unknown, on: boolean, o: { origin?: string } = {}, nowMs = Date.now()): Promise<CaseRow> {
+  const id = typeof idRaw === "string" ? idRaw : "";
+  return T.mutate((s, seed) => {
+    const me = caseParts.meOf(seed, s, token);
+    gate(s, me.id, id, nowMs, o.origin);
+    const c = change(s, me.id, id, (x) => {
+      if (on && !usable(x)) throw new EvidenceProblem(blankOf(x) ? BLANK_LEFT : "Finish this case study to approve it.", 409);
+      if (on) x.approved ??= iso(nowMs);
+      else delete x.approved;
+    });
+    return rowOf(s, me.id, c, false, nowMs);
+  });
+}
+
 /** Looks right, or the interview's last button: the member has read it. Anything Merlin must know is asked first. */
 export async function readyStudy(token: string | null, idRaw: unknown, o: { origin?: string } = {}, nowMs = Date.now()): Promise<CaseRow> {
   const id = typeof idRaw === "string" ? idRaw : "";
@@ -357,11 +403,13 @@ export async function readyStudy(token: string | null, idRaw: unknown, o: { orig
     const c = change(s, me.id, id, (x) => {
       const g = gapsOf(x);
       if (g.length) throw new EvidenceProblem(g.length === 1 ? "One question is left on this case study." : `${g.length} questions are left on this case study.`, 409);
-      x.page ??= {};
-      delete x.page.at;
+      if (blankOf(x)) throw new EvidenceProblem(BLANK_LEFT, 409);
+      opened(x, (page) => {
+        delete page.at;
+        compose(x);
+      });
       delete x.review;
       delete x.checks;
-      compose(x);
       x.status = "ready";
       x.updatedAt = iso(nowMs);
     });
@@ -386,11 +434,12 @@ export async function nameClient(token: string | null, idRaw: unknown, named: bo
     const c = change(s, me.id, id, (x) => {
       was = x.clientNamed;
       if (named && !x.clientName) throw new EvidenceProblem("Pick the client first.");
-      x.page ??= {};
-      x.page.asked = true;
-      x.clientNamed = named;
-      if (!named) delete x.page.brand;
-      compose(x);
+      opened(x, (page) => {
+        page.asked = true;
+        x.clientNamed = named;
+        if (!named) delete page.brand;
+        compose(x);
+      });
       x.updatedAt = iso(nowMs);
     });
     if (!named) for (const l of s.caseShare?.[me.id] ?? []) if (l.caseId === id) hideOne(s, l, c.clientName, was, nowMs);
@@ -401,13 +450,14 @@ export async function nameClient(token: string | null, idRaw: unknown, named: bo
   });
   if (!row.site) return row.row;
   const b = await readBrand(row.site, nowMs);
-  if (b.source !== "site" && !b.logo) return row.row;
+  // As the case is now: the member may have approved or changed it while the site was read.
+  if (b.source !== "site" && !b.logo) return T.mutate((s, seed) => ((me, c) => (c ? rowOf(s, me.id, c, false, nowMs) : row.row))(caseParts.meOf(seed, s, token), mineOf(s, caseParts.meOf(seed, s, token).id).find((x) => x.id === id)));
   return T.mutate((s, seed) => {
     const me = caseParts.meOf(seed, s, token);
     const c = change(s, me.id, id, (x) => {
       // Hidden again while the site was read: nothing of theirs is kept.
       if (!x.clientNamed || domainOf(x.clientSite ?? "") !== row.site) return;
-      x.page ??= {};
+      x.page ??= pageOf(x);
       x.page.brand = { domain: row.site!, c: b.source === "site" ? b.cover : "", a: b.source === "site" ? b.accent : "", logo: b.logo && b.logo.length <= LOGO_KEEP ? b.logo : null, at: iso(nowMs) };
     });
     return rowOf(s, me.id, c, false, nowMs);

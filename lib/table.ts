@@ -140,7 +140,7 @@ import { sharedName, siteSay, theirSite } from "./clientNames";
 import { NO } from "./moneyWords";
 import { nameKey, isAllOfKey, nameKeys, ownKeys, plainNameKey, plainPerson, removalCovers, removalKeys, sameName } from "./personName";
 import { chatLiveOn, noteChats } from "./chatLive";
-import { casesOn } from "./cases/flag";
+import { caseTalkEnv, casesOn } from "./cases/flag";
 import { casesOpen } from "./cases/who";
 import { pulsePageOn } from "./pulse/flags";
 import { NAME_CHANGES_MAX, ownTitle, NAME_CHANGES_USED, displayNameProblem, nameAsSeenBy, nameForOthers, nameShowOf, recentNameChanges, seeLine, tidyDisplayName, type NameChange } from "./memberName";
@@ -6976,6 +6976,12 @@ export function casesFor(s: State, memberId: string): boolean {
   if (!casesOn() || !seedCache) return false;
   const m = memberIndex(seedCache.seed, s).byId.get(memberId);
   return !!m && casesMay(s, m);
+}
+/** The form behind Talk to them on their private links (RN_CASE_TALK): everyone with the two-page case studies, or the owner and the test members the owner made. */
+export function caseTalkFor(s: State, memberId: string): boolean {
+  const v = caseTalkEnv();
+  if (!v || !casesFor(s, memberId) || !seedCache) return false;
+  return v === "all" || !!getsOwners(seedCache.seed, s, memberIndex(seedCache.seed, s).byId.get(memberId) ?? null);
 }
 /** The case study page and the links for each buyer (RN_PULSE_CASE), or the two-page case studies, which stand on them, are on for this member. */
 export const pulseCaseFor = (s: State, memberId: string): boolean => pulsePageOn() || casesFor(s, memberId);
