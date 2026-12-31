@@ -243,12 +243,12 @@ let golden: MoneyBook;
   eq("the project is beside them, in February", p.months.filter((m) => m.once).map((m) => [m.month, m.once]), [["2027-02", 1_500_000]]);
   eq("the year's sums", p.sum, { committed: 2_950_000, renewals: 12_050_000, pipeline: 7_200_000, best: 22_200_000, once: 1_500_000, onceMaybe: 0 });
   eq("four whole quarters", p.quarters.map((q) => [q.whole, q.best / 100, q.committed / 100]), [[true, 61500, 29500], [true, 73500, 0], [true, 49500, 0], [true, 37500, 0]]);
-  eq("the headline and its one line", [p.head.title, p.head.line], ["You pass $20,000 in February if Larkfield signs.", "From August you are $7,500 short."]);
-  eq("the goal's own card", p.goal.gap?.card, "You are $7,500 short of your goal in 6 of 12 months.");
+  eq("the headline and its one line", [p.head.title, p.head.line], ["You pass $20,000 in February if Larkfield signs.", "From August you're $7,500 short."]);
+  eq("the goal's own card", p.goal.gap?.card, "You're $7,500 short of your goal in 6 of 12 months.");
   eq("three cards by their day: Norwood, Pinecrest, Coppervale", p.moves.map((m) => [m.label, m.title, m.buttons[0].label]), [
     ["11 days left", "Norwood Dental can opt out of the next month until January 15.", "Ask for 6 months"],
     ["Project ends Feb 26", "Turn the Pinecrest Labs project into a retainer.", "Draft retainer"],
-    ["Committed to March 31", "Talk to Coppervale Health before March 1.", "Plan renewal"],
+    ["Contract ends March 31", "Talk to Coppervale Health before March 1.", "Plan the renewal"],
   ]);
   eq("each client's twelve months", ["Coppervale Health", "Norwood Dental", "Pinecrest Labs"].map((x) => ((c) => [c.committed / 100, c.best / 100, c.once / 100, c.committedTo?.words ?? null, c.optOut?.words ?? null])(client(p, x))), [
     [25500, 102000, 0, "March 31", "March 1"],
@@ -291,21 +291,21 @@ part("2. Every tap, and Undo");
   const TAPS: [string, Op, string, (p: MoneyPage, b: MoneyBook, was: MoneyPage) => unknown, PipelineEntry?][] = [
     ["one part of an agreement", { op: "setTerm", client: norwood, set: { notice: 60 } }, "Saved.", (p, b) => of(norwood, b).terms[0].notice === 60 && of(norwood, b).terms[0].cents === 400000 && client(p, "Norwood Dental").optOut?.day !== "2027-01-15"],
     ["a second agreement", { op: "addTerm", client: copper, set: { kind: "project", amount: "3,000", until: "2027-03-15" } }, "Saved.", (p, b) => of(copper, b).terms.length === 3 && p.months[2].once === 300000 && client(p, "Coppervale Health").type === "Retainer" && client(p, "Coppervale Health").pays === "$8,500 a month, $3,000 once" && client(p, "Coppervale Health").sub === "$8,500 a month to March 31"],
-    ["an agreement taken off", { op: "dropTerm", client: copper, term: terms.Coppervale[0] }, "Agreement removed.", (p, b, was) => of(copper, b).terms.length === 1 && of(copper, b).terms[0].replaces === undefined && best(p) === best(was)],
+    ["an agreement taken off", { op: "dropTerm", client: copper, term: terms.Coppervale[0] }, "Contract removed.", (p, b, was) => of(copper, b).terms.length === 1 && of(copper, b).terms[0].replaces === undefined && best(p) === best(was)],
     ["a new name", { op: "rename", client: pine, name: "Pinecrest Laboratories" }, "Pinecrest Labs is now Pinecrest Laboratories.", (p, b) => of(pine, b).name === "Pinecrest Laboratories" && !!client(p, "Pinecrest Laboratories")],
-    ["off the list", { op: "removeClient", client: copper }, "Coppervale Health is off your list.", (p, b, was) => b.clients.length === 4 && best(p) === best(was) - 102000 && !client(p, "Coppervale Health")],
+    ["off the list", { op: "removeClient", client: copper }, "Coppervale Health removed.", (p, b, was) => b.clients.length === 4 && best(p) === best(was) - 102000 && !client(p, "Coppervale Health")],
     ["they are leaving", { op: "leaving", client: norwood, day: "2027-02-13" }, "Norwood Dental's last day is February 13.", (p, _b, was) => best(p) === best(was) - 44000 && client(p, "Norwood Dental").line === "Last day Feb 13"],
     ["still working with them", { op: "still", client: over.id, yes: true }, "Harrow Foods is staying.", (p, b) => of(over.id, b).terms[0].then === "monthly" && client(p, "Harrow Foods").best === 6_000_000],
     ["no, it ended", { op: "still", client: over.id, yes: false }, "Harrow Foods ended December 31.", (p, b) => of(over.id, b).leaving === "2026-12-31" && !p.moves.some((m) => m.kind === "still")],
-    ["they renewed", { op: "renewed", client: copper, months: 6 }, "Coppervale Health is locked in to September 30.", (p, b) => ((t) => t.start === "2027-04-01" && t.until === "2027-09-30" && t.cents === 850000 && t.replaces === terms.Coppervale[1])(of(copper, b).terms[2]) && p.months[8].committed === 850000],
+    ["they renewed", { op: "renewed", client: copper, months: 6 }, "Coppervale Health renewed through September 30.", (p, b) => ((t) => t.start === "2027-04-01" && t.until === "2027-09-30" && t.cents === 850000 && t.replaces === terms.Coppervale[1])(of(copper, b).terms[2]) && p.months[8].committed === 850000],
     ["a new price", { op: "newPrice", client: copper, amount: "$9,350", from: "2027-04" }, "Coppervale Health pays $9,350 a month from April.", (p) => client(p, "Coppervale Health").best / 100 === 109650],
-    ["on pause", { op: "pause", client: copper, from: "2027-02", to: "2027-03" }, "Coppervale Health is on pause from February to March.", (p, b, was) => p.months[1].committed === was.months[1].committed - 850_000 && p.months[2].committed === was.months[2].committed - 850_000 && p.months[3].best === was.months[3].best && text(of(copper, b).pauses) === '[{"from":"2027-02","to":"2027-03"}]'],
+    ["on pause", { op: "pause", client: copper, from: "2027-02", to: "2027-03" }, "Coppervale Health is paused from February to March.", (p, b, was) => p.months[1].committed === was.months[1].committed - 850_000 && p.months[2].committed === was.months[2].committed - 850_000 && p.months[3].best === was.months[3].best && text(of(copper, b).pauses) === '[{"from":"2027-02","to":"2027-03"}]'],
     ["a goal that steps up", { op: "setGoal", amount: "20k", steps: [{ from: "2027-07", amount: 25000 }] }, "Your goal is $20,000 a month.", (p) => p.months[5].goal === 2_000_000 && p.months[6].goal === 2_500_000],
     ["no goal", { op: "clearGoal" }, "Your goal is cleared.", (p, b) => p.goal.cents === null && !b.goal && p.head.title === "Committed income falls to $7,000 in April."],
     ["another day for a card", { op: "later", move: `out:${norwood}`, day: "2027-01-08" }, "Back on your list January 8.", (p, _b, was) => cards(was).some((m) => m.id === `out:${norwood}`) && !cards(p).some((m) => m.id === `out:${norwood}`)],
     ["not a client", { op: "notClient", suggestion: "mo_half" }, "Kestrel Bio won't be suggested again.", (p, b, was) => was.needPay.some((x) => x.id === "mo_half") && text(b.not) === text([`mo_half|${half.dates.won}`]) && !p.needPay.some((x) => x.id === "mo_half")],
     ["still real", { op: "stillReal", deal: "mo_late" }, "Alderbrook Labs counts again.", (p, _b, was) => was.leftOut?.words === "1 deal left out" && !p.leftOut && best(p) === best(was) + 54000],
-    ["several clients by name", { op: "addClients", clients: [{ name: "Kestrel Bio" }, { name: site("Millbrook AI") }, { name: "Norwood Dental, LLC" }] }, "2 clients added.", (p, b) => b.clients.length === 7 && p.needPayWords === "2 clients need pay" && b.clients.slice(-2).every((c) => c.companyId)],
+    ["several clients by name", { op: "addClients", clients: [{ name: "Kestrel Bio" }, { name: site("Millbrook AI") }, { name: "Norwood Dental, LLC" }] }, "2 clients added.", (p, b) => b.clients.length === 7 && p.needPayWords === "2 clients need a price" && b.clients.slice(-2).every((c) => c.companyId)],
     ["a draft that looks right", { op: "keepDraft", id: "dr1" }, "Juniper Field is on your list.", (p, b) => !b.drafts && b.clients.at(-1)!.from === "sow" && b.clients.at(-1)!.companyId === CO.juniper[0] && client(p, "Juniper Field").best / 100 === 6500 * 11],
     ["a draft dropped", { op: "dropDraft", id: "dr1" }, "Draft removed.", (p, b) => !b.drafts && !p.drafts.length],
     ["a won deal with its pay", { op: "addClient", suggestion: "mo_half", term: { amount: 7000, start: "2026-12", months: 6 } }, "Kestrel Bio is on your list.", (p, b) => ((c) => c.from === "won" && c.dealId === "mo_half" && c.terms[0].id === "mt_mo_half" && c.companyId === CO.kestrel[0])(b.clients.at(-1)!) && !p.needPay.length],
@@ -394,7 +394,7 @@ part("2a. Two deals at one company");
   eq("the same pay twice: each names its month", asks([wait({ start: "2027-03-01" })], [open({ cents: 550000, start: "2027-02", saidYes: "2027-01-10" })]), ["Did Pinecrest Labs sign for $5,500 a month from February?", "Did Pinecrest Labs sign for $5,500 a month from March?"]);
 }
 
-part("2b. They are leaving, whenever it is said");
+part("2b. They're leaving, whenever it is said");
 {
   const on = (day: string) => void (clock = RealDate.parse(`${day}T16:00:00Z`));
   const N = "Norwood Dental";
@@ -421,7 +421,7 @@ part("2b. They are leaving, whenever it is said");
   const behind = await ok({ op: "leaving", client: ids.Norwood, day: "2027-01-13" });
   check("...or a day already past, before anything Merlin had them down for", behind.say === "Norwood Dental's last day was January 13." && text(usd(behind.page)) === text([25500, 174000]) && who(behind.page, N).over, [behind.say, usd(behind.page)]);
   const stays = await ok({ op: "leaving", client: ids.Norwood, day: null });
-  check("They are staying: every total and the record as if nothing was said", stays.say === "Norwood Dental is staying." && (await record()) === was && text(usd(stays.page)) === text([33500, 222000]), [stays.say, usd(stays.page), await record(), was]);
+  check("They're staying: every total and the record as if nothing was said", stays.say === "Norwood Dental is staying." && (await record()) === was && text(usd(stays.page)) === text([33500, 222000]), [stays.say, usd(stays.page), await record(), was]);
   await ok({ op: "undo", id: stays.undo! });
   eq("...Undo of that too", [who(await page(), N).leaving?.words, (await page()).past.length], ["January 13", 1]);
 
@@ -451,7 +451,7 @@ part("2b. They are leaving, whenever it is said");
   const shown = (s: Src) => text({ ...moneyPage(s), source: null });
   const going = after(norwood, { op: "leaving", client: "c1", day: "2027-02-13" });
   eq("$48,000 best case; with a last day of February 13, January and February: $8,000, all committed", [usd(moneyPage(norwood))[1], usd(moneyPage(going))], [48000, [8000, 8000]]);
-  check("They are staying: the very same page", shown(after(going, { op: "leaving", client: "c1", day: null })) === shown(norwood));
+  check("They're staying: the very same page", shown(after(going, { op: "leaving", client: "c1", day: null })) === shown(norwood));
   eq("Change the last day to June 30: six months", usd(moneyPage(after(going, { op: "leaving", client: "c1", day: "2027-06-30" }))), [24000, 24000]);
   eq("a last day given as a month is that month's last", ((x) => [x.leaving?.day, usd(moneyPage(after(norwood, { op: "leaving", client: "c1", day: "2027-03" })))[1]])(who(moneyPage(after(norwood, { op: "leaving", client: "c1", day: "2027-03" })), N)), ["2027-03-31", 12000]);
   check("on the last day itself they still work there; the day after, they are a past client", ((a, b) => a.over === false && a.line === "Last day Feb 13" && b.over === true && b.sub === "$4,000 a month until February 13")(who(moneyPage(onDay(going, "2027-02-13")), N), who(moneyPage(onDay(going, "2027-02-14")), N)));
@@ -463,13 +463,13 @@ part("2b. They are leaving, whenever it is said");
   check("back from April at $6,000: eleven months of the new pay, none of the old", moneyPage(again).sum.best === 6_600_000 && who(moneyPage(again), N).leaving === null && again.clients.length === 1 && terms2.length === 2 && text({ ...terms2[0], left: undefined }) === text(going.clients[0].terms[0]) && terms2[0].left === "2027-02-13", [moneyPage(again).sum, terms2]);
   check("...the first agreement's row says the day they left it", who(moneyPage(again), N).terms[0].rows.some((r) => r.label === "Last day" && r.value === "February 13, 2027"), who(moneyPage(again), N).terms[0].rows);
   const off = after(again, { op: "dropTerm", client: "c1", term: terms2[1].id });
-  check("...that agreement taken off: they left on February 13, and They are staying puts all of it back", off.clients[0].leaving === "2027-02-13" && kept(off) === kept(onDay(going, "2027-03-10")) && kept(after(off, { op: "leaving", client: "c1", day: null })) === kept(norwood), off.clients[0]);
+  check("...that agreement taken off: they left on February 13, and They're staying puts all of it back", off.clients[0].leaving === "2027-02-13" && kept(off) === kept(onDay(going, "2027-03-10")) && kept(after(off, { op: "leaving", client: "c1", day: null })) === kept(norwood), off.clients[0]);
   const renewed = after(going, { op: "renewed", client: "c1", months: 6 });
   check("they were leaving, and renewed before that day: no last day, and nothing was left", usd(moneyPage(renewed))[1] === 48000 && who(moneyPage(renewed), N).leaving === null && !renewed.clients[0].terms.some((t) => t.left), [usd(moneyPage(renewed)), renewed.clients[0]]);
   const extra = after(going, { op: "addTerm", client: "c1", set: { kind: "project", amount: 3000, until: "2027-02-10" } });
   check("a project that ends before their last day changes nothing about it", extra.clients[0].leaving === "2027-02-13" && moneyPage(extra).months[1].once === 300_000, extra.clients[0]);
 
-  // Any client at all: a last day, another one, then They are staying.
+  // Any client at all: a last day, another one, then They're staying.
   const rnd = seeded(20270220);
   const int = (a: number, z: number) => a + Math.floor(rnd() * (z - a + 1));
   const pick = <V,>(...v: V[]): V => v[int(0, v.length - 1)];
@@ -502,7 +502,7 @@ part("2b. They are leaving, whenever it is said");
       said.push(String(e));
     }
   }
-  check(`${taken} clients of any kind: any two last days, and They are staying is the record and the page as they were`, taken === 400 && !wrong.length, [said[0], wrong.length, wrong[0]]);
+  check(`${taken} clients of any kind: any two last days, and They're staying is the record and the page as they were`, taken === 400 && !wrong.length, [said[0], wrong.length, wrong[0]]);
 
   // A contract that ended December 31, and a last day a month later: they worked, and paid, until then.
   const harrow = src("2027-02-05", [{ id: "c1", name: "Harrow Foods", terms: [{ id: "t1", kind: "retainer", cents: 500000, start: "2026-07-01", until: "2026-12-31", then: "ends" }], from: "typed", at: iso() }]);
@@ -524,11 +524,11 @@ part("2b. They are leaving, whenever it is said");
   const lark = { id: "d1", name: "Larkfield Energy", cents: 1_200_000, start: "2027-02", months: 6 };
   const card = (day: string, ...deals: unknown[]) => moneyPage(src(day, [], deals));
   const slip1 = card("2027-03-05", lark);
-  eq("a deal whose month passed: its own card, They signed first, and it still counts", slip1.moves.map((m) => [m.label, m.title, m.line, m.buttons.map((b) => b.label)]).concat([usd(slip1) as never, slip1.leftOut as never]), [["Not signed in February", "Larkfield Energy moved to March.", "$12,000 a month now runs from March to August.", ["They signed", "Follow up", "Change month", "Deal is lost"]], [0, 72000], null]);
+  eq("a deal whose month passed: its own card, They signed first, and it still counts", slip1.moves.map((m) => [m.label, m.title, m.line, m.buttons.map((b) => b.label)]).concat([usd(slip1) as never, slip1.leftOut as never]), [["Not signed in February", "Larkfield Energy moved to March.", "$12,000 a month now runs from March to August.", ["They signed", "Follow up", "Change date", "Deal is lost"]], [0, 72000], null]);
   const slip2 = card("2027-04-02", lark);
-  eq("...a second time: out of Best case by itself, and said on its card", slip2.moves.map((m) => [m.label, m.title, m.line, m.buttons.map((b) => b.label)]).concat([usd(slip2) as never, slip2.leftOut!.words as never, slip2.leftOut!.deals.map((d) => d.out) as never]), [["Moved 2 times", "Is the Larkfield Energy deal still real?", "$72,000 is not counted until you answer.", ["Still real", "They signed", "Change month", "Deal is lost"]], [0, 0], "1 deal left out", [true]]);
+  eq("...a second time: out of Best case by itself, and said on its card", slip2.moves.map((m) => [m.label, m.title, m.line, m.buttons.map((b) => b.label)]).concat([usd(slip2) as never, slip2.leftOut!.words as never, slip2.leftOut!.deals.map((d) => d.out) as never]), [["Moved 2 times", "Is the Larkfield Energy deal still real?", "$72,000 doesn't count until you answer.", ["Still real", "They signed", "Change date", "Deal is lost"]], [0, 0], "1 deal left out", [true]]);
   const three3 = card("2027-04-02", lark, { id: "d2", name: "Birchwell Software", cents: 700_000, start: "2027-03", months: 6 }, { id: "d3", name: "Alderbrook Labs", cents: 1_500_000, once: true, start: "2027-03" });
-  eq("several of them share one card, and each has its own behind it", [three3.moves.map((m) => [m.id, m.title, m.line, m.deals!.length, m.buttons.map((b) => b.label)]), three3.late.map((m) => [m.id, m.line])], [[["moved:all", "3 deals moved to April.", "$72,000 is not counted until you answer.", 3, ["Go one by one", "Keep in April"]]], [["moved:d3", "$15,000 once now counts in April."], ["real:d1", "$72,000 is not counted until you answer."], ["moved:d2", "$7,000 a month now runs from April to September."]]]);
+  eq("several of them share one card, and each has its own behind it", [three3.moves.map((m) => [m.id, m.title, m.line, m.deals!.length, m.buttons.map((b) => b.label)]), three3.late.map((m) => [m.id, m.line])], [[["moved:all", "3 deals moved to April.", "$72,000 doesn't count until you answer.", 3, ["Go one by one", "Keep in April"]]], [["moved:d3", "$15,000 once now counts in April."], ["real:d1", "$72,000 doesn't count until you answer."], ["moved:d2", "$7,000 a month now runs from April to September."]]]);
 
   // "Still real" is one record, on the deal: the Pipeline asks no more either.
   on("2027-04-02");
@@ -593,10 +593,10 @@ part("2d. They renewed, a pause, a day picked, and who comes first");
 
   // "They renewed" goes on with what is on file.
   const six = after(norwood, renew(6));
-  eq("Norwood renews for 6 months: from their next month, to July 13", [saying(norwood, renew(6)), usd(moneyPage(six)), all(six).length], ["Norwood Dental is locked in to July 13.", [24000, 48000], 0]);
+  eq("Norwood renews for 6 months: from their next month, to July 13", [saying(norwood, renew(6)), usd(moneyPage(six)), all(six).length], ["Norwood Dental renewed through July 13.", [24000, 48000], 0]);
   const twelve = after(six, renew(12));
-  eq("...12, not 6: the same renewal, put right", [saying(six, renew(12)), twelve.clients[0].terms.length, twelve.clients[0].terms[1].until], ["Norwood Dental is locked in to January 13, 2028.", 2, "2028-01-13"]);
-  check("...and told once more, nothing changes", saying(twelve, renew(12)) === "Norwood Dental is locked in to January 13, 2028." && kept(after(onDay(twelve, "2027-01-20"), renew(12))) === kept(twelve), after(onDay(twelve, "2027-01-20"), renew(12)).clients[0].terms);
+  eq("...12, not 6: the same renewal, put right", [saying(six, renew(12)), twelve.clients[0].terms.length, twelve.clients[0].terms[1].until], ["Norwood Dental renewed through January 13, 2028.", 2, "2028-01-13"]);
+  check("...and told once more, nothing changes", saying(twelve, renew(12)) === "Norwood Dental renewed through January 13, 2028." && kept(after(onDay(twelve, "2027-01-20"), renew(12))) === kept(twelve), after(onDay(twelve, "2027-01-20"), renew(12)).clients[0].terms);
   const harbor = (then: string) => src("2027-10-05", [C1("c1", "Harborline Data", T1({ id: "t1", cents: 700000, start: "2026-10-01", until: "2027-09-30", then, notice: 30 }))]);
   for (const then of ["ends", "monthly"]) eq(`ended September 30 (${then}), told on October 5: the new six months are from October 1`, ((s) => [s.clients[0].terms[1].start, one(s).committedTo?.words, usd(moneyPage(s))[0], all(s).length])(after(harbor(then), renew(6))), ["2027-10-01", "March 31", 42000, 0]);
   // Told months later: still from the day after the old end. A term that would be over by now isn't meant.
@@ -609,10 +609,10 @@ part("2d. They renewed, a pause, a day picked, and who comes first");
   eq("...at another price: that one, from April on", [usd(moneyPage(after(july, renew(12, { amount: "9,000" })))), fact(after(july, renew(12, { amount: "9,000" })), "New price in April")], [[106500, 106500], "$9,000 a month"]);
   const gone = after(copper, { op: "leaving", client: "c1", day: "2026-12-20" });
   eq("they left December 20, then renewed for 6 months: no month in between is lost", [best(gone), best(after(gone, renew(6))), one(after(gone, renew(6))).committedTo?.words, one(after(gone, renew(6))).leaving], ["0 0 0 0 0 0 0 0 0 0 0 0", "8.5 8.5 8.5 8.5 8.5 8.5 8.5 8.5 8.5 8.5 8.5 8.5", "September 30", null]);
-  check("...They are staying puts them back at work, and the contract as it was", kept(after(gone, { op: "leaving", client: "c1", day: null })) === kept(copper));
+  check("...They're staying puts them back at work, and the contract as it was", kept(after(gone, { op: "leaving", client: "c1", day: null })) === kept(copper));
   const kestrel = src("2027-04-20", [C1("c1", "Kestrel Bio", T1({ id: "t1", cents: 600000, start: "2026-10-01", until: "2027-03-31", then: "ends" }))]);
   const stay = after(after(kestrel, { op: "leaving", client: "c1", day: "2027-03-31" }), { op: "leaving", client: "c1", day: null });
-  eq("a contract that ended March 31, and They are staying: they are at work, by the month, never at $0", [saying(kestrel, { op: "leaving", client: "c1", day: null }), usd(moneyPage(stay))[1], one(stay).over, one(stay).line], ["Kestrel Bio is staying.", 72000, false, "Committed to Apr 30"]);
+  eq("a contract that ended March 31, and They're staying: they are at work, by the month, never at $0", [saying(kestrel, { op: "leaving", client: "c1", day: null }), usd(moneyPage(stay))[1], one(stay).over, one(stay).line], ["Kestrel Bio is staying.", 72000, false, "Committed through Apr 30"]);
   eq("They renewed clears every card about the old end", [all(onDay(copper, "2027-02-20")).map((m) => m.id), all(after(onDay(copper, "2027-02-20"), renew(6))).map((m) => m.id)], [["renew:c1"], []]);
 
   // Work that ended by itself is asked about once, and both answers are taken.
@@ -632,12 +632,12 @@ part("2d. They renewed, a pause, a day picked, and who comes first");
   const longer = after(may, { op: "pause", client: "c1", from: "2027-05", to: "2027-07", was: "2027-05" });
   eq("...the second one changed: the first stays", [best(longer), longer.clients[0].pauses], ["8.5 0 8.5 8.5 0 0 0 8.5 8.5 8.5 8.5 8.5", [{ from: "2027-02", to: "2027-02" }, { from: "2027-05", to: "2027-07" }]]);
   const march = onDay(longer, "2027-03-05");
-  eq("March 5: February's is over, and that is the one asked about, not May's", [card(march, "back:c1")?.title, one(march).paused, fact(march, "On pause")], ["Is work back on at Coppervale Health?", { from: "2027-02", to: "2027-02", words: "On pause Feb" }, "May to July"]);
+  eq("March 5: February's is over, and that is the one asked about, not May's", [card(march, "back:c1")?.title, one(march).paused, fact(march, "Paused")], ["Did work start again at Coppervale Health?", { from: "2027-02", to: "2027-02", words: "Paused Feb" }, "May to July"]);
   const on_ = after(march, { op: "pause", client: "c1", from: null });
-  check("...Yes, back on: not asked again, February stays at $0 and May to July stays off", !card(on_, "back:c1") && best(on_) === best(march) && text(on_.clients[0].pauses) === text([{ from: "2027-02", to: "2027-02", back: true }, { from: "2027-05", to: "2027-07" }]), on_.clients[0].pauses);
-  eq("...asked until it is answered, for three months after the pause", ["2027-04-05", "2027-05-31", "2027-06-01"].map((d) => card(onDay(feb, d), "back:c1")?.title ?? null), ["Is work back on at Coppervale Health?", "Is work back on at Coppervale Health?", null]);
+  check("...Yes, it did: not asked again, February stays at $0 and May to July stays off", !card(on_, "back:c1") && best(on_) === best(march) && text(on_.clients[0].pauses) === text([{ from: "2027-02", to: "2027-02", back: true }, { from: "2027-05", to: "2027-07" }]), on_.clients[0].pauses);
+  eq("...asked until it is answered, for three months after the pause", ["2027-04-05", "2027-05-31", "2027-06-01"].map((d) => card(onDay(feb, d), "back:c1")?.title ?? null), ["Did work start again at Coppervale Health?", "Did work start again at Coppervale Health?", null]);
   const goes = after(march, { op: "pause", client: "c1", from: "2027-02", to: "2027-03", was: "2027-02" });
-  eq("...it goes on until March: March is $0 too", [saying(march, { op: "pause", client: "c1", from: "2027-02", to: "2027-03", was: "2027-02" }), best(goes), one(goes).line], ["Coppervale Health is on pause from February to March.", "0 8.5 0 0 0 8.5 8.5 8.5 8.5 8.5 8.5 8.5", "On pause to March"]);
+  eq("...it goes on until March: March is $0 too", [saying(march, { op: "pause", client: "c1", from: "2027-02", to: "2027-03", was: "2027-02" }), best(goes), one(goes).line], ["Coppervale Health is paused from February to March.", "0 8.5 0 0 0 8.5 8.5 8.5 8.5 8.5 8.5 8.5", "Paused through March"]);
   const open_ = onDay(after(copper, { op: "pause", client: "c1", from: "2027-02", to: null }), "2027-04-05");
   const again = after(open_, { op: "pause", client: "c1", from: null });
   eq("off since February with no end, and back on in April: those two months stay off", [usd(moneyPage(open_))[1], usd(moneyPage(again))[1], again.clients[0].pauses], [0, 102000, [{ from: "2027-02", to: "2027-03", back: true }]]);
@@ -681,19 +681,19 @@ part("2d. They renewed, a pause, a day picked, and who comes first");
   eq("said yes, not signed: its card, with They signed first, and the same button on its page", [sign.title, sign.line, sign.label, sign.buttons[0], one(wait).next, usd(moneyPage(wait))], ["Did Harborline Data sign?", "$3,000 a month from February for 6 months.", "Said yes", { label: "They signed", act: "signed" }, { label: "They signed", act: "signed" }, [0, 18000]]);
   const [slip1, slip2] = [onDay(wait, "2027-03-03"), onDay(wait, "2027-04-03")];
   eq("...the month passed: it moves to March with its end", [card(slip1, "sign:c1")?.label, usd(moneyPage(slip1)), best(slip1)], ["Not signed in February", [0, 18000], "3 3 3 3 3 3 0 0 0 0 0 0"]);
-  eq("...a second time: out of Best case until the member answers", [card(slip2, "real:c1")?.title, card(slip2, "real:c1")?.line, card(slip2, "real:c1")?.buttons.map((b) => b.label), usd(moneyPage(slip2))], ["Is the Harborline Data deal still real?", "$18,000 is not counted until you answer.", ["Still real", "They signed"], [0, 0]]);
+  eq("...a second time: out of Best case until the member answers", [card(slip2, "real:c1")?.title, card(slip2, "real:c1")?.line, card(slip2, "real:c1")?.buttons.map((b) => b.label), usd(moneyPage(slip2))], ["Is the Harborline Data deal still real?", "$18,000 doesn't count until you answer.", ["Still real", "They signed"], [0, 0]]);
   const real = after(slip2, { op: "stillReal", client: "c1" });
   eq("...Still real: counted again from April; signed: committed", [saying(slip2, { op: "stillReal", client: "c1" }), usd(moneyPage(real)), usd(moneyPage(after(slip2, { op: "signed", client: "c1" })))], ["Harborline Data counts again.", [0, 18000], [18000, 18000]]);
 
   // A line on a client's page says the same as the rest of it.
   const lines = (s: Src) => ((c) => [c.line, c.sub])(one(s));
   const hour = src(TODAY, [C1("c1", "Kestrel Bio", { id: "t1", kind: "hourly", cents: 25000, hours: 20, start: "2027-01-01", until: "2027-06-30", then: "monthly", notice: 30 })]);
-  eq("by the hour and locked in: both lines say so", lines(hour), ["Locked in to Jun 30", "$250 an hour for about 20 hours a month to June 30"]);
+  eq("by the hour and locked in: both lines say so", lines(hour), ["Contract ends Jun 30", "$250 an hour for about 20 hours a month to June 30"]);
   eq("leaving before the locked time is over: both lines say the last day", lines(after(copper, { op: "leaving", client: "c1", day: "2027-02-28" })), ["Last day Feb 28", "$8,500 a month"]);
   const next_ = src("2027-11-01", [C1("c1", "Alderbrook Labs", T1({ id: "t1", cents: 1_700_000, start: "2027-10-31", until: "2028-10-30", then: "ends" }))]);
-  eq("a day eleven months ahead has its year", [lines(next_)[0], fact(next_, "Ends")], ["Committed to Oct 30, 2028", "October 30, 2028"]);
+  eq("a day eleven months ahead has its year", [lines(next_)[0], fact(next_, "Contract ends")], ["Contract ends Oct 30, 2028", "October 30, 2028"]);
   const ten = (until: string) => lines(src("2027-11-30", [C1("c1", "Coppervale Health", T1({ id: "t1", cents: 850000, start: "2027-10-01", until, then: "monthly", notice: 30 }))]));
-  eq("...so has September 30 said on November 30, which was two months ago; May 31 is plain", [ten("2028-09-30"), ten("2028-05-31")], [["Committed to Sep 30, 2028", "$8,500 a month to September 30, 2028"], ["Committed to May 31", "$8,500 a month to May 31"]]);
+  eq("...so has September 30 said on November 30, which was two months ago; May 31 is plain", [ten("2028-09-30"), ten("2028-05-31")], [["Contract ends Sep 30, 2028", "$8,500 a month to September 30, 2028"], ["Contract ends May 31", "$8,500 a month to May 31"]]);
   const mixed = src("2027-07-15", [C1("c1", "Kestrel Bio", T1({ id: "t1", cents: 900000, start: "2026-10-01", until: "2027-03-31", then: "ends" }), { id: "t2", kind: "project", cents: 500000, start: "2027-04-01", until: "2027-06-30" })]);
   eq("pay by the month ended March 31, a project June 30: the line gives that pay its own last day", lines(mixed), ["Ended Jun 30", "$9,000 a month until March 31"]);
   eq("$36,000 a quarter from February: the agreement's own row says a quarter too", one(src(TODAY, [C1("c1", "Dunmere Freight", T1({ id: "t1", cents: 3_000_000, every: 3, start: "2026-10-01", notice: 30, steps: [{ from: "2027-02-01", cents: 3_600_000 }] }))])).terms[0].rows.filter((r) => /36,000/.test(r.value)).map((r) => r.value), ["$36,000 a quarter from February"]);
@@ -701,7 +701,7 @@ part("2d. They renewed, a pause, a day picked, and who comes first");
   // They may leave early, or no hours are sure: the card on Money and the client's page name the same day, or none.
   const early = src(TODAY, [C1("c1", "Coppervale Health", T1({ id: "t1", cents: 850000, start: "2026-10-01", until: "2027-03-31", then: "monthly", notice: 30, early: 30 }))]);
   const unsureHours = src(TODAY, [C1("c1", "Kestrel Bio", { id: "t1", kind: "hourly", cents: 25000, hours: 20, start: "2026-10-01", until: "2027-03-31", then: "monthly", notice: 30 })]);
-  eq("locked in to March 31 with a way out on 30 days: the card and the page both say February 28", [card(early, "renew:c1")?.label, one(early).committedTo?.words, one(early).line, usd(moneyPage(early))[0]], ["Committed to February 28", "February 28", "Committed to Feb 28", 17000]);
+  eq("locked in to March 31 with a way out on 30 days: the card and the page both say February 28", [card(early, "renew:c1")?.label, one(early).committedTo?.words, one(early).line, usd(moneyPage(early))[0]], ["Committed through February 28", "February 28", "Committed through Feb 28", 17000]);
   eq("by the hour with no fewest hours: nothing is committed, so the card doesn't say it is", [card(unsureHours, "renew:c1")?.label, one(unsureHours).committedTo, usd(moneyPage(unsureHours))[0]], ["56 days left", null, 0]);
 
   // "No, that ended" about one of two agreements, and it goes on after all.
@@ -713,7 +713,7 @@ part("2d. They renewed, a pause, a day picked, and who comes first");
 
   // Which work "They renewed" is about: the most they pay, also when that ran out a few days ago beside smaller work.
   const beside = src(TODAY, [C1("c1", "Harborline Data", T1({ id: "t1", cents: 150000, start: "2026-08-01", next: "2027-02-01", notice: 30 }), T1({ id: "t2", cents: 800000, start: "2026-07-01", until: "2026-12-20", then: "ends" }))]);
-  eq("$8,000 a month ran out December 20 beside $1,500 that goes on: the renewal is of the $8,000, from December 21, and the sheet says so", [one(beside).renewsTerm, one(beside).renewsFrom.day, one(beside).renewsBeside, after(beside, renew(6)).clients[0].terms.map((t) => [t.cents / 100, t.start, t.until ?? null]).at(-1), usd(moneyPage(after(beside, renew(6))))], ["t2", "2026-12-21", "Their $1,500 a month for the other work goes on.", [8000, "2026-12-21", "2027-06-20"], [43000, 18000 + 5 * 8000]]);
+  eq("$8,000 a month ran out December 20 beside $1,500 that goes on: the renewal is of the $8,000, from December 21, and the sheet says so", [one(beside).renewsTerm, one(beside).renewsFrom.day, one(beside).renewsBeside, after(beside, renew(6)).clients[0].terms.map((t) => [t.cents / 100, t.start, t.until ?? null]).at(-1), usd(moneyPage(after(beside, renew(6))))], ["t2", "2026-12-21", "$1,500 a month for the other work stays the same.", [8000, "2026-12-21", "2027-06-20"], [43000, 18000 + 5 * 8000]]);
   const pine = src(TODAY, [C1("c1", "Pinecrest Labs", { id: "t1", kind: "project", cents: 1_500_000, until: "2027-02-26" })]);
   const kept6 = after(pine, renew(6, { amount: 5000 }));
   eq("after a one-time project, 6 months at $5,000, told twice, then 12: one agreement each time, the same one put right", [kept6, after(kept6, renew(6, { amount: 5000 })), after(kept6, renew(12)), after(kept6, renew(12, { amount: 5500 }))].map((s) => [s.clients[0].terms.length, s.clients[0].terms[1].until, usd(moneyPage(s))[0]]), [[2, "2027-08-26", 30000], [2, "2027-08-26", 30000], [2, "2028-02-26", 55000], [2, "2028-02-26", 60500]]);
@@ -722,9 +722,9 @@ part("2d. They renewed, a pause, a day picked, and who comes first");
 
   // A pause that is over, and work is not back on.
   const quiet = onDay(feb, "2027-03-05");
-  eq("a pause that is over: Yes, back on, or Not yet; with no end known, a day to pick", [card(quiet, "back:c1")?.buttons, card(onDay(after(copper, { op: "pause", client: "c1", from: "2027-02", to: null }), "2027-03-05"), "back:c1")?.buttons.map((b) => b.act)], [[{ label: "Yes, back on", act: "backOn" }, { label: "Not yet", act: "notYet" }], ["backOn", "pickDay"]]);
+  eq("a pause that is over: Yes, it did, or Not yet; with no end known, a day to pick", [card(quiet, "back:c1")?.buttons, card(onDay(after(copper, { op: "pause", client: "c1", from: "2027-02", to: null }), "2027-03-05"), "back:c1")?.buttons.map((b) => b.act)], [[{ label: "Yes, it did", act: "backOn" }, { label: "Not yet", act: "notYet" }], ["backOn", "pickDay"]]);
   const notYet = after(quiet, { op: "pause", client: "c1", from: one(quiet).paused!.from, to: "2027-03", was: one(quiet).paused!.from });
-  eq("...Not yet: March is off too, one pause, and April asks again", [moneyPage(notYet).months[0].best, notYet.clients[0].pauses, !!card(notYet, "back:c1"), card(onDay(notYet, "2027-04-02"), "back:c1")?.label], [0, [{ from: "2027-02", to: "2027-03" }], false, "On pause to March"]);
+  eq("...Not yet: March is off too, one pause, and April asks again", [moneyPage(notYet).months[0].best, notYet.clients[0].pauses, !!card(notYet, "back:c1"), card(onDay(notYet, "2027-04-02"), "back:c1")?.label], [0, [{ from: "2027-02", to: "2027-03" }], false, "Paused through March"]);
 
   // A headline names everyone it depends on.
   const goal = { goal: [{ from: "2027-01", cents: 2_000_000 }] };
@@ -946,7 +946,7 @@ part("3. A deal that is won");
     ["They renewed", { op: "renewed", client: ids.Coppervale, months: 6 }],
     ["They renewed at another price", { op: "renewed", client: ids.Coppervale, months: 6, amount: "$9,350" }],
     ["a pause", { op: "pause", client: ids.Coppervale, from: "2027-02" }],
-    ["They are leaving", { op: "leaving", client: ids.Coppervale, day: "2027-02-28" }],
+    ["They're leaving", { op: "leaving", client: ids.Coppervale, day: "2027-02-28" }],
     ["another name", { op: "rename", client: ids.Coppervale, name: "Coppervale Clinics" }],
   ] as [string, Op][]) {
     await put(golden, [deal("mo_new", CO.copper[0], "meeting", {}, clock - 3 * DAY)]);
@@ -982,8 +982,8 @@ part("3. A deal that is won");
   await put(golden, [deal("mo_half", CO.kestrel[0], "won", { start: "2027-02", months: 3 }), deal("mo_none", CO.alder[0], "won", { value: { amount: 5000, per: "month" } }), deal("mo_once", CO.birch[0], "won", { once: 9000, start: "2027-03" })]);
   p = await page();
   eq("won with something missing: one question each", cards(p).filter((m) => m.kind === "won").map((m) => [m.deal, m.title, m.buttons.map((b) => [b.label, b.act])]).sort(), [
-    ["mo_half", "What do you earn from Kestrel Bio?", [["Add pay", "changeIt"]]],
-    ["mo_none", "When does work start at Alderbrook Labs?", [["Add a start month", "changeIt"]]],
+    ["mo_half", "What do you earn from Kestrel Bio?", [["Add price", "changeIt"]]],
+    ["mo_none", "When does work start at Alderbrook Labs?", [["Add a start date", "changeIt"]]],
     ["mo_once", "When does the Birchwell Software project end?", [["Add the last day", "changeIt"]]],
   ]);
   eq("...what the deal says is ready to send, and a project already counts beside the months", [p.needPay.map((x) => [x.id, x.term]).sort(), p.months[2].onceMaybe + p.months[2].once, usd(p)], [[["mo_half", { kind: "retainer", start: "2027-02", months: 3 }], ["mo_none", { kind: "retainer", amount: 5000 }], ["mo_once", { kind: "project", amount: 9000, start: "2027-03" }]], 900000, [29500, 150000]]);
@@ -1150,7 +1150,7 @@ part("3. A deal that is won");
   await put(golden, [deal("mo_up", CO.copper[0], "proposal", { value: { amount: 9350, per: "month" }, start: "2026-11", months: 6 })]);
   const slipped = await card("real:mo_up");
   const [without, withIt] = [usd(await page())[1], usd((await ok({ op: "stillReal", deal: "mo_up" })).page)[1]];
-  eq("$9,350 offered over $8,500, moved twice: $5,100 is out of Best case, and that is what comes back", [slipped?.line, withIt - without], ["$5,100 is not counted until you answer.", 5100]);
+  eq("$9,350 offered over $8,500, moved twice: $5,100 is out of Best case, and that is what comes back", [slipped?.line, withIt - without], ["$5,100 doesn't count until you answer.", 5100]);
 
   /* A price typed on the won deal after They signed: Undo in Money never takes it back. */
   await reset();
@@ -1375,7 +1375,7 @@ part("3. A deal that is won");
 part("4. Their own seats and won deals");
 {
   let p = await page("SEATS");
-  check("nothing typed yet: the three ways in, and what is already on Merlin", p.empty && p.start.already === "4 already on Merlin" && p.start.private === "Pay you add here stays with you." && !p.start.ways.sow, p.start);
+  check("nothing typed yet: the three ways in, and what is already on Merlin", p.empty && p.start.already === "4 already on Merlin" && p.start.private === "Prices you add here stay with you." && !p.start.ways.sow, p.start);
   eq("each of their own seats that is going, once, with its pay when it is on file", p.needPay.map((x) => [x.face.name, x.line, x.shared, x.term]), [
     ["Dunmere Freight", "Fractional CRO", true, { kind: "retainer", amount: 7500, start: "2026-09" }],
     ["Harborline Data", "Fractional VP Sales", true, { kind: "hourly", amount: 250, hours: 26, start: "2026-08" }],
@@ -1388,7 +1388,7 @@ part("4. Their own seats and won deals");
   check("one tap and its pay is in, linked to the company and the seat", client(p, "Dunmere Freight").best === 750000 * 12 && p.needPay.length === 3 && ((c) => c.companyId === CO.dunmere[0] && c.seatId === dun.id && c.from === "typed")((await book("SEATS"))!.clients[0]), (await book("SEATS"))!.clients[0]);
   await ok({ op: "addClient", name: "Harborline Data" }, "SEATS");
   p = await page("SEATS");
-  check("typed by hand, it is that seat's client: one line, with what is on file", p.needPay.length === 3 && ((x) => x?.client && x.line === "Fractional VP Sales" && x.term?.amount === 250 && x.shared)(p.needPay.find((x) => x.face.name === "Harborline Data")) && p.needPayWords === "3 clients need pay", p.needPay);
+  check("typed by hand, it is that seat's client: one line, with what is on file", p.needPay.length === 3 && ((x) => x?.client && x.line === "Fractional VP Sales" && x.term?.amount === 250 && x.shared)(p.needPay.find((x) => x.face.name === "Harborline Data")) && p.needPayWords === "3 clients need a price", p.needPay);
   await ok({ op: "removeClient", client: (await book("SEATS"))!.clients[0].id }, "SEATS");
   await ok({ op: "removeClient", client: (await book("SEATS"))!.clients[0].id }, "SEATS");
   p = await page("SEATS");
@@ -1646,9 +1646,52 @@ part("5b. A company made here, and Change company");
   const says = await PA.performPipeline(TOK.VERA, { type: "pipeline.company", id: "mo_lark", name: "KVF Hidden" } as never).then(() => "", (e: Error) => e.message);
   check("...and on a deal it says why, and nothing changes", says === "You hid KVF Hidden in a case study. Show the name there first." && !(await onList("KVF Hidden")).length, says);
   await I.mutate((d) => { delete d.evidence; delete d.money![ID.ADMIN]; });
+
+  // A made-up account (a test member, or one marked by hand): a deal's Change company puts no name on the list every member sees, as in Money.
+  await reset();
+  await put(null, [deal("mo_test", CO.lark[0], "proposal", { value: { amount: 4000, per: "month" }, start: "2027-03", months: 4 })]);
+  const onDeal = (a: Record<string, unknown>) => PA.performPipeline(TOK.VERA, { type: "pipeline.company", id: "mo_test", ...a } as never).then(() => "", (e: Error) => e.message);
+  await I.mutate((d) => void ((d.testMarks ??= {})[ID.VERA] = { by: ID.ADMIN, at: iso(clock) } as never));
+  const no1 = await onDeal({ name: "KVH Test" });
+  check("a test member's Change company on a deal adds nothing to the list every member sees, and says why", !(await onList("KVH Test")).length && /already on Merlin/.test(no1) && (await entry("mo_test"))!.companyId === CO.lark[0], no1);
+  const no2 = await onDeal({ name: "Kestrel Bio", company: pub(CO.kestrel[0]) });
+  check("...and the deal still moves to a company on Merlin", no2 === "" && (await entry("mo_test"))!.companyId === CO.kestrel[0], no2);
+  await I.mutate((d) => void delete d.testMarks![ID.VERA]);
+  await onDeal({ name: "KVH Test" });
+  check("...any other member's goes on it, as before", (await onList("KVH Test")).length === 1);
+  await drop("KVH Test");
   await drop("KVD Since", "KVG Wrong");
   if (casesFlag === undefined) delete process.env.RN_CASES;
   else process.env.RN_CASES = casesFlag;
+  await reset();
+}
+
+/* ---------- 5c. a client is never a target ---------- */
+part("5c. A client on Money is never a target");
+{
+  const X = await import("../lib/mcp/tools");
+  const { topOf } = await import("../app/post/ui3/company/pageModel");
+  const { profileOf } = await import("../lib/radar/match");
+  const own = async (k: Co, who: Who = "VERA") => T.memberOwnCompanyIds(await T.loadSeed(), await T.loadState(), ID[who]).has(CO[k][0]);
+  const mark = async (k: Co, who: Who = "VERA") => (await T.buildView(TOK[who], { fresh: true })).me!.clients?.find((c) => c.id === pub(CO[k][0]));
+  const card = async (k: Co) => topOf({ name: CO[k][1], locked: false, record: { status: { key: "none", word: "", line: "", at: null, ask: null }, wayIn: { kind: "find", nodes: [], head: "", button: "", route: null }, nextStep: { key: "add", label: "Add to targets", due: null, late: 0 } } as never, deal: null, client: await mark(k), daysSince: () => 0 });
+  await reset();
+  check("before: a company that is nobody's client is offered", !(await own("kestrel")) && (await card("kestrel")).head === "Add Kestrel Bio to your targets.");
+  const icp = async () => text((await T.buildView(TOK.VERA, { fresh: true })).me!.ideal);
+  const ideal = await icp();
+  const r = await ok({ op: "addClient", name: "Kestrel Bio", company: pub(CO.kestrel[0]), term: { amount: 4000, start: "2026-09-10", notice: 30 } });
+  check("their client on Money: Home, Companies and Crystal Ball leave it out", (await own("kestrel")) && !!profileOf(await T.loadSeed(), await T.loadState(), ID.VERA, "Sales").clients?.has(CO.kestrel[0]));
+  const m = await mark("kestrel");
+  check("...marked theirs, and since when", !!m?.current && m.words === "Your client since Sep 2026" && m.money === r.id, m);
+  const t = await card("kestrel");
+  eq("...its page says they are a client, with the way to Money", [t.tab, t.head, t.button], ["Your client", "Kestrel Bio has been your client since Sep 2026.", "Open in Money"]);
+  check("...nobody else sees it as theirs or anybody's", !(await own("kestrel", "DANA")) && !(await mark("kestrel", "DANA")));
+  check("...their own connector is not told", !JSON.stringify(await X.myAccount({ member: { id: ID.VERA, token: TOK.VERA, name: WHO.VERA }, base: "https://post.example.com" } as never)).includes(pub(CO.kestrel[0])));
+  check("...and their ideal client learns nothing from it", (await icp()) === ideal);
+  await ok({ op: "addClient", name: "Millbrook AI", company: pub(CO.mill[0]), term: { amount: 4000, start: "2027-03-01", notice: 30 } });
+  check("one who starts in a later month is a client, with no since", (await mark("mill"))?.words === "Your client", await mark("mill"));
+  await ok({ op: "leaving", client: r.id!, day: "2026-12-20" } as never);
+  check("one who left is no client now", !(await mark("kestrel"))?.current && (await card("kestrel")).tab === "Not a target yet", await mark("kestrel"));
   await reset();
 }
 
@@ -1824,7 +1867,7 @@ part("7. What can't be read");
     [{ op: "setTerm", client: c, set: { amount: -5 } }, "amount", "Type what you earn from Coppervale Health, like $8,500."],
     [{ op: "setTerm", client: c, term: terms.Coppervale[1], set: { until: "2020-01-01" } }, "until", "Pick a day after October 1."],
     [{ op: "setTerm", client: c, set: { notice: "a while" } }, "notice", "Type the notice in days, like 30."],
-    [{ op: "setTerm", client: c, term: "nope", set: { amount: 5 } }, null, "That agreement isn't on file anymore."],
+    [{ op: "setTerm", client: c, term: "nope", set: { amount: 5 } }, null, "That contract isn't there anymore."],
     [{ op: "leaving", client: c, day: "soon" }, "day", "Pick a day, like March 31."],
     [{ op: "renewed", client: c, months: 500 }, "months", "Type 120 months or fewer."],
     [{ op: "newPrice", client: c, amount: 9000, from: "" }, "from", "Pick the month the new price starts."],
@@ -1850,7 +1893,7 @@ part("7. What can't be read");
     ["days of notice", { op: "setTerm", client: ids.Norwood, set: { notice: 365 } }, { op: "setTerm", client: ids.Norwood, set: { notice: 366 } }, "Type 365 days or fewer."],
     ["months of an agreement", { op: "renewed", client: c, months: 120 }, { op: "renewed", client: c, months: 121 }, "Type 120 months or fewer."],
     ["letters about a share or a bonus", { op: "setTerm", client: ids.Norwood, set: { share: "s".repeat(120) } }, { op: "setTerm", client: ids.Norwood, set: { share: "s".repeat(121) } }, "Type it in 120 letters or fewer."],
-    ["price changes", { op: "setTerm", client: ids.Norwood, set: { steps: steps(24) } }, { op: "setTerm", client: ids.Norwood, set: { steps: steps(25) } }, "Merlin keeps up to 24 price changes for one agreement."],
+    ["price changes", { op: "setTerm", client: ids.Norwood, set: { steps: steps(24) } }, { op: "setTerm", client: ids.Norwood, set: { steps: steps(25) } }, "Merlin keeps up to 24 price changes for one contract."],
   ];
   for (const [name, most, over, want] of EDGES) {
     await reset();
@@ -1859,7 +1902,7 @@ part("7. What can't be read");
   }
   await put({ ...golden, clients: Array.from({ length: 499 }, (_, i) => ({ id: `mc_n${i}`, name: `Quillmere ${i} Labs`, terms: i ? [] : Array.from({ length: 39 }, (_, j) => ({ id: `mt_n${j}`, kind: "project" as const, cents: 100000, until: "2027-03-31" })), from: "typed" as const, at: iso() })) });
   const full = [await tap({ op: "addClient", name: "Kestrel Bio" }), await tap({ op: "addClient", name: "Millbrook AI" }), await tap({ op: "addTerm", client: "mc_n0", set: { amount: 100 } }), await tap({ op: "addTerm", client: "mc_n0", set: { amount: 200 } })];
-  check("500 clients and 40 agreements are kept, and one more of either is refused in words", full[0].ok && !full[1].ok && full[1].say === "Merlin keeps up to 500 clients. Remove one to add another." && full[2].ok && !full[3].ok && full[3].say === "Merlin keeps up to 40 agreements for one client.", full.map((r) => r.say));
+  check("500 clients and 40 agreements are kept, and one more of either is refused in words", full[0].ok && !full[1].ok && full[1].say === "Merlin keeps up to 500 clients. Remove one to add another." && full[2].ok && !full[3].ok && full[3].say === "Merlin keeps up to 40 contracts for one client.", full.map((r) => r.say));
   await reset();
 
   // Anything at all: never an error, never a word that is not a sentence, and what was refused wrote nothing.
@@ -2173,8 +2216,8 @@ part("9. Every sentence");
   check(`${lines.length} different lines on ${pages.length} pages`, lines.length > 1500, lines.length);
   none("no word that is not one", /undefined|null|NaN|Infinity|\[object|Invalid/);
   none("no em dash, no double space, no space before a mark", /—|–| {2}| [.,?!]|\.\.|,\./);
-  none("one is one", /(?<![\d,.$-])1 (?:clients|months|days|proposals|deals|hours|years|agreements)\b/);
-  none("two and more are many", /(?<![\d,.$])(?!1\b)\d[\d,]* (?:client|month|day|proposal|deal|hour|year|agreement)\b(?!')/);
+  none("one is one", /(?<![\d,.$-])1 (?:clients|months|days|proposals|deals|hours|years|contracts)\b/);
+  none("two and more are many", /(?<![\d,.$])(?!1\b)\d[\d,]* (?:client|month|day|proposal|deal|hour|year|contract)\b(?!')/);
   none("no headline and no line opens with a bare It, This or They", /^(?:It|It's|This is|This needs|They)\b/, /^They tell you today$|^They told you by /, "label");
   none("no word about machines", /\b(?:AI|LLM|GPT|model|token|prompt|algorithm)\b/, /Millbrook AI/);
   none("every amount is whole dollars, but an hour's", /\$[\d,]*\.\d/, /hour/, "amount");

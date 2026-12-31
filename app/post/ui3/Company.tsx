@@ -44,7 +44,7 @@ import { CO_ACT_WORDS } from "./coActs";
 import { takeCompanyIntent } from "./companyIntent";
 import { Facts, IdealClient, NotesCard, WhyNow, historyOf, whyRoles } from "./company/Cards";
 import { PeopleCard } from "./company/People";
-import { SECTIONS, sectionFor, sectionId, type SectionKey } from "./company/pageModel";
+import { SECTIONS, saysClient, sectionFor, sectionId, type SectionKey } from "./company/pageModel";
 import { LeadOn, useNewLead } from "./work/evidence/proof/LeadOn";
 import { TopCardView, type NoteAsk } from "./company/Top";
 import { liveRecord, useCompanyRecord } from "./company/useRecord";
@@ -293,7 +293,7 @@ function OnePage({ i, crystal, focus }: { i: CoInfo; crystal: boolean; focus: st
           <div className="cop-two level">
             <WhyNow i={i} record={record} radar={radar} roles={roles} fn={fn} onLocked={onLocked} />
             {/* Won: the top card says they are a client, and whether they fit is settled. */}
-            {record?.status.key === "won" ? null : <IdealClient i={i} fit={fit} name={name} like={like} />}
+            {record && saysClient(record.status.key, fit.client) ? null : <IdealClient i={i} fit={fit} name={name} like={like} />}
           </div>
           <PeopleCard i={i} name={name} record={record} routes={routes} all={all} seats={seats} fn={fn} focus={focus} deal={deal} onAsk={(route) => setNote({ route })} onLocked={onLocked} />
           <div className="cop-two">

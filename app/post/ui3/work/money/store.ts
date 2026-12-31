@@ -210,11 +210,11 @@ export function useMoney(): { page: MoneyPage | null; failed: string | null } {
 export function useAct() {
   const toast = useToast();
   return useCallback(
-    async (op: MoneyOp, o: { quiet?: boolean; adds?: boolean } = {}): Promise<MoneyAnswer> => {
+    async (op: MoneyOp, o: { quiet?: boolean; adds?: boolean; own?: boolean } = {}): Promise<MoneyAnswer> => {
       const adds = addsOf(op);
       const a = await money(op);
       if (!a.ok) {
-        toast(a.say, true);
+        if (!o.own) toast(a.say, true);
       } else if ((!o.quiet || a.deals || (o.adds && adds)) && a.say) {
         const undo = a.undo;
         toast(adds ? `${a.say} ${adds}` : a.say, false, undo ? { action: { label: "Undo", onClick: () => void money({ op: "undo", id: undo }).then((u) => !u.ok && toast(u.say, true)) }, ms: 9000 } : undefined);

@@ -169,7 +169,7 @@ function clientView(s: Seen, moves: MoveView[], today: string): ClientView {
               ? CLIENT.starts(starts, today)
               : t
                 ? to
-                  ? CLIENT.committedTo(to, today)
+                  ? CLIENT.committedTo(to, today, to === lock)
                   : lock
                     ? CLIENT.lockedTo(lock, today)
                     : CLIENT.monthly
@@ -470,7 +470,7 @@ function clientMoves(s: Seen, asked: boolean, today: string): MoveView[] {
       const by = opt?.at === "end" ? opt.by : plusDays(locked.end, -(locked.term.notice ?? 0));
       const left = daysBetween(today, by);
       if (left >= 0 && left <= AHEAD)
-        out.push(card({ id: `renew:${c.id}`, kind: "renew", label: left <= SOON || !to ? leftWords(today, by) : MOVE.committedTo(to, today), hot: left <= SOON, title: MOVE.renew(c.name, by, today), day: by, until: by, buttons: [{ label: BUTTON.plan, act: "plan" }, PICK_DAY] }));
+        out.push(card({ id: `renew:${c.id}`, kind: "renew", label: left <= SOON || !to ? leftWords(today, by) : MOVE.committedTo(to, today, to === locked.end), hot: left <= SOON, title: MOVE.renew(c.name, by, today), day: by, until: by, buttons: [{ label: BUTTON.plan, act: "plan" }, PICK_DAY] }));
     }
     if (ends) {
       const left = daysBetween(today, ends.until!);
@@ -785,7 +785,7 @@ function build(source: MoneySource): { page: MoneyPage; cards: MoveView[] } {
       committed,
       once,
       lines: {
-        committed: c.leaving ? CLIENT.lastDay(c.leaving, today) : s.to ? ROW.committedTo(s.to, today) : ROW.committed,
+        committed: c.leaving ? CLIENT.lastDay(c.leaving, today) : s.to ? ROW.committedTo(s.to, today, s.to === s.lock) : ROW.committed,
         forecast: s.l.unsigned ? ROW.unsigned : rolls(s.l, today) ? ROW.rolling : ROW.ifRenews,
         once: ROW.project,
       },

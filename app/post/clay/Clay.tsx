@@ -21,7 +21,7 @@ import { CLAY_WORDS as W } from "@/lib/clay/types";
 import { useToast } from "../../ui/shared";
 import { copyText } from "../hooks";
 import { CLAY_NOTICE_WORDS, CLAY_SETTINGS, clayFinding, clayValueOf, disconnectClay, findWithClay, loadClay, rememberTap, startClay, takeClayNotice, takeWaitingTap, useClay } from "../clayClient";
-import { Sheet, useUi } from "../ui";
+import { Plus, Sheet, useUi } from "../ui";
 import { CLAY_NEVER_WORDS, creditsWord, earnAmt, earnMark, earnOf, type ClayNever } from "../ui3/personModel";
 import "./clay.css";
 
@@ -313,7 +313,7 @@ export function ClayAdd({ fact, value, at, who }: { fact: { entity: "contact"; i
   return (
     <button
       type="button"
-      className="m-give cy-add"
+      className="add cy-add"
       data-clay-add={fact.field}
       {...earnMark(amt, `Add ${who ? `${who}'s` : "their"} ${fact.field} to Merlin`)}
       disabled={busy}
@@ -326,7 +326,8 @@ export function ClayAdd({ fact, value, at, who }: { fact: { entity: "contact"; i
         if (r.ok) toast(!amt ? "Added to Merlin." : amt.later ? `You earn ${creditsWord(amt.credits)} once someone checks it.` : `Added. +${creditsWord(amt.credits)}`);
       }}
     >
-      {busy ? "Adding" : "Add to Merlin"}
+      {busy ? "Adding" : "+ Add to Merlin"}
+      {!busy && <Plus n={amt?.credits} />}
     </button>
   );
 }

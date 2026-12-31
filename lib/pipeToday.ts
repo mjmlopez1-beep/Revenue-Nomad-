@@ -176,14 +176,14 @@ export function payLine(d: DealSays, start: string | null, today: string, now = 
 /** What a proposal says under its price, one short line each: when it runs, what comes after, and what was added under "More terms". */
 export function termLines(r: DealSays, start: string | null, today: string): string[] {
   const m = r.more ? shiftMore(r.more, startsApart(r.start, start)) : {};
-  if (!start) return priceWords(r) ? ["No start month yet"] : [];
+  if (!start) return priceWords(r) ? ["No start date yet"] : [];
   const first = m.from ? dayWords(m.from, today) : monthLong(start, today);
   const days = m.from || m.to ? lastOf({ ...r, start, more: m }) : null;
   return [
     `From ${first}${days ? ` to ${dayWords(days, today)}` : !r.once && r.months ? ` for ${count(r.months, "month")}` : ""}`,
     ...(!r.once && r.months && r.then ? [THEN_SAY[r.then]] : []),
     ...(r.once && (m.pays ?? 1) > 1 ? [count(m.pays!, "payment")] : []),
-    ...(m.by === "hour" || m.by === "day" ? [m.many ? `${count(m.many, m.by)} a month` : m.by === "hour" ? "Hours a month not said yet" : "Days a month not said yet"] : []),
+    ...(m.by === "hour" || m.by === "day" ? [m.many ? `${count(m.many, m.by)} a month` : m.by === "hour" ? "No hours added yet" : "No days added yet"] : []),
     ...(m.later ? [`${priceWords({ value: m.later.price, ...(m.by ? { more: { by: m.by, price: m.later.price } } : {}) })} from ${monthLong(m.later.from, today)}`] : []),
     ...(m.notice ? [`${count(m.notice, "day")} of notice`] : []),
     ...(m.extra ? [m.extra] : []),
@@ -212,7 +212,7 @@ const lockedLine = (r: PipelineRec, x: Ctx): string | null => {
 /** "$72,000 is not counted until you answer.": what deals in doubt would add if they sign. Null when that is nothing (no price, or one paid once: those are never in it). */
 function outWords(recs: readonly PipelineRec[], x: Ctx): string | null {
   const out = recs.reduce((n, r) => n + (inDoubt(r, x.today) && !r.once ? (whatItAdds(r, x.today)?.best ?? 0) : 0), 0);
-  return x.money && out > 0 ? `${dollars(out)} is not counted until you answer.` : null;
+  return x.money && out > 0 ? `${dollars(out)} doesn't count until you answer.` : null;
 }
 
 /* ---------- Today ---------- */
@@ -220,7 +220,7 @@ function outWords(recs: readonly PipelineRec[], x: Ctx): string | null {
 const SIGNED_TAPS: Tap[] = [
   { t: "They signed", go: "signed" },
   { t: "Follow up", go: "write" },
-  { t: "Change month", go: "month" },
+  { t: "Change date", go: "month" },
   { t: "Deal is lost", go: "lose" },
 ];
 /** The month passed a second time: is there still a deal? */
@@ -320,7 +320,7 @@ function trackOf(r: PipelineRec, x: Ctx): TodayCard | null {
   const left = daysFrom(x.today, `${r.start}-01`);
   if (left < 1 || left > 7) return null;
   const month = monthLong(r.start, x.today);
-  return card(r, x, { rank: 4, order: -left, step: "track", label: `Starts in ${month}`, tone: "due", title: `Check that ${r.name ?? "this company"} still starts in ${month}.`, taps: [writes(r, "Draft check-in"), { t: "Change month", go: "month" }], did: { t: ALREADY, go: "track" } });
+  return card(r, x, { rank: 4, order: -left, step: "track", label: `Starts in ${month}`, tone: "due", title: `Check that ${r.name ?? "this company"} still starts in ${month}.`, taps: [writes(r, "Write a check-in"), { t: "Change date", go: "month" }], did: { t: ALREADY, go: "track" } });
 }
 
 /** The member's own words for today: a card of its own, beside whatever the deal needs. */
@@ -386,7 +386,7 @@ function groupOf(cards: TodayCard[], x: Ctx): TodayCard {
   const monthly = recs.reduce((n, r) => n + (r.once ? 0 : r.value ?? 0), 0);
   const once = recs.reduce((n, r) => n + (r.once ?? 0), 0);
   const sum = [monthly ? `${dollars(monthly)} a month` : "", once ? `${dollars(once)} once` : ""].filter(Boolean).join(" and ");
-  const line = outWords(recs, x) ?? (sum ? `Together they are ${sum}.` : null);
+  const line = outWords(recs, x) ?? (sum ? `Together they're worth ${sum}.` : null);
   const was = [...new Set(cards.map((c) => c.label))];
   return card(null, x, {
     rank: 3,
@@ -814,5 +814,5 @@ export function uncountedOf(entries: readonly PipelineRec[], today: string): { r
   const blank = recs.filter((r) => !r.once && !r.value && !r.more?.by).length;
   const many = recs.filter((r) => r.more?.by && !r.value).length;
   const all = count(recs.length, "proposal");
-  return { recs, button: blank === recs.length ? `Add a price to ${all}` : blank || many ? `Finish ${all}` : `Add a start month to ${all}` };
+  return { recs, button: blank === recs.length ? `Add a price to ${all}` : blank || many ? `Finish ${all}` : `Add a start date to ${all}` };
 }

@@ -19,6 +19,7 @@ import { caseParts } from "../evidence/store";
 import { EvidenceProblem } from "../evidence/types";
 import * as P from "../pipeline";
 import { pushInbox } from "../inbox";
+import { NO } from "../moneyWords";
 import { siteName } from "../proposals/addCompany";
 import { domainOf } from "../proposals/p3/brand";
 import { isFreeMail } from "../starter/types";
@@ -110,11 +111,11 @@ function slim(l: StoredLead): void {
   delete l.told;
 }
 
-/** The company on file at this website, else added with the name its own site gives. Null: neither. */
+/** The company on file at this website, else added with the name its own site gives. Null: neither, or a made-up account's, whose names go on no list others see. */
 function companyAt(seed: Seed, s: State, memberId: string, site: string, name: string, add: boolean, nowMs: number): string | null {
   const find = () => T.sitesAndNames(seed, s).host.get(site) ?? null;
   const had = find();
-  if (had || !add) return had;
+  if (had || !add || !T.namesForReal(seed.members, s, memberId)) return had;
   const was = s.companies.length;
   const { n } = T.nameCompanies(seed, s, memberId, [{ name, site }], nowMs, namedToday(s, memberId, nowMs));
   tallyNamed(s, memberId, n, nowMs);
@@ -345,10 +346,14 @@ export async function nameLead(token: string | null, id: unknown, p: { name?: un
     if (l.entry) throw new EvidenceProblem("That message has a deal already.", 409);
     l.company = { id: null, name: typed || own || nameFromHost(site!), website: site ?? "" };
     let ok = true;
+    // A test member's: only a company Merlin has. It says so, and the message stays as it was.
+    const real = T.namesForReal(seed.members, s, me);
+    if (site && !real && !T.sitesAndNames(seed, s).host.get(site)) throw new EvidenceProblem(NO.practice);
     if (site) ok = link(seed, s, me, l, companyAt(seed, s, me, site, l.company.name, true, nowMs), nowMs);
     else {
       const key = typed.toLowerCase();
       const hit = [...T.graph(seed, s).companies.values()].filter((c) => c.name.toLowerCase() === key);
+      if (!hit.length && !real) throw new EvidenceProblem(NO.practice);
       const was = s.companies.length;
       if (!hit.length) tallyNamed(s, me, T.nameCompanies(seed, s, me, [{ name: typed }], nowMs, namedToday(s, me, nowMs)).n, nowMs);
       ok = link(seed, s, me, l, hit.length === 1 ? hit[0].id : s.companies.length > was ? s.companies[s.companies.length - 1].id : null, nowMs);

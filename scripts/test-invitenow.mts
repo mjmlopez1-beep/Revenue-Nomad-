@@ -753,6 +753,8 @@ async function walk(br: any, w: number) {
     // Connect in the directory, for someone with no address anywhere: the same field and the same LinkedIn sheet.
     const os = p.locator("[data-invite-one-sheet]");
     const directory = async (token: string, name: string) => {
+      // The page of the member before goes first: still open, it sees somebody else is signed in and goes to the front page by itself (whoseTab.ts), past this one.
+      await p.goto("about:blank");
       await ctx.addCookies([{ name: "rn_table", value: token, url: BASE }]);
       await p.goto(`${BASE}/?p=fractionals`, { waitUntil: "domcontentloaded", timeout: 90_000 });
       await p.getByPlaceholder("Name, function, industry or client").fill(name);

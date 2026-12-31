@@ -205,7 +205,7 @@ async function main() {
   check("words: no em dash in the new words", !/—/.test(src("lib/confirmWords.ts")));
   const pc = src("app/post/ui3/PersonCard.tsx");
   const prove = pc.slice(pc.indexOf("function ProveIt"), pc.indexOf("/** \"Add the company's website\""));
-  check("words: the hidden-email card's buttons are 2 to 4 words, with the +1 credit coin where a match earns", /earnMark\(earnAmt\("credit"\), "Add it"\)/.test(prove) && />\s*Check it\s*</.test(prove) && /\n\s*Add it\n/.test(prove), prove.slice(0, 300));
+  check("words: the hidden-email card's buttons are 2 to 4 words, with the +1 credit coin where a match earns", /earnMark\(earnAmt\("credit"\), "Add it"\)/.test(prove) && />\s*Check it\s*</.test(prove) && /className="add"[^\n]*\n\s*\+ Add it\n\s*<Plus n=\{earns \? earnAmt\("credit"\)\?\.credits : 0\} \/>/.test(prove), prove.slice(0, 300));
   void me;
 
   console.log(`\n${passes} passed, ${failures} failed`);

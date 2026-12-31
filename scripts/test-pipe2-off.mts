@@ -92,6 +92,15 @@ const nobody = (was: string) =>
     .replace(/^(due|late)\|Priya Raman at ACME\|/, "$1|ACME|")
     .replace(/^((?:reply\|)?)Reply to Priya\b/, "$1Write back")
     .replace(/ with (Priya(?! Raman)|the CEO)\b/g, "");
+/** The release's words with the one word these screens use for a thing now: role, price, remove (owner, Dec 30, 2026). */
+const roled = (was: string) =>
+  was
+    .replace(/Add it as your seat/g, "Add your role")
+    .replace(/Add the terms and your seat/g, "Add the terms and your role")
+    .replace(/when you add your seat there/g, "when you add your role there")
+    .replace(/^Value taken off\.$/, "Price removed.");
+/** The history line of what was pitched, back in the release's word: the rest of the deal is held to it letter for letter. */
+const unroled = (deal: string) => deal.replace(/"Role: /g, '"Seat pitched: ').replace(/"Role removed"/g, '"Seat pitched taken off"').replace(/"Price removed"/g, '"Value taken off"');
 const WANTED: Kind[] = [
   {
     n: "1",
@@ -117,6 +126,14 @@ const WANTED: Kind[] = [
     why: "the page moved the deal a second time instead, and the day it was snoozed to was lost (outside audit, Dec 30, 2026)",
     looks: /^$/,
     is: () => false,
+    live: true,
+  },
+  {
+    n: "4",
+    name: 'A deal has a role, not a seat: "Add your role", where it said "Add it as your seat"',
+    why: "one word for one thing on every screen of Pipeline and Money (owner, Dec 30, 2026)",
+    looks: /your role/,
+    is: ({ was, now }) => now !== was && now === roled(was),
     live: true,
   },
 ];
@@ -488,7 +505,7 @@ async function askTaps(): Promise<[string, string][]> {
       };
       const left = async () => {
         const l = (await T.loadState()).pipeline[me];
-        return sum(flat(JSON.stringify([lessBack(l.entries.map(({ markUndo: _m, ...rest }: Record<string, unknown>) => rest), stood), l.intros, l.off ?? {}])));
+        return sum(flat(unroled(JSON.stringify([lessBack(l.entries.map(({ markUndo: _m, ...rest }: Record<string, unknown>) => rest), stood), l.intros, l.off ?? {}]))));
       };
       const first = await left();
       const said = await run(x);
@@ -778,9 +795,9 @@ console.log("\nWhat a tap says and leaves");
     const [a, b] = [old.taps[i]?.split(" ") ?? [], v.split(" ")];
     const now = (n: string) => words[parseInt(n, 36)];
     const at = `The tap "${k}"`;
-    if (wordOf(a[0]) !== now(b[0])) return [`${at}. ${both(wordOf(a[0]), now(b[0]))}`];
+    if (roled(wordOf(a[0])) !== now(b[0])) return [`${at}. ${both(wordOf(a[0]), now(b[0]))}`];
     if (a[1] !== b[1]) return [`${at} says the same, ${quote(now(b[0]))}, and leaves something else on the deal than release ${old.release} did.`];
-    if (wordOf(a[2]) !== now(b[2])) return [`${at}, a second time. ${both(wordOf(a[2]), now(b[2]))}`];
+    if (roled(wordOf(a[2])) !== now(b[2])) return [`${at}, a second time. ${both(wordOf(a[2]), now(b[2]))}`];
     // Kind 2: the Undo differs, and the deal is what it was before the first tap.
     if (MARKED.test(k) && undone.has(k) && (a[3] === undefined ? false : wordOf(a[3]) !== now(b[3]) || a[4] !== b[4])) return undos++, [];
     // Kind 3: the same for a move by hand.

@@ -15,11 +15,11 @@ import { Mark, factsLine, nameOf, useHost, useTitle } from "./host";
 
 /** What an empty stage is for, in a few words. */
 const NONE: Partial<Record<Stage, string>> = {
-  reach: "Companies you want to win.",
-  sent: "After your first note.",
-  replied: "After the company writes back.",
-  meeting: "After a call is booked.",
-  proposal: "After you send a price.",
+  reach: "Companies you want to work with.",
+  sent: "You reached out.",
+  replied: "They replied.",
+  meeting: "You have a call booked.",
+  proposal: "You sent a price.",
 };
 /** Enough of a long list of closed deals to see what is there. */
 const CLOSED_SHOWS = 10;
@@ -60,7 +60,7 @@ export function DealTile({ row, drag }: { row: BoardRow; drag?: boolean }) {
 export function FindBox({ q, set }: { q: string; set: (q: string) => void }) {
   return (
     <label className="pn-find">
-      <input type="search" value={q} placeholder="Find a deal" aria-label="Find a deal" onChange={(e) => set(e.target.value)} onKeyDown={(e) => e.key === "Escape" && q && (e.stopPropagation(), set(""))} />
+      <input type="search" value={q} placeholder="Search deals" aria-label="Search deals" onChange={(e) => set(e.target.value)} onKeyDown={(e) => e.key === "Escape" && q && (e.stopPropagation(), set(""))} />
       {q && (
         <button type="button" className="pn-clear" aria-label="Clear the search" onClick={() => set("")}>
           <WIc n="x" />
@@ -246,7 +246,7 @@ export function Closed() {
   const h = useHost();
   const { n, won, ended, quiet } = closedOf(h.deals, h.x);
   const [all, setAll] = useState(false);
-  if (!n) return <p className="pn-empty">Won and lost deals wait here.</p>;
+  if (!n) return <p className="pn-empty">Won and lost deals</p>;
   const few = quiet.length <= QUIET_SHOWS || all;
   return (
     <div className="pn-shutgrid" data-closed>

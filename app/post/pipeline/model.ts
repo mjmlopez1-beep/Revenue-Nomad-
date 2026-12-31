@@ -338,9 +338,9 @@ export function dealValue(raw: string): string | null | false {
 
 /** What Add a deal says about its company (AddDeal.tsx). A blocked "Add the deal" always says one of these, beside the button. */
 export const ADD_DEAL_SAY = {
-  none: "Type the company first. A name or a website works.",
-  locked: "That company is on Merlin and still locked for you. Open it above, then add the deal.",
-  value: "Fix the value above, then add the deal.",
+  none: "Pick a company first.",
+  locked: "That company is locked. Open it above, then add the deal.",
+  value: "Fix the price above, then add the deal.",
   fresh: "This company is new to Merlin.",
 } as const;
 

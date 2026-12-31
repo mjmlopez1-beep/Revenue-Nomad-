@@ -22,7 +22,7 @@ import type { CompanyRecord } from "@/lib/company/record";
 import type { AlertsView } from "@/lib/inbox";
 import { slackLink, type IntegrationsView } from "@/lib/notify/types";
 import type { PipelineRec } from "@/lib/pipeline";
-import { NAMES_MONTH_MAX, type OwnRow } from "@/lib/visitors/core";
+import type { OwnRow } from "@/lib/visitors/core";
 import type { LookingRow, LookingView } from "@/lib/visitors/read";
 import { ADD_WORDS, OWN_FIRM, YOURS_ONLY, companySiteWords, countWords, dayWord, isNews, kindTitle, kindWords, lookedWords, monthWords, moreWords, namesUsed, newFunctionWords, newNames, othersOne, othersWords, peersWord, readPricing, seeNames, sizePlace, tieWords, trailOf, unnamedWords, wayTag, whereWords, whyShort } from "@/lib/visitors/words";
 import type { RnLinkWire } from "@/lib/rnlink/model";
@@ -142,13 +142,13 @@ export function Looking({ head, open }: { head: ReactNode; /** From a Slack post
           {head}
           {failed ? (
             <div className="lk-none" role="status">
-              <h1 className="lk-h1">Who&apos;s looking didn&apos;t load.</h1>
+              <h1 className="lk-h1">Your visitors didn&apos;t load.</h1>
               <button type="button" className="m-btn m-btn-primary" onClick={load}>
                 Try again
               </button>
             </div>
           ) : (
-            <Wait line="Loading who's looking" shape="cards" />
+            <Wait line="Loading your visitors" shape="cards" />
           )}
         </div>
       </PageShell>
@@ -168,7 +168,7 @@ export function Looking({ head, open }: { head: ReactNode; /** From a Slack post
   const peers = othersWords(others.length, view.peers);
   const unnamed = (at === "you" ? mine.filter(isNews) : others).filter((r) => r.locked).length;
   /** Pro or Ultra with none of the month's names left, and a company here that has none. */
-  const full = !!view.plan && view.plan.name !== "free" && view.plan.used >= NAMES_MONTH_MAX[view.plan.name] && rows.some((x) => x.r.locked);
+  const full = !!view.plan && view.plan.name !== "free" && view.plan.used >= view.plan.most && rows.some((x) => x.r.locked);
   const go = (t: "you" | "others") => (setTab(t), setSel(null));
   return (
     <PageShell template="list">
@@ -239,15 +239,10 @@ export function Names({ plan, today, full, unnamed }: { plan: NonNullable<Lookin
     return (
       <article className="lk-detail lk-full" data-looking-full>
         <span className="lk-tab gold">{namesUsed(plan)}</span>
-        <h2>{newNames(plan.name, today)}</h2>
-        {plan.ultra ? (
-          <button type="button" className="m-btn m-btn-primary" onClick={() => openPlans("looking")}>
-            Get {NAMES_MONTH_MAX.ultra} with Ultra
-          </button>
-        ) : null}
+        <h2>{newNames(plan, today)}</h2>
       </article>
     );
-  const share = Math.min(1, plan.used / NAMES_MONTH_MAX[plan.name]);
+  const share = Math.min(1, plan.used / plan.most);
   return (
     <div className="lk-use">
       <p>
@@ -260,6 +255,8 @@ export function Names({ plan, today, full, unnamed }: { plan: NonNullable<Lookin
     </div>
   );
 }
+/** The month's names are used and this company has none: when the next come. The one place on a company that says so. */
+export const NamesUsed = ({ plan, today }: { plan: NonNullable<LookingView["plan"]>; today: string }) => <p className="lk-in">{newNames(plan, today)}</p>;
 /** One company the plan doesn't name: what it did, what it is, and what its name opens. The blurred shapes hold nothing. */
 export function OneUnnamed({ r, plan, today, fn }: { r: LookingRow; plan: NonNullable<LookingView["plan"]>; today: string; fn: string | null }) {
   const own = isOwn(r);
@@ -285,12 +282,14 @@ export function OneUnnamed({ r, plan, today, fn }: { r: LookingRow; plan: NonNul
             </li>
           ))}
         </ul>
-        {plan.name === "free" || plan.ultra ? (
+        {plan.name === "free" ? (
           <button type="button" className="m-btn m-btn-primary" onClick={() => openPlans("looking")}>
-            {plan.name === "free" ? seeNames(1) : `Get ${NAMES_MONTH_MAX.ultra} with Ultra`}
+            {seeNames(1)}
           </button>
         ) : (
-          <p className="lk-in lk-next">{newNames(plan.name, today)}</p>
+          <div className="lk-next">
+            <NamesUsed plan={plan} today={today} />
+          </div>
         )}
       </article>
       {r.about.hiring ? (
@@ -372,7 +371,7 @@ export const AskFunction = () => {
 };
 export const Back = ({ onClick }: { onClick: () => void }) => (
   <button type="button" className="lk-back" onClick={onClick}>
-    <Ic n="back" /> Who&apos;s looking
+    <Ic n="back" /> Visitors
   </button>
 );
 

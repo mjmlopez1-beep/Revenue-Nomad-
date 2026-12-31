@@ -37,7 +37,7 @@ import { hasWayIn } from "./targetsModel";
 import { oppTitle } from "./Home";
 import { PassButton } from "../PeerSheets";
 import { CO_ACT_WORDS } from "./coActs";
-import { dealOf, dealWord } from "./dealState";
+import { YOUR_CLIENT, clientOf, dealOf, dealWord } from "./dealState";
 import { usePipeline } from "../pipelineStore";
 import { CoLink } from "../CoLink";
 import { openSeatView } from "../seatsPage/seatEdit";
@@ -308,7 +308,12 @@ export function Ui3Lookalikes({ onBack, head, crumbs }: { onBack: () => void; /*
                           </div>
                           <div className="m-rowact">
                             {/* The one action set, in its one order (coActs.ts). */}
-                            {tr?.inPipe ? (
+                            {clientOf(c.me, i.c.id) ? (
+                              <span className="m-btn m-btn-done" data-co-act="pipeline">
+                                <Ic n="check" />
+                                {YOUR_CLIENT}
+                              </span>
+                            ) : tr?.inPipe ? (
                               <span className="m-btn m-btn-done" data-co-act="pipeline">
                                 <Ic n="check" />
                                 {dealWord(dealOf(pipe?.entries, i.c.id))}

@@ -61,18 +61,18 @@ export function tidy(m: DealMore | null | undefined): DealMore | null {
 
 const NO = {
   by: "Pick a month, a quarter, an hour or a day.",
-  price: { quarter: "Type what a quarter costs, like $27,000.", hour: "Type what an hour costs, like $250.", day: "Type what a day costs, like $1,500." },
+  price: { quarter: "Add your price a quarter, like $27,000.", hour: "Add your hourly rate, like $250.", day: "Add your day rate, like $1,500." },
   much: "That looks too high. Check it and try again.",
   many: { hour: "Type the hours a month, from 1 to 744.", day: "Type the days a month, from 1 to 31." },
   from: "Pick the first day of work.",
   to: "Pick the last day of work.",
   notice: "Type the days of notice, from 0 to 365.",
-  later: "Type the new price.",
+  later: "Add the new price.",
   laterFrom: "Pick the month the new price starts.",
   laterFirst: "The new price must start after the first month.",
   laterEnd: "The new price must start before the work ends.",
-  pays: "Type how many payments, from 1 to 24.",
-  span: "Type how many months, from 1 to 60.",
+  pays: "Enter 1 to 24 payments.",
+  span: "Enter 1 to 60 months.",
   long: "Work can run for up to 60 months.",
   extra: "Keep it to 120 letters.",
 };

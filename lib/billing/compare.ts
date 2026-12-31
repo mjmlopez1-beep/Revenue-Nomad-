@@ -274,7 +274,7 @@ export type PlanCard = { key: "free" | "pro" | "close"; name: string; month: num
 
 /** `looking`: Who's looking is on for this member (Me.visitors), and each paid plan says how many names it has a month. */
 export function planCards(show: PlanShow = planShow(), looking = false): PlanCard[] {
-  const names = (plan: "pro" | "ultra") => (looking ? [`${NAMES_MONTH_MAX[plan]} company names a month in Who's looking`] : []);
+  const names = (plan: "pro" | "ultra") => (looking ? [`Up to ${NAMES_MONTH_MAX[plan]} companies identified a month in Visitors`] : []);
   const props = !show.soon.includes("proposals");
   const ev = !show.soon.includes("evidence");
   const cts = !show.soon.includes("contracts");

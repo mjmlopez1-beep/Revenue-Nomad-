@@ -22,12 +22,12 @@
  * Opened from Home's plan (ui3/planNote.tsx) it is the note first, one button to send it, and everything else behind Other ways.
  */
 import { CONTACT_SAY, FREE_SAY } from "@/lib/priceWords";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useDraftedPing } from "./evidence/useDrafted";
 import type { Me } from "@/lib/tableTypes";
 import type { RadarRow } from "@/lib/radar/types";
 import { buyerWhat, knowLine, type Move } from "@/lib/moves";
-import { draftNote, gmailLink, mailtoLink, noteAsks, noteFacts, type NoteFacts } from "@/lib/moveNote";
+import { draftNote, gmailLink, mailtoLink, noteAsks, noteFacts, withSite, type NoteFacts } from "@/lib/moveNote";
 import { FIX_WORDS, hiringManager, type FixKey, type Gate } from "@/lib/outreachStory";
 import { firstOf } from "@/lib/partners";
 import { webLink } from "@/lib/links";
@@ -54,7 +54,7 @@ import { NoEmail, freeEmailWords, lockedEmailWords } from "./NoEmail";
 import { noEmailWhy } from "@/lib/warmNote";
 import { useKnown } from "./network/usePaths";
 import { useAppMaybe } from "./shell/pages";
-import { DontMention } from "./ui3/LookNote";
+import { DontMention, NoteSite } from "./ui3/LookNote";
 import { Avatar } from "../ui/Avatar";
 import { SentButtons, SentCard, SubjectBox, sentHead, useSentAsk } from "./SentAsk";
 import { seatTitle, shortTitle } from "@/lib/seatTitle";
@@ -153,7 +153,11 @@ export function NoteSheet({
   const bare = !!me.session && !me.started?.note;
   const facts = useMemo(() => given ?? noteFacts(m, row, me, typeof window === "undefined" ? "" : window.location.origin), [given, m, row, me]);
   const voice = me.voice ?? null;
-  const draft = useMemo(() => (facts ? draftNote(facts, voice) : null), [facts, voice]);
+  const site = useContext(NoteSite);
+  const draft = useMemo(() => {
+    const d = facts ? draftNote(facts, voice) : null;
+    return d && site && !d.gate ? { ...d, body: withSite(d.body, site), variants: d.variants?.map((v) => ({ ...v, body: withSite(v.body, site) })) } : d;
+  }, [facts, voice, site]);
   // "Used in N drafts this week" on a ready case study this note leans on (Evidence Bank): counted once, never shown here.
   useDraftedPing(draft && !draft.gate ? draft.facts : null, m.hidden ? null : m.id);
   // The angle the member picked (lib/outreachStory.ts: lead with the timing, or with their result).
@@ -161,7 +165,7 @@ export function NoteSheet({
   const variants = draft?.variants ?? [];
   const kept = usePersonDraft(personKey);
   const [subject, setSubject] = useState(kept.draft?.subject ?? draft?.subject ?? "");
-  const [body, setBody] = useState(kept.draft?.body ?? draft?.body ?? "");
+  const [body, setBody] = useState(kept.draft ? withSite(kept.draft.body, site) : draft?.body ?? "");
   // The words they typed stay theirs: a voice saved or removed while the sheet is open rewrites the note only when it is still as drafted.
   const drafted = useRef({ subject: draft?.subject ?? "", body: draft?.body ?? "" });
   // Their own version of the note to this person, read after the sheet opened: it takes the place of Merlin's draft while that is untouched.
@@ -171,7 +175,7 @@ export function NoteSheet({
     keptSeen.current = true;
     if (kept.draft && body === drafted.current.body && subject === drafted.current.subject) {
       setSubject(kept.draft.subject);
-      setBody(kept.draft.body);
+      setBody(withSite(kept.draft.body, site));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kept.ready, kept.draft]);

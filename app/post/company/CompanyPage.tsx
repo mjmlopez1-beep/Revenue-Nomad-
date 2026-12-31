@@ -34,7 +34,7 @@ import { FOUND_NOTE, COMPANY_PRICE_SAY, TRIAL_OPENS_DAILY } from "@/lib/tableFie
 import { CompanyLogo, IconChevron, IconExternal, IconX, hrefFor, post, useToast, val } from "../../ui/shared";
 import { noteOpened } from "../opened";
 import { COMPANY_GTM, fitReason, fnGap, noPostingHere, namedFn, shown, type CoInfo, type SeatInfo, isDemandRole } from "../model";
-import { Pro, useUi } from "../ui";
+import { Plus, Pro, useUi } from "../ui";
 import { planPrice } from "../price";
 import { planKind, proOpensUsed } from "../display";
 import { cappedCount, CONTACT_SAY, NOTHING_HERE } from "@/lib/priceWords";
@@ -736,16 +736,13 @@ function AlsoKnown({ companyId, people }: { companyId: string; people: KnownPers
             {/* Someone who reads as made up (lib/junkContact.ts) stays theirs, never offered for a credit. */}
             {!junkContact({ name: k.name, email: k.email }) && <button
               type="button"
-              className="btn btn-sm"
+              className="add"
               data-add-them
               {...(i ? earnMark(addThem.words(addIn(k))?.amt, addThem.words(addIn(k))?.words) : {})}
               onClick={() => (i ? addThem.open(addIn(k)) : ui.openAdd({ companyId, mode: "person" }))}
             >
-              {(i && addThem.words(addIn(k))?.words) ?? (
-                <>
-                  Add them <span className="plus1">+1</span>
-                </>
-              )}
+              + {(i && addThem.words(addIn(k))?.words) ?? "Add them"}
+              <Plus n={i ? addThem.words(addIn(k))?.amt?.credits : 1} />
             </button>}
           </li>
         ))}

@@ -1,5 +1,5 @@
 /**
- * The new "Who's looking" page (RN_LOOK2: app/post/ui3/look2, lib/visitors/people.ts, read.ts), on the made-up world in
+ * The new "Visitors" page (RN_LOOK2: app/post/ui3/look2, lib/visitors/people.ts, read.ts), on the made-up world in
  * scripts/look2-world.mts and a real Postgres:
  *
  *   1. what shows for what is picked, as plain facts: the time, the place, the filters, the order, the headline, the chart, the address;
@@ -25,7 +25,7 @@ import { dayOf } from "../lib/visitors/core";
 
 const BASE = process.env.RN_TEST_DATABASE_URL ?? "";
 if (!BASE) {
-  console.log("RN_TEST_DATABASE_URL is not set, so the new Who's looking page is not tested here.");
+  console.log("RN_TEST_DATABASE_URL is not set, so the new Visitors page is not tested here.");
   process.exit(process.env.CI ? 1 : 0);
 }
 const ROOT = path.join(import.meta.dirname, "..");
@@ -72,7 +72,7 @@ type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
   check("what they looked at counts each company once, the most first", same(M.readOf(at({})).slice(0, 2), [{ what: "Dunmere Freight case study", place: "case", n: 3 }, { what: "Home page", place: "site", n: 3 }]), M.readOf(at({})));
   for (const s of [M.START, { time: 30, place: "profile", only: ["fits", "fresh"], order: "latest" }, { time: 60, place: null, only: ["warm"], order: "days" }] as M.Show[]) check(`what is picked comes back from the address: "${M.lookCode(s)}"`, same(M.lookFrom(M.lookCode(s)), s));
   check("an address nobody made opens the page as it starts", same(M.lookFrom("9.nowhere.<b>"), M.START) && same(M.lookFrom(null), M.START) && M.lookCode(M.START) === "");
-  check("Fits me and Warm path are not on Free at all, and Fits me needs an ideal client", same(M.extrasFor({ name: "free", used: 0, ultra: false }, true), ["fresh"]) && same(M.extrasFor({ name: "pro", used: 0, ultra: false }, false), ["warm", "fresh"]) && M.extrasFor(null, true).length === 3);
+  check("Fits me and Warm path are not on Free at all, and Fits me needs an ideal client", same(M.extrasFor({ name: "free", used: 0, most: 0 }, true), ["fresh"]) && same(M.extrasFor({ name: "pro", used: 0, most: 75 }, false), ["warm", "fresh"]) && M.extrasFor(null, true).length === 3);
   const many = Array.from({ length: 40 }, (_, i) => row(`m${i}`, [[1, ["home"]]]));
   const full = M.shownRows(M.rowsOf({ mine: [...many, ...mine] } as unknown as LookingView, none), M.START, today, all);
   check("Add all takes only what shows, by name, new to the pipeline and not a client, 25 at the most", M.addable(full, none).length === 25 && same(M.addable(at({}), new Set(["fern"])), ["juniper", "old"]) && M.addable(at({ time: 7 }), none).length === 2, M.addable(at({}), new Set(["fern"])));
@@ -194,7 +194,7 @@ try {
   for (const [i, c] of MANY.entries()) await put(c.site, [i % 6, ...(i % 3 ? [8] : [])], "profile", key, "avery-audit-made");
   await t.tableInternals.mutate((d) => void ((d as Any).profiles.mem_au.onboarded = true));
   const fifty = await view("mem_au");
-  check("50 companies: 50 rows, all by name while the month's 50 last", fifty.mine.length === 50 && fifty.mine.every((r) => !r.locked) && fifty.plan!.used === 50, [fifty.mine.length, fifty.plan]);
+  check("50 companies: 50 rows, all by name while the month's 75 last", fifty.mine.length === 50 && fifty.mine.every((r) => !r.locked) && fifty.plan!.used === 50, [fifty.mine.length, fifty.plan]);
 
   /* ---------- 3. a built server and a browser ---------- */
   /** Revenue Nomad's lookup, made up: it knows one sign-in email once `known` is set. */
