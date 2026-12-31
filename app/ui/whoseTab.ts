@@ -26,8 +26,9 @@ export const SWITCHED_HEADER = "x-rn-switched";
 const OUT = "-";
 /**
  * A sign-out on its way from a page that was shut meanwhile (OUT, when, and who): nobody hears whether Merlin got it. Every open tab,
- * and one opened now, hides what it shows and asks Merlin (`hold`). Nobody signed in: it leaves as for any sign-out. Still signed in after
- * GOING_MS: the sign-out never arrived, and the tab is on screen again as it was, with its place and what was typed in it.
+ * and one opened now, hides what it shows and asks Merlin (`hold`). Nobody signed in: it leaves as for any sign-out. Merlin's last word
+ * after GOING_MS a clear yes, this member is signed in: the sign-out never arrived, and the tab is on screen again as it was, with its
+ * place and what was typed in it. Any other answer, or none: it may have arrived, so nothing is shown and the page loads again.
  */
 const GOING_MS = 10_000;
 const ASK_MS = 250;
@@ -39,8 +40,8 @@ const going = (id: string | null): number | null => {
   return left > 0 && left <= GOING_MS ? left : 0;
 };
 const plain: typeof fetch = typeof window === "undefined" ? fetch : window.fetch.bind(window);
-/** Whether `id` is signed out here, as Merlin says. False too when it can't be asked and the time is up. */
-async function isGone(id: string): Promise<boolean> {
+/** Whether `id` is still signed in here once the time is up. Only Merlin's own yes counts, and only its last answer. */
+async function stillHere(id: string): Promise<boolean> {
   for (;;) {
     const was = read(NOW);
     const ask = new AbortController();
@@ -49,12 +50,12 @@ async function isGone(id: string): Promise<boolean> {
     clearTimeout(end);
     if (r && (r.status === 401 || r.headers.get(SWITCHED_HEADER) === "1")) {
       if (read(NOW) === was) write(NOW, OUT);
-      return true;
+      return false;
     }
     const left = going(id);
     // Another tab has the answer already.
-    if (left === null) return read(NOW) !== id;
-    if (!left) return false;
+    if (left === null) return read(NOW) === id;
+    if (!left) return !!r?.ok;
     await new Promise((ok) => setTimeout(ok, ASK_MS));
   }
 }
@@ -64,9 +65,9 @@ async function hold(id: string, drawn: boolean): Promise<void> {
   if (holding || leaving) return;
   holding = true;
   document.documentElement.style.visibility = "hidden";
-  const gone = await isGone(id);
+  const here = await stillHere(id);
   holding = false;
-  if (gone) return leave(true);
+  if (!here) return leave(true);
   if (leaving) return;
   write(NOW, id);
   if (!drawn) return window.location.reload();

@@ -552,6 +552,44 @@ for (const width of [390, 1280]) {
     check(`${at} and opens at the front page, on screen`, await until(() => two.evaluate(() => getComputedStyle(document.documentElement).visibility !== "hidden" && location.pathname === "/" && document.body.innerText.length > 200).catch(() => false), 8000));
     await ctx.close();
   }
+  for (const no of ["no connection", 429, 503] as const) {
+    // It arrives, and the other tab can't hear so: Merlin's first answers say still signed in, then none is an answer. Never on screen again.
+    const m = members.shift()!;
+    const { ctx, page } = await begin(m, 1280, false);
+    const two = await ctx.newPage();
+    await two.goto(`${there}/`, { waitUntil: "domcontentloaded" });
+    await two.locator(".m-gear:visible").first().waitFor();
+    let deaf = false;
+    let yes = 0;
+    let unheard = 0;
+    await two.route("**/api/table?unread=1", async (route: any) => {
+      if (!deaf) return yes++, route.continue().catch(() => {});
+      unheard++;
+      if (no === "no connection") return route.abort().catch(() => {});
+      return route.fulfill({ status: no, contentType: "application/json", body: JSON.stringify({ error: "Made up." }) }).catch(() => {});
+    });
+    await two.evaluate(() => ((window as any).__same = true));
+    await page.bringToFront();
+    await flip(page, HIDE);
+    outIn = 2500;
+    await signOut(page, 1280);
+    await sleep(600);
+    yes = 0;
+    const stop = await watch(two);
+    await page.close({ runBeforeUnload: true });
+    await until(() => Promise.resolve(yes > 1), 2000);
+    deaf = true;
+    const out = await isOut(ctx, 8000);
+    const again = await until(() => two.evaluate(() => !(window as any).__same).catch(() => false), 20_000);
+    await sleep(2000);
+    const seen = await stop();
+    const shown = seen.filter((x) => x.member && x.at > 1000);
+    const at = `a sign-out that arrives, and the other tab gets ${typeof no === "number" ? `a ${no}` : no}:`;
+    check(`${at} nothing of the member's is on its screen again`, out && yes > 1 && unheard > 3 && !shown.length, { out, yes, unheard, shown: shown.slice(0, 3), n: shown.length });
+    check(`${at} it loads again, at the front page, on screen`, again && (await until(() => two.evaluate(() => getComputedStyle(document.documentElement).visibility !== "hidden" && location.pathname === "/" && !location.search && document.body.innerText.length > 200).catch(() => false), 8000)), { again, url: two.url() });
+    outIn = 0;
+    await ctx.close();
+  }
   {
     // It never arrives: Merlin still has them signed in, and the other tab says so in time.
     const m = members.shift()!;
