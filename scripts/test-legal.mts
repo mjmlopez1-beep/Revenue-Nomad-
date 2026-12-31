@@ -175,7 +175,7 @@ async function main() {
     const [new17, old16] = ["turn a place off in Crystal Ball, under Visitors, and Merlin stops there at once.", "turn a place off in Crystal Ball, under Who's looking, and Merlin stops there at once."];
     check("1.17 calls the page Visitors, and no version before it does", pt.includes(`Your choice: ${new17}`) && !pt.includes(old16) && [t16, t15, t14, t13, t12, t11, t10].every((x) => x.includes(old16) && !x.includes(new17)));
     const new17s = pt.slice(pt.indexOf("What version 1.17 says that 1.16 didn't:"), pt.indexOf("What version 1.16 said that 1.15 didn't:"));
-    check("...and says so once, in one plain sentence; no other version does", NAMED_117 === "The page that shows which companies looked at you is now called Visitors, not Who's looking." && new17s.includes(NAMED_117) && pt.split(NAMED_117).length === 2 && pt.split("Who's looking").length === 2 && [t16, t15, t14, t13, t12, t11, t10, mt, ot].every((x) => !x.includes(NAMED_117)));
+    check("...and says so once, in one plain sentence; no other version does", NAMED_117 === "The Who's looking page is now called Visitors." && new17s.includes(NAMED_117) && pt.split(NAMED_117).length === 2 && pt.split("Who's looking").length === 2 && [t16, t15, t14, t13, t12, t11, t10, mt, ot].every((x) => !x.includes(NAMED_117)));
     // The whole page, with the name and the versions put back, is 1.16.
     const body = (x: string) => x.slice(x.lastIndexOf("Who we are"), x.lastIndexOf("Changes to this policy"));
     let back = body(pt).replace(new17, old16);

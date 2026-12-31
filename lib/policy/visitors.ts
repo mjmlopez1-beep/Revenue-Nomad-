@@ -84,6 +84,6 @@ const VISITORS_SERVICES = [
 ] as const;
 
 /** What 1.17 changed, said once under "Changes" on the policy and on the Terms. */
-export const NAMED_117 = "The page that shows which companies looked at you is now called Visitors, not Who's looking.";
+export const NAMED_117 = "The Who's looking page is now called Visitors.";
 
 export const visitorsChange = (sites = sitesSaid()) => `Companies that look at fractionals. Once your Revenue Nomad profile is linked to Merlin${sites ? " or you add your own website" : ""}, it tells you which companies looked at that profile or your website, and uses Firecrawl to find them. Others may be told that a company looked at ${POOL_PEOPLE} or more fractionals, never at whom. Merlin also looks up which company visits its own public pages, and only Merlin's owner sees that.`;
