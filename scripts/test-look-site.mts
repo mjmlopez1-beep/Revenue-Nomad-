@@ -539,8 +539,8 @@ try {
   {
     // The day it goes on for everyone (RN_LOOK_SITE and RN_LOOK_CONNECT, no RN_LOOK_EMAIL), for members who joined before Privacy 1.16: the page
     // of today until noon UTC of its start, then the live page with what Merlin already had, with nothing to set up again.
-    const { POLICY } = await import("../lib/policy/core");
-    const noon = Date.parse(`${POLICY.starts}T12:00:00Z`);
+    const { POLICY_116 } = await import("../lib/policy/core");
+    const noon = Date.parse(`${POLICY_116.starts}T12:00:00Z`);
     const day = (back: number) => dayOf(noon, back);
     const LATE = { RN_VISITORS_POLICY: "", CLOCK_AT: new Date(noon - 30 * 60_000).toISOString() };
     const ON_DAY = { RN_VISITORS_POLICY: "", CLOCK_AT: new Date(noon + 60_000).toISOString() };

@@ -44,8 +44,8 @@ const SITE_LINES = [
   "If you visited a fractional's website: turn on Do Not Track or Global Privacy Control in your browser, and Merlin looks nothing up. Merlin saves which company visited, when it can tell, and nothing that says who you are.",
 ];
 
-/** Read as the page is served. `pages`: since 1.14, which tells of a member's public pages too, so two things said here before are not. `visits`: since 1.16. */
-export const visitorsPart = (pacific = pacificAsked(), sites = sitesSaid(), pages = false, visits = false) => ({
+/** Read as the page is served. `pages`: since 1.14, which tells of a member's public pages too, so two things said here before are not. `visits`: since 1.16. `named`: since 1.17, the page is called Visitors. */
+export const visitorsPart = (pacific = pacificAsked(), sites = sitesSaid(), pages = false, visits = false, named = false) => ({
   title: "Companies that look at fractionals",
   intro: `Merlin tells a fractional which companies looked at their Revenue Nomad profile, or at their own website once they add Merlin's line to it. It names a company${pages ? "" : ", and never tries to name the person who visited"}.`,
   lines: [
@@ -60,7 +60,7 @@ export const visitorsPart = (pacific = pacificAsked(), sites = sitesSaid(), page
     `The list others are told from: once a day Merlin saves the company, the function or "all of them", the functions a member works there in, and the day it goes, ${POOL_DAYS} days after the visit at the latest. No member is in it, so it stays until that day whoever turns a place off or closes their account.`,
     `Merlin's own public pages: Merlin also looks up which company visits its own public pages, such as the home page, the rates and this policy. Only Merlin's owner sees that. The same rules hold and the same visitors are left out: a browser that asks not to be tracked is counted, and nothing about it is kept. A member who is signed in is never looked up there, and nor is anyone who opens a personal link, such as an invite, a proposal or a case study. Merlin keeps the day, the company and the kind of page for ${VISITORS_KEEP_DAYS} days, and counts of all visits together for ${COUNTS_KEEP_DAYS} days.`,
     "Your own clients: a company you work with shows to you as your client. From the day after you add a seat there, others in your function are not told that it looked at other fractionals.",
-    `Your choice: turn a place off in Crystal Ball, under Who's looking, and Merlin stops there at once. Take a website off there, and its visits go with it. Closing your account deletes your places, every day a company looked at them, and what you were shown. A profile you had turned off stays noted as off for the 30 days in which your account can come back. If you were one of the ${SHOWN_MAX}, that somebody was stays, with no name.`,
+    `Your choice: turn a place off in Crystal Ball, under ${named ? "Visitors" : "Who's looking"}, and Merlin stops there at once. Take a website off there, and its visits go with it. Closing your account deletes your places, every day a company looked at them, and what you were shown. A profile you had turned off stays noted as off for the 30 days in which your account can come back. If you were one of the ${SHOWN_MAX}, that somebody was stays, with no name.`,
   ],
   cookies: "Merlin sets no cookie and saves nothing in the visitor's browser. " +
     (sites
@@ -78,5 +78,8 @@ const VISITORS_SERVICES = [
     why: "Telling a fractional which companies looked at them, and Merlin's owner which companies visit Merlin.",
   },
 ] as const;
+
+/** What 1.17 changed, said once under "Changes" on the policy and on the Terms. */
+export const NAMED_117 = "The page that shows which companies looked at you is now called Visitors, not Who's looking.";
 
 export const visitorsChange = (sites = sitesSaid()) => `Companies that look at fractionals. Once your Revenue Nomad profile is linked to Merlin${sites ? " or you add your own website" : ""}, it tells you which companies looked at that profile or your website, and uses Firecrawl to find them. Others may be told that a company looked at ${POOL_PEOPLE} or more fractionals, never at whom. Merlin also looks up which company visits its own public pages, and only Merlin's owner sees that.`;

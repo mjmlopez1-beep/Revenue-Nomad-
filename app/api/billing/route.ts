@@ -48,7 +48,7 @@ export const POST = guarded(async (req: NextRequest) => {
   if (limited(`billing:${token.slice(-16)}`, 20, 10 * 60_000)) return fail("That's a lot of tries in a few minutes. Give it a moment, then try again.", 429);
   try {
     if (op === "checkout" || op === "founding") noteStepFor(token, { name: "plan", data: { stage: "checkout" } });
-    return NextResponse.json(await billingAction(token, op, { interval: body!.interval, tier: body!.tier }, publicOrigin(req)), { headers: noStore });
+    return NextResponse.json(await billingAction(token, op, { interval: body!.interval, tier: body!.tier, from: body!.from }, publicOrigin(req)), { headers: noStore });
   } catch (e) {
     // A cookie that names nobody is signed out too: 401, as with no cookie at all.
     if (e instanceof ActionError) return fail(e.message, e.message === SIGNED_OUT ? 401 : 400);

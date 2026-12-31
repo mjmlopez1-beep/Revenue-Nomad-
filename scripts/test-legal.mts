@@ -25,14 +25,14 @@ import { GOOGLE_POLICY_URL, LIMITED_USE, PrivacyView, ZONE_LINE } from "../app/p
 import { DISPUTE_COURTS, GOVERNING_LAW, PRO_LEAVES_OUT_SAY, SIGN_LINK_DAYS } from "../app/terms/Terms";
 import { LEGAL_EFFECTIVE, LEGAL_EFFECTIVE_WORDS, PRIVACY_BEFORE, PRIVACY_UPDATED, PRIVACY_UPDATED_WORDS, PRIVACY_VERSION, TERMS_EFFECTIVE, TERMS_EFFECTIVE_WORDS, TERMS_VERSION } from "../app/legal/LegalShell";
 import { SCOPE_SEND, WORDS as SEND_WORDS } from "../lib/send/types";
-import { POLICY, POLICY_110, POLICY_111, POLICY_112, POLICY_113, POLICY_114, POLICY_115, POLICY_19, startOf, startsAt, atLeast, dayWords, inForceFor, policyStarted, TERMS, versionLine } from "../lib/policy/core";
+import { POLICY, POLICY_110, POLICY_111, POLICY_112, POLICY_113, POLICY_114, POLICY_115, POLICY_116, POLICY_19, startOf, startsAt, atLeast, dayWords, inForceFor, policyStarted, TERMS, TERMS_17, versionLine } from "../lib/policy/core";
 import * as U from "../lib/policy/uses";
 import { NEVER_SELL, PEOPLE } from "../lib/policy/uses";
 import { SELLS2_SAYS } from "../lib/sells2/start";
 import { TermsView } from "../app/terms/Terms";
 import { ConnectorView } from "../app/connector/Connector";
 import { DataFlows } from "../app/data/DataFlows";
-import { FITTED_116, SITES_UPDATED, visitorsPart } from "../lib/policy/visitors";
+import { FITTED_116, NAMED_117, SITES_UPDATED, visitorsPart } from "../lib/policy/visitors";
 import { GOOGLE_POD_LINE, IP_WORDS, IP_WORDS_17, STEPS_SWITCH } from "../lib/policy/words";
 
 const BASE = (process.env.BASE || "http://localhost:4600").replace(/\/+$/, "");
@@ -94,7 +94,7 @@ async function main() {
   const pt = textOf(p.html);
   check("/privacy answers 200", p.status === 200, p.status);
   check("its title and heading", /<title>Privacy Policy · Merlin<\/title>/.test(p.html) && pt.includes("Privacy Policy"));
-  // /privacy is the version people join with now (1.16). 1.15, 1.14, 1.13, 1.12, 1.11, 1.10 and 1.9 stay readable for those who joined with them, and 1.7 for members who joined before that (owner, Dec 23, 2026).
+  // /privacy is the version people join with now (1.17). 1.16, 1.15, 1.14, 1.13, 1.12, 1.11, 1.10 and 1.9 stay readable for those who joined with them, and 1.7 for members who joined before that (owner, Dec 23, 2026).
   const n7 = await get(`/privacy?v=${PRIVACY_BEFORE}`);
   const ob = bodyOf(n7.html);
   const ot = textOf(n7.html);
@@ -119,14 +119,23 @@ async function main() {
   const n15 = await get(`/privacy?v=${POLICY_115.version}`);
   const tb15 = bodyOf(n15.html);
   const t15 = textOf(n15.html);
+  const n16 = await get(`/privacy?v=${POLICY_116.version}`);
+  const tb16 = bodyOf(n16.html);
+  const t16 = textOf(n16.html);
   const nb = pb;
   const nt = pt;
   // 1.16 (owner, Dec 30, 2026): 1.15 and five sentences. People who join agree to it from its release; for members who were here it starts 3 days after, and the page says both.
+  // 1.17 (owner, Dec 31, 2026): the page is called Visitors, and nothing else.
   const come = policyStarted();
-  const D16 = dayWords(POLICY.starts, true);
-  const R16 = dayWords(POLICY.released, true);
-  const FOR16 = `${come ? "started" : "starts"} for you on ${D16}`;
-  const THEN16 = `Version 1.16 adds the Revenue Nomad profile link you paste in set-up and the visits to a website you add, and ${FOR16}. You have nothing to agree to.`;
+  const D17 = dayWords(POLICY.starts, true);
+  const R17 = dayWords(POLICY.released, true);
+  const FOR17 = `${come ? "started" : "starts"} for you on ${D17}`;
+  const THEN17 = `Version 1.17 calls the page that shows which companies looked at you Visitors, and ${FOR17}. You have nothing to agree to.`;
+  const come16 = policyStarted(undefined, POLICY_116);
+  const D16 = dayWords(POLICY_116.starts, true);
+  const R16 = dayWords(POLICY_116.released, true);
+  const FOR16 = `${come16 ? "started" : "starts"} for you on ${D16}`;
+  const THEN16 = `Version 1.16 adds the Revenue Nomad profile link you paste in set-up and the visits to a website you add, and ${FOR16}. ${THEN17}`;
   const come15 = policyStarted(undefined, POLICY_115);
   const D15 = dayWords(POLICY_115.starts, true);
   const R15 = dayWords(POLICY_115.released, true);
@@ -143,8 +152,8 @@ async function main() {
   const D12 = dayWords(POLICY_112.starts, true);
   const R12 = dayWords(POLICY_112.released, true);
   const COMES = `Version 1.12 says in full what Merlin does, and ${come12 ? "started" : "starts"} for you on ${D12}. Version 1.13 adds the files you pick from Google Drive. Version 1.14 adds the case studies you publish, who reads them and who writes to you from them, and ${FOR14}. ${THEN15}`;
-  check("both days of 1.16 and its version: \"Starts\" until its day, \"Effective\" from it", pb.includes(`dateTime="${POLICY.starts}"`) && pt.includes(`${come ? "Effective" : "Starts"} ${D16} · Version 1.16`) && pt.includes(`People who join Merlin from ${R16} agree to this version as they join.`) && PRIVACY_VERSION === "1.16" && PRIVACY_BEFORE === "1.7" && LEGAL_EFFECTIVE === "2026-12-15" && LEGAL_EFFECTIVE_WORDS === "December 15, 2026");
-  check("its release is never a day still to come (tomorrow at most while it waits for its release: that can pass midnight UTC), and it starts for members 3 days after its release", POLICY.released <= new Date(Date.now() + (POLICY.live ? 0 : 86_400_000)).toISOString().slice(0, 10) && POLICY.starts === startOf(POLICY.released) && POLICY.released >= POLICY_115.released && POLICY.released < POLICY.starts && startOf("2026-12-29") === "2027-01-01" && startOf("2026-12-31") === "2027-01-03" && startOf("2027-01-30") === "2027-02-02" && POLICY_112.starts === "2027-01-01" && POLICY_112.released === "2026-12-29" && POLICY_113.starts === startOf(POLICY_113.released) && POLICY_113.released === "2026-12-29" && POLICY_114.starts === startOf(POLICY_114.released) && POLICY_114.released === "2026-12-30" && POLICY_115.starts === startOf(POLICY_115.released) && POLICY_115.released === "2026-12-30" && TERMS.starts === POLICY_115.starts && TERMS.released === POLICY_115.released && !/January 4|isn't in effect|new version (starts|is coming)/.test(pt + ot), POLICY);
+  check("both days of 1.17 and its version: \"Starts\" until its day, \"Effective\" from it", pb.includes(`dateTime="${POLICY.starts}"`) && pt.includes(`${come ? "Effective" : "Starts"} ${D17} · Version 1.17`) && pt.includes(`People who join Merlin from ${R17} agree to this version as they join.`) && PRIVACY_VERSION === "1.17" && PRIVACY_BEFORE === "1.7" && LEGAL_EFFECTIVE === "2026-12-15" && LEGAL_EFFECTIVE_WORDS === "December 15, 2026");
+  check("its release is never a day still to come (tomorrow at most while it waits for its release: that can pass midnight UTC), and it starts for members 3 days after its release", POLICY.released <= new Date(Date.now() + (POLICY.live ? 0 : 86_400_000)).toISOString().slice(0, 10) && POLICY.starts === startOf(POLICY.released) && POLICY.released >= POLICY_116.released && POLICY.released < POLICY.starts && startOf("2026-12-29") === "2027-01-01" && startOf("2026-12-31") === "2027-01-03" && startOf("2027-01-30") === "2027-02-02" && POLICY_112.starts === "2027-01-01" && POLICY_112.released === "2026-12-29" && POLICY_113.starts === startOf(POLICY_113.released) && POLICY_113.released === "2026-12-29" && POLICY_114.starts === startOf(POLICY_114.released) && POLICY_114.released === "2026-12-30" && POLICY_115.starts === startOf(POLICY_115.released) && POLICY_115.released === "2026-12-30" && POLICY_116.starts === startOf(POLICY_116.released) && POLICY_116.released === "2026-12-30" && TERMS_17.starts === POLICY_115.starts && TERMS_17.released === POLICY_115.released && TERMS.starts === POLICY.starts && TERMS.released === POLICY.released && !/January 4|isn't in effect|new version (starts|is coming)/.test(pt + ot), POLICY);
   const old = Math.floor((Date.now() - Date.parse(POLICY.released)) / 86_400_000);
   check("RELEASED is the day it goes live: set it to today in lib/policy/core.ts before the release, or, if it is live already, set POLICY.live to true", POLICY.live || old <= 1, { released: POLICY.released, daysAgo: old });
   const n8 = await get("/privacy?v=1.8");
@@ -153,12 +162,24 @@ async function main() {
   const D10 = dayWords(POLICY_110.starts, true);
   const LOOK = "Companies that look at fractionals";
   const D111 = dayWords(POLICY_111.starts, true);
-  check("1.16 says from when it is for you, which version covers who joined with an earlier one until then, that there is nothing to agree to, and links each", pt.includes(`If you joined before that, it ${FOR16}, and you have nothing to agree to. ${come ? "Before then" : "Until then"} the version you joined with ${come ? "covered" : "covers"} you: version 1.15 for people who joined ${R16 === R15 ? `on ${R15} before version 1.16 was out` : `from ${R15}`}, version 1.14 for people who joined that day before version 1.15 was out, version 1.13 for people who joined from ${R13}, version 1.12 for people who joined that day before version 1.13 was out, version 1.11 for people who joined that day before version 1.12 was out, version 1.10 for people who joined from ${D10}, version 1.9 for people who joined from ${D9}, and version 1.7 for people who joined before that. Version 1.12 ${come12 ? "started" : "starts"} on ${D12} for everyone who joined before it.`) && pt.includes("For people who joined before version 1.9, names in pods and in Merlin's emails stay off until they turn them on.") && ["1.15", "1.14", "1.13", "1.12", "1.11", "1.10", "1.9", "1.7"].every((v) => pb.includes(`href="/privacy?v=${v}"`)), pt.slice(0, 1500));
+  check("1.17 says from when it is for you, which version covers who joined with an earlier one until then, that there is nothing to agree to, and links each", pt.includes(`If you joined before that, it ${FOR17}, and you have nothing to agree to. ${come ? "Before then" : "Until then"} the version you joined with ${come ? "covered" : "covers"} you: version 1.16 for people who joined from ${R16}, version 1.15 for people who joined that day before version 1.16 was out, version 1.14 for people who joined that day before version 1.15 was out, version 1.13 for people who joined from ${R13}, version 1.12 for people who joined that day before version 1.13 was out, version 1.11 for people who joined that day before version 1.12 was out, version 1.10 for people who joined from ${D10}, version 1.9 for people who joined from ${D9}, and version 1.7 for people who joined before that. Version 1.12 ${come12 ? "started" : "starts"} on ${D12} for everyone who joined before it.`) && pt.includes("For people who joined before version 1.9, names in pods and in Merlin's emails stay off until they turn them on.") && ["1.16", "1.15", "1.14", "1.13", "1.12", "1.11", "1.10", "1.9", "1.7"].every((v) => pb.includes(`href="/privacy?v=${v}"`)), pt.slice(0, 1500));
   check("the steps: from January 1, 2027 for every member, unless they turn it off, which deletes them; no card, no 14 days and no email promised", pt.split("From January 1, 2027, Merlin records the steps every member takes, unless they turn it off in Settings. Turning it off deletes them.").length === 4 && !pt.includes("14 days after") && !/shows you the card|tell members by email/.test(pt) && pt.includes("we post the new version here and in Settings, with the day it starts, before it takes effect. We will never use Google data in a new way without asking you first."));
   check("1.12 says whom it covers and its own two days, and that nothing after it asks anything of them", n12.status === 200 && t12.includes(`${come12 ? "Effective" : "Starts"} ${D12} · Version 1.12`) && t12.includes(`from ${R12}, before version 1.13 was released on ${R13}. If you joined before that, it ${come12 ? "started" : "starts"} for you on ${D12}. Version 1.13 adds the files you pick from Google Drive. Version 1.14 adds the case studies you publish, who reads them and who writes to you from them, and ${FOR14}. ${THEN15}`), t12.slice(0, 700));
   check("1.13 says the same of itself", n13.status === 200 && t13.includes(`${come13 ? "Effective" : "Starts"} ${D13} · Version 1.13`) && t13.includes(`from ${R13}, before version 1.14 was released on ${R14}. If you joined before that, it ${come13 ? "started" : "starts"} for you on ${D13}. Version 1.14 adds the case studies you publish, who reads them and who writes to you from them, and ${FOR14}. ${THEN15}`), t13.slice(0, 700));
   check("1.14 says the same of itself", n14.status === 200 && t14.includes(`${come14 ? "Effective" : "Starts"} ${D14} · Version 1.14`) && t14.includes(`from ${R14}, before version 1.15 was released on ${R15}. If you joined before that, it ${FOR14}. ${THEN15}`), t14.slice(0, 700));
   check("1.15 says the same of itself", n15.status === 200 && t15.includes(`${come15 ? "Effective" : "Starts"} ${D15} · Version 1.15`) && t15.includes(`from ${R15}, before version 1.16 was released on ${R16}. If you joined before that, it ${FOR15}. ${THEN16}`), t15.slice(0, 700));
+  check("1.16 says the same of itself", n16.status === 200 && t16.includes(`${come16 ? "Effective" : "Starts"} ${D16} · Version 1.16`) && t16.includes(`from ${R16}, before version 1.17 was released on ${R17}. If you joined before that, it ${FOR16}. ${THEN17}`), t16.slice(0, 700));
+  {
+    // 1.17 (owner, Dec 31, 2026): the name of the page, in the one line that says it, and one plain sentence under "Changes to this policy". Nothing else.
+    const [now17, then16] = [visitorsPart(false, true, true, true, true), visitorsPart(false, true, true, true)];
+    const [new17, old16] = ["turn a place off in Crystal Ball, under Visitors, and Merlin stops there at once.", "turn a place off in Crystal Ball, under Who's looking, and Merlin stops there at once."];
+    check("1.17 calls the page Visitors, and every other word of the part is 1.16's", JSON.stringify(now17).replace(new17, old16) === JSON.stringify(then16) && pt.includes(`Your choice: ${new17}`) && !pt.includes(old16) && [t16, t15, t14, t13, t12, t11, t10].every((x) => x.includes(old16) && !x.includes(new17)));
+    check("...and says so once, in one plain sentence; no other version does", NAMED_117 === "The page that shows which companies looked at you is now called Visitors, not Who's looking." && pt.includes(`What version 1.17 says that 1.16 didn't:${NAMED_117}What version 1.16 said that 1.15 didn't:`) && pt.split(NAMED_117).length === 2 && pt.split("Who's looking").length === 2 && [t16, t15, t14, t13, t12, t11, t10, mt, ot].every((x) => !x.includes(NAMED_117)));
+    // The whole page, with the name and the versions put back, is 1.16.
+    const body = (x: string) => x.slice(x.lastIndexOf("Who we are"), x.lastIndexOf("Changes to this policy"));
+    check("...and the policy up to its changes is 1.16 word for word but for that", body(pt).replace(new17, old16) === body(t16) && body(pt).length > 20_000, [body(pt).length, body(t16).length]);
+    check("1.16 is served, whole", tb16.length > 20_000 && t16.includes("What version 1.16 says that 1.15 didn't:"));
+  }
   {
     // 1.16 (owner, Dec 30, 2026): two sentences, word for word, after the Revenue Nomad lookup, and three in the part on companies that look, all again under "Changes to this policy" and on /data. Nothing else.
     const TWO = ["When you paste your Revenue Nomad profile link in set-up, Merlin opens that page once and reads your past clients, roles and dates.", "Merlin keeps the link to that profile, so it does not ask you for it again."];
@@ -169,8 +190,8 @@ async function main() {
     const had = [", and the day.What happens", "Merlin asks nobody about them.", "What Merlin keeps of a visit: the day, the company, the place"];
     const [now16, then15] = [visitorsPart(false, true, true, true).lines, visitorsPart(false, true, true).lines];
     check("...and the four older sentences that went with them are the owner's too, with every other one as it was; 1.15 and before keep theirs", FITTED_116.join("|") === FOUR.join("|") && FOUR.every((x) => now16.filter((l) => l.includes(x)).length === 1 && !then15.some((l) => l.includes(x))) && now16.length === then15.length && now16.filter((l, i) => l !== then15[i]).length === 4 && now16.some((l) => l.includes(`Merlin asks nobody about them. ${FOUR[1]}`)) && pt.includes(FOUR[0]) && !pt.includes(had[0]) && !pt.includes(had[2]) && had.every((x) => t15.includes(x)) && [t15, t14, t13, t12, t11, t10, mt, ot].every((x) => FOUR.every((y) => !x.includes(y))));
-    check("what 1.16 says holds for a member who joined with it, and for one from before only from its own day; a version not out yet holds for nobody", inForceFor("1.16", "1.16", startsAt(POLICY.released)) && !inForceFor("1.16", "1.15", startsAt(POLICY.released)) && !inForceFor("1.16", undefined, startsAt(POLICY.released)) && inForceFor("1.16", undefined, startsAt(POLICY.starts)) && inForceFor("1.15", undefined, startsAt(POLICY_115.starts)) && !inForceFor("9.9", "1.16", startsAt("2099-01-01")));
-    check("1.16 adds the owner's two sentences, right after the lookup, and no older version has them", U.PASTED_116.join("|") === TWO.join("|") && pt.includes(`${U.RN_LOOKUP}${TWO.join(" ")}`) && pt.includes(`What version 1.16 says that 1.15 didn't:${TWO.join("")}${THREE.join("")}${FITTED_116.join("")}${G16.GOOGLE_CHANGES_116.join("")}What version 1.15 said that 1.14 didn't:`) && TWO.every((x) => pt.split(x).length === 3) && [t15, t14, t13, t12, t11, t10, mt, ot].every((x) => TWO.every((y) => !x.includes(y))), pt.indexOf(TWO[0]));
+    check("what 1.16 says holds for a member who joined with it, and for one from before only from its own day; a version not out yet holds for nobody", inForceFor("1.16", "1.16", startsAt(POLICY_116.released)) && !inForceFor("1.16", "1.15", startsAt(POLICY_116.released)) && !inForceFor("1.16", undefined, startsAt(POLICY_116.released)) && inForceFor("1.16", undefined, startsAt(POLICY_116.starts)) && !inForceFor("1.17", "1.16", startsAt(POLICY.released)) && inForceFor("1.17", undefined, startsAt(POLICY.starts)) && inForceFor("1.15", undefined, startsAt(POLICY_115.starts)) && !inForceFor("9.9", "1.16", startsAt("2099-01-01")));
+    check("1.16 adds the owner's two sentences, right after the lookup, and no older version has them", U.PASTED_116.join("|") === TWO.join("|") && pt.includes(`${U.RN_LOOKUP}${TWO.join(" ")}`) && pt.includes(`What version 1.16 said that 1.15 didn't:${TWO.join("")}${THREE.join("")}${FITTED_116.join("")}${G16.GOOGLE_CHANGES_116.join("")}What version 1.15 said that 1.14 didn't:`) && TWO.every((x) => pt.split(x).length === 3) && [t15, t14, t13, t12, t11, t10, mt, ot].every((x) => TWO.every((y) => !x.includes(y))), pt.indexOf(TWO[0]));
     check("...and the data page says them once", TWO.every((x) => data.split(x).length === 2));
     check("nothing asks about another email there: no version says it", ![pt, data].some((x) => /another email on Revenue Nomad/.test(x)));
     // 1.15 stays as it was published but for what came after it.
@@ -186,11 +207,11 @@ async function main() {
   check("1.9 says whom it covers, its own day, the one part that came after and is for them too, and that 1.12 asks nothing of them", n9.status === 200 && mt.includes("Version 1.9") && mb.includes(`dateTime="${POLICY_19.starts}"`) && POLICY_19.starts === "2026-12-24" && mt.includes(`from ${D9}, before version 1.10 was released on ${D10}. One part came with that version for you too, once your Revenue Nomad profile is linked to Merlin: ${LOOK}. ${COMES}`) && mb.includes('href="/privacy#visitors"'), mt.slice(0, 700));
   check("1.10 says the same of itself, with its own day", n10.status === 200 && t10.includes("Version 1.10") && t10.includes(`· Updated ${dayWords(SITES_UPDATED, true)}`) && tb10.includes(`dateTime="${POLICY_110.starts}"`) && POLICY_110.starts === "2026-12-28" && t10.includes(`from ${D10}, before version 1.11 was released on ${D111}. ${COMES}`), t10.slice(0, 700));
   check("1.7 says that too, and what stays off for them", ot.includes(`${COMES} Names in your pods, and names of people you know in Merlin's emails to you, are the exception: for you they are off until you turn them on.`));
-  const PART = visitorsPart(undefined, undefined, true, true);
+  const PART = visitorsPart(undefined, undefined, true, true, true);
   const OLD_PART = visitorsPart();
   check("the part on companies that look is whole since 1.14 with its service, and in neither earlier version as published", [PART.intro, ...PART.lines, PART.cookies, "IPinfo and MoltSets"].every((x) => pt.includes(x)) && [mt, ot].every((x) => !x.includes(PART.intro) && !x.includes("MoltSets")));
   check("1.14 no longer says that Merlin never tries to name a visitor, nor \"never the time\"; the versions before it do", ["never tries to name the person", "never the time"].every((x) => !pt.includes(x) && [t13, t12, t11, t10].every((y) => y.includes(x))) && [t13, t12].every((x) => [OLD_PART.intro, ...OLD_PART.lines].every((y) => x.includes(y))));
-  check("1.7 says above its own words that the same part is for them, when it starts, how to turn it off and where it is written", ot.includes("Merlin also tells you which companies looked at your Revenue Nomad profile, once your Revenue Nomad profile is linked to Merlin.") && ot.includes(`If you linked it before ${D10}, that starts for you without another step.`) && ot.includes("in Crystal Ball, under Who's looking.") && ob.includes('href="/privacy#visitors"'));
+  check("1.7 says above its own words that the same part is for them, when it starts, how to turn it off and where it is written", ot.includes("Merlin also tells you which companies looked at your Revenue Nomad profile, once your Revenue Nomad profile is linked to Merlin.") && ot.includes(`If you linked it before ${D10}, that starts for you without another step.`) && ot.includes("You can turn it off in Crystal Ball, under Visitors.") && !ot.includes("Who's looking") && ob.includes('href="/privacy#visitors"'));
   // Version 1.8 was never released: nobody agreed to it, so no page may say it was in effect, that it covers anyone or that it can be read.
   check("no page names 1.8, which was never released: its address shows the version people join with", n8.status === 200 && ot8 === pt && ![pt, ot, mt, textOf(p.html + n7.html + n9.html), src("app/data/DataFlows.tsx"), src("lib/pods/core.ts").match(/POD_BEFORE = .*/)?.[0] ?? "1.8"].some((x) => /\b1\.8\b/.test(x)) && !("between" in POLICY));
   check("1.7 says what changes for them, the day, that it can be turned off now, and that until then it is totals only", [ot].every((x) => x.includes(`${U.STEPS_ALL(D12)} The switch is "Let Merlin record what I do", under Privacy, and you can turn it off now.`) && x.includes("Until then, Merlin counts how it is used as totals only.") === !come12 && !x.includes("shows you the card")));
@@ -277,12 +298,12 @@ async function main() {
         check("...whatever is turned on since: case studies, sending, first replies, SOWs and the card among them", ["RN_PULSE_CASE", "RN_SEND", "RN_CARD", "RN_PIPE2"].every((n) => names.includes(n)) && !moved.length, moved);
       }
       {
-        // 1.12 to 1.15 the same way, with the switches as they were on live the day it came out, and whichever day it is read.
+        // 1.12 to 1.16 the same way, with the switches as they were on live the day it came out, and whichever day it is read.
         const LIVE_12: Record<string, string> = { RN_VISITORS: "1", RN_VISITORS_SITES: "1", RN_LOOK2: "1", RN_SELLS2_TEST: "1", RN_SITE_FACTS: "place,size,people", RN_LIKE2: "1", RN_COMM3: "1", RN_PUBLIC_API: "https://rn.example" };
-        for (const v of ["1.12", "1.13", "1.14", "1.15"]) {
+        for (const v of ["1.12", "1.13", "1.14", "1.15", "1.16"]) {
           const then = end(fold(src(`scripts/fixtures/privacy-${v}.txt`)));
-          const draw = (env: Record<string, string>, more = {}) => withEnv(names, env, () => renderToStaticMarkup(createElement(PrivacyView, { support: null, rn: true, ...(v === "1.12" ? { v112: true } : v === "1.13" ? { v113: true } : v === "1.14" ? { v114: true } : { v115: true }), ...more })));
-          const LIVE = v === "1.14" || v === "1.15" ? { ...LIVE_12, RN_PROPOSALS2: "1", RN_PROPOSALS3: "1", RN_WORKFLOWS: "1" } : LIVE_12;
+          const draw = (env: Record<string, string>, more = {}) => withEnv(names, env, () => renderToStaticMarkup(createElement(PrivacyView, { support: null, rn: true, ...(v === "1.12" ? { v112: true } : v === "1.13" ? { v113: true } : v === "1.14" ? { v114: true } : v === "1.15" ? { v115: true } : { v116: true }), ...more })));
+          const LIVE = ["1.14", "1.15", "1.16"].includes(v) ? { ...LIVE_12, RN_PROPOSALS2: "1", RN_PROPOSALS3: "1", RN_WORKFLOWS: "1" } : LIVE_12;
           const asLive = draw(LIVE);
           const from = linesOf(asLive);
           const words = end(fold(from.slice(from.lastIndexOf("Who we are")).join(" ")));
@@ -300,7 +321,7 @@ async function main() {
       }
       check("1.7 is word for word as it was published whatever is turned on, each switch alone and all together", !changed7.length, changed7);
       const olds = readdirSync(new URL("./fixtures", import.meta.url)).flatMap((f) => /^privacy-(.+)\.txt$/.exec(f)?.[1] ?? []).sort();
-      check("those are all the older versions there are", olds.join() === [PRIVACY_BEFORE, "1.9", "1.10", "1.11", "1.12", "1.13", "1.14", "1.15"].sort().join() && !olds.includes(PRIVACY_VERSION), olds);
+      check("those are all the older versions there are", olds.join() === [PRIVACY_BEFORE, "1.9", "1.10", "1.11", "1.12", "1.13", "1.14", "1.15", "1.16"].sort().join() && !olds.includes(PRIVACY_VERSION), olds);
       const now = await page(undefined, every("1"));
       const none = await page(undefined, {});
       check("and the version people join with says Money and the people in a deal whether they are on yet or not, each with when it starts, in the owner's own words", [now, none].every((v) => [
@@ -427,7 +448,7 @@ async function main() {
     "pods: what changes, how Merlin uses it, what it never does, transfers and what other members see all say names, agreed to at joining; no absolute is left",
     nt.includes(`Pods. ${POD_SEES}`) &&
       nt.split(POD_SEES).length === 4 &&
-      ["We never show another member who you know, your pipeline or your writing voice. The one exception is your pods: their members see names of people you know, unless you turn that off.", "Show other members who you know, except in your pods: names, titles and companies. Never an email address or phone number, and never anyone outside those pods.", "apart from what your pods see", "And the people in your pods see the names, titles and companies of people in your Google data, and how well you know them, never an email address or phone number.", "Merlin says so when you join and beside Connect Google. A Google account you connected without that line stays out until you turn it on in What you share.", "except that your pods see names of people you know, unless you turn that off.", "You agree to version 1.16 when you join, and the line beside the button says what it turns on.", "the date you agreed to this policy and its version"].every((x) => nt.includes(x)) &&
+      ["We never show another member who you know, your pipeline or your writing voice. The one exception is your pods: their members see names of people you know, unless you turn that off.", "Show other members who you know, except in your pods: names, titles and companies. Never an email address or phone number, and never anyone outside those pods.", "apart from what your pods see", "And the people in your pods see the names, titles and companies of people in your Google data, and how well you know them, never an email address or phone number.", "Merlin says so when you join and beside Connect Google. A Google account you connected without that line stays out until you turn it on in What you share.", "except that your pods see names of people you know, unless you turn that off.", "You agree to version 1.17 when you join, and the line beside the button says what it turns on.", "the date you agreed to this policy and its version"].every((x) => nt.includes(x)) &&
       !["We never show your Google data, your connections file", "Show it to other members", "never shows your Google data, your network", "They never see who", "separate yes"].some((x) => nt.includes(x)),
     nt.split(POD_SEES).length,
   );
@@ -513,7 +534,7 @@ async function main() {
     check("1.12, and since: case studies, Find who I know, Money and a deal's details are said whatever is on, once each, and in no older version", [off.now, on.now].every((x) => ahead.every((y) => x.split(y).length === 2)) && ahead.every((y) => !off.v10.includes(y) && !off.v9.includes(y)), ahead.filter((y) => ![off.now, on.now].every((x) => x.split(y).length === 2)));
     check("...and the data page says the same of them", [off.data, on.data].every((x) => [U.EVIDENCE.client, ...U.caseLink, U.CASES_WHEN, U.CASE_PAGE_WHEN, U.CLIENTS_ADDED, U.MONEY_SETUP, U.FIND_KEEPS].every((y) => x.split(y).length === 2)));
     check("what no code does yet says that it starts later: hiding everywhere, companies added, the page's email, the review count", U.CASE_PAGE_WHEN.startsWith("These parts start once") && ["hiding the client everywhere at once", "the email on the page"].every((x) => U.CASE_PAGE_WHEN.includes(x)) && U.SIGNED_HIDDEN.includes("This starts once") && U.CLIENTS_ADDED.startsWith("Once Merlin adds") && U.RN_LOOKUP.includes("The number of reviews and the marks start once"));
-    check("Settings says the start day of both documents until that day, and the day they were updated from it", versionLine(POLICY, "2026-12-31") === `Version 1.16 starts ${dayWords(POLICY.starts)}.` && versionLine(TERMS, "2026-12-31") === `Version 1.7 starts ${dayWords(TERMS.starts)}.` && [POLICY, TERMS].every((v) => versionLine(v, v.starts) === `Updated ${dayWords(v.released)}.`) && versionLine(TERMS, TERMS.starts) === `Updated ${dayWords(TERMS.released)}.`);
+    check("Settings says the start day of both documents until that day, and the day they were updated from it", versionLine(POLICY, "2026-12-31") === `Version 1.17 starts ${dayWords(POLICY.starts)}.` && versionLine(TERMS, "2026-12-31") === `Version 1.8 starts ${dayWords(TERMS.starts)}.` && [POLICY, TERMS].every((v) => versionLine(v, v.starts) === `Updated ${dayWords(v.released)}.`) && versionLine(TERMS, TERMS.starts) === `Updated ${dayWords(TERMS.released)}.`);
     // Privacy 1.13: the owner's seven sentences on Google Drive (Dec 29, 2026), word for word.
     const SEVEN = [
       "Merlin sees only the Google Drive files you pick.",
@@ -652,10 +673,35 @@ async function main() {
   // Privacy 1.7 moved the shared effective date to December 15, 2026; the Terms stay 1.3.
   // Privacy 1.9 starts on its own day (above).
   // Terms 1.4 (December 24, 2026, its own day): an email or phone costs 3 credits and one added earns 3, and a company on Free is stated at its real price.
+  // Terms 1.8 (with Privacy 1.17): the page called Visitors, and Visitors+.
   // Terms 1.7 (with Privacy 1.15): what Free gets in Slack. It is said before its day whatever is on, and from its day while RN_FREE_SLACK is.
   // Terms 1.6 (January 1, 2027, with Privacy 1.12): the case studies and pages a member shares are theirs to answer for, and how a new version is posted.
   // Terms 1.5 (December 24, 2026): one more credit when another member confirms an email or phone you added.
-  check("the Terms are 1.7, with Privacy 1.15's days, one date in both forms; Privacy 1.7 keeps its own day", TERMS_VERSION === "1.7" && TERMS_EFFECTIVE === POLICY_115.starts && (come15 || tt.includes("In Slack, one company a day with its name hidden, and the new open roles each week.")) && new Date(`${TERMS_EFFECTIVE_WORDS} 12:00 UTC`).toISOString().slice(0, 10) === TERMS_EFFECTIVE && tt.includes("and 1 more, once, when another member confirms it") && LEGAL_EFFECTIVE === "2026-12-15" && tt.includes("Version 1.7") && !tt.includes("Version 1.6") && tt.includes("You are responsible for the case studies and pages you share or publish from Merlin: that what they say is true, and that you may show the client's name, logo and words.") && tt.includes("we post the new version here and in Settings, with the day it starts, before it takes effect.") && !tt.includes("we tell members by email") && /email or phone number costs 3 credits/.test(tt) && /opening a company costs 3 credits/.test(tt));
+  check("the Terms are 1.8, with Privacy 1.17's days, one date in both forms; Privacy 1.7 keeps its own day", TERMS_VERSION === "1.8" && TERMS_EFFECTIVE === POLICY.starts && (come15 || tt.includes("In Slack, one company a day with its name hidden, and the new open roles each week.")) && new Date(`${TERMS_EFFECTIVE_WORDS} 12:00 UTC`).toISOString().slice(0, 10) === TERMS_EFFECTIVE && tt.includes("and 1 more, once, when another member confirms it") && LEGAL_EFFECTIVE === "2026-12-15" && tt.includes("Version 1.8") && !tt.includes("Version 1.6") && tt.includes("You are responsible for the case studies and pages you share or publish from Merlin: that what they say is true, and that you may show the client's name, logo and words.") && tt.includes("we post the new version here and in Settings, with the day it starts, before it takes effect.") && !tt.includes("we tell members by email") && /email or phone number costs 3 credits/.test(tt) && /opening a company costs 3 credits/.test(tt));
+  {
+    // Visitors+ in the Terms, in the owner's words, with the numbers the server runs, and 1.7 as it was published at its own address.
+    const TV = await import("../app/terms/Terms");
+    const LP = await import("../lib/billing/lookPlus");
+    const { NAMES_MONTH_MAX } = await import("../lib/visitors/core");
+    const t7 = await get(`/terms?v=${TERMS_17.version}`);
+    const tt7 = textOf(t7.html);
+    const PLUS = "Visitors+ shows you up to 500 company names a month in Visitors for $35 a month. Pro's 75 names are part of the 500. Visitors+ is a separate subscription. It renews each month until you cancel it in Plan and billing. It needs a paid Pro plan and ends when Pro ends.";
+    check("the Terms say Visitors+ in the owner's words, once, with the real price and numbers; 1.7 does not", TV.VISITORS_PLUS_TERMS === PLUS && tt.split(PLUS).length === 2 && LP.LOOK_PLUS.price === 35 && LP.LOOK_PLUS.names === 500 && NAMES_MONTH_MAX.pro === 75 && !tt7.includes("Visitors+"));
+    check("the Terms say what is new, one plain sentence each, with 1.7 a tap away", tt.includes(`What version 1.8 says that 1.7 didn't:${NAMED_117}Visitors+ is a new subscription: up to 500 company names a month in Visitors for $35 a month.`) && tb.includes('href="/terms?v=1.7"'));
+    check("both versions of the Terms say when they are for you", tt.includes(come ? `Effective ${D17}` : `If you joined before that, it starts for you on ${D17}, and version 1.7 covers you until then.`) && tt7.includes("Version 1.7") && tt7.includes(`${come15 ? "Effective" : "Starts"} ${D15}`) && tt7.includes(`for them on ${D17}`));
+    const env = { RN_VISITORS: "1", RN_VISITORS_SITES: "1", RN_PROPOSALS2: "1", RN_PROPOSALS3: "1", RN_WORKFLOWS: "1" };
+    const names = Object.keys(process.env).filter((k) => /^RN_/.test(k));
+    // Drawn as production draws it: Ultra, Proposals and Contracts as the code has them by default, whatever this run turns on.
+    const SO = await import("../lib/soon");
+    const lines = (v17: boolean) => { const l = withEnv(names, env, () => (SO.setPlanShow(SO.planShowNow()), renderToStaticMarkup(createElement(TV.TermsView, { support: null, starter: 25, v17 })))).replace(/<!-- -->/g, "").replace(/<[^>]+>/g, "\n").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").split("\n").map((x) => x.trim()).filter(Boolean); return l.slice(l.lastIndexOf("These terms")); };
+    const was = src("scripts/fixtures/terms-1.7.txt").trim().split("\n");
+    // What Free gets in Slack was its notice until its day; from then the page says it while the switch is on.
+    const slack = (x: string) => x.replace(` ${TV.FREE_SLACK_TERMS}`, "").replace("14-day Ultra trial", "14-day Pro trial"); // The trial's name is read once, as this run starts: Ultra is on in it, and off in production.
+    check("Terms 1.7 is word for word as it was published", was.length > 100 && lines(true).map(slack).join("\n") === was.map(slack).join("\n"), lines(true).filter((x, i) => slack(x) !== slack(was[i] ?? "")).slice(0, 3));
+    const now18 = lines(false);
+    check("...and 1.8 changes nothing else: the name in one line, Visitors+, and what changed", was.map(slack).every((x) => now18.map(slack).includes(x.replace("Merlin's line for Who's looking on", "Merlin's line for Visitors on"))) && now18.length === was.length + 7, now18.filter((x) => !was.map(slack).includes(slack(x))));
+    SO.setPlanShow(SO.planShowNow());
+  }
   check(
     ULTRA
       ? "Terms 1.3: agent access is not on Free, and the proposal count and pack are stated"
