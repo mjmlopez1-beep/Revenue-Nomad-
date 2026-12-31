@@ -74,7 +74,7 @@ export function Ui3Frame(p: Ui3FrameProps) {
   if (p.part === "top") {
     const own = (p.crumbs ?? []).filter((c) => c.label !== "Home");
     const m = p.menu ? menuCrumbs(p.menu.current, own, p.title ?? "", p.menu.label, p.menu.cases) : { crumbs: own, title: p.title ?? "" };
-    return <Ui3Top crumbs={m.crumbs as Crumb[]} title={m.title} search={p.search} actions={p.actions} hosts={p.hosts} />;
+    return <Ui3Top crumbs={m.crumbs as Crumb[]} title={m.title} pipeline={p.menu?.current === "pipeline" && m.title === p.menu.label("pipeline")} search={p.search} actions={p.actions} hosts={p.hosts} />;
   }
   if (p.part === "mtop") return <Ui3MobileTop onHome={p.onHome!} search={p.search} actions={p.actions} onAccount={p.onAccount!} accountRef={p.accountRef!} hosts={p.hosts} />;
   return <NavParts {...p} />;

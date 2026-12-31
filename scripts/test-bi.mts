@@ -10,7 +10,7 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { addsWords, addWords, aimHead, aimNumbers, changesOf, CLOSE_RATE, examplePage, sharesOf, shortOf, standOf, startBy, toAdd, winTime } from "../lib/moneyAim";
+import { addsWords, addWords, aimHead, aimNumbers, changesOf, CLOSE_RATE, examplePage, sharesOf, shortOf, standOf, startBy, toAdd, totalsOf, winTime } from "../lib/moneyAim";
 import { moneyPage } from "../lib/moneyPage";
 import { headWords } from "../lib/moneyWords";
 import { applyMoney } from "../lib/moneyBook";
@@ -192,11 +192,35 @@ const pageOf = (key: string, more: Partial<MoneySource> = {}) => moneyPage({ ...
     is("no start month: asked for, until its months are typed", [moneyPage(none).earned.need.length, moneyPage(cell(none, "n", "2026-12", 3000).source).earned.need.length], [1, 0]);
   }
 
+  /* The three totals under the chart: each one's twelve months are its number above the chart, to the cent (owner, Dec 31, 2026). */
+  {
+    const add = (l: (number | null)[]) => l.reduce<number>((n, x) => n + (x ?? 0), 0);
+    const goal = goalOf([DAY.slice(0, 7), 17000]);
+    const golden = pageOf("bi");
+    is("the golden example's three lines", [totalsOf(golden).committed, totalsOf(golden).best, totalsOf(golden).gap].map((l) => l.map((n) => (n ?? 0) / 100000).join(" ")), [golden.months.map((m) => m.committed / 100000).join(" "), "12.5 12.5 24.5 24.5 24.5 24.5 24.5 24.5 12.5 12.5 12.5 12.5", "7.5 7.5 0 0 0 0 0 0 7.5 7.5 7.5 7.5"]);
+    const cases: Record<string, ReturnType<typeof own>> = {
+      ...Object.fromEntries(Object.keys(WORLDS).map((k) => [k, pageOf(k)])),
+      "part months": own({ clients: [pay("a", "Coppervale Health", 8500, "2026-12-14", "2027-05-09")], goal }),
+      "a one-time payment": own({ clients: [pay("a", "Coppervale Health", 4000, "2026-10-01"), { id: "b", name: "Norwood Dental", from: "typed", at: `${DAY}T09:00:00.000Z`, terms: [{ id: "bt", kind: "project", cents: 1_500_000, start: "2027-01-01", until: "2027-02-26" }] } as never], goal }),
+      "a proposal": own({ clients: [pay("a", "Coppervale Health", 4000, "2026-10-01")], deals: [offer("d", "Larkfield Energy", 15000, "2027-03", { months: 4 })], goal }),
+      "a client who is leaving": own({ clients: [{ ...(pay("a", "Coppervale Health", 9000, "2026-10-01") as object), leaving: "2027-02-13" } as never], goal }),
+      "paid by the quarter, and a goal that begins later": own({ clients: [{ id: "a", name: "Coppervale Health", from: "typed", at: `${DAY}T09:00:00.000Z`, terms: [{ id: "at", kind: "retainer", cents: 1_000_000, every: "quarter", start: "2026-10-01" }] } as never], goal: goalOf(["2027-03", 5000]) }),
+      "everything over the goal": own({ clients: [pay("a", "Coppervale Health", 20000, "2026-10-01")], goal }),
+    };
+    for (const [name, pg] of Object.entries(cases)) {
+      const [t, n] = [totalsOf(pg), aimNumbers(pg)];
+      is(`${name}: Committed, Best case and Gap to goal add up to their tiles`, [add(t.committed), add(t.best), t.gap.every((g) => g === null) ? null : add(t.gap), t.best.length], [n.committed, n.best, n.gap?.cents ?? null, 12]);
+    }
+    is("the first and the last month are the chart's", [golden.months[0].month, golden.months[11].month], [golden.today.slice(0, 7), "2027-11"]);
+    is("a month over the goal pays for no short one", aimNumbers(cases["a proposal"]).gap, { cents: 8 * 1_300_000, months: 8 });
+  }
+
   /* A save says what it did. */
-  is("a client added", addsWords(own({}), own({ clients: [pay("a", "Coppervale Health", 2500, "2027-01-01")] })), "Adds $2,500 a month from this month.");
-  is("a proposal added, and Best case has it", [addsWords(own({}), own({ deals: [offer("d", "Larkfield Energy", 2500, "2027-03")] })), own({ deals: [offer("d", "Larkfield Energy", 2500, "2027-03")] }).sum.best], ["Adds $2,500 a month from March.", 2_500_000]);
+  is("a client added", addsWords(own({}), own({ clients: [pay("a", "Coppervale Health", 2500, "2027-01-01")] })), "$2,500 a month starting this month.");
+  is("a proposal added, and Best case has it", [addsWords(own({}), own({ deals: [offer("d", "Larkfield Energy", 2500, "2027-03")] })), own({ deals: [offer("d", "Larkfield Energy", 2500, "2027-03")] }).sum.best], ["$2,500 a month starting in March.", 2_500_000]);
+  is("a price that went up says what it adds, never the whole price", addsWords(own({ clients: [pay("a", "Coppervale Health", 2500, "2027-01-01")] }), own({ clients: [pay("a", "Coppervale Health", 3000, "2027-01-01")] })), "Adds $500 a month, starting this month.");
   is("one-time work", addsWords(own({}), own({ deals: [offer("d", "Larkfield Energy", 9000, "2027-03", { once: true })] })), "Adds $9,000 in March.");
-  is("taken off, and nothing changed", [addsWords(own({ deals: [offer("d", "Larkfield Energy", 2500, "2027-03")] }), own({})), addsWords(own({}), own({}))], ["You lose $2,500 a month from March.", null]);
+  is("taken off, and nothing changed", [addsWords(own({ deals: [offer("d", "Larkfield Energy", 2500, "2027-03")] }), own({})), addsWords(own({}), own({}))], ["You lose $2,500 a month, starting in March.", null]);
 
   const bad: string[] = [];
   for (let d = 0; d < 366; d++) {
@@ -302,7 +326,7 @@ const half = async (p: any, k: "deals" | "money") => {
   if (k === "money") await p.waitForSelector(".bi-page h1");
 };
 
-const app = await moneyApp(br, PORT, BI_DAY, ["bi", "bi:board", "bi:sign", "biCovered:remind", "biSeats", "biEmpty", "biEmpty:deals", "biEmpty:clients", "biEmpty:path", "biEmpty:other", "biEmpty:fail", "biEmpty:tap", "biEmpty:tap390", "biEmpty:back", "biEmpty:late", "biSteps", "biRaise", ...EDGES], { RN_BI: "1" }, (dir) => {
+const app = await moneyApp(br, PORT, BI_DAY, ["bi", "biAlone", "biOver", "bi:board", "bi:sign", "biCovered:remind", "biSeats", "biEmpty", "biEmpty:deals", "biEmpty:clients", "biEmpty:path", "biEmpty:other", "biEmpty:fail", "biEmpty:tap", "biEmpty:tap390", "biEmpty:back", "biEmpty:late", "biSteps", "biRaise", ...EDGES], { RN_BI: "1" }, (dir) => {
   addBoard(dir, "bi:board");
   addWon(dir, "bi:board");
   addBoard(dir, "bi:sign");
@@ -529,7 +553,7 @@ try {
     await p.getByRole("button", { name: "Done" }).click();
     await p.locator(".bi-k").waitFor();
     await p.waitForTimeout(500);
-    check("the goal that runs is changed", (await words(p, ".bi-k")).includes("Gap to goal $70,000"), await words(p, ".bi-k"));
+    check("the goal that runs is changed", (await words(p, ".bi-k")).includes("Gap to goal next 12 months $70,000"), await words(p, ".bi-k"));
     is("the later step stays, the one behind is over", (await app.api("biSteps")).source.goal, [{ from: "2026-12", cents: 2_200_000 }, { from: "2027-06", cents: 2_500_000 }]);
   });
   await fetch(`${app.base}/api/money/aim`, { method: "POST", headers: { "content-type": "application/json", origin: app.base, cookie: `rn_table=${moneyToken("biRaise")}` }, body: JSON.stringify({ setup: { step: 1 } }) });
@@ -647,12 +671,47 @@ try {
     await opener(p, "Kestrel").click();
     check("a price typed there is the deal's own", (await words(p, ".bi-side")).includes("$10,000"));
   });
+  /* ---- the three totals under the chart, and the time the numbers are about (owner, Dec 31, 2026) ---- */
+  const total = (p: any, k: string): Promise<string> => p.locator(`[data-total="${k}"]`).evaluate((e: Element) => [...e.querySelectorAll("text")].map((t) => t.textContent).join(" "));
+  for (const w of [1440, 390])
+    await walk("the three totals", "bi", w, async (p) => {
+      await half(p, "money");
+      is(`${w}: Committed, Best case, Gap to goal, in that order`, await p.locator("[data-total]").evaluateAll((l: Element[]) => l.map((e) => e.querySelector("text")!.textContent)), ["Committed", "Best case", "Gap to goal"]);
+      if (w > 600) is("each month's own amount, joined where it is the same", [await total(p, "committed"), await total(p, "best"), await total(p, "gap")], ["Committed $12,500 $8,500 $0", "Best case $12,500 $24,500 a month $12,500 a month", "Gap to goal $7,500 Goal reached $7,500 a month"]);
+      const tiles = await p.locator(".bi-k.four small").evaluateAll((l: Element[]) => l.map((e) => (e as HTMLElement).innerText.replace(/\s+/g, " ")));
+      is(`${w}: the three say the next 12 months, and Earned YTD its own time`, tiles, ["Committed next 12 months", "Best case next 12 months", "Gap to goal next 12 months", "Earned YTD"]);
+      const at = await p.locator(".bi-k.four small").evaluateAll((l: Element[]) => l.map((e) => { const i = e.querySelector("i"); const r = document.createRange(); r.selectNode(e.firstChild!); return i ? Math.round(i.getBoundingClientRect().top - r.getBoundingClientRect().top) : null; }));
+      check(`${w}: ${w > 600 ? "beside the name" : "under the name"}`, at.slice(0, 3).every((n: number) => (w > 600 ? Math.abs(n) < 5 : n > 10)), at);
+      await p.locator(".bi-months button").first().focus();
+      const tip = await words(p, ".bi-tip");
+      check(`${w}: a month says its three amounts where a bar has no room`, ["Signed $12,500", "Best case $12,500", "Gap $7,500"].every((t) => tip.includes(t)), tip);
+      is(`${w}: nothing runs off`, await fits(p), []);
+      await p.locator(".bi-page h1").click();
+      if (process.env.BI_SHOT) await p.screenshot({ path: `${process.env.BI_SHOT}/totals-gaps-${w}.png`, fullPage: w < 600 });
+      await half(p, "deals");
+      if (w > 600) check("Deals says the same time", /Gap to goal next 12 months \$45,000 6 months short/.test(await words(p, ".bi-k")), await words(p, ".bi-k"));
+      if (process.env.BI_SHOT) await p.screenshot({ path: `${process.env.BI_SHOT}/totals-deals-${w}.png` });
+    });
+  for (const w of [1440, 390])
+    await walk("one client, no goal", "biAlone", w, async (p) => {
+      await half(p, "money");
+      if (process.env.BI_SHOT) await p.screenshot({ path: `${process.env.BI_SHOT}/totals-one-${w}.png` });
+      check(`${w}: the line asks for the goal`, /^Gap to goal$/.test(await total(p, "gap")) && (await p.locator(".bi-setgoal").innerText()) === "Set your goal", await total(p, "gap"));
+      await p.locator(".bi-setgoal").click();
+      await p.getByText("Set your monthly goal.").first().waitFor();
+      check(`${w}: ...and opens it, where it is not asked twice`, (await p.locator(".bi-setgoal").count()) === 0);
+    });
+  await walk("everything over the goal", "biOver", 1440, async (p) => {
+    await half(p, "money");
+    is("one bar says so", await total(p, "gap"), "Gap to goal Goal reached");
+    if (process.env.BI_SHOT) await p.screenshot({ path: `${process.env.BI_SHOT}/totals-over-1440.png` });
+  });
   /* ---- the chart, and what stands on it ---- */
   await walk("the approved page", "biDrawn", 1440, async (p) => {
     await half(p, "money");
     is("the headline", await words(p, "h1"), "You're $6,000 a month short of your goal.");
     const k = await words(p, ".bi-k");
-    check("the four numbers, as approved", ["Committed $41,000", "Best case $126,000", "$30,000 from proposals", "Gap to goal $78,000", "12 months short", "Earned YTD $23,000", "See by month"].every((t) => k.includes(t)), k);
+    check("the four numbers, as approved", ["Committed next 12 months $41,000", "Best case next 12 months $126,000", "$30,000 from proposals", "Gap to goal next 12 months $78,000", "12 months short", "Earned YTD $23,000", "See by month"].every((t) => k.includes(t)), k);
     is("the mark", [await words(p, ".bi-mark button"), await words(p, ".bi-mark small")], ["Add $15,000/mo to proposal pipeline", "Assumes half your proposals sign."]);
     const t = (await p.locator(".bi-chart").textContent()) ?? "";
     check("a line for each client and the proposal, and the two sums under them", ["Coppervale", "Norwood", "Pinecrest", "$2,500 if they renew", "$1,500 month to month", "$11,000 a month", "$6,000 a month", "$3,000 if they sign"].every((x) => t.includes(x)), t);
@@ -858,7 +917,7 @@ try {
     const b = p.getByLabel("Earned monthly from Quillfeather Works");
     await b.fill("2500");
     await p.keyboard.press("Tab");
-    await p.getByText("Adds $2,500 a month from this month.").first().waitFor();
+    await p.getByText("$2,500 a month starting this month.").first().waitFor();
     check("a price says what it did", true);
     is("three rows, and it fits", [await p.locator(".bi-form tbody tr").count(), await fits(p)], [3, []]);
     const book = (await app.api("biEmpty:clients")).clients.map((c: any) => [c.face.name, c.face.site]);

@@ -1228,7 +1228,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         if (woke) return `Back in your pipeline, at ${P.STAGE_WORDS[e.stage]}.`;
         if (!created) return `It's in your pipeline already, at ${P.STAGE_WORDS[e.stage]}${saved ? ", and what you typed is saved" : ""}.`;
         const room = p2 ? roomWords(n0 + 1 - log.entries.length) : "";
-        return tell(e, (d) => `Added at ${P.STAGE_WORDS[d.stage]}.${room}`);
+        return tell(e, (d) => `${p2 ? "Added to your Pipeline" : `Added at ${P.STAGE_WORDS[d.stage]}`}.${room}`);
       }
       case "pipeline.value": {
         // What the deal is worth a month, and the seat pitched: the member's own words, changed on the card.
