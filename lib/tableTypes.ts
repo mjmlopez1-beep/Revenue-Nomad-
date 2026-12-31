@@ -430,6 +430,8 @@ export interface Me {
   pods?: { reach: boolean; names: boolean };
   /** Warm paths starts with who to go after now (RN_WARM2, lib/paths/warm2.ts). */
   warm2?: true;
+  /** Companies in five lists of cards (RN_NEED, app/post/ui3/companies). */
+  coTabs?: true;
   started?: {
     note: boolean;
     network: boolean;
@@ -1668,8 +1670,11 @@ export type Action =
   | {
       type: "add";
       company: string;
-      /** Typed in Add a deal: the shared list takes it by the rules a client typed in Money goes by (lib/clientNames.ts). */
-      deal?: boolean;
+      /**
+       * A new company goes on the shared list by the rules a client typed in Money goes by (lib/clientNames.ts): a person's name or a
+       * number waits for the website. A seat the member held goes in as they name it, unless whoever sends it can ask for the website.
+       */
+      askSite?: true;
       /**
        * The company on file the member picked in the company field (its public id): the Add goes there, whatever
        * `company` says (a locked one's is how it reads without its name). Only with a seat of their own
@@ -1736,7 +1741,7 @@ export type Action =
    */
   | { type: "profile"; function?: string; goal?: string; title?: string; icp?: Icp | null; before?: string[]; firstView?: string | null; clientCount?: string | null; looking?: boolean | null; guessed?: IcpDropped; setupLater?: boolean; /** Finished by the shorter set-up (lib/setup3.ts). */ setup3?: true; /** Finished on a page that has the first day's step (lib/firstday.ts). */ firstday?: true }
   /** The first day's step is over: the trial starts and Home opens (lib/firstday.ts). */
-  | { type: "firstday"; op: "done" | /** The new Home's first card: used, "Not now", and its Undo. */ "used" | "away" | "back" | /** The first Home's companies, opened on the server. */ "seen" }
+  | { type: "firstday"; op: "done" | /** The new Home's first card: used, "Not now", and its Undo. */ "used" | "away" | "back" | /** The first Home's companies, opened on the server. */ "seen"; /** away, back: the card's company, put away with it. */ id?: string }
   /** The guided first session's own marks (lib/session.ts). */
   | { type: "session"; op: "later" | "back" | "never"; stop: import("./session").Stop }
   | { type: "session"; op: "noNote" | "copied" | "done" | "noSite" }
@@ -1891,7 +1896,7 @@ export type Action =
    * that back. `id` is the company's public id; the server checks it is in their own Crystal Ball.
    * Theirs alone: it changes nothing anyone else sees, and nothing in Crystal Ball itself.
    */
-  | { type: "move"; id: string; op: "done" | "snooze" | "undo"; /** "Not now" on the new Home (RN_HOME4): it never comes back by itself. */ gone?: true }
+  | { type: "move"; id: string; op: "done" | "snooze" | "undo"; /** "Not now": it never comes back by itself. */ gone?: true }
   /**
    * Mark as sent, or the move's note used (Open in Gmail, Copy, Message on Merlin): the move is done
    * and the company goes into the member's pipeline at Sent (lib/pipeline.ts), with the channel and
@@ -1915,7 +1920,7 @@ export type Action =
    */
   | { type: "pipeline.sent"; companyId: string; channel?: Channel; to?: { name?: string | null; role?: string | null; google?: boolean }; from?: "network" | "record"; intro?: boolean; /** Sent from Warm paths (RN_WARM2): follow up in a week. */ week?: boolean; /** The member's "Mark as sent": answered "Moved to Sent." and kept for Undo (pipeline.unsent). */ mark?: boolean; /** "Yes, I sent it" on Home's plan: refused when the company's deal has moved on since (lib/pipeline.ts noteSeen). */ seen?: string }
   | { type: "pipeline.followed"; id: string; seen?: string }
-  | { type: "pipeline.snooze"; id: string; /** "Later" on the new Home (RN_HOME4): back the next day. */ tomorrow?: true }
+  | { type: "pipeline.snooze"; id: string; /** "Later": back the next day. */ tomorrow?: true }
   /** Home's Late card: hide these deals' late reminders until their next move changes (Hide this, Clear all), or `undo` that. */
   | { type: "pipeline.hideLate"; ids: string[]; undo?: boolean }
   /** Home's Late card: the late next move is done (lib/pipeline.ts doneMove). */

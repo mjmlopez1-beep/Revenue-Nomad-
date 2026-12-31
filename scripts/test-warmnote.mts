@@ -234,7 +234,7 @@ async function main() {
   const e = note({ ...base, warm: recentT });
   check("met 10 days ago: never 'a while'", e.d.body.includes("Hope you've been well since we last met.") && !/a while/.test(e.d.body), e.d.body);
   const intro = note({ ...base, last: day(-120), warm: full }, { intro: true });
-  check("asking for an introduction: the warm opening and the intro ask", intro.d.body.includes("It's been a while since we last spoke") && /introducing me to whoever leads sales at Copperleaf Analytics\?/.test(intro.d.body) && intro.d.subject === "An introduction at Copperleaf Analytics?", intro.d.body);
+  check("asking for an introduction: the warm opening and the intro ask", intro.d.body.includes("It's been a while since we last spoke") && /introducing me to whoever leads sales at Copperleaf Analytics\?/.test(intro.d.body) && intro.d.subject === "An introduction to Copperleaf Analytics?", intro.d.body);
   const short = draftNote(a.f, { ...NEUTRAL_VOICE, length: "short" });
   check("a short voice keeps the opening, the reason and the ask", short.body.includes("It's been a while since") && /I'm a fractional VP Sales, in case you need someone to lead sales\./.test(short.body) && /Do you have 20 minutes this week\?/.test(short.body), short.body);
   const gated = note({ ...base, last: day(-120), warm: full }, { bare: true });

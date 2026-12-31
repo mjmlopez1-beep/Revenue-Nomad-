@@ -121,6 +121,21 @@ check("Fit with no ideal client: None, and says so", why(noIcp, "fit") === "Your
 const band = opportunity(base({ facts: { industries: ["Healthcare"], employees: ["201–500"], revenue: ["$5M–$20M"] } }));
 check("Fit, Some: one band off on size is a near miss", lv(band).fit === "Some" && why(band, "fit") === "2 of 3 parts match. One band outside your limit on size.", why(band, "fit"));
 
+/* ---------- a sign known only by its month ---------- */
+{
+  // Kept as the month's 1st, it counts from the month's last day and never later than today, as in Crystal Ball (lib/radar/types.ts sigRuleAge).
+  const at = (now: string, day: string, kind = "tenure") => opportunity(base({ now: Date.parse(now), row: { kinds: [kind], sigs: [{ kind, line: "A seat is 12 months in", at: day }], band: "Medium" } as never }));
+  const t = (o: Opportunity) => [lv(o).timing, why(o, "timing")];
+  const same = (name: string, got: unknown, want: unknown) => check(name, JSON.stringify(got) === JSON.stringify(want), got);
+  for (const h of ["11:59", "12:01", "23:59"]) same(`this month's, on the 31st at ${h}: still new, and said by its month`, t(at(`2026-12-31T${h}:00Z`, "2026-12-01")), ["Strong", "The newest signal is from Dec 2026."]);
+  same("  30 days past the month's end: still new", t(at("2027-01-30T12:00:00Z", "2026-12-01")), ["Strong", "The newest signal is from Dec 2026."]);
+  same("  31 days past it: not", t(at("2027-01-31T12:01:00Z", "2026-12-01"))[0], "Some");
+  same("  past 90 days: nothing new", t(at("2027-04-01T12:00:00Z", "2026-12-01"))[0], "None");
+  same("  one with its own day keeps it", t(at("2026-12-31T18:00:00Z", "2026-11-30"))[0], "Some");
+  same("  and so does a job posted on the 1st", t(at("2027-01-05T12:00:00Z", "2026-12-01", "role"))[0], "Some");
+  same("  a seat that ended in a month counts from the month's end too", t(opportunity(base({ now: Date.parse("2026-12-20T12:00:00Z"), engs: [seat({ fn: "Sales", status: "Ended", end: "2026-11" })] }))), ["Strong", "The seat ended in Nov 2026."]);
+}
+
 /* ---------- nothing confirmed yet ---------- */
 const bare = opportunity(base({ row: { kinds: ["headcount"], sigs: [{ kind: "headcount", line: "Headcount grew", seen: "2026-12-10" }], band: "Low" } }));
 check("nothing confirmed yet: no Confirmed fact, and a step to learn more", bare.confirmed.length === 0 && bare.unknown.length > 0 && !!bare.unknown[0].step, bare);
@@ -135,16 +150,16 @@ check('a locked company reads "This company" where a sentence opens with it', lo
 /* ---------- skip advice ---------- */
 const LEADS = (o: Record<string, unknown> = {}) => ({ checkedAt: "2026-12-01T00:00:00Z", readAt: "2026-12-01T00:00:00Z", teamAt: "2026-12-01T00:00:00Z", fns: [{ fn: "Sales", level: "VP", kind: "full-time", how: "team page", since: "2026-11", ...o }] });
 const alterion = opportunity(base({ name: "Alterion", leads: LEADS(), row: { kinds: ["departure"], sigs: [{ kind: "departure", line: "Sales leader left", at: "2026-10-20" }], band: "High" }, way: SAM }));
-check("Alterion (a full-time leader was hired after the leader left): skip, with the reason", alterion.skip?.why === "filled" && alterion.skip.head === "Alterion just hired a full-time Sales leader. Skip for now.", alterion.skip);
+check("Alterion (a full-time leader was hired after the leader left): skip, with the reason", alterion.skip?.why === "filled" && alterion.skip.head === "Alterion just hired a full-time sales leader. Skip for now.", alterion.skip);
 check("Alterion: the one line under it, 12 words or fewer", alterion.skip?.line === "Merlin will tell you if the seat opens again." && alterion.skip.line.split(" ").length <= 12);
-check("Alterion: Need is None, never Strong, though a leader left", lv(alterion).need === "None" && why(alterion, "need") === "A full-time Sales leader holds the seat.", why(alterion, "need"));
-check("Alterion: the leader is a Confirmed fact, with the website and its day", alterion.confirmed.some((f) => f.text === "A full-time Sales leader is on the team." && f.source === "From the company's website, checked Dec 1"), alterion.confirmed);
+check("Alterion: Need is None, never Strong, though a leader left", lv(alterion).need === "None" && why(alterion, "need") === "They have a full-time sales leader.", why(alterion, "need"));
+check("Alterion: the leader is a Confirmed fact, with the website and its day", alterion.confirmed.some((f) => f.text === "A full-time sales leader is on the team." && f.source === "From the company's website, checked Dec 1"), alterion.confirmed);
 const longLead = opportunity(base({ name: "Alder Health", leads: LEADS({ since: "2024" }) }));
-check('a leader there for years reads "has", never "just hired"', longLead.skip?.head === "Alder Health has a full-time Sales leader. Skip for now.", longLead.skip);
+check('a leader there for years reads "has", never "just hired"', longLead.skip?.head === "Alder Health has a full-time sales leader. Skip for now.", longLead.skip);
 const members = opportunity(base({ name: "Alder Health", leads: { checkedAt: "2025-01-01T00:00:00Z", fns: [{ fn: "Sales", level: "C-level", kind: "full-time", how: "members", role: "CRO" }] } }));
 check("members say a full-time CRO: skip, by the title they gave", members.skip?.head === "Alder Health has a full-time CRO. Skip for now.", members.skip);
 const stale = opportunity(base({ leads: { checkedAt: "2026-06-01T00:00:00Z", readAt: "2026-06-01T00:00:00Z", fns: [{ fn: "Sales", level: "VP", kind: "full-time", how: "team page" }] } }));
-check("a leader from a read older than 90 days: no skip, said as likely", stale.skip === null && stale.likely.some((f) => f.text === "Northwind Clinics likely still has a full-time Sales leader."), stale);
+check("a leader from a read older than 90 days: no skip, said as likely", stale.skip === null && stale.likely.some((f) => f.text === "Northwind Clinics likely still has a full-time sales leader."), stale);
 const frac = opportunity(base({ leads: LEADS({ kind: "fractional" }) }));
 check("a fractional leader on the team page is not a full-time one: no skip from it", frac.skip === null);
 const otherFn = opportunity(base({ leads: { ...LEADS(), fns: [{ fn: "Marketing", level: "VP", kind: "full-time", how: "team page" }] } }));
@@ -182,7 +197,7 @@ check("the revenue ceiling: two bands over is a hard limit", overCeiling(ME.icp,
 const over = opportunity(base({ facts: big }));
 check("over the revenue ceiling: skip, with the reason", over.skip?.why === "limit" && over.skip.head === "Northwind Clinics is over your revenue limit. Skip for now.", over.skip);
 check("the skip card's label and button", SKIP_TAB === "Merlin says skip" && SKIP_WATCH === "Watch instead");
-check("a locked company's skip never names it", opportunity(base({ name: null, leads: LEADS() })).skip?.head === "This company just hired a full-time Sales leader. Skip for now.");
+check("a locked company's skip never names it", opportunity(base({ name: null, leads: LEADS() })).skip?.head === "This company just hired a full-time sales leader. Skip for now.");
 
 /* ---------- the next step, by way in ---------- */
 const nx = (way: OppWay, name: string | null = "Northwind Clinics") => nextOf({ way, name, c: base().c });

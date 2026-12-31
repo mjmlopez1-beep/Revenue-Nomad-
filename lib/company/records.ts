@@ -56,7 +56,7 @@ export async function companyRecords(token: string | null, pubs: readonly string
   // The new Home: whoever their first note is to stays the one person named there until it goes out or is put away.
   const to = home4For(seed, s, m) ? s.profiles[m.id]?.firstday?.to : undefined;
   const heldTo = (co: string | null, deal: PipelineRec | null): string | null =>
-    to && co === to.co && (!deal || (deal.stage === "reach" && deal.intro?.status !== "asked" && !waitOff(s.pipeline?.[m.id]?.off, deal.id, nowMs, true))) ? to.name : null;
+    to && co === to.co && (!deal || (deal.stage === "reach" && deal.intro?.status !== "asked" && !waitOff(s.pipeline?.[m.id]?.off, deal.id))) ? to.name : null;
   for (const id of ids) {
     const rec = recs.get(id) ?? null;
     if (rec) o.seen?.set(id, rec);

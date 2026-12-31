@@ -1431,6 +1431,11 @@ part("5. Companies on Merlin");
   await ok({ op: "wonTerms", deal: "mo_free", signed: true, term: { notice: 30 } }, "FREE");
   p = await page("FREE");
   check("signed while it is locked: a client all the same, still a Locked company", client(p, "Locked company")?.best / 100 === 5000 * 11 && (await book("FREE"))!.clients[0].companyId === CO.copper[0] && !JSON.stringify(p).includes("Coppervale"), p.clients.map((v) => [v.face, v.best]));
+  {
+    const { clientHead } = await import("../lib/moneyAim");
+    const h = clientHead(client(p, "Locked company")!, p.today).title;
+    check("its headline opens with a capital: This company", !/^this/.test(h) && !/^Locked/.test(h), h);
+  }
   await I.mutate((s) => void (s.billing!.members[ID.FREE]!.proUntil = "2029-01-01T00:00:00.000Z"));
   p = await page("FREE");
   check("...and once it is open to them, it has its name, logo and page", client(p, "Coppervale Health")?.face.company === pub(CO.copper[0]) && client(p, "Coppervale Health").face.site === site("Coppervale Health"), p.clients.map((v) => v.face));

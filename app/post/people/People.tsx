@@ -66,7 +66,7 @@ import { profileLink } from "../workbench/cells";
 import { fillRate, visibleColumns, type ColumnDef } from "../workbench/columns";
 import type { ToolDo, ToolTab } from "../workbench/tools";
 import {
-  CHIPS, EXAMPLE_PEOPLE, PEOPLE_SORTS, PEOPLE_VIEWS, SCOPE_WORDS, emailChip, emailOnFile, yourEmail, hayOf, peopleStripWords, inView, knows, nameOf, ownFill, ownRows, passesChips, scopeWords, sortPeople, titleOf, withKnown,
+  CHIPS, EXAMPLE_PEOPLE, PEOPLE_SORTS, PEOPLE_VIEWS, SCOPE_WORDS, emailChip, emailOnFile, factPlace, yourEmail, hayOf, peopleStripWords, inView, knows, nameOf, ownFill, ownRows, passesChips, scopeWords, sortPeople, titleOf, withKnown,
   type Chip, type PeopleRow, type PeopleScope, type PeopleView,
 } from "./peopleModel";
 import { Count, ListFailed, ListLoading, countText } from "../loadState";
@@ -212,7 +212,8 @@ export function PeoplePage() {
 
   // Every column sorts from its header, by what the row shows (the member's own people by their own words); the Sort button clears it.
   const pplSorts: ExtraSorts = useMemo(() => {
-    const own = (f: "email" | "profile", x: "email" | "linkedin") => (r: Row) => ((r as PeopleRow).own ? (r as PeopleRow).k?.[f] ?? null : r.p?.cells[x]?.s === "value" ? r.p.cells[x].v : null);
+    // Rows with none in view still read differently ("Unlock", "+ Add", a dash): they sort by that, so a click always does what its header says.
+    const place = (x: "email" | "phone") => (r: Row) => -factPlace(r as PeopleRow, x);
     const ofP = (x: string) => (r: Row) => (r.p?.cells[x]?.s === "value" ? r.p.cells[x].v : null);
     return {
       name: { get: (r) => nameOf(r as PeopleRow) },
@@ -227,9 +228,10 @@ export function PeoplePage() {
       },
       last: { kind: "date", get: (r) => (knows(r as PeopleRow) ? (r as PeopleRow).k!.last ?? null : null) },
       pipe: { get: (r) => stageOf.get(r.i.c.id) ?? null },
-      email: { get: own("email", "email") },
-      linkedin: { get: own("profile", "linkedin") },
-      phone: { get: ofP("phone") },
+      email: { get: (r) => yourEmail(r as PeopleRow) ?? ofP("email")(r), blank: place("email") },
+      // Every one on file reads "Public profile", so the address under it is no order anyone can see.
+      linkedin: { kind: "number", get: (r) => factPlace(r as PeopleRow, "linkedin"), says: { desc: "on file first", asc: "missing first" } },
+      phone: { get: ofP("phone"), blank: place("phone") },
       relationship: { get: ofP("relationship") },
     };
   }, [paths, stageOf]);
@@ -387,6 +389,8 @@ export function PeoplePage() {
       </span>
     );
   };
+  // The row opens the person. The company's name is its own tap, to the company.
+  const coName = (r: PeopleRow) => <CompanyName i={r.i} following={r.i.c.following} link />;
   const cell = (id: string, row: Row) => {
     const r = row as PeopleRow;
     if (id === "name") return nameCell(r);
@@ -418,9 +422,9 @@ export function PeoplePage() {
     // An address they brought themselves shows on Merlin's record of the person too.
     const mail = id === "email" ? yourEmail(r) : null;
     if (mail) return <YourEmail v={mail} />;
+    if (id === "company") return coName(r);
     if (!r.own) return undefined;
     // The member's own people: their own words, nothing to unlock.
-    if (id === "company") return <CompanyName i={r.i} following={r.i.c.following} />;
     if (id === "linkedin") return r.k?.profile ? profileLink(r.k.profile) : <None title="Not on file" />;
     return <None title="Merlin holds no record of them yet" />;
   };
@@ -579,7 +583,7 @@ export function PeoplePage() {
                             <span className="ppl-yours">Yours</span>
                           </span>
                         </button>
-                        <CompanyName i={r.i} following={r.i.c.following} />
+                        {coName(r)}
                         {knowCell(r)}
                       </li>
                     ))}

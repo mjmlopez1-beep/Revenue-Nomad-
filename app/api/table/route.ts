@@ -12,6 +12,7 @@ const publicBenchLive = async () => {
   }
 };
 import { NextRequest, NextResponse } from "next/server";
+import { noteDid, noteShown } from "@/lib/picks/learn";
 import { stepsOf } from "@/lib/steps/actions";
 import { noteStep } from "@/lib/steps/store";
 import { MIN_COMPRESS, compressText, encodingOf, type Enc as CompressEnc } from "@/lib/compress";
@@ -259,6 +260,10 @@ const notModified = (etag: string, version: string, extra: Record<string, string
 const viewFlights = new Map<string, { p: Promise<Built>; started: number | null; at?: number }>();
 /** A build under way is joined for this long past its start when the member changed nothing since (lib/viewQueue.ts shared). */
 const JOIN_BUILD_MS = 30_000;
+/** The companies a page is given: Merlin's whole picks among them are what a member can act on (lib/picks/learn.ts). Never while an admin looks as a member. */
+const seen = (req: NextRequest, token: string | null, rows: readonly { id: string }[]): void => {
+  if (req.cookies.get(AS_MEMBER_COOKIE)?.value !== "1") noteShown(token, rows.map((r) => r.id));
+};
 const viewKey = (token: string | null, asMember = false, packed = false, stitched: Codec | null = null) => `${token ?? ""}${asMember ? "|member" : ""}${packed ? "|packed" : ""}${stitched ? `|${stitched}` : ""}`;
 /**
  * The member's whole view that GET ?first=1 just built for its first page: the page asks for the
@@ -465,7 +470,7 @@ const patchless = (a: Action) =>
  *                  address (QUERY names no place) { today: TodayView }, else { view, first }: the member's view with the
  *                  companies of the list's first 50 rows only (and the one ?c= opens), exactly as the full view has them,
  *                  and `first`, the counts the table's first screen shows on the whole table. 401 signed out.
- * GET ?targets=1&tab=opps|all|saved|watching&tile=all|hiring|ideal&q=TEXT&qf=KEY&from=N[&n=50]   Companies
+ * GET ?targets=1&tab=opps|all|friendly|hiring|saved|watching&tile=all|hiring|ideal&q=TEXT&qf=KEY&from=N[&n=50][&f=FILTERS][&repeat=1&fn=&kind=&months=]   Companies
  *                  (lib/targetsPage.ts): the rows from N on (50, at most 200), worked out on every company, their companies
  *                  packed, and every count on the whole list. 401 signed out.
  * GET ?first=1&place=QUERY&from=N   the list's rows from N on (50) instead of its first page, the same counts.
@@ -628,6 +633,7 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
   if (req.nextUrl.searchParams.get("radar") !== null) {
     // One list with Today (lib/movesView.ts crystalPage): today's moves on top, and on Free the top 10, described.
     const r = await (await import("@/lib/movesView")).crystalPage(token, req.nextUrl.searchParams.get("day"), req.nextUrl.searchParams.get("range"));
+    if (r) seen(req, token, r.rows);
     return r ? sendJson(req, r) : err(`You're signed out. Sign in again to see ${yourFeature}.`, 401);
   }
   // Fractionals (lib/fractionals.ts): one record per fractional, with its locks; or Home's line about who joined this week.
@@ -786,7 +792,7 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
   // company, the rows' companies packed as the full view packs them. It builds the member's table, so it waits in the view queue.
   if (req.nextUrl.searchParams.get("targets") !== null) {
     const q = req.nextUrl.searchParams;
-    const ask = targetsAsk({ tab: q.get("tab"), tile: q.get("tile"), q: q.get("q"), qf: q.get("qf") });
+    const ask = targetsAsk({ tab: q.get("tab"), tile: q.get("tile"), q: q.get("q"), qf: q.get("qf"), repeat: q.get("repeat"), fn: q.get("fn"), kind: q.get("kind"), months: q.get("months"), f: q.get("f") });
     const t0 = performance.now();
     let started = t0;
     const from = Number(q.get("from") ?? 0);
@@ -794,6 +800,7 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
     // From lists already worked out nothing is built, so it waits behind nobody's table; made again from the ones before, not behind everyone's.
     const kept = await besideSlots(() => targetsKept(token, ask, from, n));
     const t = kept && kept !== "again" ? kept : await inSlot(() => targetsPage(token, ask, from, n), () => (started = performance.now()), kept === "again");
+    if (t) seen(req, token, t.targets.rows);
     return t ? sendJson(req, t, { "server-timing": `queue;dur=${ms1(started - t0)}, targets;dur=${Math.round(performance.now() - t0)}` }, started) : err("You're signed out. Sign in again to see your companies.", 401);
   }
   // The first screen before the full view (lib/firstPage.ts): Today's answer for Today's address, else the list's first page.
@@ -807,11 +814,13 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
     let started = asked;
     const f = isHome(place) ? await firstPage(token, place, opts) : await inSlot(() => ((started = performance.now()), firstPage(token, place, opts)));
     const queue = { "server-timing": `queue;dur=${ms1(started - asked)}` };
+    if (f && "today" in f) seen(req, token, f.today.radar.rows);
     return f ? sendJson(req, f, "view" in f ? { "x-view-version": f.view.version ?? "", ...queue } : queue, started) : err("You're signed out. Sign in again to see your table.", 401);
   }
   // Today, before the full view (TodayView in lib/viewWire.ts): not in the view queue, a few milliseconds.
   if (req.nextUrl.searchParams.get("today") !== null) {
     const t = await todayView(token, req.nextUrl.searchParams.get("since"));
+    if (t) seen(req, token, t.radar.rows);
     return t ? sendJson(req, t) : err("You're signed out. Sign in again to see Today.", 401);
   }
   // Set-up's "Your first 3 companies" (RN_SETUP3, lib/firstPicks.ts).
@@ -839,6 +848,7 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
     // The member's own day, for what has no browser to ask: the morning email, Slack, Crystal Ball's page, the connector.
     void keepZone(token, tz).catch((e) => console.error("time zone not saved", e));
     const d = await homeDay(token, tz, Date.now(), /^\d{4}-\d\d-\d\dT[\d:.]{5,12}Z$/.test(since ?? "") ? since : null, req.cookies.get(AS_MEMBER_COOKIE)?.value === "1" ? "look" : true);
+    if (d) seen(req, token, d.picks.map((p) => p.co));
     if (d) void import("@/lib/cadence/run").then((m) => m.keepTz(token, tz)).catch(() => {});
     return d ? sendJson(req, d, { "cache-control": "no-store" }) : err("You're signed out. Sign in again to see your day.", 401);
   }
@@ -1125,6 +1135,7 @@ export const POST = guarded(async (req: NextRequest) => {
     // Messages asks for its conversation back in part (body.tail), never the whole of a long one after each note.
     if (Number(body.tail) > 0 && out.conversation) out.conversation = partOf(out.conversation, Number(body.tail));
     for (const x of stepsOf(action, true)) noteStep(me.id, x);
+    if (!asMember) noteDid(me.id, action);
     // A seat claimed ties the member to their own record: their practice email goes on it (lib/practiceEmail.ts).
     if (action.type === "claimSeat" || action.type === "foundSeats") await practiceAtSignIn(me.id, false);
     // Set-up done: read the member's clients' websites now, so their ideal client learns how those clients sell.
@@ -1141,6 +1152,7 @@ export const POST = guarded(async (req: NextRequest) => {
     // A move done, snoozed or taken back: today's moves as they now stand, the next best in place, with their records.
     if (action.type === "move") {
       const mv = await movesFor(token).catch(() => null);
+      if (mv) seen(req, token, mv.wire.list);
       if (mv) return sendJson(req, { ...out, ...patch, companies: mv.companies, moves: mv.wire, me: { ...patch.me, ...out.me } });
     }
     return sendJson(req, { ...out, ...patch, me: { ...patch.me, ...out.me } });

@@ -137,6 +137,8 @@ async function main() {
   neg("leader-change-all (90 days ago)", of(world({}, (s, id) => (s.leaderArrivals = [{ companyId: id, fn: "Executive", kind: "full-time", level: "C-level", at: ago(90) }])), "lchange"));
 
   pos("second-raise", of(world({}, (s, id) => (s.funding = { raises: [raise(id, 300, 3_000_000), raise(id, 20, 4_000_000)] })), "fund2"));
+  pos("second-raise (20 months after the first)", of(world({}, (s, id) => (s.funding = { raises: [raise(id, 620, 3_000_000), raise(id, 20, 4_000_000)] })), "fund2"));
+  neg("second-raise (more than 24 months after)", of(world({}, (s, id) => (s.funding = { raises: [raise(id, 760, 3_000_000), raise(id, 20, 4_000_000)] })), "fund2"));
   neg("second-raise (one raise)", of(world({}, (s, id) => (s.funding = { raises: [raise(id, 20, 4_000_000)] })), "fund2"));
 
   const about = (s: Any, id: string, text: string, st: Any = {}) => {
@@ -159,6 +161,27 @@ async function main() {
 
   pos("stale-seat (a VP Sales posting 70 days old)", of(world({}, (s, id) => (s.careerRoles = { [id]: careers(role("VP of Sales", "Sales", 70, { l: 1 })) })), "stale"));
   neg("stale-seat (20 days old)", of(world({}, (s, id) => (s.careerRoles = { [id]: careers(role("VP of Sales", "Sales", 20, { l: 1 })) })), "stale"));
+
+  {
+    const CASES: [string, string][] = [["Marketing", "VP of Marketing"], ["RevOps", "Head of Revenue Operations"], ["Customer Success", "VP of Customer Success"], ["Partnerships", "Head of Partnerships"], ["Growth", "Head of Growth"], ["Product Marketing", "Director of Product Marketing"], ["Enablement", "Head of Sales Enablement"], ["Technology", "VP of Engineering"], ["Finance", "VP of Finance"], ["Operations", "VP of Operations"], ["People", "Head of People"], ["Product", "VP of Product"], ["Legal", "General Counsel"]];
+    const open = (t: string, fn: string, d: number, more: Any = {}) => of(world({}, (s, id) => (s.careerRoles = { [id]: careers(role(t, fn, d, { l: 1, ...more })) })), "stale");
+    const was = process.env.RN_NEED;
+    delete process.env.RN_NEED;
+    check("stale-seat, RN_NEED off: Sales alone, as before", CASES.every(([fn, t]) => !open(t, fn, 70).length) && open("VP of Sales", "Sales", 70).length === 1);
+    process.env.RN_NEED = "1";
+    check("on: a leader job open 70 days, in every function", CASES.every(([fn, t]) => ((x) => x.length === 1 && x[0].fn === fn && Object.keys(x[0].w.per).join() === fn && x[0].w.short.startsWith(`${fn} leader role open 70 days`))(open(t, fn, 70))), CASES.map(([fn, t]) => open(t, fn, 70).length));
+    check("...not at 59 days, at 60 it is", !open("VP of Marketing", "Marketing", 59).length && open("VP of Marketing", "Marketing", 61).length === 1);
+    check("...posted again over 30 days after it was first seen: reposted, at 40 days", ((x) => x.length === 1 && x[0].w.say?.again === 1 && /^reposted /.test(x[0].w.what))(open("VP of Finance", "Finance", 40, { p: dago(5) })), open("VP of Finance", "Finance", 40, { p: dago(5) }));
+    check("...a job below a leader's, a fractional one and one always open are none", !open("Marketing Manager", "Marketing", 90, { l: undefined }).length && !open("Fractional CMO", "Marketing", 90).length && !open("Head of Marketing, General Application", "Marketing", 90).length);
+    check("...Sales still says it once", open("VP of Sales", "Sales", 70).length === 1);
+    const two = of(world({}, (s, id) => (s.careerRoles = { [id]: careers(role("Director of Marketing", "Marketing", 65, { l: 1 }), role("VP of Marketing", "Marketing", 90, { l: 1 })) })), "stale");
+    check("...two in one function are one sign, the longest search", two.length === 1 && two[0].title === "VP of Marketing", two);
+    const sig = { ...two[0], at: new Date(two[0].atMs).toISOString(), engagementId: null, co: { industry: "SaaS", employees: "51\u2013200" }, hiredFns: [] } as never;
+    const p = { memberId: "m", fn: "Marketing", icp: null, any: true, before: [] };
+    check("...and it reaches only a member who has the new lists", MT.matchWhy(sig, p as never) === null && /^Still hiring a Marketing leader/.test(MT.matchWhy(sig, { ...p, work: true } as never) ?? ""), [MT.matchWhy(sig, { ...p, work: true } as never)]);
+    if (was === undefined) delete process.env.RN_NEED;
+    else process.env.RN_NEED = was;
+  }
 
   const moved = (c: string, p: string, d = 5) => ({ mem_sales: { linkedin: { at: ago(d), rows: [], skipped: 0, moved: [{ k: "k1", c, p, at: ago(d) }] } } });
   w = world({}, (s) => (s.paths = moved("Quillon Example Works", "VP of Sales")));

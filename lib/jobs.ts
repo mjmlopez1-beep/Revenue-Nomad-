@@ -122,6 +122,8 @@ async function dueTicks(origin: string | undefined, nowMs: number): Promise<void
   await part("opened notes", async () => (await import("./pipelineActions")).sweepOpened(nowMs));
   // Companies looking at fractionals (lib/visitors, RN_VISITORS): totals past their time go, and those of a closed account. Nothing while none were ever stored.
   await part("visitors", async () => (await import("./visitors/tick")).visitorsTick(nowMs));
+  // Merlin's own dated history (lib/past, RN_HISTORY): folded once a day, what is past its time goes, and Monday's lists are frozen. Off, only the letting go, and nothing while none was kept.
+  await part("history", async () => (await import("./past/tick")).pastTick(nowMs));
   // Money (lib/moneyStore.ts, RN_MONEY) and the new Pipeline: an Undo past its minutes and a draft past its days go, with the switch on or off. At most hourly, and nothing while none is on file.
   await part("money", async () => (await import("./moneyStore")).moneyTick(nowMs));
   // "Remind me" on Money (lib/moneyAimStore.ts, RN_BI): on that day one line in the member's own bell, with what to add to their proposals.
@@ -161,6 +163,8 @@ async function dueTicks(origin: string | undefined, nowMs: number): Promise<void
       .catch((e) => console.error("headcount check failed", e instanceof Error ? e.name : "error"));
   // The second reader of how a company sells (lib/sells2, RN_SELLS2=1): goes on with a run or a test an admin started. Nothing starts by itself.
   if (process.env.RN_SELLS2 || process.env.RN_SELLS2_TEST) await part("sells2", async () => (await import("./sells2/run")).sells2Tick(nowMs));
+  // Companies' own news pages (lib/news, RN_NEWS), once a day before Crystal Ball. With a worker on, the worker reads them. Off, it only drops an old dry run's list.
+  if (!process.env.RN_NEWS || jobHere("about")) await part("news", async () => (await import("./news/run")).newsTick(nowMs));
   // A starter emails run (lib/starter, RN_STARTER=1) the server stopped mid-way carries on from its record.
   if (process.env.RN_STARTER === "1") await part("starter emails", async () => (await import("./starter/run")).maybeStarter());
   // The nightly email search (RN_STARTER_NIGHTLY=<credits>), once that day's read of leadership pages has ended.

@@ -87,21 +87,23 @@ import { passToken, passesReady, pastStandIn, taintState, untaintIfKept } from "
 import "./passFile";
 import { memberMoveFindings, moveLineCleaner } from "../people/fromState";
 import { asOfOf, hourEnd, companyFacts, detectSignals, detectSignalsSliced, fundingCompanies, observedTransitions, observedTransitionsSliced, recentFills, recordHeadcount, signalDates, standingSignals, standingSignalsSliced, freshPasses, passesFresh, warmPasses, type RawSignal } from "./signals";
-import { deliverable, icpMisses, inIcp, matchWhy, pickDaily, beforeSteps, profileOf, signalsFor, signalsSteps, icpIsEmpty, type RadarProfile, type Scored } from "./match";
+import { deliverable, icpMisses, inIcp, matchWhy, noOpening, pickDaily, beforeSteps, profileOf, signalsFor, signalsSteps, icpIsEmpty, type RadarProfile, type Scored } from "./match";
 import { OUT_MAX, isOut, type RadarOutRow } from "./out";
 import { isTuned } from "./tune";
 import { bandOf, noWindow } from "./predict";
 import { isCalendar } from "./signals";
 import { networkWarmth } from "../google/types"; // [google network]
 import { teamReadAt } from "../leaders/types";
-import { dayOf, rowsOf, viewLine, type CardContext, type MemberSignal } from "./present";
+import { dayOf, factsSaid, rowsOf, viewLine, type CardContext, type MemberSignal } from "./present";
 import { EMAIL_FOLLOW_UPS, renderRadarEmail, type EmailFollowUp } from "./format";
 import { byTheirRules } from "../ownerFirst";
 import { followUpsOf } from "../pipelineActions";
 import { fundingSource, type FundingSource } from "./sources/funding";
 import { FUNDING_HISTORY_MAX, raiseSignals } from "../funding/types";
 import { isDue, settingOf } from "../schedule";
+import { needEnv } from "../need";
 import {
+  type RadarKind,
   FEATURE_NAME, RADAR_CARRY_DAYS, RADAR_COMPANY_QUIET_DAYS, RADAR_DAY_MAX, RADAR_DEFAULT_RANGE, RADAR_HOUR_UTC, RADAR_KEEP_DAYS, RADAR_KEEP_VIEW_DAYS, RADAR_MAX_WINDOW_DAYS, RADAR_RANGES, RADAR_ROLLUP_MAX, RADAR_VIEW_DAYS, SIGNAL_EARLY_DAYS, SIG_DAY_RE, bandByAge, emptyRadar, rankAge, seenKey, sigInRange, radarEmailDue, radarOpenPath, radarPath, radarPrefs, radarRangeOf,
   type RadarBand, type RadarDay, type RadarEmail, type RadarRange, type RadarSentRow, type RadarOne, type RadarState, type RadarTook, type RadarView,
 } from "./types";
@@ -267,6 +269,7 @@ const sentRow = (x: MemberSignal & { horizon?: [number, number]; score?: number 
   c: x.companyId,
   kind: x.kind,
   l: viewLine(x),
+  ...((f) => (f ? { f } : {}))(factsSaid(x)),
   ...(x.band ? { b: x.band } : {}),
   ...(x.whyNow ? { w: x.whyNow } : {}),
   // When it happened (the event's own day: signals.ts sets it for every kind that has one), or "ongoing" for a state with
@@ -455,7 +458,7 @@ let dayRowsCarried = 0;
 /** For the checks (scripts/test-warmfix.mts, test-crystal-carry.mts): how many times a member's Crystal Ball days were worked out, not read from the memo, and how many memos were carried across a commit. */
 export const dayRowsStats = () => ({ builds: dayRowsBuilds, carried: dayRowsCarried });
 /** A member's days by what was asked, and who their clients in Money are (moneyClientsKey, asked beside radarBlind): a client is never a target. */
-const daysKey = (s: State, m: Member, standing: boolean, wanted: string[]): string => `${m.id}\u0000${standing ? 1 : 0}\u0000${wanted.join(",")}\u0000${moneyClientsKey(s, m.id)}`;
+const daysKey = (s: State, m: Member, standing: boolean, wanted: string[]): string => `${m.id}\u0000${standing ? 1 : 0}\u0000${needEnv() ?? ""}\u0000${wanted.join(",")}\u0000${moneyClientsKey(s, m.id)}`;
 function dayRowsMemoOf(c: Ctx): DayRowsMemo {
   let memo = dayRowsMemo.get(c.s);
   if (memo && memo.seed === c.seed) return memo;
@@ -479,7 +482,9 @@ function dayRows(c: Ctx, m: Member, wanted: string[], opts: { standing?: boolean
   // until the state's own passes are in.
   const token = passToken(c.s);
   if (!hit || hit.b !== b || hit.token !== token) {
-    hit = { b, token, rows: timed("crystal", () => dayRowsOf(c, m, wanted, opts)) };
+    const rows = timed("crystal", () => dayRowsOf(c, m, wanted, opts));
+    // Working them out may be what was given passes from before: the token they are kept with is the one from after.
+    hit = { b, token: passToken(c.s), rows };
     keepDays(c, m, wanted, opts, k, hit);
   }
   return hit.rows;
@@ -655,6 +660,11 @@ function* dayRowsSteps(c: Ctx, m: Member, wanted: string[], opts: { standing?: b
   // [google network] the page ranks by who the member knows too (networkWarmth: nothing with RN_GOOGLE off).
   const scored = yield* signalsSteps(raw, p, { counts: observedTransitions(seed, s), nowMs, warmth: networkWarmth(s, m.id, nowMs) });
   const live = scored.filter((x) => !keptKeys.has(x.key));
+  // Read now, never kept with a delivery (RN_NEED): no opening by itself (match.ts noOpening), and a change that makes work
+  // beside whoever holds the seat (workBeside).
+  const marksOf = (y: Scored): Pick<RadarSentRow, "sd" | "bs"> =>
+    p.work ? { ...(noOpening(y, p.fn) ? { sd: 1 as const } : {}), ...(y.beside ? { bs: 1 as const } : {}) } : {};
+  const rowNow = (y: Scored): RadarSentRow => ({ ...sentRow(y), ...marksOf(y) });
   // A kept row reads as its signal scores for the member now, where the signal is still in view (its band and why-now as the
   // page shows them; its line, and what the email said, stay): for a member who tuned their ball (lib/radar/tune.ts), and for
   // everyone once a full-time leader of their function is known there since it went out (match.ts `held`), so the ranking
@@ -664,7 +674,8 @@ function* dayRowsSteps(c: Ctx, m: Member, wanted: string[], opts: { standing?: b
   const retuned = (x: RadarSentRow): RadarSentRow => {
     const y = now.get(x.k);
     // A line kept from before loses its predicted window ("in 3–9 months"): never shown (predict.ts noWindow).
-    return y && (tuned || y.held) ? { ...x, b: y.band, w: y.whyNow, h: y.horizon, s: Math.round(y.score * 1000) / 1000 } : x.w ? { ...x, w: noWindow(x.w) } : x;
+    const mark = y ? marksOf(y) : {};
+    return y && (tuned || y.held || y.doubt || y.beside) ? { ...x, b: y.band, w: y.whyNow, h: y.horizon, s: Math.round(y.score * 1000) / 1000, ...mark } : { ...x, ...(x.w ? { w: noWindow(x.w) } : {}), ...mark };
   };
   // Each row dated by its event as the table has it now (signals.ts signalDates): a row kept with a delivery says what it
   // said when it went out, but its date is the event's, so one sent this week about an old hire is not "new this week".
@@ -713,7 +724,8 @@ function* dayRowsSteps(c: Ctx, m: Member, wanted: string[], opts: { standing?: b
   // A seat in the member's function there was filled recently (signals.ts FILLED_MONTHS): no opening for them, whenever
   // the row was kept. Its tenure mark, and an open role still to fill, stay.
   const fills = recentFills(seed, s, nowMs);
-  const seatFilled = (x: RadarSentRow) => x.kind !== "tenure" && x.kind !== "role" && !!p.fn && (fills.get(x.c) ?? []).some((f) => f.fn === p.fn);
+  // One that makes work beside whoever took it (`bs`) stays too.
+  const seatFilled = (x: RadarSentRow) => x.kind !== "tenure" && x.kind !== "role" && !x.bs && !!p.fn && (fills.get(x.c) ?? []).some((f) => f.fn === p.fn);
   // Only a day kept before the member last changed their profile (Profile.icpAt) is judged again: what went out under
   // the profile they have now stands as it went out.
   const changed = s.profiles[m.id]?.icpAt?.slice(0, 10) ?? null;
@@ -744,15 +756,15 @@ function* dayRowsSteps(c: Ctx, m: Member, wanted: string[], opts: { standing?: b
     const listedKeys = new Set([...keptOnPage, ...liveOnPage.map((x) => x.key)]);
     const fresh = (x: Scored) => !listedKeys.has(x.key) && !(x.sameAs ?? []).some((k) => listedKeys.has(k)) && !(x.of && listedKeys.has(x.of));
     const roles = sc.filter((x) => x.kind === "role" && fresh(x));
-    extra.push(...roles.map(sentRow));
+    extra.push(...roles.map(rowNow));
     const anyElse = keptOnPage.length > 0 || liveOnPage.length > 0 || roles.length > 0;
-    if (!anyElse) extra.push(...firstCompanies((yield* signalsSteps(standing, p, context)).filter(fresh).map(sentRow), RADAR_ROLLUP_MAX.weekly));
+    if (!anyElse) extra.push(...firstCompanies((yield* signalsSteps(standing, p, context)).filter(fresh).map(rowNow), RADAR_ROLLUP_MAX.weekly));
   }
   for (const d of wanted) {
     yield;
     const j = judged.get(d);
-    const dayLive = () => liveAll.filter((x) => x.at.slice(0, 10) === d).map(sentRow);
-    const base = j?.dropped ? [...j.rows.map(retuned), ...dayLive()] : j?.rows.length ? j.rows.map(retuned) : live.filter((x) => x.at.slice(0, 10) === d).map(sentRow);
+    const dayLive = () => liveAll.filter((x) => x.at.slice(0, 10) === d).map(rowNow);
+    const base = j?.dropped ? [...j.rows.map(retuned), ...dayLive()] : j?.rows.length ? j.rows.map(retuned) : live.filter((x) => x.at.slice(0, 10) === d).map(rowNow);
     // The member's own companies (a client now or before, a former employer, a won deal) are never a prospect, kept or not.
     const listed = (d === today ? [...base, ...extra] : base).filter((x) => !seatFilled(x) && !p.clients?.has(x.c));
     const rows = listed.map(redated);
@@ -888,6 +900,17 @@ export async function crystalPublicIds(token: string | null, nowMs = Date.now())
   return new Set([...crystalCompanyIds(seed, s, m, nowMs)].map((id) => T.pubId(id)));
 }
 
+/**
+ * Whether Merlin still reads a sign of this kind for the member at a company (public id), on this state: a row kept with a delivery
+ * says what it said that day, though the posting it stood for has closed since (lib/needSigns.ts). The shared pass, worked out once.
+ */
+export async function readsNow(seed: Seed, s: State, m: Member, nowMs: number): Promise<(id: string, kind: RadarKind) => boolean> {
+  const fn = functionFor(s, m);
+  const now = new Set<string>();
+  if (fn) for (const x of await detectSignalsSliced(seed, s, nowMs - 90 * DAY, nowMs)) if (x.w ? x.w.per[fn] : !x.fn || x.fn === fn) now.add(`${T.pubId(x.companyId)} ${x.kind}`);
+  return (id, kind) => now.has(`${id} ${kind}`);
+}
+
 /** Most likely first; a row kept before Crystal Ball scored (no band) after Low. */
 const BAND_ORDER: Record<string, number> = { High: 0, Medium: 1, Low: 2 };
 const bandOrder = (b?: string) => BAND_ORDER[b ?? ""] ?? 3;
@@ -937,7 +960,7 @@ export async function radarView(token: string | null, dayAsked?: string | null, 
   // state it was read from, for VIEW_AGAIN_MS. A plan, an unlock, a removal is a new state, so it is never read again.
   let per = viewsKept.get(s);
   if (!per) viewsKept.set(s, (per = new Map()));
-  const k = JSON.stringify([m.id, dayAsked ?? null, rangeAsked ?? null, Math.floor(nowMs / VIEW_AGAIN_MS)]);
+  const k = JSON.stringify([m.id, needEnv(), dayAsked ?? null, rangeAsked ?? null, Math.floor(nowMs / VIEW_AGAIN_MS)]);
   let p = per.get(k);
   if (!p) {
     if (per.size > 50) per.clear();

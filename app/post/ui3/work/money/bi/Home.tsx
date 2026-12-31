@@ -7,7 +7,7 @@
  * their own, with the same words and buttons.
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { WIN_CHOICES, aimHead, aimNumbers, changesOf, changesTitle, clientHead, dayFull, examplePage, sharesOf, shortOf, sinceOf, standOf, startBy, toAdd, winTime, type Aim, type StartBy, type WinMonths } from "@/lib/moneyAim";
+import { WIN_CHOICES, aimHead, aimNumbers, changesOf, changesTitle, clientHead, dayFull, examplePage, onlySigned, sharesOf, shortOf, sinceOf, standOf, startBy, toAdd, winTime, type Aim, type StartBy, type WinMonths } from "@/lib/moneyAim";
 import type { ClientView, DealView, Face, MoneyPage, RowView } from "@/lib/moneyTypes";
 import { SiteAsk } from "../../../../../ui/SiteAsk";
 import { useUi } from "../../../../ui";
@@ -18,7 +18,7 @@ import { CHANGE_COMPANY } from "../../../../../ui/ChangeCompany";
 import { ChangeSheet, Changed } from "../Client";
 import { usd } from "../chart";
 import { useMo } from "../nav";
-import { ADD_PRICE, ADD_START, LOCKED, ROW } from "@/lib/moneyWords";
+import { ADD_PRICE, ADD_START, LOCKED, ROW, opens } from "@/lib/moneyWords";
 import { loadMoney } from "../store";
 import type { MoneyAct } from "@/lib/pipeStart";
 import { useAppMaybe } from "../../../../shell/pages";
@@ -111,8 +111,8 @@ export function BiHome({ at }: { at?: Side }) {
         </div>
         <div className="bi-act">
           {setup && !ahead && <Btn onClick={() => go({ k: "setup" })}>Set up</Btn>}
-          {/* With numbers on the page the goal is in its own card there. */}
-          {!none && !numbers && <Btn onClick={() => go({ k: "aim" })}>{page.goal.cents === null ? "Set your goal" : "Change goal"}</Btn>}
+          {/* With numbers on the page the goal is in its own card there. The designed action under it asks for the same. */}
+          {!none && !numbers && ahead !== "goal" && <Btn onClick={() => go({ k: "aim" })}>{page.goal.cents === null ? "Set your goal" : "Change goal"}</Btn>}
           {/* The designed action under it asks for the same. */}
           {ahead !== "client" && (
             <Btn lime={none} onClick={() => go({ k: "start" })}>
@@ -287,7 +287,7 @@ function Numbers({ page }: { page: MoneyPage }) {
             usd(gap.cents),
             <Bar n={gap.cents} of={n.most} c="#b8432f" />,
             <>
-              {gap.months === 0 ? "You hit your goal every month" : gap.months === 1 ? "1 month short" : `${gap.months} months short`}
+              {gap.months === 0 ? (page.months.some(onlySigned) ? "No gap if they sign" : "You hit your goal every month") : gap.months === 1 ? "1 month short" : `${gap.months} months short`}
               <span>{link("Change goal", () => go({ k: "aim" }))}</span>
             </>,
             gap.cents > 0,
@@ -469,7 +469,7 @@ function PlanSide({ client }: { client: (id: string) => void }) {
   const shares = sharesOf(page);
   const own = shares.length > SHARES + 1 ? shares.slice(0, SHARES) : shares;
   const rest = shares.slice(own.length).reduce((n, s) => n + s.pct, 0);
-  const parts = [...own.map((s) => ({ id: s.id, t: s.face.short, pct: s.pct, face: s.face as Face | null })), ...(rest ? [{ id: "", t: `${shares.length - own.length} more`, pct: rest, face: null }] : [])];
+  const parts = [...own.map((s) => ({ id: s.id, t: opens(s.face.short), pct: s.pct, face: s.face as Face | null })), ...(rest ? [{ id: "", t: `${shares.length - own.length} more`, pct: rest, face: null }] : [])];
   const TONE = ["#0e6b4f", "#4fa583", "#8fc9b1", "#bfe0d1", "#d9e2de"];
   const waiting = page.moves.length + (page.more?.count ?? 0);
   return (
@@ -501,7 +501,7 @@ function PlanSide({ client }: { client: (id: string) => void }) {
       </ul>
       {waiting > list.length && (
         <button type="button" className="bi-lk" onClick={() => go({ k: "moves" })}>
-          See all {waiting}
+          See all {waiting} next steps
         </button>
       )}
       {parts.length > 1 && (

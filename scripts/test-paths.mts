@@ -371,7 +371,7 @@ async function main() {
   const MN = await import("../lib/moveNote.ts");
   const facts = (intro: typeof dana2.ask) => ({ kind: (intro ? "introAsk" : "ask") as "introAsk" | "ask", company: "Northwind Labs", to: { name: "Dana Reyes", email: null, from: null }, since: null, saw: null, me: { first: "Ana", name: "Ana Member", as: "a fractional CRO", fn: "Sales", clients: null }, seat: null, role: null, link: null, via: "fractional" as const, intro });
   const note = MN.draftNote(facts(dana2.ask));
-  check("the drafted note names who and where, and asks for that introduction", note.subject === "An intro at Acme Robotics?" && note.body.includes("You worked with Riley Stone at one of your past clients.") && note.body.includes("Would you introduce me to Riley Stone?") && !/You see a lot of teams/.test(note.body), note.body);
+  check("the drafted note names who and where, and asks for that introduction", note.subject === "An intro to Acme Robotics?" && note.body.includes("You worked with Riley Stone at one of your past clients.") && note.body.includes("Would you introduce me to Riley Stone?") && !/You see a lot of teams/.test(note.body), note.body);
   const casual = MN.draftNote(facts(dana2.ask), { greeting: "Hey {first},", signoff: "Cheers,", name: "first", length: "short", formality: "casual", contractions: true, exclamations: "never", emoji: false, opener: "direct", phrases: [] });
   check("in a short casual voice too: three sentences, the ask kept", casual.body.startsWith("Hey Dana,") && /Any chance you'd introduce me to Riley Stone\?/.test(casual.body), casual.body);
   const generic = MN.draftNote(facts(null));

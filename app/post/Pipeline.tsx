@@ -254,11 +254,11 @@ export function Intros({ list, onOpen }: { list: IntroRec[]; onOpen: (id: string
             <span className="pl-intro-t">
               {i.side === "asked" ? (
                 <>
-                  You asked {i.who} for an intro at {where(i)}
+                  You asked {i.who} for an intro to {where(i)}
                 </>
               ) : (
                 <>
-                  {i.who} asked you for an intro at {where(i)}
+                  {i.who} asked you for an intro to {where(i)}
                 </>
               )}
             </span>

@@ -808,10 +808,10 @@ export async function podView(token: string | null, id: unknown, opts: PodViewOp
   const members = mateViews(x, p);
   // For you: what is asked of the viewer and theirs, with status.
   const forYou: PodPageView["forYou"] = [];
-  for (const a of p.asks.filter((a) => a.to === x.me.id && a.status === "open")) forYou.push({ text: `${firstOf(x, a.by)} asked you for an intro at ${coWord(companyRef(x, a.companyId))}`, tone: "ask", go: "messages" });
+  for (const a of p.asks.filter((a) => a.to === x.me.id && a.status === "open")) forYou.push({ text: `${firstOf(x, a.by)} asked you for an intro to ${coWord(companyRef(x, a.companyId))}`, tone: "ask", go: "messages" });
   for (const a of p.asks.filter((a) => a.by === x.me.id).slice(-5)) {
     const co = coWord(companyRef(x, a.companyId));
-    forYou.push({ text: a.status === "made" ? `${firstOf(x, a.to)} made your intro at ${co}` : a.status === "no" ? `${firstOf(x, a.to)} can't make your intro at ${co} now` : `Your intro ask at ${co} is with ${firstOf(x, a.to)}`, tone: "info", go: "messages" });
+    forYou.push({ text: a.status === "made" ? `${firstOf(x, a.to)} made your intro to ${co}` : a.status === "no" ? `${firstOf(x, a.to)} can't make your intro to ${co} now` : `You asked ${firstOf(x, a.to)} for an intro to ${co}`, tone: "info", go: "messages" });
   }
   for (const [co, pl] of Object.entries(p.plans))
     pl.steps.forEach((st, i) => {

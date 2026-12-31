@@ -20,6 +20,16 @@ export function onTargetsMode(f: () => void): () => void {
   return () => void subs.delete(f);
 }
 
+/** A view saved on the new Companies page (RN_NEED) asks for its list there: what `co=` in its place says. The page takes it once. */
+let view: string | null = null;
+export const askCoView = (x: string) => void ((view = x), subs.forEach((f) => f()));
+export const askedCoView = (): string | null => view;
+export function takeCoView(): string | null {
+  const was = view;
+  view = null;
+  return was;
+}
+
 /** "Find a client" (Money) asks for the companies that fit the member's ideal client, best first. The page takes it once, as it opens. */
 let fits = false;
 export const askFits = () => void (fits = true);

@@ -144,8 +144,11 @@ export interface RawSignal {
   /** sales-build: the count of full-time sales hires before and now. */
   /** `first: false`: none were listed before, but the company isn't small (or its size isn't on file), so nobody says "its first". */
   build?: { from: number; to: number; first?: false };
-  /** departure: who was on file (full-time, fractional; the level) and the earlier read that listed them (YYYY-MM-DD). Never a name. */
-  gone?: { kind: string; level: string; seenAt?: string };
+  /**
+   * departure: who was on file (full-time, fractional; the level) and the earlier read that listed them (YYYY-MM-DD). Never a name.
+   * `late`: told by the title alone, the CEO among them (State.leaderDepartures). No day somebody was last listed: that points to one person.
+   */
+  gone?: { kind: string; level: string; seenAt?: string; late?: 1 };
   /**
    * What we know about who leads each function there (lib/leaders/types.ts fnKnow): when a team
    * page there was last read (in the last KNOWN_DAYS, else null: we haven't checked), and each
@@ -1111,11 +1114,13 @@ const monthDay = (ym: string, nowMs: number) => {
 const monthIdxDay = (m: number, nowMs: number) => monthDay(`${Math.floor(m / 12)}-${String((m % 12) + 1).padStart(2, "0")}`, nowMs);
 /** "2026-09" (or "2026-09-14") as the month's first day; a year alone, or nothing, is no date. */
 const sinceDay = (since: string | null | undefined, nowMs: number) => (since && /^\d{4}-\d{2}/.test(since) ? monthDay(since.slice(0, 7), nowMs) : undefined);
+/** A departure told by the title alone. Every CEO's is, also one recorded before the mark was kept (Dec 31, 2026). */
+const toldLate = (x: { fn: string; late?: 1 }): boolean => !!x.late || x.fn === "Executive";
 /** When a leader of this function was last seen gone from the company's website, by nowMs (the day a gap there began, as far as Merlin knows). */
 type Leadership = ReturnType<typeof leadershipByCompany>;
 const leftDay = (history: Leadership, companyId: string, fn: string, nowMs: number) =>
   (history.departures.get(companyId) ?? [])
-    .filter((x) => x.fn === fn && Date.parse(x.at) <= nowMs && leaderDepartureOk(x))
+    .filter((x) => x.fn === fn && !toldLate(x) && Date.parse(x.at) <= nowMs && leaderDepartureOk(x))
     .map((x) => x.at.slice(0, 10))
     .sort()
     .pop();
@@ -1129,6 +1134,15 @@ const gapDate = (history: Leadership, companyId: string, fn: string, nowMs: numb
 export function waveCtxFor(seed: Seed, s: State, nowMs: number) {
   const r = readTable(seed, s, nowMs);
   return { s, nowMs, hiMs: nowMs, g: r.g, leadsOf: r.leadsOf, hiredFns: r.hiredFns, firms: r.firms };
+}
+/** The same in steps, as of the hour, from the reading every pass shares: what the picks read (lib/picks/engine.ts). */
+export function* waveCtxSteps(seed: Seed, s: State, nowMs: number) {
+  s = stateUnder(s);
+  yield* T.graphSteps(seed, s);
+  yield* seatsSteps(seed, s);
+  const asOf = asOfOf(nowMs);
+  const r = readTable(seed, s, asOf, hourEnd(asOf));
+  return { s, nowMs: asOf, hiMs: hourEnd(asOf), g: r.g, leadsOf: r.leadsOf, hiredFns: r.hiredFns, firms: r.firms };
 }
 
 export function detectSignals(seed: Seed, s: State, sinceMs: number, nowMs: number, funding: FundingEvent[] = [], opts: DetectOpts = {}): RawSignal[] {
@@ -1224,7 +1238,7 @@ type DetectEntry =
   // An adjacent hire's window opening again: the first opening in the window, for a seat on file before the window.
   | { pick: "open"; base: RawSignal; at: number; opens: number[] };
 /** The format of a stored pass (DetectEntry): a pass stored under another number is worked out again. */
-export const DETECT_FORMAT = 5;
+export const DETECT_FORMAT = 8;
 function pickOf(e: Exclude<DetectEntry, RawSignal>, since: number): RawSignal | null {
   if (e.pick === "end") return e.byEnd && e.endAt > since ? e.byEnd : e.byStatus && e.statusAt > since ? e.byStatus : null;
   if (e.at > since) return null;
@@ -1386,7 +1400,7 @@ function* detectEntriesSteps(seed: Seed, s: State, sinceMs: number, nowMs: numbe
     if ((++step & STEP_EVERY) === 0) yield;
     const at = Date.parse(x.at);
     if (!inRec(at) || !g.companies.has(x.companyId) || !leaderDepartureOk(x)) continue;
-    push({ key: `gone:${T.pubId(x.companyId)}:${x.fn}:${x.at.slice(0, 10)}`, kind: "departure", at: new Date(at).toISOString(), atMs: at, happened: x.at.slice(0, 10), companyId: x.companyId, engagementId: null, fn: x.fn, title: null, gone: { kind: x.kind, level: x.level, seenAt: x.seenAt!.slice(0, 10) } });
+    push({ key: `gone:${T.pubId(x.companyId)}:${x.fn}:${x.at.slice(0, 10)}`, kind: "departure", at: new Date(at).toISOString(), atMs: at, happened: x.at.slice(0, 10), companyId: x.companyId, engagementId: null, fn: x.fn, title: null, gone: { kind: x.kind, level: x.level, ...(toldLate(x) ? { late: 1 as const } : { seenAt: x.seenAt!.slice(0, 10) }) } });
   }
 
   stepAt("tenure");

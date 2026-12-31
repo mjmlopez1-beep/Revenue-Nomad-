@@ -82,8 +82,10 @@ import { PRICE_ASKED_MS, sayContactPrice, wasToldContactPrice } from "../contact
 import { accountPathsLine, pathsLine } from "../paths"; // [smart ways in] counts only, never who
 // Today's moves and the voice their notes are written in (lib/moves.ts, lib/voice.ts): the member's own.
 import { movesFor } from "../movesView";
+import { noteShown } from "../picks/learn";
 import { readOf, readWire } from "../read/theRead";
 import { closestCase, resultWords } from "../evidence/closest";
+import { workOn } from "../evidence/onRecord";
 import type { RadarRow } from "../radar/types";
 import { isFullTimeRole, roleKey } from "../matchRules";
 import { roleLevel } from "../seniority";
@@ -95,6 +97,7 @@ import { decidesFor, sizeOnFile } from "../decidesTitle";
 import { draftNote, noteFacts } from "../moveNote";
 import { VOICE_FIELDS, VoiceProblem, cleanVoice, styleOf, voiceRows } from "../voice";
 import { saveSetupDraft, saveVoice, setupDone, voiceOf } from "../table";
+import { asksForSite } from "../siteNeeded";
 import { DraftProblem, cleanSetupDraft, draftRows } from "../setupDraft";
 // Your pipeline (lib/pipeline.ts, lib/pipelineActions.ts): the member's own deals, moved by what Merlin sees.
 import { CHANNEL_WORDS, MOVE_STAGES, STAGE_WORDS, monthWords, pipe2On, rateText, whoWords, type MoveStage, type PipelineView } from "../pipeline";
@@ -592,7 +595,7 @@ export function readOut(i: CoInfo, mv: MemberView, row?: RadarRow | null, fn?: s
  * anyone else. Absent with no fitting case.
  */
 export function closestProofOut(i: CoInfo, proof: Me["proof"] | null): ToolOut {
-  const top = closestCase(proof?.cases, { industry: shown(i.c.cells.industry), size: shown(i.c.cells.employees), revenue: shown(i.c.cells.revenue), motion: shown(i.c.cells.motion) });
+  const top = closestCase(proof?.cases, { industry: shown(i.c.cells.industry), size: shown(i.c.cells.employees), revenue: shown(i.c.cells.revenue), motion: shown(i.c.cells.motion), work: () => workOn(i.c) });
   if (!top) return {};
   return {
     closest_proof: {
@@ -924,6 +927,12 @@ interface OpenRoles {
   days: number | null;
 }
 /** The open roles that match, fractional first, then newest. In steps: every seat on Merlin is read for it. */
+/** A company the ask's filters leave in: the facts alone, as list_open_roles reads them. */
+export function inAsk(i: CoInfo, a: Pick<RoleArgs, "industry" | "employees" | "revenue" | "hq">): boolean {
+  const { criteria, problems } = cleanCriteria({ industry: a.industry, employees: a.employees, revenue: a.revenue, hq: a.hq });
+  if (problems.length) throw new ToolProblem(problems.join(". "));
+  return alertMatches({ id: "", name: "", createdAt: "", ...criteria }, { function: null, industry: shown(i.c.cells.industry), employees: shown(i.c.cells.employees), revenue: shown(i.c.cells.revenue), hq: shown(i.c.cells.hq), pastHires: i.c.friendly.fractional, country: i.c.country ?? null, region: i.c.region ?? null });
+}
 export const openRoles = (mv: MemberView, a: RoleArgs): Promise<OpenRoles> => inSteps(roleSteps(mv, a), "mcp.roles");
 function* roleSteps(mv: MemberView, a: RoleArgs): Steps<OpenRoles> {
   const fn = a.function ? listValue("function", FUNCTIONS, a.function) : undefined;
@@ -1542,6 +1551,9 @@ export async function addMySeat(ctx: Ctx, a: SeatArgs): Promise<ToolOut> {
     newEngagement: true,
     engagementFields: { ...fields, operator: me.name },
     operatorMemberId: "me",
+    askSite: true,
+  }).catch((e) => {
+    throw e instanceof ToolProblem && asksForSite(e.message) ? new ToolProblem(`${e.message} Ask the member for it, then send it in website.`) : e;
   });
   const intro = r.id ? await saveIntro(r.id) : null;
   const bench = r.id ? await shareBench(r.id) : null;
@@ -1909,6 +1921,7 @@ export async function todaysMoves(ctx: Ctx): Promise<ToolOut> {
   const base = publicBase() ?? ctx.origin;
   // The read at each move's company: the same lines as the company page (readOut).
   const view = await memberView(ctx.member).catch(() => null);
+  noteShown(ctx.member.token, mv.moves.map((m) => m.id));
   const moves = mv.moves.map((m, k) => {
     const row = mv.wire.list[k].row;
     const ci = view?.byId.get(m.id) ?? null;

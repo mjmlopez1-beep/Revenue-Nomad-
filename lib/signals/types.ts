@@ -40,7 +40,7 @@ export const SIGNAL_NAMES: Record<RadarKind, { name: string; sub: string }> = {
   "gtm-ai": { name: "Posted a GTM engineer role", sub: "A first GTM engineer or automation role." },
   migration: { name: "Moving systems", sub: "Roles that name a CRM, billing or finance system move." },
   "leader-change": { name: "Changed its CEO or a leader", sub: "A new CEO or leader on its own website." },
-  "second-raise": { name: "Raised again", sub: "A second raise in 18 months, from its SEC filings." },
+  "second-raise": { name: "Raised again", sub: "A second raise in 24 months, from its SEC filings." },
   regulated: { name: "Works under regulation", sub: "Regulated work named on its own website." },
   trust: { name: "Starting compliance work", sub: "A first security or compliance role, or a compliance claim." },
   plg: { name: "Moving to product-led", sub: "Its website changed to product-led sales." },
@@ -48,9 +48,10 @@ export const SIGNAL_NAMES: Record<RadarKind, { name: string; sub: string }> = {
   "connection-moved": { name: "Someone I know moved there", sub: "From your own connections file, seen only by you." },
   "member-need": { name: "A member heard of a need", sub: "A fellow member reported a need there." },
   "seat-need": { name: "A leader seat taking shape", sub: "Several signs together, with no leader in your function listed." },
-  "stale-seat": { name: "A sales leader search still open", sub: "A sales leader role open 60 days or reposted." },
+  "stale-seat": { name: "Still hiring a leader", sub: "A leadership role open 60 days or longer, or reposted." },
   "people-move": { name: "Someone I worked with moved there", sub: "From people at your own past seats, seen only by you." },
-  "investor-new-company": { name: "An investor bought it", sub: "A private equity or venture firm added it to its portfolio." },
+  news: { name: "Announced a change", sub: "A deal, a new place, a launch or job cuts, on its own news page." },
+  "investor-new-company": { name: "New investor", sub: "A private equity or venture firm added it to its portfolio." },
   "investor-add-on": { name: "Added a company", sub: "Its owner added another company to it, as its portfolio page says." },
 };
 
@@ -90,6 +91,7 @@ export const FRESH_DEFAULT: Record<RadarKind, number> = {
   "seat-need": 30,
   "stale-seat": 30,
   "people-move": 90,
+  news: 90,
   "investor-new-company": 30,
   "investor-add-on": 30,
 };
@@ -187,13 +189,15 @@ export function cleanPrefs(raw: unknown, cur: SignalPrefs = DEFAULT_PREFS()): Si
 
 /* ---------- what is kept per member ---------- */
 
-/** "Not now" (back when its signals go stale, or a new signal comes) and "Not a fit" (until brought back). */
+/** "Not now" and "Not a fit", until brought back. An older "Not now" (no `gone`) comes back when its signals go stale, or a new one comes. */
 export interface ActNowHide {
   r: "notnow" | "nofit";
   at: string;
-  /** Not now: hidden until this day (YYYY-MM-DD), the last day its fresh signals stay fresh. */
+  /** Not now, for good. */
+  gone?: true;
+  /** An older Not now: hidden until this day (YYYY-MM-DD), the last day its fresh signals stay fresh. */
   until?: string;
-  /** Not now: the signals there when it was hidden (a new one brings it back early). */
+  /** An older Not now: the signals there when it was hidden (a new one brings it back early). */
   keys?: string[];
 }
 /** One company on the list when Merlin last looked (internal id -> when it entered and the signals it had). */
@@ -389,9 +393,10 @@ export function actNowCut<R extends { fit: { band: FitBand }; newest: string; id
   if (asked >= ACT_NOW_STRONG_MIN && rule !== "any") return { rows: byFit.filter((r) => r.fit.band === "Strong opportunity"), cut: "strong" };
   return { rows: byFit.slice(0, ACT_NOW_TOP), cut: "top" };
 }
-/** "Not now" still holds: before its day, and no signal came since it was set. */
+/** "Not now" still holds: for good, or an older one before its day with no signal since it was set. */
 export function notNowHolds(h: ActNowHide | null | undefined, fresh: RuleSignal[], today: string): boolean {
   if (!h || h.r !== "notnow") return false;
+  if (h.gone) return true;
   if (h.until && today > h.until) return false;
   const had = new Set(h.keys ?? []);
   return !fresh.some((x) => !had.has(x.key));
@@ -413,10 +418,4 @@ export function ruleMiss(c: RuleCompany, prefs: SignalPrefs, today: string): str
   if (!c.client && !BAND_OK[prefs.fit](c.band)) return "fit";
   if (prefs.wayIn && c.ways <= 0) return "no way in";
   return null;
-}
-/** The day "Not now" lasts until: the last day any of the company's fresh signals stays fresh. */
-export function notNowUntil(signals: RuleSignal[], prefs: SignalPrefs, today: string): string {
-  const fresh = signals.filter(freshFor(prefs, today));
-  const ends = fresh.map((x) => addDays(x.at, prefs.kinds[x.kind].days));
-  return ends.sort().pop() ?? today;
 }

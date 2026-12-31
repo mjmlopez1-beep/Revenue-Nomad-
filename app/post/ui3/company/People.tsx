@@ -71,7 +71,7 @@ export function PeopleCard({ i, name, record, routes, all, seats, fn, focus, dea
     <section className="m-panel cop-card" id={sectionId("people")} aria-labelledby="co-people-h" data-co-people={rows.length}>
       <p className="m-eyebrow cop-label">People</p>
       <h2 className="cop-h2" id="co-people-h">
-        {peopleHead(rows.length, name, hidden)}
+        {peopleHead(rows.length, name)}
       </h2>
       <SeatAsk i={i} seats={seats} />
       <ul className="cop-people">

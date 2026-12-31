@@ -91,3 +91,5 @@ export function sharedName(name: string, site: string | null | undefined): strin
 }
 /** What to say when a name can't go on the list: its website is needed, or the one typed is nobody's. */
 export const siteSay = (site: string | null | undefined): string => (site ? OWN_SITE : SITE_NEEDED);
+/** What an add says went on the shared list: the name typed, or the website's when the typed one can't go there. */
+export const listedName = (name: string, site: string | null | undefined): string => sharedName(name, site) ?? name;

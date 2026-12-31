@@ -186,7 +186,7 @@ export function safeRole(title: string | null | undefined): string | null {
  * What happened, as a clause a note can say after "I saw", from the row's first line (which never
  * carries a name) and the company's name. Money raised is said without the amount.
  */
-export function sawClause(row: RadarRow, company: string): string | null {
+export function sawClause(row: RadarRow, company: string, nowMs = Date.now()): string | null {
   const kind: RadarKind | undefined = row.kinds[0];
   const head = flat(row.lines[0]).split(" · ")[0];
   if (!kind || !head) return null;
@@ -203,14 +203,18 @@ export function sawClause(row: RadarRow, company: string): string | null {
       return `that a ${lowerFirst(rest)} at ${company}`;
     }
     case "funding":
-      return `${company} just raised a round`;
+      // A pick's raise can be older than Crystal Ball's (lib/picks/say.ts).
+      return `${company} ${nowMs - Date.parse(row.sigs?.[0]?.at ?? "") > 60 * 86_400_000 ? "" : "just "}raised a round`;
     case "investor-new-company":
-      return `${company} has a new investor`;
+      // One that joined a larger company has no approved clause.
+      return row.sigs?.[0]?.say?.joined ? null : `${company} has a new investor`;
     case "investor-add-on":
       return `${company} just added another company`;
     case "sales-build":
       return `${company} ${lowerFirst(head)}`;
     case "departure":
+      // A company has one CEO: a note never opens with that one person gone.
+      if (row.sigs?.[0]?.say?.fn === "Executive" || /\bits CEO\b/.test(head)) return null;
       return `${company} ${lowerFirst(head)}`;
   }
   return null;
@@ -506,7 +510,7 @@ function template(f: NoteFacts, brief = false): Template {
         ? { casual: `${b.company} is on my list too. ${b.you}`, neutral: `${b.company} is on my list too. ${b.you}`, formal: `${b.company} is also on my list. ${b.you}` }
         : { casual: "Happy to return the favor any time.", neutral: "I'm glad to return the favor.", formal: "I'd be glad to return the favor." };
       return {
-        subject: `An intro at ${a.company}?`,
+        subject: `An intro to ${a.company}?`,
         sentences: [
           since,
           { casual: a.you, neutral: a.you, formal: a.you },

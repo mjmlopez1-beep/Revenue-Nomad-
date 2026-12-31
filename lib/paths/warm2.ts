@@ -598,8 +598,8 @@ export async function w2Home(token: string | null, nowMs = Date.now()): Promise<
   const w0 = waiting[0];
   if (w0) rows.push({ k: "wait", n: waiting.length, title: "Waiting for an answer", line: "" });
   if (moved[0]) rows.push({ k: "moved", n: moved.length, title: `${moved[0].first} just joined ${moved[0].name}`, line: "A company that fits you", who: moved[0].id });
-  if (keep.length && lead !== "keep") rows.push({ k: "keep", n: keep.length, title: "Companies to keep warm", line: "A way in, no need yet" });
-  if (find.length && lead !== "find") rows.push({ k: "find", n: find.length, title: "No way in yet", line: find.every((p) => !!p.x.openRole) ? "Hiring, but you know nobody" : "You know nobody there" });
+  if (keep.length && lead !== "keep") rows.push({ k: "keep", n: keep.length, title: "Companies to keep warm", line: "Nothing new there yet" });
+  if (find.length && lead !== "find") rows.push({ k: "find", n: find.length, title: "No way in yet", line: find.every((p) => !!p.x.openRole) ? "Hiring now" : "You know nobody there" });
   if (meet.length && lead !== "meet") rows.push({ k: "meet", n: meet.length, title: "Fractionals to meet", line: "They know companies that fit you" });
   // The number a lead that is not "now" says is its own row's.
   if (lead === "keep") rows.unshift({ k: "keep", n: keep.length, title: "", line: "" });

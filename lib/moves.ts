@@ -943,6 +943,8 @@ export interface MoveCandidate {
   know?: KnowPerson;
   /** A warm path in (MoveWire.warm). */
   warm?: boolean;
+  /** One of Merlin's whole picks (lib/firstThree.ts F3In.pick). */
+  pick?: number;
 }
 
 /**
@@ -1130,7 +1132,7 @@ export function movesHidden(log: MoveLog | undefined, nowMs: number): Set<string
 /** Moves done this calendar month (UTC). */
 export const movesThisMonth = (log: MoveLog | undefined, nowMs: number) => Math.max(0, log?.months?.[new Date(nowMs).toISOString().slice(0, 7)] ?? 0);
 
-/** "Not now" on the new Home: a hundred years, so it doesn't come back by itself. */
+/** "Not now": a hundred years, so it doesn't come back by itself. */
 export const GONE_DAYS = 36_500;
 /** Record one thing a member did with a move, in place. Forgets what has run out, and months older than a year. */
 export function logMove(log: MoveLog, companyId: string, op: "done" | "snooze" | "undo", nowMs: number, gone = false): void {
@@ -1140,7 +1142,9 @@ export function logMove(log: MoveLog, companyId: string, op: "done" | "snooze" |
   const keep = new Date(nowMs - 366 * DAY).toISOString().slice(0, 7);
   for (const k of Object.keys(log.months)) if (k < keep) delete log.months[k];
   if (op === "snooze") {
-    log.snoozed[companyId] = new Date(nowMs + (gone ? GONE_DAYS : SNOOZE_DAYS) * DAY).toISOString();
+    const until = nowMs + (gone ? GONE_DAYS : SNOOZE_DAYS) * DAY;
+    // Never sooner than what was said before: a snooze doesn't shorten a Not now.
+    if (!(Date.parse(log.snoozed[companyId] ?? "") > until)) log.snoozed[companyId] = new Date(until).toISOString();
     return;
   }
   if (op === "done") {

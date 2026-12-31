@@ -796,7 +796,7 @@ export function CloseEndingBanner({ plan }: { plan?: PlanView }) {
 /* ---------- the trial banner ---------- */
 
 const BANNER_KEY = "tp_trial_banner";
-/** "12 unlocks used and 3 conversations opened": the receipt's lines in one sentence. */
+/** "12 unlocks used and 3 conversations started": the receipt's lines in one sentence. */
 const receiptWords = (lines: string[]) => (lines.length > 1 ? `${lines.slice(0, -1).join(", ")} and ${lines[lines.length - 1]}` : lines[0] ?? "");
 /**
  * The trial's last 3 days (from day 11 of 14), over the table: the value receipt, what the trial
@@ -1141,7 +1141,7 @@ export function Status({ plan }: { plan: PlanView }) {
         {!!plan.receipt?.length && (
           <>
             <p className="bl-status-p">
-              <strong>What your trial gave you so far:</strong>
+              <strong>What you got from your trial so far:</strong>
             </p>
             <ul className="bl-receipt">
               {plan.receipt.map((l) => (

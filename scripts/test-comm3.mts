@@ -275,10 +275,27 @@ async function pages() {
     const a2 = await add("Thistledown Pantry");
     for (const b of await p.locator(".cx3-colmore").all()) await b.click().catch(() => {});
     check("add a company Merlin has never heard of: it goes on file and on the board", a2.after === 12 && !!a2.last.companyId && a2.shut && /Thistledown Pantry/.test(await p.locator(".cx3-cols").innerText()), { ...a2, s: 0 });
+    // A person's name is on no list: the website is asked for right there, and the company goes by it.
+    const was = (await state()) as any;
+    await p.locator("[data-board-add]").click();
+    await p.locator(".cx3-panel input").first().fill("Marcus Bell");
+    await p.waitForTimeout(900);
+    await p.keyboard.press("Enter");
+    await p.locator(".cx3-panel .site-ask").waitFor();
+    await p.locator("[data-add-go]").click();
+    check("a person's name: the panel asks for their website and nothing is added", /Add their website so Merlin knows the company\./.test(await p.locator(".cx3-panel [role=alert]").innerText()) && (await state()).companies.length === was.companies.length, await p.locator(".cx3-panel").innerText());
+    await p.locator(".cx3-panel .site-ask input").fill("tarnhollow.example");
+    await p.locator("[data-add-go]").click();
+    await p.locator(".cx3-panel").waitFor({ state: "detached" });
+    for (const b of await p.locator(".cx3-colmore").all()) await b.click().catch(() => {});
+    {
+      const s = (await state()) as any;
+      check("...then the company goes on the board by its website's name", /^tarn ?hollow$/i.test(s.companies.at(-1).name) && s.companies.length === was.companies.length + 1 && !JSON.stringify(s.companies).includes("Marcus Bell") && /Tarn ?hollow/i.test(await p.locator(".cx3-cols").innerText()), s.companies.at(-1));
+    }
     await p.locator("[data-board-add]").click();
     await p.locator("[data-add-co]").first().click();
     await p.waitForTimeout(1200);
-    check("Add on a company the pod knows puts it on the board", ((await state()).pods.list.find((x: any) => x.id === POD.four).board.cards as unknown[]).length === 13);
+    check("Add on a company the pod knows puts it on the board", ((await state()).pods.list.find((x: any) => x.id === POD.four).board.cards as unknown[]).length === 14);
 
     console.log("\nPods and Messages");
     await w.go(`?p=pods&pod=${POD.four}`, "[data-card=needs]");

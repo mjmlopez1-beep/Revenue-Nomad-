@@ -36,6 +36,7 @@
  * Every link opens that day's companies in the app (radarPath), each one a click from unlocked.
  */
 
+import type { NewsKind } from "../news/types";
 import type { RadarOutEntry, RadarOutRow } from "./out";
 import type { RadarTune } from "./tune";
 
@@ -73,9 +74,9 @@ export type RadarKind = "adjacent" | "role" | "seat" | "funding" | "sales-build"
  * feeds, team pages, About text, SEC filings, members' own connections and reports), no new crawling.
  */
 export type WaveKind =
-  | "leader-seat" | "first-seats" | "rapid-hiring" | "first-managers" | "gtm-ai" | "migration" | "leader-change" | "second-raise" | "regulated" | "trust" | "plg" | "partner-program" | "connection-moved" | "member-need" | "seat-need" | "stale-seat" | "people-move";
+  | "leader-seat" | "first-seats" | "rapid-hiring" | "first-managers" | "gtm-ai" | "migration" | "leader-change" | "second-raise" | "regulated" | "trust" | "plg" | "partner-program" | "connection-moved" | "member-need" | "seat-need" | "stale-seat" | "people-move" | "news";
 export const WAVE_KINDS: readonly WaveKind[] = [
-  "leader-seat", "first-seats", "rapid-hiring", "first-managers", "gtm-ai", "migration", "leader-change", "second-raise", "regulated", "trust", "plg", "partner-program", "connection-moved", "member-need", "seat-need", "stale-seat", "people-move",
+  "leader-seat", "first-seats", "rapid-hiring", "first-managers", "gtm-ai", "migration", "leader-change", "second-raise", "regulated", "trust", "plg", "partner-program", "connection-moved", "member-need", "seat-need", "stale-seat", "people-move", "news",
 ];
 /**
  * State.pe[companyId]: private equity facts a reader of investor portfolio pages and press releases records (the matrix's
@@ -404,7 +405,7 @@ export function rankAge(sigs: readonly { band?: RadarBand; at?: string | null; s
   return { fresh: age < SIG_NEW_DAYS ? 0 : 1, age };
 }
 /** What Crystal Ball's ranges count on, said under them. */
-export const RANGE_RULE = "Counted by the day each signal happened. An open role counts while it is still listed, and a gap on the day Merlin last checked it.";
+export const RANGE_RULE = "Counted by the day each signal happened. An open role counts while it is still listed.";
 /**
  * The day a listed signal counts on, as the page shows it: when Merlin last saw a state still true (`checked`: an open
  * role, a gap), else the day it happened. Null with no day at all.
@@ -497,10 +498,68 @@ export interface RadarRow {
   proof?: { line: string; label: "Same" | "Close" };
 }
 
+/**
+ * The facts of a signal's own line, apart, for a page that says them in its own words (app/post/ui3/companies/words.ts). Never more
+ * than the line says: a title only as the line may show it, and no person.
+ */
+export interface SigFacts {
+  fn?: string;
+  /** The job as posted, or the leader's as the team page had it: "VP of Sales". */
+  job?: string;
+  /** How many were posted. */
+  n?: number;
+  /** The first of its kind there. */
+  first?: 1;
+  /** Posted again. */
+  again?: 1;
+  /** The size it grew to. */
+  size?: string;
+  /** Several signs together (seat-need): its leader is no longer listed, or none is. */
+  gone?: 1;
+  none?: 1;
+  /** The system a posting says it is moving to: "Salesforce", or "CRM" where it names none. */
+  to?: string;
+  /** What its own news page told of (a new place in another country counts as a market). */
+  news?: NewsKind;
+  /*
+   * The value in a line, taken from the company's own records: never at a company the member can't see (lib/picks/say.ts bare),
+   * where the line has its shorter form. None of them is a person's name.
+   */
+  /** The company it acquired, or the one it joined. */
+  co?: string;
+  /** What it raised: "$12 million". */
+  amount?: string;
+  /** Its new owner. */
+  by?: string;
+  /** The city of its new office, or the market it is entering. */
+  place?: string;
+  /** One job it posted, by a title with nothing in it but the job. */
+  title?: string;
+  /** What is new on its website: "Contact sales". */
+  item?: string;
+  /* Which line it is. */
+  /** An investor came in, and nothing says it owns the company now. */
+  stake?: 1;
+  /** Part of a larger company now. */
+  joined?: 1;
+  /** Far more jobs open than a month ago. */
+  more?: 1;
+  /** `to` is in use now, not one it is moving to. */
+  now?: 1;
+  /** What was opened is an office. */
+  office?: 1;
+  /** What changed on its website. */
+  site?: "prices" | "partners" | "item";
+  /** What a job post talks about: a word words.ts HELP_WITH has a plain name for. */
+  topic?: string;
+  /** An event with no approved line: nothing is said of it. */
+  vague?: 1;
+}
 /** One signal at a company, as the page reads it. */
 export interface RadarSigView {
   kind: RadarKind;
   line: string;
+  say?: SigFacts;
   band?: RadarBand;
   whyNow?: string;
   /** When the event happened (YYYY-MM-DD). */
@@ -517,6 +576,10 @@ export interface RadarSigView {
   h?: [number, number];
   /** Strong (High on its own), Some (Medium), Light (Low). */
   weight?: "Strong" | "Some" | "Light";
+  /** No opening by itself (RN_NEED): the seat it is about is taken, or it is a Low guess from what happened in another function. */
+  aside?: true;
+  /** The seat is taken, and this change makes work there anyway (lib/radar/match.ts workBeside, RN_NEED). */
+  beside?: true;
 }
 
 /** A day's companies, and those no newer day lists (`once`): what a count over several days adds up. */
@@ -589,12 +652,17 @@ export interface RadarSentRow {
   w?: string;
   /** When the signal happened (YYYY-MM-DD), when a hire is likely (months from now, as of `k`'s day), and its score (never shown). Rows kept before Crystal Ball's page explained them have none. */
   a?: string;
+  /** The line's facts, apart. */
+  f?: SigFacts;
   /** A state with no event date (a leadership gap): the page says "Ongoing" and never counts it new. Never with `a`. */
   o?: 1;
   h?: [number, number];
   s?: number;
   /** investor-new-company: the source says the investor took control (a platform, an add-on or a control stake). */
   q?: 1;
+  /** As the page reads it now, never kept (RN_NEED): no opening by itself; a change that makes work beside whoever holds the seat. */
+  sd?: 1;
+  bs?: 1;
   /** Kept during the day, after the morning (radarInstant, Pro and the trial): Today adds it as a new move. */
   i?: 1;
 }

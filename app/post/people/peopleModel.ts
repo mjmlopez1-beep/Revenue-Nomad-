@@ -13,7 +13,7 @@ import { CONTACT_SAY } from "@/lib/priceWords";
 import type { Cell } from "@/lib/tableTypes";
 import type { KnownPersonView } from "@/lib/paths/types";
 import { example, type Example } from "../examples";
-import type { CoInfo, Row } from "../model";
+import { PERSON_NO_ADD, personCoverOf, personUnseen, type CoInfo, type Row } from "../model";
 
 export type PeopleView = "dm" | "hired" | "known" | "all";
 export const PEOPLE_VIEWS: { key: PeopleView; label: string }[] = [
@@ -79,6 +79,21 @@ export const relOf = (r: Row) => (r.p ? val(r.p.cells.relationship) : null);
 export const nameOf = (r: PeopleRow) => (r.own ? r.k?.name ?? null : r.p ? val(r.p.cells.name) : null);
 export const titleOf = (r: PeopleRow) => (r.own ? r.k?.title ?? null : r.p ? val(r.p.cells.title) : null);
 
+/**
+ * What a person's Email, Phone or Public profile cell says, as a place to sort by: 5 open, 4 Unlock, 3 a lock that waits for the
+ * company or the name, 2 + Add, 1 hidden while a report is checked, 0 nothing to show or do. Never the hidden value.
+ */
+export function factPlace(r: PeopleRow, id: "email" | "phone" | "linkedin"): number {
+  if (r.own) return (id === "email" ? r.k?.email : id === "linkedin" ? r.k?.profile : null) ? 5 : 0;
+  if (id === "email" && yourEmail(r)) return 5;
+  const c = r.p?.cells[id];
+  if (!r.p || !c) return 0;
+  if (c.s === "value") return 5;
+  if (c.s === "locked") return personCoverOf(r.i, r.e, r.p, id) ? 3 : 4;
+  if (c.s === "empty") return personUnseen(r.p.cells) && PERSON_NO_ADD.includes(id) ? 0 : 2;
+  return 1;
+}
+
 /** The member's own people at companies on Merlin with no record there (or whose record isn't in this list), as rows. */
 export function ownRows(known: readonly KnownPersonView[], byId: ReadonlyMap<string, CoInfo>, records: ReadonlySet<string>): PeopleRow[] {
   const out: PeopleRow[] = [];
@@ -135,8 +150,8 @@ export function passesChips(r: PeopleRow, on: ReadonlySet<Chip>, cx: ChipCtx): b
 
 /** What the search box reads: a name and title only where the member can see them, the company only when open. */
 export function hayOf(r: PeopleRow): string {
-  const open = !r.i.c.hidden;
-  return [nameOf(r), titleOf(r), open ? r.i.c.name : null, relOf(r), r.i.teaser].filter(Boolean).join(" ").toLowerCase();
+  // A locked company the member's plan names (the trial: CompanyRec.shownName) is found by the name on screen. Free's stay unnamed, and unfound.
+  return [nameOf(r), titleOf(r), r.i.c.hidden ? r.i.c.shownName : r.i.c.name, relOf(r), r.i.teaser].filter(Boolean).join(" ").toLowerCase();
 }
 
 /**

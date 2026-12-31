@@ -15,7 +15,10 @@
  * Google account. Version 2 has no reader: two releases wrote different content under it (a sales build with and without
  * `first`), and a file does not say which. Version 3 has none either: it was shaped as version 4 was, but a "people moved"
  * signal in it could come from a person who is on nobody's record since (lib/people/fromState.ts). Version 4 has none: it holds
- * students' and assistants' jobs as roles, and does not say whether a role is fractional, interim or full-time.
+ * students' and assistants' jobs as roles, and does not say whether a role is fractional, interim or full-time. Version 5 is
+ * the next one without the facts beside a line (SigFacts), and a card without them says the line: it reads as it is. Versions
+ * 6 and 7 have none: they could hold a company's job cuts, and did not mark a leader told by their title alone. Version 6 was
+ * never live. Version 7 was, on December 31, 2026.
  */
 import { RADAR_KINDS } from "./types";
 import type { KeptPasses } from "./signals";
@@ -56,5 +59,6 @@ function read5(p: unknown): KeptPasses | null {
 
 export const READERS: Readonly<Record<string, PassReader>> = {
   "2.5": { shape: "438443d5f8716cd7", read: read5 },
+  "2.8": { shape: "0d706b327dbd6d6b", read: read5 },
 };
 export const readerOf = (format: unknown): PassReader | null => (typeof format === "string" && Object.hasOwn(READERS, format) ? READERS[format] : null);

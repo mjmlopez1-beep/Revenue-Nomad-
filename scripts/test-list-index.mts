@@ -38,6 +38,7 @@ process.once("exit", () => rmSync(W.dir, { recursive: true, force: true }));
 const T = await import("../lib/table");
 const TM = await import("../app/post/ui3/targetsModel");
 const L = await import("../lib/list/targets");
+const CF = await import("../app/post/ui3/companies/filters");
 const TP = await import("../lib/targetsPage");
 const PM = await import("../app/post/model");
 const { ICP_OPTIONS } = await import("../lib/idealClient");
@@ -56,7 +57,13 @@ const settled = async (at = Date.now()) => (await import("../lib/radar/signals")
 
 const asks = () => {
   const names = ["perfco 7", "labs", "saas", "austin", "zz no such", "11–50", "marketing", "a"];
-  return TM.targetsAsk({ tab: pick(TM.TABS), tile: pick(TM.TILES), q: rnd() < 0.5 ? "" : pick(names), qf: rnd() < 0.5 ? null : pick(TM.QFS_KEYS) });
+  // Half the time as the new Companies page asks: its filters, its order, and what was hired.
+  const f = rnd() < 0.5 ? undefined : {
+    sig: rnd() < 0.7 ? undefined : pick(CF.SIGS), industry: rnd() < 0.8 ? undefined : some(["SaaS", "Fintech", "Healthcare"], 2), size: rnd() < 0.8 ? undefined : ["51–200"],
+    know: rnd() < 0.8 ? undefined : pick(CF.KNOWS), sort: rnd() < 0.5 ? undefined : pick(CF.ORDERS), rev: rnd() < 0.3,
+  };
+  const hired = rnd() < 0.8 ? {} : { repeat: rnd() < 0.5 ? "1" : null, fn: rnd() < 0.5 ? null : pick(FUNCTIONS as readonly string[]), months: rnd() < 0.5 ? null : "12" };
+  return TM.targetsAsk({ tab: pick(TM.TABS), tile: pick(TM.TILES), q: rnd() < 0.5 ? "" : pick(names), qf: rnd() < 0.5 ? null : pick(TM.QFS_KEYS), f, ...hired });
 };
 /** Where two answers part, each place by its path and what stands there on both sides: "targets.rows.3.warm.n: 2 | 3". At most `most`. */
 function parts(a: unknown, b: unknown, most = 6, at = "", out: string[] = []): string[] {
@@ -71,11 +78,12 @@ function parts(a: unknown, b: unknown, most = 6, at = "", out: string[] = []): s
 /** Both ways, for one ask. Null when they are the same. */
 function differ(list: MemberList, old: ReturnType<typeof TM.targetLists>, infos: ReturnType<typeof PM.deriveAll>, me: Me, ask: ReturnType<typeof asks>, now: number) {
   const o = TM.targetsList(old, ask, now);
-  const oc = TM.targetsCounts(old, o.base, o.rows.length, infos, me, now);
+  const oc = TM.targetsCounts(old, o.base, o.rows.length, infos, me, now, ask);
   const n = L.listAsk(list, me, ask, now);
   const ids = Array.from(n.rows, (k) => list.companies[k].id);
   const want = o.rows.map((r) => r.i.c.id);
   if (ids.join() !== want.join()) return { ask, rows: [ids.length, want.length], first: ids.findIndex((x, i) => x !== want[i]) };
+  if (JSON.stringify([n.counts.sigs, n.counts.choices]) !== JSON.stringify([oc.sigs, oc.choices])) return { ask, sigs: [n.counts.sigs, oc.sigs], choices: [n.counts.choices, oc.choices] };
   if (JSON.stringify(n.counts, Object.keys(oc).sort()) !== JSON.stringify(oc, Object.keys(oc).sort()) || JSON.stringify(n.counts.qf) !== JSON.stringify(oc.qf) || JSON.stringify(n.counts.tabs) !== JSON.stringify(oc.tabs)) return { ask, counts: n.counts, want: oc };
   const at = n.rows.length ? int(n.rows.length) : -1;
   if (at >= 0) {
@@ -99,10 +107,14 @@ function ways(companies: readonly CompanyRec[]): ListInput {
   const ids = companies.map((c) => c.id);
   const n = rnd() < 0.2 ? 0 : 120;
   const inPipe = new Set(some(ids, 12));
+  const said = rnd() < 0.4 ? null : new Map(some(ids, n).map((id) => [id, { kind: pick(["leader-seat", "departure", "arrival", "sales-build", "migration", "plg"] as const), line: "A made-up sign", ...(rnd() < 0.8 ? { at: new Date(now - int(60) * 86_400_000).toISOString().slice(0, 10) } : {}) } as never]));
   return {
-    counts: rnd() < 0.15 ? null : Object.fromEntries(some(ids, n).map((id) => [id, { n: int(4), first: int(3) }])),
+    counts: rnd() < 0.15 ? null : Object.fromEntries(some(ids, n).map((id) => [id, { n: int(4), first: int(3), ...(rnd() < 0.5 ? { at: 1 + int(2) } : {}) }])),
     warm: rnd() < 0.15 ? null : (some(ids, n).map((id) => ({ id, via: rnd() < 0.7 ? "Someone" : null, src: rnd() < 0.3 ? "direct" : "linkedin" })) as never),
     lockedAt: rnd() < 0.15 ? null : some(ids, n),
+    signs: said && [...said.keys()],
+    said,
+    off: rnd() < 0.5 ? null : some(ids, 6),
     inPipe,
     open: new Set([...inPipe].filter(() => rnd() < 0.6)),
   };
