@@ -85,7 +85,7 @@ const V = tok("vera");
 const NOW = Date.now();
 const json = (x: unknown) => JSON.stringify(x);
 const seedOf = () => T.loadSeed();
-const ctx = async (id: string, app = "Claude") => ({ member: (await T.memberForToken(tok(id)))!, origin: "https://post.example.com", app }) as never;
+const ctx = async (id: string, app = "Claude") => ({ member: (await T.memberForToken(tok(id)))!, origin: "https://post.example.com", app, cases: T.casesFor(await T.loadState(), `mem_${id}`) }) as never;
 const LARK = /larkfield/i;
 
 async function inProcess() {

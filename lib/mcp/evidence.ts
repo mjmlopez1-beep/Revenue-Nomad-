@@ -30,7 +30,6 @@ import { FIT_CATEGORIES } from "../evidence/tags";
 import { caseReady } from "../evidence/quality";
 import { ToolProblem, type Ctx, type ToolOut } from "./tools";
 import { closeTierName } from "../billing/rules";
-import { casesOn } from "../cases/flag";
 import { takeStudy, type StudyArgs } from "../cases/intake";
 import { listCases } from "../cases/store";
 import { gapsOf } from "../cases/compose";
@@ -197,7 +196,7 @@ export async function saveEvidenceTool(ctx: Ctx, a: SaveArgs): Promise<ToolOut> 
     ...(a.ready !== undefined ? { status: a.ready ? "ready" : "draft" } : {}),
   };
   // The two-page case study (RN_CASES): each part checked, and a part that breaks a rule left out and named in the answer.
-  const two = casesOn() ? takeStudy(a, { start: a.start, end: a.end }) : null;
+  const two = ctx.cases ? takeStudy(a, { start: a.start, end: a.end }) : null;
   if (two) {
     // A new client shows by name unless the app is told to hide it. One the member hid is shown again only by the member, in Merlin.
     if (!a.case_id) input.clientNamed = a.client_named !== false;
@@ -319,7 +318,7 @@ export function registerEvidenceTools(server: McpServer, ctx: Ctx, run: Run): vo
     },
     (a) => run(ctx, () => matchEvidenceTool(ctx, a)),
   );
-  if (casesOn())
+  if (ctx.cases)
     server.registerTool(
       "case_study_steps",
       {
@@ -334,7 +333,7 @@ export function registerEvidenceTools(server: McpServer, ctx: Ctx, run: Run): vo
     "save_evidence_case",
     {
       title: "Save a case to my Evidence Bank",
-      description: `Save a case study to the member's Evidence Bank, or change one (case_id from list_evidence), from what the member gives you for it. A write-up the member already has goes in whole, in story: every number, step, name and quote as written, never shorter. The parts: the client company, their role, the dates, the problem, what they did, the result (numbers only as the member or the source said them: never invent, round or estimate one), how long it took, and a quote from someone who can vouch for it. Where you aren't sure, leave a clearly marked blank in square brackets, like [add the result number] or [add a quote], and leave a date out rather than guess it. Only when the member asks to save a case study. Each call saves a private draft marked ${CHECK_THIS}, and nothing is used in outreach, matching or proposals until the member taps ${LOOKS_RIGHT} in Merlin. Where the member holds or held a seat at that company, Merlin's record of the seat's title and dates wins, and the case notes what differed for the member to check. ${casesOn() ? "The page names the client; send client_named: false only when the member wants the client hidden." : "The client stays hidden by default and reads as its label; set client_named only when the member asks."} One call per case study.`,
+      description: `Save a case study to the member's Evidence Bank, or change one (case_id from list_evidence), from what the member gives you for it. A write-up the member already has goes in whole, in story: every number, step, name and quote as written, never shorter. The parts: the client company, their role, the dates, the problem, what they did, the result (numbers only as the member or the source said them: never invent, round or estimate one), how long it took, and a quote from someone who can vouch for it. Where you aren't sure, leave a clearly marked blank in square brackets, like [add the result number] or [add a quote], and leave a date out rather than guess it. Only when the member asks to save a case study. Each call saves a private draft marked ${CHECK_THIS}, and nothing is used in outreach, matching or proposals until the member taps ${LOOKS_RIGHT} in Merlin. Where the member holds or held a seat at that company, Merlin's record of the seat's title and dates wins, and the case notes what differed for the member to check. ${ctx.cases ? "The page names the client; send client_named: false only when the member wants the client hidden." : "The client stays hidden by default and reads as its label; set client_named only when the member asks."} One call per case study.`,
       inputSchema: {
         case_id: z.string().optional().describe("A case to change, from list_evidence. Leave out for a new case."),
         title: z.string().optional().describe("A short plain title, without the client's name."),
@@ -348,8 +347,8 @@ export function registerEvidenceTools(server: McpServer, ctx: Ctx, run: Run): vo
         quote_by: z.string().optional().describe("Who said it: their name."),
         quote_title: z.string().optional().describe("Their title: CEO."),
         quote_where: z.string().optional().describe("Where that person is based (a city and state), when known."),
-        client_named: z.boolean().optional().describe(casesOn() ? "Send false when the member wants the client hidden. A new case study names the client otherwise." : "Name the client wherever the case is used. Only when the member asks. False by default."),
-        client_name: z.string().optional().describe(casesOn() ? "The client company's name, as the member gives it." : "The client company's name, as the member gives it. Kept private to the member; out of proposals unless client_named."),
+        client_named: z.boolean().optional().describe(ctx.cases ? "Send false when the member wants the client hidden. A new case study names the client otherwise." : "Name the client wherever the case is used. Only when the member asks. False by default."),
+        client_name: z.string().optional().describe(ctx.cases ? "The client company's name, as the member gives it." : "The client company's name, as the member gives it. Kept private to the member; out of proposals unless client_named."),
         client_label: z.string().optional().describe('How the client reads while hidden, like "A health care company, $20M to $50M". Never the name.'),
         role: z.string().optional(),
         function: z.string().optional(),
@@ -365,7 +364,7 @@ export function registerEvidenceTools(server: McpServer, ctx: Ctx, run: Run): vo
         worked_with: z.array(z.string()).optional().describe("Titles only, never names: CEO, 4 account executives."),
         ready: z.boolean().optional().describe("Ignored: only the member marks a case ready, in Merlin."),
         confirm: z.boolean().optional().describe("Not needed: every call saves the case as a draft for the member to check."),
-        ...(casesOn() ? studyFields() : {}),
+        ...(ctx.cases ? studyFields() : {}),
       },
       annotations: { title: "Save a case", ...CHANGE },
     },

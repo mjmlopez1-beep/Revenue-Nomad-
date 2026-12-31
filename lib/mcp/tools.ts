@@ -108,6 +108,8 @@ export interface Ctx {
   app?: string;
   /** Approve and send is on for this member (lib/send sendFor): the tool that queues a note is offered, and the words say how it goes. */
   send?: boolean;
+  /** The two-page case studies are on for this member (lib/table.ts casesFor): their tool and fields are offered. */
+  cases?: boolean;
   /** The connected app is ChatGPT: the instructions name no plan, price or trial (OpenAI's plugin guidelines, 5.1). */
   openai?: boolean;
   /** Which of the two apps is calling, when it says (oauth.ts appOf): the people it saves for Warm paths wait under its name. */

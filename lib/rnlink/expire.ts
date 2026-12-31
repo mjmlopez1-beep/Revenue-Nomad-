@@ -1,4 +1,4 @@
-import { loadState, tableInternals as T } from "../table";
+import { casesMay, loadSeed, loadState, tableInternals as T } from "../table";
 import type { RnLinkRec } from "./model";
 
 /** An answer from Revenue Nomad the member added nothing from is kept this long after the lookup (Privacy Policy 1.8 says so). */
@@ -24,4 +24,28 @@ export async function expireUnlinked(nowMs = Date.now()): Promise<number> {
   const s = await loadState();
   if (!Object.values(s.rnlink ?? {}).some((r) => due(r, nowMs))) return 0;
   return T.mutate((d) => dropUnlinked(d.rnlink, nowMs));
+}
+
+/**
+ * How many reviews a profile has is kept only for a member the two-page case studies may be for (lib/table.ts casesMay). It was kept for
+ * everyone looked up while RN_CASES was first on (Dec 31, 2026): those go at the first look after a start, and any later one that should
+ * not be there. The rest of the answer stays. Answers how many went, and says that number alone in the log.
+ */
+export async function dropReviewCounts(nowMs = Date.now()): Promise<number> {
+  const s = await loadState();
+  const has = (r: RnLinkRec | undefined) => r?.data?.reviews !== undefined || r?.read?.reviews !== undefined;
+  if (!Object.values(s.rnlink ?? {}).some(has)) return 0;
+  const members = T.memberIndex(await loadSeed(), s).byId;
+  const theirs = (id: string) => ((m) => !!m && casesMay(s, m, nowMs))(members.get(id));
+  const due = Object.entries(s.rnlink!).flatMap(([id, r]) => (has(r) && !theirs(id) ? [id] : []));
+  if (!due.length) return 0;
+  await T.mutate((d) => {
+    for (const id of due) {
+      const r = d.rnlink?.[id];
+      delete r?.data?.reviews;
+      delete r?.read?.reviews;
+    }
+  });
+  console.log(`Revenue Nomad: the number of reviews taken off ${due.length} kept ${due.length === 1 ? "answer" : "answers"}`);
+  return due.length;
 }
