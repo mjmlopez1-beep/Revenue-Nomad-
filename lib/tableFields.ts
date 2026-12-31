@@ -266,8 +266,17 @@ export const PRICING_MODELS = ["Monthly retainer", "Hourly", "Project fee", "Equ
 export const RN_EMPLOYEES = ["1–10", "11–50", "51–200", "201–500", "501–1,000", "1,001+"];
 /** The GTM functions. The weekly scan keeps their open roles at any seniority, and the rest only at Director and above (lib/seniority.ts). */
 /** A leader of the medical or clinical side ("Chief Medical Officer (CMO)", "Medical Director, Brand Health"): never a go-to-market seat, whatever else the title, the board or the posting says. */
-export const clinicalLead = (title: string | null | undefined): boolean =>
-  /\b(?:medical|clinical|nursing|nurse|physician)(?:\s*(?:&|and)\s*\w+|\s+(?:information|informatics|safety|innovation|affairs|executive))?\s+officer\b|\b(?:medical|clinical|nursing) director\b|\bdirector of nursing\b/i.test(title ?? "");
+const CLINICAL_TITLE = /\b(?:medical|clinical|nursing|nurse|physician)(?:\s*(?:&|and)\s*\w+|\s+(?:information|informatics|safety|innovation|affairs|executive))?\s+officer\b|\b(?:medical|clinical|nursing) director\b|\bdirector of nursing\b/i;
+/** A whole job's rank: "Chief" alone is only the start of one. */
+const JOB_RANK = /\b(?:[se]?vp|vice president|president|head|director|manager|lead(?:er)?|chief\s(?:[\w&]+\s)+officer|c[rg]o|executive|representative|specialist|consultant|advisor|partner|coordinator)\b/i;
+export const clinicalLead = (title: string | null | undefined): boolean => {
+  const t = title ?? "";
+  const at = t.search(CLINICAL_TITLE);
+  if (at < 0) return false;
+  // "VP Sales, Medical Director Programs": the job is said before the medical title. "CMO (Chief Medical Officer)" is one job, said twice.
+  const before = t.slice(0, at).replace(/\bcmo\b/gi, " ").replace(/\bchief\s*$/i, " ");
+  return !(JOB_RANK.test(before) && GTM_FUNCTIONS.includes(functionOfWords(before) ?? ""));
+};
 export const GTM_FUNCTIONS = ["Sales", "Marketing", "RevOps", "Customer Success", "Partnerships", "Growth", "Product Marketing", "Enablement", "AI GTM"];
 /**
  * Every function a seat can be in (role categories): the GTM ones first, then the rest of the

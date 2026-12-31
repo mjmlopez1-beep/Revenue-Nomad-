@@ -18,6 +18,7 @@
 import { createHash, randomBytes, timingSafeEqual } from "crypto";
 import { loadSeed, loadState, memberByToken } from "../table";
 import { Handoffs } from "../db/claims";
+import { proofLeadsOn } from "../proof/flag";
 import { lookHomeOn } from "../visitors/env";
 import { integrationsAllowed } from "./plan";
 import { ownKeys } from "../ownKeys";
@@ -104,7 +105,7 @@ export interface SlackHook {
   /** "#alerts", or "@ana" for a DM. */
   channel: string | null;
   team: string | null;
-  /** Who added it: their id in that workspace (RN_LOOK_HOME). */
+  /** Who added it: their id in that workspace, for a lead's post. Kept only once public pages have a Talk form (RN_PROOF_LEADS with RN_LOOK_HOME). */
   user?: string;
 }
 
@@ -148,7 +149,7 @@ export async function exchangeCode(code: string, origin: string): Promise<SlackH
     }
     const id = j.authed_user?.id;
     const ch = clean(j.incoming_webhook?.channel);
-    return { url, channel: ch ? (/^[#@]/.test(ch) ? ch : `#${ch}`) : null, team: clean(j.team?.name) || null, ...(lookHomeOn() && typeof id === "string" && /^[UW][A-Z0-9]{4,20}$/.test(id) ? { user: id } : {}) };
+    return { url, channel: ch ? (/^[#@]/.test(ch) ? ch : `#${ch}`) : null, team: clean(j.team?.name) || null, ...(lookHomeOn() && proofLeadsOn() && typeof id === "string" && /^[UW][A-Z0-9]{4,20}$/.test(id) ? { user: id } : {}) };
   } catch (e) {
     const name = (e as { name?: string })?.name;
     console.error(`Add to Slack: couldn't reach Slack (${name === "TimeoutError" ? "timeout" : "unreachable"})`);

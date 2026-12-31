@@ -219,6 +219,26 @@ try {
   await S.wipeVisitors("mem_bea");
   check("so does an account closed", (await db.query("SELECT 1 FROM visitor_kinds")).rowCount === 0 && (await db.query("SELECT 1 FROM visitor_built")).rowCount === 0);
   {
+    // The visits by day (visitor_views) start for a member with Privacy 1.16, not before.
+    process.env.RN_VISITORS_POLICY = "";
+    const early = Date.parse("2026-12-31T15:00:00Z");
+    const later = Date.parse("2027-01-04T15:00:00Z");
+    const k = ((await S.addWebsite("mem_jo", HOST)) as Any).key;
+    const views = async () => (await db.query("SELECT 1 FROM visitor_views WHERE member = 'mem_jo'")).rowCount;
+    check("a member from before 1.16 is not counted by day until their 3 days are over; a new one is", !F.countsOpen(who(), REAL, early) && F.countsOpen(who(), REAL, later) && F.countsOpen(who({ agreed: { v: "1.16", how: "join" } }), REAL, early) && F.countsOpen(who({ ownersTest: true }), REAL, early));
+    const P17 = (await import("../lib/policy/core")).POLICY;
+    const noon17 = Date.parse(`${P17.starts}T12:00:00Z`);
+    check("their own network is kept once Privacy 1.17 holds for them, not a minute before; for who joins with it and the owner's test members at once", !F.ownOpen(who({ agreed: { v: "1.16", how: "join" } }), REAL, noon17 - 60_000) && !F.ownOpen(who(), REAL, noon17 - 60_000) && F.ownOpen(who(), REAL, noon17) && F.ownOpen(who({ agreed: { v: "1.17", how: "join" } }), REAL, early) && F.ownOpen(who({ ownersTest: true }), REAL, early) && !(await F.ownFor(jo, noon17 - 60_000)) && (await F.ownFor(jo, noon17)));
+    await S.noteVisit(await site(k), { key: k, slug: "", page: "home", zone: "America/New_York" } as Any, "192.0.2.7", early);
+    await S.flushVisitors();
+    check("  nothing about them is written by day", (await views()) === 0, await views());
+    await S.noteVisit(await site(k), { key: k, slug: "", page: "home", zone: "America/New_York" } as Any, "192.0.2.7", later);
+    await S.flushVisitors();
+    check("  and from then on it is, by itself", (await views()) === 1, await views());
+    process.env.RN_VISITORS_POLICY = "draft";
+    await S.wipeVisitors("mem_jo");
+  }
+  {
     // A website from before the switch.
     process.env.RN_LOOK_SITE = "";
     const k = ((await S.addWebsite("mem_jo", HOST)) as Any).key;
@@ -539,8 +559,8 @@ try {
   {
     // The day it goes on for everyone (RN_LOOK_SITE and RN_LOOK_CONNECT, no RN_LOOK_EMAIL), for members who joined before Privacy 1.16: the page
     // of today until noon UTC of its start, then the live page with what Merlin already had, with nothing to set up again.
-    const { POLICY } = await import("../lib/policy/core");
-    const noon = Date.parse(`${POLICY.starts}T12:00:00Z`);
+    const { POLICY_116 } = await import("../lib/policy/core");
+    const noon = Date.parse(`${POLICY_116.starts}T12:00:00Z`);
     const day = (back: number) => dayOf(noon, back);
     const LATE = { RN_VISITORS_POLICY: "", CLOCK_AT: new Date(noon - 30 * 60_000).toISOString() };
     const ON_DAY = { RN_VISITORS_POLICY: "", CLOCK_AT: new Date(noon + 60_000).toISOString() };

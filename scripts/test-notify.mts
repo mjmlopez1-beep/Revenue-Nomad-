@@ -678,6 +678,21 @@ async function main() {
   const resDm = await fin(HANA, sDm.state, sDm.state);
   const vDm = await n.integrationsView(HANA);
   check("a direct message connects at once, with its test message", resDm === "connected" && vDm?.slack?.channel === "@hana" && vDm.slackWaiting === null && to(APP_HOOK).length === 1 && textOf(to(APP_HOOK)[0]).includes("Merlin is connected to @hana"), { resDm, slack: vDm?.slack?.channel });
+  // Who they are in Slack is kept only once a public page has a Talk form, as Privacy says.
+  {
+    const S4 = ["RN_LOOK_HOME", "RN_CASES", "RN_CASE_PAGES", "RN_PROOF_LEADS"];
+    const BASE4 = { RN_VISITORS: "1", RN_LOOK2: "1", RN_VISITORS_POLICY: "draft", DATABASE_URL: "postgres://made:up@127.0.0.1:1/none" };
+    const was = [...S4, ...Object.keys(BASE4)].map((k) => [k, process.env[k]] as const);
+    Object.assign(process.env, BASE4);
+    answers.set(EXCHANGE, () => new Response(JSON.stringify({ ...good, authed_user: { id: "U0MADEUP1" } }), { status: 200 }));
+    const ask = async (on: string[]) => {
+      for (const k of S4) process.env[k] = on.includes(k) ? "1" : "";
+      return (await app.exchangeCode(CODE, ORIGIN))?.user;
+    };
+    const got = [await ask([]), await ask(["RN_LOOK_HOME", "RN_CASES", "RN_CASE_PAGES"]), await ask(["RN_CASES", "RN_CASE_PAGES", "RN_PROOF_LEADS"]), await ask([...S4])];
+    check("a member's Slack id is kept only with Visitors on Home and Talk forms both on", JSON.stringify(got) === JSON.stringify([undefined, undefined, undefined, "U0MADEUP1"]), got);
+    for (const [k, v] of was) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+  }
   // Picking a shared channel while connected keeps the DM until the yes.
   clear();
   answers.set(EXCHANGE, () => new Response(JSON.stringify(good), { status: 200 }));

@@ -153,7 +153,7 @@ import { healthStatsSliced } from "./health";
 import { freshness, usageFunnel, type Freshness } from "./funnel";
 import { readVisits } from "./visits";
 import {
-  ENDING_DAYS, SUMMARY_DAYS, canClose, closeTierName, closeEndingDays, closeTrialLeft, usedClose, keepTier, paidName, planName, TRIAL_NAME, type CloseUse, grandfatherClose, tierNow, tierPrice, FREE_SAVED_VIEWS, PRICES, PRO_CREDITS, TOPUP_CREDITS, annualLine, dueGrantRef, emptyBilling, extendTrial, hourlyOf, keepTrialEnd, pauseState, proStartsLater, startTrial, trialEnding,
+  ENDING_DAYS, SUMMARY_DAYS, canClose, closeTierName, closeEndingDays, closeTrialLeft, usedClose, keepTier, paidName, planName, TRIAL_NAME, type CloseUse, grandfatherClose, tierNow, tierPrice, FREE_SAVED_VIEWS, PRICES, PRO_CREDITS, TOPUP_CREDITS, annualLine, dueGrantRef, emptyBilling, extendTrial, hourlyOf, keepTrialEnd, pauseState, renewingUntil, proStartsLater, startTrial, trialEnding,
   type BillingState,
 } from "./billing/rules";
 import { foundingOn, isFounding } from "./billing/founding";
@@ -440,6 +440,8 @@ export interface FieldValue {
   person?: true;
   /** Members whose report an admin turned down by keeping the fact. They can't report this value again. */
   kept?: string[];
+  /** A seat's function Merlin refiled at start (remapScanFunctions): the one it had. For putting it back, never shown. */
+  was?: string;
   /** Seat holder only: the member this name was linked to when it was added. */
   memberId?: string;
   /** Company HQ only: the country and region it was read as when it was added (lib/geo.ts). The value stays as typed. */
@@ -18281,9 +18283,11 @@ function planView(s: State, memberId: string, nowMs: number, roles?: { tracks: T
     trialExtended: !!rec?.trialExtended,
     hadTrial: !!rec?.trialStartedAt,
     ending,
-    proUntil: rec?.proUntil ?? null,
+    // Cancelled while a renewal was on its way: Pro runs to the end of the period that is being charged.
+    proUntil: (rec?.cancelAt && renewingUntil(rec, nowMs)) || (rec?.proUntil ?? null),
     interval: rec?.interval ?? null,
     cancelAt: rec?.cancelAt ?? null,
+    ...((until) => (until ? { renewing: { until } } : {}))(renewingUntil(rec, nowMs)),
     pause,
     pausedFrom: pause ? rec?.pausedFrom ?? null : null,
     pausedUntil: pause ? rec?.pausedUntil ?? null : null,
@@ -18700,6 +18704,9 @@ function scanFunction(title: string, boardFn: unknown): string {
   return openFunction(title);
 }
 
+/** A seat's function changed at start: its id, the old function and the new one, before it is written, so it can be put back. Never a name or a title. */
+const moved = (id: string, was: string | null, now: string) => console.log(`Function refiled: ${id} ${was ?? "none"} > ${now}`);
+
 /**
  * Open roles the scan filed before it knew the functions outside GTM: a Fractional CFO under
  * Executive, a Fractional Controller or CTO with no function. Each open role the scan follows
@@ -18739,7 +18746,8 @@ export function remapScanFunctions(s: State, seed: Seed): number {
     const fn = role?.value && ((!cur && scanned.has(t.engagementId)) || (misfiled && clinicalLead(role.value))) ? openFunction(role.value) : functionOf(role?.value);
     // A GTM title already read as its function (the view fills an empty one from the title): only the functions outside GTM were missing.
     if (!fn || fn === "Executive" || (GTM_FUNCTIONS.includes(fn) && !marketing)) continue;
-    s.values[k] = { value: fn, by: "scan", at: role?.at || t.firstSeen, status: "live" };
+    moved(t.engagementId, cur?.value ?? null, fn);
+    s.values[k] = { value: fn, by: "scan", at: role?.at || t.firstSeen, status: "live", ...(cur ? { was: cur.value } : {}) };
     delete s.verifications[k];
     changed++;
   }
@@ -18754,7 +18762,8 @@ export function remapScanFunctions(s: State, seed: Seed): number {
     const role = read(id, "role");
     const fn = !role?.value || !notGtmTitle(role.value) ? null : clinicalLead(role.value) ? openFunction(role.value) : functionOf(role.value);
     if (!fn || fn === cur.value || GTM_FUNCTIONS.includes(fn)) continue;
-    s.values[k] = { value: fn, by: "scan", at: role?.at || cur.at || seed.builtAt, status: "live" };
+    moved(id, cur.value, fn);
+    s.values[k] = { value: fn, by: "scan", at: role?.at || cur.at || seed.builtAt, status: "live", was: cur.value };
     delete s.verifications[k];
     changed++;
   }
@@ -18781,7 +18790,8 @@ export function refileRecruiting(s: State, seed: Seed): number | null {
     if (!role || pastRecruiting(role) === role) continue;
     const fn = functionOf(role);
     if (!fn || fn === "People") continue;
-    s.values[k] = { value: fn, by: "scan", at: rv?.at || v?.at || seed.builtAt, status: "live" };
+    moved(id, "People", fn);
+    s.values[k] = { value: fn, by: "scan", at: rv?.at || v?.at || seed.builtAt, status: "live", was: "People" };
     changed++;
   }
   return changed;
