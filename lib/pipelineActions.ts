@@ -1310,7 +1310,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
       case "pipeline.snooze": {
         const e = entry(a.id);
         if (!P.isOpen(e.stage)) throw new ActionError("That deal isn't open anymore.");
-        keep(e, () => P.snoozeFollowUp(e, P.SNOOZE_FOLLOW_UP_DAYS, nowMs, myDay()));
+        keep(e, () => P.snoozeFollowUp(e, a.tomorrow ? 1 : P.SNOOZE_FOLLOW_UP_DAYS, nowMs, myDay()));
         return dueWords(e, (day) => `Snoozed to ${day}.`);
       }
       case "pipeline.hideLate": {

@@ -66,10 +66,10 @@ export const leadCo = (l: Lead): string | null => (l.k === "follow" ? l.f.co?.id
 /** Who decides, by first name, as a person says it. */
 export const sayWay = (head: string) => head.replace(/^(\S+)(?: .+)? decides there\.$/, "$1 is the decision maker.");
 
-/** What waits for them today past the first card, for "See 4 more for today". */
+/** What waits for them today past the first card, for "See 4 more for today". One they put away isn't listed. */
 export const restOf = (d: HomeDay, l: Lead) => ({
   follow: d.follow.filter((f) => !(l.k === "follow" && l.f.key === f.key)),
-  targets: d.targets.filter((t) => !((l.k === "note" || l.k === "way" || l.k === "adding") && l.t.entry === t.entry)),
+  targets: d.targets.filter((t) => !t.later && !((l.k === "note" || l.k === "way" || l.k === "adding") && l.t.entry === t.entry)),
 });
 export const moreToday = (n: number) => `See ${n} more for today`;
 
@@ -125,13 +125,13 @@ export function stepsHead(done: number, of: number, left = of - done): string {
 export function stepsLeft(j: Pick<Journey, "steps" | "next">, off: readonly string[]): Journey & { left: number } {
   const steps = j.steps.filter((s) => s.done || !off.includes(askOf(s.key))).map((s, k) => ({ ...s, n: k + 1 }));
   const open = steps.filter((s) => !s.done);
-  return { steps, done: steps.length - open.length, of: steps.length, next: open.find((s) => s.key === j.next?.key) ?? open.find((s) => s.wait !== "waiting") ?? open[0] ?? null, extras: [] };
+  return { steps, done: steps.length - open.length, of: j.steps.length, left: open.length, next: open.find((s) => s.key === j.next?.key) ?? open.find((s) => s.wait !== "waiting") ?? open[0] ?? null, extras: [] };
 }
 /** From this many open deals on, the way up is their own pipeline and the steps are one small link. */
 export const OWN_DEALS = 3;
 export const stepsLink = (n: number) => `${n} ${n === 1 ? "step" : "steps"} left`;
-/** Their network was put away, on a step's card or in the guided session: the example map doesn't ask for it again. */
-export const networkAway = (off: readonly string[], session: Pick<SessionMe, "stops"> | undefined): boolean => off.includes("network") || !!session?.stops.some((t) => t.k === "people" && t.s === "later");
+/** Their network was put away, or put off today in the guided session: the example map doesn't ask for it. */
+export const networkAway = (off: readonly string[], session: Pick<SessionMe, "rest"> | undefined): boolean => off.includes("network") || !!session?.rest?.includes("people");
 
 /* ---------- the map ---------- */
 

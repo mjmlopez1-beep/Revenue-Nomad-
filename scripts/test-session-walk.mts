@@ -345,7 +345,7 @@ for (const w of WIDTHS) {
       await ctx.close();
     });
     const ago = (hrs: number) => new Date(Date.now() - hrs * 3_600_000).toISOString();
-    editState(dir, "NEW", (p) => ((p.session.at = ago(50)), (p.session.done = ago(49.8)), (p.firstday.done = ago(50)), (p.linkedinRequestedAt = ago(30))));
+    editState(dir, "NEW", (p) => ((p.session.at = ago(50)), (p.session.done = ago(49.8)), (p.firstday.done = ago(50)), (p.linkedinRequestedAt = ago(30)), (p.session.laterAt = Object.fromEntries(Object.keys(p.session.laterAt ?? {}).map((k) => [k, ago(49.8)])))));
     // They joined and their trial began two days ago too: the website waits out the first day (lib/visitors/home.ts).
     editState(dir, "NEW", (_, s) => {
       const m = s.members.find((x: { id: string }) => x.id === ID.NEW);

@@ -86,12 +86,12 @@ export function Home4() {
   const toast = useToast();
   const off = useAsks()?.off ?? [];
   const warm = useWarmShared().data;
-  // The first day's company stays until they use it or put it away: here, or with Later on the guided session's note.
+  // The first day's company stays until they use it or put it away: here, or until tomorrow with Later on the guided session's note.
   const [firstGone, setFirstGone] = useState(false);
-  const firstOn = me.firstday === "home" && !firstGone && !me.session?.stops.some((t) => t.k === "note" && t.s === "later") && (!asked || "site" in asked || asked.ask === "note");
+  const firstOn = me.firstday === "home" && !firstGone && !me.session?.rest?.includes("note") && (!asked || "site" in asked || asked.ask === "note");
   const { d: first, wait: firstWait, read: readFirst } = useFirst(firstOn);
 
-  const firstAct = (op: "used" | "back") => c.act({ type: "firstday", op }, { quiet: true, silentError: true });
+  const firstAct = (op: "used" | "away" | "back") => c.act({ type: "firstday", op }, { quiet: true, silentError: true });
   const firstUsed = !!first?.lead?.deal;
   useEffect(() => {
     if (firstUsed) void firstAct("used");
@@ -99,7 +99,7 @@ export function Home4() {
   }, [firstUsed]);
   const firstAway = () => {
     setFirstGone(true);
-    void firstAct("used").then((r) => (r.ok ? toast("That card is off Home.", false, { action: { label: "Undo", onClick: () => (setFirstGone(false), void firstAct("back")) } }) : setFirstGone(false)));
+    void firstAct("away").then((r) => (r.ok ? toast("That card is off Home.", false, { action: { label: "Undo", onClick: () => (setFirstGone(false), void firstAct("back")) } }) : setFirstGone(false)));
   };
 
   // A note marked sent in its sheet, or a move on Pipeline: the day follows at once (HomeLoop.tsx does the same).
@@ -166,7 +166,7 @@ export function Home4() {
   let over: string | null = null;
   if (lead.lead) (kind = "talk"), (hero = <HomeLead v={lead.lead} onGone={lead.gone} />);
   else if (fl && !now) (kind = "first"), (over = fl.id), (hero = <FirstCard l={fl} d={first!} read={readFirst} guided={!!guided && "ask" in guided} onNotNow={firstAway} />);
-  else if (guided && "ask" in guided && !now) (kind = "guided"), (hero = <Stop />);
+  else if (guided && "ask" in guided && !now) (kind = "guided"), (hero = <Stop again={guided.again} />);
   else if (guided && "site" in guided && best) (kind = "guided"), (hero = <div className="gsn-home h4-stop"><SiteAsk /></div>);
   else if (showLook) (kind = "looked"), (hero = <div className="h4-look"><LookCard news={looked.current.news!} card={card!} /></div>);
   else (over = leadCo(said)), (hero = <Hero l={said} day={day} pipe={pipe} party={marks(mark.current, said) ? mark.current!.kind : null} />);
@@ -325,7 +325,7 @@ function Hero({ l, day, pipe, party }: { l: Lead; day: HomeDay; pipe: PipelineVi
 
 function Follow({ l: { f }, pipe, party }: { l: Extract<Lead, { k: "follow" }>; pipe: PipelineView; party: boolean }) {
   const c = useApp();
-  const { busy, go, away, sheet } = useFollow(f, pipe);
+  const { busy, go, away, sheet, awayWord } = useFollow(f, pipe);
   const w = followWords(f);
   const rec = f.entry ? pipe.entries.find((e) => e.id === f.entry) : null;
   const who = rec?.intro?.status === "asked" ? rec.intro.by : rec && !rec.other ? rec.to.name : null;
@@ -337,7 +337,7 @@ function Follow({ l: { f }, pipe, party }: { l: Extract<Lead, { k: "follow" }>; 
         co={f.co}
         h={w.h}
         p={w.p}
-        acts={<><Go onClick={go} disabled={busy} data-follow-go>{f.button}</Go><Quiet onClick={away} disabled={busy} aria-label={`${f.hide === "later" ? "Not now" : "Hide"}: ${f.title}`}>{f.hide === "later" ? "Not now" : "Hide"}</Quiet></>}
+        acts={<><Go onClick={go} disabled={busy} data-follow-go>{f.button}</Go><Quiet onClick={away} disabled={busy} aria-label={`${awayWord}: ${f.title}`}>{awayWord}</Quiet></>}
         art={<Reach me={c.me} who={who ?? f.co?.name ?? null} co={f.co ?? null} badge={party ? "Your first reply" : f.kind === "replied" ? "Replied" : f.kind === "sign" ? "Signed" : null} />}
       />
       {sheet}
@@ -481,17 +481,18 @@ function FirstCard({ l, d, read, guided, onNotNow }: { onNotNow: () => void; l: 
 }
 
 /** The guided first session's next stop, asked for as large as on its own screen. Its place on the way is the mountain below. */
-function Stop() {
+function Stop({ again }: { /** One put off on an earlier day. */ again?: boolean }) {
   const c = useApp();
   const s = c.me.session!;
-  const { v, failed } = useSessionView(s.next ?? "");
-  const none = !!v && s.next === "note" && !(v.lead?.name && v.lead.note);
+  const k = again ? s.back : s.next;
+  const { v, failed } = useSessionView(k ?? "");
+  const none = !!v && k === "note" && !(v.lead?.name && v.lead.note);
   useEffect(() => {
     if (none) void c.act({ type: "session", op: "noNote" }, { quiet: true, silentError: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [none]);
   if (failed) return null;
-  return <div className="gsn-home h4-stop">{v ? <NextAsk s={s} v={v} /> : <div className="h4-hero" aria-busy="true"><div className="h4-say" /><div className="h4-art"><Sky /></div></div>}</div>;
+  return <div className="gsn-home h4-stop">{v ? <NextAsk s={s} v={v} again={again} /> : <div className="h4-hero" aria-busy="true"><div className="h4-say" /><div className="h4-art"><Sky /></div></div>}</div>;
 }
 function LookCard({ news, card }: { news: HomeNews; card: NonNullable<HomeNews["next"]["card"]> }) {
   const notNow = useNotNow();
@@ -604,13 +605,13 @@ function Trail({ day }: { day: HomeDay }) {
   const off = useAsks()?.off ?? [];
   const notNow = useNotNow();
   const j = stepsLeft(c.start.journey, off);
-  const guided = !!s && !s.done && !!s.next;
   // The email step counts what is known of one company, and the next may have no email on file: once done, it stays done.
   const mailed = c.me.started && !c.me.started.mail && c.start.journey.steps.some((x) => x.key === "unlock" && x.done);
   useEffect(() => {
     if (mailed) void c.act({ type: "journeyMark", what: "mail" }, { quiet: true, silentError: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mailed]);
+  const guided = !!s && !s.done && !!s.next;
   // One count from the first day on, the guided session's stops in it.
   const { of, done, left } = j;
   const go = () => (guided ? openStop(s!.next) : setOpen(true));

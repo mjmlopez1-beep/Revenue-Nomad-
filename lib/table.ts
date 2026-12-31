@@ -293,8 +293,8 @@ import { monthAfter } from "./rnlink/stints";
 import { homeNo } from "./gdrive/types";
 import { driveFor } from "./gdrive/who";
 import { tapsKept, typedFor } from "./policy/keeps";
-import { asksOf, awayOf, isOffer } from "./visitors/asks";
-import { isStop, sessionEnv, sessionOf, sessionOn, type Session, type SessionMe } from "./session";
+import { asksOf, awayOf, isOffer, type Offer } from "./visitors/asks";
+import { backOf, isStop, restOf, sessionEnv, sessionOf, sessionOn, STOPS, type Session, type SessionMe, type Stop } from "./session";
 import { askFor, FIRST_FACTS, FIRSTDAY_AGAIN, firstdayEnv, firstdayOf, firstdayOn, holdsTrial, stepOpen, type Firstday } from "./firstday";
 import { SETUP_AGAIN, setup3Env, setup3Of, setup3On, setupEmailed, setupOpened } from "./setup3";
 import { home3Env, home3On } from "./home3";
@@ -6931,11 +6931,18 @@ export const sessionFor = (seed: Seed, s: State, m: Member | null): boolean => !
 /** On Me: where they are in it. Not before their companies are there (the first day's step), nor once it has nothing left to say. */
 function sessionMeOf(seed: Seed, s: State, m: Member, did: NonNullable<Me["started"]>, nowMs: number): SessionMe | undefined {
   const p = s.profiles[m.id];
-  const x = p?.session;
+  const kept = p?.session;
+  const home4 = home4For(seed, s, m);
+  const off = STOPS.filter((k) => STOP_ASK[k] && p?.lookOffers?.[STOP_ASK[k]]);
+  const x = kept && home4 && off.length ? { ...kept, never: [...new Set([...(kept.never ?? []), ...off])] } : kept;
   if (!x || !p.onboarded || p.setupLater || !p.firstday?.done || !sessionFor(seed, s, m)) return undefined;
   const day = (ms: number) => localDay(ms, zoneOf(s, m.id));
-  return { at: x.at, ...sessionOf(x, did, { asked: p.linkedinRequestedAt, nowMs }), ...(x.done ? { done: x.done, ...(!x.noSite && day(Date.parse(x.done)) !== day(nowMs) ? { site: true as const } : {}) } : {}) };
+  const at = sessionOf(x, did, { asked: p.linkedinRequestedAt, nowMs });
+  const back = home4 && !at.next ? backOf(at.stops, x, nowMs, day) : null;
+  return { at: x.at, ...at, ...(back ? { back } : {}), ...(home4 ? { rest: restOf(at.stops, x, nowMs, day) } : {}), ...(x.done ? { done: x.done, ...(!x.noSite && day(Date.parse(x.done)) !== day(nowMs) ? { site: true as const } : {}) } : {}) };
 }
+/** The stops the new Home also asks for on its other cards (lib/visitors/asks.ts). */
+const STOP_ASK: Partial<Record<Stop, Offer>> = { people: "network", alerts: "slack", invite: "invite" };
 /** A test member the owner made (Admin, Test members). */
 export const isOwnersTest = (seed: Seed, s: State, m: Member): boolean => ownersOwn(seed, s, m).ownersTest;
 /** The new Home (RN_HOME3) is on for this member, the same way. It is the new design's own. */
@@ -14470,10 +14477,19 @@ export async function perform(
           // The step is over (or there was nothing to do in it): the trial starts, and Home opens. Said twice, it changes nothing.
           const f = s.profiles[me.id]?.firstday;
           if (!f) return { message: "" };
-          // The new Home's first card: used or put away, and its Undo.
-          if (a.op === "used" || a.op === "back") {
-            if (a.op === "back") delete f.used;
-            else if (home4For(seed, s, me)) f.used ??= now;
+          // The new Home's first card: used, put away ("Not now": the guided session doesn't ask for that note either), and its Undo.
+          if (a.op === "used" || a.op === "away" || a.op === "back") {
+            const x = s.profiles[me.id].session;
+            if (a.op === "back") {
+              delete f.used;
+              if (x?.never) x.never = x.never.filter((k) => k !== "note");
+            } else if (home4For(seed, s, me)) {
+              f.used ??= now;
+              if (a.op === "away") {
+                delete f.to;
+                if (x) x.never = [...new Set([...(x.never ?? []), "note" as const])];
+              }
+            }
             return { message: "" };
           }
           f.done ??= now;
@@ -14486,10 +14502,15 @@ export async function perform(
           if (!x || !sessionFor(seed, s, me)) return { message: "" };
           if (a.op === "later" && isStop(a.stop)) {
             x.later = [...new Set([...(x.later ?? []), a.stop])];
-            if (a.stop === "people" && s.profiles[me.id].linkedinRequestedAt && home4For(seed, s, me)) x.fileLater = now;
+            x.laterAt = { ...x.laterAt, [a.stop]: now };
+          } else if (a.op === "never" && isStop(a.stop)) {
+            x.never = [...new Set([...(x.never ?? []), a.stop])];
+            // The new Home asks for the same thing from its other cards: put away on one, it is put away on all.
+            const ask = STOP_ASK[a.stop];
+            if (ask && home4For(seed, s, me)) s.profiles[me.id].lookOffers = { [ask]: now, ...s.profiles[me.id].lookOffers };
           } else if (a.op === "back" && isStop(a.stop)) {
             x.later = (x.later ?? []).filter((k) => k !== a.stop);
-            if (a.stop === "people") delete x.fileLater;
+            if (x.never) x.never = x.never.filter((k) => k !== a.stop);
           } else if (a.op === "noNote") x.noNote = true;
           else if (a.op === "done") x.done ??= now;
           else if (a.op === "noSite") {
@@ -15852,7 +15873,7 @@ export async function perform(
           const known = !!had && (!!had.done[co.id] || !!had.snoozed[co.id]);
           if (!known && !filledToday(s, me.id, co.id, nowMs) && !movesMod!.crystalIdsInWrite(seed, s, me, nowMs, warmedBall).has(co.id)) throw new ActionError(MOVE_NOT_IN);
           const log = (all[me.id] ??= emptyMoveLog());
-          logMove(log, co.id, op === "sent" ? "done" : op, nowMs);
+          logMove(log, co.id, op === "sent" ? "done" : op, nowMs, op === "snooze" && a.op === "snooze" && !!a.gone && home4For(seed, s, me));
           const n = movesThisMonth(log, nowMs);
           const pl = ((s.pipeline ??= {})[me.id] ??= emptyPipeline());
           if (op === "sent" && a.op === "sent") {

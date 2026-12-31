@@ -338,6 +338,7 @@ function Picks({ day, n }: { day: HomeDay; n: number }) {
 
 /** What a pick's buttons do, on this page and on the new Home (home3/Home3.tsx). */
 export function usePick(p: DayPick) {
+  const c = useApp();
   const ui = useUi();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
@@ -374,8 +375,10 @@ export function usePick(p: DayPick) {
   const notNow = () =>
     run(async () => {
       await tapDay({ t: "notNow", id }, async () => {
-        const r = await ui.act({ type: "move", id, op: "snooze" }, { quiet: true, silentError: true });
-        toast(r.ok ? "Merlin can show it again in 7 days." : r.message || "That didn't save. Try again.", !r.ok, r.ok ? { action: { label: "Undo", onClick: () => void trySave(toast, () => ui.act({ type: "move", id, op: "undo" }, { quiet: true, silentError: true })).then(() => loadDay()) } } : undefined);
+        // The new Home: Not now is for good.
+        const gone = !!c.me.home4;
+        const r = await ui.act({ type: "move", id, op: "snooze", ...(gone ? { gone: true } : {}) }, { quiet: true, silentError: true });
+        toast(r.ok ? (gone ? `${name} is off Home.` : "Merlin can show it again in 7 days.") : r.message || "That didn't save. Try again.", !r.ok, r.ok ? { action: { label: "Undo", onClick: () => void trySave(toast, () => ui.act({ type: "move", id, op: "undo" }, { quiet: true, silentError: true })).then(() => loadDay()) } } : undefined);
         return r.ok;
       });
     });
@@ -621,7 +624,7 @@ export function useFollow(f: DayFollow, pipe: PipelineView | null) {
     if (busy || !f.entry) return;
     setNote(false);
     setBusy(true);
-    await tapDay({ t: "followed", key: f.key }, async () => said(await pipelineAct({ type: "pipeline.snooze", id: f.entry! })));
+    await tapDay({ t: "followed", key: f.key }, async () => said(await pipelineAct({ type: "pipeline.snooze", id: f.entry!, ...(c.me.home4 ? { tomorrow: true } : {}) })));
     setBusy(false);
   };
   const rec = f.entry ? (pipe?.entries.find((e) => e.id === f.entry) ?? null) : null;
@@ -664,11 +667,14 @@ export function useFollow(f: DayFollow, pipe: PipelineView | null) {
       }
     }
   };
+  // The new Home puts it off until tomorrow, and says so.
+  const laterWord = c.me.home4 ? "Later" : "Not now";
   const away = () => void (f.hide === "later" ? later() : hide());
   const sheet =
     note && rec ? (
         <FollowUpSheet
           onLater={f.hide === "later" ? () => void later() : undefined}
+          laterWord={laterWord}
           f={pipe?.due.find((x) => x.id === rec.id) ?? null}
           rec={rec}
           me={c.me}
@@ -677,11 +683,11 @@ export function useFollow(f: DayFollow, pipe: PipelineView | null) {
           onReplied={rec.ask ? () => (setNote(false), void tapDay({ t: "followed", key: f.key, to: "replied" }, async () => said(await pipelineAct({ type: "pipeline.move", id: rec.id, stage: "replied", from: rec.stage })))) : undefined}
         />
     ) : null;
-  return { busy, toDeal, go: () => void go(), away, sheet };
+  return { busy, toDeal, go: () => void go(), away, sheet, awayWord: f.hide === "later" ? laterWord : "Hide" };
 }
 export function FollowRow({ f, pipe }: { f: DayFollow; pipe: PipelineView | null }) {
   const c = useApp();
-  const { busy, toDeal, go, away, sheet } = useFollow(f, pipe);
+  const { busy, toDeal, go, away, sheet, awayWord } = useFollow(f, pipe);
   return (
     <li className="dl-f" data-follow={f.kind} data-follow-key={f.key}>
       <button type="button" className="dl-f-t" onClick={toDeal}>
@@ -689,8 +695,8 @@ export function FollowRow({ f, pipe }: { f: DayFollow; pipe: PipelineView | null
       </button>
       <div className="dl-f-b">
         <span className={`dl-why ${f.tone}`}>{f.why}</span>
-        <button type="button" className="dl-link" data-follow-hide disabled={busy} title={f.hide === "later" ? "Not now" : "Hide"} aria-label={`${f.hide === "later" ? "Not now" : "Hide"}: ${f.title}`} onClick={away}>
-          {c.me.look2?.home ? <Ic n="x" /> : f.hide === "later" ? "Not now" : "Hide"}
+        <button type="button" className="dl-link" data-follow-hide disabled={busy} title={awayWord} aria-label={`${awayWord}: ${f.title}`} onClick={away}>
+          {c.me.look2?.home ? <Ic n="x" /> : awayWord}
         </button>
         <button type="button" className="m-btn m-btn-secondary dl-f-go" data-follow-go disabled={busy} onClick={go}>
           {f.button}

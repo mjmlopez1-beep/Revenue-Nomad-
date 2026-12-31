@@ -19,7 +19,7 @@
 import { Room } from "./room";
 import { took } from "./slow";
 import { movesFor, ledBy, warmFor, type MovesAnswer } from "./movesView";
-import { SNOOZE_DAYS, buildMove, moveFacts, type Move } from "./moves";
+import { SNOOZE_DAYS, GONE_DAYS, buildMove, moveFacts, type Move } from "./moves";
 import { radarView } from "./radar";
 import { companiesIn, sigAgeDays, type RadarDayCount } from "./radar/types";
 import { home3For, home4For, committedVersion, loadSeed, loadState, memberByToken, memberOwnCompanyIds, pinFreeMove, tableInternals as T, zoneOf, type Member, type Seed, type State } from "./table";
@@ -126,7 +126,7 @@ async function build(token: string, tz: string, nowMs: number, since: string | n
   lap("ways in");
   const home3 = home3For(seed, s, m);
   const home4 = home4For(seed, s, m);
-  const targets = waiting.map((t) => ({ ...t, way: recs.get(t.co.id)?.wayIn ?? null, why: recs.get(t.co.id)?.reason?.line ?? null, ...((home3 || home4) && waitOff(log?.off, t.entry, nowMs) ? { later: true as const } : {}) }));
+  const targets = waiting.map((t) => ({ ...t, way: recs.get(t.co.id)?.wayIn ?? null, why: recs.get(t.co.id)?.reason?.line ?? null, ...((home3 || home4) && waitOff(log?.off, t.entry, nowMs, home4) ? { later: true as const } : {}) }));
   const answers = askAnswers(seed, s, m.id, pipe.intros);
   // Fractionals: a target or a pick the member has no warm path into, by name.
   const open = [...waiting.slice(0, TIES_MAX).map((t) => ({ id: t.co.id, target: true })), ...mv.picks.map((x) => ({ id: x.wire.id, target: false }))];
@@ -285,7 +285,7 @@ async function replyOf(token: string, mv: MovesAnswer, x: { plan: NonNullable<Re
     nowMs, today, tz, trial, pipe: x.pipe, raw: x.raw, answers: x.answers, off: s.pipeline?.[m.id]?.off ?? {}, picks,
     opened, decides,
     client: memberOwnCompanyIds(seed, s, m.id).size > 0,
-    aside: Object.values(s.moves?.[m.id]?.snoozed ?? {}).some((until) => localDay(Date.parse(until) - SNOOZE_DAYS * 86_400_000, tz) === today),
+    aside: Object.values(s.moves?.[m.id]?.snoozed ?? {}).some((until) => [SNOOZE_DAYS, GONE_DAYS].some((d) => localDay(Date.parse(until) - d * 86_400_000, tz) === today)),
     closes: Date.parse(trial.ends) - nowMs < (LAST_DAYS + 1) * 86_400_000 ? closing() : [],
   });
   if (!p) return null;

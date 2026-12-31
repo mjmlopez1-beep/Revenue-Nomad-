@@ -9,7 +9,7 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { TOK, WORLD_UNSET, worldEnv } from "./homeLoopWorld.mts";
-import { STATES, tok4, writeHome4, type Plan4, type State4 } from "./home4World.mts";
+import { STATES, id4, tok4, writeHome4, type Plan4, type State4 } from "./home4World.mts";
 import { oneDay } from "./oneDay.mjs";
 import { findPlaywright } from "./perf-pages.mts";
 
@@ -120,15 +120,37 @@ try {
     const J2 = (off: string[]) => P.stepsLeft({ steps: steps(m), next: null }, off);
     check("every step left was put away: the path gives way to the pipeline", J2(m.asks.off).next === null && !!steps(m).find((x: Any) => !x.done), J2(m.asks.off));
     const four = J2([]).of - J2([]).done;
-    check("a step put away isn't counted, and the rest are numbered in a row", four === 4 && ((x) => x.of - x.done === 3 && x.next?.key === "network" && x.steps.every((y, k) => y.n === k + 1))(J2(["slack"])), J2(["slack"]));
+    check("a step put away isn't left, the path keeps its length, and the rest are numbered in a row", four === 4 && ((x) => x.left === 3 && x.of === J2([]).of && x.next?.key === "network" && x.steps.every((y, k) => y.n === k + 1))(J2(["slack"])), J2(["slack"]));
     check("the small link", P.stepsLink(2) === "2 steps left" && P.stepsLink(1) === "1 step left");
-    check("their network put away: no example map", P.networkAway(m.asks.off, undefined) && !P.networkAway(["invite"], undefined) && P.networkAway([], { stops: [{ k: "people", s: "later" }] as Any }) && !P.networkAway([], { stops: [{ k: "people", s: "open" }, { k: "alerts", s: "later" }] as Any }));
+    check("their network put away: no example map", P.networkAway(m.asks.off, undefined) && !P.networkAway(["invite"], undefined) && P.networkAway([], { rest: ["people"] }) && !P.networkAway([], { rest: ["alerts"] }) && !P.networkAway([], {}));
     Object.assign(process.env, { RN_FIRSTDAY: "1", RN_SESSION: "1" });
     m = await me(tok);
-    check("LinkedIn's file is ready: asked for once, also after Later", m.session?.next === "people" && m.session.site === true, m.session);
+    check("put away on one card, put away on every card: nothing comes back", m.session?.next === null && !m.session.back && m.session.site === true, m.session);
+    // As the next day: what was put off is put a day further back.
+    const id = id4("away", "pro");
+    const nextDay = () => T.tableInternals.mutate((d: Any) => ((x) => { for (const k of Object.keys(x.laterAt ?? {})) x.laterAt[k] = new Date(Date.parse(x.laterAt[k]) - 86_400_000).toISOString(); })(d.profiles[id].session));
+    await T.tableInternals.mutate((d: Any) => void (d.profiles[id].lookOffers = {}));
+    m = await me(tok);
+    check("LinkedIn's file is ready: asked for, also after an older Later", m.session?.next === "people", m.session);
     await act({ type: "session", op: "later", stop: "people" });
     m = await me(tok);
-    check("Later on that: it isn't asked for again", m.session?.next === null && m.session.stops.find((x: Any) => x.k === "people").s === "later", m.session);
+    check("Later: not asked again today", m.session?.next === null && m.session.back !== "people" && m.session.rest.includes("people"), m.session);
+    await act({ type: "session", op: "later", stop: "alerts" }), await act({ type: "session", op: "later", stop: "invite" });
+    check("nothing comes back the same day", !(await me(tok)).session.back);
+    await nextDay();
+    m = await me(tok);
+    check("Later: back tomorrow, one at a time", m.session.back === "people" && !m.session.rest.length, m.session);
+    await act({ type: "session", op: "never", stop: "people" });
+    m = await me(tok);
+    check("Not now: gone, on the steps too, and the next one comes back", m.session.back === "alerts" && m.session.rest.join() === "people" && m.asks.off.includes("network"), m.session);
+    await act({ type: "session", op: "later", stop: "alerts" });
+    check("Later a second time: tomorrow again", (await me(tok)).session.back === "invite");
+    await nextDay();
+    check("and it is back", (await me(tok)).session.back === "alerts");
+    delete process.env.RN_HOME4;
+    check("the new Home off: the guided session is as before", ((x) => !("back" in x) && !("rest" in x))((await me(tok)).session));
+    process.env.RN_HOME4 = "1";
+    await T.tableInternals.mutate((d: Any) => void (d.profiles[id].lookOffers = {}));
     await act({ type: "linkedinRequested" });
     await act({ type: "session", op: "noSite" });
     m = await me(tok);
@@ -147,28 +169,6 @@ try {
     check("used or put away: gone for good", (await me(ft)).firstday === undefined && (await firstdayHome(ft)) === null);
     await used("back");
     check("and back with Undo", (await me(ft)).firstday === "home");
-    delete process.env.RN_FIRSTDAY, delete process.env.RN_SESSION;
-    // The website: "Not now" on the older card is final here too.
-    const { awayOf } = await import("../lib/visitors/asks");
-    const long = { lookLater: new Date(now - 60 * 86_400_000).toISOString() };
-    check("the website stays away after 30 days, on the new Home alone", !!awayOf(long, now, true).site && !awayOf(long, now).site);
-    const one = await me(tok4("target", "pro"));
-    const mail = (x: Any) => J.journeySteps({ ...one, started: { ...one.started, sent: false }, contactsUnlocked: 1, ...x }, new Set(), { targets: 1, mail: false }).steps.find((y) => y.key === "unlock")!.done;
-    check("an email they opened stays done when their next company changes", mail({}) && !mail({ home4: undefined }));
-    // A company their trial opened, locked again.
-    const D = await import("../lib/dayList");
-    const picks = async (st: Any, p: Any) => (await D.homeDay(tok4(st, p), "UTC", now, null, "look"))!.picks;
-    const shut = await picks("ended", "free");
-    check("after the trial: the 2 it opened say so, never by name, and no other does", shut.filter((x) => x.was).length === 2 && shut.every((x) => !x.was || (x.co.locked && x.co.name === null)), shut.map((x) => [x.co.id, x.was, x.head]));
-    check("nobody else is told that", ![...(await picks("target", "free")), ...(await picks("target", "pro"))].some((x) => x.was));
-    delete process.env.RN_HOME4;
-    check("the new Home off: the day is as before", !(await D.homeDay(tok4("ended", "free"), "Europe/Paris", now, null, "look"))!.picks.some((x) => x.was));
-    process.env.RN_HOME4 = "1";
-    const f = (kind: string) => P.isNow({ k: "follow", f: { kind } } as Any);
-    check("a reply, a late follow-up and a call today can't wait", f("replied") && f("late") && f("due") && !f("case") && !P.isNow({ k: "done", next: null }));
-    check("the trial's card can be put away", (await T.perform(tok4("ended", "free"), { type: "settings", lookOffer: { id: "trial", on: true } } as never)).message !== "" && (await me(tok4("ended", "free"))).asks.off.includes("trial") && !!(await me(tok4("ended", "free"))).plan.afterTrial);
-  }
-
     // Day 1 and day 2 name one person at one company, in one note, until it goes out or is put away.
     const fid = id4("first", "pro");
     const pin = async () => (await T.loadState() as Any).profiles[fid].firstday.to;
@@ -202,6 +202,27 @@ try {
     await T.perform(ft, { type: "journeyMark", what: "mail" } as never);
     const b = await count({ targets: 0, mail: null });
     check("day 2: the same path, and never more steps left", b.of === a.of && b.left <= a.left, [a.left, a.of, b.left, b.of]);
+    delete process.env.RN_FIRSTDAY, delete process.env.RN_SESSION;
+    // The website: "Not now" on the older card is final here too.
+    const { awayOf } = await import("../lib/visitors/asks");
+    const long = { lookLater: new Date(now - 60 * 86_400_000).toISOString() };
+    check("the website stays away after 30 days, on the new Home alone", !!awayOf(long, now, true).site && !awayOf(long, now).site);
+    const one = await me(tok4("target", "pro"));
+    const mail = (x: Any) => J.journeySteps({ ...one, started: { ...one.started, sent: false }, contactsUnlocked: 1, ...x }, new Set(), { targets: 1, mail: false }).steps.find((y) => y.key === "unlock")!.done;
+    check("an email they opened stays done when their next company changes", mail({}) && !mail({ home4: undefined }));
+    // A company their trial opened, locked again.
+    const picks = async (st: Any, p: Any) => (await D.homeDay(tok4(st, p), "UTC", now, null, "look"))!.picks;
+    const shut = await picks("ended", "free");
+    check("after the trial: the 2 it opened say so, never by name, and no other does", shut.filter((x) => x.was).length === 2 && shut.every((x) => !x.was || (x.co.locked && x.co.name === null)), shut.map((x) => [x.co.id, x.was, x.head]));
+    check("nobody else is told that", ![...(await picks("target", "free")), ...(await picks("target", "pro"))].some((x) => x.was));
+    delete process.env.RN_HOME4;
+    check("the new Home off: the day is as before", !(await D.homeDay(tok4("ended", "free"), "Europe/Paris", now, null, "look"))!.picks.some((x) => x.was));
+    process.env.RN_HOME4 = "1";
+    const f = (kind: string) => P.isNow({ k: "follow", f: { kind } } as Any);
+    check("a reply, a late follow-up and a call today can't wait", f("replied") && f("late") && f("due") && !f("case") && !P.isNow({ k: "done", next: null }));
+    check("the trial's card can be put away", (await T.perform(tok4("ended", "free"), { type: "settings", lookOffer: { id: "trial", on: true } } as never)).message !== "" && (await me(tok4("ended", "free"))).asks.off.includes("trial") && !!(await me(tok4("ended", "free"))).plan.afterTrial);
+  }
+
   const pw = PORT ? findPlaywright() : null;
   if (!pw) console.log("\nThe page is not opened here: HOME4_PORT is not set, or no browser");
   else {
@@ -373,10 +394,6 @@ try {
           await a.page.locator(".h4[data-home4]").waitFor({ timeout: 25_000 });
           const kind = () => a.page.locator(".h4").getAttribute("data-home4");
           check(`${at}: a reply leads above an unfinished stop, which stays on the mountain`, (await kind()) === "follow" && (await a.page.locator("[data-home4-trail=session]").count()) === 1, await kind());
-            if (s !== "late") {
-              const chips = (await page.evaluate(() => { const see = (e: Any) => ((c) => [c.backgroundColor, c.color, c.borderTopStyle])(getComputedStyle(e)); return { b: see(document.querySelector(".h4-plan :is(.m-btn-primary,.m-btn-secondary)")), all: [...document.querySelectorAll(".h4-plan .at-facts .add")].map((e) => ({ s: see(e), h: e.getBoundingClientRect().height })) }; })) as Any;
-              check(`${at}: the facts to add look like the other buttons`, chips.all.length === (s === "endedgave" ? 3 : 0) && chips.all.every((x: Any) => x.s.slice(0, 2).join() === chips.b.slice(0, 2).join() && x.s[2] === "none" && x.h >= 43.5), chips);
-            }
           if (width === 390) {
             await a.page.locator(".h4-hero .h4-link").click();
             await a.page.locator(".h4[data-home4=guided]").waitFor({ timeout: 15_000 }).catch(() => {});

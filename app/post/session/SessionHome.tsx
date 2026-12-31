@@ -25,11 +25,11 @@ const TINT = ["#d9ecc0", "#f7c9a4", "#bfe0e4", "#f8d27c", "#e6d3e8"];
 const first = (n: string) => n.trim().split(/\s+/)[0];
 
 /** The next stop, for Home and for the first day's Home (ui3/firstday/FirstHome.tsx): the line, then its ask. */
-export function NextAsk({ s, v }: { s: SessionMe; v: SessionView }) {
+export function NextAsk({ s, v, again }: { s: SessionMe; v: SessionView; /** One put off on an earlier day. */ again?: boolean }) {
   const c = useApp();
-  const k = s.next;
+  const k = again ? (s.back ?? null) : s.next;
   if (!k) return null;
-  const later = () => void c.act({ type: "session", op: "later", stop: k }, { quiet: true, silentError: true });
+  const later = () => void c.act({ type: "session", op: again ? "never" : "later", stop: k }, { quiet: true, silentError: true });
   const won = (to: "found" | "posted" | "sent") => async () => {
     await c.act({ type: "session", op: "back", stop: k }, { quiet: true, silentError: true });
     openSession(to);
@@ -37,12 +37,12 @@ export function NextAsk({ s, v }: { s: SessionMe; v: SessionView }) {
   const Ask = askOf[k];
   return (
     <div className="gsn-next" data-session-ask={k}>
-      <StopLine me={s} at={k} />
-      {k === "note" ? <NoteAsk v={v} later={later} /> : Ask ? <Ask home me={c.me} v={v} act={c.act} later={later} won={won(k === "people" ? "found" : k === "alerts" ? "posted" : "sent")} /> : null}
+      {again ? null : <StopLine me={s} at={k} />}
+      {k === "note" ? <NoteAsk v={v} later={later} again={again} /> : Ask ? <Ask home again={again} me={c.me} v={v} act={c.act} later={later} won={won(k === "people" ? "found" : k === "alerts" ? "posted" : "sent")} /> : null}
     </div>
   );
 }
-function NoteAsk({ v, later }: { v: SessionView; later: () => void }) {
+function NoteAsk({ v, later, again }: { v: SessionView; later: () => void; again?: boolean }) {
   const c = useApp();
   const l = v.lead;
   if (!l?.name || !l.note) return null;
@@ -51,14 +51,14 @@ function NoteAsk({ v, later }: { v: SessionView; later: () => void }) {
       c="sun"
       l={
         <>
-          <h2 className="gsn-h">Next, send your first note.</h2>
+          <h2 className="gsn-h">{again ? "Send your first note." : "Next, send your first note."}</h2>
           <p className="gsn-p">{l.head}</p>
           <button type="button" className="m-btn m-btn-primary gsn-b" onClick={() => (setCompanyIntent(l.id, "draft"), c.openCompany(l.id))}>
             Read my note
             <Arrow />
           </button>
           <div className="gsn-q">
-            <Later go={later} />
+            <Later go={later} again={again} />
           </div>
         </>
       }

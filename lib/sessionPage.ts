@@ -44,7 +44,7 @@ async function whoOf(token: string | null): Promise<Who | null> {
 export async function sessionView(token: string | null, zone: string | null = null, nowMs = Date.now()): Promise<SessionView | null> {
   if (!(await whoOf(token))) return null;
   // Its five, kept from set-up, and the first worked out in full. This also opens what the trial opens, so everything below is read after it.
-  const home = await firstdayHome(token, zone, nowMs);
+  const home = await firstdayHome(token, zone, nowMs, true);
   if (!home) return null;
   const five = [...(home.lead ? [home.lead] : []), ...home.more];
   const w = (await whoOf(token))!;
@@ -69,7 +69,7 @@ export async function sessionView(token: string | null, zone: string | null = nu
 /** Their first company as Slack's first alert says it (lib/notify). Null for everyone not in the session. */
 export async function sessionLead(token: string | null): Promise<WelcomePick | null> {
   if (!(await whoOf(token))) return null;
-  const l = (await firstdayHome(token))?.lead;
+  const l = (await firstdayHome(token, null, Date.now(), true))?.lead;
   if (!l) return null;
   // The name stands above the line, so the line goes on without it.
   const why = l.name && l.head.startsWith(`${l.name} `) ? l.head.slice(l.name.length + 1).replace(/^is (?=\w+ing\b)/, "") : l.head;

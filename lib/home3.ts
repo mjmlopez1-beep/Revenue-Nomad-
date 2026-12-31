@@ -19,4 +19,5 @@ export const home3On = (who: Home3Who): boolean => ((v) => v === "1" || (v === "
 export const WAIT_DAYS = 7;
 /** Its key among the rows a member put away (lib/pipeline.ts hideRow). */
 export const waitKey = (entry: string) => `wait:${entry}`;
-export const waitOff = (off: Record<string, string> | undefined, entry: string, nowMs: number): boolean => ((at) => !!at && nowMs - Date.parse(at) < WAIT_DAYS * 86_400_000)(off?.[waitKey(entry)]);
+/** `gone`: on the new Home (RN_HOME4) Not now is for good. */
+export const waitOff = (off: Record<string, string> | undefined, entry: string, nowMs: number, gone = false): boolean => ((at) => !!at && (gone || nowMs - Date.parse(at) < WAIT_DAYS * 86_400_000))(off?.[waitKey(entry)]);

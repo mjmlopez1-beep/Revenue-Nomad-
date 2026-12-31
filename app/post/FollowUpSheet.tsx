@@ -61,7 +61,7 @@ export function FollowUpSheet(p: FollowUpProps) {
   return p.rec.intro?.yes && i && !i.c.hidden ? <CompanyNoteSheet i={i} radar={null} by={by} onClose={p.onClose} /> : <FollowUpNote {...p} />;
 }
 
-function FollowUpNote({ f, rec, me, onClose, paper, onReplied, nudge = true, onMaybe, onLater }: { /** Always a draft (lib/pipelineNote.ts nudge): never "Nothing new to add yet". */ nudge?: boolean; /** Copied or opened in their mail, not sent: the page asks "Did you send it?", and nothing is logged here. */ onMaybe?: () => void; /** "Not now", beside the draft. */ onLater?: () => void; /** Merlin can't see a reply on this deal (PipelineRec.ask): the member says it came, and the deal moves to Replied. */ onReplied?: () => void; f: FollowUpRec | null; rec: PipelineRec; me: Me; onClose: () => void; /** Home's next move on a deal: the note is about this proposal or contract. */ paper?: "proposal" | "contract" }) {
+function FollowUpNote({ f, rec, me, onClose, paper, onReplied, nudge = true, onMaybe, onLater, laterWord = "Not now" }: { /** "Later" on the new Home. */ laterWord?: string; /** Always a draft (lib/pipelineNote.ts nudge): never "Nothing new to add yet". */ nudge?: boolean; /** Copied or opened in their mail, not sent: the page asks "Did you send it?", and nothing is logged here. */ onMaybe?: () => void; /** "Not now", beside the draft. */ onLater?: () => void; /** Merlin can't see a reply on this deal (PipelineRec.ask): the member says it came, and the deal moves to Replied. */ onReplied?: () => void; f: FollowUpRec | null; rec: PipelineRec; me: Me; onClose: () => void; /** Home's next move on a deal: the note is about this proposal or contract. */ paper?: "proposal" | "contract" }) {
   const toast = useToast();
   const plan = usePlanNote();
   const company = rec.name ?? "the company";
@@ -188,7 +188,7 @@ function FollowUpNote({ f, rec, me, onClose, paper, onReplied, nudge = true, onM
     <>
       {onLater ? (
         <button type="button" className={`btn ${plan ? "mn-go" : "mn-done"}`} data-follow-later onClick={onLater}>
-          Not now
+          {laterWord}
         </button>
       ) : null}
       {onReplied ? (

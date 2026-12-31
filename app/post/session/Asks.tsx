@@ -21,6 +21,8 @@ export interface AskProps {
   act: Act;
   /** On Home: one size down, and "Next, " before the ask. */
   home?: boolean;
+  /** On Home again, a day after "Later": no "Next, ", and "Not now" in its place. */
+  again?: boolean;
   /** Quiet way past this stop. */
   later: () => void;
   /** The stop is done: its result. */
@@ -35,7 +37,7 @@ const Quiet = ({ t, go, off }: { t: string; go: () => void; off?: boolean }) => 
     {t}
   </button>
 );
-export const Later = ({ go }: { go: () => void }) => <Quiet t="Later" go={go} />;
+export const Later = ({ go, again }: { go: () => void; again?: boolean }) => <Quiet t={again ? "Not now" : "Later"} go={go} />;
 
 /** One tap to the file: the picker opens at once, and the file is read here. */
 export function FileButton({ won, label = "I have the file", main = false, onErr }: { won: () => Promise<void> | void; label?: string; main?: boolean; onErr: (t: string | null) => void }) {
@@ -74,7 +76,7 @@ const GOOGLE_SAID: Record<string, string> = {
   scopes: "Check both boxes on Google's screen, then try again.",
   failed: "Google didn't connect. Try again.",
 };
-export function PeopleAsk({ me, v, home, later, won, said }: AskProps) {
+export function PeopleAsk({ me, v, home, again, later, won, said }: AskProps) {
   const [err, setErr] = useState<string | null>(said && said !== "connected" ? GOOGLE_SAID[said] ?? GOOGLE_SAID.failed : v.people.google === "again" ? "Google got disconnected. Connect it again." : null);
   const p = v.people;
   const google = p.google === "ask" || p.google === "again";
@@ -82,7 +84,7 @@ export function PeopleAsk({ me, v, home, later, won, said }: AskProps) {
   const lead = google && (p.googleFirst || !p.files) && said !== "blocked";
   const n = v.five.length;
   const five = n === 1 ? "this company" : `these ${n} companies`;
-  const head = p.asked === "due" ? "Your LinkedIn file should be ready." : home ? `Next, see who you know at ${five}.` : `See who you know at ${five}.`;
+  const head = p.asked === "due" ? "Your LinkedIn file should be ready." : home && !again ? `Next, see who you know at ${five}.` : `See who you know at ${five}.`;
   return (
     <Split
       c="teal"
@@ -107,7 +109,7 @@ export function PeopleAsk({ me, v, home, later, won, said }: AskProps) {
             {lead && p.files && p.asked !== "due" ? <Quiet t="Use LinkedIn instead" go={() => openSession("linkedin")} /> : null}
             {p.files && !lead && p.asked !== "due" ? <FileButton won={won} onErr={setErr} /> : null}
             {google && !lead && said !== "blocked" ? <Quiet t="Use Google instead" go={() => startGoogle({ from: "session" })} /> : null}
-            <Later go={later} />
+            <Later go={later} again={again} />
           </div>
         </>
       }
@@ -183,7 +185,7 @@ export function LinkedInAsk({ me, v, act, won, onAsked }: { me: Me; v: SessionVi
 const SLACK_SAID: Record<string, string> = { denied: "Slack isn't connected yet.", failed: "Slack didn't connect. Try again, or use email." };
 /** The first company's line, without its name in front. */
 export const leadLine = (v: SessionView): string => (v.lead ? underName(v.lead) : "");
-export function AlertsAsk({ v, act, home, later, won, said }: AskProps) {
+export function AlertsAsk({ v, act, home, again, later, won, said }: AskProps) {
   const [err, setErr] = useState<string | null>((said && SLACK_SAID[said]) || null);
   const [busy, setBusy] = useState<"slack" | "email" | null>(null);
   const confirm = v.slack.state === "confirm";
@@ -209,7 +211,7 @@ export function AlertsAsk({ v, act, home, later, won, said }: AskProps) {
       c="plum"
       l={
         <>
-          <H home={home}>{confirm ? `Post your alerts in ${v.slack.channel ?? "that channel"}?` : home ? "Next, get your first company alert." : "Get your first company alert."}</H>
+          <H home={home}>{confirm ? `Post your alerts in ${v.slack.channel ?? "that channel"}?` : home && !again ? "Next, get your first company alert." : "Get your first company alert."}</H>
           <p className="gsn-p">{confirm ? "Everyone in that channel will see them." : "Merlin will let you know when a company might need you."}</p>
           <Oops t={err} />
           {confirm ? (
@@ -233,7 +235,7 @@ export function AlertsAsk({ v, act, home, later, won, said }: AskProps) {
               </a>
             ) : null}
             {confirm || v.slack.can ? <Quiet t="Use email instead" go={() => void email()} off={!!busy} /> : null}
-            <Later go={later} />
+            <Later go={later} again={again} />
           </div>
         </>
       }
@@ -243,7 +245,7 @@ export function AlertsAsk({ v, act, home, later, won, said }: AskProps) {
 }
 
 const firstOf = (n: string) => n.trim().split(/\s+/)[0];
-export function InviteAsk({ me, v, home, later, won }: AskProps) {
+export function InviteAsk({ me, v, home, again, later, won }: AskProps) {
   const [mail, setMail] = useState<string | null>(v.invite ? null : "");
   const [note, setNote] = useState<GrowNote | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -298,7 +300,7 @@ export function InviteAsk({ me, v, home, later, won }: AskProps) {
           <div className="gsn-q">
             {note?.canSend ? <Quiet t="Copy it instead" go={() => void send("copy")} off={busy} /> : null}
             {note || !typed ? <Quiet t="Pick someone else" go={other} off={busy} /> : null}
-            <Later go={later} />
+            <Later go={later} again={again} />
           </div>
         </>
       }
