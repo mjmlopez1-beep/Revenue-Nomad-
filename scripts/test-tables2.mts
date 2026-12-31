@@ -272,15 +272,20 @@ let failed = await r.end();
 /* ---------- switched off, and "owner" for a member who is not one ---------- */
 for (const [say, env] of [["off", {}], ["owner only, another member", { RN_TABLES2: "owner" }]] as const) {
   const x = await rig(`tables2, ${say}`, PORT + 1, { env: { RN_NEED: "1", RN_HOME4: "1", ...env }, world });
-  for (const t of ["people", "seats"]) {
-    const p = await x.open(W.TOK.LONG, `/?p=table&t=${t}`);
-    await p.locator(ROW).first().waitFor();
-    x.check(`${t}: the page as it was`, (await p.locator(".cg3.t2, .cg3-face").count()) === 0 && (await p.locator(".wb-host, .wb-list, .wb-scroll").count()) > 0);
-    await p.context().close();
+  try {
+    for (const t of ["people", "seats"]) {
+      const p = await x.open(W.TOK.LONG, `/?p=table&t=${t}`);
+      await p.locator(ROW).first().waitFor();
+      x.check(`${t}: the page as it was`, (await p.locator(".cg3.t2, .cg3-face").count()) === 0 && (await p.locator(".wb-host, .wb-list, .wb-scroll").count()) > 0);
+      await p.context().close();
+    }
+    const me = await x.call(W.TOK.LONG, "GET", "/api/table");
+    const known = await x.call(W.TOK.LONG, "GET", "/api/paths?known=1");
+    x.check("nothing about it is sent", !!me.j.me && !/"tables2"/.test(JSON.stringify(me.j)) && !/"marks"/.test(JSON.stringify(known.j)));
+  } catch (e) {
+    // Said as a failure, so the server below is always closed.
+    x.check(`${say}: every page opened`, false, String((e as Error).message).slice(0, 300));
   }
-  const me = await x.call(W.TOK.LONG, "GET", "/api/table");
-  const known = await x.call(W.TOK.LONG, "GET", "/api/paths?known=1");
-  x.check("nothing about it is sent", !!me.j.me && !/"tables2"/.test(JSON.stringify(me.j)) && !/"marks"/.test(JSON.stringify(known.j)));
   failed += await x.end();
 }
 process.exit(failed ? 1 : 0);
