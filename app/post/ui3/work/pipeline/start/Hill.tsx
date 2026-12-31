@@ -6,6 +6,7 @@
  * (begin.ts). The companies are Home's own for the day, in Home's order: Free's one free unlock is the same company here.
  */
 import type { DayPick } from "@/lib/dayTypes";
+import { proposalsSoonNow } from "@/lib/soon";
 import { useToast } from "../../../../../ui/shared";
 import { CoLink } from "../../../../CoLink";
 import { openPlans } from "../../../../Billing";
@@ -45,7 +46,9 @@ export function PickButton({ p, cls, white }: { p: DayPick; cls: string; /** The
   return <UnlockCoButton i={{ c: { id: p.co.id, empty: p.empty } }} className={white} coin />;
 }
 
-const linesOf = (p: DayPick): string[] => [...(p.signal && !p.fill ? [p.signal] : []), ...(p.fits ? ["Fits your ideal client"] : []), ...(p.warm ? ["You have a warm path there"] : p.conn ? ["You have a connection there"] : [])].slice(0, 3);
+/** How new the news is, from the day's own words (lib/company/record.ts signalWords). */
+const ageOf = (signal: string): string | null => (signal === "Signal this week" ? "New this week" : /^Signal \d+ days ago$/.test(signal) ? signal.replace("Signal", "News from") : null);
+const linesOf = (p: DayPick): string[] => [...(ageOf(p.signal) ? [ageOf(p.signal)!] : []), ...(p.fits ? ["Fits your ideal client"] : []), ...(p.warm ? ["You have a warm path there"] : p.conn ? ["You have a connection there"] : [])].slice(0, 3);
 
 export function Hill() {
   const h = useHost();
@@ -126,14 +129,16 @@ function Scene({ phone, rest, wait, first }: { phone: boolean; rest: DayPick[]; 
           </button>
         ) : null}
       </div>
-      {n ? <p>{`${n} more ${fit ? (n === 1 ? "that fits you" : "that fit you") : "to go after"}`}</p> : null}
+      {n ? <p>{`${n} more ${fit ? (n === 1 ? "that fits you" : "that fit you") : "to go after"}`}</p> : wait ? null : <p>Your companies start here.</p>}
       {wait || n ? (
         <ul>
           {wait ? Array.from({ length: MORE }, (_, k) => <li key={k} className="ps-co" aria-hidden="true" />) : rest.map((p) => <Row key={p.co.id} p={p} />)}
         </ul>
       ) : (
         <span className="ps-none" aria-hidden="true">
-          <Pic k="company" s={130} />
+          <i />
+          <i />
+          <i />
         </span>
       )}
       {first || wait ? (
@@ -156,7 +161,7 @@ function Scene({ phone, rest, wait, first }: { phone: boolean; rest: DayPick[]; 
           <li key={s.name} style={{ "--at": `${s.at}%` } as React.CSSProperties}>
             <span className="ps-say">
               <h3>{s.name}</h3>
-              <p>{s.says}</p>
+              <p>{(!proposalsSoonNow() && s.open) || s.says}</p>
             </span>
             <Pic k={s.pic} s={118} />
             <i aria-hidden="true" />

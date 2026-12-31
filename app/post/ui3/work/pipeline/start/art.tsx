@@ -94,11 +94,11 @@ export const Pic = ({ k, s = 100 }: { k: PicName; s?: number }) => (
 export const PIC_OF: Record<DealAct | Exclude<MoneyAct, "build">, PicName> = { first: "company", note: "note", follow: "day", call: "call", proposal: "proposal", client: "won", goal: "goal", upload: "upload" };
 
 /** The five stages after Target: what Merlin does at each, and how high up the hill it is (percent of the scene). */
-export const STAGES: readonly { name: string; says: string; pic: PicName; at: number }[] = [
+export const STAGES: readonly { name: string; says: string; /** For a member who can open Proposals (lib/soon.ts). */ open?: string; pic: PicName; at: number }[] = [
   { name: "Sent", says: "Merlin writes your note.", pic: "note", at: 88.8 },
   { name: "Replied", says: "Merlin picks the day to follow up.", pic: "day", at: 82.7 },
   { name: "Meeting", says: "Merlin gets you ready for the call.", pic: "call", at: 75 },
-  { name: "Proposal", says: "Merlin reminds you to check in.", pic: "proposal", at: 67 },
+  { name: "Proposal", says: "Merlin reminds you to check in.", open: "Merlin builds your proposal and tracks engagement.", pic: "proposal", at: 67 },
   { name: "Won", says: "See what you earn all year.", pic: "won", at: 57.7 },
 ];
 
@@ -150,8 +150,8 @@ export const LandTall = () => (
     <rect width="358" height="560" fill="#24503a" />
     <circle cx="60" cy="500" r="300" fill="#2b5a43" />
     <circle cx="60" cy="500" r="190" fill="#356b50" />
-    <circle cx="58" cy="505" r="62" fill="#f2b63a" />
-    <circle cx="58" cy="505" r="46" fill="#f8d27c" />
+    <circle cx="58" cy="505" r="54" fill="#f2b63a" />
+    <circle cx="58" cy="505" r="40" fill="#f8d27c" />
     {spark(330, 40, 10)}
     {spark(320, 210, 8, "#f8d27c")}
   </svg>

@@ -126,8 +126,7 @@ function Months() {
         <circle cx={W - 120} cy="96" r="215" fill="#356b50" />
         <circle cx={W - 120} cy="58" r="72" fill="#f2b63a" />
         <circle cx={W - 120} cy="58" r="52" fill="#f8d27c" />
-        {spark(605, 60, 12)}
-        {spark(756, 34, 8, "#f8d27c")}
+        {spark(780, 40, 9, "#f8d27c")}
         <path d={`M0 ${H - 120}c216-60 432-20 648 0s324-10 432-50v170H0Z`} fill="#183f2e" />
         {pine(1062, 420, 0.9)}
         <rect y={BASE} width={W} height={H - BASE} fill="#0f2c21" />

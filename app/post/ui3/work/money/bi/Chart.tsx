@@ -468,7 +468,7 @@ export function BiChart({ page, add: ask, goal = true, sel, onMonth, onAdd, name
 }
 
 /** What the colors stand for: only the ones the chart has. */
-export function Legend({ page, goal = true, drafts }: { page: MoneyPage; drafts?: MoneyPage | null; goal?: boolean }) {
+export function Legend({ page, goal = true, drafts, title = "Next 12 months" }: { title?: string; page: MoneyPage; drafts?: MoneyPage | null; goal?: boolean }) {
   const { sum } = page;
   const on = [
     { k: "signed", t: "Signed", c: FILL.signed, is: sum.committed > 0 },
@@ -481,7 +481,7 @@ export function Legend({ page, goal = true, drafts }: { page: MoneyPage; drafts?
   ].filter((x) => x.is);
   return (
     <div className="bi-leg">
-      <b>Next 12 months</b>
+      <b>{title}</b>
       <p>
         {on.map((x) => (
           <span key={x.k}>

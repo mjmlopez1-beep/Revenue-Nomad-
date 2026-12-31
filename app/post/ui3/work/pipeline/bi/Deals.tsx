@@ -54,7 +54,7 @@ export function Deals({ q, setQ, intros, extra, toMoney }: { q: string; setQ: (q
   const head = none
     ? start ? "Your deals" : "See your next step every day."
     : q.trim() || tab === "open"
-      ? needHead(need)
+      ? !need && start?.act && !q.trim() ? "Your deals" : needHead(need) // prettier-ignore
       : tab === "won"
         ? n.won === 0 ? "No deal is won yet." : n.won === 1 ? "You won 1 deal." : `You won ${n.won.toLocaleString("en-US")} deals.` // prettier-ignore
         : tab === "lost"
