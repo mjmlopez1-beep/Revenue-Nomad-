@@ -67,7 +67,7 @@ export function IntroLine({ c }: { c: ConversationRec }) {
     return (
       <p className="pl-intro-line">
         <button type="button" className="mv-link" disabled={busy} onClick={() => void run({ type: "pipeline.intro", conversationId: c.id })}>
-          Asked {c.with.first} for an intro at {co}? Log it
+          Asked {c.with.first} for an intro to {co}? Log it
         </button>
       </p>
     );
@@ -76,7 +76,7 @@ export function IntroLine({ c }: { c: ConversationRec }) {
   return (
     <p className="pl-intro-line">
       <span>
-        {asked ? `You asked ${c.with.first} for an intro at ${co}.` : `${c.with.first} asked you for an intro at ${co}.`}{" "}
+        {asked ? `You asked ${c.with.first} for an intro to ${co}.` : `${c.with.first} asked you for an intro to ${co}.`}{" "}
         {intro.status === "made" ? "Made." : intro.status === "declined" ? "Declined." : ""}
         {intro.won ? " It led to a win." : ""}
       </span>

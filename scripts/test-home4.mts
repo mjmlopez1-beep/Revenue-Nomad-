@@ -5,7 +5,7 @@
  *   npm run build && HOME4_PORT=4862 npx tsx scripts/test-home4.mts      and then the page, in Chromium at 1440 and 390
  */
 import { spawn, type ChildProcess } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { TOK, WORLD_UNSET, worldEnv } from "./homeLoopWorld.mts";
@@ -91,7 +91,7 @@ try {
   }
 
   console.log("\n3. The words");
-  check("how people say it", P.sayWay("Marcus Bell decides there.") === "Marcus is the decision maker." && P.sayWay("You know the CRO directly.") === "You know the CRO directly." && P.followWords({ kind: "late", act: "note", title: "Marcus Bell", why: "Late by 6 days", co: null } as Any).p === "6 days late.");
+  check("how people say it", P.sayWay("Marcus Bell decides there.") === "Marcus is the decision maker." && P.sayWay("You know the CRO directly.") === "You know the CRO directly." && P.followWords({ kind: "late", act: "note", title: "Marcus Bell", why: "6 days overdue", co: null } as Any).p === "6 days overdue.");
   const back = (why: string) => P.followWords({ kind: "replied", act: "deal", title: "Marcus Bell replied", why, co: null } as Any).p;
   check("someone wrote back: Replied, and when", back("Replied 3 days ago") === "Replied 3 days ago" && back("Replied today") === "Replied today", back("Replied today"));
   const row = (level: string, direct = true) => ({ level, direct, via: "x" }) as Any;
@@ -107,6 +107,15 @@ try {
   const pick = (x: Any) => ({ co: { id: "c", name: null, locked: true }, head: "", fits: true, facts: "SaaS · 51–200 people · Colorado", ...x }) as Any;
   check("a locked card says what it is, then why, and never twice", P.kindOf(pick({})) === "SaaS company" && P.reasonOf(pick({ head: "This company matches your ideal client on size." })) === "51–200 people · Colorado");
   check("the name stands above the reason, not in it", P.reasonOf(pick({ co: { id: "c", name: "Kestrel Bio" }, head: "Kestrel Bio is hiring a fractional CRO." })) === "Hiring a fractional CRO");
+  {
+    // The lines the owner's review replaced: none is left on a page, in an email or in an answer.
+    const files = ["app", "lib"].flatMap((d) => (readdirSync(path.join(ROOT, d), { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f)).map((f) => path.join(ROOT, d, f)));
+    const GONE = /Add who you find|New companies come in tomorrow|Then you get new companies|finds companies from your function|Finding who you know|become your warm ways in|See your best way into a company|acquired a stake|was open in your trial|(Here is|Here's) what your trial gave|conversations? opened"|a month in play[^"]*`|\} in play\.`|"Intro asked"|for an intro at |`An intro(duction)? at |about your intro at |is off Home\.|is off your lists?\.["`]|the day they visit\."|one more way to be found\."|Merlin line\."|days"\} late`|Late by \$|They've had a fractional \$|New owners usually bring in operators\$/;
+    const left = files.flatMap((f) => readFileSync(f, "utf8").split("\n").filter((l) => !/^\s*(\*|\/\/|\/\*)/.test(l) && GONE.test(l)).map((l) => `${path.relative(ROOT, f)}: ${l.trim().slice(0, 120)}`));
+    check("the old lines are gone everywhere", files.length > 500 && !left.length, left);
+    check("someone at a locked company is named alone", /\$\{r\.to\.name\}\$\{r\.name \? ` at \$\{r\.name\}` : ""\}/.test(readFileSync(path.join(ROOT, "lib/dayList.ts"), "utf8")));
+  }
+  check("one is one company", P.cardsHead([pick({})], true) === "1 more company that fits you" && P.cardsHead([pick({ fits: undefined })], true) === "1 more company to go after");
   check("5 that fit, and 5 that don't all", P.cardsHead([pick({}), pick({})], true) === "2 more companies that fit you" && P.cardsHead([pick({}), pick({ fits: undefined })], false) === "2 companies to go after");
 
   console.log("\n3b. Done or put away stays that way (owner, Dec 31, 2026)");
@@ -174,6 +183,21 @@ try {
     const pin = async () => (await T.loadState() as Any).profiles[fid].firstday.to;
     const lead = (await firstdayHome(ft))!.lead!;
     check("the first note's person is kept", (await pin())?.name === lead.who?.name && !!lead.note, [await pin(), lead.who]);
+    // Not now on the first day's card puts the company away, not the card alone: it led again on Pro, and stood in the row below on Free.
+    for (const plan of ["pro", "free"] as const) {
+      const [tok, id] = [tok4("first", plan), id4("first", plan)];
+      const co = (await firstdayHome(tok))!.lead!.id;
+      const seen = async (zone: string) => (await D.homeDay(tok, zone, now, null, "look"))!.picks.some((x: Any) => x.co.id === co);
+      const zones = plan === "pro" ? ["Europe/Rome", "Europe/Oslo", "Europe/Vienna"] : ["Europe/Berlin", "Europe/Prague", "Europe/Warsaw"];
+      const before = await seen(zones[0]);
+      await T.perform(tok, { type: "firstday", op: "away", id: co } as never);
+      const away = await seen(zones[1]);
+      const kept = Object.values((await T.loadState() as Any).moves?.[id]?.snoozed ?? {}) as string[];
+      await T.perform(tok, { type: "firstday", op: "back", id: co } as never);
+      check(`${plan}: Not now on the first day's card puts its company away for good, and Undo brings it back`, before && !away && kept.length === 1 && Date.parse(kept[0]) > now + 50 * 365 * 86_400_000 && (await seen(zones[2])) && (await me(tok)).firstday === "home", [before, away, kept]);
+    }
+    await T.perform(ft, { type: "firstday", op: "away", id: "nobody" } as never), await used("back"), await firstdayHome(ft);
+    check("a company that isn't on file puts away the card alone", !Object.keys((await T.loadState() as Any).moves?.[fid]?.snoozed ?? {}).length);
     await T.perform(ft, { type: "pipeline.add", companyIds: [lead.id] } as never);
     await used("used");
     const day2 = async (zone: string) => (await D.homeDay(ft, zone, now, null, "look"))! as Any;
@@ -303,7 +327,7 @@ try {
           }
           if (s === "week4") {
             const t = await page.locator("[data-home4-trail]").innerText();
-            check(`${at}: their own pipeline is on the mountain, the steps one small link`, (await page.locator("[data-home4-trail]").getAttribute("data-home4-trail")) === "pipeline" && /in play/.test(t) && /^2 steps left$/m.test(t) && !/Only/.test(t), t);
+            check(`${at}: their own pipeline is on the mountain, the steps one small link`, (await page.locator("[data-home4-trail]").getAttribute("data-home4-trail")) === "pipeline" && /in your pipeline/.test(t) && /^2 steps left$/m.test(t) && !/Only/.test(t), t);
             if (width === 390) {
               await page.locator("[data-home4-left]").click();
               const before = await page.locator("[data-step-notnow]").count();
@@ -339,7 +363,7 @@ try {
             const o = await page.evaluate(() => {
               const top = (q: string) => document.querySelector(q)?.getBoundingClientRect().top ?? -1;
               const h4 = document.querySelector<HTMLElement>(".h4")!;
-              return { plan: top("[data-home4-plan=ended]"), hero: top(".h4-hero"), cards: top("[data-home4-cards]"), grey: h4.querySelectorAll(".td-trial, .hm-trial").length, pro: [...h4.querySelectorAll("button, a")].filter((e) => /\bPro\b/.test((e as HTMLElement).innerText)).length, was: (h4.innerText.match(/open in your trial\.?$/gim) ?? []).length };
+              return { plan: top("[data-home4-plan=ended]"), hero: top(".h4-hero"), cards: top("[data-home4-cards]"), grey: h4.querySelectorAll(".td-trial, .hm-trial").length, pro: [...h4.querySelectorAll("button, a")].filter((e) => /\bPro\b/.test((e as HTMLElement).innerText)).length, was: (h4.innerText.match(/during your trial\.?$/gim) ?? []).length };
             });
             const first = s !== "late" ? o.plan >= 0 && o.plan < o.hero : o.hero >= 0 && o.hero < o.plan && o.plan < o.cards;
             check(`${at}: the trial's card is ${s !== "late" ? "first" : "right under what can't wait"}, one ask for Pro, no second box`, first && o.pro === 1 && !o.grey, o);

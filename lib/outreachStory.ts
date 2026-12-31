@@ -738,7 +738,7 @@ export function storyNote(i: StoryIn): StoryResult {
   const ask: StoryLine = { part: "ask", text: ask0.text, cites: ask0.cites };
   const co = i.company.name ?? "your team";
   const roleSubject = t && t.kind === "role" && !stage ? (t.whom ? `The ${roleNoun(t)} you list` : `Your ${roleNoun(t)}`) : null;
-  const subject = i.mode === "intro" ? `An introduction at ${co}?` : roleSubject ?? (fn ? `${fn} at ${co}` : `A thought for ${co}`);
+  const subject = i.mode === "intro" ? `An introduction to ${co}?` : roleSubject ?? (fn ? `${fn} at ${co}` : `A thought for ${co}`);
   const build = (angle: Story["angle"], lines: StoryLine[]): Story => {
     // Keep it under 110 words: the bridge goes first, never the trigger, the proof or the ask.
     let ls = lines;

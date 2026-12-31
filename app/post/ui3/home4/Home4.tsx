@@ -91,15 +91,23 @@ export function Home4() {
   const firstOn = me.firstday === "home" && !firstGone && !me.session?.rest?.includes("note") && (!asked || "site" in asked || asked.ask === "note");
   const { d: first, wait: firstWait, read: readFirst } = useFirst(firstOn);
 
-  const firstAct = (op: "used" | "away" | "back") => c.act({ type: "firstday", op }, { quiet: true, silentError: true });
+  const firstAct = (op: "used" | "away" | "back", id?: string) => c.act({ type: "firstday", op, ...(id ? { id } : {}) }, { quiet: true, silentError: true });
   const firstUsed = !!first?.lead?.deal;
   useEffect(() => {
     if (firstUsed) void firstAct("used");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [firstUsed]);
+  // The company goes with its card, from the day in hand too, so it never comes straight back as the next one.
   const firstAway = () => {
+    const id = first?.lead?.id;
+    if (!id) return;
     setFirstGone(true);
-    void firstAct("away").then((r) => (r.ok ? toast("That card is off Home.", false, { action: { label: "Undo", onClick: () => (setFirstGone(false), void firstAct("back")) } }) : setFirstGone(false)));
+    void tapDay({ t: "notNow", id }, async () => {
+      const r = await firstAct("away", id);
+      if (r.ok) toast("Removed from Home.", false, { action: { label: "Undo", onClick: () => (setFirstGone(false), void firstAct("back", id).then(() => loadDay())) } });
+      else setFirstGone(false);
+      return r.ok;
+    });
   };
 
   // A note marked sent in its sheet, or a move on Pipeline: the day follows at once (HomeLoop.tsx does the same).
@@ -291,7 +299,7 @@ function Hero({ l, day, pipe, party }: { l: Lead; day: HomeDay; pipe: PipelineVi
           h={asked ? `You asked ${who} for an intro.` : `Your note to ${who} is sent.`}
           p={when ? `Follow up ${when} if ${who} hasn't answered.` : null}
           acts={<Go onClick={() => c.openPage("pipeline")}>See your pipeline</Go>}
-          art={<Next steps={[{ h: asked ? "Intro asked" : party === "sent" ? "Your first note" : "Note sent", p: party === "sent" ? "Sent today" : "Today", s: "did" }, ...(when ? [{ h: "Follow up", p: when.replace(/^on /, "").replace(/^./, (x) => x.toUpperCase()), s: "now" as const }] : []), { h: `${who} answers`, p: null, s: "todo" }]} />}
+          art={<Next steps={[{ h: asked ? "Intro requested" : party === "sent" ? "Your first note" : "Note sent", p: party === "sent" ? "Sent today" : "Today", s: "did" }, ...(when ? [{ h: "Follow up", p: when.replace(/^on /, "").replace(/^./, (x) => x.toUpperCase()), s: "now" as const }] : []), { h: `${who} answers`, p: null, s: "todo" }]} />}
         />
       );
     }
@@ -301,21 +309,21 @@ function Hero({ l, day, pipe, party }: { l: Lead; day: HomeDay; pipe: PipelineVi
         <Card
           kind="done"
           h="You're all caught up today."
-          p={n?.due ? `Follow up with ${firstOf(whoOf(n))} ${dayName(n.due, day.day)}.` : "New companies come in tomorrow."}
+          p={n?.due ? `Follow up with ${firstOf(whoOf(n))} ${dayName(n.due, day.day)}.` : "You'll get new companies tomorrow."}
           acts={<Go onClick={() => openMarket(c, { at: "target", why: null })}>Find more companies</Go>}
           art={<span className="h4-top"><MyFace me={c.me} s={132} /></span>}
         />
       );
     }
     case "fn":
-      return <Card kind="fn" h="What do you do for your clients?" p="Merlin finds companies from your function." acts={<Go onClick={c.openProfile}>Set your function</Go>} art={<Reach me={c.me} who={null} co={null} />} />;
+      return <Card kind="fn" h="What do you do for your clients?" p="Merlin uses your function to find companies." acts={<Go onClick={c.openProfile}>Set your function</Go>} art={<Reach me={c.me} who={null} co={null} />} />;
     case "empty": {
       const blank = icpIsBlank(c.me.icp ?? null);
       return (
         <Card
           kind="empty"
           h={blank ? "Tell Merlin who your best clients are." : "Let's find your next client."}
-          p={blank ? "Then you get new companies every day." : "Search every company on Merlin."}
+          p={blank ? "You'll get new companies every day." : "Search every company on Merlin."}
           acts={blank ? <Go onClick={c.openProfile}>Set ideal client</Go> : <Go onClick={() => openMarket(c, { at: "target", why: null })}>Find companies</Go>}
           art={<Reach me={c.me} who={null} co={null} />}
         />
@@ -375,7 +383,7 @@ function Target({ l, added }: { l: Extract<Lead, { k: "note" | "way" | "adding" 
   };
   const not = added ? <UndoAdd p={added} /> : <Quiet onClick={later} aria-label={`Not now: ${name}`}>Not now</Quiet>;
   const sheet = open ? <NextStepSheet id={t.co.id} rec={null} onClose={() => setOpen(false)} /> : null;
-  if (l.k === "adding") return <Card kind="adding" co={t.co} h={`${name} is in your pipeline.`} p="Finding who you know there." acts={<><Go onClick={() => c.openCompany(t.co.id)}>Open the company</Go>{not}</>} art={<Reach me={c.me} who={null} co={t.co} />} />;
+  if (l.k === "adding") return <Card kind="adding" co={t.co} h={`${name} is in your pipeline.`} p="Checking who you know there." acts={<><Go onClick={() => c.openCompany(t.co.id)}>Open the company</Go>{not}</>} art={<Reach me={c.me} who={null} co={t.co} />} />;
   if (l.k === "note") {
     const n = l.note;
     return (
@@ -393,12 +401,12 @@ function Target({ l, added }: { l: Extract<Lead, { k: "note" | "way" | "adding" 
       <Card
         kind={find ? "find" : "way"}
         co={t.co}
-        h={t.why ?? (find ? `Who decides at ${name}?` : sayWay(w!.head))}
+        h={t.why ?? (find ? `Who makes the call at ${name}?` : sayWay(w!.head))}
         p={t.why ? sayWay(w!.head) : null}
         acts={
           <>
             {find ? <Go href={w!.href}>{w!.button}</Go> : <Go onClick={w!.route || w!.record ? read : () => c.openCompany(t.co.id)}>{w!.button}</Go>}
-            {find ? <Quiet onClick={() => ui.openAdd({ companyId: t.co.id, mode: "person" })}>Add who you find</Quiet> : null}
+            {find ? <Quiet onClick={() => ui.openAdd({ companyId: t.co.id, mode: "person" })}>Add a contact</Quiet> : null}
             {not}
           </>
         }
@@ -419,7 +427,7 @@ function Best({ p }: { p: DayPick }) {
       kind="best"
       co={p.co}
       h={p.head}
-      p={p.was ? "This company was open in your trial." : p.why}
+      p={p.was ? "You unlocked this company during your trial." : p.why}
       acts={
         <>
           {p.can === "add" || p.can === "open-add" ? (
@@ -561,7 +569,7 @@ function Company({ p }: { p: DayPick }) {
   const c = useApp();
   const { name, busy, waiting, add, undo, notNow, openFree } = usePick(p);
   return (
-    <CoCard co={p.co} kind={kindOf(p)} why={reasonOf(p)} was={p.was ? "Was open in your trial" : null} data-pick={p.co.id} data-pick-state={p.state}>
+    <CoCard co={p.co} kind={kindOf(p)} why={reasonOf(p)} was={p.was ? "Unlocked during your trial" : null} data-pick={p.co.id} data-pick-state={p.state}>
       {p.state === "open" ? (
         <>
           <button type="button" className="h4-x" disabled={busy} onClick={() => void notNow()} aria-label={`Not now: ${name}`} title="Not now" data-pick-notnow>
@@ -586,7 +594,7 @@ function Company({ p }: { p: DayPick }) {
       ) : (
         <span className="h4-in" role="status">
           <Ic n="check" />
-          {p.state === "added" ? "In your pipeline" : p.asked ? "Intro asked" : "Note sent"}
+          {p.state === "added" ? "In your pipeline" : p.asked ? "Intro requested" : "Note sent"}
           {p.state === "added" ? (
             <button type="button" disabled={busy || waiting} onClick={() => void undo()} data-pick-undo>
               Undo
@@ -620,7 +628,7 @@ function Trail({ day }: { day: HomeDay }) {
   const sheet = open ? (
     <Sheet title="Your steps" onClose={() => setOpen(false)} className="h4-sheet">
       <div className="u3">
-        <JourneyPanel all j={j} onNotNow={(k) => notNow(askOf(k), "That step is off your list.")} />
+        <JourneyPanel all j={j} onNotNow={(k) => notNow(askOf(k), "Removed from your list.")} />
         {c.me.gdrive ? <HomeDrive on /> : null}
       </div>
     </Sheet>

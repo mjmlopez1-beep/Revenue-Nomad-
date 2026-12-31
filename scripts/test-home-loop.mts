@@ -213,17 +213,17 @@ async function inProcess() {
 
   console.log("\nMoney is only what the member typed");
   const deals = l0.pipeline.flatMap((s) => (s.key === "won" ? [] : s.deals));
-  check("the total is the sum of what they typed, said as so far while some have none", D.worth(deals) === 6000 + 8000 + 5000 + 9000 + 7000 + 12000 && D.pipelineHead(l0.pipeline) === "$47K a month in play so far.", D.pipelineHead(l0.pipeline));
+  check("the total is the sum of what they typed", D.worth(deals) === 6000 + 8000 + 5000 + 9000 + 7000 + 12000 && D.pipelineHead(l0.pipeline) === "$47K a month in your pipeline.", D.pipelineHead(l0.pipeline));
   check("a deal with no value has none, and Add value lists every one of them", D.unvalued(l0.pipeline).length === deals.filter((x) => x.value === null).length && D.unvalued(l0.pipeline).length === 7, D.unvalued(l0.pipeline).map((x) => x.name));
   check("Won counts real terms only, and says when there are none", D.wonWords(l0.pipeline) === "$9K a month won" && D.stageMoney(l0.pipeline[5]) === "$9K a month, 1 without terms", D.stageMoney(l0.pipeline[5]));
   const none = l0.pipeline.map((s) => ({ ...s, deals: s.deals.map((x) => ({ ...x, value: null })) }));
-  check("nothing typed: the headline drops the money and no $0 is ever printed", D.pipelineHead(none) === "13 companies in play." && D.wonWords(none) === null && !none.some((s) => /\$0/.test(D.stageMoney(s) ?? "")) && D.stageMoney(l0.pipeline.find((s) => s.key === "proposal")!) === "$12K a month" && D.stageMoney({ key: "won", deals: [] }) === null);
+  check("nothing typed: the headline drops the money and no $0 is ever printed", D.pipelineHead(none) === "13 companies in your pipeline." && D.wonWords(none) === null && !none.some((s) => /\$0/.test(D.stageMoney(s) ?? "")) && D.stageMoney(l0.pipeline.find((s) => s.key === "proposal")!) === "$12K a month" && D.stageMoney({ key: "won", deals: [] }) === null);
   const v0 = D.unvalued(l0.pipeline)[0];
   await act("LONG", { type: "pipeline.value", id: v0.entry, value: 4000 });
   const l1 = await day("LONG");
   check("Add value: the total moves by exactly that, on the page and on the server", D.worth(l1.pipeline.flatMap((s) => (s.key === "won" ? [] : s.deals))) === 51000 && same(D.after(l0, { t: "value", id: v0.entry, amount: 4000 }).pipeline, l1.pipeline), D.pipelineHead(l1.pipeline));
   check("the closest deal lands in the next stage", same(D.landsNext(l1.pipeline), { stage: "won", name: "Birchwood Tech" }));
-  check("all with a value: the total, with no so far", D.pipelineHead(l1.pipeline.map((s) => ({ ...s, deals: s.deals.map((x) => ({ ...x, value: 1000 })) }))) === "$13K a month in play.");
+  check("all with a value: the same words", D.pipelineHead(l1.pipeline.map((s) => ({ ...s, deals: s.deals.map((x) => ({ ...x, value: 1000 })) }))) === "$13K a month in your pipeline.");
 
   console.log("\nAct and hide");
   const top = l1.follow[1];
@@ -678,7 +678,7 @@ async function inBrowser() {
       const gone = await p.waitForFunction((x: string) => !document.querySelector(`[data-target="${x}"]`) && document.querySelector(`[data-pick="${x}"]`)?.getAttribute("data-pick-state") === "moved", id, { timeout: 10_000 }).then(() => true, () => false);
       await p.waitForTimeout(1500);
       const c3 = await read(p);
-      check(`${tag}: an ask marked sent leaves Your targets, says Intro asked, and moves to Sent`, gone && c3.stages.sent === c1.stages.sent + 1 && c3.stages.reach === c1.stages.reach - 1 && c3.targets === c1.targets - 1 && /Intro asked/.test(c3.text), [c3.cards, c3.stages, c3.picks]);
+      check(`${tag}: an ask marked sent leaves Your targets, says Intro requested, and moves to Sent`, gone && c3.stages.sent === c1.stages.sent + 1 && c3.stages.reach === c1.stages.reach - 1 && c3.targets === c1.targets - 1 && /Intro requested/.test(c3.text), [c3.cards, c3.stages, c3.picks]);
       await ctx.close();
     };
     await loop("NEW", 1280, "desktop");

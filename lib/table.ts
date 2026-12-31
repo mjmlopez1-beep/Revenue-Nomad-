@@ -59,6 +59,7 @@
  *    commit (one write per batch of actions) and snapshotted daily (lib/backup.ts).
  */
 import { FORMER_NAME, firstOrFormer } from "./formerName";
+import { fnWord } from "./read/leaderStatus";
 import { stateWriter } from "./stateWrite";
 import { changedParts, checkLoaded, noteWriter, stampCommit, type Rev } from "./views/version";
 import { mirrorKeys, mirrorLoaded, mirrorNote } from "./db/hook";
@@ -14304,7 +14305,7 @@ export async function perform(
           const role = String(a.role ?? "");
           if (!memberRoles(fn).includes(role)) throw new ActionError(`Pick their title: ${memberRoles(fn).join(", ")}.`);
           const site = s.leaders?.[c.id]?.functions[fn];
-          if (site?.kind === "full-time") return { message: `Their website already shows a full-time ${fn} leader. Nothing to add.` };
+          if (site?.kind === "full-time") return { message: `Their website already shows a full-time ${fnWord(fn)} leader. Nothing to add.` };
           const byCo = ((s.leaderReports ??= {})[c.id] ??= {});
           const list = (byCo[fn] ??= []);
           const had = list.find((r) => r.by === me.id);
@@ -14487,6 +14488,9 @@ export async function perform(
           // The new Home's first card: used, put away ("Not now": the guided session doesn't ask for that note either), and its Undo.
           if (a.op === "used" || a.op === "away" || a.op === "back") {
             const x = s.profiles[me.id].session;
+            // The card's company, from the page: a card without a note keeps none here. Put away for good, as on every other company card.
+            const co = "id" in a && a.id ? g.companies.get(fromPub.get(String(a.id)) ?? "")?.id : undefined;
+            if (co && (a.op === "back" ? s.moves?.[me.id]?.snoozed[co] : a.op === "away" && home4For(seed, s, me))) logMove(((s.moves ??= {})[me.id] ??= emptyMoveLog()), co, a.op === "back" ? "undo" : "snooze", nowMs, true);
             if (a.op === "back") {
               delete f.used;
               if (x?.never) x.never = x.never.filter((k) => k !== "note");
@@ -15820,7 +15824,7 @@ export async function perform(
             const { [id]: was, ...rest } = p.lookOffers ?? {};
             p.lookOffers = on === true ? { ...rest, [id]: now } : rest;
             if (id === "drive" && driveFor(s, me.id, isOwner(me), Date.parse(now))) homeNo(s, me.id, on === true, now, was);
-            return { message: on === true ? "That card is off Home." : "It's back." };
+            return { message: on === true ? "Removed from Home." : "It's back." };
           }
           if ((lookHomeOn() || newHomeFor(seed, s, me)) && typeof a.leadDone === "string") {
             doneLead(s, me.id, a.leadDone, now);
@@ -15914,7 +15918,7 @@ export async function perform(
                 ? // The member says they made it (in Merlin or outside it): the words say it was marked, not that Merlin saw it done.
                   `Marked as done. ${n === 1 ? "That's your first move this month." : `That's ${n} moves this month.`}`
                 : op === "snooze"
-                  ? "gone" in a && a.gone
+                  ? Date.parse(log.snoozed[co.id]) > nowMs + SNOOZE_DAYS * 86_400_000
                     ? "Removed from Home."
                     : `Snoozed for ${SNOOZE_DAYS} days.`
                   : "Back in your moves.",

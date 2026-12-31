@@ -506,7 +506,7 @@ function template(f: NoteFacts, brief = false): Template {
         ? { casual: `${b.company} is on my list too. ${b.you}`, neutral: `${b.company} is on my list too. ${b.you}`, formal: `${b.company} is also on my list. ${b.you}` }
         : { casual: "Happy to return the favor any time.", neutral: "I'm glad to return the favor.", formal: "I'd be glad to return the favor." };
       return {
-        subject: `An intro at ${a.company}?`,
+        subject: `An intro to ${a.company}?`,
         sentences: [
           since,
           { casual: a.you, neutral: a.you, formal: a.you },

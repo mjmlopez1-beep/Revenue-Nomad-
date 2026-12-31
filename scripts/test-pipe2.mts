@@ -103,7 +103,7 @@ console.log("Today");
       ["Reminder", "Send Priya the case study."],
       ["Due today", "Check back with Millbrook AI."],
       ["Replied 9 days ago", "Juniper Field is waiting for you to write back."],
-      ["3 days late", "Check in with Marcus at Larkfield Energy."],
+      ["3 days overdue", "Check in with Marcus at Larkfield Energy."],
       ["Due today", "Follow up with Dana at Harborline Data."],
       ["Not started", "7 targets have no note yet."],
     ]),
@@ -253,7 +253,7 @@ console.log("\nThe board");
     ["an old one", rec("A", "reach", { on: "2026-12-02" }), "26 days without a note", true],
     ["a follow-up on Wednesday", rec("A", "sent", { due: "2026-12-30" }), "Follow up Wed", false],
     ["a follow-up today", rec("A", "sent", { due: MONDAY }), "Follow up today", false],
-    ["late", rec("A", "sent", { due: "2026-12-25" }), "3 days late", true],
+    ["late", rec("A", "sent", { due: "2026-12-25" }), "3 days overdue", true],
     ["waiting on the member", rec("A", "replied", { waits: true, on: "2026-12-19" }), "Waiting 9 days", true],
     ["replied today", rec("A", "replied", { waits: true, on: MONDAY }), "Replied today", true],
     ["a call at a time", rec("A", "meeting", { meet: { day: MONDAY, time: "14:00", at: at("2026-12-20") } }), "Today, 2 PM", false],
@@ -334,7 +334,7 @@ console.log("\nOne deal's page");
   check("a proposal asked for on a call ends the wait a reminder set before it", titles(TD.todayCards([waits], x))[0] === "Send Juniper Grid a proposal." && TD.todayCards([{ ...waits, calls: [] }], x).length === 0, titles(TD.todayCards([waits], x)));
   const lateOne = rec("Kestrel Bio", "sent", { who: "Priya Raman", due: "2026-12-26" });
   const back = rec("Kestrel Bio", "replied", { who: "Priya Raman", waits: true, on: "2026-12-19" });
-  check("late, or waiting on the member: the deal's own page says it as Today does", same([lateOne, back, { ...lateOne, due: "2026-12-30" }].map((r) => ((c) => [c.label, c.tone])(TD.dealCard(r, x))), [["2 days late", "hot"], ["Replied 9 days ago", "hot"], ["Next step", "due"]]), [lateOne, back].map((r) => TD.dealCard(r, x).label));
+  check("late, or waiting on the member: the deal's own page says it as Today does", same([lateOne, back, { ...lateOne, due: "2026-12-30" }].map((r) => ((c) => [c.label, c.tone])(TD.dealCard(r, x))), [["2 days overdue", "hot"], ["Replied 9 days ago", "hot"], ["Next step", "due"]]), [lateOne, back].map((r) => TD.dealCard(r, x).label));
   const shut = rec(null, "sent", { who: null, due: "2026-12-26" });
   const free = ctx(MONDAY, { locked: () => ({ title: "A SaaS company", facts: "51-200 people, Colorado" }) });
   const [lk] = TD.todayCards([shut], free);
@@ -343,7 +343,7 @@ console.log("\nOne deal's page");
   const three = [rec("New", "reach", { on: "2026-12-27" }), rec("Old", "reach", { on: "2026-12-10" }), rec("Known", "reach", { on: "2026-12-26", who: "Priya Raman" })];
   check("which to write to first: a person they know, then the longest wait", same(TD.toStart(three, x).map((r) => r.name), ["Known", "Old", "New"]), TD.toStart(three, x).map((r) => r.name));
   check("...and the number is said once when it is all of them", titles(TD.todayCards(three.slice(0, 2), x))[0] === "2 targets have no note yet.", titles(TD.todayCards(three.slice(0, 2), x)));
-  check("a check-back late says how late", TD.todayCards([rec("Millbrook AI", "lost", { backOn: "2026-12-25", on: "2026-11-28" })], x)[0].label === "3 days late");
+  check("a check-back late says how late", TD.todayCards([rec("Millbrook AI", "lost", { backOn: "2026-12-25", on: "2026-11-28" })], x)[0].label === "3 days overdue");
   check("on the computer's board the month is short", TD.boardLine(rec("A", "proposal", { start: "2026-11" }), x).short === "Moved to Dec");
 }
 

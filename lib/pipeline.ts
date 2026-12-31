@@ -2054,9 +2054,9 @@ export const CHANGED = "Nothing was saved because this deal changed on another d
 /** The ones only the new Pipeline has: refused while it is off. */
 export const PIPE2_ACTIONS: readonly string[] = ["pipeline.terms", "pipeline.signed", "pipeline.call", "pipeline.remind", "pipeline.meet", "pipeline.person", "pipeline.noteSet", "pipeline.callSet", "pipeline.lose", "pipeline.clear", "pipeline.wrote", "pipeline.keep", "pipeline.did", "pipeline.company"];
 
-/** "$71,500 a month in play" for Home's funnel and the board's line, or null with no value typed on an open deal. */
+/** "$71,500 a month in your pipeline" for Home's funnel and the board's line, or null with no value typed on an open deal. */
 export function openValueWords(v: Pick<PipelineView, "openMonthly">): string | null {
-  return v.openMonthly > 0 ? `${monthWords(v.openMonthly)} in play` : null;
+  return v.openMonthly > 0 ? `${monthWords(v.openMonthly)} in your pipeline` : null;
 }
 
 /* ---------- what Merlin sees, and moving entries by it ---------- */

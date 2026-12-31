@@ -1140,7 +1140,9 @@ export function logMove(log: MoveLog, companyId: string, op: "done" | "snooze" |
   const keep = new Date(nowMs - 366 * DAY).toISOString().slice(0, 7);
   for (const k of Object.keys(log.months)) if (k < keep) delete log.months[k];
   if (op === "snooze") {
-    log.snoozed[companyId] = new Date(nowMs + (gone ? GONE_DAYS : SNOOZE_DAYS) * DAY).toISOString();
+    const until = nowMs + (gone ? GONE_DAYS : SNOOZE_DAYS) * DAY;
+    // Never sooner than what was said before: a snooze doesn't shorten a Not now.
+    if (!(Date.parse(log.snoozed[companyId] ?? "") > until)) log.snoozed[companyId] = new Date(until).toISOString();
     return;
   }
   if (op === "done") {

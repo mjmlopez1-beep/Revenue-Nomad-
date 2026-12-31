@@ -614,7 +614,7 @@ async function main() {
   check("Al (3 days left, looking): the 3-day note", to("al.trialson@example.com").length === 1 && /ends in \d+ days/.test(to("al.trialson@example.com")[0].subject), to("al.trialson@example.com").map((m) => m.subject));
   check(
     "it is the value receipt with Choose Pro, in place of a countdown (one email, not two)",
-    /what your trial gave you so far|still yours for a few days/.test(to("al.trialson@example.com")[0]?.text ?? "") && /After it ends you're on Free, unless you choose Pro/.test(to("al.trialson@example.com")[0]?.text ?? "") && /\$59 a month, or \$590 a year/.test(to("al.trialson@example.com")[0]?.text ?? ""),
+    /What you got from your trial so far|still yours for a few days/.test(to("al.trialson@example.com")[0]?.text ?? "") && /After it ends you're on Free, unless you choose Pro/.test(to("al.trialson@example.com")[0]?.text ?? "") && /\$59 a month, or \$590 a year/.test(to("al.trialson@example.com")[0]?.text ?? ""),
     to("al.trialson@example.com")[0]?.text,
   );
   const alEnd = (await meOf(AL)).plan!;

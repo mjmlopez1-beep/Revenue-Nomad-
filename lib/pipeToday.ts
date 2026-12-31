@@ -310,7 +310,7 @@ function stepOf(r: PipelineRec, x: Ctx): TodayCard | null {
   const did: TodayCard["did"] = { t: ALREADY, go: key === "send" ? "terms" : "step" };
   const taps = key === "signed" ? [main, writes(r, SIGNED_TAPS[1].t), PICK_A_DAY] : key === "ask" ? [main, { t: "They replied", go: "replied" as const }, PICK_A_DAY] : [main, PICK_A_DAY];
   if (key === "send" && f.wants) return waits("Wants a proposal", r.due!, { taps, did });
-  const label = key === "signed" && r.saidYes ? `Said yes ${ago(r.saidYes, today)}` : key === "nudge" && r.intro?.askedAt ? `Asked ${ago(x.day(r.intro.askedAt), today)}` : late === 0 ? "Due today" : `${count(late, "day")} late`;
+  const label = key === "signed" && r.saidYes ? `Said yes ${ago(r.saidYes, today)}` : key === "nudge" && r.intro?.askedAt ? `Asked ${ago(x.day(r.intro.askedAt), today)}` : late === 0 ? "Due today" : `${count(late, "day")} overdue`;
   return lift(card(r, x, { rank: late > 0 ? 3 : 4, order: late, step: key, label, tone: late > 0 ? "hot" : "due", title: say.title, ...nextCall(f), taps, did }));
 }
 
@@ -339,7 +339,7 @@ function backOf(r: PipelineRec, x: Ctx, busy: Set<string>): TodayCard | null {
   if ((r.stage !== "lost" && r.stage !== "notnow") || !r.backOn || r.backOn > x.today || r.never || busy.has(r.company)) return null;
   const on = x.day(r.dates[r.stage] ?? r.updatedAt);
   const late = daysFrom(r.backOn, x.today);
-  return card(r, x, { rank: 1, order: 1_000 + late, step: "back", label: late > 0 ? `${count(late, "day")} late` : "Due today", tone: "due", title: `Check back with ${r.name ?? "this company"}.`, line: `Closed ${shortDay(on)}.`, taps: [writes(r, "Draft a note", "first"), { t: "Pick a day", go: "backday" }], did: { t: ALREADY, go: "back" } });
+  return card(r, x, { rank: 1, order: 1_000 + late, step: "back", label: late > 0 ? `${count(late, "day")} overdue` : "Due today", tone: "due", title: `Check back with ${r.name ?? "this company"}.`, line: `Closed ${shortDay(on)}.`, taps: [writes(r, "Draft a note", "first"), { t: "Pick a day", go: "backday" }], did: { t: ALREADY, go: "back" } });
 }
 
 /** How many targets one start is: a morning's work, and the most "Pick 3" picks. */
@@ -488,7 +488,7 @@ export function boardLine(r: PipelineRec, x: Ctx): Omit<BoardRow, "rec"> {
   if (again) return calm(`${verb} ${again}`);
   // The day is their own reminder's, and Today shows that one card for it.
   if (r.remind?.text && r.due === r.remind.day && late >= 0) return calm("Reminder today");
-  if (late > 0) return hot(`${count(late, "day")} late`, late);
+  if (late > 0) return hot(`${count(late, "day")} overdue`, late);
   // They want a proposal and its day has come: Today says so in gold.
   return key === "send" && f.wants && late === 0 ? hot(`${verb} today`, 0) : calm(`${verb} ${dayShort(r.due!, today)}`);
 }

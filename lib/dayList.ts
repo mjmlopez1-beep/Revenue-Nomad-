@@ -418,11 +418,11 @@ function targetsOf(pipe: PipelineView, tz: string, today: string): DayTarget[] {
 
 /** Whole days from the member's own day it happened to their today. */
 const agoDaysIn = (tz: string) => (iso: string, today: string) => Math.max(0, sigAgeDays(iso.length > 10 ? localDay(Date.parse(iso), tz) : iso, today) ?? 0);
-const lateWords = (n: number) => `Late by ${n} ${n === 1 ? "day" : "days"}`;
-/** "Marisol Vega at Alder Systems", or the company alone. */
+const lateWords = (n: number) => `${n} ${n === 1 ? "day" : "days"} overdue`;
+/** "Marisol Vega at Alder Systems", "Marisol Vega" where the company is locked, or the company alone. */
 const whoAt = (r: Pick<PipelineRec, "to" | "name" | "other">) => {
   const co = r.name ?? "This company";
-  return r.to.name && !r.other ? `${r.to.name} at ${r.name ?? "this company"}` : co;
+  return r.to.name && !r.other ? `${r.to.name}${r.name ? ` at ${r.name}` : ""}` : co;
 };
 
 type Row = DayFollow & { rank: number; at: string };

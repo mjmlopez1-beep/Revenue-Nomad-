@@ -442,7 +442,7 @@ function PickRow({ p }: { p: DayPick }) {
         ) : p.state === "moved" ? (
           <span className="dl-in" role="status">
             <Ic n="check" />
-            {p.asked ? "Intro asked" : "Note sent"}
+            {p.asked ? "Intro requested" : "Note sent"}
           </span>
         ) : (
           <>
@@ -550,7 +550,7 @@ export function TargetCard({ t, first = false, again = false }: { t: DayTarget; 
           ))}
         </ol>
       ) : null}
-      <h3 className="dl-h3 sm">{!w ? "Finding who you know." : first && !again ? nextWords(w) : w.head}</h3>
+      <h3 className="dl-h3 sm">{!w ? "Checking who you know there." : first && !again ? nextWords(w) : w.head}</h3>
       {moves && !first ? (
         <p className="dl-moves">
           <b>
@@ -575,7 +575,7 @@ export function TargetCard({ t, first = false, again = false }: { t: DayTarget; 
               {w.button}
             </a>
             <button type="button" className="dl-link" onClick={() => ui.openAdd({ companyId: t.co.id, mode: "person" })}>
-              Add who you find
+              Add a contact
             </button>
           </>
         ) : (

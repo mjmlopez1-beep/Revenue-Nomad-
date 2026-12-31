@@ -120,7 +120,7 @@ const TZS = ["America/New_York", "America/Los_Angeles", "Europe/London", "Asia/T
   const words = PM.dueSummaryWords(PM.dueCounts(deals, ny));
   check("2. Thu Dec 3 at 8pm New York: 3 due today, and each card says Due today (never 1 day late)", ny === "2026-12-03" && words === "3 next moves are due today." && deals.slice(0, 3).every((r) => PM.nextOf(r, ny).due === "Due today"), { ny, words });
   const later = PM.dueSummaryWords(PM.dueCounts(deals, "2026-12-04"));
-  check("2. the next day the summary says late, as the cards do", later === "3 next moves are late." && PM.nextOf(deals[0], "2026-12-04").due === "Due Thu Dec 3, 1 day late", later);
+  check("2. the next day the summary says late, as the cards do", later === "3 next moves are late." && PM.nextOf(deals[0], "2026-12-04").due === "Due Thu Dec 3, 1 day overdue", later);
   check("2. due today and late together", PM.dueSummaryWords({ today: 1, late: 2 }) === "1 next move is due today and 2 are late." && PM.dueSummaryWords({ today: 0, late: 0 }) === null);
   const pp = src("app/post/ui3/work/pipeline/PipelinePage.tsx");
   const bd = src("app/post/pipeline/Board.tsx");

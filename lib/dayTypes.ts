@@ -342,7 +342,7 @@ export const NOTHING_TODAY = "You're all caught up today.";
 export const emptyDay = (d: Pick<HomeDay, "picks" | "targets" | "follow" | "pipeline" | "ready">): boolean => d.ready && !d.picks.length && !d.targets.length && !d.follow.length && !inPlay(d.pipeline);
 /** `fit`: the companies that match most of the ideal client (Companies' own count), the ones the button opens. Null: no ideal client set. */
 export function emptyWords(fit: number | null): { head: string; line: string | null; button: string; go: "ideal" | "fit" } {
-  if (fit === null) return { head: "Merlin needs your ideal client.", line: "Then you get new companies every day.", button: "Set ideal client", go: "ideal" };
+  if (fit === null) return { head: "Merlin needs your ideal client.", line: "You'll get new companies every day.", button: "Set ideal client", go: "ideal" };
   if (!fit) return { head: "No companies fit your ideal client yet.", line: "Widen it to see more companies.", button: "Widen ideal client", go: "ideal" };
   return { head: NOTHING_TODAY, line: `${cos(fit)} ${fit === 1 ? "matches" : "match"} most of your ideal client.`, button: fit === 1 ? "See the company" : `See all ${n0(fit)}`, go: "fit" };
 }
@@ -362,12 +362,12 @@ export function followHead(xs: readonly Pick<DayFollow, "late" | "kind">[]): str
   const n = xs.length;
   return `${n0(n)} ${n === 1 ? "thing needs" : "things need"} you.`;
 }
-/** "$42K a month in play." Only what the member typed: some without a value reads "so far", none at all counts the companies. */
+/** "$42K a month in your pipeline." Only what the member typed: with no value on any, it counts the companies. */
 export function pipelineHead(p: DayPipeline): string {
   const n = inPlay(p);
   if (!n) return `${cos(wonDeals(p).length)} won.`;
   const v = worth(openStages(p).flatMap((s) => s.deals));
-  return v > 0 ? `${moneyShort(v)} a month in play${openStages(p).some((s) => s.deals.some((x) => x.value === null)) ? " so far" : ""}.` : `${cos(n)} in play.`;
+  return v > 0 ? `${moneyShort(v)} a month in your pipeline.` : `${cos(n)} in your pipeline.`;
 }
 /** Beside the headline: what the member's won deals still going bring in a month, from their terms. Null with none on file. */
 export const wonWords = (p: DayPipeline): string | null => ((v) => (v > 0 && inPlay(p) ? `${moneyShort(v)} a month won` : null))(worth(wonDeals(p)));

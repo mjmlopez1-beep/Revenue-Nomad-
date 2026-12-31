@@ -1732,7 +1732,7 @@ export type Action =
    */
   | { type: "profile"; function?: string; goal?: string; title?: string; icp?: Icp | null; before?: string[]; firstView?: string | null; clientCount?: string | null; looking?: boolean | null; guessed?: IcpDropped; setupLater?: boolean; /** Finished by the shorter set-up (lib/setup3.ts). */ setup3?: true; /** Finished on a page that has the first day's step (lib/firstday.ts). */ firstday?: true }
   /** The first day's step is over: the trial starts and Home opens (lib/firstday.ts). */
-  | { type: "firstday"; op: "done" | /** The new Home's first card: used, "Not now", and its Undo. */ "used" | "away" | "back" | /** The first Home's companies, opened on the server. */ "seen" }
+  | { type: "firstday"; op: "done" | /** The new Home's first card: used, "Not now", and its Undo. */ "used" | "away" | "back" | /** The first Home's companies, opened on the server. */ "seen"; /** away, back: the card's company, put away with it. */ id?: string }
   /** The guided first session's own marks (lib/session.ts). */
   | { type: "session"; op: "later" | "back" | "never"; stop: import("./session").Stop }
   | { type: "session"; op: "noNote" | "copied" | "done" | "noSite" }

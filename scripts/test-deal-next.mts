@@ -56,7 +56,7 @@ console.log("The words, at every stage");
     ["Target, the way in known", { stage: "reach", way: "Ask Marcus" }, "Ask Marcus", "Ask Marcus", "Write your note", "Follow up at Kestrel Bio"],
     ["Target, a route chosen", { stage: "reach", route: true, way: "Ask Marcus" }, "Take the first step of your route", "Ask Marcus", "Take the first step of your route", "Follow up at Kestrel Bio"],
     ["Target, still locked", { stage: "reach", locked: true }, "Open the company, then write a note", null, "Write your note", "Follow up at Kestrel Bio"],
-    ["An intro asked for", { stage: "sent", intro: { by: "Marcus", state: "asked", on: "Dec 3" } }, "Nudge Marcus, asked Dec 3", "Nudge Marcus", "Nudge your introducer", "Nudge Marcus about your intro at Kestrel Bio"],
+    ["An intro asked for", { stage: "sent", intro: { by: "Marcus", state: "asked", on: "Dec 3" } }, "Nudge Marcus, asked Dec 3", "Nudge Marcus", "Nudge your introducer", "Nudge Marcus about your intro to Kestrel Bio"],
     ["...they answered", { stage: "sent", intro: { by: "Marcus", state: "answered" } }, "Read what Marcus wrote", "Read the answer", "Read what your introducer wrote", "Read what Marcus wrote about Kestrel Bio"],
     ["...and the member wrote back", { stage: "sent", intro: { by: "Marcus", state: "back" } }, "Follow up with Marcus", "Follow up", "Follow up with your introducer", "Follow up with Marcus at Kestrel Bio"],
     ["...they said yes", { stage: "sent", intro: { by: "Marcus", state: "yes" } }, "Marcus said yes", "Follow up", "Follow up", "Marcus said yes at Kestrel Bio"],
@@ -161,7 +161,7 @@ const rec = (stage: Stage, o: Partial<PipelineRec> = {}): PipelineRec =>
   const old = rec("replied", { follow: 1, waits: true });
   check("followed up once at Sent, then they reply: write back, on both (it said Follow up on one)", DS.dealStep(old) === "Reply to Priya" && MO.nextOf(old, TODAY).title === "Book a meeting with Priya when you write back", [DS.dealStep(old), MO.nextOf(old, TODAY).title]);
   check("a view kept from before this release (no `waits`): they wrote last until a note went out after", N.waitsOnMember(rec("replied", { follow: 1 }), "2026-12-10T09:00:00.000Z") && !N.waitsOnMember(rec("replied", { follow: 1 }), "2026-12-16T09:00:00.000Z") && !N.waitsOnMember(rec("sent")));
-  check("the day it is due stays with the step: 2 days late; a signature is due today; a target has nothing sent", MO.nextOf(rec("sent"), TODAY).late === 2 && MO.nextOf(rec("sent"), TODAY).due === "Due Tue Dec 22, 2 days late" && MO.nextOf(rec("proposal", { paper: { kind: "contract", tone: "you" } as never }), TODAY).due === "Due today" && MO.nextOf(rec("reach"), TODAY).due === "Nothing sent yet", [MO.nextOf(rec("sent"), TODAY), MO.nextOf(rec("reach"), TODAY)]);
+  check("the day it is due stays with the step: 2 days late; a signature is due today; a target has nothing sent", MO.nextOf(rec("sent"), TODAY).late === 2 && MO.nextOf(rec("sent"), TODAY).due === "Due Tue Dec 22, 2 days overdue" && MO.nextOf(rec("proposal", { paper: { kind: "contract", tone: "you" } as never }), TODAY).due === "Due today" && MO.nextOf(rec("reach"), TODAY).due === "Nothing sent yet", [MO.nextOf(rec("sent"), TODAY), MO.nextOf(rec("reach"), TODAY)]);
 }
 
 /* ---------- 3. every page, on the server ---------- */
