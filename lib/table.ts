@@ -304,6 +304,7 @@ import { askFor, FIRST_FACTS, FIRSTDAY_AGAIN, firstdayEnv, firstdayOf, firstdayO
 import { SETUP_AGAIN, setup3Env, setup3Of, setup3On, setupEmailed, setupOpened } from "./setup3";
 import { home3Env, home3On } from "./home3";
 import { home4Env, home4On } from "./home4";
+import { look5Env, look5On } from "./look5";
 import { pipeStartEnv, pipeStartOn } from "./pipeStart";
 import { needEnv, needOn } from "./need";
 import { doneLead } from "./visitors/lead";
@@ -6965,6 +6966,8 @@ export const isOwnersTest = (seed: Seed, s: State, m: Member): boolean => owners
 export const home3For = (seed: Seed, s: State, m: Member | null): boolean => !!m && !!home3Env() && home3On(ownersOwn(seed, s, m));
 /** The Home the owner approved after it (RN_HOME4, lib/home4.ts), the same way. */
 export const home4For = (seed: Seed, s: State, m: Member | null): boolean => !!m && !!home4Env() && home4On(ownersOwn(seed, s, m));
+/** Crystal Ball, a company's page and Warm Paths as the owner approved them (RN_LOOK5, lib/look5.ts), the same way. */
+export const look5For = (seed: Seed, s: State, m: Member | null): boolean => !!m && !!look5Env() && look5On(ownersOwn(seed, s, m));
 /** How Pipeline and Money begin (RN_PIPE_START, lib/pipeStart.ts), the same way. */
 export const pipeStartFor = (seed: Seed, s: State, m: Member | null): boolean => !!m && !!pipeStartEnv() && pipeStartOn(ownersOwn(seed, s, m));
 /** Whether this member has the look their start pages are drawn on: RN_BI, for everyone, or for the owner and the test members the owner made. */
@@ -11248,6 +11251,7 @@ async function fullView(
       ...(visitorsOn() && isAdmin(me) ? { visitorsAdmin: true as const } : {}),
       ...(home3For(seed, s, me) ? { home3: true as const } : {}),
       ...(home4For(seed, s, me) ? { home4: true as const } : {}),
+      ...(look5For(seed, s, me) ? { look5: true as const } : {}),
       ...(pipeStartFor(seed, s, me) && biFor(seed, s, me) ? { pipeStart: true as const } : {}),
       ...(lookHomeOn() || newHomeFor(seed, s, me) ? { asks: asksOf({ ...awayOf(prof, nowMs, home4For(seed, s, me)), ...namesAway(s, me.id) }, nowMs, zoneOf(s, me.id)) } : {}),
       ...(visitorsSeen(s) && (isAdmin(me) || lookingOpen(s.rnlink?.[me.id], rnLinkOn())) ? { visitors: true as const, ...(look2On() ? { look2: { later: firstDayIn(s, me.id, nowMs) || !!prof.lookOffers?.site || !!prof.lookLater && nowMs - Date.parse(prof.lookLater) < LOOK_LATER_DAYS * 86_400_000, ...(lookHomeOn() ? { home: true as const } : {}) } } : {}) } : {}),
@@ -14330,6 +14334,8 @@ export async function perform(
           if ("error" in next) throw new ActionError(next.error);
           if (Object.keys(next.out).length) mine.out = next.out;
           else delete mine.out;
+          // Not now on a card is kept with today's moves (`move`): brought back in the table, it is back everywhere.
+          if (a.op === "back" && s.moves?.[me.id]?.snoozed[c.id] && look5For(seed, s, me)) logMove(s.moves[me.id], c.id, "undo", nowMs);
           const label = hiddenFor(c.id) ? "This company" : c.name;
           return { message: outMessage(a.op as OutOp, a.op === "out" ? (a.reason as OutReason) : null, label) };
         }

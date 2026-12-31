@@ -720,6 +720,8 @@ export interface Me {
   home3?: true;
   /** The Home approved after it (RN_HOME4, lib/home4.ts). Left out while it is off for them. */
   home4?: true;
+  /** Crystal Ball, a company's page and Warm Paths as approved after it (RN_LOOK5, lib/look5.ts). Left out while it is off for them. */
+  look5?: true;
   /** Pipeline and Money begin on their own pages (RN_PIPE_START), and the button that adds a company says "Add to pipeline". */
   pipeStart?: true;
   /** Home asks for one thing at a time, each with its picture (RN_LOOK_HOME, RN_HOME3): what they put away. Left out while it is off. */

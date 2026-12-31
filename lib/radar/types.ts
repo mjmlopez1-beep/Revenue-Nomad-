@@ -496,6 +496,10 @@ export interface RadarRow {
    * stronger one. `line`: "Your proof fits: win rate from 22% to 31% in 6 months at a SaaS company".
    */
   proof?: { line: string; label: "Same" | "Close" };
+  /** RN_LOOK5: the member can't see which company this is, and nothing in the row may say it (lib/look5/blur.ts). */
+  locked?: true;
+  /** RN_LOOK5: what else happened there in the last 30 days, with its day, from the days before the one the row is listed on. */
+  more?: RadarSigView[];
 }
 
 /**
@@ -545,6 +549,9 @@ export interface RadarSigView {
   h?: [number, number];
   /** Strong (High on its own), Some (Medium), Light (Low). */
   weight?: "Strong" | "Some" | "Light";
+  /** A locked company's (RN_LOOK5, lib/look5/blur.ts): the month it happened, where the day would name the company, and whether that is new this week. */
+  month?: string;
+  fresh?: true;
   /** No opening by itself (RN_NEED): the seat it is about is taken, or it is a Low guess from what happened in another function. */
   aside?: true;
   /** The seat is taken, and this change makes work there anyway (lib/radar/match.ts workBeside, RN_NEED). */

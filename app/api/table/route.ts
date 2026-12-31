@@ -38,6 +38,7 @@ import { codecFor, packedViewGzip, type Codec } from "@/lib/viewGzip";
 import { giveWay, stringifySliced } from "@/lib/stateCopy";
 import { etagOfSliced } from "@/lib/viewEtag";
 import { todayView } from "@/lib/today";
+import { blurMoves } from "@/lib/look5/blur";
 import { homeDay } from "@/lib/dayList";
 import { firstPicks } from "@/lib/firstPicks";
 import { firstdayHome, firstdayStep } from "@/lib/firstdayPage";
@@ -1141,7 +1142,7 @@ export const POST = guarded(async (req: NextRequest) => {
     // A move done, snoozed or taken back: today's moves as they now stand, the next best in place, with their records.
     if (action.type === "move") {
       const mv = await movesFor(token).catch(() => null);
-      if (mv) return sendJson(req, { ...out, ...patch, companies: mv.companies, moves: mv.wire, me: { ...patch.me, ...out.me } });
+      if (mv) return sendJson(req, { ...out, ...patch, companies: mv.companies, moves: { ...mv.wire, list: blurMoves(mv.wire.list, mv.radar.today) }, me: { ...patch.me, ...out.me } });
     }
     return sendJson(req, { ...out, ...patch, me: { ...patch.me, ...out.me } });
   } catch (e) {

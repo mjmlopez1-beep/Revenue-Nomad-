@@ -35,7 +35,7 @@ writeWorld(dir);
 const file = path.join(dir, "intel.json");
 const base = `http://localhost:${PORT}`;
 const mail = (id: string) => [...JSON.parse(readFileSync(path.join(dir, "intel-seed.json"), "utf8")).members, ...(JSON.parse(readFileSync(file, "utf8")).members ?? [])].find((m: Any) => m.id === id).email as string;
-const OWNER_FIRST = Object.fromEntries(["RN_PIPE2", "RN_MONEY", "RN_BI", "RN_PIPE_START", "RN_HOME4", "RN_SETUP3", "RN_FIRSTDAY", "RN_SESSION", "RN_MONEY_BUILD", "RN_GDRIVE", "RN_MSG2"].map((k) => [k, "owner"]));
+const OWNER_FIRST = Object.fromEntries(["RN_PIPE2", "RN_MONEY", "RN_BI", "RN_PIPE_START", "RN_HOME4", "RN_LOOK5", "RN_SETUP3", "RN_FIRSTDAY", "RN_SESSION", "RN_MONEY_BUILD", "RN_GDRIVE", "RN_MSG2"].map((k) => [k, "owner"]));
 const env: Any = { ...process.env, ...worldEnv(dir, base), RN_UI2: "on", RN_COMM3: "1", RN_WARM2: "1", RN_LOOK2: "1", RN_LOOK_HOME: "1", RN_CRYSTAL_MENU: "1", RN_JOBS: "0", ...OWNER_FIRST, RN_ADMIN_EMAILS: `${mail(ID.LONG)},${mail(ID.CALM)}` };
 for (const k of [...WORLD_UNSET, "RN_HOME3", "RN_PROPOSALS", "RN_MONEY_SOW"]) delete env[k];
 const sv = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(PORT)], { cwd: ROOT, env, stdio: "ignore" });

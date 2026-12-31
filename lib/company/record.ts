@@ -142,6 +142,8 @@ export const withName = (line: string, name: string | null): string => (name ? l
 /** The signal's chip: "Signal this week" only when it is one, else its real age. */
 export function signalWords(row: Pick<RadarRow, "sigs" | "kinds">, open: Move["open"], today: string): string {
   const g = leadSignal(row, !!open);
+  // A locked company's, where the day would name it (RN_LOOK5): its month.
+  if (g?.month) return g.fresh ? "Signal this week" : `Signal in ${shortDay(`${g.month}-01`).split(" ")[0]}`;
   // An open role: the day it was posted, else the day Merlin first saw it.
   const day = open?.since?.slice(0, 10) ?? g?.at ?? g?.seen ?? null;
   const age = sigAgeDays(day, today);

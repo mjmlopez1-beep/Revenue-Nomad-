@@ -215,7 +215,9 @@ export const seenWords = (seen: string | null | undefined, today: string): strin
   return d ? `Seen ${low(d)}` : "";
 };
 /** When a signal happened, in words: its day ("Nov 20"), when a state was last seen true ("Checked Nov 28"), or with neither, when Merlin first saw it ("Seen Dec 3"). */
-export const sigWhen = (g: Pick<RadarSigView, "at" | "ongoing" | "checked"> & { kind?: string; seen?: string }, today: string): string =>
+export const sigWhen = (g: Pick<RadarSigView, "at" | "ongoing" | "checked"> & { kind?: string; seen?: string; month?: string }, today: string): string =>
+  // A locked company's, where the day would name it (RN_LOOK5): its month.
+  g.month ? `In ${new Date(`${g.month}-01T12:00:00Z`).toLocaleDateString("en-US", g.month.slice(0, 4) === today.slice(0, 4) ? { month: "long", timeZone: "UTC" } : { month: "long", year: "numeric", timeZone: "UTC" })}` :
   // An open role counts on the day Merlin last saw it open, and says so before the day it was posted (QA audit DATA-7).
   // Only a role checked today reads "Open as of today"; an older check says so (audit b8): "Still open when last checked Nov 15".
   g.kind === "role" && g.checked ? `${g.checked === today ? "Open as of today" : `Still open when last checked ${low(dateWords(g.checked, today))}`}${g.at && g.at !== g.checked ? `, posted ${low(happenedWords(g.at, today))}` : ""}` : g.at ? happenedWords(g.at, today) : g.ongoing ? stillWords(g.checked, today) : seenWords(g.seen, today);

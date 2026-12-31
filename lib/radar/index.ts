@@ -71,7 +71,7 @@ import { crystalBucket } from "./bucket";
 import { handBack, inTurn, runSliced } from "./steps";
 import { pick, runSync, STEP_EVERY, together, type Steps } from "../stepping";
 import { createHmac, timingSafeEqual } from "crypto";
-import { alertKindOpen, carriedAcross, committedVersion, getsOwners, isAside, isCommittedState, loadSeed, loadState, memberByToken, moneyClientsKey, peopleCarry, servedBaseBlind, tableInternals as T, zoneOf, type Member, type Seed, type State } from "../table";
+import { alertKindOpen, carriedAcross, committedVersion, getsOwners, isAside, isCommittedState, loadSeed, loadState, look5For, memberByToken, moneyClientsKey, peopleCarry, servedBaseBlind, tableInternals as T, zoneOf, type Member, type Seed, type State } from "../table";
 import { publicBase } from "../links";
 import { localDay } from "../localDay";
 import { siteKey } from "../tableFields";
@@ -102,10 +102,12 @@ import { fundingSource, type FundingSource } from "./sources/funding";
 import { FUNDING_HISTORY_MAX, raiseSignals } from "../funding/types";
 import { isDue, settingOf } from "../schedule";
 import { needEnv } from "../need";
+import { look5Env } from "../look5";
+import { GONE_DAYS } from "../moves";
 import {
   type RadarKind,
   FEATURE_NAME, RADAR_CARRY_DAYS, RADAR_COMPANY_QUIET_DAYS, RADAR_DAY_MAX, RADAR_DEFAULT_RANGE, RADAR_HOUR_UTC, RADAR_KEEP_DAYS, RADAR_KEEP_VIEW_DAYS, RADAR_MAX_WINDOW_DAYS, RADAR_RANGES, RADAR_ROLLUP_MAX, RADAR_VIEW_DAYS, SIGNAL_EARLY_DAYS, SIG_DAY_RE, bandByAge, emptyRadar, rankAge, seenKey, sigInRange, radarEmailDue, radarOpenPath, radarPath, radarPrefs, radarRangeOf,
-  type RadarBand, type RadarDay, type RadarEmail, type RadarRange, type RadarSentRow, type RadarOne, type RadarState, type RadarTook, type RadarView,
+  type RadarBand, type RadarDay, type RadarEmail, type RadarRange, type RadarSentRow, type RadarSigView, type RadarOne, type RadarState, type RadarTook, type RadarView,
 } from "./types";
 import { NOTIFICATIONS_PATH, emailLinker, grantQuery, safePath } from "../emailIn";
 import { withCommas } from "../withCommas";
@@ -961,7 +963,7 @@ export async function radarView(token: string | null, dayAsked?: string | null, 
   // state it was read from, for VIEW_AGAIN_MS. A plan, an unlock, a removal is a new state, so it is never read again.
   let per = viewsKept.get(s);
   if (!per) viewsKept.set(s, (per = new Map()));
-  const k = JSON.stringify([m.id, needEnv(), dayAsked ?? null, rangeAsked ?? null, Math.floor(nowMs / VIEW_AGAIN_MS)]);
+  const k = JSON.stringify([m.id, needEnv(), look5Env(), dayAsked ?? null, rangeAsked ?? null, Math.floor(nowMs / VIEW_AGAIN_MS)]);
   let p = per.get(k);
   if (!p) {
     if (per.size > 50) per.clear();
@@ -1048,14 +1050,25 @@ async function radarViewOf(seed: Seed, s: State, m: Member, nowMs: number, dayAs
   const proName = (co: string) => (names === "all" && T.identityHidden(c.g, c.s, c.idx, c.tracks, m, co, true) ? { name: c.g.companies.get(co)?.name ?? undefined } : {});
   // "Why not" (lib/radar/out.ts): a range, and the latest day Home and the rail read, leave out the companies the member
   // left out (a day's link from an email or Slack lists what it listed).
-  const outs = s.radar?.members?.[m.id]?.out ?? {};
+  // With RN_LOOK5, Not now on a card (the member's own move log) leaves the ball too: for good, and listed below to bring back;
+  // Later only until it ends.
+  const look5 = look5For(seed, s, m);
+  const kept5 = s.radar?.members?.[m.id]?.out ?? {};
+  const later5 = new Set<string>();
+  const outs = !look5 ? kept5 : { ...kept5 };
+  if (look5)
+    for (const [co, until] of Object.entries(s.moves?.[m.id]?.snoozed ?? {})) {
+      const left = Date.parse(until) - nowMs;
+      if (left > 366 * DAY) outs[co] = { r: "notnow", at: new Date(Date.parse(until) - GONE_DAYS * DAY).toISOString(), gone: true };
+      else if (left > 0) later5.add(co);
+    }
   const outsOn = !!range || !asked;
   const newest = new Map<string, number>();
   if (outsOn) for (const [d, rs] of byDay) {
     const at = Date.parse(`${d}T12:00:00Z`) || 0;
     for (const x of rs) if ((newest.get(x.c) ?? -1) < at) newest.set(x.c, at);
   }
-  const leftOut = (co: string) => outsOn && isOut(outs[co], newest.get(co) ?? null);
+  const leftOut = (co: string) => outsOn && (later5.has(co) || isOut(outs[co], newest.get(co) ?? null));
   const score = new Map<string, number>();
   for (const x of shown.rows) score.set(x.c, Math.max(score.get(x.c) ?? 0, x.s ?? 0));
   // An open role reads the day its board last listed it, never today (audit b8:
@@ -1068,6 +1081,10 @@ async function radarViewOf(seed: Seed, s: State, m: Member, nowMs: number, dayAs
   // (storyProofOf gives no case otherwise). Its reason line shows on the card, and it lifts the company inside its strength.
   const proofAt = range ? proofPickerIn(seed, s, m.id, nowMs) : null;
   const proofOf = (co: string) => ((p) => (p ? { proof: { line: proofFitLine(p), label: p.label } } : {}))(proofAt?.(co) ?? null);
+  // The large card's second dated fact (RN_LOOK5): a row lists its newest day alone, and what came before it is kept apart, unranked.
+  const before = new Map<string, RadarSigView[]>();
+  if (look5 && range)
+    for (const r of rowsOf([...current].flatMap(([d, xs]) => xs.filter((x) => !!x.a && !x.o && shown.dayOf?.has(x.c) && d < shown.dayOf.get(x.c)! && !shown.rows.some((y) => y.c === x.c && (y.k === x.k || y.l === x.l)))), T.pubId)) before.set(r.c, r.sigs.slice(0, 3));
   const rows = rowsOf(shown.rows.filter((x) => !leftOut(x.c)).map((x) => ((y) => ((k) => (k ? { ...y, chk: k } : y))(chkOf(x)))(x.a ? x : ((n) => (n ? { ...x, seen: n } : x))(seenOf(x.k)))), T.pubId).map(({ id, c: co, kinds, lines, notes, band, sigs, h, live, whole }) => ({
     id,
     // Arrived during the day (radarInstant): Today adds it as a new move on Pro and the trial.
@@ -1080,7 +1097,9 @@ async function radarViewOf(seed: Seed, s: State, m: Member, nowMs: number, dayAs
     ...(band ? { band } : {}),
     // Trial and Pro see each company named here, free (the table still keeps it locked and theirs to unlock).
     ...proName(co),
+    ...(look5 && T.identityHidden(c.g, c.s, c.idx, c.tracks, m, co, true) && !proName(co).name ? { locked: true as const } : {}),
     ...(range ? proofOf(co) : {}),
+    ...(before.has(co) ? { more: before.get(co)! } : {}),
     ...(range ? { sigs: sigs.map((g) => (g.ongoing ? { ...g, checked: checkedOn(co) ?? shown.dayOf?.get(co) ?? today } : g.kind === "role" && !g.checked && listedOn(co) ? { ...g, checked: listedOn(co)! } : g)).map((g) => (ahead ? { ...g, ...(g.at ? { at: own(g.at) } : {}), ...(g.checked ? { checked: own(g.checked) } : {}), ...(g.seen ? { seen: own(g.seen) } : {}) } : g)), ...(h ? { h } : {}) } : {}),
     co,
   }));
@@ -1145,7 +1164,8 @@ function outRows(
   icpOut: IcpOut[],
 ): RadarOutRow[] {
   const { s, nowMs } = c;
-  const known = (co: string) => (knownTo(c, m, co) ? {} : proName(co));
+  const look5 = look5For(c.seed, s, m);
+  const known = (co: string): { name?: string; locked?: true } => (knownTo(c, m, co) ? {} : ((x) => (look5 && !x.name ? { locked: true } : x))(proName(co)));
   const rows: RadarOutRow[] = [];
   for (const [co, e] of Object.entries(outs)) {
     if (!c.g.companies.has(co)) continue;

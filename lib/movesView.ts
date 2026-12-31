@@ -29,6 +29,7 @@ import { MOVE_CANDIDATES, MOVES_LIVE_MAX, MOVES_MAX, buildMove, crystalList, fre
 import { opportunity, wayOfMove } from "./opportunity";
 import { rankFirstThree, type F3In } from "./firstThree";
 import { coFitFacts } from "@/app/post/model";
+import { blurView } from "./look5/blur";
 
 export interface MovesAnswer {
   wire: MovesWire;
@@ -267,7 +268,7 @@ export async function crystalPage(token: string | null, dayAsked?: string | null
   if (!r) return null;
   const lead = r.range != null || !dayAsked || r.day === r.today || !!r.expired;
   const mv = lead && r.ready ? await movesFor(token, { nowMs }).catch(() => null) : null;
-  return ledBy(r, mv);
+  return blurView(ledBy(r, mv));
 }
 /** A Crystal Ball list led by today's moves. A shorter range than the default lists only what happened in it: a move from before leads only where the range holds it. */
 export function ledBy(r: RadarView, mv: Pick<MovesAnswer, "wire"> | null): ReturnType<typeof crystalList<RadarView>> {

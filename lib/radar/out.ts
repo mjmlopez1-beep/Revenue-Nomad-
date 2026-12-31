@@ -125,4 +125,6 @@ export interface RadarOutRow {
   line?: string;
   /** Trial and Pro: the company's name, free here as on the ball, while the table keeps it locked. */
   name?: string;
+  /** RN_LOOK5: the member can't see which company this is (lib/look5/blur.ts). */
+  locked?: true;
 }

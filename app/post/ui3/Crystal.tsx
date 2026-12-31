@@ -62,6 +62,7 @@ import { useKnown } from "../network/usePaths";
 import { GROUP_HELP, GROUP_TONE, GROUP_WORD, STRENGTHS, STRENGTH_HELP, strengthHelp, type Strength as StrengthWord } from "./signalWords";
 import { HistoryCards } from "../history/History";
 import { HiringNow } from "../hiring/HiringNow";
+import { Crystal5, Tabs5 } from "./look5/Crystal5";
 import "./crystal.css";
 
 const Lookalikes = onDemand((loading) => dynamic(() => import("./Lookalikes").then((m) => m.Ui3Lookalikes), { ssr: false, loading }), { wait: () => <Wait line="Loading lookalikes" shape="cards" what="Lookalikes" /> });
@@ -74,7 +75,7 @@ const GROUP_TIP: Record<TuneGroup, string> = Object.fromEntries(TUNE_GROUPS.map(
 /** Cards drawn at first, and added by each Show more (owner audit 2026-12-03: 167 cards at once made a 210,000 character page). */
 export const CB_PAGE = 20;
 
-interface CRow {
+export interface CRow {
   row: RadarRow;
   i: CoInfo;
   fresh: boolean;
@@ -115,7 +116,7 @@ export function Ui3Crystal() {
         .filter((x): x is { row: RadarRow; i: CoInfo } => !!x.i)
         // New this week: a signal that happened this week (its own day), or, with no day of its own, one Merlin first saw this
         // week (lib/radar/types.ts sigIsNew). One Merlin doesn't know the age of is never new.
-        .map(({ row, i }) => ({ row, i, fresh: (row.sigs ?? []).some((g) => sigIsNew(g, today)), group: row.kinds.includes("role") ? "role" : tuneGroupOf(row.kinds[0]), move: moveIds.indexOf(row.id) + 1 })),
+        .map(({ row, i }) => ({ row, i, fresh: (row.sigs ?? []).some((g) => g.fresh || sigIsNew(g, today)), group: row.kinds.includes("role") ? "role" : tuneGroupOf(row.kinds[0]), move: moveIds.indexOf(row.id) + 1 })),
     [feed, c.byId, today, moveIds],
   );
   // Today means today: only the companies with a signal dated today, or the latest with that said plainly.
@@ -166,11 +167,12 @@ export function Ui3Crystal() {
   const explore = useCallback((r: CRow) => void crystalClick(r.row.id, !!r.i.c.hidden && firstMoveHere(c.me, r.move), () => c.openCompany(r.row.id)), [crystalClick, c]);
   const acts = useCoActs();
 
+  const head5 = (on: CrystalView) => <Tabs5 on={on} n={pend || !view || c.waiting ? null : rows.length} looking={!!c.me.visitors} />;
   // Lookalikes: Crystal Ball's second view, with the switch at its top.
-  if (cview === "lookalikes") return <Lookalikes onBack={() => setCrystalView("signals")} crumbs={likeCrumbs} head={<ViewSwitch on="lookalikes" looking={!!c.me.visitors} />} />;
-  if (cview === "looking") return c.me.look2 ? <Look2 open={look} head={<ViewSwitch on="looking" looking />} /> : <Looking open={look} head={<ViewSwitch on="looking" looking />} />;
+  if (cview === "lookalikes") return <Lookalikes onBack={() => setCrystalView("signals")} crumbs={likeCrumbs} head={me.look5 ? head5("lookalikes") : <ViewSwitch on="lookalikes" looking={!!c.me.visitors} />} />;
+  if (cview === "looking") return c.me.look2 ? <Look2 open={look} head={me.look5 ? head5("looking") : <ViewSwitch on="looking" looking />} /> : <Looking open={look} head={me.look5 ? head5("looking") : <ViewSwitch on="looking" looking />} />;
 
-  if (table)
+  if (table && !me.look5)
     return (
       <>
         <div className="u3 u3-backbar">
@@ -221,6 +223,33 @@ export function Ui3Crystal() {
   const icpWords = anyCo ? "Set your ideal client" : "Edit ideal client";
   const icpTitle = `${fn && fn !== "Other" ? `${fn}. ` : ""}Your function and ideal client decide what Crystal Ball watches. Change them in your profile.`;
   const ranges = (view?.ranges ?? []).filter((r) => RADAR_RANGES.some((x) => x.range === r.range));
+  // As the owner approved it on Dec 31, 2026 (RN_LOOK5): the best one large, the rest on cards, and the table beside them.
+  if (me.look5)
+    return (
+      <Crystal5
+        c={c}
+        view={view ?? null}
+        pend={pend}
+        fn={fn}
+        today={today}
+        rows={rows}
+        list={list}
+        shown={page}
+        kind={kind}
+        setKind={setKind}
+        groups={groups}
+        newN={newN}
+        actN={actN}
+        inBall={inBall}
+        none={!!todayCut?.none}
+        outside={outside}
+        ranges={ranges.map((r) => r.range as RadarRange)}
+        why={open}
+        setWhy={setOpen}
+        onExplore={explore}
+        onMore={() => setShowN((n) => n + CB_PAGE)}
+      />
+    );
 
   return (
     <PageShell template="list">
@@ -443,7 +472,7 @@ function Tab({ on, n, onClick, children, tip }: { on: boolean; n?: number | null
  * that opens free for the member (the trial below its cap, Free's first move today) opens, then goes in, in one tap (Getting
  * started's Pick your first target step, journey.ts: "Explore a company you have a warm way into and move it to your pipeline").
  */
-function usePipeAdd(i: CoInfo, mayOpen: boolean) {
+export function usePipeAdd(i: CoInfo, mayOpen: boolean) {
   const c = useApp();
   const inPipe = useTargetIds().has(i.c.id);
   const deal = useDeal(i.c.id);
@@ -619,76 +648,85 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
           </button>
         </div>
       </div>
-      {open && (
-        <div className="op-why">
-          <div>
-            <p className="m-eyebrow">What Merlin sees</p>
-            <ul className="sigs">
-              {sigs.map((g, k) => {
-                const fresh = sigIsNew(g, today);
-                const { what, more } = sigParts(sigShown(g, fn, lead));
-                return (
-                  <li key={k} className={fresh ? "new" : ""}>
-                    <i />
-                    <span>
-                      <b>{what}</b>
-                      {more && <small className="sig-more">{more}</small>}
-                      <small>{[kindLabel(g.kind, fn, lead), sigWhen(g, today) || null].filter(Boolean).join(" · ")}</small>
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-          <div>
-            <p className="m-eyebrow">Why it matters</p>
-            <p className="op-wt">{sigs.map((g) => g.whyNow).find(Boolean) ?? row.notes?.[0] ?? "Signals like these usually come before a fractional role is posted."}</p>
-            {row.proof ? (
-              <p className="op-wt op-proof" data-proof-fit={row.proof.label}>
-                {row.proof.line}.
-              </p>
-            ) : null}
-            <details>
-              <summary>
-                <Ic n="right" />
-                How Merlin found this
-              </summary>
-              <p className="m-small">{sourcesLine(sigs, noPostingHere(i))} Merlin never guesses when they hire, and shows no odds.</p>
-            </details>
-          </div>
-          <figure className="spark fitfig">
-            <figcaption>
-              <span className="m-small">{fit.client ? "Your client" : FITS_IDEAL}</span>
-              <b>{fit.client ? fit.client.words : fitCountWhy(fit)}</b>
-            </figcaption>
-            {!fit.client && fit.of > 0 && <Traits n={fit.n} of={fit.of} />}
-            <ul className="fitlist">
-              {fit.traits.map((t) => (
-                <li key={t.key} className={t.on ? "on" : t.unknown ? "none" : ""}>
-                  <Ic n={t.on ? "check" : t.unknown ? "plus" : "x"} />
-                  {t.label}
-                  {t.unknown ? ` · Not on file. ${NOT_IN_FIT}` : ""}
-                </li>
-              ))}
-            </ul>
-            <span className="m-small fitlist-h">Buying signals</span>
-            <ul className="fitlist">
-              {fit.signals.map((t) => (
-                <li key={t.key} className={t.on ? "on" : ""}>
-                  <Ic n={t.on ? "check" : "x"} />
-                  {t.label}
-                </li>
-              ))}
-            </ul>
-          </figure>
-        </div>
-      )}
+      {open && <WhyPanel row={row} i={i} fn={fn} today={today} />}
+    </div>
+  );
+}
+
+/** Why it matters: every signal with its day, why now, where Merlin found it, and how the company fits. */
+export function WhyPanel({ row, i, fn, today }: { row: RadarRow; i: CoInfo; fn: string | null; today: string }) {
+  const { me } = useApp();
+  const sigs: RadarSigView[] = row.sigs?.length ? row.sigs : row.lines.map((line, k) => ({ kind: row.kinds[k] ?? row.kinds[0], line }));
+  const fit = fit7(i, me);
+  const lead = useMemo(() => leaderOfRec(i.c, fn), [i.c, fn]);
+  return (
+    <div className="op-why">
+      <div>
+        <p className="m-eyebrow">What Merlin sees</p>
+        <ul className="sigs">
+          {sigs.map((g, k) => {
+            const fresh = sigIsNew(g, today);
+            const { what, more } = sigParts(sigShown(g, fn, lead));
+            return (
+              <li key={k} className={fresh ? "new" : ""}>
+                <i />
+                <span>
+                  <b>{what}</b>
+                  {more && <small className="sig-more">{more}</small>}
+                  <small>{[kindLabel(g.kind, fn, lead), sigWhen(g, today) || null].filter(Boolean).join(" · ")}</small>
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+      <div>
+        <p className="m-eyebrow">Why it matters</p>
+        <p className="op-wt">{sigs.map((g) => g.whyNow).find(Boolean) ?? row.notes?.[0] ?? "Signals like these usually come before a fractional role is posted."}</p>
+        {row.proof ? (
+          <p className="op-wt op-proof" data-proof-fit={row.proof.label}>
+            {row.proof.line}.
+          </p>
+        ) : null}
+        <details>
+          <summary>
+            <Ic n="right" />
+            How Merlin found this
+          </summary>
+          <p className="m-small">{sourcesLine(sigs, noPostingHere(i))} Merlin never guesses when they hire, and shows no odds.</p>
+        </details>
+      </div>
+      <figure className="spark fitfig">
+        <figcaption>
+          <span className="m-small">{fit.client ? "Your client" : FITS_IDEAL}</span>
+          <b>{fit.client ? fit.client.words : fitCountWhy(fit)}</b>
+        </figcaption>
+        {!fit.client && fit.of > 0 && <Traits n={fit.n} of={fit.of} />}
+        <ul className="fitlist">
+          {fit.traits.map((t) => (
+            <li key={t.key} className={t.on ? "on" : t.unknown ? "none" : ""}>
+              <Ic n={t.on ? "check" : t.unknown ? "plus" : "x"} />
+              {t.label}
+              {t.unknown ? ` · Not on file. ${NOT_IN_FIT}` : ""}
+            </li>
+          ))}
+        </ul>
+        <span className="m-small fitlist-h">Buying signals</span>
+        <ul className="fitlist">
+          {fit.signals.map((t) => (
+            <li key={t.key} className={t.on ? "on" : ""}>
+              <Ic n={t.on ? "check" : "x"} />
+              {t.label}
+            </li>
+          ))}
+        </ul>
+      </figure>
     </div>
   );
 }
 
 /** "Strong", "Building" or "Early", with why (how many signals, the newest one's day), as a chip. */
-function Strength({ row, today, plain }: { row: RadarRow; today: string; /** Inside another button (the timeline's list): a chip that says it in its title, not a control. */ plain?: boolean }) {
+export function Strength({ row, today, plain }: { row: RadarRow; today: string; /** Inside another button (the timeline's list): a chip that says it in its title, not a control. */ plain?: boolean }) {
   const st = strengthOf(row, today);
   const help = `${strengthHelp(st)}${st.reason ? ` Here: ${st.reason}.` : ""}`;
   if (plain)
@@ -706,7 +744,7 @@ function Strength({ row, today, plain }: { row: RadarRow; today: string; /** Ins
 }
 
 /** The kind of signal as a colored chip, with what it means. */
-function KindChip({ group }: { group: TuneGroup }) {
+export function KindChip({ group }: { group: TuneGroup }) {
   return <SigTag cls={`cbs-kind cbs-${GROUP_TONE[group]}`} word={GROUP_WORD[group]} help={GROUP_HELP[group]} dot />;
 }
 

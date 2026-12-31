@@ -29,6 +29,7 @@
  *
  * RN_SETUP3=owner (lib/setup3.ts) is on its own: the shorter set-up for the owner and the test members the owner made.
  * RN_HOME3=owner (lib/home3.ts) and RN_HOME4=owner (lib/home4.ts) are too: a new Home, for the same people.
+ * RN_LOOK5=owner (lib/look5.ts) as well: Crystal Ball, a company's page and Warm Paths as the owner approved them on Dec 31, 2026.
  * RN_PIPE_START=owner (lib/pipeStart.ts) as well: how Pipeline and Money begin. It is drawn where RN_BI is on.
  *
  * So what nobody thought of stays off: the rest of the connector, other emails, Slack, the bell, admin, other members and other

@@ -14,6 +14,7 @@ import { emailEnabled } from "./email";
 import { packCompany, type TodayView } from "./viewWire";
 import { movesFor } from "./movesView";
 import { crystalList } from "./moves";
+import { blurMoves, blurRows } from "./look5/blur";
 
 /** The most Today's answer carries: past it, its companies are left off from the last. */
 export const TODAY_MAX = 20_000;
@@ -37,6 +38,8 @@ export async function todayView(token: string | null, sinceRaw?: string | null, 
   const rows = homeRows(day.rows, TODAY_ROWS);
   const hc = homeCounts(r.rows);
   const me = mv.me;
+  // A locked company's signals leave here without what would name it (RN_LOOK5).
+  const list = blurMoves(mv.wire.list, r.today);
   const sinceMs = Date.parse(sinceRaw ?? "");
   const sinceIso = Number.isFinite(sinceMs) && sinceMs < nowMs && nowMs - sinceMs <= SINCE_MAX_MS ? new Date(sinceMs).toISOString() : null;
   const counts = sinceIso ? await todayCounts(token, sinceIso, me.function) : null;
@@ -54,7 +57,7 @@ export async function todayView(token: string | null, sinceRaw?: string | null, 
     me,
     ...(me.plan ? { plan: me.plan } : {}),
     freeCompany: !!me.freeCompany,
-    radar: { day: r.day, fn: r.function, rows, ...(day.todayMoves ? { today: day.todayMoves } : {}), newCount: r.rows.length, predicted: hc.predicted, hiring: hc.hiring, ...(total ? { total } : {}), ...(ranged ? { listed, fresh } : {}), on: r.on, ready: r.ready },
+    radar: { day: r.day, fn: r.function, rows: blurRows(rows, r.today), ...(day.todayMoves ? { today: day.todayMoves } : {}), newCount: r.rows.length, predicted: hc.predicted, hiring: hc.hiring, ...(total ? { total } : {}), ...(ranged ? { listed, fresh } : {}), on: r.on, ready: r.ready },
     moves: { ...mv.wire, list: [] },
     ...(sinceIso && counts
       ? { since: { radar: companiesIn(r.days, (d) => d >= sinceIso.slice(0, 10)), roles: counts.roles, follows: counts.follows, sinceIso } }
@@ -67,11 +70,11 @@ export async function todayView(token: string | null, sinceRaw?: string | null, 
   };
   // Each move with its company's record, in the moves' order, as many as fit: a move never goes without its record.
   let size = JSON.stringify(out).length;
-  for (let k = 0; k < mv.wire.list.length; k++) {
+  for (let k = 0; k < list.length; k++) {
     const packed = packCompany(mv.companies[k]);
-    const n = JSON.stringify(packed).length + JSON.stringify(mv.wire.list[k]).length + 2;
+    const n = JSON.stringify(packed).length + JSON.stringify(list[k]).length + 2;
     if (size + n > TODAY_MAX) break;
-    out.moves!.list.push(mv.wire.list[k]);
+    out.moves!.list.push(list[k]);
     out.companies.push(packed);
     size += n;
   }
