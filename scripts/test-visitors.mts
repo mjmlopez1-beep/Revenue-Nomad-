@@ -609,8 +609,8 @@ const React = await import("react");
   const inTrial = oneOf(r({ shut: true }), null, "Finance", PLAN("pro", 3));
   check("in the trial a company named here and not opened yet has its name, its own logo and one tap to open it", text(inTrial).includes("Someone at Copperleaf Logistics read your pricing.") && text(inTrial).includes("Open the company") && !text(inTrial).includes("Write a note") && text(inTrial).includes("Wrong company?"), text(inTrial));
   const { planCards } = await import("../lib/billing/compare");
-  const lines = (looking: boolean, ultra = false) => planCards({ closeHidden: !ultra, soon: [] } as never, looking).map((x) => x.items.filter((i) => /names a month|looked at you/.test(i)).join());
-  check("each plan says what it has here in one line, and nothing of it while the switch is off", [lines(true), lines(true, true)].every((x) => x.join("|") === "What kind of company looked at you|75 company names a month in Who's looking|200 company names a month in Who's looking") && lines(false).join("") === "" && JSON.stringify(planCards()) === JSON.stringify(planCards(undefined, false)), lines(true));
+  const lines = (looking: boolean, ultra = false) => planCards({ closeHidden: !ultra, soon: [] } as never, looking).map((x) => x.items.filter((i) => /identified a month|looked at you/.test(i)).join());
+  check("each plan says what it has here in one line, and nothing of it while the switch is off", [lines(true), lines(true, true)].every((x) => x.join("|") === "What kind of company looked at you|Up to 75 companies identified a month in Visitors|Up to 200 companies identified a month in Visitors") && lines(false).join("") === "" && JSON.stringify(planCards()) === JSON.stringify(planCards(undefined, false)), lines(true));
   const place = (o: object = {}) => ({ id: "profile", kind: "profile", website: null, connected: true, linked: true, missing: false, on: true, status: "working", ...o });
   const setup = (places: object[], more: object = {}) => draw(el(L.SetUp, { view: { today: T0, fn: "Finance", peers: "Finance", from: null, mine: [], others: [], places, sites: false, ...more }, set: noop, title: "Where Merlin looks" }));
   const link0 = text(setup([place({ linked: false, connected: false, on: false, status: "waiting" })]));
@@ -663,7 +663,7 @@ const React = await import("react");
     check("...and with nobody yet, it says so", none.includes("No one visited Merlin's public pages in 30 days.") && !none.includes("Right |"), none);
   }
   check("the owner's list counts every name still to check, not only those it shows", nameHead([named[1]], 30) === "Check 30 names." && nameHead([named[1], { ...named[1], website: "b.example" }], 0) === "All names are checked.");
-  check("with the database away the card says so, with Try again", text(draw(el(D.LookingAway, { again: noop }))).join("|") === "Who's looking|The visits couldn't be read.|Try again");
+  check("with the database away the card says so, with Try again", text(draw(el(D.LookingAway, { again: noop }))).join("|") === "Visitors|The visits couldn't be read.|Try again");
   check("the owner's list says how each name was found, with Right and Wrong", text(nc).includes("Check 1 name.") && text(nc).some((x) => /^Its own network · .+ · 1 member says wrong$/.test(x)) && text(nc).some((x) => /^Two sources agree · /.test(x)) && (nc.match(/>Right</g) ?? []).length === 2 && (nc.match(/>Wrong</g) ?? []).length === 2 && (nc.match(/aria-pressed="true"/g) ?? []).length === 1, text(nc));
 
   const A3 = await import("../app/post/alerts/model");

@@ -1,5 +1,5 @@
 /**
- * A member's own website on Who's looking (RN_LOOK_SITE, off: lib/visitors/{live,made,siteFor,liveView}.ts, app/post/ui3/look2/site), on the
+ * A member's own website on Visitors (RN_LOOK_SITE, off: lib/visitors/{live,made,siteFor,liveView}.ts, app/post/ui3/look2/site), on the
  * made-up world in scripts/look2-world.mts and a real Postgres. The websites are pages on this machine.
  *
  *   1. who it is on for, what a homepage was made with, the steps for every builder;
@@ -119,7 +119,7 @@ try {
   /* ---------- 1. who, what, and how ---------- */
   const REAL = { ...ON, RN_VISITORS_POLICY: "" };
   const who = (o: object = {}) => ({ owner: false, ownersTest: false, agreed: { v: "1.15", how: "join" }, ...o });
-  check("off by default, and it needs Who's looking on Home and members' own websites", !E.lookSiteEnv({ ...ON, RN_LOOK_SITE: "" }) && !E.lookSiteEnv({ ...ON, RN_LOOK_SITE: "yes" }) && !E.lookSiteEnv({ ...ON, RN_LOOK_HOME: "" }) && !E.lookSiteEnv({ ...ON, RN_VISITORS_SITES: "" }) && E.lookSiteEnv(ON) === "1");
+  check("off by default, and it needs Visitors on Home and members' own websites", !E.lookSiteEnv({ ...ON, RN_LOOK_SITE: "" }) && !E.lookSiteEnv({ ...ON, RN_LOOK_SITE: "yes" }) && !E.lookSiteEnv({ ...ON, RN_LOOK_HOME: "" }) && !E.lookSiteEnv({ ...ON, RN_VISITORS_SITES: "" }) && E.lookSiteEnv(ON) === "1");
   check("a member who joined before 1.16 waits for it; one who joined with it does not", !F.siteOpen(who(), REAL, Date.parse("2026-01-01")) && F.siteOpen(who({ agreed: { v: "1.16", how: "join" } }), REAL, Date.parse("2026-01-01")));
   check("turning on names in pods that day is not a yes to this", !F.siteOpen(who({ agreed: { v: "1.16", how: "switch" } }), REAL, Date.parse("2026-01-01")));
   check("a test member the owner made does not wait", F.siteOpen(who({ ownersTest: true }), REAL, Date.parse("2026-01-01")));
@@ -623,6 +623,55 @@ try {
     const l = await p.request.get(`${U}/api/visitors/mine?live=${k}`);
     check("off: the steps as they were, the script as it was, and no live answer", (await p.locator("[data-site-step]").count()) === 0 && s === J.visitorsScript(U) && l.status() === 404, [l.status()]);
     await p.context().close();
+  }
+  await stop();
+  /* Crystal Ball's three pages in the menu, as Deals and Money are under Pipeline (RN_CRYSTAL_MENU) */
+  stop = await start({ RN_CRYSTAL_MENU: "1", RN_PIPE2: "1", RN_MONEY: "1", RN_BI: "1", RN_COMM3: "1" });
+  {
+    const p = await open("jo", 1440);
+    const menu = p.locator("aside.m-nav");
+    const line = (k: string) => menu.locator(`[data-crystal-line="${k}"]`);
+    const tabsOn = () => p.locator("[data-crystal-views]").filter({ visible: true }).count();
+    const now = () => menu.locator(".u3-half[aria-current]").allInnerTexts().then((x) => x.map((t) => t.split("\n")[0]).join());
+    const pic = async (n: string, w = 1440) => { await sleep(500); if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `${n}-${w}.png`) }); };
+    await p.locator("[data-looking]").waitFor();
+    await menu.locator('[data-half="money"]').waitFor();
+    const read = await menu.locator("[data-nav], .u3-half").evaluateAll((l) => l.map((e) => e.querySelector(".u3-nl")!.textContent));
+    check("the menu: Signals, Lookalikes and Visitors under Crystal Ball, Deals and Money under Pipeline", /Crystal Ball,Signals,Lookalikes,Visitors,/.test(read.join()) && /Pipeline,Deals,Money/.test(read.join()), read);
+    check("both open fit a 1440 by 900 screen with nothing to scroll", await menu.locator(".u3-navlist").evaluate((e) => e.scrollHeight <= e.clientHeight), await menu.locator(".u3-navlist").evaluate((e) => [e.scrollHeight, e.clientHeight]));
+    check("opened from a link, Visitors is the marked one, and the page has no tabs of its own", (await now()) === "Visitors" && (await tabsOn()) === 0, await now());
+    check("a number stands at its own page, never at Crystal Ball too", (await menu.locator('[data-nav="radar"] .m-badge').count()) === 0 && (await line("lookalikes").locator(".m-badge").count()) === 0, await menu.innerText());
+    await line("looking").locator(".m-badge").waitFor();
+    check("the number at Visitors is read out as what it counts", / compan(y|ies) looked at you$/.test((await line("looking").locator(".m-badge").getAttribute("aria-label")) ?? ""));
+    await pic("40-menu-visitors");
+    await line("signals").click();
+    await p.locator("[data-looking]").waitFor({ state: "detached" });
+    check("a tap on Signals opens it and marks it", (await now()) === "Signals" && (await tabsOn()) === 0, await now());
+    await pic("41-menu-signals");
+    await line("lookalikes").click();
+    await p.getByRole("heading", { name: /lookalikes|like/i }).first().waitFor();
+    check("a tap on Lookalikes opens it and marks it", (await now()) === "Lookalikes" && (await tabsOn()) === 0, await now());
+    await pic("42-menu-lookalikes");
+    await menu.locator('[data-half="deals"]').click();
+    await p.waitForFunction(() => document.querySelector('aside.m-nav [data-nav="pipeline"]')?.getAttribute("aria-current") === "page");
+    check("in Pipeline, Deals is marked and nothing of Crystal Ball", (await now()) === "Deals", await now());
+    await pic("43-menu-pipeline");
+    await line("looking").click();
+    await p.locator("[data-looking]").waitFor();
+    check("from Pipeline, a tap on Visitors goes straight there", (await now()) === "Visitors", await now());
+    await menu.getByRole("button", { name: "Collapse the sidebar" }).click();
+    await line("looking").waitFor({ state: "detached" });
+    check("folded to its icons, the menu has no lines and the page has its tabs back", (await tabsOn()) === 1 && (await menu.locator(".u3-half").count()) === 0);
+    await pic("44-menu-folded");
+    await menu.getByRole("button", { name: "Expand the sidebar" }).click();
+    await line("looking").waitFor();
+    await p.context().close();
+    const m = await open("jo", 390);
+    await m.locator("[data-looking]").waitFor();
+    check("the phone keeps its tabs", (await m.locator("[data-crystal-views]").filter({ visible: true }).innerText()).replace(/\s*\d+\s*/g, "").split(/\n+/).join() === "Signals,Lookalikes,Visitors", await m.locator("[data-crystal-views]").innerText());
+    await sleep(500);
+    if (SHOTS) await m.screenshot({ path: path.join(SHOTS, "45-phone-390.png") });
+    await m.context().close();
   }
   await stop();
   await browser.close();

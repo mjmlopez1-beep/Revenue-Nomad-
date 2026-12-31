@@ -1,5 +1,5 @@
 /**
- * The new "Who's looking" page (RN_LOOK2: app/post/ui3/look2, lib/visitors/people.ts, read.ts), on the made-up world in
+ * The new "Visitors" page (RN_LOOK2: app/post/ui3/look2, lib/visitors/people.ts, read.ts), on the made-up world in
  * scripts/look2-world.mts and a real Postgres:
  *
  *   1. what shows for what is picked, as plain facts: the time, the place, the filters, the order, the headline, the chart, the address;
@@ -25,7 +25,7 @@ import { dayOf } from "../lib/visitors/core";
 
 const BASE = process.env.RN_TEST_DATABASE_URL ?? "";
 if (!BASE) {
-  console.log("RN_TEST_DATABASE_URL is not set, so the new Who's looking page is not tested here.");
+  console.log("RN_TEST_DATABASE_URL is not set, so the new Visitors page is not tested here.");
   process.exit(process.env.CI ? 1 : 0);
 }
 const ROOT = path.join(import.meta.dirname, "..");

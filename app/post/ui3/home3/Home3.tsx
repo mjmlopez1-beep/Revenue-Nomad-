@@ -328,7 +328,7 @@ function NextUp({ day, lead, news }: { day: HomeDay; lead: Lead; news: HomeNews 
     const who = r.locked ? kindWords(r.about) : (r.id && c.byId.get(r.id)?.c.name) || r.name || r.website || kindWords(r.about);
     rows.push(
       <Row key="look" pic={<Mark n="eye" />} title={`${who} ${homeWords({ days: r.days ?? [], dayCount: r.dayCount ?? 0, latest: r.latest ?? news!.today, back: r.back ?? false }, news!.today)}`} data-h3-row="look">
-        {btn("See who", () => (setCrystalView("looking"), setLookView("30"), c.openPage("radar")), "See who is looking")}
+        {btn("See who", () => (setCrystalView("looking"), setLookView("30"), c.openPage("radar")), "See who looked at you")}
       </Row>,
     );
   } else if (card?.is === "silent") {

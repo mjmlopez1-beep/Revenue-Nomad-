@@ -1,5 +1,5 @@
 /**
- * Connect on Who's looking (RN_LOOK_CONNECT: lib/rnlink/known.ts, connect.ts; RN_LOOK_EMAIL: otherEmail.ts; app/post/ui3/look2/ConnectProfile.tsx,
+ * Connect on Visitors (RN_LOOK_CONNECT: lib/rnlink/known.ts, connect.ts; RN_LOOK_EMAIL: otherEmail.ts; app/post/ui3/look2/ConnectProfile.tsx,
  * ExampleList.tsx), on the made-up world in scripts/look2-world.mts and a real Postgres. Revenue Nomad is a page on this machine.
  *
  *   RN_TEST_DATABASE_URL=postgres://… npm run build && npx tsx scripts/test-look-connect.mts     SHOTS=<folder> keeps the pictures
@@ -17,7 +17,7 @@ import { LOOK_ENV, writeLook } from "./look2-world.mts";
 
 const BASE = process.env.RN_TEST_DATABASE_URL ?? "";
 if (!BASE) {
-  console.log("RN_TEST_DATABASE_URL is not set, so Connect on Who's looking is not tested here.");
+  console.log("RN_TEST_DATABASE_URL is not set, so Connect on Visitors is not tested here.");
   process.exit(process.env.CI ? 1 : 0);
 }
 const ROOT = path.join(import.meta.dirname, "..");
@@ -104,7 +104,7 @@ try {
   check("so is the one saved in Settings", K.knownProfile(st({ rnOperator: MINE }), "m")?.url === LINK);
   check("one Revenue Nomad has for their email comes first", K.knownProfile(st({ rnTold: { url: LINK, at: "" } }, { at: "", found: true, data: { profileUrl: `https://revenuenomad.com/operators/${OTHER}` } }), "m")?.by === "email");
   check("nothing told, nothing known", K.knownProfile(st({}), "m") === null && K.profileEnd("https://x.example/a") === null && K.profileEnd(`${LINK}?a=1`) === MINE);
-  check("the switches: Connect needs Who's looking, and another email needs Connect", !K.connectOn({ ...ON, RN_LOOK2: "" }) && K.connectOn(ON) && !E.otherEmailOn(ON) && E.otherEmailOn({ ...ON, RN_LOOK_EMAIL: "1" }) && !E.otherEmailOn({ ...ON, RN_LOOK_EMAIL: "1", RN_LOOK_CONNECT: "" }));
+  check("the switches: Connect needs Visitors, and another email needs Connect", !K.connectOn({ ...ON, RN_LOOK2: "" }) && K.connectOn(ON) && !E.otherEmailOn(ON) && E.otherEmailOn({ ...ON, RN_LOOK_EMAIL: "1" }) && !E.otherEmailOn({ ...ON, RN_LOOK_EMAIL: "1", RN_LOOK_CONNECT: "" }));
 
   /* ---------- Connect ---------- */
   check("a member who pasted a link: the row knows it, and it is not linked", (await place("mem_none")).known === true && !(await place("mem_none")).linked);

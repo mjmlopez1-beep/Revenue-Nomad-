@@ -143,13 +143,13 @@ export function Look2({ head, open }: { head: ReactNode; /** The address, or a S
           {head}
           {failed ? (
             <div className="lk-none" role="status">
-              <h1 className="lk-h1">Who&apos;s looking didn&apos;t load.</h1>
+              <h1 className="lk-h1">Your visitors didn&apos;t load.</h1>
               <button type="button" className="m-btn m-btn-primary" onClick={load}>
                 Try again
               </button>
             </div>
           ) : (
-            <Wait line="Loading who's looking" shape="cards" />
+            <Wait line="Loading your visitors" shape="cards" />
           )}
         </div>
       </PageShell>
