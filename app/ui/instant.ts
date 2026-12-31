@@ -155,7 +155,10 @@ async function clear({ slow, again, gone }: { slow: () => void; again: string; g
   };
   channel?.postMessage({ ask: me } satisfies Word);
   const all = (async () => {
+    // Heard from now on: one refused while the other tabs are asked counts too.
+    const mine = allAnswered(told);
     await new Promise((r) => setTimeout(r, channel ? HELLO_MS : 0));
+    lost.push(...(await mine));
     for (;;) {
       lost.push(...(await allAnswered(told)));
       if (!away.size) return true;
