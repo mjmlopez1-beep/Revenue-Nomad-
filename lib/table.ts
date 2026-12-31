@@ -136,7 +136,7 @@ import { emptyConnector, type ConnectorState } from "./mcp/types";
 import { alertMatches } from "./mcp/alerts";
 import { HuntError, cleanIcp, savedViewAction, savedViewsOut } from "./hunt";
 import { pillPlace } from "../app/onboard/place";
-import { sharedName } from "./clientNames";
+import { sharedName, siteSay, theirSite } from "./clientNames";
 import { NO } from "./moneyWords";
 import { nameKey, isAllOfKey, nameKeys, ownKeys, plainNameKey, plainPerson, removalCovers, removalKeys, sameName } from "./personName";
 import { chatLiveOn, noteChats } from "./chatLive";
@@ -7364,7 +7364,7 @@ function nameCompanies(seed: Seed, s: State, memberId: string, list: readonly { 
     if (left <= 0) break;
     let name = withoutLinkNote(tidy(raw.name, COMPANY_NAME_MAX));
     let key = keyOfCompany(name);
-    const site = raw.site ? (cleanValue(fieldDef("company", "website")!, raw.site).value ?? null) : null;
+    const site = raw.site ? theirSite(name, cleanValue(fieldDef("company", "website")!, raw.site).value) : null;
     const host = siteKey(site);
     if (host && (on.site.has(host) || hosts.has(host))) continue;
     // "Client 1", "https://" or a person's name is no company's: with a website it goes by that one's name, without one it stays theirs.
@@ -7373,7 +7373,7 @@ function nameCompanies(seed: Seed, s: State, memberId: string, list: readonly { 
     let id = on.name.get(key);
     if (id) {
       const c = g.companies.get(id);
-      if (!host || !c || valueOf(c, s, "website")) continue;
+      if (!site || !c || valueOf(c, s, "website")) continue;
     } else {
       if (name.length < 2 || names.has(key) || placeholderName(name) || companyFirm(name) || scrapKind(name, site) || standInPhrase(name)) continue;
       // Not newId: the time is in that one.
@@ -7382,7 +7382,9 @@ function nameCompanies(seed: Seed, s: State, memberId: string, list: readonly { 
       names.add(key);
       made[i] = id;
     }
-    if (host) (s.values[fkey(id, "website")] = { value: site!, by: UNNAMED_MEMBER, at, status: "live" }), hosts.add(host);
+    // LinkedIn's own website is a host many share, so it is kept and matches nobody else.
+    if (site) s.values[fkey(id, "website")] = { value: site, by: UNNAMED_MEMBER, at, status: "live" };
+    if (host) hosts.add(host);
     n++;
     left--;
   }
@@ -7395,7 +7397,7 @@ function nameCompanies(seed: Seed, s: State, memberId: string, list: readonly { 
  */
 function nameToAdd(seed: Seed, s: State, raw: string, rawSite: string | undefined, id: string): { name: string; site: string | null } | null {
   const typed = withoutLinkNote(tidy(raw, COMPANY_NAME_MAX));
-  const site = rawSite ? (cleanValue(fieldDef("company", "website")!, rawSite).value ?? null) : null;
+  const site = rawSite ? theirSite(typed, cleanValue(fieldDef("company", "website")!, rawSite).value) : null;
   const host = siteKey(site);
   const name = sharedName(typed, site) ?? "";
   const key = keyOfCompany(name);
@@ -13954,7 +13956,9 @@ export async function perform(
                 if (error) throw new ActionError(`${f.label}. ${error}`);
                 return [k, value!] as const;
               });
-          const site = a.website && String(a.website).trim() ? pick("company", { website: a.website })[0][1] : null;
+          const siteTyped = a.website && String(a.website).trim() ? pick("company", { website: a.website })[0][1] : null;
+          // gmail.com or linkedin.com alone is nobody's website: the company goes in without it.
+          const site = theirSite(name, siteTyped);
           const coFields = pick("company", a.companyFields).filter(([k]) => k !== "website");
           // The seat holder goes in first: the seat's other facts are theirs to add (see setValue).
           const engFields = pick("engagement", a.engagementFields).sort(([x], [y]) => Number(y === "operator") - Number(x === "operator"));
@@ -13993,7 +13997,7 @@ export async function perform(
           if (!company) {
             // A deal's company by the rules of a client typed in Money: never a person's name, a number or half a web address.
             const as = a.deal ? sharedName(name, site) : name;
-            if (!as || !keyOfCompany(as)) throw new ActionError(NO.site);
+            if (!as || !keyOfCompany(as)) throw new ActionError(siteSay(siteTyped));
             const id = newId("c", as);
             s.companies.push({ id, name: as, by: me.id, at: now });
             company = { id, seedFields: { name: as } };

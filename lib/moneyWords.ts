@@ -16,6 +16,7 @@
  */
 import { monthOf, monthsApart, plusDays, sameDay, type AfterTerm, type MoneyHead, type PayKind } from "./money";
 import { TOO_MUCH } from "./priceTyped";
+import { SITE_NEEDED } from "./siteNeeded";
 import type { BookTerm, PlanChoice, TermField, WantNext } from "./moneyTypes";
 
 /** What Money keeps at most. Each is said in words the moment it is met (NO, at the end). */
@@ -985,7 +986,7 @@ export const NO = {
   practice: "A test member can only name a company already on Merlin.",
   company: "Merlin couldn't add that company. Check its name, then try again.",
   /** A deal is with a company, and a person's name or "Client 1" is none until its website is known. */
-  site: "Add their website so Merlin knows the company.",
+  site: SITE_NEEDED,
   priceFrom: "Pick the month the new price starts.",
   priceProject: "A project has one price. Change it on the contract.",
   pause: "Pick the month the pause starts.",

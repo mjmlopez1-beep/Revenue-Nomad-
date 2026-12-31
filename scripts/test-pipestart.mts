@@ -30,6 +30,8 @@ const PORT = Number(process.env.PIPESTART_PORT ?? 0);
 const only = process.env.PIPESTART_WALK ? new RegExp(process.env.PIPESTART_WALK) : null;
 const dir = mkdtempSync(path.join(tmpdir(), "rn-pipestart-"));
 const DAY = 86_400_000;
+/** Real companies a person's name or a page's word reads like. */
+const REAL: [string, string][] = [["LinkedIn", "linkedin.com"], ["1871", "1871.com"], ["Link", "link.com"], ["500", "500.co"], ["Homepage", "homepage.com"], ["Kate Spade", "katespade.com"], ["Eli Lilly", "lilly.com"], ["Charles Schwab", "schwab.com"]];
 const fresh = (keys: readonly string[], plan: "pro" | "free" = "pro"): Member0[] => keys.map((k) => [k, "target", plan]);
 const world = (name: string, members: readonly Member0[], more?: (seed: Any, s: Any) => void) => {
   const d = path.join(dir, name);
@@ -138,19 +140,30 @@ try {
   const typed = (company: string, website?: string) => act("Deal", { type: "add", company, website, deal: true });
   const SITE = "Add their website so Merlin knows the company.";
   const list0 = await names();
-  for (const n of ["Vera Tran", "Marcus Bell", "Dana", "123", "12 34", "https://", "LinkedIn", "Client 1", "client #2"]) {
+  for (const n of ["Vera Tran", "Marcus Bell", "Dana", "123", "12 34", "https://", "Client 1", "client #2"]) {
     const r = await typed(n);
     check(`"${n}" is on no list, and the website is asked for`, !r.ok && r.message === SITE, r);
   }
   const linked = await typed("Marcus Bell", "linkedin.com");
-  check("a LinkedIn page is nobody's website", !linked.ok, linked);
+  check("LinkedIn's own address is not their website, and the line says so", !linked.ok && linked.message === "Add the company's own website, like company.com.", linked);
+  const mail = await typed("John Smith", "gmail.com");
+  check("nor is gmail.com", !mail.ok && mail.message === linked.message, mail);
   check("nothing went on the shared list", (await names()).join() === list0.join(), await names());
   const byName = await typed("Renee Oduya", "cinderhollow.example");
   const byNumber = await typed("123", "alderfield.example");
   const [n1, n2] = (await names()).slice(-2);
   check("with their website, the company goes by the website's name", byName.ok && byNumber.ok && /^cinder ?hollow$/i.test(n1) && /^alder ?field$/i.test(n2), [byName, byNumber, n1, n2]);
   const again = await typed("Dana", "https://www.cinderhollow.example/about");
-  check("the same website again is the same company", again.ok && again.id === byName.id && (await names()).length === list0.length + 2, again);
+  // A real company with its website is never refused, and goes by the name it was typed with (the coordinator's list, Dec 31, 2026).
+  for (const [n, site] of REAL) {
+    const r = await typed(n, site);
+    check(`"${n}" with ${site} goes in as "${n}"`, r.ok && (await names()).at(-1) === n, [r.message, (await names()).at(-1)]);
+  }
+  const mill = await typed("Harborline Mill", "gmail.com");
+  const after = await T.loadState();
+  check("a company's name with gmail.com goes in without it", mill.ok && after.companies.at(-1)!.name === "Harborline Mill" && !JSON.stringify(after.values).includes("gmail.com"), mill);
+  const list1 = (await names()).length;
+  check("the same website again is the same company", again.ok && again.id === byName.id && list1 === list0.length + 3 + REAL.length, again);
   const plain = await typed("Quillfen Studio");
   check("a company's own name goes in as typed, with no website", plain.ok && (await names()).at(-1) === "Quillfen Studio", plain);
   const onFile = await typed("Dunmere Freight");
@@ -210,7 +223,7 @@ try {
   check(`Pipeline is read as fast as before (${on.toFixed(0)} ms, ${off.toFixed(0)} ms off)`, on < off * 1.25 + 15, { on, off });
 
   const pw = PORT ? findPlaywright() : null;
-  if (!pw) console.log("\nThe pages are not opened here: PIPESTART_PORT is not set, or no browser");
+  if (!pw) console.log("\nSKIP the pages: PIPESTART_PORT is not set, or no browser");
   else {
     console.log("\n8. The pages");
     const base = `http://localhost:${PORT}`;

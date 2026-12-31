@@ -7,9 +7,10 @@
  */
 import { useEffect, useId, useState } from "react";
 import { hostOf, likelySite, suggestCompanies } from "@/lib/companyDirectory";
-import { looksLikePerson } from "@/lib/clientNames";
+import { looksLikePerson, sharedName, theirSite } from "@/lib/clientNames";
 import { namedOnFile, type OnFile } from "./companyMatch";
 import { CompanyLogo } from "./shared";
+import { OWN_SITE } from "@/lib/siteNeeded";
 import "./siteAsk.css";
 
 export const SITE_ASK = "Website";
@@ -65,6 +66,7 @@ export function SiteAsk({ name, onSave, onSkip, onDraft, autoFocus }: { name: st
     if (busy) return;
     const host = hostOf(raw);
     if (!host) return setSay(SITE_SHAPE);
+    if (!theirSite(name, host) || !sharedName(name, host)) return setSay(OWN_SITE);
     setBusy(true);
     const no = await onSave(host);
     setBusy(false);
