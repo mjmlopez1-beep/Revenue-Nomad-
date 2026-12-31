@@ -434,7 +434,8 @@ async function walk(br: any, w: number) {
     await p.screenshot({ path: path.join(SHOTS, `${name}-${OFF ? "before" : "after"}-${w}.png`) });
   };
   const text = (p: any, sel = "body") => p.evaluate((x: string) => (document.querySelector<HTMLElement>(x)?.innerText ?? "").replace(/\s+/g, " ").trim(), sel) as Promise<string>;
-  const sees = (p: any, re: RegExp, ms = 20_000) => p.waitForFunction(([x, fl]: string[]) => new RegExp(x, fl).test(document.body.innerText.replace(/\s+/g, " ")), [re.source, re.flags], { timeout: ms }).then(() => true, () => false) as Promise<boolean>;
+  // A page still being opened has no body yet: that is not seen yet, and no error of the page (the check on page errors would count it).
+  const sees = (p: any, re: RegExp, ms = 20_000) => p.waitForFunction(([x, fl]: string[]) => !!document.body && new RegExp(x, fl).test(document.body.innerText.replace(/\s+/g, " ")), [re.source, re.flags], { timeout: ms }).then(() => true, () => false) as Promise<boolean>;
   const want = (name: string, ok: boolean, detail?: unknown) => (OFF ? undefined : check(T(name), ok, detail));
   /** Set-up, to its end (as scripts/test-joined.mts walks it). `own`: the seat they claimed is in it already, so no company is typed. `last`: the last button's words, when it isn't Home. */
   const setUp = async (p: any, o: { own?: RegExp; last?: string; shots?: string; home?: boolean; lead?: boolean; /** As it was: the daily email leads straight Home. */ old?: boolean; /** On the last screen, before its button is tapped. */ atLast?: () => Promise<void> } = {}) => {
@@ -478,7 +479,7 @@ async function walk(br: any, w: number) {
   };
   /** The page itself, not a guess at how long it takes: nothing says it is still loading and the join address is gone. Then four seconds more, so a page that moves on by itself is seen moving. */
   const settled = async (p: any) => {
-    await p.waitForFunction(() => !/Opening Merlin|Loading/.test(document.body.innerText) && !/[?&]join=/.test(location.search) && !!document.querySelector("h1")?.textContent?.trim(), null, { timeout: 60_000 }).catch(() => null);
+    await p.waitForFunction(() => !!document.body && !/Opening Merlin|Loading/.test(document.body.innerText) && !/[?&]join=/.test(location.search) && !!document.querySelector("h1")?.textContent?.trim(), null, { timeout: 60_000 }).catch(() => null);
     await p.waitForTimeout(4000);
   };
   const home = async (p: any, k: string, name: string) => {

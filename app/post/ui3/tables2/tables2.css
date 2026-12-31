@@ -30,6 +30,8 @@
 .u3p .t2-tw .cg3-cell .cg3-co b { overflow: hidden; text-overflow: ellipsis; }
 /* A heading starts where its cells do. */
 .u3p .t2-tw .sh-btn { position: relative; margin: 0; padding: 0; color: inherit; }
+.u3p .t2-tw .sh-btn:hover { background: none; color: #c9f24d; }
+.u3p .t2-tw .sh-btn.on { color: #c9f24d; }
 /* The arrow sits in the gap between two headings, so a column is never wider for it. */
 .u3p .t2-tw .sh-arrow { position: absolute; left: 100%; top: 50%; margin: -6px 0 0 -2px; }
 .u3p .t2-tw .t2-two { flex: none; width: max-content; max-width: 172px; }

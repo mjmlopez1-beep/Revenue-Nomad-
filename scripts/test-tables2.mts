@@ -221,6 +221,7 @@ await step("picked rows", async () => {
   r.check("Recently Ended lists only seats that ended", await p.evaluate(() => [...document.querySelectorAll('tr[data-row] td[data-col="end"]')].every((x) => !/Still going|Open role/.test((x as HTMLElement).innerText))));
   await p.locator("thead .sh-btn").filter({ hasText: "Company" }).click();
   await nap(300);
+  await shot(p, "seats-sorted-1440");
   const names = await p.locator(`${ROW} td[data-col="company"]`).allInnerTexts();
   r.check("a heading sorts the list", names.join() === [...names].sort((a, b) => a.localeCompare(b)).join() || names.join() === [...names].sort((a, b) => b.localeCompare(a)).join(), names);
   await p.context().close();
