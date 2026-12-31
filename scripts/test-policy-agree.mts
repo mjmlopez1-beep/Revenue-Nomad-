@@ -80,16 +80,16 @@ async function main() {
   console.log("\n1. Every way of joining");
   const seat = claimToken("e_lphalcyoncfo");
   const page = await (await N.GET(new NextRequest(`http://localhost/api/table/names?t=${seat}`))).json().catch(() => ({})) as Any;
-  check("RN_POD_REACH off: the sign-up form and the claim page still name the version", (await front()) === "1.17" && (await t.claimPage(seat, null)).agree === "1.17" && t.joinAgree().agree === "1.17", page);
+  check("RN_POD_REACH off: the sign-up form and the claim page still name the version", (await front()) === "1.18" && (await t.claimPage(seat, null)).agree === "1.18" && t.joinAgree().agree === "1.18", page);
   const inviter = T.pubId(ID.LONG);
   const code = ((await me(TOK.LONG)).inviteCode ?? inviter) as string;
   const routes: [string, unknown, unknown, string][] = [
-    ["the join form", R, { join: { name: "Joina Formqa", agree: "1.17" } }, "a"],
-    ["an invite link", R, { join: { name: "Joinb Inviteqa", ref: code, agree: "1.17" } }, "b"],
-    ["a lead link (its join form, with who passed it)", R, { join: { name: "Joinc Leadqa", ref: code, sent: "proposal", agree: "1.17" } }, "c"],
-    ["the beta link", R, { join: { name: "Joind Betaqa", beta: { src: "x" }, agree: "1.17" } }, "d"],
-    ["a claim link, one seat", N, { op: "join", t: seat, name: "Joine Claimqa", agree: "1.17" }, "e"],
-    ["a claim link, one tap for the seats and set-up", N, { op: "activate", t: seat, name: "Joinf Tapqa", agree: "1.17" }, "f"],
+    ["the join form", R, { join: { name: "Joina Formqa", agree: "1.18" } }, "a"],
+    ["an invite link", R, { join: { name: "Joinb Inviteqa", ref: code, agree: "1.18" } }, "b"],
+    ["a lead link (its join form, with who passed it)", R, { join: { name: "Joinc Leadqa", ref: code, sent: "proposal", agree: "1.18" } }, "c"],
+    ["the beta link", R, { join: { name: "Joind Betaqa", beta: { src: "x" }, agree: "1.18" } }, "d"],
+    ["a claim link, one seat", N, { op: "join", t: seat, name: "Joine Claimqa", agree: "1.18" }, "e"],
+    ["a claim link, one tap for the seats and set-up", N, { op: "activate", t: seat, name: "Joinf Tapqa", agree: "1.18" }, "f"],
   ];
   for (const [say, route, body, k] of routes) {
     const email = `join-${k}@merlin-people.co`;
@@ -99,22 +99,60 @@ async function main() {
     const r = await call(route as never, b, `10.0.1.${k.charCodeAt(0)}`);
     const id = await byMail(email);
     const a = id ? await kept(id) : null;
-    check(`${say}: a new account, the version kept with when and how`, !!id && a?.v === "1.17" && a.how === "join" && a.at === new Date(now).toISOString() && a.google.length === 0 && (await isCovered(id!)), { r, a });
+    check(`${say}: a new account, the version kept with when and how`, !!id && a?.v === "1.18" && a.how === "join" && a.at === new Date(now).toISOString() && a.google.length === 0 && (await isCovered(id!)), { r, a });
   }
-  // A page opened before 1.17 came out names 1.9: that is what they agreed to, and they get all of it.
+  // A page opened before 1.18 came out names 1.9: that is what they agreed to, and they get all of it.
   await call(R as never, { join: { name: "Joing Opentabqa", email: "join-g@merlin-people.co", agree: "1.9" } }, "10.0.1.3");
   const tab = await byMail("join-g@merlin-people.co");
-  check("a sign-up page opened before 1.17: a new account that agreed to 1.9, and is covered", !!tab && (await kept(tab!))?.v === "1.9" && (await kept(tab!)).how === "join" && (await isCovered(tab!)), tab && (await kept(tab!)));
+  check("a sign-up page opened before 1.18: a new account that agreed to 1.9, and is covered", !!tab && (await kept(tab!))?.v === "1.9" && (await kept(tab!)).how === "join" && (await isCovered(tab!)), tab && (await kept(tab!)));
   await call(R as never, { join: { name: "Joinh Opentabqa", email: "join-h@merlin-people.co", agree: "1.10" } }, "10.0.1.4");
   const tab10 = await byMail("join-h@merlin-people.co");
   check("the same with a page that named 1.10", !!tab10 && (await kept(tab10!))?.v === "1.10" && (await isCovered(tab10!)));
   {
-    // What a version decides for one member, one line each: 1.17 takes nothing from anyone and gives a new member what 1.9 gives.
+    // What a version decides for one member, one line each: 1.18 takes nothing from anyone and gives a new member what 1.9 gives.
     const { recordsNow } = await import("../lib/policy/steps.ts");
     const at = "2026-12-29T00:00:00Z";
     const of = (v: string | null) => ({ grow: { agreed: v ? { m: { v, at, how: "join", google: [{ link: at, at }] } } : {}, changes: {} }, network: { m: { google: { connectedAt: at } } } }) as never;
     const says = (v: string | null) => [A.covered(of(v), "m"), A.googleCovered(of(v), "m"), recordsNow(of(v), "m", Date.parse(at) + 1), recordsNow(of(v), "m", Date.parse("2027-01-01T12:00:00Z"))].join();
-    check("a 1.7 member gains nothing but recorded steps from January 1, and a 1.10, 1.11, 1.12, 1.13, 1.14, 1.15, 1.16 or 1.17 member has exactly what a 1.9 member has", says(null) === "false,false,false,true" && says("1.7") === says(null) && says("1.9") === "true,true,true,true" && ["1.10", "1.11", "1.12", "1.14", "1.16", "1.17"].every((v) => says(v) === says("1.9")), ["1.7", "1.9", "1.10", "1.11", "1.14"].map(says));
+    check("a 1.7 member gains nothing but recorded steps from January 1, and a 1.10, 1.11, 1.12, 1.13, 1.14, 1.15, 1.16, 1.17 or 1.18 member has exactly what a 1.9 member has", says(null) === "false,false,false,true" && says("1.7") === says(null) && says("1.9") === "true,true,true,true" && ["1.10", "1.11", "1.12", "1.14", "1.16", "1.17", "1.18"].every((v) => says(v) === says("1.9")), ["1.7", "1.9", "1.10", "1.11", "1.14"].map(says));
+  }
+  {
+    // 1.18 moves nothing for anyone who was here: what each member has, by the day they joined, and from when. The days are written out, so a later version that moves one fails here.
+    const { recordsNow } = await import("../lib/policy/steps.ts");
+    const { typedFor } = await import("../lib/policy/keeps.ts");
+    const { driveApplies } = await import("../lib/gdrive/who.ts");
+    const { countsOpen, ownOpen } = await import("../lib/visitors/siteFor.ts");
+    const { rnPasteFor } = await import("../lib/rnlink/pasteGate.ts");
+    const live = { RN_VISITORS: "1", RN_PROFILE_LINK: "1", RN_LOOK_HOME: "1" };
+    const had = process.env.RN_POD_REACH;
+    process.env.RN_POD_REACH = "1";
+    const noon = (d: string) => Date.parse(`${d}T12:00:00Z`);
+    const DAYS = ["2026-12-31", "2027-01-01", "2027-01-02", "2027-01-03", "2027-01-04", "2027-01-05"];
+    const has = (v: string | null) => {
+      const agreed = v ? { v, at: "2026-12-29T00:00:00Z", how: "join", google: [] } : undefined;
+      const s = { grow: { agreed: agreed ? { m: agreed } : {}, changes: {} } } as never;
+      const who = { ownersTest: false, agreed };
+      // The first of those noons it holds at, having not held a minute before; "joining" when it held already; "no" when never.
+      const from = (f: (ms: number) => boolean) => (f(noon(DAYS[0]) - 60_000) ? "joining" : (DAYS.find((d) => f(noon(d)) && !f(noon(d) - 60_000)) ?? "no"));
+      return [from(() => A.namesOut(s)("m")), from((ms) => recordsNow(s, "m", ms)), from((ms) => driveApplies(s, "m", ms)), from((ms) => typedFor(s, "m", ms)), from((ms) => countsOpen(who, live, ms)), from((ms) => rnPasteFor(who, live, ms)), from((ms) => ownOpen(who, live, ms))].join(" ");
+    };
+    const J = "joining";
+    const [D1, D2, D3] = ["2027-01-01", "2027-01-02", "2027-01-03"];
+    // Names in pods, steps, Drive, what they type, their website's visits, the profile link, their own network.
+    const WANT: [string, (string | null)[], string[]][] = [
+      ["before December 24 (1.7 or none)", [null, "1.7"], ["no", D1, D1, D2, D2, D2, D3]],
+      ["before December 29 (1.9, 1.10)", ["1.9", "1.10"], [J, J, D1, D2, D2, D2, D3]],
+      ["on December 29 (1.11, 1.12)", ["1.11", "1.12"], [J, J, D1, D2, D2, D2, D3]],
+      ["on December 29, with 1.13", ["1.13"], [J, J, J, D2, D2, D2, D3]],
+      ["on December 30, with 1.14", ["1.14"], [J, J, J, D2, D2, D2, D3]],
+      ["on December 30, with 1.15", ["1.15"], [J, J, J, J, D2, D2, D3]],
+      ["on December 30, with 1.16", ["1.16"], [J, J, J, J, J, J, D3]],
+      ["on December 31, with 1.17", ["1.17"], [J, J, J, J, J, J, J]],
+      ["from 1.18's release", ["1.18"], [J, J, J, J, J, J, J]],
+    ];
+    for (const [say, vs, want] of WANT) check(`joined ${say}: names in pods, steps, Drive, typed words, website visits, the profile link and their own network, each from its own day`, vs.every((v) => has(v) === want.join(" ")), vs.map(has));
+    if (had === undefined) delete process.env.RN_POD_REACH;
+    else process.env.RN_POD_REACH = had;
   }
   const callers = ["app/api/table/route.ts", "app/api/table/names/route.ts"].flatMap((f) => read(f).split("\n").filter((l) => /await joinMember\(/.test(l)));
   check("no caller makes an account without passing what the page named", callers.length === 3 && callers.every((l) => /(body\.join\.agree|body\.agree)\);/.test(l)), callers);
@@ -132,7 +170,7 @@ async function main() {
   const tab14 = await byMail("join-j@merlin-people.co");
   check("...and with one that named 1.14", !!tab14 && (await kept(tab14!))?.v === "1.14" && (await isCovered(tab14!)));
   const there = (await t.memberById(ID.LONG))!.email!;
-  await call(R as never, { join: { name: "Someone Elseqa", email: there, agree: "1.17" } }, "10.0.3.7");
+  await call(R as never, { join: { name: "Someone Elseqa", email: there, agree: "1.18" } }, "10.0.3.7");
   check("someone types an address that has an account: its member has agreed to nothing", !(await kept(ID.LONG)) && !(await S()).members.some((x: Any) => x.name === "Someone Elseqa"));
 
   console.log("\n2. A member from before");
@@ -144,7 +182,7 @@ async function main() {
     await t.buildView(TOK.LONG);
     check("and time passing is never a yes", !(await kept(ID.LONG)) && !(await isCovered(ID.LONG)) && !(await me(TOK.LONG)).pods.names);
     now -= 30 * 86_400_000;
-    const r = await t.perform(TOK.LONG, { type: "settings", agree: "1.17" } as never).then(() => "ok", (e: Error) => e.message);
+    const r = await t.perform(TOK.LONG, { type: "settings", agree: "1.18" } as never).then(() => "ok", (e: Error) => e.message);
     check("there is no way to send an agreement from inside", !(await kept(ID.LONG)), r);
   }
 
@@ -179,7 +217,7 @@ async function main() {
     for (const [where, on] of [["Settings", (v: boolean) => t.perform(TOK.LONG, { type: "settings", podNames: v } as never)], ["the pod", (v: boolean) => P.podAct(TOK.LONG, { op: "names", on: v } as never)]] as const) {
       await on(true);
       const k = await kept(OLD);
-      check(`turned on in ${where}: names show, kept as their yes to names alone`, (await reads(TOK.AWAY)).includes("Olga Beforemade") && k.how === "switch" && k.v === "1.17" && !(await isCovered(OLD)), k);
+      check(`turned on in ${where}: names show, kept as their yes to names alone`, (await reads(TOK.AWAY)).includes("Olga Beforemade") && k.how === "switch" && k.v === "1.18" && !(await isCovered(OLD)), k);
       await on(false);
       check(`off again in ${where}: the pod reads exactly what it did before, and the yes is gone whole`, (await reads(TOK.AWAY)) === newReads && JSON.stringify([(await kept(OLD)) ?? null, (await S()).pods.list[0].members.find((m: Any) => m.id === OLD).share]) === before, await kept(OLD));
     }
