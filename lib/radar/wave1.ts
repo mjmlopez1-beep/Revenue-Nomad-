@@ -46,7 +46,7 @@ import { aboutAmount } from "../funding/sec";
 import { RN_REVENUE } from "../tableFields";
 import { coKey } from "../notify/known";
 import { SIZE_BANDS, stableHash, type Gap } from "./predict";
-import { NEWS_MONTHS, newsSaid, newsWork } from "../news/proof";
+import { NEWS_MONTHS, newsFacts, newsSaid, newsWork } from "../news/proof";
 import { NEWS_DAYS, newsOn, type NewsKind } from "../news/types";
 import type { SigFacts, WaveKind } from "./types";
 import type { SignalLeads } from "./signals";
@@ -103,7 +103,7 @@ export interface WaveInfo {
   /** The why-now's first part, never a title or a name: "Finance leader role posted Dec 12". */
   short: string;
   /** Facts of the finding a page says in its own words (types.ts SigFacts), beside the function and the title. */
-  say?: Pick<SigFacts, "n" | "first" | "again" | "to" | "gone" | "none" | "news">;
+  say?: Pick<SigFacts, "n" | "first" | "again" | "to" | "gone" | "none" | "news" | "more" | "office" | "vague">;
   /** Where it was read and when: "From their careers page, read Dec 3". */
   src: string;
   /** When the event happened (ms): what the timing reads, for a standing copy too. */
@@ -531,7 +531,7 @@ export function* waveFindingsSteps(c: WaveCtx, history = leadershipByCompany(c.s
     add({
       key: `fund2:${pub(companyId)}:${sr.day}`, kind: "second-raise", companyId, fn: null, title: null, atMs: sr.atMs, happened: sr.day, until: noon(sr.day) + CHANGE_DAYS * DAY,
       w: {
-        what: sr.n >= 2 ? `raised again: ${sr.total} across ${sr.n} raises since ${dayWords(sr.first)}` : `added to its raise: ${sr.total} in all (${dayWords(sr.day)})`, alt: "",
+        what: sr.n >= 2 ? `raised again: ${sr.total} across ${sr.n} raises since ${dayWords(sr.first)}` : `added to its raise: ${sr.total} in all (${dayWords(sr.day)})`, say: sr.n >= 2 ? { again: 1 } : {}, alt: "",
         short: sr.n >= 2 ? `A second raise in ${SECOND_RAISE_MONTHS} months, ${sr.total} in all` : `An amended raise, ${sr.total} in all`, src: `From SEC filings, ${dayWords(sr.day)}`, on: sr.atMs,
         per: { Finance: W(0.45, [0, 6], "a second raise usually brings investor reporting", fin) },
       },
@@ -744,14 +744,15 @@ export function* waveFindingsSteps(c: WaveCtx, history = leadershipByCompany(c.s
       const lead = c.leadsOf(companyId);
       const roles = careersOf(s, companyId, nowMs)?.roles ?? [];
       for (const e of rec.ev) {
-        if (Date.parse(e.read) > hiMs) continue;
+        // Job cuts are for the picks' rules alone (lib/picks/facts.ts): no member is told of them.
+        if (e.k === "cut" || Date.parse(e.read) > hiMs) continue;
         const work = newsWork(e, { all: rec.ev, roles, nobody: (fn) => knowsLead(lead, fn) === "none", nowMs });
         if (!work.length) continue;
         const said = newsSaid(e, dayWords(e.on), e.ends?.length === 10 ? dayWords(e.ends) : monthOnly(e.ends ?? ""));
         add({
           key: `news:${pub(companyId)}:${e.k}:${e.about}${e.signed ? ":signed" : ""}`, kind: "news", companyId, fn: null, title: null, atMs: Date.parse(e.read), happened: e.on, until: noon(e.on) + NEWS_DAYS[e.k] * DAY,
           w: {
-            what: said, say: { news: e.k === "site" && e.place ? "market" : e.k }, alt: "", short: said[0].toUpperCase() + said.slice(1), src: `From their news page, read ${dayWords(e.read)}`, on: noon(e.on),
+            what: said, say: newsFacts(e), alt: "", short: said[0].toUpperCase() + said.slice(1), src: `From their news page, read ${dayWords(e.read)}`, on: noon(e.on),
             per: Object.fromEntries(work.map((x) => [x.fn, W(NEWS_P, NEWS_MONTHS[e.k], x.why)])),
             news: { k: e.k, help: Object.fromEntries(work.map((x) => [x.fn, { led: x.led.join(" "), open: x.open.join(" ") }])) },
           },
@@ -807,7 +808,7 @@ function rapid(c: WaveCtx, companyId: string, from: number, to: number, atMs: nu
     {
       key: `rapid:${T.pubId(companyId)}:${day}`, kind: "rapid-hiring", companyId, fn: null, title: null, atMs, happened: day, until: noon(day) + 30 * DAY,
       w: {
-        what: `lists ${to} open roles, up from ${from} in 30 days`, alt: "", short: `Open roles up from ${from} to ${to} in 30 days`, src, on: atMs,
+        what: `lists ${to} open roles, up from ${from} in 30 days`, say: { more: 1 }, alt: "", short: `Open roles up from ${from} to ${to} in 30 days`, src, on: atMs,
         per: {
           People: W(0.4, [0, 4], "recruiting and people help usually follows fast hiring", ppl),
           Operations: W(0.18, [0, 6], "operations help usually follows fast hiring"),
@@ -998,7 +999,7 @@ export function revopsSeatNeed(c: WaveCtx, companyId: string, raisesOf = raisesB
   // Medium parts.
   const salesMgr = roles.filter((r) => /\bsales manager\b/i.test(r.t) && managerTitle(r.t));
   if (salesMgr.length && salesMgr.every((r) => fresh(r, FIRST_ROLE_DAYS))) parts.push({ path: "first-managers", high: false, say: "posted its first sales manager role", short: "First sales manager role posted", ms: dayBy(salesMgr[0].s), src: "" });
-  const gone = departuresAt(s, companyId, history).filter((x) => x.fn === "RevOps" && Date.parse(x.at) <= hiMs && nowMs - Date.parse(x.at) <= CHANGE_DAYS * DAY).pop();
+  const gone = departuresAt(s, companyId, history).filter((x) => x.fn === "RevOps" && !x.late && Date.parse(x.at) <= hiMs && nowMs - Date.parse(x.at) <= CHANGE_DAYS * DAY).pop();
   if (gone) parts.push({ path: "revops-departure", high: false, say: `no longer lists its RevOps leader (${dayWords(gone.at)})`, short: `RevOps leader gone from their team page (${dayWords(gone.at)})`, ms: Date.parse(gone.at), src: `their team page, read ${dayWords(gone.at)}` });
   const partner = roles.find((r) => r.f === "Partnerships" && fresh(r, FIRST_ROLE_DAYS));
   const about = s.values[`${companyId}.about`];

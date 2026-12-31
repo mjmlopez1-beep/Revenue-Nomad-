@@ -93,8 +93,9 @@ export function kindLabel(kind: RadarKind, fn: string | null, lead?: LeaderStatu
  * An investor's new company, as a title: acquired only where the source says the investor took control, which it often doesn't.
  * The investor is named to a member who works with it alone (lib/radar/present.ts investorLine).
  */
-export const investorIn = (row: Partial<Pick<RadarRow, "lines" | "whole">>): string =>
-  row.whole ? `Just acquired by ${row.lines?.map((l) => /^Added to (.+?)'s portfolio/.exec(l)?.[1]).find(Boolean) ?? "an investor"}` : "An investor just took a stake";
+export const investorIn = (row: Partial<Pick<RadarRow, "lines" | "whole" | "sigs">>): string =>
+  // A pick says itself which it was: a new owner, a stake, or part of a larger company now (lib/picks/say.ts).
+  row.sigs?.[0]?.say ? row.sigs[0].line : row.whole ? `Just acquired by ${row.lines?.map((l) => /^Added to (.+?)'s portfolio/.exec(l)?.[1]).find(Boolean) ?? "an investor"}` : "An investor just took a stake";
 
 /** A signal's line as the page shows it: a leadership gap says what the read knows unless it checked and found nobody. */
 export function sigShown(g: Pick<RadarSigView, "kind" | "line">, fn: string | null, lead?: LeaderStatus | null): string {
@@ -153,8 +154,8 @@ export const SOURCE_OF: Record<RadarKind, string> = {
 };
 
 /** "From seats on file and the job posting." */
-export function sourcesLine(sigs: readonly Pick<RadarSigView, "kind">[], /** Every open role there has no link to show (lib/noLink.ts). */ noLink = false): string {
-  const xs = [...new Set(sigs.map((s) => (noLink && s.kind === "role" ? "a job listing" : SOURCE_OF[s.kind])))];
+export function sourcesLine(sigs: readonly Pick<RadarSigView, "kind" | "say">[], /** Every open role there has no link to show (lib/noLink.ts). */ noLink = false): string {
+  const xs = [...new Set(sigs.map((s) => (noLink && s.kind === "role" ? "a job listing" : s.say?.site ? "their website" : SOURCE_OF[s.kind])))];
   if (!xs.length) return "";
   return `From ${xs.length === 1 ? xs[0] : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`}.`;
 }

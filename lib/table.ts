@@ -22270,6 +22270,8 @@ export interface LeaderDeparture {
   at: string;
   /** The earlier read that listed them on the same page. */
   seenAt?: string;
+  /** Told by the title alone (lib/leaders/late.ts), the CEO among them: only members with RN_NEED hear of it, and never when somebody was last listed. */
+  late?: 1;
 }
 
 const leadersHash = (fns: LeadersRecord["functions"]) =>
@@ -22430,7 +22432,7 @@ function saveLeadersHere(outcomes: LeadersOutcome[], run: LeadersRunSummary | nu
         if (needEnv() && prev && sameReader && leadersReadOk(prev) && o.team) {
           const there = everyLeader({ functions: o.functions, top: o.top, more: o.more });
           for (const x of lateGone(everyLeader(prev), there, Object.keys(functions), (o.more?.length ?? 0) >= LEADERS_MORE_MAX, samePage, sameName))
-            if (x.seenAt < now && !s.leaderDepartures.some((d) => d.companyId === o.companyId && d.fn === x.fn)) s.leaderDepartures.push({ companyId: o.companyId, ...x, at: now });
+            if (x.seenAt < now && !s.leaderDepartures.some((d) => d.companyId === o.companyId && d.fn === x.fn)) s.leaderDepartures.push({ companyId: o.companyId, ...x, at: now, late: 1 });
           // Somebody has the job again: the news that nobody does goes.
           const led = lateLed(there);
           if (led.length) s.leaderDepartures = s.leaderDepartures.filter((d) => d.companyId !== o.companyId || !led.includes(d.fn));

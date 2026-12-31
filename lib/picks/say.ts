@@ -1,31 +1,126 @@
 /**
  * What a whole pick's change reads as on a card: the owner's approved lines alone (app/post/ui3/companies/words.ts), from the newer of
- * its two changes that has one. A change with no approved line says nothing, and the card falls back to what else is true. Pure.
+ * its two changes that has one, with the value on file. A change with no approved line, or whose value nobody knows, says nothing, and
+ * the card falls back to what else is true. At a company the member can't see, the line has its shorter form (bare). Pure.
  */
-import { sigHead } from "@/app/post/ui3/companies/words";
+import { HELP_WITH, sigHead } from "@/app/post/ui3/companies/words";
+import type { NewsEvent } from "../news/types";
+import { newsFacts } from "../news/proof";
+import { plainTitle } from "../past/plain";
 import type { RadarSigView, SigFacts } from "../radar/types";
+import { SYSTEMS, careersOf, movingTo } from "../radar/wave1";
+import { raiseDay } from "../funding/types";
+import type { FactsCtx } from "./facts";
 import type { Moment, PickFact } from "./types";
 
-const viewOf = (f: PickFact): Pick<RadarSigView, "kind" | "say"> | null => {
+type Sign = Pick<RadarSigView, "kind" | "say"> & { at?: string };
+/** What a line may name, asked of the member it is for: a company they can see, and an investor they work with (lib/radar/present.ts investorLine). */
+export interface MayName {
+  /** The company itself is locked for them. */
+  locked: boolean;
+  company: (id: string) => string | null;
+  investor: (firmId: string) => string | null;
+}
+
+const FAMILY: Record<string, string> = { erp: "ERP", crm: "CRM", data: "data platform" };
+/** The same sign with nothing from the company's own records in it: what a locked company may say. */
+export function bare(g: RadarSigView): RadarSigView {
+  const { co, amount, by, place, title, item, to, ...say } = g.say ?? {};
+  if (![co, amount, by, place, title, item, to].some(Boolean)) return g;
+  const fam = to && !say.now ? (Object.values(FAMILY).includes(to) ? to : FAMILY[SYSTEMS.find((x) => x.re.test(to))?.fam ?? ""]) : undefined;
+  const out = { ...g, say: { ...say, ...(fam ? { to: fam } : {}) }, line: "" };
+  return { ...out, line: sigHead(out) };
+}
+
+/** "$12 million", "$2.5 million", "$750,000". */
+export function moneySay(usd: number): string {
+  for (const [n, w] of [[1e9, "billion"], [1e6, "million"]] as const) if (Math.round(usd / (n / 10)) >= 10) return `$${Math.round(usd / (n / 10)) / 10} ${w}`;
+  return `$${(Math.round(usd / 1000) * 1000).toLocaleString("en-US")}`;
+}
+/** A job by its title, only where every word of it is one a job has: never a person's name, and never a board's own codes. */
+function jobSay(t: string | undefined): string | null {
+  const x = (t ?? "").replace(/\s+/g, " ").trim();
+  if (!x || x.length > 60 || /[()[\]|/\d]|\s[-\u2013\u2014]\s/.test(x)) return null;
+  const p = plainTitle(x);
+  return p.gone.size || p.title !== x ? null : x;
+}
+const placeSay = (e: NewsEvent): string | undefined => (e.city ? e.city.replace(/(^|[ -])\p{L}/gu, (c) => c.toUpperCase()) : e.place);
+
+/** What an event on its news page says there: whom it acquired, or where it is opening. */
+export const newsValues = (e: NewsEvent): SigFacts => ({
+  ...(e.k === "joined" && e.side === "buyer" && !e.signed && e.who ? { co: e.who } : {}),
+  ...(e.k === "site" && e.site === "office" ? ((p) => (p ? { place: p } : {}))(placeSay(e)) : e.k === "market" && e.place ? { place: e.place } : {}),
+});
+
+function viewOf(c: FactsCtx, id: string, f: PickFact, may: MayName): Sign | null {
   const boss: SigFacts = f.fn === "Executive" ? { fn: f.fn, job: "CEO" } : { fn: f.fn };
-  switch (f.k.split(":")[0]) {
+  const [k, about = ""] = f.k.split(":");
+  const jobs = () => (careersOf(c.s, id, c.nowMs)?.roles ?? []).filter((r) => f.src.includes(`job:${r.u}`));
+  const from = f.src.find((x) => x.startsWith("news:"));
+  const event = from ? c.s.news?.[id]?.ev?.find((e) => `news:${e.k}:${e.about}` === from && e.on === f.on) : undefined;
+  switch (k) {
     case "gone": return { kind: "departure", say: boss };
     case "boss": return { kind: "arrival", say: boss };
     case "search":
-    case "leader-job": return f.fn && f.fn !== "any" && f.fn !== "Executive" ? { kind: "leader-seat", say: { fn: f.fn } } : null;
+    case "leader-job": {
+      if (f.fn && f.fn !== "any" && f.fn !== "Executive") return { kind: "leader-seat", say: { fn: f.fn } };
+      const j = jobs()[0];
+      // A president or a general manager is no CEO.
+      if (j && /\bceo\b|\bchief executive\b/i.test(j.t)) return { kind: "leader-seat", say: { fn: "Executive", job: "CEO" } };
+      return f.fn === "any" && j?.f && j.f !== "Executive" ? { kind: "leader-seat", say: { fn: j.f } } : null;
+    }
     case "first": return { kind: "first-seats", say: { fn: f.fn, first: 1 } };
     // Its records are the jobs themselves and one for the function.
     case "surge": return { kind: "team-build", say: { fn: f.fn, n: f.src.length - 1 } };
+    // How many were open before is not on file: a job that closed leaves the list, and a list keeps 20 at most.
+    case "hiring": return { kind: "rapid-hiring", say: { more: 1 } };
     case "managers": return f.fn ? null : { kind: "first-managers", say: {} };
     case "ai-job": return { kind: "gtm-ai", say: {} };
+    case "job":
+    case "sec-job": return ((t) => (t ? { kind: "team-build" as const, say: { ...(f.fn ? { fn: f.fn } : {}), title: t } } : null))(jobs().map((r) => jobSay(r.t)).find(Boolean));
+    case "words": return HELP_WITH[about] ? { kind: "team-build", say: { topic: about } } : null;
+    case "raise":
+    case "raise-2": {
+      const all = [...(c.raises.get(id) ?? [])].sort((a, b) => raiseDay(b).localeCompare(raiseDay(a)));
+      const last = k === "raise" ? all.find((r) => raiseDay(r) === f.on) : all[0];
+      // One raise that grew is no second raise.
+      if (k === "raise-2" && all.filter((r) => Date.parse(f.on) - Date.parse(raiseDay(r)) <= 730 * 86_400_000).length > 1) return { kind: "second-raise", say: { again: 1 } };
+      return { kind: "funding", say: last?.sold ? { amount: moneySay(last.sold) } : {} };
+    }
+    case "owner":
+    case "joined": {
+      if (event) return event.side === "buyer" ? { kind: "news", say: { ...newsFacts(event), ...newsValues(event) } } : null;
+      const d = c.deals.get(id)?.find((x) => x.on === f.on && x.add === (k === "joined"));
+      if (!d) return null;
+      if (k === "joined") return { kind: "investor-new-company", say: { joined: 1, ...((n) => (n ? { co: n } : {}))(d.into ? may.company(d.into) : null) } };
+      return { kind: "investor-new-company", say: d.owns ? ((n) => (n ? { by: n } : {}))(may.investor(d.by)) : { stake: 1 } };
+    }
+    case "sys": {
+      const sys = SYSTEMS.find((x) => x.fam === about);
+      const to = sys && movingTo(jobs(), sys);
+      if (to) return { kind: "migration", say: { to } };
+      // A job names what a company may have had for years: new only where Merlin's own history saw it come.
+      const fresh = sys && c.past?.get(id)?.find((x) => x.k === "soft" && !x.b && !x.e && sys.re.test(x.t));
+      return fresh ? { kind: "migration", say: { to: fresh.t, now: 1 }, at: fresh.f } : null;
+    }
+    case "contact-sales": return { kind: "news", say: { site: "item", item: "Contact sales" } };
+    case "price": return { kind: "news", say: { site: "prices" } };
+    case "partner-menu": return { kind: "news", say: { site: "partners" } };
+    case "news": return event && event.k !== "cut" && !newsFacts(event).vague ? { kind: "news", say: { ...newsFacts(event), ...newsValues(event) } } : null;
     default: return null;
   }
-};
-export function pickSign(m: Moment, nowMs: number): RadarSigView | null {
-  for (const f of m.a.on >= m.b.on ? [m.a, m.b] : [m.b, m.a]) {
-    const v = viewOf(f);
-    const line = v && sigHead({ ...v, at: f.on, line: "" }, nowMs);
-    if (line) return { ...v!, at: f.on, line };
+}
+export function pickSign(c: FactsCtx, id: string, m: Moment, may: MayName, nowMs: number): RadarSigView | null {
+  // One job says the least of all: only where the other change has no line.
+  const oneJob = (f: PickFact) => /^(?:job|sec-job|words)\b/.test(f.k);
+  for (const f of (m.a.on >= m.b.on ? [m.a, m.b] : [m.b, m.a]).sort((x, y) => +oneJob(x) - +oneJob(y))) {
+    const v = viewOf(c, id, f, may);
+    if (!v) continue;
+    const g: RadarSigView = { at: f.on, ...v, line: "" };
+    const said = may.locked ? bare(g) : g;
+    const line = sigHead(said, nowMs);
+    // "Strong fit" is what a card says with nothing to tell.
+    if (line && !/^Strong fit$/.test(line)) return { ...said, line };
   }
   return null;
 }

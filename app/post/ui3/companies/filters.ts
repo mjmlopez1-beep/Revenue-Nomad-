@@ -26,7 +26,7 @@ const OF_NEWS: Partial<Record<NewsKind, Sig>> = { joined: "bought", market: "mar
  * `role`: the card is about an open role in the member's function. `opp`: it is one of their Opportunities, so it is there for
  * something: with no signal of its own that is the fit and the way in. So the kinds add up to the tab. Null: nothing there.
  */
-export const sigOf = (role: boolean, said: Pick<RadarSigView, "kind" | "say"> | null | undefined, opp: boolean): Sig | null => (role ? "hiring" : (said && (said.say?.news ? OF_NEWS[said.say.news] : OF_KIND[said.kind])) || (opp ? "fit" : null));
+export const sigOf = (role: boolean, said: Pick<RadarSigView, "kind" | "say"> | null | undefined, opp: boolean): Sig | null => (role ? "hiring" : (said && !said.say?.vague && (said.say?.news ? OF_NEWS[said.say.news] : OF_KIND[said.kind])) || (opp ? "fit" : null));
 
 export const KNOWS = ["there", "frac", "none"] as const;
 /** there: somebody the member knows works there. frac: a fractional they know does. none: no way in on file. */

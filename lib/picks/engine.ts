@@ -26,6 +26,8 @@ import { warmPathAt } from "../paths/ways";
 import { loadSeed, loadState, memberByToken, needFor, storyProofOf, tableInternals as T, type Member, type Seed, type State } from "../table";
 import type { MemberProof } from "../outreachStory";
 import { factsCtx, factsOf, type CoFacts, type FactsCtx } from "./facts";
+import { pickSign } from "./say";
+import type { RadarSigView } from "../radar/types";
 import { ANSWERS_TO, PICK_ROWS, secondSigns } from "./rows";
 import type { Moment, NearRead, PartKey, PickFact, PickRead, PickRow, WhyLevel, Wish } from "./types";
 
@@ -146,7 +148,7 @@ async function make(seed: Seed, s: State, nowMs: number): Promise<PickEngine> {
     past = new Map();
     const { eachPast } = await import("../past/store");
     await eachPast((id, co) => {
-      const xs = [...co.facts.values()].filter((f) => (f.k === "price" || f.k === "menu") && !f.b && ageOf(f.f, nowMs) <= 180);
+      const xs = [...co.facts.values()].filter((f) => (f.k === "price" || f.k === "menu" || f.k === "soft") && !f.b && ageOf(f.f, nowMs) <= 180);
       if (xs.length) past!.set(id, xs);
     }).catch((err) => console.error("history not read for the picks", err));
   }
@@ -315,6 +317,17 @@ async function warm(seed: Seed, s: State, m: Member, ids: string[], nowMs: numbe
     console.error("ways in not read for the picks", err);
     return new Set();
   }
+}
+
+/** The line a whole pick has for this member (say.ts), naming only what they can see. */
+export function signOf(x: { m: Member; s: State; seed: Seed; picks: MemberPicks }, r: PickRead, nowMs: number): RadarSigView | null {
+  if (!r.moment) return null;
+  const { c } = x.picks.e;
+  return pickSign(c, r.companyId, r.moment, {
+    locked: T.lockedTo(x.seed, x.s, x.m, r.companyId),
+    company: (id) => ((n) => (n && !T.lockedTo(x.seed, x.s, x.m, id) ? T.live(n, x.s, "name") : null))(c.g.companies.get(id)),
+    investor: (id) => (x.picks.side.p.investors?.has(id) ? x.s.investors?.firms?.[id]?.name ?? null : null),
+  }, nowMs);
 }
 
 const memberKept = new WeakMap<State, Map<string, Promise<MemberPicks | null>>>();

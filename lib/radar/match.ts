@@ -292,7 +292,7 @@ export function matchWhy(sig: RawSignal, p: RadarProfile, nowMs = Date.now()): s
     case "seat":
       return sig.fn === p.fn ? `A ${p.fn} seat like yours${where}` : null;
     case "departure":
-      return sig.fn === p.fn ? `Their ${p.fn} seat may need cover${where}` : null;
+      return sig.fn === p.fn && (!sig.gone?.late || p.work) ? `Their ${p.fn} seat may need cover${where}` : null;
     case "adjacent": {
       if (!sig.fn || sig.fn === p.fn || sig.hiredFns.includes(p.fn)) return null;
       const comes = p.before.includes(sig.fn) ? `${sig.fn} usually comes before ${p.fn}` : `A fractional ${sig.fn} hire`;
@@ -509,7 +509,7 @@ export function scoreFor(sig: RawSignal, p: RadarProfile, ctx: ScoreCtx = {}): S
       ahead = aheadOf(pr.gap, sinceMonths(sig.atMs, nowMs));
       // The leader who left may already be replaced: a full-time leader of the function there now says the seat looks filled.
       const who = p.fn === "Executive" ? "CEO" : leadWord(p.fn);
-      whyNow = ftLed ? `${who} gone from its website · ${inPlaceWords(p.fn, know)}, so the seat looks filled` : `${who} gone from its website · ${pr.why}`;
+      whyNow = sig.gone?.late ? `No longer lists ${p.fn === "Executive" ? "its CEO" : `a ${p.fn} leader`} · ${ftLed ? `${inPlaceWords(p.fn, know)}, so the seat looks filled` : pr.why}` : ftLed ? `${who} gone from its website · ${inPlaceWords(p.fn, know)}, so the seat looks filled` : `${who} gone from its website · ${pr.why}`;
       break;
     }
     case "sales-build": {

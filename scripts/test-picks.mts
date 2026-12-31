@@ -235,6 +235,83 @@ check("find_clients too", names(found.clients.map((c: Any) => c.company_id)).sli
 const sent = JSON.stringify([mv.wire, mv.companies, found, (await TP.targetsPage(TOK.marcus, TM.targetsAsk({ tab: "opps", f: {} }), 0, 200))]);
 check("no kind of help, no rule and no part count is ever sent", !/"(?:kinds?_of_help|wish|parts|picks|ranks|whole)"|\bSA0\d\b/.test(sent), /"(?:kinds?_of_help|wish|parts|picks|ranks|whole)"|\bSA0\d\b/.exec(sent) && sent.slice(sent.search(/"(?:kinds?_of_help|wish|parts|picks|ranks|whole)"|\bSA0\d\b/) - 200).slice(0, 400));
 
+console.log("\n6b. What a change reads as");
+{
+  const SAY = await import("../lib/picks/say");
+  const W = await import("../app/post/ui3/companies/words");
+  const FI = await import("../app/post/ui3/companies/filters");
+  const jobs = [["Marketing Manager", "Marketing"], ["Account Manager for Vera Tran", "Sales"], ["Chief Executive Officer", "Executive"], ["General Manager", "Executive"], ["Salesforce Migration Lead", "RevOps"], ["Salesforce Administrator", "RevOps"], ["VP of Sales", "Sales"]].map(([t, f], i) => role(t, f, 3 + i));
+  const job = (t: string) => `job:${jobs.find((x) => x.t === t)!.u}`;
+  const event = (k: string, more: Any = {}) => ({ k, on: dago(more.d ?? 9), about: `mark-${k}-${JSON.stringify(more).length}`, read: ago(1), ...more });
+  const line = (k: string, o: { d?: number; src?: string; ev?: Any; ctx?: Any; locked?: boolean; hides?: boolean } = {}) => {
+    const d = o.d ?? 9;
+    const ctx = { s: { careerRoles: { c_x: { at: ago(1), roles: jobs } }, news: o.ev ? { c_x: { at: ago(1), ev: [o.ev] } } : {} }, nowMs: NOW, raises: new Map(), deals: new Map(), ...o.ctx } as Any;
+    const f = { k, ...(k.includes(":") && !k.startsWith("news") && !k.startsWith("words") && !k.startsWith("sys") ? { fn: k.split(":")[1] } : {}), on: dago(d), src: [o.src ?? (o.ev ? `news:${o.ev.k}:${o.ev.about}` : "x")] };
+    // The other change has no line of its own.
+    return SAY.pickSign(ctx, "c_x", { a: f, b: { k: "moved", on: dago(400), src: ["y"] } } as Any, { locked: !!o.locked, company: () => (o.hides ? null : "Norwood Dental"), investor: () => (o.hides ? null : "Harborline Capital") }, NOW);
+  };
+  const raises = (...xs: [number, number | null][]) => ({ raises: new Map([["c_x", xs.map(([d, sold]) => ({ ...raise("c_x", d), firstSale: null, sold }))]]) });
+  const deal = (more: Any, d = 9) => ({ deals: new Map([["c_x", [{ on: dago(d), add: false, by: "f1", owns: true, ...more }]]]) });
+  const soft = (more: Any = {}) => ({ past: new Map([["c_x", [{ k: "soft", t: "Salesforce", f: dago(4), ...more }]]]) });
+  // [what it is, the line, the line at a locked company], null where nothing is said.
+  const table: [string, Parameters<typeof line>, string | null, string | null][] = [
+    ["a raise", ["raise", { ctx: raises([9, 12_000_000]) }], "Raised $12 million", "Raised money"],
+    ["  with no amount on file", ["raise", { ctx: raises([9, null]) }], "Raised money", "Raised money"],
+    ["a second raise", ["raise-2", { ctx: raises([9, 4e6], [300, 3e6]) }], "Raised money again", "Raised money again"],
+    ["  one raise that grew is no second one", ["raise-2", { ctx: raises([9, 7_500_000]) }], "Raised $7.5 million", "Raised money"],
+    ["a new owner", ["owner", { ctx: deal({}) }], "Acquired by Harborline Capital", "Has a new owner"],
+    ["  whose name is not theirs to see", ["owner", { ctx: deal({}), hides: true }], "Has a new owner", "Has a new owner"],
+    ["  a stake only", ["owner", { ctx: deal({ owns: false }) }], "An investor just took a stake", "An investor just took a stake"],
+    ["  a stake 61 days ago", ["owner", { d: 61, ctx: deal({ owns: false }, 61) }], "An investor took a stake", "An investor took a stake"],
+    ["joined another company", ["joined", { ctx: deal({ add: true, into: "c_y" }) }], "Joined Norwood Dental", "Joined a larger company"],
+    ["  one that is locked for them", ["joined", { ctx: deal({ add: true, into: "c_y" }), hides: true }], "Joined a larger company", "Joined a larger company"],
+    ["it bought one", ["joined", { ev: event("joined", { side: "buyer", who: "Birchwell Software" }) }], "Just acquired Birchwell Software", "Just acquired a company"],
+    ["  61 days ago", ["joined", { d: 61, ev: event("joined", { d: 61, side: "buyer", who: "Birchwell Software" }) }], "Acquired Birchwell Software", "Acquired a company"],
+    ["  two that merged", ["joined", { ev: event("joined", { side: "merged" }) }], null, null],
+    ["  a deal that is not closed", ["news:joined", { ev: event("joined", { side: "buyer", who: "Birchwell Software", signed: true }) }], null, null],
+    ["hiring that jumped", ["hiring"], "Hiring a lot more people", "Hiring a lot more people"],
+    ["one job", ["job:Marketing", { src: job("Marketing Manager") }], "Hiring a Marketing Manager", null],
+    ["  a title with a name in it", ["job:Sales", { src: job("Account Manager for Vera Tran") }], null, null],
+    ["what a post talks about", ["words:billing"], "Wants help with billing", "Wants help with billing"],
+    ["  a topic with no plain name", ["words:ai"], null, null],
+    ["a CEO search", ["search:Executive", { src: job("Chief Executive Officer") }], "Looking for a new CEO", "Looking for a new CEO"],
+    ["  a general manager is no CEO", ["leader-job:Executive", { src: job("General Manager") }], null, null],
+    ["a move to a system", ["sys:crm", { src: job("Salesforce Migration Lead") }], "Switching to a new CRM", "Switching to a new CRM"],
+    ["  a job that only names one", ["sys:crm", { src: job("Salesforce Administrator") }], null, null],
+    ["a new system, seen to come", ["sys:crm", { src: job("Salesforce Administrator"), ctx: soft() }], "Now using Salesforce", null],
+    ["  one that was there at the first look", ["sys:crm", { src: job("Salesforce Administrator"), ctx: soft({ b: 1 }) }], null, null],
+    ["new on its website", ["contact-sales"], "Added Contact sales to its website", null],
+    ["  short names nobody can place", ["names"], null, null],
+    ["its prices", ["price"], "Changed its prices", "Changed its prices"],
+    ["its partner page", ["partner-menu"], "Added a partner page", "Added a partner page"],
+    ["a new office", ["news:site", { ev: event("site", { site: "office", city: "new york" }) }], "Opening an office in New York", "Opening a new office"],
+    ["  abroad, with no city", ["news:site", { ev: event("site", { site: "office", place: "Germany" }) }], "Opening an office in Germany", "Opening a new office"],
+    ["  a plant", ["news:site", { ev: event("site", { site: "plant", city: "austin" }) }], null, null],
+    ["a new market", ["news:market", { ev: event("market", { place: "Germany" }) }], "Entering Germany", null],
+    ["a new product", ["news:launch", { ev: event("launch") }], "Launched a new product", "Launched a new product"],
+    ["the end of one", ["news:ending", { ev: event("ending", { ends: dago(-60) }) }], null, null],
+    ["job cuts", ["news:cut", { ev: event("cut") }], null, null],
+    ["a CEO no longer listed", ["gone:Executive"], "No longer lists its CEO", "No longer lists its CEO"],
+  ];
+  for (const [what, [k, o], full, short] of table) {
+    const [open, shut] = [line(k, o), line(k, { ...o, locked: true })];
+    check(`${what}: ${full ?? "nothing is said"}${short === full ? "" : `; locked: ${short ?? "nothing"}`}`, (open?.line ?? null) === full && (shut?.line ?? null) === short && [open, shut].every((g) => !g || !!g.at), [open, shut]);
+  }
+  const said = table.flatMap(([, [k, o]]) => [line(k, o), line(k, { ...o, locked: true })]).filter((g) => !!g) as Any[];
+  check("the line on the page is the same one, and it says nothing the locked one left out", said.every((g) => W.sigHead(g, NOW) === g.line) && table.every(([, [k, o]]) => !/Birchwell|Norwood|Harborline|\$|Germany|New York/.test(JSON.stringify(line(k, { ...o, locked: true })) ?? "")));
+  check("a sign that opens to a company they lose is cut back to the short line", table.every(([, [k, o], , short]) => ((g) => !g || (SAY.bare(g).line.replace(W.W.fitOnly, "") || null) === short)(line(k, o))), table.map(([w, [k, o], , short]) => [w, ((g) => g && SAY.bare(g).line)(line(k, o)), short]).filter((x) => x[1] !== undefined && (x[1] || null) !== x[2]));
+  check("no line names a person, and only the last 60 days are \"just\"", said.every((g) => !people.some(([, n]) => g.line.includes(n)) && !/Pat Quillmade/.test(g.line) && (!/\bjust\b/i.test(g.line) || Date.parse(g.at) >= NOW - 61 * DAY)));
+  check("a merger is under Strong fit, never under Acquisitions", FI.sigOf(false, { kind: "news", say: { news: "joined", vague: 1 } }, true) === "fit" && FI.sigOf(false, { kind: "news", say: { news: "joined" } }, true) === "bought");
+  {
+    const { investorIn } = await import("../app/post/crystal/crystalModel");
+    const { sawClause } = await import("../lib/moveNote");
+    const g = line("joined", { ctx: deal({ add: true, into: "c_y" }) })!;
+    const r = { id: "x", kinds: [g.kind], lines: [g.line], sigs: [g] };
+    check("Crystal Ball's title says it joined one, never that an investor took a stake, and no note says so", investorIn(r) === "Joined Norwood Dental" && sawClause(r, "Fernhill Data") === null && investorIn({ lines: ["x"] }) === "An investor just took a stake");
+  }
+  check("amounts", [750_000, 999_900, 1_000_000, 2_530_000, 12_000_000, 1_240_000_000].map(SAY.moneySay).join() === "$750,000,$1 million,$1 million,$2.5 million,$12 million,$1.2 billion", [750_000, 999_900, 1_000_000, 2_530_000, 12_000_000, 1_240_000_000].map(SAY.moneySay));
+}
+
 console.log("\n7. What the night reads first");
 NEAR.forgetNear();
 const near = await NEAR.nearFirst(NOW);

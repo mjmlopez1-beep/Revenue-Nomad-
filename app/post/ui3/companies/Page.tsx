@@ -78,7 +78,7 @@ function saysOf(r: TRow, tab: CoTab): Says {
   const team = r.role ? /^(\d+) .+ roles$/.test(r.role.title) : false;
   const hiring = !r.role ? null : `Hiring ${team ? r.role.title : hireSay(r.role.title, r.role.work, (t) => aAn(t).split(" ")[0])}`;
   if (r.hire && r.role) return { head: hiring, sig: "hiring", day, frac: !team && /fractional/i.test(`${r.role.title} ${r.role.work ?? ""}`), line: null };
-  if (r.said) return { head: sigHead(r.said), sig, day, frac: false, line: null };
+  if (r.said) return { head: sigHead(r.said) || W.fitOnly, sig, day, frac: false, line: null };
   // Only somebody the member knows who is there now, by the way in Merlin has.
   if (sig === "fit") return { head: r.ways?.at ? W.fits : hiring ?? W.fitOnly, sig, day, frac: false, line: null };
   if (hiring) return { head: hiring, sig: null, day, frac: false, line: null };

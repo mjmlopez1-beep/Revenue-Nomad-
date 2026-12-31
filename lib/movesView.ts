@@ -26,8 +26,7 @@ import { runSliced } from "./radar/steps";
 import type { CompanyRec, Me } from "./tableTypes";
 import type { RadarRow, RadarView } from "./radar/types";
 import { MOVE_CANDIDATES, MOVES_LIVE_MAX, MOVES_MAX, buildMove, crystalList, freeFirst, hiringFirst, knowFrom, pickMoves, type KnowPerson, type Move, type MoveCandidate, type MoveWire, type MovesWire } from "./moves";
-import { picksFor } from "./picks/engine";
-import { pickSign } from "./picks/say";
+import { picksFor, signOf } from "./picks/engine";
 import { opportunity, wayOfMove } from "./opportunity";
 import { rankFirstThree, type F3In } from "./firstThree";
 import { coFitFacts } from "@/app/post/model";
@@ -235,7 +234,7 @@ async function picksHere(token: string | null, nowMs: number): Promise<{ pick: M
   got?.picks.whole.slice(0, MOVE_CANDIDATES).forEach((r, k, all) => {
     const id = T.pubId(r.companyId);
     pick.set(id, all.length - k);
-    const g = pickSign(r.moment!, nowMs);
+    const g = signOf(got, r, nowMs);
     if (g) extra.push({ id, kinds: [g.kind], lines: [g.line], sigs: [g] });
   });
   return { pick, extra };

@@ -45,23 +45,25 @@ export interface CoFacts {
   /** Its careers page was read lately. */
   jobs: boolean;
 }
+/** `by`: the investor's id. `owns`: its page says it owns the company, not only that it put money in. `into`: the company it joined. */
+export interface Deal { on: string; add: boolean; by: string; owns: boolean; into?: string }
 export interface FactsCtx extends WaveCtx {
   raises: ReturnType<typeof raisesByCompany>;
   history: ReturnType<typeof leadershipByCompany>;
   /** Deals an investor's own page gives a day for, by company. */
-  deals: ReadonlyMap<string, { on: string; add: boolean }[]>;
-  /** Changes from Merlin's own history (RN_HISTORY), by company: only a price page's and a menu's are read. */
+  deals: ReadonlyMap<string, Deal[]>;
+  /** Changes from Merlin's own history (RN_HISTORY), by company: a price page's and a menu's are signs, and its software says which system is new (say.ts). */
   past?: ReadonlyMap<string, readonly PastFact[]>;
 }
 
 export function factsCtx(c: WaveCtx, past?: FactsCtx["past"]): FactsCtx {
-  const deals = new Map<string, { on: string; add: boolean }[]>();
+  const deals = new Map<string, Deal[]>();
   for (const f of Object.values(c.s.investors?.firms ?? {}))
     for (const x of f.companies ?? []) {
       if (!x.acquired || !/^\d{4}-\d{2}-\d{2}$/.test(x.acquired) || x.scrap || x.stake === "minority" || x.status === "realized") continue;
       const id = companyOf(c.s.investors!, x.companyId);
       if (!id) continue;
-      deals.set(id, [...(deals.get(id) ?? []), { on: x.acquired, add: x.deal === "add-on" }]);
+      deals.set(id, [...(deals.get(id) ?? []), { on: x.acquired, add: x.deal === "add-on", by: f.id, owns: !!x.deal || x.stake === "control", ...(x.platformOf ? { into: x.platformOf } : {}) }]);
     }
   return { ...c, raises: raisesByCompany(c.s), history: leadershipByCompany(c.s), deals, ...(past ? { past } : {}) };
 }

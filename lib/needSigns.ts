@@ -14,8 +14,9 @@ import { isOpen, pipelineHidden } from "./pipeline";
 import { FROM_POSTINGS, needSign } from "./need";
 import { radarView, readsNow } from "./radar";
 import { FREE_LIST_MAX, type RadarSigView } from "./radar/types";
-import { awayFor, picksFor } from "./picks/engine";
-import { pickSign } from "./picks/say";
+import { awayFor, picksFor, signOf } from "./picks/engine";
+import { bare, newsValues } from "./picks/say";
+import { newsFacts } from "./news/proof";
 import { PART_KEYS } from "./picks/types";
 import { rowWithout, type Uncleared } from "./scan/clearedOnFile";
 
@@ -66,7 +67,8 @@ export async function readNeed(token: string | null, nowMs: number, without?: Un
     const sign = left && needSign(left, (kind) => reads(row.id, kind));
     if (sign) out.set(row.id, sign);
   }
-  const picks = await picksFor(token, nowMs).then((x) => x?.picks ?? null).catch((e) => (console.error("picks not read", e), null));
+  const got = await picksFor(token, nowMs).catch((e) => (console.error("picks not read", e), null));
+  const picks = got?.picks;
   const ranks: Record<string, number> = {};
   // Left out, put off or closed by the member: last, and never there to fill a short list.
   const away = awayFor(s, m.id, {}, nowMs);
@@ -78,26 +80,27 @@ export async function readNeed(token: string | null, nowMs: number, without?: Un
   const said = new Map<string, RadarSigView>();
   whole.forEach(({ r, id }, k) => {
     ranks[id] = PART_KEYS.length + whole.length - k;
-    const sign = out.get(id) ?? pickSign(r.moment!, nowMs);
+    const sign = out.get(id) ?? signOf(got!, r, nowMs);
     if (sign) said.set(id, sign);
   });
   for (const [id, sign] of out) if (!said.has(id)) said.set(id, sign);
   return { said, ids: [...new Set([...whole.map((x) => x.id), ...said.keys()])], ranks, whole: whole.map((x) => x.id) };
 }
-/** The same, with the companies the member said Not now to: Opportunities leaves those out, whatever it would list them for. */
-export async function needNow(token: string | null, nowMs = Date.now()): Promise<{ said: Map<string, RadarSigView>; signs: string[]; off: string[]; picks: Record<string, number>; bought: Map<string, string> } | null> {
+/**
+ * The same, with the companies the member said Not now to: Opportunities leaves those out, whatever it would list them for. Each sign
+ * with what its line names (whom it acquired, where it is opening), and with none of it at a company the member can't see.
+ */
+export async function needNow(token: string | null, nowMs = Date.now()): Promise<{ said: Map<string, RadarSigView>; signs: string[]; off: string[]; picks: Record<string, number> } | null> {
   const read = await readNeed(token, nowMs);
   if (!read) return null;
-  const { said } = read;
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const m = memberByToken(seed, token, s);
-  // The company one of them acquired, by name: for the rows whose own company the member can see (lib/targetsPage.ts).
-  const bought = new Map<string, string>();
-  if ([...said.values()].some((g) => g.say?.news === "joined"))
-    for (const [id, rec] of Object.entries(s.news ?? {})) {
-      const g = said.get(T.pubId(id));
-      const e = g?.say?.news === "joined" ? rec.ev?.find((x) => x.k === "joined" && x.who && !x.signed && x.on === g.at) : undefined;
-      if (e) bought.set(T.pubId(id), e.who!);
-    }
-  return { said, signs: read.ids, off: m ? notNowIds(s, m.id, nowMs) : [], picks: read.ranks, bought };
+  const events = [...read.said.values()].some((g) => g.kind === "news" && g.say?.news && !g.say.vague) ? new Map(Object.entries(s.news ?? {}).map(([id, r]) => [T.pubId(id), r.ev ?? []] as const)) : null;
+  const said = new Map([...read.said].map(([id, g]) => {
+    const e = g.kind === "news" && g.say?.news && !g.say.vague ? events?.get(id)?.find((x) => x.on === g.at && newsFacts(x).news === g.say!.news && !newsFacts(x).vague) : undefined;
+    return [id, e ? { ...g, say: { ...g.say, ...newsValues(e) } } : g] as const;
+  }));
+  const co = m && T.graph(seed, s);
+  if (co) for (const [id, g] of said) if (((x) => !x || T.lockedTo(seed, s, m, x))(T.companyOf(co, id))) said.set(id, bare(g));
+  return { said, signs: read.ids, off: m ? notNowIds(s, m.id, nowMs) : [], picks: read.ranks };
 }
