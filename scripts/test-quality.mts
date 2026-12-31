@@ -159,9 +159,9 @@ async function main() {
     await go(pg, "?p=pipeline");
     await pg.getByRole("button", { name: /^Add a deal$/ }).first().click();
     await pg.waitForTimeout(500);
-    await pg.click("text=Add the deal");
+    await pg.locator(".pl2-drawer").getByRole("button", { name: "Add deal", exact: true }).click();
     const e1 = await pg.evaluate(() => document.getElementById("pl2-aco-err")?.textContent ?? null);
-    check("Add the deal with no company: said beside the button", /Type the company first/.test(e1 ?? ""), e1);
+    check("Add the deal with no company: said beside the button", /Pick a company first/.test(e1 ?? ""), e1);
     await pg.fill("#pl2-aval", "about nine");
     await pg.locator("#pl2-aval").blur();
     const e2 = await pg.evaluate(() => ({ err: document.getElementById("pl2-aval-err")?.textContent, inv: document.getElementById("pl2-aval")?.getAttribute("aria-invalid"), mode: document.getElementById("pl2-aval")?.getAttribute("inputmode") }));
