@@ -49,7 +49,7 @@
 .evb-bub::after { content: ""; position: absolute; left: 44px; bottom: -18px; border: 10px solid transparent; border-top-color: #fff; border-left-color: #fff; }
 .evb-page.evb-page.evb-page .evb-bub p { display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; font: 600 var(--m-fs-20)/1.35 var(--m-f-text); text-wrap: pretty; overflow-wrap: anywhere; }
 .evb-page.evb-page.evb-page .evb-bub footer { margin-top: 14px; padding-top: 12px; border-top: 1.5px solid #e6ebe8; color: #33453f; font: 500 var(--m-fs-14)/1.3 var(--m-f-text); }
-.evb-mid { position: absolute; left: 6%; top: 50%; width: 36%; max-width: 250px; transform: translateY(-50%) rotate(-2deg); }
+.evb-mid { position: absolute; right: 58%; top: 50%; width: 36%; max-width: 250px; transform: translateY(-50%) rotate(-2deg); }
 .evb-mid .cst-shot, .evb-tilt .cst-shot { box-shadow: 0 18px 34px -14px rgb(11 29 24 / 55%); }
 .evb-tilt { position: absolute; top: 30px; left: 50%; width: min(340px, 72%); transform: translateX(-50%) rotate(-2.5deg); }
 .evb-page.evb-page.evb-page .evb-to { position: absolute; right: 4%; top: 50%; width: 39%; height: 280px; margin-top: -140px; }
@@ -69,7 +69,7 @@
 .evb-page.evb-page.evb-page .evb-sh p { font: 500 var(--m-fs-14)/1.3 var(--m-f-text); }
 .evb-g4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
 .evb-g3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-/* One or two ways in fill the row. */
+/* One or two ways in fill the row; one alone is a row itself. */
 .evb-g3.ways { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
 .evb-page.evb-page.evb-page .evb-rd { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; min-height: 262px; padding: 18px; border-radius: 22px; color: #0b1d18; }
 .evb-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; width: 100%; min-height: 64px; }
@@ -118,7 +118,7 @@
 /* Share. */
 /* The panel sits outside .ui3 (a sheet): the app's typefaces and the size of a face are given again here. */
 .evb-pan { --m-f-display: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif; --m-f-text: var(--m-f-display); }
-.evb-pan .m-av { flex: none; width: var(--s); height: var(--s); border-radius: 99px; }
+.evb-pan .m-av { display: inline-grid; flex: none; width: var(--s); height: var(--s); border-radius: 99px; }
 .tp-sheet.evb-pan { background: #fbf9f4; }
 .evb-pan .tp-sheet-title { display: flex; align-items: center; gap: 14px; font: 700 var(--m-fs-20)/1.2 var(--m-f-display); letter-spacing: -.02em; }
 .evb-pan .evb-page { gap: 16px; padding-bottom: 4px; }
@@ -149,7 +149,7 @@
 .evb-box { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; min-width: 0; padding: 20px 22px; border-radius: 24px; }
 .evb-t { display: flex; align-items: center; gap: 14px; }
 .evb-t > :first-child { flex: none; }
-.evb-page.evb-page.evb-page .evb-t p { margin-top: 3px; font: 500 var(--m-fs-14)/1.4 var(--m-f-text); }
+.evb-page.evb-page.evb-page .evb-t p { margin-top: 3px; font: 500 var(--m-fs-14)/1.4 var(--m-f-text); text-wrap: pretty; }
 .evb-box > .evb-dk, .evb-soon { margin-top: auto !important; }
 .evb-fld { width: 100%; margin-top: auto; }
 .evb-fld label { display: block; margin-bottom: 6px; font: 600 var(--m-fs-14)/1.2 var(--m-f-text); }
@@ -198,8 +198,11 @@
   .evb-rd.evb-rd.evb-rd { min-height: 0 !important; }
   .evb-rd .evb-b { margin-top: 8px !important; }
   .evb-ex { padding: 20px 16px 18px; }
-  .evb-to.evb-to { right: 14px; width: 52%; }
-  .evb-mid { left: 14px; width: 34%; }
+  /* On a phone the companies are a list, each on its own line; the paper is in the grid below. */
+  .evb-hero.match .evb-art { min-height: 0; padding: 20px; place-items: stretch; }
+  .evb-hero.match .evb-mid, .evb-hero.match .evb-ld ~ .evb-ld { display: none; }
+  .evb-page.evb-page.evb-page .evb-to { position: relative; right: auto; top: auto; display: grid; gap: 10px; width: 100%; height: auto; margin: 0; }
+  .evb-page.evb-page.evb-page .evb-to li { position: static; }
   .evb-pl { padding: 20px 16px; }
   .evb-pr { padding: 18px 14px; }
   .evb-nt { padding: 16px 16px 10px; }
@@ -216,3 +219,13 @@
   .evb-homes .evb-hm { flex-direction: column; align-items: flex-start; gap: 18px; padding: 22px 20px; }
 }
 @media (max-width: 760px) { .evb-page.evb-page.evb-page .m-more { min-width: 44px; min-height: 44px; } }
+@container (min-width: 700px) {
+  .evb-page.evb-page.evb-page .ways > .evb-wy:only-child { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(240px, auto); column-gap: 24px; row-gap: 2px; align-items: center; min-height: 0; padding: 24px 28px; }
+  .ways > .evb-wy:only-child > :first-child { grid-row: 1 / 3; }
+  .evb-page.evb-page.evb-page .ways > .evb-wy:only-child :is(h3, p) { grid-column: 2; margin: 0; }
+  .evb-page.evb-page.evb-page .ways > .evb-wy:only-child > :last-child { grid-column: 3; grid-row: 1 / 3; margin: 0; }
+}
+@media (max-width: 760px) {
+  .evb-page.evb-page.evb-page:not([data-evb-share]) { padding-top: 14px; }
+  .evb-pan .evb-pr .evb-acts > button { width: 100%; }
+}

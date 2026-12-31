@@ -136,6 +136,8 @@ export async function pages({ check, BASE, PORT, ROOT, FLAGS, SHOTS }: { check: 
       p = await open("SENT", "/?p=evidence", ".evb-page[data-evbank=quiet]");
       check(T("nothing opened: the companies that match, and no numbers"), /companies in your Pipeline match your .+ case study\./.test(await text(p, "[data-ev-hero] h1")) && !(await p.locator("[data-ev-nums]").count()), await text(p, "[data-ev-hero]"));
       check(T("the example is marked as one"), (await text(p, "[data-ev-example] .evb-tag")) === "Example");
+      const gaps = await p.evaluate(() => [...document.querySelectorAll(".evb-to li")].map((x) => x.getBoundingClientRect()).flatMap((r, i, all) => (i ? [Math.round(r.top - all[i - 1].bottom)] : [])));
+      check(T("the companies in the first card never touch"), gaps.length === 2 && gaps.every((g) => g >= 6), gaps);
       await fits(p, "no opens");
       await shot(p, "b-no-opens");
       const links = () => (kept().caseShare?.[EID.SENT] ?? []).length;
@@ -151,6 +153,10 @@ export async function pages({ check, BASE, PORT, ROOT, FLAGS, SHOTS }: { check: 
         await p.locator("[data-share-web]").scrollIntoViewIfNeeded();
         await shot(p, "d-share-end", false);
       }
+      await p.locator("[data-share-link] form button[type=submit]").click();
+      check(T("Create a link with nobody typed puts the cursor in the box"), (await p.evaluate(() => document.activeElement?.id)) === "evb-who" && links() === 0);
+      const face = await p.locator(".evb-pan [data-fit] .m-av").first().boundingBox();
+      check(T("each person in the panel has a face"), Math.round(face?.width ?? 0) === 48 && Math.round(face?.height ?? 0) === 48, face);
       check(T("their website is Coming soon while public pages are off"), /Coming soon/.test(await text(p, "[data-share-web]")));
       await p.locator("[data-share-note] textarea").first().fill("Hi Dana,\n\nMy own words.");
       await p.locator("[data-copy-note]").click();

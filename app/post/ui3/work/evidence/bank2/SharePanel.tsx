@@ -234,7 +234,9 @@ function Link({ v, say, onShared }: { v: ShareView; say: Say; onShared: () => vo
   const typed = who.trim();
   const many = pick ?? forMany(typed);
   const make = async () => {
-    if (busy || !typed) return;
+    if (busy) return;
+    // An empty box says what it wants: the cursor goes there.
+    if (!typed) return document.getElementById("evb-who")?.focus();
     setBusy(true);
     const to = many ? { name: typed, company: "" } : whoFor(typed);
     const l = await share.createLink({ caseId: v.caseId, name: to.name, ...(to.company ? { company: to.company } : {}), ...(many ? { many: true } : {}) });
@@ -281,7 +283,7 @@ function Link({ v, say, onShared }: { v: ShareView; say: Say; onShared: () => vo
           <label htmlFor="evb-who">Who’s the link for?</label>
           <div>
             <input id="evb-who" value={who} maxLength={80} autoComplete="off" placeholder="A person or “LinkedIn post”" onChange={(e) => setWho(e.target.value)} />
-            <button type="submit" disabled={busy || !typed}>
+            <button type="submit" disabled={busy}>
               Create a link
             </button>
           </div>
