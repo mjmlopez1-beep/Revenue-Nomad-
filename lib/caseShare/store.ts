@@ -12,7 +12,7 @@
  *   recordBeacon({token, events, cookie, memberToken})   what the page saw, first-party only, with the bell's alert
  */
 import { createHash, randomBytes, randomInt } from "crypto";
-import { evbankFor, loadSeed, loadState, memberByToken, nameOffAt, tableInternals as T, zoneOf, type Member, type Seed, type State } from "../table";
+import { casesFor, evbankFor, loadSeed, loadState, memberByToken, nameOffAt, pulseCaseFor, tableInternals as T, zoneOf, type Member, type Seed, type State } from "../table";
 import { upgradeUrl } from "../plan";
 import { publicBase } from "../links";
 import { pushInbox } from "../inbox";
@@ -23,8 +23,6 @@ import { printer, type Printer } from "../evidence/printed";
 import { bigOf, caseIn, quoteOut, reviewOf, safeText, usable } from "../evidence/store";
 import { readPhoto } from "../picture";
 import { photoPath } from "../pictureCore";
-import { pulseCaseOn } from "../pulse/flags";
-import { casesOn } from "../cases/flag";
 import { withUnit, type EvidenceCase } from "../evidence/types";
 import {
   ASKS_KEPT,
@@ -113,7 +111,7 @@ function returnsOf(l: ShareLink): number {
   return n;
 }
 
-export function linkView(l: ShareLink, origin?: string, client?: string): LinkView {
+export function linkView(l: ShareLink, origin?: string, client?: string, kit = false): LinkView {
   const ats = l.opens.map((o) => o.at).sort();
   return {
     id: l.id,
@@ -130,7 +128,7 @@ export function linkView(l: ShareLink, origin?: string, client?: string): LinkVi
     reached: [...l.reached],
     firstAt: ats[0] ?? null,
     lastAt: ats[ats.length - 1] ?? null,
-    ...(pulseCaseOn() ? { parts: SECTIONS.filter((x) => l.parts?.[x.id]).map((x) => ({ id: x.id, secs: Math.round(l.parts![x.id]) })), askedAt: askOf(l) } : {}),
+    ...(kit ? { parts: SECTIONS.filter((x) => l.parts?.[x.id]).map((x) => ({ id: x.id, secs: Math.round(l.parts![x.id]) })), askedAt: askOf(l) } : {}),
     ...(l.movedAt ? { resend: true as const } : {}),
     ...(l.many ? { many: true as const } : {}),
   };
@@ -162,7 +160,7 @@ export async function listLinks(token: string | null, caseId: unknown, o: { orig
   if (!shareOpen(s, me.id, nowMs)) return { canUse: false, plan: `${PRO_SHARE} ${PRO_SHARE_LINE}`, upgrade: upgradeUrl(base(o.origin), "case-share"), links: [] };
   const id = typeof caseId === "string" ? caseId : "";
   const links = mineIn(s, me.id).filter((l) => !id || l.caseId === id);
-  return { canUse: true, links: [...links].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((l) => linkView(l, o.origin, clientOf(s, me.id, l))) };
+  return { canUse: true, links: [...links].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((l) => linkView(l, o.origin, clientOf(s, me.id, l), pulseCaseFor(s, me.id))) };
 }
 
 function linksMadeToday(list: ShareLink[], nowMs: number): number {
@@ -205,11 +203,11 @@ export async function createLink(token: string | null, a: Record<string, unknown
       reached: [],
       ...(a.many === true && evbankFor(seed, s, me) ? { many: true as const } : {}),
     };
-    if (pulseCaseOn()) l.short = freeShort(s);
-    if (casesOn()) l.paper = true;
+    if (pulseCaseFor(s, me.id)) l.short = freeShort(s);
+    if (casesFor(s, me.id)) l.paper = true;
     list.unshift(l);
     if (evbankFor(seed, s, me)) (s.profiles[me.id] ??= {}).evBegun ??= iso(nowMs);
-    return linkView(l, o.origin, clientOf(s, me.id, l));
+    return linkView(l, o.origin, clientOf(s, me.id, l), pulseCaseFor(s, me.id));
   });
 }
 
@@ -243,7 +241,7 @@ export async function changeLink(token: string | null, id: unknown, a: { on?: un
       }
       if (a.done === true) l.doneAt = iso(nowMs);
     }
-    return linkView(l, o.origin, clientOf(s, me.id, l));
+    return linkView(l, o.origin, clientOf(s, me.id, l), pulseCaseFor(s, me.id));
   });
 }
 
@@ -263,7 +261,7 @@ export function movesIn(s: State, memberId: string, nowMs = Date.now()): ShareMo
   const out: ShareMove[] = [];
   for (const l of mineIn(s, memberId)) {
     if (!l.on || l.many || !l.opens.length) continue;
-    const v = linkView(l);
+    const v = linkView(l, undefined, undefined, pulseCaseFor(s, memberId));
     const asked = !!v.askedAt && nowMs - Date.parse(v.askedAt) <= MOVE_FRESH_MS;
     if (!v.lastAt || (!asked && nowMs - Date.parse(v.lastAt) > MOVE_FRESH_MS)) continue;
     if (!asked && l.doneAt && l.doneAt >= v.lastAt) continue;
@@ -319,8 +317,8 @@ function kitOf(c: EvidenceCase, t: (x: string) => string, w: WinParts | null, sa
   return { big, words: w ? t(w.words) : big.length ? "" : t(c.answers.numbers), ...(w?.lead ? { lead: t(w.lead) } : {}), ...(w?.list.length ? { wins: w.list.map((x) => ({ what: t(x.what), detail: t(x.detail) })) } : {}), review: r ? { by, first: /^The /.test(by) ? "" : firstOf(by), on: r.on, again: r.again } : null };
 }
 
-/** The new page, for this link: while RN_PULSE_CASE is on, and after it for a link made then, so a page already sent stays as it was. */
-const kitFor = (l: ShareLink | undefined): boolean => pulseCaseOn() || !!l?.short;
+/** The new page, for this link: while RN_PULSE_CASE is on for its member, and after it for a link made then, so a page already sent stays as it was. */
+const kitFor = (s: State, f: { memberId: string; link: ShareLink } | null): boolean => !!f && (!!f.link.short || pulseCaseFor(s, f.memberId));
 
 interface Found {
   memberId: string;
@@ -351,7 +349,7 @@ export async function casePage(token: unknown, nowMs = Date.now()): Promise<Case
   const f = byToken(s, token);
   const c = liveCase(seed, s, f, nowMs);
   if (!f || !c) return { status: "off" };
-  const kit = kitFor(f.link);
+  const kit = kitFor(s, f);
   const from = fromOf(s, ownerOf(seed, s, f.memberId)!);
   const pic = s.profiles[f.memberId]?.picture;
   if (f.link.paper) {
@@ -389,7 +387,7 @@ export async function pagePhoto(token: unknown, nowMs = Date.now()): Promise<Buf
   if (!isPageKey(token)) return null;
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const f = byToken(s, token);
-  if (!f || !kitFor(f.link) || !liveCase(seed, s, f, nowMs) || s.profiles[f.memberId]?.picture?.kind !== "photo") return null;
+  if (!f || !kitFor(s, f) || !liveCase(seed, s, f, nowMs) || s.profiles[f.memberId]?.picture?.kind !== "photo") return null;
   return readPhoto(f.memberId);
 }
 
@@ -430,7 +428,7 @@ export interface BeaconOut {
  * than the seconds believed), and { t: "talk" } when they tap Talk to <member>.
  */
 export async function recordBeacon(b: BeaconIn, nowMs = Date.now()): Promise<BeaconOut> {
-  const kit = isPageKey(b.token) && kitFor(byToken(await loadState(), b.token)?.link);
+  const kit = isPageKey(b.token) && ((s) => kitFor(s, byToken(s, String(b.token))))(await loadState());
   if (!isPageKey(b.token) || (!kit && !isShareToken(b.token))) return { status: 404, body: { error: "That link isn't shared." } };
   const evs = (Array.isArray(b.events) ? b.events : []).slice(0, 20).filter((e): e is Record<string, unknown> => !!e && typeof e === "object");
   if (!evs.length) return { status: 400, body: { error: "Nothing to record." } };

@@ -101,12 +101,12 @@ export async function dealLink(token: string | null, a: { caseId: string; deal: 
   if (!x) throw new ShareProblem("That deal isn't in your Pipeline any more.", 404);
   const name = x.e.to.name || x.e.people?.find((p) => p.name)?.name || x.name;
   const had = (s.caseShare?.[me.id] ?? []).find((l) => l.on && !l.many && l.caseId === a.caseId && l.to.name === name && coKey(l.to.company ?? "") === coKey(x.name));
-  return had ? linkView(had, o.origin, clientOf(s, me.id, had)) : createLink(token, { caseId: a.caseId, name, company: x.name }, o, nowMs);
+  return had ? linkView(had, o.origin, clientOf(s, me.id, had), true) : createLink(token, { caseId: a.caseId, name, company: x.name }, o, nowMs);
 }
 /** One link of theirs, whole, for the note that follows up on it. */
 export async function oneLink(token: string | null, id: string, o: { origin?: string }): Promise<LinkView> {
   const { s, me } = await ready(token);
   const l = (s.caseShare?.[me.id] ?? []).find((y) => y.id === id);
   if (!l) throw new ShareProblem(NOT_YOURS_LINK, 404);
-  return linkView(l, o.origin, clientOf(s, me.id, l));
+  return linkView(l, o.origin, clientOf(s, me.id, l), true);
 }

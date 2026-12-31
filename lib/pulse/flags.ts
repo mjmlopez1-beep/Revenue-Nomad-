@@ -13,8 +13,10 @@ import { casesOn } from "../cases/flag";
 
 const on = (name: string): boolean => /^(1|on|true)$/i.test((typeof process !== "undefined" ? (process.env[name] ?? "") : "").trim());
 
-/** The page, the links and their opens. The two-page case studies (RN_CASES) stand on them, so either switch opens them. */
-export const pulseCaseOn = (): boolean => on("RN_PULSE_CASE") || casesOn();
+/** RN_PULSE_CASE on its own. */
+export const pulsePageOn = (): boolean => on("RN_PULSE_CASE");
+/** The page, the links and their opens. For one member ask lib/table.ts pulseCaseFor. The two-page case studies (RN_CASES) stand on them, so either switch opens them. */
+export const pulseCaseOn = (): boolean => pulsePageOn() || casesOn();
 export const pulseWinsOn = (): boolean => on("RN_PULSE_CASE") && on("RN_PULSE_WINS");
 export const pulseOn = (): boolean => pulseWinsOn() && on("RN_PULSE");
 export const pulseAutoOn = (): boolean => pulseOn() && on("RN_PULSE_AUTO");

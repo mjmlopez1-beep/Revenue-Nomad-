@@ -2,11 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { guarded } from "@/lib/apiGuard";
 import { SOON_STATUS, soonFor, soonRefusal } from "@/lib/soon";
 import { limited } from "@/lib/rateLimit";
-import { memberForToken } from "@/lib/table";
+import { loadState, memberForToken, pulseCaseFor } from "@/lib/table";
 import { EvidenceProblem, draftFromSeat, listEvidence, matchEvidence, noteDrafted, removeCase, saveCase, setCard, suggestFor, tagPicker, toProof, writeCase } from "@/lib/evidence/store";
 import { readFromRn } from "@/lib/evidence/fromRn";
 import { parseOwn } from "@/lib/ownKeys";
-import { pulseCaseOn } from "@/lib/pulse/flags";
 
 export const dynamic = "force-dynamic";
 
@@ -105,7 +104,7 @@ export const POST = guarded(async (req: NextRequest) => {
     case "drafted":
       return answer(() => noteDrafted(token, { caseIds: b.caseIds, companyId: b.companyId }));
     case "readRn":
-      if (!pulseCaseOn()) return err("That didn't go through. Refresh the page and try again.");
+      if (!pulseCaseFor(await loadState(), me.id)) return err("That didn't go through. Refresh the page and try again.");
       if (limited(`ev-rn:${me.id}`, 6, 60 * 60_000)) return err("Merlin can read your profile again in an hour.", 429);
       return answer(() => readFromRn(token, o));
     default:
