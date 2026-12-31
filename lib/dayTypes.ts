@@ -161,7 +161,7 @@ export interface DayFollow {
   late: number;
   act: FollowAct;
   button: string;
-  /** Hide is the deal's own (pipeline.hideLate) or this row's alone (pipeline.hideRow). "later": Not now, the deal's next move a few days on (pipeline.snooze). */
+  /** Hide is the deal's own (pipeline.hideLate) or this row's alone (pipeline.hideRow). "later": Later, the deal's next move a day on (pipeline.snooze). */
   hide: "deal" | "row" | "later";
   entry: string | null;
   /** Where the act goes: a paper's id, a conversation's id, a share link's id. */

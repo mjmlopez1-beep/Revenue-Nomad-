@@ -625,6 +625,9 @@ async function main() {
   check("the snoozed company is replaced too, and isn't counted", same(m2.moves.map((m) => m.id), [P.harb, P.tall, P.salt]) && m2.today.moves!.month === 1, m2.moves.map((m) => nameOf(m.id)));
   const at = async (ms: number) => (await movesFor(MOR, { nowMs: Date.now() + ms }))!.moves.map((m) => m.id);
   check("6 days on it is still snoozed, 8 days on it is back", !(await at(6 * DAY)).includes(P.lark) && (await at(8 * DAY)).includes(P.lark));
+  await act(MOR, { type: "move", id: P.lark, op: "undo" });
+  r = await act(MOR, { type: "move", id: P.lark, op: "snooze", gone: true } as never);
+  check("Not now is for good, on every Home", r.message === "Removed from Home." && !(await at(8 * DAY)).includes(P.lark) && !(await at(400 * DAY)).includes(P.lark), r.message);
   // Her trial is over by then, and Free gets one move (owner, Dec 16, 2026), so the move log itself says what is hidden.
   const hiddenAt = async (ms: number) => (await T.moveState(MOR, Date.now() + ms))!.hidden;
   check("a done company stays away for 30 days", (await hiddenAt(29 * DAY)).has(P.corv) && !(await hiddenAt(31 * DAY)).has(P.corv));

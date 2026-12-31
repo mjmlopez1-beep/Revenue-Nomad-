@@ -144,11 +144,11 @@ async function inProcess() {
   await act("NEW", { type: "pipeline.remove", id: added.entry! });
   const d2 = await day("NEW");
   check("Undo: the pick is open again in its place, out of the targets and the pipeline", same(d2.picks.map((p) => [p.co.id, p.state]), d0.picks.map((p) => [p.co.id, p.state])) && same(names(d2.targets), names(d0.targets)) && same(at(d2, "reach"), at(d0, "reach")));
-  await act("NEW", { type: "move", id: p2.co.id, op: "snooze" });
+  await act("NEW", { type: "move", id: p2.co.id, op: "snooze", gone: true });
   const d3 = await day("NEW");
   check("Not now: the next ranked company takes its place, and nothing joins the pipeline", d3.picks.length === 3 && !d3.picks.some((p) => p.co.id === p2.co.id) && d3.picks.some((p) => !d0.picks.some((q) => q.co.id === p.co.id)) && same(at(d3, "reach"), at(d0, "reach")), names(d3.picks));
   check("Not now is the snooze, never the pipeline's Not now", (await PA.pipelineViewFor(TOK.NEW))!.counts.notnow === 0);
-  await act("NEW", { type: "move", id: p1.co.id, op: "snooze" });
+  await act("NEW", { type: "move", id: p1.co.id, op: "snooze", gone: true });
   const d3b = await day("NEW");
   check("Not now on the day's freshest company too: the list fills again from what Crystal Ball holds", d3b.picks.length === 3 && !d3b.picks.some((p) => p.co.id === p1.co.id), names(d3b.picks));
   await act("NEW", { type: "move", id: p1.co.id, op: "undo" });
@@ -198,7 +198,7 @@ async function inProcess() {
   const kinds = l0.follow.map((f) => f.kind);
   check("a reply first, then late, the most days first, then today, then the rest", kinds[0] === "replied" && same(l0.follow.slice(1, 4).map((f) => f.late), [18, 5, 4]) && l0.follow[4]?.why === "Due today" && kinds.at(-1) === "intro", l0.follow.map((f) => [f.kind, f.title, f.why]));
   check("the headline counts the whole list, and nothing else", D.followHead(l0.follow) === `${l0.follow.length} things need you.` && l0.follow.length === 7 && D.followHead(l0.follow.slice(1)) === "6 things need you.", D.followHead(l0.follow));
-  check("an ask that was sent says who was asked and when, and offers Not now", l0.follow.some((f) => f.why === "Asked Sam, 8 days ago" && f.button === "Nudge Sam" && f.hide === "later"), l0.follow.filter((f) => f.kind === "intro"));
+  check("an ask that was sent says who was asked and when, and offers Later", l0.follow.some((f) => f.why === "Asked Sam, 8 days ago" && f.button === "Nudge Sam" && f.hide === "later"), l0.follow.filter((f) => f.kind === "intro"));
   check("the late rows are Pipeline's late deals, one test for late", same(l0.follow.filter((f) => f.late).map((f) => f.entry).sort(), M.lateShown((await PA.pipelineViewFor(TOK.LONG))!.entries, l0.day).map((r) => r.id).sort()));
   check("a reply waits with the way to answer it", l0.follow.some((f) => f.title === "Rhea Stone at Quarry Analytics replied" && f.why === "Replied yesterday" && f.button === "Reply to Rhea"));
   check("an intro ask nobody answered shows after 3 business days, on its deal or alone, once", l0.follow.filter((f) => f.kind === "intro").length === 2 && !l0.follow.some((f) => /Cal Reed/.test(f.title)), l0.follow.filter((f) => f.kind === "intro").map((f) => f.title));
@@ -273,10 +273,12 @@ async function inProcess() {
   const nudged = F({ nudge: true });
   check("a late follow-up always has a draft, short and claiming nothing new", !nudged.gate && nudged.body.startsWith("Hi Marisol,") && /following up on my note about Alder Systems/.test(nudged.body) && nudged.body.length < 260 && !/[\u2014\u2013]/.test(nudged.body) && !!F({}).gate, nudged.body);
   check("and one for an ask", /following up on my ask about Alder Systems/.test(F({ nudge: true, channel: "intro" }).body));
-  check("Home's sheet asks for it, with Not now beside it", /<FollowUpSheet/.test(way) && /nudge = true/.test(src("app/post/FollowUpSheet.tsx")) && /onLater=\{f\.hide === "later"/.test(way) && /Not now/.test(src("app/post/FollowUpSheet.tsx")));
+  check("Home's sheet asks for it, with Later beside it", /<FollowUpSheet/.test(way) && /nudge = true/.test(src("app/post/FollowUpSheet.tsx")) && /onLater=\{f\.hide === "later"/.test(way) && />\s+Later\s+</.test(src("app/post/FollowUpSheet.tsx")));
   const late2 = (await day("CAL")).follow.find((f) => f.kind === "late")!;
-  await act("CAL", { type: "pipeline.snooze", id: late2.entry! });
-  check("Not now: the row goes until its new day, on Pipeline too", !(await day("CAL")).follow.some((f) => f.entry === late2.entry) && !M.lateShown((await PA.pipelineViewFor(TOK.CAL))!.entries, l0.day).some((r) => r.id === late2.entry));
+  await act("CAL", { type: "pipeline.snooze", id: late2.entry!, tomorrow: true });
+  check("Later: due again tomorrow", (await PA.pipelineViewFor(TOK.CAL))!.entries.find((e) => e.id === late2.entry)?.due === new Date(Date.parse(l0.day) + 86_400_000).toISOString().slice(0, 10), [l0.day, late2]);
+  check("every Home sends tomorrow, and a Not now for good", !/me\.home4 \? \{ (tomorrow|gone)/.test(src("app/post/ui3/HomeLoop.tsx")) && /tomorrow: true/.test(src("app/post/ui3/HomeLoop.tsx")) && /op: "snooze", gone: true/.test(src("app/post/ui3/HomeLoop.tsx")));
+  check("Later: the row goes until its new day, on Pipeline too", !(await day("CAL")).follow.some((f) => f.entry === late2.entry) && !M.lateShown((await PA.pipelineViewFor(TOK.CAL))!.entries, l0.day).some((r) => r.id === late2.entry));
   const pv2 = structuredClone((await PA.pipelineViewFor(TOK.AWAY))!);
   const sam = pv2.intros.find((i) => i.who === "Sam Whitlow")!;
   const ans = (waiting: boolean) => followOf(pv2, new Map(), today, Date.now(), { off: new Set(), cases: [], answers: new Map([[sam.id, { at: new Date(Date.now() - 86_400_000).toISOString(), conversation: "cv9", waiting }]]) });
@@ -698,11 +700,11 @@ async function inBrowser() {
       const lateKey = await p.getAttribute('[data-follow="late"]', "data-follow-key");
       await p.click('[data-follow="late"] [data-follow-go]');
       const draft = await p.waitForSelector("#fu-body", { timeout: 15_000 }).then((x: any) => x.inputValue(), () => "");
-      check("Follow up on a late deal opens a usable draft, with Not now beside it", /^Hi \w+,/.test(draft) && (await p.locator("[data-follow-later]").count()) === 1 && !/Nothing new to add/.test(await p.innerText("body")), draft);
+      check("Follow up on a late deal opens a usable draft, with Later beside it", /^Hi \w+,/.test(draft) && (await p.locator("[data-follow-later]").count()) === 1 && !/Nothing new to add/.test(await p.innerText("body")), draft);
       await shot(p, "6-late-follow-up-desktop");
       await p.click("[data-follow-later]");
       const waits = await p.waitForFunction((k: string) => !document.querySelector(`[data-follow-key="${k}"]`), lateKey, { timeout: 6_000 }).then(() => true, () => false);
-      check("Not now: the row waits for its new day", waits);
+      check("Later: the row waits for its new day", waits);
       a.follow = (await read(p)).follow + 1;
       check("Hide: the row goes, the next moves up, the count follows", hid, await read(p).then((x: any) => [x.follow, x.followRows, x.followHead]));
       // A save the server refuses.

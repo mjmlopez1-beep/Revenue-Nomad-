@@ -1130,7 +1130,7 @@ export function movesHidden(log: MoveLog | undefined, nowMs: number): Set<string
 /** Moves done this calendar month (UTC). */
 export const movesThisMonth = (log: MoveLog | undefined, nowMs: number) => Math.max(0, log?.months?.[new Date(nowMs).toISOString().slice(0, 7)] ?? 0);
 
-/** "Not now" on the new Home: a hundred years, so it doesn't come back by itself. */
+/** "Not now": a hundred years, so it doesn't come back by itself. */
 export const GONE_DAYS = 36_500;
 /** Record one thing a member did with a move, in place. Forgets what has run out, and months older than a year. */
 export function logMove(log: MoveLog, companyId: string, op: "done" | "snooze" | "undo", nowMs: number, gone = false): void {

@@ -648,7 +648,7 @@ interface Profile {
   /** Onboarding's "How many clients do you have now?" (CLIENT_COUNTS) and "Are you looking for a new client?". */
   clientCount?: string;
   looking?: boolean;
-  /** When they said Not now to Home's card for Who's looking (RN_LOOK2): away for LOOK_LATER_DAYS. */
+  /** An older Not now to Home's first card for Visitors: away for LOOK_LATER_DAYS, as it said. A new one is in lookOffers, for good. */
   lookLater?: string;
   /** Not now on each of Home's Who's looking cards, and when (lib/visitors/home.ts OFFERS). */
   lookOffers?: Record<string, string>;
@@ -11217,7 +11217,7 @@ async function fullView(
       ...(home3For(seed, s, me) ? { home3: true as const } : {}),
       ...(home4For(seed, s, me) ? { home4: true as const } : {}),
       ...(lookHomeOn() || newHomeFor(seed, s, me) ? { asks: asksOf({ ...awayOf(prof, nowMs, home4For(seed, s, me)), ...namesAway(s, me.id) }, nowMs, zoneOf(s, me.id)) } : {}),
-      ...(visitorsSeen(s) && (isAdmin(me) || lookingOpen(s.rnlink?.[me.id], rnLinkOn())) ? { visitors: true as const, ...(look2On() ? { look2: { later: firstDayIn(s, me.id, nowMs) || !!prof.lookLater && nowMs - Date.parse(prof.lookLater) < LOOK_LATER_DAYS * 86_400_000, ...(lookHomeOn() ? { home: true as const } : {}) } } : {}) } : {}),
+      ...(visitorsSeen(s) && (isAdmin(me) || lookingOpen(s.rnlink?.[me.id], rnLinkOn())) ? { visitors: true as const, ...(look2On() ? { look2: { later: firstDayIn(s, me.id, nowMs) || !!prof.lookOffers?.site || !!prof.lookLater && nowMs - Date.parse(prof.lookLater) < LOOK_LATER_DAYS * 86_400_000, ...(lookHomeOn() ? { home: true as const } : {}) } } : {}) } : {}),
       // "Coming soon" (RN_SOON, lib/soon.ts): left out when nothing is soon for them (always for an admin).
       ...((keys) => (keys.length ? { soon: { keys, kept: { proposals: (s.proposals ?? []).filter((p) => p.memberId === me.id).length, contracts: (s.documents ?? []).filter((d) => d.memberId === me.id).length, evidence: (s.evidence?.[me.id] ?? []).length }, beta: betaListOf(s, me.id) } } : {}))(soonOf(me.email)),
       // Close hidden (RN_CLOSE_HIDDEN): Pro is the one paid plan for them. Left out for an admin.
@@ -15808,9 +15808,11 @@ export async function perform(
           // Home's card for Who's looking: Not now, and its Undo.
           if (typeof a.lookLater === "boolean") {
             const p = (s.profiles[me.id] ??= {});
-            if (a.lookLater) p.lookLater = now;
-            else delete p.lookLater;
-            return { message: a.lookLater ? `Merlin will offer it again in ${LOOK_LATER_DAYS} days.` : "It's back." };
+            // Not now is for good. One said before (lookLater) keeps the 30 days it was promised.
+            const { site: _was, ...rest } = p.lookOffers ?? {};
+            p.lookOffers = a.lookLater ? { ...rest, site: now } : rest;
+            if (!a.lookLater) delete p.lookLater;
+            return { message: a.lookLater ? "Removed from Home." : "It's back." };
           }
           if ((lookHomeOn() || newHomeFor(seed, s, me)) && a.lookOffer && isOffer(a.lookOffer.id)) {
             const p = (s.profiles[me.id] ??= {});
@@ -15883,7 +15885,7 @@ export async function perform(
           const known = !!had && (!!had.done[co.id] || !!had.snoozed[co.id]);
           if (!known && !filledToday(s, me.id, co.id, nowMs) && !movesMod!.crystalIdsInWrite(seed, s, me, nowMs, warmedBall).has(co.id)) throw new ActionError(MOVE_NOT_IN);
           const log = (all[me.id] ??= emptyMoveLog());
-          logMove(log, co.id, op === "sent" ? "done" : op, nowMs, op === "snooze" && a.op === "snooze" && !!a.gone && home4For(seed, s, me));
+          logMove(log, co.id, op === "sent" ? "done" : op, nowMs, op === "snooze" && a.op === "snooze" && !!a.gone);
           const n = movesThisMonth(log, nowMs);
           const pl = ((s.pipeline ??= {})[me.id] ??= emptyPipeline());
           if (op === "sent" && a.op === "sent") {
@@ -15912,7 +15914,9 @@ export async function perform(
                 ? // The member says they made it (in Merlin or outside it): the words say it was marked, not that Merlin saw it done.
                   `Marked as done. ${n === 1 ? "That's your first move this month." : `That's ${n} moves this month.`}`
                 : op === "snooze"
-                  ? `Snoozed for ${SNOOZE_DAYS} days.`
+                  ? "gone" in a && a.gone
+                    ? "Removed from Home."
+                    : `Snoozed for ${SNOOZE_DAYS} days.`
                   : "Back in your moves.",
           };
         }

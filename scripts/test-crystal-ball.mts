@@ -176,10 +176,11 @@ async function main() {
   console.log("\nWhy not: the reasons");
   const at = new Date(Date.now() - DAY).toISOString();
   check("a reason takes it out", O.isOut({ r: "size", at }, null) && O.isOut({ r: "known", at }, Date.now()));
-  check("Not now lasts until something new happens there", O.isOut({ r: "notnow", at }, Date.parse(at) - 1000) && !O.isOut({ r: "notnow", at }, Date.now()));
+  check("Not now is for good; one said before keeps its promise to come back with news", O.isOut({ r: "notnow", at, gone: true }, Date.now()) && O.isOut({ r: "notnow", at }, Date.parse(at) - 1000) && !O.isOut({ r: "notnow", at }, Date.now()));
   check("Show it anyway is never out", !O.isOut({ r: "anyway", at }, null) && O.wantsAnyway({ r: "anyway", at }, Date.now()) && !O.wantsAnyway({ r: "anyway", at: new Date(Date.now() - 8 * DAY).toISOString() }, Date.now()));
   check("an unknown reason is refused in plain words", "error" in O.applyOut({}, "c", "out", "because", at));
   const ap = O.applyOut({}, "c1", "out", "notnow", at);
+  check("Not now is kept for good, and says so", "out" in ap && ap.out.c1.gone === true && O.OUT_WORDS.notnow.did === "It stays out until you bring it back.");
   check("out, then back, leaves nothing", "out" in ap && !("c1" in (O.applyOut(ap.out, "c1", "back", null, at) as { out: object }).out));
   check("every reason says what Merlin does with it, with no exclamation marks or dashes", O.OUT_REASONS.every((r) => O.OUT_WORDS[r].t && O.OUT_WORDS[r].did && !/[!—–]/.test(O.OUT_WORDS[r].did + O.OUT_WORDS[r].t)));
 
@@ -190,9 +191,9 @@ async function main() {
   const pickE = M.pickDaily(fresh, [], { sent: {}, out: {} }, Date.now());
   check("with nothing left out, the pick is exactly as before", pick0.send.map((x) => x.key).join() === pickE.send.map((x) => x.key).join() && pick0.send.length === 5);
   const pickO = M.pickDaily(fresh, [], { sent: {}, out: { c1: { r: "known", at }, c2: { r: "notnow", at }, c7: { r: "anyway", at } } }, Date.now());
-  check("a company left out is not sent; one left out Not now is, once something new happened", !pickO.send.some((x) => x.companyId === "c1") && pickO.send.some((x) => x.companyId === "c2"));
+  check("a company left out is not sent; one left out by an older Not now is, once something new happened", !pickO.send.some((x) => x.companyId === "c1") && pickO.send.some((x) => x.companyId === "c2"));
   const pickN = M.pickDaily([sc("k2", "c2", "High", Date.parse(at) - 1000)], [], { sent: {}, out: { c2: { r: "notnow", at } } }, Date.now());
-  check("Not now with nothing newer: not sent", pickN.send.length === 0);
+  check("an older Not now with nothing newer: not sent", pickN.send.length === 0);
   check("Show it anyway goes first, inside the day's limit", pickO.send[0]?.companyId === "c7" && new Set(pickO.send.map((x) => x.companyId)).size <= 5);
 
   /* ---------- the view ---------- */

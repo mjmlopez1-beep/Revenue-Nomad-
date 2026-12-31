@@ -140,7 +140,7 @@ export function TopCardView({ i, name, locked, crystal, record, failed, reload, 
   const later = () => {
     if (!deal) return;
     if (t.notNow === "close") return void run({ type: "pipeline.close", id: deal.id, stage: "notnow" }, { type: "pipeline.reopen", id: deal.id, from: "notnow" });
-    void run({ type: "pipeline.snooze", id: deal.id });
+    void run({ type: "pipeline.snooze", id: deal.id, tomorrow: true });
   };
   const find = t.act === "way" && rec.wayIn.kind === "find" ? rec.wayIn.href ?? null : null;
   return (
@@ -181,7 +181,7 @@ export function TopCardView({ i, name, locked, crystal, record, failed, reload, 
             )}
             {t.notNow && deal ? (
               <button type="button" className="m-btn m-btn-secondary" onClick={later} disabled={busy} data-co-notnow={t.notNow}>
-                Not now
+                {t.notNow === "later" ? "Later" : "Not now"}
               </button>
             ) : null}
             {find ? (

@@ -191,8 +191,8 @@ async function main() {
   check("Act now's settings have no Leave out my clients switch", !/Leave out my clients/.test(readFileSync("app/post/ui3/ActNow.tsx", "utf8")));
   check("rule: the pipeline past Target is left out, Target stays", ST.ruleMiss({ ...base, stage: "meeting" }, P, "2026-11-30") === "in your pipeline" && ST.ruleMiss({ ...base, stage: "reach" }, P, "2026-11-30") === null && ST.ruleMiss({ ...base, stage: "meeting" }, { ...P, exclude: { ...P.exclude, pipeline: false } }, "2026-11-30") === null);
   check("rule: a company I hid is left out", ST.ruleMiss({ ...base, hiddenByMember: true }, P, "2026-11-30") === "hidden");
-  check("rule: Not a fit holds; Not now holds until its day or a new signal", ST.ruleMiss({ ...base, hide: { r: "nofit", at: "x" } }, P, "2026-11-30") === "not a fit" && ST.ruleMiss({ ...base, hide: { r: "notnow", at: "x", until: "2026-12-20", keys: ["a"] } }, P, "2026-11-30") === "not now" && ST.ruleMiss({ ...base, signals: [...base.signals, sig("c", "funding", "2026-11-29")], hide: { r: "notnow", at: "x", until: "2026-12-20", keys: ["a"] } }, P, "2026-11-30") === null && ST.ruleMiss({ ...base, hide: { r: "notnow", at: "x", until: "2026-11-29", keys: ["a"] } }, P, "2026-11-30") === null);
-  check("Not now lasts as long as the freshest signal", ST.notNowUntil([sig("a", "departure", "2026-11-25")], P, "2026-11-30") === "2026-12-25");
+  check("rule: Not a fit holds; an older Not now holds until its day or a new signal", ST.ruleMiss({ ...base, hide: { r: "nofit", at: "x" } }, P, "2026-11-30") === "not a fit" && ST.ruleMiss({ ...base, hide: { r: "notnow", at: "x", until: "2026-12-20", keys: ["a"] } }, P, "2026-11-30") === "not now" && ST.ruleMiss({ ...base, signals: [...base.signals, sig("c", "funding", "2026-11-29")], hide: { r: "notnow", at: "x", until: "2026-12-20", keys: ["a"] } }, P, "2026-11-30") === null && ST.ruleMiss({ ...base, hide: { r: "notnow", at: "x", until: "2026-11-29", keys: ["a"] } }, P, "2026-11-30") === null);
+  check("Not now is for good: no day and no new signal ends it", ST.ruleMiss({ ...base, signals: [...base.signals, sig("c", "funding", "2026-11-29")], hide: { r: "notnow", at: "x", gone: true } }, P, "2026-11-30") === "not now" && ST.notNowHolds({ r: "notnow", at: "x", gone: true }, [], "2036-11-30"));
 
   /* ---------- the switch off ---------- */
   console.log("\nRN_SIGNALS unset: nothing changes");
@@ -273,14 +273,13 @@ async function main() {
   /* ---------- Not now, Not a fit, drafts ---------- */
   console.log("\nA row's actions");
   const nn = await (await postR(J, { op: "hide", id: pub("c_cedar"), r: "notnow" })).json();
-  check("Not now: off the list", !nn.view.rows.some((r: { id: string }) => r.id === pub("c_cedar")) && nn.view.counts.notNow === 1);
+  check("Not now: off the list", !nn.view.rows.some((r: { id: string }) => r.id === pub("c_cedar")) && nn.view.counts.notFit === 1 && nn.message === "Removed from your list. You can bring it back in My signals.");
   const hid = (await t.loadState()).actnow!.members.mem_jordan.hide![("c_cedar")];
-  check("Not now lasts as long as its signals stay fresh", hid.r === "notnow" && hid.until === ST.addDays(day(t0 - 3 * DAY), 30) && (hid.keys ?? []).length === 1, hid);
+  check("Not now is kept for good", hid.r === "notnow" && hid.gone === true && !hid.until && !hid.keys, hid);
   const nf = await (await postR(J, { op: "hide", id: pub("c_north"), r: "nofit" })).json();
-  check("Not a fit: off the list until brought back", !nf.view.rows.some((r: { id: string }) => r.id === pub("c_north")) && nf.view.counts.notFit === 1);
+  check("Not a fit: off the list until brought back", !nf.view.rows.some((r: { id: string }) => r.id === pub("c_north")) && nf.view.counts.notFit === 2);
   const bk = await (await postR(J, { op: "back" })).json();
-  check("Bring them back: Northwind returns, Not now stays", bk.view.rows.some((r: { id: string }) => r.id === pub("c_north")) && !bk.view.rows.some((r: { id: string }) => r.id === pub("c_cedar")));
-  await postR(J, { op: "back", id: pub("c_cedar") });
+  check("Bring them back: both return", bk.view.rows.some((r: { id: string }) => r.id === pub("c_north")) && bk.view.rows.some((r: { id: string }) => r.id === pub("c_cedar")) && bk.view.counts.notFit === 0);
   const drR = await postR(J, { op: "draft", id: pub("c_north") });
   const dr = await drR.json();
   // The outreach engine (lib/outreachStory.ts): never refuses (owner, Dec 15, 2026). This member has no case or seat that
@@ -319,13 +318,16 @@ async function main() {
   await postR(FR, { op: "back", id: pub("c_quill") });
   const k4 = await S.signalsTick(t0 + 240_000, undefined, true);
   check("back on the list with no new signal: no second run", k4.entered === 0 && k4.runs === 0 && !!(await t.loadState()).actnow!.members.mem_free.inList!["c_quill"], k4);
-  // Hidden again, then a new signal there brings it back: that is a new entry.
+  // Hidden again: a new signal there changes nothing. Brought back, that signal is a new entry.
   await postR(FR, { op: "hide", id: pub("c_quill"), r: "notnow" });
   await S.signalsTick(t0 + 300_000, undefined, true);
-  await T.mutate((d) => void d.leaderDepartures!.push({ companyId: "c_quill", fn: "Sales", kind: "full-time", level: "Director", at: iso(t0 + 310_000), seenAt: iso(t0 + 310_000 - 60 * DAY) }));
+  await T.mutate((d) => void d.leaderDepartures!.push({ companyId: "c_quill", fn: "Sales", kind: "full-time", level: "Director", at: iso(t0 - 60_000), seenAt: iso(t0 - 60_000 - 60 * DAY) }));
+  const held = await S.signalsTick(t0 + 330_000, undefined, true);
+  check("Not now holds through a new signal", held.entered === 0 && held.runs === 0, held);
+  await postR(FR, { op: "back", id: pub("c_quill") });
   const k5 = await S.signalsTick(t0 + 360_000, undefined, true);
   await settle();
-  check("after it left, a new signal brings it back and it fires again", k5.entered === 1 && k5.runs === 1, k5);
+  check("brought back with a new signal, it fires again", k5.entered === 1 && k5.runs === 1, k5);
   check("the tick keeps its hour", (await S.signalsTick(t0 + 400_000)).looked === 0);
 
   /* ---------- the weekly summary ---------- */

@@ -1128,7 +1128,7 @@ export function planTap(log: PipelineLog, e: PipelineEntry, o: { do: PlanDo; see
   else if (o.do === "notnow" || o.do === "no") closeEntry(e, o.do === "no" ? "lost" : "notnow", nowMs);
   else if (o.do === "notReply") done = correctEntry(e, o.sig, nowMs);
   else if (o.do === "later") {
-    if ((done = isOpen(e.stage))) snoozeFollowUp(e, SNOOZE_FOLLOW_UP_DAYS, nowMs, today);
+    if ((done = isOpen(e.stage))) snoozeFollowUp(e, 1, nowMs, today);
   } else if (!intro) done = false;
   else {
     markIntro(intro, o.do === "made" ? "made" : "declined", "asker", nowMs);

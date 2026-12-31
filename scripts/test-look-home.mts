@@ -307,6 +307,10 @@ try {
   }
   await act({ type: "settings", lookOffer: { id: "rest", on: true } });
   check("Not now is kept by its own card, and Undo takes it back", !!(await t.loadState()).profiles[ID.NEW].lookOffers?.rest && (await act({ type: "settings", lookOffer: { id: "rest", on: false } }), !(await t.loadState()).profiles[ID.NEW].lookOffers?.rest));
+  const old = await act({ type: "settings", lookLater: true });
+  const kept = (await t.loadState()).profiles[ID.NEW];
+  await act({ type: "settings", lookLater: false });
+  check("Not now on the older card is for good too, and Undo takes it back", (old as Any)?.message === "Removed from Home." && !!kept.lookOffers?.site && !kept.lookLater && !(await t.loadState()).profiles[ID.NEW].lookOffers?.site, [old, kept.lookOffers]);
 
   {
     const book = async () => ((await t.loadState()) as Any).gdrive?.[ID.NEW];
