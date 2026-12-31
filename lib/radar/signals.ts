@@ -1114,11 +1114,13 @@ const monthDay = (ym: string, nowMs: number) => {
 const monthIdxDay = (m: number, nowMs: number) => monthDay(`${Math.floor(m / 12)}-${String((m % 12) + 1).padStart(2, "0")}`, nowMs);
 /** "2026-09" (or "2026-09-14") as the month's first day; a year alone, or nothing, is no date. */
 const sinceDay = (since: string | null | undefined, nowMs: number) => (since && /^\d{4}-\d{2}/.test(since) ? monthDay(since.slice(0, 7), nowMs) : undefined);
+/** A departure told by the title alone. Every CEO's is, also one recorded before the mark was kept (Dec 31, 2026). */
+const toldLate = (x: { fn: string; late?: 1 }): boolean => !!x.late || x.fn === "Executive";
 /** When a leader of this function was last seen gone from the company's website, by nowMs (the day a gap there began, as far as Merlin knows). */
 type Leadership = ReturnType<typeof leadershipByCompany>;
 const leftDay = (history: Leadership, companyId: string, fn: string, nowMs: number) =>
   (history.departures.get(companyId) ?? [])
-    .filter((x) => x.fn === fn && !x.late && Date.parse(x.at) <= nowMs && leaderDepartureOk(x))
+    .filter((x) => x.fn === fn && !toldLate(x) && Date.parse(x.at) <= nowMs && leaderDepartureOk(x))
     .map((x) => x.at.slice(0, 10))
     .sort()
     .pop();
@@ -1398,7 +1400,7 @@ function* detectEntriesSteps(seed: Seed, s: State, sinceMs: number, nowMs: numbe
     if ((++step & STEP_EVERY) === 0) yield;
     const at = Date.parse(x.at);
     if (!inRec(at) || !g.companies.has(x.companyId) || !leaderDepartureOk(x)) continue;
-    push({ key: `gone:${T.pubId(x.companyId)}:${x.fn}:${x.at.slice(0, 10)}`, kind: "departure", at: new Date(at).toISOString(), atMs: at, happened: x.at.slice(0, 10), companyId: x.companyId, engagementId: null, fn: x.fn, title: null, gone: { kind: x.kind, level: x.level, ...(x.late ? { late: 1 as const } : { seenAt: x.seenAt!.slice(0, 10) }) } });
+    push({ key: `gone:${T.pubId(x.companyId)}:${x.fn}:${x.at.slice(0, 10)}`, kind: "departure", at: new Date(at).toISOString(), atMs: at, happened: x.at.slice(0, 10), companyId: x.companyId, engagementId: null, fn: x.fn, title: null, gone: { kind: x.kind, level: x.level, ...(toldLate(x) ? { late: 1 as const } : { seenAt: x.seenAt!.slice(0, 10) }) } });
   }
 
   stepAt("tenure");
