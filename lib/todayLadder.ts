@@ -20,7 +20,7 @@
  * The day's companies are kept with the member's move log (MoveLog.fill): the same all day, and none again until the rest were
  * shown. Server side only.
  */
-import { crystalFits, fitParts, icpIsBlank, ICP_KEYS, type FitFacts } from "./idealClient";
+import { crystalFits, fitParts, icpIsBlank, ICP_KEYS, metOn, type FitFacts } from "./idealClient";
 import { ENOUGH, FIRST_WINDOW, WIDER_WINDOW } from "@/app/onboard/firstView";
 import { fnLeader, hireMonth, monthsAgo } from "./hired";
 import { numWord } from "./firstReply";
@@ -235,8 +235,6 @@ const join = (xs: readonly string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join
 const an = (v: string) => (/^[aeiou]/i.test(v) ? "an" : "a");
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const inMonth = (ym: string | null, nowMs: number) => (ym ? ` in ${MONTHS[Number(ym.slice(5, 7)) - 1]}${ym.slice(0, 4) === new Date(nowMs).toISOString().slice(0, 4) ? "" : ` ${ym.slice(0, 4)}`}` : "");
-/** What a near fit matches, the parts a member thinks of first. */
-const MATCH_WORDS: [IcpKey, string][] = [["industries", "industry"], ["employees", "size"], ["revenue", "revenue"], ["sellsTo", "customers"], ["businessModel", "business model"], ["customerSize", "customer size"], ["motion", "sales motion"], ["dealSize", "deal size"], ["salesCycle", "sales cycle"], ["countries", "country"]];
 
 /** Who holds the member's function there, from the record alone. `taken`: a full-time leader does. */
 function seatOf(i: CoInfo, fn: string | null): { line: string | null; taken: boolean } {
@@ -270,8 +268,7 @@ export function standing(i: CoInfo, x: Look): Stand {
     if (r?.like) return { rung: "like", fits, head: `${who} is similar to your client ${r.like}.`, line: /^Same /.test(r.why) && r.why.length <= 60 ? `${r.why}.` : seat.line };
   }
   if (fits) return { rung: seat.taken ? "led" : "fits", fits, head: `${who} fits your ideal client.`, line: seat.line };
-  const p = fitParts(x.icp, facts);
-  const met = MATCH_WORDS.filter(([k]) => p[k] === true).map(([, v]) => v).slice(0, 2);
+  const met = metOn(x.icp, facts);
   const near = seat.taken ? "taken" : (`near${nearStep(x.icp, facts) || 5}` as Rung);
   if (met.length) return { rung: near, fits, head: `${who} matches your ideal client on ${join(met)}.`, line: seat.line };
   const hires = i.fnState.hired.filter((f) => !!namedFn(f));

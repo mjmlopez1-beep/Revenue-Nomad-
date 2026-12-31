@@ -12,7 +12,9 @@ import { failedBusy } from "../../../ui/netGuard";
 import { useToast } from "../../../ui/shared";
 import { FUNCTIONS } from "@/lib/tableFields";
 import { HIRE_KINDS, fracHires } from "@/lib/fracHires";
+import { metOn } from "@/lib/idealClient";
 import { CAPPED_SHORT, cappedCount } from "@/lib/priceWords";
+import type { Me } from "@/lib/tableTypes";
 import { hireSay } from "@/lib/roleWork";
 import { withCommas } from "@/lib/withCommas";
 import { ui3Action } from "@/lib/ui3";
@@ -24,7 +26,7 @@ import { store } from "../../hooks";
 import { proOpensUsed } from "../../display";
 import { markOpened, useFlashRow } from "../../keepOpened";
 import { LockedPairCell, lockedPairOn } from "../../LockedPair";
-import { EMPTY_FILTERS, absolutePlace, countryOf, criteriaOf, regionOf, rowsFor, shown, type Filters } from "../../model";
+import { EMPTY_FILTERS, absolutePlace, coFitFacts, countryOf, criteriaOf, regionOf, rowsFor, shown, type Filters } from "../../model";
 import { loadPaths } from "../../network/usePaths";
 import { usePipeline, useTargetIds } from "../../pipelineStore";
 import { COMPANY_COLUMNS } from "../../workbench/columns";
@@ -68,7 +70,7 @@ const shortDay = (d: string | null): string | null => {
   const x = new Date(ms);
   return x.toLocaleDateString("en-US", { month: "short", day: "numeric", ...(x.getUTCFullYear() === new Date().getUTCFullYear() ? {} : { year: "numeric" }), timeZone: "UTC" });
 };
-function saysOf(r: TRow, tab: CoTab): Says {
+function saysOf(r: TRow, tab: CoTab, icp: Me["icp"]): Says {
   const h = fracHires(r.i.c);
   if (tab === "friendly" && h.n) return { head: hiredSay(h.n), sig: null, day: null, frac: false, line: hiredLine(h) };
   const sig = r.sig ?? sigOf(r.hire, r.said, false);
@@ -80,7 +82,7 @@ function saysOf(r: TRow, tab: CoTab): Says {
   if (r.hire && r.role) return { head: hiring, sig: "hiring", day, frac: !team && /fractional/i.test(`${r.role.title} ${r.role.work ?? ""}`), line: null };
   if (r.said) return { head: sigHead(r.said), sig, day, frac: false, line: null };
   // Only somebody the member knows who is there now, by the way in Merlin has.
-  if (sig === "fit") return { head: r.ways?.at ? W.fits : hiring ?? W.fitOnly, sig, day, frac: false, line: null };
+  if (sig === "fit") return { head: r.ways?.at ? W.fits : hiring ?? W.matches(icp ? metOn(icp, coFitFacts(r.i.c)) : []), sig, day, frac: false, line: null };
   if (hiring) return { head: hiring, sig: null, day, frac: false, line: null };
   if (h.n) return { head: hiredSay(h.n), sig: null, day: null, frac: false, line: null };
   return { head: null, sig: null, day: null, frac: false, line: null };
@@ -164,7 +166,8 @@ function CoButton({ r, tab, acts, short, className = "cg3-btn" }: { r: TRow; tab
 }
 
 function CoCard({ r, tab, acts, flash }: { r: TRow; tab: CoTab; acts: RowActs; flash?: boolean }) {
-  const s = saysOf(r, tab);
+  const icp = useApp().me.icp;
+  const s = saysOf(r, tab, icp);
   const f = facts(r);
   return (
     <article className={`cg3-card${flash ? " row-flash" : ""}`} style={{ "--cg3-c": s.sig ? SIG_SAY[s.sig].c : NO_SIG } as CSSProperties} data-row={r.i.c.id} data-sig={s.sig ?? undefined}>
@@ -183,7 +186,8 @@ function CoCard({ r, tab, acts, flash }: { r: TRow; tab: CoTab; acts: RowActs; f
 const spark = (x: number, y: number, r: number) => `M${x} ${y - r}q${r * 0.14} ${r * 0.86} ${r} ${r}q${-r * 0.86} ${r * 0.14} ${-r} ${r}q${-r * 0.14} ${-r * 0.86} ${-r} ${-r}q${r * 0.86} ${-r * 0.14} ${r} ${-r}Z`;
 const SPARKS: [number, number, number, string][] = [[52, 58, 13, "#f2b63a"], [530, 52, 9, "#f8d27c"], [78, 222, 8, "#c9f24d"], [520, 226, 12, "#f2b63a"], [168, 52, 12, "#f2b63a"], [456, 40, 8, "#f8d27c"], [470, 236, 12, "#f2b63a"]];
 function Hero({ r, acts, onNotNow, busy }: { r: TRow; acts: RowActs; onNotNow: () => void; busy: boolean }) {
-  const s = saysOf(r, "opps");
+  const icp = useApp().me.icp;
+  const s = saysOf(r, "opps", icp);
   return (
     <section className="cg3-hero" data-hero={r.i.c.id} data-sig={s.sig ?? undefined}>
       <div className="cg3-say">
@@ -301,6 +305,7 @@ function Knows({ r }: { r: TRow }) {
 }
 const ell = (x: string | null) => (x ? <span className="cg3-ell" title={x}>{x}</span> : null);
 function CoTable({ rows, tab, acts, cols, f, onSort, flashId, mine, name }: { rows: TRow[]; tab: CoTab; acts: RowActs; cols: readonly string[]; f: CoFilters; onSort: (k: Order) => void; flashId: string | null; mine: string | null; name: string }) {
+  const icp = useApp().me.icp;
   const heads = HEADS.filter((h) => h.k === "company" || cols.includes(h.k));
   const extra = EXTRA.filter((x) => cols.includes(x.id));
   const cells = extra.length ? rowsFor("companies", rows.map((r) => r.i)) : [];
@@ -334,7 +339,7 @@ function CoTable({ rows, tab, acts, cols, f, onSort, flashId, mine, name }: { ro
           </thead>
           <tbody>
             {rows.map((r, at) => {
-              const s = saysOf(r, tab);
+              const s = saysOf(r, tab, icp);
               const c = r.i.c;
               const td: Record<string, ReactNode> = {
                 what: s.head ? (
@@ -442,6 +447,7 @@ const nameOf = (k: Kept): string => [CO_TABS.find((x) => x.k === k.t)!.l, k.f.si
 
 export function CompaniesPage({ onTable }: { onTable: () => void }) {
   const c = useApp();
+  const icp = c.me.icp;
   const ui = useUi();
   const toast = useToast();
   useUi3Head([], "Companies");
@@ -528,8 +534,8 @@ export function CompaniesPage({ onTable }: { onTable: () => void }) {
   const [gone, setGone] = useState<ReadonlySet<string>>(NO_ONE);
   const rows = gone.size && tab === "opps" ? pg.rows.filter((r) => !gone.has(r.i.c.id)) : pg.rows;
   // On All, a company with nothing on file is a row in the table and never a card.
-  const cardRows = useMemo(() => (tab === "all" ? rows.filter((r) => saysOf(r, tab).head) : rows), [rows, tab]);
-  const lastDry = face === "cards" && tab === "all" && rows.length > 0 && !rows.slice(-PAGE).some((r) => saysOf(r, tab).head);
+  const cardRows = useMemo(() => (tab === "all" ? rows.filter((r) => saysOf(r, tab, icp).head) : rows), [rows, tab, icp]);
+  const lastDry = face === "cards" && tab === "all" && rows.length > 0 && !rows.slice(-PAGE).some((r) => saysOf(r, tab, icp).head);
   dry.current = lastDry;
   const { flashId, flash } = useFlashRow("targets", rows.length > 0);
   const [note, setNote] = useState<string | null>(null);
