@@ -45,7 +45,7 @@ export const STRIPE_PORTAL_REFUSED = "Billing didn't open. Nothing was charged. 
 /** How long one call may take, its answer read (Stripe answers in a second or two). STRIPE_TIMEOUT_MS: tests only. */
 const timeoutMs = () => Number(process.env.STRIPE_TIMEOUT_MS) || 30_000;
 /** One API call. Errors carry Stripe's message (never the key), and nothing about cards is ever sent or logged here. */
-async function call(method: "GET" | "POST", path: string, params: Record<string, string | number | boolean | null | undefined> = {}, idempotencyKey?: string): Promise<Record<string, unknown>> {
+async function call(method: "GET" | "POST" | "DELETE", path: string, params: Record<string, string | number | boolean | null | undefined> = {}, idempotencyKey?: string): Promise<Record<string, unknown>> {
   if (!key()) throw new StripeError("Payments aren't set up yet.");
   const body = method === "POST" ? formBody(params) : undefined;
   const qs = method === "GET" && Object.keys(params).length ? `?${formBody(params)}` : "";
@@ -330,6 +330,48 @@ export async function liveSubscriptions(customerId: string): Promise<{ id: strin
 
 /** Cancel at the end of the paid period, or take that back. */
 export const setCancel = (subscriptionId: string, on: boolean) => call("POST", `subscriptions/${encodeURIComponent(subscriptionId)}`, { cancel_at_period_end: on });
+
+/** End a subscription now. Stripe stops trying a payment that failed. One that is over already is fine. */
+export async function cancelNow(subscriptionId: string): Promise<void> {
+  try {
+    await call("DELETE", `subscriptions/${encodeURIComponent(subscriptionId)}`);
+  } catch (e) {
+    if (!(e instanceof StripeError) || e.status !== 404) throw e;
+  }
+}
+
+/** The subscription's renewal invoices Stripe hasn't been paid for: a draft (about an hour long), or one that is being charged. */
+async function unpaidRenewals(subscriptionId: string): Promise<{ id: string; status: string }[]> {
+  const r = await call("GET", "invoices", { subscription: subscriptionId, limit: 100 });
+  return ((r.data as { id?: unknown; status?: unknown; billing_reason?: unknown }[] | undefined) ?? []).flatMap((x) =>
+    typeof x.id === "string" && (x.status === "draft" || x.status === "open") && x.billing_reason === "subscription_cycle" ? [{ id: x.id, status: x.status }] : [],
+  );
+}
+/**
+ * End a subscription whose renewal isn't paid, and never charge that renewal. In Stripe's words (the notes in its own library, 23.4.0):
+ * with auto_advance false an invoice "doesn't automatically advance without an explicit action"; a cancelled subscription "won't be
+ * charged again"; an invoice for a subscription can't be deleted, "it must be voided", and only a finalized one can be. So: hold the
+ * drafts, end the subscription, then finalize what is still a draft (held) and void it. Each step can run twice. An invoice paid in
+ * the meantime stays paid, and its own event says so.
+ */
+export async function endUnpaid(subscriptionId: string): Promise<void> {
+  const at = (id: string) => `invoices/${encodeURIComponent(id)}`;
+  // Stripe refuses (4xx) what no longer fits the invoice: finalized, paid or voided since it was listed. The list after says what is left.
+  const unless = async (p: Promise<unknown>) => {
+    try {
+      await p;
+    } catch (e) {
+      if (!(e instanceof StripeError) || !e.status || e.status >= 500 || e.status === 401 || e.status === 403 || e.status === 429) throw e;
+    }
+  };
+  for (const x of await unpaidRenewals(subscriptionId)) if (x.status === "draft") await unless(call("POST", at(x.id), { auto_advance: false }));
+  await cancelNow(subscriptionId);
+  for (const x of await unpaidRenewals(subscriptionId)) {
+    if (x.status === "draft") await unless(call("POST", `${at(x.id)}/finalize`, { auto_advance: false }));
+    await unless(call("POST", `${at(x.id)}/void`));
+  }
+  if ((await unpaidRenewals(subscriptionId)).length) throw new StripeError("A renewal invoice is still open.");
+}
 
 /** Pause: no invoices until `untilIso`, then they resume. `null` resumes now. */
 export const setPause = (subscriptionId: string, untilIso: string | null) =>

@@ -5,7 +5,7 @@
  *    everywhere (its token changes and every sign-in link goes; lib/table.ts memberByToken answers
  *    null for it), it leaves Peers, the Fractionals directory and every list (memberIndex), and no
  *    email goes to its address (lib/email.ts setMailBlock). A paid plan is set to end at the end of
- *    the period already paid for. The member gets one email, with a restore link that works for
+ *    the period already paid for, or at once and uncharged when the next period's payment was on its way. The member gets one email, with a restore link that works for
  *    CLOSURE_DAYS.
  *  - Restore, until then: the restore link (GET /api/account/restore?k=..., signs them in), or the
  *    owner or an admin in Pilot metrics. Everything is as it was; a plan set to end stays set to end
@@ -29,6 +29,7 @@ import { closeDriveIn } from "./gdrive";
 import { forgetFathomIn } from "./calls/fathom";
 import { isLeavingReason } from "./leaving";
 import { readOf } from "./cow";
+import { closePlanIn } from "./billing/rules";
 import { orphanCompanies, removeOrphans } from "./orphanCompanies";
 import { dropAsks } from "./growCore";
 import {
@@ -164,8 +165,8 @@ export async function closeAccount(
     forgetFathomIn(s, id);
     // The key to picked Drive files and what came from them unchecked (lib/gdrive) too.
     closeDriveIn(s, id, at);
-    const sub = s.billing?.members[id];
-    return { email: m.email, name: m.name, id, by, removed, sub: sub?.subscriptionId && !sub.cancelAt ? sub.subscriptionId : null };
+    if (billingLive()) closePlanIn(s.billing?.members[id], nowMs);
+    return { email: m.email, name: m.name, id, by, removed };
   });
   // The steps recorded about them go at once, weekly totals too (lib/steps/store.ts), not after the 30 days.
   await (await import("./steps/store")).wipeStepsSoon(out.id);
@@ -174,19 +175,8 @@ export async function closeAccount(
   (await import("./visitors/proofVisits")).forgetProof(out.id);
   // Counts only, never a name.
   if (out.by === "admin") console.log(`account closed by an admin; companies removed with it: ${out.removed}`);
-  // A paid plan stops renewing (Stripe: cancel at the period's end). Best effort: the closure stands either way.
-  if (out.sub && billingLive()) {
-    try {
-      const stripe = await import("./billing/stripe");
-      await stripe.setCancel(out.sub, true);
-      await T.mutate((s) => {
-        const r = s.billing?.members[out.id];
-        if (r) r.cancelAt = r.proUntil ?? at;
-      });
-    } catch (e) {
-      console.error("account close: the plan's renewal couldn't be stopped", e instanceof Error ? e.message : "error");
-    }
-  }
+  // A paid plan stops renewing: at the period's end, or now when its next payment was already on its way (rules.ts closePlanIn). What fails is tried again within the hour.
+  if (billingLive()) await (await import("./billing/server")).stopClosed(out.id, nowMs);
   let emailed = false;
   if (out.email && emailEnabled() && base(o.origin)) {
     const e = closedEmail({ first: T.firstName(out.name), link: restoreLink(o.origin, key), purgeAt });
