@@ -158,7 +158,14 @@ export interface CasesView {
 
 export const approvedIn = (c: Pick<EvidenceCase, "approved">, links: number): boolean => !!c.approved || links > 0;
 /** An old case has no page: its look is drawn from its own fields, and it gets one when the member first changes it. */
-const pageOf = (c: EvidenceCase): CaseStudy => c.page ?? {};
+/** Its page. A case from before the two pages has none: this one lays it out just as a link does (./paper.ts), so the member approves what a buyer reads. */
+const pageOf = (c: EvidenceCase): CaseStudy => c.page ?? ((head) => (head ? { head } : {}))(ownHead(c));
+/** Gives an old case its page. Its title on file stays: only a change to the words gives it another (put). */
+function opened(c: EvidenceCase, work: (page: CaseStudy) => void): void {
+  const title = c.title;
+  work((c.page ??= pageOf(c)));
+  if (title) c.title = title;
+}
 
 export function rowOf(s: State, memberId: string, c: EvidenceCase, locked: boolean, nowMs: number): CaseRow {
   const links = (s.caseShare?.[memberId] ?? []).filter((l) => l.caseId === c.id);
@@ -397,11 +404,12 @@ export async function readyStudy(token: string | null, idRaw: unknown, o: { orig
       const g = gapsOf(x);
       if (g.length) throw new EvidenceProblem(g.length === 1 ? "One question is left on this case study." : `${g.length} questions are left on this case study.`, 409);
       if (blankOf(x)) throw new EvidenceProblem(BLANK_LEFT, 409);
-      x.page ??= {};
-      delete x.page.at;
+      opened(x, (page) => {
+        delete page.at;
+        compose(x);
+      });
       delete x.review;
       delete x.checks;
-      compose(x);
       x.status = "ready";
       x.updatedAt = iso(nowMs);
     });
@@ -426,11 +434,12 @@ export async function nameClient(token: string | null, idRaw: unknown, named: bo
     const c = change(s, me.id, id, (x) => {
       was = x.clientNamed;
       if (named && !x.clientName) throw new EvidenceProblem("Pick the client first.");
-      x.page ??= {};
-      x.page.asked = true;
-      x.clientNamed = named;
-      if (!named) delete x.page.brand;
-      compose(x);
+      opened(x, (page) => {
+        page.asked = true;
+        x.clientNamed = named;
+        if (!named) delete page.brand;
+        compose(x);
+      });
       x.updatedAt = iso(nowMs);
     });
     if (!named) for (const l of s.caseShare?.[me.id] ?? []) if (l.caseId === id) hideOne(s, l, c.clientName, was, nowMs);
@@ -447,7 +456,7 @@ export async function nameClient(token: string | null, idRaw: unknown, named: bo
     const c = change(s, me.id, id, (x) => {
       // Hidden again while the site was read: nothing of theirs is kept.
       if (!x.clientNamed || domainOf(x.clientSite ?? "") !== row.site) return;
-      x.page ??= {};
+      x.page ??= pageOf(x);
       x.page.brand = { domain: row.site!, c: b.source === "site" ? b.cover : "", a: b.source === "site" ? b.accent : "", logo: b.logo && b.logo.length <= LOGO_KEEP ? b.logo : null, at: iso(nowMs) };
     });
     return rowOf(s, me.id, c, false, nowMs);

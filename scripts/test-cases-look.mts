@@ -24,7 +24,7 @@ const NOW = Date.now();
 const iso = (ms: number) => new Date(ms).toISOString();
 const id = (part: string) => OLD_CASES.find((c) => c.id.startsWith(`ec_${part}`))!.id;
 const DEAL = { id: "pe_copper", companyId: "c_copper", stage: "sent", channel: "email", to: { name: "Marcus Bell" }, source: "app", dates: { sent: iso(NOW - 3 * DAY) }, via: { sent: "hand" }, due: null, follow: 0, lastOut: iso(NOW - 3 * DAY), seen: {}, notes: [], log: [], createdAt: iso(NOW - 3 * DAY), updatedAt: iso(NOW - 3 * DAY) };
-const more = (who: string) => ({ evidence: { [who]: structuredClone(OLD_CASES) }, pipeline: { [who]: { entries: [structuredClone(DEAL)] } } });
+const more = (who: string) => ({ evidence: { [who]: structuredClone(OLD_CASES) }, pipeline: { [who]: { entries: [structuredClone(DEAL)], intros: [] } } });
 const text = (x: unknown) => JSON.stringify(x);
 
 async function inProcess() {
@@ -81,6 +81,21 @@ async function inProcess() {
   check("sentences stay sentences", !(await doc("none")).list?.length && !(await doc("long")).list?.length);
   check("reading rewrites nothing", text(saved().filter((c) => (c as { id: string }).id !== b.id)) === text(OLD_CASES.filter((c) => c.id !== b.id)));
 
+  say("\n   What the member approves is what a buyer reads");
+  const buyer = async (part: string) => ((seed, s) => S.paperFor(seed, s, (seed.members.find((m) => m.id === VERA) ?? s.members.find((m) => m.id === VERA))!, s.evidence![VERA].find((c) => c.id === id(part))!))(await T.loadSeed(), await T.loadState());
+  const page1 = (d: Awaited<ReturnType<typeof doc>>) => text([d.head, d.role, d.nums, d.sit, d.built, d.list, d.quote]);
+  for (const c of OLD_CASES.filter((x) => x.id !== b.id)) {
+    const part = c.id.split("_")[1].replace(/0+\d*$/, "");
+    check(`  ${part}: the same page on both sides`, page1(await doc(part)) === page1(await buyer(part)), [(await doc(part)).head, (await buyer(part)).head]);
+  }
+  check("  a page with a number leads with it", /went from \$8\.28M to \$11\.93M$/.test(dated.head), dated.head);
+  const old = (more: object) => P.paperOf({ ...OLD_CASES[2], ...more } as never, { me, named: true } as never).head;
+  check("  with none, the title they gave it leads, and one that is only their role never does", old({ title: "A sales team with a plan" }) === "A sales team with a plan" && old({}) === "Wrote the sales process", [old({ title: "A sales team with a plan" }), old({})]);
+  await S.nameClient(V, id("dated"), true);
+  await S.readyStudy(V, id("dated"));
+  const kept = saved().find((c) => (c as { id: string }).id === id("dated")) as { title: string };
+  check("  read again and confirmed: the same page, and the title on file is theirs", (await doc("dated")).head === dated.head && (await buyer("dated")).head === dated.head && kept.title === "A sales team with a plan", [(await doc("dated")).head, kept.title]);
+
   say("\n5. Approve it");
   check("not approved until the member says so", !(await row("quiet")).approved);
   check("  one tap, kept", (await S.approveStudy(V, id("quiet"), true)).approved && (await row("quiet")).approved);
@@ -118,6 +133,7 @@ async function inProcess() {
   check("  the deal it was made for moves to Replied, and no second one is made", deal.length === 1 && deal[0].stage === "replied" && lead?.entry === "pe_copper", { deal, lead });
   // Told beside the work, never waited for.
   for (let i = 0; i < 40 && (await inbox()).every((x) => x.kind === "case"); i++) await new Promise((r) => setTimeout(r, 50));
+  check("  Home says it once, on their deal", !CS.movesIn(await T.loadState(), VERA, NOW + 62_000).some((m) => m.linkId === link.id));
   check("  the bell tells it", /Marcus Bell/.test(text((await inbox()).filter((x) => x.kind !== "case"))), await inbox());
   check("  the link's row has the message", (await CS.listLinks(V, id("dated"))).links[0].wrote?.note === "Can we talk this week?");
   await send({});
@@ -148,7 +164,7 @@ async function served() {
     const browser = await pw.chromium.launch();
     const errs: string[] = [];
     try {
-      const c = await browser.newContext({ viewport: { width: 1440, height: 1000 }, permissions: ["clipboard-read", "clipboard-write"] });
+      const c = await browser.newContext({ viewport: { width: 1440, height: 1000 }, userAgent: WEB, permissions: ["clipboard-read", "clipboard-write"] });
       await c.addCookies([{ name: "rn_table", value: A, url: app.base }]);
       const g = await c.newPage();
       g.on("pageerror", (e) => errs.push(String(e)));
@@ -239,6 +255,7 @@ async function served() {
       check("the private window counts: the bell has it", bell);
       say(`     kept for the bell ${((Date.now() - t0) / 1000).toFixed(1)} s after the page loaded`);
       const body = await p.locator("main").innerText();
+      check("the buyer's headline is the one the member approved", (await p.locator(".pp-doc h1").first().innerText()).replace(/\s+/g, " ").includes("went from $8.28M to $11.93M"));
       check("the buyer's page: values alone, nothing of Merlin's workings", /\$11\.93M/.test(body) && !/\$11\.93M by/.test(body) && !/\[|Whitfield/.test(body), body.slice(0, 600));
       if (!talk) await shot(p, "buyer");
       if (talk) {
@@ -271,9 +288,9 @@ async function served() {
       }
       if (!talk && shots) {
         for (const part of ["one", "dated", "none", "long", "quiet"]) {
-          const r = await g.evaluate(async (x) => { const a = await fetch(x); return { s: a.status, b: a.ok ? [...new Uint8Array(await a.arrayBuffer())] : [] }; }, `/api/cases/pdf?id=${id(part)}`);
+          const r = await g.evaluate(async (id) => { const a = await fetch("/api/cases/pdf", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id }) }); return { s: a.status, b: a.ok ? [...new Uint8Array(await a.arrayBuffer())] : [] }; }, id(part));
+          check(`the PDF: ${part}`, r.s === 200, r.s);
           if (r.s === 200) fs.writeFileSync(path.join(shots, `pdf-${part}.pdf`), Buffer.from(r.b));
-          else say(`     pdf ${part}: ${r.s}`);
         }
       }
       check("no page threw", !errs.length, errs);

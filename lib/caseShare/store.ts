@@ -283,8 +283,9 @@ export function movesIn(s: State, memberId: string, nowMs = Date.now()): ShareMo
     const asked = !!v.askedAt && nowMs - Date.parse(v.askedAt) <= MOVE_FRESH_MS;
     if (!v.lastAt || (!asked && nowMs - Date.parse(v.lastAt) > MOVE_FRESH_MS)) continue;
     if (!asked && l.doneAt && l.doneAt >= v.lastAt) continue;
-    // Whoever wrote has a card of their own on Home, with their words and Reply.
-    if (asked && lookHomeOn() && s.proof?.by[memberId]?.leads?.some((x) => x.linkId === l.id && !x.done)) continue;
+    // Whoever wrote has a line of their own on Home: the lead's card, or their deal's Reply.
+    const replied = (id: string | undefined) => !!id && !!s.pipeline?.[memberId]?.entries.some((e) => e.id === id && e.stage === "replied");
+    if (asked && s.proof?.by[memberId]?.leads?.some((x) => x.linkId === l.id && ((lookHomeOn() && !x.done) || replied(x.entry)))) continue;
     const c = caseIn(s, memberId, l.caseId);
     if (!c || !usable(c)) continue;
     out.push({ linkId: l.id, caseId: l.caseId, name: l.to.name, company: l.to.company ?? null, email: l.to.email ?? null, opens: v.opens, secs: v.secs, lastAt: v.lastAt, newReaders: v.newReaders, caseTitle: titleOut(c, l.hideClient), ...(asked ? { asked: true as const } : {}) });

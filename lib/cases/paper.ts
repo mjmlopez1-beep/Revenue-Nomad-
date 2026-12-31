@@ -180,9 +180,9 @@ export function headOf(o: { client: string; nums: PaperNum[]; now: string; role:
 export const doneOf = (c: Pick<PaperIn, "answers" | "page">): string => (c.page?.did?.length ? upperStart(builtOf([c.page.did[0]], "")).replace(/\.$/, "") : (/\d/.test(c.answers.numbers) && doneLine(c.answers.numbers)) || doneLine(c.answers.did));
 /** The page leads with the member's title because nothing on it says what was done: one line from them would. */
 export const wantsHead = (c: PaperIn): boolean => !numsOf(c).length && !c.page?.now && !ownHead(c) && !doneOf(c);
-/** An old case whose title the member wrote themselves keeps it as its headline. */
+/** An old case with no number to lead with keeps the title it was given as its headline, unless that title only says the member's role again. */
 export const ownHead = (c: PaperIn): string => {
-  const own = c.page?.head || (!c.page && c.title && !/ seat, |^Fractional work/.test(c.title) ? c.title : "");
+  const own = c.page?.head || (!c.page && c.title && !numsOf(c).length && !/ seat, |^(?:Fractional|Interim)\b/i.test(c.title) && !(c.role && c.title.toLowerCase().startsWith(c.role.toLowerCase())) ? c.title : "");
   const flat = (x: string) => x.replace(/\s+/g, " ").replace(/[.\s]+$/, "").trim().toLowerCase();
   // "… went from Q1 to Q3 2026" was put together by Merlin from the saved parts, not written by anyone.
   const joined = [...c.outcomes, ...(c.page?.nums ?? [])].some((o) => o.before && flat(own) === flat(`${o.k} went from ${withUnit(o.before, o.unit)} to ${withUnit(o.after, o.unit)}`));
