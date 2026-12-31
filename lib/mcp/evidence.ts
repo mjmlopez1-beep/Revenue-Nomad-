@@ -296,6 +296,15 @@ const WRITE = { readOnlyHint: false, destructiveHint: false, openWorldHint: fals
 /** Saving a case can change one already saved. */
 const CHANGE = { readOnlyHint: false, destructiveHint: true, openWorldHint: false } as const;
 
+/** An app that kept case_study_steps from before, for a member who hasn't got it: one plain answer. Offered only to the request that calls it, so no list names it. */
+export function registerStepsSoon(server: McpServer, ctx: Ctx, run: Run): void {
+  if (ctx.cases || !casesOn() || !ctx.calls?.includes("case_study_steps")) return;
+  server.registerTool(
+    "case_study_steps",
+    { title: "Steps for a case study", description: "Whether the member can make a case study in Merlin yet. Reads only.", inputSchema: {}, annotations: { title: "Case study steps", ...READ } },
+    () => run(ctx, async () => ({ can_use: false, next: "Tell the member case studies are coming soon to their Evidence Bank. Merlin saved and changed nothing." })),
+  );
+}
 export function registerEvidenceTools(server: McpServer, ctx: Ctx, run: Run): void {
   server.registerTool(
     "list_evidence",
@@ -319,8 +328,7 @@ export function registerEvidenceTools(server: McpServer, ctx: Ctx, run: Run): vo
     },
     (a) => run(ctx, () => matchEvidenceTool(ctx, a)),
   );
-  // Listed only for a member who has them. An app that kept the tool from before gets one plain answer.
-  if (ctx.cases || (casesOn() && ctx.calls?.includes("case_study_steps")))
+  if (ctx.cases)
     server.registerTool(
       "case_study_steps",
       {
@@ -329,7 +337,7 @@ export function registerEvidenceTools(server: McpServer, ctx: Ctx, run: Run): vo
         inputSchema: {},
         annotations: { title: "Case study steps", ...READ },
       },
-      () => run(ctx, async () => (ctx.cases ? caseStepsTool(ctx) : { can_use: false, next: "Tell the member case studies are coming soon to their Evidence Bank. Merlin saved and changed nothing." })),
+      () => run(ctx, () => caseStepsTool(ctx)),
     );
   server.registerTool(
     "save_evidence_case",
