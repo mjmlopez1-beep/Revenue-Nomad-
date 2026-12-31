@@ -181,10 +181,10 @@ async function main() {
   check("1.17 says the same of itself", n17.status === 200 && tb17.length > 20_000 && t17.includes(`${come17 ? "Effective" : "Starts"} ${D17} · Version 1.17`) && t17.includes(`from ${R17}, before version 1.18 was released on ${R18}. If you joined before that, it ${FOR17}. ${THEN18}`), t17.slice(0, 700));
   {
     // 1.18 (owner, Dec 31, 2026): two sentences, word for word: the history of companies among the public sources, the count among the steps. Both again under "Changes to this policy" and on /data. Nothing else.
-    const HISTORY = "Merlin keeps a history of what companies publish about themselves for up to 24 months: open jobs, leadership roles, products, prices, website software and company news. Leaders are listed by title only.";
-    const COUNTED = "When you act on a suggestion, Merlin counts what kind it was and whether it led to a reply, a meeting or a client. It never records which company.";
     const older = [t17, t16, t15, t14, t13, t12, t11, t10, mt, ot];
+    const HISTORY = "Merlin keeps a history of what companies publish about themselves for up to 24 months: open jobs, leadership roles, products, prices, website software and company news. Leaders are listed by title only.";
     const body = (x: string) => x.slice(x.lastIndexOf("Who we are"), x.lastIndexOf("Changes to this policy"));
+    const COUNTED = "When you act on a suggestion, Merlin counts what kind it was and whether it led to a reply, a meeting or a client. It never records which company.";
     const at = (x: string) => body(pt).indexOf(x);
     check("1.18 adds the owner's two sentences, each in its part and once more under the changes; no older version has them", U.HISTORY_118 === HISTORY && U.COUNTED_118 === COUNTED && [HISTORY, COUNTED].every((x) => pt.split(x).length === 3 && body(pt).split(x).length === 2 && older.every((y) => !y.includes(x))) && pt.includes(`What version 1.18 says that 1.17 didn't:${HISTORY}${COUNTED}What version 1.17 said that 1.16 didn't:`));
     check("...the history closes the public sources about companies, the count with the steps you take, before what Merlin never records", at("From public sources, about companies") < at(HISTORY) && at("SEC EDGAR's public Form D filings") < at(HISTORY) && at(HISTORY) < at("A seat is a fractional role at a company.") && at("The steps you take in Merlin") < at(COUNTED) && at(COUNTED) < at("which companies are in your pipeline"), [at(HISTORY), at(COUNTED)]);
