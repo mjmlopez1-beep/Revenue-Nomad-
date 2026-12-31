@@ -217,6 +217,16 @@ try {
   check("it says the company fits, and offers the way in the company's page names", raw1.includes(W.FITS_WORDS) && raw1.includes("Ask Priya") && raw1.includes("See the visit"), raw1);
   const read = await rows("SELECT what, secs, talk FROM visitor_reads WHERE member = $1 ORDER BY secs DESC", [ID.NEW]);
   check("what was read is stored by day, in seconds, with no address and no time of day", JSON.stringify(read) === JSON.stringify([{ what: "ev_lark", secs: 180, talk: true }, { what: "proof", secs: 20, talk: true }]) && !(await rows("SELECT column_name FROM information_schema.columns WHERE table_name IN ('visitor_reads','visitor_views')")).some((c) => /^ip|address|hash|time|^at$|_at$/.test(c.column_name)), read);
+  {
+    // Evidence Bank's page (RN_EVBANK, lib/evbank): the same visit, as a company and never a person.
+    const was = { RN_EVBANK: process.env.RN_EVBANK, RN_PROOF_TRACK: process.env.RN_PROOF_TRACK };
+    Object.assign(process.env, { RN_EVBANK: "1", RN_PROOF_TRACK: "1" });
+    const v = await (await import("../lib/evbank/store")).evView(TOK.NEW, now + 5 * MIN);
+    for (const [k, x] of Object.entries(was)) x === undefined ? delete process.env[k] : (process.env[k] = x);
+    const page = v.readers.filter((r) => r.from === "page");
+    check("Evidence Bank says which company read the public page, for how long, and names nobody", page.length === 1 && page[0].head === "Someone at Birchwell Software read the Larkfield Energy case study for 3 minutes." && page[0].name === null && page[0].kind === "company", page);
+    check("the public page's visit is in the case study's number and in the sum", v.cases.ev_lark.opens === 1 + v.readers.filter((r) => r.from !== "page" && r.caseId === "ev_lark").length && v.nums.opens === Object.values(v.cases).reduce((n, c) => n + c.opens, 0), [v.cases, v.nums]);
+  }
   visit("visit-north-2", "203.0.113.2", [["opened", {}], ["left", { at: 2000 }]], now + 5 * MIN);
   await sleep(300);
   await P.proofTurn(now + 8 * MIN);
