@@ -8,7 +8,7 @@
  * Hidden: every word goes through `t` (the client's name and website scrubbed), what the client does gives way to its industry
  * and size, the logo and the client's color are gone, and nobody is named. Pure: no outside package.
  */
-import { everyText, scrubClient, spellingsOf } from "../evidence/scrub";
+import { everyText, peopleOf, scrubClient, spellingsOf } from "../evidence/scrub";
 import { monthWords, withUnit, type EvidenceCase } from "../evidence/types";
 import { nameMayShow } from "../california";
 import { colorsFrom, paletteColors, type PaperColors } from "./color";
@@ -219,11 +219,12 @@ export interface PaperAsk {
 }
 
 /** Whether the client shows by name here, and the one way any word of a case reaches a page: without a hidden client, and without whoever's name may not be printed. */
-export function wordsFor(c: Pick<EvidenceCase, "clientNamed" | "clientName" | "clientSite" | "clientWas">, o: Pick<PaperAsk, "named" | "say">): { named: boolean; t: (x: string | undefined) => string } {
+export function wordsFor(c: Pick<EvidenceCase, "clientNamed" | "clientName" | "clientSite" | "clientWas"> & Partial<Pick<EvidenceCase, "quote" | "page">>, o: Pick<PaperAsk, "named" | "say"> & { me?: { name: string } }): { named: boolean; t: (x: string | undefined) => string } {
   const named = (o.named ?? c.clientNamed) && !!c.clientName;
   const spell = named ? [] : spellingsOf(c);
+  const shows = { people: [o.me?.name ?? "", ...peopleOf(c)] };
   const say = o.say ?? ((x: string) => x);
-  return { named, t: (x) => say(named ? (x ?? "") : scrubClient(x ?? "", spell)).trim() };
+  return { named, t: (x) => say(named ? (x ?? "") : scrubClient(x ?? "", spell, "the client", shows)).trim() };
 }
 
 /** How many labels "What <first> built" holds on page 1. */

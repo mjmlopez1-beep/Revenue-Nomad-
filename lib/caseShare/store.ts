@@ -17,7 +17,7 @@ import { upgradeUrl } from "../plan";
 import { publicBase } from "../links";
 import { pushInbox } from "../inbox";
 import { caseDates, winParts, type WinParts } from "../wins/caseOf";
-import { printer, type Printer } from "../evidence/printed";
+import { printer, whose, type Printer } from "../evidence/printed";
 import { bigOf, caseIn, quoteOut, reviewOf, safeText, staysSent, usable } from "../evidence/store";
 import { readPhoto } from "../picture";
 import { photoPath } from "../pictureCore";
@@ -310,10 +310,10 @@ export async function shareMoves(token: string | null, nowMs = Date.now()): Prom
  * The case as a prospect may read it: named unless the link hides the client, then the description and scrubbed words. `say`: its words
  * without whoever's name may not be printed (../evidence/printed.ts), asked each time the page opens.
  */
-function pageCase(c0: EvidenceCase, hide: boolean, kit: boolean, say: Printer): NonNullable<CasePage["case"]> {
+function pageCase(c0: EvidenceCase, hide: boolean, kit: boolean, say: Printer, me = ""): NonNullable<CasePage["case"]> {
   const c: EvidenceCase = { ...c0, clientNamed: !hide && !!c0.clientName };
-  const t = (x: string) => say.t(safeText(c, x ?? ""));
-  const quote = quoteOut({ ...c, quote: say.quote });
+  const t = (x: string) => say.t(safeText(c, x ?? "", me));
+  const quote = quoteOut({ ...c, quote: say.quote }, me);
   const w = kit ? winParts(c) : null;
   return {
     title: t(c.title),
@@ -389,7 +389,7 @@ export async function casePage(token: unknown, nowMs = Date.now()): Promise<Case
   }
   return {
     status: "ok",
-    case: pageCase(c, f.link.hideClient, kit, printer(seed, s, c)),
+    case: pageCase(c, f.link.hideClient, kit, printer(seed, s, c), whose(seed, s, c)),
     from: { ...from, ...(kit && pic?.kind === "photo" ? { photo: `/api/c/photo/${encodeURIComponent(token)}?v=${encodeURIComponent(pic.v)}` } : {}) },
   };
 }
@@ -407,7 +407,7 @@ export async function pagePreview(token: string | null, a: { caseId?: unknown; h
   const c = typeof a.caseId === "string" ? caseIn(s, me.id, a.caseId) : null;
   if (!c) throw new ShareProblem("That case study isn't in your Evidence Bank.", 404);
   const pic = s.profiles[me.id]?.picture;
-  return { status: "ok", case: pageCase(c, a.hideClient === true, true, printer(seed, s, c)), from: { ...fromOf(s, me), ...(pic?.kind === "photo" ? { photo: photoPath(T.pubId(me.id), pic.v) } : {}) } };
+  return { status: "ok", case: pageCase(c, a.hideClient === true, true, printer(seed, s, c), whose(seed, s, c)), from: { ...fromOf(s, me), ...(pic?.kind === "photo" ? { photo: photoPath(T.pubId(me.id), pic.v) } : {}) } };
 }
 
 /** The sender's headshot on a page that is on, or null: no link, turned off, no headshot. Only the link opens it. */

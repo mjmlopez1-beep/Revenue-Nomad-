@@ -16,7 +16,7 @@
  */
 import { askWords, saidYes, saysWho, yesNow } from "../policy/yeses";
 import { randomBytes } from "crypto";
-import { asPrinted } from "./printed";
+import { asPrinted, whose } from "./printed";
 import { forCaller } from "./forCaller";
 import { casesFor, loadSeed, loadState, memberByToken, needFor, pulseCaseFor, storyProofOf, tableInternals as T, viewPatch, type Member, type Seed, type State } from "../table";
 import { FUNCTIONS, currentValue } from "../tableFields";
@@ -43,7 +43,7 @@ import { casesOn } from "../cases/flag";
 import { nameTyped, readyToName } from "../cases/named";
 import { compose, follow } from "../cases/compose";
 import type { CaseStudy } from "../cases/types";
-import { clientSpellings, keepWas, spellingsOf } from "./scrub";
+import { clientSpellings, keepWas, peopleOf, spellingsOf } from "./scrub";
 import { clientChanged } from "../caseShare/store";
 import { dropPub, hidePub } from "../proof/core";
 import { rnLinkOn } from "../rnlink/client";
@@ -176,8 +176,8 @@ export function companyFactsIn(seed: Seed, s: State, companyId: string): Company
 
 /* ---------- what leaves the server ---------- */
 
-/** A case's words as they may go out: as they are when the client is named, else scrubbed of its name and website. */
-export const safeText = (c: EvidenceCase, t: string) => (c.clientNamed ? t : scrubClient(t, spellingsOf(c)));
+/** A case's words as they may go out: as they are when the client is named, else scrubbed of its name and website. `me`: its member's name, which stays. `near: false`: for words that are saved. */
+export const safeText = (c: EvidenceCase, t: string, me = "", near = true) => (c.clientNamed ? t : scrubClient(t, spellingsOf(c), "the client", { near, people: [me, ...peopleOf(c)] }));
 
 /**
  * Who said a case's quote, as others may read it: the person's name and title when the client is
@@ -192,9 +192,9 @@ export function quoteByOut(c: Pick<EvidenceCase, "clientNamed" | "clientName" | 
   return title ? `The ${title.replace(/^the\s+/i, "")}` : "";
 }
 /** A case's quote as it may go out (scrubbed while the client is hidden), or undefined without one. */
-export function quoteOut(c: EvidenceCase): { text: string; by: string } | undefined {
+export function quoteOut(c: EvidenceCase, me = ""): { text: string; by: string } | undefined {
   if (!c.quote?.text) return undefined;
-  return { text: safeText(c, c.quote.text), by: safeText(c, quoteByOut(c)) };
+  return { text: safeText(c, c.quote.text, me), by: safeText(c, quoteByOut(c), me) };
 }
 /** The client's review behind a case's quote: only while the quote is still theirs, word for word. Edited, it is the member's own quote again. */
 export function reviewOf(c: Pick<EvidenceCase, "quote" | "rn">): CaseReview | null {
@@ -280,16 +280,17 @@ export function caseView(c: EvidenceCase, reveal = false): CaseView {
 /** A ready case as it goes into a proposal or onto a card: the client's name only when named, and nobody who took their name off (./printed.ts). Committed state only. */
 export function proofItem(seed: Seed, s: State, c0: EvidenceCase, match?: CaseMatch): ProofItem {
   const c = asPrinted(seed, s, forCaller(seed, s, c0));
+  const me = whose(seed, s, c0);
   return {
     caseId: c.id,
-    title: safeText(c, c.title),
+    title: safeText(c, c.title, me),
     client: whoOf(c),
     named: c.clientNamed && !!c.clientName,
     // A blank someone never filled is not read out to a client: the case is joined from its own answers instead.
-    text: safeText(c, askedIn(c.text).length ? caseText(c) : c.text),
-    outcomes: c.outcomes.map((o) => ({ ...o, k: safeText(c, o.k) })),
+    text: safeText(c, askedIn(c.text).length ? caseText(c) : c.text, me),
+    outcomes: c.outcomes.map((o) => ({ ...o, k: safeText(c, o.k, me) })),
     workType: [...c.workType],
-    ...(quoteOut(c) ? { quote: quoteOut(c) } : {}),
+    ...(quoteOut(c) ? { quote: quoteOut(c, me) } : {}),
     ...(match ? { match } : {}),
   };
 }
@@ -1150,18 +1151,18 @@ export async function writeCase(token: string | null, id: unknown, a: { paste?: 
       for (const k of ["problem", "did", "numbers"] as const) {
         const v = cleanAnswer(r.out[k]);
         if (!v) continue;
-        if (numbersOk(v, sources)) answers[k] = safeText(c, v);
+        if (numbersOk(v, sources)) answers[k] = safeText(c, v, "", false);
         else kept.push(k);
       }
       const work = structuredClone(c);
       applyPatch(work, { answers }, now(nowMs));
       const text = cleanAnswer(r.out.text, L.text);
       if (text && numbersOk(text, sources) && work.textBy !== "member") {
-        work.text = safeText(work, text);
+        work.text = safeText(work, text, "", false);
         work.textBy = "merlin";
       } else if (text) kept.push("text");
       const title = line(r.out.title, L.title);
-      if (title && numbersOk(title, sources) && work.title === draftTitle(work.role, datesOf(work.start, work.end))) work.title = safeText(work, title);
+      if (title && numbersOk(title, sources) && work.title === draftTitle(work.role, datesOf(work.start, work.end))) work.title = safeText(work, title, "", false);
       Object.assign(c, work);
       // Saved: now it costs what the API says it used.
       chargeIn(st, meNow.id, nowMs, r.usage);
