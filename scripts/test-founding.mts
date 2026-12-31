@@ -266,7 +266,7 @@ async function main() {
   await server.billingAction("tok-fay-0001", "founding", {}, BASE);
   check("tapping again changes nothing: the stamp and the trial stay", (await t.loadState()).billing?.members.mem_fay?.founding?.at === fayRec?.founding?.at && (await t.loadState()).billing?.members.mem_fay?.trialEndsAt === fayRec?.trialEndsAt);
   const br = readFileSync(path.join(process.cwd(), "app/api/billing/route.ts"), "utf8");
-  check("the billing API takes the founding op", /"aipack", "founding"\]/.test(br));
+  check("the billing API takes the founding op", /OPS = new Set[^;]*"founding"/.test(br));
 
   /* ---------- 6. the webhook ---------- */
   console.log("\nThe webhook");
