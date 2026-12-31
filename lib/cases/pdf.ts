@@ -260,7 +260,8 @@ export async function drawPaper(d: PaperDoc, pics: { photo?: Uint8Array | Buffer
     const wd = (z: number) => (b ? pen.width(b, { f: head, s: z, ls: -z * 0.03 }) + 120 : 0) + pen.width(a, { f: head, s: z, ls: -z * 0.03 });
     while (s > 20 && wd(s) > IN - 2 * px) s -= 2;
     const t: Type = { f: head, s, lh: 1.05, ls: -s * 0.03 };
-    const h = 20 + 20 * k + 8 + s * 1.05 + (b || n.when ? 24 : 6) + 16;
+    const under = s * (/[gjpqy,]/.test(a + b) ? 1.2 : 1.05);
+    const h = 20 + 20 * k + 8 + under + (b || n.when ? 24 : 6) + 16;
     return {
       h,
       draw: (y) => {
@@ -270,12 +271,12 @@ export async function drawPaper(d: PaperDoc, pics: { photo?: Uint8Array | Buffer
         let x = M + px;
         if (b) {
           pen.line(b, x, at, t, "#6b736e");
-          pen.line(n.was ? upperStart(n.was) : "Before", x + 2, at + s * 1.05, { f: "body", s: 14 }, SOFT);
+          pen.line(n.was ? upperStart(n.was) : "Before", x + 2, at + under, { f: "body", s: 14 }, SOFT);
           x += Math.max(pen.width(b, t), n.was ? pen.width(upperStart(n.was), { f: "body", s: 14 }) : 0) + 40;
           pen.arrow(x, at + s * 0.55, 38, "#8a928d");
           x += 80;
         }
-        if (b || n.when) pen.line(n.when ? upperStart(n.when) : "After", x + 2, at + s * 1.05, { f: "body", s: 14 }, SOFT);
+        if (b || n.when) pen.line(n.when ? upperStart(n.when) : "After", x + 2, at + under, { f: "body", s: 14 }, SOFT);
         pen.line(a, x, at, t, C.c);
       },
     };
