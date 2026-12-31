@@ -13,7 +13,6 @@
  */
 import { FUNCTIONS, functionOf } from "../tableFields";
 import { industryOf } from "../industryMap";
-import { casesOn } from "../cases/flag";
 
 /** One engagement as Merlin keeps it: the client, the title, months (YYYY-MM), current, and whether the company was withheld. */
 export interface RnEngagement {
@@ -83,8 +82,8 @@ export function rnOperatorLink(v: unknown): { url: string; end: string } | null 
   return m ? { url: `https://${m[1].toLowerCase()}/operators/${m[2]}`, end: m[2].toLowerCase() } : null;
 }
 
-/** The lookup's 200 answer as Merlin keeps it, or null when it isn't a found operator. */
-export function readLookup(raw: unknown): RnData | null {
+/** The lookup's 200 answer as Merlin keeps it, or null when it isn't a found operator. `reviewCount`: also how many reviews it has, only for a member with the two-page case studies (lib/table.ts casesFor). */
+export function readLookup(raw: unknown, reviewCount = false): RnData | null {
   if (!raw || typeof raw !== "object") return null;
   const j = raw as Record<string, unknown>;
   if (j.found !== true) return null;
@@ -144,7 +143,7 @@ export function readLookup(raw: unknown): RnData | null {
         : null,
     reputation: score !== null && badge ? { score, badge } : null,
     profileUrl: rnProfileUrl(p.profile_url),
-    ...(casesOn() && Number.isInteger(reviews) && reviews > 0 && reviews < 1000 ? { reviews } : {}),
+    ...(reviewCount && Number.isInteger(reviews) && reviews > 0 && reviews < 1000 ? { reviews } : {}),
     engagements: engs.slice(0, 50).map((e) => {
       const x = (e && typeof e === "object" ? e : {}) as Record<
         string,

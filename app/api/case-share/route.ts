@@ -2,10 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { guarded } from "@/lib/apiGuard";
 import { SOON_STATUS, soonFor, soonRefusal } from "@/lib/soon";
 import { limited } from "@/lib/rateLimit";
-import { memberForToken } from "@/lib/table";
+import { loadState, memberForToken, pulseCaseFor } from "@/lib/table";
 import { ShareProblem, changeLink, createLink, listLinks, pagePreview, removeLink, shareMoves } from "@/lib/caseShare/store";
 import { parseOwn } from "@/lib/ownKeys";
-import { pulseCaseOn } from "@/lib/pulse/flags";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -77,7 +76,7 @@ export const POST = guarded(async (req: NextRequest) => {
     case "remove":
       return answer(() => removeLink(token, b.id));
     case "page":
-      if (!pulseCaseOn()) return err("That didn't go through. Refresh the page and try again.");
+      if (!pulseCaseFor(await loadState(), me.id)) return err("That didn't go through. Refresh the page and try again.");
       return answer(() => pagePreview(token, b, o));
     default:
       return err("That didn't go through. Refresh the page and try again.");

@@ -12,7 +12,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { notNow } from "@/lib/apiGuard";
 import { clientIp, limited } from "@/lib/rateLimit";
-import { loadState, memberById } from "@/lib/table";
+import { casesFor, loadState, memberById } from "@/lib/table";
 import { sendFor } from "@/lib/send";
 import { CORS, SCOPE, mcpUrl, preflight, publicOrigin, readText, resourceMetadataUrl } from "@/lib/mcp/http";
 import { checkAccess, isOpenAIClient, viaOf } from "@/lib/mcp/oauth";
@@ -79,7 +79,8 @@ async function handle(req: NextRequest): Promise<Response> {
     // (lib/fresh.ts). lib/mcp/server.ts does that around the tools that can (beside); here it is around every request, as before.
     if (!connFast()) forgetReads(who.member.id);
     const openai = await isOpenAIClient(who.grant.clientId);
-    const server = makeServer({ member: who.member, origin: publicOrigin(req), app: who.grant.clientName, send: sendFor(await loadState(), who.member.id), openai, via: await viaOf(who.grant) });
+    const calls = [body].flat().flatMap((x) => ((r) => (r?.method === "tools/call" ? [String(r.params?.name)] : []))(x as { method?: unknown; params?: { name?: unknown } } | null));
+    const server = makeServer({ calls, member: who.member, origin: publicOrigin(req), app: who.grant.clientName, ...((s) => ({ send: sendFor(s, who.member.id), cases: casesFor(s, who.member.id) }))(await loadState()), openai, via: await viaOf(who.grant) });
     const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     await server.connect(transport);
     try {

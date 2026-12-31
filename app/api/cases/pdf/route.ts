@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { guarded } from "@/lib/apiGuard";
 import { SOON_STATUS, soonFor, soonRefusal } from "@/lib/soon";
 import { limited } from "@/lib/rateLimit";
-import { memberForToken } from "@/lib/table";
+import { casesFor, loadState, memberForToken } from "@/lib/table";
 import { casesOn } from "@/lib/cases/flag";
 import { pdfOf } from "@/lib/cases/store";
 import { parseOwn } from "@/lib/ownKeys";
@@ -25,6 +25,7 @@ export const POST = guarded(async (req: NextRequest) => {
   const me = await memberForToken(token);
   if (!me) return err("You're signed out. Sign in again to download your case study.", 401);
   if (soonFor("evidence", me.email)) return err(soonRefusal("evidence"), SOON_STATUS);
+  if (!casesFor(await loadState(), me.id)) return err("Not found.", 404);
   if (limited(`cases-pdf:${me.id}`, 30, 60 * 60_000)) return err("That's a lot of downloads in one hour. Try again later.", 429);
   const text = Number(req.headers.get("content-length") ?? 0) > MAX ? "" : await req.text();
   let b: Record<string, unknown> | null = null;
