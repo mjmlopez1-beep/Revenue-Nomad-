@@ -6,6 +6,7 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
+import { parseOwn } from "../ownKeys";
 import { raisesInState } from "../funding/raises";
 import { raiseDay } from "../funding/types";
 import { needEnv } from "../need";
@@ -123,7 +124,7 @@ export async function weeks(): Promise<string[]> {
   return (await fs.readdir(dir()).catch(() => [] as string[])).flatMap((f) => /^(\d{4}-\d{2}-\d{2})\.json\.gz$/.exec(f)?.[1] ?? []).sort();
 }
 export const readWeek = async (week: string): Promise<FrozenWeek | null> =>
-  /^\d{4}-\d{2}-\d{2}$/.test(week) ? fs.readFile(file(week)).then((b) => JSON.parse(gunzipSync(b).toString("utf8")) as FrozenWeek, () => null) : null;
+  /^\d{4}-\d{2}-\d{2}$/.test(week) ? fs.readFile(file(week)).then((b) => parseOwn(gunzipSync(b).toString("utf8")) as FrozenWeek, () => null) : null;
 
 export interface ListCount {
   week: string;
