@@ -116,9 +116,10 @@ async function inProcess() {
   const page = (await crystalPage(TOK.NEW, null, "30d"))!;
   check("Crystal Ball's page opens with Home's picks in Home's order", same(page.rows.slice(0, 3).map((r) => r.id), d0.picks.map((p) => p.co.id)) && same((page.todayMoves ?? []).slice(0, 3), d0.picks.map((p) => p.co.id)), [page.todayMoves, d0.picks.map((p) => p.co.id)]);
   check("todays_moves, the email and Slack read the same list", same(mv.wire.list.slice(0, 3).map((w) => w.id), d0.picks.map((p) => p.co.id)));
-  check("the order's first key is the warm path, after the gates", (() => {
+  check("the order's first key is one of Merlin's whole picks (RN_NEED), then the warm path, after the gates", (() => {
     const x = { id: "a", rec: { id: "a", engagements: [], cells: {} }, facts: {}, row: null, way: { kind: "none" }, opp: { parts: [], strong: 0 }, k: 0 } as never as Parameters<typeof F3.f3Order>[0];
-    return F3.f3Order({ ...x, warm: true }, null, "signal")[0] > F3.f3Order(x, null, "lead")[0];
+    const [plain, warm, pick] = [F3.f3Order(x, null, "lead"), F3.f3Order({ ...x, warm: true }, null, "signal"), F3.f3Order({ ...x, pick: 1 }, null, "signal")];
+    return pick[0] > warm[0] && warm[0] === plain[0] && warm[1] > plain[1];
   })());
   const wk = (await crystalPage(TOK.NEW, null, "7d"))!;
   check("this week's count is exactly the list See all opens", d0.market.week === wk.rows.length && d0.market.listed === wk.rows.length && D.signalsButton(d0.market) === `See all ${wk.rows.length} signals`, [d0.market, wk.rows.length]);

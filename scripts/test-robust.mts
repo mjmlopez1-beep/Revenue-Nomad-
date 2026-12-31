@@ -831,9 +831,10 @@ console.log("\nThe API's routes");
     "api/admin/not-companies",
     // Merlin's own dated history and Monday's frozen lists (lib/past, RN_HISTORY): an admin's cookie only, never as "See it as a member"; read only.
     "api/admin/past",
-    "api/admin/picks",
     // The new admin pages (lib/admin3.ts, RN_ADMIN3): an admin's cookie only, never as "See it as a member"; read only, 404 while off.
     "api/admin/people",
+    // Merlin's picks (lib/picks): the count before anything goes on, admins only, reads only.
+    "api/admin/picks",
     // The admin portal's numbers (lib/adminPortal.ts): an admin's cookie only, never as "See it as a member"; read only, nothing logged.
     "api/admin/portal",
     // Public pages somebody reported (lib/proof, RN_CASE_PAGES): an admin's cookie only, never as "See it as a member"; which page and why, never who. 404 while off.
