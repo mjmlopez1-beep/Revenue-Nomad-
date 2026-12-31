@@ -642,8 +642,9 @@ for (const width of [390, 1280]) {
     await shows(s, "aria-checked", flipped(await s.getAttribute("aria-checked")));
     await sleep(900);
   }
-  const me = (await table()).me;
-  check(`${at} the server has both as they were`, me.leads !== false && !me.nameHidden, [me.leads, me.nameHidden]);
+  // A switch tapped again for its measure (tapped) is one more held save, and the ones after it wait their turn.
+  await until(async () => (await kept()).join() === "true,false");
+  check(`${at} the server has both as they were`, (await kept()).join() === "true,false", await kept());
 
   /* A deal's stage, in Pipeline: the sheet closes on the tap and the deal reads the new stage. */
   const deal = entries[width === 390 ? 0 : 1];
