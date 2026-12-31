@@ -193,10 +193,11 @@ const pageOf = (key: string, more: Partial<MoneySource> = {}) => moneyPage({ ...
   }
 
   /* A save says what it did. */
-  is("a client added", addsWords(own({}), own({ clients: [pay("a", "Coppervale Health", 2500, "2027-01-01")] })), "Adds $2,500 a month from this month.");
-  is("a proposal added, and Best case has it", [addsWords(own({}), own({ deals: [offer("d", "Larkfield Energy", 2500, "2027-03")] })), own({ deals: [offer("d", "Larkfield Energy", 2500, "2027-03")] }).sum.best], ["Adds $2,500 a month from March.", 2_500_000]);
+  is("a client added", addsWords(own({}), own({ clients: [pay("a", "Coppervale Health", 2500, "2027-01-01")] })), "$2,500 a month starting this month.");
+  is("a proposal added, and Best case has it", [addsWords(own({}), own({ deals: [offer("d", "Larkfield Energy", 2500, "2027-03")] })), own({ deals: [offer("d", "Larkfield Energy", 2500, "2027-03")] }).sum.best], ["$2,500 a month starting in March.", 2_500_000]);
+  is("a price that went up says what it adds, never the whole price", addsWords(own({ clients: [pay("a", "Coppervale Health", 2500, "2027-01-01")] }), own({ clients: [pay("a", "Coppervale Health", 3000, "2027-01-01")] })), "Adds $500 a month, starting this month.");
   is("one-time work", addsWords(own({}), own({ deals: [offer("d", "Larkfield Energy", 9000, "2027-03", { once: true })] })), "Adds $9,000 in March.");
-  is("taken off, and nothing changed", [addsWords(own({ deals: [offer("d", "Larkfield Energy", 2500, "2027-03")] }), own({})), addsWords(own({}), own({}))], ["You lose $2,500 a month from March.", null]);
+  is("taken off, and nothing changed", [addsWords(own({ deals: [offer("d", "Larkfield Energy", 2500, "2027-03")] }), own({})), addsWords(own({}), own({}))], ["You lose $2,500 a month, starting in March.", null]);
 
   const bad: string[] = [];
   for (let d = 0; d < 366; d++) {
@@ -858,7 +859,7 @@ try {
     const b = p.getByLabel("Earned monthly from Quillfeather Works");
     await b.fill("2500");
     await p.keyboard.press("Tab");
-    await p.getByText("Adds $2,500 a month from this month.").first().waitFor();
+    await p.getByText("$2,500 a month starting this month.").first().waitFor();
     check("a price says what it did", true);
     is("three rows, and it fits", [await p.locator(".bi-form tbody tr").count(), await fits(p)], [3, []]);
     const book = (await app.api("biEmpty:clients")).clients.map((c: any) => [c.face.name, c.face.site]);
