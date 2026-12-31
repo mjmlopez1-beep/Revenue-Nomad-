@@ -1130,15 +1130,19 @@ export function movesHidden(log: MoveLog | undefined, nowMs: number): Set<string
 /** Moves done this calendar month (UTC). */
 export const movesThisMonth = (log: MoveLog | undefined, nowMs: number) => Math.max(0, log?.months?.[new Date(nowMs).toISOString().slice(0, 7)] ?? 0);
 
+/** "Not now": a hundred years, so it doesn't come back by itself. */
+export const GONE_DAYS = 36_500;
 /** Record one thing a member did with a move, in place. Forgets what has run out, and months older than a year. */
-export function logMove(log: MoveLog, companyId: string, op: "done" | "snooze" | "undo", nowMs: number): void {
+export function logMove(log: MoveLog, companyId: string, op: "done" | "snooze" | "undo", nowMs: number, gone = false): void {
   const now = new Date(nowMs).toISOString();
   for (const [id, until] of Object.entries(log.snoozed)) if (!(Date.parse(until) > nowMs)) delete log.snoozed[id];
   for (const [id, at] of Object.entries(log.done)) if (!(nowMs - Date.parse(at) < DONE_DAYS * DAY)) delete log.done[id];
   const keep = new Date(nowMs - 366 * DAY).toISOString().slice(0, 7);
   for (const k of Object.keys(log.months)) if (k < keep) delete log.months[k];
   if (op === "snooze") {
-    log.snoozed[companyId] = new Date(nowMs + SNOOZE_DAYS * DAY).toISOString();
+    const until = nowMs + (gone ? GONE_DAYS : SNOOZE_DAYS) * DAY;
+    // Never sooner than what was said before: a snooze doesn't shorten a Not now.
+    if (!(Date.parse(log.snoozed[companyId] ?? "") > until)) log.snoozed[companyId] = new Date(until).toISOString();
     return;
   }
   if (op === "done") {

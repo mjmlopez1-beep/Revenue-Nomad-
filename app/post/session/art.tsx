@@ -6,6 +6,7 @@ import { Avatar } from "@/app/ui/Avatar";
 import { CompanyLogo } from "../../ui/shared";
 import { tileColor } from "../ui3/work/tileColor";
 import type { SessionCo } from "@/lib/sessionTypes";
+import { leaveSession } from "./place";
 import type { Me } from "@/lib/tableTypes";
 
 export const Tick = ({ s = 16 }: { s?: number }) => (
@@ -33,11 +34,11 @@ export const Coin = ({ s = 46 }: { s?: number }) => (
   </svg>
 );
 
-const spark = (x: number, y: number, r: number, c = "#f2b63a") => (
+export const spark = (x: number, y: number, r: number, c = "#f2b63a") => (
   <path key={`${x}.${y}`} d={`M${x} ${y - r}q${r * 0.14} ${r * 0.86} ${r} ${r}q${-r * 0.86} ${r * 0.14} ${-r} ${r}q${-r * 0.14} ${-r * 0.86} ${-r} ${-r}q${r * 0.86} ${-r * 0.14} ${r} ${-r}Z`} fill={c} />
 );
-const pine = (x: number, y: number, k: number) => (
-  <g transform={`translate(${x} ${y}) scale(${k})`} fill="#0f2c21">
+export const pine = (x: number, y: number, k: number, c = "#0f2c21") => (
+  <g transform={`translate(${x} ${y}) scale(${k})`} fill={c}>
     <path d="M0-46 13-20H-13ZM0-32 17-4H-17Z" />
     <rect x="-2" y="-5" width="4" height="7" />
   </g>
@@ -96,19 +97,22 @@ export const coWords = (co: Pick<SessionCo, "name" | "kind">) => co.name ?? (co.
 export const Face = ({ name, s = 46 }: { name: string; s?: number }) => <Avatar className="m-av gsn-face" name={name} s={s} label="" />;
 export const MyFace = ({ me, s = 80 }: { me: Pick<Me, "name" | "id" | "picture">; s?: number }) => <Avatar className="m-av gsn-face" name={me.name || "You"} id={me.id} pic={me.picture} s={s} label="" />;
 
+/** A company, from a session screen that stands in place of the app. On Home the app opens it itself. */
+export const openCo = (id: string) => leaveSession(`/?c=${encodeURIComponent(id)}`);
+
 /** The member in the middle, their companies around. `who`: the person that links the two. */
 const SPOTS: [number, number][] = [[90, 84], [410, 84], [440, 300], [60, 300], [250, 440]];
 export interface MapNode {
   co: SessionCo;
   who?: string | null;
 }
-export function CoMap({ me, nodes, how }: { me: Pick<Me, "name" | "id" | "picture">; nodes: MapNode[]; /** ask: a question on each line. look: being looked at. knows: they know the person. past: a fractional who worked there. */ how: "ask" | "look" | "knows" | "past" }) {
+export function CoMap({ me, nodes, how, onCo = openCo }: { onCo?: (id: string) => void; me: Pick<Me, "name" | "id" | "picture">; nodes: MapNode[]; /** ask: a question on each line. look: being looked at. knows: they know the person. past: a fractional who worked there. */ how: "ask" | "look" | "knows" | "past" }) {
   const at = nodes.slice(0, SPOTS.length).map((n, i) => ({ ...n, x: SPOTS[i][0], y: SPOTS[i][1] }));
   const pct = (x: number, y: number): CSSProperties => ({ left: `${x / 5}%`, top: `${y / 5.2}%` });
   const won = how === "knows" || how === "past";
   return (
-    <div className={`gsn-map ${how}`} aria-hidden="true">
-      <svg viewBox="0 0 500 520">
+    <div className={`gsn-map ${how}`}>
+      <svg viewBox="0 0 500 520" aria-hidden="true">
         {won ? null : (
           <>
             <circle cx="250" cy="250" r="190" fill="#fff" opacity=".22" />
@@ -120,19 +124,19 @@ export function CoMap({ me, nodes, how }: { me: Pick<Me, "name" | "id" | "pictur
         ))}
       </svg>
       {at.map((n) => (
-        <div key={n.co.id} className={`gsn-nd${n.who ? " lit" : won ? " dim" : ""}`} style={pct(n.x, n.y)}>
+        <button key={n.co.id} type="button" className={`gsn-nd${n.who ? " lit" : won ? " dim" : ""}`} style={pct(n.x, n.y)} onClick={() => onCo(n.co.id)} aria-label={`Open ${coWords(n.co)}`} data-session-co={n.co.id}>
           <Logo co={n.co} s={64} />
           <b>{n.co.name ?? n.co.kind ?? "Locked"}</b>
-        </div>
+        </button>
       ))}
       {at.map((n) =>
         n.who || !won ? (
-          <div key={n.co.id} className="gsn-mid" style={pct(250 + (n.x - 250) * 0.5, 250 + (n.y - 250) * 0.5)}>
+          <div key={n.co.id} className="gsn-mid" aria-hidden="true" style={pct(250 + (n.x - 250) * 0.5, 250 + (n.y - 250) * 0.5)}>
             {n.who ? <Face name={n.who} s={46} /> : <i className="gsn-ask">?</i>}
           </div>
         ) : null,
       )}
-      <div className="gsn-you" style={pct(250, 250)}>
+      <div className="gsn-you" aria-hidden="true" style={pct(250, 250)}>
         <MyFace me={me} s={84} />
       </div>
     </div>
@@ -167,7 +171,6 @@ export function SlackPost({ co, line, when }: { /** Null: Merlin's hello, no com
                 <span>{line}</span>
               </div>
             </div>
-            <span className="gsn-slk-b">Open in Merlin</span>
           </>
         ) : (
           <p>{line}</p>
@@ -177,24 +180,27 @@ export function SlackPost({ co, line, when }: { /** Null: Merlin's hello, no com
   );
 }
 
-export function Pipe({ co, line, note }: { co: Pick<SessionCo, "id" | "name">; line: string | null; note: string | null }) {
+export function Pipe({ co, line, note, at = "Target" }: { co: Pick<SessionCo, "id" | "name">; line: string | null; note: string | null; /** The column it is in. */ at?: "Target" | "Sent" }) {
   return (
-    <div className="gsn-pipe">
-      <div className="gsn-col hit">
-        <b>Target</b>
-        <div className="gsn-deal">
-          <Logo co={co} s={46} />
-          <strong>{co.name}</strong>
-          {line ? <small>{line}</small> : null}
-          {note ? <span>{note}</span> : null}
-        </div>
-      </div>
-      {["Sent", "Replied", "Meeting", "Proposal", "Won"].map((t) => (
-        <div key={t} className="gsn-col" aria-hidden="true">
-          <b>{t}</b>
-          <s />
-        </div>
-      ))}
+    <div className="gsn-pipe" data-session-pipe={at}>
+      {["Target", "Sent", "Replied", "Meeting", "Proposal", "Won"].map((t) =>
+        t === at ? (
+          <div key={t} className="gsn-col hit">
+            <b>{t}</b>
+            <button type="button" className="gsn-deal" onClick={() => openCo(co.id)} aria-label={`Open ${co.name ?? "this company"}`}>
+              <Logo co={co} s={46} />
+              <strong>{co.name}</strong>
+              {line ? <small>{line}</small> : null}
+              {note ? <span>{note}</span> : null}
+            </button>
+          </div>
+        ) : (
+          <div key={t} className="gsn-col" aria-hidden="true">
+            <b>{t}</b>
+            <s />
+          </div>
+        ),
+      )}
     </div>
   );
 }

@@ -147,7 +147,7 @@ try {
     check("1. with no pick, no section, and \"no company fits\" only when the count is zero", /nums\[0\] \? <Picks/.test(LOOP) && !/No company fits your ideal client/.test(HMs + LOOP) && /if \(!fit\) return \{ head: "No companies fit your ideal client yet\."/.test(rd("lib/dayTypes.ts")));
     check("1. the old six steps are gone: no sixSteps, no start.six, no tp_six_done, no Checklist", !/sixSteps|tp_six_done|\bsix,\n/.test(rd("app/post/TradingPost.tsx")) && !/\bsix: SixSteps/.test(rd("app/post/shell/pages.tsx")) && !/export function sixSteps/.test(rd("app/post/getStarted.ts")) && !/export function Checklist/.test(rd("app/post/Guide.tsx")));
     // Changed (owner, 2026-12-16): Free's free open is Today's first move.
-    check("1. one clear next tap a pick: Add to targets, or Open it free (Free's one)", /Add to targets/.test(LOOP) && /Open it free/.test(LOOP) && /me\.freeMove !== w\.id/.test(rd("lib/dayList.ts")));
+    check("1. one clear next tap a pick: Add to pipeline, or Open it free (Free's one)", /Add to pipeline/.test(LOOP) && /Open it free/.test(LOOP) && /me\.freeMove !== w\.id/.test(rd("lib/dayList.ts")));
     check("1. the note is drafted and sent only by the member: the sheet's own buttons, then the deal is at Sent", /<NextStepSheet/.test(LOOP) && /<DraftSheet/.test(rd("app/post/ui3/NextStepSheet.tsx")) && /onSent=/.test(rd("app/post/ui3/PersonCard.tsx")) && !/fetch\(/.test(LOOP) && !/setInterval|setTimeout\([^)]*send/i.test(LOOP));
     // Changed (owner, 2026-12-16): Free sees moves 2 and 3 described, each with its unlock, and Free leads with its free move.
     check("1. a company is once on the page's picks, and Free leads with its free move", /x\.w\.id === wire\?\.free/.test(rd("app/post/ui3/marketData.ts")) && /freePlan && !added|free && !added && hidden && me\.freeMove !== w\.id/.test(rd("lib/dayList.ts")));
@@ -277,9 +277,9 @@ try {
       delete process.env.RN_LOOK_HOME;
       const me = (await v("tok-snt-p3a")).me as { look2?: { home?: boolean } };
       if (was !== undefined) process.env.RN_LOOK_HOME = was;
-      // The new Home (RN_HOME3, off here) reads the same news.
+      // The new Home (RN_HOME3 and RN_HOME4, off here) reads the same news.
       const hook = rd("app/post/ui3/look2/homeNew.ts");
-      check("5. with Who's looking off Home, the moment waits for nothing", !me.look2?.home && /const on = !!c\.me\.look2\?\.home \|\| \(!!c\.me\.look2 && !!c\.me\.home3\);/.test(hook) && /return on \? v : null;/.test(hook) && !firstWaits(null, null, first, deals));
+      check("5. with Who's looking off Home, the moment waits for nothing", !me.look2?.home && /const on = !!c\.me\.look2\?\.home \|\| \(!!c\.me\.look2 && !!c\.me\.home3\) \|\| \(!!c\.me\.look2 && !!c\.me\.home4\);/.test(hook) && /return on \? v : null;/.test(hook) && !firstWaits(null, null, first, deals));
       check("5. with it on, it waits for the news, and for that reply's own card alone", firstWaits(undefined, null, first, deals) && firstWaits({}, "e1", first, deals) && !firstWaits({}, null, first, deals) && !firstWaits({}, "e1", { ...first, kind: "won" }, deals) && !firstWaits({}, "e1", { ...first, company: "c2" }, deals));
     }
     check("5. its motion is one short rise and one twinkle, and none with reduced motion", /\.u3p \.h-firsts \{[^}]*animation: u3-rise \.5s ease-out both/.test(rd("app/post/ui3/pages.css")) && /u3-twinkle 1\.1s ease-out \.2s 1 both/.test(rd("app/post/ui3/pages.css")) && /\.u3p \.h-firsts, \.u3p \.h-firsts \.hfs-ic svg \{ animation: none; \}/.test(rd("app/post/ui3/pages.css")));

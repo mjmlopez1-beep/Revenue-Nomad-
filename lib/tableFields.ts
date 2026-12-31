@@ -265,6 +265,18 @@ export const PRICING_MODELS = ["Monthly retainer", "Hourly", "Project fee", "Equ
 /** Revenue Nomad standard employee count buckets. */
 export const RN_EMPLOYEES = ["1–10", "11–50", "51–200", "201–500", "501–1,000", "1,001+"];
 /** The GTM functions. The weekly scan keeps their open roles at any seniority, and the rest only at Director and above (lib/seniority.ts). */
+/** A leader of the medical or clinical side ("Chief Medical Officer (CMO)", "Medical Director, Brand Health"): never a go-to-market seat, whatever else the title, the board or the posting says. */
+const CLINICAL_TITLE = /\b(?:medical|clinical|nursing|nurse|physician)(?:\s*(?:&|and)\s*\w+|\s+(?:information|informatics|safety|innovation|affairs|executive))?\s+officer\b|\b(?:medical|clinical|nursing) director\b|\bdirector of nursing\b/i;
+/** A whole job's rank: "Chief" alone is only the start of one. */
+const JOB_RANK = /\b(?:[se]?vp|vice president|president|head|director|manager|lead(?:er)?|chief\s(?:[\w&]+\s)+officer|c[rg]o|executive|representative|specialist|consultant|advisor|partner|coordinator)\b/i;
+export const clinicalLead = (title: string | null | undefined): boolean => {
+  const t = title ?? "";
+  const at = t.search(CLINICAL_TITLE);
+  if (at < 0) return false;
+  // "VP Sales, Medical Director Programs": the job is said before the medical title. "CMO (Chief Medical Officer)" is one job, said twice.
+  const before = t.slice(0, at).replace(/\bcmo\b/gi, " ").replace(/\bchief\s*$/i, " ");
+  return !(JOB_RANK.test(before) && GTM_FUNCTIONS.includes(functionOfWords(before) ?? ""));
+};
 export const GTM_FUNCTIONS = ["Sales", "Marketing", "RevOps", "Customer Success", "Partnerships", "Growth", "Product Marketing", "Enablement", "AI GTM"];
 /**
  * Every function a seat can be in (role categories): the GTM ones first, then the rest of the
@@ -729,7 +741,10 @@ export function pastRecruiting(role: string | null | undefined): string {
  * Best-guess function from a role title ("Fractional VP Sales" -> "Sales", "Fractional CFO" ->
  * "Finance"). GTM first, then the seats outside GTM (NON_GTM_RULES), then Executive.
  */
-export const functionOf = (role: string | null | undefined): string | null => functionOfWords(pastRecruiting(role));
+export const functionOf = (role: string | null | undefined): string | null => {
+  const fn = functionOfWords(pastRecruiting(role));
+  return fn && GTM_FUNCTIONS.includes(fn) && clinicalLead(role) ? null : fn;
+};
 function functionOfWords(role: string): string | null {
   const r = ` ${String(role ?? "").toLowerCase()} `;
   if (!r.trim()) return null;
@@ -834,6 +849,8 @@ export function employeesBucket(n: number | null | undefined): string | null {
 /** A person's first and last name: two or more words of letters (with ' - . allowed), no digits or emails. */
 // Each word ends in a letter or a dot (an initial): never a trailing quote or hyphen ("Tosh'", owner beta 2026-12-04).
 export const PERSON_NAME_RE = /^(?=.{3,60}$)\p{L}(?:[\p{L}'’.-]*[\p{L}.])?(?: \p{L}(?:[\p{L}'’.-]*[\p{L}.])?)+$/u;
+/** A name Merlin puts on a seat: first and last, or one word in a script written without spaces (Chinese, Japanese, Korean, Thai). */
+export const holderNameOk = (v: string) => PERSON_NAME_RE.test(v) || /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}\p{M}ー]{2,60}$/u.test(v);
 /** A person's name as members add it: letters in any script (and their marks), spaces, hyphens, apostrophes and periods, starting with a letter, 2 to 80 characters. */
 export const personNameOk = (v: string) => [...v].length <= 80 && (v.match(/\p{L}/gu) ?? []).length >= 2 && /^\p{L}[\p{L}\p{M}'’. -]*$/u.test(v);
 export const PERSON_NAME_REFUSED = "Use the person's real name: letters, spaces, hyphens and apostrophes.";
@@ -1011,7 +1028,7 @@ export function cleanValue(f: FieldDef, raw: unknown): { value?: string; error?:
         const r = parseRate(v);
         return r.ok ? { value: r.value } : { error: r.error };
       }
-      if (f.key === "operator" && !PERSON_NAME_RE.test(v)) return { error: "Use their first and last name, like Jane Smith." };
+      if (f.key === "operator" && !holderNameOk(v)) return { error: "Use their first and last name, like Jane Smith." };
       // A person's name that holds a greeting or a page's words ("Welcome Read", "Meet Our Team"): lib/nameWords.ts. A seat
       // holder's name is always the member's own (lib/table.ts setValue), never refused for its words.
       if (f.key === "name" && !f.identity && neverAName(v)) return { error: NEVER_NAME_REFUSED };

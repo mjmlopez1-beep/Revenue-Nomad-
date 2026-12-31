@@ -137,10 +137,11 @@ console.log("\n5. One main button per row, and the rest of the audit");
   // ("Everything on file", what opens, what stays locked) and no "See what opens it".
   check("no second record under it (owner, Dec 22, 2026: one scroll), and never the open offer on the company page", !/embedded/.test(cp) && !/gateFor|CompanyPage/.test(co));
   const top = read("app/post/ui3/company/Top.tsx");
+  // With the new Home (me.home4) the same button shows the price with a coin; without it, as before.
   // From Free's Slack post alone (RN_FREE_SLACK, ui.fromOne), credits and Pro stand side by side in its place.
   const FROM_SLACK = "ui.fromOne?.id === i.c.id && lockedPairOn(ui.me, true) ? <LockedPair id={i.c.id} /> : ";
   const usual = top.replace(FROM_SLACK, "");
-  check("a locked company: the one Unlock button (lock, price) on the top card, no See what opens it", /\{locked \? \(\s*(?:\/\/[^\n]*\n\s*)?<UnlockCoButton i=\{i\} crystal=\{crystal\} \/>/.test(usual) && !/See what opens/.test(co + top) && !/<LockedPair /.test(co + usual));
+  check("a locked company: the one Unlock button (lock, price) on the top card, no See what opens it", /\{locked \? \(\s*(?:\/\/[^\n]*\n\s*)?<UnlockCoButton i=\{i\} crystal=\{crystal\} coin=\{!!ui\.me\.home4\} \/>/.test(usual) && !/See what opens/.test(co + top) && !/<LockedPair /.test(co + usual));
   check("credits and Pro side by side there only for a member who came from Free's Slack post", top.split(FROM_SLACK).length === 2 && /fromOne/.test(read("app/post/TradingPost.tsx")));
   const ub = read("app/post/ui3/UnlockCoButton.tsx");
   check("the Unlock button: lime primary, the lock icon, Unlock · 2 credits, the record's own unlock, the wall when short, the limit when it binds", /className = "m-btn m-btn-primary"/.test(ub) && /<Ic n="lock" \/>/.test(ub) && /`Unlock · \$\{COMPANY_PRICE\} credits`/.test(ub) && /ui\.unlock\(\{ entity: "company", id, field: "identity" \}/.test(ub) && /<ZeroCredits /.test(ub) && /toast\(UNLOCK_LIMIT_SAY/.test(ub));
@@ -235,7 +236,7 @@ if (pw && BUILT) {
           // One lime (main) button per view: count the lime-filled buttons and links on the page, outside sheets and dialogs.
           const lime = [...(main ?? document.body).querySelectorAll<HTMLElement>("button, a")]
             .filter((b) => b.getClientRects().length && !b.closest(".m-sheet, [role='dialog'], .sr-only") && getComputedStyle(b).backgroundColor === "rgb(201, 242, 77)")
-            // Home's daily loop (the approved mockup, owner Dec 21, 2026): each company has its one lime action, Add to targets on
+            // Home's daily loop (the approved mockup, owner Dec 21, 2026): each company has its one lime action, Add to pipeline on
             // a pick and the way in on a target, one a row; nothing else on Home is lime beside them.
             .filter((b) => { const row = b.closest(".dl [data-pick], [data-target]"); return !row || [...row.querySelectorAll<HTMLElement>("button, a")].filter((x) => getComputedStyle(x).backgroundColor === "rgb(201, 242, 77)").length > 1; })
             .map((b) => b.innerText.replace(/\s+/g, " ").trim().slice(0, 40));
@@ -325,9 +326,9 @@ if (pw && BUILT) {
           tpl: document.querySelector<HTMLElement>("main[data-template]")?.dataset.template ?? null,
         }));
         check(`${w}: the company page is one record page with no second People list`, !co.switch && co.record && !co.peopleTab && co.tpl === "record", co);
-        // A target nobody decides at on file: its next step has three buttons (Find who decides, Not now, Add who you find), each at least as wide as its words.
+        // A target nobody decides at on file: its next step has three buttons (Find who decides, Not now, Add a contact), each at least as wide as its words.
         await pg.goto(`${BASE}/?c=${ALONE}`, { waitUntil: "networkidle" });
-        await pg.locator(".cop-top .cop-acts button", { hasText: "Add who you find" }).waitFor({ timeout: 15_000 }).catch(() => {});
+        await pg.locator(".cop-top .cop-acts button", { hasText: "Add a contact" }).waitFor({ timeout: 15_000 }).catch(() => {});
         const acts = await pg.evaluate(() =>
           [...document.querySelectorAll<HTMLElement>(".cop-top .cop-acts .m-btn")].map((b) => {
             const r = document.createRange();

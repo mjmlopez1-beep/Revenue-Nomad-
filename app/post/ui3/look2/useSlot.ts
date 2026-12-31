@@ -26,12 +26,12 @@ export function useAsks(): Asks | null {
   const mine = useSyncExternalStore(sub, () => put, () => none);
   return me.asks ? { off: [...me.asks.off, ...mine], quiet: me.asks.quiet || mine.size > 0 } : null;
 }
-export function useNotNow(): (id: Offer) => void {
+export function useNotNow(): (id: Offer, said?: string) => void {
   const c = useApp();
   const toast = useToast();
-  return (id) => {
+  return (id, said = "Removed from Home.") => {
     const say = (on: boolean) => (setPut(id, on), c.act({ type: "settings", lookOffer: { id, on } }, { quiet: true }));
-    void say(true).then((r) => (r.ok ? toast("That card is off Home.", false, { action: { label: "Undo", onClick: () => void say(false) } }) : setPut(id, false)));
+    void say(true).then((r) => (r.ok ? toast(said, false, { action: { label: "Undo", onClick: () => void say(false) } }) : setPut(id, false)));
   };
 }
 

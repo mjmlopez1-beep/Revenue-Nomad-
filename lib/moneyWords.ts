@@ -16,6 +16,7 @@
  */
 import { monthOf, monthsApart, plusDays, sameDay, type AfterTerm, type MoneyHead, type PayKind } from "./money";
 import { TOO_MUCH } from "./priceTyped";
+import { SITE_NEEDED } from "./siteNeeded";
 import type { BookTerm, PlanChoice, TermField, WantNext } from "./moneyTypes";
 
 /** What Money keeps at most. Each is said in words the moment it is met (NO, at the end). */
@@ -65,6 +66,8 @@ export const brief = (s: string): string => (s.length <= FITS ? s : `${s.slice(0
 
 /** A company the member has not opened. In a sentence it is "this company". */
 export const LOCKED = "Locked company";
+/** A short name that opens a line or stands alone: "This company". */
+export const opens = (short: string): string => short.replace(/^this company\b/, "This company");
 /** The most of a name one sentence carries. */
 const FITS = 40;
 /** "Norwood Dental, LLC" is "Norwood Dental" in a sentence, and a very long name stops at a word. The whole name is on the page beside its logo. */
@@ -984,6 +987,8 @@ export const NO = {
   hidden: (name: string): string => `You hid ${said(name)} in a case study. Show the name there first.`,
   practice: "A test member can only name a company already on Merlin.",
   company: "Merlin couldn't add that company. Check its name, then try again.",
+  /** A deal is with a company, and a person's name or "Client 1" is none until its website is known. */
+  site: SITE_NEEDED,
   priceFrom: "Pick the month the new price starts.",
   priceProject: "A project has one price. Change it on the contract.",
   pause: "Pick the month the pause starts.",

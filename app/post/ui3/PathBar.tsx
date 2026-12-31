@@ -14,8 +14,8 @@ export interface PathBarProps {
   next: number | null;
   /** On a set-up screen: "Step 2 of 11". Else "5 of 11 done". */
   step?: number;
-  /** "Your path" over the bar (set-up and A2's card); D2's card has its own tab. */
-  title?: boolean;
+  /** "Your path" over the bar (set-up and A2's card); D2's card has its own tab. Null: the count and the bar alone. */
+  title?: boolean | null;
   /** The path after the shorter set-up (journey.ts JOURNEY_AFTER3): this many parts, none of them set-up's. */
   of?: number;
 }
@@ -28,22 +28,41 @@ export function PathBar({ done, next, step, title = true, of }: PathBarProps) {
   return (
     <div className="pb" data-path={step ? `step:${step}/${all}` : `done:${done.size}/${all}`}>
       <p className="pb-t">
-        <span>{title ? "Your path" : s ? "Set up and Day 1" : "Your next steps"}</span>
+        {title === null ? null : <span>{title ? "Your path" : s ? "Set up and Day 1" : "Your next steps"}</span>}
         <span data-path-count>{words}</span>
       </p>
       <div className="pb-bar" role="progressbar" aria-valuemin={0} aria-valuemax={all} aria-valuenow={step ?? done.size} aria-label={words}>
         {s ? <span className="pb-g s">{Array.from({ length: s }, (_, k) => part(k + 1))}</span> : null}
         <span className="pb-g d">{Array.from({ length: all - s }, (_, k) => part(k + 1 + s))}</span>
       </div>
-      <div className="pb-l" aria-hidden>
-        {s ? <span>Set up</span> : null}
-        <span>Day 1</span>
-      </div>
+      {title === null ? null : (
+        <div className="pb-l" aria-hidden>
+          {s ? <span>Set up</span> : null}
+          <span>Day 1</span>
+        </div>
+      )}
     </div>
   );
 }
 
-/** A set-up screen's bar: the parts before it done, it lit. */
-export function SetupBar({ step }: { step: number }) {
+/** Set-up's own steps on the first day (RN_FIRSTDAY): the stops after set-up count on a line of their own. */
+export const SETUP_OWN = 4;
+/** A set-up screen's bar: the parts before it done, it lit. `own`: set-up counts its own steps, one line. */
+export function SetupBar({ step, own = false }: { step: number; own?: boolean }) {
+  if (own)
+    return (
+      <div className="pb pb-own" data-path={`step:${step}/${SETUP_OWN}`}>
+        <div className="pb-g" role="progressbar" aria-valuemin={1} aria-valuemax={SETUP_OWN} aria-valuenow={step} aria-label={`Step ${step} of ${SETUP_OWN}`}>
+          {Array.from({ length: SETUP_OWN }, (_, k) => (
+            <i key={k} className={k + 1 < step ? "on" : k + 1 === step ? "nx" : undefined} />
+          ))}
+        </div>
+        <p className="pb-t">
+          <span data-path-count>
+            Step {step} of {SETUP_OWN}
+          </span>
+        </p>
+      </div>
+    );
   return <PathBar done={new Set(Array.from({ length: step - 1 }, (_, k) => k + 1))} next={step} step={step} />;
 }

@@ -674,7 +674,7 @@ async function rules() {
     z.note("a", "quarry", 0);
     z.answer(2, 1, 1);
     z.tap("a", "later", 5);
-    fault(16, "\"Not now\" on it moves that day, in the plan as on Pipeline", span(5, 13).every((d) => (z.plan(d, 1)!.sent[0].act === "follow") === (z.by("a").due! <= localDay(at(d, 1), "UTC"))) && z.by("a").due! > "2026-12-12", z.by("a").due);
+    fault(16, "\"Later\" on it moves that day, in the plan as on Pipeline", span(5, 13).every((d) => (z.plan(d, 1)!.sent[0].act === "follow") === (z.by("a").due! <= localDay(at(d, 1), "UTC"))) && z.by("a").due! > "2026-12-12", z.by("a").due);
     const hid = walk();
     hid.note("a", "quarry", 0);
     hid.answer(2, 1, 1);

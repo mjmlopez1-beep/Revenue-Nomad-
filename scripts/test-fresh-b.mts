@@ -197,7 +197,7 @@ async function browser() {
     if (!phone) {
       const nm = pg.locator("[data-co-top] [data-co-go]").first();
       let label = (await nm.innerText().catch(() => "")).trim();
-      if (/^Add to targets$/.test(label)) {
+      if (/^Add to pipeline$/.test(label)) {
         await nm.click();
         await pg.waitForTimeout(2500);
         label = (await pg.locator("[data-co-top] [data-co-go]").first().innerText().catch(() => "")).trim();

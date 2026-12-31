@@ -289,7 +289,7 @@ async function browser() {
       const where = `${w} ${c.k}`;
       const { ctx, pg } = await ctxOf();
       await pg.route(/\/api\/table\?record=/, (rt: any) => rt.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ records: [c.rec] }) }));
-      // The member has no deal here, so the page works the step out from this record: Add to targets, with the way in under it.
+      // The member has no deal here, so the page works the step out from this record: Add to pipeline, with the way in under it.
       await pg.goto(`${BASE}/?c=${encodeURIComponent(co.id)}`, { waitUntil: "networkidle", timeout: 45000 }).catch(() => {});
       const up = await pg.waitForSelector(".cop-chain li", { timeout: 20000 }).then(() => true, () => false);
       check(`${where}: the company page and its way in load`, up);

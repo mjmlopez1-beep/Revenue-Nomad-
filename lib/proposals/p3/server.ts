@@ -17,11 +17,10 @@
  */
 import { randomBytes } from "crypto";
 import { caseReady } from "../../evidence/quality";
-import { loadSeed, loadState, tableInternals as T, type State } from "../../table";
+import { casesFor, loadSeed, loadState, tableInternals as T, type State } from "../../table";
 import { emailEnabled } from "../../email";
 import { sendFor } from "../../send";
 import { docAsPrinted } from "../../evidence/printed";
-import { casesOn } from "../../cases/flag";
 import type { PaperBlockData } from "../../cases/paper";
 import { blockFor } from "../../cases/store";
 import { rankedLines, type CaseLine } from "../../evidenceWire";
@@ -110,7 +109,7 @@ function bank(seed: Awaited<ReturnType<typeof loadSeed>>, s: State, memberId: st
   const scored = all.map((c) => ({ c, why: whyOf(c, ck) }));
   const fit = scored.filter((x) => x.why).sort((a, b) => (a.c.label === "Same" ? 0 : a.c.label === "Close" ? 1 : 2) - (b.c.label === "Same" ? 0 : b.c.label === "Close" ? 1 : 2));
   // Drawn from the committed state, once each: a pick is made inside a change.
-  const drawn = new Map(casesOn() ? all.map((c) => [c.id, blockFor(seed, s, memberId, c.id)] as const) : []);
+  const drawn = new Map(casesFor(s, memberId) ? all.map((c) => [c.id, blockFor(seed, s, memberId, c.id)] as const) : []);
   const paper = (id: string) => drawn.get(id) ?? undefined;
   return { all, paper, picks: fit.slice(0, 3).map((x) => proofOf(x.c, x.why!, paper(x.c.id))), rows: scored.map((x) => ({ id: x.c.id, title: x.c.title, client: x.c.client, named: x.c.named, why: x.why ?? "Not a close match for this client", fits: !!x.why })) };
 }

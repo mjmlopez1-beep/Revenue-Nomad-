@@ -172,7 +172,7 @@ async function main() {
   /* ---------- 3. every surface ---------- */
   console.log("\nEvery surface where a person has no email");
   const card = src("app/post/ui3/PersonCard.tsx");
-  const people = src("app/post/ui3/CompanyPeople.tsx");
+  const people = src("app/post/ui3/CompanyPeople.tsx") + src("app/post/ui3/personNote.ts");
   check("the person card: the button for ready, connect and never alike (ClayEnrich with the target and never)", /\(s\.clay === "ready" \|\| s\.clay === "connect" \|\| s\.clay === "never"\) && s\.target\) parts\.push\(<ClayEnrich key="clay" kind=\{s\.target\.kind\} id=\{s\.target\.id\} first=\{first\} never=\{s\.never\}/.test(card));
   check("the company page's people: a name opens the card with the same contact lines; a row's button finds their email (ENRICH_EMAIL)", /<PersonBtn r=\{pref\} className="m-btn m-btn-secondary m-btn-sm">\s*\{s\.clay === "off" \|\| s\.clay === "never" \? `Reach \$\{f\}` : ENRICH_EMAIL\}/.test(readFileSync("app/post/ui3/company/People.tsx", "utf8")));
   // Owner, Dec 18, 2026: a past fractional's row is one line with Connect (it goes through Merlin, no email needed); the

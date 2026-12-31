@@ -26,6 +26,7 @@ import { useApp } from "../shell/pages";
 import { SlackConnect } from "../../ui/SlackConnect";
 import { LINKEDIN } from "@/lib/externalSteps";
 import { Ic } from "./icons";
+import { HowThis } from "../HowThis";
 import "./journey.css";
 
 /** LinkedIn's own page to ask for your data (lib/externalSteps.ts). */
@@ -67,9 +68,9 @@ function useJustDone(memberId: string, j: Journey): ReadonlySet<string> {
   return just;
 }
 
-export function JourneyPanel({ why = {}, all = false }: { /** Opened from Home's one row (PathRow): every step, even with one left. */ all?: boolean; why?: Partial<Record<JourneyKey, string>> } = {}) {
+export function JourneyPanel({ why = {}, all = false, j: shown, onNotNow }: { /** The new Home: the steps they still have, and each one's Not now. */ j?: Journey; onNotNow?: (k: JourneyKey) => void; /** Opened from Home's one row (PathRow): every step, even with one left. */ all?: boolean; why?: Partial<Record<JourneyKey, string>> } = {}) {
   const c = useApp();
-  const j = c.start.journey;
+  const j = shown ?? c.start.journey;
   const just = useJustDone(c.me.id, j);
   if (!j.next && !just.size) return null;
   // All but one step done: the list folds into Home's strip (JourneyStrip).
@@ -80,21 +81,30 @@ export function JourneyPanel({ why = {}, all = false }: { /** Opened from Home's
   const setupDone = setup.every((s) => s.done);
   const setupNow = !!j.next && isSetupKey(j.next.key);
   const rest = j.steps.filter((s) => !isSetupKey(s.key));
+  // The first day's members (RN_FIRSTDAY): each step in its colour, numbered as they stand on the page.
+  const day1 = !!(c.me.firstday || c.me.session || shown);
   const finish: JourneyStep | null = setupDone ? null : { key: "start", n: 1, gets: setup[0]?.gets ?? "", label: c.me.asks ? (setup.find((s) => !s.done) ?? setup[0]).label : FINISH_SETUP.label, why: c.me.asks ? (setup.find((s) => !s.done) ?? setup[0]).why : FINISH_SETUP.why, go: FINISH_SETUP.go, done: false, result: null };
   return (
-    <section className="m-panel m-tabbed jr" aria-labelledby="jr-h" data-journey>
-      <div className="jr-head">
-        <div className="jr-head-t">
-          <p className="m-eyebrow tab forest">Your path</p>
-          <h2 className="jr-t" id="jr-h">
-            {j.next ? "Your path to your next client" : "Every step done"}
-          </h2>
+    <section className={`m-panel m-tabbed jr${day1 ? " jr-day1" : ""}`} {...(shown ? { "aria-label": "Your steps" } : { "aria-labelledby": "jr-h" })} data-journey>
+      {/* The new Home opens this under "Your steps": the title is there already. */}
+      {shown ? null : (
+        <div className="jr-head">
+          <div className="jr-head-t">
+            <p className="m-eyebrow tab forest">Your path</p>
+            <h2 className="jr-t" id="jr-h">
+              {j.next ? "Your path to your next client" : "Every step done"}
+            </h2>
+          </div>
         </div>
-      </div>
-      <PathBar done={new Set(j.steps.filter((s) => s.done).map((s) => s.n))} next={j.next?.n ?? null} title={false} of={setup.length ? undefined : j.of} />
+      )}
+      {finish ? (
+        <PathBar done={new Set(rest.flatMap((s, i) => (s.done ? [i + 2] : [])))} next={setupNow ? 1 : j.next ? rest.indexOf(j.next) + 2 : null} title={shown ? null : false} of={rest.length + 1} />
+      ) : (
+        <PathBar done={new Set(j.steps.filter((s) => s.done).map((s) => s.n))} next={j.next?.n ?? null} title={shown ? null : false} of={setup.length && !shown ? undefined : j.of} />
+      )}
       <ol className="jr-steps">
         {finish ? (
-          <StepRow key="setup" s={finish} now={setupNow} just={false} />
+          <StepRow key="setup" s={finish} now={setupNow} just={false} onNotNow={onNotNow} />
         ) : !setup.length ? null : (
           <li className="jr-step quiet done jr-setup" data-step="setup" data-done="1">
             <span className="jr-mark" aria-hidden>
@@ -108,9 +118,11 @@ export function JourneyPanel({ why = {}, all = false }: { /** Opened from Home's
             </div>
           </li>
         )}
-        {rest.map((s) => {
-          const shown = why[s.key] ? { ...s, why: why[s.key]! } : s;
-          return <StepRow key={s.key} s={shown} now={s === j.next} just={just.has(s.key)} />;
+        {rest.map((s, i) => {
+          const x = why[s.key] ? { ...s, why: why[s.key]! } : s;
+          // Set-up put off is one row, step 1: what follows counts on from it.
+          const shown = finish ? { ...x, n: i + 2 } : x;
+          return <StepRow key={s.key} s={shown} now={s === j.next} just={just.has(s.key)} onNotNow={onNotNow} />;
         })}
       </ol>
       {/* Beside the path (journey.ts JOURNEY_EXTRAS): share a seat you held earns credits, never counted on the path. */}
@@ -125,7 +137,7 @@ export function JourneyPanel({ why = {}, all = false }: { /** Opened from Home's
   );
 }
 
-function StepRow({ s, now, just }: { s: JourneyStep; now: boolean; just: boolean }) {
+function StepRow({ s, now, just, onNotNow }: { onNotNow?: (k: JourneyKey) => void; s: JourneyStep; now: boolean; just: boolean }) {
   const c = useApp();
   const [busy, setBusy] = useState(false);
   // The same "I asked for it" as Settings, Connections (the linkedinRequested action, Me.linkedinRequestedAt); the view is read
@@ -143,6 +155,15 @@ function StepRow({ s, now, just }: { s: JourneyStep; now: boolean; just: boolean
   const cls = `jr-step${quiet ? " quiet" : ""}${s.done ? " done" : ""}${now ? " now" : ""}${just ? " just" : ""}${s.wait ? ` wait-${s.wait}` : ""}`;
   // Network, not connected yet: LinkedIn's file takes about a day, so asking for it is a step of its own that counts.
   const linkedinAsk = now && s.key === "network" && !s.done && !s.wait && c.me.started?.filesOn;
+  const file = (
+    <p className="jr-ask">
+      Using your LinkedIn connections? LinkedIn emails the file in about a day.{" "}
+      <a href={LINKEDIN_EXPORT_URL} target="_blank" rel="noopener noreferrer">
+        Ask LinkedIn for it
+      </a>
+      , then tell Merlin.
+    </p>
+  );
   return (
     <li className={cls} data-step={s.key} data-done={s.done ? "1" : "0"} data-wait={s.wait ?? undefined} data-just={just ? "1" : undefined}>
       <span className="jr-mark" aria-hidden>
@@ -150,7 +171,7 @@ function StepRow({ s, now, just }: { s: JourneyStep; now: boolean; just: boolean
       </span>
       <div className="jr-tx">
         {now ? <span className="jr-next">{s.wait === "due" ? "Your file should be in" : "Next"}</span> : s.wait === "waiting" ? <span className="jr-next jr-wait">Waiting for LinkedIn</span> : null}
-        {!s.done && !quiet && <p className="jr-gets">{s.gets}</p>}
+        {!s.done && !quiet && !onNotNow && <p className="jr-gets">{s.gets}</p>}
         <h3 className="jr-l">
           {/* A later step is one line, and still one tap: the member can do a step before its turn. */}
           {quiet && !s.done && !s.wait ? (
@@ -170,15 +191,8 @@ function StepRow({ s, now, just }: { s: JourneyStep; now: boolean; just: boolean
           // Short cards: the how of a step shows on the step that is next, never on all of them at once.
           <p className="jr-why">{s.why}</p>
         ) : null}
-        {linkedinAsk && (
-          <p className="jr-ask">
-            Using your LinkedIn connections? LinkedIn emails the file in about a day.{" "}
-            <a href={LINKEDIN_EXPORT_URL} target="_blank" rel="noopener noreferrer">
-              Ask LinkedIn for it
-            </a>
-            , then tell Merlin.
-          </p>
-        )}
+        {/* The new Home's panel: a headline, one line and the buttons; how LinkedIn sends the file is one tap away. */}
+        {linkedinAsk ? onNotNow ? <HowThis>{file}</HowThis> : file : null}
       </div>
       <div className="jr-act">
         {quiet ? null : s.done ? (
@@ -199,6 +213,11 @@ function StepRow({ s, now, just }: { s: JourneyStep; now: boolean; just: boolean
             )}
           </>
         )}
+        {onNotNow && !s.done ? (
+          <button type="button" className="h4-link jr-not" onClick={() => onNotNow(s.key)} aria-label={`Not now: ${s.label}`} data-step-notnow={s.key}>
+            Not now
+          </button>
+        ) : null}
       </div>
     </li>
   );

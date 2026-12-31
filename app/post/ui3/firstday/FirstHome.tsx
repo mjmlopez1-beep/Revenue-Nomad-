@@ -5,17 +5,18 @@
  * first worked out in full with a note ready to use, the four others with one tap each, and Slack after that. Every word is what
  * GET /api/table?firstday=home says (lib/firstdayPage.ts). A tile with nothing true to say is not drawn, and the others take its place.
  *
- * "Use this note" puts the company in the pipeline. `onNoteUsed` hands that on to a page around this one; without it the result is
- * said here. `slack={false}`: no Slack card. `children`: what stands there instead.
+ * "Use this note" puts the company in the pipeline and opens the note, ready to go. Until they say it went, the card stays with
+ * "Your note is ready". `onNoteUsed`: told once the note was sent or copied. `onLater`: the guided session's quiet way past it. `slack={false}`: no Slack card. `children`: what stands there instead.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { memberTimeZone } from "@/lib/localDay";
-import { STAGE_WORDS } from "@/lib/pipeline";
+import { STAGE_WORDS, type PipelineRec } from "@/lib/pipeline";
 import { firstHeading, whyWords, type FirstdayHome, type FirstdayLead, type FirstdayPick } from "@/lib/firstdayTypes";
 import { SlackConnect } from "../../../ui/SlackConnect";
 import { calmFetch } from "../../../ui/shared";
 import { openPlans } from "../../Billing";
 import { addTargets, usePipeline } from "../../pipelineStore";
+import { NoteCopied } from "../../SentAsk";
 import { useApp } from "../../shell/pages";
 import { ZeroCredits } from "../../ui";
 import { PageShell } from "../frames";
@@ -28,14 +29,9 @@ const SAVE_LOST = "That didn't save. Try again.";
 /** Slack put off on this page: for the day it is up. */
 const slackOff = (id: string) => `tp_first_slack:${id}`;
 const BG = ["o", "b", "y", "l"];
-export interface NoteUsed {
-  companyId: string;
-  name: string;
-  /** The deal, by its id in the pipeline. */
-  entry: string;
-}
+const wentOut = (e: PipelineRec | undefined) => !!e && (e.stage !== "reach" || !!e.intro?.askedAt);
 
-export function FirstHome({ onNoteUsed, slack = true, children, onNone }: { onNoteUsed?: (x: NoteUsed) => void; slack?: boolean; children?: ReactNode; /** Nothing to lead with, or the first day is over: today's Home. */ onNone: () => void }) {
+export function FirstHome({ onNoteUsed, onNoteOpen, onLater, slack = true, children, onNone }: { onNoteUsed?: () => void; onNoteOpen?: (open: boolean) => void; onLater?: () => void; slack?: boolean; children?: ReactNode; /** Nothing to lead with, or the first day is over: today's Home. */ onNone: () => void }) {
   const c = useApp();
   const [d, setD] = useState<FirstdayHome | null>(null);
   const [failed, setFailed] = useState(false);
@@ -50,6 +46,37 @@ export function FirstHome({ onNoteUsed, slack = true, children, onNone }: { onNo
   }, [onNone]);
   useEffect(() => void read(), [read]);
   const [note, setNote] = useState<string | null>(null);
+  // The server opened these companies as it answered: a page still holding one as locked reads it again, so a tap never meets a lock.
+  const stale = !!d && !c.waiting && [d.lead!, ...d.more].some((p) => p.name && c.byId.get(p.id)?.c.hidden !== false);
+  const told = useRef(false);
+  useEffect(() => {
+    if (!stale || told.current) return;
+    told.current = true;
+    void c.act({ type: "firstday", op: "seen" }, { quiet: true, silentError: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stale]);
+  // The note that was open: sent or copied, it is done. Closed with neither, the card stays.
+  const entries = usePipeline(true).view?.entries;
+  const copied = useRef(false);
+  const onCopied = useCallback(() => {
+    copied.current = true;
+    if (c.me.session) void c.act({ type: "session", op: "copied" }, { quiet: true, silentError: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const opened = useRef<string | null>(null);
+  const open = (id: string) => ((copied.current = false), (opened.current = id), onNoteOpen?.(true), setNote(id));
+  const went = !!opened.current && wentOut(entries?.find((e) => e.company === opened.current));
+  useEffect(() => {
+    if (!went || !opened.current) return;
+    onNoteOpen?.(false);
+    onNoteUsed?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [went]);
+  const closeNote = () => {
+    setNote(null);
+    onNoteOpen?.(false);
+    if (copied.current) onNoteUsed?.();
+  };
   const first = c.me.name.trim().split(/\s+/)[0] || "there";
 
   if (!d)
@@ -82,7 +109,8 @@ export function FirstHome({ onNoteUsed, slack = true, children, onNone }: { onNo
       </PageShell>
     );
   const cos = 1 + d.more.length;
-  const tiles = ([["fit", "g", ["companies", "that fit you"], ["company", "that fits you"]], ["roles", "y", ["open", `${d.fn ?? "leadership"} roles`], ["open", `${d.fn ?? "leadership"} role`]], ["people", "b", ["fractionals have", "worked with them"], ["fractional has", "worked with them"]]] as const).filter(([k]) => d.counts[k]);
+  // Fewer matches than the companies below: "1 company that fits you" over five of them reads wrong, so it is left out, and who worked "with them" too.
+  const tiles = ([["fit", "g", ["companies", "that fit you"], ["company", "that fits you"]], ["roles", "y", ["open", `${d.fn ?? "leadership"} roles`], ["open", `${d.fn ?? "leadership"} role`]], ["people", "b", ["fractionals have", "worked with them"], ["fractional has", "worked with them"]]] as const).filter(([k]) => d.counts[k] && (k === "roles" || (d.counts.fit ?? 0) >= cos));
   return (
     <PageShell template="summary">
       <div className="fh" data-first-home="on">
@@ -104,11 +132,11 @@ export function FirstHome({ onNoteUsed, slack = true, children, onNone }: { onNo
           ) : null}
         </header>
         <div className={`fh-main${d.more.length ? "" : " one"}`}>
-          <Hero key={d.lead!.id} l={d.lead!} d={d} read={read} onNoteUsed={onNoteUsed} onOpenNote={setNote} />
+          <Hero key={d.lead!.id} l={d.lead!} d={d} read={read} onLater={onLater} onOpenNote={open} />
           {d.more.length ? (
             <ul className="fh-side">
               {d.more.map((p, k) => (
-                <Side key={p.id} p={p} cl={BG[k % BG.length]} d={d} read={read} onNote={setNote} />
+                <Side key={p.id} p={p} cl={BG[k % BG.length]} d={d} read={read} onNote={open} />
               ))}
             </ul>
           ) : null}
@@ -116,13 +144,17 @@ export function FirstHome({ onNoteUsed, slack = true, children, onNone }: { onNo
         {slack && d.slack === "ask" ? <Slack fn={d.fn} /> : null}
         {children}
       </div>
-      {note ? <NextStepSheet id={note} rec={null} onClose={() => setNote(null)} /> : null}
+      {note ? (
+        <NoteCopied.Provider value={onCopied}>
+          <NextStepSheet id={note} rec={null} onClose={closeNote} />
+        </NoteCopied.Provider>
+      ) : null}
     </PageShell>
   );
 }
 
 /** Opens a company that is still closed: the usual price, or nothing for today's free one. The page is read again either way. */
-function useOpen(p: FirstdayPick, d: FirstdayHome, read: () => Promise<boolean>) {
+function useOpen(p: FirstdayPick, d: FirstdayHome, read: () => Promise<boolean>, /** Opened: what comes next. */ then?: () => void) {
   const c = useApp();
   const ref = useRef<HTMLButtonElement>(null);
   const [busy, setBusy] = useState(false);
@@ -137,7 +169,8 @@ function useOpen(p: FirstdayPick, d: FirstdayHome, read: () => Promise<boolean>)
     const r = await c.act(p.free ? { ...co, from: "crystal", free: true } : co, { quiet: true, silentError: true });
     await read();
     setBusy(false);
-    if (!r.ok) setErr(r.message || SAVE_LOST);
+    if (!r.ok) return setErr(r.message || SAVE_LOST);
+    then?.();
   };
   const button = (cls: string) => (
     <>
@@ -163,7 +196,7 @@ const under = (p: FirstdayPick) => (p.name && p.head.startsWith(`${p.name} `) ? 
 
 function Side({ p, cl, d, read, onNote }: { p: FirstdayPick; cl: string; d: FirstdayHome; read: () => Promise<boolean>; onNote: (id: string) => void }) {
   const c = useApp();
-  const { button, err } = useOpen(p, d, read);
+  const { button, err } = useOpen(p, d, read, () => c.openCompany(p.id));
   return (
     <li className={`fh-c ${cl}`} data-first-side={p.id}>
       <div className="fh-ct">
@@ -220,43 +253,40 @@ function Side({ p, cl, d, read, onNote }: { p: FirstdayPick; cl: string; d: Firs
   );
 }
 
-function Hero({ l, d, read, onNoteUsed, onOpenNote }: { l: FirstdayLead; d: FirstdayHome; read: () => Promise<boolean>; onNoteUsed?: (x: NoteUsed) => void; onOpenNote: (id: string) => void }) {
+function Hero({ l, d, read, onLater, onOpenNote }: { l: FirstdayLead; d: FirstdayHome; read: () => Promise<boolean>; onLater?: () => void; onOpenNote: (id: string) => void }) {
   const c = useApp();
   const pipe = usePipeline(true).view;
   const { button, err: lost } = useOpen(l, d, read);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const [used, setUsed] = useState(!!l.deal);
-  const done = useRef<HTMLHeadingElement>(null);
-  const entry = pipe?.entries.find((e) => e.company === l.id)?.id ?? l.deal ?? null;
-  /** The company goes to the pipeline once, however often it is tapped (the server keeps one deal a company). */
+  const entry = pipe?.entries.find((e) => e.company === l.id);
+  const here = pipe ? !!entry : !!l.deal;
+  const sent = entry ? wentOut(entry) : !!l.sent;
+  const copied = !!c.me.session?.stops.some((x) => x.k === "note" && x.s === "done");
+  /** The company goes to the pipeline once, however often it is tapped (the server keeps one deal a company), and its note opens. */
   const use = async () => {
     if (busy || !l.name) return;
     setErr(null);
-    setBusy(true);
-    const r = entry ? { ok: true, message: "" } : await addTargets([l.id]);
-    if (!r.ok) {
+    if (!here) {
+      setBusy(true);
+      const r = await addTargets([l.id]);
       setBusy(false);
-      return setErr(r.message || SAVE_LOST);
+      if (!r.ok) return setErr(r.message || SAVE_LOST);
     }
-    const id = entry ?? ("made" in r ? r.made?.[0] : null) ?? "";
-    setBusy(false);
-    if (onNoteUsed) return onNoteUsed({ companyId: l.id, name: l.name, entry: id });
-    setUsed(true);
-    requestAnimationFrame(() => done.current?.focus());
+    onOpenNote(l.id);
   };
-  const here = used && !onNoteUsed;
-  const title = here ? `${l.name} is in your pipeline.` : l.head;
+  const to = entry?.to.name ?? l.who?.name ?? null;
+  const title = sent ? `Your note to ${to ? to.split(/\s+/)[0] : l.name} is sent.` : here ? `${l.name} is in your pipeline.` : l.head;
   return (
-    <section className="fh-hero" aria-labelledby="fh-lead" data-first-lead={l.id} data-first-used={here || undefined}>
+    <section className="fh-hero" aria-labelledby="fh-lead" data-first-lead={l.id} data-first-used={sent ? "sent" : here || undefined}>
       <div className="fh-sc" aria-hidden="true">
         <Scene at="night" />
       </div>
       <div className="fh-hh">
         <span className="fh-lg">{l.name ? <button type="button" className="fh-logo" onClick={() => c.openCompany(l.id)} aria-label={`Open ${l.name}`}><CoTile id={l.id} name={l.name} s={76} /></button> : <span className="fh-shut big"><Shut s={36} /></span>}</span>
         <div>
-          <span className="fh-pill">{here ? "Added" : l.name ? "Ready for you" : "Your best fit"}</span>
-          <h2 id="fh-lead" tabIndex={-1} ref={done}>
+          <span className="fh-pill">{sent ? "Sent" : here ? (copied ? "Note copied" : "Your note is ready") : l.name ? "Ready for you" : "Your best fit"}</span>
+          <h2 id="fh-lead" tabIndex={-1}>
             {l.name && title.startsWith(l.name) ? (
               <>
                 <button type="button" className="fh-name" onClick={() => c.openCompany(l.id)}>
@@ -292,7 +322,7 @@ function Hero({ l, d, read, onNoteUsed, onOpenNote }: { l: FirstdayLead; d: Firs
             ) : null}
           </div>
           <div className="fh-gr">
-            {here ? <Stages /> : null}
+            {here ? <Stages at={entry?.stage ?? (sent ? "sent" : "reach")} /> : null}
             {l.note ? (
               <div className="fh-note" data-first-note>
                 <div className="fh-nh">
@@ -304,21 +334,27 @@ function Hero({ l, d, read, onNoteUsed, onOpenNote }: { l: FirstdayLead; d: Firs
                 ))}
               </div>
             ) : null}
-            {here ? (
-              <div className="fh-acts">
-                <button type="button" className="m-btn m-btn-primary fh-cta" onClick={() => onOpenNote(l.id)} data-first-write>
-                  Open the note
-                  <Arrow />
-                </button>
-                <button type="button" className="fh-link lite" onClick={() => c.openPage("pipeline")}>
-                  See your pipeline
-                </button>
-              </div>
-            ) : (
-              <button type="button" className="m-btn m-btn-primary fh-cta wide" onClick={() => void use()} disabled={busy} aria-busy={busy} data-first-use>
-                {busy ? "Saving" : l.note ? "Use this note" : "Add to pipeline"}
+            {sent ? (
+              <button type="button" className="m-btn m-btn-primary fh-cta wide" onClick={() => c.openPage("pipeline")} data-first-pipe>
+                See your pipeline
                 <Arrow />
               </button>
+            ) : (
+              <div className="fh-acts">
+                <button type="button" className="m-btn m-btn-primary fh-cta" onClick={() => void use()} disabled={busy} aria-busy={busy} {...(here ? { "data-first-write": true } : { "data-first-use": true })}>
+                  {busy ? "Saving" : here ? "Open the note" : l.note ? "Use this note" : l.who ? `Write to ${l.who.name.split(/\s+/)[0]}` : "Write a note"}
+                  <Arrow />
+                </button>
+                {onLater ? (
+                  <button type="button" className="fh-link lite" onClick={onLater} data-first-later>
+                    Later
+                  </button>
+                ) : here ? (
+                  <button type="button" className="fh-link lite" onClick={() => c.openPage("pipeline")}>
+                    See your pipeline
+                  </button>
+                ) : null}
+              </div>
             )}
             <Warn say={err} />
           </div>
@@ -433,17 +469,21 @@ const Changed = ({ v }: { v: NonNullable<FirstdayLead["changed"]> }) => (
     </div>
   </div>
 );
-/** Where the company is now: the pipeline's first stage. */
-const Stages = () => (
-  <ol className="fh-stages" aria-label="Your pipeline. The company is at Target.">
-    {(["reach", "sent", "replied", "meeting", "proposal", "won"] as const).map((s, k) => [STAGE_WORDS[s], k] as const).map(([x, k]) => (
-      <li key={x} className={k ? undefined : "on"} aria-current={k ? undefined : "step"}>
-        <i aria-hidden="true">{k ? null : <Tick />}</i>
-        {x}
-      </li>
-    ))}
-  </ol>
-);
+/** Where the company is now, on the pipeline's own line. */
+const Stages = ({ at }: { at: PipelineRec["stage"] }) => {
+  const line = ["reach", "sent", "replied", "meeting", "proposal", "won"] as const;
+  const now = Math.max(0, line.findIndex((s) => s === at));
+  return (
+    <ol className="fh-stages" aria-label={`Your pipeline. The company is at ${STAGE_WORDS[line[now]]}.`} data-first-stage={line[now]}>
+      {line.map((s, k) => (
+        <li key={s} className={k <= now ? "on" : undefined} aria-current={k === now ? "step" : undefined}>
+          <i aria-hidden="true">{k <= now ? <Tick /> : null}</i>
+          {STAGE_WORDS[s]}
+        </li>
+      ))}
+    </ol>
+  );
+};
 
 /* ---------- after that: Slack ---------- */
 

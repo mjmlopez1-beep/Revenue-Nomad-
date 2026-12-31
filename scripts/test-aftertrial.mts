@@ -259,7 +259,7 @@ async function main() {
   const aha = card("aha");
   const buttons = (h: string) => (h.match(/<button/g) ?? []).length;
   check("aha: the Pro card with her own trial numbers", /data-lane="aha"/.test(aha) && />16(<\/span>)?<\/b>companies opened free/.test(aha) && />3(<\/span>)?<\/b>notes sent/.test(aha), aha);
-  check("aha: a count of 0 is left out (no invented numbers)", !/conversations opened/.test(aha));
+  check("aha: a count of 0 is left out (no invented numbers)", !/conversations started/.test(aha));
   check("aha: one button, to choose Pro, at its own price", buttons(aha) === 1 && />Choose Pro/.test(aha) && /Pro is \$59 a month, or \$590 a year\./.test(aha));
   check("aha: no discount, no comeback offer", !/%|off|discount|half price|comeback|beta/i.test(aha.replace(/<[^>]+>/g, " ")));
   const half = card("halfway");
@@ -326,7 +326,7 @@ async function main() {
   check("Free's company of the day: the same button says it is free", /Open free · 1 left today/.test(ubDay), ubDay);
   // Stress test (Dec 21, 2026): on the trial the company is named already; the button says what opening adds, never "Unlock".
   const ubTrial = unlockBtn({ ...(freeMe as object), proOpens: { left: 39, of: 40 } });
-  check("the trial's button says what opening adds, with today's opens left, and never Unlock", />See who decides<\/button>/.test(ubTrial) && /<small[^>]*>39 left today<\/small>/.test(ubTrial) && !/Unlock/.test(ubTrial), ubTrial);
+  check("the trial's button says what opening adds, with today's opens left, and never Unlock", />See who decides<\/button>/.test(ubTrial) && /<small[^>]*>39 companies left today<\/small>/.test(ubTrial) && !/Unlock/.test(ubTrial), ubTrial);
   check("the company page: one Unlock button, on the top card, no second spend under the name", !/<LockedPair /.test(src("app/post/ui3/Company.tsx")) && (src("app/post/ui3/company/Top.tsx").match(/<UnlockCoButton i=\{i\}/g) ?? []).length === 1 && !/<UnlockCoButton /.test(src("app/post/ui3/Company.tsx")));
   check("Target companies and the first-visit table use the pair too", /<LockedPairCell id=\{i\.c\.id\}/.test(src("app/post/ui3/Targets.tsx")) && /<LockedPair id=\{heroRow\.i\.c\.id\}/.test(src("app/post/workbench/CompaniesWorkbench.tsx")));
   check("search results open the record, whose unlock is the pair", /onClick=\{\(\) => onOpen\(x\.i\.c\.id\)\}/.test(src("app/post/search/SearchResults.tsx")));

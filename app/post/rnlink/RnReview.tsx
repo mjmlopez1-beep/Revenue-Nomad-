@@ -106,7 +106,7 @@ export default function RnReview({
                       }
                     />
                     <span className="rnl-tile" aria-hidden>
-                      {companyInitials(s.company)}
+                      {companyInitials(s.company).slice(0, 1)}
                     </span>
                     <span className="rnl-row-t">
                       <strong>{s.company}</strong>

@@ -3,7 +3,7 @@
  * RN_FIRSTDAY: "1" is on for everyone, "owner" for the test members the owner made (and the owner, who only meets it by finishing
  * set-up again). Anything else is off, and set-up, the trial's start and Home are as they were.
  *
- * The order: the member finishes set-up, unlocks one company for the ordinary price, earns credits back with up to three
+ * The order: the member finishes set-up (or puts its questions off, "Not now"), unlocks one company for the ordinary price, earns credits back with up to three
  * facts about their own client, and only then does the trial start. So everyone pays the same and sees what credits do.
  *
  *   new    set-up is theirs to do, and ends with the step
@@ -34,6 +34,10 @@ export interface Firstday {
   earned?: string[];
   /** The step is over: the trial may start and Home opens. */
   done?: string;
+  /** The new Home's first card (RN_HOME4) was used or put away. */
+  used?: string;
+  /** Who its note is to (`co`: internal id): the one person Merlin names there until that note goes out or is put away (lib/company/records.ts). */
+  to?: { co: string; name: string };
 }
 
 /** Hours the step waits for the member. */
@@ -51,15 +55,16 @@ export const stepOpen = (f: Firstday | undefined, nowMs: number): boolean => !!f
 /** The trial waits for the step, and for nothing else. */
 export const holdsTrial = (f: Firstday | undefined, nowMs: number): boolean => !!firstdayEnv() && stepOpen(f, nowMs);
 
-/** On Me. `day`: a moment as the member's local day. */
-export function firstdayOf(on: boolean, p: { onboarded?: boolean; setupLater?: string; firstday?: Firstday }, nowMs: number, day: (ms: number) => string): "new" | "step" | "home" | undefined {
+/** On Me. `day`: a moment as the member's local day. `stays`: the new Home (RN_HOME4) keeps the first card past that day, until it is used or put away. */
+export function firstdayOf(on: boolean, p: { onboarded?: boolean; setupLater?: string; firstday?: Firstday }, nowMs: number, day: (ms: number) => string, stays = false): "new" | "step" | "home" | undefined {
   if (!on) return undefined;
-  if (!p.onboarded || p.setupLater) return p.firstday?.done ? undefined : "new";
   const f = p.firstday;
+  // "Not now" on the questions: the step comes all the same (at the moment of it), then Home, and set-up is still there to finish.
+  if (!p.onboarded || (p.setupLater && !f)) return "new";
   if (!f) return undefined;
   if (!f.done) return stepOpen(f, nowMs) ? "step" : undefined;
   const done = Date.parse(f.done);
-  return day(done) === day(nowMs) || nowMs - done < HOME_HOURS * H ? "home" : undefined;
+  return day(done) === day(nowMs) || nowMs - done < HOME_HOURS * H || (stays && !f.used) ? "home" : undefined;
 }
 
 /** What the step asks about the member's own client, in order: the first three not on file. Each is a pick, one tap. */

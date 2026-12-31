@@ -268,7 +268,7 @@ await expect("a part nobody named", "all", (s) => void (s.zzFresh = { at: Date.n
     await mutate((s) => void (s.unlocks = { ...obj(s, "unlocks"), "c_pf14.name": [W.ME.id] }));
     w = await who();
     check("warm paths by layer: worked out again after a change they read (an unlock)", L.warmLayersKept(w.seed, w.s, w.m, now) === null);
-    // Add to targets, a stage moved: the member's own deals are none of it.
+    // Add to pipeline, a stage moved: the member's own deals are none of it.
     L.warmLayersOf(w.seed, w.s, w.m, now);
     const f2 = P.foundFor(w.seed, w.s, w.m, now);
     await mutate((s) => void (s.pipeline = { ...obj(s, "pipeline"), [W.ME.id]: { entries: [{ id: "pe_made_up", companyId: "c_pf12", stage: "target", at: new Date(now).toISOString(), addedAt: new Date(now).toISOString() }] } }));

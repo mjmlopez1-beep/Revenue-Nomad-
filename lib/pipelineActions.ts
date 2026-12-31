@@ -18,10 +18,11 @@
  */
 import { firstOrFormer, isReferredLine, keptWithoutName } from "./formerName";
 import { randomBytes } from "crypto";
-import { ActionError, loadSeed, loadState, memberByToken, normName, tableInternals as T, zoneOf, type Member, type Seed, type State } from "./table";
+import { ActionError, home4For, loadSeed, loadState, memberByToken, normName, pipeStartFor, tableInternals as T, usedMoney, zoneOf, type Member, type Seed, type State } from "./table";
 import { isLooking } from "./look";
 import { everyones, ownerRules } from "./ownerFirst";
 import * as P from "./pipeline";
+import { begunKey, keepBegun, passed, startOf } from "./pipeStart";
 import { callOf, dayNear, monthLong, moreFacts, onDay, timeWords, waitsOnMember, type NextFacts } from "./dealNext";
 import { tidy, type DealMore } from "./dealMore";
 import { monthOf } from "./money";
@@ -41,6 +42,7 @@ import { pushInbox } from "./inbox";
 import { gated, type PlanRecord } from "./plan";
 import { callName, firstReplyOn } from "./firstReplyWords";
 import { planTrial } from "./firstReplyServer";
+import { waitKey } from "./home3";
 import { otherWrote } from "./paths/wrote";
 
 const SIGNED_OUT = "You're signed out. Sign in again to see your pipeline.";
@@ -558,6 +560,7 @@ export function pipelineViewOf(seed: Seed, s: State, me: Member, nowMs = Date.no
     if (P.isOpen(e.stage) && e.value) (view.openMonthly += e.value.amount), view.valued++;
   }
   view.entries.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  if (view.bi && pipeStartFor(seed, s, me)) view.start = startOf(s.pipeline?.[me.id], view.entries, today, usedMoney(s, me.id));
   const introAt = new Map(log.entries.map((e) => [e.id, e.introId]));
   for (const x of P.dueFollowUps(s, me.id, nowMs, undefined, own ?? undefined, other)) {
     if (!g.companies.has(x.companyId)) continue;
@@ -1015,6 +1018,7 @@ function performNew(
 export async function performPipeline(token: string | null, raw: Action): Promise<ActionResult> {
   const a = raw as PipelineAction;
   // Home's "Your first reply" is not here while its switch is off: neither are its two actions.
+  if (a.type === "pipeline.begun" && !begunKey(a.key)) throw new ActionError(UNKNOWN);
   if ((a.type === "pipeline.plan" || a.type === "pipeline.opened") && !firstReplyOn()) throw new ActionError(UNKNOWN);
   const nowMs = Date.now();
   const [seed0, s0] = await Promise.all([loadSeed(), loadState()]);
@@ -1029,6 +1033,8 @@ export async function performPipeline(token: string | null, raw: Action): Promis
   const sig0 = corrects ? signalsFor(seed0, s0, me0) : new Map<string, P.CompanySignals>();
   const rep0 = corrects ? repliesFor(s0, me0.id) : new Map<string, string>();
   const p2 = P.pipe2On();
+  /** The pages say "pipeline" for the member's own list (RN_PIPE_START), as `me.pipeStart` does. */
+  const begins = p2 && P.biOn() && pipeStartFor(seed0, s0, me0);
   const naming = a.type === "pipeline.company" || a.type === "pipeline.unsent" ? await import("./dealCompany") : null;
   const file = a.type === "pipeline.company" ? (await import("./moneyStore")).merlinFor(seed0, s0, me0) : null;
   /** A move is taken back whole on both Pipelines, with what Merlin saw because of it: never by a second move, which would set a new day. */
@@ -1119,6 +1125,9 @@ export async function performPipeline(token: string | null, raw: Action): Promis
       return said;
     }
     switch (a.type) {
+      case "pipeline.begun":
+        passed(log, a.key, tap, a.want);
+        return "Saved.";
       case "pipeline.sent": {
         // A drafted note was used at a company outside today's moves (a record, Your network).
         const cid = companyOf(a.companyId);
@@ -1193,7 +1202,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
           else had++;
         }
         const parts = [
-          added ? `Added ${added === 1 ? "1 company" : `${withCommas(added)} companies`} to your pipeline as ${added === 1 ? "a target" : "targets"}.` : "",
+          added ? `Added ${added === 1 ? "1 company" : `${withCommas(added)} companies`} to your pipeline${begins ? "" : ` as ${added === 1 ? "a target" : "targets"}`}.` : "",
           woke ? `${woke === 1 ? "1 company is" : `${withCommas(woke)} companies are`} back in your pipeline.` : "",
           had ? `${had === 1 ? "1 was" : `${had} were`} in it already.` : "",
           locked ? `${locked === 1 ? "1 is" : `${locked} are`} still locked: open ${locked === 1 ? "it" : "them"} first.` : "",
@@ -1219,7 +1228,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         if (woke) return `Back in your pipeline, at ${P.STAGE_WORDS[e.stage]}.`;
         if (!created) return `It's in your pipeline already, at ${P.STAGE_WORDS[e.stage]}${saved ? ", and what you typed is saved" : ""}.`;
         const room = p2 ? roomWords(n0 + 1 - log.entries.length) : "";
-        return tell(e, (d) => `Added at ${P.STAGE_WORDS[d.stage]}.${room}`);
+        return tell(e, (d) => `${p2 ? "Added to your Pipeline" : `Added at ${P.STAGE_WORDS[d.stage]}`}.${room}`);
       }
       case "pipeline.value": {
         // What the deal is worth a month, and the seat pitched: the member's own words, changed on the card.
@@ -1310,7 +1319,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
       case "pipeline.snooze": {
         const e = entry(a.id);
         if (!P.isOpen(e.stage)) throw new ActionError("That deal isn't open anymore.");
-        keep(e, () => P.snoozeFollowUp(e, P.SNOOZE_FOLLOW_UP_DAYS, nowMs, myDay()));
+        keep(e, () => P.snoozeFollowUp(e, a.tomorrow ? 1 : P.SNOOZE_FOLLOW_UP_DAYS, nowMs, myDay()));
         return dueWords(e, (day) => `Snoozed to ${day}.`);
       }
       case "pipeline.hideLate": {
@@ -1330,6 +1339,11 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         const key = String(a.key ?? "");
         if (!ROW_KEY.test(key)) throw new ActionError("That row isn't there anymore.");
         P.hideRow(log, key, !!a.undo, nowMs);
+        // The new Home: "Not now" on the company of their first note puts that note away in the guided session too.
+        const f = s.profiles[me.id]?.firstday;
+        const own = log.entries.find((e) => waitKey(e.id) === key);
+        const x = s.profiles[me.id]?.session;
+        if (own && x && f?.to?.co === own.companyId && home4For(seed, s, me)) x.never = [...(x.never ?? []).filter((k) => k !== "note"), ...(a.undo ? [] : ["note" as const])];
         return a.undo ? "It's back." : "Hidden.";
       }
       case "pipeline.done": {
@@ -1395,7 +1409,8 @@ export async function performPipeline(token: string | null, raw: Action): Promis
           const out = log.entries.filter((e) => ids.has(e.id) && e.stage === "reach" && !e.notes.length && !e.value && !e.pitch && !e.introId && !e.route && !e.conversationId && nowMs - Date.parse(e.createdAt) < 30 * 60_000);
           if (!out.length) throw new ActionError(TOO_LATE);
           for (const e of out) log.entries.splice(log.entries.indexOf(e), 1);
-          return `${out.length === 1 ? "1 company" : `${withCommas(out.length)} companies`} taken out of your targets.`;
+          const n = out.length === 1 ? "1 company" : `${withCommas(out.length)} companies`;
+          return begins ? `Took ${n} out of your pipeline.` : `${n} taken out of your targets.`;
         }
         const e = entry(a.id);
         if (e.stage === "won") throw new ActionError("A won deal stays in your pipeline.");
@@ -1496,7 +1511,11 @@ export async function performPipeline(token: string | null, raw: Action): Promis
     }
   };
   let message = await T.mutate((s, seed): string => {
+    const starts = p2 && P.biOn() && pipeStartFor(seed, s, me0);
+    if (a.type === "pipeline.begun" && !starts) throw new ActionError(UNKNOWN);
+    const had = !!s.pipeline?.[me0.id]?.entries.length;
     const said = change(s, seed);
+    if (starts) keepBegun(s.pipeline![me0.id], had, tap);
     // A deal that stopped being won: what it was signed as counts nowhere in the member's own Money from this very save on.
     noteTakenBack(s, me0.id);
     return said;

@@ -6,7 +6,7 @@
  *   Add a deal       the company, in the shared company field (app/ui/CompanyField.tsx): it suggests as
  *                    the member types and takes a name or a website in any form. One they can see is
  *                    that company, one found by its exact name or website is too, and one Merlin
- *                    doesn't have yet is added with the deal, as they named it. Then the seat pitched, what it is
+ *                    doesn't have yet is added with the deal, as they named it (a person's name or "123" waits for the website). Then the seat pitched, what it is
  *                    worth a month (the member's own figure, with the benchmark range as a hint),
  *                    and the stage to start it in. Free: adding a deal never spends a credit.
  *   Add from a list  companies on the member's own lists (opened, the ideal client, followed) not
@@ -21,8 +21,9 @@ import { COMPANY_PRICE } from "@/lib/tableFields";
 import { CompanyLogo, IconX, LockedName, useToast } from "../../ui/shared";
 import { CompanyField, type CompanyValue } from "../../ui/CompanyField";
 import { findCompany } from "../../ui/find";
-import { SiteAsk } from "../../ui/SiteAsk";
+import { SITE_SHAPE, SiteAsk } from "../../ui/SiteAsk";
 import { hostOf } from "@/lib/companyDirectory";
+import { sharedName, siteSay } from "@/lib/clientNames";
 import { useUi } from "../ui";
 import { icpEmpty, icpMatch, shown, type CoInfo } from "../model";
 import { useApp } from "../shell/pages";
@@ -121,6 +122,8 @@ export function AddDeal({ top, onClose, onAdded, stageAt, start = "reach", today
     const ok = await ui.unlock({ entity: "company", id: r.id, field: "identity" }, { empty: !!r.empty });
     if (ok) pickRec(r);
   };
+  /** "John Smith", "123" or "Client 1": no company is known by it, so the website is needed (lib/clientNames.ts). */
+  const asks = !!picked && "fresh" in picked && !sharedName(picked.name, picked.fresh.website);
   const hint = benchHint(c.view.benchmarks, c.me.function ?? null, picked && "id" in picked ? picked.i : undefined);
   const pitchNow = pitch === "other" ? other.trim() : pitch;
   const go = async () => {
@@ -129,6 +132,8 @@ export function AddDeal({ top, onClose, onAdded, stageAt, start = "reach", today
     if (looking) return setErr("Merlin is looking that company up.");
     if (lockedRec) return setErr(ADD_DEAL_SAY.locked);
     if (!picked) return setErr(ADD_DEAL_SAY.none);
+    const freshSite = "fresh" in picked ? (hostOf(site.current) ?? picked.fresh.website) : null;
+    if ("fresh" in picked && !sharedName(picked.name, freshSite)) return setErr(site.current.trim() && !hostOf(site.current) ? SITE_SHAPE : siteSay(freshSite));
     const sent = proposed ? termsOf(terms, today!) : null;
     if (sent && "say" in sent) return setErr(sent.say);
     const v = proposed ? null : dealValue(val);
@@ -139,7 +144,7 @@ export function AddDeal({ top, onClose, onAdded, stageAt, start = "reach", today
     let id = "id" in picked ? picked.id : null;
     if (!id && "fresh" in picked) {
       // A company the member names that Merlin doesn't have: added the way Add a company adds one, then the deal.
-      const a = await ui.act({ type: "add", company: picked.fresh.name, website: picked.fresh.website ?? hostOf(site.current) ?? undefined }, { quiet: true, silentError: true });
+      const a = await ui.act({ type: "add", company: picked.fresh.name, website: freshSite ?? undefined, deal: true }, { quiet: true, silentError: true });
       id = a.ok ? ((a as { id?: string }).id ?? null) : null;
       if (!id) return (setBusy(false), setErr(a.ok ? "Merlin couldn't add that company. Check its name, then try again." : a.message));
       setPicked({ id, name: picked.name });
@@ -147,7 +152,8 @@ export function AddDeal({ top, onClose, onAdded, stageAt, start = "reach", today
     const r = await pipelineAct({ type: "pipeline.deal", companyId: id!, stage, value: v, pitch: pitchNow || null, ...(sent && "terms" in sent ? { terms: sent.terms } : {}) } as never);
     setBusy(false);
     if (!r.ok) return /value|worth|number|month/i.test(r.message) ? (setValErr(r.message), setErr(ADD_DEAL_SAY.value)) : setErr(r.message);
-    if (said) said(r.message, picked.name, pipelineNow()?.entries.find((e) => e.company === id && e.stage !== "lost"));
+    const deal = pipelineNow()?.entries.find((e) => e.company === id && e.stage !== "lost");
+    if (said) said(r.message, deal?.name ?? picked.name, deal);
     else toast(r.message);
     onAdded(id!);
   };
@@ -188,9 +194,9 @@ export function AddDeal({ top, onClose, onAdded, stageAt, start = "reach", today
           </span>
         )}
         {co && picked && "id" in picked && stageAt.has(picked.id) && <span className="pl2-small">In your pipeline already, at {stageAt.get(picked.id)}.</span>}
-        {co && picked && "fresh" in picked && <span className="pl2-small">{ADD_DEAL_SAY.fresh}</span>}
+        {co && picked && "fresh" in picked && !asks && <span className="pl2-small">{ADD_DEAL_SAY.fresh}</span>}
         {/* The website may be a company Merlin has already: it is looked up again with it. */}
-        {co && picked && "fresh" in picked && !picked.fresh.website && !noSite && <SiteAsk key={picked.name} name={picked.name} onSave={(w) => choose({ name: picked.name, website: w })} onSkip={() => (setNoSite(true), (site.current = ""))} onDraft={(t) => (site.current = t)} />}
+        {co && picked && "fresh" in picked && (asks || (!picked.fresh.website && !noSite)) && <SiteAsk key={picked.name} name={picked.name} onSave={(w) => choose({ name: picked.name, website: w })} onSkip={asks ? undefined : () => (setNoSite(true), (site.current = ""))} onDraft={(t) => ((site.current = t), setErr(null))} />}
         {lockedRec && (
           <span className="pl2-found">
             <CompanyLogo name="" domain={null} hidden seed={lockedRec.id} />

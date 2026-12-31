@@ -2,16 +2,17 @@
 
 /**
  * Money's chart (RN_BI; owner, Dec 29, 2026: "This is the best chart of the bunch"): twelve months from this one, a line for each
- * client and each proposal, then what they all come to in the best case and the gap to the goal as lines of their own. What a
- * proposal brings after its locked months is a lighter blue.
+ * client and each proposal, then three totals: Committed, Best case and Gap to goal, each month its own amount (owner, Dec 31, 2026).
+ * What a proposal brings after its locked months is a lighter blue.
  * A small client is as easy to read as a big one, and a gap takes one line however large it is.
  *
  * Each month is a button: it says all of its numbers (so the chart can be read with no picture), shows them under the pointer,
  * and opens the month beside the chart. The black marker says what to add to the proposals (lib/moneyAim.ts toAdd), and by when.
  */
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { CLOSE_SAY, addWords, shortOf, type toAdd } from "@/lib/moneyAim";
+import { CLOSE_SAY, addWords, shortOf, totalsOf, type toAdd } from "@/lib/moneyAim";
 import type { MoneyPage, RowView } from "@/lib/moneyTypes";
+import { opens } from "@/lib/moneyWords";
 import { usd } from "../chart";
 
 type Tone = "signed" | "stay" | "sign" | "after" | "once";
@@ -65,13 +66,24 @@ function runs(list: readonly number[]): Run[] {
   });
   return out;
 }
+/** The same over all twelve months, those with nothing too: a total says $0. Months with no amount at all (no goal yet) are left out. */
+function stretches(list: readonly (number | null)[]): Run[] {
+  const out: Run[] = [];
+  list.forEach((cents, i) => {
+    const had = out[out.length - 1];
+    if (cents === null) return;
+    if (had && had.z === i && !had.cents === !cents && near(had.cents, cents)) had.z = i + 1;
+    else out.push({ a: i, z: i + 1, cents });
+  });
+  return out;
+}
 const pays = (r: RowView) => r.cells.reduce((n, c) => n + c.committed + c.forecast + c.once, 0);
 /** The lines of the chart: who pays, a block for as long as they pay the same and are as sure, and who may. Projects have a line of their own. */
 function linesOf(page: MoneyPage): { client: Line[]; deal: Line[]; sum: (k: "client" | "deal", from: number) => Block[] } {
   const won = new Set(page.source.deals.filter((d) => d.won).map((d) => d.id));
   const out: Record<"client" | "deal", { line: Line; total: number[] }[]> = { client: [], deal: [] };
   for (const r of [...page.rows].sort((a, b) => pays(b) - pays(a))) {
-    const name = r.face.short;
+    const name = opens(r.face.short);
     const put = (k: "client" | "deal", key: string, label: string, blocks: Block[]) => {
       if (!blocks.length) return;
       const total = page.months.map((_, i) => blocks.reduce((n, b) => n + (b.tone !== "once" && b.a <= i && i < b.z ? b.cents : 0), 0));
@@ -119,9 +131,11 @@ export function monthWords(page: MoneyPage, i: number): string {
     .join(" ");
 }
 
+/** A month at its goal or over it. */
+const GOAL_MET = "Goal reached";
 const ROW = 34, PHONE_ROW = 50, BAR = 25;
 
-export function BiChart({ page, add: ask, goal = true, sel, onMonth, onAdd, nameGo, drafts }: { page: MoneyPage; /** The clients still to be kept (lib/gdrive/found.ts draftsPage). */ drafts?: MoneyPage | null; /** What the marker says. */ add?: ReturnType<typeof toAdd>; goal?: boolean; sel?: string | null; onMonth?: (month: string) => void; /** The marker was tapped. */ onAdd?: () => void; /** What a tap on a name does: its company's page. Null: the name is plain text. */ nameGo?: (r: RowView) => (() => void) | null }) {
+export function BiChart({ page, add: ask, goal = true, sel, onMonth, onAdd, nameGo, onGoal, drafts }: { page: MoneyPage; /** Opens the goal, where the page asks for one. */ onGoal?: () => void; /** The clients still to be kept (lib/gdrive/found.ts draftsPage). */ drafts?: MoneyPage | null; /** What the marker says. */ add?: ReturnType<typeof toAdd>; goal?: boolean; sel?: string | null; onMonth?: (month: string) => void; /** The marker was tapped. */ onAdd?: () => void; /** What a tap on a name does: its company's page. Null: the name is plain text. */ nameGo?: (r: RowView) => (() => void) | null }) {
   const box = useRef<HTMLDivElement>(null);
   const [w, setW] = useState(0);
   const [at, setAt] = useState<number | null>(null);
@@ -157,11 +171,14 @@ export function BiChart({ page, add: ask, goal = true, sel, onMonth, onAdd, name
     return [...own, { key: `${k}:more`, name: `${all.length - own.length} more`, blocks: lines.sum(k, own.length), more: k }];
   };
   const [clients, deals, waits] = [some("client"), some("deal"), some("draft")];
-  const best = runs(page.months.map((m) => m.best));
-  const gaps = goals ? runs(page.months.map(shortOf)) : [];
+  const totals = totalsOf(page);
+  const [committed, best, gaps] = [stretches(totals.committed), stretches(totals.best), goals ? stretches(totals.gap) : []];
+  const short = gaps.filter((g) => g.cents > 0);
+  /** With no goal the line asks for one. */
+  const asks = goal && !goals && !!onGoal;
   const none = !clients.length && !deals.length && !waits.length;
   const names = [...clients, ...deals, ...waits].map((l) => l.name);
-  const L = small ? 0 : Math.min(168, Math.max(goals ? 100 : 92, ...names.map((n) => wide(n, 14.6) + 18)));
+  const L = small ? 0 : Math.min(168, Math.max(goals || asks ? 100 : 92, ...names.map((n) => wide(n, 14.6) + 18)));
   const H = small ? PHONE_ROW : ROW;
   const T = add ? 38 : 6;
   let y = T;
@@ -173,8 +190,10 @@ export function BiChart({ page, add: ask, goal = true, sel, onMonth, onAdd, name
   const dealY = deals.map(row);
   const rule1 = clients.length || deals.length ? (y += 5) : null;
   if (rule1) y += 5;
-  const bestY = clients.length || deals.length || goals ? row() : null;
-  const gapY = goals ? row() + 3 : null;
+  const sums = clients.length > 0 || deals.length > 0 || goals;
+  const signedY = sums ? row() : null;
+  const bestY = sums ? row() : null;
+  const gapY = goals || (asks && sums) ? row() + 3 : null;
   if (gapY !== null) y += 3;
   const rule3 = waits.length && y > T ? (y += 5) : null;
   if (rule3) y += 5;
@@ -258,9 +277,35 @@ export function BiChart({ page, add: ask, goal = true, sel, onMonth, onAdd, name
       {l.blocks.map((b, k) => bar(`${l.key}:${k}`, b, top))}
     </g>
   );
+  /** One stretch of Committed or of Best case. Months with nothing say $0. */
+  const total = (b: Run, k: number, top: number, signed: boolean) => {
+    const [x, bw, on] = [X(b.a) + 2, X(b.z) - X(b.a) - 4, signed && b.cents > 0];
+    const t = small ? null : (b.cents ? [`${usd(b.cents)} a month`, usd(b.cents)] : ["$0"]).find((s) => wide(s, 14.6) + 18 <= bw);
+    return (
+      <g key={k}>
+        <rect x={x} y={barY(top) - 1} width={bw} height={BAR + 3} rx="7" fill={on ? FILL.signed : b.cents ? "#e4ece8" : "#f3f6f5"} />
+        {t && (
+          <text x={x + 12} y={barY(top) + 18} fontSize="14" fontWeight="700" fill={on ? "#fff" : b.cents ? INK : MUTE}>
+            {t}
+          </text>
+        )}
+      </g>
+    );
+  };
   const pill = (g: Run, k: number) => {
     const top = barY(gapY!);
     const [x, gw] = [X(g.a) + 2, X(g.z) - X(g.a) - 4];
+    if (!g.cents)
+      return (
+        <g key={k}>
+          <rect x={x} y={top - 1} width={gw} height={BAR + 3} rx="7" fill={FILL.stay} />
+          {!small && wide(GOAL_MET, 14.6) + 18 <= gw && (
+            <text x={x + 12} y={top + 18} fontSize="14" fontWeight="700" fill={ON.stay}>
+              {GOAL_MET}
+            </text>
+          )}
+        </g>
+      );
     const t = small ? null : [`${usd(g.cents)} a month`, usd(g.cents)].find((s) => wide(s, 14.6) + 26 <= gw - 4);
     const pw = t ? wide(t, 14.6) + 26 : 0;
     // Clear of the marker's line, when there is room.
@@ -319,34 +364,22 @@ export function BiChart({ page, add: ask, goal = true, sel, onMonth, onAdd, name
             {rule1 && <line x1="0" x2={w} y1={rule1} y2={rule1} stroke="#b9c5bf" />}
             {rule2 && <line x1="0" x2={w} y1={rule2} y2={rule2} stroke="#dfe6e2" />}
             {clients.map((l, i) => drawn(l, clientY[i]))}
+            {signedY !== null && (
+              <g data-total="committed">
+                {label("Committed", signedY, amount(committed, " a month"))}
+                {committed.map((b, k) => total(b, k, signedY, true))}
+              </g>
+            )}
             {bestY !== null && (
-              <g>
-                {label("Best case", bestY, amount(best, " a month") || "$0")}
-                {best.map((b, k) => {
-                  const [x, bw] = [X(b.a) + 2, X(b.z) - X(b.a) - 4];
-                  const t = small ? null : [`${usd(b.cents)} a month`, usd(b.cents)].find((s) => wide(s, 14.6) + 18 <= bw);
-                  return (
-                    <g key={k}>
-                      <rect x={x} y={barY(bestY) - 1} width={bw} height={BAR + 3} rx="7" fill="#e4ece8" />
-                      {t && (
-                        <text x={x + 12} y={barY(bestY) + 18} fontSize="14" fontWeight="700" fill={INK}>
-                          {t}
-                        </text>
-                      )}
-                    </g>
-                  );
-                })}
+              <g data-total="best">
+                {label("Best case", bestY, amount(best, " a month"))}
+                {best.map((b, k) => total(b, k, bestY, false))}
               </g>
             )}
             {gapY !== null && (
-              <g>
-                {label("Gap to goal", gapY, gaps.length ? amount(gaps, " a month") : "None", gaps.length ? BAD : INK)}
+              <g data-total="gap">
+                {label("Gap to goal", gapY, asks ? "" : short.length ? amount(gaps, " a month") : GOAL_MET, short.length ? BAD : INK)}
                 {gaps.map(pill)}
-                {!gaps.length && !small && (
-                  <text x={X(0) + 14} y={barY(gapY) + 18} fontSize="13" fontWeight="600" fill="#0e6b4f">
-                    You hit your goal every month
-                  </text>
-                )}
               </g>
             )}
             {deals.map((l, i) => drawn(l, dealY[i]))}
@@ -402,6 +435,11 @@ export function BiChart({ page, add: ask, goal = true, sel, onMonth, onAdd, name
                 </button>
               ),
           )}
+        {asks && gapY !== null && w > 0 && (
+          <button type="button" className="bi-lk bi-setgoal" style={small ? { right: 0, top: gapY - 3 } : { left: X(0) + 14, top: gapY + 6 }} onClick={onGoal}>
+            Set your goal
+          </button>
+        )}
         {add && w > 0 && (
           <div className="bi-mark" style={{ left: fx }}>
             {onAdd ? (
@@ -447,6 +485,7 @@ export function BiChart({ page, add: ask, goal = true, sel, onMonth, onAdd, name
                 Gap<em>{usd(shortOf(tip))}</em>
               </span>
             )}
+            {goals && tip.goal !== null && !shortOf(tip) && <span>{GOAL_MET}</span>}
             {tip.once + tip.onceMaybe > 0 && (
               <span>
                 <i style={{ background: FILL.once }} />
@@ -468,7 +507,7 @@ export function BiChart({ page, add: ask, goal = true, sel, onMonth, onAdd, name
 }
 
 /** What the colors stand for: only the ones the chart has. */
-export function Legend({ page, goal = true, drafts }: { page: MoneyPage; drafts?: MoneyPage | null; goal?: boolean }) {
+export function Legend({ page, goal = true, drafts, title = "Next 12 months" }: { title?: string; page: MoneyPage; drafts?: MoneyPage | null; goal?: boolean }) {
   const { sum } = page;
   const on = [
     { k: "signed", t: "Signed", c: FILL.signed, is: sum.committed > 0 },
@@ -481,7 +520,7 @@ export function Legend({ page, goal = true, drafts }: { page: MoneyPage; drafts?
   ].filter((x) => x.is);
   return (
     <div className="bi-leg">
-      <b>Next 12 months</b>
+      <b>{title}</b>
       <p>
         {on.map((x) => (
           <span key={x.k}>

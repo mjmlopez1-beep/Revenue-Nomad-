@@ -275,8 +275,15 @@ const FIRST_WORDS: Record<"sent" | "replied" | "won", { title: (co: string | nul
   won: { title: (co) => (co ? `Your first win: ${co}.` : "Your first win."), line: "It's in your pipeline under Won." },
 };
 
+/** The new Home (RN_HOME4). */
+const FIRST_SAID: Record<"sent" | "replied" | "won", (co: string | null) => string> = {
+  sent: (co) => (co ? `You sent your first note to ${co}.` : "You sent your first note."),
+  replied: (co) => (co ? `${co} sent your first reply.` : "You got your first reply."),
+  won: (co) => (co ? `${co} is your first win.` : "You won your first client."),
+};
+
 /** The milestone Home marks now: the member's Me.milestone, kept on screen until closed (the server clears it once recorded). */
-export function Firsts({ me, pipe, wait = false }: { me: Me; pipe: PipelineView | null; /** Something above says it now, or may: it waits, unseen. */ wait?: boolean }) {
+export function Firsts({ me, pipe, wait = false, home4 = false }: { home4?: boolean; me: Me; pipe: PipelineView | null; /** Something above says it now, or may: it waits, unseen. */ wait?: boolean }) {
   const c = useApp();
   const [shown, setShown] = useState<NonNullable<Me["milestone"]> | null>(null);
   const [closed, setClosed] = useState<string | null>(null);
@@ -297,7 +304,7 @@ export function Firsts({ me, pipe, wait = false }: { me: Me; pipe: PipelineView 
         <Ic n="sparkle" size={22} />
       </span>
       <div>
-        <b>{words.title(co)}</b>
+        <b>{home4 ? FIRST_SAID[shown.kind](co) : words.title(co)}</b>
         <span className="m-sub">{words.line}</span>
       </div>
       <div className="hfs-acts">

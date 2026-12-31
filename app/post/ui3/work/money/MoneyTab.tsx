@@ -24,7 +24,9 @@ import { B, Card, placeAt, placeNow, useWide, type Place } from "./parts";
 import { Agreed, Each, Goal, Moved, Renewal, Won } from "./Plan";
 import { Sow } from "./Sow";
 import { Add, Ask, Pay, Terms, Ways } from "./Start";
-import { AimPage, BiHome, BiOne, keepSide } from "./bi/Home";
+import { AimPage, BiHome, BiOne, keepSide, nobodyYet } from "./bi/Home";
+import { MoneyBegin } from "./bi/slot";
+import { pass, useHeld } from "../pipeline/start/begin";
 import { Earned } from "./bi/Earned";
 import { Build } from "./bi/Build";
 import { Drafts, Setup } from "./bi/Setup";
@@ -130,6 +132,10 @@ export function MoneyTab({ tabs: bar, toBoard, openDeal, addDeal, at, toDeals }:
     return () => clearTimeout(t);
   }, [page, app?.byId, app?.me]); // eslint-disable-line react-hooks/exhaustive-deps
   const here = stack[stack.length - 1];
+  // Their agreements are being read, or a list from Claude or ChatGPT is here: that is done, wherever it was tapped.
+  const did = here.k === "sow" ? "upload" : here.k === "drafts" ? "build" : null;
+  const ahead = !!did && !!view?.start?.ahead.includes(did);
+  useEffect(() => void (did && ahead && pass(did)), [did, ahead]);
 
   /* ---- where each screen was scrolled to ---- */
   const scrolls = useRef<Place[]>([]);
@@ -391,9 +397,18 @@ function Screen({ r }: { r: Route }) {
       return <First />;
   }
 }
+/** Its start page is behind them, whatever the last answer said. */
+let behind = false;
 /** Money, or the ways in while nothing is on file. */
 function First() {
   const { page, bi } = useMo();
+  const { view } = usePipeline();
+  // The start page, until something on it is tapped or there is something of theirs to show. What was typed a moment ago may not be in the pipeline's own answer yet.
+  const real = !nobodyYet(page) || page.goal.cents !== null;
+  if (!view?.start?.money) behind = false;
+  else if (real) behind = true;
+  const begins = useHeld(bi && !!view?.start?.money && !real && !behind, real);
+  if (begins) return <MoneyBegin />;
   if (bi) return <BiHome />;
   return page.empty ? <Ways first /> : <Home />;
 }

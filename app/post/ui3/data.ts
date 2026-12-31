@@ -90,7 +90,7 @@ const sharedBase = keepLast(baseRows);
 type PathsNow = ReturnType<typeof usePaths>["view"];
 type WarmNow = ReturnType<typeof useWarmShared>["data"];
 const sharedLists = keepLast((base: ReturnType<typeof baseRows>, me: Parameters<typeof targetRows>[1], paths: PathsNow, warm: WarmNow, inPipe: ReadonlySet<string>, open: ReadonlySet<string>) =>
-  targetLists(targetRows(base, me, { counts: paths?.counts ?? null, warm: warm?.rows ?? null, lockedAt: warm?.lockedAt ?? null, inPipe, open })),
+  targetLists(targetRows(base, me, { counts: paths?.counts ?? null, warm: warm?.rows ?? null, lockedAt: warm?.lockedAt ?? null, signs: paths?.signs ?? null, off: paths?.off ?? null, inPipe, open })),
 );
 
 /** Companies' base rows (fit, own, hiring) for the member's companies: the very rows Companies counts with, shared. */
@@ -156,12 +156,12 @@ export function useCoActs() {
 
 /**
  * The one answer to Add to pipeline, on every surface (competitive audit section 7: one verb, and the next step offered
- * right after): "Added to your targets. Next: write to them." with Write a note, which opens the company with
+ * right after): "Added to your pipeline. Next: write to them." with Write a note, which opens the company with
  * its note drafted (or `draft` when the caller has the note in place, as the company page does). A refusal says why.
  */
 export function pipeAddedToast(toast: ToastFn, res: { ok: boolean; message?: string }, go: { id: string; openCompany: (id: string) => void; draft?: () => void; /** Under a sheet that opens while it shows. */ behind?: boolean }) {
   if (!res.ok) return toast(res.message || "That didn't go through. Try again.", true);
-  const said = res.message || "Added to your targets.";
+  const said = res.message || "Added to your pipeline.";
   if (/already/i.test(said)) return toast(said);
   toast(`${said} Next: write to them.`, false, {
     ms: 9000,

@@ -18,7 +18,7 @@ import { askWords, saidYes, saysWho, yesNow } from "../policy/yeses";
 import { randomBytes } from "crypto";
 import { asPrinted } from "./printed";
 import { forCaller } from "./forCaller";
-import { loadSeed, loadState, memberByToken, storyProofOf, tableInternals as T, viewPatch, type Member, type Seed, type State } from "../table";
+import { casesFor, loadSeed, loadState, memberByToken, needFor, pulseCaseFor, storyProofOf, tableInternals as T, viewPatch, type Member, type Seed, type State } from "../table";
 import { FUNCTIONS, currentValue } from "../tableFields";
 import { toStandard } from "../industryMap";
 import { PRICES } from "../billing/rules";
@@ -30,7 +30,8 @@ import type { Cell } from "../tableTypes";
 import { isPlain } from "../mcp/apps";
 import { unclearedOn } from "../scan/clearedOnFile";
 import { AI_CONSENT_CASE, AiCaseProblem, caseText, clientLabelOf, clientSpellings, cleanAnswer, draftTitle, numbersOk, parseOutcomes, scrubClient, whoOf, writeWithAi } from "./draft";
-import { caseMotionOf, rankCases, scoreCase, type CompanyFacts } from "./match";
+import { FOUNDER_REASON, FOUNDER_WHY, caseMotionOf, rankCases, scoreCase, type CompanyFacts } from "./match";
+import { needEnv } from "../need";
 import { closestCase, type ClosestProof, type ProofCase } from "./closest";
 import { allTags, cleanTags, fitTags, suggestTags } from "./tags";
 import { nameMayShow } from "../california";
@@ -137,8 +138,6 @@ export function companyIdOf(seed: Seed, s: State, pub: unknown): string | null {
   return typeof pub === "string" && pub ? mapsOf(T.graph(seed, s)).companies.get(pub) ?? null : null;
 }
 
-const FOUNDER_REASON = "Move off founder-led sales";
-const FOUNDER_WHY = "Founder-led sales ceiling";
 /**
  * A company's free facts and signals, read from the table as every member sees them free
  * (industry, size, revenue, motion; each seat's function, status, why they hired and why now; open
@@ -502,7 +501,7 @@ export async function listEvidence(token: string | null, o: { reveal?: boolean; 
   const me = meOf(seed, s, token);
   const mine = mineIn(s, me.id);
   const tags = { categories: fitTags().categories.map((c) => c.name), tags: allTags() };
-  const common = { limit: L.cases, tags, problems: [...PROBLEMS], motions: [...CASE_MOTIONS], ai: aiState(s, me.id), ...(pulseCaseOn() ? { kit: { rn: rnState(s, me.id), ...(pulseWinsOn() && T.closeNow(s, me.id, nowMs) ? { wins: winsViewIn(seed, s, me.id), ...(pulseOn() ? { pulse: pulseViewIn(seed, s, me.id) } : {}) } : {}) } } : {}) };
+  const common = { limit: L.cases, tags, problems: [...PROBLEMS], motions: [...CASE_MOTIONS], ai: aiState(s, me.id), ...(pulseCaseFor(s, me.id) ? { kit: { rn: rnState(s, me.id), ...(pulseWinsOn() && T.closeNow(s, me.id, nowMs) ? { wins: winsViewIn(seed, s, me.id), ...(pulseOn() ? { pulse: pulseViewIn(seed, s, me.id) } : {}) } : {}) } } : {}) };
   if (!T.closeNow(s, me.id, nowMs)) return { canUse: false, plan: CLOSE_EVIDENCE, upgrade: upgradeUrl(base(o.origin), "evidence"), kept: mine.length, cases: [], ...common, tags: { categories: tags.categories, tags: [] }, ai: { on: false, agreed: common.ai.agreed } };
   const earns = earnsIn(seed, s, me, nowMs);
   const cases = [...mine].sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0)).map((c) => ({ ...caseView(c, !!o.reveal), ...(earns.has(c.id) ? { earns: earns.get(c.id)! } : {}) }));
@@ -605,7 +604,7 @@ export function proofPickerIn(seed: Seed, s: State, memberId: string, nowMs = Da
   return (companyId) => {
     if (kept.has(companyId)) return kept.get(companyId)!;
     const f = facts.get(companyId);
-    const r = f ? closestCase(cases, f) : null;
+    const r = f ? closestCase(cases, { ...f, work: () => companyFactsIn(seed, s, companyId)! }) : null;
     kept.set(companyId, r);
     return r;
   };
@@ -765,12 +764,12 @@ export async function saveCase(token: string | null, input: Record<string, unkno
     const me0 = memberByToken(seed0, token, s0);
     if (me0) seats = seatRecordsIn(seed0, s0, me0.id);
   }
-  const settle = (work: EvidenceCase) => {
-    if (o.page && casesOn()) work.page = { ...work.page, ...o.page };
+  const settle = (work: EvidenceCase, two: boolean) => {
+    if (o.page && two) work.page = { ...work.page, ...o.page };
     const seat = o.agent === undefined ? undefined : seatFor(work, seats);
     if (seat) applySeatRecord(work, seat);
-    if (casesOn() && work.quote) work.quote = asReviewed(work, work.quote) ?? { text: work.rn!.review!.text, by: work.rn!.review!.by, title: work.rn!.review!.title, where: "" };
-    if (o.page && casesOn()) compose(work);
+    if (two && work.quote) work.quote = asReviewed(work, work.quote) ?? { text: work.rn!.review!.text, by: work.rn!.review!.by, title: work.rn!.review!.title, where: "" };
+    if (o.page && two) compose(work);
   };
   await readyToName();
   return T.mutate((s, seed) => {
@@ -785,7 +784,7 @@ export async function saveCase(token: string | null, input: Record<string, unkno
       c = blank(newId(), now(nowMs));
       const work = structuredClone(c);
       applyPatch(work, patch, now(nowMs));
-      settle(work);
+      settle(work, casesFor(s, me.id));
       markWho(work, o.agent, o.keepCheck);
       mine.push(work);
       nameTyped(seed, s, me.id, null, work, nowMs);
@@ -794,7 +793,7 @@ export async function saveCase(token: string | null, input: Record<string, unkno
     // Changed on a copy: a refusal leaves the stored case as it was.
     const work = structuredClone(c);
     applyPatch(work, patch, now(nowMs));
-    settle(work);
+    settle(work, casesFor(s, me.id));
     markWho(work, o.agent, o.keepCheck);
     nameTyped(seed, s, me.id, c, work, nowMs);
     if (!work.quote) delete c.quote;
@@ -808,10 +807,11 @@ export async function saveCase(token: string | null, input: Record<string, unkno
     Object.assign(c, work);
     if (c.clientName !== name) dropPub(s, me.id, c.id);
     else if (was && !c.clientNamed) hidePub(s, me.id, c.id);
-    // Hidden here, or another client: the old one's color and logo go, and a two-page link's address that named them ends (lib/cases/store.ts nameClient).
+    // Hidden here, or another client: the old one's color and logo go, and every link sent before stops naming them (lib/cases/store.ts nameClient).
+    // Only hides, so it is casesOn, never casesFor: a hidden name waits for no member's date.
     if (casesOn() && was && (!c.clientNamed || c.clientName !== name)) {
       if (c.page) (delete c.page.brand, delete c.page.asked);
-      for (const l of s.caseShare?.[me.id] ?? []) if (l.caseId === c.id && l.paper) hideOne(s, l, name, true, nowMs);
+      for (const l of s.caseShare?.[me.id] ?? []) if (l.caseId === c.id) hideOne(s, l, name, true, nowMs);
       hideInDrafts(s.proposals, me.id, c.id, { clientName: name, clientSite: c.clientSite, clientLabel: c.clientLabel });
     }
     return caseView(c, o.agent === undefined);
@@ -944,6 +944,9 @@ export async function draftFromSeat(token: string | null, seatId: unknown, o: { 
 
 /* ---------- matching ---------- */
 
+/** "Same" needs two facts that match for this member (RN_NEED, lib/evidence/match.ts `strict`). */
+const strictFor = (seed: Seed, s: State, memberId: string): boolean => !!needEnv() && needFor(seed, s, T.memberIndex(seed, s).byId.get(memberId) ?? null);
+
 /** The member's cases that may go out: ready, and checked when their agent saved them. */
 const readyOf = (s: State, memberId: string) => mineIn(s, memberId).filter(usable);
 
@@ -953,17 +956,18 @@ export function matchIn(seed: Seed, s: State, memberId: string, companyId: strin
   if (!facts) return null;
   const all = mineIn(s, memberId);
   const ready = all.filter(usable).map((c) => forCaller(seed, s, c));
-  return { companyId: T.pubId(companyId), cases: rankCases(ready, facts).map((r) => ({ ...r, title: safeText(ready.find((c) => c.id === r.caseId)!, r.title) })), skipped: all.length - ready.length };
+  return { companyId: T.pubId(companyId), cases: rankCases(ready, facts, strictFor(seed, s, memberId)).map((r) => ({ ...r, title: safeText(ready.find((c) => c.id === r.caseId)!, r.title) })), skipped: all.length - ready.length };
 }
 
 /** The closest ready case for each company (public ids), for a list's column. A company not on file is null. */
 export function matchRowsIn(seed: Seed, s: State, memberId: string, pubs: string[]): MatchRows {
   const ready = readyOf(s, memberId);
   const out: MatchRows = {};
+  const strict = strictFor(seed, s, memberId);
   for (const pub of pubs.slice(0, L.matchRows)) {
     const id = companyIdOf(seed, s, pub);
     const facts = id ? companyFactsIn(seed, s, id) : null;
-    const top = facts && ready.length ? rankCases(ready, facts)[0] : null;
+    const top = facts && ready.length ? rankCases(ready, facts, strict)[0] : null;
     const c = top ? ready.find((x) => x.id === top.caseId)! : null;
     const first = c?.outcomes[0];
     out[pub] = top && c ? { caseId: top.caseId, title: safeText(c, top.title), label: top.label, same: top.same, diff: top.diff, ...(first ? { outcome: outcomeLine({ ...first, k: safeText(c, first.k) }) } : {}) } : null;
@@ -999,7 +1003,7 @@ export function proofIn(seed: Seed, s: State, memberId: string, companyId: strin
   if (!ready.length) return [];
   const facts = companyId ? companyFactsIn(seed, s, companyId) : null;
   if (!facts) return [...ready].sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1)).slice(0, n).map((c) => proofItem(seed, s, c));
-  return rankCases(ready, facts)
+  return rankCases(ready, facts, strictFor(seed, s, memberId))
     .filter((r) => r.label !== "Different")
     .slice(0, n)
     .map((r) => proofItem(seed, s, ready.find((c) => c.id === r.caseId)!, { label: r.label, same: r.same, diff: r.diff }));

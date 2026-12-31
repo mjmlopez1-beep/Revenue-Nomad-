@@ -117,7 +117,7 @@ function useStep(co: DayPick["co"], w: ReturnType<typeof wayOf>, lime: string) {
       </a>
       {looked ? (
         <button type="button" className="m-btn m-btn-secondary" onClick={() => ui.openAdd({ companyId: co.id, mode: "person" })}>
-          Add who you find
+          Add a contact
         </button>
       ) : (
         map
@@ -133,7 +133,7 @@ function useStep(co: DayPick["co"], w: ReturnType<typeof wayOf>, lime: string) {
   );
   const side = known ? (
     <Soft title={cold ? "Who decides there" : "Your way in"}>
-      <Chain dots={cold ? wayDots(w!).map((d, k) => (k ? { ...d, open: true } : d)) : wayDots(w!)} label={cold ? `Who decides at ${name}` : `Your way into ${name}`} />
+      <Chain dots={cold ? wayDots(w!).map((d, k) => (k ? { ...d, open: true } : d)) : wayDots(w!)} label={cold ? `Who makes the call at ${name}` : `Your way into ${name}`} />
     </Soft>
   ) : (
     <Soft title="You know nobody there yet">
@@ -152,7 +152,7 @@ function PickLead({ p, t, lime }: { p: DayPick; t: DayTarget | null; lime: strin
       <Card
         data-h3-lead={p.co.id}
         data-h3-kind={added ? "added" : shut ? "locked" : "pick"}
-        tab={added ? "In your targets" : "Start here"}
+        tab={added ? "In your pipeline" : "Start here"}
         tone={added ? "moss" : ""}
         logo={p.co.name ? <DayLogo co={p.co} s={48} /> : <Lock />}
         head={sayRole(p.head)}
@@ -167,7 +167,7 @@ function PickLead({ p, t, lime }: { p: DayPick; t: DayTarget | null; lime: strin
               </button>
             ) : (
               <button type="button" className={`m-btn ${lime}`} disabled={busy} onClick={() => void add()} data-pick-add>
-                Add to targets
+                Add to pipeline
               </button>
             )}
             {added ? (

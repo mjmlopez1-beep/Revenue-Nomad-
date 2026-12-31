@@ -90,7 +90,7 @@ console.log("\nThe record alone, when no route names anyone");
 console.log("\nOne next step");
 {
   const step = (d: PipelineRec | null, w = way(warm), ask: R.AskState | null = null, lastOut: string | null = null) => R.nextStepOf({ name: "Halcyon Freight", status: R.statusOf(d, ask, TODAY), way: w, deal: d, today: TODAY, lastOut });
-  check("not in the pipeline: Add to targets", step(null).label === "Add to targets");
+  check("not in the pipeline: Add to pipeline", step(null).label === "Add to pipeline");
   check("a target: its way in's own button", step(deal("reach")).label === "Ask Priya" && step(deal("reach"), way(cold)).label === "Write to Tom");
   check("asked: nudge the one asked, on its day", ((x) => x.label === "Nudge Dana" && x.due === "2026-12-18")(step(deal("sent", { due: "2026-12-18" }), way(warm), R.askOf([intro()], "c1", "e1"))));
   check("they answered: read it", step(deal("sent"), way(warm), R.askOf([intro()], "c1", "e1", new Map([["i1", { at: at("2026-12-20"), conversation: "cv1", waiting: true }]]))).label === "Read the answer");

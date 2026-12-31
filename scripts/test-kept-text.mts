@@ -196,6 +196,7 @@ const loaded = (): typeof K => {
 type Place = [file: string, what: string, is: string, own?: { days: number; says: string }];
 const PLACES: Place[] = [
   ["app/Root.tsx", "LOOK, me.ui2 && me.ui3 ? \"u3s\" : \"-\"", "which look the app has"],
+  ["app/Root.tsx", "RESUME_KEY, id", "set-up was open again in this tab, by the member's id"],
   ["app/Root.tsx", "HINT, member ? \"1\" : \"0\"", "whether a member was signed in here"],
   ["app/Root.tsx", "\"tp_ref\", ref", "the code of the invite they came by"],
   ["app/claim/Claim.tsx", "\"tp_ref\", refCode", "the code of the invite they came by"],
@@ -268,6 +269,9 @@ const PLACES: Place[] = [
   ["app/post/workbench/CompaniesWorkbench.tsx", "store colsKey(me.id, type), JSON.stringify(next)", "names of columns shown"],
   ["app/post/ui3/look2/SiteSteps.tsx", "BUILT(c.me.id), key", "the step a card was on"],
   ["app/post/ui3/look2/site/model.ts", "KEY(id), JSON.stringify(at)", "the screen a website's steps were on"],
+  ["app/post/ui3/companies/Page.tsx", "store \"co_new\", \"1\"", "the member has the new Companies page"],
+  ["app/post/ui3/companies/Page.tsx", "store `co_face_${me.id}`, x", "cards or table"],
+  ["app/post/ui3/companies/Page.tsx", "store `co_cols_${me.id}`, JSON.stringify(x)", "names of columns shown"],
   ["app/post/ui3/work/community/FractionalsView.tsx", "CARDS_KEY, String(n)", "how many cards are shown"],
   ["app/post/ui3/work/evidence/EvidencePage.tsx", "k, v", "the page's own writer: each use of it is a line of its own here"],
   ["app/post/ui3/work/evidence/EvidencePage.tsx", "store `${memberKey}:skip`, \"1\"", "the first look is over"],

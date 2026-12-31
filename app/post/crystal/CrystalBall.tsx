@@ -294,7 +294,7 @@ export function CrystalBallPage() {
   useEffect(() => setQuote(null), [picked]);
   const toPipeline = async (ids: string[]) => {
     const r = await addTargets(ids);
-    toast(r.ok ? r.message || "Added to your targets." : `${r.message || "That didn't go through."} It is not in your pipeline yet.`, !r.ok);
+    toast(r.ok ? r.message || "Added to your pipeline." : `${r.message || "That didn't go through."} It is not in your pipeline yet.`, !r.ok);
   };
   const follow = async (ids: string[]) => {
     for (const id of ids) await ui.act({ type: "follow", companyId: id, on: true }, { quiet: ids.length > 1 });

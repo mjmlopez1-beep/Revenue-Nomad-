@@ -55,6 +55,7 @@
  * The morning email reads dueFollowUps and followUpWords. Pure: no I/O and relative imports only
  * (the server and the app both load it). Ids are made by the caller.
  */
+import type { Begun, BegunKey, MoneyAct, StartView } from "./pipeStart";
 import { firstOrFormer, isFormerName } from "./formerName";
 import { dayAt, localDay } from "./localDay";
 import { callDay, daysFrom, dealNext, monthLong, moreFacts, nextAt, onDay, sendsNow, waitsOnMember, type NextFacts } from "./dealNext";
@@ -62,6 +63,7 @@ import { monthOfDeal, moreOf, priceWords, shiftMore, startsApart, tidy, type Dea
 import { dollarsFor } from "./priceTyped";
 import { isDay as realDay, isMonth, monthOf, monthsApart, sameDay, type AfterTerm } from "./money";
 import { firstReplyOn } from "./firstReplyWords";
+import { waitKey } from "./home3";
 
 /* ---------- stages and channels ---------- */
 
@@ -387,8 +389,11 @@ export interface PipelineEntry {
   createdAt: string;
   updatedAt: string;
 }
-/** "1" is on for everyone. "owner" is on only while the owner's own request runs (lib/ownerFirst.ts), so off anywhere else. */
-export const switched = (v: string | undefined): boolean => v === "1" || (v === "owner" && (globalThis as { __merlinOwnerFirst?: { getStore(): string | undefined } }).__merlinOwnerFirst?.getStore() !== undefined);
+const whoseTurn = () => (globalThis as { __merlinOwnerFirst?: { getStore(): { test: boolean } | undefined } }).__merlinOwnerFirst?.getStore();
+/** "1" is on for everyone. "owner" is on only while the owner's own request runs, or their test member's (lib/ownerFirst.ts), so off anywhere else. */
+export const switched = (v: string | undefined): boolean => v === "1" || (v === "owner" && !!whoseTurn());
+/** The same for what reads something real: "owner" is the owner alone, and no test member. */
+export const ownersAlone = (v: string | undefined): boolean => v === "1" || (v === "owner" && whoseTurn()?.test === false);
 /** The new Pipeline (RN_PIPE2=1, or =owner; server-read): the app learns it from the view. Off, nothing below reads or writes its fields. */
 export const pipe2On = (): boolean => switched(process.env.RN_PIPE2);
 /** Money, the new Pipeline's third tab (RN_MONEY=1 on top of RN_PIPE2=1). The app learns it from the view too. */
@@ -398,7 +403,7 @@ export const moneyKept = (hasBook: boolean): boolean => moneyOn() || (hasBook &&
 /** The look approved on Dec 28, 2026 for Deals and Money (RN_BI=1 on top of RN_PIPE2=1). Off, both are as they were. */
 export const biOn = (): boolean => pipe2On() && switched(process.env.RN_BI);
 /** "Build it with Claude or ChatGPT" on Money's first step (RN_MONEY_BUILD=1 on top of Money and its look; lib/moneyBuild.ts). Off, no page, answer or tool says a word about it. */
-export const moneyBuildOn = (): boolean => moneyOn() && biOn() && switched(process.env.RN_MONEY_BUILD);
+export const moneyBuildOn = (): boolean => moneyOn() && biOn() && ownersAlone(process.env.RN_MONEY_BUILD);
 /** How long "Mark as sent" can be undone. */
 export const MARK_UNDO_MS = 10 * 60_000;
 /**
@@ -441,6 +446,8 @@ export interface PipelineLog {
   off?: Record<string, string>;
   /** "Your first reply" (lib/firstReply.ts): the notes the member opened in Gmail or copied there, until they say whether each went out. One a company. */
   opened?: OpenedNote[];
+  /** RN_PIPE_START: the start pages and first actions behind the member, and when. One way (lib/pipeStart.ts). */
+  begun?: Begun;
 }
 /** A note opened from "Your first reply": who it is to and how it goes out, so Home can ask "Did you send it?" on any device. Never its words. */
 export interface OpenedNote {
@@ -480,13 +487,15 @@ export const ROW_OFF_KEEP_DAYS = 120;
 /** Hide a Follow up row by its key, or bring it back. Old ones are forgotten. */
 export function hideRow(log: PipelineLog, key: string, undo: boolean, nowMs: number): void {
   const off = (log.off ??= {});
-  for (const [k, at] of Object.entries(off)) if (!(nowMs - Date.parse(at) < ROW_OFF_KEEP_DAYS * 86_400_000)) delete off[k];
+  // "Not now" on a target of the new Home (lib/home3.ts waitKey) holds as long as the target does.
+  const mine = new Set(log.entries.map((e) => waitKey(e.id)));
+  for (const [k, at] of Object.entries(off)) if (!mine.has(k) && !(nowMs - Date.parse(at) < ROW_OFF_KEEP_DAYS * 86_400_000)) delete off[k];
   if (undo) delete off[key];
   else off[key] = new Date(nowMs).toISOString();
 }
 
 /**
- * Today's picks the member added to their targets (Home's "Add to targets", source "crystal"): public or internal ids are
+ * Today's picks the member added to their targets (Home's "Add to pipeline", source "crystal"): public or internal ids are
  * the caller's. Each keeps its place among the day's picks until the member's own day ends in `tz` (the day "Added today"
  * reads, lib/dayTypes.ts addedWords), so the member sees where it went and can undo it, and the next morning brings new
  * ones. A company added from anywhere else is no pick of the day.
@@ -1125,7 +1134,7 @@ export function planTap(log: PipelineLog, e: PipelineEntry, o: { do: PlanDo; see
   else if (o.do === "notnow" || o.do === "no") closeEntry(e, o.do === "no" ? "lost" : "notnow", nowMs);
   else if (o.do === "notReply") done = correctEntry(e, o.sig, nowMs);
   else if (o.do === "later") {
-    if ((done = isOpen(e.stage))) snoozeFollowUp(e, SNOOZE_FOLLOW_UP_DAYS, nowMs, today);
+    if ((done = isOpen(e.stage))) snoozeFollowUp(e, 1, nowMs, today);
   } else if (!intro) done = false;
   else {
     markIntro(intro, o.do === "made" ? "made" : "declined", "asker", nowMs);
@@ -2012,6 +2021,8 @@ export type PipelineDealAction =
   | { type: "pipeline.unsent"; id?: string; ids?: string[]; at?: string }
   /** Home's Follow up: hide a row that is not a deal's own next move, by its key (lib/dayTypes.ts), or bring it back. */
   | { type: "pipeline.hideRow"; key: string; undo?: boolean }
+  /** RN_PIPE_START: something on a start page was tapped, or its designed action was done or put away. It has no Undo. `want`: what was tapped on Money's. */
+  | { type: "pipeline.begun"; key: BegunKey; want?: MoneyAct }
   /** Home's "Your first reply": one answer about a deal, as its card was drawn (planTap). Taken back with "pipeline.unsent". */
   | { type: "pipeline.plan"; id: string; do: PlanDo; seen: string; key?: string; due?: string | null }
   /** A note from "Your first reply" was opened in Gmail or copied (noteOpened); `no`: "Not yet", or its Undo. */
@@ -2051,9 +2062,9 @@ export const CHANGED = "Nothing was saved because this deal changed on another d
 /** The ones only the new Pipeline has: refused while it is off. */
 export const PIPE2_ACTIONS: readonly string[] = ["pipeline.terms", "pipeline.signed", "pipeline.call", "pipeline.remind", "pipeline.meet", "pipeline.person", "pipeline.noteSet", "pipeline.callSet", "pipeline.lose", "pipeline.clear", "pipeline.wrote", "pipeline.keep", "pipeline.did", "pipeline.company"];
 
-/** "$71,500 a month in play" for Home's funnel and the board's line, or null with no value typed on an open deal. */
+/** "$71,500 a month in your pipeline" for Home's funnel and the board's line, or null with no value typed on an open deal. */
 export function openValueWords(v: Pick<PipelineView, "openMonthly">): string | null {
-  return v.openMonthly > 0 ? `${monthWords(v.openMonthly)} in play` : null;
+  return v.openMonthly > 0 ? `${monthWords(v.openMonthly)} in your pipeline` : null;
 }
 
 /* ---------- what Merlin sees, and moving entries by it ---------- */
@@ -3141,6 +3152,8 @@ export interface PipelineView {
   money?: true;
   /** Both in the look of Dec 28, 2026 (biOn). */
   bi?: true;
+  /** RN_PIPE_START: what the member has not begun yet (lib/pipeStart.ts). Left out while it is off for them. */
+  start?: StartView;
 }
 
 export const emptyPipelineView = (nowMs = Date.now()): PipelineView => ({

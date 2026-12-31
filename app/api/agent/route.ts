@@ -12,7 +12,7 @@
 import { sendFor } from "@/lib/send";
 import { NextRequest, NextResponse } from "next/server";
 import { guarded } from "@/lib/apiGuard";
-import { agentAccessOpen, loadState, memberForToken, type Member } from "@/lib/table";
+import { agentAccessOpen, casesFor, loadState, memberForToken, type Member } from "@/lib/table";
 import { publicOrigin } from "@/lib/mcp/http";
 import { connectedApps } from "@/lib/mcp/oauth";
 import { AgentPrefsProblem, agentViewIn, setPrefs } from "@/lib/mcp/log";
@@ -22,7 +22,6 @@ import { granolaOn } from "@/lib/granola/types";
 import { callTriggersOn } from "@/lib/calls";
 import { buildFor } from "@/lib/moneyBuild";
 import { moneySowOn } from "@/lib/moneySow/flag";
-import { casesOn } from "@/lib/cases/flag";
 import { pulseOn, pulseWinsOn } from "@/lib/pulse/flags";
 import { soonOf } from "@/lib/soon";
 import { bodyOf } from "@/lib/ownKeys";
@@ -34,7 +33,7 @@ const SIGNED_OUT = "You're signed out. Sign in again to see your agents.";
 async function viewFor(me: Member) {
   const memberId = me.id;
   const [s, apps, open] = await Promise.all([loadState(), connectedApps(memberId), agentAccessOpen(memberId).catch(() => true)]);
-  return agentViewIn(s, memberId, apps, { network: networkOn(), paths: pathsOn(), granola: granolaOn(), calls: callTriggersOn(), wins: pulseWinsOn(), cases: casesOn(), pulse: pulseOn(), send: sendFor(s, memberId), sow: moneySowOn(), build: buildFor(me), soon: soonOf(me.email) }, !open);
+  return agentViewIn(s, memberId, apps, { network: networkOn(), paths: pathsOn(), granola: granolaOn(), calls: callTriggersOn(), wins: pulseWinsOn(), cases: casesFor(s, memberId), pulse: pulseOn(), send: sendFor(s, memberId), sow: moneySowOn(), build: buildFor(me), soon: soonOf(me.email) }, !open);
 }
 
 export const GET = guarded(async (req: NextRequest) => {

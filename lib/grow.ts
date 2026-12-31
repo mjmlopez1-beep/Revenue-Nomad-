@@ -184,7 +184,7 @@ export interface GrowNote {
   /** Why Send isn't offered, when it isn't. */
   why: string | null;
   /** The email as it goes: who from, the subject (its headline too), the member's title by their face, the one line under it. */
-  mail: { from: string; subject: string; title: string | null; line: string | null };
+  mail: { from: string; subject: string; title: string | null; line: string | null; /** The button, as the email has it. */ cta: string };
   /** The note to copy when the member sends it themselves (their own link goes after it). */
   note: string;
   link: string;
@@ -237,7 +237,7 @@ function noteOf(seed: Seed, s: State, me: Member, target: Target, nowMs: number)
     name: target.name,
     canSend: !!target.email && emailEnabled() && !why,
     why: !target.email ? null : why ?? (emailEnabled() ? null : "Merlin can't send email right now. Copy the note and link, or open your email."),
-    mail: { from: w.from, subject: w.subject, title: w.title || null, line: w.line },
+    mail: { from: w.from, subject: w.subject, title: w.title || null, line: w.line, cta: acceptWords(me.name) },
     note,
     link: target.path,
     ...(target.name ? { linkedin: linkedinGo({ link: target.profile, name: target.name }) } : {}),

@@ -280,7 +280,7 @@ async function walk({ who, plan, w }: (typeof WALKS)[number]) {
     await shot("company");
 
     await step("pipeline", /Next: add your first target/, () => p.goto(coUrl));
-    await p.getByRole("button", { name: /Add to targets/ }).first().click();
+    await p.getByRole("button", { name: /Add to pipeline/ }).first().click();
     await p.waitForTimeout(2500);
   } catch (e) {
     check(`${at}: the walk goes on`, false, [(e as Error).message.slice(0, 300), p.url(), (await windows(p).catch(() => [])).map((x) => x.slice(0, 200))]);

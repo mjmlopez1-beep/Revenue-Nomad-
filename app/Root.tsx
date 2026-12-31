@@ -298,6 +298,8 @@ function loadProblem(f: { text: string; status: number; again?: boolean }, retry
   );
 }
 
+/** Set-up opened again from Home, in this tab, by member id. */
+const RESUME_KEY = "tp_resume_setup";
 const appLoading = () => <Skeleton member />;
 const pageLoading = () => <Skeleton member={false} />;
 // Each screen is its own chunk: signed-out visitors never download the app, members never download the landing page.
@@ -365,8 +367,16 @@ function prefetchUi3Page() {
     const text = (q.get("q") ?? "").trim().toLowerCase().slice(0, 200);
     const u = new URLSearchParams({ targets: "1", tab, tile: "all", from: "0" });
     if (text) u.set("q", text);
+    // The new page (RN_NEED) asks with its filters: which page this browser drew last says it, and a wrong guess is only asked again.
+    let f = false;
+    try {
+      f = window.localStorage.getItem("co_new") === "1";
+    } catch {
+      /* blocked storage */
+    }
+    if (f) u.set("f", "{}");
     (globalThis as { __merlinTargetsEarly?: { key: string; p: Promise<unknown> } }).__merlinTargetsEarly = {
-      key: JSON.stringify([tab, "all", text, null]),
+      key: JSON.stringify([tab, "all", text, null, ...(f ? [null, {}] : [])]),
       p: fetch(`/api/table?${u}`, { cache: "no-store", headers: { accept: "application/json" } }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
     };
   }
@@ -1080,7 +1090,15 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
    * Home's Finish set-up (?setup=1) for a member who said Not now (Me.setupLater): set-up opens again where they
    * left it. The address goes back to what it was.
    */
-  const [resumeSetup, setResumeSetup] = useState(false);
+  // Kept for this tab, so a reload in the middle of set-up comes back to set-up, not to Home.
+  const [resumeSetup, putResumeSetup] = useState(false);
+  const setResumeSetup = useCallback((on: boolean, id?: string) => {
+    putResumeSetup(on);
+    try {
+      if (on && id) sessionStorage.setItem(RESUME_KEY, id);
+      else sessionStorage.removeItem(RESUME_KEY);
+    } catch {}
+  }, []);
   const resumeRead = useRef(false);
   useEffect(() => {
     if (resumeRead.current || !view?.me) return;
@@ -1090,10 +1108,13 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
       // Step 4 (Connect Slack): back from Slack's page (?setupSlack=), or Home's step 4 (?setup=slack). Set-up opens on that
       // step (AutoSetup reads the address and puts it back), though the member is set up already.
       if (view.me.onboarded && (u.searchParams.has("setupSlack") || u.searchParams.get("setup") === "slack")) return setObHold(true);
-      if (u.searchParams.get("setup") !== "1") return;
+      if (u.searchParams.get("setup") !== "1") {
+        if (view.me.setupLater && sessionStorage.getItem(RESUME_KEY) === view.me.id && !PLACE_KEYS.some((k) => u.searchParams.has(k))) putResumeSetup(true);
+        return;
+      }
       u.searchParams.delete("setup");
       window.history.replaceState(window.history.state, "", u.pathname + (u.search ? u.search : "") + u.hash);
-      if (view.me.setupLater) setResumeSetup(true);
+      if (view.me.setupLater) setResumeSetup(true, view.me.id);
     } catch {}
   }, [view]);
   const onSkip = useCallback(() => {

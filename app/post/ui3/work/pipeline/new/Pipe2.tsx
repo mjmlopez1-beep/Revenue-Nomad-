@@ -40,6 +40,8 @@ import { CallPage, HoldPage, IntrosPage, LosePage, MeetPage, PersonPage, PickPag
 import { SheetHost } from "./Sheets";
 import { Deals } from "../bi/Deals";
 import { useFirstVisit } from "../bi/first";
+import { passOpening, useHeld } from "../start/begin";
+import { Hill, StartWide } from "../start/slot";
 import { setupUnseen } from "../../money/bi/aimStore";
 import { nowAt, onHalf, takeClient, takeHalf, askHalf } from "./tabAt";
 import { cameBack } from "../../../../gdrive/store";
@@ -119,6 +121,8 @@ export function Pipe2({ view }: { view: PipelineView }) {
   const [each, setEach] = useState<string[] | null>(was?.each ?? null);
   const [q, setQ] = useState("");
   const [moneyAt, setMoneyAt] = useState<MoneyTabProps["at"]>(undefined);
+  // RN_PIPE_START: Deals begins on its designed page, and on nothing else until something there is tapped (../start/begin.ts).
+  const hill = useHeld(!!view.start?.deals, deals.length > 0 && !side && !sheet && !over);
   useEffect(() => {
     kept = { tab, stage, stack, all, each };
   }, [tab, stage, stack, all, each]);
@@ -177,7 +181,7 @@ export function Pipe2({ view }: { view: PipelineView }) {
   const setTab = (k: TabKey) => {
     setTabKey(k);
     // Money's own code can still be on its way: a tap on Money never takes off what it was going to open at, and a first visit starts with set-up.
-    setMoneyAt((at) => (k !== "money" ? undefined : (at ?? (view.bi && setupUnseen() ? { setup: true } : undefined))));
+    setMoneyAt((at) => (k !== "money" ? undefined : (at ?? (view.bi && !view.start && setupUnseen() ? { setup: true } : undefined))));
     // On a computer the page's own column scrolls, on a phone the window does.
     document.getElementById("tp-page")?.scrollTo(0, 0);
     window.scrollTo(0, 0);
@@ -196,7 +200,7 @@ export function Pipe2({ view }: { view: PipelineView }) {
     setMoneyAt({ setup: true, files: true });
   }, [money]);
   // A deal already in play is what the member came for: Pipeline opens on it, and "Set up" waits on Deals.
-  const waits = useFirstVisit(bi && money, () => !deals.some((r) => isOpen(r.stage)) && !stack.length && !sheet && !side && !over && !moneyAt && !files.current && !peekDealFocus() && setup());
+  const waits = useFirstVisit(bi && money && !view.start, () => !deals.some((r) => isOpen(r.stage)) && !stack.length && !sheet && !side && !over && !moneyAt && !files.current && !peekDealFocus() && setup());
   useEffect(() => {
     const look = () => {
       const k = takeHalf();
@@ -390,7 +394,7 @@ export function Pipe2({ view }: { view: PipelineView }) {
     write,
     won,
     pass: (company) => void later(() => setOver({ k: "pass", company })),
-    add: () => void later(() => (setToPropose(false), setSide("add"))),
+    add: () => (view.start?.deals && passOpening("deals"), void later(() => (setToPropose(false), setSide("add")))),
     list: () => void later(() => setSide("list")),
     head: (co) => ((w) => (w && w.kind !== "find" ? w.head : null))(recs.get(co)?.wayIn),
   };
@@ -451,11 +455,12 @@ export function Pipe2({ view }: { view: PipelineView }) {
       ))}
     </div>
   );
-  const head = none ? "See your next step every day." : todayHead(cards.length);
+  // Nothing is due, and the one designed action stands under it: the headline never says there is nothing to do.
+  const head = none ? "See your next step every day." : !cards.length && view.start?.act ? "Here's your next step." : todayHead(cards.length);
 
   return (
     <HostCtx.Provider value={host}>
-      <WorkMain group="Work" title="Pipeline">
+      <WorkMain group="Work" {...(bi && money && tab === "money" ? { title: "Money", crumbs: [{ label: "Pipeline" }] } : { title: "Pipeline" })}>
         <div className={`pn${phone ? " is-phone" : ""}${bi ? " bi" : ""}`}>
           {phone ? (
             <>
@@ -466,12 +471,15 @@ export function Pipe2({ view }: { view: PipelineView }) {
                 ) : (
                   <>
                     {tabs}
-                    {tab === "today" ? (
+                    {hill ? (
+                      <Hill />
+                    ) : tab === "today" ? (
                       <>
                         <h1 className="pn-h1" data-tab-h tabIndex={-1}>
-                          {head}
+                          {none && view.start ? "Your deals" : head}
                         </h1>
-                        {none ? <FirstDeal /> : <TaskList cards={cards} of={of} all={all} onAll={setAll} />}
+                        <StartWide more />
+                        {none ? !view.start && <FirstDeal /> : <TaskList cards={view.start?.act?.id ? cards.filter((k) => k.rec?.id !== view.start!.act!.id) : cards} of={of} all={all} onAll={setAll} />}
                       </>
                     ) : (
                       <>
@@ -497,7 +505,7 @@ export function Pipe2({ view }: { view: PipelineView }) {
           ) : bi ? (
             <>
               {halves}
-              <Deals q={q} setQ={setQ} intros={introsLink} extra={waits && <button type="button" className="bi-btn" onClick={setup}>Set up</button>} toMoney={(client) => (setTab("money"), client && setMoneyAt({ client }))} />
+              {hill ? <Hill /> : <Deals q={q} setQ={setQ} intros={introsLink} extra={waits && <button type="button" className="bi-btn" onClick={setup}>Set up</button>} toMoney={(client) => (setTab("money"), client && setMoneyAt({ client }))} />}
             </>
           ) : (
             <>

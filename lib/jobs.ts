@@ -108,6 +108,8 @@ async function dueTicks(origin: string | undefined, nowMs: number): Promise<void
   await part("Google expiry", () => expireGoogle(nowMs));
   // A Revenue Nomad answer the member added nothing from goes 30 days after the lookup (lib/rnlink/expire.ts).
   await part("Revenue Nomad expiry", async () => (await import("./rnlink/expire")).expireUnlinked(nowMs));
+  // The number of reviews on it stays only for a member the two-page case studies may be for (lib/cases/who.ts).
+  await part("Revenue Nomad review counts", async () => (await import("./rnlink/expire")).dropReviewCounts(nowMs));
   // RN_RENEW_LINKS=<a moment>: everyone here since then gets a new sign-in link (lib/signin.ts renewLinks). Once.
   if (process.env.RN_RENEW_LINKS) await part("new sign-in links", async () => (await import("./signin")).renewLinks(nowMs));
   // An account closed 30 days ago loses its personal data (lib/account.ts purgeDue).
@@ -159,6 +161,8 @@ async function dueTicks(origin: string | undefined, nowMs: number): Promise<void
       .catch((e) => console.error("headcount check failed", e instanceof Error ? e.name : "error"));
   // The second reader of how a company sells (lib/sells2, RN_SELLS2=1): goes on with a run or a test an admin started. Nothing starts by itself.
   if (process.env.RN_SELLS2 || process.env.RN_SELLS2_TEST) await part("sells2", async () => (await import("./sells2/run")).sells2Tick(nowMs));
+  // Companies' own news pages (lib/news, RN_NEWS), once a day before Crystal Ball. With a worker on, the worker reads them. Off, it only drops an old dry run's list.
+  if (!process.env.RN_NEWS || jobHere("about")) await part("news", async () => (await import("./news/run")).newsTick(nowMs));
   // A starter emails run (lib/starter, RN_STARTER=1) the server stopped mid-way carries on from its record.
   if (process.env.RN_STARTER === "1") await part("starter emails", async () => (await import("./starter/run")).maybeStarter());
   // The nightly email search (RN_STARTER_NIGHTLY=<credits>), once that day's read of leadership pages has ended.

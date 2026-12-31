@@ -261,7 +261,7 @@ export function HomeCard({ v, card, notNow, quiet = false }: { /** The page's li
     case "company":
       return <CompanyCard v={v} row={card.row} step={card.step ?? null} see={see} />;
     case "site":
-      return ask("New", "See which companies visit your website", "Slack tells you the day they visit.", <>{go("Set it up", setUp)}<Not id="site" /></>, <Example free={free} />, "ex");
+      return ask("New", "See which companies visit your website", "Get a Slack message when they visit.", <>{go("Set it up", setUp)}<Not id="site" /></>, <Example free={free} />, "ex");
     case "rest":
       return ask(<><Ic n="check" />Your Proof page is tracked</>, "See who visits the rest of your website", "Merlin sees only your Proof page today.", <>{go("Track my website", setUp)}<Not id="rest" /></>, counts.companies || (counts.visits && !counts.since) ? <Counts x={counts} /> : <Example free={free} />, counts.companies || (counts.visits && !counts.since) ? "" : "ex");
     case "proof": {
@@ -283,14 +283,14 @@ export function HomeCard({ v, card, notNow, quiet = false }: { /** The page's li
       );
     }
     case "silent":
-      return thin(`No visits to ${card.website} since ${longDay(card.since)}.`, "A website change can remove the Merlin line.", <>{go("Check my website", setUp)}<Not id="silent" quiet /></>);
+      return thin(`No visits to ${card.website} since ${longDay(card.since)}.`, "A website update may have removed Merlin's code.", <>{go("Check my website", setUp)}<Not id="silent" quiet /></>);
     case "quiet": {
       const what = card.where === "site" ? "Your website" : card.where === "proof" ? "Your Proof page" : "Your pages";
       const link = card.link;
       const copy = () => void navigator.clipboard.writeText(link!).then(() => toast("Your Proof link is copied."), () => toast("That didn't copy. Try again.", true));
       return thin(
         `${what} had ${counts.visits} ${counts.visits === 1 ? "visit" : "visits"} ${counts.since ? `since ${longDay(counts.since)}` : "in the last 30 days"}.`,
-        link ? "Your Proof page is one more way to be found." : null,
+        link ? "Help new clients find you with a Proof page." : null,
         <>{link ? go("Copy my Proof link", copy) : null}<button type="button" className="m-btn m-btn-secondary" onClick={see}>See the visits</button></>,
       );
     }

@@ -11,10 +11,9 @@
  *             study they removed stays removed. A client they wrote about themselves gets the review, never new words.
  */
 import { createHash } from "crypto";
-import { loadSeed, loadState, memberByToken, tableInternals as T, type State } from "../table";
+import { casesFor, loadSeed, loadState, memberByToken, pulseCaseFor, tableInternals as T, type State } from "../table";
 import { functionOf } from "../tableFields";
 import { toStandard } from "../industryMap";
-import { pulseCaseOn } from "../pulse/flags";
 import { rnLinkFor, rnLinkOn } from "../rnlink";
 import { coFold, monthsOverlap } from "../rnlink/model";
 import { readProfilePage } from "../rnlink/readPage";
@@ -22,7 +21,6 @@ import { storiesOf, type Story } from "../rnlink/stories";
 import { caseText, clientLabelOf, draftTitle } from "./draft";
 import { caseHasContent } from "./quality";
 import { gapsOf } from "../cases/compose";
-import { casesOn } from "../cases/flag";
 import { clientKey, mayMake, roomOf } from "../cases/store";
 import { CASE_LIMITS as N, type CaseNum, type CaseSource } from "../cases/types";
 import { bigOf, caseParts as C } from "./store";
@@ -66,7 +64,7 @@ export function numsFrom(x: Story["told"]): CaseNum[] {
 }
 
 /** Fills a case's empty places from the story. What is there already is never changed. */
-function fill(c: EvidenceCase, x: Story, nowIso: string): void {
+function fill(c: EvidenceCase, x: Story, nowIso: string, two: boolean): void {
   const fresh = !c.answers.problem && !c.answers.did && !c.answers.numbers;
   c.rn = { ...(c.rn ?? {}), key: keyOf(x.job.id), readAt: nowIso };
   if (fresh) {
@@ -75,7 +73,7 @@ function fill(c: EvidenceCase, x: Story, nowIso: string): void {
     if (x.told.big.length) c.rn.big = x.told.big;
     if (!c.workType.length) c.workType = [...new Set([...cleanTags(x.job.tags), ...suggestTags(x.did).map((t) => t.name)])].slice(0, 6);
     if (!c.title) c.title = x.title;
-    if (casesOn() && !c.page) {
+    if (two && !c.page) {
       const nums = numsFrom(x.told);
       c.page = { ...(nums.length ? { nums } : {}), ...(x.title ? { head: x.title.replace(/\.$/, "").slice(0, N.head) } : {}) };
     }
@@ -89,18 +87,18 @@ function fill(c: EvidenceCase, x: Story, nowIso: string): void {
   c.title ||= draftTitle(c.role, datesOf(c.start, c.end)).slice(0, L.title);
   if (c.textBy !== "member") c.text = caseText(c);
   // Ready: a client's review, a result with a number, and words that say something. The member's own draft stays theirs to finish.
-  if (fresh && c.status === "draft" && !c.review && c.rn.review && (c.outcomes.length || bigOf(c).length) && c.answers.problem && c.answers.did && caseHasContent(c) && !blanksIn(...caseWords(c)).length && (!casesOn() || !gapsOf(c).length)) c.status = "ready";
+  if (fresh && c.status === "draft" && !c.review && c.rn.review && (c.outcomes.length || bigOf(c).length) && c.answers.problem && c.answers.did && caseHasContent(c) && !blanksIn(...caseWords(c)).length && (!two || !gapsOf(c).length)) c.status = "ready";
   // The rest wait for the member with what is missing, as one their own app saved does.
-  if (casesOn() && fresh && c.status === "draft" && !c.page?.at) c.review = true;
+  if (two && fresh && c.status === "draft" && !c.page?.at) c.review = true;
   c.updatedAt = nowIso;
 }
 
 /** POST op "readRn": read the member's own profile page once, now, because they tapped. */
 export async function readFromRn(token: string | null, o: { origin?: string } = {}, nowMs = Date.now()): Promise<RnReadResult> {
-  if (!(pulseCaseOn() || casesOn()) || !rnLinkOn()) throw new EvidenceProblem(RN_READ_WORDS.off);
   const [seed0, s0] = await Promise.all([loadSeed(), loadState()]);
   const me = C.meOf(seed0, s0, token);
-  const gate = (s: State) => (casesOn() ? mayMake : C.gate)(s, me.id, nowMs, o.origin);
+  if (!pulseCaseFor(s0, me.id) || !rnLinkOn()) throw new EvidenceProblem(RN_READ_WORDS.off);
+  const gate = (s: State) => (casesFor(s, me.id) ? mayMake : C.gate)(s, me.id, nowMs, o.origin);
   gate(s0);
   // Not looked up yet: their tap asks Revenue Nomad about their sign-in email, as Find my profile does.
   const w = await rnLinkFor(token, { again: !s0.rnlink?.[me.id]?.at, nowMs });
@@ -120,7 +118,8 @@ export async function readFromRn(token: string | null, o: { origin?: string } = 
     const m = memberByToken(seed, token, s);
     if (!m || m.id !== me.id) return [];
     gate(s);
-    const room = casesOn() ? roomOf(s, me.id, nowMs) : L.cases;
+    const two = casesFor(s, me.id);
+    const room = two ? roomOf(s, me.id, nowMs) : L.cases;
     const seen = new Set((s.rnlink?.[me.id]?.data?.engagements ?? []).filter((e) => e.company).map((e) => clientKey(e.company!)));
     const r = s.rnlink?.[me.id];
     const read = new Set(r?.read?.keys ?? []);
@@ -140,7 +139,7 @@ export async function readFromRn(token: string | null, o: { origin?: string } = 
         // A case study they already have changes only where it is empty: a review that wasn't there, or a draft with no words yet.
         const empty = !c.answers.problem && !c.answers.did && !c.answers.numbers;
         if (!empty && (!x.review || c.quote?.text)) continue;
-        fill(c, x, nowIso);
+        fill(c, x, nowIso, two);
         out.push(c.id);
         continue;
       }
@@ -152,7 +151,7 @@ export async function readFromRn(token: string | null, o: { origin?: string } = 
       const n = C.blank(C.newId(), nowIso);
       n.clientName = x.job.company.slice(0, L.clientName);
       // Named, as every new two-page case study is: the profile shows this company to anyone (./rnlink/page.ts leaves a hidden one out).
-      if (casesOn()) n.clientNamed = true;
+      if (two) n.clientNamed = true;
       if (x.job.site) n.clientSite = siteOf(x.job.site);
       n.role = x.job.role.slice(0, L.short);
       n.fn = functionOf(x.job.role) ?? "";
@@ -170,12 +169,12 @@ export async function readFromRn(token: string | null, o: { origin?: string } = 
         n.revenue ||= seat.revenue;
       }
       n.clientLabel = clientLabelOf(n);
-      fill(n, x, nowIso);
+      fill(n, x, nowIso, two);
       mine.push(n);
       out.push(n.id);
     }
     if (!mine.length) delete s.evidence![me.id];
-    if (r) r.read = { at: nowIso, keys: [...read].slice(-200), ...(casesOn() && stories.length ? { seen: [...seen], ...(r.data?.reviews !== undefined ? { reviews: r.data.reviews } : {}) } : {}) };
+    if (r) r.read = { at: nowIso, keys: [...read].slice(-200), ...(two && stories.length ? { seen: [...seen], ...(r.data?.reviews !== undefined ? { reviews: r.data.reviews } : {}) } : {}) };
     return out;
   });
   return { ids, line: ids.length ? null : stories.length ? "Your case studies are up to date." : RN_READ_WORDS.nothing };

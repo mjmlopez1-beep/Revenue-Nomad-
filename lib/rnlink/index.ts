@@ -12,6 +12,7 @@
  * their card (perform "settings"), and their rate, availability and badge are kept for them alone.
  */
 import {
+  casesFor,
   companyMatches,
   loadSeed,
   loadState,
@@ -67,7 +68,7 @@ async function check(
     let found: RnLinkRec["data"] | null = null;
     const email = signInEmail(me);
     if (email) {
-      const r = await lookupEmail(email);
+      const r = await lookupEmail(email, undefined, undefined, casesFor(await loadState(), me.id));
       if (r.outcome === "found") found = r.data;
       else if (r.outcome !== "none") {
         retryAt.set(me.id, nowMs + RETRY_MS);

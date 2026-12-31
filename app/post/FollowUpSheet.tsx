@@ -183,12 +183,12 @@ function FollowUpNote({ f, rec, me, onClose, paper, onReplied, nudge = true, onM
       />
     </p>
   );
-  // "Not now" and "They replied": beside Mark as sent, or behind Other ways from Home's plan.
+  // "Later" and "They replied": beside Mark as sent, or behind Other ways from Home's plan.
   const answers = (
     <>
       {onLater ? (
         <button type="button" className={`btn ${plan ? "mn-go" : "mn-done"}`} data-follow-later onClick={onLater}>
-          Not now
+          Later
         </button>
       ) : null}
       {onReplied ? (

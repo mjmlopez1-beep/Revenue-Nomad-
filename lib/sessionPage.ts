@@ -8,7 +8,7 @@ import { knownInvite } from "./grow";
 import { googleConfigured, googleVerified } from "./google/config";
 import { networkOn } from "./google/types";
 import { syncStage } from "./google";
-import { foundFor, foundReady, hasSources, knowsBy } from "./paths";
+import { knownOf } from "./knownThere";
 import { pathsOn } from "./paths/place";
 import { slackAppConfigured } from "./notify/slackApp";
 import { roleWords } from "./outreachStory";
@@ -21,6 +21,8 @@ import type { SessionCo, SessionKnown, SessionPast, SessionPeople, SessionView }
 
 /** Rows on the result, and companies on its map. */
 const ROWS = 5;
+/** Fractionals who worked there: every one is listed, up to this many, and the count is what is listed. */
+const PAST_ROWS = 60;
 /** Their own clients looked at for a fractional who worked there too. */
 const CLIENTS = 20;
 /** A first read that has not finished by then did not work. */
@@ -44,7 +46,7 @@ async function whoOf(token: string | null): Promise<Who | null> {
 export async function sessionView(token: string | null, zone: string | null = null, nowMs = Date.now()): Promise<SessionView | null> {
   if (!(await whoOf(token))) return null;
   // Its five, kept from set-up, and the first worked out in full. This also opens what the trial opens, so everything below is read after it.
-  const home = await firstdayHome(token, zone, nowMs);
+  const home = await firstdayHome(token, zone, nowMs, true);
   if (!home) return null;
   const five = [...(home.lead ? [home.lead] : []), ...home.more];
   const w = (await whoOf(token))!;
@@ -69,7 +71,7 @@ export async function sessionView(token: string | null, zone: string | null = nu
 /** Their first company as Slack's first alert says it (lib/notify). Null for everyone not in the session. */
 export async function sessionLead(token: string | null): Promise<WelcomePick | null> {
   if (!(await whoOf(token))) return null;
-  const l = (await firstdayHome(token))?.lead;
+  const l = (await firstdayHome(token, null, Date.now(), true))?.lead;
   if (!l) return null;
   // The name stands above the line, so the line goes on without it.
   const why = l.name && l.head.startsWith(`${l.name} `) ? l.head.slice(l.name.length + 1).replace(/^is (?=\w+ing\b)/, "") : l.head;
@@ -121,18 +123,12 @@ async function peopleOf({ seed, s, m }: Who, token: string | null, five: Company
 
 /** Who the member knows, a company once with the warmest person there: at the first companies, else anywhere they may see. */
 async function knownAt({ seed, s, m }: Who, five: CompanyRec[], nowMs: number): Promise<SessionPeople["known"]> {
-  if (!hasSources(s, m.id)) return { five: true, n: 0, rows: [] };
-  await foundReady(seed, s, m, nowMs);
-  const f = foundFor(seed, s, m, nowMs);
-  const by = knowsBy(seed, s, m, nowMs);
+  const k = await knownOf(seed, s, m, nowMs);
+  if (!k) return { five: true, n: 0, rows: [] };
+  const { f, by } = k;
   const own = T.memberOwnCompanyIds(seed, s, m.id);
   const g = T.graph(seed, s);
-  const row = (id: string, co: SessionCo): SessionKnown | null => {
-    const at = (by.get(id) ?? []).flatMap((k) => ((c) => (c ? [{ k, c }] : []))(f.contacts.get(k.key)));
-    at.sort((a, b) => Number(a.k.untouched) - Number(b.k.untouched) || Number(b.k.decides) - Number(a.k.decides));
-    const x = at[0];
-    return x ? { co, who: x.c.name, title: x.c.title, how: x.c.why } : null;
-  };
+  const row = (id: string, co: SessionCo): SessionKnown | null => ((x) => x && { co, ...x })(k.at(id));
   const here = five.filter((c) => !c.hidden).flatMap((c) => ((id) => ((r) => (r ? [r] : []))(id ? row(id, coOf(c)) : null))(T.companyOf(g, c.id)));
   if (here.length) return { five: true, n: here.length, rows: here.slice(0, ROWS) };
   const rest = [...by.keys()].filter((id) => !own.has(id) && f.me.visible(id) && g.companies.has(id));
@@ -163,13 +159,14 @@ async function pastAt({ seed, s, m }: Who, token: string | null, five: CompanyRe
     return all.filter((x) => !seen.has(norm(x.who)) && seen.add(norm(x.who))).map(({ y: _y, ...x }) => x); // eslint-disable-line @typescript-eslint/no-unused-vars
   };
   const at = of(five);
-  if (at.length) return { at: "five", n: at.length, rows: spread(at) };
+  if (at.length) return past("five", at);
   const own = [...T.memberOwnCompanyIds(seed, s, m.id)].slice(0, CLIENTS).map(T.pubId);
   const theirs = of(await recsOf(token, own));
-  return theirs.length ? { at: "clients", n: theirs.length, rows: spread(theirs) } : null;
+  return theirs.length ? past("clients", theirs) : null;
 }
+const past = (at: "five" | "clients", all: SessionPast[]): SessionPeople["past"] => ((rows) => ({ at, n: rows.length, rows }))(spread(all));
 /** One a company first, so the map shows as many companies as it can. */
 function spread(rows: SessionPast[]): SessionPast[] {
   const first = rows.filter((x, i) => rows.findIndex((y) => y.co.id === x.co.id) === i);
-  return [...first, ...rows.filter((x) => !first.includes(x))].slice(0, ROWS);
+  return [...first, ...rows.filter((x) => !first.includes(x))].slice(0, PAST_ROWS);
 }

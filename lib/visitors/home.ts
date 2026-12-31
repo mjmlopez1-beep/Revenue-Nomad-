@@ -9,12 +9,11 @@
  */
 import { lookHomeOn } from "./env";
 import { usable } from "../evidence/store";
-import { casesOn } from "../cases/flag";
 import { waitsOnMember } from "../dealNext";
 import { lateHidden } from "../pipeline";
 import { namesAway } from "../policy/names";
 import type { LeadView } from "../proof/leads";
-import { loadSeed, loadState, tableInternals, type Member, type State, zoneOf, firstDayIn } from "../table";
+import { casesFor, loadSeed, loadState, tableInternals, type Member, type State, zoneOf, firstDayIn, home4For } from "../table";
 import { awayOf, mayOffer, type Offer } from "./asks";
 import { dayOf } from "./core";
 import { bookOf, openLead, openLeads } from "./lead";
@@ -132,12 +131,12 @@ export async function homeOf(me: Member, f: VisitorFacts, v: LookingView, origin
   const x: HomeIn = {
       rows, only: news.length > rows.length,
       studies: (s.evidence?.[me.id] ?? []).filter(usable).map((c) => c.title).filter(Boolean),
-      proofOn, proofReady: casesOn() && process.env.RN_CASE_PAGES === "1",
+      proofOn, proofReady: casesFor(s, me.id) && process.env.RN_CASE_PAGES === "1",
       sites: v.sites, websites: v.places.filter((p) => p.kind === "website"),
       ready,
       visits: { site: sum("site"), profile: sum("profile"), proof: sum("proof") },
       link: proofOn && book?.slug ? `${origin}/proof/${book.slug}` : null,
-      name: me.name, zone: zoneOf(s, me.id), away: { ...awayOf(s.profiles[me.id], nowMs), ...namesAway(s, me.id) },
+      name: me.name, zone: zoneOf(s, me.id), away: { ...awayOf(s.profiles[me.id], nowMs, home4For(await loadSeed(), s, me)), ...namesAway(s, me.id) },
   };
   const card = newsOf(x, nowMs);
   if (card?.is === "company" && card.row.id && !card.row.locked && !card.row.shut) {

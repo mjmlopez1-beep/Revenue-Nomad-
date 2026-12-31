@@ -307,7 +307,7 @@ run crystal-day1 npx tsx scripts/test-crystal-day1.mts
 run first-three npx tsx scripts/test-first-three.mts
 # One company, one record (scripts/test-company-record.mts): the status, the way in, the next step and why now, each worked out once (lib/company/record.ts). A past holder never leads someone who decides or can introduce the member. Pure.
 run company-record npx tsx scripts/test-company-record.mts
-# Home, the daily loop (scripts/test-home-loop.mts, owner 2026-12-21, the approved mockup): one server-built list for the day; every count is its list's length; add to targets, Undo, Not now, act and hide each move the company to the right place; opening a draft never marks a note sent; money only as typed; empty sections absent; loading shows no zeros; Free's answer names no locked company; the meeting question never with a calendar connected; a member a year in; Crystal Ball's order is Home's. In process, then Chromium at 390, 820, 1280 and 1800 on a server of its own, a made-up world (scripts/homeLoopWorld.mts).
+# Home, the daily loop (scripts/test-home-loop.mts, owner 2026-12-21, the approved mockup): one server-built list for the day; every count is its list's length; add to pipeline, Undo, Not now, act and hide each move the company to the right place; opening a draft never marks a note sent; money only as typed; empty sections absent; loading shows no zeros; Free's answer names no locked company; the meeting question never with a calendar connected; a member a year in; Crystal Ball's order is Home's. In process, then Chromium at 390, 820, 1280 and 1800 on a server of its own, a made-up world (scripts/homeLoopWorld.mts).
 run home-loop env HOME_LOOP_PORT="$PORT" npx tsx scripts/test-home-loop.mts
 # The whole path, walked (scripts/test-path-walk.mts, owner 2026-12-30): from Home, every step's own button changes the screen, on the trial, Pro and Free at 1440 and 390; the path stays until its last step; counts agree; one note window everywhere, with Unlock email when Merlin has the address.
 run path-walk env PATH_WALK_PORT="$PORT" npx tsx scripts/test-path-walk.mts
@@ -316,6 +316,10 @@ run never-empty npx tsx scripts/test-never-empty.mts
 run never-empty-few npx tsx scripts/test-never-empty.mts --small
 # The new Home (RN_HOME3, scripts/test-home3.mts): who has it, which company leads, Not now on a target and its Undo, Free never named, what each part says; then the page at 390 and 1280: one lime button, one ask, short lines, Explore network to the map.
 run home3 env HOME3_PORT="$PORT" npx tsx scripts/test-home3.mts
+# The new Home the owner drew (RN_HOME4, scripts/test-home4.mts): who has it; which card leads in 14 states on Pro and Free; no locked name in the cards; who they know is never a connection never in touch; then the page at 1440 and 390: one lime button, one ask for Pro at most, nothing twice, the paper is the note the button opens, no read more than before.
+run home4 env HOME4_PORT="$PORT" npx tsx scripts/test-home4.mts
+# How Pipeline and Money begin (scripts/test-pipestart.mts, RN_PIPE_START, lib/pipeStart.ts, owner, Dec 31, 2026): who has the start pages; each stays on every visit until something on it is tapped or there is a deal or a client; never back after that, on any device, after a reload, Undo or a new plan; it never changes under an open form, and stays when a tap does not save; then the working page with one designed action, once each; one free unlock, no visitor offered; a thousand companies read as fast as before. Then the built app at five widths.
+run pipestart env PIPESTART_PORT="$PORT" npx tsx scripts/test-pipestart.mts
 # Your first reply (scripts/test-first-reply.mts, owner 2026-12-24, the approved pictures): a pick needs a real signal and a real way in; follow up on the deal's own day, the one Pipeline and the morning email say; Merlin sees the reply or asks; every answer with its Undo; the last days; three emails free, once each, only the plan's own, only in the trial, safe against two taps; three hundred made-up trials of two weeks; RN_FIRST_REPLY off leaves Home as it was. In process.
 run first-reply npx tsx scripts/test-first-reply.mts
 # Who a reply is put down to (scripts/test-who-replied.mts, Dec 25, 2026): someone else at the company answers, and the bell, the morning email, the Pipeline card, the company page and Home name nobody
@@ -431,6 +435,8 @@ run money-names env MN_PORT="$PORT" npx tsx scripts/test-money-names.mts
 run money-build env BUILD_PORT="$PORT" npx tsx scripts/test-money-build.mts
 # The new Pipeline and Money for the owner's account first (scripts/test-owner-first.mts, lib/ownerFirst.ts, RN_PIPE2, RN_MONEY and RN_BI set to "owner"): the owner alone has them, on their own pages; no link, cookie or header, no other admin and no "See what members see"; Home, the bell, companies' records, the connector and the morning email are as with the switches off, to the letter; changes queued together each go by their own member's rules; owner, off and owner again loses nothing; a made-up Google Calendar with a call booked, moved, cancelled, with nobody from the pipeline, and read in Tokyo. The last part needs a build.
 run owner-first env OWNER_PAGES=1 OWNER_PORT="$PORT" npx tsx scripts/test-owner-first.mts
+# A test member the owner makes, in a real browser (scripts/test-testmember-pages.mts, a build): with every switch at "owner", through set-up, Home, Pipeline's start page, a deal, the board, Money's start page and a client; one on Free too; another admin's test member has today's, and the owner's own deals and clients are untouched.
+run testmember-pages env TESTMEMBER_PORT="$PORT" npx tsx scripts/test-testmember-pages.mts
 # What a member types into Money (scripts/test-money-typed.mts, lib/moneyTyped.ts): some 370 plain ways to write an amount, hours, notice, a term, a day or a name, each read as it was meant or asked for in words; odd shapes and 80,000 letters of anything never break it or hold it up; the thousandth agreement is the last. In process.
 run money-typed npx tsx scripts/test-money-typed.mts
 # Taps on Money, one after another, with every sum worked out by hand (scripts/test-money-taps.mts, lib/moneyBook.ts): a client who leaves, comes back, or was gone all along, changed long after the fact; an agreement's form opened and saved changes nothing; renewals, new prices, pauses and the goal; growth; opt-out days to the day; the cards; the note's choices. In process.
@@ -533,6 +539,9 @@ run about env ABOUT_PORT="$PORT" npx tsx scripts/test-about.mts
 run sells env SELLS_PORT="$PORT" npx tsx scripts/test-sells.mts
 # The second reader of how a company sells (lib/sells2, RN_SELLS2): what leaves the server (no person, member or record id), the sentence behind each value found on the page, every way an answer fails, pages that try to steer it, a member's own fact, the cap, the month's brake, stops and lost sends, and the test mode, which writes to no company. A made-up reader on localhost.
 run sells2 env SELLS2_PORT="$PORT" npx tsx scripts/test-sells2.mts
+# Companies' own news pages (lib/news, RN_NEWS): made-up releases in eight layouts, half of them traps; robots.txt; the second sign each
+# function needs; a dry run that stops at 100 and changes nothing; the list only an admin opens, gone after 14 days.
+run news env NEWS_PORT="$PORT" npx tsx scripts/test-news.mts
 # Who leads each function, from company websites (lib/leaders): titles, the pages found, robots.txt, the page cap, same site only, no names where the HQ isn't in the United States, the record's line, "No fractional Sales yet" and its ranking, the connector, Pilot metrics, RN_LEADERS off. A mock server on $PORT; nothing leaves the machine.
 run leaders env LEADERS_PORT="$PORT" npx tsx scripts/test-leaders.mts
 # Every company the nightly readers read is kept (scripts/test-reads-kept.mts): 90 made-up sites answer after different waits, twelve at a time, so every save of 20 has reads still on their way. About and leaders both: none lost, none left uncounted. In process.
@@ -709,6 +718,12 @@ run warmfix npx tsx scripts/test-warmfix.mts
 # Companies' lists from the index (scripts/test-list-index.mts, lib/list/targets.ts): the same companies, order and counts as the rules worked
 # out from every row, over random members, asks and changes; every field of a member and a company from the types, one at a time; the page byte for byte.
 run list-index npx tsx scripts/test-list-index.mts
+# Every company a member could help, past hire or not (RN_NEED, scripts/test-need.mts): a dated Crystal Ball sign counts in Opportunities, its
+# number and find_clients; Free's ten alone, never named; what a confirmed fractional hire is; "Same" takes two facts, one about the work.
+run need npx tsx scripts/test-need.mts
+# The Companies page (RN_NEED, scripts/test-companies-page.mts) in a browser: chips add up, filters and order hold, Not now and Undo, columns,
+# a saved view opened again, All with no number, Free's names hidden, a phone.
+run companies-page npx tsx scripts/test-companies-page.mts
 # What a kept pass can hold (scripts/test-pack.mts, lib/radar/pack.ts): every field of every type in it, generated from the types themselves,
 # written and read back exactly; a field added later of a type the packer can't hold fails here; what can't be held is said by field names, never a value.
 run pack npx tsx scripts/test-pack.mts
@@ -859,6 +874,9 @@ run keepsakes npx tsx scripts/test-keepsakes.mts
 # member's tap, by the same Add as every seat, never a seat twice; the badge only to its owner; the portal's counts; the logs; the key never
 # in the browser's code. In process.
 run rnlink npx tsx scripts/test-rnlink.mts
+# RN_CASES=1 member by member (scripts/test-reviews-count.mts, lib/cases/who.ts): the number of reviews on a Revenue Nomad profile, the menu,
+# the page and the rest only for an admin, or a member Privacy 1.12 holds for whose Evidence Bank is open. In process, on its own clock.
+run reviews-count npx tsx scripts/test-reviews-count.mts
 # The Revenue Nomad profile link pasted in set-up (scripts/test-rnpaste.mts, lib/rnlink/pasted.ts, RN_PROFILE_LINK): the page opened once, whose it is, one row a client, the daily limit, the one-word log, and the review in a real browser at 1440 and 390 (a build), in both set-ups.
 run rnpaste env WALK=1 PORT="$PORT" npx tsx scripts/test-rnpaste.mts
 # The card Revenue Nomad shows a member on its Overview page (scripts/test-rn-card.mts, lib/card, POST /api/v1/integrations/members/card, RN_CARD): off is

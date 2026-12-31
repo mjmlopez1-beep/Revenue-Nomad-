@@ -2,15 +2,16 @@
  * Home always has companies to show (owner, Dec 30, 2026; lib/todayLadder.ts): a member for every function, with a usual, a
  * narrow and an odd ideal client, on each plan, in a week with no news. Every company and person is made up.
  *
- *   npx tsx scripts/test-never-empty.mts
+ *   npx tsx scripts/test-never-empty.mts            and once more at each hour of HOURS, the reasons of a day alone (--reasons)
  */
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { ICPS, WHO, neverEnv, writeNever, type Who } from "./neverEmptyWorld.mts";
 import { oneDay } from "./oneDay.mjs";
 
-await oneDay(3);
+if (!process.env.RN_TEST_NOW) await oneDay(3);
 type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 let passed = 0;
 let failed = 0;
@@ -20,11 +21,25 @@ const check = (name: string, ok: boolean, got?: unknown) => {
   console.log(`${ok ? "PASS" : "FAIL"} ${name}${ok || got === undefined ? "" : `\n     got ${JSON.stringify(got)?.slice(0, 900)}`}`);
 };
 const SMALL = process.argv.includes("--small");
+const EIGHT = process.argv.includes("--eight");
+const TAKEN = process.argv.includes("--taken");
 const DAY = 86_400_000;
 const now = Date.now();
 const dir = mkdtempSync(path.join(tmpdir(), "rn-never-"));
 process.once("exit", () => rmSync(dir, { recursive: true, force: true }));
-const seed = writeNever(dir, now, SMALL ? 4 : 640);
+const seed = writeNever(dir, now, SMALL ? 4 : EIGHT ? 8 : TAKEN ? 120 : 640);
+if (TAKEN) {
+  // 27 companies fit, all hired a fractional before and nothing more; every other one has a full-time leader in Sales. Nobody has a client.
+  const at = new Date(now - 5 * DAY).toISOString();
+  const old = new Date(Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth() - 40, 15)).toISOString().slice(0, 7);
+  seed.companies.forEach((c, i) => Object.assign(c.fields, { industry: i < 27 ? "SaaS" : "Education", employees: "51–200", revenue: "$5M–$20M", hq: "Austin, TX" }));
+  seed.engagements = seed.companies.slice(0, 27).map((c, i) => ({ id: `e_t${i}`, companyId: c.id, verified: true, fields: { source: "Seat scan", role: "Fractional Finance lead", function: "Finance", type: "Fractional", status: "Ended", start: old, end: old } }));
+  writeFileSync(path.join(dir, "intel-seed.json"), JSON.stringify(seed));
+  const f = path.join(dir, "intel.json");
+  const s = JSON.parse(readFileSync(f, "utf8"));
+  s.leaders = Object.fromEntries(seed.companies.slice(27).map((c) => [c.id, { checkedAt: at, page: `https://${c.fields.website}/team`, functions: { Sales: { name: "Pat Quillmade", title: "VP Sales", kind: "full-time", at, url: `https://${c.fields.website}/team` } } }]));
+  writeFileSync(f, JSON.stringify(s));
+}
 for (const k of ["RN_HOME3", "RN_SETUP3", "RN_FIRST_REPLY", "RN_LOOK2", "RN_LOOK_HOME", "DATABASE_URL"]) delete process.env[k];
 Object.assign(process.env, neverEnv(dir));
 globalThis.fetch = (async () => new Response("{}", { status: 200 })) as typeof fetch;
@@ -38,7 +53,23 @@ const ids = (d: Any): string[] => d.picks.map((p: Any) => p.co.id);
 const act = (w: Who, a: Any): Promise<Any> => T.perform(w.token, a).then((r: Any) => ({ ok: true, ...r }), (e: Error) => ({ ok: false, message: e.message }));
 const some = (xs: unknown[]) => xs.slice(0, 4);
 
+if (EIGHT) {
+  const short = [];
+  for (const w of WHO) ((d) => d.picks.length === 5 || short.push([w.id, d.picks.map((p: Any) => p.head)]))(await home(w));
+  check("eight companies in all: five every day, whatever the reasons", !short.length, [short.length, ...some(short)]);
+  process.exit(failed ? 1 : 0);
+}
+if (TAKEN) {
+  const w = WHO.find((x) => x.fn === "Sales" && x.icp === "usual" && x.plan === "pro")!;
+  const d = await home(w);
+  check("every fit says the same and the rest have a full-time leader in Sales: all five are fits", d.picks.length === 5 && d.picks.every((p: Any) => p.fits && / hired /.test(p.head)), d.picks.map((p: Any) => [p.fits, p.head, p.why]));
+  process.exit(failed ? 1 : 0);
+}
 if (SMALL) {
+  const t = spawnSync(process.execPath, [...process.execArgv, process.argv[1], "--taken"], { encoding: "utf8" });
+  check("every fit says the same and the rest have a full-time leader in Sales: all five are fits", t.status === 0, `${t.stdout}${t.stderr}`.slice(-900));
+  const r = spawnSync(process.execPath, [...process.execArgv, process.argv[1], "--eight"], { encoding: "utf8" });
+  check("eight companies in all: five every day, whatever the reasons", r.status === 0, `${r.stdout}${r.stderr}`.slice(-600));
   console.log("\nFour companies in all");
   const w = WHO.find((x) => x.icp === "narrow" && x.plan === "pro" && !["c_ne0"].includes(x.own))!;
   const v = WHO.find((x) => x.icp === "narrow" && x.plan === "trial" && x.fn === w.fn && x.own !== "c_ne0")!;
@@ -89,9 +120,9 @@ for (const { w, d } of all)
     let kind = "";
     if ((m = /^hired a fractional (.+) leader in (\w+)( \d{4})?\.$/.exec(say))) {
       kind = "signs";
-      const at = held.filter((e) => e.function === m![1]).map((e) => new Date(`${e.start}-15`));
+      const at = held.filter((e) => e.function.toLowerCase() === m![1].toLowerCase()).map((e) => new Date(`${e.start}-15`));
       ok = at.some((x) => x.toLocaleString("en-US", { month: "long", timeZone: "UTC" }) === m![2]);
-    } else if ((m = /^has hired a fractional(?: (.+))? leader\.$/.exec(say))) (kind = "hired"), (ok = held.some((e) => !m![1] || e.function === m![1]));
+    } else if ((m = /^has hired a fractional(?: (.+))? leader\.$/.exec(say))) (kind = "hired"), (ok = held.some((e) => !m![1] || e.function.toLowerCase() === m![1].toLowerCase()));
     else if ((m = /^has hired (\w+) fractional leaders\.$/.exec(say))) (kind = "hired"), (ok = held.length >= ["", "", "two", "three", "four", "five"].indexOf(m[1]) && m[1] !== "");
     else if (/^is similar to your client .+\.$/.test(say)) (kind = "like"), (ok = say.includes(co.get(pub(w.own))!.fields.name));
     else if (/^fits your ideal client\.$/.test(say)) {
@@ -104,7 +135,7 @@ for (const { w, d } of all)
       ok = !p.fits && (!m[1].includes("industry") || i.industries.some((x) => x === c.fields.industry || x === "SaaS")) && (!m[1].includes("size") || i.employees.includes(c.fields.employees)) && (!m[1].includes("revenue") || i.revenue.includes(c.fields.revenue));
     } else if (/^You haven't added .+ yet\.$/.test(p.head)) (kind = "bare"), (ok = !held.length);
     if (/on file/.test(`${p.head} ${p.why ?? ""}`)) ok = false;
-    if ((m = /^They've had a fractional (.+?) leader (?:before|too)\.$/.exec(p.why ?? ""))) ok = ok && held.some((e) => e.function === m![1]);
+    if ((m = /^They've hired a fractional (.+?) leader (?:before|too)\.$/.exec(p.why ?? ""))) ok = ok && held.some((e) => e.function.toLowerCase() === m![1].toLowerCase());
     if (/stands out/.test(p.head)) ok = false;
     if ([p.head, p.why ?? ""].some((x) => x.split(/\s+/).length > 12)) ok = false;
     kinds[kind] = (kinds[kind] ?? 0) + 1;
@@ -121,6 +152,20 @@ check("more than one kind of reason is used", Object.keys(kinds).length >= 4, ki
   // The odd ideal client matches nobody here, so who was hired is all there is to say.
   check("a day has two different reasons for a usual or narrow ideal client", one.every((x) => x.w.icp === "odd"), one.map((x) => [x.w.id, x.d.picks.map((p: Any) => p.head)]));
   check("a row says its industry, size in people and state, unless it has a better line", all.every(({ d }) => d.picks.filter((p: Any) => p.fill).every((p: Any) => (p.co.name && p.why ? p.facts === null : / · [\d,–+]+ people · [A-Z][a-z]+/.test(p.facts ?? "")))), some(all.flatMap(({ d }) => d.picks.filter((p: Any) => p.fill && !p.why).map((p: Any) => p.facts))));
+}
+
+if (process.argv.includes("--reasons")) {
+  console.log(`\n${passed} passed, ${failed} failed`);
+  process.exit(failed ? 1 : 0);
+}
+{
+  // A sign known by its month alone is 30 days old at noon UTC on the 31st and stops being the day's news: the companies on file must carry
+  // the day. Hours on both sides of that, a month's end, a year's end and the days after.
+  const HOURS = ["2026-12-31T11:30:00Z", "2026-12-31T12:50:00Z", "2026-12-31T23:30:00Z", "2027-01-01T00:30:00Z", "2027-01-31T18:00:00Z", "2027-02-28T21:00:00Z", "2027-07-15T06:00:00Z"];
+  for (const at of HOURS) {
+    const r = spawnSync(process.execPath, [...process.execArgv, "--require", path.join(import.meta.dirname, "shiftClock.cjs"), process.argv[1], "--reasons"], { env: { ...process.env, RN_TEST_NOW: at }, encoding: "utf8" });
+    check(`the same at ${at.slice(0, 16).replace("T", " ")} UTC`, r.status === 0, `${r.stdout}${r.stderr}`.split("\n").filter((l) => /FAIL|got|Error/.test(l)).slice(0, 3));
+  }
 }
 
 console.log("\n3. Set-up's number is what Home can show");

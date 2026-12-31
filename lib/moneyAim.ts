@@ -10,7 +10,7 @@
  *                at the assistant's
  *   changesOf    the few things that could change the plan: a proposal, a client who can opt out, one who pays most of it
  *   aimNumbers   the four numbers over the chart, from the page's own twelve months
- *   addsWords    "Adds $2,500 a month from January.": what a save did, from the page before it and the page after it
+ *   addsWords    "$2,500 a month starting in January.": what a save did, from the page before it and the page after it
  *
  * Every amount is lib/moneyPage.ts's own. Pure: no I/O, safe in the browser.
  */
@@ -19,6 +19,7 @@ import { moneyPage } from "./moneyPage";
 import type { ClientView, Face, MoneyPage, MoveView, SourceClient } from "./moneyTypes";
 import type { PipelineRec } from "./pipeline";
 import { shortDay } from "./pipeline";
+import { opens } from "./moneyWords";
 import { monthLong } from "./dealNext";
 
 /** Months it takes to win a client: 1, 3 or 6, or 0 for "Not sure". */
@@ -187,6 +188,19 @@ export function aimHead(s: StartBy, today: string): string {
   }
 }
 
+/* ---------- the three totals under the chart ---------- */
+
+/**
+ * Committed, Best case and the gap to the goal, month by month: the lines at the foot of the chart (owner, Dec 31, 2026). Each one's
+ * twelve months add up to its number above the chart (aimNumbers), to the cent: both are these same months. The gap is by shortOf, so a
+ * month over the goal is 0 and never pays for a short one. Null: no goal that month.
+ */
+export const totalsOf = (page: Pick<MoneyPage, "months">): { committed: number[]; best: number[]; gap: (number | null)[] } => ({
+  committed: page.months.map((m) => m.committed),
+  best: page.months.map((m) => m.best),
+  gap: page.months.map((m) => (m.goal === null ? null : shortOf(m))),
+});
+
 /* ---------- the four numbers ---------- */
 
 /** The next twelve months, this one first, and what was earned this year (owner, Dec 29, 2026: Committed, Best case, Gap to goal, Earned YTD). */
@@ -225,19 +239,24 @@ export function aimNumbers(page: Pick<MoneyPage, "months" | "sum" | "goal" | "ea
 /* ---------- what a save did ---------- */
 
 /**
- * What changed in the twelve months between two pages, in one sentence: "Adds $2,500 a month from January.", "Adds $15,000 in
- * March." for a project, "You lose $1,000 a month from June.". The first month it shows in, at its size there. Null: nothing did.
+ * What changed in the twelve months between two pages, in one sentence: "$2,500 a month starting in January." for a new client or
+ * proposal, "Adds $500 a month, starting this month." for a price that went up, "Adds $15,000 in March." for a project, "You lose
+ * $1,000 a month, starting in June.". The first month it shows in, at its size there. Null: nothing did.
  */
-export function addsWords(was: Pick<MoneyPage, "months">, now: Pick<MoneyPage, "months" | "today">): string | null {
+export function addsWords(was: Pick<MoneyPage, "months" | "rows">, now: Pick<MoneyPage, "months" | "today" | "rows">): string | null {
   const before = new Map(was.months.map((m) => [m.month, m]));
   const diff = (of: (m: MoneyPage["months"][number]) => number) => now.months.flatMap((m) => ((b) => (b && Math.abs(of(m) - of(b)) > 100 ? [{ month: m.month, by: of(m) - of(b) }] : []))(before.get(m.month)));
   const [steady] = diff((m) => m.best);
   const [once] = diff((m) => m.once + m.onceMaybe);
   const d = steady ?? once;
   if (!d) return null;
-  const when = `${steady ? "from" : "in"} ${d.month === now.today.slice(0, 7) && steady ? "this month" : monthLong(d.month, now.today)}`;
-  const sum = `${dollarsOf(Math.round(Math.abs(d.by) / 100) * 100)}${steady ? " a month" : ""}`;
-  return d.by > 0 ? `Adds ${sum} ${when}.` : `You lose ${sum} ${when}.`;
+  const month = monthLong(d.month, now.today);
+  const sum = dollarsOf(Math.round(Math.abs(d.by) / 100) * 100);
+  if (!steady) return d.by > 0 ? `Adds ${sum} in ${month}.` : `You lose ${sum} in ${month}.`;
+  const when = `starting ${d.month === now.today.slice(0, 7) ? "this month" : `in ${month}`}`;
+  if (d.by < 0) return `You lose ${sum} a month, ${when}.`;
+  // All of what a new one pays, or the difference on one that was there.
+  return now.rows.length > was.rows.length ? `${sum} a month ${when}.` : `Adds ${sum} a month, ${when}.`;
 }
 
 /* ---------- what could change the plan ---------- */
@@ -315,10 +334,10 @@ export function standOf(c: ClientView, today: string): { text: string; hot: bool
 }
 /** A client's own headline in the panel, and the tab over it. */
 export function clientHead(c: ClientView, today: string): { tag: string | null; title: string } {
-  if (c.leaving) return { tag: null, title: `${c.face.short}'s last day is ${c.leaving.words}.` };
+  if (c.leaving) return { tag: null, title: `${opens(c.face.short)}'s last day is ${c.leaving.words}.` };
   if (c.over || !c.pay) return { tag: null, title: c.title };
-  if (c.optOut && (soon(c.optOut.day, today) || !c.committedTo)) return { tag: soon(c.optOut.day, today) ? leftWords(c.optOut.day, today) : null, title: `${c.face.short} can opt out until ${c.optOut.words}.` };
-  if (c.committedTo && c.type !== "Project") return { tag: null, title: /^Contract ends/.test(c.line) ? `${c.face.short}'s contract ends ${c.committedTo.words}.` : `${c.face.short} is committed through ${c.committedTo.words}.` };
+  if (c.optOut && (soon(c.optOut.day, today) || !c.committedTo)) return { tag: soon(c.optOut.day, today) ? leftWords(c.optOut.day, today) : null, title: `${opens(c.face.short)} can opt out until ${c.optOut.words}.` };
+  if (c.committedTo && c.type !== "Project") return { tag: null, title: /^Contract ends/.test(c.line) ? `${opens(c.face.short)}'s contract ends ${c.committedTo.words}.` : `${opens(c.face.short)} is committed through ${c.committedTo.words}.` };
   return { tag: null, title: c.title };
 }
 
