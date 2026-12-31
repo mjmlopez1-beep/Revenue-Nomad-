@@ -339,9 +339,9 @@ export function matchWhy(sig: RawSignal, p: RadarProfile, nowMs = Date.now()): s
 /** Why a first-wave signal is for the member, in a few words (the reason line, before "at a company that fits ..."). */
 const WAVE_WHY: Record<WaveKind, string> = {
   "leader-seat": "A leader seat posted",
-  "first-seats": "First seats posted",
+  "first-seats": "A full-time role posted",
   "rapid-hiring": "Hiring fast",
-  "first-managers": "First managers posted",
+  "first-managers": "Manager roles posted",
   "gtm-ai": "GTM engineer roles posted",
   migration: "A systems move posted",
   "leader-change": "A leadership change",
@@ -520,7 +520,7 @@ export function scoreFor(sig: RawSignal, p: RadarProfile, ctx: ScoreCtx = {}): S
       const gap = pr ? pr.gap : ([3, 12] as const);
       score = p0 * timing(t, gap) * fit * (ftLed && !beside ? FT_PENALTY : 1);
       ahead = aheadOf(gap, t);
-      const posted = jump || sig.build?.first === false ? (sig.build!.to === 1 ? "A full-time sales role posted" : `${sig.build!.to} full-time sales roles posted`) : "First full-time sales roles posted";
+      const posted = !sig.build ? "Full-time sales roles posted" : sig.build.to === 1 ? "A full-time sales role posted" : `${sig.build.to} full-time sales roles posted`;
       whyNow = pr ? `${posted} · ${pr.why}` : `${posted} · a sales build sometimes brings other seats`;
       break;
     }

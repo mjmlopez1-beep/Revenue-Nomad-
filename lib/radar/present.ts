@@ -106,9 +106,9 @@ export function hiredWords(sig: Pick<MemberSignal, "fn" | "ym" | "addedMs" | "at
   return `hired a fractional ${fn} leader in ${when}${fresh && ago >= JUST_MONTHS ? " · newly added to Merlin" : ""}`;
 }
 
-/** What a sales build posted: "its first full-time sales roles" only at a small company that listed none before, else how many. */
+/** What a sales build posted: how many, never "its first": a count of the open jobs says nothing of who was hired before. */
 const salesRoles = (sig: Pick<RawSignal, "build">) =>
-  !sig.build || (sig.build.from === 0 && sig.build.first !== false) ? "its first full-time sales roles" : sig.build.to === 1 ? "a full-time sales role" : `${sig.build.to} full-time sales roles`;
+  !sig.build ? "full-time sales roles" : sig.build.to === 1 ? "a full-time sales role" : `${sig.build.to} full-time sales roles`;
 
 export interface CardContext {
   /** The member's table shows this company (identityHidden is false for them). */

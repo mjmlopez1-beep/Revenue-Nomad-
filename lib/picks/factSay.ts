@@ -12,6 +12,8 @@ export interface FactSaid {
 export interface FactPages {
   /** The jobs it was read from. */
   jobs: readonly Pick<CareerRole, "t" | "u" | "c">[];
+  /** One of them says it is the first hire, and nothing on file says otherwise. */
+  first: boolean;
   /** The page that shows who leads a function. */
   team: (fn: string) => string | null;
   site: string | null;
@@ -44,7 +46,7 @@ export function factSay(f: PickFact, p: FactPages): FactSaid {
     case "boss": return team(`A new ${leader(fn)} is on the team page`);
     case "search": return jobs(`The search for ${a(leader(fn))} is taking a long time${title}`);
     case "leader-job": return jobs(`Posted a leadership job${title}`);
-    case "first": return jobs(`Posted ${p.jobs.some((r) => r.c?.first) ? `its first ${fn} job` : a(`${fn} job`)}${title}`);
+    case "first": return jobs(`Posted ${p.first ? `its first ${fn} job` : a(`${fn} job`)}${title}`);
     case "job": return jobs(`Posted ${a(`${fn} job`)}${title}`);
     case "surge": return jobs(`Posted ${f.src.length - 1} ${fn} jobs in 90 days`);
     case "hiring": return jobs(fn ? `Posted ${f.src.length} new ${fn} jobs in 30 days` : "Posted ten or more new jobs in 30 days");

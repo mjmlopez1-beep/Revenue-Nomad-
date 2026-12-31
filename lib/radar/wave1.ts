@@ -37,7 +37,7 @@
 import { tableInternals as T, type State } from "../table";
 import { isFullTimeRole } from "../matchRules";
 import { notALeadersSeat } from "../seniority";
-import { leaderTitle } from "../read/careers";
+import { leaderTitle, roleSaysFirst } from "../read/careers";
 import { evergreenTitle } from "../openings";
 import type { CareerRec, CareerRole } from "../read/careers";
 import { raisesInState } from "../funding/raises";
@@ -239,9 +239,15 @@ const SEAT_BRINGS: Record<string, Record<string, WaveFn>> = {
   Marketing: { "Product Marketing": W(0.15, [0, 6], "product marketing help often comes with a new marketing leader"), Growth: W(0.15, [0, 6], "growth help often comes with a new marketing leader") },
   Product: { "Product Marketing": W(0.15, [0, 6], "product marketing often comes with a new product leader") },
 };
+/** Why a first-seats signal is for the function's own fractionals, by what the post says. */
+const FIRST_WHY = {
+  first: "a first hire usually needs a fractional leader to set it up",
+  founder: "a role reporting to the founders often needs a fractional leader",
+  team: "a team hiring often needs a fractional leader",
+} as const;
 const FIRST_BRINGS: Record<string, Record<string, WaveFn>> = {
-  Sales: { RevOps: W(0.15, [1, 9], "RevOps usually follows the first sales hires") },
-  Marketing: { Growth: W(0.15, [1, 9], "growth help usually follows the first marketing hires"), "Product Marketing": W(0.12, [1, 9], "product marketing usually follows the first marketing hires") },
+  Sales: { RevOps: W(0.15, [1, 9], "RevOps usually follows new sales hires") },
+  Marketing: { Growth: W(0.15, [1, 9], "growth help usually follows new marketing hires"), "Product Marketing": W(0.12, [1, 9], "product marketing usually follows new marketing hires") },
 };
 /** A new leader whose function Crystal Ball's arrival kind has no prior for here (lib/radar/predict.ts ARRIVAL_PRIORS has Sales to RevOps and Enablement, Marketing to RevOps). */
 const ARRIVAL_PAIRS: Record<string, Record<string, WaveFn>> = {
@@ -306,15 +312,18 @@ export function* waveFindingsSteps(c: WaveCtx, history = leadershipByCompany(c.s
     for (const r of roles) {
       const fn = named(r.f);
       if (r.l || !fn || !r.c || ageOf(r) > POSTING_DAYS) continue;
-      const cue = r.c.first ? "first" : r.c.founder ? "founder" : r.c.team !== undefined && !r.c.reportsTo ? "team" : null;
+      const led = knowsLead(lead, fn) === "full-time";
+      // A team its leader starts hiring for is still news. Only no line calls it their first hire.
+      const starts = roleSaysFirst(r, rec.roles, false);
+      const cue = starts && !led ? "first" : r.c.founder ? "founder" : starts || (r.c.team !== undefined && !r.c.reportsTo) ? "team" : null;
       if (!cue) continue;
       const day = dayWords(dayOf(r));
-      const high = cue !== "team" && knowsLead(lead, fn) !== "full-time";
-      const what = cue === "first" ? `posted {at} role on ${day}, its first ${fn} hire` : cue === "founder" ? `posted {at} role on ${day}, reporting to the founders` : `posted {at} role on ${day} for a new ${fn} team`;
-      const short = cue === "first" ? `First ${fn} hire posted ${day}` : cue === "founder" ? `${fn} role reporting to the founders posted ${day}` : `${fn} role for a new team posted ${day}`;
+      const high = cue !== "team" && !led;
+      const what = cue === "first" ? `posted {at} role on ${day}, its first ${fn} hire` : cue === "founder" ? `posted {at} role on ${day}, reporting to the founders` : `posted {at} role on ${day}`;
+      const short = cue === "first" ? `First ${fn} hire posted ${day}` : cue === "founder" ? `${fn} role reporting to the founders posted ${day}` : `${fn} role posted ${day}`;
       add({
         key: `fseat:${pub(companyId)}:${hashOf(r.u)}`, kind: "first-seats", companyId, fn, title: r.t, atMs: seenMs(r), happened: dayOf(r), until: noon(dayOf(r)) + POSTING_DAYS * DAY,
-        w: { what, alt: fn, short, src, ...(cue === "first" ? { say: { first: 1 as const } } : {}), on: noon(dayOf(r)), per: { [fn]: W(0.4, [0, 4], "a first hire usually needs a fractional leader to set it up", high), ...(FIRST_BRINGS[fn] ?? {}) } },
+        w: { what, alt: fn, short, src, ...(cue === "first" ? { say: { first: 1 as const } } : {}), on: noon(dayOf(r)), per: { [fn]: W(0.4, [0, 4], FIRST_WHY[cue], high), ...(FIRST_BRINGS[fn] ?? {}) } },
       });
     }
 
@@ -356,11 +365,11 @@ export function* waveFindingsSteps(c: WaveCtx, history = leadershipByCompany(c.s
       add({
         key: `mgr:${pub(companyId)}:${second.s}`, kind: "first-managers", companyId, fn: null, title: null, atMs: seenMs(second), happened: dayOf(second), until: noon(dayOf(mgrNew[0])) + FIRST_ROLE_DAYS * DAY,
         w: {
-          what: `posted ${mgrNew.length} first manager roles since ${dayWords(dayOf(mgrNew[0]))}`, alt: "", short: `${mgrNew.length} first manager roles posted since ${dayWords(dayOf(mgrNew[0]))}`, src, say: { n: mgrNew.length }, on: noon(dayOf(second)),
+          what: `posted ${mgrNew.length} manager roles since ${dayWords(dayOf(mgrNew[0]))}`, alt: "", short: `${mgrNew.length} manager roles posted since ${dayWords(dayOf(mgrNew[0]))}`, src, say: { n: mgrNew.length }, on: noon(dayOf(second)),
           per: {
-            People: W(0.35, [0, 4], "a first layer of managers usually needs people help", ppl),
+            People: W(0.35, [0, 4], "new managers usually need people help", ppl),
             Enablement: W(0.15, [0, 6], "new managers usually need enablement"),
-            Operations: W(0.15, [0, 6], "operations help usually follows a first management layer"),
+            Operations: W(0.15, [0, 6], "operations help usually follows new managers"),
             "Customer Success": W(0.12, [0, 6], "a customer success lead often follows new managers"),
           },
         },
@@ -373,12 +382,13 @@ export function* waveFindingsSteps(c: WaveCtx, history = leadershipByCompany(c.s
     if (gtm.length && salesTeam && ageOf(gtm[0]) <= POSTING_DAYS) {
       const r = gtm[0];
       const day = dayWords(dayOf(r));
+      const first = roleSaysFirst(r, rec.roles, knowsLead(lead, "AI GTM") === "full-time", (o) => GTM_AI.test(o.t));
       add({
         key: `gtm:${pub(companyId)}:${hashOf(r.u)}`, kind: "gtm-ai", companyId, fn: "AI GTM", title: r.t, atMs: seenMs(r), happened: dayOf(r), until: noon(dayOf(r)) + POSTING_DAYS * DAY,
         w: {
-          what: `posted {at} role on ${day}`, alt: "GTM engineer", short: `First GTM engineer role posted ${day}`, src, ...(r.c?.first ? { say: { first: 1 as const } } : {}), on: noon(dayOf(r)),
+          what: `posted {at} role on ${day}`, alt: "GTM engineer", short: first ? `First GTM engineer role posted ${day}` : `GTM engineer role posted ${day}`, src, ...(first ? { say: { first: 1 as const } } : {}), on: noon(dayOf(r)),
           per: {
-            "AI GTM": W(0.45, [0, 3], "a first GTM engineer usually needs an AI GTM lead to shape the work", knowsLead(lead, "AI GTM") !== "full-time"),
+            "AI GTM": W(0.45, [0, 3], "a GTM engineer usually needs an AI GTM lead to shape the work", knowsLead(lead, "AI GTM") !== "full-time"),
             RevOps: W(0.2, [0, 6], "RevOps help often comes with GTM automation"),
             Enablement: W(0.12, [0, 6], "the sales team usually needs enablement on the new tools"),
           },
@@ -415,11 +425,12 @@ export function* waveFindingsSteps(c: WaveCtx, history = leadershipByCompany(c.s
       const rev = RN_REVENUE.indexOf(T.live(co, s, "revenue") ?? "");
       const high = /^B2B/.test(model ?? "") && rev >= 2 && knowsLead(lead, "Technology") === "none";
       const day = dayWords(dayOf(r));
+      const first = roleSaysFirst(r, rec.roles, knowsLead(lead, "Technology") === "full-time", (o) => GRC.test(o.t));
       add({
         key: `trust:${pub(companyId)}:${hashOf(r.u)}`, kind: "trust", companyId, fn: null, title: r.t, atMs: seenMs(r), happened: dayOf(r), until: noon(dayOf(r)) + FIRST_ROLE_DAYS * DAY,
         w: {
-          what: `posted {at} role on ${day}, its first security or compliance hire`, alt: "security", short: `First security or compliance role posted ${day}`, src, ...(r.c?.first ? { say: { first: 1 as const } } : {}), on: noon(dayOf(r)),
-          per: { Technology: W(0.45, [0, 4], "a first compliance program usually needs a security lead", high), Legal: W(0.18, [0, 6], "compliance work usually needs legal review") },
+          what: `posted {at} role on ${day}${first ? ", its first security or compliance hire" : ""}`, alt: "security", short: first ? `First security or compliance role posted ${day}` : `Security or compliance role posted ${day}`, src, ...(first ? { say: { first: 1 as const } } : {}), on: noon(dayOf(r)),
+          per: { Technology: W(0.45, [0, 4], "compliance work usually needs a security lead", high), Legal: W(0.18, [0, 6], "compliance work usually needs legal review") },
         },
       });
     }
@@ -430,11 +441,12 @@ export function* waveFindingsSteps(c: WaveCtx, history = leadershipByCompany(c.s
       const r = part[0];
       const know = knowsLead(lead, "Partnerships");
       const day = dayWords(dayOf(r));
+      const first = roleSaysFirst(r, rec.roles, know === "full-time");
       add({
         key: `partner:${pub(companyId)}:${hashOf(r.u)}`, kind: "partner-program", companyId, fn: "Partnerships", title: r.t, atMs: seenMs(r), happened: dayOf(r), until: noon(dayOf(r)) + FIRST_ROLE_DAYS * DAY,
         w: {
-          what: `posted {at} role on ${day}, its first partnerships hire`, alt: "partnerships", short: `First partnerships role posted ${day}`, src, ...(r.c?.first ? { say: { first: 1 as const } } : {}), on: noon(dayOf(r)),
-          per: { Partnerships: W(0.45, [0, 4], "a first partner hire usually needs a partnerships lead", know === "none" || (!!r.c?.first && know !== "full-time")), Sales: W(0.15, [0, 6], "a partner program often needs sales help") },
+          what: `posted {at} role on ${day}${first ? ", its first partnerships hire" : ""}`, alt: "partnerships", short: first ? `First partnerships role posted ${day}` : `Partnerships role posted ${day}`, src, ...(first ? { say: { first: 1 as const } } : {}), on: noon(dayOf(r)),
+          per: { Partnerships: W(0.45, [0, 4], "partner work usually needs a partnerships lead", know === "none" || first), Sales: W(0.15, [0, 6], "a partner program often needs sales help") },
         },
       });
     }
@@ -960,7 +972,7 @@ export function revopsSeatNeed(c: WaveCtx, companyId: string, raisesOf = raisesB
   const firstAes = aes.length > 0 && aes.every((r) => fresh(r, POSTING_DAYS)) && (!sb || (sb.rises ?? []).some((x) => x.from === 0 && nowMs - Date.parse(x.at) <= CHANGE_DAYS * DAY));
   if (/^PLG/.test(motion) && firstAes) {
     const first = [...aes].sort((a, b) => a.s.localeCompare(b.s))[0];
-    parts.push({ path: "plg-first-aes", high: true, say: `sells product-led and posted its first account executive roles (${dayWords(dayOf(first))})`, short: `Product-led, first account executives posted ${dayWords(dayOf(first))}`, ms: dayBy(first.s), src: "" });
+    parts.push({ path: "plg-first-aes", high: true, say: `sells product-led and posted account executive roles (${dayWords(dayOf(first))})`, short: `Product-led, account executives posted ${dayWords(dayOf(first))}`, ms: dayBy(first.s), src: "" });
   }
   // P1. New top leadership at a PE-owned company: a new CEO or CFO in 12 months (two such changes on their own).
   const top = arrivals.filter((x) => (x.fn === "Executive" || (x.fn === "Finance" && x.level === "C-level")) && nowMs - Date.parse(x.at) <= PE_TOP_CHANGE_DAYS * DAY);
@@ -998,7 +1010,7 @@ export function revopsSeatNeed(c: WaveCtx, companyId: string, raisesOf = raisesB
 
   // Medium parts.
   const salesMgr = roles.filter((r) => /\bsales manager\b/i.test(r.t) && managerTitle(r.t));
-  if (salesMgr.length && salesMgr.every((r) => fresh(r, FIRST_ROLE_DAYS))) parts.push({ path: "first-managers", high: false, say: "posted its first sales manager role", short: "First sales manager role posted", ms: dayBy(salesMgr[0].s), src: "" });
+  if (salesMgr.length && salesMgr.every((r) => fresh(r, FIRST_ROLE_DAYS))) parts.push({ path: "first-managers", high: false, say: "posted a sales manager role", short: "Sales manager role posted", ms: dayBy(salesMgr[0].s), src: "" });
   const gone = departuresAt(s, companyId, history).filter((x) => x.fn === "RevOps" && !x.late && Date.parse(x.at) <= hiMs && nowMs - Date.parse(x.at) <= CHANGE_DAYS * DAY).pop();
   if (gone) parts.push({ path: "revops-departure", high: false, say: `no longer lists its RevOps leader (${dayWords(gone.at)})`, short: `RevOps leader gone from their team page (${dayWords(gone.at)})`, ms: Date.parse(gone.at), src: `their team page, read ${dayWords(gone.at)}` });
   const partner = roles.find((r) => r.f === "Partnerships" && fresh(r, FIRST_ROLE_DAYS));

@@ -262,7 +262,7 @@ check("a first hire at a company over 200 people, team page unread: in Crystal B
 check("...with a leader on its team page: no opportunity either", !more("dana").includes("c_bigled") && !sigOf(dana, "c_bigled", "first-seats")?.beside, sigOf(dana, "c_bigled", "first-seats"));
 check("...with a team page that lists nobody for sales: it counts", more("dana").includes("c_bigpage") && sigOf(dana, "c_bigpage", "first-seats")?.band !== "Low", sigOf(dana, "c_bigpage", "first-seats"));
 check("...a leader seat posted at that size is no first hire: it counts", more("dana").includes("c_biglead"));
-check("a leader in place: the dated fact alone, never what a first hire usually needs", /^First Sales hire posted \w+ \d+$/.test(sigOf(ballOn, "c_ledfirst", "first-seats")?.whyNow ?? "") && /usually needs/.test(sigOf(dana, "c_bigpage", "first-seats")?.whyNow ?? ""), sigOf(ballOn, "c_ledfirst", "first-seats"));
+check("a leader in place: the dated fact alone, never what a first hire usually needs", /^Sales role posted \w+ \d+$/.test(sigOf(ballOn, "c_ledfirst", "first-seats")?.whyNow ?? "") && /usually needs/.test(sigOf(dana, "c_bigpage", "first-seats")?.whyNow ?? ""), sigOf(ballOn, "c_ledfirst", "first-seats"));
 const O = await import("../lib/opportunity");
 const RD = await import("../lib/read/theRead");
 const oppAt = async (id: string, v: "1" | null, row?: Any) => {
