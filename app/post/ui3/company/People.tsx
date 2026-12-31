@@ -31,7 +31,17 @@ import { PEOPLE_SHOWN, firstOf, peopleHead, peopleRows, sectionId, type PageRow 
 
 const first = (n: string) => n.trim().split(/\s+/)[0] || n;
 
-export function PeopleCard({ i, name, record, routes, all, seats, fn, focus, deal, onAsk, onLocked }: {
+/** Everyone at the company in the page's order, who decides, and where to look when nobody does. */
+export function peopleOf({ i, all, seats, routes, record, deal, fn }: { i: CoInfo; all: CoPerson[]; seats: SeatLine[]; routes: readonly RouteView[]; record: CompanyRecord | null; deal: PipelineRec | null; fn: string | null }) {
+  const hidden = !!i.c.hidden;
+  const hireFn = hireFnOf(i, fn);
+  const hm = hiringManager(all, hireFn, shown(i.c.cells.employees), !!hireFn && openRolesOf(i).some((r) => r.own && r.fn === hireFn));
+  const rows = peopleRows({ all, decides: hm.person, seats, routes, way: record?.wayIn ?? { nodes: [], route: null }, with: deal && deal.stage !== "reach" ? deal.to : null, hidden });
+  const find = !hm.person && !hidden ? linkedInPeople(shown(i.c.cells.linkedin), hireFn && hireFn !== "Executive" ? hireFn : null) : null;
+  return { hireFn, hm, rows, find };
+}
+
+export function PeopleCard({ i, name, record, routes, all, seats, fn, focus, deal, onAsk, onLocked, whole }: {
   i: CoInfo;
   name: string | null;
   record: CompanyRecord | null;
@@ -46,15 +56,15 @@ export function PeopleCard({ i, name, record, routes, all, seats, fn, focus, dea
   deal: PipelineRec | null;
   onAsk: (route: string) => void;
   onLocked: () => void;
+  /** Opened in full from the card that sums it up (RN_LOOK5, look5/Company5.tsx): everyone at once, and its own way to close. */
+  whole?: { onClose: () => void };
 }) {
   const c = useApp();
   const ui = useUi();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(!!whole);
   const [sheet, setSheet] = useState<{ k: "seats" | "people"; at: string | null } | null>(() => (focus && seats.some((s) => s.id === focus) ? { k: "seats", at: focus } : null));
   const hidden = !!i.c.hidden;
-  const hireFn = useMemo(() => hireFnOf(i, fn), [i, fn]);
-  const hm = useMemo(() => hiringManager(all, hireFn, shown(i.c.cells.employees), !!hireFn && openRolesOf(i).some((r) => r.own && r.fn === hireFn)), [all, hireFn, i]);
-  const rows = useMemo(() => peopleRows({ all, decides: hm.person, seats, routes, way: record?.wayIn ?? { nodes: [], route: null }, with: deal && deal.stage !== "reach" ? deal.to : null, hidden }), [all, hm.person, seats, routes, record, deal, hidden]);
+  const { hm, rows, find } = useMemo(() => peopleOf({ i, all, seats, routes, record, deal, fn }), [i, all, seats, routes, record, deal, fn]);
   const ways = useMemo(() => new Map(seatWays(seats, true).map((w) => [w.s.id, w])), [seats]);
   const atFocus = focus ? rows.findIndex((r) => r.x?.p?.id === focus || r.seat?.id === focus) : -1;
   const list = open ? rows : firstOf(rows, PEOPLE_SHOWN, atFocus);
@@ -62,7 +72,6 @@ export function PeopleCard({ i, name, record, routes, all, seats, fn, focus, dea
   const empty = seats.filter((s) => !s.you && s.holder === "nobody");
   const own = cardCo(i).own;
   const plus = hidden ? null : earnAmt(earnOf(c.me, { entity: "contact", field: "name", companyId: i.c.id, own }));
-  const find = !hm.person && !hidden ? linkedInPeople(shown(i.c.cells.linkedin), hireFn && hireFn !== "Executive" ? hireFn : null) : null;
   // With no LinkedIn page on file, their website's front page (never a deep page that may have moved).
   const site = !hm.person && !hidden && !find ? webLink(shown(i.c.cells.website)) : null;
   if (hidden && !rows.length) return null;
@@ -79,14 +88,19 @@ export function PeopleCard({ i, name, record, routes, all, seats, fn, focus, dea
           <Row key={r.key} i={i} r={r} way={r.seat ? ways.get(r.seat.id) ?? null : null} onAsk={onAsk} onLocked={onLocked} onSeat={(id) => setSheet({ k: "seats", at: id })} onDetails={(id) => setSheet({ k: "people", at: id })} />
         ))}
       </ul>
-      {rows.length > PEOPLE_SHOWN + 1 ? (
+      {whole ? (
+        <button type="button" className="cop-all" aria-expanded onClick={whole.onClose} data-co-people-close>
+          Show fewer
+          <Ic n="down" />
+        </button>
+      ) : rows.length > PEOPLE_SHOWN + 1 ? (
         <button type="button" className="cop-all" aria-expanded={open} onClick={() => setOpen((v) => !v)} data-co-all="people">
           {open ? "Show fewer" : `See all ${rows.length}`}
           <Ic n="down" />
         </button>
       ) : null}
       {/* Warm paths from the member's own history (app/post/history). Nothing with its switches off. */}
-      {!hidden && <HistoryWayRows coId={i.c.id} />}
+      {!hidden && !whole && <HistoryWayRows coId={i.c.id} />}
       {mine.length ? (
         <p className="cop-foot-l" data-co-mine>
           <span>
@@ -130,6 +144,9 @@ export function PeopleCard({ i, name, record, routes, all, seats, fn, focus, dea
   );
 }
 
+/** Every seat on file, in full. */
+export const SeatsSheet = ({ i, at, onClose }: { i: CoInfo; at: string | null; onClose: () => void }) => <RecordSheet i={i} at={{ k: "seats", at }} onClose={onClose} />;
+
 /** Every seat, or every person, in full: claim it, confirm it, fix it, report it, add who held it. The record's own parts. */
 function RecordSheet({ i, at, onClose }: { i: CoInfo; at: { k: "seats" | "people"; at: string | null }; onClose: () => void }) {
   const c = useApp();
@@ -152,7 +169,7 @@ function RecordSheet({ i, at, onClose }: { i: CoInfo; at: { k: "seats" | "people
   );
 }
 
-function Row({ i, r, way, onAsk, onLocked, onSeat, onDetails }: { i: CoInfo; r: PageRow; way: SeatWay | null; onAsk: (route: string) => void; onLocked: () => void; onSeat: (id: string) => void; onDetails: (id: string) => void }) {
+export function Row({ i, r, way, onAsk, onLocked, onSeat, onDetails }: { i: CoInfo; r: PageRow; way: SeatWay | null; onAsk: (route: string) => void; onLocked: () => void; onSeat: (id: string) => void; onDetails: (id: string) => void }) {
   const s = r.seat;
   const ref: PersonRef | null = r.x ? { ...refOf(i, r.x), ...(r.x.p ? { onDetails: () => onDetails(r.x!.p!.id) } : {}) } : r.kind === "via" ? { companyId: null, label: r.label, named: true, sub: r.why } : null;
   // One person, one picture: the same as in the way in above and on their card (coIntel.ts picOf).

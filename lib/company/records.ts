@@ -6,6 +6,7 @@
  *   companyRecords(token, publicIds)   Map of public id -> CompanyRecord, for the ones the member can see
  *   askAnswers(s, memberId, intros)    intro id -> when the one asked last wrote back on Merlin, since the ask
  */
+import { blurRow } from "../look5/blur";
 import { buildMove } from "../moves";
 import { pathsOn } from "../paths";
 import { companyInternalOf, wayInOf } from "../paths/ways";
@@ -17,7 +18,7 @@ import { localDay, realZone } from "../localDay";
 import type { CompanyRec } from "../tableTypes";
 import { waitOff } from "../home3";
 import type { WayInView } from "../paths/types";
-import { home4For, loadSeed, loadState, memberByToken, viewPatch, zoneOf } from "../table";
+import { home4For, look5For, loadSeed, loadState, memberByToken, viewPatch, zoneOf } from "../table";
 import { askOf, clientWay, companyRecord, wayInTo, type CompanyRecord, type RecordInput } from "./record";
 
 /** Who wrote back to the member's asks (lib/pipelineActions.ts, where the pipeline's own view reads it too). */
@@ -51,6 +52,8 @@ export async function companyRecords(token: string | null, pubs: readonly string
   const m = memberByToken(seed, token, s);
   if (!m) return out;
   const today = localDay(nowMs, realZone(o.tz) ?? zoneOf(s, m.id));
+  // RN_LOOK5: what a locked company's record says is made from its signals as they leave the server, without what could name it.
+  const look5 = look5For(seed, s, m);
   const recs = new Map((patch.companies ?? []).map((c) => [c.id, c] as const));
   const answers = askAnswers(seed, s, m.id, pipe.intros);
   // The new Home: whoever their first note is to stays the one person named there until it goes out or is put away.
@@ -64,7 +67,8 @@ export async function companyRecords(token: string | null, pubs: readonly string
     if (!rec && !deal) continue;
     const name = rec ? (rec.hidden ? null : rec.name) : deal!.name;
     const inner = name && pathsOn() ? companyInternalOf(seed, s, id) : null;
-    const row = rows.get(id) ?? null;
+    const kept = rows.get(id) ?? null;
+    const row = kept && look5 && rec?.hidden ? blurRow(kept.locked ? kept : { ...kept, locked: true }, today) : kept;
     const lastOut = (s.pipeline?.[m.id]?.entries ?? []).find((e) => e.id === deal?.id)?.lastOut ?? null;
     const one = heldTo(inner, deal);
     const every: RecordInput = { id, name, called: rec?.shownName ?? null, rec, row, ways: inner ? wayInOf(seed, s, m, inner, nowMs) : null, deal, ask: askOf(pipe.intros, id, deal?.id ?? null, answers), me: patch.me, today };

@@ -44,9 +44,11 @@ import { CO_ACT_WORDS } from "./coActs";
 import { takeCompanyIntent } from "./companyIntent";
 import { Facts, IdealClient, NotesCard, WhyNow, historyOf, whyRoles } from "./company/Cards";
 import { PeopleCard } from "./company/People";
-import { SECTIONS, saysClient, sectionFor, sectionId, type SectionKey } from "./company/pageModel";
+import { SECTIONS, chainOf, saysClient, sectionFor, sectionId, type SectionKey } from "./company/pageModel";
 import { LeadOn, useNewLead } from "./work/evidence/proof/LeadOn";
 import { TopCardView, type NoteAsk } from "./company/Top";
+import { Body5, Head5, Hero5 } from "./look5/Company5";
+import { factOf } from "@/lib/look5/why";
 import { backFromNote } from "../session/place";
 import { liveRecord, useCompanyRecord } from "./company/useRecord";
 import { Day1Done, day1DoneFor } from "./Day1";
@@ -83,7 +85,7 @@ export function Ui3Company() {
           <Ic n="back" />
           {crumbs[crumbs.length - 1]?.label ?? "Back"}
         </button>
-        {rec.pos && (
+        {rec.pos && !c.me.look5 && (
           <span className="m-small u3-pos">
             {rec.pos.n} of {rec.pos.of}
             <button type="button" className="m-iconbtn sm plain" aria-label="Previous company" onClick={() => rec.onStep(-1)}>
@@ -95,7 +97,7 @@ export function Ui3Company() {
           </span>
         )}
       </div>
-      <OnePage key={i.c.id} i={i} crystal={!!rec.crystal} focus={rec.focus} />
+      <OnePage key={i.c.id} i={i} crystal={!!rec.crystal} focus={rec.focus} pos={rec.pos ?? null} onStep={rec.onStep} />
     </>
   );
 }
@@ -109,7 +111,7 @@ function toSection(k: SectionKey, smooth = true) {
   }
 }
 
-function OnePage({ i, crystal, focus }: { i: CoInfo; crystal: boolean; focus: string | null }) {
+function OnePage({ i, crystal, focus, pos, onStep }: { i: CoInfo; crystal: boolean; focus: string | null; pos: { n: number; of: number } | null; onStep: (by: 1 | -1) => void }) {
   const c = useApp();
   const ui = useUi();
   const me = c.me;
@@ -137,7 +139,7 @@ function OnePage({ i, crystal, focus }: { i: CoInfo; crystal: boolean; focus: st
   const radar = useMemo(() => [...(c.shell.radar.data?.rows ?? []), ...(c.legacy.homeProps.data?.rows ?? [])].find((r) => r.id === id) ?? null, [c.shell.radar.data, c.legacy.homeProps.data, id]);
   const roles = useMemo(() => whyRoles(i, fn), [i, fn]);
   const fit = fitFor(i, me);
-  const items = useMemo(() => historyOf(i, name, deal, radar, seats, fn, today), [i, name, deal, radar, seats, fn, today]);
+  const items = useMemo(() => historyOf(i, name, deal, radar, seats, fn, today, undefined, me.look5 ? (g) => factOf(g, today) : undefined), [i, name, deal, radar, seats, fn, today, me.look5]);
   // The member's past client most like it, by the traits they share.
   const like = useMemo(() => {
     let out: { name: string; same: number; of: number } | null = null;
@@ -164,6 +166,8 @@ function OnePage({ i, crystal, focus }: { i: CoInfo; crystal: boolean; focus: st
   // Opened from the people list of the first session: closing the note goes back there.
   const setNote = (n: NoteAsk | null) => (n || !backFromNote(id) ? putNote(n) : undefined);
   const lead = useNewLead(undefined, i.c.id);
+  // The whole list of people, open (RN_LOOK5): from the start when the page was opened at one of them.
+  const [people, setPeople] = useState(!!focus && !roles.some((r) => i.engs.some((e) => e.id === focus && roleOpen(e) && shown(e.cells.role) === r.title)));
   const [sheet, setSheet] = useState<"refer" | "team" | "deal" | "charge" | null>(null);
 
   // Counted for Pilot metrics' demand (a locked page opened) and the usage funnel's first open.
@@ -189,6 +193,7 @@ function OnePage({ i, crystal, focus }: { i: CoInfo; crystal: boolean; focus: st
     if (!locked && (intent === "draft" || (intent === "day1" && (next === "draft" || next === "sent")))) return setNote({ route: null });
     // Back from connecting Clay with a Clay tap waiting: the people, where that button is.
     const to: SectionKey | null = clayTapWaiting() || intent === "email" || (intent === "day1" && next === "unlock") ? "people" : intent === "evidence" ? "why" : focus ? (roles.length && i.engs.some((e) => e.id === focus && roleOpen(e)) ? "why" : "people") : hash;
+    if (to === "people") setPeople(true);
     if (to) requestAnimationFrame(() => requestAnimationFrame(() => toSection(to)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready]);
@@ -251,6 +256,37 @@ function OnePage({ i, crystal, focus }: { i: CoInfo; crystal: boolean; focus: st
   const line = [line0, size && !line0.includes(size) ? `${withCommas(size)} people` : null].filter(Boolean).join(" · ");
   const done = day1DoneFor(c, id, deal);
   if (!targets.rows && !fit) return <Wait line="Loading the company" shape="record" />;
+  const sheets = (
+    <>
+      {sheet === "refer" && <PassButton company={id} from="record" open onClose={() => setSheet(null)} />}
+      {sheet === "team" && <TeamSheet company={id} onClose={() => setSheet(null)} />}
+      {sheet === "deal" && deal && <DealSheet deal={deal} name={name} onClose={() => setSheet(null)} />}
+      {sheet === "charge" && <Charge i={i} onClose={() => setSheet(null)} />}
+    </>
+  );
+  // As the owner approved it on Dec 31, 2026 (RN_LOOK5).
+  if (me.look5) {
+    const w = record?.wayIn;
+    return (
+      <PageShell template="record" className="l5">
+        <RecordEnvProvider env={env}>
+          <div className="l5-body cop" data-company-page={id}>
+            <Head5 i={i} h1={h1} line={line} site={site} li={li} pos={pos} onStep={onStep} menu={menu} onWatch={() => void acts.follow(id, !i.c.following)} />
+            {locked ? null : <LeadOn company={i.c.id} />}
+            {done ? (
+              <div id={sectionId("top")}>
+                <Day1Done to={done.to} company={i.c.name} onHome={() => (done.seen(), c.openPage("today"))} />
+              </div>
+            ) : (
+              <TopCardView i={i} name={name} locked={locked} crystal={crystal} record={record} failed={failed} reload={reload} deal={deal} pipe={pipe} radar={radar} today={today} note={note} setNote={setNote} lead={lead} draw={(d) => <Hero5 d={d} i={i} name={name} locked={locked} fit={fit} radar={radar} roles={roles} fn={fn} today={today} onLocked={onLocked} />} />
+            )}
+            <Body5 i={i} name={name} locked={locked} record={record} deal={deal} radar={radar} fit={fit} like={like} routes={routes} chain={w && !locked ? chainOf(w, record!.status, null) : []} all={all} seats={seats} fn={fn} focus={focus} items={items} today={today} warm={warm} setNote={setNote} onLocked={onLocked} people={people} setPeople={setPeople} />
+          </div>
+          {sheets}
+        </RecordEnvProvider>
+      </PageShell>
+    );
+  }
   return (
     <PageShell template="record">
       <RecordEnvProvider env={env}>
@@ -304,10 +340,7 @@ function OnePage({ i, crystal, focus }: { i: CoInfo; crystal: boolean; focus: st
             <NotesCard i={i} name={name} deal={deal} items={items} today={today} />
           </div>
         </div>
-        {sheet === "refer" && <PassButton company={id} from="record" open onClose={() => setSheet(null)} />}
-        {sheet === "team" && <TeamSheet company={id} onClose={() => setSheet(null)} />}
-        {sheet === "deal" && deal && <DealSheet deal={deal} name={name} onClose={() => setSheet(null)} />}
-        {sheet === "charge" && <Charge i={i} onClose={() => setSheet(null)} />}
+        {sheets}
       </RecordEnvProvider>
     </PageShell>
   );

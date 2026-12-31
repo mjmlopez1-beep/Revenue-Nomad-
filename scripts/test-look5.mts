@@ -113,6 +113,15 @@ try {
     "Show more": /onMore/, "Free's strip": /openPlans\("crystal"\)/, "the trial's day": /TRIAL_OPENS_DAILY/, "nothing today": /NO_SIGNALS_TODAY/, "companies outside": /outsideSay/, Lookalikes: /data-crystal-lookalikes/, Visitors: /data-crystal-looking/,
   })) check(what, has.test(page));
 
+  console.log("\n5b. The logo of where a contact came from");
+  const { sourceMarks, marksSay } = await import("../lib/sourceMarks");
+  const logos = (x: Any) => sourceMarks(x).join(" ");
+  check("Google and LinkedIn: both logos, said to a screen reader", logos({ src: ["google", "linkedin"], gsrc: ["calendar"] }) === "google linkedin" && marksSay(["google", "linkedin"]) === "From Google and LinkedIn");
+  check("typed by hand, a contacts file or messages on Merlin: no logo", logos({ src: ["csv"] }) === "" && logos({ src: ["messages"] }) === "" && logos({}) === "" && marksSay([]) === "");
+  check("saved by the member's own app: that app, never Google", logos({ src: ["google"], gsrc: ["claude"], app: "chatgpt" }) === "chatgpt" && logos({ src: ["google"], gsrc: ["claude"], app: "claude" }) === "claude");
+  check("saved by an app that is not known: no logo", logos({ src: ["google"], gsrc: ["claude"] }) === "");
+  check("a source that is not connected any more: no logo", logos({ src: ["google", "linkedin"], gsrc: ["calendar"], off: ["google"] }) === "linkedin");
+
   if (!PORT) console.log("SKIP the pages: LOOK5_PORT is not set");
   else await pages();
 } finally {
@@ -152,7 +161,18 @@ async function pages() {
     await p.goto(base + at, { waitUntil: "domcontentloaded" });
     return { ctx, p, errors };
   };
-  const shot = async (p: Any, name: string) => SHOT && (mkdirSync(SHOT, { recursive: true }), await p.waitForTimeout(500), await p.screenshot({ path: path.join(SHOT, `${name}.png`), fullPage: true }));
+  // The page scrolls inside its frame: the window grows to hold all of it for the picture.
+  const shot = async (p: Any, name: string) => {
+    if (!SHOT) return;
+    mkdirSync(SHOT, { recursive: true });
+    const v = p.viewportSize();
+    const tall = (await p.locator("[role=dialog]").count()) ? v.height : await p.evaluate(() => { let x: Element | null = document.querySelector("main"); let top = innerHeight; while (x) (top = Math.max(top, x.scrollHeight)), (x = x.parentElement); return top + 90; });
+    await p.setViewportSize({ width: v.width, height: Math.min(4200, tall) });
+    await p.waitForTimeout(500);
+    await p.screenshot({ path: path.join(SHOT, `${name}.png`) });
+    await p.setViewportSize(v);
+    await p.waitForTimeout(200);
+  };
   const wide = async (p: Any) => p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   const ready = (p: Any) => p.locator(".l5-body:not([data-pending]) :is([data-hero], [data-cards])").first().waitFor({ timeout: 30_000 });
   let stop = await serve({});
@@ -188,6 +208,9 @@ async function pages() {
       check(`${width}: nothing wider than the screen, no error`, (await wide(p)) <= 0 && errors.length === 0, errors);
       const small = await p.evaluate(() => [...document.querySelectorAll<HTMLElement>("main.l5 :is(button, a)")].filter((x) => x.offsetParent && x.getBoundingClientRect().height < 43.5).map((x) => x.innerText || x.getAttribute("aria-label")));
       check(`${width}: every tap is 44 high`, small.length === 0, small);
+      const mark = p.locator("[data-card]", { hasText: "You know Priya" }).locator("[data-src-logo]");
+      check(`${width}: beside You know Priya, the logos of Google and LinkedIn, with their label`, (await mark.getAttribute("data-src-logo")) === "google linkedin" && (await mark.getAttribute("aria-label")) === "From Google and LinkedIn" && (await mark.locator("img").evaluateAll((l: HTMLImageElement[]) => l.length === 2 && l.every((x) => x.naturalWidth > 0 || /\.svg/.test(x.src)))));
+      check(`${width}: nobody Merlin has on file has one`, (await p.locator("[data-card]", { hasText: "Iris Calmade decides" }).locator("[data-src-logo]").count()) === 0);
       if (width === 1440) {
         const extra = [...new Set(early)].filter((x) => !offReads.includes(x));
         check("no request of its own before the first card", extra.length === 0, extra);
@@ -216,6 +239,8 @@ async function pages() {
       await p.locator(".l5-side").waitFor();
       const f = await p.locator(".l5-side").innerText();
       check("Filter has the ideal client, the days and what matters, and no Cards or Table", /Your ideal client/.test(f) && /Last 7 days/.test(f) && (await p.locator("[data-tune]").count()) === 7 && !/Cards|Show as/.test(f), f);
+      const mid = async () => p.locator(".l5-side").evaluate((x: HTMLElement) => ((r) => [Math.abs(r.left + r.width / 2 - innerWidth / 2), Math.abs(r.top + r.height / 2 - innerHeight / 2)])(x.getBoundingClientRect()));
+      check("Filter opens in the middle of the screen", (await mid()).every((n: number) => n <= 1), await mid());
       await shot(p, "crystal-filter-1440");
       await p.locator("[data-range='7d']").click();
       await p.locator("[data-filter-show]", { hasText: "Show 3 companies" }).waitFor({ timeout: 10_000 }).catch(() => {});
@@ -242,8 +267,35 @@ async function pages() {
       check("the three dots have the rest", ["Open the company", "Add to pipeline", "Why it matters", "Watch", "Refer it", "Not now"].every((x) => items.includes(x)), items);
       await p.getByRole("menuitem", { name: /Why it matters/ }).click();
       check("Why it matters has what Merlin sees and how it fits", /What Merlin sees/i.test(await p.locator(".l5-side").innerText()));
+      check("Why it matters opens in the middle too", (await mid()).every((n: number) => n <= 1), await mid());
       await shot(p, "crystal-why-1440");
       await ctx.close();
+    }
+    {
+      // The table view on every page with a list: in at most one tap, with its columns and its filters.
+      const T_ = "table, [role=table], [role=grid]";
+      for (const [page, at, tap, min] of [
+        ["Companies", "/?p=companies", "Table", 5],
+        ["Crystal Ball", "/?p=radar", "Table", 6],
+        ["People", "/?p=companies", "People", 4],
+        ["Seats", "/?p=seats", "All seats", 5],
+      ] as const) {
+        const { p, ctx } = await open(TOK5.PRO, 1440, at);
+        await p.locator("main").first().waitFor();
+        await p.waitForTimeout(3500);
+        const seen = () => p.locator(`main :is(${T_})`).first().isVisible().catch(() => false);
+        let taps = 0;
+        if ((page === "People" || !(await seen())) && tap) {
+          taps++;
+          await p.locator("main :is(button, a, [role=tab])", { hasText: new RegExp(`^${tap}`) }).first().click({ timeout: 8000 }).catch(() => {});
+          await p.locator(`main :is(${T_})`).first().waitFor({ timeout: 10_000 }).catch(() => {});
+        }
+        const heads = (await p.locator("main :is(thead th, [role=columnheader])").allInnerTexts()).map((x: string) => x.trim()).filter(Boolean);
+        const tools = await p.locator("main :is(button, a, select, input)").evaluateAll((l: HTMLElement[]) => l.map((x) => x.innerText || x.getAttribute("aria-label") || x.getAttribute("placeholder") || "").filter((x) => /filter|sort|tune|stage|function|industry|find|search|column/i.test(x)).map((x) => x.slice(0, 40)));
+        check(`${page}: its table shows in ${taps ? "one tap" : "no tap"}, with its columns and filters`, (await seen()) && heads.length >= min && tools.length >= 1 && (page !== "People" || heads.some((x) => /^(?:name|person|people)/i.test(x))), { heads, tools, text: (await p.locator("main").first().innerText()).slice(0, 300) });
+        await shot(p, `table-${page.replace(/ /g, "-").toLowerCase()}-1440`);
+        await ctx.close();
+      }
     }
     for (const width of [1440, 390]) {
       const bodies: string[] = [];
@@ -273,6 +325,89 @@ async function pages() {
         check(`${who}, ${width}: a short list shows where more come from`, (await p.locator("[data-find-more] .l5-cx").count()) >= 2);
         await shot(p, `crystal-${who}-${width}`);
         await ctx.close();
+      }
+
+    console.log("\n8. A company's page");
+    const at = (k: keyof typeof CO5) => `/?c=${T.tableInternals.pubId(CO5[k][0])}`;
+    const drawn = (p: Any) => p.locator(".l5 [data-co-top]:not([data-co-top=wait])").first().waitFor({ timeout: 30_000 });
+    for (const width of [1440, 2000, 390]) {
+      const { p, ctx, errors } = await open(TOK5.PRO, width, at("harbor"));
+      await drawn(p);
+      await p.waitForTimeout(2500);
+      const hero = p.locator("[data-co-top]");
+      const said = await hero.innerText();
+      check(`${width}: why now with its two dated facts, and never that a leader left`, (await hero.locator(".l5-dt li").count()) === 2 && /hiring 4 salespeople|no longer lists/.test(said) && /Took their VP of Sales off the team page/.test(said) && !/\bleft\b|has no /.test(said), said);
+      check(`${width}: one lime button, the real next step, then the rest`, (await p.locator("main .l5-go:visible").count()) === 1 && /Priya/.test(await p.locator("main .l5-go").innerText()) && (await hero.locator("[data-co-act=pipeline]").count()) === 1, said);
+      const you = await p.locator("[data-why-you]").innerText();
+      check(`${width}: why you, from the member's own case and its numbers`, /You raised Dunmere Freight’s win rate\./.test(you.replace(/\s+/g, " ")) && /18%[\s\S]*31%/.test(you) && /See the case study/.test(you), you);
+      const intro = await p.locator("[data-intro]").innerText();
+      check(`${width}: who can introduce the member`, /Priya/.test(intro) && /You/.test(intro) && /warm path|every way in/.test(intro), intro);
+      check(`${width}: her logos stand beside her name there`, (await p.locator("[data-intro] [data-src-logo]").getAttribute("data-src-logo")) === "google linkedin");
+      const talk = await p.locator("[data-co-talk]").innerText();
+      check(`${width}: who to talk to, and who decides`, /Marcus decides on this hire\./.test(talk) && /Marcus Bell/.test(talk) && /Add a person/.test(talk), talk);
+      const facts = await p.locator("[data-co-facts]").innerText();
+      check(`${width}: the facts, the matches checked, the missing one to add`, /matches your ideal client\./.test(facts) && (await p.locator("[data-match]").count()) >= 5 && /Add it/.test(facts) && /1, in Finance/.test(facts), facts);
+      const hist = await p.locator("[data-co-history]").innerText();
+      check(`${width}: the history says what the team page showed`, /Took their VP of Sales off the team page\./.test(hist) && /Posted 4 sales jobs\./.test(hist) && !/VP of Sales left/.test(hist), hist);
+      check(`${width}: nothing wider than the screen, no error`, (await wide(p)) <= 0 && errors.length === 0, errors);
+      const small = await p.evaluate(() => [...document.querySelectorAll<HTMLElement>("main.l5 :is(button, a)")].filter((x) => x.offsetParent && x.getBoundingClientRect().height < 43.5 && getComputedStyle(x).display !== "inline" && !((x.closest(".cop-row")?.getBoundingClientRect().height ?? 0) >= 60 && x.matches(".cop-who, .cop-why"))).map((x) => `${x.className}: ${x.innerText || x.getAttribute("aria-label")}`));
+      check(`${width}: every tap is 44 high`, small.length === 0, small);
+      await shot(p, `company-full-${width}`);
+      await ctx.close();
+    }
+    {
+      const { p, ctx } = await open(TOK5.PRO, 1440, at("harbor"));
+      await drawn(p);
+      await p.waitForTimeout(1500);
+      await p.locator("[data-co-seats]").click();
+      check("every seat, in full, in one tap", /Lena Ortiz/.test(await p.locator("[data-co-sheet=seats]").innerText()));
+      await p.keyboard.press("Escape");
+      if (await p.locator("[data-co-all=people]").count()) {
+        await p.locator("[data-co-all=people]").click();
+        const all = await p.locator("[data-co-people]").innerText();
+        check("everyone in one tap, each once", ["Marcus Bell", "Priya Raman", "Lena Ortiz"].every((x) => all.split(x).length === 2), all);
+        await p.locator("[data-co-people-close]").click();
+      } else check("everyone in one tap, each once", false, "no See all");
+      await p.locator("[data-co-all=facts]").click();
+      check("every fact in one tap", (await p.locator("[data-co-fact]").count()) >= 13, await p.locator("[data-co-fact]").count());
+      await shot(p, "company-facts-1440");
+      await p.locator("#co-note-new").fill("Ask about the board");
+      await p.locator("[data-co-note-save]").click();
+      await p.locator("[data-co-notes]", { hasText: "Ask about the board" }).waitFor({ timeout: 8000 });
+      check("a note is kept, to change or remove", /Change[\s\S]*Remove/.test(await p.locator("[data-co-notes]").innerText()));
+      await p.locator(".l5-coh .l5-dots").click();
+      const items = await p.locator("[role=menu]").innerText();
+      check("the three dots have every rare move", ["See every way in", "Refer it", "Bring in a partner", "See what to charge", "Find companies like it", "Add what you know", "Watch it", "Copy link"].every((x) => items.includes(x)), items);
+      await p.keyboard.press("Escape");
+      await p.locator("[data-co-act=pipeline]").click();
+      await p.locator(".l5-stg [aria-current=step]").waitFor({ timeout: 8000 });
+      check("added: the stages show, at Target, with Not now", (await p.locator(".l5-stg .on").innerText()) === "Target" && (await p.locator("[data-co-notnow]").waitFor({ timeout: 8000 }).then(() => true, () => false)), await p.locator("main").innerText());
+      await shot(p, "company-target-1440");
+      await p.locator("[data-step=ask]").click();
+      check("the button opens the ask, ready to read", await p.locator("[role=dialog]").first().waitFor({ timeout: 8000 }).then(() => true, () => false));
+      await ctx.close();
+    }
+    for (const [name, k, tok] of [["few", "kin", TOK5.PRO], ["locked-few", "kin", TOK5.FREE], ["locked", "kestrel", TOK5.FREE], ["locked-gap", "copper", TOK5.FREE]] as const)
+      for (const width of [1440, 390]) {
+        const bodies: string[] = [];
+        const x = await br.newContext({ viewport: { width, height: 900 }, timezoneId: "UTC", reducedMotion: "reduce" });
+        await x.addCookies([{ name: "rn_table", value: tok, url: base }]);
+        await x.addInitScript("globalThis.__name = (f) => f");
+        const p = await x.newPage();
+        p.on("response", async (r: Any) => r.url().startsWith(base) && /json|html|x-component/.test(r.headers()["content-type"] ?? "") && bodies.push(`${r.url()} ${await r.text().catch(() => "")}`));
+        await p.goto(base + at(k), { waitUntil: "domcontentloaded" });
+        await drawn(p);
+        await p.waitForTimeout(3000);
+        const text = await p.locator("main.l5").innerText();
+        check(`${name}, ${width}: one lime button, nothing wider than the screen`, (await p.locator("main .l5-go:visible, main .l5-acts .lkp:visible").count()) === 1 && (await wide(p)) <= 0, text);
+        if (tok === TOK5.FREE) {
+          const tell = [CO5[k][1], CO5[k][1].toLowerCase().replace(/[^a-z]+/g, "") + ".example", "$12", "12 million", "$10M"];
+          const hit = bodies.flatMap((t) => tell.filter((n) => t.toLowerCase().includes(n.toLowerCase())).map((n) => `${n}: ${t.slice(0, 90)}`));
+          check(`${name}, ${width}: no answer, address or line names it, or its raise`, bodies.length > 1 && hit.length === 0 && !tell.some((n) => `${p.url()} ${text}`.toLowerCase().includes(n.toLowerCase())), hit);
+          check(`${name}, ${width}: its button unlocks it`, /Unlock/.test(await p.locator("[data-co-top]").innerText()), text);
+        } else check(`${name}, ${width}: it asks what the member knows, and looks for someone`, /What do you know about Kinfield Software\?/.test(text) && /Find who hires at|Add Kinfield/.test(text) && /No one is listed/.test(text), text);
+        await shot(p, `company-${name}-${width}`);
+        await x.close();
       }
   } finally {
     await stop();

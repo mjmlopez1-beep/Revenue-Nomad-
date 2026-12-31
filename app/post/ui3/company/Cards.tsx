@@ -17,7 +17,7 @@ import { closestCase, resultWords } from "@/lib/evidence/closest";
 import { workOn } from "@/lib/evidence/onRecord";
 import type { PipelineRec } from "@/lib/pipeline";
 import { checkedWords } from "@/lib/provenance";
-import type { RadarRow } from "@/lib/radar/types";
+import type { RadarRow, RadarSigView } from "@/lib/radar/types";
 import { leaderOfRec } from "@/lib/read/leaderStatus";
 import { rolesOf, type RoleLine } from "@/lib/read/theRead";
 import { listsLine } from "@/lib/oppKind";
@@ -62,6 +62,13 @@ const roleDay = (r: RoleLine): string | null => (r.day ? `${r.dayKind === "poste
 /** Why now: absent when there is no signal and no open role on file. */
 export function whyRoles(i: CoInfo, fn: string | null): RoleLine[] {
   return rolesOf(i.c, fn);
+}
+/** What else Crystal Ball sees there, past the one the headline says, and where Merlin found it. Null with no signal on file. */
+export function whySources(i: CoInfo, radar: RadarRow | null, fn: string | null): string | null {
+  if (!radar?.sigs?.length) return null;
+  const lead = leaderOfRec(i.c, fn);
+  const more = [...new Set(radar.sigs.slice(1).flatMap((g) => (g.kind === "role" ? [] : [sigShown(g, fn, lead).split(" · ")[0].replace(/\.$/, "")])))];
+  return `${more.length ? `Merlin also sees: ${more.join(". ")}. ` : ""}${sourcesLine(radar.sigs, noPostingHere(i))}`;
 }
 export function WhyNow({ i, record, radar: seen, roles: open, fn, onLocked }: { i: CoInfo; record: CompanyRecord | null; radar: RadarRow | null; roles: RoleLine[]; fn: string | null; onLocked: () => void }) {
   const [all, setAll] = useState(false);
@@ -145,6 +152,10 @@ export function WhyNow({ i, record, radar: seen, roles: open, fn, onLocked }: { 
 
 /* ---------- your ideal client ---------- */
 
+/** How the company matches the member's ideal client, in one sentence. */
+export const fitHead = (fit: Fit, who: string): string =>
+  fit.client ? `${who}: ${fit.client.words.replace(/^Y/, "y")}.` : !fit.asked ? "Say who your ideal client is." : !fit.of ? `Nothing on file to match ${who === "This company" ? "this company" : who} yet.` : fit.n === fit.asked ? `${who} is a full match.` : `${who} matches ${fit.n} of your ${fit.asked} ${fit.asked === 1 ? "part" : "parts"}.`;
+
 export function IdealClient({ i, fit, name, like }: { i: CoInfo; fit: Fit; name: string | null; /** The member's past client most like it. */ like: { name: string; same: number; of: number } | null }) {
   const c = useApp();
   const who = name ?? "This company";
@@ -159,7 +170,7 @@ export function IdealClient({ i, fit, name, like }: { i: CoInfo; fit: Fit; name:
         : null,
     [c.me.plan, c.me.proof, i],
   );
-  const head = fit.client ? `${who}: ${fit.client.words.replace(/^Y/, "y")}.` : !fit.asked ? "Say who your ideal client is." : !fit.of ? `Nothing on file to match ${who === "This company" ? "this company" : who} yet.` : fit.n === fit.asked ? `${who} is a full match.` : `${who} matches ${fit.n} of your ${fit.asked} ${fit.asked === 1 ? "part" : "parts"}.`;
+  const head = fitHead(fit, who);
   const names = (xs: typeof on) => listOf(xs.map((t) => t.label.toLowerCase()));
   const signals = fit.signals.filter((g) => g.on && g.key !== "hiringNow");
   return (
@@ -210,10 +221,9 @@ export function IdealClient({ i, fit, name, like }: { i: CoInfo; fit: Fit; name:
 export const PAGE_FACTS = ["industry", "hq", "employees", "revenue", "sellsTo", "motion", "customerSize", "businessModel", "dealSize", "salesCycle", "ownership", "website", "linkedin"] as const;
 const LEADS = "leads";
 
-export function Facts({ i, name, fn }: { i: CoInfo; name: string | null; fn: string | null }) {
+/** The facts a company's page lists, the ones on file first, and what a missing person earns. */
+export function useFacts(i: CoInfo, fn: string | null) {
   const c = useApp();
-  const ui = useUi();
-  const [open, setOpen] = useState(false);
   const hidden = !!i.c.hidden;
   const lead = useMemo(() => leaderOfRec(i.c, fn), [i.c, fn]);
   const leadV = !lead || hidden ? null : lead.state === "has" ? [lead.person?.name, lead.person?.title].filter(Boolean).join(", ") || "On file" : lead.state === "hiring" ? "Hiring now" : lead.state === "none" ? "Nobody listed" : null;
@@ -225,15 +235,50 @@ export function Facts({ i, name, fn }: { i: CoInfo; name: string | null; fn: str
     return out;
   }, [i, fn, hidden, leadV]);
   const rows = useMemo(() => factOrder([...PAGE_FACTS.slice(0, 6), LEADS, ...PAGE_FACTS.slice(6)], cells), [cells]);
+  const plus = earnAmt(earnOf(c.me, { entity: "contact", field: "name", companyId: i.c.id, own: cardCo(i).own }));
+  return { cells, rows, plus };
+}
+/** Past the facts: what the company says it does, the functions it hired, its raises, who backs it, the rest to open, and when it was checked. */
+export function FactsMore({ i, name }: { i: CoInfo; name: string | null }) {
+  const ui = useUi();
+  const hidden = !!i.c.hidden;
   const freeMail = useFreePeople(ui.me.plan);
   const plan = useMemo(() => planOf(i, planKind(ui.me) === "free", freeMail), [i, ui.me, freeMail]);
   const fund = fundingOf(i.c);
-  const plus = earnAmt(earnOf(c.me, { entity: "contact", field: "name", companyId: i.c.id, own: cardCo(i).own }));
+  const src = sourcesOf(i);
+  const foot = [i.c.unconfirmed ? null : checkedWords(i.c.checkedAt), src.length ? `From ${listOf(src)}` : null].filter(Boolean).join(". ");
+  return (
+    <div className="cop-more" data-co-more>
+          <AboutSection i={i} />
+          <FunctionsSection i={i} title="Functions hired" />
+          {fund ? (
+            <p className="cop-sub" data-co-funding>
+              {fund.lines.join(". ")}
+            </p>
+          ) : null}
+          {!hidden && <HistoryBackers coId={i.c.id} name={name} />}
+          {!hidden && plan.items.length ? <UnlockAll plan={plan} /> : null}
+          {foot ? <p className="cop-sub">{foot}</p> : null}
+        </div>
+  );
+}
+export function WarmOpen({ i }: { i: CoInfo }) {
+  return !i.c.hidden && i.c.warm ? (
+    <p className="cop-sub" data-warm-open={i.c.warm}>
+      {WARM_OPEN_WORDS[i.c.warm]}
+    </p>
+  ) : null;
+}
+
+export function Facts({ i, name, fn }: { i: CoInfo; name: string | null; fn: string | null }) {
+  const c = useApp();
+  const ui = useUi();
+  const [open, setOpen] = useState(false);
+  const hidden = !!i.c.hidden;
+  const { cells, rows, plus } = useFacts(i, fn);
   // A locked company with nothing on file says so once, in the header: its website is no fact to count (lib/emptyRow.ts).
   if (!rows.all.length || (hidden && i.c.empty)) return null;
   const list = open ? rows.all : rows.first;
-  const src = sourcesOf(i);
-  const foot = [i.c.unconfirmed ? null : checkedWords(i.c.checkedAt), src.length ? `From ${listOf(src)}` : null].filter(Boolean).join(". ");
   const more = !hidden || rows.all.length > rows.first.length;
   return (
     <section className="m-panel cop-card" id={sectionId("facts")} aria-labelledby="co-facts-h" data-co-facts={rows.all.length}>
@@ -286,25 +331,8 @@ export function Facts({ i, name, fn }: { i: CoInfo; name: string | null; fn: str
           );
         })}
       </dl>
-      {open ? (
-        <div className="cop-more" data-co-more>
-          <AboutSection i={i} />
-          <FunctionsSection i={i} title="Functions hired" />
-          {fund ? (
-            <p className="cop-sub" data-co-funding>
-              {fund.lines.join(". ")}
-            </p>
-          ) : null}
-          {!hidden && <HistoryBackers coId={i.c.id} name={name} />}
-          {!hidden && plan.items.length ? <UnlockAll plan={plan} /> : null}
-          {foot ? <p className="cop-sub">{foot}</p> : null}
-        </div>
-      ) : null}
-      {!hidden && i.c.warm ? (
-        <p className="cop-sub" data-warm-open={i.c.warm}>
-          {WARM_OPEN_WORDS[i.c.warm]}
-        </p>
-      ) : null}
+      {open ? <FactsMore i={i} name={name} /> : null}
+      <WarmOpen i={i} />
       {more ? (
         <button type="button" className="cop-all" aria-expanded={open} onClick={() => setOpen((v) => !v)} data-co-all="facts">
           {open ? "Show fewer" : rows.all.length > rows.first.length ? `See all ${rows.all.length} facts` : "See more about them"}
@@ -319,7 +347,7 @@ export function Facts({ i, name, fn }: { i: CoInfo; name: string | null; fn: str
 
 const MONTHLY = (v: string) => (v.length === 7 ? v : v.slice(0, 10));
 /** Everything that happened at the company, from what the member can already see: their deal, its seats, Crystal Ball's signals. */
-export function historyOf(i: CoInfo, name: string | null, deal: PipelineRec | null, radar: RadarRow | null, seats: readonly SeatLine[], fn: string | null, today: string, now = Date.now()): HistoryItem[] {
+export function historyOf(i: CoInfo, name: string | null, deal: PipelineRec | null, radar: RadarRow | null, seats: readonly SeatLine[], fn: string | null, today: string, now = Date.now(), /** Another wording of a signal (RN_LOOK5, lib/look5/why.ts factOf): null leaves today's. */ say?: (g: RadarSigView) => string | null): HistoryItem[] {
   const out: HistoryItem[] = [];
   const add = (at: string | null | undefined, text: string) => {
     if (at) out.push({ at: MONTHLY(at), sort: at, text });
@@ -338,8 +366,11 @@ export function historyOf(i: CoInfo, name: string | null, deal: PipelineRec | nu
   }
   for (const x of i.c.funding?.raises ?? []) add(x.on, `Raised ${x.amount}`);
   const lead = leaderOfRec(i.c, fn);
-  for (const m of leaderMarkers(radar?.sigs ?? [], lead, fn, now)) add(m.at, m.t);
+  const said = new Map([...(radar?.sigs ?? []), ...(say ? radar?.more ?? [] : [])].flatMap((g) => ((w) => (w && (g.at || g.month) ? [[g, w] as const] : []))(say?.(g))));
+  for (const m of leaderMarkers((radar?.sigs ?? []).filter((g) => !said.has(g)), lead, fn, now)) add(m.at, m.t);
+  for (const [g, w] of said) if (!["adjacent", "rehire", "funding", "second-raise", "seat", "tenure"].includes(g.kind) && !(g.kind === "role" && posted.has((g.at ?? g.month)!.slice(0, 7)))) add(g.at ?? g.month, w);
   for (const g of radar?.sigs ?? []) {
+    if (said.has(g)) continue;
     // Said already: the seats, the roles, the raises and who leads.
     if (!g.at || ["departure", "gap", "adjacent", "rehire", "funding", "second-raise", "seat", "tenure"].includes(g.kind) || (g.kind === "role" && posted.has(g.at.slice(0, 7)))) continue;
     add(g.at, sigShown(g, fn, lead).split(" · ")[0].replace(/\.$/, ""));
@@ -347,11 +378,26 @@ export function historyOf(i: CoInfo, name: string | null, deal: PipelineRec | nu
   return mergeHistory(out, today);
 }
 
-export function NotesCard({ i, name, deal, items, today }: { i: CoInfo; name: string | null; deal: PipelineRec | null; items: HistoryItem[]; today: string }) {
-  const { notes, failed, act } = useCompanyNotes(i.c.id);
-  const toast = useToast();
+/** The member's private notes there, and the one being written. `save` answers what went wrong, or null. */
+export function useNotes(coId: string) {
+  const { notes, failed, act } = useCompanyNotes(coId);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
+  const save = async (): Promise<string | null> => {
+    if (!draft.trim() || busy) return null;
+    setBusy(true);
+    const e = await act("add", { text: draft });
+    setBusy(false);
+    if (!e) setDraft("");
+    return e || null;
+  };
+  return { notes, failed, act, draft, setDraft, busy, save };
+}
+
+export function NotesCard({ i, name, deal, items, today }: { i: CoInfo; name: string | null; deal: PipelineRec | null; items: HistoryItem[]; today: string }) {
+  const n = useNotes(i.c.id);
+  const { notes, failed, act, draft, setDraft, busy } = n;
+  const toast = useToast();
   const [all, setAll] = useState(false);
   const ta = useRef<HTMLTextAreaElement>(null);
   const rows = useMemo(() => {
@@ -360,12 +406,8 @@ export function NotesCard({ i, name, deal, items, today }: { i: CoInfo; name: st
     return [...mine, ...onDeal, ...items.map((x) => ({ ...x, note: null }))].sort((a, b) => b.sort.localeCompare(a.sort));
   }, [notes, deal, items]);
   const save = async () => {
-    if (!draft.trim() || busy) return;
-    setBusy(true);
-    const e = await act("add", { text: draft });
-    setBusy(false);
-    if (e) return toast(e, true);
-    setDraft("");
+    const e = await n.save();
+    if (e) toast(e, true);
   };
   const list = all ? rows : firstOf(rows, HISTORY_SHOWN);
   return (
@@ -427,7 +469,7 @@ export function NotesCard({ i, name, deal, items, today }: { i: CoInfo; name: st
 }
 
 /** One private note: its words, and Change or Remove. */
-function Note({ n, act }: { n: NoteRec; act: ReturnType<typeof useCompanyNotes>["act"] }) {
+export function Note({ n, act }: { n: NoteRec; act: ReturnType<typeof useCompanyNotes>["act"] }) {
   const toast = useToast();
   const [mode, setMode] = useState<"read" | "edit" | "ask">("read");
   const [text, setText] = useState(n.text);

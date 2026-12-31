@@ -151,6 +151,8 @@ function factSay(g: RadarSigView, x: WhyIn): string | null {
       return ((h) => (h && h.length <= 70 && !/^No |^Lists no /i.test(h) ? h : null))(cap(spoken(undated(first(g))).split(/, and /)[0]));
   }
 }
+/** One signal as something done, for the company's history: "Took their VP of Sales off the team page". */
+export const factOf = (g: RadarSigView, today: string): string | null => factSay(g, { name: null, row: null, today });
 /** The day, or the month where that is all there is (a seat's end is kept as the 1st), of something that happened. */
 function dayOf(g: RadarSigView, today: string): string | null {
   if (g.month) return g.month;

@@ -207,6 +207,7 @@ import { tidyTitle, tidyTitleAt } from "./titleTidy";
 import { TOP_SEAT, falseLeader, falseLeaders, noAside, notAPerson, oneTitle, pageHeading, putBack, setAside, setStrangersAside } from "./leaders/real";
 import { likelyEmail } from "./leaders/likely";
 import { companyFunding, fundingAdminStats, fundingProgress, type FundingState } from "./funding/types";
+import { veilRec, veilView } from "./look5/veil";
 import { raisesByCompany, raisesInState } from "./funding/raises";
 import { MAX_ACTIVE, inSlot, viewLoad } from "./viewQueue";
 import { sized, timed, timedSteps, took } from "./slow";
@@ -8440,7 +8441,13 @@ export const contactInfo = (): NonNullable<View["contact"]> => ({ support: addre
  * metrics. It changes nothing for anyone who is not an admin. Actions still run as the admin.
  * Company About texts are left out (ABOUT_LATER): aboutCells reads them, a few companies at a time.
  */
-export async function buildView(token: string | null, opts: { asMember?: boolean; fresh?: boolean; /** The records shared by members on Pro keep the shared invite code, and View.codes says which one to read as the member's (GET ?compact=2). */ sharedCodes?: boolean; /** False: an admin's Pilot metrics are left out (adminMetrics answers them for the page that shows them). */ metrics?: boolean; /** Only the companies and Me are read (lib/targetsPage.ts): the rate benchmarks are left out. */ lists?: boolean } = {}): Promise<View> {
+export async function buildView(token: string | null, opts: ViewOpts = {}): Promise<View> {
+  const v = await viewOf(token, opts);
+  // RN_LOOK5: a locked company's raises leave without the amount (lib/look5/veil.ts). After everything that reads or compares them.
+  return v.me?.look5 ? veilView(v) : v;
+}
+interface ViewOpts { asMember?: boolean; fresh?: boolean; /** The records shared by members on Pro keep the shared invite code, and View.codes says which one to read as the member's (GET ?compact=2). */ sharedCodes?: boolean; /** False: an admin's Pilot metrics are left out (adminMetrics answers them for the page that shows them). */ metrics?: boolean; /** Only the companies and Me are read (lib/targetsPage.ts): the rate benchmarks are left out. */ lists?: boolean }
+async function viewOf(token: string | null, opts: ViewOpts): Promise<View> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const { me, asMember } = viewerFor(seed, token, s, opts.asMember);
   // A member's table from the shared part and their own companies (memberView). An admin's, and a member's whose plan opens
@@ -10180,7 +10187,7 @@ export async function viewPatch(
   const v = await fullView(seed, s, me, asMember, many ? new Set() : cos, !!opts.benchmarks, false, opts.found ? foundIds(s, me.id, Date.now()) : null);
   const since = opts.since ?? "";
   return {
-    companies: v.companies,
+    companies: v.me?.look5 ? v.companies.map(veilRec) : v.companies,
     me: v.me!,
     ledgerNew: v.ledger.filter((l) => l.at >= since || l.at === opts.undone),
     scan: v.scan,

@@ -5,7 +5,7 @@
  * the page's one lime button, Not now, and who the way in goes through. Its words and its button come from the company
  * record (pageModel.ts topOf over lib/company/record.ts), so they are the ones Home, Pipeline and Warm Paths show.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { dayAt } from "@/lib/localDay";
 import { draftOpen } from "../../journey";
 import dynamic from "next/dynamic";
@@ -35,7 +35,7 @@ import { UnlockCoButton } from "../UnlockCoButton";
 import { LockedPair, lockedPairOn } from "../../LockedPair";
 import { CompanyNoteSheet } from "../CompanyPeople";
 import { openDealPaper } from "../dealPaper";
-import { chainOf, sectionId, stagesOf, topOf } from "./pageModel";
+import { chainOf, sectionId, stagesOf, topOf, type TopCard } from "./pageModel";
 import type { RadarRow } from "@/lib/radar/types";
 
 const FollowUpSheet = onDemand((loading) => dynamic(() => import("../../FollowUpSheet").then((m) => m.FollowUpSheet), { ssr: false, loading }));
@@ -44,7 +44,26 @@ const WonSheet = onDemand((loading) => dynamic(() => import("../../WonSheet").th
 /** The page's one note: the way in's, a row's own route, or none open. */
 export type NoteAsk = { route: string | null } | null;
 
-export function TopCardView({ i, name, locked, crystal, record, failed, reload, deal, pipe, radar, today, note, setNote, lead }: {
+/** All the card works out, for another drawing of it (RN_LOOK5, look5/Company5.tsx): the words, the button's move and the rest stay here. */
+export interface TopDraw {
+  t: TopCard;
+  rec: Pick<CompanyRecord, "status" | "wayIn" | "nextStep">;
+  stages: ReturnType<typeof stagesOf>;
+  chain: ReturnType<typeof chainOf>;
+  /** Where to look for who decides, when nobody is on file. */
+  find: string | null;
+  /** The answer to an intro they asked for. */
+  asked: ReactNode;
+  unlock: ReactNode;
+  /** A new lead waits in its own card above: no button here. */
+  hide: boolean;
+  busy: boolean;
+  go: () => void;
+  openNote: () => void;
+  later: (() => void) | null;
+}
+
+export function TopCardView({ i, name, locked, crystal, record, failed, reload, deal, pipe, radar, today, note, setNote, lead, draw }: {
   i: CoInfo;
   /** The name the member may see, or null. */
   name: string | null;
@@ -61,6 +80,7 @@ export function TopCardView({ i, name, locked, crystal, record, failed, reload, 
   setNote: (n: NoteAsk) => void;
   /** A new lead waits in its own card above, which has the button that answers them. */
   lead?: boolean;
+  draw?: (d: TopDraw) => ReactNode;
 }) {
   const c = useApp();
   const ui = useUi();
@@ -79,7 +99,7 @@ export function TopCardView({ i, name, locked, crystal, record, failed, reload, 
   };
   if (!record && !locked)
     return (
-      <section className="m-panel cop-top" id={sectionId("top")} data-co-top={failed ? "failed" : "wait"} aria-busy={!failed}>
+      <section className={draw ? "l5-hero l5-hero-wait" : "m-panel cop-top"} id={sectionId("top")} data-co-top={failed ? "failed" : "wait"} aria-busy={!failed}>
         {failed ? (
           <>
             <h2 className="cop-h1">Your next step didn&apos;t load.</h2>
@@ -143,6 +163,26 @@ export function TopCardView({ i, name, locked, crystal, record, failed, reload, 
     void run({ type: "pipeline.snooze", id: deal.id, tomorrow: true });
   };
   const find = t.act === "way" && rec.wayIn.kind === "find" ? rec.wayIn.href ?? null : null;
+  const sheets = (
+    <>
+      {note && (
+        <NextStepSheet key={note.route ?? "own"} id={i.c.id} rec={record} route={note.route} onClose={() => setNote(null)} onNone={() => (setNote(null), setPlain(true))} />
+      )}
+      {plain && <CompanyNoteSheet i={i} radar={radar} onClose={() => setPlain(false)} />}
+      {follow && deal && <FollowUpSheet f={pipe?.due.find((f) => f.id === deal.id) ?? null} rec={deal} me={ui.me} onClose={() => setFollow(false)} />}
+      {won && deal && <WonSheet rec={deal} onClose={() => setWon(false)} />}
+      <Hail status={rec.status.word || (locked ? "Locked" : "Not a target yet")} />
+    </>
+  );
+  // Here from Free's Slack post (lib/radar/one.ts): credits and Pro side by side.
+  const unlock = ui.fromOne?.id === i.c.id && lockedPairOn(ui.me, true) ? <LockedPair id={i.c.id} /> : <UnlockCoButton i={i} crystal={crystal} coin={!!ui.me.home4} />;
+  if (draw)
+    return (
+      <>
+        {draw({ t, rec, stages, chain, find, asked: deal?.ask && rec.status.key === "sent" ? <AskReply rec={deal} /> : null, unlock: ui.fromOne?.id === i.c.id && lockedPairOn(ui.me, true) ? unlock : <UnlockCoButton i={i} crystal={crystal} coin className="l5-go" />, hide: !!lead && deal?.stage === "replied", busy, go, openNote, later: t.notNow && deal ? later : null })}
+        {sheets}
+      </>
+    );
   return (
     <section className="m-panel cop-top" id={sectionId("top")} aria-labelledby="co-top-h" data-co-top={t.act} data-co-status={locked ? "locked" : rec.status.key}>
       {stages && (
@@ -168,8 +208,7 @@ export function TopCardView({ i, name, locked, crystal, record, failed, reload, 
           {deal?.ask && rec.status.key === "sent" ? <AskReply rec={deal} /> : null}
           <div className="cop-acts">
             {locked ? (
-              // Here from Free's Slack post (lib/radar/one.ts): credits and Pro side by side.
-              ui.fromOne?.id === i.c.id && lockedPairOn(ui.me, true) ? <LockedPair id={i.c.id} /> : <UnlockCoButton i={i} crystal={crystal} coin={!!ui.me.home4} />
+              unlock
             ) : find ? (
               <a className="m-btn m-btn-primary" href={find} target="_blank" rel="noopener noreferrer" data-co-go={t.act}>
                 {t.button}
@@ -221,13 +260,7 @@ export function TopCardView({ i, name, locked, crystal, record, failed, reload, 
           </div>
         ) : null}
       </div>
-      {note && (
-        <NextStepSheet key={note.route ?? "own"} id={i.c.id} rec={record} route={note.route} onClose={() => setNote(null)} onNone={() => (setNote(null), setPlain(true))} />
-      )}
-      {plain && <CompanyNoteSheet i={i} radar={radar} onClose={() => setPlain(false)} />}
-      {follow && deal && <FollowUpSheet f={pipe?.due.find((f) => f.id === deal.id) ?? null} rec={deal} me={ui.me} onClose={() => setFollow(false)} />}
-      {won && deal && <WonSheet rec={deal} onClose={() => setWon(false)} />}
-      <Hail status={rec.status.word || (locked ? "Locked" : "Not a target yet")} />
+      {sheets}
     </section>
   );
 }
