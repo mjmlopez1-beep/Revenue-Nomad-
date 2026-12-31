@@ -866,6 +866,8 @@ run robust env ROBUST_PORT="$PORT" npx tsx scripts/test-robust.mts
 run away npx tsx scripts/test-away.mts
 # One tap, one run: credits, invites, emails, seats, pods and proposals carry an id Merlin keeps with the change, over a restart; an email left over from a stop is ended with the same key (scripts/test-once.mts).
 run once npx tsx scripts/test-once.mts
+# How long Merlin takes to stop for an update with each kind of connection held open: a spare one, a live line, a proposal being written, a browser, a save still arriving, one that never ends (scripts/test-quick-stop.mts, lib/stopping.ts).
+run quick-stop env STOP_PORT="$PORT" npx tsx scripts/test-quick-stop.mts
 # The built server stopped and started again in the middle of reading, typing and saving, the connection cut before and after Merlin took a save, killed at any moment of one, and an email left half way (scripts/test-restart-saves.mts).
 run restart-saves env RESTART_PORT="$PORT" npx tsx scripts/test-restart-saves.mts
 # Unlock company and Unlock email tapped as Merlin restarts, then Home and set-up through a restart, with RN_ONCE off and on: one charge, and the page shows what it paid for (scripts/test-restart-unlocks.mts).

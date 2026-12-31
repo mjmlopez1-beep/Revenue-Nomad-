@@ -40,7 +40,7 @@ import { sentFromUrl } from "@/lib/sentWith";
 import { keepSent } from "./landing/sent";
 import { Problem } from "./ui/Problem";
 import { SAVING, LEAVE_WAIT_MS, clearTheWay, stayHere } from "./ui/instant";
-import { claimTab, leaveSignedOut, takeLost } from "./ui/whoseTab";
+import { claimTab, leaveSignedOut, saySignedOut, takeLost } from "./ui/whoseTab";
 import { keepsTyped } from "./ui/keepForm";
 import { keepsTaps } from "./ui/onceId";
 import { Loading } from "./post/states";
@@ -1014,9 +1014,9 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
 
   const signOut = useCallback(async () => {
     // Save first, then clear, then leave: what they tapped in any tab is saved before this browser forgets who they are.
-    const way = await clearTheWay({ slow: () => toast(SAVING, false, { ms: LEAVE_WAIT_MS, only: true }), again: "Sign out again to leave without it." });
+    const way = await clearTheWay({ slow: () => toast(SAVING, false, { ms: LEAVE_WAIT_MS, only: true }), again: "Sign out again to leave without it.", gone: () => (void post({ signOut: true }, true), saySignedOut()) });
     if (!way.ok) return toast(way.line, true, { ms: 12_000, only: true });
-    const r = await post({ signOut: true });
+    const r = await post({ signOut: true }, true);
     // Not signed out (a dropped connection): say so, never a front page that looks signed out.
     if (r.error) return stayHere(), toast(r.error, true);
     forgetLooks();

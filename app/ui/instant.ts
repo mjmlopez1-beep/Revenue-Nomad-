@@ -72,7 +72,9 @@ function open() {
 
 /* ---------- leaving the account ---------- */
 
-type Part = { id: string; what: string };
+type Part = { id: string; what: string; /** No answer came, or not a clear one: it may have been saved all the same. */ unsure?: boolean };
+/** Only the server's own no says that nothing was saved: never no answer, a broken one, or words with no reason in them. */
+export const unsure = (why: string): boolean => !why || /^(Merlin couldn't be reached|Something went wrong in Merlin|Merlin isn't sure|That didn't go through)/.test(why);
 /** What tabs say to each other: one is leaving, this one still has taps on their way, this is how they went. */
 type Word = { ask: string } | { to: string; tab: string; has: Part[] } | { to: string; tab: string; lost: Part[] };
 /** Every tap of this page that is not answered yet. */
@@ -114,13 +116,26 @@ let clearing: Promise<{ ok: boolean; line: string }> | null = null;
  * Before this browser leaves the account: every tap in every tab is saved first. `ok`: go, nothing more is taken here.
  * Else `line` says what didn't save, and asking again goes without it. `again`: how to, in the button's words.
  * One that then doesn't leave after all calls `stayHere`.
+ * `gone`: the page is shut or left while this still waits. The tap that asked must not be lost with it: what waits goes out first
+ * (`flush`), then `gone` sends the sign-out or the close, with keepalive. Nothing is asked of it after that.
  */
-export function clearTheWay(o: { slow: () => void; again: string }): Promise<{ ok: boolean; line: string }> {
+export function clearTheWay(o: { slow: () => void; again: string; gone: () => void }): Promise<{ ok: boolean; line: string }> {
   return (clearing ??= clear(o).finally(() => (clearing = null)));
 }
 export const stayHere = (): void => void (shut = false);
-async function clear({ slow, again }: { slow: () => void; again: string }): Promise<{ ok: boolean; line: string }> {
+async function clear({ slow, again, gone }: { slow: () => void; again: string; gone: () => void }): Promise<{ ok: boolean; line: string }> {
   open();
+  // After open(): its own listener sends what waits before this one.
+  let wentOff = false;
+  const left = () => {
+    shut = true;
+    wentOff = true;
+    gone();
+    // Brought back as it was by the browser: it is no longer signed in.
+    page?.addEventListener("pageshow", () => window.location.reload(), { once: true });
+  };
+  const page = typeof window === "undefined" ? null : window;
+  page?.addEventListener("pagehide", left, { once: true });
   const say = setTimeout(slow, SAY_MS);
   const lost: Part[] = [];
   /** Tabs that have something on its way, and what. */
@@ -140,7 +155,10 @@ async function clear({ slow, again }: { slow: () => void; again: string }): Prom
   };
   channel?.postMessage({ ask: me } satisfies Word);
   const all = (async () => {
+    // Heard from now on: one refused while the other tabs are asked counts too.
+    const mine = allAnswered(told);
     await new Promise((r) => setTimeout(r, channel ? HELLO_MS : 0));
+    lost.push(...(await mine));
     for (;;) {
       lost.push(...(await allAnswered(told)));
       if (!away.size) return true;
@@ -149,6 +167,9 @@ async function clear({ slow, again }: { slow: () => void; again: string }): Prom
   })();
   const inTime = await Promise.race([all, new Promise<false>((r) => setTimeout(() => r(false), LEAVE_WAIT_MS))]);
   clearTimeout(say);
+  page?.removeEventListener("pagehide", left);
+  // It was sent already: whoever asked goes no further.
+  if (wentOff) return new Promise(() => {});
   listen = null;
   const late = inTime ? [] : [...parts(), ...[...away.values()].flat()].filter((x) => !told.has(x.id));
   if (!lost.length && !late.length) {
@@ -156,7 +177,7 @@ async function clear({ slow, again }: { slow: () => void; again: string }): Prom
     return { ok: true, line: "" };
   }
   for (const x of [...lost, ...late]) told.add(x.id);
-  return { ok: false, line: `${lost.length ? `${list(lost)} didn't save.` : `${list(late)} ${new Set(late.map((x) => x.what)).size > 1 ? "haven't" : "hasn't"} saved yet.`} ${again}` };
+  return { ok: false, line: `${lost.length ? `${list(lost)} ${lost.some((x) => x.unsure) ? "may not have saved" : "didn't save"}.` : `${list(late)} ${new Set(late.map((x) => x.what)).size > 1 ? "haven't" : "hasn't"} saved yet.`} ${again}` };
 }
 /** What this page may lose as it leaves now, in one line. Null: nothing, or the member was told. */
 export function mayLose(): string | null {
@@ -214,7 +235,7 @@ export class Lane<S> {
   answers(but: ReadonlySet<string>): Promise<Part | null>[] {
     return this.taps
       .filter((t) => !but.has(t.id))
-      .map((t) => new Promise((ok) => { const was = t.done; t.done = (r) => (was(r), ok(r.ok || r.overtaken ? null : { id: t.id, what: t.what })); }));
+      .map((t) => new Promise((ok) => { const was = t.done; t.done = (r) => (was(r), ok(r.ok || r.overtaken ? null : { id: t.id, what: t.what, unsure: unsure(r.message) })); }));
   }
 
   tap<R extends Saved>(t: { key: string; what?: string; show: (s: S) => S; save: (leaving: boolean) => Promise<R> }): Promise<Told<R>> {
