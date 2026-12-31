@@ -261,6 +261,8 @@ export interface LeadersOutcome {
   /** With RN_SITE_FACTS on: the others these pages list with a leader's title, and what the pages say of the company itself. */
   more?: LeaderMore[];
   facts?: SiteRead;
+  /** What the homepage says for the company's dated history (RN_HISTORY=1, lib/past). */
+  past?: import("../past/looks").PagePast;
 }
 
 /** One function's leader as the view sends it (CompanyRec.leads). `url` is left out at a hidden company. */

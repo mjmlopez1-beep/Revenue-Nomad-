@@ -174,6 +174,7 @@ console.log("\n3. The second sign");
   eq("a launch, and a sales job posted since", fns(ev("launch"), { roles: [role("Account Executive", "Sales", dago(3))] }), ["Sales"]);
   eq("  one posted before it says nothing", fns(ev("launch"), { roles: [role("Account Executive", "Sales", dago(30))] }), []);
   eq("job cuts, and sales jobs still open", fns(ev("cut"), { roles: [role("Account Executive", "Sales", dago(3))] }), ["Sales"]);
+  eq("  where it is said: job cuts have no line of their own", [P.newsFacts(ev("cut")).vague, P.newsFacts(ev("launch")).vague], [1, undefined]);
   eq("past its days: nothing", P.newsWork(ev("cut", { on: dago(95) }), facts({ roles: [role("Account Executive", "Sales", dago(3))] })), []);
   const signed = ev("joined", { side: "buyer", signed: true, on: dago(40) });
   const closed = ev("joined", { side: "buyer", on: dago(4) });

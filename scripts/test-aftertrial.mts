@@ -293,6 +293,8 @@ async function main() {
   const freeMe = meOf({ name: "free", tier: "free" });
   const pair = unlockOn(freeMe);
   check("Free, a company that fits: two choices side by side", /data-locked-pair/.test(pair) && /Open for 3 credits/.test(pair) && /Open every company with Pro/.test(pair) && pair.indexOf("Open for 3 credits") < pair.indexOf("Open every company with Pro"), pair);
+  const work = unlockOn(meOf({ name: "free", tier: "free" }, { coTabs: true }));
+  check("with the new Companies page on, the pair says Unlock company", /Unlock company/.test(work) && !/Open for 3 credits/.test(work) && /Open every company with Pro/.test(work), work);
   check("one line of copy", (pair.match(/<p /g) ?? []).length === 1 && /Pro opens every company, no credits\./.test(pair));
   const broke = unlockOn(meOf({ name: "free", tier: "free" }, { credits: 0 }));
   check("at zero credits: the same pair, never a dead end", /Open for 3 credits/.test(broke) && /Open every company with Pro/.test(broke) && !/disabled=""[^>]*>Open for 3 credits/.test(broke));

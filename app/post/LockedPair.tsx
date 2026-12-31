@@ -1,7 +1,7 @@
 "use client";
 /**
  * The locked moment (Free only): a locked company that fits the member's ideal client offers two
- * choices side by side, "Open for 3 credits" (the existing unlock, with its own confirm and undo)
+ * choices side by side, "Open for 3 credits" ("Unlock company" beside the new Companies page; the existing unlock, with its own confirm and undo)
  * and "Open every company with Pro" (the plans). Short of the credits it is the same pair, never a
  * dead end: the spend opens the ways to get them. One line of copy says why Pro.
  *
@@ -23,6 +23,8 @@ import { shortDay } from "@/lib/pipeline";
 
 /** The spend's words: the existing price, said as an open. */
 export const OPEN_FOR = `Open for ${COMPANY_PRICE} credits`;
+/** With the new Companies page on (RN_NEED), the button that opened the pair says it, and so does the pair. */
+export const openFor = (me: Partial<Pick<Me, "coTabs">>) => (me.coTabs ? "Unlock company" : OPEN_FOR);
 
 /** Free (billing live) and the company is locked and fits: the pair shows. Never on the trial, Pro or Close. */
 export const lockedPairOn = (me: Partial<Pick<Me, "plan" | "openAll" | "proOpens">>, fits: boolean) => planKind(me) === "free" && fits;
@@ -51,7 +53,7 @@ export function LockedPair({ id, onOpened, compact }: { id: string; onOpened?: (
       <p className="lkp-line">{ui.fromOne?.id === id && ui.fromOne.since ? `Merlin posted this news on ${shortDay(ui.fromOne.since)}.` : LOCKED_LINE}</p>
       <div className="lkp-two">
         <button ref={ref} type="button" className="btn btn-outline lkp-btn" disabled={busy || later} aria-busy={busy} onClick={() => void spend()}>
-          {busy ? "Opening" : later ? "Opens again tomorrow" : free ? unlockFreeWords(ui.me) : OPEN_FOR}
+          {busy ? "Opening" : later ? "Opens again tomorrow" : free ? unlockFreeWords(ui.me) : openFor(ui.me)}
         </button>
         <button type="button" className="btn btn-pine lkp-btn" onClick={() => openPlans("locked")}>
           {LOCKED_PRO}

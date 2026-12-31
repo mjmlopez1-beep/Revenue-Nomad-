@@ -346,7 +346,7 @@ export const SIGNALS: readonly MatrixSignal[] = [
   },
   {
     id: "second-raise",
-    name: "A second raise in 18 months, or an amended Form D raising the amount",
+    name: "A second raise in 24 months, or an amended Form D raising the amount",
     sources: ["sec-edgar"],
     needs: "public",
     kind: "second-raise",

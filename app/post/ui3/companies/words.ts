@@ -112,7 +112,12 @@ const ONE: Record<string, string> = { Sales: "salesperson", Marketing: "marketer
 const lead = (s: { fn?: string; job?: string }): string | null => s.job ?? (s.fn ? `${s.fn} leader` : null);
 const LEADS = /\b(?:lead|leader|head|director|vp|vice president|chief|c[a-z]o|ciso)\b/i;
 
-/** What a signal's card says. A kind with no approved line says what Crystal Ball says of it. */
+/** What a job post talks about, by its plain name (lib/read/careers.ts ABOUT). One with no plain name is left out. */
+export const HELP_WITH: Readonly<Record<string, string>> = {
+  segment: "a new customer segment", launch: "a product launch", board: "board reporting", billing: "billing", contracts: "contracts", bigger: "selling to larger companies",
+  retention: "renewals", free: "converting free users", reseller: "reseller training", usage: "usage-based pricing",
+};
+/** What a signal's card says. "First" only where the job post says so itself (`first`): one job of a kind on a list proves nothing. A kind with no approved line says what Crystal Ball says of it, and an event on its news page or website with nothing to tell says nothing: the card then says what matches. */
 export function sigHead(g: RadarSigView, nowMs = Date.now()): string {
   const s = g.say ?? {};
   const line = g.line.split(" \u00b7 ").find((x) => x !== "Still a good time") ?? g.line;
@@ -132,17 +137,29 @@ export function sigHead(g: RadarSigView, nowMs = Date.now()): string {
       return s.gone && s.fn ? `No longer lists ${aAn(`${s.fn} leader`)}` : s.none && s.fn ? `No ${low(s.fn)} leader listed` : line.split(/\.\s/)[0].replace(/\.$/, "");
     case "sales-build":
     case "team-build":
-      if (!s.fn || !s.n) return line;
-      if (s.n === 1) return s.first ? firstHire(s.fn) : line;
+      if (s.topic) return HELP_WITH[s.topic] ? `Wants help with ${HELP_WITH[s.topic]}` : line;
+      if (s.title) return `Hiring ${aAn(s.title)}`;
+      if (!s.fn || !s.n) return g.kind === "sales-build" && /\bits first\b/i.test(line) ? "Hiring salespeople" : line;
+      if (s.n === 1) return s.first ? firstHire(s.fn) : ONE[s.fn] ? `Hiring ${aAn(ONE[s.fn])}` : `Hiring in ${s.fn}`;
       return s.fn === "Sales" ? `Hiring ${s.n} salespeople` : `Hiring ${s.n} in ${s.fn}`;
     case "first-seats":
       return s.first && s.fn ? firstHire(s.fn) : s.job ? `Hiring ${aAn(s.job)}` : line;
     case "first-managers":
-      return "Hiring its first managers";
+      return s.n && s.n > 1 ? `Hiring ${s.n} managers` : "Hiring managers";
     case "headcount":
       return s.size ? `Grew to ${s.size} people` : line;
+    case "rapid-hiring":
+      return s.more ? "Hiring a lot more people" : line;
+    case "funding":
+    case "second-raise":
+      return !g.say ? line : s.again ? "Raised money again" : s.amount ? `Raised ${s.amount}` : "Raised money";
+    case "investor-new-company":
+      if (!g.say) return line;
+      if (s.joined) return s.co ? `Joined ${s.co}` : "Joined a larger company";
+      if (s.stake) return g.at && just(g.at, nowMs) ? "An investor just took a stake" : "An investor took a stake";
+      return s.by ? `Acquired by ${s.by}` : "Has a new owner";
     case "leader-seat":
-      return who ? `Hiring ${aAn(who)}` : line;
+      return who === "CEO" ? "Looking for a new CEO" : who ? `Hiring ${aAn(who)}` : line;
     case "stale-seat": {
       const n = daysSince(g.at, nowMs);
       return !who ? line : s.again ? `Reposted its ${who} job` : n === null ? line : `Still hiring ${aAn(who)} after ${n} days`;
@@ -151,13 +168,14 @@ export function sigHead(g: RadarSigView, nowMs = Date.now()): string {
     case "leader-change":
       return s.fn === "Executive" ? "New CEO" : who ? `New ${who}` : line;
     case "migration":
-      return !s.to ? line : /^(?:ERP|CRM|data platform)$/.test(s.to) ? `Switching to a new ${s.to}` : `Switching to ${s.to}`;
+      return !s.to ? line : s.now ? `Now using ${s.to}` : /^(?:ERP|CRM|data platform)$/.test(s.to) ? `Switching to a new ${s.to}` : `Switching to ${s.to}`;
     case "gtm-ai":
-      return "Hiring its first GTM engineer";
+      return s.first ? "Hiring its first GTM engineer" : "Hiring a GTM engineer";
     case "partner-program":
-      return s.job ? (LEADS.test(s.job) ? "Hiring its first partnerships lead" : "Making its first Partnerships hire") : line;
+      return s.job && !s.first ? `Hiring ${aAn(s.job)}` : s.job ? (LEADS.test(s.job) ? "Hiring its first partnerships lead" : "Making its first Partnerships hire") : line;
     case "trust": {
       if (!s.job) return line;
+      if (!s.first) return `Hiring ${aAn(s.job)}`;
       const security = /security|infosec|ciso/i.test(s.job);
       return LEADS.test(s.job) ? `Hiring its first ${security ? "security" : "compliance"} lead` : `Making its first ${security ? "security" : "compliance"} hire`;
     }
@@ -166,7 +184,17 @@ export function sigHead(g: RadarSigView, nowMs = Date.now()): string {
     case "tenure":
       return s.fn ? `Fractional ${s.fn} leader has been there a year` : line;
     case "news":
-      return s.news === "joined" && s.co ? `${g.at && just(g.at, nowMs) ? "Just acquired" : "Acquired"} ${s.co}` : line;
+      switch (s.vague ? null : s.site ?? s.news) {
+        case "prices": return "Changed its prices";
+        case "partners": return "Added a partner page";
+        case "item": return s.item ? `Added ${s.item} to its website` : "";
+        case "joined": return `${g.at && just(g.at, nowMs) ? "Just acquired" : "Acquired"} ${s.co ?? "a company"}`;
+        case "launch": return "Launched a new product";
+        case "market":
+        case "site":
+          return s.office ? (s.place ? `Opening an office in ${s.place}` : "Opening a new office") : s.news === "market" && s.place ? `Entering ${s.place}` : "";
+        default: return g.say ? "" : line;
+      }
     default:
       return line;
   }

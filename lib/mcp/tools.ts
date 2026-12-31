@@ -82,6 +82,7 @@ import { PRICE_ASKED_MS, sayContactPrice, wasToldContactPrice } from "../contact
 import { accountPathsLine, pathsLine } from "../paths"; // [smart ways in] counts only, never who
 // Today's moves and the voice their notes are written in (lib/moves.ts, lib/voice.ts): the member's own.
 import { movesFor } from "../movesView";
+import { noteShown } from "../picks/learn";
 import { readOf, readWire } from "../read/theRead";
 import { closestCase, resultWords } from "../evidence/closest";
 import { workOn } from "../evidence/onRecord";
@@ -1916,6 +1917,7 @@ export async function todaysMoves(ctx: Ctx): Promise<ToolOut> {
   const base = publicBase() ?? ctx.origin;
   // The read at each move's company: the same lines as the company page (readOut).
   const view = await memberView(ctx.member).catch(() => null);
+  noteShown(ctx.member.token, mv.moves.map((m) => m.id));
   const moves = mv.moves.map((m, k) => {
     const row = mv.wire.list[k].row;
     const ci = view?.byId.get(m.id) ?? null;
