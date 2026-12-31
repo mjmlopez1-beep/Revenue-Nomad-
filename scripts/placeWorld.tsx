@@ -68,6 +68,12 @@ function Ball() {
     </div>
   );
 }
+/** The same page when its code comes a moment after its address. */
+function LateBall() {
+  const [here, setHere] = useState(false);
+  useEffect(() => void setTimeout(() => setHere(true), 100), []);
+  return here ? <Ball /> : <p id="where">loading</p>;
+}
 const Home = () => <p id="where">home</p>;
 
 function Shell({ who }: { who: string }) {
@@ -105,13 +111,14 @@ function Shell({ who }: { who: string }) {
   };
   return (
     <div>
-      {["home", "pipeline", "warm", "ball"].map((p) => <button key={p} id={`nav-${p}`} onClick={() => go(p, "tap")}>{p}</button>)}
-      {page === "pipeline" ? <Pipeline go={go} /> : page === "warm" ? <Warm go={go} /> : page === "ball" ? <Ball key={drawn} /> : <Home />}
+      {["home", "pipeline", "warm", "ball", "late"].map((p) => <button key={p} id={`nav-${p}`} onClick={() => go(p, "tap")}>{p}</button>)}
+      {page === "pipeline" ? <Pipeline go={go} /> : page === "warm" ? <Warm go={go} /> : page === "ball" ? <Ball key={drawn} /> : page === "late" ? <LateBall /> : <Home />}
     </div>
   );
 }
 history.scrollRestoration = "manual";
 const root = createRoot(document.getElementById("root")!);
+(window as unknown as { pick: (v: string) => void }).pick = store.set;
 const draw = (who: string) => root.render(<Shell who={who} />);
 (window as unknown as { draw: typeof draw }).draw = draw;
 draw((window as unknown as { WHO?: string }).WHO ?? "m1");

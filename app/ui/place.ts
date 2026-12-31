@@ -395,6 +395,8 @@ export function usePlaceOf<T extends Json>(name: string, home: T, store: { get: 
   mine.current = v;
   useBefore(() => {
     if (st.current.get() !== mine.current) st.current.set(mine.current);
+    // Opened on a view another page set: kept from the start, since the entry can be there before the page's code is.
+    if (mine.current !== home) setV(mine.current);
     return st.current.on(() => st.current.get() !== mine.current && setV(st.current.get()));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [setV]);

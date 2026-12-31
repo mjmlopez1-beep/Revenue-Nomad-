@@ -277,6 +277,15 @@ for (const refused of [false, true]) {
   await where(p, "home");
   await p.click("#nav-ball");
   check("and a tap on the menu still opens it at its start", await where(p, "signals"), await at(p));
+  // Home's "See who": the view is set first, then the page opens, and its code comes after its address.
+  await p.click("#nav-home");
+  await where(p, "home");
+  await p.evaluate("pick('visitors')");
+  await p.click("#nav-late");
+  await where(p, "visitors");
+  await p.reload();
+  await p.waitForTimeout(400);
+  check("a view another page opened it on is there after a reload too", (await at(p)) === "visitors", await at(p));
   await p.close();
 }
 await browser.close();
