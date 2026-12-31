@@ -363,6 +363,9 @@ th .l5-tick input:focus-visible + span { outline-color: #c9f24d; }
 @media (max-width: 760px) {
   .ui3 .l5 :is(.cg3-filters .cg3-f, .cg3-foot .cg3-f, .l5-tb .cg3-btn) { min-height: 44px; }
   .ui3 .l5 .l5-rs { max-width: 200px; }
+  .u3p .cg3-tw .l5-tb .cg3-co { max-width: 142px; }
+  .u3p .cg3-tw .l5-tb .cg3-co b { white-space: normal; line-height: 1.25; }
+  .u3p .cg3-tw .l5-tb:not(.out) :is(th, td):first-child { width: 40px; padding-left: 6px; }
   .l5 .l5-pk { justify-self: stretch; overflow-x: auto; border-radius: 20px; }
   .l5-pk > * { flex: none; }
 }
@@ -376,3 +379,4 @@ th .l5-tick input:focus-visible + span { outline-color: #c9f24d; }
 .u3p .cg3-tw .l5-tb tbody tr.sel:nth-child(n) td:last-child { background: #f1fbd0; }
 .ui3 .l5 .l5-next-c button.l5-dots { background: none; }
 .l5-tb .l5-kn { vertical-align: middle; }
+.ui3 .l5 .l5-next-c .cg3-btn { gap: 6px; }

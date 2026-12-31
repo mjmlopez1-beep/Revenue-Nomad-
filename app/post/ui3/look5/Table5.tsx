@@ -44,9 +44,9 @@ const BANDS = ["High", "Medium", "Low"] as const;
 const BAND_AT: Record<string, number> = { High: 3, Medium: 2, Low: 1 };
 const HEADS = [
   { id: "company", label: "Company", tip: "Its name" },
-  { id: "cb-band", label: "Likely", tip: "How likely they hire a fractional like you next" },
   { id: "cb-why", label: "Why now", tip: "What happened there" },
   { id: "cb-when", label: "Date", tip: "The day of the newest signal" },
+  { id: "cb-band", label: "Likely", tip: "How likely they hire a fractional like you next" },
   { id: "cb-know", label: "You know", tip: "Who can get you in" },
 ] as const;
 const EXTRA = COMPANY_COLUMNS.filter((x) => x.id !== "company");
@@ -104,13 +104,13 @@ function Line({ r, p, cols, mine, picked, pick }: { r: TRow; p: Pass; cols: read
           <b>{x.title}</b>
         </button>
       </td>
-      <td>{row.band ? <span className={`l5-band ${row.band.toLowerCase()}`}>{row.band}</span> : null}</td>
       <td>
         <button type="button" className="l5-rs" onClick={() => p.onWhy(row.id)} aria-haspopup="dialog" title={x.why?.head} data-reason>
           <span className={news ? "lilac" : L5_TONE[group]}>{x.why?.head ?? "Fits your ideal client"}</span>
         </button>
       </td>
       <td>{when ? when.charAt(0).toUpperCase() + when.slice(1) : null}</td>
+      <td>{row.band ? <span className={`l5-band ${row.band.toLowerCase()}`}>{row.band}</span> : null}</td>
       <td>
         {know ? (
           <span className="l5-kn" title={know.name}>
