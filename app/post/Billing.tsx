@@ -491,7 +491,9 @@ export function PlanCards({ plan, from, looking = false, onDone, chargeSaid }: {
                 )
               )}
               <div className="pc-act">
-                {label && offered && paying && !mine && plan.renewing ? (
+                {label && offered && paying && !mine && plan.moveWaits ? (
+                  <p className="bl-plan-note pc-note" data-move-waits>You can change your plan when your year renews on {day(plan.moveWaits)}.</p>
+                ) : label && offered && paying && !mine && plan.renewing ? (
                   // The invoice on its way names the plan they have: a move waits for it (the server refuses it too).
                   <p className="bl-plan-note pc-note" data-move-waits>You can change your plan once your payment goes through.</p>
                 ) : label && offered ? (
@@ -1208,6 +1210,7 @@ export function Status({ plan }: { plan: PlanView }) {
       <>
         <p className="bl-status-h">Paused</p>
         <p className="bl-status-p">You&apos;re on Free until {day(plan.pausedUntil)}, with no charge. Then {paidOf(plan)} comes back on its own.</p>
+        {plan.pauseUnpaid ? <p className="bl-status-p">End the pause sooner and your new year is charged that day.</p> : plan.interval === "year" && <p className="bl-status-p">Your plan renews on {day(plan.proUntil)}.</p>}
       </>
     );
   return (
@@ -1314,6 +1317,7 @@ export function PlanStatusCard({ plan, refresh, art = true, className, cardsHere
 export const cancelLine = (plan: PlanView): string => {
   const name = paidOf(plan);
   if (plan.renewing) return `This ${plan.interval === "year" ? "year" : "month"} is charged. You keep ${name} until ${day(plan.renewing.until)}, then you're on Free.`;
+  if (plan.pauseMoves) return `Pause instead of cancelling: you're on Free from today to ${day(plan.pauseMoves.until)}, then ${name} comes back, and your renewal moves from ${day(plan.proUntil)} to ${day(plan.pauseMoves.renews)}. Or cancel: ${name} runs to ${day(plan.proUntil)}, then Free.`;
   return `Pause instead of cancelling: you keep ${name} until ${day(plan.proUntil)}, then a month on Free with no charge, then ${name} comes back. Or cancel: ${name} runs to ${day(plan.proUntil)}, then Free.`;
 };
 export const cancelButton = (plan: PlanView): string => `Cancel at ${day(plan.renewing?.until ?? plan.proUntil)}`;
@@ -1403,8 +1407,14 @@ export function PlanManageCards({ plan, refresh, ai = true }: { plan: PlanView; 
                 <p className="cr-note" data-pause-waits>You can pause once your payment goes through.</p>
               ) : (
                 <>
-                  <p className="cr-note">Pause {paidOf(plan)} for a month, at no charge.</p>
-                  <HowThis>You are on Free meanwhile, and {paidOf(plan)} comes back on its own.</HowThis>
+                  {plan.pauseMoves ? (
+                    <p className="cr-note" data-pause-moves>
+                      Free until {day(plan.pauseMoves.until)}. Your renewal moves to {day(plan.pauseMoves.renews)}.
+                    </p>
+                  ) : (
+                    <p className="cr-note">Pause {paidOf(plan)} for a month, at no charge.</p>
+                  )}
+                  <HowThis>{plan.pauseMoves ? `The pause starts today, at no charge, and ${paidOf(plan)} comes back on its own. You lose no day you paid for.` : `You are on Free meanwhile, and ${paidOf(plan)} comes back on its own.`}</HowThis>
                 </>
               )}
               <div className="bl-acts">

@@ -52,6 +52,12 @@ export interface PlanRecord {
   pausedUntil?: string;
   /** When the pause starts (the end of the period already paid for). Before it the member keeps Pro. Absent: from the start. */
   pausedFrom?: string;
+  /** The day Stripe next charges a yearly plan whose renewal a pause moved (lib/billing/stripe.ts setRenewal). Until that payment. */
+  renewsAt?: string;
+  /** The days a pause moved the renewal to, noted before Stripe is asked: Stripe's $0 invoice for the time up to one of them pays for nothing. */
+  movedEnds?: string[];
+  /** Milliseconds this paid year was paused: its monthly credits come that much later. */
+  pausedMs?: number;
   /** Stripe ids. Never sent to the browser. */
   customerId?: string;
   subscriptionId?: string;
@@ -133,9 +139,11 @@ export const PAST_DUE_HOLD_MS = 62 * 86_400_000;
 export const LIVE_SUB_STATUSES = ["trialing", "active", "past_due", "unpaid", "incomplete"] as const;
 export const liveSubStatus = (status: string | null | undefined): boolean => !status || (LIVE_SUB_STATUSES as readonly string[]).includes(status);
 
+/** The day the next payment is for: the paid period's end, or the later day a yearly plan's pause moved it to. */
+export const renewsFrom = (rec: PlanRecord | undefined): string | undefined => (rec?.renewsAt && t(rec.renewsAt) > t(rec.proUntil) ? rec.renewsAt : rec?.proUntil);
 /** Stripe is retrying a failed renewal now: the paid plan holds (PAST_DUE_HOLD_MS). */
 export const pastDueHold = (rec: PlanRecord | undefined, nowMs: number): boolean =>
-  !!rec?.subscriptionId && rec.subStatus === "past_due" && Number.isFinite(t(rec.proUntil)) && nowMs < t(rec.proUntil) + PAST_DUE_HOLD_MS;
+  !!rec?.subscriptionId && rec.subStatus === "past_due" && Number.isFinite(t(rec.proUntil)) && nowMs < t(renewsFrom(rec)) + PAST_DUE_HOLD_MS;
 
 /**
  * A renewal on its way: Stripe charges about an hour after the paid period ends, and waits up to 3 days when Merlin can't be
@@ -147,9 +155,9 @@ export const RENEW_HOLD_MS = 4 * 86_400_000;
  * nothing cancelled it for that day, and no payment failed. No Stripe event is needed for it, so a late or lost one takes nothing away.
  */
 export function renewalHold(rec: PlanRecord | undefined, nowMs: number): boolean {
-  const end = t(rec?.proUntil);
+  const end = t(renewsFrom(rec));
   if (!rec?.subscriptionId || !Number.isFinite(end) || nowMs < end || nowMs >= end + RENEW_HOLD_MS) return false;
-  if ((rec.subStatus && rec.subStatus !== "active") || rec.payFailedAt || pausedAt(rec, nowMs)) return false;
+  if ((rec.subStatus && rec.subStatus !== "active" && !(rec.subStatus === "trialing" && rec.renewsAt)) || rec.payFailedAt || pausedAt(rec, nowMs)) return false;
   return !rec.cancelAt || (t(rec.cancelAt) > end && nowMs < t(rec.cancelAt));
 }
 

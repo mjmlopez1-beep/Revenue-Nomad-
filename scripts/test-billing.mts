@@ -589,6 +589,9 @@ async function main() {
   await server.billingAction(DI, "keep", {});
   check("keep: cancel taken back", new URLSearchParams(calls[0]?.body ?? "").get("cancel_at_period_end") === "false" && !(await meOf(DI)).plan!.cancelAt);
   calls.length = 0;
+  // By the month here: a yearly plan's pause moves its renewal instead (scripts/test-yearly-pause.mts).
+  const every = (interval: "month" | "year") => t.tableInternals.mutate((s) => void (s.billing!.members.mem_di.interval = interval));
+  await every("month");
   const ps = await server.billingAction(DI, "pause", {});
   const psBody = new URLSearchParams(calls[0]?.body ?? "");
   const diPause = (await meOf(DI)).plan!;
@@ -600,6 +603,7 @@ async function main() {
   calls.length = 0;
   await server.billingAction(DI, "resume", {});
   check("resume: the pause is off at Stripe and here", (calls[0]?.body ?? "").includes("pause_collection=") && !(await meOf(DI)).plan!.pause);
+  await every("year");
   check("the secret key never reaches the browser's plan", !JSON.stringify(await t.buildView(DI)).includes(STRIPE_ENV.STRIPE_SECRET_KEY) && !JSON.stringify((await meOf(DI)).plan).includes("cus_w"));
 
   console.log("\nThe trial notices");
@@ -792,8 +796,10 @@ async function main() {
     // [qa6U A-38-1] On Close every cancel, keep, pause and resume line names Close, never Pro.
     const cnC = await server.billingAction(DI, "cancel", {});
     const kpC = await server.billingAction(DI, "keep", {});
+    await every("month");
     const psC = await server.billingAction(DI, "pause", {});
     const rsC = await server.billingAction(DI, "resume", {});
+    await every("year");
     const said = [cnC.message, kpC.message, psC.message, rsC.message].join(" | ");
     check(
       "  on Ultra, cancel, keep, pause and resume name Close",

@@ -9,7 +9,7 @@
 import { ActionError, loadSeed, loadState, memberByToken, tableInternals as T, type State } from "../table";
 import { billingLive, liveSubStatus, planOf, renewalHold, upgradeUrl } from "../plan";
 import { onAiPackPaid } from "./aiPack";
-import { addMonths, applyEvent, canClose, closeEndingDays, closeTrialLeft, emptyBilling, usedClose, ENDING_DAYS, FIRST_CHARGE_GRACE_MS, keepTrialEnd, pauseDates, PAUSE_MONTHS, renewingUntil, MOVE_WAITS, proStartsLater, annualLine, hourlyOf, TIER_NAME, paidName, tierPrice, dueGrantRef, type StripeEvent, type Tier } from "./rules";
+import { addMonths, applyEvent, canClose, closeEndingDays, closeTrialLeft, emptyBilling, usedClose, ENDING_DAYS, FIRST_CHARGE_GRACE_MS, keepTrialEnd, pauseDates, PAUSE_MONTHS, renewingUntil, MOVE_WAITS, endYearPause, moveWaitsUntil, oldYearPause, proStartsLater, annualLine, hourlyOf, TIER_NAME, paidName, tierPrice, dueGrantRef, type StripeEvent, type Tier } from "./rules";
 import * as stripe from "./stripe";
 import { closeEndingEmail, paymentFailedEmail, renewalEmail, trialEndedEmail, trialEndingEmail, trialReceiptEmail, valueCounts, type ValueCounts } from "./emails";
 import { emailEnabled, sendEmail } from "../email";
@@ -105,6 +105,51 @@ export function tierChangeWords(tier: Tier, interval: "month" | "year", cents: n
 /** Said when someone not on Close (or the trial) asks for the proposal pack. */
 export const AI_PACK_CLOSE = "The proposal pack is for Ultra, where Merlin drafts your proposals from your calls. Move to Ultra first.";
 
+/** A day the renewal is about to move to, written before Stripe is asked: its $0 invoice can be here before the answer (rules.ts invoice.paid). */
+const noteMove = (id: string, to: string) =>
+  T.mutate((d) => {
+    const r = d.billing?.members[id];
+    if (r) r.movedEnds = [...(r.movedEnds ?? []), to].slice(-6);
+  });
+let yearCounts = "";
+/**
+ * Yearly plans paused before the pause moved the renewal: Stripe skipped the year's invoice and would make the next one a year on, so
+ * Pro would not have come back after the month. Their renewal is set to the day they were told Pro returns, the charge comes that day,
+ * and nothing before it. Every hour (sweep), once for each. Those whose month is over already are counted in the log and left: charging
+ * them on a day nobody told them is for a person to decide. Counts only.
+ */
+export async function repairYearPauses(nowMs = Date.now()): Promise<{ repaired: number; over: number }> {
+  if (!billingLive()) return { repaired: 0, over: 0 };
+  const s = await loadState();
+  let repaired = 0;
+  let over = 0;
+  for (const [id, rec] of Object.entries(s.billing?.members ?? {})) {
+    if (rec.interval !== "year" || !rec.subscriptionId || rec.renewsAt || rec.cancelAt || rec.payFailedAt || (rec.subStatus && rec.subStatus !== "active") || s.closures?.[id]) continue;
+    if (!(rec.pausedUntil && Date.parse(rec.pausedUntil) > nowMs)) {
+      if (planOf(rec, nowMs) !== "pro" && rec.proUntil) over++;
+      continue;
+    }
+    // Too close to its end to be sure Stripe hears it first: counted next hour.
+    if (Date.parse(rec.pausedUntil) - nowMs < 600_000) continue;
+    const { pausedFrom, pausedUntil, subscriptionId } = rec;
+    try {
+      await noteMove(id, pausedUntil);
+      await stripe.setRenewal(subscriptionId, pausedUntil, true);
+      await T.mutate((d) => {
+        const r = d.billing?.members[id];
+        // Stripe's own event may have said "no pause" already: the pause the member was told stays.
+        if (r?.subscriptionId === subscriptionId) Object.assign(r, { pausedFrom, pausedUntil, renewsAt: pausedUntil });
+      });
+      repaired++;
+    } catch (e) {
+      console.error("a yearly pause couldn't be set right at Stripe, tried again within the hour", e instanceof Error ? e.message : "error");
+    }
+  }
+  const line = `yearly pauses of the older kind: ${repaired} set right now, ${over} with their month over and Pro not back`;
+  if ((repaired || over) && line !== yearCounts) console.log((yearCounts = line));
+  return { repaired, over };
+}
+
 /** A member's move between Pro and Close that is on its way to Stripe now (this process). */
 const tierMoves = new Map<string, { tier: Tier; run: Promise<{ message: string }> }>();
 
@@ -167,6 +212,7 @@ export async function billingAction(token: string | null, op: BillingOp, body: {
         if (!rec?.subscriptionId || planOf(rec, nowMs) !== "pro") throw new ActionError("There's no paid plan to change. Choose a plan first.");
         if ((rec.tier ?? "pro") === tier) throw new ActionError(`You're on ${TIER_NAME[tier]} already.`);
         if (renewalHold(rec, nowMs)) throw new ActionError(MOVE_WAITS);
+        if (moveWaitsUntil(rec, nowMs)) throw new ActionError(`You can change your plan when your year renews on ${dayWords(moveWaitsUntil(rec, nowMs)!)}.`);
         if (tier === "close" && closeHiddenFor(me.email)) throw new ActionError(CLOSE_HIDDEN);
         if (tier === "close" && !stripe.closeReady()) throw new ActionError(CLOSE_NOT_LIVE);
         const interval = rec.interval ?? "month";
@@ -209,6 +255,7 @@ export async function billingAction(token: string | null, op: BillingOp, body: {
         if (!rec?.subscriptionId || planOf(rec, nowMs) !== "pro") throw new ActionError("There's no paid plan to change. Choose a plan first.");
         if ((rec.tier ?? "pro") === tier) throw new ActionError(`You're on ${TIER_NAME[tier]} already.`);
         if (renewalHold(rec, nowMs)) throw new ActionError(MOVE_WAITS);
+        if (moveWaitsUntil(rec, nowMs)) throw new ActionError(`You can change your plan when your year renews on ${dayWords(moveWaitsUntil(rec, nowMs)!)}.`);
         if (tier === "close" && closeHiddenFor(me.email)) throw new ActionError(CLOSE_HIDDEN);
         const interval = rec.interval ?? "month";
         const cents = rec.customerId ? await stripe.previewTierCharge(rec.customerId, rec.subscriptionId, tier, interval) : null;
@@ -265,6 +312,16 @@ export async function billingAction(token: string | null, op: BillingOp, body: {
       case "pause": {
         const d0 = pauseDates(rec, nowMs);
         if ("why" in d0) throw new ActionError(d0.why);
+        if (d0.renews) {
+          const before = rec!.pausedMs ?? 0;
+          await noteMove(me.id, d0.renews);
+          await stripe.setRenewal(rec!.subscriptionId!, d0.renews);
+          await T.mutate((d) => {
+            const r = d.billing?.members[me.id];
+            if (r) Object.assign(r, { pausedFrom: d0.from, pausedUntil: d0.until, proUntil: d0.renews, renewsAt: d0.renews, pausedMs: before + Date.parse(d0.until) - Date.parse(d0.from) });
+          });
+          return { message: `Paused. You're on Free until ${dayWords(d0.until)}, then ${paidName(rec!.tier)} comes back by itself. Your plan now renews on ${dayWords(d0.renews)}.` };
+        }
         await stripe.setPause(rec!.subscriptionId!, d0.until);
         await T.mutate((d) => {
           const r = d.billing?.members[me.id];
@@ -276,6 +333,28 @@ export async function billingAction(token: string | null, op: BillingOp, body: {
       }
       case "resume": {
         if (!rec?.subscriptionId || !rec.pausedUntil) throw new ActionError(`${paidName(rec?.tier)} isn't paused.`);
+        if (rec.interval === "year" && (rec.renewsAt || Date.parse(rec.proUntil ?? "") <= nowMs)) {
+          if (Date.parse(rec.pausedUntil) <= nowMs) throw new ActionError(`${paidName(rec.tier)} isn't paused.`);
+          const e = endYearPause(rec, nowMs);
+          const back = oldYearPause(rec) ? 0 : Date.parse(rec.proUntil!) - Date.parse(e.renews);
+          const mine = !oldYearPause(rec);
+          const spent = Math.max(0, (rec.pausedMs ?? 0) - back);
+          await noteMove(me.id, e.renews);
+          await stripe.setRenewal(rec.subscriptionId, e.now ? "now" : e.renews, !rec.renewsAt);
+          await T.mutate((d) => {
+            const r = d.billing?.members[me.id];
+            if (!r) return;
+            delete r.pausedUntil;
+            delete r.pausedFrom;
+            r.renewsAt = e.renews;
+            if (mine) {
+              r.proUntil = e.renews;
+              r.pausedMs = spent;
+              if (r.cancelAt) r.cancelAt = e.renews;
+            }
+          });
+          return { message: e.now ? `${paidName(rec.tier)} is back. Your new year starts today, and its payment is on its way.` : `${paidName(rec.tier)} is back. Your plan renews on ${dayWords(e.renews)}.` };
+        }
         await stripe.setPause(rec.subscriptionId, null);
         await T.mutate((d) => {
           const r = d.billing?.members[me.id];
@@ -422,6 +501,7 @@ async function sweepHere(nowIso?: string, origin?: string): Promise<{ sent: numb
   sweeping = true;
   try {
     const nowMs = nowIso ? Date.parse(nowIso) : Date.now();
+    await repairYearPauses(nowMs);
     const base = baseOf(origin);
     const mailOn = emailEnabled() && !!base;
     type Due = { memberId: string; kind: "trial3" | "trialLast" | "trialEnd" | "close3" | "closeLast"; to: string; first: string; link: string; notLooking: boolean; rateLine: string | null; from: string; till: string; days: number; keep: "pro" | "close"; soon: boolean; contractsSoon: boolean; founding: boolean };

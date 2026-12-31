@@ -153,7 +153,7 @@ import { healthStatsSliced } from "./health";
 import { freshness, usageFunnel, type Freshness } from "./funnel";
 import { readVisits } from "./visits";
 import {
-  ENDING_DAYS, SUMMARY_DAYS, canClose, closeTierName, closeEndingDays, closeTrialLeft, usedClose, keepTier, paidName, planName, TRIAL_NAME, type CloseUse, grandfatherClose, tierNow, tierPrice, FREE_SAVED_VIEWS, PRICES, PRO_CREDITS, TOPUP_CREDITS, annualLine, dueGrantRef, emptyBilling, extendTrial, hourlyOf, keepTrialEnd, pauseState, renewingUntil, proStartsLater, startTrial, trialEnding,
+  ENDING_DAYS, SUMMARY_DAYS, canClose, closeTierName, closeEndingDays, closeTrialLeft, usedClose, keepTier, paidName, planName, TRIAL_NAME, type CloseUse, grandfatherClose, tierNow, tierPrice, FREE_SAVED_VIEWS, PRICES, PRO_CREDITS, TOPUP_CREDITS, annualLine, dueGrantRef, emptyBilling, extendTrial, hourlyOf, keepTrialEnd, moveWaitsUntil, oldYearPause, pauseDates, pauseState, renewingUntil, proStartsLater, startTrial, trialEnding,
   type BillingState,
 } from "./billing/rules";
 import { foundingOn, isFounding } from "./billing/founding";
@@ -18277,6 +18277,9 @@ function planView(s: State, memberId: string, nowMs: number, roles?: { tracks: T
     interval: rec?.interval ?? null,
     cancelAt: rec?.cancelAt ?? null,
     ...((until) => (until ? { renewing: { until } } : {}))(renewingUntil(rec, nowMs)),
+    ...((p) => (p && "renews" in p && p.renews ? { pauseMoves: { until: p.until, renews: p.renews } } : {}))(rec?.interval === "year" && name === "pro" ? pauseDates(rec, nowMs) : null),
+    ...((d) => (d ? { moveWaits: d } : {}))(moveWaitsUntil(rec, nowMs)),
+    ...(rec && pause === "now" && oldYearPause(rec) ? { pauseUnpaid: true as const } : {}),
     pause,
     pausedFrom: pause ? rec?.pausedFrom ?? null : null,
     pausedUntil: pause ? rec?.pausedUntil ?? null : null,

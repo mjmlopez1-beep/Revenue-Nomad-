@@ -122,6 +122,7 @@ export interface GrantPlan {
   cancelAt?: string;
   pausedFrom?: string;
   pausedUntil?: string;
+  pausedMs?: number;
 }
 
 /**
@@ -134,15 +135,17 @@ export function nextGrantOf(rec: GrantPlan | undefined, nowMs: number): string |
   const until = Date.parse(rec.proUntil ?? "");
   let next: number;
   if (rec.interval === "year") {
-    const k = monthsBetween(rec.periodStart, nowMs);
-    next = k + 1 <= 11 ? Date.parse(addMonths(rec.periodStart, k + 1)) : until;
+    // A pause moved the year on (lib/billing/rules.ts pauseDates): its months with it.
+    const off = rec.pausedMs ?? 0;
+    const k = monthsBetween(rec.periodStart, nowMs - off);
+    next = k + 1 <= 11 ? Date.parse(addMonths(rec.periodStart, k + 1)) + off : until;
   } else next = until;
   if (!Number.isFinite(next) || next <= nowMs) return null;
   // The renewal: only while it renews (not cancelled, no pause from then).
   if (next >= until) {
     if (rec.cancelAt) return null;
     const pf = Date.parse(rec.pausedFrom ?? "");
-    if (Number.isFinite(pf) && pf <= next) return null;
+    if (Number.isFinite(pf) && pf <= next && !(Date.parse(rec.pausedUntil ?? "") <= nowMs)) return null;
   }
   return new Date(next).toISOString();
 }

@@ -29,7 +29,7 @@
  *          end (PlanRecord.proStartsAt), so the member keeps the days left and the first charge, with
  *          its 100 credits, lands when the trial ends. With less left it is charged at once.
  */
-import { billingLive, planOf, pastDueHold, pausedAt, renewalHold, type PlanRecord } from "../plan";
+import { billingLive, planOf, pastDueHold, pausedAt, renewalHold, renewsFrom, type PlanRecord } from "../plan";
 import { SOON_TAG, closeHiddenOn, planShow, setPlanShow, type PlanShow } from "../soon";
 
 export const PRICES = { month: 59, year: 590, closeMonth: 79, closeYear: 790, topup: 19, aiPack: 15 } as const;
@@ -370,7 +370,7 @@ export const trialOver = (rec: PlanRecord | undefined, nowMs: number) =>
 /** A renewal on its way (lib/plan.ts renewalHold): the last day of the period being charged. Null when none is. */
 export function renewingUntil(rec: PlanRecord | undefined, nowMs: number): string | null {
   if (!rec?.proUntil || !renewalHold(rec, nowMs)) return null;
-  return rec.cancelAt ?? addMonths(rec.proUntil, rec.interval === "year" ? 12 : 1);
+  return rec.cancelAt ?? addMonths(renewsFrom(rec)!, rec.interval === "year" ? 12 : 1);
 }
 /** What waits for a payment on its way: a pause would take the month's money and give nothing, and its invoice names the old plan. */
 export const PAUSE_WAITS = "Your payment is on its way. You can pause once it goes through.";
@@ -381,8 +381,11 @@ export const MOVE_WAITS = "Your payment is on its way. You can change your plan 
  * Pause Pro for a month: Pro to the end of the period already paid for, then Free for a month with
  * no charge, then Pro again. Returns the dates (Stripe's pause_collection resumes_at is the end),
  * or why it can't.
+ *
+ * A yearly plan is paused at once, inside the year already paid for, and `renews` is its new renewal day: later by exactly as long
+ * as the pause, so no paid day is lost. Its end is always past the pause's, also with a day left of the year.
  */
-export function pauseDates(rec: PlanRecord | undefined, nowMs: number): { from: string; until: string } | { why: string } {
+export function pauseDates(rec: PlanRecord | undefined, nowMs: number): { from: string; until: string; renews?: string } | { why: string } {
   if (!rec?.subscriptionId) return { why: "There's no paid plan to pause." };
   if (rec.cancelAt) return { why: `Your plan is set to end. Keep ${paidName(rec.tier)} first, then pause it.` };
   if (proStartsLater(rec, nowMs)) return { why: `Nothing is charged until your trial ends. Pause once ${paidName(rec.tier)} has started.` };
@@ -390,9 +393,31 @@ export function pauseDates(rec: PlanRecord | undefined, nowMs: number): { from: 
   if (renewalHold(rec, nowMs)) return { why: PAUSE_WAITS };
   if (pastDueHold(rec, nowMs)) return { why: PAUSE_UNPAID };
   const end = ms(rec.proUntil);
+  if (rec.interval === "year") {
+    if (!(end > nowMs)) return { why: "There's no paid plan to pause." };
+    // Stripe may be making the year's invoice in these minutes.
+    if (end - nowMs < 600_000) return { why: PAUSE_WAITS };
+    const start = Math.floor(nowMs / 1000) * 1000;
+    const until = addMonths(isoOf(start), PAUSE_MONTHS);
+    return { from: isoOf(start), until, renews: isoOf(end + ms(until) - start) };
+  }
   const from = Number.isFinite(end) && end > nowMs ? end : nowMs;
   return { from: isoOf(from), until: addMonths(isoOf(from), PAUSE_MONTHS) };
 }
+
+/** A yearly pause of the kind made before this: booked for the end of the paid year, with the year's invoice skipped at Stripe. */
+export const oldYearPause = (rec: PlanRecord): boolean => rec.interval === "year" && !!rec.pausedUntil && !(ms(rec.proUntil) >= ms(rec.pausedUntil));
+/**
+ * A yearly pause ended early: the new renewal day. The part of the month not taken comes off it again, so it is never later than the
+ * pause was long. Of the older kind: its old day when the pause had not begun, or now, because the new year was never paid for.
+ */
+export function endYearPause(rec: PlanRecord, nowMs: number): { renews: string; now?: true } {
+  const at = Math.floor(nowMs / 1000) * 1000;
+  if (!oldYearPause(rec)) return { renews: isoOf(ms(rec.proUntil) - (ms(rec.pausedUntil) - at)) };
+  return ms(rec.proUntil) > nowMs ? { renews: rec.proUntil! } : { renews: isoOf(at), now: true };
+}
+/** What waits while a pause's moved renewal is still to come: Stripe would price a move at $0 (setRenewal). */
+export const moveWaitsUntil = (rec: PlanRecord | undefined, nowMs: number): string | null => (rec?.interval === "year" && rec.renewsAt && ms(rec.renewsAt) > nowMs ? rec.renewsAt : null);
 
 /* ---------- the monthly Pro credits ---------- */
 
@@ -404,7 +429,7 @@ export function pauseDates(rec: PlanRecord | undefined, nowMs: number): { from: 
 export function dueGrantRef(rec: PlanRecord | undefined, nowMs: number): string | null {
   // A renewal on its way brings its credits when it is paid.
   if (!rec?.invoiceId || !rec.periodStart || planOf(rec, nowMs) !== "pro" || renewalHold(rec, nowMs)) return null;
-  const k = rec.interval === "year" ? Math.min(11, monthsBetween(rec.periodStart, nowMs)) : 0;
+  const k = rec.interval === "year" ? Math.min(11, monthsBetween(rec.periodStart, nowMs - (rec.pausedMs ?? 0))) : 0;
   return `plan.${rec.invoiceId}.${k}`;
 }
 
@@ -601,6 +626,8 @@ export function applyEvent(b: BillingState, ev: StripeEvent, ctx: EventCtx): Eve
       if (!sub) return done(none("ignored"));
       const rec = recOf(id);
       const period = invoicePeriod(o);
+      const cents0 = (num(o.amount_paid) ?? 0) === 0;
+      if (cents0 && period.end && rec.movedEnds?.some((x) => Math.abs(ms(x) - ms(period.end)) < 60_000)) return done({ handled: true, memberId: id, grants: [] });
       const prevStart = rec.periodStart;
       const prevInvoice = rec.invoiceId;
       // A late invoice for a subscription Stripe already deleted counts for what it paid, and never brings the subscription back.
@@ -633,6 +660,9 @@ export function applyEvent(b: BillingState, ev: StripeEvent, ctx: EventCtx): Eve
       }
       // Paid Pro has started: the trial's wait is over.
       delete rec.proStartsAt;
+      delete rec.renewsAt;
+      delete rec.movedEnds;
+      delete rec.pausedMs;
       rec.proUntil = later(rec.proUntil, period.end ?? addMonths(now, rec.interval === "year" ? 12 : 1));
       rec.paidSince ??= now;
       rec.invoiceId = str(o.id) ?? ev.id;
@@ -713,7 +743,7 @@ export function applyEvent(b: BillingState, ev: StripeEvent, ctx: EventCtx): Eve
       if (pause && num(pause.resumes_at)) {
         rec.pausedUntil = unix(num(pause.resumes_at))!;
         rec.pausedFrom ??= rec.proUntil && ms(rec.proUntil) > ctx.nowMs ? rec.proUntil : now;
-      } else if (!pause && rec.pausedUntil) {
+      } else if (!pause && rec.pausedUntil && !rec.renewsAt) {
         delete rec.pausedUntil;
         delete rec.pausedFrom;
       }
@@ -747,6 +777,7 @@ export function applyEvent(b: BillingState, ev: StripeEvent, ctx: EventCtx): Eve
       rec.cancelAt ??= rec.proUntil ?? now;
       delete rec.pausedUntil;
       delete rec.pausedFrom;
+      delete rec.renewsAt;
       b.ended.push({ memberId: id, at: now });
       return done({ handled: true, memberId: id, grants: [] });
     }
