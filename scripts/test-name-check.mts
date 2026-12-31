@@ -90,7 +90,7 @@ try {
   check("a company's own name goes straight in", c3.ok && (await names()).at(-1) === "Pinecrest Labs Two", c3);
 
   const pw = PORT ? findPlaywright() : null;
-  if (!pw) console.log("\nThe forms are not opened here: NAMECHECK_PORT is not set, or no browser");
+  if (!pw) console.log("\nSKIP the forms: NAMECHECK_PORT is not set, or no browser");
   else {
     const base = `http://localhost:${PORT}`;
     const file = world("b");
