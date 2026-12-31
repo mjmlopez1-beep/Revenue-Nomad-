@@ -14,8 +14,9 @@
 .u3p .t2-connect { max-width: 640px; }
 
 /* The table: 60 px a row, a tick box first and the next step last. */
-.u3p .t2-tw td { height: 60px; padding: 5px; }
-.u3p .t2-tw th { padding: 0 5px; }
+.u3p .t2-tw td { height: 60px; padding: 4px; }
+.u3p .t2-tw th { padding: 0 4px; }
+.u3p .t2-tw th:last-child { position: sticky; right: 0; padding-left: 8px; }
 .u3p .t2-tw :is(th, td):first-child { width: 34px; padding-left: 12px; padding-right: 0; }
 .u3p .t2-tw tbody tr { cursor: pointer; }
 .u3p .t2-tw tbody tr:hover td { background: #f7f4e6; }
@@ -27,7 +28,11 @@
 .u3p .t2-tw .cg3-cell { max-width: none; }
 .u3p .t2-tw .cg3-cell .cg3-co { max-width: 190px; }
 .u3p .t2-tw .cg3-cell .cg3-co b { overflow: hidden; text-overflow: ellipsis; }
-.u3p .t2-tw .sh-btn { color: inherit; }
+/* A heading starts where its cells do. */
+.u3p .t2-tw .sh-btn { position: relative; margin: 0; padding: 0; color: inherit; }
+/* The arrow sits in the gap between two headings, so a column is never wider for it. */
+.u3p .t2-tw .sh-arrow { position: absolute; left: 100%; top: 50%; margin: -6px 0 0 -2px; }
+.u3p .t2-tw .t2-two { flex: none; width: max-content; max-width: 172px; }
 .t2-bx { position: relative; display: inline-grid; place-items: center; width: 32px; height: 44px; cursor: pointer; }
 .t2-bx input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .t2-bx span { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; background: #ffffff; box-shadow: inset 0 0 0 1.5px #7d8b85; color: transparent; }
@@ -46,8 +51,8 @@ th .t2-bx input:focus-visible + span { outline-color: #c9f24d; }
 .u3p .t2-mu { color: #4b5a54; }
 .u3p .t2-wr { display: block; width: 116px; white-space: normal; font: 600 13px/1.25 var(--m-f-text); }
 :is(.u3p, .t2-win) .t2-fn { display: inline-block; padding: 3px 7px; border-radius: 6px; color: #0b1d18; font: 600 12px/1.1 var(--m-f-text); }
-.u3p .t2-pills { display: inline-flex; gap: 5px; }
-.u3p .t2-pill { position: relative; display: inline-flex; align-items: center; gap: 3px; height: 28px; padding: 0 7px; border: 0; border-radius: 8px; color: #0b1d18; font: 600 13px/1 var(--m-f-text); text-decoration: none; white-space: pre; }
+.u3p .t2-pills { display: inline-flex; gap: 4px; }
+.u3p .t2-pill { position: relative; display: inline-flex; align-items: center; gap: 3px; height: 28px; padding: 0 6px; border: 0; border-radius: 8px; color: #0b1d18; font: 600 13px/1 var(--m-f-text); text-decoration: none; white-space: pre; }
 /* A pill is small to look at and 44 px to tap. */
 :is(.u3p, .t2-win) :is(.t2-pill, .t2-ad, .t2-pro)::after { content: ""; position: absolute; inset: -8px 0; }
 .u3p .t2-pill.open { background: #d8edbd; }
@@ -84,7 +89,9 @@ th .t2-bx input:focus-visible + span { outline-color: #c9f24d; }
 .t2-win .t2-fx > span { display: grid; gap: 4px; align-content: start; min-width: 0; padding: 12px 14px; border-radius: 14px; background: #faf8ef; }
 .t2-win .t2-fx > span > small { font: 500 13px/1.2 var(--m-f-text); }
 .t2-win .t2-fx > span > b { font: 600 15px/1.3 var(--m-f-text); overflow-wrap: anywhere; }
-.t2-win .t2-fx i { padding: 4px 9px; border-radius: 8px; font-style: normal; }
+.t2-win .t2-pr .t2-two > :is(b, small) { max-width: none; overflow: visible; white-space: normal; }
+.t2-win .t2-pr small .t2-know { display: flex; gap: 5px; margin-top: 2px; }
+.t2-win .t2-fx i { display: inline-block; margin-top: 2px; padding: 4px 9px; border-radius: 8px; font-style: normal; }
 .t2-win .t2-prs { display: grid; gap: 8px; width: 100%; }
 .t2-win .t2-pr { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; min-height: 48px; }
 .t2-win .t2-pr .cg3-btn { flex: none; display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 0 14px; border: 0; border-radius: 12px; background: #0b1d18; color: #ffffff; font: 700 var(--m-fs-14)/1 var(--m-f-text); white-space: nowrap; }

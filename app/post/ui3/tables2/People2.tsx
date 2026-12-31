@@ -339,6 +339,8 @@ export function People2() {
 
   /* ----- the page ----- */
   const filtered = !!sig || !!words || chips.size > 0 || scope !== "all" || activeCount(t.filters) > 0;
+  /** Your ideal client alone is said on its own button, which also takes it off. */
+  const clearable = !!sig || !!words || chips.size > 0 || scope === "pipe" || activeCount(t.filters) > 0;
   const clear = () => (setSig(""), setQ(""), setChips(new Set()), setScope("all"), activeCount(t.filters) > 0 && t.clearFilters());
   const noNetwork = view === "known" && !aside && !hasSources;
   const asideN = useMemo(() => scoped.filter((r) => r.k?.away).length, [scoped]);
@@ -371,7 +373,7 @@ export function People2() {
             Strong or good
           </button>
         )}
-        {filtered && (
+        {clearable && (
           <button type="button" className="cg3-ln" onClick={clear}>
             {T.clear}
           </button>

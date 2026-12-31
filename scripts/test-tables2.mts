@@ -28,7 +28,8 @@ const email = (n: string) => `${n.toLowerCase().replace(/[^a-z]+/g, ".")}@people
 /** Who decides at each company, in its order above. */
 const BOSS = ["Renee Oduya", "Marcus Bell", "Vera Tran", "Dana Whitfield", "Renee Bell", "Marcus Tran", "Vera Oduya", "Dana Bell", "Renee Whitfield", "Marcus Oduya", "Vera Whitfield"];
 
-const world = (s: any, seed: any, t0: number) => {
+const world = async (s: any, seed: any, t0: number) => {
+  const SEAL = (await import("../lib/google/crypto")).seal;
   const iso = (d: number) => new Date(t0 - d * DAY).toISOString();
   CO.forEach((name, k) => {
     const id = `c_t${k}`;
@@ -52,7 +53,7 @@ const world = (s: any, seed: any, t0: number) => {
   s.paths[L].linkedin.rows = [...s.paths[L].linkedin.rows, row(1, "2024-02-01"), row(2, "2024-02-01")];
   s.network[L] = {
     ...s.network[L],
-    google: { email: "jordan.loop@example.com", status: "ok", scopes: ["https://www.googleapis.com/auth/calendar.events.readonly"], at: iso(5) },
+    google: { token: SEAL("made-up"), email: "jordan.loop@example.com", status: "ok", scopes: ["https://www.googleapis.com/auth/calendar.events.readonly"], connectedAt: iso(5), syncedAt: iso(0) },
     cal: { ...s.network[L].cal, companies: { ...s.network[L].cal.companies, c_t0: met(0, "calendar"), c_t1: met(1, "calendar"), c_t2: met(2, "calendar") } },
     claude: { at: iso(1), companies: { c_t4: met(4, "claude") }, unmatched: 0, real: 0, saves: [iso(1)], named: [] },
   };
@@ -98,6 +99,7 @@ for (const [say, who] of WHO)
       await nap(300);
       await shot(p, `${t}-table-${who.toLowerCase()}-1440`);
       r.check(`${say}, ${t}: the page never scrolls sideways`, await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      if (t !== "companies") r.check(`${say}, ${t}: every column fits at 1440`, await p.evaluate(() => { const x = document.querySelector(".cg3-scroll")!; return x.scrollWidth <= x.clientWidth + 1; }), await p.evaluate(() => { const x = document.querySelector(".cg3-scroll")!; return [x.scrollWidth, x.clientWidth]; }));
       await p.context().close();
       if (t !== "companies" && SHOTS) {
         const wide = await go(who, t, { w: 2000, h: 1000 });
@@ -126,17 +128,29 @@ await step("the source logos", async () => {
   await p.locator(ROW).first().waitFor();
   await nap(500);
   await shot(p, "people-known-long-1440");
-  const says = async (name: string) => p.locator(ROW).filter({ hasText: name }).first().evaluate((x: Element) => [...x.querySelectorAll('td[data-col="know"] [aria-label], td[data-col="know"] img[alt]')].map((y) => y.getAttribute("aria-label") ?? y.getAttribute("alt")).join("|"));
+  const says = async (name: string) => p.locator(ROW).filter({ hasText: name }).first().evaluate((x: Element) => [...x.querySelectorAll('td[data-col="know"] [aria-label], td[data-col="know"] img[alt]')].map((y) => y.getAttribute("aria-label") ?? y.getAttribute("alt")).filter(Boolean).join("|"));
   r.check("a contact from Google shows Google", /^From Google$/.test(await says("Renee Oduya")), await says("Renee Oduya"));
   r.check("a contact in both shows both", /^From Google and LinkedIn$/.test(await says("Marcus Bell")), await says("Marcus Bell"));
   r.check("a contact Claude saved shows Claude", /^From Claude$/.test(await says("Renee Bell")), await says("Renee Bell"));
   await p.context().close();
 });
 
+await step("a disconnected source", async () => {
+  // CAL's Google has to be connected again: the same contact, without the logo.
+  const p = await go("CAL", "people");
+  await p.getByLabel("Search people").fill("Lena Ortiz");
+  const label = () => p.locator(`${ROW} td[data-col="know"]`).first().evaluate((x: Element) => [...x.querySelectorAll("[aria-label], img[alt]")].map((y) => y.getAttribute("aria-label") ?? y.getAttribute("alt")).filter(Boolean).join("|"));
+  r.check("Google disconnected: no Google logo, and LinkedIn stays", await r.until(async () => (await label()) === "From LinkedIn"), await label());
+  await p.context().close();
+});
+
 /* ---------- what opens is in the middle, and every next step does something ---------- */
 await step("a person opens in the middle", async () => {
   const p = await go("LONG", "people");
+  await p.getByRole("tab", { name: "Everyone" }).click();
+  await p.getByLabel("Search people").fill("Marcus Bell");
   const row = p.locator(ROW).filter({ hasText: "Marcus Bell" }).first();
+  await row.waitFor();
   await row.locator("button.t2-who").click();
   await p.locator(".ui3 .pc").waitFor();
   await nap(500);

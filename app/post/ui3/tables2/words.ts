@@ -95,8 +95,8 @@ export const SIZES: { k: "s1" | "s2" | "s3"; l: string }[] = [
 ];
 export const SCOPES: { k: PeopleScope; l: string }[] = [
   { k: "all", l: "All companies" },
-  { k: "ideal", l: "Your ideal client" },
-  { k: "pipe", l: "In your pipeline" },
+  { k: "ideal", l: "Ideal client" },
+  { k: "pipe", l: "In pipeline" },
 ];
 
 export type SeatTab2 = "all" | "ended" | "repeat" | "mine";
@@ -116,9 +116,9 @@ export const SEAT_SIGS: { k: SeatSig; l: string; c: string }[] = [
 export type SeatList = "all" | "ideal" | "unlocked" | "following";
 export const SEAT_LISTS: { k: SeatList; l: string }[] = [
   { k: "all", l: "All companies" },
-  { k: "ideal", l: "Your ideal client" },
-  { k: "unlocked", l: "Companies you opened" },
-  { k: "following", l: "Companies you follow" },
+  { k: "ideal", l: "Ideal client" },
+  { k: "unlocked", l: "You opened" },
+  { k: "following", l: "You follow" },
 ];
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];

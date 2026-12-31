@@ -263,7 +263,7 @@ export function Seats2() {
   const rateCell = (r: SRow, full = false): ReactNode => {
     const { i, e } = r;
     const cell = e.cells.rate;
-    if (cell?.s === "locked" && cell.pro)
+    if (cell?.s === "locked" && (cell.pro || (free && !e.yours)))
       return (
         <button type="button" className="t2-pro" title={RATES_PRO} onClick={(ev) => (ev.stopPropagation(), openPlans("bench"))}>
           {T.onPro}
@@ -314,7 +314,11 @@ export function Seats2() {
   };
 
   /* ----- the page ----- */
-  const filtered = !!onSig || !!words || filterN > (tab === "ended" ? 1 : 0) || (t.tab !== "all" && t.tab !== "repeat");
+  /** What the Company window sets: not the tabs, the chips, Function or Your lists, which have their own buttons. */
+  const coN = own ? 0 : activeCount({ ...t.filters, icp: false, fn: [], endedWithin: 0, hiredFn: [], hiredWithin: 0 });
+  /** Your ideal client alone is said on its own button, which also takes it off. */
+  const clearable = !!onSig || !!words || (!own && (coN > 0 || t.filters.fn.length > 0 || list === "unlocked" || list === "following"));
+  const filtered = clearable || (!own && list === "ideal");
   const clear = () => {
     setSig("");
     t.setQuery("");
@@ -351,7 +355,7 @@ export function Seats2() {
           {!own && (
             <>
               <Many label="Function" of={[...FUNCTIONS]} on={t.filters.fn} set={(fn) => t.setFilters({ ...t.filters, fn })} />
-              <button type="button" className={`cg3-f${filterN > (tab === "ended" ? 1 : 0) ? " on" : ""}`} aria-haspopup="dialog" onClick={() => setFiltersOpen(true)}>
+              <button type="button" className={`cg3-f${coN ? " on" : ""}`} aria-haspopup="dialog" onClick={() => setFiltersOpen(true)}>
                 Company
                 <svg viewBox="0 0 10 8" aria-hidden="true">
                   <path d="M0 0h10L5 8z" fill="currentColor" />
@@ -360,7 +364,7 @@ export function Seats2() {
               <One label={T.lists} of={SEAT_LISTS.filter((x) => x.k !== "ideal" || hasIcp)} on={list === "all" ? null : list} set={setList} />
             </>
           )}
-          {filtered && (
+          {clearable && (
             <button type="button" className="cg3-ln" onClick={clear}>
               {T.clear}
             </button>
