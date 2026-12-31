@@ -179,6 +179,11 @@ async function main() {
     // The whole page, with the name and the versions put back, is 1.16.
     const body = (x: string) => x.slice(x.lastIndexOf("Who we are"), x.lastIndexOf("Changes to this policy"));
     let back = body(pt).replace(new17, old16);
+    {
+      const [secNow, secWas] = ["filings, for funding events and to find new companies to add to Merlin.", "filings, for funding events at companies already on Merlin."];
+      check("1.17 says Merlin also finds new companies in SEC filings, on the policy, under its changes and on both data pages; no older version does", body(pt).includes(secNow) && !pt.includes(secWas) && new17s.includes("Merlin reads SEC EDGAR's public Form D filings for funding events and to find new companies to add to Merlin.") && [t16, t15].every((x) => x.includes(secWas) && !x.includes(secNow)) && textOf((await get("/data")).html).includes("For funding events and to find new companies to add to Merlin.") && src("docs/data-flows.md").includes("For funding events and to find new companies to add to Merlin"));
+      back = back.replace(secNow, secWas);
+    }
     check("1.16 is served, whole", tb16.length > 20_000 && t16.includes("What version 1.16 says that 1.15 didn't:"));
     let part = JSON.stringify(now17).replace(new17, old16);
     check("...and the policy up to its changes is 1.16 word for word but for that", back === body(t16) && back.length > 20_000, [back.length, body(t16).length]);
