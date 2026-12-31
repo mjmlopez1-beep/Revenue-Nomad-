@@ -20,15 +20,15 @@ import { Big, Choices, DollarsIn, Say, Seg } from "./kit";
 type By = "month" | "quarter" | "hour" | "day";
 const A_UNIT: Record<By, string> = { month: "A month", quarter: "A quarter", hour: "An hour", day: "A day" };
 const BYS: { k: By; t: string }[] = [
-  { k: "month", t: "Month" },
-  { k: "quarter", t: "Quarter" },
-  { k: "hour", t: "Hour" },
-  { k: "day", t: "Day" },
+  { k: "month", t: "Monthly" },
+  { k: "quarter", t: "Quarterly" },
+  { k: "hour", t: "Hourly" },
+  { k: "day", t: "Daily" },
 ];
-const AFTERS: { k: AfterTerm; t: string }[] = [
+export const AFTERS: { k: AfterTerm; t: string }[] = [
   { k: "monthly", t: "Month to month" },
-  { k: "renews", t: "Renews" },
-  { k: "ends", t: "Ends" },
+  { k: "renews", t: "It renews" },
+  { k: "ends", t: "It ends" },
 ];
 /** Some pay in cents: an hour at $187.50. */
 export const typed = (n: number | null | undefined) => (n ? n.toLocaleString("en-US", Number.isInteger(n) ? {} : { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "");
@@ -65,7 +65,7 @@ export function Months({ on, set, signed, today }: { on: string | null; set: (m:
   const [open, setOpen] = useState(far);
   return (
     <>
-      <Choices label="The month work starts" cols={4} items={[...near, { k: "other", t: "Other" }]} on={open || far ? "other" : on} set={(k) => (k === "other" ? setOpen(true) : (setOpen(false), set(k)))} />
+      <Choices label="Start date" cols={4} items={[...near, { k: "other", t: "Other" }]} on={open || far ? "other" : on} set={(k) => (k === "other" ? setOpen(true) : (setOpen(false), set(k)))} />
       {(open || far) && (
         <select className="pn-in" aria-label="Another month" value={far ? on! : ""} onChange={(e) => e.target.value && set(e.target.value)}>
           <option value="">Pick a month</option>
@@ -186,14 +186,14 @@ export function Terms({ r, list }: { r: PipelineRec; list: boolean }) {
     {
       base: { amount: price0, once: price0, start: r.start ?? null, long: r.months ?? null, then: r.then ?? null, ...Object.fromEntries(MORE.map((k) => [k, r.more ?? null])) },
       needs: (d) => [
-        !d.amount.trim() && "Type the price first.",
-        !d.start && "Pick the month work starts.",
-        !d.long && "Pick how long it runs.",
+        !d.amount.trim() && "Add a price first.",
+        !d.start && "Pick a start date.",
+        !d.long && "Pick a contract length.",
         monthsOf(d.long) === null && LENGTH_SAY,
-        !d.once && d.long !== ONGOING && !d.then && `Pick what happens after ${monthsText(monthsOf(d.long) || 1)}.`,
-        d.once && !d.pays && "Type how many payments, from 1 to 24.",
+        !d.once && d.long !== ONGOING && !d.then && "Pick what happens after that.",
+        d.once && !d.pays && "Enter 1 to 24 payments.",
         !d.once && !!d.price2.trim() && !d.from2 && "Pick the month the new price starts.",
-        !d.once && !!d.from2 && !d.price2.trim() && "Type the new price.",
+        !d.once && !!d.from2 && !d.price2.trim() && "Add the new price.",
       ],
     },
   );
@@ -323,15 +323,15 @@ export function Terms({ r, list }: { r: PipelineRec; list: boolean }) {
         void save();
       }}
     >
-      <Money label={`What you ask ${nameOf(r)} for`} amount={v.amount} set={(x) => put({ amount: x })} once={once} setOnce={(x) => put({ once: x, ...(x && (!v.long || v.long === ONGOING) ? { long: "1" } : {}) })} unit={once ? "month" : v.by} />
-      {q("When does work start?")}
+      <Money label={`What will you charge ${nameOf(r)}?`} amount={v.amount} set={(x) => put({ amount: x })} once={once} setOnce={(x) => put({ once: x, ...(x && (!v.long || v.long === ONGOING) ? { long: "1" } : {}) })} unit={once ? "month" : v.by} />
+      {q("Start date")}
       <Months on={start} set={setStart} today={today} />
-      {q("For how long?")}
-      <Length look="sheet" label="How long it runs." value={v.long} set={(long) => put({ long, to: "" })} off={!!v.to} {...(once ? { quick: [1, 3, 6, 12] } : { ongoing: "Ongoing" })} />
+      {q("How long is the contract?")}
+      <Length look="sheet" label="How long is the contract?" value={v.long} set={(long) => put({ long, to: "" })} off={!!v.to} {...(once ? { quick: [1, 3, 6, 12] } : { ongoing: "Ongoing" })} />
       {!once && !!months && (
         <>
-          {q(`What happens after ${v.to ? dayWords(v.to, today) : monthsText(months)}?`)}
-          <Choices label="What happens after" cols={3} items={AFTERS} on={then} set={(k) => put({ then: k })} />
+          {q("What happens after that?")}
+          <Choices label="What happens after that?" cols={3} items={AFTERS} on={then} set={(k) => put({ then: k })} />
         </>
       )}
       {once && (
@@ -344,8 +344,8 @@ export function Terms({ r, list }: { r: PipelineRec; list: boolean }) {
         <div className="pn-morebox" id={`more-${r.id}`}>
           {!once && (
             <>
-              {q("Paid by")}
-              <Choices label="Paid by" cols={4} items={BYS} on={v.by} set={paidBy} />
+              {q("Paid")}
+              <Choices label="Paid" cols={4} items={BYS} on={v.by} set={paidBy} />
               {(by === "hour" || by === "day") && (
                 <>
                   {q(by === "hour" ? "Hours a month" : "Days a month")}
@@ -354,7 +354,7 @@ export function Terms({ r, list }: { r: PipelineRec; list: boolean }) {
               )}
             </>
           )}
-          {q("Exact days")}
+          {q("Exact dates")}
           <div className="pn-half">
             {day("First day", first, setFrom)}
             {day("Last day", last, setTo)}

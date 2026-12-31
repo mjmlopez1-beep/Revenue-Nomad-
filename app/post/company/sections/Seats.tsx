@@ -18,7 +18,7 @@ import { IconCheck, IconPlus, fmtMonth, post, useToast } from "../../../ui/share
 import { trySave } from "../../../ui/tryAgain";
 import { askLine } from "@/lib/noLink";
 import { AFTER_COMPANY, ENG_FIELDS, OPEN_ROLE_BUNDLE, seatBundled, seatMissingCount, shown } from "../../model";
-import { YourSeat, useUi } from "../../ui";
+import { YourSeat, addEarns, useUi } from "../../ui";
 import { RoleDate, statusText } from "../../RoleDate";
 import { closedOn, emailOnFile, openRole, safeHref, useEnv, useEscape } from "./env";
 import { FieldList } from "./Facts";
@@ -291,7 +291,7 @@ export function EngagementCard({ e, companyId, company, focus, coPeople = [], wa
               <span className="tp-notyet">Nobody named yet</span>
               {!hidden && !adding && (
                 <button type="button" className="tp-tbtn tp-heldby-add" onClick={() => setAdding(true)}>
-                  Know who held it? Add them <span className="plus1">+1</span>
+                  Know who held it? Add them {addEarns(ui.me, { field: "name" }) > 0 && <span className="plus1">+1</span>}
                 </button>
               )}
             </span>

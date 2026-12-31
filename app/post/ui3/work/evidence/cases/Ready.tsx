@@ -1,6 +1,6 @@
 "use client";
 /** The page is ready: use it, change a line, add page 2, and pick a look, a logo and a color. */
-import { useState } from "react";
+import { useOver } from "../../../../../ui/instant";
 import { useToast } from "../../../../../ui/shared";
 import { Paper } from "../../../../../c/Paper";
 import { PALETTE } from "@/lib/cases/color";
@@ -19,18 +19,15 @@ const ADDS = [
   ["still", "Still running"],
 ] as const;
 
-export function Ready({ row, view, onRow, onUse, onChange, onDetail }: { row: api.CaseRow; view: api.CasesView; onRow: (r: api.CaseRow) => void; onUse: () => void; onChange: () => void; onDetail: () => void }) {
+export function Ready({ row: held, view, onRow, onUse, onChange, onDetail }: { row: api.CaseRow; view: api.CasesView; onRow: (r: api.CaseRow) => void; onUse: () => void; onChange: () => void; onDetail: () => void }) {
   const toast = useToast();
-  const [want, setWant] = useState<Record<string, unknown>>({});
-  const c = { ...row.c, page: { ...row.c.page, ...want } };
+  const row = useOver(api.rowLane, held);
+  const c = row.c;
   const d = docOf(c, view.me);
   const left = ADDS.filter(([k]) => !row.c.page[k] || (row.c.page[k] as unknown[]).length === 0);
   const put = async (f: Record<string, unknown>) => {
-    setWant({ ...want, ...f });
-    const r = await api.save({ id: row.id, ...f });
-    setWant({});
-    if (api.failed(r)) return toast(r.error, true);
-    onRow(r);
+    const r = await api.tapRow(row.id, Object.keys(f).join(), (x) => ({ ...x, page: { ...x.page, ...f } }), () => api.save({ id: row.id, ...f }), onRow);
+    if (!r.ok && !r.overtaken) toast(r.message, true);
   };
   const brand = row.c.clientNamed ? row.c.page.brand : undefined;
   return (

@@ -315,7 +315,7 @@ async function main() {
     check("the subject is the headline, with the true number", ivy.subject === "7 fractionals you know aren't on Merlin yet" && ivy.html.includes("7 fractionals you know aren&#39;t on Merlin yet</h1>") && ivy.text.startsWith(ivy.subject), ivy.subject);
     for (const w of ["Held a seat at Halden Robotics", "Held a seat at Fernwick Health", "Held a seat at Quillon Labs", "and 4 more"])
       check(`it reads: ${w}`, ivy.html.includes(w) && ivy.text.includes(w), ivy.text);
-    check("under them: the button, then one line of why and the stop link, nothing that explains (owner, Dec 22, 2026)", /and 4 more\n\nPick who to invite: \S+\n\n--\nYou get this once a month\. Only you see your contacts\.\n/.test(ivy.text) && mails.every((m) => !/The button opens|Nothing is sent from|adds their seats/.test(m.raw)), ivy.text);
+    check("under them: the button, then one line of why and the stop link, nothing that explains (owner, Dec 22, 2026)", /and 4 more\n\nPick who to invite: \S+\n\n--\nYou get this once a month\. Only you get it\.\n/.test(ivy.text) && mails.every((m) => !/The button opens|Nothing is sent from|adds their seats/.test(m.raw)), ivy.text);
     check("each reason is short: 6 words, a company's or a function's own name aside", mails.every((m) => [...m.text.matchAll(/^- [^,\n]+, (.+)$/gm)].every((x) => x[1].split(" ").length <= 7)), mails.flatMap((m) => [...m.text.matchAll(/^- [^,\n]+, (.+)$/gm)].map((x) => x[1])));
     check("the same buyers, said when that is the best reason", (await planOf("mem_one")).list.length === 1 && I.lineOf({ reason: "Works with Healthcare companies too" } as never) === "Works with Healthcare companies too");
     check("the preheader: the first one's reason", /^(Marco Silvano held a seat at Halden Robotics|Petra Pipewell held a seat at Fernwick Health)\.$/.test(pre(ivy)), pre(ivy));
@@ -373,7 +373,7 @@ async function main() {
     check("in the file by name, and Google says they are a fractional: named by the contact", half.n === 1 && half.list[0].name === "Hal Halfknown" && half.list[0].google === true, half);
     await mutate((s) => void (delete s.network.mem_none, (s.paths.mem_none = file())));
     check("the same look as every Merlin email: the wordmark bar, one lime button, dark mode, 600 wide", /class="cb-gut cb-bar"/.test(ivy.html) && (ivy.html.match(/class="cb-cta"/g) ?? []).length === 1 && /prefers-color-scheme:dark/.test(ivy.html) && /max-width:600px/.test(ivy.html) && !/<img/.test(ivy.html));
-    check("the footer", ["You get this once a month. Only you see your contacts.", "Stop this email"].every((w) => ivy.html.includes(w) && ivy.text.includes(w)) && !/settings/i.test(ivy.text));
+    check("the footer", ["You get this once a month. Only you get it.", "Stop this email"].every((w) => ivy.html.includes(w) && ivy.text.includes(w)) && !/settings/i.test(ivy.text));
     check("a stop link for the mail app's own button", /^<https:\/\/post\.example\.com\/api\/table\/unsubscribe\?m=[^>]+&r=toinvite>$/.test(ivy.headers["List-Unsubscribe"]) && ivy.headers["List-Unsubscribe-Post"] === "List-Unsubscribe=One-Click");
     if (process.env.SHOTS) {
       mkdirSync(process.env.SHOTS, { recursive: true });

@@ -14,6 +14,7 @@ import { FactCell, useLayer } from "../ui";
 import { useApp } from "../shell/pages";
 import { pipelineAct } from "../pipelineStore";
 import { CO_ACT_WORDS } from "../ui3/coActs";
+import { clientOf } from "../ui3/dealState";
 import { Ic } from "../ui3/icons";
 import { CoMark } from "../ui3/work/parts";
 
@@ -151,7 +152,7 @@ function Company({ x, intro, entries, onPass }: { x: NonNullable<About["co"]>; i
           Open {named ? name : "the company"}
         </button>
       )}
-      {named && !entry && (
+      {named && !entry && !clientOf(app.me, x.id) && (
         <button type="button" className="m-btn m-btn-secondary" disabled={busy} onClick={() => void add()}>
           {CO_ACT_WORDS.pipeline}
         </button>

@@ -83,7 +83,7 @@ export function BuildForMePanel({ agents, origin, onRecheck, checking, onClose, 
               <strong>Copy your Merlin address</strong>
               <span className="ev-bfm-code">
                 <code>{addr}</code>
-                <button type="button" className="btn btn-sm" onClick={() => void copy(addr, "The address is copied.")}>
+                <button type="button" className="btn btn-sm" onClick={() => void copy(addr, "Address copied.")}>
                   Copy
                 </button>
               </span>

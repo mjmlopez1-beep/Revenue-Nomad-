@@ -72,7 +72,7 @@ import { PipelineDown } from "./PipelineDown";
 import { keptPhase } from "../onboard/kept";
 import { isJourneyKey, journeyCard, journeyLocal, journeySteps, tickJourney, type JourneyKey } from "./journey";
 import { setCompanyIntent } from "./ui3/companyIntent";
-import { freeEmailNow, loadDay } from "./ui3/homeDayStore";
+import { dayChanged, freeEmailNow, loadDay } from "./ui3/homeDayStore";
 import { openInviteKnown } from "./growStore";
 import { atTime, useLayout, useMedia, useStable, useStoredFlag, store, plural } from "./hooks";
 import { UiCtx, CellUiCtx, FactEditor, Anchored, Pro, Sheet, askSpend, holdSpend, tellCapped, cellFlags, markSpent, needsSpendConfirm, showUndo, spendWhat, useAllFlags, useLayer, type AddOpts, type AppPage, type Ui } from "./ui";
@@ -1213,7 +1213,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   planNow.current = me.plan?.name;
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
-    if (q.get("paid") !== "1" || q.get("p")) return;
+    // Bought from Who's looking: the same page again (lib/billing/stripe.ts).
+    if (q.get("paid") !== "1" || (q.get("p") && q.get("p") !== "radar")) return;
     // The plan just bought, by name: Stripe's return says which (plan=close), else the plan as it reads now.
     const bought = q.get("plan");
     tellStep("plan", { stage: "paid" });
@@ -1293,7 +1294,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   /** After a spend: its toast says what it opened, with Undo for 10 seconds (the server's undoUnlock). */
   const spent = (message: string, r: { undo?: string; undoId?: string }) => {
     markSpent();
-    showUndo(message, () => act({ type: "undoUnlock", at: r.undo ?? "", undoId: r.undoId }));
+    // Taken back, a company Home named is locked again: its row there says so at once.
+    showUndo(message, () => act({ type: "undoUnlock", at: r.undo ?? "", undoId: r.undoId }).then((x) => (x.ok && dayChanged(), x)));
   };
   /** The unlock opens a company: at the trial's daily cap the server refuses it, so nothing is asked or quoted (price.ts). */
   const opensCompany = (t: FactRef) => t.field === "identity" || buysCompany(ownerOf.get(t.id), t);

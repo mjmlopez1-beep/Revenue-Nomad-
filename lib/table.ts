@@ -221,7 +221,8 @@ import type { ClaimPilotState } from "./claimMail";
 // Your three moves today, and the voice its notes are written in: each member's own (lib/moves.ts, lib/voice.ts).
 import { SNOOZE_DAYS, emptyMoveLog, logMove, movesHidden, movesThisMonth, type MoveLog } from "./moves";
 // Your pipeline (lib/pipeline.ts): each member's own deals, moved by what Merlin sees. A move's note used opens its entry.
-import { OPEN_STAGES, askIntro, cleanTo, emptyPipeline, entryAt, isChannel, migrateLeadsToReach, openEntry, pickedToday, pipelineHidden, shortDay, type PipelineLog } from "./pipeline";
+import { lookAt } from "./moneyLook";
+import { OPEN_STAGES, askIntro, cleanTo, emptyPipeline, entryAt, isChannel, migrateLeadsToReach, moneyKept, openEntry, pickedToday, pipelineHidden, shortDay, type PipelineLog } from "./pipeline";
 import { VoiceProblem, cleanVoice, type VoiceProfile } from "./voice";
 // Your private notes on a company (the company page): each member's own (lib/companyNotes.ts).
 import { forAll, inJob, inTurn, runSliced } from "./radar/steps";
@@ -268,7 +269,7 @@ import { proposalToPipeline, setPipelineHook } from "./proposals/pipelineHook";
 import { proposals2On } from "./proposals/flag";
 import { closeHiddenFor, isSoonKey, SOON_KEYS, SOON_ON_LIST, soonOf, type SoonKey } from "./soon";
 import { ui2Me, ui2Setting } from "./ui2";
-import { comm3On, msg2On, ui3Me, ui3Setting } from "./ui3";
+import { comm3On, crystalMenuOn, msg2On, ui3Me, ui3Setting } from "./ui3";
 import { errorHealth } from "./errorRate";
 import { inCalifornia, nameMayShow, recordCalifornian } from "./california";
 import { CONFIRM_CLAWBACK_DAYS, CONFIRM_SYSTEM_SAY, CONTACT_SEEN_SAY, PROVE_LIMIT_SAY, PROVE_MISS_SAY, PROVE_TRIES, proveNorm, proveOk, type ProveField } from "./confirmWords";
@@ -286,6 +287,7 @@ import { deriveRec } from "./viewWire";
 import { keepsakesOn, ownShelf, seeKeepsakes, type KeepsakesState, type RepRec } from "./keepsakes/compute";
 import { parseOperatorId, repSyncOn } from "./keepsakes/reputation";
 import { rnLinkOn } from "./rnlink/client";
+import { connectOn, knownProfile } from "./rnlink/known";
 import { rnPasteFor, rnPasteOn } from "./rnlink/pasteGate";
 import { monthAfter } from "./rnlink/stints";
 import { homeNo } from "./gdrive/types";
@@ -695,7 +697,8 @@ interface Profile {
   /** "Your Revenue Nomad profile link": the operator id only (lib/keepsakes/reputation.ts parseOperatorId), read by the reputation sync. */
   rnOperator?: string;
   /** The Revenue Nomad profile the member told Merlin is theirs, by the link they pasted in set-up (lib/rnlink/pasted.ts): not asked for again. It proves nothing: a visitor's name, a badge and a score still need the sign-in email's own lookup (rnlink). Theirs alone. */
-  rnTold?: { url: string; at: string };
+  /** `on`: a test member the owner made tapped Connect on Who's looking (lib/rnlink/connect.ts). Their row says so, and nothing is linked. */
+  rnTold?: { url: string; at: string; on?: string };
 }
 /** One open role the weekly scan follows: when it was first and last listed, and when it closed. */
 interface RoleTrack {
@@ -2840,7 +2843,7 @@ async function flush(): Promise<void> {
         peopleAtBy.delete(commits - 64);
         if (touched && (touched.has("seen") || touched.has("ips"))) sameCameBy.set(commits, sameCame(committed, next));
         sameCameBy.delete(commits - 64);
-        noteQuiet(committed, next, touched, commits);
+        noteQuiet(seed, committed, next, touched, commits);
         noteChats(committed, next, touched);
         noteFresh(committed, next, touched, commits);
         unsaved += done.length;
@@ -4391,7 +4394,7 @@ let graphsCarried = 0;
 function carryGraph(seed: Seed, a: State, b: State, touched: ReadonlySet<string> | null): void {
   if (!touched || !touched.size) return;
   const blind = graphBlindSet();
-  for (const k of touched) if (!blind.has(k)) return;
+  for (const k of touched) if (!blind.has(k) && !(k === "profiles" && ownChoices(a, b, EITHER_CHOICE))) return;
   const hit = viewGraphs.get(a);
   if (!hit || hit.seed !== seed) return;
   viewGraphs.set(b, hit);
@@ -4435,14 +4438,56 @@ function sameVisitors(a: State, b: State): boolean {
   }
   return true;
 }
+/**
+ * What a member sets for themselves alone on their profile: which emails and posts reach them, and the companies and cards they
+ * saved or put away. Their own page, the jobs that write to them and an admin's counts read these; no graph, index, shared record
+ * or other member's page does (scripts/test-viewparts.mts). Never one that says what others see of them: leadsOff, sightShare,
+ * nameHidden, fractionals.
+ */
+const OWN_CHOICES = [
+  "digestOff", "messageEmailOff", "peerEmailOff", "inviteMonthlyOff", "podPicksOff", "radarOff", "radarEmail", "radarSlackOff", "radarPicked", "sentWithOff",
+  "ui3Saved", "ui3Hidden", "stripsOff", "lookLater", "lookOffers",
+] as const satisfies readonly (keyof Profile)[];
+const OWN_CHOICE: ReadonlySet<string> = new Set(OWN_CHOICES);
+/** Choices another member's page reads as it is asked for (lib/peers.ts, lib/paths/layers.ts), but nothing kept for everyone: the graph and the shared tables stand, no page kept does. */
+const SHOWN_CHOICES = ["leadsOff", "sightShare"] as const satisfies readonly (keyof Profile)[];
+const EITHER_CHOICE: ReadonlySet<string> = new Set([...OWN_CHOICES, ...SHOWN_CHOICES]);
+export const choiceKeys = (): string[] => [...EITHER_CHOICE].sort();
+/**
+ * The members whose profile a commit changed, when it changed nothing there but their own choices; null when it changed more.
+ * Dec 30, 2026: each check mark in Settings had every member's tables worked out again, and its own answer waited for that.
+ */
+function ownChoices(a: State, b: State, keys: ReadonlySet<string> = OWN_CHOICE): Set<string> | null {
+  const who = new Set<string>();
+  const x = (a.profiles ?? {}) as Record<string, Record<string, unknown> | undefined>;
+  const y = (b.profiles ?? {}) as Record<string, Record<string, unknown> | undefined>;
+  if (x === y) return who;
+  for (const id in x) if (!(id in y)) return null;
+  for (const id in y) {
+    const p = x[id];
+    const q = y[id];
+    if (p === q) continue;
+    if (!p || !q) return null;
+    for (const k of new Set([...Object.keys(p), ...Object.keys(q)])) if (p[k] !== q[k] && !keys.has(k)) return null;
+    who.add(id);
+  }
+  return who;
+}
+/** Every admin's id: their page counts who turned an email off, and what members tapped (State.signals). */
+const adminIds = (seed: Seed, s: State): string[] => [...seed.members, ...s.members].filter((m) => isAdmin(m)).map((m) => m.id);
 /** Quiet parts kept as one entry a member, under their id (State's types). Any other quiet part that changes counts as a change for everyone. */
 const BY_MEMBER_ID: ReadonlySet<string> = new Set(["follows", "visitDays", "zones", "firstOpen", "moves", "inbox", "alertLog", "money"]);
-function noteQuiet(a: State, b: State, touched: ReadonlySet<string> | null, v: number): void {
+function noteQuiet(seed: Seed, a: State, b: State, touched: ReadonlySet<string> | null, v: number): void {
   let who: Set<string> | null = touched ? new Set<string>() : null;
   for (const k of touched ?? []) {
     if (!who) break;
     if (NOT_BY_MEMBER.has(k)) continue;
     if (VISIT.has(k) && sameVisitors(a, b)) continue;
+    const own = k === "profiles" ? ownChoices(a, b) : k === "signals" ? NO_ADDS : null;
+    if (own) {
+      for (const id of [...own, ...adminIds(seed, b)]) who.add(id);
+      continue;
+    }
     const x = (a as unknown as Record<string, unknown>)[k] ?? {};
     const y = (b as unknown as Record<string, unknown>)[k] ?? {};
     if (!QUIET.has(k) || !BY_MEMBER_ID.has(k) || typeof x !== "object" || typeof y !== "object" || Array.isArray(x) || Array.isArray(y)) {
@@ -4472,7 +4517,7 @@ export function tableHolds(memberId: string, version: number): boolean {
 }
 function carryQuiet(seed: Seed, a: State, b: State, touched: ReadonlySet<string> | null, tables = true): void {
   if (!touched || !touched.size) return;
-  for (const k of touched) if (!QUIET.has(k) && !(VISIT.has(k) && sameVisitors(a, b))) return;
+  for (const k of touched) if (!QUIET.has(k) && k !== "signals" && !(VISIT.has(k) && sameVisitors(a, b)) && !(k === "profiles" && ownChoices(a, b, EITHER_CHOICE))) return;
   const hit = viewGraphs.get(b);
   if (!hit || hit.seed !== seed) return;
   const maps = [basicsKept, recordIndexes, memberIndexes, trustKept, tracksKept, exactSeats, marksKept, heldKept, scanCounts] as unknown as WeakMap<State, unknown>[];
@@ -4595,6 +4640,12 @@ export function forcedBy(a: State, b: State, touched: ReadonlySet<string> | null
     const x = A[k];
     const y = B[k];
     if (x === y) continue;
+    // A member's own choices on their profile reach their own pages at once, and nobody else's.
+    const own = k === "profiles" ? ownChoices(a, b) : null;
+    if (own) {
+      for (const id of own) out.add(id);
+      continue;
+    }
     if (FRESH_APPEND.has(k)) {
       const xs = (Array.isArray(x) ? x : []) as unknown[];
       const ys = (Array.isArray(y) ? y : []) as unknown[];
@@ -11083,8 +11134,10 @@ async function fullView(
       ...(keepsakesOn() ? { keepsakes: { ...ownShelf(s.keepsakes?.m[me.id], repSyncOn() ? s.reputation?.[me.id] : undefined, { since: s.keepsakes?.since, rnOperator: repSyncOn() ? (prof.rnOperator ?? null) : null, link: repSyncOn() }), ...(prizesWait(s, me.id, nowMs) ? { fresh: [] } : {}) } } : {}),
       // The Revenue Nomad link is on (lib/rnlink, RN_PLATFORM and the key): the set-up and Settings cards ask for it.
       ...(rnLinkOn() ? { rnLink: true as const } : {}),
+      // Their profile there, as Merlin knows it, so nothing asks for it again (lib/rnlink/known.ts, RN_LOOK_CONNECT).
+      ...(connectOn() ? ((k) => (k ? { rnKnown: k.url } : {}))(knownProfile(s, me.id)) : {}),
       // A pasted Revenue Nomad profile link is opened in set-up (RN_PROFILE_LINK).
-      ...(!prof.onboarded && rnPasteFor({ agreed: s.grow?.agreed?.[me.id]?.v, ownersTest: isOwnersTest(seed, s, me) }) ? { rnPaste: true as const, ...(prof.rnTold ? { rnTold: prof.rnTold.url } : {}) } : {}),
+      ...(!prof.onboarded && rnPasteFor({ agreed: s.grow?.agreed?.[me.id], ownersTest: isOwnersTest(seed, s, me) }) ? { rnPaste: true as const, ...(prof.rnTold ? { rnTold: prof.rnTold.url } : {}) } : {}),
       ...(driveFor(s, me.id, isOwner(me), nowMs) ? { gdrive: true as const } : {}),
       // What this browser may keep through a reload (lib/policy/keeps.ts).
       ...(typedFor(s, me.id, nowMs) ? { keepsTyped: true as const } : {}),
@@ -11134,7 +11187,7 @@ async function fullView(
       // The new look (RN_UI2): nothing at all while the flag is off.
       ...ui2Me(prof),
       // The new design (RN_UI3): nothing at all while the flag is off, or for a member it doesn't reach.
-      ...((x) => ({ ...x, ...(x.ui3 && comm3On() ? { comm3: true as const, ...(msg2For(me) ? { msg2: true as const } : {}) } : {}) }))(ui3Me(prof, { admin: isAdmin(me), ui2: !!ui2Me(prof).ui2 })),
+      ...((x) => ({ ...x, ...(x.ui3 && comm3On() ? { comm3: true as const, ...(msg2For(me) ? { msg2: true as const } : {}) } : {}), ...(x.ui3 && crystalMenuOn() ? { crystalMenu: true as const } : {}) }))(ui3Me(prof, { admin: isAdmin(me), ui2: !!ui2Me(prof).ui2 })),
       // Likeness by the new rule (RN_LIKE2, lib/like.ts): left out while it is off.
       ...(like2On() ? { like2: true as const } : {}),
       // Workflows v2 (RN_WORKFLOWS_V2, lib/workflows/v2mode.ts) is on for them: the page asks /api/workflows2 only then.
@@ -13249,7 +13302,8 @@ export async function perform(
           // Already filled means an edit of your own fact or a correction on your own seat (anything else is refused).
           const wasMine = !!valueOf(node, s, f.key);
           const day1 = a.first === true ? s.profiles[me.id]?.firstday : undefined;
-          if (day1 && stepOpen(day1, nowMs) && firstdayFor(seed, s, me) && askFor(a.entity, f.key) && (day1.earned?.length ?? 0) < FIRST_FACTS && !day1.earned?.includes(fkey(node.id, f.key))) {
+          // Only after "Unlock company", and while what it opened is open.
+          if (day1?.company && !lockedFor(day1.company) && stepOpen(day1, nowMs) && firstdayFor(seed, s, me) && askFor(a.entity, f.key) && (day1.earned?.length ?? 0) < FIRST_FACTS && !day1.earned?.includes(fkey(node.id, f.key))) {
             const co = companyOf(a.entity, node.id);
             if ([...g.engagements.values()].some((e) => e.companyId === co && holdsSeat(e))) firstFill = fkey(node.id, f.key);
           }
@@ -14396,9 +14450,9 @@ export async function perform(
             delete p.draft;
             if (s.setupDrafts) delete s.setupDrafts[me.id];
             if (a.setup3 === true && setup3For(seed, s, me)) p.setup3 ??= now;
-            // The first day begins, once a member. Where companies already open free (Pro, a trial that runs) there is nothing to unlock: Home at once.
-            if (a.firstday === true && !p.firstday && sessionFor(seed, s, me)) p.session = { at: now };
-            if (a.firstday === true && !p.firstday && firstdayFor(seed, s, me)) p.firstday = { at: now, ...(!billingLive() || crystalOf(s, me.id, nowMs) !== "one" ? { done: now } : {}) };
+            // The first day begins as set-up ends, once a member. Where companies already open free (Pro, a trial that runs) there is nothing to unlock: Home at once.
+            if (a.firstday === true && !wasSetUp && !p.firstday && sessionFor(seed, s, me)) p.session = { at: now };
+            if (a.firstday === true && !wasSetUp && !p.firstday && firstdayFor(seed, s, me)) p.firstday = { at: now, ...(!billingLive() || crystalOf(s, me.id, nowMs) !== "one" ? { done: now } : {}) };
           }
           s.profiles[me.id] = p;
           // The reverse trial starts when onboarding is done (lib/billing), once.
@@ -16729,12 +16783,12 @@ export function memberSeatCompanyIds(seed: Seed, s: State, memberId: string): Se
 /**
  * The internal ids of every company that is the member's own work, never offered to them as a prospect: a seat they
  * hold or held (memberSeatCompanyIds: a client now, a past client, a former employer), a deal they won (Pipeline), an
- * Evidence Bank case of theirs (memberClients). Crystal Ball, Act now, today's moves and the connector's find_clients
+ * Evidence Bank case of theirs, a client on their Money list (memberClients). Crystal Ball, Act now, today's moves and the connector's find_clients
  * leave these out (lib/matchRules.ts, owner audit 2026-12-07: a past employer read as the member's top prospect).
  */
-export function memberOwnCompanyIds(seed: Seed, s: State, memberId: string): Set<string> {
+export function memberOwnCompanyIds(seed: Seed, s: State, memberId: string, money = true): Set<string> {
   const out = memberSeatCompanyIds(seed, s, memberId);
-  for (const c of memberClients(seed, s, memberId)) if (c.companyId) out.add(c.companyId);
+  for (const c of memberClients(seed, s, memberId, money)) if (c.companyId) out.add(c.companyId);
   for (const e of s.pipeline?.[memberId]?.entries ?? []) if (e.stage === "won") out.add(e.companyId);
   return out;
 }
@@ -16804,9 +16858,32 @@ export async function memberClientIds(token: string | null | undefined): Promise
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
   if (!me) return [];
-  return [...new Set(memberClients(seed, s, me.id).map((c) => c.companyId).filter((x): x is string => !!x))];
+  return [...new Set(memberClients(seed, s, me.id, false).map((c) => c.companyId).filter((x): x is string => !!x))];
 }
-function memberClients(seed: Seed, s: State, memberId: string): ClientFacts[] {
+/** The clients on their Money list who have signed and not left, at a company Merlin has. A name read from their Drive has no company here, and stays that way (BookClient.drive). */
+function clientsInMoney(s: State, memberId: string): { companyId: string; money: string; start: string | null }[] {
+  const book = s.money?.[memberId];
+  if (!book || !moneyKept(true)) return [];
+  const today = localDay(Date.now(), zoneOf(s, memberId));
+  return book.clients.flatMap((m) => {
+    if (!m.companyId || m.drive) return [];
+    const look = lookAt(m, today);
+    if (look.over || look.unsigned) return [];
+    const first = m.terms.map((t) => (/^\d{4}-\d{2}/.test(t.start ?? "") ? t.start!.slice(0, 7) : null)).filter((x): x is string => !!x).sort()[0] ?? null;
+    return [{ companyId: m.companyId, money: m.id, start: first && first <= today.slice(0, 7) ? first : null }];
+  });
+}
+/**
+ * All that a member's Crystal Ball, Google companies, ways in and Warm paths take from their Money: who their clients are (memberClients) and
+ * the companies their taps put on Merlin (madeInMoney). What is kept for a member is kept under this, so no other write to Money ends it.
+ */
+export const moneyClientsKey = (s: State, memberId: string): string => {
+  const clients = clientsInMoney(s, memberId);
+  const made = madeInMoney(s, memberId);
+  return clients.length || made.length ? JSON.stringify([clients, made.sort()]) : "";
+};
+/** `money` false: without their Money list, for what the member did not say there to be read from (their ideal client, a job, a match). */
+function memberClients(seed: Seed, s: State, memberId: string, money = true): ClientFacts[] {
   // A state with no records of its own (a profile read on its own): nothing to learn from.
   if (!Array.isArray(s.companies) || !Array.isArray(s.engagements)) return [];
   const g = viewGraph(seed, s);
@@ -16842,6 +16919,16 @@ function memberClients(seed: Seed, s: State, memberId: string): ClientFacts[] {
     const c = g.companies.get(e.companyId);
     if (!c) continue;
     by.set(c.id, { companyId: c.id, name: c.name, current: true, start: month(e.won?.start) ?? month(e.dates.won), end: null, facts: fitFactsOf(c, s) });
+  }
+  // A client on their Money list: theirs now, whatever a seat or an old deal there says.
+  if (money) {
+    for (const { companyId, money: id, start } of clientsInMoney(s, memberId)) {
+      const c = g.companies.get(companyId);
+      if (!c) continue;
+      const had = by.get(c.id);
+      if (!had) by.set(c.id, { companyId: c.id, name: c.name, current: true, start, end: null, facts: fitFactsOf(c, s), money: id, told: { was: null } });
+      else Object.assign(had, { money: id, ...(had.current && had.start ? {} : { told: { was: clientWords(had) }, current: true, end: null, start: had.start ?? start }) });
+    }
   }
   for (const k of s.evidence?.[memberId] ?? []) {
     if (!caseReady(k) || k.review) continue;
@@ -17007,7 +17094,8 @@ function idealFor(seed: Seed, s: State, memberId: string): { stated: Icp | null;
   const prof = s.profiles[memberId] ?? {};
   const clients = memberClients(seed, s, memberId);
   const dropped = prof.icpDropped ?? {};
-  const learned = learnIcp(clients, dropped);
+  // Money says who their clients are, never what their ideal client should be.
+  const learned = learnIcp(memberClients(seed, s, memberId, false), dropped);
   // What the clients have in common is offered (icpSuggestFor), never applied: fit, filters and Crystal Ball read what the
   // member chose, and a learned value joins it only once they say Yes (owner audit, 2026-12-02).
   return { stated: prof.icp ?? null, learned, dropped, icp: idealIcp(prof.icp, null), clients };
@@ -17076,7 +17164,9 @@ function icpSuggestFor(seed: Seed, s: State, me: Member): { companyId: string; k
 export const idealIcpOf = (seed: Seed, s: State, memberId: string): Icp | null => idealFor(seed, s, memberId).icp;
 /** The member's own clients as the pages mark them, by the company's public id. */
 function clientMarks(clients: readonly ClientFacts[]): ClientMark[] {
-  return clients.filter((c) => c.companyId).map((c) => ({ id: pubId(c.companyId!), current: c.current, words: clientWords(c) }));
+  const now = new Date().toISOString().slice(0, 7);
+  // A start still to come is no "since".
+  return clients.filter((c) => c.companyId).map((c) => ({ id: pubId(c.companyId!), current: c.current, words: clientWords(c.current && c.start && c.start > now ? { ...c, start: null } : c), ...(c.money ? { money: c.money } : {}), ...(c.told ? { told: c.told } : {}) }));
 }
 
 /**
@@ -17110,6 +17200,7 @@ function conversationShown(seed: Seed, s: State, meId: string): (c: StoredConver
 export const tableInternals = {
   hasNoLink,
   companyOrder,
+  removalsKept,
   // The second reader (lib/sells2/store.ts) writes how a company sells by the same rule the website reader does.
   writeSells,
   markBefore,
@@ -21398,6 +21489,10 @@ function settleOldMarks(s: State, seed: Seed, now: string, only?: ReadonlySet<st
 /** Never shown at this company: they asked to be removed, or it is no first and last name at all. */
 const leaderOff = (s: State, companyId: string, name: string) => !nameKey(name) || askedOff(s, companyId, name);
 /** Somebody asked to be taken off at this company, and this may be their name (a first name alone counts): a first note's page leaves it out (lib/pipelineActions.ts). */
+/** How many marks of a removal are kept: goes up when someone asks to be taken off. */
+function removalsKept(s: State): number {
+  return Object.values(s.leadersRemoved ?? {}).reduce((n, v) => n + v.length, 0);
+}
 const removedAt = (s: State, companyId: string, name: string): boolean => !!s.leadersRemoved?.[companyId]?.length && leaderOff(s, companyId, name);
 /** A name Merlin never puts forward at this company: they asked for it to go, or the research places them in California (californians). */
 const nameKeptOff = (seed: Seed, s: State, companyId: string, name: string) => leaderOff(s, companyId, name) || isCalifornian(californians(seed), companyId, name);

@@ -22,11 +22,11 @@ interface FirmHit {
 }
 
 /** The relationship buttons: one tap picks, the chosen one is pressed. */
-function RelPick({ rel, onPick, busy, label }: { rel: InvestorRel; onPick: (r: InvestorRel) => void; busy: boolean; label: string }) {
+function RelPick({ rel, onPick, label }: { rel: InvestorRel; onPick: (r: InvestorRel) => void; label: string }) {
   return (
     <div className="inv-rels" role="radiogroup" aria-label={label}>
       {INVESTOR_RELS.map((r) => (
-        <button key={r} type="button" role="radio" aria-checked={rel === r} className={`inv-rel${rel === r ? " inv-rel-on" : ""}`} disabled={busy} onClick={() => onPick(r)}>
+        <button key={r} type="button" role="radio" aria-checked={rel === r} className={`inv-rel${rel === r ? " inv-rel-on" : ""}`} onClick={() => onPick(r)}>
           {INVESTOR_REL_WORDS[r]}
         </button>
       ))}
@@ -76,18 +76,13 @@ export function InvestorsCard({ investors, act }: { investors: readonly Investor
   };
   const change = async (f: InvestorView, r: InvestorRel) => {
     if (r === f.rel) return;
-    setBusy(true);
+    // It shows in `investors` at once, saved or not (app/ui/instantMe.ts).
     const res = await act({ type: "investor", op: "rel", firmId: f.id, rel: r }, { quiet: true, silentError: true });
-    setBusy(false);
-    if (res.ok) setList((l) => l.map((x) => (x.id === f.id ? { ...x, rel: r } : x)));
-    else setSay({ t: res.message, err: true });
+    if (!res.ok && !res.overtaken) setSay({ t: res.message, err: true });
   };
   const remove = async (f: InvestorView) => {
-    setBusy(true);
     const res = await act({ type: "investor", op: "remove", firmId: f.id }, { quiet: true, silentError: true });
-    setBusy(false);
-    setSay({ t: res.message, err: !res.ok });
-    if (res.ok) setList((l) => l.filter((x) => x.id !== f.id));
+    if (!res.overtaken) setSay({ t: res.message, err: !res.ok });
   };
   return (
     <section className="inv-card" aria-label={INVESTORS_TITLE}>
@@ -99,8 +94,8 @@ export function InvestorsCard({ investors, act }: { investors: readonly Investor
           {list.map((f) => (
             <li key={f.id} className="inv-firm">
               <span className="inv-firm-name">{f.name}</span>
-              <RelPick rel={f.rel} busy={busy} label={`How you know ${f.name}`} onPick={(r) => void change(f, r)} />
-              <button type="button" className="btn inv-remove" disabled={busy} aria-label={`Remove ${f.name}`} onClick={() => void remove(f)}>
+              <RelPick rel={f.rel} label={`How you know ${f.name}`} onPick={(r) => void change(f, r)} />
+              <button type="button" className="btn inv-remove" aria-label={`Remove ${f.name}`} onClick={() => void remove(f)}>
                 Remove firm
               </button>
             </li>
@@ -142,7 +137,7 @@ export function InvestorsCard({ investors, act }: { investors: readonly Investor
               ))}
             </ul>
           ) : null}
-          <RelPick rel={rel} busy={busy} label="How you know this firm" onPick={setRel} />
+          <RelPick rel={rel} label="How you know this firm" onPick={setRel} />
           <button type="button" className="btn btn-pine inv-go" disabled={busy || !q} aria-busy={busy} onClick={() => void add()}>
             Add the firm
           </button>

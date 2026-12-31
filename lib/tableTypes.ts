@@ -632,6 +632,8 @@ export interface Me {
   rnPaste?: true;
   /** The one they pasted before, while rnPaste (Profile.rnTold): the box has it already. */
   rnTold?: string;
+  /** Their Revenue Nomad profile's address, however Merlin learned it (lib/rnlink/known.ts, RN_LOOK_CONNECT). */
+  rnKnown?: string;
   /** Client agreements from Google Drive (RN_GDRIVE): the offer may show where the page asks GET /api/integrations/google/drive. */
   gdrive?: true;
   /** A reload keeps what they typed in a form (lib/policy/keeps.ts, app/ui/keepForm.ts). */
@@ -692,6 +694,8 @@ export interface Me {
   ui3Hidden?: string[];
   /** Community in the look of Dec 28, 2026 (lib/ui3.ts comm3On, RN_COMM3). Left out while it is off. */
   comm3?: true;
+  /** Crystal Ball's pages stand under it in the menu (lib/ui3.ts crystalMenuOn, RN_CRYSTAL_MENU). Left out while it is off. */
+  crystalMenu?: true;
   /** The new Messages (lib/ui3.ts msg2On, RN_MSG2). Left out while it is off. */
   msg2?: true;
   /** The one-screen Proposals is on (RN_PROPOSALS2, lib/proposals/flag.ts). Left out while it is off. */
@@ -1021,6 +1025,10 @@ export interface ClientMark {
   id: string;
   current: boolean;
   words: string;
+  /** Their client on Money (its id there), for the way to it. */
+  money?: string;
+  /** Some of it is from Money: the member's pages read it, and their connector gets `was` (null: nothing). */
+  told?: { was: string | null };
 }
 
 /** What a saved view matches in the weekly email: open roles by their free facts only, or new hires for a view that follows them. */

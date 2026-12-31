@@ -30,6 +30,7 @@
  * "a fractional you trust"), a seat you held (never "Add one thing you know"), and a note to "a
  * company you want as a client".
  */
+import { onlyYou } from "@/lib/policy/words";
 import { CONTACT_SAY } from "@/lib/priceWords";
 import type { Me } from "@/lib/tableTypes";
 import { REFERRAL_BONUS } from "@/lib/tableFields";
@@ -220,7 +221,7 @@ export function journeySteps(me: JourneyMe, local: ReadonlySet<JourneyKey> = new
           ? "Waiting for LinkedIn. Upload the file when their email arrives."
           : wait === "due"
             ? "LinkedIn's email with your file should be in by now. Upload it to see who you know."
-            : "Google, your LinkedIn connections or a contacts file. Only you see it.",
+            : `Google, your LinkedIn connections or a contacts file. ${onlyYou("it")}`,
       go: wait ? "Upload the file" : "Connect your network",
       done: netDone,
       result: netResult(st, live),

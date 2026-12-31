@@ -121,7 +121,7 @@ export function monthWords(page: MoneyPage, i: number): string {
 
 const ROW = 34, PHONE_ROW = 50, BAR = 25;
 
-export function BiChart({ page, add: ask, goal = true, sel, onMonth, onAdd, onRow, drafts }: { page: MoneyPage; /** The clients still to be kept (lib/gdrive/found.ts draftsPage). */ drafts?: MoneyPage | null; /** What the marker says. */ add?: ReturnType<typeof toAdd>; goal?: boolean; sel?: string | null; onMonth?: (month: string) => void; /** The marker was tapped. */ onAdd?: () => void; /** A name was tapped. */ onRow?: (r: RowView) => void }) {
+export function BiChart({ page, add: ask, goal = true, sel, onMonth, onAdd, nameGo, drafts }: { page: MoneyPage; /** The clients still to be kept (lib/gdrive/found.ts draftsPage). */ drafts?: MoneyPage | null; /** What the marker says. */ add?: ReturnType<typeof toAdd>; goal?: boolean; sel?: string | null; onMonth?: (month: string) => void; /** The marker was tapped. */ onAdd?: () => void; /** What a tap on a name does: its company's page. Null: the name is plain text. */ nameGo?: (r: RowView) => (() => void) | null }) {
   const box = useRef<HTMLDivElement>(null);
   const [w, setW] = useState(0);
   const [at, setAt] = useState<number | null>(null);
@@ -254,7 +254,7 @@ export function BiChart({ page, add: ask, goal = true, sel, onMonth, onAdd, onRo
   );
   const drawn = (l: Line, top: number) => (
     <g key={l.key}>
-      {(small || !l.more) && label(l.more || (onRow && l.row) ? "" : l.name, top, saysOf(l))}
+      {(small || !l.more) && label(l.more || (l.row && nameGo?.(l.row)) ? "" : l.name, top, saysOf(l))}
       {l.blocks.map((b, k) => bar(`${l.key}:${k}`, b, top))}
     </g>
   );
@@ -344,7 +344,7 @@ export function BiChart({ page, add: ask, goal = true, sel, onMonth, onAdd, onRo
                 {gaps.map(pill)}
                 {!gaps.length && !small && (
                   <text x={X(0) + 14} y={barY(gapY) + 18} fontSize="13" fontWeight="600" fill="#0e6b4f">
-                    Every month reaches your goal
+                    You hit your goal every month
                   </text>
                 )}
               </g>
@@ -391,12 +391,13 @@ export function BiChart({ page, add: ask, goal = true, sel, onMonth, onAdd, onRo
               {l.name}
             </button>
           ))}
-        {onRow &&
+        {nameGo &&
           w > 0 &&
           [...clients.map((l, i) => [l, clientY[i]] as const), ...deals.map((l, i) => [l, dealY[i]] as const)].map(
             ([l, top]) =>
-              l.row && (
-                <button key={l.key} type="button" className="bi-rowname" data-of={l.row.id} aria-label={`Open ${l.row.face.name}`} style={{ top: small ? top - 1 : top + 5, ...(small ? { background: "#fff", paddingRight: 6 } : {}) }} onClick={() => onRow(l.row!)}>
+              l.row &&
+              nameGo(l.row) && (
+                <button key={l.key} type="button" className="bi-rowname" data-of={l.row.id} data-co={l.row.face.company} aria-label={`Open ${l.row.face.name}`} style={{ top: small ? top - 1 : top + 5, ...(small ? { background: "#fff", paddingRight: 6 } : {}) }} onClick={nameGo(l.row)!}>
                   {fit(l.name, 14.6, small ? w - wide(saysOf(l), 13) - 20 : L - 10)}
                 </button>
               ),
@@ -473,9 +474,9 @@ export function Legend({ page, goal = true, drafts }: { page: MoneyPage; drafts?
     { k: "signed", t: "Signed", c: FILL.signed, is: sum.committed > 0 },
     { k: "stay", t: "If they renew", c: FILL.stay, is: sum.renewals > 0 },
     { k: "sign", t: "If they sign", c: FILL.sign, is: sum.pipeline > 0 },
-    { k: "after", t: "After their term", c: FILL.after, is: page.rows.some((r) => r.cells.some((c) => c.after)) },
+    { k: "after", t: "After the contract ends", c: FILL.after, is: page.rows.some((r) => r.cells.some((c) => c.after)) },
     { k: "once", t: "One-time project", c: FILL.once, is: sum.once + sum.onceMaybe > 0 },
-    { k: "short", t: "Short of goal", c: "repeating-linear-gradient(45deg,#e9b4a8 0 2px,#fdf3f0 2px 5px)", is: goal && page.months.some((m) => shortOf(m) > 0) },
+    { k: "short", t: "Below goal", c: "repeating-linear-gradient(45deg,#e9b4a8 0 2px,#fdf3f0 2px 5px)", is: goal && page.months.some((m) => shortOf(m) > 0) },
     { k: "draft", t: "Draft", c: DRAFT.fill, line: DRAFT.line, is: !!drafts?.rows.length },
   ].filter((x) => x.is);
   return (

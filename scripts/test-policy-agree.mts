@@ -58,6 +58,7 @@ async function main() {
   const C = await import("../lib/policy/core.ts");
   const P = await import("../lib/pods/index.ts");
   const PC = await import("../lib/pods/core.ts");
+  const L = await import("../lib/paths/index.ts");
   const { claimToken } = await import("../lib/claimToken.ts");
   const { NextRequest } = await import("next/server");
   const R = await import("../app/api/table/route.ts");
@@ -158,7 +159,7 @@ async function main() {
       mutate((s) => {
         for (const c of seed.companies) for (const id of [OLD, NEWM]) (s.unlocks[`${c.id}.identity`] ??= []).includes(id) || s.unlocks[`${c.id}.identity`].push(id);
         const p = PC.newPod(POD, "Both kinds", OLD, null, "k", new Date(now).toISOString()) as unknown as Any;
-        p.members = [OLD, NEWM].map((id) => ({ ...p.members[0], id, share: true }));
+        p.members = [OLD, NEWM].map((id) => ({ ...p.members[0], id, share: id === OLD ? true : null }));
         s.pods = { list: [p], share: {} };
         s.paths = { ...s.paths, [OLD]: { linkedin: row("Olga", "Beforemade", "Juniper Grid", "CFO") }, [NEWM]: { linkedin: row("Nils", "Aftermade", "Alder Systems", "CTO") } };
         delete s.grow.agreed[OLD];
@@ -198,11 +199,144 @@ async function main() {
       await t.perform(mine, { type: "settings", podNames: true } as never);
       check(`${id === OLD ? "From before" : "Joined with 1.8"}: someone hidden stays hidden through off and on`, !(await reads(other)).includes(id === OLD ? "Olga" : "Nils"));
     }
+    {
+      // What a pod may read is the member's files and Google. What their own Claude saved, their messages on Merlin and a
+      // name only a seat gave are for them alone, at a company nobody else on file opens and beside someone Google has too.
+      const at = new Date(now).toISOString();
+      const co = "c_lpalderssys";
+      const holder = (await t.memberById(OLD))!.email!;
+      const claude = (people: Any[]) => ({ at, companies: { [co]: { people } }, unmatched: 0, real: 0, saves: [], named: [] });
+      const said = [
+        { key: "n:clara savedmade", name: "Clara Savedmade", title: "Titleclaudegave", src: ["claude"], emails: 40, both: true, last: at.slice(0, 10) },
+        { key: "n:gwen contactmade", name: "Gwen Contactmade", title: "Titleclaudegave", src: ["claude"], emails: 90, both: true, last: at.slice(0, 10) },
+        { key: "n:nils aftermade", name: "Nils Aftermade", title: "Titleclaudegave", src: ["claude"], emails: 90, both: true, last: at.slice(0, 10) },
+      ];
+      const world = (withClaude: boolean, more: (s: Any) => void = () => {}) =>
+        set((s) => {
+          const con = { at, companies: { [co]: { people: [{ key: "gwen@alder.example", email: "gwen@alder.example", name: "Gwen Contactmade", src: ["contacts"], saved: true }, { key: holder, email: holder, src: ["contacts"], saved: true }] } }, loose: [], unmatched: 0, real: 0 };
+          s.network = { ...s.network, [NEWM]: { google: { token: "x", email: "x@merlin-people.co", scopes: [], connectedAt: at }, con, ...(withClaude ? { claude: claude(said) } : {}) } };
+          s.grow.agreed[NEWM].google = [{ link: at, at }];
+          s.conversations = [];
+          more(s);
+        });
+      await world(false);
+      const without = await reads(TOK.LONG);
+      await world(true, (s) => void (s.conversations = [{ id: "cv_agree", a: NEWM, b: OLD, messages: [{ by: NEWM, at, text: "Hello" }] }]));
+      const withIt = await reads(TOK.LONG);
+      const own = await L.podContactsReady(seed, (await t.loadState()) as never, (await t.memberById(NEWM))!, now);
+      const names = (xs: Any[]) => xs.map((x) => x.name).sort();
+      check("Google contacts and the file reach the pod by name", withIt.includes("Gwen Contactmade") && withIt.includes("Nils Aftermade"));
+      check("whom their own Claude saved never does: no name, no title, no count, no better label; the pod reads what it read without it", !/Clara|Savedmade|Titleclaudegave/.test(withIt) && withIt === without, [...withIt].findIndex((c, i) => c !== without[i]) < 0 ? null : ((i) => [without.slice(i - 80, i + 200), withIt.slice(i - 80, i + 200)])([...withIt].findIndex((c, i) => c !== without[i])));
+      check("the member has them all themself, a message and a seat's name included", names(own.own).includes("Clara Savedmade") && own.own.some((x) => x.src.includes("messages")) && own.own.find((x) => x.name === "Gwen Contactmade")?.title === "Titleclaudegave", names(own.own));
+      check("...and the lists a pod reads have only the file and Google, never a name that came from a seat", names(own.google).join() === "Gwen Contactmade,Nils Aftermade" && names(own.files).join() === "Nils Aftermade" && own.google.every((x) => !x.src.includes("messages")), [names(own.google), names(own.files)]);
+      {
+        // Someone at an address with no name saved: Merlin reads a name out of it for the member alone. No pod gets the guess, nor counts them.
+        const bare = (n: string, src: string[]) => ({ key: `${n}@alder.example`, email: `${n}@alder.example`, src, meetings: 6, saved: src[0] === "contacts", last: at.slice(0, 10) });
+        const count = async () => {
+          await mutate((s) => void (s.pods.share[NEWM] = { ...PC.shareOf(s.pods, NEWM), names: false }));
+          await mutate((s) => void (s.pods.list[0].members.find((m: Any) => m.id === NEWM).share = true));
+          const r = await reads(TOK.LONG);
+          await mutate((s) => void delete s.pods.share[NEWM]);
+          await mutate((s) => void (s.pods.list[0].members.find((m: Any) => m.id === NEWM).share = null));
+          return r;
+        };
+        const more = (s: Any) => {
+          const n = s.network[NEWM];
+          n.con.companies[co].people.push(bare("sams.addr", ["contacts"]), { ...bare("dots.only", ["contacts"]), name: "dots.only" });
+          n.cal = { at, companies: { [co]: { people: [bare("tess.guest", ["calendar"])], meetings: 6 } }, loose: [], unmatched: 0, real: 1 };
+        };
+        await world(false);
+        const [namesWas, countWas] = [await reads(TOK.LONG), await count()];
+        await world(false, more);
+        const [namesNow, countNow] = [await reads(TOK.LONG), await count()];
+        const mine = await L.podContactsReady(seed, (await t.loadState()) as never, (await t.memberById(NEWM))!, now);
+        check("an address with no saved name reads as a guess to the member alone", ["Sams Addr", "Tess Guest"].every((x) => names(mine.own).includes(x)), names(mine.own));
+        check("...and is left out of the pod: no guess, no address, no title", namesNow === namesWas && !/sams|addr|tess|dots/i.test(namesNow), names(mine.google));
+        check("...and out of the number too, for a pod that reads a count", countNow === countWas && !/Gwen|Nils/.test(countNow) && countNow !== namesNow, [countWas.length, countNow.length]);
+        check("...and What you share lists nobody a pod can't see", !/Sams|Tess|dots/.test(JSON.stringify(await P.shareView(TOK.AWAY))));
+
+        // A name only a seat gave: Google has Dana's address and no name, and the seat Dana holds there says who it is. The member's alone.
+        const at0 = (s: Any, p: Any) => {
+          s.network[NEWM].con.companies.c_lphalcyon = { people: [{ key: p.email, src: ["contacts"], saved: true, ...p }] };
+          (s.unlocks["e_lphalcyoncfo.operator"] ??= []).includes(NEWM) || s.unlocks["e_lphalcyoncfo.operator"].push(NEWM);
+        };
+        const lists = async () => L.podContactsReady(seed, (await t.loadState()) as never, (await t.memberById(NEWM))!, now);
+        await world(false, (s) => at0(s, { email: "dana.loop@example.com" }));
+        const [seatOnly, seatReads] = [await lists(), await reads(TOK.LONG)];
+        check("a name only a seat gave: the member has Dana on their own list, the pod has neither the name nor one more person", names(seatOnly.own).includes("Dana Whitmade") && !/Dana/.test(names([...seatOnly.google, ...seatOnly.files]).join()) && !/Whitmade/.test(seatReads) && seatReads === namesWas, [names(seatOnly.own), names(seatOnly.google)]);
+
+        // "Yes, that's them" (lib/paths/same.ts): the member said the Dana they saved holds that seat. Theirs alone.
+        const saved = { email: "dw@halcyon.example", name: "Dana" };
+        const same = (s: Any) => void ((s.paths[NEWM] ??= {}).same = [{ seat: "e_lphalcyoncfo", n: "dana whitmade", keys: ["g:dw@halcyon.example"], yes: true, at }]);
+        await world(false, (s) => at0(s, saved));
+        const before = await reads(TOK.LONG);
+        await world(false, (s) => (at0(s, saved), same(s)));
+        const [said, after] = [await lists(), await reads(TOK.LONG)];
+        await mutate((s) => void delete s.paths[NEWM].same);
+        check('"Yes, that\'s them": the member\'s own list has it, the pod reads what it read before the yes', said.own.some((x) => x.said === "e_lphalcyoncfo") && ![...said.google, ...said.files].some((x) => x.said || x.seats?.length) && after === before && !/Whitmade/.test(after), names(said.own));
+
+        // Find who I know (RN_FINDWHO) holds what a look found in the member's record until they press Keep.
+        await world(false, (s) => {
+          const held = { at, companies: { [co]: { people: [{ key: "fay@alder.example", email: "fay@alder.example", name: "Fay Heldmade", title: "Titleheld", src: ["contacts"], saved: true }] } }, loose: [], unmatched: 0, real: 1 };
+          s.network[NEWM].look = { at, con: held, cal: held, gm: held };
+          s.network[NEWM].find = { hold: true, out: [], skip: [] };
+        });
+        const look = await reads(TOK.LONG);
+        check("whom Find who I know found and the member hasn't kept: nothing of it reaches the pod", look === namesWas && !/Heldmade|Titleheld/.test(look));
+
+        // An admin in the pod, looking as a member: what a pod-mate reads, no more. Outside the pod: nothing.
+        await world(false);
+        const PR = await import("../app/api/pods/route.ts");
+        const ask = async (tok: string, q: string, as: boolean) => {
+          const r = await PR.GET(new NextRequest(`http://localhost/api/pods?${q}`, { headers: { cookie: `rn_table=${tok}${as ? "; rn_as_member=1" : ""}`, "x-forwarded-for": "10.9.9.9" } }) as never);
+          return { status: r.status, body: await r.text() };
+        };
+        const qs = [`pod=${POD}`, `reach=${POD}`, `pod=${POD}&mate=${T.pubId(OLD)}`];
+        const adminWas = process.env.RN_ADMIN_EMAILS;
+        const seen: Any[] = [];
+        for (const tok of [TOK.AWAY, TOK.CALM]) {
+          process.env.RN_ADMIN_EMAILS = (await t.memberById(tok === TOK.AWAY ? NEWM : ID.CALM))!.email!;
+          for (const as of [true, false]) for (const q of qs) seen.push({ tok, as, ...(await ask(tok, q, as)) });
+        }
+        if (adminWas === undefined) delete process.env.RN_ADMIN_EMAILS;
+        else process.env.RN_ADMIN_EMAILS = adminWas;
+        check("an admin in the pod, looking as a member or not: a count from the member from before, never who", seen.filter((x) => x.tok === TOK.AWAY).every((x) => x.status === 200 && !/Olga|Beforemade/.test(x.body)), seen.map((x) => x.status));
+        check("...and an admin who isn't in the pod reads nothing of it, either way", seen.filter((x) => x.tok === TOK.CALM).every((x) => x.status === 403 && !/Olga|Nils|Gwen/.test(x.body)), seen.map((x) => x.status));
+        await world(true);
+      }
+      const listed = JSON.stringify(await P.shareView(TOK.AWAY));
+      check("What you share lists exactly those", listed.includes("Gwen Contactmade") && !/Clara|Titleclaudegave/.test(listed));
+      await P.podAct(TOK.AWAY, { op: "hide", key: own.own.find((x) => x.name === "Gwen Contactmade")!.key, on: true } as never);
+      check("hiding someone from their own list holds, whichever source led them there", !(await reads(TOK.LONG)).includes("Gwen"));
+      await mutate((s) => void ([s.network, s.conversations] = [{}, []]));
+    }
     delete process.env.RN_POD_REACH;
     await set();
     check("RN_POD_REACH off: a count for both, whoever agreed", !/Olga|Nils/.test((await reads(TOK.LONG)) + (await reads(TOK.AWAY))));
     process.env.RN_POD_REACH = "1";
     await mutate((s) => void ((s.pods = { list: [], share: {} }), (s.grow.agreed = {})));
+  }
+
+  {
+    // The switches show the tap at once (app/ui/instant.ts). A privacy save that is refused goes back, and its words show.
+    const { podShown } = await import("../app/post/pods/PodsPage.tsx");
+    const { shareShown } = await import("../app/post/pods/PodMore.tsx");
+    const { Lane } = await import("../app/ui/instant.ts");
+    const pod = { id: "p1", myShare: true, myNames: false, namesOn: false, askNames: true, board: { cards: [], hidden: [] } } as never;
+    const after = (b: Any) => (({ myShare, myNames, namesOn, askNames }) => [myShare, myNames, namesOn, askNames].map(Number).join(""))(podShown(b)!.show(pod) as never as Any);
+    check("a pod's own switches: names, sharing, a count kept and Stop sharing each show what the server will say", after({ op: "names", on: true }) === "1111" && after({ op: "names", on: false }) === "1001" && after({ op: "share", pod: "p1", on: true, names: true }) === "1110" && after({ op: "share", pod: "p1", on: true }) === "1000" && after({ op: "share", pod: "p1", on: false }) === "0000" && after({ op: "keepCount", pod: "p1" }) === "1000" && after({ op: "share", pod: "other", on: false }) === "1001");
+    const page = { on: true, names: false, google: true, file: true, pods: [{ id: "p1", name: "P", share: null, names: false }], people: [], hidden: [], preview: [] } as never;
+    const row = (b: Any) => JSON.stringify((shareShown(page, b) as Any).pods[0]);
+    check("What you share: a yes to a count never shows as names, a yes to names does", row({ op: "share", pod: "p1", on: true, names: false }).includes('"share":true,"names":false') && row({ op: "share", pod: "p1", on: true, names: true }).includes('"share":true,"names":true') && row({ op: "share", pod: "p1", on: false, names: true }).includes('"share":false,"names":false'));
+    for (const [what, lane, show, from] of [["the pod", new Lane("t-pod"), podShown({ op: "names", on: true })!.show, pod], ["What you share", new Lane("t-share"), (v: Any) => shareShown(v as never, { op: "names", on: true }), page]] as [string, Any, (v: Any) => Any, Any][]) {
+      const drawn = () => JSON.stringify(lane.over(from));
+      const [was, waits] = [drawn(), lane.tap({ key: "names", show, save: async () => ({ ok: false, message: "Names can't show in pods yet." }) })];
+      const at = drawn();
+      const r = await waits;
+      check(`refused in ${what}: it shows the tap, goes back, and has the reason to say`, at !== was && drawn() === was && !r.ok && r.message === "Names can't show in pods yet.");
+    }
+    const [one, two, three] = ["PodsPage.tsx", "PodMore.tsx"].map((f) => read(`app/post/pods/${f}`)).concat(read("app/post/settings/SettingsPage.tsx"));
+    check("and every one of them goes that way, with the server's words said when it refuses", /got = await send\(/.test(one) && /flash\.say\(\(e as Error\)\.message, true\)/.test(one) && /shareLane\.tap\(/.test(two) && /const r = await run\(body\)/.test(two) && /say\(r\.message \|\| \(r\.ok/.test(three));
   }
 
   console.log("\n4. Google");
@@ -215,6 +349,7 @@ async function main() {
     return r.outcome;
   };
   const googleIn = async (id: string) => A.googleCovered((await S()) as never, id);
+  const podNo = async (tok: string) => ((await G.networkView(tok)) as Any)?.podNo === true;
   const podLine = async (tok: string) => ((await G.networkView(tok)) as Any)?.podLine === true;
   await mutate((s) => {
     for (const id of [ID.LONG, ID.NEW]) if (s.network) delete s.network[id];
@@ -233,7 +368,20 @@ async function main() {
   check("and a Google connected then is not covered, even from a link that says so", !(await googleIn(ID.NEW)));
   process.env.RN_POD_REACH = "1";
   check("joined with 1.8: Connect Google says the line", await podLine(TOK.NEW));
+  check("a Google connected without it: the switch starts off", await podNo(TOK.NEW));
   await connect(TOK.NEW, true);
+  check("connected with it: it starts on again", (await podLine(TOK.NEW)) && !(await podNo(TOK.NEW)));
+  {
+    const was = structuredClone((await S()).pods);
+    const inPod = (m: object) => mutate((s) => void (s.pods = { ...(s.pods ?? { share: {} }), list: [{ id: "pod_no", name: "Harbor Five", leader: ID.LONG, members: [{ id: ID.LONG, at: "", share: null }, { id: ID.NEW, at: "", ...m }], invites: [], events: [], board: [], version: 1 }] }));
+    const starts: boolean[] = [];
+    for (const m of [{ share: null }, { share: true, named: true }, { share: true }, { share: true, named: false }, { share: false }]) {
+      await inPod(m);
+      starts.push(await podNo(TOK.NEW));
+    }
+    check("a pod they never answered, or said yes to: on. Just show how many, or nothing at all: off", starts.join() === "false,false,false,true,true", starts);
+    await mutate((s) => void (s.pods = was));
+  }
   check("connected from that button: covered", await googleIn(ID.NEW));
   await connect(TOK.NEW, false);
   check("connected again without the line: not covered, What you share reads it off, names stay on", !(await googleIn(ID.NEW)) && (await P.shareView(TOK.NEW)).google === false && (await me(TOK.NEW)).pods.names === true);

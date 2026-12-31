@@ -4,6 +4,8 @@
  */
 import { errorText } from "../../../../../ui/shared";
 import { refreshEvidence } from "../../../../useClosest";
+import { Lane } from "../../../../../ui/instant";
+import { tapVia } from "../../../../instantStores";
 import type { CaseRow, CasesView, PastClient } from "@/lib/cases/store";
 import type { PaperDoc } from "@/lib/cases/paper";
 
@@ -26,6 +28,11 @@ const post = async <T,>(body: Record<string, unknown>) => {
   if (!failed(r)) refreshEvidence();
   return r;
 };
+
+/** A case study's looks, its color and its switches show the tap at once (app/ui/instant.ts). */
+export const rowLane = new Lane<CaseRow>("cases", "A case study");
+export const tapRow = (id: string, key: string, show: (c: CaseRow["c"]) => CaseRow["c"], send: () => Promise<CaseRow | Fail>, onRow: (r: CaseRow) => void) =>
+  tapVia(rowLane, `${id}:${key}`, (r) => (r.id === id ? { ...r, c: show(r.c) } : r), send, onRow);
 
 export const list = () => call<CasesView>();
 export const save = (x: Record<string, unknown>) => post<CaseRow>({ op: "save", ...x });

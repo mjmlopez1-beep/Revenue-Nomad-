@@ -4,6 +4,7 @@
  * Your way in: who held the seats here, the decision makers on file and the next step with each, or where to look for who decides.
  * Moved out of Drawer.tsx: the record drawer (phones, RN_UI2 off) and the company page (company/CompanyPage.tsx) both draw these.
  */
+import { onlyYou } from "@/lib/policy/words";
 import { useState } from "react";
 import type { CompanyRec, EngagementRec } from "@/lib/tableTypes";
 import { SEAT_BUNDLE, NAME_HIDDEN } from "@/lib/tableFields";
@@ -252,7 +253,7 @@ export function YourWayIn({ i, seats }: { i: CoInfo; seats: EngagementRec[] }) {
                 {known && (
                   <span className="tp-wayin-know">
                     <WarmthChip w={known.warmth} />
-                    <span>{knowSeatLine({ name: known.name!, warmth: known.warmth, seat: known.seat })} Only you see this.</span>
+                    <span>{knowSeatLine({ name: known.name!, warmth: known.warmth, seat: known.seat })} {onlyYou("this")}</span>
                   </span>
                 )}
                 {/* A holder who hides their name has no way to reach them here. */}

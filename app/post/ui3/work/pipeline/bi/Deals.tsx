@@ -48,7 +48,7 @@ export function Deals({ q, setQ, intros, extra, toMoney }: { q: string; setQ: (q
   const n = { open: deals.filter((r) => isOpen(r.stage)).length, won: won.length, lost: lost.length, quiet: quiet.length };
   const none = deals.length === 0;
   const head = none
-    ? "Merlin tells you the next step each day."
+    ? "See your next step every day."
     : q.trim() || tab === "open"
       ? needHead(need)
       : tab === "won"
@@ -128,12 +128,12 @@ export function Deals({ q, setQ, intros, extra, toMoney }: { q: string; setQ: (q
   );
 }
 
-/** A company in a table: its logo and name, which open its deal wherever they stand. */
+/** A company in a table: its logo and name, which open its own page. The rest of the row is its deal (Go). */
 function Who({ r }: { r: PipelineRec }) {
   const h = useHost();
   const facts = factsLine(h, r);
   return (
-    <button type="button" className="bi-who" data-deal={r.id} onClick={() => h.go({ k: "deal", id: r.id })}>
+    <button type="button" className="bi-who" data-co={r.company} title={r.name ? `Open ${r.name}` : undefined} onClick={() => h.tap("open", r)}>
       <Mark r={r} s={28} />
       <span>
         {titleIn(h.x, r)}
@@ -142,6 +142,20 @@ function Who({ r }: { r: PipelineRec }) {
     </button>
   );
 }
+/** What a row says about its deal, which opens it: for the keyboard too. */
+function Go({ r, says, children }: { r: PipelineRec; says: string; children: ReactNode }) {
+  const h = useHost();
+  return (
+    <button type="button" className="bi-open" data-deal={r.id} aria-label={`${says}. Open the deal with ${nameOf(r)}`} onClick={() => h.go({ k: "deal", id: r.id })}>
+      {children}
+    </button>
+  );
+}
+/** A tap anywhere else on the row opens its deal. */
+const useRow = () => {
+  const h = useHost();
+  return (r: PipelineRec) => ({ className: "bi-go", onClick: (e: React.MouseEvent) => void (!(e.target as Element).closest("button") && h.go({ k: "deal", id: r.id })) });
+};
 const Table = ({ label, cols, children, foot }: { label: string; cols: ReactNode[]; children: ReactNode; foot?: ReactNode }) => (
   <section className="bi-card bi-tab" aria-label={label}>
     <table>
@@ -225,8 +239,10 @@ function Open({ rows, intros }: { rows: DealRow[]; intros: ReactNode }) {
                 {v.stage}
               </td>
               <td>
-                <b>{v.act}</b>
-                <small className={v.hot ? "w" : undefined}>{v.line}</small>
+                <Go r={v.rec} says={v.act}>
+                  <b>{v.act}</b>
+                  <small className={v.hot ? "w" : undefined}>{v.line}</small>
+                </Go>
               </td>
               <td className="r">
                 {priceOf(v.rec) ??
@@ -263,11 +279,11 @@ function DealSide({ v, price }: { v: DealRow; price: () => void }) {
   return (
     <aside className="bi-card bi-pd bi-side" aria-label={`Deal with ${nameOf(r)}`}>
       <div className="bi-id">
-        <button type="button" className="bi-logo" tabIndex={-1} aria-hidden="true" aria-label={`Open ${nameOf(r)}`} onClick={see}>
+        <button type="button" className="bi-logo" tabIndex={-1} aria-hidden="true" aria-label={`Open ${nameOf(r)}`} onClick={() => h.tap("open", r)}>
           <Mark r={r} s={38} />
         </button>
         <div>
-          <button type="button" className="bi-name" onClick={see}>
+          <button type="button" className="bi-name" data-co={r.company} onClick={() => h.tap("open", r)}>
             {titleIn(x, r)}
           </button>
           {seat && <small>{seat}</small>}
@@ -345,12 +361,13 @@ function DealSide({ v, price }: { v: DealRow; price: () => void }) {
 
 function Won({ rows, toMoney }: { rows: PipelineRec[]; toMoney: (client: string) => void }) {
   const h = useHost();
+  const row = useRow();
   const [shown, more] = useSome(rows);
   if (!rows.length) return <None><h2>A deal comes here when they sign.</h2></None>; // prettier-ignore
   return (
-    <Table label="Won deals" cols={["Client", "Earned monthly", "Signed", ...(h.money ? ["Where it stands"] : [])]} foot={more}>
+    <Table label="Won deals" cols={["Client", "Earned monthly", "Signed", ...(h.money ? ["Status"] : [])]} foot={more}>
       {shown.map((r) => (
-        <tr key={r.id}>
+        <tr key={r.id} {...row(r)}>
           <td>
             <Who r={r} />
           </td>
@@ -363,7 +380,11 @@ function Won({ rows, toMoney }: { rows: PipelineRec[]; toMoney: (client: string)
               </button>
             )}
           </td>
-          <td>{wonOn(r, h.x)}</td>
+          <td>
+            <Go r={r} says={`Signed ${wonOn(r, h.x)}`}>
+              {wonOn(r, h.x)}
+            </Go>
+          </td>
           {h.money && (
             <td>
               <span className="bi-stand">
@@ -387,16 +408,21 @@ const Reopen = ({ r }: { r: PipelineRec }) => {
 };
 function Lost({ rows }: { rows: ReturnType<typeof lostRows> }) {
   const h = useHost();
+  const row = useRow();
   const [shown, more] = useSome(rows);
   if (!rows.length) return <None><h2>Lost deals come here.</h2></None>; // prettier-ignore
   return (
     <Table label="Lost deals" cols={["Company", "Why it ended", "Got to", "Try again", <span key="r" className="w-sr">Reopen</span>]} foot={more}>
       {shown.map((v) => (
-        <tr key={v.rec.id}>
+        <tr key={v.rec.id} {...row(v.rec)}>
           <td>
             <Who r={v.rec} />
           </td>
-          <td>{v.why}</td>
+          <td>
+            <Go r={v.rec} says={v.why}>
+              {v.why}
+            </Go>
+          </td>
           <td>
             <Seg n={v.step} />
             {v.got}
@@ -420,6 +446,7 @@ function Lost({ rows }: { rows: ReturnType<typeof lostRows> }) {
 }
 function Quiet({ rows }: { rows: PipelineRec[] }) {
   const h = useHost();
+  const row = useRow();
   const [shown, more] = useSome(rows);
   if (!rows.length) return <None><h2>A deal comes here when nobody answers your follow-ups.</h2></None>; // prettier-ignore
   return (
@@ -427,11 +454,15 @@ function Quiet({ rows }: { rows: PipelineRec[] }) {
       {shown.map((r) => {
         const step = reached(r);
         return (
-          <tr key={r.id}>
+          <tr key={r.id} {...row(r)}>
             <td>
               <Who r={r} />
             </td>
-            <td>{closedLine(r, h.x).replace(/^Quiet since /, "")}</td>
+            <td>
+              <Go r={r} says={closedLine(r, h.x)}>
+                {closedLine(r, h.x).replace(/^Quiet since /, "")}
+              </Go>
+            </td>
             <td>
               <Seg n={step} />
               {STAGE_WORDS[OPEN_STAGES[step - 1]]}

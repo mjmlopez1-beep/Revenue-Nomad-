@@ -1,5 +1,5 @@
 /**
- * Who's looking on Home (RN_LOOK_HOME, off): the card between Today and Your targets, the lead above everything, the posts about a member's
+ * Visitors on Home (RN_LOOK_HOME, off): the card between Today and Your targets, the lead above everything, the posts about a member's
  * public pages and the lead's email. On Home's made-up world (scripts/homeLoopWorld.mts) and a real Postgres:
  *
  *   1. which card shows and what it says, as plain facts;
@@ -21,7 +21,7 @@ import { oneDay } from "./oneDay.mjs";
 
 const BASE = process.env.RN_TEST_DATABASE_URL ?? "";
 if (!BASE) {
-  console.log("RN_TEST_DATABASE_URL is not set, so Who's looking on Home is not tested here.");
+  console.log("RN_TEST_DATABASE_URL is not set, so Visitors on Home is not tested here.");
   console.log("0 passed, 0 failed: NOTHING WAS TESTED");
   process.exit(process.env.CI ? 1 : 0);
 }
@@ -82,7 +82,7 @@ await adminDb.connect().catch((e: Error) => {
   process.exit(1);
 });
 // One to three minutes: a reader who stops it early still sees how far it came.
-console.log("Who's looking on Home: about 110 checks, 1 to 3 minutes, with a built server on the way");
+console.log("Visitors on Home: about 110 checks, 1 to 3 minutes, with a built server on the way");
 await adminDb.query(`DROP DATABASE IF EXISTS ${DB} WITH (FORCE)`);
 await adminDb.query(`CREATE DATABASE ${DB}`);
 const url = (() => { const u = new URL(BASE); u.pathname = `/${DB}`; return u.toString(); })();
@@ -385,7 +385,7 @@ try {
   const days = Array.from({ length: 30 }, (_, i) => ({ day: dayOf(now, 29 - i), n: [1, 0, 1, 2, 1, 0, 0, 2, 1, 2, 1, 1, 0, 1, 3, 1, 0, 1, 2, 2, 0, 1, 2, 2, 3, 0, 1, 3, 1, 4][i], named: [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0, 1, 0, 2][i] }));
   const counts = { days, visits: days.reduce((n, d) => n + d.n, 0), since: null, companies: 6 };
   const looked = (more: object = {}) => ({ key: "k1", id: pub("c_lpnorthwind"), name: "Birchwell Software", website: "birchwellsoftware.example", locked: false, shut: false, client: null, about: { kind: "Software", size: "200 to 500 people", place: "Texas" }, opens: {}, days: [{ day: today, pages: ["pricing"] }, { day: dayOf(now, 3), pages: ["pricing"] }], latest: today, dayCount: 2, back: false, fits: true, ...more });
-  const answer = (next: object, more: object = {}) => ({ today, rn: true, ready: true, n: 1, rows: [], plan: { name: "pro", used: 3, ultra: false }, next: { lead: null, card: null, offer: null, counts, ...next }, ...more });
+  const answer = (next: object, more: object = {}) => ({ today, rn: true, ready: true, n: 1, rows: [], plan: { name: "pro", used: 3, most: 75 }, next: { lead: null, card: null, offer: null, counts, ...next }, ...more });
   const theLead = { ...lead, id: "ld_2", first: "Dana", from: "Larkfield Energy", undone: false, done: false, waiting: 1, company: { id: pub("c_lpbrightline"), name: "Alderbrook Labs", website: "alderbrooklabs.example", locked: false }, deal: { id: "plnew1", stage: "Replied", moved: true, was: "Target" } };
   const STATES: Record<string, { v: object; card: string | null; words: string[]; go: string[]; no?: string[] }> = {
     "1-company": { v: answer({ card: { is: "company", row: looked(), step: "Ask Priya" } }), card: "company", words: ["Birchwell Software read your pricing on 2 days this week.", W.FITS_WORDS, "visits in 30 days"], go: ["Ask Priya", "See all 6"] },
@@ -393,16 +393,16 @@ try {
     "1c-none-counted": { v: answer({ card: { is: "company", row: looked(), step: "Ask Priya" }, counts: { days: [], visits: 0, since: null, companies: 2 } }), card: "company", words: ["2 companies in the last 30 days"], go: ["Ask Priya", "See all 2"], no: ["visit"] },
     "1d-just-counted": { v: answer({ card: { is: "company", row: looked(), step: "Ask Priya" }, counts: { days: days.slice(-3), visits: 6, since: dayOf(now, 2), companies: 5 } }), card: "company", words: ["5 companies in the last 30 days"], go: ["Ask Priya", "See all 5"], no: ["visit", "since"] },
     "1b-no-address": { v: answer({ card: { is: "company", row: looked() } }), card: "company", words: ["Birchwell Software"], go: ["See Birchwell Software", "See all 6"], no: ["Write to"] },
-    "2-free": { v: answer({ card: { is: "company", row: looked({ id: null, name: null, website: null, locked: true, fits: undefined }) } }, { plan: { name: "free", used: 0, ultra: false } }), card: "company", words: ["A software company read your pricing on 2 days this week.", "200 to 500 people · Texas"], go: ["See names with Pro", "See all 6"], no: ["Birchwell Software read"] },
+    "2-free": { v: answer({ card: { is: "company", row: looked({ id: null, name: null, website: null, locked: true, fits: undefined }) } }, { plan: { name: "free", used: 0, most: 0 } }), card: "company", words: ["A software company read your pricing on 2 days this week.", "200 to 500 people · Texas"], go: ["See names with Pro", "See all 6"], no: ["Birchwell Software read"] },
     "3a-quiet": { v: answer({ card: { is: "quiet", where: "site", link: "https://proof.quillfern.example" }, counts: { ...counts, visits: 4, companies: 0 } }), card: "quiet", words: ["Your website had 4 visits in the last 30 days.", "Your Proof page is one more way to be found."], go: ["Copy my Proof link", "See the visits"] },
     "3b-silent": { v: answer({ card: { is: "silent", website: "quillfern.example", since: dayOf(now, 17) } }), card: "silent", words: ["No visits to quillfern.example since ", "A website change can remove the Merlin line."], go: ["Check my website", "Not now"] },
     "4a-site": { v: answer({ offer: { is: "site" } }), card: "site", words: ["See which companies visit your website", "Slack tells you the day they visit.", "Dunmere Freight", W.FITS_WORDS, "About page"], go: ["Set it up", "Not now"] },
-    "4b-site-free": { v: answer({ offer: { is: "site" } }, { plan: { name: "free", used: 0, ultra: false } }), card: "site", words: ["Freight company", "A software company read your pricing."], go: ["Set it up", "Not now"], no: ["Dunmere"] },
+    "4b-site-free": { v: answer({ offer: { is: "site" } }, { plan: { name: "free", used: 0, most: 0 } }), card: "site", words: ["Freight company", "A software company read your pricing."], go: ["Set it up", "Not now"], no: ["Dunmere"] },
     "5-rest": { v: answer({ offer: { is: "rest" }, counts: { ...counts, companies: 0, since: dayOf(now, 9), days: days.slice(-10).map((d) => ({ ...d, named: 0 })) } }), card: "rest", words: ["Your Proof page is tracked", "See who visits the rest of your website", "Merlin sees only your Proof page today.", W.FITS_WORDS], go: ["Track my website", "Not now"] },
     "6-proof": { v: answer({ offer: { is: "proof", studies: ["Larkfield Energy sells without its founders", "Coppervale Health hired its first sales team", "Millbrook AI doubled its win rate"], name: "Avery Loopmade" } }), card: "proof", words: ["3 case studies ready", "Start your Proof page", "One public page shows all your case studies."], go: ["See my Proof page", "Not now"] },
     "7-lead": { v: answer({ lead: theLead, card: { is: "company", row: looked(), step: "Ask Priya" } }), card: "company", words: ["New lead", "Dana Whitfield wants to talk to you.", "COO, Alderbrook Labs", "What Dana read", "Moved to Replied in Pipeline"], go: ["Reply to Dana", "Open the deal", "Undo"], no: ["Company record locked", "See all leads"] },
     "7b-lead-new-deal": { v: answer({ lead: { ...theLead, deal: { ...theLead.deal, was: null } } }), card: null, words: ["Added to Pipeline at Replied"], go: ["Reply to Dana", "Undo"], no: ["Moved to Replied"] },
-    "7c-lead-free": { v: answer({ lead: { ...theLead, title: null, company: { ...theLead.company, locked: true } } }, { plan: { name: "free", used: 0, ultra: false } }), card: null, words: ["Dana Whitfield wants to talk to you.", "Alderbrook Labs", "Company record locked"], go: ["Reply to Dana", "Open the deal", "Undo"], no: ["COO"] },
+    "7c-lead-free": { v: answer({ lead: { ...theLead, title: null, company: { ...theLead.company, locked: true } } }, { plan: { name: "free", used: 0, most: 0 } }), card: null, words: ["Dana Whitfield wants to talk to you.", "Alderbrook Labs", "Company record locked"], go: ["Reply to Dana", "Open the deal", "Undo"], no: ["COO"] },
     "7d-lead-many": { v: answer({ lead: { ...theLead, waiting: 7 } }), card: null, words: ["7 new leads", "Dana Whitfield wants to talk to you."], go: ["Reply to Dana", "See all leads"] },
     "7e-lead-plain": { v: answer({ lead: { ...theLead, company: null, title: null, note: null, reads: [], deal: null } }), card: null, words: ["Dana Whitfield wants to talk to you.", lead.email], go: ["Reply to Dana"], no: ["Pipeline at Replied", "Moved to Replied", "What Dana read"] },
     "8-none": { v: answer({}), card: null, words: [], go: [] },
@@ -631,7 +631,7 @@ try {
     check("Not now takes the card away, and Undo brings it back", true);
     await p.locator("[data-home-go]").click();
     await p.locator("[data-looking=setup]").waitFor();
-    check("Set it up opens the set-up of Who's looking", true);
+    check("Set it up opens the set-up of Visitors", true);
     await p.context().close();
     const q = await open(1440, STATES["1-company"].v);
     await q.locator("[data-home-go]").click();
@@ -669,7 +669,7 @@ try {
     await p.getByText("Birchwell Software").first().waitFor({ timeout: 40_000 });
     await sleep(700);
     const said = await p.locator("main").first().innerText();
-    check(`Who's looking at ${w} says who fits`, said.includes(W.FITS_WORDS) && (await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)), said.slice(0, 900));
+    check(`Visitors at ${w} says who fits`, said.includes(W.FITS_WORDS) && (await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)), said.slice(0, 900));
     if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `9-looking-${w}.png`) });
     await ctx.close();
   }

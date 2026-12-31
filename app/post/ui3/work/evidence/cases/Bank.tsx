@@ -22,20 +22,24 @@ import { Flow, type Seed } from "./Flow";
 import { HID, hidden, ASK, DETAIL, docOf, gapSteps, lineOf, nameOf, type StepKey } from "./model";
 import { Ready } from "./Ready";
 import { RN_SIGNUP } from "@/lib/rnlink/model";
+import { CONNECT_WORDS } from "@/lib/visitors/words";
 import { Shot } from "./Shot";
 import { LinkFor, Note, PlanCard, UseIt } from "./Use";
 import { BankFiles, BankMade, BankWay, useBankDrive } from "../../../../gdrive/BankDrive";
 import * as proof from "../proof/api";
 import { CompanyCard } from "../proof/Company";
+import { MenuEdit } from "../proof/Menu";
 import { Leads } from "../proof/Leads";
 import { Look } from "../proof/Look";
+import { OwnAddress } from "../proof/Own";
 import { Edit, Numbers } from "../proof/Proof";
 import { Address, Public, Start } from "../proof/Public";
-import { takeOpenedLead, useAppMaybe } from "../../../../shell/pages";
+import { Live, Site, type Came } from "../proof/Site";
+import { takeOpenedLead, takeOpenedSite, useAppMaybe } from "../../../../shell/pages";
 import "./cases.css";
 import "../proof/proof.css";
 
-type Scr = { k: "home" } | { k: "made"; ids: string[] } | { k: "build"; app: App } | { k: "check" | "ready" | "use" | "link"; id: string } | { k: "note"; id: string; link: LinkView } | { k: "public"; id: string } | { k: "company"; then: Scr } | { k: "start"; name: string | null } | { k: "proof" | "proofEdit" } | { k: "leads"; lead: string | null };
+type Scr = { k: "home" } | { k: "live" } | { k: "site"; came: Came } | { k: "made"; ids: string[] } | { k: "build"; app: App } | { k: "check" | "ready" | "use" | "link"; id: string } | { k: "note"; id: string; link: LinkView } | { k: "public"; id: string } | { k: "company"; then: Scr } | { k: "start"; name: string | null } | { k: "proof" | "proofEdit" | "menu" | "own" } | { k: "leads"; lead: string | null };
 /** The screens of one case study that a member comes back to. */
 const KEPT = ["check", "ready", "use"];
 interface Asking {
@@ -66,6 +70,7 @@ export function CaseBank() {
   /* Their public pages (RN_CASE_PAGES): asked for only when they are on. */
   const [web, setWeb] = useState<proof.ProofView | null>(null);
   const noHome = () => void proof.no("home").then((r) => !proof.failed(r) && setWeb(r));
+  const noSite = () => void proof.no("site").then((r) => !proof.failed(r) && setWeb(r));
   const pages = !!v?.pages;
   const loadWeb = useCallback(async () => {
     const r = await proof.view();
@@ -104,6 +109,8 @@ export function CaseBank() {
     came.current = true;
     const lead = v.pages ? takeOpenedLead() : null;
     if (lead) return go({ k: "leads", lead: lead === "1" ? null : lead });
+    const site = v.pages ? takeOpenedSite() : null;
+    if (site) return go({ k: "site", came: site });
     const h = evidenceHandoff();
     if (h && !h.opened && !(v.can === "one" && v.cases.length)) {
       h.opened = true;
@@ -185,19 +192,42 @@ export function CaseBank() {
         <CompanyCard v={web} cases={v.cases} me={v.me} onSaved={(x) => (setWeb(x), toast(x.company?.solo ? "Your pages use your own name" : "Your company is on every page"), go(scr.then))} onLater={() => go(scr.then)} />
       </>
     );
-  else if (web && scr.k === "start") body = <Start name={scr.name} onView={setWeb} onLater={() => (noHome(), home())} onDone={() => go({ k: "proofEdit" })} />;
+  else if (web && scr.k === "start") body = <Start name={scr.name} onView={setWeb} onLater={() => (noHome(), home())} onDone={(x) => go({ k: x.site ? "live" : "proofEdit" })} />;
+  else if (web?.home && scr.k === "live")
+    body = (
+      <>
+        {back("Evidence Bank", home)}
+        <Live v={web} onSite={() => go({ k: "site", came: null })} onNo={() => noSite()} onEdit={() => go({ k: "proofEdit" })} />
+      </>
+    );
+  else if (web?.home?.on && web.site && scr.k === "site") body = <Site v={web} came={scr.came} onChange={() => void loadWeb()} onBack={openProof} onNo={() => (noSite(), openProof())} />;
+  else if (scr.k === "site" && !web) body = <Skel />;
   else if (web?.home && scr.k === "proof")
     body = (
       <>
         {back("Evidence Bank", home)}
-        <Numbers v={web} onView={setWeb} cases={v.cases} onEdit={() => go({ k: "proofEdit" })} onLeads={() => go({ k: "leads", lead: null })} />
+        <Numbers v={web} onView={setWeb} cases={v.cases} onEdit={() => go({ k: "proofEdit" })} onLeads={() => go({ k: "leads", lead: null })} onSite={() => go({ k: "site", came: null })} />
+      </>
+    );
+  else if (web?.home && web.menu && scr.k === "menu")
+    body = (
+      <>
+        {back("Your Proof page", () => go({ k: "proofEdit" }))}
+        <MenuEdit v={web} onView={setWeb} onDone={() => go({ k: "proofEdit" })} />
+      </>
+    );
+  else if (web?.home && web.own && scr.k === "own")
+    body = (
+      <>
+        {back("Your Proof page", () => go({ k: "proofEdit" }))}
+        <OwnAddress site={web.company?.site || web.guess} onLive={() => void proof.view().then((r) => (proof.failed(r) ? undefined : setWeb(r)))} onDone={() => go({ k: "proofEdit" })} />
       </>
     );
   else if (web?.home && scr.k === "proofEdit")
     body = (
       <>
         {back(web.home.on && web.seen ? "Your Proof page" : "Evidence Bank", web.home.on && web.seen ? () => go({ k: "proof" }) : home)}
-        <Edit v={web} view={v} onView={setWeb} onCase={(id) => go({ k: "public", id })} onCompany={() => go({ k: "company", then: { k: "proofEdit" } })} onDown={home} />
+        <Edit v={web} view={v} onView={setWeb} onCase={(id) => go({ k: "public", id })} onCompany={() => go({ k: "company", then: { k: "proofEdit" } })} onDown={home} onMenu={() => go({ k: "menu" })} onOwn={() => go({ k: "own" })} onSite={() => go({ k: "site", came: null })} />
       </>
     );
   else if (scr.k === "public" && at) {
@@ -330,14 +360,15 @@ function Home({ files, v, top, full, sure, setSure, ask, go, openRow, finish, re
   const waiting = asked.get();
   const got = waiting ? landed(v, waiting).filter((r) => r.at !== "ready").length : 0;
   const build = (app: App) => go({ k: "build", app });
+  const known = !!useAppMaybe()?.me.rnKnown;
   const rn = noRn ? (
     <section className="cst-card" data-way="no-profile" role="status">
       <span className="cst-tab">Revenue Nomad</span>
       <div>
-        <h2 className="cst-big">No Revenue Nomad profile uses this email</h2>
-        <p>{v.signIn}</p>
-        <a className="m-btn m-btn-secondary cst-b1 full" href={RN_SIGNUP} target="_blank" rel="noopener noreferrer">
-          <BrandLogo brand="revenue-nomad" size={24} named /> Create a profile
+        <h2 className="cst-big">{known ? CONNECT_WORDS.other : "No Revenue Nomad profile uses this email"}</h2>
+        <p>{known ? CONNECT_WORDS.same(v.signIn).replace(", then connect.", ", then try again.") : v.signIn}</p>
+        <a className="m-btn m-btn-secondary cst-b1 full" href={known ? "https://www.revenuenomad.com" : RN_SIGNUP} target="_blank" rel="noopener noreferrer">
+          <BrandLogo brand="revenue-nomad" size={24} named /> {known ? CONNECT_WORDS.open : "Create a profile"}
         </a>
       </div>
     </section>

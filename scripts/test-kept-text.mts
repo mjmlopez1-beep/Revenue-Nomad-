@@ -153,7 +153,7 @@ W.leaveSignedOut();
 fill();
 check("Sign out: set-up answers and proposal edits go, and the page on its way out can't keep them again", left().every((x) => x === null) && went.at(-1) === "/", left());
 check("a message draft waits for its own member, under their name", !!local.getItem("rn-msg-drafts:m1"));
-check("every other open tab lets go of them too, before it leaves", /if \(read\(NOW\) === OUT\) forgetTyped\(\);/.test(readFileSync(join(import.meta.dirname, "../app/ui/whoseTab.ts"), "utf8")) && local.getItem("tp_tab") === "-");
+check("every other open tab lets go of them too, before it leaves", /if \(read\(NOW\)\?\.startsWith\(OUT\)\) forgetTyped\(\);/.test(readFileSync(join(import.meta.dirname, "../app/ui/whoseTab.ts"), "utf8")) && local.getItem("tp_tab") === "-");
 
 /* A tab the browser put away hears nothing: its own storage says whose it is. Each `loaded` is the page loaded anew in that tab. */
 const req = createRequire(import.meta.url);
@@ -237,6 +237,7 @@ const PLACES: Place[] = [
   ["app/ui/sortCore.ts", "store { key, dir: live && live.key === key ? (live.dir === \"asc\" ? \"desc\" : \"asc\") : firstDir(c.kind) }", "the column a table is sorted by"],
   ["app/ui/sortCore.ts", "store null", "the column a table is sorted by"],
   ["app/ui/sortable.tsx", "STORE + storageKey, JSON.stringify(s)", "the column a table is sorted by"],
+  ["app/ui/whoseTab.ts", "LOST, JSON.stringify({ who: owner, line: lost })", "the name of a switch that may not have saved, in Merlin's words, until the tab is looked at"],
   ["app/ui/whoseTab.ts", "k, v", "the member's id, and who is signed in"],
   ["app/landing/skin/LandingPreview.tsx", "TRY_FN_KEY, f", "the function picked on the front page"],
   ["app/oauth/consent/connectReturn.ts", "KEY, JSON.stringify({ r, at: Date.now() })", "an app's sign-in request, for 30 minutes"],
@@ -246,6 +247,8 @@ const PLACES: Place[] = [
   ["app/post/evidence/Evidence.tsx", "store `${memberKey}:skip`, \"1\"", "the first look is over"],
   ["app/post/evidence/Evidence.tsx", "store memberKey, null", "lets the step go"],
   ["app/post/find/lists.ts", "FAV_KEY, JSON.stringify(ids.slice(0, 50))", "ids of lists"],
+  ["app/post/network/googleStart.ts", "WENT, String(Date.now())", "when they went to Google's page, until they are back"],
+  ["app/post/network/googleStart.ts", "PODS_NO, markOf()", "whose no it is to names from Google in their pods, and no words"],
   ["app/post/pipeline/Board.tsx", "store MODE_KEY, mode", "list or board"],
   ["app/post/pods/PodsPage.tsx", "MEMORY_KEY, JSON.stringify(remember(loadMemory(), s, new Date().toISOString()))", "ids of pods, and when they were opened"],
   ["app/post/seatsPage/SeatsData.tsx", "store colsKey(me.id), JSON.stringify(next)", "names of columns shown"],
@@ -264,6 +267,7 @@ const PLACES: Place[] = [
   ["app/post/ui3/skinArt.tsx", "ART_KEY, v", "which drawings are shown"],
   ["app/post/workbench/CompaniesWorkbench.tsx", "store colsKey(me.id, type), JSON.stringify(next)", "names of columns shown"],
   ["app/post/ui3/look2/SiteSteps.tsx", "BUILT(c.me.id), key", "the step a card was on"],
+  ["app/post/ui3/look2/site/model.ts", "KEY(id), JSON.stringify(at)", "the screen a website's steps were on"],
   ["app/post/ui3/work/community/FractionalsView.tsx", "CARDS_KEY, String(n)", "how many cards are shown"],
   ["app/post/ui3/work/evidence/EvidencePage.tsx", "k, v", "the page's own writer: each use of it is a line of its own here"],
   ["app/post/ui3/work/evidence/EvidencePage.tsx", "store `${memberKey}:skip`, \"1\"", "the first look is over"],

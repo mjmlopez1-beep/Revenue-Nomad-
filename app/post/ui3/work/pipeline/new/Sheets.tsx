@@ -10,6 +10,8 @@ import { boardLine, dealCard, didWords, dollars, oldTargets, signedWords, toStar
 import { monthLong } from "@/lib/dealNext";
 import { OPEN_STAGES, PIPELINE_LIMITS, STAGE_WORDS, cleanValue, isOpen, noteKey, pitchesFor, startNow, typedPrice, type PipelineRec, type Stage } from "@/lib/pipeline";
 import { useToast } from "../../../../../ui/shared";
+import { CHANGE_COMPANY, ChangeCompany, changeTitle } from "../../../../../ui/ChangeCompany";
+import { tapDeal } from "../../../../pipelineStore";
 import { benchHint } from "../../../../pipeline/AddDeal";
 import { paperSoon, proposalsSoon } from "../../../../pipeline/model";
 import { openWay } from "../../../../network/useWays";
@@ -49,24 +51,24 @@ export function SheetHost({ s }: { s: Sh }) {
 
 function sheetOf(s: Sh, h: Host): Shown | null {
   if (s.k === "clear") return { title: "Clear these old targets?", body: <Clear /> };
-  if (s.k === "wrote") return { title: "Which ones did you write to?", body: <Wrote /> };
+  if (s.k === "wrote") return { title: "Who did you write to?", body: <Wrote /> };
   if (s.k === "uncounted") return { title: uncountedOf(h.deals, h.x.today)?.recs.length ? "Which proposal do you want to finish?" : "Every proposal has a price.", body: <Uncounted /> };
   const r = h.deal(s.id);
   if (!r) return null;
   const at = nameOf(r);
   switch (s.k) {
     case "terms":
-      return { title: `What did you propose to ${at}?`, body: <Terms r={r} list={!!s.list} /> };
+      return { title: `What did you quote ${at}?`, body: <Terms r={r} list={!!s.list} /> };
     case "signed":
       return { lab: "They signed", title: `When does work start at ${at}?`, body: <Signed r={r} /> };
     case "month":
-      return { title: `When does work start at ${at} now?`, body: <Month r={r} /> };
+      return { title: `What's the new start date for ${at}?`, body: <Month r={r} /> };
     case "value":
       // Paid by the quarter, the hour or the day: its price is on the whole sheet.
-      if (r.more?.by) return { title: `What do you ask ${at} for?`, body: <Terms r={r} list={false} /> };
-      return { title: `What do you ask ${at} for?`, body: <Price r={r} /> };
+      if (r.more?.by) return { title: `What will you charge ${at}?`, body: <Terms r={r} list={false} /> };
+      return { title: `What will you charge ${at}?`, body: <Price r={r} /> };
     case "seat":
-      return { title: "Which seat are you pitching?", body: <Seat r={r} /> };
+      return { title: "What role are you pitching?", body: <Seat r={r} /> };
     case "note": {
       const n = s.note === null ? null : r.notes.find((x) => noteKey(x) === s.note);
       const call = s.call ? r.calls?.find((v) => v.id === s.call) : undefined;
@@ -75,11 +77,13 @@ function sheetOf(s: Sh, h: Host): Shown | null {
       return { lab: call ? `Call, ${dayLong(call.day ?? h.x.day(call.at))}` : n ? dayLong(h.x.day(n.at)) : titleIn(h.x, r), title: n || call ? "Change your note." : "Add a note.", body: <Note r={r} note={s.note} call={s.call} text={(call ? call.text : n?.text) ?? ""} /> };
     }
     case "stage":
-      return { title: `Where does ${at} stand?`, body: <StageBody r={r} /> };
+      return { title: `What stage is ${at} in?`, body: <StageBody r={r} /> };
     case "yes":
       return { lab: "They said yes", title: `Did ${at} sign?`, body: <Yes r={r} /> };
     case "more":
       return { title: `What do you want to do with ${at}?`, body: <MoreBody r={r} /> };
+    case "company":
+      return { title: changeTitle(nameOf(r)), body: <Company r={r} /> };
     case "remove":
       return { title: `Remove the deal with ${at}?`, body: <Remove r={r} /> };
   }
@@ -93,7 +97,7 @@ function Signed({ r }: { r: PipelineRec }) {
   const { today } = useHost().x;
   // Only a month the member chose, or kept, is there to start from: one that passed by itself is asked for.
   const now = startNow(r, today);
-  const { h, v, put, err, busy, run, lacks } = useForm<{ start: string | null }>(`${r.id}:signed`, { start: now && !now.passed ? now.start : null }, { needs: (d) => [!d.start && "Pick the month work starts."] });
+  const { h, v, put, err, busy, run, lacks } = useForm<{ start: string | null }>(`${r.id}:signed`, { start: now && !now.passed ? now.start : null }, { needs: (d) => [!d.start && "Pick a start date."] });
   const { start } = v;
   const line = signedWords(r, start, today);
   const save = async () => {
@@ -116,7 +120,7 @@ function Signed({ r }: { r: PipelineRec }) {
 
 function Month({ r }: { r: PipelineRec }) {
   const { today } = useHost().x;
-  const { h, v, put, was, err, busy, run, lacks } = useForm<{ start: string | null }>(`${r.id}:month`, { start: startNow(r, today)?.start ?? null }, { base: { start: r.start ?? null }, needs: (d) => [!d.start && "Pick the month work starts."] });
+  const { h, v, put, was, err, busy, run, lacks } = useForm<{ start: string | null }>(`${r.id}:month`, { start: startNow(r, today)?.start ?? null }, { base: { start: r.start ?? null }, needs: (d) => [!d.start && "Pick a start date."] });
   const { start } = v;
   const save = async () => {
     if (lacks() || !start) return;
@@ -128,7 +132,7 @@ function Month({ r }: { r: PipelineRec }) {
       <Months on={start} set={(m) => put({ start: m })} today={today} />
       <Say>{err}</Say>
       <Big busy={busy} onClick={() => void save()}>
-        Save month
+        Save start date
       </Big>
     </>
   );
@@ -136,7 +140,7 @@ function Month({ r }: { r: PipelineRec }) {
 
 function Price({ r }: { r: PipelineRec }) {
   const price0 = priceKept(r);
-  const { h, v, put, was, err, busy, run, lacks } = useForm(`${r.id}:price`, { amount: typed(r.once ?? r.value), once: !!r.once }, { base: { amount: price0, once: price0 }, needs: (d) => [!d.amount.trim() && "Type the price first."] });
+  const { h, v, put, was, err, busy, run, lacks } = useForm(`${r.id}:price`, { amount: typed(r.once ?? r.value), once: !!r.once }, { base: { amount: price0, once: price0 }, needs: (d) => [!d.amount.trim() && "Add a price first."] });
   const { amount, once } = v;
   const price = amountIn(amount, once);
   const hint = benchHint(h.c.view.benchmarks, h.c.me.function ?? null, h.c.byId.get(r.company));
@@ -158,7 +162,7 @@ function Price({ r }: { r: PipelineRec }) {
         void save();
       }}
     >
-      <Money label={`What you ask ${nameOf(r)} for`} amount={amount} set={(x) => put({ amount: x })} once={once} setOnce={(x) => put({ once: x })} />
+      <Money label={`What will you charge ${nameOf(r)}?`} amount={amount} set={(x) => put({ amount: x })} once={once} setOnce={(x) => put({ once: x })} />
       {hint && <p className="pn-hint">{hint}</p>}
       <button type="button" className="pn-link" onClick={() => h.c.openPage("rates")}>
         See what to charge
@@ -175,7 +179,7 @@ function Price({ r }: { r: PipelineRec }) {
       </Dock>
       {(r.value || r.once) && !ask && (
         <Big soft busy={busy} onClick={() => void run({ type: "pipeline.terms", id: r.id, amount: null, was: { price: price0 } }).then((ok) => ok && h.sheet(null))}>
-          Take off the price
+          Remove the price
         </Big>
       )}
     </form>
@@ -186,7 +190,7 @@ function Seat({ r }: { r: PipelineRec }) {
   const host = useHost();
   const list = pitchesFor(host.c.me.function);
   const had = r.pitch ?? mySeat(host) ?? "";
-  const { h, v, put, err, busy, run, lacks } = useForm<{ on: string | null; own: string }>(`${r.id}:seat`, list.includes(had) ? { on: had, own: "" } : { on: null, own: had }, { needs: (d) => [!(d.on ?? d.own.trim()) && "Pick or type a seat."] });
+  const { h, v, put, err, busy, run, lacks } = useForm<{ on: string | null; own: string }>(`${r.id}:seat`, list.includes(had) ? { on: had, own: "" } : { on: null, own: had }, { needs: (d) => [!(d.on ?? d.own.trim()) && "Pick a role."] });
   const [was] = useState(r.pitch ?? null);
   const pitch = v.on ?? v.own.trim();
   const save = async () => {
@@ -201,12 +205,12 @@ function Seat({ r }: { r: PipelineRec }) {
         void save();
       }}
     >
-      <Choices label="The seat you pitch" items={list.map((k) => ({ k, t: k }))} on={v.on} set={(k) => put({ on: k, own: "" })} />
-      <input className="pn-in" aria-label="Another seat" value={v.own} maxLength={60} placeholder="Or type your seat" onChange={(e) => put({ own: e.target.value, on: null })} />
+      <Choices label="Role" items={list.map((k) => ({ k, t: k }))} on={v.on} set={(k) => put({ on: k, own: "" })} />
+      <input className="pn-in" aria-label="Another role" value={v.own} maxLength={60} placeholder="Or add your own" onChange={(e) => put({ own: e.target.value, on: null })} />
       <Dock>
         <Say>{err}</Say>
         <Big type="submit" busy={busy}>
-          Save seat
+          Save role
         </Big>
       </Dock>
     </form>
@@ -229,7 +233,7 @@ function Note({ r, note, call, text: had }: { r: PipelineRec; note: string | nul
   };
   return (
     <>
-      <WordsIn focus label="Your note" placeholder="What to remember" value={text} max={PIPELINE_LIMITS.noteChars} set={(t) => put({ text: t })} />
+      <WordsIn focus label="Your note" placeholder="Note" value={text} max={PIPELINE_LIMITS.noteChars} set={(t) => put({ text: t })} />
       <Dock>
         <Say>{err}</Say>
         <div className="pn-pair">
@@ -251,32 +255,24 @@ function Note({ r, note, call, text: had }: { r: PipelineRec; note: string | nul
 
 function StageBody({ r }: { r: PipelineRec }) {
   const h = useHost();
-  /** The stage just tapped, while it is being saved: it is the one that is on, and the others wait. */
-  const [to, setTo] = useState<Stage | null>(null);
-  const [err, setErr] = useState<string | null>(null);
   const [from] = useState(r.stage);
-  const move = async (k: Stage) => {
-    if (to) return;
-    if (k === r.stage) return h.sheet(null);
+  // The deal shows its new stage at once and saves behind it (pipelineStore.ts). Refused, it goes back and one line says so.
+  const move = (k: Stage) => {
     if (k === "won") return h.sheet({ k: "signed", id: r.id });
-    setTo(k);
-    setErr(null);
-    const done = k === "proposal" ? await h.propose(r, true) : await h.act({ type: "pipeline.move", id: r.id, stage: k as "sent", from }, { key: r.id, quiet: true });
-    setTo(null);
-    if (!done.ok) setErr(done.message);
-    else if (k !== "proposal") h.sheet(null);
+    if (k === "proposal" && k !== r.stage) return void h.propose(r);
+    h.sheet(null);
+    if (k !== r.stage) void h.act({ type: "pipeline.move", id: r.id, stage: k as "sent", from }, { key: r.id });
   };
   return (
     <>
-      <Choices label="The deal's stage" items={[...OPEN_STAGES, "won" as Stage].map((k) => ({ k, t: k === "won" ? "They signed" : STAGE_WORDS[k] }))} on={to ?? r.stage} busy={!!to} set={(k) => void move(k)} />
-      <Say>{err}</Say>
+      <Choices label="The deal's stage" items={[...OPEN_STAGES, "won" as Stage].map((k) => ({ k, t: k === "won" ? "They signed" : STAGE_WORDS[k] }))} on={r.stage} set={move} />
       {/* A won deal is a client: it ends with its work, never as a lost deal. */}
       {r.stage !== "won" && (
         <div className="pn-pair">
-          <Big soft busy={!!to} onClick={() => (h.sheet(null), h.go({ k: "hold", id: r.id }))}>
+          <Big soft onClick={() => (h.sheet(null), h.go({ k: "hold", id: r.id }))}>
             Put on hold
           </Big>
-          <Big soft busy={!!to} onClick={() => (h.sheet(null), h.go({ k: "lose", id: r.id }))}>
+          <Big soft onClick={() => (h.sheet(null), h.go({ k: "lose", id: r.id }))}>
             Deal is lost
           </Big>
         </div>
@@ -370,7 +366,7 @@ function Uncounted() {
             <span className="pn-row-t">
               <b>{title(r)}</b>
             </span>
-            <span className="pn-link">{r.value || r.once ? "Add start month" : "Add a price"}</span>
+            <span className="pn-link">{r.value || r.once ? "Add start date" : "Add a price"}</span>
           </button>
         </li>
       ))}
@@ -395,8 +391,10 @@ function MoreBody({ r }: { r: PipelineRec }) {
     r.stage === "sent" && !there.has("replied") && ["They replied", go(() => h.tap("replied", r))],
     did && [did.t, go(() => h.did(did.go, r))],
     live && !there.has("signed") && ["They signed", () => h.sheet({ k: "signed", id: r.id })],
+    !!r.name && [CHANGE_COMPANY, () => h.sheet({ k: "company", id: r.id })],
     r.stage !== "won" && r.stage !== "lost" && !there.has("lose") && ["Deal is lost", go(() => h.go({ k: "lose", id: r.id }))],
     live && ["Put on hold", go(() => h.go({ k: "hold", id: r.id }))],
+    (open || r.stage === "won") && !there.has("day") && [r.remind ? "Change the reminder" : "Set a reminder", go(() => h.go({ k: "remind", id: r.id }))],
     live && !there.has("meet") && [r.meet ? "Change the call" : "Set a call", go(() => h.go({ k: "meet", id: r.id }))],
     ["Move the deal", () => h.sheet({ k: "stage", id: r.id })],
     !!r.name && ["See who can introduce you", go(() => openWay(r.company))],
@@ -423,13 +421,36 @@ function MoreBody({ r }: { r: PipelineRec }) {
   );
 }
 /** What Merlin saw and got wrong, taken back in one tap. */
-const FIXES = { notReply: "They didn't reply", notMeeting: "That meeting isn't theirs", notWon: "Not won yet" } as const;
+const FIXES = { notReply: "They didn't reply", notMeeting: "That's a different meeting", notWon: "Not won yet" } as const;
+
+/** "Change company": the deal goes to the right one, with its price, dates, notes and people. */
+function Company({ r }: { r: PipelineRec }) {
+  const h = useHost();
+  const toast = useToast();
+  return (
+    <ChangeCompany
+      known={h.c.infos.filter((i) => !i.c.hidden && i.c.name).map((i) => ({ name: i.c.name, domain: i.domain }))}
+      save={async ({ name, site, company }) => {
+        const a = await tapDeal(toast, { type: "pipeline.company", id: r.id, name, ...(site ? { site } : {}), ...(company ? { company } : {}) }, true, () => void h.c.refresh());
+        if (!a.ok) return a.message;
+        h.sheet(null);
+        // A company named a moment ago is in the member's list from now on.
+        void h.c.refresh();
+        return null;
+      }}
+      twin={(to) => {
+        const d = h.deals.find((x) => x.id !== r.id && ((!!to.company && x.company === to.company) || x.name?.toLowerCase() === to.name.toLowerCase()));
+        return d ? () => (h.sheet(null), h.go({ k: "deal", id: d.id })) : null;
+      }}
+    />
+  );
+}
 
 function Remove({ r }: { r: PipelineRec }) {
   const { h, err, busy, run } = useForm(`${r.id}:remove`, {});
   return (
     <>
-      <p className="pn-line">Its notes, people and history go too.</p>
+      <p className="pn-line">The notes and history are deleted too.</p>
       <Say>{err}</Say>
       <Big danger busy={busy} onClick={() => void run({ type: "pipeline.remove", id: r.id }).then((ok) => ok && (dropDrafts(r.id), h.shut()))}>
         Remove the deal

@@ -10,7 +10,7 @@ import type { SowDraft } from "../lib/moneyTypes";
 const USUAL: Record<string, string> = {
   kind: "By the month / By the hour / For a project",
   until: "Month to month / 3 months / 6 months / 12 months",
-  then: "Month to month / Renews / Ends",
+  then: "Month to month / It renews / It ends",
   early: "No / Yes, 30 days' notice / Yes, 60 days' notice / Not sure",
   notice: "None / 30 days / 60 days / Not sure",
   signed: "Yes, signed / Said yes, not signed",

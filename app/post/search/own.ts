@@ -15,6 +15,7 @@ export interface OwnName {
   company?: string;
   client?: string;
   case?: string;
+  deal?: string;
 }
 const STALE_MS = 3_000;
 let list: OwnName[] | null = null;
@@ -73,4 +74,4 @@ export function ownMatches(own: readonly OwnName[], q: string): OwnName[] {
   });
 }
 /** Where it was typed, under its name. */
-export const ownSub = (o: OwnName): string => (o.client ? "Your client in Money" : "On your case study");
+export const ownSub = (o: OwnName): string => (o.client ? "Your client in Money" : o.case ? "On your case study" : o.deal ? "In your pipeline" : "You added it");

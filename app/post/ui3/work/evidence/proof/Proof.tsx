@@ -2,18 +2,21 @@
 /** The member's Proof page in Merlin: who read it over 30 days, and what is on it. */
 import { useEffect, useState } from "react";
 import { BrandLogo } from "../../../../../ui/BrandLogo";
+import { useOver } from "../../../../../ui/instant";
 import { useToast } from "../../../../../ui/shared";
 import { PROOF_LIMITS } from "@/lib/proof/types";
 import { howLong } from "@/lib/visitors/words";
 import { openPlans } from "../../../../Billing";
+import { tapVia } from "../../../../instantStores";
 import { Failed, Skel, Switch } from "../../parts";
 import type { CaseRow, CasesView } from "../cases/api";
 import { Field } from "../cases/Fields";
 import { nameOf, theirs } from "../cases/model";
 import * as api from "./api";
 import { Look } from "./Look";
-import { OwnAddress } from "./Own";
+import { OwnRow } from "./Own";
 import { Address, HELD, plainUrl } from "./Public";
+import { SiteOffer } from "./Site";
 
 export const short = (secs: number) => howLong(secs).replace(/minutes?/, "min").replace(/seconds?/, "sec");
 export const Mark = ({ src, name }: { src: string | null | undefined; name: string }) =>
@@ -22,7 +25,7 @@ export const Mark = ({ src, name }: { src: string | null | undefined; name: stri
 const logoOf = (r: CaseRow | undefined) => (r?.c.clientNamed ? r.c.page.brand?.logo : null);
 const peopleWords = (n: number) => `${n} ${n === 1 ? "person wants" : "people want"} to talk to you.`;
 
-export function Numbers({ v, cases, onView, onEdit, onLeads }: { v: api.ProofView; onView: (v: api.ProofView) => void; cases: CaseRow[]; onEdit: () => void; onLeads: () => void }) {
+export function Numbers({ v, cases, onView, onEdit, onLeads, onSite }: { v: api.ProofView; onView: (v: api.ProofView) => void; cases: CaseRow[]; onEdit: () => void; onLeads: () => void; onSite: () => void }) {
   const [n, setN] = useState<api.ProofNumbers | null>(null);
   const [err, setErr] = useState("");
   const load = async () => {
@@ -119,6 +122,8 @@ export function Numbers({ v, cases, onView, onEdit, onLeads }: { v: api.ProofVie
             </section>
           ) : v.talk === "pro" && n.readers && !v.no.includes("talk") ? (
             <TalkOffer readers={n.readers} onNo={() => void api.no("talk").then((r) => !api.failed(r) && onView(r))} />
+          ) : v.site === "off" && !v.no.includes("site") ? (
+            <SiteOffer onGo={onSite} onNo={() => void api.no("site").then((r) => !api.failed(r) && onView(r))} />
           ) : null}
         </>
       )}
@@ -154,12 +159,18 @@ function TalkOffer({ readers, onNo }: { readers: number; onNo: () => void }) {
   );
 }
 
-export function Edit({ v, view, onView, onCase, onCompany, onDown }: { v: api.ProofView; view: CasesView; onView: (v: api.ProofView) => void; onCase: (id: string) => void; onCompany: () => void; onDown: () => void }) {
+export function Edit({ v: held, view, onView, onCase, onCompany, onDown, onSite, onMenu, onOwn }: { onMenu: () => void; onOwn: () => void; onSite: () => void; v: api.ProofView; view: CasesView; onView: (v: api.ProofView) => void; onCase: (id: string) => void; onCompany: () => void; onDown: () => void }) {
   const toast = useToast();
+  const v = useOver(api.proofLane, held);
   const h = v.home!;
   const [head, setHead] = useState(h.head);
   const [busy, setBusy] = useState("");
   const [sure, setSure] = useState(false);
+  // A switch shows the tap at once and saves behind it (app/ui/instant.ts).
+  const tap = async (k: string, show: (x: api.ProofView) => api.ProofView, work: () => Promise<api.ProofView | api.Fail>, say: string) => {
+    const r = await tapVia(api.proofLane, k, show, work, onView);
+    if (!r.overtaken) toast(r.ok ? say : r.message, !r.ok, { only: true });
+  };
   const run = async (k: string, work: () => Promise<api.ProofView | api.Fail>, say: string, done?: () => void) => {
     if (busy) return;
     setBusy(k);
@@ -198,7 +209,7 @@ export function Edit({ v, view, onView, onCase, onCompany, onDown }: { v: api.Pr
                   </button>
                 ) : null}
                 {v.pages[r.id] ? (
-                  <Switch on={on} disabled={!!busy || v.pages[r.id].held} set={(x) => void run(r.id, () => (x ? api.publish(r.id, v.pages[r.id].hide) : api.unpublish(r.id)), x ? `${who} is public` : `${theirs(who)} page is down`)} label={`Show ${who}`} />
+                  <Switch on={on} disabled={v.pages[r.id].held} set={(x) => void tap(r.id, (y) => ({ ...y, order: x ? [...y.order.filter((z) => z !== r.id), r.id] : y.order.filter((z) => z !== r.id) }), () => (x ? api.publish(r.id, v.pages[r.id].hide) : api.unpublish(r.id)), x ? `${who} is public` : `${theirs(who)} page is down`)} label={`Show ${who}`} />
                 ) : (
                   <button type="button" className="m-btn m-btn-secondary" onClick={() => onCase(r.id)}>
                     Check and publish
@@ -216,7 +227,7 @@ export function Edit({ v, view, onView, onCase, onCompany, onDown }: { v: api.Pr
                 Show my Revenue Nomad reviews
                 <small>{`${v.reviews} ${v.reviews === 1 ? "review" : "reviews"} on your profile`}</small>
               </span>
-              <Switch on={h.rn} disabled={!!busy} set={(x) => void run("rn", () => api.home({ rn: x }), x ? "Your reviews are on the page" : "Your reviews are off the page")} label="Show my Revenue Nomad reviews" />
+              <Switch on={h.rn} set={(x) => void tap("rn", (y) => (y.home ? { ...y, home: { ...y.home, rn: x } } : y), () => api.home({ rn: x }), x ? "Your reviews are on the page" : "Your reviews are off the page")} label="Show my Revenue Nomad reviews" />
             </div>
           </div>
         ) : null}
@@ -241,7 +252,33 @@ export function Edit({ v, view, onView, onCase, onCompany, onDown }: { v: api.Pr
             ) : null}
           </div>
         </form>
-        {v.own ? <OwnAddress site={v.company?.site || v.guess} onLive={() => void api.view().then((r) => (api.failed(r) ? undefined : onView(r)))} /> : null}
+        {v.site && h.on ? (
+          <div className="prf-list">
+            <div className="prf-r" data-site-row={v.site}>
+              <span>
+                Case studies in your website’s menu
+                <small>{v.site === "on" ? "On your website" : "Not there yet"}</small>
+              </span>
+              <button type="button" className="m-btn m-btn-secondary" onClick={onSite} data-connect-site>
+                {v.site === "on" ? "Open" : "Connect my website"}
+              </button>
+            </div>
+          </div>
+        ) : null}
+        {v.menu && h.on ? (
+          <div className="prf-list">
+            <div className="prf-r">
+              <span>
+                Your website’s menu on this page
+                <small>{v.menu.links ? "Buyers see it" : "Not there yet"}</small>
+              </span>
+              <button type="button" className="m-btn m-btn-secondary" onClick={onMenu} data-menu-open>
+                {v.menu.links ? "Change" : "Add my menu"}
+              </button>
+            </div>
+          </div>
+        ) : null}
+        {v.own ? <OwnRow own={v.own} onOpen={onOwn} /> : null}
         <div className="cst-acts">
           <button type="button" className="m-btn m-btn-secondary cst-b1" onClick={onCompany}>
             {v.company ? "Change my company" : "Add your company"}
@@ -266,7 +303,7 @@ export function Edit({ v, view, onView, onCase, onCompany, onDown }: { v: api.Pr
       </section>
       <aside>
         <p>What buyers see</p>
-        <Look ask={{ head: typed }} key={`${v.order.join()} ${h.rn} ${v.company?.at ?? ""}`} label="Your Proof page" />
+        <Look ask={{ head: typed }} key={`${v.menu?.links?.length ?? 0} ${v.order.join()} ${h.rn} ${v.company?.at ?? ""}`} label="Your Proof page" />
       </aside>
     </div>
   );

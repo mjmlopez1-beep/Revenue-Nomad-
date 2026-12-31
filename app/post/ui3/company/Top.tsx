@@ -23,6 +23,8 @@ import { pipelineAct } from "../../pipelineStore";
 import { useApp } from "../../shell/pages";
 import { useUi } from "../../ui";
 import { useCoActs } from "../data";
+import { clientOf } from "../dealState";
+import { askClient } from "../work/pipeline/new/tabAt";
 import { picOf } from "../coIntel";
 import { setDealFocus } from "../dealFocus";
 import { Ic } from "../icons";
@@ -95,10 +97,11 @@ export function TopCardView({ i, name, locked, crystal, record, failed, reload, 
         )}
       </section>
     );
+  const client = clientOf(c.me, i.c.id);
   const rec = record ?? { status: { key: "none" as const, word: "", line: "", at: null, ask: null }, wayIn: { kind: "locked" as const, nodes: [], head: "", button: "", route: null }, nextStep: { key: "open" as const, label: "", due: null, late: 0 } };
-  const t = topOf({ name, locked, empty: !!i.c.empty, record: rec, deal, today, daysSince: (iso) => Math.max(0, sigAgeDays(dayAt(iso), today) ?? 0) });
+  const t = topOf({ name, locked, empty: !!i.c.empty, record: rec, deal, client, today, daysSince: (iso) => Math.max(0, sigAgeDays(dayAt(iso), today) ?? 0) });
   const stages = locked ? null : stagesOf(rec.status.key);
-  const chain = locked || t.act === "reopen" ? [] : chainOf(rec.wayIn, rec.status, deal?.to ?? null);
+  const chain = locked || t.act === "reopen" || t.tab === "Your client" ? [] : chainOf(rec.wayIn, rec.status, deal?.to ?? null);
   const add = async () => {
     setBusy(true);
     const r = await acts.addPipe(i.c.id);
@@ -125,6 +128,8 @@ export function TopCardView({ i, name, locked, crystal, record, failed, reload, 
         return deal?.paper ? openDealPaper(c, deal.paper) : c.openPage("pipeline");
       case "deal":
         return deal && (setDealFocus(deal.id), c.openPage("pipeline"));
+      case "money":
+        return client?.money ? (askClient(client.money), c.openPage("pipeline")) : undefined;
       case "terms":
         return setWon(true);
       case "reopen":
@@ -169,7 +174,7 @@ export function TopCardView({ i, name, locked, crystal, record, failed, reload, 
               <a className="m-btn m-btn-primary" href={find} target="_blank" rel="noopener noreferrer" data-co-go={t.act}>
                 {t.button}
               </a>
-            ) : lead && deal?.stage === "replied" ? null : (
+            ) : (lead && deal?.stage === "replied") || !t.button ? null : (
               <button type="button" className="m-btn m-btn-primary" onClick={go} disabled={busy} aria-busy={busy || undefined} data-co-go={t.act} {...(t.act === "add" ? { "data-co-act": "pipeline" } : t.act === "way" ? { "data-draft-note": "" } : {})}>
                 {t.button}
               </button>

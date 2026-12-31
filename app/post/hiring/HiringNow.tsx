@@ -15,7 +15,8 @@
  *   Waiting   placeholder rows. A read that failed is a short card with Try again.
  *   Back      the page comes back as it was (rows, ask, scroll) from what this tab kept (hireClient.ts), then refreshes.
  */
-import { askedOf, dealWord, pastTarget, stepWords, useDeal } from "../ui3/dealState";
+import { isOpen } from "@/lib/pipeline";
+import { YOUR_CLIENT, askedOf, clientOf, dealWord, pastTarget, stepWords, useDeal } from "../ui3/dealState";
 import { NextStepSheet } from "../ui3/NextStep";
 import { useRecord } from "../ui3/recordStore";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
@@ -103,16 +104,18 @@ function Fresh({ on }: { on: boolean }) {
 
 /** Add to targets on a role's row, or that its company is one already. A locked company opens first: its drawer says how. */
 function TargetBtn({ r }: { r: HireRow }) {
+  const { me } = useApp();
   const inPipe = useTargetIds().has(r.co.id);
   const deal = useDeal(r.co.id);
   const acts = useCoActs();
   const toast = useToast();
   if (r.co.locked) return null;
-  if (inPipe)
+  const client = !!clientOf(me, r.co.id) && !isOpen(deal?.stage ?? "won");
+  if (inPipe || client)
     return (
       <span className="m-btn m-btn-done m-btn-sm" data-in-pipe data-co-act="pipeline">
         <Ic n="check" />
-        {dealWord(deal)}
+        {client ? YOUR_CLIENT : dealWord(deal)}
       </span>
     );
   return (
@@ -685,8 +688,8 @@ export function HiringNow({ embedded = false, onAnswer }: { embedded?: boolean; 
     return true;
   };
   const otherAlert = async (v: SavedViewRec, on: boolean) => {
-    const r = await ui.act({ type: "savedView", op: "alert", id: v.id, list: { alert: { on } } }, { quiet: true });
-    toast(r.message || (on ? "Alert on." : "Alert off."), !r.ok);
+    const r = await ui.act({ type: "savedView", op: "alert", id: v.id, list: { alert: { on } } }, { quiet: true, silentError: true });
+    if (!r.overtaken) toast(r.message || (on ? "Alert on." : "Alert off."), !r.ok);
     if (r.ok) void c.refresh();
   };
 

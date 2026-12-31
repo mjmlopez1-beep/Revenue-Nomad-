@@ -15,7 +15,7 @@ import { trySave } from "../../ui/tryAgain";
 import { useCopy } from "../Credits";
 import type { CoInfo } from "../model";
 import type { Me } from "@/lib/tableTypes";
-import { SOURCE_WORDS, WARMTH_RULES, goneWords, knowWords, type LinkView, type NetCompanyView, type NetPersonView, type NetSource, type NetworkView } from "@/lib/google/types";
+import { GOOGLE_PLACES, SOURCE_WORDS, WARMTH_RULES, goneWords, knowWords, type LinkView, type NetCompanyView, type NetPersonView, type NetSource, type NetworkView } from "@/lib/google/types";
 import { startGoogle } from "./googleStart";
 import { NOTICE_WORDS, countsLine, daysAgo, firstName, load, monthYear, netAct, takeNotice, useNetCompany, useNetwork, useReadAgain, GOOGLE_ERROR_LINE, type GoogleNotice } from "./useNetwork";
 import { useUi } from "../ui";
@@ -823,7 +823,7 @@ export function OnboardGoogle({ onConnect }: { onConnect: () => void }) {
 /* ---------- Pilot metrics (admins): counts only ---------- */
 
 export function NetworkMetrics({ Card, Rows }: { Card: (p: { title: string; children: ReactNode }) => ReactNode; Rows: (p: { items: [string, ReactNode][] }) => ReactNode }) {
-  const [n, setN] = useState<{ connected: number; gmail: number; claude: number; reconnect: number; companies: number; matched: number } | null>(null);
+  const [n, setN] = useState<{ connected: number; places: number; verified: boolean; gmail: number; claude: number; reconnect: number; companies: number; matched: number } | null>(null);
   useEffect(() => {
     let live = true;
     fetch("/api/integrations/google?stats=1", { cache: "no-store" })
@@ -842,6 +842,7 @@ export function NetworkMetrics({ Card, Rows }: { Card: (p: { title: string; chil
       <Rows
         items={[
           ["Members connected to Google", f(n.connected)],
+          ...(n.verified ? [] : ([["Google places used, about", `${f(n.places)} of ${GOOGLE_PLACES}`]] as [string, ReactNode][])),
           ["Members with Gmail (test)", f(n.gmail)],
           ["Members who saved from Claude", f(n.claude)],
           ["Connections that need reconnecting", f(n.reconnect)],

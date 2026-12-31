@@ -1132,7 +1132,7 @@ export async function myAccount(ctx: Ctx): Promise<ToolOut> {
               }
             : {}),
         },
-    ...((me.clients ?? []).length ? { your_clients: (me.clients ?? []).map((c) => ({ company_id: c.id, ...(mv.infos.find((i) => i.c.id === c.id && !i.c.hidden) ? { company: mv.infos.find((i) => i.c.id === c.id)!.c.name } : {}), status: c.words })) } : {}),
+    ...((me.clients ?? []).some((c) => !c.told || c.told.was) ? { your_clients: (me.clients ?? []).filter((c) => !c.told || c.told.was).map((c) => ({ company_id: c.id, ...(mv.infos.find((i) => i.c.id === c.id && !i.c.hidden) ? { company: mv.infos.find((i) => i.c.id === c.id)!.c.name } : {}), status: c.told?.was ?? c.words })) } : {}),
     credits: me.credits,
     ...(me.owed ? { owed: me.owed } : {}),
     earned_today: `${me.earned24h} of ${me.earnCap}`,

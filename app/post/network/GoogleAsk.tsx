@@ -5,38 +5,93 @@
  * for this right before its page: what is read, in the app itself, not only in the Privacy Policy. So nothing goes to Google
  * without it, and nothing else is said here.
  *
- * Two lines come and go. Their pods see names from Google: only while names pass (lib/policy/agree.ts googleLine). Google's
- * warning page: only while RN_GOOGLE_PUBLISHED is on and RN_GOOGLE_VERIFIED is not (lib/google/config.ts googleWarns).
+ * What comes and goes: their pods see names from Google, only while names pass (lib/policy/agree.ts googleLine), with a
+ * switch: off, nothing from it shows by name until they turn it on in What you share, and it stays off in this tab (googleStart.ts
+ * keepPodsNo). A member whose no is on the server already starts with it off (podNo). Google's warning
+ * page, until Google has checked Merlin (RN_GOOGLE_VERIFIED). And the LinkedIn file first when Google has no place left, or when
+ * they came back from Google with nothing.
  */
+import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
 import { GOOGLE_POD_LINE } from "@/lib/policy/words";
 import { ServiceIcon } from "../../ui/ServiceIcon";
 import { useLayer } from "../../ui/layer";
 import { IconX } from "../../ui/shared";
-import { closeGoogle, googleUrl, onGoogleAsk, type GoogleStart } from "./googleStart";
+import onDemand from "../onDemand";
+import { cameBack, closeGoogle, googleUrl, keepPodsNo, onGoogleAsk, saidPodsNo, startGoogle, wentToGoogle, type GoogleStart } from "./googleStart";
 import { useNetwork } from "./useNetwork";
 import "./googleAsk.css";
+
+const ImportPicker = onDemand((loading) => dynamic(() => import("../ui3/ImportPicker").then((m) => m.ImportPicker), { ssr: false, loading }));
 
 export const GOOGLE_ASK = {
   head: "See who you know at each company.",
   reads: ["Names, emails, companies and titles in your contacts", "Names and emails of people you emailed but never saved", "Who you met, and when, from your calendar"],
   foot: "Read-only. Turn it off any time in Settings, Connections.",
   go: "Continue with Google",
-  /** Google's page reads "Google hasn't verified this app". Its Advanced opens the link "Go to Merlin". */
-  warns: "If Google shows a warning, click Advanced, then Go to Merlin.",
+  /** Google's own page warns about an app it hasn't checked. Its Advanced opens the link to go on. */
+  warns: "Google may show a warning. Click Advanced, then the Merlin link.",
+  back: "Google didn't connect.",
+  full: "Google has no place left for Merlin right now.",
+  instead: "Your LinkedIn file shows who you know too.",
+  file: "Add LinkedIn file",
+  again: "Try Google again",
 } as const;
 
-/** What the pop-up says and its one button, for a place that already is a dialog or a step of its own. */
-export function GoogleAsk({ from = "", labelId }: { from?: GoogleStart["from"]; labelId?: string }) {
+/** What the pop-up says and its one button. `onFile` opens the LinkedIn file in its place. */
+export function GoogleAsk({ from = "", labelId, back = false, onFile }: { from?: GoogleStart["from"]; labelId?: string; back?: boolean; onFile?: () => void }) {
   const { view } = useNetwork();
-  const said = !!view?.podLine;
+  const line = !!view?.podLine;
+  // Null: they haven't tapped it in this tab, and the server's word on it can still be on its way.
+  const [tapped, setTapped] = useState<boolean | null>(() => (saidPodsNo() ? false : null));
+  const show = tapped ?? !view?.podNo;
+  const turn = () => {
+    keepPodsNo(show);
+    setTapped(!show);
+  };
+  const said = line && show;
   const [going, setGoing] = useState(false);
-  // Back from Google by the browser's Back: the page may come as it was left, and the button works again.
+  const [returned, setReturned] = useState(back);
+  // Back from Google by the browser's Back: the page may come as it was left.
   useEffect(() => {
-    const again = () => setGoing(false);
+    const again = (e: PageTransitionEvent) => {
+      setGoing(false);
+      if (e.persisted && cameBack()) setReturned(true);
+    };
     window.addEventListener("pageshow", again);
     return () => window.removeEventListener("pageshow", again);
   }, []);
+  const stuck = returned || !!view?.full;
+  const go = () => {
+    setGoing(true);
+    wentToGoogle();
+    window.location.assign(googleUrl(from, said));
+  };
+  const pods = line ? (
+    <div className="ga-pods" data-google-pods>
+      <p id="ga-pods">{GOOGLE_POD_LINE}</p>
+      <button type="button" role="switch" aria-checked={show} aria-labelledby="ga-pods" onClick={turn}>
+        <i aria-hidden />
+      </button>
+    </div>
+  ) : null;
+  const warns = view?.verified ? null : <p data-google-warns>{GOOGLE_ASK.warns}</p>;
+  if (stuck && onFile)
+    return (
+      <div className="ga" data-google-ask="stuck">
+        <ServiceIcon service="google" size={32} />
+        <h2 id={labelId}>{returned ? GOOGLE_ASK.back : GOOGLE_ASK.full}</h2>
+        <p>{GOOGLE_ASK.instead}</p>
+        <button type="button" className="ga-go" data-autofocus data-google-file onClick={onFile}>
+          {GOOGLE_ASK.file}
+        </button>
+        <button type="button" className="ga-go ga-2" data-google-go aria-busy={going} disabled={going} onClick={go}>
+          {returned ? GOOGLE_ASK.again : GOOGLE_ASK.go}
+        </button>
+        {pods}
+        {warns}
+      </div>
+    );
   return (
     <div className="ga" data-google-ask>
       <ServiceIcon service="google" size={32} />
@@ -51,28 +106,17 @@ export function GoogleAsk({ from = "", labelId }: { from?: GoogleStart["from"]; 
           </li>
         ))}
       </ul>
-      {said ? <p data-google-pods>{GOOGLE_POD_LINE}</p> : null}
+      {pods}
       <p>{GOOGLE_ASK.foot}</p>
-      {view?.warns ? <p data-google-warns>{GOOGLE_ASK.warns}</p> : null}
-      <button
-        type="button"
-        className="ga-go"
-        data-autofocus
-        data-google-go
-        aria-busy={going}
-        disabled={going}
-        onClick={() => {
-          setGoing(true);
-          window.location.assign(googleUrl(from, said));
-        }}
-      >
+      {warns}
+      <button type="button" className="ga-go" data-autofocus data-google-go aria-busy={going} disabled={going} onClick={go}>
         {GOOGLE_ASK.go}
       </button>
     </div>
   );
 }
 
-function GoogleAskSheet({ from }: { from?: GoogleStart["from"] }) {
+function GoogleAskSheet({ ask, onFile }: { ask: GoogleStart; onFile: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   useLayer(ref, { onEscape: closeGoogle, tab: "trap", first: (root) => root.querySelector<HTMLElement>("[data-autofocus]") });
   return (
@@ -81,15 +125,25 @@ function GoogleAskSheet({ from }: { from?: GoogleStart["from"] }) {
         <button type="button" className="ga-x" aria-label="Close" onClick={closeGoogle}>
           <IconX size={18} />
         </button>
-        <GoogleAsk from={from} labelId="ga-h" />
+        <GoogleAsk from={ask.from} back={ask.back} labelId="ga-h" onFile={onFile} />
       </div>
     </div>
   );
 }
 
-/** Drawn once, by the shell (TradingPost.tsx). */
-export function GoogleAskHost() {
+/** Drawn once, by the shell (TradingPost.tsx), or by the guided first session in its place: back there after Google, and to its own LinkedIn step for the file. */
+export function GoogleAskHost({ from, onFile }: { from?: GoogleStart["from"]; onFile?: () => void }) {
   const [ask, setAsk] = useState<GoogleStart | null>(null);
-  useEffect(() => onGoogleAsk(setAsk), []);
-  return ask ? <GoogleAskSheet from={ask.from} /> : null;
+  const [file, setFile] = useState(false);
+  useEffect(() => {
+    if (cameBack()) startGoogle({ back: true, from });
+    return onGoogleAsk(setAsk);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return (
+    <>
+      {ask ? <GoogleAskSheet ask={ask} onFile={() => (closeGoogle(), onFile ? onFile() : setFile(true))} /> : null}
+      {file ? <ImportPicker start="linkedin" onClose={() => setFile(false)} backLabel="Done" /> : null}
+    </>
+  );
 }

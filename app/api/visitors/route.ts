@@ -3,8 +3,8 @@ import { clientAddress, limited } from "@/lib/rateLimit";
 import { parseOwn } from "@/lib/ownKeys";
 import { BODY_MAX, askedNotTo, cleanHit, fromHost, isBot, blockOf, networkOf, publicAddress, type Hit } from "@/lib/visitors/core";
 import { bodyUpTo } from "@/lib/visitors/body";
-import { visitorsOn } from "@/lib/visitors/env";
-import { addressKey, noteVisit, siteByKey } from "@/lib/visitors/store";
+import { lookSiteEnv, visitorsOn } from "@/lib/visitors/env";
+import { addressKey, noteTest, noteVisit, siteByKey } from "@/lib/visitors/store";
 
 export const dynamic = "force-dynamic";
 /** Any page may read these answers: they say nothing, and carry no cookie. */
@@ -37,6 +37,8 @@ export async function POST(req: NextRequest): Promise<Response> {
   // block of addresses has a tenth of it at most.
   if (limited(`visitors-block:${site.key}:${addressKey(blockOf(from ?? address))}`, 60, 60_000)) return answer(429);
   if (limited(`visitors-site:${site.key}`, 600, 60_000)) return answer(429);
-  void noteVisit(site, hit, address);
+  // The member's own test: it says the code runs there, and is never a visit.
+  if (hit.mark && site.kind === "website" && lookSiteEnv()) void noteTest(site, hit.mark);
+  else void noteVisit(site, hit, address);
   return answer(204);
 }

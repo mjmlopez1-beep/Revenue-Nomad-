@@ -236,7 +236,7 @@ export function rowsOf(x: { term: Set; also?: Partial<BookTerm>; first?: string 
     if (t.until) put("until", FORM.until, dayFull(t.until));
     else if (x.rel?.length) put("until", FORM.until, LINE.fromFirst(x.rel.length.n, x.rel.length.unit));
     else if (x.monthly) {
-      put("until", FORM.until, LINE.monthly);
+      put("until", FORM_MORE.open, LINE.monthly);
       if (!x.read && t.start && !(first! > today)) put("next", LINE.next(t.every), dayLong(nextFrom(t.start, t.every ?? 1, today), today));
     }
     // Said either way, a no too. Once the locked time is over there is nothing left to leave early.

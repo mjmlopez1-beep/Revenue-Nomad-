@@ -19,7 +19,7 @@ import { rmSync } from "node:fs";
 import { makeWorld } from "./perf-world.mts";
 
 const W = makeWorld({ companies: 400, history: false });
-Object.assign(process.env, W.env("http://127.0.0.1:1"), { RN_SLOW: "off" });
+Object.assign(process.env, W.env("http://127.0.0.1:1"), { RN_SLOW: "off", RN_PIPE2: "1", RN_MONEY: "1" });
 globalThis.fetch = (async () => new Response("{}", { status: 200 })) as typeof fetch;
 
 let passes = 0;
@@ -103,6 +103,15 @@ await expect("a conversation (both members)", [B, C], (s) => void (s.conversatio
 await expect("an opt-out or a hidden name (profiles)", "all", (s) => {
   const p = obj(s, "profiles") as Record<string, Record<string, unknown>>;
   s.profiles = { ...p, [A]: { ...(p[A] ?? {}), nameHidden: true } };
+});
+for (const [what, x] of [["an email check mark", { radarEmail: "weekly" }], ["a card saved for later", { ui3Saved: ["c_pf1"] }]] as const)
+  await expect(`${what} (the member's own choice)`, [A], (s) => {
+    const p = obj(s, "profiles") as Record<string, Record<string, unknown>>;
+    s.profiles = { ...p, [A]: { ...(p[A] ?? {}), ...x } };
+  });
+await expect("whether they take leads (others see it)", "all", (s) => {
+  const p = obj(s, "profiles") as Record<string, Record<string, unknown>>;
+  s.profiles = { ...p, [A]: { ...(p[A] ?? {}), leadsOff: true } };
 });
 await expect("names hidden", "all", (s) => void (s.namesHidden = [...((s.namesHidden as string[]) ?? []), A]));
 for (const k of ["names", "closures", "forgets", "grow", "flags", "ownEmails", "firmReview", "leaders", "peers"])
@@ -302,12 +311,22 @@ await expect("a part nobody named", "all", (s) => void (s.zzFresh = { at: Date.n
   w = await who();
   Ways.warmOf(w.seed, w.s, w.m);
   check("...and not once their tap there put its company on Merlin", Ways.carriedCounts().warm === c3.warm + 1);
+  // A client of theirs at a company Warm paths shows: a client is never a target, so it leaves at once.
+  await mutate((s) => void delete (s as unknown as { money?: object }).money);
+  w = await who();
+  const firstRow = Ways.companyInternalOf(w.seed, w.s, Ways.warmOf(w.seed, w.s, w.m).rows[0].id)!;
+  Ways.wayInOf(w.seed, w.s, w.m, firstRow);
+  await mutate((s) => void ((s as unknown as { money: object }).money = { [W.ME.id]: { clients: [{ id: "mc_f", name: "Kvandal Works", companyId: firstRow, terms: [{ id: "mt_f", kind: "monthly", cents: 400000, start: "2026-09-01", at: new Date().toISOString() }], from: "typed", at: new Date().toISOString() }] } }));
+  w = await who();
+  const wayBefore = Ways.carriedCounts().way;
+  Ways.wayInOf(w.seed, w.s, w.m, firstRow);
+  check("a client in Money at a company Warm paths showed: gone from it at once, its way in read again", !Ways.warmOf(w.seed, w.s, w.m).rows.some((r) => Ways.companyInternalOf(w.seed, w.s, r.id) === firstRow) && Ways.carriedCounts().way === wayBefore);
   await mutate((s) => void delete (s as unknown as { money?: object }).money);
   w = await who();
   // Blind means blind: nothing named in WARM_BLIND or WAY_BLIND is read while either is worked out.
-  // Of Money only the companies the member's taps there put on Merlin, asked beside the parts named blind (ways.ts madeKey).
+  // Of Money only who the member's clients are and the companies their taps there put on Merlin, asked beside the parts named blind (ways.ts madeKey).
   const read = new Set<string>();
-  const madeOnly = (k: string) => k === "money" && /madeInMoney/.test(new Error().stack ?? "");
+  const madeOnly = (k: string) => k === "money" && /clientsInMoney|madeInMoney/.test(new Error().stack ?? "");
   const spy = new Proxy(w.s as object, {
     get: (t, k, r) => (typeof k === "string" && !madeOnly(k) && read.add(k), Reflect.get(t, k, r)),
     has: (t, k) => (typeof k === "string" && read.add(k), Reflect.has(t, k)),

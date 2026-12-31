@@ -51,6 +51,8 @@ export function changeCompany(seed: Seed, s: State, me: Member, log: P.PipelineL
   const known = to ? on.nameOf(to) : null;
   // Hidden in a case study of theirs, and Merlin has no such company: it is not added, and a deal is with one that is.
   if (!to && hiddenInCases(s, me.id)(v.name, v.site)) return refuse(NO.hidden(v.name));
+  // A made-up account's names go on no list others see, as in Money (table.ts namesForReal).
+  if (!to && !T.namesForReal(seed.members, s, me.id)) return refuse(NO.practice);
   if (!to && own) {
     const fixed = nameAnew(seed, s, from, v.name, v.site);
     if (fixed) {

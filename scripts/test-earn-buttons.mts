@@ -63,7 +63,12 @@ const inrow = css.match(/:is\(\.m-give\.sm, \.pc-dl dd \.m-give\) \{[^}]*\}/)?.[
 check("in a table or fact row: inline words at the row's size, underlined, no fill, no edge", /display: inline-block;/.test(inrow) && /font-size: inherit;/.test(inrow) && /vertical-align: baseline;/.test(inrow) && /background: none;/.test(inrow) && /box-shadow: none;/.test(inrow) && /text-decoration: underline;/.test(inrow), inrow);
 check("in a row the 44 target is padding behind the words, the row keeps its height", /padding: 12px 4px;\s*margin: -12px -4px;/.test(inrow) && /line-height: 20px;/.test(inrow) && /@media \(max-width: 767px\) \{[\s\S]*?:is\(\.m-give\.sm, \.pc-dl dd \.m-give\) \{\s*min-height: 44px;/.test(css));
 check("in a row the coin is smaller and the plus icon goes", /:is\(\.m-give\.sm, \.pc-dl dd \.m-give\)\[data-earn\]::before \{[^}]*height: 17px;/.test(css) && /:is\(\.m-give\.sm, \.pc-dl dd \.m-give\) svg \{\s*display: none;/.test(css));
-check("a missing fact: Add in its row, with what it earns", /<FactCell t=\{t\} cell=\{cell\} \/>/.test(src("app/post/ui3/company/Cards.tsx")) && /className="m-give sm"/.test(src("app/post/ui3/company/Cards.tsx")));
+check("a missing fact: Add in its row, with what it earns", /<FactCell t=\{t\} cell=\{cell\} \/>/.test(src("app/post/ui3/company/Cards.tsx")) && /<AddBtn label="Add" what=\{`who leads/.test(src("app/post/ui3/company/Cards.tsx")));
+// Owner, Dec 30, 2026: on a company's page and a person's card, every button that adds is a missing fact's dashed "+ Add +1".
+for (const f of ["app/post/ui3/company/People.tsx", "app/post/ui3/company/Cards.tsx", "app/post/ui3/CompanyPeople.tsx", "app/post/ui3/PersonCard.tsx", "app/post/clay/Clay.tsx", "app/post/company/CompanyPage.tsx"]) {
+  const adds = [...src(f).matchAll(/<button\b(?:(?!<\/button>)[\s\S])*<\/button>/g)].map((m) => m[0]).filter((b) => /className="(m-give|btn)\b/.test(b) && /earnMark\(/.test(b) && />\s*(<Ic n="plus" \/>\s*)?\+? ?(Add|\{)/.test(b) && !/Confirm/.test(b));
+  check(`${f}: no Add for a credit has another look`, !adds.length, adds);
+}
 // One look (task 196): the brand's light skin is the only one, so the coin stays lime and no dark override recolours it.
 check("the brand's light skin keeps lime: the coin is the volt, and no dark theme recolours it", /--earn: var\(--volt\);/.test(css) && !/\.ui3:not\(\[data-skin="merlin"\]\)/.test(css) && !/--earn: #8fdcb9;/.test(css));
 check("the coin: the button's own number, read aloud as nothing extra", /content: "\+" attr\(data-earn\) \/ "";/.test(css));
@@ -88,7 +93,6 @@ const users: [string, number][] = [
   // The one scroll (owner, Dec 22, 2026): the page's earn buttons are in company/ now, each said once.
   ["app/post/ui3/CompanyPeople.tsx", 1],
   ["app/post/ui3/company/People.tsx", 2],
-  ["app/post/ui3/company/Cards.tsx", 1],
   ["app/post/ui3/PersonCard.tsx", 9],
   ["app/post/clay/Clay.tsx", 1],
   ["app/post/NoEmail.tsx", 1],

@@ -1398,14 +1398,14 @@ export function setDeal(e: PipelineEntry, o: { value?: DealValue | null; pitch?:
       if (e.more) putMore(e, newPrice(e.more, false));
       if (o.value) (e.value = o.value), delete e.once;
       else delete e.value;
-      logLine(e, now === null ? "Value taken off" : `Value: ${monthWords(now)}`, nowMs);
+      logLine(e, now === null ? "Price removed" : `Value: ${monthWords(now)}`, nowMs);
       changed = true;
     }
   }
   if (o.pitch !== undefined && (o.pitch ?? null) !== (e.pitch ?? null)) {
     if (o.pitch) e.pitch = o.pitch;
     else delete e.pitch;
-    logLine(e, o.pitch ? `Seat pitched: ${o.pitch}` : "Seat pitched taken off", nowMs);
+    logLine(e, o.pitch ? `Role: ${o.pitch}` : "Role removed", nowMs);
     changed = true;
   }
   return changed;
@@ -1493,7 +1493,7 @@ export function cleanAhead(raw: unknown, from: string): string | DealSay {
 /** The month work starts, from this month on. */
 export function cleanStart(raw: unknown, today: string): string | DealSay {
   const m = String(raw ?? "");
-  if (!isMonth(m)) return { error: "Pick the month work starts." };
+  if (!isMonth(m)) return { error: "Pick a start date." };
   if (m < monthOf(today)) return { error: "That month is over. Pick this month or a later one." };
   if (monthsApart(monthOf(today), m) > YEARS_AHEAD * 12) return { error: "Pick a start month in the next three years." };
   return m;
@@ -1544,7 +1544,7 @@ export function cleanTerms(raw: { amount?: unknown; per?: unknown; start?: unkno
   }
   if (raw.months !== undefined) {
     const n = raw.months === null || raw.months === "" ? null : Number(raw.months);
-    if (n !== null && !(Number.isInteger(n) && n >= 1 && n <= DEAL_MONTHS_MAX)) return { error: `Pick how long, from 1 to ${DEAL_MONTHS_MAX} months, or Ongoing.` };
+    if (n !== null && !(Number.isInteger(n) && n >= 1 && n <= DEAL_MONTHS_MAX)) return { error: `Pick a contract length from 1 to ${DEAL_MONTHS_MAX} months, or Ongoing.` };
     out.months = n;
   }
   if (raw.then !== undefined) {
@@ -1615,7 +1615,7 @@ export function setTerms(e: PipelineEntry, t: DealTerms, nowMs: number, today: s
     else if (t.once) (e.once = t.once), delete e.value;
     else delete e.value, delete e.once;
     const price = priceWords({ ...saysNow(e), more: t.more ?? null });
-    if (price !== had.price) logLine(e, price ? `${e.value && !t.more?.by ? "Value" : "Price"}: ${price}` : "Value taken off", nowMs);
+    if (price !== had.price) logLine(e, price ? `${e.value && !t.more?.by ? "Value" : "Price"}: ${price}` : "Price removed", nowMs);
   }
   if (t.months !== undefined) {
     if (t.months) e.months = t.months;
@@ -1674,7 +1674,7 @@ export function setRemind(e: PipelineEntry, o: { day: string | null; text?: stri
     // The follow-up that waited for that day is due when any other would be.
     if (e.due === e.remind.day) e.due = e.meet?.day ?? nextDue(e.stage, nowMs);
     delete e.remind;
-    logLine(e, "Reminder taken off", nowMs);
+    logLine(e, "Reminder removed", nowMs);
     return true;
   }
   e.remind = { day: o.day, ...(o.text ? { text: o.text } : {}), at: iso(nowMs) };
@@ -1688,7 +1688,7 @@ export function setMeet(e: PipelineEntry, o: { day: string; time?: string | null
     if (!e.meet) return false;
     delete e.meet;
     e.due = nextDue(e.stage, nowMs);
-    logLine(e, "Call taken off", nowMs);
+    logLine(e, "Call removed", nowMs);
     return true;
   }
   forward(e, "meeting", nowMs);
@@ -1999,10 +1999,13 @@ export function forgetUndo(log: PipelineLog, nowMs: number): number {
   return n;
 }
 
+/** What a deal added at Proposal comes with (new/AddTerms.tsx): the first questions of "pipeline.terms". */
+export type AddedTerms = Pick<Extract<PipelineDealAction, { type: "pipeline.terms" }>, "amount" | "per" | "start" | "months" | "then" | "more">;
+
 /** The actions Add a deal and a deal's card send (lib/pipelineActions.ts takes them with the rest of "pipeline.*"). */
 export type PipelineDealAction =
   /** Add a deal by hand at a company the member can see (its public id): its stage, value and the seat pitched. */
-  | { type: "pipeline.deal"; companyId: string; stage?: MoveStage; value?: number | string | null; pitch?: string | null }
+  | { type: "pipeline.deal"; companyId: string; stage?: MoveStage; value?: number | string | null; pitch?: string | null; /** RN_PIPE2, at Proposal: what was proposed, saved with the deal. A deal they have already keeps its own. */ terms?: AddedTerms }
   /** Change what a deal is worth a month, or the seat pitched (null takes it off; left out keeps it). */
   | { type: "pipeline.value"; id: string; value?: number | string | null; pitch?: string | null; /** What the form showed (null: nothing): a change over another one is refused (CHANGED). */ was?: { value?: number | null; pitch?: string | null } }
   /** Undo the member's last tap on a deal (a few minutes): it goes back as it was, or out when the tap created it. RN_PIPE2: `ids`, every deal one tap changed, and `at`, which tap (PipelineRec.undoAt). */

@@ -16,6 +16,7 @@ import { forgetPlaces } from "./place";
  *                  A tab's own storage says whose it is as well (keptText.ts tabIsFor): one that was put away while members changed
  *                  elsewhere opens on the new member's name with the old one's words still in it.
  */
+import { mayLose } from "./instant";
 import { DAYS, NOW, OURS, countOut, forgetTyped, tabIsFor } from "./keptText";
 
 export const TAB_HEADER = "x-rn-tab";
@@ -23,8 +24,35 @@ export const TAB_HEADER = "x-rn-tab";
 export const SWITCHED_HEADER = "x-rn-switched";
 /** NOW: who is signed in here ("" when nobody is, OUT after a tap on Sign out). Every open tab hears it change. */
 const OUT = "-";
+/**
+ * A sign-out on its way from a page that was shut meanwhile (OUT, when, and who): nobody hears whether Merlin got it. Every open tab,
+ * and one opened now, hides what it shows and asks Merlin until nobody is signed in. After GOING_MS it shows what is true.
+ */
+const GOING_MS = 10_000;
+const ASK_MS = 250;
+const goingFor = (id: string | null): number => {
+  const [, at, who] = /^-(\d+):(.*)$/.exec(read(NOW) ?? "") ?? [];
+  const left = at && (!who || !id || who === id) ? Number(at) + GOING_MS - Date.now() : 0;
+  return left > 0 && left <= GOING_MS ? left : 0;
+};
+const plain: typeof fetch = typeof window === "undefined" ? fetch : window.fetch.bind(window);
+/** Until Merlin says that `id` is not signed in here any more, or the time is up. */
+async function goneFor(id: string | null): Promise<void> {
+  const was = read(NOW);
+  while (goingFor(id)) {
+    const ask = new AbortController();
+    const end = setTimeout(() => ask.abort(), goingFor(id));
+    const r = await plain("/api/table?unread=1", { cache: "no-store", signal: ask.signal, headers: id ? { [TAB_HEADER]: id } : {} }).catch(() => null);
+    clearTimeout(end);
+    if (r && (r.status === 401 || r.headers.get(SWITCHED_HEADER) === "1")) return void (read(NOW) === was && write(NOW, OUT));
+    await new Promise((ok) => setTimeout(ok, ASK_MS));
+  }
+}
 /** The last member whose things are in this browser's storage. */
 const LAST = "tp_who";
+
+/** In a tab's own storage: the setting that may not have saved before it left, and whose. */
+const LOST = "tp_lost";
 
 let owner: string | null = null;
 let leaving = false;
@@ -63,20 +91,38 @@ function clearLast(): void {
 }
 
 /** Off the screen at once, then loaded again. `home`: at the front page, since the address was the last member's place. */
-function leave(home: boolean): void {
+function leave(home: boolean, who = owner): void {
   if (leaving) return;
   leaving = true;
+  // A switch still on its way here, and nobody could ask this tab to finish first (clearTheWay): it says so when it is looked at again.
+  const lost = home ? mayLose() : null;
   document.documentElement.style.visibility = "hidden";
   if (home) forgetPlaces();
   // Before the page goes: a screen that keeps its unsaved words on the way out keeps none after Sign out.
-  if (read(NOW) === OUT) forgetTyped();
+  if (read(NOW)?.startsWith(OUT)) forgetTyped();
   // Somebody else is signed in now, or this one signed out: nothing of the tab's own waits for the next. A sign-in that ran out keeps its words.
   if (home && read(NOW) && read(NOW) !== owner)
     try {
       window.sessionStorage.clear();
     } catch {}
-  if (home) window.location.replace("/");
-  else window.location.reload();
+  if (lost)
+    try {
+      window.sessionStorage.setItem(LOST, JSON.stringify({ who: owner, line: lost }));
+    } catch {}
+  const load = () => (home ? window.location.replace("/") : window.location.reload());
+  if (goingFor(who)) void goneFor(who).then(load);
+  else load();
+}
+
+/** The line about that, once: for the member it happened to, or the front page nobody is signed in on. Never for somebody else. */
+export function takeLost(id: string | null): string | null {
+  try {
+    const x = JSON.parse(window.sessionStorage.getItem(LOST) ?? "null") as { who: string; line: string } | null;
+    window.sessionStorage.removeItem(LOST);
+    return x && (!id || id === x.who) ? x.line : null;
+  } catch {
+    return null;
+  }
 }
 
 export function claimTab(id: string | null): boolean {
@@ -89,6 +135,8 @@ export function claimTab(id: string | null): boolean {
     return false;
   }
   if (!id) return true;
+  // Opened while a sign-out is on its way: nothing is drawn until Merlin has it.
+  if (goingFor(id)) return leave(true, id), false;
   const last = read(LAST);
   // Before this was kept: another member's counts in the storage say somebody else was here.
   const stranger = last ? last !== id : strangers(id);
@@ -128,6 +176,22 @@ export function saySignedOut(): void {
   write(NOW, OUT);
   forgetTyped();
 }
+/** The page is shut or left with the sign-out only just sent. What they typed goes now; the other tabs wait for Merlin's word (goneFor). */
+export function sayLeaving(): void {
+  const now = read(NOW);
+  countOut();
+  write(NOW, `${OUT}${Date.now()}:${owner ?? (now?.startsWith(OUT) ? "" : now) ?? ""}`);
+  forgetTyped();
+}
+/** Sends the sign-out. The page shut before its answer: the other tabs are told all the same. */
+export async function sending<T>(send: () => Promise<T>): Promise<T> {
+  window.addEventListener("pagehide", sayLeaving);
+  try {
+    return await send();
+  } finally {
+    window.removeEventListener("pagehide", sayLeaving);
+  }
+}
 /** Signed out: this page and every other open tab go to the front page, with nothing kept in memory. */
 export function leaveSignedOut(): void {
   saySignedOut();
@@ -141,7 +205,6 @@ const moved = () => {
 };
 
 if (typeof window !== "undefined") {
-  const plain = window.fetch.bind(window);
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : null;
     if (!owner || !url || !(url.startsWith("/api/") || url.startsWith(`${window.location.origin}/api/`))) return plain(input, init);

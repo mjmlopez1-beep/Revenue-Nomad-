@@ -23,6 +23,7 @@
  * note being changed), then the page, and focus goes back to the row it was opened from. The tabs
  * are a tab list: Left and Right move between them, Home and End go to the ends.
  */
+import { onlyYou } from "@/lib/policy/words";
 import { SlackConnect } from "../../ui/SlackConnect";
 import { crystalHere } from "../todayModel";
 import { junkContact } from "@/lib/junkContact";
@@ -33,7 +34,7 @@ import { FOUND_NOTE, COMPANY_PRICE_SAY, TRIAL_OPENS_DAILY } from "@/lib/tableFie
 import { CompanyLogo, IconChevron, IconExternal, IconX, hrefFor, post, useToast, val } from "../../ui/shared";
 import { noteOpened } from "../opened";
 import { COMPANY_GTM, fitReason, fnGap, noPostingHere, namedFn, shown, type CoInfo, type SeatInfo, isDemandRole } from "../model";
-import { Pro, useUi } from "../ui";
+import { Plus, Pro, useUi } from "../ui";
 import { planPrice } from "../price";
 import { planKind, proOpensUsed } from "../display";
 import { cappedCount, CONTACT_SAY, NOTHING_HERE } from "@/lib/priceWords";
@@ -495,7 +496,7 @@ export function CompanyRecord(props: CompanyRecordProps) {
             <RecordWays i={i} fallback={<SmartWaysIn i={i} />} />
             <YourWayIn i={i} seats={wayInSeatsOf(i, mine)} />
             <p className="co-legend">
-              Each way in reads from you, through a person, to the company. From seats on Merlin{app?.network ? ", and what you brought in" : ""}. Only you see who you know.{" "}
+              Each way in reads from you, through a person, to the company. From seats on Merlin{app?.network ? ", and what you brought in" : ""}. {onlyYou("who you know")}{" "}
               <a
                 className="tp-link"
                 href={app?.hrefOf("warm") ?? "/?p=warm"}
@@ -724,7 +725,7 @@ function AlsoKnown({ companyId, people }: { companyId: string; people: KnownPers
   const addIn = (k: KnownPersonView) => ({ companyId, company: i?.c.name ?? "", own: !!i?.c.added || !!i?.engs.some((e) => e.yours), name: k.name, title: k.title, known: k, knownKey: k.key });
   return (
     <div className="co-also" aria-label="In your contacts, not on Merlin yet">
-      <p className="co-sub">In your own contacts and not on Merlin yet. Only you see them. Add one and earn a credit.</p>
+      <p className="co-sub">In your own contacts and not on Merlin yet. {onlyYou()} Add one and earn a credit.</p>
       <ul className="co-also-list">
         {people.map((k) => (
           <li key={k.key}>
@@ -735,16 +736,13 @@ function AlsoKnown({ companyId, people }: { companyId: string; people: KnownPers
             {/* Someone who reads as made up (lib/junkContact.ts) stays theirs, never offered for a credit. */}
             {!junkContact({ name: k.name, email: k.email }) && <button
               type="button"
-              className="btn btn-sm"
+              className="add"
               data-add-them
               {...(i ? earnMark(addThem.words(addIn(k))?.amt, addThem.words(addIn(k))?.words) : {})}
               onClick={() => (i ? addThem.open(addIn(k)) : ui.openAdd({ companyId, mode: "person" }))}
             >
-              {(i && addThem.words(addIn(k))?.words) ?? (
-                <>
-                  Add them <span className="plus1">+1</span>
-                </>
-              )}
+              + {(i && addThem.words(addIn(k))?.words) ?? "Add them"}
+              <Plus n={i ? addThem.words(addIn(k))?.amt?.credits : 1} />
             </button>}
           </li>
         ))}

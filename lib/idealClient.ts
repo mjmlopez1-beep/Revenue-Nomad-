@@ -346,6 +346,10 @@ export interface ClientFacts {
   end: string | null;
   /** The facts as of when the member worked there (revenue and employees then, else today's). */
   facts: FitFacts;
+  /** Their client on Money: its id there. */
+  money?: string;
+  /** Money says more than the rest does. `was`: what the rest says, null when that is nothing. */
+  told?: { was: string | null };
 }
 
 /** A value as its pick list spells it, or null when it isn't one (learning never invents a value). */

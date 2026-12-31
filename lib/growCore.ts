@@ -176,6 +176,8 @@ export interface KnownPair {
 }
 
 export interface GrowState {
+  /** Google accounts connected so far, of the places Google gives an app it hasn't checked (lib/google placesUsed). A number alone. */
+  googleUsed?: number;
   /** The moment RN_RENEW_LINKS last ran for: everyone here since then has a new sign-in link (lib/signin.ts renewLinks). */
   newLinks?: string;
   /** Member id, or "e:<address hash>" for someone not on Merlin -> when Merlin's own emails went (ISO), the last CAP_DAYS. */

@@ -14,14 +14,15 @@ import { noOf, Room } from "../room";
 import { timed, timedSteps } from "../slow";
 import { crystalBucket } from "../radar/bucket";
 import { createHash, randomBytes, timingSafeEqual } from "crypto";
-import { coverGoogle, googleLine } from "../policy/agree";
+import { coverGoogle, googleLine, googleNo } from "../policy/agree";
 import { forgetNames } from "../policy/names";
-import { ActionError, carriedAcross, committedVersion, peopleCarry, fractionalInternals as F, isAdmin, isCommittedState, loadSeed, loadState, memberByToken, stateUnder, tableInternals as T, type Member, type Seed, type State } from "../table";
+import { ActionError, carriedAcross, committedVersion, peopleCarry, fractionalInternals as F, isAdmin, isCommittedState, loadSeed, loadState, memberByToken, moneyClientsKey, stateUnder, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { Handoffs } from "../db/claims";
+import { growOf } from "../growCore";
 import { functionOf, siteKey } from "../tableFields";
 import { goingNow, undatedSeat } from "../seatNow";
 import {
-  ASKED_MS, CLAUDE_ENTRIES_MAX, CLAUDE_FRACTIONALS_MAX, PEOPLE_MAX, WAITING_DAYS, WAITING_MAX, CLAUDE_NEW_DAILY, CLAUDE_SAVES_DAILY, NOT_REL, NOT_REL_MAX, NOT_REL_WORDS, NOT_SEATS_MAX, SEAT_SURE_MEETINGS, SEAT_SURE_MONTHS, companyScore, companyTouch, companyWarmth,
+  GOOGLE_PLACES, ASKED_MS, CLAUDE_ENTRIES_MAX, CLAUDE_FRACTIONALS_MAX, PEOPLE_MAX, WAITING_DAYS, WAITING_MAX, CLAUDE_NEW_DAILY, CLAUDE_SAVES_DAILY, NOT_REL, NOT_REL_MAX, NOT_REL_WORDS, NOT_SEATS_MAX, SEAT_SURE_MEETINGS, SEAT_SURE_MONTHS, companyScore, companyTouch, companyWarmth,
   isFreeMail, mergeCompany, networkIds, networkOn, touchWords, warmthFor, warmthScore, WARMTH_RANK, domainOf, deleteDayOf, goneExpired, seatConfirmFields,
   type ClaudeFractional, type ClaudeWaiting, type ClientView, type FoundBy, type GoogleLink, type IntroView, type LinkView, type LoosePerson, type LooseView, type MemberNetwork, type NetCompany, type NetCompanyView, type NetPerson, type NetPersonView, type NetworkAnswer,
   type NetworkView, type NotRelWhy, type SeatGuessView, type SetKind, type SetView, type SourceData, type SyncStage,
@@ -41,7 +42,7 @@ const tokenId = (t: object) => tokenIds.get(t) ?? (tokenIds.set(t, ++tokenNext),
 import * as P from "../pipeline";
 import { forgetSource as forgetRouteSource } from "../paths/plan";
 import {
-  MAIN_SCOPES, SCOPE_GMAIL, gmailOwnClient, gmailScopes, gmailTester, googleChecking, googleConfigured, googleVerified, googleWarns, hasCalendar, hasCalendarList, hasContacts, hasGmail, hasOtherContacts,
+  MAIN_SCOPES, SCOPE_GMAIL, gmailOwnClient, gmailScopes, gmailTester, googleConfigured, googleVerified, hasCalendar, hasCalendarList, hasContacts, hasGmail, hasOtherContacts,
 } from "./config";
 import { seal, unseal } from "./crypto";
 import * as G from "./api";
@@ -141,7 +142,7 @@ const same = (a: string, b: string) => {
   return x.length === y.length && timingSafeEqual(x, y);
 };
 
-/** "blocked": Google said no while Merlin's app is neither published nor checked at Google (RN_GOOGLE_PUBLISHED and RN_GOOGLE_VERIFIED off), most likely an account not on its test list. */
+/** "blocked": Google said no while it hasn't checked Merlin (RN_GOOGLE_VERIFIED off): the member's own Cancel, or no place left (GOOGLE_PLACES). */
 export type Outcome = "connected" | "gmail" | "denied" | "blocked" | "scopes" | "failed";
 
 /**
@@ -160,8 +161,8 @@ export async function finishConnect(
   if (!got || !cookie || !same(cookie, raw) || !networkOn() || !googleConfigured()) return { outcome: "failed", from: "" };
   const w = await who(token);
   if (!w || w.m.id !== got.memberId) return { outcome: "failed", from: got.from };
-  // Until Merlin's app is published at Google, its "access_denied" is most often Google turning an account away, not the member's Cancel.
-  if (q.error) return { outcome: q.error === "access_denied" ? (googleVerified() || googleWarns() ? "denied" : "blocked") : "failed", from: got.from };
+  // Until Google has checked Merlin, its "access_denied" may be Google turning the account away as well as the member's Cancel: the words cover both.
+  if (q.error) return { outcome: q.error === "access_denied" ? (googleVerified() ? "denied" : "blocked") : "failed", from: got.from };
   const code = String(q.code ?? "");
   if (!code || code.length > 1000) return { outcome: "failed", from: got.from };
   let t: G.Tokens;
@@ -184,6 +185,7 @@ export async function finishConnect(
     const link: GoogleLink = { token: seal(t.refresh), email: t.email ?? "", scopes: t.scopes.filter((x) => x.startsWith("https://")), connectedAt: now, status: "ok" };
     await T.mutate((s) => {
       const nets = netsOf(s);
+      takePlace(s, w.m.id, link.email);
       nets[w.m.id] = { ...nets[w.m.id], google: link };
       forgetNames(s, w.m.id);
       if (got.said) coverGoogle(s, w.m.id, Date.now());
@@ -892,7 +894,7 @@ export function* companiesSteps(seed: Seed, s: State, n: MemberNetwork | undefin
   // for the member's CRYSTAL_KEEP_MS window (lib/radar/bucket.ts), as their Crystal Ball days are. Read it, never change it.
   if (!isCommittedState(s)) return yield* timedSteps("google.companies", companiesNow(seed, s, n, nowMs, m));
   const memo = companiesMemoOf(seed, s);
-  const k = `${noOf(n)}:${m ? noOf(m) : ""}`;
+  const k = listKey(s, n, m);
   if (!m) {
     let anon = memo.by.get(k);
     if (!anon) memo.by.set(k, (anon = { b: 0, list: yield* timedSteps("google.companies", companiesNow(seed, s, n, nowMs)) }));
@@ -912,9 +914,11 @@ export function* companiesSteps(seed: Seed, s: State, n: MemberNetwork | undefin
 /** The member's company list when it is already kept for this state, else null: nothing is worked out. */
 export function companiesKept(seed: Seed, s: State, n: MemberNetwork, nowMs: number, m: Member): CompaniesList | null {
   if (!isCommittedState(s)) return null;
-  const kept = companiesMemoOf(seed, s).by.get(`${noOf(n)}:${noOf(m)}`);
+  const kept = companiesMemoOf(seed, s).by.get(listKey(s, n, m));
   return kept && kept.b === crystalBucket(m.id, nowMs) ? kept.list : null;
 }
+/** By the network and the member as they stand, and who their clients in Money are (moneyClientsKey, asked beside googleBlind). */
+const listKey = (s: State, n: MemberNetwork, m?: Member): string => `${noOf(n)}:${m ? `${noOf(m)}:${moneyClientsKey(s, m.id)}` : ""}`;
 type CompaniesList = (NetCompanyView & { internal: string })[];
 type CompaniesMemo = { seed: Seed; /** By the network and the member as they stand (noOf): a sync makes a new one, and the old goes last. */ by: Room<{ b: number; list: CompaniesList }> };
 const companiesMemo = new WeakMap<State, CompaniesMemo>();
@@ -1282,13 +1286,12 @@ export async function networkView(token: string | null, nowMs = Date.now()): Pro
     on: true,
     configured: googleConfigured(),
     verified: googleVerified(),
-    ...(googleWarns() ? { warns: true as const } : {}),
-    ...(googleChecking() ? { checking: true as const } : {}),
+    ...(!googleVerified() && placesUsed(w.s) >= GOOGLE_PLACES ? { full: true as const } : {}),
     google: linkView(n?.google),
     gmail: linkView(n?.gmail),
     gmailOffered: !!n?.google && gmailTester(w.m.email, n.google.email),
     gmailOwnClient: gmailOwnClient(),
-    ...(googleLine(w.s, w.m.id) ? { podLine: true as const } : {}),
+    ...(googleLine(w.s, w.m.id) ? { podLine: true as const, ...(googleNo(w.s, w.m.id) ? { podNo: true as const } : {}) } : {}),
     claude: n?.claude ? { at: n.claude.at, companies: Object.keys(n.claude.companies).length } : null,
     claudeLeft: Math.max(0, CLAUDE_SAVES_DAILY - savesToday(n, nowMs)),
     syncing: syncing.has(w.m.id),
@@ -1456,7 +1459,18 @@ export async function forgetClaude(token: string | null): Promise<NetworkAnswer>
 
 /* ---------- Pilot metrics: counts only ---------- */
 
-export async function networkCounts(token: string | null): Promise<{ connected: number; gmail: number; claude: number; reconnect: number; companies: number; matched: number } | null> {
+/** Members with Google connected now. */
+const connectedNow = (s: State): number => Object.values((s as State & { network?: Record<string, MemberNetwork> }).network ?? {}).filter((n) => n.google).length;
+/** Google accounts connected since Merlin began to count, those since gone included: Google never gives a place back. A number alone, never whose. */
+const placesUsed = (s: State): number => Math.max(s.grow?.googleUsed ?? 0, connectedNow(s));
+/** One more place, unless this member reconnects the same account. Call it before the new connection is kept. */
+function takePlace(s: State, memberId: string, email: string): void {
+  const was = netOf(s, memberId)?.google;
+  if (was && was.email === email) return;
+  growOf(s).googleUsed = placesUsed(s) + 1;
+}
+
+export async function networkCounts(token: string | null): Promise<{ connected: number; places: number; verified: boolean; gmail: number; claude: number; reconnect: number; companies: number; matched: number } | null> {
   if (!networkOn()) return null;
   const w = await who(token);
   if (!w || !isAdmin(w.m)) return null;
@@ -1476,7 +1490,7 @@ export async function networkCounts(token: string | null): Promise<{ connected: 
     matched += ids.size;
     for (const id of ids) all.add(id);
   }
-  return { connected, gmail, claude, reconnect, companies: all.size, matched };
+  return { connected, places: placesUsed(w.s), verified: googleVerified(), gmail, claude, reconnect, companies: all.size, matched };
 }
 
 /* ---------- through the member's own Claude (save_my_network, my_network) ---------- */

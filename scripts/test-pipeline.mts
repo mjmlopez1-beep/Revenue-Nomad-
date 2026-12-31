@@ -24,7 +24,7 @@
  *   - follow-ups due on Home, followed, snoozed, Not now and reopened;
  *   - privacy: another member can't read or change an entry, nothing leaks into their view, the
  *     shared table or the export, and the connector never names a person from Google;
- *   - Won: the proposal hook, the terms, Add it as your seat prefilled (credits as usual), the seat
+ *   - Won: the proposal hook, the terms, Add your role prefilled (credits as usual), the seat
  *     confirmed by the win, and a seat added at an open deal is itself the win;
  *   - intros: asked in a conversation, seen and marked made by the other member, credited on the win;
  *   - the connector: my_pipeline, and update_pipeline (move to a stage, Lost, Not now, reopen, notes);
@@ -386,7 +386,7 @@ async function main() {
     check("Sent to Replied: via you, logged as the member's", P.moveEntry(m1, "replied", t0 + DAY) && m1.stage === "replied" && m1.via.replied === "you" && m1.log.at(-1)!.text === "You moved it to Replied" && P.viaLine(m1.via.replied, m1.dates.replied)!.startsWith("You marked it on"));
     P.moveEntry(m1, "meeting", t0 + 2 * DAY);
     P.moveEntry(m1, "proposal", t0 + 3 * DAY);
-    check("to Won by hand: Add it as your seat next, terms allowed", P.moveEntry(m1, "won", t0 + 4 * DAY) && m1.stage === "won" && m1.via.won === "you" && P.nextStep(m1, t0 + 4 * DAY) === "Add it as your seat" && m1.due === null);
+    check("to Won by hand: Add your role next, terms allowed", P.moveEntry(m1, "won", t0 + 4 * DAY) && m1.stage === "won" && m1.via.won === "you" && P.nextStep(m1, t0 + 4 * DAY) === "Add your role" && m1.due === null);
     P.setWonTerms(m1, { pricing: "monthly", rate: 9000, hours: null, start: null, months: null, merlin: false }, t0 + 4 * DAY);
     check("back to Replied: what lies past it goes (Meeting, Proposal, Won and its terms)", P.moveEntry(m1, "replied", t0 + 5 * DAY) && m1.stage === "replied" && !m1.dates.meeting && !m1.dates.proposal && !m1.dates.won && !m1.won && !!m1.dates.sent && !!m1.dates.replied);
     check("Lost keeps the line's dates; out of Lost, the close goes", P.moveEntry(m1, "lost", t0 + 6 * DAY) && !!m1.dates.replied && P.moveEntry(m1, "meeting", t0 + 7 * DAY) && !m1.dates.lost && m1.stage === "meeting" && !!m1.due);
@@ -424,7 +424,7 @@ async function main() {
   check("monthly is the rate; hourly is rate x hours x 52 / 12", P.monthlyValue({ pricing: "monthly", rate: 9000, hours: null }) === 9000 && P.monthlyValue({ pricing: "hourly", rate: 175, hours: 15 }) === 11375);
   const thisMonth = today.slice(0, 7);
   const sf = P.wonSeatFields({ pricing: "hourly", rate: 175, hours: 15, start: thisMonth }, "RevOps", NOW);
-  check("Add it as your seat: the form's own answers", sf.function === "RevOps" && sf.status === "Active" && sf.start === thisMonth && sf.pricing === "Hourly" && sf.rate === "$175/hr" && sf.hours === "15" && sf.type === "Fractional", sf);
+  check("Add your role: the form's own answers", sf.function === "RevOps" && sf.status === "Active" && sf.start === thisMonth && sf.pricing === "Hourly" && sf.rate === "$175/hr" && sf.hours === "15" && sf.type === "Fractional", sf);
   check("a start still to come is left for the member", !("start" in P.wonSeatFields({ pricing: "monthly", rate: 9000, hours: null, start: "2099-01" }, "RevOps", NOW)) && P.wonSeatFields({ pricing: "monthly", rate: 9000, hours: null, start: null }, null, NOW).rate === "$9k/mo");
   check("terms are checked", !!P.cleanWon({ pricing: "hourly", rate: 175 }, NOW).error && !!P.cleanWon({ pricing: "weekly", rate: 1 }, NOW).error && !!P.cleanWon({ pricing: "monthly", rate: -5 }, NOW).error && !!P.cleanWon({ pricing: "monthly", rate: 9000 }, NOW).terms);
 
@@ -639,14 +639,14 @@ async function main() {
   check("update_pipeline adds a note", okTool.ok === true && (await at(ANA, "c_dune"))!.notes.some((x) => x.text.includes("4410")));
   check("Bo's connector can't touch Ana's entry", !!(await refused(tools.updatePipeline(await ctxOf(BO), { entry_id: anaIds[0], action: "lost" }))));
 
-  console.log("\nWon, and Add it as your seat");
+  console.log("\nWon, and Add your role");
   const harbId = await PA.recordPipelineEvent("mem_ana", pub("c_harb"), "proposal_sent");
   let harb = await at(ANA, "c_harb");
   check("the proposal hook opens Harborline at Proposal", !!harbId && harb?.stage === "proposal" && harb.via.proposal === "proposal", harb);
   check("terms can't be given before it's won", !!(await refused(PA.performPipeline(ANA, { type: "pipeline.won", id: harbId, pricing: "monthly", rate: 9000 } as never))));
   await PA.recordPipelineEvent("mem_ana", "c_harb", "signed");
   harb = await at(ANA, "c_harb");
-  check("signed: Won, and the next step is Add it as your seat", harb?.stage === "won" && harb.next === "Add it as your seat", harb);
+  check("signed: Won, and the next step is Add your role", harb?.stage === "won" && harb.next === "Add your role", harb);
   r = await PA.performPipeline(ANA, { type: "pipeline.won", id: harbId, pricing: "hourly", rate: "175", hours: "15", start: thisMonth, months: "6", merlin: true } as never);
   harb = r.pipeline!.entries.find((e) => e.id === harbId)!;
   check("the terms: $175/hr, 15 hours, about $11,375 a month, through Merlin", harb.won?.monthly === 11375 && harb.won.merlin && harb.won.months === 6 && r.pipeline!.wonMonthly >= 11375, harb.won);
@@ -849,7 +849,7 @@ async function main() {
   check("Went quiet, or a made-up stage, can't be chosen", !!(await refused(PA.performPipeline(BO, { type: "pipeline.move", id: bl.id, stage: "quiet" } as never))) && !!(await refused(PA.performPipeline(BO, { type: "pipeline.move", id: bl.id, stage: "signed" } as never))));
   for (const st of ["meeting", "proposal", "won"] as const) r = await PA.performPipeline(BO, { type: "pipeline.move", id: bl.id, stage: st } as never);
   bl = r.pipeline!.entries.find((e) => e.id === bl.id)!;
-  check("Meeting, Proposal, then Won by hand: Add it as your seat, Reopen but no Not a win", bl.stage === "won" && bl.via.won === "you" && bl.next === "Add it as your seat" && bl.fix.includes("reopen") && !bl.fix.includes("notWon"), bl);
+  check("Meeting, Proposal, then Won by hand: Add your role, Reopen but no Not a win", bl.stage === "won" && bl.via.won === "you" && bl.next === "Add your role" && bl.fix.includes("reopen") && !bl.fix.includes("notWon"), bl);
   r = await PA.performPipeline(BO, { type: "pipeline.won", id: bl.id, pricing: "monthly", rate: 8000 } as never);
   check("a Won by hand takes its terms", r.pipeline!.entries.find((e) => e.id === bl.id)!.won?.monthly === 8000, r.message);
   r = await PA.performPipeline(BO, { type: "pipeline.reopen", id: bl.id } as never);
@@ -998,7 +998,7 @@ async function main() {
     const ADS = readFileSync(path.join(process.cwd(), "app/post/pipeline/AddDeal.tsx"), "utf8");
     check("the value box is numeric with its error inline (aria-invalid, described by the error under it)", /inputMode="numeric"[\s\S]{0,200}pattern="\[0-9,\]\*"/.test(ADS) && /aria-describedby=\{valErr \? "pl2-aval-err" : undefined\}/.test(ADS) && /id="pl2-aval-err"/.test(ADS));
     check("picking the company clears what was said about it before", /const choose = async[\s\S]{0,260}setErr\(null\);/.test(ADS) && /const pickRec = [^\n]*setErr\(null\)/.test(ADS));
-    // Fix3 #2: the box had no suggestions, refused "tech" and a brand-new name, and a blocked Add the deal said nothing.
+    // Fix3 #2: the box had no suggestions, refused "tech" and a brand-new name, and a blocked Add deal said nothing.
     check("the company box is the shared company field (suggests as you type, a name or a website in any form)", /<CompanyField value=\{co\} known=\{known\}/.test(ADS) && !/useExactFind|Add it from its website|AddCompany/.test(ADS));
     const infos = [
       { c: { id: "c1", name: "Fintech Harbor" }, domain: "fintechharbor.example" },
@@ -1007,7 +1007,7 @@ async function main() {
     check("a company the member can see is that company: by its id, its name in any case, or its website", AD.dealCompany(infos, { id: "c1", name: "x", website: null })?.c.id === "c1" && AD.dealCompany(infos, { name: "FINTECH harbor", website: null })?.c.id === "c1" && AD.dealCompany(infos, { name: "Whatever", website: "fintechharbor.example" })?.c.id === "c1");
     check("...never a locked one, and a name Merlin doesn't have is nobody's (it is added with the deal)", AD.dealCompany(infos, { name: "Locked Co", website: null }) === null && AD.dealCompany(infos, { name: "Brand New Co", website: null }) === null);
     check("a brand-new company is added with the deal, as the member named it", /type: "add", company: picked\.fresh\.name, website: picked\.fresh\.website \?\? hostOf\(site\.current\) \?\? undefined/.test(ADS) && /setPicked\(\{ fresh: v, name: v\.name \}\)/.test(ADS));
-    check("a blocked Add the deal says why, beside the button", /if \(!picked\) return setErr\(ADD_DEAL_SAY\.none\)/.test(ADS) && /if \(lockedRec\) return setErr\(ADD_DEAL_SAY\.locked\)/.test(ADS) && ADS.indexOf('role="alert" id="pl2-aco-err"') > ADS.indexOf("pl2-stage-l") && ADS.indexOf('role="alert" id="pl2-aco-err"') < ADS.indexOf("pl2-dr-foot") && /Type the company first/.test(AD.ADD_DEAL_SAY.none));
+    check("a blocked Add deal says why, beside the button", /if \(!picked\) return setErr\(ADD_DEAL_SAY\.none\)/.test(ADS) && /if \(lockedRec\) return setErr\(ADD_DEAL_SAY\.locked\)/.test(ADS) && ADS.indexOf('role="alert" id="pl2-aco-err"') > ADS.indexOf("pl2-stage-l") && ADS.indexOf('role="alert" id="pl2-aco-err"') < ADS.indexOf("pl2-dr-foot") && /Pick a company first/.test(AD.ADD_DEAL_SAY.none));
     const SH = readFileSync(path.join(process.cwd(), "app/ui/shared.tsx"), "utf8");
     check("one toast at a time, read out from one live region (the toast itself is not a second one)", /const \[toast, setToast\] = useState<Toast \| null>/.test(SH) && (SH.match(/aria-live=/g) ?? []).length === 1 && /<div className="toasts"( ref=\{\w+\})?>/.test(SH) && !/className=\{`toast[^`]*`\}[^>]*(role=|aria-live)/.test(SH) && /data-toast-live/.test(SH));
     const G = readFileSync(path.join(process.cwd(), "app/globals.css"), "utf8");

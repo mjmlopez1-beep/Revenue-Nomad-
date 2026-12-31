@@ -105,11 +105,15 @@ export function exactCompany(infos: CoInfo[], text: string): CoInfo | null {
   );
 }
 
-/** The member typed this company themselves, by this very name or website (own.ts): it is never offered as new. */
+/** The member typed this company themselves, by this very name, its first words or its website (own.ts): it is never offered as new. */
 export function exactOwn(own: readonly { name: string; site?: string }[], text: string): boolean {
   const host = hostOf(text.trim());
   const key = foldName(text);
-  return own.some((o) => (!!key && foldName(o.name) === key) || (!!host && o.site === host));
+  const starts = (name: string) => {
+    const words = name.trim().split(/\s+/);
+    return words.some((_, n) => foldName(words.slice(0, n + 1).join(" ")) === key);
+  };
+  return own.some((o) => (!!key && starts(o.name)) || (!!host && o.site === host));
 }
 
 /**

@@ -7,6 +7,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useFormEnd, useKept } from "../../../../../ui/keepForm";
 import { BrandLogo } from "../../../../../ui/BrandLogo";
+import { useOver } from "../../../../../ui/instant";
 import { useToast } from "../../../../../ui/shared";
 import { Paper, type PaperPart } from "../../../../../c/Paper";
 import { sourceWords } from "@/lib/cases/compose";
@@ -154,17 +155,15 @@ function Editor({ row, d, part, view, onRow, onClose }: { row: api.CaseRow; d: P
 }
 
 /** The client shows by name everywhere this case study is used, until the member hides it here. */
-export function HideSwitch({ row, onRow }: { row: api.CaseRow; onRow: (r: api.CaseRow) => void }) {
+export function HideSwitch({ row: held, onRow }: { row: api.CaseRow; onRow: (r: api.CaseRow) => void }) {
   const toast = useToast();
-  const [busy, setBusy] = useState(false);
+  const row = useOver(api.rowLane, held);
   const who = row.c.clientName;
   if (!who) return null;
   const set = async (hide: boolean) => {
-    setBusy(true);
-    const r = await api.name(row.id, !hide);
-    setBusy(false);
-    if (api.failed(r)) return toast(r.error, true);
-    onRow(r);
+    const r = await api.tapRow(row.id, "name", (x) => ({ ...x, clientNamed: !hide }), () => api.name(row.id, !hide), onRow);
+    if (r.overtaken) return;
+    if (!r.ok) return toast(r.message, true);
     toast(hide ? `${who} is hidden everywhere` : `The page names ${who}`);
   };
   return (
@@ -173,7 +172,7 @@ export function HideSwitch({ row, onRow }: { row: api.CaseRow; onRow: (r: api.Ca
         <b>Hide the client’s name</b>
         {row.c.clientNamed ? null : <small>Their name, logo and color are off every page and proposal</small>}
       </div>
-      <Switch on={!row.c.clientNamed} set={(v) => void set(v)} disabled={busy} label={`Hide ${theirs(who)} name`} />
+      <Switch on={!row.c.clientNamed} set={(v) => void set(v)} label={`Hide ${theirs(who)} name`} />
     </div>
   );
 }

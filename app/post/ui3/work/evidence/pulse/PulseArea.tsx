@@ -13,9 +13,11 @@
  * Nothing goes to a client but by the member's tap on "Send to".
  */
 import { useMemo, useState, type FormEvent } from "react";
+import { Lane, NOT_SAVED, useOver } from "../../../../../ui/instant";
 import { useToast } from "../../../../../ui/shared";
 import { CompanyField, type CompanyValue } from "../../../../../ui/CompanyField";
 import { useApp } from "../../../../shell/pages";
+import { tapVia } from "../../../../instantStores";
 import { HowThis } from "../../../../HowThis";
 import type { SeatLite } from "../../../../evidence/evidenceModel";
 import { possessive } from "@/lib/caseShare/types";
@@ -35,8 +37,20 @@ const count = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 export const contactOf = (c: PulseClientView): string | null => firstOf(c.people.find((p) => !p.stopped)?.name ?? c.seen[0]?.name ?? "") || null;
 export type Do = (body: Record<string, unknown>, said?: string | ((a: Answer) => string)) => Promise<Answer | null>;
 
-export function PulseArea({ view, seats, onView, onWins }: { view: PulseView; seats: SeatLite[]; onView: (v: PulseView) => void; onWins: () => void }) {
+const pulseLane = new Lane<PulseView>("pulse", "A Pulse choice");
+/** What a tap on a switch or a choice looks like at once. Null: it waits for the server (it reads calls, sends, or changes words). */
+function pulseShown(b: Record<string, unknown>): { key: string; show: (v: PulseView) => PulseView } | null {
+  const week = (f: (w: WeekView) => WeekView) => (v: PulseView): PulseView => ({ ...v, clients: v.clients.map((c) => (c.id === b.id && c.week?.id === b.week ? { ...c, week: f(c.week!) } : c)) });
+  if (b.op === "line" && typeof b.see === "boolean" && b.what === undefined) return { key: `line:${b.line}:see`, show: week((w) => ({ ...w, lines: w.lines.map((l) => (l.id === b.line ? { ...l, see: b.see as boolean } : l)) })) };
+  if (b.op === "praise" && typeof b.by === "string") return { key: `praise:${b.praise}`, show: week((w) => ({ ...w, praise: w.praise.map((p) => (p.id === b.praise ? { ...p, by: b.by as string } : p)) })) };
+  if (b.op === "off") return { key: `on:${b.id}`, show: (v) => ({ ...v, clients: v.clients.map((c) => (c.id === b.id ? { ...c, on: false } : c)) }) };
+  if (b.op === "yes") return { key: `on:${b.company ?? b.client}`, show: (v) => ({ ...v, clients: v.clients.map((c) => ((b.company ? c.companyId === b.company : c.name === b.client) ? { ...c, on: true } : c)) }) };
+  return null;
+}
+
+export function PulseArea({ view: held, seats, onView, onWins }: { view: PulseView; seats: SeatLite[]; onView: (v: PulseView) => void; onWins: () => void }) {
   const toast = useToast();
+  const view = useOver(pulseLane, held);
   const waits = (c: PulseClientView) => (c.week?.state === "ready" ? 0 : c.on ? 1 : 2);
   const order = useMemo(() => [...view.clients].sort((a, b) => waits(a) - waits(b)), [view.clients]);
   const [pick, setPick] = useState<string | null>(null);
@@ -45,12 +59,25 @@ export function PulseArea({ view, seats, onView, onWins }: { view: PulseView; se
   const at = order.find((c) => c.id === pick) ?? order[0];
 
   const act: Do = async (body, said) => {
-    if (busy) return null;
-    setBusy(String(body.op));
-    const r = await pulse(body);
-    setBusy(null);
-    if (failed(r)) return toast(r.error, true), null;
-    onView({ reads: r.reads, granola: r.granola, auto: r.auto, clients: r.clients });
+    const land = (r: Answer) => onView({ reads: r.reads, granola: r.granola, auto: r.auto, clients: r.clients });
+    const now = pulseShown(body);
+    let r: Answer;
+    if (now) {
+      let got: Answer | null = null;
+      const t = await tapVia<PulseView, Answer>(pulseLane, now.key, now.show, () => pulse(body), (a) => land((got = a)));
+      if (!t.ok && !t.overtaken) toast(t.message, true);
+      if (!got || t.overtaken) return null;
+      r = got;
+    } else {
+      if (busy) return null;
+      setBusy(String(body.op));
+      // What was tapped is saved first: a line just hidden is never in the email that goes.
+      const kept = await pulseLane.settled();
+      const a = kept ? await pulse(body) : { error: NOT_SAVED };
+      setBusy(null);
+      if (failed(a)) return toast(a.error, true), null;
+      land((r = a));
+    }
     if (r.clientId) setPick(r.clientId);
     const line = typeof said === "string" ? said : said?.(r);
     if (line) toast(line, false, { only: true });
@@ -231,7 +258,7 @@ function WeekCard({ c, view, act, busy, onAdd }: { c: PulseClientView; view: Pul
   const from = w ? (w.calls.length ? `From ${count(w.calls.length, "call")} this week` : w.lines.length ? null : `No calls with them so far`) : null;
   const readable = c.on && view.granola && view.reads;
   const toggle = (l: WeekLine) => (
-    <button type="button" className="pu-eye" aria-pressed={l.see} aria-label={`${them ?? "Your client"} sees “${l.what}”`} disabled={!!busy} onClick={() => void act({ op: "line", id: c.id, week: w!.id, line: l.id, see: !l.see })}>
+    <button type="button" className="pu-eye" aria-pressed={l.see} aria-label={`${them ?? "Your client"} sees “${l.what}”`} onClick={() => void act({ op: "line", id: c.id, week: w!.id, line: l.id, see: !l.see })}>
       {l.see ? `${them ?? "Client"} sees` : "Only you"}
     </button>
   );
@@ -311,7 +338,6 @@ function WeekCard({ c, view, act, busy, onAdd }: { c: PulseClientView; view: Pul
           <span>Read my {c.name} calls every week</span>
           <Switch
             on={c.on}
-            disabled={!!busy}
             label={`Read my ${c.name} calls every week`}
             set={(on) => void act(on ? { op: "yes", ...(c.companyId ? { company: c.companyId } : {}), client: c.name } : { op: "off", id: c.id }, on ? `Merlin reads your ${c.name} calls from now on` : `Merlin stopped reading your ${c.name} calls`)}
           />
@@ -425,7 +451,7 @@ function PraiseCard({ c, w, p, act, busy }: { c: PulseClientView; w: WeekView; p
         <span id={`pr-${p.id}`}>Who said it?</span>
         <div className="wn-picks" role="group" aria-labelledby={`pr-${p.id}`}>
           {names.map((n) => (
-            <button key={n} type="button" className="m-fchip" aria-pressed={p.by === n} disabled={busy} onClick={() => void say(n)}>
+            <button key={n} type="button" className="m-fchip" aria-pressed={p.by === n} onClick={() => void say(n)}>
               {n}
             </button>
           ))}
@@ -437,7 +463,7 @@ function PraiseCard({ c, w, p, act, busy }: { c: PulseClientView; w: WeekView; p
           <button type="button" className="m-fchip" aria-pressed={other} onClick={() => setOther(!other)}>
             Someone else
           </button>
-          <button type="button" className="m-fchip" aria-pressed={p.by === ""} disabled={busy} onClick={() => void say("")}>
+          <button type="button" className="m-fchip" aria-pressed={p.by === ""} onClick={() => void say("")}>
             Not sure
           </button>
         </div>

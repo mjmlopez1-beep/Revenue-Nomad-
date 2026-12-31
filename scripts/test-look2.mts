@@ -1,5 +1,5 @@
 /**
- * The new "Who's looking" page (RN_LOOK2: app/post/ui3/look2, lib/visitors/people.ts, read.ts), on the made-up world in
+ * The new "Visitors" page (RN_LOOK2: app/post/ui3/look2, lib/visitors/people.ts, read.ts), on the made-up world in
  * scripts/look2-world.mts and a real Postgres:
  *
  *   1. what shows for what is picked, as plain facts: the time, the place, the filters, the order, the headline, the chart, the address;
@@ -25,7 +25,7 @@ import { dayOf } from "../lib/visitors/core";
 
 const BASE = process.env.RN_TEST_DATABASE_URL ?? "";
 if (!BASE) {
-  console.log("RN_TEST_DATABASE_URL is not set, so the new Who's looking page is not tested here.");
+  console.log("RN_TEST_DATABASE_URL is not set, so the new Visitors page is not tested here.");
   process.exit(process.env.CI ? 1 : 0);
 }
 const ROOT = path.join(import.meta.dirname, "..");
@@ -72,7 +72,7 @@ type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
   check("what they looked at counts each company once, the most first", same(M.readOf(at({})).slice(0, 2), [{ what: "Dunmere Freight case study", place: "case", n: 3 }, { what: "Home page", place: "site", n: 3 }]), M.readOf(at({})));
   for (const s of [M.START, { time: 30, place: "profile", only: ["fits", "fresh"], order: "latest" }, { time: 60, place: null, only: ["warm"], order: "days" }] as M.Show[]) check(`what is picked comes back from the address: "${M.lookCode(s)}"`, same(M.lookFrom(M.lookCode(s)), s));
   check("an address nobody made opens the page as it starts", same(M.lookFrom("9.nowhere.<b>"), M.START) && same(M.lookFrom(null), M.START) && M.lookCode(M.START) === "");
-  check("Fits me and Warm path are not on Free at all, and Fits me needs an ideal client", same(M.extrasFor({ name: "free", used: 0, ultra: false }, true), ["fresh"]) && same(M.extrasFor({ name: "pro", used: 0, ultra: false }, false), ["warm", "fresh"]) && M.extrasFor(null, true).length === 3);
+  check("Fits me and Warm path are not on Free at all, and Fits me needs an ideal client", same(M.extrasFor({ name: "free", used: 0, most: 0 }, true), ["fresh"]) && same(M.extrasFor({ name: "pro", used: 0, most: 75 }, false), ["warm", "fresh"]) && M.extrasFor(null, true).length === 3);
   const many = Array.from({ length: 40 }, (_, i) => row(`m${i}`, [[1, ["home"]]]));
   const full = M.shownRows(M.rowsOf({ mine: [...many, ...mine] } as unknown as LookingView, none), M.START, today, all);
   check("Add all takes only what shows, by name, new to the pipeline and not a client, 25 at the most", M.addable(full, none).length === 25 && same(M.addable(at({}), new Set(["fern"])), ["juniper", "old"]) && M.addable(at({ time: 7 }), none).length === 2, M.addable(at({}), new Set(["fern"])));
@@ -194,7 +194,7 @@ try {
   for (const [i, c] of MANY.entries()) await put(c.site, [i % 6, ...(i % 3 ? [8] : [])], "profile", key, "avery-audit-made");
   await t.tableInternals.mutate((d) => void ((d as Any).profiles.mem_au.onboarded = true));
   const fifty = await view("mem_au");
-  check("50 companies: 50 rows, all by name while the month's 50 last", fifty.mine.length === 50 && fifty.mine.every((r) => !r.locked) && fifty.plan!.used === 50, [fifty.mine.length, fifty.plan]);
+  check("50 companies: 50 rows, all by name while the month's 75 last", fifty.mine.length === 50 && fifty.mine.every((r) => !r.locked) && fifty.plan!.used === 50, [fifty.mine.length, fifty.plan]);
 
   /* ---------- 3. a built server and a browser ---------- */
   /** Revenue Nomad's lookup, made up: it knows one sign-in email once `known` is set. */
@@ -472,10 +472,10 @@ try {
     await s.getByRole("button", { name: "Add website" }).click();
     const question = "Is Juniper Grid your own firm?";
     await s.getByText(question).first().waitFor();
-    check("a company's website is asked about by its name, with two buttons and the rule, and nothing is added yet", (await s.locator("[data-look-firm]").innerText()).replace(/\s*\n\s*/g, " ").startsWith(`${question} Add only a website that is yours. Yes, it's mine`) && (await s.locator("[data-look-firm] button").allInnerTexts()).join("|") === "Yes, it's mine|Use another website" && (await s.locator("[data-look-line]").count()) === 0, await s.locator("[data-look-firm]").innerText());
+    check("a company's website is asked about by its name, with two buttons and the rule, and nothing is added yet", (await s.locator("[data-look-firm]").innerText()).replace(/\s*\n\s*/g, " ").startsWith(`${question} Only add a website you own. Yes, it's mine`) && (await s.locator("[data-look-firm] button").allInnerTexts()).join("|") === "Yes, it's mine|Use another website" && (await s.locator("[data-look-line]").count()) === 0, await s.locator("[data-look-firm]").innerText());
     await shot(s, "setup-company", w);
     await s.getByRole("button", { name: "Use another website" }).click();
-    check("another website: the form is back, empty, with the rule by its button", (await s.locator("#lk-site").inputValue()) === "" && (await s.locator("[data-look-site]").innerText()).includes("Add only a website that is yours."));
+    check("another website: the form is back, empty, with the rule by its button", (await s.locator("#lk-site").inputValue()) === "" && (await s.locator("[data-look-site]").innerText()).includes("Only add a website you own."));
     await s.locator("#lk-site").fill("ju.example");
     await s.getByRole("button", { name: "Add website" }).click();
     await s.getByRole("button", { name: "Yes, it's mine" }).click();
@@ -510,7 +510,7 @@ try {
         await s.evaluate(() => { document.execCommand = () => true; });
         await box.getByRole("button", { name: "Try again" }).click();
         await box.waitFor({ state: "detached" });
-        await s.locator(".toast", { hasText: "The line is copied." }).first().waitFor();
+        await s.locator(".toast", { hasText: "Line copied." }).first().waitFor();
         check(`and once it copies at ${w}, the box goes and it says so`, true);
         await s.evaluate(() => { document.execCommand = () => false; });
         await s.locator(".toast").first().waitFor({ state: "detached" });
@@ -634,6 +634,17 @@ try {
   /* as it goes live: the new page on, and members' own websites not yet (RN_VISITORS_SITES off) */
   {
     await db.query("DELETE FROM visitor_sites WHERE member = 'mem_none'");
+    // Avery has Slack, and hears there when a company looks (its first setting). The free member has none.
+    const liveFile = path.join(live, "intel.json");
+    const withSlack = (on: boolean) => {
+      const s = JSON.parse(readFileSync(liveFile, "utf8")) as Any;
+      s.integrations ??= { members: {} };
+      s.integrations.members ??= {};
+      if (on) s.integrations.members.mem_jo = { slack: { kind: "slack", url: "https://hooks.slack.com/services/T00/B00/made-up", addedAt: new Date().toISOString(), channel: "#made-up" } };
+      else delete s.integrations.members.mem_jo;
+      writeFileSync(liveFile, JSON.stringify(s));
+    };
+    withSlack(true);
     const srv = await next({ RN_VISITORS_SITES: "" });
     const shown = (p: Page, at: string) => p.locator(at).evaluateAll((xs) => xs.map((x) => `${(x as HTMLElement).innerText} ${[...x.querySelectorAll("[aria-label], [placeholder]")].map((e) => `${e.getAttribute("aria-label")} ${e.getAttribute("placeholder")}`).join(" ")}`).join("\n"));
     const refused = await fetch(`${U}/api/visitors/mine`, { method: "POST", headers: { "content-type": "application/json", origin: U, cookie: `rn_table=${X.TOK("none")}` }, body: JSON.stringify({ op: "site", website: "niaellerton.example" }) });
@@ -663,11 +674,17 @@ try {
         await sleep(400);
         const places = await shown(p, "[data-looking=setup]");
         check(`live at ${w}: Where Merlin looks, for ${k}, has their profile and no website`, /Revenue Nomad profile/.test(places) && !/website|Add it/i.test(places), places);
+        const row = p.locator("article", { has: p.locator(`[data-look-alerts=${k === "jo" ? "slack" : "none"}]`) });
+        await row.waitFor({ timeout: 8000 }).catch(() => {});
+        const rowSays = (await row.allInnerTexts()).join(" ").replace(/\s+/g, " ").trim();
+        check(`live at ${w}: ${k === "jo" ? "with Slack connected the row says Slack is on, with Change" : "with no Slack the row offers to choose alerts"}`, k === "jo" ? rowSays === "Slack is on. Change" : /Choose alerts$/.test(rowSays), rowSays);
+        if (k === "jo") await shot(p, "live-slack-on", w);
         await p.context().close();
       }
     }
     check("live: no error on any page", problems.length === 0, problems.slice(0, 5));
     await srv.stop();
+    withSlack(false);
   }
 
   /* revenuenomad.com has not reported in yet: the page leads with the member's own website and promises nothing from a profile */
@@ -685,14 +702,14 @@ try {
     const p = await open("none", w);
     await listed(p);
     const said = await p.locator("[data-looking]").innerText();
-    check("before Revenue Nomad reports in: the website comes first, with the one main button, and the profile says its visits come soon", (await h1(p)) === "See which companies look at your website." && /Your website[\s\S]*Add your website[\s\S]*Revenue Nomad profile[\s\S]*Visits to it come to Merlin soon/.test(said) && !/buyers find you there|first visit/.test(said) && (await p.locator("[data-looking] .m-btn-primary").allInnerTexts()).join() === "Add your website", said);
+    check("before Revenue Nomad reports in: the website comes first, with the one main button, and the profile says its visits come soon", (await h1(p)) === "See which companies visit your website." && /Your website[\s\S]*Add your website[\s\S]*Revenue Nomad profile[\s\S]*Visits to it come to Merlin soon/.test(said) && !/buyers find you there|first visit/.test(said) && (await p.locator("[data-looking] .m-btn-primary").allInnerTexts()).join() === "Add your website", said);
     const row = await p.locator(".l2-places li", { hasText: "Your website" }).evaluate((li) => { const [b, d, r] = [li.querySelector("button")!, li.querySelector("div")!, li].map((e) => e.getBoundingClientRect()); return { below: b.top >= d.bottom - 1, wide: b.width >= r.width - 1, words: Math.round(d.width) }; });
     check(`Add your website at ${w}: ${w < 500 ? "the button has its own line, and the words the row's width" : "the button stands beside its words"}`, w < 500 ? row.below && row.wide && row.words > 220 : !row.below && !row.wide, row);
     await shot(p, "early", w);
     await p.context().close();
     const h = await open("none", w, "/");
     await h.locator("[data-home-look]").waitFor();
-    check("and Home's card speaks of the website alone", (await h.locator("[data-home-look] h2").innerText()).replace(/\s+/g, " ") === "See which companies look at your website.");
+    check("and Home's card speaks of the website alone", (await h.locator("[data-home-look] h2").innerText()).replace(/\s+/g, " ") === "See which companies visit your website.");
     await h.context().close();
   }
   {
@@ -730,7 +747,7 @@ try {
       await p.locator(".l2-places button", { hasText: /^(Add it|Add your website)$/ }).click();
       const card = p.locator("[data-look-site]");
       const field = p.locator("#lk-site");
-      check(`the card at ${w} asks once: a headline, and a name for the field that only a screen reader says`, (await card.innerText()).replace(/\s*\n\s*/g, " | ") === "What is your website? | Add website | Add only a website that is yours." && (await field.getAttribute("aria-label")) === "Your website", await card.innerText());
+      check(`the card at ${w} asks once: a headline, and a name for the field that only a screen reader says`, (await card.innerText()).replace(/\s*\n\s*/g, " | ") === "What’s your website? | Add website | Only add a website you own." && (await field.getAttribute("aria-label")) === "Your website", await card.innerText());
       await shot(p, "own-ask", w);
       const none: unknown[] = [];
       for (const [name, typed, says] of CASES) {
@@ -818,7 +835,7 @@ try {
       await sleep(1200);
       await on("I already have one, again", "[data-look-find]", [NONE, "Find my profile"], NONE);
       await p.locator(".l2-places button", { hasText: /^(Add it|Add your website)$/ }).click();
-      await on("Add it", "[data-look-site]", ["What is your website?", "[yourname.com]", "Add website"], "lk-site");
+      await on("Add it", "[data-look-site]", ["What’s your website?", "[yourname.com]", "Add website"], "lk-site");
       await p.locator("#lk-site").fill("gmail.com");
       await p.keyboard.press("Enter");
       await p.locator("#lk-site-no", { hasText: "gmail.com" }).waitFor();
@@ -828,13 +845,13 @@ try {
       await p.locator("[data-look-firm]").waitFor();
       await on("The own firm question", "[data-look-card]", ["Is Juniper Grid your own firm?", "Yes, it's mine", "Use another website"], "Is Juniper Grid your own firm?");
       await p.getByRole("button", { name: "Use another website" }).click();
-      await on("Use another website", "[data-look-site]", ["What is your website?", "Add website"], "lk-site");
+      await on("Use another website", "[data-look-site]", ["What’s your website?", "Add website"], "lk-site");
       await p.locator("#lk-site").fill("niaellerton.example");
       await p.getByRole("button", { name: "Add website" }).click();
       await p.locator("[data-look-line]").waitFor();
       await on("Add website", "[data-look-line]", ["Put this line on every page of niaellerton.example.", "Copy the line"], "Put this line");
       await p.getByRole("button", { name: "Change the website" }).click();
-      await on("Change the website", "[data-look-site]", ["What is your website?", "[niaellerton.example]", "Save website"], "lk-site");
+      await on("Change the website", "[data-look-site]", ["What’s your website?", "[niaellerton.example]", "Save website"], "lk-site");
       await p.getByRole("link", { name: "Create it" }).evaluate((a) => a.addEventListener("click", (e) => e.preventDefault()));
       await p.getByRole("link", { name: "Create it" }).click();
       await on("Create it", "[data-look-find]", ["Find my profile"], NONE);

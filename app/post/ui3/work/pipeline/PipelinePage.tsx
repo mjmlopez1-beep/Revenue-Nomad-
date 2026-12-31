@@ -169,11 +169,10 @@ function PipelineBoard() {
 
   const nameOf = (r: PipelineRec) => r.name ?? "the locked company";
   const move = async (r: PipelineRec, to: MoveStage) => {
-    if (busy || r.stage === to) return;
-    setBusy(true);
+    if (r.stage === to) return;
     const from = r.stage;
     const res = await pipelineAct({ type: "pipeline.move", id: r.id, stage: to, from });
-    setBusy(false);
+    if (res.overtaken) return;
     if (!res.ok) return toast(res.message, true);
     setLast(isMoveStage(from) && res.tap ? { id: r.id, from, to, name: nameOf(r), tap: res.tap } : null);
     toast(`${r.name ?? "It"} moved to ${STAGE_WORDS[to]}.`);
@@ -284,7 +283,7 @@ function PipelineBoard() {
           </b>
         </div>
         <div className="pl-role">
-          {lock ? i?.teaser || "Opens with the company" : r.pitch ?? "Seat not set yet"}
+          {lock ? i?.teaser || "Opens with the company" : r.pitch ?? "Role not set yet"}
           {paper && (
             <>
               {" · "}
@@ -351,7 +350,7 @@ function PipelineBoard() {
               {!cards.length && <p className="pl-empty">{filter === "all" ? COL_NONE[k] : "None with this filter."}</p>}
               {k === "reach" && (
                 <button type="button" className="m-btn m-btn-ghost m-btn-sm pl3-pick" onClick={() => setPanel({ kind: "pick" })}>
-                  <WIc n="plus" /> Add from a list
+                  <WIc n="plus" /> Pick from your list
                 </button>
               )}
             </section>
@@ -642,7 +641,7 @@ function PipelineBoard() {
         )}
         <span className="w-sp" />
         <button type="button" className="m-btn m-btn-sm m-btn-secondary w-hide-ph" onClick={() => setPanel({ kind: "pick" })}>
-          <WIc n="list" /> Add from a list
+          <WIc n="list" /> Pick from your list
         </button>
         {!noMoney && (
           <button type="button" className="m-btn m-btn-sm m-btn-primary" onClick={() => setPanel({ kind: "add" })}>

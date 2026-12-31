@@ -59,9 +59,9 @@ const MOCK = `http://127.0.0.1:${(mock.address() as AddressInfo).port}`;
 const LINK = `https://www.revenuenomad.com/operators/${VERA}`;
 
 /* ---------- the world: Vera, who has set-up to do; the owner; a test member the owner made ---------- */
-const T = { VERA: "tok-rnp-vera-00001", VEE: "tok-rnp-vee-000001", TEST: "tok-rnp-test-00001", NONE: "tok-rnp-none-00001" } as const;
-const MEM: Record<keyof typeof T, string> = { VERA: "mem_rnp_vera", VEE: "mem_rnp_vee", TEST: "mem_rnp_test", NONE: "mem_rnp_none" };
-const NAMES: Record<keyof typeof T, string> = { VERA: "Vera Tran", VEE: "Marcus Bell", TEST: "Sample Person", NONE: "Renee Oduya" };
+const T = { VERA: "tok-rnp-vera-00001", VEE: "tok-rnp-vee-000001", TEST: "tok-rnp-test-00001", NONE: "tok-rnp-none-00001", SHORT: "tok-rnp-short-0001", MADE: "tok-rnp-made-00001" } as const;
+const MEM: Record<keyof typeof T, string> = { VERA: "mem_rnp_vera", VEE: "mem_rnp_vee", TEST: "mem_rnp_test", NONE: "mem_rnp_none", SHORT: "mem_rnp_short", MADE: "mem_rnp_made" };
+const NAMES: Record<keyof typeof T, string> = { VERA: "Vera Tran", VEE: "Marcus Bell", TEST: "Sample Person", NONE: "Renee Oduya", SHORT: "Dan Whitfield", MADE: "Dana Whitfield" };
 function world(): string {
   const dir = mkdtempSync(path.join(tmpdir(), "rn-paste-"));
   writeWorld(dir);
@@ -70,7 +70,7 @@ function world(): string {
   const at = new Date(Date.now() - 86_400_000).toISOString();
   s.members ??= [];
   for (const k of Object.keys(T) as (keyof typeof T)[]) {
-    s.members.push({ id: MEM[k], name: NAMES[k], email: `${k.toLowerCase()}.rnp@example.com`, title: "Fractional RevOps", token: T[k], at, ...(k === "TEST" ? { test: { by: ID.LONG } } : {}) });
+    s.members.push({ id: MEM[k], name: NAMES[k], email: `${k.toLowerCase()}.rnp@example.com`, title: "Fractional RevOps", token: T[k], at, ...(k === "TEST" ? { test: { by: ID.LONG } } : k === "MADE" ? { test: { by: MEM.NONE } } : {}) });
     s.billing.members[MEM[k]] = s.billing.members[ID.NEW];
   }
   writeFileSync(f, JSON.stringify(s));
@@ -90,7 +90,7 @@ const W = await import("../app/onboard/profileLink");
 const A = await import("../app/onboard/audit");
 const t = await import("../lib/table");
 const model = await import("../app/post/model");
-const { POLICY } = await import("../lib/policy/core");
+const { POLICY, startsAt } = await import("../lib/policy/core");
 type Act = Parameters<typeof t.perform>[1];
 const BASE = "https://post.example.com";
 const NOW = "2026-12";
@@ -125,17 +125,40 @@ const NOW = "2026-12";
   check("the name on the page fits: the same, a short first name, an initial, accents and middle names", fits("Vera Tran", "vera tran") && fits("Dan Whitfield", "Daniel Whitfield") && fits("Vera T.", "Vera Tran") && fits("Véra Tran", "Vera Tran") && fits("Vera Mai Tran", "Vera Tran"));
   check("and doesn't: another first or last name, or one word", !fits("Vera Tran", "Marcus Bell") && !fits("Vera Tran", "Mai Tran") && !fits("Vera Tran", "Vera Bell") && !fits("Vera", "Vera Tran") && !fits("V Tran", "Marcus Tran") && !fits("", "Vera Tran"));
 
+  const clear = (a: string, m: string) => S.nameClear(a, m);
+  check("in full on both sides is clear: middle names and accents aside", clear("Vera Tran", "vera tran") && clear("Véra Mai Tran", "Vera Tran"));
+  check("a short first name or a last name's first letter only fits, so it is asked about", ["Dan Whitfield|Daniel Whitfield", "Dana Whitfield|Dan Whitfield", "Vera T.|Vera Tran"].every((x) => { const [a, m] = x.split("|"); return fits(a, m) && !clear(a, m); }));
+
   const on = { RN_PROFILE_LINK: "1" };
-  const now = POLICY.starts.replace(/\d+$/, "01");
-  check("who it opens for: nobody while the switch is off", !G.rnPasteFor({ agreed: "1.16", ownersTest: true }, {}, POLICY.starts) && !G.rnPasteOn({ RN_PROFILE_LINK: "0", RN_SCAN_TEST: "1" }));
-  check("who joined with 1.16 at once, who joined before from its day, the owner's test members at once", G.rnPasteFor({ agreed: "1.16", ownersTest: false }, on, now) && !G.rnPasteFor({ agreed: "1.15", ownersTest: false }, on, now) && !G.rnPasteFor({ ownersTest: false }, on, now) && G.rnPasteFor({ agreed: "1.9", ownersTest: false }, on, POLICY.starts) && G.rnPasteFor({ ownersTest: true }, on, now));
+  const said = (v: string, how = "join") => ({ v, how });
+  const now = Date.parse(`${POLICY.released}T20:00:00Z`);
+  const day = startsAt(POLICY.starts);
+  check("who it opens for: nobody while the switch is off", !G.rnPasteFor({ agreed: said("1.16"), ownersTest: true }, {}, day) && !G.rnPasteOn({ RN_PROFILE_LINK: "0", RN_SCAN_TEST: "1" }));
+  check("who joined with 1.16 at once, who joined before from its day, the owner's test members at once", G.rnPasteFor({ agreed: said("1.16"), ownersTest: false }, on, now) && !G.rnPasteFor({ agreed: said("1.15"), ownersTest: false }, on, now) && !G.rnPasteFor({ ownersTest: false }, on, now) && G.rnPasteFor({ agreed: said("1.9"), ownersTest: false }, on, day) && G.rnPasteFor({ ownersTest: true }, on, now));
+  check("turning on names in pods is no yes to this: whoever joined before 1.9 waits for the day, whatever version that kept", !G.rnPasteFor({ agreed: said("1.16", "switch"), ownersTest: false }, on, now) && G.rnPasteFor({ agreed: said("1.16", "switch"), ownersTest: false }, on, day));
+  // From 1.15 to 1.16, as their yes is really kept (lib/policy/agree.ts).
+  const AG = await import("../lib/policy/agree");
+  const st = { pods: { list: [], share: {} } } as unknown as Parameters<typeof AG.agreeAtJoin>[0];
+  const pods = { RN_PODS: process.env.RN_PODS, RN_POD_REACH: process.env.RN_POD_REACH };
+  Object.assign(process.env, { RN_PODS: "1", RN_POD_REACH: "1" });
+  const at = now;
+  const open = (id: string, ms: number) => G.rnPasteFor({ agreed: st.grow?.agreed?.[id], ownersTest: false }, on, ms);
+  AG.agreeAtJoin(st, "m15", "1.15", at);
+  AG.agreeAtJoin(st, "m16", "1.16", at);
+  AG.setNames(st, "old", true, at);
+  const first = [open("m15", now), open("m16", now), open("old", now)];
+  for (const id of ["m15", "m16", "old"]) { AG.setNames(st, id, false, at); AG.setNames(st, id, true, at); }
+  check("from 1.15 to 1.16: closed until 1.16 starts, then open; names off and on again moves nobody", first.join() === "false,true,false" && [open("m15", now), open("m16", now), open("old", now)].join() === first.join() && ["m15", "m16", "old"].every((id) => open(id, day)) && st.grow!.agreed!.m15.v === "1.15" && st.grow!.agreed!.old.how === "switch", [first, st.grow?.agreed]);
+  const late = Date.parse("2027-01-01T23:59:00-08:00");
+  check("one minute to midnight in California on January 1 is still January 1: closed for everyone from before; open at noon UTC on January 2, in Hawaii too", !open("m15", late) && !open("old", late) && open("m16", late) && !open("m15", day - 1) && open("m15", day) && new Date(day).toLocaleDateString("en-CA", { timeZone: "Pacific/Honolulu" }) === POLICY.starts);
+  for (const [k, v] of Object.entries(pods)) v === undefined ? delete process.env[k] : (process.env[k] = v);
 }
 
 /* ---------- 2. opened by the server ---------- */
 const { POST } = await import("../app/api/rnlink/route");
 const { NextRequest } = await import("next/server");
-const ask = async (k: keyof typeof T | null, link: unknown = LINK) => {
-  const r = await POST(new NextRequest(`${BASE}/api/rnlink`, { method: "POST", headers: { "content-type": "application/json", origin: BASE, host: "post.example.com", ...(k ? { cookie: `rn_table=${T[k]}` } : {}) }, body: JSON.stringify({ op: "page", link }) }) as never, undefined as never);
+const ask = async (k: keyof typeof T | null, link: unknown = LINK, yes?: unknown) => {
+  const r = await POST(new NextRequest(`${BASE}/api/rnlink`, { method: "POST", headers: { "content-type": "application/json", origin: BASE, host: "post.example.com", ...(k ? { cookie: `rn_table=${T[k]}` } : {}) }, body: JSON.stringify({ op: "page", link, yes }) }) as never, undefined as never);
   return { status: r.status, page: ((await r.json()) as { page?: any }).page };
 };
 const seats = async () => JSON.stringify(((s) => [s.engagements, s.companies, s.pendingSeats])((await t.loadState()) as never as Record<string, unknown>));
@@ -155,6 +178,17 @@ const seats = async () => JSON.stringify(((s) => [s.engagements, s.companies, s.
   check("someone else's page: nothing of it comes back, nothing is kept, and two taps open it once", both.every((x) => JSON.stringify(x.page) === '{"read":"other"}') && hits.length === 2 && !(await t.loadState()).profiles[MEM.NONE]?.rnTold, both);
   const test = await ask("TEST");
   check("a test member the owner made may use any link", test.page?.read === "clients" && test.page.clients.length === 4 && test.page.clients.filter((c: any) => c.only).length === 3 && !a.page.clients.some((c: any) => c.only), test);
+  // Another admin's test member: their own name's page, and still nothing for the list every member sees.
+  page = { first: "Dana", last: "Whitfield" };
+  const made = (await ask("MADE")).page;
+  check("a test member someone else made: the same, a company not on file is only shown", made?.read === "clients" && made.clients.filter((c: any) => c.only).length === 3, made);
+  const q0 = hits.length;
+  const q = await ask("SHORT");
+  check("Dana's page for Dan: asked first, with the name and what they do, nothing listed and nothing kept", JSON.stringify(q.page) === '{"read":"ask","name":"Dana Whitfield","does":"RevOps"}' && !(await t.loadState()).profiles[MEM.SHORT]?.rnTold, q);
+  const yes = await ask("SHORT", LINK, true);
+  check("their yes lists the clients and keeps the link, from the page already read", yes.page?.read === "clients" && yes.page.clients.length === 4 && hits.length === q0 + 1 && (await t.loadState()).profiles[MEM.SHORT]?.rnTold?.url === LINK, yes);
+  check("a yes never opens a page with another name, and only a plain true is one", (await ask("NONE", LINK, true)).page?.read === "other" && (await ask("SHORT", LINK, "true")).page?.read === "ask");
+  page = {};
   page = { jobs: [] };
   const none = await ask("VERA", "https://revenuenomad.com/operators/vera-no-block");
   check("a page that isn't the one the link names is never used", none.page?.read === "closed", none);
@@ -249,7 +283,7 @@ if (process.env.WALK) {
       }
       if (!up) throw new Error(log.slice(-1500));
       const n = short ? "short" : "set-up";
-      const go = async (k: keyof typeof T, way: "rn" | "linkedin", link: string, w: number, shot: string) => {
+      const go = async (k: keyof typeof T, way: "rn" | "linkedin", link: string, w: number, shot: string, wait?: string) => {
         const ctx = await browser.newContext({ viewport: { width: w, height: w < 800 ? 844 : 900 }, reducedMotion: "reduce" });
         await ctx.addCookies([{ name: "rn_table", value: T[k], url: base }]);
         await ctx.route((x) => !x.href.startsWith(base) && !/^(data|blob):/.test(x.href), (r) => r.abort());
@@ -264,7 +298,7 @@ if (process.env.WALK) {
         const like = await box.getAttribute("placeholder");
         await box.fill(link);
         await box.press("Enter");
-        const said = short ? p.locator("[data-s3=client]") : p.locator("[data-link-said]").first();
+        const said = wait ? p.locator(wait) : short ? p.locator("[data-s3=client]") : p.locator("[data-link-said]").first();
         await said.waitFor();
         await p.waitForTimeout(900);
         const text = await p.evaluate(() => (document.querySelector("main") ?? document.body).innerText);
@@ -284,6 +318,15 @@ if (process.env.WALK) {
         const o = await go("NONE", "rn", LINK, w, "other");
         check(`${n} at ${w}: another person's profile adds nothing and says so`, o.text.includes("That Revenue Nomad profile has another name on it. Add your clients.") && !/Alderbrook|Birchwell/.test(o.text), o.text.slice(0, 900));
         await o.close();
+        page = { first: "Dana", last: "Whitfield" };
+        const you = await go("SHORT", "rn", LINK, w, "ask", "[data-link-ask]");
+        const asks = you.p.locator("[data-link-ask]");
+        check(`${n} at ${w}: a name that only fits asks one question with two buttons, and lists nothing`, (await asks.innerText()).replace(/\s+/g, " ").trim() === `${W.LINK_ASK.title} Dana Whitfield RevOps ${W.LINK_ASK.yes} ${W.LINK_ASK.no}` && !/Alderbrook|Birchwell/.test(you.text), await asks.innerText());
+        await asks.getByRole("button", { name: w === 1440 ? W.LINK_ASK.yes : W.LINK_ASK.no }).click();
+        await you.p.getByText(w === 1440 ? "Alderbrook Labs" : W.LINK_SAID.other).first().waitFor();
+        check(`${n} at ${w}: ${w === 1440 ? "yes lists the clients" : "not me lists none and says why"}`, w === 1440 || !/Alderbrook|Birchwell/.test(await you.p.locator("body").innerText()));
+        await you.close();
+        page = {};
         const l = await go("NONE", "linkedin", "linkedin.com/in/renee-oduya", w, "nothing");
         check(`${n} at ${w}: a LinkedIn link that matches nothing says so`, l.text.includes("Merlin found no clients for that link. Add your clients."), l.text.slice(0, 900));
         await l.close();

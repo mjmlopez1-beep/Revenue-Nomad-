@@ -24,7 +24,7 @@
  *  9. a change no graph reads (a follow) keeps the graph, and the tables are still the ones built whole.
  */
 import { diceInt, seedOf } from "./dice.mjs";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { oneDay } from "./oneDay.mjs";
@@ -738,6 +738,10 @@ check("a member joining under a seat holder's name: the seat stays as it was on 
     forgetDayRows();
     return JSON.stringify([await todayView(tokA), await crystalPage(tokA, null, "30d")], (k, v) => (k === "version" ? null : v));
   };
+  const choose = (s: S, who: string, x: Record<string, unknown>) => {
+    const p = obj(s, "profiles") as Record<string, Record<string, unknown>>;
+    s.profiles = { ...p, [who]: { ...(p[who] ?? {}), ...x } };
+  };
   const quiet: [string, (s: S) => void][] = [
     ["somebody else's follow", (s) => void (s.follows = { ...obj(s, "follows"), [B]: [co] })],
     ["somebody else's visit", (s) => void (s.visitDays = { ...obj(s, "visitDays"), [B]: { n: 9, last: at.slice(0, 10) } })],
@@ -752,6 +756,19 @@ check("a member joining under a seat holder's name: the seat stays as it was on 
     await mutate(f);
     check(`after ${name} a kept table holds, and it is the table built anew`, t.stateVersion() > v && t.tableHolds(A, v) && (await text()) === was);
     check(`and so are Home, Today and Crystal Ball`, page.length > 200 && (await pages()) === page);
+  }
+  // Dec 30, 2026: a check mark in Settings had everyone's table worked out again, and its own answer waited for that.
+  {
+    const P2 = (await t.memberForToken(TOK.pro2))!.id;
+    const theirs = async () => JSON.stringify({ ...(await t.buildView(TOK.pro2, { fresh: true })), version: null });
+    for (const [name, x] of [["email check mark", { radarEmail: "weekly", digestOff: true }], ["saved and hidden cards", { ui3Saved: [co], ui3Hidden: [co] }]] as const) {
+      const was = await theirs();
+      const v = t.stateVersion();
+      await mutate((s) => choose(s, B, x));
+      check(`after somebody else's ${name} a kept table holds, and it is the table built anew`, t.stateVersion() > v && t.tableHolds(P2, v) && (await theirs()) === was);
+      check("an admin's does not: it counts them", !t.tableHolds(A, v));
+      await parity(`after somebody else's ${name}`, Object.values(TOK));
+    }
   }
   {
     // A visit by someone who has been here (lib/table.ts sameVisitors): every table, whole, is the one before, the visitor's own too.
@@ -791,6 +808,10 @@ check("a member joining under a seat holder's name: the seat stays as it was on 
     ["somebody else's plan", (s) => void (s.billing = { ...obj(s, "billing"), zz: at })],
     ["an account closed", (s) => void (s.closures = { ...obj(s, "closures"), [B]: { at } })],
     ["a part nobody named", (s) => void (s.zzFresh = { at })],
+    ["the member's own email check mark", (s) => choose(s, A, { radarEmail: "weekly" })],
+    ["somebody else showing or hiding what they pass on", (s) => choose(s, B, { leadsOff: true, sightShare: true })],
+    ["somebody else's name hidden", (s) => choose(s, B, { nameHidden: true })],
+    ["somebody else's check mark saved with a hidden name", (s) => choose(s, B, { digestOff: false, nameHidden: false })],
     ["workflows (not kept by member)", (s) => void (s.workflows = { ...obj(s, "workflows"), zz: at })],
   ];
   for (const [name, f] of loud) {
@@ -802,6 +823,14 @@ check("a member joining under a seat holder's name: the seat stays as it was on 
     s.closures = Object.fromEntries(Object.entries(obj(s, "closures")).filter(([k]) => k !== B));
   });
 }
+
+  // What a member sets for themselves alone (lib/table.ts OWN_CHOICES): nothing worked out for everyone reads it, so a check mark never has it worked out again.
+  {
+    const src = readFileSync(new URL("../lib/table.ts", import.meta.url), "utf8");
+    const keys = t.choiceKeys();
+    check("the choices that keep everyone's tables are the ones looked at", keys.length === 17 && keys.includes("radarEmail") && keys.includes("digestOff") && !keys.includes("nameHidden") && !keys.includes("fractionals") && !keys.includes("function"), keys);
+    check("and a save that changes only those is told apart from any other", src.includes('k === "profiles" && ownChoices(a, b, EITHER_CHOICE)'));
+  }
 
   // Each member's own companies, read from the passes done once for the state, are the ones found member by member.
   const oc = await t.ownCheck();

@@ -147,11 +147,10 @@ export function PipelineBoard() {
   const nameOf = (r: PipelineRec) => r.name ?? "the locked company";
   const move = async (r: PipelineRec, to: MoveStage) => {
     setMoving(null);
-    if (busy || r.stage === to) return;
-    setBusy(true);
+    if (r.stage === to) return;
     const from = r.stage;
     const res = await pipelineAct({ type: "pipeline.move", id: r.id, stage: to, from });
-    setBusy(false);
+    if (res.overtaken) return;
     if (!res.ok) return toast(res.message, true);
     setLast(isMoveStage(from) && res.tap ? { id: r.id, from, to, name: nameOf(r), tap: res.tap } : null);
     if (to === "won") setWinning(r.id);
@@ -233,7 +232,7 @@ export function PipelineBoard() {
         )}
       </span>
       <button type="button" className={`pl2-big pl2-line${panel?.kind === "pick" ? " on" : ""}`} aria-pressed={panel?.kind === "pick"} onClick={() => (setTab("deals"), setPanel(panel?.kind === "pick" ? null : { kind: "pick" }))}>
-        Add from a list
+        Pick from your list
       </button>
       <button type="button" className={`pl2-big ${first ? "pl2-line" : "pl2-pine"}${panel?.kind === "add" ? " on" : ""}`} aria-pressed={panel?.kind === "add"} onClick={() => (setTab("deals"), setPanel(panel?.kind === "add" ? null : { kind: "add" }))}>
         <IconPlus size={14} /> Add a deal

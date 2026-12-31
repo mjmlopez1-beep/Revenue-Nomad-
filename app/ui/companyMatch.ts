@@ -55,7 +55,7 @@ const foldCo = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "");
 /**
  * A company field's suggestions for what was typed, best first, every one by name: the companies on Merlin the member
  * can see (the server's matches, then the page's own list), the bundled directory of well-known ones, the website as
- * typed, and last the text itself ("Add it as you typed it"). The first row is what Enter takes, so it is always a
+ * typed, and last the text itself ("Add as a new company"). The first row is what Enter takes, so it is always a
  * company the member can read, or their own words. A locked match is never a row (namedOnFile).
  */
 export function fieldOptions(a: {
@@ -94,11 +94,11 @@ export function fieldOptions(a: {
   for (const c of a.directory ?? []) add({ key: `d:${c.domain}`, name: c.name, website: c.domain, sub: c.domain });
   if (a.waiting) return out.slice(0, 7);
   if (a.host && !out.length) add({ key: `h:${a.host}`, name: a.siteName || a.host, website: a.host, sub: `${a.host} · add it` });
-  if (!a.host && !out.some((o) => foldCo(o.name) === fq)) add({ key: `t:${q}`, name: q, website: null, sub: "Add it as you typed it" });
+  if (!a.host && !out.some((o) => foldCo(o.name) === fq)) add({ key: `t:${q}`, name: q, website: null, sub: "Add as a new company" });
   return out.slice(0, 7);
 }
 /** Said under the field when a typed name could be a company on file. */
-export const PICK_ONE_SAY = "That may be a company already on Merlin. Pick yours from the list, or add it as you typed it.";
+export const PICK_ONE_SAY = "That company may already be on Merlin. Pick it from the list or add a new one.";
 /** A locked company in words: "A software company". Never its name. */
 export function lockedWords(m: Pick<OnFile, "industry">): string {
   const ind = (m.industry ?? "").replace(" (all)", "").trim();

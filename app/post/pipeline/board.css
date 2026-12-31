@@ -855,13 +855,6 @@
   background: #e7ede8;
   color: var(--volt-ink);
 }
-.pl2-costnote {
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: var(--surface-2);
-  font-size: var(--m-fs-14);
-  line-height: 18px;
-}
 /* Add <Name> to Merlin, as on a proposal (AddCompany.tsx), inside the panel. */
 .pl2 .ac {
   display: flex;

@@ -263,6 +263,12 @@ export function Pipe2({ view }: { view: PipelineView }) {
   // One after the other, in the order they were tapped; the same button twice is once.
   const act: Host["act"] = async (a, o = {}) => {
     const key = o.key ?? a.type;
+    // A stage shows at once and saves behind it, the last one picked wins (pipelineStore.ts): nothing waits for it.
+    if (a.type === "pipeline.move") {
+      const mine = tapDeal(toast, a, o.quiet, o.undone);
+      line.current = Promise.allSettled([line.current, mine]);
+      return mine;
+    }
     if (going.current.has(key)) return { ok: false, message: "" };
     going.current.add(key);
     setSaving([...going.current]);
@@ -280,8 +286,12 @@ export function Pipe2({ view }: { view: PipelineView }) {
   };
   const propose: Host["propose"] = async (r, quiet) => {
     const { id } = r;
-    const done = await act({ type: "pipeline.move", id, stage: "proposal", from: r.stage }, { key: id, quiet, undone: () => setSheet((s) => (s?.k === "terms" && s.id === id ? null : s)) });
-    if (done.ok) setSheet({ k: "terms", id });
+    const shut = () => setSheet((s) => (s?.k === "terms" && s.id === id ? null : s));
+    const mine = act({ type: "pipeline.move", id, stage: "proposal", from: r.stage }, { key: id, quiet, undone: shut });
+    // Its terms are asked at once: saving them waits its turn behind the move (`line`).
+    setSheet({ k: "terms", id });
+    const done = await mine;
+    if (!done.ok) shut();
     return done;
   };
   const openCo = async (r: PipelineRec) => {
@@ -430,18 +440,18 @@ export function Pipe2({ view }: { view: PipelineView }) {
       See your intros
     </button>
   );
-  const listTitle = none ? listWords({ c }) : "Add from a list";
+  const listTitle = none ? listWords({ c }) : "Add a deal";
   /** Two ways to add one, in the same panel. */
   const ways = (
     <div className="pl2-radios" role="group" aria-label="How to add">
       {(["add", "list"] as const).map((k) => (
         <button key={k} type="button" className={side === k ? "on" : ""} aria-pressed={side === k} onClick={() => setSide(k)}>
-          {k === "add" ? "One company" : listTitle}
+          {k === "add" ? "Add company" : none ? listTitle : "Pick from your list"}
         </button>
       ))}
     </div>
   );
-  const head = none ? "Merlin tells you the next step each day." : todayHead(cards.length);
+  const head = none ? "See your next step every day." : todayHead(cards.length);
 
   return (
     <HostCtx.Provider value={host}>
@@ -544,6 +554,7 @@ export function Pipe2({ view }: { view: PipelineView }) {
               <AddDeal
                 top={ways}
                 start={toPropose ? "proposal" : undefined}
+                today={host.x.today}
                 stageAt={withClosed(deals)}
                 onClose={() => setSide(null)}
                 onAdded={(company) => {
@@ -551,6 +562,15 @@ export function Pipe2({ view }: { view: PipelineView }) {
                   if (!toPropose) fresh.current = company;
                   setSide(null);
                 }}
+                said={
+                  toPropose
+                    ? (message, name, r) => {
+                        // Money counts a deal from Proposal on: one that is anywhere else says where, with the way to it.
+                        const there = r && !(r.stage === "proposal" && message.startsWith("Added"));
+                        toast(there ? `The deal with ${name} is at ${STAGE_WORDS[r.stage]}.` : message, false, there ? { ms: 9000, action: { label: "Open the deal", onClick: () => host.go({ k: "deal", id: r.id }) } } : undefined);
+                      }
+                    : undefined
+                }
               />
             ) : (
               <AddFromList first={none} title={listTitle} top={!none && ways} inPipeline={new Set(withClosed(deals).keys())} onClose={() => setSide(null)} onAdded={() => {}} />
@@ -563,7 +583,7 @@ export function Pipe2({ view }: { view: PipelineView }) {
   );
 }
 
-const LABELS: Record<Exclude<Pg["k"], "deal">, string> = { lose: "Close the deal", hold: "Put on hold", remind: "Set a reminder", call: "Log a call", meet: "Set a call", person: "Someone on the deal", pick: "Your first notes", intros: "Your intros" };
+const LABELS: Record<Exclude<Pg["k"], "deal">, string> = { lose: "Close the deal", hold: "Put on hold", remind: "Set a reminder", call: "Log a call", meet: "Set a call", person: "Add a person", pick: "Your first notes", intros: "Your intros" };
 const labelOf = (p: Pg, deal: (id: string) => PipelineRec | undefined): string => (p.k === "deal" ? `Deal with ${((r) => (r ? nameOf(r) : "this company"))(deal(p.id))}` : LABELS[p.k]);
 
 function PageOf({ p, back, onBack, deal }: { p: Pg; back: string | null; onBack: () => void; deal: (id: string) => PipelineRec | undefined }) {

@@ -17,7 +17,7 @@ import { PeopleSection, RecordEnvProvider, SeatsSection, recordEnv } from "../..
 import { openSeatView } from "../../seatsPage/seatEdit";
 import { useMedia } from "../../hooks";
 import { useApp } from "../../shell/pages";
-import { ContactUnlock, Sheet, useUi } from "../../ui";
+import { ContactUnlock, Plus, Sheet, useUi } from "../../ui";
 import { ENRICH_EMAIL } from "../../clay/Clay";
 import { useAddThem } from "../AddConfirm";
 import { ConnectContacts, HolderAct, HolderBtn, SeatAsk, refOf } from "../CompanyPeople";
@@ -99,11 +99,13 @@ export function PeopleCard({ i, name, record, routes, all, seats, fn, focus, dea
       ) : null}
       {!hidden && (
         <div className="cop-foot">
-          <button type="button" className="m-give sm" {...earnMark(plus, "Add a person")} onClick={() => ui.openAdd({ companyId: i.c.id, mode: "person" })} data-co-add="person">
-            Add a person
+          <button type="button" className="add" {...earnMark(plus, "Add a person")} onClick={() => ui.openAdd({ companyId: i.c.id, mode: "person" })} data-co-add="person">
+            + Add a person
+            <Plus n={plus?.credits} />
           </button>
-          <button type="button" className="m-give sm" {...earnMark(plus, "Add a seat")} onClick={() => ui.openAdd({ companyId: i.c.id, mode: "engagement" })} data-co-add="seat">
-            Add a seat
+          <button type="button" className="add" {...earnMark(plus, "Add a seat")} onClick={() => ui.openAdd({ companyId: i.c.id, mode: "engagement" })} data-co-add="seat">
+            + Add a seat
+            <Plus n={plus?.credits} />
           </button>
           {find ? (
             <a className="cop-link" href={find} target="_blank" rel="noopener noreferrer" data-co-find>

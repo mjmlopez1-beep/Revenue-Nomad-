@@ -21,7 +21,7 @@
 import { noOf, Room } from "../room";
 import { dayAt } from "../localDay";
 import { createHash, randomBytes } from "node:crypto";
-import { ActionError, carriedAcross, committedVersion, madeInMoney, tableInternals as T, zoneOf, type Member, type Seed, type State } from "../table";
+import { ActionError, carriedAcross, committedVersion, moneyClientsKey, tableInternals as T, zoneOf, type Member, type Seed, type State } from "../table";
 import { crystalIdsExcept, crystalRowsAhead, crystalRowsOf, useRadarBlind, warmCrystal } from "../radar";
 import { passesFresh, passToken } from "../radar/signals";
 import { runSliced, stepAt } from "../radar/steps";
@@ -116,7 +116,7 @@ const cxCarry = new Map<string, { ver: number; cx: Cx }>();
 function cxOf(seed: Seed, s: State, m: Member, nowMs: number): Cx {
   const ver = committedVersion(s);
   if (ver === null) return cxBuild(seed, s, m, nowMs);
-  const k = `${m.id}:${new Date(nowMs).toISOString().slice(0, 10)}`;
+  const k = `${m.id}:${new Date(nowMs).toISOString().slice(0, 10)}:${moneyClientsKey(s, m.id)}`;
   const hit = cxMemo.get(s, k);
   if (hit && hit.seed === seed && hit.m.id === m.id) return hit;
   const was = cxCarry.get(k);
@@ -1682,8 +1682,8 @@ useFactsBlind(WARM_BLIND);
 // Crystal Ball days read none of these either (scripts/test-crystal-carry.mts).
 useRadarBlind(WARM_BLIND);
 useGoogleBlind(WARM_BLIND);
-/** Of a member's Money, Warm paths and a way in depend on one thing: the companies their taps there put on Merlin, which are open to them. Asked beside WARM_BLIND. */
-const madeKey = (s: State, memberId: string): string => madeInMoney(s, memberId).sort().join();
+/** Of a member's Money, Warm paths and a way in depend on who their clients are, and the companies their taps there put on Merlin. Asked beside WARM_BLIND. */
+const madeKey = moneyClientsKey;
 /** Each member's last Warm paths on a served state, with its commit: kept across commits it never reads. */
 const warmCarry = new Room<{ ver: number; built: number; made: string; view: WarmView }>("Warm paths", 500, 24);
 let warmCarried = 0;

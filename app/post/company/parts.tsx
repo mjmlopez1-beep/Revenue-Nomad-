@@ -586,27 +586,34 @@ export function StagePicker({ i, deal }: { i: CoInfo; deal: PipelineRec | null }
   // The stage picked shows at once (beta feedback: adding felt dead while the server answered); a refusal puts it back.
   const [shownStage, setShownStage] = useState<MoveStage | null>(null);
   const stages: MoveStage[] = MOVE_STAGES.filter((s) => s !== "notnow");
+  // Picked again while the company is still going in: the last one is where it ends.
+  const want = useRef<MoveStage>("reach");
   const pick = async (s: MoveStage) => {
-    if (i.c.hidden || busy) return;
-    setBusy(s);
-    setShownStage(s);
-    let id = deal?.id ?? null;
-    let msg = "";
-    if (!id) {
-      // Not in the pipeline yet: it goes in at Target, then to the stage picked.
-      const r = await post<{ message?: string; pipeline?: PipelineView }>({ action: { type: "pipeline.add", companyIds: [i.c.id] } });
-      if (r.error) {
-        setBusy(null);
-        setShownStage(null);
-        return setSay(`${r.error} It is not in your pipeline yet.`);
-      }
-      setPipeline(r.pipeline);
-      msg = r.message ?? "";
-      id = r.pipeline?.entries.find((e) => e.company === i.c.id)?.id ?? null;
+    if (i.c.hidden) return;
+    want.current = s;
+    setSay(null);
+    if (deal) {
+      if (s === deal.stage) return;
+      const r = await pipelineAct({ type: "pipeline.move", id: deal.id, stage: s, from: deal.stage });
+      return r.overtaken ? undefined : setSay(r.message || null);
     }
-    if (id && s !== (deal?.stage ?? "reach")) {
-      const r = await pipelineAct({ type: "pipeline.move", id, stage: s, from: deal?.stage ?? "reach" });
-      msg = r.message;
+    setShownStage(s);
+    if (busy) return;
+    setBusy(s);
+    // Not in the pipeline yet: it goes in at Target, then to the stage picked.
+    const r = await post<{ message?: string; pipeline?: PipelineView }>({ action: { type: "pipeline.add", companyIds: [i.c.id] } });
+    if (r.error) {
+      setBusy(null);
+      setShownStage(null);
+      return setSay(`${r.error} ${i.c.name} is not in your pipeline yet.`);
+    }
+    setPipeline(r.pipeline);
+    let msg = r.message ?? "";
+    const id = r.pipeline?.entries.find((e) => e.company === i.c.id)?.id ?? null;
+    const to = want.current;
+    if (id && to !== "reach") {
+      const m = await pipelineAct({ type: "pipeline.move", id, stage: to, from: "reach" });
+      msg = m.overtaken ? "" : m.message;
     }
     setBusy(null);
     setShownStage(null);
@@ -625,8 +632,7 @@ export function StagePicker({ i, deal }: { i: CoInfo; deal: PipelineRec | null }
             type="button"
             role="radio"
             aria-checked={on}
-            disabled={i.c.hidden || !!busy}
-            aria-busy={busy === s}
+            disabled={i.c.hidden}
             className={`co-stage${on ? " on" : past ? " past" : ""}${s === "lost" ? " lost" : ""}`}
             onClick={() => void pick(s)}
           >
@@ -691,7 +697,7 @@ export function DealWorth({ deal }: { deal: PipelineRec }) {
             <input className="input" inputMode="numeric" autoComplete="off" value={val} placeholder="9000" onChange={(e) => setVal(e.target.value)} />
           </label>
           <label className="co-worth-l">
-            <span>Seat you are pitching</span>
+            <span>Role</span>
             <input className="input" autoComplete="off" maxLength={60} value={pitch} placeholder="Fractional VP Sales" onChange={(e) => setPitch(e.target.value)} />
           </label>
           <span className="co-worth-acts">

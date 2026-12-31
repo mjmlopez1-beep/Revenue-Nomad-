@@ -25,7 +25,7 @@ import { GOOGLE_POLICY_URL, LIMITED_USE, PrivacyView, ZONE_LINE } from "../app/p
 import { DISPUTE_COURTS, GOVERNING_LAW, PRO_LEAVES_OUT_SAY, SIGN_LINK_DAYS } from "../app/terms/Terms";
 import { LEGAL_EFFECTIVE, LEGAL_EFFECTIVE_WORDS, PRIVACY_BEFORE, PRIVACY_UPDATED, PRIVACY_UPDATED_WORDS, PRIVACY_VERSION, TERMS_EFFECTIVE, TERMS_EFFECTIVE_WORDS, TERMS_VERSION } from "../app/legal/LegalShell";
 import { SCOPE_SEND, WORDS as SEND_WORDS } from "../lib/send/types";
-import { POLICY, POLICY_110, POLICY_111, POLICY_112, POLICY_113, POLICY_114, POLICY_115, POLICY_19, startOf, atLeast, dayWords, inForceFor, policyStarted, TERMS, versionLine } from "../lib/policy/core";
+import { POLICY, POLICY_110, POLICY_111, POLICY_112, POLICY_113, POLICY_114, POLICY_115, POLICY_19, startOf, startsAt, atLeast, dayWords, inForceFor, policyStarted, TERMS, versionLine } from "../lib/policy/core";
 import * as U from "../lib/policy/uses";
 import { NEVER_SELL, PEOPLE } from "../lib/policy/uses";
 import { SELLS2_SAYS } from "../lib/sells2/start";
@@ -33,7 +33,7 @@ import { TermsView } from "../app/terms/Terms";
 import { ConnectorView } from "../app/connector/Connector";
 import { DataFlows } from "../app/data/DataFlows";
 import { FITTED_116, SITES_UPDATED, visitorsPart } from "../lib/policy/visitors";
-import { IP_WORDS, IP_WORDS_17, STEPS_SWITCH } from "../lib/policy/words";
+import { GOOGLE_POD_LINE, IP_WORDS, IP_WORDS_17, STEPS_SWITCH } from "../lib/policy/words";
 
 const BASE = (process.env.BASE || "http://localhost:4600").replace(/\/+$/, "");
 const SUPPORT = process.env.SUPPORT_EMAIL || "";
@@ -169,7 +169,7 @@ async function main() {
     const had = [", and the day.What happens", "Merlin asks nobody about them.", "What Merlin keeps of a visit: the day, the company, the place"];
     const [now16, then15] = [visitorsPart(false, true, true, true).lines, visitorsPart(false, true, true).lines];
     check("...and the four older sentences that went with them are the owner's too, with every other one as it was; 1.15 and before keep theirs", FITTED_116.join("|") === FOUR.join("|") && FOUR.every((x) => now16.filter((l) => l.includes(x)).length === 1 && !then15.some((l) => l.includes(x))) && now16.length === then15.length && now16.filter((l, i) => l !== then15[i]).length === 4 && now16.some((l) => l.includes(`Merlin asks nobody about them. ${FOUR[1]}`)) && pt.includes(FOUR[0]) && !pt.includes(had[0]) && !pt.includes(had[2]) && had.every((x) => t15.includes(x)) && [t15, t14, t13, t12, t11, t10, mt, ot].every((x) => FOUR.every((y) => !x.includes(y))));
-    check("what 1.16 says holds for a member who joined with it, and for one from before only from its own day; a version not out yet holds for nobody", inForceFor("1.16", "1.16", POLICY.released) && !inForceFor("1.16", "1.15", POLICY.released) && !inForceFor("1.16", undefined, POLICY.released) && inForceFor("1.16", undefined, POLICY.starts) && inForceFor("1.15", undefined, POLICY_115.starts) && !inForceFor("9.9", "1.16", "2099-01-01"));
+    check("what 1.16 says holds for a member who joined with it, and for one from before only from its own day; a version not out yet holds for nobody", inForceFor("1.16", "1.16", startsAt(POLICY.released)) && !inForceFor("1.16", "1.15", startsAt(POLICY.released)) && !inForceFor("1.16", undefined, startsAt(POLICY.released)) && inForceFor("1.16", undefined, startsAt(POLICY.starts)) && inForceFor("1.15", undefined, startsAt(POLICY_115.starts)) && !inForceFor("9.9", "1.16", startsAt("2099-01-01")));
     check("1.16 adds the owner's two sentences, right after the lookup, and no older version has them", U.PASTED_116.join("|") === TWO.join("|") && pt.includes(`${U.RN_LOOKUP}${TWO.join(" ")}`) && pt.includes(`What version 1.16 says that 1.15 didn't:${TWO.join("")}${THREE.join("")}${FITTED_116.join("")}${G16.GOOGLE_CHANGES_116.join("")}What version 1.15 said that 1.14 didn't:`) && TWO.every((x) => pt.split(x).length === 3) && [t15, t14, t13, t12, t11, t10, mt, ot].every((x) => TWO.every((y) => !x.includes(y))), pt.indexOf(TWO[0]));
     check("...and the data page says them once", TWO.every((x) => data.split(x).length === 2));
     check("nothing asks about another email there: no version says it", ![pt, data].some((x) => /another email on Revenue Nomad/.test(x)));
@@ -626,8 +626,12 @@ async function main() {
   // The Google submission says what the policy says (docs/google-verification.md), and each answer fits Google's box.
   {
     const kit = src("docs/google-verification.md");
-    const answers = [...kit.matchAll(/^### (?:All five permissions|calendar\.\S+|contacts\.\S+|gmail\.send)\n\n((?:>.*\n)+)/gm)].map((m) => m[1].replace(/^> ?/gm, "").trim());
-    check("the Google submission: six answers of 1,000 characters or fewer, none claiming that nothing is shown to other members", answers.length === 6 && answers.every((x) => x.length <= 1000) && !/never (shown )?to other members|Nothing is shared with other members/.test(answers.join(" ")) && !/never who|separate yes/i.test(kit) && answers.filter((x) => /People who join agree that their pods/.test(x) && /shares only a count/.test(x) && /names, titles/.test(x) && /how well/.test(x)).length === 4, answers.map((x) => x.length));
+    const answers = [...kit.matchAll(/^### (?:All four permissions|calendar\.\S+|contacts\.\S+)\n\n((?:>.*\n)+)/gm)].map((m) => m[1].replace(/^> ?/gm, "").trim());
+    // December 30, 2026 (owner: "Make privacy more honest"): the kit is sent once names in pods are on. Each answer says who sees a name, unless the member switches it off, and the two other places where they can say yes.
+    check("the Google submission: five answers of 1,000 characters or fewer, each saying pods see names unless they switch it off, where else they can say yes, and never an email, a phone or a meeting", answers.length === 5 && answers.every((x) => x.length <= 1000) && !/never (shown )?to other members|Nothing is shared with other members|sees (only )?a count/.test(answers.join(" ")) && answers.filter((x) => /(\(pods\)|pods\)) see names/.test(x) && x.includes("unless they switch it off in the pop-up before this page. They can also say yes in Settings or in the pod.") && /never emails, phones or meetings/i.test(x)).length === 4, answers.map((x) => x.length));
+    check("the answer about names in pods quotes the pop-up as it stands, and says the people named did not agree", kit.includes(`"${GOOGLE_POD_LINE}" with a switch`) && kit.includes("the people named did not agree themselves") && kit.includes("two other places where they can say yes: Settings, and the pod itself"));
+    // The repository is public: what the owner and a lawyer still weigh is kept outside it.
+    check("the kit holds no private notes", !/To confirm|If Google still refuses|Don't claim more|lawyer|member's yes/i.test(kit), kit.match(/.{30}(To confirm|still refuses|claim more|lawyer|member's yes).{30}/i)?.[0]);
   }
   check("not for under 18", pt.includes("not for anyone under 18"));
   check(SUPPORT ? `the support address (${SUPPORT}) from RN_SUPPORT_EMAIL` : "no support address set: it says revenuenomad.com", SUPPORT ? pb.includes(`mailto:${SUPPORT}`) : pt.includes("Write to us from revenuenomad.com"));
@@ -824,9 +828,11 @@ async function main() {
   console.log("\nThe verification kit");
   const kit = src("docs/google-verification.md");
   check("it has every scope Merlin asks for, Gmail's apart", [...MAIN_SCOPES.filter((s) => s.startsWith("https://")), SCOPE_GMAIL].every((s) => kit.includes(s)));
-  check("sending from Gmail is in it: its scope, its box, its shot, and that only an approved note goes", kit.includes(`| \`${SCOPE_SEND}\` | sensitive |`) && kit.includes("### gmail.send") && kit.includes("**gmail.send.** Open a contact") && kit.includes("Merlin uses gmail.send for one thing: Approve and send.") && kit.includes("add only the five sensitive scopes"));
+  // December 30, 2026: sending from Gmail left this submission, because RN_SEND is off. Only what Connect Google asks for is in the scope table.
+  const table = [...kit.matchAll(/^\| `(https:\/\/www\.googleapis\.com\/auth\/[^`]+)` \| sensitive \|/gm)].map((m) => m[1]).sort();
+  check("the scope table is exactly the four sensitive scopes Connect Google asks for, and sending is under Later", JSON.stringify(table) === JSON.stringify(MAIN_SCOPES.filter((s) => s.startsWith("https://")).sort()) && kit.indexOf("### Adding gmail.send") > kit.indexOf("## Later") && !kit.slice(0, kit.indexOf("## Later")).includes(SCOPE_SEND), table);
   check("the URLs and the Limited Use sentence", ["https://merlin.revenuenomad.com/privacy", "https://merlin.revenuenomad.com/terms", "revenuenomad.com", LIMITED_USE].every((s) => kit.includes(s)));
-  check("the demo video, CASA, and the recommendation", kit.includes("Demo video") && kit.includes("CASA") && kit.includes("**Submit Calendar, Contacts and sending from Gmail together, once Privacy 1.9 is live. Leave reading Gmail for later.**") && !/January 4|RN_POLICY_NOTICE/.test(kit));
+  check("the demo video, CASA, and the recommendation", kit.includes("Demo video") && kit.includes("CASA") && kit.includes("**Submit Calendar and Contacts now, read-only. Leave sending from Gmail and reading Gmail for later.**") && !/January 4|RN_POLICY_NOTICE/.test(kit));
   check("nothing that looks like a secret or a real client id", !/GOCSPX-|\d{6,}-[a-z0-9]{20,}\.apps\.googleusercontent\.com|sk_live_|re_[A-Za-z0-9]{20,}/.test(kit));
 
   console.log(`\n${passes} passed, ${failures} failed`);

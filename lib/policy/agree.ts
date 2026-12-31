@@ -14,7 +14,7 @@
  */
 import { growOf, type GrowState } from "../growCore";
 import { networkOn, type MemberNetwork } from "../google/types";
-import { podReachOn, podsOf, shareOf, type PodStore } from "../pods/core";
+import { podReachOn, podsOf, podsOn, shareOf, type PodStore, type ShareSource } from "../pods/core";
 import { JOINED_WITH, POLICY, atLeast } from "./core";
 
 /** The version that says names show in pods. A yes to it holds under every later one. */
@@ -30,7 +30,7 @@ export interface Agreement {
   /** The Google connections it covers (GoogleLink.connectedAt), and when each was. */
   google?: { link: string; at: string }[];
 }
-type Has = { grow?: GrowState; pods?: PodStore };
+type Has = { grow?: GrowState; pods?: PodStore; closures?: Record<string, unknown> };
 
 const linksOf = (s: Has, id: string): string[] => {
   const n = networkOn() ? (s as { network?: Record<string, MemberNetwork> }).network?.[id] : undefined;
@@ -51,16 +51,29 @@ export const googleCovered = (s: Has, id: string): boolean => {
   return linksOf(s, id).every((x) => has.has(x));
 };
 const saysNames = (s: Has, id: string): boolean => !!agreementOf(s, id) && shareOf(s.pods, id).names !== false;
-/** Whose names may show to their pods: they said yes, and their switch isn't off. Each pod's own no is lib/pods/core.ts givesNames. */
+/** Whose names may show to their pods: they said yes, their switch isn't off and their account isn't closed. Each pod's own no is lib/pods/core.ts givesNames. */
 export function namesOut(s: Has): (id: string) => boolean {
   if (!namesLive()) return () => false;
-  return (id) => saysNames(s, id);
+  return (id) => saysNames(s, id) && !s.closures?.[id];
+}
+/** Whether someone `owner` had from `src` may still show by name: one of those sources is there now, on, and covered. */
+export function stillShares(s: Has): (owner: string, src: readonly ShareSource[]) => boolean {
+  return (owner, src) => {
+    const sh = shareOf(s.pods, owner);
+    const files = (s as { paths?: Record<string, { linkedin?: unknown; csv?: unknown }> }).paths?.[owner];
+    return src.some((k) => sh[k] && (k === "google" ? linksOf(s, owner).length > 0 && googleCovered(s, owner) : !!(files?.linkedin || files?.csv)));
+  };
 }
 /**
  * The line in Connect Google's pop-up is true for them: what they connect there shows by name. Only while names pass at all
  * (namesLive). A Google connected while they don't is not covered: if names pass later, it stays out until the member says so.
  */
 export const googleLine = (s: Has, id: string): boolean => namesLive() && saysNames(s, id) && shareOf(s.pods, id).google;
+/**
+ * That line is true for them, and still they said no before: to a pod they are in ("Just show how many", or nothing at all), or to showing
+ * the Google they have connected now. The pop-up's switch starts off. Their one switch off, or Google off as a source, and there is no line at all.
+ */
+export const googleNo = (s: Has, id: string): boolean => !googleCovered(s, id) || podsOf(s.pods, id).some((p) => p.members.some((m) => m.id === id && (m.share === false || m.named === false)));
 
 const bump = (d: Has, id: string) => podsOf(d.pods, id).forEach((p) => void p.version++);
 /** Keep their yes and the Google accounts connected now, in a draft state (inside T.mutate). A member covered by 1.8 stays so. */
@@ -84,7 +97,11 @@ export function agreeAtJoin(d: Has, id: string, v: unknown, nowMs: number): bool
  */
 export function setNames(d: Has, id: string, on: boolean, nowMs: number): boolean {
   if (on && !namesLive()) return false;
-  if (on) keep(d, id, "switch", nowMs);
+  if (on) {
+    keep(d, id, "switch", nowMs);
+    // Its words speak of every pod: one that sees a count sees names too.
+    for (const p of podsOf(d.pods, id)) for (const m of p.members) if (m.id === id && m.share === true) m.named = true;
+  }
   else if (agreementOf(d, id)?.how === "switch") delete d.grow!.agreed![id];
   const st = (d.pods ??= { list: [], share: {} });
   const { names: _was, ...rest } = shareOf(st, id);

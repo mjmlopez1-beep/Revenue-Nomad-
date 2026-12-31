@@ -319,16 +319,14 @@ check("a second tap has nothing left to claim", !!leeAgain && /No seats are wait
   const nv = await g.networkView(JORDAN);
   check("the network view says Google isn't verified yet (default off)", !!nv && nv.on === true && nv.verified === false, nv && (nv as { verified?: boolean }).verified);
   const words = src("app/post/network/useNetwork.ts");
-  check("the words: the LinkedIn file or a CSV instead, and no claim that Google is checking Merlin", !/still reviewing/.test(words) && /LinkedIn connections file or a contacts CSV/.test(words) && /blocked: GOOGLE_BLOCKED/.test(words));
+  check("the words: the LinkedIn file instead, and no claim that Google is checking Merlin", !/still (reviewing|checking)/.test(words) && /blocked: GOOGLE_BLOCKED/.test(words) && /GOOGLE_BLOCKED = "Google didn't connect\. Try again, or add your LinkedIn connections file\."/.test(words));
   const at = await import("../app/post/settings/at");
   check("Settings, back from Google turned away: the LinkedIn file opens", at.atOf("?p=network&google=blocked").open === "linkedin" && at.atOf("?p=network&google=denied").open === "google");
   const sm = await import("../app/post/settings/model");
-  const rowsOf = (verified: boolean) =>
-    sm.connRows({ google: { configured: true, verified, link: null, gmail: null, claude: null, syncing: false, companies: 0 }, paths: { linkedin: null, csv: null }, integ: null, granola: null, apps: null, nowMs: t0 } as never).map((r) => r.key);
-  check("Connections: while unverified, the LinkedIn file and a CSV come before Google", rowsOf(false).indexOf("linkedin") < rowsOf(false).indexOf("google") && rowsOf(false).indexOf("csv") < rowsOf(false).indexOf("google"), rowsOf(false));
-  check("Connections: verified, Google first as before", rowsOf(true)[0] === "google", rowsOf(true));
+  const rows = sm.connRows({ google: { configured: true, link: null, gmail: null, claude: null, syncing: false, companies: 0 }, paths: { linkedin: null, csv: null }, integ: null, granola: null, apps: null, nowMs: t0 } as never).map((r) => r.key);
+  check("Connections: Google is open to everyone, so it comes first, with the LinkedIn file after it", rows[0] === "google" && rows.includes("linkedin"), rows);
   // One onboarding (owner, Dec 21, 2026): set-up no longer asks who you know. The one network ask is Day 1's step 5, where
-  // Connections lists the LinkedIn file and a CSV before Google while unverified (connRows above).
+  // Connections lists Google and the LinkedIn file (connRows above).
   check("onboarding asks no network of its own: the old who-you-know screen is gone", !src("app/onboard/AutoSetup.tsx").includes("SetupKnow") && !src("app/onboard/Onboarding.tsx").includes("SetupKnow"));
   const started = (await t.buildView(JORDAN)).me?.started;
   check("Get started's who-you-know step is done by the LinkedIn file or a CSV alone (no Google needed)", /!!files\?\.linkedin \|\| !!files\?\.csv/.test(src("lib/table.ts")) && started?.network === false);

@@ -103,13 +103,13 @@ export function TaskList({ cards, all, onAll, of, grid }: { cards: readonly Toda
 }
 
 /** What the second way to a first deal is called, here and on the panel it opens. */
-export const listWords = (h: Pick<ReturnType<typeof useHost>, "c">): string => (icpEmpty(h.c.me.icp) ? "Pick from a list" : "See companies that fit");
+export const listWords = (h: Pick<ReturnType<typeof useHost>, "c">): string => (icpEmpty(h.c.me.icp) ? "Pick from your list" : "See companies that fit");
 /** No deals yet: the first one, two ways to add it. */
 export function FirstDeal() {
   const h = useHost();
   return (
     <section className="pn-card pn-firstcard">
-      <h2>Which company do you want to win?</h2>
+      <h2>Which company do you want to work with?</h2>
       <Taps
         items={[
           { t: "Add a deal", go: h.add },

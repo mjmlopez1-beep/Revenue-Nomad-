@@ -71,7 +71,7 @@ import { crystalBucket } from "./bucket";
 import { handBack, inTurn, runSliced } from "./steps";
 import { pick, runSync, STEP_EVERY, together, type Steps } from "../stepping";
 import { createHmac, timingSafeEqual } from "crypto";
-import { alertKindOpen, carriedAcross, committedVersion, isAside, isCommittedState, isOwner, loadSeed, loadState, memberByToken, peopleCarry, servedBaseBlind, tableInternals as T, zoneOf, type Member, type Seed, type State } from "../table";
+import { alertKindOpen, carriedAcross, committedVersion, isAside, isCommittedState, isOwner, loadSeed, loadState, memberByToken, moneyClientsKey, peopleCarry, servedBaseBlind, tableInternals as T, zoneOf, type Member, type Seed, type State } from "../table";
 import { publicBase } from "../links";
 import { localDay } from "../localDay";
 import { siteKey } from "../tableFields";
@@ -453,6 +453,8 @@ let dayRowsBuilds = 0;
 let dayRowsCarried = 0;
 /** For the checks (scripts/test-warmfix.mts, test-crystal-carry.mts): how many times a member's Crystal Ball days were worked out, not read from the memo, and how many memos were carried across a commit. */
 export const dayRowsStats = () => ({ builds: dayRowsBuilds, carried: dayRowsCarried });
+/** A member's days by what was asked, and who their clients in Money are (moneyClientsKey, asked beside radarBlind): a client is never a target. */
+const daysKey = (s: State, m: Member, standing: boolean, wanted: string[]): string => `${m.id}\u0000${standing ? 1 : 0}\u0000${wanted.join(",")}\u0000${moneyClientsKey(s, m.id)}`;
 function dayRowsMemoOf(c: Ctx): DayRowsMemo {
   let memo = dayRowsMemo.get(c.s);
   if (memo && memo.seed === c.seed) return memo;
@@ -470,7 +472,7 @@ function dayRows(c: Ctx, m: Member, wanted: string[], opts: { standing?: boolean
   if (!isCommittedState(c.s)) return dayRowsOf(c, m, wanted, opts);
   const memo = dayRowsMemoOf(c);
   const b = crystalBucket(m.id, c.nowMs);
-  const k = `${m.id}\u0000${opts.standing ? 1 : 0}\u0000${wanted.join(",")}`;
+  const k = daysKey(c.s, m, !!opts.standing, wanted);
   let hit = memo.by.get(k);
   // Kept with the passes it read (lib/radar/signals.ts passToken): worked out from passes from before, it is kept only
   // until the state's own passes are in.
@@ -494,7 +496,7 @@ const daysGoing = new WeakMap<State, Map<string, Promise<void>>>();
 /** dayRows' answer worked out in steps and kept, so the read after it takes nothing (2026-12-23: it held the thread for 0.3 s). */
 async function daysInSteps(c: Ctx, m: Member, wanted: string[], opts: { standing?: boolean }): Promise<void> {
   const b = crystalBucket(m.id, c.nowMs);
-  const k = `${m.id}\u0000${opts.standing ? 1 : 0}\u0000${wanted.join(",")}`;
+  const k = daysKey(c.s, m, !!opts.standing, wanted);
   let on = daysGoing.get(c.s);
   if (!on) daysGoing.set(c.s, (on = new Map()));
   const run = on.get(k);
@@ -521,7 +523,7 @@ async function daysInSteps(c: Ctx, m: Member, wanted: string[], opts: { standing
 async function warmDayRows(c: Ctx, m: Member, wanted: string[], opts: { standing?: boolean } = {}, days = true): Promise<void> {
   if (!isCommittedState(c.s) || !wanted.length) return;
   const memo = dayRowsMemoOf(c);
-  const k = `${m.id}\u0000${opts.standing ? 1 : 0}\u0000${wanted.join(",")}`;
+  const k = daysKey(c.s, m, !!opts.standing, wanted);
   const b = crystalBucket(m.id, c.nowMs);
   const hit = memo.by.get(k);
   if (hit && hit.b === b && hit.token === passToken(c.s) && !(hit.until && Date.now() >= hit.until)) return;
@@ -791,7 +793,7 @@ function readyOrLast(seed: Seed, s: State, m: Member, nowMs: number): { ids: Set
   // Read aside (their network left out): their last answer had it in.
   if (isAside(s)) return null;
   const memo = dayRowsMemo.get(s);
-  const hit = memo?.seed === seed ? memo.by.get(`${m.id}\u0000${1}\u0000${keptDays(nowMs).join(",")}`) : undefined;
+  const hit = memo?.seed === seed ? memo.by.get(daysKey(s, m, true, keptDays(nowMs))) : undefined;
   if (hit && hit.b === crystalBucket(m.id, nowMs) && hit.token === passToken(s)) return null;
   // Never "nothing" for "not ready yet": with no answer of the member's to give, it is worked out (a reader that skipped
   // its warm; said in the log as a cold pass, and refused by the checks under RN_STRICT_PASSES).
@@ -867,7 +869,7 @@ export function* crystalRowsAhead(seed: Seed, s: State, m: Member, nowMs: number
   if (!isCommittedState(s) || !passesReady(seed, s, nowMs)) return;
   const c = ctxOf(seed, s, nowMs);
   const wanted = keptDays(nowMs);
-  const k = `${m.id}\u0000${1}\u0000${wanted.join(",")}`;
+  const k = daysKey(s, m, true, wanted);
   const b = crystalBucket(m.id, nowMs);
   const token = passToken(s);
   const hit = dayRowsMemoOf(c).by.get(k);

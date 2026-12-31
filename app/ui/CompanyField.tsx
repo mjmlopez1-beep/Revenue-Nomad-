@@ -182,7 +182,7 @@ export function CompanyField({
             <IconLock size={14} />
           </span>
         ) : (
-          <CompanyLogo name={value.name} domain={value.website} /* typed: no id yet */ />
+          <CompanyLogo name={value.name} domain={value.website} seed={value.id} bySite />
         )}
         <span className="cf-text">
           <strong>{value.name}</strong>
@@ -255,7 +255,7 @@ export function CompanyField({
               onMouseEnter={() => setAt(i)}
               onClick={() => pick(o)}
             >
-              <CompanyLogo name={o.name} domain={o.website} /* typed: no id yet */ />
+              <CompanyLogo name={o.name} domain={o.website} seed={o.id} bySite />
               <span className="cf-text">
                 <strong>{o.name}</strong>
                 <span className="cf-sub">{o.sub}</span>
