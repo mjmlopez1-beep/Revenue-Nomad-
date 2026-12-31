@@ -134,7 +134,7 @@ async function main() {
   const D18 = dayWords(POLICY.starts, true);
   const R18 = dayWords(POLICY.released, true);
   const FOR18 = `${come ? "started" : "starts"} for you on ${D18}`;
-  const THEN18 = `Version 1.18 adds two sentences, on the history Merlin keeps of companies and on the suggestions you act on, and ${FOR18}. You have nothing to agree to.`;
+  const THEN18 = `Version 1.18 adds two parts, on the history Merlin keeps of companies and on the suggestions you act on, and ${FOR18}. You have nothing to agree to.`;
   const come17 = policyStarted(undefined, POLICY_117);
   const D17 = dayWords(POLICY_117.starts, true);
   const R17 = dayWords(POLICY_117.released, true);
@@ -180,13 +180,13 @@ async function main() {
   check("1.16 says the same of itself", n16.status === 200 && t16.includes(`${come16 ? "Effective" : "Starts"} ${D16} · Version 1.16`) && t16.includes(`from ${R16}, before version 1.17 was released on ${R17}. If you joined before that, it ${FOR16}. ${THEN17}`), t16.slice(0, 700));
   check("1.17 says the same of itself", n17.status === 200 && tb17.length > 20_000 && t17.includes(`${come17 ? "Effective" : "Starts"} ${D17} · Version 1.17`) && t17.includes(`from ${R17}, before version 1.18 was released on ${R18}. If you joined before that, it ${FOR17}. ${THEN18}`), t17.slice(0, 700));
   {
-    // 1.18 (owner, Dec 31, 2026): two sentences, word for word: the history of companies among the public sources, the count among the steps. Both again under "Changes to this policy" and on /data. Nothing else.
+    // 1.18 (owner, Dec 31, 2026): two parts, word for word: the history of companies among the public sources, the count among the steps. Both again under "Changes to this policy" and on /data. Nothing else.
     const older = [t17, t16, t15, t14, t13, t12, t11, t10, mt, ot];
     const HISTORY = "Merlin keeps a history of what companies publish about themselves for up to 24 months: open jobs, leadership roles, products, prices, website software and company news. In this history, leaders are listed by title only.";
     const body = (x: string) => x.slice(x.lastIndexOf("Who we are"), x.lastIndexOf("Changes to this policy"));
     const COUNTED = "When you act on a suggestion, Merlin counts what kind it was and whether it led to a reply, a meeting or a client. It never records which company. That count has no name on it, so it stays if you turn recording off or close your account.";
     const at = (x: string) => body(pt).indexOf(x);
-    check("1.18 adds the owner's two sentences, each in its part and once more under the changes; no older version has them", U.HISTORY_118 === HISTORY && U.COUNTED_118 === COUNTED && [HISTORY, COUNTED].every((x) => pt.split(x).length === 3 && body(pt).split(x).length === 2 && older.every((y) => !y.includes(x))) && pt.includes(`What version 1.18 says that 1.17 didn't:${HISTORY}${COUNTED}What version 1.17 said that 1.16 didn't:`));
+    check("1.18 adds the owner's two parts, each in its part and once more under the changes; no older version has them", U.HISTORY_118 === HISTORY && U.COUNTED_118 === COUNTED && [HISTORY, COUNTED].every((x) => pt.split(x).length === 3 && body(pt).split(x).length === 2 && older.every((y) => !y.includes(x))) && pt.includes(`What version 1.18 says that 1.17 didn't:${HISTORY}${COUNTED}What version 1.17 said that 1.16 didn't:`));
     check("...the history closes the public sources about companies, the count with the steps you take, before what Merlin never records", at("From public sources, about companies") < at(HISTORY) && at("SEC EDGAR's public Form D filings") < at(HISTORY) && at(HISTORY) < at("A seat is a fractional role at a company.") && at("The steps you take in Merlin") < at(COUNTED) && at(COUNTED) < at("which companies are in your pipeline"), [at(HISTORY), at(COUNTED)]);
     const now18 = body(pt).replace(HISTORY, "").replace(COUNTED, "");
     const k = [...now18].findIndex((c, i) => c !== body(t17)[i]);

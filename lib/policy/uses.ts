@@ -449,7 +449,7 @@ export const VISITS_116 = [
 export const VISITS_WHEN = "This starts once Merlin shows you each visit to your website.";
 
 /**
- * The two sentences 1.18 adds, the owner's words (Dec 31, 2026). "Changes to this policy" and /data say them again as they are.
+ * The two parts 1.18 adds, the owner's words (Dec 31, 2026). "Changes to this policy" and /data say them again as they are.
  * The history: what Merlin keeps of a company's own public pages over time. No person's name goes in it.
  */
 export const HISTORY_118 =

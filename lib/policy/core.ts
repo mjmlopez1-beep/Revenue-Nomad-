@@ -30,7 +30,7 @@
  * Version 1.17 (owner, Dec 31, 2026) is 1.16 with the page in Crystal Ball that shows which companies looked at you called
  * Visitors, not Who's looking. Whatever else it says that 1.16 didn't is listed under "Changes to this policy" on the page. Terms 1.8 come out with it (TERMS).
  *
- * Version 1.18 (owner, Dec 31, 2026) is 1.17 with two sentences more (lib/policy/uses.ts): the history Merlin keeps of what companies
+ * Version 1.18 (owner, Dec 31, 2026) is 1.17 with two parts more (lib/policy/uses.ts): the history Merlin keeps of what companies
  * publish (HISTORY_118), and the count of what came of the suggestions a member acts on (COUNTED_118). The Terms stay 1.8, on their own days.
  *
  * There was a version 1.8, with names in pods and in a member's own emails and without the steps part. It was never released, so nobody

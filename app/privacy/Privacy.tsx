@@ -180,7 +180,7 @@ export function PrivacyView({ support, send = false, next = true, v19 = false, v
   /** What came after 1.17, after 1.16, after 1.15, after 1.14, after 1.13 and after 1.12, and when. */
   const SINCE_117 = (
     <>
-      <a href="/privacy">Version {PRIVACY_VERSION}</a> adds two sentences, on the history Merlin keeps of companies and on the suggestions you act on, and {startsForYou}. You have nothing to agree to.
+      <a href="/privacy">Version {PRIVACY_VERSION}</a> adds two parts, on the history Merlin keeps of companies and on the suggestions you act on, and {startsForYou}. You have nothing to agree to.
     </>
   );
   const SINCE_116 = (
