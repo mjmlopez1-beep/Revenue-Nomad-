@@ -33,6 +33,7 @@ import { closeTierName } from "../billing/rules";
 import { takeStudy, type StudyArgs } from "../cases/intake";
 import { listCases } from "../cases/store";
 import { gapsOf } from "../cases/compose";
+import { casesOn } from "../cases/flag";
 import { CASE_LIMITS as S, SOURCE_KINDS } from "../cases/types";
 
 type Run = (ctx: Ctx, work: () => Promise<ToolOut>) => Promise<CallToolResult>;
@@ -318,7 +319,8 @@ export function registerEvidenceTools(server: McpServer, ctx: Ctx, run: Run): vo
     },
     (a) => run(ctx, () => matchEvidenceTool(ctx, a)),
   );
-  if (ctx.cases)
+  // Listed only for a member who has them. An app that kept the tool from before gets one plain answer.
+  if (ctx.cases || (casesOn() && ctx.calls?.includes("case_study_steps")))
     server.registerTool(
       "case_study_steps",
       {
@@ -327,7 +329,7 @@ export function registerEvidenceTools(server: McpServer, ctx: Ctx, run: Run): vo
         inputSchema: {},
         annotations: { title: "Case study steps", ...READ },
       },
-      () => run(ctx, () => caseStepsTool(ctx)),
+      () => run(ctx, async () => (ctx.cases ? caseStepsTool(ctx) : { can_use: false, next: "Tell the member case studies are coming soon to their Evidence Bank. Merlin saved and changed nothing." })),
     );
   server.registerTool(
     "save_evidence_case",

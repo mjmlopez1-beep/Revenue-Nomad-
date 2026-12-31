@@ -118,6 +118,43 @@ check("a client on a finished case goes on Merlin for an admin, not for a member
   check("a link a member sent before reads as it did: no new page, no Talk, no time on each part", a.status === "ok" && !!a.case?.kit && e.status === "ok" && !!e.case && !e.case.kit, { a: a.status, e: e.status });
 }
 
+{
+  const { makeServer } = await import("../lib/mcp/server");
+  const { Client } = await import("@modelcontextprotocol/sdk/client/index.js");
+  const { InMemoryTransport } = await import("@modelcontextprotocol/sdk/inMemory.js");
+  const ask = async (k: string) => {
+    const [x, y] = InMemoryTransport.createLinkedPair();
+    // As app/api/mcp/route.ts makes it: whose tools they are, and what this request calls.
+    await makeServer({ member: (await T.memberById(`mem_${k}`))!, origin: "https://post.example.com", app: "Claude", cases: T.casesFor(await T.loadState(), `mem_${k}`), calls: ["case_study_steps"] } as never).connect(y);
+    const client = new Client({ name: "qa", version: "1" });
+    await client.connect(x);
+    const r = (await client.callTool({ name: "case_study_steps", arguments: {} }).catch((e: Error) => ({ isError: true, content: [{ text: e.message }] }))) as { isError?: boolean; content: { text: string }[] };
+    return { error: !!r.isError, said: r.content[0].text };
+  };
+  const [a, e] = [await ask("ada"), await ask("early")];
+  check("an app that asks for the steps gets them for an admin", !a.error && /"can_use":true/.test(a.said), a);
+  check("...and for a member one plain answer, never an error", !e.error && /"can_use":false/.test(e.said) && /coming soon/.test(e.said) && !/save_evidence_case/.test(e.said), e);
+}
+{
+  // Hidden after it was sent. Hiding a name waits for nobody's date.
+  const E = await import("../lib/evidence/store");
+  const { docAsPrinted } = await import("../lib/evidence/printed");
+  const sent = { title: "Proposal", version: 1, company: "Millbrook AI", from: { name: "Early Madeup", title: "" }, to: { name: "Dana Whitfield", title: "", email: "" }, preparedAt: AT, blocks: [{ title: "Proof", kind: "proof", text: "Birchwell Software: win rate went from 18% to 31%." }] };
+  const reads = async () => JSON.stringify(docAsPrinted(await T.loadSeed(), await T.loadState(), "mem_early", structuredClone(sent) as never, { name: "Millbrook AI" }));
+  await T.tableInternals.mutate((s) => {
+    s.caseShare!.mem_early.push({ ...SHARE("early"), id: "cs_earlypaper", token: "earlypaper".padEnd(32, "x"), short: "abcd2345efgh", paper: true } as never);
+    s.evidence!.mem_early[0].page = { brand: { domain: "birchwell.example", c: "#1f5f4a", a: "#f2d08a", at: AT } } as never;
+  });
+  check("a sent proposal names the client while the case does", (await reads()).includes("Birchwell"));
+  await E.saveCase(tok("early"), { id: "ev_1", clientNamed: false });
+  const s = await T.loadState();
+  const links = s.caseShare!.mem_early;
+  check("the member hides the client: the sent proposal's reader sees no name", s.evidence!.mem_early[0].clientNamed === false && !(await reads()).includes("Birchwell"), await reads());
+  check("...nor does anyone with a link sent before, and the address that named them ends", links.every((l) => l.hideClient || l.paper) && links.find((l) => l.paper)!.short !== "abcd2345efgh" && !JSON.stringify([await CS.casePage(links[0].token), await CS.casePage(links[1].token)]).includes("Birchwell"), links);
+  check("...and the client's color and logo are gone", !s.evidence!.mem_early[0].page?.brand);
+  await T.tableInternals.mutate((d) => void ((d.caseShare!.mem_early = [SHARE("early")] as never), (d.evidence!.mem_early = [aCase("Birchwell Software")] as never)));
+}
+
 process.stdout.write("\n2. The evening before, Evidence Bank open to members\n");
 process.env.RN_SOON = "";
 check("only who joined with 1.12 has it, beside the admins", same(await each(has), { ada: true, second: true, old: false, early: false, fresh: true, anew: true }), await each(has));

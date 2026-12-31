@@ -38,6 +38,7 @@ import { pulseCaseOn, pulseOn, pulseWinsOn } from "../pulse/flags";
 import { pulseViewIn } from "../pulse/store";
 import { winsViewIn } from "../wins/store";
 import { caseDates, plainNumbers, winsOn } from "../wins/caseOf";
+import { casesOn } from "../cases/flag";
 import { nameTyped, readyToName } from "../cases/named";
 import { compose, follow } from "../cases/compose";
 import type { CaseStudy } from "../cases/types";
@@ -807,10 +808,11 @@ export async function saveCase(token: string | null, input: Record<string, unkno
     Object.assign(c, work);
     if (c.clientName !== name) dropPub(s, me.id, c.id);
     else if (was && !c.clientNamed) hidePub(s, me.id, c.id);
-    // Hidden here, or another client: the old one's color and logo go, and a two-page link's address that named them ends (lib/cases/store.ts nameClient).
-    if (casesFor(s, me.id) && was && (!c.clientNamed || c.clientName !== name)) {
+    // Hidden here, or another client: the old one's color and logo go, and every link sent before stops naming them (lib/cases/store.ts nameClient).
+    // Only hides, so it is casesOn, never casesFor: a hidden name waits for no member's date.
+    if (casesOn() && was && (!c.clientNamed || c.clientName !== name)) {
       if (c.page) (delete c.page.brand, delete c.page.asked);
-      for (const l of s.caseShare?.[me.id] ?? []) if (l.caseId === c.id && l.paper) hideOne(s, l, name, true, nowMs);
+      for (const l of s.caseShare?.[me.id] ?? []) if (l.caseId === c.id) hideOne(s, l, name, true, nowMs);
       hideInDrafts(s.proposals, me.id, c.id, { clientName: name, clientSite: c.clientSite, clientLabel: c.clientLabel });
     }
     return caseView(c, o.agent === undefined);

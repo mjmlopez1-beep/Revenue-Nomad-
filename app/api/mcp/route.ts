@@ -79,7 +79,8 @@ async function handle(req: NextRequest): Promise<Response> {
     // (lib/fresh.ts). lib/mcp/server.ts does that around the tools that can (beside); here it is around every request, as before.
     if (!connFast()) forgetReads(who.member.id);
     const openai = await isOpenAIClient(who.grant.clientId);
-    const server = makeServer({ member: who.member, origin: publicOrigin(req), app: who.grant.clientName, ...((s) => ({ send: sendFor(s, who.member.id), cases: casesFor(s, who.member.id) }))(await loadState()), openai, via: await viaOf(who.grant) });
+    const calls = [body].flat().flatMap((x) => ((r) => (r?.method === "tools/call" ? [String(r.params?.name)] : []))(x as { method?: unknown; params?: { name?: unknown } } | null));
+    const server = makeServer({ calls, member: who.member, origin: publicOrigin(req), app: who.grant.clientName, ...((s) => ({ send: sendFor(s, who.member.id), cases: casesFor(s, who.member.id) }))(await loadState()), openai, via: await viaOf(who.grant) });
     const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     await server.connect(transport);
     try {
