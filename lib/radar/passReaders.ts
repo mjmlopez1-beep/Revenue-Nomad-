@@ -17,7 +17,8 @@
  * signal in it could come from a person who is on nobody's record since (lib/people/fromState.ts). Version 4 has none: it holds
  * students' and assistants' jobs as roles, and does not say whether a role is fractional, interim or full-time. Version 5 is
  * the next one without the facts beside a line (SigFacts), and a card without them says the line: it reads as it is. Versions
- * 6 and 7 have none: they were never live, could hold a company's job cuts, and did not mark a leader told by their title alone.
+ * 6 and 7 have none: they could hold a company's job cuts, and did not mark a leader told by their title alone. Version 6 was
+ * never live. Version 7 was, on December 31, 2026.
  */
 import { RADAR_KINDS } from "./types";
 import type { KeptPasses } from "./signals";
