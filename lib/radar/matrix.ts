@@ -280,14 +280,14 @@ export const SIGNALS: readonly MatrixSignal[] = [
   },
   {
     id: "stale-seat",
-    name: "A VP Sales, CRO or Head of Sales posting open 60 days or more, or reposted (a failed search)",
+    name: "A leader posting open 60 days or more, or reposted (a failed search)",
     sources: ["careers-ats"],
     needs: "public",
     kind: "stale-seat",
-    detector: "Rules: a senior sales title still listed 60 days after Merlin first saw it, or its posted day 30+ days after first seen",
-    threshold: "Medium for Sales (an interim leader bridges the search) and RevOps",
+    detector: "Rules: a senior sales title still listed 60 days after Merlin first saw it, or its posted day 30+ days after first seen; every other function's leader title with RN_NEED",
+    threshold: "Medium for the function (an interim leader bridges the search), and for RevOps after a sales leader's",
     reqPerDay: 0,
-    fns: { Sales: "have", RevOps: "have" },
+    fns: { ...each(ALL, "partial"), Sales: "have", RevOps: "have" },
   },
   {
     id: "trust-compliance",

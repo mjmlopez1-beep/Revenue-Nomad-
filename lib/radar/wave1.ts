@@ -25,7 +25,8 @@
  *                     days (MemberPaths.linkedin.moved): for that member alone (RawSignal.onlyFor), never naming them
  *   member-need       a member reported a need they heard (State.needReports): Medium; High once a second member says
  *                     so or a posting in the function matches. Never sent to the members who reported it.
- *   stale-seat        a VP Sales, CRO or Head of Sales posting open 60 days or more, or reposted: a failed search
+ *   stale-seat        a VP Sales, CRO or Head of Sales posting open 60 days or more, or reposted: a failed search. Any function's
+ *                     leader posting with RN_NEED
  *   seat-need         a composite for one seat, the VP RevOps (revopsSeatNeed): High paths, Medium parts, suppressors
  *
  * Each finding carries, per function it comes before, the likelihood, the timing window, the reason in words, and whether
@@ -37,6 +38,7 @@ import { tableInternals as T, type State } from "../table";
 import { isFullTimeRole } from "../matchRules";
 import { notALeadersSeat } from "../seniority";
 import { leaderTitle } from "../read/careers";
+import { evergreenTitle } from "../openings";
 import type { CareerRec, CareerRole } from "../read/careers";
 import { raisesInState } from "../funding/raises";
 import { raiseDay } from "../funding/types";
@@ -52,6 +54,7 @@ import { DEPT_SAY, sellerCount, sellersWords } from "../enrich/sellers";
 import { partOn } from "../facts/types";
 import { AD_TAGS, TOOL_SAY, isFunnelTool } from "../about/stack";
 import { STEP_EVERY, runSync } from "./steps";
+import { needEnv } from "../need";
 
 const DAY = 86_400_000;
 /** A careers page read longer ago than this says nothing about what is listed now. */
@@ -436,7 +439,7 @@ export function* waveFindingsSteps(c: WaveCtx, history = leadershipByCompany(c.s
       });
     }
 
-    // 16. A stale senior sales seat: open STALE_DAYS or more, or reposted. A failed search.
+    // 16. A stale senior sales seat: open STALE_DAYS or more, or reposted. A failed search. In every other function with RN_NEED.
     for (const r of roles) {
       const st = staleOf(r, nowMs);
       if (!st) continue;
@@ -450,6 +453,22 @@ export function* waveFindingsSteps(c: WaveCtx, history = leadershipByCompany(c.s
         },
       });
     }
+    // One a function: the search that has gone on longest.
+    const long = new Map<string, { r: CareerRole; st: NonNullable<ReturnType<typeof staleOf>> }>();
+    for (const r of needEnv() ? roles : []) {
+      const fn = named(r.f);
+      const st = r.l && fn && fn !== "Sales" && !notALeadersSeat(r.t) && !evergreenTitle(r.t) ? searchOf(r, nowMs) : null;
+      if (st && !(long.get(fn!)?.r.s! <= r.s)) long.set(fn!, { r, st });
+    }
+    for (const [fn, { r, st }] of long)
+      add({
+        key: `stale:${pub(companyId)}:${hashOf(r.u)}`, kind: "stale-seat", companyId, fn, title: r.t, atMs: st.atMs, happened: r.s, until: Infinity,
+        w: {
+          what: st.reposted ? `reposted {at} role on ${dayWords(r.p!)}, first listed ${dayWords(r.s)}` : `has listed {at} role since ${dayWords(r.s)}`, alt: `${fn} leader`,
+          short: st.reposted ? `${fn} leader role reposted ${dayWords(r.p!)}, a search that has not closed` : `${fn} leader role open ${st.days} days, a search that has not closed`, src, ...(st.reposted ? { say: { again: 1 as const } } : {}), on: st.atMs,
+          per: { [fn]: W(0.22, [0, 3], "an interim or fractional leader often bridges the search") },
+        },
+      });
   }
 
   // 3a. Rapid hiring from the career feeds' counts (State.salesBuild and State.teamBuild): the total across functions.
@@ -747,7 +766,11 @@ const REVENUE_EXEC = /\b(?:cro|chief revenue officer|vp,? (?:of )?sales|vice pre
 
 /** A senior sales posting still listed STALE_DAYS after Merlin first saw it, or reposted (its posted day REPOST_DAYS after first seen). */
 function staleOf(r: CareerRole, nowMs: number): { atMs: number; days: number; reposted: boolean } | null {
-  if (!SENIOR_SALES.test(r.t) || !postingFullTime(r.t)) return null;
+  // "Head of Sales Enablement" and "VP Sales Operations" lead other functions.
+  return SENIOR_SALES.test(r.t) && (!r.f || r.f === "Sales") && postingFullTime(r.t) ? searchOf(r, nowMs) : null;
+}
+/** The same of any leader posting. */
+function searchOf(r: CareerRole, nowMs: number): { atMs: number; days: number; reposted: boolean } | null {
   const first = noon(r.s);
   if (!Number.isFinite(first) || first > nowMs) return null;
   const reposted = !!r.p && noon(r.p) - first >= REPOST_DAYS * DAY && noon(r.p) <= nowMs;

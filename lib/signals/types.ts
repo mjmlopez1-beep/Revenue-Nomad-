@@ -48,7 +48,7 @@ export const SIGNAL_NAMES: Record<RadarKind, { name: string; sub: string }> = {
   "connection-moved": { name: "Someone I know moved there", sub: "From your own connections file, seen only by you." },
   "member-need": { name: "A member heard of a need", sub: "A fellow member reported a need there." },
   "seat-need": { name: "A leader seat taking shape", sub: "Several signs together, with no leader in your function listed." },
-  "stale-seat": { name: "A sales leader search still open", sub: "A sales leader role open 60 days or reposted." },
+  "stale-seat": { name: "A leader search still open", sub: "A leader role open 60 days or reposted." },
   "people-move": { name: "Someone I worked with moved there", sub: "From people at your own past seats, seen only by you." },
   news: { name: "Announced a change", sub: "A deal, a new place, a launch or job cuts, on its own news page." },
   "investor-new-company": { name: "An investor bought it", sub: "A private equity or venture firm added it to its portfolio." },
