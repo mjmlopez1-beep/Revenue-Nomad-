@@ -29,7 +29,7 @@
  *          end (PlanRecord.proStartsAt), so the member keeps the days left and the first charge, with
  *          its 100 credits, lands when the trial ends. With less left it is charged at once.
  */
-import { billingLive, planOf, pausedAt, renewalHold, type PlanRecord } from "../plan";
+import { billingLive, planOf, pastDueHold, pausedAt, renewalHold, type PlanRecord } from "../plan";
 import { SOON_TAG, closeHiddenOn, planShow, setPlanShow, type PlanShow } from "../soon";
 
 export const PRICES = { month: 59, year: 590, closeMonth: 79, closeYear: 790, topup: 19, aiPack: 15 } as const;
@@ -374,6 +374,8 @@ export function renewingUntil(rec: PlanRecord | undefined, nowMs: number): strin
 }
 /** What waits for a payment on its way: a pause would take the month's money and give nothing, and its invoice names the old plan. */
 export const PAUSE_WAITS = "Your payment is on its way. You can pause once it goes through.";
+/** Its payment failed and is tried again (lib/plan.ts pastDueHold): a pause would start today, on a month that was never paid. */
+export const PAUSE_UNPAID = "Your last payment didn't go through yet. You can pause once it does.";
 export const MOVE_WAITS = "Your payment is on its way. You can change your plan once it goes through.";
 /**
  * Pause Pro for a month: Pro to the end of the period already paid for, then Free for a month with
@@ -386,6 +388,7 @@ export function pauseDates(rec: PlanRecord | undefined, nowMs: number): { from: 
   if (proStartsLater(rec, nowMs)) return { why: `Nothing is charged until your trial ends. Pause once ${paidName(rec.tier)} has started.` };
   if (Number.isFinite(ms(rec.pausedUntil)) && ms(rec.pausedUntil) > nowMs) return { why: `${paidName(rec.tier)} is paused already.` };
   if (renewalHold(rec, nowMs)) return { why: PAUSE_WAITS };
+  if (pastDueHold(rec, nowMs)) return { why: PAUSE_UNPAID };
   const end = ms(rec.proUntil);
   const from = Number.isFinite(end) && end > nowMs ? end : nowMs;
   return { from: isoOf(from), until: addMonths(isoOf(from), PAUSE_MONTHS) };

@@ -173,6 +173,9 @@ check("nobody without a subscription is held: test members, and a plan that ran 
   const p = R.pauseDates(pro, NOW);
   check("no pause in the hour: it would take a month's money and give nothing", "why" in p && p.why === WAIT, p);
   check("nor on a yearly plan", (R.pauseDates({ ...pro, interval: "year" }, NOW) as Obj).why === WAIT);
+  const late = { ...pro, subStatus: "past_due", payFailedAt: iso(NOW - 20 * MIN) };
+  const no = R.pauseDates(late, NOW) as Obj;
+  check("nor while a payment that failed is tried again, by the month or the year; once it is paid, as before", P.planOf(late, NOW) === "pro" && no.why === "Your last payment didn't go through yet. You can pause once it does." && (R.pauseDates({ ...late, interval: "year" }, NOW) as Obj).why === no.why && "from" in R.pauseDates({ ...pro, proUntil: iso(NOW + 30 * DAY) }, NOW), no);
   check("a pause before the period ends, and after the payment, as before", "from" in R.pauseDates({ ...pro, proUntil: iso(NOW + MIN) }, NOW) && "from" in R.pauseDates({ ...pro, proUntil: iso(NOW + 30 * DAY) }, NOW));
   const end = (R as Any).renewingUntil as ((r: object, n: number) => string | null) | undefined;
   check("the end of the period being charged: a month on, a year on, and null out of the hour", !!end && end(pro, NOW) === R.addMonths(pro.proUntil, 1) && end({ ...pro, interval: "year" }, NOW) === R.addMonths(pro.proUntil, 12) && end({ ...pro, proUntil: iso(NOW + MIN) }, NOW) === null && end({ ...pro, payFailedAt: iso(NOW) }, NOW) === null);
