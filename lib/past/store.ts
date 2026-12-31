@@ -17,6 +17,7 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
 import { gunzip as gunzipCb, gzip as gzipCb } from "node:zlib";
+import { parseOwn } from "../ownKeys";
 import { freeBytes, RESERVE_MB } from "../keptDir";
 import { DATA_DIR } from "../table";
 import { inWorker } from "../worker/role";
@@ -70,7 +71,7 @@ function take(s: Shard, text: string): void {
     if (!row) continue;
     let l: Line;
     try {
-      l = JSON.parse(row) as Line;
+      l = parseOwn(row) as Line;
     } catch {
       continue; // A line a stop cut short. What it said is seen again at the next look.
     }
@@ -111,7 +112,7 @@ function ready(): Promise<void> {
     if (!copy) return;
     const by = new Map<string, string[]>();
     for (const row of (await gunzip(copy)).toString("utf8").split("\n")) if (row) {
-      const n = shardOf((JSON.parse(row) as Line)[0]);
+      const n = shardOf((parseOwn(row) as Line)[0]);
       const l = by.get(n);
       if (l) l.push(row);
       else by.set(n, [row]);

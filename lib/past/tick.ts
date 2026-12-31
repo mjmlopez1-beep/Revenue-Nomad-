@@ -5,6 +5,7 @@
  */
 import { promises as fs } from "node:fs";
 import path from "node:path";
+import { parseOwn } from "../ownKeys";
 import { loadSeed, loadState, tableInternals as T } from "../table";
 import { dropOldWeeks, freezeWeek } from "./lists";
 import { eventLooks } from "./looks";
@@ -14,7 +15,7 @@ import { PAST_DAY, historyOn } from "./types";
 let busy = false;
 /** The last folding, kept in the folder so a restart does not start another. */
 const mark = () => path.join(pastDir(), "day.json");
-export const lastFold = (): Promise<(FoldReport & { at: string }) | null> => fs.readFile(mark(), "utf8").then((t) => JSON.parse(t) as FoldReport & { at: string }, () => null);
+export const lastFold = (): Promise<(FoldReport & { at: string }) | null> => fs.readFile(mark(), "utf8").then((t) => parseOwn(t) as FoldReport & { at: string }, () => null);
 
 export async function pastTick(nowMs = Date.now()): Promise<FoldReport | null> {
   if (busy || (!historyOn() && !(await hasPast()))) return null;
