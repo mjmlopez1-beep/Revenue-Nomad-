@@ -55,9 +55,11 @@ export const W = {
   seeAll: "See all companies",
   more: "Show 50 more",
   full: "Full table",
-  fits: "Strong fit, and you know someone there",
+  fits: "Strong fit where you know someone",
   /** A way in through somebody who isn't there now. */
-  fitOnly: "Strong fit",
+  /** The table's own short way to say it: the whole line is its title. */
+  matchesShort: (say: string): string => say.replace(/^Matches your ideal client on /, "Matches on "),
+  matches: (on: readonly string[]): string => `Matches your ideal client${on.length ? ` on ${on.join(" and ")}` : ""}`,
 } as const;
 export const KNOW_SAY: Record<Knows, string> = { there: "Someone I know works there", frac: "A fractional I know works there", none: "No one yet" };
 export const LAST_SAY: { k: number | null; l: string }[] = [

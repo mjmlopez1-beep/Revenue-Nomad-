@@ -7,7 +7,7 @@
  *   - Hide this, and Clear all on the card, are kept on the server per member, deal and move (pipeline.hideLate): still
  *     hidden after a reload, back once the deal's next move changes, and Undo puts them back.
  *   - The connector's my_pipeline leaves a hidden reminder out too (its follow-ups due and the deal's follow_up_due).
- *   - The card (QA retest, Dec 17, 2026): first on Home, "Three follow-ups are late.", every late deal named with how late,
+ *   - The card (QA retest, Dec 17, 2026): first on Home, "Three follow-ups are overdue.", every late deal named with how late,
  *     most days late first ("and N more" past LATE_MOVES_MAX), each row opening its follow-up, Review all opening Pipeline
  *     filtered to Late. Its count is Pipeline's (one test for late, lateDeals), and "Nothing is due today" or "moves done"
  *     never stands above it or in its place. Checked on three made-up deals 14, 10 and 1 day late.
@@ -192,9 +192,9 @@ async function main() {
   const pipeLate = M.dueCounts(v3.entries, today).late;
   const pipeFilter = v3.entries.filter((r) => M.passes("late", r, today)).length;
   check("three late: Home lists all three", home3.length === 3, home3.map((r) => r.name));
-  check("three late: Home's count equals Pipeline's (its summary and its Late filter)", home3.length === pipeLate && pipeLate === pipeFilter && M.dueSummaryWords(M.dueCounts(v3.entries, today)) === "3 next moves are late.", { home: home3.length, pipeLate, pipeFilter });
+  check("three late: Home's count equals Pipeline's (its summary and its Overdue filter)", home3.length === pipeLate && pipeLate === pipeFilter && M.dueSummaryWords(M.dueCounts(v3.entries, today)) === "3 next moves are overdue.", { home: home3.length, pipeLate, pipeFilter });
   check("three late: named most days late first, with how late", home3.map((r) => `${r.name} · ${HMM.lateDays(M.nextOf(r, today).late)}`).join(" | ") === "Glimmerfen Tools · 14 days overdue | Hollowmere Labs · 10 days overdue | Inkbarrow Giving · 1 day overdue", home3.map((r) => [r.name, M.nextOf(r, today).late]));
-  check("three late: the headline and the button", HMM.lateHeadline(3) === "Three follow-ups are late." && HMM.lateReviewLabel(3) === "Review all three" && HMM.lateHeadline(1) === "One follow-up is late.", [HMM.lateHeadline(3), HMM.lateReviewLabel(3)]);
+  check("three late: the headline and the button", HMM.lateHeadline(3) === "Three follow-ups are overdue." && HMM.lateReviewLabel(3) === "Review all three" && HMM.lateHeadline(1) === "One follow-up is overdue.", [HMM.lateHeadline(3), HMM.lateReviewLabel(3)]);
   const rows3 = HMM.lateRows(home3, DM.LATE_MOVES_MAX);
   check("three late: every one shown, no and N more", rows3.shown.length === 3 && rows3.more === 0);
   const rows8 = HMM.lateRows([...Array(8).keys()], DM.LATE_MOVES_MAX);

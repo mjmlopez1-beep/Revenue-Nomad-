@@ -15,7 +15,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { calmFetch, useToast } from "../../../ui/shared";
 import { trySave } from "../../../ui/tryAgain";
 import { localDay, memberTimeZone } from "@/lib/localDay";
-import { awayWords, inPlay, joinsHead, networkHead, pipelineHead, podTitle, signalsButton, type DayCo, type DayPick, type DayTarget, type HomeDay } from "@/lib/dayTypes";
+import { awayWords, inPlay, joinsHead, pipelineHead, podTitle, signalsButton, type DayCo, type DayPick, type DayTarget, type HomeDay } from "@/lib/dayTypes";
 import type { Me } from "@/lib/tableTypes";
 import type { FirstdayHome, FirstdayLead } from "@/lib/firstdayTypes";
 import { waitKey } from "@/lib/home3";
@@ -191,8 +191,6 @@ export function Home4() {
   ) : null;
   // One ask for Pro on the page: the card that says the trial ended has it already.
   const asksPro = ended && ["aha", "halfway"].includes(me.plan!.afterTrial!.lane);
-  // The news that the trial ended comes first, and right under what can't wait.
-  const top = ended && !lead.lead && !now;
   const away = awayWords(day.away);
   // The first note out and the first reply: the card that says so has the party, and no second line about it.
   const marked = marks(mark.current, said);
@@ -203,18 +201,15 @@ export function Home4() {
       <div className="h4" data-home4={kind} data-day={day.day}>
         <PlanSaid />
         {away ? <p className="h4-away" data-day-away>{away}</p> : null}
-        {top ? plan : null}
         {hero}
-        {ended && !top ? plan : null}
         <Today day={day} pipe={pipe} lead={said} names={!!me.names?.ask} led={kind === said.k} />
         {marked ? null : <Firsts home4 me={me} pipe={pipe} wait={firstWaits(news, lead.deal, me.milestone, pipe.entries)} />}
         <Cards ps={ps} day={day} more={!!over} pro={!asksPro} />
-        {ended ? null : plan}
+        {plan}
         <div className="h4-two">
-          <Trail day={day} />
+          <Trail day={day} net={noMap ? <Net day={day} /> : null} />
           {noMap ? null : <Map day={day} />}
         </div>
-        {noMap ? <div className="h4-lone"><Net day={day} /></div> : null}
       </div>
     </PageShell>
   );
@@ -525,10 +520,14 @@ function Today({ day, pipe, lead, names, led }: { day: HomeDay; pipe: PipelineVi
       ) : null}
       {open ? (
         <Sheet title="More for today" onClose={() => setOpen(false)} className="h4-sheet">
-          <div className="u3 dl">
+          <div className="ui3 u3 dl">
             {names ? <NameAsk at="home" c={c} /> : null}
-            {r.follow.length ? <ul className="dl-rows">{r.follow.map((f) => <FollowRow key={f.key} f={f} pipe={pipe} />)}</ul> : null}
-            {r.targets.length ? <ul className="dl-cards" data-n={1}>{r.targets.map((t) => <TargetCard key={t.co.id} t={t} />)}</ul> : null}
+            {r.follow.length || r.targets.length ? (
+              <ul className="dl-rows">
+                {r.follow.map((f) => <FollowRow key={f.key} f={f} pipe={pipe} />)}
+                {r.targets.map((t) => <TargetCard key={t.co.id} t={t} row />)}
+              </ul>
+            ) : null}
             <CaseOpens />
             <ConfirmQueueCard />
           </div>
@@ -607,7 +606,7 @@ function Company({ p }: { p: DayPick }) {
 }
 /* ---------- 3. the way up ---------- */
 
-function Trail({ day }: { day: HomeDay }) {
+function Trail({ day, net }: { day: HomeDay; /** The fractionals to connect with, while no map holds them. */ net: ReactNode }) {
   const c = useApp();
   const [open, setOpen] = useState(false);
   const s = c.me.session;
@@ -627,7 +626,7 @@ function Trail({ day }: { day: HomeDay }) {
   const own = inPlay(day.pipeline) >= OWN_DEALS;
   const sheet = open ? (
     <Sheet title="Your steps" onClose={() => setOpen(false)} className="h4-sheet">
-      <div className="u3">
+      <div className="ui3 u3">
         <JourneyPanel all j={j} onNotNow={(k) => notNow(askOf(k), "Removed from your list.")} />
         {c.me.gdrive ? <HomeDrive on /> : null}
       </div>
@@ -636,7 +635,7 @@ function Trail({ day }: { day: HomeDay }) {
   if (left && !own)
     return (
       <>
-        <Way h={stepsHead(done, of, left)} go={guided ? STOP_GETS[s!.next!] : "See the steps"} onGo={go} stones={climb(of, done)} data={guided ? "session" : `${done}/${of}`} />
+        <Way h={stepsHead(done, of, left)} go={guided ? STOP_GETS[s!.next!] : "See the steps"} onGo={go} stones={climb(of, done)} data={guided ? "session" : `${done}/${of}`} net={net} />
         {guided ? null : sheet}
       </>
     );
@@ -656,6 +655,7 @@ function Trail({ day }: { day: HomeDay }) {
         flag={!deals}
         data="pipeline"
         more={left ? { say: stepsLink(left), go } : null}
+        net={net}
       />
       {left && !guided ? sheet : null}
     </>
@@ -663,7 +663,7 @@ function Trail({ day }: { day: HomeDay }) {
 }
 /** As far up as they are: what is done behind them, the next one lit. Steps are done in any order, so a place is how many, not which. */
 const climb = (of: number, done: number): Stone[] => Array.from({ length: of }, (_, i) => ({ n: i + 1, s: i < done ? "done" : i === done ? "now" : "todo" }));
-function Way({ h, go, onGo, stones, labels, flag = true, data, more = null }: { /** The steps left, under their pipeline. */ more?: { say: string; go: () => void } | null; h: string; go: string; onGo: () => void; stones: Stone[]; labels?: string[]; flag?: boolean; data: string }) {
+function Way({ h, go, onGo, stones, labels, flag = true, data, more = null, net = null }: { net?: ReactNode; /** The steps left, under their pipeline. */ more?: { say: string; go: () => void } | null; h: string; go: string; onGo: () => void; stones: Stone[]; labels?: string[]; flag?: boolean; data: string }) {
   return (
     <section className={`h4-t trail`} data-home4-trail={data}>
       <Mountain stones={stones} flag={flag} labels={labels} />
@@ -677,6 +677,7 @@ function Way({ h, go, onGo, stones, labels, flag = true, data, more = null }: { 
           {more.say}
         </button>
       ) : null}
+      {net}
     </section>
   );
 }
@@ -692,17 +693,17 @@ const EX: { name: string; at: string }[] = [
 function Net({ day }: { day: HomeDay }) {
   const [net, setNet] = useState(false);
   const n = day.network;
-  const link = !n ? null : n.joins.length ? joinsHead(n.joins) : n.connect.length ? networkHead(n.connect.length) : n.pod ? podTitle(n.pod) : null;
+  const link = !n ? null : n.joins.length ? joinsHead(n.joins) : n.connect.length ? `Connect with ${n.connect.length} ${n.connect.length === 1 ? "fractional" : "fractionals"}` : n.pod ? podTitle(n.pod) : null;
   return (
     <>
       {link ? (
         <button type="button" className="h4-net" onClick={() => setNet(true)} data-home4-net>
-          {link}
+          {link.replace(/\.$/, "")}
         </button>
       ) : null}
       {net ? (
         <Sheet title="Your Fractional Network" onClose={() => setNet(false)} className="h4-sheet">
-          <div className="u3 dl">
+          <div className="ui3 u3 dl">
             <InviteJoins />
             {n ? <Network net={n} n={0} /> : null}
             <PodCard unless={!!n?.pod} />

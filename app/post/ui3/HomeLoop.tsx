@@ -519,7 +519,7 @@ function Targets({ day, n }: { day: HomeDay; n: number }) {
 }
 
 /** `first`: the first target, the card that is the page: why now is its title, and the next step says "Next". `again`: the page's headline asks for that step already. */
-export function TargetCard({ t, first = false, again = false }: { t: DayTarget; first?: boolean; again?: boolean }) {
+export function TargetCard({ t, first = false, again = false, row = false }: { t: DayTarget; first?: boolean; again?: boolean; /** One row among the follow-ups (the new Home's More for today): its name, when it was added, its buttons. */ row?: boolean }) {
   const c = useApp();
   const toast = useToast();
   const ui = useUi();
@@ -533,6 +533,41 @@ export function TargetCard({ t, first = false, again = false }: { t: DayTarget; 
     if (draftOpen(c.start.journey)) void c.act({ type: "journeyMark", what: "draft" }, { quiet: true, silentError: true });
     setAsk(true);
   };
+  const go1 = !w ? (
+      <button type="button" className="m-btn m-btn-secondary" onClick={see}>
+        Open the company
+      </button>
+    ) : w.route || w.record ? (
+      <button type="button" className="m-btn m-btn-primary" data-target-go onClick={go}>
+        {w.button}
+      </button>
+    ) : w.href ? (
+      <>
+        <a className="m-btn m-btn-primary" data-target-go href={w.href} target="_blank" rel="noopener noreferrer" aria-label={`Find who decides at ${name} on LinkedIn`}>
+          {w.button}
+        </a>
+        <button type="button" className="dl-link" onClick={() => ui.openAdd({ companyId: t.co.id, mode: "person" })}>
+          Add a contact
+        </button>
+      </>
+    ) : (
+      <button type="button" className="m-btn m-btn-primary" data-target-go onClick={see}>
+        {w.button}
+      </button>
+    );
+  if (row)
+    return (
+      <li className="dl-f" data-target={t.co.id} data-target-way={w?.kind ?? "wait"}>
+        <button type="button" className="dl-f-t" onClick={see}>
+          {name}
+        </button>
+        <div className="dl-f-b">
+          <span className="dl-why">{t.added}</span>
+          {go1}
+        </div>
+        {ask ? <NextStepSheet id={t.co.id} rec={null} onClose={() => setAsk(false)} /> : null}
+      </li>
+    );
   return (
     <li className="m-panel dl-card" data-target={t.co.id} data-target-way={w?.kind ?? "wait"}>
       <div className="dl-card-h">
@@ -568,28 +603,7 @@ export function TargetCard({ t, first = false, again = false }: { t: DayTarget; 
         </p>
       ) : null}
       <div className="dl-card-go">
-        {!w ? (
-          <button type="button" className="m-btn m-btn-secondary" onClick={see}>
-            Open the company
-          </button>
-        ) : w.route || w.record ? (
-          <button type="button" className="m-btn m-btn-primary" data-target-go onClick={go}>
-            {w.button}
-          </button>
-        ) : w.href ? (
-          <>
-            <a className="m-btn m-btn-primary" data-target-go href={w.href} target="_blank" rel="noopener noreferrer" aria-label={`Find who decides at ${name} on LinkedIn`}>
-              {w.button}
-            </a>
-            <button type="button" className="dl-link" onClick={() => ui.openAdd({ companyId: t.co.id, mode: "person" })}>
-              Add a contact
-            </button>
-          </>
-        ) : (
-          <button type="button" className="m-btn m-btn-primary" data-target-go onClick={see}>
-            {w.button}
-          </button>
-        )}
+        {go1}
       </div>
       {/* The one next step every page opens (NextStepSheet.tsx): the same person, note and "Did you send the note to Dana?". */}
       {ask ? <NextStepSheet id={t.co.id} rec={null} onClose={() => setAsk(false)} /> : null}

@@ -76,11 +76,21 @@ try {
   const till = async (f: () => Promise<boolean>, ms = 20000) => { for (const t = Date.now(); Date.now() - t < ms; await wait(150)) if (await f().catch(() => false)) return true; return false; };
   const tab = (page: Page, k: string) => page.locator(`.cg3-tabs [data-tab="${k}"]`).click();
   {
+    const { W } = await import("../app/post/ui3/companies/words");
+    const { metOn } = await import("../lib/idealClient");
+    const { coFitFacts } = await import("../app/post/model");
+    const v = (x: string) => ({ s: "value", v: x });
+    const met = metOn({ industries: ["SaaS"], employees: ["51-200"], revenue: [], countries: [] } as never, coFitFacts({ cells: { industry: v("SaaS"), employees: v("51-200") } } as never));
+    check("a strong fit with no news says which parts match", W.matches(met) === "Matches your ideal client on industry and size" && W.matches(["size"]) === "Matches your ideal client on size" && W.matches([]) === "Matches your ideal client", met);
+    check("the table says it in full in its narrow column", W.matchesShort(W.matches(met)) === "Matches on industry and size" && W.matchesShort("Hiring a VP Sales") === "Hiring a VP Sales");
+  }
+  {
     const { ctx, page } = await open("pro");
     const n = await num(page, '.cg3-tabs [data-tab="opps"]');
     const chips = await page.locator(".cg3-sigs [data-sig]").evaluateAll((xs) => xs.map((x) => Number(x.getAttribute("data-count"))));
     check("the chips add up to Opportunities, and none is 0", n > 40 && chips.reduce((a, b) => a + b, 0) === n && chips.every((x) => x > 0), { n, chips });
     check("every card has a headline and one button", await page.locator(".cg3-card").evaluateAll((xs) => xs.length > 10 && xs.every((x) => !!x.querySelector("h2")?.textContent && x.querySelectorAll("button").length === 1)));
+    check("no card says Strong fit alone", await page.locator(".cg3-card h2").evaluateAll((xs) => xs.every((x) => x.textContent !== "Strong fit")));
     check("the star says what it is, to a mouse and a screen reader", await page.locator(".cg3-star").first().evaluate((x) => x.getAttribute("title") === "Fractional Friendly" && x.getAttribute("aria-label") === "Fractional Friendly"));
     const sys = await num(page, '.cg3-sigs [data-sig="systems"]');
     await page.locator('.cg3-sigs [data-sig="systems"]').click();

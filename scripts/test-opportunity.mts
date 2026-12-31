@@ -150,16 +150,16 @@ check('a locked company reads "This company" where a sentence opens with it', lo
 /* ---------- skip advice ---------- */
 const LEADS = (o: Record<string, unknown> = {}) => ({ checkedAt: "2026-12-01T00:00:00Z", readAt: "2026-12-01T00:00:00Z", teamAt: "2026-12-01T00:00:00Z", fns: [{ fn: "Sales", level: "VP", kind: "full-time", how: "team page", since: "2026-11", ...o }] });
 const alterion = opportunity(base({ name: "Alterion", leads: LEADS(), row: { kinds: ["departure"], sigs: [{ kind: "departure", line: "Sales leader left", at: "2026-10-20" }], band: "High" }, way: SAM }));
-check("Alterion (a full-time leader was hired after the leader left): skip, with the reason", alterion.skip?.why === "filled" && alterion.skip.head === "Alterion just hired a full-time Sales leader. Skip for now.", alterion.skip);
+check("Alterion (a full-time leader was hired after the leader left): skip, with the reason", alterion.skip?.why === "filled" && alterion.skip.head === "Alterion just hired a full-time sales leader. Skip for now.", alterion.skip);
 check("Alterion: the one line under it, 12 words or fewer", alterion.skip?.line === "Merlin will tell you if the seat opens again." && alterion.skip.line.split(" ").length <= 12);
-check("Alterion: Need is None, never Strong, though a leader left", lv(alterion).need === "None" && why(alterion, "need") === "A full-time Sales leader holds the seat.", why(alterion, "need"));
-check("Alterion: the leader is a Confirmed fact, with the website and its day", alterion.confirmed.some((f) => f.text === "A full-time Sales leader is on the team." && f.source === "From the company's website, checked Dec 1"), alterion.confirmed);
+check("Alterion: Need is None, never Strong, though a leader left", lv(alterion).need === "None" && why(alterion, "need") === "They have a full-time sales leader.", why(alterion, "need"));
+check("Alterion: the leader is a Confirmed fact, with the website and its day", alterion.confirmed.some((f) => f.text === "A full-time sales leader is on the team." && f.source === "From the company's website, checked Dec 1"), alterion.confirmed);
 const longLead = opportunity(base({ name: "Alder Health", leads: LEADS({ since: "2024" }) }));
-check('a leader there for years reads "has", never "just hired"', longLead.skip?.head === "Alder Health has a full-time Sales leader. Skip for now.", longLead.skip);
+check('a leader there for years reads "has", never "just hired"', longLead.skip?.head === "Alder Health has a full-time sales leader. Skip for now.", longLead.skip);
 const members = opportunity(base({ name: "Alder Health", leads: { checkedAt: "2025-01-01T00:00:00Z", fns: [{ fn: "Sales", level: "C-level", kind: "full-time", how: "members", role: "CRO" }] } }));
 check("members say a full-time CRO: skip, by the title they gave", members.skip?.head === "Alder Health has a full-time CRO. Skip for now.", members.skip);
 const stale = opportunity(base({ leads: { checkedAt: "2026-06-01T00:00:00Z", readAt: "2026-06-01T00:00:00Z", fns: [{ fn: "Sales", level: "VP", kind: "full-time", how: "team page" }] } }));
-check("a leader from a read older than 90 days: no skip, said as likely", stale.skip === null && stale.likely.some((f) => f.text === "Northwind Clinics likely still has a full-time Sales leader."), stale);
+check("a leader from a read older than 90 days: no skip, said as likely", stale.skip === null && stale.likely.some((f) => f.text === "Northwind Clinics likely still has a full-time sales leader."), stale);
 const frac = opportunity(base({ leads: LEADS({ kind: "fractional" }) }));
 check("a fractional leader on the team page is not a full-time one: no skip from it", frac.skip === null);
 const otherFn = opportunity(base({ leads: { ...LEADS(), fns: [{ fn: "Marketing", level: "VP", kind: "full-time", how: "team page" }] } }));
@@ -197,7 +197,7 @@ check("the revenue ceiling: two bands over is a hard limit", overCeiling(ME.icp,
 const over = opportunity(base({ facts: big }));
 check("over the revenue ceiling: skip, with the reason", over.skip?.why === "limit" && over.skip.head === "Northwind Clinics is over your revenue limit. Skip for now.", over.skip);
 check("the skip card's label and button", SKIP_TAB === "Merlin says skip" && SKIP_WATCH === "Watch instead");
-check("a locked company's skip never names it", opportunity(base({ name: null, leads: LEADS() })).skip?.head === "This company just hired a full-time Sales leader. Skip for now.");
+check("a locked company's skip never names it", opportunity(base({ name: null, leads: LEADS() })).skip?.head === "This company just hired a full-time sales leader. Skip for now.");
 
 /* ---------- the next step, by way in ---------- */
 const nx = (way: OppWay, name: string | null = "Northwind Clinics") => nextOf({ way, name, c: base().c });
