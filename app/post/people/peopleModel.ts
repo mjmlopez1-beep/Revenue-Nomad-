@@ -150,8 +150,8 @@ export function passesChips(r: PeopleRow, on: ReadonlySet<Chip>, cx: ChipCtx): b
 
 /** What the search box reads: a name and title only where the member can see them, the company only when open. */
 export function hayOf(r: PeopleRow): string {
-  const open = !r.i.c.hidden;
-  return [nameOf(r), titleOf(r), open ? r.i.c.name : null, relOf(r), r.i.teaser].filter(Boolean).join(" ").toLowerCase();
+  // A locked company the member's plan names (the trial: CompanyRec.shownName) is found by the name on screen. Free's stay unnamed, and unfound.
+  return [nameOf(r), titleOf(r), r.i.c.hidden ? r.i.c.shownName : r.i.c.name, relOf(r), r.i.teaser].filter(Boolean).join(" ").toLowerCase();
 }
 
 /**

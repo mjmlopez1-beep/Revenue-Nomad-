@@ -262,7 +262,7 @@ export function aimNumbers(page: Pick<MoneyPage, "months" | "sum" | "goal" | "ea
 /**
  * What changed in the twelve months between two pages, in one sentence: "$2,500 a month starting in January." for a new client or
  * proposal, "Adds $500 a month, starting this month." for a price that went up, "Adds $15,000 in March." for a project, "You lose
- * $1,000 a month, starting in June.". What waits for a signature says "if they sign", coming or going. The first month it shows in, at its size there. Null: nothing did.
+ * $1,000 a month, starting in June.". What waits for a signature says "if they sign", and taking it off says "Your best case drops $2,500 a month". The first month it shows in, at its size there. Null: nothing did.
  */
 export function addsWords(was: Pick<MoneyPage, "months" | "rows">, now: Pick<MoneyPage, "months" | "today" | "rows">): string | null {
   const before = new Map(was.months.map((m) => [m.month, m]));
@@ -275,9 +275,10 @@ export function addsWords(was: Pick<MoneyPage, "months" | "rows">, now: Pick<Mon
   // A gain waits when proposals bring all of it. A loss does when it is the proposal's money and nothing else moved: a proposal signed for less is a real loss.
   const signs = diff((m) => (steady ? m.pipeline : m.onceMaybe)).some((x) => x.month === d.month && (d.by > 0 ? x.by > 0 && x.by >= d.by - 100 : Math.abs(x.by - d.by) <= 100)) ? " if they sign" : "";
   const sum = dollarsOf(Math.round(Math.abs(d.by) / 100) * 100);
-  if (!steady) return d.by > 0 ? `Adds ${sum} in ${month}${signs}.` : `You lose ${sum} in ${month}${signs}.`;
+  // Pay nobody signed was only ever in Best case, so that is what gets smaller: they lose nothing.
+  if (!steady) return d.by > 0 ? `Adds ${sum} in ${month}${signs}.` : signs ? `Your best case drops ${sum} in ${month}.` : `You lose ${sum} in ${month}.`;
   const when = `starting ${d.month === now.today.slice(0, 7) ? "this month" : `in ${month}`}`;
-  if (d.by < 0) return `You lose ${sum} a month${signs}, ${when}.`;
+  if (d.by < 0) return `${signs ? "Your best case drops" : "You lose"} ${sum} a month, ${when}.`;
   // All of what a new one pays, or the difference on one that was there.
   return now.rows.length > was.rows.length ? `${sum} a month ${when}${signs}.` : `Adds ${sum} a month${signs}, ${when}.`;
 }
