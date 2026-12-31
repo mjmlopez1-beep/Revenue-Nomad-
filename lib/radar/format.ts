@@ -304,6 +304,7 @@ const KIND: Record<RadarKind, { label: string; icon: IconArt }> = {
   "seat-need": { label: "Leader seat forming", icon: "gap" },
   "stale-seat": { label: "Search still open", icon: "role" },
   "people-move": { label: "Someone you worked with", icon: "arrival" },
+  news: { label: "Company news", icon: "new" },
   "investor-new-company": { label: "New owner", icon: "funding" },
   "investor-add-on": { label: "Added a company", icon: "growing" },
 };

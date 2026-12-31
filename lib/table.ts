@@ -181,6 +181,7 @@ import { neverWhy } from "./clay/rules";
 import type { JobRunRecord, SpendState } from "./worker/runTypes";
 import { viaWeb } from "./worker/remote";
 import { sells2On, sells2TestOn } from "./sells2/config";
+import type { NewsJob, NewsRec } from "./news/types";
 import { sellsMoreOf, type Answer, type Sells2Job, type Sells2Rec } from "./sells2/types";
 import { like2On } from "./like";
 import { inWorker } from "./worker/role";
@@ -1030,6 +1031,10 @@ export interface State extends MessagingState {
   sells2?: Record<string, Sells2Rec>;
   /** That reader's own notes: the batches still out, the run and the test. Admins only. */
   sells2Job?: Sells2Job;
+  /** What each company said happened to it on its own news page, by internal company id (lib/news, RN_NEWS=1): dated events only, never a word or a name. */
+  news?: Record<string, NewsRec>;
+  /** The last read of news pages, counts only, and a dry run's list, which only an admin reads. */
+  newsJob?: NewsJob;
   /** Record ids of whoever's name a review or an admin took off: found again at every start (markBefore), so no table build walks every fact. */
   namesOffIds?: string[];
   /**
@@ -4409,14 +4414,14 @@ function carryGraph(seed: Seed, a: State, b: State, touched: ReadonlySet<string>
  */
 const QUIET: ReadonlySet<string> = new Set([
   "rev", "follows", "visitDays", "zones", "firstOpen", "moves", "inbox", "alertLog", "alertPrefs", "alertWatch", "workflows", "digest", "schedule", "signins", "signinWaits", "seatAsk",
-  "emailGrants", "jobRuns", "spend", "leadersRun", "leadersDaily", "ownSitesJob", "sells2Job", "starterJob", "personDrafts", "companyNotes", "aiDrafts", "workflowAi", "aiUsage", "setupDrafts", "sentLinks", "lockedViews",
+  "emailGrants", "jobRuns", "spend", "leadersRun", "leadersDaily", "ownSitesJob", "sells2Job", "newsJob", "starterJob", "personDrafts", "companyNotes", "aiDrafts", "workflowAi", "aiUsage", "setupDrafts", "sentLinks", "lockedViews",
   "money",
 ]);
 export const quietParts = (): string[] => [...QUIET].sort();
 /** Per commit: the members whose own entry of a quiet part it changed; null when it touched any other part. */
 const quietWho = new Map<number, ReadonlySet<string> | null>();
 /** Quiet parts that no member's page reads whatever is in them: when jobs ran, what a sweep noted. Every other one is keyed by member. */
-const NOT_BY_MEMBER: ReadonlySet<string> = new Set(["rev", "alertWatch", "digest", "schedule", "signins", "signinWaits", "emailGrants", "jobRuns", "spend", "leadersRun", "leadersDaily", "ownSitesJob", "sells2Job", "starterJob"]);
+const NOT_BY_MEMBER: ReadonlySet<string> = new Set(["rev", "alertWatch", "digest", "schedule", "signins", "signinWaits", "emailGrants", "jobRuns", "spend", "leadersRun", "leadersDaily", "ownSitesJob", "sells2Job", "newsJob", "starterJob"]);
 /**
  * A visit by somebody who has been here before (touch): when they were last seen, their networks and days here. Whether a member
  * has ever signed in is all the graph, the indexes and any table read of `seen` and `ips` (signedIn, signedInSet), and nothing
@@ -4598,9 +4603,9 @@ const FRESH_QUIET = new Set([
   "pipeline", "money", "companyNotes", "personDrafts", "inbox", "alertLog", "alertPrefs", "alertWatch", "workflows", "moves", "voice", "setupDrafts",
   "aiDrafts", "workflowAi", "aiUsage", "messageAi", "evidenceAi", "auditAi", "actnow", "outbox", "routes", "routeStats", "proposals", "documents", "myTemplates",
   "memberSignatures", "evidence", "caseShare", "proof", "wins", "pulse", "sentLinks", "fixLog", "findMisses", "signins", "signinWaits", "seatAsk", "emailGrants", "tokens", "leadersRun",
-  "leadersDaily", "ownSitesJob", "sells2Job", "starterJob", "claimPilot", "connector", "integrations", "inviteJoins", "verifications", "confirms", "fixes", "n", "at",
+  "leadersDaily", "ownSitesJob", "sells2Job", "newsJob", "starterJob", "claimPilot", "connector", "integrations", "inviteJoins", "verifications", "confirms", "fixes", "n", "at",
   "firstAt", "hist", "rises", "granola", "gdrive", "granolaApp", "clay", "clayApp", "clayFound", "clayCounts", "fathom", "messageReports", "funding", "headcount",
-  "leaderDepartures", "leaderArrivals", "salesBuild", "teamBuild", "careerRoles", "siteFacts", "sells2", "namesOffIds", "leaderReports", "seatInvites", "needReports", "pe", "sellers", "deptHeadcount", "deptHeadcountRun",
+  "leaderDepartures", "leaderArrivals", "salesBuild", "teamBuild", "careerRoles", "siteFacts", "sells2", "news", "namesOffIds", "leaderReports", "seatInvites", "needReports", "pe", "sellers", "deptHeadcount", "deptHeadcountRun",
   "starterPeople", "starterSeats", "companyMerges", "keepsakes", "reputation", "repSync", "rnlink", "peopleSeen", "jobRuns", "spend",
 ]);
 /** Rows members add (their facts live in values): a row added may be late; a row taken away or replaced reaches everyone at once. */
@@ -4714,7 +4719,7 @@ export function forcedBy(a: State, b: State, touched: ReadonlySet<string> | null
  * were (lib/fresh.ts noteCommit). They land every few seconds all day, and each used to make every member's table and pages
  * old. A subset of QUIET, checked by scripts/test-fresh.mts.
  */
-const SILENT: ReadonlySet<string> = new Set(["rev", "visitDays", "zones", "firstOpen", "alertWatch", "jobRuns", "spend", "schedule", "leadersRun", "leadersDaily", "ownSitesJob", "sells2Job", "starterJob", "signins", "signinWaits", "emailGrants"]);
+const SILENT: ReadonlySet<string> = new Set(["rev", "visitDays", "zones", "firstOpen", "alertWatch", "jobRuns", "spend", "schedule", "leadersRun", "leadersDaily", "ownSitesJob", "sells2Job", "newsJob", "starterJob", "signins", "signinWaits", "emailGrants"]);
 export const silentParts = (): string[] => [...SILENT].sort();
 /** The members whose own entry of a silent part changed: theirs is never late, whoever wrote it for them (their Claude, a workflow). */
 function silentWho(a: State, b: State): string[] {
@@ -8692,7 +8697,9 @@ const NOBODY_BLIND = new Set([
   // What the server keeps for its own running, which no record reads: when each automatic job last ran (lib/schedule.ts),
   // the last run of the leaders and own-sites jobs, the website finder's notes, sign-in links and codes waiting, email
   // grants. Not the tokens that work now: the members' index holds them (MEMBER_READS), and one changes rarely.
-  "schedule", "leadersRun", "leadersDaily", "ownSitesJob", "sells2Job", "starterJob", "claimPilot", "websites", "signins", "signinWaits", "seatAsk", "emailGrants",
+  "schedule", "leadersRun", "leadersDaily", "ownSitesJob", "sells2Job", "newsJob", "starterJob", "claimPilot", "websites", "signins", "signinWaits", "seatAsk", "emailGrants",
+  // What companies said on their own news pages (lib/news): Crystal Ball's pass alone reads it.
+  "news",
   // Each member's own, read for their own Me and pages only: their contacts and files (Google, LinkedIn), their routes,
   // their drafts and what AI wrote for them, their messages, proposals, documents, templates, signature, evidence and peers.
   "network", "paths", "routes", "routeStats", "setupDrafts", "aiDrafts", "workflowAi", "aiUsage", "messageAi", "evidenceAi", "auditAi", "actnow", "outbox",
@@ -21334,7 +21341,7 @@ function holdMembersLeaders(s: State, seed: Seed, nameOf: (companyId: string) =>
   return n;
 }
 /** What no member wrote or keeps, or is looked up by its own keys below. */
-const NOT_MEMBERS = new Set(["leaders", "leaderArrivals", "leaderDepartures", "peopleSeen", "siteFacts", "sells2", "sells2Job", "namesOffIds", "about", "scan", "ledger", "funding", "radar", "investors", "values", "unlocks", "verifications"]);
+const NOT_MEMBERS = new Set(["leaders", "leaderArrivals", "leaderDepartures", "peopleSeen", "siteFacts", "sells2", "sells2Job", "news", "newsJob", "namesOffIds", "about", "scan", "ledger", "funding", "radar", "investors", "values", "unlocks", "verifications"]);
 /**
  * Whether a member has this person from a company's website: something of theirs unlocked, added or confirmed, or their
  * record named in what members keep (a pipeline, a list, a note), or a person a member added there under the same name.

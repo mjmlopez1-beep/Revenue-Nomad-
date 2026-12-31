@@ -4,11 +4,12 @@
  * One rule for RN_NEED (lib/radar/match.ts) and for the companies Merlin finds itself. Pure.
  */
 import type { FnKnow } from "./leaders/types";
+import { NEWS_DAYS, type NewsKind } from "./news/types";
 import type { RawSignal } from "./radar/signals";
 
-export type HelpKind = "fractional" | "interim" | "project" | "advisory";
-/** joined: two companies came together · systems: a systems move · new-leader: a leader started · first-team: a first team being hired · left-open: a leader left, nobody in the seat · raised-no-leader: money in, nobody in the seat. */
-export type HelpWhy = "joined" | "systems" | "new-leader" | "first-team" | "left-open" | "raised-no-leader";
+export type HelpKind = "fractional" | "interim" | "project" | "advisory" | "assessment" | "coaching" | "hands-on";
+/** joined: two companies came together · systems: a systems move · new-leader: a leader started · first-team: a first team being hired · left-open: a leader left, nobody in the seat · raised-no-leader: money in, nobody in the seat · market, site, launch, ending, cut: what the company's own news page says, with its second sign (lib/news). */
+export type HelpWhy = "joined" | "systems" | "new-leader" | "first-team" | "left-open" | "raised-no-leader" | Exclude<NewsKind, "joined">;
 export interface Help {
   kinds: readonly HelpKind[];
   why: HelpWhy;
@@ -35,6 +36,9 @@ export const firstTeamDoubted = (sig: Parameters<typeof firstTeamOf>[0], employe
 /** A dated change that makes work in this function whoever leads it, or null. An open or filled seat never is one. */
 export function workChange(sig: Sig, fn: string, nowMs = Date.now()): HelpWhy | null {
   const ms = Date.parse(changeDay(sig));
+  const news = sig.kind === "news" ? sig.w?.news : undefined;
+  // An event on a news page is dated and holds for its own days, standing or new.
+  if (news) return news.help[fn] && nowMs - ms <= NEWS_DAYS[news.k] * DAY ? news.k : null;
   if (sig.ongoing || !Number.isFinite(ms) || nowMs - ms > WORK_DAYS * DAY) return null;
   const its = !!sig.w?.per[fn];
   switch (sig.kind) {
@@ -58,6 +62,9 @@ export function workChange(sig: Sig, fn: string, nowMs = Date.now()): HelpWhy | 
 /** `taken`: a full-time leader is in place, or a fractional holds the seat, so the help is beside them, never the seat itself. */
 export function helpOf(sig: Sig, fn: string, know: FnKnow, taken: boolean, nowMs = Date.now()): Help | null {
   const why = workChange(sig, fn, nowMs);
+  const news = sig.kind === "news" && why ? sig.w?.news?.help[fn] : undefined;
+  // Nobody has read who leads it: no value.
+  if (news && why) return taken || know.s === "full-time" ? { kinds: news.led, why } : know.s === "none" ? { kinds: news.open, why } : null;
   if (why === "joined" || why === "systems") return { kinds: ["project"], why };
   if (why) return taken ? { kinds: ["project", "advisory"], why } : null;
   if (taken || know.s !== "none") return null;

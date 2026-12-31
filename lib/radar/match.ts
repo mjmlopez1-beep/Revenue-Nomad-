@@ -354,6 +354,7 @@ const WAVE_WHY: Record<WaveKind, string> = {
   "seat-need": "A leader seat taking shape",
   "stale-seat": "A sales leader search still open",
   "people-move": "Someone you worked with is there now",
+  news: "News on its own site",
 };
 
 /** A followed firm's new company outranks every ordinary signal: an open role scores at most ROLE_P x 1 (x 1.6 for a Hot path). */
@@ -689,7 +690,7 @@ const KIND_RANK: Record<RawSignal["kind"], number> = {
   "investor-new-company": -2, "investor-add-on": -1,
   role: 0, seat: 1, departure: 2, adjacent: 3, arrival: 4, "sales-build": 5, "team-build": 6, funding: 7, rehire: 8, tenure: 9, headcount: 10, gap: 11,
   "member-need": 12, "connection-moved": 13, "seat-need": 14, "leader-seat": 15, "first-seats": 16, "leader-change": 17, "stale-seat": 18, "rapid-hiring": 19, "second-raise": 20, migration: 21,
-  "gtm-ai": 22, "first-managers": 23, trust: 24, "partner-program": 25, plg: 26, regulated: 27, "people-move": 13,
+  "gtm-ai": 22, "first-managers": 23, trust: 24, "partner-program": 25, plg: 26, regulated: 27, "people-move": 13, news: 21,
 };
 
 /**

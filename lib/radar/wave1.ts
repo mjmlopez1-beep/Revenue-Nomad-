@@ -45,6 +45,9 @@ import { RN_REVENUE } from "../tableFields";
 import { coKey } from "../notify/known";
 import { SIZE_BANDS, stableHash, type Gap } from "./predict";
 import type { WaveKind } from "./types";
+import { NEWS_MONTHS, newsSaid, newsWork } from "../news/proof";
+import { NEWS_DAYS, newsOn, type NewsKind } from "../news/types";
+import type { HelpKind } from "../helpKind";
 import type { SignalLeads } from "./signals";
 import { DEPT_SAY, sellerCount, sellersWords } from "../enrich/sellers";
 import { partOn } from "../facts/types";
@@ -105,6 +108,8 @@ export interface WaveInfo {
   buyer?: string;
   /** By function ("*": any function). */
   per: Record<string, WaveFn>;
+  /** kind news: the event, and by function the kinds of help it points to, with a leader in place and with nobody. */
+  news?: { k: NewsKind; help: Record<string, { led: readonly HelpKind[]; open: readonly HelpKind[] }> };
 }
 
 /** One finding, before signals.ts makes it an event (in the run's window) and a standing state (while its threshold holds). */
@@ -234,6 +239,9 @@ const ARRIVAL_PAIRS: Record<string, Record<string, WaveFn>> = {
 /** Who usually buys, by role only (owner spec, Dec 18, 2026): a PE-driven need goes through the CFO or the investor, not the CRO. */
 export const BUYER_PE = "Often bought by the CFO or the investor's operating team.";
 export const BUYER_SALES = "Often bought by the CRO or VP Sales.";
+
+/** An event on a news page with its second sign: a judgment like the matrix's other Medium signs, to be set by what the dry reads show. */
+const NEWS_P = 0.2;
 
 /* ---------- the findings ---------- */
 
@@ -697,6 +705,28 @@ export function* waveFindingsSteps(c: WaveCtx, history = leadershipByCompany(c.s
       });
     }
   }
+
+  // 21. What the company's own news page says happened (lib/news, RN_NEWS=1), for the functions with a second sign there. Never High.
+  if (newsOn())
+    for (const [companyId, rec] of Object.entries(s.news ?? {})) { if ((++step & STEP_EVERY) === 0) yield;
+      if (!rec.ev?.length || !g.companies.has(companyId)) continue;
+      const lead = c.leadsOf(companyId);
+      const roles = careersOf(s, companyId, nowMs)?.roles ?? [];
+      for (const e of rec.ev) {
+        if (Date.parse(e.read) > hiMs) continue;
+        const work = newsWork(e, { all: rec.ev, roles, nobody: (fn) => knowsLead(lead, fn) === "none", nowMs });
+        if (!work.length) continue;
+        const said = newsSaid(e, dayWords(e.on), e.ends?.length === 10 ? dayWords(e.ends) : monthOnly(e.ends ?? ""));
+        add({
+          key: `news:${pub(companyId)}:${e.k}:${e.about}${e.signed ? ":signed" : ""}`, kind: "news", companyId, fn: null, title: null, atMs: Date.parse(e.read), happened: e.on, until: noon(e.on) + NEWS_DAYS[e.k] * DAY,
+          w: {
+            what: said, alt: "", short: said[0].toUpperCase() + said.slice(1), src: `From their news page, read ${dayWords(e.read)}`, on: noon(e.on),
+            per: Object.fromEntries(work.map((x) => [x.fn, W(NEWS_P, NEWS_MONTHS[e.k], x.why)])),
+            news: { k: e.k, help: Object.fromEntries(work.map((x) => [x.fn, { led: x.led, open: x.open }])) },
+          },
+        });
+      }
+    }
   return out;
 }
 
