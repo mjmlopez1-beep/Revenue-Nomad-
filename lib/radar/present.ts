@@ -25,6 +25,8 @@ const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct
 const shortDay = (d: string | null | undefined) => (d && /^\d{4}-\d{2}-\d{2}/.test(d) ? `${MON[Number(d.slice(5, 7)) - 1]} ${Number(d.slice(8, 10))}` : "");
 /** A departure's earlier sighting: " it listed Oct 3", so the line carries both reads (the signal's own day is the later one). */
 const listedOn = (sig: { gone?: { seenAt?: string } }) => (sig.gone?.seenAt ? ` it listed ${shortDay(sig.gone.seenAt)}` : "");
+/** The day a read of the page had them no longer, beside the last day it had them. */
+const goneBy = (sig: { happened?: string; gone?: { seenAt?: string } }) => (sig.gone?.seenAt && sig.happened ? `, gone by ${shortDay(sig.happened)}` : "");
 import { withCommas } from "../withCommas";
 import { dayWords } from "../investors/types";
 
@@ -267,7 +269,7 @@ export function signalWords(sig: MemberSignal, title: string): string {
     case "sales-build":
       return `Posted ${salesRoles(sig)}`;
     case "departure":
-      return sig.fn === "Executive" ? "No longer lists its CEO" : sig.gone?.seenAt ? `No longer lists the ${gone}${listedOn(sig)}` : `No longer lists a ${gone}`;
+      return sig.fn === "Executive" ? "No longer lists its CEO" : sig.gone?.seenAt ? `No longer lists the ${gone}${listedOn(sig)}${goneBy(sig)}` : `No longer lists a ${gone}`;
     case "tenure":
       return `Its fractional ${fn} seat is ${sig.tenure?.months ?? 12} months in`;
     case "rehire":
@@ -324,7 +326,7 @@ export function viewLine(sig: MemberSignal): string {
     case "sales-build":
       return `Posted ${salesRoles(sig)} · ${sig.why}`;
     case "departure":
-      return `${sig.fn === "Executive" ? "No longer lists its CEO" : sig.gone?.seenAt ? `No longer lists the ${gone}${listedOn(sig)}` : `No longer lists a ${gone}`} on its website · A seat like yours may need cover`;
+      return `${sig.fn === "Executive" ? "No longer lists its CEO" : sig.gone?.seenAt ? `No longer lists the ${gone}${listedOn(sig)}` : `No longer lists a ${gone}`} on its website${goneBy(sig)} · A seat like yours may need cover`;
     case "tenure":
     case "rehire":
     case "arrival":
