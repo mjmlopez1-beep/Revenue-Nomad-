@@ -146,7 +146,7 @@ import { goingNow } from "./seatNow";
 import type { AccuracyReport, ClientMark, Icp, IcpDropped, IcpKey, IcpLearned } from "./tableTypes";
 import { ICP_KEYS, ICP_NEW_KEYS, ICP_OPTIONS, SALES_LED, SELLS_KEYS, clientWords, criterion, crystalFits, dropValue, guessedIn, icpIsBlank, idealIcp, learnIcp, type ClientFacts, type FitFacts } from "./idealClient";
 import { integrationStats, type IntegrationsState } from "./notify/types";
-import { billingLive, gated, hasPro, pastDueHold, planOf, trialDaysLeft, type PlanRecord } from "./plan";
+import { billingLive, gated, hasPro, pastDueHold, planOf, renewalHold, trialDaysLeft, type PlanRecord } from "./plan";
 import { agentAsk } from "./agentAsk";
 import { usageStats } from "./usageGuard";
 import { healthStatsSliced } from "./health";
@@ -18272,7 +18272,8 @@ function planView(s: State, memberId: string, nowMs: number, roles?: { tracks: T
     trialExtended: !!rec?.trialExtended,
     hadTrial: !!rec?.trialStartedAt,
     ending,
-    proUntil: rec?.proUntil ?? null,
+    // Cancelled while a renewal was on its way: Pro runs to the end of the period that is being charged.
+    proUntil: (renewalHold(rec, nowMs) && rec?.cancelAt) || (rec?.proUntil ?? null),
     interval: rec?.interval ?? null,
     cancelAt: rec?.cancelAt ?? null,
     pause,
