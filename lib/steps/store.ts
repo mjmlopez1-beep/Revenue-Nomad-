@@ -9,6 +9,7 @@
  * WHAT. Only what lib/steps/spec.ts lists. Never in State, the mirror, the backup download or a member's page.
  * HOW. noteStep puts a row in memory and returns: no request waits for Postgres, a slow one or a dead one. Rows are written
  * together every 5 seconds or at 200. Past 5,000 waiting, or when Postgres does not answer, rows are dropped and counted.
+ * SUGGESTIONS. What came of one (countSuggestion) is no row: it goes straight to a weekly total with no member on it.
  * TIME. As rows become weekly totals, the time between them (lib/steps/clock.ts visitTime) becomes one too: `time`, in seconds.
  * GONE. The switch off, or the account closed, deletes that member's rows in both tables at once (wipeSteps). What Postgres
  * being away kept is deleted by the sweep (sweepSteps, the scheduler's look): it goes by the state, so no delete is ever lost,
@@ -21,6 +22,7 @@ import { DATA_DIR, loadSeed, loadState, memberForToken, testAccountIds, type Sta
 import { inForceFor } from "../policy/core";
 import { recordsNow, stepsKeptFrom } from "../policy/steps";
 import { inWorker } from "../worker/role";
+import { CAME, RULE_IDS } from "../picks/ids";
 import { APPS, VISIT_QUIET_MS, VISIT_RE, cleanStep, weekWord, type Step } from "./spec";
 import { STRETCH_MS } from "./clock";
 import { DEFAULT_TZ } from "../cadence/core";
@@ -52,13 +54,17 @@ interface Shared {
   url: string;
   saidAt: number;
   sweptAt: number;
+  /** What came of suggestions, waiting for the weekly totals: "2027-01-04|sa04:reply" and how many. Nothing else is kept of one. */
+  weeks: Map<string, number>;
+  /** The whole picks each member was shown since the server started, by company: the rule it came from, and what was counted of it. In memory alone. */
+  shown: Map<string, Map<string, { rule: string; told: Set<string> }>>;
   /** Each member's latest visit, as their page named it. */
   visits: Map<string, { id: string; app: string; at: number }>;
   counts: { written: number; refused: number; notAllowed: number; dropped: number; wiped: number };
 }
 const g = globalThis as { __merlinSteps?: Shared };
 const st: Shared = (g.__merlinSteps ??= {
-  queue: [], timer: null, due: Infinity, lane: Promise.resolve(), ready: null, url: "", saidAt: 0, sweptAt: 0, visits: new Map(),
+  queue: [], timer: null, due: Infinity, lane: Promise.resolve(), ready: null, url: "", saidAt: 0, sweptAt: 0, weeks: new Map(), shown: new Map(), visits: new Map(),
   counts: { written: 0, refused: 0, notAllowed: 0, dropped: 0, wiped: 0 },
 });
 
@@ -153,13 +159,67 @@ function flushIn(ms: number): void {
 const mayKeep = (s: State, { members, tests }: { members: ReadonlySet<string>; tests: ReadonlySet<string> }, id: string, at: number): boolean =>
   // Someone on file: everyone is recorded from January 1, 2027, so a deleted account's id has to be refused by name.
   members.has(id) && !s.closures?.[id] && !tests.has(id) && recordsNow(s, id, at) && at >= stepsKeptFrom(s, id);
+/* ---------- what came of suggestions (Privacy 1.18) ---------- */
 /** The version whose words say suggestions are counted. */
 export const SUGGESTIONS_SINCE = "1.18";
-/** And for a suggestion, only once that version holds for them. */
+/** Only once that version holds for them. */
 export const countsSuggestions = (s: Pick<State, "grow">, id: string, at: number): boolean => {
   const a = s.grow?.agreed?.[id];
   return inForceFor(SUGGESTIONS_SINCE, a?.how === "join" ? a.v : undefined, at);
 };
+/** Members whose shown picks are remembered at most, and picks a member. */
+export const SHOWN_MEMBERS_MAX = 2_000;
+export const SHOWN_PICKS_MAX = 1_000;
+/** May what this member does with a suggestion be counted now? */
+export async function maySuggest(member: string, at: number): Promise<boolean> {
+  const { s, who } = await stateNow();
+  return stepsOn() && mayKeep(s, who, member, at) && countsSuggestions(s, member, at);
+}
+/** Whole picks this member was shown just now, each with its rule. The rule a company was first shown with stays. */
+export function rememberShown(member: string, picks: readonly { companyId: string; rule: string }[]): void {
+  let mine = st.shown.get(member);
+  if (!mine) {
+    if (st.shown.size >= SHOWN_MEMBERS_MAX) st.shown.delete(st.shown.keys().next().value!);
+    st.shown.set(member, (mine = new Map()));
+  }
+  for (const p of picks) if (!mine.has(p.companyId) && mine.size < SHOWN_PICKS_MAX) mine.set(p.companyId, { rule: p.rule, told: new Set() });
+}
+export const hasShown = (member: string): boolean => st.shown.has(member);
+/**
+ * One more for the week's total of a rule and what came of it, where the company was a whole pick shown to this member. Once a company
+ * and outcome. A total has no time, no visit, no member and no company on it, in memory or in Postgres.
+ * So the member's own rules are asked here, at the moment of counting, and only here: "Let Merlin record what I do" is on, their own day
+ * for 1.18 has come, the account is open and no test. After that nobody can tell whose a count was, so none can be taken out again
+ * when the switch goes off or the account closes. Totals go after STEPS_WEEKS_MONTHS like the others.
+ */
+export async function countSuggestion(member: string, companyId: string, result: (typeof CAME)[number], at: number): Promise<void> {
+  if (!(await maySuggest(member, at))) return;
+  const p = st.shown.get(member)?.get(companyId);
+  if (!p || p.told.has(result) || !(RULE_IDS as readonly string[]).includes(p.rule) || !CAME.includes(result)) return;
+  p.told.add(result);
+  const k = `${weekOf(at)}|${p.rule}:${result}`;
+  st.weeks.set(k, (st.weeks.get(k) ?? 0) + 1);
+}
+/** The Monday of a day's week (UTC), as Postgres's date_trunc has it. */
+const weekOf = (at: number): string => new Date((Math.floor((at / DAY - 4) / 7) * 7 + 4) * DAY).toISOString().slice(0, 10);
+/** The waiting counts into the weekly totals, all at once. The scheduler's look alone writes them, so when it was written says nothing of when it happened. */
+async function writeWeeks(p: Pool): Promise<void> {
+  if (!st.weeks.size) return;
+  const took = [...st.weeks];
+  st.weeks.clear();
+  if (!stepsOn()) return;
+  try {
+    await p.query(
+      `INSERT INTO step_weeks (member, week, name, place, word, n) SELECT '', w::date, 'suggestion', '', d, n FROM unnest($1::text[], $2::text[], $3::int[]) AS t(w, d, n)
+       ON CONFLICT (member, week, name, place, word) DO UPDATE SET n = step_weeks.n + excluded.n`,
+      [took.map(([k]) => k.split("|")[0]), took.map(([k]) => k.split("|")[1]), took.map(([, n]) => n)],
+    );
+  } catch (e) {
+    for (const [k, n] of took) st.weeks.set(k, (st.weeks.get(k) ?? 0) + n);
+    throw e;
+  }
+}
+
 const stateNow = async () => {
   const [s, seed] = await Promise.all([loadState(), loadSeed()]);
   return { s, who: { members: new Set([...seed.members, ...s.members].map((m) => m.id)), tests: testAccountIds(seed.members, s) } };
@@ -185,7 +245,7 @@ export function flushSteps(): Promise<void> {
         const p = await pool();
         // Asked last, right before the write: nothing from before their day, and nothing after the switch went off.
         const { s, who } = await stateNow();
-        const rows = took.filter((r) => mayKeep(s, who, r.member, r.at) && (r.name !== "suggestion" || countsSuggestions(s, r.member, r.at)));
+        const rows = took.filter((r) => mayKeep(s, who, r.member, r.at));
         st.counts.notAllowed += took.length - rows.length;
         n = rows.length;
         if (!n) continue;
@@ -214,6 +274,7 @@ export function flushSteps(): Promise<void> {
 export async function wipeSteps(member: string): Promise<boolean> {
   st.queue = st.queue.filter((r) => r.member !== member);
   st.visits.delete(member);
+  st.shown.delete(member);
   if (!everOn()) return true;
   return inLane(async () => {
     try {
@@ -245,7 +306,9 @@ export async function sweepSteps(nowMs = Date.now(), everyMs = SWEEP_MS): Promis
   await inLane(async () => {
     try {
       const p = await pool();
-      const ids = (await p.query<{ member: string }>("SELECT DISTINCT member FROM steps UNION SELECT DISTINCT member FROM step_weeks")).rows.map((r) => r.member);
+      await writeWeeks(p);
+      // The counts of suggestions are nobody's: they have no member to ask about.
+      const ids = (await p.query<{ member: string }>("SELECT DISTINCT member FROM steps UNION SELECT DISTINCT member FROM step_weeks")).rows.map((r) => r.member).filter(Boolean);
       const { s, who } = await stateNow();
       const gone = ids.filter((id) => !mayKeep(s, who, id, nowMs));
       if (gone.length) await p.query("WITH a AS (DELETE FROM step_weeks WHERE member = ANY($1)) DELETE FROM steps WHERE member = ANY($1)", [gone]);

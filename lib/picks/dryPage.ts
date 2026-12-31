@@ -1,6 +1,6 @@
 /**
  * The admin's page of today's picks (GET /api/admin/picks): their own ten best, then whole picks by function. Its one button copies the
- * count by function, with no company in it. Everything here is worked out when it is opened: nothing is saved and nothing is sent. Pure.
+ * count by function, with no company in it. The list is worked out when it is opened, the count once an hour (dry.ts): nothing is saved and nothing is sent. Pure.
  */
 import type { HelpKind } from "../helpKind";
 import { appFont, escHtml as esc } from "../linkPage";
@@ -27,7 +27,7 @@ export function shortLine(y: NonNullable<Dry["yours"]>): string | null {
 }
 /** What Copy puts on the clipboard: counts alone. */
 export const copyText = (d: Dry): string => [`Whole picks by function, ${day(d.day)}`, ...rows(d).map(([fn, x]) => `${fn}: ${n(x.whole, "whole pick")}, ${x.withPick} of ${n(x.members, "member")} with one, ${x.oneRead} almost there`)].join("\n");
-const rows = (d: Dry) => Object.entries(d.byFunction).sort((a, b) => b[1].whole - a[1].whole || a[0].localeCompare(b[0]));
+const rows = (d: Dry) => Object.entries(d.byFunction ?? {}).sort((a, b) => b[1].whole - a[1].whole || a[0].localeCompare(b[0]));
 
 function way(p: DryPick): string {
   if (p.way === "know") return esc(p.through ?? "Somebody you know there");
@@ -73,8 +73,10 @@ function done(ok){b.textContent=ok?"Copied":"Copy failed";setTimeout(function(){
 function old(){t.hidden=false;t.select();var ok=false;try{ok=document.execCommand("copy")}catch(e){}t.hidden=true;done(ok)}
 if(navigator.clipboard)navigator.clipboard.writeText(t.value).then(function(){done(true)},old);else old()})})()`;
 
-const frame = (title: string, body: string) =>
-  `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>${esc(title)} · Merlin</title><style>${appFont()}${CSS}</style></head>
+/** A count not ready yet: the page opens again by itself. Seldom enough for the hour's limit (the route). */
+const AGAIN_S = 30;
+const frame = (title: string, body: string, again = false) =>
+  `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">${again ? `<meta http-equiv="refresh" content="${AGAIN_S}">` : ""}<title>${esc(title)} · Merlin</title><style>${appFont()}${CSS}</style></head>
 <body><header class="top"><a href="/" aria-label="Merlin, home"><img src="/brand/merlin-lockup-on-dark.png" alt="Merlin by Revenue Nomad" width="122" height="36"></a></header><main>${body}</main></body></html>`;
 export const dryError = (line: string): string => frame("Today's picks", `<h1>${esc(line)}</h1><p class="note"><a href="/">Open Merlin</a></p>`);
 
@@ -95,8 +97,9 @@ ${whole.length ? list(whole, 0) : ""}
 ${almost.length ? `<section class="almost"><h2>Almost there</h2>${list(almost, whole.length)}</section>` : ""}
 <div class="head"><h2>Whole picks by function</h2>${by.length ? `<button type="button" id="copy" aria-live="polite">Copy</button>` : ""}</div>
 ${by.length ? `<div class="tab"><table><thead><tr><th scope="col">Function</th><th scope="col">Whole picks</th><th scope="col">Members</th><th scope="col">Members with one</th><th scope="col">Almost there</th></tr></thead><tbody>${by.map(([fn, x]) => `<tr><td>${esc(fn)}</td><td>${x.whole.toLocaleString("en-US")}</td><td>${x.members}</td><td>${x.withPick}</td><td>${x.oneRead.toLocaleString("en-US")}</td></tr>`).join("")}</tbody></table></div>
-<p class="note">Only an email on file counts as a way in here. Your own list counts people you know too.</p>
-<textarea id="count" hidden readonly aria-label="The count by function">${esc(copyText(d))}</textarea><script>${COPY}</script>` : `<p class="note">No member was here lately with a function chosen.</p>`}
+<p class="note">Only an email on file counts as a way in here. Your own list counts people you know too. This table is counted again every hour.</p>
+<textarea id="count" hidden readonly aria-label="The count by function">${esc(copyText(d))}</textarea><script>${COPY}</script>` : d.counting ? `<p class="short">Counting every member's picks: ${d.counting.done} of ${d.counting.of} done. This page opens again by itself.</p>` : `<p class="note">No member was here lately with a function chosen.</p>`}
 ${unseen.length ? `<p class="note">Not counted yet: ${esc(unseen.length > 1 ? `${unseen.slice(0, -1).join(", ")}, and ${unseen[unseen.length - 1]}` : unseen[0])}. Merlin isn't reading these today.</p>` : ""}`,
+    !!d.counting,
   );
 }

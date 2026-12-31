@@ -128,7 +128,7 @@ const ROWS = await import("../lib/picks/rows");
 const E = await import("../lib/picks/engine");
 const F = await import("../lib/picks/facts");
 const NEAR = await import("../lib/picks/near");
-const LEARN = await import("../lib/picks/learn");
+const LEARN: Any = await import("../lib/picks/learn");
 const NS = await import("../lib/needSigns");
 const TP = await import("../lib/targetsPage");
 const TM = await import("../app/post/ui3/targetsModel");
@@ -240,7 +240,8 @@ console.log("\n6b. What a change reads as");
   const SAY = await import("../lib/picks/say");
   const W = await import("../app/post/ui3/companies/words");
   const FI = await import("../app/post/ui3/companies/filters");
-  const jobs = [["Marketing Manager", "Marketing"], ["Account Manager for Vera Tran", "Sales"], ["Chief Executive Officer", "Executive"], ["General Manager", "Executive"], ["Salesforce Migration Lead", "RevOps"], ["Salesforce Administrator", "RevOps"], ["VP of Sales", "Sales"]].map(([t, f], i) => role(t, f, 3 + i));
+  const jobs = [["Marketing Manager", "Marketing"], ["Account Manager for Vera Tran", "Sales"], ["Chief Executive Officer", "Executive"], ["General Manager", "Executive"], ["Salesforce Migration Lead", "RevOps"], ["Salesforce Administrator", "RevOps"], ["VP of Sales", "Sales"], ["Staff Accountant", "Finance"], ["GTM Engineer", "AI GTM"]].map(([t, f], i) => role(t, f, 3 + i));
+  jobs.push(role("Founding Accountant", "Finance", 6, { c: { first: true } }), role("VP of Finance", "Finance", 100, { l: true }));
   const job = (t: string) => `job:${jobs.find((x) => x.t === t)!.u}`;
   const event = (k: string, more: Any = {}) => ({ k, on: dago(more.d ?? 9), about: `mark-${k}-${JSON.stringify(more).length}`, read: ago(1), ...more });
   const line = (k: string, o: { d?: number; src?: string; ev?: Any; ctx?: Any; locked?: boolean; hides?: boolean } = {}) => {
@@ -274,6 +275,11 @@ console.log("\n6b. What a change reads as");
     ["  a title with a name in it", ["job:Sales", { src: job("Account Manager for Vera Tran") }], null, null],
     ["what a post talks about", ["words:billing"], "Wants help with billing", "Wants help with billing"],
     ["  a topic with no plain name", ["words:ai"], null, null],
+    ["one job where the post says it is the first", ["first:Finance", { src: job("Founding Accountant") }], "Making its first Finance hire", "Making its first Finance hire"],
+    ["  one job, and nothing says it is the first", ["first:Finance", { src: job("Staff Accountant") }], "Hiring a Staff Accountant", null],
+    ["two manager jobs", ["managers", { src: "m" }], "Hiring managers", "Hiring managers"],
+    ["a GTM job", ["ai-job", { src: job("GTM Engineer") }], "Hiring a GTM engineer", "Hiring a GTM engineer"],
+    ["a long search", ["search:Finance", { d: 40, src: job("VP of Finance") }], "Still hiring a Finance leader after 100 days", "Still hiring a Finance leader after 100 days"],
     ["a CEO search", ["search:Executive", { src: job("Chief Executive Officer") }], "Looking for a new CEO", "Looking for a new CEO"],
     ["  a general manager is no CEO", ["leader-job:Executive", { src: job("General Manager") }], null, null],
     ["a move to a system", ["sys:crm", { src: job("Salesforce Migration Lead") }], "Switching to a new CRM", "Switching to a new CRM"],
@@ -299,6 +305,8 @@ console.log("\n6b. What a change reads as");
   }
   const said = table.flatMap(([, [k, o]]) => [line(k, o), line(k, { ...o, locked: true })]).filter((g) => !!g) as Any[];
   check("the line on the page is the same one, and it says nothing the locked one left out", said.every((g) => W.sigHead(g, NOW) === g.line) && table.every(([, [k, o]]) => !/Birchwell|Norwood|Harborline|\$|Germany|New York/.test(JSON.stringify(line(k, { ...o, locked: true })) ?? "")));
+  check("a long search has the day it was first seen", line("search:Finance", { d: 40, src: job("VP of Finance") })?.at === dago(100), line("search:Finance", { d: 40, src: job("VP of Finance") }));
+  same("what a job post talks about, in the approved words", Object.entries(W.HELP_WITH).map(([k, v]) => `${k}: ${v}`), ["segment: a new customer segment", "launch: a product launch", "board: board reporting", "billing: billing", "contracts: contracts", "bigger: selling to larger companies", "retention: renewals", "free: converting free users", "reseller: reseller training", "usage: usage-based pricing"]);
   check("a sign that opens to a company they lose is cut back to the short line", table.every(([, [k, o], , short]) => ((g) => !g || (SAY.bare(g).line.replace(W.W.fitOnly, "") || null) === short)(line(k, o))), table.map(([w, [k, o], , short]) => [w, ((g) => g && SAY.bare(g).line)(line(k, o)), short]).filter((x) => x[1] !== undefined && (x[1] || null) !== x[2]));
   check("no line names a person, and only the last 60 days are \"just\"", said.every((g) => !people.some(([, n]) => g.line.includes(n)) && !/Pat Quillmade/.test(g.line) && (!/\bjust\b/i.test(g.line) || Date.parse(g.at) >= NOW - 61 * DAY)));
   check("a merger is under Strong fit, never under Acquisitions", FI.sigOf(false, { kind: "news", say: { news: "joined", vague: 1 } }, true) === "fit" && FI.sigOf(false, { kind: "news", say: { news: "joined" } }, true) === "bought");
@@ -327,23 +335,46 @@ process.env.RN_NEED = "1";
 
 console.log("\n8. What came of a pick");
 const { RULE_IDS } = await import("../lib/picks/ids");
-const { STEPS, cleanStep, weekWord } = await import("../lib/steps/spec");
-same("a step can name every rule, and nothing else", [...RULE_IDS].sort(), ROWS.PICK_ROWS.map((r) => r.id.toLowerCase()).sort());
-check("  its fields are the rule and what came of it: none a company could be put in", Object.keys(STEPS.suggestion.must).join() === "rule,result" && !("may" in STEPS.suggestion) && !cleanStep({ name: "suggestion", data: { rule: "sa04", result: "note", company: pub("c_whole") } }, "server") && !cleanStep({ name: "suggestion", data: { rule: pub("c_whole"), result: "note" } }, "server") && !cleanStep({ name: "suggestion", data: { rule: "sa04", result: "note" } }, "page"));
-check("  and its weekly total says no more", weekWord({ name: "suggestion", data: { rule: "sa04", result: "reply" } }) === "sa04:reply");
-const waiting = () => ((globalThis as Any).__merlinSteps.queue as Any[]).filter((r) => r.name === "suggestion");
+const { STEPS } = await import("../lib/steps/spec");
+same("a count can name every rule, and nothing else", [...RULE_IDS].sort(), ROWS.PICK_ROWS.map((r) => r.id.toLowerCase()).sort());
+const steps = () => (globalThis as Any).__merlinSteps;
+/** What waits for the weekly totals, as "week|word": how many. */
+const counted = (): Record<string, number> => Object.fromEntries(steps()?.weeks ?? []);
+const queued = () => (steps()?.queue ?? []).filter((r: Any) => /suggestion/.test(JSON.stringify(r)));
+const told = () => Object.entries(counted()).map(([k, n]) => `${k.split("|")[1]?.split(":")[1]} ${n}`).sort();
 LEARN.noteDid("m_marcus", { type: "pipeline.sent", companyId: pub("c_whole") }, NOW);
-check("off by default", !LEARN.learnOn() && waiting().length === 0);
+check("off by default", !LEARN.learnOn() && !told().length);
 process.env.RN_PICK_LEARN = "1";
 check("  and off while steps are not recorded at all", !LEARN.learnOn());
 Object.assign(process.env, { RN_EVENTS: "1", DATABASE_URL: "postgres://nobody@127.0.0.1:9/none" });
 check("on with the switch, the steps and RN_NEED", LEARN.learnOn());
 await LEARN.did("m_marcus", { what: "note", pub: pub("c_whole") }, NOW);
-await LEARN.did("m_marcus", { what: "note", pub: pub("c_whole") }, NOW);
+check("a whole pick they were never shown: nothing", !told().length && !queued().length, [told(), queued()]);
+{
+  // A page the member opens is what shows them.
+  const { NextRequest } = await import("next/server");
+  const { GET } = await import("../app/api/table/route");
+  const open = (more: string) => (GET as Any)(new NextRequest("https://merlin.example/api/table?targets=1&tab=opps&n=200", { headers: { cookie: `rn_table=${TOK.marcus}${more}` } })) as Promise<Response>;
+  const has = async (want: boolean) => { for (let i = 0; i < 40 && steps().shown?.has("m_marcus") !== want; i++) await new Promise((r) => setTimeout(r, 50)); return !!steps().shown?.has("m_marcus"); };
+  await open("; rn_as_member=1");
+  await new Promise((r) => setTimeout(r, 500));
+  const asMember = !!steps().shown?.has("m_marcus");
+  const page = await open("");
+  const got = await has(true);
+  const mine = [...(steps().shown?.get("m_marcus")?.keys() ?? [])];
+  check("opening Companies shows them its whole picks, and those alone; an admin looking as a member shows nothing", page.status === 200 && !asMember && got && mine.includes("c_whole") && !mine.some((x: string) => ["c_client", "c_retail", "c_quiet1"].includes(x)), [page.status, asMember, mine]);
+}
+await LEARN.did("m_marcus", { what: "notnow", pub: pub("c_client") }, NOW);
+await LEARN.did("m_marcus", { what: "reply", pub: pub("c_retail") }, NOW);
 await LEARN.did("m_marcus", { what: "won", deal: "pl1" }, NOW);
 await LEARN.did("m_marcus", { what: "note", pub: pub("c_quiet1") }, NOW);
-same("a rule and what they did, once each, and nothing where no rule held", waiting().map((r) => `${r.member} ${JSON.stringify(Object.keys(r.data))} ${r.data.result}`), ['m_marcus ["rule","result"] note', 'm_marcus ["rule","result"] won']);
-check("never the company", !companies.some((c) => JSON.stringify(waiting()).includes(c.id) || JSON.stringify(waiting()).includes(pub(c.id)) || JSON.stringify(waiting()).includes(c.fields.name)), waiting());
+check("their own client, one outside their ideal client, one in their pipeline already and one with no whole pick: nothing, even on the same page", !told().length && !queued().length, [told(), queued()]);
+await LEARN.did("m_marcus", { what: "note", pub: pub("c_whole") }, NOW);
+await LEARN.did("m_marcus", { what: "note", pub: pub("c_whole") }, NOW);
+await LEARN.did("m_marcus", { what: "won", pub: pub("c_whole") }, NOW);
+same("a whole pick they were shown: what came of it, once each", told(), ["note 1", "won 1"]);
+check("  only a week, a rule and what came of it: no time, no visit, no member and no company", !queued().length && Object.keys(counted()).length === 2 && Object.keys(counted()).every((k) => /^\d{4}-\d\d-\d\d\|[a-z]{2}\d\d:[a-z]+$/.test(k) && new Date(`${k.slice(0, 10)}T00:00:00Z`).getUTCDay() === 1), [counted(), queued()]);
+check("  and it is no step of theirs", !("suggestion" in STEPS));
 check("what each action says", LEARN.outcomeOf({ type: "move", op: "snooze", id: "x" })?.what === "notnow" && LEARN.outcomeOf({ type: "pipeline.move", id: "d", stage: "meeting" })?.what === "meeting" && LEARN.outcomeOf({ type: "pipeline.won", id: "d" })?.what === "won" && LEARN.outcomeOf({ type: "unlock", id: "d" }) === null);
 {
   const { countsSuggestions } = await import("../lib/steps/store");
@@ -352,22 +383,37 @@ check("what each action says", LEARN.outcomeOf({ type: "move", op: "snooze", id:
   const w = (v: string) => ({ grow: { agreed: { x: { v, how: "join" } } } }) as Any;
   check("joined with 1.18: from joining", countsSuggestions(w("1.18"), "x", start - 9 * DAY));
   check("joined before it: only once its days are over", !countsSuggestions(w("1.17"), "x", start - 1000) && countsSuggestions(w("1.17"), "x", start) && !countsSuggestions({} as Any, "x", start - 1000));
+  await LEARN.shown?.(TOK.vera, [pub("c_whole")], NOW);
   await T.tableInternals.mutate((d: Any) => void (d.grow.agreed.m_vera.v = "1.17"));
-  const n = waiting().length;
+  const n = JSON.stringify(counted());
   await LEARN.did("m_vera", { what: "note", pub: pub("c_whole") }, start - DAY);
-  check("  and until then nothing even waits", waiting().length === n);
+  check("  and until then nothing even waits", JSON.stringify(counted()) === n && !queued().length);
 }
-// The switch goes off without a Postgres to answer: what waits goes at once.
 await T.perform(TOK.marcus, { type: "settings", steps: false } as Any, "https://merlin.example");
-check("\"Let Merlin record what I do\" off: what waited is gone", waiting().length === 0);
-await LEARN.did("m_marcus", { what: "note", pub: pub("c_whole") }, NOW);
-check("  and nothing more is counted", waiting().length === 0);
+{
+  const n = JSON.stringify(counted());
+  await LEARN.did("m_marcus", { what: "meeting", pub: pub("c_whole") }, NOW);
+  check("\"Let Merlin record what I do\" off: nothing more is counted", JSON.stringify(counted()) === n && !queued().length, counted());
+}
 for (const k of ["RN_EVENTS", "DATABASE_URL", "RN_PICK_LEARN"]) delete process.env[k];
 
 console.log("\n9. The admin's count");
+const D = (await import("../lib/picks/dry")) as Any;
 const { dryPicks } = await import("../lib/picks/dry");
 const dry = await dryPicks("m_vera", NOW);
-check("by function, and the admin's own best", dry.byFunction.Sales?.members === 3 && dry.byFunction.Sales.whole >= 2 && dry.yours?.ten[0]?.parts === 6 && dry.yours.ten.length <= 10, dry);
+check("by function, and the admin's own best", dry.byFunction?.Sales?.members === 3 && dry.byFunction.Sales.whole >= 2 && dry.yours?.ten[0]?.parts === 6 && dry.yours.ten.length <= 10, dry);
+{
+  // A count that takes long: the page answers with their own best and how far it is, and the next one has the count.
+  D.forgetCount?.();
+  const quick = (await D.dryPicks("m_vera", NOW, 0)) as Any;
+  const { dryHtml } = await import("../lib/picks/dryPage");
+  check("a count not ready yet: their own best all the same, and the page opens again by itself", quick.byFunction === null && quick.counting?.of === 4 && quick.yours.ten.length > 0 && /http-equiv="refresh"/.test(dryHtml(quick)) && /Counting/.test(dryHtml(quick)), [quick.byFunction, quick.counting]);
+  const then = (await D.dryPicks("m_vera", NOW)) as Any;
+  const kept = (await D.dryPicks("m_vera", NOW + 59 * 60_000)) as Any;
+  const later = (await D.dryPicks("m_vera", NOW + 61 * 60_000)) as Any;
+  check("then the count, kept for an hour", !!then.byFunction && !then.counting && kept.countedAt === then.countedAt && later.countedAt !== then.countedAt, [then.countedAt, kept.countedAt, later.countedAt]);
+  D.forgetCount?.();
+}
 const { NextRequest } = await import("next/server");
 const { GET } = await import("../app/api/admin/picks/route");
 const get = (k: Who, q = "") => (GET as Any)(new NextRequest(`https://merlin.example/api/admin/picks${q}`, { headers: { cookie: `rn_table=${TOK[k]}` } })) as Promise<Response>;

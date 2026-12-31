@@ -2,9 +2,9 @@
  * Merlin's picks (lib/picks), admins only. It reads only, and it works with RN_NEED off: the count that comes before anything goes on.
  *
  * GET              a page to read: the admin's own ten best with their parts, and whole picks today by function, over every member with
- *                  an ideal client (counts, never a member or a company)
+ *                  an ideal client (counts, never a member or a company), counted once an hour in the background (lib/picks/dry.ts)
  * GET ?json        the same as raw data
- * GET ?learned=1   what came of the picks a member acted on, by rule (RN_PICK_LEARN): counts, none under 20 people
+ * GET ?learned=1   what came of the picks members acted on, by week and rule (RN_PICK_LEARN): under 5 reads "fewer than 5"
  */
 import { NextRequest, NextResponse } from "next/server";
 import { guarded } from "@/lib/apiGuard";

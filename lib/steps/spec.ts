@@ -11,7 +11,6 @@
  */
 
 import { PLAN_STEPS } from "../firstReplyWords";
-import { CAME, RULE_IDS } from "../picks/ids";
 
 /** Where in Merlin: the app's own pages, "company" for an open company record, "setup" for set-up, "" where a step has none. */
 export const PLACES = [
@@ -55,8 +54,6 @@ export const STEPS = {
   plan: { must: { stage: ["plans_opened", "checkout", "paid"] } },
   /** Your first reply (lib/firstReply.ts): the step reached, never with whom. */
   first_reply: { must: { step: PLAN_STEPS } },
-  /** A suggestion they acted on (Privacy 1.18): which of Merlin's rules it came from, and what came of it. Never which company (lib/picks/learn.ts). */
-  suggestion: { must: { rule: RULE_IDS, result: CAME }, server: true },
 } as const satisfies Record<string, Shape>;
 export type StepName = keyof typeof STEPS;
 
@@ -105,7 +102,7 @@ export const countBand = (n: number): "1" | "2to5" | "over5" => (n <= 1 ? "1" : 
 /** The word a row's weekly total is counted under. */
 export const weekWord = (s: Pick<Step, "name" | "data">): string => {
   const d = s.data;
-  const w = d.rule ?? d.action ?? d.what ?? d.step ?? d.stage ?? d.form ?? d.from ?? d.found ?? d.via ?? d.button ?? d.code ?? d.band ?? "";
+  const w = d.action ?? d.what ?? d.step ?? d.stage ?? d.form ?? d.from ?? d.found ?? d.via ?? d.button ?? d.code ?? d.band ?? "";
   const end = d.ok === false ? "failed" : typeof d.result === "string" ? d.result : d.empty === true ? "empty" : "";
   return [w, end].filter(Boolean).join(":");
 };

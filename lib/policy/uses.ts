@@ -454,7 +454,7 @@ export const VISITS_WHEN = "This starts once Merlin shows you each visit to your
  */
 export const HISTORY_118 =
   "Merlin keeps a history of what companies publish about themselves for up to 24 months: open jobs, leadership roles, products, prices, website software and company news. Leaders are listed by title only.";
-/** The count, among the steps a member takes: so whatever counts has to stop, and what it counted be deleted, when "Let Merlin record what I do" goes off (lib/policy/steps.ts recordsNow, lib/steps/store.ts wipeSteps). */
+/** The count, among the steps a member takes: so whatever counts asks "Let Merlin record what I do" at the moment of counting and stops when it goes off. A count is a weekly total with no member on it, so nobody can take one out again later (lib/steps/store.ts countSuggestion). */
 export const COUNTED_118 = "When you act on a suggestion, Merlin counts what kind it was and whether it led to a reply, a meeting or a client. It never records which company.";
 
 /** What 1.14 changed, in short, under "Changes to this policy". */

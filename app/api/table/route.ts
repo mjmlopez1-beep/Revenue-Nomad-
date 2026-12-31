@@ -12,7 +12,7 @@ const publicBenchLive = async () => {
   }
 };
 import { NextRequest, NextResponse } from "next/server";
-import { noteDid } from "@/lib/picks/learn";
+import { noteDid, noteShown } from "@/lib/picks/learn";
 import { stepsOf } from "@/lib/steps/actions";
 import { noteStep } from "@/lib/steps/store";
 import { MIN_COMPRESS, compressText, encodingOf, type Enc as CompressEnc } from "@/lib/compress";
@@ -260,6 +260,10 @@ const notModified = (etag: string, version: string, extra: Record<string, string
 const viewFlights = new Map<string, { p: Promise<Built>; started: number | null; at?: number }>();
 /** A build under way is joined for this long past its start when the member changed nothing since (lib/viewQueue.ts shared). */
 const JOIN_BUILD_MS = 30_000;
+/** The companies a page is given: Merlin's whole picks among them are what a member can act on (lib/picks/learn.ts). Never while an admin looks as a member. */
+const seen = (req: NextRequest, token: string | null, rows: readonly { id: string }[]): void => {
+  if (req.cookies.get(AS_MEMBER_COOKIE)?.value !== "1") noteShown(token, rows.map((r) => r.id));
+};
 const viewKey = (token: string | null, asMember = false, packed = false, stitched: Codec | null = null) => `${token ?? ""}${asMember ? "|member" : ""}${packed ? "|packed" : ""}${stitched ? `|${stitched}` : ""}`;
 /**
  * The member's whole view that GET ?first=1 just built for its first page: the page asks for the
@@ -629,6 +633,7 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
   if (req.nextUrl.searchParams.get("radar") !== null) {
     // One list with Today (lib/movesView.ts crystalPage): today's moves on top, and on Free the top 10, described.
     const r = await (await import("@/lib/movesView")).crystalPage(token, req.nextUrl.searchParams.get("day"), req.nextUrl.searchParams.get("range"));
+    if (r) seen(req, token, r.rows);
     return r ? sendJson(req, r) : err(`You're signed out. Sign in again to see ${yourFeature}.`, 401);
   }
   // Fractionals (lib/fractionals.ts): one record per fractional, with its locks; or Home's line about who joined this week.
@@ -795,6 +800,7 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
     // From lists already worked out nothing is built, so it waits behind nobody's table; made again from the ones before, not behind everyone's.
     const kept = await besideSlots(() => targetsKept(token, ask, from, n));
     const t = kept && kept !== "again" ? kept : await inSlot(() => targetsPage(token, ask, from, n), () => (started = performance.now()), kept === "again");
+    if (t) seen(req, token, t.targets.rows);
     return t ? sendJson(req, t, { "server-timing": `queue;dur=${ms1(started - t0)}, targets;dur=${Math.round(performance.now() - t0)}` }, started) : err("You're signed out. Sign in again to see your companies.", 401);
   }
   // The first screen before the full view (lib/firstPage.ts): Today's answer for Today's address, else the list's first page.
@@ -808,11 +814,13 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
     let started = asked;
     const f = isHome(place) ? await firstPage(token, place, opts) : await inSlot(() => ((started = performance.now()), firstPage(token, place, opts)));
     const queue = { "server-timing": `queue;dur=${ms1(started - asked)}` };
+    if (f && "today" in f) seen(req, token, f.today.radar.rows);
     return f ? sendJson(req, f, "view" in f ? { "x-view-version": f.view.version ?? "", ...queue } : queue, started) : err("You're signed out. Sign in again to see your table.", 401);
   }
   // Today, before the full view (TodayView in lib/viewWire.ts): not in the view queue, a few milliseconds.
   if (req.nextUrl.searchParams.get("today") !== null) {
     const t = await todayView(token, req.nextUrl.searchParams.get("since"));
+    if (t) seen(req, token, t.radar.rows);
     return t ? sendJson(req, t) : err("You're signed out. Sign in again to see Today.", 401);
   }
   // Set-up's "Your first 3 companies" (RN_SETUP3, lib/firstPicks.ts).
@@ -840,6 +848,7 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
     // The member's own day, for what has no browser to ask: the morning email, Slack, Crystal Ball's page, the connector.
     void keepZone(token, tz).catch((e) => console.error("time zone not saved", e));
     const d = await homeDay(token, tz, Date.now(), /^\d{4}-\d\d-\d\dT[\d:.]{5,12}Z$/.test(since ?? "") ? since : null, req.cookies.get(AS_MEMBER_COOKIE)?.value === "1" ? "look" : true);
+    if (d) seen(req, token, d.picks.map((p) => p.co));
     if (d) void import("@/lib/cadence/run").then((m) => m.keepTz(token, tz)).catch(() => {});
     return d ? sendJson(req, d, { "cache-control": "no-store" }) : err("You're signed out. Sign in again to see your day.", 401);
   }
@@ -1143,6 +1152,7 @@ export const POST = guarded(async (req: NextRequest) => {
     // A move done, snoozed or taken back: today's moves as they now stand, the next best in place, with their records.
     if (action.type === "move") {
       const mv = await movesFor(token).catch(() => null);
+      if (mv) seen(req, token, mv.wire.list);
       if (mv) return sendJson(req, { ...out, ...patch, companies: mv.companies, moves: mv.wire, me: { ...patch.me, ...out.me } });
     }
     return sendJson(req, { ...out, ...patch, me: { ...patch.me, ...out.me } });

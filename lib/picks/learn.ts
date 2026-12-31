@@ -1,18 +1,16 @@
 /**
  * What came of a pick a member acted on (RN_PICK_LEARN=1, off by default; Privacy 1.18, lib/policy/uses.ts COUNTED_118): the rule it came
- * from, and note, reply, meeting, won or not now. Never which company: a step has no field one could be put in.
+ * from, and note, reply, meeting, won or not now. Never which company, and nothing that could tell which: only a weekly total by rule and
+ * outcome is kept, with no time, visit or member on it (lib/steps/store.ts countSuggestion, which says what is asked before one is added).
  *
- * It is a step like the others ("suggestion", lib/steps/spec.ts), so lib/steps/store.ts alone decides and keeps it: only while recordsNow
- * holds for the member and once 1.18 does, 180 days, then weekly totals for up to 25 months, deleted when "Let Merlin record what I do"
- * goes off or the account closes. Needs RN_EVENTS and RN_NEED.
- * What a member did counts only when they told Merlin with a tap, while the rule still held. Web process only. Admins read counts
- * (lib/steps/read.ts suggestionCounts), none that fewer than 20 people make.
+ * It counts only a company that was a whole pick on a page this member was given, once an outcome. Which those were is held in memory
+ * alone and goes with a restart, so what comes of a pick after one is not counted. Needs RN_EVENTS and RN_NEED. Web process only.
+ * What a member did counts only when they told Merlin with a tap. Admins read the totals (lib/steps/read.ts suggestionCounts).
  */
 import { needEnv } from "../need";
-import { recordsNow } from "../policy/steps";
 import { stepsOn } from "../steps/env";
-import { countsSuggestions, noteStep } from "../steps/store";
-import { loadSeed, loadState, tableInternals as T, type State } from "../table";
+import { countSuggestion, hasShown, maySuggest, rememberShown } from "../steps/store";
+import { loadSeed, loadState, memberForToken, tableInternals as T, type State } from "../table";
 import { inWorker } from "../worker/role";
 import type { Came } from "./ids";
 
@@ -40,15 +38,23 @@ export function noteDid(member: string | null | undefined, action: unknown, nowM
   if (o) void did(member, o, nowMs).catch((e) => console.error("what came of a pick is not counted", e));
 }
 export async function did(member: string, o: NonNullable<ReturnType<typeof outcomeOf>>, nowMs: number): Promise<void> {
+  if (!learnOn() || !hasShown(member)) return;
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
-  if (!recordsNow(s, member, nowMs) || !countsSuggestions(s, member, nowMs)) return;
   const id = o.pub ? T.companyOf(await T.graphSliced(seed, s), o.pub) : dealAt(s, member, o.deal!);
-  const m = T.memberIndex(seed, s).byId.get(member);
-  if (!id || !m) return;
-  const { picksOf } = await import("./engine");
-  const row = (await picksOf(seed, s, m, nowMs, { ways: false }))?.parts(id).moment?.row.id;
-  // Once a day for one rule and what came of it: told twice, it is one.
-  if (row) noteStep(member, { name: "suggestion", data: { rule: row.toLowerCase(), result: o.what } }, { at: nowMs, once: Math.floor(nowMs / 86_400_000) * 86_400_000 });
+  if (id) await countSuggestion(member, id, o.what, nowMs);
 }
 const dealAt = (s: State, member: string, deal: string) => s.pipeline?.[member]?.entries.find((e) => e.id === deal)?.companyId ?? null;
 
+/** Companies a page, or the connector, just gave this member (public ids). Returns at once: the whole picks among them are remembered. */
+export function noteShown(token: string | null | undefined, pubs: readonly (string | null | undefined)[], nowMs = Date.now()): void {
+  if (token && learnOn() && pubs.length) void shown(token, pubs, nowMs).catch((e) => console.error("the picks shown are not remembered", e));
+}
+export async function shown(token: string, pubs: readonly (string | null | undefined)[], nowMs: number): Promise<void> {
+  const m = learnOn() ? await memberForToken(token) : null;
+  if (!m || !(await maySuggest(m.id, nowMs))) return;
+  const { picksFor } = await import("./engine");
+  const whole = (await picksFor(token, nowMs))?.picks.whole ?? [];
+  const on = new Set(pubs);
+  const seen = whole.filter((r) => r.moment && on.has(T.pubId(r.companyId))).map((r) => ({ companyId: r.companyId, rule: r.moment!.row.id.toLowerCase() }));
+  if (seen.length) rememberShown(m.id, seen);
+}

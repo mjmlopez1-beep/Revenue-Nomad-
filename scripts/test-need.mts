@@ -63,6 +63,8 @@ co("c_closed", "Pinecrest Labs");
 co("c_gap", "Alderbrook Field");
 co("c_open", "Birchwell Freight");
 co("c_expired", "Coppervale Labs");
+// Merlin found its open role 4 days ago; the board dates it 300 days back.
+co("c_oldpost", "Fernhill Data");
 co("c_quiet", "Dunmere Bio");
 co("c_hired", "Harborline Energy");
 co("c_working", "Juniper Data");
@@ -106,6 +108,7 @@ writeFileSync(
       eng("e_client1", "c_client", { operator: "Marcus Bell", role: "Fractional CRO", function: "Sales", type: "Fractional", start: "2025-02", status: "Active" }),
       eng("e_client2", "c_client", { operator: "Vera Tran", role: "Fractional VP RevOps", function: "RevOps", type: "Fractional", start: "2025-02", status: "Active" }),
       eng("e_open", "c_open", { source: "Job board", role: "Fractional VP of Sales", function: "Sales", type: "Fractional", status: "Open role", start: dago(4).slice(0, 7) }),
+      eng("e_oldpost", "c_oldpost", { source: "Job board", role: "Fractional VP of Sales", function: "Sales", type: "Fractional", status: "Open role", start: dago(4).slice(0, 7) }),
       eng("e_held1", "c_heldnew", { operator: "Quinn Past", role: "Fractional CRO", function: "Sales", type: "Fractional", start: month(100), status: "Active" }),
       eng("e_held2", "c_heldold", { operator: "Quinn Past", role: "Fractional CRO", function: "Sales", type: "Fractional", start: month(0), status: "Active" }),
       eng("e_held3", "c_heldonly", { operator: "Quinn Past", role: "Fractional CRO", function: "Sales", type: "Fractional", start: month(100), status: "Active" }),
@@ -151,6 +154,7 @@ writeFileSync(
     leaders: { c_bigpage: { ...ledSales, functions: {} }, c_bigled: ledSales, c_ledfirst: ledSales, c_lednew: ledSales, c_ledgone: ledSales, c_ledquiet: ledSales, c_gap: { status: "found", checkedAt: ago(4), ok: true, hash: "h", hashAt: ago(40), team: true, teamAt: ago(4), readAt: ago(4), v: 9, functions: { Marketing: { level: "VP", kind: "full-time", how: "team page", url: "https://gap.example/team", seenAt: ago(4), title: "VP Marketing" }, Technology: { level: "VP", kind: "full-time", how: "team page", url: "https://gap.example/team", seenAt: ago(4), title: "CTO" } } } },
     leaderArrivals: [{ companyId: "c_arrive", fn: "Sales", kind: "full-time", level: "VP", at: ago(5) }, { companyId: "c_lednew", fn: "Sales", kind: "full-time", level: "VP", at: ago(5) }],
     leaderDepartures: [{ companyId: "c_ledgone", fn: "Sales", kind: "full-time", level: "VP", at: ago(6) }],
+    scan: { lastRunAt: ago(0.2), sources: [], roles: { e_oldpost: { engagementId: "e_oldpost", companyId: "c_oldpost", firstSeen: ago(4), lastSeen: ago(0.2), closedAt: null, url: "https://jobs.example/oldpost", source: "Greenhouse", postedAt: ago(300) } } },
     funding: { lastRunAt: null, lastRunDay: null, days: {}, events: [], raises: [raise("c_raise", 10), raise("c_both", 12)] },
     pipeline: { m_marcus: deals, m_vera: deals },
     moves: Object.fromEntries(["m_marcus", "m_vera"].map((m) => [m, { done: {}, snoozed: { c_snooze: new Date(NOW + 5 * DAY).toISOString() }, months: {} }])),
@@ -308,6 +312,13 @@ check("their own client, a lost deal, a closed posting and a raise alone are not
 check("another function asked for reads no sign: Crystal Ball reads their own", (await as("1", () => foundIds("marcus", { function: "Finance" }))).join() === (await as(null, () => foundIds("marcus", { function: "Finance" }))).join());
 check("the call's own filters hold", !(await as("1", () => foundIds("marcus", { employees: ["11–50"] }))).includes("c_seat"));
 
+{
+  const old = async (v: "1" | "owner" | null, k: Who) => (await as(v, () => foundIds(k, { function: "Sales" }))).includes("c_oldpost");
+  const was = await old(null, "marcus");
+  check("a posting its board dates 300 days back: found while off, and by everybody else while it is the owner's alone", was && (await old("owner", "marcus")), was);
+  check("  and not by the owner, nor by anybody once it is on for all", !(await old("owner", "vera")) && !(await old("1", "marcus")), [await old("owner", "vera"), await old("1", "marcus")]);
+}
+
 console.log("\n5. Free");
 const page = await as("1", () => MV.crystalPage(TOK.renee, null, "30d"));
 const listed = names(page!.rows.map((r) => r.id));
@@ -369,9 +380,11 @@ console.log("\n8. The Companies page");
   for (const [k, say, want, d] of [
     ["adjacent", { fn: "Finance" }, "Hired a fractional Finance leader"], ["departure", { fn: "Sales", job: "VP of Sales" }, "No longer lists a VP of Sales"], ["gap", { fn: "Sales" }, "No sales leader listed"], ["gap", { fn: "RevOps" }, "No RevOps leader listed"],
     ["sales-build", { fn: "Sales", n: 5 }, "Hiring 5 salespeople"], ["team-build", { fn: "Marketing", n: 4 }, "Hiring 4 in Marketing"], ["first-seats", { fn: "Marketing", first: 1 }, "Hiring its first marketer"], ["first-seats", { fn: "Finance", first: 1 }, "Making its first Finance hire"],
-    ["first-managers", {}, "Hiring its first managers"], ["headcount", { size: "51\u2013200" }, "Grew to 51\u2013200 people"], ["leader-seat", { fn: "Sales", job: "VP of Sales" }, "Hiring a VP of Sales"], ["stale-seat", { job: "VP of Sales" }, "Still hiring a VP of Sales after 74 days", 74],
+    ["first-managers", {}, "Hiring managers"], ["first-managers", { n: 3 }, "Hiring 3 managers"], ["headcount", { size: "51\u2013200" }, "Grew to 51\u2013200 people"], ["leader-seat", { fn: "Sales", job: "VP of Sales" }, "Hiring a VP of Sales"], ["stale-seat", { job: "VP of Sales" }, "Still hiring a VP of Sales after 74 days", 74],
     ["stale-seat", { job: "VP of Sales", again: 1 }, "Reposted its VP of Sales job", 74], ["arrival", { fn: "Marketing", job: "CMO" }, "New CMO"], ["leader-change", { fn: "Executive" }, "New CEO"], ["migration", { to: "Salesforce" }, "Switching to Salesforce"], ["migration", { to: "CRM" }, "Switching to a new CRM"],
-    ["gtm-ai", {}, "Hiring its first GTM engineer"], ["partner-program", { job: "Head of Partnerships" }, "Hiring its first partnerships lead"], ["trust", { job: "Head of Security" }, "Hiring its first security lead"], ["trust", { job: "Director of Compliance" }, "Hiring its first compliance lead"],
+    ["gtm-ai", {}, "Hiring a GTM engineer"], ["gtm-ai", { first: 1 }, "Hiring its first GTM engineer"], ["partner-program", { job: "Head of Partnerships" }, "Hiring a Head of Partnerships"], ["partner-program", { job: "Head of Partnerships", first: 1 }, "Hiring its first partnerships lead"],
+    ["trust", { job: "Head of Security" }, "Hiring a Head of Security"], ["trust", { job: "Head of Security", first: 1 }, "Hiring its first security lead"], ["trust", { job: "Director of Compliance", first: 1 }, "Hiring its first compliance lead"],
+    ["sales-build", { fn: "Sales", n: 1 }, "Hiring a salesperson"],
     ["seat-need", { fn: "RevOps", gone: 1 }, "No longer lists a RevOps leader"], ["seat", { fn: "Finance" }, "Fractional Finance role just ended", 60], ["seat", { fn: "Finance" }, `Fractional Finance role ended in ${month(61)}`, 61],
   ] as [string, Any, string, number?][]) check(`says: ${want}`, says(k, say, d) === want, says(k, say, d));
   check("says: No longer lists its CEO", says("departure", { fn: "Executive", job: "CEO" }) === "No longer lists its CEO");

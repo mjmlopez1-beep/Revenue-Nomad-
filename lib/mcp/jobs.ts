@@ -26,7 +26,7 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import { FUNCTIONS, RN_EMPLOYEES, RN_INDUSTRIES, RN_REVENUE } from "../tableFields";
 import { CONTACT_SAY } from "../priceWords";
-import { clayPersonPlace, connectorState, loadSeed, loadState, memberOwnPubIds, voiceOf } from "../table";
+import { clayPersonPlace, connectorState, loadSeed, loadState, memberOwnPubIds, needFor, voiceOf } from "../table";
 import { companyHiring, forWhom } from "../oppKind";
 import { crystalFits, fitParts, icpIsBlank, ICP_KEYS } from "../idealClient";
 import type { Icp, IcpKey } from "../tableTypes";
@@ -51,8 +51,8 @@ import { publicBase } from "../links";
 import { alertMatches, type SavedSearch } from "./alerts";
 import type { Uncleared } from "../scan/clearedOnFile";
 import { leftOutNow, memberView } from "./view";
-import { needEnv } from "../need";
 import { OLD_POSTING_DAYS } from "../picks/facts";
+import { noteShown } from "../picks/learn";
 import { readNeed } from "../needSigns";
 import { hiringFit } from "../countRules";
 import { FEATURE_NAME } from "../radar/types";
@@ -207,6 +207,7 @@ export async function findClients(ctx: T.Ctx, a: FindArgs): Promise<T.ToolOut> {
   const read = T.queryFilters(a.query, fn);
   const narrow = { industry: a.industry?.length ? a.industry : read?.f.industry.length ? read.f.industry : undefined, employees: a.employees?.length ? a.employees : read?.f.employees.length ? read.f.employees : undefined, revenue: a.revenue?.length ? a.revenue : read?.f.revenue.length ? read.f.revenue : undefined };
   if (fn) {
+    const strict = needFor(await loadSeed(), await loadState(), ctx.member);
     const { roles } = await T.openRoles(mv, { function: fn, since_days: 60, ...narrow, hq: a.hq });
     for (const { i, e } of roles) {
       // A listing through an intermediary is filed under the poster, never the client: no company hiring (lib/oppKind.ts companyHiring).
@@ -214,8 +215,8 @@ export async function findClients(ctx: T.Ctx, a: FindArgs): Promise<T.ToolOut> {
       // A role under a leader is no reason to call on a company (lib/seniority.ts).
       if (roleLevel(shown(e.cells.role), shown(e.cells.type)) === "support") continue;
       if (own.has(i.c.id) || picked.has(i.c.id) || (a.query && !read && !`${i.c.name} ${factsLine(i)}`.toLowerCase().includes(String(a.query).toLowerCase()))) continue;
-      // A board that dates it further back than this: no reason to write now, whenever Merlin found it (RN_NEED).
-      if (needEnv() && e.posted && Date.now() - Date.parse(e.posted) > OLD_POSTING_DAYS * 86_400_000) continue;
+      // A board that dates it further back than this: no reason to write now, whenever Merlin found it (RN_NEED, for whom it is on).
+      if (strict && e.posted && Date.now() - Date.parse(e.posted) > OLD_POSTING_DAYS * 86_400_000) continue;
       const title = shown(e.cells.role) ?? `${fn} role`;
       picked.set(i.c.id, { i, bucket: "Hiring now in your function", role: T.roleOut(i, e, mv), reason: `${roleLabel(title, workOfRec(e))}: ${title}${e.openedAt || e.opened ? ` listed ${day(e.openedAt ?? e.opened)}` : ""}. ${T.fitWhy(i)}` });
     }
@@ -279,6 +280,7 @@ export async function findClients(ctx: T.Ctx, a: FindArgs): Promise<T.ToolOut> {
       ...(way ? { best_way_in: way } : x.i.c.hidden ? { best_way_in: "Opens with the company: its ways in stay closed until the member opens it." } : {}),
     });
   }
+  noteShown(ctx.member.token, top.map((x) => x.i.c.id));
   return {
     for_function: fn ?? "No function set: the member sets theirs in their profile on Merlin. Showing companies that hire fractionals.",
     total_found: picked.size,

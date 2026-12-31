@@ -30,7 +30,7 @@ export const OLD_POSTING_DAYS = 180;
 export const SURGE_JOBS = 3;
 /** Over this many people "its first job in X" is believed only when the posting says so. */
 const FIRST_SMALL = SIZE_BANDS.indexOf("51–200");
-/** Functions a company hires its first person in, one at a time: the only job there, with nobody leading, is the first. */
+/** Functions a company hires its first person in, one at a time: the only job there, with nobody leading, counts as a first one for a rule. No line calls it that unless the post does (say.ts). */
 const ONE_AT_A_TIME: ReadonlySet<string> = new Set(["RevOps", "Partnerships", "Growth", "Product Marketing", "Enablement", "Finance", "Operations", "People", "Product", "Legal"]);
 const CHIEF = /^(?:interim |acting )?(?:ceo\b|chief executive|president\b|(?:regional |division )?general manager\b)/i;
 const LEADS_ELSEWHERE = /\b(?:assistant|associate|to the)\b/i;

@@ -14,7 +14,7 @@
  *   migration         postings naming an ERP, a CRM or a data platform (titles only: Merlin keeps no posting text)
  *   leader-change     a new CEO on the company's own team page (State.leaderArrivals, function Executive, saveLeaders), and
  *                     the arrival pairs Crystal Ball's arrival kind has no prior for (a new CRO brings Partnerships...)
- *   second-raise      a second raise in 18 months, or an amended Form D, $5M or more in all (State.funding)
+ *   second-raise      a second raise in 24 months, or an amended Form D, $5M or more in all (State.funding)
  *   regulated         regulated work in the company's own About text (a state); High for Legal with a raise or a jump
  *                     in size in 90 days and no general counsel on the team page
  *   trust             the first security or compliance role in 60 days (an event); a SOC 2, ISO 27001 or trust claim in
@@ -78,7 +78,7 @@ export const RAPID_SHARE = 0.5;
 export const PUSH_SALES = 5;
 /** A second raise: this much in all, the raises within this many months. */
 export const SECOND_RAISE_USD = 5_000_000;
-export const SECOND_RAISE_MONTHS = 18;
+export const SECOND_RAISE_MONTHS = 24;
 /** A senior sales posting open this long, or reposted this long after Merlin first saw it: a failed search. */
 export const STALE_DAYS = 60;
 export const REPOST_DAYS = 30;
@@ -356,7 +356,7 @@ export function* waveFindingsSteps(c: WaveCtx, history = leadershipByCompany(c.s
       add({
         key: `mgr:${pub(companyId)}:${second.s}`, kind: "first-managers", companyId, fn: null, title: null, atMs: seenMs(second), happened: dayOf(second), until: noon(dayOf(mgrNew[0])) + FIRST_ROLE_DAYS * DAY,
         w: {
-          what: `posted ${mgrNew.length} first manager roles since ${dayWords(dayOf(mgrNew[0]))}`, alt: "", short: `${mgrNew.length} first manager roles posted since ${dayWords(dayOf(mgrNew[0]))}`, src, on: noon(dayOf(second)),
+          what: `posted ${mgrNew.length} first manager roles since ${dayWords(dayOf(mgrNew[0]))}`, alt: "", short: `${mgrNew.length} first manager roles posted since ${dayWords(dayOf(mgrNew[0]))}`, src, say: { n: mgrNew.length }, on: noon(dayOf(second)),
           per: {
             People: W(0.35, [0, 4], "a first layer of managers usually needs people help", ppl),
             Enablement: W(0.15, [0, 6], "new managers usually need enablement"),
@@ -376,7 +376,7 @@ export function* waveFindingsSteps(c: WaveCtx, history = leadershipByCompany(c.s
       add({
         key: `gtm:${pub(companyId)}:${hashOf(r.u)}`, kind: "gtm-ai", companyId, fn: "AI GTM", title: r.t, atMs: seenMs(r), happened: dayOf(r), until: noon(dayOf(r)) + POSTING_DAYS * DAY,
         w: {
-          what: `posted {at} role on ${day}`, alt: "GTM engineer", short: `First GTM engineer role posted ${day}`, src, on: noon(dayOf(r)),
+          what: `posted {at} role on ${day}`, alt: "GTM engineer", short: `First GTM engineer role posted ${day}`, src, ...(r.c?.first ? { say: { first: 1 as const } } : {}), on: noon(dayOf(r)),
           per: {
             "AI GTM": W(0.45, [0, 3], "a first GTM engineer usually needs an AI GTM lead to shape the work", knowsLead(lead, "AI GTM") !== "full-time"),
             RevOps: W(0.2, [0, 6], "RevOps help often comes with GTM automation"),
@@ -418,7 +418,7 @@ export function* waveFindingsSteps(c: WaveCtx, history = leadershipByCompany(c.s
       add({
         key: `trust:${pub(companyId)}:${hashOf(r.u)}`, kind: "trust", companyId, fn: null, title: r.t, atMs: seenMs(r), happened: dayOf(r), until: noon(dayOf(r)) + FIRST_ROLE_DAYS * DAY,
         w: {
-          what: `posted {at} role on ${day}, its first security or compliance hire`, alt: "security", short: `First security or compliance role posted ${day}`, src, on: noon(dayOf(r)),
+          what: `posted {at} role on ${day}, its first security or compliance hire`, alt: "security", short: `First security or compliance role posted ${day}`, src, ...(r.c?.first ? { say: { first: 1 as const } } : {}), on: noon(dayOf(r)),
           per: { Technology: W(0.45, [0, 4], "a first compliance program usually needs a security lead", high), Legal: W(0.18, [0, 6], "compliance work usually needs legal review") },
         },
       });
@@ -433,7 +433,7 @@ export function* waveFindingsSteps(c: WaveCtx, history = leadershipByCompany(c.s
       add({
         key: `partner:${pub(companyId)}:${hashOf(r.u)}`, kind: "partner-program", companyId, fn: "Partnerships", title: r.t, atMs: seenMs(r), happened: dayOf(r), until: noon(dayOf(r)) + FIRST_ROLE_DAYS * DAY,
         w: {
-          what: `posted {at} role on ${day}, its first partnerships hire`, alt: "partnerships", short: `First partnerships role posted ${day}`, src, on: noon(dayOf(r)),
+          what: `posted {at} role on ${day}, its first partnerships hire`, alt: "partnerships", short: `First partnerships role posted ${day}`, src, ...(r.c?.first ? { say: { first: 1 as const } } : {}), on: noon(dayOf(r)),
           per: { Partnerships: W(0.45, [0, 4], "a first partner hire usually needs a partnerships lead", know === "none" || (!!r.c?.first && know !== "full-time")), Sales: W(0.15, [0, 6], "a partner program often needs sales help") },
         },
       });
@@ -523,7 +523,7 @@ export function* waveFindingsSteps(c: WaveCtx, history = leadershipByCompany(c.s
     });
   }
 
-  // 8. A second raise in 18 months, or an amended Form D: $5M or more in all, no CFO on the team page.
+  // 8. A second raise in 24 months, or an amended Form D: $5M or more in all, no CFO on the team page.
   for (const companyId of raisesOf.keys()) { if ((++step & STEP_EVERY) === 0) yield;
     const sr = secondRaise(raisesOf, companyId, nowMs, hiMs);
     if (!sr) continue;
@@ -788,7 +788,7 @@ export function raisesByCompany(s: State) {
   return out;
 }
 
-/** A second raise in 18 months, or an amended one, $5M or more in all, the latest in the last 90 days. */
+/** A second raise in 24 months, or an amended one, $5M or more in all, the latest in the last 90 days. */
 export function secondRaise(raisesOf: ReturnType<typeof raisesByCompany>, companyId: string, nowMs: number, hiMs: number) {
   const inWin = (raisesOf.get(companyId) ?? []).filter((r) => Date.parse(r.at) <= hiMs && daysAgo(raiseDay(r), nowMs) <= SECOND_RAISE_MONTHS * 30.44).sort((a, b) => raiseDay(a).localeCompare(raiseDay(b)));
   const amended = inWin.some((r) => r.accessions.length > 1 || (!!r.lastFiled && r.lastFiled !== r.filed));

@@ -115,7 +115,6 @@ export function stepWords(r: StepRow): Said & { bad: boolean; good: boolean } {
     case "error_shown": return out("Their internet dropped", "info");
     case "plan": return d.stage === "paid" ? out("Paid", "coin", { good: true }) : out(d.stage === "checkout" ? "Went to pay" : "Opened the plans", "coin");
     case "first_reply": return out(`Your first reply: ${(own(PLAN_STEP_WORDS, d.step) ?? "a step").toLowerCase()}`, "flag", { good: d.step === "reply" || d.step === "call" });
-    case "suggestion": return out("Acted on a suggestion", "check");
     default: return out("Did something", "info");
   }
 }

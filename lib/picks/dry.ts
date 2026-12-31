@@ -33,16 +33,42 @@ function stopped(p: MemberPicks): { part: PartKey; n: number }[] {
   return [...n].map(([part, x]) => ({ part, n: x })).sort((a, b) => b.n - a.n);
 }
 
-export async function dryPicks(own: string, nowMs = Date.now()) {
-  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
-  const g = await T.graphSliced(seed, s);
-  const idx = T.memberIndex(seed, s);
+type Counted = { byFunction: Record<string, { members: number; withPick: number; whole: number; oneRead: number }>; oneReadAway: Record<string, number> };
+/** The count over every member is worked out once an hour, beside everything else, one member at a time: with 280 members it took longer than a page may. */
+const COUNT_KEPT_MS = 60 * 60_000;
+/** The page waits this long for it. After that it opens without it and says how far the count is. */
+const COUNT_WAIT_MS = 4_000;
+/** A rest between two members, for whatever else the server has to do. */
+const COUNT_REST_MS = 15;
+interface Count { key: string; at: number; done: number; of: number; made: Counted | null; run: Promise<void> }
+let count: Count | null = null;
+export const forgetCount = (): void => void (count = null);
+const rest = (ms: number) => new Promise<void>((r) => void setTimeout(r, ms));
+
+function countNow(seed: Seed, s: State, nowMs: number): Count {
+  const key = JSON.stringify([needEnv(), newsOn(), historyOn()]);
+  // A running count is not started twice, however long it takes.
+  if (count && count.key === key && (!count.made || (nowMs >= count.at && nowMs - count.at < COUNT_KEPT_MS))) return count;
+  const active = activeOf(seed, s, nowMs);
+  const c: Count = { key, at: nowMs, done: 0, of: active.length, made: null, run: Promise.resolve() };
+  c.run = (async () => void (c.made = await countAll(seed, s, active, nowMs, () => void c.done++)))();
+  // One that failed is forgotten: the next look starts again.
+  c.run.catch((e) => {
+    console.error("whole picks not counted", e);
+    if (count === c) count = null;
+  });
+  return (count = c);
+}
+function activeOf(seed: Seed, s: State, nowMs: number): Member[] {
   const seen = (id: string) => Date.parse(s.seen?.[id] ?? "") || 0;
-  const active = idx.all.filter((m) => nowMs - seen(m.id) <= ACTIVE_DAYS * 86_400_000).sort((a, b) => seen(b.id) - seen(a.id)).slice(0, NEAR_MEMBERS_MAX);
-  const byFunction: Record<string, { members: number; withPick: number; whole: number; oneRead: number }> = {};
+  return T.memberIndex(seed, s).all.filter((m) => nowMs - seen(m.id) <= ACTIVE_DAYS * 86_400_000).sort((a, b) => seen(b.id) - seen(a.id)).slice(0, NEAR_MEMBERS_MAX);
+}
+async function countAll(seed: Seed, s: State, active: Member[], nowMs: number, one: () => void): Promise<Counted> {
+  const byFunction: Counted["byFunction"] = {};
   const next: Record<NearRead, Set<string>> = { team: new Set(), jobs: new Set(), news: new Set(), site: new Set(), email: new Set() };
   for (const m of active) {
     const p = await picksOf(seed, s, m, nowMs, { ways: false });
+    one();
     if (!p) continue;
     const x = (byFunction[p.fn] ??= { members: 0, withPick: 0, whole: 0, oneRead: 0 });
     x.members++;
@@ -50,14 +76,27 @@ export async function dryPicks(own: string, nowMs = Date.now()) {
     x.whole += p.whole.length;
     x.oneRead += p.near.length;
     for (const n of p.near) next[n.needs].add(n.read.companyId);
+    await rest(COUNT_REST_MS);
   }
+  return { byFunction, oneReadAway: Object.fromEntries(Object.entries(next).map(([k, v]) => [k, v.size])) };
+}
+
+export async function dryPicks(own: string, nowMs = Date.now(), waitMs = COUNT_WAIT_MS) {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const idx = T.memberIndex(seed, s);
   const m = idx.byId.get(own);
+  // Their own first: the count starts when nobody waits for these.
   const mine = m ? await picksOf(seed, s, m, nowMs) : null;
+  const c = countNow(seed, s, nowMs);
+  if (!c.made && waitMs > 0) await Promise.race([c.run.catch(() => undefined), rest(waitMs)]);
   return {
     day: new Date(nowMs).toISOString().slice(0, 10),
     // A way in through somebody they know is asked for the admin alone: the others' numbers count an email on file only.
-    byFunction,
-    oneReadAway: Object.fromEntries(Object.entries(next).map(([k, v]) => [k, v.size])),
+    byFunction: c.made?.byFunction ?? null,
+    oneReadAway: c.made?.oneReadAway ?? null,
+    /** The count isn't ready: how many members it has been through. */
+    counting: c.made ? null : { done: c.done, of: c.of },
+    countedAt: c.made ? new Date(c.at).toISOString() : null,
     // What this count can't see while its switch is off.
     off: { posts: !needEnv(), news: !newsOn(), history: !historyOn() },
     yours: m && mine ? { function: mine.fn, whole: mine.whole.length, oneRead: mine.near.length, stopped: stopped(mine), ten: [...mine.whole, ...mine.near.map((x) => x.read)].slice(0, TEN).map((r) => sayPick(seed, s, m, mine, r, nowMs)) } : null,

@@ -3,7 +3,7 @@
  *
  *   RN_TEST_DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/postgres npx tsx scripts/test-steps.mts
  *
- *  1. The list: 14 events, every field a fixed word or a yes or no; anything else refused whole; what a page may not say.
+ *  1. The list: 13 events, every field a fixed word or a yes or no; anything else refused whole; what a page may not say.
  *  2. Off (no flag, or no DATABASE_URL): no connection, no table, nothing kept in memory, the page told nothing.
  *  3. Who: stored only when the flag is on, it is January 1, 2027 or later (or they joined knowing) and their switch is on. Never a
  *     test or team account, a closed one, or a step from before the member's start.
@@ -91,7 +91,7 @@ const PAGE = { name: "page", place: "pipeline", data: { empty: false } };
 try {
   /* 1. the list */
   const kinds = Object.values(STEPS).flatMap((s) => Object.values({ ...s.must, ...("may" in s ? s.may : {}) })) as (readonly string[] | "bool")[];
-  check("14 events, and every field of every one is a yes or no or a fixed word of 1 to 20 plain letters", Object.keys(STEPS).length === 14 && kinds.length > 12 && kinds.every((k) => k === "bool" || k.every((w) => /^[a-z0-9_]{1,20}$/.test(w))));
+  check("13 events, and every field of every one is a yes or no or a fixed word of 1 to 20 plain letters", Object.keys(STEPS).length === 13 && kinds.length > 12 && kinds.every((k) => k === "bool" || k.every((w) => /^[a-z0-9_]{1,20}$/.test(w))));
   check("places and apps are fixed words, and none is a signing or public page", [...PLACES, ...APPS, ...ACTIONS].every((w) => /^[a-z0-9_]+$/.test(w)) && !PLACES.some((p) => /^sign(ed)?$|claim|share|landing|privacy|^c$|^s$/.test(p)));
   const good = cleanStep(PAGE, "page");
   check("a page opened is taken as it is", JSON.stringify(good) === JSON.stringify(PAGE), good);
@@ -273,66 +273,51 @@ try {
   /* what came of a suggestion */
   {
     const { POLICY } = await import("../lib/policy/core");
-    const { suggestionCounts, SUGGESTION_PEOPLE, visitsFor } = await import("../lib/steps/read");
+    const { suggestionCounts } = await import("../lib/steps/read");
     const was = now;
     const start = Date.parse(`${POLICY.starts}T12:00:00Z`);
-    const SAID = { name: "suggestion", data: { rule: "sa04", result: "reply" } };
-    const kept = async (id: string) => (await rows("SELECT word, data FROM steps WHERE member = $1 AND name = 'suggestion'", [id])) as { word: string; data: object }[];
-    now = start + 5 * DAY;
+    const totals = () => rows("SELECT member, week::text, name, place, word, n FROM step_weeks WHERE name = 'suggestion' ORDER BY week, word") as Promise<{ member: string; week: string; place: string; word: string; n: number }[]>;
+    const acted = async (id: string, co: string, result: string, at = now) => (S.rememberShown(id, [{ companyId: co, rule: "sa04" }]), S.countSuggestion(id, co, result as never, at));
+    // Past the last look above, which was in March 2028.
+    now = Date.parse("2028-04-05T12:00:00Z");
     await db.query("DELETE FROM steps");
     await db.query("DELETE FROM step_weeks");
-    S.noteStep("m_due", SAID, { at: start - 60_000 });
-    await S.flushSteps();
-    check("a suggestion acted on before 1.18 holds for them is not stored", (await kept("m_due")).length === 0);
-    S.noteStep("m_due", SAID, { at: start + 60_000, once: start });
-    S.noteStep("m_due", SAID, { at: start + 70_000, once: start });
-    await S.flushSteps();
-    S.noteStep("m_due", SAID, { at: start + 80_000, once: start });
-    S.noteStep("m_off", SAID);
-    await S.flushSteps();
-    const got = await kept("m_due");
-    check("  after it, once: the rule and what came of it, and no company in the row", got.length === 1 && got[0].word === "sa04:reply" && Object.keys(got[0].data).sort().join() === "result,rule", got);
-    check("  and never for who switched recording off", (await kept("m_off")).length === 0);
-    check("  a count that fewer than 20 people make is not shown", SUGGESTION_PEOPLE === 20 && (await suggestionCounts(now)).length === 0);
-    // Past the last look above, which was in March 2028.
-    const later = Date.parse("2028-04-05T12:00:00Z");
-    await db.query("DELETE FROM steps");
-    now = later;
-    S.noteStep("m_due", SAID);
-    await S.flushSteps();
-    const row = (await kept("m_due")).length;
-    now = later + 179 * DAY;
+    await acted("m_due", "c_one", "reply", start - 60_000);
+    await acted("m_off", "c_one", "reply");
+    await acted("m_nobody", "c_one", "reply");
+    await S.countSuggestion("m_due", "c_never", "reply", now);
     await S.sweepSteps(now, 0);
-    check("  kept 180 days", row === 1 && (await kept("m_due")).length === 1);
-    now = later + 181 * DAY;
+    check("nothing is counted before 1.18 holds for them, with recording off, for nobody on file, or for a company never shown", (await totals()).length === 0, await totals());
+    await acted("m_due", "c_one", "reply");
+    await acted("m_due", "c_one", "reply");
+    check("a count waits for the scheduler's look: nothing is written as it happens", (await totals()).length === 0);
     await S.sweepSteps(now, 0);
-    const wk = await rows("SELECT word, n FROM step_weeks WHERE member = 'm_due' AND name = 'suggestion'");
-    check("  past 180 days a weekly total", (await kept("m_due")).length === 0 && wk.length === 1 && wk[0].word === "sa04:reply" && wk[0].n === 1, wk);
-    // Read as counts alone: 20 people or nothing, rows and weekly totals together, and never on one person's own page.
-    const ids = Array.from({ length: 20 }, (_, i) => `m_many${i}`);
-    await t.tableInternals.mutate((d) => void (d.members as object[]).push(...ids.map((id) => ({ id, name: `Vera Tran ${id}`, email: `${id}@merlin-people.co`, title: "Fractional CMO", token: `tok-${id}`, at: "2026-12-01T12:00:00Z", proven: true }))));
-    for (const id of ids.slice(0, 18)) S.noteStep(id, SAID);
-    await S.flushSteps();
-    const few = await suggestionCounts(now);
-    S.noteStep(ids[18], SAID);
-    S.noteStep(ids[0], { name: "suggestion", data: { rule: "mk01", result: "won" } });
-    await S.flushSteps();
-    const many = await suggestionCounts(now);
-    check("  19 people, one of them in a weekly total: no count; 20: the count, and still none for a rule one person used", few.length === 0 && JSON.stringify(many) === '[{"rule":"sa04","result":"reply","n":20}]', [few, many]);
-    check("  and one person's own page in Admin never says it", (await visitsFor(t.tableInternals.pubId(ids[0]), now)).length === 0 && (await count(ids[0])) === 2);
-    now = later + 1_000 * DAY;
+    const one = await totals();
+    check("  then one more in the week's total, once a company: no member, no place, and no row with a time", one.length === 1 && one[0].member === "" && one[0].place === "" && one[0].word === "sa04:reply" && one[0].n === 1 && new Date(`${one[0].week}T00:00:00Z`).getUTCDay() === 1 && now - Date.parse(one[0].week) < 7 * DAY && (await rows("SELECT 1 FROM steps")).length === 0, one);
+    for (const c of ["c_two", "c_three", "c_four"]) await acted("m_due", c, "reply");
+    await acted("m_due", "c_two", "won");
     await S.sweepSteps(now, 0);
-    check("  and past 25 months nothing", (await rows("SELECT 1 FROM step_weeks WHERE name = 'suggestion'")).length === 0);
-    now = start + 5 * DAY;
-    S.noteStep("m_sent", SAID);
-    S.noteStep("m_quiet", SAID);
-    await S.flushSteps();
-    await db.query("INSERT INTO step_weeks (member, week, name, place, word, n) VALUES ('m_sent', '2027-01-04', 'suggestion', '', 'sa04:won', 1)");
-    const had = (await kept("m_sent")).length + (await kept("m_quiet")).length;
-    await t.perform("tok-m_sent", { type: "settings", steps: false } as never);
-    check("  the switch off deletes them, weekly totals too, and nobody else's", had === 2 && (await count("m_sent")) + (await count("m_sent", "step_weeks")) === 0 && (await kept("m_quiet")).length === 1, had);
-    await A.closeAccount("tok-m_quiet", { nowMs: now });
-    check("  closing the account too", (await count("m_quiet")) === 0);
+    const few = await suggestionCounts();
+    await acted("m_quiet", "c_two", "reply");
+    await S.sweepSteps(now, 0);
+    const five = await suggestionCounts();
+    check("  admins read it by week and kind, and under 5 as \"fewer than 5\"", few.length === 2 && few.every((r) => r.n === "fewer than 5" && r.week === one[0].week) && five.find((r) => r.result === "reply")?.n === 5 && five.find((r) => r.result === "won")?.n === "fewer than 5", [few, five]);
+    await t.perform("tok-m_due", { type: "settings", steps: false } as never);
+    await acted("m_due", "c_five", "reply");
+    await S.sweepSteps(now, 0);
+    check("  the switch off stops the counting, and a total has nobody's name to delete by", (await suggestionCounts()).find((r) => r.result === "reply")?.n === 5);
+    // Postgres away at the look: the counts wait for the next one.
+    await t.perform("tok-m_due", { type: "settings", steps: true } as never);
+    now += 1000;
+    await acted("m_due", "c_six", "meeting");
+    await db.query("ALTER TABLE step_weeks RENAME TO step_weeks_away");
+    await S.sweepSteps(now, 0);
+    await db.query("ALTER TABLE step_weeks_away RENAME TO step_weeks");
+    await S.sweepSteps(now, 0);
+    check("  Postgres away at one look: counted at the next, once", (await totals()).filter((r) => r.word === "sa04:meeting").map((r) => r.n).join() === "1", await totals());
+    now += 1_000 * DAY;
+    await S.sweepSteps(now, 0);
+    check("  and past 25 months nothing", (await totals()).length === 0);
     await db.query("DELETE FROM steps");
     now = was;
   }
