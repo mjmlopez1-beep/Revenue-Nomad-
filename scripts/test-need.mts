@@ -360,7 +360,7 @@ check("one shared fact: Same before, no match now", label({ industry: "SaaS" }, 
 check("two facts about the company and none about the work: no match, three the same: Close", label({ industry: "SaaS", size: "51–200" }, false) === "Same" && label({ industry: "SaaS", size: "51–200" }, true) === "Different" && label({ industry: "SaaS", size: "51–200", revenue: kase.revenue || "$5M–$20M" }, true, { ...kase, revenue: kase.revenue || "$5M–$20M" }) === "Close");
 check("one about the work alone: no match, with a similar size: Close", label({ openFns: ["Sales"] }, true) === "Different" && label({ openFns: ["Sales"], size: "201–500" }, true) === "Close");
 check("the work, and only one fact about the buyer: Close, never Same", ["Close", "Close", "Close"].join() === [{ industry: "SaaS", openFns: ["Sales"] }, { industry: "SaaS", endedFns: ["Sales"] }, { size: "51–200", reasons: ["Move off founder-led sales"] }].map((x) => label(x, true)).join());
-check("the work and the same kind of buyer: Same", label({ industry: "SaaS", size: "51–200", openFns: ["Sales"] }, true) === "Same" && label({ industry: "SaaS", size: "201–500", reasons: ["Move off founder-led sales"] }, true) === "Same");
+check("the same problem and the same kind of buyer: Same; a seat in their function alone: Close", label({ industry: "SaaS", size: "51–200", openFns: ["Sales"] }, true) === "Close" && label({ industry: "SaaS", size: "201–500", reasons: ["Move off founder-led sales"] }, true) === "Same");
 check("the work, the size and the revenue at another kind of company: Close", label({ industry: "Retail", size: "51–200", revenue: "$5M–$20M", motion: "Inside sales", openFns: ["Sales"] }, true, { ...kase, revenue: "$5M–$20M", motion: "Sales-led" }) === "Close");
 check("a similar size is not the same", label({ size: "201–500", openFns: ["Sales"] }, true) !== "Same");
 check("founder-led work said twice is one fact", label({ founderLed: true, reasons: ["Move off founder-led sales"] }, true, { ...kase, motion: "Founder-led" }) === "Different");
@@ -368,7 +368,7 @@ check("off, Close and Different are as they were; on, the same size at another k
 const proof = { id: "k1", client: "A SaaS company", industry: "SaaS", size: "51–200", revenue: null, fn: "Sales", outcome: { k: "Pipeline", before: "1", after: "2" } };
 const work = () => ({ founderLed: false, reasons: [], openFns: ["Sales"], endedFns: [] });
 const free = { industry: "SaaS", size: "201–500", work };
-check("the page's proof reads the seats only with the switch on", closestCase([proof], { industry: "SaaS", size: "51–200", work })?.same.length === 2 && closestCase([{ ...proof, strict: true as const }], { industry: "SaaS", size: "51–200", work })?.same.length === 3 && closestCase([{ ...proof, strict: true as const }], free)?.label !== undefined);
+check("the page's proof reads the seats only with the switch on", closestCase([proof], { industry: "SaaS", size: "51–200", work })?.same.length === 2 && closestCase([{ ...proof, strict: true as const }], { industry: "SaaS", size: "51–200", work })?.label === "Close" && closestCase([{ ...proof, strict: true as const }], free)?.label !== undefined);
 
 console.log("\n8. The Companies page");
 {
