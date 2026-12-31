@@ -112,6 +112,22 @@ export function SharePanel({ row, view, web, onClose, onMore, onShared }: { row:
 }
 
 type Say = (t: string, bad?: boolean) => void;
+/** What a tap copied, said on the button itself for two seconds: a line over the panel would cover it. `of` is whose note or link it was. */
+function useCopied(of: string): [boolean, () => void] {
+  const [at, setAt] = useState<{ of: string } | null>(null);
+  useEffect(() => {
+    if (!at) return;
+    const t = setTimeout(() => setAt(null), 2000);
+    return () => clearTimeout(t);
+  }, [at]);
+  return [at?.of === of, () => setAt({ of })];
+}
+/** The button keeps its width while it says so. */
+const Said = ({ on, t, done }: { on: boolean; t: string; done: string }) => (
+  <span className="evb-said" data-w={t} aria-live="polite">
+    {on ? done : t}
+  </span>
+);
 function Send({ v, row, me, say, onShared }: { v: ShareView; row: cases.CaseRow; me: cases.CasesView["me"]; say: Say; onShared: () => void }) {
   const [at, setAt] = useState(0);
   const [all, setAll] = useState(false);
@@ -119,6 +135,8 @@ function Send({ v, row, me, say, onShared }: { v: ShareView; row: cases.CaseRow;
   const [made, setMade] = useState<Record<string, LinkView>>({});
   const [busy, setBusy] = useState(false);
   const p = v.people[at];
+  const [copied, done] = useCopied(p.deal);
+  const [saved, gotPdf] = useCopied("pdf");
   const w = words[p.deal] ?? split(p.note.body);
   const put = (x: Partial<Words>) => setWords((y) => ({ ...y, [p.deal]: { ...w, ...x } }));
   const mail = useRecipientEmail({ companyId: p.co, name: p.person?.name ?? null })?.email ?? null;
@@ -151,14 +169,16 @@ function Send({ v, row, me, say, onShared }: { v: ShareView; row: cases.CaseRow;
     setBusy(false);
     if (v.links && !l) return;
     const ok = await share.copyWords(join(w, l?.url ?? null));
-    say(ok ? "The note is copied" : "Select the note to copy it", !ok);
+    if (ok) done();
+    else say("Select the note to copy it", true);
   };
   const pdf = async () => {
     setBusy(true);
     const r = await cases.pdf(row.id, docOf(row.c, me));
     setBusy(false);
-    say(cases.failed(r) ? r.error : "The PDF is in your downloads", cases.failed(r));
-    if (!cases.failed(r)) onShared();
+    if (cases.failed(r)) return say(r.error, true);
+    gotPdf();
+    onShared();
   };
   return (
     <section className="evb-p1" data-share-send>
@@ -212,11 +232,11 @@ function Send({ v, row, me, say, onShared }: { v: ShareView; row: cases.CaseRow;
             </button>
           ) : null}
           <button type="button" className={mail ? "evb-wt" : "evb-go"} disabled={busy} onClick={() => void copy()} data-copy-note>
-            Copy the note
+            <Said on={copied} t="Copy the note" done="Copied" />
           </button>
           {v.links ? null : (
             <button type="button" className="evb-wt" disabled={busy} onClick={() => void pdf()} data-share-pdf>
-              Download PDF
+              <Said on={saved} t="Download PDF" done="Downloaded" />
             </button>
           )}
         </div>
@@ -226,11 +246,13 @@ function Send({ v, row, me, say, onShared }: { v: ShareView; row: cases.CaseRow;
   );
 }
 
+const COUNTS = "Merlin counts how many times people open the link.";
 function Link({ v, say, onShared }: { v: ShareView; say: Say; onShared: () => void }) {
   const [who, setWho] = useState("");
   const [pick, setPick] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const [made, setMade] = useState<LinkView | null>(null);
+  const [copied, done] = useCopied("link");
   const typed = who.trim();
   const many = pick ?? forMany(typed);
   const make = async () => {
@@ -244,7 +266,7 @@ function Link({ v, say, onShared }: { v: ShareView; say: Say; onShared: () => vo
     if (share.failed(l)) return l.status === 403 ? openPlans("views") : say(l.error, true);
     setMade(l);
     onShared();
-    if (await share.copyWords(l.url)) say("The link is copied");
+    if (await share.copyWords(l.url)) done();
   };
   return (
     <section className="evb-box peach" data-share-link>
@@ -252,7 +274,7 @@ function Link({ v, say, onShared }: { v: ShareView; say: Say; onShared: () => vo
         <LinkMark />
         <div>
           <h2>Use it in an email or on LinkedIn</h2>
-          <p>{!v.links ? "On Pro, Merlin tells you when someone opens the link." : made ? (made.many ? "Merlin counts how many times people open the link." : `Merlin tells you when ${firstOf(made.to.name)} opens the link.`) : "Merlin tells you when someone opens the link."}</p>
+          <p>{!v.links ? "On Pro, Merlin tells you when someone opens the link." : made ? (made.many ? COUNTS : `Merlin tells you when ${firstOf(made.to.name)} opens the link.`) : typed && many ? COUNTS : "Merlin tells you when someone opens the link."}</p>
         </div>
       </div>
       {!v.links ? (
@@ -264,8 +286,8 @@ function Link({ v, say, onShared }: { v: ShareView; say: Say; onShared: () => vo
           <label htmlFor="evb-url">{made.many ? `The link for your ${made.to.name}` : `${possess(firstOf(made.to.name))} link`}</label>
           <div>
             <input id="evb-url" readOnly value={made.url} onFocus={(e) => e.target.select()} />
-            <button type="button" onClick={async () => ((ok) => say(ok ? "The link is copied" : "Select the link to copy it", !ok))(await share.copyWords(made.url))}>
-              Copy the link
+            <button type="button" onClick={async () => ((await share.copyWords(made.url)) ? done() : say("Select the link to copy it", true))}>
+              <Said on={copied} t="Copy the link" done="Copied" />
             </button>
           </div>
           <button type="button" className="evb-ln" onClick={() => (setMade(null), setWho(""), setPick(null))}>

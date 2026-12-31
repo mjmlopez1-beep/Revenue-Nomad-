@@ -36,7 +36,7 @@ export async function pages({ check, BASE, PORT, ROOT, FLAGS, SHOTS }: { check: 
     const ph = w < 600;
     const dir = mkdtempSync(path.join(tmpdir(), "rn-evbank-web-"));
     writeEvbankWorld(dir);
-    const env = { ...process.env, ...worldEnv(dir, BASE), ...FLAGS, RN_EVBANK: on ? "1" : "", TZ: "UTC" } as NodeJS.ProcessEnv;
+    const env = { ...process.env, ...worldEnv(dir, BASE), ...FLAGS, RN_EVBANK: on ? "1" : "", RN_HOME4: "1", TZ: "UTC" } as NodeJS.ProcessEnv;
     for (const k of WORLD_UNSET) delete env[k];
     let log = "";
     const server: ChildProcess = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(PORT)], { cwd: ROOT, env });
@@ -187,6 +187,8 @@ export async function pages({ check, BASE, PORT, ROOT, FLAGS, SHOTS }: { check: 
       }
       check(T("Copy the note makes that person's link and copies the member's words around it"), links() === 1 && /My own words\.\n\nSee how we did it: https?:\/\/\S+\/c\/\S+\n\n/.test(copied), copied);
       await p.locator("[data-copy-note]").click();
+      await p.waitForFunction(() => document.querySelector("[data-copy-note]")?.textContent === "Copied");
+      check(T("Copied is said on the button, with nothing over the panel"), !(await p.locator(".toasts .toast").count()));
       await p.waitForTimeout(600);
       check(T("a second tap uses the same link"), links() === 1, links());
       const [mail] = await Promise.all([p.context().waitForEvent("page"), p.locator("[data-gmail]").click()]);
@@ -199,7 +201,12 @@ export async function pages({ check, BASE, PORT, ROOT, FLAGS, SHOTS }: { check: 
       check(T("a company with nobody on file still gets the note to copy"), !(await p.locator("[data-gmail]").count()) && (await p.locator("[data-copy-note]").count()) === 1 && /^Hi,/.test(await p.locator("[data-share-note] textarea").first().inputValue()), await p.locator("[data-share-note] textarea").first().inputValue());
       await middle(p, "the panel for somebody with no email");
       await shot(p, "d-share-no-email", false);
+      const says = () => text(p, "[data-share-link] .evb-t p");
+      await p.locator("#evb-who").fill("Dana Whitfield");
+      check(T("a link for one person: Merlin tells the member"), (await says()) === "Merlin tells you when someone opens the link.", await says());
       await p.locator("#evb-who").fill("LinkedIn post");
+      check(T("a link for a post says it only counts, before it is made"), (await says()) === "Merlin counts how many times people open the link.", await says());
+      await shot(p, "d-share-post", false);
       check(T("a post is taken as many people, and the member can change it"), (await text(p, ".evb-seg [aria-checked=true]")) === "Many people");
       await p.locator("[data-share-link] form button[type=submit]").click();
       await p.waitForSelector("[data-link-made=many]");
@@ -209,6 +216,8 @@ export async function pages({ check, BASE, PORT, ROOT, FLAGS, SHOTS }: { check: 
       await shot(p, "d-share-made", false);
       await p.keyboard.press("Escape");
       await p.waitForSelector("[data-evb-share]", { state: "detached" });
+      // Closing the panel takes its step out of the browser's history: that lands first, or it stops the reload.
+      await p.waitForTimeout(500);
       await p.reload({ waitUntil: "domcontentloaded" });
       await p.waitForSelector(".evb-page[data-evbank]");
       check(T("the example is gone for good once something was shared"), !(await p.locator("[data-ev-example]").count()) && !!kept().profiles[EID.SENT].evBegun);
@@ -249,6 +258,17 @@ export async function pages({ check, BASE, PORT, ROOT, FLAGS, SHOTS }: { check: 
       /* 4. Home, and the address the bell and Slack open. */
       p = await open("VERA", "/", "[data-ev-home]");
       check(T("Home says who wants to talk and who read, once each"), (await p.locator("[data-ev-home=want]").count()) === 1 && (await p.locator("[data-ev-home=reader]").count()) === 1 && !(await p.locator("[data-case-opens]").count()), await p.locator("[data-ev-home]").allInnerTexts());
+      const home = await p.evaluate(() => {
+        const main = document.querySelector("main") as HTMLElement;
+        const lime = [...main.querySelectorAll("a, button")].filter((e) => (e as HTMLElement).offsetParent && getComputedStyle(e).backgroundColor === "rgb(201, 242, 77)");
+        const top = (s: string) => document.querySelector(s)?.getBoundingClientRect().top ?? -1;
+        const says = (n: string) => main.innerText.split(new RegExp(`\\b${n}\\b(?= (?:wants|read|opened))`)).length - 1;
+        return { new4: !!document.querySelector("[data-home4]"), lime: lime.map((e) => (e as HTMLElement).innerText), want: top("[data-ev-home=want]"), reader: top("[data-ev-home=reader]"), cos: top(".h4-hero"), renee: says("Renee"), dana: says("Dana") };
+      });
+      check(T("Home as the owner sees it: Renee and Dana once each, above the companies"), home.new4 && home.renee === 1 && home.dana === 1 && home.want > 0 && home.cos > home.want && home.cos > home.reader, home);
+      check(T("one lime button on Home, and it is the reply"), home.lime.length === 1 && home.lime[0] === "Reply to Renee", home.lime);
+      check(T("the bar about Larkfield's first reply waits while Renee's card is up"), !/first reply/i.test(await text(p, "main")) && !(await p.locator(".h-firsts").count()));
+      check(T("  and it is not marked as seen"), !kept().profiles?.[EID.VERA]?.milestones?.replied, kept().profiles?.[EID.VERA]?.milestones);
       check(T("Home never says Renee twice"), ((await p.locator("main").innerText()) as string).split("Reply to Renee").length === 2);
       await fits(p, "Home");
       if (ph) check(T("Home's first card stands clear of the header"), await p.evaluate(() => document.querySelector(".evb-homes .evb-hm")!.getBoundingClientRect().top + scrollY - document.querySelector(".evb-homes")!.getBoundingClientRect().top - scrollY) >= 12);

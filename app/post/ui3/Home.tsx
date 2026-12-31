@@ -56,7 +56,7 @@ import { readHomeLine, readOf } from "@/lib/read/theRead";
 import { gapWords, leaderOfRec, type LeaderStatus } from "@/lib/read/leaderStatus";
 import type { MemberProof } from "@/lib/outreachStory";
 import { CaseOpens } from "./work/evidence/share/CaseOpens";
-import { EvHomeCards } from "./work/evidence/bank2/slot";
+import { EvHomeCards, noTop, useEvTop } from "./work/evidence/bank2/slot";
 import { PageShell } from "./frames";
 import { CodeMissed, Failed } from "../states";
 import { Home4Bones } from "./home4/Bones";
@@ -207,7 +207,7 @@ function EarlyHome() {
       <div className="u3-wrap" data-home-early={jNext ?? ""}>
         <SummaryBand art="titleHome" eyebrow={planKind(me) === "free" ? `${today} · Free plan` : today} ec="muted" title={`${hello}, ${firstName(me.name)}.`} lede="Your path to your next client is below." terrace={{ lit: false, arches: 3 }} />
         {lead.lead ? <HomeLead v={lead.lead} onGone={lead.gone} /> : null}
-        {me.evbank ? <EvHomeCards lead={!!lead.lead} /> : null}
+        {me.evbank ? <EvHomeCards lead={!!lead.lead} onTop={noTop} /> : null}
         {noPipe && !pipe ? (
           <p className="dl-lost" role="alert" data-pipe-failed>
             Your deals didn&apos;t load.
@@ -255,6 +255,7 @@ function LoopHome() {
   // A new lead shows once, on its card (withoutLead): the rest of Home says it again when the card is gone.
   const news = useHomeNews();
   const lead = useLead(news);
+  const ev = useEvTop();
   const day = useMemo(() => whole && withoutLead(whole, lead.deal), [whole, lead.deal]);
   // Right after the first target the page is that company and nothing else waiting (HomeLoop.tsx FirstTarget).
   const first = !!day && !day.reply && !!firstTarget(day);
@@ -272,7 +273,7 @@ function LoopHome() {
         {me.look2 && !me.look2.home && !first ? <HomeLook /> : null}
         {/* Someone wants to talk to the member: above everything, on every kind of day. */}
         {lead.lead ? <HomeLead v={lead.lead} onGone={lead.gone} /> : null}
-        {me.evbank ? <EvHomeCards lead={!!lead.lead} /> : null}
+        {me.evbank ? <EvHomeCards lead={!!lead.lead} onTop={ev.onTop} /> : null}
         <HomeLoop since={hp.sinceAt} lead={lead.deal} look={slot ? <HomeSlot slot={slot} news={news} /> : null} />
         <div className="dl-under">
           {/* Fractionals the member invited from a Team up or Refer it sheet who joined: the team-up or referral waiting for them. */}
@@ -307,7 +308,7 @@ function LoopHome() {
           </Fold>
           {/* A first: the member's first note sent, first reply or first win, marked once (lib/milestones.ts). */}
           {/* Your first reply says these itself while it is on the page. */}
-          {day?.reply ? null : <Firsts me={me} pipe={pipe} wait={firstWaits(news, lead.deal, me.milestone, pipe?.entries)} />}
+          {day?.reply ? null : <Firsts me={me} pipe={pipe} wait={ev.wait || firstWaits(news, lead.deal, me.milestone, pipe?.entries)} />}
           {/* Free: facts fellow fractionals added on companies the member knows, Yes or No (ConfirmQueue.tsx). Hidden when there is nothing. */}
           <Fold name="confirm" title="Confirm facts for credits">
             <ConfirmQueueCard />

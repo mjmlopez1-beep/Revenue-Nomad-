@@ -61,7 +61,7 @@ import { NextStepSheet } from "../NextStep";
 import { PlanSaid } from "../planSaid";
 import { UnlockCoButton } from "../UnlockCoButton";
 import { CaseOpens } from "../work/evidence/share/CaseOpens";
-import { EvHomeCards } from "../work/evidence/bank2/slot";
+import { EvHomeCards, useEvTop } from "../work/evidence/bank2/slot";
 import { Mountain, Next, Paper, Poster, Reach, Sky, type Stone } from "./art";
 import { cardsHead, dayName, firstOf, followWords, kindOf, leadCo, leadOf, isNow, mapWords, moreToday, networkAway, OWN_DEALS, reasonOf, restOf, sayWay, stepsHead, stepsLeft, stepsLink, whoOf, type Lead, type Sent } from "./plan";
 import { Home4Bones } from "./Bones";
@@ -80,6 +80,7 @@ export function Home4() {
   const { day: whole, failed } = useDay(false);
   const news = useHomeNews();
   const lead = useLead(news);
+  const ev = useEvTop();
   const day = useMemo(() => whole && withoutLead(whole, lead.deal), [whole, lead.deal]);
   const slot = useSlot(news);
   const asked = sessionHome(me);
@@ -202,10 +203,12 @@ export function Home4() {
       <div className="h4" data-home4={kind} data-day={day.day}>
         <PlanSaid />
         {away ? <p className="h4-away" data-day-away>{away}</p> : null}
+        {/* Someone who asked to talk, and who read a case study, come before the day's companies. */}
+        {me.evbank && !lead.lead ? <EvHomeCards lead={false} onTop={ev.onTop} /> : null}
         {hero}
-        {me.evbank ? <EvHomeCards lead={!!lead.lead} /> : null}
+        {me.evbank && lead.lead ? <EvHomeCards lead onTop={ev.onTop} /> : null}
         <Today day={day} pipe={pipe} lead={said} names={!!me.names?.ask} led={kind === said.k} />
-        {marked ? null : <Firsts home4 me={me} pipe={pipe} wait={firstWaits(news, lead.deal, me.milestone, pipe.entries)} />}
+        {marked ? null : <Firsts home4 me={me} pipe={pipe} wait={ev.wait || firstWaits(news, lead.deal, me.milestone, pipe.entries)} />}
         <Cards ps={ps} day={day} more={!!over} pro={!asksPro} />
         {plan}
         <div className="h4-two">

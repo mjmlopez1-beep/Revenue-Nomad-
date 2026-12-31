@@ -167,7 +167,9 @@
 .evb-homes { display: grid; gap: 16px; margin-bottom: 20px; color: #0b1d18; }
 .evb-homes .evb-hm { display: flex; align-items: center; gap: 42px; padding: 28px 30px; border-radius: 26px; box-shadow: 0 26px 50px -34px rgb(11 29 24 / 60%); }
 .evb-homes .peach { background: linear-gradient(150deg, #fbd9bd, #f5bd92); }
-.evb-homes .lime { background: linear-gradient(150deg, #e4f7b0, #c9f24d); }
+.evb-homes .hill { background: linear-gradient(150deg, #2b6146, #163c2b); }
+.evb-homes.evb-homes.evb-homes .hill :is(h2, p, .evb-ln) { color: #fff; }
+.ui3 .h4:has([data-ev-home="want"]) .h4-go.m-btn-primary { background: #0b1d18; color: #fff; box-shadow: none; }
 .evb-hm > div { min-width: 0; }
 .evb-homes.evb-homes.evb-homes h2 { margin: 0; color: #0b1d18; font: 700 var(--m-fs-28)/1.18 var(--m-f-display); letter-spacing: -.02em; text-wrap: balance; }
 .evb-homes.evb-homes.evb-homes p { margin: 7px 0 0; max-width: none; color: #0b1d18; font: 500 var(--m-fs-16)/1.4 var(--m-f-text); text-wrap: pretty; overflow-wrap: anywhere; }
