@@ -4,7 +4,7 @@
  *
  *   npx next build && npx tsx scripts/test-companies-page.mts     exits 1 on any failure
  */
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { spawn, execSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -96,6 +96,8 @@ try {
     const first = await page.locator("[data-hero]").getAttribute("data-hero");
     await page.locator(".cg3-hero .cg3-ln").click();
     check("Not now: the company goes, and the count with it", await till(async () => (await page.locator("[data-hero]").getAttribute("data-hero")) !== first && (await num(page, '.cg3-tabs [data-tab="opps"]')) === n - 1));
+    const kept = () => Object.values((JSON.parse(readFileSync(path.join(dir, "intel.json"), "utf8")).moves?.m_pro?.snoozed ?? {}) as Record<string, string>);
+    check("  for good, not for a week", await till(async () => kept().length === 1 && Date.parse(kept()[0]) > NOW + 50 * 365 * DAY), kept());
     await page.getByRole("button", { name: "Undo" }).first().click();
     check("  Undo brings it back", await till(async () => (await num(page, '.cg3-tabs [data-tab="opps"]')) === n && (await page.locator("[data-hero]").getAttribute("data-hero")) === first));
 
