@@ -317,6 +317,8 @@ export interface PathsView {
   warm?: WarmLayerCounts;
   /** Companies to go after now, the number Warm paths' page says (RN_WARM2, lib/paths/warm2.ts w2Now). Left out while it is off. */
   now?: number;
+  /** Companies with a dated sign that they need the member's function, by public id (RN_NEED, lib/needSigns.ts): the sidebar's Opportunities is the list's own number. Left out while it is off. */
+  signs?: string[];
 }
 export type PathsAnswer = PathsView | { on: false };
 

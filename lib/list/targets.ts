@@ -41,16 +41,20 @@ const OPEN = 512;
 const WAYS = 1024;
 const WARM = 2048;
 const LOCKED_WAY = 4096;
+const SIGN = 8192;
+/** What it says of itself fits the ideal client (countRules hiringFit), and it is no firm that places fractionals: a sign counts there. */
+const CLIENTLIKE = 16384;
 /** targetsModel.ts hasWayIn, on the marks: the tab and the "Ways in" filter read the one rule. */
 const ANY_WAY = WAYS | WARM | LOCKED_WAY;
 /** What the record and the member's profile say; the rest is asked again each time (cheap, and it moves on its own). */
-const FROM_RECORD = GOOD | HIRE | ROLE | FITS | CLIENT;
+const FROM_RECORD = GOOD | HIRE | ROLE | FITS | CLIENT | CLIENTLIKE;
 
 /** What the lists read beside the table: ways in, Warm paths and the pipeline. */
 export interface ListInput {
   counts: Record<string, { n: number; first: number }> | null;
   warm: readonly WarmRow[] | null;
   lockedAt: readonly string[] | null;
+  signs?: readonly string[] | null;
   inPipe: ReadonlySet<string>;
   open: ReadonlySet<string>;
 }
@@ -164,6 +168,7 @@ export function* memberListSteps(companies: readonly CompanyRec[], me: Me, x: Li
     if (client) m |= CLIENT;
     else if (p.good) m |= GOOD;
     if (p.match && !isFirm(c)) m |= FITS;
+    if (p.hiring && !isFirm(c)) m |= CLIENTLIKE;
     const r = roleOf(i, fn, hour);
     if (r.mine !== null) {
       m |= ROLE;
@@ -174,7 +179,7 @@ export function* memberListSteps(companies: readonly CompanyRec[], me: Me, x: Li
   };
 
   // Only some records are others, each in its place, and all else is as it was: those are asked about alone.
-  if (same && same.companies.length === n && same.x.counts === x.counts && same.x.warm === x.warm && same.x.lockedAt === x.lockedAt && sameSet(same.x.inPipe, x.inPipe) && sameSet(same.x.open, x.open) && sameIds(same.saved, saved) && sameIds(same.hidden, hidden)) {
+  if (same && same.companies.length === n && same.x.counts === x.counts && same.x.warm === x.warm && same.x.lockedAt === x.lockedAt && (same.x.signs ?? null) === (x.signs ?? null) && sameSet(same.x.inPipe, x.inPipe) && sameSet(same.x.open, x.open) && sameIds(same.saved, saved) && sameIds(same.hidden, hidden)) {
     const moved: number[] = [];
     let few = true;
     for (let k = 0; k < n && few; k++) if (companies[k] !== same.companies[k]) few = moved.push(k) <= FEW && companies[k].id === same.companies[k].id;
@@ -188,9 +193,10 @@ export function* memberListSteps(companies: readonly CompanyRec[], me: Me, x: Li
         const k = moved[j];
         const c = companies[k];
         const [o, r] = read(c, infos[j]);
-        let m = (marks[k] & ~(FROM_RECORD | FOLLOWED | LOCKED_WAY)) | r;
+        let m = (marks[k] & ~(FROM_RECORD | FOLLOWED | LOCKED_WAY | SIGN)) | r;
         if (c.following) m |= FOLLOWED;
         if (x.lockedAt && c.hidden && x.lockedAt.includes(c.id)) m |= LOCKED_WAY;
+        if (r & CLIENTLIKE && x.signs?.includes(c.id)) m |= SIGN;
         // One that would move in a list, or a seat of the member's own that came or went: every list is made again below.
         stands = o === order[k] && m === marks[k] && c.name === same.companies[k].name && isYours(infos[j]) === isYours(before[j]);
       }
@@ -224,6 +230,7 @@ export function* memberListSteps(companies: readonly CompanyRec[], me: Me, x: Li
   const hiddenSet = new Set(hidden);
   const warmBy = new Map((x.warm ?? []).map((r) => [r.id, r]));
   const lockedAt = new Set(x.lockedAt ?? []);
+  const signs = new Set(x.signs ?? []);
   let hiddenN = 0;
   /** Every company where it was, with the marks, the order, the name and the ways in it had: the lists are the ones before. */
   let unmoved = !!same && same.companies.length === n && same.x.counts === x.counts;
@@ -248,6 +255,7 @@ export function* memberListSteps(companies: readonly CompanyRec[], me: Me, x: Li
     if (x.counts && x.counts[id]?.n) m |= WAYS;
     if (warmBy.size && isWarm(warmBy.get(id))) m |= WARM;
     if (lockedAt.size && c.hidden && lockedAt.has(id)) m |= LOCKED_WAY;
+    if (signs.size && m & CLIENTLIKE && signs.has(id)) m |= SIGN;
     marks[k] = m;
     if (unmoved && (m !== same!.marks[k] || order[k] !== same!.order[k] || (c !== same!.companies[k] && c.name !== same!.companies[k].name))) unmoved = false;
   }
@@ -289,7 +297,7 @@ const yoursOf = (infos: readonly CoInfo[]): string[] => infos.filter(isYours).ma
 /** Hiring for the member's expertise, never at a company of their own (targetsModel baseRows): HIRE alone is the record's. */
 const hires = (m: number) => !!(m & HIRE) && !(m & OWN);
 /** targetsModel.ts TAB_HAS, on the marks. */
-const isOpp = (m: number) => !(m & (HIDDEN | CLIENT | OWN)) && (!!(m & HIRE) || (!!(m & GOOD) && !!(m & ANY_WAY)));
+const isOpp = (m: number) => !(m & (HIDDEN | CLIENT | OWN)) && (!!(m & (HIRE | SIGN)) || (!!(m & GOOD) && !!(m & ANY_WAY)));
 const isSaved = (m: number) => !!(m & OPEN) || (!!(m & SAVED) && !(m & OWN));
 
 const NEW = 1;
@@ -405,8 +413,8 @@ export function listAsk(l: MemberList, me: Me, a: TargetsAsk, nowMs = Date.now()
  * added), nearly all of it: about 9 KB each. At 36 bytes a company of the table, whatever was theirs, a member with 80 of them
  * counted for a third of what their lists held, and one with 490 for a tenth (Dec 25, 2026).
  */
-export const waysBytes = (x: Pick<ListInput, "counts" | "warm" | "lockedAt">): number =>
-  500 + (x.counts ? Object.keys(x.counts).length * 110 : 0) + (x.warm?.length ?? 0) * 900 + (x.lockedAt?.length ?? 0) * 16;
+export const waysBytes = (x: Pick<ListInput, "counts" | "warm" | "lockedAt" | "signs">): number =>
+  500 + (x.counts ? Object.keys(x.counts).length * 110 : 0) + (x.warm?.length ?? 0) * 900 + ((x.lockedAt?.length ?? 0) + (x.signs?.length ?? 0)) * 16;
 export const listBytes = (l: MemberList, alone: number): number =>
   2_000 + alone + l.companies.length * 8 + l.order.byteLength + l.marks.byteLength + (l.words?.length ?? 0) * 8 + l.warmBy.size * 48 + (l.x.inPipe.size + l.x.open.size) * 40 +
   Object.values(l.lists).reduce((n, a) => n + a.byteLength, 0);

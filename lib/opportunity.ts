@@ -30,6 +30,7 @@ import type { RadarKind, RadarRow } from "./radar/types";
 import { KNOWN_DAYS, checkedWords, isFullTimeLead, leadsReadAt, websiteSourceWords, type LeadLine } from "./leaders/types";
 import type { MemberProof } from "./outreachStory";
 import { closestCase, proofFitLine } from "./evidence/closest";
+import { workOn } from "./evidence/onRecord";
 import { leaderStatus, rolesInFn } from "./read/leaderStatus";
 import { isLeadOpening, roleClass, roleGeoOk } from "./roleLevel";
 import type { CompanyCareers } from "./read/careers";
@@ -430,7 +431,7 @@ function whyPart(x: OppIn): OppPart {
   if (!past.length) return part("None", "No past seat is on file for you.");
   // The member's closest proof (lib/evidence/closest.ts): a ready case with its result that reads Same or Close here.
   // Same counts as Strong, Close as Some, and the line says the result in the member's own numbers.
-  const top = closestCase(x.me.proof?.cases, { industry: ind, size, revenue: x.facts.revenue?.[0] ?? null, motion: x.facts.motion?.[0] ?? null });
+  const top = closestCase(x.me.proof?.cases, { industry: ind, size, revenue: x.facts.revenue?.[0] ?? null, motion: x.facts.motion?.[0] ?? null, work: () => workOn(x.c, x.now) });
   if (top?.label === "Same") return part("Strong", `${proofFitLine(top)}.`);
   let best = 0;
   let bi = false;

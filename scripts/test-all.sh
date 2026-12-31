@@ -707,6 +707,9 @@ run warmfix npx tsx scripts/test-warmfix.mts
 # Companies' lists from the index (scripts/test-list-index.mts, lib/list/targets.ts): the same companies, order and counts as the rules worked
 # out from every row, over random members, asks and changes; every field of a member and a company from the types, one at a time; the page byte for byte.
 run list-index npx tsx scripts/test-list-index.mts
+# Every company a member could help, past hire or not (RN_NEED, scripts/test-need.mts): a dated Crystal Ball sign counts in Opportunities, its
+# number and find_clients; Free's ten alone, never named; what a confirmed fractional hire is; "Same" takes two facts, one about the work.
+run need npx tsx scripts/test-need.mts
 # What a kept pass can hold (scripts/test-pack.mts, lib/radar/pack.ts): every field of every type in it, generated from the types themselves,
 # written and read back exactly; a field added later of a type the packer can't hold fails here; what can't be held is said by field names, never a value.
 run pack npx tsx scripts/test-pack.mts

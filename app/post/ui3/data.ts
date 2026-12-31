@@ -90,7 +90,7 @@ const sharedBase = keepLast(baseRows);
 type PathsNow = ReturnType<typeof usePaths>["view"];
 type WarmNow = ReturnType<typeof useWarmShared>["data"];
 const sharedLists = keepLast((base: ReturnType<typeof baseRows>, me: Parameters<typeof targetRows>[1], paths: PathsNow, warm: WarmNow, inPipe: ReadonlySet<string>, open: ReadonlySet<string>) =>
-  targetLists(targetRows(base, me, { counts: paths?.counts ?? null, warm: warm?.rows ?? null, lockedAt: warm?.lockedAt ?? null, inPipe, open })),
+  targetLists(targetRows(base, me, { counts: paths?.counts ?? null, warm: warm?.rows ?? null, lockedAt: warm?.lockedAt ?? null, signs: paths?.signs ?? null, inPipe, open })),
 );
 
 /** Companies' base rows (fit, own, hiring) for the member's companies: the very rows Companies counts with, shared. */

@@ -6,10 +6,10 @@
  */
 import type { Me } from "@/lib/tableTypes";
 import type { WarmRow } from "@/lib/paths/types";
-import { chipCount, hiringNowTest, hiringOf, hiringScoped } from "@/lib/countRules";
+import { chipCount, hiringFit, hiringNowTest, hiringOf, hiringScoped } from "@/lib/countRules";
 import { ownCompanyIds } from "@/lib/matchRules";
 import { raisedWithin } from "@/lib/funding/types";
-import { icpFitCount, type CoInfo } from "../model";
+import { coFitFacts, icpFitCount, isFirm, type CoInfo } from "../model";
 import { fit7, isGoodFit, isWarm, numWord, openRole, type Fit7, type OpenRole } from "./model";
 
 export interface TRow {
@@ -22,6 +22,8 @@ export interface TRow {
    * My Network's gold Hiring now and the Opportunities list, so every count agrees (acceptance F17).
    */
   hire: boolean;
+  /** Crystal Ball sees a dated sign there that they need the member's function (TargetsInput.signs), and it fits their ideal client. */
+  sign?: true;
   /**
    * The member's own: a client now or before (a seat they hold or held, a former employer), or a deal they
    * won (lib/matchRules.ts ownCompanyIds). Never a prospect: not in Opportunities, never "hiring for my expertise".
@@ -48,6 +50,8 @@ export interface TargetsInput {
   counts: Record<string, { n: number; first: number }> | null;
   warm: readonly WarmRow[] | null;
   lockedAt: readonly string[] | null;
+  /** The companies with a dated sign of need in the member's function (lib/needSigns.ts, RN_NEED). Null while it is off. */
+  signs?: readonly string[] | null;
   inPipe: ReadonlySet<string>;
   /** Of those, the ones whose deal is open. Left out: every one of them. */
   open?: ReadonlySet<string>;
@@ -73,8 +77,11 @@ export function targetRows(base: ReturnType<typeof baseRows>, me: MeLike, x: Tar
   const hidden = new Set(me.ui3Hidden ?? []);
   const warmBy = new Map((x.warm ?? []).map((r) => [r.id, r]));
   const lockedAt = new Set(x.lockedAt ?? []);
+  const signs = new Set(x.signs ?? []);
   return base.map((b) => ({
     ...b,
+    // The sign is Crystal Ball's; the ideal client is the lists' own, as for a company hiring now.
+    ...(signs.has(b.i.c.id) && !b.own && !isFirm(b.i.c) && hiringFit(me.icp, coFitFacts(b.i.c)) === "fit" ? { sign: true as const } : {}),
     ways: x.counts?.[b.i.c.id] ?? null,
     warm: warmBy.get(b.i.c.id) ?? null,
     lockedWay: lockedAt.has(b.i.c.id) && !!b.i.c.hidden,
@@ -114,14 +121,15 @@ export const hasWayIn = (r: Pick<TRow, "ways" | "warm" | "lockedWay"> | null | u
 /**
  * What every row of a tab has, whatever chip, question or search is on (QA audit FUNC-6): a tab applies its own scope
  * first, then the filters, so no filter can put a row under a tab it does not belong to.
- *   opps      not the member's own, and hiring for their expertise or a good fit with a way in
+ *   opps      not the member's own, and hiring for their expertise or a good fit with a way in, or (RN_NEED) a dated sign there
+ *             that they need the member's function, hired a fractional before or not
  *   all       not hidden from the lists
  *   saved     an open deal in the pipeline, or saved before Saved was folded into it. A won client left the targets: it is
  *             the member's own now, never in this list (owner's experience audit, Dec 22, 2026)
  *   watching  the member follows it
  */
 export const TAB_HAS: Record<TabK, (r: TRow) => boolean> = {
-  opps: (r) => !r.hidden && !r.fit.client && !r.own && (r.hire || (isGoodFit(r.fit) && hasWayIn(r))),
+  opps: (r) => !r.hidden && !r.fit.client && !r.own && (r.hire || !!r.sign || (isGoodFit(r.fit) && hasWayIn(r))),
   all: (r) => !r.hidden,
   saved: (r) => r.open || (r.saved && !r.own),
   watching: (r) => !!r.i.c.following,

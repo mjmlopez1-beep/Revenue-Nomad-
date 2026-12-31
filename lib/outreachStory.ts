@@ -28,6 +28,8 @@ import { isNews, openOnFile, openRoleNow } from "./openNow";
 import { forWhom, isRecruiterTitle, type ForWhom } from "./oppKind";
 import { seatCount } from "./evidence/seatCount";
 import { closestCases } from "./evidence/closest";
+import { workOn } from "./evidence/onRecord";
+import type { CompanyWork } from "./evidence/match";
 
 /* ---------- inputs ---------- */
 
@@ -79,6 +81,8 @@ export interface CaseProof {
   workType?: string[] | null;
   /** The case's title, hidden-client-safe. */
   title?: string | null;
+  /** "Same" needs two facts that match (RN_NEED, lib/evidence/match.ts). Here because the proof goes with every reader, in the page too. */
+  strict?: true;
 }
 
 /** One of the member's own past or current seats, with the client's facts (never its name). */
@@ -120,6 +124,8 @@ export interface StoryCompany {
    * member's matching proof in one line and ends with a small ask.
    */
   read?: ReadDraft | null;
+  /** What its seats say, for the closest proof (lib/evidence/onRecord.ts). */
+  work?: () => CompanyWork;
 }
 
 /** The warm path that leads a note. "introMade": the intro was actually made; "mutual": both know them; "known": the recipient is the member's own contact. */
@@ -440,6 +446,7 @@ export function companyStory(c: CompanyRec, row: RadarRow | null | undefined, fn
     region: c.region ?? cellV(c.cells.hq),
     triggers: out,
     shape: sh ? { fn: fnOk(cellV(sh.cells.function)), hours: hoursWords(cellV(sh.cells.hours)), field: `seat:${sh.id}` } : null,
+    work: () => workOn(c, nowMs),
     // The read (lib/read/theRead.ts), when the caller asks for it with the member's proof: the note then follows it.
     ...(withRead && fn ? (() => {
       const r = readOf({ c, name: c.hidden ? null : flat(c.name) || null, fn, me: { proof: withRead.proof ?? null }, row: row ?? null, now: nowMs });
@@ -467,7 +474,7 @@ export type PickedProof =
   | { kind: "case"; c: CaseProof; sameIndustry: boolean; sameSize: boolean; id: string }
   | { kind: "seats"; n: number; /** How many companies those seats were at. */ at: number; fn: string | null; industry: string | null; size: string | null; id: string };
 
-export function rankProof(co: Pick<StoryCompany, "industry" | "size" | "revenue"> & { motion?: string | null }, p: MemberProof | null | undefined, fn: string | null): PickedProof[] {
+export function rankProof(co: Pick<StoryCompany, "industry" | "size" | "revenue" | "work"> & { motion?: string | null }, p: MemberProof | null | undefined, fn: string | null): PickedProof[] {
   const out: { p: PickedProof; score: number }[] = [];
   // The closest proof first (lib/evidence/closest.ts, the one rule the read, the company page and the connector use): a
   // ready case with a result that reads Same or Close to this company, closest first. Then the seats like it.

@@ -102,6 +102,7 @@ import { fundingSource, type FundingSource } from "./sources/funding";
 import { FUNDING_HISTORY_MAX, raiseSignals } from "../funding/types";
 import { isDue, settingOf } from "../schedule";
 import {
+  type RadarKind,
   FEATURE_NAME, RADAR_CARRY_DAYS, RADAR_COMPANY_QUIET_DAYS, RADAR_DAY_MAX, RADAR_DEFAULT_RANGE, RADAR_HOUR_UTC, RADAR_KEEP_DAYS, RADAR_KEEP_VIEW_DAYS, RADAR_MAX_WINDOW_DAYS, RADAR_RANGES, RADAR_ROLLUP_MAX, RADAR_VIEW_DAYS, SIGNAL_EARLY_DAYS, SIG_DAY_RE, bandByAge, emptyRadar, rankAge, seenKey, sigInRange, radarEmailDue, radarOpenPath, radarPath, radarPrefs, radarRangeOf,
   type RadarBand, type RadarDay, type RadarEmail, type RadarRange, type RadarSentRow, type RadarOne, type RadarState, type RadarTook, type RadarView,
 } from "./types";
@@ -885,6 +886,17 @@ export async function crystalPublicIds(token: string | null, nowMs = Date.now())
   if (!m) return new Set();
   await warmCrystal(seed, s, m, nowMs).catch(() => undefined);
   return new Set([...crystalCompanyIds(seed, s, m, nowMs)].map((id) => T.pubId(id)));
+}
+
+/**
+ * Whether Merlin still reads a sign of this kind for the member at a company (public id), on this state: a row kept with a delivery
+ * says what it said that day, though the posting it stood for has closed since (lib/needSigns.ts). The shared pass, worked out once.
+ */
+export async function readsNow(seed: Seed, s: State, m: Member, nowMs: number): Promise<(id: string, kind: RadarKind) => boolean> {
+  const fn = functionFor(s, m);
+  const now = new Set<string>();
+  if (fn) for (const x of await detectSignalsSliced(seed, s, nowMs - 90 * DAY, nowMs)) if (x.w ? x.w.per[fn] : !x.fn || x.fn === fn) now.add(`${T.pubId(x.companyId)} ${x.kind}`);
+  return (id, kind) => now.has(`${id} ${kind}`);
 }
 
 /** Most likely first; a row kept before Crystal Ball scored (no band) after Low. */

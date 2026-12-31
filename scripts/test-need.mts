@@ -1,0 +1,275 @@
+/**
+ * Every company a member could help, past hire or not (RN_NEED, lib/need.ts; owner, Dec 31, 2026). In process, on made-up companies and
+ * people in a temporary folder; fetch is replaced, so nothing leaves the machine.
+ *
+ *   npx tsx scripts/test-need.mts            exits 1 on any failure
+ *   npx tsx scripts/test-need.mts --lists    prints each made-up member's lists too, before and after
+ *
+ * Covered:
+ *  - who has it, and nobody's list, number or answer moves while it is off
+ *  - Opportunities, its number in the sidebar and find_clients count a company with a dated sign in the member's function, with no hire
+ *    and no way in; never for a raise alone, a state with no day, a closed posting, another ideal client, their own client, "Not for
+ *    me", either "Not now", a closed deal or a firm that places fractionals
+ *  - on Free only the companies their Crystal Ball lists, described and never named
+ *  - a confirmed fractional hire is a Fractional seat that started, and nothing else
+ *  - "Same" takes two facts that match, one of them the work
+ */
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import Module, { register } from "node:module";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { oneDay } from "./oneDay.mjs";
+
+await oneDay(2);
+(Module as unknown as { _extensions: Record<string, (m: { exports: unknown }) => void> })._extensions[".css"] = (m) => {
+  m.exports = {};
+};
+register(`data:text/javascript,${encodeURIComponent('export async function load(url, ctx, next) { return /\\.css(\\?|$)/.test(url) ? { format: "module", source: "", shortCircuit: true } : next(url, ctx); }')}`);
+
+type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
+let passed = 0;
+let failed = 0;
+const check = (name: string, ok: boolean, got?: unknown) => {
+  if (ok) passed++;
+  else failed++;
+  console.log(`${ok ? "PASS" : "FAIL"} ${name}${ok || got === undefined ? "" : `\n     got ${JSON.stringify(got)?.slice(0, 1200)}`}`);
+};
+const same = (name: string, got: readonly string[], want: readonly string[]) => check(name, [...got].sort().join() === [...want].sort().join(), { got: [...got].sort(), want: [...want].sort() });
+
+const dir = mkdtempSync(path.join(tmpdir(), "rn-need-"));
+process.once("exit", () => rmSync(dir, { recursive: true, force: true }));
+const DAY = 86_400_000;
+const NOW = Date.now();
+const ago = (d: number) => new Date(NOW - d * DAY).toISOString();
+const dago = (d: number) => ago(d).slice(0, 10);
+
+/* ---------- the made-up world ---------- */
+const TOK = { vera: "tok-need-vera-01", marcus: "tok-need-marcus1", dana: "tok-need-dana-01", renee: "tok-need-renee-1" };
+type Who = keyof typeof TOK;
+const people: [Who, string, string][] = [["vera", "Vera Tran", "RevOps"], ["marcus", "Marcus Bell", "Sales"], ["dana", "Dana Whitfield", "Sales"], ["renee", "Renee Oduya", "Sales"]];
+const companies: { id: string; fields: Record<string, string> }[] = [];
+const co = (id: string, name: string, more: Record<string, string> = {}) => companies.push({ id, fields: { name, website: `${id.slice(2)}.example`, industry: "SaaS", employees: "51–200", revenue: "$5M–$20M", hq: "Denver, CO", ...more } });
+co("c_seat", "Alderbrook Labs");
+co("c_raise", "Birchwell Software");
+co("c_both", "Coppervale Health");
+co("c_arrive", "Dunmere Freight");
+co("c_retail", "Harborline Data", { industry: "Retail" });
+co("c_client", "Juniper Field");
+co("c_notme", "Kestrel Bio");
+co("c_snooze", "Larkfield Energy");
+co("c_later", "Millbrook AI");
+co("c_lost", "Norwood Dental");
+co("c_closed", "Pinecrest Labs");
+co("c_gap", "Alderbrook Field");
+co("c_open", "Birchwell Freight");
+co("c_expired", "Coppervale Labs");
+co("c_quiet", "Dunmere Bio");
+co("c_hired", "Harborline Energy");
+co("c_working", "Juniper Data");
+/** Renee's: more companies with a sign than Free's ten. */
+const MANY = Array.from({ length: 16 }, (_, k) => `c_many${String.fromCharCode(97 + k)}`);
+MANY.forEach((id, k) => co(id, `Kestrel Works ${k}`, { industry: "Fintech" }));
+
+const role = (t: string, f: string, d: number, more: Any = {}) => ({ t, u: `https://jobs.example/${encodeURIComponent(t)}/${d}`, s: dago(d), f, ...more });
+const vp = { at: ago(1), roles: [role("VP of Sales", "Sales", 3, { l: 1 })] };
+const raise = (companyId: string, d: number) => ({ companyId, fileNum: `021-${companyId}`, accessions: [`acc-${companyId}`], filed: dago(d), lastFiled: dago(d), firstSale: dago(d + 2), sold: 6_000_000, offered: 6_000_000, band: "$5M–$20M", round: "equity", industry: "Other Technology", at: ago(d) });
+const entry = (id: string, companyId: string, stage: string) => ({ id, companyId, stage, channel: "email", to: {}, source: "record", dates: { [stage]: ago(3) }, via: { [stage]: "you" }, seen: { seats: [] }, due: null, follow: 0, lastOut: null, notes: [], log: [], createdAt: ago(3), updatedAt: ago(3) });
+const eng = (id: string, companyId: string, fields: Record<string, string>) => ({ id, companyId, verified: false, fields: { source: "Member success story", ...fields } });
+const icp = { industries: ["SaaS"], employees: ["51–200"], revenue: [], countries: [] };
+
+writeFileSync(
+  path.join(dir, "intel-seed.json"),
+  JSON.stringify({
+    builtAt: ago(300),
+    members: people.map(([k, name, fn]) => ({ id: `m_${k}`, name, email: `${k}@example.com`, title: `Fractional ${fn} leader`, token: TOK[k] })),
+    companies,
+    engagements: [
+      eng("e_client1", "c_client", { operator: "Marcus Bell", role: "Fractional CRO", function: "Sales", type: "Fractional", start: "2025-02", status: "Active" }),
+      eng("e_client2", "c_client", { operator: "Vera Tran", role: "Fractional VP RevOps", function: "RevOps", type: "Fractional", start: "2025-02", status: "Active" }),
+      eng("e_open", "c_open", { source: "Job board", role: "Fractional VP of Sales", function: "Sales", type: "Fractional", status: "Open role", start: dago(4).slice(0, 7) }),
+      eng("e_hired", "c_hired", { operator: "Quinn Past", role: "Fractional CMO", function: "Marketing", type: "Fractional", start: "2023-02", end: "2024-01", status: "Ended" }),
+    ],
+    contacts: [],
+  }),
+);
+/** Kept with a morning's email: the posting it stood for is on no careers page now. */
+const keptRow = (c: string) => ({ k: `lseat:gone:${c}`, c, kind: "leader-seat", l: "posted a VP of Sales role", b: "High", w: "An interim leader often bridges the search.", a: dago(4), s: 0.6 });
+/** Kept the same way: a raise (what it reads goes with the daily run), a job that came down, and a state with no day. */
+const keptRows = [
+  keptRow("c_closed"),
+  { k: "fund:gone:c_raise", c: "c_raise", kind: "funding", l: "raised $6M", b: "Medium", w: "Money in usually means hiring.", a: dago(10), s: 0.3 },
+  { k: "role:gone1", c: "c_expired", kind: "role", l: "open role: Fractional VP of Sales", b: "High", w: "They are looking now.", a: dago(9), s: 0.9 },
+  { k: "gap:gone:c_gap", c: "c_gap", kind: "gap", l: "has no Sales leader on its team page", b: "Low", w: "Nobody leads it yet.", o: 1, s: 0.2 },
+];
+const deals = { entries: [entry("pl1", "c_later", "notnow"), entry("pl2", "c_lost", "lost"), entry("pl3", "c_working", "reach")], intros: [] };
+const out = { c_notme: { r: "notme", at: ago(0.01) } };
+writeFileSync(
+  path.join(dir, "intel.json"),
+  JSON.stringify({
+    ledger: [],
+    values: {},
+    unlocks: {},
+    seen: Object.fromEntries(people.map(([k]) => [`m_${k}`, ago(1)])),
+    profiles: {
+      m_vera: { function: "RevOps", onboarded: true, icp },
+      m_marcus: { function: "Sales", onboarded: true, icp },
+      m_dana: { function: "Sales", onboarded: true },
+      m_renee: { function: "Sales", onboarded: true, icp: { ...icp, industries: ["Fintech"] } },
+    },
+    careerRoles: {
+      ...Object.fromEntries(["c_seat", "c_retail", "c_client", "c_notme", "c_snooze", "c_later", "c_lost", "c_working", ...MANY].map((id) => [id, vp])),
+      c_both: { at: ago(1), roles: [role("Salesforce Administrator, CRM Migration", "RevOps", 6), role("HubSpot to Salesforce Migration Analyst", "RevOps", 8)] },
+      c_closed: { at: ago(1), roles: [role("Office Coordinator", "Operations", 6)] },
+    },
+    leaders: { c_gap: { status: "found", checkedAt: ago(4), ok: true, hash: "h", hashAt: ago(40), team: true, teamAt: ago(4), readAt: ago(4), v: 9, functions: { Marketing: { level: "VP", kind: "full-time", how: "team page", url: "https://gap.example/team", seenAt: ago(4), title: "VP Marketing" }, Technology: { level: "VP", kind: "full-time", how: "team page", url: "https://gap.example/team", seenAt: ago(4), title: "CTO" } } } },
+    leaderArrivals: [{ companyId: "c_arrive", fn: "Sales", kind: "full-time", level: "VP", at: ago(5) }],
+    funding: { lastRunAt: null, lastRunDay: null, days: {}, events: [], raises: [raise("c_raise", 10), raise("c_both", 12)] },
+    pipeline: { m_marcus: deals, m_vera: deals },
+    moves: Object.fromEntries(["m_marcus", "m_vera"].map((m) => [m, { done: {}, snoozed: { c_snooze: new Date(NOW + 5 * DAY).toISOString() }, months: {} }])),
+    radar: { members: Object.fromEntries(["m_marcus", "m_vera"].map((m) => [m, { sent: {}, out, days: { [dago(2)]: keptRows } }])) },
+    billing: {
+      members: {
+        ...Object.fromEntries(["m_vera", "m_marcus", "m_dana"].map((m) => [m, { proUntil: new Date(NOW + 20 * DAY).toISOString(), interval: "month", paidSince: ago(40), subscriptionId: `sub_${m}` }])),
+        m_renee: { trialStartedAt: ago(30), trialEndsAt: ago(16) },
+      },
+      events: [], payments: [], ended: [],
+    },
+  }),
+);
+Object.assign(process.env, {
+  RN_DATA_DIR: dir, RN_INTEL_SEED: path.join(dir, "intel-seed.json"), RN_ID_SECRET: "need-test-id-secret", RN_PUBLIC_URL: "https://merlin.example", RN_LOGO_LOOKUP: "off", RN_SCAN_TEST: "1", RN_DIGEST: "0", RN_SCHEDULER: "0", RN_ADMIN_EMAILS: "vera@example.com",
+  RN_BILLING: "1", STRIPE_SECRET_KEY: "sk_test_madeup", STRIPE_WEBHOOK_SECRET: "whsec_madeup", STRIPE_PRICE_MONTH: "price_m", STRIPE_PRICE_YEAR: "price_y", RN_EVIDENCE_SOON: "0",
+});
+for (const k of ["RN_NEED", "RN_HOME3", "RN_SETUP3", "RN_FIRST_REPLY", "DATABASE_URL", "RESEND_API_KEY", "RN_SCAN", "RN_REQUIRE_SEED", "RN_INTEL_SEED_KEY", "RN_VIEWS", "RN_LIST_INDEX", "RN_PLAN"]) delete process.env[k];
+globalThis.fetch = (async () => new Response("no network", { status: 599 })) as typeof fetch;
+
+const T = await import("../lib/table");
+const TP = await import("../lib/targetsPage");
+const TM = await import("../app/post/ui3/targetsModel");
+const J = await import("../lib/mcp/jobs");
+const MV = await import("../lib/movesView");
+const NS = await import("../lib/needSigns");
+const PM = await import("../app/post/model");
+const { pathsView } = await import("../lib/paths");
+const { warmView } = await import("../lib/paths/ways");
+const pub = (id: string) => T.tableInternals.pubId(id);
+const idOf = new Map(companies.map((c) => [pub(c.id), c.id]));
+const names = (xs: readonly string[]) => xs.map((x) => idOf.get(x) ?? x);
+
+/** RN_NEED as asked, with nothing kept from before. */
+const as = async <X,>(v: "1" | "owner" | null, f: () => Promise<X>): Promise<X> => {
+  if (v) process.env.RN_NEED = v;
+  else delete process.env.RN_NEED;
+  for (const [k] of people) TP.forgetTargets(`m_${k}`);
+  const { forgetView } = await import("../lib/mcp/view");
+  for (const [k] of people) forgetView(`m_${k}`);
+  return f();
+};
+const opps = async (k: Who) => names((await TP.targetsPage(TOK[k], TM.targetsAsk({ tab: "opps" }), 0, 200))!.targets.rows.map((r) => r.id));
+/** The sidebar's number, worked out as the browser does: the table, the ways in and the signs the read of them carries. */
+const sidebar = async (k: Who) => {
+  const [v, p, w, signs] = await Promise.all([T.buildView(TOK[k]), pathsView(TOK[k]) as Any, warmView(TOK[k]) as Any, NS.needIds(TOK[k])]);
+  const entries = (await T.loadState()).pipeline?.[`m_${k}`]?.entries ?? [];
+  const set = (stages: string[], not = false) => new Set(entries.filter((e) => stages.includes(e.stage) !== not).map((e) => pub(e.companyId)));
+  const infos = PM.deriveAll(v.companies);
+  return TM.targetLists(TM.targetRows(TM.baseRows(infos, v.me!), v.me!, { counts: p?.on ? p.counts : null, warm: w?.on ? w.rows : null, lockedAt: w?.on ? w.lockedAt ?? null : null, signs, inPipe: set(["lost", "notnow"], true), open: set(["lost", "notnow", "won"], true) })).opps.length;
+};
+const ctx = async (k: Who) => ({ member: (await T.memberForToken(TOK[k]))!, origin: "https://merlin.example" }) as Any;
+const found = async (k: Who, a: Any = {}) => (await J.findClients(await ctx(k), { limit: 10, ...a })) as Any;
+const foundIds = async (k: Who, a: Any = {}) => names(((await found(k, a)).clients as Any[]).map((c) => c.company_id));
+
+console.log("\n1. Off");
+const before: Record<string, { opps: string[]; clients: string[] }> = {};
+for (const [k] of people) before[k] = await as(null, async () => ({ opps: await opps(k), clients: await foundIds(k) }));
+const offJson = await as(null, async () => JSON.stringify([(await T.buildView(TOK.marcus)).me, await found("marcus")]));
+check("off: no signs are read", (await as(null, () => NS.needSigns(TOK.marcus))) === null);
+check("off: Opportunities is hiring now, or a good fit with a way in, and nothing else", before.marcus.opps.includes("c_open") && !before.marcus.opps.includes("c_seat"), before.marcus.opps);
+check("off: a member is told nothing of it", !/strict|A Sales sign/.test(offJson));
+
+console.log("\n2. Who has it");
+check("owner: the owner, and no other member", (await as("owner", () => NS.needSigns(TOK.vera))) !== null && (await as("owner", () => NS.needSigns(TOK.marcus))) === null);
+check("any other value is off", (await as("on" as Any, () => NS.needSigns(TOK.vera))) === null);
+
+console.log("\n3. Opportunities");
+const after: Record<string, { opps: string[]; clients: string[] }> = {};
+for (const [k] of people) after[k] = await as("1", async () => ({ opps: await opps(k), clients: await foundIds(k) }));
+const more = (k: Who) => after[k].opps.filter((x) => !before[k].opps.includes(x));
+same("Sales: a sales leader seat posted", more("marcus").filter((x) => x !== "c_working"), ["c_seat"]);
+check("one that is already a target stays in the list", after.marcus.opps.includes("c_working") && after.vera.opps.includes("c_working"));
+same("RevOps: the same seat, a systems move with a raise beside it, and a new sales leader", more("vera").filter((x) => x !== "c_working"), ["c_seat", "c_both", "c_arrive"]);
+for (const [id, why] of [["c_raise", "a raise alone"], ["c_gap", "a state with no day"], ["c_closed", "a posting that closed"], ["c_retail", "another ideal client"], ["c_client", "their own client"], ["c_notme", "Not for me"], ["c_snooze", "Not now on a move"], ["c_later", "a deal at Not now"], ["c_lost", "a lost deal"], ["c_expired", "a job that came down"], ["c_quiet", "nothing dated there"]])
+  check(`never for ${why}`, !after.marcus.opps.includes(id) && !after.vera.opps.includes(id));
+check("the ones that counted before all still do", people.every(([k]) => before[k].opps.every((x) => after[k].opps.includes(x))));
+const ball = await as("1", async () => names((await MV.crystalPage(TOK.marcus, null, "30d"))!.rows.map((r) => r.id)));
+check("a raise alone, a state with no day and a closed posting stay in Crystal Ball", ["c_raise", "c_gap", "c_closed"].every((x) => ball.includes(x)), ball);
+check("a new member with no ideal client gets every sign in their function", more("dana").includes("c_retail") && more("dana").includes("c_seat") && !more("dana").includes("c_raise"), more("dana"));
+for (const k of ["vera", "marcus", "dana", "renee"] as Who[]) check(`${k}: the sidebar says the list's own number`, (await as("1", () => sidebar(k))) === after[k].opps.length, after[k].opps.length);
+process.env.RN_LIST_INDEX = "off";
+for (const k of ["vera", "marcus", "renee"] as Who[]) check(`${k}: the list worked out from every row is the same`, (await as("1", () => opps(k))).join() === after[k].opps.join());
+delete process.env.RN_LIST_INDEX;
+
+console.log("\n4. find_clients");
+check("off: a company is there for a past hire, never for a sign", before.marcus.clients.includes("c_hired") && !before.marcus.clients.includes("c_seat"), before.marcus.clients);
+check("on: one with a sign is there with no past hire, before the ones with a hire alone", after.marcus.clients.includes("c_seat") && after.marcus.clients.indexOf("c_seat") < after.marcus.clients.indexOf("c_hired"), after.marcus.clients);
+const f = await as("1", () => found("marcus"));
+const seat = f.clients.find((c: Any) => idOf.get(c.company_id) === "c_seat");
+const line = (await as("1", () => NS.needSigns(TOK.marcus)))!.get(pub("c_seat"))!.line;
+check("the reason is Crystal Ball's own line", !!seat && seat.reason.startsWith(line.replace(/\.$/, "")), { seat, line });
+check("their own client, a lost deal, a closed posting and a raise alone are not", !["c_client", "c_lost", "c_closed", "c_raise", "c_notme", "c_snooze", "c_later"].some((x) => after.marcus.clients.includes(x) && !before.marcus.clients.includes(x)), after.marcus.clients);
+check("another function asked for reads no sign: Crystal Ball reads their own", (await as("1", () => foundIds("marcus", { function: "Finance" }))).join() === (await as(null, () => foundIds("marcus", { function: "Finance" }))).join());
+check("the call's own filters hold", !(await as("1", () => foundIds("marcus", { employees: ["11–50"] }))).includes("c_seat"));
+
+console.log("\n5. Free");
+const page = await as("1", () => MV.crystalPage(TOK.renee, null, "30d"));
+const listed = names(page!.rows.map((r) => r.id));
+const freeMore = more("renee");
+check("Crystal Ball lists ten of more", listed.length === 10 && (page as Any).total > 10, listed);
+check("only companies it lists count", freeMore.length > 0 && freeMore.length <= 10 && freeMore.every((x) => listed.includes(x)), { freeMore, listed });
+const again = await as("1", () => opps("renee"));
+check("and still after the page picked today's free one", again.length <= 10 && again.every((x) => listed.includes(x)), { again, listed });
+const freeSaid = JSON.stringify(await as("1", async () => [await TP.targetsPage(TOK.renee, TM.targetsAsk({ tab: "opps" }), 0, 200), await found("renee"), [...(await NS.needSigns(TOK.renee))!]]));
+const openNow = new Set((await T.buildView(TOK.renee)).companies.filter((c) => !c.hidden).map((c) => idOf.get(c.id)));
+const shut = companies.filter((c) => !openNow.has(c.id));
+check("no locked company is named, by its name, website or id", shut.length > 10 && !shut.some((c) => freeSaid.includes(c.fields.name) || freeSaid.includes(c.fields.website) || freeSaid.includes(`"${c.id}"`)), shut.filter((c) => freeSaid.includes(c.fields.name)));
+
+console.log("\n6. A confirmed fractional hire");
+const FH = await import("../lib/fracHires");
+const v = (x: string) => ({ s: "value", v: x });
+const s1 = (cells: Record<string, string>, extra: Any = {}): Any => ({ id: "e", source: "Member success story", people: [], cells: Object.fromEntries(Object.entries({ function: "Sales", type: "Fractional", start: "2025-03", status: "Active", ...cells }).filter(([, x]) => x).map(([k, x]) => [k, v(x)])), ...extra });
+const kind = (e: Any) => FH.hireKind(e, NOW);
+check("a Fractional seat that started, with a holder or with nobody named", kind(s1({ operator: "Quinn Past" })) === "Fractional" && kind(s1({})) === "Fractional");
+check("Interim, Advisory and Project are kinds of their own", ["Interim", "Advisory", "Project"].every((k) => kind(s1({ type: k })) === k));
+check("not a full-time seat, and not one with no kind", kind(s1({ type: "Full-time" })) === null && kind(s1({ type: "" })) === null);
+check("not an open role, a posting with nobody in it, or a service a firm named", kind(s1({ status: "Open role" }, { opened: dago(3) })) === null && kind(s1({}, { source: "Demand scan" })) === null && kind(s1({}, { service: true })) === null);
+check("not one that waits to be confirmed", kind(s1({}, { unconfirmed: true })) === null && kind(s1({}, { pending: true })) === null);
+check("not one that starts later, or with nothing to say it started", kind(s1({ start: `${new Date(NOW).getUTCFullYear() + 1}-06` })) === null && kind(s1({ start: "", status: "" })) === null && kind(s1({ start: "", status: "Ended" })) === "Fractional");
+const rec = (engagements: Any[], more: Any = {}): Any => ({ id: "x", engagements, ...more });
+const h = FH.hiresOf(rec([s1({ start: "2024-05" }), s1({ function: "RevOps", start: "2025-03" }), s1({ start: "2025-01" }), s1({ type: "Interim", start: "2026-01" })]), NOW);
+check("counts, functions and the month of the last, each kind apart", h.Fractional.n === 3 && h.Fractional.fns.join() === "Sales,RevOps" && h.Fractional.last === "2025-03" && h.Interim.n === 1 && h.Interim.last === "2026-01", h);
+check("a firm that places fractionals has none", FH.hiresOf(rec([s1({})], { firm: true }), NOW).Fractional.n === 0 && !FH.hiredLike(rec([s1({})], { firm: true }), {}, NOW));
+check("the filter asks one seat for all of it", FH.hiredLike(rec([s1({})]), { fns: ["Sales"] }, NOW) && !FH.hiredLike(rec([s1({ start: "2020-01" }), s1({ function: "RevOps", start: new Date(NOW - 40 * DAY).toISOString().slice(0, 7) })]), { fns: ["Sales"], months: 6 }, NOW) && !FH.hiredLike(rec([s1({ type: "Interim" })]), {}, NOW));
+check("everyone else reads as not confirmed, never as never", FH.NO_HIRE_WORDS === "No confirmed hire");
+
+console.log("\n7. Same and Close");
+const { closestCase } = await import("../lib/evidence/closest");
+const E = await import("../lib/evidence/match");
+const kase = { industry: "SaaS", size: "51–200", revenue: "", motion: "", fn: "Sales", problems: ["Move off founder-led sales"], workType: [] };
+const at = (more: Any = {}) => ({ industry: "", size: "", revenue: "", motion: "", founderLed: false, reasons: [], openFns: [], endedFns: [], ...more });
+const label = (co: Any, strict: boolean, c: Any = kase) => E.scoreCase(c, at(co), strict).match.label;
+check("one shared fact: Same before, Close now", label({ industry: "SaaS" }, false) === "Same" && label({ industry: "SaaS" }, true) === "Close");
+check("two facts about the company and none about the work: Close", label({ industry: "SaaS", size: "51–200" }, false) === "Same" && label({ industry: "SaaS", size: "51–200" }, true) === "Close");
+check("one about the work alone: Close", label({ openFns: ["Sales"] }, true) === "Close");
+check("the industry and the function: Same", label({ industry: "SaaS", openFns: ["Sales"] }, true) === "Same" && label({ industry: "SaaS", endedFns: ["Sales"] }, true) === "Same");
+check("the size and the problem: Same", label({ size: "51–200", reasons: ["Move off founder-led sales"] }, true) === "Same");
+check("a similar size is not the same", label({ size: "201–500", openFns: ["Sales"] }, true) !== "Same");
+check("founder-led work said twice is one fact", label({ founderLed: true, reasons: ["Move off founder-led sales"] }, true, { ...kase, motion: "Founder-led" }) === "Close");
+check("Close and Different are as they were", label({ industry: "Retail", size: "51–200" }, false) === label({ industry: "Retail", size: "51–200" }, true) && label({ industry: "Retail" }, true) === "Different");
+const proof = { id: "k1", client: "A SaaS company", industry: "SaaS", size: "51–200", revenue: null, fn: "Sales", outcome: { k: "Pipeline", before: "1", after: "2" } };
+const work = () => ({ founderLed: false, reasons: [], openFns: ["Sales"], endedFns: [] });
+const free = { industry: "SaaS", size: "201–500", work };
+check("the page's proof reads the seats only with the switch on", closestCase([proof], { industry: "SaaS", size: "51–200", work })?.same.length === 2 && closestCase([{ ...proof, strict: true as const }], { industry: "SaaS", size: "51–200", work })?.same.length === 3 && closestCase([{ ...proof, strict: true as const }], free)?.label !== undefined);
+
+if (process.argv.includes("--lists"))
+  for (const [k, , fn] of people) console.log(`\n${k} (${fn})`, JSON.stringify({ oppsBefore: before[k].opps, oppsAfter: after[k].opps, clientsBefore: before[k].clients, clientsAfter: after[k].clients }, null, 1));
+console.log(`\n${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);

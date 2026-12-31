@@ -298,6 +298,7 @@ import { isStop, sessionEnv, sessionOf, sessionOn, type Session, type SessionMe 
 import { askFor, FIRST_FACTS, FIRSTDAY_AGAIN, firstdayEnv, firstdayOf, firstdayOn, holdsTrial, stepOpen, type Firstday } from "./firstday";
 import { SETUP_AGAIN, setup3Env, setup3Of, setup3On, setupEmailed, setupOpened } from "./setup3";
 import { home3Env, home3On } from "./home3";
+import { needEnv, needOn } from "./need";
 import { doneLead } from "./visitors/lead";
 import { LOOK_LATER_DAYS, lookHomeOn, look2On, lookingOpen, visitorsOn, visitorsSeen } from "./visitors/env";
 import { signInOnly } from "./rnlink/signin";
@@ -6937,6 +6938,9 @@ function sessionMeOf(seed: Seed, s: State, m: Member, did: NonNullable<Me["start
 export const isOwnersTest = (seed: Seed, s: State, m: Member): boolean => ownersOwn(seed, s, m).ownersTest;
 /** The new Home (RN_HOME3) is on for this member, the same way. It is the new design's own. */
 export const home3For = (seed: Seed, s: State, m: Member | null): boolean => !!m && !!home3Env() && home3On(ownersOwn(seed, s, m));
+
+/** Every company they could help, past hire or not (RN_NEED, lib/need.ts), the same way. */
+export const needFor = (seed: Seed, s: State, m: Member | null): boolean => !!m && !!needEnv() && needOn(ownersOwn(seed, s, m));
 
 /* ---------- joining ---------- */
 
@@ -16960,7 +16964,8 @@ export function storyProofOf(seed: Seed, s: State, memberId: string, nowMs = Dat
           return { id: k.id, client: k.clientNamed && k.clientName ? k.clientName : k.clientLabel, industry: k.industry || null, size: k.size || null, revenue: k.revenue || null, fn: k.fn || null, outcome: o ? { k: hide(o.k), before: o.before, after: o.after, ...(o.unit ? { unit: o.unit } : {}) } : null, took: k.took ? hide(k.took) : null, motion: k.motion || null, problems: k.problems.map(hide), workType: [...k.workType], title: hide(k.title) || null };
         })
     : [];
-  return { cases, seats, ...(firstReplyOn() ? { newer: true as const } : {}) };
+  const strict = cases.length > 0 && !!needEnv() && needFor(seed, s, memberIndex(seed, s).byId.get(memberId) ?? null);
+  return { cases: strict ? cases.map((c) => ({ ...c, strict: true as const })) : cases, seats, ...(firstReplyOn() ? { newer: true as const } : {}) };
 }
 /**
  * The company's side of an outreach story on the server (lib/paths, workflows): the same facts the member's own record
@@ -17043,7 +17048,7 @@ export function storyCompanyFor(
         // What the one rule reads (lib/openNow.ts): the kind, and the day its board last listed it.
         ...(open && t ? { lastSeen: t.lastSeen } : {}),
         ...(open ? { kind: oppOf(g, e, s, tracks).kind } : {}),
-        cells: { function: cell(fnOf(e, s)), role: cell(live(e, s, "role")), hours: cell(live(e, s, "hours")), start: cell(live(e, s, "start")), end: cell(live(e, s, "end")), status: cell(open ? "Open role" : live(e, s, "status")) },
+        cells: { function: cell(fnOf(e, s)), role: cell(live(e, s, "role")), hours: cell(live(e, s, "hours")), start: cell(live(e, s, "start")), end: cell(live(e, s, "end")), status: cell(open ? "Open role" : live(e, s, "status")), ...(needEnv() ? { reason: cell(live(e, s, "reason")), whyNow: cell(live(e, s, "whyNow")) } : {}) },
         people: contacts.filter((p) => p.engagementId === e.id).map(personRec),
       };
     });

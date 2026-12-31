@@ -103,6 +103,7 @@ function ways(companies: readonly CompanyRec[]): ListInput {
     counts: rnd() < 0.15 ? null : Object.fromEntries(some(ids, n).map((id) => [id, { n: int(4), first: int(3) }])),
     warm: rnd() < 0.15 ? null : (some(ids, n).map((id) => ({ id, via: rnd() < 0.7 ? "Someone" : null, src: rnd() < 0.3 ? "direct" : "linkedin" })) as never),
     lockedAt: rnd() < 0.15 ? null : some(ids, n),
+    signs: rnd() < 0.4 ? null : some(ids, n),
     inPipe,
     open: new Set([...inPipe].filter(() => rnd() < 0.6)),
   };
