@@ -129,6 +129,8 @@ export interface AboutOutcome {
   backersUrl?: string;
   /** What its pages say of the company itself: where it is, its size, the year founded, the money raised (RN_SITE_FACTS=1, lib/facts). */
   facts?: import("../facts/types").SiteRead;
+  /** What the homepage and the pricing page say for the company's dated history (RN_HISTORY=1, lib/past). */
+  past?: import("../past/looks").PagePast;
 }
 
 /** The run under way in this process (one at a time), for Pilot metrics. */

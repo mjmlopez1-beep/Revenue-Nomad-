@@ -30,6 +30,7 @@ import { neverWhy } from "../clay/rules";
 import { crystalFits, icpIsBlank } from "../idealClient";
 import { nameKey } from "../personName";
 import { siteKey } from "../tableFields";
+import { nearFirst } from "../picks/near";
 import { loadSeed, loadState, tableInternals as T, type Seed, type State } from "../table";
 import type { Icp } from "../tableTypes";
 import { ownInvitesOnly } from "../ownsites/types";
@@ -113,7 +114,7 @@ function placeOf(p: PNode, s: State) {
 }
 
 /** An email on file for this person: a member's, the seed's, or one from the starter set. A likely guess from the pattern is none. */
-function hasEmail(p: PNode, s: State): boolean {
+export function hasEmail(p: PNode, s: State): boolean {
   const v = s.values[`${p.id}.email`];
   if (v) return true;
   return !!p.seedFields.email && !p.likely;
@@ -225,7 +226,14 @@ export async function nightTargets(o: { limit?: number } = {}): Promise<CompanyT
     await giveWay(10);
     for (const t of decisionMakersAt(s, g, c, byCompany.get(c.id) ?? [], job, priv, { seats: seatsAt.get(c.id) ?? [] })) rows.push({ t, i, day: dayOf.get(t.personId ?? "") ?? "" });
   }
-  rows.sort((a, b) => (a.day === b.day ? a.i - b.i : a.day < b.day ? 1 : -1));
+  // A company one email away from being somebody's pick goes first, and there the leader the pick writes to (RN_NEED).
+  const { at: near, people } = await nearFirst();
+  const place = (t: Target) => near.email.get(t.companyId) ?? Infinity;
+  const theirs = (t: Target) => Number(!!t.personId && people.get(t.companyId) === t.personId);
+  rows.sort((a, b) => {
+    const [x, y] = [place(a.t), place(b.t)];
+    return x !== y ? (x < y ? -1 : 1) : x < Infinity ? theirs(b.t) - theirs(a.t) : a.day === b.day ? a.i - b.i : a.day < b.day ? 1 : -1;
+  });
   const out: CompanyTargets[] = [];
   for (const { t } of rows) {
     const at = out[out.length - 1];

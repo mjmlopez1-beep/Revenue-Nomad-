@@ -12,6 +12,7 @@
  *  5. Closing the account deletes them, whoever closes it.
  *  6. 180 days, then weekly totals, 25 months at most.
  *  7. In no State file, no backup download, no answer to a member. Never from a signing or public page.
+ *     What came of a suggestion (Privacy 1.18): once 1.18 holds for the member, in the same tables, gone with the same switch.
  *  8. No request waits: an action's time with recording off, on, and on with a Postgres that never answers.
  *
  * Everyone is made up. Skips without RN_TEST_DATABASE_URL, except in CI (CI=true), where it fails.
@@ -268,6 +269,60 @@ try {
   await S.sweepSteps(now, 0);
   check("...and looking again changes nothing", JSON.stringify(await rows("SELECT week::text, word, n FROM step_weeks ORDER BY week")) === JSON.stringify(w));
   check("a weekly total's word is made of listed words", weekWord({ name: "did", data: { action: "add_deal", ok: false, why: "refused" } }) === "add_deal:failed" && weekWord({ name: "page", data: { empty: true } }) === "empty");
+
+  /* what came of a suggestion */
+  {
+    const { POLICY } = await import("../lib/policy/core");
+    const { suggestionCounts } = await import("../lib/steps/read");
+    const was = now;
+    // As it is once 1.18 is posted (scripts/test-picks.mts has the time before it).
+    if (POLICY.version === "1.17") Object.assign(POLICY, { version: "1.18" });
+    const start = Date.parse(`${POLICY.starts}T12:00:00Z`);
+    const totals = () => rows("SELECT member, week::text, name, place, word, n FROM step_weeks WHERE name = 'suggestion' ORDER BY week, word") as Promise<{ member: string; week: string; place: string; word: string; n: number }[]>;
+    const acted = async (id: string, co: string, result: string, at = now) => (S.rememberShown(id, [{ companyId: co, rule: "sa04" }]), S.countSuggestion(id, co, result as never, at));
+    // Past the last look above, which was in March 2028.
+    now = Date.parse("2028-04-05T12:00:00Z");
+    await db.query("DELETE FROM steps");
+    await db.query("DELETE FROM step_weeks");
+    await acted("m_due", "c_one", "reply", start - 60_000);
+    await acted("m_off", "c_one", "reply");
+    await acted("m_nobody", "c_one", "reply");
+    await S.countSuggestion("m_due", "c_never", "reply", now);
+    await S.sweepSteps(now, 0);
+    check("nothing is counted before 1.18 holds for them, with recording off, for nobody on file, or for a company never shown", (await totals()).length === 0, await totals());
+    await acted("m_due", "c_one", "reply");
+    await acted("m_due", "c_one", "reply");
+    check("a count waits for the scheduler's look: nothing is written as it happens", (await totals()).length === 0);
+    await S.sweepSteps(now, 0);
+    const one = await totals();
+    check("  then one more in the week's total, once a company: no member, no place, and no row with a time", one.length === 1 && one[0].member === "" && one[0].place === "" && one[0].word === "sa04:reply" && one[0].n === 1 && new Date(`${one[0].week}T00:00:00Z`).getUTCDay() === 1 && now - Date.parse(one[0].week) < 7 * DAY && (await rows("SELECT 1 FROM steps")).length === 0, one);
+    for (const c of ["c_two", "c_three", "c_four"]) await acted("m_due", c, "reply");
+    await acted("m_due", "c_two", "won");
+    await S.sweepSteps(now, 0);
+    const few = await suggestionCounts();
+    await acted("m_quiet", "c_two", "reply");
+    await S.sweepSteps(now, 0);
+    const five = await suggestionCounts();
+    check("  admins read it by week and kind, and under 5 as \"fewer than 5\"", few.length === 2 && few.every((r) => r.n === "fewer than 5" && r.week === one[0].week) && five.find((r) => r.result === "reply")?.n === 5 && five.find((r) => r.result === "won")?.n === "fewer than 5", [few, five]);
+    await t.perform("tok-m_due", { type: "settings", steps: false } as never);
+    await acted("m_due", "c_five", "reply");
+    await S.sweepSteps(now, 0);
+    check("  the switch off stops the counting, and a total has nobody's name to delete by", (await suggestionCounts()).find((r) => r.result === "reply")?.n === 5);
+    // Postgres away at the look: the counts wait for the next one.
+    await t.perform("tok-m_due", { type: "settings", steps: true } as never);
+    now += 1000;
+    await acted("m_due", "c_six", "meeting");
+    await db.query("ALTER TABLE step_weeks RENAME TO step_weeks_away");
+    await S.sweepSteps(now, 0);
+    await db.query("ALTER TABLE step_weeks_away RENAME TO step_weeks");
+    await S.sweepSteps(now, 0);
+    check("  Postgres away at one look: counted at the next, once", (await totals()).filter((r) => r.word === "sa04:meeting").map((r) => r.n).join() === "1", await totals());
+    now += 1_000 * DAY;
+    await S.sweepSteps(now, 0);
+    check("  and past 25 months nothing", (await totals()).length === 0);
+    await db.query("DELETE FROM steps");
+    now = was;
+  }
 
   /* 7. where it is not */
   S.noteStep("m_due", { name: "did", data: { action: "win_deal", ok: true } });

@@ -19,6 +19,7 @@ import { buildView, loadState, memberForToken, recordsAlone, stateVersion, table
 import { pathsView } from "./paths";
 import { warmView } from "./paths/ways";
 import { needNow } from "./needSigns";
+import { bare } from "./picks/say";
 import type { RadarSigView } from "./radar/types";
 import type { Sig } from "@/app/post/ui3/companies/filters";
 import { detectNow, pipelineStagesFor, pipelineViewFor } from "./pipelineActions";
@@ -80,14 +81,12 @@ export interface TargetsAnswer {
 }
 
 type Said = ReadonlyMap<string, RadarSigView> | null;
-type Bought = ReadonlyMap<string, string> | null;
-/** A row with what Crystal Ball sees there. A locked company never says whom it acquired: that would name it. */
-const withSaid = (w: TargetsRowWire, c: CompanyRec, said: Said, bought: Bought): TargetsRowWire => {
+/** A row with what Crystal Ball sees there. A locked company never says whom it acquired or what it raised: that would name it. */
+const withSaid = (w: TargetsRowWire, c: CompanyRec, said: Said): TargetsRowWire => {
   const x = said?.get(w.id);
-  const co = c.hidden ? undefined : bought?.get(w.id);
-  return x ? { ...w, said: co ? { ...x, say: { ...x.say, co } } : x } : w;
+  return x ? { ...w, said: c.hidden ? bare(x) : x } : w;
 };
-type Kept = { member: string; version: number; day: number; at: number; me: Me; infos: CoInfo[]; lists: TargetLists; pathsOn: boolean; viewVersion: string; said: Said; bought: Bought };
+type Kept = { member: string; version: number; day: number; at: number; me: Me; infos: CoInfo[]; lists: TargetLists; pathsOn: boolean; viewVersion: string; said: Said };
 const kept = new Map<string, Kept>();
 const flights = new Map<string, Promise<Kept>>();
 const dayOf = (ms: number) => Math.floor(ms / 86_400_000);
@@ -105,8 +104,8 @@ async function build(token: string, member: string, nowMs: number): Promise<Kept
   const w = warm && warm.on ? warm : null;
   const inPipe = new Set((pipe?.entries ?? []).filter((e) => !["lost", "notnow"].includes(e.stage)).map((e) => e.company));
   const open = new Set((pipe?.entries ?? []).filter((e) => isOpen(e.stage)).map((e) => e.company));
-  const lists = targetLists(targetRows(baseRows(infos, me), me, { counts: p?.counts ?? null, warm: w?.rows ?? null, lockedAt: w?.lockedAt ?? null, signs: need?.signs ?? null, said: need?.said ?? null, off: need?.off ?? null, inPipe, open }));
-  return { member, version, day: dayOf(nowMs), at: startedAt, me, infos, lists, pathsOn: !!p, viewVersion: view.version ?? "", said: need?.said ?? null, bought: need?.bought ?? null };
+  const lists = targetLists(targetRows(baseRows(infos, me), me, { counts: p?.counts ?? null, warm: w?.rows ?? null, lockedAt: w?.lockedAt ?? null, signs: need?.signs ?? null, said: need?.said ?? null, off: need?.off ?? null, picks: need?.picks ?? null, inPipe, open }));
+  return { member, version, day: dayOf(nowMs), at: startedAt, me, infos, lists, pathsOn: !!p, viewVersion: view.version ?? "", said: need?.said ?? null };
 }
 
 /** The member's lists: kept, joined while being worked out, else worked out. */
@@ -148,7 +147,7 @@ const listsMax = () => ((n) => (Number.isFinite(n) && n > 0 ? n : 256))(Number(p
  * the member's own, or one that gates privacy or money.
  */
 export const WAYS_STALE_MS = 10 * 60_000;
-type Ways = { version: number; startedAt: number; at: number; day: number; x: Pick<ListInput, "counts" | "warm" | "lockedAt" | "signs" | "said" | "off">; pathsOn: boolean; said: Said; bought: Bought };
+type Ways = { version: number; startedAt: number; at: number; day: number; x: Pick<ListInput, "counts" | "warm" | "lockedAt" | "signs" | "said" | "off" | "picks">; pathsOn: boolean; said: Said };
 type Lists = { version: number; startedAt: number; at: number; day: number; me: Me; list: MemberList; /** What the records built for this member alone weigh, in bytes. */ alone: number; ways: Ways; mail: boolean; /** The member's pipeline as it was read (the very object: a change makes another). */ pipe: unknown; viewVersion: string; codes: View["codes"] };
 const lists = new Map<string, Lists>();
 const making = new Map<string, Promise<Lists>>();
@@ -207,7 +206,7 @@ function waysNow(token: string, member: string, nowMs: number): Promise<Ways> {
       const need = await needNow(token, nowMs).catch(() => null);
       const p = paths && paths.on ? paths : null;
       const w = warm && warm.on ? warm : null;
-      const ways: Ways = { version, startedAt, at: Date.now(), day: dayOf(nowMs), x: { counts: p?.counts ?? null, warm: w?.rows ?? null, lockedAt: w?.lockedAt ?? null, signs: need?.signs ?? null, said: need?.said ?? null, off: need?.off ?? null }, pathsOn: !!p, said: need?.said ?? null, bought: need?.bought ?? null };
+      const ways: Ways = { version, startedAt, at: Date.now(), day: dayOf(nowMs), x: { counts: p?.counts ?? null, warm: w?.rows ?? null, lockedAt: w?.lockedAt ?? null, signs: need?.signs ?? null, said: need?.said ?? null, off: need?.off ?? null, picks: need?.picks ?? null }, pathsOn: !!p, said: need?.said ?? null };
       const now = waysKept.get(member);
       if (!now || now.startedAt <= startedAt) {
         waysKept.set(member, ways);
@@ -339,7 +338,7 @@ function pageOf(k: Lists, member: string, ask: TargetsAsk, from: number, n: numb
       key: askKey(ask),
       from: start,
       next: start + page.length < rows.length ? start + page.length : null,
-      rows: page.map((r) => withSaid(r.wire, r.c, k.ways.said, k.ways.bought)),
+      rows: page.map((r) => withSaid(r.wire, r.c, k.ways.said)),
       // Never every company's count (All Companies' tab, or its list with nothing on): memberCounts.
       counts: memberCounts(counts, ask, k.me),
       pathsOn: k.ways.pathsOn,
@@ -380,7 +379,7 @@ export async function targetsPage(token: string | null, ask: TargetsAsk, from = 
       key: askKey(ask),
       from: start,
       next: start + page.length < rows.length ? start + page.length : null,
-      rows: page.map((r) => withSaid({ id: r.i.c.id, own: r.own, ways: r.ways, warm: r.warm, lockedWay: r.lockedWay, inPipe: r.inPipe, open: r.open, ...((g) => (ask.f && g ? { sig: g } : {}))(rowSig(r)) }, r.i.c, k.said, k.bought)),
+      rows: page.map((r) => withSaid({ id: r.i.c.id, own: r.own, ways: r.ways, warm: r.warm, lockedWay: r.lockedWay, inPipe: r.inPipe, open: r.open, ...((g) => (ask.f && g ? { sig: g } : {}))(rowSig(r)) }, r.i.c, k.said)),
       // Never every company's count (All Companies' tab, or its list with nothing on): memberCounts.
       counts: memberCounts(targetsCounts(k.lists, base, rows.length, k.infos, k.me, nowMs, ask), ask, k.me),
       pathsOn: k.pathsOn,
