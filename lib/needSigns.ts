@@ -6,13 +6,16 @@
  * On Free it is the ten companies their Crystal Ball lists and no other (FREE_LIST_MAX): one more would say that a company they
  * can't see there has a sign.
  */
-import { loadSeed, loadState, memberByToken, moveState, needFor, tableInternals as T } from "./table";
+import { loadSeed, loadState, memberByToken, moveState, needFor, tableInternals as T, type State } from "./table";
 import { crystalList } from "./moves";
 import { isOpen, pipelineHidden } from "./pipeline";
 import { FROM_POSTINGS, needSign } from "./need";
 import { radarView, readsNow } from "./radar";
 import { FREE_LIST_MAX, type RadarSigView } from "./radar/types";
 import { rowWithout, type Uncleared } from "./scan/clearedOnFile";
+
+/** The companies the member said Not now to and that are not back yet, by public id. */
+const notNowIds = (s: State, memberId: string, nowMs: number): string[] => Object.entries(s.moves?.[memberId]?.snoozed ?? {}).flatMap(([id, until]) => (Date.parse(until) > nowMs ? [T.pubId(id)] : []));
 
 /** By public id, in Crystal Ball's order: the sign there. Null while the switch is off for them. `without`: the open roles the calling app is not given. */
 export async function needSigns(token: string | null, nowMs = Date.now(), without?: Uncleared): Promise<Map<string, RadarSigView> | null> {
@@ -35,7 +38,7 @@ export async function needSigns(token: string | null, nowMs = Date.now(), withou
   const log = s.pipeline?.[m.id];
   const live = new Set((log?.entries ?? []).filter((e) => isOpen(e.stage)).map((e) => e.companyId));
   const off = new Set([
-    ...Object.entries(s.moves?.[m.id]?.snoozed ?? {}).flatMap(([id, until]) => (Date.parse(until) > nowMs ? [T.pubId(id)] : [])),
+    ...notNowIds(s, m.id, nowMs),
     ...[...pipelineHidden(log, nowMs)].flatMap((id) => (live.has(id) ? [] : [T.pubId(id)])),
   ]);
   // Asked only where a sign stands on a posting: it reads the pass every member shares.
@@ -48,5 +51,19 @@ export async function needSigns(token: string | null, nowMs = Date.now(), withou
   }
   return out;
 }
-/** The same, as ids alone. */
-export const needIds = async (token: string | null, nowMs = Date.now()): Promise<string[] | null> => ((x) => x && [...x.keys()])(await needSigns(token, nowMs));
+/** The same, with the companies the member said Not now to: Opportunities leaves those out, whatever it would list them for. */
+export async function needNow(token: string | null, nowMs = Date.now()): Promise<{ said: Map<string, RadarSigView>; signs: string[]; off: string[]; bought: Map<string, string> } | null> {
+  const said = await needSigns(token, nowMs);
+  if (!said) return null;
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const m = memberByToken(seed, token, s);
+  // The company one of them acquired, by name: for the rows whose own company the member can see (lib/targetsPage.ts).
+  const bought = new Map<string, string>();
+  if ([...said.values()].some((g) => g.say?.news === "joined"))
+    for (const [id, rec] of Object.entries(s.news ?? {})) {
+      const g = said.get(T.pubId(id));
+      const e = g?.say?.news === "joined" ? rec.ev?.find((x) => x.k === "joined" && x.who && !x.signed && x.on === g.at) : undefined;
+      if (e) bought.set(T.pubId(id), e.who!);
+    }
+  return { said, signs: [...said.keys()], off: m ? notNowIds(s, m.id, nowMs) : [], bought };
+}

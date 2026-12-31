@@ -8,8 +8,13 @@ import type { Me } from "@/lib/tableTypes";
 import type { WarmRow } from "@/lib/paths/types";
 import { chipCount, hiringFit, hiringNowTest, hiringOf, hiringScoped } from "@/lib/countRules";
 import { ownCompanyIds } from "@/lib/matchRules";
+import { startMs as msOf } from "@/lib/hired";
 import { raisedWithin } from "@/lib/funding/types";
-import { coFitFacts, icpFitCount, isFirm, type CoInfo } from "../model";
+import { HIRE_KINDS, fracHires, hiredLike, type HireKind } from "@/lib/fracHires";
+import { FUNCTIONS } from "@/lib/tableFields";
+import type { RadarSigView } from "@/lib/radar/types";
+import { coFitFacts, icpFitCount, isFirm, openSince, type CoInfo } from "../model";
+import { byOrder, choicesOf, coFactsOf, coFilters, dayOf, narrows, passesFacts, sigOf, SIGS, type CoChoices, type CoFilters, type Sig } from "./companies/filters";
 import { fit7, isGoodFit, isWarm, numWord, openRole, type Fit7, type OpenRole } from "./model";
 
 export interface TRow {
@@ -24,13 +29,19 @@ export interface TRow {
   hire: boolean;
   /** Crystal Ball sees a dated sign there that they need the member's function (TargetsInput.signs), and it fits their ideal client. */
   sign?: true;
+  /** What that sign says, on the page (lib/targetsPage.ts sends it). */
+  said?: RadarSigView | null;
+  /** The kind of signal its card is about, as the server says it (the new page). */
+  sig?: Sig;
+  /** The member said Not now, and it is not back yet (RN_NEED). */
+  notNow?: true;
   /**
    * The member's own: a client now or before (a seat they hold or held, a former employer), or a deal they
    * won (lib/matchRules.ts ownCompanyIds). Never a prospect: not in Opportunities, never "hiring for my expertise".
    */
   own: boolean;
   /** Ways in there through people the member knows (GET /api/paths counts), or null. */
-  ways: { n: number; first: number } | null;
+  ways: { n: number; first: number; at?: number } | null;
   /** Warm paths' row: who the best way in goes through. */
   warm: WarmRow | null;
   /**
@@ -47,11 +58,15 @@ export interface TRow {
 
 /** What the rows read besides the table: ways in, Warm paths, the pipeline, and the member's Saved and Hidden. */
 export interface TargetsInput {
-  counts: Record<string, { n: number; first: number }> | null;
+  counts: Record<string, { n: number; first: number; at?: number }> | null;
   warm: readonly WarmRow[] | null;
   lockedAt: readonly string[] | null;
   /** The companies with a dated sign of need in the member's function (lib/needSigns.ts, RN_NEED). Null while it is off. */
   signs?: readonly string[] | null;
+  /** What the sign at each says (RN_NEED). */
+  said?: ReadonlyMap<string, RadarSigView> | null;
+  /** The companies they said Not now to (RN_NEED). */
+  off?: readonly string[] | null;
   inPipe: ReadonlySet<string>;
   /** Of those, the ones whose deal is open. Left out: every one of them. */
   open?: ReadonlySet<string>;
@@ -78,10 +93,12 @@ export function targetRows(base: ReturnType<typeof baseRows>, me: MeLike, x: Tar
   const warmBy = new Map((x.warm ?? []).map((r) => [r.id, r]));
   const lockedAt = new Set(x.lockedAt ?? []);
   const signs = new Set(x.signs ?? []);
+  const off = new Set(x.off ?? []);
   return base.map((b) => ({
     ...b,
     // The sign is Crystal Ball's; the ideal client is the lists' own, as for a company hiring now.
-    ...(signs.has(b.i.c.id) && !b.own && !isFirm(b.i.c) && hiringFit(me.icp, coFitFacts(b.i.c)) === "fit" ? { sign: true as const } : {}),
+    ...(signs.has(b.i.c.id) && !b.own && !isFirm(b.i.c) && hiringFit(me.icp, coFitFacts(b.i.c)) === "fit" ? { sign: true as const, ...((v) => (v ? { said: v } : {}))(x.said?.get(b.i.c.id)) } : {}),
+    ...(off.has(b.i.c.id) ? { notNow: true as const } : {}),
     ways: x.counts?.[b.i.c.id] ?? null,
     warm: warmBy.get(b.i.c.id) ?? null,
     lockedWay: lockedAt.has(b.i.c.id) && !!b.i.c.hidden,
@@ -112,8 +129,14 @@ export function targetLists(rows: TRow[]) {
   const saved = rows.filter(TAB_HAS.saved);
   // Watching: the companies the member follows (the table's "following" view), hidden from the lists or not.
   const watching = rows.filter(TAB_HAS.watching);
-  return { rows, opps, all, saved, watching, hiddenN: rows.length - visible.length };
+  // Hired a fractional before (lib/fracHires.ts): the most hires first, then the latest.
+  const hires = (r: TRow) => fracHires(r.i.c);
+  const friendly = visible.filter(TAB_HAS.friendly).sort((a, b) => hires(b).n - hires(a).n || startMs(hires(b).last) - startMs(hires(a).last) || a.i.c.name.localeCompare(b.i.c.name));
+  const hiring = visible.filter(TAB_HAS.hiring).sort((a, b) => b.fit.order - a.fit.order || (b.ways?.n ?? 0) - (a.ways?.n ?? 0) || a.i.c.name.localeCompare(b.i.c.name));
+  return { rows, opps, all, saved, watching, friendly, hiring, hiddenN: rows.length - visible.length };
 }
+/** A hire's month in ms; none on file is the oldest. */
+export const startMs = (m: string | null): number => ((x) => (Number.isFinite(x) ? x : 0))(msOf(m));
 export type TargetLists = ReturnType<typeof targetLists>;
 
 /** The row says a way in (its own, one waiting at a locked company, or one through a contact never in touch): what the "Ways in" chip counts and lists. */
@@ -127,18 +150,22 @@ export const hasWayIn = (r: Pick<TRow, "ways" | "warm" | "lockedWay"> | null | u
  *   saved     an open deal in the pipeline, or saved before Saved was folded into it. A won client left the targets: it is
  *             the member's own now, never in this list (owner's experience audit, Dec 22, 2026)
  *   watching  the member follows it
+ *   friendly  a confirmed fractional hire is on file (lib/fracHires.ts), and it is not the member's own
+ *   hiring    hiring for their expertise now
  */
 export const TAB_HAS: Record<TabK, (r: TRow) => boolean> = {
-  opps: (r) => !r.hidden && !r.fit.client && !r.own && (r.hire || !!r.sign || (isGoodFit(r.fit) && hasWayIn(r))),
+  opps: (r) => !r.hidden && !r.notNow && !r.fit.client && !r.own && (r.hire || !!r.sign || (isGoodFit(r.fit) && hasWayIn(r))),
   all: (r) => !r.hidden,
   saved: (r) => r.open || (r.saved && !r.own),
   watching: (r) => !!r.i.c.following,
+  friendly: (r) => !r.hidden && !r.fit.client && !r.own && fracHires(r.i.c).n > 0,
+  hiring: (r) => !r.hidden && r.hire,
 };
 
-export type TabK = "opps" | "all" | "saved" | "watching";
+export type TabK = "opps" | "all" | "saved" | "watching" | "friendly" | "hiring";
 export type Tile = "all" | "hiring" | "ideal";
 export type QF = "fit" | "hiring" | "warm" | "new" | "raised12" | "raised36";
-export const TABS: readonly TabK[] = ["opps", "all", "saved", "watching"];
+export const TABS: readonly TabK[] = ["opps", "all", "saved", "watching", "friendly", "hiring"];
 export const TILES: readonly Tile[] = ["all", "hiring", "ideal"];
 
 /** The quick filters' tests, in the page's order (Targets.tsx draws their labels and icons). */
@@ -162,11 +189,31 @@ export interface TargetsAsk {
   tile: Tile;
   q: string;
   qf: QF | null;
+  /** Fractional Friendly's own filters. Left out with none on, and on every other tab. */
+  hired?: HiredAsk;
+  /** The new page's filters and order (RN_NEED). There even with none on: its answer carries the signals' counts and the filters' choices. */
+  f?: CoFilters;
 }
+/** Hired more than one, and a hire of this function, this kind of work, started in the last so many months, all of the same seat. */
+export type HiredAsk = {
+  repeat?: true;
+  fn?: string;
+  kind?: HireKind;
+  months?: number;
+};
+export const HIRED_MONTHS = [3, 6, 12] as const;
+/** Whether a company passes them. */
+export const hiredPass = (c: TRow["i"]["c"], a: HiredAsk, nowMs: number): boolean =>
+  (!a.repeat || fracHires(c, nowMs).n > 1) && (!(a.fn || a.kind || a.months) || hiredLike(c, { ...(a.kind ? { kinds: [a.kind] } : {}), ...(a.fn ? { fns: [a.fn] } : {}), ...(a.months ? { months: a.months } : {}) }, nowMs));
 
 /** The ask, read from text (the address's query of the paged read), each part kept only when it is one the page has. */
-export function targetsAsk(o: { tab?: string | null; tile?: string | null; q?: string | null; qf?: string | null }): TargetsAsk {
+export function targetsAsk(o: { tab?: string | null; tile?: string | null; q?: string | null; qf?: string | null; repeat?: string | null; fn?: string | null; kind?: string | null; months?: string | null; f?: unknown }): TargetsAsk {
+  const months = HIRED_MONTHS.find((m) => String(m) === o.months);
+  const kind = HIRE_KINDS.find((k) => k === o.kind);
+  const hired: HiredAsk = { ...(o.repeat === "1" ? { repeat: true as const } : {}), ...((FUNCTIONS as readonly string[]).includes(o.fn ?? "") ? { fn: o.fn! } : {}), ...(kind ? { kind } : {}), ...(months ? { months } : {}) };
   return {
+    ...(o.tab === "friendly" && Object.keys(hired).length ? { hired } : {}),
+    ...(o.f ? { f: coFilters(o.f) } : {}),
     tab: (TABS as readonly string[]).includes(o.tab ?? "") ? (o.tab as TabK) : "opps",
     tile: (TILES as readonly string[]).includes(o.tile ?? "") ? (o.tile as Tile) : "all",
     q: String(o.q ?? "").trim().toLowerCase().slice(0, 200),
@@ -185,12 +232,12 @@ export function idealTileWords(most: number, fit: number | null): string {
   return fit == null ? a : `${a} ${fit === 0 ? "None fits" : fit === 1 ? "1 fits" : `${n(fit)} fit`} every part.`;
 }
 
-export const askKey = (a: TargetsAsk) => JSON.stringify([a.tab, a.tile, a.q, a.qf]);
+export const askKey = (a: TargetsAsk) => JSON.stringify([a.tab, a.tile, a.q, a.qf, ...(a.hired || a.f ? [a.hired ?? null] : []), ...(a.f ? [a.f] : [])]);
 /** The ask a key stands for (the list an answer is of), or null for a key that is none. */
 export function askOfKey(key: string): TargetsAsk | null {
   try {
-    const [tab, tile, q, qf] = JSON.parse(key) as [string, string, string, string | null];
-    return targetsAsk({ tab, tile, q, qf });
+    const [tab, tile, q, qf, h, f] = JSON.parse(key) as [string, string, string, string | null, HiredAsk | null | undefined, CoFilters | undefined];
+    return targetsAsk({ tab, tile, q, qf, ...(h ? { repeat: h.repeat ? "1" : null, fn: h.fn, kind: h.kind, months: h.months ? String(h.months) : null } : {}), f });
   } catch {
     return null;
   }
@@ -219,7 +266,9 @@ export function tabOwnWords(tab: TabK, own: number | null): string {
 }
 
 /** The list is scoped: a tab of the member's own (Opportunities, In pipeline, Watching) or All with a question, chip or search on. */
-export const targetsScoped = (a: TargetsAsk) => a.tab !== "all" || a.tile !== "all" || !!a.q || !!a.qf;
+export const targetsScoped = (a: TargetsAsk) => a.tab !== "all" || a.tile !== "all" || !!a.q || !!a.qf || narrows(a.f);
+/** Each tab's list. */
+const LIST_OF: Record<TabK, (l: TargetLists) => TRow[]> = { opps: (l) => l.opps, all: (l) => l.all, saved: (l) => l.saved, watching: (l) => l.watching, friendly: (l) => l.friendly, hiring: (l) => l.hiring };
 
 /**
  * The list's heading and its empty state, from the ask and the server's counts (QA audit FUNC-6). A tab's own count
@@ -263,18 +312,34 @@ export function targetsWords(a: TargetsAsk, x: { n: number | null; own: number |
 
 /** The list before the quick filter (the chips count on it), and with it. */
 export function targetsList(l: TargetLists, a: TargetsAsk, nowMs = Date.now()) {
-  let xs = a.tab === "opps" ? l.opps : a.tab === "saved" ? l.saved : a.tab === "watching" ? l.watching : l.all;
+  let xs = LIST_OF[a.tab](l);
+  if (a.hired) xs = xs.filter((r) => hiredPass(r.i.c, a.hired!, nowMs));
   if (a.tile === "hiring") xs = xs.filter((r) => r.hire);
   if (a.tile === "ideal") xs = xs.filter((r) => isGoodFit(r.fit) && !r.own);
   if (a.q) xs = xs.filter((r) => r.i.hay.toLowerCase().includes(a.q));
+  const f = a.f;
+  if (f) xs = xs.filter((r) => passesFacts(f, coFactsOf(r.i.c), hasWayIn(r), r.ways?.at ?? 0));
   const chip = a.qf ? QF_TESTS.find((x) => x.k === a.qf) : null;
-  return { base: xs, rows: chip ? xs.filter((r) => chip.f(r, nowMs)) : xs };
+  let rows = chip ? xs.filter((r) => chip.f(r, nowMs)) : xs;
+  if (f?.sig) rows = rows.filter((r) => rowSig(r) === f.sig);
+  if (f?.sort) {
+    const turn = f.rev ? -1 : 1;
+    const by =
+      f.sort === "fit" ? (x: TRow, y: TRow) => turn * (y.fit.order - x.fit.order)
+      : f.sort === "name" ? (x: TRow, y: TRow) => turn * x.i.c.name.localeCompare(y.i.c.name)
+      : byOrder<TRow>(f.sort, !!f.rev, { day: rowDay, facts: (r) => coFactsOf(r.i.c) })!;
+    rows = [...rows].sort(by);
+  }
+  return { base: xs, rows };
 }
+/** The kind of signal a row's card is about, and its day. */
+export const rowSig = (r: TRow): Sig | null => sigOf(r.hire, r.said, TAB_HAS.opps(r));
+export const rowDay = (r: Pick<TRow, "hire" | "said" | "role">): string => dayOf(r.hire, r.role && openSince(r.role.e), r.said);
 
 /** Every number the page shows, on every company (never only the rows on screen). */
 export interface TargetsCounts {
   /** Each tab's own companies. All Companies is null on what the server sends (memberCounts): every company on Merlin is never counted. */
-  tabs: Record<Exclude<TabK, "all">, number> & { all: number | null };
+  tabs: Record<Exclude<TabK, "all" | "friendly" | "hiring">, number> & Record<"all" | "friendly" | "hiring", number | null>;
   /** Each quick filter's companies. Null on what the server sends for a chip that would say close to Merlin's size (memberCounts). */
   qf: Record<QF, number | null>;
   /**
@@ -294,6 +359,9 @@ export interface TargetsCounts {
   n: number | null;
   /** Companies under In pipeline that were saved before Saved was folded into the pipeline and are not in it. */
   savedOnly?: number;
+  /** The new page's (TargetsAsk.f): each kind of signal among the rows its other filters leave, and what those filters offer. Null on what the server sends for All: it has some, never how many. */
+  sigs?: Record<Sig, number | null>;
+  choices?: CoChoices;
 }
 
 /**
@@ -310,14 +378,22 @@ export function memberCounts(c: TargetsCounts, a: TargetsAsk, me?: MeLike): Targ
   const qf = Object.fromEntries(
     Object.entries(c.qf).map(([k, v]) => [k, v === null ? null : !baseScoped && !hireOk && (k === "hiring" || k === "new") ? null : chipCount(v, total, baseScoped)]),
   ) as Record<QF, number | null>;
-  return { ...c, qf, hiring: hireOk ? c.hiring : null, tabs: { ...c.tabs, all: null }, n: targetsScoped(a) ? c.n : null };
+  // Fractional Friendly is of every company too: over half of them says none, and nor does its list with nothing else on.
+  const friendly = c.tabs.friendly === null ? null : chipCount(c.tabs.friendly, total, false);
+  const bare = !a.hired && a.tile === "all" && !a.q && !a.qf && !narrows(a.f);
+  // The new page's filters could take every size or place in turn. All never counts there, and nor does what is over half of every company.
+  const wide = !!a.f && (a.tab === "all" || (a.tab === "friendly" && c.n !== null && chipCount(c.n, total, false) === null));
+  const noSigs = wide || (a.tab === "friendly" && friendly === null);
+  const sigs = c.sigs && noSigs ? (Object.fromEntries(Object.entries(c.sigs).map(([k, v]) => [k, v ? null : 0])) as Record<Sig, number | null>) : c.sigs;
+  const hidden = bare && ((a.tab === "friendly" && friendly === null) || (a.tab === "hiring" && !hireOk));
+  return { ...c, ...(sigs ? { sigs } : {}), qf, hiring: hireOk ? c.hiring : null, tabs: { ...c.tabs, all: null, friendly, hiring: hireOk ? c.tabs.hiring : null }, n: targetsScoped(a) && !hidden && !wide ? c.n : null };
 }
 
-export function targetsCounts(l: TargetLists, base: TRow[], n: number, infos: readonly CoInfo[], me: MeLike, nowMs = Date.now()): TargetsCounts {
+export function targetsCounts(l: TargetLists, base: TRow[], n: number, infos: readonly CoInfo[], me: MeLike, nowMs = Date.now(), a?: TargetsAsk): TargetsCounts {
   const qf = {} as Record<QF, number>;
   for (const x of QF_TESTS) qf[x.k] = base.filter((r) => x.f(r, nowMs)).length;
   return {
-    tabs: { opps: l.opps.length, all: l.all.length, saved: l.saved.length, watching: l.watching.length },
+    tabs: { opps: l.opps.length, all: l.all.length, saved: l.saved.length, watching: l.watching.length, friendly: l.friendly.length, hiring: l.hiring.length },
     qf,
     ideal: l.all.filter((r) => isGoodFit(r.fit) && !r.own).length,
     // Of the ones the tile counts: a company of the member's own, or one they hid, is in neither, so "fit every part" is never above "match most".
@@ -326,5 +402,6 @@ export function targetsCounts(l: TargetLists, base: TRow[], n: number, infos: re
     hiddenN: l.hiddenN,
     n,
     savedOnly: l.saved.filter((r) => !r.open).length,
+    ...(a?.f ? { sigs: Object.fromEntries(SIGS.map((k) => [k, base.filter((r) => rowSig(r) === k).length])) as Record<Sig, number>, choices: choicesOf(LIST_OF[a.tab](l).map((r) => coFactsOf(r.i.c))) } : {}),
   };
 }

@@ -196,11 +196,11 @@ const as = async <X,>(v: "1" | "owner" | null, f: () => Promise<X>): Promise<X> 
 const opps = async (k: Who) => names((await TP.targetsPage(TOK[k], TM.targetsAsk({ tab: "opps" }), 0, 200))!.targets.rows.map((r) => r.id));
 /** The sidebar's number, worked out as the browser does: the table, the ways in and the signs the read of them carries. */
 const sidebar = async (k: Who) => {
-  const [v, p, w, signs] = await Promise.all([T.buildView(TOK[k]), pathsView(TOK[k]) as Any, warmView(TOK[k]) as Any, NS.needIds(TOK[k])]);
+  const [v, p, w, signs] = await Promise.all([T.buildView(TOK[k]), pathsView(TOK[k]) as Any, warmView(TOK[k]) as Any, NS.needNow(TOK[k])]);
   const entries = (await T.loadState()).pipeline?.[`m_${k}`]?.entries ?? [];
   const set = (stages: string[], not = false) => new Set(entries.filter((e) => stages.includes(e.stage) !== not).map((e) => pub(e.companyId)));
   const infos = PM.deriveAll(v.companies);
-  return TM.targetLists(TM.targetRows(TM.baseRows(infos, v.me!), v.me!, { counts: p?.on ? p.counts : null, warm: w?.on ? w.rows : null, lockedAt: w?.on ? w.lockedAt ?? null : null, signs, inPipe: set(["lost", "notnow"], true), open: set(["lost", "notnow", "won"], true) })).opps.length;
+  return TM.targetLists(TM.targetRows(TM.baseRows(infos, v.me!), v.me!, { counts: p?.on ? p.counts : null, warm: w?.on ? w.rows : null, lockedAt: w?.on ? w.lockedAt ?? null : null, signs: signs?.signs ?? null, off: signs?.off ?? null, inPipe: set(["lost", "notnow"], true), open: set(["lost", "notnow", "won"], true) })).opps.length;
 };
 const ctx = async (k: Who) => ({ member: (await T.memberForToken(TOK[k]))!, origin: "https://merlin.example" }) as Any;
 const found = async (k: Who, a: Any = {}) => (await J.findClients(await ctx(k), { limit: 10, ...a })) as Any;
@@ -337,7 +337,7 @@ const h = FH.hiresOf(rec([s1({ start: "2024-05" }), s1({ function: "RevOps", sta
 check("counts, functions and the month of the last, each kind apart", h.Fractional.n === 3 && h.Fractional.fns.join() === "Sales,RevOps" && h.Fractional.last === "2025-03" && h.Interim.n === 1 && h.Interim.last === "2026-01", h);
 check("a firm that places fractionals has none", FH.hiresOf(rec([s1({})], { firm: true }), NOW).Fractional.n === 0 && !FH.hiredLike(rec([s1({})], { firm: true }), {}, NOW));
 check("the filter asks one seat for all of it", FH.hiredLike(rec([s1({})]), { fns: ["Sales"] }, NOW) && !FH.hiredLike(rec([s1({ start: "2020-01" }), s1({ function: "RevOps", start: new Date(NOW - 40 * DAY).toISOString().slice(0, 7) })]), { fns: ["Sales"], months: 6 }, NOW) && !FH.hiredLike(rec([s1({ type: "Interim" })]), {}, NOW));
-check("everyone else reads as not confirmed, never as never", FH.NO_HIRE_WORDS === "No confirmed hire");
+check("a company with no known fractional hire has no label at all", !("NO_HIRE_WORDS" in FH));
 
 console.log("\n7. Same and Close");
 const { closestCase } = await import("../lib/evidence/closest");
@@ -357,6 +357,55 @@ const proof = { id: "k1", client: "A SaaS company", industry: "SaaS", size: "51�
 const work = () => ({ founderLed: false, reasons: [], openFns: ["Sales"], endedFns: [] });
 const free = { industry: "SaaS", size: "201–500", work };
 check("the page's proof reads the seats only with the switch on", closestCase([proof], { industry: "SaaS", size: "51–200", work })?.same.length === 2 && closestCase([{ ...proof, strict: true as const }], { industry: "SaaS", size: "51–200", work })?.same.length === 3 && closestCase([{ ...proof, strict: true as const }], free)?.label !== undefined);
+
+console.log("\n8. The Companies page");
+{
+  const W = await import("../app/post/ui3/companies/words");
+  const CF = await import("../app/post/ui3/companies/filters");
+  const on = (d: number) => dago(d);
+  const month = (d: number) => ((x) => `${["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][x.getUTCMonth()]}${x.getUTCFullYear() === new Date(NOW).getUTCFullYear() ? "" : ` ${x.getUTCFullYear()}`}`)(new Date(NOW - d * DAY));
+  const says = (kind: string, say: Any, d = 10) => W.sigHead({ kind, line: "The line from before", at: on(d), say } as Any, NOW);
+  for (const [k, say, want, d] of [
+    ["adjacent", { fn: "Finance" }, "Hired a fractional Finance leader"], ["departure", { fn: "Sales", job: "VP of Sales" }, "No longer lists a VP of Sales"], ["gap", { fn: "Sales" }, "No sales leader listed"], ["gap", { fn: "RevOps" }, "No RevOps leader listed"],
+    ["sales-build", { fn: "Sales", n: 5 }, "Hiring 5 salespeople"], ["team-build", { fn: "Marketing", n: 4 }, "Hiring 4 in Marketing"], ["first-seats", { fn: "Marketing", first: 1 }, "Hiring its first marketer"], ["first-seats", { fn: "Finance", first: 1 }, "Making its first Finance hire"],
+    ["first-managers", {}, "Hiring its first managers"], ["headcount", { size: "51\u2013200" }, "Grew to 51\u2013200 people"], ["leader-seat", { fn: "Sales", job: "VP of Sales" }, "Hiring a VP of Sales"], ["stale-seat", { job: "VP of Sales" }, "Still hiring a VP of Sales after 74 days", 74],
+    ["stale-seat", { job: "VP of Sales", again: 1 }, "Reposted its VP of Sales job", 74], ["arrival", { fn: "Marketing", job: "CMO" }, "New CMO"], ["leader-change", { fn: "Executive" }, "New CEO"], ["migration", { to: "Salesforce" }, "Switching to Salesforce"], ["migration", { to: "CRM" }, "Switching to a new CRM"],
+    ["gtm-ai", {}, "Hiring its first GTM engineer"], ["partner-program", { job: "Head of Partnerships" }, "Hiring its first partnerships lead"], ["trust", { job: "Head of Security" }, "Hiring its first security lead"], ["trust", { job: "Director of Compliance" }, "Hiring its first compliance lead"],
+    ["seat-need", { fn: "RevOps", gone: 1 }, "No longer lists a RevOps leader"], ["seat", { fn: "Finance" }, "Fractional Finance role just ended", 60], ["seat", { fn: "Finance" }, `Fractional Finance role ended in ${month(61)}`, 61],
+  ] as [string, Any, string, number?][]) check(`says: ${want}`, says(k, say, d) === want, says(k, say, d));
+  check("  a fact that is missing leaves the line there was", says("departure", {}) === "The line from before" && says("migration", {}) === "The line from before");
+  check("hired: the functions and the month", W.hiredSay(1) === "Hired 1 fractional" && W.hiredSay(4) === "Hired 4 fractionals" && W.hiredLine({ n: 4, fns: ["Marketing", "Finance", "RevOps"], last: "2026-10" }) === "Marketing, Finance and RevOps. Most recent: October 2026." && W.hiredLine({ n: 2, fns: ["Marketing"], last: "2026-05" }) === "Both in Marketing. Most recent: May 2026." && W.hiredLine({ n: 3, fns: ["Marketing"], last: null }) === "All in Marketing." && W.hiredLine({ n: 1, fns: ["Marketing"], last: "2026-10" }) === "In Marketing. Most recent: October 2026.");
+  check("never \"bought\", \"left\" or \"No confirmed hire\" in its words", !/\bbought\b|\bleft\b|No confirmed/i.test(JSON.stringify([W.W, Object.values(W.SIG_SAY), W.KNOW_SAY, W.CO_TABS, W.HEADS])));
+
+  const page = (k: Who, a: Any) => as("1", async () => (await TP.targetsPage(TOK[k], TM.targetsAsk({ f: {}, ...a }), 0, 200))!);
+  const byOff = (k: Who, a: Any) => as("1", async () => { process.env.RN_LIST_INDEX = "off"; try { return (await TP.targetsPage(TOK[k], TM.targetsAsk({ f: {}, ...a }), 0, 200))!; } finally { delete process.env.RN_LIST_INDEX; } });
+  for (const k of ["vera", "marcus", "dana", "renee"] as Who[]) {
+    const o = (await page(k, { tab: "opps" })).targets;
+    const n = CF.SIGS.map((x) => o.counts.sigs![x]!);
+    check(`${k}: the chips add up to Opportunities`, n.reduce((a, b) => a + b, 0) === o.counts.tabs.opps && o.counts.tabs.opps === o.rows.length && o.rows.length > 0, [o.counts.sigs, o.counts.tabs.opps, o.rows.length]);
+    let ok = true;
+    for (const [i, sig] of CF.SIGS.entries()) {
+      const r = (await page(k, { tab: "opps", f: { sig } })).targets;
+      ok &&= r.rows.length === n[i] && r.counts.n === n[i] && r.rows.every((x: Any) => x.sig === sig);
+    }
+    check("  each chip lists as many as it says", ok);
+    const all = (await page(k, { tab: "all" })).targets.counts;
+    check("  All says no number, on its tab, its list or its chips", all.tabs.all === null && all.n === null && CF.SIGS.every((x) => all.sigs![x] === null || all.sigs![x] === 0), all);
+    const some = (await page(k, { tab: "all", f: { industry: ["SaaS"], sig: "hiring" } })).targets.counts;
+    check("  nor with filters on", some.n === null && CF.SIGS.every((x) => !some.sigs![x]), some);
+    for (const a of [{ tab: "opps" }, { tab: "all", f: { sort: "date" } }, { tab: "friendly", repeat: "1" }, { tab: "opps", f: { sort: "people", rev: true } }]) check(`  the same page without the index: ${JSON.stringify(a)}`, JSON.stringify((await page(k, a)).targets) === JSON.stringify((await byOff(k, a)).targets));
+  }
+  const dated = (await page("marcus", { tab: "opps", f: { sort: "date" } })).targets.rows.map((r: Any) => r.said?.at ?? "").filter(Boolean);
+  check("Newest: the latest day first", dated.length > 2 && [...dated].sort().reverse().join() === dated.join(), dated);
+  const free = await page("renee", { tab: "opps" });
+  check("Free: the same page with no locked company's name in it", free.targets.rows.length > 0 && companies.filter((c) => free.companies.some((x: Any) => x.id === pub(c.id) && x.hidden)).every((c) => !JSON.stringify(free).includes(c.fields.name)));
+  const { cleanPlace } = (await import("../lib/hunt")) as Any;
+  {
+    const co = encodeURIComponent(JSON.stringify({ t: "opps", f: { sig: "hiring", industry: ["SaaS", "Freight & Trucking"], size: ["51\u2013200"] } }));
+    check("a saved view keeps what the page asked", new URLSearchParams(cleanPlace(`?t=companies&co=${co}`)).get("co") === decodeURIComponent(co), cleanPlace(`?t=companies&co=${co}`));
+  }
+  check("off: nothing of it is sent", await as(null, async () => !/"coTabs"/.test(JSON.stringify((await T.buildView(TOK.marcus)).me))));
+}
 
 if (process.argv.includes("--lists"))
   for (const [k, , fn] of people) console.log(`\n${k} (${fn})`, JSON.stringify({ oppsBefore: before[k].opps, oppsAfter: after[k].opps, clientsBefore: before[k].clients, clientsAfter: after[k].clients }, null, 1));

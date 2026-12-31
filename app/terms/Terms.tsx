@@ -12,8 +12,8 @@ import { CONFIRM_FIRST, CONFIRM_MONTHS, CONFIRM_WRONG_RULE } from "@/lib/confirm
 import { CLOSE_PROPOSALS, EXTEND_DAYS, FREE_SAVED_VIEWS, PACK_PROPOSALS, PAUSE_MONTHS, PRICES, TIER_NAME, TOPUP_CREDITS, TRIAL_LABEL, TRIAL_PROPOSALS } from "@/lib/billing/rules";
 import { CLOSE_ADDS, PLAN_ROWS, PRO_LEAVES_OUT, plansShown, proLeavesOut, rowsShown, rowsSoon } from "@/lib/billing/compare";
 import { planShow } from "@/lib/soon";
-import { TERMS, dayWords, policyStarted } from "@/lib/policy/core";
-import { SITES_UPDATED, sitesSaid } from "@/lib/policy/visitors";
+import { TERMS, TERMS_17, dayWords, policyStarted } from "@/lib/policy/core";
+import { NAMED_117, SITES_UPDATED, sitesSaid } from "@/lib/policy/visitors";
 import { EARN_CAP, OPEN_LINE, REFERRAL_BONUS, TRIAL_OPENS_DAILY } from "@/lib/tableFields";
 import { FREE_EMAILS_SAY, firstReplyOn } from "@/lib/firstReplyWords";
 import { said } from "@/lib/policy/uses";
@@ -34,6 +34,11 @@ export const PRO_LEAVES_OUT_SAY = sayList(PRO_LEAVES_OUT.map((x, i) => (i ? x.ch
 
 /** What Free gets in Slack (RN_FREE_SLACK), new in 1.7: said until 1.7 starts, as its notice, and from then only while the switch is on. */
 export const FREE_SLACK_TERMS = "In Slack, one company a day with its name hidden, and the new open roles each week.";
+
+/** Visitors+ (RN_LOOK_PLUS), new in 1.8, in the owner's own words (Dec 31, 2026). Said whether it is on or not: paid plans apply only while Merlin offers them. */
+export const VISITORS_PLUS_TERMS = "Visitors+ shows you up to 500 company names a month in Visitors for $35 a month. Pro's 75 names are part of the 500. Visitors+ is a separate subscription. It renews each month until you cancel it in Plan and billing. It needs a paid Pro plan and ends when Pro ends.";
+/** What 1.8 says that 1.7 didn't, a sentence each. */
+export const TERMS_CHANGES_18 = [NAMED_117, "Visitors+ is a new subscription: up to 500 company names a month in Visitors for $35 a month."] as const;
 
 /** A paid plan in the Terms: its price and line from PLANS, and its column of PLAN_ROWS. */
 function PaidPlan({ k }: { k: "pro" | "close" }) {
@@ -75,7 +80,8 @@ function PaidPlan({ k }: { k: "pro" | "close" }) {
 /** How long a signing link works (lib/proposals/store.ts SIGN_DAYS; that module reads the server's state, so the number is repeated here and checked by scripts/test-legal.mts). */
 export const SIGN_LINK_DAYS = 30;
 
-export function TermsView({ support, starter }: { support: string | null; starter: number }) {
+/** `v17`: version 1.7 as it was published, for members until 1.8 starts for them. */
+export function TermsView({ support, starter, v17 = false }: { support: string | null; starter: number; v17?: boolean }) {
   const law = GOVERNING_LAW;
   const s = said();
   const parts: Part[] = [
@@ -116,7 +122,7 @@ export function TermsView({ support, starter }: { support: string | null; starte
               <h3 className="df-h3">Free</h3>
               <p>
                 {starter} credits to start. You earn {CONTACT_EARN_SAY} for each missing email or phone number you add (and {CONTACT_CONFIRMED_SAY}, once, when another member confirms it), {OTHER_EARN_SAY} for any other missing fact, and 1 for confirming a fact another member added (the first {CONFIRM_FIRST} members for a new fact, then 1 member every {CONFIRM_MONTHS} months once it is verified), up to {EARN_CAP} {EARN_WINDOW}. {CONFIRM_WRONG_RULE} {FREE_SAVED_VIEWS} saved view with the weekly email, the
-                median rates in the benchmarks.{planShow().freeSlack || !policyStarted(undefined, TERMS) ? ` ${FREE_SLACK_TERMS}` : ""} Agent access, connecting your own assistant to Merlin, is not included: it is on {planShow().closeHidden ? TIER_NAME.pro : `${TIER_NAME.pro} and ${TIER_NAME.close}`}.
+                median rates in the benchmarks.{planShow().freeSlack || !policyStarted(undefined, TERMS_17) ? ` ${FREE_SLACK_TERMS}` : ""} Agent access, connecting your own assistant to Merlin, is not included: it is on {planShow().closeHidden ? TIER_NAME.pro : `${TIER_NAME.pro} and ${TIER_NAME.close}`}.
               </p>
             </li>
             <li>
@@ -134,6 +140,12 @@ export function TermsView({ support, starter }: { support: string | null; starte
                 ${PRICES.topup} for {TOPUP_CREDITS} credits, once, on any plan.
               </p>
             </li>
+            {!v17 && (
+              <li data-terms-visitors-plus>
+                <h3 className="df-h3">Visitors+</h3>
+                <p>{VISITORS_PLUS_TERMS}</p>
+              </li>
+            )}
             {!planShow().closeHidden && (
               <li>
                 <h3 className="df-h3">Proposal pack</h3>
@@ -207,7 +219,7 @@ export function TermsView({ support, starter }: { support: string | null; starte
             <li>harass, threaten or mislead anyone, or pretend to be someone else;</li>
             <li>send spam, or outreach that breaks anti-spam or privacy law, such as the CAN-SPAM Act. Honour every request to stop, and say who you are;</li>
             <li>use what you see on Merlin to decide on someone&apos;s employment, credit, insurance or housing;</li>
-            {sitesSaid() ? <li>put Merlin&apos;s line for Who&apos;s looking on a website that isn&apos;t yours. Add only a website that is yours, and say on its privacy page what the line does;</li> : null}
+            {sitesSaid() ? <li>put Merlin&apos;s line for {v17 ? "Who's looking" : "Visitors"} on a website that isn&apos;t yours. Add only a website that is yours, and say on its privacy page what the line does;</li> : null}
             <li>add anything false, unlawful or that you aren&apos;t allowed to share.</li>
           </ul>
           <p className="cl-p">Outreach you send from what you find on Merlin is yours. You are responsible for following the law that applies to it.</p>
@@ -384,10 +396,24 @@ export function TermsView({ support, starter }: { support: string | null; starte
       id: "changes",
       title: "Changes to these terms",
       body: (
-        <p className="cl-p">
-          When these terms change, we update the effective date and version at the top. If a change matters, we post the new version here and in Settings, with the day it starts, before it takes effect.
-          Using Merlin after that means you accept the new terms.
-        </p>
+        <>
+          <p className="cl-p">
+            When these terms change, we update the effective date and version at the top. If a change matters, we post the new version here and in Settings, with the day it starts, before it takes effect.
+            Using Merlin after that means you accept the new terms.
+          </p>
+          {!v17 && (
+            <>
+              <p className="cl-p">
+                What version {TERMS.version} says that <a href={`/terms?v=${TERMS_17.version}`}>{TERMS_17.version}</a> didn&apos;t:
+              </p>
+              <ul className="df-bullets">
+                {TERMS_CHANGES_18.map((x) => (
+                  <li key={x}>{x}</li>
+                ))}
+              </ul>
+            </>
+          )}
+        </>
       ),
     },
     {
@@ -403,9 +429,20 @@ export function TermsView({ support, starter }: { support: string | null; starte
   return (
     <LegalShell
       title="Terms of Service"
-      version={TERMS_VERSION}
-      effective={{ day: TERMS_EFFECTIVE, words: TERMS_EFFECTIVE_WORDS, soon: new Date().toISOString().slice(0, 10) < TERMS_EFFECTIVE }}
-      updated={sitesSaid() && SITES_UPDATED > TERMS.released ? { day: SITES_UPDATED, words: dayWords(SITES_UPDATED, true) } : undefined}
+      version={v17 ? TERMS_17.version : TERMS_VERSION}
+      effective={v17 ? { day: TERMS_17.starts, words: dayWords(TERMS_17.starts, true), soon: !policyStarted(undefined, TERMS_17) } : { day: TERMS_EFFECTIVE, words: TERMS_EFFECTIVE_WORDS, soon: !policyStarted(undefined, TERMS) }}
+      note={
+        v17 ? (
+          <>
+            This version {policyStarted(undefined, TERMS) ? "covered" : "covers"} members who joined before version {TERMS.version}, until that one {policyStarted(undefined, TERMS) ? "started" : "starts"} for them on {TERMS_EFFECTIVE_WORDS}. <a href="/terms">Version {TERMS.version}</a> says what is new under &quot;Changes to these terms&quot;.
+          </>
+        ) : policyStarted(undefined, TERMS) ? undefined : (
+          <>
+            People who join Merlin from {dayWords(TERMS.released, true)} agree to this version as they join. If you joined before that, it starts for you on {TERMS_EFFECTIVE_WORDS}, and <a href={`/terms?v=${TERMS_17.version}`}>version {TERMS_17.version}</a> covers you until then.
+          </>
+        )
+      }
+      updated={sitesSaid() && SITES_UPDATED > (v17 ? TERMS_17 : TERMS).released ? { day: SITES_UPDATED, words: dayWords(SITES_UPDATED, true) } : undefined}
       intro={
         <p className="cl-p">
           The short version: add only what you are allowed to share, use the data fairly and lawfully, check what matters before you rely on it, and cancel a paid plan whenever you

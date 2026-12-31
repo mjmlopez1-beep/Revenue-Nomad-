@@ -262,7 +262,7 @@ export function releaseEvent(a: Asked): Release {
       const closed = /\b(?:has |have |today |successfully )?(?:completed|closed|finali[sz]ed) (?:the |its |our |their )?(?:\S+ ){0,4}?(?:acquisition|merger|purchase|transaction|combination)\b|\bcompletes\b|\b(?:completion|closing) of (?:the |its |our )?(?:\S+ ){0,3}?(?:acquisition|merger|transaction)\b|\b(?:transaction|acquisition|merger|deal) (?:has |was |is )?(?:now )?(?:closed|completed?|final)\b/i;
       const ahead = /\b(?:definitive|binding|merger|purchase) (?:\S+ )?agreement\b|\bagree(?:d|s|ment) to (?:acquire|be acquired|buy|purchase|merge|combine)\b|\b(?:intends?|intent|intention|plans?|will|to) (?:acquire|merge with|buy|combine with|be acquired)\b|\bexpected to (?:close|be completed|complete)\b|\bsubject to\b[^.]{0,80}\b(?:closing conditions|approvals?)\b/i;
       if (!closed.test(whole) && ahead.test(whole)) event.signed = true;
-      // "has been closed subject to..." and a deal that fell through are neither.
+      if (head.side === "buyer") event.who = head.about.slice(0, 60);
       event.about = markOf(geoKey(head.about.split(" ").slice(0, 2).join(" ")));
       break;
     }

@@ -157,7 +157,8 @@ export async function newsOne(t: NewsTarget, o: NewsOpts = {}): Promise<NewsOutc
     const mark = markOf(x.url);
     if (known.has(mark) || res.seen.includes(mark)) continue;
     if (!headlineEvent(x.title, pattern, t.home)) {
-      if (urls.has(x.url) && passed++ < NEWS_PASSED_MAX) res.rows.push({ site: t.domain, title: x.title, why: "the headline is no event", at: now });
+      // A menu's own words ("Product", "About us") are no headline.
+      if (urls.has(x.url) && x.title.split(" ").length > 3 && passed++ < NEWS_PASSED_MAX) res.rows.push({ site: t.domain, title: x.title, why: "the headline is no event", at: now });
       continue;
     }
     const p = await get(x.url);

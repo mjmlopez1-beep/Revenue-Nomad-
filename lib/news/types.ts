@@ -8,8 +8,8 @@
  *                   (State.newsJob.dry, gone after NEWS_DRY_DAYS), and changes nothing a member sees
  *   RN_NEWS=1       on: what was read counts in Crystal Ball (lib/radar/wave1.ts)
  *
- * Only a dated event is kept, never its words, its title or anybody's name. The other company in a deal is kept as a mark
- * only, so a deal signed and the same deal closed are one.
+ * Only a dated event is kept, never its words, its title or a person's name. A company it acquired is kept by name; any other
+ * company in a deal as a mark only.
  */
 export type NewsKind = "joined" | "market" | "site" | "launch" | "ending" | "cut";
 export const NEWS_KINDS: readonly NewsKind[] = ["joined", "market", "site", "launch", "ending", "cut"];
@@ -32,6 +32,8 @@ export interface NewsEvent {
   about: string;
   /** joined: it bought the other company, or the two merged. A company that was bought itself is "bought". */
   side?: "buyer" | "merged" | "bought";
+  /** joined: the company it acquired, as its headline names it. */
+  who?: string;
   /** joined: signed and not closed yet. */
   signed?: true;
   /** market, site: the country, or a part of the world ("Europe"). */

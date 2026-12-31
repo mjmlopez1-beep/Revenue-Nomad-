@@ -18,7 +18,9 @@
 import { buildView, loadState, memberForToken, recordsAlone, stateVersion, tableHolds } from "./table";
 import { pathsView } from "./paths";
 import { warmView } from "./paths/ways";
-import { needIds } from "./needSigns";
+import { needNow } from "./needSigns";
+import type { RadarSigView } from "./radar/types";
+import type { Sig } from "@/app/post/ui3/companies/filters";
 import { detectNow, pipelineStagesFor, pipelineViewFor } from "./pipelineActions";
 import { isOpen } from "./pipeline";
 import { packCompany, packedOwn } from "./viewWire";
@@ -27,12 +29,12 @@ import type { WarmRow } from "./paths/types";
 import { heavyLoad, lastWrite } from "./readShare";
 import { roughBytes } from "./room";
 import {forcedVersion, mayServe } from "./fresh";
-import { askSteps, listAsk, listBytes, memberListSteps, waysBytes, rowAt, type ListInput, type MemberList } from "./list/targets";
+import { askSteps, listAsk, sigAt, listBytes, memberListSteps, waysBytes, rowAt, type ListInput, type MemberList } from "./list/targets";
 import { inOrder, inTurn, ordered, runSliced } from "./radar/steps";
 import { timed } from "./slow";
 import { viewLoad } from "./viewQueue";
 import { deriveAll, type CoInfo } from "@/app/post/model";
-import { askKey, baseRows, memberCounts, targetLists, targetRows, targetsCounts, targetsList, type TargetLists, type TargetsAsk, type TargetsCounts } from "@/app/post/ui3/targetsModel";
+import { askKey, baseRows, memberCounts, rowSig, targetLists, targetRows, targetsCounts, targetsList, type TargetLists, type TargetsAsk, type TargetsCounts } from "@/app/post/ui3/targetsModel";
 
 /** Rows a page carries. */
 export const TARGETS_PAGE = 50;
@@ -47,11 +49,15 @@ const KEEP_MEMBERS = 6;
 export interface TargetsRowWire {
   id: string;
   own: boolean;
-  ways: { n: number; first: number } | null;
+  ways: { n: number; first: number; at?: number } | null;
   warm: WarmRow | null;
   lockedWay: boolean;
   inPipe: boolean;
   open: boolean;
+  /** What Crystal Ball sees there for the member (RN_NEED, lib/needSigns.ts). */
+  said?: RadarSigView;
+  /** The kind of signal its card is about (companies/filters.ts), on the new page's ask. */
+  sig?: Sig;
 }
 
 export interface TargetsAnswer {
@@ -73,7 +79,15 @@ export interface TargetsAnswer {
   companies: CompanyRec[];
 }
 
-type Kept = { member: string; version: number; day: number; at: number; me: Me; infos: CoInfo[]; lists: TargetLists; pathsOn: boolean; viewVersion: string };
+type Said = ReadonlyMap<string, RadarSigView> | null;
+type Bought = ReadonlyMap<string, string> | null;
+/** A row with what Crystal Ball sees there. A locked company never says whom it acquired: that would name it. */
+const withSaid = (w: TargetsRowWire, c: CompanyRec, said: Said, bought: Bought): TargetsRowWire => {
+  const x = said?.get(w.id);
+  const co = c.hidden ? undefined : bought?.get(w.id);
+  return x ? { ...w, said: co ? { ...x, say: { ...x.say, co } } : x } : w;
+};
+type Kept = { member: string; version: number; day: number; at: number; me: Me; infos: CoInfo[]; lists: TargetLists; pathsOn: boolean; viewVersion: string; said: Said; bought: Bought };
 const kept = new Map<string, Kept>();
 const flights = new Map<string, Promise<Kept>>();
 const dayOf = (ms: number) => Math.floor(ms / 86_400_000);
@@ -83,7 +97,7 @@ async function build(token: string, member: string, nowMs: number): Promise<Kept
   // When it started: a change of the member's own made while it was worked out leaves it stale.
   const startedAt = Date.now();
   // The pipeline is a list here: a read of it that fails fails the page's (it says so, with Try again), never "0 in your pipeline".
-  const [view, paths, warm, pipe, signs] = await Promise.all([buildView(token, { metrics: false }), pathsView(token, nowMs).catch(() => null), warmView(token, nowMs).catch(() => null), pipelineViewFor(token, nowMs), needIds(token, nowMs).catch(() => null)]);
+  const [view, paths, warm, pipe, need] = await Promise.all([buildView(token, { metrics: false }), pathsView(token, nowMs).catch(() => null), warmView(token, nowMs).catch(() => null), pipelineViewFor(token, nowMs), needNow(token, nowMs).catch(() => null)]);
   if (!view.me) throw new Error("signed out");
   const me = view.me;
   const infos = deriveAll(view.companies);
@@ -91,8 +105,8 @@ async function build(token: string, member: string, nowMs: number): Promise<Kept
   const w = warm && warm.on ? warm : null;
   const inPipe = new Set((pipe?.entries ?? []).filter((e) => !["lost", "notnow"].includes(e.stage)).map((e) => e.company));
   const open = new Set((pipe?.entries ?? []).filter((e) => isOpen(e.stage)).map((e) => e.company));
-  const lists = targetLists(targetRows(baseRows(infos, me), me, { counts: p?.counts ?? null, warm: w?.rows ?? null, lockedAt: w?.lockedAt ?? null, signs, inPipe, open }));
-  return { member, version, day: dayOf(nowMs), at: startedAt, me, infos, lists, pathsOn: !!p, viewVersion: view.version ?? "" };
+  const lists = targetLists(targetRows(baseRows(infos, me), me, { counts: p?.counts ?? null, warm: w?.rows ?? null, lockedAt: w?.lockedAt ?? null, signs: need?.signs ?? null, said: need?.said ?? null, off: need?.off ?? null, inPipe, open }));
+  return { member, version, day: dayOf(nowMs), at: startedAt, me, infos, lists, pathsOn: !!p, viewVersion: view.version ?? "", said: need?.said ?? null, bought: need?.bought ?? null };
 }
 
 /** The member's lists: kept, joined while being worked out, else worked out. */
@@ -134,7 +148,7 @@ const listsMax = () => ((n) => (Number.isFinite(n) && n > 0 ? n : 256))(Number(p
  * the member's own, or one that gates privacy or money.
  */
 export const WAYS_STALE_MS = 10 * 60_000;
-type Ways = { version: number; startedAt: number; at: number; day: number; x: Pick<ListInput, "counts" | "warm" | "lockedAt" | "signs">; pathsOn: boolean };
+type Ways = { version: number; startedAt: number; at: number; day: number; x: Pick<ListInput, "counts" | "warm" | "lockedAt" | "signs" | "said" | "off">; pathsOn: boolean; said: Said; bought: Bought };
 type Lists = { version: number; startedAt: number; at: number; day: number; me: Me; list: MemberList; /** What the records built for this member alone weigh, in bytes. */ alone: number; ways: Ways; mail: boolean; /** The member's pipeline as it was read (the very object: a change makes another). */ pipe: unknown; viewVersion: string; codes: View["codes"] };
 const lists = new Map<string, Lists>();
 const making = new Map<string, Promise<Lists>>();
@@ -190,10 +204,10 @@ function waysNow(token: string, member: string, nowMs: number): Promise<Ways> {
       const paths = await pathsView(token, nowMs).catch(() => null);
       await inTurn();
       const warm = await warmView(token, nowMs).catch(() => null);
-      const signs = await needIds(token, nowMs).catch(() => null);
+      const need = await needNow(token, nowMs).catch(() => null);
       const p = paths && paths.on ? paths : null;
       const w = warm && warm.on ? warm : null;
-      const ways: Ways = { version, startedAt, at: Date.now(), day: dayOf(nowMs), x: { counts: p?.counts ?? null, warm: w?.rows ?? null, lockedAt: w?.lockedAt ?? null, signs }, pathsOn: !!p };
+      const ways: Ways = { version, startedAt, at: Date.now(), day: dayOf(nowMs), x: { counts: p?.counts ?? null, warm: w?.rows ?? null, lockedAt: w?.lockedAt ?? null, signs: need?.signs ?? null, said: need?.said ?? null, off: need?.off ?? null }, pathsOn: !!p, said: need?.said ?? null, bought: need?.bought ?? null };
       const now = waysKept.get(member);
       if (!now || now.startedAt <= startedAt) {
         waysKept.set(member, ways);
@@ -319,13 +333,13 @@ function pageOf(k: Lists, member: string, ask: TargetsAsk, from: number, n: numb
   const { rows, counts } = listAsk(k.list, k.me, ask, nowMs);
   const start = Math.max(0, Math.min(Math.floor(from) || 0, rows.length));
   const size = Math.max(1, Math.min(Math.floor(n) || TARGETS_PAGE, TARGETS_ROWS_MAX));
-  const page = Array.from(rows.subarray(start, start + size), (x) => rowAt(k.list, x));
+  const page = Array.from(rows.subarray(start, start + size), (x) => ((r) => ((g) => (ask.f && g ? { c: r.c, wire: { ...r.wire, sig: g } as TargetsRowWire } : (r as { c: CompanyRec; wire: TargetsRowWire })))(ask.f ? sigAt(k.list, x) : null))(rowAt(k.list, x)));
   return {
     targets: {
       key: askKey(ask),
       from: start,
       next: start + page.length < rows.length ? start + page.length : null,
-      rows: page.map((r) => r.wire),
+      rows: page.map((r) => withSaid(r.wire, r.c, k.ways.said, k.ways.bought)),
       // Never every company's count (All Companies' tab, or its list with nothing on): memberCounts.
       counts: memberCounts(counts, ask, k.me),
       pathsOn: k.ways.pathsOn,
@@ -366,9 +380,9 @@ export async function targetsPage(token: string | null, ask: TargetsAsk, from = 
       key: askKey(ask),
       from: start,
       next: start + page.length < rows.length ? start + page.length : null,
-      rows: page.map((r) => ({ id: r.i.c.id, own: r.own, ways: r.ways, warm: r.warm, lockedWay: r.lockedWay, inPipe: r.inPipe, open: r.open })),
+      rows: page.map((r) => withSaid({ id: r.i.c.id, own: r.own, ways: r.ways, warm: r.warm, lockedWay: r.lockedWay, inPipe: r.inPipe, open: r.open, ...((g) => (ask.f && g ? { sig: g } : {}))(rowSig(r)) }, r.i.c, k.said, k.bought)),
       // Never every company's count (All Companies' tab, or its list with nothing on): memberCounts.
-      counts: memberCounts(targetsCounts(k.lists, base, rows.length, k.infos, k.me, nowMs), ask, k.me),
+      counts: memberCounts(targetsCounts(k.lists, base, rows.length, k.infos, k.me, nowMs, ask), ask, k.me),
       pathsOn: k.pathsOn,
       version: k.viewVersion,
     },

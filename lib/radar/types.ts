@@ -36,6 +36,7 @@
  * Every link opens that day's companies in the app (radarPath), each one a click from unlocked.
  */
 
+import type { NewsKind } from "../news/types";
 import type { RadarOutEntry, RadarOutRow } from "./out";
 import type { RadarTune } from "./tune";
 
@@ -495,10 +496,37 @@ export interface RadarRow {
   proof?: { line: string; label: "Same" | "Close" };
 }
 
+/**
+ * The facts of a signal's own line, apart, for a page that says them in its own words (app/post/ui3/companies/words.ts). Never more
+ * than the line says: a title only as the line may show it, and no person.
+ */
+export interface SigFacts {
+  fn?: string;
+  /** The job as posted, or the leader's as the team page had it: "VP of Sales". */
+  job?: string;
+  /** How many were posted. */
+  n?: number;
+  /** The first of its kind there. */
+  first?: 1;
+  /** Posted again. */
+  again?: 1;
+  /** The size it grew to. */
+  size?: string;
+  /** Several signs together (seat-need): its leader is no longer listed, or none is. */
+  gone?: 1;
+  none?: 1;
+  /** The system a posting says it is moving to: "Salesforce", or "CRM" where it names none. */
+  to?: string;
+  /** What its own news page told of (a new place in another country counts as a market). */
+  news?: NewsKind;
+  /** news: the company it acquired. Only where the member can see the company itself (lib/targetsPage.ts). */
+  co?: string;
+}
 /** One signal at a company, as the page reads it. */
 export interface RadarSigView {
   kind: RadarKind;
   line: string;
+  say?: SigFacts;
   band?: RadarBand;
   whyNow?: string;
   /** When the event happened (YYYY-MM-DD). */
@@ -591,6 +619,8 @@ export interface RadarSentRow {
   w?: string;
   /** When the signal happened (YYYY-MM-DD), when a hire is likely (months from now, as of `k`'s day), and its score (never shown). Rows kept before Crystal Ball's page explained them have none. */
   a?: string;
+  /** The line's facts, apart. */
+  f?: SigFacts;
   /** A state with no event date (a leadership gap): the page says "Ongoing" and never counts it new. Never with `a`. */
   o?: 1;
   h?: [number, number];

@@ -50,13 +50,16 @@ const rows: [string, string, string | null, string, string?][] = [
   ["e_med3", "Fractional Chief Medical Officer (CMO)", "Sales", "scan", "scan"],
   ["e_med4", "Fractional Chief Medical Officer", "Marketing", "scan"],
   ["e_medpast", "Chief Medical Officer", "Sales", "scan", "scan"],
+  ["e_sellmed", "VP Sales, Medical Director Programs", "Sales", "scan", "scan"],
+  ["e_mktmed", "Head of Marketing (works with our Chief Medical Officer)", "Marketing", "scan", "scan"],
+  ["e_sellpast", "VP Sales, Medical Director Network", "Sales", "scan", "scan"],
 ];
 const nameless = [["c_n1", "Healthcare Startup"], ["c_n2", "A Family Office"], ["c_n3", "Climate Tech Company"]] as const;
 const state = {
   ledger: [], unlocks: {}, profiles: { m1: { function: "Finance", onboarded: true } }, seen: { m1: iso(1) },
   companies: [...nameless.map(([id, name]) => ({ id, name, by: "scan", at: iso(20) })), { id: "c_theirs", name: "Fintech Startup", by: "m1", at: iso(20) }],
   engagements: rows.map(([id, , , by]) => ({ id, companyId: AT[id] ?? "c_hires", by, at: iso(20), source: by === "scan" ? "Demand scan" : "member" })),
-  scan: { roles: Object.fromEntries(rows.filter(([id]) => id !== "e_medpast").map(([id], i) => [`k${i}`, role(id, AT[id] ?? "c_hires")])), boards: {}, log: [] },
+  scan: { roles: Object.fromEntries(rows.filter(([id]) => id !== "e_medpast" && id !== "e_sellpast").map(([id], i) => [`k${i}`, role(id, AT[id] ?? "c_hires")])), boards: {}, log: [] },
   values: {
     "c_n3.website": live("climate-tech-company.test"),
     ...Object.fromEntries(rows.flatMap(([id, title, fn, by, filed]) => [[`${id}.role`, live(title, by)], [`${id}.status`, live("Open role", by)], [`${id}.type`, live("Fractional", by)], ...(fn ? [[`${id}.function`, live(fn, filed ?? "m1")]] : [])])),
@@ -94,7 +97,11 @@ for (const [title, label, want] of [
 check("  each is one the filters list", ["Other", "Technology", "Product"].every((f) => FUNCTIONS.includes(f)));
 eq("  a person's title that names none still has none", [functionOf("Chief Medical Officer"), functionOf("Chief Data Officer")], [null, null]);
 eq("  a role with no title to show never reads \"Fractional Other role\"", [roleByFunction("Other"), roleByFunction("Finance"), roleByFunction(null)], ["Fractional role", "Fractional Finance role", "Fractional role"]);
+const logged: string[] = [];
+const say = console.log;
+console.log = (...a: unknown[]) => (logged.push(a.join(" ")), say(...a));
 await table.loadState();
+console.log = say;
 const fnOn = async (id: string) => (await table.loadState()).values[`${id}.function`]?.value ?? null;
 eq("on file: roles the scan added with no function take one at the next start", [await fnOn("e_med"), await fnOn("e_data")], ["Other", "Technology"]);
 eq("  one a member added is left to them, and one a member filed stays", [await fnOn("e_mine"), await fnOn("e_kept")], [null, "People"]);
@@ -110,9 +117,24 @@ for (const t of ["Chief Medical Officer", "Fractional Chief Medical Officer (CMO
   eq(`medical: ${t}, whatever its board or posting says`, [roleFunction(t, cmoTags), roleFunction(t, none, "Marketing"), roleFunction(t, none, "Sales")], ["Other", "Other", "Other"]);
   check("  names no go-to-market function, and is nobody's sales or marketing head", !TF.GTM_FUNCTIONS.includes(functionOf(t) ?? "") && ["Sales", "Marketing"].every((f) => titleFit(t, f) !== 0 && [null, 40].includes(deciderRank(t, f, false)) && !isHeadOf(f, t)), [functionOf(t), ["Sales", "Marketing"].map((f) => [titleFit(t, f), deciderRank(t, f, false), isHeadOf(f, t)])]);
 }
+for (const [t, fn] of [
+  ["VP Sales, Medical Director Programs", "Sales"], ["Head of Marketing (works with our Chief Medical Officer)", "Marketing"], ["VP of Marketing, reporting to the Chief Medical Officer", "Marketing"],
+  ["Chief Revenue Officer, Medical Director Network", "Sales"], ["Account Executive, Medical Director Sales", "Sales"],
+] as const) {
+  eq(`a whole sales or marketing job before the medical title: ${t}`, [functionOf(t), roleFunction(t, none, "Other"), TF.clinicalLead(t)], [fn, fn, false]);
+}
+for (const t of ["Chief Medical Officer - Sales Enablement SaaS", "Interim CMO (Chief Medical Officer)", "Chief Commercial & Medical Officer", "Growth Stage Medical Director", "Marketing Agency Medical Director"]) check(`  still a medical lead: ${t}`, TF.clinicalLead(t));
 eq("  work that sells to doctors stays what it is", ["VP Sales, Medical Devices", "Director of Medical Marketing", "Head of Clinical Partnerships", "Chief Marketing Officer", "CMO"].map((t) => functionOf(t)), ["Sales", "Marketing", "Partnerships", "Marketing", "Marketing"]);
 eq("on file: one the scan filed under Marketing or Sales leaves it at the next start, open or past", [await fnOn("e_med2"), await fnOn("e_med3"), await fnOn("e_medpast")], ["Other", "Other", "Other"]);
 eq("  one a member filed stays", await fnOn("e_med4"), "Marketing");
+eq("  a sales or marketing job that only names one stays where it was, open or past", [await fnOn("e_sellmed"), await fnOn("e_mktmed"), await fnOn("e_sellpast")], ["Sales", "Marketing", "Sales"]);
+{
+  const v = (await table.loadState()).values;
+  eq("  the old function is kept on each one that moved", ["e_med2", "e_med3", "e_medpast", "e_sellmed"].map((id) => (v[`${id}.function`] as { was?: string }).was ?? null), ["Marketing", "Sales", "Sales", null]);
+  const said = logged.filter((x) => x.startsWith("Function refiled: "));
+  check("  and logged, by seat id and function alone", ["e_med2 Marketing > Other", "e_med3 Sales > Other", "e_medpast Sales > Other", "e_med none > Other"].every((x) => said.includes(`Function refiled: ${x}`)) && said.every((x) => /^Function refiled: \S+ [A-Z][\w ]*|none/.test(x) && !/Medical|Officer|Kestrel|Wrenfield/i.test(x)), said);
+  check("  and never sent to a member", !JSON.stringify(await table.buildView("tok-vera")).includes('"was":"'));
+}
 
 /* ---------- 2. "Associate Director" on a fractional board ---------- */
 

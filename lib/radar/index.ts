@@ -94,7 +94,7 @@ import { bandOf, noWindow } from "./predict";
 import { isCalendar } from "./signals";
 import { networkWarmth } from "../google/types"; // [google network]
 import { teamReadAt } from "../leaders/types";
-import { dayOf, rowsOf, viewLine, type CardContext, type MemberSignal } from "./present";
+import { dayOf, factsSaid, rowsOf, viewLine, type CardContext, type MemberSignal } from "./present";
 import { EMAIL_FOLLOW_UPS, renderRadarEmail, type EmailFollowUp } from "./format";
 import { byTheirRules } from "../ownerFirst";
 import { followUpsOf } from "../pipelineActions";
@@ -269,6 +269,7 @@ const sentRow = (x: MemberSignal & { horizon?: [number, number]; score?: number 
   c: x.companyId,
   kind: x.kind,
   l: viewLine(x),
+  ...((f) => (f ? { f } : {}))(factsSaid(x)),
   ...(x.band ? { b: x.band } : {}),
   ...(x.whyNow ? { w: x.whyNow } : {}),
   // When it happened (the event's own day: signals.ts sets it for every kind that has one), or "ongoing" for a state with

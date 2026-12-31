@@ -533,6 +533,9 @@ run about env ABOUT_PORT="$PORT" npx tsx scripts/test-about.mts
 run sells env SELLS_PORT="$PORT" npx tsx scripts/test-sells.mts
 # The second reader of how a company sells (lib/sells2, RN_SELLS2): what leaves the server (no person, member or record id), the sentence behind each value found on the page, every way an answer fails, pages that try to steer it, a member's own fact, the cap, the month's brake, stops and lost sends, and the test mode, which writes to no company. A made-up reader on localhost.
 run sells2 env SELLS2_PORT="$PORT" npx tsx scripts/test-sells2.mts
+# Companies' own news pages (lib/news, RN_NEWS): made-up releases in eight layouts, half of them traps; robots.txt; the second sign each
+# function needs; a dry run that stops at 100 and changes nothing; the list only an admin opens, gone after 14 days.
+run news env NEWS_PORT="$PORT" npx tsx scripts/test-news.mts
 # Who leads each function, from company websites (lib/leaders): titles, the pages found, robots.txt, the page cap, same site only, no names where the HQ isn't in the United States, the record's line, "No fractional Sales yet" and its ranking, the connector, Pilot metrics, RN_LEADERS off. A mock server on $PORT; nothing leaves the machine.
 run leaders env LEADERS_PORT="$PORT" npx tsx scripts/test-leaders.mts
 # Every company the nightly readers read is kept (scripts/test-reads-kept.mts): 90 made-up sites answer after different waits, twelve at a time, so every save of 20 has reads still on their way. About and leaders both: none lost, none left uncounted. In process.
@@ -625,6 +628,8 @@ run changes-web npx tsx scripts/test-changes-web.mts
 run cleanup npx tsx scripts/test-cleanup.mts
 # Plans and payments (lib/plan.ts, lib/billing): the trial and its extension, pause, cancel, the Stripe webhook (signature, each event, once), monthly credits and top-ups, Free's limits on and off, nothing changed with billing off. Fetch replaced: nothing reaches Stripe.
 run billing npx tsx scripts/test-billing.mts
+# The hour of a renewal (lib/plan.ts renewalHold): Stripe charges about an hour after a paid period ends, and Pro goes on meanwhile, by the month, by the year, on the founding price and after a trial, whatever order the events come in; 4 days at most; a failed payment, a cancel, a pause and an ended subscription are as they were. In process, nothing reaches Stripe.
+run renew-hour npx tsx scripts/test-renew-hour.mts
 # The paid path end to end through the routes (scripts/test-stripe-e2e.mts): Checkout for every price (Pro and Close, monthly and yearly, the top-up, the drafting pack), each with the promotion code box and no discount of its own (a code sent with the request is ignored), Stripe's signed events (completed, paid, failed, updated, deleted), plan, tier, credits and access after each, duplicates once, bad signatures refused. A fake Stripe API on 127.0.0.1; with STRIPE_TEST_SECRET_KEY=sk_test_... also real Stripe test mode.
 run stripe-e2e npx tsx scripts/test-stripe-e2e.mts
 # The beta launch (scripts/test-beta.mts): the 14-day trial (a running one keeps its end), the beta link marking a member with no discount anywhere (no beta price in the rules, plans, banner or emails; every checkout has the promotion code box and no coupon), Health's beta counts, Proposals and Evidence Bank "Coming soon" (RN_SOON: rows, cards, workflow holds, the APIs refusing a member and answering an admin, Contracts still listed), Close hidden (RN_CLOSE_HIDDEN: Free and Pro only, Close refused, its live gates open on Pro, a paid Close kept), and the trial emails. In process.
@@ -710,6 +715,9 @@ run list-index npx tsx scripts/test-list-index.mts
 # Every company a member could help, past hire or not (RN_NEED, scripts/test-need.mts): a dated Crystal Ball sign counts in Opportunities, its
 # number and find_clients; Free's ten alone, never named; what a confirmed fractional hire is; "Same" takes two facts, one about the work.
 run need npx tsx scripts/test-need.mts
+# The Companies page (RN_NEED, scripts/test-companies-page.mts) in a browser: chips add up, filters and order hold, Not now and Undo, columns,
+# a saved view opened again, All with no number, Free's names hidden, a phone.
+run companies-page npx tsx scripts/test-companies-page.mts
 # What a kept pass can hold (scripts/test-pack.mts, lib/radar/pack.ts): every field of every type in it, generated from the types themselves,
 # written and read back exactly; a field added later of a type the packer can't hold fails here; what can't be held is said by field names, never a value.
 run pack npx tsx scripts/test-pack.mts

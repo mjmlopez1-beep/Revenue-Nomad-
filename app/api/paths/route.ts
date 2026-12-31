@@ -41,7 +41,7 @@ import { FILE_MAX_BYTES } from "@/lib/paths/types";
 import { getInView, planLines, warmView, wayAct, wayIn, type WayOp } from "@/lib/paths/ways";
 import type { WarmView } from "@/lib/paths/types";
 import { suggestAdd, suggestSkip, suggestView } from "@/lib/paths/suggest";
-import { needIds } from "@/lib/needSigns";
+import { needNow } from "@/lib/needSigns";
 import { w2Ask, w2Company, w2Found, w2Home, w2Keep, w2List, w2Map, w2Now, w2Person, w2Search } from "@/lib/paths/warm2";
 import { shareReadPacked, sharedResponse } from "@/lib/readShare";
 import { encodingOf } from "@/lib/compress";
@@ -69,8 +69,8 @@ const withNow = async <T extends object | null>(token: string | null, v: T): Pro
   if (!v || !("warm" in v)) return v;
   const now = await w2Now(token);
   // Its Opportunities number too: the companies the list counts for a sign of need (RN_NEED).
-  const signs = await needIds(token).catch(() => null);
-  return now === null && !signs ? v : { ...v, ...(now === null ? {} : { now }), ...(signs ? { signs } : {}) };
+  const need = await needNow(token).catch(() => null);
+  return now === null && !need ? v : { ...v, ...(now === null ? {} : { now }), ...(need ? { signs: need.signs, ...(need.off.length ? { off: need.off } : {}) } : {}) };
 };
 
 /** The read a GET asks for, worked out (each of them reads the whole table: lib/readShare.ts keeps it shared). */
