@@ -117,7 +117,7 @@
 .pm-card { overflow: hidden; border-radius: 28px; box-shadow: 0 26px 60px -34px rgb(11 29 24 / 60%); }
 .pm-top { display: flex; align-items: center; justify-content: space-between; gap: 30px; padding: 26px 36px; background: linear-gradient(160deg, #fdf3dc, #fae3b4); }
 .ui3.ui3 .pm h1 { max-width: 560px; margin: 0; color: #0b1d18; font: 700 var(--m-fs-40)/1.1 var(--m-f-display); letter-spacing: -.022em; text-wrap: balance; }
-.ui3.ui3 .pm-top p { margin: 8px 0 0; color: #0b1d18; font: 500 var(--m-fs-18)/1.35 var(--m-f-text); }
+.ui3.ui3 .pm-top p { margin: 8px 0 0; color: #0b1d18; font: 500 var(--m-fs-20)/1.35 var(--m-f-text); }
 .pm-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; flex: none; }
 .ui3 .pm-go { display: flex; align-items: center; justify-content: center; min-height: 54px; padding: 8px 28px; border: 0; border-radius: 16px; background: #fff; color: #0b1d18; font: 700 var(--m-fs-16)/1.2 var(--m-f-text); cursor: pointer; }
 .ui3 .pm-go.lime { background: #c9f24d; box-shadow: 0 10px 22px -10px rgb(78 127 63 / 75%); }
@@ -155,6 +155,7 @@
 @container (max-width: 760px) {
   .pm-top { flex-direction: column; align-items: stretch; gap: 16px; padding: 24px 20px; }
   .ui3.ui3 .pm h1 { font-size: var(--m-fs-28); }
+  .ui3.ui3 .pm-top p { font-size: var(--m-fs-16); }
   .pm-acts { flex: 1; }
   .ui3 .pm-go { flex: 1; padding: 8px 12px; }
   .ui3 .pm-go.lime { flex: 1 0 100%; }

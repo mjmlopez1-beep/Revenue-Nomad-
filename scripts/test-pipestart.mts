@@ -437,7 +437,8 @@ try {
         check("a phone never says there is nothing to do above it", top.includes("Here's your next step.") && !/Nothing to do/.test(top), top.slice(0, 200));
         await p.locator('[data-start-act="call"] [data-start-go]').click();
         await gone(p, '[data-start-act="call"]');
-        check("Get ready opens that deal, and is done", /Dunmere Freight/.test(await p.locator("main").first().innerText()) && !(await has("Call")).act);
+        await p.locator("h1", { hasText: "Dunmere Freight" }).first().waitFor();
+        check("Get ready opens that company, and is done", !(await has("Call")).act);
         const q = await open("Call");
         await q.locator(".bi-page h1").first().waitFor();
         await q.waitForTimeout(1200);
