@@ -7,12 +7,14 @@ import { CSV_PROBLEM_WORDS, looksLikeConnections, parseConnections } from "@/lib
 import { FILE_MAX_BYTES } from "@/lib/paths/types";
 import { setCompanyIntent } from "../ui3/companyIntent";
 import { pathsAct } from "../network/usePaths";
-import { leaveSession } from "./place";
+import type { SessionScreen } from "@/lib/session";
+import { leaveSession, noteBack } from "./place";
 export * from "./place";
 
-/** To a company in the app, its note open. */
-export const writeTo = (id: string) => {
+/** To a company in the app, its note open. `back`: closing the note comes back to that screen. */
+export const writeTo = (id: string, back?: SessionScreen) => {
   setCompanyIntent(id, "draft");
+  noteBack.at = back ? { id, screen: back } : null;
   leaveSession(`/?c=${encodeURIComponent(id)}`);
 };
 
@@ -50,15 +52,20 @@ export const usePeopleRead = (on: boolean, done: () => void) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [on]);
 };
-export function useSessionView(key = ""): { v: SessionView | null; failed: boolean; again: () => Promise<void> } {
+export function useSessionView(key = ""): { v: SessionView | null; failed: boolean; again: () => Promise<void>; /** The screen the last answer was read for: before that, `v` may be from before a tap. */ read: string | null } {
   const v = useSyncExternalStore((f) => (subs.add(f), () => void subs.delete(f)), () => kept, () => null);
   const [failed, setFailed] = useState(false);
   const again = useCallback(async () => {
     setFailed(false);
     if (!(await loadSession())) setFailed(!kept);
   }, []);
-  useEffect(() => void again(), [again, key]);
-  return { v, failed, again };
+  const [read, setRead] = useState<string | null>(null);
+  useEffect(() => {
+    let on = true;
+    void again().then(() => on && setRead(key));
+    return () => void (on = false);
+  }, [again, key]);
+  return { v, failed, again, read };
 }
 
 /* ---------- the connections file ---------- */

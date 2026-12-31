@@ -3180,10 +3180,17 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     }),
     [network, journeyPaths],
   );
+  // "See the email" goes where an email is: the company they write to next, another of their targets, else the first they can see. None anywhere: no such step.
+  const mailCo = useMemo(() => {
+    const has = (i: CoInfo | undefined) => !!i && !i.c.hidden && i.people.some(({ p }) => p.cells.email?.s === "locked");
+    const mine = [writeNext, ...(journeyPipe?.entries ?? []).map((e) => e.company)].find((id) => !!id && has(byId.get(id)));
+    return mine ?? infos.find(has)?.c.id ?? null;
+  }, [infos, byId, writeNext, journeyPipe]);
+  const noMail = !mailCo && !waiting && !me.started?.emailOn;
   const journey = useMemo(
-    () => journeySteps(me, journeyLocal(me.id), { targets: journeyTargets, seatsHeld: seatStats.n, network: journeyNet, sent: journeySent, net: journeyNetCounts, ...(me.asks ? { setupAt: keptPhase(me.id), mail: journeyMail } : {}) }),
+    () => journeySteps(me, journeyLocal(me.id), { targets: journeyTargets, noMail, seatsHeld: seatStats.n, network: journeyNet, sent: journeySent, net: journeyNetCounts, ...(me.asks ? { setupAt: keptPhase(me.id), mail: journeyMail } : {}) }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [me, journeyTick, journeyTargets, seatStats.n, journeyNet, journeySent, journeyNetCounts, journeyMail],
+    [me, journeyTick, journeyTargets, seatStats.n, journeyNet, journeySent, journeyNetCounts, journeyMail, noMail],
   );
   // Getting started, everywhere it is drawn (Home, the rail's card, More, Settings): the journey, one list and one count.
   const startCard = useMemo(() => journeyCard(journey), [journey]);
@@ -3684,6 +3691,10 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     // Explore a company you have a warm way into: Warm Paths lists them. Never Home, where this button itself sits.
     if (k === "explore") return openShellPage("warm" as ShellPage);
     // Steps 4 to 7 happen on Day 1's company (the warm way in the member explored first), else an open target, else Warm Paths.
+    if (k === "unlock" && mailCo && ui3) {
+      setCompanyIntent(mailCo, "email");
+      return openCompany(mailCo);
+    }
     const target = writeNext;
     if (target) {
       if (ui3) setCompanyIntent(target, "day1");

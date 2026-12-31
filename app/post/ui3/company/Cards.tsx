@@ -158,7 +158,7 @@ export function IdealClient({ i, fit, name, like }: { i: CoInfo; fit: Fit; name:
         : null,
     [c.me.plan, c.me.proof, i],
   );
-  const head = fit.client ? `${who}: ${fit.client.words.replace(/^Y/, "y")}.` : !fit.asked ? "Say who your ideal client is." : !fit.of ? `Nothing on file to match ${who === "This company" ? "this company" : who} yet.` : `${who} matches ${fit.n} of your ${fit.asked} ${fit.asked === 1 ? "part" : "parts"}.`;
+  const head = fit.client ? `${who}: ${fit.client.words.replace(/^Y/, "y")}.` : !fit.asked ? "Say who your ideal client is." : !fit.of ? `Nothing on file to match ${who === "This company" ? "this company" : who} yet.` : fit.n === fit.asked ? `${who} is a full match.` : `${who} matches ${fit.n} of your ${fit.asked} ${fit.asked === 1 ? "part" : "parts"}.`;
   const names = (xs: typeof on) => listOf(xs.map((t) => t.label.toLowerCase()));
   const signals = fit.signals.filter((g) => g.on && g.key !== "hiringNow");
   return (

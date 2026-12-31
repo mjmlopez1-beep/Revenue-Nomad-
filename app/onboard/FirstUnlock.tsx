@@ -8,17 +8,18 @@
  * nothing to earn is never offered, and "Not sure" passes any question.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { FUNCTIONS } from "@/lib/tableFields";
+import { FUNCTIONS, holderNameOk } from "@/lib/tableFields";
 import { FOUNDING_TRIAL_DAYS, TRIAL_DAYS } from "@/lib/billing/rules";
 import { memberTimeZone } from "@/lib/localDay";
 import type { Me } from "@/lib/tableTypes";
-import { earnedWords, fitWords, type FirstdayAsk, type FirstdayCo, type FirstdayStep } from "@/lib/firstdayTypes";
+import { earnedWords, fitWords, pickedWords, type FirstdayAsk, type FirstdayCo, type FirstdayStep } from "@/lib/firstdayTypes";
 import { CoTile } from "../post/ui3/work/CoTile";
 import { SetupBar } from "../post/ui3/PathBar";
 import { Coin, Hills, initials, Meadow, PLACES, Scene, Shut, Tick } from "../post/ui3/firstday/art";
 import { CompanyField, type CompanyValue, type KnownCompany } from "../ui/CompanyField";
 import { useLayer } from "../ui/layer";
 import type { Act } from "../ui/shared";
+import { NAME_ASK, YourName } from "./YourName";
 import "./firstUnlock.css";
 
 /** The company shows for this long before its credits are spoken of. */
@@ -137,12 +138,16 @@ export function FirstUnlock({ me, act, headRef, known = [], onDone }: { me: Me; 
     setTimeout(() => void next(at + 1), 650);
   };
   /** Their first client, from the credit card: added as set-up adds one, then its questions. */
-  const addClient = async (v: CompanyValue, now: boolean) => {
+  const addClient = async (v: CompanyValue, now: boolean, name: string) => {
     if (busy) return;
     setErr(null);
     setBusy("Adding");
+    if (name !== me.name.trim()) {
+      const r = await act({ type: "displayName", name }, QUIET);
+      if (!r.ok) return setBusy(null), setErr(r.message || SAVE_LOST);
+    }
     const fn: Record<string, string> = me.function && (FUNCTIONS as readonly string[]).includes(me.function) ? { function: me.function } : {};
-    const r = await act({ type: "add", company: v.name, ...(v.id ? { companyId: v.id } : v.website ? { website: v.website } : {}), newEngagement: true, engagementFields: { operator: me.name.trim(), status: now ? "Active" : "Ended", ...fn }, operatorMemberId: "me" }, QUIET);
+    const r = await act({ type: "add", company: v.name, ...(v.id ? { companyId: v.id } : v.website ? { website: v.website } : {}), newEngagement: true, engagementFields: { operator: name, status: now ? "Active" : "Ended", ...fn }, operatorMemberId: "me" }, QUIET);
     const got = await read();
     setBusy(null);
     if (!r.ok && !got?.asks.length) return setErr(r.message || SAVE_LOST);
@@ -155,6 +160,7 @@ export function FirstUnlock({ me, act, headRef, known = [], onDone }: { me: Me; 
     void done();
   };
 
+  const close = () => (busy ? undefined : void done());
   const say = err ? (
     <p className="as-warn" role="alert">
       {err}
@@ -162,7 +168,7 @@ export function FirstUnlock({ me, act, headRef, known = [], onDone }: { me: Me; 
   ) : null;
   const head = (tab: string, title: string) => (
     <>
-      <SetupBar step={4} />
+      <SetupBar step={4} own />
       <span className="m-eyebrow forest">{tab}</span>
       <h1 className="m-display as-h1 sm" tabIndex={-1} ref={headRef}>
         {title}
@@ -187,7 +193,7 @@ export function FirstUnlock({ me, act, headRef, known = [], onDone }: { me: Me; 
   if (!d)
     return (
       <main className="as-ai as-step un" data-first="wait" aria-busy="true">
-        {head("Picked for you", "Finding companies that fit you.")}
+        {head("Picked for you", me.setupLater ? "Finding companies hiring now." : "Finding companies that fit you.")}
         <ul className="un-cos wait" aria-hidden="true">
           {PLACES.map((p, k) => (
             <li key={p} className={`un-co ${p}${k ? "" : " first"}`}>
@@ -207,10 +213,10 @@ export function FirstUnlock({ me, act, headRef, known = [], onDone }: { me: Me; 
   if (!o)
     return (
       <main className="as-ai as-step un" data-first="pick">
-        {head("Picked for you", fitWords(d.picks.length))}
+        {head("Picked for you", d.plain ? pickedWords(d.picks.length) : fitWords(d.picks.length))}
         <ul className={`un-cos n${d.picks.length}`}>
           {d.picks.map((p, k) => (
-            <Card key={p.id} p={p} k={k}>
+            <Card key={p.id} p={p} k={k} plain={d.plain}>
               {k ? null : (
                 <>
                   <button type="button" className="m-btn m-btn-primary un-go" onClick={() => void unlock(p.id)} disabled={!!busy} aria-busy={!!busy} data-first-unlock>
@@ -238,7 +244,7 @@ export function FirstUnlock({ me, act, headRef, known = [], onDone }: { me: Me; 
   const more = me.arrive?.more ?? null;
   return (
     <main className="as-ai as-step un" data-first="opened">
-      <SetupBar step={4} />
+      <SetupBar step={4} own />
       <section className="un-open">
         <Meadow />
         <div className="un-meet">
@@ -281,7 +287,7 @@ export function FirstUnlock({ me, act, headRef, known = [], onDone }: { me: Me; 
         </div>
       </section>
       {stage === "used" ? (
-        <Pop key="used" id="used" label={`You used ${o.spent} of your ${total} credits.`}>
+        <Pop key="used" id="used" onClose={close} label={`You used ${o.spent} of your ${total} credits.`}>
           <div className="un-ptop">
             <Hills />
             <div className="un-gone">
@@ -301,9 +307,9 @@ export function FirstUnlock({ me, act, headRef, known = [], onDone }: { me: Me; 
           </div>
         </Pop>
       ) : stage === "add" ? (
-        <AddClient known={known} busy={busy} say={say} onAdd={addClient} onHome={() => void done()} />
+        <AddClient name={me.name.trim()} known={known} busy={busy} say={say} onAdd={addClient} onHome={() => void done()} />
       ) : stage === "ask" && q ? (
-        <Pop key={`ask-${at}`} id={`ask-${at}`} label={q.ask} q>
+        <Pop key={`ask-${at}`} id={`ask-${at}`} onClose={close} label={q.ask} q>
           <div className="un-qh">
             <div className="un-cl">
               <CoTile id={q.co.id} name={q.co.name} s={40} />
@@ -346,7 +352,7 @@ export function FirstUnlock({ me, act, headRef, known = [], onDone }: { me: Me; 
           </div>
         </Pop>
       ) : stage === "back" ? (
-        <Pop key="back" id="back" label={earnedWords(d.earned)}>
+        <Pop key="back" id="back" onClose={close} label={earnedWords(d.earned)}>
           <div className="un-ptop win">
             <Hills />
             <div className="un-big">
@@ -384,10 +390,10 @@ const Hidden = ({ first }: { first: boolean }) => (
     </span>
   </div>
 );
-function Card({ p, k, children }: { p: FirstdayCo; k: number; children: ReactNode }) {
+function Card({ p, k, plain, children }: { p: FirstdayCo; k: number; /** They answered nothing: no company is a fit yet. */ plain?: boolean; children: ReactNode }) {
   return (
     <li className={`un-co ${PLACES[k % PLACES.length]}${k ? "" : " first"}`} data-first-co={p.id}>
-      {k ? null : <span className="un-tag">Your best fit</span>}
+      {k || plain ? null : <span className="un-tag">Your best fit</span>}
       <div className="un-top">
         <Scene at={PLACES[k % PLACES.length]} />
       </div>
@@ -401,14 +407,14 @@ function Card({ p, k, children }: { p: FirstdayCo; k: number; children: ReactNod
     </li>
   );
 }
-/** One of the step's cards over the page. It has its own way on, so Escape and Back do not close it. */
-function Pop({ id, label, q, children }: { id: string; label: string; q?: boolean; children: ReactNode }) {
+/** One of the step's cards over the page. The close button and Escape go to Home: nothing is earned, and it isn't asked again. */
+function Pop({ id, label, q, onClose, children }: { id: string; label: string; q?: boolean; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLElement>(null);
-  useLayer(ref, { onEscape: () => {}, back: false, id });
+  useLayer(ref, { onEscape: onClose, back: false, id });
   // One card follows another, and the button that was tapped goes with the first: the next one takes the focus.
   useEffect(() => {
     const t = setTimeout(() => {
-      if (!ref.current?.contains(document.activeElement)) ref.current?.querySelector<HTMLElement>("input,.un-opts button,button")?.focus();
+      if (!ref.current?.contains(document.activeElement)) ref.current?.querySelector<HTMLElement>("input,.un-opts button,button:not(.un-x)")?.focus();
     }, 60);
     return () => clearTimeout(t);
   }, []);
@@ -417,25 +423,38 @@ function Pop({ id, label, q, children }: { id: string; label: string; q?: boolea
       <div className="un-dim" aria-hidden="true" />
       <section ref={ref} className={`un-pop${q ? " q" : ""}`} role="dialog" aria-modal="true" aria-label={label} data-first-pop={id.replace(/-\d+$/, "")}>
         {children}
+        {/* Last, so the card's own button has the focus as it opens. */}
+        <button type="button" className="un-x" aria-label="Close" onClick={onClose} data-first-close>
+          <span aria-hidden="true">×</span>
+        </button>
       </section>
     </>
   );
 }
-function AddClient({ known, busy, say, onAdd, onHome }: { known: KnownCompany[]; busy: string | null; say: ReactNode; onAdd: (v: CompanyValue, now: boolean) => Promise<void>; onHome: () => void }) {
+function AddClient({ name, known, busy, say, onAdd, onHome }: { name: string; known: KnownCompany[]; busy: string | null; say: ReactNode; onAdd: (v: CompanyValue, now: boolean, name: string) => Promise<void>; onHome: () => void }) {
   const [v, setV] = useState<CompanyValue | null>(null);
+  const ask = !holderNameOk(name);
+  const [typed, setTyped] = useState("");
+  const [bad, setBad] = useState<string | null>(null);
+  const add = (now: boolean) => {
+    const n = ask ? typed.trim().replace(/\s+/g, " ") : name;
+    if (!holderNameOk(n)) return setBad(n ? "Use your first and last name, like Vera Tran." : NAME_ASK);
+    if (v) void onAdd(v, now, n);
+  };
   return (
-    <Pop id="add" label="Add a client you've worked with" q>
+    <Pop id="add" onClose={onHome} label="Add a client you've worked with" q>
       <div className="un-pb">
         <h2>{v ? "Are you still working with them?" : "Add a client you've worked with."}</h2>
         <div className="un-field">
           <CompanyField value={v} known={known} label="Your client's name or website" placeholder="Like Salesforce or salesforce.com" onChange={setV} />
         </div>
+        {v && ask ? <YourName value={typed} onChange={(x) => (setTyped(x), setBad(null))} bad={bad} /> : null}
         {v ? (
           <div className="un-opts">
-            <button type="button" onClick={() => void onAdd(v, true)} disabled={!!busy}>
+            <button type="button" onClick={() => add(true)} disabled={!!busy}>
               Yes
             </button>
-            <button type="button" onClick={() => void onAdd(v, false)} disabled={!!busy}>
+            <button type="button" onClick={() => add(false)} disabled={!!busy}>
               Not anymore
             </button>
           </div>

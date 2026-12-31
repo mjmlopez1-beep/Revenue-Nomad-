@@ -74,6 +74,11 @@ async function served(dir: string, flags: Record<string, string>, run: () => Pro
     await run();
   } catch (e) {
     check("the walk ends", false, String(e).slice(0, 700));
+    for (const [k, pg] of browser.contexts().flatMap((c) => c.pages()).entries()) {
+      console.log(`  where it stopped: ${pg.url()} ${(await pg.locator("body").innerText().catch(() => "")).replace(/\s+/g, " ").slice(-700)}`);
+      if (SHOT) await pg.screenshot({ path: path.join(SHOT, `stopped-${k}.png`) }).catch(() => {});
+    }
+    for (const c of browser.contexts()) await c.close();
     if (process.env.LOG) console.log(log.slice(-3000));
   }
   const gone = new Promise((r) => sv.once("exit", r));
@@ -122,6 +127,16 @@ for (const w of WIDTHS) {
   const at = (p: Page, s: string) => p.locator(`[data-session=${s}]`).waitFor();
   const h = (p: Page) => p.locator(".gsn-h").first().innerText();
   const btn = (p: Page, name: string | RegExp) => p.getByRole("button", { name }).first();
+  /** "Use this note" opens the note. Copied and closed, it is done. */
+  const useNote = async (p: Page) => {
+    await p.locator("[data-first-use]").dblclick();
+    const sheet = p.getByRole("dialog").first();
+    await sheet.waitFor();
+    check("Use this note opens the note, ready", await sheet.getByRole("button", { name: "Copy note" }).waitFor().then(() => true, () => false), await sheet.innerText());
+    await sheet.getByRole("button", { name: "Copy note" }).click();
+    await p.waitForTimeout(400);
+    await p.keyboard.press("Escape");
+  };
   const line = (p: Page) => p.locator(".gsn-line li").evaluateAll((xs) => xs.map((x) => x.className).join(","));
   const mode = (m: Partial<typeof fk.mode>) => Object.assign(fk.mode, { google: "ok", slack: "ok", hook: true }, m);
 
@@ -139,8 +154,18 @@ for (const w of WIDTHS) {
       await page.locator("[data-first-home=on]").waitFor();
       check("one ask at a time: no Slack card, no strip of steps, no way back to where they are", (await page.locator("[data-first-slack],[data-session-trail]").count()) === 0 && (await page.locator("[data-journey-strip],.jn-strip").count()) === 0);
       await shot(page, "01-home-note");
-      await page.locator("[data-first-use]").dblclick();
+      // Closed with nothing done: the card is still there, and nobody asks again.
+      await page.locator("[data-first-use]").click();
+      await page.getByRole("dialog").first().waitFor();
+      await page.keyboard.press("Escape");
+      await page.getByRole("dialog").first().waitFor({ state: "detached" });
+      check("the note closed with nothing done: the card stays, Note isn't ticked, one question at most", (await page.locator("[data-first-write]").count()) === 1 && (await api("NEW")).me.session.next === "note" && !/Did you send/.test(await page.locator("body").innerText()), (await api("NEW")).me.session);
+      await page.locator("[data-first-write]").click();
+      await page.getByRole("dialog").first().getByRole("button", { name: "Copy note" }).click();
+      await page.waitForTimeout(400);
+      await page.keyboard.press("Escape");
       await at(page, "note");
+      check("copied: the note is ticked", (await api("NEW")).me.session.next === "people", (await api("NEW")).me.session);
       check("the note used: their first deal", /Your first deal is in your pipeline\./.test(await h(page)) && (await page.locator(".gsn-deal").innerText()).includes(lead));
       check("the headline has the focus", await page.evaluate(() => document.activeElement?.tagName === "H1"));
       await shot(page, "02-note-used");
@@ -210,6 +235,9 @@ for (const w of WIDTHS) {
       const rows = await page.locator(".gsn-rows li").allInnerTexts();
       check("who they know, a row each with a way to write", /You know people at 3 of these 5 companies\./.test(await h(page)) && rows.length === 3 && /Dana Whitfield/.test(rows.join()), { h: await h(page), rows });
       await shot(page, "08-found");
+      const fh = await api("NEW", "?firstday=home");
+      const dun = [fh.lead, ...fh.more].find((x: { name: string | null }) => x.name === "Dunmere Freight");
+      check("Home names someone they know there, once Google found them", dun?.who?.name === "Dana Whitfield" && !!dun.who.known, dun);
       await page.locator(".gsn-write").first().click();
       await page.waitForURL(/[?&]c=/);
       await page.waitForTimeout(2500);
@@ -217,22 +245,25 @@ for (const w of WIDTHS) {
       const sheet = await page.getByRole("dialog").first().innerText();
       check("the first note: who, subject, the note, two buttons and nothing about voices", /Open in Gmail/.test(sheet) && /Copy note/.test(sheet) && !/Default voice|more personal|Another mail app|Mark as sent/.test(sheet), sheet);
       await shot(page, "09-write", false);
-      // Back closes the note, as everywhere in Merlin, then leaves the company.
-      await page.goBack();
-      await page.getByRole("dialog").first().waitFor({ state: "detached" });
-      await page.goBack();
+      // Closing the note comes back to the people, not to the company.
+      await page.keyboard.press("Escape");
       const back = page.locator("[data-session=found]");
       await back.waitFor({ timeout: 6000 }).catch(() => {});
-      check("Back closes the note, and Back again: the people", await back.isVisible(), page.url());
+      check("the note closed: the people again", await back.isVisible(), page.url());
 
       await at(page, "found");
       await page.locator("[data-session-next]").click();
       await at(page, "invite");
       await shot(page, "10-invite");
       if ((await page.locator(".gsn-in").count()) === 0) await btn(page, "Pick someone else").click();
+      await page.locator(".gsn-in").fill("pat@pinecrest");
+      await btn(page, "See the invite").click();
+      check("a wrong email: said at the field, on the tap", /Check that email\./.test(await page.locator(".gsn-oops").innerText()) && (await page.locator(".gsn-in").getAttribute("aria-invalid")) === "true");
       await page.locator(".gsn-in").fill("pat@pinecrestlabs.com");
       await btn(page, "See the invite").click();
       await page.locator("[data-session-send]").waitFor();
+      const inv = await page.locator("main").innerText();
+      check("the invite: to them, Vera invited you, the email's own button", /To pat@pinecrestlabs\.com/.test(inv) && /Vera invited you to Merlin/.test(inv) && /Accept Vera's invite/.test(inv) && !/wants to|Join Merlin/.test(inv), inv);
       check("nothing is sent before they read it", fk.mails.length === 0);
       await shot(page, "11-invite-read");
       await page.locator("[data-session-send]").click();
@@ -272,12 +303,12 @@ for (const w of WIDTHS) {
       const hidden = FIVE.filter((n) => !v.five.some((c: { name: string | null }) => c.name === n));
       check("Free: no locked company is named in the answer", hidden.length === 4 && !hidden.some((n) => seen.includes(n)), { hidden, five: v.five.map((c: { name: string | null }) => c.name) });
       await page.locator("[data-first-home=on]").waitFor();
-      await page.locator("[data-first-use]").click();
+      await useNote(page);
       await at(page, "note");
       await page.locator("[data-session-next]").click();
       await at(page, "people");
       const t = await page.locator("main").innerText();
-      check("something at once, with nothing connected", /A fractional has worked at one of these companies\./.test(t) && /Use LinkedIn/.test(t) && /I have the file/.test(t), t);
+      check("something at once, with nothing connected", /A fractional has worked at one of these companies\./.test(t) && /Use LinkedIn/.test(t) && !/I have the file/.test(t), t);
       check("no locked name on the page", !hidden.some((n) => t.includes(n)), t);
       await shot(page, "20-free-past");
       await btn(page, "Use LinkedIn").click();
@@ -345,7 +376,7 @@ for (const w of WIDTHS) {
       await ctx.close();
     });
     const ago = (hrs: number) => new Date(Date.now() - hrs * 3_600_000).toISOString();
-    editState(dir, "NEW", (p) => ((p.session.at = ago(50)), (p.session.done = ago(49.8)), (p.firstday.done = ago(50)), (p.linkedinRequestedAt = ago(30))));
+    editState(dir, "NEW", (p) => ((p.session.at = ago(50)), (p.session.done = ago(49.8)), (p.firstday.done = ago(50)), (p.linkedinRequestedAt = ago(30)), (p.session.laterAt = Object.fromEntries(Object.keys(p.session.laterAt ?? {}).map((k) => [k, ago(49)])))));
     // They joined and their trial began two days ago too: the website waits out the first day (lib/visitors/home.ts).
     editState(dir, "NEW", (_, s) => {
       const m = s.members.find((x: { id: string }) => x.id === ID.NEW);
@@ -366,6 +397,18 @@ for (const w of WIDTHS) {
       await page.waitForTimeout(2500);
       await page.goto(base, { waitUntil: "domcontentloaded" });
       if (!sql) return void (await ctx.close());
+      // What they put off comes back as one card at a time, until done or Not now.
+      const backs: string[] = [];
+      for (let i = 0; i < 4; i++) {
+        const card = page.locator("[data-session-back]");
+        if (!(await card.waitFor({ timeout: 8000 }).then(() => true, () => false))) break;
+        backs.push((await card.getAttribute("data-session-back"))!);
+        if (i === 0) await shot(page, "32b-home-put-off");
+        check(`put off, back the next day: ${backs[i]}, one card with Not now`, (await card.count()) === 1 && /Not now/.test(await card.innerText()) && !/Next,/.test(await card.innerText()), await card.innerText());
+        await card.getByRole("button", { name: "Not now" }).click();
+        await page.waitForFunction((k) => document.querySelector("[data-session-back]")?.getAttribute("data-session-back") !== k, backs[i]);
+      }
+      check("the note, alerts and the invite came back, each once", backs.includes("alerts") && backs.includes("invite") && new Set(backs).size === backs.length, backs);
       const site = page.locator("[data-session-site]");
       await site.waitFor().catch(() => {});
       check("the day after: the website, the one thing asked", (await site.count()) === 1 && (await page.locator("[data-session-ask]").count()) === 0);

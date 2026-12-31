@@ -6,6 +6,7 @@
  * The companies are the ones today's Home would lead with (lib/movesView.ts). Someone on file who decides comes first, since
  * the first one is worked out in full. They are kept on the member's profile, so the step and the first Home show the same ones.
  */
+import { knownOf } from "./knownThere";
 import { slackAppConfigured } from "./notify/slackApp";
 import { movesFor } from "./movesView";
 import { pipelineViewFor } from "./pipelineActions";
@@ -153,6 +154,7 @@ export async function firstdayStep(token: string | null, zone: string | null = n
     asks,
     earned: theirs.filter((l) => refs.has(l.ref) && (l.reason === "fill" || l.reason === "reversal")).reduce((n, l) => n + l.delta, 0),
     ...(opened && !clients && refs.size < FIRST_FACTS ? { addClient: true as const } : {}),
+    ...(icpIsBlank(me.icp ?? null) ? { plain: true as const } : {}),
     trial: T.trialWaits(x.s, x.id, nowMs),
   };
 }
@@ -207,11 +209,19 @@ export async function firstdayHome(token: string | null, zone: string | null = n
   const cos = ids.map((id) => recs.get(T.pubId(id))).filter((c): c is CompanyRec => !!c);
   // Free, with none opened: today's free company or one that is open leads, never a locked one worked out for nobody.
   const lead = cos.find((c) => !c.hidden) ?? cos[0] ?? null;
-  const deals = new Map((pipe?.entries ?? []).map((e) => [e.company, e.id] as const));
+  const deals = new Map((pipe?.entries ?? []).map((e) => [e.company, e] as const));
+  // Nobody on file there: someone the member knows, once Google or their file is in.
+  const mem = memberByToken(x.seed, x.token, x.s)!;
+  const know = cos.some((c) => !c.hidden && !whoOf(c, fn)) ? await knownOf(x.seed, x.s, mem, nowMs) : null;
+  const knownAt = (c: CompanyRec): FirstdayWho | undefined => {
+    const id = !c.hidden && know ? T.companyOf(T.graph(x.seed, x.s), c.id) : null;
+    const k = id ? know!.at(id) : null;
+    return k ? { name: k.who, title: k.title, known: k.how } : undefined;
+  };
   const card = (c: CompanyRec): FirstdayPick => {
-    const who = whoOf(c, fn);
+    const who = whoOf(c, fn) ?? knownAt(c);
     const deal = deals.get(c.id);
-    return { ...coOf(c, rowOf(rows, c.id), me, stands, x.tz), ...(who ? { who } : {}), ...(c.hidden || who ? {} : { find: linkedInPeopleSearch(c.name, fn) }), ...(c.hidden && c.id === gift ? { free: true as const } : {}), ...(deal ? { deal } : {}) };
+    return { ...coOf(c, rowOf(rows, c.id), me, stands, x.tz), ...(who ? { who } : {}), ...(c.hidden || who ? {} : { find: linkedInPeopleSearch(c.name, fn) }), ...(c.hidden && c.id === gift ? { free: true as const } : {}), ...(deal ? { deal: deal.id, ...(deal.stage !== "reach" || deal.intro?.askedAt ? { sent: true as const } : {}) } : {}) };
   };
   const [counts, out] = await Promise.all([countsFor(x, me.icp ?? null, fn), lead ? leadOf(x, lead, rowOf(rows, lead.id), card(lead), me, fn, voice) : null]);
   const slack = x.s.integrations?.members?.[x.id]?.slack;
@@ -255,7 +265,8 @@ async function leadOf(x: Ctx, c: CompanyRec, row: RadarRow, base: FirstdayPick, 
     ...(free && fn ? { payPro: true as const } : m?.median ? { pay: { median: m.median, ...(m.p25 && m.p75 && m.p75 > m.p25 ? { p25: m.p25, p75: m.p75 } : {}) } } : {}),
     ...(sig && when && !role ? { changed: { what: sig.line.split(" · ")[0].replace(/\.$/, ""), when } } : {}),
     ...(why ? { why } : {}),
-    ...(!n.gate && n.body ? { note: { subject: n.subject, body: n.body } } : {}),
+    // Someone they know gets their own words: the drafted note is for a decision maker they have never met.
+    ...(!n.gate && n.body && !base.who?.known ? { note: { subject: n.subject, body: n.body } } : {}),
   };
 }
 

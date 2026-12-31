@@ -140,3 +140,8 @@
 .un .co-tile > span.logo, .un .co-tile[data-initials]:has(> img.logo:not([data-loaded]))::before { display: grid; place-items: center; font: 800 16px/1 var(--m-f-text); }
 .un .co-tile[data-initials]:has(> img.logo:not([data-loaded]))::before { content: attr(data-initials); position: absolute; inset: 0; }
 .un .un-logo .co-tile > span.logo, .un .un-logo .co-tile[data-initials]::before { font-size: 40px !important; }
+.un-x { position: absolute; z-index: 2; right: 12px; top: 12px; width: 44px; height: 44px; border: 0; border-radius: 50%; background: rgba(255,253,247,.85); color: #0b1d18; font: 400 28px/1 var(--m-f-text); cursor: pointer; display: grid; place-items: center; }
+.un-x:hover { background: #fffdf7; }
+.un-pop.q .un-qh { padding-right: 68px; }
+.un-pop.q > .un-pb:first-of-type h2 { padding-right: 44px; }
+.un-pop .as-field { margin-top: 16px; text-align: left; }

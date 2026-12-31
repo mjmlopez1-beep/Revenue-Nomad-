@@ -338,6 +338,7 @@ function Picks({ day, n }: { day: HomeDay; n: number }) {
 
 /** What a pick's buttons do, on this page and on the new Home (home3/Home3.tsx). */
 export function usePick(p: DayPick) {
+  const c = useApp();
   const ui = useUi();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
@@ -379,7 +380,13 @@ export function usePick(p: DayPick) {
         return r.ok;
       });
     });
-  const openFree = () => run(async () => void ((await open!()) && (await loadDay())));
+  const openFree = () =>
+    run(async () => {
+      if (!(await open!())) return;
+      void loadDay();
+      // What was unlocked is what they came to see.
+      c.openCompany(p.co.id);
+    });
   return { name, busy, waiting: !!p.entry?.startsWith("new:"), add, undo, notNow, openFree };
 }
 function PickRow({ p }: { p: DayPick }) {
@@ -453,7 +460,7 @@ function PickRow({ p }: { p: DayPick }) {
                 {CAPPED_SHORT}
               </button>
             ) : (
-              <UnlockCoButton i={{ c: { id, empty: p.empty } }} className="m-btn m-btn-secondary" named />
+              <UnlockCoButton i={{ c: { id, empty: p.empty } }} className="m-btn m-btn-secondary" named onOpened={() => c.openCompany(id)} />
             )}
             <button type="button" className="dl-link" data-pick-notnow disabled={busy} aria-label={`Not now: ${name}`} onClick={() => void notNow()}>
               Not now

@@ -11,6 +11,7 @@
  * can tell is theirs). Its whole name or its website still finds it by name, the way a lookup does.
  */
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { tileColor } from "../post/ui3/work/tileColor";
 import { CompanyLogo, IconLock } from "./shared";
 import { hostOf, nameFromHost, suggestCompanies } from "@/lib/companyDirectory";
 import { PICK_ONE_SAY, fieldOptions, lockedWords, namedOnFile, settleOnFile, type FieldOption, type OnFile } from "./companyMatch";
@@ -29,6 +30,8 @@ export interface CompanyValue {
 }
 
 type Option = FieldOption;
+/** The words as typed, a company of their own. */
+const isTyped = (o: Option) => o.key.startsWith("t:");
 
 /** The companies the member can already see, as the field reads them. */
 export interface KnownCompany {
@@ -48,7 +51,13 @@ export function CompanyField({
   autoFocus,
   draft,
   onDraft,
+  wall = false,
 }: {
+  /**
+   * Set-up's first question (onboard/Questions.tsx): what the field finds stands under it for as long as there are words in it, three at
+   * most and what was typed last, each with Add. Leaving the field adds nothing: Next takes the words.
+   */
+  wall?: boolean;
   value: CompanyValue | null;
   onChange: (v: CompanyValue | null) => void;
   known?: KnownCompany[];
@@ -123,10 +132,10 @@ export function CompanyField({
 
   // Still asking Merlin (the companies on file, or a website's own name): the "add it" row waits for the answer.
   const waiting = (fileQ.length >= 3 && !Array.isArray(onFile[fileQ])) || (!!host && siteName[host] === undefined && !suggestCompanies(host).length);
-  const options = useMemo<Option[]>(
-    () => fieldOptions({ text, host, onFile: fileQ ? onFile[fileQ] : null, known, directory: suggestCompanies(text.trim()), siteName: host ? siteName[host] || nameFromHost(host) : null, waiting }),
-    [text, known, host, siteName, fileQ, onFile, waiting],
-  );
+  const options = useMemo<Option[]>(() => {
+    const all = fieldOptions({ text, host, onFile: fileQ ? onFile[fileQ] : null, known, directory: suggestCompanies(text.trim()), siteName: host ? siteName[host] || nameFromHost(host) : null, waiting });
+    return wall ? [...all.filter((o) => !isTyped(o)).slice(0, 3), ...all.filter(isTyped)] : all;
+  }, [text, known, host, siteName, fileQ, onFile, waiting, wall]);
 
   useEffect(() => (setAt(0), setAsk(false)), [text]);
 
@@ -203,7 +212,7 @@ export function CompanyField({
   }
 
   const listId = `${id}-list`;
-  const show = open && options.length > 0;
+  const show = (open || wall) && options.length > 0;
   return (
     <span className="cf">
       <input
@@ -228,7 +237,7 @@ export function CompanyField({
           setOpen(true);
         }}
         onFocus={() => setOpen(true)}
-        onBlur={() => setTimeout(() => (setOpen(false), void settle()), 120)}
+        onBlur={() => setTimeout(() => (setOpen(false), wall ? undefined : void settle()), 120)}
         onKeyDown={(e) => {
           if (e.key === "ArrowDown") (e.preventDefault(), setOpen(true), setAt((i) => Math.min(i + 1, options.length - 1)));
           else if (e.key === "ArrowUp") (e.preventDefault(), setAt((i) => Math.max(i - 1, 0)));
@@ -250,16 +259,35 @@ export function CompanyField({
               id={`${id}-o${i}`}
               role="option"
               aria-selected={i === at}
-              className={`cf-opt${i === at ? " on" : ""}`}
+              className={`cf-opt${i === at ? " on" : ""}${wall && isTyped(o) ? " own" : ""}`}
               onMouseDown={(e) => e.preventDefault()}
               onMouseEnter={() => setAt(i)}
               onClick={() => pick(o)}
             >
-              <CompanyLogo name={o.name} domain={o.website} seed={o.id} bySite />
-              <span className="cf-text">
-                <strong>{o.name}</strong>
-                <span className="cf-sub">{o.sub}</span>
-              </span>
+              {wall && isTyped(o) ? (
+                <>
+                  <span className="cf-plus" aria-hidden="true">
+                    +
+                  </span>
+                  <span className="cf-text">
+                    <strong>Add “{o.name}”</strong>
+                    <span className="cf-sub">{options.length > 1 ? "Not in the list? Add it yourself." : "Add it yourself."}</span>
+                  </span>
+                </>
+              ) : (
+                <>
+                  <CompanyLogo name={o.name} domain={o.website} seed={o.id} bySite {...(wall ? { letters: 1, tint: { background: tileColor(o.name, 48), color: "#fff" } } : {})} />
+                  <span className="cf-text">
+                    <strong>{o.name}</strong>
+                    <span className="cf-sub">{o.sub}</span>
+                  </span>
+                  {wall ? (
+                    <span className="cf-add" aria-hidden="true">
+                      Add
+                    </span>
+                  ) : null}
+                </>
+              )}
             </li>
           ))}
         </ul>

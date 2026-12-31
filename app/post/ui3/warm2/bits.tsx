@@ -15,7 +15,7 @@ export function Logo({ co, s = 44 }: { co: Pick<W2Co, "id" | "name" | "site">; s
   if (i) return <CoLogo i={i} s={s} name={co.name} />;
   const t = coTint(co.name ?? co.id);
   return (
-    <span className={`m-logo${co.name ? "" : " locked"}`} data-initials={co.name ? companyInitials(co.name) : undefined} style={{ "--s": `${s}px`, "--fs": "14px", ...(co.name ? { "--mt-bg": t.background, "--mt-fg": t.color } : {}) } as CSSProperties} aria-hidden="true">
+    <span className={`m-logo${co.name ? "" : " locked"}`} data-initials={co.name ? companyInitials(co.name).slice(0, 1) : undefined} style={{ "--s": `${s}px`, "--fs": "14px", ...(co.name ? { "--mt-bg": t.background, "--mt-fg": t.color } : {}) } as CSSProperties} aria-hidden="true">
       <CompanyLogo name={co.name ?? "Locked company"} domain={co.site} hidden={!co.name} seed={co.id} />
     </span>
   );

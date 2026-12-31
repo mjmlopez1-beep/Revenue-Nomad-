@@ -26,7 +26,8 @@ import type { RadarRow } from "@/lib/radar/types";
 import { HomeDrive } from "../gdrive/HomeDrive";
 import { useApp } from "../shell/pages";
 import { sessionHome } from "../session/when";
-import { openSession } from "../session/place";
+import { openSession, openStop } from "../session/place";
+import { nextAfter as sessionNext } from "@/lib/session";
 import { post } from "../../ui/shared";
 import { loadPipeline, usePipeline } from "../pipelineStore";
 import { resultsLine, resultsOf, resultsRec } from "@/lib/results";
@@ -76,6 +77,7 @@ const firstName = (n: string) => n.trim().split(/\s+/)[0] || "there";
 /** A Crystal Ball row's headline: the kind of opening its strongest signal points at, never a claim beyond it. */
 const HomeLook = onDemand((loading) => dynamic(() => import("./look2/HomeLook").then((m) => m.HomeLook), { ssr: false, loading }), { wait: null });
 const HomeSlot = onDemand((loading) => dynamic(() => import("./look2/HomeSlot").then((m) => m.HomeSlot), { ssr: false, loading }), { wait: null });
+const SessionBack = onDemand((loading) => dynamic(() => import("../session/SessionHome").then((m) => m.SessionBack), { ssr: false, loading }), { wait: Waiting });
 const SessionHome = onDemand((loading) => dynamic(() => import("../session/SessionHome").then((m) => m.SessionHome), { ssr: false, loading }), { wait: Waiting });
 const Home3 = onDemand((loading) => dynamic(() => import("./home3/Home3").then((m) => m.Home3), { ssr: false, loading }), { wait: Waiting });
 const FirstHome = onDemand((loading) => dynamic(() => import("./firstday/FirstHome").then((m) => m.FirstHome), { ssr: false, loading }), { wait: Waiting });
@@ -119,7 +121,18 @@ const noteUsed = () => openSession("note");
 export function Ui3Home() {
   const c = useApp();
   const me = c.me;
+  // "Later": the note keeps, and the next stop opens. One that is in the pipeline already is shown there first.
+  const noteLater = () => {
+    void c.act({ type: "session", op: "later", stop: "note" }, { quiet: true, silentError: true });
+    if (pipe?.entries.length) noteUsed();
+    else openStop(sessionNext(me.session!, "note"));
+  };
   useUi3Head([], "Home");
+  // The session's own pages are ready before the first tap, so a stop opens at once.
+  const guide = !!me.session && !me.session.done;
+  useEffect(() => {
+    if (guide) void Promise.all([import("../session/Session"), import("../session/store").then((x) => x.loadSession())]).catch(() => {});
+  }, [guide]);
   const warm = useWarmShared().data;
   const pipe = usePipeline(true).view;
   // Day 1's "before" (the Day 1 done card), once, as the path starts: the warm count is this page's.
@@ -140,13 +153,18 @@ export function Ui3Home() {
   // Your first reply (RN_FIRST_REPLY) is a Home of its own while it runs.
   const plan = !!useDay(false).day?.reply;
   const [noFirst, setNoFirst] = useState(false);
+  // Their note is open on the first Home: copying it ticks the stop at once, and the page stays under the note until it closes.
+  const [noteOpen, setNoteOpen] = useState(false);
   const onNone = useCallback(() => setNoFirst(true), []);
   // The guided first session (RN_SESSION, post/session): its next stop leads Home until it is done.
   const guided = sessionHome(me);
   // The first day's own Home (RN_FIRSTDAY): nothing to lead with there, and this one shows. In the guided session it is the note's stop.
   if (me.firstday === "home" && !noFirst && !guided) return <FirstHome onNone={onNone} />;
-  if (me.firstday === "home" && !noFirst && guided && "ask" in guided && guided.ask === "note") return <FirstHome onNone={onNone} slack={false} onNoteUsed={noteUsed} />;
+  const again = !!guided && "ask" in guided && !!guided.again;
+  if (me.firstday === "home" && !noFirst && guided && "ask" in guided && (guided.ask === "note" || noteOpen) && !again) return <FirstHome onNone={onNone} slack={false} onNoteUsed={noteUsed} onNoteOpen={setNoteOpen} onLater={noteLater} />;
   const home = me.home3 && !plan ? <Home3 /> : pathLeads({ next: c.start.journey.next?.key ?? null, afterTrial: !!me.plan?.afterTrial, target, off }) ? <EarlyHome /> : <LoopHome />;
+  // A stop put off on an earlier day: its card, over today's Home.
+  if (again) return <SessionBack fallback={me.firstday === "home" && !noFirst ? <FirstHome onNone={onNone} /> : home} />;
   return guided ? <SessionHome fallback={home} /> : home;
 }
 

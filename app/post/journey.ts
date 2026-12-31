@@ -135,6 +135,8 @@ export interface JourneyLive {
    * none to get. One anywhere else doesn't count. Null: who they know is on its way.
    */
   mail?: boolean | null;
+  /** No decision maker's email on file at any company they can see: there is none to get, so the step is left out. */
+  noMail?: boolean;
   /** Seats the member held (EngagementRec.yours). Not a tick on its own: only a fact they added is. */
   seatsHeld?: number;
   /**
@@ -258,7 +260,7 @@ export function journeySteps(me: JourneyMe, local: ReadonlySet<JourneyKey> = new
     },
     {
       key: "unlock",
-      on: true,
+      on: !live.noMail || bought || hasMail,
       gets: "The decision maker's email",
       label: "Unlock the decision maker's email",
       why: paid ? `${CONTACT_SAY} open it.` : `${CONTACT_SAY} open it, once the company is open.`,

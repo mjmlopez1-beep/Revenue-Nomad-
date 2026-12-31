@@ -63,6 +63,8 @@
 .gsn-map { position: relative; width: min(100%, 500px); aspect-ratio: 500 / 520; margin: auto; }
 .gsn-map > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .gsn-nd, .gsn-mid, .gsn-you { position: absolute; transform: translate(-50%, -50%); display: grid; justify-items: center; gap: 9px; }
+button.gsn-nd { padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
+button.gsn-nd:hover b, .gsn-row:hover b, button.gsn-deal:hover strong { text-decoration: underline; text-underline-offset: 4px; }
 .gsn-nd .gsn-logo { border-radius: 17px; box-shadow: 0 0 0 5px #fff, 0 14px 26px -8px rgb(0 0 0 / 50%); }
 .gsn-nd.lit .gsn-logo { box-shadow: 0 0 0 5px #c9f24d, 0 0 34px 6px rgb(201 242 77 / 60%); }
 .past .gsn-nd.lit .gsn-logo { box-shadow: 0 0 0 5px #f2b63a, 0 0 34px 6px rgb(242 182 58 / 50%); }
@@ -92,7 +94,6 @@
 .gsn-slk-co { display: flex; align-items: center; gap: 15px; width: 100%; padding: 18px; border: 1px solid #dde2df; border-left: 6px solid #1f8a5b; border-radius: 14px; }
 .gsn-slk-co b { display: block; font: 700 var(--m-fs-20)/1.25 var(--m-f-text); }
 .gsn-slk-co span:not(.gsn-logo, .gsn-logo *) { font: 500 var(--m-fs-16)/1.35 var(--m-f-text); }
-.gsn-slk-b { padding: 14px 20px; border-radius: 10px; background: #007a5a; color: #fff; font: 700 var(--m-fs-16)/1 var(--m-f-text); }
 .gsn-letter, .gsn-mail { position: relative; z-index: 2; width: 100%; max-width: 560px; padding: 26px 28px; border-radius: 20px; background: #fffdf7; color: #0b1d18; box-shadow: 0 22px 40px -20px rgb(0 0 0 / 60%); overflow-wrap: anywhere; }
 .gsn-letter { display: grid; justify-items: start; gap: 12px; }
 :is(.gsn-letter, .gsn-mail) small { color: #6d4b0b; font: 700 var(--m-fs-14)/1.2 var(--m-f-text); }
@@ -115,9 +116,10 @@
 .gsn-tag { padding: 10px 16px; border-radius: 99px; background: #c9f24d; color: #0b1d18; font: 700 var(--m-fs-16)/1 var(--m-f-text); }
 .gsn-pill { display: inline-flex; align-items: center; gap: 12px; min-height: 64px; padding: 0 26px; border-radius: 18px; background: #f8d27c; color: #0b1d18; font: 700 var(--m-fs-16)/1.2 var(--m-f-text); }
 .gsn-rows { display: grid; gap: 10px; width: 100%; }
-.gsn-rows li { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; align-items: center; gap: 15px; padding: 14px 16px; border-radius: 18px; background: #fffdf7; color: #0b1d18; }
-.gsn-rows small, .gsn-rows li > div > span { display: block; font: 500 var(--m-fs-14)/1.3 var(--m-f-text); color: #3d4c46; }
-.gsn-rows li > div > span { text-wrap: balance; }
+.gsn-rows li { display: flex; align-items: center; gap: 15px; padding: 14px 16px; border-radius: 18px; background: #fffdf7; color: #0b1d18; }
+.gsn-row { flex: 1; min-width: 0; display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; align-items: center; gap: 15px; padding: 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
+.gsn-rows small, .gsn-row-t > span { display: block; font: 500 var(--m-fs-14)/1.3 var(--m-f-text); color: #3d4c46; }
+.gsn-row-t > span { text-wrap: balance; }
 .gsn-rows b { display: block; font: 700 var(--m-fs-20)/1.25 var(--m-f-text); overflow-wrap: anywhere; }
 .gsn-write { min-width: 76px; min-height: 48px; padding: 0 18px; border: 0; border-radius: 13px; background: #0b1d18; color: #fff; font: 700 var(--m-fs-16)/1 var(--m-f-text); cursor: pointer; }
 .gsn-pipe { display: grid; grid-template-columns: 1.9fr repeat(5, minmax(0, 1fr)); gap: 12px; }
@@ -125,7 +127,7 @@
 .gsn-col > b { font: 700 var(--m-fs-16)/1 var(--m-f-text); }
 .gsn-col > s { display: block; height: 74px; margin-top: 16px; border: 2px dashed rgb(255 255 255 / 35%); border-radius: 12px; }
 .gsn-col.hit { background: #c9f24d; color: #0b1d18; }
-.gsn-deal { display: grid; justify-items: start; gap: 7px; margin-top: 14px; padding: 16px; border-radius: 14px; background: #fffdf7; box-shadow: 0 14px 26px -12px rgb(0 0 0 / 50%); }
+.gsn-deal { border: 0; color: #0b1d18; text-align: left; cursor: pointer; width: 100%; display: grid; justify-items: start; gap: 7px; margin-top: 14px; padding: 16px; border-radius: 14px; background: #fffdf7; box-shadow: 0 14px 26px -12px rgb(0 0 0 / 50%); }
 .gsn-deal strong { margin-top: 4px; font: 700 var(--m-fs-20)/1.2 var(--m-f-text); }
 .gsn-deal small { font: 500 var(--m-fs-14)/1.3 var(--m-f-text); }
 .gsn-deal > span:last-child:not(.gsn-logo) { margin-top: 5px; padding: 8px 12px; border-radius: 99px; background: #f8d27c; font: 700 var(--m-fs-14)/1 var(--m-f-text); }

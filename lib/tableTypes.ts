@@ -1726,10 +1726,10 @@ export type Action =
    */
   | { type: "profile"; function?: string; goal?: string; title?: string; icp?: Icp | null; before?: string[]; firstView?: string | null; clientCount?: string | null; looking?: boolean | null; guessed?: IcpDropped; setupLater?: boolean; /** Finished by the shorter set-up (lib/setup3.ts). */ setup3?: true; /** Finished on a page that has the first day's step (lib/firstday.ts). */ firstday?: true }
   /** The first day's step is over: the trial starts and Home opens (lib/firstday.ts). */
-  | { type: "firstday"; op: "done" }
+  | { type: "firstday"; op: "done" | "seen" }
   /** The guided first session's own marks (lib/session.ts). */
-  | { type: "session"; op: "later" | "back"; stop: import("./session").Stop }
-  | { type: "session"; op: "noNote" | "done" | "noSite" }
+  | { type: "session"; op: "later" | "back" | "never"; stop: import("./session").Stop }
+  | { type: "session"; op: "noNote" | "copied" | "done" | "noSite" }
   /** Onboarding's answers so far, after each step (null drops them). Nothing changes once the member is onboarded. */
   | { type: "onboardDraft"; draft: OnboardDraft | null }
   /**

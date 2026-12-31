@@ -80,9 +80,11 @@ export function JourneyPanel({ why = {}, all = false }: { /** Opened from Home's
   const setupDone = setup.every((s) => s.done);
   const setupNow = !!j.next && isSetupKey(j.next.key);
   const rest = j.steps.filter((s) => !isSetupKey(s.key));
+  // The first day's members (RN_FIRSTDAY): each step in its colour, numbered as they stand on the page.
+  const day1 = !!(c.me.firstday || c.me.session);
   const finish: JourneyStep | null = setupDone ? null : { key: "start", n: 1, gets: setup[0]?.gets ?? "", label: c.me.asks ? (setup.find((s) => !s.done) ?? setup[0]).label : FINISH_SETUP.label, why: c.me.asks ? (setup.find((s) => !s.done) ?? setup[0]).why : FINISH_SETUP.why, go: FINISH_SETUP.go, done: false, result: null };
   return (
-    <section className="m-panel m-tabbed jr" aria-labelledby="jr-h" data-journey>
+    <section className={`m-panel m-tabbed jr${day1 ? " jr-day1" : ""}`} aria-labelledby="jr-h" data-journey>
       <div className="jr-head">
         <div className="jr-head-t">
           <p className="m-eyebrow tab forest">Your path</p>
@@ -91,7 +93,11 @@ export function JourneyPanel({ why = {}, all = false }: { /** Opened from Home's
           </h2>
         </div>
       </div>
-      <PathBar done={new Set(j.steps.filter((s) => s.done).map((s) => s.n))} next={j.next?.n ?? null} title={false} of={setup.length ? undefined : j.of} />
+      {finish ? (
+        <PathBar done={new Set(rest.flatMap((s, i) => (s.done ? [i + 2] : [])))} next={setupNow ? 1 : j.next ? rest.indexOf(j.next) + 2 : null} title={false} of={rest.length + 1} />
+      ) : (
+        <PathBar done={new Set(j.steps.filter((s) => s.done).map((s) => s.n))} next={j.next?.n ?? null} title={false} of={setup.length ? undefined : j.of} />
+      )}
       <ol className="jr-steps">
         {finish ? (
           <StepRow key="setup" s={finish} now={setupNow} just={false} />
@@ -108,8 +114,10 @@ export function JourneyPanel({ why = {}, all = false }: { /** Opened from Home's
             </div>
           </li>
         )}
-        {rest.map((s) => {
-          const shown = why[s.key] ? { ...s, why: why[s.key]! } : s;
+        {rest.map((s, i) => {
+          const x = why[s.key] ? { ...s, why: why[s.key]! } : s;
+          // Set-up put off is one row, step 1: what follows counts on from it.
+          const shown = finish ? { ...x, n: i + 2 } : x;
           return <StepRow key={s.key} s={shown} now={s === j.next} just={just.has(s.key)} />;
         })}
       </ol>
