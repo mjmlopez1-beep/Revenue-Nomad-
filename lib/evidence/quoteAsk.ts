@@ -6,7 +6,7 @@
  *                     senior title they worked with ("your CEO"), else nobody named ("Hi,"). The result is the
  *                     member's own numbers as typed, never anything added.
  */
-import { withUnit } from "./types";
+import { wentWords } from "../cases/read";
 
 export interface QuoteAskIn {
   client: { name?: string | null; label: string };
@@ -43,7 +43,7 @@ export function quoteAsk(c: QuoteAskIn, me: { name: string }): QuoteAsk {
   const o = c.outcomes.find((x) => flat(x.k) && flat(x.before) && flat(x.after) && !isBlank(flat(x.after)));
   const took = flat(c.took) && !isBlank(flat(c.took)) ? ` in ${flat(c.took).replace(/^in\s+/i, "")}` : "";
   const k = o ? (/^[A-Z]{2,}/.test(flat(o.k)) ? flat(o.k) : flat(o.k).replace(/^./, (x) => x.toLowerCase())) : "";
-  const result = o ? `${k} went from ${withUnit(flat(o.before), o.unit)} to ${withUnit(flat(o.after), o.unit)}${took}` : "";
+  const result = o ? `${wentWords({ k, before: flat(o.before), after: flat(o.after), unit: o.unit })}${took}` : "";
   const myFirst = flat(me.name).split(" ")[0] || "";
   const lines = [
     first ? `Hi ${first},` : "Hi,",

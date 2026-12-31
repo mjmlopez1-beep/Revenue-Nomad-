@@ -18,7 +18,8 @@ import { ownerOf } from "../caseShare/store";
 import { bookingOf, freeCase, FREE_ONE, meOn, mineOf, planOf } from "../cases/store";
 import { paperOf, wordsFor, type PaperDoc, type PaperIn } from "../cases/paper";
 import { asPrinted, printer } from "../evidence/printed";
-import { clientSpellings, scrubClient } from "../evidence/scrub";
+import { labelOut } from "../evidence/label";
+import { peopleOf, scrubClient, spellingsOf } from "../evidence/scrub";
 import { caseParts, usable } from "../evidence/store";
 import { EvidenceProblem, NOT_YOURS, type EvidenceCase } from "../evidence/types";
 import { publicBase } from "../links";
@@ -115,19 +116,18 @@ const namedOn = (s: State, memberId: string, c: EvidenceCase, h: Hides) => c.cli
 
 /**
  * How every client this member hides is spelled, but the one of `about` (its own page has its own rule, lib/cases/paper.ts): on a page about
- * somebody else and in the member's own headline they are "a client". A word that is in a name shown here, or in the member's own, stays.
+ * somebody else and in the member's own headline they are "a client". Whole names shown here, and the member's own, stay.
  */
-function hiddenHere(s: State, m: Member, about?: EvidenceCase): string[] {
+function hiddenHere(s: State, m: Member, about?: EvidenceCase): { off: string[]; keep: string[]; own: string[]; people: string[] } {
   const b = bookIn(s, m.id);
   const same = (a: string | undefined, z: string | undefined) => !!a?.trim() && a.trim().toLowerCase() === z?.trim().toLowerCase();
   const pages = (b?.pages ?? []).filter((p) => p.on && !p.held);
   const shown = pages.filter((p) => namedOn(s, m.id, p.snap, p.hide)).map((p) => p.snap.clientName ?? "");
   const off = [...mineOf(s, m.id).filter((c) => !c.clientNamed), ...pages.filter((p) => !namedOn(s, m.id, p.snap, p.hide)).map((p) => p.snap)].filter((c) => c.clientName && !same(c.clientName, about?.clientName) && !shown.some((x) => same(x, c.clientName)));
-  if (!off.length) return [];
-  const kept = [...shown, about?.clientName ?? "", meOn(s, m).name, b?.company?.name ?? "", b?.company?.site ?? ""].map((x) => x.toLowerCase());
-  return [...new Set(off.flatMap((c) => clientSpellings(c.clientName, c.clientSite)))].filter((x) => !kept.some((k) => k.includes(x.toLowerCase()))).sort((a, z) => z.length - a.length);
+  if (!off.length) return { off: [], keep: [], own: [], people: [] };
+  return { keep: [...shown, about?.clientName ?? "", b?.company?.name ?? "", b?.company?.site ?? ""], own: [meOn(s, m).name], people: [...(about ? [about] : []), ...off].flatMap(peopleOf), off: [...new Set(off.flatMap(spellingsOf))].sort((a, z) => z.length - a.length) };
 }
-const withoutHidden = (s: State, m: Member, about?: EvidenceCase) => ((sp) => (x: string) => (sp.length ? scrubClient(x, sp, "a client") : x))(hiddenHere(s, m, about));
+const withoutHidden = (s: State, m: Member, about?: EvidenceCase) => (({ off, keep, own, people }) => (x: string) => (off.length ? scrubClient(x, off, "a client", { keep, own, people }) : x))(hiddenHere(s, m, about));
 
 /** `photo`: where it is loaded from. Null: initials. */
 function askFor(seed: Seed, s: State, m: Member, c: EvidenceCase, h: Hides, photo: string | null) {
@@ -378,7 +378,7 @@ export async function publish(token: string | null, idRaw: unknown, hide: unknow
     const had = b.pages.find((x) => x.caseId === c.id);
     if (had?.held) throw new EvidenceProblem(HELD, 403);
     const snap = structuredClone(c);
-    const name = () => caseSlug({ client: named ? c.clientName! : null, measure: measureOf(c), hide: { name: c.clientName, site: c.clientSite }, others: hiddenHere(s, me, c) }, freeIn(b, had));
+    const name = () => caseSlug({ client: named ? c.clientName! : null, measure: measureOf(c), hide: { name: c.clientName, site: c.clientSite }, others: [...hiddenHere(s, me, c).off, ...(named ? [] : spellingsOf(c))] }, freeIn(b, had));
     if (had) {
       if (had.named && !named) {
         b.spent.push(spent(had.slug));
@@ -525,7 +525,7 @@ export async function whoseAt(member: unknown, c: unknown, nowMs = Date.now()): 
 export function titleOf(s: State, memberId: string, caseId: string): string {
   const p = bookIn(s, memberId)?.pages.find((x) => x.caseId === caseId);
   const c = p?.snap ?? live(s, memberId, caseId);
-  return c ? (namedOn(s, memberId, c, p?.hide ?? {}) && c.clientName) || c.clientLabel || c.role || "" : "";
+  return c ? (namedOn(s, memberId, c, p?.hide ?? {}) && c.clientName) || labelOut(c) || c.role || "" : "";
 }
 /** What a page loads: the member's photo, the picture a shared link shows, the PDF. */
 export async function partAt(member: unknown, c: unknown, part: Part, nowMs = Date.now()): Promise<{ bytes: Uint8Array; type: string; name?: string } | null> {

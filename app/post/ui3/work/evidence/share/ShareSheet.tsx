@@ -142,7 +142,7 @@ function LinkSheet({ study, onClose }: { study: Study; onClose: () => void }) {
           <Switch on={hide} set={setHide} label="Hide the client's name" />
         </div>
         <button type="submit" className="m-btn m-btn-primary cs3-make" disabled={busy}>
-          <WIc n="link" /> {busy ? "Making the link" : "Make their link"}
+          <WIc n="link" /> {busy ? "Creating the link" : "Create their link"}
         </button>
         <HowThis>Each prospect gets their own link. You see who opened it, for how long and how far they read. The page tells them you see when it is opened. You send the link yourself.</HowThis>
       </form>
@@ -152,7 +152,7 @@ function LinkSheet({ study, onClose }: { study: Study; onClose: () => void }) {
         {!links ? (
           <Skel rows={2} line="Loading your links" />
         ) : !links.length ? (
-          <p className="m-small">Make a link for each prospect.</p>
+          <p className="m-small">Create a link for each prospect.</p>
         ) : (
           <ul>
             {links.map((l) => {

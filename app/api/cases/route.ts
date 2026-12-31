@@ -4,7 +4,7 @@ import { SOON_STATUS, soonFor, soonRefusal } from "@/lib/soon";
 import { limited } from "@/lib/rateLimit";
 import { casesFor, loadState, memberForToken } from "@/lib/table";
 import { casesOn } from "@/lib/cases/flag";
-import { listCases, nameClient, readyStudy, removeStudy, saveStudy, setBooking } from "@/lib/cases/store";
+import { approveStudy, listCases, nameClient, readyStudy, removeStudy, saveStudy, setBooking } from "@/lib/cases/store";
 import { readFromRn } from "@/lib/evidence/fromRn";
 import { EvidenceProblem } from "@/lib/evidence/types";
 import { parseOwn } from "@/lib/ownKeys";
@@ -40,6 +40,7 @@ async function answer(work: () => Promise<unknown>) {
  *                                            role, fn, start, end, wrong, did, nums, now, does, head, sit, built, quote, chart, owned, steps,
  *                                            quote2, still, look, color, at, notes, later. Sent empty, a part is taken off.
  * POST { op: "ready", id }                   Looks right: CaseRow. 409 while a question is left.
+ * POST { op: "approve", id, on? }            Approve it, or (on: false) its Undo: CaseRow. 409 while a blank or a part is left.
  * POST { op: "name", id, named }             The client is fine with being named (their website is read once), or hidden everywhere.
  * POST { op: "remove", id }                  Gone, with its links.
  * POST { op: "booking", url, email? }        Where Talk to <first name> goes. Empty: an email. And the email their pages show.
@@ -80,6 +81,8 @@ export const POST = guarded(async (req: NextRequest) => {
       return answer(() => saveStudy(token, b, o));
     case "ready":
       return answer(() => readyStudy(token, b.id, o));
+    case "approve":
+      return answer(() => approveStudy(token, b.id, b.on !== false, o));
     case "name":
       if (b.named === true && limited(`cases-name:${me.id}`, 30, 60 * 60_000)) return err("That’s a lot of websites for one hour. Try again later.", 429);
       return answer(() => nameClient(token, b.id, b.named === true, o));

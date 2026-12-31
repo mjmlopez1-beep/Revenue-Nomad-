@@ -12,16 +12,22 @@
  *   recordBeacon({token, events, cookie, memberToken})   what the page saw, first-party only, with the bell's alert
  */
 import { createHash, randomBytes, randomInt } from "crypto";
-import { casesFor, loadSeed, loadState, memberByToken, nameOffAt, pulseCaseFor, tableInternals as T, type Member, type Seed, type State } from "../table";
+import { caseTalkFor, casesFor, loadSeed, loadState, memberByToken, nameOffAt, pulseCaseFor, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { upgradeUrl } from "../plan";
 import { publicBase } from "../links";
 import { pushInbox } from "../inbox";
 import { caseDates, winParts, type WinParts } from "../wins/caseOf";
-import { printer, type Printer } from "../evidence/printed";
-import { bigOf, caseIn, quoteOut, reviewOf, safeText, usable } from "../evidence/store";
+import { printer, whose, type Printer } from "../evidence/printed";
+import { labelOut } from "../evidence/label";
+import { bigOf, caseIn, quoteOut, reviewOf, safeText, staysSent, usable } from "../evidence/store";
 import { readPhoto } from "../picture";
 import { photoPath } from "../pictureCore";
 import { withUnit, type EvidenceCase } from "../evidence/types";
+import { hideInDrafts, renameInDrafts } from "../cases/hide";
+import { sameClient } from "../cases/same";
+import { stampNow } from "../proof/stamp";
+import { lookHomeOn } from "../visitors/env";
+import { plainOf } from "../cases/read";
 import {
   ASKS_KEPT,
   ASK_AGAIN_MS,
@@ -126,6 +132,7 @@ export function linkView(l: ShareLink, origin?: string, client?: string, kit = f
     firstAt: ats[0] ?? null,
     lastAt: ats[ats.length - 1] ?? null,
     ...(kit ? { parts: SECTIONS.filter((x) => l.parts?.[x.id]).map((x) => ({ id: x.id, secs: Math.round(l.parts![x.id]) })), askedAt: askOf(l) } : {}),
+    ...(l.ownAt ? { ownAt: l.ownAt } : {}),
     ...(l.movedAt ? { resend: true as const } : {}),
   };
 }
@@ -148,6 +155,25 @@ export function hideOne(s: State, l: ShareLink, client: string | undefined, wasN
   if (!l.paper) l.hideClient = true;
 }
 
+/**
+ * `nameAlone`: only a name was given, and the website and record on the case are still the first client's, so they say nothing.
+ * A named client was hidden, or has another name (lib/evidence/store.ts saveCase too). The same company spelled right: what was sent keeps working,
+ * and a proposal in progress takes the spelling. Hidden, or another company: an address that named the old one ends, a proposal in progress loses
+ * their name, and the color and logo go. A link from before the two-page look is hidden only when the client is: that one stays hidden.
+ */
+export function clientChanged(s: State, memberId: string, was: EvidenceCase, c: EvidenceCase, nowMs: number, nameAlone = false): void {
+  if (!was.clientNamed || !was.clientName || (c.clientNamed && was.clientName === c.clientName)) return;
+  if (c.clientNamed && sameClient(was, nameAlone ? { clientName: c.clientName } : c)) return renameInDrafts(s.proposals, memberId, c.id, was.clientName, c.clientName!);
+  if (c.page) (delete c.page.brand, delete c.page.asked);
+  for (const l of s.caseShare?.[memberId] ?? []) {
+    if (l.caseId !== c.id) continue;
+    if (l.paper || !c.clientNamed) hideOne(s, l, was.clientName, true, nowMs);
+    // It stays as it was, but its address said the first client's name.
+    else if (l.short && !l.hideClient) (l.short = freeShort(s)), (l.movedAt = iso(nowMs));
+  }
+  hideInDrafts(s.proposals, memberId, c.id, was);
+}
+
 /* ---------- the member's own ---------- */
 
 export async function listLinks(token: string | null, caseId: unknown, o: { origin?: string } = {}, nowMs = Date.now()): Promise<ShareList> {
@@ -156,7 +182,10 @@ export async function listLinks(token: string | null, caseId: unknown, o: { orig
   if (!shareOpen(s, me.id, nowMs)) return { canUse: false, plan: `${PRO_SHARE} ${PRO_SHARE_LINE}`, upgrade: upgradeUrl(base(o.origin), "case-share"), links: [] };
   const id = typeof caseId === "string" ? caseId : "";
   const links = mineIn(s, me.id).filter((l) => !id || l.caseId === id);
-  return { canUse: true, links: [...links].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((l) => linkView(l, o.origin, clientOf(s, me.id, l), pulseCaseFor(s, me.id))) };
+  return { canUse: true, links: [...links].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((l) => {
+    const w = s.proof?.by[me.id]?.leads?.find((x) => x.linkId === l.id && !x.done);
+    return { ...linkView(l, o.origin, clientOf(s, me.id, l), pulseCaseFor(s, me.id)), ...(w ? { wrote: { id: w.id, name: w.name, email: w.email, note: w.note } } : {}) };
+  }) };
 }
 
 function linksMadeToday(list: ShareLink[], nowMs: number): number {
@@ -201,6 +230,8 @@ export async function createLink(token: string | null, a: Record<string, unknown
     if (pulseCaseFor(s, me.id)) l.short = freeShort(s);
     if (casesFor(s, me.id)) l.paper = true;
     list.unshift(l);
+    // Giving someone the page is a yes to it.
+    c.approved ??= iso(nowMs);
     return linkView(l, o.origin, clientOf(s, me.id, l), pulseCaseFor(s, me.id));
   });
 }
@@ -250,7 +281,7 @@ export async function removeLink(token: string | null, id: unknown): Promise<{ o
 }
 
 /** Home's Follow up now moves: links opened in the last MOVE_FRESH_MS and not dismissed since, newest first. */
-export function movesIn(s: State, memberId: string, nowMs = Date.now()): ShareMove[] {
+export function movesIn(s: State, memberId: string, nowMs = Date.now(), me = ""): ShareMove[] {
   if (!shareOpen(s, memberId, nowMs)) return [];
   const out: ShareMove[] = [];
   for (const l of mineIn(s, memberId)) {
@@ -259,16 +290,19 @@ export function movesIn(s: State, memberId: string, nowMs = Date.now()): ShareMo
     const asked = !!v.askedAt && nowMs - Date.parse(v.askedAt) <= MOVE_FRESH_MS;
     if (!v.lastAt || (!asked && nowMs - Date.parse(v.lastAt) > MOVE_FRESH_MS)) continue;
     if (!asked && l.doneAt && l.doneAt >= v.lastAt) continue;
+    // Whoever wrote has a line of their own on Home: the lead's card, or their deal's Reply.
+    const replied = (id: string | undefined) => !!id && !!s.pipeline?.[memberId]?.entries.some((e) => e.id === id && e.stage === "replied");
+    if (asked && s.proof?.by[memberId]?.leads?.some((x) => x.linkId === l.id && ((lookHomeOn() && !x.done) || replied(x.entry)))) continue;
     const c = caseIn(s, memberId, l.caseId);
-    if (!c || !usable(c)) continue;
-    out.push({ linkId: l.id, caseId: l.caseId, name: l.to.name, company: l.to.company ?? null, email: l.to.email ?? null, opens: v.opens, secs: v.secs, lastAt: v.lastAt, newReaders: v.newReaders, caseTitle: titleOut(c, l.hideClient), ...(asked ? { asked: true as const } : {}) });
+    if (!c || !staysSent(c)) continue;
+    out.push({ linkId: l.id, caseId: l.caseId, name: l.to.name, company: l.to.company ?? null, email: l.to.email ?? null, opens: v.opens, secs: v.secs, lastAt: v.lastAt, newReaders: v.newReaders, caseTitle: titleOut(c, l.hideClient, me), ...(asked ? { asked: true as const } : {}) });
   }
   return out.sort((a, b) => b.lastAt.localeCompare(a.lastAt)).slice(0, MOVES_SHOWN);
 }
 export async function shareMoves(token: string | null, nowMs = Date.now()): Promise<{ moves: ShareMove[] }> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = meOf(seed, s, token);
-  return { moves: movesIn(s, me.id, nowMs) };
+  return { moves: movesIn(s, me.id, nowMs, me.name) };
 }
 
 /* ---------- the public page ---------- */
@@ -277,21 +311,21 @@ export async function shareMoves(token: string | null, nowMs = Date.now()): Prom
  * The case as a prospect may read it: named unless the link hides the client, then the description and scrubbed words. `say`: its words
  * without whoever's name may not be printed (../evidence/printed.ts), asked each time the page opens.
  */
-function pageCase(c0: EvidenceCase, hide: boolean, kit: boolean, say: Printer): NonNullable<CasePage["case"]> {
+function pageCase(c0: EvidenceCase, hide: boolean, kit: boolean, say: Printer, me = ""): NonNullable<CasePage["case"]> {
   const c: EvidenceCase = { ...c0, clientNamed: !hide && !!c0.clientName };
-  const t = (x: string) => say.t(safeText(c, x ?? ""));
-  const quote = quoteOut({ ...c, quote: say.quote });
+  const t = (x: string) => say.t(safeText(c, x ?? "", me));
+  const quote = quoteOut({ ...c, quote: say.quote }, me);
   const w = kit ? winParts(c) : null;
   return {
     title: t(c.title),
-    client: c.clientNamed ? c.clientName! : c.clientLabel,
+    client: c.clientNamed ? c.clientName! : labelOut(c),
     named: c.clientNamed,
     role: c.role,
     dates: caseDates(c),
     problem: t(c.answers.problem),
     did: t(w ? w.did : c.answers.did),
     numbers: c.outcomes.length ? "" : t(c.answers.numbers),
-    outcomes: c.outcomes.map((x) => ({ k: t(x.k), before: x.before, after: x.after, ...(x.unit ? { unit: x.unit } : {}) })),
+    outcomes: c.outcomes.flatMap((x) => plainOf(x) ?? []).map((x) => ({ k: t(x.k), before: x.before, after: x.after, ...(x.unit ? { unit: x.unit } : {}) })),
     took: t(c.took ?? ""),
     quote: quote ? { text: quote.text, by: quote.by } : null,
     workType: c.workType.slice(0, 4),
@@ -299,11 +333,11 @@ function pageCase(c0: EvidenceCase, hide: boolean, kit: boolean, say: Printer): 
   };
 }
 /** Its title as the page heads it, for the member's own lists and bell. */
-const titleOut = (c: EvidenceCase, hide: boolean) => safeText(c.page && !c.clientNamed ? c : { ...c, clientNamed: !hide && !!c.clientName }, c.title);
+const titleOut = (c: EvidenceCase, hide: boolean, me: string) => safeText(c.page && !c.clientNamed ? c : { ...c, clientNamed: !hide && !!c.clientName }, c.title, me);
 /** What the new page adds (RN_PULSE_CASE). `c` already names or hides the client as the link says; `said` is who the quote is from, as it may be printed. */
 function kitOf(c: EvidenceCase, t: (x: string) => string, w: WinParts | null, said: string): NonNullable<NonNullable<CasePage["case"]>["kit"]> {
   const big: { n: string; k: string; d?: string }[] = [
-    ...(w ? w.big.map((b) => ({ n: b.n, k: t(b.k), ...(b.d ? { d: t(b.d) } : {}) })) : c.outcomes.map((o) => ({ n: withUnit(o.before && o.after ? `${withUnit(o.before, o.unit)} to ${o.after}` : o.after || o.before, o.unit), k: t(o.k) }))),
+    ...(w ? w.big.map((b) => ({ n: b.n, k: t(b.k), ...(b.d ? { d: t(b.d) } : {}) })) : c.outcomes.flatMap((o) => plainOf(o) ?? []).map((o) => ({ n: withUnit(o.before && o.after ? `${withUnit(o.before, o.unit)} to ${o.after}` : o.after || o.before, o.unit), k: t(o.k) }))),
     ...bigOf(c).map((b) => ({ n: b.n, k: t(b.k) })),
   ].slice(0, 4);
   const r = reviewOf(c);
@@ -328,13 +362,13 @@ function byToken(s: State, token: string): Found | null {
   return null;
 }
 export const ownerOf = (seed: Seed, s: State, id: string): Member | null => seed.members.find((m) => m.id === id) ?? s.members.find((m) => m.id === id) ?? null;
-/** The link is live: on, the owner's account open and on Pro, the case still in their bank and ready. */
+/** The link is live: on, the owner's account open and on Pro, the case still in their bank and ready. A blank left in it since never closes it. */
 function liveCase(seed: Seed, s: State, f: Found | null, nowMs: number): EvidenceCase | null {
   if (!f || !f.link.on) return null;
   if (s.closures?.[f.memberId] || !ownerOf(seed, s, f.memberId)) return null;
   if (!shareOpen(s, f.memberId, nowMs)) return null;
   const c = caseIn(s, f.memberId, f.link.caseId);
-  return c && usable(c) ? c : null;
+  return c && staysSent(c) ? c : null;
 }
 
 export async function casePage(token: unknown, nowMs = Date.now()): Promise<CasePage> {
@@ -351,11 +385,12 @@ export async function casePage(token: unknown, nowMs = Date.now()): Promise<Case
     const m = ownerOf(seed, s, f.memberId)!;
     const paper = paperFor(seed, s, m, c, f.link.hideClient, pic?.kind === "photo" ? `/api/c/photo/${encodeURIComponent(token)}?v=${encodeURIComponent(pic.v)}` : "");
     const book = bookingOf(s, f.memberId);
-    return { status: "ok", from, paper, talk: book || (paper.me.email ? `mailto:${encodeURIComponent(paper.me.email).replace("%40", "@")}?subject=${encodeURIComponent(`Your work at ${paper.client.replace(/^A(?=n? )/, "a")}`)}` : "") };
+    const form = caseTalkFor(s, f.memberId) ? { name: f.link.to.name, email: f.link.to.email ?? "", book, stamp: stampNow(nowMs) } : undefined;
+    return { status: "ok", from, paper, ...(form ? { form } : {}), talk: book || (paper.me.email ? `mailto:${encodeURIComponent(paper.me.email).replace("%40", "@")}?subject=${encodeURIComponent(`Your work at ${paper.client.replace(/^A(?=n? )/, "a")}`)}` : "") };
   }
   return {
     status: "ok",
-    case: pageCase(c, f.link.hideClient, kit, printer(seed, s, c)),
+    case: pageCase(c, f.link.hideClient, kit, printer(seed, s, c), whose(seed, s, c)),
     from: { ...from, ...(kit && pic?.kind === "photo" ? { photo: `/api/c/photo/${encodeURIComponent(token)}?v=${encodeURIComponent(pic.v)}` } : {}) },
   };
 }
@@ -373,7 +408,7 @@ export async function pagePreview(token: string | null, a: { caseId?: unknown; h
   const c = typeof a.caseId === "string" ? caseIn(s, me.id, a.caseId) : null;
   if (!c) throw new ShareProblem("That case study isn't in your Evidence Bank.", 404);
   const pic = s.profiles[me.id]?.picture;
-  return { status: "ok", case: pageCase(c, a.hideClient === true, true, printer(seed, s, c)), from: { ...fromOf(s, me), ...(pic?.kind === "photo" ? { photo: photoPath(T.pubId(me.id), pic.v) } : {}) } };
+  return { status: "ok", case: pageCase(c, a.hideClient === true, true, printer(seed, s, c), whose(seed, s, c)), from: { ...fromOf(s, me), ...(pic?.kind === "photo" ? { photo: photoPath(T.pubId(me.id), pic.v) } : {}) } };
 }
 
 /** The sender's headshot on a page that is on, or null: no link, turned off, no headshot. Only the link opens it. */
@@ -436,6 +471,7 @@ export async function recordBeacon(b: BeaconIn, nowMs = Date.now()): Promise<Bea
     const c = liveCase(seed, s, f, nowMs);
     if (!f || !c) return { status: 410, body: { error: "This page is no longer shared." } } as BeaconOut;
     const me = b.memberToken ? memberByToken(seed, b.memberToken, s) : null;
+    if ((me?.id === f.memberId || (kit && b.own === ownKey(f.memberId))) && evs.some((e) => e.t === "open")) f.link.ownAt = iso(nowMs);
     if (me?.id === f.memberId) return { status: 200, body: { ok: true, counted: false, own: true }, ...(kit ? { own: ownKey(f.memberId) } : {}) } as BeaconOut;
     if (kit && b.own === ownKey(f.memberId)) return { status: 200, body: { ok: true, counted: false, own: true } } as BeaconOut;
     const l = f.link;
@@ -499,7 +535,7 @@ export async function recordBeacon(b: BeaconIn, nowMs = Date.now()): Promise<Bea
     }
     r.last = now;
     if (alert) {
-      const title = titleOut(c, l.hideClient);
+      const title = titleOut(c, l.hideClient, whose(seed, s, c));
       const who = l.to.name;
       const head = alert.kind === "talk" ? `${who} wants to talk` : alert.kind === "first" ? `${who} opened your case study` : alert.kind === "reader" ? `Someone new opened ${who}'s link` : `${who} is back on your case study`;
       const sub = alert.kind === "reader" ? `Likely forwarded · ${title}` : alert.kind === "back" ? `Opened ${l.opens.length} times · ${title}` : title;
@@ -508,6 +544,21 @@ export async function recordBeacon(b: BeaconIn, nowMs = Date.now()): Promise<Bea
     return { status: 200, body: { ok: true, counted: true } } as BeaconOut;
   });
   return fresh ? { ...out, cookie } : out;
+}
+
+/**
+ * The form behind "Talk to <first name>" on a private link (RN_CASE_TALK): a lead like one from a public page (lib/proof/leads.ts), tied to
+ * the link. "own": the member trying their own link. Nothing is kept of it, and no deal moves.
+ */
+export async function takeTalk(b: { token: unknown; sent: import("../proof/leads").Sent; memberToken: string | null; own?: string | null }, many: () => boolean, crowd: (member: string) => boolean, nowMs = Date.now()): Promise<import("../proof/leads").Took | { is: "own" }> {
+  if (!isPageKey(b.token)) return { is: "gone" };
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const f = byToken(s, b.token);
+  if (!f?.link.paper || !liveCase(seed, s, f, nowMs) || !caseTalkFor(s, f.memberId)) return { is: "gone" };
+  if ((b.memberToken ? memberByToken(seed, b.memberToken, s)?.id : "") === f.memberId || b.own === ownKey(f.memberId)) return { is: "own" };
+  const { keep } = await import("../proof/leads");
+  const m = ownerOf(seed, s, f.memberId)!;
+  return keep(s, { m, caseId: f.link.caseId, linkId: f.link.id, ...(f.link.to.company ? { company: f.link.to.company } : {}) }, b.sent, nowMs, many, () => crowd(f.memberId));
 }
 
 export const caseShareInternals = { byToken, readerKey, pageCase, returnsOf };
