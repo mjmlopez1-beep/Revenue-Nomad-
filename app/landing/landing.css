@@ -2419,6 +2419,8 @@ button.lp-fake-btn {
   font-size: 15px;
   line-height: 24px;
   animation: lp-rise 0.15s ease-out;
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
 }
 .lp-dialog-head {
   display: flex;
@@ -2440,7 +2442,7 @@ button.lp-fake-btn {
     position: relative;
     width: min(680px, 100%);
     padding-left: 244px;
-    overflow: hidden;
+    overflow: hidden auto;
   }
   .lp-dialog-art {
     display: block;
