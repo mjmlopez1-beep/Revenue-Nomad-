@@ -88,9 +88,9 @@ function saysOf(r: TRow, tab: CoTab): Says {
 const facts = (r: TRow): string => {
   const size = shown(r.i.c.cells.employees);
   // A locked company is called by its industry already: its place says more.
-  return [r.i.c.hidden ? place(r) : shown(r.i.c.cells.industry), size ? `${withCommas(size)} people` : null].filter(Boolean).join(" \u00b7 ");
+  return [r.i.c.hidden && !r.i.c.shownName ? place(r) : shown(r.i.c.cells.industry), size ? `${withCommas(size)} people` : null].filter(Boolean).join(" \u00b7 ");
 };
-const place = (r: TRow): string | null => shown(r.i.c.cells.hq) ?? regionOf(r.i.c) ?? countryOf(r.i.c);
+const place = (r: TRow): string | null => regionOf(r.i.c) ?? shown(r.i.c.cells.hq) ?? countryOf(r.i.c);
 
 const Star = () => (
   <span className="cg3-star" role="img" aria-label={W.friendly} title={W.friendly}>

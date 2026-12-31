@@ -55,7 +55,7 @@ export const W = {
   seeAll: "See all companies",
   more: "Show 50 more",
   full: "Full table",
-  fits: "Strong fit, and you know someone there",
+  fits: "Strong fit where you know someone",
   /** A way in through somebody who isn't there now. */
   fitOnly: "Strong fit",
 } as const;

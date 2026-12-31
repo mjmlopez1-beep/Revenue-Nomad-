@@ -51,7 +51,7 @@ export const SIGNAL_NAMES: Record<RadarKind, { name: string; sub: string }> = {
   "stale-seat": { name: "Still hiring a leader", sub: "A leadership role open 60 days or longer, or reposted." },
   "people-move": { name: "Someone I worked with moved there", sub: "From people at your own past seats, seen only by you." },
   news: { name: "Announced a change", sub: "A deal, a new place, a launch or job cuts, on its own news page." },
-  "investor-new-company": { name: "Acquired by an investor", sub: "A private equity or venture firm added it to its portfolio." },
+  "investor-new-company": { name: "New investor", sub: "A private equity or venture firm added it to its portfolio." },
   "investor-add-on": { name: "Added a company", sub: "Its owner added another company to it, as its portfolio page says." },
 };
 

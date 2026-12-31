@@ -120,8 +120,8 @@ const TZS = ["America/New_York", "America/Los_Angeles", "Europe/London", "Asia/T
   const words = PM.dueSummaryWords(PM.dueCounts(deals, ny));
   check("2. Thu Dec 3 at 8pm New York: 3 due today, and each card says Due today (never 1 day late)", ny === "2026-12-03" && words === "3 next moves are due today." && deals.slice(0, 3).every((r) => PM.nextOf(r, ny).due === "Due today"), { ny, words });
   const later = PM.dueSummaryWords(PM.dueCounts(deals, "2026-12-04"));
-  check("2. the next day the summary says late, as the cards do", later === "3 next moves are late." && PM.nextOf(deals[0], "2026-12-04").due === "Due Thu Dec 3, 1 day overdue", later);
-  check("2. due today and late together", PM.dueSummaryWords({ today: 1, late: 2 }) === "1 next move is due today and 2 are late." && PM.dueSummaryWords({ today: 0, late: 0 }) === null);
+  check("2. the next day the summary says late, as the cards do", later === "3 next moves are overdue." && PM.nextOf(deals[0], "2026-12-04").due === "Due Thu Dec 3, 1 day overdue", later);
+  check("2. due today and late together", PM.dueSummaryWords({ today: 1, late: 2 }) === "1 next move is due today and 2 are overdue." && PM.dueSummaryWords({ today: 0, late: 0 }) === null);
   const pp = src("app/post/ui3/work/pipeline/PipelinePage.tsx");
   const bd = src("app/post/pipeline/Board.tsx");
   check("2. the Pipeline page, the board and Home read memberToday, never the server's UTC day", /const today = memberToday\(\);/.test(pp) && /dueSummaryWords\(dueCounts\(deals, today\)\)/.test(pp) && !/view\?\.today \?\? new Date/.test(pp) && /const today = memberToday\(\);/.test(bd) && /summaryWords\(view, routes, today\)/.test(bd) && /const localToday = memberToday\(\);/.test(src("app/post/ui3/Home.tsx")));
@@ -333,7 +333,7 @@ async function browser() {
       const late = cards.filter((x) => / overdue$/.test(x)).length;
       const dueToday = cards.filter((x) => x === "Due today").length;
       const saysToday = Number(/(\d+) next moves? (?:is|are) due today/.exec(sub)?.[1] ?? 0);
-      const saysLate = Number(/(\d+) (?:next moves? )?(?:is|are) late/.exec(sub)?.[1] ?? 0);
+      const saysLate = Number(/(\d+) (?:next moves? )?(?:is|are) overdue/.exec(sub)?.[1] ?? 0);
       check(`2. [${dev}] Pipeline: the summary's due today and late match the cards`, !!sub && (phone || (saysToday === dueToday && saysLate === late)), { sub, cards });
       await shot(pg, "pipeline-dates");
       await ctx.close();

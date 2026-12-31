@@ -86,7 +86,7 @@ export function nextOf(r: PipelineRec, today: string, way: string | null = null)
 
 /**
  * The next moves due or late, in the order they need the member (audit d8): the most days late first, then the deal
- * worth the most a month, then the board's order. Open deals only. Pipeline's "N next moves are late" strip and Home's
+ * worth the most a month, then the board's order. Open deals only. Pipeline's "N next moves are overdue" strip and Home's
  * late card both read it.
  */
 export function lateFirst(deals: readonly PipelineRec[], today: string): PipelineRec[] {
@@ -136,12 +136,12 @@ export function dueCounts(deals: readonly PipelineRec[], today: string): { today
   return { today: t, late };
 }
 
-/** The summary's words: "1 next move is due today and 2 are late." Null when nothing is due or late. */
+/** The summary's words: "1 next move is due today and 2 are overdue." Null when nothing is due or late. */
 export function dueSummaryWords(c: { today: number; late: number }): string | null {
   const moves = (n: number) => `${n} next ${n === 1 ? "move" : "moves"}`;
-  if (c.today && c.late) return `${moves(c.today)} ${c.today === 1 ? "is" : "are"} due today and ${c.late} ${c.late === 1 ? "is" : "are"} late.`;
+  if (c.today && c.late) return `${moves(c.today)} ${c.today === 1 ? "is" : "are"} due today and ${c.late} ${c.late === 1 ? "is" : "are"} overdue.`;
   if (c.today) return `${moves(c.today)} ${c.today === 1 ? "is" : "are"} due today.`;
-  if (c.late) return `${moves(c.late)} ${c.late === 1 ? "is" : "are"} late.`;
+  if (c.late) return `${moves(c.late)} ${c.late === 1 ? "is" : "are"} overdue.`;
   return null;
 }
 
@@ -201,7 +201,7 @@ export type FilterKey = "all" | "due" | "late" | "paper" | "noway" | "peer";
 export const FILTERS: { key: FilterKey; label: string }[] = [
   { key: "all", label: "All deals" },
   { key: "due", label: "Next move due" },
-  { key: "late", label: "Late" },
+  { key: "late", label: "Overdue" },
   { key: "paper", label: "Has a proposal or contract" },
   { key: "noway", label: "No way in chosen" },
   { key: "peer", label: "With a peer" },

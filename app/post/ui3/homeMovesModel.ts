@@ -8,9 +8,9 @@
 const LATE_NUM = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
 const lateNum = (n: number) => LATE_NUM[n] ?? n.toLocaleString("en-US");
 
-/** "Three follow-ups are late." The count is Pipeline's late count (app/post/pipeline/model.ts lateDeals). */
+/** "Three follow-ups are overdue." The count is Pipeline's late count (app/post/pipeline/model.ts lateDeals). */
 export function lateHeadline(n: number): string {
-  return n === 1 ? "One follow-up is late." : `${lateNum(n).replace(/^./, (x) => x.toUpperCase())} follow-ups are late.`;
+  return n === 1 ? "One follow-up is overdue." : `${lateNum(n).replace(/^./, (x) => x.toUpperCase())} follow-ups are overdue.`;
 }
 
 /** The footer button, 2 to 4 words: "Review all three", or one deal's "Review in Pipeline". */

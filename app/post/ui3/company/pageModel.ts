@@ -285,10 +285,10 @@ export function peopleRows(x: PeopleIn): PageRow[] {
   return out;
 }
 /** "4 people to know at Northwind Labs." */
-export const peopleHead = (n: number, name: string | null, hidden: boolean): string => {
+export const peopleHead = (n: number, name: string | null): string => {
   const at = name ?? "this company";
   if (!n) return `Nobody is on file at ${at} yet.`;
-  return hidden ? `${n} ${n === 1 ? "person opens" : "people open"} with the company.` : `${n} ${n === 1 ? "person" : "people"} to know at ${at}.`;
+  return `${n} ${n === 1 ? "person" : "people"} to know at ${at}.`;
 };
 
 /* ---------- facts ---------- */
