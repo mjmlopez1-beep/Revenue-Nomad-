@@ -163,8 +163,8 @@ function seats(t: Turn, x: Look & { k: "seat" }): void {
       put(s, !x.like ? { b: 1 } : other ? {} : { same: 1 });
       continue;
     }
-    // Gone only where its own page was read again and shows people without it.
-    if (f.u && !shown.has(f.u)) continue;
+    // Gone only where its own page was read again and shows people without it. One on a page of its own: the page above that one.
+    if (f.u && !shown.has(f.u.replace(/\/\*$/, ""))) continue;
     if (x.full && !(f.fn === at || at === "top")) continue;
     const elsewhere = !!old?.name && x.now.some((o) => same(o.name, old.name));
     t.end(id, f, !x.like ? "reader" : elsewhere ? "title" : "gone", was && dayOf(was.at));

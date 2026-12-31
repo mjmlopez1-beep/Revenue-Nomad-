@@ -125,6 +125,16 @@ const one = (c: Any, t: string): Any => line(c, t)[0] ?? {};
   eq("a read that showed no team says nothing", [c.facts.size, F.timeline(c).filter((x) => x.e === dago(90)).length], [was, 0]);
   read(80, out({ Sales: l("Tomas Ferrin", "Chief Revenue Officer"), Operations: l("Ida Marlow", "COO") }), false);
   check("another reader of the page makes no arrival and no exit", F.timeline(c).filter((x) => x.e === dago(80)).every((x) => x.y === "reader") && one(c, "COO").b === 1);
+  // A page of one person, and a title with a name in it.
+  const own = (n: string) => `https://alder.example/team/${n}`;
+  const solo = F.noPast();
+  const o1 = out({ Sales: l("Vera Tran", "VP Sales", { url: own("vera-tran") }), Product: l("Marcus Bell", "Office of Marcus Bell, VP Product", { url: own("marcusbell") }) }, { top: undefined, teamUrl: own("vera-tran"), shown: ["https://alder.example/team", own("vera-tran"), own("marcusbell")] });
+  F.noteLook(solo, L.seatLook(ago(40), o1, undefined, false)!);
+  check("a page's address or a title that spells a name is kept without it", !/vera|tran|marcus|bell/i.test(JSON.stringify([...solo.facts, solo.looks])) && one(solo, "VP Sales").u === "alder.example/team/*" && one(solo, "Product leader").fn === "Product", [...solo.facts]);
+  F.noteLook(solo, L.seatLook(ago(30), out({ Sales: o1.functions.Sales }, { top: undefined, shown: [own("vera-tran")] }), o1, true)!);
+  eq("  a seat on a page of its own is no exit while the team page itself was not read", one(solo, "Product leader").e, undefined);
+  F.noteLook(solo, L.seatLook(ago(20), out({ Sales: o1.functions.Sales }, { top: undefined }), o1, true)!);
+  eq("  and is one once it was", one(solo, "Product leader").y, "gone");
   const kept = JSON.stringify([...c.facts, c.looks]);
   check("no name is kept", !/Vera|Tran|Marcus|Bell|Renee|Oduya|Dana|Whitfield|Tomas|Ferrin|Ida|Marlow/i.test(kept), kept);
 }
@@ -138,6 +148,7 @@ const one = (c: Any, t: string): Any => line(c, t)[0] ?? {};
   const A: Items = [["Product", "/product"], ["Pricing", "/pricing"], ["Customers", "/customers"], ["Company", "/company"]];
   eq("the menu's own items, and nothing else on the page", menu(page(A)), A.map(([t, h]) => ({ t, h })));
   eq("a page with no menu to read says nothing", menu("<html><body><div id=app></div></body></html>"), undefined);
+  eq("a person's own page in a menu is no item of it", menu(page([...A, ["Pat Quillmade", "/team/pat-quillmade"], ["Our Founder", "/leadership/pat"]]))?.length, 4);
   eq("a card in a wide menu goes by its first line", menu(`<header><a href="/a"><div><span>Payroll</span><p>Pay everyone on time, in every state</p></div></a><a href="/b">Time</a></header>`)?.[0], { t: "Payroll", h: "/a" });
   const c = F.noPast();
   const look = (d: number, items: Items, soft?: string[]) => F.noteLook(c, { id: "c", day: ago(d), k: "home", page: "https://alder.example/", menu: menu(page(items)), ...(soft ? { soft } : {}) });
@@ -168,12 +179,14 @@ const one = (c: Any, t: string): Any => line(c, t)[0] ?? {};
 
   const st = {
     news: { c_alder: { at: ago(1), page: "https://alder.example/news", ev: [{ k: "joined", side: "buyer", on: dago(30), about: "x1", who: "Vossbrook Supply", read: ago(1) }, { k: "market", place: "Europe", on: dago(60), about: "x2", read: ago(1) }] } },
-    investors: { firms: { f: { id: "f", companies: [{ companyId: "c_birch", name: "Birchwell", firstSeen: ago(9), acquired: dago(40), deal: "platform", source: { kind: "portfolio", url: "https://firm.example/p" } }] } } },
+    investors: { firms: { f: { id: "f", companies: [{ companyId: "c_birch", name: "Birchwell", firstSeen: ago(9), acquired: dago(40), deal: "platform", source: { kind: "portfolio", url: "https://firm.example/p" } }, { companyId: "c_press", name: "Coppervale", firstSeen: ago(9), acquired: dago(41), source: { kind: "press", url: "https://firm.example/news/firm-buys-coppervale-says-pat-quillmade" } }] } } },
   } as Any;
   const ev = L.eventLooks(st, ago(0)) as Any[];
   eq("news and deals on file go in with their own day and page", ev.map((x) => [x.id, x.events.map((e: Any) => [e.t, e.p, e.u])]), [
     ["c_alder", [["joined buyer", dago(30), "https://alder.example/news"], ["market Europe", dago(60), "https://alder.example/news"]]],
     ["c_birch", [["owner platform", dago(40), "https://firm.example/p"]]],
+    // A release's address is its headline: only the site is kept.
+    ["c_press", [["owner", dago(41), "https://firm.example/"]]],
   ]);
   check("the other company of a deal is not named", !JSON.stringify(ev).includes("Vossbrook"));
   const e = F.noPast();

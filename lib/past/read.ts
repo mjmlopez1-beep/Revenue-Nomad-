@@ -7,8 +7,8 @@ import { PAST_MENU_MAX, type JobSeen, type JobWord, type MenuItem } from "./type
 
 /** Not what the company sells or to whom: signing in, getting in touch, a language, the page itself. */
 const CHROME = /^(?:home|menu|log ?in|sign ?in|sign ?up|register|account|my account|search|contact(?: us| sales)?|talk to (?:us|sales)|(?:book|get|request|schedule|see|watch)\b.*|(?:start|try)\b.*|free trial|download|cart|checkout|support|help|status|skip to .*|open .*|close.*|toggle.*|back|next|previous|more|all|view all.*|see all.*|learn more|read more|privacy.*|terms.*|cookie.*|en|us|uk|fr|de|es|it|pt|nl|ja|english|français|deutsch|español|italiano|português)$/i;
-/** A story put in a menu for a while, and where the site keeps files: never an item of the menu itself. */
-const STORY = /\/(?:blog|news|press|newsroom|events?|webinars?|podcasts?|stories|case-stud(?:y|ies)|customers|resources|articles|insights|reports|wp-content)\/./i;
+/** A story put in a menu for a while, somebody's own page, and where the site keeps files: never an item of the menu itself. */
+const STORY = /\/(?:blog|news|press|newsroom|events?|webinars?|podcasts?|stories|case-stud(?:y|ies)|customers|resources|articles|insights|reports|wp-content|team|people|leadership|founders|bios?|authors?|speakers)\/./i;
 const inside = (el: El, stop: (e: El) => boolean): boolean => {
   for (let e: El | null = el; e; e = e.parent) if (stop(e)) return true;
   return false;
