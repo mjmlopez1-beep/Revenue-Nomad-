@@ -448,6 +448,16 @@ export const VISITS_116 = [
 /** Not the owner's words, in the style of READING_WHEN: the three are said before any of it is on. */
 export const VISITS_WHEN = "This starts once Merlin shows you each visit to your website.";
 
+/**
+ * The two parts 1.18 adds, the owner's words (Dec 31, 2026). "Changes to this policy" and /data say them again as they are.
+ * The history: what Merlin keeps of a company's own public pages over time. No person's name goes in it.
+ */
+export const HISTORY_118 =
+  "Merlin keeps a history of what companies publish about themselves for up to 24 months: open jobs, leadership roles, products, prices, website software and company news. In this history, leaders are listed by title only.";
+
+/** The count, among the steps a member takes: so whatever counts has to stop when "Let Merlin record what I do" goes off (lib/policy/steps.ts recordsNow). It may keep weekly totals alone, with no member on them: that is why they stay. */
+export const COUNTED_118 = "When you act on a suggestion, Merlin counts what kind it was and whether it led to a reply, a meeting or a client. It never records which company. That count has no name on it, so it stays if you turn recording off or close your account.";
+
 /** What 1.14 changed, in short, under "Changes to this policy". */
 export const changes114 = [
   `Case studies you publish and your Proof page: who can read them, what they show and how they come down. ${PUBLIC_WHEN}`,

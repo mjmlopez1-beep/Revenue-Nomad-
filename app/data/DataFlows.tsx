@@ -9,7 +9,7 @@ import { POD_BEFORE, POD_SEES } from "@/lib/pods/core";
 import { DRIVE_OFF_116 } from "@/lib/policy/google116";
 import { GRANOLA } from "@/lib/externalSteps";
 import { visitorsInPolicy, visitorsServices } from "@/lib/policy/visitors";
-import { ASSISTANT, FIRECRAWL_PEOPLE, PAGES_114, PAGES_GET, PASTED_116, PEOPLE, PULSE_MAIL, VISITS_116, VISITS_WHEN, brandLine, caseLink, evidenceMore, fathomGets, granolaGets, lookMore, said, comingRows, factsRead, POD_DOES, chatgptLess, MONEY_NOTES, MONEY_WHEN, CASES_WHEN, CASE_PAGE_WHEN, CLIENTS_ADDED, DRIVE, DRIVE_ALSO, DRIVE_WHEN, EVIDENCE, FIND_KEEPS, MONEY_SETUP } from "@/lib/policy/uses";
+import { ASSISTANT, COUNTED_118, HISTORY_118, FIRECRAWL_PEOPLE, PAGES_114, PAGES_GET, PASTED_116, PEOPLE, PULSE_MAIL, VISITS_116, VISITS_WHEN, brandLine, caseLink, evidenceMore, fathomGets, granolaGets, lookMore, said, comingRows, factsRead, POD_DOES, chatgptLess, MONEY_NOTES, MONEY_WHEN, CASES_WHEN, CASE_PAGE_WHEN, CLIENTS_ADDED, DRIVE, DRIVE_ALSO, DRIVE_WHEN, EVIDENCE, FIND_KEEPS, MONEY_SETUP } from "@/lib/policy/uses";
 import { SELLS2_SAYS } from "@/lib/sells2/start";
 import { Brand } from "../ui/shared";
 import { DISCLOSURE_LONG, disclosureText, signedDisclosureText } from "@/lib/close/types";
@@ -21,7 +21,7 @@ const SERVICES: Service[] = [
   {
     who: "Company websites",
     gets: "A request from Merlin's server for public pages: a company's homepage, its pricing and industries or customers pages, its team or leadership pages, its careers page, its icon, and a website a member pastes into the Add form. No member data goes with it.",
-    why: "About texts, how a company sells (who it sells to, its customer size, business model and sales motion, as its own pages say it), who leads each function and the company (their name and title as the company prints them, kept only for companies with a US headquarters, and never for a person in California), open roles, a company's icon, and finding a company's website. Merlin also reads the email addresses that fractionals publish on their own business websites, US only and never for a person in California, to invite them to join Merlin or claim their seats, and to show members, who open one with credits. What a member's own email finder finds shows to that member only. Anyone can remove their name and email at /remove. Page reads check robots.txt first.",
+    why: `About texts, how a company sells (who it sells to, its customer size, business model and sales motion, as its own pages say it), who leads each function and the company (their name and title as the company prints them, kept only for companies with a US headquarters, and never for a person in California), open roles, a company's icon, and finding a company's website. Merlin also reads the email addresses that fractionals publish on their own business websites, US only and never for a person in California, to invite them to join Merlin or claim their seats, and to show members, who open one with credits. What a member's own email finder finds shows to that member only. Anyone can remove their name and email at /remove. Page reads check robots.txt first. ${HISTORY_118}`,
   },
   {
     who: "Job boards and applicant tracking systems",
@@ -642,7 +642,7 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
             <p className="cl-p">An admin can also set each automatic job to off in Pilot metrics.</p>
             <p className="cl-p">
               The record of the steps you take in Merlin has its own switch too: Let Merlin record what I do, in Settings under Privacy. It stays on Merlin&apos;s own server and goes to no
-              outside service. <a href="/privacy#steps">What it holds, who sees it and when it starts</a>.
+              outside service. {COUNTED_118} <a href="/privacy#steps">What it holds, who sees it and when it starts</a>.
             </p>
           </section>
 
