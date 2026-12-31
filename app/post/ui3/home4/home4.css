@@ -116,8 +116,7 @@
 .h4-sheet .jr-not { padding: 0 4px; }
 .h4-eg { position: absolute; left: 68%; top: calc(56% + 46px); transform: translateX(-50%); color: #fff; font: 600 var(--m-fs-12)/1.2 var(--m-f-text); }
 .ui3 .h4-net { position: absolute; z-index: 2; left: 20px; bottom: 10px; min-height: 44px; max-width: 60%; padding: 0 8px; border: 0; background: none; color: #fff; font: 600 var(--m-fs-14)/1.2 var(--m-f-text); text-align: left; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
-.ui3 .h4-lone:empty { display: none; }
-.ui3 .h4-lone .h4-net { position: static; max-width: none; color: #0b1d18; }
+.ui3 .trail .h4-net { position: relative; left: auto; bottom: auto; display: block; padding: 0; color: #0b1d18; }
 .h4 :is(button, a):focus-visible { outline: 3px solid #0b1d18; outline-offset: 2px; }
 
 /* On its way: the same shapes. */

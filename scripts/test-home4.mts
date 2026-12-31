@@ -392,6 +392,7 @@ try {
             await page.locator(".h4[data-home4]").waitFor({ timeout: 25_000 });
             await page.waitForTimeout(1500);
             check(`${at}: the example map put away, and its step not counted, after a reload too`, (await page.locator("[data-home4-map]").count()) === 0 && (await page.locator("[data-home4-trail] h2").innerText()) === P.stepsHead(...((m) => [Number(m[1]), 11, 10 - Number(m[1])] as const)(/You've done (\d+) of 11/.exec(was)!)), was);
+            check(`${at}: with no map, the fractionals to connect with stand in the steps card`, (await page.locator("[data-home4-net]").count()) === (await page.locator("[data-home4-trail] [data-home4-net]").count()) && (await page.locator("[data-home4-net]").count()) === 1);
           }
           if (s.startsWith("ended") || (s === "late" && p === "free")) {
             const o = await page.evaluate(() => {
@@ -420,6 +421,18 @@ try {
           if (s === "late" && width === 1440) {
             await page.locator("[data-home4-more]").click();
             check(`${at}: the rest of today is one tap away`, (await page.getByRole("dialog").locator(".dl-rows > li, .dl-cards > li").count()) === 2);
+          }
+          if (s === "alone" && p === "free" && width === 1440) {
+            // A locked company's button is the same on every page: Unlock free, or Unlock with the coin and the price.
+            await page.goto(`${base}/?p=radar`, { waitUntil: "domcontentloaded" });
+            await page.locator(".op-acts").first().waitFor();
+            await page.waitForTimeout(1500);
+            const said = (await page.locator(".op-acts > .m-btn-primary").allInnerTexts()).map((t: string) => t.replace(/\s+/g, " ").trim());
+            check(`${at}: Crystal Ball says Unlock, as Home does`, said[0] === "Unlock free" && said.includes("Unlock 3") && !said.some((t: string) => /^Open/.test(t)), said);
+            await page.locator(".op [data-card-open]").nth(1).click();
+            await page.locator(".cop-top-t").waitFor();
+            const top = (await page.locator(".cop-top-t").innerText()).replace(/\s+/g, " ").trim();
+            check(`${at}: and so does the company's page`, /Unlock this company to see its name\. Unlock 3$/.test(top), top);
           }
           if (s === "target" && width === 1440) {
             const [n0, h0] = [await page.locator("[data-home4-cards]").getAttribute("data-home4-cards"), x.lead];
