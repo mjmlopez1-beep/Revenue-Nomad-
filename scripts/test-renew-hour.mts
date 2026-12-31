@@ -187,6 +187,112 @@ check("nobody without a subscription is held: test members, and a plan that ran 
   check("(moved to Ultra in the hour, the Pro invoice that follows would have made it Pro again)", w.rec().tier === "pro");
 }
 
+console.log("\nChanged to yearly on Stripe's own page (Card and invoices)");
+{
+  // Stripe starts the year at once and charges it with the unused days of the month taken off: one invoice, billing_reason subscription_update.
+  const yearly = (w: ReturnType<typeof world>, at: number, unusedTo: number) => {
+    const to = nextMonth(at, 12);
+    w.send("customer.subscription.updated", { id: "sub", customer: "cus", status: "active", cancel_at_period_end: false, metadata: { ref: "r" }, items: { data: [{ current_period_end: sec(to), price: { recurring: { interval: "year" } } }] } }, at);
+    const lines = [{ amount: -2855, period: { start: sec(at), end: sec(unusedTo) }, price: { recurring: { interval: "month" } } }, { amount: 59000, period: { start: sec(at), end: sec(to) }, price: { recurring: { interval: "year" } } }];
+    const out = w.send("invoice.paid", { id: "in_y", customer: "cus", billing_reason: "subscription_update", amount_paid: 56145, parent: { subscription_details: { subscription: "sub", metadata: { ref: "r" } } }, lines: { data: lines } }, at + 5000);
+    return { to, out };
+  };
+  const w = world("month");
+  const y = yearly(w, w.end - 10 * DAY, w.end);
+  check("in the middle of a month: Pro for the whole year that was paid for", w.rec().proUntil === iso(y.to) && w.rec().interval === "year" && w.plan(w.end + 30 * DAY) === "pro" && w.plan(y.to - 1) === "pro", w.rec());
+  check("the month's credits came already, so the year's start a month later", w.b.members.m && !y.out.grants.some((g) => g.ref.startsWith("plan.in_y")) && R.dueGrantRef(w.rec(), w.end - 9 * DAY) === null && R.dueGrantRef(w.rec(), nextMonth(w.end - 10 * DAY, 1) + DAY) === "plan.in_y.1" && R.dueGrantRef(w.rec(), nextMonth(w.end - 10 * DAY, 2) + DAY) === "plan.in_y.2" && w.rec().cents === 59000, { grants: y.out.grants, rec: w.rec() });
+  check("the money is counted once, as it was charged", w.b.payments.filter((p) => p.ref === "in_y").length === 1 && w.b.payments.find((p) => p.ref === "in_y")!.cents === 56145);
+  const h = world("month");
+  h.sub(h.end + 2000, h.next);
+  const hy = yearly(h, h.end + 30 * MIN, h.next);
+  const late = h.invoice("invoice.paid", "in_1", h.end, h.next, h.end + 63 * MIN, h.cents);
+  check("in the hour of a renewal: the year stands when the month's payment lands after it", h.rec().proUntil === iso(hy.to) && h.rec().interval === "year" && h.rec().invoiceId === "in_y" && !late.grants.length && h.b.payments.some((p) => p.ref === "in_1" && p.cents === h.cents) && h.plan(h.next + DAY) === "pro", h.rec());
+  // A move between Pro and Ultra on a yearly plan is a year's line too, and ends the same day: money in and nothing more, as before.
+  const u = world("year");
+  const was = { ...u.rec() };
+  const up = u.send("invoice.paid", { id: "in_u", customer: "cus", billing_reason: "subscription_update", amount_paid: 19000, parent: { subscription_details: { subscription: "sub", metadata: { ref: "r" } } }, lines: { data: [{ amount: -58000, period: { start: sec(u.end - 350 * DAY), end: sec(u.end) } }, { amount: 77000, period: { start: sec(u.end - 350 * DAY), end: sec(u.end) } }] } }, u.end - 350 * DAY);
+  check("an upgrade in a yearly plan: no new period and no credits, as before", !up.grants.length && u.rec().proUntil === was.proUntil && u.rec().invoiceId === was.invoiceId && u.rec().cents === was.cents);
+}
+
+console.log("\nBetween monthly and yearly on Stripe's own page, and back");
+{
+  type W = ReturnType<typeof world>;
+  // Stripe starts the new period at once: the subscription's event, and one invoice (subscription_update) with the unused days taken off. Down to monthly it is $0.
+  const swap = (w: W, id: string, to: "month" | "year", at: number, oldEnd: number, o: { order?: "invoice first" | "invoice only"; fails?: boolean } = {}) => {
+    const end = nextMonth(at, to === "year" ? 12 : 1);
+    const cents = to === "year" ? 59000 : 5900;
+    const sub = () => w.send("customer.subscription.updated", { id: "sub", customer: "cus", status: o.fails ? "past_due" : "active", cancel_at_period_end: false, metadata: { ref: "r" }, items: { data: [{ current_period_start: sec(at), current_period_end: sec(end), price: { recurring: { interval: to } } }] } }, at);
+    const inv = () =>
+      w.send(o.fails ? "invoice.payment_failed" : "invoice.paid", { id, customer: "cus", billing_reason: "subscription_update", amount_paid: o.fails || to === "month" ? 0 : cents - 3000, parent: { subscription_details: { subscription: "sub", metadata: { ref: "r" } } },
+        lines: { data: [{ amount: -3000, period: { start: sec(at), end: sec(oldEnd) } }, { amount: cents, period: { start: sec(at), end: sec(end) } }] } }, at + 5000);
+    const outs = o.order === "invoice first" ? [inv(), sub()] : o.order === "invoice only" ? [inv()] : [sub(), inv()];
+    return { end, refs: outs.flatMap((x) => x.grants.map((g) => g.ref)) };
+  };
+  for (const order of [undefined, "invoice first", "invoice only"] as const) {
+    const w = world("year");
+    const at = Date.parse("2027-03-20T12:00:00Z");
+    const m = swap(w, "in_m", "month", at, w.end, { order });
+    check(`yearly back to monthly, ${order ?? "the subscription first"}: Pro to the end of that month, not of the old year`, w.rec().proUntil === iso(m.end) && w.rec().interval === "month" && w.rec().invoiceId === "in_m" && w.rec().cents === 5900 && w.plan(m.end - 1) === "pro" && w.plan(m.end + 5 * DAY) === "free", w.rec());
+    const next = w.send("invoice.paid", { id: "in_m2", customer: "cus", billing_reason: "subscription_cycle", amount_paid: 0, parent: { subscription_details: { subscription: "sub", metadata: { ref: "r" } } }, lines: { data: [{ amount: 5900, period: { start: sec(m.end), end: sec(nextMonth(m.end, 1)) }, price: { recurring: { interval: "month" } } }] } }, m.end + HOUR);
+    check("  and the next month, paid from what was left of the year, brings its credits", w.rec().proUntil === iso(nextMonth(m.end, 1)) && next.grants.map((g) => g.ref).join() === "plan.in_m2.0", { rec: w.rec(), grants: next.grants });
+  }
+  {
+    // Five changes in 7.5 days, then on: one payment is one month's credits.
+    const w = world("month");
+    const T = w.end - 25 * DAY;
+    const refs = new Set<string>(["plan.in_0.0"]);
+    let old = w.end;
+    for (let i = 0; i < 6; i++) {
+      const at = T + i * 1.5 * DAY;
+      const x = swap(w, `in_s${i}`, i % 2 ? "month" : "year", at, old);
+      x.refs.forEach((q) => refs.add(q));
+      for (const d of [MIN, DAY]) refs.add(R.dueGrantRef(w.rec(), at + d) ?? "plan.in_0.0");
+      old = x.end;
+    }
+    check("back and forth gives no credits of its own: 100 for the month that was paid, as before", refs.size === 1, [...refs]);
+    const later = swap(w, "in_s9", "year", T + 40 * DAY, old);
+    check("  and a month after the last credits, a change brings its own again", later.refs.join() === "plan.in_s9.0", { refs: later.refs, rec: w.rec() });
+  }
+  {
+    // On a yearly plan each month has its credits: one that is due on the day of the change is not lost.
+    const w = world("year");
+    const at = Date.parse("2027-01-11T12:00:00Z");
+    const x = swap(w, "in_m", "month", at, w.end);
+    check("the year's month that came due yesterday is given with the change, and nothing more", x.refs.join() === "plan.in_0.2" && R.dueGrantRef(w.rec(), at + DAY) === null, { refs: x.refs, due: R.dueGrantRef(w.rec(), at + DAY) });
+  }
+  {
+    const w = world("month");
+    const at = w.end - 10 * DAY;
+    swap(w, "in_y", "year", at, w.end, { fails: true });
+    const due = [0, 9 * DAY, 11 * DAY, 14 * DAY].map((d) => R.dueGrantRef(w.rec(), at + d + MIN));
+    check("a year whose payment failed gives no credits once the paid month is over", due.every((q) => q === null || q === "plan.in_0.0") && due[2] === null && w.rec().proUntil === iso(w.end), { due, rec: w.rec() });
+  }
+  {
+    const w = world("year");
+    w.send("customer.subscription.deleted", { id: "sub", customer: "cus", status: "canceled", metadata: { ref: "r" } }, w.end - 5 * DAY);
+    const at = w.end - 40 * DAY;
+    w.rec().interval = "year";
+    const x = w.send("invoice.paid", { id: "in_new", customer: "cus", billing_reason: "subscription_create", amount_paid: 5900, parent: { subscription_details: { subscription: "sub_2", metadata: { ref: "r" } } }, lines: { data: [{ amount: 5900, period: { start: sec(at), end: sec(nextMonth(at, 1)) }, price: { recurring: { interval: "month" } } }] } }, at + 1000);
+    check("a monthly plan bought after a yearly one ended has its first month's credits", x.grants.map((g) => g.ref).join() === "plan.in_new.0", x.grants);
+  }
+  {
+    // Ultra taken in the last month of a yearly plan: a line of a month, to the day the year ends. No change of period.
+    const w = world("year");
+    const was = { ...w.rec() };
+    const at = w.end - 30 * DAY;
+    const x = w.send("invoice.paid", { id: "in_u", customer: "cus", billing_reason: "subscription_update", amount_paid: 1500, parent: { subscription_details: { subscription: "sub", metadata: { ref: "r" } } }, lines: { data: [{ amount: -4800, period: { start: sec(at), end: sec(w.end) } }, { amount: 6300, period: { start: sec(at), end: sec(w.end) } }] } }, at + 1000);
+    check("a move to Ultra in a year's last month stays a yearly plan, to the same day", !x.grants.length && w.rec().proUntil === was.proUntil && w.rec().interval === "year" && w.rec().invoiceId === was.invoiceId, w.rec());
+  }
+  {
+    // Stripe doesn't promise order: the month's news lands after the year that followed it.
+    const w = world("year");
+    const at = Date.parse("2027-03-20T12:00:00Z");
+    const y = swap(w, "in_y2", "year", at + DAY, w.end, { order: "invoice only" });
+    swap(w, "in_m", "month", at, w.end);
+    check("an older change that arrives late takes nothing from the newer year", w.rec().proUntil === iso(y.end) && w.rec().invoiceId === "in_y2", w.rec());
+  }
+}
+
 console.log("\nIn the app, 30 minutes into a renewal");
 const E = Date.parse(iso(NOW - 30 * MIN));
 writeFileSync(path.join(dir, "intel-seed.json"), JSON.stringify({ builtAt: iso(NOW - 30 * DAY), members: [member("mem_a", "Ann Hourly"), member("mem_b", "Bea Leaving"), member("mem_c", "Cy Yearly"), member("mem_d", "Di Later")], companies: [], engagements: [], contacts: [] }));

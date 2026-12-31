@@ -62,6 +62,10 @@ export interface PlanRecord {
   periodStart?: string;
   /** What the plan costs per interval, in cents (from Stripe), for MRR. */
   cents?: number;
+  /** The interval of the period last paid for. `interval` is what Stripe says the plan is now, which can come before its invoice. */
+  paidInterval?: "month" | "year";
+  /** The last invoice changed the plan between monthly and yearly, less than a month after credits came: since this day, so its first month brings none (lib/billing/rules.ts). */
+  creditsFrom?: string;
   /** Notices already sent, by kind ("trial3", "trialLast", "trialEnd"), with when. */
   notices?: Record<string, string>;
   /**
