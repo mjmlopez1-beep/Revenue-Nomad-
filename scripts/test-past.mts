@@ -99,6 +99,25 @@ const one = (c: Any, t: string): Any => line(c, t)[0] ?? {};
   eq("words by the title and the board's own label, never the ad's text", [{ title: "Contract Manager" }, { title: "Controller", employment: "Part-time" }, { title: "Fractional CFO", employment: "Full-time" }, { title: "Bookkeeper", employment: "Contract" }].map(R.jobWords), [[], ["part-time"], ["fractional"], ["contract"]]);
 }
 
+{
+  const c = F.noPast();
+  const url = (x: string) => `https://jobs.example/kestrel/${x}`;
+  const jobs = [
+    { title: "Executive Assistant to Pat Quillmade", url: url("77-executive-assistant-to-pat-quillmade") },
+    { title: "Chief of Staff to Pat (Remote)", url: url("78") },
+    { title: "Executive Assistant to the CEO", url: url("79-executive-assistant-to-the-ceo") },
+    { title: "Assistant to VP Sales", url: url("80") },
+    { title: "Go to Market Manager", url: url("81-go-to-market-manager") },
+    { title: "Lead to Cash Analyst", url: url("82") },
+  ];
+  const look = (d: number, xs = jobs) => F.noteLook(c, { id: "c", day: ago(d), k: "job", jobs: xs });
+  look(20), look(10);
+  eq("a job's title keeps a role or a team after \"to\", and drops anybody else", F.timeline(c).map((x: Any) => x.t).sort(), ["Assistant to VP Sales", "Chief of Staff (Remote)", "Executive Assistant", "Executive Assistant to the CEO", "Go to Market Manager", "Lead to Cash Analyst"]);
+  check("  and so does its link", !/pat|quillmade/i.test(JSON.stringify([...c.facts])) && one(c, "Executive Assistant to the CEO").u === url("79-executive-assistant-to-the-ceo") && one(c, "Executive Assistant").u === url("77-executive-assistant-to-*"), [...c.facts]);
+  look(9, jobs.map((j, i) => (i ? j : { ...j, title: "Executive Assistant to Dana Whitfield" })));
+  eq("  the same posting under another person's name is still that one job", F.timeline(c).filter((x: Any) => x.e || x.m).length, 0);
+}
+
 /* ---------- 2. the team page ---------- */
 {
   const l = (name: string, title: string, more: Any = {}) => ({ name, title, level: "VP", kind: "full-time", how: "team page", url: "https://alder.example/team", seenAt: ago(1), ...more });

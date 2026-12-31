@@ -85,19 +85,29 @@ export function jobLink(u: string): string {
 }
 export const jobKey = (title: string, url: string) => `${low(title)}|${jobLink(url).toLowerCase()}`;
 
+/** After "to" in a title: a role, a team or a plain word of work. Anything else may be somebody's name. */
+const ROLE_OR_TEAM = /\b(?:the|our|a|an|all|market|cash|pay|hire|retire|end|business|consumers?|customers?|clients?|c?[efmortphi]o|c[a-z]o|ceo|chiefs?|c-?suite|founders?|co-?founders?|president|presidency|chair(?:man|woman|person)?|board|partners?|principals?|owners?|vps?|s?evps?|avp|vice|heads?|directors?|managers?|management|leads?|leaders?|leadership|executives?|officers?|deans?|general|counsel|team|teams|office|department|division|group|staff|sales|marketing|finance|legal|people|hr|product|engineering|technology|operations|success|support|revenue|growth|partnerships?|design|data|security|research|clinical|medical)\b/i;
+const TO = /^(.*?\S)\s+to\s+([^(),|/\u2013\u2014]+?)(?=\s*(?:[(),|/\u2013\u2014]|\s-\s|$))/i;
+/** A job as it is kept: "Assistant to Pat Quillmade" is "Assistant", and its link ends where the name would begin. */
+function plainJob(title: string, link: string): { title: string; link: string } {
+  const m = TO.exec(title);
+  if (!m || ROLE_OR_TEAM.test(m[2])) return { title, link };
+  return { title: flat(m[1] + title.slice(m[0].length).replace(/^(?=\S)/, title[m[0].length] === "," ? "" : " ")), link: link.replace(/([-_]to[-_])[^/?#]+/i, "$1*") };
+}
+
 function jobs(t: Turn, x: Look & { k: "job" }): void {
   const today = dayOf(t.at);
   const was = t.c.looks.job;
   const last = was && dayOf(was.at);
-  const listed = new Map<string, { j: (typeof x.jobs)[number]; r: ReturnType<typeof readPosting>; link: string }>();
+  const listed = new Map<string, { j: (typeof x.jobs)[number]; r: ReturnType<typeof readPosting>; link: string; title: string }>();
   const perLink = new Map<string, number>();
   for (const j of x.jobs) {
     const r = readPosting(j as RawRole);
     if (!r.t || evergreenTitle(r.t)) continue;
     const id = `j${mark(jobKey(r.t, r.u))}`;
     if (listed.has(id)) continue;
-    const link = jobLink(r.u);
-    listed.set(id, { j, r, link });
+    const { title, link } = plainJob(r.t, jobLink(r.u));
+    listed.set(id, { j, r, link, title });
     perLink.set(link, (perLink.get(link) ?? 0) + 1);
   }
   const open = t.open("job");
@@ -131,7 +141,7 @@ function jobs(t: Turn, x: Look & { k: "job" }): void {
     const known = x.known?.[jobKey(l.r.t, l.r.u)];
     const s = softwareIn(l.j.description);
     t.begin(l.id, {
-      k: "job", f: known && known < today ? known : today, ...(!was || moved || (was.over && !(p && last && p >= last)) ? { b: 1 as const } : {}), u: l.link, t: l.r.t, ...(l.r.f ? { fn: l.r.f } : {}), ...(l.r.l ? { lead: 1 as const } : {}),
+      k: "job", f: known && known < today ? known : today, ...(!was || moved || (was.over && !(p && last && p >= last)) ? { b: 1 as const } : {}), u: l.link, t: l.title, ...(l.r.f ? { fn: l.r.f } : {}), ...(l.r.l ? { lead: 1 as const } : {}),
       ...(l.words.length ? { w: l.words } : {}), ...(p ? { p } : {}), ...(s.length ? { s } : {}),
     });
   }
