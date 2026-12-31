@@ -1409,12 +1409,12 @@ export function PlanManageCards({ plan, refresh, ai = true }: { plan: PlanView; 
                 <>
                   {plan.pauseMoves ? (
                     <p className="cr-note" data-pause-moves>
-                      Free until {day(plan.pauseMoves.until)}. Your renewal moves to {day(plan.pauseMoves.renews)}.
+                      Pause {paidOf(plan)} for a month, at no charge. Your renewal moves to {day(plan.pauseMoves.renews)}.
                     </p>
                   ) : (
                     <p className="cr-note">Pause {paidOf(plan)} for a month, at no charge.</p>
                   )}
-                  <HowThis>{plan.pauseMoves ? `The pause starts today, at no charge, and ${paidOf(plan)} comes back on its own. You lose no day you paid for.` : `You are on Free meanwhile, and ${paidOf(plan)} comes back on its own.`}</HowThis>
+                  <HowThis>{plan.pauseMoves ? `You are on Free from today until ${day(plan.pauseMoves.until)}, and ${paidOf(plan)} comes back on its own. You lose no day you paid for.` : `You are on Free meanwhile, and ${paidOf(plan)} comes back on its own.`}</HowThis>
                 </>
               )}
               <div className="bl-acts">
