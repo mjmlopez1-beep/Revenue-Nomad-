@@ -565,12 +565,13 @@ export function CompaniesPage({ onTable }: { onTable: () => void }) {
 
   const on = narrows(ask.f) || !!ask.hired || !!ask.q;
   const n = pg.ready ? pg.total : null;
-  const sigs = pg.ready ? counts?.sigs : undefined;
+  // The chips and what the filters offer stay as they were while a filter's own answer is on its way.
+  const lastCounts = useRef<{ tab: CoTab; sigs: NonNullable<typeof counts>["sigs"]; choices: CoChoices | undefined } | null>(null);
+  if (pg.ready && counts) lastCounts.current = { tab, sigs: counts.sigs, choices: counts.choices };
+  const kept = lastCounts.current?.tab === tab ? lastCounts.current : undefined;
+  const sigs = kept?.sigs;
   const chips = SIGS.filter((k) => (sigs ? sigs[k] !== 0 : false) || f.sig === k);
-  const choices = pg.ready ? counts?.choices : undefined;
-  const lastChoices = useRef<{ tab: CoTab; x: CoChoices } | null>(null);
-  if (choices) lastChoices.current = { tab, x: choices };
-  const ch = lastChoices.current?.tab === tab ? lastChoices.current.x : undefined;
+  const ch = kept?.choices;
   const sort = f.sort ?? "fit";
   const set = (x: Partial<CoFilters>) => setF(coFilters({ ...f, ...x }));
   const onSort = (k: Order) => set(f.sort === k ? (f.rev ? { sort: undefined, rev: undefined } : { rev: true }) : { sort: k, rev: undefined });

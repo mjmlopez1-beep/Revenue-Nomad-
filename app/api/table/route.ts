@@ -465,7 +465,7 @@ const patchless = (a: Action) =>
  *                  address (QUERY names no place) { today: TodayView }, else { view, first }: the member's view with the
  *                  companies of the list's first 50 rows only (and the one ?c= opens), exactly as the full view has them,
  *                  and `first`, the counts the table's first screen shows on the whole table. 401 signed out.
- * GET ?targets=1&tab=opps|all|saved|watching&tile=all|hiring|ideal&q=TEXT&qf=KEY&from=N[&n=50]   Companies
+ * GET ?targets=1&tab=opps|all|friendly|hiring|saved|watching&tile=all|hiring|ideal&q=TEXT&qf=KEY&from=N[&n=50][&f=FILTERS][&repeat=1&fn=&kind=&months=]   Companies
  *                  (lib/targetsPage.ts): the rows from N on (50, at most 200), worked out on every company, their companies
  *                  packed, and every count on the whole list. 401 signed out.
  * GET ?first=1&place=QUERY&from=N   the list's rows from N on (50) instead of its first page, the same counts.

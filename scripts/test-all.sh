@@ -712,6 +712,9 @@ run list-index npx tsx scripts/test-list-index.mts
 # Every company a member could help, past hire or not (RN_NEED, scripts/test-need.mts): a dated Crystal Ball sign counts in Opportunities, its
 # number and find_clients; Free's ten alone, never named; what a confirmed fractional hire is; "Same" takes two facts, one about the work.
 run need npx tsx scripts/test-need.mts
+# The Companies page (RN_NEED, scripts/test-companies-page.mts) in a browser: chips add up, filters and order hold, Not now and Undo, columns,
+# a saved view opened again, All with no number, Free's names hidden, a phone.
+run companies-page npx tsx scripts/test-companies-page.mts
 # What a kept pass can hold (scripts/test-pack.mts, lib/radar/pack.ts): every field of every type in it, generated from the types themselves,
 # written and read back exactly; a field added later of a type the packer can't hold fails here; what can't be held is said by field names, never a value.
 run pack npx tsx scripts/test-pack.mts
