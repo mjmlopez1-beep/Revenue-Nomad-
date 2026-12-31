@@ -386,7 +386,8 @@ export async function fillsFor(token: string, x: FillAsk): Promise<{ fills: Fill
       }
     };
     // The best first, and never one reason all the way down: up to SAME of a kind while a fit has another to give. Then the rest in
-    // order, but the last place goes to another reason when the news gave none and every one so far says the same: a near fit's, then.
+    // order, but the last place goes to another reason when the news gave none and every one so far says the same: a near fit's,
+    // then, and never a company with a full-time leader in their function while a fit waits.
     const strong = RUNGS.slice(0, RUNGS.indexOf("near1"));
     const walk = async (rungs: readonly Rung[]) => {
       for (const rung of rungs) {
@@ -404,7 +405,7 @@ export async function fillsFor(token: string, x: FillAsk): Promise<{ fills: Fill
       upTo = need - 1;
       await walk(RUNGS);
       upTo = need;
-      if ((not = only())) await walk(RUNGS.filter((r) => kindOf(r) !== not));
+      if ((not = only())) await walk(RUNGS.slice(0, RUNGS.indexOf("led")).filter((r) => kindOf(r) !== not));
       not = null;
     }
     await walk(RUNGS);
