@@ -90,10 +90,10 @@ const CLIENT_AT: ReadonlySet<Stage | "none"> = new Set(["none", "won", "lost", "
 export const saysClient = (key: Stage | "none", client: Pick<ClientMark, "current"> | null | undefined): boolean => key === "won" || (!!client?.current && CLIENT_AT.has(key));
 
 /** The top card for a company, from its record and its deal. `today`: the member's own day. */
-export function topOf(x: { name: string | null; locked: boolean; /** Nothing is on file there (CompanyRec.empty): its card never promises who decides. */ empty?: boolean; record: Pick<CompanyRecord, "status" | "wayIn" | "nextStep">; deal: PipelineRec | null; /** Their client now (Me.clients). */ client?: Pick<ClientMark, "current" | "words" | "money"> | null; today?: string; daysSince: (iso: string) => number }): TopCard {
+export function topOf(x: { name: string | null; locked: boolean; /** Its button says Unlock, as on the new Home. */ unlock?: boolean; /** Nothing is on file there (CompanyRec.empty): its card never promises who decides. */ empty?: boolean; record: Pick<CompanyRecord, "status" | "wayIn" | "nextStep">; deal: PipelineRec | null; /** Their client now (Me.clients). */ client?: Pick<ClientMark, "current" | "words" | "money"> | null; today?: string; daysSince: (iso: string) => number }): TopCard {
   const who = x.name ?? "This company";
   const { status, wayIn, nextStep } = x.record;
-  if (x.locked) return { tab: "Locked", head: x.name ? (x.empty ? `Open ${x.name} to add what you know.` : `Open ${x.name} to see who decides.`) : "Open this company to see its name.", act: "unlock", button: "", notNow: null };
+  if (x.locked) return { tab: "Locked", head: x.name ? (x.empty ? `Open ${x.name} to add what you know.` : `Open ${x.name} to see who decides.`) : `${x.unlock ? "Unlock" : "Open"} this company to see its name.`, act: "unlock", button: "", notNow: null };
   const deal = x.deal;
   // Their client now, on Money or by a seat: never a target to add, or a deal to open again. A deal that is open is the next piece of work there.
   if (x.client?.current && saysClient(status.key, x.client)) {
