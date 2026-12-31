@@ -108,6 +108,7 @@ import { jobsWide, offBoards } from "./scan/wide";
 import { onFeed, onPosting, onSources, wideDaily, wideRun } from "./scan/run";
 import { listingWords, NO_LINK_DAYS } from "./noLink";
 import { checkPostings, fetchPosting, tooManyClosed, untrustedSites, type PostingFetch } from "./scan/posting";
+import { nearFirst, putFirst } from "./picks/near";
 import { DISCOVER_PER_RUN_WIDE, GUESS_RULE, atsSources, discover, fetchFeed, recheckGuesses, type AtsBoard, type AtsCache, type AtsCompany, type FeedFetch, type SiteFetch } from "./scan/sources/ats";
 import { jobKey } from "./past/facts";
 import { pageLooks, seatLook } from "./past/looks";
@@ -19842,16 +19843,17 @@ async function careerCompanies(seed: Seed, s: State): Promise<AtsCompany[]> {
   const seats = new Map<string, number>();
   for (const e of g.engagements.values()) seats.set(e.companyId, (seats.get(e.companyId) ?? 0) + 1);
   const hiring = hiringCompanies(s);
-  const out: { c: AtsCompany; n: number; now: number }[] = [];
+  const out: { c: AtsCompany; n: number; now: number; id: string }[] = [];
   for (const c of g.companies.values()) {
     if (due()) await breathe();
     const site = live(c, s, "website");
     const host = hostOf(site);
     // A host many companies share (a LinkedIn page) is no company's own site.
     if (!host || siteKey(site) !== host || !c.name || companyFirm(c.name)) continue;
-    out.push({ c: { name: c.name, domain: host }, n: seats.get(c.id) ?? 0, now: Number(hiring.has(c.id)) });
+    out.push({ c: { name: c.name, domain: host }, n: seats.get(c.id) ?? 0, now: Number(hiring.has(c.id)), id: c.id });
   }
-  return out.sort((a, b) => b.now - a.now || b.n - a.n || a.c.name.localeCompare(b.c.name)).map((x) => x.c);
+  out.sort((a, b) => b.now - a.now || b.n - a.n || a.c.name.localeCompare(b.c.name));
+  return putFirst(out, (x) => x.id, (await nearFirst()).at.jobs).map((x) => x.c);
 }
 
 /** The first company on file at each website's host: worked out once for a scan's save, before it changes anything. */
@@ -20869,7 +20871,8 @@ export async function aboutTargets(nowIso?: string): Promise<AboutTarget[]> {
   // With tiers, tier 1 first, then each tier never read first and longest ago next.
   const inOrder = tiers ? byTier(out, (t) => (t.tier ?? 5) as Tier) : out;
   // Companies hiring now that nobody has read yet (a scan's new ones) go before the backlog, whatever their tier.
-  return first.size ? [...inOrder.filter((t) => first.has(t.companyId)), ...inOrder.filter((t) => !first.has(t.companyId))] : inOrder;
+  const led = first.size ? [...inOrder.filter((t) => first.has(t.companyId)), ...inOrder.filter((t) => !first.has(t.companyId))] : inOrder;
+  return putFirst(led, (t) => t.companyId, (await nearFirst(nowMs)).at.site);
 }
 /** Companies with a role a board lists as open, as the last scan left them. */
 export const hiringCompanies = (s: State): Set<string> => new Set(Object.values(s.scan.roles).flatMap((r) => (r.closedAt ? [] : [r.companyId])));
@@ -22152,7 +22155,8 @@ export async function leadersTargets(nowIso?: string): Promise<LeadersTarget[]> 
   );
   // With tiers, tier 1 first, then each tier in the order above.
   const ordered = tiers ? byTier(out, (t) => (t.tier ?? 5) as Tier) : out;
-  return ordered.map(({ w: _w, ...t }) => t);
+  // One team page away from being somebody's pick (RN_NEED): before every tier, inside the day's same number.
+  return putFirst(ordered, (t) => t.companyId, (await nearFirst(nowMs)).at.team).map(({ w: _w, ...t }) => t);
 }
 
 /** The daily leadership read claims its UTC day (State.leadersDaily): true once a day, false when today's has started. */

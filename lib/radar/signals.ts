@@ -1130,6 +1130,15 @@ export function waveCtxFor(seed: Seed, s: State, nowMs: number) {
   const r = readTable(seed, s, nowMs);
   return { s, nowMs, hiMs: nowMs, g: r.g, leadsOf: r.leadsOf, hiredFns: r.hiredFns, firms: r.firms };
 }
+/** The same in steps, as of the hour, from the reading every pass shares: what the picks read (lib/picks/engine.ts). */
+export function* waveCtxSteps(seed: Seed, s: State, nowMs: number) {
+  s = stateUnder(s);
+  yield* T.graphSteps(seed, s);
+  yield* seatsSteps(seed, s);
+  const asOf = asOfOf(nowMs);
+  const r = readTable(seed, s, asOf, hourEnd(asOf));
+  return { s, nowMs: asOf, hiMs: hourEnd(asOf), g: r.g, leadsOf: r.leadsOf, hiredFns: r.hiredFns, firms: r.firms };
+}
 
 export function detectSignals(seed: Seed, s: State, sinceMs: number, nowMs: number, funding: FundingEvent[] = [], opts: DetectOpts = {}): RawSignal[] {
   s = stateUnder(s);

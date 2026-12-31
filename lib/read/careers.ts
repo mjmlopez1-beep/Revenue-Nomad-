@@ -18,6 +18,7 @@
 import { evergreenTitle, postingOld } from "../openings";
 import { TEACHING_WORK, notALeadersSeat } from "../seniority";
 import { pastRecruiting } from "../tableFields";
+import { needEnv } from "../need";
 
 /** One role as the state keeps it (State.careerRoles[companyId].roles). */
 export interface CareerRole {
@@ -35,6 +36,8 @@ export interface CareerRole {
   l?: 1;
   /** What the posting's words say about who leads the function (postingCues). */
   c?: PostingCues;
+  /** What its words tell about the work (postingAbout). Read by the picks alone (lib/picks), never sent to a page. */
+  w?: PostingAbout[];
 }
 /** State.careerRoles[companyId]: the last read of the company's career feed that answered. */
 export interface CareerRec {
@@ -166,6 +169,38 @@ export function postingCues(text: string | null | undefined): PostingCues {
   return out;
 }
 
+/**
+ * What else a posting's words tell, as short codes only:
+ *   segment    a buyer or an industry new to them         cohort     a group starts together on a day
+ *   launch     a launch still to come                     board      reports for the board
+ *   billing    a deal desk, usage billing or contracts    contracts  contract changes, redlines
+ *   bigger     larger customers than before               retention  renewals and churn
+ *   free       it works with people on the free plan      reseller   it trains or signs resellers
+ *   shift      a second or a new shift                    usage      usage-based prices
+ *   ai         it builds with AI
+ */
+const ABOUT = {
+  segment: /\b(?:(?:new|expand(?:ing)?|break(?:ing)? into|mov(?:e|ing) into|enter(?:ing)?|open(?:ing)?(?: up)?)\s+(?:our\s+|the\s+|a\s+)?(?:[\w&-]+\s+){0,3}(?:segment|vertical|industry)\b|mov(?:e|ing) up[- ]?market)/i,
+  cohort: /\b(?:(?:start|training|onboarding|hiring) (?:class|cohort)|cohort (?:start|begin)s?|(?:all|new) (?:reps|hires|sellers) (?:will )?start (?:together|on))\b/i,
+  launch: /\b(?:upcoming|next|planned|first)\s+(?:[\w-]+\s+){0,2}launch(?:es)?\b|\blaunch(?:ing)?\s+(?:in|this|next)\s+(?:q[1-4]|20\d\d|spring|summer|fall|autumn|winter|year|quarter|january|february|march|april|may|june|july|august|september|october|november|december)\b/i,
+  board: /\bboard (?:reporting|reports?|decks?|materials|meetings?|packages?)\b/i,
+  billing: /\b(?:deal desk|usage[- ]based billing|billing (?:operations|systems?|migration)|quote[- ]to[- ]cash|order[- ]to[- ]cash)\b/i,
+  contracts: /\b(?:redlin(?:e|es|ing)|contract (?:negotiations?|review|amendments?|management)|msas?\b|master service)/i,
+  bigger: /\b(?:enterprise|larger|strategic|fortune \d+)\s+(?:customers?|accounts?|clients?)\b/i,
+  retention: /\b(?:reduc(?:e|ing) churn|churn|net (?:revenue|dollar) retention|own(?:ing)? renewals?|renewal rates?)\b/i,
+  free: /\b(?:free (?:users?|plan|tier|accounts?)|self[- ]serve (?:users?|customers?|accounts?)|product[- ]qualified|trial users?)\b/i,
+  reseller: /\b(?:(?:recruit|train|onboard|enabl|sign)\w*\s+(?:[\w-]+\s+){0,3}(?:resellers?|channel partners?|distributors?)|partner (?:training|onboarding|enablement))\b/i,
+  shift: /\b(?:(?:new|second|2nd|third|3rd|additional) shift|24\/7 (?:operation|production))\b/i,
+  usage: /\b(?:usage|consumption)[- ]based (?:pricing|prices?|plans?)\b/i,
+  ai: /\b(?:build(?:ing)?|automat(?:e|ing))\s+(?:[\w-]+\s+){0,4}(?:with|using) (?:ai|llms?|agents?)\b|\bai (?:workflows?|agents?)\b/i,
+} as const;
+export type PostingAbout = keyof typeof ABOUT;
+export const POSTING_ABOUT = Object.keys(ABOUT) as PostingAbout[];
+export function postingAbout(text: string | null | undefined): PostingAbout[] {
+  const t = flat(text).replace(/<[^>]+>/g, " ");
+  return t ? POSTING_ABOUT.filter((k) => ABOUT[k].test(t)) : [];
+}
+
 /* ---------- keeping them ---------- */
 
 export interface RawRole {
@@ -179,6 +214,7 @@ interface PostingRead {
   t: string;
   u: string;
   c: PostingCues;
+  w: PostingAbout[];
   f: string | null;
   l: boolean;
 }
@@ -189,7 +225,7 @@ export function readPosting(j: RawRole): PostingRead {
   if (!r) {
     const t = flat(j.title).slice(0, 120);
     const u = flat(j.url);
-    r = !t || !/^https?:\/\//i.test(u) ? { t: "", u, c: {}, f: null, l: false } : { t, u, c: postingCues(j.description), f: roleFnOf(t), l: !!leaderTitle(t) && !TEACHING_WORK.test(t) };
+    r = !t || !/^https?:\/\//i.test(u) ? { t: "", u, c: {}, w: [], f: null, l: false } : { t, u, c: postingCues(j.description), w: needEnv() ? postingAbout(j.description) : [], f: roleFnOf(t), l: !!leaderTitle(t) && !TEACHING_WORK.test(t) };
     readings.set(j, r);
   }
   return r;
@@ -206,7 +242,7 @@ export function noteCareerRoles(prev: CareerRec | undefined, jobs: readonly RawR
   const roles: CareerRole[] = [];
   const added: CareerRole[] = [];
   for (const j of jobs) {
-    const { t, u, c: cues, f, l } = readPosting(j);
+    const { t, u, c: cues, w, f, l } = readPosting(j);
     // "General Application", "Other careers in APAC": an inbox, not a job.
     if (!t || evergreenTitle(t)) continue;
     const k = key(t, u);
@@ -214,7 +250,7 @@ export function noteCareerRoles(prev: CareerRec | undefined, jobs: readonly RawR
     seen.add(k);
     const old = before.get(k);
     const posted = j.postedAt && /^\d{4}-\d{2}-\d{2}/.test(j.postedAt) && j.postedAt.slice(0, 10) <= today ? j.postedAt.slice(0, 10) : undefined;
-    const r: CareerRole = { t, u, ...(posted ? { p: posted } : {}), s: old?.s ?? today, f, ...(l ? { l: 1 as const } : {}), ...(Object.keys(cues).length ? { c: { ...cues } } : {}) };
+    const r: CareerRole = { t, u, ...(posted ? { p: posted } : {}), s: old?.s ?? today, f, ...(l ? { l: 1 as const } : {}), ...(Object.keys(cues).length ? { c: { ...cues } } : {}), ...(w.length ? { w: [...w] } : {}) };
     roles.push(r);
     if (!old) added.push(r);
   }

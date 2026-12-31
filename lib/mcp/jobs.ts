@@ -51,7 +51,9 @@ import { publicBase } from "../links";
 import { alertMatches, type SavedSearch } from "./alerts";
 import type { Uncleared } from "../scan/clearedOnFile";
 import { leftOutNow, memberView } from "./view";
-import { needSigns } from "../needSigns";
+import { needEnv } from "../need";
+import { OLD_POSTING_DAYS } from "../picks/facts";
+import { readNeed } from "../needSigns";
 import { hiringFit } from "../countRules";
 import { FEATURE_NAME } from "../radar/types";
 import { calledDecider, sizeOnFile } from "../decidesTitle";
@@ -212,13 +214,18 @@ export async function findClients(ctx: T.Ctx, a: FindArgs): Promise<T.ToolOut> {
       // A role under a leader is no reason to call on a company (lib/seniority.ts).
       if (roleLevel(shown(e.cells.role), shown(e.cells.type)) === "support") continue;
       if (own.has(i.c.id) || picked.has(i.c.id) || (a.query && !read && !`${i.c.name} ${factsLine(i)}`.toLowerCase().includes(String(a.query).toLowerCase()))) continue;
+      // A board that dates it further back than this: no reason to write now, whenever Merlin found it (RN_NEED).
+      if (needEnv() && e.posted && Date.now() - Date.parse(e.posted) > OLD_POSTING_DAYS * 86_400_000) continue;
       const title = shown(e.cells.role) ?? `${fn} role`;
       picked.set(i.c.id, { i, bucket: "Hiring now in your function", role: T.roleOut(i, e, mv), reason: `${roleLabel(title, workOfRec(e))}: ${title}${e.openedAt || e.opened ? ` listed ${day(e.openedAt ?? e.opened)}` : ""}. ${T.fitWhy(i)}` });
     }
   }
   // Beside those (RN_NEED): a dated sign in Crystal Ball that they need the member's function, hired a fractional before or not, in its own
   // words. The member's ideal client applies, as on their page. Only for their own function: it is what Crystal Ball reads.
-  const signs = fn && fn === me.function ? await needSigns(ctx.member.token, Date.now(), await leftOutNow()) : null;
+  const need = fn && fn === me.function ? await readNeed(ctx.member.token, Date.now(), await leftOutNow()) : null;
+  const signs = need?.said ?? null;
+  // Merlin's whole picks lead (lib/picks/engine.ts), in their own order.
+  const lead = new Map((need?.whole ?? []).map((id, k, all) => [id, all.length - k] as const));
   for (const [id, sign] of signs ?? []) {
     const i = mv.byId.get(id);
     if (!i || picked.has(id) || own.has(id) || isFirm(i.c) || hiringFit(me.icp, coFitFacts(i.c)) !== "fit" || !T.inAsk(i, { ...narrow, hq: a.hq })) continue;
@@ -252,7 +259,7 @@ export async function findClients(ctx: T.Ctx, a: FindArgs): Promise<T.ToolOut> {
   }
   // The member's ideal client first, across both: then companies with nothing on file against it, then the rest. In each, hiring now first.
   const asked: IcpKey[] = [...(narrow.industry ? (["industries"] as const) : []), ...(narrow.employees ? (["employees"] as const) : []), ...(narrow.revenue ? (["revenue"] as const) : []), ...(a.hq ? (["countries"] as const) : [])];
-  const top = [...picked.values()].map((x) => ({ x, o: clientOrder(icp, coFitFacts(x.i.c), asked) })).sort((p, q) => p.o - q.o).slice(0, limit).map((y) => y.x);
+  const top = [...picked.values()].map((x) => ({ x, o: clientOrder(icp, coFitFacts(x.i.c), asked) })).sort((p, q) => (lead.get(q.x.i.c.id) ?? 0) - (lead.get(p.x.i.c.id) ?? 0) || p.o - q.o).slice(0, limit).map((y) => y.x);
   const out: T.ToolOut[] = [];
   for (const x of top) {
     let way: T.ToolOut | null = null;
@@ -277,7 +284,7 @@ export async function findClients(ctx: T.Ctx, a: FindArgs): Promise<T.ToolOut> {
     total_found: picked.size,
     clients: out,
     ...(out.length ? {} : { note: "Nothing matched. Try fewer filters, or another function." }),
-    how_to_use: `Ranked: companies that fit the member's ideal client first, and in each group the ones hiring now in the member's function first, then ${signs?.size ? `companies with a dated sign in ${FEATURE_NAME} that they need that function, whether or not they hired a fractional before, then ` : ""}companies that hired fractionals in other functions but not theirs yet. Pass each reason on as it is. A locked company is described by its facts and id, never named. prep_meeting gives the full brief on any of them.`,
+    how_to_use: `Ranked: ${top.some((x) => lead.has(x.i.c.id)) ? "the companies with the most reasons to write to now first, then " : ""}companies that fit the member's ideal client first, and in each group the ones hiring now in the member's function first, then ${signs?.size ? `companies with a dated sign in ${FEATURE_NAME} that they need that function, whether or not they hired a fractional before, then ` : ""}companies that hired fractionals in other functions but not theirs yet. Pass each reason on as it is. A locked company is described by its facts and id, never named. prep_meeting gives the full brief on any of them.`,
   };
 }
 

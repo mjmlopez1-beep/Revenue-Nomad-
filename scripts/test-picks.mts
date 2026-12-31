@@ -1,0 +1,284 @@
+/**
+ * Merlin's picks (lib/picks, RN_NEED): two changes that make one story, the work, the member's own proof, a person and a way in, or no
+ * whole pick. In process, on made-up companies and people in a temporary folder; fetch is replaced, so nothing leaves the machine.
+ *
+ *   npx tsx scripts/test-picks.mts        exits 1 on any failure
+ *
+ * Covered: the table of rules (three working rows a function, every sign known), a moment, one member's picks and who is left out of
+ * them, Opportunities, Home, Crystal Ball and find_clients in one order, what Free shows, what the night reads first, what is kept of
+ * what came of a pick, and the admin's count.
+ */
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import Module, { register } from "node:module";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { oneDay } from "./oneDay.mjs";
+
+await oneDay(2);
+(Module as unknown as { _extensions: Record<string, (m: { exports: unknown }) => void> })._extensions[".css"] = (m) => {
+  m.exports = {};
+};
+register(`data:text/javascript,${encodeURIComponent('export async function load(url, ctx, next) { return /\\.css(\\?|$)/.test(url) ? { format: "module", source: "", shortCircuit: true } : next(url, ctx); }')}`);
+
+type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
+let passed = 0;
+let failed = 0;
+const check = (name: string, ok: boolean, got?: unknown) => {
+  if (ok) passed++;
+  else failed++;
+  console.log(`${ok ? "PASS" : "FAIL"} ${name}${ok || got === undefined ? "" : `\n     got ${JSON.stringify(got)?.slice(0, 1200)}`}`);
+};
+const same = (name: string, got: readonly string[], want: readonly string[]) => check(name, [...got].sort().join() === [...want].sort().join(), { got: [...got].sort(), want: [...want].sort() });
+
+const dir = mkdtempSync(path.join(tmpdir(), "rn-picks-"));
+process.once("exit", () => rmSync(dir, { recursive: true, force: true }));
+const DAY = 86_400_000;
+const NOW = Date.now();
+const ago = (d: number) => new Date(NOW - d * DAY).toISOString();
+const dago = (d: number) => ago(d).slice(0, 10);
+
+
+/* ---------- the made-up world ---------- */
+const TOK = { vera: "tok-picks-vera-01", marcus: "tok-picks-marcus1", dana: "tok-picks-dana-01", renee: "tok-picks-renee-1" };
+type Who = keyof typeof TOK;
+const people: [Who, string, string][] = [["vera", "Vera Tran", "Sales"], ["marcus", "Marcus Bell", "Sales"], ["dana", "Dana Whitfield", "RevOps"], ["renee", "Renee Oduya", "Sales"]];
+const companies: { id: string; fields: Record<string, string> }[] = [];
+const co = (id: string, name: string, more: Record<string, string> = {}) => companies.push({ id, fields: { name, website: `${id.slice(2)}.example`, industry: "SaaS", employees: "51–200", revenue: "$5M–$20M", hq: "Denver, CO", ...more } });
+co("c_whole", "Alderbrook Labs");
+co("c_older", "Birchwell Software");
+co("c_noteam", "Coppervale Health");
+co("c_nomail", "Dunmere Freight");
+co("c_nojobs", "Harborline Data");
+co("c_raise", "Juniper Field");
+co("c_oldjob", "Kestrel Bio");
+co("c_led", "Larkfield Energy");
+co("c_client", "Millbrook AI");
+co("c_out", "Norwood Dental");
+co("c_snooze", "Pinecrest Labs");
+co("c_deal", "Halcyon Freight");
+co("c_lost", "Vossbrook Supply");
+co("c_retail", "Wrenfold Labs", { industry: "Retail" });
+co("c_quiet1", "Quillmere Robotics");
+co("c_quiet2", "Tallowby Systems");
+co("c_quiet3", "Fernhill Data");
+const WHOLE = ["c_whole", "c_noteam", "c_nomail", "c_led", "c_client", "c_out", "c_snooze", "c_deal", "c_lost", "c_retail"];
+const role = (t: string, f: string, d: number, more: Any = {}) => ({ t, u: `https://jobs.example/${encodeURIComponent(t)}/${d}`, s: dago(d), f, ...more });
+const raise = (companyId: string, d: number) => ({ companyId, fileNum: `021-${companyId}`, accessions: [`acc-${companyId}`], filed: dago(d), lastFiled: dago(d), firstSale: dago(d + 2), sold: 6_000_000, offered: 6_000_000, band: "$5M–$20M", round: "equity", industry: "Other Technology", at: ago(d) });
+const top = { name: "Pat Quillmade", title: "CEO", kind: "full-time", how: "team page", url: "https://team.example/team", seenAt: ago(4) };
+const team = (functions: Any = {}, more: Any = {}) => ({ status: "found", checkedAt: ago(4), ok: true, hash: "h", hashAt: ago(40), team: true, teamAt: ago(4), readAt: ago(4), v: 99, functions, top, ...more });
+const lead = { level: "VP", kind: "full-time", how: "team page", url: "https://team.example/team", seenAt: ago(4), title: "VP Sales" };
+const first = (d: number) => ({ at: ago(1), roles: [role("Account Executive", "Sales", d, { c: { first: true, founder: true } })] });
+const icp = { industries: ["SaaS"], employees: ["51–200"], revenue: [], countries: [] };
+const kase = (id: string, more: Any = {}) => ({
+  id, status: "ready", clientNamed: false, clientLabel: "A past client", title: "A first sales team", role: "Fractional VP Sales", fn: "Sales", start: "2024-02", end: "2024-12", hours: "12", size: "51–200", revenue: "$5M–$20M", motion: "", industry: "SaaS",
+  soldTo: "", problems: ["Move off founder-led sales"], workType: [], outcomes: [{ k: "Win rate", before: "12%", after: "24%" }], workedWith: [], answers: { problem: "", did: "", numbers: "" }, text: "The founder was the only person selling.", textBy: "member",
+  showOnCard: false, usedIn: [], createdAt: ago(20), updatedAt: ago(2), ...more,
+});
+const entry = (id: string, companyId: string, stage: string) => ({ id, companyId, stage, channel: "email", to: {}, source: "record", dates: { [stage]: ago(3) }, via: { [stage]: "you" }, seen: { seats: [] }, due: null, follow: 0, lastOut: null, notes: [], log: [], createdAt: ago(3), updatedAt: ago(3) });
+const pro = (m: string) => ({ proUntil: new Date(NOW + 20 * DAY).toISOString(), interval: "month", paidSince: ago(40), subscriptionId: `sub_${m}` });
+
+writeFileSync(
+  path.join(dir, "intel-seed.json"),
+  JSON.stringify({
+    builtAt: ago(300),
+    members: people.map(([k, name, fn]) => ({ id: `m_${k}`, name, email: `${k}@example.com`, title: `Fractional ${fn} leader`, token: TOK[k] })),
+    companies,
+    engagements: [{ id: "e_client", companyId: "c_client", verified: false, fields: { source: "Member success story", operator: "Marcus Bell", role: "Fractional CRO", function: "Sales", type: "Fractional", start: "2025-02", status: "Active" } }],
+    contacts: [],
+  }),
+);
+const state = {
+  ledger: [], unlocks: {}, values: {} as Any,
+  seen: Object.fromEntries(people.map(([k]) => [`m_${k}`, ago(1)])),
+  profiles: {
+    m_vera: { function: "Sales", onboarded: true, icp }, m_marcus: { function: "Sales", onboarded: true, icp }, m_renee: { function: "Sales", onboarded: true, icp },
+    m_dana: { function: "RevOps", onboarded: true },
+  },
+  careerRoles: {
+    ...Object.fromEntries(WHOLE.map((id) => [id, first(5)])),
+    c_older: { at: ago(1), roles: [role("Account Executive", "Sales", 60), role("Account Executive, East", "Sales", 58)] },
+    c_oldjob: first(200),
+    c_raise: { at: ago(1), roles: [role("Office Coordinator", "Operations", 6)] },
+  },
+  leaders: Object.fromEntries(companies.filter((c) => c.id !== "c_noteam" && !c.id.startsWith("c_quiet")).map((c) => [c.id, team(c.id === "c_led" ? { Sales: lead } : {})])),
+  leaderDepartures: [{ companyId: "c_older", fn: "Sales", kind: "full-time", level: "VP", at: ago(70), seenAt: ago(90) }],
+  leaderArrivals: [],
+  funding: { lastRunAt: null, lastRunDay: null, days: {}, events: [], raises: [...WHOLE, "c_raise", "c_oldjob", "c_nojobs"].map((id) => raise(id, 12)) },
+  evidence: Object.fromEntries(["m_vera", "m_marcus", "m_renee"].map((m) => [m, [kase(`ev_${m}`)]])),
+  pipeline: { m_marcus: { entries: [entry("pl1", "c_deal", "reach"), entry("pl2", "c_lost", "lost")], intros: [] } },
+  moves: { m_marcus: { done: {}, snoozed: { c_snooze: new Date(NOW + 5 * DAY).toISOString() }, months: {} } },
+  radar: { members: { m_marcus: { sent: {}, out: { c_out: { r: "notme", at: ago(0.01) } }, days: {} } } },
+  billing: { members: { m_vera: pro("v"), m_marcus: pro("m"), m_dana: pro("d"), m_renee: { trialStartedAt: ago(30), trialEndsAt: ago(16) } }, events: [], payments: [], ended: [] },
+  grow: { agreed: Object.fromEntries(people.map(([k]) => [`m_${k}`, { how: "join", v: "9.0", at: ago(2) }])) },
+};
+Object.assign(process.env, {
+  RN_DATA_DIR: dir, RN_INTEL_SEED: path.join(dir, "intel-seed.json"), RN_ID_SECRET: "picks-test-id-secret", RN_PUBLIC_URL: "https://merlin.example", RN_LOGO_LOOKUP: "off", RN_SCAN_TEST: "1", RN_DIGEST: "0", RN_SCHEDULER: "0", RN_ADMIN_EMAILS: "vera@example.com",
+  RN_BILLING: "1", STRIPE_SECRET_KEY: "sk_test_madeup", STRIPE_WEBHOOK_SECRET: "whsec_madeup", STRIPE_PRICE_MONTH: "price_m", STRIPE_PRICE_YEAR: "price_y", RN_EVIDENCE_SOON: "0", RN_NEED: "1",
+});
+for (const k of ["RN_NEWS", "RN_HISTORY", "RN_HOME3", "RN_SETUP3", "RN_FIRST_REPLY", "DATABASE_URL", "RESEND_API_KEY", "RN_SCAN", "RN_REQUIRE_SEED", "RN_INTEL_SEED_KEY", "RN_VIEWS", "RN_LIST_INDEX", "RN_PLAN", "RN_PICK_LEARN", "RN_TIERS"]) delete process.env[k];
+globalThis.fetch = (async () => new Response("no network", { status: 599 })) as typeof fetch;
+
+const T = await import("../lib/table");
+const pid = (c: string) => T.tableInternals.leaderPersonId(c, "Pat Quillmade");
+// A work email on file for the CEO everywhere but at c_nomail.
+for (const c of Object.keys(state.leaders)) if (c !== "c_nomail") state.values[`${pid(c)}.email`] = { value: `pat@${c.slice(2)}.example`, by: "starter", at: ago(3), status: "live" };
+writeFileSync(path.join(dir, "intel.json"), JSON.stringify(state));
+
+const ROWS = await import("../lib/picks/rows");
+const E = await import("../lib/picks/engine");
+const F = await import("../lib/picks/facts");
+const NEAR = await import("../lib/picks/near");
+const LEARN = await import("../lib/picks/learn");
+const NS = await import("../lib/needSigns");
+const TP = await import("../lib/targetsPage");
+const TM = await import("../app/post/ui3/targetsModel");
+const MV = await import("../lib/movesView");
+const J = await import("../lib/mcp/jobs");
+const { FUNCTIONS } = await import("../lib/tableFields");
+const { postingAbout } = await import("../lib/read/careers");
+const pub = (id: string) => T.tableInternals.pubId(id);
+const idOf = new Map(companies.map((c) => [pub(c.id), c.id]));
+const names = (xs: readonly string[]) => xs.map((x) => idOf.get(x) ?? x);
+
+console.log("\n1. The table");
+const today = ROWS.rowsFor({ news: false, history: false });
+const each = Object.fromEntries(FUNCTIONS.filter((f) => f !== "Other").map((f) => [f, today.filter((r) => r.fn === f).length]));
+check("every function has three rows or more that work with what is read today", Object.values(each).every((n) => n >= 3), each);
+check("  and only \"Other\" has none", ROWS.PICK_ROWS.every((r) => (FUNCTIONS as readonly string[]).includes(r.fn) && r.fn !== "Other") && Object.keys(each).length === FUNCTIONS.length - 1);
+check("a row's id is its own", new Set(ROWS.PICK_ROWS.map((r) => r.id)).size === ROWS.PICK_ROWS.length);
+const signs = ROWS.PICK_ROWS.flatMap((r) => [...r.first, ...ROWS.secondSigns(r), ...r.state]);
+check("every sign a row names exists", signs.every((x) => ROWS.signName(x) in ROWS.SIGNS), signs.filter((x) => !(ROWS.signName(x) in ROWS.SIGNS)));
+check("a row whose sign nothing reads is marked so, and is in no list that works", ROWS.PICK_ROWS.filter((r) => ROWS.rowReader(r) === "none").length > 0 && ROWS.rowsFor({ news: true, history: true }).every((r) => ROWS.rowReader(r) !== "none"));
+check("every row has a kind of help and says how long it holds", ROWS.PICK_ROWS.every((r) => r.open.length + r.led.length > 0 && r.days >= 90 && r.who.length > 0));
+
+console.log("\n2. A moment");
+const row = (id: string) => ROWS.PICK_ROWS.find((r) => r.id === id)!;
+const at = (k: string, d: number, src: string, state = false): Any => ({ k, ...(k.includes(":") ? { fn: k.split(":")[1] } : {}), on: state ? "" : dago(d), src: state ? [] : [src], ...(state ? { state: true } : {}) });
+const world = (facts: Any[], s = "none"): Any => ({ facts, know: () => ({ s }) });
+const m = (fn: string, facts: Any[], s?: string) => E.momentFor(fn, world(facts, s), NOW);
+check("two changes of one story make one", m("Sales", [at("gone:Sales", 20, "a"), at("job:Sales", 5, "b")])?.row.id === "SA01");
+check("one change alone never does", !m("Sales", [at("gone:Sales", 20, "a")]) && !m("Sales", [at("raise", 5, "r")]) && !m("Finance", [at("raise", 5, "r")]));
+check("a raise and nothing else, for any function", FUNCTIONS.every((f) => !m(f, [at("raise", 5, "r"), at("raise-2", 5, "r")])));
+check("two facts from one record are one change", !m("Sales", [at("gone:Sales", 20, "a"), at("job:Sales", 5, "a")]));
+check("a state is never one of the two", !m("Sales", [at("first:Sales", 5, "a"), at("founder:Sales", 0, "", true), at("open:Sales", 0, "", true)]));
+check("  and a row that asks for one waits for it", !E.rowHolds(row("SA04"), world([at("first:Sales", 5, "a"), at("raise", 9, "r")]), NOW) && !!E.rowHolds(row("SA04"), world([at("first:Sales", 5, "a"), at("raise", 9, "r"), at("founder:Sales", 0, "", true)]), NOW));
+check("a row with one change and one state takes its second from the same story, in another row", ROWS.PICK_ROWS.filter((r) => r.state.length && r.second.length < 2).every((r) => ROWS.storySigns(r.fn, r.story).every((x) => ROWS.secondSigns(r).includes(x))));
+check("past its days it is over", !m("Sales", [at("gone:Sales", 200, "a"), at("job:Sales", 190, "b")]));
+check("a leader in place: a seat is never the work", !m("Sales", [at("gone:Sales", 20, "a"), at("job:Sales", 5, "b")], "full-time") && m("Sales", [at("boss:Sales", 20, "a"), at("job:Sales", 5, "b")], "full-time")!.kinds.every((k) => k !== "fractional" && k !== "interim"));
+check("nobody looked at who leads it: the moment stands and the work is not known", m("Sales", [at("gone:Sales", 20, "a"), at("job:Sales", 5, "b")], "unknown")?.kinds.length === 0);
+check("only kinds the member takes on", !E.momentFor("Sales", world([at("gone:Sales", 20, "a"), at("job:Sales", 5, "b")]), NOW, ["project"]));
+
+console.log("\n3. What a posting says");
+check("words in a posting, by what it is about", postingAbout("You will recruit and train resellers in the west").includes("reseller") && !postingAbout("Answer the phone and greet visitors").length, postingAbout("You will recruit and train resellers in the west"));
+
+console.log("\n4. One member's picks");
+const [seed, s] = await Promise.all([T.loadSeed(), T.loadState()]);
+const who = (k: Who) => T.tableInternals.memberIndex(seed, s).byId.get(`m_${k}`)!;
+const mine = (await E.picksOf(seed, s, who("marcus"), NOW))!;
+const whole = mine.whole.map((r) => r.companyId);
+same("the companies with all six parts", whole, ["c_whole", "c_older"]);
+if (process.argv.includes("--why")) console.log(JSON.stringify([mine.parts("c_older"), (await E.pickEngine(seed, s, NOW)).at("c_older")]));
+const why = (id: string) => mine.parts(id).has.join();
+check("nobody looked at the team page: no pick, and that page is read next", !whole.includes("c_noteam") && mine.near.some((x) => x.read.companyId === "c_noteam" && x.needs === "team"), [why("c_noteam"), mine.near.map((x) => [x.read.companyId, x.needs])]);
+check("no email and nobody they know: that email is looked for next", mine.near.some((x) => x.read.companyId === "c_nomail" && x.needs === "email"), why("c_nomail"));
+check("a raise alone is no moment", !mine.parts("c_raise").has.includes("moment") && !mine.parts("c_nojobs").has.includes("moment"));
+check("a job posted 200 days ago is no reason, with a raise beside it", !mine.parts("c_oldjob").has.includes("moment"), mine.parts("c_oldjob"));
+check("a sales leader in place: no seat to fill", !mine.parts("c_led").has.includes("work"), mine.parts("c_led").moment?.row.id);
+for (const [id, w] of [["c_client", "their own client"], ["c_out", "Not for me"], ["c_snooze", "Not now"], ["c_deal", "one in their pipeline"], ["c_lost", "a lost deal"], ["c_retail", "another ideal client"]]) check(`never ${w}`, !whole.includes(id) && !mine.near.some((x) => x.read.companyId === id));
+check("their proof is the case about the same work at the same kind of company", mine.parts("c_whole").why === "same", mine.parts("c_whole").why);
+const dana = (await E.picksOf(seed, s, who("dana"), NOW))!;
+check("no ideal client and no proof: no pick", dana.whole.length === 0);
+
+console.log("\n5. Opportunities");
+const opps = async (k: Who) => names((await TP.targetsPage(TOK[k], TM.targetsAsk({ tab: "opps", f: {} }), 0, 200))!.targets.rows.map((r) => r.id));
+const o = await opps("marcus");
+check("whole picks lead", o.slice(0, 2).sort().join() === ["c_older", "c_whole"].join(), o);
+const need = (await NS.readNeed(TOK.marcus, NOW))!;
+check("one whose change is older than Crystal Ball's 30 days says what happened, in the approved words", need.said.get(pub("c_older"))?.line === "No longer lists a Sales leader" && !!need.said.get(pub("c_older"))?.at, need.said.get(pub("c_older")));
+const rank = o.slice(2).map((id) => need.ranks[pub(id)] ?? 0);
+check("under them, the most parts first", rank.every((n, i) => !i || rank[i - 1] >= n), rank);
+check("never one they left out, put off or lost, not even to fill the list", ["c_out", "c_snooze", "c_lost", "c_client"].every((x) => !o.includes(x)), o);
+{
+  process.env.RN_LIST_INDEX = "off";
+  TP.forgetTargets("m_marcus");
+  const plain = await opps("marcus");
+  delete process.env.RN_LIST_INDEX;
+  TP.forgetTargets("m_marcus");
+  check("the same list without the index", plain.join() === o.join(), [plain, o]);
+}
+{
+  // Nothing else to show: the best fits, up to five.
+  const v = await T.buildView(TOK.marcus);
+  const PM = await import("../app/post/model");
+  const fits = v.companies.filter((c) => (idOf.get(c.id) ?? "").startsWith("c_quiet"));
+  const base = TM.baseRows(PM.deriveAll(fits), v.me!);
+  const list = (picks: Any) => TM.targetLists(TM.targetRows(base, v.me!, { counts: null, warm: null, lockedAt: null, signs: [], picks, inPipe: new Set() })).opps.map((r) => idOf.get(r.i.c.id));
+  same("nothing else to show: the best fits are there", list({}) as string[], ["c_quiet1", "c_quiet2", "c_quiet3"]);
+  check("  but never one they put away", !list({ [pub("c_quiet1")]: -1 }).includes("c_quiet1"));
+  check("  and nobody's list moves while RN_NEED is off", list(null).length === 0);
+  const { memberList } = await import("../lib/list/targets");
+  const idx = memberList(fits, v.me!, { counts: null, warm: null, lockedAt: null, signs: [], picks: {}, inPipe: new Set(), open: new Set() }, null);
+  check("  the same from the index", idx.lists.opps.length === 3);
+}
+const freeNeed = (await NS.readNeed(TOK.renee, NOW))!;
+const listed = names([...freeNeed.said.keys()]);
+check("Free: its ranks are only of the companies its Crystal Ball lists", Object.entries(freeNeed.ranks).every(([id, n]) => n < 0 || freeNeed.said.has(id)) && !listed.includes("c_older"), [listed, freeNeed.ranks]);
+
+console.log("\n6. Home, Crystal Ball and the connector");
+const mv = (await MV.movesFor(TOK.marcus, { nowMs: NOW }))!;
+check("Home's first card is the best whole pick", idOf.get(mv.wire.list[0]?.id) === whole[0], [names(mv.wire.list.map((x) => x.id)), whole]);
+check("  the other whole pick is next", idOf.get(mv.wire.list[1]?.id) === whole[1], names(mv.wire.list.map((x) => x.id)));
+const ball = names((await MV.crystalPage(TOK.marcus, null, "30d"))!.rows.map((r) => r.id));
+check("Crystal Ball leads with the same two", ball.slice(0, 2).join() === whole.join(), ball);
+const found = (await J.findClients({ member: (await T.memberForToken(TOK.marcus))!, origin: "https://merlin.example" } as Any, { limit: 10 })) as Any;
+check("find_clients too", names(found.clients.map((c: Any) => c.company_id)).slice(0, 2).join() === whole.join(), names(found.clients.map((c: Any) => c.company_id)));
+const sent = JSON.stringify([mv.wire, mv.companies, found, (await TP.targetsPage(TOK.marcus, TM.targetsAsk({ tab: "opps", f: {} }), 0, 200))]);
+check("no kind of help, no rule and no part count is ever sent", !/"(?:kinds?_of_help|wish|parts|picks|ranks|whole)"|\bSA0\d\b/.test(sent), /"(?:kinds?_of_help|wish|parts|picks|ranks|whole)"|\bSA0\d\b/.exec(sent) && sent.slice(sent.search(/"(?:kinds?_of_help|wish|parts|picks|ranks|whole)"|\bSA0\d\b/) - 200).slice(0, 400));
+
+console.log("\n7. What the night reads first");
+NEAR.forgetNear();
+const near = await NEAR.nearFirst(NOW);
+check("a team page, by whose pick it would finish", near.at.team.has("c_noteam") && !near.at.team.has("c_whole"), [...near.at.team]);
+check("an email, for the leader the pick writes to", near.people.get("c_nomail") === pid("c_nomail"));
+check("near ones first in their own order, the rest as they were", NEAR.putFirst(["a", "b", "c", "d"], (x) => x, new Map([["d", 0], ["b", 1]])).join("") === "dbac");
+const targets = await T.leadersTargets();
+check("the team page reader takes it before every other", targets[0]?.companyId === "c_noteam", targets.map((t) => t.companyId));
+delete process.env.RN_NEED;
+const off = await T.leadersTargets();
+check("  off: the same companies, in the order they had", off.length === targets.length && (await NEAR.nearFirst(NOW)).at.team.size === 0);
+process.env.RN_NEED = "1";
+
+console.log("\n8. What came of a pick");
+const file = path.join(dir, "pick-learn.json");
+const { existsSync, readFileSync } = await import("node:fs");
+await LEARN.did("m_marcus", { what: "note", pub: pub("c_whole") }, NOW);
+LEARN.noteShown("m_marcus", ["SA04"], NOW + 1);
+check("off by default", !LEARN.learnOn());
+process.env.RN_PICK_LEARN = "1";
+await LEARN.did("m_marcus", { what: "note", pub: pub("c_whole") }, NOW);
+await LEARN.did("m_marcus", { what: "note", pub: pub("c_whole") }, NOW);
+await LEARN.did("m_marcus", { what: "won", deal: "pl1" }, NOW);
+await LEARN.did("m_marcus", { what: "note", pub: pub("c_quiet1") }, NOW);
+const kept = existsSync(file) ? readFileSync(file, "utf8") : "";
+const lines = (JSON.parse(kept || "{}") as Any).m_marcus ?? [];
+check("a rule, a day and what they did, once", lines.length === 2 && lines.every((x: Any) => x.length === 3 && /^[A-Z]{2}\d\d$/.test(x[0]) && x[1] === dago(0) && (LEARN.OUTCOMES as readonly string[]).includes(x[2])), lines);
+check("never the company", !companies.some((c) => kept.includes(c.id) || kept.includes(pub(c.id)) || kept.includes(c.fields.name)), kept);
+check("what each action says", LEARN.outcomeOf({ type: "move", op: "snooze", id: "x" })?.what === "notnow" && LEARN.outcomeOf({ type: "pipeline.move", id: "d", stage: "meeting" })?.what === "meeting" && LEARN.outcomeOf({ type: "pipeline.won", id: "d" })?.what === "won" && LEARN.outcomeOf({ type: "unlock", id: "d" }) === null);
+check("an admin's count that fewer than 20 people make is not shown", (await LEARN.learned(NOW)).length === 0);
+await T.perform(TOK.marcus, { type: "settings", steps: false } as Any, "https://merlin.example");
+check("\"Let Merlin record what I do\" off: it is deleted", !("m_marcus" in JSON.parse(readFileSync(file, "utf8"))));
+await LEARN.did("m_marcus", { what: "note", pub: pub("c_whole") }, NOW);
+check("  and nothing more is kept", !("m_marcus" in JSON.parse(readFileSync(file, "utf8"))));
+
+console.log("\n9. The admin's count");
+const { dryPicks } = await import("../lib/picks/dry");
+const dry = await dryPicks("m_vera", NOW);
+check("by function, and the admin's own best", dry.byFunction.Sales?.members === 3 && dry.byFunction.Sales.whole >= 2 && dry.yours?.ten[0]?.parts === 6 && dry.yours.ten.length <= 10, dry);
+const { NextRequest } = await import("next/server");
+const { GET } = await import("../app/api/admin/picks/route");
+const get = async (k: Who) => (await (GET as Any)(new NextRequest("https://merlin.example/api/admin/picks", { headers: { cookie: `rn_table=${TOK[k]}` } }))).status;
+check("for admins alone", (await get("vera")) === 200 && (await get("marcus")) === 403);
+check("facts: a job past 180 days is not read at all", F.OLD_POSTING_DAYS === 180);
+
+console.log(`\n${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);

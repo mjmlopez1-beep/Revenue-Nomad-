@@ -12,6 +12,7 @@ const publicBenchLive = async () => {
   }
 };
 import { NextRequest, NextResponse } from "next/server";
+import { noteDid } from "@/lib/picks/learn";
 import { stepsOf } from "@/lib/steps/actions";
 import { noteStep } from "@/lib/steps/store";
 import { MIN_COMPRESS, compressText, encodingOf, type Enc as CompressEnc } from "@/lib/compress";
@@ -1125,6 +1126,7 @@ export const POST = guarded(async (req: NextRequest) => {
     // Messages asks for its conversation back in part (body.tail), never the whole of a long one after each note.
     if (Number(body.tail) > 0 && out.conversation) out.conversation = partOf(out.conversation, Number(body.tail));
     for (const x of stepsOf(action, true)) noteStep(me.id, x);
+    if (!asMember) noteDid(me.id, action);
     // A seat claimed ties the member to their own record: their practice email goes on it (lib/practiceEmail.ts).
     if (action.type === "claimSeat" || action.type === "foundSeats") await practiceAtSignIn(me.id, false);
     // Set-up done: read the member's clients' websites now, so their ideal client learns how those clients sell.

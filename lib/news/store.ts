@@ -3,6 +3,7 @@ import { siteKey } from "../tableFields";
 import { normalizeHq } from "../geo";
 import { companyTiers, loadSeed, loadState, tableInternals as T } from "../table";
 import { viaWeb } from "../worker/remote";
+import { nearFirst, putFirst } from "../picks/near";
 import { NEWS_DRY_DAYS, NEWS_DRY_MAX, mergeNews, newsDue, type NewsJob, type NewsOutcome, type NewsRun } from "./types";
 
 export interface NewsTarget {
@@ -33,7 +34,8 @@ export async function newsTargets(most: number, nowMs = Date.now(), only?: Reado
     if (!only && !newsDue(r, nowMs)) continue;
     rows.push({ t: { id: c.id, name: c.name, domain, ...(r?.page ? { page: r.page } : {}), ...(r?.seen ? { seen: r.seen } : {}), home: normalizeHq(T.live(c, s, "hq")).country }, rank: tiers.get(c.id) ?? 5, at: r?.at ?? "" });
   }
-  return rows.sort((a, b) => a.rank - b.rank || a.at.localeCompare(b.at) || (a.t.id < b.t.id ? -1 : 1)).slice(0, Math.max(0, most)).map((r) => r.t);
+  rows.sort((a, b) => a.rank - b.rank || a.at.localeCompare(b.at) || (a.t.id < b.t.id ? -1 : 1));
+  return putFirst(rows, (r) => r.t.id, (await nearFirst(nowMs)).at.news).slice(0, Math.max(0, most)).map((r) => r.t);
 }
 
 /** Keep a batch of reads and the run's counts. A company that left the records since is passed over. */

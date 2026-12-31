@@ -196,7 +196,7 @@ const dayOf = (r: CareerRole) => r.p ?? r.s;
 const named = (fn: string | null | undefined) => (fn && fn !== "Other" ? fn : null);
 
 /** A company's career feed, when it was read lately enough to say what is listed now. */
-function careersOf(s: State, companyId: string, nowMs: number): CareerRec | null {
+export function careersOf(s: State, companyId: string, nowMs: number): CareerRec | null {
   const rec = s.careerRoles?.[companyId];
   if (!rec || !rec.roles.length) return null;
   const at = Date.parse(rec.at);
@@ -210,7 +210,7 @@ const NOT_A_MANAGER = /\b(?:account|product|project|program|success|community|of
 export const managerTitle = (t: string) => MANAGER.test(t) && !NOT_A_MANAGER.test(t) && !leaderTitle(t);
 export const GTM_AI = /\b(?:gtm engineer(?:ing)?|go[- ]to[- ]market engineer(?:ing)?|ai sdr|ai bdr|gtm automation|revenue automation|sales automation|gtm systems engineer|growth engineer)\b/i;
 export const GRC = /\b(?:grc|governance,? risk|compliance (?:manager|analyst|lead|engineer|officer|specialist)|security (?:engineer|analyst|manager|lead|architect|officer)|information security|infosec|soc 2|iso 27001|ciso)\b/i;
-const MIGRATION_WORD = /\b(?:migration|migrate|implementation|implement|transition|rollout|cutover|replatform)\b/i;
+export const MIGRATION_WORD = /\b(?:migration|migrate|implementation|implement|transition|rollout|cutover|replatform)\b/i;
 /**
  * What the postings say the company is moving to: the system by name where a title says "to" it or its rollout, else its kind
  * ("CRM"). Null where they only name a tool the company may have had for years.
@@ -222,7 +222,7 @@ export function movingTo(xs: readonly { t: string }[], sys: { fam: "erp" | "crm"
   return name?.[1] ?? { erp: "ERP", crm: "CRM", data: "data platform" }[sys.fam];
 }
 const SYSTEM_NAMES: [string, string][] = [["salesforce", "Salesforce"], ["hubspot", "HubSpot"], ["netsuite", "NetSuite"], ["sage intacct", "Sage Intacct"], ["dynamics 365", "Dynamics 365"], ["snowflake", "Snowflake"], ["databricks", "Databricks"], ["bigquery", "BigQuery"], ["redshift", "Redshift"]];
-const SYSTEMS: { fam: "erp" | "crm" | "data"; re: RegExp; say: string }[] = [
+export const SYSTEMS: { fam: "erp" | "crm" | "data"; re: RegExp; say: string }[] = [
   { fam: "erp", re: /\b(?:netsuite|sap\b|s\/4hana|erp\b|oracle (?:fusion|financials|cloud erp)|sage intacct|dynamics 365|workday financials)/i, say: "an ERP" },
   { fam: "crm", re: /\b(?:salesforce|hubspot|crm\b|dynamics crm|cpq\b)/i, say: "a CRM" },
   { fam: "data", re: /\b(?:snowflake|databricks|data warehouse|bigquery|redshift|dbt\b|data platform)/i, say: "a data platform" },
@@ -770,7 +770,7 @@ function staleOf(r: CareerRole, nowMs: number): { atMs: number; days: number; re
   return SENIOR_SALES.test(r.t) && (!r.f || r.f === "Sales") && postingFullTime(r.t) ? searchOf(r, nowMs) : null;
 }
 /** The same of any leader posting. */
-function searchOf(r: CareerRole, nowMs: number): { atMs: number; days: number; reposted: boolean } | null {
+export function searchOf(r: CareerRole, nowMs: number): { atMs: number; days: number; reposted: boolean } | null {
   const first = noon(r.s);
   if (!Number.isFinite(first) || first > nowMs) return null;
   const reposted = !!r.p && noon(r.p) - first >= REPOST_DAYS * DAY && noon(r.p) <= nowMs;
@@ -780,7 +780,7 @@ function searchOf(r: CareerRole, nowMs: number): { atMs: number; days: number; r
 }
 
 /** Each company's raises (State.funding). */
-function raisesByCompany(s: State) {
+export function raisesByCompany(s: State) {
   const raises = raisesInState(s.funding);
   const out = new Map<string, typeof raises>();
   for (const r of raises) out.set(r.companyId, [...(out.get(r.companyId) ?? []), r]);
@@ -788,7 +788,7 @@ function raisesByCompany(s: State) {
 }
 
 /** A second raise in 18 months, or an amended one, $5M or more in all, the latest in the last 90 days. */
-function secondRaise(raisesOf: ReturnType<typeof raisesByCompany>, companyId: string, nowMs: number, hiMs: number) {
+export function secondRaise(raisesOf: ReturnType<typeof raisesByCompany>, companyId: string, nowMs: number, hiMs: number) {
   const inWin = (raisesOf.get(companyId) ?? []).filter((r) => Date.parse(r.at) <= hiMs && daysAgo(raiseDay(r), nowMs) <= SECOND_RAISE_MONTHS * 30.44).sort((a, b) => raiseDay(a).localeCompare(raiseDay(b)));
   const amended = inWin.some((r) => r.accessions.length > 1 || (!!r.lastFiled && r.lastFiled !== r.filed));
   const sum = inWin.reduce((a, r) => a + (r.sold ?? 0), 0);
@@ -1034,7 +1034,7 @@ export function revopsSeatNeed(c: WaveCtx, companyId: string, raisesOf = raisesB
 }
 
 /** Regimes named in a company's own About text. */
-const REGIMES: { id: string; re: RegExp; say: string }[] = [
+export const REGIMES: { id: string; re: RegExp; say: string }[] = [
   { id: "hipaa", re: /\b(?:hipaa|protected health information)\b/i, say: "HIPAA" },
   { id: "fda", re: /\b(?:fda[- ](?:cleared|approved|regulated|registered)|510\(k\)|medical device)\b/i, say: "FDA" },
   { id: "lending", re: /\b(?:licensed lender|lending license|consumer lending|nmls)\b/i, say: "lending" },
@@ -1048,7 +1048,7 @@ const CLAIMS: { id: string; re: RegExp; say: string }[] = [
   { id: "iso", re: /\biso[ /]?27001\b/i, say: "ISO 27001" },
   { id: "trust", re: /\btrust (?:center|centre|portal)\b/i, say: "a trust center" },
 ];
-const PARTNER_WORDS = /\b(?:partner program|partner programme|become a partner|partner portal|reseller program|our marketplace|app marketplace|integration partners)\b/i;
+export const PARTNER_WORDS = /\b(?:partner program|partner programme|become a partner|partner portal|reseller program|our marketplace|app marketplace|integration partners)\b/i;
 /** A decision maker's title: a leader's (lib/read/careers.ts leaderTitle), a founder, an owner, a partner at a firm. */
 export const decisionTitle = (t: string | null | undefined) => !!t && (leaderTitle(t) || /\b(?:founder|co-founder|ceo|owner|president|managing (?:director|partner))\b/i.test(t));
 

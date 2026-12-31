@@ -105,7 +105,7 @@ async function build(token: string, member: string, nowMs: number): Promise<Kept
   const w = warm && warm.on ? warm : null;
   const inPipe = new Set((pipe?.entries ?? []).filter((e) => !["lost", "notnow"].includes(e.stage)).map((e) => e.company));
   const open = new Set((pipe?.entries ?? []).filter((e) => isOpen(e.stage)).map((e) => e.company));
-  const lists = targetLists(targetRows(baseRows(infos, me), me, { counts: p?.counts ?? null, warm: w?.rows ?? null, lockedAt: w?.lockedAt ?? null, signs: need?.signs ?? null, said: need?.said ?? null, off: need?.off ?? null, inPipe, open }));
+  const lists = targetLists(targetRows(baseRows(infos, me), me, { counts: p?.counts ?? null, warm: w?.rows ?? null, lockedAt: w?.lockedAt ?? null, signs: need?.signs ?? null, said: need?.said ?? null, off: need?.off ?? null, picks: need?.picks ?? null, inPipe, open }));
   return { member, version, day: dayOf(nowMs), at: startedAt, me, infos, lists, pathsOn: !!p, viewVersion: view.version ?? "", said: need?.said ?? null, bought: need?.bought ?? null };
 }
 
@@ -148,7 +148,7 @@ const listsMax = () => ((n) => (Number.isFinite(n) && n > 0 ? n : 256))(Number(p
  * the member's own, or one that gates privacy or money.
  */
 export const WAYS_STALE_MS = 10 * 60_000;
-type Ways = { version: number; startedAt: number; at: number; day: number; x: Pick<ListInput, "counts" | "warm" | "lockedAt" | "signs" | "said" | "off">; pathsOn: boolean; said: Said; bought: Bought };
+type Ways = { version: number; startedAt: number; at: number; day: number; x: Pick<ListInput, "counts" | "warm" | "lockedAt" | "signs" | "said" | "off" | "picks">; pathsOn: boolean; said: Said; bought: Bought };
 type Lists = { version: number; startedAt: number; at: number; day: number; me: Me; list: MemberList; /** What the records built for this member alone weigh, in bytes. */ alone: number; ways: Ways; mail: boolean; /** The member's pipeline as it was read (the very object: a change makes another). */ pipe: unknown; viewVersion: string; codes: View["codes"] };
 const lists = new Map<string, Lists>();
 const making = new Map<string, Promise<Lists>>();
@@ -207,7 +207,7 @@ function waysNow(token: string, member: string, nowMs: number): Promise<Ways> {
       const need = await needNow(token, nowMs).catch(() => null);
       const p = paths && paths.on ? paths : null;
       const w = warm && warm.on ? warm : null;
-      const ways: Ways = { version, startedAt, at: Date.now(), day: dayOf(nowMs), x: { counts: p?.counts ?? null, warm: w?.rows ?? null, lockedAt: w?.lockedAt ?? null, signs: need?.signs ?? null, said: need?.said ?? null, off: need?.off ?? null }, pathsOn: !!p, said: need?.said ?? null, bought: need?.bought ?? null };
+      const ways: Ways = { version, startedAt, at: Date.now(), day: dayOf(nowMs), x: { counts: p?.counts ?? null, warm: w?.rows ?? null, lockedAt: w?.lockedAt ?? null, signs: need?.signs ?? null, said: need?.said ?? null, off: need?.off ?? null, picks: need?.picks ?? null }, pathsOn: !!p, said: need?.said ?? null, bought: need?.bought ?? null };
       const now = waysKept.get(member);
       if (!now || now.startedAt <= startedAt) {
         waysKept.set(member, ways);

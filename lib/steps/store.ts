@@ -204,6 +204,8 @@ export function flushSteps(): Promise<void> {
 export async function wipeSteps(member: string): Promise<boolean> {
   st.queue = st.queue.filter((r) => r.member !== member);
   st.visits.delete(member);
+  // What came of Merlin's picks goes with it (lib/picks/learn.ts).
+  await import("../picks/learn").then((m) => m.forgetLearned(member)).catch((e) => console.error("what came of a member's picks is still to go", e));
   if (!everOn()) return true;
   return inLane(async () => {
     try {
