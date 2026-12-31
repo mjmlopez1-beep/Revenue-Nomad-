@@ -24,10 +24,10 @@ export const siteOpen = (who: Who, env: Record<string, string | undefined> = pro
 };
 const whoOf = (seed: Seed, s: State, m: Member): Who => ({ owner: isOwner(m), ownersTest: isOwnersTest(seed, s, m), agreed: s.grow?.agreed?.[m.id] });
 /**
- * The Privacy version that says Merlin keeps a scrambled form of a member's own network in memory until the day ends. No version does yet (1.17
- * does not), so nothing of the kind is kept, and a visit of their own is one like any other.
+ * The Privacy version that says Merlin keeps a scrambled form of a member's own network in memory until the day ends. Until
+ * it holds for them, nothing of the kind is kept, and a visit of their own is one like any other.
  */
-const OWN_SINCE = "1.18";
+const OWN_SINCE = "1.17";
 /** Whether a member's own network may be known today (store.ts noteOwn). Pure, for the suite. */
 export const ownOpen = (who: Pick<Who, "ownersTest" | "agreed">, env: Record<string, string | undefined> = process.env, nowMs?: number): boolean =>
   who.ownersTest || aheadOfPolicy(env) || inForceFor(OWN_SINCE, who.agreed?.how === "join" ? who.agreed.v : undefined, nowMs);
