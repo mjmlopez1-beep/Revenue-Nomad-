@@ -22,6 +22,8 @@ import { bigOf, caseIn, quoteOut, reviewOf, safeText, usable } from "../evidence
 import { readPhoto } from "../picture";
 import { photoPath } from "../pictureCore";
 import { withUnit, type EvidenceCase } from "../evidence/types";
+import { hideInDrafts, renameInDrafts } from "../cases/hide";
+import { sameClient } from "../cases/same";
 import { stampNow } from "../proof/stamp";
 import { lookHomeOn } from "../visitors/env";
 import { plainOf } from "../cases/read";
@@ -150,6 +152,19 @@ export function hideOne(s: State, l: ShareLink, client: string | undefined, wasN
     l.movedAt = iso(nowMs);
   }
   if (!l.paper) l.hideClient = true;
+}
+
+/**
+ * A named client was hidden, or has another name (lib/evidence/store.ts saveCase too). The same company spelled right: what was sent keeps working,
+ * and a proposal in progress takes the spelling. Hidden, or another company: an address that named the old one ends, a proposal in progress loses
+ * their name, and the color and logo go. A link from before the two-page look is hidden only when the client is: that one stays hidden.
+ */
+export function clientChanged(s: State, memberId: string, was: EvidenceCase, c: EvidenceCase, nowMs: number): void {
+  if (!was.clientNamed || !was.clientName || (c.clientNamed && was.clientName === c.clientName)) return;
+  if (c.clientNamed && sameClient(was, c)) return renameInDrafts(s.proposals, memberId, c.id, was.clientName, c.clientName!);
+  if (c.page) (delete c.page.brand, delete c.page.asked);
+  for (const l of s.caseShare?.[memberId] ?? []) if (l.caseId === c.id && (l.paper || !c.clientNamed)) hideOne(s, l, was.clientName, true, nowMs);
+  hideInDrafts(s.proposals, memberId, c.id, was);
 }
 
 /* ---------- the member's own ---------- */

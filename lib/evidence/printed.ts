@@ -17,6 +17,7 @@ import type { FrozenDoc } from "../proposals/types";
 import type { EvidenceCase } from "./types";
 import { casesOn } from "../cases/flag";
 import { proofHidden, wordsHidden } from "../cases/hide";
+import { sameClient } from "../cases/same";
 import type { PaperBlockData } from "../cases/paper";
 import type { CaseStudy } from "../cases/types";
 
@@ -129,7 +130,10 @@ function clientsOff(s: State, memberId: string, doc: FrozenDoc, to: Client): Fro
   const all = s.evidence?.[memberId] ?? [];
   // Another case study of theirs still names the same client: that yes stands.
   const hidden = all.filter((c) => !c.clientNamed && c.clientName && !is(c.clientName, to.name) && !(to.companyId && c.companyId === to.companyId) && !all.some((x) => x.clientNamed && is(x.clientName, c.clientName)));
-  return hidden.reduce((d, c) => {
+  // As it was spelled when the proposal went, too (../cases/same.ts).
+  const spelled = named(doc).filter((x) => !is(x.name, to.name));
+  const off = hidden.flatMap((c) => [c, ...spelled.filter((x) => !is(x.name, c.clientName) && sameClient({ clientName: c.clientName }, { clientName: x.name })).map((x) => ({ ...c, clientName: x.name }))]);
+  return off.reduce((d, c) => {
     const t = wordsHidden(c);
     return {
       ...d,

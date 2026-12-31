@@ -34,3 +34,9 @@ export function proofHidden<T extends ProofIn>(p: T, c: Hidden): T {
 export function hideInDrafts(proposals: { memberId: string; p3?: { proof: P3Proof[] } }[] | undefined, memberId: string, caseId: string, was: Hidden): void {
   for (const p of proposals ?? []) if (p.memberId === memberId && p.p3) p.p3.proof = p.p3.proof.map((q) => (q.id === caseId ? { ...proofHidden(q, was), named: false } : q));
 }
+/** The client's name put right (./same.ts): a proposal in progress says it that way too, so hiding them later finds every mention. */
+export function renameInDrafts(proposals: { memberId: string; p3?: { proof: P3Proof[] } }[] | undefined, memberId: string, caseId: string, from: string, to: string): void {
+  const at = new RegExp(`(?<![\\p{L}\\p{N}])${from.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "gu");
+  const t = (x: string) => x.replace(at, () => to.trim());
+  for (const p of proposals ?? []) if (p.memberId === memberId && p.p3) p.p3.proof = p.p3.proof.map((q) => (q.id === caseId && q.named ? { ...q, client: t(q.client), title: t(q.title), story: t(q.story), outs: q.outs.map((o) => everyText(o, t)), ...(q.paper ? { paper: { ...q.paper, client: t(q.paper.client), role: t(q.paper.role), head: t(q.paper.head), nums: q.paper.nums.map((n) => everyText(n, t)), quote: everyText(q.paper.quote, t) } } : {}) } : q));
+}

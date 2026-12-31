@@ -155,6 +155,49 @@ check("a client on a finished case goes on Merlin for an admin, not for a member
   await T.tableInternals.mutate((d) => void ((d.caseShare!.mem_early = [SHARE("early")] as never), (d.evidence!.mem_early = [aCase("Birchwell Software")] as never)));
 }
 
+{
+  // The spelling put right is the same company: what was sent keeps working, and keeps its look. Another company is not.
+  const E = await import("../lib/evidence/store");
+  const S = await import("../lib/cases/store");
+  const shared = async (k: string, clientName: string) => {
+    await T.tableInternals.mutate((d) => {
+      d.caseShare![`mem_${k}`] = [SHARE(k), { ...SHARE(k), id: `cs_${k}paper`, token: `${k}paper`.padEnd(32, "x"), short: "abcd2345efgh", paper: true }] as never;
+      d.evidence![`mem_${k}`] = [{ ...aCase(clientName), page: { brand: { domain: "birchwell.example", c: "#1f5f4a", a: "#f2d08a", at: AT } } }] as never;
+    });
+  };
+  const links = async (k: string) => (await T.loadState()).caseShare![`mem_${k}`];
+  const opens = async () => (await CS.casePage("birchwel-marcus-abcd2345efgh")).status;
+  const drafts = async (id: string) => JSON.stringify((await T.loadState()).proposals?.filter((p) => p.memberId === id));
+  const draft = (id: string) => T.tableInternals.mutate((d) => void (d.proposals = [{ id: "pr_1", memberId: id, p3: { proof: [{ id: "ev_1", title: "Win rate up at Birchwel Software", client: "Birchwel Software", named: true, story: "Birchwel Software grew.", outs: [], why: "" }] } }] as never));
+  for (const [how, k, save] of [
+    ["the old editor", "early", (name: string) => E.saveCase(tok("early"), { id: "ev_1", clientName: name })],
+    ["the case study page", "ada", (name: string) => S.saveStudy(tok("ada"), { id: "ev_1", client: { name } })],
+  ] as const) {
+    await shared(k, "Birchwel Software");
+    await draft(`mem_${k}`);
+    await save("Birchwell Software");
+    const l = await links(k);
+    check(`${how}: a spelling put right leaves an older link naming the client`, !l[0].hideClient && JSON.stringify(await CS.casePage(l[0].token)).includes("Birchwell Software"), l[0]);
+    check("...a two-page link opens at the address the buyer has", l[1].short === "abcd2345efgh" && !l[1].movedAt && (await opens()) === "ok", l[1]);
+    check("...the color and logo stay, and a proposal in progress has the new spelling", !!(await T.loadState()).evidence![`mem_${k}`][0].page?.brand && /Birchwell Software/.test(await drafts(`mem_${k}`)) && !/Birchwel S/.test(await drafts(`mem_${k}`)), await drafts(`mem_${k}`));
+    await save("Copperline Tools");
+    const m = await links(k);
+    check("...another company ends that address, and an older link is not hidden for good", m[1].short !== "abcd2345efgh" && (await opens()) === "off" && !m[0].hideClient, m);
+    await shared(k, "Birchwell Software");
+    await E.saveCase(tok(k), { id: "ev_1", clientNamed: false });
+    const h = await links(k);
+    check("...hidden ends both", h[0].hideClient && h[1].short !== "abcd2345efgh", h);
+  }
+  const { docAsPrinted } = await import("../lib/evidence/printed");
+  await shared("early", "Birchwel Software");
+  const doc = { title: "Proposal", version: 1, company: "Millbrook AI", from: { name: "Early Madeup", title: "" }, to: { name: "Dana Whitfield", title: "", email: "" }, preparedAt: AT, blocks: [], p3: { proof: [{ id: "ev_1", title: "Win rate up at Birchwel Software", client: "Birchwel Software", named: true, story: "Birchwel Software grew.", outs: [], why: "" }], blocks: [] } };
+  await E.saveCase(tok("early"), { id: "ev_1", clientName: "Birchwell Software" });
+  await E.saveCase(tok("early"), { id: "ev_1", clientNamed: false });
+  const said = JSON.stringify(docAsPrinted(await T.loadSeed(), await T.loadState(), "mem_early", doc as never, { name: "Millbrook AI" }));
+  check("a sent proposal with the old spelling loses it too when the client is hidden", !/Birchwel/.test(said), said);
+  await T.tableInternals.mutate((d) => void ((d.caseShare!.mem_early = [SHARE("early")] as never), (d.evidence!.mem_early = [aCase("Birchwell Software")] as never), (d.caseShare!.mem_ada = [SHARE("ada")] as never), (d.evidence!.mem_ada = [aCase("Alderbrook Labs")] as never), delete d.proposals));
+}
+
 process.stdout.write("\n2. The evening before, Evidence Bank open to members\n");
 process.env.RN_SOON = "";
 check("only who joined with 1.12 has it, beside the admins", same(await each(has), { ada: true, second: true, old: false, early: false, fresh: true, anew: true }), await each(has));

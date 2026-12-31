@@ -26,7 +26,7 @@ import { clientLabelOf } from "../evidence/draft";
 import { asPrinted, printer } from "../evidence/printed";
 import { EVIDENCE_LIMITS, FULL, NOT_YOURS, type EvidenceCase } from "../evidence/types";
 import { domainOf, readBrand } from "../proposals/p3/brand";
-import { hideOne, linkView, ownerOf } from "../caseShare/store";
+import { clientChanged, hideOne, linkView, ownerOf } from "../caseShare/store";
 import { closeTierName } from "../billing/rules";
 import { photoPath } from "../pictureCore";
 import { publicBase } from "../links";
@@ -35,6 +35,7 @@ import { cleanStudy, month, prose, quoteOf, words } from "./clean";
 import { blankOf, type Blank } from "./blank";
 import { compose, gapsOf } from "./compose";
 import { hideInDrafts } from "./hide";
+import { sameClient } from "./same";
 import { nameTyped, readyToName } from "./named";
 import { dropPub, hidePub } from "../proof/core";
 import { casePagesOn } from "../proof/flag";
@@ -240,6 +241,7 @@ function putClient(seed: Seed, s: State, me: Member, c: EvidenceCase, raw: unkno
   const seat = typeof o.seatId === "string" && o.seatId ? seats.find((x) => T.pubId(x.seatId) === o.seatId) : undefined;
   const typed = words(o.name, EVIDENCE_LIMITS.clientName);
   if (!seat && !typed) throw new EvidenceProblem("Pick a client or type their name.");
+  const old = { ...c };
   const was = c.clientName;
   const auto = c.clientLabel === clientLabelOf(c) || c.clientLabel === "A client company";
   delete c.seatId;
@@ -255,9 +257,11 @@ function putClient(seed: Seed, s: State, me: Member, c: EvidenceCase, raw: unkno
     if (site) c.clientSite = site;
     const id = companyIdOf(seed, s, o.companyId);
     if (id) c.companyId = id;
-    Object.assign(c, { industry: "", size: "", revenue: "" });
+    // Their name spelled right is no new client: what is on file about them stays.
+    if (sameClient(old, c)) (c.clientSite ??= old.clientSite), !c.clientSite && delete c.clientSite, !id && old.companyId && (c.companyId = old.companyId);
+    else Object.assign(c, { industry: "", size: "", revenue: "" });
   }
-  if (was && was !== c.clientName) {
+  if (was && was !== c.clientName && !sameClient(old, c)) {
     if (c.page) for (const k of ["brand", "asked", "does"] as const) delete c.page[k];
     // A review of the work at the old client says nothing about this one.
     if (reviewOf(c)) (delete c.quote, c.page && delete c.page.qsrc);
@@ -347,10 +351,7 @@ export async function saveStudy(token: string | null, p: Record<string, unknown>
     if (id) {
       const was = mineOf(s, me.id).find((x) => x.id === id);
       const c = change(s, me.id, id, (x) => put(seed, s, me, x, p, nowMs));
-      // Another client: an address that named the old one ends, and a proposal in progress loses their name.
-      const other = !!was?.clientNamed && !!was.clientName && was.clientName !== c.clientName;
-      if (other) for (const l of s.caseShare?.[me.id] ?? []) if (l.caseId === id) hideOne(s, l, was.clientName, true, nowMs);
-      if (other) hideInDrafts(s.proposals, me.id, id, was);
+      if (was) clientChanged(s, me.id, was, c, nowMs);
       if (was && was.clientName !== c.clientName) dropPub(s, me.id, id);
       nameTyped(seed, s, me.id, was, c, nowMs);
       return rowOf(s, me.id, c, false, nowMs);
