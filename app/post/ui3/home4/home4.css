@@ -80,6 +80,8 @@
 .h4-was { margin-top: 6px; font: 600 var(--m-fs-12)/1.3 var(--m-f-text); color: #0b1d18; }
 .ui3 .h4-plan .at-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .ui3 .h4-plan :is(.m-btn-primary, .m-btn-secondary) { background: #0b1d18; color: #fff; border: 0; }
+.ui3 .h4-plan .at-facts .add { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 8px 18px; border: 0; border-radius: 14px; background: #0b1d18; color: #fff; font: 700 var(--m-fs-16)/1.2 var(--m-f-text); opacity: 1; }
+.ui3 .h4-plan .at-facts .add .plus1 { color: #c9f24d; background: none; font: inherit; opacity: 1; }
 @media (min-width: 761px) {
   .ui3 .h4-plan .at-step { grid-template-columns: minmax(0, 1fr) auto; }
   .ui3 .h4-plan .at-step > * { grid-column: 1; }

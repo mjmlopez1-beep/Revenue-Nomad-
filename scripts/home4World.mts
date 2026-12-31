@@ -13,7 +13,7 @@ const NAMES: [string, string][] = [
   ["Halcyon Freight", "Alderbrook Labs"], ["Ashgrove Works", "Norwood Dental"], ["Tidewater Apps", "Millbrook AI"], ["Porthaven Soft", "Juniper Field"], ["Ana Reyesmade", "Renee Oduya"], ["Tom Marshmade", "Dana Whitfield"], ["Dana Whitmade", "Iris Calmade"],
 ];
 const PLACE: Record<string, [string, string, string]> = { c_lpnorthwind: ["SaaS", "51-200", "Denver, CO"], c_lpbrightline: ["Healthcare", "51-200", "Austin, TX"], c_lpcobaltrob: ["Biotech", "11-50", "Columbus, OH"], c_lpfernhill: ["SaaS", "51-200", "Atlanta, GA"], c_lpmapleton: ["SaaS", "51-200", "Provo, UT"] };
-export const STATES = ["target", "note", "way", "nobody", "asked", "sent", "reply", "late", "done", "steps", "alone", "empty", "week4", "away", "stop", "first", "ended", "endedaha"] as const;
+export const STATES = ["target", "note", "way", "nobody", "asked", "sent", "reply", "late", "done", "steps", "alone", "empty", "week4", "away", "stop", "first", "ended", "endedaha", "endedgave"] as const;
 export type State4 = (typeof STATES)[number];
 export type Plan4 = "pro" | "free";
 /** Companies only the member four weeks in has on Pipeline: nobody's pick. */
@@ -108,12 +108,15 @@ export function writeHome4(dir: string, t0 = Date.now()): void {
         break;
       case "ended":
       case "endedaha":
+      case "endedgave":
         s.billing.members[id] = { trialStartedAt: iso(t0 - 16 * DAY), trialEndsAt: iso(t0 - 2 * DAY), notices: { trialEndedSeen: iso(t0 - DAY) } };
         // This one's trial ended six weeks ago, and they have closed nothing.
         if (st === "ended") s.billing.members[id] = { trialStartedAt: iso(t0 - 56 * DAY), trialEndsAt: iso(t0 - 42 * DAY) };
         // Two of the day's companies were open while it lasted.
         (s.planOpens ??= {})[id] = Object.fromEntries([PICKABLE[0], PICKABLE[3]].map((x) => [x[0], iso(t0 - 20 * DAY)]));
         if (st === "ended") delete s.paths[id], delete s.network[id];
+        // One company they gave up on, open to them, with facts missing: the card asks for those.
+        else if (st === "endedgave") pipe([{ ...e(1, CO.renee, "lost", { ago: 20 }), dates: { lost: iso(t0 - 20 * DAY) } }]);
         else pipe([e(1, CO.marcus, "sent", { ago: 6, due: -2, to: mb }), e(2, CO.renee, "reach", { ago: 3 })]);
         break;
     }

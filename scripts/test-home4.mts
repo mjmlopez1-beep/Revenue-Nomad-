@@ -45,7 +45,7 @@ const dayOf = async (tok: string): Promise<Any> => D.homeDay(tok, "UTC", now, nu
 /** Which card leads in each state, on Pro and on Free (where the company is locked until it is opened). */
 const LEADS: Record<State4, [string | null, string]> = {
   target: ["best", "best"], note: ["note", "note"], way: ["note", "best"], nobody: ["way", "best"], asked: ["sent", "sent"], sent: ["sent", "sent"], reply: ["follow", "follow"],
-  late: ["follow", "follow"], done: ["done", "done"], steps: ["follow", "follow"], alone: ["best", "best"], empty: ["empty", "empty"], week4: ["follow", "follow"], away: ["best", "best"], stop: ["follow", "follow"], first: ["best", "best"], ended: [null, "best"], endedaha: [null, "best"],
+  late: ["follow", "follow"], done: ["done", "done"], steps: ["follow", "follow"], alone: ["best", "best"], empty: ["empty", "empty"], week4: ["follow", "follow"], away: ["best", "best"], stop: ["follow", "follow"], first: ["best", "best"], ended: [null, "best"], endedgave: [null, "best"], endedaha: [null, "best"],
 };
 const has = (s: State4, p: Plan4) => LEADS[s][p === "pro" ? 0 : 1] !== null;
 const every = STATES.flatMap((s) => (["pro", "free"] as const).filter((p) => has(s, p)).map((p) => [s, p] as const));
@@ -340,6 +340,10 @@ try {
           await a.page.locator(".h4[data-home4]").waitFor({ timeout: 25_000 });
           const kind = () => a.page.locator(".h4").getAttribute("data-home4");
           check(`${at}: a reply leads above an unfinished stop, which stays on the mountain`, (await kind()) === "follow" && (await a.page.locator("[data-home4-trail=session]").count()) === 1, await kind());
+            if (s !== "late") {
+              const chips = (await page.evaluate(() => { const see = (e: Any) => ((c) => [c.backgroundColor, c.color, c.borderTopStyle])(getComputedStyle(e)); return { b: see(document.querySelector(".h4-plan :is(.m-btn-primary,.m-btn-secondary)")), all: [...document.querySelectorAll(".h4-plan .at-facts .add")].map((e) => ({ s: see(e), h: e.getBoundingClientRect().height })) }; })) as Any;
+              check(`${at}: the facts to add look like the other buttons`, chips.all.length === (s === "endedgave" ? 3 : 0) && chips.all.every((x: Any) => x.s.slice(0, 2).join() === chips.b.slice(0, 2).join() && x.s[2] === "none" && x.h >= 43.5), chips);
+            }
           if (width === 390) {
             await a.page.locator(".h4-hero .h4-link").click();
             await a.page.locator(".h4[data-home4=guided]").waitFor({ timeout: 15_000 }).catch(() => {});
