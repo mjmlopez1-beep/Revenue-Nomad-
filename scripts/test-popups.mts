@@ -311,7 +311,7 @@ const PRO: Way[] = [
   { name: "Invite the fractionals you know", who: "FREE", at: "/", press: [["h4-net", ""], ["m-btn-secondary", "Invite someone you know"]] },
   { name: "Free: your steps", who: "FREE", at: "/", press: [["h4-all", "See the steps"]] },
   { name: "Free: the plans", who: "FREE", at: "/", press: [["h4-pro", ""]] },
-  { name: "Hiring now: a role", who: "LONG", at: "/?v=hiring", press: [["hn2-tr", "Northwind Labs"]] },
+  { name: "Hiring now: a role", who: "LONG", at: "/?v=hiring", press: [["hn2-title", "Head of Sales"]] },
   { name: "Hiring now: Save as alert", who: "LONG", at: "/?v=hiring", press: [["hn2-alert-b", "Save as alert"]] },
   { name: "Free: Save as alert", who: "FREE", at: "/?t=people", press: [["wb-tb", "Save as alert"]] },
   { name: "Side panel: a person's card", who: "LONG", at: "/?p=radar", press: [["pc-btn", "Priya"]], side: true },
