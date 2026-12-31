@@ -340,6 +340,10 @@ try {
             const first = s !== "late" ? o.plan >= 0 && o.plan < o.hero : o.hero >= 0 && o.hero < o.plan && o.plan < o.cards;
             check(`${at}: the trial's card is ${s !== "late" ? "first" : "right under what can't wait"}, one ask for Pro, no second box`, first && o.pro === 1 && !o.grey, o);
             if (s === "ended") check(`${at}: the 2 companies the trial opened say it once each`, o.was === 2, o);
+            if (s !== "late") {
+              const chips = (await page.evaluate(() => { const see = (e: Any) => ((c) => [c.backgroundColor, c.color, c.borderTopStyle])(getComputedStyle(e)); return { b: see(document.querySelector(".h4-plan :is(.m-btn-primary,.m-btn-secondary)")), all: [...document.querySelectorAll(".h4-plan .at-facts .add")].map((e) => ({ s: see(e), h: e.getBoundingClientRect().height })) }; })) as Any;
+              check(`${at}: the facts to add look like the other buttons`, chips.all.length === (s === "endedgave" ? 3 : 0) && chips.all.every((x: Any) => x.s.slice(0, 2).join() === chips.b.slice(0, 2).join() && x.s[2] === "none" && x.h >= 43.5), chips);
+            }
           }
           if (s === "ended" && width === 390) {
             check(`${at}: six weeks on, the trial's card is still up`, (await page.locator("[data-home4-plan=ended]").count()) === 1);

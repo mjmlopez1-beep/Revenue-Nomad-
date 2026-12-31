@@ -15998,6 +15998,10 @@ export async function perform(
             };
             return { message: "" };
           }
+          if (a.what === "mail") {
+            if (home4For(seed, s, me)) j.mail ??= now;
+            return { message: "" };
+          }
           if (a.what === "draft") {
             j.draft ??= now;
             return { message: "" };
@@ -16019,10 +16023,6 @@ export async function perform(
           j.invite ??= now;
           // Who it was for, when it was for someone the search found (their record id): their row reads Invited.
           const who = typeof a.who === "string" && /^r:[\w-]{1,80}$/.test(a.who) ? a.who.slice(2) : null;
-          if (a.what === "mail") {
-            if (home4For(seed, s, me)) j.mail ??= now;
-            return { message: "" };
-          }
           if (who && !(j.invited ??= []).includes(who)) j.invited = [...j.invited, who].slice(-200);
           return { message: "" };
         }
