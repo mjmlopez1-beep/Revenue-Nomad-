@@ -127,7 +127,7 @@
   .hn2 .hn2-bones { display: grid; grid-template-columns: 1fr 1fr; }
 }
 
-/* Sheets: the function picker and the drawer (a bottom sheet on a phone, a panel from the right on wider screens) */
+/* Sheets: the function picker and the drawer (a bottom sheet on a phone, a window in the middle of a wider screen) */
 .ui3 .hn2-scrim { place-items: end center; padding: 0; z-index: 112; }
 /* A note or Refer a peer sheet opened from the drawer sits over it (as Companies does over its drawer, work.css). */
 body:has(.hn2-dscrim) .tp-sheet-wrap { z-index: 115; }
@@ -174,10 +174,9 @@ body:has(.hn2-dscrim) .tp-sheet-wrap { z-index: 115; }
 .ui3 .hn2-ascrim .hn-drawer { width: 100%; max-width: 480px; max-height: 92vh; max-height: 92dvh; overflow-y: auto; border-radius: 22px 22px 0 0; background: var(--m-panel, #fff); box-shadow: var(--m-sh-3); }
 
 @media (min-width: 900px) {
-  .ui3 .hn2-dscrim, .ui3 .hn2-ascrim { place-items: stretch end; }
-  .ui3 .hn2-drawer { max-width: 520px; height: 100vh; height: 100dvh; max-height: none; border-radius: 22px 0 0 22px; }
-  .ui3 .hn2-ascrim .hn-drawer { height: 100vh; height: 100dvh; max-height: none; border-radius: 22px 0 0 22px; }
-  .ui3 .hn2-scrim:not(.hn2-dscrim):not(.hn2-ascrim) { place-items: center; padding: 16px; }
+  .ui3 .m-scrim.hn2-scrim { place-items: center; padding: 16px; }
+  .ui3 .m-sheet.hn2-drawer { max-width: 520px; height: 100vh; height: 100dvh; max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); border-radius: 22px; }
+  .ui3 .hn2-ascrim .hn-drawer { max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); border-radius: 22px; }
   .ui3 .hn2-sheet { border-radius: 22px; }
 }
 

@@ -37,7 +37,9 @@ export const LOOK = `(() => {
   const full = (e) => { const r = e.getBoundingClientRect(); return r.left <= 1 && r.top <= 1 && r.right >= W - 1 && r.bottom >= H - 1; };
   const clear = (e) => { const m = /rgba?\\(([^)]+)\\)/.exec(getComputedStyle(e).backgroundColor); const p = m ? m[1].split(/[ ,\\/]+/).map(Number) : [0, 0, 0, 0]; return p.length > 3 ? p[3] : 1; };
   const out = [];
-  for (const d of document.querySelectorAll('[role="dialog"], [role="alertdialog"], dialog[open]')) {
+  for (let d of document.querySelectorAll('[role="dialog"], [role="alertdialog"], dialog[open]')) {
+    // A dialog with no box of its own (display: contents): the window is what it holds.
+    if (getComputedStyle(d).display === "contents" && d.firstElementChild) d = d.firstElementChild;
     if (!shown(d)) continue;
     // A dialog that covers the screen with a see-through color is the shade itself: the window is the box in it.
     let win = d, shade = null;

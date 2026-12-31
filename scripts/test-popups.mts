@@ -9,8 +9,8 @@
  * below, and it scrolls inside. Nothing of the page is drawn over it. On a phone the sheets from the bottom stay as they are.
  *
  *  1. The code: every dialog in app/ is on the list below, by kind. A new one fails here until it is added.
- *  2. The windows themselves: each is opened the way a person opens it (Pro, Free, the owner's admin, a buyer's proposal and signing
- *     pages, set-up), and measured at 1440 by 900, 2000 by 1125 and 1440 by 600, with 2400 px more in it, and back.
+ *  2. The windows themselves: each is opened the way a person opens it (Pro, Free, a buyer's proposal and signing pages,
+ *     set-up; the owner's admin has none of its own), and measured at 1440 by 900, 2000 by 1125 and 1440 by 600, with 2400 px more in it, and back.
  *  3. The ones a made-up member can't open: their own classes on the built style sheets, measured the same way.
  *  Not pop-ups, and not measured: menus, suggestion lists, tips, toasts, the bell's list. Side panels are on the list as such.
  */
@@ -49,9 +49,9 @@ const CODE: [string, string, Kind][] = [
   ["app/post/contracts/SendSheet.tsx", "c2-scrim", "pop"],
   ["app/post/evidence/CaseTile.tsx", "ev-confirm", "menu"],
   ["app/post/fractionals/FractionalsPage.tsx", "fy-sheet", "phone"],
-  ["app/post/hiring/HiringNow.tsx", "hn2-abox", "side"],
+  ["app/post/hiring/HiringNow.tsx", "hn2-abox", "pop"],
   ["app/post/hiring/HiringNow.tsx", "hn2-sheet", "pop"],
-  ["app/post/hiring/HiringNow.tsx", "hn2-drawer", "side"],
+  ["app/post/hiring/HiringNow.tsx", "hn2-drawer", "pop"],
   ["app/post/keepsakes/Overlay.tsx", "ks-pop", "pop"],
   ["app/post/messages/Details.tsx", "ms2-dt-over", "side"],
   ["app/post/messages/List.tsx", "ms2-qs", "pop"],
@@ -248,7 +248,8 @@ async function pageOf(r: App, who: keyof typeof TOK | null, at: string, { saves 
   return p;
 }
 async function go(p: any, r: App, at: string): Promise<void> {
-  await p.goto(r.BASE + at, { waitUntil: "load" });
+  // A window that closed may still be taking its step back in the browser's history, which stops a page on its way.
+  await p.goto(r.BASE + at, { waitUntil: "load" }).catch(async () => (await p.waitForTimeout(500), p.goto(r.BASE + at, { waitUntil: "load" })));
   await p.waitForLoadState("networkidle", { timeout: 6000 }).catch(() => {});
 }
 async function walk(r: App, ways: Way[]): Promise<void> {
@@ -310,6 +311,8 @@ const PRO: Way[] = [
   { name: "Invite the fractionals you know", who: "FREE", at: "/", press: [["h4-net", ""], ["m-btn-secondary", "Invite someone you know"]] },
   { name: "Free: your steps", who: "FREE", at: "/", press: [["h4-all", "See the steps"]] },
   { name: "Free: the plans", who: "FREE", at: "/", press: [["h4-pro", ""]] },
+  { name: "Hiring now: a role", who: "LONG", at: "/?v=hiring", press: [["hn2-tr", "Northwind Labs"]] },
+  { name: "Hiring now: Save as alert", who: "LONG", at: "/?v=hiring", press: [["hn2-alert-b", "Save as alert"]] },
   { name: "Free: Save as alert", who: "FREE", at: "/?t=people", press: [["wb-tb", "Save as alert"]] },
   { name: "Side panel: a person's card", who: "LONG", at: "/?p=radar", press: [["pc-btn", "Priya"]], side: true },
   { name: "Message a partner", who: "LONG", at: "/?p=partners", press: [["cx3-do", "Message Sofia"]] },
