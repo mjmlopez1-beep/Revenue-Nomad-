@@ -14,7 +14,7 @@ import path from "node:path";
 import { TOK, WORLD_UNSET } from "./homeLoopWorld.mts";
 import { oneDay } from "./oneDay.mjs";
 import { findPlaywright } from "./perf-pages.mts";
-import { idOf, startEnv, tokOf, writePipeStart, type Member0 } from "./pipeStartWorld.mts";
+import { idOf, startEnv, tokOf, waiting, writePipeStart, type Member0 } from "./pipeStartWorld.mts";
 
 await oneDay(4);
 type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -49,9 +49,9 @@ const thousand = (seed: Any, s: Any) => {
     return { ...structuredClone(one), id: `psmany${k}`, companyId: c.id };
   }) };
 };
-const SERVER: Member0[] = [...fresh(["Add", "Undo", "Not", "Late", "Client", "Goal", "Away", "Close", "Plan", "Look", "Off", "Want"]), ...fresh(["Free"], "free"), ["Had", "note", "pro"], ["Many", "note", "pro"], ["Late2", "late", "pro"]];
+const SERVER: Member0[] = [...fresh(["Add", "Undo", "Not", "Late", "Client", "Goal", "Away", "Close", "Plan", "Look", "Off", "Want", "Call", "Prop", "Deal"]), ...fresh(["Free"], "free"), ["Had", "note", "pro"], ["Many", "note", "pro"], ["Late2", "late", "pro"]];
 const UNSET = [...WORLD_UNSET, "RN_HOME3", "RN_SETUP3", "RN_FIRST_REPLY", "RN_FIRSTDAY", "RN_SESSION", "DATABASE_URL", "RN_PROPOSALS"];
-Object.assign(process.env, startEnv(world("a", SERVER, thousand)), { RN_ADMIN_EMAILS: "look.start@example.com" });
+Object.assign(process.env, startEnv(world("a", SERVER, (seed, s) => (thousand(seed, s), waiting(s, "Call", "call"), waiting(s, "Prop", "proposal")))), { RN_ADMIN_EMAILS: "look.start@example.com" });
 for (const k of UNSET) delete process.env[k];
 delete process.env.RN_PIPE_START;
 
@@ -121,6 +121,43 @@ try {
   await begun("Late2", "follow");
   check("put away: the next one waits for its own day", (await start("Late2")).act === undefined, await start("Late2"));
 
+  const c0 = await start("Call");
+  check("a call in two days: getting ready for it is the one action", c0.act?.key === "call" && c0.act.id === (await view("Call")).entries[0].id && !c0.deals, c0);
+  await begun("Call", "call");
+  check("...once", !(await start("Call")).act, await start("Call"));
+  check("a proposal with a check-in due: that is the one action", (await start("Prop")).act?.key === "proposal", await start("Prop"));
+  const pid = (await view("Prop")).entries[0].id;
+  await act("Prop", { type: "pipeline.move", id: pid, stage: "meeting" });
+  check("moved back to Meeting with no call ahead: nothing is asked", !(await start("Prop")).act, await start("Prop"));
+  await act("Prop", { type: "pipeline.move", id: pid, stage: "proposal" });
+  await begun("Prop", "proposal");
+  check("...and put away, once", !(await start("Prop")).act, await start("Prop"));
+
+  console.log("\n3b. A name typed in Add a deal");
+  const names = async (): Promise<string[]> => (await T.loadState()).companies.map((c) => c.name);
+  const typed = (company: string, website?: string) => act("Deal", { type: "add", company, website, deal: true });
+  const SITE = "Add their website so Merlin knows the company.";
+  const list0 = await names();
+  for (const n of ["Vera Tran", "Marcus Bell", "Dana", "123", "12 34", "https://", "LinkedIn", "Client 1", "client #2"]) {
+    const r = await typed(n);
+    check(`"${n}" is on no list, and the website is asked for`, !r.ok && r.message === SITE, r);
+  }
+  const linked = await typed("Marcus Bell", "linkedin.com");
+  check("a LinkedIn page is nobody's website", !linked.ok, linked);
+  check("nothing went on the shared list", (await names()).join() === list0.join(), await names());
+  const byName = await typed("Renee Oduya", "cinderhollow.example");
+  const byNumber = await typed("123", "harborlinedata.example");
+  const [n1, n2] = (await names()).slice(-2);
+  check("with their website, the company goes by the website's name", byName.ok && byNumber.ok && /^cinder ?hollow$/i.test(n1) && /^harborline ?data$/i.test(n2), [byName, byNumber, n1, n2]);
+  const again = await typed("Dana", "https://www.cinderhollow.example/about");
+  check("the same website again is the same company", again.ok && again.id === byName.id && (await names()).length === list0.length + 2, again);
+  const plain = await typed("Quillfen Studio");
+  check("a company's own name goes in as typed, with no website", plain.ok && (await names()).at(-1) === "Quillfen Studio", plain);
+  const onFile = await typed("Dunmere Freight");
+  check("a company on file is that company", onFile.ok && onFile.id === DUN, onFile);
+  const dealt = await act("Deal", { type: "pipeline.deal", companyId: byName.id, stage: "sent", value: null, pitch: null });
+  check("and the deal goes there", dealt.ok && (await view("Deal")).entries.some((e: Any) => e.company === byName.id), dealt);
+
   console.log("\n4. Money");
   await begun("Want", "money", "goal");
   const w = await start("Want");
@@ -177,11 +214,11 @@ try {
   else {
     console.log("\n8. The pages");
     const base = `http://localhost:${PORT}`;
-    const PEOPLE = ["Stay", "Add", "Cancel", "Name", "Not", "Fail", "Else", "Hold", "MStay", "MClient", "MGoal", "MFiles", "MBuild", "MDeal", "MNot", "MFail", "Phone", "PhoneM", "Words", "Clicks"];
+    const PEOPLE = ["Stay", "Add", "Cancel", "Name", "Not", "Fail", "Else", "Hold", "MStay", "MClient", "MGoal", "MFiles", "MBuild", "MDeal", "MNot", "MFail", "Phone", "PhoneM", "Words", "Clicks", "Call", "Prop", "Person"];
     const FREE = ["Free", "Pro", "Unlock"];
     const errors: string[] = [];
     const serve = async (name: string, flags: Record<string, string>) => {
-      const env: Any = { ...process.env, ...startEnv(world(name, [...fresh(PEOPLE), ...fresh(FREE, "free"), ["Had", "note", "pro"], ["None", "empty", "pro"]]), base), ...flags };
+      const env: Any = { ...process.env, ...startEnv(world(name, [...fresh(PEOPLE), ...fresh(FREE, "free"), ["Had", "note", "pro"], ["None", "empty", "pro"]], (_, s) => (waiting(s, "Call", "call"), waiting(s, "Prop", "proposal"))), base), ...flags };
       for (const k of UNSET) if (!(k in flags)) delete env[k];
       const sv: ChildProcess = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(PORT)], { cwd: ROOT, env, stdio: "ignore" });
       for (let i = 0; i < 150; i++) {
@@ -389,9 +426,64 @@ try {
         await gone(r, HILL);
         await over("See names with Pro, then back", "Pro", HILL);
       });
+      await walk("A call ahead", async () => {
+        const p = await open("Call");
+        const act = await oneAct(p, "call");
+        const say: string = await p.locator('[data-start-act="call"]').innerText();
+        check("a call ahead: who, when, and one button", act && /^Your call with Dana is .+ at 2(:00)? PM\.\s+Get ready$/.test(say.trim()), say);
+        const m = await open("Call", 390);
+        await oneAct(m, "call");
+        const top: string = await m.locator(".pn").first().innerText();
+        check("a phone never says there is nothing to do above it", top.includes("Here's your next step.") && !/Nothing to do/.test(top), top.slice(0, 200));
+        await p.locator('[data-start-act="call"] [data-start-go]').click();
+        await gone(p, '[data-start-act="call"]');
+        check("Get ready opens that deal, and is done", /Dunmere Freight/.test(await p.locator("main").first().innerText()) && !(await has("Call")).act);
+        const q = await open("Call");
+        await q.locator(".bi-page h1").first().waitFor();
+        await q.waitForTimeout(1200);
+        check("on another device it is behind them", (await q.locator("[data-start-act]").count()) === 0);
+      });
+      await walk("A proposal to check on", async () => {
+        const p = await open("Prop");
+        const act = await oneAct(p, "proposal");
+        const say: string = await p.locator('[data-start-act="proposal"]').innerText();
+        check("a proposal with a check-in due: the company and one button", act && /^Check in on your proposal to Larkfield Energy\.\s+Write a note$/.test(say.trim()), say);
+        await p.locator('[data-start-act="proposal"] [data-start-go]').click();
+        const box = p.locator("textarea:visible").first();
+        await box.waitFor();
+        await until(async () => (await box.inputValue()).length > 20);
+        check("Write a note opens the note, and sends nothing", (await box.inputValue()).length > 20 && (await has("Prop")).act?.key === "proposal", await box.inputValue());
+        await p.context().close();
+        const q = await open("Prop");
+        await oneAct(q, "proposal");
+        await q.locator("[data-start-away]").click();
+        check("put away, it is gone", await until(async () => (await q.locator("[data-start-act]").count()) === 0 && !(await has("Prop")).act));
+      });
+      await walk("Add a deal, a person's name", async () => {
+        const p = await open("Person");
+        const deals = async (): Promise<Any[]> => (await fetch(`${base}/api/table?pipeline=1`, { headers: { cookie: `rn_table=${tokOf("Person")}` } }).then((r) => r.json())).entries ?? [];
+        await p.locator(`${HILL} [data-start-add]`).click();
+        const box = p.locator(".pl2-drawer");
+        await box.waitFor();
+        const field = box.locator("input").first();
+        await field.fill("Renee Oduya");
+        await p.waitForTimeout(600);
+        await field.press("Enter");
+        const ask = box.locator(".site-ask");
+        await ask.waitFor();
+        check("the website is asked for, with no way past it", (await ask.locator("button", { hasText: "Skip" }).count()) === 0 && !/new to Merlin/.test(await box.innerText()), await ask.innerText());
+        await box.getByRole("button", { name: "Add deal", exact: true }).click();
+        await box.getByText("Add their website so Merlin knows the company.").waitFor();
+        check("Add deal says so, and adds nothing", (await deals()).length === 0);
+        await ask.locator("input").fill("pinecrestlabs.example");
+        await box.getByRole("button", { name: "Add deal", exact: true }).click();
+        check("with the website, the deal is at the company of that website", await until(async () => (await deals()).some((e) => /^pinecrest ?labs$/i.test(e.name))), await deals());
+      });
       await walk("Money stays", async () => {
         const p = await open("MStay");
         await toMoney(p);
+        const said: string = (await p.locator(MONEY).innerText()).replace(/\s+/g, " ");
+        check("Money: the gap to the goal, the line under it, and an example that says so", said.startsWith("Close the gap to your income goal. See how much to add and when each contract ends.") && /Third client Gap to goal Example/.test(said) && said.includes("See how far you have to go."), said);
         await p.locator(".pm-art").click({ position: { x: 300, y: 200 } });
         await p.locator(".pm-ways li b").first().click();
         await side(p, "Companies");
@@ -484,6 +576,15 @@ try {
           await up(m, MONEY);
           const y: Any = await m.evaluate(() => ({ wide: document.documentElement.scrollWidth - innerWidth, small: [...document.querySelectorAll("[data-start] button")].filter((e) => e.getBoundingClientRect().height < 43.5).map((e) => (e as HTMLElement).innerText) }));
           check(`${w}: Money's fits, with big taps`, y.wide <= 0 && !y.small.length, y);
+          const z: Any = await m.evaluate(() => {
+            const art = document.querySelector(".pm-art") as HTMLElement;
+            const a = art.getBoundingClientRect();
+            const svg = [...art.querySelectorAll("svg")].filter((e) => e.getBoundingClientRect().height > 0);
+            const words = [...svg.flatMap((e) => [...e.querySelectorAll("text")]), ...art.querySelectorAll(".pm-key li")].map((e) => ({ t: e.textContent ?? "", b: e.getBoundingClientRect() }));
+            const hit = words.flatMap((x, i) => words.slice(i + 1).filter((o) => x.b.left < o.b.right - 1 && x.b.right > o.b.left + 1 && x.b.top < o.b.bottom - 1 && x.b.bottom > o.b.top + 1).map((o) => `${x.t} / ${o.t}`));
+            return { charts: svg.length, hit, out: words.filter((x) => x.b.left < a.left || x.b.right > a.right || x.b.top < a.top || x.b.bottom > a.bottom).map((x) => x.t), tiny: Math.min(...words.map((x) => x.b.height)), flags: words.filter((x) => /goal:|Goal reached|Contract ends/.test(x.t)).length };
+          });
+          check(`${w}: one chart, its three flags, and no word on another`, z.charts === 1 && z.flags === 3 && !z.hit.length && !z.out.length && z.tiny > 12, z);
           await m.context().close();
         }
       });

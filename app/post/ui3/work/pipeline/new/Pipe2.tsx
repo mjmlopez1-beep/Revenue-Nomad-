@@ -455,7 +455,8 @@ export function Pipe2({ view }: { view: PipelineView }) {
       ))}
     </div>
   );
-  const head = none ? "See your next step every day." : todayHead(cards.length);
+  // Nothing is due, and the one designed action stands under it: the headline never says there is nothing to do.
+  const head = none ? "See your next step every day." : !cards.length && view.start?.act ? "Here's your next step." : todayHead(cards.length);
 
   return (
     <HostCtx.Provider value={host}>

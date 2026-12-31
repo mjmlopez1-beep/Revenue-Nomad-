@@ -145,7 +145,7 @@ export function SelectionBar({
             </span>
           )}
           {wait > 0 && <span className="wb-sel-wait">{wait === 1 ? "1 opens" : `${wait} open`} after the company</span>}
-          <button type="button" className="wb-sel-btn" onClick={onPipeline} disabled={!someOpen} title={someOpen ? undefined : "Open a company first. Then it can go in your targets."}>
+          <button type="button" className="wb-sel-btn" onClick={onPipeline} disabled={!someOpen} title={someOpen ? undefined : me.pipeStart ? "Open a company first. Then you can add it to your pipeline." : "Open a company first. Then it can go in your targets."}>
             <AddWord />
           </button>
           <button type="button" className="wb-sel-btn" onClick={onNotes} disabled={!someOpen} title={someOpen ? undefined : "Open a company first. Then Merlin drafts the note."}>

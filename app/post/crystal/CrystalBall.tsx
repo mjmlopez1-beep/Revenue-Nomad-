@@ -74,7 +74,7 @@ import { dateWords, sigLine, sigSaid, groupCounts, latestAt, moveOf, movedCount,
 import "../workbench/workbench.css";
 import "./crystal.css";
 import { withCommas } from "@/lib/withCommas";
-import { CO_ACT_WORDS } from "../ui3/coActs";
+import { CO_ACT_WORDS, addWords } from "../ui3/coActs";
 import { dealWord, useDeal } from "../ui3/dealState";
 
 let openedSent = false;
@@ -295,7 +295,7 @@ export function CrystalBallPage() {
   useEffect(() => setQuote(null), [picked]);
   const toPipeline = async (ids: string[]) => {
     const r = await addTargets(ids);
-    toast(r.ok ? r.message || "Added to your targets." : `${r.message || "That didn't go through."} It is not in your pipeline yet.`, !r.ok);
+    toast(r.ok ? r.message || addWords(c.me.pipeStart).added : `${r.message || "That didn't go through."} It is not in your pipeline yet.`, !r.ok);
   };
   const follow = async (ids: string[]) => {
     for (const id of ids) await ui.act({ type: "follow", companyId: id, on: true }, { quiet: ids.length > 1 });

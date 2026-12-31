@@ -19,6 +19,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CS
 import type { CompanyBackers, HistoryCard, HistoryCo, HistoryView, HistoryWay } from "@/lib/history/view";
 import { CompanyLogo, coTint, companyInitials, useToast } from "../../ui/shared";
 import { useApp } from "../shell/pages";
+import { addWords } from "../ui3/coActs";
 import { pipeAddedToast, useCoActs } from "../ui3/data";
 import { Sheet } from "../ui3/work/parts";
 import { SendSheet, draftKey } from "../send/Send";
@@ -214,7 +215,7 @@ export function HistoryCard({ x }: { x: HistoryCard }) {
               </button>
             ) : (
               <button type="button" className="m-btn m-btn-secondary" onClick={() => void a.save(x.co.id)}>
-                Save to targets
+                <SaveWord />
               </button>
             )}
           </>
@@ -282,6 +283,10 @@ export function HistoryWayRows({ coId }: { coId: string | null }) {
 }
 
 /** The company page's Backers: every backer, with a year when the firm's page gives one; the member's history firms first. */
+/** The same button as everywhere once it names the pipeline (RN_PIPE_START). */
+function SaveWord() {
+  return <>{useApp().me.pipeStart ? addWords(true).add : "Save to targets"}</>;
+}
 export function HistoryBackers({ coId, name }: { coId: string | null; name: string | null }) {
   const v = useCompanyHistory(coId);
   const a = useActs();
@@ -318,7 +323,7 @@ export function HistoryBackers({ coId, name }: { coId: string | null; name: stri
       </ul>
       <div className="hs-acts">
         <button type="button" className="m-btn m-btn-primary" onClick={() => void a.save(coId)}>
-          Save to targets
+          <SaveWord />
         </button>
         {b.seat?.name && (
           <button type="button" className="m-btn m-btn-secondary" onClick={() => a.open(b.seat!.id)}>

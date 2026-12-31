@@ -1032,6 +1032,8 @@ export async function performPipeline(token: string | null, raw: Action): Promis
   const sig0 = corrects ? signalsFor(seed0, s0, me0) : new Map<string, P.CompanySignals>();
   const rep0 = corrects ? repliesFor(s0, me0.id) : new Map<string, string>();
   const p2 = P.pipe2On();
+  /** The pages say "pipeline" for the member's own list (RN_PIPE_START), as `me.pipeStart` does. */
+  const begins = p2 && P.biOn() && pipeStartFor(seed0, s0, me0);
   const naming = a.type === "pipeline.company" || a.type === "pipeline.unsent" ? await import("./dealCompany") : null;
   const file = a.type === "pipeline.company" ? (await import("./moneyStore")).merlinFor(seed0, s0, me0) : null;
   /** A move is taken back whole on both Pipelines, with what Merlin saw because of it: never by a second move, which would set a new day. */
@@ -1199,7 +1201,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
           else had++;
         }
         const parts = [
-          added ? `Added ${added === 1 ? "1 company" : `${withCommas(added)} companies`} to your pipeline as ${added === 1 ? "a target" : "targets"}.` : "",
+          added ? `Added ${added === 1 ? "1 company" : `${withCommas(added)} companies`} to your pipeline${begins ? "" : ` as ${added === 1 ? "a target" : "targets"}`}.` : "",
           woke ? `${woke === 1 ? "1 company is" : `${withCommas(woke)} companies are`} back in your pipeline.` : "",
           had ? `${had === 1 ? "1 was" : `${had} were`} in it already.` : "",
           locked ? `${locked === 1 ? "1 is" : `${locked} are`} still locked: open ${locked === 1 ? "it" : "them"} first.` : "",
@@ -1401,7 +1403,8 @@ export async function performPipeline(token: string | null, raw: Action): Promis
           const out = log.entries.filter((e) => ids.has(e.id) && e.stage === "reach" && !e.notes.length && !e.value && !e.pitch && !e.introId && !e.route && !e.conversationId && nowMs - Date.parse(e.createdAt) < 30 * 60_000);
           if (!out.length) throw new ActionError(TOO_LATE);
           for (const e of out) log.entries.splice(log.entries.indexOf(e), 1);
-          return `${out.length === 1 ? "1 company" : `${withCommas(out.length)} companies`} taken out of your targets.`;
+          const n = out.length === 1 ? "1 company" : `${withCommas(out.length)} companies`;
+          return begins ? `Took ${n} out of your pipeline.` : `${n} taken out of your targets.`;
         }
         const e = entry(a.id);
         if (e.stage === "won") throw new ActionError("A won deal stays in your pipeline.");

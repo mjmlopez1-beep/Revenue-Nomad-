@@ -64,7 +64,7 @@ export function DealStart({ act }: { act: NonNullable<StartView["act"]> }) {
       return <StartAct k="note" h={!known ? null : note ? `Your note to ${first(note.to)} is ready.` : `Write your first note to ${co}.`} button={note || !known ? "Read the note" : "Write a note"} onGo={() => h.tap("first", r)} />;
     }
     case "follow":
-      return <StartAct k="follow" h={`Follow up with ${who ?? co} today.`} button="Write it" onGo={() => h.write(r)} />;
+      return <StartAct k="follow" h={`Follow up with ${who ?? co} today.`} button="Write a note" onGo={() => h.write(r)} />;
     case "call": {
       const c = callOf(r, today, h.x.min);
       const when = c ? `${dayNear(c.day, today)}${c.time ? ` at ${timeWords(c.time)}` : ""}` : null;
@@ -81,6 +81,6 @@ export function DealStart({ act }: { act: NonNullable<StartView["act"]> }) {
       );
     }
     case "proposal":
-      return <StartAct k="proposal" h={`Check in on your proposal to ${co}.`} button="Write it" onGo={() => h.write(r)} />;
+      return <StartAct k="proposal" h={`Check in on your proposal to ${co}.`} button="Write a note" onGo={() => h.write(r)} />;
   }
 }

@@ -15,6 +15,7 @@ import { firstOrFormer, formerLine } from "@/lib/formerName";
 import { CHANNEL_WORDS, LINE, STAGE_WORDS, isOpen, shortDay, type PipelineRec, type PipelineView, type Stage } from "@/lib/pipeline";
 import { dealNext, factsOf, type NextKey } from "@/lib/dealNext";
 import { example, realOnly, type Example } from "../examples";
+import { NO } from "@/lib/moneyWords";
 import { planShow } from "@/lib/soon";
 import { localDay } from "@/lib/localDay";
 
@@ -342,6 +343,7 @@ export const ADD_DEAL_SAY = {
   locked: "That company is locked. Open it above, then add the deal.",
   value: "Fix the price above, then add the deal.",
   fresh: "This company is new to Merlin.",
+  site: NO.site,
 } as const;
 
 const foldDealCo = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "");

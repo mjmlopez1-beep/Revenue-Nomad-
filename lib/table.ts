@@ -136,6 +136,7 @@ import { alertMatches } from "./mcp/alerts";
 import { HuntError, cleanIcp, savedViewAction, savedViewsOut } from "./hunt";
 import { pillPlace } from "../app/onboard/place";
 import { sharedName } from "./clientNames";
+import { NO } from "./moneyWords";
 import { nameKey, isAllOfKey, nameKeys, ownKeys, plainNameKey, plainPerson, removalCovers, removalKeys, sameName } from "./personName";
 import { chatLiveOn, noteChats } from "./chatLive";
 import { casesOn } from "./cases/flag";
@@ -13915,7 +13916,8 @@ export async function perform(
           if ([...stripInvisible(String(typedName ?? "")).trim()].length > COMPANY_NAME_MAX) throw new ActionError(`Keep the company's name to ${COMPANY_NAME_MAX} characters.`);
           const name = pickedCo ? tidy(typedName, COMPANY_NAME_MAX) : withoutLinkNote(tidy(typedName, COMPANY_NAME_MAX));
           if (name.length < 2) throw new ActionError("What's the company called?");
-          if (!keyOfCompany(name)) throw new ActionError("That doesn't read as a company name. Type the name the company goes by.");
+          // In Add a deal, "123" is told what a person's name is told: their website says who they are.
+          if (!keyOfCompany(name) && !a.deal) throw new ActionError("That doesn't read as a company name. Type the name the company goes by.");
           if (name.toLowerCase() === HIDDEN_COMPANY.toLowerCase() || name.toLowerCase() === "hidden company") throw new ActionError("That's Merlin's placeholder for a company you haven't unlocked. Type the real name.");
           // Validate everything up front so a bad field never leaves a half-made record.
           const pick = (entity: Entity, raw: Record<string, string> | undefined) =>
@@ -13946,7 +13948,7 @@ export async function perform(
           let company: Node | undefined =
             pickedCo ||
             (siteHost && [...g.companies.values()].find((c) => siteKept(live(c, s, "website")) === siteHost)) ||
-            [...g.companies.values()].find((c) => nameKept(c.name) === nameKey);
+            (nameKey ? [...g.companies.values()].find((c) => nameKept(c.name) === nameKey) : undefined);
           // A fractional firm, agency or marketplace is not a client (lib/firms.ts). One kept for an admin's review (a member holds a seat there) still takes facts.
           if (companyFirm(company ? g.companies.get(company.id)?.name ?? name : name) && !(company && firmsInReview(seed, s).has(company.id))) throw new ActionError(FIRM_REFUSED);
           // "Acme", "Test", "Your client": the name of no real company, whether it is new or one kept for an admin's review.
@@ -13964,10 +13966,13 @@ export async function perform(
           const revealed = company && !blindPick ? revealFor(s, me.id, [company.id], lockedFor, nowMs) : 0;
           const isNew = !company;
           if (!company) {
-            const id = newId("c", name);
-            s.companies.push({ id, name, by: me.id, at: now });
-            company = { id, seedFields: { name } };
-            g.companies.set(id, { ...company, name });
+            // A deal's company by the rules of a client typed in Money: never a person's name, a number or half a web address.
+            const as = a.deal ? sharedName(name, site) : name;
+            if (!as || !keyOfCompany(as)) throw new ActionError(NO.site);
+            const id = newId("c", as);
+            s.companies.push({ id, name: as, by: me.id, at: now });
+            company = { id, seedFields: { name: as } };
+            g.companies.set(id, { ...company, name: as });
           }
           const companyName = g.companies.get(company.id)!.name;
           // The member's own seat at a company that wasn't on file (new here, or one whose own first seat still

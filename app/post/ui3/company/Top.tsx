@@ -23,6 +23,7 @@ import { pipelineAct } from "../../pipelineStore";
 import { useApp } from "../../shell/pages";
 import { useUi } from "../../ui";
 import { useCoActs } from "../data";
+import { addWords } from "../coActs";
 import { clientOf } from "../dealState";
 import { askClient } from "../work/pipeline/new/tabAt";
 import { picOf } from "../coIntel";
@@ -107,7 +108,7 @@ export function TopCardView({ i, name, locked, crystal, record, failed, reload, 
     const r = await acts.addPipe(i.c.id);
     setBusy(false);
     // The card itself moves on to the next step: the toast only says what happened.
-    toast(r.message || (r.ok ? "Added to your targets." : "That didn't go through. Try again."), !r.ok);
+    toast(r.message || (r.ok ? addWords(c.me.pipeStart).added : "That didn't go through. Try again."), !r.ok);
   };
   const openNote = () => {
     if (draftOpen(c.start.journey)) void c.act({ type: "journeyMark", what: "draft" }, { quiet: true, silentError: true });

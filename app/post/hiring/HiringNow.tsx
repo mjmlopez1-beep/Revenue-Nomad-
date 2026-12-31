@@ -16,6 +16,7 @@
  *   Back      the page comes back as it was (rows, ask, scroll) from what this tab kept (hireClient.ts), then refreshes.
  */
 import { AddWord } from "../ui3/AddWord";
+import { addWords } from "../ui3/coActs";
 import { isOpen } from "@/lib/pipeline";
 import { YOUR_CLIENT, askedOf, clientOf, dealWord, pastTarget, stepWords, useDeal } from "../ui3/dealState";
 import { NextStepSheet } from "../ui3/NextStep";
@@ -124,7 +125,7 @@ function TargetBtn({ r }: { r: HireRow }) {
       className="m-btn m-btn-secondary m-btn-sm"
       data-co-act="pipeline"
       disabled={acts.busy === r.co.id}
-      onClick={(e) => (e.stopPropagation(), void acts.addPipe(r.co.id).then((a) => toast(a.message || "Added to your targets.", !a.ok)))}
+      onClick={(e) => (e.stopPropagation(), void acts.addPipe(r.co.id).then((a) => toast(a.message || addWords(me.pipeStart).added, !a.ok)))}
     >
       <Ic n="plus" />
       <AddWord />
