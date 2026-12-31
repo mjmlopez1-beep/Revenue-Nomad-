@@ -541,7 +541,7 @@ async function inBrowser() {
       if (ph) await pg.locator(".pl-ph-stages button", { hasText: "Sent" }).click();
       check("...on the deal's card", await sees(`[data-deal="${h1.id}"]`, "Nudge Priya"), await said(`[data-deal="${h1.id}"]`));
       await pg.getByRole("tab", { name: /^Intros/ }).click();
-      check("...and in Intros, with the day to nudge", (await sees(".pl-intros", `at ${INTRO}`)) && (await sees(".pl-intros", "Nudge them")), await said(".pl-intros"));
+      check("...and in Intros, with the day to nudge", (await sees(".pl-intros", `to ${INTRO}`)) && (await sees(".pl-intros", "Nudge them")), await said(".pl-intros"));
       await pg.getByRole("tab", { name: /^Board/ }).click();
       const intro = h1.intro!.id;
 
