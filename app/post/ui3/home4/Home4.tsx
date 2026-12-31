@@ -38,7 +38,6 @@ import { openSession, openStop, useSessionView } from "../../session/store";
 import { askOf } from "../../stepAsks";
 import { sessionHome } from "../../session/when";
 import { useApp } from "../../shell/pages";
-import { TrialEnded } from "../../Today";
 import { Sheet, useUi } from "../../ui";
 import { AfterTrialCard } from "../AfterTrial";
 import { CoCard, CoCards, Shut } from "../CoCards";
@@ -176,15 +175,15 @@ export function Home4() {
   const ended = !!me.plan?.afterTrial && !off.includes("trial");
   const plan = ended ? (
     <div className="h4-plan" data-home4-plan="ended"><AfterTrialCard after={me.plan!.afterTrial!} step={mapAsks(me) ? "network" : null} onNotNow={() => notNow("trial")} /></div>
-  ) : hp.trialEnded && !off.includes("trial") ? (
-    <div className="h4-plan"><TrialEnded onSeePro={hp.onSeePro} onSeen={hp.onTrialSeen} /></div>
   ) : hp.proWelcome && me.plan ? (
     <ProWelcome plan={me.plan} onSeen={hp.onProSeen} />
   ) : me.plan?.name === "trial" && me.plan.summary && !me.plan.notLooking ? (
     <div className="h4-plan"><TrialSummaryCard plan={me.plan} /></div>
   ) : null;
   // One ask for Pro on the page: the card that says the trial ended has it already.
-  const asksPro = (hp.trialEnded && !off.includes("trial")) || (ended && ["aha", "halfway"].includes(me.plan!.afterTrial!.lane));
+  const asksPro = ended && ["aha", "halfway"].includes(me.plan!.afterTrial!.lane);
+  // The news that the trial ended comes first, and right under what can't wait.
+  const top = ended && !lead.lead && !now;
   const away = awayWords(day.away);
   // The first note out and the first reply: the card that says so has the party, and no second line about it.
   const marked = marks(mark.current, said);
@@ -195,11 +194,13 @@ export function Home4() {
       <div className="h4" data-home4={kind} data-day={day.day}>
         <PlanSaid />
         {away ? <p className="h4-away" data-day-away>{away}</p> : null}
+        {top ? plan : null}
         {hero}
+        {ended && !top ? plan : null}
         <Today day={day} pipe={pipe} lead={said} names={!!me.names?.ask} led={kind === said.k} />
         {marked ? null : <Firsts home4 me={me} pipe={pipe} wait={firstWaits(news, lead.deal, me.milestone, pipe.entries)} />}
         <Cards ps={ps} day={day} more={!!over} pro={!asksPro} />
-        {plan}
+        {ended ? null : plan}
         <div className="h4-two">
           <Trail day={day} />
           {noMap ? null : <Map day={day} />}
@@ -417,7 +418,7 @@ function Best({ p }: { p: DayPick }) {
       kind="best"
       co={p.co}
       h={p.head}
-      p={p.why}
+      p={p.was ? "This company was open in your trial." : p.why}
       acts={
         <>
           {p.can === "add" || p.can === "open-add" ? (
@@ -558,7 +559,7 @@ function Company({ p }: { p: DayPick }) {
   const c = useApp();
   const { name, busy, waiting, add, undo, notNow, openFree } = usePick(p);
   return (
-    <CoCard co={p.co} kind={kindOf(p)} why={reasonOf(p)} data-pick={p.co.id} data-pick-state={p.state}>
+    <CoCard co={p.co} kind={kindOf(p)} why={reasonOf(p)} was={p.was ? "Was open in your trial" : null} data-pick={p.co.id} data-pick-state={p.state}>
       {p.state === "open" ? (
         <>
           <button type="button" className="h4-x" disabled={busy} onClick={() => void notNow()} aria-label={`Not now: ${name}`} title="Not now" data-pick-notnow>

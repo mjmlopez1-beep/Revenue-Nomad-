@@ -153,6 +153,15 @@ try {
     const one = await me(tok4("target", "pro"));
     const mail = (x: Any) => J.journeySteps({ ...one, started: { ...one.started, sent: false }, contactsUnlocked: 1, ...x }, new Set(), { targets: 1, mail: false }).steps.find((y) => y.key === "unlock")!.done;
     check("an email they opened stays done when their next company changes", mail({}) && !mail({ home4: undefined }));
+    // A company their trial opened, locked again.
+    const D = await import("../lib/dayList");
+    const picks = async (st: Any, p: Any) => (await D.homeDay(tok4(st, p), "UTC", now, null, "look"))!.picks;
+    const shut = await picks("ended", "free");
+    check("after the trial: the 2 it opened say so, never by name, and no other does", shut.filter((x) => x.was).length === 2 && shut.every((x) => !x.was || (x.co.locked && x.co.name === null)), shut.map((x) => [x.co.id, x.was, x.head]));
+    check("nobody else is told that", ![...(await picks("target", "free")), ...(await picks("target", "pro"))].some((x) => x.was));
+    delete process.env.RN_HOME4;
+    check("the new Home off: the day is as before", !(await D.homeDay(tok4("ended", "free"), "Europe/Paris", now, null, "look"))!.picks.some((x) => x.was));
+    process.env.RN_HOME4 = "1";
     const f = (kind: string) => P.isNow({ k: "follow", f: { kind } } as Any);
     check("a reply, a late follow-up and a call today can't wait", f("replied") && f("late") && f("due") && !f("case") && !P.isNow({ k: "done", next: null }));
     check("the trial's card can be put away", (await T.perform(tok4("ended", "free"), { type: "settings", lookOffer: { id: "trial", on: true } } as never)).message !== "" && (await me(tok4("ended", "free"))).asks.off.includes("trial") && !!(await me(tok4("ended", "free"))).plan.afterTrial);
@@ -265,6 +274,16 @@ try {
             await page.locator(".h4[data-home4]").waitFor({ timeout: 25_000 });
             await page.waitForTimeout(1500);
             check(`${at}: the example map put away, and its step not counted, after a reload too`, (await page.locator("[data-home4-map]").count()) === 0 && (await page.locator("[data-home4-trail]").innerText()) !== was, was);
+          }
+          if (s.startsWith("ended")) {
+            const o = await page.evaluate(() => {
+              const top = (q: string) => document.querySelector(q)?.getBoundingClientRect().top ?? -1;
+              const h4 = document.querySelector<HTMLElement>(".h4")!;
+              return { plan: top("[data-home4-plan=ended]"), hero: top(".h4-hero"), cards: top("[data-home4-cards]"), grey: h4.querySelectorAll(".td-trial, .hm-trial").length, pro: [...h4.querySelectorAll("button, a")].filter((e) => /\bPro\b/.test((e as HTMLElement).innerText)).length, was: (h4.innerText.match(/open in your trial\.?$/gim) ?? []).length };
+            });
+            const first = s === "ended" ? o.plan >= 0 && o.plan < o.hero : o.hero >= 0 && o.hero < o.plan && o.plan < o.cards;
+            check(`${at}: the trial's card is ${s === "ended" ? "first" : "right under what can't wait"}, one ask for Pro, no second box`, first && o.pro === 1 && !o.grey, o);
+            if (s === "ended") check(`${at}: the 2 companies the trial opened say it once each`, o.was === 2, o);
           }
           if (s === "ended" && width === 390) {
             check(`${at}: six weeks on, the trial's card is still up`, (await page.locator("[data-home4-plan=ended]").count()) === 1);

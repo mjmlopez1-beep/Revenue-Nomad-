@@ -77,7 +77,9 @@
 .ui3 .h4-plan :is(.at-facts, .at-nums) > li { margin: 0; padding: 14px 18px; border: 0; border-radius: 16px; background: rgb(255 255 255 / 70%); }
 
 .ui3 .h4-plan .at-step > .at-acts { margin: 0; }
-.ui3 .h4-plan .m-btn-secondary { background: #0b1d18; color: #fff; border: 0; }
+.h4-was { margin-top: 6px; font: 600 var(--m-fs-12)/1.3 var(--m-f-text); color: #0b1d18; }
+.ui3 .h4-plan .at-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.ui3 .h4-plan :is(.m-btn-primary, .m-btn-secondary) { background: #0b1d18; color: #fff; border: 0; }
 @media (min-width: 761px) {
   .ui3 .h4-plan .at-step { grid-template-columns: minmax(0, 1fr) auto; }
   .ui3 .h4-plan .at-step > * { grid-column: 1; }
@@ -148,5 +150,6 @@
   .ui3 .n2 { top: calc(100% - 221px); }
   .h4-me { top: calc(100% - 119px); }
   .h4-eg { top: calc(100% - 73px); }
+  .h4-was { grid-column: 2; }
   .ui3 .h4-net { max-width: 46%; }
 }

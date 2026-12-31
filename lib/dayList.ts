@@ -26,6 +26,7 @@ import { home3For, home4For, committedVersion, loadSeed, loadState, memberByToke
 import type { CompanyRec, Me } from "./tableTypes";
 import { openedFor, pipelineViewFor } from "./pipelineActions";
 import { warmLayersKept } from "./paths/layers";
+import { trialOver } from "./afterTrial";
 import { companyInternalOf, onceOpen, wayInOf } from "./paths/ways";
 import { FOLLOW_UP_BUSINESS_DAYS, LINE, backDue, dayOf, isOpen, monthlyValue, shortDay, wonActive, type PipelineEntry, type PipelineRec, type PipelineView, type Stage } from "./pipeline";
 import { businessDaysSince, dealMoves } from "./dealMoves";
@@ -151,7 +152,7 @@ async function build(token: string, tz: string, nowMs: number, since: string | n
   const day: HomeDay = {
     day: today,
     ready: mv.radar.ready || !!full?.picks.length,
-    picks: full?.picks ?? news,
+    picks: home4 ? openedBefore(seed, s, m, nowMs, full?.picks ?? news) : full?.picks ?? news,
     more: full?.more ?? mv.wire.more ?? 0,
     targets,
     follow: followOf(pipe, raw, today, nowMs, { off: new Set(Object.keys(log?.off ?? {})), cases: soonFor("evidence", m.email) ? [] : caseReads(s, m.id, nowMs), tz, answers }),
@@ -165,6 +166,16 @@ async function build(token: string, tz: string, nowMs: number, since: string | n
   };
   lap("lists");
   return { day, ...(plan ? { reached: { id: m.id, from: plan.from, steps: reachedSteps(pipe, plan.from, log?.off) } } : {}) };
+}
+
+/** The trial ended into Free: the locked companies it had open say so. */
+function openedBefore(seed: Seed, s: State, m: Member, nowMs: number, picks: DayPick[]): DayPick[] {
+  const had = s.planOpens?.[m.id];
+  if (!had || !trialOver(s.billing?.members?.[m.id], nowMs)) return picks;
+  return picks.map((p) => {
+    const co = p.co.locked && !p.co.name ? companyInternalOf(seed, s, p.co.id) : null;
+    return co && had[co] ? { ...p, was: true as const } : p;
+  });
 }
 
 /** The first target, as Home lists them, with a note to read. */

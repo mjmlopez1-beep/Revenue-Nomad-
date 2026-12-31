@@ -7,7 +7,7 @@
 .h4-c:nth-child(5n) { background: #e6d3e8; }
 .ui3 .h4-c-t { display: flex; flex-direction: column; align-items: flex-start; flex: 1; min-width: 0; padding: 0; border: 0; background: none; color: #0b1d18; text-align: left; text-decoration: none; cursor: pointer; }
 .h4-c-t > b { margin-top: 14px; font: 700 var(--m-fs-16)/1.25 var(--m-f-text); overflow-wrap: anywhere; }
-.h4-c-t > span:last-child:not(.h4-shut) { margin-top: 4px; font: 500 var(--m-fs-14)/1.4 var(--m-f-text); text-wrap: balance; overflow-wrap: anywhere; }
+.h4-c-t > span:not(.h4-shut) { margin-top: 4px; font: 500 var(--m-fs-14)/1.4 var(--m-f-text); text-wrap: balance; overflow-wrap: anywhere; }
 .h4-shut { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 13px; background: rgb(255 255 255 / 75%); color: #0b1d18; }
 .ui3 .h4-x { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: none; color: #0b1d18; opacity: .7; cursor: pointer; }
 .ui3 .h4-x svg { width: 16px; height: 16px; }

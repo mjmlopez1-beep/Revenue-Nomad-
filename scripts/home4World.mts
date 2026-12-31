@@ -111,6 +111,8 @@ export function writeHome4(dir: string, t0 = Date.now()): void {
         s.billing.members[id] = { trialStartedAt: iso(t0 - 16 * DAY), trialEndsAt: iso(t0 - 2 * DAY), notices: { trialEndedSeen: iso(t0 - DAY) } };
         // This one's trial ended six weeks ago, and they have closed nothing.
         if (st === "ended") s.billing.members[id] = { trialStartedAt: iso(t0 - 56 * DAY), trialEndsAt: iso(t0 - 42 * DAY) };
+        // Two of the day's companies were open while it lasted.
+        (s.planOpens ??= {})[id] = Object.fromEntries([PICKABLE[0], PICKABLE[3]].map((x) => [x[0], iso(t0 - 20 * DAY)]));
         if (st === "ended") delete s.paths[id], delete s.network[id];
         else pipe([e(1, CO.marcus, "sent", { ago: 6, due: -2, to: mb }), e(2, CO.renee, "reach", { ago: 3 })]);
         break;

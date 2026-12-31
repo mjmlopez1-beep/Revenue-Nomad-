@@ -70,6 +70,8 @@ export interface DayPick {
   can: PickCan;
   /** The deal it became (added, moved). */
   entry?: string;
+  /** Locked now that their trial ended, and it was open while the trial lasted: said without its name (RN_HOME4). */
+  was?: true;
   /** The best way in, for the new Home (RN_HOME3). Left out while the company is locked. */
   way?: DayWay;
 }
