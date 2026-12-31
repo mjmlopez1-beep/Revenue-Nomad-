@@ -120,7 +120,6 @@
 @media (max-width: 760px) {
   /* A phone sees the company and what is happening together; the button is a swipe away. */
   .u3p .cn-tw td:last-child { position: static; }
-  .u3p .cn-tw table { width: max-content; min-width: 100%; }
   .u3p .cn-tw i { max-width: 180px; white-space: normal; line-height: 1.25; }
   .u3p .cn-cell .cn-co { max-width: 142px; }
   .u3p .cn-tw :is(th, td) { padding-left: 12px; padding-right: 6px; }
