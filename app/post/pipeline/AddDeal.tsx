@@ -23,7 +23,7 @@ import { CompanyField, type CompanyValue } from "../../ui/CompanyField";
 import { findCompany } from "../../ui/find";
 import { SITE_SHAPE, SiteAsk } from "../../ui/SiteAsk";
 import { hostOf } from "@/lib/companyDirectory";
-import { sharedName } from "@/lib/clientNames";
+import { sharedName, siteSay } from "@/lib/clientNames";
 import { useUi } from "../ui";
 import { icpEmpty, icpMatch, shown, type CoInfo } from "../model";
 import { useApp } from "../shell/pages";
@@ -133,7 +133,7 @@ export function AddDeal({ top, onClose, onAdded, stageAt, start = "reach", today
     if (lockedRec) return setErr(ADD_DEAL_SAY.locked);
     if (!picked) return setErr(ADD_DEAL_SAY.none);
     const freshSite = "fresh" in picked ? (hostOf(site.current) ?? picked.fresh.website) : null;
-    if ("fresh" in picked && !sharedName(picked.name, freshSite)) return setErr(site.current.trim() && !hostOf(site.current) ? SITE_SHAPE : ADD_DEAL_SAY.site);
+    if ("fresh" in picked && !sharedName(picked.name, freshSite)) return setErr(site.current.trim() && !hostOf(site.current) ? SITE_SHAPE : siteSay(freshSite));
     const sent = proposed ? termsOf(terms, today!) : null;
     if (sent && "say" in sent) return setErr(sent.say);
     const v = proposed ? null : dealValue(val);

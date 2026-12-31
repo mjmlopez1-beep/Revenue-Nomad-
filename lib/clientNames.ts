@@ -1,10 +1,13 @@
 /**
  * What a client's typed name may put on the list of companies everyone sees (lib/table.ts nameCompanies). A member's own Money takes
  * any name. The shared list takes no name without a letter, no start of a web address, no "Client 1", and never a person's name: for
- * those it waits for the website, and takes the name the website gives. Pure.
+ * those it waits for the website. Once there is one, the company always goes in (sharedName). Pure.
  */
-import { hostOf, nameFromHost } from "./companyDirectory";
+import { DIRECTORY, hostOf, nameFromHost } from "./companyDirectory";
+import { isFreeMail } from "./freeMail";
 import { foldLetters, shortNames } from "./likelyName";
+import { OWN_SITE, SITE_NEEDED } from "./siteNeeded";
+import { isSharedHost } from "./tableFields";
 
 /** First names people here have, beside the ones with a short form (lib/likelyName.ts). One that is as often a company's first word (Grant, Morgan, Chase) is left out. */
 const FIRST = new Set(
@@ -45,19 +48,48 @@ const refused = (name: string): boolean => {
   const bare = n.replace(/^https?:?\/*/, "").replace(/^www\.?/, "").replace(/[\s/:.]+$/, "");
   return !bare || NO_NAME.test(bare) || NUMBERED.test(n);
 };
-/** Pages about a person or a company on somebody else's website: they name nobody. */
-const NOT_THEIRS = /(?:^|\.)(?:linkedin|facebook|instagram|twitter|x|google|youtube|tiktok)\.com$/;
+/** Pages about a person or a company on somebody else's website: they name nobody. A site of their own on one (acme.carrd.co) does. */
+const SOCIAL = /(?:^|\.)(?:linkedin|facebook|instagram|twitter|x|google|youtube|tiktok)\.com$/;
+const notTheirs = (host: string) => SOCIAL.test(host) || (isSharedHost(host) && host.split(".").length === 2);
 /** "harrowmill.co.uk" is Harrowmill, not Co. */
 const hostName = (host: string) => nameFromHost(host.replace(/\.(?:co|com|org|net|ac|gov)(\.[a-z]{2})$/, "$1"));
+const squeezed = (s: string) => foldLetters(s.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase()).replace(/[^\p{L}\p{N}]+/gu, "");
+const known = new Set(DIRECTORY.map((c) => c.name.toLowerCase()));
 
+/** The website spells the name, or, of a name of two words or more, one after the first: katespade.com, lilly.com and schwab.com do, dana.com doesn't spell Dana Whitfield. */
+function spells(host: string, name: string): boolean {
+  const [label, whole] = [squeezed(hostName(host)), squeezed(name)];
+  if (!label || !whole) return false;
+  if (label === whole || (whole.length >= 5 && label.includes(whole))) return true;
+  return !refused(name) && name.trim().split(/\s+/).slice(1).some((w) => squeezed(w) === label && label.length >= 3);
+}
+
+/**
+ * The website typed for a company, or null when it is nobody's: a mail provider, or the front page of LinkedIn and the like. The
+ * company whose own website that is (LinkedIn, Yahoo) keeps it, and so does a company's page there (linkedin.com/company/acme).
+ */
+export function theirSite(name: string, site: string | null | undefined): string | null {
+  const host = site ? hostOf(site) : null;
+  if (!host) return site || null;
+  if (spells(host, name)) return site!;
+  if (isFreeMail(host)) return null;
+  return notTheirs(host) && !/^(?:[a-z]+:\/\/)?[^/]+\/+[^/?#\s]/i.test(site!.trim()) ? null : site!;
+}
+
+/**
+ * The name for the shared list, or null: it stays the member's own until its website is known. A company Merlin suggests goes by its
+ * name. With a website of their own nobody is refused: the name as typed when the website spells it, else, for a person's name or a
+ * number, the website's name.
+ */
+export function sharedName(name: string, site: string | null | undefined): string | null {
+  if (known.has(name.trim().toLowerCase()) || (!refused(name) && !looksLikePerson(name))) return name;
+  const own = theirSite(name, site);
+  const host = own ? hostOf(own) : null;
+  if (!host) return null;
+  if (spells(host, name)) return name;
+  return notTheirs(host) ? null : hostName(host) || null;
+}
+/** What to say when a name can't go on the list: its website is needed, or the one typed is nobody's. */
+export const siteSay = (site: string | null | undefined): string => (site ? OWN_SITE : SITE_NEEDED);
 /** What an add says went on the shared list: the name typed, or the website's when the typed one can't go there. */
 export const listedName = (name: string, site: string | null | undefined): string => sharedName(name, site) ?? name;
-
-/** The name for the shared list, or null: it stays the member's own until its website is known. */
-export function sharedName(name: string, site: string | null | undefined): string | null {
-  if (!refused(name) && !looksLikePerson(name)) return name;
-  const host = site ? hostOf(site) : null;
-  if (!host || NOT_THEIRS.test(host)) return null;
-  const by = hostName(host);
-  return refused(by) ? null : by;
-}

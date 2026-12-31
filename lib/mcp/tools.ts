@@ -95,7 +95,7 @@ import { decidesFor, sizeOnFile } from "../decidesTitle";
 import { draftNote, noteFacts } from "../moveNote";
 import { VOICE_FIELDS, VoiceProblem, cleanVoice, styleOf, voiceRows } from "../voice";
 import { saveSetupDraft, saveVoice, setupDone, voiceOf } from "../table";
-import { SITE_NEEDED } from "../siteNeeded";
+import { asksForSite } from "../siteNeeded";
 import { DraftProblem, cleanSetupDraft, draftRows } from "../setupDraft";
 // Your pipeline (lib/pipeline.ts, lib/pipelineActions.ts): the member's own deals, moved by what Merlin sees.
 import { CHANNEL_WORDS, MOVE_STAGES, STAGE_WORDS, monthWords, pipe2On, rateText, whoWords, type MoveStage, type PipelineView } from "../pipeline";
@@ -1541,7 +1541,7 @@ export async function addMySeat(ctx: Ctx, a: SeatArgs): Promise<ToolOut> {
     operatorMemberId: "me",
     askSite: true,
   }).catch((e) => {
-    throw e instanceof ToolProblem && e.message === SITE_NEEDED ? new ToolProblem(`${SITE_NEEDED} Ask the member for it, then send it in website.`) : e;
+    throw e instanceof ToolProblem && asksForSite(e.message) ? new ToolProblem(`${e.message} Ask the member for it, then send it in website.`) : e;
   });
   const intro = r.id ? await saveIntro(r.id) : null;
   const bench = r.id ? await shareBench(r.id) : null;

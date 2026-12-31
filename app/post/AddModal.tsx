@@ -19,8 +19,8 @@ import {
   cleanValue, fieldDef, COMPANY_NAME_MAX, NAME_HIDDEN, seatNameWho,
 } from "@/lib/tableFields";
 import { benchRead } from "@/lib/rates";
-import { listedName, sharedName } from "@/lib/clientNames";
-import { SITE_NEEDED } from "@/lib/siteNeeded";
+import { listedName, sharedName, siteSay } from "@/lib/clientNames";
+import { asksForSite } from "@/lib/siteNeeded";
 import type { ActionResult, Cell, EngagementRec } from "@/lib/tableTypes";
 import { CompanyLogo, IconCheck, IconPlus, IconSearch, IconX, fmtMonth, monoTint, initials, post, useToast, val } from "../ui/shared";
 import { trySave } from "../ui/tryAgain";
@@ -222,7 +222,7 @@ function NewCompany({
       if (error) return fail({ key: "website", text: error });
     }
     const theirs = linkedin ? null : website.trim();
-    if (!sharedName(name.trim(), theirs)) return fail({ key: "website", text: SITE_NEEDED });
+    if (!sharedName(name.trim(), theirs)) return fail({ key: "website", text: siteSay(theirs) });
     setErr(null);
     setBusy(true);
     const companyFields: Record<string, string> = {};
@@ -247,7 +247,7 @@ function NewCompany({
     // A company on file that is still locked for the member, with nothing new sent: the server names nothing and says what opens it.
     if (r.ok) return fail({ key: "name", text: r.message });
     if (!r.ok) {
-      if (r.message === SITE_NEEDED) return fail({ key: "website", text: SITE_NEEDED });
+      if (asksForSite(r.message)) return fail({ key: "website", text: r.message });
       const e = fromServer(r.message, "company", ["website", "industry", "employees", "revenue", "linkedin"]);
       fail(
         e?.key === "linkedin"

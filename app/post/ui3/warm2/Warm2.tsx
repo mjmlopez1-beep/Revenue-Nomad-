@@ -25,8 +25,7 @@ import { BrandLogo } from "../../../ui/BrandLogo";
 import { goBack, openHere, toTop, usePlace } from "../../../ui/place";
 import { useToast } from "../../../ui/shared";
 import { SiteAsk } from "../../../ui/SiteAsk";
-import { sharedName } from "@/lib/clientNames";
-import { SITE_NEEDED } from "@/lib/siteNeeded";
+import { sharedName, siteSay } from "@/lib/clientNames";
 import { startGoogle } from "../../network/googleStart";
 import { WAY_EVENT, useWayIn } from "../../network/useWays";
 import { TeamSheet } from "../../PeerSheets";
@@ -675,7 +674,7 @@ function WatchCard({ co, name, nav, meet }: { co: { id: string } | null; name: s
   const watch = async (theirs?: string): Promise<string | null | void> => {
     if (busy) return;
     if (!co && !theirs && !sharedName(name, null)) return setAsks(true);
-    if (!co && theirs && !sharedName(name, theirs)) return SITE_NEEDED;
+    if (!co && theirs && !sharedName(name, theirs)) return siteSay(theirs);
     setBusy(true);
     let id = co?.id ?? null;
     if (!id) {

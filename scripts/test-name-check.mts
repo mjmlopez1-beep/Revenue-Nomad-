@@ -24,9 +24,11 @@ const check = (name: string, ok: boolean, got?: unknown) => {
   console.log(`${ok ? "PASS" : "FAIL"} ${name}${ok || got === undefined ? "" : `\n     got ${JSON.stringify(got)?.slice(0, 700)}`}`);
 };
 const PORT = Number(process.env.NAMECHECK_PORT ?? 0);
+/** Real companies a person's name or a page's word reads like: each goes in as typed with its website (Dec 31, 2026). */
+const REAL: [string, string][] = [["LinkedIn", "linkedin.com"], ["1871", "1871.com"], ["Link", "link.com"], ["500", "500.co"], ["Homepage", "homepage.com"], ["Kate Spade", "katespade.com"], ["Eli Lilly", "lilly.com"], ["Charles Schwab", "schwab.com"]];
 const PICS = process.env.NAMECHECK_PICS;
 const dir = mkdtempSync(path.join(tmpdir(), "rn-namecheck-"));
-const KEYS = ["Add", "Prop", "Agent", "Seat", "Like", "LikeM", "Warm", "WarmM", "Win", "WinM", "Find", "FindM"];
+const KEYS = ["AddR", "PropR", "AgentR", "Add", "Prop", "Agent", "Seat", "Like", "LikeM", "Warm", "WarmM", "WarmR", "WarmRM", "Win", "WinM", "Find", "FindM"];
 const world = (name: string) => {
   const d = path.join(dir, name);
   mkdirSync(d);
@@ -38,7 +40,7 @@ Object.assign(process.env, startEnv(world("a")));
 for (const k of UNSET) delete process.env[k];
 
 const T = await import("../lib/table");
-const { SITE_NEEDED } = await import("../lib/siteNeeded");
+const { OWN_SITE, SITE_NEEDED } = await import("../lib/siteNeeded");
 const { addCompanyFor } = await import("../lib/proposals/addCompany");
 const { addMySeat } = await import("../lib/mcp/tools");
 const ORIGIN = "https://post.example.com";
@@ -49,7 +51,7 @@ const add = (k: string, a: Any) => said(T.perform(tokOf(k), { type: "add", ...a 
 try {
   console.log("\n1. The server, whichever form it comes from");
   const list0 = await names();
-  for (const n of ["Marcus Bell", "Dana Whitfield", "Renee", "123", "https://", "LinkedIn", "Client 1"]) {
+  for (const n of ["Marcus Bell", "Dana Whitfield", "Renee", "123", "https://", "Client 1"]) {
     const r = await add("Add", { company: n });
     check(`"${n}" waits for the website`, !r.ok && r.message === SITE_NEEDED, r);
   }
@@ -65,6 +67,24 @@ try {
   const again = await add("Prop", { company: "quillmarsh foods inc" });
   check("a company on file is that company", again.ok && (await names()).filter((n) => /quillmarsh foods/i.test(n)).length === 1, again);
 
+  for (const [n, site] of REAL) {
+    const r = await add("AddR", { company: n, website: site });
+    check(`"${n}" with ${site} goes in as "${n}"`, r.ok && (await names()).at(-1) === n, [r.message, (await names()).at(-1)]);
+  }
+  /** None of them on the list again, for the next way in. */
+  const off = () =>
+    T.tableInternals.mutate((d: Any) => {
+      const ids = d.companies.filter((c: Any) => REAL.some(([n]) => n === c.name)).map((c: Any) => c.id);
+      d.companies = d.companies.filter((c: Any) => !ids.includes(c.id));
+      d.engagements = d.engagements.filter((e: Any) => !ids.includes(e.companyId));
+      for (const id of ids) delete d.values[`${id}.website`];
+    });
+  await off();
+  for (const x of ["gmail.com", "outlook.com", "linkedin.com"]) {
+    const r = await add("Add", { company: "John Smith", website: x });
+    check(`John Smith with ${x} is asked for the company's own website`, !r.ok && r.message === OWN_SITE, r);
+  }
+
   console.log("\n2. A seat the member held");
   const seat = { newEngagement: true, engagementFields: { operator: "Vera Tran", function: "Sales", status: "Ended" }, operatorMemberId: "me" };
   const own = await add("Seat", { company: "Kendra Whitlock", ...seat });
@@ -78,6 +98,12 @@ try {
   const pr3 = await said(addCompanyFor(tokOf("Prop"), { name: "Brackenfold Health", website: "brackenfold.example" }, ORIGIN));
   check("a company's own name stands", pr3.ok && pr3.name === "Brackenfold Health" && (await names()).at(-1) === "Brackenfold Health", pr3);
 
+  for (const [n, site] of REAL) {
+    const r = await said(addCompanyFor(tokOf("PropR"), { name: n, website: site }, ORIGIN));
+    check(`"${n}" goes in as "${n}"`, r.ok && r.name === n && (await names()).at(-1) === n, [r, (await names()).at(-1)]);
+  }
+  await off();
+
   console.log("\n4. The connector");
   const member = T.memberByToken(await T.loadSeed(), tokOf("Agent"), await T.loadState());
   const tool = (a: Any) => said(addMySeat({ member, origin: ORIGIN } as Any, { function: "Sales", status: "Ended", ...a }));
@@ -88,6 +114,14 @@ try {
   check("with the website it goes in by the website's name", c2.ok && (await names()).at(-1) === "Ostrelle", [c2, (await names()).at(-1)]);
   const c3 = await tool({ company: "Pinecrest Labs Two" });
   check("a company's own name goes straight in", c3.ok && (await names()).at(-1) === "Pinecrest Labs Two", c3);
+
+  const agent = T.memberByToken(await T.loadSeed(), tokOf("AgentR"), await T.loadState());
+  for (const [n, site] of REAL) {
+    const r = await said(addMySeat({ member: agent, origin: ORIGIN } as Any, { function: "Sales", status: "Ended", company: n, website: site }));
+    check(`"${n}" goes in as "${n}"`, r.ok && (await names()).at(-1) === n, [r.message, (await names()).at(-1)]);
+  }
+  const c4 = await tool({ company: "John Smith", website: "gmail.com" });
+  check("gmail.com is nobody's website, and the app is told so", !c4.ok && c4.message === `${OWN_SITE} Ask the member for it, then send it in website.`, c4);
 
   const pw = PORT ? findPlaywright() : null;
   if (!pw) console.log("\nSKIP the forms: NAMECHECK_PORT is not set, or no browser");
@@ -145,16 +179,28 @@ try {
           await p.locator("[data-like-search] .site-ask .go").click();
           await p.locator("[data-like-search] .site-ask").waitFor({ state: "detached" });
           check("...and then finds companies like that one", /^corrow/i.test((await onFile(`corrowdale${w}.example`)) ?? ""), await onFile(`corrowdale${w}.example`));
+          const [n, site] = M ? ["500", "500.co"] : ["1871", "1871.com"];
+          await box.fill(n);
+          await p.waitForTimeout(700);
+          await box.press("Enter");
+          await p.locator("[data-like-search] .site-ask input").fill("gmail.com");
+          await p.locator("[data-like-search] .site-ask .go").click();
+          await p.locator("[data-like-search] .site-ask [role=alert]").waitFor();
+          check("...gmail.com is not their website", (await p.locator("[data-like-search] .site-ask [role=alert]").innerText()) === OWN_SITE);
+          await p.locator("[data-like-search] .site-ask input").fill(site);
+          await p.locator("[data-like-search] .site-ask .go").click();
+          await p.locator("[data-like-search] .site-ask").waitFor({ state: "detached" });
+          check(`...and "${n}" with ${site} goes in as "${n}"`, (await onFile(site)) === n, await onFile(site));
           await p.context().close();
         }
         {
           const p = await open("Warm", "?p=warm");
-          const typed = async (t: string) => {
+          const typed = async (t: string, p: Any) => {
             await p.locator(".w2-search input, [data-w2-search] input").first().fill(t);
             await p.locator(".w2-hits button").last().click();
             await p.locator("[data-w2-watch]").waitFor();
           };
-          await typed("Dana Whitfield");
+          await typed("Dana Whitfield", p);
           await p.locator("[data-w2-watch] .m-btn-primary").click();
           await p.locator("[data-w2-watch] .site-ask").waitFor();
           await pic(p, "warm");
@@ -162,11 +208,20 @@ try {
           await p.locator(".site-ask input").fill("linkedin.com");
           await p.locator(".site-ask .go").click();
           await p.locator(".site-ask [role=alert]").waitFor();
-          check("...a page on LinkedIn is not theirs", (await p.locator(".site-ask [role=alert]").innerText()) === SITE_NEEDED, await p.locator(".site-ask").innerText());
+          check("...a page on LinkedIn is not theirs", (await p.locator(".site-ask [role=alert]").innerText()) === OWN_SITE, await p.locator(".site-ask").innerText());
           await p.locator(".site-ask input").fill(`merrowgate${w}.example`);
           await p.locator(".site-ask .go").click();
           await p.locator("[data-w2-watch=on]").waitFor();
           check("...and with theirs the company is watched", /^merrow/i.test((await onFile(`merrowgate${w}.example`)) ?? "") && !(await p.locator(".site-ask").count()));
+          const [n, site] = M ? ["Homepage", "homepage.com"] : ["Link", "link.com"];
+          const p2 = await open("WarmR", "?p=warm");
+          await typed(n, p2);
+          await p2.locator("[data-w2-watch=off] .m-btn-primary").click();
+          await p2.locator(".site-ask input").fill(site);
+          await p2.locator(".site-ask .go").click();
+          await p2.locator("[data-w2-watch=on]").waitFor();
+          check(`..."${n}" with ${site} goes in as "${n}"`, (await onFile(site)) === n, await onFile(site));
+          await p2.context().close();
           await p.context().close();
         }
         {
@@ -192,6 +247,22 @@ try {
           await p.locator(".tp-newco").waitFor({ state: "detached" });
           check("...and with the website it goes in by the website's name", /^stennwick/i.test((await onFile(`stennwick${w}.example`)) ?? ""), await onFile(`stennwick${w}.example`));
           await p.context().close();
+          for (const [n, site] of M ? [["Eli Lilly", "lilly.com"]] : [["Kate Spade", "katespade.com"], ["LinkedIn", "linkedin.com"]]) {
+            const p2 = await open("Find", "?p=home");
+            await p2.locator("main h1").first().waitFor();
+            const b2 = p2.locator(".u3-msbtn");
+            if (await b2.count()) await b2.first().click();
+            await p2.getByRole("combobox", { name: "Search companies, seats and people" }).first().fill(n);
+            await p2.locator(".gs-add").first().click();
+            // A person's name asks for the website first. A company Merlin suggests goes straight in.
+            if (n !== "LinkedIn") {
+              await p2.locator("#tp-nc-website").fill(site);
+              await p2.locator(".tp-newco button[type=submit]").click();
+              await p2.locator(".tp-newco").waitFor({ state: "detached" });
+            }
+            check(`...and "${n}" goes in as "${n}"`, (await onFile(n)) === n, await onFile(site));
+            await p2.context().close();
+          }
           const q = await open("Win", "?p=home");
           await q.locator("main h1").first().waitFor();
           const btn = q.locator(".u3-msbtn");

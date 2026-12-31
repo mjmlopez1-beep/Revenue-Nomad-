@@ -53,7 +53,7 @@ import { useOwnNames, type OwnName } from "./search/own";
 import { askClient } from "./ui3/work/pipeline/new/tabAt";
 import { AddedCompany, type AddedCo } from "./search/AddedCompany";
 import { addTarget as searchAddTarget } from "./search/searchModel";
-import { SITE_NEEDED } from "@/lib/siteNeeded";
+import { asksForSite } from "@/lib/siteNeeded";
 import { SearchResults } from "./search/SearchResults";
 import type { CompanyRec } from "@/lib/tableTypes";
 import {
@@ -1992,7 +1992,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     const r = await act({ type: "add", company: target.company, ...(target.website ? { website: target.website } : {}) }, { quiet: true, silentError: true });
     addingCo.current = false;
     // A person's name or a number is on no list: the Add window asks for the website beside it.
-    if (!r.ok && r.message === SITE_NEEDED) return openAdd({ mode: "company", query: t.trim() });
+    if (!r.ok && asksForSite(r.message)) return openAdd({ mode: "company", query: t.trim() });
     // Refused (an example name, Merlin's placeholder, a firm): the server's words, and the box keeps what was typed.
     if (!r.ok) return toast(r.message);
     setGq("");
