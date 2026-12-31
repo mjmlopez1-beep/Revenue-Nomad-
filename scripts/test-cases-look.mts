@@ -101,6 +101,11 @@ async function inProcess() {
   check("  one tap, kept", (await S.approveStudy(V, id("quiet"), true)).approved && (await row("quiet")).approved);
   check("  a change after it keeps it approved", (await S.saveStudy(V, { id: id("quiet"), role: "Fractional CRO", titled: true })).approved);
   check("  Undo", !(await S.approveStudy(V, id("quiet"), false)).approved);
+  await T.tableInternals.mutate((s) => void (s.evidence![VERA].find((c) => c.id === id("long"))!.clientSite = "larkfield.example"));
+  const late = S.nameClient(V, id("long"), true);
+  while (!(await T.loadState()).evidence![VERA].find((c) => c.id === id("long"))!.page?.asked) await new Promise((r) => setImmediate(r));
+  const [quick, slow] = [await S.approveStudy(V, id("long"), true), await late];
+  check("  approved while Merlin reads the client's website: the late answer still says approved", quick.approved && slow.approved, [quick.approved, slow.approved]);
   const link = await CS.createLink(V, { caseId: id("dated"), name: "Marcus Bell", email: "marcus@coppervale.example", company: "Coppervale Health" }, { origin: "https://post.example.com" });
   check("  a link approves it", (await row("dated")).approved);
 

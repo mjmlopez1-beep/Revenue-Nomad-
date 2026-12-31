@@ -450,7 +450,8 @@ export async function nameClient(token: string | null, idRaw: unknown, named: bo
   });
   if (!row.site) return row.row;
   const b = await readBrand(row.site, nowMs);
-  if (b.source !== "site" && !b.logo) return row.row;
+  // As the case is now: the member may have approved or changed it while the site was read.
+  if (b.source !== "site" && !b.logo) return T.mutate((s, seed) => ((me, c) => (c ? rowOf(s, me.id, c, false, nowMs) : row.row))(caseParts.meOf(seed, s, token), mineOf(s, caseParts.meOf(seed, s, token).id).find((x) => x.id === id)));
   return T.mutate((s, seed) => {
     const me = caseParts.meOf(seed, s, token);
     const c = change(s, me.id, id, (x) => {

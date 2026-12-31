@@ -795,7 +795,7 @@ async function reportOf(seed: Seed, s: State, nowMs: number): Promise<PortalRepo
 export async function portalFor(token: string | null, nowMs = Date.now()): Promise<PortalReport> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   adminOf(seed, s, token);
-  return { ...reportOf(seed, s, nowMs), early: earlyCases(s, new Set([...seed.members, ...s.members].filter(isAdmin).map((m) => m.id)), UNNAMED_MEMBER) };
+  return { ...(await reportOf(seed, s, nowMs)), early: earlyCases(s, new Set([...seed.members, ...s.members].filter(isAdmin).map((m) => m.id)), UNNAMED_MEMBER) };
 }
 
 /** One member, by public id, for an admin only. */
