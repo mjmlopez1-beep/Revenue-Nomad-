@@ -550,7 +550,9 @@ try {
     for (const [c, d, pg_] of [["ha.example", 1, "pricing"], ["ha.example", 2, "home"], ["ju.example", 4, "about"], ["ti.example", 8, "home"]] as const) await db.query("INSERT INTO visitor_days (day, company, key, slug, fn, page) VALUES ($1::date, $2, 'v_jo_from_before_0001', '', 'Sales', $3)", [day(d), c, pg_]);
     for (const m of ["jo", "go"]) await db.query("INSERT INTO visitor_views (day, member, place, n, named) SELECT $1::date - d, $2, 'site', 2 + d % 4, 0 FROM generate_series(0, 10) d", [day(0), `mem_${m}`]);
     const ready = (p: Page) => p.locator("[data-looking]").first().waitFor();
-    const reads = async (k: string) => { const p = await open(k, 1440); await ready(p); await sleep(800); const o = { page: await p.locator("[data-looking]").innerText(), view: await p.request.get(`${U}/api/visitors/mine`).then((r) => r.json()) }; await p.context().close(); return JSON.stringify(o); };
+    // The way in and the counts come after the page: read once nothing has moved for 1.5 seconds.
+    const settled = async (p: Page) => { let last = ""; for (let i = 0, same = 0; i < 80 && same < 6; i++) { const now = await p.locator("[data-looking]").innerText(); same = now === last ? same + 1 : 0; last = now; await sleep(250); } };
+    const reads = async (k: string) => { const p = await open(k, 1440); await ready(p); await settled(p); const o = { page: await p.locator("[data-looking]").innerText(), view: await p.request.get(`${U}/api/visitors/mine`).then((r) => r.json()) }; await p.context().close(); return JSON.stringify(o); };
     const three = ["jo", "go", "none"] as const;
     stop = await start({ ...LATE, RN_LOOK_SITE: "" });
     const was: string[] = [];
@@ -559,7 +561,7 @@ try {
     stop = await start(LATE);
     const until: string[] = [];
     for (const k of three) until.push(await reads(k));
-    check("on, before noon of its start: a member from before sees today's page, word for word, with and without a website", until.join() === was.join(), three.map((_, i) => [was[i] === until[i], until[i].slice(0, 300)]));
+    check("on, before noon of its start: a member from before sees today's page, word for word, with and without a website", until.join() === was.join(), three.map((_, i) => { const n = [...was[i]].findIndex((x, j) => x !== until[i][j]); return n < 0 ? was[i].length === until[i].length : [was[i].slice(Math.max(0, n - 80), n + 120), until[i].slice(Math.max(0, n - 80), n + 120)]; }));
     for (const w of [1440, 390]) for (const k of ["jo", "go"] as const) {
       const p = await open(k, w);
       await ready(p);
